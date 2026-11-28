@@ -78,6 +78,7 @@
         { "dir": "demos/listen-lab" },
         { "dir": "demos/living-ecology" },
         { "dir": "demos/lm-playground" },
+        { "dir": "demos/lumina-stage" },
         { "dir": "demos/market-microstructure" },
         { "dir": "demos/metropolis" },
         { "dir": "demos/mic-chunks" },
