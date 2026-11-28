@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Caustic Atelier — Neural Inverse Optics</title>
+  <link rel="stylesheet" href="/lib/kit/kit.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <main id="viewport">
+    <canvas id="bench-canvas"></canvas>
+    <canvas id="stage3d" class="hidden"></canvas>
+    <div id="cursor-ring" class="cursor-ring hidden"></div>
+    <div id="split-labels" class="split-labels hidden">
+      <span>Painted</span>
+      <span>Traced through the glass</span>
+    </div>
+
+    <div class="atelier-title">
+      <div class="title-main">Caustic Atelier</div>
+      <div id="atelier-hint" class="title-hint">Paint light; the glass that casts it is solved as you paint · Right-drag tilts the lamp</div>
+      <div id="atelier-stats" class="title-stats"></div>
+    </div>
+
+    <div class="dock-wrap">
+      <nav id="artist-dock" class="artist-dock" aria-label="Optical Atelier Controls">
+        <button id="tool-paint" class="dock-btn active" type="button">Paint</button>
+        <button id="tool-erase" class="dock-btn" type="button">Erase</button>
+        <button id="tool-mandala" class="dock-btn" type="button">6× Mandala</button>
+        <button id="tool-clear" class="dock-btn" type="button">Clear</button>
+        <span class="dock-sep"></span>
+        <button id="brush-s" class="dock-dot" type="button" title="Fine brush">S</button>
+        <button id="brush-m" class="dock-dot active" type="button" title="Medium brush">M</button>
+        <button id="brush-l" class="dock-dot" type="button" title="Broad brush">L</button>
+        <span class="dock-sep"></span>
+        <button id="view-bench" class="dock-btn active" type="button">Bench</button>
+        <button id="view-split" class="dock-btn" type="button">Compare</button>
+        <button id="view-3d" class="dock-btn" type="button">3D Crystal</button>
+        <span class="dock-sep"></span>
+        <button id="med-quartz" class="dock-btn" type="button">Quartz</button>
+        <button id="med-crystal" class="dock-btn active" type="button">Crystal</button>
+        <button id="med-diamond" class="dock-btn" type="button">Diamond</button>
+        <span class="dock-sep"></span>
+        <button id="btn-refocus" class="dock-btn active" type="button">Auto-Refocus</button>
+        <button id="btn-exact" class="dock-btn" type="button" title="Solve this painting with the exact optimal-transport solver (seconds)">Exact Solve</button>
+        <span class="dock-sep"></span>
+        <button id="motif-lotus" class="dock-btn active" type="button">Lotus</button>
+        <button id="motif-constellation" class="dock-btn" type="button">Constellation</button>
+        <button id="motif-wave" class="dock-btn" type="button">Wave</button>
+        <button id="motif-spiral" class="dock-btn" type="button">Spiral</button>
+        <button id="motif-rings" class="dock-btn" type="button">Rings</button>
+      </nav>
+    </div>
+  </main>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

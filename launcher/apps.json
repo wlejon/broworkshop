@@ -57,6 +57,7 @@
         { "dir": "demos/arrow-stream-workbench" },
         { "dir": "demos/cluster-diar-lab" },
         { "dir": "demos/connectome-atlas" },
+        { "dir": "demos/caustic-atelier" },
         { "dir": "demos/cosmic-web" },
         { "dir": "demos/diffusion-lab" },
         { "dir": "demos/dom-lab" },
