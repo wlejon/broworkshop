@@ -52,6 +52,7 @@
         { "dir": "tools/creature-lab" },
         { "dir": "tools/vm-heap-debugger" },
 
+        { "dir": "demos/aether-duel" },
         { "dir": "demos/ai-arena" },
         { "dir": "demos/anim-lab" },
         { "dir": "demos/arrow-stream-workbench" },

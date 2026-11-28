@@ -1,0 +1,154 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #07090f;
+  color: #f1f5f9;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+}
+
+#viewport {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#arena-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+.stage-title {
+  position: absolute;
+  top: 18px;
+  left: 22px;
+  pointer-events: none;
+  z-index: 10;
+  background: rgba(7, 8, 11, 0.80);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
+.title-main {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+}
+
+.title-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.title-stats {
+  margin-top: 3px;
+  font-size: 11px;
+  color: #7dd3fc;
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreboard-pill {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(7, 8, 11, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  padding: 6px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.team-cyan {
+  color: #38bdf8;
+}
+
+.team-amber {
+  color: #fbbf24;
+}
+
+#score-val {
+  font-size: 16px;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-wrap {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.artist-dock {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(12, 16, 24, 0.90);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+}
+
+.dock-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(148, 163, 184, 0.22);
+  margin: 0 2px;
+  flex: none;
+}
+
+.dock-btn {
+  flex: none;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.20);
+  background: #141a24;
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-btn:hover {
+  background: #1e293b;
+  color: #ffffff;
+}
+
+.dock-btn.active {
+  background: #0369a1;
+  border-color: #38bdf8;
+  color: #ffffff;
+}

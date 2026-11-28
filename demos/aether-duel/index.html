@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Aether Duel — Neural Tactical Arena</title>
+  <link rel="stylesheet" href="/lib/kit/kit.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <main id="viewport">
+    <canvas id="arena-canvas"></canvas>
+
+    <div class="stage-title">
+      <div class="title-main">Aether Duel</div>
+      <div id="arena-hint" class="title-hint">Neural tactics vs a scripted chaser</div>
+      <div id="arena-stats" class="title-stats"></div>
+    </div>
+
+    <div class="scoreboard-pill" aria-label="Match Score">
+      <span id="score-cyan-lbl" class="team-cyan">NEURAL</span>
+      <strong id="score-val">0 · 0</strong>
+      <span id="score-amber-lbl" class="team-amber">SCRIPT</span>
+    </div>
+
+    <div class="dock-wrap">
+      <nav id="arena-dock" class="artist-dock" aria-label="Aether Duel Controls">
+        <button id="mode-nvs" class="dock-btn active" type="button">Neural vs Script</button>
+        <button id="mode-nvn" class="dock-btn" type="button">Neural vs Neural</button>
+        <button id="mode-nvp" class="dock-btn" type="button">Neural vs Planner</button>
+        <button id="mode-coop" class="dock-btn" type="button">Play Co-Op</button>
+        <span class="dock-sep"></span>
+        <button id="arena-classic" class="dock-btn active" type="button">Classic</button>
+        <button id="arena-prisms" class="dock-btn" type="button">Twin Prisms</button>
+        <button id="arena-well" class="dock-btn" type="button">Gravity Well</button>
+        <span class="dock-sep"></span>
+        <button id="toggle-vision" class="dock-btn active" type="button">Tactical Vision</button>
+        <button id="btn-reset" class="dock-btn" type="button">Reset</button>
+      </nav>
+    </div>
+  </main>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
