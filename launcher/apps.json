@@ -50,9 +50,11 @@
         { "dir": "tools/laya-triage" },
         { "dir": "tools/superopt-lab" },
         { "dir": "tools/creature-lab" },
+        { "dir": "tools/vm-heap-debugger" },
 
         { "dir": "demos/ai-arena" },
         { "dir": "demos/anim-lab" },
+        { "dir": "demos/arrow-stream-workbench" },
         { "dir": "demos/cluster-diar-lab" },
         { "dir": "demos/connectome-atlas" },
         { "dir": "demos/cosmic-web" },

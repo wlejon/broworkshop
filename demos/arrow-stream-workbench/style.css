@@ -1,0 +1,33 @@
+.k-side {
+  width: 324px;
+}
+
+.wb-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.wb-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--k-muted);
+}
+
+.wb-kv b {
+  color: var(--k-value);
+  font-weight: 600;
+}
+
+.sci-chart-strip {
+  height: 152px;
+}
+
+.sci-probe-box {
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}

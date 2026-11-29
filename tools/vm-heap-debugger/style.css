@@ -1,0 +1,60 @@
+.k-side {
+  width: 324px;
+}
+
+.k-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--k-muted);
+}
+
+.k-inline select {
+  background: #101826;
+  color: var(--k-text);
+  border: 1px solid var(--k-border);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+.dbg-btn-row {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+
+.dbg-btn-row button {
+  flex: 1;
+}
+
+.dbg-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.dbg-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--k-muted);
+}
+
+.dbg-kv b {
+  color: var(--k-value);
+  font-weight: 600;
+}
+
+.sci-chart-strip {
+  height: 152px;
+}
+
+.sci-probe-box {
+  font-family: monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Chronos VM &amp; 3D Heap Dominator Debugger</title>
+  <link rel="stylesheet" href="/lib/kit/kit.css">
+  <link rel="stylesheet" href="/lib/sci-atlas/sci.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Chronos VM &amp; 3D Heap Dominator Debugger</h1>
+    <span class="k-sub">U64 VM Pointers · Time-Travel TableTimeline · CSR Graph Dominators &amp; Tarjan SCC Cycles · Snapshot ReactiveQuery</span>
+    <span class="k-spacer"></span>
+    <span id="preset-badge" class="k-badge ok">CLOSURE LEAK</span>
+    <span id="status" class="dim">initializing…</span>
+  </header>
+
+  <div class="k-toolbar">
+    <label class="k-inline"><span>Workload</span>
+      <select id="sel-preset" class="small">
+        <option value="closure_leak">Closure Leak (Retainer Growth)</option>
+        <option value="cyclic_cache">Cyclic Cache (Tarjan SCC)</option>
+        <option value="gc_thrash">GC Thrash (Ephemeral Churn)</option>
+        <option value="tree_churn">Tree Churn (Deep Fan-out)</option>
+      </select>
+    </label>
+    <span class="k-sep"></span>
+    <button id="btn-step" class="primary small">Step Tick (+1)</button>
+    <button id="btn-burst" class="small">Step +8 Ticks</button>
+    <button id="btn-play" class="small">Play</button>
+    <button id="btn-diff" class="small">Diff Window</button>
+    <button id="btn-save-tl" class="small">Save &amp; Reload .brtl</button>
+    <span class="k-sep"></span>
+    <button id="btn-autorotate" class="small">Auto-Orbit: On</button>
+    <button id="btn-reframe" class="small">Reframe</button>
+  </div>
+
+  <div class="k-body">
+    <aside class="k-side">
+      <div class="k-panel">
+        <h2>Time-Travel Heap Replay</h2>
+        <label class="k-field"><span>Tick Scrubber</span>
+          <input type="range" id="opt-tick" min="0" max="0" step="1" value="0">
+          <output class="k-val" id="opt-tick-val">t=0</output>
+        </label>
+        <div class="dbg-btn-row">
+          <button id="btn-live" class="small">Jump to Live</button>
+          <button id="btn-reset" class="small">Reset Heap</button>
+        </div>
+        <div class="k-note">
+          Live VM allocations stream into <code>TableTimeline</code> keyframes + deltas. Scrubbing resolves a frozen zero-copy
+          <code>TableSnapshot</code>, runs Lengauer-Tarjan <code>dominators()</code> &amp; <code>connectedComponents()</code>,
+          and refreshes a detached <code>ReactiveQuery</code>.
+        </div>
+      </div>
+
+      <div class="k-panel">
+        <h2>VM Heap &amp; Dominator Vitals</h2>
+        <div class="dbg-kv" id="heap-vitals"></div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Timeline Diff &amp; .brtl Persistence</h2>
+        <div class="dbg-kv" id="diff-vitals">
+          <div><span>Diff Span</span><b>step to enable diff</b></div>
+        </div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Retainer Probe (U64 Address + Path)</h2>
+        <div id="probe-box" class="sci-probe-box">Left-click any 3D heap object (SpatialIndex) to trace U64 address, dominator retained bytes &amp; shortest retainer path.</div>
+      </div>
+    </aside>
+
+    <main class="k-main">
+      <div class="sci-viewport-wrap" id="viewport-wrap">
+        <canvas id="gpu-canvas" class="sci-gpu"></canvas>
+        <div class="sci-hud-top">
+          <div class="sci-pill" id="hud-guide">
+            <b>3D Dominator Tree</b> · Root gold · High-retained leak crimson · Tarjan SCC cycle magenta · Retainer path cyan · Sized by log(retained bytes).
+          </div>
+          <div class="sci-pill sci-pill-perf" id="hud-metrics">
+            <b>Tick</b> <span id="hud-tick">0</span> · <b>Nodes</b> <span id="hud-nodes">0</span> · <b>Dom</b> <span id="hud-dom">0.0 ms</span> · <b>Reuse</b> <span id="hud-reuse">—</span>
+          </div>
+        </div>
+        <div class="sci-legend-bar" id="kind-legend"></div>
+        <div class="sci-hint-bar">Left-click: probe object · Right-drag: orbit · Middle-drag: pan · Scroll: zoom · Space: play/pause · R: reframe</div>
+      </div>
+
+      <div class="sci-chart-strip">
+        <div class="sci-chart-box">
+          <canvas id="chart-retained"></canvas>
+          <div class="sci-chart-title">Retained Heap &amp; Rolling Window Avg / Delta (Query.window)</div>
+        </div>
+        <div class="sci-chart-box">
+          <canvas id="chart-kinds"></canvas>
+          <div class="sci-chart-title">Object Kinds Retained Bytes (Snapshot ReactiveQuery)</div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
