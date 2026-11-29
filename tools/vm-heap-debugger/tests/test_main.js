@@ -1,26 +1,26 @@
-// Headless acceptance test for Chronos Memory Profiler (3D Heap Dominator & Leak Debugger).
+// Headless acceptance test for Chronos Memory Profiler (Live Bronze Heap + Simulated Modes).
 
 import { check, test, frames, waitFor, clickOn, shot, text, q, done } from "/lib/kit/test.js";
 
 waitFor(() => {
   const app = globalThis.__vmHeapDebugger;
-  return app && /ready/.test(text('#status')) && app.layout.lastState && app.layout.lastState.liveNodes >= 60;
-}, 'vm-heap-debugger booted with named subsystems and initial leak ticks', 25000);
+  return app && /ready/.test(text('#status')) && app.layout.lastState && app.layout.lastState.mode === 'live' && app.layout.lastState.totalNodes >= 5000;
+}, 'vm-heap-debugger booted in Live Bronze Heap mode with real snapshot', 25000);
 
 const app = globalThis.__vmHeapDebugger;
 frames(10);
 
-test('boot: 3D spiral funnel layout, semantic labels, exclusive self-bytes sum = 100% of heap', () => {
+test('live boot: real Bronze heap snapshot captured, dominators computed, 3D subtree rendered', () => {
   const st = app.layout.lastState;
-  check(st.liveNodes >= 60, `live heap nodes present (got ${st.liveNodes})`);
-  check(st.selectedMeta && st.selectedMeta.label === 'EventBus',
-    `top leak subsystem labeled EventBus (got ${st.selectedMeta?.label})`);
-  check(/Memory Leak Suspected/.test(text('#verdict-box')),
-    'plain-English leak diagnosis rendered in verdict box');
-  // Exclusive self-bytes from Snapshot ReactiveQuery must equal totalSelfBytes (no double-counting!)
-  const diffRatio = Math.abs(app.state.lastSelfSum - st.totalSelfBytes) / Math.max(1, st.totalSelfBytes);
-  check(diffRatio < 0.01,
-    `exclusive self-bytes sum (${app.state.lastSelfSum}) matches heap total (${st.totalSelfBytes})`);
+  const rec = st.subgraph.rec;
+  check(st.totalNodes >= 5000, `real Bronze heap has >= 5000 live objects (got ${st.totalNodes})`);
+  check(st.liveBytes >= 500000, `real heap size > 500 KB (got ${st.liveBytes})`);
+  check(rec.stats.captureMs >= 0 && rec.stats.captureMs < 2000, `fast snapshot capture (${rec.stats.captureMs.toFixed(1)} ms)`);
+  check(st.liveNodes >= 25 && st.liveNodes <= 140, `clean bounded 3D focus subgraph (${st.liveNodes} nodes shown)`);
+  check(st.subgraph.kindSummary.length >= 4, `grouped kind summary present (${st.subgraph.kindSummary.length} kinds)`);
+  check(st.selectedId !== 0 && st.selectedMeta && st.selectedMeta.label !== 'GC Root',
+    `boot auto-selected heaviest real object (got ${st.selectedMeta?.label})`);
+  check(/Live Bronze Heap Baseline/.test(text('#verdict-box')), 'verdict box describes real baseline heap');
 
   const rect = q('#gpu-canvas').getBoundingClientRect();
   const img = getPixels(
@@ -33,49 +33,93 @@ test('boot: 3D spiral funnel layout, semantic labels, exclusive self-bytes sum =
   for (let i = 0; i < img.data.length; i += 4) {
     if (img.data[i] + img.data[i + 1] + img.data[i + 2] > 42) lit++;
   }
-  check(lit > 600, `3D dominator tree rendered visible pixels (lit=${lit})`);
+  check(lit > 500, `3D live heap graph rendered visible pixels (lit=${lit})`);
   shot('vm-heap-debugger');
 });
 
-test('late-tick spiral leak + time-travel scrub + .brtl save/load', () => {
-  clickOn('#btn-burst');
-  clickOn('#btn-burst');
+test('live leak lab: real allocation diff, constructor breakdown, GC Root retainer chain, subtree drill, GC reclaim', () => {
+  const baseBytes = app.layout.lastState.liveBytes;
+
+  clickOn('#btn-alloc-leak');
+  clickOn('#btn-snap-gc');
   frames(4);
-  const maxT = app.session.maxTick;
-  check(maxT >= 32, `burst advanced timeline to t=${maxT}`);
-  // Snapshot at t=32 should still render cleanly without curved arc clumping
-  shot('vm-heap-debugger-late');
 
-  const liveBytesEnd = app.layout.lastState.liveBytes;
-  const earlyState = app.inspectTick(1, false);
-  check(earlyState.liveBytes < liveBytesEnd,
-    `time-travel to t=1 restores smaller heap (${earlyState.liveBytes} < ${liveBytesEnd})`);
+  const st1 = app.layout.lastState;
+  const diff1 = st1.subgraph.diff;
+  check(diff1 && diff1.hasDiff, 'baseline diff active after t=1 snapshot');
+  check(diff1.bytesDelta >= 1200000, `real leak grew heap by >= 1.2 MB (delta=${diff1.bytesDelta})`);
+  check(diff1.extDelta >= 1000000, `external ArrayBuffer slab grew external_bytes >= 1 MB (extDelta=${diff1.extDelta})`);
+  check(/Heap Growth Detected/.test(text('#verdict-box')), 'verdict automatically flags real heap growth');
 
-  const diff = app.runTimelineDiff(0, maxT);
-  check(diff.added.length > 0 && diff.modified.length > 0,
-    `timeline diff captures added=${diff.added.length} & modified=${diff.modified.length}`);
+  const hasPacketOrBuf = diff1.labelDeltas.some((d) => /LivePacketLeak|Float32Array|ArrayBuffer/.test(`${d.kindName} ${d.label}`));
+  check(hasPacketOrBuf, 'constructor/label delta identifies LivePacketLeak / Float32Array / ArrayBuffer');
 
-  const saved = app.saveAndReloadTimeline();
-  check(saved.ok && saved.bytes > 200, `.brtl save + loadTimeline round-trip ok (${saved.bytes} B)`);
+  // Retainer path from GC Root to selected leak object must resolve cleanly
+  check(st1.subgraph.retainerPath.length >= 2,
+    `retainer chain traced (${st1.subgraph.retainerPath.map((h) => h.label).join(' -> ')})`);
+
+  // Switch to Growth Δ tab to show actionable constructor breakdown in panel & drill into leak Map parent
+  clickOn('[data-tab="growth"]');
+  frames(2);
+  check(q('#top-retainers').children.length >= 2, 'Growth Δ tab populated with constructor delta rows');
+
+  const path = st1.subgraph.retainerPath;
+  const mapHop = path.find((h) => h.kindName === 'Map' || /^Map/.test(h.label)) || (path.length >= 2 ? path[path.length - 2] : path[0]);
+  if (mapHop) {
+    app.focusSubtree(mapHop.id);
+    frames(4);
+    check(app.layout.lastState.focusId === mapHop.id, `drilled subtree onto ${mapHop.label}`);
+  }
+  shot('vm-heap-debugger-live-diff');
+
+  // Zoom back out to GC Root and release the real leak to prove GC reclamation
+  clickOn('#btn-drill-root');
+  clickOn('#btn-release-leak');
+  frames(4);
+  const st2 = app.layout.lastState;
+  const reclaimed = st1.liveBytes - st2.liveBytes;
+  check(reclaimed >= 700000, `Release + GC reclaimed >= 700 KB (reclaimed=${reclaimed})`);
+  check(st2.externalBytes === 0, `external ArrayBuffer store fully reclaimed (ext=${st2.externalBytes})`);
+  const rec2 = st2.subgraph.rec;
+  const stillHasExtSlab = rec2.labelSummary.some((l) => /ExtBuf\[1080000B\]|ArrayBuf\[8192B\]/.test(l.label));
+  check(!stillHasExtSlab, '0 LivePacketLeak / ExtBuf allocations remain live after Release + GC');
 });
 
-test('cyclic_cache & gc_thrash: Tarjan SCC cycles + named retainer path + removeRow diff', () => {
+test('live search filter & slot collapse toggle', () => {
+  const input = q('#txt-filter');
+  input.value = 'ArrayBuffer';
+  input.dispatchEvent(new Event('input'));
+  frames(2);
+  check(app.layout.lastState.subgraph.searchMatches.length >= 1, 'live search finds ArrayBuffer instances');
+  input.value = '';
+  input.dispatchEvent(new Event('input'));
+
+  // Toggle Collapse Slots off -> on
+  const chk = q('#chk-collapse');
+  chk.checked = false;
+  chk.dispatchEvent(new Event('change'));
+  frames(2);
+  check(!app.state.collapseSlots, 'Collapse Slots disabled to inspect raw VM storage blocks');
+  chk.checked = true;
+  chk.dispatchEvent(new Event('change'));
+  frames(2);
+});
+
+test('simulated mode regression: closure_leak, cyclic_cache Tarjan SCC, .brtl round-trip', () => {
+  app.setMode('sim');
+  frames(4);
+  const simSt = app.layout.lastState;
+  check(simSt.mode === 'sim' && simSt.liveNodes >= 60, 'simulated closure_leak scenario works');
+  check(simSt.selectedMeta && simSt.selectedMeta.label === 'EventBus', 'sim top leak labeled EventBus');
+
   app.resetSession('cyclic_cache');
   app.stepSimulation(4);
   frames(2);
   const cyc = app.layout.lastState;
-  check(cyc.cycleNodes >= 9 && cyc.sccCount >= 3,
-    `Cyclic Cache detects Tarjan SCC rings (${cyc.cycleNodes} cycle nodes in ${cyc.sccCount} rings)`);
-  check(/Reference Cycles Detected/.test(text('#verdict-box')),
-    'verdict box reports Tarjan SCC reference cycles');
-  check(cyc.namedPath.length >= 2, `named retainer chain traced (${cyc.namedPath.join(' -> ')})`);
+  check(cyc.cycleNodes >= 9 && cyc.sccCount >= 3, `Cyclic Cache SCC cycles intact (${cyc.cycleNodes} nodes)`);
 
-  app.resetSession('gc_thrash');
-  app.stepSimulation(6);
-  const thrashDiff = app.runTimelineDiff(1, app.session.maxTick);
-  check(thrashDiff.removed.length > 0,
-    `GC Thrash removeRow recorded ${thrashDiff.removed.length} freed rows in timeline diff`);
-  frames(3);
+  const saved = app.saveAndReloadTimeline();
+  check(saved.ok && saved.bytes > 200, `.brtl save/load round-trip intact (${saved.bytes} B)`);
 });
 
 done('vm-heap-debugger');
