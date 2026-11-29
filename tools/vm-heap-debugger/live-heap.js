@@ -121,7 +121,7 @@ export function createLiveHeapSession() {
 
   function capture(collect = true, tag = '') {
     const tick = nextTick++;
-    const snap = bro.table.captureHeapSnapshot({ collect: Boolean(collect) });
+    const snap = bro.profiler.heapSnapshot({ collect: Boolean(collect) });
     const t0 = wallNowMs();
     const graph = bro.table.createGraph(snap.edges, {
       srcCol: 'src',
