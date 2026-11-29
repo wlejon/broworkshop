@@ -79,7 +79,7 @@ export function checkpointOptions(dir) {
 /** Why the model cannot be used in this build, or ''. */
 export function unavailableReason() {
     if (typeof bro === 'undefined' || !bro.lm || bro.lm.available === false) {
-        return 'bro.lm is not compiled into this build (needs the AI tower: -DBRO_PROFILE=full).';
+        return 'bro.lm is unavailable in this build.';
     }
     if (typeof bro.lm.loadLayaAsync !== 'function') return 'this bro build has no bro.lm.loadLayaAsync; rebuild bro.';
     return '';

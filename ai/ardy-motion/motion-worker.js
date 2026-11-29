@@ -14,7 +14,7 @@ let pipeline = null;
 serveWorker({
     load(msg) {
         if (typeof bro === 'undefined' || !bro.motion || !bro.motion.load) {
-            throw new Error('bro.motion is not available in this build (needs the full profile: BRO_WITH_DIFFUSION + BRO_WITH_LM)');
+            throw new Error('bro.motion is not available in this context');
         }
         pipeline = null;
         bro.motion.init();

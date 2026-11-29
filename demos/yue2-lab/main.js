@@ -72,7 +72,7 @@ arWeights.value = 'int8';
 $('#btn-load').parentNode.insertBefore(arWeights, $('#btn-load'));
 
 function loadModels(modelDir, vaeDir) {
-    if (!bro.music || bro.music.available === false) { status.error('bro.music is not in this build (BRO_WITH_SOUNDML)'); return; }
+    if (!bro.music || bro.music.available === false) { status.error('bro.music is unavailable in this build'); return; }
     if (job || radioRunning()) { status.warn('stop the running job (or the radio) first'); return; }
     yue = null; vae = null;
     models.busy(true);
@@ -557,7 +557,7 @@ lyricsMeta();
 abcMeta();
 updateButtons();
 if (!bro.music || bro.music.available === false) {
-    status.error('bro.music is not in this build (BRO_WITH_SOUNDML)');
+    status.error('bro.music is unavailable in this build');
 } else if (models.found) {
     // Autoload only in the windowed app; headless tests drive the Load button.
     if (!globalThis.advanceTime) models.load();

@@ -242,8 +242,8 @@ register({
         // Compiled out below the `full` profile: say so plainly rather than
         // throwing out of init() and blanking the stage.
         if (!globalThis.bro || !bro.diffusion || typeof bro.diffusion.loadTerrain !== 'function') {
-            placeholder.textContent = 'bro.diffusion is not in this build';
-            status.error('bro.diffusion.loadTerrain is not available — needs the full profile (BRO_WITH_DIFFUSION)');
+            placeholder.textContent = 'bro.diffusion is not available';
+            status.error('bro.diffusion.loadTerrain is not available');
         } else if (!state.dir) {
             placeholder.textContent = 'No terrain checkpoint found';
             status.warn('terrain-diffusion-30m-bro not found: set the weights folder, then Load');
