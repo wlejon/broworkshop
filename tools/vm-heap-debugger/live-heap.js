@@ -4,6 +4,11 @@
 
 const q = bro.table;
 
+export function wallNowMs() {
+  if (typeof __host !== 'undefined' && typeof __host.wallMs === 'function') return __host.wallMs();
+  return Date.now();
+}
+
 export const LIVE_ROOT_ID = 0;
 export const MAX_LIVE_SNAPS = 8;
 
@@ -117,7 +122,7 @@ export function createLiveHeapSession() {
   function capture(collect = true, tag = '') {
     const tick = nextTick++;
     const snap = bro.table.captureHeapSnapshot({ collect: Boolean(collect) });
-    const t0 = performance.now();
+    const t0 = wallNowMs();
     const graph = bro.table.createGraph(snap.edges, {
       srcCol: 'src',
       dstCol: 'dst',
@@ -193,7 +198,7 @@ export function createLiveHeapSession() {
       }
     }
 
-    const domMs = performance.now() - t0;
+    const domMs = Math.max(0, wallNowMs() - t0);
     const rootDom = readDomRow(
       { domTbl, nodes: snap.nodes },
       LIVE_ROOT_ID

@@ -3,7 +3,7 @@
 // packing node poses & tints into persistent GPU KernelBuffers.
 
 import { KIND_DEFS, ROOT_ID, MAX_NODES, MAX_EDGES, formatHexAddr } from "./vm-sim.js";
-import { LIVE_KIND_DEFS, BACKING_KINDS } from "./live-heap.js";
+import { LIVE_KIND_DEFS, BACKING_KINDS, wallNowMs } from "./live-heap.js";
 
 const POSE_PACK = { layout: 'aos', fields: ['x', 'y', 'z', 'scale'] };
 const TINT_PACK = { layout: 'aos', fields: ['r', 'g', 'b', 'glow'] };
@@ -313,7 +313,7 @@ export function createGraphLayoutEngine() {
   }
 
   function build3dState(tick, nodesSnap, edgesSnap, selectedId = ROOT_ID, preset = 'closure_leak') {
-    const t0 = performance.now();
+    const t0 = wallNowMs();
     const graph = bro.table.createGraph(edgesSnap, {
       srcCol: 'src', dstCol: 'dst', weightCol: 'weight', directed: true, buildReverse: true,
     });
@@ -321,7 +321,7 @@ export function createGraphLayoutEngine() {
       nodeTable: nodesSnap, nodeIdCol: 'id', selfWeightCol: 'self_bytes',
     });
     const sccTbl = graph.connectedComponents({ weaklyConnected: false });
-    const domMs = performance.now() - t0;
+    const domMs = Math.max(0, wallNowMs() - t0);
 
     const nRows = nodesSnap.rowCount;
     const byId = new Map();
