@@ -234,6 +234,11 @@ function renderLiveSidebar(st) {
       : ['VM Young / Old / Com', `${fmtKB(rec.stats.youngUsedBytes)} / ${fmtKB(rec.stats.oldUsedBytes)} / ${fmtKB(rec.stats.committedBytes)}`],
     ['Capture + Dominator', `${rec.stats.captureMs.toFixed(1)} ms + ${rec.domMs.toFixed(1)} ms`],
   ];
+  if (rec.stats.gpuTotalBytes > 0) {
+    const used = Math.max(0, rec.stats.gpuTotalBytes - rec.stats.gpuFreeBytes);
+    const toGB = (b) => `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    kvItems.push(['GPU VRAM', `${toGB(used)} / ${toGB(rec.stats.gpuTotalBytes)}`]);
+  }
   syncDomList(
     $('#diff-vitals'),
     kvItems,

@@ -171,34 +171,44 @@ export function createLiveHeapSession() {
         totalBytes: Number(r.totalBytes || 0),
       }));
 
-    const sccGroupRows = sccTbl.query()
-      .groupBy(['component_id'])
-      .agg({ cnt: q.count() })
-      .orderBy('cnt', true)
-      .limit(25)
-      .toArray()
-      .filter((r) => (r.cnt | 0) > 1);
+    const cycleRows = sccTbl.query()
+      .where(q.gt('component_size', 1))
+      .orderBy('component_size', true)
+      .toArray();
 
+    const groupMap = new Map();
     const cycleGroups = [];
     const cycleNodeSet = new Set();
-    let totalCycleNodes = 0;
-    for (let i = 0; i < sccGroupRows.length; i++) {
-      const cid = sccGroupRows[i].component_id | 0;
-      const cnt = sccGroupRows[i].cnt | 0;
-      totalCycleNodes += cnt;
-      if (i < 12) {
-        const membersTbl = sccTbl.query().where(q.eq('component_id', cid)).limit(12).toArray();
-        const memberIds = [];
-        for (const m of membersTbl) {
-          const nid = m.node_id | 0;
-          memberIds.push(nid);
-          cycleNodeSet.add(nid);
-        }
-        cycleGroups.push({ componentId: cid, size: cnt, memberIds });
+    const totalCycleNodes = cycleRows.length;
+    for (let i = 0; i < cycleRows.length; i++) {
+      const r = cycleRows[i];
+      const cid = r.component_id | 0;
+      const csz = r.component_size | 0;
+      const nid = r.node_id | 0;
+      let grp = groupMap.get(cid);
+      if (!grp) {
+        grp = { componentId: cid, size: csz, memberIds: [], inTop: cycleGroups.length < 12 };
+        groupMap.set(cid, grp);
+        if (grp.inTop) cycleGroups.push({ componentId: cid, size: csz, memberIds: grp.memberIds });
+      }
+      if (grp.inTop && grp.memberIds.length < 12) {
+        grp.memberIds.push(nid);
+        cycleNodeSet.add(nid);
       }
     }
 
     const domMs = Math.max(0, wallNowMs() - t0);
+    let gpuFreeBytes = null;
+    let gpuTotalBytes = null;
+    try {
+      if (typeof bro !== 'undefined' && bro.gpu && typeof bro.gpu.memoryInfo === 'function') {
+        const gi = bro.gpu.memoryInfo();
+        if (gi && Number(gi.totalBytes) > 0) {
+          gpuFreeBytes = Number(gi.freeBytes || 0);
+          gpuTotalBytes = Number(gi.totalBytes || 0);
+        }
+      }
+    } catch (_) {}
     const rootDom = readDomRow(
       { domTbl, nodes: snap.nodes },
       LIVE_ROOT_ID
@@ -216,6 +226,8 @@ export function createLiveHeapSession() {
       stats: {
         ...snap.stats,
         totalHeapBytes,
+        gpuFreeBytes,
+        gpuTotalBytes,
       },
       graph,
       domTbl,
@@ -224,7 +236,7 @@ export function createLiveHeapSession() {
       labelSummary,
       cycleGroups,
       cycleNodeSet,
-      sccCount: sccGroupRows.length,
+      sccCount: groupMap.size,
       cycleNodes: totalCycleNodes,
       domMs,
     };
@@ -240,7 +252,7 @@ export function createLiveHeapSession() {
       external_bytes: Number(snap.stats.externalBytes || 0),
       gc_bytes: Number(snap.stats.totalSelfBytes || 0),
       cycle_nodes: totalCycleNodes,
-      scc_count: sccGroupRows.length,
+      scc_count: groupMap.size,
       dom_ms: domMs,
     });
 
