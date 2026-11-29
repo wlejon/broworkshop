@@ -2,83 +2,82 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Zero-Copy Arrow Stream &amp; Anomaly Workbench</title>
+  <title>Zero-Copy Telemetry &amp; Anomaly Monitor — 8-Channel Arrow Stream Workbench</title>
   <link rel="stylesheet" href="/lib/kit/kit.css">
   <link rel="stylesheet" href="/lib/sci-atlas/sci.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="k-app">
   <header class="k-header">
-    <h1>Zero-Copy Arrow Stream &amp; Anomaly Workbench</h1>
-    <span class="k-sub">StreamIngestor Ring · Externalized Zero-Copy Chunk · Brass SIMD-JIT · Partitioned Query.window · ARROW1 IPC mmap</span>
+    <h1>Zero-Copy Telemetry &amp; Anomaly Monitor</h1>
+    <span class="k-sub">Live 8-Channel Sensor Waterfall · Fixed-Slot GPU Ring Upload · Sliding-Window Anomaly Detection · Apache Arrow (.arrow) mmap</span>
     <span class="k-spacer"></span>
     <span id="stream-badge" class="k-badge ok">STREAM LIVE</span>
     <span id="status" class="dim">initializing…</span>
   </header>
 
   <div class="k-toolbar">
-    <button id="btn-push-chunk" class="primary small">Push Stream Chunk (+4096)</button>
-    <button id="btn-spike" class="small">Inject Anomaly Spike</button>
-    <button id="btn-zerocopy" class="small">Append Zero-Copy Chunk</button>
-    <button id="btn-arrow-ipc" class="small">Arrow IPC Stream Round-Trip</button>
-    <button id="btn-arrow-mmap" class="small">Save &amp; mmap .arrow</button>
+    <button id="btn-push-chunk" class="primary small">Stream Next Chunk (+4096)</button>
+    <button id="btn-spike" class="small">Inject Sensor Spike</button>
+    <button id="btn-zerocopy" class="small">Attach Zero-Copy Chunk</button>
+    <button id="btn-arrow-ipc" class="small">Verify Arrow IPC Stream</button>
+    <button id="btn-arrow-mmap" class="small">Export &amp; mmap .arrow</button>
     <span class="k-sep"></span>
     <button id="btn-pause" class="small">Pause</button>
-    <button id="btn-autorotate" class="small">Auto-Orbit: On</button>
+    <button id="btn-autorotate" class="small">Auto-Orbit: Off</button>
     <button id="btn-reframe" class="small">Reframe</button>
   </div>
 
   <div class="k-body">
     <aside class="k-side">
       <div class="k-panel">
-        <h2>Pipeline Architecture</h2>
+        <h2>What This Monitor Does</h2>
         <div class="k-note">
-          Live sensor chunks stream through <code>StreamIngestor</code> and externalized <code>appendZeroCopyChunk</code>
-          into an 8-chunk ring table. <code>materializeDerived(..., { jit: true })</code> and partitioned
-          <code>Query.window</code> detect anomalies; only dirty chunks re-pack to GPU via <code>packDirtyToKernelBuffer</code>.
+          Streams <b>8 live sensor channels</b> into a bounded <b>32,768-sample ring buffer</b> (8 chunks × 4,096 rows).
+          A rolling-window detector flags vertical red spikes in real time while reusing <b>7/8 untouched chunks</b>
+          on both CPU queries and GPU uploads, and snapshots to zero-copy <code>.arrow</code> files.
         </div>
       </div>
 
       <div class="k-panel">
-        <h2>Anomaly Threshold &amp; Focus</h2>
-        <label class="k-field"><span>Z-Deviation Threshold</span>
-          <input type="range" id="opt-thresh" min="0.4" max="3.0" step="0.1" value="1.1">
+        <h2>Detector Controls</h2>
+        <label class="k-field"><span>Spike Threshold (|Δ|)</span>
+          <input type="range" id="opt-thresh" min="0.5" max="2.8" step="0.1" value="1.1">
           <output class="k-val" id="opt-thresh-val">1.1</output>
         </label>
-        <label class="k-field"><span>Focus Channel</span>
+        <label class="k-field"><span>Inspect Channel</span>
           <input type="range" id="opt-channel" min="0" max="7" step="1" value="0">
-          <output class="k-val" id="opt-channel-val">ch0</output>
+          <output class="k-val" id="opt-channel-val">CH0 RF</output>
         </label>
       </div>
 
       <div class="k-panel">
-        <h2>Ring Stream &amp; Dirty Pack Vitals</h2>
+        <h2>Incremental Stream &amp; GPU Efficiency</h2>
         <div class="wb-kv" id="stream-vitals"></div>
       </div>
 
       <div class="k-panel">
-        <h2>Arrow IPC (.arrow Zero-Copy mmap)</h2>
-        <div class="wb-kv" id="arrow-vitals">
-          <div><span>In-Memory IPC</span><b>click Arrow IPC Round-Trip</b></div>
-          <div><span>Disk mmap (.arrow)</span><b>click Save &amp; mmap .arrow</b></div>
-        </div>
+        <h2>Apache Arrow IPC Interop</h2>
+        <div class="wb-kv" id="arrow-vitals"></div>
       </div>
 
       <div class="k-panel">
-        <h2>Top Anomalies (RangeIndex) &amp; Probe</h2>
-        <div id="probe-box" class="sci-probe-box">Left-click inside the 3D telemetry cylinder to inspect U64 seq, channel, rolling avg &amp; deviation via SpatialIndex.</div>
+        <h2>Top Live Anomalies (Click to Focus)</h2>
+        <div id="anom-list" class="wb-anoms"></div>
+        <div id="probe-box" class="sci-probe-box">Left-click any 3D waveform peak to inspect its U64 sequence ID, sensor channel &amp; deviation.</div>
       </div>
     </aside>
 
     <main class="k-main">
       <div class="sci-viewport-wrap" id="viewport-wrap">
         <canvas id="gpu-canvas" class="sci-gpu"></canvas>
+        <canvas id="overlay-canvas" class="sci-overlay"></canvas>
         <div class="sci-hud-top">
           <div class="sci-pill" id="hud-guide">
-            <b>8-Channel Zero-Copy Telemetry Helix</b> · Angle = channel · Radius = signal amplitude · Height = time tick · Crimson spikes = window anomalies.
+            <b>3D Telemetry Waterfall:</b> 8 parallel sensor lanes (X) sweeping through time (Z). Calm telemetry hugs the lane floor; vertical <b>crimson peaks (Y)</b> flag rolling-window anomalies.
           </div>
           <div class="sci-pill sci-pill-perf" id="hud-metrics">
-            <b>Rows</b> <span id="hud-rows">0</span> · <b>Chunks</b> <span id="hud-chunks">0/8</span> · <b>Dirty Pack</b> <span id="hud-pack">0</span> · <b>Reuse</b> <span id="hud-reuse">—</span>
+            <b>Live</b> <span id="hud-rows">0</span> · <b>Ring</b> <span id="hud-chunks">0/8</span> · <b>GPU Upload</b> <span id="hud-pack">0 ch</span> · <b>RQ Reuse</b> <span id="hud-reuse">—</span>
           </div>
         </div>
         <div class="sci-legend-bar" id="channel-legend"></div>
@@ -88,11 +87,11 @@
       <div class="sci-chart-strip">
         <div class="sci-chart-box">
           <canvas id="chart-signal"></canvas>
-          <div class="sci-chart-title">Focus Channel Signal, Rolling Avg &amp; Anomaly Spikes (Query.window)</div>
+          <div class="sci-chart-title">Inspected Channel Waveform, Rolling Mean &amp; Detected Spikes (Query.window)</div>
         </div>
         <div class="sci-chart-box">
           <canvas id="chart-ring"></canvas>
-          <div class="sci-chart-title">8-Chunk Ring Buffer — Dirty Pack vs Zero-Work Chunk Reuse</div>
+          <div class="sci-chart-title">8-Slot Ring Buffer</div>
         </div>
       </div>
     </main>

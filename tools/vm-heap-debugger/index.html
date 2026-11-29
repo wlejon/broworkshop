@@ -2,32 +2,32 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Chronos VM &amp; 3D Heap Dominator Debugger</title>
+  <title>Chronos Memory Profiler — 3D Heap Dominator &amp; Leak Debugger</title>
   <link rel="stylesheet" href="/lib/kit/kit.css">
   <link rel="stylesheet" href="/lib/sci-atlas/sci.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="k-app">
   <header class="k-header">
-    <h1>Chronos VM &amp; 3D Heap Dominator Debugger</h1>
-    <span class="k-sub">U64 VM Pointers · Time-Travel TableTimeline · CSR Graph Dominators &amp; Tarjan SCC Cycles · Snapshot ReactiveQuery</span>
+    <h1>Chronos Memory Profiler</h1>
+    <span class="k-sub">Live 3D Heap Dominator Tree · Automatic Leak &amp; Reference-Cycle Detection · Time-Travel Snapshot Replay</span>
     <span class="k-spacer"></span>
     <span id="preset-badge" class="k-badge ok">CLOSURE LEAK</span>
     <span id="status" class="dim">initializing…</span>
   </header>
 
   <div class="k-toolbar">
-    <label class="k-inline"><span>Workload</span>
+    <label class="k-inline"><span>Scenario</span>
       <select id="sel-preset" class="small">
-        <option value="closure_leak">Closure Leak (Retainer Growth)</option>
-        <option value="cyclic_cache">Cyclic Cache (Tarjan SCC)</option>
-        <option value="gc_thrash">GC Thrash (Ephemeral Churn)</option>
-        <option value="tree_churn">Tree Churn (Deep Fan-out)</option>
+        <option value="closure_leak">1. Closure Leak (Unbounded EventBus)</option>
+        <option value="cyclic_cache">2. Cyclic Cache (Refcount Leak Rings)</option>
+        <option value="gc_thrash">3. GC Thrash (Ephemeral Nursery Churn)</option>
+        <option value="tree_churn">4. Balanced AST Tree (Healthy Heap)</option>
       </select>
     </label>
     <span class="k-sep"></span>
     <button id="btn-step" class="primary small">Step Tick (+1)</button>
-    <button id="btn-burst" class="small">Step +8 Ticks</button>
+    <button id="btn-burst" class="small">Run +12 Ticks</button>
     <button id="btn-play" class="small">Play</button>
     <button id="btn-diff" class="small">Diff Window</button>
     <button id="btn-save-tl" class="small">Save &amp; Reload .brtl</button>
@@ -39,63 +39,58 @@
   <div class="k-body">
     <aside class="k-side">
       <div class="k-panel">
-        <h2>Time-Travel Heap Replay</h2>
-        <label class="k-field"><span>Tick Scrubber</span>
+        <h2>Automatic Diagnosis</h2>
+        <div id="verdict-box" class="dbg-verdict warn">Analyzing heap graph…</div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Time-Travel Replay (TableTimeline)</h2>
+        <label class="k-field"><span>Heap Tick</span>
           <input type="range" id="opt-tick" min="0" max="0" step="1" value="0">
           <output class="k-val" id="opt-tick-val">t=0</output>
         </label>
         <div class="dbg-btn-row">
           <button id="btn-live" class="small">Jump to Live</button>
-          <button id="btn-reset" class="small">Reset Heap</button>
+          <button id="btn-reset" class="small">Reset</button>
         </div>
-        <div class="k-note">
-          Live VM allocations stream into <code>TableTimeline</code> keyframes + deltas. Scrubbing resolves a frozen zero-copy
-          <code>TableSnapshot</code>, runs Lengauer-Tarjan <code>dominators()</code> &amp; <code>connectedComponents()</code>,
-          and refreshes a detached <code>ReactiveQuery</code>.
-        </div>
+        <div class="dbg-kv" id="diff-vitals"></div>
       </div>
 
       <div class="k-panel">
-        <h2>VM Heap &amp; Dominator Vitals</h2>
-        <div class="dbg-kv" id="heap-vitals"></div>
+        <h2>Top Memory Retainers (Click to Trace)</h2>
+        <div id="top-retainers" class="dbg-retainers"></div>
       </div>
 
       <div class="k-panel">
-        <h2>Timeline Diff &amp; .brtl Persistence</h2>
-        <div class="dbg-kv" id="diff-vitals">
-          <div><span>Diff Span</span><b>step to enable diff</b></div>
-        </div>
-      </div>
-
-      <div class="k-panel">
-        <h2>Retainer Probe (U64 Address + Path)</h2>
-        <div id="probe-box" class="sci-probe-box">Left-click any 3D heap object (SpatialIndex) to trace U64 address, dominator retained bytes &amp; shortest retainer path.</div>
+        <h2>Selected Object &amp; Retainer Chain</h2>
+        <div id="probe-box" class="sci-probe-box">Click a retainer above or any 3D object to trace why GC cannot free it.</div>
       </div>
     </aside>
 
     <main class="k-main">
       <div class="sci-viewport-wrap" id="viewport-wrap">
         <canvas id="gpu-canvas" class="sci-gpu"></canvas>
+        <canvas id="overlay-canvas" class="sci-overlay"></canvas>
         <div class="sci-hud-top">
           <div class="sci-pill" id="hud-guide">
-            <b>3D Dominator Tree</b> · Root gold · High-retained leak crimson · Tarjan SCC cycle magenta · Retainer path cyan · Sized by log(retained bytes).
+            <b>What you're seeing:</b> Every sphere is a live heap object suspended below <b>GC Root</b>. Larger spheres retain more memory; a growing spiral cone shows a leak; magenta rings show reference cycles.
           </div>
           <div class="sci-pill sci-pill-perf" id="hud-metrics">
-            <b>Tick</b> <span id="hud-tick">0</span> · <b>Nodes</b> <span id="hud-nodes">0</span> · <b>Dom</b> <span id="hud-dom">0.0 ms</span> · <b>Reuse</b> <span id="hud-reuse">—</span>
+            <b>Tick</b> <span id="hud-tick">0</span> · <b>Live</b> <span id="hud-nodes">0</span> · <b>Heap</b> <span id="hud-heap">0 KB</span> · <b>Dom</b> <span id="hud-dom">0.0 ms</span>
           </div>
         </div>
         <div class="sci-legend-bar" id="kind-legend"></div>
-        <div class="sci-hint-bar">Left-click: probe object · Right-drag: orbit · Middle-drag: pan · Scroll: zoom · Space: play/pause · R: reframe</div>
+        <div class="sci-hint-bar">Left-click: inspect object · Right-drag: orbit · Middle-drag: pan · Scroll: zoom · Space: play · R: reframe</div>
       </div>
 
       <div class="sci-chart-strip">
         <div class="sci-chart-box">
           <canvas id="chart-retained"></canvas>
-          <div class="sci-chart-title">Retained Heap &amp; Rolling Window Avg / Delta (Query.window)</div>
+          <div class="sci-chart-title">Total Heap Size &amp; Rolling Average Over Time (Query.window)</div>
         </div>
         <div class="sci-chart-box">
           <canvas id="chart-kinds"></canvas>
-          <div class="sci-chart-title">Object Kinds Retained Bytes (Snapshot ReactiveQuery)</div>
+          <div class="sci-chart-title">Exclusive Self Bytes by Kind</div>
         </div>
       </div>
     </main>

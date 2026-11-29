@@ -1,29 +1,21 @@
-// 3D Dominator Tree & Reference Graph Layout + CSR Graph Analysis:
-//   GraphIndex::dominators(ROOT_ID) -> immed dom, depth, retained_bytes
+// 3D Terraced Subsystem + Spiral Leak Funnel Layout + CSR Graph Analysis:
+//   GraphIndex::dominators(ROOT_ID) -> immediate dominator, depth, retained_weight
 //   GraphIndex::connectedComponents({ weaklyConnected: false }) -> Tarjan SCC cycles
-//   GraphIndex::shortestPath(ROOT_ID, selectedId) -> shortest retainer path
-// Packs node poses & tints via bro.table.packDirtyToKernelBuffer / packToKernelBuffer.
+//   GraphIndex::shortestPath(ROOT_ID, selectedId) -> named retainer path
+// Packs node poses & tints into persistent GPU KernelBuffers.
 
 import { KIND_DEFS, ROOT_ID, MAX_NODES, MAX_EDGES, formatHexAddr } from "./vm-sim.js";
 
 const POSE_PACK = { layout: 'aos', fields: ['x', 'y', 'z', 'scale'] };
 const TINT_PACK = { layout: 'aos', fields: ['r', 'g', 'b', 'glow'] };
+const GOLDEN_ANGLE = 2.399963229728653;
 
 export function createGraphLayoutEngine() {
-  // Fixed-capacity GPU KernelBuffers updated across dirty chunks using packDirtyToKernelBuffer,
-  // paired with a persistent renderTbl so ReactiveQuery.refreshFromSnapshot tracks real dirtyVersions.
   const poseKb = bro.kernel.createBuffer(MAX_NODES * 16);
   const tintKb = bro.kernel.createBuffer(MAX_NODES * 16);
-  const renderTbl = bro.table.create({
-    id: 'i32', kind: 'i32',
-    x: 'f32', y: 'f32', z: 'f32', scale: 'f32',
-    r: 'f32', g: 'f32', b: 'f32', glow: 'f32',
-    retained_bytes: 'f32', self_bytes: 'f32', dom_depth: 'i32', scc_size: 'i32',
-  });
-  let spatialReady = false;
   let lastState = null;
 
-  function build3dState(tick, nodesSnap, edgesSnap, selectedId = ROOT_ID, highlightCycles = true) {
+  function build3dState(tick, nodesSnap, edgesSnap, selectedId = ROOT_ID, preset = 'closure_leak') {
     const t0 = performance.now();
 
     const graph = bro.table.createGraph(edgesSnap, {
@@ -43,22 +35,24 @@ export function createGraphLayoutEngine() {
     const sccTbl = graph.connectedComponents({ weaklyConnected: false });
     const domMs = performance.now() - t0;
 
-    // Map nodeId -> original row fields from frozen nodesSnap
+    // Read frozen nodesSnap metadata including Dict label names
     const nRows = nodesSnap.rowCount;
     const byId = new Map();
     for (let i = 0; i < nRows; i++) {
       const id = nodesSnap.get(i, 'id') | 0;
+      const rawLabel = nodesSnap.get(i, 'label');
       byId.set(id, {
         id,
         addr: nodesSnap.get(i, 'addr'),
         kind: nodesSnap.get(i, 'kind') | 0,
+        label: rawLabel ? String(rawLabel) : `Obj#${id}`,
         gen: nodesSnap.get(i, 'gen') | 0,
         allocTick: nodesSnap.get(i, 'alloc_tick') | 0,
         selfBytes: Number(nodesSnap.get(i, 'self_bytes') || 0),
       });
     }
 
-    // Map Tarjan SCC id -> member count, and nodeId -> sccSize
+    // Tarjan SCC groups (size > 1 => true strong reference cycle)
     const sccCounts = new Map();
     const nodeToScc = new Map();
     for (let i = 0; i < sccTbl.rowCount; i++) {
@@ -72,7 +66,7 @@ export function createGraphLayoutEngine() {
       if (cnt > 1) multiSccGroups++;
     }
 
-    // Parse dominators table: cols { node_id, idom, dom_depth, dominated_count, retained_weight }
+    // Dominator tree parent -> children map + retained weights
     const domInfo = new Map();
     const childrenMap = new Map();
     let totalRetained = 0;
@@ -92,52 +86,125 @@ export function createGraphLayoutEngine() {
       }
     }
 
-    // Deterministic angular tree layout grouped by immediate-dominator hierarchy
-    const posMap = new Map();
-    const placeSubtree = (nid, depth, a0, a1, radiusStep) => {
-      const midAngle = (a0 + a1) * 0.5;
-      const r = depth === 0 ? 0.0 : (3.4 + (depth - 1) * radiusStep);
-      const y = depth === 0 ? 4.2 : (3.5 - depth * 2.15 + Math.sin(midAngle * 3.0) * 0.45);
-      posMap.set(nid, [Math.cos(midAngle) * r, y, Math.sin(midAngle) * r]);
+    // Compute exact dominated subtree counts directly from the dominator tree
+    const countSubtree = (nid) => {
+      const info = domInfo.get(nid);
+      if (!info) return 0;
+      let total = 0;
+      for (const k of childrenMap.get(nid) || []) {
+        total += 1 + countSubtree(k);
+      }
+      info.domCnt = total;
+      return total;
+    };
+    countSubtree(ROOT_ID);
 
-      const kids = childrenMap.get(nid) || [];
+    // 3D Terraced Subsystem + Descending Golden-Angle Spiral Funnel layout (zero overlapping arcs!)
+    const posMap = new Map();
+    posMap.set(ROOT_ID, [0, 6.2, 0]);
+
+    const rootKids = (childrenMap.get(ROOT_ID) || []).slice();
+    const subsystemNodes = rootKids.filter((id) => (byId.get(id)?.kind === 1));
+    const miscRootKids = rootKids.filter((id) => (byId.get(id)?.kind !== 1));
+
+    const subPos = new Map();
+    const subCount = Math.max(1, subsystemNodes.length);
+    for (let i = 0; i < subsystemNodes.length; i++) {
+      const sid = subsystemNodes[i];
+      const ang = (i / subCount) * Math.PI * 2.0 - Math.PI * 0.5;
+      const p = [Math.cos(ang) * 9.0, 2.5, Math.sin(ang) * 9.0];
+      posMap.set(sid, p);
+      subPos.set(sid, { pos: p, ang });
+    }
+    for (let i = 0; i < miscRootKids.length; i++) {
+      const ang = (i + 0.5) * 1.4;
+      posMap.set(miscRootKids[i], [Math.cos(ang) * 3.0, 4.4, Math.sin(ang) * 3.0]);
+    }
+
+    // Recursive placement beneath each subsystem hub
+    const placeLeavesAround = (anchorPos, baseAng, parentId, tierDepth) => {
+      const kids = childrenMap.get(parentId) || [];
       if (kids.length === 0) return;
-      kids.sort((a, b) => ((domInfo.get(b)?.retained || 0) - (domInfo.get(a)?.retained || 0)));
-      const totalW = kids.reduce((acc, k) => acc + Math.max(1, Math.log2(1 + (domInfo.get(k)?.retained || 100))), 0);
-      let cursor = a0;
-      for (const k of kids) {
-        const w = Math.max(1, Math.log2(1 + (domInfo.get(k)?.retained || 100)));
-        const span = ((a1 - a0) * w) / totalW;
-        placeSubtree(k, depth + 1, cursor, cursor + span, 3.6);
-        cursor += span;
+      const m = kids.length;
+      for (let i = 0; i < m; i++) {
+        const kid = kids[i];
+        const inCycle = (sccCounts.get(nodeToScc.get(kid)) || 1) > 1;
+        const spread = inCycle ? 1.15 : 1.05;
+        const a = baseAng + ((i - (m - 1) * 0.5) * 0.85) + (inCycle ? 0.65 : 0.0);
+        const px = anchorPos[0] + Math.cos(a) * spread;
+        const py = anchorPos[1] - (inCycle ? 0.45 : 0.55) - (tierDepth > 3 ? 0.2 : 0.0);
+        const pz = anchorPos[2] + Math.sin(a) * spread;
+        posMap.set(kid, [px, py, pz]);
+        placeLeavesAround([px, py, pz], a + 0.5, kid, tierDepth + 1);
       }
     };
-    placeSubtree(ROOT_ID, 0, 0, Math.PI * 2.0, 3.8);
 
-    // Unreachable / orphan nodes (if any after GC thrash removeRow) rest on an outer ring
+    for (const sid of subsystemNodes) {
+      const { pos: hub, ang: hubAng } = subPos.get(sid);
+      const kids = (childrenMap.get(sid) || []).slice();
+      // Keep older allocations near top of spiral, newer descending smoothly downward
+      kids.sort((a, b) => a - b);
+      const m = kids.length;
+
+      if (m <= 8) {
+        for (let i = 0; i < m; i++) {
+          const kid = kids[i];
+          const a = hubAng + (i - (m - 1) * 0.5) * 0.65;
+          const r = 2.4;
+          const p = [hub[0] + Math.cos(a) * r, hub[1] - 2.3, hub[2] + Math.sin(a) * r];
+          posMap.set(kid, p);
+          placeLeavesAround(p, a, kid, 2);
+        }
+      } else {
+        // Descending golden-angle 3D spiral cone: airy, legible even with 200+ leaked retainers!
+        const verticalSpan = Math.min(10.5, 3.2 + Math.sqrt(m) * 1.15);
+        for (let i = 0; i < m; i++) {
+          const kid = kids[i];
+          const t = i / Math.max(1, m - 1);
+          const a = i * GOLDEN_ANGLE;
+          const rad = 1.55 + Math.sqrt(t) * 2.35;
+          const p = [
+            hub[0] + Math.cos(a) * rad,
+            hub[1] - 1.65 - t * verticalSpan,
+            hub[2] + Math.sin(a) * rad,
+          ];
+          posMap.set(kid, p);
+          placeLeavesAround(p, a, kid, 2);
+        }
+      }
+    }
+
+    // Any remaining reachable/orphan nodes
     let orphanIdx = 0;
     for (const [nid] of byId) {
       if (!posMap.has(nid)) {
-        const ang = orphanIdx * 0.72;
-        posMap.set(nid, [Math.cos(ang) * 20.0, -5.0, Math.sin(ang) * 20.0]);
+        const ang = orphanIdx * GOLDEN_ANGLE;
+        posMap.set(nid, [Math.cos(ang) * 14.0, -6.5, Math.sin(ang) * 14.0]);
         orphanIdx++;
       }
     }
 
     // Shortest retainer path from GC Root to selected node
-    const selMeta = byId.has(selectedId) ? selectedId : ROOT_ID;
-    const pathRes = selMeta === ROOT_ID
+    const selId = byId.has(selectedId) ? selectedId : (subsystemNodes[0] ?? ROOT_ID);
+    const pathRes = selId === ROOT_ID
       ? { found: true, nodes: [ROOT_ID], edgeLocs: [], totalWeight: 0 }
-      : graph.shortestPath(ROOT_ID, selMeta, { weighted: false });
+      : graph.shortestPath(ROOT_ID, selId, { weighted: false });
     const pathEdgeSet = new Set();
     const pathNodeSet = new Set(pathRes.nodes || []);
     for (let i = 0; i + 1 < (pathRes.nodes || []).length; i++) {
       pathEdgeSet.add(`${pathRes.nodes[i]}->${pathRes.nodes[i + 1]}`);
     }
 
-    // Sync active nodes into persistent renderTbl so dirtyVersion advances monotonically across ticks/scrubs
+    // Materialize clean render table (with unique global chunkIds, ReactiveQuery never falsely collides!)
     const activeIds = Array.from(byId.keys()).sort((a, b) => a - b);
     const activeCount = Math.min(MAX_NODES, activeIds.length);
+    const renderTbl = bro.table.create({
+      id: 'i32', kind: 'i32',
+      x: 'f32', y: 'f32', z: 'f32', scale: 'f32',
+      r: 'f32', g: 'f32', b: 'f32', glow: 'f32',
+      retained_bytes: 'f32', self_bytes: 'f32', dom_depth: 'i32', scc_size: 'i32',
+    });
+
     const idArr = new Int32Array(activeCount);
     const kindArr = new Int32Array(activeCount);
     const xArr = new Float32Array(activeCount);
@@ -156,6 +223,7 @@ export function createGraphLayoutEngine() {
     let cycleNodeCount = 0;
     let totalSelfBytes = 0;
     const topDominators = [];
+    const subsystemSummaries = [];
 
     for (let i = 0; i < activeCount; i++) {
       const nid = activeIds[i];
@@ -170,16 +238,18 @@ export function createGraphLayoutEngine() {
       const def = KIND_DEFS[meta.kind] || KIND_DEFS[3];
       const retRatio = nid === ROOT_ID ? 1.0 : Math.min(1.0, di.retained / maxRetainedNonRoot);
       const sc = nid === ROOT_ID
-        ? 0.92
-        : (0.24 + Math.min(0.68, Math.log10(1 + di.retained / 1024) * 0.25));
+        ? 0.96
+        : (meta.kind === 1
+            ? (0.58 + Math.min(0.42, retRatio * 0.42))
+            : (0.20 + Math.min(0.28, Math.log10(1 + di.retained / 1024) * 0.14)));
 
-      let cr = def.rgb[0], cg = def.rgb[1], cb = def.rgb[2], glow = 0.28 + retRatio * 0.45;
-      if (nid === selMeta && selMeta !== ROOT_ID) {
-        cr = 0.95; cg = 0.98; cb = 1.00; glow = 1.35;
-      } else if (highlightCycles && inCycle) {
-        cr = 1.00; cg = 0.22; cb = 0.78; glow = 0.95;
-      } else if (nid !== ROOT_ID && retRatio > 0.65) {
-        cr = 1.00; cg = 0.28; cb = 0.22; glow = 0.85;
+      let cr = def.rgb[0], cg = def.rgb[1], cb = def.rgb[2], glow = 0.25 + retRatio * 0.38;
+      if (nid === selId && selId !== ROOT_ID) {
+        cr = 0.95; cg = 0.98; cb = 1.00; glow = 1.25;
+      } else if (inCycle) {
+        cr = 1.00; cg = 0.20; cb = 0.80; glow = 0.88;
+      } else if (meta.kind === 1 && retRatio > 0.55 && preset === 'closure_leak') {
+        cr = 1.00; cg = 0.26; cb = 0.24; glow = 0.92;
       } else if (pathNodeSet.has(nid) && nid !== ROOT_ID) {
         glow = 0.72;
       }
@@ -193,53 +263,33 @@ export function createGraphLayoutEngine() {
       depthArr[i] = di.depth;
       sccArr[i] = sccSz;
 
-      if (nid !== ROOT_ID) {
-        topDominators.push({
-          id: nid,
-          addrHex: formatHexAddr(meta.addr),
-          kindName: def.name,
-          retained: di.retained,
-          domCnt: di.domCnt,
-          sccSz,
-        });
-      }
+      const entry = {
+        id: nid,
+        label: meta.label,
+        addrHex: formatHexAddr(meta.addr),
+        kindName: def.name,
+        retained: di.retained,
+        selfBytes: meta.selfBytes,
+        domCnt: di.domCnt,
+        sccSz,
+        pos: [px, py, pz],
+      };
+      if (meta.kind === 1) subsystemSummaries.push(entry);
+      if (nid !== ROOT_ID) topDominators.push(entry);
     }
 
-    const prevCount = renderTbl.rowCount;
-    const shared = Math.min(prevCount, activeCount);
-    for (let i = 0; i < shared; i++) {
-      renderTbl.updateRow(i, {
-        id: idArr[i], kind: kindArr[i],
-        x: xArr[i], y: yArr[i], z: zArr[i], scale: sArr[i],
-        r: rArr[i], g: gArr[i], b: bArr[i], glow: wArr[i],
-        retained_bytes: retArr[i], self_bytes: selfArr[i], dom_depth: depthArr[i], scc_size: sccArr[i],
-      });
-    }
-    for (let i = prevCount - 1; i >= activeCount; i--) {
-      renderTbl.removeRow(i);
-    }
-    if (prevCount > activeCount) {
-      renderTbl.compact();
-    }
-    if (activeCount > shared) {
-      renderTbl.insertMany({
-        id: idArr.subarray(shared), kind: kindArr.subarray(shared),
-        x: xArr.subarray(shared), y: yArr.subarray(shared), z: zArr.subarray(shared), scale: sArr.subarray(shared),
-        r: rArr.subarray(shared), g: gArr.subarray(shared), b: bArr.subarray(shared), glow: wArr.subarray(shared),
-        retained_bytes: retArr.subarray(shared), self_bytes: selfArr.subarray(shared),
-        dom_depth: depthArr.subarray(shared), scc_size: sccArr.subarray(shared),
-      });
-    }
-    if (!spatialReady) {
-      renderTbl.createSpatialIndex('pos3d', ['x', 'y', 'z'], 2.5);
-      spatialReady = true;
-    }
+    renderTbl.insertMany({
+      id: idArr, kind: kindArr,
+      x: xArr, y: yArr, z: zArr, scale: sArr,
+      r: rArr, g: gArr, b: bArr, glow: wArr,
+      retained_bytes: retArr, self_bytes: selfArr, dom_depth: depthArr, scc_size: sccArr,
+    });
+    renderTbl.createSpatialIndex('pos3d', ['x', 'y', 'z'], 2.5);
 
-    // Pack dirty chunks directly into persistent GPU KernelBuffers!
     const posePackRes = renderTbl.packDirtyToKernelBuffer(0, POSE_PACK, poseKb);
     renderTbl.packDirtyToKernelBuffer(0, TINT_PACK, tintKb);
 
-    // Build oriented edge instances Float32Array (max MAX_EDGES)
+    // Build oriented 3D reference/dominator edges
     const eCount = Math.min(MAX_EDGES, edgesSnap.rowCount);
     const edgeData = new Float32Array(eCount * 16);
     let activeEdges = 0;
@@ -250,20 +300,16 @@ export function createGraphLayoutEngine() {
       const p1 = posMap.get(dId);
       if (!p0 || !p1) continue;
 
-      const dx = p1[0] - p0[0];
-      const dy = p1[1] - p0[1];
-      const dz = p1[2] - p0[2];
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
       const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (len < 1e-4) continue;
 
       const ux = dx / len, uy = dy / len, uz = dz / len;
-      // Right vector = normalize(cross(ref, up)) where cylinder local Y aligns with (ux, uy, uz)
-      const rx0 = Math.abs(uy) > 0.9 ? 0.0 : 0.0;
       const ry0 = Math.abs(uy) > 0.9 ? 0.0 : 1.0;
       const rz0 = Math.abs(uy) > 0.9 ? 1.0 : 0.0;
       let sx = ry0 * uz - rz0 * uy;
-      let sy = rz0 * ux - rx0 * uz;
-      let sz = rx0 * uy - ry0 * ux;
+      let sy = rz0 * ux;
+      let sz = -ry0 * ux;
       const slen = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1.0;
       sx /= slen; sy /= slen; sz /= slen;
       const fx = uy * sz - uz * sy;
@@ -274,9 +320,9 @@ export function createGraphLayoutEngine() {
       const dScc = sccCounts.get(nodeToScc.get(dId)) || 1;
       const sScc = sccCounts.get(nodeToScc.get(sId)) || 1;
       const isCycleEdge = (dScc > 1 && sScc > 1 && nodeToScc.get(sId) === nodeToScc.get(dId));
-      const isDomEdge = (domInfo.get(dId)?.idom === sId);
+      const isRootEdge = (sId === ROOT_ID);
 
-      const rad = onPath ? 1.45 : (isCycleEdge ? 1.15 : (isDomEdge ? 0.78 : 0.48));
+      const rad = onPath ? 1.55 : (isCycleEdge ? 1.25 : (isRootEdge ? 0.95 : 0.36));
       const mx = (p0[0] + p1[0]) * 0.5;
       const my = (p0[1] + p1[1]) * 0.5;
       const mz = (p0[2] + p1[2]) * 0.5;
@@ -287,34 +333,51 @@ export function createGraphLayoutEngine() {
       edgeData[o + 8] = sz * rad; edgeData[o + 9] = uz * len; edgeData[o + 10] = fz * rad; edgeData[o + 11] = mz;
 
       if (onPath) {
-        edgeData[o + 12] = 0.35; edgeData[o + 13] = 0.96; edgeData[o + 14] = 1.00; edgeData[o + 15] = 1.0;
+        edgeData[o + 12] = 0.28; edgeData[o + 13] = 0.96; edgeData[o + 14] = 1.00; edgeData[o + 15] = 1.0;
       } else if (isCycleEdge) {
-        edgeData[o + 12] = 1.00; edgeData[o + 13] = 0.25; edgeData[o + 14] = 0.80; edgeData[o + 15] = 1.0;
-      } else if (isDomEdge) {
-        edgeData[o + 12] = 0.96; edgeData[o + 13] = 0.74; edgeData[o + 14] = 0.28; edgeData[o + 15] = 0.9;
+        edgeData[o + 12] = 1.00; edgeData[o + 13] = 0.24; edgeData[o + 14] = 0.82; edgeData[o + 15] = 1.0;
+      } else if (isRootEdge) {
+        edgeData[o + 12] = 0.96; edgeData[o + 13] = 0.78; edgeData[o + 14] = 0.32; edgeData[o + 15] = 0.95;
       } else {
-        edgeData[o + 12] = 0.30; edgeData[o + 13] = 0.46; edgeData[o + 14] = 0.68; edgeData[o + 15] = 0.55;
+        edgeData[o + 12] = 0.34; edgeData[o + 13] = 0.48; edgeData[o + 14] = 0.70; edgeData[o + 15] = 0.42;
       }
       activeEdges++;
     }
 
     topDominators.sort((a, b) => b.retained - a.retained);
+    subsystemSummaries.sort((a, b) => b.retained - a.retained);
+    const totalHeap = totalRetained > 0 ? totalRetained : totalSelfBytes;
+    const topSub = subsystemSummaries[0] || null;
+    const topShare = topSub && totalHeap > 0 ? (topSub.retained / totalHeap) : 0;
+
+    // Build named retainer chain string for Selected Object inspector
+    const namedPath = (pathRes.nodes || []).map((id) => {
+      const m = byId.get(id);
+      return m ? `${m.label}(#${id})` : `#${id}`;
+    });
 
     lastState = {
       tick,
       domMs,
       liveNodes: activeCount,
       liveEdges: activeEdges,
-      liveBytes: totalRetained > 0 ? totalRetained : totalSelfBytes,
+      liveBytes: totalHeap,
       totalSelfBytes,
       cycleNodes: cycleNodeCount,
       sccCount: multiSccGroups,
-      selectedId: selMeta,
-      selectedMeta: byId.get(selMeta) || null,
-      selectedDom: domInfo.get(selMeta) || null,
-      selectedSccSize: sccCounts.get(nodeToScc.get(selMeta)) || 1,
+      selectedId: selId,
+      selectedMeta: byId.get(selId) || null,
+      selectedPos: posMap.get(selId) || [0, 0, 0],
+      selectedDom: domInfo.get(selId) || null,
+      selectedIdomLabel: byId.get(domInfo.get(selId)?.idom)?.label || 'none',
+      selectedSccSize: sccCounts.get(nodeToScc.get(selId)) || 1,
       shortestPath: pathRes,
+      namedPath,
       topDominators: topDominators.slice(0, 5),
+      subsystemSummaries,
+      topSub,
+      topShare,
+      rootPos: posMap.get(ROOT_ID) || [0, 6.2, 0],
       renderTbl,
       posePackRes,
       edgeData: edgeData.subarray(0, activeEdges * 16),

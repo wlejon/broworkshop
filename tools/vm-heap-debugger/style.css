@@ -1,5 +1,5 @@
 .k-side {
-  width: 324px;
+  width: 344px;
 }
 
 .k-inline {
@@ -17,6 +17,28 @@
   border-radius: 4px;
   padding: 3px 6px;
   font-size: 12px;
+}
+
+.dbg-verdict {
+  font-size: 11.5px;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 110, 110, 0.35);
+  background: rgba(54, 18, 26, 0.72);
+  color: #ffdce0;
+}
+
+.dbg-verdict.ok {
+  border-color: rgba(65, 220, 145, 0.35);
+  background: rgba(14, 42, 32, 0.72);
+  color: #cef8e3;
+}
+
+.dbg-verdict.cycle {
+  border-color: rgba(255, 90, 215, 0.42);
+  background: rgba(48, 16, 44, 0.74);
+  color: #ffd9f6;
 }
 
 .dbg-btn-row {
@@ -48,13 +70,57 @@
   font-weight: 600;
 }
 
+.dbg-retainers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dbg-ret-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: rgba(18, 26, 42, 0.75);
+  border: 1px solid rgba(90, 130, 195, 0.16);
+  font-size: 11px;
+  color: #d6e4fb;
+  cursor: pointer;
+}
+
+.dbg-ret-row:hover {
+  border-color: rgba(80, 195, 255, 0.55);
+  background: rgba(24, 38, 62, 0.9);
+}
+
+.dbg-ret-row.active {
+  border-color: #34d4ff;
+  background: rgba(24, 52, 78, 0.92);
+}
+
+.dbg-ret-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 175px;
+}
+
+.dbg-ret-size {
+  font-family: monospace;
+  color: #ffd447;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .sci-chart-strip {
-  height: 152px;
+  height: 150px;
 }
 
 .sci-probe-box {
   font-family: monospace;
   font-size: 11px;
-  line-height: 1.4;
+  line-height: 1.42;
   white-space: pre-wrap;
 }

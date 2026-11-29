@@ -1,8 +1,7 @@
-// Zero-Copy Telemetry Ingest Engine:
-//   - StreamIngestor ring buffer (pushTypedBatch -> drain)
-//   - Ring eviction (evictOldestChunks keeping <= MAX_RING_CHUNKS)
+// Zero-Copy Telemetry Ingest Engine (8-Channel Parallel Waterfall Geometry):
+//   - StreamIngestor ring buffer (pushTypedBatch -> drain with maxChunks=8)
 //   - Externalized TypedArray chunk zero-copy attach (appendZeroCopyChunk)
-//   - ARROW1 IPC serialization & zero-copy mmap verification (toArrowIpc / fromArrowIpc / saveArrowIpc / mmapArrowIpc)
+//   - ARROW1 IPC serialization & zero-copy mmap verification
 
 const fs = require('fs');
 const os = require('os');
@@ -14,6 +13,7 @@ export const CHANNEL_COUNT = 8;
 export const CHUNK_ROWS = 4096;
 export const MAX_RING_CHUNKS = 8;
 export const MAX_RENDER_POINTS = CHUNK_ROWS * MAX_RING_CHUNKS;
+export const LANE_SPACING = 3.6;
 
 export const CHANNEL_DEFS = [
   { id: 0, name: 'CH0 RF',     hex: '#28e0ff', rgb: [0.16, 0.88, 1.00] },
@@ -25,6 +25,10 @@ export const CHANNEL_DEFS = [
   { id: 6, name: 'CH6 RailV',  hex: '#57ffd8', rgb: [0.34, 1.00, 0.85] },
   { id: 7, name: 'CH7 BusI',   hex: '#ffa4d8', rgb: [1.00, 0.64, 0.85] },
 ];
+
+export function laneX(ch) {
+  return (ch - (CHANNEL_COUNT - 1) * 0.5) * LANE_SPACING;
+}
 
 export const TELEMETRY_SCHEMA = {
   seq: 'u64',
@@ -50,7 +54,6 @@ export function createTelemetryIngest() {
     dropOnOverflow: true,
   });
 
-  // Reusable TypedArray batch buffers for StreamIngestor path
   const bSeq = new BigUint64Array(CHUNK_ROWS);
   const bTick = new Int32Array(CHUNK_ROWS);
   const bChannel = new Int32Array(CHUNK_ROWS);
@@ -69,7 +72,6 @@ export function createTelemetryIngest() {
   let tickCursor = 0;
   let totalEvictedChunks = 0;
   let totalZeroCopyChunks = 0;
-  let phase = 0;
 
   let seed = 0x5c1a49e1;
   const rnd = () => {
@@ -88,16 +90,15 @@ export function createTelemetryIngest() {
       const ch = i % CHANNEL_COUNT;
       const localTick = Math.floor(i / samplesPerTick);
       const t = tickCursor + localTick;
-      const ang = (ch / CHANNEL_COUNT) * Math.PI * 2.0 + t * 0.008;
-      const baseSignal = Math.sin(t * 0.06 + ch * 0.9) * 0.8 + Math.cos(t * 0.025 + ch * 1.7) * 0.4;
-      const noise = (rnd() - 0.5) * 0.28;
+      const baseSignal = Math.sin(t * 0.045 + ch * 0.8) * 0.55 + Math.cos(t * 0.018 + ch * 1.5) * 0.25;
+      const noise = (rnd() - 0.5) * 0.16;
       let spike = 0.0;
       const spikeCenter = Math.floor(numTicks * 0.55);
-      if (spikeChannel >= 0 && (ch === spikeChannel || ch === ((spikeChannel + 3) % CHANNEL_COUNT))) {
+      if (spikeChannel >= 0 && ch === spikeChannel) {
         const dist = Math.abs(localTick - spikeCenter);
-        if (dist < 14) spike = spikeGain * Math.exp(-(dist * dist) / 28.0);
-      } else if (rnd() < 0.0035) {
-        spike = (rnd() > 0.5 ? 1.0 : -1.0) * (1.35 + rnd() * 0.9);
+        if (dist < 14) spike = spikeGain * Math.exp(-(dist * dist) / 24.0);
+      } else if (rnd() < 0.0018) {
+        spike = 1.45 + rnd() * 1.1;
       }
 
       const val = baseSignal + noise + spike;
@@ -105,33 +106,36 @@ export function createTelemetryIngest() {
       const isSpike = dev > 0.95;
 
       const def = CHANNEL_DEFS[ch];
-      const rad = 7.5 + val * 1.45 + ch * 0.55;
-      // Map height cyclically within visible [-8, +8] helix envelope
-      const hNorm = ((t % totalWindowTicks) / totalWindowTicks) * 16.0 - 8.0;
+      // Clean parallel 3D waterfall coordinates:
+      //   X = sensor channel lane (-12.6 .. +12.6)
+      //   Z = sweeping time coordinate (-12 .. +12)
+      //   Y = calm waveform near 0, anomalies shoot dramatically upward as tall crimson peaks!
+      const lx = laneX(ch) + Math.sin(t * 0.12 + ch) * 0.12;
+      const lz = ((t % totalWindowTicks) / totalWindowTicks) * 24.0 - 12.0;
+      const ly = isSpike ? (1.4 + dev * 2.4) : (val * 0.95);
 
       arrays.seq[i] = nextSeq++;
       arrays.tick[i] = t;
       arrays.channel[i] = ch;
       arrays.val[i] = val;
       arrays.baseline[i] = baseSignal;
-      arrays.x[i] = Math.cos(ang) * rad;
-      arrays.y[i] = hNorm;
-      arrays.z[i] = Math.sin(ang) * rad;
-      arrays.scale[i] = isSpike ? 0.24 : 0.09;
+      arrays.x[i] = lx;
+      arrays.y[i] = ly;
+      arrays.z[i] = lz;
+      arrays.scale[i] = isSpike ? 0.26 : 0.085;
 
       if (isSpike) {
         arrays.r[i] = 1.00;
-        arrays.g[i] = 0.22;
+        arrays.g[i] = 0.20;
         arrays.b[i] = 0.18;
-        arrays.glow[i] = 1.25;
+        arrays.glow[i] = 1.35;
       } else {
         arrays.r[i] = def.rgb[0];
         arrays.g[i] = def.rgb[1];
         arrays.b[i] = def.rgb[2];
-        arrays.glow[i] = 0.35 + Math.min(0.45, dev * 0.4);
+        arrays.glow[i] = 0.34 + Math.min(0.40, dev * 0.35);
       }
     }
-    phase += 0.25;
     tickCursor += numTicks;
   }
 
@@ -143,7 +147,7 @@ export function createTelemetryIngest() {
     return evicted;
   }
 
-  function pushStreamChunk(spikeChannel = -1, spikeGain = 2.4) {
+  function pushStreamChunk(spikeChannel = -1, spikeGain = 2.45) {
     fillBatchArrays({
       seq: bSeq, tick: bTick, channel: bChannel, val: bVal, baseline: bBaseline,
       x: bX, y: bY, z: bZ, scale: bScale, r: bR, g: bG, b: bB, glow: bGlow,
@@ -161,8 +165,9 @@ export function createTelemetryIngest() {
     return { drained, evicted: drainEvicted + manualEvicted };
   }
 
-  function appendZeroCopyExternalChunk(rowCount = 2048, spikeChannel = 2) {
-    const n = Math.max(8, Math.min(CHUNK_ROWS, rowCount | 0));
+  function appendZeroCopyExternalChunk(spikeChannel = 2) {
+    // Full 4096-row externalized zero-copy chunk maps cleanly onto one fixed GPU ring slot!
+    const n = CHUNK_ROWS;
     const ext = {
       seq: new BigUint64Array(n),
       tick: new Int32Array(n),
@@ -185,28 +190,26 @@ export function createTelemetryIngest() {
     return { rows: n, evicted };
   }
 
-  function mutateLatestChunkInPlace(spikeChannel = 4) {
-    // Mutates only the tail chunk in-place via table.set to trigger 1-chunk dirty pack + reuse!
+  function mutateLatestChunkInPlace(spikeChannel = 0) {
     const rows = table.rowCount;
-    if (rows < 64) return 0;
-    const def = CHANNEL_DEFS[spikeChannel] || CHANNEL_DEFS[0];
-    const start = Math.max(0, rows - 96);
+    if (rows < 128) return 0;
+    const start = Math.max(0, rows - 160);
     for (let i = start; i < rows; i++) {
       if ((i % CHANNEL_COUNT) === spikeChannel) {
-        const spikeVal = Number(table.get(i, 'baseline') || 0) + 2.65;
-        table.updateRow(i, {
-          val: spikeVal,
-          scale: 0.28,
-          r: 1.00,
-          g: 0.18,
-          b: 0.22,
-          glow: 1.40,
-        });
-      } else {
-        table.updateRow(i, {
-          glow: 0.42,
-          r: def.rgb[0] * 0.7 + 0.3 * Number(table.get(i, 'r') || 0),
-        });
+        const base = Number(table.get(i, 'baseline') || 0);
+        const rel = ((i - start) / 160) - 0.5;
+        const bump = 2.65 * Math.exp(-(rel * rel) / 0.045);
+        if (bump > 0.85) {
+          table.updateRow(i, {
+            val: base + bump,
+            y: 1.5 + bump * 2.4,
+            scale: 0.28,
+            r: 1.00,
+            g: 0.18,
+            b: 0.20,
+            glow: 1.45,
+          });
+        }
       }
     }
     return 1;
