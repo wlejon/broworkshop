@@ -337,7 +337,7 @@ and Range count UTF-16 units. Convert explicitly:
 - `drawClusterMap(canvas, text, opts, { x, baseline, labels, stops, bg })`:
   fillText with a box per cluster at its own pen x (ligatures pink,
   multi-glyph orange, RTL purple), byte-span labels and caret-stop ticks.
-  Returns the map. Used by demos/text-lab and demos/range-selection-lab.
+  Returns the map. Used by demos/text-lab.
 
 **audio.js** — PCM helpers over one lazily created `AudioContext`
 (`audioContext()`); not imported by `index.js`.

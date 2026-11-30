@@ -100,7 +100,6 @@
         { "dir": "demos/qwen-asr-lab" },
         { "dir": "demos/qwen-image-lab" },
         { "dir": "demos/qwen-tts-lab" },
-        { "dir": "demos/range-selection-lab" },
         { "dir": "demos/rave-lab" },
         { "dir": "demos/render-lab" },
         { "dir": "demos/sana-lab" },

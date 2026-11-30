@@ -3,8 +3,6 @@
 import { check, eq, frames, test, done, q, text, clickOn, setValue, shot } from "/lib/kit/test.js";
 import { ui } from "/app/lab.js";
 import { describeCard } from "/app/shadow-dom.js";
-import { mutationState } from "/app/mutations.js";
-import { rangeState, diagnose } from "/app/range-selection.js";
 import { animState, telemetry } from "/app/web-animations.js";
 
 frames(6);
@@ -55,60 +53,6 @@ test('shadow DOM: open roots, slots, theme toggle re-renders shadow only', () =>
     check(/theme attribute {3}"sunset"/.test(text('#shadow-inspect')), 'inspector updated');
     clickOn('#update-slot');
     check(/^Updated slotted text/.test(cards[0].querySelector('[slot=body]').textContent), 'slotted body replaced');
-});
-
-test('mutation observer: childList, attributes, characterData records', () => {
-    clickOn('[data-tab=mutations]');
-    const n0 = mutationState.records;
-    clickOn('#append-item');
-    frames(1);
-    eq(q('#observed-list').children.length, 3);
-    check(/childList → added 1, removed 0/.test(logText('#mutation-log')), 'append record');
-    clickOn('#mutate-attr');
-    frames(1);
-    eq(q('#mutation-target').getAttribute('data-status'), 'active');
-    eq(text('#target-status'), 'active');
-    check(/attributes → "data-status" \(old "idle"\)/.test(logText('#mutation-log')), 'attribute record with old value');
-    clickOn('#edit-text');
-    frames(1);
-    check(/characterData → "Node Item #1 \(edited\)"/.test(logText('#mutation-log')), 'characterData record');
-    clickOn('#clear-children');
-    frames(1);
-    eq(q('#observed-list').children.length, 0);
-    // Per spec innerHTML = '' queues one childList record removing every child.
-    check(/added 0, removed/.test(logText('#mutation-log')), 'innerHTML = "" queued a childList record removing the children');
-    check(mutationState.records >= n0 + 3, 'records counted');
-    clickOn('#clear-mutation-log');
-    eq(q('#mutation-log').childElementCount, 0);
-});
-
-test('range: text → element boundaries, mirrored into the Selection', () => {
-    clickOn('[data-tab=range-selection]');
-    clickOn('#select-range');
-    const d = diagnose(rangeState.range);
-    eq([d.startContainer, d.startOffset, d.endContainer, d.endOffset, d.collapsed],
-       ['#text', 4, 'P', 2, false]);
-    eq(d.text, 'Antigravity bro');
-    eq(text('#range-text'), '"Antigravity bro"');
-    eq(text('#sel-count'), '1');
-    eq(window.getSelection().toString(), 'Antigravity bro');
-});
-
-test('range: surroundContents wraps the selection in <mark>', () => {
-    clickOn('#surround-range');
-    const mark = q('#p1 mark');
-    eq(mark.textContent, 'Antigravity bro');
-    check(mark.firstElementChild && mark.firstElementChild.tagName === 'STRONG', 'mark wraps the strong');
-    eq(rangeState.range.toString(), 'Antigravity bro');
-});
-
-test('range: collapse, then reset restores the article', () => {
-    clickOn('#collapse-range');
-    eq(text('#range-collapsed'), 'yes');
-    eq(rangeState.range.toString(), '');
-    clickOn('#reset-article');
-    check(q('#p1').querySelector('mark') === null, 'mark gone after reset');
-    eq(text('#range-collapsed'), 'no');
 });
 
 test('web animations: running, pause/play, rate, cancel', () => {

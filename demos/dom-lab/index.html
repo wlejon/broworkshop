@@ -9,17 +9,16 @@
 <body class="k-app">
   <header class="k-header">
     <h1>DOM &amp; Web Standards Lab</h1>
-    <span class="k-sub">Custom Elements · Shadow DOM · MutationObserver · Range &amp; Selection · Web Animations</span>
+    <span class="k-sub">Custom Elements · Shadow DOM · Range &amp; Selection · MutationObserver · DOMParser · Web Animations</span>
     <div class="k-spacer"></div>
-    <span class="k-chip on">W3C DOM</span>
-    <span class="k-chip">Web Components</span>
-    <span class="k-chip">WAAPI</span>
+    <span id="observerChip" class="k-chip on">observer: active</span>
   </header>
   <div class="k-tabs" id="tabs">
     <button data-tab="custom-elements" class="active">Custom Elements</button>
     <button data-tab="shadow-dom">Shadow DOM</button>
-    <button data-tab="mutations">MutationObserver</button>
-    <button data-tab="range-selection">Range &amp; Selection</button>
+    <button data-tab="range">Range &amp; Selection</button>
+    <button data-tab="observer">MutationObserver</button>
+    <button data-tab="parser">DOMParser</button>
     <button data-tab="web-animations">Web Animations</button>
   </div>
 
@@ -75,65 +74,137 @@
     </aside>
   </div>
 
-  <!-- MutationObserver -->
-  <div class="k-body" data-pane="mutations">
-    <main class="k-main pad">
-      <div class="k-panel">
-        <h2>MutationObserver</h2>
-        <span class="dim">Observing childList, attributes (with oldValue), characterData, subtree</span>
+  <!-- Range & Selection -->
+  <div class="k-body" data-pane="range">
+    <main class="k-main">
+      <div class="k-toolbar" id="rangeTools">
+        <span class="group-label">wrap</span>
+        <button id="btnBold" title="surroundContents(&lt;strong&gt;)"><b>B</b></button>
+        <button id="btnItalic" title="surroundContents(&lt;em&gt;)"><i>I</i></button>
+        <button id="btnCode" title="surroundContents(&lt;code&gt;)">&lt;/&gt;</button>
+        <button id="btnMark" title="surroundContents(&lt;mark&gt;)">mark</button>
+        <button id="btnBadge" title="surroundContents(&lt;span class=tag&gt;)">badge</button>
+        <span class="k-sep"></span>
+        <span class="group-label">range</span>
+        <button id="btnExtract" title="Range.extractContents()">extract</button>
+        <button id="btnClone" title="Range.cloneContents()">clone</button>
+        <button id="btnInsert" title="Range.insertNode()">insert stamp</button>
+        <button id="btnDelete" title="Range.deleteContents()">delete</button>
+        <span class="k-sep"></span>
+        <button id="btnCollapseStart" title="Range.collapse(true)">|◀ start</button>
+        <button id="btnCollapseEnd" title="Range.collapse(false)">end ▶|</button>
+        <span class="k-sep"></span>
+        <span class="group-label">select</span>
+        <button id="btnSentence">sentence</button>
+        <button id="btnParagraph">paragraph</button>
+        <button id="btnAll">all</button>
       </div>
-      <div id="mutation-target" class="target-box" data-theme="dark" data-status="idle">
-        <h4>Observed DOM target</h4>
-        <ul id="observed-list" class="item-list">
-          <li class="item">Node Item #1</li>
-          <li class="item">Node Item #2</li>
-        </ul>
-      </div>
-      <div class="k-row">
-        <button id="append-item" class="primary">Append Child</button>
-        <button id="mutate-attr">Mutate Attribute</button>
-        <button id="edit-text">Edit Text</button>
-        <button id="clear-children" class="danger">Clear Children</button>
-        <span class="dim">target data-status = <b id="target-status">idle</b></span>
+      <div class="editor-wrap">
+        <div id="editor" class="editor" contenteditable="true" spellcheck="false">
+          <h2 id="heading1">Exploring Modern DOM Range &amp; Selection APIs</h2>
+          <p id="p1">The <strong>DOM Range</strong> interface represents a fragment of a document that can contain nodes and parts of text nodes. In combination with the <code>Selection</code> object, web applications can accurately manipulate text spans, track caret positions, and apply rich typography.</p>
+          <p id="p2">Select any segment of this text to observe the <em>live telemetry</em> in the right-hand inspection panel. You can test boundary-crossing operations like <mark>surroundContents</mark>, extract fragments into memory, or insert dynamic stamp nodes.</p>
+          <blockquote id="quote1">"Precision caret tracking and subpixel glyph cluster metrics form the bedrock of native-grade desktop text editors."</blockquote>
+          <p id="p3">Check out the other tabs above: every edit made here lands in the <strong>MutationObserver</strong> stream, and <strong>DOMParser</strong> parses markup of your own.</p>
+        </div>
+        <div id="caretHud" class="caret-hud">caret <span id="caretCoords">—</span> · line height <span id="caretHeight">—</span></div>
       </div>
     </main>
-    <aside class="k-side right">
-      <h2>Mutation records <button id="clear-mutation-log" class="small">clear</button></h2>
-      <div class="k-log inspector-log" id="mutation-log"></div>
+
+    <aside class="k-side right wide">
+      <div class="k-panel">
+        <h2>Selection</h2>
+        <table class="kv">
+          <tr><td>anchor node</td><td id="selAnchorNode">—</td></tr>
+          <tr><td>anchor offset</td><td id="selAnchorOffset">—</td></tr>
+          <tr><td>focus node</td><td id="selFocusNode">—</td></tr>
+          <tr><td>focus offset</td><td id="selFocusOffset">—</td></tr>
+          <tr><td>direction</td><td id="selDirection">none</td></tr>
+          <tr><td>isCollapsed</td><td id="selCollapsed">—</td></tr>
+          <tr><td>rangeCount</td><td id="selRangeCount">0</td></tr>
+          <tr><td>type</td><td id="selType">None</td></tr>
+        </table>
+      </div>
+      <div class="k-panel">
+        <h2>Active range</h2>
+        <table class="kv">
+          <tr><td>start container</td><td id="rangeStart">—</td></tr>
+          <tr><td>start offset</td><td id="rangeStartOffset">—</td></tr>
+          <tr><td>end container</td><td id="rangeEnd">—</td></tr>
+          <tr><td>end offset</td><td id="rangeEndOffset">—</td></tr>
+          <tr><td>common ancestor</td><td id="rangeAncestor">—</td></tr>
+          <tr><td>length</td><td id="rangeLength">—</td></tr>
+          <tr><td>client rects</td><td id="rangeRects">—</td></tr>
+          <tr><td>bounding box</td><td id="rangeBounding">—</td></tr>
+        </table>
+      </div>
+      <div class="k-panel">
+        <h2>Selected fragment (cloneContents)</h2>
+        <pre class="snippet" id="rangeFragment">(no selection)</pre>
+      </div>
+      <div class="k-panel">
+        <h2>Last extracted / cloned fragment</h2>
+        <pre class="snippet" id="lastFragment">(none)</pre>
+      </div>
     </aside>
   </div>
 
-  <!-- Range & Selection -->
-  <div class="k-body" data-pane="range-selection">
-    <main class="k-main pad">
-      <div class="k-panel">
-        <h2>document.createRange() + window.getSelection()</h2>
-        <span class="dim">Boundary points in text and element containers, surroundContents, collapse, and the live Selection</span>
+  <!-- MutationObserver -->
+  <div class="k-body" data-pane="observer">
+    <main class="k-main">
+      <div class="k-toolbar">
+        <label class="k-field"><span>filter</span>
+          <select id="obsFilter">
+            <option value="all">all mutation types</option>
+            <option value="childList">childList (nodes +/−)</option>
+            <option value="attributes">attributes</option>
+            <option value="characterData">characterData (text edits)</option>
+          </select></label>
+        <span>total <b id="obsTotal" class="k-val">0</b></span>
+        <span id="obsBreakdown" class="dim"></span>
+        <span class="k-spacer"></span>
+        <button id="obsPause">pause</button>
+        <button id="obsClear">clear log</button>
+        <button id="obsExport">export JSON</button>
       </div>
-      <div id="article" class="article-box">
-        <p id="p1">The <strong>Antigravity bro</strong> engine combines custom DOM tree parsing, CSS cascading rules, and layout pipelines.</p>
-        <p id="p2">Using the <em>Range API</em>, scripts can programmatically highlight phrases, extract document fragments, and measure bounding rects.</p>
+      <p class="hint pad">Observes the Range tab's <code>#editor</code> with childList, attributes, characterData,
+        subtree and both oldValue flags. Type, format or run a Range operation there and the records land here,
+        newest first (the last 250 are kept, 80 shown).</p>
+      <div id="obsLog" class="k-log obs-log"></div>
+    </main>
+  </div>
+
+  <!-- DOMParser -->
+  <div class="k-body" data-pane="parser">
+    <main class="k-main parser-grid">
+      <div class="parser-col">
+        <div class="k-toolbar">
+          <label class="k-field"><span>preset</span>
+            <select id="parserPreset">
+              <option value="html">HTML fragment</option>
+              <option value="svg">SVG graphic</option>
+              <option value="xml">XML document</option>
+              <option value="error">malformed XML (error test)</option>
+            </select></label>
+          <label class="k-field"><span>type</span>
+            <select id="parserMime">
+              <option value="text/html">text/html</option>
+              <option value="image/svg+xml">image/svg+xml</option>
+              <option value="application/xml">application/xml</option>
+            </select></label>
+          <button id="btnParse" class="primary">parse ▶</button>
+        </div>
+        <textarea id="parserInput" class="source" spellcheck="false"></textarea>
       </div>
-      <div class="k-row">
-        <button id="select-range" class="primary">Select Range (text → after &lt;strong&gt;)</button>
-        <button id="surround-range">Surround with &lt;mark&gt;</button>
-        <button id="collapse-range">Collapse to Start</button>
-        <button id="reset-article">Reset Text</button>
+      <div class="parser-col">
+        <div class="k-toolbar">
+          <span>parsed tree</span>
+          <span class="k-spacer"></span>
+          <span id="parserStats" class="k-chip">—</span>
+        </div>
+        <div id="parserTree" class="tree"></div>
       </div>
     </main>
-    <aside class="k-side right">
-      <h2>Range boundary diagnostics</h2>
-      <table class="diag-table">
-        <tr><td>Start container</td><td id="range-start-node">—</td></tr>
-        <tr><td>Start offset</td><td id="range-start-offset">—</td></tr>
-        <tr><td>End container</td><td id="range-end-node">—</td></tr>
-        <tr><td>End offset</td><td id="range-end-offset">—</td></tr>
-        <tr><td>Collapsed?</td><td id="range-collapsed">—</td></tr>
-        <tr><td>range.toString()</td><td id="range-text">—</td></tr>
-        <tr><td>Selection rangeCount</td><td id="sel-count">—</td></tr>
-      </table>
-      <span class="dim" id="range-note"></span>
-    </aside>
   </div>
 
   <!-- Web Animations -->
@@ -171,7 +242,10 @@
     </aside>
   </div>
 
-  <footer class="k-statusbar"><span id="status">starting…</span></footer>
+  <footer class="k-statusbar">
+    <span id="status">starting…</span>
+    <span class="k-stats" id="stats"></span>
+  </footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

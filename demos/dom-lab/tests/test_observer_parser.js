@@ -1,12 +1,11 @@
-// test_tools.js — Range & Selection Lab: the MutationObserver stream, the
-// DOMParser studio and the text shaper tab.
+// test_observer_parser.js — DOM & Web Standards Lab: the MutationObserver
+// stream and the DOMParser studio.
 //
-// Run: scripts/validate.sh demos/range-selection-lab
+// Run: scripts/validate.sh demos/dom-lab
 
 import { check, eq, test, done, frames, q, text, clickOn, setValue, shot } from '/lib/kit/test.js';
 import { observerState, takeRecords, visibleRecords, KEEP } from '/app/observer.js';
 import { parserState, parse, SAMPLES } from '/app/parser.js';
-import { shaperState, clusterKind, PRESETS } from '/app/shaper.js';
 
 frames(4);
 
@@ -171,79 +170,4 @@ test('parser: markup under inspection never becomes page markup', () => {
     check(/<img/.test(text('#parserTree')), 'the <img> is shown as a tree node');
 });
 
-// =============================================================================
-// Text shaper
-// =============================================================================
-
-test('shaper: the default text shows its ligatures', () => {
-    clickOn('#tabs [data-tab="shaper"]');
-    const m = shaperState.map;
-    eq(m.text, 'office fluffy difficult', 'default text');
-    eq(shaperState.opts.family, 'Calibri', 'Calibri by default');
-    check(shaperState.ligatures >= 2, 'Calibri ligates ffi / ffl / ff: ' + shaperState.ligatures);
-    const rows = document.querySelectorAll('#clusterTable tr');
-    eq(rows.length, m.clusters.length + 1, 'one table row per cluster + header');
-    const lig = m.clusters.find((c) => c.ligature);
-    check(lig && lig.text.length > 1 && /^f/.test(lig.text), 'a ligature cluster carries its source text: ' + (lig && lig.text));
-    check(!text('#clusterTable').includes('(span)'), 'no placeholder text in the table');
-    check(Math.abs(m.clusters.reduce((a, c) => a + c.advance, 0) - m.width) < 1e-3, 'advances re-sum to the width');
-    eq(text('#shaperStats').includes('ligatures ' + shaperState.ligatures), true, 'readout');
-});
-
-test('shaper: an Arabic preset is laid out right to left', () => {
-    setValue('#shaperPreset', 'arabic');
-    const m = shaperState.map;
-    eq(m.text, PRESETS.arabic, 'text from the preset');
-    check(m.reordered, 'visual order differs from logical');
-    check(m.clusters.every((c) => c.rtl), 'every cluster rtl');
-    check(m.clusters[0].byteStart > m.clusters[m.clusters.length - 1].byteStart, 'the leftmost box is the logically LAST cluster');
-    check(m.monotonic, 'boxes are placed at each cluster\'s own pen x');
-    check([...document.querySelectorAll('#clusterTable td.rtl')].length > 0, 'the table marks rtl clusters');
-});
-
-test('shaper: an astral emoji is one cluster and not a ligature', () => {
-    setValue('#shaperPreset', 'astral');
-    const m = shaperState.map;
-    const emoji = m.clusters.find((c) => c.text === '😀');
-    check(emoji && emoji.byteLen === 4 && emoji.u16End - emoji.u16Start === 2, 'the emoji is 4 bytes / 2 UTF-16 units: ' + JSON.stringify(emoji));
-    check(clusterKind(emoji) !== 'ligature', 'one code point in one glyph is not a ligature');
-});
-
-test('shaper: size and family re-shape', () => {
-    setValue('#shaperPreset', 'office');
-    setValue('#shaperSize', 30);
-    eq(shaperState.opts.size, 30, 'size');
-    eq(text('#shaperSizeV'), '30px', 'size readout');
-    const w30 = shaperState.map.width;
-    setValue('#shaperSize', 60);
-    check(Math.abs(shaperState.map.width - 2 * w30) < w30 * 0.03, 'width doubles with the size');
-    setValue('#shaperFamily', 'Arial');
-    eq(shaperState.opts.family, 'Arial', 'family');
-    eq(shaperState.ligatures, 0, 'Arial forms no f-ligatures');
-});
-
-test('shaper: kerning pairs kern tighter', () => {
-    setValue('#shaperFamily', 'Calibri');
-    const av = shaperState.kerning.find((k) => k.pair === 'AV');
-    check(av.delta < -0.5, 'AV is narrower than A + V: ' + av.delta);
-    check(shaperState.kerning.filter((k) => k.delta < -0.05).length >= 4, 'most probe pairs kern');
-    check(document.querySelectorAll('#kernTable td.tight').length >= 4, 'and are marked tight');
-});
-
-test('shaper: Enter in the text field shapes it', () => {
-    const input = q('#shaperText');
-    clickOn(input);
-    input.value = '';
-    textInput('fi');
-    press0Enter();
-    eq(shaperState.map.text, 'fi', 'shaped the typed text');
-    shot('shaper');
-});
-
-function press0Enter() {
-    keyDown(13, 0, 0);
-    keyUp(13, 0, 0);
-    flush();
-}
-
-done('range-selection-lab tools');
+done('dom-lab observer + parser');

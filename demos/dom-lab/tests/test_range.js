@@ -1,8 +1,8 @@
-// test_range.js — Range & Selection Lab, the Range tab: the inspector reads
+// test_range.js — DOM & Web Standards Lab, the Range tab: the inspector reads
 // the real Selection, and every toolbar operation does what its Range API
 // promises to the live document.
 //
-// Run: scripts/validate.sh demos/range-selection-lab
+// Run: scripts/validate.sh demos/dom-lab
 
 import { check, eq, test, done, frames, q, text, clickOn, shot } from '/lib/kit/test.js';
 import { rangeState, refreshRange } from '/app/range-view.js';
@@ -29,15 +29,15 @@ function reset() {
     frames(1);
 }
 
-test('boot: the Range tab is showing and the others are hidden', () => {
-    check(/ready/.test(text('#status')), 'status reads ready: ' + text('#status'));
+test('boot: the Range tab shows alone when picked', () => {
+    clickOn('#tabs [data-tab="range"]');
     check(!q('[data-pane="range"]').hidden, 'range pane visible');
-    for (const p of ['observer', 'parser', 'shaper']) check(q(`[data-pane="${p}"]`).hidden, p + ' pane hidden');
+    for (const p of ['observer', 'parser', 'custom-elements']) check(q(`[data-pane="${p}"]`).hidden, p + ' pane hidden');
     eq(text('#selType'), 'None', 'no selection yet');
 });
 
 test('tabs switch panes', () => {
-    for (const p of ['observer', 'parser', 'shaper', 'range']) {
+    for (const p of ['observer', 'parser', 'web-animations', 'range']) {
         clickOn(`#tabs [data-tab="${p}"]`);
         check(!q(`[data-pane="${p}"]`).hidden, p + ' pane shown after its tab click');
         check(q(`#tabs [data-tab="${p}"]`).classList.contains('active'), p + ' tab marked active');
@@ -277,4 +277,4 @@ function press0(key) {
     flush();
 }
 
-done('range-selection-lab range');
+done('dom-lab range');

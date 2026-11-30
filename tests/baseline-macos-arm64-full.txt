@@ -43,7 +43,9 @@ PASS test demos/diffusion-lab/tests/test_generate.js
 PASS test demos/diffusion-lab/tests/test_smoke.js 
 PASS test demos/diffusion-lab/tests/test_word_axis.js 
 PASS smoke demos/dom-lab 
-PASS test demos/dom-lab/tests/test_main.js 
+PASS test demos/dom-lab/tests/test_main.js
+PASS test demos/dom-lab/tests/test_observer_parser.js
+PASS test demos/dom-lab/tests/test_range.js
 PASS smoke demos/flora-lab 
 PASS test demos/flora-lab/tests/test_main.js 
 PASS smoke demos/image-kernels 
@@ -136,9 +138,6 @@ FAIL test demos/qwen-image-lab/tests/test_x0.js rc=1: ASSERTION FAILED: model lo
 PASS smoke demos/qwen-tts-lab 
 FAIL test demos/qwen-tts-lab/tests/test_live_stream.js rc=1: evalScriptFileJit: uncaught Error: loadQwen: brosoundml: QwenTts::load: no config.json under '/Users/j/projects/brosoundml/weights/qwen-tts/0.6B-customvoice'
 FAIL test demos/qwen-tts-lab/tests/test_smoke.js rc=1: evalScriptFileJit: uncaught Error: loadQwen: brosoundml: QwenTts::load: no config.json under '/Users/j/projects/brosoundml/weights/qwen-tts/0.6B-customvoice'
-PASS smoke demos/range-selection-lab 
-PASS test demos/range-selection-lab/tests/test_range.js 
-PASS test demos/range-selection-lab/tests/test_tools.js 
 PASS smoke demos/rave-lab 
 PASS test demos/rave-lab/tests/test_smoke.js 
 PASS smoke demos/render-lab 

@@ -43,7 +43,9 @@ SKIP test demos/diffusion-lab/tests/test_generate.js ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_smoke.js ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_word_axis.js ml (use --ml)
 PASS smoke demos/dom-lab 
-PASS test demos/dom-lab/tests/test_main.js 
+PASS test demos/dom-lab/tests/test_main.js
+PASS test demos/dom-lab/tests/test_observer_parser.js
+PASS test demos/dom-lab/tests/test_range.js
 PASS smoke demos/flora-lab 
 PASS test demos/flora-lab/tests/test_main.js 
 PASS smoke demos/image-kernels 
@@ -136,9 +138,6 @@ SKIP test demos/qwen-image-lab/tests/test_x0.js ml (use --ml)
 SKIP smoke demos/qwen-tts-lab ml (use --ml)
 SKIP test demos/qwen-tts-lab/tests/test_live_stream.js ml (use --ml)
 SKIP test demos/qwen-tts-lab/tests/test_smoke.js ml (use --ml)
-PASS smoke demos/range-selection-lab 
-PASS test demos/range-selection-lab/tests/test_range.js 
-PASS test demos/range-selection-lab/tests/test_tools.js 
 SKIP smoke demos/rave-lab ml (use --ml)
 SKIP test demos/rave-lab/tests/test_smoke.js ml (use --ml)
 PASS smoke demos/render-lab 

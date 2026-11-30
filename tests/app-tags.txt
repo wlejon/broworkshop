@@ -92,4 +92,4 @@ tools/mesh-viewer/tests/test_main.js        grant=files
 tools/procwatch/tests/test_smoke.js         grant=files
 tools/synth/tests/test_synth_ui.js          grant=files
 # reads back the <a download> file bro saved in ~/Downloads
-demos/range-selection-lab/tests/test_tools.js grant=files
+demos/dom-lab/tests/test_observer_parser.js grant=files
