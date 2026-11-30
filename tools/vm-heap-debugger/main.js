@@ -1,4 +1,5 @@
-// Chronos Memory Profiler — Live Bronze Heap & 3D Dominator Debugger.
+// Heap Debugger: the live bronze heap, its growth between snapshots, and its
+// dominators and retainers in 3D.
 
 import { $ } from "/lib/kit/dom.js";
 import { sceneViewport, orbitRotation, Camera } from "/lib/kit/viewport3d.js";

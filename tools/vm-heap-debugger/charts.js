@@ -1,4 +1,4 @@
-// Crisp HiDPI 2D Canvas charts + 3D Projected Callout Overlay for Chronos Memory Profiler.
+// Heap Debugger: the HiDPI 2D charts and the callouts projected over the 3D graph.
 
 import { KIND_DEFS, ROOT_ID } from "./vm-sim.js";
 

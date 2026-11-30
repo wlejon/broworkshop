@@ -1,4 +1,4 @@
-// Headless acceptance test for Chronos Memory Profiler (Live Bronze Heap + Simulated Modes).
+// Heap Debugger: the live bronze heap and the simulated modes.
 
 import { check, test, frames, waitFor, clickOn, shot, text, q, done } from "/lib/kit/test.js";
 

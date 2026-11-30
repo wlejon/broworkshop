@@ -1,4 +1,4 @@
-// Chronos Memory Profiler — Realistic VM Heap Scenarios with Named Subsystems,
+// Heap Debugger: simulated VM heap scenarios with named subsystems,
 // U64 pointer allocation, StreamIngestor batching, and dual TableTimelines.
 
 const q = bro.table;

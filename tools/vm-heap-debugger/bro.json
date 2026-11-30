@@ -1,6 +1,6 @@
 {
   "app": ".",
-  "title": "Chronos VM & 3D Heap Dominator Debugger — Timeline, Graph Dominators & SCC Cycles",
+  "title": "Heap Debugger",
   "width": 1440,
   "height": 900,
   "lib": "../../lib",
