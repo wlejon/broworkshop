@@ -65,6 +65,10 @@ m.interiors.enabled = false;
 bro.time.paused = true;
 const shot = () => { frames(2); return frameImage(); };
 const ssim = (a, b) => bro.eye.compare(a, b).ssim;
+// Hold a view until the ground's tiles are in. (The app streams them from
+// its frame callback, which is skipped while time is paused; setPose
+// streams them too, so the view is set again every frame.)
+const hold = (v) => { for (let i = 0; i < 400; i++) { look(...v); frames(1); if (i >= 20 && m.terrain.stats().pending === 0) break; } };
 const views = {
   street: roadView(best * 0.3, 1.7),
   flyover: [[rx + 300, 420, 900], [rx - 400, 0, 0]],
@@ -77,9 +81,9 @@ check(ssim(shot(), shot()) > 0.999, 'a still view renders the same twice');
 for (const tm of ['day', 'night']) {
   m.setTimeMode(tm);
   for (const [name, v] of Object.entries(views)) {
-    look(...v); frames(20); const A = shot();
+    hold(v); const A = shot();
     for (let i = 0; i < 30; i++) { look([v[0][0] + 1500 + i * 40, 300, v[0][2] - 800], [0, 0, 0]); frames(1); }
-    look(...v); frames(20);
+    hold(v);
     const s = ssim(A, shot());
     check(s > 0.99, `${tm} ${name} the same after flying away and back (ssim ${s.toFixed(4)})`);
   }
