@@ -52,7 +52,7 @@ export const state = {
         density: 0.028, heightFalloff: 0.22, startDistance: 6, // exp2 + height
     },
 
-    tonemap: { mode: 'aces', ev: 0 },   // ev: exposure compensation, stops
+    tonemap: { mode: 'aces', ev: -1.5 },   // ev: exposure compensation, stops
     ambient: 0.035,
 
     // A longer maxDistance than the documented default: the courtyard is ~24
@@ -170,9 +170,9 @@ export function applyPost(scene) {
     scene.setAmbient([s.ambient, s.ambient, s.ambient * 1.08]);
 
     // Reflections and decals join the A/B. The probe is its most dramatic
-    // member: with the stack off the metals lose their only specular ambient
-    // source and go near-black, which is what "no post" honestly looks like in
-    // a scene with no IBL environment.
+    // member: with the stack off the metals lose their main specular ambient
+    // source and fall to the sky's dim image-based light, which is what
+    // "no post" honestly looks like here.
     applySSR(scene, s.ssr, on);
     applyProbe(scene, s.probes, on);
     applyDecals(s.decals, on);

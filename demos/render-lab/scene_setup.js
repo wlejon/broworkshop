@@ -24,6 +24,8 @@ function box(scene, o) {
     return scene.createMesh(Object.assign({ mesh: 'box' }, o));
 }
 
+import { skyEnvironment } from "/lib/kit/sky.js";
+
 const STONE = '#4a4f57';
 const STONE_DARK = '#33373d';
 const PLASTER = '#6d6659';
@@ -36,6 +38,12 @@ export function buildScene(scene) {
         lights: {},
         depthMarkers: [],
     };
+
+    // --- Sky ------------------------------------------------------------------
+    // A late-afternoon panorama behind the courtyard: the background, and a
+    // dim image-based ambient under the lights (kept low so the probe and SSR
+    // still carry the reflections the A/B compares).
+    handles.sky = skyEnvironment(scene, { hdri: 'belfast_sunset_puresky', intensity: 0.35, rotation: 2.2 });
 
     // --- Ground ---------------------------------------------------------------
     // One big rough plane, plus a polished slab in the middle of the courtyard.

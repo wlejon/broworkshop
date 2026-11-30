@@ -138,7 +138,7 @@ step(() => {
     Object.assign(state.ssao, { enabled: true, radius: 0.7, intensity: 1.3, bias: 0.025 });
     Object.assign(state.bloom, { threshold: 1.1, intensity: 0.7, strength: 2.0 });
     Object.assign(state.fog, { mode: 'linear', start: 12, end: 90 });
-    state.tonemap.ev = 0; state.ambient = 0.035;
+    state.tonemap.ev = -1.5; state.ambient = 0.035;
 });
 advanceTime(64);
 shot('render');
