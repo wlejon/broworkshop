@@ -145,8 +145,11 @@ function bindTransport() {
         $('btnPlay').textContent = playPause() ? 'Pause' : 'Play';
     });
     $('btnReverse').addEventListener('click', () => {
+        // reverse() sets a pending rate: playbackRate answers the old one until
+        // the next frame, so the button shows the rate reverse() is applying.
+        const was = ctl.primary ? ctl.primary.playbackRate : 1;
         reverse();
-        if (ctl.primary) rates.value = ctl.primary.playbackRate;
+        if (ctl.primary) rates.value = -was;
         $('btnPlay').textContent = 'Pause';
     });
     $('btnCancel').addEventListener('click', () => { cancel(); $('btnPlay').textContent = 'Play'; });

@@ -115,6 +115,7 @@ test('transport: pause, play, seek, rate, reverse', () => {
     eq($('rateChip').textContent, '2x', 'rate chip');
 
     clickOn('#btnReverse');
+    advanceTime(16); flush();     // reverse() is pending until the next frame
     eq(ctl.primary.playbackRate, -2, 'reverse flips the rate');
     const lit = $('rates').querySelector('.active');
     check(!lit || lit.dataset.value === '-2', 'no stale rate button stays lit');
