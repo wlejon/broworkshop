@@ -93,7 +93,15 @@
       <span id="sel-label" class="meta"></span>
     </section>
 
-    <main id="stages"></main>
+    <main id="stages">
+      <div id="stages-empty">
+        <div class="title">Run to open the pipeline</div>
+        <div class="sub">Each stage the voice passes through draws here: the phonemes, the predicted
+          pitch and energy contours, the durations, the decoder's features and the waveform.
+          Drag a contour to reshape it, click a phoneme to re-time it; every slider above
+          re-synthesizes as you move it.</div>
+      </div>
+    </main>
   </div>
 
   <script type="module" src="/app/app.js"></script>
