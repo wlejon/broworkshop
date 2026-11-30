@@ -23,6 +23,9 @@ const r = lab.rave;
 test('model meta shown', () => check(/latents/.test(lab.ui.row.metaEl.textContent)));
 test('preset list lists the loaded model', () => check(q('#preset').options.length >= 1 && !q('#preset').disabled));
 test('source buttons enabled', () => check(!q('#btn-tone').disabled && !q('#btn-loadfile').disabled));
+waitFor(() => lab.decodes > 0 || lab.error, 'the default tone at boot', 30000);
+test('opens on the default tone\'s curves', () => check(lab.enc && document.querySelectorAll('#curves .curve-cell').length === lab.enc.nLatent && q('#hint').hidden));
+shot('boot');
 
 // 2. tone → encode → decode, through the toolbar
 q('#autoplay').checked = false;

@@ -118,6 +118,8 @@ export function start() {
                     el.hint.textContent = 'Make a tone or open a file to encode it into editable latent curves.';
                     status.ok('ready · make a tone or load a file');
                     refresh();
+                    // Open on curves to drag: the default tone, encoded, silent.
+                    if (!lab.src) makeTone(false);
                 },
                 onError: fail,
             });
@@ -125,7 +127,7 @@ export function start() {
     }
 
     // ── source → encode ──────────────────────────────────────────────────
-    function setSource(pcm, label) {
+    function setSource(pcm, label, play = el.autoplay.checked) {
         if (!lab.rave) { status.error('load a model first'); return; }
         const sr = lab.rave.sampleRate;
         lab.src = pcm;
@@ -146,13 +148,13 @@ export function start() {
         el.hint.hidden = true;
         status.ok('encoded · ' + lab.enc.nLatent + ' × ' + lab.enc.frames);
         refresh();
-        decode(el.autoplay.checked);
+        decode(play);
     }
 
-    function makeTone() {
+    function makeTone(play) {
         if (!lab.rave) return;
         const kind = el.toneKind.value, f = +el.toneFreq.value || 220, secs = +el.toneSecs.value || 1.5;
-        setSource(genTone(kind, f, secs, lab.rave.sampleRate), kind + ' ' + f + ' Hz');
+        setSource(genTone(kind, f, secs, lab.rave.sampleRate), kind + ' ' + f + ' Hz', play === false ? false : el.autoplay.checked);
     }
 
     function loadFile() {
