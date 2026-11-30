@@ -929,7 +929,12 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         e *= 1.0 - 0.65 * loggia_far;
         lamp_lum = s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e * night / 3.14159265);
     }
-    s.roughness = mix(style == STYLE_GLASS ? 0.4 : 0.82, 0.06, rough_win);
+    // Far (the panes' tilt faded out), the glass is not one flat mirror: the
+    // panes' spread of normals (slope s.d. ~0.047 an axis, above) becomes its
+    // roughness, GGX alpha^2 + 2 s.d.^2 (0.06 -> 0.26), or a facade seen from
+    // above reflects only the ground below the horizon far, the panes' sky lost.
+    let glass_r = mix(0.26, 0.06, rel_k);
+    s.roughness = mix(style == STYLE_GLASS ? 0.4 : 0.82, glass_r, rough_win);
     s.metallic = 0.0;
     s.emissive = glow * glow_k + lamp_lum;
 
