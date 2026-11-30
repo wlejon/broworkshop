@@ -73,7 +73,8 @@ assert(ptile.style.backgroundSize === (sheets.cols * TILE) + 'px ' + (sheets.row
 // neutral strip while a same-specificity CSS rule kept the per-scene atlas
 // winning the image, so the tile drew the whole 20x20 atlas crushed into 64px.
 // Every check below pins image and size together.
-const sheetUrl = (f) => 'url(assets/sheets/' + f + ')';
+// The computed value is the resolved URL, as in a browser.
+const sheetUrl = (f) => 'url("bro://app/assets/sheets/' + f + '")';
 const shown = (el) => window.getComputedStyle(el).backgroundImage;
 // The chosen probe scene persists, so start from a known one rather than
 // whatever the last session (or the last test run) was looking at.
