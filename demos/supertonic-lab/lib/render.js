@@ -16,6 +16,8 @@ function ensureCard() {
   const note = el('div', 'axis-note');
   body.appendChild(note);
   wrap.appendChild(body);
+  const hint = $('#stages-empty');
+  if (hint) hint.remove();
   $('#stages').appendChild(wrap);
   card = { canvas, ctx: canvas.getContext('2d'), note };
   return card;

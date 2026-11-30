@@ -56,7 +56,7 @@ export function draw() {
   ctx.fillText('← masc', PAD + 2, oy - 5); ctx.fillText('femme →', w - PAD - 48, oy - 5);
   ctx.fillText('pc1 ↑', ox + 5, PAD + 10);
 
-  if (!info) { ctx.fillStyle = '#6b7585'; ctx.font = '12px sans-serif'; ctx.fillText('load a model', PAD, h / 2); return; }
+  if (!info) { ctx.fillStyle = '#6b7585'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('the voice map opens once the model loads', w / 2, h * 0.75); ctx.textAlign = 'left'; return; }
 
   // preset landmarks
   ctx.font = '11px sans-serif';
