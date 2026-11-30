@@ -59,7 +59,7 @@ export function start() {
                    'btn-setimage', 'sam-multimask', 'btn-segment', 'btn-sam-clear', 'amg-params', 'btn-everything',
                    'view-mode', 'opacity-wrap', 'opacity', 'opacity-val', 'stage-label', 'view', 'out-thumb', 'out-hint',
                    'meta', 'mask-panel', 'mask-count', 'mask-list', 'contact-panel', 'contact-grid', 'vision-version');
-    const prefs = prefStore('vision-lab.v2', { selected: 'depth', imagePath: 'assets/robot-arm.png', root: '' });
+    const prefs = prefStore('vision-lab.v3', { selected: 'depth', imagePath: 'assets/studio.jpg', root: '' });
     const stage = Stage.create(el.view);
     const sam = Sam.create();
     let values = {};                          // the selected model's param values
@@ -407,7 +407,7 @@ export function start() {
     setRoot(prefs.data.root || findWeights(VISION_ROOT, { probe: 'sam-vit-base' }) ||
             findWeights(VISION_ROOT) || weightPath(VISION_ROOT[0]));
     select(byId(prefs.data.selected) ? prefs.data.selected : 'depth');
-    if (!openImage(prefs.data.imagePath)) openImage('assets/robot-arm.png');
+    if (!openImage(prefs.data.imagePath)) openImage('assets/studio.jpg');
     if ([...el.imageSel.options].some((o) => o.value === lab.imagePath)) el.imageSel.value = lab.imagePath;
     if (!status.el.classList.contains('err')) status.set('Pick a model and Load');
 }

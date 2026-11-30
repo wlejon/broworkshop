@@ -18,7 +18,15 @@ waitFor(() => lab.bitmap, 'input bitmap', 10000);
 test('weights root found; every model present', () => {
     for (const m of MODELS) check(lab.avail[m.id], m.id + ' weights at ' + lab.root + '/' + m.probe);
 });
-test('input image decoded', () => check(lab.image.width > 1 && /robot-arm/.test(text('#image-meta'))));
+test('input image decoded', () => {
+    check(lab.image.width > 1 && /studio/.test(text('#image-meta')));
+    // The pixels are there at boot, and the stage shows them.
+    let lit = 0; for (let i = 0; i < lab.image.data.length; i += 4) if (lab.image.data[i] + lab.image.data[i + 1] + lab.image.data[i + 2] > 60) lit++;
+    check(lit > lab.image.data.length / 16, 'the decoded image has its pixels: ' + lit + ' lit');
+    const v = document.getElementById('view'), d = v.getContext('2d').getImageData(0, 0, v.width, v.height).data;
+    let shown = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) shown++;
+    check(shown > d.length / 16, 'the stage shows the input: ' + shown + ' lit px');
+});
 test('model list', () => eq(document.querySelectorAll('#model-list .model-item').length, MODELS.length));
 
 const loaded = [];
@@ -110,8 +118,8 @@ test('contact sheet = every annotator', () => {
 shot('contact');
 
 // 6. switching images resets the result
-setValue('#image-sel', 'assets/scene.png');
-test('image switch', () => check(/scene/.test(text('#image-meta')) && !lab.result));
+setValue('#image-sel', 'assets/street.jpg');
+test('image switch', () => check(/street/.test(text('#image-meta')) && !lab.result));
 
 console.log('loaded: ' + loaded.join(', '));
 lab.ui.prefs.restore(saved);
