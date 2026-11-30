@@ -1,12 +1,13 @@
 // The surface and the planner: a tiled bake carved by three obstacles, and
 // routes that switch between walking, ladder, jump and lift as they toggle.
 //
-//   scripts/validate.sh demos/nav-carving
-import { check, test, done } from "/lib/kit/test.js";
-import { TARGETS, LINKS, OBSTACLES, DOOR, BRIDGE, LANDINGS, level } from "/app/level.js";
-import { navState, generation, walkableAt, findRoute } from "/app/nav.js";
-import { plan, linksOf, planStats } from "/app/plan.js";
-import { doors, setDoor } from "/app/lab.js";
+//   scripts/validate.sh demos/nav-lab
+import { check, test, done, clickOn } from "/lib/kit/test.js";
+clickOn('#scenarios [data-tab="yard"]');
+import { TARGETS, LINKS, OBSTACLES, DOOR, BRIDGE, LANDINGS, level } from "/app/yard/level.js";
+import { navState, generation, walkableAt, findRoute } from "/app/yard/nav.js";
+import { plan, linksOf, planStats } from "/app/yard/plan.js";
+import { doors, setDoor } from "/app/yard/lab.js";
 
 advanceTime(100);
 const mesh = () => navState.mesh;
@@ -96,4 +97,4 @@ test('walk edges between link endpoints are cached per generation', () => {
     check(OBSTACLES.gate && typeof planStats.walkQueries === 'number', 'stats readable');
 });
 
-done('nav-carving nav');
+done('nav-lab yard nav');

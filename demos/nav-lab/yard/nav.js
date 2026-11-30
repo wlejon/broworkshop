@@ -5,7 +5,7 @@
 // which rebuild the handful of tiles they touch and bump `mesh.generation`;
 // everything that caches a route (plan.js, agents.js) compares that integer.
 
-import { OBSTACLES, bounds, FLOOR_Y, level } from "/app/level.js";
+import { OBSTACLES, bounds, FLOOR_Y, level } from "/app/yard/level.js";
 
 export const AGENT_RADIUS = 0.35;
 export const EXTENTS = { x: 1.5, y: 1.2, z: 1.5 };

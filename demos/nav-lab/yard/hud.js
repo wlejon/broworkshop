@@ -3,12 +3,12 @@
 import { $, h, clear } from "/lib/kit/dom.js";
 import { fpsMeter, toggleButton } from "/lib/kit/ui.js";
 import { bindControl } from "/lib/kit/params.js";
-import { TARGETS, SPAWN, FLOOR_NAMES, floorOf } from "/app/level.js";
-import { navState, generation } from "/app/nav.js";
-import { linksOf } from "/app/plan.js";
-import { lift, callLift, liftLabel } from "/app/elevator.js";
-import { agentState, spawnAgent, spawnSquad, clearAgents, sendAll } from "/app/agents.js";
-import { lab, doors, view, on, toggle, setView } from "/app/lab.js";
+import { TARGETS, SPAWN, FLOOR_NAMES, floorOf } from "/app/yard/level.js";
+import { navState, generation } from "/app/yard/nav.js";
+import { linksOf } from "/app/yard/plan.js";
+import { lift, callLift, liftLabel } from "/app/yard/elevator.js";
+import { agentState, spawnAgent, spawnSquad, clearAgents, sendAll } from "/app/yard/agents.js";
+import { lab, doors, view, on, toggle, setView } from "/app/yard/lab.js";
 
 const put = (id, v) => { $('#' + id).textContent = String(v); };
 const LABELS = {

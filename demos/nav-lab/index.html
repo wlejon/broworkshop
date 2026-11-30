@@ -9,9 +9,14 @@
 <body class="k-app">
     <header class="k-header">
         <h1>Navigation Lab</h1>
-        <span class="k-sub">bro.ai.game NavMesh: Recast/Detour baked from this level's bodies, with off-mesh links, dynamic obstacles, ORCA avoidance and the steering kernels</span>
+        <div class="scenarios" id="scenarios">
+            <button data-tab="building" title="Recast/Detour baked from a multi-storey level: bake parameters, NavGrid, links, obstacles, crowds, steering">Building</button>
+            <button data-tab="yard" title="A tiled navmesh carved at runtime by a gate, a barricade and a bridge; routes mixing walking with ladder, jump and lift">Yard</button>
+        </div>
+        <span class="k-sub">bro.ai.game navigation: Recast/Detour baked from a level's bodies, off-mesh links, runtime carving, ORCA avoidance and the steering kernels</span>
     </header>
 
+    <div class="scenario" data-pane="building">
     <div class="k-toolbar">
         <span class="dim">bake</span>
         <button id="btnModeLinks" class="small" title="Static bake: off-mesh links in, save() works, no runtime obstacles">Static + links</button>
@@ -188,12 +193,84 @@
             <div class="k-viewport"><canvas id="stage"></canvas></div>
         </main>
     </div>
+    </div>
+
+    <div class="scenario" data-pane="yard" hidden>
+    <div class="k-toolbar">
+        <span class="dim">obstacles</span>
+        <button id="btn-toggle-gate" class="small">Gate</button>
+        <button id="btn-toggle-barricade" class="small">Barricade</button>
+        <button id="btn-toggle-bridge" class="small">Bridge</button>
+        <span class="k-sep"></span>
+        <span class="dim">call lift</span>
+        <button id="btn-elev-0" class="small">F0</button>
+        <button id="btn-elev-1" class="small">F1</button>
+        <button id="btn-elev-2" class="small">F2</button>
+        <span class="k-spacer"></span>
+        <label class="k-field"><input type="checkbox" id="toggle-nav-nodes" checked> walkable surface + carves</label>
+        <label class="k-field"><input type="checkbox" id="toggle-path-lines" checked> routes</label>
+        <label class="k-field"><input type="checkbox" id="toggle-link-arcs" checked> links</label>
+    </div>
+
+    <div class="k-body">
+        <aside class="k-side">
+            <div class="k-panel">
+                <h2>Agents</h2>
+                <div class="k-row">
+                    <button id="btn-spawn-1" class="small">+1 agent</button>
+                    <button id="btn-spawn-5" class="small">+5 squad</button>
+                    <button id="btn-clear-agents" class="small">Clear</button>
+                </div>
+                <p class="hint">Click the level to send everyone there; shift-click to spawn one.</p>
+            </div>
+
+            <div class="k-panel">
+                <h2>Send everyone to</h2>
+                <div class="targets" id="targets"></div>
+                <p class="hint" id="planHint">—</p>
+            </div>
+
+            <div class="k-panel">
+                <h2>Roster</h2>
+                <div id="roster" class="roster"></div>
+            </div>
+
+            <div class="k-panel">
+                <h2>Surface</h2>
+                <div class="kv"><span>generation</span><b id="stat-gen">—</b></div>
+                <div class="kv"><span>carved boxes</span><b id="stat-carves">—</b></div>
+                <div class="kv"><span>tiles rebuilt (last change)</span><b id="stat-tiles">—</b></div>
+                <div class="kv"><span>walkable samples</span><b id="stat-samples">—</b></div>
+                <div class="kv"><span>repaths</span><b id="stat-repaths">—</b></div>
+                <p class="hint">The bake is tiled (<code>dynamicObstacles: true</code>): each toggle adds or removes one box obstacle, only the tiles it touches rebuild, and <code>generation</code> moves. Walking agents compare it and re-plan.</p>
+            </div>
+
+            <div class="k-panel">
+                <h2>Links</h2>
+                <div class="kv"><span><i class="sw" style="background:#f5a623"></i>ladder climbs</span><b id="stat-ladder">0</b></div>
+                <div class="kv"><span><i class="sw" style="background:#7bed9f"></i>jumps</span><b id="stat-jump">0</b></div>
+                <div class="kv"><span><i class="sw" style="background:#5ad2f4"></i>lift rides</span><b id="stat-lift">0</b></div>
+                <div class="kv"><span>lift</span><b id="stat-elev-floor">—</b></div>
+                <div class="kv"><span>lift queue</span><b id="stat-elev-queue">—</b></div>
+                <p class="hint">A tiled bake cannot carry off-mesh links (<code>bakeNavMesh</code> refuses both at once), so these live above the mesh: the planner prices each walk with <code>findPath</code> and each link by its time, then takes the cheapest mix.</p>
+            </div>
+        </aside>
+
+        <main class="k-main">
+            <div class="k-viewport"><canvas id="yardStage"></canvas></div>
+        </main>
+    </div>
+    </div>
 
     <footer class="k-statusbar">
         <span id="status">booting</span>
         <span class="k-spacer"></span>
-        <span>fps <b id="fps">—</b></span>
-        <span class="dim">click: start · shift: goal · ctrl: send walkers · alt: crate · right-drag: orbit · middle-drag: pan · wheel: zoom</span>
+        <span data-pane="building">fps <b id="fps">—</b></span>
+        <span data-pane="building" class="dim">click: start · shift: goal · ctrl: send walkers · alt: crate · right-drag: orbit · middle-drag: pan · wheel: zoom</span>
+        <span data-pane="yard" hidden>agents <b id="stat-agents">0</b></span>
+        <span data-pane="yard" hidden>link traversals <b id="stat-traversals">0</b></span>
+        <span data-pane="yard" hidden>fps <b id="stat-fps">—</b></span>
+        <span data-pane="yard" class="dim" hidden>click: send · shift-click: spawn · right-drag: orbit · middle-drag: pan · wheel: zoom</span>
     </footer>
 
     <script type="module" src="/app/main.js"></script>

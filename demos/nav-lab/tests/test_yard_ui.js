@@ -2,14 +2,15 @@
 // send-to buttons with the plan explained, click-to-send through the camera,
 // overlay toggles, the roster.
 //
-//   scripts/validate.sh demos/nav-carving
+//   scripts/validate.sh demos/nav-lab
 import { check, test, done, text, q, clickOn, setValue, shot, frames, simUntil } from "/lib/kit/test.js";
-import { TARGETS } from "/app/level.js";
-import { navState, generation } from "/app/nav.js";
-import { lift } from "/app/elevator.js";
-import { agentState } from "/app/agents.js";
-import { lab, doors, view, pickLevel } from "/app/lab.js";
+import { TARGETS } from "/app/yard/level.js";
+import { navState, generation } from "/app/yard/nav.js";
+import { lift } from "/app/yard/elevator.js";
+import { agentState } from "/app/yard/agents.js";
+import { lab, doors, view, pickLevel } from "/app/yard/lab.js";
 
+clickOn('#scenarios [data-tab="yard"]');
 frames(30);
 
 test('boots with a squad headed for the mezzanine by lift', () => {
@@ -92,4 +93,4 @@ test('overlay toggles hide and show', () => {
 
 frames(240);
 shot('routes');
-done('nav-carving ui');
+done('nav-lab yard ui');

@@ -1,12 +1,13 @@
 // Agents actually traverse: the lift, the ladder, the jump; blocked agents
 // wait at the gate and go through when it opens; a carve mid-walk re-plans.
 //
-//   scripts/validate.sh demos/nav-carving
-import { check, test, done, simUntil, shot } from "/lib/kit/test.js";
-import { TARGETS, SPAWN, DOOR, floorOf } from "/app/level.js";
-import { agentState, STATE, spawnSquad, clearAgents, sendAll } from "/app/agents.js";
-import { lift } from "/app/elevator.js";
-import { setDoor } from "/app/lab.js";
+//   scripts/validate.sh demos/nav-lab
+import { check, test, done, simUntil, shot, clickOn } from "/lib/kit/test.js";
+clickOn('#scenarios [data-tab="yard"]');
+import { TARGETS, SPAWN, DOOR, floorOf } from "/app/yard/level.js";
+import { agentState, STATE, spawnSquad, clearAgents, sendAll } from "/app/yard/agents.js";
+import { lift } from "/app/yard/elevator.js";
+import { setDoor } from "/app/yard/lab.js";
 
 advanceTime(100);
 const A = () => agentState.agents;
@@ -80,4 +81,4 @@ test('a carve mid-walk re-plans onto the lift', () => {
     check(simUntil(arrived(TARGETS.mezz, 3.5), 60000), 'all reached the mezzanine anyway');
 });
 
-done('nav-carving agents');
+done('nav-lab yard agents');

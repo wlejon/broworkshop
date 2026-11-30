@@ -95,17 +95,16 @@ SKIP test demos/listen-lab/tests/test_main.js ml (use --ml)
 SKIP smoke demos/lm-playground ml (use --ml)
 SKIP test demos/lm-playground/tests/test_main.js ml (use --ml)
 SKIP test demos/lm-playground/tests/test_translate.js ml (use --ml)
-PASS smoke demos/nav-carving 
-PASS test demos/nav-carving/tests/test_agents.js 
-PASS test demos/nav-carving/tests/test_nav.js 
-PASS test demos/nav-carving/tests/test_ui.js 
 PASS smoke demos/nav-lab 
 PASS test demos/nav-lab/tests/test_bake.js 
 PASS test demos/nav-lab/tests/test_crowd.js 
 PASS test demos/nav-lab/tests/test_links.js 
 PASS test demos/nav-lab/tests/test_obstacles.js 
 PASS test demos/nav-lab/tests/test_steering.js 
-PASS test demos/nav-lab/tests/test_ui.js 
+PASS test demos/nav-lab/tests/test_ui.js
+PASS test demos/nav-lab/tests/test_yard_agents.js
+PASS test demos/nav-lab/tests/test_yard_nav.js
+PASS test demos/nav-lab/tests/test_yard_ui.js
 PASS smoke demos/netsync 
 PASS test demos/netsync/tests/test_session.js 
 SKIP smoke demos/omnivoice-lab ml (use --ml)

@@ -20,10 +20,10 @@
 // walked, not from where the agent now stands (see ENGINE-ISSUES.md).
 
 import { capsule, startRoute, followRoute, linkPoint } from "/lib/kit/nav3d.js";
-import { SHAFT, floorOf } from "/app/level.js";
-import { nearest, generation } from "/app/nav.js";
-import { plan, WALK_SPEED, CLIMB_SPEED, JUMP_TIME } from "/app/plan.js";
-import { lift, callLift, boardable } from "/app/elevator.js";
+import { SHAFT, floorOf } from "/app/yard/level.js";
+import { nearest, generation } from "/app/yard/nav.js";
+import { plan, WALK_SPEED, CLIMB_SPEED, JUMP_TIME } from "/app/yard/plan.js";
+import { lift, callLift, boardable } from "/app/yard/elevator.js";
 
 export const STATE = {
     IDLE: 'IDLE', WALKING: 'WALKING', CLIMBING: 'CLIMBING', JUMPING: 'JUMPING',

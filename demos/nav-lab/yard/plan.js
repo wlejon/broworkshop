@@ -12,8 +12,8 @@
 // Costs are seconds for an agent walking at WALK_SPEED, so a ladder, a jump
 // and a lift ride compare honestly against the walk they replace.
 
-import { LINKS, LANDINGS, floorOf } from "/app/level.js";
-import { findRoute, generation } from "/app/nav.js";
+import { LINKS, LANDINGS, floorOf } from "/app/yard/level.js";
+import { findRoute, generation } from "/app/yard/nav.js";
 import { routeOf } from "/lib/kit/nav3d.js";
 
 export const WALK_SPEED = 3.5;

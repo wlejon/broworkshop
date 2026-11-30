@@ -75,7 +75,6 @@
         { "dir": "demos/lumina-stage" },
         { "dir": "demos/metropolis" },
         { "dir": "demos/millrace" },
-        { "dir": "demos/nav-carving" },
         { "dir": "demos/nav-lab" },
         { "dir": "demos/netsync" },
         { "dir": "demos/omnivoice-lab" },

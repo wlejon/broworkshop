@@ -14,11 +14,11 @@
 import { sceneViewport, orbitRotation, localPoint } from "/lib/kit/viewport3d.js";
 import { fixedStep } from "/lib/kit/ui.js";
 import { walkableOverlay, ribbon, linkBeads, pickSurface } from "/lib/kit/nav3d.js";
-import { buildLevel, buildLights, level, OBSTACLES, LINKS, SHAFT, FLOOR_Y, BRIDGE, SPAWN, TARGETS } from "/app/level.js";
-import { navState, bake, setObstacle, overlayOpts, generation, AGENT_RADIUS } from "/app/nav.js";
-import { polylineOf } from "/app/plan.js";
-import { lift, tickLift } from "/app/elevator.js";
-import { agentState, createAgentWorld, spawnSquad, spawnAgent, sendAll, tickAgents } from "/app/agents.js";
+import { buildLevel, buildLights, level, OBSTACLES, LINKS, SHAFT, FLOOR_Y, BRIDGE, SPAWN, TARGETS } from "/app/yard/level.js";
+import { navState, bake, setObstacle, overlayOpts, generation, AGENT_RADIUS } from "/app/yard/nav.js";
+import { polylineOf } from "/app/yard/plan.js";
+import { lift, tickLift } from "/app/yard/elevator.js";
+import { agentState, createAgentWorld, spawnSquad, spawnAgent, sendAll, tickAgents } from "/app/yard/agents.js";
 
 export const lab = { vp: null, scene: null, levelNodes: [], frames: 0 };
 

@@ -4,8 +4,8 @@
 // travels at LIFT_SPEED, arrives, and dwells with its doors open so riders can
 // board or leave. Riders are agents.js's business; they read `boardable`.
 
-import { FLOOR_Y } from "/app/level.js";
-import { LIFT_SPEED } from "/app/plan.js";
+import { FLOOR_Y } from "/app/yard/level.js";
+import { LIFT_SPEED } from "/app/yard/plan.js";
 
 export const DWELL = 1.6;   // seconds the doors stay open at a stop
 
