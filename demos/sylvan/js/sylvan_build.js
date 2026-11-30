@@ -181,13 +181,15 @@ function buildJapaneseMaple(add, barkSet, leafSet, rootPos, registerPick) {
   trunkNode.setShader({ module: TREE_SWAY_BK, file: 'tree_wood.bk', uniforms: treeUniforms });
 
   const leafCard = Mesh.leafCard('oval', {
-    width: 0.155, length: 0.170, bend: 0.24, cup: 0.18,
+    width: 0.17, length: 0.18, bend: 0.24, cup: 0.18,
     fullUV: true, shapedSilhouette: false, widthSegments: 3, lengthSegments: 4,
   });
+  // Little up-bias, so the sprays splay out from their twigs (the tiers read
+  // as cloud pads, not upright flames), dense enough that each tier closes.
   const scatteredLeaves = Mesh.scatterLeaves(thickened, leafCard, {
-    maxRadius: 0.056, minDepth: 2, perUnitLength: 430,
-    upBias: 0.72, tiltJitter: 0.38, rollJitter: 0.9,
-    baseScale: 1.04, scaleJitter: 0.34, dedupRadius: 0.015,
+    maxRadius: 0.056, minDepth: 2, perUnitLength: 620,
+    upBias: 0.15, tiltJitter: 0.55, rollJitter: 0.9,
+    baseScale: 1.04, scaleJitter: 0.34, dedupRadius: 0.012,
     avoid: Mesh.capsuleFieldFromSegments(thickened, 1.02),
     obstaclePushout: 0.016, seed: 1892,
   });
