@@ -159,6 +159,12 @@ select {
 
 /* ── trace stages ── */
 #stages { flex: 1; overflow: auto; padding: 14px 16px; }
+#stages-empty {
+  max-width: 560px; margin: 60px auto 0; padding: 24px 30px; text-align: center;
+  background: #10141b; border: 1px dashed #2a3240; border-radius: 10px;
+}
+#stages-empty .title { font-size: 15px; font-weight: 600; color: #d6dde6; margin-bottom: 8px; }
+#stages-empty .sub { color: #6f7a88; font-size: 12px; line-height: 1.55; }
 .card {
   background: #0f141c; border: 1px solid #1b2330; border-radius: 8px;
   padding: 11px 13px; margin-bottom: 13px;

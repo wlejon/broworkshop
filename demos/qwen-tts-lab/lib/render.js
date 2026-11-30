@@ -116,6 +116,8 @@ function canvasXY(ev, canvas) {
 export function renderStages(result) {
   const stages = result.stages || [];
   const present = [];
+  const hint = $('#stages-empty');
+  if (hint) hint.remove();
   overlayDrawers = []; traceFrames = 0; ensureReadout();   // fresh cursor per render
   for (const name of STAGE_ORDER) {
     const s = stages.find((x) => x.name === name);

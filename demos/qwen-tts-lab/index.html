@@ -198,7 +198,14 @@
       <span id="latency" class="meta"></span>
     </section>
 
-    <main id="stages"></main>
+    <main id="stages">
+      <div id="stages-empty">
+        <div class="title">Render to inspect the voice</div>
+        <div class="sub">The talker's codec codes draw here as a raster, with how confident it was
+          in each and the waveform lined up beneath them at 12.5 frames a second. Hover either
+          to match a code to the sound it made; Stream plays it as the codes arrive.</div>
+      </div>
+    </main>
   </div>
 
   <script type="module" src="/app/app.js"></script>
