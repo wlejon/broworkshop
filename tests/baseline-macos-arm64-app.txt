@@ -43,6 +43,7 @@ SKIP test demos/diffusion-lab/tests/test_generate.js ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_smoke.js ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_word_axis.js ml (use --ml)
 PASS smoke demos/dom-lab 
+PASS test demos/dom-lab/tests/test_animations.js
 PASS test demos/dom-lab/tests/test_main.js
 PASS test demos/dom-lab/tests/test_observer_parser.js
 PASS test demos/dom-lab/tests/test_range.js
@@ -189,8 +190,6 @@ SKIP smoke demos/vision-lab ml (use --ml)
 SKIP test demos/vision-lab/tests/test_smoke.js ml (use --ml)
 SKIP smoke demos/vlm-lab ml (use --ml)
 SKIP test demos/vlm-lab/tests/test_smoke.js ml (use --ml)
-PASS smoke demos/waapi-lab 
-PASS test demos/waapi-lab/tests/test_smoke.js 
 PASS smoke demos/window-lab 
 PASS test demos/window-lab/tests/test_smoke.js 
 PASS smoke games/2048 

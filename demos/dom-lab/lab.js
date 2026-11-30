@@ -4,21 +4,22 @@
 //   range-ops.js / range-view.js  Range + Selection over a contenteditable
 //   observer.js                   MutationObserver on that same editor
 //   parser.js                     DOMParser under three MIME types
-//   web-animations.js             element.animate() transport + state
+//   animations.js                 element.animate(): stage, transport, inspector
 
 import { boot } from "/lib/kit/app.js";
-import { tabs, logView, frameLoop, stats as statsView } from "/lib/kit/ui.js";
+import { tabs, logView, stats as statsView } from "/lib/kit/ui.js";
 import { initCustomElements } from "/app/custom-elements.js";
 import { initShadowDom } from "/app/shadow-dom.js";
 import { initRangeView, editorEl } from "/app/range-view.js";
 import { initObserver, observerState } from "/app/observer.js";
 import { initParser } from "/app/parser.js";
-import { initWebAnimations, renderTelemetry } from "/app/web-animations.js";
+import { start as initAnimations } from "/app/animations.js";
 
 export const ui = { tabs: null, lifecycleLog: null, readouts: null };
 
 export function init() {
-    const { status } = boot();
+    const app = boot();
+    const { status } = app;
     ui.lifecycleLog = logView('#lifecycle-log', { newestFirst: true, max: 200 });
     ui.readouts = statsView('#stats', { selection: 'selection', caret: 'caret', mutations: 'mutations' });
     ui.tabs = tabs('#tabs', { onChange: (name) => status.set(name) });
@@ -28,8 +29,7 @@ export function init() {
     initRangeView(showRange);
     initObserver(editorEl(), showMutations);
     initParser();
-    const label = initWebAnimations();
-    frameLoop(() => { renderTelemetry(); label(); });
+    initAnimations(app);
 
     status.ok('ready');
 }

@@ -1,13 +1,14 @@
-// test_smoke.js — WAAPI Lab, driven through its own controls and asserted on
-// the Animation objects and the DOM that reads them back.
+// test_animations.js — DOM & Web Standards Lab, the Web Animations tab,
+// driven through its own controls and asserted on the Animation objects and
+// the DOM that reads them back.
 //
-// Run: scripts/validate.sh demos/waapi-lab
+// Run: scripts/validate.sh demos/dom-lab
 //
 // Virtual time: advanceTime(ms) moves document.timeline, WAAPI, CSS animations
 // and rAF together, so every number below is deterministic.
 
 import { test, check, eq, near, frames, clickOn, shot, done } from '/lib/kit/test.js';
-import { lab, loadPreset, applyTiming, refresh } from '/app/lab.js';
+import { lab, loadPreset, applyTiming, refresh } from '/app/animations.js';
 import { ctl, seek } from '/app/waapi.js';
 import { parseEasing, ease } from '/app/plotter.js';
 import { rotationOf } from '/app/compare.js';
@@ -18,10 +19,12 @@ const val = (id, i) => row(id, i).lastChild.textContent;
 const choose = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('change')); flush(); };
 
 frames(4);
+clickOn('#tabs [data-tab="web-animations"]');
+frames(2);
 
 test('boots on the kit with the first preset running', () => {
     check(document.body.classList.contains('k-app'), 'body.k-app');
-    eq($('status').textContent, 'ready', 'status');
+    check(!$('stage').closest('[data-pane]').hidden, 'the Web Animations pane is showing');
     eq(lab.presetId, 'elastic-pop', 'preset');
     check(!$('target-badge').hidden && $('target-card').hidden, 'only the badge is on stage');
     eq(ctl.primary.playState, 'running', 'playState');
@@ -232,5 +235,5 @@ test('arena: the CSS lane is a CSSAnimation script can drive', () => {
 
 loadPreset('elastic-pop');
 frames(20);
-shot('main');
-done('waapi-lab');
+shot('animations');
+done('dom-lab animations');

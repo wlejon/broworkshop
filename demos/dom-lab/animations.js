@@ -1,6 +1,12 @@
-// lab.js — the WAAPI Lab page: stage, transport, and the inspector that reads
-// everything back from the Animation objects. main.js boots it; tests import
-// it (never main.js, which would boot the page a second time).
+// animations.js — the Web Animations tab: a stage of element.animate()
+// targets, a transport that drives the Animation objects, and an inspector
+// that reads everything back from them.
+//
+//   presets.js  keyframe sequences, one per stage element
+//   waapi.js    the current animation set + transport + telemetry
+//   plotter.js  requested easing curve vs measured progress
+//   compare.js  the same motion via WAAPI, CSS @keyframes and rAF, measured
+//   support.js  what this engine implements, probed at startup
 
 import { h, clear, readout, logView, segmented } from "/lib/kit/index.js";
 import { ANIMATION_PRESETS, getPresetById } from "/app/presets.js";
@@ -43,7 +49,9 @@ export function start(bootedApp) {
     log = logView('#events', { max: 60, time: true });
     ctl.onEvent = (type) => log.add(type + ' (' + lab.presetId + ')', type === 'finish' ? 'ok' : 'warn');
 
-    lab.support = probeSupport($('stage'));
+    // The body, not #stage: the stage's pane may be hidden (display:none),
+    // where by spec no CSS animation runs, and the probe measures those.
+    lab.support = probeSupport(document.body);
     const sup = readout('#support', SUPPORT_LABELS);
     for (const k of Object.keys(SUPPORT_LABELS)) {
         const v = lab.support[k];

@@ -43,6 +43,7 @@ PASS test demos/diffusion-lab/tests/test_generate.js
 PASS test demos/diffusion-lab/tests/test_smoke.js 
 PASS test demos/diffusion-lab/tests/test_word_axis.js 
 PASS smoke demos/dom-lab 
+PASS test demos/dom-lab/tests/test_animations.js
 PASS test demos/dom-lab/tests/test_main.js
 PASS test demos/dom-lab/tests/test_observer_parser.js
 PASS test demos/dom-lab/tests/test_range.js
@@ -193,8 +194,6 @@ PASS smoke demos/vision-lab
 PASS test demos/vision-lab/tests/test_smoke.js 
 PASS smoke demos/vlm-lab 
 PASS test demos/vlm-lab/tests/test_smoke.js 
-PASS smoke demos/waapi-lab 
-PASS test demos/waapi-lab/tests/test_smoke.js 
 PASS smoke demos/window-lab 
 PASS test demos/window-lab/tests/test_smoke.js 
 PASS smoke games/2048 

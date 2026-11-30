@@ -209,36 +209,118 @@
 
   <!-- Web Animations -->
   <div class="k-body" data-pane="web-animations">
-    <main class="k-main pad">
-      <div class="k-panel">
-        <h2>element.animate()</h2>
-        <span class="dim">Script-driven keyframe animations: play, pause, reverse, cancel, playbackRate</span>
+    <main class="k-main">
+      <div class="k-toolbar">
+        <select id="presetSelect">
+          <option value="elastic-pop">Elastic pop &amp; bounce</option>
+          <option value="card-flip-3d">3D card flip &amp; elevate</option>
+          <option value="staggered-ripple">Staggered wave ripple</option>
+          <option value="morphing-pulse">Morphing organic pulse</option>
+          <option value="glitch-shake">Glitch &amp; slices (steps)</option>
+          <option value="neon-hyperspace">Neon hyperspace orb</option>
+          <option value="comparison-arena">Arena: WAAPI vs CSS vs rAF</option>
+        </select>
+        <span class="k-chip" id="stateChip">idle</span>
+        <span class="k-chip" id="rateChip">1x</span>
+        <span class="dim" id="targetName"></span>
       </div>
-      <div class="animation-stage">
-        <div id="anim-orb" class="anim-orb">⚡</div>
-        <div id="anim-card" class="anim-card">Interactive WAAPI Target</div>
-      </div>
-      <div class="k-row">
-        <button id="anim-play" class="primary">Pause</button>
-        <button id="anim-reverse">Reverse</button>
-        <button id="anim-cancel" class="danger">Cancel</button>
-        <label class="k-field">speed
-          <select id="anim-speed">
-            <option value="0.5">0.5×</option>
-            <option value="1" selected>1.0×</option>
-            <option value="2">2.0×</option>
-          </select>
-        </label>
+      <section id="stage">
+        <div class="floor"></div>
+        <div id="target-badge" class="t-badge" hidden><span>BRO</span></div>
+        <div id="target-card" class="t-card" hidden>
+          <div class="chip"></div>
+          <div class="num">**** **** **** 2026</div>
+          <div class="foot"><span>BRO PLATFORM</span><span>08/28</span></div>
+        </div>
+        <div id="target-orb" class="t-orb" hidden></div>
+        <div id="target-rippleGrid" class="t-ripple" hidden></div>
+        <div id="target-morphBlob" class="t-morph" hidden></div>
+        <div id="target-glitchBanner" class="t-glitch" hidden>SYSTEM CORRUPT // WAAPI</div>
+        <div id="target-compare" class="t-compare" hidden>
+          <div class="lane"><div id="laneWaapi" class="node"></div><span>1 · element.animate()</span></div>
+          <div class="lane"><div id="laneCss" class="node"></div><span>2 · CSS @keyframes</span></div>
+          <div class="lane"><div id="laneRaf" class="node"></div><span>3 · rAF + style</span></div>
+        </div>
+      </section>
+
+      <div id="presetNote" class="k-note warn" hidden></div>
+
+      <div class="k-toolbar transport">
+        <div id="track">
+          <div id="progressFill"></div>
+          <div id="kfTrack"></div>
+          <input type="range" id="scrub" min="0" max="1000" step="1" value="0" title="seek within the first iteration">
+        </div>
+        <div class="k-row">
+          <button id="btnPlay" class="primary">Pause</button>
+          <button id="btnReverse">Reverse</button>
+          <button id="btnCancel">Cancel</button>
+          <button id="btnFinish">Finish</button>
+          <span class="k-sep"></span>
+          <span class="dim">rate</span>
+          <span id="rates" class="k-row tight"></span>
+          <span class="k-spacer"></span>
+          <span id="timecode" class="k-val">—</span>
+        </div>
       </div>
     </main>
-    <aside class="k-side right">
-      <h2>Animation state</h2>
-      <table class="diag-table">
-        <tr><td>Play state</td><td id="anim-state">—</td></tr>
-        <tr><td>Current time</td><td id="anim-time">—</td></tr>
-        <tr><td>Playback rate</td><td id="anim-rate">—</td></tr>
-        <tr><td>document.getAnimations()</td><td id="anim-count">—</td></tr>
-      </table>
+
+    <aside class="k-side right anim-side">
+      <section class="k-panel">
+        <h2>Telemetry <span class="dim" id="countLbl">0 animations</span></h2>
+        <div id="telemetry"></div>
+      </section>
+
+      <section class="k-panel">
+        <h2>Easing <span class="dim" id="easingName">linear</span></h2>
+        <canvas id="plot" width="300" height="200"></canvas>
+        <p class="k-note">Line: the requested easing. Dots: measured
+          <code>getComputedTiming().progress</code> against the iteration fraction, green on the curve and amber off it.</p>
+        <div id="plotReadout"></div>
+      </section>
+
+      <section class="k-panel" id="timingPanel">
+        <h2>Timing</h2>
+        <label class="k-field"><span>duration ms</span><input type="number" id="timingDuration" value="1200" step="100" min="200" max="10000"></label>
+        <label class="k-field"><span>iterations</span>
+          <select id="timingIterations">
+            <option value="Infinity">Infinity</option><option value="1">1</option>
+            <option value="2">2</option><option value="5">5</option>
+          </select></label>
+        <label class="k-field"><span>direction</span>
+          <select id="timingDirection">
+            <option>normal</option><option>reverse</option>
+            <option>alternate</option><option>alternate-reverse</option>
+          </select></label>
+      </section>
+
+      <section class="k-panel" id="comparePanel" hidden>
+        <h2>Arena <span class="dim">rotation read back from computed style</span></h2>
+        <div id="compareReadout"></div>
+        <p class="k-note">All three lanes play the same keyframes with a per-keyframe
+          <code>cubic-bezier(0.4, 0, 0.2, 1)</code> on bro's one animation clock. The transport only drives lane 1:
+          pause it and watch the other two carry on.</p>
+      </section>
+
+      <section class="k-panel">
+        <h2>Keyframes <span class="dim">effect.getKeyframes()</span></h2>
+        <pre id="keyframeJson"></pre>
+      </section>
+
+      <section class="k-panel">
+        <h2>Engine support <span class="dim">probed at startup</span></h2>
+        <div id="support"></div>
+        <p class="k-note">CSS <code>@keyframes</code> animations are the same objects as
+          <code>element.animate()</code> ones: the arena's CSS lane is a <code>CSSAnimation</code> in
+          <code>getAnimations()</code>, and a running CSS transition is a <code>CSSTransition</code>.
+          <code>pending</code> is always false (play and pause apply at once),
+          so <code>updatePlaybackRate()</code> and setting <code>playbackRate</code> behave alike.</p>
+      </section>
+
+      <section class="k-panel">
+        <h2>Events <span class="dim">onfinish / oncancel / transport errors</span></h2>
+        <div id="events" class="k-log"></div>
+      </section>
     </aside>
   </div>
 
