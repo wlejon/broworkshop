@@ -1,0 +1,7 @@
+{
+    "title": "Table Lab",
+    "width": 1440,
+    "height": 900,
+    "lib": "../../lib",
+    "permissions": ["files"]
+}

@@ -159,7 +159,9 @@ SKIP smoke demos/supertonic-lab ml (use --ml)
 SKIP test demos/supertonic-lab/tests/test_design.js ml (use --ml)
 SKIP test demos/supertonic-lab/tests/test_smoke.js ml (use --ml)
 SKIP test demos/supertonic-lab/tests/test_voicemap.js ml (use --ml)
-PASS smoke demos/tactical-flowfield 
+PASS smoke demos/table-lab
+PASS test demos/table-lab/tests/test_smoke.js
+PASS smoke demos/tactical-flowfield
 PASS test demos/tactical-flowfield/tests/test_field.js 
 PASS test demos/tactical-flowfield/tests/test_ui.js 
 PASS test demos/tactical-flowfield/tests/test_units.js 

@@ -1,0 +1,141 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Table Lab</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Table Lab</h1>
+    <span class="k-sub">a simulated city of 65,536 vehicles: held in bro.table, moved on the GPU, queried live</span>
+    <span class="k-spacer"></span>
+    <span class="k-badge" id="device"></span>
+  </header>
+
+  <div class="k-toolbar">
+    <button id="play" class="small" title="Pause or resume the simulation (Space)">Pause</button>
+    <span id="speed"></span>
+    <span class="k-sep"></span>
+    <span class="k-cap">click</span>
+    <span id="tool"></span>
+    <span class="k-sep"></span>
+    <label class="k-chip on" id="trafficChip"><input type="checkbox" id="showTraffic" checked> vehicles</label>
+    <span class="k-spacer"></span>
+    <span class="clock" id="clock">00:00</span>
+  </div>
+
+  <div class="k-body">
+    <main class="k-main map-col">
+      <div class="map-wrap">
+      <div class="map" id="map">
+        <div class="legend">
+          <span><i style="background:#2b3646"></i>free</span>
+          <span><i style="background:#b8962f"></i>busy</span>
+          <span><i style="background:#e8792f"></i>full</span>
+          <span><i style="background:#ff3d3d"></i>jammed</span>
+          <span><i class="dash"></i>closed</span>
+          <span class="kinds" id="kinds"></span>
+        </div>
+        <div class="map-hint" id="mapHint">wheel to zoom · drag to pan · double-click to reset</div>
+        <div class="history-banner" id="historyBanner" hidden></div>
+      </div>
+      </div>
+      <div class="pipeline" id="pipeline"></div>
+    </main>
+
+    <aside class="k-side right side-wide">
+      <nav class="k-tabs" id="tabs">
+        <button data-tab="live" class="active">Live</button>
+        <button data-tab="query">Query</button>
+        <button data-tab="history">History</button>
+        <button data-tab="files">Files</button>
+        <button data-tab="worker">Worker</button>
+      </nav>
+
+      <section class="pane" data-pane="live">
+        <div class="k-panel">
+          <h2>Inspector</h2>
+          <div id="inspector" class="inspector"><p class="k-note">Click a vehicle to read its row from the
+            vehicles table: the spatial index answers <code>nearest()</code> under the cursor.</p></div>
+        </div>
+        <div class="k-panel">
+          <h2>Districts <span class="rq" id="rqDistricts"></span></h2>
+          <p class="k-note small">vehicles ⋈ edges on <code>edge = id</code>, grouped by the road's district. A
+            reactive join: the edges table changes every sync, so it recomputes whole; Fleet, over the vehicles
+            alone, recomputes only the four chunks a sync rewrote.</p>
+          <table class="grid" id="districts"></table>
+        </div>
+        <div class="k-panel">
+          <h2>Fleet <span class="rq" id="rqFleet"></span></h2>
+          <div id="fleet" class="fleet"></div>
+        </div>
+        <div class="k-panel">
+          <h2>Worst roads <span class="rq dim" id="hotMs"></span></h2>
+          <table class="grid clickable" id="hot"></table>
+        </div>
+      </section>
+
+      <section class="pane" data-pane="query" hidden>
+        <div class="k-panel">
+          <h2>Queries</h2>
+          <div class="presets" id="presets"></div>
+          <pre class="code" id="queryCode"></pre>
+          <div class="k-row">
+            <button class="primary small" id="runQuery">Run</button>
+            <span class="plan" id="queryPlan"></span>
+          </div>
+        </div>
+        <div class="k-panel">
+          <h2>Result <span class="rq dim" id="queryMeta"></span></h2>
+          <div class="result" id="queryResult"></div>
+        </div>
+      </section>
+
+      <section class="pane" data-pane="history" hidden>
+        <div class="k-panel">
+          <h2>Timeline of the edges table</h2>
+          <p class="k-note small">Every sync commits the edges table to a <code>bro.table.createTimeline</code>
+            (copy-on-write: a tick stores only the chunks it changed). Drag back to see the roads as they were;
+            the diff compares that tick with now.</p>
+          <div class="k-row k-nowrap">
+            <input type="range" id="scrub" min="0" max="0" value="0" class="k-grow">
+            <button class="small" id="goLive">Live</button>
+          </div>
+          <div class="k-kv" id="tlStats"></div>
+        </div>
+        <div class="k-panel">
+          <h2>Changed since then</h2>
+          <div id="diff"><p class="k-note">Drag the slider back to compare.</p></div>
+        </div>
+      </section>
+
+      <section class="pane" data-pane="files" hidden>
+        <div class="k-panel">
+          <h2>Round trips</h2>
+          <p class="k-note small">The vehicles table written and read back in each format bro.table speaks, in
+            the app's cache folder. <em>check</em> re-runs one aggregate on what came back.</p>
+          <div class="k-row"><button class="primary small" id="runFiles">Write and read all formats</button></div>
+          <table class="grid" id="files"></table>
+        </div>
+      </section>
+
+      <section class="pane" data-pane="worker" hidden>
+        <div class="k-panel">
+          <h2>Off the main thread</h2>
+          <p class="k-note small">A snapshot of the vehicles table is posted to a Worker: O(1), the chunks are
+            shared, not copied. The worker computes speed percentiles per district and kind while the city keeps
+            moving here.</p>
+          <div class="k-row"><button class="primary small" id="runWorker">Analyse a snapshot</button></div>
+          <div class="k-kv" id="workerStats"></div>
+          <table class="grid" id="workerResult"></table>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="k-statusbar"><span id="status"></span><span class="k-stats" id="stats"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
