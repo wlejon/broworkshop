@@ -14,10 +14,14 @@ export const canvas = document.getElementById('stage');
 export const scene = canvas.getContext('scene');
 
 scene.setToneMap({ mode: 'aces', gamma: 2.2 });
-scene.setExposure({ compensation: -0.23 });
-skyEnvironment(scene, { hdri: 'kloofendal_43d_clear_puresky', intensity: 1.0 });
+scene.setExposure({ compensation: -0.6 });
+skyEnvironment(scene, { hdri: 'kloofendal_43d_clear_puresky', intensity: 0.7 });
 
-export const sun = scene.createLight({ type: 'directional', color: [1.0, 0.96, 0.88], intensity: 3.5, castsShadow: true });
+// Haze, thicker low down: distance turns blue and the streamed edge of the
+// world dissolves instead of ending.
+scene.setFog({ color: [0.52, 0.62, 0.74], density: 0.0035, start: 80, heightFalloff: 0.025, height: 10 });
+
+export const sun = scene.createLight({ type: 'directional', color: [1.0, 0.93, 0.82], intensity: 3.2, castsShadow: true });
 sun.shadowNormalBias = 0.05;
 scene.setShadowQuality({ pcfTaps: 3 });
 
@@ -25,11 +29,23 @@ scene.setShadowQuality({ pcfTaps: 3 });
 export const config = defaultConfig();
 export const terrain = scene.createTerrain(terrainOptions(config));
 
+// The sea: one blended sheet at sea level that follows the camera, wide
+// enough to reach the view distance.
+const WATER_HALF = 1200;
+export const water = scene.createMesh({
+    mesh: 'plane', halfW: WATER_HALF, halfD: WATER_HALF,
+    color: [0.012, 0.055, 0.075, 0.9], roughness: 0.1, metallic: 0,
+});
+export const waterLevel = () => config.seaLevel * config.cellSize + 0.35;
+
 // --- the camera -----------------------------------------------------------------
 
-export const HOME = { pos: [50, 42, 50], yaw: -Math.PI / 4, pitch: -0.30 };
+export const HOME = { pos: [0, 62, 0], yaw: -Math.PI / 4, pitch: -0.28 };
 export const fly = flyCamera(canvas, {
     ...HOME, speed: 18, lookSpeed: 0.003, roll: true, fov: 65, near: 0.5, far: 500,
+    // Never inside the hills: a ridge a preset or a sculpt raises under the
+    // camera lifts it.
+    ground: (x, z) => terrain.heightAt(x, z), clearance: 3,
 });
 
 // --- sculpting ------------------------------------------------------------------
@@ -86,6 +102,7 @@ function frame() {
     last = now;
     const view = fly.update(dt);
     terrain.update(fly.cam.pos[0], fly.cam.pos[1], fly.cam.pos[2]);
+    water.setPosition(fly.cam.pos[0], waterLevel(), fly.cam.pos[2]);
     scene.setCamera(view);
     for (const fn of hooks) fn(dt);
     requestAnimationFrame(frame);

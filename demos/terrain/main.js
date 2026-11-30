@@ -34,6 +34,9 @@ section('shape', {
     heightAmplitude: { min: 1, max: 128, step: 1, label: 'amplitude' },
     seaLevel:        { min: 0, max: 128, step: 1, label: 'sea level' },
     cellSize:        { min: 0.25, max: 4.0, step: 0.25, label: 'cell size', fmt: f2 },
+    continentFrequency: { min: 0, max: 0.006, step: 0.0005, label: 'continents', fmt: (v) => v ? v.toFixed(4) : 'off' },
+    mountainFrequency:  { min: 0, max: 0.012, step: 0.001, label: 'ridges', fmt: (v) => v ? v.toFixed(3) : 'off' },
+    mountainAmplitude:  { min: 0, max: 120, step: 2, label: 'ridge height' },
 });
 section('chunks', {
     chunkSizeX:        { min: 8, max: 128, step: 8, label: 'chunk X' },
@@ -70,7 +73,7 @@ params('#camera', fly.opts, {
     far:       { min: 100, max: 2000, step: 50, label: 'view distance' },
 });
 document.getElementById('resetPos').addEventListener('click', () => fly.pose(HOME));
-sunControls('#sun', sun, { elevation: 60, heading: 218, intensity: 3.5 });
+sunControls('#sun', sun, { elevation: 28, heading: 218, intensity: 3.2 });
 foldPanels('#panel');
 
 // --- input ------------------------------------------------------------------------

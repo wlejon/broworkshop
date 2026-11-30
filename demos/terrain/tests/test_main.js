@@ -2,7 +2,8 @@
 // surface, and the panel reconfigures the generator.
 // Run: scripts/validate.sh demos/terrain
 import { check, eq, near, test, done, frames, simUntil, q, text, clickOn, setValue, press, shot } from "/lib/kit/test.js";
-import { terrain, fly, config, sculpt, sculptAtCenter, regen, HOME } from "/app/lab.js";
+import { terrain, fly, config, sculpt, sculptAtCenter, regen, HOME, water, waterLevel } from "/app/lab.js";
+import { DEFAULT_COLORS } from "/app/config.js";
 
 frames(10);
 simUntil(() => terrain.chunkCount >= 9 && terrain.triangleCount > 0, 5000);
@@ -77,7 +78,7 @@ test('seed slider and colours feed the config', () => {
     setValue('#palette input[type=color]', '#ff0000');
     eq(config.grass, '#ff0000');
     clickOn('#resetColors');
-    eq(config.grass, '#6bb345');
+    eq(config.grass, DEFAULT_COLORS.grass);
     frames(20);
 });
 
@@ -91,4 +92,24 @@ test('Tab hides and shows the panel', () => {
 near(fly.cam.pos[1], HOME.pos[1], 5);
 frames(10);
 shot('main');
+
+test('Mountains raises ridges over the continents; the sea follows sea level', () => {
+    clickOn('#presets button[data-value="mountains"]');
+    check(config.mountainAmplitude > 0 && config.continentFrequency > 0, 'ridge layers on');
+    frames(20);
+    simUntil(() => !regen.pending && terrain.chunkCount >= 9, 8000);
+    frames(10);
+    near(water.position[1], waterLevel(), 0.01, 'water at sea level');
+    let hi = -Infinity;
+    for (let x = -300; x <= 300; x += 15)
+        for (let z = -300; z <= 300; z += 15) hi = Math.max(hi, terrain.heightAt(x, z));
+    check(hi > config.baseHeight + config.heightAmplitude, 'a ridge rises above the hills: peak ' + hi.toFixed(1));
+    fly.pose({ pos: [-140, 150, 140], yaw: -Math.PI / 4, pitch: -0.32 });
+    frames(10);
+    simUntil(() => terrain.chunkCount >= 9, 8000);
+    frames(30);
+    check(fly.cam.pos[1] >= terrain.heightAt(fly.cam.pos[0], fly.cam.pos[2]) + 2.9, 'the camera stays above ground');
+    shot('mountains');
+});
+
 done('terrain');
