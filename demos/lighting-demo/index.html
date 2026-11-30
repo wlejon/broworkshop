@@ -1,61 +1,82 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Lighting Demo</title>
+    <meta charset="utf-8">
+    <title>Lighting Lab</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
     <style>
-        body { background: #000; overflow: hidden; }
-        canvas#stage { display: block; width: 100vw; height: 100vh; }
-        .k-hud { width: 330px; }
-        #selInfo { color: #fd9; min-height: 16px; }
-        .help { color: #888; font-size: 11px; line-height: 1.5; }
+        .pick { display: flex; flex-wrap: wrap; gap: 3px; }
+        .pick button { flex: 1 0 30%; }
+        #selInfo { color: var(--k-warn); min-height: 16px; font-size: 11px; }
+        #envStatus.ok { color: var(--k-ok); }
+        #envStatus.warn { color: var(--k-err); }
+        .help { color: var(--k-dim); font-size: 11px; line-height: 1.5; padding: 0 2px; }
+        .swatches { display: flex; gap: 6px; align-items: center; }
+        .swatches input[type=color] { width: 34px; height: 22px; padding: 0; border: 1px solid var(--k-border); background: none; }
     </style>
 </head>
-<body>
-    <canvas id="stage"></canvas>
-    <div class="k-hud">
-        <h2>PBR Lighting Demo</h2>
-        <label class="k-field"><span>Tonemap</span>
-            <select id="mode">
-                <option value="aces" selected>ACES</option>
-                <option value="reinhard">Reinhard</option>
-                <option value="linear">Linear</option>
-            </select>
-        </label>
-        <label class="k-field"><span>Exposure</span><input id="exposure" type="range" min="-3" max="3" step="0.1" value="0"><span class="k-val" id="exposureVal"></span></label>
-        <label class="k-field"><span>Sun intensity</span><input id="sun" type="range" min="0" max="8" step="0.1" value="3.0"><span class="k-val" id="sunVal"></span></label>
-        <label class="k-field"><span>Ambient</span><input id="ambient" type="range" min="0" max="0.2" step="0.005" value="0.03"><span class="k-val" id="ambientVal"></span></label>
-        <label class="k-field"><span>Environment</span>
-            <select id="hdri">
-                <option value="">— none (flat ambient) —</option>
-                <option value="venice_sunset">Venice sunset</option>
-                <option value="kiara_1_dawn">Kiara dawn (savanna)</option>
-                <option value="spruit_sunrise">Spruit sunrise</option>
-                <option value="kloppenheim_06_puresky">Kloppenheim sky</option>
-                <option value="kloofendal_43d_clear_puresky">Kloofendal clear sky</option>
-                <option value="qwantani_puresky">Qwantani lake sky</option>
-                <option value="belfast_sunset_puresky">Belfast sunset sky</option>
-                <option value="the_sky_is_on_fire">Sky on fire</option>
-                <option value="moonless_golf">Moonless golf</option>
-                <option value="dikhololo_night">Dikhololo night (stars)</option>
-                <option value="snowy_forest_path_01">Snowy forest path</option>
-                <option value="spiaggia_di_mondello">Mondello beach</option>
-            </select>
-        </label>
-        <span id="envStatus" class="dim"></span>
-        <label class="k-field"><span>IBL intensity</span><input id="iblIntensity" type="range" min="0" max="3" step="0.05" value="1.0"><span class="k-val" id="iblIntensityVal"></span></label>
-        <label class="k-field"><span>IBL rotation</span><input id="iblRotation" type="range" min="0" max="6.283" step="0.05" value="0"><span class="k-val" id="iblRotationVal"></span></label>
-        <label class="k-field"><input type="checkbox" id="showIcons" checked> Show light icons</label>
-        <label class="k-field"><input type="checkbox" id="animate" checked> Animate lights</label>
-        <label class="k-field"><input type="checkbox" id="shadows"> Sun shadow</label>
-        <div id="selInfo">Click a light icon to select.</div>
-        <div class="help">
-            Front row: dielectric, roughness sweep.<br>
-            Back row: metal, roughness sweep.<br>
-            Left-click light icons to select + gizmo.<br>
-            <b>Right-drag</b>: orbit · <b>Middle-drag</b>: pan · <b>Wheel</b>: zoom
-        </div>
+<body class="k-app">
+    <header class="k-header">
+        <h1>Lighting Lab</h1>
+        <span class="k-sub">bro.scene's PBR: a roughness sweep in dielectric and metal under image-based light, a shadowed sun, point and spot lights you can grab with bro.gizmo</span>
+    </header>
+    <div class="k-body">
+        <aside class="k-side">
+            <div class="k-panel">
+                <h2>Environment</h2>
+                <label class="k-field"><span>Sky</span>
+                    <select id="hdri">
+                        <option value="">none (flat ambient)</option>
+                        <option value="venice_sunset">Venice sunset</option>
+                        <option value="kiara_1_dawn">Kiara dawn</option>
+                        <option value="spruit_sunrise">Spruit sunrise</option>
+                        <option value="kloppenheim_06_puresky">Kloppenheim sky</option>
+                        <option value="kloofendal_43d_clear_puresky" selected>Kloofendal clear sky</option>
+                        <option value="qwantani_puresky">Qwantani lake sky</option>
+                        <option value="belfast_sunset_puresky">Belfast sunset</option>
+                        <option value="the_sky_is_on_fire">Sky on fire</option>
+                        <option value="moonless_golf">Moonless golf</option>
+                        <option value="dikhololo_night">Dikhololo night</option>
+                        <option value="snowy_forest_path_01">Snowy forest path</option>
+                        <option value="spiaggia_di_mondello">Mondello beach</option>
+                    </select>
+                </label>
+                <div id="envStatus" class="help"></div>
+                <label class="k-field"><span>IBL intensity</span><input id="iblIntensity" type="range" min="0" max="3" step="0.05" value="0.6"><span class="k-val" id="iblIntensityVal"></span></label>
+                <label class="k-field"><span>IBL rotation</span><input id="iblRotation" type="range" min="0" max="6.283" step="0.05" value="0"><span class="k-val" id="iblRotationVal"></span></label>
+                <label class="k-field"><span>Ambient</span><input id="ambient" type="range" min="0" max="0.2" step="0.005" value="0.03"><span class="k-val" id="ambientVal"></span></label>
+            </div>
+            <div class="k-panel">
+                <h2>Camera</h2>
+                <div class="pick" id="tonemap"></div>
+                <label class="k-field"><span>Exposure</span><input id="exposure" type="range" min="-4" max="2" step="0.1" value="-1.5"><span class="k-val" id="exposureVal"></span></label>
+            </div>
+            <div class="k-panel">
+                <h2>Lights</h2>
+                <div class="pick" id="rig"></div>
+                <label class="k-field"><span>Sun intensity</span><input id="sun" type="range" min="0" max="8" step="0.1" value="3.0"><span class="k-val" id="sunVal"></span></label>
+                <label class="k-field"><input type="checkbox" id="shadows" checked> Sun shadow</label>
+                <label class="k-field"><input type="checkbox" id="animate" checked> Animate lights</label>
+                <label class="k-field"><input type="checkbox" id="showIcons" checked> Light icons</label>
+                <div id="selInfo">Click a light icon to grab it.</div>
+            </div>
+            <div class="k-panel">
+                <h2>Materials</h2>
+                <div class="swatches">
+                    <span class="help">dielectric</span><input type="color" id="dielectric" value="#d06050">
+                    <span class="help">metal</span><input type="color" id="metal" value="#e0c060">
+                </div>
+            </div>
+            <div class="help">Front row: dielectric, back row: metal, roughness 0.05 to 0.95 left to right.<br>
+                Left-click a light icon to grab it (Esc lets go) · right-drag orbits · middle-drag pans · wheel zooms.</div>
+        </aside>
+        <main class="k-main">
+            <div class="k-viewport"><canvas id="stage"></canvas></div>
+        </main>
     </div>
+    <footer class="k-statusbar">
+        <span id="status">starting…</span>
+    </footer>
     <script type="module" src="/app/app.js"></script>
 </body>
 </html>
