@@ -1,6 +1,8 @@
-// LM Playground — one streaming chat box over every bro.lm model family.
+// LM Playground — bro.lm's text models on two tabs: Chat (this file), one
+// streaming chat box over every generative family, and Translate
+// (translate.js), the NLLB-200 encoder-decoder.
 //
-// The point of the app: bro.lm.generate(model, prompt, opts) is the same
+// The point of the Chat tab: bro.lm.generate(model, prompt, opts) is the same
 // async, token-streaming, cancellable call for all three families — what
 // differs is loading and prompt construction, captured per-family here:
 //
@@ -13,12 +15,14 @@
 //             tokenizer, prompt is a ChatML STRING, stops on <|im_end|>.
 //
 // Headless note: tests/test_main.js drives the same UI with the small Qwen3.5
-// checkpoint.
+// checkpoint; tests/test_translate.js the Translate tab.
 
 import { boot } from "/lib/kit/app.js";
 import { $ } from "/lib/kit/dom.js";
 import { bindControl } from "/lib/kit/params.js";
+import { tabs } from "/lib/kit/ui.js";
 import { findWeights, weightPath } from "/lib/kit/weights.js";
+import { initTranslate } from "/app/translate.js";
 
 // Default checkpoint per family (paths under the weights root) — first
 // existing candidate wins.
@@ -164,3 +168,6 @@ $('#btn-generate').addEventListener('click', generate);
 $('#btn-stop').addEventListener('click', () => { if (runHandle) runHandle.cancel(); });
 
 $('#model-path').value = defaultPath(familySel.value);
+
+const translate = initTranslate(status);
+tabs('#tabs', { onChange: (name) => { if (name === 'translate') translate.open(); } });

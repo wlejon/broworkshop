@@ -34,7 +34,6 @@ demos/krea2-lab         ml
 demos/kws-lab           ml
 demos/listen-lab        ml
 demos/lm-playground     ml
-demos/nllb-lab          ml
 demos/omnivoice-lab     ml
 demos/stt-lab           ml
 demos/qwen-image-lab    ml

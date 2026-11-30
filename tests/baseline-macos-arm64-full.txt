@@ -93,6 +93,7 @@ PASS smoke demos/listen-lab
 PASS test demos/listen-lab/tests/test_main.js 
 PASS smoke demos/lm-playground 
 FAIL test demos/lm-playground/tests/test_main.js rc=1: evalScriptFileJit: uncaught Error: timed out waiting for model loaded (status: loading qwen35…) (600000 ms)
+PASS test demos/lm-playground/tests/test_translate.js
 PASS smoke demos/mic-chunks 
 PASS test demos/mic-chunks/tests/test_main.js 
 PASS smoke demos/nav-carving 
@@ -108,8 +109,6 @@ PASS test demos/nav-lab/tests/test_steering.js
 PASS test demos/nav-lab/tests/test_ui.js 
 PASS smoke demos/netsync 
 PASS test demos/netsync/tests/test_session.js 
-PASS smoke demos/nllb-lab 
-PASS test demos/nllb-lab/tests/test_smoke.js 
 PASS smoke demos/omnivoice-lab 
 PASS test demos/omnivoice-lab/tests/test_interaction.js 
 PASS test demos/omnivoice-lab/tests/test_smoke.js 

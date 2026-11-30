@@ -1,14 +1,18 @@
-// NLLB-200 Lab: boot loads the model; Translate runs en→fr through the UI and
-// the text lands in the output pane; swap flips the pair and carries the
-// translation back for a round trip; cancel settles. Skips without weights.
+// LM Playground, Translate tab: opening the tab loads NLLB-200; Translate
+// runs en→fr through the UI and the text lands in the output pane; swap flips
+// the pair and carries the translation back for a round trip; cancel settles.
+// Skips without weights.
 //
-//   scripts/validate.sh --ml demos/nllb-lab
+//   scripts/validate.sh --ml demos/lm-playground
 
 import { check, test, done, waitFor, q, text, clickOn, setValue, shot, needWeights } from "/lib/kit/test.js";
-import { lab, NLLB, LANGS } from "/app/lab.js";
+import { lab, NLLB, LANGS } from "/app/translate.js";
 
 needWeights('NLLB-200 (distilled 600M)', NLLB, { probe: 'config.json' });
 
+test('NLLB is not loaded at boot', () => check(!lab.model && q('[data-pane="translate"]').hidden));
+clickOn('#tabs [data-tab="translate"]');
+test('the Translate pane shows', () => check(!q('[data-pane="translate"]').hidden && q('[data-pane="chat"]').hidden));
 waitFor(() => lab.model || lab.error, 'model load', 300000);
 check(!lab.error, 'model loaded: ' + lab.error);
 test('model meta shown', () => check(/languages/.test(lab.ui.row.metaEl.textContent)));
@@ -52,4 +56,4 @@ clickOn('#btn-cancel');
 test('cancel settles', () => check(lab.runs > n && !lab.running && /cancelled/.test(text('#status'))));
 test('translate re-armed', () => check(!q('#btn-translate').disabled && q('#btn-cancel').disabled));
 
-done('nllb-lab');
+done('lm-playground translate');

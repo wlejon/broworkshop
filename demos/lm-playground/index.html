@@ -5,35 +5,84 @@
 <title>LM Playground</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
 <style>
+  .pane-col { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .pane-col[hidden] { display: none; }
   #family { width: 200px; }
   #model-path { width: 480px; }
   #prompt { margin: 0 var(--k-pad); height: 70px; font-size: 13px; }
   #reply { flex: 1; margin: 10px var(--k-pad) 12px; font-size: 14px; }
   #reply.streaming { color: #b9c4d4; }
+
+  #src-lang, #tgt-lang { min-width: 220px; }
+  #beams { width: 64px; }
+  .panes { flex-direction: row; }
+  .pane { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+  #input, #output {
+      flex: 1; min-height: 0; padding: 14px; overflow-y: auto; resize: none;
+      font-family: var(--k-font-ui); font-size: 15px; line-height: 1.6; white-space: pre-wrap;
+  }
+  #output.empty { color: var(--k-dim); font-size: var(--k-size); }
+  #output.partial { color: var(--k-muted); }
 </style>
 </head>
 <body class="k-app">
   <header class="k-header">
     <h1>LM Playground</h1>
-    <span class="k-sub">bro.lm — Qwen3, Qwen3.5, Mistral 3.1 behind one streaming generate</span>
+    <span class="k-sub">bro.lm — Qwen3, Qwen3.5, Mistral 3.1 behind one streaming generate · NLLB-200 translation across 200+ languages</span>
+    <span class="k-spacer"></span>
+    <span id="device"></span>
   </header>
-  <div class="k-toolbar bare">
-    <select id="family">
-      <option value="qwen35">Qwen3.5 (safetensors dir)</option>
-      <option value="qwen3">Qwen3 (GGUF)</option>
-      <option value="mistral3">Mistral 3.1 (GGUF + tekken)</option>
-    </select>
-    <input type="text" id="model-path">
-    <button id="btn-load">Load</button>
-  </div>
-  <div class="k-toolbar bare">
-    <label class="k-field">max tokens <input type="number" id="max-tokens" min="8" max="2048" step="8" value="256"></label>
-    <label class="k-field">temperature <input type="number" id="temperature" min="0" max="2" step="0.1" value="0.7"></label>
-    <button id="btn-generate" disabled>Generate</button>
-    <button id="btn-stop" disabled>Stop</button>
-  </div>
-  <textarea id="prompt" placeholder="ask anything…">Give me one fun fact about octopuses, in one sentence.</textarea>
-  <div id="reply" class="k-box"></div>
+  <nav class="k-tabs" id="tabs">
+    <button data-tab="chat" class="active">Chat</button>
+    <button data-tab="translate">Translate</button>
+  </nav>
+
+  <section class="pane-col" data-pane="chat">
+    <div class="k-toolbar bare">
+      <select id="family">
+        <option value="qwen35">Qwen3.5 (safetensors dir)</option>
+        <option value="qwen3">Qwen3 (GGUF)</option>
+        <option value="mistral3">Mistral 3.1 (GGUF + tekken)</option>
+      </select>
+      <input type="text" id="model-path">
+      <button id="btn-load">Load</button>
+    </div>
+    <div class="k-toolbar bare">
+      <label class="k-field">max tokens <input type="number" id="max-tokens" min="8" max="2048" step="8" value="256"></label>
+      <label class="k-field">temperature <input type="number" id="temperature" min="0" max="2" step="0.1" value="0.7"></label>
+      <button id="btn-generate" disabled>Generate</button>
+      <button id="btn-stop" disabled>Stop</button>
+    </div>
+    <textarea id="prompt" placeholder="ask anything…">Give me one fun fact about octopuses, in one sentence.</textarea>
+    <div id="reply" class="k-box"></div>
+  </section>
+
+  <section class="pane-col" data-pane="translate">
+    <!-- a HF NLLB-200 checkpoint: config.json + model.safetensors + sentencepiece.bpe.model -->
+    <div class="k-toolbar" id="model-bar"></div>
+    <div class="k-toolbar">
+      <label class="k-field"><span>from</span><select id="src-lang"></select></label>
+      <button id="btn-swap" title="Swap languages (carries the translation back into the source)">⇄</button>
+      <label class="k-field"><span>to</span><select id="tgt-lang"></select></label>
+      <label class="k-field" title="Beam-search width: wider is slower, usually a little better"><span>beams</span>
+        <input type="number" id="beams" value="5" min="1" max="10"></label>
+      <span class="k-sep"></span>
+      <button id="btn-translate" class="primary" disabled title="Translate (Ctrl+Enter)">Translate</button>
+      <button id="btn-cancel" disabled title="Cancel the running translation">Cancel</button>
+      <span class="dim" id="run-meta"></span>
+    </div>
+    <main class="k-main pad panes">
+      <div class="pane">
+        <div class="k-caption">source <span class="dim" id="src-name"></span></div>
+        <textarea id="input" placeholder="Type text to translate…">The quick brown fox jumps over the lazy dog.</textarea>
+      </div>
+      <div class="pane">
+        <div class="k-caption">translation <span class="dim" id="tgt-name"></span></div>
+        <div id="output" class="k-box empty">The translation appears here.</div>
+      </div>
+    </main>
+  </section>
+
   <footer class="k-statusbar">
     <span id="status">pick a model family and Load</span>
     <span id="rate"></span>

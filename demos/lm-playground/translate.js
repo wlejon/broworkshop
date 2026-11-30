@@ -1,4 +1,4 @@
-// NLLB-200 Lab — a worked consumer of bro.lm.loadNllb.
+// LM Playground, Translate tab — a worked consumer of bro.lm.loadNllb.
 //
 // Type text, pick a source and target language, translate. The model is
 // brolm's NLLB-200 encoder-decoder (M2M-100 arch): one translator between any
@@ -7,9 +7,9 @@
 //
 // Codes are FLORES-200 ("eng_Latn", "zho_Hans", ...). The dropdowns offer a
 // curated common set; model.languageCount says how many the model knows and
-// model.hasLanguage(code) checks any code.
+// model.hasLanguage(code) checks any code. The ≈2.4 GB model loads the first
+// time the tab opens (open()), not at boot.
 
-import { boot } from "/lib/kit/app.js";
 import { h, ids } from "/lib/kit/dom.js";
 import { deviceBadge, modelRow } from "/lib/kit/ml.js";
 
@@ -36,8 +36,8 @@ export const lab = {
     ui: null,
 };
 
-export function start() {
-    const { status } = boot();
+/** Wire the Translate pane onto the shared status line; returns { open }. */
+export function initTranslate(status) {
     const badge = deviceBadge('#device');
     const el = ids('src-lang', 'tgt-lang', 'btn-swap', 'beams', 'btn-translate', 'btn-cancel',
                    'run-meta', 'input', 'output', 'src-name', 'tgt-name');
@@ -158,5 +158,13 @@ export function start() {
     lab.ui = { status, row, badge, translate, cancel, swap };
     names();
     refresh();
-    row.autoLoad();
+    let opened = false;
+    return {
+        /** The tab became visible: load the model the first time. */
+        open() {
+            if (opened) return;
+            opened = true;
+            row.autoLoad();
+        },
+    };
 }
