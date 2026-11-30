@@ -3,7 +3,7 @@
 // the crowns crossing), every tree a voxel tree in a region of its own (any
 // position, turn and size) that sways, the trees nearest the camera full
 // meshes as well, handed over to their voxels without a seam.
-import { growSpecies, measureTree, matureScale, draw } from "/app/lab.js";
+import { growSpecies, measureTree, matureScale, draw } from "/app/trees.js";
 import { voxelArchetype, standVoxelTree, voxelWorld } from "/app/voxel.js";
 
 // What the stand is made of, and how much of it.

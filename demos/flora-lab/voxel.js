@@ -1,7 +1,7 @@
 // A grown tree as voxels: its bark and leaf cards (at the size `draw` gives
 // them) voxelized into one bro.voxeldag archetype, and a region that stands
 // it where the mesh tree stands, for the far rings of a forest.
-import { scene, leafCard } from "/app/lab.js";
+import { scene, leafCard } from "/app/trees.js";
 
 const BARK_RGB = [0.2, 0.17, 0.14], LEAF_RGB = [0.07, 0.13, 0.04];
 

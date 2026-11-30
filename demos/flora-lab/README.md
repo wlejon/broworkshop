@@ -1,4 +1,20 @@
-# Tree Lab
+# Flora Lab
+
+bro.flora's plants in three modes over one scene (stage.js):
+
+- **Grow**: a meadow of flowering plants grown live by the ecosystem sim on a
+  worker (sim-worker.js). The page uploads each packet's branch tube and leaf
+  scatter buffers (layers.js); overlays show the sim's shadow grid and plant
+  origins (diagnostics.js).
+- **Specimen**: one tree species preset grown alone and drawn at its mature
+  height beside a 1.8 m post, measured (specimen.js).
+- **Forest**: a mixed stand of those trees, each drawn by `plantLod` at the
+  level of detail its distance picks (stand.js).
+
+The rest of this file covers the tree pipeline behind Specimen and Forest
+and the far-forest techniques the capture scripts measure.
+
+## Trees
 
 bro.flora's tree species presets grown alone in a nursery world (cached under
 the app's cache dir), drawn as branch tubes and a clumped leaf scatter that
@@ -237,9 +253,15 @@ the climb's 0.48-0.61 and 0.94-1.14.
 ## Files
 
 ```
-index.html, main.js   page + entry: a button per species, time of day
-lab.js                scene, sky, ground, the post; growSpecies, measureTree,
-                      draw, clear, lookFrom
+index.html, main.js   page + entry: the mode switcher and each mode's panel
+stage.js              the scene, sky, ground, the post, lookFrom
+grow.js               Grow: pumps the sim worker, uploads its packets
+sim-worker.js         the meadow's bro.flora world and its mesh emit
+layers.js, shared.js  the meadow's GPU nodes and the sim's constants
+diagnostics.js, wire.js  shadow-grid and plant-origin overlays
+specimen.js           Specimen: one species drawn and measured
+stand.js              Forest: the stand laid out and drawn by plantLod
+trees.js              growSpecies, measureTree, matureScale, draw, clear
 voxel.js              voxelTree: the tree as a voxeldag archetype and region
 forest.js             growStand, layout, plant: a mixed stand, mesh near,
                       voxels beyond
@@ -261,4 +283,4 @@ import { runSheet } from "/app/sheet.js";
 runSheet({ names: ['oak'], seconds: [60], drawOpts: { scale: 2.6, leaf: 1.5 }, costAt: [20, 60, 150] });
 ```
 
-`bro-headless demos/tree-lab that-script.js`; stills go to the app's cache dir.
+`bro-headless demos/flora-lab that-script.js`; stills go to the app's cache dir.

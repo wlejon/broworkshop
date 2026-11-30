@@ -1,7 +1,12 @@
-// flora-lab: the worker grows the meadow and the page draws it; controls,
-// layers, overlays and the time of day. Run: scripts/validate.sh demos/flora-lab
-import { check, eq, test, done, frames, waitFor, text, clickOn, setValue, shot } from "/lib/kit/test.js";
-import { view, layers, diagnostics, sky, triangles } from "/app/lab.js";
+// Flora Lab: Grow (the worker grows the meadow and the page draws it;
+// controls, layers, overlays, time of day), Specimen (a species at full size,
+// measured) and Forest (a stand drawn at levels by distance).
+// Run: scripts/validate.sh demos/flora-lab
+import { check, eq, near, test, done, frames, waitFor, text, clickOn, setValue, shot } from "/lib/kit/test.js";
+import { view, layers, diagnostics, triangles } from "/app/grow.js";
+import { sky, person } from "/app/stage.js";
+import { specimen, measures } from "/app/specimen.js";
+import { stand, standStats } from "/app/stand.js";
 
 const packets = (n) => { const want = view.packets + n; waitFor(() => view.packets >= want, n + ' packets', 30000); };
 
@@ -15,7 +20,7 @@ test('the worker grows four plants and the page draws them', () => {
     check(view.stats.moduleCount > 0, 'modules');
     check(layers.nodes.branches && layers.nodes.foliage, 'tube + scatter nodes');
     check(triangles() > 0, 'triangles counted');
-    check(/plants\s*4/.test(text('#stats')), 'stats: ' + text('#stats'));
+    check(/plants\s*4/.test(text('#growStats')), 'stats: ' + text('#growStats'));
 });
 
 test('pause stops the sim, Step advances it once', () => {
@@ -73,4 +78,65 @@ test('sliders', () => {
 
 packets(2);
 shot('main');
+
+test('Specimen: a species grown, drawn at its mature height and measured', () => {
+    const packetsBefore = view.packets;
+    clickOn('#modes [data-tab="specimen"]');
+    frames(3);
+    eq(specimen.active, true, 'specimen mode');
+    eq(view.active, false, 'meadow paused');
+    check(!layers.nodes.branches.visible, 'meadow hidden');
+    eq(specimen.name, 'oak');
+    near(measures().height, 22, 0.2, 'oak drawn at 22 m');
+    check(person.visible, 'post shown');
+    check(/22\.0 m/.test(text('#measured')), 'measured: ' + text('#measured'));
+    frames(10);
+    check(view.packets - packetsBefore <= 2, 'the worker idles');
+    clickOn('#species button[data-value="redwood"]');
+    near(measures().height, 90, 0.5, 'redwood at 90 m');
+    clickOn('#species button[data-value="birch"]');
+    const leaves = measures().leaves;
+    setValue('#leaf', 3);
+    check(measures().leaves < leaves, 'bigger leaves, fewer of them');
+    setValue('#leaf', 1.5);
+    frames(20);
+    shot('specimen');
+});
+
+test('Forest: a stand at levels by distance; the view and layout change them', () => {
+    clickOn('#modes [data-tab="forest"]');
+    frames(3);
+    eq(specimen.active, false);
+    eq(stand.active, true);
+    const s = standStats();
+    check(s.trees > 300, 'trees: ' + s.trees);
+    eq(s.counts.reduce((a, b) => a + b, 0), s.trees, 'every tree at a level');
+    check(s.counts[3] > s.counts[0], 'from the edge most trees are far');
+    check(!person.visible, 'no post');
+    shot('forest');
+    clickOn('#views button[data-value="walk"]');
+    frames(3);
+    const w = standStats();
+    check(w.counts[0] > 0 && w.swaps > s.swaps, 'walking in brings near levels: ' + w.counts.join('/'));
+    shot('forest-walk');
+    setValue('#half', 100);
+    document.getElementById('half').dispatchEvent(new Event('change'));
+    frames(2);
+    check(standStats().trees < s.trees / 2, 'a smaller stand: ' + standStats().trees);
+    clickOn('#views button[data-value="above"]');
+    frames(3);
+    shot('forest-above');
+});
+
+test('back to Grow: the meadow shows and grows again', () => {
+    clickOn('#modes [data-tab="grow"]');
+    eq(stand.active, false);
+    check(stand.lod === null, 'stand cleared');
+    eq(view.active, true);
+    check(layers.nodes.branches.visible, 'meadow shown');
+    const t = view.stats.simTime;
+    packets(3);
+    check(view.stats.simTime > t, 'growing');
+});
+
 done('flora-lab');

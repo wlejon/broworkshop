@@ -1,51 +1,28 @@
-// flora-lab — grow a flowering meadow with broflora.
+// grow.js — the Grow mode: a flowering meadow grown live by bro.flora.
 //
 // The branch skeleton broflora simulates drives the rendered plant directly:
 // leaf cards scatter along its twigs and a flower is stamped at every bloom
 // anchor (layers.js). The whole sim and its mesh emit run on a worker
 // (sim-worker.js); this thread only pumps it and uploads what comes back.
 // Diagnostic overlays (diagnostics.js) show the shadow grid and plant
-// origins. The meadow is lit by the kit's
-// time-of-day rig: HDR sky + CSM sun, and at night drifting firefly point
-// lights, a moonbeam spot and glowing bloom eyes.
+// origins. At night the bloom eyes glow (the sky's emissive gain).
 //
-// main.js boots this; tests import it (never main.js).
+// The worker idles while another mode is shown (leave() pauses it and hides
+// the meadow; enter() resumes it).
 
-import { sceneViewport, orbitRotation } from "/lib/kit/viewport3d.js";
-import { daylight } from "/lib/kit/sky.js";
-import { WORLD_SIZE } from "/app/shared.js";
+import { vp, scene, sky, person, onSky } from "/app/stage.js";
 import { LAYERS, createLayers } from "/app/layers.js";
 import { OVERLAYS, createDiagnostics } from "/app/diagnostics.js";
 
-export const vp = sceneViewport('#stage', {
-    orbit: { target: [0, 2, 0], dist: 18, fov: 50, near: 0.1, far: 500, rot: orbitRotation(-Math.PI * 0.35 + Math.PI / 2, -0.31) },
-    // Nothing to pick, so the left button orbits and the right one pans.
-    controls: { orbitButton: 0, panButton: 2, minDist: 1, maxDist: 200 },
-});
-export const { scene } = vp;
-
 export const layers = createLayers(scene);
 export const diagnostics = createDiagnostics(scene);
-export const sky = daylight(scene, {
-    order: ['dawn', 'noon', 'golden', 'night'],
-    onChange: (p) => layers.setEmissiveGain(p.emissiveGain),
-});
-
-scene.createMesh({
-    mesh: 'plane', halfW: WORLD_SIZE * 0.5, halfD: WORLD_SIZE * 0.5, y: 0,
-    color: '#36421f', metallic: 0, roughness: 1.0, receivesShadow: true,   // mossy meadow floor
-});
-// A gentle breeze: the plants carry bro.flora's vegetation records, so
-// bro.scene's wind field sways trunk, limbs and leaves with travelling gusts.
-scene.setWind({ direction: [1, 0, 0.35], speed: 2.5, gust: 1 });
-
-// --- the sim worker -------------------------------------------------------------
+onSky((p) => layers.setEmissiveGain(p.emissiveGain));
 
 export const sim = new Worker('sim-worker.js', { type: 'module' });
 
 /** The main thread's whole view of the sim: the latest packet's stats and plants. */
 export const view = { stats: { simTime: 0, plantCount: 0, moduleCount: 0, flowering: 0 },
-                      plants: new Float32Array(0), shadow: null, packets: 0, playing: true };
+                      plants: new Float32Array(0), shadow: null, packets: 0, playing: true, active: true };
 
 let snapshotPending = false;
 function refreshDiagnostics() {
@@ -54,7 +31,7 @@ function refreshDiagnostics() {
         snapshotPending = true;
         sim.postMessage({ type: 'snapshot', which: { shadowGrid: true } });
     }
-    diagnostics.rebuild(view.plants, OVERLAYS.shadowGrid.on ? view.shadow : null);
+    diagnostics.rebuild(view.active ? view.plants : new Float32Array(0), view.active && OVERLAYS.shadowGrid.on ? view.shadow : null);
 }
 
 let onPacket = () => {};
@@ -62,7 +39,7 @@ sim.onmessage = (e) => {
     const m = e.data;
     if (!m || !m.type) return;
     if (m.type === 'frame') {
-        layers.apply(m);
+        if (view.active) layers.apply(m);
         view.stats = m.stats;
         view.plants = m.plants;
         view.packets++;
@@ -88,25 +65,44 @@ export function setLayer(key, on) {
 }
 
 export const control = {
-    play(on) { view.playing = on; sim.postMessage({ type: 'playing', on }); },
+    play(on) { view.playing = on; sim.postMessage({ type: 'playing', on: on && view.active }); },
     step() { sim.postMessage({ type: 'step' }); },
     reset() { view.shadow = null; sim.postMessage({ type: 'reset' }); },
     seed() {
+        const S = 16;
         sim.postMessage({ type: 'seed', species: Math.random() < 0.5 ? 'sun' : 'shade',
-            x: (Math.random() - 0.5) * WORLD_SIZE * 0.8, z: (Math.random() - 0.5) * WORLD_SIZE * 0.8 });
+            x: (Math.random() - 0.5) * S * 0.8, z: (Math.random() - 0.5) * S * 0.8 });
     },
     timeScale(v) { sim.postMessage({ type: 'timeScale', v }); },
     temperature(t) { sim.postMessage({ type: 'climate', temp: t }); },
 };
 
-// Pump the worker with the real frame dt while playing; the fireflies drift
-// on the same clock even while paused.
+// Pump the worker with the real frame dt while playing and shown.
 vp.onFrame((dt) => {
-    if (view.playing) sim.postMessage({ type: 'pump', dt });
-    sky.update(dt);
+    if (view.playing && view.active) sim.postMessage({ type: 'pump', dt });
 });
 
 /** `fn()` runs after every worker message (the panel's stats). */
 export function onUpdate(fn) { onPacket = fn; }
 
-sky.apply('golden');
+/** Show the meadow and let it grow again. */
+export function enter() {
+    view.active = true;
+    person.visible = false;
+    sky.setScale(1);
+    vp.reframe([0, 1.2, 0], 13, { yaw: Math.PI * 0.65, pitch: -0.5 });
+    sim.postMessage({ type: 'playing', on: view.playing });
+    const n = layers.nodes;
+    const shown = { branches: [n.branches], foliage: [n.foliage], blooms: [n.petals, n.centers], organicSdf: [n.organicSdf] };
+    for (const key of Object.keys(shown)) for (const node of shown[key]) if (node && LAYERS[key].on) node.visible = true;
+    refreshDiagnostics();
+    scene.setWind({ direction: [1, 0, 0.35], speed: 2.5, gust: 1 });
+}
+
+/** Pause the sim and hide everything it drew. */
+export function leave() {
+    view.active = false;
+    sim.postMessage({ type: 'playing', on: false });
+    for (const n of Object.values(layers.nodes)) if (n) n.visible = false;
+    refreshDiagnostics();
+}

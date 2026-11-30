@@ -5,7 +5,7 @@
 // nearest its direction in the tree's own frame, lit by the engine through
 // the baked normal, its coverage the share of each pixel's samples it
 // covers (alphaToCoverage).
-import { leafCard, scene, ground } from "/app/lab.js";
+import { leafCard, scene, ground } from "/app/trees.js";
 import { barkMesh } from "/app/lod.js";
 
 // `L` is the leaf level baked (lod.js's cards L times a leaf), `cover`

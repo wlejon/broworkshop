@@ -5,7 +5,7 @@
 // speciesLevels), its branches thinner than half a pixel
 // dropped and the rest fewer sided. Every level carries the tree's vegetation records, so it sways
 // in the wind and shades as foliage (bro.scene vegetation).
-import { leafCard, scene, ground } from "/app/lab.js";
+import { leafCard, scene, ground } from "/app/trees.js";
 
 // Where each level begins (m from the eye to the tree's crown) and what it is.
 export const LEVELS = [

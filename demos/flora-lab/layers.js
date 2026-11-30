@@ -11,7 +11,7 @@
 
 import { SPECIES, FOLIAGE, TUBE, leafCard } from "/app/shared.js";
 
-/** Hot layers: shown only when on; the worker emits only those (lab.js). */
+/** Hot layers: shown only when on; the worker emits only those (grow.js). */
 export const LAYERS = {
     branches:   { label: 'branches',         color: [0.33, 0.23, 0.14], on: true },
     organicSdf: { label: 'organic SDF mesh', color: [0.22, 0.65, 0.45], on: false },

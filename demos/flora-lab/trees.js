@@ -1,33 +1,11 @@
-// Tree Lab: bro.flora's species presets grown alone, each at full size, drawn
-// as branch tubes and scattered leaves that bro.scene sways in its wind field,
-// beside a 1.8 m post for scale. main.js mounts the panel; the capture
-// scripts import this module (never main.js).
+// trees.js — bro.flora's tree species presets grown alone (a nursery world
+// each, cached under the app's cache dir), measured, and drawn at full size
+// as branch tubes and a clumped leaf scatter that bro.scene sways in its wind
+// field. The Specimen and Forest modes and the capture scripts (sheet.js,
+// README.md) build on it.
 
-import { sceneViewport, orbitRotation } from "/lib/kit/viewport3d.js";
-import { daylight } from "/lib/kit/sky.js";
-
-export const vp = sceneViewport('#stage', {
-    orbit: { target: [0, 8, 0], dist: 40, fov: 50, near: 0.1, far: 4000, rot: orbitRotation(Math.PI * 0.3, -0.08) },
-    controls: { orbitButton: 0, panButton: 2, minDist: 1, maxDist: 2000 },
-});
-export const { scene } = vp;
-export const sky = daylight(scene, { order: ['noon', 'golden', 'dawn'], pcf: 3, ground: [0.11, 0.15, 0.06] });
-sky.apply('noon');
-sky.setScale(6);
-scene.setMSAA(4);
-scene.setWind?.({ speed: 6, direction: [1, 0, 0.3] });
-vp.onFrame((dt) => sky.update(dt));
-
-export const ground = scene.createMesh({
-    mesh: 'plane', halfW: 600, halfD: 600, y: 0,
-    color: [0.16, 0.2, 0.09], metallic: 0, roughness: 1.0, receivesShadow: true,
-});
-
-// A person for scale: a 1.8 m post, 0.45 m wide.
-export const person = scene.createMesh({
-    mesh: 'box', halfW: 0.225, halfH: 0.9, halfD: 0.15, y: 0.9,
-    color: [0.6, 0.3, 0.2], metallic: 0, roughness: 0.8, castsShadow: true, receivesShadow: true,
-});
+import { scene, ground, person, lookFrom, vp, sky } from "/app/stage.js";
+export { scene, ground, person, lookFrom, vp, sky };
 
 const SIM_STEP = 0.02;
 const BARK = { color: [0.2, 0.17, 0.14], metallic: 0, roughness: 0.9 };
@@ -90,11 +68,6 @@ export function matureScale(name, m) {
 
 export const lab = { nodes: [], world: null, name: '' };
 
-/** Look at `target` from `dist` metres off, the eye at height `eyeY`, from compass angle `yaw`. */
-export function lookFrom(target, dist, eyeY, yaw = 0.9) {
-    const pitch = Math.asin(Math.max(-0.99, Math.min(0.99, (target[1] - eyeY) / dist)));
-    vp.reframe(target, dist, { yaw, pitch });
-}
 
 /**
  * Draw a grown world: branch tubes + clumped leaf scatter, both swayed by the

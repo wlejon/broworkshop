@@ -99,7 +99,6 @@
         { "dir": "demos/tensor-lab" },
         { "dir": "demos/terrain" },
         { "dir": "demos/text-lab" },
-        { "dir": "demos/tree-lab" },
         { "dir": "demos/triposplat" },
         { "dir": "demos/video_demo" },
         { "dir": "demos/vision-lab" },

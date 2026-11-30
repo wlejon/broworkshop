@@ -6,7 +6,7 @@
 // that cover the pixels' samples less and less; the layer's cost is one
 // quad whatever the forest's size.
 
-import { scene } from "./lab.js";
+import { scene } from "/app/trees.js";
 
 const HOOK = `
 module hook;

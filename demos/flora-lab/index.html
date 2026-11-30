@@ -2,43 +2,101 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>flora-lab</title>
+    <title>Flora Lab</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
     <style>
-        #tod { display: flex; flex-wrap: wrap; gap: 3px; }
+        section[data-pane] { display: flex; flex-direction: column; gap: 8px; }
+        #modes { display: flex; gap: 0; }
+        #modes button { flex: 1; padding: 7px 0; border-radius: 0; }
+        #modes button:first-child { border-radius: 5px 0 0 5px; }
+        #modes button:last-child { border-radius: 0 5px 5px 0; }
+        .pick { display: flex; flex-wrap: wrap; gap: 3px; }
+        .pick button { flex: 1 0 28%; }
         #layers .k-field { gap: 6px; }
         #layers .k-field > span:first-child { width: auto; }
         .swatch { width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.2); flex: none; }
-        .help { color: var(--k-dim); font-size: 11px; }
+        .help { color: var(--k-dim); font-size: 11px; line-height: 1.5; padding: 0 2px; }
+        .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+        .levels div { background: rgba(255,255,255,0.04); border-radius: 4px; padding: 4px 0; text-align: center; font-size: 11px; color: var(--k-dim); }
+        .levels b { display: block; font-size: 15px; color: var(--k-fg); }
     </style>
 </head>
 <body class="k-app">
     <header class="k-header">
-        <h1>flora-lab</h1>
-        <span class="k-sub">bro.flora ecosystem sim on a worker: branch tubes, scattered leaves and blooms grown live, with the sim's internals as overlays</span>
+        <h1>Flora Lab</h1>
+        <span class="k-sub">bro.flora plants grown live on a worker, its tree species at full size, and a forest of them at every distance, swaying in bro.scene's wind</span>
     </header>
     <div class="k-body">
         <aside class="k-side">
-            <div class="k-panel">
-                <h2>Simulation</h2>
-                <div class="k-row">
-                    <button id="play"></button>
-                    <button id="step">Step</button>
-                    <button id="seed">+ Seedling</button>
-                    <button id="reset">Reset</button>
-                </div>
-                <label class="k-field"><span>time scale</span>
-                    <input id="timeScale" type="range" min="0.1" max="5" step="0.1" value="1"><span class="k-val" id="timeScaleV"></span></label>
-                <label class="k-field"><span>temperature</span>
-                    <input id="temp" type="range" min="-5" max="30" step="0.5" value="15"><span class="k-val" id="tempV"></span></label>
+            <div id="modes">
+                <button data-tab="grow">Grow</button>
+                <button data-tab="specimen">Specimen</button>
+                <button data-tab="forest">Forest</button>
             </div>
+
+            <section data-pane="grow">
+                <div class="k-panel">
+                    <h2>Simulation</h2>
+                    <div class="k-row">
+                        <button id="play"></button>
+                        <button id="step">Step</button>
+                        <button id="seed">+ Seedling</button>
+                        <button id="reset">Reset</button>
+                    </div>
+                    <label class="k-field"><span>time scale</span>
+                        <input id="timeScale" type="range" min="0.1" max="5" step="0.1" value="1"><span class="k-val" id="timeScaleV"></span></label>
+                    <label class="k-field"><span>temperature</span>
+                        <input id="temp" type="range" min="-5" max="30" step="0.5" value="15"><span class="k-val" id="tempV"></span></label>
+                </div>
+                <div class="k-panel">
+                    <h2>Layers</h2>
+                    <div class="k-col" id="layers"></div>
+                </div>
+                <div class="k-panel">
+                    <h2>Meadow</h2>
+                    <div id="growStats"></div>
+                </div>
+                <div class="help">The sim and its mesh emit run on a worker; the page uploads each packet's tube and scatter buffers, and the vertex shader builds the plants from them.</div>
+            </section>
+
+            <section data-pane="specimen" hidden>
+                <div class="k-panel">
+                    <h2>Species</h2>
+                    <div class="pick" id="species"></div>
+                    <label class="k-field"><span>leaf size</span>
+                        <input id="leaf" type="range" min="1" max="3" step="0.25" value="1.5"><span class="k-val" id="leafV"></span></label>
+                </div>
+                <div class="k-panel">
+                    <h2>Measured</h2>
+                    <div id="measured"></div>
+                </div>
+                <div class="help">Each preset grows to 7–23 m; it is drawn scaled to its species' mature height, its leaves kept a real leaf's size and the crown filled with proportionally more. The post is 1.8 m.</div>
+            </section>
+
+            <section data-pane="forest" hidden>
+                <div class="k-panel">
+                    <h2>Stand</h2>
+                    <label class="k-field"><span>extent</span>
+                        <input id="half" type="range" min="80" max="260" step="20" value="200"><span class="k-val" id="halfV"></span></label>
+                    <label class="k-field"><span>crowding</span>
+                        <input id="crowding" type="range" min="0.3" max="0.8" step="0.02" value="0.42"><span class="k-val" id="crowdingV"></span></label>
+                    <div class="k-row"><button id="replant">New layout</button></div>
+                </div>
+                <div class="k-panel">
+                    <h2>View</h2>
+                    <div class="pick" id="views"></div>
+                </div>
+                <div class="k-panel">
+                    <h2>Level of detail</h2>
+                    <div class="levels" id="levels"></div>
+                    <div id="forestStats"></div>
+                </div>
+                <div class="help">Every tree is the grown tree itself at a level its distance picks: leaf cards 3, 6, 12 and 24 times the leaf with 1/L² as many, the thinnest branches dropped. Fly in to watch the levels change.</div>
+            </section>
+
             <div class="k-panel">
                 <h2>Time of day</h2>
-                <div id="tod"></div>
-            </div>
-            <div class="k-panel">
-                <h2>Layers</h2>
-                <div class="k-col" id="layers"></div>
+                <div class="pick" id="tod"></div>
             </div>
             <div class="help">Drag orbits · right-drag pans · wheel zooms.</div>
         </aside>
@@ -48,7 +106,6 @@
     </div>
     <footer class="k-statusbar">
         <span id="status">starting…</span>
-        <span class="k-stats" id="stats"></span>
     </footer>
     <script type="module" src="/app/main.js"></script>
 </body>

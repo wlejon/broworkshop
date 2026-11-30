@@ -5,7 +5,7 @@
 //
 //   import { runSheet } from "/app/sheet.js";
 //   runSheet({ names: ['oak'], seconds: [50, 120] });
-import { person, growSpecies, measureTree, draw, clear, lookFrom, lab } from "/app/lab.js";
+import { person, growSpecies, measureTree, draw, clear, lookFrom, lab } from "/app/trees.js";
 
 /** Mean GPU frame ms over 32 frames, time held still (the sway frozen). */
 export function gpuMs() {
