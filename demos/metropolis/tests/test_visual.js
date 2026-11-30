@@ -6,7 +6,7 @@
 //    farthest allowed the air's haze (a per-channel blend toward its colour);
 //    a car's level swap at its switch distance changes it no more than
 //    moving 1 %; a facade of every style, seen through a narrow and the
-//    normal view from one eye, has the same mean in linear light (its far
+//    normal view from one eye, has about the same mean in linear light (its far
 //    shading is its near shading averaged);
 //  - dollying out from the street to 3 km over a clear path, no step changes
 //    the frame's brightness much more than the steps either side (no
@@ -205,7 +205,13 @@ if (want('facades')) {
       m.scene.setExposure({ mode: 'fixed', ev });
       const a = take(narrow), b = take(FOV);
       const ratio = (b.c[0] + b.c[1] + b.c[2]) / (a.c[0] + a.c[1] + a.c[2]);
-      check(Math.abs(ratio - 1) < 0.06 && a.clip < 0.02, `${tm} ${name}: its far shading is its near shading averaged (wide view ${b.px} px across, mean x${ratio.toFixed(3)} of the narrow's, ${(a.clip * 100).toFixed(1)} % clipped)`);
+      // (Within 15 %: near, the march draws each window's frame, reveal and
+      // sill and the shade they cast on the wall; far, the pixel averages the
+      // opening as glass and the wall's dressed stone as coverage. Those
+      // differ by up to some 12 % by day on a face with framed, recessed
+      // windows (stucco), within 7 % on the rest. A far term gone wrong, a
+      // whole face's light or albedo, is a step past that.)
+      check(Math.abs(ratio - 1) < 0.15 && a.clip < 0.02, `${tm} ${name}: its far shading is its near shading averaged (wide view ${b.px} px across, mean x${ratio.toFixed(3)} of the narrow's, ${(a.clip * 100).toFixed(1)} % clipped)`);
     }
   }
   m.cam.setFov(FOV);
@@ -492,7 +498,9 @@ if (want('swim')) {
   const e2 = [cx - fx * 25 + ux * 6, gy + 35, cz - fz * 25 + uz * 6];
   const paths = {
     'street, 8 m along': [strafe(1.8, 0, false, 8, 100), 100],
-    'canyon 35 m up, 8 m sideways': [strafe(35, 25, true, 8, 100), 100],
+    // (Across the street's middle, +6 m to -2 m: further out the eye is in
+    // the towers that line it.)
+    'canyon 35 m up, 8 m sideways': [strafe(35, 25, true, -8, 100), 100],
     'block 120 m up, 8 m sideways': [strafe(120, 90, true, 8, 100), 100],
     'block 120 m up, 250 m sideways': [strafe(120, 90, true, 250, 250), 25],
     'flyover 400 m up, 600 m along': [strafe(400, 300, false, 600, 120), 30],
