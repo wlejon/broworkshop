@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Diarization Lab</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/speech.css">
+<style>
+  body:not([data-method=stream]) .stream-only { display: none; }
+  body:not([data-method=cluster]) .cluster-only { display: none; }
+</style>
+</head>
+<body class="k-app" data-method="stream">
+  <header class="k-header">
+    <h1>Diarization Lab</h1>
+    <span class="k-sub">bro.diar: who is speaking · streaming Sortformer (4 slots, live) · clustering (Sortformer VAD + ECAPA x-vectors, tells similar voices apart)</span>
+    <span class="k-spacer"></span>
+    <span id="device"></span>
+  </header>
+  <div class="k-toolbar">
+    <span class="dim">method</span>
+    <span id="method"></span>
+  </div>
+  <!-- streaming: a converted Sortformer checkpoint, config.json + model.safetensors
+       (brosoundml/scripts/convert-sortformer.py). clustering: the same Sortformer
+       (used as VAD) and the standalone speaker-encoder artifact (ECAPA x-vectors + xvector_mean.f32) -->
+  <div class="k-toolbar stream-only" id="model-stream"></div>
+  <div class="k-toolbar cluster-only" id="model-cluster"></div>
+  <div class="k-toolbar" id="input-bar"></div>
+  <div class="k-toolbar" id="live-bar">
+    <label class="k-field stream-only" title="How much audio the model hears per update. Longer separates similar-sounding speakers better (it has to hear enough of each voice), at the cost of latency. The model's native chunk is ~15 s.">
+      <span>context</span>
+      <select id="ctx">
+        <option value="1">1 s · lowest latency</option>
+        <option value="2">2 s</option>
+        <option value="4" selected>4 s · balanced</option>
+        <option value="8">8 s</option>
+        <option value="15">15 s · best separation</option>
+      </select>
+    </label>
+    <label class="k-field stream-only"><span>threshold</span>
+      <input id="thresh" type="range" min="0.05" max="0.9" step="0.05" value="0.5"><span class="k-val" id="thresh-val"></span></label>
+    <label class="k-field cluster-only" title="Centered-cosine merge threshold: the 'how different is different' knob Sortformer lacks. Lower = more speakers (splits readily), higher = fewer (merges). ~0.40 is the default.">
+      <span>cosine</span>
+      <input id="cos" type="range" min="0.05" max="0.80" step="0.025" value="0.40"><span class="k-val" id="cos-val"></span></label>
+    <button id="btn-diarize" disabled title="Diarize the source clip (whole clip at once)">Diarize clip</button>
+    <button id="btn-clear" title="Clear the timeline">Clear</button>
+  </div>
+  <main class="k-main pad">
+    <div class="k-caption">speakers
+      <span class="dim stream-only">arrival order · bar = activity this instant · time = total above threshold</span>
+      <span class="dim cluster-only">discovered by clustering: the count is not fixed (unlike Sortformer's 4 slots)</span></div>
+    <div id="speakers" class="k-speakers"></div>
+    <div class="k-caption">timeline
+      <span class="dim stream-only">one column per 80 ms frame · lanes are speakers · brighter = more confident</span>
+      <span class="dim cluster-only">the whole capture, re-diarized as it grows · one column per 80 ms frame · lanes are discovered speakers</span></div>
+    <canvas id="lanes" class="k-lanes"></canvas>
+    <div id="stats-stream" class="k-stats stream-only"></div>
+    <div id="stats-cluster" class="k-stats cluster-only"></div>
+  </main>
+  <footer class="k-statusbar"><span id="status">loading…</span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

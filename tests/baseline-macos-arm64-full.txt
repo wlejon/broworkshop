@@ -36,8 +36,9 @@ PASS test demos/anim-lab/tests/test_machine.js
 PASS test demos/anim-lab/tests/test_ui.js 
 PASS smoke demos/clipmap-terrain 
 PASS test demos/clipmap-terrain/tests/test_main.js 
-PASS smoke demos/cluster-diar-lab 
-PASS test demos/cluster-diar-lab/tests/test_smoke.js 
+PASS smoke demos/diar-lab
+PASS test demos/diar-lab/tests/test_cluster.js
+PASS test demos/diar-lab/tests/test_stream.js
 PASS smoke demos/diffusion-lab 
 PASS test demos/diffusion-lab/tests/test_generate.js
 FAIL test demos/diffusion-lab/tests/test_pixart.js rc=1: evalScriptFileJit: uncaught Error: check failed: run started
@@ -147,8 +148,6 @@ PASS test demos/render-lab/tests/test_probe_intensity.js
 PASS test demos/render-lab/tests/test_render.js 
 PASS smoke demos/scene-audio 
 PASS test demos/scene-audio/tests/test_smoke.js 
-PASS smoke demos/sortformer-lab 
-PASS test demos/sortformer-lab/tests/test_smoke.js 
 PASS smoke demos/spatial-audio 
 PASS test demos/spatial-audio/tests/test_main.js 
 PASS smoke demos/spatial-hash 

@@ -36,8 +36,9 @@ PASS test demos/anim-lab/tests/test_machine.js
 PASS test demos/anim-lab/tests/test_ui.js 
 PASS smoke demos/clipmap-terrain 
 PASS test demos/clipmap-terrain/tests/test_main.js 
-SKIP smoke demos/cluster-diar-lab ml (use --ml)
-SKIP test demos/cluster-diar-lab/tests/test_smoke.js ml (use --ml)
+SKIP smoke demos/diar-lab ml (use --ml)
+SKIP test demos/diar-lab/tests/test_cluster.js ml (use --ml)
+SKIP test demos/diar-lab/tests/test_stream.js ml (use --ml)
 SKIP smoke demos/diffusion-lab ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_generate.js ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_pixart.js ml (use --ml)
@@ -147,8 +148,6 @@ PASS test demos/render-lab/tests/test_probe_intensity.js
 PASS test demos/render-lab/tests/test_render.js 
 PASS smoke demos/scene-audio 
 PASS test demos/scene-audio/tests/test_smoke.js 
-SKIP smoke demos/sortformer-lab ml (use --ml)
-SKIP test demos/sortformer-lab/tests/test_smoke.js ml (use --ml)
 PASS smoke demos/spatial-audio 
 PASS test demos/spatial-audio/tests/test_main.js 
 PASS smoke demos/spatial-hash 

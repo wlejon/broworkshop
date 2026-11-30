@@ -27,7 +27,7 @@
 #              boots that mode).
 
 # --- ML labs: every one loads weights --------------------------------------
-demos/cluster-diar-lab  ml
+demos/diar-lab          ml
 demos/diffusion-lab     ml
 demos/kokoro-lab        ml
 demos/krea2-lab         ml
@@ -40,7 +40,6 @@ demos/stt-lab           ml
 demos/qwen-image-lab    ml
 demos/qwen-tts-lab      ml
 demos/rave-lab          ml
-demos/sortformer-lab    ml
 demos/stylegan3-lab     ml
 demos/supertonic-lab    ml
 demos/triposplat        ml
