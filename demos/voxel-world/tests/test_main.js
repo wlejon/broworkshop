@@ -1,7 +1,8 @@
-// Karst World: validates compact 3-region SVDAG storage, smooth GPU -> Surface Nets
-// extraction, instanced flora, 6 cave/arch/overhang camera presets, storage inspection,
-// cave layer toggle, and live incremental 3D sculpting.
-// Run: scripts/validate.sh demos/karst-world
+// Voxel World: the karst canyon's compact 3-region SVDAG storage, smooth GPU ->
+// Surface Nets extraction, instanced flora, storage inspection, the cave layer
+// toggle and live incremental sculpting; the raymarched layer's references,
+// compression and GPU animation (no DAG rebuild); every tour preset.
+// Run: scripts/validate.sh demos/voxel-world
 import { check, eq, near, test, done, frames, q, text, clickOn, press, shot, skip } from "/lib/kit/test.js";
 import {
     available, vd, fly, PRESETS, settings, sculpt,
@@ -24,6 +25,32 @@ test('compact SVDAG storage extracts smooth multi-chunk terrain and flora', () =
     check(tele0.floraTotal >= 150, 'sunlit instanced flora placed: ' + tele0.floraTotal);
     check(/ready/.test(text('#status')), 'status ready: ' + text('#status'));
     eq(vd.node.visible, false, 'SVDAG node hidden in default smooth world mode');
+});
+
+test('the raymarched layer places compressed references around the canyon', () => {
+    const r = tele0.raymarched;
+    check(r.instances >= 5000, 'references: ' + r.instances);
+    check(r.windmills >= 10, 'windmills: ' + r.windmills);
+    check(r.virtualVoxels >= 100000000, 'virtual voxels: ' + r.virtualVoxels);
+    check(r.nodes > 0 && r.nodes < 20000, 'unique DAG nodes: ' + r.nodes);
+    check(r.compression >= 50, 'compression ' + r.compression + ':1');
+});
+
+test('its animation steps on the GPU without rebuilding the DAG', () => {
+    const lvd = window.__voxelWorld.layer.vd;
+    const s0 = lvd.stats();
+    frames(24);
+    const s1 = lvd.stats();
+    check(s1.animTick > s0.animTick, 'animTick ' + s0.animTick + ' -> ' + s1.animTick);
+    eq(s1.generation, s0.generation, 'generation unchanged');
+});
+
+test('the raymarched toggle hides and restores the layer', () => {
+    const node = window.__voxelWorld.layer.vd.node;
+    clickOn('#btn-rm');
+    eq(node.visible, false, 'hidden');
+    clickOn('#btn-rm');
+    eq(node.visible, true, 'restored');
 });
 
 for (const key of Object.keys(PRESETS)) {
@@ -102,4 +129,4 @@ test('fly W movement and Tab panel toggle work', () => {
 
 selectPreset('overview');
 frames(6);
-done('karst-world');
+done('voxel-world');

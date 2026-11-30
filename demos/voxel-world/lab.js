@@ -1,8 +1,14 @@
-// Karst World orchestrator: uses 3-region stacked SVDAG storage -> GPU smooth C^2 density
-// -> seamless C++ Surface Nets chunks + triplanar strata shader + river water + smooth flora.
+// Voxel World: two bro.voxeldag worlds over one landscape.
+//   The karst canyon is stored in a 3-region stacked SVDAG (solid massif,
+//   carved caves, cave formations), sampled into a smooth density on the GPU
+//   and meshed with Surface Nets (triplanar strata shader, river, flora);
+//   "Inspect SVDAG" shows that storage raymarched as it is.
+//   Around it, a second world is drawn by the raymarcher itself: archetypes
+//   placed by reference (raymarched.js).
 import { flyCamera } from "/lib/kit/flycam.js";
 import { skyEnvironment, sunDirection } from "/lib/kit/sky.js";
-import { WORLD_CFG, populateWorldDag } from "/app/geology.js";
+import { WORLD_CFG, populateWorldDag, outerHeightAt } from "/app/geology.js";
+import { createRaymarchedLayer, MEADOW_CENTER, MONUMENT_SITE } from "/app/raymarched.js";
 import { createKarstMesher } from "/app/mesher.js";
 import { createWaterNode } from "/app/shaders.js";
 import { createFloraSystem } from "/app/flora.js";
@@ -35,7 +41,16 @@ export const PRESETS = {
     skylight: { label: '4 Cave Skylight',    pose: lookPose([-1, 12.0, -31], [-9, 18.5, -50]) },
     overhang: { label: '5 Cliff Overhang',   pose: lookPose([4, 12.5, 48], [-28, 18.5, 22]) },
     gallery:  { label: '6 Cliff Gallery',    pose: lookPose([-32.5, 24.5, -18.5], [2, 20.5, 18]) },
+    meadow:   { label: '7 Windmill Meadow',  pose: groundPose(MEADOW_CENTER, [-46, 9, 40], [0, 5, 0]) },
+    monument: { label: '8 Fractal Monument', pose: groundPose(MONUMENT_SITE, [52, 20, 48], [0, 13, 0]) },
+    horizon:  { label: '9 LOD Horizon',      pose: lookPose([96, 120, 150], [380, 70, 640]) },
 };
+
+/** A pose relative to a ground site: offsets are metres above the ground there. */
+function groundPose([sx, sz], from, to) {
+    const g = outerHeightAt(sx, sz);
+    return lookPose([sx + from[0], g + from[1], sz + from[2]], [sx + to[0], g + to[1], sz + to[2]]);
+}
 
 export const TIME_PRESETS = {
     afternoon: {
@@ -75,6 +90,12 @@ export const settings = {
     cavesEnabled: true,
     showFlora: true,
     timeOfDay: 'afternoon',
+    // the raymarched layer
+    raymarched: true,
+    animate: true,
+    lodScale: 1.0,
+    maxRaySteps: 128,
+    animFps: 8,
 };
 
 export const sculpt = { tool: 'carveTunnel', edits: 0 };
@@ -118,10 +139,13 @@ function buildScene(sceneGraph) {
     const flora = createFloraSystem(sceneGraph, camClearings);
     flora.scatterFromChunks(mesher.chunks);
     const tFlora = performance.now();
+    const layer = createRaymarchedLayer(sceneGraph, settings);
+    const tLayer = performance.now();
 
     console.log(
-        `karst-world boot: dag=${(tDag - t0).toFixed(0)}ms ` +
-        `surfaceNets=${(tMesh - tDag).toFixed(0)}ms flora=${(tFlora - tMesh).toFixed(0)}ms`
+        `voxel-world boot: dag=${(tDag - t0).toFixed(0)}ms ` +
+        `surfaceNets=${(tMesh - tDag).toFixed(0)}ms flora=${(tFlora - tMesh).toFixed(0)}ms ` +
+        `raymarched=${(tLayer - tFlora).toFixed(0)}ms`
     );
 
     const carveCellMap = new Map();
@@ -143,12 +167,13 @@ function buildScene(sceneGraph) {
     seedCellMaps();
 
     return {
-        light, caveLights, voxelWorld, dagInfo, mesher, waterNode, flora,
+        light, caveLights, voxelWorld, dagInfo, mesher, waterNode, flora, layer,
         carveCellMap, formCellMap, seedCellMaps,
     };
 }
 
 const world = available ? buildScene(scene) : null;
+window.__voxelWorld = world;
 
 export const sun = world ? world.light : null;
 export const vd = world ? world.voxelWorld : null;
@@ -197,6 +222,8 @@ export function setCavesEnabled(on) {
 export function applySettings() {
     if (!available) return;
     setViewMode(settings.viewMode);
+    world.layer.setVisible(settings.raymarched);
+    world.layer.apply();
 }
 
 export function selectPreset(name) {
@@ -284,9 +311,18 @@ export function getTelemetry() {
     // across the populated 208 x 72 x 208 m^3 karst volume.
     const denseBytes = 208 * 72 * 208 * 12;
     const compression = Math.max(1, Math.round(denseBytes / Math.max(1, poolBytes)));
+    const r = world.layer.vd.stats();
+    const rc = world.layer.counts;
+    const rPool = r.nodes * 16 + r.children * 4 + r.bricks * 16 + r.attrs * 8;
     return {
         ...s,
         ...m,
+        raymarched: {
+            instances: rc.instances, windmills: rc.windmills, virtualVoxels: rc.virtualVoxels,
+            nodes: r.nodes, bricks: r.bricks, poolBytes: rPool,
+            compression: Math.max(1, Math.round(rc.virtualVoxels * 4 / Math.max(1, rPool))),
+            animTick: r.animTick, clips: r.animClips,
+        },
         floraTotal: f.total,
         pines: f.pines,
         oaks: f.oaks,

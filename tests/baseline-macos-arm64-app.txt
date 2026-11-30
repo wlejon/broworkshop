@@ -184,7 +184,9 @@ SKIP smoke demos/vision-lab ml (use --ml)
 SKIP test demos/vision-lab/tests/test_smoke.js ml (use --ml)
 SKIP smoke demos/vlm-lab ml (use --ml)
 SKIP test demos/vlm-lab/tests/test_smoke.js ml (use --ml)
-PASS smoke demos/window-lab 
+PASS smoke demos/voxel-world
+PASS test demos/voxel-world/tests/test_main.js
+PASS smoke demos/window-lab
 PASS test demos/window-lab/tests/test_smoke.js 
 PASS smoke games/2048 
 PASS test games/2048/tests/test_main.js 

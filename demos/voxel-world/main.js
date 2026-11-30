@@ -57,6 +57,33 @@ if (!available) {
         edits:   'Sculpt edits',
     });
 
+    // ── the raymarched layer ──────────────────────────────────────────────
+    toggleButton('#btn-rm', {
+        on: settings.raymarched,
+        labels: ['Raymarched: Off', 'Raymarched: On'],
+        onChange: (on) => { settings.raymarched = on; applySettings(); },
+    });
+    const btnAnim = toggleButton('#btn-anim', {
+        on: settings.animate,
+        labels: ['Animation: Paused', 'Animation: Playing'],
+        onChange: (on) => { settings.animate = on; applySettings(); },
+    });
+    params('#quality', settings, {
+        lodScale:    { min: 0.4, max: 3.0, step: 0.05, label: 'LOD scale', fmt: (v) => v.toFixed(2) },
+        maxRaySteps: { min: 32, max: 256, step: 8, label: 'ray steps' },
+        animFps:     { min: 1, max: 24, step: 1, label: 'anim FPS' },
+    }, { onChange: () => applySettings() });
+    const rmTele = readout('#rmTelemetry', {
+        instances: 'Placed references',
+        voxels:    'Virtual voxels',
+        nodes:     'Unique DAG nodes',
+        memory:    'Pool memory',
+        ratio:     'Compression',
+        anim:      'Anim tick / clips',
+    });
+    const fmtBig = (v) => v >= 1e9 ? (v / 1e9).toFixed(2) + ' B' : v >= 1e6 ? (v / 1e6).toFixed(1) + ' M'
+        : v >= 1e3 ? (v / 1e3).toFixed(1) + ' K' : String(v);
+
     const toolKeys = Object.keys(SCULPT_TOOLS);
     const sculptInfo = document.getElementById('sculptInfo');
     const syncSculptLabel = () => {
@@ -126,7 +153,9 @@ if (!available) {
             const next = settings.viewMode === 'smooth' ? 'storage' : 'smooth';
             viewSeg.value = next;
             setViewMode(next);
-        } else if (e.key >= '1' && e.key <= '6') {
+        } else if (e.key === 'p' || e.key === 'P') {
+            btnAnim.toggle();
+        } else if (e.key >= '1' && e.key <= '9') {
             const name = presetKeys[Number(e.key) - 1];
             if (name) { presetSeg.value = name; selectPreset(name); }
         }
@@ -152,6 +181,15 @@ if (!available) {
             ratio:   t.compression.toLocaleString() + ':1',
             edits:   t.edits,
         });
+        const r = t.raymarched;
+        rmTele.set({
+            instances: r.instances.toLocaleString(),
+            voxels:    fmtBig(r.virtualVoxels),
+            nodes:     r.nodes.toLocaleString(),
+            memory:    fmtBytes(r.poolBytes),
+            ratio:     r.compression.toLocaleString() + ':1',
+            anim:      `${r.animTick} / ${r.clips} clips`,
+        });
         hud.set({
             fps:     fps.fps.toFixed(0),
             tris:    t.triangles.toLocaleString(),
@@ -162,7 +200,7 @@ if (!available) {
         });
     }
 
-    app.status.ok('ready · smooth Surface Nets extracted from 3-region SVDAG');
+    app.status.ok('ready · canyon meshed from its SVDAG, archetypes raymarched around it');
     updateTelemetry();
 
     let n = 0;

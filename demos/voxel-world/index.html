@@ -2,15 +2,15 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Voxel World (SVDAG)</title>
+    <title>Voxel World</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
     <style>
         #stage { cursor: crosshair; }
         #panel { width: 312px; }
-        #presets { display: flex; flex-wrap: wrap; gap: 4px; }
+        #presets, #viewMode, #sculptTool, #tod, #layers, #rmLayers { display: flex; flex-wrap: wrap; gap: 4px; }
         #presets > button { flex: 1 1 46%; text-align: left; }
-        #sculptTool, #layers, #tod { display: flex; flex-wrap: wrap; gap: 4px; }
-        #sculptTool > button, #layers > button, #tod > button { flex: 1 1 44%; }
+        #viewMode > button, #layers > button, #tod > button, #rmLayers > button { flex: 1 1 46%; }
+        #sculptTool > button { flex: 1 1 30%; }
         .help { color: var(--k-dim); font-size: 11px; line-height: 1.45; }
         .k-viewport > #unavailable {
             position: absolute; left: 24px; right: 24px; top: 44%;
@@ -22,43 +22,51 @@
 </head>
 <body class="k-app">
     <header class="k-header">
-        <h1>Voxel World (SVDAG)</h1>
-        <span class="k-sub">Stacked additive + subtractive Sparse Voxel DAG over heightfield terrain: instancing, O(1) GPU animation, 3D carve caves &amp; recursive fractals</span>
+        <h1>Voxel World</h1>
+        <span class="k-sub">bro.voxeldag twice: a karst canyon stored as a sparse voxel DAG and meshed smooth, ringed by raymarched archetypes placed by reference</span>
     </header>
     <div class="k-body">
         <main class="k-main">
             <div class="k-viewport">
                 <canvas id="stage"></canvas>
-                <div id="unavailable" hidden>bro.voxeldag / GPU scene backend is unavailable in this runtime build.</div>
+                <div id="unavailable" hidden>bro.voxeldag, bro.kernel, or Mesh.surfaceNets is unavailable in this build.</div>
             </div>
         </main>
         <aside class="k-side right" id="panel">
             <div class="k-panel fold">
                 <h2>Camera Tour</h2>
                 <div id="presets"></div>
-                <div class="help">1–6 presets · Left-click sculpts · Right-drag look · WASD move · Space/C up/down · Shift boost · Tab panel</div>
+                <div class="help">1–9 presets · Left-click sculpts · Right-drag look · WASD move · Space/C up/down · Shift boost · V storage · P animation · Tab panel</div>
             </div>
             <div class="k-panel fold">
-                <h2>SVDAG Telemetry</h2>
+                <h2>Canyon: stored, then meshed</h2>
+                <div id="viewMode"></div>
+                <div id="layers">
+                    <button id="btn-caves" class="small">Caves Layer</button>
+                    <button id="btn-flora" class="small">Flora</button>
+                </div>
+            </div>
+            <div class="k-panel fold">
+                <h2>Canyon telemetry</h2>
                 <div id="telemetry"></div>
             </div>
             <div class="k-panel fold">
-                <h2>Live Sculpt</h2>
+                <h2>Raymarched archetypes</h2>
+                <div class="help">Windmills, groves, beacons and a fractal, each archetype stored once and placed by reference; animation is stepped on the GPU.</div>
+                <div id="rmLayers">
+                    <button id="btn-rm" class="small">Raymarched</button>
+                    <button id="btn-anim" class="small">Animation</button>
+                </div>
+                <div class="k-col" id="quality"></div>
+                <div id="rmTelemetry"></div>
+            </div>
+            <div class="k-panel fold">
+                <h2>Live 3D Sculpt</h2>
                 <div id="sculptTool"></div>
                 <div class="k-row">
                     <button id="resetSculpt" class="small">Reset Edits</button>
                     <span id="sculptInfo" class="help"></span>
                 </div>
-            </div>
-            <div class="k-panel fold">
-                <h2>Layers &amp; Quality</h2>
-                <div id="layers">
-                    <button id="btn-svdag" class="small">SVDAG</button>
-                    <button id="btn-terrain" class="small">Terrain</button>
-                    <button id="btn-carve" class="small">Carve Cutouts</button>
-                    <button id="btn-anim" class="small">Animate</button>
-                </div>
-                <div class="k-col" id="quality"></div>
             </div>
             <div class="k-panel fold folded">
                 <h2>Atmosphere &amp; Camera</h2>

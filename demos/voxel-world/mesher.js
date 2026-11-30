@@ -251,8 +251,10 @@ function vertexLightingInfo(padded, nx, ny, nz, px, py, pz) {
 
 /** Build the continuous outer mountain horizon skirt framing the 190 m hero basin out to 1350 m. */
 function buildHorizonSkirt(scene) {
-    const segs = 128;
-    const radial = 32;
+    // Fine enough near the canyon that raymarched archetypes placed on
+    // outerHeightAt sit on the skirt rather than float over its facets.
+    const segs = 320;
+    const radial = 72;
     const nVerts = (radial + 1) * segs;
     const pos = new Float32Array(nVerts * 3);
     const nrm = new Float32Array(nVerts * 3);
