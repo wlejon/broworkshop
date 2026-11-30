@@ -1,26 +1,33 @@
-// Sana Lab — drives the UI end to end on the Sana weights lib/kit/weights.js
-// finds: load, a baseline render, a word axis, the identity anchor (steps
-// lock, reference pane, held renders), live re-rendering from a slider, and
-// cancel. Asserts on DOM and lab state; the images are the user's to judge.
+// Diffusion Lab on Sana — drives the UI end to end on the Sana weights
+// lib/kit/weights.js finds: load, a baseline render, a word axis, the identity
+// anchor (steps lock, reference pane, held renders), live re-rendering from a
+// slider, and cancel. Asserts on DOM and lab state; the images are the user's
+// to judge.
 //
-//   scripts/validate.sh --ml demos/sana-lab
+//   scripts/validate.sh --ml demos/diffusion-lab
 
 import { check, waitFor, clickOn, setValue, text, shot, test, done } from "/lib/kit/test.js";
-import { weightsRoot } from "/lib/kit/weights.js";
-import { sana, prefs } from "/app/lab.js";
+import { findWeights, weightsRoot } from "/lib/kit/weights.js";
+import { dlab, prefs } from "/app/lab.js";
 
 const saved = prefs.snapshot();
+// The Sana half of the lab: its own controls live on dlab.dit.
+const sana = Object.assign(Object.create(dlab), { liveBox: dlab.dit.el.live, el: dlab.dit.el, refView: dlab.dit.refView });
 const st = () => sana.state();
 const idle = (what, ms) => waitFor(() => !st().busy && !st().running && !st().pending, what, ms || 300000);
+const shown = (sel) => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none'; };
 
 try {
     waitFor(() => sana.rpc.isReady, 'worker ready', 30000);
-    test('default model path resolves under the weights root', () => {
-        check(/sana/i.test(sana.picker.path), 'path ' + sana.picker.path);
-        check(sana.picker.path.startsWith(weightsRoot()), 'under ' + weightsRoot());
-    });
     waitFor(() => !st().loading, 'auto-load settles', 600000);
-    if (!st().loaded) {
+    const dir = findWeights(['brodiffusion/weights/sana-600m', 'brodiffusion/weights/sana-1.6b'], { probe: 'vae' });
+    test('a Sana directory picks the Sana panels', () => {
+        check(!!dir && dir.startsWith(weightsRoot()), 'Sana weights under ' + weightsRoot() + ': ' + dir);
+        if (dir !== sana.picker.path) { sana.picker.path = dir; sana.adoptModel(dir); }
+        check(st().family === 'sana', 'family ' + st().family);
+        check(shown('#identity') && shown('#axes') && !shown('#init-section'), 'identity + axes shown, SD panels hidden');
+    });
+    if (!st().loaded || st().modelClass !== 'Sana') {
         clickOn(sana.picker.button);
         waitFor(() => !st().loading, 'model load', 600000);
     }
@@ -35,7 +42,8 @@ try {
     // Start from a clean slate: no live mode, no axes, small fast renders.
     if (st().live) { sana.liveBox.checked = false; sana.liveBox.dispatchEvent(new Event('change')); }
     while (sana.axes.axes.length) clickOn(sana.axes.axes[0].card.querySelector('button'));
-    setValue('[data-field=size] select', '512');
+    setValue('[data-field=width] input', '512');
+    setValue('[data-field=height] input', '512');
     setValue('[data-field=steps] input', '4');
     setValue('[data-field=seed] input', '3');
     sana.panel.prompt = 'a portrait photo of a woman';
@@ -46,7 +54,7 @@ try {
     test('baseline render reaches the gallery', () => {
         check(/^done/.test(text('#status')), 'status ' + text('#status'));
         check(st().images === before + 1, 'one new gallery image');
-        check(/512² · 4 steps/.test(text('#gen-sub')), 'sub ' + text('#gen-sub'));
+        check(/512×512 · 4 steps/.test(text('#gen-sub')), 'sub ' + text('#gen-sub'));
         check(sana.view.hasImage(), 'view shows it');
     });
 
@@ -123,7 +131,7 @@ try {
 } finally {
     prefs.restore(saved);
 }
-done('sana-lab');
+done('diffusion-lab sana');
 
 function q(sel) { return document.querySelector(sel); }
 function el(sel) { return q(sel); }

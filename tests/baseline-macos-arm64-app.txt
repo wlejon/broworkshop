@@ -40,6 +40,8 @@ SKIP smoke demos/cluster-diar-lab ml (use --ml)
 SKIP test demos/cluster-diar-lab/tests/test_smoke.js ml (use --ml)
 SKIP smoke demos/diffusion-lab ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_generate.js ml (use --ml)
+SKIP test demos/diffusion-lab/tests/test_pixart.js ml (use --ml)
+SKIP test demos/diffusion-lab/tests/test_sana.js ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_smoke.js ml (use --ml)
 SKIP test demos/diffusion-lab/tests/test_word_axis.js ml (use --ml)
 PASS smoke demos/dom-lab 
@@ -112,8 +114,6 @@ SKIP test demos/omnivoice-lab/tests/test_interaction.js ml (use --ml)
 SKIP test demos/omnivoice-lab/tests/test_smoke.js ml (use --ml)
 SKIP smoke demos/parakeet-lab ml (use --ml)
 SKIP test demos/parakeet-lab/tests/test_smoke.js ml (use --ml)
-SKIP smoke demos/pixart-lab ml (use --ml)
-SKIP test demos/pixart-lab/tests/test_generate.js ml (use --ml)
 PASS smoke demos/plant-recipes 
 PASS test demos/plant-recipes/tests/test_lifecycle.js 
 PASS smoke demos/platform-lab 
@@ -146,8 +146,6 @@ PASS test demos/render-lab/tests/test_detail.js
 PASS test demos/render-lab/tests/test_hud.js 
 PASS test demos/render-lab/tests/test_probe_intensity.js 
 PASS test demos/render-lab/tests/test_render.js 
-SKIP smoke demos/sana-lab ml (use --ml)
-SKIP test demos/sana-lab/tests/test_sana.js ml (use --ml)
 PASS smoke demos/scene-audio 
 PASS test demos/scene-audio/tests/test_smoke.js 
 SKIP smoke demos/sortformer-lab ml (use --ml)

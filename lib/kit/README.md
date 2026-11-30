@@ -399,8 +399,8 @@ save(), snapshot(), restore(raw) }`. Storage failures are silent. Tests
 localStorage persists to the app's `.storage.json`.
 
 **imagegen.js / imagegen-worker.js** — the shared shell of the
-`bro.diffusion` labs (pixart-lab is the smallest complete example, then
-sana-lab, then diffusion-lab). The page builds `modelPicker`, `genPanel`
+`bro.diffusion` labs (demos/diffusion-lab; its `lab/dit.js` is the smallest
+complete render loop). The page builds `modelPicker`, `genPanel`
 (fields `seed steps guidance size | width height` map onto
 GenerateOptions through `opts()`), `runBar`, `imageView` and `imageStrip`,
 then runs `runGeneration(rpc, { prompt, opts, controls, decode(i), ctrl(i),

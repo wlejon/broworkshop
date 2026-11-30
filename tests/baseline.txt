@@ -39,7 +39,9 @@ PASS test demos/clipmap-terrain/tests/test_main.js
 PASS smoke demos/cluster-diar-lab 
 PASS test demos/cluster-diar-lab/tests/test_smoke.js 
 PASS smoke demos/diffusion-lab 
-PASS test demos/diffusion-lab/tests/test_generate.js 
+PASS test demos/diffusion-lab/tests/test_generate.js
+PASS test demos/diffusion-lab/tests/test_pixart.js
+PASS test demos/diffusion-lab/tests/test_sana.js
 PASS test demos/diffusion-lab/tests/test_smoke.js 
 PASS test demos/diffusion-lab/tests/test_word_axis.js 
 PASS smoke demos/dom-lab 
@@ -114,8 +116,6 @@ PASS test demos/omnivoice-lab/tests/test_interaction.js
 PASS test demos/omnivoice-lab/tests/test_smoke.js
 PASS smoke demos/parakeet-lab 
 PASS test demos/parakeet-lab/tests/test_smoke.js 
-PASS smoke demos/pixart-lab 
-PASS test demos/pixart-lab/tests/test_generate.js 
 PASS smoke demos/plant-recipes 
 PASS test demos/plant-recipes/tests/test_lifecycle.js 
 PASS smoke demos/platform-lab 
@@ -148,8 +148,6 @@ PASS test demos/render-lab/tests/test_detail.js
 PASS test demos/render-lab/tests/test_hud.js 
 PASS test demos/render-lab/tests/test_probe_intensity.js 
 PASS test demos/render-lab/tests/test_render.js 
-PASS smoke demos/sana-lab 
-PASS test demos/sana-lab/tests/test_sana.js 
 PASS smoke demos/scene-audio 
 PASS test demos/scene-audio/tests/test_smoke.js 
 PASS smoke demos/solver-lab 

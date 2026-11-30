@@ -7,6 +7,30 @@
 .k-panel > h2 .warn { color: var(--k-warn); text-transform: none; }
 
 #scrub { flex: 1; min-width: 80px; }
+
+/* The family picks the panels: body[data-family] is sd | sana | pixart. */
+body:not([data-family=sd]) .sd-only { display: none; }
+body:not([data-family=sana]) .sana-only { display: none; }
+body:not([data-family=sana]):not([data-family=pixart]) .dit-only { display: none; }
+body[data-family=pixart] .no-pixart { display: none; }
+body:not([data-family=pixart]) .pixart-only { display: none; }
+
+/* viewport + the identity reference beside it */
+.panes { flex: 1; display: flex; min-height: 0; min-width: 0; }
+.pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#ref-pane { border-right: 1px solid var(--k-border); }
+.pane-head {
+    flex: none; padding: 8px var(--k-pad); border-bottom: 1px solid var(--k-border);
+    font-size: 11px; text-transform: uppercase; color: var(--k-dim); white-space: nowrap; overflow: hidden;
+}
+.pane-head .dim { text-transform: none; margin-left: 8px; }
+#ref-pane .pane-head { color: #6f93c8; }
+
+/* the identity panel lights up once a face is held; strength is dim until then */
+#identity { border-left: 2px solid var(--k-border); }
+#identity.armed { border-left-color: var(--k-accent); }
+#strength-row { opacity: .45; }
+#identity.armed #strength-row { opacity: 1; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .adapter input[type=number] { width: 64px; }
 .cn-row { padding: 8px 0; border-bottom: 1px solid var(--k-border); }

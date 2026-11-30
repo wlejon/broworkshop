@@ -150,7 +150,7 @@ function init() {
   }
 
   // Generation opts from the form. 'preview' trades quality for a fast live-drag
-  // frame (sana-lab's schedule/pump convention); Generate always runs 'full'.
+  // frame (diffusion-lab's schedule/pump convention, lab/dit.js); Generate always runs 'full'.
   function genOpts(quality) {
     const preview = quality === 'preview';
     let w = roundSize($('width').value);
@@ -181,7 +181,7 @@ function init() {
     return msg;
   }
 
-  // Latest-wins render scheduler (sana-lab's pattern): dragging any dial/band/
+  // Latest-wins render scheduler (diffusion-lab's pattern): dragging any dial/band/
   // axis/gate slider coalesces to its final value; a 'full' request upgrades a
   // queued 'preview' so releasing a slider always lands a clean frame.
   let pendingQuality = null;

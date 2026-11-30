@@ -43,7 +43,7 @@ export function controlBudget(band) {
   return 0.9 * Math.max(2.0, 13 * b - 1);
 }
 
-// Apply the {axisName: alpha} control map from scratch (mirrors sana-lab):
+// Apply the {axisName: alpha} control map from scratch (mirrors the kit's applyControls):
 // clear, then set the nonzero axes, so a slider at 0/absent is a true no-op.
 // Baked into the state's fused conditioning at prime() time (task C's wiring)
 // — safe to clear again right after priming. The engine holds the stack to the

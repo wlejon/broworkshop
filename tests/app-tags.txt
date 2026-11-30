@@ -37,12 +37,10 @@ demos/lm-playground     ml
 demos/nllb-lab          ml
 demos/omnivoice-lab     ml
 demos/parakeet-lab      ml
-demos/pixart-lab        ml
 demos/qwen-asr-lab      ml
 demos/qwen-image-lab    ml
 demos/qwen-tts-lab      ml
 demos/rave-lab          ml
-demos/sana-lab          ml
 demos/sortformer-lab    ml
 demos/stylegan3-lab     ml
 demos/supertonic-lab    ml
