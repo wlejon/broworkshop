@@ -50,8 +50,10 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var lp = vec3<f32>(0.0, 0.0, 0.0);
     var ln = v.normal;
     // A mass taken down (4: destruction.js draws it as its pieces) or hidden
-    // from view (8): nothing; open (16), the cutting node's.
-    let gone = ((r3.z + 0.5) as i32 & select(cut, 12, 28)) != 0;
+    // from view (8): nothing; open (16), its walls the cutting node's (its
+    // roof stays the roofs node's: the cutting node draws walls alone).
+    let walls_only = params.part < 0.5 && !cut;
+    let gone = ((r3.z + 0.5) as i32 & select(walls_only, 28, 12)) != 0;
 
     if (gone) {
         lp = vec3<f32>(0.0, -100000.0, 0.0);
