@@ -7,7 +7,7 @@
 
 import { History } from "/lib/kit/history.js";
 import { Project } from "/lib/kit/project.js";
-import { $ } from "/lib/kit/dom.js";
+import { $, h } from "/lib/kit/dom.js";
 import { boot } from "/lib/kit/app.js";
 import { documentCommands } from "/lib/kit/editor.js";
 import { Graph, graphEdits, Runner } from "/lib/kit/nodegraph.js";
@@ -69,9 +69,20 @@ export function mountForge() {
     });
     nodePalette('#palette', types, { onAdd: (type) => view.addAtCentre(type), hint: PALETTE_HINT });
 
+    // The empty canvas offers each card type; it goes once a card is on it.
+    const emptyCard = $('#nf-empty');
+    for (const cat of types.categories()) {
+        for (const def of types.byCategory(cat).filter((d) => !d.hidden)) {
+            $('#nf-empty-actions').appendChild(h('button', { dataset: { type: def.type }, onclick: () => view.addAtCentre(def.type) },
+                h('span.dot', { style: { background: def.color } }), def.label));
+        }
+    }
+    const syncEmpty = () => { emptyCard.hidden = graph.nodes.length > 0; };
+
     // --- status ------------------------------------------------------------------------
     const statNodes = $('#stat-nodes'), statTime = $('#stat-time'), fileStatus = $('#file-status');
     function updateStats() {
+        syncEmpty();
         const n = graph.nodes.length;
         statNodes.textContent = n + (n === 1 ? ' node' : ' nodes');
         const t = graph.nodes.reduce((s, x) => s + (x._time || 0), 0);

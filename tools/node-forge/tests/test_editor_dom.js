@@ -52,6 +52,12 @@ function drag(fromEl, to) {
 const outDot = (n) => card(n).querySelector('.ng-port[data-dir=out]');
 const inDot = (n) => card(n).querySelector('.ng-port[data-dir=in]');
 
+test('the empty canvas offers each card type', () => {
+    check(!q('#nf-empty').hidden, 'empty card shown');
+    for (const t of ['rave', 'kokoro', 'qwen']) check(q('#nf-empty-actions').querySelector('[data-type="' + t + '"]'), 'start button ' + t);
+    shot('empty');
+});
+
 const src = F.edits.add('test-src', 100, 100);
 const sink = F.edits.add('test-sink', 700, 100);
 const wrong = F.edits.add('test-wrong', 700, 300);
@@ -62,6 +68,7 @@ test('palette lists every audio node type', () => {
 });
 
 test('cards follow the graph', () => {
+    check(q('#nf-empty').hidden, 'empty card hidden once cards exist');
     eq(document.querySelectorAll('.ng-card').length, 3, 'three cards');
     eq(q('#stat-nodes').textContent, '3 nodes', 'status count');
     eq(card(src).querySelector('.ng-title').textContent, 'Test Source', 'title');
@@ -211,7 +218,9 @@ test('clear, and undo it', () => {
     shot('graph');
     F.clear();
     eq([graph.nodes.length, document.querySelectorAll('.ng-card').length], [0, 0], 'cleared');
+    check(!q('#nf-empty').hidden, 'the empty card is back');
     history.undo();
+    check(q('#nf-empty').hidden, 'and gone with the cards');
     eq([graph.nodes.length, graph.edges.length], [3, 1], 'undo clear');
     eq(document.querySelectorAll('.ng-card').length, 3, 'cards back');
 });
