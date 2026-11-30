@@ -112,14 +112,13 @@ PASS test demos/nllb-lab/tests/test_smoke.js
 PASS smoke demos/omnivoice-lab 
 PASS test demos/omnivoice-lab/tests/test_interaction.js 
 PASS test demos/omnivoice-lab/tests/test_smoke.js 
-PASS smoke demos/parakeet-lab 
-PASS test demos/parakeet-lab/tests/test_smoke.js 
+PASS smoke demos/stt-lab
+PASS test demos/stt-lab/tests/test_parakeet.js
+PASS test demos/stt-lab/tests/test_qwen_asr.js
 PASS smoke demos/plant-recipes 
 PASS test demos/plant-recipes/tests/test_lifecycle.js 
 PASS smoke demos/platform-lab 
 PASS test demos/platform-lab/tests/test_smoke.js 
-PASS smoke demos/qwen-asr-lab 
-PASS test demos/qwen-asr-lab/tests/test_main.js 
 PASS smoke demos/qwen-image-lab 
 FAIL test demos/qwen-image-lab/tests/test_axes.js rc=1: ASSERTION FAILED: model loaded without error: [load] loadModel failed: model dir not found: D:/projects/brodiffusion/weights/qwen-image-2.1
 FAIL test demos/qwen-image-lab/tests/test_capture.js rc=1: ASSERTION FAILED: model loaded without error: [load] loadModel failed: model dir not found: D:/projects/brodiffusion/weights/qwen-image-2.1

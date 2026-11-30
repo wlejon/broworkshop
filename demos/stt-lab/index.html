@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Speech-to-Text Lab</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/speech.css">
+<style>
+  #context { width: 420px; }
+  #lang { color: var(--k-ok); }
+  body:not([data-engine=parakeet]) .parakeet-only { display: none; }
+  body:not([data-engine=qwen]) .qwen-only { display: none; }
+</style>
+</head>
+<body class="k-app" data-engine="parakeet">
+  <header class="k-header">
+    <h1>Speech-to-Text Lab</h1>
+    <span class="k-sub">bro.stt: speech in, words out · Parakeet-TDT pins every token to its encoder frame · Qwen3-ASR names the language and takes context</span>
+    <span class="k-spacer"></span>
+    <span id="device"></span>
+  </header>
+  <div class="k-toolbar">
+    <span class="dim">engine</span>
+    <span id="engine"></span>
+  </div>
+  <!-- Parakeet: a HF Parakeet-TDT checkpoint, config.json + model.safetensors + tokenizer.json
+       (brosoundml/scripts/download-parakeet.sh). Qwen3-ASR: config.json + safetensors + vocab.json / merges.txt -->
+  <div class="k-toolbar parakeet-only" id="model-parakeet"></div>
+  <div class="k-toolbar qwen-only" id="model-qwen"></div>
+  <div class="k-toolbar" id="input-bar"></div>
+  <div class="k-toolbar">
+    <label class="k-field qwen-only" title="Names / domain terms placed in the chat template's system block to bias recognition toward them">
+      <span>context bias</span>
+      <input type="text" id="context" placeholder="names or domain terms (optional)">
+    </label>
+    <button id="btn-transcribe" class="primary" disabled title="Run the engine over the source clip">Transcribe</button>
+    <button id="btn-cancel" disabled title="Cancel the running transcription">Cancel</button>
+    <span class="dim" id="run-meta"></span>
+  </div>
+  <main class="k-main pad">
+    <div class="k-caption qwen-only">language <b id="lang">—</b></div>
+    <div class="k-caption">transcript <span class="dim">streamed as it is emitted</span></div>
+    <div id="transcript"></div>
+    <div class="k-caption">timeline <span class="dim parakeet-only">each token pinned at the encoder frame it was emitted (frame × 0.08 s)</span></div>
+    <canvas id="timeline" class="k-timeline"></canvas>
+    <div class="k-caption parakeet-only" id="tokens-cap" hidden>tokens <span class="dim">raw TDT emissions: start time · SentencePiece piece · id</span></div>
+    <div id="tokens" class="parakeet-only"></div>
+  </main>
+  <footer class="k-statusbar"><span id="status">loading…</span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

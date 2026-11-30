@@ -36,8 +36,7 @@ demos/listen-lab        ml
 demos/lm-playground     ml
 demos/nllb-lab          ml
 demos/omnivoice-lab     ml
-demos/parakeet-lab      ml
-demos/qwen-asr-lab      ml
+demos/stt-lab           ml
 demos/qwen-image-lab    ml
 demos/qwen-tts-lab      ml
 demos/rave-lab          ml

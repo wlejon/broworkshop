@@ -1,9 +1,10 @@
-// Parakeet Lab: boot autoloads the model, a file load through the input bar
-// auto-transcribes (streamed transcript, timeline pins, token table), the
-// offline mic path (bro.mic.feed) records the same clip, and cancel settles.
-// Skips when the checkpoint or the test clip is not on this machine.
+// Speech-to-Text Lab, the Parakeet engine (the default): boot autoloads the
+// model, a file load through the input bar auto-transcribes (streamed
+// transcript, timeline pins, token table), the offline mic path
+// (bro.mic.feed) records the same clip, and cancel settles. Skips when the
+// checkpoint or the test clip is not on this machine.
 //
-//   scripts/validate.sh --ml demos/parakeet-lab
+//   scripts/validate.sh --ml demos/stt-lab
 
 import { check, test, done, waitFor, frames, q, text, clickOn, typeInto, shot, needWeights } from "/lib/kit/test.js";
 import { resample } from "/lib/kit/audio.js";
@@ -13,10 +14,13 @@ needWeights('Parakeet-TDT 0.6B', PARAKEET, { probe: 'config.json' });
 const WAV = needWeights('speech test clip', ['brosoundml/weights/qwen-tts-hello-there-this-is-a-test-of-th.wav']);
 
 // 1. boot loaded model + tokenizer
-waitFor(() => (lab.model && lab.tok) || lab.error, 'model load', 300000);
+const pk = lab.parakeet;
+waitFor(() => (pk.model && pk.tok) || lab.error, 'model load', 300000);
 check(!lab.error, 'model loaded: ' + lab.error);
-test('parakeet handle is loaded at 16 kHz', () => check(lab.model.loaded && lab.model.sampleRate === 16000));
-test('model meta shown', () => check(/vocab/.test(lab.ui.row.metaEl.textContent)));
+test('parakeet is the default engine', () => check(lab.engine === 'parakeet' && document.body.dataset.engine === 'parakeet'));
+test('parakeet handle is loaded at 16 kHz', () => check(pk.model.loaded && pk.model.sampleRate === 16000));
+test('model meta shown', () => check(/vocab/.test(lab.ui.rows.parakeet.metaEl.textContent)));
+test('the Qwen3-ASR panels are hidden', () => check(getComputedStyle(q('#context').parentNode).display === 'none'));
 
 // 2. load the clip through the input bar; autorun transcribes it
 check(q('#autorun').checked, 'autorun on by default');
@@ -58,4 +62,4 @@ clickOn('#btn-cancel');
 waitFor(() => !lab.running, 'cancelled run settles', 300000);
 test('buttons reset after cancel', () => check(!q('#btn-transcribe').disabled && q('#btn-cancel').disabled));
 
-done('parakeet-lab');
+done('stt-lab parakeet');
