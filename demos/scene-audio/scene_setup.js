@@ -10,27 +10,31 @@
 // with a broaudio playback attached via node.attachAudioEmitter(). After the
 // attach, THIS FILE NEVER TOUCHES AUDIO POSITION AGAIN — the app only moves
 // the node, and the engine derives spatial position and velocity from the
-// node's world transform each frame. That is the whole difference from the
-// older demos/spatial-audio, which pushed setVoiceSpatialPosition by hand
-// every frame from a three.js transform.
+// node's world transform each frame. That is the whole difference from
+// demos/spatial-audio, which places its voices by hand with
+// setVoiceSpatialPosition.
 //
 // Paths are drawn as rings of small emissive beads sampled from the same
 // path function that drives the node, so what you see is provably the path
 // the audio travels.
 
+import { skyEnvironment } from "/lib/kit/sky.js";
+
 const TAU = Math.PI * 2;
 
 /** Ground, pillars, sun, listener marker. Returns the props worth keeping. */
 export function buildEnvironment(scene) {
-    scene.setAmbient([0.035, 0.045, 0.06]);
+    // A plaza at dusk: the sunset panorama lights the shade and the haze in
+    // its horizon colour swallows the plaza's edge.
     scene.setToneMap({ mode: 'aces' });
-    scene.setExposure({ compensation: 0.2 });
-    scene.setFog({ color: '#0a1017', start: 40, end: 130 });
+    scene.setExposure({ compensation: -1.1 });
+    skyEnvironment(scene, { hdri: 'belfast_sunset_puresky', intensity: 0.6, rotation: 2.4 });
+    scene.setFog({ color: [0.12, 0.1, 0.11], density: 0.012, start: 30, heightFalloff: 0.03 });
 
     scene.createMesh({
         mesh: 'plane', name: 'ground',
-        positions: undefined, halfW: 70, halfD: 70,
-        y: 0, color: '#243040', roughness: 0.92, metallic: 0.0,
+        positions: undefined, halfW: 240, halfD: 240,
+        y: 0, color: '#232326', roughness: 0.85, metallic: 0.0,
     });
 
     // A ring of pillars at the orbit radius of the car: they give the eye a
@@ -43,7 +47,7 @@ export function buildEnvironment(scene) {
             mesh: 'cylinder', name: `pillar${i}`,
             radius: 0.5, halfHeight: 3.2, segments: 12,
             x: Math.cos(a) * 26, y: 3.2, z: Math.sin(a) * 26,
-            color: '#33445c', roughness: 0.75,
+            color: '#8a8479', roughness: 0.7,
         }));
     }
 
