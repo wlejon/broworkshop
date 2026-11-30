@@ -93,6 +93,13 @@ test('scanDir lists only mesh files, sorted', () => {
     check(!scanDir(FIX + '/missing').ok, 'a missing dir reports failure');
 });
 
+test('nothing open: an actionable empty state, no stray ground', () => {
+    if (viewer.doc) return;     // a remembered folder reopened at boot
+    check(!q('#empty-hint').hidden, 'empty card shown');
+    check(!viewer.ground, 'no ground before a model');
+    shot('empty');
+});
+
 test('open a folder: file list, remembered dir, click loads', () => {
     check(viewer.files.setDirectory(FIX), 'directory opened');
     eq(viewer.files.prefs.data.dir, FIX, 'folder remembered');
@@ -281,6 +288,15 @@ test('a missing file reports instead of throwing', () => {
     check(!viewer.load(FIX + '/missing.obj'), 'load fails');
     check(!viewer.doc, 'nothing loaded');
     check(/load failed/.test(text('#status')), 'status: ' + text('#status'));
+});
+
+test('Try a sample opens a meshed SDF part', () => {
+    clickOn('#empty-sample');
+    frames(4);
+    check(viewer.doc && viewer.doc.name === 'sample-part.glb', 'sample loaded: ' + (viewer.doc && viewer.doc.name));
+    check(Number(viewer.stats.get('tris').replace(/,/g, '')) > 5000, 'a dense part: ' + viewer.stats.get('tris'));
+    check(viewer.ground, 'its shadow catcher');
+    shot('sample');
 });
 
 viewer.load(FIX + '/c-overlap.ply');

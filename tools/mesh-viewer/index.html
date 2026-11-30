@@ -100,7 +100,15 @@
         <main class="k-main">
             <div class="k-viewport" id="viewport">
                 <canvas id="stage"></canvas>
-                <div class="k-hint" id="empty-hint">Open a folder or file, or drop a mesh here</div>
+                <div id="empty-hint">
+                    <div class="empty-title">No mesh open</div>
+                    <div class="empty-sub">Drop a GLB, glTF, OBJ, PLY or STL here, or</div>
+                    <div class="empty-actions">
+                        <button id="empty-file" class="primary">Open file</button>
+                        <button id="empty-folder">Open folder</button>
+                        <button id="empty-sample">Try a sample</button>
+                    </div>
+                </div>
                 <div id="drop-overlay">Drop GLB / GLTF / OBJ / PLY / STL</div>
                 <div id="uv-inset" hidden>
                     <div class="k-sub">UV layout</div>

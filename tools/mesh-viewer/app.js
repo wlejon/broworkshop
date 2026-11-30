@@ -21,6 +21,7 @@ import { createFileBrowser } from "./files.js";
 import { createWorkbench, COLOR_MODES, MODIFY } from "./workbench.js";
 import { createRig } from "./rig.js";
 import { drawUVs, exportDoc, EXPORT_FORMATS } from "./export.js";
+import { samplePath } from "./sample.js";
 
 // --- scene -----------------------------------------------------------------------
 // Three-point studio rig (warm shadowed key, cool fill, top rim) under ACES,
@@ -39,14 +40,13 @@ scene.createLight({ type: 'directional', direction: [0.6, -0.4, 0.5], color: [0.
 scene.createLight({ type: 'directional', direction: [0.0, 0.8, -0.6], color: [1, 1, 1], intensity: 0.8 });
 let ground = null;
 
-/** Put the shadow catcher just under the model, sized to it. */
+/** Put the shadow catcher just under the model, sized to it (none until a model opens). */
 function placeGround(b) {
     if (ground) ground.destroy();
     ground = scene.createMesh({ mesh: 'plane', halfW: b.size * 4, halfD: b.size * 4,
-        color: [0.25, 0.25, 0.27, 1], roughness: 0.95, metallic: 0, castsShadow: false,
+        color: [0.07, 0.075, 0.085, 1], roughness: 0.95, metallic: 0, castsShadow: false,
         position: [b.center[0], b.min[1] - b.size * 0.002, b.center[2]] });
 }
-placeGround({ size: 2, center: [0, 0, 0], min: [0, -1.2, 0] });
 
 // --- state + modules -----------------------------------------------------------------
 
@@ -105,6 +105,8 @@ function unload() {
     rig.detach();
     wb.detach();
     doc = null;
+    if (ground) { ground.destroy(); ground = null; }
+    $('#empty-hint').hidden = false;
     syncControls();
 }
 
@@ -259,8 +261,19 @@ function openFile() {
     const f = pickFile('Mesh|glb;gltf;obj;ply;stl');
     if (f) files.setSingle(f.replace(/\\/g, '/'));
 }
+/** Build the sample part and open it like any file. */
+function openSample() {
+    if (wb.busy) { app.status.warn('busy: wait for the current op'); return false; }
+    const p = samplePath();
+    if (!p) { app.status.error('could not write the sample mesh'); return false; }
+    files.setSingle(p);
+    return true;
+}
 $('#open-folder').addEventListener('click', openFolder);
 $('#open-file').addEventListener('click', openFile);
+$('#empty-folder').addEventListener('click', openFolder);
+$('#empty-file').addEventListener('click', openFile);
+$('#empty-sample').addEventListener('click', openSample);
 
 /** Save the document to `path` (skinned glTF keeps its rig when unmodified). */
 function exportTo(path, format) {
@@ -346,7 +359,7 @@ app.status.set('Ready');
 
 /** Handles for tests. */
 export const viewer = {
-    vp, scene, files, wb, rig, stats, view, load, unload, exportTo, runChecks, setUV, togglePanel,
+    vp, scene, files, wb, rig, stats, view, load, unload, exportTo, runChecks, setUV, togglePanel, openSample,
     toggles: { hull, selfx, uv, bones, shadows, texture, pause, bindPose },
     get doc() { return doc; },
     get ground() { return ground; },
