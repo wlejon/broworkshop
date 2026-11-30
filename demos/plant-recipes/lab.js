@@ -33,7 +33,7 @@ function groundFor(half) {
     if (ground) ground.destroy();
     ground = scene.createMesh({
         mesh: 'plane', halfW: half, halfD: half, y: 0,
-        color: '#9aa18f', metallic: 0, roughness: 0.95, receivesShadow: true,
+        color: '#4a5240', metallic: 0, roughness: 0.95, receivesShadow: true,
     });
     sky.setScale(Math.max(1, half / 8));
 }
@@ -142,7 +142,8 @@ export function regenerate(refit) {
 function fit(box) {
     const c = [0, 1, 2].map((i) => (box.min[i] + box.max[i]) * 0.5);
     const ext = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
-    vp.reframe(c, Math.max(0.4, ext * 2.0));
+    // A single plant fills most of the view; a forest patch is seen whole.
+    vp.reframe(c, Math.max(0.4, ext * (view.mode === 'single' ? 1.35 : 1.1)), { yaw: Math.PI * 0.25, pitch: view.mode === 'single' ? -0.32 : -0.6 });
 }
 
 // Slider drags coalesce into one rebuild per frame.
