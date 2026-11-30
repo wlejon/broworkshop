@@ -10,6 +10,20 @@
   .hit { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--k-border); }
   .hit .p { flex: none; width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
   .hit .sci { font-style: italic; }
+  .k-viewport { position: relative; }
+  #empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+           width: 440px; padding: 26px 32px; text-align: center;
+           background: rgba(16, 19, 24, 0.92); border: 1px solid var(--k-border); border-radius: 10px;
+           box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+  #empty[hidden] { display: none; }
+  #empty .title { font-size: 17px; font-weight: 600; color: var(--k-text); margin-bottom: 6px; }
+  #empty .sub { color: var(--k-dim); margin-bottom: 16px; line-height: 1.45; }
+  #empty .actions { display: flex; gap: 8px; justify-content: center; }
+  #empty .missing { font-family: var(--k-mono, monospace); color: var(--k-warn, #e0b050); margin: -6px 0 14px; }
+  #fetchBar { height: 4px; margin-top: 14px; background: var(--k-border); border-radius: 2px; overflow: hidden; }
+  #fetchBar[hidden] { display: none; }
+  #fetchBar > div { height: 100%; width: 0; background: var(--k-accent); }
+  #photo:not([src]) { display: none; }
 </style>
 </head>
 <body class="k-app">
@@ -20,12 +34,23 @@
   <div class="k-toolbar">
     <button id="open" class="primary" disabled>Open photo…</button>
     <label class="k-field">model
-      <select id="model"><option value="bioclip-2">BioCLIP 2</option><option value="bioclip">BioCLIP</option></select>
+      <select id="model"><option value="bioclip-2" data-label="BioCLIP 2">BioCLIP 2</option><option value="bioclip" data-label="BioCLIP">BioCLIP</option></select>
     </label>
     <label class="k-field"><input type="checkbox" id="crop" checked> find the animal</label>
   </div>
   <div class="k-body">
-    <main class="k-main pad"><div class="k-viewport"><img id="photo"></div></main>
+    <main class="k-main pad"><div class="k-viewport" id="viewport"><img id="photo">
+      <div id="empty">
+        <div class="title" id="emptyTitle">Name the animal in a photo</div>
+        <div class="sub" id="emptySub">OWLv2 finds the animal, BioCLIP names its species from the Upper-Midwest list. Drop a photo here, or</div>
+        <div class="missing" id="emptyMissing" hidden></div>
+        <div class="actions">
+          <button id="emptyOpen" class="primary">Open photo…</button>
+          <button id="emptyFetch" class="primary" hidden>Download models</button>
+        </div>
+        <div id="fetchBar" hidden><div></div></div>
+      </div>
+    </div></main>
     <aside class="k-side" id="results"><h2>Top 5</h2><div id="hits" class="k-col"></div></aside>
   </div>
   <footer class="k-statusbar"><span id="status">starting…</span></footer>

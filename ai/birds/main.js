@@ -5,25 +5,32 @@
 import { boot, ids, h, clear } from "/lib/kit/index.js";
 
 const { status } = boot({});
-const el = ids('open', 'model', 'crop', 'photo', 'hits');
+const el = ids('open', 'model', 'crop', 'photo', 'hits', 'viewport', 'empty', 'emptyTitle', 'emptySub',
+    'emptyMissing', 'emptyOpen', 'emptyFetch', 'fetchBar');
 const wildlife = bro.vision && bro.vision.wildlife;
 
 let analyzer = null;
 
-function ready() {
-    if (!wildlife) {
-        status.warn('this build has no bro.vision.wildlife');
-        return false;
+/**
+ * What the app has, per model choice: `ok` when at least one choice has every
+ * model it needs; `missing` what the others lack and `fetch` the
+ * bro.models.fetch names that would install it. The model menu offers only
+ * the choices that are ready.
+ */
+function setup() {
+    if (!wildlife) return { ok: false, missing: [], fetch: [] };
+    const missing = new Set(), fetch = new Set();
+    let firstReady = null;
+    for (const opt of el.model.options) {
+        const loc = wildlife.locate({ model: opt.value });
+        opt.disabled = loc.missing.length > 0;
+        opt.textContent = opt.dataset.label + (opt.disabled ? ' (not installed)' : '');
+        if (!opt.disabled && !firstReady) firstReady = opt.value;
+        for (const k of loc.missing) missing.add(k === 'classifier' ? opt.dataset.label : k);
+        for (const n of loc.fetch || []) fetch.add(n);
     }
-    for (const model of ['bioclip-2', 'bioclip']) {
-        const loc = wildlife.locate({ model });
-        if (loc.missing.length) {
-            status.warn('missing ' + loc.missing.map((k) => k + ' (' + (loc[k] || 'not found by bro.models') + ')')
-                .join(', ') + '; see README.md');
-            return false;
-        }
-    }
-    return wildlife.available();
+    if (firstReady && el.model.selectedOptions[0].disabled) el.model.value = firstReady;
+    return { ok: !!firstReady && wildlife.available(), missing: [...missing], fetch: [...fetch] };
 }
 
 // One analyzer at a time: another model replaces it.
@@ -71,11 +78,78 @@ function classify(path) {
     status.ok(`${name}, ${best.label.replace(/^an? /, '')} ${(best.score * 100).toFixed(0)}%, ${Date.now() - t} ms`);
 }
 
-if (ready()) {
-    el.open.disabled = false;
-    status.set('open a photo');
-    el.open.addEventListener('click', () => {
-        const files = showOpenFileDialog('Photos|jpg;jpeg;png;heic;cr3');
-        if (files.length) classify(files[0]);
-    });
+// --- the empty card: what to do first, or what is missing and a way to get it ---
+
+function pick() {
+    const files = showOpenFileDialog('Photos|jpg;jpeg;png;heic;cr3');
+    if (files.length) take(files[0]);
 }
+
+function take(path) {
+    el.empty.hidden = true;
+    classify(path);
+}
+
+function showCard() {
+    const s = setup();
+    const canFetch = s.fetch.length > 0 && !!(bro.models && bro.models.fetch);
+    el.emptyOpen.hidden = !s.ok;
+    el.emptyFetch.hidden = !canFetch;
+    el.emptyFetch.className = s.ok ? '' : 'primary';
+    el.emptyFetch.textContent = s.ok ? 'Download ' + s.missing.join(', ') : 'Download models';
+    el.emptyMissing.hidden = !s.missing.length;
+    el.emptyMissing.textContent = 'not installed: ' + s.missing.join(' · ');
+    if (s.ok) {
+        el.emptyTitle.textContent = 'Name the animal in a photo';
+        el.emptySub.textContent = 'OWLv2 finds the animal, BioCLIP names its species from the ' +
+            'Upper-Midwest list. Drop a photo here, or';
+    } else if (!wildlife) {
+        el.emptyTitle.textContent = 'This build has no species identification';
+        el.emptySub.textContent = 'bro.vision.wildlife is not compiled into this bro.';
+    } else {
+        el.emptyTitle.textContent = 'The models are not installed';
+        el.emptySub.textContent = canFetch
+            ? 'They download once into your bro models folder.'
+            : 'Put them in a bro.models folder (see README.md).';
+    }
+    if (!s.ok) status.warn(wildlife ? 'missing ' + s.missing.join(', ') : 'this build has no bro.vision.wildlife');
+    el.open.disabled = !s.ok;
+    return s.ok;
+}
+
+async function download() {
+    const names = setup().fetch;
+    el.emptyFetch.disabled = true;
+    el.fetchBar.hidden = false;
+    try {
+        for (let i = 0; i < names.length; i++) {
+            const name = names[i];
+            await bro.models.fetch(name, {
+                onProgress: (p) => {
+                    const frac = p.total ? p.done / p.total : 0;
+                    el.fetchBar.firstElementChild.style.width = ((i + frac) / names.length * 100).toFixed(1) + '%';
+                    status.busy(`downloading ${name}: ${(p.done / 1e6).toFixed(0)} / ${(p.total / 1e6).toFixed(0)} MB`);
+                },
+            });
+        }
+        status.ok('models installed');
+    } catch (e) {
+        status.error('download failed: ' + e.message);
+    }
+    el.emptyFetch.disabled = false;
+    el.fetchBar.hidden = true;
+    if (showCard()) status.set('open a photo');
+}
+
+el.open.addEventListener('click', pick);
+el.emptyOpen.addEventListener('click', pick);
+el.emptyFetch.addEventListener('click', download);
+el.viewport.addEventListener('dragover', (e) => e.preventDefault());
+el.viewport.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    const p = f ? (f.path || f.name || '').replace(/\\/g, '/') : '';
+    if (p && !el.open.disabled) take(p);
+});
+
+if (showCard()) status.set('open a photo');
