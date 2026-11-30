@@ -94,7 +94,7 @@ const ready = Promise.all([
     Promise.all([terrain.whenReady(), createBuildingRenderer(scene, city.masses, readLib('city/building.bk'))]).then(([, b]) => {
         buildings = b;
         terrain.node.setShaderBuffer('masses', b.masses);
-        interiors = createInteriors(scene, city.masses, b.walls, [terrain.node]);
+        interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
         // Every building breakable: woken into its structure by what comes at it,
         // its pieces stepped on the GPU.
         return createCityDestruction(scene, city, b, { interiors, heights: terrain.heights, eye: () => cam.state().pos }).then((d) => { destruction = d; });

@@ -17,6 +17,11 @@ struct Params {
     room_day: f32,   // a room's luminance by day, cd/m^2 per unit albedo
     room_night: f32, // a lit room's luminance at night, cd/m^2 per unit albedo
     part: f32,       // 0 walls (box), 1 roof (prism)
+    // 1: this node draws the open masses alone (`ids` is interior.js's list,
+    // its count first), and cuts their windows; 0: every mass but those.
+    // (A cut is a discard, which costs the whole draw its early depth test:
+    // the city's walls paid it while any building was open.)
+    cut: f32,
 }
 
 @binding(4, 0) var params: uniform<Params>;
@@ -29,7 +34,8 @@ struct Params {
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
-    let i = ids[v.instance_index];
+    let cut = params.cut > 0.5;
+    let i = ids[v.instance_index + select(cut, 1, 0)];
     let r0 = masses[i * 4];
     let r1 = masses[i * 4 + 1];
     let r2 = masses[i * 4 + 2];
@@ -44,8 +50,8 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var lp = vec3<f32>(0.0, 0.0, 0.0);
     var ln = v.normal;
     // A mass taken down (4: destruction.js draws it as its pieces) or hidden
-    // from view (8): nothing.
-    let gone = ((r3.z + 0.5) as i32 & 12) != 0;
+    // from view (8): nothing; open (16), the cutting node's.
+    let gone = ((r3.z + 0.5) as i32 & select(cut, 12, 28)) != 0;
 
     if (gone) {
         lp = vec3<f32>(0.0, -100000.0, 0.0);
@@ -119,7 +125,7 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     // windows and its door are cut over the floors built, to see in and go in.
     let wy = v.v5.y + v.v0.y;
     let mi = (v.v5.w + 0.5) as i32;
-    if (mi < open_state.len()) {
+    if (params.cut > 0.5 && mi < open_state.len()) {
         let op = open_state[mi];
         if (op.x > 0.0 && wy > op.y && wy < op.z) {
             // The engine's per-pixel band dither, as its LOD fades use, so the
