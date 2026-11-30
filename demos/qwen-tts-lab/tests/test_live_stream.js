@@ -108,17 +108,25 @@ f = finite(baseStream.full);
 console.log('BASE stream · designed x-vector ·', baseStream.chunks, 'chunks · peak', f.peak.toFixed(3));
 assert(f.bad === 0 && f.peak > 0.001, 'streamed designer x-vector audio finite + audible');
 
-// ── seed reuse: the trace pass reproduces the streamed audio sample-for-sample ─
+// ── seed reuse: the trace pass reproduces the streamed audio ─────────────────
 // The live two-pass pins the stream's resolved seed for the trace render; prove
-// that contract at the binding level — same opts+seed ⇒ identical buffer (so the
-// drawn trace matches what you heard, even for a sampled take).
+// that contract at the binding level — same opts+seed ⇒ the same codes, so the
+// same length, and audio equal to float rounding (so the drawn trace matches
+// what you heard, even for a sampled take). Decoding in chunks rounds apart
+// from decoding whole by ~2e-4 at most: every sample within -60 dB of the peak.
 const sampled = { speaker: spk, temperature: 0.9, topP: 0.95, seed: 4242 };
 setQwen(bro.tts.loadQwen(ROOT + '/0.6B-customvoice')); setVariant(qwen.variant); adaptToVariant();
 const streamA = streamOnce(qwen, sampled);
 const traceR = qwen.synthesize(TEXT, Object.assign({}, sampled, { trace: true }));   // sync trace pass, same seed
 console.log('seed reuse · stream↔trace Δ', energy(streamA.full, traceR.samples, 48000).toFixed(4),
             '· codes', (traceR.stages || []).some((s) => s.name === 'codes' && s.h === 16));
-assert(energy(streamA.full, traceR.samples, 48000) < 1e-2, 'same seed ⇒ trace matches the streamed audio');
+{
+  const a = streamA.full, b = traceR.samples;
+  let peak = 0, worst = 0;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) { peak = Math.max(peak, Math.abs(a[i])); worst = Math.max(worst, Math.abs(a[i] - b[i])); }
+  assert(a.length === b.length, 'same seed ⇒ the same codes: ' + a.length + ' vs ' + b.length + ' samples');
+  assert(worst < 1e-3 * peak, 'same seed ⇒ trace matches the streamed audio: worst sample ' + worst.toExponential(2) + ', peak ' + peak.toFixed(3));
+}
 assert((traceR.stages || []).some((s) => s.name === 'codes' && s.h === 16), 'trace pass yields the 16xF code raster');
 
 console.log('LIVE STREAM SMOKE PASSED');
