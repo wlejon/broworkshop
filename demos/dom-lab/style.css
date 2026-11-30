@@ -175,3 +175,135 @@ textarea.source { flex: 1; margin: 10px var(--k-pad); resize: none; font-family:
 }
 #scrub { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
 #timecode { min-width: 230px; }
+
+/* ── matchMedia, border-image, Compression Streams tabs ──────────────────────
+ *
+ * The #mqProbe* rules are not decoration. Each probe is styled by an @media
+ * rule whose query is a character-for-character copy of a query in
+ * mediaquery.js's QUERIES, and reports through `order`, an integer no other
+ * rule touches, so getComputedStyle().order === '1' unambiguously means "this
+ * @media block applied". Change a query here and you must change it there.
+ */
+
+/* prefers-color-scheme drives the whole page, not one swatch: it is the same
+ * media evaluator the @media tab tests, applied to real styling, so flipping
+ * appearance.colorScheme visibly moves the app. */
+@media (prefers-color-scheme: light) {
+    :root {
+        --k-bg: #f4f6fa;
+        --k-surface: #ffffff;
+        --k-input: #eef1f7;
+        --k-border: #d3d9e4;
+        --k-border-hi: #b9c3d4;
+        --k-text: #1a1e26;
+        --k-muted: #4a5465;
+        --k-dim: #5b6474;
+        --k-value: #1d3f7a;
+        --k-btn: #e6ebf4;
+        --k-btn-hover: #d8e0ee;
+        --k-accent: #2563eb;
+    }
+}
+
+:root { --pl-log-bg: #0a0c10; --pl-log-text: #a9b4c6; }
+@media (prefers-color-scheme: light) { :root { --pl-log-bg: #f0f2f7; --pl-log-text: #3a4252; } }
+
+.platform-pane { gap: var(--k-gap); padding-bottom: 60px; }
+.platform-pane > .k-panel { max-width: 1520px; padding: 12px 16px 14px; }
+.platform-pane .k-panel > .k-note { max-width: 105ch; }
+.platform-pane .k-panel .k-field > span:first-child { width: auto; }
+.platform-pane h3 {
+    margin: 10px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .6px;
+    text-transform: uppercase; color: var(--k-dim);
+}
+.platform-pane h3 .dim { text-transform: none; letter-spacing: 0; font-weight: normal; margin-left: 6px; }
+.val { color: var(--k-value); }
+.log {
+    background: var(--pl-log-bg); color: var(--pl-log-text);
+    border: 1px solid var(--k-border); border-radius: 6px;
+    padding: 8px 10px; margin: 0; max-height: 200px; overflow: auto; white-space: pre;
+}
+
+.mq-head, .mq-row {
+    display: grid; grid-template-columns: 1fr 110px 110px 110px;
+    gap: 8px; align-items: center; padding: 3px 6px;
+}
+.mq-head { color: var(--k-dim); border-bottom: 1px solid var(--k-border); font-size: 11px; }
+.mq-row:nth-child(odd) { background: var(--k-input); }
+.mq-q { color: var(--k-text); }
+.pill {
+    display: inline-block; text-align: center; padding: 1px 0;
+    border-radius: 8px; font-size: 11px; border: 1px solid var(--k-border);
+}
+.pill.yes { background: rgba(61, 220, 132, 0.16); color: var(--k-ok); }
+.pill.no  { background: rgba(255, 107, 129, 0.12); color: var(--k-dim); }
+.pill.na  { color: var(--k-dim); }
+.mq-verdict { font-size: 11px; }
+.mq-verdict.ok { color: var(--k-ok); }
+.mq-verdict.bad { color: var(--k-err); font-weight: 700; }
+.counters { display: flex; gap: 10px; flex-wrap: wrap; }
+.counter {
+    background: var(--k-input); border: 1px solid var(--k-border); border-radius: 8px;
+    padding: 7px 14px; text-align: center; min-width: 92px;
+}
+.counter b { display: block; font-size: 19px; color: var(--k-accent); }
+.counter span { font-size: 10.5px; color: var(--k-dim); }
+
+/* The probes: hidden from view but laid out (1px, clipped) rather than
+ * display:none, so the comparison is against a genuinely styled element. */
+#mqProbes { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+/* No `order` here on purpose: `#mqProbes i` (id + type) outranks the id-only
+ * rules below, so writing the initial value would defeat every @media rule.
+ * `order` already defaults to 0. */
+#mqProbes i { display: block; }
+/* Each rule mirrors one entry of QUERIES in mediaquery.js verbatim. */
+@media (min-width: 800px)                  { #mqProbeWide      { order: 1; } }
+@media (max-width: 700px)                  { #mqProbeNarrow    { order: 1; } }
+@media (orientation: landscape)            { #mqProbeLandscape { order: 1; } }
+@media (orientation: portrait)             { #mqProbePortrait  { order: 1; } }
+@media (400px <= width <= 1200px)          { #mqProbeRange     { order: 1; } }
+@media (width > 500px)                     { #mqProbeGt        { order: 1; } }
+@media screen and (min-width: 500px)       { #mqProbeScreen    { order: 1; } }
+@media print                               { #mqProbePrint     { order: 1; } }
+@media (prefers-color-scheme: dark)        { #mqProbeDark      { order: 1; } }
+
+.bi-live { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 6px 0; }
+#biLiveBox {
+    width: 220px; height: 120px;
+    border: 24px solid transparent;
+    border-image: url(assets/nine.png) 16 / 24px / 0 stretch;
+    background: var(--k-input);
+}
+.bi-grid { display: flex; flex-wrap: wrap; gap: 14px; }
+.bi-cell {
+    width: 340px; padding: 10px;
+    background: var(--k-input); border: 1px solid var(--k-border); border-radius: 8px;
+}
+.bi-title { font-weight: 600; margin-bottom: 6px; color: var(--k-text); }
+/* The two fallback samples (gradient source, missing file) fall back to THIS
+ * border, which is why it is a visible dashed line rather than none. */
+.bi-box {
+    width: 300px; height: 100px; margin: 0 auto 8px;
+    border: 24px dashed #55607a; background: var(--k-surface);
+}
+.bi-code { display: block; font-size: 10.5px; color: var(--k-dim); word-break: break-all; }
+.bi-note { font-size: 10.5px; color: var(--k-dim); margin: 5px 0; font-family: var(--k-font-ui); }
+.bi-longhands { margin: 4px 0 0; color: var(--k-muted); white-space: pre; font-size: 10.5px; }
+
+.cmp-table { border: 1px solid var(--k-border); border-radius: 6px; overflow: hidden; }
+.cmp-row {
+    display: grid; grid-template-columns: 1.6fr 1fr 0.8fr 0.8fr 0.7fr 1fr 1.2fr;
+    gap: 8px; padding: 4px 8px;
+}
+.cmp-row:nth-child(even) { background: var(--k-input); }
+.cmp-head { color: var(--k-dim); border-bottom: 1px solid var(--k-border); font-size: 11px; }
+
+/* Narrow layout: a real responsive rule, so the resize buttons visibly do
+ * something beyond flipping numbers in the table. */
+@media (max-width: 700px) {
+    .platform-pane { padding: 10px; }
+    .platform-pane > .k-panel { padding: 10px; }
+    .bi-cell { width: 100%; }
+    .counters { gap: 5px; }
+    .counter { min-width: 70px; padding: 5px 8px; }
+}

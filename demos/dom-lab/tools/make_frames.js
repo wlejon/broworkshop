@@ -3,8 +3,8 @@
 // Run once (the PNGs are committed; this exists so the fixtures are
 // reproducible rather than mystery binaries):
 //
-//   ./build/Release/bro-headless.exe --grant files ../broworkshop/demos/platform-lab \
-//       ../broworkshop/demos/platform-lab/tools/make_frames.js
+//   ./build/Release/bro-headless.exe --grant files ../broworkshop/demos/dom-lab \
+//       ../broworkshop/demos/dom-lab/tools/make_frames.js
 //
 // (--grant files: it writes the app's own assets/, which an app writes only
 // with `files`; the lab itself declares nothing.)

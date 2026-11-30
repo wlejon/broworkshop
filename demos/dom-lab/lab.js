@@ -5,9 +5,15 @@
 //   observer.js                   MutationObserver on that same editor
 //   parser.js                     DOMParser under three MIME types
 //   animations.js                 element.animate(): stage, transport, inspector
+//   mediaquery.js                 matchMedia against real @media rules, listeners
+//   borderimage.js                CSS nine-slice borders: longhands and pixels
+//   compression.js                CompressionStream / DecompressionStream bench
 
 import { boot } from "/lib/kit/app.js";
-import { tabs, logView, stats as statsView } from "/lib/kit/ui.js";
+import { tabs, logView, stats as statsView, frameLoop } from "/lib/kit/ui.js";
+import { initMediaQueries, tickMediaQueries } from "/app/mediaquery.js";
+import { initBorderImage, tickBorderImage } from "/app/borderimage.js";
+import { initCompression } from "/app/compression.js";
 import { initCustomElements } from "/app/custom-elements.js";
 import { initShadowDom } from "/app/shadow-dom.js";
 import { initRangeView, editorEl } from "/app/range-view.js";
@@ -30,6 +36,18 @@ export function init() {
     initObserver(editorEl(), showMutations);
     initParser();
     initAnimations(app);
+    // The media-query table must exist before the first evaluateAll(): the CSS
+    // side of the comparison reads probe elements that must already be styled.
+    initMediaQueries();
+    initBorderImage();
+    initCompression();
+
+    // The @media and border-image readouts change only on a resize, a setting
+    // or a slider, so they refresh at ~10 Hz.
+    let frame = 0;
+    frameLoop(() => {
+        if (frame++ % 6 === 0) { tickMediaQueries(); tickBorderImage(); }
+    });
 
     status.ok('ready');
 }

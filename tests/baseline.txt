@@ -46,9 +46,11 @@ PASS test demos/diffusion-lab/tests/test_sana.js
 PASS test demos/diffusion-lab/tests/test_smoke.js 
 PASS test demos/diffusion-lab/tests/test_word_axis.js 
 PASS smoke demos/dom-lab 
+PASS test demos/dom-lab/tests/test_animation_clock.js
 PASS test demos/dom-lab/tests/test_animations.js
 PASS test demos/dom-lab/tests/test_main.js
 PASS test demos/dom-lab/tests/test_observer_parser.js
+PASS test demos/dom-lab/tests/test_platform.js
 PASS test demos/dom-lab/tests/test_range.js
 PASS smoke demos/flora-lab 
 PASS test demos/flora-lab/tests/test_main.js
@@ -116,8 +118,6 @@ PASS test demos/stt-lab/tests/test_parakeet.js
 PASS test demos/stt-lab/tests/test_qwen_asr.js
 PASS smoke demos/plant-recipes 
 PASS test demos/plant-recipes/tests/test_lifecycle.js 
-PASS smoke demos/platform-lab 
-PASS test demos/platform-lab/tests/test_smoke.js 
 PASS smoke demos/qwen-image-lab 
 PASS test demos/qwen-image-lab/tests/test_axes.js 
 PASS test demos/qwen-image-lab/tests/test_capture.js 

@@ -91,7 +91,6 @@
         { "dir": "demos/parquet-earth-atlas" },
         { "dir": "demos/planetary-thermo" },
         { "dir": "demos/plant-recipes" },
-        { "dir": "demos/platform-lab" },
         { "dir": "demos/qwen-image-lab" },
         { "dir": "demos/qwen-tts-lab" },
         { "dir": "demos/rave-lab" },

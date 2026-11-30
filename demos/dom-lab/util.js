@@ -1,4 +1,4 @@
-// util.js — the three helpers every Platform Lab panel shares.
+// util.js — the three helpers the @media, border-image and compression tabs share.
 
 /** Set an element's text only when it changed (a same-value write still relayouts). */
 export function setText(id, text) {

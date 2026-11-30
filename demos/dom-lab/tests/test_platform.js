@@ -1,23 +1,17 @@
-// test_smoke.js — headless integration test for Platform Lab.
+// DOM Lab — the matchMedia & @media, border-image and Compression Streams tabs.
 //
-// Run:
-//   ./build/Release/bro-headless.exe ../broworkshop/demos/platform-lab \
-//       ../broworkshop/demos/platform-lab/tests/test_smoke.js
+//   scripts/validate.sh demos/dom-lab
 //
-// Everything here is MEASURED. The distinction matters more in this app than in
-// most, because all four features under test are easy to fake-pass:
+// Everything here is MEASURED, because all three features are easy to
+// fake-pass:
 //
-//   - An animation that "moved" proves nothing. So the animation section drives
-//     virtual time to exact offsets and asserts the INTERPOLATED VALUE the
-//     engine computed — 25% of the way through a linear 0→600px animation must
-//     read back as 150px from getComputedStyle, not merely "more than 0".
 //   - A media query that "returned a boolean" proves nothing. So every query is
 //     cross-checked against the cascade's own answer for the same query, and
 //     the listener counts are asserted per registration KIND after a known
 //     number of flips.
 //   - A border-image that "rendered" proves nothing. So the fixture's nine
-//     regions are nine distinct flat colours and the painted result is sampled
-//     with getPixel() at nine contracted coordinates.
+//     regions are nine distinct flat colours and a painted probe box is
+//     sampled with getPixel() at nine contracted coordinates.
 //   - A compressor that "round-tripped" proves nothing (identity round-trips
 //     too). So the output must be strictly smaller for compressible input,
 //     strictly NOT smaller for noise, byte-identical after decompression, and
@@ -25,11 +19,6 @@
 
 // The panel modules are imported directly, never main.js: importing the entry
 // module would boot the app a second time.
-import {
-    animState, transportPlay, transportPause, transportReverse, transportFinish,
-    transportSeek, setPlaybackRate, ladderRestart,
-    registrySnapshot, TRANSPORT_MS, LADDER_RATES,
-} from '/app/animations.js';
 import {
     mqState, evaluateAll, resetListeners, abortListeners, removePlainListener,
     removeCaptureListenerWrongly, removeCaptureListenerProperly,
@@ -41,292 +30,19 @@ import {
     compressibleBytes, incompressibleBytes, unicodeBytes,
     loadCompressed, runBench, probeErrors, demoStorage, FORMATS,
 } from '/app/compression.js';
-import { frameStats as stats } from '/app/lab.js';
-import { q as $, text as readText, clickOn, setValue, frames, shot } from '/lib/kit/test.js';
+import { q as $, text as readText, clickOn, frames, shot } from '/lib/kit/test.js';
 
-const near = (a, b, eps) => Math.abs(a - b) <= (eps === undefined ? 1e-3 : eps);
-const px = (s) => parseFloat(s);
-
-// Known viewport for everything before the media-query section, so the
-// border-image probe coordinates and every width query have a fixed answer.
+// Known viewport, so the border-image probe coordinates and every width query
+// have a fixed answer.
 resize(1600, 1000);
 advanceTime(64);
 flush();
 
 // =============================================================================
-// 1. WEB ANIMATIONS
+// 1. matchMedia / MediaQueryList / @media
 // =============================================================================
 
-const anim = animState.transport;
-assert(anim, 'transport animation was created by element.animate()');
-assert(anim.id === 'pl-transport', 'options.id round-tripped to anim.id, got ' + anim.id);
-assert(anim.playState === 'paused', 'app boots the transport paused, got ' + anim.playState);
-// The app parks it with pause() then currentTime = 0: a seek on a paused
-// animation holds it there.
-assert(anim.currentTime === 0, 'the paused transport holds currentTime 0, got ' + anim.currentTime);
-assert(anim.playbackRate === 1, 'default playbackRate is 1, got ' + anim.playbackRate);
-assert(anim.pending === false, 'pending is always false — control ops apply immediately');
-
-const runner = document.getElementById('animRunner');
-
-// ── currentTime is a real seek, and the interpolator agrees with it ─────────
-//
-// The keyframes are linear 0px→600px, #3b82f6→#f43f5e, scale(1)→scale(1.6) over
-// 4000ms. Seeking to a fraction f must land the element at exactly f of the way
-// along EVERY one of those three, because the easing is linear. This is the
-// single most important block in the file: it is the only thing that would
-// catch an interpolator that ran on its own approximate clock.
-
-for (const f of [0, 0.25, 0.5, 0.75, 1]) {
-    transportSeek(f * TRANSPORT_MS);
-    flush();
-    const cs = getComputedStyle(runner);
-    const expectLeft = f * 600;
-    assert(near(px(cs.left), expectLeft, 0.5),
-        `seek to ${f * 100}% → left ${cs.left}, expected ${expectLeft}px`);
-    // scale(1) → scale(1.6): the function-list interpolator, same clock.
-    const m = /scale\(([-\d.]+)\)/.exec(cs.transform);
-    assert(m, 'transform kept its scale() function, got ' + cs.transform);
-    assert(near(Number(m[1]), 1 + 0.6 * f, 0.01),
-        `seek to ${f * 100}% → scale ${m[1]}, expected ${1 + 0.6 * f}`);
-}
-
-// Intermediate really is intermediate — not a 0/1 snap at the midpoint.
-transportSeek(0.5 * TRANSPORT_MS);
-flush();
-{
-    const left = px(getComputedStyle(runner).left);
-    assert(left > 250 && left < 350, 'midpoint left is genuinely intermediate: ' + left);
-    // The colour interpolator, checked separately: halfway between #3b82f6
-    // (59,130,246) and #f43f5e (244,63,94) is (151.5, 96.5, 170).
-    const c = getComputedStyle(runner).backgroundColor;
-    const rgb = (c.match(/[\d.]+/g) || []).map(Number);
-    assert(rgb.length >= 3, 'background-color read back as rgb(), got ' + c);
-    assert(near(rgb[0], 151.5, 3), `red channel midway: ${rgb[0]} vs 151.5`);
-    assert(near(rgb[1], 96.5, 3), `green channel midway: ${rgb[1]} vs 96.5`);
-    assert(near(rgb[2], 170, 3), `blue channel midway: ${rgb[2]} vs 170`);
-    assert(rgb[0] !== 59 && rgb[0] !== 244, 'colour is between the keyframes, not snapped');
-}
-
-// ── advanceTime drives it at exactly 1x ────────────────────────────────────
-
-transportSeek(0);
-transportPlay();
-flush();
-assert(anim.playState === 'running', 'play() → running, got ' + anim.playState);
-
-advanceTime(1000);
-assert(near(anim.currentTime, 1000, 40),
-    'at rate 1, 1000ms of virtual time is 1000ms of animation, got ' + anim.currentTime);
-{
-    const left = px(getComputedStyle(runner).left);
-    assert(near(left, 150, 12), 'and the element is a quarter of the way: ' + left);
-}
-
-// ── playbackRate 2 advances at exactly double ──────────────────────────────
-
-const before2x = anim.currentTime;
-setPlaybackRate(2);
-advanceTime(1000);
-const delta2x = anim.currentTime - before2x;
-assert(near(delta2x, 2000, 80),
-    `playbackRate 2: 1000ms wall → ${delta2x}ms animation, expected 2000`);
-assert(delta2x > 1500, 'and it is unambiguously faster than 1x, not rounding');
-
-// ── playbackRate 0 freezes ─────────────────────────────────────────────────
-
-setPlaybackRate(0);
-const frozenAt = anim.currentTime;
-advanceTime(500);
-assert(near(anim.currentTime, frozenAt, 1e-6),
-    `playbackRate 0 freezes: ${anim.currentTime} vs ${frozenAt}`);
-assert(anim.playState === 'running', 'a frozen animation is still "running", not paused');
-
-// ── playbackRate 0.5 halves it ─────────────────────────────────────────────
-
-setPlaybackRate(0.5);
-transportSeek(0);
-const beforeHalf = anim.currentTime;
-advanceTime(1000);
-const deltaHalf = anim.currentTime - beforeHalf;
-assert(near(deltaHalf, 500, 60),
-    `playbackRate 0.5: 1000ms wall → ${deltaHalf}ms animation, expected 500`);
-
-// ── negative playbackRate runs backwards ───────────────────────────────────
-
-setPlaybackRate(1);
-transportSeek(3000);
-setPlaybackRate(-1);
-advanceTime(1000);
-assert(near(anim.currentTime, 2000, 60),
-    `playbackRate -1 rewinds: ${anim.currentTime}, expected ~2000`);
-assert(anim.currentTime < 3000, 'time genuinely went backwards');
-setPlaybackRate(1);
-
-// ── pause() holds; play() resumes from where it held ───────────────────────
-
-transportSeek(1200);
-transportPause();
-flush();
-assert(anim.playState === 'paused', 'pause() → paused, got ' + anim.playState);
-const heldAt = anim.currentTime;
-const heldLeft = getComputedStyle(runner).left;
-advanceTime(2000);
-assert(near(anim.currentTime, heldAt, 1e-6), 'paused time does not move: ' + anim.currentTime);
-assert(getComputedStyle(runner).left === heldLeft, 'and the element does not move either');
-
-transportPlay();
-advanceTime(300);
-assert(anim.currentTime > heldAt + 200,
-    'play() resumes from the held time rather than restarting: ' + anim.currentTime);
-
-// ── finish() and the finish delivery paths ─────────────────────────────────
-
-const finishesBefore = animState.finishCount;
-const resolvedBefore = animState.finishedResolved;
-
-transportFinish();
-flush();
-advanceTime(16);
-flush();
-
-assert(anim.playState === 'finished', 'finish() → finished, got ' + anim.playState);
-assert(near(anim.currentTime, TRANSPORT_MS, 1),
-    `finish() jumps to the end: ${anim.currentTime}, expected ${TRANSPORT_MS}`);
-assert(animState.finishCount === finishesBefore + 1,
-    `onfinish fired exactly once, got ${animState.finishCount - finishesBefore}`);
-assert(animState.lastEvent.indexOf('finish') === 0, 'the app saw a finish event');
-
-// fill:'forwards' keeps the final value applied after the animation ends.
-assert(near(px(getComputedStyle(runner).left), 600, 0.5),
-    'fill:forwards holds the end value: ' + getComputedStyle(runner).left);
-
-// The `finished` promise is the other delivery path and must also have settled.
-await Promise.resolve(); flush(); advanceTime(16); flush();
-await Promise.resolve(); flush();
-assert(animState.finishedResolved === resolvedBefore + 1,
-    `the finished promise resolved exactly once, got ${animState.finishedResolved - resolvedBefore}`);
-
-// ── reverse() on a finished animation runs it back from the end ────────────
-
-transportReverse();
-assert(anim.playbackRate === -1, 'reverse() flipped playbackRate, got ' + anim.playbackRate);
-advanceTime(1000);
-assert(anim.currentTime < TRANSPORT_MS - 500,
-    'reverse() from the end runs backwards: ' + anim.currentTime);
-assert(anim.playState === 'running', 'and it is running again, got ' + anim.playState);
-
-// ── getAnimations(): count, identity, and what cancel() removes ────────────
-
-{
-    // 1 transport + 5 ladder entries, all live.
-    const all = document.getAnimations();
-    assert(all.length === 1 + LADDER_RATES.length,
-        `document.getAnimations() has transport + ${LADDER_RATES.length} ladder = ` +
-        `${1 + LADDER_RATES.length}, got ${all.length}`);
-    assert(all.indexOf(anim) >= 0,
-        'getAnimations() is identity-preserving — the exact object animate() returned');
-
-    const onRunner = runner.getAnimations();
-    assert(onRunner.length === 1, 'the runner element has exactly 1 animation, got ' + onRunner.length);
-    assert(onRunner[0] === anim, 'and it is the same object');
-
-    const snap = registrySnapshot();
-    assert(snap.filter((r) => r.isTransport).length === 1,
-        'the app panel finds exactly one transport row by identity');
-}
-
-// A second animation on the same element must ADD to the count.
-{
-    const extra = runner.animate([{ opacity: 1 }, { opacity: 0.2 }],
-        { duration: 2000, fill: 'forwards', id: 'pl-extra' });
-    flush();
-    assert(runner.getAnimations().length === 2,
-        'a second animate() on the element adds an entry, got ' + runner.getAnimations().length);
-    assert(document.getAnimations().length === 2 + LADDER_RATES.length,
-        'and the document registry grew too, got ' + document.getAnimations().length);
-
-    // Last-created wins per property (bro's documented composite simplification).
-    advanceTime(1000);
-    const op = Number(getComputedStyle(runner).opacity);
-    assert(near(op, 0.6, 0.05), 'the later animation drives opacity to ~0.6, got ' + op);
-
-    // cancel() removes it from the registry immediately — no forwards fill can
-    // keep a cancelled animation listed, because cancel drops all effect output.
-    extra.cancel();
-    flush();
-    assert(extra.playState === 'idle', 'cancel() → idle, got ' + extra.playState);
-    assert(extra.currentTime === null, 'a cancelled animation has null currentTime, got ' + extra.currentTime);
-    assert(runner.getAnimations().length === 1,
-        'cancel() removed it from the element registry, got ' + runner.getAnimations().length);
-    assert(runner.getAnimations()[0] === anim, 'leaving the transport behind');
-    assert(document.getAnimations().length === 1 + LADDER_RATES.length,
-        'and from the document registry, got ' + document.getAnimations().length);
-
-    // Effect output is gone: opacity is back to its base value.
-    assert(near(Number(getComputedStyle(runner).opacity), 1, 1e-3),
-        'cancel() dropped the effect — opacity back to base, got ' + getComputedStyle(runner).opacity);
-}
-
-// ── cancel() rejects `finished` with an AbortError ─────────────────────────
-
-{
-    const victim = runner.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1000 });
-    const p = victim.finished;
-    let rejection = null;
-    p.catch((e) => { rejection = e; });
-    victim.cancel();
-    flush();
-    await Promise.resolve(); flush(); advanceTime(16); flush();
-    await Promise.resolve(); flush();
-    assert(rejection !== null, 'cancel() rejected the finished promise');
-    assert(rejection.name === 'AbortError',
-        'and rejected with an AbortError, got ' + (rejection && rejection.name));
-    assert(victim.finished !== p, 'cancel() installed a FRESH pending finished promise');
-}
-
-// ── the rate ladder fans out in exact ratio ────────────────────────────────
-//
-// Five animations started in the same frame at 0.25/0.5/1/2/4. After the same
-// wall time their currentTimes must be exactly proportional to their rates.
-// Two animations could agree by luck; five in strict ratio cannot.
-
-ladderRestart();
-flush();
-advanceTime(1000);
-
-{
-    const times = animState.ladder.map((e) => e.anim.currentTime);
-    const rates = animState.ladder.map((e) => e.rate);
-    assert(times.every((t) => t !== null), 'every ladder animation has a time');
-
-    // Normalise against the 1x entry (index 2) so the assertion is about the
-    // RATIO, immune to how much wall time actually elapsed.
-    const base = times[rates.indexOf(1)];
-    assert(base > 500, 'the 1x ladder entry actually advanced: ' + base);
-    for (let i = 0; i < rates.length; i++) {
-        const ratio = times[i] / base;
-        assert(near(ratio, rates[i], 0.12),
-            `ladder ${rates[i]}× ran at ratio ${ratio.toFixed(3)} of 1×, expected ${rates[i]}`);
-    }
-    // ...and strictly ordered, which quantisation could not fake across five.
-    for (let i = 1; i < times.length; i++) {
-        assert(times[i] > times[i - 1],
-            `ladder times increase with rate: ${times[i - 1]} < ${times[i]}`);
-    }
-    // Infinite iterations: finish() must throw InvalidStateError.
-    let threw = null;
-    try { animState.ladder[0].anim.finish(); } catch (e) { threw = e; }
-    assert(threw !== null, 'finish() on an infinite animation throws');
-    assert(threw.name === 'InvalidStateError',
-        'and it is an InvalidStateError, got ' + threw.name);
-}
-
-console.log('  ✓ Web Animations');
-
-// =============================================================================
-// 2. matchMedia / MediaQueryList / @media
-// =============================================================================
+clickOn('#tabs [data-tab="media"]');
 
 // ── matchMedia and the cascade agree, query by query ───────────────────────
 //
@@ -392,7 +108,7 @@ assert(matchMedia('complete garbage').media === 'complete garbage',
 
 // ── listener counts per registration kind, after a known number of flips ───
 //
-// The panel's six listeners all watch (min-width: 900px). Driving the viewport
+// The tab's six listeners all watch (min-width: 900px). Driving the viewport
 // across that boundary N times must fire each one a predictable number of
 // times, and the numbers differ per kind — which is the whole experiment.
 
@@ -529,7 +245,7 @@ assert(mqState.legacyFires > 0, 'the legacy listener is still attached');
         'and the right media string, got ' + lastSchemeEv.media);
 
     // The whole page moved, not just a probe: the light-mode override in
-    // style.css sets --bg, so body's computed background differs per scheme.
+    // style.css sets the kit's colours, so body's computed background differs.
     const darkBg = getComputedStyle(document.body).backgroundColor;
     setScheme('light');
     flush(); advanceTime(16); flush();
@@ -557,8 +273,10 @@ flush();
 console.log('  ✓ matchMedia / @media');
 
 // =============================================================================
-// 3. CSS border-image
+// 2. CSS border-image
 // =============================================================================
+
+clickOn('#tabs [data-tab="border-image"]');
 
 // ── the shorthand expands into all five longhands ──────────────────────────
 
@@ -638,14 +356,25 @@ assert(biState.expansions >= 10,
 
 // ── the PAINTER: nine known pixels, nine known slices ──────────────────────
 //
-// #biProbe is a 200x120 box at (400,400) with 24px borders and
-// `border-image: url(nine.png) 16 fill / 24px / 0 stretch`. The fixture's nine
-// 16x16 regions are nine distinct flat colours, so each of these reads names
-// exactly which slice the painter placed at that coordinate. This is the only
-// assertion in the file that tests the RENDERER rather than the cascade.
-//
-// Coordinates are contracted with style.css — see the comment on #biProbe.
+// The probe is a 200x120 box at (400,400) with 24px borders and
+// `border-image: url(nine.png) 16 fill / 24px / 0 stretch`, fixed above the
+// page. The fixture's nine 16x16 regions are nine distinct flat colours, so
+// each read names exactly which slice the painter placed at that coordinate.
+// This is the only assertion in the file that tests the RENDERER rather than
+// the cascade. Contracted points:
+//   corners   tl(410,410) tr(590,410) bl(410,506) br(590,506)
+//   edges     tc(500,410) bc(500,506) ml(410,460) mr(590,460)
+//   middle    mc(500,460)           (only painted because of `fill`)
 
+const probe = document.createElement('div');
+probe.id = 'biProbe';
+probe.style.cssText = 'position: fixed; left: 400px; top: 400px; width: 200px; height: 120px; ' +
+    'z-index: 9999; border: 24px solid transparent; background: transparent; ' +
+    'border-image: url(/app/assets/nine.png) 16 fill / 24px / 0 stretch;';
+document.body.appendChild(probe);
+advanceTime(64);
+flush();
+waitForImages();
 advanceTime(64);
 flush();
 
@@ -659,7 +388,7 @@ const REGION = {
 // getBoundingClientRect with the page unscrolled, so the probe's contracted
 // coordinates are read directly. Confirm the contract before relying on it.
 {
-    const r = document.getElementById('biProbe').getBoundingClientRect();
+    const r = probe.getBoundingClientRect();
     assert(r.left === 400 && r.top === 400 && r.width === 200 && r.height === 120,
         `the probe sits at its contracted rect, got ${r.left},${r.top} ${r.width}x${r.height}`);
 }
@@ -698,11 +427,15 @@ assertPixel(500, 460, 'mc', 'middle region (only painted because of `fill`)');
         'the four corners painted four DIFFERENT slices: ' + keys.join(' | '));
 }
 
+probe.remove();
+flush();
 console.log('  ✓ CSS border-image');
 
 // =============================================================================
-// 4. CompressionStream / DecompressionStream
+// 3. CompressionStream / DecompressionStream
 // =============================================================================
+
+clickOn('#tabs [data-tab="compression"]');
 
 assert(typeof CompressionStream === 'function', 'CompressionStream is a constructor');
 assert(typeof DecompressionStream === 'function', 'DecompressionStream is a constructor');
@@ -832,7 +565,7 @@ for (const format of FORMATS) {
     assert(threw !== null, 'gzip bytes fed to a deflate-raw decoder must error');
 }
 
-// ── the error surface, driven through the app's own prober ─────────────────
+// ── the error surface, driven through the tab's own prober ─────────────────
 
 {
     const results = await probeErrors();
@@ -847,7 +580,7 @@ for (const format of FORMATS) {
     }
 }
 
-// ── the app's bench and storage demo, end to end ───────────────────────────
+// ── the tab's bench and storage demo, end to end ───────────────────────────
 
 {
     const runs = await runBench();
@@ -867,7 +600,7 @@ for (const format of FORMATS) {
     assert(s.packedBytes < s.rawBytes,
         `gzip shrank the note: ${s.packedBytes} < ${s.rawBytes}`);
     // base64 gives back a third of what gzip saved — worth asserting so the
-    // panel's claim about it is verified rather than asserted in prose.
+    // tab's claim about it is verified rather than asserted in prose.
     assert(s.storedChars > s.packedBytes,
         `base64 inflates the stored form: ${s.storedChars} > ${s.packedBytes}`);
     assert(s.storedChars < s.rawBytes,
@@ -879,26 +612,11 @@ for (const format of FORMATS) {
 console.log('  ✓ Compression Streams');
 
 // =============================================================================
-// 5. The UI: buttons and readouts drive and reflect the same state
+// 4. The UI: readouts reflect the same state
 // =============================================================================
 
 {
-    clickOn('#animPause');
-    frames(2);
-    assert(anim.playState === 'paused', '#animPause paused the transport, got ' + anim.playState);
-    assert(readText('#animPlayState') === 'paused', 'playState readout: ' + readText('#animPlayState'));
-
-    setValue('#animRateSelect', '2');
-    frames(2);
-    assert(anim.playbackRate === 2, '#animRateSelect set playbackRate 2, got ' + anim.playbackRate);
-    assert(readText('#animRate') === '2', 'rate readout: ' + readText('#animRate'));
-
-    clickOn('#animFinish');
-    frames(2);
-    assert(anim.playState === 'finished', '#animFinish finished it, got ' + anim.playState);
-    assert(readText('#animComputedLeft') === '600px', 'measured left readout: ' + readText('#animComputedLeft'));
-    setPlaybackRate(1);
-
+    frames(6);
     assert(readText('#mqDisagree') === '0', 'disagreement counter reads 0');
     assert(readText('#mqAgree') === String(mqState.agreements), 'agreement counter matches state');
     assert(/×/.test(readText('#mqViewport')), 'viewport chip filled: ' + readText('#mqViewport'));
@@ -907,27 +625,20 @@ console.log('  ✓ Compression Streams');
         'one border-image card per sample');
     assert(document.querySelectorAll('#cmpTable .cmp-row').length >= 6, 'bench rows rendered under the header');
     assert(readText('#cmpAvailable') === 'available', 'compression availability readout');
-
-    frames(6);
-    assert(Number($('[data-stat="frames"]').textContent) > 0, 'status bar frame counter runs');
-    assert(readText('#status') === 'ready', 'status line: ' + readText('#status'));
-    shot('main');
+    shot('compression');
+    clickOn('#tabs [data-tab="border-image"]');
+    frames(2);
+    shot('border-image');
+    clickOn('#tabs [data-tab="media"]');
+    frames(2);
+    shot('media');
 }
 
-// =============================================================================
-// The app itself stayed alive throughout
-// =============================================================================
-
-advanceTime(200);
-flush();
-assert(stats.frames > 10, 'the rAF loop kept running, frames = ' + stats.frames);
 assert(mqState.disagreements === 0, 'no matchMedia/@media disagreement accumulated');
-assert(document.getAnimations().length >= LADDER_RATES.length,
-    'the ladder animations are still registered at teardown');
 
 localStorage.removeItem('pl.note');
 setScheme('system');
 resize(1600, 1000);
 flush();
 
-console.log('platform-lab smoke test: all assertions passed');
+console.log('dom-lab platform tabs: all assertions passed');

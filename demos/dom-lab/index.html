@@ -9,8 +9,10 @@
 <body class="k-app">
   <header class="k-header">
     <h1>DOM &amp; Web Standards Lab</h1>
-    <span class="k-sub">Custom Elements · Shadow DOM · Range &amp; Selection · MutationObserver · DOMParser · Web Animations</span>
+    <span class="k-sub">the web platform in bro, one tab per API, every claim measured</span>
     <div class="k-spacer"></div>
+    <span class="k-chip">viewport <b id="mqViewport">—</b></span>
+    <span class="k-chip">scheme <b id="mqDark">light</b></span>
     <span id="observerChip" class="k-chip on">observer: active</span>
   </header>
   <div class="k-tabs" id="tabs">
@@ -20,6 +22,9 @@
     <button data-tab="observer">MutationObserver</button>
     <button data-tab="parser">DOMParser</button>
     <button data-tab="web-animations">Web Animations</button>
+    <button data-tab="media">matchMedia &amp; @media</button>
+    <button data-tab="border-image">border-image</button>
+    <button data-tab="compression">Compression Streams</button>
   </div>
 
   <!-- Custom Elements -->
@@ -313,8 +318,8 @@
         <p class="k-note">CSS <code>@keyframes</code> animations are the same objects as
           <code>element.animate()</code> ones: the arena's CSS lane is a <code>CSSAnimation</code> in
           <code>getAnimations()</code>, and a running CSS transition is a <code>CSSTransition</code>.
-          <code>pending</code> is always false (play and pause apply at once),
-          so <code>updatePlaybackRate()</code> and setting <code>playbackRate</code> behave alike.</p>
+          Play, pause, seeks and setting <code>playbackRate</code> apply at once; <code>reverse()</code> and
+          <code>updatePlaybackRate()</code> leave the new rate <code>pending</code> until the next frame, as in Chromium.</p>
       </section>
 
       <section class="k-panel">
@@ -322,6 +327,177 @@
         <div id="events" class="k-log"></div>
       </section>
     </aside>
+  </div>
+
+  <!-- matchMedia & @media -->
+  <div class="k-body" data-pane="media">
+    <main class="k-main pad platform-pane">
+    <section class="k-panel" id="panelMedia">
+      <h2>matchMedia &amp; @media <span class="dim">one evaluator, two front ends</span></h2>
+      <p class="k-note">
+        <code>matchMedia()</code> and the cascade's <code>@media</code> blocks run the
+        <b>same</b> evaluator against the <b>same</b> MediaContext. The table checks that
+        claim: every query is evaluated through the JS binding and through a hidden probe
+        element that <code>style.css</code> styles from an identical <code>@media</code> rule.
+        Agreements <b id="mqAgree">0</b> · disagreements <b id="mqDisagree" class="err">0</b>.
+      </p>
+
+      <div class="k-row">
+        <button id="mqNarrow">resize 700 × 900</button>
+        <button id="mqWide">resize 1600 × 1000</button>
+        <span class="k-sep"></span>
+        <button id="mqSchemeLight">colorScheme: light</button>
+        <button id="mqSchemeDark">colorScheme: dark</button>
+        <button id="mqSchemeSystem">colorScheme: system</button>
+        <span class="k-chip">setting <b id="mqScheme">system</b></span>
+      </div>
+
+      <div class="mq-head"><span>query</span><span>matchMedia</span><span>@media</span><span></span></div>
+      <div id="mqTable" class="mq-table"></div>
+
+      <h3>Listener surface <span class="dim">six registrations, one query, independent counts</span></h3>
+      <p class="k-note">
+        All six watch <code>(min-width: 900px)</code>. After <i>k</i> flips the expected counts
+        are plain = <i>k</i>, once = 1, capture = <i>k</i>, legacy = <i>k</i>, onchange =
+        <i>k</i>, and signal = flips before abort. <code>plain</code> is registered <b>twice</b>
+        with the same function; per spec that counts once, so plain running at double the
+        capture rate would mean de-duplication is broken.
+      </p>
+      <div class="counters">
+        <div class="counter"><b id="mqPlainCount">0</b><span>plain</span></div>
+        <div class="counter"><b id="mqOnceCount">0</b><span>{once:true}</span></div>
+        <div class="counter"><b id="mqCaptureCount">0</b><span>{capture:true}</span></div>
+        <div class="counter"><b id="mqSignalCount">0</b><span>{signal}</span></div>
+        <div class="counter"><b id="mqLegacyCount">0</b><span>addListener</span></div>
+        <div class="counter"><b id="mqOnChangeCount">0</b><span>onchange</span></div>
+      </div>
+      <div class="k-row">
+        <button id="mqAbort">controller.abort()</button>
+        <button id="mqRemovePlain">removeEventListener(plain)</button>
+      </div>
+      <div class="dim">last event <span id="mqLastEvent" class="val">—</span></div>
+      <p class="k-note">
+        The change event is a MediaQueryListEvent-<b>shaped plain object</b>, not a real
+        <code>Event</code>: <code>{type, matches, media, target, currentTarget}</code> and
+        nothing else. A MediaQueryList is not a node, so there is no propagation path.
+      </p>
+
+      <h3>Event log</h3>
+      <pre id="mqLog" class="log"></pre>
+    </section>
+    </main>
+  </div>
+
+  <!-- border-image -->
+  <div class="k-body" data-pane="border-image">
+    <main class="k-main pad platform-pane">
+    <section class="k-panel" id="panelBorder">
+      <h2>CSS border-image <span class="dim">Backgrounds-3 §6 nine-slice</span></h2>
+      <p class="k-note">
+        Nine-slice borders have no JS API, so two seams make them verifiable. Every sample is
+        declared with the <b>shorthand</b>
+        (<code>source || slice [/ width]? [/ outset]? || repeat</code>, where token class
+        rather than position decides meaning) and its five longhands are read back from
+        <code>getComputedStyle()</code>. The fixture (<code>assets/nine.png</code>, from
+        <code>tools/make_frames.js</code>) is nine flat 16×16 blocks in nine colours, so a
+        painted box can be sampled with <code>getPixel()</code> to confirm <i>which</i>
+        slice the painter put <i>where</i>. Shorthands expanded: <b id="biExpansions">0</b>.
+      </p>
+
+      <div class="k-row">
+        <label class="k-field"><span>source</span>
+          <select id="biLiveSource">
+            <option value="nine.png">nine.png</option>
+            <option value="nine-striped.png">nine-striped.png</option>
+          </select>
+        </label>
+        <label class="k-field"><span>slice</span><input type="range" id="biLiveSlice" min="1" max="24" value="16"></label>
+        <label class="k-field"><span>width</span><input type="range" id="biLiveWidth" min="4" max="48" value="24"></label>
+        <label class="k-field"><span>outset</span><input type="range" id="biLiveOutset" min="0" max="20" value="0"></label>
+        <label class="k-field"><span>repeat</span>
+          <select id="biLiveRepeat">
+            <option>stretch</option><option>repeat</option>
+            <option>round</option><option>space</option>
+          </select>
+        </label>
+      </div>
+      <div class="bi-live">
+        <div id="biLiveBox"></div>
+        <code id="biLiveCss" class="bi-code"></code>
+      </div>
+
+      <div id="biGrid" class="bi-grid"></div>
+      <pre id="biLog" class="log"></pre>
+    </section>
+    </main>
+  </div>
+
+  <!-- Compression Streams -->
+  <div class="k-body" data-pane="compression">
+    <main class="k-main pad platform-pane">
+    <section class="k-panel" id="panelCompress">
+      <h2>Compression Streams <span class="dim">brokit, miniz-backed: <span id="cmpAvailable">?</span></span></h2>
+      <p class="k-note">
+        <code>CompressionStream</code> and <code>DecompressionStream</code> are transform
+        streams, not functions. The bench pipes data through with <code>pipeThrough</code>,
+        counts chunks in <b>both</b> directions, and includes a 256 KB incompressible payload
+        written in 4 KB pieces; a codec that buffered everything would emit one chunk and
+        still pass a naive round-trip.
+      </p>
+      <div class="k-row">
+        <button id="cmpRun">run bench</button>
+        <button id="cmpErrorsRun">probe error surface</button>
+        <button id="cmpStorageRun">compressed localStorage</button>
+      </div>
+
+      <div id="cmpTable" class="cmp-table">
+        <div class="cmp-row cmp-head">
+          <span>payload</span><span>format</span><span>in</span><span>out</span>
+          <span>ratio</span><span>chunks</span><span>round-trip</span>
+        </div>
+      </div>
+
+      <h3>Container bytes <span class="dim">what distinguishes the three formats on the wire</span></h3>
+      <p class="k-note">
+        All three formats round-trip against themselves even if they were secretly one codec,
+        so the bench checks the wire format too: <code>gzip</code> starts
+        <code>1f 8b 08</code> and ends with a little-endian uncompressed size;
+        <code>deflate</code> opens with a zlib CMF/FLG pair divisible by 31;
+        <code>deflate-raw</code> is neither.
+      </p>
+
+      <h3>Error surface</h3>
+      <p class="k-note">
+        A decoder that "recovers" from truncated input is worse than one that throws. Unknown
+        formats reject at construction; corrupt, truncated, cross-format and trailing-garbage
+        input errors the stream.
+      </p>
+      <pre id="cmpErrors" class="log"></pre>
+
+      <h3>Practical: compressed localStorage</h3>
+      <p class="k-note">
+        Storage holds strings, so persisting compressed bytes needs a base64 hop, the shape
+        of every real "compress before you persist" path (base64 gives back a third of what
+        gzip saved).
+      </p>
+      <div class="val" id="cmpStorage">—</div>
+
+      <h3>Bench log</h3>
+      <pre id="cmpLog" class="log"></pre>
+    </section>
+    </main>
+  </div>
+
+  <!-- Probes for the @media tab: each is styled by an @media rule in style.css
+       matching the JS query on the same row of QUERIES in mediaquery.js, and
+       reports through `order`, an integer nothing else in the app touches.
+       Outside every pane, so they are laid out whichever tab is showing. -->
+  <div id="mqProbes" aria-hidden="true">
+    <i id="mqProbeWide"></i><i id="mqProbeNarrow"></i>
+    <i id="mqProbeLandscape"></i><i id="mqProbePortrait"></i>
+    <i id="mqProbeRange"></i><i id="mqProbeGt"></i>
+    <i id="mqProbeScreen"></i><i id="mqProbePrint"></i>
+    <i id="mqProbeDark"></i>
   </div>
 
   <footer class="k-statusbar">

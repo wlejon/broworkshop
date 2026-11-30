@@ -320,7 +320,7 @@ export async function loadCompressed(key) {
 }
 
 export async function demoStorage() {
-    const text = 'platform-lab persisted note: ' + 'lorem ipsum dolor sit amet '.repeat(200);
+    const text = 'dom-lab persisted note: ' + 'lorem ipsum dolor sit amet '.repeat(200);
     const stats = await saveCompressed('pl.note', text);
     const back = await loadCompressed('pl.note');
     const ok = back === text;
