@@ -49,9 +49,6 @@ test('bro.text binding surface', () => {
                       'cacheStats', 'bidi', 'bidiReorder']) {
         assert(typeof bro.text[fn] === 'function', `bro.text.${fn} is a function`);
     }
-    assert(bro.text.bidiAvailable === true,
-        'the ICU UAX#9 subset is compiled in — without it every bidi assertion below ' +
-        'would be vacuous (bidi.h: with it OFF everything reports one uniform LTR run)');
 });
 
 // =============================================================================

@@ -20,11 +20,11 @@
 //               Width is not a function of character count in any sense.
 //   CJK / HANGUL full-width advances and font fallback out of a Latin family.
 //
-// FONT COVERAGE IS PART OF THE TEST. There is no font-enumeration API in bro,
-// so "does this machine have a face for Devanagari?" is answered by measuring:
-// a run that fell back to .notdef boxes has a very different signature from a
-// run that shaped. The report says which scripts genuinely rendered rather
-// than skipping the ones that did not — a missing font is a finding.
+// FONT COVERAGE IS PART OF THE TEST. "Does this machine have a face for
+// Devanagari?" is answered by the shaper: bro.text.shape counts the glyphs no
+// face had after fallback (.notdef). The report says which scripts genuinely
+// rendered rather than skipping the ones that did not — a missing font is a
+// finding.
 
 import { utf8Length, codePoints } from '/lib/kit/text.js';
 import { h } from '/lib/kit/dom.js';
@@ -87,29 +87,17 @@ export const scriptState = {
 // ── Font coverage ───────────────────────────────────────────────────────────
 
 /**
- * Did this string actually get glyphs, or did it get .notdef boxes?
- *
- * bro.text.shape() does not expose glyph IDs (deliberately — shaped_run.h says
- * they must not escape bro::render), so ".notdef" is not directly observable.
- * What IS observable is the signature of a tofu run: every cluster gets the
- * SAME advance, because .notdef is one glyph with one width. Real text in any
- * proportional script has varying advances.
- *
- * That heuristic has one honest false positive — a monospaced or uniformly
- * full-width script such as Han — so the check also compares against the width
- * the engine gives a code point from a plane it certainly has no font for
- * (U+E000, a Private Use Area character). If the sample's advances match the
- * PUA advance, it is tofu.
+ * Did this string actually get glyphs, or did it get .notdef boxes? The
+ * shaper counts the glyphs no face had after fallback (`missingGlyphs`); any
+ * of them is tofu on this machine.
  */
 export function coverageOf(text, family, size) {
     const opts = { family: family || 'Arial', size: size || 40 };
     const r = shape(text, opts);
     const advances = r.clusters.map((c) => c.advance).filter((a) => a > 0);
     const distinct = new Set(advances.map((a) => Math.round(a * 64)));
-    // The engine's own "I have nothing for this" width, measured not assumed.
-    const tofuWidth = widthOf('', opts);
-    const looksTofu = advances.length > 0 &&
-        advances.every((a) => Math.abs(a - tofuWidth) < 0.01);
+    // A width cannot stand in for tofu: a Private Use Area character ('') finds a
+    // full-width face on Windows, the same advance a Han glyph has.
     return {
         text, family: opts.family,
         clusters: r.clusters.length,
@@ -118,9 +106,8 @@ export function coverageOf(text, family, size) {
         bytes: utf8Length(text),
         width: r.width,
         distinctAdvances: distinct.size,
-        tofuWidth,
-        rendered: !looksTofu && r.glyphCount > 0,
-        looksTofu,
+        missing: r.missingGlyphs,
+        rendered: r.glyphCount > 0 && r.missingGlyphs === 0,
     };
 }
 

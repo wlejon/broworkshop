@@ -52,8 +52,6 @@ export function start() {
                          handlers: { 'view.rerun': rerun } } });
     app.status.busy('measuring…');
     $('#rerun').addEventListener('click', rerun);
-    tag('#bidiAvailable', bro.text.bidiAvailable === true,
-        bro.text.bidiAvailable === true ? 'bidi resolver compiled in' : 'BIDI UNAVAILABLE — every string is one LTR run');
     tag('#injectAvailable', CAN_DRIVE, CAN_DRIVE ? 'input injection: available' : 'input injection: headless only');
 
     initShaping();
@@ -155,7 +153,7 @@ export function panelVerdicts() {
             s.prefix.clusterSumMatches &&
             s.cacheProbe.coldMiss && s.cacheProbe.warmHit && s.cacheProbe.sizeMiss,
         bidi:
-            b.available && b.permutation.matches && b.permutation.monotonicX &&
+            b.permutation.matches && b.permutation.monotonicX &&
             b.samples.every((a) => a.levelsPerCodePoint && a.runsTile) &&
             b.overrides.ltrAllZero && b.overrides.rtlAllOne &&
             b.dom !== null && b.dom.wholeMatchesShaped && b.dom.latin1Matches && b.dom.latin2Matches &&

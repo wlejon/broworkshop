@@ -37,7 +37,6 @@ export const SAMPLES = [
 const ARIAL32 = { family: 'Arial', size: 32 };
 
 export const bidiState = {
-    available: false,
     samples: [],
     permutation: null,
     carets: [],
@@ -340,7 +339,6 @@ export function rtlRangeProbe() {
 let ui = null;
 
 export function initBidi() {
-    bidiState.available = bro.text.bidiAvailable === true;
     const $ = (id) => document.getElementById(id);
     const samples = SAMPLES.map((s) => {
         const bar = h('div.bidi-bar'), runs = h('div.bidi-runs');
