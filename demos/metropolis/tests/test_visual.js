@@ -294,12 +294,18 @@ if (want('cars')) {
   const yawC = Math.atan2(qx - px, qz - pz), cy = Math.cos(yawC), sy = Math.sin(yawC);
   const row = new Float32Array([cy, 0, -sy, px, 0, 1, 0, py, sy, 0, cy, pz, 0.55, 0.08, 0.06, 1]);
   const box = [[px - 3, py, pz - 3], [px + 3, py + 2, pz + 3], [px - 3, py + 2, pz + 3], [px + 3, py, pz - 3]];
-  // A side from which both switch distances see the car (not across a tower).
+  // A side from which both switch distances see the car (not across a tower):
+  // low first, then steeper where every low line crosses a building.
   let side = null;
-  for (let az = 0; az < 360 && !side; az += 5) {
-    const a = az * Math.PI / 180, dd = [Math.cos(a) * 0.99, 0.12, Math.sin(a) * 0.99];
-    if ([120, 300].every((d) => { const e = [px + dd[0] * d, py + dd[1] * d, pz + dd[2] * d]; return e[1] > g(e[0], e[2]) + 2 && !blocked(e, [px, py + 0.7, pz]); })) side = dd;
+  for (const up of [0.12, 0.25, 0.4, 0.6]) {
+    const h = Math.sqrt(1 - up * up);
+    for (let az = 0; az < 360 && !side; az += 5) {
+      const a = az * Math.PI / 180, dd = [Math.cos(a) * h, up, Math.sin(a) * h];
+      if ([120, 300].every((d) => { const e = [px + dd[0] * d, py + dd[1] * d, pz + dd[2] * d]; return e[1] > g(e[0], e[2]) + 2 && !blocked(e, [px, py + 0.7, pz]); })) side = dd;
+    }
+    if (side) break;
   }
+  if (!side) throw new Error(`cars: no clear line to the car at (${px.toFixed(0)}, ${pz.toFixed(0)}) from 120 m and 300 m`);
   for (const tm of ['day', 'night']) {
     m.setTimeMode(tm);
     for (const [name, lv] of Object.entries(byType)) {
