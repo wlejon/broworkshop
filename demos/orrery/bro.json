@@ -1,6 +1,6 @@
 {
     "app": ".",
-    "title": "Aurelia — Brass Armillary Orrery",
+    "title": "Orrery",
     "width": 1600,
     "height": 960,
     "lib": "../../lib"

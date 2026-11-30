@@ -5,7 +5,7 @@ import { skyEnvironment } from '/lib/kit/sky.js';
 export const VIEW_PRESETS = {
   valley: { target: [-0.25, 0.95, 0.15], dist: 11.4, fov: 42, yaw: 0.46, pitch: -0.44 },
   wheel:  { target: [-0.45, 0.88, -0.85], dist: 4.0, fov: 40, yaw: 0.58, pitch: -0.24 },
-  gears:  { target: [0.78, 0.78, -0.58], dist: 2.35, fov: 40, yaw: -0.78, pitch: -0.22 },
+  gears:  { target: [0.78, 0.78, -0.58], dist: 2.8, fov: 40, yaw: 0.35, pitch: -0.3 },
   pond:   { target: [-0.95, 0.10, 2.35], dist: 5.4, fov: 42, yaw: 0.40, pitch: -0.50 },
   bridge: { target: [-0.45, 0.55, 0.88], dist: 4.5, fov: 42, yaw: 0.35, pitch: -0.28 },
 };

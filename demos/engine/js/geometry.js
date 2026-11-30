@@ -336,7 +336,8 @@ export function createSpokedFlywheel(outerR = 1.36, rimRadial = 0.19, depthZ = 0
     const a = (i / 32) * Math.PI * 2;
     hubPts.push([Math.cos(a) * hubR, Math.sin(a) * hubR]);
   }
-  appendExtrudedRingStrip(pos, norm, uv, idx, hubPts, 0.098, -hz * 1.15, hz * 1.15);
+  // The bore stays inside the hub however small the wheel.
+  appendExtrudedRingStrip(pos, norm, uv, idx, hubPts, Math.min(0.098, hubR * 0.42), -hz * 1.15, hz * 1.15);
 
   // Tapered spokes connecting hub to inner rim
   for (let s = 0; s < spokes; ++s) {
@@ -487,7 +488,8 @@ export function createBearingCap(w = 0.38, centerY = 1.48, topY = 1.66, depthZ =
     const ox1 = Math.max(-hw, Math.min(hw, Math.cos(a1) * hw * 1.05));
     const oy0 = Math.min(topY, centerY + Math.sin(a0) * capOutR + 0.015);
     const oy1 = Math.min(topY, centerY + Math.sin(a1) * capOutR + 0.015);
-    appendExtrudedPoly(pos, norm, uv, idx, [[ix0, iy0], [ix1, iy1], [ox1, oy1], [ox0, oy0]], -hz, hz);
+    // Counter-clockwise (appendExtrudedPoly's winding): along the outer arc, back along the bore.
+    appendExtrudedPoly(pos, norm, uv, idx, [[ox0, oy0], [ox1, oy1], [ix1, iy1], [ix0, iy0]], -hz, hz);
   }
   return buildMesh(pos, norm, uv, idx);
 }
