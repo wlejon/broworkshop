@@ -9,7 +9,7 @@ Start from [`templates/kit-app/`](../../templates/kit-app/) (copy the folder),
 or [`templates/worker-sim/`](../../templates/worker-sim/) when the work runs
 on a worker thread (the same layout plus a `worker-rpc.js` worker streaming
 transferred buffers).
-Ported examples: `demos/kws-lab` and `demos/lm-playground` (ML labs),
+Ported examples: `demos/stt-lab` and `demos/lm-playground` (ML labs),
 `demos/spatial-hash` (canvas demo), `demos/lighting-demo` (3D viewport),
 `tools/shader-lab` (tool).
 
@@ -378,7 +378,7 @@ returns a small handle (see the doc comment on each export for opts):
   `playing()` the button follows playback that ends or starts elsewhere.
 - `mixerStrips(host, rows, { onMute, onSolo, level })` -> `update()`,
   `paint(key, state)`: per-bus M/S + meter rows (`.k-strip`).
-Used by demos/listen-lab, mic-chunks, scene-audio and spatial-audio, and
+Used by demos/listen-lab, input-lab, scene-audio and spatial-audio, and
 tools/synth (meters, scopes, oscilloscope, transport).
 
 **worker-rpc.js** — `workerClient(url)` wraps `new Worker(url, { type:

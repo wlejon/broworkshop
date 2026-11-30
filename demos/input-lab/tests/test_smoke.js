@@ -39,7 +39,7 @@ flush();
 test('page booted on the kit', () => {
     check(document.body.classList.contains('k-app'), 'body.k-app');
     eq($('status').textContent, 'ready', 'status');
-    eq(document.querySelectorAll('.k-deck > .k-panel').length, 6, 'six panels');
+    eq(document.querySelectorAll('.k-deck > .k-panel').length, 7, 'seven panels');
 });
 
 // ── gamepad ─────────────────────────────────────────────────────────────────

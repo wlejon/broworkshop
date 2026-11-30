@@ -22,7 +22,7 @@ The helm desktop's core apps, the terminal among them, live in
 
 ```bash
 scripts/validate.sh                  # boot-smoke every app + run every test (no ML)
-scripts/validate.sh --ml demos/kws-lab
+scripts/validate.sh --ml demos/stt-lab
 scripts/validate.sh --help
 ```
 
@@ -36,7 +36,7 @@ regression stands out from a pre-existing failure. See [CLAUDE.md](CLAUDE.md).
 | tools, demos, labs, ai apps | [`lib/kit/`](lib/kit/README.md) | [`templates/kit-app/`](templates/kit-app/) |
 | games | [`lib/arcade/`](lib/arcade/README.md) | [`games/arcade-template/`](games/arcade-template/) |
 
-Kit references: `demos/kws-lab`, `demos/lm-playground`, `demos/spatial-hash`,
+Kit references: `demos/stt-lab`, `demos/lm-playground`, `demos/spatial-hash`,
 `demos/lighting-demo`, `tools/shader-lab`. Arcade references: `games/snake`,
 `games/breakout`, `games/tumble` (3D).
 

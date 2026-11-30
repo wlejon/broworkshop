@@ -2,7 +2,7 @@
 #
 #   <glob> <tag> [tag ...]
 #
-# <glob> matches an app directory (demos/kws-lab) or a test script path
+# <glob> matches an app directory (demos/stt-lab) or a test script path
 # (tools/node-forge/tests/test_kokoro_node.js); a script inherits its app's
 # tags and adds its own. Later lines win for timeout=.
 #
@@ -31,7 +31,6 @@ demos/diar-lab          ml
 demos/diffusion-lab     ml
 demos/kokoro-lab        ml
 demos/krea2-lab         ml
-demos/kws-lab           ml
 demos/listen-lab        ml
 demos/lm-playground     ml
 demos/omnivoice-lab     ml

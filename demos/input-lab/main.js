@@ -13,6 +13,7 @@
 //                the raw pointer/touch stream beside its compat mouse events
 //   gestures.js  a map driven by gesturestart / change / end
 //   ime.js       composition: preedit, derived range, commit, cancel-restores
+//   mic.js       the bro.mic chunk tap: fixed-cadence chunks, AGC, a peak scope
 //
 // The frame loop is one place: poll the gamepads once, then every panel reads
 // that same snapshot. This file is the thin boot; tests import the modules.
@@ -24,6 +25,7 @@ import { initShip, tickShip, drawShip, updateShipReadout } from "/app/ship.js";
 import { initPointerPanel, tickPointerPanel } from "/app/touch.js";
 import { initGesturePanel, tickGesturePanel } from "/app/gestures.js";
 import { initImePanel } from "/app/ime.js";
+import { initMicPanel, tickMicPanel } from "/app/mic.js";
 
 const app = boot({});
 
@@ -33,6 +35,7 @@ initShip();
 initPointerPanel();
 initGesturePanel();
 initImePanel();
+initMicPanel(app.status);
 
 // Fixed-step ship: the same stick deflection must travel the same distance
 // whatever the frame rate, or the analog comparison is muddied.
@@ -48,6 +51,7 @@ function frame() {
     tickActionPanel();
     tickPointerPanel();
     tickGesturePanel();
+    tickMicPanel();
     step(dt, tickShip);
     drawShip();
     updateShipReadout();

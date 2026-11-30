@@ -64,7 +64,7 @@ as far as bro can tell: it runs with `--grant files` on its command line (a
 
 - **Tools, demos, labs, ai apps:** build on `lib/kit/`. Read
   [`lib/kit/README.md`](lib/kit/README.md) and copy `templates/kit-app/`.
-  Ported references: `demos/kws-lab`, `demos/lm-playground`,
+  Ported references: `demos/stt-lab`, `demos/lm-playground`,
   `demos/spatial-hash`, `demos/lighting-demo`, `tools/shader-lab`.
 - **Games:** `lib/arcade/` ([README](lib/arcade/README.md)); copy
   `games/arcade-template/`, implement `game.js`, `main.js` is `boot(game)`.
@@ -84,12 +84,12 @@ Engine: the most recently built `../bro/build*/Release/bro-headless.exe`
 (Windows) or `../bro/build*/bro-headless` (macOS/Linux); override with
 `BRO_HEADLESS`. validate.sh runs on macOS's bash 3.2 and without GNU
 `timeout` (perl fallback). Windowed:
-`../bro/build/Release/bro.exe demos/kws-lab`.
+`../bro/build/Release/bro.exe demos/dom-lab`.
 
 ```bash
 scripts/validate.sh                      # smoke every app + run every test (no ML)
-scripts/validate.sh demos/kws-lab        # one app (globs work: 'demos/*-lab')
-scripts/validate.sh --ml demos/kws-lab   # include ML targets (weights + GPU)
+scripts/validate.sh demos/dom-lab        # one app (globs work: 'demos/*-lab')
+scripts/validate.sh --ml demos/stt-lab   # include ML targets (weights + GPU)
 scripts/validate.sh --smoke --shots      # boot only, save tests/out/shots/*.png
 scripts/validate.sh --list               # what would run, with tags
 ```

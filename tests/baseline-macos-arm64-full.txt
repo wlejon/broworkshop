@@ -56,7 +56,8 @@ PASS smoke demos/image-kernels
 PASS test demos/image-kernels/tests/test_kernels.js 
 PASS test demos/image-kernels/tests/test_main.js 
 PASS smoke demos/input-lab 
-PASS test demos/input-lab/tests/test_smoke.js 
+PASS test demos/input-lab/tests/test_mic.js
+PASS test demos/input-lab/tests/test_smoke.js
 PASS smoke demos/instanced-crowd 
 PASS test demos/instanced-crowd/tests/test_crowd.js 
 PASS smoke demos/kokoro-lab 
@@ -85,8 +86,6 @@ PASS test demos/krea2-lab/tests/test_walk_face.js
 PASS test demos/krea2-lab/tests/test_walk_rig.js 
 PASS test demos/krea2-lab/tests/test_walk_run.js 
 PASS test demos/krea2-lab/tests/test_walk.js 
-PASS smoke demos/kws-lab 
-PASS test demos/kws-lab/tests/test_main.js 
 PASS smoke demos/lighting-demo 
 PASS test demos/lighting-demo/tests/test_smoke.js 
 PASS smoke demos/listen-lab 
@@ -94,8 +93,6 @@ PASS test demos/listen-lab/tests/test_main.js
 PASS smoke demos/lm-playground 
 FAIL test demos/lm-playground/tests/test_main.js rc=1: evalScriptFileJit: uncaught Error: timed out waiting for model loaded (status: loading qwen35…) (600000 ms)
 PASS test demos/lm-playground/tests/test_translate.js
-PASS smoke demos/mic-chunks 
-PASS test demos/mic-chunks/tests/test_main.js 
 PASS smoke demos/nav-carving 
 PASS test demos/nav-carving/tests/test_agents.js 
 PASS test demos/nav-carving/tests/test_nav.js 

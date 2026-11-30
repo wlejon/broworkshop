@@ -1,15 +1,16 @@
-// Mic Chunks headless test: the tap slices fed audio into exactly one chunk
-// per 160 samples at 16 kHz, each chunk's peak reaches the scope, the stats
-// readouts follow bro.mic.stats(), and Stop / AGC toggles reopen the tap.
-// Run: scripts/validate.sh demos/mic-chunks
+// Input Lab, microphone panel: the tap stays closed at boot; opened without a
+// device it slices fed audio into exactly one chunk per 160 samples at 16 kHz,
+// each chunk's peak reaches the scope, the stats readouts follow
+// bro.mic.stats(), and Stop / AGC toggles reopen the tap.
+// Run: scripts/validate.sh demos/input-lab
 import { check, eq, near, frames, clickOn, setValue, text, test, done, shot } from "/lib/kit/test.js";
 import { signal } from "/lib/kit/audio.js";
-import { mic, CHUNK_FRAMES, TARGET_RATE } from "/app/lab.js";
+import { mic, CHUNK_FRAMES, TARGET_RATE } from "/app/mic.js";
 
 frames(5);
-check(mic.running, 'the tap autostarts on boot');
+test('the tap is closed at boot', () => check(!mic.running && !bro.mic.isActive() && text('#micToggle') === 'Start'));
 
-// Reopen without a device and feed one second of a 0.5-amplitude tone.
+// Open without a device and feed one second of a 0.5-amplitude tone.
 mic.start({ live: false });
 const er = bro.mic.engineRate();
 bro.mic.feed(signal.tone(1.0, 440, 0.5, er), er);
@@ -27,16 +28,17 @@ test('stats readouts follow bro.mic.stats()', () => {
     check(+text('#rollingPeak') > 0.3, 'rolling peak ' + text('#rollingPeak'));
     eq(text('#dropped'), '0');
 });
+document.getElementById('panelMic').scrollIntoView();
 shot('fed');
 
 test('AGC toggle reopens the tap', () => {
-    setValue('#agc', true);
+    setValue('#micAgc', true);
     check(mic.running && bro.mic.isActive(), 'running after AGC change');
     eq(mic.chunks, 0, 'fresh tap');
 });
 test('Stop closes the tap', () => {
-    clickOn('#toggle');
+    clickOn('#micToggle');
     check(!mic.running && !bro.mic.isActive(), 'stopped');
-    eq(text('#toggle'), 'Start');
+    eq(text('#micToggle'), 'Start');
 });
-done('mic-chunks');
+done('input-lab mic');

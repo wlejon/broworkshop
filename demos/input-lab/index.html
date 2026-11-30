@@ -9,7 +9,7 @@
 <body class="k-app">
   <header class="k-header">
     <h1>Input Lab</h1>
-    <span class="k-sub">gamepad · action bindings · analog strength · pointers &amp; multi-touch · gestures · IME</span>
+    <span class="k-sub">gamepad · action bindings · analog strength · pointers &amp; multi-touch · gestures · IME · microphone</span>
     <span id="padSummary" class="k-chip">no pad</span>
   </header>
 
@@ -148,6 +148,25 @@ gamepadAxis(0, "leftx", 0.5);</pre>
         <p class="k-note warn">A cancel is <b>not</b> a commit of <code>""</code>: it restores the value and
           selection from before <code>compositionstart</code> and leaves no undo entry. A field that already held
           text keeps it.</p>
+      </section>
+
+      <!-- Microphone -->
+      <section class="k-panel" id="panelMic">
+        <h2>Microphone <span class="dim">bro.mic: fixed-size frames (chunkFrames) from broaudio's mic tap</span></h2>
+        <p class="k-note">broaudio resamples, applies AGC and slices the mic into fixed chunks: one
+          <code>onChunk</code> per chunk, at a steady cadence. Each chunk's peak is one scope column.</p>
+        <div class="k-row">
+          <button class="small" id="micToggle">Start</button>
+          <label class="k-field"><input type="checkbox" id="micAgc"> AGC</label>
+          <span class="dim" id="micCfg"></span>
+        </div>
+        <canvas id="micScope" style="width: 560px; height: 180px"></canvas>
+        <div id="micStats" class="k-stats">
+          <span>chunks <b id="chunkCount">0</b></span>
+          <span>frames/chunk <b id="chunkFrames">—</b></span>
+          <span>rolling peak <b id="rollingPeak">0.000</b></span>
+          <span>dropped <b id="dropped">0</b></span>
+        </div>
       </section>
 
     </div>
