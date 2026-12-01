@@ -121,6 +121,13 @@ export function createArena(vp, audio, controls, callbacks) {
         return best;
     }
 
+    // The buildings the mechs stand on and climb, once the city stands (lib/mech/sim.js opts.env).
+    const mechEnv = {
+        raycast: (o, d, max) => (city ? city.env.raycast(o, d, max) : null),
+        press: (hit, p, f, dt) => city?.env.press(hit, p, f, dt),
+        strike: (hit, p, v, m, size) => city?.env.strike(hit, p, v, m, size),
+    };
+
     /** Damage and shove whichever mech owns body `bodyId`. */
     function damageMechByBody(bodyId, dmg, pt, dir) {
         for (const m of [player, ...rivals]) {
@@ -339,6 +346,11 @@ export function createArena(vp, audio, controls, callbacks) {
     const onKeyDown = (e) => {
         if (!active || controls.listeningAction) return;
         const k = (e.key || '').toLowerCase();
+        // A key the mech is driven with drives it, whatever has focus (Space would otherwise
+        // press the Launch button just clicked, and go back to the hangar); typing in a field
+        // is the field's.
+        const tag = e.target?.tagName;
+        if (controls.binds(k) && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') e.preventDefault();
         keys.add(k);
         if (controls.matchesKey('camMode', k)) {
             const ord = ['chase', 'artillery', 'close', 'cockpit'];
@@ -413,6 +425,7 @@ export function createArena(vp, audio, controls, callbacks) {
         get looking() { return !!lastXY; },
         get aim() { return { yaw: aimYaw, pitch: aimPitch, point: aimWorld.slice() }; },
         get camPos() { return camPos.slice(); },
+        get world() { return world; },
         get stats() { return simStats; },
         get camMode() { return camMode; },
 
@@ -434,7 +447,7 @@ export function createArena(vp, audio, controls, callbacks) {
             arenaRoot = scene.createNode({ name: 'proving_ground' });
             fx = createArenaFX(scene);
             buildUrbanEnvironment();
-            player = spawnMech(world, scene, compiled, { position: [0, 0, 10], yaw: 0, team: 'player', ao: 16 });
+            player = spawnMech(world, scene, compiled, { position: [0, 0, 10], yaw: 0, team: 'player', ao: 16, env: mechEnv });
             camPos = [0, Math.max(5, compiled.size[1] * 1.4), 26];
             camCenter = null; camDist = null;
             updateCamera(1);
@@ -462,7 +475,7 @@ export function createArena(vp, audio, controls, callbacks) {
             const x = (idx % 2 === 0 ? -1 : 1) * (16 + idx * 8);
             const z = -26 - idx * 14;
             const y = c.telemetry.twrHover > 1.1 ? 14 : 0;
-            const r = spawnMech(world, scene, c, { position: [x, y, z], yaw: Math.PI, team: 'ai', ao: 10 });
+            const r = spawnMech(world, scene, c, { position: [x, y, z], yaw: Math.PI, team: 'ai', ao: 10, env: mechEnv });
             rivals.push(r);
             return r;
         },

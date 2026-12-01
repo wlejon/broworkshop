@@ -124,11 +124,12 @@ for (const id of DESIGNS) {
         check(r1.pos[1] > -0.5, `above the ground (${r1.pos[1]})`);
         shot(`drive_${id}_1forward`);
 
-        // Look 90° left by dragging, then go forward again: a walker turns to the look, a car steers with A.
-        look(-460, 0);
-        const rl = report('right-drag left');
+        // Look 90° right by dragging (the open side of the avenue), then go forward again: a
+        // walker turns to the look, a car steers with D.
+        look(460, 0);
+        const rl = report('right-drag right');
         check(Math.abs(rl.aimYaw - r1.aimYaw) > 45, `the drag turned the look (${r1.aimYaw}° → ${rl.aimYaw}°)`);
-        if (caps.includes('drive') || caps.includes('skid')) hold(['w', 'a'], 150);
+        if (caps.includes('drive') || caps.includes('skid')) hold(['w', 'd'], 150);
         else hold(['w'], 150);
         const r2 = report('turned + W 2.5 s');
         const v = mb.arena.player.state.speed;
@@ -150,7 +151,7 @@ for (const id of DESIGNS) {
         for (let i = 0; i < 4; i++) { wheel(mx, my, -1); frames(1); }
 
         // Turn back toward the towers and fire each group.
-        look(460, 60);
+        look(-460, 60);
         frames(90);
         // Each group's guns bear on the crosshair (their shots solve onto it), as its tick says.
         const aimPt = mb.arena.aim.point;
@@ -192,6 +193,67 @@ for (const id of DESIGNS) {
         if (caps.includes('walk') || caps.includes('hover') || caps.includes('jump')) check(peak > y0 + 0.5, `Space lifted it (+${(peak - y0).toFixed(2)} m)`);
         check(rj.up > 0.8, `upright after Space (${rj.up})`);
         shot(`drive_${id}_6after`);
+    });
+}
+
+// Every walker climbs: walked at the rowhouse beside the avenue (its roof 9 m up), it goes up
+// the face, digging footholds, and out onto the roof, upright the whole way; let go of halfway
+// up a face, it hangs there; walked away from it, it drops back to the street on its feet.
+function launchDesign(id) {
+    if (mb.mode === 'arena') { clickOn('#btn-launch'); frames(2); }
+    setValue('#preset-select', `starter:${id}`);
+    frames(2);
+    clickOn('#btn-launch');
+    pumpUntil(() => mb.arena.cityReady, 30000, 30);
+    frames(30);
+}
+const upOf = () => { const q = mb.arena.player.pose().quat; return 1 - 2 * (q[0] * q[0] + q[2] * q[2]); };
+for (const id of DESIGNS) {
+    test(`climb ${id}`, () => {
+        launchDesign(id);
+        if (!mb.compiled.telemetry.capabilities.includes('walk') || mb.compiled.telemetry.twr > 1.05) { console.log(`  ${id}: no legs to climb with`); return; }
+        const P = () => mb.arena.player;
+        // Up the avenue to beside the rowhouse, then a look left at it.
+        keyDown(KEY.w);
+        for (let i = 0; i < 600 && P().pose().pos[2] > -9; i++) frames(1);
+        keyUp(KEY.w);
+        frames(40);
+        look(-460, 0);
+        frames(40);
+        const roof = mb.arena.city.raycast([-17, 60, -9], [0, -1, 0], 100).point[1];
+        const d0 = mb.arena.stats.dents;
+        let top = 0, least = 1, leastAt = '';
+        hold(['w'], 540, (i) => {
+            top = Math.max(top, P().pose().pos[1]);
+            if (upOf() < least) { least = upOf(); leastAt = `${(i / 60).toFixed(2)} s at ${P().pose().pos.map((v) => v.toFixed(1))}${P().state.climbY != null ? ' climbing' : ''}`; }
+            if (i === 150) shot(`climb_${id}_face`);
+        });
+        console.log(`  climbed to ${top.toFixed(1)} m (roof ${roof.toFixed(1)} m), upright at least ${least.toFixed(2)} (${leastAt}), dents +${mb.arena.stats.dents - d0}`);
+        check(top > roof - 1, `it climbed onto the roof (${top.toFixed(1)} of ${roof.toFixed(1)} m)`);
+        check(least > 0.8, `upright as it climbed (${least.toFixed(2)})`);
+        frames(90);
+        check(upOf() > 0.9, `on its feet after (${upOf().toFixed(2)})`);
+
+        // Afresh, at the face again, let go halfway up: it hangs on.
+        launchDesign(id);
+        keyDown(KEY.w);
+        for (let i = 0; i < 600 && P().pose().pos[2] > -9; i++) frames(1);
+        keyUp(KEY.w);
+        frames(40);
+        look(-460, 0);
+        frames(40);
+        keyDown(KEY.w);
+        for (let i = 0; i < 400 && P().pose().pos[1] < 4; i++) frames(1);
+        keyUp(KEY.w);
+        const yHang = P().pose().pos[1];
+        frames(90);
+        const yAfter = P().pose().pos[1];
+        shot(`climb_${id}_hang`);
+        console.log(`  let go at ${yHang.toFixed(1)} m: ${yAfter.toFixed(1)} m 1.5 s on`);
+        if (yHang > 3) check(yAfter > yHang - 1, `it hung on the face (${yHang.toFixed(1)} → ${yAfter.toFixed(1)} m)`);
+        hold(['s'], 60);
+        frames(120);
+        check(P().pose().pos[1] < 1.5 && upOf() > 0.9, `walked away from the face, it is back on the street on its feet (y ${P().pose().pos[1].toFixed(1)}, up ${upOf().toFixed(2)})`);
     });
 }
 

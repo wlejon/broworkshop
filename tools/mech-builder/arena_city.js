@@ -63,6 +63,12 @@ export async function createArenaCity(scene, world, { layers } = {}) {
         afterStep() { destruction.afterStep(); },
         update(dt) { destruction.update(dt); },
         raycast: (o, d, max) => destruction.raycast(o, d, max),
+        /** What a mech stands on and climbs (lib/mech/sim.js opts.env): the standing buildings. */
+        env: {
+            raycast: (o, d, max) => destruction.raycast(o, d, max),
+            press: (hit, p, f, dt) => destruction.press(hit.g, p, f, dt),
+            strike: (hit, p, v, m, size) => destruction.strike(hit.g, p, v, m, size),
+        },
         /** The building whose footprint (grown by `pad`) holds point p, or -1. */
         buildingAt(p, pad = 0) {
             return bounds.findIndex((b) => p[0] >= b[0] - pad && p[0] <= b[3] + pad && p[1] <= b[4] + pad && p[2] >= b[2] - pad && p[2] <= b[5] + pad);

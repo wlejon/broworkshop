@@ -443,7 +443,11 @@ function importBlueprintJson(jsonStr) {
     app.status.ok(`Imported "${after.name}" (${after.parts.length} parts)`);
 }
 
-$('#btn-launch').addEventListener('click', () => (mode === 'hangar' ? enterArena() : enterHangar()));
+$('#btn-launch').addEventListener('click', (e) => {
+    // (Not left focused: the keys that drive the mech are not the button's.)
+    e.currentTarget.blur();
+    if (mode === 'hangar') enterArena(); else enterHangar();
+});
 $('#undo').addEventListener('click', () => { if (history.undo()) updateUndoButtons(); });
 $('#redo').addEventListener('click', () => { if (history.redo()) updateUndoButtons(); });
 $('#btn-space').addEventListener('click', (e) => {

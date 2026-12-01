@@ -115,6 +115,11 @@ export function createControlMap(prefs) {
             return bindings[action] === keyLower;
         },
 
+        /** Whether some action is bound to the key `keyLower`. */
+        binds(keyLower) {
+            return Object.values(bindings).includes(keyLower);
+        },
+
         /** Render the interactive Controls & Vehicle Capabilities drawer content. */
         renderModal(el, compiled, onChanged) {
             clear(el);
