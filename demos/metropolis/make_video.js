@@ -19,7 +19,8 @@
 // Flags after `--`: --seed N, --part, --out NAME (tests/out/NAME.webm),
 // --speed K (K times as fast while it grows), --fps N (60), --ss S (render
 // scale, 2: four samples a pixel), --bitrate KBPS, --codec av1|vp9 (av1:
-// the GPU's hardware encoder, the default; vp9: libvpx), --stills (a PNG a shot,
+// the GPU's hardware encoder, the default; vp9: libvpx), --hdr (HDR10: 10-bit
+// BT.2020 PQ, av1 only), --stills (a PNG a shot,
 // and every Nth frame with --every N; no film), --check (the flight's path checked against the buildings, no film).
 
 import { terrainHeight } from "/app/world/terrain_field.js";
@@ -37,6 +38,7 @@ const SPEED = Number(flag('--speed', 1));
 const SS = Number(flag('--ss', 2));
 const BITRATE = Number(flag('--bitrate', 80000));
 const CODEC = flag('--codec', 'av1');
+const HDR = argv.includes('--hdr');
 const DT = 1 / FPS;
 const OUT_DIR = String(bro.appDir).replace(/\\/g, '/') + '/../../tests/out';
 
@@ -106,8 +108,8 @@ function frame(name, ms = 1000 * DT) {
         if (name !== stillShot || (EVERY && frameCount % EVERY === 0)) { stillShot = name; screenshot(`${OUT_DIR}/${OUT}_${String(frameCount).padStart(5, '0')}_${name}.png`); }
     } else {
         if (!enc) {
-            enc = new VideoEncoder({ path: `${OUT_DIR}/${OUT}.webm`, width: window.innerWidth, height: H, fps: FPS, codec: CODEC, quality: 'good', bitrateKbps: BITRATE });
-            console.log(`make_video: encoding ${enc.codec} by ${enc.backend}`);
+            enc = new VideoEncoder({ path: `${OUT_DIR}/${OUT}.webm`, width: window.innerWidth, height: H, fps: FPS, codec: CODEC, hdr: HDR, quality: 'good', bitrateKbps: BITRATE });
+            console.log(`make_video: encoding ${enc.codec}${enc.hdr ? ' HDR10' : ''} by ${enc.backend}`);
         }
         enc.addViewportFrame();
     }
