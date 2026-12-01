@@ -4,7 +4,7 @@
 //   --part grow    a city from its first traced street to its last building
 //                  risen, watched from high above as the camera circles it
 //   --part flight  the same, then one flight: a swoop from the height down
-//                  onto a suburban street, along the roads (the road graph's
+//                  onto the suburb below it, along the roads (the road graph's
 //                  shortest way, smoothed; never through a building) to
 //                  downtown, down onto a sidewalk and along it while day turns
 //                  to dusk and night, and up out of the street to the height
@@ -91,7 +91,16 @@ const D = m.site.centers[0];
 const Dg = [D.x, g(D.x, D.z), D.z];
 const HIGH = { r: 3600, h: 3400 };
 let orbit = 0.4;
-const highPose = (a) => [D.x + Math.sin(a) * HIGH.r, Dg[1] + HIGH.h, D.z + Math.cos(a) * HIGH.r];
+// The circle about downtown, its middle drawn toward the world's where
+// downtown is far out, so the camera stays 800 m inside the world's edge
+// (beyond it is nothing to see); it looks at downtown wherever it is.
+const WORLD_HALF = m.site.half;
+const OC = (() => {
+    const d = Math.hypot(D.x, D.z), most = WORLD_HALF - 800 - HIGH.r;
+    const k = d > most ? Math.max(0, most) / d : 1;
+    return [D.x * k, D.z * k];
+})();
+const highPose = (a) => [OC[0] + Math.sin(a) * HIGH.r, Dg[1] + HIGH.h, OC[1] + Math.cos(a) * HIGH.r];
 look(highPose(orbit), Dg);
 
 // ── Output ────────────────────────────────────────────────────────────────
@@ -254,9 +263,13 @@ function flight() {
             if (d + w < dist[v]) { dist[v] = d + w; via[v] = ei; heap.push([d + w, v]); }
         }
     }
-    // The suburb: the node nearest by road (the wider roads counted shorter)
-    // with houses all about it (70 house lots in the 450 m square about it),
-    // or failing that the one with the most.
+    // The suburb: a node with houses all about it (70 house lots in the
+    // 450 m square about it; failing any, the most), the one nearest the
+    // ground 2.2 km ahead of the camera where the city formed (toward
+    // downtown, where it looks), so the swoop dives forward onto the town in
+    // front of it rather than crossing the map or dropping straight down. Its
+    // road on away from the camera counts it nearer (up to 800 m): the swoop
+    // then runs on into the street, not round to it.
     const houses = city.lots.filter((l) => l.zone === 'house');
     const HCELL = 150, hgrid = new Map();
     for (const l of houses) { const k = key(Math.floor(l.x / HCELL), Math.floor(l.z / HCELL)); hgrid.set(k, (hgrid.get(k) ?? 0) + 1); }
@@ -265,12 +278,27 @@ function flight() {
         for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) n += hgrid.get(key(Math.floor(x / HCELL) + dx, Math.floor(z / HCELL) + dz)) ?? 0;
         return n;
     };
-    let start = -1, bestN = -1;
+    const camAt = highPose(orbit);
+    const aim = (() => {
+        const dx = D.x - camAt[0], dz = D.z - camAt[2], l = Math.hypot(dx, dz) || 1, k = Math.min(2200, l) / l;
+        return [camAt[0] + dx * k, camAt[2] + dz * k];
+    })();
+    const reach = (u) => {
+        const nd = G.nodes[u], e = G.edges[via[u]], p = e.pts, n = p.length / 2;
+        const [ax, az, bx, bz] = e.a === u ? [p[0], p[1], p[2], p[3]] : [p[2 * n - 2], p[2 * n - 1], p[2 * n - 4], p[2 * n - 3]];
+        const fx = nd.x - camAt[0], fz = nd.z - camAt[2], f = Math.hypot(fx, fz) || 1;
+        const run = Math.hypot(bx - ax, bz - az) || 1;
+        const along = ((bx - ax) * fx + (bz - az) * fz) / (run * f);
+        return Math.hypot(nd.x - aim[0], nd.z - aim[1]) + 400 * (1 - along);
+    };
+    let start = -1, bestN = -1, bestReach = Infinity;
     for (let u = 0; u < nN; u++) {
         if (!(dist[u] > 500 && dist[u] < Infinity)) continue;
         const n = housesNear(G.nodes[u].x, G.nodes[u].z);
-        const better = n >= 70 ? (bestN < 70 || dist[u] < dist[start]) : (bestN < 70 && n > bestN);
-        if (better) { bestN = n; start = u; }
+        if (n < 70 && (bestN >= 70 || n <= bestN)) continue;
+        const r = reach(u);
+        if (n >= 70 && bestN >= 70 && r >= bestReach) continue;
+        bestN = n; start = u; bestReach = r;
     }
     if (start < 0) throw new Error('no suburb found');
 
@@ -367,8 +395,19 @@ function flight() {
     // The swoop onto the route's start, from the height, down its own line.
     const s0 = F[0], s1 = F[30], t = [(s1[0] - s0[0]) / 30, 0, (s1[2] - s0[2]) / 30];
     const lift = (p, h) => [p[0], g(p[0], p[2]) + h, p[2]];
-    // (keys[0] only steers the first segment: the swoop leaves the circle along it.)
-    const keys = [highPose(orbit - 0.12), highPose(orbit), lift(add(s0, t, -900), 650), lift(add(s0, t, -260), 90), lift(add(s0, t, -80), CRUISE_H + 8), s0];
+    // (keys[0] only steers the first segment: set back from the height on
+    // the line to the descent's first key, the swoop leaves straight down
+    // toward it, not along the circle.)
+    // The descent glides forward on the camera's own bearing to the suburb
+    // (the view's yaw holds while it dives; 60% of the way there by 800 m
+    // up) and turns onto the street's line low down, where the view looks
+    // ahead rather than down.
+    const hp = highPose(orbit);
+    const toward = (() => { const dx = s0[0] - hp[0], dz = s0[2] - hp[2], l = Math.hypot(dx, dz) || 1; return [dx / l, 0, dz / l]; })();
+    const tl = Math.hypot(t[0], t[2]) || 1, tu = [t[0] / tl, 0, t[2] / tl];
+    const bend = (() => { const x = toward[0] + tu[0], z = toward[2] + tu[2], l = Math.hypot(x, z) || 1; return [x / l, 0, z / l]; })();
+    const k2 = lift(lerp3(hp, s0, 0.6), 800);
+    const keys = [add(hp, add(hp, k2, -1), 0.3), hp, k2, lift(add(s0, bend, -260), 90), lift(add(s0, tu, -80), CRUISE_H + 8), s0];
     const swoop = [];
     for (let k = 1; k < keys.length - 1; k++) {
         const a = keys[Math.max(0, k - 1)], b = keys[k], c = keys[k + 1], d = keys[Math.min(keys.length - 1, k + 2)];
@@ -479,7 +518,11 @@ function flight() {
         // (On the straight walk 25 m on, which the look's lift is sized for.)
         const ahead = at(s + (s >= sWalk ? 25 : Math.max(8, v * 0.35))).p;
         let want;
-        if (s < sRise) {
+        if (s < S[iRoad]) {
+            // The swoop: from downtown (where the circling looked) over to
+            // the way it goes by two thirds of the way down.
+            want = lerp3(Dg, ahead, smooth(s / S[iRoad] * 1.5));
+        } else if (s < sRise) {
             want = s >= sWalk ? add(ahead, [0, 3 + 8 * Math.sin(Math.PI * (s - sWalk) / (sRise - sWalk)), 0]) : ahead;
         } else {
             // Rising: from along the street to downtown's middle below.
