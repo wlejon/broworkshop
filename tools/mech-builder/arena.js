@@ -53,7 +53,7 @@ export function createArena(vp, audio, controls, callbacks) {
     let camPosShaken = [0, 8, 22];
     let camTarget = [0, 3, -20];
     let camFov = 56;
-    let aimWorld = [0, 4, -80];
+    let aimWorld = [0, 4, -80], aimRange = 80;
     let simStats = { dents: 0, loose: 0, hitsLanded: 0, shotsFired: 0, groundSlams: 0 };
 
     // Metropolis's daylight: the physical sky, the real sun, exposure metered
@@ -142,6 +142,7 @@ export function createArena(vp, audio, controls, callbacks) {
             fx.spawnBeam(shot.pos, end, '#4ef2ff', 0.16, 0.14);
             if (hit) {
                 simStats.hitsLanded++;
+                noteImpact(hit.point, shot.kind, shot.mech);
                 fx.emitImpact(hit.point, hit.normal, 1.1, true);
                 audio.impact(0.5);
                 damageMechByBody(hit.body, shot.impactScale * 18, hit.point, shot.dir);
@@ -158,7 +159,14 @@ export function createArena(vp, audio, controls, callbacks) {
             position: shot.pos, radius: Math.max(0.14, shot.radius), mass: Math.max(8, shot.mass * (PUNCH[shot.kind] || 4)),
             velocity: shot.velocity, gravityScale: shot.gravityScale, bullet: true, layers: shot.projLayer, mask: shot.projMask,
         });
-        projectiles.push({ body, node, kind: shot.kind, life: SHOT_LIFE[shot.kind] || 5, blastRadius: shot.blastRadius, impactScale: shot.impactScale, owner: shot.mech, hit: false });
+        projectiles.push({ body, node, kind: shot.kind, life: SHOT_LIFE[shot.kind] || 5, blastRadius: shot.blastRadius, impactScale: shot.impactScale, owner: shot.mech, hit: false, target: shot.target, age: 0 });
+    }
+
+    // Where the last shots struck (the newest last), for the HUD's hit marker and tests.
+    let impacts = [];
+    function noteImpact(point, kind, owner) {
+        impacts.push({ point: point.slice(), kind, player: owner === player, t: performance.now() });
+        if (impacts.length > 32) impacts.shift();
     }
 
     function stepProjectiles(dt) {
@@ -177,6 +185,7 @@ export function createArena(vp, audio, controls, callbacks) {
             if (pr) {
                 pr.hit = true;
                 simStats.hitsLanded++;
+                noteImpact(pt, pr.kind, pr.owner);
                 const vel = world.velocity(pr.body);
                 const vl = Math.hypot(vel[0], vel[1], vel[2]) || 1;
                 const dir = [vel[0] / vl, vel[1] / vl, vel[2] / vl];
@@ -211,7 +220,22 @@ export function createArena(vp, audio, controls, callbacks) {
             if (p.node) p.node.position = cur;
             if (p.kind === 'missiles') {
                 const v = world.velocity(p.body);
-                const vl = Math.hypot(v[0], v[1], v[2]) || 1;
+                let vl = Math.hypot(v[0], v[1], v[2]) || 1;
+                // Guided: after a moment's boost it turns onto the point it was fired at,
+                // harder as it closes (4 rad/s far, 12 near), and speeds up to 1.6x its launch speed.
+                p.age += dt;
+                if (p.target && p.age > 0.1 && !p.hit) {
+                    const to = [p.target[0] - cur[0], p.target[1] - cur[1], p.target[2] - cur[2]];
+                    const tl = Math.hypot(...to) || 1;
+                    const want = to.map((c) => c / tl), have = [v[0] / vl, v[1] / vl, v[2] / vl];
+                    const cosA = clamp(want[0] * have[0] + want[1] * have[1] + want[2] * have[2], -1, 1);
+                    const rate = 4 + 8 * clamp(1 - tl / 60, 0, 1);
+                    const k = Math.min(1, rate * dt / Math.max(1e-3, Math.acos(cosA)));
+                    const nd = have.map((c, j) => c + (want[j] - c) * k);
+                    const nl = Math.hypot(...nd) || 1;
+                    vl = Math.min(vl * (1 + dt * 1.5), 176);
+                    world.setVelocity(p.body, nd.map((c) => c / nl * vl), [0, 0, 0]);
+                }
                 fx.emitMissileTrail(cur, [v[0] / vl, v[1] / vl, v[2] / vl]);
             }
         }
@@ -280,8 +304,15 @@ export function createArena(vp, audio, controls, callbacks) {
                 }
             }
         }
-        const aimHit = raycastAll(camPos, lookDir, 340, LAYER_ENV | LAYER_MECH_AI);
-        aimWorld = aimHit ? aimHit.point.slice() : [camPos[0] + lookDir[0] * 180, Math.max(1, camPos[1] + lookDir[1] * 180), camPos[2] + lookDir[2] * 180];
+        // The aim is what lies under the screen's centre: the ray from the camera through
+        // the point it looks at (not along lookDir from the camera, which passes over or
+        // under the centre when the camera sits off the mech's shoulder).
+        const vd = [target[0] - camPos[0], target[1] - camPos[1], target[2] - camPos[2]];
+        const vl = Math.hypot(...vd) || 1;
+        const viewDir = vd.map((c) => c / vl);
+        const aimHit = raycastAll(camPos, viewDir, 600, LAYER_ENV | LAYER_MECH_AI);
+        aimWorld = aimHit ? aimHit.point.slice() : [camPos[0] + viewDir[0] * 400, camPos[1] + viewDir[1] * 400, camPos[2] + viewDir[2] * 400];
+        aimRange = Math.hypot(aimWorld[0] - p.pos[0], aimWorld[1] - p.pos[1], aimWorld[2] - p.pos[2]);
 
         cameraShake = Math.max(0, cameraShake - dt * 2.8);
         const amp = cameraShake * cameraShake * 0.36;
@@ -345,7 +376,7 @@ export function createArena(vp, audio, controls, callbacks) {
 
     function teardownWorld() {
         for (const p of projectiles) if (p.node) p.node.destroy();
-        projectiles = []; pendingShots = [];
+        projectiles = []; pendingShots = []; impacts = [];
         for (const r of rivals) r.destroy();
         rivals = [];
         if (player) { player.destroy(); player = null; }
@@ -361,6 +392,7 @@ export function createArena(vp, audio, controls, callbacks) {
         get player() { return player; },
         get rivals() { return rivals; },
         get city() { return city; },
+        get impacts() { return impacts; },
         /** Whether the city's buildings stand (their shaders built, a moment after enter). */
         get cityReady() { return !!city; },
         get camZoom() { return camZoom; },
@@ -493,10 +525,12 @@ export function createArena(vp, audio, controls, callbacks) {
             if (callbacks.onHudUpdate) {
                 const pippers = {};
                 for (const g of [1, 2, 3]) {
-                    const conv = player.weaponConvergence(g);
-                    if (conv && vp.toScreen) {
+                    const conv = player.weaponConvergence(g, aimWorld);
+                    if (!conv) continue;
+                    pippers[g] = { ready: conv.ready, onTarget: conv.onTarget };
+                    if (!conv.onTarget && vp.toScreen) {
                         const sc = vp.toScreen(conv.point);
-                        if (sc && !sc.behind) pippers[g] = { x: sc.x, y: sc.y, ready: conv.ready };
+                        if (sc && !sc.behind) Object.assign(pippers[g], { x: sc.x, y: sc.y });
                     }
                 }
                 const pFwd = qRot(player.pose().quat, [0, 0, -1]);
@@ -506,7 +540,7 @@ export function createArena(vp, audio, controls, callbacks) {
                 while (deltaDeg < -180) deltaDeg += 360;
                 callbacks.onHudUpdate({
                     player: player.state, tel: player.compiled.telemetry, arc, pippers, hullDeltaDeg: deltaDeg,
-                    rivalsAlive: rivals.filter((r) => r.state.hp > 0).length, stats: simStats, camMode,
+                    rivalsAlive: rivals.filter((r) => r.state.hp > 0).length, stats: simStats, camMode, aimRange,
                 });
             }
         },

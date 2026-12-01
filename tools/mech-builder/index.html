@@ -82,10 +82,17 @@
 
                 <!-- Proving Ground Pilot HUD -->
                 <div class="mb-hud" id="arena-hud" hidden>
-                    <div class="mb-reticle" id="reticle"></div>
-                    <div class="mb-pipper g1" id="pip-1" hidden>G1</div>
-                    <div class="mb-pipper g2" id="pip-2" hidden>G2</div>
-                    <div class="mb-pipper g3" id="pip-3" hidden>G3</div>
+                    <!-- The aim: what is under the screen's centre. A group's tick lights when its guns bear on it and are loaded;
+                         a group that cannot bear yet shows a pipper where its barrel points. -->
+                    <div class="mb-reticle" id="reticle">
+                        <span class="mb-tick g1" id="tick-1" hidden>1</span>
+                        <span class="mb-tick g2" id="tick-2" hidden>2</span>
+                        <span class="mb-tick g3" id="tick-3" hidden>3</span>
+                        <span class="mb-range" id="aim-range">—</span>
+                    </div>
+                    <div class="mb-pipper g1" id="pip-1" hidden></div>
+                    <div class="mb-pipper g2" id="pip-2" hidden></div>
+                    <div class="mb-pipper g3" id="pip-3" hidden></div>
 
                     <div class="mb-hud-bl">
                         <div class="mb-hud-badge" id="hud-flight-state">GROUND</div>

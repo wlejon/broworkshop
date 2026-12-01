@@ -70,8 +70,54 @@ for (const id of DESIGNS) {
         const r0 = report('start');
         shot(`drive_${id}_0start`);
 
-        // Forward three seconds.
-        hold(['w'], 180);
+        // Look up the avenue at the tower closing it, high on its face, and fire every group:
+        // each shot strikes where the crosshair was.
+        look(0, -110);
+        frames(40);
+        const aimAt = mb.arena.aim.point, range = mb.arena.aim.point.map((v, k) => v - r0.pos[k]);
+        console.log(`  aim at ${aimAt.map((v) => v.toFixed(1))} (${Math.hypot(...range).toFixed(0)} m off)`);
+        shot(`drive_${id}_0aim`);
+        const [cx, cy] = mid();
+        mouseMove(cx, cy);
+        // (A second apart: a shot striking the dust and pieces of the one before is not a miss.)
+        mouseDown(cx, cy, BTN.left); frames(6); mouseUp(cx, cy, BTN.left);
+        frames(60);
+        hold(['q'], 6);
+        frames(60);
+        hold(['e'], 6);
+        frames(150);
+        shot(`drive_${id}_0struck`);
+        const mine = mb.arena.impacts.filter((h) => h.player);
+        const byKind = new Map();
+        // The miss across the line of fire (a shot going on into the hole the one before it
+        // punched strikes deeper along the same line: that is a hit).
+        const u = range.map((v) => v / Math.hypot(...range));
+        for (const h of mine) {
+            const dv = h.point.map((v, k) => v - aimAt[k]), along = dv.reduce((s, v, k) => s + v * u[k], 0);
+            const d = Math.hypot(...dv.map((v, k) => v - along * u[k]));
+            byKind.set(h.kind, [...(byKind.get(h.kind) ?? []), d]);
+        }
+        for (const [kind, ds] of byKind) {
+            const worst = Math.max(...ds), mean = ds.reduce((s, v) => s + v, 0) / ds.length;
+            console.log(`  ${kind}: ${ds.length} struck, mean ${mean.toFixed(2)} m, worst ${worst.toFixed(2)} m from the crosshair`);
+            if (mean > 1) for (const h of mine.filter((x) => x.kind === kind).slice(0, 4)) console.log(`    at ${h.point.map((v, k) => (v - aimAt[k]).toFixed(1))} from it`);
+            check(mean < (kind === 'missiles' ? 4 : 1.5), `${kind} struck at the crosshair (mean ${mean.toFixed(2)} m off)`);
+        }
+        check(mine.length > 0, `its shots struck something (${mine.length})`);
+        look(0, 110);
+        frames(20);
+
+        // Forward three seconds: up to speed at once.
+        // (A walker in a quarter second; a flyer, pushing air, in half; a car, whose top speed
+        // takes a straight to reach, pulls away at 1 g or better.)
+        const flyer = mb.compiled.telemetry.twr > 1.05, car = mb.compiled.groups.wheels.length >= 2;
+        const at = flyer ? 30 : car ? 24 : 15;
+        let early = 0;
+        hold(['w'], 180, (i) => { if (i === at) early = mb.arena.player.state.speed; });
+        const top = mb.arena.player.state.speed;
+        console.log(`  speed at ${at / 60} s ${early.toFixed(1)} of ${top.toFixed(1)} m/s`);
+        if (car) check(early > 9.81 * at / 60, `snappy: pulled away at ${(early / (at / 60) / 9.81).toFixed(1)} g`);
+        else check(early > top * 0.7, `snappy: ${Math.round(early / top * 100)}% of its speed in ${at / 60} s`);
         const r1 = report('W 3 s');
         check(r1.pos[2] < r0.pos[2] - 3, `forward moved it (dz ${(r1.pos[2] - r0.pos[2]).toFixed(1)})`);
         check(r1.up > 0.85, `upright after W (${r1.up})`);
@@ -106,16 +152,17 @@ for (const id of DESIGNS) {
         // Turn back toward the towers and fire each group.
         look(460, 60);
         frames(90);
-        // Each group's guns on the reticle: the angle at the muzzle between its line and the aim point.
+        // Each group's guns bear on the crosshair (their shots solve onto it), as its tick says.
         const aimPt = mb.arena.aim.point;
         for (const g of [1, 2, 3]) {
-            const c = mb.arena.player.weaponConvergence(g);
+            const c = mb.arena.player.weaponConvergence(g, aimPt);
             if (!c) continue;
             const to = aimPt.map((v, k) => v - c.pos[k]), tl = Math.hypot(...to);
             const off = Math.acos(Math.max(-1, Math.min(1, to.reduce((s, v, k) => s + v * c.dir[k], 0) / tl))) * 180 / Math.PI;
-            console.log(`  G${g} off the reticle ${off.toFixed(1)}° (aim ${tl.toFixed(0)} m off at ${aimPt.map((v) => v.toFixed(1))}, gun at ${c.pos.map((v) => v.toFixed(1))} along ${c.dir.map((v) => v.toFixed(2))})`);
+            const tick = document.getElementById(`tick-${g}`);
+            console.log(`  G${g} barrel ${off.toFixed(1)}° off the crosshair ${tl.toFixed(0)} m off: ${c.onTarget ? 'bears' : 'cannot bear'}, tick ${tick.className}`);
             // (Judged only where the aim is far enough off that the guns' parallax from the camera does not dominate.)
-            if (tl > 8) check(off < 6, `G${g} on the reticle (${off.toFixed(1)}° off)`);
+            if (tl > 8) check(c.onTarget, `G${g} bears on the crosshair (${off.toFixed(1)}° off)`);
         }
         const hp0 = mb.arena.player.state.hp, shots0 = mb.arena.stats.shotsFired;
         mouseMove(mx, my);

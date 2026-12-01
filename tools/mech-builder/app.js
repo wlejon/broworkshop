@@ -106,13 +106,18 @@ const arena = createArena(vp, audio, controls, {
         $('#hud-damage').textContent = `${hud.stats.dents} dents · ${hud.stats.loose} cells loose`;
         $('#btn-cam-mode').textContent = `Cam: ${hud.camMode[0].toUpperCase() + hud.camMode.slice(1)} [B]`;
 
-        // Update live projected G1/G2/G3 turret convergence pippers (strictly within viewport bounds!)
+        // The aim's range and each group's tick (lit: bears and loaded); a group that cannot
+        // bear yet shows a pipper where its barrel points (within the view).
+        $('#aim-range').textContent = `${Math.round(hud.aimRange)} m`;
         const cw = vp.canvas.clientWidth || 1920;
         const ch = vp.canvas.clientHeight || 1080;
         for (const g of [1, 2, 3]) {
             const el = $(`#pip-${g}`);
             const pip = hud.pippers && hud.pippers[g];
-            if (pip && pip.x >= 24 && pip.x <= cw - 24 && pip.y >= 24 && pip.y <= ch - 24) {
+            const tick = $(`#tick-${g}`);
+            tick.hidden = !pip;
+            tick.classList.toggle('on', !!pip && pip.onTarget && pip.ready);
+            if (pip && pip.x != null && pip.x >= 24 && pip.x <= cw - 24 && pip.y >= 24 && pip.y <= ch - 24) {
                 el.hidden = false;
                 el.style.left = `${pip.x.toFixed(1)}px`;
                 el.style.top = `${pip.y.toFixed(1)}px`;

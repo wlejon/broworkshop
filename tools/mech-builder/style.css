@@ -378,37 +378,73 @@ body.in-arena .mb-side-right {
 
 /* Proving Ground Pilot HUD & Live Weapon Convergence Pippers */
 .mb-hud { position: absolute; inset: 0; pointer-events: none; }
+/* The aim: a crosshair (four bars and a dot) on the screen's centre, the range
+   under it, and a tick per fire group: lit when that group bears and is loaded. */
 .mb-reticle {
     position: absolute;
     left: 50%; top: 50%;
-    width: 28px; height: 28px;
-    margin-left: -14px; margin-top: -14px;
-    border: 2px solid rgba(56, 224, 255, 0.90);
-    border-radius: 50%;
+    width: 0; height: 0;
 }
+.mb-reticle::before {
+    content: '';
+    position: absolute;
+    left: -2px; top: -2px; width: 4px; height: 4px;
+    border-radius: 50%;
+    background: #f8fafc;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
+}
+.mb-reticle::after {
+    content: '';
+    position: absolute;
+    left: -14px; top: -14px; width: 28px; height: 28px;
+    background:
+        linear-gradient(#f8fafc, #f8fafc) center top / 2px 8px no-repeat,
+        linear-gradient(#f8fafc, #f8fafc) center bottom / 2px 8px no-repeat,
+        linear-gradient(#f8fafc, #f8fafc) left center / 8px 2px no-repeat,
+        linear-gradient(#f8fafc, #f8fafc) right center / 8px 2px no-repeat;
+    filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+.mb-tick {
+    position: absolute;
+    top: 20px;
+    width: 14px; height: 14px;
+    margin-left: -7px;
+    border-radius: 3px;
+    font-size: 9px; font-weight: 800; line-height: 14px; text-align: center;
+    box-sizing: border-box;
+    line-height: 12px;
+    color: #e2e8f0;
+    background: rgba(11, 16, 23, 0.85);
+    border: 1px solid #64748b;
+}
+.mb-tick.on { color: #0b1017; border-color: transparent; }
+.mb-tick.g1 { left: -17px; }
+.mb-tick.g2 { left: 0; }
+.mb-tick.g3 { left: 17px; }
+.mb-tick.on.g1 { background: #4ade80; }
+.mb-tick.on.g2 { background: #fbbf24; }
+.mb-tick.on.g3 { background: #38bdf8; }
+.mb-range {
+    position: absolute;
+    top: 38px; left: -30px; width: 60px;
+    text-align: center;
+    font-size: 10px; font-weight: 700;
+    color: #e2e8f0;
+    text-shadow: 0 0 3px #000, 0 0 2px #000;
+}
+/* Where a group's barrel points while it cannot yet bear on the aim. */
 .mb-pipper {
     position: absolute;
-    width: 26px; height: 26px;
-    margin-left: -13px; margin-top: -13px;
+    width: 12px; height: 12px;
+    margin-left: -6px; margin-top: -6px;
     border-radius: 50%;
     border: 2px solid #fbbf24;
-    color: #f8fafc;
-    background: #0b1017;
-    font-size: 10px;
-    font-weight: 800;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
-.mb-pipper.g1 { border-color: #4ade80; color: #dcfce7; }
-.mb-pipper.g2 { border-color: #fbbf24; color: #fef3c7; }
-.mb-pipper.g3 { border-color: #38bdf8; color: #e0f2fe; }
-.mb-pipper.reloading {
-    border-style: dashed;
-    border-color: #64748b;
-    color: #cbd5e1;
-    background: #0f172a;
-}
+.mb-pipper.g1 { border-color: #4ade80; }
+.mb-pipper.g2 { border-color: #fbbf24; }
+.mb-pipper.g3 { border-color: #38bdf8; }
+.mb-pipper.reloading { border-style: dashed; opacity: 0.6; }
 
 .mb-hud-bl,
 .mb-hud-br {
