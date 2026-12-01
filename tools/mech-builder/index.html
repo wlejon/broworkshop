@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Mech Builder</title>
+    <link rel="stylesheet" href="/lib/kit/kit.css">
+    <link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+    <header class="k-header mb-header">
+        <h1>Mech Builder</h1>
+        <span class="k-sub" id="mode-sub">Hangar Studio · Unrestricted Parametric Vehicle Engineering</span>
+        <span class="k-spacer"></span>
+        <select id="preset-select" title="Load starter vehicle or saved custom design"></select>
+        <button id="btn-new" class="small" title="Start from a blank reactor core">New</button>
+        <button id="btn-save" class="small" title="Save blueprint locally">Save</button>
+        <button id="btn-export" class="small" title="Export blueprint JSON">Export</button>
+        <button id="btn-import" class="small" title="Import blueprint JSON">Import</button>
+        <button id="btn-controls" class="small" title="Control Schemes, Keybinds & Vehicle Capabilities (H)">Controls [?]</button>
+        <span class="k-sep"></span>
+        <button id="btn-launch" class="primary mb-launch-btn" title="Test fly, drive & battle your design (Tab)">Launch Proving Ground [Tab]</button>
+    </header>
+
+    <div class="k-toolbar mb-hangar-bar" id="hangar-toolbar">
+        <button id="undo" class="small" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="redo" class="small" title="Redo (Ctrl+Y)">Redo</button>
+        <span class="k-sep"></span>
+        <span class="k-row" id="gizmo-modes"></span>
+        <button id="btn-space" class="small" title="Toggle Local / World gizmo axes">Local</button>
+        <span class="k-sep"></span>
+        <button id="btn-mirror" class="small active" title="Live bilateral X-mirror symmetry (X)">Mirror X [X]</button>
+        <button id="btn-snap" class="small" title="Snap movement (0.15 m) & rotation (15°) (G)">Snap [G]</button>
+        <button id="btn-cancel-place" class="small danger" hidden title="Exit part placement (Esc)">Cancel Place</button>
+        <span class="k-spacer"></span>
+        <button id="btn-overlays" class="small" title="Show Center of Mass, Support Polygon & Thrust">CoM</button>
+        <button id="btn-sockets" class="small" title="Show magnetic attachment sockets">Sockets</button>
+        <button id="btn-human" class="small active" title="Show 1.8 m human scale reference">1.8m Ref</button>
+        <button id="btn-turntable" class="small" title="Slowly orbit camera around mech">Orbit</button>
+        <button id="btn-frame" class="small" title="Reframe camera on mech (F)">Reframe</button>
+    </div>
+
+    <div class="k-toolbar mb-arena-bar" id="arena-toolbar" hidden>
+        <button id="btn-flight-mode" class="small active" title="Toggle Hover VTOL / Interceptor Cruise (V)">Mode: VTOL Hover [V]</button>
+        <button id="btn-siege" class="small" title="Deploy hydraulic artillery recoil stabilizers (X)">Siege Lock [X]</button>
+        <button id="btn-cam-mode" class="small" title="Cycle Chase / Artillery / Close / Cockpit Camera (B)">Cam: Chase [B]</button>
+        <span class="k-sep"></span>
+        <button id="btn-spawn-mosq" class="small">+ Rival Mosquito</button>
+        <button id="btn-spawn-art" class="small">+ Rival 8x8</button>
+        <button id="btn-spawn-bul" class="small">+ Rival Bulwark</button>
+        <button id="btn-reset-arena" class="small">Reset City</button>
+        <span class="k-spacer"></span>
+        <span class="k-sub" id="arena-controls-hint">WASD Move · Space Climb/Jump · Shift Boost · Q Dash · LMB/RMB/E Fire · M Lock Aim</span>
+    </div>
+
+    <div class="k-body">
+        <aside class="k-side mb-side-left" id="side-left">
+            <div class="k-panel mb-foundry-panel">
+                <h2>Part Foundry</h2>
+                <div id="catalog"></div>
+            </div>
+            <div class="k-panel mb-tree-panel">
+                <h2>Assembly Tree</h2>
+                <div id="tree" class="mb-tree"></div>
+            </div>
+        </aside>
+
+        <main class="k-main">
+            <div class="k-viewport mb-viewport">
+                <canvas id="stage"></canvas>
+
+                <!-- Hangar quick camera angle chips -->
+                <div class="mb-view-bar" id="hangar-views">
+                    <button class="small active" data-view="hero">3/4 Front</button>
+                    <button class="small" data-view="front">Front</button>
+                    <button class="small" data-view="side">Side</button>
+                    <button class="small" data-view="top">Top</button>
+                    <button class="small" data-view="rear">Rear</button>
+                </div>
+
+                <!-- Hangar floating hint bar -->
+                <div class="mb-hangar-hint" id="hangar-hint">
+                    <b>LMB</b> Pick / Place · <b>RMB</b> Orbit · <b>MMB</b> Pan · <b>Wheel</b> Zoom · <b>W/E/R</b> Gizmo · <b>X</b> Mirror · <b>Del</b> Remove
+                </div>
+
+                <!-- Proving Ground Pilot HUD -->
+                <div class="mb-hud" id="arena-hud" hidden>
+                    <div class="mb-reticle" id="reticle"></div>
+                    <div class="mb-pipper g1" id="pip-1" hidden>G1</div>
+                    <div class="mb-pipper g2" id="pip-2" hidden>G2</div>
+                    <div class="mb-pipper g3" id="pip-3" hidden>G3</div>
+
+                    <div class="mb-hud-bl">
+                        <div class="mb-hud-badge" id="hud-flight-state">GROUND</div>
+                        <div class="mb-hud-row"><span>SPEED</span><strong id="hud-speed">0 km/h</strong></div>
+                        <div class="mb-hud-row"><span>ALTITUDE</span><strong id="hud-alt">0.0 m</strong></div>
+                        <div class="mb-hud-row"><span>TURRET / HULL</span><strong id="hud-heading">0°</strong></div>
+                        <div class="mb-hud-row"><span>ARMOR</span><strong id="hud-hp">100%</strong></div>
+                    </div>
+                    <div class="mb-hud-br">
+                        <div class="mb-bar-wrap">
+                            <span>PROPELLANT</span>
+                            <div class="mb-bar"><div class="mb-bar-fill fuel" id="hud-fuel"></div></div>
+                        </div>
+                        <div class="mb-bar-wrap">
+                            <span>CAPACITOR ENERGY</span>
+                            <div class="mb-bar"><div class="mb-bar-fill energy" id="hud-energy"></div></div>
+                        </div>
+                        <div class="mb-bar-wrap">
+                            <span>THERMAL LOAD</span>
+                            <div class="mb-bar"><div class="mb-bar-fill heat" id="hud-heat"></div></div>
+                        </div>
+                        <div class="mb-hud-row"><span>BALLISTICS</span><strong id="hud-arc">DIRECT</strong></div>
+                        <div class="mb-hud-row"><span>CITY DAMAGE</span><strong id="hud-damage">0 dents · 0 collapsed</strong></div>
+                    </div>
+                </div>
+
+                <!-- Interactive Controls & Capabilities Modal -->
+                <div class="mb-modal-backdrop" id="controls-modal" hidden>
+                    <div class="mb-modal">
+                        <div class="mb-modal-head">
+                            <h2>Pilot Controls, Keybinds &amp; Vehicle Capabilities</h2>
+                            <button id="btn-close-controls" class="small">Close [Esc]</button>
+                        </div>
+                        <div id="controls-body" class="mb-modal-body"></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <aside class="k-side right mb-side-right" id="side-right">
+            <div class="k-panel">
+                <h2>Engineering Telemetry</h2>
+                <div id="telemetry"></div>
+            </div>
+            <div class="k-panel mb-insp-panel">
+                <h2>Part Inspector</h2>
+                <div id="inspector"></div>
+            </div>
+            <div class="k-panel">
+                <h2>Livery</h2>
+                <div id="livery"></div>
+            </div>
+        </aside>
+    </div>
+
+    <footer class="k-statusbar">
+        <span id="status">Ready</span>
+        <span class="k-stats" id="stats"></span>
+    </footer>
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>

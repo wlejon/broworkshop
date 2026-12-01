@@ -1,0 +1,66 @@
+// tools/mech-builder/shaders/hangar_floor.bk — precision dark steel engineering hangar floor
+// with anti-aliased 1 m / 5 m grid, X=0 symmetry centerline, vehicle bay ring & radial horizon fade.
+
+module hook;
+import mesh;
+import scene;
+
+struct FloorParams {
+    step: f32,
+    bayRadius: f32,
+    fadeStart: f32,
+    fadeEnd: f32,
+}
+
+@binding(4, 0) var params: uniform<FloorParams>;
+
+fn hash2(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(0.1031, 0.1030));
+    let r = q + dot(q, q.yx + vec2<f32>(33.33));
+    return fract((r.x + r.y) * r.x);
+}
+
+fn gridLine(c: f32, step: f32, w: f32) -> f32 {
+    let d = abs(fract(c / step + 0.5) - 0.5) * step;
+    return 1.0 - smoothstep(w * 0.5, w * 1.6, d);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    return v_in;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.world_pos.xz;
+    let st = max(0.25, params.step);
+    let px = max(fwidth(p.x), fwidth(p.y));
+    let minor = max(gridLine(p.x, st, px), gridLine(p.y, st, px)) * clamp(st / (px * 5.0) - 0.25, 0.0, 1.0);
+    let major = max(gridLine(p.x, st * 5.0, px * 1.4), gridLine(p.y, st * 5.0, px * 1.4));
+
+    // X = 0 symmetry centerline (amber-gold) and Z = 0 cross axis (cool cyan)
+    let symAxis = 1.0 - smoothstep(px * 0.9, px * 2.6, abs(p.x));
+    let crossAxis = 1.0 - smoothstep(px * 0.8, px * 2.2, abs(p.y));
+
+    // Circular hangar bay boundary ring
+    let r = length(p);
+    let ring = 1.0 - smoothstep(px * 1.2, px * 3.0, abs(r - params.bayRadius));
+
+    let grain = hash2(floor(p * 14.0));
+    var col = vec3<f32>(0.026, 0.030, 0.038) * (0.93 + 0.14 * grain);
+    col = col + vec3<f32>(0.018, 0.026, 0.036) * minor;
+    col = col + vec3<f32>(0.045, 0.072, 0.105) * major;
+    col = col + vec3<f32>(0.22, 0.14, 0.04) * symAxis;
+    col = col + vec3<f32>(0.05, 0.14, 0.18) * crossAxis;
+    col = col + vec3<f32>(0.08, 0.18, 0.24) * ring;
+
+    let fade = smoothstep(params.fadeStart, params.fadeEnd, r);
+    let dim = mix(1.0, 0.35, smoothstep(0.0, 0.65, fade));
+    out.base_color = col * dim;
+    out.roughness = mix(0.76 + 0.12 * grain, 0.98, fade);
+    out.metallic = mix(0.18, 0.0, fade);
+    out.sky_visibility = 0.32 * dim;
+    out.sun_visibility = s.sun_visibility * dim;
+    out.emissive = (vec3<f32>(0.18, 0.10, 0.02) * symAxis + vec3<f32>(0.04, 0.16, 0.22) * ring) * (1.0 - fade) * 0.55;
+    out.alpha = 1.0 - smoothstep(0.32, 1.0, fade);
+    return out;
+}

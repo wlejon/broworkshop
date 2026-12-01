@@ -50,6 +50,7 @@
         { "dir": "tools/laya-triage" },
         { "dir": "tools/superopt-lab" },
         { "dir": "tools/creature-lab" },
+        { "dir": "tools/mech-builder" },
         { "dir": "tools/vm-heap-debugger" },
 
         { "dir": "demos/aether-duel" },
