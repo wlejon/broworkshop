@@ -1,18 +1,20 @@
 // tools/mech-builder/arena.js — the proving ground: a city block of
-// bro.dynamics structures (they dent where struck, and break only past what a
-// dent takes), avenues and a ramp, the player's mech driven by controls.js,
-// rival mechs from the starter designs (by name, or one in the player's cost
-// class), projectiles that strike as bodies (their punch dents the buildings),
-// a hitscan laser, and the chase / overview / close / cockpit cameras handed
-// to the viewport through vp.onView.
+// metropolis's buildings (arena_city.js: they dent where struck, and break
+// only past what a dent takes), avenues and a ramp, the player's mech driven
+// by controls.js, rival mechs from the starter designs (by name, or one in
+// the player's cost class), projectiles that strike as bodies (their punch
+// dents the buildings), a hitscan laser, and the chase / overview / close /
+// cockpit cameras handed to the viewport through vp.onView: a right-button
+// drag (or a locked pointer) looks and aims, the wheel pulls the camera in
+// and out.
 
-import { skyEnvironment } from "/lib/kit/sky.js";
-import { structureView } from "/lib/kit/dynamics3d.js";
+import { SKY, daylight } from "/lib/kit/sky.js";
 import { compileMech, qRot } from "/lib/mech/compile.js";
 import { getDesign, DESIGN_ORDER } from "/lib/mech/designs.js";
 import { spawnMech, LAYER_ENV, LAYER_MECH_AI } from "/lib/mech/sim.js";
-import { hexToLin, srgbToLin } from "/lib/mech/materials.js";
+import { hexToLin } from "/lib/mech/materials.js";
 import { createArenaFX } from "./effects.js";
+import { createArenaCity, ARENA_LOTS } from "./arena_city.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -21,48 +23,6 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const PUNCH = { cannon: 18, missiles: 20, gatling: 3 };
 const SHOT_LIFE = { cannon: 5, missiles: 7, gatling: 3 };
 const SHOT_COLOR = { cannon: '#ffd254', missiles: '#ff9d2e', gatling: '#ffe07a' };
-
-/** A building of `floors` storeys: a footing, four columns, a core and four walls a storey, and a slab on each. */
-function buildingSpec(cx, cz, w, h, d, floors) {
-    const hw = w * 0.5, hd = d * 0.5, fh = h / floors;
-    const slabH = 0.44;
-    const colH = Math.max(1.2, fh - slabH);
-    const members = [], ties = [];
-    const add = (center, half, extra = {}) => {
-        members.push({ center: [cx + center[0], center[1], cz + center[2]], half, ...extra });
-        return members.length - 1;
-    };
-    let below = add([0, -0.5, 0], [hw + 0.6, 0.5, hd + 0.6], { anchored: true });
-    for (let f = 0; f < floors; f++) {
-        const ym = f * fh + colH * 0.5;
-        const col = { sigma: 3.4e6, crush: 4.5e7, give: 0.08 };
-        const wall = { sigma: 1.8e6, crush: 3.0e7, give: 0.12 };
-        const uprights = [
-            add([-hw + 0.7, ym, -hd + 0.7], [0.65, colH * 0.5, 0.65], col),
-            add([hw - 0.7, ym, -hd + 0.7], [0.65, colH * 0.5, 0.65], col),
-            add([-hw + 0.7, ym, hd - 0.7], [0.65, colH * 0.5, 0.65], col),
-            add([hw - 0.7, ym, hd - 0.7], [0.65, colH * 0.5, 0.65], col),
-            add([0, ym, 0], [1.4, colH * 0.5, 1.4], { sigma: 4.2e6, crush: 5.5e7, give: 0.08 }),
-            add([0, ym, hd - 0.35], [hw - 1.4, colH * 0.5, 0.32], wall),
-            add([0, ym, -hd + 0.35], [hw - 1.4, colH * 0.5, 0.32], wall),
-            add([hw - 0.35, ym, 0], [0.32, colH * 0.5, hd - 1.4], wall),
-            add([-hw + 0.35, ym, 0], [0.32, colH * 0.5, hd - 1.4], wall),
-        ];
-        const slab = add([0, f * fh + colH + slabH * 0.5, 0], [hw, slabH * 0.5, hd], { sigma: 3.0e6, crush: 4.0e7, give: 0.1 });
-        for (const u of uprights) ties.push([below, u], [u, slab]);
-        below = slab;
-    }
-    return { members, ties };
-}
-
-const BUILDING_LAYOUT = [
-    { cx: -21, cz: -46, w: 14, h: 32, d: 14, floors: 6, tint: [0.58, 0.63, 0.70] },
-    { cx: 21, cz: -46, w: 15, h: 26, d: 14, floors: 5, tint: [0.74, 0.60, 0.52] },
-    { cx: 0, cz: -86, w: 16, h: 30, d: 14, floors: 6, tint: [0.70, 0.66, 0.60] },
-    { cx: -26, cz: -88, w: 16, h: 42, d: 16, floors: 8, tint: [0.55, 0.60, 0.68] },
-    { cx: 26, cz: -88, w: 15, h: 34, d: 15, floors: 7, tint: [0.68, 0.64, 0.58] },
-    { cx: 0, cz: -126, w: 22, h: 52, d: 16, floors: 9, tint: [0.60, 0.64, 0.70] },
-];
 
 const compiledDesigns = new Map();
 function compiledDesign(id) {
@@ -75,17 +35,18 @@ export function createArena(vp, audio, controls, callbacks) {
     let active = false;
     let world = null;
     let arenaRoot = null;
-    let sun = null;
+    let sun = null;   // the daylight rig (its light: sun.sun)
     let fx = null;
     let player = null;
     let rivals = [];
-    let buildings = [];
+    let city = null, cityToken = 0;
     let projectiles = [];
     let pendingShots = [];
 
     const keys = new Set();
     const mouseBtns = new Set();
     let aimYaw = 0, aimPitch = -0.05;
+    let camZoom = 1;       // the chase cameras' distance, as a share of their own (the wheel)
     let camMode = 'chase'; // 'chase' | 'artillery' | 'close' | 'cockpit'
     let cameraShake = 0;
     let camPos = [0, 8, 22];
@@ -95,16 +56,14 @@ export function createArena(vp, audio, controls, callbacks) {
     let aimWorld = [0, 4, -80];
     let simStats = { dents: 0, loose: 0, hitsLanded: 0, shotsFired: 0, groundSlams: 0 };
 
+    // Metropolis's daylight: the physical sky, the real sun, exposure metered
+    // by the light falling on the street (its buildings' facades are made for it).
     function applyArenaLighting() {
-        skyEnvironment(scene, { hdri: 'kloofendal_43d_clear_puresky', intensity: 0.62, rotation: 1.0 });
-        scene.setEnvironment({ background: true });
-        scene.setAmbient([0.11, 0.13, 0.17]);
-        scene.setToneMap({ mode: 'aces' });
-        scene.setExposure({ mode: 'fixed', ev: -0.56 });
-        scene.setFog({ enabled: true, color: [0.28, 0.34, 0.42], density: 0.0018, start: 130, heightFalloff: 0.014 });
+        if (!sun) sun = daylight(scene, { presets: { day: { ...SKY.afternoon, exposure: { mode: 'auto', meter: 'incident' } } }, pcf: 3, ground: [0.10, 0.11, 0.09] });
+        sun.apply('day');
+        sun.sun.visible = true;
+        scene.setFog({ enabled: false });
         scene.setBloom({ threshold: 1.35, intensity: 0.32, radius: 0.52, iterations: 4 });
-        if (!sun) sun = scene.createLight({ type: 'directional', direction: [-0.42, -0.74, -0.52], color: [1.0, 0.94, 0.84], intensity: 2.8, castsShadow: true });
-        sun.visible = true;
     }
 
     // (Colours go to the scene linear: it takes a '#rrggbb' string's values as they are.)
@@ -120,11 +79,11 @@ export function createArena(vp, audio, controls, callbacks) {
         for (const rz of [-40, -80, -120]) flat(Mesh.box(32, 0.03, 0.42), '#d49a2a', [0, 0.025, rz], { emissive: 0.3 });
         for (const cz of [-34, -78]) flat(Mesh.box(120, 0.018, 11), '#171a20', [0, 0.014, cz]);
 
-        // A ramp up and over on the left, to climb.
+        // A ramp up and over on the right, to climb.
         for (const rs of [
-            { pos: [-17, 0.65, -16], tilt: 0.18, half: [4.4, 0.4, 7.6] },
-            { pos: [-17, 1.98, -29], tilt: 0, half: [4.4, 0.4, 6.2] },
-            { pos: [-17, 0.65, -42], tilt: -0.18, half: [4.4, 0.4, 7.6] },
+            { pos: [17, 0.65, -2], tilt: 0.18, half: [4.4, 0.4, 7.6] },
+            { pos: [17, 1.98, -15], tilt: 0, half: [4.4, 0.4, 6.2] },
+            { pos: [17, 0.65, -28], tilt: -0.18, half: [4.4, 0.4, 7.6] },
         ]) {
             const q = [Math.sin(rs.tilt * 0.5), 0, 0, Math.cos(rs.tilt * 0.5)];
             world.addBox({ position: rs.pos, rotation: q, half: rs.half, mass: 0, friction: 1.0, layers: LAYER_ENV });
@@ -133,19 +92,17 @@ export function createArena(vp, audio, controls, callbacks) {
             arenaRoot.add(rm);
         }
 
-        buildings = [];
-        for (const cfg of BUILDING_LAYOUT) {
-            flat(Mesh.box(cfg.w * 0.5 + 2.4, 0.14, cfg.d * 0.5 + 2.4), '#343a44', [cfg.cx, 0.07, cfg.cz], { roughness: 0.9 });
-            const spec = buildingSpec(cfg.cx, cfg.cz, cfg.w, cfg.h, cfg.d, cfg.floors);
-            const structure = world.addStructure({ members: spec.members, ties: spec.ties, chunk: 2.4, safety: 3.0, layers: LAYER_ENV, maxPieces: 36 });
-            const view = structureView(scene, structure, {
-                color(member, cell) {
-                    const k = 0.88 + 0.16 * (((cell * 2654435761) >>> 0) / 4294967296);
-                    return srgbToLin(cfg.tint.map((c) => c * 0.82)).map((c) => c * k);
-                },
-            });
-            buildings.push({ cfg, structure, view });
+        // Each lot's pavement; its building comes when its shaders are built.
+        for (const l of ARENA_LOTS) {
+            const turned = Math.abs(Math.sin(l.yaw)) > 0.5;
+            const hx = (turned ? l.d : l.w) * 0.5 + 1.6, hz = (turned ? l.w : l.d) * 0.5 + 1.6;
+            flat(Mesh.box(hx, 0.07, hz), '#3a3f47', [l.x, 0.07, l.z], { roughness: 0.9 });
         }
+        const token = ++cityToken;
+        createArenaCity(scene, world, { layers: LAYER_ENV }).then((c) => {
+            if (token === cityToken && active) city = c;
+            else c.destroy();
+        }).catch((e) => console.error('arena city: ' + e + '\n' + e.stack));
     }
 
     /**
@@ -155,22 +112,12 @@ export function createArena(vp, audio, controls, callbacks) {
     function raycastAll(origin, dir, maxDist, mask) {
         let best = null;
         const h = world.raycast(origin, dir, maxDist, mask);
-        if (h) best = { point: h.point, normal: h.normal, body: h.body, building: null, distance: Math.hypot(h.point[0] - origin[0], h.point[1] - origin[1], h.point[2] - origin[2]) };
-        if (mask & LAYER_ENV) {
-            for (const b of buildings) {
-                const s = b.structure.raycast(origin, dir, best ? best.distance : maxDist);
-                if (s && (!best || s.distance < best.distance)) best = { point: s.point, normal: s.normal, body: null, building: b, distance: s.distance };
-            }
+        if (h) best = { point: h.point, normal: h.normal, body: h.body, building: -1, distance: Math.hypot(h.point[0] - origin[0], h.point[1] - origin[1], h.point[2] - origin[2]) };
+        if ((mask & LAYER_ENV) && city) {
+            const s = city.raycast(origin, dir, best ? best.distance : maxDist);
+            if (s && (!best || s.distance < best.distance)) best = { point: s.point, normal: s.normal, body: null, building: s.g, distance: s.distance };
         }
         return best;
-    }
-
-    function findBuildingAt(pt, pad = 3.2) {
-        for (const b of buildings) {
-            const c = b.cfg;
-            if (Math.abs(pt[0] - c.cx) <= c.w * 0.5 + pad && pt[1] <= c.h + pad && Math.abs(pt[2] - c.cz) <= c.d * 0.5 + pad) return b;
-        }
-        return null;
     }
 
     /** Damage and shove whichever mech owns body `bodyId`. */
@@ -240,7 +187,7 @@ export function createArena(vp, audio, controls, callbacks) {
                 continue;
             }
             // The player's mech striking a building: dust, a thud and a shake (the dent is the structure's own).
-            if (player && (bA === player.chassis || bB === player.chassis) && speed > 4.5 && findBuildingAt(pt, 4.2)) {
+            if (player && city && (bA === player.chassis || bB === player.chassis) && speed > 4.5 && city.buildingAt(pt, 1.5) >= 0) {
                 const impulse = player.compiled.telemetry.totalMassKg * speed;
                 fx.emitImpact(pt, nrm, Math.min(2.2, impulse / 200000), true);
                 audio.impact(Math.min(1.4, impulse / 250000));
@@ -307,12 +254,12 @@ export function createArena(vp, audio, controls, callbacks) {
             target = [eye[0] + lookDir[0] * 60, eye[1] + lookDir[1] * 60, eye[2] + lookDir[2] * 60];
         } else if (camMode === 'artillery') {
             // High and off the shoulder: the mech and where its shots land.
-            const back = sz * 1.45 + 9, side = sz * 0.72 + 4.5;
+            const back = (sz * 1.45 + 9) * camZoom, side = (sz * 0.72 + 4.5) * camZoom;
             const rx = Math.cos(aimYaw), rz = -Math.sin(aimYaw);
             eye = [pivot[0] + Math.sin(aimYaw) * back + rx * side, Math.max(3.4, pivot[1] + sz * 0.45 + 2.8), pivot[2] + Math.cos(aimYaw) * back + rz * side];
             target = [pivot[0] + lookDir[0] * 26, pivot[1] + lookDir[1] * 14 + 1.5, pivot[2] + lookDir[2] * 26];
         } else {
-            const back = camMode === 'close' ? sz * 1.25 + 4.5 : sz * 1.55 + 6.5;
+            const back = (camMode === 'close' ? sz * 1.25 + 4.5 : sz * 1.55 + 6.5) * camZoom;
             const elev = clamp(-aimPitch + 0.14, -0.28, 0.62);
             eye = [pivot[0] + Math.sin(aimYaw) * Math.cos(elev) * back, Math.max(1.8, pivot[1] + Math.sin(elev) * back + sz * 0.20), pivot[2] + Math.cos(aimYaw) * Math.cos(elev) * back];
             target = [pivot[0] + lookDir[0] * 34, pivot[1] + lookDir[1] * 34 + sz * 0.16, pivot[2] + lookDir[2] * 34];
@@ -320,6 +267,19 @@ export function createArena(vp, audio, controls, callbacks) {
 
         const smooth = dt >= 0.5 ? 1 : (1 - Math.exp(-dt * 16));
         camPos = camPos.map((c, i) => c + (eye[i] - c) * smooth);
+        // Never behind a wall or under a roof: the camera comes in to just short of
+        // whatever stands between the mech and it.
+        if (camMode !== 'cockpit') {
+            const to = [camPos[0] - pivot[0], camPos[1] - pivot[1], camPos[2] - pivot[2]], dl = Math.hypot(...to);
+            if (dl > 0.5) {
+                const dir = to.map((c) => c / dl);
+                const hit = raycastAll(pivot, dir, dl + 0.8, LAYER_ENV);
+                if (hit) {
+                    const k = Math.max(0.8, hit.distance - 0.8);
+                    camPos = [pivot[0] + dir[0] * k, pivot[1] + dir[1] * k, pivot[2] + dir[2] * k];
+                }
+            }
+        }
         const aimHit = raycastAll(camPos, lookDir, 340, LAYER_ENV | LAYER_MECH_AI);
         aimWorld = aimHit ? aimHit.point.slice() : [camPos[0] + lookDir[0] * 180, Math.max(1, camPos[1] + lookDir[1] * 180), camPos[2] + lookDir[2] * 180];
 
@@ -344,20 +304,35 @@ export function createArena(vp, audio, controls, callbacks) {
         }
     };
     const onKeyUp = (e) => { keys.delete((e.key || '').toLowerCase()); };
+    // The right button held looks (and so aims); with the pointer locked
+    // ([M]) the mouse looks without it. Any other button is a binding.
+    const LOOK = 2;
+    let lastXY = null;
     const onMouseDown = (e) => {
         if (!active || controls.listeningAction) return;
+        if (e.button === LOOK) { lastXY = [e.clientX, e.clientY]; e.preventDefault(); return; }
         mouseBtns.add('mouse' + e.button);
-        if (e.button === 0 && controls.presetId === 'tactical_mouse' && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-            try { canvas.requestPointerLock(); } catch (_) {}
-        }
     };
-    const onMouseUp = (e) => { mouseBtns.delete('mouse' + e.button); };
+    const onMouseUp = (e) => {
+        if (e.button === LOOK) lastXY = null;
+        mouseBtns.delete('mouse' + e.button);
+    };
     const onMouseMove = (e) => {
         if (!active || controls.listeningAction) return;
-        if (document.pointerLockElement === canvas || mouseBtns.has('mouse1')) {
-            aimYaw -= (e.movementX || 0) * 0.0034;
-            aimPitch = clamp(aimPitch - (e.movementY || 0) * 0.0028, -0.78, 0.85);
-        }
+        const locked = document.pointerLockElement === canvas;
+        if (!locked && !lastXY) return;
+        // (movementX/Y where the platform gives them, else the step from the last move.)
+        let dx = e.movementX, dy = e.movementY;
+        if (!locked && !dx && !dy) { dx = e.clientX - lastXY[0]; dy = e.clientY - lastXY[1]; }
+        if (lastXY) lastXY = [e.clientX, e.clientY];
+        aimYaw -= (dx || 0) * 0.0034;
+        aimPitch = clamp(aimPitch - (dy || 0) * 0.0028, -0.78, 0.85);
+    };
+    const onContextMenu = (e) => { if (active) e.preventDefault(); };
+    const onWheel = (e) => {
+        if (!active) return;
+        camZoom = clamp(camZoom * Math.exp((e.deltaY > 0 ? 1 : -1) * 0.12), 0.45, 2.6);
+        e.preventDefault();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -365,6 +340,8 @@ export function createArena(vp, audio, controls, callbacks) {
     canvas.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mouseup', onMouseUp);
     window.addEventListener('mousemove', onMouseMove);
+    canvas.addEventListener('contextmenu', onContextMenu);
+    canvas.addEventListener('wheel', onWheel);
 
     function teardownWorld() {
         for (const p of projectiles) if (p.node) p.node.destroy();
@@ -372,8 +349,8 @@ export function createArena(vp, audio, controls, callbacks) {
         for (const r of rivals) r.destroy();
         rivals = [];
         if (player) { player.destroy(); player = null; }
-        for (const b of buildings) { b.view.destroy(); b.structure.destroy(); }
-        buildings = [];
+        cityToken++;
+        if (city) { city.destroy(); city = null; }
         if (fx) { fx.destroy(); fx = null; }
         if (arenaRoot) { arenaRoot.destroy(); arenaRoot = null; }
         if (world) { world.destroy(); world = null; }
@@ -383,7 +360,12 @@ export function createArena(vp, audio, controls, callbacks) {
         get active() { return active; },
         get player() { return player; },
         get rivals() { return rivals; },
-        get buildings() { return buildings; },
+        get city() { return city; },
+        /** Whether the city's buildings stand (their shaders built, a moment after enter). */
+        get cityReady() { return !!city; },
+        get camZoom() { return camZoom; },
+        get looking() { return !!lastXY; },
+        get aim() { return { yaw: aimYaw, pitch: aimPitch, point: aimWorld.slice() }; },
         get stats() { return simStats; },
         get camMode() { return camMode; },
 
@@ -395,8 +377,8 @@ export function createArena(vp, audio, controls, callbacks) {
         enter(compiled) {
             teardownWorld();
             active = true;
-            keys.clear(); mouseBtns.clear();
-            aimYaw = 0; aimPitch = -0.04;
+            keys.clear(); mouseBtns.clear(); lastXY = null;
+            aimYaw = 0; aimPitch = -0.04; camZoom = 1;
             camMode = 'chase';
             simStats = { dents: 0, loose: 0, hitsLanded: 0, shotsFired: 0, groundSlams: 0 };
             applyArenaLighting();
@@ -415,7 +397,8 @@ export function createArena(vp, audio, controls, callbacks) {
             active = false;
             keys.clear(); mouseBtns.clear();
             if (document.pointerLockElement === canvas) document.exitPointerLock();
-            if (sun) sun.visible = false;
+            if (sun) sun.sun.visible = false;
+            scene.setAtmosphere(null);
             teardownWorld();
         },
 
@@ -490,17 +473,14 @@ export function createArena(vp, audio, controls, callbacks) {
             }
 
             world.step(dt, 6);
-            stepProjectiles(dt);
-
-            let dents = 0, loose = 0;
-            for (const b of buildings) {
-                b.view.update();
-                const c = b.structure.counts;
-                dents += c.dents;
-                loose += c.cells - c.standing;
+            if (city) {
+                city.afterStep();
+                city.update(dt);
+                const cs = city.stats;
+                simStats.dents = cs.dents ?? 0;
+                simStats.loose = cs.loose ?? 0;
             }
-            simStats.dents = dents;
-            simStats.loose = loose;
+            stepProjectiles(dt);
 
             if (player.state.thrustFrac > 0.08) {
                 for (const n of player.thrusterNozzlesWorld()) fx.emitThruster(n.pos, n.exhaustDir, n.radius, player.state.thrustFrac, player.state.boostActive);
@@ -537,8 +517,10 @@ export function createArena(vp, audio, controls, callbacks) {
             canvas.removeEventListener('mousedown', onMouseDown);
             window.removeEventListener('mouseup', onMouseUp);
             window.removeEventListener('mousemove', onMouseMove);
+            canvas.removeEventListener('contextmenu', onContextMenu);
+            canvas.removeEventListener('wheel', onWheel);
             teardownWorld();
-            if (sun) { sun.destroy(); sun = null; }
+            if (sun) { sun.sun.destroy(); sun = null; }
         },
     };
 }

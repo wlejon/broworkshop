@@ -76,6 +76,7 @@ export function createHangar(vp, callbacks) {
     let drag = null;   // { partId, frame (world mount frame), twin, pos, rot }
 
     function applyStudioLighting() {
+        scene.setAtmosphere(null);
         skyEnvironment(scene, { hdri: 'kloppenheim_06_puresky', intensity: 0.78, rotation: 2.1 });
         scene.setEnvironment({ background: false });
         scene.setAmbient([0.07, 0.08, 0.10]);

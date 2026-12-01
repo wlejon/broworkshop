@@ -3,16 +3,22 @@
 // building, the gunship climbs and flies, rivals in the player's cost class
 // spar, and the HUD passes a bro.eye audit.
 
-import { check, eq, test, done, frames, shot } from "/lib/kit/test.js";
+import { check, eq, test, done, frames, shot, pumpUntil } from "/lib/kit/test.js";
 
 frames(12);
 const mb = globalThis.mechBuilder;
+/** Into the proving ground, once its city's buildings stand. */
+function launch() {
+    mb.enterArena(true);
+    pumpUntil(() => mb.arena.cityReady, 30000, 30);
+    check(mb.arena.cityReady, 'the city stood');
+    frames(4);
+}
 const run = (n, input) => { for (let i = 0; i < n; i++) mb.arena.stepFixed(1 / 60, typeof input === 'function' ? input(i) : input); };
 
 test('warden: walks down the avenue upright and fires both groups', () => {
     mb.loadPreset('warden');
-    mb.enterArena(true);
-    frames(4);
+    launch();
     const a = mb.arena;
     check(a.active && !!a.player, 'arena running with the Warden');
     run(240, (i) => ({ moveF: 1, moveR: 0, up: 0, boost: false, aimYaw: 0, fireGroup: i % 40 === 20 ? 1 : i % 60 === 30 ? 2 : 0 }));
@@ -29,8 +35,7 @@ test('warden: walks down the avenue upright and fires both groups', () => {
 
 test('thunderbolt: drives straight, and its cannon dents the tower ahead', () => {
     mb.loadPreset('thunderbolt');
-    mb.enterArena(true);
-    frames(4);
+    launch();
     const a = mb.arena;
     eq(a.stats.loose, 0, 'every building stands whole at first');
     run(150, { moveF: 1, moveR: 0, steer: 0, up: 0, boost: false, aimYaw: 0 });
@@ -49,8 +54,7 @@ test('thunderbolt: drives straight, and its cannon dents the tower ahead', () =>
 
 test('mosquito: lifts off, climbs and flies forward', () => {
     mb.loadPreset('mosquito');
-    mb.enterArena(true);
-    frames(4);
+    launch();
     const a = mb.arena;
     run(180, (i) => ({ moveF: i > 60 ? 1 : 0, moveR: 0, up: i < 120 ? 1 : 0, boost: i > 60, aimYaw: 0, fireGroup: i > 90 && i % 6 === 0 ? 1 : 0 }));
     frames(4);
@@ -65,8 +69,7 @@ test('mosquito: lifts off, climbs and flies forward', () => {
 
 test('rivals: one of the player\'s cost class and two named ones spar; the HUD audits clean', () => {
     mb.loadPreset('bastion');
-    mb.enterArena(true);
-    frames(4);
+    launch();
     const a = mb.arena;
     const id = a.spawnRivalInClass(mb.compiled.telemetry.costClass);
     a.spawnRival('skitter');

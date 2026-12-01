@@ -139,9 +139,9 @@ vp.onView((view) => {
 function refreshArenaHint() {
     const b = controls.bindings;
     $('#arena-controls-hint').textContent =
-        `${formatBinding(b.forward)}/${formatBinding(b.backward)}/${formatBinding(b.left)}/${formatBinding(b.right)} Move · ` +
-        `${formatBinding(b.climb)} Climb/Jump · ${formatBinding(b.boost)} Boost · ` +
-        `${formatBinding(b.fire1)}/${formatBinding(b.fire2)}/${formatBinding(b.fire3)} Fire · ${formatBinding(b.mouseLock)} Aim Lock`;
+        `${formatBinding(b.forward)}${formatBinding(b.left)}${formatBinding(b.backward)}${formatBinding(b.right)} Move · RMB drag Look · ` +
+        `${formatBinding(b.fire1)}/${formatBinding(b.fire2)}/${formatBinding(b.fire3)} Fire · ${formatBinding(b.climb)} Jump/Climb · ` +
+        `${formatBinding(b.boost)} Boost · Wheel Zoom · ${formatBinding(b.camMode)} Camera · ${formatBinding(b.mouseLock)} Mouse look`;
 }
 
 // ── Blueprint Mutations + History ──────────────────────────────────────────────
@@ -280,15 +280,19 @@ function refreshTreeAndInspector() {
         },
         onDuplicate: (id) => duplicatePartSubtree(id),
         onDelete: (id) => deletePartSubtree(id),
+        fireKeys: fireKeys(),
     });
 }
+
+/** The keys fire groups 1-3 are bound to, as labels. */
+function fireKeys() { return [1, 2, 3].map((g) => formatBinding(controls.bindings[`fire${g}`])); }
 
 function rebuildMech(opts = {}) {
     compiled = compileMech(blueprint);
     if (selectedPartId && !blueprint.parts.some((p) => p.id === selectedPartId)) selectedPartId = null;
     hangar.show(compiled, { frame: !!opts.frame });
     hangar.setSelected(selectedPartId);
-    renderTelemetry($('#telemetry'), compiled);
+    renderTelemetry($('#telemetry'), compiled, fireKeys());
     if (opts.refreshInspector !== false) refreshTreeAndInspector();
     renderLivery($('#livery'), blueprint, {
         onLivery: (lv) => {
@@ -374,6 +378,7 @@ function refreshControlsModal() {
     controls.renderModal($('#controls-body'), compiled, () => {
         refreshControlsModal();
         refreshArenaHint();
+        renderTelemetry($('#telemetry'), compiled, fireKeys());
     });
 }
 function toggleControlsModal(show) {

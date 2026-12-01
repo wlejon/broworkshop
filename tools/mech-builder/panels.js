@@ -116,7 +116,8 @@ function statTile(label, value, cls = '') {
 }
 
 /** The mech's budgets: cost class, power, legs, balance, speeds, and what it can do. */
-export function renderTelemetry(el, compiled) {
+/** `fireKeys`: the keys bound to fire groups 1-3, as the pilot sees them. */
+export function renderTelemetry(el, compiled, fireKeys = ['LMB', 'Q', 'E']) {
     clear(el);
     const t = compiled.telemetry;
     el.append(h('div', { class: 'mb-tele-head' },
@@ -157,9 +158,7 @@ export function renderTelemetry(el, compiled) {
 
     const groups = [1, 2, 3].map((g) => compiled.groups.weapons.filter((w) => (w.weaponGroup ?? 1) === g).length);
     el.append(h('div', { class: 'mb-wg-row' },
-        h('span', { class: 'mb-wg' }, `G1 LMB: ${groups[0]}`),
-        h('span', { class: 'mb-wg' }, `G2 RMB: ${groups[1]}`),
-        h('span', { class: 'mb-wg' }, `G3 E: ${groups[2]}`),
+        ...[0, 1, 2].map((k) => h('span', { class: 'mb-wg' }, `G${k + 1} ${fireKeys[k]}: ${groups[k]}`)),
     ));
     for (const err of compiled.errors) el.append(h('div', { class: 'mb-diag err' }, `✗ ${err}`));
     for (const warn of compiled.warnings) el.append(h('div', { class: 'mb-diag warn' }, `! ${warn}`));
@@ -214,7 +213,7 @@ export function renderInspector(el, blueprint, compiled, selectedPartId, handler
         el.append(h('div', { class: 'mb-subcap' }, 'Fire group'), h('div', { class: 'k-row mb-paint-row' },
             ...[1, 2, 3].map((g) => h('button', {
                 class: 'small' + ((part.weaponGroup ?? 1) === g ? ' active' : ''), onclick: () => handlers.onUpdatePart(part.id, { weaponGroup: g }),
-            }, g === 1 ? 'G1 (LMB)' : g === 2 ? 'G2 (RMB)' : 'G3 (E)'))));
+            }, `G${g} (${(handlers.fireKeys ?? ['LMB', 'Q', 'E'])[g - 1]})`))));
     }
 
     const pos = part.pos || [0, 0, 0];

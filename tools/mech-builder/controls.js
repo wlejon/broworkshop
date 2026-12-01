@@ -15,13 +15,13 @@ export const CONTROL_PRESETS = {
     tactical_mouse: {
         id: 'tactical_mouse',
         name: 'Mouse Aim (Default)',
-        desc: 'WASD moves · the mouse aims · LMB/RMB/E fire the groups · Space climbs or jumps · Shift boosts.',
-        bindings: { ...COMMON, fire1: 'mouse0', fire2: 'mouse2', fire3: 'e' },
+        desc: 'WASD moves · hold the right button and drag to look and aim (M locks the mouse to look without holding it) · LMB / Q / E fire the groups · Space jumps or climbs · Shift boosts · the wheel zooms.',
+        bindings: { ...COMMON, fire1: 'mouse0', fire2: 'q', fire3: 'e' },
     },
     split_keyboard: {
         id: 'split_keyboard',
         name: 'Keyboard Aim',
-        desc: 'WASD moves · the arrow keys aim · 1/2/3 fire the groups (for trackpads).',
+        desc: 'WASD moves · the arrow keys look and aim · 1/2/3 fire the groups · Space jumps or climbs (for trackpads).',
         bindings: { ...COMMON, fire1: '1', fire2: '2', fire3: '3' },
     },
 };
@@ -43,11 +43,11 @@ export const ACTION_META = [
 
 /** What each capability compile.js finds in a mech means for its pilot. */
 export const CAPABILITY_DESCRIPTIONS = {
-    walk: { name: 'Walking', how: 'Its legs (joints down to feet) step it along: WASD walks, the body turns to your aim. Overloaded joints sag and slow it.' },
+    walk: { name: 'Walking', how: 'Its legs (joints down to feet) step it along: WASD walks, the body turns to where you look, Space jumps (higher the less the legs carry). Overloaded joints sag and slow it.' },
     drive: { name: 'Steered Wheels', how: 'Swivels above the wheels steer them: W/S drive, A/D steer.' },
     skid: { name: 'Skid Steering', how: 'Wheels without swivels turn by running each side against the other: A/D spin it in place.' },
     hover: { name: 'Hover Flight', how: 'Thrusters lift more than its weight: hold Climb to rise, it holds its height in the air.' },
-    jump: { name: 'Jump Jets', how: 'Thrusters lift part of its weight: hold Climb to jump, while the battery lasts.' },
+    jump: { name: 'Jump Jets', how: 'Thrusters lift part of its weight: hold Space through a jump to carry it higher and further, while the battery lasts.' },
     boost: { name: 'Boost', how: 'Thrusters pointing back push it forward: hold Boost.' },
     aim: { name: 'Aimed Weapons', how: 'Joints between the body and its guns turn them onto your aim: watch the pippers converge.' },
 };
@@ -67,7 +67,9 @@ export function formatBinding(code) {
 export function createControlMap(prefs) {
     const saved = prefs.data.controls || {};
     let presetId = CONTROL_PRESETS[saved.preset] ? saved.preset : 'tactical_mouse';
-    let bindings = { ...CONTROL_PRESETS[presetId].bindings, ...(saved.bindings || {}) };
+    // (The right button is the look button, never a binding: one saved before it was is dropped.)
+    const kept = Object.fromEntries(Object.entries(saved.bindings || {}).filter(([, v]) => v !== 'mouse2'));
+    let bindings = { ...CONTROL_PRESETS[presetId].bindings, ...kept };
     let listeningAction = null;
 
     function persist() {
