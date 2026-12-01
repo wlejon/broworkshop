@@ -1,29 +1,27 @@
-// Metropolis: a city grown from its land. A street field (tensor streamlines
-// shaped by the river, the hills and the district cores) traces the roads; the
-// blocks between them fill with lots by zone; every building is composed of
-// masses (podiums, shafts, wings, roofs, plant), each one record the GPU draws
-// with its facade and rooms (lib/city). Terrain streams through
-// bro.tiles, the river is a ribbon, the sky is lib/kit's daylight.
+// Metropolis: a city grown from its land, where the land will carry one
+// (world/site.js). A street field (tensor streamlines shaped by the hills and
+// the district cores) traces the roads; the blocks between them fill with
+// lots by zone; every building is composed of masses (podiums, shafts, wings,
+// roofs, plant), each one record the GPU draws with its facade and rooms
+// (lib/city). Terrain streams through bro.tiles; the sky is lib/kit's daylight.
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
 import { createBuildingRenderer } from "/lib/city/building_render.js";
-import { createBridges } from "/lib/city/bridges.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
 import { createCityDestruction } from "/lib/city/destruction.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
 import { emptyGround } from "/lib/city/ground.js";
-import { terrainHeight, RIVER_BED_Y } from "/app/world/terrain_field.js";
-import { makeSite, chosenSeed, growSeed, takeCarry, riverView } from "/app/world/site.js";
+import { terrainHeight } from "/app/world/terrain_field.js";
+import { makeSite, chosenSeed, growSeed, takeCarry, siteView } from "/app/world/site.js";
 import { createTerrainStream } from "/app/world/terrain_stream.js";
-import { createRiverWater } from "/app/world/river_water.js";
 import { createFlyCamera } from "/app/player/fly.js";
 
 const fs = require('fs');
 const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
 
-// The site: its land, river and districts grown from a seed (--seed N, or
+// The site: its land and districts grown from a seed (--seed N, or
 // picked in the HUD; world/site.js). Made first: everything below reads it.
 const SEED = chosenSeed();
 const SITE = makeSite(SEED);
@@ -64,12 +62,10 @@ sky.setScale(16);
 // Contact shading at a room's scale (corners, under shelves and desks); from
 // a street or the air it is under a pixel and costs the same.
 scene.setSSAO({ enabled: true, radius: 0.6, intensity: 1, bias: 0.02 });
-// Reflections of what is on screen, the rays long enough to cross the river:
-// at night the sky the water otherwise mirrors is black, and the lit city
-// across it is what it shows (~0.15 ms; the shop glass picks it up too).
+// Reflections of what is on screen in the glass: the street and the lit
+// city across it (~0.15 ms).
 scene.setSSR({ enabled: true, maxDistance: 600, steps: 96, thickness: 8 });
 
-const water = createRiverWater(scene);
 const cam = createFlyCamera(canvas, scene);
 
 // The land first, before the city on it: the terrain without roads, which
@@ -81,7 +77,6 @@ const growth = createGrowthView(scene, { height: terrainHeight });
 let timeMode = 'day';
 let city = null;
 let buildings = null;
-let bridges = null;
 let cars = null;
 let interiors = null;
 let destruction = null;
@@ -104,9 +99,16 @@ function layRoads(ground) {
 
 // The city, staged so it can be watched growing (on a new seed, or a cold
 // start that grows it here): streets traced on the land, the roads laid into
-// the ground, the bridges and traffic on them, the buildings rising from
+// the ground, the traffic on them, the buildings rising from
 // downtown out, then the rooms and what breaks.
 const ready = (async () => {
+    // A land too rough for a city grows none: the country alone, and why.
+    if (SITE.unfit) {
+        console.log(`metropolis: seed ${SEED}: ${SITE.unfit.reason}`);
+        growth.destroy();
+        status(SITE.unfit.reason);
+        return;
+    }
     // Grown in a worker into the app's cache (world/grow_worker.js,
     // lib/city/city_worker.js; keyed on lib/city and world/), so the window
     // stays live while it grows, its streets sent here as they are traced;
@@ -149,8 +151,6 @@ const ready = (async () => {
         growth.destroy();
     }
     const roads = [
-        // The bridges: decks along the graph's bridge edges, on piers in the river.
-        createBridges(scene, city.graph, readLib('city/bridge.bk'), { waterBed: RIVER_BED_Y - 1 }).then((b) => { bridges = b; }),
         // Traffic on the road graph, simulated in a worker: lanes both ways, lights at the junctions.
         createTrafficRenderer(scene, city.graph, city.field.density, readLib('city/car.bk'), { count: 12000, lines: city.transit }).then((t) => { cars = t; }),
     ];
@@ -178,7 +178,6 @@ function setTimeMode(tm) {
     timeMode = tm;
     sky.apply(tm);
     buildings?.setNight(NIGHT[tm]);
-    bridges?.setNight(NIGHT[tm] > 0.5 ? 1 : 0);
     cars?.setNight(NIGHT[tm]);
     destruction?.setNight(NIGHT[tm]);
     terrain.setNight(NIGHT[tm] > 0.5 ? 1 : 0);
@@ -186,12 +185,12 @@ function setTimeMode(tm) {
 }
 
 // The first view: where the last city was left (a seed picked in the HUD),
-// else from over the far bank, across the river to downtown.
+// else from 60 m up off downtown's corner, looking in (where a city stands).
 if (CARRY?.pos) {
     cam.setPose(CARRY.pos, CARRY.yaw, CARRY.pitch);
     setTimeMode(CARRY.tod);
 } else {
-    const dt = SITE.centers[0], eye = riverView(SITE).at(-260, -160, 0);
+    const dt = SITE.centers[0] ?? { x: SITE.unfit.x, z: SITE.unfit.z }, eye = siteView(SITE).at(-700, -500, 0);
     eye[1] = terrainHeight(eye[0], eye[2]) + 60;
     const dx = dt.x - eye[0], dz = dt.z - eye[2];
     cam.setPose(eye, Math.atan2(-dx, -dz), -0.12);
@@ -256,15 +255,14 @@ function showStats(dt, st) {
 // the screen's edges are inside its frustum.
 const viewOf = (st) => ({ width: canvas.clientWidth || canvas.width, height: canvas.clientHeight || canvas.height, fov: st.fov });
 
-let last = performance.now(), simTime = 0;
+let last = performance.now();
 function tick() {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
-    last = now; simTime += dt;
+    last = now;
     cam.update(dt);
     const st = cam.state();
     terrain.update(st.pos, st.fwd, st.up, viewOf(st));
-    water.update(simTime);
     sky.update(dt);
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);

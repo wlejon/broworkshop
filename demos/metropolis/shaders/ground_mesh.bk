@@ -286,7 +286,6 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
         return s;
     }
     let h = v.v1.z;
-    let rd = v.v0.w;
     // The pixel's footprint. Seen at a grazing angle it is long toward the
     // horizon and narrow across: a pattern that varies along one direction
     // is filtered by the footprint along that direction (foot_along), so a
@@ -303,12 +302,10 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     // Continuous world-space macro biome weights (zero tile-boundary quantization seams)
     let r = length(p);
     let n = vnoise2(p * 0.0036 + vec2<f32>(11.3, 4.7));
-    let bank_sand = 1.0 - sstep(-2.0, 16.0, rd);
-    let slope_rock = sstep(48.0, 92.0, h);
-    let rock_sand = max(bank_sand, slope_rock * 0.78);
-
+    // Rock on the high tops, forest in patches thicker out of town.
+    let rock_sand = sstep(150.0, 230.0, h) * 0.78;
     let outer_bias = sstep(1200.0, 3200.0, r) * 0.22;
-    let forest = max(0.0, sstep(0.46, 0.76, n + outer_bias) * sstep(14.0, 48.0, rd) * (1.0 - bank_sand));
+    let forest = max(0.0, sstep(0.46, 0.76, n + outer_bias));
     let grass = max(0.05, 1.0 - min(1.0, forest + rock_sand));
     let inv_sum = 1.0 / max(grass + forest + rock_sand, 0.001);
     let w = vec4<f32>(0.0, grass, forest, rock_sand) * inv_sum;
@@ -330,13 +327,7 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     var base = col_grass * w.y + col_forest * w.z + col_rock * w.w;
     base = mix(base, col_rock * 1.05, rock_blend * 0.72);
 
-    // Wet dark river sediment below water line
-    if (rd < 2.0) {
-        let wet = 1.0 - smoothstep(-6.0, 2.0, rd);
-        base = mix(base, vec3<f32>(0.045, 0.055, 0.05), wet * 0.65);
-    }
-
-    var rough = mix(0.88, 0.45, clamp(1.0 - smoothstep(-2.0, 2.5, rd), 0.0, 1.0));
+    var rough = 0.88;
 
     // The city: the block's surface, then the nearest road over it.
     let var_k = macro_var * med_var * fine_var;

@@ -1,50 +1,74 @@
 // The site a Metropolis is grown on, as lib/city's `site`, from a seed: its
-// land (land.js: terrain, the river) and the district cores the street field
-// and density grow from.
+// land (land.js: rolling country, no water) and the district cores the
+// street field and density grow from.
 //
-// The districts are placed by the river, the way a city grows along one:
-//   downtown   on a bank, somewhere along the river's middle reach, densest,
-//              its grid square to the river
-//   old town   across the river from it, an older grid at its own angle
-//   midtown    up or down the river on downtown's bank, its grid a little turned
-//   harbour    downstream, where the river is wide, square to it
-//   and up to four outer districts, thinner, farther out on both banks.
-// How many there are, how far apart, how dense and how large differ from
-// seed to seed. Each is drawn from its ranges and kept only where it is dry,
-// low, inside the world and clear of the others; else drawn again.
+// A city grows only where the land will carry one. How well a place would
+// (`suitability`): how much of a district's ground is gentle enough to lay
+// streets and lots on (under an 8% grade), less as the ground about it rises
+// and falls more (its relief). Downtown goes to the best place in the world
+// (the middle a little preferred); where even that falls short of CITY_MIN,
+// no city grows on the seed at all (`unfit` says why). The other districts
+// are drawn about downtown, each at its own distance and bearing, and kept
+// only where its own ground is good enough (DISTRICT_MIN) and clear of the
+// others: a rough land grows a downtown and a few districts, a gentle one a
+// sprawling metropolis.
 
-import { WORLD_HALF, useLand, terrainHeight, toRiver, fromRiver, riverCenterV, riverTangent, riverSignedDist } from "/app/world/terrain_field.js";
+import { WORLD_HALF, useLand, terrainHeight, terrainSlope, smoothstep } from "/app/world/terrain_field.js";
 import { makeLand, rng } from "/app/world/land.js";
 import { hash2, noise2 } from "/lib/city/field.js";
 
 /** The seed a run grows from when none is asked for. */
 export const DEFAULT_SEED = 1;
 
-/** Angle (radians, atan2(z, x)) of the river's heading at u. */
-function riverAngle(u) {
-    const [tx, tz] = riverTangent(u);
-    return Math.atan2(tz, tx);
-}
+/** The grade streets and lots are laid on (rise over run), at most. */
+export const BUILDABLE_SLOPE = 0.08;
+/** The suitability downtown's place needs for a city to grow at all. */
+export const CITY_MIN = 0.6;
+/** ... and each other district's. */
+export const DISTRICT_MIN = 0.45;
 
-// Each district: where along the river (`along`, metres downstream of
-// downtown; `either`: up or down), which bank (`bank`: 1 downtown's, -1
-// across), how far from the river's centreline (`off`), its grid's turn from
-// the river's (`turn`, or `angle` from the river's heading), its radius and
-// its weight (density); `chance` it is drawn at all.
+// The districts after downtown: how far from it (`d`, metres), their radius
+// and weight (density), and the `chance` each is drawn at all.
 const PLAN = [
-    { name: 'downtown',   along: [0, 0],         bank: 1,  off: [450, 900],   turn: [0, 0],        r: 1300, weight: 1.0 },
-    { name: 'oldtown',    along: [100, 600],     bank: -1, off: [700, 1150],  turn: [0.4, 0.8],    r: 1100, weight: 0.62 },
-    { name: 'midtown',    along: [1400, 2200],   bank: 1,  off: [700, 1200],  turn: [0.15, 0.45],  r: 1100, weight: 0.7, either: true },
-    { name: 'harbor',     along: [1600, 2400],   bank: 1,  off: [550, 850],   turn: [0, 0],        r: 1000, weight: 0.55 },
-    { name: 'eastside',   along: [1100, 2000],   bank: -1, off: [1200, 1900], angle: [-0.5, 0.5],  r: 1200, weight: 0.42, either: true, chance: 0.8 },
-    { name: 'southeast',  along: [2200, 3100],   bank: -1, off: [1400, 2100], angle: [0.5, 1.1],   r: 1300, weight: 0.38, chance: 0.7 },
-    { name: 'westgate',   along: [-800, 900],    bank: 1,  off: [2400, 3300], angle: [-0.3, 0.4],  r: 1400, weight: 0.36, chance: 0.7 },
-    { name: 'northfield', along: [2800, 3800],   bank: 1,  off: [900, 1500],  angle: [-0.8, -0.3], r: 1300, weight: 0.33, either: true, chance: 0.7 },
+    { name: 'downtown',   r: 1300, weight: 1.0 },
+    { name: 'midtown',    d: [1500, 2300], r: 1100, weight: 0.7 },
+    { name: 'oldtown',    d: [1400, 2200], r: 1100, weight: 0.62 },
+    { name: 'market',     d: [1800, 2800], r: 1000, weight: 0.55 },
+    { name: 'eastside',   d: [2400, 3400], r: 1200, weight: 0.42, chance: 0.85 },
+    { name: 'southeast',  d: [2600, 3800], r: 1300, weight: 0.38, chance: 0.75 },
+    { name: 'westgate',   d: [2800, 4000], r: 1400, weight: 0.36, chance: 0.75 },
+    { name: 'northfield', d: [3000, 4200], r: 1300, weight: 0.33, chance: 0.7 },
 ];
-const CORE = 4;          // the first four are always placed (the best draw if none passes)
-const TRIES = 24;
-const SPACING = 1200;    // metres between any two district centres, at least
-const MAX_GROUND = 40;   // a centre's ground no higher than this (the valley, not the foothills)
+const TRIES = 32;
+const SPACING = 1300;    // metres between any two district centres, at least
+const EDGE = 0.55;       // a district's centre at least this many radii inside the world's edge
+
+/**
+ * How well the ground about (x, z), `r` metres out, would carry a district,
+ * in [0, 1]: the share of it under BUILDABLE_SLOPE, times how little it
+ * rises and falls (none past 90 m of relief). Sampled on rings: the middle,
+ * then at 0.3, 0.6 and 0.9 of `r`.
+ */
+export function suitability(x, z, r) {
+    let ok = 0, n = 0, lo = Infinity, hi = -Infinity;
+    const lim = WORLD_HALF - 200;
+    const at = (px, pz) => {
+        n++;
+        if (Math.abs(px) > lim || Math.abs(pz) > lim) return;
+        const h = terrainHeight(px, pz);
+        lo = Math.min(lo, h); hi = Math.max(hi, h);
+        if (terrainSlope(px, pz, 30) < BUILDABLE_SLOPE) ok++;
+    };
+    at(x, z);
+    // (Each ring turned half a step from the one inside it.)
+    for (const [f, k, turn] of [[0.3, 6, 0], [0.6, 12, 0.5], [0.9, 18, 0]])
+        for (let i = 0; i < k; i++) {
+            const a = (i + turn) * 2 * Math.PI / k;
+            at(x + Math.cos(a) * f * r, z + Math.sin(a) * f * r);
+        }
+    if (!(hi >= lo)) return 0;
+    return (ok / n) * (1 - smoothstep(30, 90, hi - lo));
+}
 
 /** The site for `seed`. Sets the land terrain_field.js reads (useLand). */
 export function makeSite(seed = DEFAULT_SEED) {
@@ -52,89 +76,100 @@ export function makeSite(seed = DEFAULT_SEED) {
     useLand(land);
     const r = rng(seed ^ 0x51ed2701);
     const U = ([a, b]) => a + (b - a) * r();
-    const flow = land.river.flow;
-    const side = r() < 0.5 ? -1 : 1;     // downtown's bank: -v or +v of the river
-    const heading = Math.atan2(land.river.su, land.river.cu);
-    const u0 = U([-900, 900]);           // downtown's reach of the river
     const scale = U([0.85, 1.15]);       // the city's size: its districts' radii
 
-    const centers = [];
-    // How far a draw is from being acceptable (0: it is).
-    const fault = (c) => {
-        let bad = 0;
-        const lim = WORLD_HALF - 0.55 * c.r;
-        if (Math.abs(c.x) > lim || Math.abs(c.z) > lim) bad += 1 + (Math.max(Math.abs(c.x), Math.abs(c.z)) - lim) / 500;
-        const wet = riverSignedDist(c.x, c.z);
-        if (wet < 200) bad += 1 + (200 - wet) / 200;
-        const h = terrainHeight(c.x, c.z);
-        if (h > MAX_GROUND) bad += 1 + (h - MAX_GROUND) / 20;
-        for (const o of centers) {
-            const d = Math.hypot(c.x - o.x, c.z - o.z);
-            if (d < SPACING) bad += 1 + (SPACING - d) / SPACING;
+    // Downtown: the best place over a grid of the world, the middle
+    // preferred (the city sprawls kilometres about it, and the world ends
+    // at WORLD_HALF: a place 3 km out must be 0.15 fitter), then the best
+    // about it on a finer one.
+    const R0 = PLAN[0].r * scale;
+    const lim = WORLD_HALF - EDGE * R0 - 1600;
+    const score = (x, z) => suitability(x, z, R0) - 0.28 * Math.hypot(x, z) / WORLD_HALF;
+    let best = { x: 0, z: 0, s: -Infinity };
+    for (let z = -lim; z <= lim; z += 450)
+        for (let x = -lim; x <= lim; x += 450) {
+            const s = score(x, z);
+            if (s > best.s) best = { x, z, s };
         }
-        return bad;
-    };
-    for (let i = 0; i < PLAN.length; i++) {
-        const P = PLAN[i];
-        if (r() >= (P.chance ?? 1)) continue;
-        const dir = P.either && r() < 0.5 ? -1 : 1;
-        let best = null, bestFault = Infinity;
-        for (let t = 0; t < TRIES && bestFault > 0; t++) {
-            const u = u0 + flow * dir * U(P.along);
-            const [x, z] = fromRiver(u, riverCenterV(u) + side * P.bank * U(P.off));
-            const angle = P.angle ? heading + side * U(P.angle) : riverAngle(u) + (r() < 0.5 ? -1 : 1) * U(P.turn);
-            const c = { name: P.name, x, z, r: P.r * scale * (0.88 + 0.24 * r()), angle, weight: P.weight * (0.85 + 0.3 * r()) };
-            const bad = fault(c);
-            if (bad < bestFault) { best = c; bestFault = bad; }
+    for (let z = best.z - 300; z <= best.z + 300; z += 100)
+        for (let x = best.x - 300; x <= best.x + 300; x += 100) {
+            if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
+            const s = score(x, z);
+            if (s > best.s) best = { x, z, s };
         }
-        if (bestFault === 0 || i < CORE) centers.push(best);
-    }
-    centers[0].weight = 1.0;
-
-    // How far the outskirts reach (lib/city field.js): drawn from a compact
-    // city to one spread far into the country, and then as far again as it
-    // takes the town to cover MIN_AREA (districts drawn close together make
-    // a small one).
-    let sprawl = U([0.9, 1.25]);
-    while (builtArea(centers, sprawl) < MIN_AREA && sprawl < 2) sprawl += 0.05;
+    const fit = suitability(best.x, best.z, R0);
 
     const SITE = {
-        lines: planTram(centers, side),
-        sprawl,
+        lines: [],
+        sprawl: 1,
         seed: land.seed,
         land,
         half: WORLD_HALF,
         height: terrainHeight,
-        water: riverSignedDist,
-        waterTangent: (x, z) => riverTangent(toRiver(x, z)[0]),
-        centers,
+        // No water on this land: every point is far from it.
+        water: () => 1e4,
+        waterTangent: () => [1, 0],
+        centers: [],
+        /** Why no city grows here (null: one does): the best place's suitability. */
+        unfit: null,
+        suitability: fit,
     };
-
-    /** Parks: a scatter of green blocks, more of them outside the core. */
     SITE.isPark = (x, z, face, dens) => {
         const h = hash2(Math.round(x / 37), Math.round(z / 37), land.noise.park);
         return h < (dens > 0.6 ? 0.04 : 0.07);
     };
+    /** Industry: a belt where the noise is high and the city thin. */
+    SITE.isIndustrial = (x, z, dens) =>
+        noise2(x - land.industry.x, z - land.industry.z, 1100, land.noise.industry) > 0.76 && dens < 0.45;
 
-    /** Industry: the river's lower reach past downtown, and a belt where the noise is high and the city thin. */
-    SITE.isIndustrial = (x, z, dens) => {
-        const w = riverSignedDist(x, z);
-        if (flow * (toRiver(x, z)[0] - u0) > 2300 && w < 700 && dens > 0.08) return true;
-        return noise2(x - land.industry.x, z - land.industry.z, 1100, land.noise.industry) > 0.78 && dens < 0.45;
-    };
+    if (fit < CITY_MIN) {
+        SITE.unfit = { suitability: fit, x: best.x, z: best.z,
+            reason: `the land is too rough for a city: its best ground is ${Math.round(100 * fit)}% fit (a city needs ${Math.round(100 * CITY_MIN)}%)` };
+        return SITE;
+    }
+
+    // The districts: downtown's grid at the seed's angle, the others' turned from it.
+    const angle0 = U([0, Math.PI / 2]);
+    const centers = [{ name: 'downtown', x: best.x, z: best.z, r: R0, angle: angle0, weight: 1.0, fit }];
+    for (const P of PLAN.slice(1)) {
+        if (r() >= (P.chance ?? 1)) continue;
+        const R = P.r * scale * (0.88 + 0.24 * r());
+        let pick = null;
+        for (let t = 0; t < TRIES; t++) {
+            const a = U([0, 2 * Math.PI]), d = U(P.d);
+            const x = best.x + Math.cos(a) * d, z = best.z + Math.sin(a) * d;
+            const edge = WORLD_HALF - EDGE * R;
+            if (Math.abs(x) > edge || Math.abs(z) > edge) continue;
+            if (centers.some((c) => Math.hypot(c.x - x, c.z - z) < SPACING)) continue;
+            const s = suitability(x, z, R);
+            if (!pick || s > pick.fit) pick = { x, z, fit: s };
+        }
+        if (!pick || pick.fit < DISTRICT_MIN) continue;
+        centers.push({ name: P.name, x: pick.x, z: pick.z, r: R, fit: pick.fit,
+            angle: angle0 + (r() < 0.5 ? -1 : 1) * U([0.1, 0.6]), weight: P.weight * (0.85 + 0.3 * r()) });
+    }
+    SITE.centers = centers;
+
+    // How far the outskirts reach (lib/city field.js): drawn from a compact
+    // city to one spread far into the country, and then as far again as it
+    // takes the town to cover MIN_AREA of buildable ground, up to twice.
+    let sprawl = U([0.9, 1.25]);
+    while (builtArea(centers, sprawl) < MIN_AREA && sprawl < 2) sprawl += 0.05;
+    SITE.sprawl = sprawl;
+    SITE.lines = planTram(centers);
     return SITE;
 }
 
-const MIN_AREA = 60;     // km² the town covers at least (a metropolis, not a town)
+const MIN_AREA = 50;     // km² of buildable ground the town covers at least, where the land has it
 
-/** About how much dry land (km²) the town covers: within reach of a district (field.js's sprawl, half way out). */
+/** About how much buildable land (km²) the town covers: within reach of a district (field.js's sprawl, half way out). */
 export function builtArea(centers, sprawl) {
     const step = 150, lim = WORLD_HALF - 850;
     let n = 0;
     for (let z = -lim; z <= lim; z += step) {
         for (let x = -lim; x <= lim; x += step) {
             if (!centers.some((c) => Math.hypot(x - c.x, z - c.z) / c.r < 2.4 * sprawl)) continue;
-            if (riverSignedDist(x, z) > 30 && terrainHeight(x, z) < 80) n++;
+            if (terrainSlope(x, z, 30) < BUILDABLE_SLOPE) n++;
         }
     }
     return n * step * step / 1e6;
@@ -144,51 +179,53 @@ const TRAM_COLOURS = [[0.55, 0.06, 0.05], [0.05, 0.16, 0.42], [0.06, 0.30, 0.12]
 
 /**
  * The tram lines (lib/city transit.js's `lines`) over the districts placed:
- *   a spine along downtown's bank, through every district on it in order
- *   down the river; one along the far bank likewise (two or more there);
- *   a crossing from downtown over to the nearest district across, on to
- *   the next beyond it; and a second crossing, from the spine's district
- *   nearest the far bank's other end over to it.
+ * a cross-town line through downtown between the two districts most nearly
+ * opposite each other about it; then the rest, nearest first, a line from
+ * downtown out to each and on to the next beyond it.
  */
-function planTram(centers, side) {
-    const at = centers.map((c) => {
-        const [u, v] = toRiver(c.x, c.z);
-        return { c, u, bank: Math.sign(v - riverCenterV(u)) === side ? 1 : -1 };
-    });
-    const near = at.filter((a) => a.bank === 1).sort((a, b) => a.u - b.u);
-    const far = at.filter((a) => a.bank === -1).sort((a, b) => a.u - b.u);
-    const dist = (a, b) => Math.hypot(a.c.x - b.c.x, a.c.z - b.c.z);
+function planTram(centers) {
+    const [dt, ...rest] = centers;
+    if (!rest.length) return [];
+    const bearing = (c) => Math.atan2(c.z - dt.z, c.x - dt.x);
     const plans = [];
-    if (near.length >= 2) plans.push(near);
-    if (far.length >= 2) plans.push(far);
-    if (far.length) {
-        const dt = at[0];
-        const first = far.reduce((b, a) => (dist(dt, a) < dist(dt, b) ? a : b));
-        const rest = far.filter((a) => a !== first);
-        plans.push(rest.length ? [dt, first, rest.reduce((b, a) => (dist(first, a) < dist(first, b) ? a : b))] : [dt, first]);
-        // The second crossing: the far district least served by the first.
-        const other = far.reduce((b, a) => (dist(first, a) > dist(first, b) ? a : b));
-        const from = near.filter((a) => a !== dt).reduce((b, a) => (b == null || dist(a, other) < dist(b, other) ? a : b), null);
-        if (from) plans.push([from, other]);
+    let pair = null, wide = 0;
+    for (let i = 0; i < rest.length; i++)
+        for (let j = i + 1; j < rest.length; j++) {
+            const d = Math.abs(((bearing(rest[i]) - bearing(rest[j]) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+            if (Math.PI - d > wide) { wide = Math.PI - d; pair = [rest[i], rest[j]]; }
+        }
+    let left = rest;
+    if (pair && wide > 2.2) {
+        plans.push([pair[0], dt, pair[1]]);
+        left = rest.filter((c) => !pair.includes(c));
     }
-    return plans.map((p, i) => ({ name: String(i + 1), colour: TRAM_COLOURS[i % TRAM_COLOURS.length], via: p.map((a) => a.c.name) }));
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    left = [...left].sort((a, b) => dist(dt, a) - dist(dt, b));
+    while (left.length && plans.length < TRAM_COLOURS.length) {
+        const a = left.shift();
+        const b = left.length ? left.reduce((p, c) => (dist(a, c) < dist(a, p) ? c : p)) : null;
+        if (b && dist(a, b) < 3000) {
+            left = left.filter((c) => c !== b);
+            plans.push([dt, a, b]);
+        } else {
+            plans.push([dt, a]);
+        }
+    }
+    return plans.map((p, i) => ({ name: String(i + 1), colour: TRAM_COLOURS[i % TRAM_COLOURS.length], via: p.map((c) => c.name) }));
 }
 
 /**
- * Points placed about the river by downtown, whatever the seed laid it out
- * as: `at(along, across, y)` is [x, y, z] `along` metres up the river's
- * heading from downtown's reach and `across` from its centreline, toward
- * downtown's bank (negative: the far bank).
+ * Points placed about downtown, whatever the seed laid it out as:
+ * `at(along, across, y)` is [x, y, z] `along` metres down downtown's grid
+ * axis from its middle and `across` metres to its left (where no city
+ * grew: about the best place there was, square to the world).
  */
-export function riverView(site) {
-    const dt = site.centers[0];
-    const [du, dv] = toRiver(dt.x, dt.z);
-    const s = Math.sign(dv - riverCenterV(du)) || 1;
+export function siteView(site) {
+    const dt = site.centers[0] ?? { x: site.unfit?.x ?? 0, z: site.unfit?.z ?? 0, angle: 0 };
+    const c = Math.cos(dt.angle), s = Math.sin(dt.angle);
     return {
         at(along, across, y) {
-            const u = du + along;
-            const [x, z] = fromRiver(u, riverCenterV(u) + s * across);
-            return [x, y, z];
+            return [dt.x + c * along - s * across, y, dt.z + s * along + c * across];
         },
     };
 }

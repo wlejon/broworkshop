@@ -1,16 +1,15 @@
-// The generated city against the metropolis acceptance list: no road runs
-// into the river except over a bridge, every bridge lands on both banks,
-// none leads to the water and stops or runs along the bank, the town backs
-// onto the river,
-// no building stands in the water or on a carriageway, and the city keeps
-// its scale. Generation only (no rendering). Every seed's city must pass.
+// The generated city against the metropolis acceptance list: it grows only
+// where the land will carry it (every district on fit ground, a land too
+// rough grows none), its roads keep to grades a street can take, no
+// building stands on a carriageway, and the city keeps its scale.
+// Generation only (no rendering). Every seed's city must pass.
 //
 //   bro-headless demos/metropolis tests/test_city.js [--seed N]
 
 import { generateCity } from "/lib/city/generate.js";
 import { SEG_FLOATS } from "/lib/city/ground.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
-import { makeSite, DEFAULT_SEED } from "/app/world/site.js";
+import { makeSite, DEFAULT_SEED, CITY_MIN, DISTRICT_MIN, suitability } from "/app/world/site.js";
 import { createTraffic, edgeDensity } from "/lib/city/traffic.js";
 import { massRecord, interiorMesh, openingsOf, floorsOf } from "/lib/city/interior.js";
 import { carMesh, CAR_TYPES } from "/lib/city/car_mesh.js";
@@ -18,73 +17,54 @@ import { STYLE } from "/lib/city/buildings.js";
 
 const argv = bro.app?.argv ?? [];
 const SEED = argv.includes('--seed') ? Number(argv[argv.indexOf('--seed') + 1]) >>> 0 : DEFAULT_SEED;
-const SITE = makeSite(SEED);
-console.log(`seed ${SEED}: ${SITE.centers.map((c) => `${c.name} (${c.x.toFixed(0)}, ${c.z.toFixed(0)})`).join(', ')}`);
-const city = generateCity(SITE);
-const { graph, lots, masses, ground } = city;
-const water = (x, z) => SITE.water(x, z);   // distance to the water, < 0 in it
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failed++; };
 
-// Roads: every point of every non-bridge edge (and its segments' midpoints) on land.
-let wet = 0, worst = null;
-for (const e of graph.edges) {
-    if (e.kind === 'bridge') continue;
-    const p = e.pts;
-    for (let k = 0; k < p.length; k += 2) {
-        const pts = [[p[k], p[k + 1]]];
-        if (k + 2 < p.length) pts.push([(p[k] + p[k + 2]) / 2, (p[k + 1] + p[k + 3]) / 2]);
-        for (const [x, z] of pts) {
-            const w = water(x, z);
-            if (w < 0) { wet++; if (!worst || w < worst.w) worst = { x, z, w }; }
-        }
-    }
-}
-check(wet === 0, `no road point in the water (${wet}${worst ? `, worst ${worst.w.toFixed(1)} m at ${worst.x.toFixed(0)},${worst.z.toFixed(0)}` : ''})`);
-
-// Bridges: some, each landing on land at both ends and crossing water.
-const bridges = graph.edges.filter((e) => e.kind === 'bridge');
-const landed = bridges.filter((e) => {
-    const p = e.pts, n = p.length;
-    let crosses = false;
-    for (let k = 0; k < n; k += 2) if (water(p[k], p[k + 1]) < 0) crosses = true;
-    return water(p[0], p[1]) > 0 && water(p[n - 2], p[n - 1]) > 0 && crosses;
-});
-for (const e of bridges) if (!landed.includes(e)) {
-    const p = e.pts, n = p.length;
-    let minW = Infinity; for (let k = 0; k < n; k += 2) minW = Math.min(minW, water(p[k], p[k + 1]));
-    console.log(`  bridge ${p[0].toFixed(0)},${p[1].toFixed(0)} -> ${p[n - 2].toFixed(0)},${p[n - 1].toFixed(0)}: ends ${water(p[0], p[1]).toFixed(1)} / ${water(p[n - 2], p[n - 1]).toFixed(1)} m from water, deepest ${minW.toFixed(1)}, ${e.len.toFixed(0)} m`);
-}
-check(bridges.length >= 4, `bridges over the river (${bridges.length})`);
-check(landed.length === bridges.length, `every bridge lands on both banks and crosses water (${landed.length}/${bridges.length})`);
-
-// The river's edge: no road leads to it and stops (only over a bridge), none
-// runs along the bank (save where it comes to a bridge), and the town backs
-// onto it: lots on the water side of the roads nearest it.
+// A land too rough for a city grows none, and says why (seed 59: rugged,
+// its best ground 28% fit).
 {
-    const deg = new Int32Array(graph.nodes.length);
-    for (const e of graph.edges) { deg[e.a]++; deg[e.b]++; }
-    const ends = graph.nodes.filter((nd, i) => deg[i] === 1 && water(nd.x, nd.z) < 140).length;
-    check(ends === 0, `no road ends at the water without crossing it (${ends} dead ends within 140 m of it)`);
-    const bridgeEnds = [];
-    for (const e of bridges) { const p = e.pts; bridgeEnds.push([p[0], p[1]], [p[p.length - 2], p[p.length - 1]]); }
-    let along = 0;
+    const rough = makeSite(59);
+    check(rough.unfit != null && rough.centers.length === 0 && rough.suitability < CITY_MIN && /too rough/.test(rough.unfit.reason),
+        `a land too rough grows no city (seed 59, ${rough.land.kind}: ${rough.unfit?.reason ?? 'a city grew'})`);
+}
+
+const SITE = makeSite(SEED);
+if (SITE.unfit) throw new Error(`seed ${SEED} grows no city (${SITE.unfit.reason}): test a seed that does`);
+console.log(`seed ${SEED} (${SITE.land.kind}): ${SITE.centers.map((c) => `${c.name} (${c.x.toFixed(0)}, ${c.z.toFixed(0)}, ${Math.round(100 * c.fit)}% fit)`).join(', ')}`);
+const city = generateCity(SITE);
+const { graph, lots, masses, ground } = city;
+
+// The land: downtown on ground fit for a city, every district on ground
+// fit for one, and no bridges (there is no water to cross).
+check(SITE.centers[0].fit >= CITY_MIN && SITE.centers.every((c) => c.fit >= DISTRICT_MIN && Math.abs(suitability(c.x, c.z, c.r) - c.fit) < 1e-9),
+    `every district on fit ground (${SITE.centers.map((c) => `${c.name} ${Math.round(100 * c.fit)}%`).join(', ')})`);
+check(!graph.edges.some((e) => e.kind === 'bridge'), 'no bridges on dry land');
+
+// Roads keep to grades a street can take: the ground under them, over each
+// 20 m, steeper than 15% for under 2% of their length.
+{
+    let len = 0, steep = 0;
     for (const e of graph.edges) {
-        if (e.kind === 'bridge') continue;
         const p = e.pts;
         for (let k = 2; k < p.length; k += 2) {
-            const x = (p[k] + p[k - 2]) / 2, z = (p[k + 1] + p[k - 1]) / 2;
-            if (water(x, z) < 60 && !bridgeEnds.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < 150)) along += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
+            const l = Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
+            const n = Math.max(1, Math.round(l / 20));
+            for (let i = 0; i < n; i++) {
+                const t0 = i / n, t1 = (i + 1) / n;
+                const x0 = p[k - 2] + (p[k] - p[k - 2]) * t0, z0 = p[k - 1] + (p[k + 1] - p[k - 1]) * t0;
+                const x1 = p[k - 2] + (p[k] - p[k - 2]) * t1, z1 = p[k - 1] + (p[k + 1] - p[k - 1]) * t1;
+                const d = l / n;
+                if (Math.abs(SITE.height(x1, z1) - SITE.height(x0, z0)) / d > 0.15) steep += d;
+                len += d;
+            }
         }
     }
-    check(along < 500, `no road along the bank (${along.toFixed(0)} m of road within 60 m of the water, away from the bridges)`);
-    const backing = lots.filter((l) => l.face === -1).length;
-    check(backing > 200, `the town backs onto the river (${backing} lots on the water side of the roads nearest it)`);
+    check(steep < 0.02 * len, `roads keep to street grades (${(100 * steep / len).toFixed(2)} % of ${(len / 1000).toFixed(0)} km over 15 %)`);
 }
 
-// Buildings: no mass centre in the water, none on a carriageway.
+// Buildings: none on a carriageway.
 const D = masses.data;
-let inWater = 0, onRoad = 0;
+let onRoad = 0;
 const { half, cell, cells } = ground.info, S = ground.segs;
 // Whether (x, z) is on a carriageway (within its half width plus `margin`).
 function onCarriageway(x, z, margin = 0) {
@@ -101,10 +81,8 @@ function onCarriageway(x, z, margin = 0) {
 }
 for (let i = 0; i < masses.count; i++) {
     const o = i * MASS_FLOATS, x = D[o], z = D[o + 2];
-    if (water(x, z) < 0) inWater++;
     if (onCarriageway(x, z)) onRoad++;
 }
-check(inWater === 0, `no building in the water (${inWater})`);
 check(onRoad === 0, `no building on a carriageway (${onRoad})`);
 
 // Buildings are composed of parts (buildings.js), and no two parts of one
@@ -174,12 +152,14 @@ check(onRoad === 0, `no building on a carriageway (${onRoad})`);
 
 // Scale.
 let km = 0; for (const e of graph.edges) km += e.len / 1000;
-// (~50-70 thousand across sites, each covering 60 km² or more.)
-check(masses.buildings.length > 45000, `a city's worth of buildings (${masses.buildings.length})`);
-// (~850-1050 km across sites, as many districts as a site places and as
-// large; stubs and roads doubling others are pruned, not counted. Under
-// 750, the network has not grown out.)
-check(km > 750, `road network (${km.toFixed(0)} km)`);
+// As large as the districts the land carried: ~6,500-17,000 buildings and
+// ~140-250 km of road a district across sites (a rugged land's two
+// districts, a gentle one's eight); stubs and roads doubling others are
+// pruned, not counted. Under 5,000 and 120 km a district, the network has
+// not grown out.
+const nD = SITE.centers.length;
+check(masses.buildings.length > 5000 * nD, `a city's worth of buildings (${masses.buildings.length} for ${nD} districts)`);
+check(km > 120 * nD, `road network (${km.toFixed(0)} km for ${nD} districts)`);
 const zones = new Set(lots.map((l) => l.zone));
 check(zones.size >= 6, `every zone present (${[...zones].join(', ')})`);
 
@@ -197,11 +177,11 @@ for (const e of graph.edges) {
 }
 const topBin = Math.max(...bins) / streetLen;
 check(topBin < 0.25, `not a grid: no street bearing holds more than a quarter of the road (largest 5-degree bin ${(topBin * 100).toFixed(1)} %)`);
-// Built round the river: the towers stand near the water.
+// Built round its cores: the towers stand in the districts.
 const allM = []; for (let i = 0; i < masses.data.length / 16; i++) allM.push(massRecord(masses.data, i));
 const tall = allM.filter((M) => M.h > 40);
-const nearRiver = tall.filter((M) => water(M.cx, M.cz) < 1500).length;
-check(tall.length > 100 && nearRiver > tall.length * 0.7, `the towers stand by the river (${nearRiver}/${tall.length} within 1.5 km of the water)`);
+const inCores = tall.filter((M) => SITE.centers.some((c) => Math.hypot(M.cx - c.x, M.cz - c.z) < 1.2 * c.r)).length;
+check(tall.length > 100 && inCores > tall.length * 0.7, `the towers stand in the districts (${inCores}/${tall.length} within 1.2 radii of a centre)`);
 // Not one material: every facade style in use, and no style in one tint
 // band (brick, render, siding... each tinted by hue) above a tenth of them.
 const styleN = new Map(), combo = new Map();
@@ -220,14 +200,11 @@ const carTris = Object.keys(CAR_TYPES).map((n) => {
 });
 check(carTris.every((c) => c.tris > 800 && c.parts >= 6), `cars are modelled, not boxes (${carTris.map((c) => `${c.n} ${c.tris} tris/${c.parts} parts`).join(', ')})`);
 
-// Traffic: three minutes of it. Cars keep moving (no gridlock) and stay on
-// land or a bridge's deck.
-check(city.transit.length >= 3 && city.transit.length === SITE.lines.length, `tram lines planned (${city.transit.map((l) => `${l.name}: ${(l.length / 1000).toFixed(1)} km, ${l.stops.length} stops`).join('; ')})`);
-const crossesRiver = city.transit.filter((l) => l.steps.some((st) => graph.edges[st.edge].kind === 'bridge')).length;
-check(crossesRiver >= 2, `tram lines crossing the river (${crossesRiver})`);
+// Traffic: three minutes of it. Cars keep moving (no gridlock), off the
+// tram lane where they can be, and the trams run.
+check(city.transit.length >= Math.ceil((SITE.centers.length - 1) / 2) && city.transit.length === SITE.lines.length, `tram lines planned (${city.transit.map((l) => `${l.name}: ${(l.length / 1000).toFixed(1)} km, ${l.stops.length} stops`).join('; ')})`);
 const traffic = createTraffic(graph, { count: 12000, edgeDensity: edgeDensity(graph, city.field.density), lines: city.transit });
-const pose = [0, 0, 0, 0, 0];
-let wetCars = 0, movingMin = 1, onRails = 0;
+let movingMin = 1, onRails = 0;
 const railed = new Set(city.transit.flatMap((l) => l.steps.map((st) => st.edge)));
 for (let t = 0; t < 180; t += 0.1) {
     traffic.step(0.1);
@@ -236,10 +213,6 @@ for (let t = 0; t < 180; t += 0.1) {
         for (const c of traffic.cars) {
             if (c.v > 0.5) moving++;
             if (!c.route && railed.has(c.lane.edge) && c.lane.per > 1 && c.lane.idx === 0) onRails++;
-            if (graph.edges[c.lane.edge].kind !== 'bridge' && !c.turn) {
-                traffic.pose(c, pose);
-                if (water(pose[0], pose[2]) < -2) wetCars++;
-            }
         }
         const f = moving / traffic.cars.length;
         movingMin = Math.min(movingMin, f);
@@ -249,8 +222,7 @@ for (let t = 0; t < 180; t += 0.1) {
 check(onRails === 0, `cars keep off the tram lane where the road has another (${onRails} seen on it)`);
 const trams = traffic.cars.filter((c) => c.route);
 const served = trams.filter((c) => c.served >= 0 || c.dwell > 0).length;
-check(trams.length > 10 && served >= trams.length * 0.8, `trams run and stop (${trams.length} trams, ${served} have served a stop)`);
-check(wetCars === 0, `no car off a bridge in the water (${wetCars})`);
+check(trams.length >= 5 * city.transit.length && served >= trams.length * 0.8, `trams run and stop (${trams.length} trams, ${served} have served a stop)`);
 check(movingMin > 0.35, `traffic flows: at least 35 % of cars moving throughout (lowest ${(movingMin * 100).toFixed(0)} %)`);
 
 // Interiors: every vertex and light inside its mass, every opening within its

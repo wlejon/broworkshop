@@ -20,7 +20,7 @@
 
 import { frames, waitFor } from "/lib/kit/test.js";
 import { terrainHeight } from "/app/world/terrain_field.js";
-import { riverView } from "/app/world/site.js";
+import { siteView } from "/app/world/site.js";
 import { massRecord, floorsOf } from "/lib/city/interior.js";
 import { STYLE } from "/lib/city/buildings.js";
 waitFor(() => Boolean(globalThis.__metropolis), "mounted", 60000);
@@ -32,9 +32,8 @@ function look(eye, target) {
   const dx = target[0]-eye[0], dy = target[1]-eye[1], dz = target[2]-eye[2];
   m.setPose(eye, Math.atan2(-dx,-dz), Math.atan2(dy, Math.hypot(dx,dz)));
 }
-const V = riverView(m.site), g = (x,z)=>terrainHeight(x,z);
-// A downtown road from the graph (not a point inside a block): the longest
-// street edge whose middle is within 600 m of the centre left of the river.
+const V = siteView(m.site), g = (x,z)=>terrainHeight(x,z);
+// A downtown road from the graph (not a point inside a block).
 const G = m.city.graph;
 // The canyon: the edge over 150 m with the most towers (h > 40 m) within 40 m of its middle.
 const MD = m.city.masses.data, nM = MD.length / 16, towers = [];
@@ -464,11 +463,9 @@ function track(poses, every) {
   for (let s0 = 0; s0 < poses.length - 1; s0 += every) {
     look(...poses[s0]); frames(10);
     const img0 = shot(), sc = img0.width / cssW, pts = [];
-    // (Land only: the water's surface moves with or without shadows.)
     for (let j = 0; j < 56; j++) for (let i = 0; i < 96; i++) {
       const r = m.scene.unprojectLocal((i + 0.5) / 96 * cssW, (j + 0.5) / 56 * (img0.height / sc));
-      let p = r && groundHit(r.origin, r.dir);
-      if (p && m.city.field.site.water(p[0], p[2]) < 2) p = null;
+      const p = r && groundHit(r.origin, r.dir);
       if (p) pts.push(p);
     }
     const L0 = [], dev = new Float64Array(pts.length), valid = new Uint8Array(pts.length).fill(1);

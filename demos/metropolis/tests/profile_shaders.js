@@ -9,7 +9,7 @@
 
 import { frames, waitFor } from "/lib/kit/test.js";
 import { terrainHeight } from "/app/world/terrain_field.js";
-import { riverView } from "/app/world/site.js";
+import { siteView } from "/app/world/site.js";
 import { massRecord } from "/lib/city/interior.js";
 waitFor(() => Boolean(globalThis.__metropolis), "mounted", 60000);
 const m = globalThis.__metropolis;
@@ -19,7 +19,7 @@ document.getElementById('hud').hidden = true;
 m.interiors.enabled = false;
 bro.time.paused = true;
 
-const g = (x, z) => terrainHeight(x, z), V = riverView(m.site);
+const g = (x, z) => terrainHeight(x, z), V = siteView(m.site);
 // The street with the most towers (h > 40 m) beside its middle.
 const MD = m.city.masses.data, towers = [];
 for (let i = 0; i < MD.length / 16; i++) { const M = massRecord(MD, i); if (M.h > 40) towers.push(M); }

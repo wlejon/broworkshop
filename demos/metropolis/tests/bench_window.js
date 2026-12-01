@@ -6,7 +6,7 @@
 // run unthrottled; `clock still` counts frames whose rAF time did not move),
 // and closes the window.
 import { terrainHeight as g } from '../world/terrain_field.js';
-import { riverView } from '../world/site.js';
+import { siteView } from '../world/site.js';
 import { massRecord } from '../../../lib/city/interior.js';
 
 const WARM = 3, MEASURE = 12;
@@ -14,7 +14,7 @@ const WARM = 3, MEASURE = 12;
 export async function run(m) {
     bro.window.fullscreen = true;
     document.getElementById('hud').hidden = true;
-    const V = riverView(m.site);
+    const V = siteView(m.site);
     const D = m.city.masses.data, nM = D.length / 16, towers = [];
     for (let i = 0; i < nM; i++) { const M = massRecord(D, i); if (M.h > 40) towers.push(M); }
     let road = null, len = 0, bestScore = -1;

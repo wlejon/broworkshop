@@ -1,10 +1,8 @@
 // Band-limited GPU tile compute kernels for natural terrain & macro landcover.
-// Noise, river carving, and biome math match world/terrain_field.js; the
-// land (world/land.js landModule) gives the river, hills and noise seeds.
+// Noise and relief match world/terrain_field.js; the land (world/land.js
+// landModule) gives the relief's layers and noise seeds.
 import tiles;
 import land;
-
-const RIVER_BED_Y: f32 = -6.5;
 
 fn sstep(a: f32, b: f32, x: f32) -> f32 {
     let t = clamp((x - a) / (b - a), 0.0, 1.0);
@@ -39,56 +37,24 @@ fn value_noise(x: f32, z: f32, cell_size: f32, seed: i32) -> f32 {
     return ab + (cd - ab) * uz;
 }
 
-// The river in its frame (land.js): u along its heading, v across it.
-fn river_u(x: f32, z: f32) -> f32 { return x * land::RIVER_CU + z * land::RIVER_SU; }
-fn river_v(x: f32, z: f32) -> f32 { return x * land::RIVER_SU - z * land::RIVER_CU; }
-
-fn river_center_v(u: f32) -> f32 {
-    return land::RIVER_OFF + land::RIVER_A0 * sin(u / land::RIVER_L0 + land::RIVER_P0)
-        + land::RIVER_A1 * sin(u / land::RIVER_L1 + land::RIVER_P1)
-        + land::RIVER_A2 * sin(u / land::RIVER_L2 + land::RIVER_P2);
-}
-
-fn river_half_width(u: f32) -> f32 {
-    return land::RIVER_W0 + land::RIVER_WGROW * sstep(200.0, 3200.0, land::RIVER_FLOW * u) + land::RIVER_WWAVE * sin(u / land::RIVER_WWAVEL);
-}
-
-fn river_signed_dist(x: f32, z: f32) -> f32 {
-    let u = river_u(x, z);
-    return abs(river_v(x, z) - river_center_v(u)) - river_half_width(u);
-}
-
 fn massif(x: f32, z: f32, mx: f32, mz: f32, h: f32, reach: f32) -> f32 {
-    return (1.0 - sstep(450.0, reach, length(vec2<f32>(x - mx, z - mz)))) * h;
+    return (1.0 - sstep(0.0, reach, length(vec2<f32>(x - mx, z - mz)))) * h;
 }
 
+// The land's base, its swells, the rolling hills on them, the downs'
+// ridges, the massifs and the rim's foothills (terrainHeight).
 fn terrain_height(x: f32, z: f32) -> f32 {
-    let n_big = value_noise(x, z, 1100.0, land::N_BIG);
-    let n_med = value_noise(x, z, 420.0, land::N_MED);
-    let n_fine = value_noise(x, z, 150.0, land::N_FINE);
-    let n_micro = value_noise(x, z, 52.0, land::N_MICRO);
-
-    let r = length(vec2<f32>(x, z));
-    let u = river_u(x, z);
-    let across = abs(river_v(x, z) - river_center_v(u));
-    let rd = across - river_half_width(u);
-
-    let valley_floor = 5.5 + 5.0 * n_big + 2.4 * n_med + 1.0 * n_fine + 0.3 * n_micro;
-    let outer_rise = max(sstep(land::RISE0, land::RISE0 + 2500.0, r), land::VALLEY * sstep(land::VALLEY0, land::VALLEY0 + 2400.0, across));
-    let ridge_noise = abs(value_noise(x + 600.0, z - 400.0, 1400.0, land::N_RIDGE) - 0.48) * 2.0;
-    let foothills = outer_rise * land::FOOT * (28.0 + 52.0 * n_big + land::RIDGE * ridge_noise + 12.0 * n_med + 3.5 * n_fine);
+    let swell = land::SWELL * value_noise(x, z, land::SWELL_CELL, land::N_SWELL);
+    let hills = land::HILL * value_noise(x + 313.0, z - 171.0, land::HILL_CELL, land::N_HILL);
+    let dn = 1.0 - abs(2.0 * value_noise(x + 600.0, z - 400.0, land::DOWNS_CELL, land::N_DOWNS) - 1.0);
+    let downs = land::DOWNS * dn * dn;
+    let fine = 1.2 * value_noise(x, z, 150.0, land::N_FINE) + 0.35 * value_noise(x, z, 52.0, land::N_MICRO);
     let massifs = massif(x, z, land::M0_X, land::M0_Z, land::M0_H, land::M0_REACH)
                 + massif(x, z, land::M1_X, land::M1_Z, land::M1_H, land::M1_REACH)
                 + massif(x, z, land::M2_X, land::M2_Z, land::M2_H, land::M2_REACH);
-    let inner_hills = land::HILLS * sstep(0.5, 0.9, value_noise(x + 211.0, z - 97.0, land::HILL_CELL, land::N_HILLS));
-    let upland = valley_floor + foothills + massifs + inner_hills;
-
-    let river_valley = 4.6 + 1.8 * n_med + 0.6 * n_fine;
-    let terrace_blend = sstep(-5.0, 240.0, rd);
-    let dry_elev = river_valley + (upland - river_valley) * terrace_blend;
-
-    let bank_slope = sstep(-10.0, 42.0, rd);
-    return RIVER_BED_Y + (dry_elev - RIVER_BED_Y) * bank_slope;
+    let r = length(vec2<f32>(x, z));
+    let rim = sstep(land::RISE0, land::RISE0 + 2500.0, r) * land::FOOT * (30.0 + 45.0 * value_noise(x, z, 1100.0, land::N_RIM));
+    return land::BASE + swell + hills + downs + fine + massifs + rim;
 }
 
 // A road segment's distance past its sidewalks (x) and its height there (y).
@@ -183,20 +149,17 @@ fn k_tile(
     let local_xz = d.xz + rec.point.xz;
 
     let h = graded_height(wx, wz, segs, cell_start, cell_segs, city_half, city_cell, city_cells, reach);
-    let rd = river_signed_dist(wx, wz);
     let r = length(vec2<f32>(wx, wz));
     let n = value_noise(wx, wz, 280.0, land::N_COVER);
 
-    let bank_sand = 1.0 - sstep(-2.0, 16.0, rd);
-    let slope_rock = sstep(52.0, 92.0, h);
-    let rock_sand = max(bank_sand, slope_rock * 0.78);
-
+    // Rock on the high tops (ground_mesh.bk's cover, its twin).
+    let rock_sand = sstep(150.0, 230.0, h) * 0.78;
     let outer_bias = sstep(1200.0, 3200.0, r) * 0.22;
-    let forest = max(0.0, sstep(0.46, 0.76, n + outer_bias) * sstep(14.0, 48.0, rd) * (1.0 - bank_sand));
+    let forest = max(0.0, sstep(0.46, 0.76, n + outer_bias));
     let grass = max(0.05, 1.0 - min(1.0, forest + rock_sand));
     let inv_sum = 1.0 / max(grass + forest + rock_sand, 0.001);
 
-    pos_out[g.x(), g.y(), rec.slot] = vec4<f32>(local_xz.x, h, local_xz.y, rd);
+    pos_out[g.x(), g.y(), rec.slot] = vec4<f32>(local_xz.x, h, local_xz.y, 0.0);
     surf_out[g.x(), g.y(), rec.slot] =
         0u |
         (unorm8(grass * inv_sum) << 8u) |
