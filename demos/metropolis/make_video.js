@@ -21,7 +21,7 @@
 // scale, 2: four samples a pixel), --bitrate KBPS, --codec av1|vp9 (av1:
 // the GPU's hardware encoder, the default; vp9: libvpx), --hdr (HDR10: 10-bit
 // BT.2020 PQ, av1 only), --stills (a PNG a shot,
-// and every Nth frame with --every N; no film), --check (the flight's path checked against the buildings, no film).
+// and every Nth frame with --every N, each logged with its camera pose; no film), --check (the flight's path checked against the buildings, no film).
 
 import { terrainHeight } from "/app/world/terrain_field.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
@@ -105,7 +105,14 @@ function frame(name, ms = 1000 * DT) {
     beforeDraw?.();
     if (CHECK || PART === 'cache') return;
     if (STILLS) {
-        if (name !== stillShot || (EVERY && frameCount % EVERY === 0)) { stillShot = name; screenshot(`${OUT_DIR}/${OUT}_${String(frameCount).padStart(5, '0')}_${name}.png`); }
+        if (name !== stillShot || (EVERY && frameCount % EVERY === 0)) {
+            stillShot = name;
+            const file = `${OUT}_${String(frameCount).padStart(5, '0')}_${name}.png`;
+            screenshot(`${OUT_DIR}/${file}`);
+            // Where it was taken from, to take it again (m.setPose, m.sky's time).
+            const st = m.cam.state();
+            console.log(`make_video: still ${file} pose ${JSON.stringify([st.pos.map((v) => +v.toFixed(3)), +st.yaw.toFixed(5), +st.pitch.toFixed(5)])}`);
+        }
     } else {
         if (!enc) {
             enc = new VideoEncoder({ path: `${OUT_DIR}/${OUT}.webm`, width: window.innerWidth, height: H, fps: FPS, codec: CODEC, hdr: HDR, quality: 'good', bitrateKbps: BITRATE });
