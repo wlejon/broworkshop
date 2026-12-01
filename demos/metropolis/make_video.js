@@ -42,7 +42,9 @@ const OUT_DIR = String(bro.appDir).replace(/\\/g, '/') + '/../../tests/out';
 
 // ── The app ───────────────────────────────────────────────────────────────
 
-function pump(ms) { advanceTime(ms); flush(); }
+// (advanceTime alone: a flush() after it would render the scene again, and
+// the capture renders the frame it leaves pending.)
+function pump(ms) { advanceTime(ms); }
 for (let i = 0; i < 600 && !globalThis.__metropolis; i++) { wallSleep(16); pump(16); }
 const m = globalThis.__metropolis;
 if (!m) throw new Error('metropolis did not mount');
