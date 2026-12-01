@@ -8,7 +8,7 @@
 <body class="k-app">
     <header class="k-header mb-header">
         <h1>Mech Builder</h1>
-        <span class="k-sub" id="mode-sub">Hangar Studio · Unrestricted Parametric Vehicle Engineering</span>
+        <span class="k-sub" id="mode-sub">Hangar · build it from pieces, within its cost and power</span>
         <span class="k-spacer"></span>
         <select id="preset-select" title="Load starter vehicle or saved custom design"></select>
         <button id="btn-new" class="small" title="Start from a blank reactor core">New</button>
@@ -28,24 +28,23 @@
         <button id="btn-space" class="small" title="Toggle Local / World gizmo axes">Local</button>
         <span class="k-sep"></span>
         <button id="btn-mirror" class="small active" title="Live bilateral X-mirror symmetry (X)">Mirror X [X]</button>
-        <button id="btn-snap" class="small" title="Snap movement (0.15 m) & rotation (15°) (G)">Snap [G]</button>
+        <button id="btn-snap" class="small" title="Snap movement (5 cm) & rotation (15°) (G)">Snap [G]</button>
         <button id="btn-cancel-place" class="small danger" hidden title="Exit part placement (Esc)">Cancel Place</button>
         <span class="k-spacer"></span>
-        <button id="btn-overlays" class="small" title="Show Center of Mass, Support Polygon & Thrust">CoM</button>
-        <button id="btn-sockets" class="small" title="Show magnetic attachment sockets">Sockets</button>
+        <button id="btn-overlays" class="small" title="Show the centre of mass over the support polygon, and thrust">CoM</button>
+        <button id="btn-joints" class="small" title="Show each joint's axis: green legs, yellow steering, red aiming, grey idle">Joints</button>
         <button id="btn-human" class="small active" title="Show 1.8 m human scale reference">1.8m Ref</button>
         <button id="btn-turntable" class="small" title="Slowly orbit camera around mech">Orbit</button>
         <button id="btn-frame" class="small" title="Reframe camera on mech (F)">Reframe</button>
     </div>
 
     <div class="k-toolbar mb-arena-bar" id="arena-toolbar" hidden>
-        <button id="btn-flight-mode" class="small active" title="Toggle Hover VTOL / Interceptor Cruise (V)">Mode: VTOL Hover [V]</button>
-        <button id="btn-siege" class="small" title="Deploy hydraulic artillery recoil stabilizers (X)">Siege Lock [X]</button>
         <button id="btn-cam-mode" class="small" title="Cycle Chase / Artillery / Close / Cockpit Camera (B)">Cam: Chase [B]</button>
         <span class="k-sep"></span>
-        <button id="btn-spawn-mosq" class="small">+ Rival Mosquito</button>
-        <button id="btn-spawn-art" class="small">+ Rival 8x8</button>
-        <button id="btn-spawn-bul" class="small">+ Rival Bulwark</button>
+        <button id="btn-spawn-match" class="small" title="A starter design in your mech's cost class">+ Rival (your class)</button>
+        <button id="btn-spawn-mosq" class="small">+ Mosquito</button>
+        <button id="btn-spawn-art" class="small">+ Thunderbolt</button>
+        <button id="btn-spawn-bul" class="small">+ Warden</button>
         <button id="btn-reset-arena" class="small">Reset City</button>
         <span class="k-spacer"></span>
         <span class="k-sub" id="arena-controls-hint">WASD Move · Space Climb/Jump · Shift Boost · Q Dash · LMB/RMB/E Fire · M Lock Aim</span>
@@ -78,7 +77,7 @@
 
                 <!-- Hangar floating hint bar -->
                 <div class="mb-hangar-hint" id="hangar-hint">
-                    <b>LMB</b> Pick / Place · <b>RMB</b> Orbit · <b>MMB</b> Pan · <b>Wheel</b> Zoom · <b>W/E/R</b> Gizmo · <b>X</b> Mirror · <b>Del</b> Remove
+                    <b>LMB</b> Pick / Place · <b>RMB</b> Orbit · <b>MMB</b> Pan · <b>Wheel</b> Zoom · <b>W/E</b> Move/Rotate · <b>R</b> Spin placing · <b>X</b> Mirror · <b>Del</b> Remove
                 </div>
 
                 <!-- Proving Ground Pilot HUD -->
@@ -97,11 +96,11 @@
                     </div>
                     <div class="mb-hud-br">
                         <div class="mb-bar-wrap">
-                            <span>PROPELLANT</span>
-                            <div class="mb-bar"><div class="mb-bar-fill fuel" id="hud-fuel"></div></div>
+                            <span>POWER (SUPPLY / DRAW)</span>
+                            <div class="mb-bar"><div class="mb-bar-fill fuel" id="hud-power"></div></div>
                         </div>
                         <div class="mb-bar-wrap">
-                            <span>CAPACITOR ENERGY</span>
+                            <span>BATTERY</span>
                             <div class="mb-bar"><div class="mb-bar-fill energy" id="hud-energy"></div></div>
                         </div>
                         <div class="mb-bar-wrap">
@@ -109,7 +108,7 @@
                             <div class="mb-bar"><div class="mb-bar-fill heat" id="hud-heat"></div></div>
                         </div>
                         <div class="mb-hud-row"><span>BALLISTICS</span><strong id="hud-arc">DIRECT</strong></div>
-                        <div class="mb-hud-row"><span>CITY DAMAGE</span><strong id="hud-damage">0 dents · 0 collapsed</strong></div>
+                        <div class="mb-hud-row"><span>CITY DAMAGE</span><strong id="hud-damage">0 dents · 0 cells loose</strong></div>
                     </div>
                 </div>
 

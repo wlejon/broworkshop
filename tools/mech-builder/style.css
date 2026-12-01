@@ -232,6 +232,25 @@ body.in-arena .mb-side-right {
 .mb-stat-v.ok { color: #4ade80; }
 .mb-stat-v.err { color: #f87171; }
 
+/* Budget bars: a value against its limit. */
+.mb-budget { display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.mb-budget-top { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 14px; color: #93a4b8; }
+.mb-budget-v { font-weight: 700; color: #edf2f7; white-space: nowrap; }
+.mb-budget-v.ok { color: #4ade80; }
+.mb-budget-v.warn { color: #fbbf24; }
+.mb-budget-v.err { color: #f87171; }
+.mb-budget-track { height: 5px; background: #1a212b; border-radius: 3px; overflow: hidden; }
+.mb-budget-fill { height: 100%; background: #60a5fa; border-radius: 3px; }
+.mb-budget-fill.ok { background: #22c55e; }
+.mb-budget-fill.warn { background: #f59e0b; }
+.mb-budget-fill.err { background: #ef4444; }
+
+.mb-part-stats { display: flex; gap: 8px; font-size: 10px; color: #93a4b8; }
+.mb-part-stats .ok { color: #4ade80; }
+.mb-part-stats .draw { color: #fbbf24; }
+.mb-insp-stats { font-size: 11px; line-height: 1.4; color: #aab8c9; margin-bottom: 6px; }
+.mb-tag.jnt { background: #3a3415; color: #fde68a; }
+
 .mb-cap-chips {
     display: flex;
     flex-wrap: wrap;

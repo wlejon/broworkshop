@@ -65,28 +65,6 @@ export function createAudioFX() {
                         },
                     },
                 }),
-                railgun: new SynthGraph({
-                    layers: {
-                        zap: {
-                            nodes: {
-                                sw: { type: 'sweep', from: 2600, to: 140, time: 0.16, curve: 'exp' },
-                                o: { type: 'osc', wave: 'saw', freq: 'sw', gain: 'e' },
-                                e: { type: 'env', attack: 0.001, decay: 0.18, sustain: 0, release: 0.04 },
-                                sh: { type: 'shaper', mode: 'tanh', input: 'o', drive: 3.2 },
-                            },
-                            output: 'sh',
-                        },
-                        crack: {
-                            gain: 0.7,
-                            nodes: {
-                                n: { type: 'noise', color: 'white', gain: 'e' },
-                                e: { type: 'env', attack: 0.0005, decay: 0.09, sustain: 0, release: 0.02 },
-                                hp: { type: 'filter', mode: 'highpass', input: 'n', cutoff: 900, q: 0.8 },
-                            },
-                            output: 'hp',
-                        },
-                    },
-                }),
                 missile: new SynthGraph({
                     nodes: {
                         n: { type: 'noise', color: 'pink', gain: 'e' },
@@ -146,11 +124,10 @@ export function createAudioFX() {
         get muted() { return muted; },
         snap() { play('snap', { gain: 0.18 }); },
         weapon(kind) {
-            if (kind === 'autocannon') play('autocannon', { gain: 0.24 });
-            else if (kind === 'heavy_cannon' || kind === 'howitzer_artillery') play('cannon', { gain: 0.55 });
-            else if (kind === 'railgun') play('railgun', { gain: 0.45 });
-            else if (kind === 'missile_pod') play('missile', { gain: 0.28 });
-            else if (kind === 'pulse_laser') play('laser', { gain: 0.28 });
+            if (kind === 'gatling') play('autocannon', { gain: 0.24 });
+            else if (kind === 'cannon') play('cannon', { gain: 0.55 });
+            else if (kind === 'missiles') play('missile', { gain: 0.28 });
+            else if (kind === 'laser') play('laser', { gain: 0.28 });
         },
         impact(strength = 1) {
             play('impact', { gain: Math.min(0.6, 0.2 + strength * 0.25) });

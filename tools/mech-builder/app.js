@@ -1,6 +1,7 @@
-// tools/mech-builder/app.js — Main application controller uniting Hangar Studio Designer,
-// customizable Control Mapping, History undo/redo, Blueprint I/O, Proving Ground Arena
-// (with vp.onView camera handoff & live weapon convergence pippers), and globalThis.mechBuilder API.
+// tools/mech-builder/app.js — the mech builder: the hangar where a mech is
+// built from pieces (lib/mech/pieces.js) and its budgets read, undo/redo,
+// blueprint save/import/export, the starter designs, the proving ground it
+// is driven in, and globalThis.mechBuilder for automation.
 
 import { boot } from "/lib/kit/app.js";
 import { $, $$, h, clear } from "/lib/kit/dom.js";
@@ -8,9 +9,9 @@ import { segmented, fixedStep, fpsMeter } from "/lib/kit/ui.js";
 import { History } from "/lib/kit/history.js";
 import { prefStore } from "/lib/kit/prefs.js";
 import { sceneViewport, orbitRotation } from "/lib/kit/viewport3d.js";
-import { compileMech, cloneBlueprint, qFromTo } from "/lib/mech/compile.js";
-import { listStarterBlueprints, getStarterBlueprint, createBlankBlueprint } from "/lib/mech/blueprints.js";
-import { defaultParams, getPartDef } from "/lib/mech/catalog.js";
+import { compileMech, cloneBlueprint } from "/lib/mech/compile.js";
+import { listDesigns, getDesign, blankDesign } from "/lib/mech/designs.js";
+import { getPieceDef } from "/lib/mech/pieces.js";
 import { createHangar } from "./hangar.js";
 import { createArena } from "./arena.js";
 import { createAudioFX } from "./audio_fx.js";
@@ -18,7 +19,7 @@ import { createControlMap, formatBinding } from "./controls.js";
 import { renderCatalog, renderTree, renderTelemetry, renderInspector, renderLivery } from "./panels.js";
 
 const app = boot({ status: '#status', menu: false });
-const prefs = prefStore('mech-builder.v2', { saved: {}, lastPreset: 'bulwark', controls: {} });
+const prefs = prefStore('mech-builder.v3', { saved: {}, lastPreset: 'warden', controls: {} });
 const history = new History({ limit: 80 });
 const audio = createAudioFX();
 const controls = createControlMap(prefs);
@@ -29,16 +30,16 @@ const vp = sceneViewport('#stage', {
 });
 
 let mode = 'hangar'; // 'hangar' | 'arena'
-let blueprint = getStarterBlueprint('bulwark');
+let blueprint = getDesign('warden');
 let compiled = compileMech(blueprint);
-let selectedPartId = null; // Start unselected so the vehicle's livery & silhouette shine cleanly!
+let selectedPartId = null;
 let catState = { cat: 'all', query: '', placeType: null };
-let lastCatalogType = 'autocannon';
+let lastCatalogType = 'plate';
 let gizmoSpace = 'local';
 let mirrorOn = true;
 let snapOn = false;
 let overlaysOn = false;
-let socketsOn = false;
+let jointsOn = false;
 let humanOn = true;
 let turntableOn = false;
 let nextPartSeq = 100;
@@ -50,27 +51,18 @@ function uid(prefix = 'part') {
     return id;
 }
 
+/** A new blueprint part at its piece's defaults. */
+function newPartOf(type, parentId, pos, rot, mirror) {
+    return { id: uid(type), type, parentId, pos, rot, mirror: !!mirror, weaponGroup: 1, params: {} };
+}
+
 const hangar = createHangar(vp, {
     getPart: (id) => blueprint.parts.find((p) => p.id === id) || null,
     onSelectPart: (id) => selectPart(id),
     onPlacePart: (placed) => {
         const before = cloneBlueprint(blueprint);
-        const def = getPartDef(placed.type);
-        const newPart = {
-            id: uid(placed.type.slice(0, 6)),
-            type: placed.type,
-            parentId: placed.parentId || blueprint.parts[0]?.id || null,
-            socketId: placed.socketId || null,
-            pos: placed.pos,
-            rot: placed.rot,
-            scale: [1, 1, 1],
-            mirror: placed.mirror,
-            side: placed.pos[0] < -0.01 ? -1 : 1,
-            matGrade: def.defaultMat,
-            paintSlot: def.defaultPaint,
-            weaponGroup: 1,
-            params: defaultParams(placed.type),
-        };
+        const def = getPieceDef(placed.type);
+        const newPart = newPartOf(placed.type, placed.parentId || blueprint.parts[0]?.id || null, placed.pos, placed.rot, placed.mirror);
         const after = cloneBlueprint(blueprint);
         after.parts.push(newPart);
         commitBlueprint(`Add ${def.label}`, before, after, newPart.id);
@@ -83,7 +75,6 @@ const hangar = createHangar(vp, {
         if (!p) return;
         if (patch.pos) p.pos = patch.pos.slice();
         if (patch.rot) p.rot = patch.rot.slice();
-        if (patch.scale) p.scale = patch.scale.slice();
         rebuildMech({ frame: false, refreshInspector: false });
     },
     onEndTransform: () => {
@@ -106,15 +97,13 @@ const arena = createArena(vp, audio, controls, {
         $('#hud-alt').textContent = `${hud.player.agl.toFixed(1)} m`;
         $('#hud-heading').textContent = `${hud.hullDeltaDeg >= 0 ? '+' : ''}${hud.hullDeltaDeg}°`;
         $('#hud-hp').textContent = `${Math.round((hud.player.hp / Math.max(1, hud.player.maxHp)) * 100)}%`;
-        $('#hud-fuel').style.width = `${Math.round(hud.player.fuel * 100)}%`;
+        $('#hud-power').style.width = `${Math.round((hud.player.power ?? 1) * 100)}%`;
         $('#hud-energy').style.width = `${Math.round((hud.player.energy ?? 1) * 100)}%`;
         $('#hud-heat').style.width = `${Math.min(100, Math.round(hud.player.heat * 100))}%`;
         $('#hud-arc').textContent = hud.arc && hud.arc.impact
             ? `${hud.arc.flightTime.toFixed(1)}s · r=${hud.arc.blastRadius.toFixed(0)}m`
             : 'DIRECT';
-        $('#hud-damage').textContent = `${hud.stats.deformedVerts} dents · ${hud.stats.fracturedCells} collapsed`;
-        $('#btn-flight-mode').textContent = hud.flightMode === 'cruise' ? 'Mode: Interceptor [V]' : 'Mode: VTOL Hover [V]';
-        $('#btn-siege').classList.toggle('active', hud.siegeMode);
+        $('#hud-damage').textContent = `${hud.stats.dents} dents · ${hud.stats.loose} cells loose`;
         $('#btn-cam-mode').textContent = `Cam: ${hud.camMode[0].toUpperCase() + hud.camMode.slice(1)} [B]`;
 
         // Update live projected G1/G2/G3 turret convergence pippers (strictly within viewport bounds!)
@@ -151,7 +140,7 @@ function refreshArenaHint() {
     const b = controls.bindings;
     $('#arena-controls-hint').textContent =
         `${formatBinding(b.forward)}/${formatBinding(b.backward)}/${formatBinding(b.left)}/${formatBinding(b.right)} Move · ` +
-        `${formatBinding(b.climb)} Climb/Jump · ${formatBinding(b.boost)} Boost · ${formatBinding(b.dash)} Dash · ` +
+        `${formatBinding(b.climb)} Climb/Jump · ${formatBinding(b.boost)} Boost · ` +
         `${formatBinding(b.fire1)}/${formatBinding(b.fire2)}/${formatBinding(b.fire3)} Fire · ${formatBinding(b.mouseLock)} Aim Lock`;
 }
 
@@ -202,44 +191,27 @@ function setPlaceType(type) {
     hangar.setPlaceType(catState.placeType);
     refreshCatalogUI();
     if (catState.placeType) {
-        const def = getPartDef(catState.placeType);
-        app.status.set(`Placing ${def.label} — click on mech surface or socket (R spin, F flip, Esc cancel)`);
+        const def = getPieceDef(catState.placeType);
+        app.status.set(`Placing ${def.label}: click a surface to stand it on (R spin, F flip, Esc cancel)`);
     } else {
         app.status.set('Select mode');
     }
 }
 
-function quickAttachPart(type, socket = null) {
-    const def = getPartDef(type);
+/** Mount a piece on top of the selected one (on a joint, on its turning half). */
+function quickAttachPart(type) {
+    const def = getPieceDef(type);
     const parent = blueprint.parts.find((p) => p.id === selectedPartId) || blueprint.parts[0] || null;
+    const inst = parent && compiled.instById.get(parent.id);
+    const top = inst ? (inst.joint ? inst.piece.boundsOut.max[1] : inst.piece.bounds.max[1]) : 0;
     const before = cloneBlueprint(blueprint);
     const after = cloneBlueprint(blueprint);
-    const pos = socket
-        ? socket.pos.slice()
-        : (def.cat === 'weapon' || def.cat === 'locomotion' || type === 'aero_wing' ? [1.2, 0.2, 0] : [0, 1.0, 0]);
-    const rot = socket && def.cat === 'armor' && type !== 'aero_wing'
-        ? qFromTo([0, 1, 0], socket.normal)
-        : [0, 0, 0, 1];
-    const newPart = {
-        id: uid(type.slice(0, 6)),
-        type,
-        parentId: parent ? parent.id : null,
-        socketId: socket ? socket.id : null,
-        pos,
-        rot,
-        scale: [1, 1, 1],
-        mirror: mirrorOn && (Math.abs(pos[0]) > 0.08 || def.cat === 'locomotion' || type === 'aero_wing' || type === 'vtol_lift_fan'),
-        side: pos[0] < -0.01 ? -1 : 1,
-        matGrade: def.defaultMat,
-        paintSlot: def.defaultPaint,
-        weaponGroup: 1,
-        params: defaultParams(type),
-    };
+    const newPart = newPartOf(type, parent ? parent.id : null, [0, top, 0], [0, 0, 0, 1], false);
     after.parts.push(newPart);
     setPlaceType(null);
     commitBlueprint(`Attach ${def.label}`, before, after, newPart.id);
     audio.snap();
-    app.status.ok(`Attached ${def.label}${socket ? ' to ' + socket.label : ''}`);
+    app.status.ok(`Mounted ${def.label} on ${parent ? (parent.label || getPieceDef(parent.type).label) : 'nothing'}`);
 }
 
 function deletePartSubtree(partId) {
@@ -275,11 +247,11 @@ function duplicatePartSubtree(partId) {
         }
     }
     const idMap = new Map();
-    for (const p of sub) idMap.set(p.id, uid(p.type.slice(0, 6)));
+    for (const p of sub) idMap.set(p.id, uid(p.type));
     for (const p of sub) {
         const copy = JSON.parse(JSON.stringify(p));
         copy.id = idMap.get(p.id);
-        if (p.id === partId) copy.pos = [copy.pos[0], copy.pos[1] + 0.5, copy.pos[2] - 0.5];
+        if (p.id === partId) copy.pos = [copy.pos[0], copy.pos[1], copy.pos[2] - 0.5];
         else copy.parentId = idMap.get(p.parentId) || copy.parentId;
         after.parts.push(copy);
     }
@@ -305,10 +277,6 @@ function refreshTreeAndInspector() {
             if (!p) return;
             p.params = { ...(p.params || {}), ...patch };
             commitBlueprint('Adjust parameter', before, after, id);
-        },
-        onAttachToSocket: (partId, socket) => {
-            selectedPartId = partId;
-            quickAttachPart(catState.placeType || lastCatalogType || 'autocannon', socket);
         },
         onDuplicate: (id) => duplicatePartSubtree(id),
         onDelete: (id) => deletePartSubtree(id),
@@ -337,7 +305,7 @@ function rebuildMech(opts = {}) {
 function populatePresetSelect() {
     const sel = $('#preset-select');
     clear(sel);
-    for (const s of listStarterBlueprints()) sel.append(h('option', { value: `starter:${s.id}` }, `★ ${s.name}`));
+    for (const s of listDesigns()) sel.append(h('option', { value: `starter:${s.id}` }, `★ ${s.name}`));
     const saved = prefs.data.saved || {};
     for (const [k, bp] of Object.entries(saved)) sel.append(h('option', { value: `saved:${k}` }, `• ${bp.name || k}`));
 }
@@ -350,7 +318,7 @@ function loadPreset(key) {
         const saved = prefs.data.saved || {};
         if (saved[k]) blueprint = cloneBlueprint(saved[k]);
     } else {
-        blueprint = getStarterBlueprint(key.replace(/^starter:/, ''));
+        blueprint = getDesign(key.replace(/^starter:/, ''));
     }
     history.clear();
     updateUndoButtons();
@@ -377,10 +345,7 @@ function enterArena(forceRespawn = false) {
     $('#hangar-views').hidden = true;
     $('#arena-hud').hidden = false;
     $('#btn-launch').textContent = 'Return to Hangar [Tab]';
-    $('#mode-sub').textContent = `Proving Ground · Piloting ${blueprint.name} (${compiled.telemetry.archetype})`;
-    const caps = new Set(compiled.telemetry.capabilities || []);
-    $('#btn-flight-mode').hidden = !caps.has('vtol');
-    $('#btn-siege').hidden = !caps.has('siege_artillery');
+    $('#mode-sub').textContent = `Proving Ground · Piloting ${blueprint.name} (${compiled.telemetry.archetype}, ${compiled.telemetry.costClassLabel})`;
     refreshArenaHint();
     hangar.setActive(false);
     arena.enter(compiled);
@@ -398,7 +363,7 @@ function enterHangar() {
     $('#hangar-views').hidden = false;
     $('#arena-hud').hidden = true;
     $('#btn-launch').textContent = 'Launch Proving Ground [Tab]';
-    $('#mode-sub').textContent = 'Hangar Studio · Unrestricted Parametric Vehicle Engineering';
+    $('#mode-sub').textContent = 'Hangar · build it from pieces, within its cost and power';
     hangar.setActive(true);
     hangar.frameMech(false);
     app.status.set('Returned to Hangar Studio');
@@ -420,7 +385,7 @@ function toggleControlsModal(show) {
 }
 
 // ── Toolbar & Shortcuts Wiring ─────────────────────────────────────────────────
-const gizmoSeg = segmented('#gizmo-modes', [['translate', 'Move [W]'], ['rotate', 'Rotate [E]'], ['scale', 'Scale [R]']], {
+const gizmoSeg = segmented('#gizmo-modes', [['translate', 'Move [W]'], ['rotate', 'Rotate [E]']], {
     value: 'translate',
     onChange: (m) => { setPlaceType(null); hangar.setGizmoMode(m); },
 });
@@ -428,11 +393,11 @@ const gizmoSeg = segmented('#gizmo-modes', [['translate', 'Move [W]'], ['rotate'
 $('#preset-select').addEventListener('change', (e) => loadPreset(e.target.value));
 $('#btn-new').addEventListener('click', () => {
     if (mode === 'arena') enterHangar();
-    blueprint = createBlankBlueprint('Custom Vehicle');
+    blueprint = blankDesign('New Mech');
     history.clear(); updateUndoButtons();
     selectedPartId = blueprint.parts[0].id;
     rebuildMech({ frame: true });
-    app.status.set('Started blank reactor core');
+    app.status.set('Started a new mech');
 });
 $('#btn-save').addEventListener('click', () => {
     const saved = { ...(prefs.data.saved || {}) };
@@ -480,7 +445,7 @@ $('#btn-mirror').addEventListener('click', (e) => { mirrorOn = !mirrorOn; e.targ
 $('#btn-snap').addEventListener('click', (e) => { snapOn = !snapOn; e.target.classList.toggle('active', snapOn); hangar.setSnap(snapOn); });
 $('#btn-cancel-place').addEventListener('click', () => setPlaceType(null));
 $('#btn-overlays').addEventListener('click', (e) => { overlaysOn = !overlaysOn; e.target.classList.toggle('active', overlaysOn); hangar.setOverlays(overlaysOn); });
-$('#btn-sockets').addEventListener('click', (e) => { socketsOn = !socketsOn; e.target.classList.toggle('active', socketsOn); hangar.setSockets(socketsOn); });
+$('#btn-joints').addEventListener('click', (e) => { jointsOn = !jointsOn; e.target.classList.toggle('active', jointsOn); hangar.setJoints(jointsOn); });
 $('#btn-human').addEventListener('click', (e) => { humanOn = !humanOn; e.target.classList.toggle('active', humanOn); hangar.setHuman(humanOn); });
 $('#btn-turntable').addEventListener('click', (e) => { turntableOn = !turntableOn; e.target.classList.toggle('active', turntableOn); hangar.setTurntable(turntableOn); });
 $('#btn-frame').addEventListener('click', () => hangar.frameMech(true, 'hero'));
@@ -493,15 +458,17 @@ for (const btn of $$('#hangar-views [data-view]')) {
 }
 
 // Proving Ground toolbar buttons
-$('#btn-flight-mode').addEventListener('click', () => arena.setControls({ flightMode: arena.flightMode === 'hover' ? 'cruise' : 'hover' }));
-$('#btn-siege').addEventListener('click', () => arena.setControls({ siege: !arena.siegeMode }));
 $('#btn-cam-mode').addEventListener('click', () => {
     const order = ['chase', 'artillery', 'close', 'cockpit'];
     arena.setControls({ camMode: order[(order.indexOf(arena.camMode) + 1) % order.length] });
 });
-$('#btn-spawn-mosq').addEventListener('click', () => { arena.spawnRival('mosquito'); app.status.set('Spawned Rival Mosquito'); });
-$('#btn-spawn-art').addEventListener('click', () => { arena.spawnRival('wheeled_artillery'); app.status.set('Spawned Rival Thunderbolt 8x8'); });
-$('#btn-spawn-bul').addEventListener('click', () => { arena.spawnRival('bulwark'); app.status.set('Spawned Rival Bulwark'); });
+$('#btn-spawn-match').addEventListener('click', () => {
+    const id = arena.spawnRivalInClass(compiled.telemetry.costClass);
+    app.status.set(`Spawned a ${compiled.telemetry.costClassLabel}-class rival: ${id}`);
+});
+$('#btn-spawn-mosq').addEventListener('click', () => { arena.spawnRival('mosquito'); app.status.set('Spawned a rival Mosquito'); });
+$('#btn-spawn-art').addEventListener('click', () => { arena.spawnRival('thunderbolt'); app.status.set('Spawned a rival Thunderbolt'); });
+$('#btn-spawn-bul').addEventListener('click', () => { arena.spawnRival('warden'); app.status.set('Spawned a rival Warden'); });
 $('#btn-reset-arena').addEventListener('click', () => { arena.resetBuildings(); app.status.set('Reset city test blocks'); });
 
 const isTyping = (t) => !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
@@ -526,10 +493,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'Escape' && catState.placeType) setPlaceType(null);
     else if (k === 'w' && !catState.placeType) { gizmoSeg.value = 'translate'; hangar.setGizmoMode('translate'); }
     else if (k === 'e' && !catState.placeType) { gizmoSeg.value = 'rotate'; hangar.setGizmoMode('rotate'); }
-    else if (k === 'r') {
-        if (catState.placeType) hangar.spinPlacement(Math.PI / 12);
-        else { gizmoSeg.value = 'scale'; hangar.setGizmoMode('scale'); }
-    }
+    else if (k === 'r' && catState.placeType) hangar.spinPlacement(Math.PI / 12);
     else if (k === 'f') { if (catState.placeType) hangar.flipPlacement(); else hangar.frameMech(true, 'hero'); }
     else if (k === 'x') $('#btn-mirror').click();
     else if (k === 'g') $('#btn-snap').click();
@@ -550,7 +514,7 @@ vp.onFrame((dt) => {
 populatePresetSelect();
 refreshCatalogUI();
 refreshArenaHint();
-loadPreset('bulwark');
+loadPreset('warden');
 
 export const mechBuilder = {
     get mode() { return mode; },

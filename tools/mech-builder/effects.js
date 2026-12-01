@@ -44,7 +44,7 @@ export function createArenaFX(scene) {
     }
     let flashIdx = 0;
 
-    // Transient laser / railgun beam rods
+    // Transient laser beam rods
     const beams = [];
     const beamGeom = scene.createGeometry(Mesh.cylinder(0.08, 0.5, 8));
 
@@ -92,9 +92,8 @@ export function createArenaFX(scene) {
         },
 
         emitMuzzle(pos, dir, kind) {
-            const big = kind === 'howitzer_artillery' || kind === 'heavy_cannon';
-            const isRail = kind === 'railgun';
-            const tint = isRail ? [0.6, 2.4, 4.2, 1.0] : kind === 'pulse_laser' ? [0.4, 3.0, 2.6, 1.0] : [3.2, 1.7, 0.4, 1.0];
+            const big = kind === 'cannon';
+            const tint = kind === 'laser' ? [0.4, 3.0, 2.6, 1.0] : [3.2, 1.7, 0.4, 1.0];
             plasma.emit({
                 count: big ? 18 : 6,
                 position: pos,
@@ -119,7 +118,7 @@ export function createArenaFX(scene) {
                     tint: [0.68, 0.65, 0.60, 0.7],
                 });
             }
-            spawnFlash(pos, isRail ? [0.35, 0.85, 1.0] : [1.0, 0.68, 0.25], big ? 38 : 14, big ? 0.18 : 0.09);
+            spawnFlash(pos, kind === 'laser' ? [0.35, 0.85, 1.0] : [1.0, 0.68, 0.25], big ? 38 : 14, big ? 0.18 : 0.09);
         },
 
         emitMissileTrail(pos, velDir) {

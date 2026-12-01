@@ -64,12 +64,6 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let edge = clamp(v.v1.y, 0.0, 1.0);
     let mat = v.vi.x;
 
-    // Subtle procedural armor panel-seam grid for macro mechanical scale
-    let seamX = abs(fract(v.v0.x * 1.25 + 0.5) - 0.5);
-    let seamY = abs(fract(v.v0.y * 1.25 + 0.5) - 0.5);
-    let seamZ = abs(fract(v.v0.z * 1.25 + 0.5) - 0.5);
-    let seam = 1.0 - smoothstep(0.008, 0.022, min(seamX, min(seamY, seamZ)));
-
     var col = v.color.xyz;
     var rough = 0.40;
     var metal = 0.85;
@@ -81,25 +75,26 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let grain = vnoise(p * vec3<f32>(180.0, 180.0, 10.0));
         let drift = fbm(p * 5.0);
         col = col * (0.88 + 0.14 * drift + 0.05 * grain);
-        rough = 0.22 + 0.12 * grain + 0.06 * drift;
-        metal = 0.96;
+        rough = 0.3 + 0.12 * grain + 0.06 * drift;
+        metal = 0.6;
     } else if (mat == 1) {
         // Aerospace / military satin painted armor with fine micro-grain, recessed panel seams & crisp edge wear
         let peel = vnoise(p * 110.0);
         let blot = fbm(p * 4.5);
-        col = col * (0.93 + 0.09 * blot) * (0.98 + 0.04 * peel) * (1.0 - 0.16 * seam);
-        rough = 0.30 + 0.10 * peel + 0.05 * blot + 0.14 * seam;
+        col = col * (0.975 + 0.035 * blot) * (0.99 + 0.02 * peel);
+        rough = 0.30 + 0.10 * peel + 0.05 * blot;
         metal = 0.26;
-        let wear = 0.38 * smoothstep(0.84, 0.99, edge * (0.68 + 0.42 * fbm(p * 16.0)));
+        // Worn to bare metal along the sharpest edges, in short scuffs.
+        let wear = 0.3 * smoothstep(0.93, 1.0, edge) * smoothstep(0.45, 0.75, fbm(p * 22.0));
         col = mix(col, vec3<f32>(0.64, 0.68, 0.74), wear);
         rough = mix(rough, 0.22, wear);
         metal = mix(metal, 0.94, wear);
     } else if (mat == 2) {
         // Dark oxide cast chassis / heavy frame
         let sp = vnoise(p * 140.0);
-        col = col * (0.80 + 0.30 * sp);
-        rough = 0.56 + 0.18 * sp;
-        metal = 0.78;
+        col = col * (0.95 + 0.25 * sp) + vec3<f32>(0.012);
+        rough = 0.5 + 0.16 * sp;
+        metal = 0.4;
     } else if (mat == 3) {
         // Woven carbon-fiber composite (crisp diagonal twill)
         let wx = sin((p.x + p.z) * 160.0) * sin((p.y - p.z) * 160.0);
@@ -110,7 +105,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     } else if (mat == 4) {
         // Brushed aerospace titanium
         let br = vnoise(p * vec3<f32>(16.0, 140.0, 140.0));
-        col = col * (0.90 + 0.16 * br) * (1.0 - 0.14 * seam);
+        col = col * (0.90 + 0.16 * br);
         rough = 0.27 + 0.12 * br;
         metal = 0.92;
     } else if (mat == 5) {
