@@ -1,29 +1,40 @@
-// make_video.js: a film of a city forming, then a flight through it. Not a test.
+// make_video.js: films of cities forming, and a flight through one. Not a test.
 //
-// A seed with no cached city is grown live in the app's worker while the
-// camera circles high over the site: the streets traced on the land as the
-// worker sends them, the roads laid into the ground, the buildings rising
-// from downtown out. Then one flight: a swoop from the height down into the
-// suburbs, low across to downtown, down onto a sidewalk and along it while
-// day turns to dusk and night, and back up to the height.
+// A part is one run, one file; the film is the parts joined (ffmpeg concat).
+//   --part grow    a city from its first traced street to its last building
+//                  risen, watched from high above as the camera circles it
+//   --part flight  the same, then one flight: a swoop from the height down
+//                  onto a suburban street, along the roads (the road graph's
+//                  shortest way, smoothed; never through a building) to
+//                  downtown, down onto a sidewalk and along it while day turns
+//                  to dusk and night, and up out of the street to the height
+//   --part cache   no film: the city grown into the app's cache and left
 //
-// Run from the broworkshop root (--grant files: it writes tests/out):
-//   ../bro/build/Release/bro-headless.exe --grant files --width 1280 --height 720 \
-//       demos/metropolis demos/metropolis/make_video.js -- --seed 424242
-// Output: tests/out/metropolis.webm. Flags after `--`:
-//   --seed N     the city (a seed not grown before is watched growing; a
-//                cached one plays its streets back)
-//   --stills     no video: a PNG at each shot's start, tests/out/metropolis_*.png
-//   --fps N      frames a second (default 30)
+// A city already grown plays its streets back as they were traced; that
+// needs the page opened as a seed picked in the app would open it (with a
+// carry), so each run reloads it first with `-e`:
+//   ../bro/build/Release/bro-headless.exe --grant files --width 3840 --height 2160 demos/metropolis \
+//       -e "localStorage.setItem('metropolis.carry','{\"tod\":\"day\"}');location.reload()" \
+//       demos/metropolis/make_video.js -- --seed 424242 --part flight --out city_flight
+// Flags after `--`: --seed N, --part, --out NAME (tests/out/NAME.webm),
+// --speed K (K times as fast while it grows), --fps N (60), --ss S (render
+// scale, 2: four samples a pixel), --bitrate KBPS, --stills (a PNG a shot,
+// and every Nth frame with --every N; no film), --check (the flight's path checked against the buildings, no film).
 
 import { terrainHeight } from "/app/world/terrain_field.js";
-import { massRecord } from "/lib/city/interior.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
 
 const argv = bro.app.argv;
-const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? Number(argv[i + 1]) : def; };
+const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
+const PART = flag('--part', 'flight');
+const OUT = flag('--out', `metropolis_${PART}`);
 const STILLS = argv.includes('--stills');
-const FPS = flag('--fps', 30);
+const EVERY = Number(flag('--every', 0));
+const CHECK = argv.includes('--check');
+const FPS = Number(flag('--fps', 60));
+const SPEED = Number(flag('--speed', 1));
+const SS = Number(flag('--ss', 2));
+const BITRATE = Number(flag('--bitrate', 80000));
 const DT = 1 / FPS;
 const OUT_DIR = String(bro.appDir).replace(/\\/g, '/') + '/../../tests/out';
 
@@ -35,201 +46,313 @@ const m = globalThis.__metropolis;
 if (!m) throw new Error('metropolis did not mount');
 let ready = false;
 m.whenReady().then(() => { ready = true; });
+m.scene.setRenderScale(SS);
+m.scene.setFrameTarget(16.7);
 
-// The HUD off; a caption in its place: the stage being built, then the shot.
+const H = window.innerHeight, px = (v) => `${Math.round(v * H / 720)}px`;
 document.getElementById('hud').hidden = true;
 document.getElementById('hudHint').hidden = true;
 const caption = document.createElement('div');
-caption.style.cssText = 'position:fixed;left:28px;bottom:24px;z-index:20;color:#f8fafc;'
-    + 'font:600 20px/1.3 system-ui,sans-serif;letter-spacing:0.04em;text-shadow:0 1px 6px rgba(0,0,0,0.85)';
-document.body.appendChild(caption);
+caption.style.cssText = `position:fixed;left:${px(28)};bottom:${px(22)};z-index:20;color:#f8fafc;`
+    + `font:600 ${px(20)}/1.3 system-ui,sans-serif;letter-spacing:0.04em;text-shadow:0 ${px(1)} ${px(6)} rgba(0,0,0,0.85)`;
+const seedTag = document.createElement('div');
+seedTag.style.cssText = `position:fixed;left:${px(28)};top:${px(22)};z-index:20;color:rgba(248,250,252,0.8);`
+    + `font:500 ${px(14)}/1.3 ui-monospace,monospace;letter-spacing:0.08em;text-shadow:0 ${px(1)} ${px(5)} rgba(0,0,0,0.85)`;
+seedTag.textContent = `METROPOLIS · seed ${m.seed}`;
+document.body.append(caption, seedTag);
 const statusEl = document.getElementById('status');
 const say = (s) => { if (caption.textContent !== s) caption.textContent = s; };
 
-// ── Camera ────────────────────────────────────────────────────────────────
+// ── Camera helpers ────────────────────────────────────────────────────────
 
 const g = (x, z) => terrainHeight(x, z);
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 function look(eye, target) {
     const dx = target[0] - eye[0], dy = target[1] - eye[1], dz = target[2] - eye[2];
     m.setPose(eye, Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
 }
 
-// A path through timed keys { t, pos, at }: cubic Hermite, each key's tangent
-// from its neighbours over their time apart (velocity carries through a key),
-// still at the ends.
-function path(keys) {
-    const tan = (i, f) => {
-        if (i === 0 || i === keys.length - 1) return [0, 0, 0];
-        const a = keys[i - 1], b = keys[i + 1], d = b.t - a.t;
-        return [0, 1, 2].map((c) => (b[f][c] - a[f][c]) / d);
-    };
-    const T = keys.map((_, i) => ({ pos: tan(i, 'pos'), at: tan(i, 'at') }));
-    const end = keys[keys.length - 1].t;
-    return {
-        end,
-        at(t) {
-            t = Math.max(keys[0].t, Math.min(end, t));
-            let i = 0;
-            while (i < keys.length - 2 && t > keys[i + 1].t) i++;
-            const a = keys[i], b = keys[i + 1], h = b.t - a.t, s = (t - a.t) / h;
-            const s2 = s * s, s3 = s2 * s;
-            const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
-            const f = (k) => [0, 1, 2].map((c) => h00 * a[k][c] + h10 * h * T[i][k][c] + h01 * b[k][c] + h11 * h * T[i + 1][k][c]);
-            return { pos: f('pos'), at: f('at') };
-        },
-    };
-}
-
-// ── Output ────────────────────────────────────────────────────────────────
-
-let enc = null, frameCount = 0;
-if (!STILLS) {
-    enc = new VideoEncoder({
-        path: OUT_DIR + '/metropolis.webm', width: window.innerWidth, height: window.innerHeight, fps: FPS,
-        quality: 'good', bitrateKbps: 12000,
-    });
-}
-let stillShot = null;
-function frame(name) {
-    pump(1000 * DT);
-    if (enc) enc.addViewportFrame();
-    else if (name && name !== stillShot) { stillShot = name; screenshot(`${OUT_DIR}/metropolis_${String(frameCount).padStart(5, '0')}_${name}.png`); }
-    frameCount++;
-}
-
-// ── 1. The city forms, watched from high above ────────────────────────────
-
 const D = m.site.centers[0];
 const Dg = [D.x, g(D.x, D.z), D.z];
 const HIGH = { r: 3600, h: 3400 };
 let orbit = 0.4;
-const highPose = (a, h = HIGH.h) => [D.x + Math.sin(a) * HIGH.r, Dg[1] + h, D.z + Math.cos(a) * HIGH.r];
+const highPose = (a) => [D.x + Math.sin(a) * HIGH.r, Dg[1] + HIGH.h, D.z + Math.cos(a) * HIGH.r];
+look(highPose(orbit), Dg);
+
+// ── Output ────────────────────────────────────────────────────────────────
+
+let enc = null, frameCount = 0, stillShot = null;
+function frame(name, ms = 1000 * DT) {
+    pump(ms);
+    if (CHECK || PART === 'cache') return;
+    if (STILLS) {
+        if (name !== stillShot || (EVERY && frameCount % EVERY === 0)) { stillShot = name; screenshot(`${OUT_DIR}/${OUT}_${String(frameCount).padStart(5, '0')}_${name}.png`); }
+    } else {
+        enc ??= new VideoEncoder({ path: `${OUT_DIR}/${OUT}.webm`, width: window.innerWidth, height: H, fps: FPS, quality: 'good', bitrateKbps: BITRATE });
+        enc.addViewportFrame();
+    }
+    frameCount++;
+}
+
+// ── 1. The city forms, from high above ────────────────────────────────────
+
+// Unwatched until its first street is traced (the land alone is no picture).
+for (let i = 0; i < 3000 && !ready && !/tracing/.test(statusEl?.textContent ?? ''); i++) { look(highPose(orbit), Dg); wallSleep(5); pump(16); }
 const t0 = performance.now();
-let built = false;
+let risen = 0;
 for (let i = 0; i < FPS * 240; i++) {
     look(highPose(orbit), Dg);
-    orbit += 0.035 * DT;
-    const st = statusEl?.textContent ?? '';
-    say(ready ? 'the city' : st.replace(/…$/, ''));
-    frame('forming');
-    // The streets drawn faster than the encoder takes frames: real time for the worker.
-    if (!ready && !m.city) wallSleep(10);
-    if (ready && !built) { built = true; i = Math.max(i, FPS * 240 - FPS * 2); }
+    orbit += 0.035 * DT * SPEED;
+    const b = m.buildings;
+    const done = b && !b.rising;
+    say(done ? 'the city' : (statusEl?.textContent ?? '').replace(/…$/, ''));
+    frame('forming', 1000 * DT * SPEED);
+    if (!m.city) wallSleep(5);             // (a city grown here: the worker's time)
+    if (done) risen++;
+    // Held a moment once the last building stands (and, to fly, once it is all made).
+    if (risen > FPS * (PART === 'grow' ? 0.6 : 1.2) && (PART === 'grow' || ready)) break;
 }
-if (!ready) throw new Error('the city never got ready');
-console.log(`make_video: formed in ${frameCount} frames (${((performance.now() - t0) / 1000).toFixed(1)} s virtual)`);
+if (!m.buildings) throw new Error('the city never rose');
+console.log(`make_video: seed ${m.seed} formed, ${frameCount} frames (${((performance.now() - t0) / 1000).toFixed(1)} s virtual)`);
 
-// ── The places: a suburb, downtown's canyon street ────────────────────────
-
-const city = m.city;
-// The suburb: a house lot 1.4-3 km from downtown with the most house lots near it.
-const houses = city.lots.filter((l) => l.zone === 'house');
-let S = null, bestN = -1;
-for (let k = 0; k < 400 && houses.length; k++) {
-    const l = houses[(k * 7919) % houses.length];
-    const d = Math.hypot(l.x - D.x, l.z - D.z);
-    if (d < 1400 || d > 3000) continue;
-    let n = 0;
-    for (const o of houses) if (Math.abs(o.x - l.x) < 160 && Math.abs(o.z - l.z) < 160) n++;
-    if (n > bestN) { bestN = n; S = l; }
-}
-if (!S) throw new Error('no suburb found');
-
-// The canyon: a street over 160 m near downtown with the most towers (h > 40 m) along it.
-const MD = city.masses.data, towers = [];
-for (let i = 0; i < MD.length / MASS_FLOATS; i++) {
-    const M = massRecord(MD, i);
-    if (M.h > 40) towers.push([M.cx, M.cz]);
-}
-const len = (p) => { let s = 0; for (let i = 1; i < p.length / 2; i++) s += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]); return s; };
-let road = null, bestScore = -1;
-for (const e of city.graph.edges) {
-    if (e.kind === 'bridge') continue;
-    const p = e.pts, n = p.length / 2, mx = p[(n >> 1) * 2], mz = p[(n >> 1) * 2 + 1];
-    if (Math.hypot(mx - D.x, mz - D.z) > 900 || len(p) < 160) continue;
-    let score = 0;
-    for (const [x, z] of towers) if (Math.hypot(x - mx, z - mz) < 70) score++;
-    if (score > bestScore) { bestScore = score; road = e; }
-}
-if (!road) throw new Error('no downtown street found');
-console.log(`make_video: suburb at ${S.x.toFixed(0)},${S.z.toFixed(0)} (${bestN} houses near), street ${len(road.pts).toFixed(0)} m with ${bestScore} towers`);
-
-// Along the street's sidewalk (the right-hand one): its point s metres along,
-// its heading, at eye height on the walk.
-const roadLen = len(road.pts);
-function sidewalk(s) {
-    const p = road.pts, n = p.length / 2, ys = road.ys;
-    let acc = 0;
-    for (let i = 1; i < n; i++) {
-        const dx = p[2 * i] - p[2 * i - 2], dz = p[2 * i + 1] - p[2 * i - 1], l = Math.hypot(dx, dz);
-        if (acc + l >= s || i === n - 1) {
-            const t = Math.max(0, Math.min(1, (s - acc) / l)), ux = dx / l, uz = dz / l;
-            const off = road.halfW + road.walkW * 0.5;
-            const x = p[2 * i - 2] + dx * t + uz * off, z = p[2 * i - 1] + dz * t - ux * off;
-            const y = ys ? ys[i - 1] + (ys[i] - ys[i - 1]) * t : g(x, z);
-            return { pos: [x, y + 0.15 + 1.7, z], dir: [ux, 0, uz] };
-        }
-        acc += l;
-    }
-}
+if (PART === 'flight') flight();
+enc?.finish();
+console.log(`make_video: ${frameCount} frames${enc ? ` to ${OUT_DIR}/${OUT}.webm` : ''}`);
 
 // ── 2. The flight ─────────────────────────────────────────────────────────
 
-const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const unit = (v) => { const l = Math.hypot(v[0], v[2]) || 1; return [v[0] / l, 0, v[2] / l]; };
-const Sg = [S.x, g(S.x, S.z), S.z];
-const toD = unit([D.x - S.x, 0, D.z - S.z]);
-const WALK_FROM = Math.min(40, roadLen * 0.15), WALK = Math.min(90, roadLen - WALK_FROM - 10);
-const w0 = sidewalk(WALK_FROM);
-const lift = (p, h) => [p[0], g(p[0], p[2]) + h, p[2]];
-const mid = [(S.x + D.x) / 2, 0, (S.z + D.z) / 2];
+function flight() {
+    const city = m.city, G = city.graph, MD = city.masses.data, nM = MD.length / MASS_FLOATS;
 
-const down = path([
-    { t: 0, pos: highPose(orbit), at: Dg },
-    { t: 5, pos: lift(add(Sg, toD, -900), 900), at: add(Sg, toD, 200) },
-    { t: 10, pos: lift(add(Sg, toD, -160), 28), at: add(lift(add(Sg, toD, 120), 6), [0, 0, 0]) },
-    { t: 14, pos: lift(add(Sg, toD, 260), 34), at: lift(add(Sg, toD, 700), 30) },
-    { t: 19, pos: lift(mid, 110), at: [Dg[0], Dg[1] + 90, Dg[2]] },
-    { t: 24, pos: add(w0.pos, w0.dir, -320).map((v, c) => (c === 1 ? w0.pos[1] + 140 : v)), at: add(w0.pos, w0.dir, 60) },
-    { t: 30, pos: w0.pos, at: add(add(w0.pos, w0.dir, 40), [0, 4, 0]) },
-]);
-for (let t = 0; t <= down.end; t += DT) {
-    const k = down.at(t);
-    k.pos[1] = Math.max(k.pos[1], g(k.pos[0], k.pos[2]) + 1.6);
-    look(k.pos, k.at);
-    const shot = t < 10 ? 'into the suburbs' : t < 24 ? 'across to downtown' : 'down to the street';
-    say(shot);
-    frame(shot.replace(/ /g, '_'));
+    // The buildings in 64 m cells, and how far a point is from the nearest
+    // (destruction.js's massDist: the box about its yaw, its roof on top).
+    const CELL = 64, cells = new Map(), key = (cx, cz) => cx * 100003 + cz;
+    for (let i = 0; i < nM; i++) {
+        const o = i * MASS_FLOATS, r = Math.hypot(MD[o + 4], MD[o + 6]);
+        for (let cx = Math.floor((MD[o] - r) / CELL); cx <= Math.floor((MD[o] + r) / CELL); cx++)
+            for (let cz = Math.floor((MD[o + 2] - r) / CELL); cz <= Math.floor((MD[o + 2] + r) / CELL); cz++) {
+                const k = key(cx, cz);
+                (cells.get(k) ?? cells.set(k, []).get(k)).push(i);
+            }
+    }
+    function clearance(p) {
+        let best = Infinity;
+        for (const i of cells.get(key(Math.floor(p[0] / CELL), Math.floor(p[2] / CELL))) ?? []) {
+            const o = i * MASS_FLOATS, c = Math.cos(MD[o + 3]), s = Math.sin(MD[o + 3]);
+            const dx = p[0] - MD[o], dz = p[2] - MD[o + 2];
+            const lx = c * dx - s * dz, lz = s * dx + c * dz, ly = p[1] - MD[o + 1];
+            const top = MD[o + 5] + (MD[o + 12] > 0.5 ? MD[o + 13] : 0);
+            const ex = Math.max(0, Math.abs(lx) - MD[o + 4]), ez = Math.max(0, Math.abs(lz) - MD[o + 6]);
+            const ey = Math.max(0, -MD[o + 9] - ly, ly - top);
+            best = Math.min(best, Math.hypot(ex, ey, ez));
+        }
+        return best;
+    }
+    const tallest = (p, r) => {
+        let h = 0;
+        for (let i = 0; i < nM; i++) {
+            const o = i * MASS_FLOATS;
+            if (Math.abs(MD[o] - p[0]) < r && Math.abs(MD[o + 2] - p[2]) < r) h = Math.max(h, MD[o + 1] + MD[o + 5] + MD[o + 13]);
+        }
+        return h;
+    };
+
+    // The street to walk: within 900 m of downtown's middle, over 160 m, the most towers along it.
+    const towers = [];
+    for (let i = 0; i < nM; i++) { const o = i * MASS_FLOATS; if (MD[o + 5] > 40) towers.push([MD[o], MD[o + 2]]); }
+    let road = null, bestScore = -1;
+    for (const e of G.edges) {
+        if (e.kind === 'bridge') continue;
+        const p = e.pts, n = p.length / 2, mx = p[(n >> 1) * 2], mz = p[(n >> 1) * 2 + 1];
+        if (Math.hypot(mx - D.x, mz - D.z) > 900 || e.len < 160) continue;
+        let score = 0;
+        for (const [x, z] of towers) if (Math.hypot(x - mx, z - mz) < 70) score++;
+        if (score > bestScore) { bestScore = score; road = e; }
+    }
+    if (!road) throw new Error('no downtown street found');
+
+    // The road graph's shortest ways to the walk's street, from its start (node a).
+    const nN = G.nodes.length, dist = new Float64Array(nN).fill(Infinity), via = new Int32Array(nN).fill(-1);
+    dist[road.a] = 0;
+    const heap = [[0, road.a]];
+    while (heap.length) {
+        let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0]) bi = i;
+        const [d, u] = heap[bi]; heap[bi] = heap[heap.length - 1]; heap.pop();
+        if (d > dist[u]) continue;
+        for (const ei of G.nodes[u].edges) {
+            const e = G.edges[ei], v = e.a === u ? e.b : e.a;
+            if (e === road) continue;
+            const w = e.len * (e.level === 0 ? 0.8 : 1);         // the wider roads preferred
+            if (d + w < dist[v]) { dist[v] = d + w; via[v] = ei; heap.push([d + w, v]); }
+        }
+    }
+    // The suburb: the node nearest by road (the wider roads counted shorter)
+    // with houses all about it (120 house lots in the 450 m square about it),
+    // or failing that the one with the most.
+    const houses = city.lots.filter((l) => l.zone === 'house');
+    const HCELL = 150, hgrid = new Map();
+    for (const l of houses) { const k = key(Math.floor(l.x / HCELL), Math.floor(l.z / HCELL)); hgrid.set(k, (hgrid.get(k) ?? 0) + 1); }
+    const housesNear = (x, z) => {
+        let n = 0;
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) n += hgrid.get(key(Math.floor(x / HCELL) + dx, Math.floor(z / HCELL) + dz)) ?? 0;
+        return n;
+    };
+    let start = -1, bestN = -1;
+    for (let u = 0; u < nN; u++) {
+        if (!(dist[u] > 500 && dist[u] < Infinity)) continue;
+        const n = housesNear(G.nodes[u].x, G.nodes[u].z);
+        const better = n >= 120 ? (bestN < 120 || dist[u] < dist[start]) : (bestN < 120 && n > bestN);
+        if (better) { bestN = n; start = u; }
+    }
+    if (start < 0) throw new Error('no suburb found');
+
+    // The route's centre line: the edges from the suburb to the street, then along it.
+    const line = [];                       // [x, groundY, z] every point
+    const push = (x, y, z) => { const l = line[line.length - 1]; if (!l || Math.hypot(l[0] - x, l[2] - z) > 0.5) line.push([x, y, z]); };
+    const edgePts = (e, fromA) => {
+        const n = e.pts.length / 2;
+        for (let k = 0; k < n; k++) {
+            const j = fromA ? k : n - 1 - k;
+            push(e.pts[2 * j], e.ys ? e.ys[j] : g(e.pts[2 * j], e.pts[2 * j + 1]), e.pts[2 * j + 1]);
+        }
+    };
+    for (let u = start; u !== road.a;) { const e = G.edges[via[u]]; edgePts(e, e.a === u); u = e.a === u ? e.b : e.a; }
+    edgePts(road, true);
+
+    // Resampled every metre, smoothed (corners cut by a few metres, not into a block).
+    const resample = (pts, step) => {
+        const out = [pts[0]];
+        let carry = 0;
+        for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+            for (let s = step - carry; s <= l; s += step) out.push(lerp3(a, b, s / l));
+            carry = (carry + l) % step;
+        }
+        return out;
+    };
+    let P = resample(line, 1);
+    for (let pass = 0; pass < 3; pass++) {
+        const R = 6, Q = P.map((p) => [...p]);
+        for (let i = R; i < P.length - R; i++) {
+            let sx = 0, sy = 0, sz = 0;
+            for (let k = -R; k <= R; k++) { sx += P[i + k][0]; sy += P[i + k][1]; sz += P[i + k][2]; }
+            Q[i] = [sx / (2 * R + 1), sy / (2 * R + 1), sz / (2 * R + 1)];
+        }
+        P = Q;
+    }
+    // The walk: from 30 m along the street (where it begins in P: the point
+    // nearest its first), on its right sidewalk.
+    let sStreet = 0;
+    {
+        let best = Infinity;
+        for (let i = Math.max(0, P.length - Math.ceil(road.len) - 60); i < P.length; i++) {
+            const d = Math.hypot(P[i][0] - road.pts[0], P[i][2] - road.pts[1]);
+            if (d < best) { best = d; sStreet = i; }
+        }
+    }
+    const WALK_AT = sStreet + 30, WALK_LEN = Math.min(80, P.length - WALK_AT - 15);
+    const off = road.halfW + road.walkW * 0.35;            // (the walk's kerb half, off the shop glass)
+    const CRUISE_H = 16, EYE = 1.85;
+    // The flown line: CRUISE_H over the road, easing down to eye height and
+    // across onto the sidewalk over the 140 m before the walk.
+    const F = P.map((p, i) => {
+        const a = P[Math.max(0, i - 2)], b = P[Math.min(P.length - 1, i + 2)];
+        let tx = b[0] - a[0], tz = b[2] - a[2]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+        const down = smooth((i - (WALK_AT - 140)) / 140);
+        const side = smooth((i - (WALK_AT - 70)) / 70) * off;
+        const h = CRUISE_H + (EYE + 0.15 - CRUISE_H) * down;
+        return [p[0] + tz * side, p[1] + h, p[2] - tx * side];
+    });
+
+    // The swoop onto the route's start, from the height, down its own line.
+    const s0 = F[0], s1 = F[30], t = [(s1[0] - s0[0]) / 30, 0, (s1[2] - s0[2]) / 30];
+    const lift = (p, h) => [p[0], g(p[0], p[2]) + h, p[2]];
+    const keys = [highPose(orbit), lift(add(s0, t, -900), 650), lift(add(s0, t, -260), 90), lift(add(s0, t, -80), CRUISE_H + 8), s0];
+    const swoop = [];
+    for (let k = 0; k < keys.length - 1; k++) {
+        const a = keys[Math.max(0, k - 1)], b = keys[k], c = keys[k + 1], d = keys[Math.min(keys.length - 1, k + 2)];
+        for (let j = 0; j < 400; j++) {                     // Catmull-Rom
+            const u = j / 400, u2 = u * u, u3 = u2 * u;
+            swoop.push([0, 1, 2].map((q) => 0.5 * (2 * b[q] + (-a[q] + c[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u2 + (-a[q] + 3 * b[q] - 3 * c[q] + d[q]) * u3)));
+        }
+    }
+    // Up out of the street: across to its middle and up to 30 m, then straight up past the towers, then out to the height.
+    const end = F[WALK_AT + WALK_LEN], endDir = (() => { const a = P[WALK_AT + WALK_LEN - 5], b = P[WALK_AT + WALK_LEN + 5]; const l = Math.hypot(b[0] - a[0], b[2] - a[2]); return [(b[0] - a[0]) / l, 0, (b[2] - a[2]) / l]; })();
+    const mid = P[Math.min(P.length - 1, WALK_AT + WALK_LEN + 40)];
+    const top = Math.max(tallest(mid, 120), mid[1] + 60) + 60;
+    const riseKeys = [end, [mid[0], mid[1] + 30, mid[2]], [mid[0], top, mid[2]], add([mid[0], top + 500, mid[2]], endDir, 400), highPose(orbit + 0.7)];
+    const rise = [];
+    for (let k = 0; k < riseKeys.length - 1; k++) {
+        const a = riseKeys[Math.max(0, k - 1)], b = riseKeys[k], c = riseKeys[k + 1], d = riseKeys[Math.min(riseKeys.length - 1, k + 2)];
+        for (let j = 0; j < 400; j++) {
+            const u = j / 400, u2 = u * u, u3 = u2 * u;
+            rise.push([0, 1, 2].map((q) => 0.5 * (2 * b[q] + (-a[q] + c[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u2 + (-a[q] + 3 * b[q] - 3 * c[q] + d[q]) * u3)));
+        }
+    }
+    rise.push(riseKeys[riseKeys.length - 1]);
+
+    // One path: the swoop, the road, the rise; arc length along it.
+    const path = [...resample(swoop, 1), ...F.slice(1, WALK_AT + WALK_LEN), ...resample(rise, 1)];
+    const iRoad = resample(swoop, 1).length, iWalk = iRoad + WALK_AT - 1, iRise = iWalk + WALK_LEN;
+    const S = new Float64Array(path.length);
+    for (let i = 1; i < path.length; i++) S[i] = S[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
+    const at = (s) => {
+        let lo = 0, hi = path.length - 1;
+        while (hi - lo > 1) { const mI = (lo + hi) >> 1; if (S[mI] <= s) lo = mI; else hi = mI; }
+        const u = S[hi] > S[lo] ? (s - S[lo]) / (S[hi] - S[lo]) : 0;
+        return { p: lerp3(path[lo], path[hi], Math.max(0, Math.min(1, u))), i: lo };
+    };
+    const sWalk = S[iWalk], sRise = S[iRise], sEnd = S[path.length - 1];
+
+    // The speed: with height in the air, along the roads what takes them in
+    // about 20 s (40-90 m/s), braking (6 m/s²) to a walk, 4.5 m/s on the
+    // walk, and with height again rising.
+    const CRUISE = Math.max(40, Math.min(90, (sWalk - S[iRoad]) / 20)), WALKV = 4.5, BRAKE = 6;
+    const targetSpeed = (s, p) => {
+        const agl = p[1] - g(p[0], p[2]);
+        if (s < S[iRoad]) return Math.max(CRUISE, Math.min(2500, agl * 2));
+        if (s < sWalk) return Math.min(CRUISE, Math.sqrt(WALKV * WALKV + 2 * BRAKE * (sWalk - s)));
+        if (s < sRise) return WALKV;
+        return Math.min(2500, Math.max(10 + (s - sRise) * 0.8, agl * 2));
+    };
+
+    // Flown frame by frame: the eye on the path, looking ahead along it.
+    let s = 0, v = targetSpeed(0, path[0]), aim = null, frames = 0, worst = Infinity, worstAt = null, hits = 0;
+    const shots = [];
+    let tod = 'day';
+    while (s < sEnd && frames < FPS * 200) {
+        const { p, i } = at(s);
+        const ahead = at(s + Math.max(25, v * 1.6)).p;
+        let want;
+        if (s < sRise) {
+            want = s >= sWalk ? add(ahead, [0, 3 + 8 * Math.sin(Math.PI * (s - sWalk) / (sRise - sWalk)), 0]) : ahead;
+        } else {
+            // Rising: from along the street to downtown's middle below.
+            const u = smooth((s - sRise) / Math.max(1, sEnd - sRise) * 1.6);
+            want = lerp3(add(add(p, endDir, 120), [0, 25, 0]), Dg, u);
+        }
+        aim = aim ? lerp3(aim, want, 1 - Math.exp(-DT / 0.35)) : want;
+        const eye = [...p];
+        eye[1] = Math.max(eye[1], g(eye[0], eye[2]) + 1.6);
+        if (i >= iRoad) {                                      // (the swoop's high part is far from anything)
+            const c = clearance(eye);
+            if (c < worst) { worst = c; worstAt = { s: s.toFixed(0), eye: eye.map((q) => q.toFixed(1)) }; }
+            if (c < 0.5) hits++;
+        }
+        const shot = i < iRoad ? 'into the suburbs' : s < sWalk - 400 ? 'along the streets'
+            : s < sWalk ? 'into downtown' : s < sRise ? (tod === 'day' ? 'on the sidewalk' : tod) : 'the city at night';
+        if (s >= sWalk + (sRise - sWalk) * 0.3 && tod === 'day') { tod = 'dusk'; m.setTimeMode('dusk'); }
+        if (s >= sWalk + (sRise - sWalk) * 0.6 && tod === 'dusk') { tod = 'night'; m.setTimeMode('night'); }
+        if (!CHECK) { look(eye, aim); say(shot); frame(shot.replace(/ /g, '_')); }
+        if (shots[shots.length - 1]?.name !== shot) shots.push({ name: shot, at: frames });
+        v += (targetSpeed(s, p) - v) * (1 - Math.exp(-DT / (s < S[iRoad] ? 0.4 : 0.8)));
+        s += v * DT;
+        frames++;
+    }
+    // Held at the height a moment.
+    for (let k = 0; !CHECK && k < FPS * 2.5; k++) { look(highPose(orbit + 0.7), Dg); frame('held'); }
+    console.log(`make_video: flight ${(frames / FPS).toFixed(1)} s: swoop ${S[iRoad].toFixed(0)} m, roads ${(sWalk - S[iRoad]).toFixed(0)} m from a suburb of ${bestN} houses, walk ${(sRise - sWalk).toFixed(0)} m by ${bestScore} towers, rise ${(sEnd - sRise).toFixed(0)} m (to ${top.toFixed(0)} m over the street)`);
+    console.log(`make_video: nearest a building came ${worst.toFixed(2)} m at s=${worstAt?.s} ${worstAt?.eye}; ${hits} frames inside one; shots: ${shots.map((q, k) => `${q.name} ${(((shots[k + 1]?.at ?? frames) - q.at) / FPS).toFixed(1)} s`).join(" > ")}`);
 }
-
-// The walk: along the sidewalk, day to dusk to night, the eye drifting up to the towers.
-const WALK_S = 16;
-for (let t = 0; t <= WALK_S; t += DT) {
-    const u = t / WALK_S, e = u * u * (3 - 2 * u) * 0.25 + u * 0.75;
-    const p = sidewalk(WALK_FROM + WALK * e);
-    const up = 4 + 10 * Math.sin(Math.PI * u);
-    look(p.pos, add(add(p.pos, p.dir, 40), [0, up, 0]));
-    if (t >= 5 && t - DT < 5) m.setTimeMode('dusk');
-    if (t >= 10 && t - DT < 10) m.setTimeMode('night');
-    const shot = t < 5 ? 'on the sidewalk' : t < 10 ? 'dusk' : 'night';
-    say(shot);
-    frame(shot.replace(/ /g, '_'));
-}
-
-// Back up to the height, over downtown's lights.
-const wEnd = sidewalk(WALK_FROM + WALK);
-const up = path([
-    { t: 0, pos: wEnd.pos, at: add(add(wEnd.pos, wEnd.dir, 40), [0, 4, 0]) },
-    { t: 4, pos: add(wEnd.pos, [0, 60, 0]), at: add(add(wEnd.pos, wEnd.dir, 200), [0, 80, 0]) },
-    { t: 9, pos: lift(add(wEnd.pos, wEnd.dir, 300), 700), at: Dg },
-    { t: 15, pos: highPose(orbit + 0.6), at: Dg },
-]);
-for (let t = 0; t <= up.end + 3; t += DT) {
-    const k = up.at(t);
-    look(k.pos, k.at);
-    say('the city at night');
-    frame('night_rise');
-}
-
-if (enc) enc.finish();
-console.log(`make_video: ${frameCount} frames${enc ? ` to ${OUT_DIR}/metropolis.webm` : ''}`);
