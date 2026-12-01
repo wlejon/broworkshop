@@ -177,6 +177,36 @@ function flight() {
         }
         return best;
     }
+    // The cars, as the traffic worker last sent them: each body type's
+    // instance records (traffic_render.js: a type a node and tier, in
+    // CAR_TYPES order, three tiers each; 16 floats, the heading in the first
+    // column, the position in the fourth). Their boxes: length, width, roof.
+    const CAR_DIMS = [[4.7, 1.82, 1.45], [4.05, 1.76, 1.46], [4.75, 1.92, 1.75], [5.3, 2.0, 2.08], [5.4, 2.0, 1.88], [30, 2.65, 3.3]];
+    const carSets = (m.cars?.nodes ?? []).map((nd, k) => {
+        const set = { dims: CAR_DIMS[Math.floor(k / 3)] ?? [6, 2.2, 2.2], inst: new Float32Array(0) };
+        const own = nd.setInstances.bind(nd);
+        nd.setInstances = (b) => { set.inst = b; return own(b); };
+        return set;
+    });
+    // How far `p` is from the nearest car's box, and how far it must rise to
+    // pass over every car within `margin` of it across.
+    function carGap(p, margin) {
+        let gap = Infinity, rise = 0;
+        for (const { dims: [L, W, H], inst } of carSets) {
+            for (let o = 0; o < inst.length; o += 16) {
+                const dx = p[0] - inst[o + 3], dz = p[2] - inst[o + 11];
+                if (dx * dx + dz * dz > 40 * 40) continue;
+                const hx = inst[o], hz = inst[o + 8];
+                const along = Math.max(0, Math.abs(dx * hx + dz * hz) - L / 2);
+                const across = Math.max(0, Math.abs(dx * hz - dz * hx) - W / 2);
+                const ly = p[1] - inst[o + 7];
+                const up = Math.max(0, -ly, ly - H);
+                gap = Math.min(gap, Math.hypot(along, across, up));
+                if (along < margin && across < margin) rise = Math.max(rise, inst[o + 7] + H + 1.2 - p[1]);
+            }
+        }
+        return { gap, rise };
+    }
     const tallest = (p, r) => {
         let h = 0;
         for (let i = 0; i < nM; i++) {
@@ -259,16 +289,47 @@ function flight() {
         }
         return out;
     };
-    let P = resample(line, 1);
-    for (let pass = 0; pass < 4; pass++) {
-        const R = 8, Q = P.map((p) => [...p]);
-        for (let i = R; i < P.length - R; i++) {
-            let sx = 0, sy = 0, sz = 0;
-            for (let k = -R; k <= R; k++) { sx += P[i + k][0]; sy += P[i + k][1]; sz += P[i + k][2]; }
-            Q[i] = [sx / (2 * R + 1), sy / (2 * R + 1), sz / (2 * R + 1)];
+    const CRUISE_H = 16;                                    // the height flown over the roads
+    // Smoothed: four passes of a box of ±R metres.
+    const smoothed = (pts, R) => {
+        let A = pts;
+        for (let pass = 0; pass < 4; pass++) {
+            const Q = A.map((p) => [...p]);
+            for (let i = 0; i < A.length; i++) {
+                const r = Math.min(R, i, A.length - 1 - i);
+                if (r < 1) continue;
+                let sx = 0, sy = 0, sz = 0;
+                for (let k = -r; k <= r; k++) { sx += A[i + k][0]; sy += A[i + k][1]; sz += A[i + k][2]; }
+                Q[i] = [sx / (2 * r + 1), sy / (2 * r + 1), sz / (2 * r + 1)];
+            }
+            A = Q;
         }
-        P = Q;
-    }
+        return A;
+    };
+    // The corners cut wide (a wide corner is taken fast, and its turn seen
+    // well) wherever that line, at the flying height, keeps 3 m from every
+    // building for 40 m about it; elsewhere a few metres, in the street. The
+    // two lines blended over 25 m either side, so the path stays smooth
+    // where one gives way to the other. The street's last 250 m (the
+    // descent to the walk) keep the narrow line.
+    // (A middle width, ±14 m, where the wide line does not clear and that one does.)
+    const raw = resample(line, 1), streetFrom = raw.length - Math.ceil(road.len) - 250;
+    const weight = (cand) => {
+        const ok = cand.map((p, i) => i < streetFrom && clearance([p[0], p[1] + CRUISE_H, p[2]]) > 3);
+        const near = ok.map((_, i) => {
+            for (let k = Math.max(0, i - 40); k <= Math.min(raw.length - 1, i + 40); k++) if (!ok[k]) return 0;
+            return 1;
+        });
+        return near.map((_, i) => {
+            let sum = 0, n = 0;
+            for (let k = Math.max(0, i - 25); k <= Math.min(raw.length - 1, i + 25); k++) { sum += near[k]; n++; }
+            return smooth(sum / n);
+        });
+    };
+    const tight = smoothed(raw, 8), middle = smoothed(raw, 14), wide = smoothed(raw, 24);
+    const midW = weight(middle), wideW = weight(wide);
+    let P = tight.map((p, i) => lerp3(lerp3(p, middle[i], midW[i]), wide[i], wideW[i]));
+    if (CHECK) console.log(`make_video: route ${raw.length} m, wide on ${wideW.filter((w) => w > 0.99).length} m, middle on ${midW.filter((w) => w > 0.99).length} m`);
     // The walk: from 30 m along the street (where it begins in P: the point
     // nearest its first), on its right sidewalk.
     let sStreet = 0;
@@ -281,7 +342,7 @@ function flight() {
     }
     const WALK_AT = sStreet + 30, WALK_LEN = Math.min(80, P.length - WALK_AT - 15);
     const off = road.halfW + road.walkW * 0.35;            // (the walk's kerb half, off the shop glass)
-    const CRUISE_H = 16, EYE = 1.85;
+    const EYE = 1.85;
     // The flown line: CRUISE_H over the road; across over the sidewalk while
     // still over the traffic (170-100 m before the walk), then easing down to
     // eye height over the last 150 m.
@@ -336,41 +397,78 @@ function flight() {
     };
     const sWalk = S[iWalk], sRise = S[iRise], sEnd = S[path.length - 1];
 
+    // The corners: the view looks where it goes, so a corner is taken no
+    // faster than it turns at TURN_RATE. The heading's change over ±4 m
+    // gives the curvature, the curvature a speed, and each such speed is
+    // braked down to from before the corner: 7 m/s² along the roads, 60 in
+    // the swoop (which arrives at the first corner slowed for it, not after).
+    const TURN_RATE = 40 * Math.PI / 180, CORNER_BRAKE = 7, SWOOP_BRAKE = 60, BRAKE = 5;
+    const curveLimit = new Float64Array(path.length).fill(Infinity);
+    for (let i = Math.max(4, iRoad - 400); i < iRise - 4; i++) {
+        const a = path[i - 4], b = path[i], c = path[i + 4];
+        const h0 = Math.atan2(b[2] - a[2], b[0] - a[0]), h1 = Math.atan2(c[2] - b[2], c[0] - b[0]);
+        const k = Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) / Math.max(1, (S[i + 4] - S[i - 4]) / 2);
+        curveLimit[i] = k > 1e-4 ? TURN_RATE / k : Infinity;
+    }
+    if (CHECK) {
+        const corners = [];
+        for (let i = iRoad + 1; i < iWalk; i++) {
+            if (curveLimit[i] < 30 && curveLimit[i] <= curveLimit[i - 1] && curveLimit[i] <= curveLimit[i + 1])
+                corners.push(`${(S[i] - S[iRoad]).toFixed(0)}m:${curveLimit[i].toFixed(1)}m/s,w${wideW[Math.min(P.length - 1, i - iRoad + 1)].toFixed(1)}`);
+        }
+        console.log(`make_video: corners ${corners.length}: ${corners.join(' ')}`);
+    }
+    for (let i = iRise - 1; i >= 0; i--)
+        curveLimit[i] = Math.min(curveLimit[i], Math.sqrt(curveLimit[i + 1] ** 2 + 2 * (i < iRoad ? SWOOP_BRAKE : CORNER_BRAKE) * (S[i + 1] - S[i])));
+
     // The speed: with height in the air (to 900 m/s), along the roads what
-    // takes them in about 30 s (30-55 m/s), braking (5 m/s²) to a walk,
-    // 4.5 m/s on the walk, with height again rising, and braking to a stop
-    // at the height.
-    const CRUISE = Math.max(30, Math.min(55, (sWalk - S[iRoad]) / 30)), WALKV = 4.5, BRAKE = 5;
-    const targetSpeed = (s, p) => {
+    // takes them in about 30 s (30-55 m/s) and the corners allow, braking
+    // (5 m/s²) to a walk, 4.5 m/s on the walk, with height again rising,
+    // and braking to a stop at the height.
+    const CRUISE = Math.max(30, Math.min(55, (sWalk - S[iRoad]) / 30)), WALKV = 4.5;
+    const targetSpeed = (s, p, i) => {
         const agl = p[1] - g(p[0], p[2]);
-        if (s < S[iRoad]) return Math.max(CRUISE, Math.min(900, agl * 1.2));
-        if (s < sWalk) return Math.min(CRUISE, Math.sqrt(WALKV * WALKV + 2 * BRAKE * (sWalk - s)));
+        if (s < S[iRoad]) return Math.min(curveLimit[i], Math.max(CRUISE, Math.min(900, agl * 1.2)));
+        if (s < sWalk) return Math.min(CRUISE, curveLimit[i], Math.sqrt(WALKV * WALKV + 2 * BRAKE * (sWalk - s)));
         if (s < sRise) return WALKV;
         return Math.min(900, Math.max(8 + (s - sRise) * 0.5, agl * 1.2), 4 + Math.sqrt(2 * 80 * Math.max(0, sEnd - s)));
     };
 
-    // The view turned toward where it wants to look, never faster than 50°/s
-    // across and 35°/s up or down.
-    let yaw = m.cam.state().yaw, pitch = m.cam.state().pitch;
-    const turn = (eye, target) => {
+    // The view turned toward where it wants to look (the corners already
+    // slowed to TURN_RATE), never faster than 70°/s across and 35°/s up or
+    // down. `fastest` and `offHeading`: the quickest turn, and the widest
+    // angle between the view and the way the camera moves, along the roads.
+    let yaw = m.cam.state().yaw, pitch = m.cam.state().pitch, fastest = 0, offHeading = 0, fastestAt = "", shotNow = "", sNow = 0;
+    const turn = (eye, target, heading) => {
         const dx = target[0] - eye[0], dy = target[1] - eye[1], dz = target[2] - eye[2];
         let dYaw = Math.atan2(-dx, -dz) - yaw;
         dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
         const dPitch = Math.atan2(dy, Math.hypot(dx, dz)) - pitch;
-        const k = 1 - Math.exp(-DT / 0.4), lim = (x, r) => Math.max(-r * DT, Math.min(r * DT, x));
-        yaw += lim(dYaw * k, 50 * Math.PI / 180);
+        const k = 1 - Math.exp(-DT / 0.2), lim = (x, r) => Math.max(-r * DT, Math.min(r * DT, x));
+        const step = lim(dYaw * k, 70 * Math.PI / 180);
+        yaw += step;
         pitch += lim(dPitch * k, 35 * Math.PI / 180);
+        if (heading !== undefined) {
+            if (Math.abs(step) / DT > fastest) { fastest = Math.abs(step) / DT; fastestAt = `${shotNow} s=${sNow.toFixed(0)}`; }
+            const off = Math.atan2(-heading[0], -heading[2]) - yaw;
+            offHeading = Math.max(offHeading, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))));
+        }
         m.setPose(eye, yaw, pitch);
     };
 
     // Flown frame by frame: the eye on the path, looking ahead along it,
     // leaving the circle at the circle's speed.
     let s = 0, v = 0.035 * SPEED * HIGH.r, frames = 0, worst = Infinity, worstAt = null, hits = 0;
+    let carLift = 0, maxLift = 0, carHits = 0, rawHits = 0;
+    const carWorst = { gap: Infinity };
     const shots = [];
     let tod = 'day';
     while (s < sEnd && frames < FPS * 200) {
         const { p, i } = at(s);
-        const ahead = at(s + Math.max(25, v * 1.6)).p;
+        // Looking where it goes: the path a third of a second on (the heading
+        // of its own motion, a corner seen as it is taken, not before).
+        // (On the straight walk 25 m on, which the look's lift is sized for.)
+        const ahead = at(s + (s >= sWalk ? 25 : Math.max(8, v * 0.35))).p;
         let want;
         if (s < sRise) {
             want = s >= sWalk ? add(ahead, [0, 3 + 8 * Math.sin(Math.PI * (s - sWalk) / (sRise - sWalk)), 0]) : ahead;
@@ -380,7 +478,17 @@ function flight() {
             want = lerp3(add(add(p, endDir, 120), [0, 25, 0]), Dg, u);
         }
         const eye = [...p];
-        eye[1] = Math.max(eye[1], g(eye[0], eye[2]) + 1.6);
+        const low = (q) => { q[1] = Math.max(q[1], g(q[0], q[2]) + 1.6); return q; };
+        low(eye);
+        // Over the cars: the eye lifted over any car within 2 m across of
+        // where it will be in the next 0.6 s, eased up ahead of it (0.15 s)
+        // and down after (0.6 s). Only near the ground: nothing is that tall.
+        let need = 0;
+        if (eye[1] - g(eye[0], eye[2]) < 8) {
+            for (let j = 0; j <= 4; j++) need = Math.max(need, carGap(j ? low([...at(s + v * 0.15 * j).p]) : eye, 2).rise);
+        }
+        carLift += (need - carLift) * (1 - Math.exp(-DT / (need > carLift ? 0.15 : 0.6)));
+        eye[1] += carLift;
         if (i >= iRoad) {                                      // (the swoop's high part is far from anything)
             const c = clearance(eye);
             if (c < worst) { worst = c; worstAt = { s: s.toFixed(0), eye: eye.map((q) => q.toFixed(1)) }; }
@@ -388,16 +496,29 @@ function flight() {
         }
         const shot = i < iRoad ? 'into the suburbs' : s < sWalk - 400 ? 'along the streets'
             : s < sWalk ? 'into downtown' : s < sRise ? (tod === 'day' ? 'on the sidewalk' : tod) : 'the city at night';
+        if (!CHECK) {
+            const { gap } = carGap(eye, 0);
+            if (gap < carWorst.gap) Object.assign(carWorst, { gap, shot, s: s.toFixed(0) });
+            if (gap < 0.3) carHits++;
+            if (carLift > 0.05 && carGap([eye[0], eye[1] - carLift, eye[2]], 0).gap < 0.3) rawHits++;
+            maxLift = Math.max(maxLift, carLift);
+        }
         if (s >= sWalk + (sRise - sWalk) * 0.3 && tod === 'day') { tod = 'dusk'; m.setTimeMode('dusk'); }
         if (s >= sWalk + (sRise - sWalk) * 0.6 && tod === 'dusk') { tod = 'night'; m.setTimeMode('night'); }
-        if (!CHECK) { turn(eye, want); say(shot); frame(shot.replace(/ /g, '_')); }
+        shotNow = shot; sNow = s;
+        const heading = s < sRise ? add(at(s + 2).p, at(Math.max(0, s - 2)).p, -1) : undefined;
+        turn(eye, want, i >= iRoad ? heading : undefined);
+        if (!CHECK) { say(shot); frame(shot.replace(/ /g, '_')); }
         if (shots[shots.length - 1]?.name !== shot) shots.push({ name: shot, at: frames });
-        v += (targetSpeed(s, p) - v) * (1 - Math.exp(-DT / (s < S[iRoad] ? 1.2 : 0.8)));
+        // (Down to a slower target briskly: the target already brakes gradually.)
+        const tv = targetSpeed(s, p, i);
+        v += (tv - v) * (1 - Math.exp(-DT / (tv < v ? (s >= S[iRoad] || tv >= curveLimit[i] - 1e-6 ? 0.25 : 0.8) : s < S[iRoad] ? 1.2 : 0.8)));
         s += v * DT;
         frames++;
     }
     // Held at the height a moment.
     for (let k = 0; !CHECK && k < FPS * 2.5; k++) { turn(HELD, Dg); frame('held'); }
     console.log(`make_video: flight ${(frames / FPS).toFixed(1)} s: swoop ${S[iRoad].toFixed(0)} m, roads ${(sWalk - S[iRoad]).toFixed(0)} m from a suburb of ${bestN} houses, walk ${(sRise - sWalk).toFixed(0)} m by ${bestScore} towers, rise ${(sEnd - sRise).toFixed(0)} m (to ${top.toFixed(0)} m over the street)`);
+    console.log(`make_video: view: fastest turn ${(fastest * 180 / Math.PI).toFixed(0)}°/s (${fastestAt}), at most ${(offHeading * 180 / Math.PI).toFixed(0)}° off the way it moves; cars: nearest ${carWorst.gap.toFixed(2)} m (${carWorst.shot}, s=${carWorst.s}), ${carHits} frames inside one (${rawHits} without the lift), lifted over them by up to ${maxLift.toFixed(1)} m`);
     console.log(`make_video: nearest a building came ${worst.toFixed(2)} m at s=${worstAt?.s} ${worstAt?.eye}; ${hits} frames inside one; shots: ${shots.map((q, k) => `${q.name} ${(((shots[k + 1]?.at ?? frames) - q.at) / FPS).toFixed(1)} s`).join(" > ")}`);
 }
