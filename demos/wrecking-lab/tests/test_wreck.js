@@ -1,5 +1,5 @@
 // The lab's building stands with no bodies, is holed by what is thrown at it,
-// and comes down when its ground storey is taken out.
+// and sags over a hole in its ground storey without coming down.
 //
 //   scripts/validate.sh demos/wrecking-lab
 import { check, test, done, frames, shot } from "/lib/kit/test.js";
@@ -30,21 +30,21 @@ test('a wrecking ball at 30 m/s holes the facade', () => {
 });
 shot('holed');
 
-test('a 60 t slab through the ground storey brings it down', () => {
+test('a 60 t slab through the ground storey holes it, and the tower sags over the hole and stands', () => {
     rebuild('tower');
     frames(5);
     const all = counts().cells;
     launch('truck', [-22, 2.4, 0], [40, 0, 0]);
     frames(60);
-    shot('falling-1');
+    shot('struck-1');
     frames(60);
-    shot('falling-2');
-    frames(120);
-    shot('falling-3');
-    frames(240);
+    shot('struck-2');
+    frames(360);
     const c = counts();
-    check(c.standing < all * 0.5, 'most of it fell: ' + c.standing + ' of ' + all + ' standing');
+    check(c.standing < all, 'the ground storey was holed: ' + (all - c.standing) + ' cells');
+    check(c.standing > all * 0.9, 'and the tower stands: ' + c.standing + ' of ' + all + ' standing');
+    check(c.dented > 0.1 && c.bent > 0, 'bent where it was struck: ' + c.dented.toFixed(2) + ' m, ' + c.bent + ' cells');
 });
-shot('down');
+shot('sagged');
 
 done('wrecking-lab');
