@@ -50,6 +50,7 @@ export function createArena(vp, audio, controls, callbacks) {
     let camMode = 'chase'; // 'chase' | 'artillery' | 'close' | 'cockpit'
     let cameraShake = 0;
     let camPos = [0, 8, 22];
+    let camCenter = null, camDist = null;   // the orbit's centre (smoothed) and how far back it sits
     let camPosShaken = [0, 8, 22];
     let camTarget = [0, 3, -20];
     let camFov = 56;
@@ -272,44 +273,57 @@ export function createArena(vp, audio, controls, callbacks) {
         const lookDir = [-Math.sin(aimYaw) * Math.cos(aimPitch), Math.sin(aimPitch), -Math.cos(aimYaw) * Math.cos(aimPitch)];
         const pivot = [p.pos[0], p.pos[1] + Math.max(1.8, player.compiled.size[1] * 0.62), p.pos[2]];
 
-        let eye, target;
+        // The camera looks exactly along the look (lookDir; tilted down in artillery): where
+        // it sits (zoom, a wall it comes in short of, the ground it stays above, its lag)
+        // never changes where the screen's centre points, so neither does the aim.
+        const viewDir = camMode === 'artillery'
+            ? (() => { const pt = aimPitch - 0.3; return [-Math.sin(aimYaw) * Math.cos(pt), Math.sin(pt), -Math.cos(aimYaw) * Math.cos(pt)]; })()
+            : lookDir;
+        // The orbit's centre: over the mech (the cockpit's at its front; artillery's high off the shoulder).
+        const rx = Math.cos(aimYaw), rz = -Math.sin(aimYaw);
+        let center, back;
         if (camMode === 'cockpit') {
-            eye = [pivot[0] + lookDir[0] * (sz * 0.22), pivot[1] + 0.55, pivot[2] + lookDir[2] * (sz * 0.22)];
-            target = [eye[0] + lookDir[0] * 60, eye[1] + lookDir[1] * 60, eye[2] + lookDir[2] * 60];
+            center = [pivot[0] + lookDir[0] * (sz * 0.22), pivot[1] + 0.55, pivot[2] + lookDir[2] * (sz * 0.22)];
+            back = 0;
         } else if (camMode === 'artillery') {
-            // High and off the shoulder: the mech and where its shots land.
-            const back = (sz * 1.45 + 9) * camZoom, side = (sz * 0.72 + 4.5) * camZoom;
-            const rx = Math.cos(aimYaw), rz = -Math.sin(aimYaw);
-            eye = [pivot[0] + Math.sin(aimYaw) * back + rx * side, Math.max(3.4, pivot[1] + sz * 0.45 + 2.8), pivot[2] + Math.cos(aimYaw) * back + rz * side];
-            target = [pivot[0] + lookDir[0] * 26, pivot[1] + lookDir[1] * 14 + 1.5, pivot[2] + lookDir[2] * 26];
+            const side = (sz * 0.72 + 4.5) * camZoom;
+            center = [pivot[0] + rx * side, pivot[1] + sz * 0.45 + 2.8, pivot[2] + rz * side];
+            back = (sz * 1.45 + 9) * camZoom;
         } else {
-            const back = (camMode === 'close' ? sz * 1.25 + 4.5 : sz * 1.55 + 6.5) * camZoom;
-            const elev = clamp(-aimPitch + 0.14, -0.28, 0.62);
-            eye = [pivot[0] + Math.sin(aimYaw) * Math.cos(elev) * back, Math.max(1.8, pivot[1] + Math.sin(elev) * back + sz * 0.20), pivot[2] + Math.cos(aimYaw) * Math.cos(elev) * back];
-            target = [pivot[0] + lookDir[0] * 34, pivot[1] + lookDir[1] * 34 + sz * 0.16, pivot[2] + lookDir[2] * 34];
+            // Over its right shoulder and above it, so the mech stands below and left of the
+            // crosshair rather than over what it is aimed at.
+            const side = sz * 0.32 + 0.8, lift = sz * 0.3 + 0.6;
+            center = [pivot[0] + rx * side, pivot[1] + lift, pivot[2] + rz * side];
+            back = (camMode === 'close' ? sz * 1.25 + 4.5 : sz * 1.55 + 6.5) * camZoom;
         }
-
-        const smooth = dt >= 0.5 ? 1 : (1 - Math.exp(-dt * 16));
-        camPos = camPos.map((c, i) => c + (eye[i] - c) * smooth);
-        // Never behind a wall or under a roof: the camera comes in to just short of
-        // whatever stands between the mech and it.
+        // (A shoulder pressed to a wall: the centre comes in short of it.)
         if (camMode !== 'cockpit') {
-            const to = [camPos[0] - pivot[0], camPos[1] - pivot[1], camPos[2] - pivot[2]], dl = Math.hypot(...to);
-            if (dl > 0.5) {
-                const dir = to.map((c) => c / dl);
-                const hit = raycastAll(pivot, dir, dl + 0.8, LAYER_ENV);
-                if (hit) {
-                    const k = Math.max(0.8, hit.distance - 0.8);
-                    camPos = [pivot[0] + dir[0] * k, pivot[1] + dir[1] * k, pivot[2] + dir[2] * k];
-                }
-            }
+            const off = center.map((c, i) => c - pivot[i]), ol = Math.hypot(...off);
+            const hit = ol > 0.1 ? raycastAll(pivot, off.map((c) => c / ol), ol + 0.6, LAYER_ENV) : null;
+            if (hit) { const k = Math.max(0, hit.distance - 0.6) / ol; center = pivot.map((c, i) => c + off[i] * k); }
         }
-        // The aim is what lies under the screen's centre: the ray from the camera through
-        // the point it looks at (not along lookDir from the camera, which passes over or
-        // under the centre when the camera sits off the mech's shoulder).
-        const vd = [target[0] - camPos[0], target[1] - camPos[1], target[2] - camPos[2]];
-        const vl = Math.hypot(...vd) || 1;
-        const viewDir = vd.map((c) => c / vl);
+        // (The mech's own sway and bob stay off the camera: its centre follows smoothly.)
+        const smooth = dt >= 0.5 ? 1 : (1 - Math.exp(-dt * 14));
+        camCenter = camCenter && camMode !== 'cockpit' ? camCenter.map((c, i) => c + (center[i] - c) * smooth) : center;
+        // Never behind a wall or under a roof: the camera comes in along the view to just
+        // short of whatever stands between it and the orbit's centre; and never under the ground.
+        let dist = back;
+        if (back > 0) {
+            const bdir = viewDir.map((c) => -c);
+            const hit = raycastAll(camCenter, bdir, back + 0.8, LAYER_ENV);
+            const reach = hit ? Math.max(0.8, hit.distance - 0.8) : back;
+            // (Coming in at once, going back out over a few frames: no pumping on a graze.)
+            camDist = Math.min(reach, camDist == null ? reach : camDist + (reach - camDist) * smooth);
+            dist = camDist;
+        }
+        camPos = camCenter.map((c, i) => c - viewDir[i] * dist);
+        if (camMode !== 'cockpit' && camPos[1] < 1.2) {
+            // Looking up from low down: slide along the view to stay above the ground.
+            const t = viewDir[1] < -1e-3 ? 0 : (1.2 - camPos[1]) / Math.max(0.05, viewDir[1]);
+            camPos = camPos.map((c, i) => c + viewDir[i] * Math.min(t, dist));
+            if (camPos[1] < 1.2) camPos[1] = 1.2;
+        }
+        const target = camPos.map((c, i) => c + viewDir[i] * 50);
         const aimHit = raycastAll(camPos, viewDir, 600, LAYER_ENV | LAYER_MECH_AI);
         aimWorld = aimHit ? aimHit.point.slice() : [camPos[0] + viewDir[0] * 400, camPos[1] + viewDir[1] * 400, camPos[2] + viewDir[2] * 400];
         aimRange = Math.hypot(aimWorld[0] - p.pos[0], aimWorld[1] - p.pos[1], aimWorld[2] - p.pos[2]);
@@ -398,6 +412,7 @@ export function createArena(vp, audio, controls, callbacks) {
         get camZoom() { return camZoom; },
         get looking() { return !!lastXY; },
         get aim() { return { yaw: aimYaw, pitch: aimPitch, point: aimWorld.slice() }; },
+        get camPos() { return camPos.slice(); },
         get stats() { return simStats; },
         get camMode() { return camMode; },
 
@@ -421,6 +436,7 @@ export function createArena(vp, audio, controls, callbacks) {
             buildUrbanEnvironment();
             player = spawnMech(world, scene, compiled, { position: [0, 0, 10], yaw: 0, team: 'player', ao: 16 });
             camPos = [0, Math.max(5, compiled.size[1] * 1.4), 26];
+            camCenter = null; camDist = null;
             updateCamera(1);
         },
 
