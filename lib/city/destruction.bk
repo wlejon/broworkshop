@@ -19,7 +19,7 @@ struct Params {
     night: f32,
     room_day: f32,
     room_night: f32,
-    debug: f32,   // 1: the shading branch's colour (outside red, break green, inside blue); 2: all grey; 3: the dust coat (red full, blue none, black standing)
+    debug: f32,   // 1: the shading branch's colour (outside red, break green, inside blue); 2: all grey; 3: the dust coat (red full, blue none, black standing); 4: the normal
     blend: f32,   // how far the picture is from the solver's last step but one (0) to its last (1)
     base: f32,    // the body the node's first instance draws
     chunk: f32,   // m: the structures' cell size
@@ -130,15 +130,14 @@ fn roof_normal(n: vec3<f32>, end: bool, zc: f32, r1: vec4<f32>, r3: vec4<f32>) -
 }
 
 // What the dents of mass mi's building pushed x (a point as built, world) by, as the
-// solver pushes a cell's centre: each dent's depth along its way in, times (1 - r²/R²)²,
-// and for a member met edge on (thin: its thinnest axis, world) times (1 - r / chunk)²
-// too. `bend` is Σ (way · n) ∇profile: a face's normal n bent by the dents is n - bend.
+// solver pushes a cell's centre: each dent's depth along its way in, times (1 - r²/R²)².
+// `bend` is Σ (way · n) ∇profile: a face's normal n bent by the dents is n - bend.
 struct Bent {
     d: vec3<f32>,
     bend: vec3<f32>,
 }
 
-fn dented(x: vec3<f32>, thin: vec3<f32>, n: vec3<f32>, mi: i32) -> Bent {
+fn dented(x: vec3<f32>, n: vec3<f32>, mi: i32) -> Bent {
     var o: Bent;
     o.d = vec3<f32>(0.0, 0.0, 0.0);
     o.bend = vec3<f32>(0.0, 0.0, 0.0);
@@ -151,15 +150,8 @@ fn dented(x: vec3<f32>, thin: vec3<f32>, n: vec3<f32>, mi: i32) -> Bent {
         let r = x - a.xyz;
         let s = dot(r, r) / (a.w * a.w);
         if (s >= 1.0) { continue; }
-        var f = (1.0 - s) * (1.0 - s);
-        var g = r * (-4.0 * (1.0 - s) / (a.w * a.w));
-        if (abs(dot(thin, b.xyz)) < 0.7) {
-            let dl = length(r);
-            let e = max(0.0, 1.0 - dl / params.chunk);
-            let de = select(dl > 1e-4 && e > 0.0, -2.0 * e / (params.chunk * dl), 0.0);
-            g = g * (e * e) + r * (de * f);
-            f = f * e * e;
-        }
+        let f = (1.0 - s) * (1.0 - s);
+        let g = r * (-4.0 * (1.0 - s) / (a.w * a.w));
         o.d += b.xyz * (b.w * f);
         o.bend += g * (b.w * dot(b.xyz, n));
     }
@@ -217,13 +209,17 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let bi = (p1.w + 0.5) as i32 - 1;
     // Bent by the dents: the face's point moved as the dents move it, less what they moved
     // the cell's centre (its body's pose has that), so the faces of neighbouring cells meet.
+    // (No further than 0.3 of a cell from where the centre takes it: a dent narrow and
+    // deep for the cells, one a blow punched through with, would draw a cell out into a
+    // blade; its cells tore loose and are the breaks.)
     if (bi >= 0 && dent_head[mi].y > 0.5) {
-        var thin = vec3<f32>(c, 0.0, -s);
-        if (p1.y <= p1.x && p1.y <= p1.z) { thin = vec3<f32>(0.0, 1.0, 0.0); }
-        else if (p1.z <= p1.x) { thin = vec3<f32>(s, 0.0, c); }
-        let here = dented(rw, thin, nw0, mi);
-        let mid = dented(bodies[bi * 5].xyz, thin, nw0, mi);
-        rw = rw + here.d - mid.d;
+        let here = dented(rw, nw0, mi);
+        let mid = dented(bodies[bi * 5].xyz, nw0, mi);
+        var dd = here.d - mid.d;
+        let dl = length(dd);
+        let cap = 0.3 * params.chunk;
+        if (dl > cap) { dd = dd * (cap / dl); }
+        rw = rw + dd;
         nw0 = normalize(nw0 - here.bend);
     }
     var q = vec4<f32>(0.0, 0.0, 0.0, 1.0);
@@ -479,7 +475,12 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
         // larger, it stands for both).
         s.emissive = max(mix(s.emissive, lamps, coat), lamps);
     }
-    if (params.debug > 2.5) {
+    if (params.debug > 3.5) {
+        // 4: the normal shaded with, as a colour (world x red, y green, z blue).
+        s.base_color = vec3<f32>(0.0, 0.0, 0.0);
+        s.metallic = 0.0;
+        s.emissive = s.normal * 0.5 + 0.5;
+    } else if (params.debug > 2.5) {
         // 3: the dust coat, red full to blue none (standing: black).
         s.base_color = select(moved, vec3<f32>(coat, 0.0, 1.0 - coat), vec3<f32>(0.0, 0.0, 0.0));
         s.metallic = 0.0;

@@ -4,7 +4,8 @@
 // and 40 m/s, and five 40 m/s blows on one spot of the ground storey). Each
 // line says what of the building is lost (loose or gone), what of its top
 // storey still stands, the deepest dent, and where the striker ended. A mech
-// hit, however placed, bends and holes a building but leaves it standing.
+// hit, however placed, dents a building deep and leaves it standing, losing next to
+// nothing (under 5%: a house's small members tear first).
 //
 //   bro-headless demos/metropolis demos/metropolis/tests/test_wreck.js [-- --only NAME]
 
@@ -101,7 +102,7 @@ function run(bname, c) {
     // Into the building: how far past the front face the striker's centre is.
     const into = D[o + 6] - ((p[0] - D[o]) * nx + (p[2] - D[o + 2]) * nz);
     const line = `${bname.padEnd(8)} ${c.name.padEnd(18)} lost ${(100 * lost / live).toFixed(1).padStart(5)}%  top ${(100 * topUp / top.length).toFixed(0).padStart(3)}% standing  ` +
-        `dent ${cc.dented.toFixed(2)} m  sunk ${cc.sunk.toFixed(2)} m  bent ${cc.bent}  striker ${into.toFixed(1)} m in  (${live} cells, ${(D[o + 5]).toFixed(0)} m; ${(ms / steps).toFixed(2)} ms a step)`;
+        `dent ${cc.dented.toFixed(2)} m (${cc.dents})  sunk ${cc.sunk.toFixed(2)} m  bent ${cc.bent}  striker ${into.toFixed(1)} m in  (${live} cells, ${(D[o + 5]).toFixed(0)} m; ${(ms / steps).toFixed(2)} ms a step)`;
     console.log('WRECK ' + line);
     st.destroy();
     world.destroy();
@@ -114,7 +115,7 @@ for (const bname of Object.keys(BUILDINGS)) {
     for (const c of CASES) {
         if (only && !c.name.startsWith(only) && only !== bname) continue;
         const r = run(bname, c);
-        if (c.shot.startsWith('mech') && !(r.top >= 0.95 && r.lost < 0.1)) failed.push(`${bname} ${c.name}`);
+        if (c.shot.startsWith('mech') && !(r.top >= 0.95 && r.lost < 0.05)) failed.push(`${bname} ${c.name}`);
     }
 }
 if (failed.length) throw new Error('mech hits left these down: ' + failed.join(', '));

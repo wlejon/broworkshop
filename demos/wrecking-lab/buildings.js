@@ -9,7 +9,8 @@ function maker() {
     return {
         members, ties, kinds,
         add(kind, center, half, extra) {
-            members.push({ center, half, ...(extra || {}) });
+            // (Reinforced concrete gives half a metre before it parts, as the city's does.)
+            members.push({ center, half, give: 0.5, ...(extra || {}) });
             kinds.push(kind);
             return members.length - 1;
         },

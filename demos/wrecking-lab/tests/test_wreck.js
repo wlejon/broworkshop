@@ -1,4 +1,4 @@
-// The lab's building stands with no bodies, is holed by what is thrown at it,
+// The lab's building stands with no bodies, is dented by what is thrown at it,
 // and sags over a hole in its ground storey without coming down.
 //
 //   scripts/validate.sh demos/wrecking-lab
@@ -17,18 +17,19 @@ test('the tower stands, and costs the world nothing', () => {
 });
 shot('standing');
 
-test('a wrecking ball at 30 m/s holes the facade', () => {
+test('a wrecking ball at 30 m/s dents the facade deep and breaks nothing', () => {
     const before = counts().standing;
     const ball = launch('wrecker', [3, 24, 40], [0, 0, -30]);
     frames(50);
-    shot('holed-early');
+    shot('dented-early');
     frames(70);
     const c = counts();
-    check(c.standing < before, 'cells came loose: ' + (before - c.standing));
-    check(c.standing > before * 0.8, 'the tower still stands: ' + c.standing + ' of ' + before);
-    check(lab.world.pose(ball)[2] < 30, 'the ball went in: z ' + lab.world.pose(ball)[2].toFixed(1));
+    console.log('wrecking ball: dented ' + c.dented.toFixed(2) + ' m, ' + c.bent + ' cells bent, ' + (before - c.standing) + ' lost');
+    check(c.dented > 0.5, 'it dented: ' + c.dented.toFixed(2) + ' m');
+    check(c.standing === before, 'and nothing came loose: ' + (before - c.standing));
+    check(lab.world.pose(ball)[2] < 30, 'the ball is against it: z ' + lab.world.pose(ball)[2].toFixed(1));
 });
-shot('holed');
+shot('dented');
 
 test('a 60 t slab through the ground storey holes it, and the tower sags over the hole and stands', () => {
     rebuild('tower');
