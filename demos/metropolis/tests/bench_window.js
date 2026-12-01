@@ -5,7 +5,8 @@
 // from Date.now() in each frame's rAF (vsync is off in bro.json, so frames
 // run unthrottled; `clock still` counts frames whose rAF time did not move),
 // and closes the window.
-import { riverCenterX, terrainHeight as g } from '../world/terrain_field.js';
+import { terrainHeight as g } from '../world/terrain_field.js';
+import { riverView } from '../world/site.js';
 import { massRecord } from '../../../lib/city/interior.js';
 
 const WARM = 3, MEASURE = 12;
@@ -13,7 +14,7 @@ const WARM = 3, MEASURE = 12;
 export async function run(m) {
     bro.window.fullscreen = true;
     document.getElementById('hud').hidden = true;
-    const rx = riverCenterX(0);
+    const V = riverView(m.site);
     const D = m.city.masses.data, nM = D.length / 16, towers = [];
     for (let i = 0; i < nM; i++) { const M = massRecord(D, i); if (M.h > 40) towers.push(M); }
     let road = null, len = 0, bestScore = -1;
@@ -40,8 +41,8 @@ export async function run(m) {
     const views = {
         street: () => roadView(len * 0.3, 1.7),
         walk: (t) => roadView(len * 0.2 + t * 1.5, 1.7),
-        flyover: () => [[rx + 300, 420, 900], [rx - 400, 0, 0]],
-        fly: (t) => { const z = 600 - t * 60; return [[rx - 300, 60, z], [rx - 400, 30, z - 200]]; },
+        flyover: () => [V.at(900, -300, 420), V.at(0, 400, 0)],
+        fly: (t) => { const s = 600 - t * 60; return [V.at(s, 300, 60), V.at(s - 200, 400, 30)]; },
     };
     // --bench-probe: time the frame's update calls, report those over 4 ms.
     const slow = [];

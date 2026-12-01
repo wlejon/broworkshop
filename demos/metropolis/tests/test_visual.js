@@ -19,7 +19,8 @@
 //   bro-headless --grant files demos/metropolis tests/test_visual.js
 
 import { frames, waitFor } from "/lib/kit/test.js";
-import { riverCenterX, terrainHeight } from "/app/world/terrain_field.js";
+import { terrainHeight } from "/app/world/terrain_field.js";
+import { riverView } from "/app/world/site.js";
 import { massRecord, floorsOf } from "/lib/city/interior.js";
 import { STYLE } from "/lib/city/buildings.js";
 waitFor(() => Boolean(globalThis.__metropolis), "mounted", 60000);
@@ -31,7 +32,7 @@ function look(eye, target) {
   const dx = target[0]-eye[0], dy = target[1]-eye[1], dz = target[2]-eye[2];
   m.setPose(eye, Math.atan2(-dx,-dz), Math.atan2(dy, Math.hypot(dx,dz)));
 }
-const rx = riverCenterX(0), g = (x,z)=>terrainHeight(x,z);
+const V = riverView(m.site), g = (x,z)=>terrainHeight(x,z);
 // A downtown road from the graph (not a point inside a block): the longest
 // street edge whose middle is within 600 m of the centre left of the river.
 const G = m.city.graph;
@@ -71,8 +72,8 @@ const ssim = (a, b) => bro.eye.compare(a, b).ssim;
 const hold = (v) => { for (let i = 0; i < 400; i++) { look(...v); frames(1); if (i >= 20 && m.terrain.stats().pending === 0) break; } };
 const views = {
   street: roadView(best * 0.3, 1.7),
-  flyover: [[rx + 300, 420, 900], [rx - 400, 0, 0]],
-  high: [[0, 1800, 3500], [0, 0, 0]],
+  flyover: [V.at(900, -300, 420), V.at(0, 400, 0)],
+  high: [V.at(3500, 0, 1800), V.at(0, 400, 0)],
 };
 
 // Still and returned-to views.

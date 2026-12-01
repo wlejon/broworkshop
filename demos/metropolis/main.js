@@ -12,8 +12,10 @@ import { createBridges } from "/lib/city/bridges.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
 import { createCityDestruction } from "/lib/city/destruction.js";
-import { terrainHeight, riverCenterX, RIVER_BED_Y } from "/app/world/terrain_field.js";
-import { makeSite, chosenSeed, growSeed } from "/app/world/site.js";
+import { createGrowthView } from "/lib/city/growth_view.js";
+import { emptyGround } from "/lib/city/ground.js";
+import { terrainHeight, RIVER_BED_Y } from "/app/world/terrain_field.js";
+import { makeSite, chosenSeed, growSeed, takeCarry, riverView } from "/app/world/site.js";
 import { createTerrainStream } from "/app/world/terrain_stream.js";
 import { createRiverWater } from "/app/world/river_water.js";
 import { createFlyCamera } from "/app/player/fly.js";
@@ -25,6 +27,9 @@ const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
 // picked in the HUD; world/site.js). Made first: everything below reads it.
 const SEED = chosenSeed();
 const SITE = makeSite(SEED);
+// The view and time of day the last city was left at, when it handed on to
+// this one (a seed picked in the HUD): kept, and the city watched growing.
+const CARRY = takeCarry();
 
 const canvas = document.getElementById('stage');
 canvas.width = window.innerWidth || 1600;
@@ -67,46 +72,104 @@ scene.setSSR({ enabled: true, maxDistance: 600, steps: 96, thickness: 8 });
 const water = createRiverWater(scene);
 const cam = createFlyCamera(canvas, scene);
 
-const statusEl = document.getElementById('status');
-// The city is grown in a worker into the app's cache (world/grow_worker.js,
-// lib/city/city_worker.js; keyed on lib/city and world/), so a cold start or
-// a lib/city edit leaves the window live while it grows; the page then reads
-// it back.
-const tg = perf.now();
-if (statusEl) statusEl.textContent = 'growing the city';
-const grown = await growInWorker(new URL('./world/grow_worker.js', import.meta.url), { sources: ['/app/world'], params: { seed: SEED } });
-if (!grown.ok) console.warn(`metropolis: city worker failed (${grown.error}); growing it here`);
-else console.log(`metropolis: city grown in a worker in ${(perf.now() - tg).toFixed(0)} ms (${grown.hit ? 'cached' : 'generated'})`);
-const t0 = perf.now();
-const { city, hit: cityCached } = loadOrGenerateCity(SITE, { sources: ['/app/world'] });
-console.log(`metropolis: city in ${(perf.now() - t0).toFixed(0)} ms (${cityCached ? 'cache hit' : 'cache miss'}): ${city.graph.edges.length} roads, ${city.lots.length} lots, ${city.masses.count} masses`,
-    JSON.stringify(Object.fromEntries(Object.entries(city.timings).map(([k, v]) => [k, Math.round(v)]))));
-
-const ground = city.ground;
-const terrain = createTerrainStream(scene, ground);
+// The land first, before the city on it: the terrain without roads, which
+// the city's are laid into once it has grown.
+const terrain = createTerrainStream(scene, emptyGround(SITE.half));
+// The streets drawn on it as they are traced.
+const growth = createGrowthView(scene, { height: terrainHeight });
 
 let timeMode = 'day';
+let city = null;
 let buildings = null;
 let bridges = null;
 let cars = null;
 let interiors = null;
 let destruction = null;
 
-const ready = Promise.all([
-    // The bridges: decks along the graph's bridge edges, on piers in the river.
-    createBridges(scene, city.graph, readLib('city/bridge.bk'), { waterBed: RIVER_BED_Y - 1 }).then((b) => { bridges = b; }),
+const statusEl = document.getElementById('status');
+const status = (s) => { if (statusEl) statusEl.textContent = s; };
+const STAGES = { field: 'reading the land', streets: 'tracing the streets', graph: 'joining the roads', ground: 'grading the roads',
+    lots: 'dividing the blocks', masses: 'designing the buildings', done: 'reading the city' };
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const until = async (ok, ms) => { const t = performance.now(); while (!ok() && performance.now() - t < ms) await nextFrame(); };
+
+// The roads into the ground, and once the tiles under the traced lines are
+// made again with them, the lines faded out.
+let roadsLaid = null;
+function layRoads(ground) {
+    terrain.setGround(ground);
+    roadsLaid ??= until(() => terrain.stats().pending === 0, 4000).then(() => growth.fade(1200));
+    return roadsLaid;
+}
+
+// The city, staged so it can be watched growing (on a new seed, or a cold
+// start that grows it here): streets traced on the land, the roads laid into
+// the ground, the bridges and traffic on them, the buildings rising from
+// downtown out, then the rooms and what breaks.
+const ready = (async () => {
+    // Grown in a worker into the app's cache (world/grow_worker.js,
+    // lib/city/city_worker.js; keyed on lib/city and world/), so the window
+    // stays live while it grows, its streets sent here as they are traced;
+    // the page then reads it back.
+    const tg = perf.now();
+    status('growing the city');
+    const grown = await growInWorker(new URL('./world/grow_worker.js', import.meta.url), {
+        sources: ['/app/world'], params: { seed: SEED },
+        onProgress: (p) => {
+            if (p.stage) status(STAGES[p.stage] ?? p.stage);
+            if (p.lines) growth.add(p.lines);
+            if (p.ground) layRoads({ ...p.ground, surf: new Uint32Array(Math.ceil(p.ground.info.surfCells ** 2 / 4)) });
+        },
+    });
+    if (!grown.ok) console.warn(`metropolis: city worker failed (${grown.error}); growing it here`);
+    else console.log(`metropolis: city grown in a worker in ${(perf.now() - tg).toFixed(0)} ms (${grown.hit ? 'cached' : 'generated'})`);
+    const t0 = perf.now();
+    const { city: c, hit: cityCached } = loadOrGenerateCity(SITE, { sources: ['/app/world'] });
+    city = c;
+    console.log(`metropolis: city in ${(perf.now() - t0).toFixed(0)} ms (${cityCached ? 'cache hit' : 'cache miss'}): ${city.graph.edges.length} roads, ${city.lots.length} lots, ${city.masses.count} masses`,
+        JSON.stringify(Object.fromEntries(Object.entries(city.timings).map(([k, v]) => [k, Math.round(v)]))));
+
+    // Watched when a seed was picked here (the view carried over) or the
+    // city was grown while the window was open; else it stands at once.
+    const watch = CARRY != null || growth.lines > 0;
+    if (watch && growth.lines === 0) {
+        // (Grown before: its streets played back as they were traced.)
+        status('tracing the streets');
+        growth.play(city.streetLines, 3000);
+        await until(() => !growth.playing, 10000);
+    }
+
+    status('laying the roads');
+    if (watch) {
+        // (Its blocks' surfaces with them, or the roads too if a played-back city's.)
+        const laid = layRoads(city.ground);
+        await laid;
+    } else {
+        terrain.setGround(city.ground);
+        growth.destroy();
+    }
+    const roads = [
+        // The bridges: decks along the graph's bridge edges, on piers in the river.
+        createBridges(scene, city.graph, readLib('city/bridge.bk'), { waterBed: RIVER_BED_Y - 1 }).then((b) => { bridges = b; }),
+        // Traffic on the road graph, simulated in a worker: lanes both ways, lights at the junctions.
+        createTrafficRenderer(scene, city.graph, city.field.density, readLib('city/car.bk'), { count: 12000, lines: city.transit }).then((t) => { cars = t; }),
+    ];
+    // (Watched, made sunk: nothing stands until it rises.)
+    const [, b] = await Promise.all([terrain.whenReady(), createBuildingRenderer(scene, city.masses, readLib('city/building.bk'), { sunk: watch })]);
+    if (watch) b.rise({ from: [SITE.centers[0].x, SITE.centers[0].z], speed: 900 });
+    buildings = b;
+    buildings.setNight(NIGHT[timeMode]);
+    terrain.node.setShaderBuffer('masses', b.masses);
+    if (watch) { status('raising the buildings'); await until(() => !b.rising, 60000); }
     // The interiors cut the open buildings' footprints out of the ground too.
-    Promise.all([terrain.whenReady(), createBuildingRenderer(scene, city.masses, readLib('city/building.bk'))]).then(([, b]) => {
-        buildings = b;
-        terrain.node.setShaderBuffer('masses', b.masses);
-        interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
-        // Every building breakable: woken into its structure by what comes at it,
-        // its pieces stepped on the GPU.
-        return createCityDestruction(scene, city, b, { interiors, heights: terrain.heights, eye: () => cam.state().pos }).then((d) => { destruction = d; });
-    }),
-    // Traffic on the road graph, simulated in a worker: lanes both ways, lights at the junctions.
-    createTrafficRenderer(scene, city.graph, city.field.density, readLib('city/car.bk'), { count: 12000, lines: city.transit }).then((c) => { cars = c; }),
-]).then(() => { if (statusEl) statusEl.textContent = 'ready'; });
+    interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
+    // Every building breakable: woken into its structure by what comes at it,
+    // its pieces stepped on the GPU.
+    destruction = await createCityDestruction(scene, city, b, { interiors, heights: terrain.heights, eye: () => cam.state().pos });
+    await Promise.all(roads);
+    setTimeMode(timeMode);
+    status('ready');
+})();
 
 const todButtons = [...document.querySelectorAll('#todButtons [data-tod]')];
 for (const b of todButtons) b.addEventListener('click', () => setTimeMode(b.dataset.tod));
@@ -122,26 +185,33 @@ function setTimeMode(tm) {
     for (const b of todButtons) b.classList.toggle('active', b.dataset.tod === tm);
 }
 
-// The first view: from over the far bank, across the river to downtown.
-{
-    const dt = SITE.centers[0], rx = riverCenterX(dt.z);
-    const s = Math.sign(dt.x - rx) || 1;
-    const ex = rx - s * 160, ez = dt.z - 260;
-    const eye = [ex, terrainHeight(ex, ez) + 60, ez];
-    const dx = dt.x - ex, dz = dt.z - ez;
+// The first view: where the last city was left (a seed picked in the HUD),
+// else from over the far bank, across the river to downtown.
+if (CARRY?.pos) {
+    cam.setPose(CARRY.pos, CARRY.yaw, CARRY.pitch);
+    setTimeMode(CARRY.tod);
+} else {
+    const dt = SITE.centers[0], eye = riverView(SITE).at(-260, -160, 0);
+    eye[1] = terrainHeight(eye[0], eye[2]) + 60;
+    const dx = dt.x - eye[0], dz = dt.z - eye[2];
     cam.setPose(eye, Math.atan2(-dx, -dz), -0.12);
 }
 
-// The seed: shown in the HUD, and another grown from it (the page reloads).
+// The seed: shown in the HUD, and another grown from it (the page reloads,
+// opening where this view is and watching the new city grow).
 const seedEl = document.getElementById('seed');
 if (seedEl) seedEl.value = String(SEED);
 const randomSeed = () => 1 + Math.floor(Math.random() * 999999);
-document.getElementById('seedPrev')?.addEventListener('click', () => growSeed(Math.max(0, SEED - 1)));
-document.getElementById('seedNext')?.addEventListener('click', () => growSeed(SEED + 1));
-document.getElementById('seedNew')?.addEventListener('click', () => growSeed(randomSeed()));
+const grow = (seed) => {
+    const st = cam.state();
+    growSeed(seed, { pos: st.pos, yaw: st.yaw, pitch: st.pitch, tod: timeMode });
+};
+document.getElementById('seedPrev')?.addEventListener('click', () => grow(Math.max(0, SEED - 1)));
+document.getElementById('seedNext')?.addEventListener('click', () => grow(SEED + 1));
+document.getElementById('seedNew')?.addEventListener('click', () => grow(randomSeed()));
 seedEl?.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter' && Number.isFinite(Number(seedEl.value))) growSeed(Number(seedEl.value));
+    if (e.key === 'Enter' && Number.isFinite(Number(seedEl.value))) grow(Number(seedEl.value));
 });
 
 window.addEventListener('keydown', (e) => {
@@ -151,9 +221,9 @@ window.addEventListener('keydown', (e) => {
     else if (e.key.toLowerCase() === 'h') { const h = document.getElementById('hud'); h.hidden = !h.hidden; }
     else if (e.key.toLowerCase() === 'f') fireFromEye(2000, 0.6, 150);
     else if (e.key.toLowerCase() === 'g') fireFromEye(400000, 2.5, 90);
-    else if (e.key.toLowerCase() === 'n') growSeed(randomSeed());
-    else if (e.key === '[') growSeed(Math.max(0, SEED - 1));
-    else if (e.key === ']') growSeed(SEED + 1);
+    else if (e.key.toLowerCase() === 'n') grow(randomSeed());
+    else if (e.key === '[') grow(Math.max(0, SEED - 1));
+    else if (e.key === ']') grow(SEED + 1);
 });
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its
@@ -176,7 +246,7 @@ function showStats(dt, st) {
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
     statsEl.textContent =
         `${(statMs / statFrames).toFixed(2)} ms/frame  gpu ${(cs.frameGpuMs || 0).toFixed(2)} ms\n` +
-        `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` +
+        (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
     statFrames = 0; statMs = 0;
 }
@@ -199,6 +269,8 @@ function tick() {
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     destruction?.update(dt);
+    buildings?.update(dt);
+    growth.update(dt);
     showStats(dt, st);
     requestAnimationFrame(tick);
 }
@@ -206,7 +278,7 @@ requestAnimationFrame(tick);
 if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_window.js')).then((b) => b.run(globalThis.__metropolis));
 
 globalThis.__metropolis = {
-    scene, sky, city, ground, terrain, cam, seed: SEED, site: SITE, growSeed, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
+    scene, sky, terrain, cam, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
     get destruction() { return destruction; }, fireFromEye,
     whenReady: () => ready,
     setTimeMode,

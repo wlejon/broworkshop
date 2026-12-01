@@ -174,10 +174,12 @@ check(onRoad === 0, `no building on a carriageway (${onRoad})`);
 
 // Scale.
 let km = 0; for (const e of graph.edges) km += e.len / 1000;
-check(masses.buildings.length > 50000, `a city's worth of buildings (${masses.buildings.length})`);
-// (~950-1050 km across sites; stubs and roads doubling others are pruned,
-// not counted. Under 900, the network has not grown out.)
-check(km > 900, `road network (${km.toFixed(0)} km)`);
+// (~50-70 thousand across sites, each covering 60 km² or more.)
+check(masses.buildings.length > 45000, `a city's worth of buildings (${masses.buildings.length})`);
+// (~850-1050 km across sites, as many districts as a site places and as
+// large; stubs and roads doubling others are pruned, not counted. Under
+// 750, the network has not grown out.)
+check(km > 750, `road network (${km.toFixed(0)} km)`);
 const zones = new Set(lots.map((l) => l.zone));
 check(zones.size >= 6, `every zone present (${[...zones].join(', ')})`);
 
@@ -220,7 +222,7 @@ check(carTris.every((c) => c.tris > 800 && c.parts >= 6), `cars are modelled, no
 
 // Traffic: three minutes of it. Cars keep moving (no gridlock) and stay on
 // land or a bridge's deck.
-check(city.transit.length === 4, `tram lines planned (${city.transit.map((l) => `${l.name}: ${(l.length / 1000).toFixed(1)} km, ${l.stops.length} stops`).join('; ')})`);
+check(city.transit.length >= 3 && city.transit.length === SITE.lines.length, `tram lines planned (${city.transit.map((l) => `${l.name}: ${(l.length / 1000).toFixed(1)} km, ${l.stops.length} stops`).join('; ')})`);
 const crossesRiver = city.transit.filter((l) => l.steps.some((st) => graph.edges[st.edge].kind === 'bridge')).length;
 check(crossesRiver >= 2, `tram lines crossing the river (${crossesRiver})`);
 const traffic = createTraffic(graph, { count: 12000, edgeDensity: edgeDensity(graph, city.field.density), lines: city.transit });

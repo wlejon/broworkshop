@@ -12,7 +12,7 @@ const CAPACITY = 1024;
 const MAX_LEVEL = 9;
 const PRODUCE_PER_UPDATE = 20;
 const MIN_HEIGHT = -10.0;
-const MAX_HEIGHT = 155.0;
+const MAX_HEIGHT = 300.0;
 
 function readApp(relPath) {
     return fs.readFileSync(bro.resolvePath('/app/' + relPath), 'utf-8');
@@ -48,10 +48,16 @@ function patchMesh() {
 
 export function createTerrainStream(scene, city) {
     // The city's ground data (lib/city/ground.js), shared by the produce kernel and the ground shader.
+    // (setGround lays another city's in: before its roads, the land alone.)
     const kbuf = (a) => { const b = bro.kernel.createBuffer(Math.max(16, a.byteLength)); if (a.byteLength) b.write(a); return b; };
-    const segBuf = kbuf(city.segs), startBuf = kbuf(city.cellStart), cellBuf = kbuf(city.cellSegs), surfBuf = kbuf(city.surf);
-    const paintStartBuf = kbuf(city.paintStart), paintBuf = kbuf(city.paintSegs);
-    const gi = city.info;
+    let segBuf, startBuf, cellBuf, surfBuf, paintStartBuf, paintBuf, gi;
+    const loadGround = (g) => {
+        segBuf = kbuf(g.segs); startBuf = kbuf(g.cellStart); cellBuf = kbuf(g.cellSegs); surfBuf = kbuf(g.surf);
+        paintStartBuf = kbuf(g.paintStart); paintBuf = kbuf(g.paintSegs);
+        gi = g.info;
+    };
+    loadGround(city);
+    const groundUniforms = () => ({ city: [gi.half, gi.paintCell, gi.paintCells, gi.surfCell], city2: [gi.surfCells, 0, 0, 0] });
     const produceSrc = readApp('shaders/terrain_produce.bk');
     const groundSrc = readApp('shaders/ground_mesh.bk');
 
@@ -126,7 +132,7 @@ export function createTerrainStream(scene, city) {
     const shaderPromise = ground.setShaderAsync({
         module: groundSrc,
         file: 'shaders/ground_mesh.bk',
-        uniforms: { time: 0, night: 0, pad1: 0, pad2: 0, city: [gi.half, gi.paintCell, gi.paintCells, gi.surfCell], city2: [gi.surfCells, 0, 0, 0] },
+        uniforms: { time: 0, night: 0, pad1: 0, pad2: 0, ...groundUniforms() },
     }).then(() => {
         shaderReady = true;
         ground.setShaderTexture('pos', {
@@ -134,11 +140,15 @@ export function createTerrainStream(scene, city) {
             width: CELLS, height: CELLS, layers: CAPACITY, atlas: 2, channels: 4, format: 'float32',
         });
         ground.setShaderBuffer('tiles', cache.drawList);
+        bindGround();
+    });
+    function bindGround() {
+        for (const [k, v] of Object.entries(groundUniforms())) ground.setShaderUniform(k, v);
         ground.setShaderBuffer('segs', segBuf);
         ground.setShaderBuffer('cell_start', paintStartBuf);
         ground.setShaderBuffer('cell_segs', paintBuf);
         ground.setShaderBuffer('surf', surfBuf);
-    });
+    }
 
     const lastEye = [NaN, 0, 0], lastFwd = [0, 0, -1];
     let lastPending = -1, disposed = false;
@@ -171,6 +181,16 @@ export function createTerrainStream(scene, city) {
         cache,
         node: ground,
         setNight(n) { if (shaderReady) ground.setShaderUniform('night', n); },
+        /** Lay `g` (lib/city/ground.js: a city's roads and surfaces) in the
+         *  ground in place of what it had: the tiles drawn are made again
+         *  under it, the view keeping its detail as they change over. */
+        setGround(g) {
+            // (The old buffers may still be read by work in flight: they go when collected.)
+            loadGround(g);
+            if (shaderReady) bindGround();
+            cache.refresh();
+            settleUpdates = 26;   // (updated on, the eye still, until the tiles are made again)
+        },
         whenReady: () => shaderPromise,
         update,
         /** The ground's heights into `out` (a KernelBuffer of dim * dim floats): `dim` a side, `cell` metres

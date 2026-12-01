@@ -39,18 +39,27 @@ fn value_noise(x: f32, z: f32, cell_size: f32, seed: i32) -> f32 {
     return ab + (cd - ab) * uz;
 }
 
-fn river_center_x(z: f32) -> f32 {
-    return land::RIVER_OFF + land::RIVER_A0 * sin(z / land::RIVER_L0 + land::RIVER_P0)
-        + land::RIVER_A1 * sin(z / land::RIVER_L1 + land::RIVER_P1)
-        + land::RIVER_A2 * sin(z / land::RIVER_L2 + land::RIVER_P2);
+// The river in its frame (land.js): u along its heading, v across it.
+fn river_u(x: f32, z: f32) -> f32 { return x * land::RIVER_CU + z * land::RIVER_SU; }
+fn river_v(x: f32, z: f32) -> f32 { return x * land::RIVER_SU - z * land::RIVER_CU; }
+
+fn river_center_v(u: f32) -> f32 {
+    return land::RIVER_OFF + land::RIVER_A0 * sin(u / land::RIVER_L0 + land::RIVER_P0)
+        + land::RIVER_A1 * sin(u / land::RIVER_L1 + land::RIVER_P1)
+        + land::RIVER_A2 * sin(u / land::RIVER_L2 + land::RIVER_P2);
 }
 
-fn river_half_width(z: f32) -> f32 {
-    return land::RIVER_W0 + land::RIVER_WGROW * sstep(200.0, 3200.0, land::RIVER_FLOW * z) + land::RIVER_WWAVE * sin(z / land::RIVER_WWAVEL);
+fn river_half_width(u: f32) -> f32 {
+    return land::RIVER_W0 + land::RIVER_WGROW * sstep(200.0, 3200.0, land::RIVER_FLOW * u) + land::RIVER_WWAVE * sin(u / land::RIVER_WWAVEL);
 }
 
 fn river_signed_dist(x: f32, z: f32) -> f32 {
-    return abs(x - river_center_x(z)) - river_half_width(z);
+    let u = river_u(x, z);
+    return abs(river_v(x, z) - river_center_v(u)) - river_half_width(u);
+}
+
+fn massif(x: f32, z: f32, mx: f32, mz: f32, h: f32, reach: f32) -> f32 {
+    return (1.0 - sstep(450.0, reach, length(vec2<f32>(x - mx, z - mz)))) * h;
 }
 
 fn terrain_height(x: f32, z: f32) -> f32 {
@@ -60,15 +69,18 @@ fn terrain_height(x: f32, z: f32) -> f32 {
     let n_micro = value_noise(x, z, 52.0, land::N_MICRO);
 
     let r = length(vec2<f32>(x, z));
-    let rd = river_signed_dist(x, z);
+    let u = river_u(x, z);
+    let across = abs(river_v(x, z) - river_center_v(u));
+    let rd = across - river_half_width(u);
 
     let valley_floor = 5.5 + 5.0 * n_big + 2.4 * n_med + 1.0 * n_fine + 0.3 * n_micro;
-    let outer_rise = sstep(3300.0, 5800.0, r);
+    let outer_rise = max(sstep(land::RISE0, land::RISE0 + 2500.0, r), land::VALLEY * sstep(land::VALLEY0, land::VALLEY0 + 2400.0, across));
     let ridge_noise = abs(value_noise(x + 600.0, z - 400.0, 1400.0, land::N_RIDGE) - 0.48) * 2.0;
-    let foothills = outer_rise * (28.0 + 52.0 * n_big + land::RIDGE * ridge_noise + 12.0 * n_med + 3.5 * n_fine);
-    let massifs = (1.0 - sstep(450.0, land::M0_REACH, length(vec2<f32>(x - land::M0_X, z - land::M0_Z)))) * land::M0_H
-                + (1.0 - sstep(450.0, land::M1_REACH, length(vec2<f32>(x - land::M1_X, z - land::M1_Z)))) * land::M1_H;
-    let inner_hills = land::HILLS * sstep(0.5, 0.9, value_noise(x + 211.0, z - 97.0, 1700.0, land::N_HILLS));
+    let foothills = outer_rise * land::FOOT * (28.0 + 52.0 * n_big + land::RIDGE * ridge_noise + 12.0 * n_med + 3.5 * n_fine);
+    let massifs = massif(x, z, land::M0_X, land::M0_Z, land::M0_H, land::M0_REACH)
+                + massif(x, z, land::M1_X, land::M1_Z, land::M1_H, land::M1_REACH)
+                + massif(x, z, land::M2_X, land::M2_Z, land::M2_H, land::M2_REACH);
+    let inner_hills = land::HILLS * sstep(0.5, 0.9, value_noise(x + 211.0, z - 97.0, land::HILL_CELL, land::N_HILLS));
     let upland = valley_floor + foothills + massifs + inner_hills;
 
     let river_valley = 4.6 + 1.8 * n_med + 0.6 * n_fine;

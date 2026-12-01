@@ -8,7 +8,8 @@
 // the functions it called; shares are of its stage's whole.
 
 import { frames, waitFor } from "/lib/kit/test.js";
-import { riverCenterX, terrainHeight } from "/app/world/terrain_field.js";
+import { terrainHeight } from "/app/world/terrain_field.js";
+import { riverView } from "/app/world/site.js";
 import { massRecord } from "/lib/city/interior.js";
 waitFor(() => Boolean(globalThis.__metropolis), "mounted", 60000);
 const m = globalThis.__metropolis;
@@ -18,7 +19,7 @@ document.getElementById('hud').hidden = true;
 m.interiors.enabled = false;
 bro.time.paused = true;
 
-const g = (x, z) => terrainHeight(x, z), rx = riverCenterX(0);
+const g = (x, z) => terrainHeight(x, z), V = riverView(m.site);
 // The street with the most towers (h > 40 m) beside its middle.
 const MD = m.city.masses.data, towers = [];
 for (let i = 0; i < MD.length / 16; i++) { const M = massRecord(MD, i); if (M.h > 40) towers.push(M); }
@@ -34,8 +35,8 @@ for (const e of m.city.graph.edges) {
 const p = road.pts, [x0, z0, x1, z1] = [p[0], p[1], p[2], p[3]];
 const views = {
   street: [[x0, g(x0, z0) + 1.7, z0], [x1, g(x1, z1) + 2.7, z1]],
-  flyover: [[rx + 300, 420, 900], [rx - 400, 0, 0]],
-  high: [[0, 1800, 3500], [0, 0, 0]],
+  flyover: [V.at(900, -300, 420), V.at(0, 400, 0)],
+  high: [V.at(3500, 0, 1800), V.at(0, 400, 0)],
 };
 
 const pct = (v) => (100 * v).toFixed(1).padStart(5) + '%';

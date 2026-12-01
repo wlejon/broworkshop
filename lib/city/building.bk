@@ -22,7 +22,17 @@ struct Params {
     // (A cut is a discard, which costs the whole draw its early depth test:
     // the city's walls paid it while any building was open.)
     cut: f32,
+    // The city rising (building_render.js rise): seconds since it began
+    // (rise_t), from the point (rise_x, rise_z) out at rise_speed m/s; each
+    // mass rises out of the ground over RISE_S once the front reaches it.
+    // rise_speed 0: every mass stands.
+    rise_t: f32,
+    rise_x: f32,
+    rise_z: f32,
+    rise_speed: f32,
 }
+
+const RISE_S: f32 = 1.1;
 
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 14) var masses: read_buffer<vec4<f32>>;
@@ -53,7 +63,17 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // from view (8): nothing; open (16), its walls the cutting node's (its
     // roof stays the roofs node's: the cutting node draws walls alone).
     let walls_only = params.part < 0.5 && !cut;
-    let gone = ((r3.z + 0.5) as i32 & select(walls_only, 28, 12)) != 0;
+    var gone = ((r3.z + 0.5) as i32 & select(walls_only, 28, 12)) != 0;
+    // Rising: sunk by what is still to come up (the front reaches it at
+    // `at`, a little late by its seed, so a block comes up unevenly).
+    var sink = 0.0;
+    if (params.rise_speed > 0.0) {
+        let at = length(r0.xz - vec2<f32>(params.rise_x, params.rise_z)) / params.rise_speed + r2.z * 0.6;
+        let k = clamp((params.rise_t - at) / RISE_S, 0.0, 1.0);
+        if (k <= 0.0) { gone = true; }
+        let e = 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k);
+        sink = (1.0 - e) * (h + roof_h + r2.y + 1.0);
+    }
 
     if (gone) {
         lp = vec3<f32>(0.0, -100000.0, 0.0);
@@ -95,7 +115,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let s = sin(yaw);
     let wx = r0.x + c * lp.x + s * lp.z;
     let wz = r0.z - s * lp.x + c * lp.z;
-    let wy = r0.y + lp.y;
+    let wy = r0.y + lp.y - sink;
     // Node space: the engine takes it eye-relative (the node's model matrix less the eye).
     v.pos = vec3<f32>(wx, wy, wz);
     v.normal = vec3<f32>(c * ln.x + s * ln.z, ln.y, -s * ln.x + c * ln.z);
