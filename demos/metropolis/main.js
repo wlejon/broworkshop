@@ -13,13 +13,18 @@ import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
 import { createCityDestruction } from "/lib/city/destruction.js";
 import { terrainHeight, riverCenterX, RIVER_BED_Y } from "/app/world/terrain_field.js";
-import { SITE } from "/app/world/site.js";
+import { makeSite, chosenSeed, growSeed } from "/app/world/site.js";
 import { createTerrainStream } from "/app/world/terrain_stream.js";
 import { createRiverWater } from "/app/world/river_water.js";
 import { createFlyCamera } from "/app/player/fly.js";
 
 const fs = require('fs');
 const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
+
+// The site: its land, river and districts grown from a seed (--seed N, or
+// picked in the HUD; world/site.js). Made first: everything below reads it.
+const SEED = chosenSeed();
+const SITE = makeSite(SEED);
 
 const canvas = document.getElementById('stage');
 canvas.width = window.innerWidth || 1600;
@@ -69,7 +74,7 @@ const statusEl = document.getElementById('status');
 // it back.
 const tg = perf.now();
 if (statusEl) statusEl.textContent = 'growing the city';
-const grown = await growInWorker(new URL('./world/grow_worker.js', import.meta.url), { sources: ['/app/world'] });
+const grown = await growInWorker(new URL('./world/grow_worker.js', import.meta.url), { sources: ['/app/world'], params: { seed: SEED } });
 if (!grown.ok) console.warn(`metropolis: city worker failed (${grown.error}); growing it here`);
 else console.log(`metropolis: city grown in a worker in ${(perf.now() - tg).toFixed(0)} ms (${grown.hit ? 'cached' : 'generated'})`);
 const t0 = perf.now();
@@ -117,8 +122,27 @@ function setTimeMode(tm) {
     for (const b of todButtons) b.classList.toggle('active', b.dataset.tod === tm);
 }
 
-const rx = riverCenterX(0);
-cam.setPose([rx + 120, terrainHeight(rx + 120, 300) + 60, 300], 0.9, -0.12);
+// The first view: from over the far bank, across the river to downtown.
+{
+    const dt = SITE.centers[0], rx = riverCenterX(dt.z);
+    const s = Math.sign(dt.x - rx) || 1;
+    const ex = rx - s * 160, ez = dt.z - 260;
+    const eye = [ex, terrainHeight(ex, ez) + 60, ez];
+    const dx = dt.x - ex, dz = dt.z - ez;
+    cam.setPose(eye, Math.atan2(-dx, -dz), -0.12);
+}
+
+// The seed: shown in the HUD, and another grown from it (the page reloads).
+const seedEl = document.getElementById('seed');
+if (seedEl) seedEl.value = String(SEED);
+const randomSeed = () => 1 + Math.floor(Math.random() * 999999);
+document.getElementById('seedPrev')?.addEventListener('click', () => growSeed(Math.max(0, SEED - 1)));
+document.getElementById('seedNext')?.addEventListener('click', () => growSeed(SEED + 1));
+document.getElementById('seedNew')?.addEventListener('click', () => growSeed(randomSeed()));
+seedEl?.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && Number.isFinite(Number(seedEl.value))) growSeed(Number(seedEl.value));
+});
 
 window.addEventListener('keydown', (e) => {
     if (e.key === '1') setTimeMode('day');
@@ -127,6 +151,9 @@ window.addEventListener('keydown', (e) => {
     else if (e.key.toLowerCase() === 'h') { const h = document.getElementById('hud'); h.hidden = !h.hidden; }
     else if (e.key.toLowerCase() === 'f') fireFromEye(2000, 0.6, 150);
     else if (e.key.toLowerCase() === 'g') fireFromEye(400000, 2.5, 90);
+    else if (e.key.toLowerCase() === 'n') growSeed(randomSeed());
+    else if (e.key === '[') growSeed(Math.max(0, SEED - 1));
+    else if (e.key === ']') growSeed(SEED + 1);
 });
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its
@@ -179,7 +206,7 @@ requestAnimationFrame(tick);
 if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_window.js')).then((b) => b.run(globalThis.__metropolis));
 
 globalThis.__metropolis = {
-    scene, sky, city, ground, terrain, cam, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
+    scene, sky, city, ground, terrain, cam, seed: SEED, site: SITE, growSeed, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
     get destruction() { return destruction; }, fireFromEye,
     whenReady: () => ready,
     setTimeMode,

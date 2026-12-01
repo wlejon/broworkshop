@@ -1,6 +1,8 @@
 // Band-limited GPU tile compute kernels for natural terrain & macro landcover.
-// Noise, river carving, and biome math match world/terrain_field.js bit-for-bit.
+// Noise, river carving, and biome math match world/terrain_field.js; the
+// land (world/land.js landModule) gives the river, hills and noise seeds.
 import tiles;
+import land;
 
 const RIVER_BED_Y: f32 = -6.5;
 
@@ -38,11 +40,13 @@ fn value_noise(x: f32, z: f32, cell_size: f32, seed: i32) -> f32 {
 }
 
 fn river_center_x(z: f32) -> f32 {
-    return 340.0 * sin(z / 1150.0) + 190.0 * cos(z / 580.0) - 80.0 * sin(z / 2400.0);
+    return land::RIVER_OFF + land::RIVER_A0 * sin(z / land::RIVER_L0 + land::RIVER_P0)
+        + land::RIVER_A1 * sin(z / land::RIVER_L1 + land::RIVER_P1)
+        + land::RIVER_A2 * sin(z / land::RIVER_L2 + land::RIVER_P2);
 }
 
 fn river_half_width(z: f32) -> f32 {
-    return 58.0 + 26.0 * sstep(200.0, 3200.0, z) + 10.0 * sin(z / 720.0);
+    return land::RIVER_W0 + land::RIVER_WGROW * sstep(200.0, 3200.0, land::RIVER_FLOW * z) + land::RIVER_WWAVE * sin(z / land::RIVER_WWAVEL);
 }
 
 fn river_signed_dist(x: f32, z: f32) -> f32 {
@@ -50,22 +54,22 @@ fn river_signed_dist(x: f32, z: f32) -> f32 {
 }
 
 fn terrain_height(x: f32, z: f32) -> f32 {
-    let n_big = value_noise(x, z, 1100.0, 11);
-    let n_med = value_noise(x, z, 420.0, 23);
-    let n_fine = value_noise(x, z, 150.0, 37);
-    let n_micro = value_noise(x, z, 52.0, 53);
+    let n_big = value_noise(x, z, 1100.0, land::N_BIG);
+    let n_med = value_noise(x, z, 420.0, land::N_MED);
+    let n_fine = value_noise(x, z, 150.0, land::N_FINE);
+    let n_micro = value_noise(x, z, 52.0, land::N_MICRO);
 
     let r = length(vec2<f32>(x, z));
     let rd = river_signed_dist(x, z);
 
     let valley_floor = 5.5 + 5.0 * n_big + 2.4 * n_med + 1.0 * n_fine + 0.3 * n_micro;
     let outer_rise = sstep(3300.0, 5800.0, r);
-    let ridge_noise = abs(value_noise(x + 600.0, z - 400.0, 1400.0, 71) - 0.48) * 2.0;
-    let foothills = outer_rise * (28.0 + 52.0 * n_big + 30.0 * ridge_noise + 12.0 * n_med + 3.5 * n_fine);
-    let ne_boost = (1.0 - sstep(450.0, 2600.0, length(vec2<f32>(x - 4400.0, z + 4200.0)))) * 34.0;
-    let nw_boost = (1.0 - sstep(450.0, 2700.0, length(vec2<f32>(x + 4500.0, z + 4100.0)))) * 38.0;
-    let inner_hills = 18.0 * sstep(0.5, 0.9, value_noise(x + 211.0, z - 97.0, 1700.0, 83));
-    let upland = valley_floor + foothills + ne_boost + nw_boost + inner_hills;
+    let ridge_noise = abs(value_noise(x + 600.0, z - 400.0, 1400.0, land::N_RIDGE) - 0.48) * 2.0;
+    let foothills = outer_rise * (28.0 + 52.0 * n_big + land::RIDGE * ridge_noise + 12.0 * n_med + 3.5 * n_fine);
+    let massifs = (1.0 - sstep(450.0, land::M0_REACH, length(vec2<f32>(x - land::M0_X, z - land::M0_Z)))) * land::M0_H
+                + (1.0 - sstep(450.0, land::M1_REACH, length(vec2<f32>(x - land::M1_X, z - land::M1_Z)))) * land::M1_H;
+    let inner_hills = land::HILLS * sstep(0.5, 0.9, value_noise(x + 211.0, z - 97.0, 1700.0, land::N_HILLS));
+    let upland = valley_floor + foothills + massifs + inner_hills;
 
     let river_valley = 4.6 + 1.8 * n_med + 0.6 * n_fine;
     let terrace_blend = sstep(-5.0, 240.0, rd);
@@ -169,7 +173,7 @@ fn k_tile(
     let h = graded_height(wx, wz, segs, cell_start, cell_segs, city_half, city_cell, city_cells, reach);
     let rd = river_signed_dist(wx, wz);
     let r = length(vec2<f32>(wx, wz));
-    let n = value_noise(wx, wz, 280.0, 97);
+    let n = value_noise(wx, wz, 280.0, land::N_COVER);
 
     let bank_sand = 1.0 - sstep(-2.0, 16.0, rd);
     let slope_rock = sstep(52.0, 92.0, h);

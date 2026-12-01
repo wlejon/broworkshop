@@ -1,6 +1,7 @@
 // Streams 126.9 km^2 of natural terrain tiles using bro.tiles plane domain.
 
-import { WORLD_HALF, ROOT_SIZE } from "/app/world/terrain_field.js";
+import { WORLD_HALF, ROOT_SIZE, currentLand } from "/app/world/terrain_field.js";
+import { landModule } from "/app/world/land.js";
 
 const fs = require('fs');
 
@@ -56,7 +57,7 @@ export function createTerrainStream(scene, city) {
 
     const kernelMod = bro.kernel.compile(produceSrc, {
         file: 'shaders/terrain_produce.bk',
-        modules: { tiles: bro.tiles.module },
+        modules: { tiles: bro.tiles.module, land: landModule(currentLand()) },
     });
     const kTile = kernelMod.kernel('k_tile');
     const kRange = kernelMod.kernel('k_range');

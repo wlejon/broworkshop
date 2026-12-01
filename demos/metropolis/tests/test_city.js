@@ -3,19 +3,23 @@
 // none leads to the water and stops or runs along the bank, the town backs
 // onto the river,
 // no building stands in the water or on a carriageway, and the city keeps
-// its scale. Generation only (no rendering).
+// its scale. Generation only (no rendering). Every seed's city must pass.
 //
-//   bro-headless demos/metropolis tests/test_city.js
+//   bro-headless demos/metropolis tests/test_city.js [--seed N]
 
 import { generateCity } from "/lib/city/generate.js";
 import { SEG_FLOATS } from "/lib/city/ground.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
-import { SITE } from "/app/world/site.js";
+import { makeSite, DEFAULT_SEED } from "/app/world/site.js";
 import { createTraffic, edgeDensity } from "/lib/city/traffic.js";
 import { massRecord, interiorMesh, openingsOf, floorsOf } from "/lib/city/interior.js";
 import { carMesh, CAR_TYPES } from "/lib/city/car_mesh.js";
 import { STYLE } from "/lib/city/buildings.js";
 
+const argv = bro.app?.argv ?? [];
+const SEED = argv.includes('--seed') ? Number(argv[argv.indexOf('--seed') + 1]) >>> 0 : DEFAULT_SEED;
+const SITE = makeSite(SEED);
+console.log(`seed ${SEED}: ${SITE.centers.map((c) => `${c.name} (${c.x.toFixed(0)}, ${c.z.toFixed(0)})`).join(', ')}`);
 const city = generateCity(SITE);
 const { graph, lots, masses, ground } = city;
 const water = (x, z) => SITE.water(x, z);   // distance to the water, < 0 in it
@@ -171,8 +175,9 @@ check(onRoad === 0, `no building on a carriageway (${onRoad})`);
 // Scale.
 let km = 0; for (const e of graph.edges) km += e.len / 1000;
 check(masses.buildings.length > 50000, `a city's worth of buildings (${masses.buildings.length})`);
-// (~1000 km; stubs and roads doubling others are pruned, not counted.)
-check(km > 950, `road network (${km.toFixed(0)} km)`);
+// (~950-1050 km across sites; stubs and roads doubling others are pruned,
+// not counted. Under 900, the network has not grown out.)
+check(km > 900, `road network (${km.toFixed(0)} km)`);
 const zones = new Set(lots.map((l) => l.zone));
 check(zones.size >= 6, `every zone present (${[...zones].join(', ')})`);
 

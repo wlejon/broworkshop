@@ -35,6 +35,14 @@
     .tod-btn.active {
       background: #1d4ed8; color: #ffffff; border-color: #93c5fd;
     }
+    #seedControls { display: flex; gap: 6px; align-items: center; }
+    .seed-label { font-size: 11px; color: #cbd5e1; margin-right: 2px; }
+    .seed-step { min-width: 28px; padding: 5px 8px; }
+    #seed {
+      width: 76px; min-height: 28px; box-sizing: border-box; padding: 4px 8px; border-radius: 6px;
+      border: 1px solid #64748b; background: #0f172a; color: #f8fafc;
+      font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center;
+    }
     .metro-hint {
       position: fixed; left: 14px; bottom: 14px; font: 11.5px/1.35 system-ui, sans-serif; z-index: 10;
       color: #f1f5f9; background: rgba(10, 14, 22, 0.92); padding: 6px 10px;
@@ -53,6 +61,13 @@
       <div id="perfStats">initializing…</div>
     </div>
     <div class="metro-controls">
+      <div class="metro-card" id="seedControls" role="group" aria-label="City seed">
+        <span class="seed-label">city</span>
+        <button class="tod-btn seed-step" id="seedPrev" title="previous seed ([)">&lt;</button>
+        <input id="seed" type="text" inputmode="numeric" aria-label="seed" title="a seed; Enter grows it">
+        <button class="tod-btn seed-step" id="seedNext" title="next seed (])">&gt;</button>
+        <button class="tod-btn" id="seedNew" title="a new city from a random seed (N)">New</button>
+      </div>
       <div class="metro-card" id="todButtons" role="group" aria-label="Time of Day">
         <button class="tod-btn active" data-tod="day">1 Day</button>
         <button class="tod-btn" data-tod="dusk">2 Dusk</button>
@@ -61,7 +76,7 @@
     </div>
   </div>
 
-  <div class="metro-hint" id="hudHint">drag to look · WASD fly · Space/C up/down · Shift faster · 1/2/3 day/dusk/night · F fire · G heavy shot · H hide HUD</div>
+  <div class="metro-hint" id="hudHint">drag to look · WASD fly · Space/C up/down · Shift faster · 1/2/3 day/dusk/night · F fire · G heavy shot · N new city · [ ] prev/next city · H hide HUD</div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
