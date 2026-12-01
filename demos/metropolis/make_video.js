@@ -18,7 +18,8 @@
 //       demos/metropolis/make_video.js -- --seed 424242 --part flight --out city_flight
 // Flags after `--`: --seed N, --part, --out NAME (tests/out/NAME.webm),
 // --speed K (K times as fast while it grows), --fps N (60), --ss S (render
-// scale, 2: four samples a pixel), --bitrate KBPS, --stills (a PNG a shot,
+// scale, 2: four samples a pixel), --bitrate KBPS, --codec av1|vp9 (av1:
+// the GPU's hardware encoder, the default; vp9: libvpx), --stills (a PNG a shot,
 // and every Nth frame with --every N; no film), --check (the flight's path checked against the buildings, no film).
 
 import { terrainHeight } from "/app/world/terrain_field.js";
@@ -35,6 +36,7 @@ const FPS = Number(flag('--fps', 60));
 const SPEED = Number(flag('--speed', 1));
 const SS = Number(flag('--ss', 2));
 const BITRATE = Number(flag('--bitrate', 80000));
+const CODEC = flag('--codec', 'av1');
 const DT = 1 / FPS;
 const OUT_DIR = String(bro.appDir).replace(/\\/g, '/') + '/../../tests/out';
 
@@ -91,13 +93,20 @@ look(highPose(orbit), Dg);
 // ── Output ────────────────────────────────────────────────────────────────
 
 let enc = null, frameCount = 0, stillShot = null;
+// Run after the page's callbacks and before the frame is drawn: what the
+// script holds against the app (its own sky.apply turns shadows back on).
+let beforeDraw = null;
 function frame(name, ms = 1000 * DT) {
     pump(ms);
+    beforeDraw?.();
     if (CHECK || PART === 'cache') return;
     if (STILLS) {
         if (name !== stillShot || (EVERY && frameCount % EVERY === 0)) { stillShot = name; screenshot(`${OUT_DIR}/${OUT}_${String(frameCount).padStart(5, '0')}_${name}.png`); }
     } else {
-        enc ??= new VideoEncoder({ path: `${OUT_DIR}/${OUT}.webm`, width: window.innerWidth, height: H, fps: FPS, quality: 'good', bitrateKbps: BITRATE });
+        if (!enc) {
+            enc = new VideoEncoder({ path: `${OUT_DIR}/${OUT}.webm`, width: window.innerWidth, height: H, fps: FPS, codec: CODEC, quality: 'good', bitrateKbps: BITRATE });
+            console.log(`make_video: encoding ${enc.codec} by ${enc.backend}`);
+        }
         enc.addViewportFrame();
     }
     frameCount++;
@@ -108,11 +117,11 @@ function frame(name, ms = 1000 * DT) {
 // Unwatched until its first street is traced (the land alone is no picture).
 for (let i = 0; i < 3000 && !ready && !/tracing/.test(statusEl?.textContent ?? ''); i++) { look(highPose(orbit), Dg); wallSleep(5); pump(16); }
 const t0 = performance.now();
+if (!GROWTH_SHADOWS) beforeDraw = () => { m.sky.sun.castsShadow = false; };
 let risen = 0, raising = 0;
 for (let i = 0; i < FPS * 240; i++) {
     look(highPose(orbit), Dg);
     orbit += 0.035 * DT * SPEED;
-    if (!GROWTH_SHADOWS) m.sky.sun.castsShadow = false;    // (the app's own sky.apply turns them on)
     const b = m.buildings;
     const done = b && !b.rising;
     const st = statusEl?.textContent ?? '';
@@ -128,6 +137,7 @@ for (let i = 0; i < FPS * 240; i++) {
     // Held a moment once the last building stands (and, to fly, once it is all made).
     if (risen > FPS * 0.6 && (PART === 'grow' || ready)) break;
 }
+beforeDraw = null;
 m.sky.sun.castsShadow = true;
 if (!m.buildings) throw new Error('the city never rose');
 console.log(`make_video: seed ${m.seed} formed, ${frameCount} frames (${((performance.now() - t0) / 1000).toFixed(1)} s virtual)`);
