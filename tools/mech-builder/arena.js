@@ -132,7 +132,7 @@ export function createArena(vp, audio, controls, callbacks) {
     function damageMechByBody(bodyId, dmg, pt, dir) {
         for (const m of [player, ...rivals]) {
             if (!m || bodyId == null) continue;
-            if (m.chassis === bodyId || m.wheels.some((w) => w.body === bodyId)) {
+            if (m.owns(bodyId)) {
                 m.state.hp = Math.max(0, m.state.hp - dmg);
                 world.applyImpulse(m.chassis, [dir[0] * dmg * 40, dir[1] * dmg * 40 + dmg * 15, dir[2] * dmg * 40], pt);
             }
