@@ -16,7 +16,7 @@ import { add, sub, scale, dot, cross, len, norm, madd, lerp, basisQuat } from ".
 
 const BODY_H = 1.15;          // the hull's centre above the ground it stands on
 const THIGH = 1.0, SHIN = 1.25;
-const MAX_REACH = 3.2;        // a planted foot this far from under the hull's centre steps at once
+const MAX_REACH = 2.6;        // a planted foot this far from under the hull's centre steps at once
 // Hips and the feet's homes in the hull's frame (x right, z forward), front-left first.
 const LEGS = [
     { hip: [-0.62, -0.05, 0.62], home: [-1.3, 1.25] },
@@ -205,9 +205,26 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
         // below the box the capsule stands on; eased and kept small) and how it tilts.
         const planted = legs.filter((L) => L.planted && L.pos);
         let want = 0;
-        if (pose.grounded && planted.length) {
-            const footMid = scale(planted.reduce((a, L) => add(a, L.pos), [0, 0, 0]), 1 / planted.length);
-            want = Math.max(-0.6, Math.min(0.35, dot(sub(footMid, ground), U) * 0.8));
+        if (pose.grounded) {
+            // The ground as drawn straight under it (a dented roof is drawn bent below the boxes
+            // the capsule rests on), and the feet's mean beside it.
+            const below = raycast(madd(centre, U, 0.5), scale(U, -1), BODY_H + 4);
+            const drop = below ? dot(sub(below.drawn ?? below.point, ground), U) : 0;
+            const feetOff = planted.length
+                ? dot(sub(scale(planted.reduce((a, L) => add(a, L.pos), [0, 0, 0]), 1 / planted.length), ground), U) : drop;
+            want = Math.max(-3, Math.min(0.35, 0.65 * drop + 0.35 * feetOff));
+            // ... and low enough that every planted foot below it is in its leg's reach (a foot
+            // too far to the side is the next step's to bring in, not the hull's to reach down for).
+            const reach = THIGH + SHIN - 0.08;
+            for (const L of planted) {
+                const hip = add(madd(madd(centre, U, want + L.hip[1]), R, L.hip[0]), scale(F, L.hip[2]));
+                const below = -dot(sub(L.pos, ground), U);
+                const d = sub(L.pos, hip), down = -dot(d, U), side = len(madd(d, U, down));
+                if (below <= 0.1 || side >= reach || down <= 0) continue;
+                const need = down - Math.sqrt(reach * reach - side * side);
+                if (need > 0) want -= Math.min(need, below);
+            }
+            want = Math.max(-3, want);
         }
         rideH += (want - rideH) * (1 - Math.exp(-12 * dt));
         const sinking = legs.filter((L) => L.swing).length * 0.03 + Math.max(-0.25, Math.min(0.25, pose.squash)) * 0.5;
