@@ -65,8 +65,10 @@ function raycast(o, d, max) {
     const h = world.raycast(o, d, max, ENV);
     if (h) best = { point: h.point, normal: h.normal, body: h.body, distance: h.distance, g: -1 };
     if (city) {
-        const s = city.raycast(o, d, best ? best.distance : max);
-        if (s && (!best || s.distance < best.distance)) best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, hit: s };
+        // (A standing building's cells near it are bodies too, where its cells are: the same
+        // surface, which the city's hit knows how it is drawn.)
+        const s = city.raycast(o, d, best ? best.distance + 0.05 : max);
+        if (s && (!best || s.distance < best.distance + 0.05)) best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, hit: s, drawn: city.drawn(s) };
     }
     return best;
 }

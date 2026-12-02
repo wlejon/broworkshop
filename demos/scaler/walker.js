@@ -78,7 +78,9 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
         const block = dl > 1e-3 ? raycast(from, scale(d, 1 / dl), dl) : null;
         if (block) top = madd(block.point, d, -0.35 / dl);
         const hit = raycast(top, scale(up, -1), 3.6);
-        return hit && dot(hit.normal, up) > 0.2 ? hit : null;
+        // (On a dented building the foot stands on the face as drawn, which bends between the
+        // cells' boxes the ray meets: `drawn`.)
+        return hit && dot(hit.normal, up) > 0.2 ? { ...hit, point: hit.drawn ?? hit.point } : null;
     }
 
     // Hip and knee for a foot: two bones, the knee up and out.
@@ -198,13 +200,14 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             if (dot(n, U) < 0) n = scale(n, -1);
             if (dot(n, U) > 0.6) up = norm(add(scale(U, 1.2), n));
         }
-        // Where the hull is is the controller's; the feet say only how high it rides (half of how far
-        // their mean sits above or below the ground under it, eased and kept small) and how it tilts.
+        // Where the hull is is the controller's; the feet say only how high it rides (most of how far
+        // their mean sits above or below the ground under it: down into a dent the drawn roof sags
+        // below the box the capsule stands on; eased and kept small) and how it tilts.
         const planted = legs.filter((L) => L.planted && L.pos);
         let want = 0;
         if (pose.grounded && planted.length) {
             const footMid = scale(planted.reduce((a, L) => add(a, L.pos), [0, 0, 0]), 1 / planted.length);
-            want = Math.max(-0.35, Math.min(0.35, dot(sub(footMid, ground), U) * 0.5));
+            want = Math.max(-0.6, Math.min(0.35, dot(sub(footMid, ground), U) * 0.8));
         }
         rideH += (want - rideH) * (1 - Math.exp(-12 * dt));
         const sinking = legs.filter((L) => L.swing).length * 0.03 + Math.max(-0.25, Math.min(0.25, pose.squash)) * 0.5;

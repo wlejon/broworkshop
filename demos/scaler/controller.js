@@ -75,7 +75,10 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         v: [0, 0, 0],
         up: [0, 1, 0],            // the capsule's axis (turns toward `ground`)
         ground: null,             // the normal stood on, or null in the air
-        support: null,            // the plane its footprint stands on (supportPlane), what it is upright to
+        // The surface it stands on as a whole, what it is upright to: set where it takes a new
+        // one (lands, climbs, wraps, steps) and tilted only as the area under its footprint tilts
+        // (supportPlane, sampled in its own frame), never by what its rounded feet roll over.
+        support: null,
         groundBody: -1,
         fuel: 1,                  // the thrusters' (0..1)
         thrust: 0,                // 1 while they burn
@@ -133,6 +136,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
 
     function land(pl, impact) {
         s.ground = norm(pl.normal.slice());
+        s.support = s.ground.slice();
         s.groundBody = pl.body;
         s.airTime = 0;
         s.events.push({ type: 'land', normal: s.ground.slice(), point: pl.point.slice(), speed: impact, velocity: s.v.slice() });
@@ -181,7 +185,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         const hit = raycast(madd(above, into, toFace + 0.3), scale(up, -1), reach + 0.3 - 0.15);
         if (!hit || dot(hit.normal, up) < T.standable) return null;
         const rise = dot(sub(hit.point, foot), up);
-        if (rise < 0.25) return null;
+        if (rise < 0.1) return null;
         const to = madd(hit.point, up, h + T.radius + 0.03);
         // ... and room to stand on it.
         if (world.collideCapsule(to, capsule(up), mask).length) return null;
@@ -222,10 +226,11 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
 
     // The plane its feet stand on, sampled about it: the points under its feet ahead, behind and
     // to either side fitted, so a dent, a rounded edge or a sill under one side does not tip it.
-    function supportPlane(contact) {
-        // (In the frame of the surface it touches, not its own up, which may still be turning to it.)
-        if (!raycast) return contact;
-        const up = contact, reach = halfSeg() + T.radius + 1.2;
+    // Sampled in the frame of the surface it stands on (`frame`, not its own up, which may still be
+    // turning to it); the frame itself where the sample says nothing sure.
+    function supportPlane(frame) {
+        if (!raycast) return frame;
+        const contact = frame, up = frame, reach = halfSeg() + T.radius + 1.2;
         const ref = Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
         const a = norm(madd(ref, up, -dot(ref, up)));
         const b = cross(up, a);
@@ -246,7 +251,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         }
         let n = norm(cross(sub(pts[0], pts[1]), sub(pts[2], pts[3])));
         if (dot(n, up) < 0) n = scale(n, -1);
-        // A fitted plane far from what it touches (straddling a gap, a corner) is not its floor.
+        // A fitted plane far from the surface (straddling a gap, a corner) is not its floor.
         return dot(n, contact) > 0.85 ? n : contact;
     }
 
@@ -390,7 +395,9 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             if (len(w) > 0.1) {
                 const wd = norm(w);
                 for (const pl of r.planes) {
-                    if (dot(pl.normal, up) > 0.35 || -dot(wd, pl.normal) < 0.5) continue;
+                    // (Whatever stands across its way, the same as takes its speed: an edge it
+                    // meets too steep to ride over, a dented building's cell's box, is a step.)
+                    if (dot(pl.normal, up) >= 0.5 || -dot(wd, pl.normal) < 0.5) continue;
                     const l = ledge(pl.normal, up, T.stepReach, pl.point);
                     if (l) { startMantle(l, wd, !s.ground); return s; }
                 }
@@ -410,6 +417,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
                         const vt = madd(before, s.ground, -dot(before, s.ground));
                         s.v = qRot(q, vt);
                         s.ground = norm(pl.normal.slice());
+                        s.support = s.ground.slice();
                         s.groundBody = pl.body;
                         s.events.push({ type: 'climb', normal: s.ground.slice(), point: pl.point.slice() });
                         climbed = true;
@@ -422,7 +430,10 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
                 if (g) { s.ground = norm(g.normal.slice()); s.groundBody = g.body; }
                 else if (s.jumpLock <= 0) {
                     // Nothing under it: follow the ground down (a step, a slope) ...
-                    const probe = world.moveCapsule(s.p, capsule(), scale(s.ground, -T.snap), null, mask);
+                    // (On a wall held by grip, as far as a step: down into a dent in it, rather than
+                    // off it and down it under the world's gravity.)
+                    const onWall = s.grip && dot(s.ground, WORLD_UP) < T.standable;
+                    const probe = world.moveCapsule(s.p, capsule(), scale(s.ground, -(onWall ? T.stepReach : T.snap)), null, mask);
                     const g2 = groundOf(probe.planes, s.ground, 0.5);
                     if (g2) {
                         s.p = probe.position;
@@ -438,6 +449,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
                             const q = rotationBetween(s.ground, hit.normal);
                             s.v = qRot(q, vt);
                             s.ground = norm(hit.normal.slice());
+                            s.support = s.ground.slice();
                             s.groundBody = -1;
                             // Round the edge: stood on the face just below it.
                             const target = madd(hit.point, s.ground, halfSeg() + T.radius + 0.02);
@@ -466,7 +478,15 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             if (best) land(best, Math.max(0, -dot(before, best.normal)));
         }
         if (wasGround && !s.ground && !s.coyote) s.lastGround = wasGround;
-        s.support = s.ground ? supportPlane(s.ground) : null;
+        // Over an edge onto another surface on its own way (a wall's top onto the roof): the
+        // ground it touches is a new surface when a face of it is under its feet (a rounded foot
+        // rolling over an edge touches normals in between that no face has).
+        if (s.ground && s.support && dot(s.ground, s.support) < 0.9 && raycast) {
+            const at = s.planes.find((pl) => dot(pl.normal, s.ground) > 0.999);
+            const h = at && raycast(madd(at.point, s.ground, 0.4), scale(s.ground, -1), 0.8);
+            if (h && dot(h.normal, s.ground) > 0.95) s.support = norm(h.normal.slice());
+        }
+        s.support = s.ground ? supportPlane(s.support ?? s.ground) : null;
         return s;
     }
 

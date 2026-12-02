@@ -94,6 +94,8 @@ export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } 
         masses, lots: lots.map((l) => ({ ...l, x: l.x * SCALE, z: l.z * SCALE, w: l.w * SCALE, d: l.d * SCALE })),
         /** The nearest standing cell along a ray: { g, point, normal, distance } or null. */
         raycast: (o, d, max) => destruction.raycast(o, d, max),
+        /** Where a ray's hit is drawn (the faces are drawn bent by the dents; the cells' boxes are not). */
+        drawn: (hit) => destruction.drawn(hit),
         /** The building a ray hit bears `force` (N) at `point` for `dt`. */
         press: (hit, p, f, dt) => destruction.press(hit.g, p, f, dt),
         /** The building a ray hit is struck at `point`: the dent's depth. */
