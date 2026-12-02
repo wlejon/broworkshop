@@ -86,11 +86,11 @@ const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0], workers: 4 });
 function raycast(o, d, max) {
     let best = null;
     const h = world.raycast(o, d, max, ENV);
-    if (h) best = { point: h.point, normal: h.normal, body: h.body, distance: h.distance, g: -1 };
+    if (h) best = { point: h.point, normal: h.normal, body: h.body, distance: h.distance, g: -1, part: 'body ' + h.body };
     if (destruction) {
         const s = destruction.raycast(o, d, best ? best.distance + 0.05 : max);
         if (s && (!best || s.distance < best.distance + 0.05)) {
-            best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, hit: s, get drawn() { return (this._drawn ??= destruction.drawn(s)); } };
+            best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, part: s.part, hit: s, get drawn() { return (this._drawn ??= destruction.drawn(s)); } };
         }
     }
     return best;
