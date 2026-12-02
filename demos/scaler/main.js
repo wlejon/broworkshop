@@ -234,8 +234,8 @@ window.addEventListener('keydown', (e) => {
     keys.add(k);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-canvas.addEventListener('mousedown', (e) => {
-    if (e.button === 2) { bash(); return; }
+// A click only takes the mouse for looking: every action is on a key.
+canvas.addEventListener('mousedown', () => {
     if (canvas.requestPointerLock && document.pointerLockElement !== canvas) canvas.requestPointerLock();
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
