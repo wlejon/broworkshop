@@ -1,0 +1,236 @@
+// demos/scaler — a climber in a few blocks of metropolis at SCALE of its size.
+// A capsule with a visor, moved by controller.js: run, sprint, slide, jump
+// (buffered, with coyote time), strafe in the air, and with grip (G) every
+// surface is ground: run into a wall and up it, over a roof's edge and down
+// the facade, jump off a wall and the world's gravity takes it again. Its
+// weight presses the roofs it stands on and its landings and footfalls dent
+// what it walks on (the buildings are bro.dynamics structures).
+
+import { SKY, daylight } from "/lib/kit/sky.js";
+import { createCity, SCALE } from "./city.js";
+import { createController } from "./controller.js";
+import { createChaseCamera } from "./camera.js";
+import { add, sub, scale, madd, dot, len, norm, lerp, basisQuat, rotationBetween, rotateTowards } from "./vec.js";
+
+const ENV = 1, CLIMBER = 2;
+const STEP = 1 / 120, WORLD_STEP = 1 / 60;
+const SPAWN = [24, 1.4, 4];
+
+const canvas = document.getElementById('stage');
+canvas.width = window.innerWidth || 1600;
+canvas.height = window.innerHeight || 900;
+const scene = canvas.getContext('scene');
+const hud = document.getElementById('hud');
+
+const sky = daylight(scene, { presets: { day: { ...SKY.afternoon, exposure: { mode: 'auto', meter: 'incident' } } }, pcf: 3, ground: [0.10, 0.11, 0.09] });
+sky.apply('day');
+scene.setSSAO({ enabled: true, radius: 0.6, intensity: 1, bias: 0.02 });
+scene.setBloom({ threshold: 1.35, intensity: 0.3, radius: 0.5, iterations: 4 });
+
+const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0] });
+world.addBox({ position: [0, -1, 0], half: [600, 1, 600], mass: 0, friction: 0.9, layers: ENV });
+scene.createMesh({ mesh: Mesh.plane(600, 600, 8, 8), color: [0.075, 0.08, 0.088], roughness: 0.92, castsShadow: false, receivesShadow: true });
+
+let city = null;
+const cityReady = createCity(scene, world, { layers: ENV }).then((c) => {
+    city = c;
+    // Each lot's pavement, a kerb's height above the street.
+    for (const l of c.lots) {
+        const turned = Math.abs(Math.sin(l.yaw)) > 0.5;
+        const hx = (turned ? l.d : l.w) * 0.5 + 1.2, hz = (turned ? l.w : l.d) * 0.5 + 1.2;
+        scene.createMesh({ mesh: Mesh.box(hx, 0.06, hz), position: [l.x, 0.0, l.z], color: [0.16, 0.16, 0.165], roughness: 0.9, castsShadow: false, receivesShadow: true });
+    }
+    return c;
+}).catch((e) => { console.error('scaler city: ' + e + '\n' + e.stack); });
+
+// The nearest surface along a ray: a body, or a building's standing cell.
+function raycast(o, d, max) {
+    let best = null;
+    const h = world.raycast(o, d, max, ENV);
+    if (h) best = { point: h.point, normal: h.normal, body: h.body, distance: h.distance, g: -1 };
+    if (city) {
+        const s = city.raycast(o, d, best ? best.distance : max);
+        if (s && (!best || s.distance < best.distance)) best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, hit: s };
+    }
+    return best;
+}
+
+const ctl = createController(world, { mask: ENV, position: SPAWN, raycast });
+const T = ctl.tuning;
+const cam = createChaseCamera(scene, { raycast });
+cam.face(0, -0.22);
+
+// A kinematic body where the climber is, so the buildings stand solid about it.
+const follower = world.addCapsule({ position: SPAWN, radius: T.radius, halfHeight: ctl.halfSeg(), kinematic: true, layers: CLIMBER, mask: ENV });
+
+// --- the body -------------------------------------------------------------------------------
+const BODY = [0.85, 0.22, 0.03], VISOR = [0.02, 0.6, 0.9];
+const body = scene.createNode({ name: 'climber' });
+const hull = scene.createMesh({ mesh: Mesh.capsule(T.radius, T.height / 2 - T.radius, 24, 12), color: BODY, roughness: 0.45, metallic: 0.2, castsShadow: true, receivesShadow: true });
+const visor = scene.createMesh({ mesh: Mesh.box(0.32, 0.11, 0.1), color: VISOR, emissive: 2.5, roughness: 0.2, position: [0, 0.62, -T.radius + 0.04], castsShadow: false });
+body.add(hull);
+hull.add(visor);
+
+const look = {
+    p: SPAWN.slice(),     // drawn centre, eased toward the controller's
+    up: [0, 1, 0],
+    face: [0, 0, -1],     // where the visor points (square to up)
+    squash: 0, squashV: 0,
+    lean: [0, 0, 0],      // tilt toward acceleration (a vector square to up)
+    lastV: [0, 0, 0],
+    crouch: 0,
+};
+
+function drawBody(dt) {
+    const s = ctl.state;
+    look.p = lerp(look.p, s.p, 1 - Math.exp(-35 * dt));
+    look.up = rotateTowards(look.up, s.up, 1 - Math.exp(-20 * dt));
+    // Face where it goes, or where the camera looks when it stands still.
+    const vt = madd(s.v, look.up, -dot(s.v, look.up));
+    const want = len(vt) > 1 ? norm(vt) : cam.basis().fwd;
+    look.face = norm(madd(rotateTowards(look.face, want, 1 - Math.exp(-12 * dt)), look.up, 0));
+    look.face = norm(madd(look.face, look.up, -dot(look.face, look.up)));
+    // Squash: a spring the landings and jumps kick.
+    const k = 260, c = 18;
+    look.squashV += (-k * look.squash - c * look.squashV) * dt;
+    look.squash += look.squashV * dt;
+    // Lean into acceleration.
+    const acc = scale(sub(s.v, look.lastV), 1 / Math.max(dt, 1e-4));
+    look.lastV = s.v.slice();
+    const at = madd(acc, look.up, -dot(acc, look.up));
+    look.lean = lerp(look.lean, scale(at, 0.012), 1 - Math.exp(-10 * dt));
+    if (len(look.lean) > 0.35) look.lean = scale(norm(look.lean), 0.35);
+    look.crouch += ((s.crouch ? 1 : 0) - look.crouch) * (1 - Math.exp(-18 * dt));
+
+    const tilted = norm(add(look.up, look.lean));
+    const sq = Math.max(-0.4, Math.min(0.4, look.squash));
+    const hs = 1 - look.crouch * (1 - T.crouchHeight / T.height);
+    body.position = look.p;
+    body.quaternion = basisQuat(tilted, look.face);
+    hull.scale = [1 + sq * 0.5, hs * (1 - sq), 1 + sq * 0.5];
+    // (Crouched it is shorter toward its feet: the drawn centre is the controller's already.)
+}
+
+// --- input ----------------------------------------------------------------------------------
+const keys = new Set();
+let jumpQueued = false;
+const input = { forward: 0, right: 0, sprint: false, crouch: false };
+window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === ' ' && !keys.has(' ')) jumpQueued = true;
+    if (k === 'g' && !keys.has('g')) ctl.state.grip = !ctl.state.grip;
+    if (k === 'r' && !keys.has('r')) respawn();
+    if (k === '[') T.mass = Math.max(1000, T.mass / 1.5);
+    if (k === ']') T.mass = Math.min(60000, T.mass * 1.5);
+    keys.add(k);
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener('mousedown', () => { if (canvas.requestPointerLock && document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
+window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas || (e.buttons & 1)) cam.look(e.movementX || 0, e.movementY || 0);
+});
+
+function respawn() {
+    ctl.teleport(SPAWN);
+    look.p = SPAWN.slice();
+    cam.face(0, -0.22);
+}
+
+function readInput() {
+    input.forward = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
+    input.right = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+    input.sprint = keys.has('shift');
+    input.crouch = keys.has('control') || keys.has('c');
+}
+
+// --- weight on the buildings ---------------------------------------------------------------
+let stride = 0, dents = 0;
+const weightN = () => T.mass * T.gravity;
+
+function under(dist = 0.8) {
+    const s = ctl.state, n = s.ground ?? s.up;
+    return city ? city.raycast(s.p, scale(n, -1), ctl.halfSeg() + T.radius + dist) : null;
+}
+
+function onEvent(e) {
+    if (e.type === 'land') {
+        look.squashV -= Math.min(9, 1.2 + e.speed * 0.55);
+        const hit = under(1.0);
+        if (hit && e.speed > 1) {
+            const into = scale(e.normal, -e.speed);
+            if (city.strike(hit, hit.point, into, T.mass, 1.4) > 0) dents++;
+        }
+    } else if (e.type === 'jump') {
+        look.squashV += 5;
+        // Off a wall: the view swings round to where it is going.
+        if (dot(e.normal, [0, 1, 0]) < T.standable) cam.turnTo(ctl.state.v, 6);
+    } else if (e.type === 'climb' || e.type === 'wrap') {
+        look.squashV -= 1.5;
+    }
+}
+
+function worldStep() {
+    const s = ctl.state;
+    world.moveTo(follower, [...s.p, ...rotationBetween([0, 1, 0], s.up)], WORLD_STEP);
+    world.step(WORLD_STEP, 4);
+    if (!city) return;
+    city.afterStep();
+    if (!s.ground) return;
+    const hit = under();
+    if (!hit) return;
+    // Its weight on the roof it stands on (the part of it straight down is what a structure carries) ...
+    city.press(hit, hit.point, scale([0, 1, 0], -weightN()), WORLD_STEP);
+    // ... and a footfall every stride, on any surface: a foot set down into it.
+    stride += len(s.v) * WORLD_STEP;
+    if (stride > 1.8 && !s.sliding) {
+        stride = 0;
+        const speed = 2.5 + len(s.v) * 0.3;
+        if (city.strike(hit, hit.point, scale(s.ground, -speed), T.mass, 0.9) > 0) dents++;
+    }
+}
+
+// --- the loop -------------------------------------------------------------------------------
+let acc = 0, worldAcc = 0, last = 0, time = 0;
+const drive = { forward: null, right: null, sprint: null, crouch: null };   // a test's input, over the keys
+
+function tick(dt) {
+    readInput();
+    for (const k of Object.keys(drive)) if (drive[k] != null) input[k] = drive[k];
+    acc += dt;
+    while (acc >= STEP) {
+        acc -= STEP;
+        time += STEP;
+        const b = cam.basis();
+        const wish = add(scale(b.fwd, input.forward), scale(b.right, input.right));
+        ctl.step(STEP, { wish, sprint: input.sprint, crouch: input.crouch, jump: jumpQueued });
+        jumpQueued = false;
+        for (const e of ctl.take()) onEvent(e);
+        worldAcc += STEP;
+        if (worldAcc >= WORLD_STEP - 1e-6) { worldAcc -= WORLD_STEP; worldStep(); }
+    }
+    drawBody(dt);
+    cam.update(dt, madd(look.p, look.up, 0.9), ctl.state.up);
+    if (city) city.update(dt);
+    const s = ctl.state;
+    const hv = len(madd(s.v, s.up, -dot(s.v, s.up)));
+    hud.textContent = `${hv.toFixed(1)} m/s  ${s.sliding ? 'sliding' : s.ground ? (dot(s.ground, [0, 1, 0]) > T.standable ? 'ground' : 'wall') : 'air'}  ` +
+        `grip ${s.grip ? 'on' : 'off'}  ${(T.mass / 1000).toFixed(1)} t  dents ${dents}` + (city ? '' : '  (building the city...)');
+}
+
+function frame(now) {
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+    last = now;
+    tick(dt);
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// What a test drives and reads.
+window.scaler = {
+    ctl, cam, world, raycast, drive, look, SCALE,
+    get city() { return city; },
+    ready: cityReady,
+    jump() { jumpQueued = true; },
+    respawn,
+    get dents() { return dents; },
+};

@@ -85,6 +85,7 @@
         { "dir": "demos/qwen-tts-lab" },
         { "dir": "demos/rave-lab" },
         { "dir": "demos/render-lab" },
+        { "dir": "demos/scaler" },
         { "dir": "demos/scene-audio" },
         { "dir": "demos/solver-lab" },
         { "dir": "demos/spatial-audio" },

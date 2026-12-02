@@ -1,0 +1,11 @@
+{
+    "id": "scaler",
+    "name": "Scaler",
+    "title": "Scaler — a climber in the city",
+    "width": 1600,
+    "height": 900,
+    "vsync": false,
+    "maxFps": 0,
+    "lib": "../../lib",
+    "permissions": []
+}
