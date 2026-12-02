@@ -1,0 +1,209 @@
+// demos/scaler/walker.js — the machine drawn over the climber's capsule: a
+// squat hull on four legs, there to make what the controller does read as
+// something heavy walking. It moves nothing; it follows.
+//
+// Each foot has a home under its hip (in the frame of the surface stood on,
+// led by the velocity) and is found on whatever is under that home: a
+// street, a roof, a facade. A planted foot stays put in the world until it
+// is too far from its home, then steps there in an arc, the diagonal pairs
+// taking turns, quicker and longer the faster it goes. A foot set down is
+// reported (onPlant: where, the surface, how hard), which is what dents the
+// buildings. The hull rides on the plane its feet make, lowered a little
+// while feet are off the ground, so it averages what it stands on. In the
+// air the legs draw up under it; jets on its back burn while it thrusts.
+
+import { add, sub, scale, dot, cross, len, norm, madd, lerp, basisQuat } from "./vec.js";
+
+const BODY_H = 1.15;          // the hull's centre above the ground it stands on
+const THIGH = 1.0, SHIN = 1.25;
+// Hips and the feet's homes in the hull's frame (x right, z forward), front-left first.
+const LEGS = [
+    { hip: [-0.62, -0.05, 0.62], home: [-1.3, 1.25] },
+    { hip: [0.62, -0.05, 0.62], home: [1.3, 1.25] },
+    { hip: [-0.62, -0.05, -0.62], home: [-1.3, -1.15] },
+    { hip: [0.62, -0.05, -0.62], home: [1.3, -1.15] },
+];
+// Diagonal pairs: one pair steps while the other stands.
+const PAIR = [0, 1, 1, 0];
+
+const HULL = [0.55, 0.17, 0.035], DARK = [0.03, 0.035, 0.04], GLOW = [0.02, 0.6, 0.9], FLAME = [1.0, 0.45, 0.12];
+
+export function createWalker(scene, { raycast, onPlant = null } = {}) {
+    const body = scene.createNode({ name: 'walker' });
+    const part = (mesh, color, position, { quaternion, ...extra } = {}) => {
+        const m = scene.createMesh({ mesh, color, position, roughness: 0.5, metallic: 0.3, castsShadow: true, receivesShadow: true, ...extra });
+        if (quaternion) m.quaternion = quaternion;
+        body.add(m);
+        return m;
+    };
+    part(Mesh.box(0.78, 0.26, 0.92), HULL, [0, 0, 0]);
+    part(Mesh.box(0.62, 0.14, 0.7), DARK, [0, -0.32, -0.05]);
+    part(Mesh.box(0.42, 0.2, 0.36), DARK, [0, 0.36, 0.42], { roughness: 0.15, metallic: 0.6 });
+    part(Mesh.box(0.34, 0.045, 0.02), GLOW, [0, 0.4, 0.79], { emissive: 3, castsShadow: false });
+    part(Mesh.box(0.06, 0.06, 0.3), DARK, [0.5, 0.3, 0.75]);
+    // Two jets on its back, along -z, and their flames.
+    const AXIS_Z = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];   // a cylinder's y turned to z
+    const flames = [];
+    for (const x of [-0.42, 0.42]) {
+        part(Mesh.cylinder(0.17, 0.2, 16), DARK, [x, 0.12, -0.98], { quaternion: AXIS_Z });
+        const f = part(Mesh.cylinder(0.12, 0.5, 12), FLAME, [x, 0.12, -1.25], { quaternion: AXIS_Z, emissive: 8, castsShadow: false, roughness: 1, metallic: 0 });
+        f.visible = false;
+        flames.push(f);
+    }
+    const legMesh = (mesh, color) => scene.createMesh({ mesh, color, roughness: 0.45, metallic: 0.4, castsShadow: true, receivesShadow: true });
+    const legs = LEGS.map((L) => ({
+        ...L,
+        hipNode: legMesh(Mesh.sphere(0.17, 12, 8), DARK),
+        thigh: legMesh(Mesh.box(0.11, 0.5, 0.13), HULL),
+        shin: legMesh(Mesh.box(0.075, 0.5, 0.09), DARK),
+        footNode: legMesh(Mesh.box(0.2, 0.05, 0.26), DARK),
+        pos: null,           // the foot in the world
+        normal: [0, 1, 0],   // the surface under it
+        planted: false,
+        swing: null,         // { from, to, n, t, dur, lift }
+        hit: null,           // what it stands on (the host's, for its weight)
+    }));
+
+    let flameT = 0;          // a launch's burst, s left
+
+    // The surface under a home point in the frame of `up`, or null.
+    function under(home, up) {
+        const hit = raycast(madd(home, up, 1.6), scale(up, -1), 3.6);
+        return hit && dot(hit.normal, up) > 0.2 ? hit : null;
+    }
+
+    // Hip and knee for a foot: two bones, the knee up and out.
+    function knee(hip, foot, out, up) {
+        const d = sub(foot, hip), dist = Math.max(0.2, Math.min(THIGH + SHIN - 0.01, len(d)));
+        const dir = norm(d);
+        const pole = norm(madd(add(scale(up, 1.0), scale(out, 0.7)), dir, -dot(add(scale(up, 1.0), scale(out, 0.7)), dir)));
+        const a = (THIGH * THIGH - SHIN * SHIN + dist * dist) / (2 * dist);
+        const h = Math.sqrt(Math.max(0, THIGH * THIGH - a * a));
+        return { knee: add(madd(hip, dir, a), scale(pole, h)), foot: madd(hip, dir, dist) };
+    }
+
+    function place(node, a, b, ref) {
+        const d = sub(b, a), l = len(d);
+        node.position = lerp(a, b, 0.5);
+        node.quaternion = basisQuat(l > 1e-4 ? scale(d, 1 / l) : [0, 1, 0], ref);
+        node.scale = [1, Math.max(0.01, l), 1];
+    }
+
+    /**
+     * Follow the climber. pose: { p (capsule centre, drawn), up, face, feetBelow (centre to
+     * feet), v, grounded, thrust (0..1), squash }.
+     */
+    function update(dt, pose) {
+        const U = pose.up, F = norm(madd(pose.face, U, -dot(pose.face, U))), R = cross(F, U);
+        const ground = madd(pose.p, U, -pose.feetBelow);
+        const vt = madd(pose.v, U, -dot(pose.v, U)), speed = len(vt);
+        const stepDur = Math.max(0.11, Math.min(0.3, 0.3 - speed * 0.013));
+        const reachOut = 0.5 + speed * 0.035;
+        // A foot lands as far ahead of its home as it will fall behind before it lifts again
+        // (its own swing and the other pair's): centred on home over the cycle.
+        const lead = scale(vt, stepDur * 1.5);
+        const centre = madd(ground, U, BODY_H);
+
+        const swinging = [false, false];
+        for (const L of legs) if (L.swing) swinging[PAIR[legs.indexOf(L)]] = true;
+
+        legs.forEach((L, i) => {
+            const homeAt = add(madd(madd(ground, R, L.home[0]), F, L.home[1]), lead);
+            if (!pose.grounded) {
+                // Drawn up under the hull.
+                L.planted = false;
+                L.swing = null;
+                const tuck = madd(madd(madd(centre, R, L.home[0] * 0.62), F, L.home[1] * 0.62), U, -BODY_H * 0.7);
+                L.pos = L.pos ? lerp(L.pos, tuck, 1 - Math.exp(-14 * dt)) : tuck;
+                L.normal = U;
+                return;
+            }
+            if (L.swing) {
+                const S = L.swing;
+                S.t = Math.min(1, S.t + dt / S.dur);
+                const e = S.t * S.t * (3 - 2 * S.t);
+                L.pos = madd(lerp(S.from, S.to, e), U, Math.sin(Math.PI * S.t) * S.lift);
+                L.normal = norm(lerp(L.normal, S.n, e));
+                if (S.t >= 1) {
+                    L.swing = null;
+                    L.planted = true;
+                    L.pos = S.to;
+                    L.normal = S.n;
+                    L.hit = S.hit;
+                    if (onPlant) onPlant(L, S.speed);
+                }
+                return;
+            }
+            const target = under(homeAt, U);
+            if (!L.planted || !L.pos) {
+                // Just landed (or new): straight down onto what is under it.
+                if (target) {
+                    L.swing = { from: L.pos ?? target.point, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 3 };
+                }
+                return;
+            }
+            const far = target ? len(sub(target.point, L.pos)) : 0;
+            const other = PAIR[i] ^ 1;
+            if (target && far > reachOut && !swinging[other]) {
+                L.swing = {
+                    from: L.pos, to: target.point, n: target.normal, hit: target, t: 0, dur: stepDur,
+                    lift: Math.min(0.9, 0.28 + far * 0.25), speed: 1.5 + speed * 0.25,
+                };
+                L.planted = false;
+                swinging[PAIR[i]] = true;
+            }
+        });
+
+        // The hull rides on the plane its feet make, lower while feet are up.
+        let up = U;
+        if (legs.every((L) => L.pos)) {
+            let n = cross(sub(legs[0].pos, legs[3].pos), sub(legs[1].pos, legs[2].pos));
+            n = norm(n);
+            if (dot(n, U) < 0) n = scale(n, -1);
+            if (dot(n, U) > 0.6) up = norm(add(scale(U, 1.2), n));
+        }
+        const footMid = scale(legs.reduce((a, L) => add(a, L.pos ?? ground), [0, 0, 0]), 0.25);
+        const sinking = legs.filter((L) => L.swing).length * 0.05 + Math.max(-0.25, Math.min(0.25, pose.squash)) * 0.5;
+        const h = pose.grounded ? Math.max(0.6, dot(sub(centre, footMid), U)) : BODY_H;
+        const bodyAt = madd(pose.grounded ? madd(footMid, U, h) : centre, up, -sinking);
+        // (Half the feet's height, half the controller's: the feet's say without their jitter.)
+        const placed = lerp(bodyAt, centre, 0.5);
+        body.position = placed;
+        // (Its parts are laid out nose to +z; basisQuat's forward is -z.)
+        body.quaternion = basisQuat(up, scale(F, -1));
+        const Fb = norm(madd(F, up, -dot(F, up))), Rb = cross(Fb, up);
+
+        legs.forEach((L) => {
+            const hip = add(add(madd(placed, Rb, L.hip[0]), scale(up, L.hip[1])), scale(Fb, L.hip[2]));
+            const out = scale(Rb, Math.sign(L.hip[0]));
+            const k = knee(hip, L.pos, out, up);
+            L.hipNode.position = hip;
+            place(L.thigh, hip, k.knee, out);
+            place(L.shin, k.knee, k.foot, out);
+            L.footNode.position = k.foot;
+            L.footNode.quaternion = basisQuat(L.normal, Fb);
+        });
+
+        // Jets: a launch's burst, and a steady burn while it thrusts.
+        flameT = Math.max(0, flameT - dt);
+        const burn = Math.max(pose.thrust, flameT > 0 ? flameT / 0.25 : 0);
+        for (const f of flames) {
+            f.visible = burn > 0.02;
+            const flick = 0.85 + 0.3 * Math.random();
+            f.scale = [0.7 + 0.5 * burn, (0.4 + 1.6 * burn) * flick, 0.7 + 0.5 * burn];
+        }
+    }
+
+    return {
+        update,
+        legs,
+        /** A launch: the jets flare. */
+        burst() { flameT = 0.25; },
+        /** The feet standing (each { pos, normal, hit }). */
+        planted: () => legs.filter((L) => L.planted),
+        setVisible(v) {
+            body.visible = v;
+            for (const L of legs) for (const n of [L.hipNode, L.thigh, L.shin, L.footNode]) n.visible = v;
+        },
+    };
+}

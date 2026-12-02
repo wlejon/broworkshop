@@ -1,12 +1,15 @@
 // demos/scaler/camera.js — a chase camera whose "up" follows the climber's,
-// so a wall it walks is the floor on screen too. Its forward is carried
-// round with up as up turns (run into a wall looking at it, and you are
-// looking up it), the mouse turns it about up and pitches it, and it is
-// pulled in front of anything between it and the climber.
+// so a wall it walks is the floor on screen too. On a surface its forward is
+// carried round with up as up turns (run into a wall looking at it, and you
+// are looking up it); in the air it keeps looking where it looks while up
+// rights itself, so a launch goes on where it was aimed. The mouse turns it
+// about up and pitches it, and it is pulled in front of anything between it
+// and the climber.
 
 import { madd, dot, cross, norm, scale, rotateTowards, rotationBetween, qRot, add } from "./vec.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const PITCH_MIN = -1.35, PITCH_MAX = 1.25;
 
 export function createChaseCamera(scene, { raycast = null, distance = 7.5, fov = 70 } = {}) {
     const c = {
@@ -21,38 +24,40 @@ export function createChaseCamera(scene, { raycast = null, distance = 7.5, fov =
         sensitivity: 0.0024,
     };
 
-    // A heading it swings round to (a jump off a wall: where it is going), until reached or the mouse moves.
-    let headTo = null, headRate = 0, headLeft = 0;
+    const view = () => norm(add(scale(c.fwd, Math.cos(c.pitch)), scale(c.up, Math.sin(c.pitch))));
 
-    /** Swing forward round to `dir` (made square to up) at `rate` (1/s), for `time` s. */
-    function turnTo(dir, rate = 7, time = 0.8) { headTo = dir.slice(); headRate = rate; headLeft = time; }
+    // After landing on a surface, the pitch eases back to look along it (the flight's pitch,
+    // held in the air, can be anything over the new surface) unless the mouse takes it.
+    let settleLeft = 0;
+    const SETTLE_PITCH = -0.2;
 
     /** Mouse motion (pixels). */
     function look(dx, dy) {
-        if (Math.abs(dx) > 2) headTo = null;
+        if (Math.abs(dy) > 1) settleLeft = 0;
         const a = -dx * c.sensitivity, h = Math.sin(a / 2);
         const turn = [c.up[0] * h, c.up[1] * h, c.up[2] * h, Math.cos(a / 2)];
         c.fwd = norm(qRot(turn, c.fwd));
-        c.pitch = clamp(c.pitch - dy * c.sensitivity, -1.35, 1.25);
+        c.pitch = clamp(c.pitch - dy * c.sensitivity, PITCH_MIN, PITCH_MAX);
     }
 
-    function update(dt, pivot, targetUp) {
+    /** `carry`: on a surface (forward turns with up); else in the air (the view held). */
+    function update(dt, pivot, targetUp, carry = true) {
+        const held = view();
         const nu = rotateTowards(c.up, targetUp, 1 - Math.exp(-c.upRate * dt));
-        c.fwd = qRot(rotationBetween(c.up, nu), c.fwd);
+        const carried = qRot(rotationBetween(c.up, nu), c.fwd);
         c.up = nu;
-        c.fwd = norm(madd(c.fwd, c.up, -dot(c.fwd, c.up)));
-        if (headTo) {
-            // (Held for a while: up is still turning, and what is square to it with it.)
-            headLeft -= dt;
-            const h = madd(headTo, c.up, -dot(headTo, c.up));
-            if (headLeft <= 0) headTo = null;
-            else if (Math.hypot(...h) > 0.2) {
-                const f = rotateTowards(c.fwd, norm(h), 1 - Math.exp(-headRate * dt));
-                c.fwd = norm(madd(f, c.up, -dot(f, c.up)));
-            }
+        const f = madd(held, c.up, -dot(held, c.up));
+        if (!carry && Math.hypot(...f) > 0.2) {
+            c.fwd = norm(f);
+            c.pitch = clamp(Math.asin(clamp(dot(held, c.up), -1, 1)), PITCH_MIN, PITCH_MAX);
+        } else {
+            c.fwd = norm(madd(carried, c.up, -dot(carried, c.up)));
         }
-        const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
-        const dir = norm(add(scale(c.fwd, cp), scale(c.up, sp)));
+        if (settleLeft > 0) {
+            settleLeft -= dt;
+            c.pitch += (SETTLE_PITCH - c.pitch) * (1 - Math.exp(-9 * dt));
+        }
+        const dir = view();
         let want = c.distance;
         if (raycast) {
             const hit = raycast(pivot, scale(dir, -1), c.distance + 0.4);
@@ -60,15 +65,19 @@ export function createChaseCamera(scene, { raycast = null, distance = 7.5, fov =
         }
         // In at once, out gently.
         c.dist = want < c.dist ? want : c.dist + (want - c.dist) * (1 - Math.exp(-3 * dt));
-        c.eye = madd(pivot, dir, -c.dist);
+        // Pulled in close, it rises along up rather than into the machine.
+        c.eye = madd(madd(pivot, dir, -c.dist), c.up, Math.max(0, 3 - c.dist) * 0.6);
         scene.setCamera({ fov: c.fov, near: 0.1, far: 6000, position: c.eye, target: madd(pivot, dir, 4), up: c.up });
     }
 
     return {
         state: c,
         look,
-        turnTo,
         update,
+        /** Landed on a surface: ease the pitch back to look along it. */
+        settle() { if (c.pitch > SETTLE_PITCH + 0.35 || c.pitch < -1.0) settleLeft = 0.5; },
+        /** Where it looks (what a launch goes toward). */
+        aim: view,
         /** Forward and right on the plane square to up (what the keys move along). */
         basis() { return { fwd: c.fwd, right: cross(c.fwd, c.up), up: c.up }; },
         /** Look along `yaw` about the world's up (0: -z). */

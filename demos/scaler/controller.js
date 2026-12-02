@@ -1,23 +1,31 @@
 // demos/scaler/controller.js — a climber's movement: a capsule that runs,
 // slides, jumps and climbs, made to feel quick and sure rather than to be
 // simulated. Its "up" is whatever it stands on: run into a wall holding grip
-// and the wall is the floor, run over a roof's edge and the facade is; jump
-// and the world's gravity takes it again, and it rights itself as it falls.
+// and the wall is the floor, run over a roof's edge and the facade is; leave
+// a surface and the world's gravity takes it again, and it rights itself as
+// it falls. It stands upright to the plane its footprint samples (a dent or
+// a rounded edge under it does not tip it), on whatever is not too steep.
+// Anything about its own height or lower that it runs into (a kerb, a crate,
+// a rooftop unit, a sill on a facade) it steps onto; only taller walls are
+// climbed.
+//
+// Jump is thrust: a launch toward where it looks (off a floor mostly up, off
+// a wall or a ceiling where it looks, always clear of the surface), a burst
+// when pressed in the air, and held, a push where it looks while the fuel
+// lasts (refilled on a surface). A press just before landing goes off on
+// landing (buffer), one just after leaving an edge still launches off it
+// (coyote time).
 //
 // Each step: the velocity is shaped by the input (ground: it closes on the
 // wanted speed fast, so it starts and stops crisply; a slide keeps its speed
 // and gathers what the slope gives; air: a little steering, and strafe
 // gains), then the capsule is moved through the world by
 // bro.dynamics World.moveCapsule (it slides along what it meets), and what it
-// ends touching decides what it stands on. Jumps forgive: one pressed just
-// before landing goes off on landing (buffer), one pressed just after leaving
-// an edge still goes (coyote time). Without grip only what is not too steep is
-// ground, and a wall whose top is within reach is hauled over (mantle). It holds no physics body of its own: its
-// weight reaches the buildings as presses and strikes (the host's onPress /
-// onLand), and a kinematic body follows it so the structures stand solid
-// about it.
+// ends touching decides what it stands on. It holds no physics body of its
+// own: its weight reaches the buildings through the host (main.js, its feet),
+// and a kinematic body follows it so the structures stand solid about it.
 
-import { v3, add, sub, scale, dot, cross, len, norm, madd, rotateTowards, rotationBetween, qRot, qMul } from "./vec.js";
+import { add, sub, scale, dot, cross, len, norm, madd, rotateTowards, rotationBetween, qRot } from "./vec.js";
 
 export const TUNING = {
     radius: 0.5,          // m
@@ -29,9 +37,19 @@ export const TUNING = {
     accel: 14,            // 1/s: how fast ground speed closes on the wanted speed
     brake: 11,            // 1/s: and on standing still
     gravity: 24,          // m/s²
-    jumpHeight: 1.8,      // m, from flat ground
-    wallJumpOut: 0.85,    // a jump off a wall: share of the jump straight off it ...
-    wallJumpUp: 0.75,     // ... and up the world
+    launch: 11,           // m/s: a jump is a thruster launch toward where it looks ...
+    floorLift: 1.3,       // ... lifted this much along a floor's normal (mostly up, toward the look) ...
+    wallLift: 0.35,       // ... a wall's or ceiling's (mostly where it looks) ...
+    minOff: 0.3,          // ... and always at least this much off the surface
+    keepOnLaunch: 0.85,   // the share of its speed along the surface a launch keeps
+    airBurst: 10,         // m/s: a jump pressed in the air
+    burstCost: 0.35,      // of the fuel
+    thrust: 30,           // m/s²: jump held in the air pushes where it looks ...
+    burn: 1.4,            // ... for this many seconds of a full tank
+    fuelRegen: 1.2,       // /s on a surface
+    fuelRegenAir: 0.08,   // /s in the air
+    stepReach: 2.4,       // m: what is this high or lower is stepped onto rather than climbed
+    footprint: 1.1,       // m: how far about its feet the plane it stands on is sampled
     coyote: 0.14,         // s after leaving a surface a jump still goes
     buffer: 0.16,         // s before landing a jump press is kept
     airAccel: 40,         // Quake-style air acceleration, so strafing adds speed
@@ -45,7 +63,6 @@ export const TUNING = {
     rightRate: 3.5,       // 1/s: how fast it rights itself in the air
     snap: 0.6,            // m: how far down it follows the ground (steps, slopes)
     standable: 0.62,      // cos of the steepest slope stood on without grip
-    mantleReach: 2.4,     // m above its feet a ledge is hauled onto (grip off)
     mass: 12000,          // kg: what its weight presses into what it stands on
 };
 
@@ -58,7 +75,10 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         v: [0, 0, 0],
         up: [0, 1, 0],            // the capsule's axis (turns toward `ground`)
         ground: null,             // the normal stood on, or null in the air
+        support: null,            // the plane its footprint stands on (supportPlane), what it is upright to
         groundBody: -1,
+        fuel: 1,                  // the thrusters' (0..1)
+        thrust: 0,                // 1 while they burn
         grip: true,               // every surface is ground (else only what is not too steep)
         crouch: false,
         sliding: false,
@@ -99,68 +119,116 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         s.events.push({ type: 'land', normal: s.ground.slice(), point: pl.point.slice(), speed: impact, velocity: s.v.slice() });
     }
 
-    // Start a jump off the ground (or within coyote time of it).
-    function jump(n) {
-        const jv = Math.sqrt(2 * T.gravity * T.jumpHeight);
-        const flat = dot(n, WORLD_UP);
-        // Off the floor straight up its normal; off a wall, out and up; off a ceiling, down out of it.
-        const out = flat > T.standable ? 1 : T.wallJumpOut;
-        const vn = dot(s.v, n);
-        if (vn < 0) s.v = madd(s.v, n, -vn);
-        s.v = madd(s.v, n, jv * out);
-        if (flat <= T.standable) s.v = madd(s.v, WORLD_UP, jv * T.wallJumpUp * Math.max(0, 1 - Math.max(0, flat)));
-        s.events.push({ type: 'jump', normal: n.slice(), point: feet() });
+    // Leave a surface of normal n (or the air, n null) on its thrusters, toward `aim`: off a floor
+    // mostly up and toward where it looks, off a wall or a ceiling where it looks, always clear of
+    // the surface. The speed along the surface it had is kept.
+    function launch(n, aim) {
+        let dir = norm(aim);
+        if (n) {
+            const floor = dot(n, WORLD_UP) >= T.standable;
+            dir = norm(madd(dir, n, floor ? T.floorLift : T.wallLift));
+            const off = dot(dir, n);
+            if (off < T.minOff) dir = norm(madd(dir, n, T.minOff - off));
+            const vn = dot(s.v, n);
+            if (vn < 0) s.v = madd(s.v, n, -vn);
+            s.v = add(scale(s.v, T.keepOnLaunch), scale(dir, T.launch));
+        } else {
+            // In the air: a burst, most of what it had turned where it looks.
+            s.v = add(scale(s.v, 0.45), scale(dir, T.airBurst));
+            s.fuel -= T.burstCost;
+        }
+        s.events.push({ type: 'jump', normal: n ? n.slice() : null, dir, point: feet() });
         s.ground = null;
+        s.support = null;
         s.sliding = false;
         s.coyote = 0;
         s.buffer = 0;
-        s.jumpLock = 0.12;
+        s.jumpLock = 0.15;
     }
 
-    // A ledge it can haul itself onto: pushing into wall `n` whose top is within reach above its
-    // feet, with room to stand there. { to, top, n } or null.
-    function ledge(n) {
+    // A ledge to step or haul onto, in the frame of `up`: pushing into wall `n`, whose top is
+    // within `reach` above its feet, with room to stand there. { to, rise, n, up } or null.
+    function ledge(n, up, reach, at) {
         if (!raycast) return null;
-        const h = halfSeg(), footY = s.p[1] - (h + T.radius);
-        const into = scale(norm([n[0], 0, n[2]]), -1);
-        const o = madd([s.p[0], footY + T.mantleReach + 0.3, s.p[2]], into, T.radius + 0.5);
+        const h = halfSeg(), foot = madd(s.p, up, -(h + T.radius));
+        const t = madd(n, up, -dot(n, up));
+        if (len(t) < 0.3) return null;
+        const into = scale(norm(t), -1);
+        const above = madd(foot, up, reach + 0.3);
         // Nothing in the way above the ledge's near side ...
-        if (raycast([s.p[0], footY + T.mantleReach + 0.3, s.p[2]], into, T.radius + 0.5)) return null;
-        const hit = raycast(o, [0, -1, 0], T.mantleReach + 0.3 - 0.25);
-        if (!hit || hit.normal[1] < T.standable) return null;
-        const rise = hit.point[1] - footY;
-        if (rise < 0.4) return null;
-        const to = [hit.point[0], hit.point[1] + h + T.radius + 0.03, hit.point[2]];
+        const toFace = Math.max(0, dot(sub(at, foot), into));
+        if (raycast(above, into, toFace + 0.35)) return null;
+        // ... and its top just past the face it touched (a thin wall's too).
+        const hit = raycast(madd(above, into, toFace + 0.3), scale(up, -1), reach + 0.3 - 0.15);
+        if (!hit || dot(hit.normal, up) < T.standable) return null;
+        const rise = dot(sub(hit.point, foot), up);
+        if (rise < 0.25) return null;
+        const to = madd(hit.point, up, h + T.radius + 0.03);
         // ... and room to stand on it.
-        if (world.collideCapsule(to, capsule(WORLD_UP), mask).length) return null;
-        return { to, rise, n: hit.normal };
+        if (world.collideCapsule(to, capsule(up), mask).length) return null;
+        return { to, rise, n: hit.normal, up: up.slice() };
     }
 
-    function startMantle(l, dir) {
-        s.mantle = { from: s.p.slice(), to: l.to, t: 0, dur: 0.16 + 0.07 * l.rise, dir, speed: Math.max(T.walk * 0.8, len(s.v)) };
-        s.up = [0, 1, 0];
+    // Onto a ledge: a step (quick, at speed) or a haul (slower, from the air or a standstill).
+    function startMantle(l, dir, haul) {
+        const speed = len(madd(s.v, l.up, -dot(s.v, l.up)));
+        s.mantle = {
+            from: s.p.slice(), to: l.to, up: l.up, t: 0,
+            dur: haul ? 0.16 + 0.07 * l.rise : 0.07 + 0.05 * l.rise,
+            dir, speed: Math.max(haul ? T.walk * 0.8 : T.walk * 0.6, speed),
+        };
+        s.up = l.up.slice();
         s.v = [0, 0, 0];
         s.ground = null;
         s.sliding = false;
-        s.events.push({ type: 'mantle', point: l.to.slice(), rise: l.rise });
+        s.events.push({ type: haul ? 'mantle' : 'step', point: l.to.slice(), rise: l.rise, normal: l.n.slice() });
     }
 
-    // Up first (most of the way), then over: an ease that looks like hauling.
+    // Up first (most of the way), then over: an ease that looks like stepping or hauling.
     function mantleStep(dt) {
         const m = s.mantle;
         m.t = Math.min(1, m.t + dt / m.dur);
-        const up = 1 - Math.pow(1 - Math.min(1, m.t / 0.7), 2);
-        const over = m.t < 0.35 ? 0 : 1 - Math.pow(1 - (m.t - 0.35) / 0.65, 2);
-        s.p = [
-            m.from[0] + (m.to[0] - m.from[0]) * over,
-            m.from[1] + (m.to[1] - m.from[1]) * up,
-            m.from[2] + (m.to[2] - m.from[2]) * over,
-        ];
+        const upE = 1 - Math.pow(1 - Math.min(1, m.t / 0.7), 2);
+        const over = m.t < 0.3 ? 0 : 1 - Math.pow(1 - (m.t - 0.3) / 0.7, 2);
+        const d = sub(m.to, m.from), rise = dot(d, m.up), across = madd(d, m.up, -rise);
+        s.p = add(m.from, add(scale(m.up, rise * upE), scale(across, over)));
         if (m.t >= 1) {
             s.mantle = null;
-            s.ground = [0, 1, 0];
-            s.v = scale(m.dir, m.speed);
+            s.ground = m.up.slice();
+            s.support = m.up.slice();
+            const t = madd(m.dir, m.up, -dot(m.dir, m.up));
+            s.v = len(t) > 0.1 ? scale(norm(t), m.speed) : [0, 0, 0];
         }
+    }
+
+    // The plane its feet stand on, sampled about it: the points under its feet ahead, behind and
+    // to either side fitted, so a dent, a rounded edge or a sill under one side does not tip it.
+    function supportPlane(contact) {
+        // (In the frame of the surface it touches, not its own up, which may still be turning to it.)
+        if (!raycast) return contact;
+        const up = contact, reach = halfSeg() + T.radius + 1.2;
+        const ref = Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        const a = norm(madd(ref, up, -dot(ref, up)));
+        const b = cross(up, a);
+        const mid = raycast(s.p, scale(up, -1), reach);
+        if (!mid) return contact;
+        const pts = [];
+        for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const hit = raycast(madd(madd(s.p, a, u * T.footprint), b, v * T.footprint), scale(up, -1), reach);
+            let p = hit && dot(hit.normal, up) > 0.5 ? hit.point : null;
+            // A drop or a step beyond its edge is not the ground it stands on: counted as level there.
+            if (p) {
+                const off = dot(sub(p, mid.point), up);
+                if (Math.abs(off) > 0.5) p = madd(p, up, -off);
+            } else {
+                p = madd(madd(mid.point, a, u * T.footprint), b, v * T.footprint);
+            }
+            pts.push(p);
+        }
+        let n = norm(cross(sub(pts[0], pts[1]), sub(pts[2], pts[3])));
+        if (dot(n, up) < 0) n = scale(n, -1);
+        // A fitted plane far from what it touches (straddling a gap, a corner) is not its floor.
+        return dot(n, contact) > 0.85 ? n : contact;
     }
 
     // The up it would wrap to over a convex edge it has just run off: the face below and behind it.
@@ -176,10 +244,13 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
     }
 
     function step(dt, input) {
-        const { wish = [0, 0, 0], sprint = false, crouch = false, jump: jumpPressed = false } = input;
+        const { wish = [0, 0, 0], sprint = false, crouch = false, jump: jumpPressed = false, jumpHeld = false } = input;
+        const aim = input.aim ?? [0, 0.5, -1];
         s.jumpLock = Math.max(0, s.jumpLock - dt);
         s.coyote = Math.max(0, s.coyote - dt);
         s.buffer = jumpPressed ? T.buffer : Math.max(0, s.buffer - dt);
+        s.fuel = Math.min(1, s.fuel + dt * (s.ground ? T.fuelRegen : T.fuelRegenAir));
+        s.thrust = 0;
         if (s.mantle) { mantleStep(dt); return s; }
 
         // Crouch shrinks it toward its feet; it stands up again only where there is room.
@@ -200,9 +271,9 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
 
         if (s.ground) {
             const n = s.ground;
-            // Up turns to the ground (the capsule is turned about its centre; the mover pushes it clear),
-            // standing upright on anything not too steep: a slope, a kerb's or a crate's edge.
-            s.up = rotateTowards(s.up, uprightOn(n), 1 - Math.exp(-T.turnRate * dt));
+            // Up turns to the plane it stands on (the capsule is turned about its centre; the mover
+            // pushes it clear), upright on anything not too steep: a slope, a kerb's or a crate's edge.
+            s.up = rotateTowards(s.up, uprightOn(s.support ?? n), 1 - Math.exp(-T.turnRate * dt));
             const vn = dot(s.v, n);
             let vt = madd(s.v, n, -vn);
             const speed = len(vt);
@@ -231,7 +302,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             }
             // Held to the surface (into it a little), so it follows it over bumps.
             s.v = madd(vt, n, -1.5);
-            if (s.buffer > 0) jump(n);
+            if (s.buffer > 0) launch(n, aim);
         } else {
             s.airTime += dt;
             s.v = madd(s.v, WORLD_UP, -T.gravity * dt);
@@ -245,7 +316,16 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             }
             // It rights itself as it falls.
             s.up = rotateTowards(s.up, WORLD_UP, 1 - Math.exp(-T.rightRate * dt));
-            if (s.coyote > 0 && s.buffer > 0 && s.lastGround) jump(s.lastGround);
+            if (s.buffer > 0) {
+                if (s.coyote > 0 && s.lastGround) launch(s.lastGround, aim);
+                else if (s.fuel >= T.burstCost && s.jumpLock <= 0) launch(null, aim);
+            }
+            // Held, the thrusters push where it looks while they have fuel.
+            if (jumpHeld && s.airTime > 0.12 && s.fuel > 0) {
+                s.v = madd(s.v, norm(aim), T.thrust * dt);
+                s.fuel = Math.max(0, s.fuel - dt / T.burn);
+                s.thrust = 1;
+            }
         }
 
         // Move.
@@ -257,13 +337,19 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         // tangent of what was asked, clipped against everything but the ground.
         s.v = r.velocity;
 
-        // Without grip, a wall pushed into whose top is in reach is hauled over.
-        if (!s.grip && len(wish) > 0 && s.jumpLock <= 0) {
-            const flat = norm([wish[0], 0, wish[2]]);
-            for (const pl of r.planes) {
-                if (Math.abs(pl.normal[1]) > 0.35 || -dot(flat, pl.normal) < 0.5) continue;
-                const l = ledge(pl.normal);
-                if (l) { startMantle(l, flat); return s; }
+        // Something pushed into whose top is about its own height or less (a kerb, a crate, a
+        // rooftop unit, a sill on a facade) is stepped onto, or hauled onto from the air, with
+        // grip or without: only what is taller is climbed.
+        if (len(wish) > 0 && s.jumpLock <= 0) {
+            const up = s.ground ? s.up : WORLD_UP;
+            const w = madd(wish, up, -dot(wish, up));
+            if (len(w) > 0.1) {
+                const wd = norm(w);
+                for (const pl of r.planes) {
+                    if (dot(pl.normal, up) > 0.35 || -dot(wd, pl.normal) < 0.5) continue;
+                    const l = ledge(pl.normal, up, T.stepReach, pl.point);
+                    if (l) { startMantle(l, wd, !s.ground); return s; }
+                }
             }
         }
 
@@ -334,6 +420,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             if (best) land(best, Math.max(0, -dot(before, best.normal)));
         }
         if (wasGround && !s.ground && !s.coyote) s.lastGround = wasGround;
+        s.support = s.ground ? supportPlane(s.ground) : null;
         return s;
     }
 

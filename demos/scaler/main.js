@@ -1,15 +1,17 @@
-// demos/scaler — a climber in a few blocks of metropolis at SCALE of its size.
-// A capsule with a visor, moved by controller.js: run, sprint, slide, jump
-// (buffered, with coyote time), strafe in the air, and with grip (G) every
-// surface is ground: run into a wall and up it, over a roof's edge and down
-// the facade, jump off a wall and the world's gravity takes it again. Its
-// weight presses the roofs it stands on and its landings and footfalls dent
-// what it walks on (the buildings are bro.dynamics structures).
+// demos/scaler — a climbing machine in a few blocks of metropolis at SCALE of
+// its size. A capsule moved by controller.js (run, sprint, slide, step onto
+// what is about its height, thrust where it looks, and with grip (G) every
+// taller surface is ground: up a wall, over a roof's edge and down the
+// facade), drawn as a four-legged walker (walker.js) whose feet find
+// whatever it stands on. Its weight bears on the roofs through its feet, and
+// its footfalls and landings dent what it walks on (the buildings are
+// bro.dynamics structures).
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { createCity, SCALE } from "./city.js";
 import { createController } from "./controller.js";
 import { createChaseCamera } from "./camera.js";
+import { createWalker } from "./walker.js";
 import { add, sub, scale, madd, dot, len, norm, lerp, basisQuat, rotationBetween, rotateTowards } from "./vec.js";
 
 const ENV = 1, CLIMBER = 2;
@@ -78,12 +80,12 @@ cam.face(0, -0.22);
 const follower = world.addCapsule({ position: SPAWN, radius: T.radius, halfHeight: ctl.halfSeg(), kinematic: true, layers: CLIMBER, mask: ENV });
 
 // --- the body -------------------------------------------------------------------------------
-const BODY = [0.85, 0.22, 0.03], VISOR = [0.02, 0.6, 0.9];
+// The machine drawn (walker.js); the capsule the controller moves, shown with V.
 const body = scene.createNode({ name: 'climber' });
-const hull = scene.createMesh({ mesh: Mesh.capsule(T.radius, T.height / 2 - T.radius, 24, 12), color: BODY, roughness: 0.45, metallic: 0.2, castsShadow: true, receivesShadow: true });
-const visor = scene.createMesh({ mesh: Mesh.box(0.32, 0.11, 0.1), color: VISOR, emissive: 2.5, roughness: 0.2, position: [0, 0.62, -T.radius + 0.04], castsShadow: false });
+const hull = scene.createMesh({ mesh: Mesh.capsule(T.radius, T.height / 2 - T.radius, 24, 12), color: [0.85, 0.22, 0.03], roughness: 0.45, metallic: 0.2, castsShadow: false, receivesShadow: true });
 body.add(hull);
-hull.add(visor);
+body.visible = false;
+const walker = createWalker(scene, { raycast, onPlant });
 
 const look = {
     p: SPAWN.slice(),     // drawn centre, eased toward the controller's
@@ -122,7 +124,10 @@ function drawBody(dt) {
     body.position = look.p;
     body.quaternion = basisQuat(tilted, look.face);
     hull.scale = [1 + sq * 0.5, hs * (1 - sq), 1 + sq * 0.5];
-    // (Crouched it is shorter toward its feet: the drawn centre is the controller's already.)
+    walker.update(dt, {
+        p: look.p, up: tilted, face: look.face, feetBelow: ctl.halfSeg() + T.radius + look.crouch * 0.0,
+        v: s.v, grounded: !!s.ground || !!s.mantle, thrust: s.thrust, squash: sq - look.crouch * 0.35,
+    });
 }
 
 // --- input ----------------------------------------------------------------------------------
@@ -134,6 +139,7 @@ window.addEventListener('keydown', (e) => {
     if (k === ' ' && !keys.has(' ')) jumpQueued = true;
     if (k === 'g' && !keys.has('g')) ctl.state.grip = !ctl.state.grip;
     if (k === 'r' && !keys.has('r')) respawn();
+    if (k === 'v' && !keys.has('v')) { body.visible = !body.visible; walker.setVisible(!body.visible); }
     if (k === '[') T.mass = Math.max(1000, T.mass / 1.5);
     if (k === ']') T.mass = Math.min(60000, T.mass * 1.5);
     keys.add(k);
@@ -155,13 +161,23 @@ function readInput() {
     input.right = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
     input.sprint = keys.has('shift');
     input.crouch = keys.has('control') || keys.has('c');
+    input.jumpHeld = keys.has(' ');
 }
 
-// --- weight on the buildings ---------------------------------------------------------------
-let stride = 0, dents = 0;
+// --- weight on the buildings, through its feet ---------------------------------------------
+let dents = 0;
 const weightN = () => T.mass * T.gravity;
 
-function under(dist = 0.8) {
+// A foot set down: it strikes what it lands on, as hard as it came down (a building's; the street
+// and the props take it).
+function onPlant(foot, speed) {
+    if (!foot.hit || !(foot.hit.g >= 0) || !city) return;
+    const into = scale(foot.normal, -speed);
+    if (city.strike(foot.hit.hit, foot.pos, into, T.mass * 0.5, 0.6) > 0) dents++;
+}
+
+// A landing: the whole machine at once, under its middle.
+function under(dist = 1.0) {
     const s = ctl.state, n = s.ground ?? s.up;
     return city ? city.raycast(s.p, scale(n, -1), ctl.halfSeg() + T.radius + dist) : null;
 }
@@ -169,16 +185,15 @@ function under(dist = 0.8) {
 function onEvent(e) {
     if (e.type === 'land') {
         look.squashV -= Math.min(9, 1.2 + e.speed * 0.55);
-        const hit = under(1.0);
+        cam.settle();
+        const hit = under();
         if (hit && e.speed > 1) {
-            const into = scale(e.normal, -e.speed);
-            if (city.strike(hit, hit.point, into, T.mass, 1.4) > 0) dents++;
+            if (city.strike(hit, hit.point, scale(e.normal, -e.speed), T.mass, 1.4) > 0) dents++;
         }
     } else if (e.type === 'jump') {
-        look.squashV += 5;
-        // Off a wall: the view swings round to where it is going.
-        if (dot(e.normal, [0, 1, 0]) < T.standable) cam.turnTo(ctl.state.v, 6);
-    } else if (e.type === 'climb' || e.type === 'wrap' || e.type === 'mantle') {
+        look.squashV += e.normal ? 5 : 2;
+        walker.burst();
+    } else if (e.type === 'climb' || e.type === 'wrap' || e.type === 'mantle' || e.type === 'step') {
         look.squashV -= 1.5;
     }
 }
@@ -189,23 +204,17 @@ function worldStep() {
     world.step(WORLD_STEP, 4);
     if (!city) return;
     city.afterStep();
-    if (!s.ground) return;
-    const hit = under();
-    if (!hit) return;
-    // Its weight on the roof it stands on (the part of it straight down is what a structure carries) ...
-    city.press(hit, hit.point, scale([0, 1, 0], -weightN()), WORLD_STEP);
-    // ... and a footfall every stride, on any surface: a foot set down into it.
-    stride += len(s.v) * WORLD_STEP;
-    if (stride > 1.8 && !s.sliding) {
-        stride = 0;
-        const speed = 2.5 + len(s.v) * 0.3;
-        if (city.strike(hit, hit.point, scale(s.ground, -speed), T.mass, 0.9) > 0) dents++;
+    // Its weight shared by the feet standing on buildings (the part of it straight down is what a
+    // structure carries: a roof sags, a wall only takes the footfalls).
+    const feet = walker.planted();
+    for (const f of feet) {
+        if (f.hit && f.hit.g >= 0) city.press(f.hit.hit, f.pos, [0, -weightN() / feet.length, 0], WORLD_STEP);
     }
 }
 
 // --- the loop -------------------------------------------------------------------------------
 let acc = 0, worldAcc = 0, last = 0, time = 0;
-const drive = { forward: null, right: null, sprint: null, crouch: null };   // a test's input, over the keys
+const drive = { forward: null, right: null, sprint: null, crouch: null, jumpHeld: null };   // a test's input, over the keys
 
 function tick(dt) {
     readInput();
@@ -216,19 +225,24 @@ function tick(dt) {
         time += STEP;
         const b = cam.basis();
         const wish = add(scale(b.fwd, input.forward), scale(b.right, input.right));
-        ctl.step(STEP, { wish, sprint: input.sprint, crouch: input.crouch, jump: jumpQueued });
+        ctl.step(STEP, {
+            wish, sprint: input.sprint, crouch: input.crouch, jump: jumpQueued,
+            jumpHeld: input.jumpHeld, aim: cam.aim(),
+        });
         jumpQueued = false;
         for (const e of ctl.take()) onEvent(e);
         worldAcc += STEP;
         if (worldAcc >= WORLD_STEP - 1e-6) { worldAcc -= WORLD_STEP; worldStep(); }
     }
     drawBody(dt);
-    cam.update(dt, madd(look.p, look.up, 0.9), ctl.state.up);
-    if (city) city.update(dt);
     const s = ctl.state;
+    if (window.scaler?.viewOverride) window.scaler.viewOverride(scene, look);
+    else cam.update(dt, madd(look.p, look.up, 0.9), s.up, !!s.ground || !!s.mantle);
+    if (city) city.update(dt);
     const hv = len(madd(s.v, s.up, -dot(s.v, s.up)));
+    const fuel = '█'.repeat(Math.round(s.fuel * 10)).padEnd(10, '·');
     hud.textContent = `${hv.toFixed(1)} m/s  ${s.sliding ? 'sliding' : s.ground ? (dot(s.ground, [0, 1, 0]) > T.standable ? 'ground' : 'wall') : 'air'}  ` +
-        `grip ${s.grip ? 'on' : 'off'}  ${(T.mass / 1000).toFixed(1)} t  dents ${dents}` + (city ? '' : '  (building the city...)');
+        `fuel ${fuel}  grip ${s.grip ? 'on' : 'off'}  ${(T.mass / 1000).toFixed(1)} t  dents ${dents}` + (city ? '' : '  (building the city...)');
 }
 
 function frame(now) {
@@ -241,7 +255,8 @@ requestAnimationFrame(frame);
 
 // What a test drives and reads.
 window.scaler = {
-    ctl, cam, world, raycast, drive, look, SCALE,
+    ctl, cam, world, raycast, drive, look, walker, SCALE,
+    viewOverride: null,   // (scene, look) => sets the camera instead of the chase camera: a test's fixed view
     get city() { return city; },
     ready: cityReady,
     jump() { jumpQueued = true; },
