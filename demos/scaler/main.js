@@ -31,6 +31,20 @@ const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0] });
 world.addBox({ position: [0, -1, 0], half: [600, 1, 600], mass: 0, friction: 0.9, layers: ENV });
 scene.createMesh({ mesh: Mesh.plane(600, 600, 8, 8), color: [0.075, 0.08, 0.088], roughness: 0.92, castsShadow: false, receivesShadow: true });
 
+// Things in the street to vault, jump between and stand on: crates, a barrier, a container.
+const PROPS = [
+    { at: [24, 0, -8], half: [1.2, 0.6, 1.2], color: [0.32, 0.2, 0.08] },
+    { at: [21.5, 0, -14], half: [1.0, 1.0, 1.0], color: [0.32, 0.2, 0.08] },
+    { at: [26, 0, -20], half: [2.6, 0.55, 0.3], color: [0.5, 0.5, 0.48] },
+    { at: [23.5, 0, -30], half: [1.25, 1.3, 3.0], color: [0.05, 0.16, 0.3] },
+    { at: [23.5, 2.6, -30], half: [1.0, 0.5, 1.0], color: [0.32, 0.2, 0.08] },
+];
+for (const pr of PROPS) {
+    const c = [pr.at[0], pr.at[1] + pr.half[1], pr.at[2]];
+    world.addBox({ position: c, half: pr.half, mass: 0, friction: 0.9, layers: ENV });
+    scene.createMesh({ mesh: Mesh.box(...pr.half), position: c, color: pr.color, roughness: 0.75, castsShadow: true, receivesShadow: true });
+}
+
 let city = null;
 const cityReady = createCity(scene, world, { layers: ENV }).then((c) => {
     city = c;
@@ -164,7 +178,7 @@ function onEvent(e) {
         look.squashV += 5;
         // Off a wall: the view swings round to where it is going.
         if (dot(e.normal, [0, 1, 0]) < T.standable) cam.turnTo(ctl.state.v, 6);
-    } else if (e.type === 'climb' || e.type === 'wrap') {
+    } else if (e.type === 'climb' || e.type === 'wrap' || e.type === 'mantle') {
         look.squashV -= 1.5;
     }
 }

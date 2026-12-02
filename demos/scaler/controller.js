@@ -11,7 +11,8 @@
 // bro.dynamics World.moveCapsule (it slides along what it meets), and what it
 // ends touching decides what it stands on. Jumps forgive: one pressed just
 // before landing goes off on landing (buffer), one pressed just after leaving
-// an edge still goes (coyote time). It holds no physics body of its own: its
+// an edge still goes (coyote time). Without grip only what is not too steep is
+// ground, and a wall whose top is within reach is hauled over (mantle). It holds no physics body of its own: its
 // weight reaches the buildings as presses and strikes (the host's onPress /
 // onLand), and a kinematic body follows it so the structures stand solid
 // about it.
@@ -44,6 +45,7 @@ export const TUNING = {
     rightRate: 3.5,       // 1/s: how fast it rights itself in the air
     snap: 0.6,            // m: how far down it follows the ground (steps, slopes)
     standable: 0.62,      // cos of the steepest slope stood on without grip
+    mantleReach: 2.4,     // m above its feet a ledge is hauled onto (grip off)
     mass: 12000,          // kg: what its weight presses into what it stands on
 };
 
@@ -76,6 +78,9 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
     const feet = () => madd(s.p, s.up, -(halfSeg() + T.radius));
 
     function canStand(n) { return s.grip || dot(n, WORLD_UP) >= T.standable; }
+
+    /** The up it stands with on a surface of normal n: the world's on what is not too steep. */
+    function uprightOn(n) { return dot(n, WORLD_UP) >= T.standable ? WORLD_UP : n; }
 
     /** The plane under it, best facing `up`, that it can stand on. */
     function groundOf(planes, up, min) {
@@ -112,6 +117,52 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         s.jumpLock = 0.12;
     }
 
+    // A ledge it can haul itself onto: pushing into wall `n` whose top is within reach above its
+    // feet, with room to stand there. { to, top, n } or null.
+    function ledge(n) {
+        if (!raycast) return null;
+        const h = halfSeg(), footY = s.p[1] - (h + T.radius);
+        const into = scale(norm([n[0], 0, n[2]]), -1);
+        const o = madd([s.p[0], footY + T.mantleReach + 0.3, s.p[2]], into, T.radius + 0.5);
+        // Nothing in the way above the ledge's near side ...
+        if (raycast([s.p[0], footY + T.mantleReach + 0.3, s.p[2]], into, T.radius + 0.5)) return null;
+        const hit = raycast(o, [0, -1, 0], T.mantleReach + 0.3 - 0.25);
+        if (!hit || hit.normal[1] < T.standable) return null;
+        const rise = hit.point[1] - footY;
+        if (rise < 0.4) return null;
+        const to = [hit.point[0], hit.point[1] + h + T.radius + 0.03, hit.point[2]];
+        // ... and room to stand on it.
+        if (world.collideCapsule(to, capsule(WORLD_UP), mask).length) return null;
+        return { to, rise, n: hit.normal };
+    }
+
+    function startMantle(l, dir) {
+        s.mantle = { from: s.p.slice(), to: l.to, t: 0, dur: 0.16 + 0.07 * l.rise, dir, speed: Math.max(T.walk * 0.8, len(s.v)) };
+        s.up = [0, 1, 0];
+        s.v = [0, 0, 0];
+        s.ground = null;
+        s.sliding = false;
+        s.events.push({ type: 'mantle', point: l.to.slice(), rise: l.rise });
+    }
+
+    // Up first (most of the way), then over: an ease that looks like hauling.
+    function mantleStep(dt) {
+        const m = s.mantle;
+        m.t = Math.min(1, m.t + dt / m.dur);
+        const up = 1 - Math.pow(1 - Math.min(1, m.t / 0.7), 2);
+        const over = m.t < 0.35 ? 0 : 1 - Math.pow(1 - (m.t - 0.35) / 0.65, 2);
+        s.p = [
+            m.from[0] + (m.to[0] - m.from[0]) * over,
+            m.from[1] + (m.to[1] - m.from[1]) * up,
+            m.from[2] + (m.to[2] - m.from[2]) * over,
+        ];
+        if (m.t >= 1) {
+            s.mantle = null;
+            s.ground = [0, 1, 0];
+            s.v = scale(m.dir, m.speed);
+        }
+    }
+
     // The up it would wrap to over a convex edge it has just run off: the face below and behind it.
     function wrapFace(dir) {
         if (!raycast) return null;
@@ -129,6 +180,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         s.jumpLock = Math.max(0, s.jumpLock - dt);
         s.coyote = Math.max(0, s.coyote - dt);
         s.buffer = jumpPressed ? T.buffer : Math.max(0, s.buffer - dt);
+        if (s.mantle) { mantleStep(dt); return s; }
 
         // Crouch shrinks it toward its feet; it stands up again only where there is room.
         if (crouch !== s.crouch) {
@@ -148,8 +200,9 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
 
         if (s.ground) {
             const n = s.ground;
-            // Up turns to the ground (the capsule is turned about its centre; the mover pushes it clear).
-            s.up = rotateTowards(s.up, n, 1 - Math.exp(-T.turnRate * dt));
+            // Up turns to the ground (the capsule is turned about its centre; the mover pushes it clear),
+            // standing upright on anything not too steep: a slope, a kerb's or a crate's edge.
+            s.up = rotateTowards(s.up, uprightOn(n), 1 - Math.exp(-T.turnRate * dt));
             const vn = dot(s.v, n);
             let vt = madd(s.v, n, -vn);
             const speed = len(vt);
@@ -203,6 +256,16 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         // On the ground the clipped velocity would lose the push into the surface each step: keep the surface's
         // tangent of what was asked, clipped against everything but the ground.
         s.v = r.velocity;
+
+        // Without grip, a wall pushed into whose top is in reach is hauled over.
+        if (!s.grip && len(wish) > 0 && s.jumpLock <= 0) {
+            const flat = norm([wish[0], 0, wish[2]]);
+            for (const pl of r.planes) {
+                if (Math.abs(pl.normal[1]) > 0.35 || -dot(flat, pl.normal) < 0.5) continue;
+                const l = ledge(pl.normal);
+                if (l) { startMantle(l, flat); return s; }
+            }
+        }
 
         const wasGround = s.ground;
         if (s.ground) {
@@ -280,6 +343,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         step,
         capsule,
         halfSeg,
+        uprightOn,
         feet,
         /** The events since the last take. */
         take() { const e = s.events; s.events = []; return e; },
