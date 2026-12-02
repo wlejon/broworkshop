@@ -2,15 +2,20 @@
 // squat hull on four legs, there to make what the controller does read as
 // something heavy walking. It moves nothing; it follows.
 //
-// Each foot has a home under its hip (in the frame of the surface stood on,
-// led by the velocity) and is found on whatever is under that home: a
-// street, a roof, a facade. A planted foot stays put in the world until it
-// is too far from its home, then steps there in an arc, the diagonal pairs
-// taking turns, quicker and longer the faster it goes. A foot set down is
+// Each foot has a home beside the hull (in the frame of the surface stood
+// on) and stands on whatever is under it as drawn: a street, a roof, a
+// facade, the bottom of a dent; failing that a place nearer the hull, the
+// face past an edge, or a wall alongside. A standing foot stays put in the
+// world, following its surface as that sags or is bent. A gait clock lifts
+// the feet: the diagonal pairs each have a window of its cycle in the air,
+// the cycle quicker the faster it goes, a foot standing for no more than
+// STRIDE of ground (so a run bounds), and a step aims, as it swings, where
+// its home will be when it has stood half its time. A foot set down is
 // reported (onPlant: where, the surface, how hard), which is what dents the
-// buildings. The hull rides on the plane its feet make, lowered a little
-// while feet are off the ground, so it averages what it stands on. In the
-// air the legs draw up under it; jets on its back burn while it thrusts.
+// buildings. The hull leans to the plane its feet stand on and rides over
+// the ground drawn under it, down to a foot below it and never into what is
+// beneath it. In the air the legs draw up under it; jets on its back burn
+// while it thrusts.
 
 import { add, sub, scale, dot, cross, len, norm, madd, lerp, basisQuat } from "./vec.js";
 
@@ -70,6 +75,7 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     let phase = 0;           // the gait's clock, 0..1 a cycle: pair 0 lifts at 0, pair 1 at 0.5
     let nextPair = 0;        // the pair that lifts first when it sets off from standing
     let beat = 0;            // cycles counted, so a foot lifts once a window
+    let tick = 0;            // frames counted
     let rideH = 0;           // the hull's height off the controller's, from the feet, eased
     let tilt = null;         // the hull's up, eased toward the plane its feet stand on
 
@@ -80,7 +86,6 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     // side) it takes the nearest of points further in toward the hull that will.
     function under(home, up, from) {
         const base = madd(from, up, -dot(sub(from, home), up));   // under the hull, level with home
-        under.miss = [];
         for (const k of [1, 0.65, 0.35]) {
             const at = k === 1 ? home : lerp(base, home, k);
             let top = madd(at, up, 1.6);
@@ -88,7 +93,6 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             const block = dl > 1e-3 ? raycast(from, scale(d, 1 / dl), dl) : null;
             if (block) top = madd(block.point, d, -0.35 / dl);
             const hit = raycast(top, scale(up, -1), 3.6);
-            under.miss.push({ at, top, block: block?.point, blockN: block?.normal, hit: hit?.point, n: hit?.normal });
             // (On a dented building the foot stands on the face as drawn, which bends between the
             // cells' boxes the ray meets: `drawn`.)
             if (hit && dot(hit.normal, up) > 0.2) return { ...hit, point: hit.drawn ?? hit.point };
@@ -159,8 +163,11 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
         // Where a foot lifting now should come down: its home where the hull will be when it lands,
         // and on by half the ground the hull covers while it stands, so it stands centred on home.
         const landing = (L, inAir) => under(homeOf(L, inAir + stance * 0.5), U, from);
+        tick++;
 
-        legs.forEach((L) => {
+        // (A swinging foot re-aims every other frame, a standing one looks to its surface every
+        // third, the legs taking turns.)
+        legs.forEach((L, i) => {
             if (!pose.grounded && (pose.airTime ?? 1) > 0.25) {
                 // Drawn up under the hull (in a real flight: off a step it reaches down for the floor).
                 L.planted = false;
@@ -187,7 +194,7 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
                 }
                 // In the air it keeps aiming where it should land, for a turn or a change of pace
                 // begun since it lifted; late in the swing it holds where it is going.
-                if (!S.drop && S.t < 0.7) {
+                if (!S.drop && S.t < 0.7 && (tick + i) % 2 === 0) {
                     const t = landing(L, Math.max(0, left));
                     if (t) { S.to = t.point; S.n = t.normal; S.hit = t; }
                 }
@@ -206,7 +213,7 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             }
             const reach = THIGH + SHIN;
             if (L.planted && L.pos) {
-                stick(L);
+                if ((tick + i) % 3 === 0) stick(L);
                 // (Off the ground, a foot stays down only as long as its leg reaches it.)
                 if (!pose.grounded && len(sub(L.pos, L.hipNode.position)) > reach + 0.05) L.planted = false;
             }
@@ -217,7 +224,6 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             if (!target || (!pose.grounded && len(sub(target.point, L.hipNode.position)) > reach)) {
                 // Nothing in reach under it (off an edge): it hangs, reaching down.
                 L.planted = false;
-                L.miss = { from, up: U, tries: under.miss, grounded: pose.grounded, target: target?.point };
                 const hang = madd(madd(madd(centre, R, L.home[0] * 0.75), F, L.home[1] * 0.75), U, -BODY_H * 1.3);
                 L.pos = L.pos ? lerp(L.pos, hang, 1 - Math.exp(-12 * dt)) : hang;
                 L.normal = U;
@@ -266,8 +272,9 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
                         if (!L.planted || !L.pos) return;
                         L.lastWin = win;
                         const t = landing(L, remain);
-                        L.skip = !t ? 'no target' : len(sub(t.point, L.pos)) <= (speed > 0.4 ? 0.1 : 0.15) ? 'near' : null;
-                        if (!L.skip && lift(L, remain)) Object.assign(L.swing, { win: p, into0: into });
+                        if (t && len(sub(t.point, L.pos)) > (speed > 0.4 ? 0.1 : 0.15) && lift(L, remain)) {
+                            Object.assign(L.swing, { win: p, into0: into });
+                        }
                     });
                     nextPair = p ^ 1;
                 }

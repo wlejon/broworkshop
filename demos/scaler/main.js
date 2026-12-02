@@ -68,7 +68,11 @@ function raycast(o, d, max) {
         // (A standing building's cells near it are bodies too, where its cells are: the same
         // surface, which the city's hit knows how it is drawn.)
         const s = city.raycast(o, d, best ? best.distance + 0.05 : max);
-        if (s && (!best || s.distance < best.distance + 0.05)) best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, hit: s, drawn: city.drawn(s) };
+        // (Where it is drawn is worked out only when asked: the feet ask, the controller and the
+        // camera do not.)
+        if (s && (!best || s.distance < best.distance + 0.05)) {
+            best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, hit: s, get drawn() { return (this._drawn ??= city.drawn(s)); } };
+        }
     }
     return best;
 }
