@@ -94,6 +94,7 @@ const look = {
     up: [0, 1, 0],
     upW: [0, 0, 0],       // its turning rate (rad/s about an axis)
     face: [0, 0, -1],     // where the visor points (square to up)
+    faceW: 0,             // its turning rate about up (rad/s)
     squash: 0, squashV: 0,
     lean: [0, 0, 0],      // tilt toward acceleration (a vector square to up)
     lastV: [0, 0, 0],
@@ -111,18 +112,41 @@ function drawBody(dt) {
         const err = sn > 1e-6 ? scale(axis, Math.atan2(sn, d) / sn) : [0, 0, 0];
         look.upW = madd(look.upW, add(scale(err, W * W), scale(look.upW, -2 * W)), dt);
         const a = len(look.upW) * dt;
+        // (The facing turns with up, so running into a wall it comes to face up the wall.)
         if (a > 1e-7) {
             const k = scale(look.upW, Math.sin(a / 2) / len(look.upW));
-            look.up = norm(qRot([k[0], k[1], k[2], Math.cos(a / 2)], look.up));
+            const q = [k[0], k[1], k[2], Math.cos(a / 2)];
+            look.up = norm(qRot(q, look.up));
+            look.face = qRot(q, look.face);
         }
         // (Never more than a quarter turn behind.)
-        if (dot(look.up, s.up) < 0) look.up = rotateTowards(look.up, s.up, 0.5);
+        if (dot(look.up, s.up) < 0) {
+            const q = rotationBetween(look.up, rotateTowards(look.up, s.up, 0.5));
+            look.up = norm(qRot(q, look.up));
+            look.face = qRot(q, look.face);
+        }
     }
-    // Face where it goes, or where the camera looks when it stands still.
-    const vt = madd(s.v, look.up, -dot(s.v, look.up));
-    const want = len(vt) > 1 ? norm(vt) : cam.basis().fwd;
-    look.face = norm(madd(rotateTowards(look.face, want, 1 - Math.exp(-12 * dt)), look.up, 0));
-    look.face = norm(madd(look.face, look.up, -dot(look.face, look.up)));
+    // Face where it goes, or where the camera looks when it stands still (between the two by
+    // its speed), turning at no more than a deliberate rate.
+    {
+        const sq = (v) => madd(v, look.up, -dot(v, look.up));
+        const vt = sq(s.v), cf = sq(cam.basis().fwd);
+        const cdir = len(cf) > 1e-3 ? norm(cf) : look.face;
+        let vdir = len(vt) > 1e-3 ? norm(vt) : look.face;
+        // (Going back toward the camera it backs up, facing on, rather than turning about.)
+        if (dot(vdir, cdir) < -0.3) vdir = cdir;
+        const w = Math.max(0, Math.min(1, (len(vt) - 0.5) / 1.5));
+        let want = add(scale(cdir, 1 - w), scale(vdir, w));
+        want = len(want) > 1e-3 ? norm(want) : look.face;
+        // (A spring on the heading, as on up: a turn starts and ends smoothly, no faster than 7 rad/s.)
+        look.face = norm(sq(look.face));
+        const err = Math.atan2(dot(cross(look.face, want), look.up), dot(look.face, want));
+        const Wf = 12;
+        look.faceW += (Wf * Wf * err - 2 * Wf * look.faceW) * dt;
+        look.faceW = Math.max(-7, Math.min(7, look.faceW));
+        const a = look.faceW * dt;
+        look.face = norm(sq(qRot([look.up[0] * Math.sin(a / 2), look.up[1] * Math.sin(a / 2), look.up[2] * Math.sin(a / 2), Math.cos(a / 2)], look.face)));
+    }
     // Squash: a spring the landings and jumps kick.
     const k = 260, c = 18;
     look.squashV += (-k * look.squash - c * look.squashV) * dt;

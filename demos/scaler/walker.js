@@ -66,8 +66,10 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     }));
 
     let flameT = 0;          // a launch's burst, s left
-    let turn = 0;            // the pair that steps next
+    let phase = 0;           // the gait's clock, 0..1 a cycle: pair 0 lifts at 0, pair 1 at 0.5
+    let nextPair = 0;        // the pair that lifts first when it sets off from standing
     let rideH = 0;           // the hull's height off the controller's, from the feet, eased
+    let tilt = null;         // the hull's up, eased toward the plane its feet stand on
 
     // The surface under a home point in the frame of `up`, or null. Reached from the hull: with
     // something in the way (a wall, a rooftop unit's side) the foot comes down short of it, on
@@ -108,17 +110,20 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
         const U = pose.up, F = norm(madd(pose.face, U, -dot(pose.face, U))), R = cross(F, U);
         const ground = madd(pose.p, U, -pose.feetBelow);
         const vt = madd(pose.v, U, -dot(pose.v, U)), speed = len(vt);
+        // The gait: a clock whose cycle is quicker the faster it goes. Each diagonal pair is in
+        // the air for `stepDur` of it, pair 0 from 0 and pair 1 from 0.5; walking slowly the
+        // swings are shorter than half the cycle, so all four feet stand between them.
         const stepDur = Math.max(0.11, Math.min(0.3, 0.3 - speed * 0.013));
-        const reachOut = 0.5 + speed * 0.035;
-        // A foot lands as far ahead of its home as it will fall behind before it lifts again
-        // (its own swing and the other pair's): centred on home over the cycle.
-        const lead = scale(vt, stepDur * 1.5);
+        const swingFrac = Math.min(0.47, 0.4 + speed * 0.02);
+        const cycle = stepDur / swingFrac, stance = cycle - stepDur;
         const centre = madd(ground, U, BODY_H);
+        const from = madd(centre, U, 0.6);
+        const homeOf = (L, ahead) => madd(madd(madd(ground, R, L.home[0]), F, L.home[1]), vt, ahead);
+        // Where a foot lifting now should come down: its home where the hull will be when it lands,
+        // and on by half the ground the hull covers while it stands, so it stands centred on home.
+        const landing = (L, inAir) => under(homeOf(L, inAir + stance * 0.5), U, from);
 
-        const targets = [];
-        legs.forEach((L, i) => {
-            const homeAt = add(madd(madd(ground, R, L.home[0]), F, L.home[1]), lead);
-            targets[i] = null;
+        legs.forEach((L) => {
             if (!pose.grounded && (pose.airTime ?? 1) > 0.25) {
                 // Drawn up under the hull (in a real flight: off a step it reaches down for the floor).
                 L.planted = false;
@@ -130,7 +135,15 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             }
             if (L.swing) {
                 const S = L.swing;
-                S.t = Math.min(1, S.t + dt / S.dur);
+                // (A step keeps time with the clock as it speeds up or slows: a swing begun at a
+                // standstill ends when the clock says, not when the stride it began with would.)
+                S.t = Math.min(1, S.t + dt / (S.drop || S.quick ? S.dur : Math.min(S.dur, stepDur)));
+                // In the air it keeps aiming where it should land, for a turn or a change of pace
+                // begun since it lifted; late in the swing it holds where it is going.
+                if (!S.drop && S.t < 0.7) {
+                    const t = landing(L, (1 - S.t) * S.dur);
+                    if (t) { S.to = t.point; S.n = t.normal; S.hit = t; }
+                }
                 const e = S.t * S.t * (3 - 2 * S.t);
                 L.pos = madd(lerp(S.from, S.to, e), U, Math.sin(Math.PI * S.t) * S.lift);
                 L.normal = norm(lerp(L.normal, S.n, e));
@@ -144,62 +157,76 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
                 }
                 return;
             }
-            const target = under(homeAt, U, madd(centre, U, 0.6));
+            if (L.planted && L.pos) return;   // a standing foot stays where it stands; the clock lifts it
+            // Just landed (or new): straight down onto what is under it.
+            const target = under(homeOf(L, 0), U, from);
             if (!target) {
-                // Nothing in reach under it (off an edge): it lets go and hangs, reaching down.
+                // Nothing in reach under it (off an edge): it hangs, reaching down.
                 L.planted = false;
                 const hang = madd(madd(madd(centre, R, L.home[0] * 0.75), F, L.home[1] * 0.75), U, -BODY_H * 1.3);
                 L.pos = L.pos ? lerp(L.pos, hang, 1 - Math.exp(-12 * dt)) : hang;
                 L.normal = U;
                 return;
             }
-            if (!L.planted || !L.pos) {
-                // Just landed (or new): straight down onto what is under it.
-                if (target) {
-                    L.pos ??= target.point;
-                    L.swing = { from: L.pos, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 0 };   // (a landing strikes once, under its middle)
-                }
-                return;
-            }
-            targets[i] = target;
+            L.pos ??= target.point;
+            L.swing = { from: L.pos, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 0, drop: true };   // (a landing strikes once, under its middle)
         });
 
-        // The pairs take turns: one steps (both its feet) when no foot is in the air and it is its
-        // turn, or the other pair has nowhere to go. A foot past what its leg can reach (lost to a
-        // drop, a corner) is brought back at once, whatever the other feet are doing.
-        const need = [0, 0];
-        legs.forEach((L, i) => {
-            if (L.planted && targets[i]) need[PAIR[i]] = Math.max(need[PAIR[i]], len(sub(targets[i].point, L.pos)));
-        });
-        const airborne = legs.some((L) => L.swing);
-        const startStep = (L, i) => {
-            const t = targets[i], far = len(sub(t.point, L.pos));
-            L.swing = {
-                from: L.pos, to: t.point, n: t.normal, hit: t, t: 0, dur: stepDur,
-                lift: Math.min(0.9, 0.28 + far * 0.25), speed,
-            };
+        const lift = (L) => {
+            const t = landing(L, stepDur);
+            if (!t) return false;
+            const far = len(sub(t.point, L.pos));
+            L.swing = { from: L.pos, to: t.point, n: t.normal, hit: t, t: 0, dur: stepDur, lift: Math.min(0.7, 0.16 + far * 0.2), speed };
             L.planted = false;
+            return true;
         };
-        if (!airborne) {
-            const mine = turn, other = turn ^ 1;
-            const go = need[mine] > reachOut ? mine : need[other] > reachOut ? other : -1;
-            if (go >= 0) {
-                legs.forEach((L, i) => { if (PAIR[i] === go && L.planted && targets[i]) startStep(L, i); });
-                turn = go ^ 1;
+        // How far a standing foot is from where it would stand if the hull stood still here.
+        const astray = (L) => { const d = sub(L.pos, homeOf(L, 0)); return len(madd(d, U, -dot(d, U))); };
+        if (pose.grounded) {
+            const standing = legs.filter((L) => L.planted && L.pos);
+            const going = speed > 0.4 || legs.some((L) => L.swing) || standing.some((L) => astray(L) > 0.3);
+            if (going) {
+                // Each pair lifts as the clock passes its mark, each foot that is not already
+                // where it would land.
+                const was = phase;
+                phase = (phase + dt / cycle) % 1;
+                for (const p of [0, 1]) {
+                    const mark = p * 0.5;
+                    const passed = p === 0 ? phase < was : was < mark && phase >= mark;
+                    if (!passed) continue;
+                    legs.forEach((L, i) => {
+                        if (PAIR[i] !== p || !L.planted || !L.pos) return;
+                        const t = landing(L, stepDur);
+                        if (t && len(sub(t.point, L.pos)) > (speed > 0.4 ? 0.1 : 0.15)) lift(L);
+                    });
+                    nextPair = p ^ 1;
+                }
+            } else {
+                // Standing: the clock waits just short of the next pair's mark, so setting off lifts it at once.
+                phase = (nextPair * 0.5 + 0.9999) % 1;
+            }
+            // A standing foot its leg cannot reach (left behind by a drop, a corner) goes at once,
+            // the furthest first, so long as two others stand (or it is far past reaching).
+            const lost = legs.filter((L) => L.planted && L.pos)
+                .map((L) => ({ L, over: Math.max(len(sub(L.pos, L.hipNode.position)) - (THIGH + SHIN + 0.15), astray(L) - MAX_REACH) }))
+                .filter((x) => x.over > 0).sort((a, b) => b.over - a.over);
+            for (const { L, over } of lost) {
+                if (legs.filter((K) => K.planted).length <= 2 && over < 0.8) break;
+                if (lift(L)) { L.swing.dur = Math.min(stepDur, 0.14); L.swing.quick = true; }
             }
         }
-        legs.forEach((L, i) => {
-            if (L.planted && targets[i] && len(sub(L.pos, ground)) > MAX_REACH) startStep(L, i);
-        });
 
-        // The hull rides on the plane its feet make, lower while feet are up.
+        // The hull leans to the plane its feet stand on (a foot in the air by where it will land),
+        // eased, so a step does not rock it.
+        const ground4 = legs.map((L) => (L.swing ? L.swing.to : L.pos));
         let up = U;
-        if (legs.every((L) => L.pos)) {
-            let n = cross(sub(legs[0].pos, legs[3].pos), sub(legs[1].pos, legs[2].pos));
-            n = norm(n);
+        if (ground4.every(Boolean)) {
+            let n = norm(cross(sub(ground4[0], ground4[3]), sub(ground4[1], ground4[2])));
             if (dot(n, U) < 0) n = scale(n, -1);
             if (dot(n, U) > 0.6) up = norm(add(scale(U, 1.2), n));
         }
+        tilt = tilt && dot(tilt, U) > 0.5 ? norm(lerp(tilt, up, 1 - Math.exp(-10 * dt))) : up;
+        up = tilt;
         // Where the hull is is the controller's; the feet say only how high it rides (most of how far
         // their mean sits above or below the ground under it: down into a dent the drawn roof sags
         // below the box the capsule stands on; eased and kept small) and how it tilts.
@@ -258,6 +285,7 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     return {
         update,
         legs,
+        body,
         /** A launch: the jets flare. */
         burst() { flameT = 0.25; },
         /** The feet standing (each { pos, normal, hit }). */
