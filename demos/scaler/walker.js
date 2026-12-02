@@ -16,6 +16,7 @@ import { add, sub, scale, dot, cross, len, norm, madd, lerp, basisQuat } from ".
 
 const BODY_H = 1.15;          // the hull's centre above the ground it stands on
 const THIGH = 1.0, SHIN = 1.25;
+const STRIDE = 1.3;           // m: the most ground the hull covers over a standing foot
 const MAX_REACH = 2.6;        // a planted foot this far from under the hull's centre steps at once
 // Hips and the feet's homes in the hull's frame (x right, z forward), front-left first.
 const LEGS = [
@@ -68,6 +69,7 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     let flameT = 0;          // a launch's burst, s left
     let phase = 0;           // the gait's clock, 0..1 a cycle: pair 0 lifts at 0, pair 1 at 0.5
     let nextPair = 0;        // the pair that lifts first when it sets off from standing
+    let beat = 0;            // cycles counted, so a foot lifts once a window
     let rideH = 0;           // the hull's height off the controller's, from the feet, eased
     let tilt = null;         // the hull's up, eased toward the plane its feet stand on
 
@@ -145,11 +147,12 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
         const ground = madd(pose.p, U, -pose.feetBelow);
         const vt = madd(pose.v, U, -dot(pose.v, U)), speed = len(vt);
         // The gait: a clock whose cycle is quicker the faster it goes. Each diagonal pair is in
-        // the air for `stepDur` of it, pair 0 from 0 and pair 1 from 0.5; walking slowly the
-        // swings are shorter than half the cycle, so all four feet stand between them.
-        const stepDur = Math.max(0.11, Math.min(0.3, 0.3 - speed * 0.013));
-        const swingFrac = Math.min(0.47, 0.4 + speed * 0.02);
-        const cycle = stepDur / swingFrac, stance = cycle - stepDur;
+        // the air for `stepDur` of it, pair 0 from 0 and pair 1 from 0.5. Walking, the swings
+        // are shorter than half the cycle, so all four feet stand between them; running, a foot
+        // stands only while the hull covers STRIDE, and the swings overlap: it bounds.
+        const cycle = Math.max(0.3, Math.min(0.62, 0.62 - 0.028 * speed));
+        const stance = Math.min(cycle * 0.58, STRIDE / Math.max(speed, 1e-3));
+        const stepDur = cycle - stance;
         const centre = madd(ground, U, BODY_H);
         const from = madd(centre, U, 0.6);
         const homeOf = (L, ahead) => madd(madd(madd(ground, R, L.home[0]), F, L.home[1]), vt, ahead);
@@ -169,13 +172,23 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             }
             if (L.swing) {
                 const S = L.swing;
-                // (A step keeps time with the clock as it speeds up or slows: a swing begun at a
-                // standstill ends when the clock says, not when the stride it began with would.)
-                S.t = Math.min(1, S.t + dt / (S.drop || S.quick ? S.dur : Math.min(S.dur, stepDur)));
+                // A step of the gait goes by the clock: it is down when its pair's window ends, as
+                // the clock speeds up or slows. (A landing, or a step out of turn, goes by time.)
+                const sw = stepDur / cycle;
+                let left;
+                if (S.win != null) {
+                    const into = (phase - S.win * 0.5 + 1) % 1;
+                    const t = into < S.into0 - 1e-6 ? 1 : (into - S.into0) / Math.max(1e-3, sw - S.into0);
+                    S.t = Math.min(1, Math.max(S.t, t));
+                    left = (sw - into) * cycle;
+                } else {
+                    S.t = Math.min(1, S.t + dt / S.dur);
+                    left = (1 - S.t) * S.dur;
+                }
                 // In the air it keeps aiming where it should land, for a turn or a change of pace
                 // begun since it lifted; late in the swing it holds where it is going.
                 if (!S.drop && S.t < 0.7) {
-                    const t = landing(L, (1 - S.t) * S.dur);
+                    const t = landing(L, Math.max(0, left));
                     if (t) { S.to = t.point; S.n = t.normal; S.hit = t; }
                 }
                 const e = S.t * S.t * (3 - 2 * S.t);
@@ -214,32 +227,47 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             L.swing = { from: L.pos, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 0, drop: true };   // (a landing strikes once, under its middle)
         });
 
-        const lift = (L) => {
-            const t = landing(L, stepDur);
+        const lift = (L, dur = stepDur) => {
+            const t = landing(L, dur);
             if (!t) return false;
             const far = len(sub(t.point, L.pos));
-            L.swing = { from: L.pos, to: t.point, n: t.normal, hit: t, t: 0, dur: stepDur, lift: Math.min(0.7, 0.16 + far * 0.2), speed };
+            L.swing = { from: L.pos, to: t.point, n: t.normal, hit: t, t: 0, dur, lift: Math.min(0.7, 0.16 + far * 0.2), speed };
             L.planted = false;
             return true;
         };
         // How far a standing foot is from where it would stand if the hull stood still here.
         const astray = (L) => { const d = sub(L.pos, homeOf(L, 0)); return len(madd(d, U, -dot(d, U))); };
-        if (pose.grounded) {
+        // (The gait runs on through a hop off a kerb or a block: only a real flight draws the legs up.)
+        if (pose.grounded || (pose.airTime ?? 1) <= 0.25) {
             const standing = legs.filter((L) => L.planted && L.pos);
             const going = speed > 0.4 || legs.some((L) => L.swing) || standing.some((L) => astray(L) > 0.3);
             if (going) {
-                // Each pair lifts as the clock passes its mark, each foot that is not already
-                // where it would land.
-                const was = phase;
-                phase = (phase + dt / cycle) % 1;
+                // Each pair's feet are in the air through its window of the cycle (from its mark,
+                // `stepDur` long). A foot lifts early in its window, once a window, unless it is
+                // already where it would land; one that could not lift right at the mark (it was
+                // still coming down) lifts late with a quicker step, so the pairs keep together.
+                phase += dt / cycle;
+                if (phase >= 1) { phase -= 1; beat++; }
+                const sw = stepDur / cycle;
                 for (const p of [0, 1]) {
-                    const mark = p * 0.5;
-                    const passed = p === 0 ? phase < was : was < mark && phase >= mark;
-                    if (!passed) continue;
+                    const into = (phase - p * 0.5 + 1) % 1;
+                    if (into > sw * 0.6) continue;
+                    const win = beat * 2 + p;
+                    const remain = Math.max(0.08, (sw - into) * cycle);
                     legs.forEach((L, i) => {
-                        if (PAIR[i] !== p || !L.planted || !L.pos) return;
-                        const t = landing(L, stepDur);
-                        if (t && len(sub(t.point, L.pos)) > (speed > 0.4 ? 0.1 : 0.15)) lift(L);
+                        if (PAIR[i] !== p || L.lastWin === win) return;
+                        if (L.swing && L.swing.quick) {
+                            // (A foot already stepping out of turn takes this as its step, going on
+                            // from where it is in the air to come down with its partner.)
+                            Object.assign(L.swing, { from: L.pos.slice(), t: 0, quick: false, win: p, into0: into, lift: 0.15 });
+                            L.lastWin = win;
+                            return;
+                        }
+                        if (!L.planted || !L.pos) return;
+                        L.lastWin = win;
+                        const t = landing(L, remain);
+                        L.skip = !t ? 'no target' : len(sub(t.point, L.pos)) <= (speed > 0.4 ? 0.1 : 0.15) ? 'near' : null;
+                        if (!L.skip && lift(L, remain)) Object.assign(L.swing, { win: p, into0: into });
                     });
                     nextPair = p ^ 1;
                 }
@@ -294,7 +322,9 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
                 const need = down - Math.sqrt(reach * reach - side * side);
                 if (need > 0) want -= Math.min(need, below);
             }
-            want = Math.max(-3, want);
+            // ... but never into what is under it (on a post or a narrow block, its feet down
+            // either side): its belly clears the surface straight below.
+            want = Math.max(-3, want, drop - (BODY_H - 0.5));
         }
         rideH += (want - rideH) * (1 - Math.exp(-12 * dt));
         const sinking = legs.filter((L) => L.swing).length * 0.03 + Math.max(-0.25, Math.min(0.25, pose.squash)) * 0.5;
