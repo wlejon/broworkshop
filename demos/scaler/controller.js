@@ -62,6 +62,7 @@ export const TUNING = {
     turnRate: 14,         // 1/s: how fast up turns to a new surface
     rightRate: 3.5,       // 1/s: how fast it rights itself in the air
     snap: 0.6,            // m: how far down it follows the ground (steps, slopes)
+    impactMin: 3,         // m/s: met faster than this, what it meets is struck (an 'impact' event)
     standable: 0.62,      // cos of the steepest slope stood on without grip
     mass: 12000,          // kg: what its weight presses into what it stands on
 };
@@ -205,6 +206,26 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         s.ground = null;
         s.sliding = false;
         s.events.push({ type: haul ? 'mantle' : 'step', point: l.to.slice(), rise: l.rise, normal: l.n.slice() });
+    }
+
+    // Over rough ground that holds it in a crease no one face of which is a ledge (a crumpled
+    // facade's or roof's cells' boxes pushed in by different depths): the capsule itself lifted
+    // a step along the surface `up`, carried on along `wd`, and set down where it stands.
+    // (Set down a little further on each time, until where it comes down is something to stand on
+    // rather than another edge.)
+    function stepOver(wd, up) {
+        const cap = capsule(up);
+        const lift = world.moveCapsule(s.p, cap, scale(up, T.stepReach), null, mask);
+        for (const on of [T.radius + 0.4, T.radius + 1.1, T.radius + 1.9]) {
+            const fwd = world.moveCapsule(lift.position, cap, scale(wd, on), null, mask);
+            if (dot(sub(fwd.position, lift.position), wd) < 0.25) return null;
+            const down = world.moveCapsule(fwd.position, cap, scale(up, -(T.stepReach + 0.4)), null, mask);
+            let best = null;
+            for (const pl of down.planes) if (dot(pl.normal, up) > 0.5 && (!best || dot(pl.normal, up) > dot(best.normal, up))) best = pl;
+            if (best) return { to: down.position, rise: Math.max(0, dot(sub(down.position, s.p), up)), n: best.normal, up: up.slice() };
+            if (dot(sub(fwd.position, lift.position), wd) < on - 0.05) return null;
+        }
+        return null;
     }
 
     // Up first (most of the way), then over: an ease that looks like stepping or hauling.
@@ -372,11 +393,20 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         }
 
         // Move.
-        const before = s.v.slice();
+        const before = s.v.slice(), start = s.p.slice();
         const r = world.moveCapsule(s.p, capsule(), scale(s.v, dt), s.v, mask);
         s.p = r.position;
         s.planes = r.planes;
         s.v = r.velocity;
+        // What it meets hard from the air (a wall flown into, the ground fallen onto; with grip or
+        // without, landed on or not): an impact, at the speed it went into it. (What it brushes
+        // walking, held to the ground, is not.)
+        let hard = null;
+        if (!s.ground) for (const pl of r.planes) {
+            const into = -dot(before, pl.normal);
+            if (into > T.impactMin && (!hard || into > hard.speed)) hard = { type: 'impact', point: pl.point.slice(), normal: pl.normal.slice(), speed: into, body: pl.body };
+        }
+        if (hard) s.events.push(hard);
         // On the ground, what it touches that is part of the surface it stands on (a bump, a
         // rim, a facet of a dent, a lump of debris it rides over) takes none of its speed along
         // it: only what stands across its way (a wall) does.
@@ -464,6 +494,21 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
                         }
                     }
                 }
+                // Held where it pushes on along the ground (a crease of a crumpled surface): stepped over.
+                if (s.ground && wishDir && s.jumpLock <= 0) {
+                    const up = s.support ?? s.ground;
+                    // (Held: something not of the ground stands across the way it wishes to go, and
+                    // it makes little way that way.)
+                    const w = madd(wishDir, up, -dot(wishDir, up));
+                    if (len(w) > 0.3) {
+                        const wd = norm(w);
+                        const across = r.planes.some((pl) => dot(pl.normal, s.ground) < 0.5 && -dot(wd, pl.normal) > 0.3);
+                        if (across && dot(sub(r.position, start), wd) < 0.15 * T.walk * dt) {
+                            const l = stepOver(wd, up);
+                            if (l) { startMantle(l, wd, false); return s; }
+                        }
+                    }
+                }
             }
         } else if (s.jumpLock <= 0) {
             // In the air: land on what it meets that it can stand on, facing it.
@@ -500,6 +545,6 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         feet,
         /** The events since the last take. */
         take() { const e = s.events; s.events = []; return e; },
-        teleport(p) { s.p = p.slice(); s.v = [0, 0, 0]; s.ground = null; s.up = [0, 1, 0]; },
+        teleport(p) { s.p = p.slice(); s.v = [0, 0, 0]; s.ground = null; s.support = null; s.up = [0, 1, 0]; s.mantle = null; },
     };
 }

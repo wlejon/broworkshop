@@ -3,15 +3,17 @@
 // what is about its height, thrust where it looks, and with grip (G) every
 // taller surface is ground: up a wall, over a roof's edge and down the
 // facade), drawn as a four-legged walker (walker.js) whose feet find
-// whatever it stands on. Its weight bears on the roofs through its feet, and
-// its footfalls and landings dent what it walks on (the buildings are
-// bro.dynamics structures).
+// whatever it stands on. Its weight bears on the roofs through its feet, its
+// footfalls dent what it walks on, and what it flies into or comes down on
+// hard is struck by the whole machine: a building dents (the buildings are
+// bro.dynamics structures), the street craters (ground.js).
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { createCity, SCALE } from "./city.js";
 import { createController } from "./controller.js";
 import { createChaseCamera } from "./camera.js";
 import { createWalker } from "./walker.js";
+import { createGround } from "./ground.js";
 import { add, sub, scale, madd, dot, cross, len, norm, lerp, basisQuat, rotationBetween, rotateTowards, qRot } from "./vec.js";
 
 const ENV = 1, CLIMBER = 2;
@@ -30,8 +32,7 @@ scene.setSSAO({ enabled: true, radius: 0.6, intensity: 1, bias: 0.02 });
 scene.setBloom({ threshold: 1.35, intensity: 0.3, radius: 0.5, iterations: 4 });
 
 const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0] });
-world.addBox({ position: [0, -1, 0], half: [600, 1, 600], mass: 0, friction: 0.9, layers: ENV });
-scene.createMesh({ mesh: Mesh.plane(600, 600, 8, 8), color: [0.075, 0.08, 0.088], roughness: 0.92, castsShadow: false, receivesShadow: true });
+const ground = createGround(scene, world, { layers: ENV });
 
 // Things in the street to vault, jump between and stand on: crates, a barrier, a container.
 const PROPS = [
@@ -222,20 +223,17 @@ function onPlant(foot, speed) {
     if (city.strike(foot.hit.hit, foot.pos, into, T.mass * 0.5, 0.6) > 0) dents++;
 }
 
-// A landing: the whole machine at once, under its middle.
-function under(dist = 1.0) {
-    const s = ctl.state, n = s.ground ?? s.up;
-    return city ? city.raycast(s.p, scale(n, -1), ctl.halfSeg() + T.radius + dist) : null;
-}
-
 function onEvent(e) {
     if (e.type === 'land') {
         look.squashV -= Math.min(9, 1.2 + e.speed * 0.55);
         cam.settle();
-        const hit = under();
-        // (Only a real fall: a settle onto what it stood on is not an impact.)
-        if (hit && e.speed > 3) {
+    } else if (e.type === 'impact') {
+        // The whole machine at once, where it met it: a building's cells dented, the street cratered.
+        const hit = city && city.raycast(madd(e.point, e.normal, 0.6), scale(e.normal, -1), 1.2);
+        if (hit) {
             if (city.strike(hit, hit.point, scale(e.normal, -e.speed), T.mass, 1.4) > 0) dents++;
+        } else if (e.normal[1] > 0.6 && Math.abs(e.point[1] - ground.heightAt(e.point[0], e.point[2])) < 0.3) {
+            if (ground.crater(e.point, e.speed, T.mass) > 0) { dents++; cam.settle(); }
         }
     } else if (e.type === 'jump') {
         look.squashV += e.normal ? 5 : 2;
@@ -305,7 +303,7 @@ requestAnimationFrame(frame);
 
 // What a test drives and reads.
 window.scaler = {
-    ctl, cam, world, raycast, drive, look, walker, SCALE,
+    ctl, cam, world, raycast, drive, look, walker, ground, SCALE,
     viewOverride: null,   // (scene, look) => sets the camera instead of the chase camera: a test's fixed view
     get city() { return city; },
     ready: cityReady,
