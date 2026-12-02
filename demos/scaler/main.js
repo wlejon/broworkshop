@@ -185,13 +185,18 @@ window.addEventListener('keydown', (e) => {
     if (k === ' ' && !keys.has(' ')) jumpQueued = true;
     if (k === 'g' && !keys.has('g')) ctl.state.grip = !ctl.state.grip;
     if (k === 'r' && !keys.has('r')) respawn();
+    if (k === 'f' && !keys.has('f')) bash();
     if (k === 'v' && !keys.has('v')) { body.visible = !body.visible; walker.setVisible(!body.visible); }
     if (k === '[') T.mass = Math.max(1000, T.mass / 1.5);
     if (k === ']') T.mass = Math.min(60000, T.mass * 1.5);
     keys.add(k);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-canvas.addEventListener('mousedown', () => { if (canvas.requestPointerLock && document.pointerLockElement !== canvas) canvas.requestPointerLock(); });
+canvas.addEventListener('mousedown', (e) => {
+    if (e.button === 2) { bash(); return; }
+    if (canvas.requestPointerLock && document.pointerLockElement !== canvas) canvas.requestPointerLock();
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousemove', (e) => {
     if (document.pointerLockElement === canvas || (e.buttons & 1)) cam.look(e.movementX || 0, e.movementY || 0);
 });
@@ -221,6 +226,25 @@ function onPlant(foot, speed) {
     if (speed < 1.5 || !foot.hit || !(foot.hit.g >= 0) || !city) return;
     const into = scale(foot.normal, -(1.5 + speed * 0.25));
     if (city.strike(foot.hit.hit, foot.pos, into, T.mass * 0.5, 0.6) > 0) dents++;
+}
+
+// A ram: the machine drives into what is in front of it where you look, its thrusters behind it,
+// held to its own breadth, so what that cannot dent it tears through (a way out of a building it
+// has got into, or a way in). Nothing in reach: a lunge.
+const BASH = { reach: 3.5, speed: 60, size: 2.0, widest: 8, lunge: 7, wait: 0.6 };
+let bashAt = -1;
+function bash() {
+    if (time - bashAt < BASH.wait) return;
+    bashAt = time;
+    const s = ctl.state, dir = norm(cam.aim());
+    const hit = city && city.raycast(s.p, dir, BASH.reach);
+    s.v = madd(s.v, dir, BASH.lunge);
+    look.squashV += 4;
+    walker.burst();
+    if (!hit) return;
+    // (Its weight or the 12 t it was built at, whichever is more: a light machine rams as hard.)
+    if (city.strike(hit, hit.point, scale(dir, BASH.speed), Math.max(T.mass, 12000), BASH.size, BASH.widest) > 0) dents++;
+    cam.settle();
 }
 
 function onEvent(e) {
@@ -308,6 +332,7 @@ window.scaler = {
     get city() { return city; },
     ready: cityReady,
     jump() { jumpQueued = true; },
+    bash() { bash(); },
     respawn,
     get dents() { return dents; },
 };

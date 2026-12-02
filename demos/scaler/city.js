@@ -98,8 +98,8 @@ export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } 
         drawn: (hit) => destruction.drawn(hit),
         /** The building a ray hit bears `force` (N) at `point` for `dt`. */
         press: (hit, p, f, dt) => destruction.press(hit.g, p, f, dt),
-        /** The building a ray hit is struck at `point`: the dent's depth. */
-        strike: (hit, p, v, m, size) => destruction.strike(hit.g, p, v, m, size),
+        /** The building a ray hit is struck at `point` (held to `widest` m across): the dent's depth. */
+        strike: (hit, p, v, m, size, widest) => destruction.strike(hit.g, p, v, m, size, widest),
         afterStep() { destruction.afterStep(); },
         update(dt) { destruction.update(dt); },
         get stats() { return destruction.stats; },
