@@ -101,7 +101,8 @@ const UNITS = [
             launch: 7.5, airBurst: 6, thrust: 20, stepReach: 0.55, footprint: 0.35, snap: 0.3,
             slideBoost: 2, slideMin: 4.5, slideStop: 1.8, mass: 160,
         },
-        ram: { reach: 1.2, speed: 12, mass: 0, size: 0.4, widest: 1, lunge: 3.5 },
+        // (A breaching blow: a window's cell broken out, no more.)
+        ram: { reach: 1.4, speed: 60, mass: 1000, size: 0.4, widest: 1, lunge: 3.5 },
         draw: (u) => createBiped(scene, { raycast, onPlant: (f, sp) => onPlant(u, f, sp), height: 1.0, name: 'scout' }),
     },
 ];
@@ -279,15 +280,23 @@ function onPlant(u, foot, speed) {
     if (city.strike(foot.hit.hit, foot.pos, into, u.T.mass * 0.5, 0.6 * u.spec.size) > 0) dents++;
 }
 
-// A ram: the machine drives into what is in front of it where you look, its thrusters behind it,
-// held to its own breadth, so what that cannot dent it tears through (a way out of a building it
-// has got into, or a way in). Nothing in reach: a lunge.
+// A ram: the machine drives into what is in front of it, its thrusters behind it, held to its own
+// breadth, so what that cannot dent it tears through (a way out of a building it has got into, or
+// a way in; the scout breaks out a window). Where you look; nothing there in reach, the wall it
+// is on (climbing, the camera looks anywhere); else straight ahead. Nothing in reach: a lunge.
 let bashAt = -1;
 function bash() {
     if (time - bashAt < 0.6) return;
     bashAt = time;
-    const u = cur(), R = u.spec.ram, s = u.ctl.state, dir = norm(cam.aim());
-    const hit = city && city.raycast(s.p, dir, R.reach);
+    const u = cur(), R = u.spec.ram, s = u.ctl.state;
+    const ways = [norm(cam.aim())];
+    if (s.ground && dot(s.ground, [0, 1, 0]) < u.T.standable) ways.push(scale(s.ground, -1));
+    ways.push(norm(madd(u.look.face, u.look.up, -dot(u.look.face, u.look.up))));
+    let dir = ways[0], hit = null;
+    for (const way of city ? ways : []) {
+        hit = city.raycast(s.p, way, R.reach);
+        if (hit) { dir = way; break; }
+    }
     s.v = madd(s.v, dir, R.lunge);
     u.look.squashV += 4;
     u.drawn.burst();
