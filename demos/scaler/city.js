@@ -75,7 +75,7 @@ function scaleMasses(masses, k) {
 
 /**
  * The city in `scene` and `world` (its structures on `layers`). Resolves to
- * { masses, lots, raycast(o, d, max), press(hit, p, f, dt), strike(hit, p, v, m, size),
+ * { masses, lots, raycast(o, d, max), press(hit, p, f, dt), strike(hit, p, v, m, size), breakPane(hit),
  *   afterStep(), update(dt), stats, destroy() } once its shaders are built.
  */
 export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } = {}) {
@@ -100,6 +100,8 @@ export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } 
         press: (hit, p, f, dt) => destruction.press(hit.g, p, f, dt),
         /** The building a ray hit is struck at `point` (held to `widest` m across): the dent's depth. */
         strike: (hit, p, v, m, size, widest) => destruction.strike(hit.g, p, v, m, size, widest),
+        /** The pane of glass a ray hit (within `slack` m of it), broken out of its wall: its box, or null. */
+        breakPane: (hit, slack) => destruction.breakPane(hit.g, hit.cell, hit.point, slack),
         afterStep() { destruction.afterStep(); },
         update(dt) { destruction.update(dt); },
         get stats() { return destruction.stats; },

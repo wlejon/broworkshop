@@ -565,6 +565,11 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         feet,
         /** The events since the last take. */
         take() { const e = s.events; s.events = []; return e; },
+        /** Thrown off what it is on at `v`, taking hold of nothing for `lock` s (through a window it broke). */
+        fling(v, lock = 0.3) {
+            s.v = v.slice(); s.ground = null; s.support = null; s.sliding = false; s.coyote = 0; s.mantle = null;
+            s.jumpLock = Math.max(s.jumpLock, lock);
+        },
         teleport(p) { s.p = p.slice(); s.v = [0, 0, 0]; s.ground = null; s.support = null; s.up = [0, 1, 0]; s.mantle = null; },
     };
 }

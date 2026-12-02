@@ -101,8 +101,8 @@ const UNITS = [
             launch: 7.5, airBurst: 6, thrust: 20, stepReach: 0.55, footprint: 0.35, snap: 0.3,
             slideBoost: 2, slideMin: 4.5, slideStop: 1.8, mass: 160,
         },
-        // (A breaching blow: a window's cell broken out, no more.)
-        ram: { reach: 1.4, speed: 60, mass: 1000, size: 0.4, widest: 1, lunge: 3.5 },
+        // (It breaks glass: the pane it hits, or one within half a metre, and nothing else.)
+        ram: { reach: 1.4, glass: 0.5, lunge: 3.5 },
         draw: (u) => createBiped(scene, { raycast, onPlant: (f, sp) => onPlant(u, f, sp), height: 1.0, name: 'scout' }),
     },
 ];
@@ -269,7 +269,7 @@ function readInput() {
 }
 
 // --- weight on the buildings, through its feet ---------------------------------------------
-let dents = 0;
+let dents = 0, panes = 0;
 
 // A foot set down while it goes (speed: the machine's): it strikes what it lands on, harder the
 // faster it goes (a building's; the street and the props take it). Feet shuffled standing still
@@ -280,10 +280,11 @@ function onPlant(u, foot, speed) {
     if (city.strike(foot.hit.hit, foot.pos, into, u.T.mass * 0.5, 0.6 * u.spec.size) > 0) dents++;
 }
 
-// A ram: the machine drives into what is in front of it, its thrusters behind it, held to its own
-// breadth, so what that cannot dent it tears through (a way out of a building it has got into, or
-// a way in; the scout breaks out a window). Where you look; nothing there in reach, the wall it
-// is on (climbing, the camera looks anywhere); else straight ahead. Nothing in reach: a lunge.
+// A ram: the machine drives into what is in front of it, its thrusters behind it. The walker's is
+// held to its own breadth, so what that cannot dent it tears through (a way out of a building it
+// has got into, or a way in). The scout's breaks the pane of glass it meets and leaves the wall
+// whole. Where you look; nothing there in reach, the wall it is on (climbing, the camera looks
+// anywhere); else straight ahead. Nothing in reach: a lunge.
 let bashAt = -1;
 function bash() {
     if (time - bashAt < 0.6) return;
@@ -301,9 +302,42 @@ function bash() {
     u.look.squashV += 4;
     u.drawn.burst();
     if (!hit) return;
-    // (Its weight or the mass it rams with, whichever is more: a lightened walker rams as hard.)
-    if (city.strike(hit, hit.point, scale(dir, R.speed), Math.max(u.T.mass, R.mass), R.size, R.widest) > 0) dents++;
+    if (R.glass != null) {
+        const pane = city.breakPane(hit, R.glass);
+        if (pane) {
+            panes++;
+            // Through it: across the face to before its middle (high enough over the sill for
+            // the body), then in, a metre past it (breachStep).
+            const mid = [pane.at[0], Math.max(pane.at[1], pane.sill + 0.6 * u.T.height), pane.at[2]];
+            u.breach = { front: madd(mid, pane.inward, -(u.T.radius + 0.3)), inside: madd(mid, pane.inward, 1.0), until: time + 0.35 };
+            breachStep(u);
+        }
+    } else if (city.strike(hit, hit.point, scale(dir, R.speed), Math.max(u.T.mass, R.mass), R.size, R.widest) > 0) {
+        // (Its weight or the mass it rams with, whichever is more: a lightened walker rams as hard.)
+        dents++;
+    }
     cam.settle();
+}
+
+// Thrown to `to` in `t` s (up against the fall on the way), no faster than 10 m/s.
+function flingTo(u, to, t) {
+    const s = u.ctl.state, v = scale(sub(to, s.p), 1 / t);
+    v[1] += 0.5 * 9.81 * t;
+    u.ctl.fling(len(v) > 10 ? scale(v, 10 / len(v)) : v, t + 0.1);
+}
+
+// A scout going in through the pane it broke: steered across the face to before the pane, and
+// once there (or out of time) thrown in through it.
+function breachStep(u) {
+    const B = u.breach, s = u.ctl.state;
+    if (!B) return;
+    const off = sub(B.front, s.p);
+    if (len(off) > 0.12 && time < B.until) {
+        flingTo(u, B.front, Math.max(0.08, Math.min(0.2, B.until - time)));
+        return;
+    }
+    flingTo(u, B.inside, 0.3);
+    u.breach = null;
 }
 
 function onEvent(u, e) {
@@ -365,6 +399,7 @@ function tick(dt) {
         const wish = add(scale(b.fwd, input.forward), scale(b.right, input.right));
         for (const u of units) {
             const driven = u === cur();
+            breachStep(u);
             u.ctl.step(STEP, driven
                 ? { wish, sprint: input.sprint, crouch: input.crouch, jump: jumpQueued, jumpHeld: input.jumpHeld, aim: cam.aim() }
                 : { ...IDLE, aim: u.aim });
@@ -383,7 +418,7 @@ function tick(dt) {
     const fuel = '█'.repeat(Math.round(s.fuel * 10)).padEnd(10, '·');
     const mass = T.mass >= 1000 ? `${(T.mass / 1000).toFixed(1)} t` : `${Math.round(T.mass)} kg`;
     hud.textContent = `${u.spec.name}  ${hv.toFixed(1)} m/s  ${s.sliding ? 'sliding' : s.ground ? (dot(s.ground, [0, 1, 0]) > T.standable ? 'ground' : 'wall') : 'air'}  ` +
-        `fuel ${fuel}  grip ${s.grip ? 'on' : 'off'}  ${mass}  dents ${dents}` + (city ? '' : '  (building the city...)');
+        `fuel ${fuel}  grip ${s.grip ? 'on' : 'off'}  ${mass}  dents ${dents}` + (panes ? `  panes ${panes}` : '') + (city ? '' : '  (building the city...)');
 }
 
 function frame(now) {
@@ -409,4 +444,5 @@ window.scaler = {
     switchTo,
     respawn,
     get dents() { return dents; },
+    get panes() { return panes; },
 };

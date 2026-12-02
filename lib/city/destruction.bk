@@ -41,6 +41,11 @@ struct Params {
 // reach), (way in, depth); and per mass, where its building's are (first, count).
 @binding(4, 18) var dents: read_buffer<vec4<f32>>;
 @binding(4, 19) var dent_head: read_buffer<vec4<f32>>;
+// The panes of glass broken out of the walls (the sim's breakPane), 2 x vec4 each: (centre
+// in its mass's frame, the mass), (half, 0); and per mass, where its building's are (first,
+// count). A wall is not drawn in them.
+@binding(4, 20) var panes: read_buffer<vec4<f32>>;
+@binding(4, 21) var pane_head: read_buffer<vec4<f32>>;
 
 const KIND_FOUNDATION: i32 = 0;
 const KIND_SLAB: i32 = 1;
@@ -135,6 +140,20 @@ fn roof_normal(n: vec3<f32>, end: bool, zc: f32, r1: vec4<f32>, r3: vec4<f32>) -
 struct Bent {
     d: vec3<f32>,
     bend: vec3<f32>,
+}
+
+// Whether `lp` (in mass mi's frame) is in a pane broken out of its wall.
+fn in_pane(lp: vec3<f32>, mi: i32) -> bool {
+    let head = pane_head[mi];
+    let first = (head.x + 0.5) as i32;
+    let count = (head.y + 0.5) as i32;
+    for (var i = 0; i < count; i += 1) {
+        let a = panes[(first + i) * 2];
+        if ((a.w + 0.5) as i32 != mi) { continue; }
+        let d = abs(lp - a.xyz) - panes[(first + i) * 2 + 1].xyz;
+        if (max(d.x, max(d.y, d.z)) < 0.0) { return true; }
+    }
+    return false;
 }
 
 fn dented(x: vec3<f32>, n: vec3<f32>, mi: i32) -> Bent {
@@ -290,6 +309,11 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let style = (v.v2.w + 0.5) as i32;
     let hue = v.v3.w;
     let id = v.vi.x as f32;
+    // A pane broken out: the wall is not there.
+    if (kind == KIND_WALL && pane_head[mi].y > 0.5 && in_pane(lp, mi)) {
+        s.alpha = 0.0;
+        return s;
+    }
     let c = cos(yaw);
     let sn = sin(yaw);
     let X = qrot(q, vec3<f32>(c, 0.0, -sn));
