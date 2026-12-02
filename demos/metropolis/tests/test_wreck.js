@@ -10,7 +10,7 @@
 //   bro-headless demos/metropolis demos/metropolis/tests/test_wreck.js [-- --only NAME]
 
 import { waitFor } from "/lib/kit/test.js";
-import { buildingDesc, KIND } from "/lib/city/structure.js";
+import { buildingDesc, KIND, MEMBER_FLOATS } from "/lib/city/structure.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
 import { wreckSites, STRIKERS as SHOTS } from "/app/tests/wreck_sites.js";
 
@@ -50,9 +50,9 @@ function run(bname, c) {
     });
     // (--crushK K, --sigmaK K: what each member holds, overridden, to see what gives.)
     const flag = (f, d) => argv.includes(f) ? +argv[argv.indexOf(f) + 1] : d;
-    for (const mm of desc.members) {
-        mm.crush *= flag('--crushK', 1);
-        mm.sigma *= flag('--sigmaK', 1);
+    for (let i = 0; i < desc.members.length; i += MEMBER_FLOATS) {
+        desc.members[i + 9] *= flag('--crushK', 1);
+        desc.members[i + 8] *= flag('--sigmaK', 1);
     }
     const st = world.addStructure({ ...desc, chunk: 3, maxPieces: flag('--maxPieces', 180), safety: flag('--safety', 2) });
     const cells = st.cells, n = cells.length / 12;
