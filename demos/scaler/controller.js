@@ -34,6 +34,7 @@ export const TUNING = {
     walk: 8,              // m/s
     sprint: 13,
     crouchWalk: 4,
+    climb: null,          // m/s on a wall or a ceiling (sprinting 1.6 times it); null: as on a floor
     accel: 14,            // 1/s: how fast ground speed closes on the wanted speed
     brake: 11,            // 1/s: and on standing still
     gravity: 24,          // m/s²
@@ -65,6 +66,7 @@ export const TUNING = {
     impactMin: 3,         // m/s: met faster than this, what it meets is struck (an 'impact' event)
     standable: 0.62,      // cos of the steepest slope stood on without grip
     mass: 12000,          // kg: what its weight presses into what it stands on
+    size: 1,              // the scale of the lengths it looks about with (ledges, walls, edges): 1 at this build
 };
 
 const WORLD_UP = [0, 1, 0];
@@ -118,7 +120,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
     function floorNearUp() {
         if (floorNearAt !== s.p) {
             floorNearAt = s.p;
-            const probe = world.moveCapsule(s.p, capsule(), scale(s.up, -(T.stepReach + 0.3)), null, mask);
+            const probe = world.moveCapsule(s.p, capsule(), scale(s.up, -(T.stepReach + 0.3 * T.size)), null, mask);
             floorNear = probe.planes.some((pl) => dot(pl.normal, s.up) > 0.75);
         }
         return floorNear;
@@ -178,12 +180,12 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         const t = madd(n, up, -dot(n, up));
         if (len(t) < 0.3) return null;
         const into = scale(norm(t), -1);
-        const above = madd(foot, up, reach + 0.3);
+        const z = T.size, above = madd(foot, up, reach + 0.3 * z);
         // Nothing in the way above the ledge's near side ...
         const toFace = Math.max(0, dot(sub(at, foot), into));
-        if (raycast(above, into, toFace + 0.35)) return null;
+        if (raycast(above, into, toFace + 0.35 * z)) return null;
         // ... and its top just past the face it touched (a thin wall's too).
-        const hit = raycast(madd(above, into, toFace + 0.3), scale(up, -1), reach + 0.3 - 0.15);
+        const hit = raycast(madd(above, into, toFace + 0.3 * z), scale(up, -1), reach + 0.15 * z);
         if (!hit || dot(hit.normal, up) < T.standable) return null;
         const rise = dot(sub(hit.point, foot), up);
         if (rise < 0.1) return null;
@@ -216,10 +218,11 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
     function stepOver(wd, up) {
         const cap = capsule(up);
         const lift = world.moveCapsule(s.p, cap, scale(up, T.stepReach), null, mask);
-        for (const on of [T.radius + 0.4, T.radius + 1.1, T.radius + 1.9]) {
+        const z = T.size;
+        for (const on of [T.radius + 0.4 * z, T.radius + 1.1 * z, T.radius + 1.9 * z]) {
             const fwd = world.moveCapsule(lift.position, cap, scale(wd, on), null, mask);
-            if (dot(sub(fwd.position, lift.position), wd) < 0.25) return null;
-            const down = world.moveCapsule(fwd.position, cap, scale(up, -(T.stepReach + 0.4)), null, mask);
+            if (dot(sub(fwd.position, lift.position), wd) < 0.25 * z) return null;
+            const down = world.moveCapsule(fwd.position, cap, scale(up, -(T.stepReach + 0.4 * z)), null, mask);
             let best = null;
             for (const pl of down.planes) if (dot(pl.normal, up) > 0.5 && (!best || dot(pl.normal, up) > dot(best.normal, up))) best = pl;
             if (best) return { to: down.position, rise: Math.max(0, dot(sub(down.position, s.p), up)), n: best.normal, up: up.slice() };
@@ -251,7 +254,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
     // turning to it); the frame itself where the sample says nothing sure.
     function supportPlane(frame) {
         if (!raycast) return frame;
-        const contact = frame, up = frame, reach = halfSeg() + T.radius + 1.2;
+        const contact = frame, up = frame, reach = halfSeg() + T.radius + 1.2 * T.size;
         const ref = Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
         const a = norm(madd(ref, up, -dot(ref, up)));
         const b = cross(up, a);
@@ -264,7 +267,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             // A drop or a step beyond its edge is not the ground it stands on: counted as level there.
             if (p) {
                 const off = dot(sub(p, mid.point), up);
-                if (Math.abs(off) > 0.5) p = madd(p, up, -off);
+                if (Math.abs(off) > 0.5 * T.size) p = madd(p, up, -off);
             } else {
                 p = madd(madd(mid.point, a, u * T.footprint), b, v * T.footprint);
             }
@@ -284,14 +287,14 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         if (!raycast) return true;
         const n = pl.normal, t = madd(s.up, n, -dot(s.up, n));
         if (len(t) < 0.3) return true;
-        const o = madd(madd(pl.point, norm(t), T.stepReach), n, 0.6);
-        return !!raycast(o, scale(n, -1), 1.2);
+        const o = madd(madd(pl.point, norm(t), T.stepReach), n, 0.6 * T.size);
+        return !!raycast(o, scale(n, -1), 1.2 * T.size);
     }
 
     // A floor within a step below it (a dent's floor, a lower roof): it drops onto it rather
     // than wrapping round the edge.
     function floorBelow() {
-        const probe = world.moveCapsule(s.p, capsule(), scale(s.ground, -(T.stepReach + 0.3)), null, mask);
+        const probe = world.moveCapsule(s.p, capsule(), scale(s.ground, -(T.stepReach + 0.3 * T.size)), null, mask);
         return !!groundOf(probe.planes, s.ground, 0.5);
     }
 
@@ -300,8 +303,8 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         if (!raycast) return null;
         const h = halfSeg(), f = madd(s.p, s.up, -(h + T.radius));
         // From just beyond the edge and below the old surface, back toward where it came from.
-        const o = madd(madd(f, s.up, -0.7), dir, 0.6);
-        const hit = raycast(o, scale(dir, -1), 2.5);
+        const o = madd(madd(f, s.up, -0.7 * T.size), dir, 0.6 * T.size);
+        const hit = raycast(o, scale(dir, -1), 2.5 * T.size);
         if (!hit) return null;
         if (dot(hit.normal, s.up) > 0.75 || dot(hit.normal, dir) < 0.3) return null;
         return hit;
@@ -356,7 +359,10 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
                 if (w) vt = madd(vt, w, 4 * dt);
                 if (len(vt) < T.slideStop || !s.crouch) s.sliding = false;
             } else {
-                const top = s.crouch ? T.crouchWalk : sprint ? T.sprint : T.walk;
+                // (On what is too steep to stand on, held by grip: a climb, at its own pace.)
+                const climbing = dot(n, WORLD_UP) < T.standable;
+                const top = climbing && T.climb != null ? (sprint ? T.climb * 1.6 : T.climb)
+                    : s.crouch ? T.crouchWalk : sprint ? T.sprint : T.walk;
                 const w = len(wish) > 0 ? norm(madd(wish, n, -dot(wish, n))) : null;
                 const want = w ? scale(w, top) : [0, 0, 0];
                 const k = w ? T.accel : T.brake;
@@ -413,8 +419,8 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             // (From just inside the corner: back across the way it went, against the normal's part
             // across it.)
             const across = madd(hard.normal, dir, -dot(hard.normal, dir));
-            const o = madd(madd(hard.point, dir, -0.3), across, -0.15);
-            const face = raycast(o, dir, 0.6);
+            const o = madd(madd(hard.point, dir, -0.3 * T.size), across, -0.15 * T.size);
+            const face = raycast(o, dir, 0.6 * T.size);
             if (face) {
                 const into = -dot(before, face.normal);
                 if (into > hard.speed) Object.assign(hard, { point: face.point.slice(), normal: face.normal.slice(), speed: into });
@@ -542,7 +548,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         // rolling over an edge touches normals in between that no face has).
         if (s.ground && s.support && dot(s.ground, s.support) < 0.9 && raycast) {
             const at = s.planes.find((pl) => dot(pl.normal, s.ground) > 0.999);
-            const h = at && raycast(madd(at.point, s.ground, 0.4), scale(s.ground, -1), 0.8);
+            const h = at && raycast(madd(at.point, s.ground, 0.4 * T.size), scale(s.ground, -1), 0.8 * T.size);
             if (h && dot(h.normal, s.ground) > 0.95) s.support = norm(h.normal.slice());
         }
         s.support = s.ground ? supportPlane(s.support ?? s.ground) : null;

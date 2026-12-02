@@ -20,6 +20,7 @@ export function createChaseCamera(scene, { raycast = null, distance = 7.5, fov =
         fov,
         eye: [0, 3, 8],
         dist: distance,      // pulled in by what is in the way, eased back out
+        size: 1,             // the size of what it follows: its distances are this many times theirs
         upRate: 7,           // 1/s
         sensitivity: 0.0024,
     };
@@ -57,23 +58,25 @@ export function createChaseCamera(scene, { raycast = null, distance = 7.5, fov =
             settleLeft -= dt;
             c.pitch += (SETTLE_PITCH - c.pitch) * (1 - Math.exp(-9 * dt));
         }
-        const dir = view();
-        let want = c.distance;
+        const dir = view(), z = c.size;
+        let want = c.distance * z;
         if (raycast) {
-            const hit = raycast(pivot, scale(dir, -1), c.distance + 0.4);
-            if (hit) want = Math.max(0.8, hit.distance - 0.4);
+            const hit = raycast(pivot, scale(dir, -1), want + 0.4 * z);
+            if (hit) want = Math.max(0.8 * z, hit.distance - 0.4 * z);
         }
-        // In at once, out gently.
+        // In at once, out gently (and at once to a new size's distance).
         c.dist = want < c.dist ? want : c.dist + (want - c.dist) * (1 - Math.exp(-3 * dt));
         // Pulled in close, it rises along up rather than into the machine.
-        c.eye = madd(madd(pivot, dir, -c.dist), c.up, Math.max(0, 3 - c.dist) * 0.6);
-        scene.setCamera({ fov: c.fov, near: 0.1, far: 6000, position: c.eye, target: madd(pivot, dir, 4), up: c.up });
+        c.eye = madd(madd(pivot, dir, -c.dist), c.up, Math.max(0, 3 * z - c.dist) * 0.6);
+        scene.setCamera({ fov: c.fov, near: 0.1 * Math.min(1, z), far: 6000, position: c.eye, target: madd(pivot, dir, 4 * z), up: c.up });
     }
 
     return {
         state: c,
         look,
         update,
+        /** Follow something `size` times the size it was made for. */
+        setSize(size) { c.size = size; },
         /** Landed on a surface: ease the pitch back to look along it. */
         settle() { if (c.pitch > SETTLE_PITCH + 0.35 || c.pitch < -1.0) settleLeft = 0.5; },
         /** Where it looks (what a launch goes toward). */
