@@ -406,6 +406,20 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             const into = -dot(before, pl.normal);
             if (into > T.impactMin && (!hard || into > hard.speed)) hard = { type: 'impact', point: pl.point.slice(), normal: pl.normal.slice(), speed: into, body: pl.body };
         }
+        // (Met on an edge, its rounded side touches the corner with a normal between the faces,
+        // which takes little of a fall: the face it comes down on there takes it.)
+        if (hard && raycast) {
+            const sp = len(before), dir = scale(before, 1 / Math.max(sp, 1e-6));
+            // (From just inside the corner: back across the way it went, against the normal's part
+            // across it.)
+            const across = madd(hard.normal, dir, -dot(hard.normal, dir));
+            const o = madd(madd(hard.point, dir, -0.3), across, -0.15);
+            const face = raycast(o, dir, 0.6);
+            if (face) {
+                const into = -dot(before, face.normal);
+                if (into > hard.speed) Object.assign(hard, { point: face.point.slice(), normal: face.normal.slice(), speed: into });
+            }
+        }
         if (hard) s.events.push(hard);
         // On the ground, what it touches that is part of the surface it stands on (a bump, a
         // rim, a facet of a dent, a lump of debris it rides over) takes none of its speed along
