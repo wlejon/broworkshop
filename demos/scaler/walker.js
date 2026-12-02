@@ -84,8 +84,13 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     // this side, rather than inside it.
     // When nothing will do there (the ray starts inside a steep dent's wall, or finds only its
     // side) it takes the nearest of points further in toward the hull that will.
+    // It stands, by preference, near the level the hull stands on: at the edge of a roof it
+    // stops short of the edge, pulled in toward the hull, rather than reaching down past it;
+    // only with no such place does it take the one further down.
     function under(home, up, from) {
         const base = madd(from, up, -dot(sub(from, home), up));   // under the hull, level with home
+        const level = madd(from, up, -(0.6 + BODY_H));
+        let low = null;
         for (const k of [1, 0.65, 0.35]) {
             const at = k === 1 ? home : lerp(base, home, k);
             let top = madd(at, up, 1.6);
@@ -95,11 +100,15 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             const hit = raycast(top, scale(up, -1), 3.6);
             // (On a dented building the foot stands on the face as drawn, which bends between the
             // cells' boxes the ray meets: `drawn`.)
-            if (hit && dot(hit.normal, up) > 0.2) return { ...hit, point: hit.drawn ?? hit.point };
+            if (!hit || dot(hit.normal, up) <= 0.2) continue;
+            const found = { ...hit, point: hit.drawn ?? hit.point };
+            if (dot(sub(level, found.point), up) < 1.2) return found;
+            // (Further down: kept, the nearest to home, for want of a place at its level.)
+            low ??= found;
         }
+        if (low) return low;
         // Failing that it grips a face it reaches out to: one past an edge, reaching out and down
         // for it, or a wall beside it (a gap between buildings, a taller neighbour).
-        const level = madd(from, up, -(0.6 + BODY_H));
         const reachTo = (aim, ok) => {
             const dir = sub(aim, from), dl = len(dir);
             const hit = raycast(from, scale(dir, 1 / dl), Math.min(dl + 0.3, THIGH + SHIN + 0.9));
