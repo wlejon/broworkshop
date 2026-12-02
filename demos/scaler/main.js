@@ -1,9 +1,9 @@
 // demos/scaler — climbing machines in a few blocks of metropolis at SCALE of
 // their size: lib/climber's units (a capsule moved by its controller, run,
 // sprint, slide, step onto what is about its height, thrust where it looks,
-// and with grip (G) every taller surface is ground: up a wall, over a roof's
-// edge and down the facade), drawn over it, its feet finding whatever it
-// stands on.
+// and grab (G): hold of the wall ahead, and on a wall, up onto its ledge or
+// let go; over a roof's edge onto the facade below), drawn over it, its feet
+// finding whatever it stands on.
 //
 // The walker, a 12 t machine on four legs: its weight bears on the roofs
 // through its feet, its footfalls dent what it walks on, what it flies into
@@ -94,13 +94,13 @@ const units = createUnits(scene, world, {
 
 // --- input ----------------------------------------------------------------------------------
 const keys = new Set();
-let jumpQueued = false;
-const input = { wish: [0, 0, 0], sprint: false, crouch: false, jumpHeld: false };
+let jumpQueued = false, grabQueued = false;
+const input = { wish: [0, 0, 0], sprint: false, crouch: false, jumpHeld: false, grab: false };
 window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (k === 'tab') { e.preventDefault?.(); if (!keys.has('tab')) units.switchTo((units.active + 1) % units.list.length); }
     if (k === ' ' && !keys.has(' ')) jumpQueued = true;
-    if (k === 'g' && !keys.has('g')) units.toggleGrip();
+    if (k === 'g' && !keys.has('g')) grabQueued = true;
     if (k === 'r' && !keys.has('r')) units.respawn();
     if (k === 'f' && !keys.has('f')) units.bash();
     if (k === 'v' && !keys.has('v')) units.toggleCapsule();
@@ -142,8 +142,10 @@ function frame(now) {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
     last = now;
     readInput();
+    input.grab = grabQueued;
     units.tick(dt, input, jumpQueued, stepWorld);
     jumpQueued = false;
+    grabQueued = false;
     if (window.scaler?.viewOverride) window.scaler.viewOverride(scene, units.cur().look);
     feel.update(dt);
     if (city) { city.setEye(cam.state.eye); city.update(dt); }
@@ -163,6 +165,7 @@ window.scaler = {
     get city() { return city; },
     ready: cityReady,
     jump() { jumpQueued = true; },
+    grab() { grabQueued = true; },
     bash() { units.bash(); },
     switchTo: (i) => units.switchTo(i),
     respawn: () => units.respawn(),

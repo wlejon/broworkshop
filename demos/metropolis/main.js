@@ -157,7 +157,7 @@ function setDriving(on) {
     if (hint) hint.textContent = on ? DRIVE_HINT : FLY_HINT;
 }
 const FLY_HINT = 'drag to look · WASD fly · Space/C up/down · Shift faster · E drive here · 1/2/3 day/dusk/night · F fire · G heavy shot · N new city · [ ] prev/next city · H hide HUD';
-const DRIVE_HINT = 'click to look · WASD move · Shift sprint · Space launch where you look, hold to thrust · Ctrl/C crouch, slide · F ram where you look · G grip (walls are ground) · [ ] weight · V capsule · Tab walker / scout · R back · E fly · 1/2/3 day/dusk/night';
+const DRIVE_HINT = 'click to look · WASD move · Shift sprint · Space launch where you look, hold to thrust · Ctrl/C crouch, slide · F ram where you look · G grab a wall, on one up its ledge or let go · [ ] weight · V capsule · Tab walker / scout · R back · E fly · 1/2/3 day/dusk/night';
 
 // The buildings about each unit stand woken, and what each reaches in a moment.
 function holdUnits() {
@@ -173,8 +173,8 @@ function stepWorld(dt) {
 }
 
 const dkeys = new Set();
-let jumpQueued = false;
-const dinput = { wish: [0, 0, 0], sprint: false, crouch: false, jumpHeld: false };
+let jumpQueued = false, grabQueued = false;
+const dinput = { wish: [0, 0, 0], sprint: false, crouch: false, jumpHeld: false, grab: false };
 function readDriveInput() {
     const f = (dkeys.has('w') ? 1 : 0) - (dkeys.has('s') ? 1 : 0), r = (dkeys.has('d') ? 1 : 0) - (dkeys.has('a') ? 1 : 0);
     const b = chase.basis();
@@ -351,7 +351,7 @@ window.addEventListener('keydown', (e) => {
         // The units' keys (lib/climber), while driving.
         if (k === 'tab') { e.preventDefault?.(); if (first) units.switchTo((units.active + 1) % units.list.length); }
         else if (k === ' ') { if (first) jumpQueued = true; }
-        else if (k === 'g') { if (first) units.toggleGrip(); }
+        else if (k === 'g') { if (first) grabQueued = true; }
         else if (k === 'r') { if (first) units.respawn(); }
         else if (k === 'f') { if (first) units.bash(); }
         else if (k === 'v') { if (first) units.toggleCapsule(); }
@@ -405,8 +405,10 @@ function tick() {
     let st;
     if (driving) {
         readDriveInput();
+        dinput.grab = grabQueued;
         units.tick(dt, dinput, jumpQueued, stepWorld);
         jumpQueued = false;
+        grabQueued = false;
         if (globalThis.__metropolis?.viewOverride) globalThis.__metropolis.viewOverride(scene, units.cur().look);
         const c = chase.state;
         st = { pos: c.eye.slice(), fwd: chase.aim(), up: c.up.slice(), fov: c.fov };
@@ -454,5 +456,6 @@ globalThis.__metropolis = {
     get look() { return units.cur().look; },
     drive: dkeys,
     jump() { jumpQueued = true; },
+    grab() { grabQueued = true; },
     viewOverride: null,   // (scene, look) => sets the camera instead of the chase camera: a test's fixed view
 };
