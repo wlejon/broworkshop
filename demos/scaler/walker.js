@@ -74,15 +74,49 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     // The surface under a home point in the frame of `up`, or null. Reached from the hull: with
     // something in the way (a wall, a rooftop unit's side) the foot comes down short of it, on
     // this side, rather than inside it.
+    // When nothing will do there (the ray starts inside a steep dent's wall, or finds only its
+    // side) it takes the nearest of points further in toward the hull that will.
     function under(home, up, from) {
-        let top = madd(home, up, 1.6);
-        const d = sub(top, from), dl = len(d);
-        const block = dl > 1e-3 ? raycast(from, scale(d, 1 / dl), dl) : null;
-        if (block) top = madd(block.point, d, -0.35 / dl);
-        const hit = raycast(top, scale(up, -1), 3.6);
-        // (On a dented building the foot stands on the face as drawn, which bends between the
-        // cells' boxes the ray meets: `drawn`.)
-        return hit && dot(hit.normal, up) > 0.2 ? { ...hit, point: hit.drawn ?? hit.point } : null;
+        const base = madd(from, up, -dot(sub(from, home), up));   // under the hull, level with home
+        under.miss = [];
+        for (const k of [1, 0.65, 0.35]) {
+            const at = k === 1 ? home : lerp(base, home, k);
+            let top = madd(at, up, 1.6);
+            const d = sub(top, from), dl = len(d);
+            const block = dl > 1e-3 ? raycast(from, scale(d, 1 / dl), dl) : null;
+            if (block) top = madd(block.point, d, -0.35 / dl);
+            const hit = raycast(top, scale(up, -1), 3.6);
+            under.miss.push({ at, top, block: block?.point, blockN: block?.normal, hit: hit?.point, n: hit?.normal });
+            // (On a dented building the foot stands on the face as drawn, which bends between the
+            // cells' boxes the ray meets: `drawn`.)
+            if (hit && dot(hit.normal, up) > 0.2) return { ...hit, point: hit.drawn ?? hit.point };
+        }
+        // Failing that it grips a face it reaches out to: one past an edge, reaching out and down
+        // for it, or a wall beside it (a gap between buildings, a taller neighbour).
+        const level = madd(from, up, -(0.6 + BODY_H));
+        const reachTo = (aim, ok) => {
+            const dir = sub(aim, from), dl = len(dir);
+            const hit = raycast(from, scale(dir, 1 / dl), Math.min(dl + 0.3, THIGH + SHIN + 0.9));
+            return hit && dot(hit.normal, dir) < 0 && dot(hit.normal, up) > -0.3 && ok(hit) ? { ...hit, point: hit.drawn ?? hit.point } : null;
+        };
+        // (Past an edge: well below where it stands. A wall: one that goes on up past where it
+        // stands. Not a cell's side inside a dent's staircase, which is not drawn.)
+        return reachTo(madd(home, up, -1.4), (h) => dot(sub(level, h.point), up) > 0.6)
+            ?? reachTo(madd(home, up, 0.3), (h) => {
+                if (dot(h.normal, up) > 0.7) return false;
+                const above = madd(h.point, up, dot(sub(level, h.point), up) + 0.8);
+                return !!raycast(madd(above, h.normal, 0.3), scale(h.normal, -1), 0.6);
+            });
+    }
+
+    // A standing foot stays on the surface as it sags under the weight or is bent by a blow:
+    // found again along its normal each frame. Gone from under it, the foot lets go.
+    function stick(L) {
+        const hit = raycast(madd(L.pos, L.normal, 0.45), scale(L.normal, -1), 0.9);
+        if (!hit || dot(hit.normal, L.normal) < 0.5) { L.planted = false; return; }
+        const p = hit.drawn ?? hit.point;
+        L.pos = madd(L.pos, L.normal, dot(sub(p, L.pos), L.normal));
+        L.hit = hit;
     }
 
     // Hip and knee for a foot: two bones, the knee up and out.
@@ -157,12 +191,20 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
                 }
                 return;
             }
+            const reach = THIGH + SHIN;
+            if (L.planted && L.pos) {
+                stick(L);
+                // (Off the ground, a foot stays down only as long as its leg reaches it.)
+                if (!pose.grounded && len(sub(L.pos, L.hipNode.position)) > reach + 0.05) L.planted = false;
+            }
             if (L.planted && L.pos) return;   // a standing foot stays where it stands; the clock lifts it
-            // Just landed (or new): straight down onto what is under it.
+            // Just landed (or new): straight down onto what is under it; in the air, only onto
+            // what its leg reaches.
             const target = under(homeOf(L, 0), U, from);
-            if (!target) {
+            if (!target || (!pose.grounded && len(sub(target.point, L.hipNode.position)) > reach)) {
                 // Nothing in reach under it (off an edge): it hangs, reaching down.
                 L.planted = false;
+                L.miss = { from, up: U, tries: under.miss, grounded: pose.grounded, target: target?.point };
                 const hang = madd(madd(madd(centre, R, L.home[0] * 0.75), F, L.home[1] * 0.75), U, -BODY_H * 1.3);
                 L.pos = L.pos ? lerp(L.pos, hang, 1 - Math.exp(-12 * dt)) : hang;
                 L.normal = U;
@@ -213,6 +255,7 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             for (const { L, over } of lost) {
                 if (legs.filter((K) => K.planted).length <= 2 && over < 0.8) break;
                 if (lift(L)) { L.swing.dur = Math.min(stepDur, 0.14); L.swing.quick = true; }
+                else if (over > 1) L.planted = false;   // nowhere to go and left far behind: it lets go
             }
         }
 
