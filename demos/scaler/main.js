@@ -12,7 +12,7 @@ import { createCity, SCALE } from "./city.js";
 import { createController } from "./controller.js";
 import { createChaseCamera } from "./camera.js";
 import { createWalker } from "./walker.js";
-import { add, sub, scale, madd, dot, len, norm, lerp, basisQuat, rotationBetween, rotateTowards } from "./vec.js";
+import { add, sub, scale, madd, dot, cross, len, norm, lerp, basisQuat, rotationBetween, rotateTowards, qRot } from "./vec.js";
 
 const ENV = 1, CLIMBER = 2;
 const STEP = 1 / 120, WORLD_STEP = 1 / 60;
@@ -90,6 +90,7 @@ const walker = createWalker(scene, { raycast, onPlant });
 const look = {
     p: SPAWN.slice(),     // drawn centre, eased toward the controller's
     up: [0, 1, 0],
+    upW: [0, 0, 0],       // its turning rate (rad/s about an axis)
     face: [0, 0, -1],     // where the visor points (square to up)
     squash: 0, squashV: 0,
     lean: [0, 0, 0],      // tilt toward acceleration (a vector square to up)
@@ -100,7 +101,21 @@ const look = {
 function drawBody(dt) {
     const s = ctl.state;
     look.p = lerp(look.p, s.p, 1 - Math.exp(-35 * dt));
-    look.up = rotateTowards(look.up, s.up, 1 - Math.exp(-20 * dt));
+    // Up turns on a critically damped spring: a turn onto a wall or over an edge eases in and
+    // out as one deliberate swing, and a flicker of the controller's up is smoothed away.
+    {
+        const W = 11, d = Math.max(-1, Math.min(1, dot(look.up, s.up)));
+        const axis = cross(look.up, s.up), sn = len(axis);
+        const err = sn > 1e-6 ? scale(axis, Math.atan2(sn, d) / sn) : [0, 0, 0];
+        look.upW = madd(look.upW, add(scale(err, W * W), scale(look.upW, -2 * W)), dt);
+        const a = len(look.upW) * dt;
+        if (a > 1e-7) {
+            const k = scale(look.upW, Math.sin(a / 2) / len(look.upW));
+            look.up = norm(qRot([k[0], k[1], k[2], Math.cos(a / 2)], look.up));
+        }
+        // (Never more than a quarter turn behind.)
+        if (dot(look.up, s.up) < 0) look.up = rotateTowards(look.up, s.up, 0.5);
+    }
     // Face where it goes, or where the camera looks when it stands still.
     const vt = madd(s.v, look.up, -dot(s.v, look.up));
     const want = len(vt) > 1 ? norm(vt) : cam.basis().fwd;
@@ -126,7 +141,7 @@ function drawBody(dt) {
     hull.scale = [1 + sq * 0.5, hs * (1 - sq), 1 + sq * 0.5];
     walker.update(dt, {
         p: look.p, up: tilted, face: look.face, feetBelow: ctl.halfSeg() + T.radius + look.crouch * 0.0,
-        v: s.v, grounded: !!s.ground || !!s.mantle, thrust: s.thrust, squash: sq - look.crouch * 0.35,
+        v: s.v, grounded: !!s.ground || !!s.mantle, airTime: s.airTime, thrust: s.thrust, squash: sq - look.crouch * 0.35,
     });
 }
 
@@ -188,7 +203,8 @@ function onEvent(e) {
         look.squashV -= Math.min(9, 1.2 + e.speed * 0.55);
         cam.settle();
         const hit = under();
-        if (hit && e.speed > 1) {
+        // (Only a real fall: a settle onto what it stood on is not an impact.)
+        if (hit && e.speed > 3) {
             if (city.strike(hit, hit.point, scale(e.normal, -e.speed), T.mass, 1.4) > 0) dents++;
         }
     } else if (e.type === 'jump') {
@@ -202,6 +218,9 @@ function onEvent(e) {
 function worldStep() {
     const s = ctl.state;
     world.moveTo(follower, [...s.p, ...rotationBetween([0, 1, 0], s.up)], WORLD_STEP);
+    // Held awake standing still too: the structures stand solid only about awake bodies, and a
+    // roof that went with its sleep would drop it through.
+    world.wake(follower);
     world.step(WORLD_STEP, 4);
     if (!city) return;
     city.afterStep();

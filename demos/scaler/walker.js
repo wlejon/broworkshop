@@ -69,9 +69,15 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     let turn = 0;            // the pair that steps next
     let rideH = 0;           // the hull's height off the controller's, from the feet, eased
 
-    // The surface under a home point in the frame of `up`, or null.
-    function under(home, up) {
-        const hit = raycast(madd(home, up, 1.6), scale(up, -1), 3.6);
+    // The surface under a home point in the frame of `up`, or null. Reached from the hull: with
+    // something in the way (a wall, a rooftop unit's side) the foot comes down short of it, on
+    // this side, rather than inside it.
+    function under(home, up, from) {
+        let top = madd(home, up, 1.6);
+        const d = sub(top, from), dl = len(d);
+        const block = dl > 1e-3 ? raycast(from, scale(d, 1 / dl), dl) : null;
+        if (block) top = madd(block.point, d, -0.35 / dl);
+        const hit = raycast(top, scale(up, -1), 3.6);
         return hit && dot(hit.normal, up) > 0.2 ? hit : null;
     }
 
@@ -111,8 +117,8 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
         legs.forEach((L, i) => {
             const homeAt = add(madd(madd(ground, R, L.home[0]), F, L.home[1]), lead);
             targets[i] = null;
-            if (!pose.grounded) {
-                // Drawn up under the hull.
+            if (!pose.grounded && (pose.airTime ?? 1) > 0.25) {
+                // Drawn up under the hull (in a real flight: off a step it reaches down for the floor).
                 L.planted = false;
                 L.swing = null;
                 const tuck = madd(madd(madd(centre, R, L.home[0] * 0.62), F, L.home[1] * 0.62), U, -BODY_H * 0.7);
@@ -136,7 +142,7 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
                 }
                 return;
             }
-            const target = under(homeAt, U);
+            const target = under(homeAt, U, madd(centre, U, 0.6));
             if (!target) {
                 // Nothing in reach under it (off an edge): it lets go and hangs, reaching down.
                 L.planted = false;
@@ -148,7 +154,8 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             if (!L.planted || !L.pos) {
                 // Just landed (or new): straight down onto what is under it.
                 if (target) {
-                    L.swing = { from: L.pos ?? target.point, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 0 };   // (a landing strikes once, under its middle)
+                    L.pos ??= target.point;
+                    L.swing = { from: L.pos, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 0 };   // (a landing strikes once, under its middle)
                 }
                 return;
             }

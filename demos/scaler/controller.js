@@ -102,12 +102,31 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
     /** The up it stands with on a surface of normal n: the world's on what is not too steep. */
     function uprightOn(n) { return dot(n, WORLD_UP) >= T.standable ? WORLD_UP : n; }
 
-    /** The plane under it, best facing `up`, that it can stand on. */
-    function groundOf(planes, up, min) {
-        let best = null, bd = min;
+    /**
+     * The plane under it that it can stand on: of those near `surface` (within acos(min) of the
+     * surface it was on), the one most upright to its own up. So on rough ground (a crater's
+     * facets, a rim, debris) it stands on the floor-most of what it touches, not on an edge.
+     */
+    // (A plane far off its up becomes its ground only as a real face: not when there is a floor a
+    // step below it and the plane does not stand above a step's height, which makes it the side
+    // of a dent, a lump or a low step, gone down onto.)
+    let floorNearAt = null, floorNear = false;
+    function floorNearUp() {
+        if (floorNearAt !== s.p) {
+            floorNearAt = s.p;
+            const probe = world.moveCapsule(s.p, capsule(), scale(s.up, -(T.stepReach + 0.3)), null, mask);
+            floorNear = probe.planes.some((pl) => dot(pl.normal, s.up) > 0.75);
+        }
+        return floorNear;
+    }
+
+    function groundOf(planes, surface, min) {
+        let best = null, bd = -2;
         for (const pl of planes) {
-            const d = dot(pl.normal, up);
-            if (d > bd && canStand(pl.normal)) { bd = d; best = pl; }
+            if (dot(pl.normal, surface) <= min || !canStand(pl.normal)) continue;
+            const d = dot(pl.normal, s.up);
+            if (d < 0.7 && floorNearUp() && !tallWall(pl)) continue;
+            if (d > bd) { bd = d; best = pl; }
         }
         return best;
     }
@@ -231,6 +250,25 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         return dot(n, contact) > 0.85 ? n : contact;
     }
 
+    // A wall worth climbing: still there above what it would step onto (a crater's side, a kerb,
+    // a lump of debris is not; it steps onto them or rides over them).
+    // (Measured along the wall, away from the surface it stands on: up the wall a step's height
+    // from where it touches, is the wall still there?)
+    function tallWall(pl) {
+        if (!raycast) return true;
+        const n = pl.normal, t = madd(s.up, n, -dot(s.up, n));
+        if (len(t) < 0.3) return true;
+        const o = madd(madd(pl.point, norm(t), T.stepReach), n, 0.6);
+        return !!raycast(o, scale(n, -1), 1.2);
+    }
+
+    // A floor within a step below it (a dent's floor, a lower roof): it drops onto it rather
+    // than wrapping round the edge.
+    function floorBelow() {
+        const probe = world.moveCapsule(s.p, capsule(), scale(s.ground, -(T.stepReach + 0.3)), null, mask);
+        return !!groundOf(probe.planes, s.ground, 0.5);
+    }
+
     // The up it would wrap to over a convex edge it has just run off: the face below and behind it.
     function wrapFace(dir) {
         if (!raycast) return null;
@@ -333,9 +371,15 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
         const r = world.moveCapsule(s.p, capsule(), scale(s.v, dt), s.v, mask);
         s.p = r.position;
         s.planes = r.planes;
-        // On the ground the clipped velocity would lose the push into the surface each step: keep the surface's
-        // tangent of what was asked, clipped against everything but the ground.
         s.v = r.velocity;
+        // On the ground, what it touches that is part of the surface it stands on (a bump, a
+        // rim, a facet of a dent, a lump of debris it rides over) takes none of its speed along
+        // it: only what stands across its way (a wall) does.
+        if (s.ground) {
+            const g = s.ground;
+            const blocked = r.planes.some((pl) => dot(pl.normal, g) < 0.5);
+            if (!blocked) s.v = madd(before, g, -dot(before, g));
+        }
 
         // Something pushed into whose top is about its own height or less (a kerb, a crate, a
         // rooftop unit, a sill on a facade) is stepped onto, or hauled onto from the air, with
@@ -361,7 +405,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             if (s.grip && wishDir) {
                 for (const pl of r.planes) {
                     const into = -dot(wishDir, pl.normal);
-                    if (dot(pl.normal, s.ground) < 0.5 && into > 0.35) {
+                    if (dot(pl.normal, s.ground) < 0.5 && into > 0.35 && tallWall(pl)) {
                         const q = rotationBetween(s.ground, pl.normal);
                         const vt = madd(before, s.ground, -dot(before, s.ground));
                         s.v = qRot(q, vt);
@@ -389,7 +433,7 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
                         const vt = madd(s.v, s.ground, -dot(s.v, s.ground));
                         const sp = len(vt);
                         const dir = sp > 0.3 ? scale(vt, 1 / sp) : wishDir;
-                        const hit = s.grip && dir && !(sprint && sp > T.walk + 1) ? wrapFace(dir) : null;
+                        const hit = s.grip && dir && !(sprint && sp > T.walk + 1) && !floorBelow() ? wrapFace(dir) : null;
                         if (hit) {
                             const q = rotationBetween(s.ground, hit.normal);
                             s.v = qRot(q, vt);
@@ -414,6 +458,8 @@ export function createController(world, { mask, position = [0, 2, 0], raycast = 
             let best = null, bd = -2;
             for (const pl of r.planes) {
                 if (!canStand(pl.normal)) continue;
+                // (The side of a dent or a lump with a floor a step below is not landed on as a wall.)
+                if (dot(pl.normal, s.up) < 0.7 && floorNearUp() && !tallWall(pl)) continue;
                 const facing = -dot(before, pl.normal) + dot(pl.normal, s.up) * 2;
                 if (facing > bd) { bd = facing; best = pl; }
             }
