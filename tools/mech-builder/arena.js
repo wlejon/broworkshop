@@ -12,7 +12,6 @@ import { SKY, daylight } from "/lib/kit/sky.js";
 import { compileMech, qRot } from "/lib/mech/compile.js";
 import { getDesign, DESIGN_ORDER } from "/lib/mech/designs.js";
 import { spawnMech, LAYER_ENV, LAYER_MECH_AI } from "/lib/mech/sim.js";
-import { hexToLin } from "/lib/mech/materials.js";
 import { createArenaFX } from "./effects.js";
 import { createArenaCity, ARENA_LOTS } from "./arena_city.js";
 
@@ -67,9 +66,8 @@ export function createArena(vp, audio, controls, callbacks) {
         scene.setBloom({ threshold: 1.35, intensity: 0.32, radius: 0.52, iterations: 4 });
     }
 
-    // (Colours go to the scene linear: it takes a '#rrggbb' string's values as they are.)
     function flat(mesh, color, position, extra = {}) {
-        arenaRoot.add(scene.createMesh({ mesh, color: hexToLin(color), roughness: 0.93, position, castsShadow: false, receivesShadow: true, ...extra }));
+        arenaRoot.add(scene.createMesh({ mesh, color, roughness: 0.93, position, castsShadow: false, receivesShadow: true, ...extra }));
     }
 
     function buildUrbanEnvironment() {
@@ -88,7 +86,7 @@ export function createArena(vp, audio, controls, callbacks) {
         ]) {
             const q = [Math.sin(rs.tilt * 0.5), 0, 0, Math.cos(rs.tilt * 0.5)];
             world.addBox({ position: rs.pos, rotation: q, half: rs.half, mass: 0, friction: 1.0, layers: LAYER_ENV });
-            const rm = scene.createMesh({ mesh: Mesh.box(rs.half[0], rs.half[1], rs.half[2]), color: hexToLin('#464b54'), roughness: 0.88, position: rs.pos, castsShadow: true, receivesShadow: true });
+            const rm = scene.createMesh({ mesh: Mesh.box(rs.half[0], rs.half[1], rs.half[2]), color: '#464b54', roughness: 0.88, position: rs.pos, castsShadow: true, receivesShadow: true });
             rm.quaternion = q;
             arenaRoot.add(rm);
         }
