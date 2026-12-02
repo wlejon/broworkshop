@@ -103,6 +103,8 @@ export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } 
         /** The pane of glass a ray hit (within `slack` m of it), broken out of its wall: its box, or null. */
         breakPane: (hit, slack) => destruction.breakPane(hit.g, hit.cell, hit.point, slack),
         afterStep() { destruction.afterStep(); },
+        /** Where the eye is: in a building, its windows are seen out of. */
+        setEye(p) { destruction.setEye(p); },
         update(dt) { destruction.update(dt); },
         get stats() { return destruction.stats; },
         destroy() {

@@ -413,7 +413,7 @@ function tick(dt) {
     const u = cur(), s = u.ctl.state, T = u.T;
     cam.update(dt, madd(u.look.p, u.look.up, 0.9 * u.spec.size), s.up, !!s.ground || !!s.mantle);
     if (window.scaler?.viewOverride) window.scaler.viewOverride(scene, u.look);
-    if (city) city.update(dt);
+    if (city) { city.setEye(cam.state.eye); city.update(dt); }
     const hv = len(madd(s.v, s.up, -dot(s.v, s.up)));
     const fuel = '█'.repeat(Math.round(s.fuel * 10)).padEnd(10, '·');
     const mass = T.mass >= 1000 ? `${(T.mass / 1000).toFixed(1)} t` : `${Math.round(T.mass)} kg`;

@@ -105,33 +105,42 @@ fn is_broken(rough: i32, n: vec3<f32>) -> bool {
 // the depth), as building.bk shapes it: a point no higher than the long
 // slope over it, then (a hip) drawn in along x onto the end's slope at its
 // height. Both slopes stay planes, the hip line where they meet.
-fn roof_point(lp: vec3<f32>, r1: vec4<f32>, r3: vec4<f32>) -> vec3<f32> {
+// The roof's height over its mass's foot at (x, z): the long slopes, and a hip's ends (the
+// lesser of the two), from y0 at the eaves to y0 + rh at the ridge (destruction.js roofDrawn).
+fn roof_y(x: f32, z: f32, r1: vec4<f32>, r3: vec4<f32>) -> f32 {
     let rw = r1.x + 0.45;
     let rd = r1.z + 0.45;
     let rh = r3.y + 0.12;
     let y0 = r1.y - 0.12;
-    let y = clamp(lp.y, y0, y0 + rh * (1.0 - min(abs(lp.z) / rd, 1.0)));
-    var x = lp.x;
+    var f = 1.0 - min(abs(z) / rd, 1.0);
     if (r3.x > 1.5) {
         let a = max(0.0, r1.x - r1.z);
-        x = sign(lp.x) * min(abs(lp.x), a + (rw - a) * (1.0 - (y - y0) / rh));
+        if (abs(x) > a) { f = min(f, 1.0 - min((abs(x) - a) / (rw - a), 1.0)); }
     }
-    return vec3<f32>(x, y, lp.z);
+    return y0 + rh * f;
 }
 
-// The roof's normal (its mass's frame) on a face of a roof member's box:
-// its top the long slope on the member's side of the ridge (zc its centre's
-// z), an end the hip's slope (a gable's end its wall), else the box's own.
-fn roof_normal(n: vec3<f32>, end: bool, zc: f32, r1: vec4<f32>, r3: vec4<f32>) -> vec3<f32> {
+// A roof strip's box (structure.js pitched: strips no more than 0.75 m across) laid down to the
+// slope: each point held under the roof where it is, so the strips' tops are the roof.
+fn roof_point(lp: vec3<f32>, r1: vec4<f32>, r3: vec4<f32>) -> vec3<f32> {
+    return vec3<f32>(lp.x, clamp(lp.y, r1.y - 0.12, roof_y(lp.x, lp.z, r1, r3)), lp.z);
+}
+
+// The roof's normal (its mass's frame) on a face of a roof strip's box: its top the slope it
+// lies on there (xc, zc its centre: the long slope on its side of the ridge, or a hip's end),
+// else the box's own.
+fn roof_normal(n: vec3<f32>, xc: f32, zc: f32, r1: vec4<f32>, r3: vec4<f32>) -> vec3<f32> {
+    if (n.y <= 0.5) { return n; }
     let rw = r1.x + 0.45;
     let rd = r1.z + 0.45;
     let rh = r3.y + 0.12;
-    if (n.y > 0.5) { return normalize(vec3<f32>(0.0, rd, select(zc < 0.0, -rh, rh))); }
-    if (end && r3.x > 1.5) {
+    if (r3.x > 1.5) {
         let a = max(0.0, r1.x - r1.z);
-        return normalize(vec3<f32>(sign(n.x) * rh, rw - a, 0.0));
+        if (abs(xc) > a && (abs(xc) - a) / (rw - a) > abs(zc) / rd) {
+            return normalize(vec3<f32>(sign(xc) * rh, rw - a, 0.0));
+        }
     }
-    return n;
+    return normalize(vec3<f32>(0.0, rd, select(zc < 0.0, -rh, rh)));
 }
 
 // What the dents of mass mi's building pushed x (a point as built, world) by, as the
@@ -215,9 +224,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var nn = n;
     if ((p2.x + 0.5) as i32 == KIND_ROOF) {
         lp = roof_point(lp, r1, r3);
-        // (An end face: on the box's x side that reaches the eaves' end.)
-        let end = abs(n.x) > 0.5 && abs(p0.x) + p1.x >= r1.x + 0.44;
-        nn = roof_normal(n, end, p0.z, r1, r3);
+        nn = roof_normal(n, p0.x, p0.z, r1, r3);
     }
 
     let yaw = r0.w;
@@ -395,11 +402,14 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
             s.roughness = mix(0.95, 0.6, rb);
         }
     } else {
-        // Held open (standing whole): an outer wall's inner face is cut
-        // through where its window is, so the rooms behind show, as through
-        // the building's hollow walls.
-        if (!moved && kind == KIND_WALL && abs(n.y) < 0.5 && mi < open_state.len()) {
-            let op = open_state[mi];
+        // An outer wall's inner face is cut through where its window is, so from inside the
+        // building the city shows through its glass (the glass's own face, turned away, is not
+        // drawn), and held open (standing whole) the rooms behind show, as through the
+        // building's hollow walls. (Cut only while the nodes' alpha cutoff is on: while the
+        // eye is in a building, or a pane is out; destruction.js.)
+        if (!moved && kind == KIND_WALL && abs(n.y) < 0.5) {
+            var op = vec4<f32>(1.0, -1.0e9, 1.0e9, 0.0);
+            if (mi < open_state.len() && open_state[mi].x > 0.0) { op = open_state[mi]; }
             let wy = masses[mi * 4].y + lp.y;
             if (op.x > 0.0 && wy > op.y && wy < op.z) {
                 var po = lp;
