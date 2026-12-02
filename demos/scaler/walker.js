@@ -16,6 +16,7 @@ import { add, sub, scale, dot, cross, len, norm, madd, lerp, basisQuat } from ".
 
 const BODY_H = 1.15;          // the hull's centre above the ground it stands on
 const THIGH = 1.0, SHIN = 1.25;
+const MAX_REACH = 3.2;        // a planted foot this far from under the hull's centre steps at once
 // Hips and the feet's homes in the hull's frame (x right, z forward), front-left first.
 const LEGS = [
     { hip: [-0.62, -0.05, 0.62], home: [-1.3, 1.25] },
@@ -65,6 +66,8 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
     }));
 
     let flameT = 0;          // a launch's burst, s left
+    let turn = 0;            // the pair that steps next
+    let rideH = 0;           // the hull's height off the controller's, from the feet, eased
 
     // The surface under a home point in the frame of `up`, or null.
     function under(home, up) {
@@ -104,11 +107,10 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
         const lead = scale(vt, stepDur * 1.5);
         const centre = madd(ground, U, BODY_H);
 
-        const swinging = [false, false];
-        for (const L of legs) if (L.swing) swinging[PAIR[legs.indexOf(L)]] = true;
-
+        const targets = [];
         legs.forEach((L, i) => {
             const homeAt = add(madd(madd(ground, R, L.home[0]), F, L.home[1]), lead);
+            targets[i] = null;
             if (!pose.grounded) {
                 // Drawn up under the hull.
                 L.planted = false;
@@ -135,23 +137,50 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
                 return;
             }
             const target = under(homeAt, U);
+            if (!target) {
+                // Nothing in reach under it (off an edge): it lets go and hangs, reaching down.
+                L.planted = false;
+                const hang = madd(madd(madd(centre, R, L.home[0] * 0.75), F, L.home[1] * 0.75), U, -BODY_H * 1.3);
+                L.pos = L.pos ? lerp(L.pos, hang, 1 - Math.exp(-12 * dt)) : hang;
+                L.normal = U;
+                return;
+            }
             if (!L.planted || !L.pos) {
                 // Just landed (or new): straight down onto what is under it.
                 if (target) {
-                    L.swing = { from: L.pos ?? target.point, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 3 };
+                    L.swing = { from: L.pos ?? target.point, to: target.point, n: target.normal, hit: target, t: 0, dur: 0.07, lift: 0.05, speed: 0 };   // (a landing strikes once, under its middle)
                 }
                 return;
             }
-            const far = target ? len(sub(target.point, L.pos)) : 0;
-            const other = PAIR[i] ^ 1;
-            if (target && far > reachOut && !swinging[other]) {
-                L.swing = {
-                    from: L.pos, to: target.point, n: target.normal, hit: target, t: 0, dur: stepDur,
-                    lift: Math.min(0.9, 0.28 + far * 0.25), speed: 1.5 + speed * 0.25,
-                };
-                L.planted = false;
-                swinging[PAIR[i]] = true;
+            targets[i] = target;
+        });
+
+        // The pairs take turns: one steps (both its feet) when no foot is in the air and it is its
+        // turn, or the other pair has nowhere to go. A foot past what its leg can reach (lost to a
+        // drop, a corner) is brought back at once, whatever the other feet are doing.
+        const need = [0, 0];
+        legs.forEach((L, i) => {
+            if (L.planted && targets[i]) need[PAIR[i]] = Math.max(need[PAIR[i]], len(sub(targets[i].point, L.pos)));
+        });
+        const airborne = legs.some((L) => L.swing);
+        const startStep = (L, i) => {
+            const t = targets[i], far = len(sub(t.point, L.pos));
+            L.swing = {
+                from: L.pos, to: t.point, n: t.normal, hit: t, t: 0, dur: stepDur,
+                lift: Math.min(0.9, 0.28 + far * 0.25), speed,
+            };
+            L.planted = false;
+        };
+        if (!airborne) {
+            const mine = turn, other = turn ^ 1;
+            const go = need[mine] > reachOut ? mine : need[other] > reachOut ? other : -1;
+            if (go >= 0) {
+                legs.forEach((L, i) => { if (PAIR[i] === go && L.planted && targets[i]) startStep(L, i); });
+                turn = go ^ 1;
             }
+        }
+        legs.forEach((L, i) => {
+            if (L.planted && targets[i] && len(sub(L.pos, ground)) > MAX_REACH) startStep(L, i);
         });
 
         // The hull rides on the plane its feet make, lower while feet are up.
@@ -162,12 +191,17 @@ export function createWalker(scene, { raycast, onPlant = null } = {}) {
             if (dot(n, U) < 0) n = scale(n, -1);
             if (dot(n, U) > 0.6) up = norm(add(scale(U, 1.2), n));
         }
-        const footMid = scale(legs.reduce((a, L) => add(a, L.pos ?? ground), [0, 0, 0]), 0.25);
-        const sinking = legs.filter((L) => L.swing).length * 0.05 + Math.max(-0.25, Math.min(0.25, pose.squash)) * 0.5;
-        const h = pose.grounded ? Math.max(0.6, dot(sub(centre, footMid), U)) : BODY_H;
-        const bodyAt = madd(pose.grounded ? madd(footMid, U, h) : centre, up, -sinking);
-        // (Half the feet's height, half the controller's: the feet's say without their jitter.)
-        const placed = lerp(bodyAt, centre, 0.5);
+        // Where the hull is is the controller's; the feet say only how high it rides (half of how far
+        // their mean sits above or below the ground under it, eased and kept small) and how it tilts.
+        const planted = legs.filter((L) => L.planted && L.pos);
+        let want = 0;
+        if (pose.grounded && planted.length) {
+            const footMid = scale(planted.reduce((a, L) => add(a, L.pos), [0, 0, 0]), 1 / planted.length);
+            want = Math.max(-0.35, Math.min(0.35, dot(sub(footMid, ground), U) * 0.5));
+        }
+        rideH += (want - rideH) * (1 - Math.exp(-12 * dt));
+        const sinking = legs.filter((L) => L.swing).length * 0.03 + Math.max(-0.25, Math.min(0.25, pose.squash)) * 0.5;
+        const placed = madd(madd(centre, U, rideH), up, -sinking);
         body.position = placed;
         // (Its parts are laid out nose to +z; basisQuat's forward is -z.)
         body.quaternion = basisQuat(up, scale(F, -1));

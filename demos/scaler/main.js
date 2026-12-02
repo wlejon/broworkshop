@@ -168,11 +168,12 @@ function readInput() {
 let dents = 0;
 const weightN = () => T.mass * T.gravity;
 
-// A foot set down: it strikes what it lands on, as hard as it came down (a building's; the street
-// and the props take it).
+// A foot set down while it goes (speed: the machine's): it strikes what it lands on, harder the
+// faster it goes (a building's; the street and the props take it). Feet shuffled standing still
+// strike nothing.
 function onPlant(foot, speed) {
-    if (!foot.hit || !(foot.hit.g >= 0) || !city) return;
-    const into = scale(foot.normal, -speed);
+    if (speed < 1.5 || !foot.hit || !(foot.hit.g >= 0) || !city) return;
+    const into = scale(foot.normal, -(1.5 + speed * 0.25));
     if (city.strike(foot.hit.hit, foot.pos, into, T.mass * 0.5, 0.6) > 0) dents++;
 }
 
@@ -206,7 +207,7 @@ function worldStep() {
     city.afterStep();
     // Its weight shared by the feet standing on buildings (the part of it straight down is what a
     // structure carries: a roof sags, a wall only takes the footfalls).
-    const feet = walker.planted();
+    const feet = walker.planted().filter((f) => len(sub(f.pos, s.p)) < 4);
     for (const f of feet) {
         if (f.hit && f.hit.g >= 0) city.press(f.hit.hit, f.pos, [0, -weightN() / feet.length, 0], WORLD_STEP);
     }
@@ -236,8 +237,8 @@ function tick(dt) {
     }
     drawBody(dt);
     const s = ctl.state;
+    cam.update(dt, madd(look.p, look.up, 0.9), s.up, !!s.ground || !!s.mantle);
     if (window.scaler?.viewOverride) window.scaler.viewOverride(scene, look);
-    else cam.update(dt, madd(look.p, look.up, 0.9), s.up, !!s.ground || !!s.mantle);
     if (city) city.update(dt);
     const hv = len(madd(s.v, s.up, -dot(s.v, s.up)));
     const fuel = '█'.repeat(Math.round(s.fuel * 10)).padEnd(10, '·');
