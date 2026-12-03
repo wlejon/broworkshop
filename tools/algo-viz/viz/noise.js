@@ -2,7 +2,7 @@
 //
 // LEFT  The full FBm sum. For 'Simplex' it is made on the GPU
 //       (bro.image.gpu.fbm2D: no CPU buffer, no upload); the other types
-//       generate on the CPU with FastNoise2 in a Worker (noise-worker.js)
+//       generate on the CPU (std::noise, noise-kernel.js) in a Worker (noise-worker.js)
 //       and upload through bro.image.gpu.colormap. Either way a tile wider
 //       than the view is generated at most once a second (or when the
 //       params change / the scroll runs off it), and every frame between is
@@ -14,8 +14,8 @@
 import { h } from "/lib/kit/dom.js";
 import { register } from "./registry.js";
 import { controls, toggle, overlay, lifetime } from "./ui.js";
+import { TYPES, fillNoise } from "./noise-kernel.js";
 
-const TYPES = ['Simplex', 'SuperSimplex', 'Perlin', 'Value', 'CellularValue', 'CellularDistance'];
 const THUMB = 96;
 const EXTRA_BUFFER_PX = 512;     // scroll buffer beyond the visible width
 const TILE_REGEN_MS = 1000;
@@ -23,7 +23,7 @@ const THUMB_REGEN_MS = 1000;
 
 register({
     id: 'noise',
-    name: 'FastNoise2 — FBm decomposition',
+    name: 'FBm decomposition',
     category: 'Noise',
     subtitle: 'Fractional Brownian motion (FBm) = sum of octaves. Each octave is the base noise at frequency × lacunarityⁱ scaled by gainⁱ. Watch the sum (left) build from the octaves (right).',
 
@@ -56,12 +56,9 @@ register({
             [0.00, 30, 30, 60], [0.50, 130, 130, 150], [1.00, 240, 240, 240],
         ], 256);
 
-        // Thumbnails sample the base noise here (tiny 96x96 reads at 1 Hz);
-        // the FBm tile's own nodes live in the worker.
-        // Feature Scale 1: `frequency` is features per unit, as in
-        // bro.image.gpu.fbm2D (FastNoise2's default scale is ~100 units per feature).
-        const makeBase = (type) => { const n = FastNoise.create(type); n.set('Feature Scale', 1); return n; };
-        let baseNode = makeBase(state.type);
+        // Thumbnails sample the base noise here (tiny 96x96 fills at 1 Hz);
+        // the FBm tile is filled in the worker. `frequency` is features per
+        // unit, as in bro.image.gpu.fbm2D.
         const thumbs = [];
         function rebuildOctaves() {
             while (thumbs.length > state.octaves) thumbs.pop().row.remove();
@@ -159,7 +156,9 @@ register({
             for (const t of thumbs) {
                 const f = state.frequency * lac;
                 // Offsets are world space: the view's origin at this octave's frequency.
-                baseNode.genUniformGrid2DInto(t.buf, state.ox * f, state.oy * f, THUMB, THUMB, f * (cw / THUMB), state.seed);
+                fillNoise(t.buf, THUMB, THUMB, {
+                    type: state.type, ox: state.ox * f, oy: state.oy * f, step: f * (cw / THUMB), seed: state.seed,
+                });
                 const { min, max } = bro.image.reduce(t.buf, 'minmax', { stride: 4 });
                 bro.image.lookup(t.img.data, t.buf, octaveLut, { lo: min, hi: max - min > 1e-6 ? max : min + 1e-6 });
                 t.ctx.putImageData(t.img, 0, 0);
@@ -208,7 +207,6 @@ register({
         }, (key) => {
             if (key === 'speed') return;
             if (key === 'seed') state.seed |= 0;
-            if (key === 'type') baseNode = makeBase(state.type);
             if (key === 'octaves') rebuildOctaves();
             markDirty();
         });

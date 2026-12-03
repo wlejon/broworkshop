@@ -4,24 +4,36 @@
 export const ALGOS = ['marchingCubes', 'dualContour', 'surfaceNets'];
 export const FIELDS = ['sphere', 'torus', 'noise', 'gyroid'];
 
+// The 'noise' field: a sphere's distance roughened by simplex FBm, each z
+// slice its own 2D noise (the slice at (x, z * 13 + y) * 0.06).
+const NOISE_FIELD_SOURCE = `
+import std::noise::*;
+
+@kernel @cpu @grid(3)
+fn noise_field(g: grid<3>, out: write_store<f32, 3>, n: i32, seed: i32) {
+    let half = ((n - 1) as f32) * 0.5;
+    let r = half * 0.7;
+    let x = g.x() as f32;
+    let y = g.y() as f32;
+    let z = g.z() as f32;
+    let d = vec3<f32>(x - half, y - half, z - half);
+    let rough = fbm_simplex<f32, 2>(vec2<f32>(x * 0.06, z * 13.0 + y * 0.06), 3, 2.0, 0.5, 0.0, seed);
+    out[g.x(), g.y(), g.z()] = (length(d) - r) * 0.4 - rough * 1.6;
+}
+`;
+let noiseFieldKernel = null;
+
 /** An n³ signed field (x fastest, then y, then z); negative = inside. */
 export function buildField(kind, n, seed) {
     const field = new Float32Array(n * n * n);
     const half = (n - 1) * 0.5;
     const r = half * 0.7;
     if (kind === 'noise') {
-        const base = FastNoise.Simplex();
-        base.set('Feature Scale', 1);         // frequency = features per unit (default is ~100 units)
-        const fbm = FastNoise.FractalFBm();
-        fbm.set('Source', base);
-        fbm.set('Octaves', 3);
-        for (let z = 0; z < n; z++) {
-            const slice = fbm.genUniformGrid2D(0, z * 13, n, n, 0.06, seed);
-            for (let i = 0; i < n * n; i++) {
-                const dx = (i % n) - half, dy = ((i / n) | 0) - half, dz = z - half;
-                field[z * n * n + i] = (Math.sqrt(dx * dx + dy * dy + dz * dz) - r) * 0.4 - slice[i] * 1.6;
-            }
+        if (!noiseFieldKernel) {
+            noiseFieldKernel = bro.kernel.compile(NOISE_FIELD_SOURCE, { file: 'isosurface-noise-field.bk' })
+                .kernel('noise_field');
         }
+        noiseFieldKernel.run([n, n, n], field, n | 0, seed | 0);
         return field;
     }
     for (let z = 0; z < n; z++) {

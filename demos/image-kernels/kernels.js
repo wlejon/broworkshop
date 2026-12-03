@@ -78,34 +78,39 @@ export function kernelMatrixText(name) {
 }
 
 // ---------------------------------------------------------------------------
-// Source fields. The noise kinds go through FastNoise's C++ grid fill; the
-// test patterns are per-pixel JS, so pipeline.js caches them and only
-// regenerates a source that is dynamic AND animating.
+// Source fields. The noise kinds are a std::noise grid kernel on the CPU
+// (bro.kernel); the test patterns are per-pixel JS, so pipeline.js caches
+// them and only regenerates a source that is dynamic AND animating.
 // ---------------------------------------------------------------------------
 
 export const SOURCES = {
-    fbm: 'FBm noise (FastNoise)', simplex: 'Simplex (FastNoise)',
+    fbm: 'FBm noise', simplex: 'Simplex noise',
     radial: 'radial test pattern', gradient: 'gradient test pattern', checker: 'checker + ramp',
 };
 export const DYNAMIC_SOURCES = new Set(['fbm', 'simplex']);
 
-let noise = null;
-function noiseNodes() {
-    if (noise) return noise;
-    const simplex = FastNoise.create('Simplex');
-    const fbm = FastNoise.create('FractalFBm');
-    fbm.set('Source', FastNoise.create('Simplex'));
-    fbm.set('Octaves', 6);
-    fbm.set('Gain', 0.5);
-    fbm.set('Lacunarity', 2.0);
-    return (noise = { simplex, fbm });
+// Pixel (x, y) samples simplex FBm at (ox + x * step, y * step); one octave
+// is plain simplex. The field scrolls 12 pixels a second.
+const NOISE_SOURCE = `
+import std::noise::*;
+
+@kernel @cpu @grid(2)
+fn noise_field(g: grid<2>, out: write_store<f32, 2>, ox: f32, step: f32, octaves: i32, seed: i32) {
+    let p = vec2<f32>(ox + (g.x() as f32) * step, (g.y() as f32) * step);
+    out[g.x(), g.y()] = fbm_simplex<f32, 2>(p, octaves, 2.0, 0.5, 0.0, seed);
+}
+`;
+let noiseKernel = null;
+function fillNoise(dst, w, h, ox, step, octaves, seed) {
+    if (!noiseKernel) noiseKernel = bro.kernel.compile(NOISE_SOURCE, { file: 'image-kernels-noise.bk' }).kernel('noise_field');
+    noiseKernel.run([w, h], dst, ox, step, octaves, seed);
 }
 
 export function fillSource(dst, kind, w, h, t) {
     if (kind === 'fbm') {
-        noiseNodes().fbm.genUniformGrid2DInto(dst, t * 12, 0, w, h, 0.012, 1337);
+        fillNoise(dst, w, h, t * 12 * 0.012, 0.012, 6, 1337);
     } else if (kind === 'simplex') {
-        noiseNodes().simplex.genUniformGrid2DInto(dst, t * 12, 0, w, h, 0.02, 7);
+        fillNoise(dst, w, h, t * 12 * 0.02, 0.02, 1, 7);
     } else if (kind === 'radial') {
         const cx = w / 2, cy = h / 2, maxR = Math.hypot(cx, cy);
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
