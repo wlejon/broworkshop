@@ -26,6 +26,7 @@ import { flyCamera } from "/lib/kit/flycam.js";
 import { mixerStrips } from "/lib/kit/audio-ui.js";
 import { ZONES, buildWorld } from "/app/world.js";
 import { buildSound, oneShots } from "/app/sound.js";
+import { SceneAcousticsOrganNet } from "/app/acoustics_net.js";
 
 boot();
 
@@ -36,6 +37,12 @@ const world = buildWorld(scene);
 const ctx = new AudioContext();
 const snd = buildSound(ctx);
 const shots = oneShots(ctx, snd);
+const acoustics = new SceneAcousticsOrganNet();
+try {
+    acoustics.load(`${bro.resolvePath('models').replace(/\\/g, '/')}/acoustics_organ.safetensors`);
+} catch (e) {
+    console.warn(`[spatial-audio] acoustics model not loaded yet: ${e.message}`);
+}
 
 // Start at eye height at the south edge of the forest, looking north (-Z).
 const fly = flyCamera(canvas, {
@@ -101,13 +108,31 @@ export function occludersBetween(from, to) {
     return seen.size;
 }
 
-const occlusion = {};   // key -> { hits, factor }
+const occlusion = {};   // key -> { hits, factor, cutoffHz, occMuffle, wetSend }
+const _hitsBuf = new Int32Array(snd.sources.length);
 function updateOcclusion(listener) {
-    for (const src of snd.sources) {
-        const hits = occludersBetween(listener, src.pos);
+    for (let i = 0; i < snd.sources.length; i++) {
+        _hitsBuf[i] = occludersBetween(listener, snd.sources[i].pos);
+    }
+    const preds = acoustics.loaded ? acoustics.predictBatch(listener, snd.sources, _hitsBuf) : null;
+    for (let i = 0; i < snd.sources.length; i++) {
+        const src = snd.sources[i];
+        const hits = _hitsBuf[i];
         const factor = hits ? Math.max(0.05, 1 - hits * 0.6) : 1;
-        occlusion[src.key] = { hits, factor };
+        const p = preds ? preds[i] : null;
+        occlusion[src.key] = {
+            hits, factor,
+            cutoffHz: p ? p.cutoffHz : (hits ? 1200 : 18000),
+            occMuffle: p ? p.occMuffle : (hits ? 0.6 : 0.0),
+            wetSend: p ? p.wetSend : 0.15,
+        };
         ctx.setVoiceGain(src.voice, src.baseGain * factor);
+        if (p) {
+            ctx.setVoiceSpatialOcclusion(src.voice, p.occMuffle);
+            if (snd.reverbReturnBus != null) {
+                ctx.setVoiceSend(src.voice, snd.reverbReturnBus, p.wetSend);
+            }
+        }
     }
 }
 
@@ -181,6 +206,82 @@ for (const src of snd.sources) {
     occEl.appendChild(occRows[src.key].row);
 }
 
+const radarCanvas = document.getElementById('acousticsRadar');
+const radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
+
+function drawAcousticsRadar(pos) {
+    if (!radarCtx || !radarCanvas) return;
+    const w = radarCanvas.width, h = radarCanvas.height;
+    const cx = w * 0.5, cy = h * 0.54;
+    const scaleX = w * 0.0145, scaleY = h * 0.019;
+    const fwd = fly.forward();
+    let fx = fwd[0], fz = fwd[2];
+    const fl = Math.hypot(fx, fz);
+    if (fl > 1e-4) { fx /= fl; fz /= fl; } else { fx = 0; fz = -1; }
+    const rx = -fz, rz = fx;
+
+    radarCtx.clearRect(0, 0, w, h);
+    radarCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    radarCtx.lineWidth = 1;
+    for (const r of [12, 26]) {
+        radarCtx.beginPath();
+        radarCtx.ellipse(cx, cy, r * scaleX, r * scaleY, 0, 0, Math.PI * 2);
+        radarCtx.stroke();
+    }
+    const st = acoustics.lastStencil;
+    if (st && st.axisDist) {
+        const [dPx, dNx, , , dPz, dNz] = st.axisDist;
+        const corners = [
+            [ dPx,  dPz], [-dNx,  dPz], [-dNx, -dNz], [ dPx, -dNz],
+        ];
+        radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+        radarCtx.fillStyle = 'rgba(56, 189, 248, 0.09)';
+        radarCtx.beginPath();
+        for (let k = 0; k < 4; k++) {
+            const dx = Math.max(-30, Math.min(30, corners[k][0]));
+            const dz = Math.max(-30, Math.min(30, corners[k][1]));
+            const px = cx + (dx * rx + dz * rz) * scaleX;
+            const py = cy - (dx * fx + dz * fz) * scaleY;
+            if (k === 0) radarCtx.moveTo(px, py); else radarCtx.lineTo(px, py);
+        }
+        radarCtx.closePath();
+        radarCtx.fill();
+        radarCtx.stroke();
+    }
+    for (const src of snd.sources) {
+        const o = occlusion[src.key];
+        const dx = src.pos[0] - pos[0], dz = src.pos[2] - pos[2];
+        const sx = cx + Math.max(-w * 0.46, Math.min(w * 0.46, (dx * rx + dz * rz) * scaleX));
+        const sy = cy - Math.max(-h * 0.44, Math.min(h * 0.44, (dx * fx + dz * fz) * scaleY));
+        const cut = o ? o.cutoffHz : 18000;
+        const wet = o ? o.wetSend : 0.15;
+        const col = cut > 8000 ? '#34d399' : (cut > 1500 ? '#fbbf24' : '#f472b6');
+
+        radarCtx.strokeStyle = o && o.hits > 0 ? 'rgba(244, 114, 182, 0.36)' : 'rgba(52, 211, 153, 0.30)';
+        radarCtx.beginPath();
+        radarCtx.moveTo(cx, cy);
+        radarCtx.lineTo(sx, sy);
+        radarCtx.stroke();
+
+        radarCtx.fillStyle = cut > 8000 ? 'rgba(52, 211, 153, 0.22)' : (cut > 1500 ? 'rgba(251, 191, 36, 0.25)' : 'rgba(244, 114, 182, 0.25)');
+        radarCtx.beginPath();
+        radarCtx.arc(sx, sy, 3.2 + 12.0 * wet, 0, Math.PI * 2);
+        radarCtx.fill();
+
+        radarCtx.fillStyle = col;
+        radarCtx.beginPath();
+        radarCtx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+        radarCtx.fill();
+    }
+    radarCtx.fillStyle = '#e2e8f0';
+    radarCtx.beginPath();
+    radarCtx.moveTo(cx, cy - 4.5);
+    radarCtx.lineTo(cx - 3.2, cy + 3.0);
+    radarCtx.lineTo(cx + 3.2, cy + 3.0);
+    radarCtx.closePath();
+    radarCtx.fill();
+}
+
 function paintHud(zone, pos, gains) {
     const label = zoneLabel(zone);
     if (zoneEl.textContent !== label) {
@@ -195,6 +296,16 @@ function paintHud(zone, pos, gains) {
         occRows[key].b.textContent = o.hits ? o.hits + ' wall' + (o.hits > 1 ? 's' : '') + ' ×' + o.factor.toFixed(2) : 'clear';
         occRows[key].row.classList.toggle('hit', o.hits > 0);
     }
+    const acEl = document.getElementById('acousticsStats');
+    if (acEl && acoustics.loaded) {
+        const vals = Object.values(occlusion);
+        let wet = 0, cut = 0;
+        for (const o of vals) { wet += o.wetSend || 0; cut += o.cutoffHz || 18000; }
+        const n = Math.max(1, vals.length);
+        const msStr = acoustics.lastInferMs > 0.01 ? `${acoustics.lastInferMs.toFixed(2)} ms` : '< 0.15 ms';
+        acEl.textContent = `${(cut / n / 1000).toFixed(1)} kHz · wet ${Math.round(100 * wet / n)}% · ${msStr}`;
+    }
+    drawAcousticsRadar(pos);
     strips.update();
 }
 
@@ -250,9 +361,12 @@ function tick(dt) {
 }
 
 const loop = frameLoop((dt) => { if (state.autoTick) tick(dt); });
+updateOcclusion(fly.cam.pos);
+paintHud(state.zone, fly.cam.pos, state.gains);
 
 /** Test seam: the live pieces, plus a manual step for deterministic runs. */
 export const lab = {
-    scene, ctx, snd, shots, fly, world, state, occlusion, head, headPanel, mix, strips, loop,
-    tick, updateOcclusion, get panelVisible() { return panelVisible; }, showPanel,
+    scene, ctx, snd, shots, fly, world, state, occlusion, acoustics, head, headPanel, mix, strips, loop,
+    tick, updateOcclusion, paintHud: () => paintHud(state.zone, fly.cam.pos, state.gains),
+    get panelVisible() { return panelVisible; }, showPanel,
 };

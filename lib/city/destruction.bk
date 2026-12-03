@@ -23,9 +23,13 @@ struct Params {
     blend: f32,   // how far the picture is from the solver's last step but one (0) to its last (1)
     base: f32,    // the body the node's first instance draws
     chunk: f32,   // m: the structures' cell size
+    gi_mix: f32,
+    gi_bounds: vec4<f32>,
 }
 
 @binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var gi_vol: texture3d<vec4<f32>>;
+@binding(4, 2) var gi_ground: texture2d<f32>;
 @binding(4, 14) var masses: read_buffer<vec4<f32>>;
 // Per member, 3 x vec4: (centre in its mass's frame, mass), (half extents
 // (0: gone), body + 1 (0: standing)), (kind, material, broken faces (bit
@@ -508,6 +512,16 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
         // goes out with the coat (where the facade's own lamp term is the
         // larger, it stands for both).
         s.emissive = max(mix(s.emissive, lamps, coat), lamps);
+    }
+    if (params.debug < 0.5 && params.gi_mix > 0.001) {
+        let wp = camera.eye_world.xyz + v.world_pos + s.normal * 8.0;
+        let uvXZ = clamp((wp.xz - params.gi_bounds.xy) * params.gi_bounds.zw, vec2<f32>(0.002), vec2<f32>(0.998));
+        let gy = gi_ground.sample_lod(custom::linear, uvXZ, 0.0).x;
+        let uy = clamp(sqrt(max(0.0, wp.y - gy) / 180.0), 0.0625, 0.9375);
+        let gi = gi_vol.sample_lod(custom::linear, vec3<f32>(uvXZ.x, uy, uvXZ.y), 0.0);
+        s.sky_visibility *= mix(1.0, gi.w, params.gi_mix);
+        let diff_k = (1.0 - s.metallic) * (0.20 + 0.80 * s.roughness);
+        s.emissive += s.base_color * gi.rgb * (diff_k * params.gi_mix);
     }
     if (params.debug > 3.5) {
         // 4: the normal shaded with, as a colour (world x red, y green, z blue).

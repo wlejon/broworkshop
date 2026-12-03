@@ -84,11 +84,23 @@ export function buildSound(ctx) {
     ctx.setBusChorusFeedback(metal, 0.1);
     ctx.setBusChorusBaseDelay(metal, 0.007);
 
+    // Dedicated early-reflection return bus driven live per-voice by SceneAcousticsOrganNet.
+    const reverbReturnBus = ctx.createBus();
+    ctx.setBusGain(reverbReturnBus, 0.85);
+    ctx.setBusDelayEnabled(reverbReturnBus, true);
+    ctx.setBusDelayTime(reverbReturnBus, 0.032);
+    ctx.setBusDelayFeedback(reverbReturnBus, 0.28);
+    ctx.setBusDelayMix(reverbReturnBus, 0.45);
+    ctx.setBusReverbEnabled(reverbReturnBus, true);
+    ctx.setBusReverbRoomSize(reverbReturnBus, 0.78);
+    ctx.setBusReverbDamping(reverbReturnBus, 0.35);
+    ctx.setBusReverbMix(reverbReturnBus, 0.85);
+
     const E = EMITTERS;
     const sources = [];
     const place = (key, o) => {
         const v = voice(ctx, o);
-        sources.push({ key, voice: v, pos: o.at, baseGain: o.gain });
+        sources.push({ key, voice: v, pos: o.at, baseGain: o.gain, freq: o.freq || (o.filter ? o.filter[1] : 600) });
         return v;
     };
     const drone = (key, freq, at, bus, gain) => place(key, {
@@ -144,7 +156,7 @@ export function buildSound(ctx) {
         wave: 'whitenoise', gain: 3.0, adsr: [0.005, 0.06, 0.0, 0.04], filter: ['bandpass', 1200],
     });
 
-    return { buses: { cave, forest, metal }, sources, footstep, drip, wind, bubble };
+    return { buses: { cave, forest, metal }, reverbReturnBus, sources, footstep, drip, wind, bubble };
 }
 
 /** Floor material for a zone key (see lab.js zoneAt). */
