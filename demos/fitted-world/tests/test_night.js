@@ -11,6 +11,9 @@ const [point = 'earth,36.14,-115.45', alt = '1500', heading = '85', day = '265',
 const [body, lat, lon] = point.split(',');
 if (body === 'earth') await fetchGlo30(Number(lat), Number(lon)).catch(() => false);
 realFrom(body, Number(lat), Number(lon));
+// The day's clouds fetched before the stills.
+setDay(Number(day));
+await app.cloudsReady;
 const name = point.replace(/,/g, '_');
 
 test('night', () => {

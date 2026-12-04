@@ -7,7 +7,8 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, AIR, SUN_LUX, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, BODIES } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, cloudsAround, BODIES } from "/lib/match/dem.js";
+import { createClouds } from "/app/clouds.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
@@ -46,7 +47,7 @@ sky.apply('day');
 const FOV = 60;
 // adapt: the exposure's adaptation rates ({speedUp, speedDown}), faster while
 // the hours run on so the eye keeps up with a clock thousands of times fast.
-export const app = { world: null, fits: null, day: 337, hour: 14, adapt: undefined, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
+export const app = { world: null, fits: null, day: 337, hour: 14, adapt: undefined, clouds: null, cloudsOn: true, cloudDay: undefined, cloudsReady: Promise.resolve(), eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
 const out = bro.kernel.createBuffer(4);
 
 function heightOf(knobs, tile, x, z) {
@@ -244,6 +245,7 @@ export function setDay(d) {
     }
     $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '') + sunText;
     colourOfDay();
+    loadClouds();
     look(0);
 }
 
@@ -271,6 +273,26 @@ function monthColour(m) {
         col.months[m] = m === 6 ? july : lit(colourAround(col.lat, col.lon, col.n, col.metres, m + 1, july));
     }
     return { data: col.months[m], n: col.n };
+}
+
+// The clouds of the day (2025's, as MODIS saw them) over the real Earth's
+// map, fetched when the day changes; none elsewhere, or with app.cloudsOn off.
+// app.cloudsReady settles once the day's are on.
+function loadClouds() {
+    const c = app.fits?.colour, map = app.fits?.map;
+    if (!c || !map || !app.cloudsOn) {
+        app.clouds?.setEnabled(false);
+        app.cloudsReady = Promise.resolve();
+        return;
+    }
+    if (app.cloudDay === app.day) return;
+    const day = app.cloudDay = app.day;
+    if (!app.clouds) app.clouds = createClouds(scene);
+    app.cloudsReady = cloudsAround(c.lat, c.lon, c.n, c.metres, day).then((cover) => {
+        if (app.cloudDay !== day || app.fits?.colour !== c) return;
+        app.clouds.setCover(cover && { data: cover, n: c.n }, [map.x, map.z, map.n * map.metres]);
+        app.clouds.setEnabled(!!cover);
+    }).catch((e) => console.log(`clouds: ${e.message}`));
 }
 
 function colourOfDay() {
@@ -400,6 +422,7 @@ export function look(dt) {
     e.z -= Math.cos(e.heading) * e.speed * dt;
     if (!app.world) return;
     app.world.update(e.x, e.z);
+    app.clouds?.setEye(e.x, e.z, app.fits.land.body.radius);
     app.world.setSnowline(snowline());
     app.world.setTrees(...trees());
     const g = groundAt(e.x, e.z);
@@ -542,6 +565,8 @@ export function realFrom(body, lat, lon) {
     app.world.setMap({ data, n: MAP_N, x: -side / 2, z: -side / 2, side }, { src: terrain.src, knobs: land.knobs, tile: land.tile },
         { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine, colour && monthColour(6));
     colourOfDay();
+    app.cloudDay = undefined;
+    loadClouds();
     const within = fine ? '; GLO-30 at 30 m about the eye' : '';
     status(`${r.title} on the real map (${(side / 1000).toFixed(0)} km of it${within}, read in ${Date.now() - t0} ms), the fit giving everything finer`);
     look(0);
