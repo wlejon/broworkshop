@@ -172,7 +172,8 @@ export function setDay(d) {
     if (land?.lat !== undefined && land.body.name === 'earth') {
         const s = sunOn(app.day, land.lat, app.hour);
         // Down to 4° under the horizon: twilight, the sky still lit.
-        sky.sun.direction = sunDirection(Math.max(-4, s.elevation), -s.bearing);        const hh = Math.floor(app.hour), mm = Math.round((app.hour - hh) * 60);
+        sky.sun.direction = sunDirection(Math.max(-4, s.elevation), -s.bearing);
+        const hh = Math.floor(app.hour), mm = Math.round((app.hour - hh) * 60);
         sunText = `, the sun ${s.elevation.toFixed(0)}° up at ${hh}:${String(mm).padStart(2, '0')}`;
     }
     $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '') + sunText;
