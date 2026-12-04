@@ -212,8 +212,44 @@ fn hg(cosv: f32, g: f32) -> f32 {
     return (1.0 - g * g) / (12.566 * k * sqrt(k));
 }
 
+// The air under the deck, from an eye below its base: lit not by the blue
+// sky but by the grey of the cloud over it, so its haze is grey, thick as
+// the cover overhead along the ray (an optical depth of 1 in 40 km under
+// a full cover), to where the ray meets the ground, the deck or 150 km.
+// Returns its light (xyz) and transmittance (w).
+fn under_deck(ray: volume::Ray, eye: vec3<f32>, a: f32, b: f32, c: f32) -> vec4<f32> {
+    let t_end: f32 = min(ray.scene_dist, 150000.0);
+    let t_start: f32 = ray.near;
+    if t_end <= t_start || c > params.layer.y { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+    var tau: f32 = 0.0;
+    let n: i32 = 8;
+    let dt: f32 = (t_end - t_start) / f32(n);
+    for (var i: i32 = 0; i < n; i += 1) {
+        let t: f32 = t_start + (f32(i) + 0.5) * dt;
+        let w: vec3<f32> = eye + ray.dir * t;
+        let h: f32 = a * t * t + b * t + c;
+        // Only the air under its column's base.
+        if h < column(w.xz).x {
+            tau += cover_at(w.xz, 4000.0) * dt / 20000.0;
+        }
+    }
+    let Th: f32 = exp(-tau);
+    let mid: vec3<f32> = ray.dir * (0.5 * (t_start + t_end));
+    let lit: vec3<f32> = volume::sun_light(mid) * 0.03 + volume::sky_light(mid, vec3<f32>(0.0, 1.0, 0.0)) * 0.3;
+    return vec4<f32>(lit * (1.0 - Th), Th);
+}
+
 pub fn volume(ray: volume::Ray) -> volume::Light {
     let eye: vec3<f32> = camera.eye_world.xyz;
+    let p0h: vec2<f32> = eye.xz - params.eye.xy;
+    let Rh: f32 = params.eye.z;
+    let haze: vec4<f32> = under_deck(ray, eye, dot(ray.dir.xz, ray.dir.xz) / (2.0 * Rh), ray.dir.y + dot(p0h, ray.dir.xz) / Rh, eye.y + dot(p0h, p0h) / (2.0 * Rh));
+    let slab: volume::Light = deck(ray, eye);
+    // The haze is nearer than the deck: the deck's light seen through it.
+    return volume::light(haze.xyz + haze.w * slab.radiance, haze.w * slab.transmittance, slab.depth);
+}
+
+fn deck(ray: volume::Ray, eye: vec3<f32>) -> volume::Light {
     // The height over the sea along the ray, curve taken out, is the
     // quadratic f(t) = a t² + b t + c: the deck is where it lies between
     // the base and the top, inside f <= top's roots.
