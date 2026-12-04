@@ -93,9 +93,10 @@ export function look(dt) {
     app.world.update(e.x, e.z);
     const g = groundAt(e.x, e.z);
     const y = g + e.altitude;
-    const d = Math.max(4, e.altitude * 1.5);
+    // Looking some 8 degrees below the horizon (more when low, to see the ground at the feet).
+    const d = Math.max(4, e.altitude * 3);
     const tx = e.x + Math.sin(e.heading) * d, tz = e.z - Math.cos(e.heading) * d;
-    const ty = Math.min(groundAt(tx, tz), y - e.altitude * 0.6);
+    const ty = y - Math.max(e.altitude * 0.42, 1.4);
     scene.setCamera({ fov: FOV, near: Math.max(0.05, e.altitude * 0.02), far: 250000, up: [0, 1, 0], position: [e.x, y, e.z], target: [tx, ty, tz] });
     $('alt-value').textContent = e.altitude >= 1000 ? `${(e.altitude / 1000).toFixed(1)} km` : `${e.altitude.toFixed(e.altitude < 10 ? 1 : 0)} m`;
 }
