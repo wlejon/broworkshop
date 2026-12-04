@@ -3,7 +3,7 @@
 // terrain in one 3D scene.
 import { fitCanvas } from "/lib/kit/gauges.js";
 import { SKY, daylight } from "/lib/kit/sky.js";
-import { NH, NS, NC, NR, SCALES, anisotropy } from "/app/calibrate.js";
+import { NH, NS, NC, NR, SCALES, anisotropy } from "/lib/match/terrain_fit.js";
 
 // Land by height and steepness: low ground, higher ground, bare rock where
 // it is steep, snow high and not too steep; water where it lies flat at 0.

@@ -5,10 +5,10 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { historyPlot } from "/lib/kit/gauges.js";
-import { SWATCHES, loadSwatch } from "/app/swatches.js";
-import { loadMaterial, compileMaterial, prepareSwatch, calibration, lossAt, renderPlanes, HEIGHT_KNOBS, COLOUR_KNOBS, KNOBS, N, STARTS, SCOUT_STEPS } from "/app/calibrate.js";
+import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
+import { loadMaterial, compileMaterial, prepareSwatch, calibration, lossAt, renderPlanes, HEIGHT_KNOBS, COLOUR_KNOBS, KNOBS, N, STARTS, SCOUT_STEPS } from "/lib/match/material_fit.js";
 import { drawSwatch, drawStats, createSlabView } from "/app/view.js";
-import { createGround } from "/app/ground.js";
+import { createGround } from "/lib/match/material_hook.js";
 
 boot();
 const $ = (id) => document.getElementById(id);

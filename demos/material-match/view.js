@@ -3,8 +3,8 @@
 // displaced slabs in one 3D scene under a low sun.
 import { fitCanvas } from "/lib/kit/gauges.js";
 import { SKY, daylight } from "/lib/kit/sky.js";
-import { srgbOf } from "/app/swatches.js";
-import { NH, NS, NC, NR, NJ, SCALES, anisotropy } from "/app/calibrate.js";
+import { srgbOf } from "/lib/match/swatches.js";
+import { NH, NS, NC, NR, NJ, SCALES, anisotropy } from "/lib/match/material_fit.js";
 
 /** Planes (4 n²: height, L, a, b) as two images side by side: colour, and height in grey. */
 export function drawSwatch(canvas, X, n, caption, heightRange) {

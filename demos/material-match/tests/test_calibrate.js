@@ -1,8 +1,8 @@
 // material.bk against photoscans: the adjoint along directional differences,
 // the knob gradient against central differences, and fits.
 import { check, test, done } from "/lib/kit/test.js";
-import { SWATCHES, loadSwatch } from "/app/swatches.js";
-import { loadMaterial, compileMaterial, prepareSwatch, calibration, calibrate, lossAt, planesLoss, renderPlanes, KNOBS, N } from "/app/calibrate.js";
+import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
+import { loadMaterial, compileMaterial, prepareSwatch, calibration, calibrate, lossAt, planesLoss, renderPlanes, KNOBS, N } from "/lib/match/material_fit.js";
 
 const t = compileMaterial(await loadMaterial());
 const S = Object.fromEntries(SWATCHES.map((s) => [s.id, s]));

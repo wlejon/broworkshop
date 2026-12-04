@@ -5,8 +5,8 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { historyPlot } from "/lib/kit/gauges.js";
-import { regions, loadRegion } from "/app/dem.js";
-import { loadTerrain, compileTerrain, prepareRegion, calibration, lossAt, generate, KNOBS, N, FS, LEVEL, STARTS, SCOUT_STEPS } from "/app/calibrate.js";
+import { regions, loadRegion } from "/lib/match/dem.js";
+import { loadTerrain, compileTerrain, prepareRegion, calibration, lossAt, generate, KNOBS, N, FS, LEVEL, STARTS, SCOUT_STEPS } from "/lib/match/terrain_fit.js";
 import { drawMap, drawStats, createTerrainView } from "/app/view.js";
 import { createExplorer } from "/app/explore.js";
 

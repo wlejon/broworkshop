@@ -1,8 +1,8 @@
 // terrain.bk against real tiles: the gradient is the loss's (central
 // differences), and fits bring the loss well down for unlike landscapes.
 import { check, test, done } from "/lib/kit/test.js";
-import { regions } from "/app/dem.js";
-import { loadTerrain, compileTerrain, prepareRegion, calibration, calibrate, lossAt, heightsLoss, generate, anisotropy, KNOBS, N } from "/app/calibrate.js";
+import { regions } from "/lib/match/dem.js";
+import { loadTerrain, compileTerrain, prepareRegion, calibration, calibrate, lossAt, heightsLoss, generate, anisotropy, KNOBS, N } from "/lib/match/terrain_fit.js";
 
 const t = compileTerrain(await loadTerrain());
 const R = Object.fromEntries(regions().map((r) => [r.label, r]));

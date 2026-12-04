@@ -9,7 +9,7 @@
 // heightmapGrid. Chunks within `radius` of the camera are kept; those it
 // leaves behind are destroyed.
 import { landColor, slopeAt, isWater } from "/app/view.js";
-import { landHook } from "/app/land_hook.js";
+import { landHook } from "/lib/match/terrain_hook.js";
 
 /**
  * terrain: compileTerrain's; tileKm: the tile's width the knobs were fitted
