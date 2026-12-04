@@ -147,6 +147,12 @@ fn grained(uv: vec2<f32>) -> vec2<f32> {
 // craters' lattice going on 2.5 times finer a step, each as deep for its
 // width, while the octaves reach that fine.
 fn detail(uv: vec2<f32>, fine: f32) -> f32 {
+    return detail_band(uv, 0.0, fine);
+}
+
+// The same octaves from `lo` (faded in over one) up to `hi`: under a map of
+// the real land, only those finer than the map.
+fn detail_band(uv: vec2<f32>, lo: f32, hi: f32) -> f32 {
     let p: vec2<f32> = grained(uv);
     var h: f32 = 0.0;
     // At most halving an octave: slopes no steeper the closer you look.
@@ -155,13 +161,17 @@ fn detail(uv: vec2<f32>, fine: f32) -> f32 {
     var f: f32 = 128.0;
     for k in 0..10 {
         amp *= r;
-        h += clamp(fine - f32(k), 0.0, 1.0) * amp * simplex2d(p * f, 8 + k);
+        let w: f32 = clamp(hi - f32(k), 0.0, 1.0) * clamp(f32(k) + 1.0 - lo, 0.0, 1.0);
+        if w > 0.0 {
+            h += w * amp * simplex2d(p * f, 8 + k);
+        }
         f *= 2.0;
     }
     if C3 > 0.003 {
         var fc: f32 = 187.5;
         for k in 0..11 {
-            let w: f32 = clamp(fine - log2(fc / 128.0), 0.0, 1.0);
+            let o: f32 = log2(fc / 128.0);
+            let w: f32 = clamp(hi - o, 0.0, 1.0) * clamp(o + 1.0 - lo, 0.0, 1.0);
             if w > 0.0 {
                 h += w * C3 * (75.0 / fc) * craters_hashed(uv, fc, 120 + 3 * k);
             }
@@ -232,12 +242,12 @@ pub fn window(g: grid<1>, n: i32, u0: f32, v0: f32, step: f32, fine: f32, out: w
     out[i] = height_detail(vec2<f32>(u0 + f32(i % n) * step, v0 + f32(i / n) * step), fine);
 }
 
-// The same window's octaves finer than the fit's alone: what the fit adds to
-// a map of the real land, finer than the map.
+// The same window's octaves finer than the fit's alone, from `lo` up to
+// `fine`: what the fit adds to a map of the real land, finer than the map.
 @kernel @grid(1)
-pub fn detail_window(g: grid<1>, n: i32, u0: f32, v0: f32, step: f32, fine: f32, out: write_store<f32, 1>) {
+pub fn detail_window(g: grid<1>, n: i32, u0: f32, v0: f32, step: f32, lo: f32, fine: f32, out: write_store<f32, 1>) {
     let i: i32 = g.x();
-    out[i] = detail(vec2<f32>(u0 + f32(i % n) * step, v0 + f32(i / n) * step), fine);
+    out[i] = detail_band(vec2<f32>(u0 + f32(i % n) * step, v0 + f32(i / n) * step), lo, fine);
 }
 
 // ---- Features -----------------------------------------------------------------

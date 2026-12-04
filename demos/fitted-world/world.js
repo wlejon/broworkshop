@@ -28,6 +28,26 @@ import { generatorModule } from "/lib/match/modules.js";
 
 export const LEVELS = 15, M = 64, CELL0 = 0.25;
 
+// `name(u, n)`: texture `tex`'s .xy at u (0 to 1 across its n texels),
+// Catmull-Rom over its texels read nearest.
+const catmullRom = (name, tex) => `
+fn ${name}(u: vec2<f32>, n: f32) -> vec2<f32> {
+    let f: vec2<f32> = u * n - vec2<f32>(0.5, 0.5);
+    let i: vec2<f32> = floor(f);
+    let wx: vec4<f32> = cr(f.x - i.x);
+    let wy: vec4<f32> = cr(f.y - i.y);
+    var r: vec2<f32> = vec2<f32>(0.0, 0.0);
+    for b in 0..4 {
+        var row: vec2<f32> = vec2<f32>(0.0, 0.0);
+        for a in 0..4 {
+            let uv: vec2<f32> = (i + vec2<f32>(f32(a) - 0.5, f32(b) - 0.5)) / n;
+            row += wx[a] * ${tex}.sample_lod(custom::nearest, uv, 0.0).xy;
+        }
+        r += wy[b] * row;
+    }
+    return r;
+}`;
+
 // The hook, for the land as its fit alone (`one`) or (`map`) the real land's
 // shape from a map of its heights, the fit giving all that is finer.
 const hookSource = (mode) => `
@@ -38,9 +58,9 @@ ${mode === 'map' ? 'import custom;' : ''}
 import rock;
 import soil;
 import cover;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fine: vec4<f32>, finen: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
-${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;' : ''}
+${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 2) var finemap: texture2d<vec4<f32>>;' : ''}
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
 // water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
@@ -63,29 +83,34 @@ fn cr(t: f32) -> vec4<f32> {
     return vec4<f32>(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
 }
 
-fn map_at(xz: vec2<f32>) -> vec2<f32> {
-    let n: f32 = params.grid.w;
-    let f: vec2<f32> = (xz - params.grid.xy) / params.grid.z * n - vec2<f32>(0.5, 0.5);
-    let i: vec2<f32> = floor(f);
-    let wx: vec4<f32> = cr(f.x - i.x);
-    let wy: vec4<f32> = cr(f.y - i.y);
-    var r: vec2<f32> = vec2<f32>(0.0, 0.0);
-    for b in 0..4 {
-        var row: vec2<f32> = vec2<f32>(0.0, 0.0);
-        for a in 0..4 {
-            let uv: vec2<f32> = (i + vec2<f32>(f32(a) - 0.5, f32(b) - 0.5)) / n;
-            row += wx[a] * realmap.sample_lod(custom::nearest, uv, 0.0).xy;
-        }
-        r += wy[b] * row;
+${catmullRom('map_at', 'realmap')}
+
+// Where the world has one (finen.y), a finer map nested in it: fine.xy its
+// north-west corner, fine.zw its width and height (m), finen.x its texels
+// across, finen.z the first of the fit's octaves finer than it. Faded in
+// over its outer 2%.
+${catmullRom('fine_tex', 'finemap')}
+
+fn fine_at(xz: vec2<f32>) -> vec2<f32> {
+    let u: vec2<f32> = (xz - params.fine.xy) / params.fine.zw;
+    let w: f32 = clamp(min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)) * 50.0, 0.0, 1.0);
+    if w <= 0.0 {
+        return vec2<f32>(0.0, 0.0);
     }
-    return r;
+    return vec2<f32>(fine_tex(u, params.finen.x).x, w);
 }
 
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
-    let m: vec2<f32> = map_at(xz);
+    let m: vec2<f32> = map_at((xz - params.grid.xy) / params.grid.z, params.grid.w);
     var h: f32 = m.x;
-    if fine > 0.0 {
-        h += max(m.y, 0.0) * land::detail(xz / params.place.x, fine);
+    var lo: f32 = 0.0;
+    if params.finen.y > 0.0 {
+        let q: vec2<f32> = fine_at(xz);
+        h = mix(h, q.x, q.y);
+        lo = q.y * params.finen.z;
+    }
+    if fine > lo {
+        h += max(m.y, 0.0) * land::detail_band(xz / params.place.x, lo, fine);
     }
     return h * 1000.0;
 }
@@ -308,13 +333,18 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
         mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 1],
-        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0],
+        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fine: [0, 0, 1, 1], finen: [1, 0, 0, 0],
     };
-    let mode = 'one', map = null;
+    // A world with no fine map binds a texel of one in its place.
+    const NONE = { data: new Float32Array(1), width: 1, height: 1, channels: 1 };
+    let mode = 'one', map = null, fineMap = NONE;
     const rings = [];
     const shade = (r) => {
         r.node.setShader({ module: hookSource(mode), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
-        if (mode === 'map') r.node.setShaderTexture('realmap', map);
+        if (mode === 'map') {
+            r.node.setShaderTexture('realmap', map);
+            r.node.setShaderTexture('finemap', fineMap);
+        }
     };
     for (let k = 0; k < LEVELS; k++) {
         const c = CELL0 * 2 ** k;
@@ -348,13 +378,19 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
          * The real land: a map of n by n texels (data: height km and
          * roughness, interleaved) whose north-west corner is at (x, z),
          * `side` metres across, with `land` {src, knobs, tile} giving what is
-         * finer than it; look as setLand's (water at 0).
+         * finer than it; look as setLand's (water at 0). `fine`, if given, a
+         * finer map nested in it: {data (height km), n, x, z (its north-west
+         * corner), w, h (m), lo (the first of the fit's octaves finer than
+         * it)}.
          */
-        setMap({ data, n, x, z, side }, next, look = {}) {
+        setMap({ data, n, x, z, side }, next, look = {}, fine = null) {
             modules.land = generatorModule(next.src, next.knobs, 'land');
             mode = 'map';
             map = { data, width: n, height: n, channels: 2 };
             shared.grid = [x, z, side, n];
+            fineMap = fine ? { data: fine.data, width: fine.n, height: fine.n, channels: 1 } : NONE;
+            shared.fine = fine ? [fine.x, fine.z, fine.w, fine.h] : [0, 0, 1, 1];
+            shared.finen = fine ? [fine.n, 1, fine.lo, 0] : [1, 0, 0, 0];
             setLook(next.tile, look);
             for (const r of rings) shade(r);
         },
