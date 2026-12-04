@@ -21,7 +21,7 @@
 // water at the fit's sea level.
 import { generatorModule } from "/lib/match/modules.js";
 
-export const LEVELS = 13, M = 64, CELL0 = 0.25;
+export const LEVELS = 15, M = 64, CELL0 = 0.25;
 
 const HOOK = `
 module hook;
@@ -29,7 +29,7 @@ import mesh;
 import land;
 import rock;
 import soil;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
@@ -68,6 +68,9 @@ pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
     if v.pos.y < -0.5 {
         h -= 2.0 * c;
     }
+    // The planet's curve: the ground falls away from the eye by d² / 2R.
+    let d: vec2<f32> = at - params.eye.xy;
+    h -= dot(d, d) / (2.0 * params.eye.z);
     o.pos = vec3<f32>(v.pos.x, h, v.pos.z);
     o.v0 = vec4<f32>(at.x, at.y, 0.0, 0.0);
     return o;
@@ -204,7 +207,7 @@ function ringGeometry() {
  * knobs, mean (Oklab), size (m)}. update(x, z) each frame with the camera's
  * ground position.
  */
-export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03, snow = true, water = true, tint = [1, 1, 1, 0] }) {
+export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03, snow = true, water = true, tint = [1, 1, 1, 0], radius = 6371000 }) {
     const geo = ringGeometry();
     const modules = {
         land: generatorModule(land.src, land.knobs, 'land'),
@@ -213,7 +216,7 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
     };
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
-        mat: [rock.size, soil.size, relief, 0], tint,
+        mat: [rock.size, soil.size, relief, 0], tint, eye: [0, 0, radius, 0],
     };
     const rings = [];
     for (let k = 0; k < LEVELS; k++) {
@@ -236,12 +239,15 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
             modules.land = generatorModule(next.src, next.knobs, 'land');
             shared.place = [next.tile, pixelAngle, look.snow ?? snow ? 1 : 0, look.water ?? water ? 1 : 0];
             if (look.tint) shared.tint = look.tint;
+            if (look.radius) shared.eye = [shared.eye[0], shared.eye[1], look.radius, 0];
             for (const r of rings) {
                 r.node.setShader({ module: HOOK, file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
             }
         },
         /** Rings about (x, z): each snapped to twice its cell, its hole where the finer ring lies. */
         update(x, z) {
+            shared.eye = [x, z, shared.eye[2], 0];
+            for (const r of rings) r.node.setShaderUniform('eye', shared.eye);
             let prev = null;
             for (const r of rings) {
                 const s = 2 * r.c;

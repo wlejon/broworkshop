@@ -100,7 +100,7 @@ export function make(place, rock, soil) {
     $('blend').value = '0';
     setSky(land.body.sky);
     app.world = createWorld(scene, {
-        pixelAngle: (FOV * Math.PI / 180) / stage.height, snow: land.body.name === 'earth', water: land.body.name === 'earth', tint: TINT[land.body.name],
+        pixelAngle: (FOV * Math.PI / 180) / stage.height, snow: land.body.name === 'earth', water: land.body.name === 'earth', tint: TINT[land.body.name], radius: land.body.radius,
         land: { src: terrain.src, knobs: land.knobs, tile: land.tile },
         rock: { src: material.src, knobs: r.knobs, mean: r.mean, size: r.size },
         soil: { src: material.src, knobs: s.knobs, mean: s.mean, size: s.size },
@@ -141,7 +141,7 @@ export function toward(place, t) {
     const ta = TINT[base.body.name], tb = TINT[other.body.name], u = Math.min(1, Math.max(0, t));
     const tint = ta.map((v, i) => v + (tb[i] - v) * u);
     setSky(land.body.sky);
-    app.world.setLand({ src: terrain.src, knobs: land.knobs, tile: land.tile }, { snow: land.body.name === 'earth', water: land.body.name === 'earth', tint });
+    app.world.setLand({ src: terrain.src, knobs: land.knobs, tile: land.tile }, { snow: land.body.name === 'earth', water: land.body.name === 'earth', tint, radius: base.body.radius * Math.pow(other.body.radius / base.body.radius, u) });
     $('blend-value').textContent = `${Math.round((1 - t) * 100)}% ${base.title}, ${Math.round(t * 100)}% ${other.title}`;
     look(0);
 }
@@ -159,7 +159,7 @@ export function look(dt) {
     const d = Math.max(4, e.altitude * 3);
     const tx = e.x + Math.sin(e.heading) * d, tz = e.z - Math.cos(e.heading) * d;
     const ty = y - Math.max(e.altitude * 0.42, 1.4);
-    scene.setCamera({ fov: FOV, near: Math.max(0.05, e.altitude * 0.02), far: 250000, up: [0, 1, 0], position: [e.x, y, e.z], target: [tx, ty, tz] });
+    scene.setCamera({ fov: FOV, near: Math.max(0.05, e.altitude * 0.02), far: 1200000, up: [0, 1, 0], position: [e.x, y, e.z], target: [tx, ty, tz] });
     $('alt-value').textContent = e.altitude >= 1000 ? `${(e.altitude / 1000).toFixed(1)} km` : `${e.altitude.toFixed(e.altitude < 10 ? 1 : 0)} m`;
 }
 

@@ -11,7 +11,7 @@ test('make', () => {
     check(Number.isFinite(groundAt(0, 0)), 'ground');
 });
 
-for (const alt of [3000, 300, 30, 2]) {
+for (const alt of [15000, 3000, 300, 2]) {
     test(`at ${alt} m`, () => {
         setAltitude(alt);
         frames(30);
