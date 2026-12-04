@@ -1,11 +1,22 @@
 // Fitted World's frame: the GPU ms of a frame in motion at each height.
+// `-- <place>` or `-- body,lat,lon` for the real map about a point; default
+// the Grand Canyon.
 import { test, done } from "/lib/kit/test.js";
-import { app, make, setAltitude, look } from "/app/main.js";
+import { app, make, realFrom, setAltitude, look } from "/app/main.js";
 
-make('grand_canyon', 'Rock051', 'Ground054');
+const [where = 'grand_canyon'] = globalThis.scriptArgs || [];
+if (where.includes(',')) {
+    const [body, lat, lon] = where.split(',');
+    realFrom(body, Number(lat), Number(lon));
+} else {
+    make(where, 'Rock051', 'Ground054');
+}
 for (const alt of [3000, 300, 30, 2]) {
     test(`at ${alt} m`, () => {
         setAltitude(alt);
+        // The hook's pipelines built first: a land still compiling is not drawn, and costs nothing.
+        const s = perf.settle({ maxFrames: 4000 });
+        if (!s.settled) console.log(`  unsettled: ${JSON.stringify(s.pending)}`);
         app.eye.speed = alt;
         const r = perf.measure({ frames: 60, warm: 10, step: () => look(1 / 60) });
         const passes = Object.entries(r.passes).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ');

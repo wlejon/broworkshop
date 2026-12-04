@@ -7,7 +7,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, BODIES } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
@@ -52,21 +52,31 @@ function heightOf(knobs, tile, x, z) {
     return out.read(new Float32Array(1))[0] * 1000;
 }
 
-// A corner's share of the land at (x, z) in a travelled cell, as the hook's corner_w.
-const ease = (f) => { const t = Math.min(1, Math.max(0, (f - 0.3) / 0.4)); return t * t * (3 - 2 * t); };
-function cornerWeights(x, z, [gx, gz, side]) {
-    const sx = ease((x - gx) / side), sz = ease((z - gz) / side);
-    return [(1 - sx) * (1 - sz), sx * (1 - sz), (1 - sx) * sz, sx * sz];
+// The real map's height (m) and roughness at (x, z), Catmull-Rom as the hook reads it.
+const cr = (t) => { const t2 = t * t, t3 = t2 * t; return [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2]; };
+function mapAt(m, x, z) {
+    const fx = (x - m.x) / m.metres - 0.5, fz = (z - m.z) / m.metres - 0.5;
+    const i = Math.floor(fx), j = Math.floor(fz), wx = cr(fx - i), wz = cr(fz - j);
+    const clamp = (k) => Math.max(0, Math.min(m.n - 1, k));
+    let h = 0, r = 0;
+    for (let b = 0; b < 4; b++) {
+        for (let a = 0; a < 4; a++) {
+            const k = clamp(j + b - 1) * m.n + clamp(i + a - 1), w = wx[a] * wz[b];
+            h += w * m.h[k];
+            r += w * m.rough[k];
+        }
+    }
+    return [h * 1000, Math.max(0, r)];
 }
 
 /** The land's height (m) under (x, z), at the octaves the nearest ring draws. */
 export function groundAt(x, z) {
-    const { land, corners, grid } = app.fits;
-    if (!corners) return heightOf(land.knobs, land.tile, x, z);
-    const w = cornerWeights(x, z, grid);
-    let h = 0;
-    corners.forEach((c, i) => { if (w[i] > 0) h += w[i] * heightOf(c.knobs, land.tile, x, z); });
-    return h;
+    const { land, map } = app.fits;
+    if (!map) return heightOf(land.knobs, land.tile, x, z);
+    const [h, r] = mapAt(map, x, z);
+    terrain.detailWindow.setKnobs(land.knobs);
+    terrain.detailWindow.dispatch(1, 1, x / land.tile, z / land.tile, 0, Math.min(10, Math.log2(land.tile / (512 * 0.25)) + 1), out);
+    return h + r * out.read(new Float32Array(1))[0] * 1000;
 }
 
 // Each fit once, ever: a rock, a soil or a place picked again is the fit it
@@ -112,23 +122,16 @@ function climateOf(region, fit) {
 // mean daily range under 12.5 C is green, over 16 C bare.
 const greenOf = (c) => Math.min(1, Math.max(0, (16 - c.dryness) / 3.5));
 
-/** The tree line (m) and greenness at the eye: the land's, or its travelled cell's corners' blended there. */
-function treesAt(x, z) {
-    const of = (f) => f.climate ? [f.climate.treeline, greenOf(f.climate)] : [-1e6, 0];
-    const { land, corners, grid } = app.fits;
-    if (!corners) return of(land);
-    const w = cornerWeights(x, z, grid);
-    return corners.reduce((s, c, i) => { const t = of(c); return [s[0] + w[i] * Math.max(-2000, t[0]), s[1] + w[i] * t[1]]; }, [0, 0]);
+/** The land's tree line (m) and greenness. */
+function trees() {
+    const c = app.fits.land.climate;
+    return c ? [c.treeline, greenOf(c)] : [-1e6, 0];
 }
 
-/** The snow line (m) at the eye on the day of the year: the land's, or its travelled cell's corners' blended there. */
-function snowlineAt(x, z) {
-    const day = app.day;
-    const of = (f) => f.climate ? f.climate.snowline[day] : 4600;
-    const { land, corners, grid } = app.fits;
-    if (!corners) return of(land);
-    const w = cornerWeights(x, z, grid);
-    return corners.reduce((s, c, i) => s + w[i] * of(c), 0);
+/** The land's snow line (m) on the day of the year. */
+function snowline() {
+    const c = app.fits.land.climate;
+    return c ? c.snowline[app.day] : 4600;
 }
 
 // The sun at 2 pm local on day `d` at latitude `lat` (degrees): its
@@ -253,11 +256,11 @@ export function blendLand(a, b, t) {
 /** The world's land `t` of the way from the place it was made of toward `place` (fitted once, then remembered). */
 export function toward(place, t) {
     if (!app.world) return;
-    app.travel = null;
     const base = app.fits.base || app.fits.land;
     const other = fitOne('land', place);
     const land = blendLand(base, other, t);
-    app.fits = { ...app.fits, base, land, other, t };
+    // A blend is of fits alone: it leaves the real map.
+    app.fits = { ...app.fits, base, land, other, t, map: null };
     const ta = TINT[base.body.name], tb = TINT[other.body.name], u = Math.min(1, Math.max(0, t));
     const tint = ta.map((v, i) => v + (tb[i] - v) * u);
     setSky(land.body.sky);
@@ -272,10 +275,9 @@ export function look(dt) {
     e.x += Math.sin(e.heading) * e.speed * dt;
     e.z -= Math.cos(e.heading) * e.speed * dt;
     if (!app.world) return;
-    if (app.travel) travelTo(e.x, e.z);
     app.world.update(e.x, e.z);
-    app.world.setSnowline(snowlineAt(e.x, e.z));
-    app.world.setTrees(...treesAt(e.x, e.z));
+    app.world.setSnowline(snowline());
+    app.world.setTrees(...trees());
     const g = groundAt(e.x, e.z);
     const y = g + e.altitude;
     // Looking some 8 degrees below the horizon (more when low, to see the ground at the feet).
@@ -342,7 +344,6 @@ function addRegion(r) {
 
 /** Fits the land about (lat, lon) on `body` and makes the world there with the chosen rock and soil. */
 export function makeAt(body, lat, lon) {
-    app.travel = null;
     const r = placeAt(body, lat, lon);
     addRegion(r);
     $('place').value = r.label;
@@ -350,39 +351,50 @@ export function makeAt(body, lat, lon) {
     return r;
 }
 
-// Travel: the world laid over the body's own map from the place it was made
-// at (x east, z south, metres along the ground), with a fit at every point of
-// a grid half a tile apart. Each cell's land is its four corners' fits,
-// blended by position (world.setCorners): the land's character changes as
-// the real land does, the Himalaya giving way to the Ganges plain. A corner
-// is fitted when the eye first enters a cell it bounds (some 9 s), and kept.
-function nodeOf(t, i, j) {
-    const perDeg = (t.radius * Math.PI) / 180;
-    const lat = Math.max(-85, Math.min(85, t.lat - (j * t.side) / perDeg));
-    const r = placeAt(t.body, Number(lat.toFixed(2)), Number((t.lon + (i * t.side) / (perDeg * Math.cos((t.lat * Math.PI) / 180))).toFixed(2)));
-    addRegion(r);
-    return fitOne('land', r.label);
+// The real map: the world's land is the body's own heights (ETOPO1, LOLA or
+// MOLA, a texel a raster pixel: 1.85 km on the Earth) about the place, 1024
+// texels across, and the place's fit gives all that is finer, as rough as
+// the real land is there: each texel's roughness is the spread of the 5 x 5
+// about it against the place's median spread.
+const MAP_N = 1024;
+function roughness(h, n) {
+    const r = new Float32Array(n * n);
+    const S = new Float64Array((n + 1) * (n + 1)), Q = new Float64Array((n + 1) * (n + 1));
+    for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+            const v = h[j * n + i], k = (j + 1) * (n + 1) + i + 1;
+            S[k] = v + S[k - 1] + S[k - n - 1] - S[k - n - 2];
+            Q[k] = v * v + Q[k - 1] + Q[k - n - 1] - Q[k - n - 2];
+        }
+    }
+    for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+            const i0 = Math.max(0, i - 2), i1 = Math.min(n, i + 3), j0 = Math.max(0, j - 2), j1 = Math.min(n, j + 3);
+            const box = (T) => T[j1 * (n + 1) + i1] - T[j0 * (n + 1) + i1] - T[j1 * (n + 1) + i0] + T[j0 * (n + 1) + i0];
+            const c = (i1 - i0) * (j1 - j0), m = box(S) / c;
+            r[j * n + i] = Math.sqrt(Math.max(0, box(Q) / c - m * m));
+        }
+    }
+    const mid = Float32Array.from(r).sort()[r.length >> 1] || 1e-3;
+    for (let k = 0; k < r.length; k++) r[k] = Math.min(2.5, Math.max(0.15, r[k] / Math.max(mid, 1e-3)));
+    return r;
 }
 
-function travelTo(x, z) {
-    const t = app.travel;
-    const i = Math.floor(x / t.side), j = Math.floor(z / t.side);
-    const key = `${i},${j}`;
-    if (key === t.cell) return;
-    t.cell = key;
-    const corners = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(([a, b]) => nodeOf(t, a, b));
-    const land = corners[0];
-    app.fits = { ...app.fits, land, corners, grid: [i * t.side, j * t.side, t.side] };
-    app.world.setCorners(corners.map((c) => ({ src: terrain.src, knobs: c.knobs, sea: (c.knobs.SEA - (c.sea ? 0 : 2)) * 1000 })), i * t.side, j * t.side, t.side, land.tile,
-        { snow: land.body.name === 'earth', water: corners.some((c) => c.sea), tint: TINT[land.body.name], radius: land.body.radius });
-    status(`travelling from ${t.title}: the land between ${corners[0].title.replace(/^\w+: /, '')} and ${corners[3].title.replace(/^\w+: /, '')}, four fits blended`);
-}
-
-/** Makes the world at (lat, lon) on `body`, then lets the land follow the real one wherever the eye goes. */
-export function travelFrom(body, lat, lon) {
+/** Makes the world at (lat, lon) on `body` on the real map, the place's fit giving the detail. */
+export function realFrom(body, lat, lon) {
     const r = makeAt(body, lat, lon);
     const land = app.fits.land;
-    app.travel = { body, lat, lon, radius: land.body.radius, side: land.tile / 2, cell: null, title: r.title };
+    const metres = BODIES[body].cell * 1000;
+    const t0 = Date.now();
+    const h = mapAround(body, lat, lon, MAP_N, metres);
+    const rough = roughness(h, MAP_N);
+    const data = new Float32Array(MAP_N * MAP_N * 2);
+    for (let k = 0; k < h.length; k++) { data[2 * k] = h[k]; data[2 * k + 1] = rough[k]; }
+    const side = MAP_N * metres;
+    app.fits = { ...app.fits, map: { h, rough, n: MAP_N, metres, x: -side / 2, z: -side / 2 } };
+    app.world.setMap({ data, n: MAP_N, x: -side / 2, z: -side / 2, side }, { src: terrain.src, knobs: land.knobs, tile: land.tile },
+        { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius });
+    status(`${r.title} on the real map (${(side / 1000).toFixed(0)} km of it, read in ${Date.now() - t0} ms), the fit giving everything finer than ${(metres / 1000).toFixed(1)} km`);
     look(0);
     return r;
 }
@@ -393,7 +405,7 @@ $('map').addEventListener('click', (ev) => {
     const lon = -180 + 360 * (ev.clientX - box.left) / box.width;
     const lat = 90 - 180 * (ev.clientY - box.top) / box.height;
     status(`fitting ${lat.toFixed(1)}°, ${lon.toFixed(1)}°…`);
-    requestAnimationFrame(() => travelFrom($('world').value, lat, lon));
+    requestAnimationFrame(() => realFrom($('world').value, lat, lon));
 });
 drawMap('earth');
 

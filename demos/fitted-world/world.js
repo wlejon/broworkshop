@@ -20,23 +20,27 @@
 // to its mean colour where the pixel is larger than its detail; snow above a
 // snow line (setSnowline: Fitted World's is the place's that day of the year),
 // water at the fit's sea level.
+//
+// On the real map (setMap) the land's shape is a body's own heights instead,
+// a texel a raster pixel, and the fit gives only its octaves finer than the
+// map's, scaled by how rough the real land is there; the sea is at 0.
 import { generatorModule } from "/lib/match/modules.js";
 
 export const LEVELS = 15, M = 64, CELL0 = 0.25;
 
-// The hook, for one land (`land`) or for four (`land0`..`land3`, fits at the
-// corners of a cell of the world: 0 at grid.xy, 1 east of it, 2 south, 3 both,
-// grid.z apart), each corner's land alone over the 30% of the cell nearest it
-// and blended across the middle 40%.
-const hookSource = (blend) => `
+// The hook, for the land as its fit alone (`one`) or (`map`) the real land's
+// shape from a map of its heights, the fit giving all that is finer.
+const hookSource = (mode) => `
 module hook;
 import mesh;
-${blend ? 'import land0;\nimport land1;\nimport land2;\nimport land3;' : 'import land;'}
+import land;
+${mode === 'map' ? 'import custom;' : ''}
 import rock;
 import soil;
 import cover;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, seas: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
+${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;' : ''}
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
 // water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
@@ -44,32 +48,50 @@ struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec
 // height per unit, per m of swatch); tint: a hue (linear, luminance 1) and how
 // far the ground is drawn to it.
 
-${blend ? `
-fn ease(x: f32) -> f32 {
-    let t: f32 = clamp((x - 0.3) / 0.4, 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
+${mode === 'map' ? `
+// The real land's shape from the map (grid.xy its north-west corner, grid.z
+// its side, m, grid.w its texels across; .x the height, km, .y how rough the
+// real land is there against the place as a whole), and the fit's octaves
+// finer than the map as rough as that. The sea where the map is under 0.
+//
+// The map read texel by texel and interpolated Catmull-Rom here: the
+// hardware's bilinear weights are 8-bit fractions, which stair a 1.85 km
+// texel's slope in 7 m steps, and bilinear creases the land at every texel.
+fn cr(t: f32) -> vec4<f32> {
+    let t2: f32 = t * t;
+    let t3: f32 = t2 * t;
+    return vec4<f32>(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
 }
 
-fn corner_w(xz: vec2<f32>) -> vec4<f32> {
-    let sx: f32 = ease((xz.x - params.grid.x) / params.grid.z);
-    let sz: f32 = ease((xz.y - params.grid.y) / params.grid.z);
-    return vec4<f32>((1.0 - sx) * (1.0 - sz), sx * (1.0 - sz), (1.0 - sx) * sz, sx * sz);
+fn map_at(xz: vec2<f32>) -> vec2<f32> {
+    let n: f32 = params.grid.w;
+    let f: vec2<f32> = (xz - params.grid.xy) / params.grid.z * n - vec2<f32>(0.5, 0.5);
+    let i: vec2<f32> = floor(f);
+    let wx: vec4<f32> = cr(f.x - i.x);
+    let wy: vec4<f32> = cr(f.y - i.y);
+    var r: vec2<f32> = vec2<f32>(0.0, 0.0);
+    for b in 0..4 {
+        var row: vec2<f32> = vec2<f32>(0.0, 0.0);
+        for a in 0..4 {
+            let uv: vec2<f32> = (i + vec2<f32>(f32(a) - 0.5, f32(b) - 0.5)) / n;
+            row += wx[a] * realmap.sample_lod(custom::nearest, uv, 0.0).xy;
+        }
+        r += wy[b] * row;
+    }
+    return r;
 }
 
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
-    let w: vec4<f32> = corner_w(xz);
-    let uv: vec2<f32> = xz / params.place.x;
-    var h: f32 = 0.0;
-    if w.x > 0.0 { h += w.x * land0::height_detail(uv, fine); }
-    if w.y > 0.0 { h += w.y * land1::height_detail(uv, fine); }
-    if w.z > 0.0 { h += w.z * land2::height_detail(uv, fine); }
-    if w.w > 0.0 { h += w.w * land3::height_detail(uv, fine); }
+    let m: vec2<f32> = map_at(xz);
+    var h: f32 = m.x;
+    if fine > 0.0 {
+        h += max(m.y, 0.0) * land::detail(xz / params.place.x, fine);
+    }
     return h * 1000.0;
 }
 
-// Each corner's sea level (m), a dry place's far under its land.
 fn sea_m(xz: vec2<f32>) -> f32 {
-    return dot(corner_w(xz), params.seas);
+    return 0.0;
 }` : `
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
     return land::height_detail(xz / params.place.x, fine) * 1000.0;
@@ -151,10 +173,23 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let foot: f32 = v.cam_dist * params.place.y / view_y;
     // The land: its normal from as many octaves as the footprint holds.
     let fine: f32 = fine_for(foot);
-    let e: f32 = max(foot, 0.02);
+    // One evaluation; the slope from its change across the pixel against the
+    // ground's (camera-relative: the ground's own coordinates are too large
+    // for a millimetre's step in f32), a 2 x 2 solve.
     let h0: f32 = land_m(xz, fine);
-    var gx: f32 = (land_m(xz + vec2<f32>(e, 0.0), fine) - h0) / e;
-    var gz: f32 = (land_m(xz + vec2<f32>(0.0, e), fine) - h0) / e;
+    let hx: f32 = dpdx(h0);
+    let hy: f32 = dpdy(h0);
+    let ax: f32 = dpdx(v.world_pos.x);
+    let az: f32 = dpdx(v.world_pos.z);
+    let bx: f32 = dpdy(v.world_pos.x);
+    let bz: f32 = dpdy(v.world_pos.z);
+    let det: f32 = ax * bz - az * bx;
+    var gx: f32 = 0.0;
+    var gz: f32 = 0.0;
+    if abs(det) > 1e-14 {
+        gx = (hx * bz - az * hy) / det;
+        gz = (ax * hy - hx * bx) / det;
+    }
     let slope: f32 = sqrt(gx * gx + gz * gz);
     let rock_w: f32 = sat((slope - 0.45) / 0.4);
     var lab: vec3<f32> = mix(params.soil_m.xyz, params.rock_m.xyz, rock_w);
@@ -272,12 +307,15 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     };
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
-        mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 0], seas: [0, 0, 0, 0],
+        mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 1],
         cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0],
     };
-    let blend = false;
+    let mode = 'one', map = null;
     const rings = [];
-    const shade = (r) => r.node.setShader({ module: hookSource(blend), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
+    const shade = (r) => {
+        r.node.setShader({ module: hookSource(mode), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
+        if (mode === 'map') r.node.setShaderTexture('realmap', map);
+    };
     for (let k = 0; k < LEVELS; k++) {
         const c = CELL0 * 2 ** k;
         const indices = k === 0 ? geo.full : geo.holes['0,0'];
@@ -301,26 +339,23 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
          * with the land module rewritten at the knobs.
          */
         setLand(next, look = {}) {
-            for (const k of ['land0', 'land1', 'land2', 'land3']) delete modules[k];
             modules.land = generatorModule(next.src, next.knobs, 'land');
-            blend = false;
+            mode = 'one';
             setLook(next.tile, look);
             for (const r of rings) shade(r);
         },
         /**
-         * Four lands at the corners of a cell, blended by position:
-         * corners [{src, knobs, sea (m)}] x 4 (north-west, north-east,
-         * south-west, south-east; sea each corner's sea level, a dry one's
-         * under its land), the cell's north-west corner (x, z) and side (m),
-         * the tile the four were fitted on; look as setLand's.
+         * The real land: a map of n by n texels (data: height km and
+         * roughness, interleaved) whose north-west corner is at (x, z),
+         * `side` metres across, with `land` {src, knobs, tile} giving what is
+         * finer than it; look as setLand's (water at 0).
          */
-        setCorners(corners, x, z, side, tile, look = {}) {
-            delete modules.land;
-            corners.forEach((c, i) => { modules[`land${i}`] = generatorModule(c.src, c.knobs, `land${i}`); });
-            blend = true;
-            shared.grid = [x, z, side, 0];
-            shared.seas = corners.map((c) => c.sea);
-            setLook(tile, look);
+        setMap({ data, n, x, z, side }, next, look = {}) {
+            modules.land = generatorModule(next.src, next.knobs, 'land');
+            mode = 'map';
+            map = { data, width: n, height: n, channels: 2 };
+            shared.grid = [x, z, side, n];
+            setLook(next.tile, look);
             for (const r of rings) shade(r);
         },
         /** Snow down to `m` metres (the middle of a 300 m fade). */
