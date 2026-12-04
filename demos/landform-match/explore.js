@@ -9,14 +9,16 @@
 // heightmapGrid. Chunks within `radius` of the camera are kept; those it
 // leaves behind are destroyed.
 import { landColor, slopeAt, isWater } from "/app/view.js";
+import { landHook } from "/app/land_hook.js";
 
 /**
  * terrain: compileTerrain's; tileKm: the tile's width the knobs were fitted
  * to; chunkKm, res: a chunk's width and samples a side; radius: chunks kept
  * either way of the camera's.
  */
-export function createExplorer(scene, terrain, { tileKm = 100, chunkKm = 6, res = 97, radius = 7 } = {}) {
+export function createExplorer(scene, terrain, { tileKm = 100, chunkKm = 6, res = 97, radius = 7, perPixel = true, pixelAngle = 0.0008 } = {}) {
     const chunks = new Map();
+    let hook = null;
     const n = res + 2;   // with the border
     const out = bro.kernel.createBuffer(n * n * 4);
     const cellKm = chunkKm / (res - 1);
@@ -42,7 +44,10 @@ export function createExplorer(scene, terrain, { tileKm = 100, chunkKm = 6, res 
         mesh.colors = colors;
         // heightmapGrid centres the grid on its origin.
         const half = (chunkKm * 1000) / 2;
-        return scene.createMesh({ mesh, position: [cx * chunkKm * 1000 + half, 0, cz * chunkKm * 1000 + half], roughness: 0.95, castsShadow: true, receivesShadow: true });
+        const centre = [cx * chunkKm * 1000 + half, cz * chunkKm * 1000 + half];
+        const node = scene.createMesh({ mesh, position: [centre[0], 0, centre[1]], roughness: 0.95, castsShadow: true, receivesShadow: true });
+        if (hook) node.setShader({ module: hook, file: 'land.bk', uniforms: { place: [centre[0], centre[1], tileKm * 1000, 0], view: [pixelAngle, 0, 0, 0] } });
+        return node;
     }
 
     const ex = {
@@ -51,6 +56,7 @@ export function createExplorer(scene, terrain, { tileKm = 100, chunkKm = 6, res 
         setKnobs(k, tile = tileKm) {
             knobs = { ...k };
             tileKm = tile;
+            hook = perPixel ? landHook(terrain.src, knobs) : null;
             for (const node of chunks.values()) node.destroy();
             chunks.clear();
         },

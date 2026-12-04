@@ -40,12 +40,18 @@ fn linear_of(lab: vec3<f32>) -> vec3<f32> {
                          -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s), vec3<f32>(0.0, 0.0, 0.0));
 }
 
+pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
+    var o = v;
+    o.v0 = vec4<f32>(v.pos.x, v.pos.z, 0.0, 0.0);
+    return o;
+}
+
 // ground: x the swatch's side in metres, y the relief (metres per unit of
 // height), z a pixel's angle (radians); mean: the material's mean Oklab.
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let size: f32 = params.ground.x;
-    let uv: vec2<f32> = vec2<f32>(v.pos.x, v.pos.z) / size;
+    let uv: vec2<f32> = vec2<f32>(v.v0.x, v.v0.y) / size;
     // A pixel's footprint, in swatch widths, and how much of the finest
     // detail (a 384th of the swatch) survives it.
     let foot: f32 = v.cam_dist * params.ground.z / max(abs(normalize(v.world_pos).y), 0.1) / size;
