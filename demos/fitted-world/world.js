@@ -23,13 +23,17 @@ import { generatorModule } from "/lib/match/modules.js";
 
 export const LEVELS = 15, M = 64, CELL0 = 0.25;
 
-const HOOK = `
+// The hook, for one land (`land`) or for four (`land0`..`land3`, fits at the
+// corners of a cell of the world: 0 at grid.xy, 1 east of it, 2 south, 3 both,
+// grid.z apart), each corner's land alone over the 30% of the cell nearest it
+// and blended across the middle 40%.
+const hookSource = (blend) => `
 module hook;
 import mesh;
-import land;
+${blend ? 'import land0;\nimport land1;\nimport land2;\nimport land3;' : 'import land;'}
 import rock;
 import soil;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, seas: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
@@ -38,9 +42,40 @@ struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec
 // height per unit, per m of swatch); tint: a hue (linear, luminance 1) and how
 // far the ground is drawn to it.
 
+${blend ? `
+fn ease(x: f32) -> f32 {
+    let t: f32 = clamp((x - 0.3) / 0.4, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+fn corner_w(xz: vec2<f32>) -> vec4<f32> {
+    let sx: f32 = ease((xz.x - params.grid.x) / params.grid.z);
+    let sz: f32 = ease((xz.y - params.grid.y) / params.grid.z);
+    return vec4<f32>((1.0 - sx) * (1.0 - sz), sx * (1.0 - sz), (1.0 - sx) * sz, sx * sz);
+}
+
+fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
+    let w: vec4<f32> = corner_w(xz);
+    let uv: vec2<f32> = xz / params.place.x;
+    var h: f32 = 0.0;
+    if w.x > 0.0 { h += w.x * land0::height_detail(uv, fine); }
+    if w.y > 0.0 { h += w.y * land1::height_detail(uv, fine); }
+    if w.z > 0.0 { h += w.z * land2::height_detail(uv, fine); }
+    if w.w > 0.0 { h += w.w * land3::height_detail(uv, fine); }
+    return h * 1000.0;
+}
+
+// Each corner's sea level (m), a dry place's far under its land.
+fn sea_m(xz: vec2<f32>) -> f32 {
+    return dot(corner_w(xz), params.seas);
+}` : `
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
     return land::height_detail(xz / params.place.x, fine) * 1000.0;
 }
+
+fn sea_m(xz: vec2<f32>) -> f32 {
+    return land::SEA * 1000.0;
+}`}
 
 // Octaves past the fit's whose wave spans at least 4 of \`spacing\` metres.
 fn fine_for(spacing: f32) -> f32 {
@@ -152,7 +187,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Snow high, where it lies; water at the fit's sea.
     let snow: f32 = params.place.z * sat((h0 - 4600.0) / 600.0) * (1.0 - sat((slope - 0.7) / 0.4));
     c = mix(c, vec3<f32>(0.85, 0.86, 0.88), snow);
-    let water: f32 = params.place.w * (1.0 - sat((h0 - land::SEA * 1000.0) / 4.0));
+    let water: f32 = params.place.w * (1.0 - sat((h0 - sea_m(xz)) / 4.0));
     c = mix(c, vec3<f32>(0.01, 0.035, 0.07), water);
     out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
     out.base_color = c;
@@ -216,33 +251,55 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
     };
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
-        mat: [rock.size, soil.size, relief, 0], tint, eye: [0, 0, radius, 0],
+        mat: [rock.size, soil.size, relief, 0], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 0], seas: [0, 0, 0, 0],
     };
+    let blend = false;
     const rings = [];
+    const shade = (r) => r.node.setShader({ module: hookSource(blend), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
     for (let k = 0; k < LEVELS; k++) {
         const c = CELL0 * 2 ** k;
         const indices = k === 0 ? geo.full : geo.holes['0,0'];
         const node = scene.createMesh({ positions: geo.positions, normals: geo.normals, indices, color: [1, 1, 1], roughness: 0.9, doubleSided: true, castsShadow: true, receivesShadow: true });
         node.scale = [c, 1, c];
         node.cullMargin = 9000;
-        node.setShader({ module: HOOK, file: 'world.bk', modules, uniforms: { ...shared, lvl: [0, 0, c, M] } });
-        rings.push({ node, c, hole: k === 0 ? null : '0,0', centre: [NaN, NaN] });
+        const r = { node, c, hole: k === 0 ? null : '0,0', centre: [NaN, NaN] };
+        shade(r);
+        rings.push(r);
     }
+    const setLook = (tile, look) => {
+        shared.place = [tile, pixelAngle, look.snow ?? snow ? 1 : 0, look.water ?? water ? 1 : 0];
+        if (look.tint) shared.tint = look.tint;
+        if (look.radius) shared.eye = [shared.eye[0], shared.eye[1], look.radius, 0];
+    };
     return {
         rings, modules,
         /**
          * New land and look without a new world: land {src, knobs, tile};
-         * look {snow, water, tint}. Each ring's hook is set again with the
-         * land module rewritten at the knobs.
+         * look {snow, water, tint, radius}. Each ring's hook is set again
+         * with the land module rewritten at the knobs.
          */
         setLand(next, look = {}) {
+            for (const k of ['land0', 'land1', 'land2', 'land3']) delete modules[k];
             modules.land = generatorModule(next.src, next.knobs, 'land');
-            shared.place = [next.tile, pixelAngle, look.snow ?? snow ? 1 : 0, look.water ?? water ? 1 : 0];
-            if (look.tint) shared.tint = look.tint;
-            if (look.radius) shared.eye = [shared.eye[0], shared.eye[1], look.radius, 0];
-            for (const r of rings) {
-                r.node.setShader({ module: HOOK, file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
-            }
+            blend = false;
+            setLook(next.tile, look);
+            for (const r of rings) shade(r);
+        },
+        /**
+         * Four lands at the corners of a cell, blended by position:
+         * corners [{src, knobs, sea (m)}] x 4 (north-west, north-east,
+         * south-west, south-east; sea each corner's sea level, a dry one's
+         * under its land), the cell's north-west corner (x, z) and side (m),
+         * the tile the four were fitted on; look as setLand's.
+         */
+        setCorners(corners, x, z, side, tile, look = {}) {
+            delete modules.land;
+            corners.forEach((c, i) => { modules[`land${i}`] = generatorModule(c.src, c.knobs, `land${i}`); });
+            blend = true;
+            shared.grid = [x, z, side, 0];
+            shared.seas = corners.map((c) => c.sea);
+            setLook(tile, look);
+            for (const r of rings) shade(r);
         },
         /** Rings about (x, z): each snapped to twice its cell, its hole where the finer ring lies. */
         update(x, z) {

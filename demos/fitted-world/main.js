@@ -43,12 +43,27 @@ const FOV = 60;
 export const app = { world: null, fits: null, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
 const out = bro.kernel.createBuffer(4);
 
-/** The land's height (m) under (x, z), at the octaves the nearest ring draws. */
-export function groundAt(x, z) {
-    const { knobs, tile } = app.fits.land;
+function heightOf(knobs, tile, x, z) {
     terrain.window.setKnobs(knobs);
     terrain.window.dispatch(1, 1, x / tile, z / tile, 0, Math.min(10, Math.log2(tile / (512 * 0.25)) + 1), out);
     return out.read(new Float32Array(1))[0] * 1000;
+}
+
+// A corner's share of the land at (x, z) in a travelled cell, as the hook's corner_w.
+const ease = (f) => { const t = Math.min(1, Math.max(0, (f - 0.3) / 0.4)); return t * t * (3 - 2 * t); };
+function cornerWeights(x, z, [gx, gz, side]) {
+    const sx = ease((x - gx) / side), sz = ease((z - gz) / side);
+    return [(1 - sx) * (1 - sz), sx * (1 - sz), (1 - sx) * sz, sx * sz];
+}
+
+/** The land's height (m) under (x, z), at the octaves the nearest ring draws. */
+export function groundAt(x, z) {
+    const { land, corners, grid } = app.fits;
+    if (!corners) return heightOf(land.knobs, land.tile, x, z);
+    const w = cornerWeights(x, z, grid);
+    let h = 0;
+    corners.forEach((c, i) => { if (w[i] > 0) h += w[i] * heightOf(c.knobs, land.tile, x, z); });
+    return h;
 }
 
 // Each fit once: a rock, a soil or a place picked again is the fit it was.
@@ -147,6 +162,7 @@ export function blendLand(a, b, t) {
 /** The world's land `t` of the way from the place it was made of toward `place` (fitted once, then remembered). */
 export function toward(place, t) {
     if (!app.world) return;
+    app.travel = null;
     const base = app.fits.base || app.fits.land;
     const other = fitOne('land', place);
     const land = blendLand(base, other, t);
@@ -165,6 +181,7 @@ export function look(dt) {
     e.x += Math.sin(e.heading) * e.speed * dt;
     e.z -= Math.cos(e.heading) * e.speed * dt;
     if (!app.world) return;
+    if (app.travel) travelTo(e.x, e.z);
     app.world.update(e.x, e.z);
     const g = groundAt(e.x, e.z);
     const y = g + e.altitude;
@@ -221,17 +238,58 @@ export function drawMap(body) {
     ctx.putImageData(img, 0, 0);
 }
 
+function addRegion(r) {
+    if (REGIONS.some((q) => q.label === r.label)) return;
+    REGIONS.push(r);
+    const opt = `<option value="${r.label}">${r.title}</option>`;
+    $('place').insertAdjacentHTML('beforeend', opt);
+    $('toward').insertAdjacentHTML('beforeend', opt);
+}
+
 /** Fits the land about (lat, lon) on `body` and makes the world there with the chosen rock and soil. */
 export function makeAt(body, lat, lon) {
+    app.travel = null;
     const r = placeAt(body, lat, lon);
-    if (!REGIONS.some((q) => q.label === r.label)) {
-        REGIONS.push(r);
-        const opt = `<option value="${r.label}">${r.title}</option>`;
-        $('place').insertAdjacentHTML('beforeend', opt);
-        $('toward').insertAdjacentHTML('beforeend', opt);
-    }
+    addRegion(r);
     $('place').value = r.label;
     make(r.label, $('rock').value, $('soil').value);
+    return r;
+}
+
+// Travel: the world laid over the body's own map from the place it was made
+// at (x east, z south, metres along the ground), with a fit at every point of
+// a grid half a tile apart. Each cell's land is its four corners' fits,
+// blended by position (world.setCorners): the land's character changes as
+// the real land does, the Himalaya giving way to the Ganges plain. A corner
+// is fitted when the eye first enters a cell it bounds (some 9 s), and kept.
+function nodeOf(t, i, j) {
+    const perDeg = (t.radius * Math.PI) / 180;
+    const lat = Math.max(-85, Math.min(85, t.lat - (j * t.side) / perDeg));
+    const r = placeAt(t.body, Number(lat.toFixed(2)), Number((t.lon + (i * t.side) / (perDeg * Math.cos((t.lat * Math.PI) / 180))).toFixed(2)));
+    addRegion(r);
+    return fitOne('land', r.label);
+}
+
+function travelTo(x, z) {
+    const t = app.travel;
+    const i = Math.floor(x / t.side), j = Math.floor(z / t.side);
+    const key = `${i},${j}`;
+    if (key === t.cell) return;
+    t.cell = key;
+    const corners = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(([a, b]) => nodeOf(t, a, b));
+    const land = corners[0];
+    app.fits = { ...app.fits, land, corners, grid: [i * t.side, j * t.side, t.side] };
+    app.world.setCorners(corners.map((c) => ({ src: terrain.src, knobs: c.knobs, sea: (c.knobs.SEA - (c.sea ? 0 : 2)) * 1000 })), i * t.side, j * t.side, t.side, land.tile,
+        { snow: land.body.name === 'earth', water: corners.some((c) => c.sea), tint: TINT[land.body.name], radius: land.body.radius });
+    status(`travelling from ${t.title}: the land between ${corners[0].title.replace(/^\w+: /, '')} and ${corners[3].title.replace(/^\w+: /, '')}, four fits blended`);
+}
+
+/** Makes the world at (lat, lon) on `body`, then lets the land follow the real one wherever the eye goes. */
+export function travelFrom(body, lat, lon) {
+    const r = makeAt(body, lat, lon);
+    const land = app.fits.land;
+    app.travel = { body, lat, lon, radius: land.body.radius, side: land.tile / 2, cell: null, title: r.title };
+    look(0);
     return r;
 }
 
@@ -241,7 +299,7 @@ $('map').addEventListener('click', (ev) => {
     const lon = -180 + 360 * (ev.clientX - box.left) / box.width;
     const lat = 90 - 180 * (ev.clientY - box.top) / box.height;
     status(`fitting ${lat.toFixed(1)}°, ${lon.toFixed(1)}°…`);
-    requestAnimationFrame(() => makeAt($('world').value, lat, lon));
+    requestAnimationFrame(() => travelFrom($('world').value, lat, lon));
 });
 drawMap('earth');
 
