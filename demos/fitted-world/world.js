@@ -28,10 +28,10 @@ import { generatorModule } from "/lib/match/modules.js";
 
 export const LEVELS = 15, M = 64, CELL0 = 0.25;
 
-// `name(u, n)`: texture `tex`'s .xy at u (0 to 1 across its n texels),
-// Catmull-Rom over its texels read nearest.
+// `name(u, n)`: texture `tex`'s .xy at u (0 to 1 across its n.x by n.y
+// texels), Catmull-Rom over its texels read nearest.
 const catmullRom = (name, tex) => `
-fn ${name}(u: vec2<f32>, n: f32) -> vec2<f32> {
+fn ${name}(u: vec2<f32>, n: vec2<f32>) -> vec2<f32> {
     let f: vec2<f32> = u * n - vec2<f32>(0.5, 0.5);
     let i: vec2<f32> = floor(f);
     let wx: vec4<f32> = cr(f.x - i.x);
@@ -86,8 +86,8 @@ fn cr(t: f32) -> vec4<f32> {
 ${catmullRom('map_at', 'realmap')}
 
 // Where the world has one (finen.y), a finer map nested in it: fine.xy its
-// north-west corner, fine.zw its width and height (m), finen.x its texels
-// across, finen.z the first of the fit's octaves finer than it. Faded in
+// north-west corner, fine.zw its width and height (m), finen.xw its texels
+// across and down, finen.z the first of the fit's octaves finer than it. Faded in
 // over its outer 2%.
 ${catmullRom('fine_tex', 'finemap')}
 
@@ -97,11 +97,11 @@ fn fine_at(xz: vec2<f32>) -> vec2<f32> {
     if w <= 0.0 {
         return vec2<f32>(0.0, 0.0);
     }
-    return vec2<f32>(fine_tex(u, params.finen.x).x, w);
+    return vec2<f32>(fine_tex(u, params.finen.xw).x, w);
 }
 
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
-    let m: vec2<f32> = map_at((xz - params.grid.xy) / params.grid.z, params.grid.w);
+    let m: vec2<f32> = map_at((xz - params.grid.xy) / params.grid.z, params.grid.ww);
     var h: f32 = m.x;
     var lo: f32 = 0.0;
     if params.finen.y > 0.0 {
@@ -347,7 +347,7 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
         mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 1],
-        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fine: [0, 0, 1, 1], finen: [1, 0, 0, 0], colour: [0, 0, 0, 0],
+        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fine: [0, 0, 1, 1], finen: [1, 0, 0, 1], colour: [0, 0, 0, 0],
     };
     // A world with no fine map binds a texel of one in its place.
     const NONE = { data: new Float32Array(1), width: 1, height: 1, channels: 1 };
@@ -396,7 +396,7 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
          * roughness, interleaved) whose north-west corner is at (x, z),
          * `side` metres across, with `land` {src, knobs, tile} giving what is
          * finer than it; look as setLand's (water at 0). `fine`, if given, a
-         * finer map nested in it: {data (height km), n, x, z (its north-west
+         * finer map nested in it: {data (height km), nx, ny, x, z (its north-west
          * corner), w, h (m), lo (the first of the fit's octaves finer than
          * it)}. `colour`, if given, the real colour over the same grid as
          * the map: {data (Oklab L, a, b, 1 per texel), n}; setColour
@@ -409,9 +409,9 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             mode = 'map';
             map = { data, width: n, height: n, channels: 2 };
             shared.grid = [x, z, side, n];
-            fineMap = fine ? { data: fine.data, width: fine.n, height: fine.n, channels: 1 } : NONE;
+            fineMap = fine ? { data: fine.data, width: fine.nx, height: fine.ny, channels: 1 } : NONE;
             shared.fine = fine ? [fine.x, fine.z, fine.w, fine.h] : [0, 0, 1, 1];
-            shared.finen = fine ? [fine.n, 1, fine.lo, 0] : [1, 0, 0, 0];
+            shared.finen = fine ? [fine.nx, 1, fine.lo, fine.ny] : [1, 0, 0, 1];
             setLook(next.tile, look);
             for (const r of rings) shade(r);
         },

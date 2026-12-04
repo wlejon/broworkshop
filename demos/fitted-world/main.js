@@ -7,7 +7,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fineTile, colourAround, hasColour, BODIES } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fineTile, fetchGlo30, colourAround, hasColour, BODIES } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
@@ -74,11 +74,11 @@ function fineAt(f, x, z) {
     const u = (x - f.x) / f.w, v = (z - f.z) / f.h;
     const w = Math.max(0, Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 50));
     if (w <= 0) return [0, 0];
-    const fx = u * f.n - 0.5, fz = v * f.n - 0.5;
+    const fx = u * f.nx - 0.5, fz = v * f.ny - 0.5;
     const i = Math.floor(fx), j = Math.floor(fz), wx = cr(fx - i), wz = cr(fz - j);
-    const clamp = (k) => Math.max(0, Math.min(f.n - 1, k));
+    const cx = (k) => Math.max(0, Math.min(f.nx - 1, k)), cz = (k) => Math.max(0, Math.min(f.ny - 1, k));
     let h = 0;
-    for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) h += wx[a] * wz[b] * f.data[clamp(j + b - 1) * f.n + clamp(i + a - 1)];
+    for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) h += wx[a] * wz[b] * f.data[cz(j + b - 1) * f.nx + cx(i + a - 1)];
     return [h * 1000, w];
 }
 
@@ -438,7 +438,8 @@ export function realFrom(body, lat, lon) {
     if (t) {
         const perDeg = (land.body.radius * Math.PI) / 180, cosLat = Math.cos((lat * Math.PI) / 180);
         const w = perDeg * cosLat, hh = perDeg;
-        fine = { data: t.heights, n: t.n, x: (t.lon0 - lon) * w, z: (lat - (t.lat0 + 1)) * perDeg, w, h: hh, lo: Math.log2(land.tile / (128 * 3.5 * (Math.max(w, hh) / t.n))), title: t.title };
+        const texel = Math.max(w / t.nx, hh / t.ny);
+        fine = { data: t.heights, nx: t.nx, ny: t.ny, x: (t.lon0 - lon) * w, z: (lat - (t.lat0 + 1)) * perDeg, w, h: hh, texel, lo: Math.log2(land.tile / (128 * 3.5 * texel)), title: t.title };
     }
     // The Earth's real colour (Blue Marble) over the same grid, by month.
     const colour = body === 'earth' && hasColour(7) ? { lat, lon, n: MAP_N, metres, months: [] } : null;
@@ -446,7 +447,7 @@ export function realFrom(body, lat, lon) {
     app.world.setMap({ data, n: MAP_N, x: -side / 2, z: -side / 2, side }, { src: terrain.src, knobs: land.knobs, tile: land.tile },
         { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine, colour && monthColour(6));
     colourOfDay();
-    const within = fine ? `; ${fine.title}'s 1° from GLO-30 within it, ${((Math.max(fine.w, fine.h) / fine.n)).toFixed(0)} m a texel` : '';
+    const within = fine ? `; ${fine.title}'s 1° from GLO-30 within it, ${fine.texel.toFixed(0)} m a texel` : '';
     status(`${r.title} on the real map (${(side / 1000).toFixed(0)} km of it${within}, read in ${Date.now() - t0} ms), the fit giving everything finer`);
     look(0);
     return r;
@@ -457,8 +458,15 @@ $('map').addEventListener('click', (ev) => {
     const box = $('map').getBoundingClientRect();
     const lon = -180 + 360 * (ev.clientX - box.left) / box.width;
     const lat = 90 - 180 * (ev.clientY - box.top) / box.height;
-    status(`fitting ${lat.toFixed(1)}°, ${lon.toFixed(1)}°…`);
-    requestAnimationFrame(() => realFrom($('world').value, lat, lon));
+    const body = $('world').value;
+    status(body === 'earth' ? `fetching the 30 m land at ${lat.toFixed(1)}°, ${lon.toFixed(1)}° (once, some 40 MB)…` : `fitting ${lat.toFixed(1)}°, ${lon.toFixed(1)}°…`);
+    // The Earth's 30 m tile there first (kept once fetched); without it, or
+    // offline, the real map alone.
+    const ready = body === 'earth' ? fetchGlo30(lat, lon).catch(() => false) : Promise.resolve(false);
+    ready.then(() => {
+        status(`fitting ${lat.toFixed(1)}°, ${lon.toFixed(1)}°…`);
+        requestAnimationFrame(() => realFrom(body, lat, lon));
+    });
 });
 drawMap('earth');
 

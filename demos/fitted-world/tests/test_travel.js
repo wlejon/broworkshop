@@ -2,10 +2,12 @@
 // tests/out/fitted-world-travel-<body>-<lat>-<lon>.webm.
 // `-- <body> <lat> <lon> <heading °> <km> <altitude m> <day>` (default from
 // the Bernese Oberland south over the Alps' crest to the Po plain, in July).
-// Inside one of bro-data's GLO-30 tiles the land is 31 m texels, real canyon
-// walls: `-- earth 36.75 -111.72 200 65 2300a` flies down Marble Canyon.
+// On the Earth the 1° GLO-30 tile under the start is fetched first (kept in
+// bro-data): within it the land is 30 m texels, real canyon walls (`-- earth
+// 36.75 -111.72 200 65 2300a` flies down Marble Canyon).
 import { test, done, frames, check, shot } from "/lib/kit/test.js";
 import { app, realFrom, setDay, look, groundAt } from "/app/main.js";
+import { fetchGlo30 } from "/lib/match/dem.js";
 
 // An altitude ending in 'a' is above the datum, held level (`9000a`): over a
 // canyon the eye stays up while the ground falls away.
@@ -13,6 +15,7 @@ const [body = 'earth', lat = '46.8', lon = '7.9', heading = '170', km = '220', a
 const level = alt.endsWith('a');
 document.getElementById('rock').value = 'Rock051';
 document.getElementById('soil').value = 'Ground054';
+if (body === 'earth') await fetchGlo30(Number(lat), Number(lon)).catch((e) => console.log(`  no 30 m tile: ${e.message}`));
 const r = realFrom(body, Number(lat), Number(lon));
 setDay(Number(day));
 const name = `${body}-${lat}-${lon}`;
