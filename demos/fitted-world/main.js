@@ -6,7 +6,7 @@
 // down to the stones at your feet.
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
-import { SKY, daylight, sunDirection } from "/lib/kit/sky.js";
+import { SKY, SUN_LUX, daylight, sunDirection } from "/lib/kit/sky.js";
 import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, BODIES } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
@@ -155,13 +155,36 @@ function snowline() {
 function sunOn(d, lat, hour) {
     const r = Math.PI / 180;
     const decl = 23.44 * Math.sin((2 * Math.PI * (284 + d + 1)) / 365) * r;
-    const phi = lat * r, H = 15 * (hour - 12) * r;
+    return altAz(decl, lat * r, 15 * (hour - 12) * r);
+}
+
+// A body at declination `decl` and hour angle `H` (radians) seen from
+// latitude `phi`: its elevation and bearing, degrees.
+function altAz(decl, phi, H) {
+    const r = Math.PI / 180;
     const el = Math.asin(Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H));
     const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi)) + Math.PI;
     return { elevation: el / r, bearing: az / r };
 }
 
-const NIGHT_GAIN = 500, STAR_GAIN = 1500;
+// The Moon then: its age from a new moon (29 January 2025, 12:36 UTC; the
+// hour taken as UTC, a few hours' error in its place), its ecliptic longitude
+// the sun's and its phase angle more (its orbit's 5° tilt ignored), and its
+// hour angle the sun's less how far east of the sun that puts it. `lit` is
+// its disc's lit share, 0 new to 1 full; `phase` 0 to 1 through a month.
+function moonOn(d, lat, hour) {
+    const r = Math.PI / 180, eps = 23.44 * r, month = 29.530589;
+    const t = d + hour / 24;
+    const age = (((t - 28.525) % month) + month) % month;
+    const phase = age / month;
+    const ls = (2 * Math.PI * (t - 79.5)) / 365.25, lm = ls + 2 * Math.PI * phase;
+    const ra = (l) => Math.atan2(Math.cos(eps) * Math.sin(l), Math.cos(l));
+    const decl = Math.asin(Math.sin(eps) * Math.sin(lm));
+    const H = 15 * (hour - 12) * r - (ra(lm) - ra(ls));
+    return { ...altAz(decl, lat * r, H), phase, lit: (1 - Math.cos(2 * Math.PI * phase)) / 2 };
+}
+
+const NIGHT_GAIN = 500, STAR_GAIN = 1500, MOON_LUX = 220, MOON_COLOUR = [0.55, 0.68, 1.0];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** The day of the year (0 = 1 January) the snow lies as on. */
 export function setDay(d) {
@@ -185,8 +208,29 @@ export function setDay(d) {
         app.world?.setNight(NIGHT_GAIN * night * atFloor);
         if (night > 0) scene.setStarfield({ starCount: 1400, starSize: STAR_GAIN * night * atFloor });
         else scene.setStarfield(null);
+        // Once the sun is 10° under, its twilight gone, the light is the
+        // Moon's: the rig's sun moved to it, so the air lights a moonlit sky
+        // from it, draws its disc (the sun's size, near enough) and reddens it
+        // low, and its shadows are the sun's. A full moon's 0.25 lux at the
+        // gain that lets a moonlit land read at the night's EV 8, by its lit
+        // share (the bright limb's more than its area's), the blue a
+        // dark-adapted eye sees.
+        const m = moonOn(app.day, land.lat, app.hour);
+        if (s.elevation < -10 && m.elevation > 0) {
+            sky.sun.direction = sunDirection(m.elevation, -m.bearing);
+            // Faded in as the sun goes from 10 to 14° under, the twilight's last as dark as it.
+            sky.sun.intensity = MOON_LUX * m.lit ** 1.5 * Math.min(1, (-10 - s.elevation) / 4);
+            sky.sun.color = MOON_COLOUR;
+        } else {
+            sky.sun.intensity = SUN_LUX;
+            sky.sun.color = [1, 1, 1];
+        }
         const hh = Math.floor(app.hour), mm = Math.round((app.hour - hh) * 60);
-        sunText = `, the sun ${s.elevation.toFixed(0)}° up at ${hh}:${String(mm).padStart(2, '0')}`;
+        sunText = `, the sun ${s.elevation.toFixed(0)}° up at ${hh}:${String(mm).padStart(2, '0')}` +
+            (m.elevation > 0 ? `, the moon ${m.elevation.toFixed(0)}° (${Math.round(m.lit * 100)}% lit)` : '');
+    } else {
+        sky.sun.intensity = SUN_LUX;
+        sky.sun.color = [1, 1, 1];
     }
     $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '') + sunText;
     colourOfDay();
