@@ -4,17 +4,11 @@
     <meta charset="utf-8">
     <title>Wrecking Lab</title>
     <link rel="stylesheet" href="/lib/kit/kit.css">
-    <style>
-        .k-sub, .dim { color: #8c98a8; }
-        .k-toolbar button.small { min-height: 24px; }
-        .k-toolbar input[type="checkbox"] { width: 24px; height: 24px; accent-color: #3b82f6; }
-        #btn-strike-weakpoint { border-color: rgba(34, 211, 238, 0.55); color: #67e8f9; }
-    </style>
 </head>
 <body class="k-app">
     <header class="k-header">
         <h1>Wrecking Lab</h1>
-        <span class="k-sub">bro.dynamics structures with real-time 4-hop neural fracture preview and 48-ray GPU weak-point solver</span>
+        <span class="k-sub">bro.dynamics structures: a building that stands with no bodies, bends where it is hit, breaks past what it gives, and sags or falls when what is left cannot carry it</span>
     </header>
 
     <div class="k-toolbar">
@@ -22,7 +16,6 @@
         <button id="build-tower" class="small">Tower</button>
         <button id="build-block" class="small">Block</button>
         <button id="build-wall" class="small">Wall</button>
-        <button id="build-bridge" class="small">Bridge</button>
         <span class="k-sep"></span>
         <span class="dim">throw</span>
         <select id="shot">
@@ -41,10 +34,6 @@
         </select>
         <span class="k-sep"></span>
         <label class="k-field"><input type="checkbox" id="slow"> quarter speed</label>
-        <label class="k-field"><input type="checkbox" id="xray" checked> stress preview</label>
-        <label class="k-field"><input type="checkbox" id="toggle-mesh-skin" checked> neural mesh</label>
-        <label class="k-field"><input type="checkbox" id="toggle-weakpoints"> weakpoints</label>
-        <button id="btn-strike-weakpoint" class="small">Strike #1</button>
         <span class="k-spacer"></span>
         <button id="reset" class="small">Rebuild</button>
     </div>
@@ -62,7 +51,6 @@
         <span>loose bodies <b id="stat-pieces">—</b></span>
         <span>bodies <b id="stat-bodies">—</b></span>
         <span>step <b id="stat-step">—</b> ms</span>
-        <span>neural <b id="stat-pred">—</b></span>
         <span>fps <b id="stat-fps">—</b></span>
         <span class="dim">click: throw · right-drag: orbit · middle-drag: pan · wheel: zoom</span>
     </footer>

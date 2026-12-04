@@ -1,19 +1,22 @@
-// tools/train_models.js — 2-Stage welding for Lumina Stage v2's Separable B3-Spline + Spatial
-// Refiner Neural GI Operator (~85s total on RTX 4090).
+// tools/train_models.js — trains Lumina Stage's three denoisers in bro-headless on bro.tensor.
 //   bro-headless --grant files demos/lumina-stage demos/lumina-stage/tools/train_models.js
+// Targets: the scene's own estimator (render_kernel.js k_samples) at TARGET_SPP over the whole
+// quarter-res grid of random scenes. Inputs: the same estimator at INPUT_SPP with a fresh seed
+// every step, over random crops, so the networks never see the same noise twice.
 
 import { ensureTensorReady } from "/lib/bro-nn.js";
 import { PANEL_SWATCHES, SAMPLE_CHANNELS, LuminaRenderEngine, neuralGridFor } from "/app/render_kernel.js";
-import { LuminaModelFleet, MODEL_SPECS, REFINER_SPEC, INPUT_SPP, packTargetPixels } from "/app/fleet.js";
+import { LuminaModelFleet, MODEL_SPECS, INPUT_SPP, packInput, packTarget } from "/app/fleet.js";
 
 const VIEW_W = 1600, VIEW_H = 960;
 const { gw: GW, gh: GH } = neuralGridFor(VIEW_W, VIEW_H);
 const CELLS = GW * GH;
-const NUM_SCENES = +(globalThis.LUMINA_SCENES ?? 84);
-const TARGET_SPP = 2048;
+const NUM_SCENES = +(globalThis.LUMINA_SCENES ?? 320);
+const TARGET_SPP = 4096;
 const TARGET_PASS_SPP = 128;
-const STEPS_S1 = +(globalThis.LUMINA_STEPS_S1 ?? 320);
-const STEPS_S2 = +(globalThis.LUMINA_STEPS_S2 ?? 200);
+const CROP = 128;
+const BATCH = 8;
+const STEPS = +(globalThis.LUMINA_STEPS ?? 6000);
 
 function makeRng(seed) {
     let s = (seed >>> 0) || 1;
@@ -51,6 +54,7 @@ function randomScene(rng, i) {
     };
 }
 
+// Converged V/E/G (channels 0..6) over the whole grid: TARGET_SPP samples in passes.
 function convergedGrid(engine, scene, seedBase, scratch, out) {
     const passes = TARGET_SPP / TARGET_PASS_SPP;
     out.fill(0);
@@ -62,13 +66,24 @@ function convergedGrid(engine, scene, seedBase, scratch, out) {
     return out;
 }
 
+function cropOf(full, x0, y0, out) {
+    for (let c = 0; c < 7; c++) {
+        for (let y = 0; y < CROP; y++) {
+            const src = c * CELLS + (y0 + y) * GW + x0;
+            out.set(full.subarray(src, src + CROP), c * CROP * CROP + y * CROP);
+        }
+    }
+    return out;
+}
+
 ensureTensorReady();
 const g = bro.tensor;
-console.log(`[lumina-v2] backend=${g.backend}, full-frame ${GW}x${GH}, ${NUM_SCENES} scenes @ ${TARGET_SPP} spp`);
+console.log(`[lumina] backend=${g.backend}, grid ${GW}x${GH}, ${NUM_SCENES} scenes at ${TARGET_SPP} spp, inputs at ${INPUT_SPP} spp`);
 const engine = new LuminaRenderEngine();
 const fleet = new LuminaModelFleet();
-const rng = makeRng(20261205);
+const rng = makeRng(20261128);
 
+// ---- Targets ------------------------------------------------------------------------------
 const scenes = [];
 const targets = [];
 const fullScratch = new Float32Array(SAMPLE_CHANNELS * CELLS);
@@ -77,120 +92,54 @@ for (let i = 0; i < NUM_SCENES; i++) {
     const scene = randomScene(rng, i);
     scenes.push(scene);
     targets.push(convergedGrid(engine, scene, 1000 + i * 104729, fullScratch, new Float32Array(7 * CELLS)));
-    if ((i + 1) % 28 === 0 || i + 1 === NUM_SCENES) {
-        console.log(`[targets] ${i + 1}/${NUM_SCENES} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-    }
+    if ((i + 1) % 20 === 0) console.log(`[targets] ${i + 1}/${NUM_SCENES} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 }
 
-const vrng = makeRng(777001);
-const valSet = [];
-for (let k = 0; k < 6; k++) {
-    const scene = randomScene(vrng, 3 + k);
-    const conv = convergedGrid(engine, scene, 5_000_000 + k * 31, fullScratch, new Float32Array(7 * CELLS));
-    for (let i = CELLS; i < 7 * CELLS; i++) conv[i] = Math.log1p(Math.max(0, conv[i]));
-    const samp = new Float32Array(engine.sampleGrid(scene, VIEW_W, VIEW_H, GW, GH, { spp: INPUT_SPP, seed: 99 + k }));
-    valSet.push({ scene, conv, samp });
-}
-
-function xrayEvaluate(label, fl) {
-    const sums = { V: [0, 0], E: [0, 0], G: [0, 0] };
-    for (const item of valSet) {
-        const rad = fl.infer(item.samp, GW, GH);
-        const acc = (name, c0, c1) => {
-            for (let i = c0 * CELLS; i < c1 * CELLS; i++) {
-                sums[name][0] += (item.samp[i] - item.conv[i]) ** 2 / ((c1 - c0) * CELLS * valSet.length);
-                sums[name][1] += (rad[i] - item.conv[i]) ** 2 / ((c1 - c0) * CELLS * valSet.length);
-            }
-        };
-        acc('V', 0, 1); acc('E', 1, 4); acc('G', 4, 7);
-    }
-    const parts = Object.entries(sums).map(([k, [raw, den]]) =>
-        `${k}: ${raw.toExponential(2)}->${den.toExponential(2)} (+${(10 * Math.log10(raw / Math.max(1e-12, den))).toFixed(1)} dB)`
-    );
-    console.log(`[xray:${label}] ${parts.join(' | ')}`);
-}
-
-xrayEvaluate('pre-weld-anchor', fleet);
-
-// ---- Stage 1 Welding: 3-room balanced full-frame batches (288,000 pixels/step) ------------
-const ROOMS = 3;
-const N_BATCH = ROOMS * CELLS;
-const tmpX = MODEL_SPECS.map((s) => new Float32Array(CELLS * s.cIn));
+// ---- Training -----------------------------------------------------------------------------
+const CC = CROP * CROP;
+const cropSamp = new Float32Array(SAMPLE_CHANNELS * CC);
+const cropConv = new Float32Array(7 * CC);
 const trainers = MODEL_SPECS.map((s) => ({
     spec: s,
     model: fleet.models[s.key],
-    xHost: new Float32Array(N_BATCH * s.cIn),
-    yHost: new Float32Array(N_BATCH * s.cOut),
-    xT: g.createTensor(N_BATCH, s.cIn, 'fp32'),
-    yT: g.createTensor(N_BATCH, s.cOut, 'fp32'),
-    dY: g.createTensor(N_BATCH, s.cOut, 'fp32'),
+    xHost: new Float32Array(BATCH * s.cIn * CC),
+    yHost: new Float32Array(BATCH * s.cOut * CC),
+    xT: g.createTensor(BATCH, s.cIn * CC, 'fp32'),
+    yT: g.createTensor(BATCH, s.cOut * CC, 'fp32'),
+    dY: g.createTensor(BATCH, s.cOut * CC, 'fp32'),
     loss: 0,
 }));
 
-const tS1 = Date.now();
-for (let step = 1; step <= STEPS_S1; step++) {
-    for (let r = 0; r < ROOMS; r++) {
-        const si = Math.floor(rng() * (NUM_SCENES / 3)) * 3 + r;
-        const seed = (step * 197 + r * 31 + 13) >>> 0;
-        const sampBuf = engine.sampleGridGpu(scenes[si], VIEW_W, VIEW_H, GW, GH, { spp: INPUT_SPP, seed });
-        fleet.organKernel.extractFeaturesFromGpu(sampBuf, GW, GH, tmpX[0], tmpX[1], tmpX[2]);
-        for (let m = 0; m < trainers.length; m++) {
-            const t = trainers[m];
-            t.xHost.set(tmpX[m], r * CELLS * t.spec.cIn);
-            packTargetPixels(t.spec.key, targets[si], CELLS, t.yHost, r * CELLS);
+const LR_MAX = 2e-3, LR_MIN = 3e-5, WARMUP = 200;
+const tTrain = Date.now();
+for (let step = 1; step <= STEPS; step++) {
+    for (let b = 0; b < BATCH; b++) {
+        const si = Math.floor(rng() * NUM_SCENES);
+        const x0 = Math.floor(rng() * (GW - CROP + 1));
+        const y0 = Math.floor(rng() * (GH - CROP + 1));
+        engine.sampleRegion(scenes[si], VIEW_W, VIEW_H, GW, GH, x0, y0, CROP, CROP, INPUT_SPP,
+            (step * 131 + b * 17 + 5) >>> 0, cropSamp);
+        cropOf(targets[si], x0, y0, cropConv);
+        for (const t of trainers) {
+            packInput(t.spec.key, cropSamp, CC, t.xHost, b * t.spec.cIn * CC);
+            packTarget(t.spec.key, cropConv, cropSamp, CC, t.yHost, b * t.spec.cOut * CC);
         }
     }
-    const tt = (step - 1) / Math.max(1, STEPS_S1 - 1);
-    const lr = step < 30 ? 3e-3 * step / 30 : 5e-5 + 0.5 * (3e-3 - 5e-5) * (1 + Math.cos(Math.PI * tt));
+    const tt = (step - 1) / Math.max(1, STEPS - 1);
+    const lr = step < WARMUP ? LR_MAX * step / WARMUP : LR_MIN + 0.5 * (LR_MAX - LR_MIN) * (1 + Math.cos(Math.PI * tt));
     for (const t of trainers) {
         t.xT.upload(t.xHost);
         t.yT.upload(t.yHost);
-        const pred = t.model.forward(t.xT, N_BATCH, true);
+        const pred = t.model.forward(t.xT, BATCH, CROP, CROP, true);
         const loss = g.mseVecForward(pred, t.yT);
         g.mseVecBackward(pred, t.yT, t.dY);
         t.model.backward(t.dY);
         t.model.stepAdam(lr, step);
-        t.loss = t.loss === 0 ? loss : t.loss * 0.92 + loss * 0.08;
+        t.loss = t.loss === 0 ? loss : t.loss * 0.98 + loss * 0.02;
     }
-    if (step % 80 === 0 || step === STEPS_S1) {
-        console.log(`[stage1] step ${step}/${STEPS_S1} ` + trainers.map((t) => `${t.spec.key}=${t.loss.toExponential(3)}`).join(' ') + ` (${((Date.now() - tS1) / 1000).toFixed(1)} s)`);
-    }
-}
-g.sync();
-fleet.syncGpuWeights();
-xrayEvaluate('post-stage1', fleet);
-
-// ---- Stage 2 Welding: Spatial PDE Refiner over Stage-1 Vulkan neighborhood context --------
-const tmpRef = new Float32Array(CELLS * REFINER_SPEC.cIn);
-const refXHost = new Float32Array(N_BATCH * REFINER_SPEC.cIn);
-const refYHost = new Float32Array(N_BATCH * 7);
-const refXT = g.createTensor(N_BATCH, REFINER_SPEC.cIn, 'fp32');
-const refYT = g.createTensor(N_BATCH, 7, 'fp32');
-const refDY = g.createTensor(N_BATCH, 7, 'fp32');
-let refLoss = 0;
-
-const tS2 = Date.now();
-for (let step = 1; step <= STEPS_S2; step++) {
-    for (let r = 0; r < ROOMS; r++) {
-        const si = Math.floor(rng() * (NUM_SCENES / 3)) * 3 + r;
-        const seed = (step * 251 + r * 43 + 9001) >>> 0;
-        const sampBuf = engine.sampleGridGpu(scenes[si], VIEW_W, VIEW_H, GW, GH, { spp: INPUT_SPP, seed });
-        fleet.organKernel.extractRefinerFeaturesFromGpu(sampBuf, GW, GH, tmpRef);
-        refXHost.set(tmpRef, r * CELLS * REFINER_SPEC.cIn);
-        packTargetPixels('refiner', targets[si], CELLS, refYHost, r * CELLS);
-    }
-    const tt = (step - 1) / Math.max(1, STEPS_S2 - 1);
-    const lr = step < 25 ? 2e-3 * step / 25 : 4e-5 + 0.5 * (2e-3 - 4e-5) * (1 + Math.cos(Math.PI * tt));
-    refXT.upload(refXHost);
-    refYT.upload(refYHost);
-    const pred = fleet.refiner.forward(refXT, N_BATCH, true);
-    const loss = g.mseVecForward(pred, refYT);
-    g.mseVecBackward(pred, refYT, refDY);
-    fleet.refiner.backward(refDY);
-    fleet.refiner.stepAdam(lr, step);
-    refLoss = refLoss === 0 ? loss : refLoss * 0.92 + loss * 0.08;
-    if (step % 50 === 0 || step === STEPS_S2) {
-        console.log(`[stage2] step ${step}/${STEPS_S2} refiner=${refLoss.toExponential(3)} (${((Date.now() - tS2) / 1000).toFixed(1)} s)`);
+    if (step % 250 === 0 || step === STEPS) {
+        const parts = trainers.map((t) => `${t.spec.key}=${t.loss.toExponential(3)}`).join(' ');
+        console.log(`[train] step ${step}/${STEPS} lr=${lr.toExponential(2)} ${parts} (${((Date.now() - tTrain) / 1000).toFixed(0)} s)`);
     }
 }
 g.sync();
@@ -198,17 +147,28 @@ g.sync();
 const modelsDir = bro.resolvePath('models');
 fleet.saveAll(modelsDir);
 
+// ---- Held-out check: denoised vs raw-input error against fresh converged scenes -------------
 const verify = new LuminaModelFleet();
 verify.loadAll(modelsDir);
-xrayEvaluate('post-stage2-spatial', verify);
-
-engine.sampleGridGpu(valSet[0].scene, VIEW_W, VIEW_H, GW, GH, { spp: INPUT_SPP, seed: 99 });
-verify.inferGpu(engine, GW, GH);
-const gpuRad = new Float32Array(7 * CELLS);
-engine.radBuf.read(gpuRad);
-const cpuRad = verify.infer(valSet[0].samp, GW, GH);
-let maxDiff = 0;
-for (let i = 0; i < gpuRad.length; i++) maxDiff = Math.max(maxDiff, Math.abs(gpuRad[i] - cpuRad[i]));
-const gpuMs = verify.benchmarkPureNeuralMs(160);
-console.log(`[parity] Vulkan .bk vs bro.tensor maxAbsDiff=${maxDiff.toExponential(2)}`);
-console.log(`[summary] total params=${verify.totalParamCount()} (vs 636,247 U-Net), 2-stage Vulkan pure neural ${GW}x${GH} = ${gpuMs.toFixed(3)} ms (${Math.round(1000 / Math.max(0.01, gpuMs))} fps)`);
+const vrng = makeRng(777001);
+const sums = { V: [0, 0], E: [0, 0], G: [0, 0] };
+for (let k = 0; k < 6; k++) {
+    const scene = randomScene(vrng, 3 + k);
+    const conv = convergedGrid(engine, scene, 5_000_000 + k * 31, fullScratch, new Float32Array(7 * CELLS));
+    const samp = new Float32Array(engine.sampleGrid(scene, VIEW_W, VIEW_H, GW, GH, { spp: INPUT_SPP, seed: 99 + k }));
+    const rad = verify.infer(samp, GW, GH);
+    for (let i = CELLS; i < 7 * CELLS; i++) conv[i] = Math.log1p(Math.max(0, conv[i])); // E, G as the nets see them
+    const acc = (name, c0, c1) => {
+        for (let i = c0 * CELLS; i < c1 * CELLS; i++) {
+            sums[name][0] += (samp[i] - conv[i]) ** 2 / ((c1 - c0) * CELLS * 6);
+            sums[name][1] += (rad[i] - conv[i]) ** 2 / ((c1 - c0) * CELLS * 6);
+        }
+    };
+    acc('V', 0, 1);
+    acc('E', 1, 4);
+    acc('G', 4, 7);
+}
+for (const [name, [raw, den]] of Object.entries(sums)) {
+    console.log(`[verify] ${name}: ${INPUT_SPP}-spp input MSE ${raw.toExponential(3)} -> denoised ${den.toExponential(3)} (${(10 * Math.log10(raw / den)).toFixed(1)} dB better)`);
+}
+console.log(`[summary] total params=${verify.totalParamCount()}, three passes on ${GW}x${GH} = ${verify.benchmarkPureNeuralMs(20).toFixed(2)} ms`);
