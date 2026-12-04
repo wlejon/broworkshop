@@ -179,7 +179,27 @@ export function setDay(d) {
         sunText = `, the sun ${s.elevation.toFixed(0)}° up at 2 pm`;
     }
     $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '') + sunText;
+    colourOfDay();
     look(0);
+}
+
+// The real colour of the day: the two Blue Marble months either side of it
+// (each at its middle, day 15 + 30.4 m), each read when first wanted and
+// kept for the place; their snow and water from July's.
+function monthColour(m) {
+    const col = app.fits?.colour;
+    if (!col.months[m]) {
+        const july = col.months[6] || (col.months[6] = colourAround(col.lat, col.lon, col.n, col.metres, 7));
+        col.months[m] = m === 6 ? july : colourAround(col.lat, col.lon, col.n, col.metres, m + 1, july);
+    }
+    return { data: col.months[m], n: col.n };
+}
+
+function colourOfDay() {
+    if (!app.fits?.colour || !app.world) return;
+    const f = (app.day - 15) / (365 / 12), m0 = Math.floor(f), t = f - m0;
+    const a = ((m0 % 12) + 12) % 12, b = (a + 1) % 12;
+    app.world.setColour(monthColour(a), monthColour(b), t);
 }
 
 function fitFresh(kind, id) {
@@ -280,7 +300,7 @@ export function toward(place, t) {
     const other = fitOne('land', place);
     const land = blendLand(base, other, t);
     // A blend is of fits alone: it leaves the real map.
-    app.fits = { ...app.fits, base, land, other, t, map: null };
+    app.fits = { ...app.fits, base, land, other, t, map: null, fine: null, colour: null };
     const ta = TINT[base.body.name], tb = TINT[other.body.name], u = Math.min(1, Math.max(0, t));
     const tint = ta.map((v, i) => v + (tb[i] - v) * u);
     setSky(land.body.sky);
@@ -420,11 +440,12 @@ export function realFrom(body, lat, lon) {
         const w = perDeg * cosLat, hh = perDeg;
         fine = { data: t.heights, n: t.n, x: (t.lon0 - lon) * w, z: (lat - (t.lat0 + 1)) * perDeg, w, h: hh, lo: Math.log2(land.tile / (128 * 3.5 * (Math.max(w, hh) / t.n))), title: t.title };
     }
-    // The Earth's real colour (Blue Marble, July) over the same grid.
-    const colour = body === 'earth' && hasColour(7) ? { data: colourAround(lat, lon, MAP_N, metres, 7), n: MAP_N } : null;
-    app.fits = { ...app.fits, map: { h, rough, n: MAP_N, metres, x: -side / 2, z: -side / 2 }, fine };
+    // The Earth's real colour (Blue Marble) over the same grid, by month.
+    const colour = body === 'earth' && hasColour(7) ? { lat, lon, n: MAP_N, metres, months: [] } : null;
+    app.fits = { ...app.fits, map: { h, rough, n: MAP_N, metres, x: -side / 2, z: -side / 2 }, fine, colour };
     app.world.setMap({ data, n: MAP_N, x: -side / 2, z: -side / 2, side }, { src: terrain.src, knobs: land.knobs, tile: land.tile },
-        { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine, colour);
+        { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine, colour && monthColour(6));
+    colourOfDay();
     const within = fine ? `; ${fine.title}'s 1° from GLO-30 within it, ${((Math.max(fine.w, fine.h) / fine.n)).toFixed(0)} m a texel` : '';
     status(`${r.title} on the real map (${(side / 1000).toFixed(0)} km of it${within}, read in ${Date.now() - t0} ms), the fit giving everything finer`);
     look(0);

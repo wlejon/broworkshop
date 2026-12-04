@@ -60,7 +60,7 @@ import soil;
 import cover;
 struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fine: vec4<f32>, finen: vec4<f32>, colour: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
-${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 2) var finemap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;' : ''}
+${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 2) var finemap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;' : ''}
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
 // water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
@@ -260,14 +260,17 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
 ${mode === 'map' ? `
     // The real colour where the world has it (colour.x): the satellite's
-    // Oklab at this point (a 1.85 km pixel) taken for the materials' mean
-    // there, each keeping its pattern and half its difference from the others.
+    // Oklab at this point (a 1.85 km pixel; the months either side of the
+    // day, colour.y of the way from the first) taken for the materials' mean
+    // there, rock and soil each keeping its pattern and half its difference
+    // from the other; the green its pattern alone (the satellite sees the
+    // season's leaves, and their want).
     if params.colour.x > 0.0 {
-        let sat_lab: vec3<f32> = realcolour.sample_lod(custom::linear, (xz - params.grid.xy) / params.grid.z, 0.0).xyz;
-        var m: vec3<f32> = mix(params.soil_m.xyz, params.rock_m.xyz, rock_w);
-        m = mix(m, params.cover_m.xyz, cover_w);
+        let cuv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
+        let sat_lab: vec3<f32> = mix(realcolour.sample_lod(custom::linear, cuv, 0.0).xyz, realcolour2.sample_lod(custom::linear, cuv, 0.0).xyz, params.colour.y);
         let place: vec3<f32> = mix(params.soil_m.xyz, params.rock_m.xyz, 0.5);
-        lab += params.colour.x * (sat_lab - mix(m, place, 0.5));
+        let m: vec3<f32> = mix(mix(params.soil_m.xyz, params.rock_m.xyz, rock_w), place, 0.5);
+        lab += params.colour.x * (sat_lab - mix(m, params.cover_m.xyz, cover_w));
     }` : ''}
     var c: vec3<f32> = linear_of(lab);
     // The world's own hue: each material's lightness and pattern, its colour
@@ -349,7 +352,7 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     // A world with no fine map binds a texel of one in its place.
     const NONE = { data: new Float32Array(1), width: 1, height: 1, channels: 1 };
     const NO_COLOUR = { data: new Float32Array(4), width: 1, height: 1, channels: 4 };
-    let mode = 'one', map = null, fineMap = NONE, colourMap = NO_COLOUR;
+    let mode = 'one', map = null, fineMap = NONE, colourMap = NO_COLOUR, colourMap2 = NO_COLOUR;
     const rings = [];
     const shade = (r) => {
         r.node.setShader({ module: hookSource(mode), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
@@ -357,6 +360,7 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             r.node.setShaderTexture('realmap', map);
             r.node.setShaderTexture('finemap', fineMap);
             r.node.setShaderTexture('realcolour', colourMap);
+            r.node.setShaderTexture('realcolour2', colourMap2);
         }
     };
     for (let k = 0; k < LEVELS; k++) {
@@ -395,10 +399,11 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
          * finer map nested in it: {data (height km), n, x, z (its north-west
          * corner), w, h (m), lo (the first of the fit's octaves finer than
          * it)}. `colour`, if given, the real colour over the same grid as
-         * the map: {data (Oklab L, a, b, 1 per texel), n}.
+         * the map: {data (Oklab L, a, b, 1 per texel), n}; setColour
+         * changes it.
          */
         setMap({ data, n, x, z, side }, next, look = {}, fine = null, colour = null) {
-            colourMap = colour ? { data: colour.data, width: colour.n, height: colour.n, channels: 4 } : NO_COLOUR;
+            colourMap = colourMap2 = colour ? { data: colour.data, width: colour.n, height: colour.n, channels: 4 } : NO_COLOUR;
             shared.colour = [colour ? 1 : 0, 0, 0, 0];
             modules.land = generatorModule(next.src, next.knobs, 'land');
             mode = 'map';
@@ -409,6 +414,23 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             shared.finen = fine ? [fine.n, 1, fine.lo, 0] : [1, 0, 0, 0];
             setLook(next.tile, look);
             for (const r of rings) shade(r);
+        },
+        /**
+         * The real colour `t` of the way from `a` to `b` (each {data, n} as
+         * setMap's colour; the same objects again only move t).
+         */
+        setColour(a, b, t) {
+            if (mode !== 'map') return;
+            if (colourMap.data !== a.data || colourMap2.data !== b.data) {
+                colourMap = { data: a.data, width: a.n, height: a.n, channels: 4 };
+                colourMap2 = { data: b.data, width: b.n, height: b.n, channels: 4 };
+                for (const r of rings) {
+                    r.node.setShaderTexture('realcolour', colourMap);
+                    r.node.setShaderTexture('realcolour2', colourMap2);
+                }
+            }
+            shared.colour = [1, t, 0, 0];
+            for (const r of rings) r.node.setShaderUniform('colour', shared.colour);
         },
         /** Snow down to `m` metres (the middle of a 300 m fade). */
         setSnowline(m) {
