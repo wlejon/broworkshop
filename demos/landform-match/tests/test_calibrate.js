@@ -49,7 +49,7 @@ for (const label of ['grand_canyon', 'everest_himalaya', 'appalachian_ridges', '
         const w = lossAt(t, target, t.hand).loss;
         const r = calibrate(t, target);
         const a = anisotropy(target.stats.J), af = anisotropy(r.best.stats.J);
-        console.log(`  ${label}: loss ${w.toFixed(4)} as written -> ${r.loss.toFixed(4)} in ${r.ms} ms; grain ${a.map((v) => v.toFixed(2))} vs ${af.map((v) => v.toFixed(2))}`);
+        console.log(`  ${label}: loss ${w.toFixed(4)} as written -> ${r.loss.toFixed(4)} in ${r.ms} ms from ${r.from} (${Object.entries(r.scouts).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ')}); grain ${a.map((v) => v.toFixed(2))} vs ${af.map((v) => v.toFixed(2))}`);
         console.log('    ' + KNOBS.map((k) => `${k} ${r.values[k].toFixed(3)}`).join(', '));
         check(r.loss < 0.4 * w, 'fitted');
     });

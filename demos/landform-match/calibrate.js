@@ -8,7 +8,7 @@
 // anisotropy. Its gradient over the knobs: the loss's slope per bin, carried
 // to each cell's height by terrain.bk's hand-written adjoint, then through
 // the generator by brokernel's knob AD (cell_loss = adjoint x height).
-import { knobFitter } from "/lib/fit.js";
+import { knobFitter, scouting } from "/lib/fit.js";
 import { loadRegion } from "/app/dem.js";
 
 export const N = 448, LEVEL = 3;        // the fitting grid: level 3 of the pyramid, some 220 m a cell
@@ -198,27 +198,53 @@ export function heightsLoss(t, target, heights, { adjoint = false } = {}) {
 }
 
 /** A fit stepped by the caller, as in dem-match: step() → false when done; best {loss, values, field, stats}. */
-export function calibration(t, target, { steps = 300, lr = 0.05, start } = {}) {
-    const spec = {};
-    for (const k of KNOBS) spec[k] = { value: (start || t.hand)[k], ...SPEC[k] };
-    const fit = knobFitter(t.mod, 'cell_loss', spec, { lr });
+// The starts a fit scouts (lib/fit.js scouting): the land as written, and
+// one leaning on each of its structures, the rest quiet.
+const quiet = { R0: 0.02, R1: 0.01, R2: 0.01, V0: 0.01, V1: 0.01, PEAK: 0.01, TERR: 0.0, G0: 0.005, G1: 0.005 };
+export const STARTS = {
+    'as written': {},
+    ridges: { ...quiet, R0: 0.4, R1: 0.2, R2: 0.1 },
+    valleys: { ...quiet, V0: 0.3, V1: 0.15 },
+    peaks: { ...quiet, PEAK: 0.6 },
+    terraces: { ...quiet, TERR: 0.7 },
+    gullies: { ...quiet, G0: 0.3, G1: 0.15, GS: 0.5 },
+};
+export const SCOUT_STEPS = 50;
+
+/**
+ * A fit stepped by the caller: step() → false when done; best {loss,
+ * values, field, stats}. Unless given a start, it scouts STARTS first
+ * (c.scouts: name → best loss; c.from: the one that goes on).
+ */
+export function calibration(t, target, { steps = 300, lr = 0.05, start, scout = !start } = {}) {
     const b = buffers();
-    const c = { i: 0, steps, history: [], best: { loss: Infinity }, values: fit.values, t0: Date.now(), fit };
+    const fitFrom = (s) => {
+        const spec = {};
+        for (const k of KNOBS) spec[k] = { value: s[k], ...SPEC[k] };
+        return knobFitter(t.mod, 'cell_loss', spec, { lr });
+    };
+    const base = start || t.hand;
+    const starts = scout ? Object.fromEntries(Object.entries(STARTS).map(([k, s]) => [k, { ...base, ...s }])) : { start: base };
+    const sc = scouting(starts, fitFrom, { scoutSteps: scout ? SCOUT_STEPS : 1, steps });
+    const c = { i: 0, steps: sc.total, history: [], best: { loss: Infinity }, t0: Date.now(), scouts: sc.scouts, get from() { return sc.from; } };
     c.gradient = () => {
-        const m = measure(t, target, fit.values, b);
+        const m = measure(t, target, sc.fit.values, b);
         backward(t, target, b, m);
-        const g = fit.gradient(CELLS, b.A, N);
+        const g = sc.fit.gradient(CELLS, b.A, N);
         for (const k of Object.keys(g)) g[k] *= CELLS;
         return { loss: m.loss, g };
     };
     c.step = () => {
-        if (c.i > steps) return false;
-        const m = measure(t, target, fit.values, b);
+        const m = measure(t, target, sc.fit.values, b);
         c.history.push(m.loss);
-        if (m.loss < c.best.loss) c.best = { loss: m.loss, values: { ...fit.values }, field: b.F.read(new Float32Array(CELLS * FS)), stats: m.stats };
-        if (c.i++ === steps) return false;
-        backward(t, target, b, m);
-        fit.step(CELLS, b.A, N);
+        c.i++;
+        if (m.loss < c.best.loss) c.best = { loss: m.loss, values: { ...sc.fit.values }, field: b.F.read(new Float32Array(CELLS * FS)), stats: m.stats };
+        const next = sc.advance(m.loss);
+        if (next === 'done') return false;
+        if (next === 'step') {
+            backward(t, target, b, m);
+            sc.fit.step(CELLS, b.A, N);
+        }
         return true;
     };
     return c;
@@ -227,7 +253,7 @@ export function calibration(t, target, { steps = 300, lr = 0.05, start } = {}) {
 export function calibrate(t, target, opts = {}) {
     const c = calibration(t, target, opts);
     while (c.step()) { /* stepping */ }
-    return { values: c.best.values, loss: c.best.loss, history: c.history, ms: Date.now() - c.t0, best: c.best };
+    return { values: c.best.values, loss: c.best.loss, history: c.history, ms: Date.now() - c.t0, best: c.best, from: c.from, scouts: c.scouts };
 }
 
 /** The generator's heights at any resolution: n by n over the tile, km. */

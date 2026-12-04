@@ -6,7 +6,7 @@
 // slope per bin, carried to each pixel's height, lightness and colour by
 // material.bk's hand-written adjoint, then through the generator by
 // brokernel's knob AD (cell_loss = adjoint · (height, L, a, b)).
-import { knobFitter } from "/lib/fit.js";
+import { knobFitter, scouting } from "/lib/fit.js";
 
 export const N = 384;                   // the fitting grid, pixels a side
 export const NSC = 3, NCV = 2, NRT = 2, FF = 6, FS = 14, QS = 23, MARGIN = 16;
@@ -253,50 +253,29 @@ export function calibration(t, target, { steps = 400, lr = 0.05, start, scout = 
         return knobFitter(t.mod, 'cell_loss', spec, { lr });
     };
     const base = start || t.hand;
-    const queue = scout ? Object.entries(STARTS).map(([name, s]) => ({ name, fit: fitFrom({ ...base, ...s }), best: Infinity, left: SCOUT_STEPS })) : [];
-    const total = steps + queue.length * SCOUT_STEPS;
-    const c = { i: 0, steps: total, history: [], best: { loss: Infinity }, t0: Date.now(), scouts: {}, from: scout ? null : 'start' };
-    let fit = scout ? queue[0].fit : fitFrom(base);
-    let left = steps;
-    c.values = fit.values;
+    const starts = scout ? Object.fromEntries(Object.entries(STARTS).map(([k, s]) => [k, { ...base, ...s }])) : { start: base };
+    const sc = scouting(starts, fitFrom, { scoutSteps: scout ? SCOUT_STEPS : 1, steps: scout ? steps : steps - 1 });
+    const c = { i: 0, steps: sc.total, history: [], best: { loss: Infinity }, t0: Date.now(), scouts: sc.scouts, get from() { return sc.from; } };
     c.gradient = () => {
-        const m = measure(t, target, fit.values, b);
+        const m = measure(t, target, sc.fit.values, b);
         backward(t, target, b, m);
-        const g = fit.gradient(CELLS, b.A, N);
+        const g = sc.fit.gradient(CELLS, b.A, N);
         for (const k of Object.keys(g)) g[k] *= CELLS;
         return { loss: m.loss, g };
     };
     c.step = () => {
-        if (c.i > total) return false;
-        const m = measure(t, target, fit.values, b);
+        const m = measure(t, target, sc.fit.values, b);
         c.history.push(m.loss);
-        if (m.loss < c.best.loss) c.best = { loss: m.loss, values: { ...fit.values }, X: b.X.read(new Float32Array(4 * CELLS)), stats: m.stats };
-        if (c.i++ === total) return false;
-        if (queue.length) {
-            const sc = queue[0];
-            sc.best = Math.min(sc.best, m.loss);
-            if (--sc.left === 0) {
-                c.scouts[sc.name] = sc.best;
-                queue.shift();
-                if (queue.length) {
-                    fit = queue[0].fit;
-                } else {
-                    // The best scout goes on, its optimiser's state and all.
-                    const [name] = Object.entries(c.scouts).sort((p, q) => p[1] - q[1])[0];
-                    c.from = name;
-                    fit = c.scoutFits[name];
-                }
-                c.values = fit.values;
-                return true;
-            }
-        } else if (left-- <= 0) {
-            return false;
+        c.i++;
+        if (m.loss < c.best.loss) c.best = { loss: m.loss, values: { ...sc.fit.values }, X: b.X.read(new Float32Array(4 * CELLS)), stats: m.stats };
+        const next = sc.advance(m.loss);
+        if (next === 'done') return false;
+        if (next === 'step') {
+            backward(t, target, b, m);
+            sc.fit.step(CELLS, b.A, N);
         }
-        backward(t, target, b, m);
-        fit.step(CELLS, b.A, N);
         return true;
     };
-    c.scoutFits = Object.fromEntries(queue.map((s) => [s.name, s.fit]));
     return c;
 }
 
