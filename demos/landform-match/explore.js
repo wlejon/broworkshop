@@ -28,7 +28,7 @@ export function createExplorer(scene, terrain, { tileKm = 100, chunkKm = 6, res 
         // Sample (i, j) of the chunk sits at plane (cx * chunkKm + (i - 1) * cellKm, ...) km.
         const step = cellKm / tileKm;
         terrain.window.setKnobs(knobs);
-        terrain.window.dispatch(n * n, n, (cx * chunkKm - cellKm) / tileKm, (cz * chunkKm - cellKm) / tileKm, step, out);
+        terrain.window.dispatch(n * n, n, (cx * chunkKm - cellKm) / tileKm, (cz * chunkKm - cellKm) / tileKm, step, 3, out);
         const km = out.read(new Float32Array(n * n));
         const hs = new Float32Array(n * n);
         for (let i = 0; i < n * n; i++) hs[i] = km[i] * 1000;
@@ -87,7 +87,7 @@ export function createExplorer(scene, terrain, { tileKm = 100, chunkKm = 6, res 
         /** The land's height, metres, at (x, z) metres. */
         heightAt(x, z) {
             terrain.window.setKnobs(knobs);
-            terrain.window.dispatch(1, 1, x / 1000 / tileKm, z / 1000 / tileKm, 0, out);
+            terrain.window.dispatch(1, 1, x / 1000 / tileKm, z / 1000 / tileKm, 0, 3, out);
             return out.read(new Float32Array(1))[0] * 1000;
         },
         clear() {

@@ -1,0 +1,247 @@
+// world.js — a world made of fitted generators, drawn by the GPU alone: the
+// land is terrain.bk at the knobs fitted to a real place, its ground two
+// materials (material.bk fitted to a rock and to a soil), and nothing of it is
+// computed on the CPU but where the camera is.
+//
+// The land is a geometry clipmap: LEVELS square rings of grid about the
+// camera, ring k's cell CELL0 x 2^k metres, each ring a flat grid of 2M x 2M
+// cells whose vertex hook sets every vertex's height from terrain.bk. Ring k
+// is centred on a point snapped to twice its cell, so its hole (where ring
+// k - 1 lies) sits a cell this way or that: nine index buffers, the right one
+// swapped in when it moves. Across a ring the octaves of terrain.bk taper
+// off toward its outer edge to just those the next ring holds, and an
+// outer-edge vertex between two of the next ring's takes the line between
+// them, so the rings meet without a crack.
+//
+// Every pixel then evaluates terrain.bk again with as many octaves as its
+// footprint holds (the fitted fall continued, down to centimetres), for the
+// land's normal; rock where it is steep and soil where not, each the fitted
+// material at that point of the ground, its colour and its own normal, fading
+// to its mean colour where the pixel is larger than its detail; snow high,
+// water at the fit's sea level.
+import { generatorModule } from "/lib/match/modules.js";
+
+export const LEVELS = 13, M = 64, CELL0 = 0.25;
+
+const HOOK = `
+module hook;
+import mesh;
+import land;
+import rock;
+import soil;
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32> }
+@binding(4, 0) var params: uniform<Params>;
+// lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
+// (m) the land was fitted on, a pixel's angle (rad); rock_m, soil_m: each
+// material's mean Oklab; mat: rock's swatch side (m), soil's, the relief (m of
+// height per unit, per m of swatch).
+
+fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
+    return land::height_detail(xz / params.place.x, fine) * 1000.0;
+}
+
+// Octaves past the fit's whose wave spans at least 4 of \`spacing\` metres.
+fn fine_for(spacing: f32) -> f32 {
+    return clamp(log2(params.place.x / (512.0 * spacing)) + 1.0, 0.0, 14.0);
+}
+
+pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
+    var o = v;
+    let c: f32 = params.lvl.z;
+    let mm: f32 = params.lvl.w;
+    let ij: vec2<f32> = vec2<f32>(v.pos.x, v.pos.z);
+    let ring: f32 = max(abs(ij.x), abs(ij.y)) / mm;
+    let fine: f32 = fine_for(c) - clamp((ring - 0.6) / 0.35, 0.0, 1.0);
+    let at: vec2<f32> = vec2<f32>(params.lvl.x, params.lvl.y) + ij * c;
+    var h: f32 = land_m(at, fine);
+    let ix: i32 = i32(round(ij.x));
+    let iz: i32 = i32(round(ij.y));
+    let mi: i32 = i32(round(mm));
+    if abs(iz) == mi && (ix & 1) != 0 {
+        h = 0.5 * (land_m(at - vec2<f32>(c, 0.0), fine) + land_m(at + vec2<f32>(c, 0.0), fine));
+    } else if abs(ix) == mi && (iz & 1) != 0 {
+        h = 0.5 * (land_m(at - vec2<f32>(0.0, c), fine) + land_m(at + vec2<f32>(0.0, c), fine));
+    }
+    // A skirt vertex hangs two cells below its edge.
+    if v.pos.y < -0.5 {
+        h -= 2.0 * c;
+    }
+    o.pos = vec3<f32>(v.pos.x, h, v.pos.z);
+    o.v0 = vec4<f32>(at.x, at.y, 0.0, 0.0);
+    return o;
+}
+
+fn linear_of(lab: vec3<f32>) -> vec3<f32> {
+    let l_: f32 = lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z;
+    let m_: f32 = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z;
+    let s_: f32 = lab.x - 0.0894841775 * lab.y - 1.291485548 * lab.z;
+    let l: f32 = l_ * l_ * l_;
+    let m: f32 = m_ * m_ * m_;
+    let s: f32 = s_ * s_ * s_;
+    return max(vec3<f32>(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                         -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                         -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s), vec3<f32>(0.0, 0.0, 0.0));
+}
+
+fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
+
+// A material over a pixel's footprint: its mean Oklab over four samples
+// (+-r, +-r metres about xz), and its height's slope across them (per metre
+// of ground, in units of the material's height per swatch).
+struct Filtered { lab: vec3<f32>, g: vec2<f32> }
+${['rock', 'soil'].map((m) => `
+fn filtered_${m}(xz: vec2<f32>, r: f32, size: f32) -> Filtered {
+    let a: vec4<f32> = ${m}::material((xz + vec2<f32>(-r, -r)) / size);
+    let b: vec4<f32> = ${m}::material((xz + vec2<f32>(r, -r)) / size);
+    let c: vec4<f32> = ${m}::material((xz + vec2<f32>(-r, r)) / size);
+    let d: vec4<f32> = ${m}::material((xz + vec2<f32>(r, r)) / size);
+    let mean: vec4<f32> = 0.25 * (a + b + c + d);
+    var f: Filtered;
+    f.lab = vec3<f32>(mean.y, mean.z, mean.w);
+    f.g = vec2<f32>((b.x + d.x - a.x - c.x) / (4.0 * r * size), (c.x + d.x - a.x - b.x) / (4.0 * r * size)) * size;
+    return f;
+}`).join('\n')}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let xz: vec2<f32> = vec2<f32>(v.v0.x, v.v0.y);
+    let view_y: f32 = max(abs(normalize(v.world_pos).y), 0.12);
+    let foot: f32 = v.cam_dist * params.place.y / view_y;
+    // The land: its normal from as many octaves as the footprint holds.
+    let fine: f32 = fine_for(foot);
+    let e: f32 = max(foot, 0.02);
+    let h0: f32 = land_m(xz, fine);
+    var gx: f32 = (land_m(xz + vec2<f32>(e, 0.0), fine) - h0) / e;
+    var gz: f32 = (land_m(xz + vec2<f32>(0.0, e), fine) - h0) / e;
+    let slope: f32 = sqrt(gx * gx + gz * gz);
+    let rock_w: f32 = sat((slope - 0.45) / 0.4);
+    var lab: vec3<f32> = mix(params.soil_m.xyz, params.rock_m.xyz, rock_w);
+    // The materials, where a pixel is finer than their swatch's detail: each
+    // the mean of four samples across the pixel's footprint (its colour
+    // filtered so), its slope from their differences; faded to the
+    // material's mean colour from a 96th of the swatch to a 48th.
+    let rs: f32 = params.mat.x;
+    let ss: f32 = params.mat.y;
+    let relief: f32 = params.mat.z;
+    let near_r: f32 = sat(2.0 - foot * 96.0 / rs) * rock_w;
+    let near_s: f32 = sat(2.0 - foot * 96.0 / ss) * (1.0 - rock_w);
+    if near_r > 0.0 {
+        let q: Filtered = filtered_rock(xz, max(foot, rs / 768.0) * 0.5, rs);
+        let k: f32 = relief * rs * near_r;
+        gx += q.g.x * k;
+        gz += q.g.y * k;
+        lab = mix(lab, q.lab, near_r);
+    }
+    if near_s > 0.0 {
+        let q: Filtered = filtered_soil(xz, max(foot, ss / 768.0) * 0.5, ss);
+        let k: f32 = relief * ss * near_s;
+        gx += q.g.x * k;
+        gz += q.g.y * k;
+        lab = mix(lab, q.lab, near_s);
+    }
+    var c: vec3<f32> = linear_of(lab);
+    // Snow high, where it lies; water at the fit's sea.
+    let snow: f32 = sat((h0 - 4600.0) / 600.0) * (1.0 - sat((slope - 0.7) / 0.4));
+    c = mix(c, vec3<f32>(0.85, 0.86, 0.88), snow);
+    let water: f32 = 1.0 - sat((h0 - land::SEA * 1000.0) / 4.0);
+    c = mix(c, vec3<f32>(0.01, 0.035, 0.07), water);
+    out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
+    out.base_color = c;
+    out.roughness = mix(0.92, 0.08, water);
+    out.metallic = 0.0;
+    return out;
+}`;
+
+/**
+ * The grid of one ring, in cells: positions (2M+1)² at integer (i, 0, j),
+ * then a skirt: each outer-edge vertex again at y -1, which the vertex hook
+ * hangs below the edge (the rings' T-junctions otherwise leak a pixel here
+ * and there). Nine index sets by its hole's offset.
+ */
+function ringGeometry() {
+    const n = 2 * M + 1;
+    const rim = [];
+    for (let i = 0; i < 2 * M; i++) rim.push([i, 0]);
+    for (let j = 0; j < 2 * M; j++) rim.push([2 * M, j]);
+    for (let i = 2 * M; i > 0; i--) rim.push([i, 2 * M]);
+    for (let j = 2 * M; j > 0; j--) rim.push([0, j]);
+    const positions = new Float32Array((n * n + rim.length) * 3);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) positions.set([i - M, 0, j - M], 3 * (j * n + i));
+    rim.forEach(([i, j], k) => positions.set([i - M, -1, j - M], 3 * (n * n + k)));
+    const skirt = [];
+    for (let k = 0; k < rim.length; k++) {
+        const [i0, j0] = rim[k], [i1, j1] = rim[(k + 1) % rim.length];
+        const a = j0 * n + i0, b = j1 * n + i1, a2 = n * n + k, b2 = n * n + (k + 1) % rim.length;
+        skirt.push(a, b, a2, b, b2, a2);
+    }
+    const cells = (hole) => {
+        const idx = [...skirt];
+        for (let j = 0; j < 2 * M; j++) {
+            for (let i = 0; i < 2 * M; i++) {
+                const x = i - M, z = j - M;
+                if (hole && x >= hole[0] - M / 2 && x < hole[0] + M / 2 && z >= hole[1] - M / 2 && z < hole[1] + M / 2) continue;
+                const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                idx.push(a, c, b, b, c, d);
+            }
+        }
+        return new Uint32Array(idx);
+    };
+    const holes = {};
+    for (const ox of [-1, 0, 1]) for (const oz of [-1, 0, 1]) holes[ox + ',' + oz] = cells([ox, oz]);
+    const normals = new Float32Array(positions.length);
+    for (let k = 0; k < positions.length / 3; k++) normals[3 * k + 1] = 1;
+    return { positions, normals, full: cells(null), holes };
+}
+
+/**
+ * The world in `scene`. land: {src, knobs, tile (m)}; rock, soil: {src,
+ * knobs, mean (Oklab), size (m)}. update(x, z) each frame with the camera's
+ * ground position.
+ */
+export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03 }) {
+    const geo = ringGeometry();
+    const modules = {
+        land: generatorModule(land.src, land.knobs, 'land'),
+        rock: generatorModule(rock.src, rock.knobs, 'rock'),
+        soil: generatorModule(soil.src, soil.knobs, 'soil'),
+    };
+    const shared = {
+        place: [land.tile, pixelAngle, 0, 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
+        mat: [rock.size, soil.size, relief, 0],
+    };
+    const rings = [];
+    for (let k = 0; k < LEVELS; k++) {
+        const c = CELL0 * 2 ** k;
+        const indices = k === 0 ? geo.full : geo.holes['0,0'];
+        const node = scene.createMesh({ positions: geo.positions, normals: geo.normals, indices, color: [1, 1, 1], roughness: 0.9, doubleSided: true, castsShadow: true, receivesShadow: true });
+        node.scale = [c, 1, c];
+        node.cullMargin = 9000;
+        node.setShader({ module: HOOK, file: 'world.bk', modules, uniforms: { ...shared, lvl: [0, 0, c, M] } });
+        rings.push({ node, c, hole: k === 0 ? null : '0,0', centre: [NaN, NaN] });
+    }
+    return {
+        rings, modules,
+        /** Rings about (x, z): each snapped to twice its cell, its hole where the finer ring lies. */
+        update(x, z) {
+            let prev = null;
+            for (const r of rings) {
+                const s = 2 * r.c;
+                const cx = Math.round(x / s) * s, cz = Math.round(z / s) * s;
+                if (prev) {
+                    const hole = `${Math.round((prev[0] - cx) / r.c)},${Math.round((prev[1] - cz) / r.c)}`;
+                    if (hole !== r.hole) {
+                        r.hole = hole;
+                        r.node.updateMesh({ positions: geo.positions, normals: geo.normals, indices: geo.holes[hole] });
+                    }
+                }
+                if (cx !== r.centre[0] || cz !== r.centre[1]) {
+                    r.centre = [cx, cz];
+                    r.node.position = [cx, 0, cz];
+                    r.node.setShaderUniform('lvl', [cx, cz, r.c, M]);
+                }
+                prev = [cx, cz];
+            }
+        },
+        destroy() { for (const r of rings) r.node.destroy(); },
+    };
+}

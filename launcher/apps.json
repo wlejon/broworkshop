@@ -63,6 +63,7 @@
         { "dir": "demos/diffusion-lab" },
         { "dir": "demos/dom-lab" },
         { "dir": "demos/engine" },
+        { "dir": "demos/fitted-world" },
         { "dir": "demos/flora-lab" },
         { "dir": "demos/foundry" },
         { "dir": "demos/fresnel" },

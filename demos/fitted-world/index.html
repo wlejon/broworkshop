@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Fitted World</title>
+    <link rel="stylesheet" href="/lib/kit/kit.css">
+    <style>
+        .main { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+        #stage { flex: 1; width: 100%; min-height: 0; display: block; }
+        #fits { font-size: 12px; color: #9aa7b4; padding: 4px 10px; }
+        input[type=range] { width: 140px; }
+    </style>
+</head>
+<body class="k-app">
+    <header class="k-header">
+        <h1>Fitted World</h1>
+        <span class="k-sub">land fitted to a real place, rock and soil fitted to photoscans, each a hand-written generator whose knobs were found by gradients on the GPU; the world is drawn from those three sources alone, from orbit to the stones underfoot</span>
+    </header>
+
+    <div class="k-toolbar">
+        <span class="dim">place</span>
+        <select id="place"></select>
+        <span class="dim">rock</span>
+        <select id="rock"></select>
+        <span class="dim">soil</span>
+        <select id="soil"></select>
+        <button id="make" class="primary">Make</button>
+        <span class="k-spacer"></span>
+        <span class="dim">height</span>
+        <input id="alt" type="range" min="0" max="4.5" step="0.01" value="3.3">
+        <span id="alt-value" class="dim">2.0 km</span>
+        <span class="dim">speed</span>
+        <input id="speed" type="range" min="0" max="400" step="1" value="0">
+        <span class="dim">heading</span>
+        <input id="turn" type="range" min="0" max="360" step="1" value="40">
+    </div>
+
+    <div class="k-body">
+        <main class="k-main">
+            <div class="main">
+                <div id="fits"></div>
+                <canvas id="stage"></canvas>
+            </div>
+        </main>
+    </div>
+
+    <footer class="k-statusbar">
+        <span id="status">starting…</span>
+        <span class="k-spacer"></span>
+        <span class="dim">no texture, no stored height: the land's rings and every pixel run terrain.bk and material.bk at the fitted knobs</span>
+    </footer>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>
