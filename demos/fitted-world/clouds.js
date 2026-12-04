@@ -1,8 +1,10 @@
-// The clouds of a real day over the real map: a deck between two heights,
-// curved with the planet as the land is (it falls d² / 2R from the eye's
-// ground point), whose cover over the land is the day's (dem.js cloudsAround:
-// what MODIS saw white that day and Blue Marble's cloud-free month does not),
-// shaped by noise into heaps that fill a texel as its cover says. Marched
+// The clouds of a real day over the real map: columns from a base to the
+// top MODIS measured over each point (dem.js cloudTopsAround; a deck's top
+// without), curved with the planet as the land is (it falls d² / 2R from the
+// eye's ground point), whose cover over the land is the day's (dem.js
+// cloudsAround: what MODIS saw white that day and Blue Marble's cloud-free
+// month does not; wider, map and finer covers nested), shaped by noise into
+// heaps that fill a texel as its cover says. Marched
 // through by the engine's volume pass, lit by the sun through the deck above
 // each point (its cover there, the depth to the top) and by the sky.
 
