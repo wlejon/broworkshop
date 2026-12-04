@@ -44,7 +44,7 @@ const sky = daylight(scene, { presets: { day: { ...SKY.afternoon, sun: { elevati
 sky.apply('day');
 
 const FOV = 60;
-export const app = { world: null, fits: null, day: 337, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
+export const app = { world: null, fits: null, day: 337, hour: 14, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
 const out = bro.kernel.createBuffer(4);
 
 function heightOf(knobs, tile, x, z) {
@@ -148,14 +148,14 @@ function snowline() {
     return c ? c.snowline[app.day] : 4600;
 }
 
-// The sun at 2 pm local on day `d` at latitude `lat` (degrees): its
-// declination by day, its elevation and bearing (from north, east positive)
-// by the hour angle; as sky.js's heading (the light's way, x east and z south)
-// that bearing is negated.
-function sunOn(d, lat) {
+// The sun at `hour` local solar time on day `d` at latitude `lat` (degrees):
+// its declination by day, its elevation and bearing (from north, east
+// positive) by the hour angle; as sky.js's heading (the light's way, x east
+// and z south) that bearing is negated.
+function sunOn(d, lat, hour) {
     const r = Math.PI / 180;
     const decl = 23.44 * Math.sin((2 * Math.PI * (284 + d + 1)) / 365) * r;
-    const phi = lat * r, H = 30 * r;
+    const phi = lat * r, H = 15 * (hour - 12) * r;
     const el = Math.asin(Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H));
     const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi)) + Math.PI;
     return { elevation: el / r, bearing: az / r };
@@ -170,13 +170,21 @@ export function setDay(d) {
     const land = app.fits?.land, c = land?.climate;
     let sunText = '';
     if (land?.lat !== undefined && land.body.name === 'earth') {
-        const s = sunOn(app.day, land.lat);
-        sky.sun.direction = sunDirection(Math.max(3, s.elevation), -s.bearing);
-        sunText = `, the sun ${s.elevation.toFixed(0)}° up at 2 pm`;
+        const s = sunOn(app.day, land.lat, app.hour);
+        // Down to 4° under the horizon: twilight, the sky still lit.
+        sky.sun.direction = sunDirection(Math.max(-4, s.elevation), -s.bearing);        const hh = Math.floor(app.hour), mm = Math.round((app.hour - hh) * 60);
+        sunText = `, the sun ${s.elevation.toFixed(0)}° up at ${hh}:${String(mm).padStart(2, '0')}`;
     }
     $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '') + sunText;
     colourOfDay();
     look(0);
+}
+
+/** The hour of the day (local solar time, 0 to 24) the sun stands as at. */
+export function setHour(h) {
+    app.hour = Math.min(24, Math.max(0, h));
+    $('hour').value = String(app.hour);
+    setDay(app.day);
 }
 
 // The real colour of the day: the two Blue Marble months either side of it
@@ -236,10 +244,13 @@ const TINT = { earth: [1, 1, 1, 0], mars: [1.9, 0.82, 0.45, 0.7], moon: [1, 1, 1
 /** The sky over a world: Earth's air, Mars's dust, or the Moon's black. */
 function setSky(kind) {
     sky.apply('day');
+    // Metered on the light falling on the ground, not the frame: a frame half
+    // black sky reads the ground far too bright. Held at EV 11 and up (an
+    // overcast day's), so after sunset the twilight reads as dusk, dimmer
+    // by the stops it is, instead of lifted to day.
+    scene.setExposure({ mode: 'auto', meter: 'incident', minEv: 11 });
     if (kind === 'black') {
         scene.setAtmosphere({ enabled: false });
-        // Metered on the light falling on the ground, not the frame: a frame half black sky reads the ground far too bright.
-        scene.setExposure({ mode: 'auto', meter: 'incident' });
         stage.style.background = '#000';
     } else if (kind === 'mars') {
         scene.setAtmosphere(MARS_AIR);
@@ -342,6 +353,7 @@ $('alt').addEventListener('input', () => setAltitude(10 ** Number($('alt').value
 $('speed').addEventListener('input', () => { app.eye.speed = Number($('speed').value); });
 $('turn').addEventListener('input', () => { app.eye.heading = Number($('turn').value) * Math.PI / 180; look(0); });
 $('day').addEventListener('input', () => setDay(Number($('day').value)));
+$('hour').addEventListener('input', () => setHour(Number($('hour').value)));
 $('blend').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
 $('toward').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
 
