@@ -1,17 +1,19 @@
 // Fitted World: a flight over the real map, recorded to
 // tests/out/fitted-world-travel-<body>-<lat>-<lon>.webm.
-// `-- <body> <lat> <lon> <heading °> <km> <altitude m> <day>` (default from
-// the Bernese Oberland south over the Alps' crest to the Po plain, in July).
+// `-- <body> <lat> <lon> <heading °> <km> <altitude m> <day> <hour>` (default
+// from the Bernese Oberland south over the Alps' crest to the Po plain, in
+// July, at 14:00; an hour after dusk flies over the towns' lights, its film
+// named for the hour too).
 // On the Earth the 1° GLO-30 tile under the start is fetched first (kept in
 // bro-data): within it the land is 30 m texels, real canyon walls (`-- earth
 // 36.75 -111.72 200 65 2300a` flies down Marble Canyon).
 import { test, done, frames, check, shot } from "/lib/kit/test.js";
-import { app, realFrom, setDay, look, groundAt } from "/app/main.js";
+import { app, realFrom, setDay, setHour, look, groundAt } from "/app/main.js";
 import { fetchGlo30 } from "/lib/match/dem.js";
 
 // An altitude ending in 'a' is above the datum, held level (`9000a`): over a
 // canyon the eye stays up while the ground falls away.
-const [body = 'earth', lat = '46.8', lon = '7.9', heading = '170', km = '220', alt = '2500', day = '196'] = globalThis.scriptArgs || [];
+const [body = 'earth', lat = '46.8', lon = '7.9', heading = '170', km = '220', alt = '2500', day = '196', hour] = globalThis.scriptArgs || [];
 const level = alt.endsWith('a');
 document.getElementById('rock').value = 'Rock051';
 document.getElementById('soil').value = 'Ground054';
@@ -33,8 +35,9 @@ if (body === 'earth') {
     console.log(`  ${tiles.size} 30 m tiles ready in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 const r = realFrom(body, Number(lat), Number(lon));
+if (hour !== undefined) setHour(Number(hour));
 setDay(Number(day));
-const name = `${body}-${lat}-${lon}`;
+const name = `${body}-${lat}-${lon}` + (hour !== undefined ? `-${hour}h` : '');
 
 test('travel', () => {
     const fps = 30, seconds = 20, n = fps * seconds;

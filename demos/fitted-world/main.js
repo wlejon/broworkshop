@@ -172,14 +172,18 @@ export function setDay(d) {
     let sunText = '';
     if (land?.lat !== undefined && land.body.name === 'earth') {
         const s = sunOn(app.day, land.lat, app.hour);
-        // Down to 4° under the horizon: twilight, the sky still lit.
-        sky.sun.direction = sunDirection(Math.max(-4, s.elevation), -s.bearing);
+        // Under the horizon too: the air lights the twilight, and nothing once it is deep.
+        sky.sun.direction = sunDirection(s.elevation, -s.bearing);
         // Night from the sun at the horizon to 8° under it: the towns' lights
-        // come on and the stars come out (gains for the EV 11 the exposure is
-        // held at; nothing by day).
+        // come on and the stars come out, and the eye adapts, the exposure's
+        // floor falling from EV 11 to 8 (so the twilight's blue still shows);
+        // the lights' and stars' gains are for EV 11, scaled by the stops it
+        // falls so they read the same.
         const k = Math.min(1, Math.max(0, -s.elevation / 8)), night = k * k * (3 - 2 * k);
-        app.world?.setNight(NIGHT_GAIN * night);
-        if (night > 0) scene.setStarfield({ starCount: 1400, starSize: STAR_GAIN * night });
+        const floor = 11 - 3 * night, atFloor = 2 ** (floor - 11);
+        scene.setExposure({ mode: 'auto', meter: 'incident', minEv: floor });
+        app.world?.setNight(NIGHT_GAIN * night * atFloor);
+        if (night > 0) scene.setStarfield({ starCount: 1400, starSize: STAR_GAIN * night * atFloor });
         else scene.setStarfield(null);
         const hh = Math.floor(app.hour), mm = Math.round((app.hour - hh) * 60);
         sunText = `, the sun ${s.elevation.toFixed(0)}° up at ${hh}:${String(mm).padStart(2, '0')}`;
