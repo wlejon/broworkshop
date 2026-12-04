@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Apprentice</title>
+    <link rel="stylesheet" href="/lib/kit/kit.css">
+    <style>
+        .arenas { display: flex; gap: 10px; padding: 10px; height: 100%; box-sizing: border-box; }
+        .arena { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .arena h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #cfd8e3; }
+        .arena h3 .dim { font-weight: 400; }
+        .arena canvas { flex: 1; width: 100%; min-height: 0; border-radius: 6px; display: block; }
+        table.knobs { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+        table.knobs td, table.knobs th { padding: 3px 6px; text-align: right; border-bottom: 1px solid var(--k-border); }
+        table.knobs td:first-child, table.knobs th:first-child { text-align: left; }
+        table.knobs .up { color: #7ddc8a; }
+        pre.rule { font-size: 11px; line-height: 1.35; max-height: 250px; overflow: auto; margin: 0; }
+        .k-side { width: 340px; }
+        .note { font-size: 12px; color: #9aa7b4; line-height: 1.4; }
+    </style>
+</head>
+<body class="k-app">
+    <header class="k-header">
+        <h1>Apprentice</h1>
+        <span class="k-sub">play a skirmish, and a hand-written rule of thumb (std::fuzzy) learns how you move from it, then plays in your style as the exact program it reads as</span>
+    </header>
+
+    <div class="k-toolbar">
+        <span class="dim">teacher</span>
+        <select id="teacher">
+            <option value="you">you (WASD)</option>
+            <option value="kiter" selected>cautious kiter</option>
+            <option value="berserker">berserker</option>
+            <option value="skirmisher">skirmisher</option>
+        </select>
+        <button id="teach" class="primary">Teach (60 s)</button>
+        <button id="learn">Learn</button>
+        <button id="watch">Watch side by side</button>
+        <span class="k-spacer"></span>
+        <label class="k-field"><input type="checkbox" id="fast"> 4× speed</label>
+    </div>
+
+    <div class="k-body">
+        <aside class="k-side">
+            <div class="k-panel">
+                <h2>What it learned</h2>
+                <table class="knobs" id="knobs"></table>
+                <p class="note" id="learn-note">teach it first: it learns from every moment of the lesson where a foe is about</p>
+            </div>
+            <div class="k-panel">
+                <h2>apprentice.bk</h2>
+                <pre class="rule" id="source"></pre>
+            </div>
+        </aside>
+        <main class="k-main">
+            <div class="arenas">
+                <div class="arena"><h3 id="left-title">teacher</h3><canvas id="left"></canvas></div>
+                <div class="arena" id="right-box"><h3 id="right-title">apprentice</h3><canvas id="right"></canvas></div>
+            </div>
+        </main>
+    </div>
+
+    <footer class="k-statusbar">
+        <span id="status">starting…</span>
+        <span class="k-spacer"></span>
+        <span class="dim">WASD: move (when you teach) · the hero strikes the nearest foe in reach by itself</span>
+    </footer>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>

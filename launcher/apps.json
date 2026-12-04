@@ -56,6 +56,7 @@
         { "dir": "demos/aether-duel" },
         { "dir": "demos/ai-arena" },
         { "dir": "demos/anim-lab" },
+        { "dir": "demos/apprentice" },
         { "dir": "demos/caustic-atelier" },
         { "dir": "demos/diar-lab" },
         { "dir": "demos/diffusion-lab" },
