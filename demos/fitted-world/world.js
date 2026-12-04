@@ -17,7 +17,8 @@
 // footprint holds (the fitted fall continued, down to centimetres), for the
 // land's normal; rock where it is steep and soil where not, each the fitted
 // material at that point of the ground, its colour and its own normal, fading
-// to its mean colour where the pixel is larger than its detail; snow high,
+// to its mean colour where the pixel is larger than its detail; snow above a
+// snow line (setSnowline: Fitted World's is the place's that day of the year),
 // water at the fit's sea level.
 import { generatorModule } from "/lib/match/modules.js";
 
@@ -185,7 +186,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let lum: f32 = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
     c = mix(c, lum * params.tint.xyz, params.tint.w);
     // Snow high, where it lies; water at the fit's sea.
-    let snow: f32 = params.place.z * sat((h0 - 4600.0) / 600.0) * (1.0 - sat((slope - 0.7) / 0.4));
+    let snow: f32 = params.place.z * sat((h0 - params.mat.w) / 300.0 + 0.5) * (1.0 - sat((slope - 0.7) / 0.4));
     c = mix(c, vec3<f32>(0.85, 0.86, 0.88), snow);
     let water: f32 = params.place.w * (1.0 - sat((h0 - sea_m(xz)) / 4.0));
     c = mix(c, vec3<f32>(0.01, 0.035, 0.07), water);
@@ -242,7 +243,7 @@ function ringGeometry() {
  * knobs, mean (Oklab), size (m)}. update(x, z) each frame with the camera's
  * ground position.
  */
-export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03, snow = true, water = true, tint = [1, 1, 1, 0], radius = 6371000 }) {
+export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03, snow = true, water = true, tint = [1, 1, 1, 0], radius = 6371000, snowline = 4600 }) {
     const geo = ringGeometry();
     const modules = {
         land: generatorModule(land.src, land.knobs, 'land'),
@@ -251,7 +252,7 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
     };
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
-        mat: [rock.size, soil.size, relief, 0], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 0], seas: [0, 0, 0, 0],
+        mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 0], seas: [0, 0, 0, 0],
     };
     let blend = false;
     const rings = [];
@@ -300,6 +301,12 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
             shared.seas = corners.map((c) => c.sea);
             setLook(tile, look);
             for (const r of rings) shade(r);
+        },
+        /** Snow down to `m` metres (the middle of a 300 m fade). */
+        setSnowline(m) {
+            if (shared.mat[3] === m) return;
+            shared.mat = [shared.mat[0], shared.mat[1], shared.mat[2], m];
+            for (const r of rings) r.node.setShaderUniform('mat', shared.mat);
         },
         /** Rings about (x, z): each snapped to twice its cell, its hole where the finer ring lies. */
         update(x, z) {

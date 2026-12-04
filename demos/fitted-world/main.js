@@ -12,6 +12,7 @@ import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as 
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
 import { fitStore, sourceHash } from "/lib/match/store.js";
+import { climateAt } from "/lib/match/climate.js";
 import { createWorld } from "/app/world.js";
 
 boot();
@@ -41,7 +42,7 @@ const sky = daylight(scene, { presets: { day: { ...SKY.afternoon, sun: { elevati
 sky.apply('day');
 
 const FOV = 60;
-export const app = { world: null, fits: null, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
+export const app = { world: null, fits: null, day: 337, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
 const out = bro.kernel.createBuffer(4);
 
 function heightOf(knobs, tile, x, z) {
@@ -76,7 +77,51 @@ const fitCache = {};
 function fitOne(kind, id) {
     const k = kind === 'land' ? 'land' : 'mat';
     const key = `${k}:${SRC[k]}:${id}`;
-    return fitCache[key] || (fitCache[key] = store.or(key, () => fitFresh(kind, id)));
+    if (fitCache[key]) return fitCache[key];
+    const fit = store.or(key, () => fitFresh(kind, id));
+    if (kind === 'land') fit.climate = climateOf(REGIONS.find((r) => r.label === id), fit);
+    return (fitCache[key] = fit);
+}
+
+// The snow line through the year, from the stations about an Earth place
+// (lib/match/climate.js), kept like a fit. A picked place's own point; a
+// listed one's from its name's 1° tile (N27E086: 27 to 28° N, 86 to 87° E).
+function whereOf(region) {
+    if (region.lat !== undefined) return region;
+    const m = /_([NS])(\d+)([EW])(\d+)$/.exec(region.name || '');
+    return m ? { lat: (m[1] === 'N' ? 1 : -1) * Number(m[2]) + 0.5, lon: (m[3] === 'E' ? 1 : -1) * Number(m[4]) + 0.5 } : null;
+}
+
+function climateOf(region, fit) {
+    if (fit.body.name !== 'earth') return null;
+    const at = whereOf(region);
+    if (!at) return null;
+    const c = store.or(`climate:${region.label}`, () => {
+        const got = climateAt(at.lat, at.lon, Math.max(1.5, fit.tile / 2000 / 111));
+        return got ? { stations: got.stations, snowline: Array.from(got.snowline, (v) => Math.round(v)) } : { stations: 0 };
+    });
+    return c.stations ? c : null;
+}
+
+/** The snow line (m) at the eye on the day of the year: the land's, or its travelled cell's corners' blended there. */
+function snowlineAt(x, z) {
+    const day = app.day;
+    const of = (f) => f.climate ? f.climate.snowline[day] : 4600;
+    const { land, corners, grid } = app.fits;
+    if (!corners) return of(land);
+    const w = cornerWeights(x, z, grid);
+    return corners.reduce((s, c, i) => s + w[i] * of(c), 0);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The day of the year (0 = 1 January) the snow lies as on. */
+export function setDay(d) {
+    app.day = ((Math.round(d) % 365) + 365) % 365;
+    $('day').value = String(app.day);
+    const date = new Date(Date.UTC(2025, 0, 1 + app.day));
+    const c = app.fits?.land?.climate;
+    $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '');
+    look(0);
 }
 
 function fitFresh(kind, id) {
@@ -143,7 +188,7 @@ export function make(place, rock, soil) {
     const took = (f) => `${(f.ms / 1000).toFixed(1)} s (from ${f.from}${f.stored ? ', kept' : ''})`;
     $('fits').textContent = `${land.title}: land fitted in ${took(land)}; ${r.title} as rock in ${took(r)}; ${s.title} as soil in ${took(s)}`;
     status(`${land.title} with ${r.title.toLowerCase()} and ${s.title.toLowerCase()}: three fits, drawn by the GPU from their sources alone`);
-    look(0);
+    setDay(app.day);
 }
 
 // Every fit is a point in the one knob space, so two places can be blended:
@@ -189,6 +234,7 @@ export function look(dt) {
     if (!app.world) return;
     if (app.travel) travelTo(e.x, e.z);
     app.world.update(e.x, e.z);
+    app.world.setSnowline(snowlineAt(e.x, e.z));
     const g = groundAt(e.x, e.z);
     const y = g + e.altitude;
     // Looking some 8 degrees below the horizon (more when low, to see the ground at the feet).
@@ -215,6 +261,7 @@ $('make').addEventListener('click', () => {
 $('alt').addEventListener('input', () => setAltitude(10 ** Number($('alt').value)));
 $('speed').addEventListener('input', () => { app.eye.speed = Number($('speed').value); });
 $('turn').addEventListener('input', () => { app.eye.heading = Number($('turn').value) * Math.PI / 180; look(0); });
+$('day').addEventListener('input', () => setDay(Number($('day').value)));
 $('blend').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
 $('toward').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
 
