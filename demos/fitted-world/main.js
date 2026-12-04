@@ -26,6 +26,7 @@ const SIZE = { Rock: 2, Ground: 1.2, Gravel: 0.4, Moss: 0.8, Snow: 1.5, Lava: 2,
 const sizeOf = (id) => SIZE[id.replace(/\d+$/, '')] || 1;
 
 $('place').innerHTML = REGIONS.map((r) => `<option value="${r.label}">${r.title}</option>`).join('');
+$('toward').innerHTML = $('place').innerHTML;
 const swatchOptions = SWATCHES.map((s) => `<option value="${s.id}">${s.title}</option>`).join('');
 $('rock').innerHTML = swatchOptions;
 $('soil').innerHTML = swatchOptions;
@@ -96,6 +97,7 @@ export function make(place, rock, soil) {
     const r = fitOne('rock', rock);
     const s = fitOne('soil', soil);
     app.fits = { land, rock: r, soil: s };
+    $('blend').value = '0';
     setSky(land.body.sky);
     app.world = createWorld(scene, {
         pixelAngle: (FOV * Math.PI / 180) / stage.height, snow: land.body.name === 'earth', water: land.body.name === 'earth', tint: TINT[land.body.name],
@@ -106,6 +108,41 @@ export function make(place, rock, soil) {
     $('fits').textContent = `${land.title}: land fitted in ${(land.ms / 1000).toFixed(1)} s (from ${land.from}); `
         + `${r.title} as rock in ${(r.ms / 1000).toFixed(1)} s (from ${r.from}); ${s.title} as soil in ${(s.ms / 1000).toFixed(1)} s (from ${s.from})`;
     status(`${land.title} with ${r.title.toLowerCase()} and ${s.title.toLowerCase()}: three fits, drawn by the GPU from their sources alone`);
+    look(0);
+}
+
+// Every fit is a point in the one knob space, so two places can be blended:
+// their heights geometrically (a 1 km and a 4 km range meet at 2 km), the
+// rest (the level, the sea, the pull onto terraces, the warp, the grain's
+// way) linearly, the tile's width geometrically. Past 0 or 1 a place is
+// pushed further from the other than it is.
+const LINEAR = new Set(['BASE', 'SEA', 'TERR', 'WARP', 'ANG']);
+const fitCache = {};
+
+/** Land `t` of the way from fit a to fit b. */
+export function blendLand(a, b, t) {
+    const knobs = {};
+    for (const k of Object.keys(a.knobs)) {
+        const x = a.knobs[k], y = b.knobs[k];
+        knobs[k] = LINEAR.has(k) || x <= 0 || y <= 0 ? x + (y - x) * t : x * Math.pow(y / x, t);
+    }
+    knobs.TERR = Math.min(1, Math.max(0, knobs.TERR));
+    knobs.WARP = Math.max(0, knobs.WARP);
+    return { ...a, knobs, tile: a.tile * Math.pow(b.tile / a.tile, t), body: t < 0.5 ? a.body : b.body };
+}
+
+/** The world's land `t` of the way from the place it was made of toward `place` (fitted once, then remembered). */
+export function toward(place, t) {
+    if (!app.world) return;
+    const base = app.fits.base || app.fits.land;
+    const other = fitCache[place] || (fitCache[place] = fitOne('land', place));
+    const land = blendLand(base, other, t);
+    app.fits = { ...app.fits, base, land, other, t };
+    const ta = TINT[base.body.name], tb = TINT[other.body.name], u = Math.min(1, Math.max(0, t));
+    const tint = ta.map((v, i) => v + (tb[i] - v) * u);
+    setSky(land.body.sky);
+    app.world.setLand({ src: terrain.src, knobs: land.knobs, tile: land.tile }, { snow: land.body.name === 'earth', water: land.body.name === 'earth', tint });
+    $('blend-value').textContent = `${Math.round((1 - t) * 100)}% ${base.title}, ${Math.round(t * 100)}% ${other.title}`;
     look(0);
 }
 
@@ -142,8 +179,11 @@ $('make').addEventListener('click', () => {
 $('alt').addEventListener('input', () => setAltitude(10 ** Number($('alt').value)));
 $('speed').addEventListener('input', () => { app.eye.speed = Number($('speed').value); });
 $('turn').addEventListener('input', () => { app.eye.heading = Number($('turn').value) * Math.PI / 180; look(0); });
+$('blend').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
+$('toward').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
 
-$('place').value = 'sognefjord';
-$('rock').value = 'Rock030';
-$('soil').value = 'Ground068';
+$('place').value = 'grand_canyon';
+$('toward').value = 'moon_farside_highlands';
+$('rock').value = 'Rock051';
+$('soil').value = 'Ground054';
 status('pick a place, a rock and a soil, and press Make');

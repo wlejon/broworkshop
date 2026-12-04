@@ -227,6 +227,19 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
     }
     return {
         rings, modules,
+        /**
+         * New land and look without a new world: land {src, knobs, tile};
+         * look {snow, water, tint}. Each ring's hook is set again with the
+         * land module rewritten at the knobs.
+         */
+        setLand(next, look = {}) {
+            modules.land = generatorModule(next.src, next.knobs, 'land');
+            shared.place = [next.tile, pixelAngle, look.snow ?? snow ? 1 : 0, look.water ?? water ? 1 : 0];
+            if (look.tint) shared.tint = look.tint;
+            for (const r of rings) {
+                r.node.setShader({ module: HOOK, file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
+            }
+        },
         /** Rings about (x, z): each snapped to twice its cell, its hole where the finer ring lies. */
         update(x, z) {
             let prev = null;
