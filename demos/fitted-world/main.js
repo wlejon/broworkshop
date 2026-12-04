@@ -434,7 +434,7 @@ export function look(dt) {
     const d = Math.max(4, e.altitude * 3);
     const tx = e.x + Math.sin(e.heading) * d, tz = e.z - Math.cos(e.heading) * d;
     const ty = y - Math.max(e.altitude * 3 * (e.down ?? 0.14), 1.4);
-    scene.setCamera({ fov: FOV, near: Math.max(0.05, e.altitude * 0.02), far: 1200000, up: [0, 1, 0], position: [e.x, y, e.z], target: [tx, ty, tz] });
+    scene.setCamera({ fov: FOV, near: Math.max(0.05, e.altitude * 0.02), far: Math.max(1200000, e.altitude * 3), up: [0, 1, 0], position: [e.x, y, e.z], target: [tx, ty, tz] });
     $('alt-value').textContent = e.altitude >= 1000 ? `${(e.altitude / 1000).toFixed(1)} km` : `${e.altitude.toFixed(e.altitude < 10 ? 1 : 0)} m`;
 }
 

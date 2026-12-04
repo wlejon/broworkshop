@@ -1,13 +1,14 @@
 // Fitted World: one point of the real map from dusk into the night, a still
 // at each hour (tests/out/shots/demos_fitted-world-night-<point>-<hour>.png):
 // the towns' lights (Black Marble) coming on and the stars coming out.
-// `-- <body,lat,lon> <altitude m> <heading °> <day of year> <hours,...>`
+// `-- <body,lat,lon> <altitude m> <heading °> <day of year> <hours,...> <down>`
+// (down: the eye's drop a metre ahead, 20 about straight down)
 // (default Las Vegas from the west, over Red Rock, in late September).
 import { test, done, frames, check, shot } from "/lib/kit/test.js";
 import { app, realFrom, setDay, setHour } from "/app/main.js";
 import { fetchGlo30, hasNight } from "/lib/match/dem.js";
 
-const [point = 'earth,36.14,-115.45', alt = '1500', heading = '85', day = '265', hours = '18.5,19,19.5,20.5'] = globalThis.scriptArgs || [];
+const [point = 'earth,36.14,-115.45', alt = '1500', heading = '85', day = '265', hours = '18.5,19,19.5,20.5', down] = globalThis.scriptArgs || [];
 const [body, lat, lon] = point.split(',');
 if (body === 'earth') await fetchGlo30(Number(lat), Number(lon)).catch(() => false);
 realFrom(body, Number(lat), Number(lon));
@@ -21,6 +22,7 @@ test('night', () => {
     app.eye.altitude = Number(alt);
     app.eye.speed = 0;
     app.eye.heading = Number(heading) * Math.PI / 180;
+    if (down !== undefined) app.eye.down = Number(down);
     setDay(Number(day));
     for (const h of hours.split(',').map(Number)) {
         setHour(h);

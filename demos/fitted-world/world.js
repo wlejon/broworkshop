@@ -27,7 +27,7 @@
 import { generatorModule } from "/lib/match/modules.js";
 import { FINE_BK } from "/app/fine.js";
 
-export const LEVELS = 15, M = 64, CELL0 = 0.25;
+export const LEVELS = 17, M = 64, CELL0 = 0.25;
 
 // `name(u, n)`: texture `tex`'s .xy at u (0 to 1 across its n.x by n.y
 // texels), Catmull-Rom over its texels read nearest.

@@ -70,7 +70,11 @@ fn density(w: vec3<f32>, h: f32, foot: f32) -> f32 {
     n += mix(0.075, 0.15 * noise3(p * 8.1 + 3.7), fine) + mix(0.04, 0.08 * noise3(p * 23.0 + 1.3), fine);
     // A flat base, a rounded top: heaps narrow as they rise.
     let profile: f32 = sat(y * 10.0) * (1.0 - y * y);
-    return sat((n * profile - (1.0 - c) * 0.85 - 0.08) * 8.0);
+    // As thick as the satellite saw it white: the optical depth of a cover
+    // c's whiteness, -ln(1 - 0.95 c), over a full cover's (thin bands pass
+    // the sea beneath, a hurricane's core does not).
+    let tau: f32 = -log(1.0 - 0.95 * c) / 2.9957;
+    return sat((n * profile - (1.0 - c) * 0.85 - 0.08) * 8.0) * tau;
 }
 
 fn hg(cosv: f32, g: f32) -> f32 {
@@ -110,7 +114,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         t1 = (-b + s) / (2.0 * a);
     }
     t0 = max(t0, ray.near);
-    t1 = min(t1, min(ray.scene_dist, 400000.0));
+    t1 = min(t1, min(ray.scene_dist, 4000000.0));
     if t1 <= t0 { return volume::light(vec3<f32>(0.0), 1.0, ray.scene_dist); }
 
     let to_sun: vec3<f32> = lighting::to_sun();
