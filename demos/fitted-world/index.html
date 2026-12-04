@@ -9,6 +9,7 @@
         #stage { flex: 1; width: 100%; min-height: 0; display: block; }
         #fits { font-size: 12px; color: #9aa7b4; padding: 4px 10px; }
         input[type=range] { width: 140px; }
+        input[type=date] { width: 130px; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 6px; padding: 4px 6px; font: inherit; }
         .main { position: relative; }
         #map { position: absolute; right: 10px; top: 28px; width: 360px; height: 180px; border: 1px solid #ffffff40; cursor: crosshair; }
     </style>
@@ -46,6 +47,9 @@
         <span class="dim">hour</span>
         <input id="hour" type="range" min="0" max="24" step="0.05" value="14">
         <button id="play-day" title="run the hours on, an hour every 2 s">▶</button>
+        <span class="dim">weather</span>
+        <input id="weather" type="date" title="a recent day's weather as it moved, every 10 minutes (GOES); empty: 2025's by the day of the year (MODIS)">
+        <button id="weather-today" title="the last whole day's weather">last day</button>
         <span id="day-value" class="dim">3 Dec</span>
         <span class="k-spacer"></span>
         <span class="dim">anywhere on</span>

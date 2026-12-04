@@ -596,7 +596,16 @@ let playing = false;
 frameLoop((dt) => {
     if (playing && app.world) {
         const h = app.hour + dt / 2;
-        if (h >= 24) { app.hour = h - 24; setDay(app.day + 1); } else setHour(h);
+        // A day's weather fetched some hours ahead, and on into the next day's.
+        if (app.weather && Math.floor(h) !== Math.floor(app.hour)) preloadWeather(h, Math.min(24, h + 3));
+        if (h >= 24) {
+            app.hour = h - 24;
+            if (app.weather) {
+                const next = new Date(Date.parse(`${app.weather.date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+                $('weather').value = next;
+                setWeather(next);
+            } else setDay(app.day + 1);
+        } else setHour(h);
     }
     look(dt);
 });
@@ -614,7 +623,24 @@ $('make').addEventListener('click', () => {
 $('alt').addEventListener('input', () => setAltitude(10 ** Number($('alt').value)));
 $('speed').addEventListener('input', () => { app.eye.speed = Number($('speed').value); });
 $('turn').addEventListener('input', () => { app.eye.heading = Number($('turn').value) * Math.PI / 180; look(0); });
-$('day').addEventListener('input', () => setDay(Number($('day').value)));
+$('day').addEventListener('input', () => {
+    // The day by its slider is 2025's, MODIS's: off the weather's date.
+    const d = Number($('day').value);
+    if (app.weather) { $('weather').value = ''; setWeather(null); }
+    setDay(d);
+});
+// A day's weather: its frames for the next hours fetched at once (the rest as the hours come).
+const weatherFrom = (date) => {
+    if (!app.fits?.colour) return;
+    setWeather(date || null);
+    if (date) preloadWeather(app.hour, Math.min(24, app.hour + 4));
+};
+$('weather').addEventListener('change', () => weatherFrom($('weather').value));
+$('weather-today').addEventListener('click', () => {
+    const d = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    $('weather').value = d;
+    weatherFrom(d);
+});
 $('hour').addEventListener('input', () => setHour(Number($('hour').value)));
 $('blend').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
 $('toward').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
