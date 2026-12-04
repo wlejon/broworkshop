@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>DEM Match</title>
+    <link rel="stylesheet" href="/lib/kit/kit.css">
+    <style>
+        .k-side { width: 360px; }
+        .maps { display: flex; flex-direction: column; gap: 8px; padding: 10px; height: 100%; box-sizing: border-box; }
+        .maps canvas { flex: 1; width: 100%; min-height: 0; display: block; }
+        #hist { width: 100%; height: 520px; display: block; }
+        #plot { width: 100%; height: 70px; display: block; }
+        table.t { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12px; }
+        table.t td, table.t th { padding: 2px 5px; text-align: right; border-bottom: 1px solid var(--k-border); }
+        table.t td:first-child, table.t th:first-child { text-align: left; }
+        table.t .up { color: #7ddc8a; }
+        .note { font-size: 12px; color: #9aa7b4; line-height: 1.4; margin: 6px 0 0; }
+    </style>
+</head>
+<body class="k-app">
+    <header class="k-header">
+        <h1>DEM Match</h1>
+        <span class="k-sub">a hand-written planet generator (planet.bk) whose numbers are fitted, by their gradients on the GPU, until its heights and slopes are distributed like a real body's</span>
+    </header>
+
+    <div class="k-toolbar">
+        <span class="dim">body</span>
+        <select id="body">
+            <option value="earth">Earth</option>
+            <option value="mars">Mars</option>
+            <option value="moon">Moon</option>
+        </select>
+        <button id="calibrate" class="primary">Calibrate</button>
+        <button id="reset">As written</button>
+        <span class="k-spacer"></span>
+        <span class="dim" id="grid-note"></span>
+    </div>
+
+    <div class="k-body">
+        <aside class="k-side">
+            <div class="k-panel">
+                <h2>Distributions</h2>
+                <canvas id="hist"></canvas>
+                <p class="note">grey: the real body; line: the generator. Area-weighted over the sphere; slope over 1, 4 and 16 cells either way.</p>
+            </div>
+            <div class="k-panel">
+                <h2>Fit</h2>
+                <canvas id="plot"></canvas>
+                <p class="note" id="fit-note">press Calibrate</p>
+            </div>
+            <div class="k-panel">
+                <h2>planet.bk's knobs</h2>
+                <table class="t" id="knobs"></table>
+            </div>
+        </aside>
+        <main class="k-main">
+            <div class="maps">
+                <canvas id="real"></canvas>
+                <canvas id="gen"></canvas>
+            </div>
+        </main>
+    </div>
+
+    <footer class="k-statusbar">
+        <span id="status">starting…</span>
+        <span class="k-spacer"></span>
+        <span class="dim">the generator is not asked to draw the body's map, only to be made of the same stuff: so many lowlands, highlands, plains and cliffs</span>
+    </footer>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>
