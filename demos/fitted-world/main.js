@@ -7,7 +7,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fineTile, BODIES } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fineTile, colourAround, hasColour, BODIES } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
@@ -420,9 +420,11 @@ export function realFrom(body, lat, lon) {
         const w = perDeg * cosLat, hh = perDeg;
         fine = { data: t.heights, n: t.n, x: (t.lon0 - lon) * w, z: (lat - (t.lat0 + 1)) * perDeg, w, h: hh, lo: Math.log2(land.tile / (128 * 3.5 * (Math.max(w, hh) / t.n))), title: t.title };
     }
+    // The Earth's real colour (Blue Marble, July) over the same grid.
+    const colour = body === 'earth' && hasColour(7) ? { data: colourAround(lat, lon, MAP_N, metres, 7), n: MAP_N } : null;
     app.fits = { ...app.fits, map: { h, rough, n: MAP_N, metres, x: -side / 2, z: -side / 2 }, fine };
     app.world.setMap({ data, n: MAP_N, x: -side / 2, z: -side / 2, side }, { src: terrain.src, knobs: land.knobs, tile: land.tile },
-        { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine);
+        { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine, colour);
     const within = fine ? `; ${fine.title}'s 1° from GLO-30 within it, ${((Math.max(fine.w, fine.h) / fine.n)).toFixed(0)} m a texel` : '';
     status(`${r.title} on the real map (${(side / 1000).toFixed(0)} km of it${within}, read in ${Date.now() - t0} ms), the fit giving everything finer`);
     look(0);
