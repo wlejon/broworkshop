@@ -1,16 +1,17 @@
 // Fitted World's frame: the GPU ms of a frame in motion at each height.
 // `-- <place>` or `-- body,lat,lon` for the real map about a point; default
-// the Grand Canyon.
+// the Grand Canyon. `-- <place> <hour>` at that hour (21: the night's lights).
 import { test, done } from "/lib/kit/test.js";
-import { app, make, realFrom, setAltitude, look } from "/app/main.js";
+import { app, make, realFrom, setAltitude, setHour, look } from "/app/main.js";
 
-const [where = 'grand_canyon'] = globalThis.scriptArgs || [];
+const [where = 'grand_canyon', hour] = globalThis.scriptArgs || [];
 if (where.includes(',')) {
     const [body, lat, lon] = where.split(',');
     realFrom(body, Number(lat), Number(lon));
 } else {
     make(where, 'Rock051', 'Ground054');
 }
+if (hour !== undefined) setHour(Number(hour));
 for (const alt of [3000, 300, 30, 2]) {
     test(`at ${alt} m`, () => {
         setAltitude(alt);
