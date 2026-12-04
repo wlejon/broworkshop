@@ -6,7 +6,7 @@
 // down to the stones at your feet.
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
-import { SKY, SUN_LUX, daylight, sunDirection } from "/lib/kit/sky.js";
+import { SKY, AIR, SUN_LUX, daylight, sunDirection } from "/lib/kit/sky.js";
 import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, BODIES } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
@@ -216,7 +216,8 @@ export function setDay(d) {
         // share (the bright limb's more than its area's), the blue a
         // dark-adapted eye sees.
         const m = moonOn(app.day, land.lat, app.hour);
-        if (s.elevation < -10 && m.elevation > 0) {
+        const moonLight = s.elevation < -10 && m.elevation > 0;
+        if (moonLight) {
             sky.sun.direction = sunDirection(m.elevation, -m.bearing);
             // Faded in as the sun goes from 10 to 14° under, the twilight's last as dark as it.
             sky.sun.intensity = MOON_LUX * m.lit ** 1.5 * Math.min(1, (-10 - s.elevation) / 4);
@@ -224,6 +225,12 @@ export function setDay(d) {
         } else {
             sky.sun.intensity = SUN_LUX;
             sky.sun.color = [1, 1, 1];
+        }
+        // The Moon's disc lit by the real sun: its phase, the crescent tilted as it is.
+        if (moonLight !== app.moonLight || moonLight) {
+            const toSun = sunDirection(s.elevation, -s.bearing).map((v) => -v);
+            scene.setAtmosphere({ enabled: true, ...AIR, ...(moonLight ? { discLitFrom: toSun } : {}) });
+            app.moonLight = moonLight;
         }
         const hh = Math.floor(app.hour), mm = Math.round((app.hour - hh) * 60);
         sunText = `, the sun ${s.elevation.toFixed(0)}° up at ${hh}:${String(mm).padStart(2, '0')}` +
@@ -308,6 +315,7 @@ const TINT = { earth: [1, 1, 1, 0], mars: [1.9, 0.82, 0.45, 0.7], moon: [1, 1, 1
 /** The sky over a world: Earth's air, Mars's dust, or the Moon's black. */
 function setSky(kind) {
     sky.apply('day');
+    app.moonLight = false;
     scene.setStarfield(null);
     // Metered on the light falling on the ground, not the frame: a frame half
     // black sky reads the ground far too bright. Held at EV 11 and up (an
