@@ -145,7 +145,7 @@ async function setFlock(count = +$('flockCount').value, behaviour = $('flockDoes
     if (S.flock) { S.flock.destroy(); S.flock = null; }
     $('flockCount').value = String(count); $('flockDoes').value = behaviour; $('flockShadows').checked = shadows;
     const on = count > 0;
-    sun.castShadow = shadows || !on;
+    sun.castsShadow = shadows || !on;
     if (!on) { applyShow(); vp.cam.far = 400; vp.reframe([0, 0.7, 0], 4.2); status('flock off'); return; }
     const creature = await loadCreature(S.specA);
     S.flock = new FlockView(vp, creature, { count, behaviour, shadows });
