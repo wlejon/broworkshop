@@ -187,7 +187,7 @@ function moonOn(d, lat, hour) {
     return { ...altAz(decl, lat * r, H), phase, lit: (1 - Math.cos(2 * Math.PI * phase)) / 2 };
 }
 
-const NIGHT_GAIN = 500, STAR_GAIN = 1500, MOON_LUX = 220, MOON_COLOUR = [0.55, 0.68, 1.0];
+const NIGHT_GAIN = 500, STAR_GAIN = 1500, CLOUD_GLOW = 600, FLASH_GAIN = 10000, MOON_LUX = 220, MOON_COLOUR = [0.55, 0.68, 1.0];
 export const FAST_ADAPT = { speedUp: 30, speedDown: 30 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** The day of the year (0 = 1 January) the snow lies as on. */
@@ -210,6 +210,10 @@ export function setDay(d) {
         const floor = 11 - 3 * night, atFloor = 2 ** (floor - 11);
         scene.setExposure({ mode: 'auto', meter: 'incident', minEv: floor, ...app.adapt });
         app.world?.setNight(NIGHT_GAIN * night * atFloor);
+        // The towns' glow on the clouds' bases with the lights, and the
+        // lightning (lost by day in the sunlit cloud, and not marched).
+        app.clouds?.setGlow(CLOUD_GLOW * night * atFloor);
+        app.flashGain = FLASH_GAIN * night * atFloor;
         if (night > 0) scene.setStarfield({ starCount: 1400, starSize: STAR_GAIN * night * atFloor });
         else scene.setStarfield(null);
         // Once the sun is 10° under, its twilight gone, the light is the
@@ -292,7 +296,7 @@ function loadClouds() {
     }
     if (app.cloudDay === app.day) return;
     const day = app.cloudDay = app.day;
-    if (!app.clouds) app.clouds = createClouds(scene);
+    cloudsNode();
     // Three covers, each the same day's: the map's, a wider one about it
     // (its outer map's grid), and NEAR_M texels about the map's middle (the
     // satellite's own resolution: a hurricane's eye, a squall line's cells).
@@ -374,9 +378,21 @@ export function preloadWeather(a, b) {
     return Promise.all(all);
 }
 
+// The clouds' node, made when first wanted; the place's lights under them
+// (Black Marble's, for their bases' glow at night) whenever the place changes.
+function cloudsNode() {
+    if (!app.clouds) app.clouds = createClouds(scene);
+    const col = app.fits?.colour;
+    if (col && app.clouds.lightsFor !== col) {
+        app.clouds.lightsFor = col;
+        app.clouds.setLights(col.night ? { data: col.night, n: col.n } : null);
+    }
+    return app.clouds;
+}
+
 function weatherClouds() {
     const c = app.fits.colour, map = app.fits.map, outer = app.fits.outer;
-    if (!app.clouds) app.clouds = createClouds(scene);
+    cloudsNode();
     const minute = weatherMinute(), m0 = Math.floor(minute / 10) * 10, t = (minute - m0) / 10;
     const pair = `${c.lat},${c.lon} ${app.weather.date} ${m0}`;
     app.clouds.setBlend(t);
@@ -553,6 +569,8 @@ export function look(dt) {
     if (!app.world) return;
     app.world.update(e.x, e.z);
     app.clouds?.setEye(e.x, e.z, app.fits.land.body.radius);
+    // Lightning's clock: the page's (app.flashClock, when a film sets its own).
+    app.clouds?.setFlash(app.flashClock ?? performance.now() / 1000, app.flashGain ?? 0);
     app.world.setSnowline(snowline());
     app.world.setTrees(...trees());
     const g = groundAt(e.x, e.z);

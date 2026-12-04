@@ -40,6 +40,8 @@ test('weather', () => {
     for (let i = 0; i < n; i++) {
         const h = Number(from) + (Number(to) - Number(from)) * i / (n - 1);
         setHour(h);
+        // Lightning on the film's clock: its flickers at their own pace while the hours run.
+        app.flashClock = i / fps;
         look(0);
         frames(1);
         enc.addViewportFrame();

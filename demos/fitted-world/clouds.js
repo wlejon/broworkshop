@@ -25,6 +25,8 @@ struct Params {
     near: vec4<f32>,   // the finer map's about the eye, as outer's
     tops: vec4<f32>,   // whether the tops map is on (1), the top where it has none (m)
     blend: vec4<f32>,  // how far to the second frame's cover, tops and wider cover (0: the first's)
+    glow: vec4<f32>,   // the towns' lights' gain on the clouds' bases (0 by day)
+    flash: vec4<f32>,  // lightning: the clock (s), its gain (0: none)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var cover: texture2d<vec4<f32>>;
@@ -34,6 +36,7 @@ struct Params {
 @binding(4, 5) var cover_b: texture2d<vec4<f32>>;
 @binding(4, 6) var tops_b: texture2d<vec4<f32>>;
 @binding(4, 7) var outer_b: texture2d<vec4<f32>>;
+@binding(4, 8) var lights: texture2d<vec4<f32>>;
 
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
 
@@ -150,6 +153,60 @@ fn density(w: vec3<f32>, h: f32, foot: f32) -> vec2<f32> {
     return vec2<f32>(sat((n * profile - (1.0 - c) * 0.85 - 0.08) * 8.0) * tau, y);
 }
 
+// The towns' light under a ground point (Black Marble's radiance, on the
+// map's grid; 0 off it).
+fn town_light(xz: vec2<f32>) -> f32 {
+    let uv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
+    if inside(uv, 1.0) < 0.0 { return 0.0; }
+    return lights.sample_lod(custom::linear, uv, 0.0).x;
+}
+
+fn hash2(p: vec2<f32>) -> f32 {
+    let q: vec3<f32> = fract(vec3<f32>(p.x, p.y, p.x) * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let r: vec3<f32> = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+// Lightning's light at world point w (h its height): each 8 km cell whose
+// clouds reach 12 km flashes now and then (a strike's few flickers in a
+// tenth of a second's slots, more as its top is higher) at a point in it.
+// What the eye sees is the cloud the strike lights from within, its light
+// scattered out through the cloud's top: a glow some 5 km about the point
+// across, fading only slowly with height (the cells about w each lit by
+// its own).
+const CELL: f32 = 8000.0;
+fn lightning(w: vec3<f32>, h: f32) -> f32 {
+    if params.flash.y <= 0.0 { return 0.0; }
+    let here: vec2<f32> = floor(w.xz / CELL);
+    let slot: f32 = floor(params.flash.x * 10.0);
+    var e: f32 = 0.0;
+    for (var cj: i32 = -1; cj <= 1; cj += 1) {
+        for (var ci: i32 = -1; ci <= 1; ci += 1) {
+            let cell: vec2<f32> = here + vec2<f32>(f32(ci), f32(cj));
+            let centre: vec2<f32> = (cell + vec2<f32>(0.5, 0.5)) * CELL;
+            let top: f32 = top_at(centre);
+            if top < 12000.0 { continue; }
+            // A strike's start a slot of the cell's own while it lasts (3
+            // slots): once in about 20 s at 12 km, every 7 s at 15.
+            let rate: f32 = mix(0.005, 0.015, sat((top - 12000.0) / 3000.0));
+            for (var k: i32 = 0; k < 3; k += 1) {
+                let s: f32 = slot - f32(k);
+                if hash2(cell * 1.37 + vec2<f32>(s * 0.071, s * 0.013)) < rate {
+                    let p: vec2<f32> = centre + (vec2<f32>(hash2(cell + s), hash2(cell - s)) - 0.5) * CELL * 0.6;
+                    let y: f32 = top * mix(0.35, 0.7, hash2(cell * 2.1 + s));
+                    let r2: f32 = dot(w.xz - p, w.xz - p);
+                    // Its flickers: bright, dimmer, a last.
+                    let flick: f32 = select(k == 0, 1.0, select(k == 1, 0.35, 0.6));
+                    // Ragged: the cloud's own lumps lit more and less.
+                    let lumps: f32 = noise3(vec3<f32>(w.x, h * 2.0, w.z) / 2500.0 + vec3<f32>(s * 3.1, 0.0, s * 1.7));
+                    e += flick * exp(-r2 / (5000.0 * 5000.0)) * exp(-abs(h - y) / 6000.0) * (0.2 + 1.6 * lumps * lumps);
+                }
+            }
+        }
+    }
+    return e;
+}
+
 fn hg(cosv: f32, g: f32) -> f32 {
     let k: f32 = 1.0 + g * g - 2.0 * g * cosv;
     return (1.0 - g * g) / (12.566 * k * sqrt(k));
@@ -244,7 +301,15 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
             // deck's base a tenth of its top) and spread over all directions
             // (a white surface's E / pi at the top).
             let deep: f32 = exp(-path * 0.3);
-            let s: vec3<f32> = sun * (shade * phase + 0.25 * deep) + sky * (0.35 + 0.65 * y);
+            var s: vec3<f32> = sun * (shade * phase + 0.25 * deep) + sky * (0.35 + 0.65 * y);
+            // At night the towns' light on the base (sodium's orange,
+            // spent by a third of the column), and lightning within.
+            if params.glow.x > 0.0 {
+                s += vec3<f32>(1.0, 0.62, 0.32) * (town_light(w.xz) * params.glow.x * exp(-y * 3.0));
+            }
+            if params.flash.y > 0.0 {
+                s += vec3<f32>(0.8, 0.85, 1.0) * (lightning(w, h) * params.flash.y);
+            }
             let a2: f32 = exp(-ext * step);
             if depth == 0.0 { depth = t; }
             L += T * s * (1.0 - a2);
@@ -265,7 +330,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
 export function createClouds(scene) {
     const node = scene.createVolume({
         module: MODULE, file: 'clouds.bk', name: 'clouds',
-        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0], outer: [0, 0, 0, 1], near: [0, 0, 0, 1], tops: [0, 3000, 0, 0], blend: [0, 0, 0, 0] },
+        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0], outer: [0, 0, 0, 1], near: [0, 0, 0, 1], tops: [0, 3000, 0, 0], blend: [0, 0, 0, 0], glow: [0, 0, 0, 0], flash: [0, 0, 0, 0] },
     });
     // The deck's base, top, extinction and gain; with a tops map its top
     // the highest a top reaches (the march's ceiling).
@@ -283,7 +348,7 @@ export function createClouds(scene) {
     node.setShaderTexture('outer_cover', empty);
     node.setShaderTexture('near_cover', empty);
     node.setShaderTexture('tops', empty);
-    for (const name of ['cover_b', 'tops_b', 'outer_b']) node.setShaderTexture(name, empty);
+    for (const name of ['cover_b', 'tops_b', 'outer_b', 'lights']) node.setShaderTexture(name, empty);
     return {
         node,
         /**
@@ -318,6 +383,12 @@ export function createClouds(scene) {
             node.setShaderTexture('tops_b', tops ? tex(tops) : empty);
             node.setShaderTexture('outer_b', wide ? tex(wide) : empty);
         },
+        /** The towns' lights under the clouds ({data, n} on the map's grid, or null). */
+        setLights(l) { node.setShaderTexture('lights', l ? tex(l) : empty); },
+        /** The towns' light's gain on the bases (0 by day). */
+        setGlow(g) { node.setShaderUniform('glow', [g, 0, 0, 0]); },
+        /** Lightning: the clock (s) and its gain (0 for none). */
+        setFlash(clock, gain) { node.setShaderUniform('flash', [clock, gain, 0, 0]); },
         /** How far from the first frame to the second (0 to 1). */
         setBlend(t) { node.setShaderUniform('blend', [t, 0, 0, 0]); },
         setEye(x, z, R) { node.setShaderUniform('eye', [x, z, R, 0]); },
