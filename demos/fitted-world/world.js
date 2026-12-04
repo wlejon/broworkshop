@@ -243,6 +243,75 @@ fn town_lights(xz: vec2<f32>, foot: f32, view_y: f32) -> vec3<f32> {
     return mix(p, vec3<f32>(0.97, 0.75, 0.5) * sparkle(xz, foot * sqrt(view_y)), sat((foot - 0.5 * B) / (1.5 * B)));
 }
 
+// The same town by day, as a factor on the ground's colour: the streets of
+// town_lights' grid in asphalt (4 m side streets, 8 m arterials) edged with
+// pale pavement, the blocks between in 25 m lots, each a roof inset in its
+// yard (light concrete, grey, a faded terracotta; built to the lot's edges
+// on a block built over, more of them where the light is bright) and a tree's dark crown beside
+// it. Divided by its mean, so from afar (a pixel past a lot, the lots their
+// mean) it is 1 and the satellite's colour stands.
+fn town_ground(xz: vec2<f32>, foot: f32, lit: f32) -> vec3<f32> {
+    let B: f32 = 180.0;
+    let g: vec2<f32> = xz / B;
+    let cell: vec2<f32> = floor(g);
+    // A block built over (shops, offices, warehouses) or houses in yards: a
+    // quarter of the blocks where the light is brightest, fewer where dim.
+    let dense: f32 = select(hash2(cell + 29.0) < 0.3 * lit, 1.0, 0.1);
+    let f: vec2<f32> = g - cell;
+    let dx: f32 = min(f.x, 1.0 - f.x) * B;
+    let dz: f32 = min(f.y, 1.0 - f.y) * B;
+    let ex: f32 = select(f.x < 0.5, cell.x, cell.x + 1.0);
+    let ez: f32 = select(f.y < 0.5, cell.y, cell.y + 1.0);
+    let wx: f32 = select(fract(ex / 8.0) < 0.01, 8.0, 4.0);
+    let wz: f32 = select(fract(ez / 8.0) < 0.01, 8.0, 4.0);
+    // A street's cover across a pixel: its edge softened by the footprint.
+    let sx: f32 = sat((wx - dx) / max(foot, 0.5) + 0.5);
+    let sz: f32 = sat((wz - dz) / max(foot, 0.5) + 0.5);
+    let street: f32 = max(sx, sz);
+    let walk: f32 = sat((max(wx + 2.5 - dx, wz + 2.5 - dz)) / max(foot, 0.5) + 0.5) * (1.0 - street);
+    let L: f32 = 25.0;
+    let q: vec2<f32> = xz / L;
+    let qc: vec2<f32> = floor(q);
+    let u: vec2<f32> = (q - qc) * L;
+    // The lot's dice, from two hashes: each value the next digits of one.
+    let ha: f32 = hash2(qc + 41.3);
+    let hb: f32 = hash2(qc + 12.7);
+    let r1: vec4<f32> = fract(ha * vec4<f32>(1.0, 13.0, 157.0, 1931.0));
+    let r2: vec4<f32> = fract(hb * vec4<f32>(1.0, 17.0, 211.0, 2357.0));
+    let tone: f32 = r1.x;
+    // The roof: a rectangle in the lot, larger where the town is dense.
+    let fill: f32 = mix(0.4, 0.9, dense) + 0.1 * r1.y;
+    let size: vec2<f32> = vec2<f32>(fill * (0.8 + 0.2 * r1.z), fill * (0.8 + 0.2 * r1.w)) * L;
+    let off: vec2<f32> = (vec2<f32>(L) - size) * fract(r1.yz * 7.0);
+    let inr: vec2<f32> = min(u - off, off + size - u);
+    let in_roof: f32 = sat(min(inr.x, inr.y) / max(foot, 0.5) + 0.5);
+    let concrete: vec3<f32> = vec3<f32>(0.40, 0.39, 0.37);
+    let grey: vec3<f32> = vec3<f32>(0.22, 0.22, 0.22);
+    let terracotta: vec3<f32> = vec3<f32>(0.30, 0.19, 0.14);
+    let roof: vec3<f32> = select(tone < 0.45, mix(concrete, grey, fract(tone * 2.2)), select(tone < 0.8, grey, terracotta));
+    let yard: vec3<f32> = mix(vec3<f32>(0.06, 0.09, 0.035), vec3<f32>(0.13, 0.13, 0.09), r2.x);
+    // A tree's crown beside the roof (most lots out of the core), dark green.
+    let tc: vec2<f32> = r2.yz * L;
+    let tr: f32 = 2.5 + 3.0 * r2.w;
+    let tree: f32 = select(fract(r2.x * 29.0) < 0.7 - 0.5 * dense, sat((tr - length(u - tc)) / max(foot, 0.5) + 0.5), 0.0);
+    let crown: vec3<f32> = vec3<f32>(0.035, 0.055, 0.025);
+    let lot: vec3<f32> = mix(mix(yard, roof, in_roof), crown, tree);
+    let roof_m: vec3<f32> = 0.45 * concrete * 0.5 + 0.45 * grey * 0.5 + 0.35 * grey + 0.2 * terracotta;
+    let fm: f32 = mix(0.4, 0.9, dense) + 0.05;
+    let share: f32 = fm * fm * 0.81;
+    let lot_mean: vec3<f32> = mix(mix(vec3<f32>(0.095, 0.11, 0.0625), roof_m, share), crown, 0.15 * (1.0 - dense));
+    let lots: vec3<f32> = mix(lot, lot_mean, sat(foot / 8.0 - 1.0));
+    let asphalt: vec3<f32> = vec3<f32>(0.07, 0.07, 0.075);
+    let pavement: vec3<f32> = vec3<f32>(0.38, 0.37, 0.35);
+    let p: vec3<f32> = mix(mix(lots, pavement, walk), asphalt, street);
+    let ws: f32 = 2.0 * (0.875 * 4.0 + 0.125 * 8.0) / B;
+    let mean: vec3<f32> = mix(mix(lot_mean, pavement, 2.0 * 2.0 * 2.5 / B), asphalt, ws);
+    // Its own colours over its mean's lightness (the caller sets the
+    // satellite's lightness on it), at 0.8 of the pattern's contrast.
+    let ml: f32 = dot(mean, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return mix(mean, p, 0.8) / ml;
+}
+
 // A material over a pixel's footprint: its mean Oklab over four samples
 // (+-r, +-r metres about xz), and its height's slope across them (per metre
 // of ground, in units of the material's height per swatch).
@@ -346,6 +415,21 @@ ${mode === 'map' ? `
     // drawn toward the tint (rust on Mars, grey on the Moon) by tint.w.
     let lum: f32 = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
     c = mix(c, lum * params.tint.xyz, params.tint.w);
+${mode === 'map' ? `
+    // A town by day where Black Marble sees one (its light past a
+    // suburb's): town_ground's streets and lots over the satellite's colour.
+    if params.colour.x > 0.0 && foot < 400.0 {
+        let tuv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
+        let lit: f32 = realcolour.sample_lod(custom::linear, tuv, 0.0).w;
+        let town: f32 = smoothstep(0.03, 0.25, lit) * sat(4.0 - foot / 100.0) * sat(1.0 - slope * 2.0);
+        if town > 0.0 {
+            // The town's own colours at the satellite's lightness, a third of
+            // its hue kept (the place's tone: a desert city's dust, a wet one's green).
+            let t: vec3<f32> = town_ground(xz, foot, lit);
+            let cl: f32 = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+            c = mix(c, mix(cl * t, c * t, 0.3), town);
+        }
+    }` : ''}
     // Snow high, where it lies; water at the fit's sea.
     let snow: f32 = params.place.z * sat((h0 - params.mat.w) / 300.0 + 0.5) * (1.0 - sat((slope - 0.7) / 0.4));
     c = mix(c, vec3<f32>(0.85, 0.86, 0.88), snow);
