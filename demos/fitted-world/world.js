@@ -59,9 +59,9 @@ ${mode === 'map' ? 'import custom;' : ''}
 import rock;
 import soil;
 import cover;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fq: vec4<f32>, fo: vec4<f32>, fnx: vec4<f32>, fny: vec4<f32>, colour: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fq: vec4<f32>, fo: vec4<f32>, fnx: vec4<f32>, fny: vec4<f32>, colour: vec4<f32>, clouds: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
-${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;' : ''}
+${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;\n@binding(4, 5) var realclouds: texture2d<vec4<f32>>;' : ''}
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
 // water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
@@ -452,6 +452,18 @@ ${mode === 'map' ? `
         let lights: f32 = realcolour.sample_lod(custom::linear, cuv, 0.0).w;
         out.emissive = town_lights(xz, foot, view_y) * (lights * params.colour.z * (1.0 - water));
     }` : ''}
+${mode === 'map' ? `
+    // The day's clouds' shadow (clouds.w, their deck's middle height, 0 with
+    // none): the cover where the sun's ray from here meets the deck, which
+    // passes as much sun as the deck passes there (half a full cover's
+    // optical depth of 2, its edges soft at the map's texel).
+    if params.clouds.w > 0.0 {
+        let ts: vec3<f32> = s.to_sun;
+        let up: f32 = max(params.clouds.w - h0, 0.0) / max(ts.y, 0.1);
+        let cs: vec2<f32> = (xz + ts.xz * up - params.grid.xy) / params.grid.z;
+        let cov: f32 = realclouds.sample_lod(custom::linear, cs, 0.0).x;
+        out.sun_visibility = s.sun_visibility * exp(-4.0 * cov * cov);
+    }` : ''}
     out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
     out.base_color = c;
     out.roughness = mix(0.92, 0.08, water);
@@ -517,11 +529,11 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
         mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 1],
-        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0], colour: [0, 0, 0, 0],
+        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0], colour: [0, 0, 0, 0], clouds: [0, 0, 0, 0],
     };
     // A world with no colour binds a texel of none in its place.
     const NO_COLOUR = { data: new Float32Array(4), width: 1, height: 1, channels: 4 };
-    let mode = 'one', map = null, fine = null, colourMap = NO_COLOUR, colourMap2 = NO_COLOUR;
+    let mode = 'one', map = null, fine = null, colourMap = NO_COLOUR, colourMap2 = NO_COLOUR, cloudMap = NO_COLOUR;
     const rings = [];
     const shade = (r) => {
         r.node.setShader({ module: hookSource(mode), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
@@ -530,6 +542,7 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             r.node.setShaderBuffer('finebuf', fine ? fine.buffer : null);
             r.node.setShaderTexture('realcolour', colourMap);
             r.node.setShaderTexture('realcolour2', colourMap2);
+            r.node.setShaderTexture('realclouds', cloudMap);
         }
     };
     for (let k = 0; k < LEVELS; k++) {
@@ -618,6 +631,23 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             if (mode !== 'map' || shared.colour[2] === gain) return;
             shared.colour = [shared.colour[0], shared.colour[1], gain, 0];
             for (const r of rings) r.node.setShaderUniform('colour', shared.colour);
+        },
+        /**
+         * The day's clouds' shadows: `cover` (n by n, 0 to 1, on the colour
+         * map's grid) of a deck whose middle is `height` metres up; null, none.
+         */
+        setClouds(cover, height = 3000) {
+            if (mode !== 'map') return;
+            if (cover) {
+                const rgba = new Float32Array(cover.n * cover.n * 4);
+                for (let k = 0; k < cover.n * cover.n; k++) rgba[4 * k] = cover.data[k];
+                cloudMap = { data: rgba, width: cover.n, height: cover.n, channels: 4 };
+            } else cloudMap = NO_COLOUR;
+            shared.clouds = [0, 0, 0, cover ? height : 0];
+            for (const r of rings) {
+                r.node.setShaderTexture('realclouds', cloudMap);
+                r.node.setShaderUniform('clouds', shared.clouds);
+            }
         },
         /** Snow down to `m` metres (the middle of a 300 m fade). */
         setSnowline(m) {

@@ -282,6 +282,7 @@ function loadClouds() {
     const c = app.fits?.colour, map = app.fits?.map;
     if (!c || !map || !app.cloudsOn) {
         app.clouds?.setEnabled(false);
+        app.world?.setClouds(null);
         app.cloudsReady = Promise.resolve();
         return;
     }
@@ -292,6 +293,7 @@ function loadClouds() {
         if (app.cloudDay !== day || app.fits?.colour !== c) return;
         app.clouds.setCover(cover && { data: cover, n: c.n }, [map.x, map.z, map.n * map.metres]);
         app.clouds.setEnabled(!!cover);
+        app.world?.setClouds(cover && { data: cover, n: c.n });
     }).catch((e) => console.log(`clouds: ${e.message}`));
 }
 

@@ -137,9 +137,10 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
             let shade: f32 = exp(-path);
             // Most of a cloud's light has scattered many times: the sun's,
             // forward and diffused, carried far deeper than the single
-            // scatter's (an optical depth a tenth as steep) and spread over
-            // all directions (a white surface's E / pi at the top).
-            let deep: f32 = exp(-path * 0.1);
+            // scatter's (an optical depth three tenths as steep: a thick
+            // deck's base a tenth of its top) and spread over all directions
+            // (a white surface's E / pi at the top).
+            let deep: f32 = exp(-path * 0.3);
             let y: f32 = (h - params.layer.x) / (params.layer.y - params.layer.x);
             let s: vec3<f32> = sun * (shade * phase + 0.25 * deep) + sky * (0.35 + 0.65 * y);
             let a2: f32 = exp(-ext * dt);
