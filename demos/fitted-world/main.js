@@ -7,7 +7,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, AIR, SUN_LUX, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, cloudsAround, cloudTopsAround, BODIES } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, cloudsAround, cloudTopsAround, goesAround, BODIES } from "/lib/match/dem.js";
 import { createClouds } from "/app/clouds.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
@@ -47,7 +47,7 @@ sky.apply('day');
 const FOV = 60;
 // adapt: the exposure's adaptation rates ({speedUp, speedDown}), faster while
 // the hours run on so the eye keeps up with a clock thousands of times fast.
-export const app = { world: null, fits: null, day: 337, hour: 14, adapt: undefined, clouds: null, cloudsOn: true, cloudDay: undefined, cloudsReady: Promise.resolve(), eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
+export const app = { world: null, fits: null, day: 337, hour: 14, adapt: undefined, clouds: null, cloudsOn: true, cloudDay: undefined, weather: null, cloudsReady: Promise.resolve(), eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
 const out = bro.kernel.createBuffer(4);
 
 function heightOf(knobs, tile, x, z) {
@@ -280,6 +280,10 @@ function monthColour(m) {
 // app.cloudsReady settles once the day's are on.
 function loadClouds() {
     const c = app.fits?.colour, map = app.fits?.map;
+    if (c && map && app.cloudsOn && app.weather) {
+        weatherClouds();
+        return;
+    }
     if (!c || !map || !app.cloudsOn) {
         app.clouds?.setEnabled(false);
         app.world?.setClouds(null);
@@ -311,6 +315,101 @@ function loadClouds() {
         app.world?.setNearClouds(near && { data: near, n: c.n, x: ngrid[0], z: ngrid[1], side: nside });
         if (outer) app.world?.setOuter(outer, undefined, wide && { data: wide });
     }).catch((e) => console.log(`clouds: ${e.message}`));
+}
+
+// The weather of a real day as it moved (setWeather(date): a day GIBS keeps
+// GOES's frames for, about the last 90): the clouds at the hour (the sun's
+// time there; UTC by the longitude) from the two 10-minute frames either
+// side of it, blended; each frame fetched when first wanted and kept.
+// setWeather(null) goes back to MODIS's day (2025's).
+export function setWeather(date) {
+    app.weather = date ? { date, frames: new Map(), ready: new Map() } : null;
+    app.cloudDay = undefined;
+    app.clouds?.setFrameB(null, null, null);
+    app.clouds?.setBlend(0);
+    if (date) {
+        const t = Date.parse(`${date}T00:00:00Z`);
+        setDay(Math.round((t - Date.UTC(new Date(t).getUTCFullYear(), 0, 1)) / 86400000));
+    } else setDay(app.day);
+}
+
+// The UTC minute of the day at the hour (sun time) here, and its frame's.
+function weatherMinute() {
+    const lon = app.fits.colour.lon;
+    return Math.round((app.hour - lon / 15) * 60);
+}
+
+const isoAt = (date, minute) => new Date(Date.parse(`${date}T00:00:00Z`) + minute * 60000).toISOString().slice(0, 19) + 'Z';
+
+/** The frame at a UTC minute (a multiple of 10) of the weather's day: a promise of {map, wide} or null. */
+function weatherFrame(minute) {
+    const w = app.weather, c = app.fits.colour, outer = app.fits.outer;
+    const iso = isoAt(w.date, minute), key = `${c.lat},${c.lon} ${iso}`;
+    if (!w.frames.has(key)) {
+        w.frames.set(key, Promise.all([
+            goesAround(c.lat, c.lon, c.n, c.metres, iso),
+            outer ? goesAround(c.lat, c.lon, outer.n, outer.metres, iso) : null,
+        ]).then(([map, wide]) => {
+            const f = map ? { map, wide } : null;
+            w.ready.set(key, f);
+            return f;
+        }).catch(() => { w.ready.set(key, null); return null; }));
+    }
+    return w.frames.get(key);
+}
+
+// A frame already fetched (undefined while it is not).
+function weatherReady(minute) {
+    const c = app.fits.colour;
+    return app.weather.ready.get(`${c.lat},${c.lon} ${isoAt(app.weather.date, minute)}`);
+}
+
+/** Every frame from hour a to hour b (sun time) fetched: a promise. */
+export function preloadWeather(a, b) {
+    if (!app.weather) return Promise.resolve();
+    const lon = app.fits.colour.lon;
+    const m0 = Math.floor(((a - lon / 15) * 60) / 10) * 10, m1 = Math.ceil(((b - lon / 15) * 60) / 10) * 10;
+    const all = [];
+    for (let m = m0; m <= m1; m += 10) all.push(weatherFrame(m));
+    return Promise.all(all);
+}
+
+function weatherClouds() {
+    const c = app.fits.colour, map = app.fits.map, outer = app.fits.outer;
+    if (!app.clouds) app.clouds = createClouds(scene);
+    const minute = weatherMinute(), m0 = Math.floor(minute / 10) * 10, t = (minute - m0) / 10;
+    const pair = `${c.lat},${c.lon} ${app.weather.date} ${m0}`;
+    app.clouds.setBlend(t);
+    if (app.cloudDay === pair) return;
+    app.cloudDay = pair;
+    const n = c.n;
+    const apply = (a, b) => {
+        let A = a || b, B = b || a;
+        // A frame the visible band missed by day takes its neighbour's (its
+        // infrared cover is the cirrus's too: a white flash); so does the
+        // pair at dusk and dawn, the lit frame held for its 10 minutes.
+        if (A && B && A.map.lit !== B.map.lit) {
+            if (B.map.lit) A = B; else B = A;
+        }
+        if (!A) { app.clouds.setEnabled(false); app.world?.setClouds(null); return; }
+        const grid = [map.x, map.z, map.n * map.metres];
+        app.clouds.setCover({ data: A.map.cover, n }, grid, A.wide && { data: A.wide.cover, n: outer.n }, outer && [outer.x, outer.z, outer.side], null, null);
+        app.clouds.setTops({ data: A.map.tops, n });
+        app.clouds.setFrameB({ data: B.map.cover, n }, { data: B.map.tops, n }, B.wide && { data: B.wide.cover, n: outer.n });
+        app.clouds.setEnabled(true);
+        app.world?.setClouds({ data: A.map.cover, n });
+        app.world?.setNearClouds(null);
+        if (outer) app.world?.setOuter(outer, undefined, A.wide && { data: A.wide.cover });
+    };
+    const a = weatherReady(m0), b = weatherReady(m0 + 10);
+    if (a !== undefined && b !== undefined) {
+        apply(a, b);
+        app.cloudsReady = Promise.resolve();
+        return;
+    }
+    app.cloudsReady = Promise.all([weatherFrame(m0), weatherFrame(m0 + 10)]).then(([fa, fb]) => {
+        if (app.cloudDay === pair) apply(fa, fb);
+    });
 }
 
 function colourOfDay() {

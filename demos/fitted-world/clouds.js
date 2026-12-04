@@ -24,12 +24,16 @@ struct Params {
     outer: vec4<f32>,  // the wider map's corner (x, z), side (m), texels (side 0: none)
     near: vec4<f32>,   // the finer map's about the eye, as outer's
     tops: vec4<f32>,   // whether the tops map is on (1), the top where it has none (m)
+    blend: vec4<f32>,  // how far to the second frame's cover, tops and wider cover (0: the first's)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var cover: texture2d<vec4<f32>>;
 @binding(4, 2) var outer_cover: texture2d<vec4<f32>>;
 @binding(4, 3) var near_cover: texture2d<vec4<f32>>;
 @binding(4, 4) var tops: texture2d<vec4<f32>>;
+@binding(4, 5) var cover_b: texture2d<vec4<f32>>;
+@binding(4, 6) var tops_b: texture2d<vec4<f32>>;
+@binding(4, 7) var outer_b: texture2d<vec4<f32>>;
 
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
 
@@ -64,13 +68,20 @@ fn cover_at(xz: vec2<f32>, foot: f32) -> f32 {
     var c: f32 = 0.0;
     if params.outer.z > 0.0 {
         let ou: vec2<f32> = (xz - params.outer.xy) / params.outer.z;
-        if inside(ou, 1.0) >= 0.0 { c = outer_cover.sample_lod(custom::linear, ou, 0.0).x; }
+        if inside(ou, 1.0) >= 0.0 {
+            c = outer_cover.sample_lod(custom::linear, ou, 0.0).x;
+            if params.blend.x > 0.0 { c = mix(c, outer_b.sample_lod(custom::linear, ou, 0.0).x, params.blend.x); }
+        }
     }
     let uv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
     let e: f32 = inside(uv, params.grid.w);
     var w: f32 = sat(e / 8.0);
     if params.outer.z <= 0.0 { w = select(e >= 0.0, 1.0, 0.0); }
-    if w > 0.0 { c = mix(c, cover.sample_lod(custom::linear, uv, 0.0).x, w); }
+    if w > 0.0 {
+        var m: f32 = cover.sample_lod(custom::linear, uv, 0.0).x;
+        if params.blend.x > 0.0 { m = mix(m, cover_b.sample_lod(custom::linear, uv, 0.0).x, params.blend.x); }
+        c = mix(c, m, w);
+    }
     if params.near.z > 0.0 {
         let nu: vec2<f32> = (xz - params.near.xy) / params.near.z;
         let texel: f32 = params.near.z / params.near.w;
@@ -87,7 +98,13 @@ fn top_at(xz: vec2<f32>) -> f32 {
     if params.tops.x <= 0.0 { return params.layer.y; }
     let uv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
     if inside(uv, 1.0) < 0.0 { return params.tops.y; }
-    let t: f32 = tops.sample_lod(custom::linear, uv, 0.0).x;
+    var t: f32 = tops.sample_lod(custom::linear, uv, 0.0).x;
+    if params.blend.x > 0.0 {
+        // Each frame's top, its own or the deck's where it has none.
+        let tb: f32 = tops_b.sample_lod(custom::linear, uv, 0.0).x;
+        t = mix(select(t > 100.0, t, params.tops.y), select(tb > 100.0, tb, params.tops.y), params.blend.x);
+        return t;
+    }
     return select(t > 100.0, t, params.tops.y);
 }
 
@@ -248,7 +265,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
 export function createClouds(scene) {
     const node = scene.createVolume({
         module: MODULE, file: 'clouds.bk', name: 'clouds',
-        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0], outer: [0, 0, 0, 1], near: [0, 0, 0, 1], tops: [0, 3000, 0, 0] },
+        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0], outer: [0, 0, 0, 1], near: [0, 0, 0, 1], tops: [0, 3000, 0, 0], blend: [0, 0, 0, 0] },
     });
     // The deck's base, top, extinction and gain; with a tops map its top
     // the highest a top reaches (the march's ceiling).
@@ -266,6 +283,7 @@ export function createClouds(scene) {
     node.setShaderTexture('outer_cover', empty);
     node.setShaderTexture('near_cover', empty);
     node.setShaderTexture('tops', empty);
+    for (const name of ['cover_b', 'tops_b', 'outer_b']) node.setShaderTexture(name, empty);
     return {
         node,
         /**
@@ -291,6 +309,17 @@ export function createClouds(scene) {
             node.setShaderUniform('tops', [topsOn ? 1 : 0, 3000, 0, 0]);
             sendLayer();
         },
+        /**
+         * A second frame on the same grids as the first's ({data, n} each, or
+         * null): its cover, tops and wider cover, mixed in by setBlend(t).
+         */
+        setFrameB(cover, tops, wide) {
+            node.setShaderTexture('cover_b', cover ? tex(cover) : empty);
+            node.setShaderTexture('tops_b', tops ? tex(tops) : empty);
+            node.setShaderTexture('outer_b', wide ? tex(wide) : empty);
+        },
+        /** How far from the first frame to the second (0 to 1). */
+        setBlend(t) { node.setShaderUniform('blend', [t, 0, 0, 0]); },
         setEye(x, z, R) { node.setShaderUniform('eye', [x, z, R, 0]); },
         setLayer(base, top, sigma = 0.004, gain = 1) { layer.splice(0, 4, base, top, sigma, gain); sendLayer(); },
         setDrift(d) { node.setShaderUniform('drift', [d[0], d[1], d[2], 0]); },
