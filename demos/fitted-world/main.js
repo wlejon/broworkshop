@@ -24,6 +24,7 @@ const material = compileMaterial(await loadMaterial());
 const REGIONS = regions();
 
 // How wide a swatch of each material is, metres: the scans' own sides.
+const COVER = 'Moss002';
 const SIZE = { Rock: 2, Ground: 1.2, Gravel: 0.4, Moss: 0.8, Snow: 1.5, Lava: 2, Bark: 0.6 };
 const sizeOf = (id) => SIZE[id.replace(/\d+$/, '')] || 1;
 
@@ -100,11 +101,24 @@ function climateOf(region, fit) {
     if (fit.body.name !== 'earth') return null;
     const at = whereOf(region);
     if (!at) return null;
-    const c = store.or(`climate:${region.label}`, () => {
+    const c = store.or(`climate2:${region.label}`, () => {
         const got = climateAt(at.lat, at.lon, Math.max(1.5, fit.tile / 2000 / 111));
-        return got ? { stations: got.stations, snowline: Array.from(got.snowline, (v) => Math.round(v)) } : { stations: 0 };
+        return got ? { stations: got.stations, snowline: Array.from(got.snowline, (v) => Math.round(v)), treeline: Math.round(got.treeline), dryness: got.dryness } : { stations: 0 };
     });
     return c.stations ? c : null;
+}
+
+// The green: below the tree line, as far as the place is damp. A month's
+// mean daily range under 12.5 C is green, over 16 C bare.
+const greenOf = (c) => Math.min(1, Math.max(0, (16 - c.dryness) / 3.5));
+
+/** The tree line (m) and greenness at the eye: the land's, or its travelled cell's corners' blended there. */
+function treesAt(x, z) {
+    const of = (f) => f.climate ? [f.climate.treeline, greenOf(f.climate)] : [-1e6, 0];
+    const { land, corners, grid } = app.fits;
+    if (!corners) return of(land);
+    const w = cornerWeights(x, z, grid);
+    return corners.reduce((s, c, i) => { const t = of(c); return [s[0] + w[i] * Math.max(-2000, t[0]), s[1] + w[i] * t[1]]; }, [0, 0]);
 }
 
 /** The snow line (m) at the eye on the day of the year: the land's, or its travelled cell's corners' blended there. */
@@ -199,17 +213,20 @@ export function make(place, rock, soil) {
     const land = fitOne('land', place);
     const r = fitOne('rock', rock);
     const s = fitOne('soil', soil);
-    app.fits = { land, rock: r, soil: s };
+    // The green under the tree line: the moss scan, fitted like the others.
+    const g = fitOne('cover', COVER);
+    app.fits = { land, rock: r, soil: s, cover: g };
     $('blend').value = '0';
     setSky(land.body.sky);
+    const mat = (f) => ({ src: material.src, knobs: f.knobs, mean: f.mean, size: f.size });
     app.world = createWorld(scene, {
         pixelAngle: (FOV * Math.PI / 180) / stage.height, snow: land.body.name === 'earth', water: land.sea, tint: TINT[land.body.name], radius: land.body.radius,
         land: { src: terrain.src, knobs: land.knobs, tile: land.tile },
-        rock: { src: material.src, knobs: r.knobs, mean: r.mean, size: r.size },
-        soil: { src: material.src, knobs: s.knobs, mean: s.mean, size: s.size },
+        rock: mat(r), soil: mat(s), cover: mat(g),
     });
     const took = (f) => `${(f.ms / 1000).toFixed(1)} s (from ${f.from}${f.stored ? ', kept' : ''})`;
-    $('fits').textContent = `${land.title}: land fitted in ${took(land)}; ${r.title} as rock in ${took(r)}; ${s.title} as soil in ${took(s)}`;
+    $('fits').textContent = `${land.title}: land fitted in ${took(land)}; ${r.title} as rock in ${took(r)}; ${s.title} as soil in ${took(s)}; ${g.title} as the green in ${took(g)}`
+        + (land.climate ? `; tree line ${(land.climate.treeline / 1000).toFixed(1)} km, ${Math.round(greenOf(land.climate) * 100)}% green (${land.climate.stations} weather stations)` : '');
     status(`${land.title} with ${r.title.toLowerCase()} and ${s.title.toLowerCase()}: three fits, drawn by the GPU from their sources alone`);
     setDay(app.day);
 }
@@ -258,6 +275,7 @@ export function look(dt) {
     if (app.travel) travelTo(e.x, e.z);
     app.world.update(e.x, e.z);
     app.world.setSnowline(snowlineAt(e.x, e.z));
+    app.world.setTrees(...treesAt(e.x, e.z));
     const g = groundAt(e.x, e.z);
     const y = g + e.altitude;
     // Looking some 8 degrees below the horizon (more when low, to see the ground at the feet).

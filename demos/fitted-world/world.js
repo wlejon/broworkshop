@@ -34,7 +34,8 @@ import mesh;
 ${blend ? 'import land0;\nimport land1;\nimport land2;\nimport land3;' : 'import land;'}
 import rock;
 import soil;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, seas: vec4<f32> }
+import cover;
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, seas: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
@@ -130,7 +131,7 @@ fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
 // (+-r, +-r metres about xz), and its height's slope across them (per metre
 // of ground, in units of the material's height per swatch).
 struct Filtered { lab: vec3<f32>, g: vec2<f32> }
-${['rock', 'soil'].map((m) => `
+${['rock', 'soil', 'cover'].map((m) => `
 fn filtered_${m}(xz: vec2<f32>, r: f32, size: f32) -> Filtered {
     let a: vec4<f32> = ${m}::material((xz + vec2<f32>(-r, -r)) / size);
     let b: vec4<f32> = ${m}::material((xz + vec2<f32>(r, -r)) / size);
@@ -179,6 +180,23 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         gx += q.g.x * k;
         gz += q.g.y * k;
         lab = mix(lab, q.lab, near_s);
+    }
+    // The green: the cover material where the ground is not rock, below the
+    // tree line (veg.x, fading over 200 m) and as far as the place is damp
+    // enough (veg.y).
+    let cover_w: f32 = params.veg.y * (1.0 - rock_w) * sat((params.veg.x - h0) / 200.0 + 0.5);
+    if cover_w > 0.0 {
+        let cs: f32 = params.veg.z;
+        let near_c: f32 = sat(2.0 - foot * 96.0 / cs);
+        var cl: vec3<f32> = params.cover_m.xyz;
+        if near_c > 0.0 {
+            let q: Filtered = filtered_cover(xz, max(foot, cs / 768.0) * 0.5, cs);
+            let k: f32 = relief * cs * near_c * cover_w;
+            gx += q.g.x * k;
+            gz += q.g.y * k;
+            cl = mix(cl, q.lab, near_c);
+        }
+        lab = mix(lab, cl, cover_w);
     }
     var c: vec3<f32> = linear_of(lab);
     // The world's own hue: each material's lightness and pattern, its colour
@@ -239,20 +257,23 @@ function ringGeometry() {
 }
 
 /**
- * The world in `scene`. land: {src, knobs, tile (m)}; rock, soil: {src,
- * knobs, mean (Oklab), size (m)}. update(x, z) each frame with the camera's
- * ground position.
+ * The world in `scene`. land: {src, knobs, tile (m)}; rock, soil, cover:
+ * {src, knobs, mean (Oklab), size (m)} (cover, the green, defaults to the
+ * soil); trees: {line (m), green (0 to 1)}, no green by default. update(x, z)
+ * each frame with the camera's ground position.
  */
-export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03, snow = true, water = true, tint = [1, 1, 1, 0], radius = 6371000, snowline = 4600 }) {
+export function createWorld(scene, { land, rock, soil, cover = soil, trees = { line: -1e6, green: 0 }, pixelAngle = 0.0008, relief = 0.03, snow = true, water = true, tint = [1, 1, 1, 0], radius = 6371000, snowline = 4600 }) {
     const geo = ringGeometry();
     const modules = {
         land: generatorModule(land.src, land.knobs, 'land'),
         rock: generatorModule(rock.src, rock.knobs, 'rock'),
         soil: generatorModule(soil.src, soil.knobs, 'soil'),
+        cover: generatorModule(cover.src, cover.knobs, 'cover'),
     };
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
         mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 0], seas: [0, 0, 0, 0],
+        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0],
     };
     let blend = false;
     const rings = [];
@@ -307,6 +328,12 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
             if (shared.mat[3] === m) return;
             shared.mat = [shared.mat[0], shared.mat[1], shared.mat[2], m];
             for (const r of rings) r.node.setShaderUniform('mat', shared.mat);
+        },
+        /** The green below `line` metres, as far as `green` (0 to 1). */
+        setTrees(line, green) {
+            if (shared.veg[0] === line && shared.veg[1] === green) return;
+            shared.veg = [line, green, shared.veg[2], 0];
+            for (const r of rings) r.node.setShaderUniform('veg', shared.veg);
         },
         /** Rings about (x, z): each snapped to twice its cell, its hole where the finer ring lies. */
         update(x, z) {
