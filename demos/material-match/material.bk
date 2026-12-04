@@ -29,7 +29,7 @@ import std::fuzzy;
 @knob const CF: f32 = 10.0;     //   this many cells to the swatch's side
 @knob const PEB: f32 = 0.05;    // pebbles: domes about scattered centres
 @knob const PF: f32 = 24.0;     //   how many to the swatch's side
-@knob const STN: f32 = 0.02;     // stones packed edge to edge on the pebbles' lattice, this high
+@knob const STN: f32 = 0.02;     // stones packed edge to edge, a stone to each cell the cracks part, this high
 @knob const WARP: f32 = 0.0;    // how far every noise is pushed about, swatch widths
 @knob const ANG: f32 = 0.0;     // the grain: its direction, radians
 @knob const GRAIN: f32 = 1.0;   //   and its stretch: over 1, the surface runs long that way
@@ -44,6 +44,7 @@ import std::fuzzy;
 @knob const NA: f32 = 0.005;    //   a
 @knob const NB_: f32 = 0.005;   //   b
 @knob const SL: f32 = 0.03;     // each pebble its own lightness, up to
+@knob const SC: f32 = 0.0;      // each cell the cracks part its own lightness, up to
 @knob const PT: f32 = 0.4;      // patches (lichen, moss, rust): where a noise passes PT
 @knob const PL: f32 = 0.0;      //   their lightness
 @knob const PA: f32 = 0.0;      //   a
@@ -77,16 +78,16 @@ pub fn material(uv: vec2<f32>) -> vec4<f32> {
     let dc: f32 = cellular_distance2d(q, 31, 0, 0, 1.0) + 1.0;
     let dome: f32 = max(1.0 - 2.2 * dc * dc, 0.0);
     let which: f32 = cellular_value2d(q, 31, 0, 1.0);
-    // Stones packed: every cell of the same lattice a stone touching its
-    // neighbours, rounded from its edge (where the two nearest points are
-    // equally near) to its middle.
-    let inner: f32 = min((0.5 + 0.5 * cellular_distance2d(q, 31, 0, 2, 1.0)) / 0.3, 1.0);
+    // Stones packed: every cell of the cracks' lattice a stone, rounded from
+    // its edge (the crack) to its middle, each its own lightness.
+    let inner: f32 = min(edge / 0.4, 1.0);
     let stone: f32 = 1.0 - (1.0 - inner) * (1.0 - inner);
+    let cell: f32 = cellular_value2d(p * CF, 71, 0, 1.0);
     let h: f32 = BASE + roll + ridges - fis + PEB * dome + STN * stone;
 
     let patch: f32 = fuzzy::gt(simplex2d(p * 7.0, 51) + 0.5 * simplex2d(p * 17.0, 52), PT, 0.08);
     let m: vec3<f32> = vec3<f32>(simplex2d(p * 48.0, 61), simplex2d(p * 48.0, 62), simplex2d(p * 48.0, 63));
-    let L: f32 = CL + HL * (h - BASE) - FL * fis + NL * m.x + SL * which * fuzzy::gt(dome, 0.0, 0.05) + PL * patch;
+    let L: f32 = CL + HL * (h - BASE) - FL * fis + NL * m.x + SL * which * fuzzy::gt(dome, 0.0, 0.05) + SC * cell + PL * patch;
     let a: f32 = CA + NA * m.y + PA * patch;
     let b: f32 = CB + NB_ * m.z + PB * patch;
     return vec4<f32>(h, L, a, b);

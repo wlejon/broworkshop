@@ -15,7 +15,7 @@ export const FB = NH + NSC * NS + NCV * NC + NRT * NR, OAB = 2 * FB, OJ = OAB + 
 const NX = NB + 3 + 8;                  // the histogram vector, the tensor, then each plane's mean and mean square
 export const SCALES = [1, 4, 16];
 export const HEIGHT_KNOBS = ['BASE', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'R0', 'R1', 'V0', 'V1', 'CR', 'CW', 'CF', 'PEB', 'PF', 'STN', 'WARP', 'ANG', 'GRAIN'];
-export const COLOUR_KNOBS = ['CL', 'CA', 'CB', 'HL', 'FL', 'NL', 'NA', 'NB_', 'SL', 'PT', 'PL', 'PA', 'PB'];
+export const COLOUR_KNOBS = ['CL', 'CA', 'CB', 'HL', 'FL', 'NL', 'NA', 'NB_', 'SL', 'SC', 'PT', 'PL', 'PA', 'PB'];
 export const KNOBS = [...HEIGHT_KNOBS, ...COLOUR_KNOBS];
 
 const amp = { log: true, min: 1e-4, max: 2 };
@@ -30,7 +30,7 @@ const SPEC = {
     CL: { min: 0, max: 1, lr: 0.01 }, CA: { min: -0.3, max: 0.3, lr: 0.005 }, CB: { min: -0.3, max: 0.3, lr: 0.005 },
     HL: { min: -3, max: 3, lr: 0.03 }, FL: { min: -3, max: 3, lr: 0.03 },
     NL: { min: -0.5, max: 0.5, lr: 0.005 }, NA: { min: -0.2, max: 0.2, lr: 0.003 }, NB_: { min: -0.2, max: 0.2, lr: 0.003 },
-    SL: { min: -0.5, max: 0.5, lr: 0.005 },
+    SL: { min: -0.5, max: 0.5, lr: 0.005 }, SC: { min: -0.5, max: 0.5, lr: 0.005 },
     PT: { min: -1.5, max: 1.5, lr: 0.02 },
     PL: { min: -0.6, max: 0.6, lr: 0.01 }, PA: { min: -0.3, max: 0.3, lr: 0.005 }, PB: { min: -0.3, max: 0.3, lr: 0.005 },
 };
@@ -231,7 +231,7 @@ export function planesLoss(t, target, X, { adjoint = false } = {}) {
 const quiet = { R0: 0.005, R1: 0.005, CR: 0.002, PEB: 0.005, STN: 0.005, V0: 0.01, V1: 0.01 };
 export const STARTS = {
     'as written': {},
-    stones: { ...quiet, STN: 0.15 },
+    stones: { ...quiet, STN: 0.15, CF: 20, CR: 0.03 },
     domes: { ...quiet, PEB: 0.2 },
     cracks: { ...quiet, CR: 0.15 },
     ridges: { ...quiet, R0: 0.2, R1: 0.1 },
