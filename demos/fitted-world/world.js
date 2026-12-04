@@ -501,12 +501,17 @@ ${mode === 'map' ? `
     // The day's clouds' shadow (clouds.w, their deck's middle height, 0 with
     // none): the cover where the sun's ray from here meets the deck, which
     // passes as much sun as the deck passes there (half a full cover's
-    // optical depth of 2, its edges soft at the map's texel).
+    // optical depth of 2, its edges soft at the map's texel). The sun the
+    // deck stops is not all lost: some 30% comes through it scattered, grey
+    // (the sun's colour), the light under an overcast; and the blue sky
+    // above it is hidden by the cover overhead.
     if params.clouds.w > 0.0 {
         let ts: vec3<f32> = s.to_sun;
         let up: f32 = max(params.clouds.w - h0, 0.0) / max(ts.y, 0.1);
         let cov: f32 = clouds_any(xz + ts.xz * up);
-        out.sun_visibility = s.sun_visibility * exp(-4.0 * cov * cov);
+        let direct: f32 = exp(-4.0 * cov * cov);
+        out.sun_visibility = s.sun_visibility * direct + 0.3 * (1.0 - direct);
+        out.sky_visibility = s.sky_visibility * (1.0 - 0.8 * clouds_any(xz));
     }` : ''}
     out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
     out.base_color = c;
