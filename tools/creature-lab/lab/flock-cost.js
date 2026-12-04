@@ -82,7 +82,7 @@ export function flockCost(creature, { count = 200, behaviour = 'graze', frames =
         levels: { drawn: levels, triangles: flock.crowd.levelTriangles, caps: flock.crowd.caps },
         triangles: levels.reduce((s, n, l) => s + n * flock.crowd.levelTriangles[l], 0),
         gpu: { mean: r2(m.gpu.mean), median: r2(m.gpu.median), p90: r2(m.gpu.p90), max: r2(m.gpu.max) },
-        shadow: (({ shadowViews, shadowPagesDynamic, shadowDrawn }) => ({ shadowViews, shadowPagesDynamic, shadowDrawn }))(scene.cullStats() || {}),
+        shadow: (({ shadowViews, shadowMoving, shadowDrawn }) => ({ shadowViews, shadowMoving: (shadowMoving || []).length, shadowDrawn }))(scene.cullStats() || {}),
         passes: Object.fromEntries(Object.entries(m.passes || {}).map(([k, v]) => [k, r2(v)])),
         kernelsBy: Object.fromEntries(Object.entries(m.kernelsBy || {}).map(([k, v]) => [k, r2(v)])),
         group: {

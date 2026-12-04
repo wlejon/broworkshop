@@ -60,7 +60,7 @@ for (let i = 1; i <= count; i++) {
     else if (i % every === 0) step(); else { look(); frames(1); }
     const s = m.scene.cullStats();
     console.log(`frame ${i}: pages needed ${s.shadowPagesNeeded} resident ${s.shadowPagesResident} drawn ${s.shadowPagesDrawn} `
-        + `overlays ${s.shadowPagesDynamic} wanted ${s.shadowPagesWanted} casters ${s.shadowDrawn} moving ${s.shadowMoving.join(',')}`);
+        + `wanted ${s.shadowPagesWanted} casters ${s.shadowDrawn} moving ${s.shadowMoving.join(',')}`);
     if (shots) shot(`flicker-${String(i).padStart(2, '0')}`);
 }
 console.log(`look_flicker: ${bname} ${sname}: ${JSON.stringify(d.stats)}`);
