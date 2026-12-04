@@ -16,13 +16,9 @@ struct Params {
     half_w: f32,   // half the body's width
     seams: vec4<f32>,  // door seams' x (up to 4; 0: none)
     cabin: vec4<f32>,  // x: the saloon's light behind the glass at night, cd/m^2 (trams)
-    gi_bounds: vec4<f32>,
-    gi_ctrl: vec4<f32>,
 }
 
 @binding(4, 0) var params: uniform<Params>;
-@binding(4, 1) var gi_vol: texture3d<vec4<f32>>;
-@binding(4, 2) var gi_ground: texture2d<f32>;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
@@ -130,14 +126,5 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     // 20 lux on what faces up, 10 on the sides, warm.
     let e = mix(10.0, 20.0, clamp(v.normal.y, 0.0, 1.0)) * params.night;
     s.emissive += s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e / 3.14159265);
-    if (params.gi_ctrl.x > 0.001 && part != 4 && part != 5) {
-        let wp = scene::camera.eye_world.xyz + v.world_pos;
-        let uvXZ = clamp((wp.xz - params.gi_bounds.xy) * params.gi_bounds.zw, vec2<f32>(0.002), vec2<f32>(0.998));
-        let gy = gi_ground.sample_lod(custom::linear, uvXZ, 0.0).x;
-        let uy = clamp(sqrt(max(0.8, wp.y - gy) / 180.0), 0.0625, 0.9375);
-        let gi = gi_vol.sample_lod(custom::linear, vec3<f32>(uvXZ.x, uy, uvXZ.y), 0.0);
-        s.sky_visibility *= mix(1.0, gi.w, params.gi_ctrl.x);
-        s.emissive += s.base_color * gi.rgb * ((1.0 - s.metallic * 0.65) * 0.68 * params.gi_ctrl.x);
-    }
     return s;
 }

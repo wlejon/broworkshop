@@ -15,7 +15,6 @@ import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
 import { createCityDestruction } from "/lib/city/destruction.js";
-import { createCityGI } from "/lib/city/city_gi.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
 import { emptyGround } from "/lib/city/ground.js";
 import { terrainHeight } from "/app/world/terrain_field.js";
@@ -157,8 +156,8 @@ function setDriving(on) {
     const hint = document.getElementById('hudHint');
     if (hint) hint.textContent = on ? DRIVE_HINT : FLY_HINT;
 }
-const FLY_HINT = 'drag to look · WASD fly · Space/C up/down · Shift faster · E drive here · 1/2/3 day/dusk/night · L neural GI · F fire · G heavy shot · N new city · [ ] prev/next city · H hide HUD';
-const DRIVE_HINT = 'click to look · WASD move · Shift sprint · Space launch where you look, hold to thrust · Ctrl/C crouch, slide · F ram where you look · G grab a wall, on one up its ledge or let go · [ ] weight · V capsule · Tab walker / scout · R back · E fly · 1/2/3 day/dusk/night · L neural GI';
+const FLY_HINT = 'drag to look · WASD fly · Space/C up/down · Shift faster · E drive here · 1/2/3 day/dusk/night · F fire · G heavy shot · N new city · [ ] prev/next city · H hide HUD';
+const DRIVE_HINT = 'click to look · WASD move · Shift sprint · Space launch where you look, hold to thrust · Ctrl/C crouch, slide · F ram where you look · G grab a wall, on one up its ledge or let go · [ ] weight · V capsule · Tab walker / scout · R back · E fly · 1/2/3 day/dusk/night';
 
 // The buildings about each unit stand woken, and what each reaches in a moment.
 function holdUnits() {
@@ -204,7 +203,6 @@ let buildings = null;
 let cars = null;
 let interiors = null;
 let destruction = null;
-let cityGi = null;
 
 const statusEl = document.getElementById('status');
 const status = (s) => { if (statusEl) statusEl.textContent = s; };
@@ -296,25 +294,12 @@ const ready = (async () => {
         world, ground: true, restore: true, layers: ENV,
     });
     await Promise.all(roads);
-    cityGi = createCityGI(city, { timeMode });
-    cityGi.bind({ buildings, terrain, destruction, cars });
     setTimeMode(timeMode);
-    syncGiButton();
     status('ready');
 })();
 
 const todButtons = [...document.querySelectorAll('#todButtons [data-tod]')];
 for (const b of todButtons) b.addEventListener('click', () => setTimeMode(b.dataset.tod));
-const giToggleBtn = document.getElementById('giToggle');
-function syncGiButton() {
-    if (giToggleBtn) giToggleBtn.classList.toggle('active', cityGi ? cityGi.enabled : true);
-}
-function toggleCityGi() {
-    if (!cityGi) return;
-    cityGi.toggle();
-    syncGiButton();
-}
-giToggleBtn?.addEventListener('click', toggleCityGi);
 function setTimeMode(tm) {
     if (!SKY_PRESETS[tm]) return;
     timeMode = tm;
@@ -323,7 +308,6 @@ function setTimeMode(tm) {
     cars?.setNight(NIGHT[tm]);
     destruction?.setNight(NIGHT[tm]);
     terrain.setNight(NIGHT[tm] > 0.5 ? 1 : 0);
-    cityGi?.setTimeMode(tm);
     for (const b of todButtons) b.classList.toggle('active', b.dataset.tod === tm);
 }
 
@@ -361,7 +345,6 @@ window.addEventListener('keydown', (e) => {
     if (e.key === '1') setTimeMode('day');
     else if (e.key === '2') setTimeMode('dusk');
     else if (e.key === '3') setTimeMode('night');
-    else if (k === 'l') { if (first) toggleCityGi(); }
     else if (k === 'h') { const h = document.getElementById('hud'); h.hidden = !h.hidden; }
     else if (k === 'e') { if (first) setDriving(!driving); }
     else if (driving) {
@@ -401,11 +384,8 @@ function showStats(dt, st) {
     statAt = now;
     const cs = scene.cullStats();
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
-    const giStat = cityGi
-        ? (cityGi.enabled ? (cityGi.patchActive ? `neural GI patch ${cityGi.lastUpdateMs.toFixed(2)} ms` : 'neural GI on · 0.00 ms') : 'neural GI off')
-        : 'neural GI init';
     statsEl.textContent =
-        `${(statMs / statFrames).toFixed(2)} ms/frame  gpu ${(cs.frameGpuMs || 0).toFixed(2)} ms · ${giStat}\n` +
+        `${(statMs / statFrames).toFixed(2)} ms/frame  gpu ${(cs.frameGpuMs || 0).toFixed(2)} ms\n` +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up` +
         (driving ? `\n${units.status()}` : '');
@@ -448,7 +428,6 @@ function tick() {
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     destruction?.setEye(st.pos);
     destruction?.update(dt);
-    cityGi?.update(dt, destruction);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);
@@ -459,7 +438,7 @@ if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_win
 
 globalThis.__metropolis = {
     scene, sky, terrain, cam, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
-    get destruction() { return destruction; }, get cityGi() { return cityGi; }, fireFromEye,
+    get destruction() { return destruction; }, fireFromEye,
     whenReady: () => ready,
     setTimeMode,
     setPose: (pos, yaw, pitch) => {

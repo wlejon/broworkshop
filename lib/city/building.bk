@@ -30,17 +30,11 @@ struct Params {
     rise_x: f32,
     rise_z: f32,
     rise_speed: f32,
-    gi_mix: f32,
-    gi_pad0: f32,
-    gi_pad1: f32,
-    gi_bounds: vec4<f32>,
 }
 
 const RISE_S: f32 = 1.1;
 
 @binding(4, 0) var params: uniform<Params>;
-@binding(4, 1) var gi_vol: texture3d<vec4<f32>>;
-@binding(4, 2) var gi_ground: texture2d<f32>;
 @binding(4, 14) var masses: read_buffer<vec4<f32>>;
 @binding(4, 15) var ids: read_buffer<i32>;   // the mass each instance draws
 // Per mass, its building open (interior.js): x the share of the cut made
@@ -148,16 +142,6 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
                           vec3<f32>(c, 0.0, -sn), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(sn, 0.0, c),
                           normalize(v.world_pos), s_in, params.night, params.room_day, params.room_night);
     var s = o.s;
-    if (params.gi_mix > 0.001) {
-        let wp = scene::camera.eye_world.xyz + v.world_pos + s.normal * 8.0;
-        let uvXZ = clamp((wp.xz - params.gi_bounds.xy) * params.gi_bounds.zw, vec2<f32>(0.002), vec2<f32>(0.998));
-        let gy = gi_ground.sample_lod(custom::linear, uvXZ, 0.0).x;
-        let uy = clamp(sqrt(max(0.0, wp.y - gy) / 180.0), 0.0625, 0.9375);
-        let gi = gi_vol.sample_lod(custom::linear, vec3<f32>(uvXZ.x, uy, uvXZ.y), 0.0);
-        s.sky_visibility *= mix(1.0, gi.w, params.gi_mix);
-        let diff_k = (1.0 - s.metallic) * (0.20 + 0.80 * s.roughness);
-        s.emissive += s.base_color * gi.rgb * (diff_k * params.gi_mix);
-    }
 
     // An open building (interior.js builds its rooms): the glass of its
     // windows and its door are cut over the floors built, to see in and go in.

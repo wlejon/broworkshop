@@ -342,16 +342,16 @@ if (want('cars')) {
         // the swap changes: SSIM over-weighs single pixels on a 15 px car.
         const mad = (a, b) => { let t = 0; for (let q = 0; q < a.data.length; q += 4) t += Math.abs(a.data[q] - b.data[q]) + Math.abs(a.data[q + 1] - b.data[q + 1]) + Math.abs(a.data[q + 2] - b.data[q + 2]); return t; };
         const A = crop(imgs[0], r), Bc = crop(imgs[1], r), E = crop(empty, r);
-        const contrast = mad(E, A), change = contrast > 0 ? mad(A, Bc) / contrast : 1, drawn = 1 - ssim(E, A);
+        const contrast = mad(E, A), change = contrast > 0 ? mad(A, Bc) / contrast : 1;
         const control = contrast > 0 ? mad(crop(imgs[1], r), crop(moved, r)) / contrast : 1;
-        // (drawn: the level draws at all, against the empty road, where a
-        // missing one reads ~0. The dark red hatch at 300 m is some 12x4 px on
-        // a road in shade (under 30/255): SSIM there swings 0.18-0.34 with the
-        // car's sub-pixel placement, which differs by what ran before (its
-        // projected crop 30 px wide fresh, 29 after the facade check; exposure
-        // the same within 0.01 EV), so the floor is 0.1.)
-        ok = ok && change < Math.max(0.15, control + 0.1) && drawn > 0.1;
-        res.push(`lod${k}->${k + 1} at ${dist} m changes ${(change * 100).toFixed(0)} % of the car's contrast, moving 1 % ${(control * 100).toFixed(0)} %, drawn ${drawn.toFixed(2)}`);
+        // (drawn: the level draws at all, its mean difference from the empty
+        // road over the crop in levels a channel, where a missing one reads
+        // ~0. The dark red hatch at 300 m is some 12x4 px on a road in shade,
+        // 2-4 levels over its crop by day and night; SSIM, on so dark and
+        // small a crop, read it 0.06-0.34 with its sub-pixel placement.)
+        const drawn = contrast / (A.data.length / 4) / 3;
+        ok = ok && change < Math.max(0.15, control + 0.1) && drawn > 1;
+        res.push(`lod${k}->${k + 1} at ${dist} m changes ${(change * 100).toFixed(0)} % of the car's contrast, moving 1 % ${(control * 100).toFixed(0)} %, drawn ${drawn.toFixed(2)} levels`);
       }
       lv.forEach((n) => { n.setInstances(new Float32Array(0)); n.visible = true; });
       check(ok, `${tm} ${name}: a car's level swap changes it no more than moving 1 % does (${res.join(', ')})`);

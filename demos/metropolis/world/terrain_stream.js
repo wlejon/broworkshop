@@ -2,7 +2,6 @@
 
 import { WORLD_HALF, ROOT_SIZE, currentLand } from "/app/world/terrain_field.js";
 import { landModule } from "/app/world/land.js";
-import { bindNeutralCityGi } from "/lib/city/city_gi.js";
 
 const fs = require('fs');
 
@@ -133,14 +132,13 @@ export function createTerrainStream(scene, city) {
     const shaderPromise = ground.setShaderAsync({
         module: groundSrc,
         file: 'shaders/ground_mesh.bk',
-        uniforms: { time: 0, night: 0, gi_mix: 0, pad2: 0, ...groundUniforms(), gi_bounds: [0, 0, 1e-5, 1e-5] },
+        uniforms: { time: 0, night: 0, pad1: 0, pad2: 0, ...groundUniforms() },
     }).then(() => {
         shaderReady = true;
         ground.setShaderTexture('pos', {
             buffer: cache.layer('position'),
             width: CELLS, height: CELLS, layers: CAPACITY, atlas: 2, channels: 4, format: 'float32',
         });
-        bindNeutralCityGi(ground, { ground: false });
         ground.setShaderBuffer('tiles', cache.drawList);
         bindGround();
     });
