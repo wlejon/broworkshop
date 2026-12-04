@@ -6,7 +6,7 @@
 // down to the stones at your feet.
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
-import { SKY, daylight } from "/lib/kit/sky.js";
+import { SKY, daylight, sunDirection } from "/lib/kit/sky.js";
 import { regions, bodyOf, placeAt, bodyMap, loadRegion } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
@@ -79,7 +79,11 @@ function fitOne(kind, id) {
     const key = `${k}:${SRC[k]}:${id}`;
     if (fitCache[key]) return fitCache[key];
     const fit = store.or(key, () => fitFresh(kind, id));
-    if (kind === 'land') fit.climate = climateOf(REGIONS.find((r) => r.label === id), fit);
+    if (kind === 'land') {
+        const region = REGIONS.find((r) => r.label === id);
+        fit.climate = climateOf(region, fit);
+        fit.lat = whereOf(region)?.lat;
+    }
     return (fitCache[key] = fit);
 }
 
@@ -113,14 +117,33 @@ function snowlineAt(x, z) {
     return corners.reduce((s, c, i) => s + w[i] * of(c), 0);
 }
 
+// The sun at 2 pm local on day `d` at latitude `lat` (degrees): its
+// declination by day, its elevation and bearing (from north, east positive)
+// by the hour angle; as sky.js's heading (the light's way, x east and z south)
+// that bearing is negated.
+function sunOn(d, lat) {
+    const r = Math.PI / 180;
+    const decl = 23.44 * Math.sin((2 * Math.PI * (284 + d + 1)) / 365) * r;
+    const phi = lat * r, H = 30 * r;
+    const el = Math.asin(Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H));
+    const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi)) + Math.PI;
+    return { elevation: el / r, bearing: az / r };
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** The day of the year (0 = 1 January) the snow lies as on. */
 export function setDay(d) {
     app.day = ((Math.round(d) % 365) + 365) % 365;
     $('day').value = String(app.day);
     const date = new Date(Date.UTC(2025, 0, 1 + app.day));
-    const c = app.fits?.land?.climate;
-    $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '');
+    const land = app.fits?.land, c = land?.climate;
+    let sunText = '';
+    if (land?.lat !== undefined && land.body.name === 'earth') {
+        const s = sunOn(app.day, land.lat);
+        sky.sun.direction = sunDirection(Math.max(3, s.elevation), -s.bearing);
+        sunText = `, the sun ${s.elevation.toFixed(0)}° up at 2 pm`;
+    }
+    $('day-value').textContent = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` + (c ? `: snow from ${(c.snowline[app.day] / 1000).toFixed(1)} km (${c.stations} stations)` : '') + sunText;
     look(0);
 }
 
@@ -223,7 +246,7 @@ export function toward(place, t) {
     setSky(land.body.sky);
     app.world.setLand({ src: terrain.src, knobs: land.knobs, tile: land.tile }, { snow: land.body.name === 'earth', water: t < 0.5 ? base.sea : other.sea, tint, radius: base.body.radius * Math.pow(other.body.radius / base.body.radius, u) });
     $('blend-value').textContent = `${Math.round((1 - t) * 100)}% ${base.title}, ${Math.round(t * 100)}% ${other.title}`;
-    look(0);
+    setDay(app.day);
 }
 
 /** Moves the eye dt seconds on and points the camera. */
