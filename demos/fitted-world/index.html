@@ -9,6 +9,8 @@
         #stage { flex: 1; width: 100%; min-height: 0; display: block; }
         #fits { font-size: 12px; color: #9aa7b4; padding: 4px 10px; }
         input[type=range] { width: 140px; }
+        .main { position: relative; }
+        #map { position: absolute; right: 10px; top: 28px; width: 360px; height: 180px; border: 1px solid #ffffff40; cursor: crosshair; }
     </style>
 </head>
 <body class="k-app">
@@ -39,6 +41,10 @@
         <select id="toward"></select>
         <input id="blend" type="range" min="-0.5" max="1.5" step="0.05" value="0">
         <span id="blend-value" class="dim">blend the land toward another place, or push it past itself</span>
+        <span class="k-spacer"></span>
+        <span class="dim">anywhere on</span>
+        <select id="world"><option value="earth">the Earth</option><option value="moon">the Moon</option><option value="mars">Mars</option></select>
+        <span class="dim">: click its map</span>
     </div>
 
     <div class="k-body">
@@ -46,6 +52,7 @@
             <div class="main">
                 <div id="fits"></div>
                 <canvas id="stage"></canvas>
+                <canvas id="map" width="360" height="180"></canvas>
             </div>
         </main>
     </div>

@@ -7,8 +7,8 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, daylight } from "/lib/kit/sky.js";
-import { regions, bodyOf } from "/lib/match/dem.js";
-import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N } from "/lib/match/terrain_fit.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion } from "/lib/match/dem.js";
+import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
 import { createWorld } from "/app/world.js";
@@ -51,13 +51,25 @@ export function groundAt(x, z) {
     return out.read(new Float32Array(1))[0] * 1000;
 }
 
+// Each fit once: a rock, a soil or a place picked again is the fit it was.
+const fitCache = {};
 function fitOne(kind, id) {
+    const key = `${kind === 'land' ? 'land' : 'mat'}:${id}`;
+    return fitCache[key] || (fitCache[key] = fitFresh(kind, id));
+}
+
+function fitFresh(kind, id) {
     const t0 = Date.now();
     if (kind === 'land') {
         const region = REGIONS.find((r) => r.label === id);
         const target = prepareRegion(terrain, region);
         const r = fitLand(terrain, target);
-        return { knobs: r.values, tile: LAND_N * target.cell * 1000, from: r.from, ms: Date.now() - t0, title: region.title, body: bodyOf(region) };
+        // Water where the place has sea: 2% of it at or under 0. A flat plain
+        // the fit lays at its sea level is drawn as land.
+        const h = loadRegion(region, LAND_LEVEL, LAND_N).heights;
+        let wet = 0;
+        for (const v of h) if (v <= 0.001) wet++;
+        return { knobs: r.values, tile: LAND_N * target.cell * 1000, from: r.from, ms: Date.now() - t0, title: region.title, body: bodyOf(region), sea: wet > 0.02 * h.length };
     }
     const sw = SWATCHES.find((s) => s.id === id);
     const target = prepareSwatch(material, loadSwatch(sw, MAT_N));
@@ -102,7 +114,7 @@ export function make(place, rock, soil) {
     $('blend').value = '0';
     setSky(land.body.sky);
     app.world = createWorld(scene, {
-        pixelAngle: (FOV * Math.PI / 180) / stage.height, snow: land.body.name === 'earth', water: land.body.name === 'earth', tint: TINT[land.body.name], radius: land.body.radius,
+        pixelAngle: (FOV * Math.PI / 180) / stage.height, snow: land.body.name === 'earth', water: land.sea, tint: TINT[land.body.name], radius: land.body.radius,
         land: { src: terrain.src, knobs: land.knobs, tile: land.tile },
         rock: { src: material.src, knobs: r.knobs, mean: r.mean, size: r.size },
         soil: { src: material.src, knobs: s.knobs, mean: s.mean, size: s.size },
@@ -119,7 +131,6 @@ export function make(place, rock, soil) {
 // way) linearly, the tile's width geometrically. Past 0 or 1 a place is
 // pushed further from the other than it is.
 const LINEAR = new Set(['BASE', 'SEA', 'TERR', 'WARP', 'ANG']);
-const fitCache = {};
 
 /** Land `t` of the way from fit a to fit b. */
 export function blendLand(a, b, t) {
@@ -137,13 +148,13 @@ export function blendLand(a, b, t) {
 export function toward(place, t) {
     if (!app.world) return;
     const base = app.fits.base || app.fits.land;
-    const other = fitCache[place] || (fitCache[place] = fitOne('land', place));
+    const other = fitOne('land', place);
     const land = blendLand(base, other, t);
     app.fits = { ...app.fits, base, land, other, t };
     const ta = TINT[base.body.name], tb = TINT[other.body.name], u = Math.min(1, Math.max(0, t));
     const tint = ta.map((v, i) => v + (tb[i] - v) * u);
     setSky(land.body.sky);
-    app.world.setLand({ src: terrain.src, knobs: land.knobs, tile: land.tile }, { snow: land.body.name === 'earth', water: land.body.name === 'earth', tint, radius: base.body.radius * Math.pow(other.body.radius / base.body.radius, u) });
+    app.world.setLand({ src: terrain.src, knobs: land.knobs, tile: land.tile }, { snow: land.body.name === 'earth', water: t < 0.5 ? base.sea : other.sea, tint, radius: base.body.radius * Math.pow(other.body.radius / base.body.radius, u) });
     $('blend-value').textContent = `${Math.round((1 - t) * 100)}% ${base.title}, ${Math.round(t * 100)}% ${other.title}`;
     look(0);
 }
@@ -183,6 +194,56 @@ $('speed').addEventListener('input', () => { app.eye.speed = Number($('speed').v
 $('turn').addEventListener('input', () => { app.eye.heading = Number($('turn').value) * Math.PI / 180; look(0); });
 $('blend').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
 $('toward').addEventListener('change', () => toward($('toward').value, Number($('blend').value)));
+
+// Anywhere on a world: its map, shaded from its own heights (the Earth's sea
+// blue), and a click there fits the land about that point and makes the world.
+const maps = {};
+export function drawMap(body) {
+    const W = 360, H = 180;
+    const h = maps[body] || (maps[body] = bodyMap(body, W, H));
+    let lo = Infinity, hi = -Infinity;
+    for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const ctx = $('map').getContext('2d');
+    const img = ctx.createImageData(W, H);
+    const base = { earth: [150, 140, 105], moon: [150, 150, 150], mars: [190, 110, 65] }[body];
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const i = y * W + x;
+            const e = h[y * W + ((x + 1) % W)] - h[y * W + ((x + W - 1) % W)];
+            const n = h[Math.min(H - 1, y + 1) * W + x] - h[Math.max(0, y - 1) * W + x];
+            const shade = Math.max(0.25, Math.min(1.6, 1 - 0.9 * (e - n) / Math.max(0.5, (hi - lo) * 0.08)));
+            const t = 0.55 + 0.45 * (h[i] - lo) / (hi - lo);
+            const sea = body === 'earth' && h[i] <= 0;
+            const c = sea ? [30, 60, 110] : base.map((v) => v * t * shade);
+            img.data.set([c[0], c[1], c[2], 255], i * 4);
+        }
+    }
+    ctx.putImageData(img, 0, 0);
+}
+
+/** Fits the land about (lat, lon) on `body` and makes the world there with the chosen rock and soil. */
+export function makeAt(body, lat, lon) {
+    const r = placeAt(body, lat, lon);
+    if (!REGIONS.some((q) => q.label === r.label)) {
+        REGIONS.push(r);
+        const opt = `<option value="${r.label}">${r.title}</option>`;
+        $('place').insertAdjacentHTML('beforeend', opt);
+        $('toward').insertAdjacentHTML('beforeend', opt);
+    }
+    $('place').value = r.label;
+    make(r.label, $('rock').value, $('soil').value);
+    return r;
+}
+
+$('world').addEventListener('change', () => drawMap($('world').value));
+$('map').addEventListener('click', (ev) => {
+    const box = $('map').getBoundingClientRect();
+    const lon = -180 + 360 * (ev.clientX - box.left) / box.width;
+    const lat = 90 - 180 * (ev.clientY - box.top) / box.height;
+    status(`fitting ${lat.toFixed(1)}°, ${lon.toFixed(1)}°…`);
+    requestAnimationFrame(() => makeAt($('world').value, lat, lon));
+});
+drawMap('earth');
 
 $('place').value = 'grand_canyon';
 $('toward').value = 'moon_farside_highlands';
