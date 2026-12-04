@@ -138,14 +138,17 @@ fn density(w: vec3<f32>, h: f32, foot: f32) -> vec2<f32> {
     var n: f32 = mix(0.275, 0.55 * noise3(p), o1) + mix(0.14, 0.28 * noise3(p * 2.7 + 7.1), o2);
     // Billows where they can be seen (their mean where they cannot).
     let fine: f32 = sat(2.0 - foot / 100.0);
-    n += mix(0.075, 0.15 * noise3(p * 8.1 + 3.7), fine) + mix(0.04, 0.08 * noise3(p * 23.0 + 1.3), fine);
+    // (The finest, 80 m, only nearer: under a base seen from below, the
+    // march's steps land on its lumps at random, a speckle.)
+    let finest: f32 = sat(2.0 - foot / 40.0);
+    n += mix(0.075, 0.15 * noise3(p * 8.1 + 3.7), fine) + mix(0.04, 0.08 * noise3(p * 23.0 + 1.3), finest);
     // A flat base, a rounded top: heaps narrow as they rise.
     // (Rounded over the column's top 60%, not over 1.5 km: a tall column's
     // top as flat as an anvil's, not lifted and dropped a kilometre by each
     // tenth of cover.)
     let R: f32 = min(0.6 * (col.y - col.x), 1500.0);
     let z: f32 = sat((h - (col.y - R)) / R);
-    let profile: f32 = sat(y * 10.0) * (1.0 - z * z);
+    let profile: f32 = sat(y * 4.0) * (1.0 - z * z);
     // As thick as the satellite saw it white: the optical depth of a cover
     // c's whiteness, -ln(1 - 0.95 c), over a full cover's (thin bands pass
     // the sea beneath, a hurricane's core does not).
