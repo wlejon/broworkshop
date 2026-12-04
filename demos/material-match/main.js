@@ -8,6 +8,7 @@ import { historyPlot } from "/lib/kit/gauges.js";
 import { SWATCHES, loadSwatch } from "/app/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibration, lossAt, renderPlanes, HEIGHT_KNOBS, COLOUR_KNOBS, KNOBS, N, STARTS, SCOUT_STEPS } from "/app/calibrate.js";
 import { drawSwatch, drawStats, createSlabView } from "/app/view.js";
+import { createGround } from "/app/ground.js";
 
 boot();
 const $ = (id) => document.getElementById(id);
@@ -55,8 +56,42 @@ function build3d(knobs) {
     $('cap-gen').textContent = `material.bk ${app.fitted ? 'fitted' : 'as written'}`;
 }
 
+// ---- Ground: the material drawn per pixel by the renderer, without end ------
+
+const walk = { on: false, node: null, t: 0 };
+
+/** Into (or out of) the ground view: material.bk itself as the ground's fragment hook, at the knobs shown. */
+export function ground(on) {
+    walk.on = on;
+    $('ground').classList.toggle('primary', on);
+    if (walk.node) { walk.node.destroy(); walk.node = null; }
+    if (!on) {
+        build3d(app.fitted ? app.fitted.values : mat.hand);
+        return;
+    }
+    view3d.clear();
+    const knobs = app.fitted ? app.fitted.values : mat.hand;
+    const M = (app.fitted || app.gen).stats.M;
+    walk.node = createGround(view3d.scene, mat.src, knobs, { size: SWATCH_METRES, relief: 0.03 * SWATCH_METRES, mean: [M[2], M[4], M[6]] });
+    walk.t = 0;
+    $('cap-real').textContent = `${app.target.title} made by material.bk ${app.fitted ? 'fitted' : 'as written'}, without end`;
+    $('cap-gen').textContent = `the renderer runs material.bk per pixel: no texture, a ${SWATCH_METRES} m swatch`;
+    walkStep(0);
+}
+
+const SWATCH_METRES = 0.5;
+
+/** Walks the eye dt seconds on over the ground. */
+export function walkStep(dt) {
+    walk.t += dt;
+    const x = walk.t * 0.6, eye = 1.6;
+    view3d.scene.setCamera({ fov: 60, near: 0.05, far: 500, up: [0, 1, 0],
+        position: [x, eye, 0], target: [x + 1.6, 0, -1.6] });
+}
+
 export function load(id) {
     const sw = SWATCHES.find((s) => s.id === id);
+    if (walk.on) ground(false);
     app.run = null;
     app.fitted = null;
     app.target = { ...prepareSwatch(mat, loadSwatch(sw, N)), id, title: sw.title };
@@ -73,6 +108,7 @@ export function load(id) {
 }
 
 export function startCalibration(steps = 400) {
+    if (walk.on) ground(false);
     app.run = calibration(mat, app.target, { steps });
     plot.reset();
     status('calibrating…');
@@ -109,11 +145,13 @@ export function stepCalibration(n) {
     return true;
 }
 
-frameLoop(() => {
+frameLoop((dt) => {
     if (app.run) stepCalibration(5);
+    else if (walk.on) walkStep(dt);
 });
 
 $('swatch').addEventListener('change', () => load($('swatch').value));
+$('ground').addEventListener('click', () => ground(!walk.on));
 $('calibrate').addEventListener('click', () => startCalibration());
 $('reset').addEventListener('click', () => load(app.target.id));
 load('Bark001');

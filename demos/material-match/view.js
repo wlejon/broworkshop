@@ -145,6 +145,10 @@ export function createSlabView(canvas, { size = 1, depth = 0.025 } = {}) {
     const gap = 0.06 * size;
     const view = {
         scene,
+        clear() {
+            for (const nd of nodes) nd.destroy();
+            nodes = [];
+        },
         set(real, gen) {
             for (const nd of nodes) nd.destroy();
             nodes = [];
