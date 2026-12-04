@@ -90,6 +90,7 @@
         { "dir": "demos/scaler" },
         { "dir": "demos/scene-audio" },
         { "dir": "demos/solver-lab" },
+        { "dir": "demos/sound-match" },
         { "dir": "demos/spatial-audio" },
         { "dir": "demos/spatial-hash" },
         { "dir": "demos/steam-lab" },

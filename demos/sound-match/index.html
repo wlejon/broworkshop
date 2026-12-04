@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Sound Match</title>
+    <link rel="stylesheet" href="/lib/kit/kit.css">
+    <style>
+        .k-side { width: 380px; }
+        table.t { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12px; }
+        table.t td, table.t th { padding: 3px 5px; text-align: right; border-bottom: 1px solid var(--k-border); }
+        table.t td:first-child, table.t th:first-child { text-align: left; }
+        table.t .best { color: #7ddc8a; }
+        .note { font-size: 12px; color: #9aa7b4; line-height: 1.4; margin: 6px 0 0; }
+        #spec { width: 100%; display: block; image-rendering: auto; }
+        .spec-wrap { padding: 10px; overflow: auto; height: 100%; box-sizing: border-box; }
+        #plot { width: 100%; height: 90px; display: block; }
+        .params { max-height: 260px; overflow: auto; }
+    </style>
+</head>
+<body class="k-app">
+    <header class="k-header">
+        <h1>Sound Match</h1>
+        <span class="k-sub">a procedural voice (a SynthGraph: four resonant modes struck or bowed by noise) fitted to a sound: first read off bro.ear's measurement, then searched by bro.ear.fit against the sound itself</span>
+    </header>
+
+    <div class="k-toolbar">
+        <span class="dim">target</span>
+        <select id="target"></select>
+        <button id="match" class="primary">Match</button>
+        <span class="k-spacer"></span>
+        <span class="dim">listen</span>
+        <button id="play-target">target</button>
+        <button id="play-start">as written</button>
+        <button id="play-guess">measured</button>
+        <button id="play-fitted">searched</button>
+    </div>
+
+    <div class="k-body">
+        <aside class="k-side">
+            <div class="k-panel">
+                <h2>How far from the target</h2>
+                <table class="t" id="dist"></table>
+                <p class="note" id="target-note"></p>
+            </div>
+            <div class="k-panel">
+                <h2>Search</h2>
+                <canvas id="plot"></canvas>
+                <p class="note" id="search-note">press Match</p>
+            </div>
+            <div class="k-panel">
+                <h2>The voice's numbers</h2>
+                <div class="params"><table class="t" id="params"></table></div>
+            </div>
+        </aside>
+        <main class="k-main">
+            <div class="spec-wrap"><canvas id="spec"></canvas></div>
+        </main>
+    </div>
+
+    <footer class="k-statusbar">
+        <span id="status">starting…</span>
+        <span class="k-spacer"></span>
+        <span class="dim">distance: bro.ear.compare's score (envelope + spectrum + tonality); under 0.1 is close, 0.3 and up a different sound</span>
+    </footer>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>
