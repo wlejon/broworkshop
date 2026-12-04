@@ -20,10 +20,14 @@ struct Params {
     layer: vec4<f32>,  // the deck's base, top (m), extinction at full density (1/m), cover's gain
     drift: vec4<f32>,  // the noise's offset (m): the wind's carry
     outer: vec4<f32>,  // the wider map's corner (x, z), side (m), texels (side 0: none)
+    near: vec4<f32>,   // the finer map's about the eye, as outer's
+    tops: vec4<f32>,   // whether the tops map is on (1), the top where it has none (m)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var cover: texture2d<vec4<f32>>;
 @binding(4, 2) var outer_cover: texture2d<vec4<f32>>;
+@binding(4, 3) var near_cover: texture2d<vec4<f32>>;
+@binding(4, 4) var tops: texture2d<vec4<f32>>;
 
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
 
@@ -44,50 +48,87 @@ fn noise3(p: vec3<f32>) -> f32 {
     return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
 }
 
-// The day's cover at a ground point: the map's, the wider map's past its
-// last 8 texels (0 off both).
-fn cover_at(xz: vec2<f32>) -> f32 {
+// How far inside a map's square uv is, in texels (negative outside).
+fn inside(uv: vec2<f32>, texels: f32) -> f32 {
+    return min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * texels;
+}
+
+// The day's cover at a ground point, coarse to fine: the wider map's, the
+// map's over it past its last 8 texels, the finer map's about the eye over
+// both past its last 32 (0 off them all) and where a footprint of foot
+// metres resolves its texels (past them its texels' grain, which a tall
+// column's top would carry as relief, is the map's mean).
+fn cover_at(xz: vec2<f32>, foot: f32) -> f32 {
+    var c: f32 = 0.0;
+    if params.outer.z > 0.0 {
+        let ou: vec2<f32> = (xz - params.outer.xy) / params.outer.z;
+        if inside(ou, 1.0) >= 0.0 { c = outer_cover.sample_lod(custom::linear, ou, 0.0).x; }
+    }
     let uv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
-    let e: f32 = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * params.grid.w;
+    let e: f32 = inside(uv, params.grid.w);
     var w: f32 = sat(e / 8.0);
     if params.outer.z <= 0.0 { w = select(e >= 0.0, 1.0, 0.0); }
-    var c: f32 = 0.0;
-    if w > 0.0 { c = cover.sample_lod(custom::linear, uv, 0.0).x; }
-    if w < 1.0 && params.outer.z > 0.0 {
-        let ou: vec2<f32> = (xz - params.outer.xy) / params.outer.z;
-        var o: f32 = 0.0;
-        if ou.x >= 0.0 && ou.y >= 0.0 && ou.x <= 1.0 && ou.y <= 1.0 { o = outer_cover.sample_lod(custom::linear, ou, 0.0).x; }
-        c = mix(o, c, w);
+    if w > 0.0 { c = mix(c, cover.sample_lod(custom::linear, uv, 0.0).x, w); }
+    if params.near.z > 0.0 {
+        let nu: vec2<f32> = (xz - params.near.xy) / params.near.z;
+        let texel: f32 = params.near.z / params.near.w;
+        let wn: f32 = sat(inside(nu, params.near.w) / 32.0) * sat(2.0 - foot / texel);
+        if wn > 0.0 { c = mix(c, near_cover.sample_lod(custom::linear, nu, 0.0).x, wn); }
     }
     return sat(c * params.layer.w);
 }
 
+// The clouds' top over a ground point (m): MODIS's that day on the map's
+// grid (tops.x on; where it saw none, or off the map, tops.y), else the
+// deck's.
+fn top_at(xz: vec2<f32>) -> f32 {
+    if params.tops.x <= 0.0 { return params.layer.y; }
+    let uv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
+    if inside(uv, 1.0) < 0.0 { return params.tops.y; }
+    let t: f32 = tops.sample_lod(custom::linear, uv, 0.0).x;
+    return select(t > 100.0, t, params.tops.y);
+}
+
+// The column of cloud over a ground point: its base and top (m). Its base
+// the deck's, or half its top for clouds lower than that (a low deck's).
+fn column(xz: vec2<f32>) -> vec2<f32> {
+    let top: f32 = top_at(xz);
+    return vec2<f32>(min(params.layer.x, 0.5 * top), top);
+}
+
 // The deck's density (0 to 1) at world point w, h its height over the sea
 // (curve taken out), resolved to a footprint of foot metres: heaps of a few
-// kilometres and their billows, filling as much of a texel as its cover.
-fn density(w: vec3<f32>, h: f32, foot: f32) -> f32 {
-    let base: f32 = params.layer.x;
-    let top: f32 = params.layer.y;
-    let y: f32 = (h - base) / (top - base);
-    if y < 0.0 || y > 1.0 { return 0.0; }
-    let c: f32 = cover_at(w.xz);
-    if c <= 0.01 { return 0.0; }
+// kilometres and their billows, filling as much of a texel as its cover;
+// .y how far up its column the point is.
+fn density(w: vec3<f32>, h: f32, foot: f32) -> vec2<f32> {
+    let col: vec2<f32> = column(w.xz);
+    let y: f32 = (h - col.x) / (col.y - col.x);
+    if y < 0.0 || y > 1.0 { return vec2<f32>(0.0, y); }
+    let c: f32 = cover_at(w.xz, foot);
+    if c <= 0.01 { return vec2<f32>(0.0, y); }
     // Heaps a couple of kilometres across, squashed (wider than tall).
     // (Each octave its mean, 0.5, once the footprint is past its size.)
     let p: vec3<f32> = (w + params.drift.xyz) * vec3<f32>(1.0, 2.2, 1.0) / 1800.0;
-    let o1: f32 = sat(2.0 - foot / 900.0);
-    let o2: f32 = sat(2.0 - foot / 330.0);
+    // (Faded from a quarter of its wave: the march is at a quarter of the
+    // pixels, each four of the footprint's across.)
+    let o1: f32 = sat(2.0 - foot / 450.0);
+    let o2: f32 = sat(2.0 - foot / 165.0);
     var n: f32 = mix(0.275, 0.55 * noise3(p), o1) + mix(0.14, 0.28 * noise3(p * 2.7 + 7.1), o2);
     // Billows where they can be seen (their mean where they cannot).
-    let fine: f32 = sat(2.0 - foot / 200.0);
+    let fine: f32 = sat(2.0 - foot / 100.0);
     n += mix(0.075, 0.15 * noise3(p * 8.1 + 3.7), fine) + mix(0.04, 0.08 * noise3(p * 23.0 + 1.3), fine);
     // A flat base, a rounded top: heaps narrow as they rise.
-    let profile: f32 = sat(y * 10.0) * (1.0 - y * y);
+    // (Rounded over the column's top 60%, not over 1.5 km: a tall column's
+    // top as flat as an anvil's, not lifted and dropped a kilometre by each
+    // tenth of cover.)
+    let R: f32 = min(0.6 * (col.y - col.x), 1500.0);
+    let z: f32 = sat((h - (col.y - R)) / R);
+    let profile: f32 = sat(y * 10.0) * (1.0 - z * z);
     // As thick as the satellite saw it white: the optical depth of a cover
     // c's whiteness, -ln(1 - 0.95 c), over a full cover's (thin bands pass
     // the sea beneath, a hurricane's core does not).
     let tau: f32 = -log(1.0 - 0.95 * c) / 2.9957;
-    return sat((n * profile - (1.0 - c) * 0.85 - 0.08) * 8.0) * tau;
+    return vec2<f32>(sat((n * profile - (1.0 - c) * 0.85 - 0.08) * 8.0) * tau, y);
 }
 
 fn hg(cosv: f32, g: f32) -> f32 {
@@ -134,8 +175,12 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     let cosv: f32 = dot(ray.dir, to_sun);
     let phase: f32 = mix(hg(cosv, 0.6), hg(cosv, -0.2), 0.3);
     let sigma: f32 = params.layer.z;
-    let N: i32 = 48;
+    // Coarse steps (64 across the slab) through the clear air; from the
+    // first cloud a step back and steps an eighth as long (not under 25 m),
+    // back to the coarse after 24 fine steps of none.
+    let N: i32 = 64;
     let dt: f32 = (t1 - t0) / f32(N);
+    let fine_dt: f32 = min(dt, max(dt / 8.0, 25.0));
     let jitter: f32 = fract(sin(dot(ray.pixel, vec2<f32>(12.9898, 78.233))) * 43758.5453 + volume::march_index() * 0.61803);
     var T: f32 = 1.0;
     var L: vec3<f32> = vec3<f32>(0.0);
@@ -143,17 +188,36 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     let mid: vec3<f32> = ray.dir * (0.5 * (t0 + t1));
     let sun: vec3<f32> = volume::sun_light(mid);
     let sky: vec3<f32> = volume::sky_light(mid, vec3<f32>(0.0, 1.0, 0.0));
-    for (var i: i32 = 0; i < N; i += 1) {
-        let t: f32 = t0 + (f32(i) + jitter) * dt;
+    var t: f32 = t0 + jitter * dt;
+    var step: f32 = dt;
+    var empty: i32 = 0;
+    for (var i: i32 = 0; i < 192; i += 1) {
+        if t > t1 { break; }
         let w: vec3<f32> = eye + ray.dir * t;
         let h: f32 = a * t * t + b * t + c;
-        let d: f32 = density(w, h, volume::footprint(ray, t));
+        let foot: f32 = volume::footprint(ray, t);
+        let dy: vec2<f32> = density(w, h, foot);
+        var d: f32 = dy.x;
+        var advance: bool = true;
+        if d > 0.001 && step > fine_dt {
+            // Cloud at a coarse step: back over it in fine ones.
+            t = max(t0, t - step) + jitter * fine_dt;
+            step = fine_dt;
+            empty = 0;
+            d = 0.0;
+            advance = false;
+        } else if d <= 0.001 && step < dt {
+            empty += 1;
+            if empty >= 24 { step = dt; }
+        }
         if d > 0.001 {
+            empty = 0;
             let ext: f32 = sigma * d;
+            let y: f32 = dy.y;
             // The sun through the deck above: the cover's share of the depth
-            // to the top along the sun, at half the full extinction.
-            let up: f32 = max(params.layer.y - h, 0.0) / max(to_sun.y, 0.08);
-            let path: f32 = sigma * 0.35 * cover_at(w.xz) * min(up, 6000.0);
+            // to its column's top along the sun, at half the full extinction.
+            let up: f32 = max(top_at(w.xz) - h, 0.0) / max(to_sun.y, 0.08);
+            let path: f32 = sigma * 0.35 * cover_at(w.xz, max(foot, up)) * min(up, 6000.0);
             let shade: f32 = exp(-path);
             // Most of a cloud's light has scattered many times: the sun's,
             // forward and diffused, carried far deeper than the single
@@ -161,14 +225,14 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
             // deck's base a tenth of its top) and spread over all directions
             // (a white surface's E / pi at the top).
             let deep: f32 = exp(-path * 0.3);
-            let y: f32 = (h - params.layer.x) / (params.layer.y - params.layer.x);
             let s: vec3<f32> = sun * (shade * phase + 0.25 * deep) + sky * (0.35 + 0.65 * y);
-            let a2: f32 = exp(-ext * dt);
+            let a2: f32 = exp(-ext * step);
             if depth == 0.0 { depth = t; }
             L += T * s * (1.0 - a2);
             T *= a2;
             if T < 0.01 { break; }
         }
+        if advance { t += step; }
     }
     return volume::light(L, T, select(depth > 0.0, depth, ray.scene_dist));
 }`;
@@ -182,8 +246,14 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
 export function createClouds(scene) {
     const node = scene.createVolume({
         module: MODULE, file: 'clouds.bk', name: 'clouds',
-        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0], outer: [0, 0, 0, 1] },
+        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0], outer: [0, 0, 0, 1], near: [0, 0, 0, 1], tops: [0, 3000, 0, 0] },
     });
+    // The deck's base, top, extinction and gain; with a tops map its top
+    // the highest a top reaches (the march's ceiling).
+    const layer = [1800, 4200, 0.004, 1];
+    let topsOn = false;
+    const TOPS_CEILING = 14500;
+    const sendLayer = () => node.setShaderUniform('layer', [layer[0], topsOn ? TOPS_CEILING : layer[1], layer[2], layer[3]]);
     const empty = { data: new Float32Array(4), width: 1, height: 1, channels: 4 };
     const tex = (c) => {
         const rgba = new Float32Array(c.n * c.n * 4);
@@ -192,17 +262,35 @@ export function createClouds(scene) {
     };
     node.setShaderTexture('cover', empty);
     node.setShaderTexture('outer_cover', empty);
+    node.setShaderTexture('near_cover', empty);
+    node.setShaderTexture('tops', empty);
     return {
         node,
-        /** The cover on the map's grid [x, z, side], and (optional) a wider one on its own. */
-        setCover(cover, grid, wide = null, wideGrid = null) {
+        /**
+         * The cover ({data, n}, one value a texel, or null) on the map's grid
+         * [x, z, side], and (each optional) a wider one and a finer one about
+         * the eye on their own grids.
+         */
+        setCover(cover, grid, wide = null, wideGrid = null, near = null, nearGrid = null) {
             node.setShaderTexture('cover', cover ? tex(cover) : empty);
             if (cover) node.setShaderUniform('grid', [grid[0], grid[1], grid[2], cover.n]);
             node.setShaderTexture('outer_cover', wide ? tex(wide) : empty);
             node.setShaderUniform('outer', wide ? [wideGrid[0], wideGrid[1], wideGrid[2], wide.n] : [0, 0, 0, 1]);
+            node.setShaderTexture('near_cover', near ? tex(near) : empty);
+            node.setShaderUniform('near', near ? [nearGrid[0], nearGrid[1], nearGrid[2], near.n] : [0, 0, 0, 1]);
+        },
+        /**
+         * The clouds' tops ({data, n}: m, on the cover's map grid, 0 where
+         * none was seen), or null for the deck's top everywhere.
+         */
+        setTops(t) {
+            topsOn = !!t;
+            node.setShaderTexture('tops', t ? tex(t) : empty);
+            node.setShaderUniform('tops', [topsOn ? 1 : 0, 3000, 0, 0]);
+            sendLayer();
         },
         setEye(x, z, R) { node.setShaderUniform('eye', [x, z, R, 0]); },
-        setLayer(base, top, sigma = 0.004, gain = 1) { node.setShaderUniform('layer', [base, top, sigma, gain]); },
+        setLayer(base, top, sigma = 0.004, gain = 1) { layer.splice(0, 4, base, top, sigma, gain); sendLayer(); },
         setDrift(d) { node.setShaderUniform('drift', [d[0], d[1], d[2], 0]); },
         setEnabled(on) { node.visible = on; },
     };

@@ -59,9 +59,9 @@ ${mode === 'map' ? 'import custom;' : ''}
 import rock;
 import soil;
 import cover;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fq: vec4<f32>, fo: vec4<f32>, fnx: vec4<f32>, fny: vec4<f32>, colour: vec4<f32>, clouds: vec4<f32>, outer: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fq: vec4<f32>, fo: vec4<f32>, fnx: vec4<f32>, fny: vec4<f32>, colour: vec4<f32>, clouds: vec4<f32>, outer: vec4<f32>, cnear: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
-${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;\n@binding(4, 5) var realclouds: texture2d<vec4<f32>>;\n@binding(4, 6) var outermap: texture2d<vec4<f32>>;\n@binding(4, 7) var outercolour: texture2d<vec4<f32>>;\n@binding(4, 8) var outerclouds: texture2d<vec4<f32>>;' : ''}
+${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;\n@binding(4, 5) var realclouds: texture2d<vec4<f32>>;\n@binding(4, 6) var outermap: texture2d<vec4<f32>>;\n@binding(4, 7) var outercolour: texture2d<vec4<f32>>;\n@binding(4, 8) var outerclouds: texture2d<vec4<f32>>;\n@binding(4, 2) var nearclouds: texture2d<vec4<f32>>;' : ''}
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
 // water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
@@ -118,12 +118,18 @@ fn colour_any(xz: vec2<f32>) -> vec4<f32> {
     return c;
 }
 
-// The day's cloud cover at a ground point.
+// The day's cloud cover at a ground point (the finer cover about the eye,
+// cnear as outer, over the map's past its last 32 texels).
 fn clouds_any(xz: vec2<f32>) -> f32 {
     let w: f32 = inner_w(xz);
     var c: f32 = 0.0;
     if w > 0.0 { c = realclouds.sample_lod(custom::linear, (xz - params.grid.xy) / params.grid.z, 0.0).x; }
     if w < 1.0 { c = mix(outerclouds.sample_lod(custom::linear, (xz - params.outer.xy) / params.outer.z, 0.0).x, c, w); }
+    if params.cnear.z > 0.0 {
+        let nu: vec2<f32> = (xz - params.cnear.xy) / params.cnear.z;
+        let wn: f32 = clamp(min(min(nu.x, nu.y), min(1.0 - nu.x, 1.0 - nu.y)) * params.cnear.w / 32.0, 0.0, 1.0);
+        if wn > 0.0 { c = mix(c, nearclouds.sample_lod(custom::linear, nu, 0.0).x, wn); }
+    }
     return c;
 }
 
@@ -567,12 +573,12 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
         mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 1],
-        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0], colour: [0, 0, 0, 0], clouds: [0, 0, 0, 0], outer: [0, 0, 0, 1],
+        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0], colour: [0, 0, 0, 0], clouds: [0, 0, 0, 0], outer: [0, 0, 0, 1], cnear: [0, 0, 0, 1],
     };
     // A world with no colour binds a texel of none in its place.
     const NO_COLOUR = { data: new Float32Array(4), width: 1, height: 1, channels: 4 };
     let mode = 'one', map = null, fine = null, colourMap = NO_COLOUR, colourMap2 = NO_COLOUR, cloudMap = NO_COLOUR;
-    let outerMap = NO_COLOUR, outerColour = NO_COLOUR, outerClouds = NO_COLOUR;
+    let outerMap = NO_COLOUR, outerColour = NO_COLOUR, outerClouds = NO_COLOUR, nearClouds = NO_COLOUR;
     const rings = [];
     const shade = (r) => {
         r.node.setShader({ module: hookSource(mode), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
@@ -585,6 +591,7 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             r.node.setShaderTexture('outermap', outerMap);
             r.node.setShaderTexture('outercolour', outerColour);
             r.node.setShaderTexture('outerclouds', outerClouds);
+            r.node.setShaderTexture('nearclouds', nearClouds);
         }
     };
     for (let k = 0; k < LEVELS; k++) {
@@ -630,8 +637,9 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             shared.colour = [colour ? 1 : 0, 0, 0, 0];
             modules.land = generatorModule(next.src, next.knobs, 'land');
             mode = 'map';
-            outerMap = outerColour = outerClouds = NO_COLOUR;
+            outerMap = outerColour = outerClouds = nearClouds = NO_COLOUR;
             shared.outer = [0, 0, 0, 1];
+            shared.cnear = [0, 0, 0, 1];
             map = { data, width: n, height: n, channels: 2 };
             shared.grid = [x, z, side, n];
             fine = mosaic;
@@ -723,6 +731,26 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
                 r.node.setShaderTexture('outermap', outerMap);
                 r.node.setShaderTexture('outercolour', outerColour);
                 r.node.setShaderTexture('outerclouds', outerClouds);
+            }
+        },
+        /**
+         * The day's finer cloud cover about the eye, for the clouds' shadow:
+         * `near` {data (one a texel), n, x, z, side}, or null for none.
+         */
+        setNearClouds(near) {
+            if (mode !== 'map') return;
+            if (near) {
+                const rgba = new Float32Array(near.n * near.n * 4);
+                for (let k = 0; k < near.n * near.n; k++) rgba[4 * k] = near.data[k];
+                nearClouds = { data: rgba, width: near.n, height: near.n, channels: 4 };
+                shared.cnear = [near.x, near.z, near.side, near.n];
+            } else {
+                nearClouds = NO_COLOUR;
+                shared.cnear = [0, 0, 0, 1];
+            }
+            for (const r of rings) {
+                r.node.setShaderUniform('cnear', shared.cnear);
+                r.node.setShaderTexture('nearclouds', nearClouds);
             }
         },
         /** Snow down to `m` metres (the middle of a 300 m fade). */

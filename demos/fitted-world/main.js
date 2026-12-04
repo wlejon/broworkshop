@@ -7,7 +7,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, AIR, SUN_LUX, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, cloudsAround, BODIES } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, cloudsAround, cloudTopsAround, BODIES } from "/lib/match/dem.js";
 import { createClouds } from "/app/clouds.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
@@ -289,16 +289,26 @@ function loadClouds() {
     if (app.cloudDay === app.day) return;
     const day = app.cloudDay = app.day;
     if (!app.clouds) app.clouds = createClouds(scene);
+    // Three covers, each the same day's: the map's, a wider one about it
+    // (its outer map's grid), and NEAR_M texels about the map's middle (the
+    // satellite's own resolution: a hurricane's eye, a squall line's cells).
     const outer = app.fits.outer;
+    const nside = c.n * NEAR_M;
     app.cloudsReady = Promise.all([
         cloudsAround(c.lat, c.lon, c.n, c.metres, day),
         outer ? cloudsAround(c.lat, c.lon, outer.n, outer.metres, day) : null,
-    ]).then(([cover, wide]) => {
+        cloudsAround(c.lat, c.lon, c.n, NEAR_M, day),
+        cloudTopsAround(c.lat, c.lon, c.n, c.metres, day).catch(() => null),
+    ]).then(([cover, wide, near, tops]) => {
         if (app.cloudDay !== day || app.fits?.colour !== c) return;
+        const ngrid = [map.x + (map.n * map.metres - nside) / 2, map.z + (map.n * map.metres - nside) / 2, nside];
         app.clouds.setCover(cover && { data: cover, n: c.n }, [map.x, map.z, map.n * map.metres],
-            wide && { data: wide, n: outer.n }, outer && [outer.x, outer.z, outer.side]);
+            wide && { data: wide, n: outer.n }, outer && [outer.x, outer.z, outer.side],
+            near && { data: near, n: c.n }, ngrid);
+        app.clouds.setTops(cover && tops && { data: tops, n: c.n });
         app.clouds.setEnabled(!!cover);
         app.world?.setClouds(cover && { data: cover, n: c.n });
+        app.world?.setNearClouds(near && { data: near, n: c.n, x: ngrid[0], z: ngrid[1], side: nside });
         if (outer) app.world?.setOuter(outer, undefined, wide && { data: wide });
     }).catch((e) => console.log(`clouds: ${e.message}`));
 }
@@ -540,7 +550,7 @@ export function makeAt(body, lat, lon) {
 // texels across, and the place's fit gives all that is finer, as rough as
 // the real land is there: each texel's roughness is the spread of the 5 x 5
 // about it against the place's median spread.
-const MAP_N = 1024, OUTER = 4;
+const MAP_N = 1024, OUTER = 4, NEAR_M = 250;
 function roughness(h, n) {
     const r = new Float32Array(n * n);
     const S = new Float64Array((n + 1) * (n + 1)), Q = new Float64Array((n + 1) * (n + 1));
