@@ -15,7 +15,23 @@ const [body = 'earth', lat = '46.8', lon = '7.9', heading = '170', km = '220', a
 const level = alt.endsWith('a');
 document.getElementById('rock').value = 'Rock051';
 document.getElementById('soil').value = 'Ground054';
-if (body === 'earth') await fetchGlo30(Number(lat), Number(lon)).catch((e) => console.log(`  no 30 m tile: ${e.message}`));
+// The 30 m tiles of every quad the flight passes over, fetched first, so each
+// is written as the eye reaches it.
+if (body === 'earth') {
+    const tiles = new Set();
+    const hd = Number(heading) * Math.PI / 180, perDeg = 6371000 * Math.PI / 180;
+    for (let d = 0; d <= Number(km) * 1000; d += 5000) {
+        const la = Number(lat) + Math.cos(hd) * d / perDeg, lo = Number(lon) + Math.sin(hd) * d / (perDeg * Math.cos(Number(lat) * Math.PI / 180));
+        const c = [Math.round(la), Math.round(lo)];
+        for (const [a, b] of [[-1, -1], [-1, 0], [0, -1], [0, 0]]) tiles.add(`${c[0] + a},${c[1] + b}`);
+    }
+    const t0 = Date.now();
+    for (const t of tiles) {
+        const [a, b] = t.split(',').map(Number);
+        await fetchGlo30(a + 0.5, b + 0.5).catch((e) => console.log(`  no 30 m tile at ${t}: ${e.message}`));
+    }
+    console.log(`  ${tiles.size} 30 m tiles ready in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+}
 const r = realFrom(body, Number(lat), Number(lon));
 setDay(Number(day));
 const name = `${body}-${lat}-${lon}`;

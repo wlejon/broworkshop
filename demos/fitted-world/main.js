@@ -7,13 +7,14 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fineTile, fetchGlo30, colourAround, hasColour, BODIES } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, BODIES } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
 import { fitStore, sourceHash } from "/lib/match/store.js";
 import { climateAt } from "/lib/match/climate.js";
 import { createWorld } from "/app/world.js";
+import { createFine } from "/app/fine.js";
 
 boot();
 const $ = (id) => document.getElementById(id);
@@ -69,28 +70,23 @@ function mapAt(m, x, z) {
     return [h * 1000, Math.max(0, r)];
 }
 
-// The fine map's height (m) at (x, z) and how far it is faded in, as the hook reads it.
-function fineAt(f, x, z) {
-    const u = (x - f.x) / f.w, v = (z - f.z) / f.h;
-    const w = Math.max(0, Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 50));
-    if (w <= 0) return [0, 0];
-    const fx = u * f.nx - 0.5, fz = v * f.ny - 0.5;
-    const i = Math.floor(fx), j = Math.floor(fz), wx = cr(fx - i), wz = cr(fz - j);
-    const cx = (k) => Math.max(0, Math.min(f.nx - 1, k)), cz = (k) => Math.max(0, Math.min(f.ny - 1, k));
-    let h = 0;
-    for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) h += wx[a] * wz[b] * f.data[cz(j + b - 1) * f.nx + cx(i + a - 1)];
-    return [h * 1000, w];
+// The 30 m tiles' GPU memory (207 MB) let go when the world leaves the real map.
+function dropFine() {
+    if (app.fits?.fine) {
+        app.fits.fine.buffer.destroy();
+        app.fits = { ...app.fits, fine: null };
+    }
 }
 
-/** The land's height (m) under (x, z), at the octaves the nearest ring draws. */
+/** The land's height (m) under (x, z), at the octaves the nearest ring draws (the 30 m tiles' only about the eye). */
 export function groundAt(x, z) {
     const { land, map, fine } = app.fits;
     if (!map) return heightOf(land.knobs, land.tile, x, z);
     let [h, r] = mapAt(map, x, z), lo = 0;
     if (fine) {
-        const [fh, w] = fineAt(fine, x, z);
+        const [fh, w] = fine.at(x, z);
         h += (fh - h) * w;
-        lo = w * fine.lo;
+        lo = w * Math.log2(land.tile / (128 * 3.5 * fine.texel));
     }
     terrain.detailWindow.setKnobs(land.knobs);
     terrain.detailWindow.dispatch(1, 1, x / land.tile, z / land.tile, 0, lo, Math.min(10, Math.log2(land.tile / (512 * 0.25)) + 1), out);
@@ -300,6 +296,7 @@ export function toward(place, t) {
     const other = fitOne('land', place);
     const land = blendLand(base, other, t);
     // A blend is of fits alone: it leaves the real map.
+    dropFine();
     app.fits = { ...app.fits, base, land, other, t, map: null, fine: null, colour: null };
     const ta = TINT[base.body.name], tb = TINT[other.body.name], u = Math.min(1, Math.max(0, t));
     const tint = ta.map((v, i) => v + (tb[i] - v) * u);
@@ -422,6 +419,7 @@ function roughness(h, n) {
 
 /** Makes the world at (lat, lon) on `body` on the real map, the place's fit giving the detail. */
 export function realFrom(body, lat, lon) {
+    dropFine();
     const r = makeAt(body, lat, lon);
     const land = app.fits.land;
     const metres = BODIES[body].cell * 1000;
@@ -431,23 +429,17 @@ export function realFrom(body, lat, lon) {
     const data = new Float32Array(MAP_N * MAP_N * 2);
     for (let k = 0; k < h.length; k++) { data[2 * k] = h[k]; data[2 * k + 1] = rough[k]; }
     const side = MAP_N * metres;
-    // Where bro-data has the GLO-30 tile, its 1° nested in the map, a texel
-    // some 27 m: the fit's octaves start finer there, past 3.5 texels.
-    const t = body === 'earth' ? fineTile(lat, lon) : null;
-    let fine = null;
-    if (t) {
-        const perDeg = (land.body.radius * Math.PI) / 180, cosLat = Math.cos((lat * Math.PI) / 180);
-        const w = perDeg * cosLat, hh = perDeg;
-        const texel = Math.max(w / t.nx, hh / t.ny);
-        fine = { data: t.heights, nx: t.nx, ny: t.ny, x: (t.lon0 - lon) * w, z: (lat - (t.lat0 + 1)) * perDeg, w, h: hh, texel, lo: Math.log2(land.tile / (128 * 3.5 * texel)), title: t.title };
-    }
+    // On the Earth, the 30 m GLO-30 tiles about the eye nested in the map
+    // (fine.js), fetched as the eye nears them: the fit's octaves start finer
+    // there, past 3.5 texels.
+    const fine = body === 'earth' ? createFine(lat, lon, land.body.radius) : null;
     // The Earth's real colour (Blue Marble) over the same grid, by month.
     const colour = body === 'earth' && hasColour(7) ? { lat, lon, n: MAP_N, metres, months: [] } : null;
     app.fits = { ...app.fits, map: { h, rough, n: MAP_N, metres, x: -side / 2, z: -side / 2 }, fine, colour };
     app.world.setMap({ data, n: MAP_N, x: -side / 2, z: -side / 2, side }, { src: terrain.src, knobs: land.knobs, tile: land.tile },
         { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine, colour && monthColour(6));
     colourOfDay();
-    const within = fine ? `; ${fine.title}'s 1° from GLO-30 within it, ${fine.texel.toFixed(0)} m a texel` : '';
+    const within = fine ? '; GLO-30 at 30 m about the eye' : '';
     status(`${r.title} on the real map (${(side / 1000).toFixed(0)} km of it${within}, read in ${Date.now() - t0} ms), the fit giving everything finer`);
     look(0);
     return r;

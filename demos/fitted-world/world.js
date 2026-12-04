@@ -25,6 +25,7 @@
 // a texel a raster pixel, and the fit gives only its octaves finer than the
 // map's, scaled by how rough the real land is there; the sea is at 0.
 import { generatorModule } from "/lib/match/modules.js";
+import { FINE_BK } from "/app/fine.js";
 
 export const LEVELS = 15, M = 64, CELL0 = 0.25;
 
@@ -58,9 +59,9 @@ ${mode === 'map' ? 'import custom;' : ''}
 import rock;
 import soil;
 import cover;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fine: vec4<f32>, finen: vec4<f32>, colour: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fq: vec4<f32>, fo: vec4<f32>, fnx: vec4<f32>, fny: vec4<f32>, colour: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
-${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 2) var finemap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;' : ''}
+${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;' : ''}
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
 // water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
@@ -85,29 +86,19 @@ fn cr(t: f32) -> vec4<f32> {
 
 ${catmullRom('map_at', 'realmap')}
 
-// Where the world has one (finen.y), a finer map nested in it: fine.xy its
-// north-west corner, fine.zw its width and height (m), finen.xw its texels
-// across and down, finen.z the first of the fit's octaves finer than it. Faded in
-// over its outer 2%.
-${catmullRom('fine_tex', 'finemap')}
-
-fn fine_at(xz: vec2<f32>) -> vec2<f32> {
-    let u: vec2<f32> = (xz - params.fine.xy) / params.fine.zw;
-    let w: f32 = clamp(min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)) * 50.0, 0.0, 1.0);
-    if w <= 0.0 {
-        return vec2<f32>(0.0, 0.0);
-    }
-    return vec2<f32>(fine_tex(u, params.finen.xw).x, w);
-}
+// Where the world has them (fq.z), the 30 m tiles about the eye (fine.js),
+// faded in where they meet the map; fq.w the first of the fit's octaves finer
+// than them.
+${FINE_BK}
 
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
     let m: vec2<f32> = map_at((xz - params.grid.xy) / params.grid.z, params.grid.ww);
     var h: f32 = m.x;
     var lo: f32 = 0.0;
-    if params.finen.y > 0.0 {
-        let q: vec2<f32> = fine_at(xz);
+    let q: vec2<f32> = fine_at(xz);
+    if q.y > 0.0 {
         h = mix(h, q.x, q.y);
-        lo = q.y * params.finen.z;
+        lo = q.y * params.fq.w;
     }
     if fine > lo {
         h += max(m.y, 0.0) * land::detail_band(xz / params.place.x, lo, fine);
@@ -347,18 +338,17 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
         mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 1],
-        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fine: [0, 0, 1, 1], finen: [1, 0, 0, 1], colour: [0, 0, 0, 0],
+        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0], colour: [0, 0, 0, 0],
     };
-    // A world with no fine map binds a texel of one in its place.
-    const NONE = { data: new Float32Array(1), width: 1, height: 1, channels: 1 };
+    // A world with no colour binds a texel of none in its place.
     const NO_COLOUR = { data: new Float32Array(4), width: 1, height: 1, channels: 4 };
-    let mode = 'one', map = null, fineMap = NONE, colourMap = NO_COLOUR, colourMap2 = NO_COLOUR;
+    let mode = 'one', map = null, fine = null, colourMap = NO_COLOUR, colourMap2 = NO_COLOUR;
     const rings = [];
     const shade = (r) => {
         r.node.setShader({ module: hookSource(mode), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
         if (mode === 'map') {
             r.node.setShaderTexture('realmap', map);
-            r.node.setShaderTexture('finemap', fineMap);
+            r.node.setShaderBuffer('finebuf', fine ? fine.buffer : null);
             r.node.setShaderTexture('realcolour', colourMap);
             r.node.setShaderTexture('realcolour2', colourMap2);
         }
@@ -395,23 +385,35 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
          * The real land: a map of n by n texels (data: height km and
          * roughness, interleaved) whose north-west corner is at (x, z),
          * `side` metres across, with `land` {src, knobs, tile} giving what is
-         * finer than it; look as setLand's (water at 0). `fine`, if given, a
-         * finer map nested in it: {data (height km), nx, ny, x, z (its north-west
-         * corner), w, h (m), lo (the first of the fit's octaves finer than
-         * it)}. `colour`, if given, the real colour over the same grid as
-         * the map: {data (Oklab L, a, b, 1 per texel), n}; setColour
+         * finer than it; look as setLand's (water at 0). `mosaic`, if given,
+         * the 30 m tiles about the eye (fine.js createFine), nested in it as
+         * they arrive. `colour`, if given, the real colour over the same grid
+         * as the map: {data (Oklab L, a, b, 1 per texel), n}; setColour
          * changes it.
          */
-        setMap({ data, n, x, z, side }, next, look = {}, fine = null, colour = null) {
+        setMap({ data, n, x, z, side }, next, look = {}, mosaic = null, colour = null) {
             colourMap = colourMap2 = colour ? { data: colour.data, width: colour.n, height: colour.n, channels: 4 } : NO_COLOUR;
             shared.colour = [colour ? 1 : 0, 0, 0, 0];
             modules.land = generatorModule(next.src, next.knobs, 'land');
             mode = 'map';
             map = { data, width: n, height: n, channels: 2 };
             shared.grid = [x, z, side, n];
-            fineMap = fine ? { data: fine.data, width: fine.nx, height: fine.ny, channels: 1 } : NONE;
-            shared.fine = fine ? [fine.x, fine.z, fine.w, fine.h] : [0, 0, 1, 1];
-            shared.finen = fine ? [fine.nx, 1, fine.lo, fine.ny] : [1, 0, 0, 1];
+            fine = mosaic;
+            const fineUniforms = () => {
+                const u = fine ? fine.uniforms() : { fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0] };
+                // The fit's octaves from those waves 3.5 of the tiles' texels long.
+                u.fq[3] = fine ? Math.log2(next.tile / (128 * 3.5 * fine.texel)) : 0;
+                Object.assign(shared, u);
+                return u;
+            };
+            fineUniforms();
+            if (fine) {
+                fine.onChange.add(() => {
+                    if (fine !== mosaic) return;
+                    const u = fineUniforms();
+                    for (const r of rings) for (const [k, v] of Object.entries(u)) r.node.setShaderUniform(k, v);
+                });
+            }
             setLook(next.tile, look);
             for (const r of rings) shade(r);
         },
@@ -446,6 +448,7 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
         },
         /** Rings about (x, z): each snapped to twice its cell, its hole where the finer ring lies. */
         update(x, z) {
+            if (mode === 'map' && fine) fine.update(x, z);
             shared.eye = [x, z, shared.eye[2], 0];
             for (const r of rings) r.node.setShaderUniform('eye', shared.eye);
             let prev = null;
