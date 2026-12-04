@@ -8,6 +8,7 @@ import { historyPlot } from "/lib/kit/gauges.js";
 import { regions, loadRegion } from "/app/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibration, lossAt, generate, KNOBS, N, FS, LEVEL } from "/app/calibrate.js";
 import { drawMap, drawStats, createTerrainView } from "/app/view.js";
+import { createExplorer } from "/app/explore.js";
 
 boot();
 const $ = (id) => document.getElementById(id);
@@ -58,8 +59,53 @@ function build3d(knobs) {
     $('cap-gen').textContent = `terrain.bk ${app.fitted ? 'fitted' : 'as written'}`;
 }
 
+// ---- Explore: endless land at the current knobs, flown over ---------------------
+
+const explorer = createExplorer(view3d.scene, terrain);
+const fly = { x: 0, z: 0, y: 3000, heading: 0.6, on: false };
+
+/** Into (or out of) the flyover: land made like the place, without end, at the knobs shown. */
+export function explore(on) {
+    fly.on = on;
+    $('explore').classList.toggle('primary', on);
+    if (on) {
+        view3d.clear();
+        explorer.setKnobs(app.fitted ? app.fitted.values : terrain.hand, N * app.target.cell);
+        fly.y = explorer.heightAt(fly.x, fly.z) + 1500;
+        $('cap-real').textContent = `land made like ${app.target.region.title}, without end`;
+        $('cap-gen').textContent = `terrain.bk ${app.fitted ? 'fitted' : 'as written'}, true relief`;
+        flyStep(0);
+    } else {
+        explorer.clear();
+        build3d(app.fitted ? app.fitted.values : terrain.hand);
+    }
+}
+
+/** Moves the camera dt seconds along its way and keeps the chunks about it. Returns chunks still to build. */
+export function flyStep(dt, budget = 4) {
+    const speed = 320;   // m/s
+    fly.heading += 0.02 * dt;
+    fly.x += Math.sin(fly.heading) * speed * dt;
+    fly.z -= Math.cos(fly.heading) * speed * dt;
+    // Hold a height over the highest land a little ahead.
+    let ground = 0;
+    for (const d of [0, 1500, 3000, 5000]) {
+        ground = Math.max(ground, explorer.heightAt(fly.x + Math.sin(fly.heading) * d, fly.z - Math.cos(fly.heading) * d));
+    }
+    const want = ground + 900;
+    fly.y += (want - fly.y) * Math.min(1, dt * 0.5);
+    const look = 4000;
+    view3d.scene.setCamera({
+        fov: 55, near: 2, far: 60000, up: [0, 1, 0],
+        position: [fly.x, fly.y, fly.z],
+        target: [fly.x + Math.sin(fly.heading) * look, fly.y - 900, fly.z - Math.cos(fly.heading) * look],
+    });
+    return explorer.update(fly.x, fly.z, budget);
+}
+
 export function load(label) {
     const region = REGIONS.find((r) => r.label === label);
+    if (fly.on) explore(false);
     app.run = null;
     app.fitted = null;
     app.target = prepareRegion(terrain, region);
@@ -76,6 +122,7 @@ export function load(label) {
 }
 
 export function startCalibration(steps = 300) {
+    if (fly.on) explore(false);
     app.run = calibration(terrain, app.target, { steps });
     plot.reset();
     status('calibrating…');
@@ -109,11 +156,13 @@ export function stepCalibration(n) {
     return true;
 }
 
-frameLoop(() => {
+frameLoop((dt) => {
     if (app.run) stepCalibration(5);
+    else if (fly.on) flyStep(dt);
 });
 
 $('region').addEventListener('change', () => load($('region').value));
+$('explore').addEventListener('click', () => explore(!fly.on));
 $('calibrate').addEventListener('click', () => startCalibration());
 $('reset').addEventListener('click', () => load(app.target.region.label));
 $('region').value = 'grand_canyon';

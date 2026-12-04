@@ -40,7 +40,7 @@ export function compileTerrain(src) {
     const k = (n) => mod.kernel(n);
     return {
         mod, src, hand: { ...mod.knobs },
-        heights: k('heights'), features: k('features'), histogram: k('histogram'),
+        heights: k('heights'), window: k('window'), features: k('features'), histogram: k('histogram'),
         adjointLocal: k('adjoint_local'), adjoint: k('adjoint'),
     };
 }

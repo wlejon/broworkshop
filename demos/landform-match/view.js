@@ -7,7 +7,7 @@ import { NH, NS, NC, NR, SCALES, anisotropy } from "/app/calibrate.js";
 
 // Land by height and steepness: low ground, higher ground, bare rock where
 // it is steep, snow high and not too steep; water where it lies flat at 0.
-function landColor(h, slope, water) {
+export function landColor(h, slope, water) {
     if (water) return [0.09, 0.2, 0.32];
     const t = Math.min(1, Math.max(0, h / 3.5));
     let c = [0.3 + 0.25 * t, 0.33 + 0.12 * t, 0.2 + 0.12 * t];
@@ -17,13 +17,13 @@ function landColor(h, slope, water) {
     return c.map((v) => v + (0.93 - v) * snow);
 }
 
-function slopeAt(H, n, cell, x, y) {
+export function slopeAt(H, n, cell, x, y) {
     const a = (xx, yy) => H[Math.min(n - 1, Math.max(0, yy)) * n + Math.min(n - 1, Math.max(0, xx))];
     const gx = (a(x + 1, y) - a(x - 1, y)) / (2 * cell), gy = (a(x, y + 1) - a(x, y - 1)) / (2 * cell);
     return [gx, gy];
 }
 
-function isWater(H, n, x, y) {
+export function isWater(H, n, x, y) {
     const v = H[y * n + x];
     if (Math.abs(v) > 0.003) return false;
     const a = (xx, yy) => H[Math.min(n - 1, Math.max(0, yy)) * n + Math.min(n - 1, Math.max(0, xx))];
@@ -179,6 +179,10 @@ export function createTerrainView(canvas, { exaggerate = 2 } = {}) {
             };
             place(real, -(size + gap) / 2);
             place(gen, (size + gap) / 2);
+        },
+        clear() {
+            for (const nd of nodes) nd.destroy();
+            nodes = [];
         },
         // From the south, far enough back that both tiles fit the width at this aspect.
         look(aspect = 2) {
