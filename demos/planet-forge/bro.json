@@ -1,0 +1,8 @@
+{
+  "id": "planet-forge",
+  "title": "PlanetForge",
+  "width": 1600,
+  "height": 900,
+  "lib": "../../lib",
+  "permissions": []
+}

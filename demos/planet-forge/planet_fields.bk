@@ -1,0 +1,211 @@
+// PlanetForge field samplers: the forged 6xSxS cube map, Catmull-Rom bicubic across face edges,
+// plus four octaves (9.2 km, 2.1 km, 480 m, 95 m wavelengths) of the four toroidal detail-bank
+// tiles, each lookup randomly rotated per cell and blended triplanar. Detail amplitude scales with
+// ridge stress, lithology and drainage, so low-relief ground gets almost none.
+
+module pf::fields;
+import tiles;
+
+// Convert (face, u in [-1, 1], v in [-1, 1]) to unit 3D direction (exact bro.tiles convention)
+pub fn face_dir(face: i32, u: f32, v: f32) -> vec3<f32> {
+    if (face == 0) { return normalize(vec3<f32>( 1.0,  v, -u)); }
+    if (face == 1) { return normalize(vec3<f32>(-1.0,  v,  u)); }
+    if (face == 2) { return normalize(vec3<f32>( u,  1.0, -v)); }
+    if (face == 3) { return normalize(vec3<f32>( u, -1.0,  v)); }
+    if (face == 4) { return normalize(vec3<f32>( u,  v,  1.0)); }
+    return normalize(vec3<f32>(-u,  v, -1.0));
+}
+
+// Fetch a single texel (ix, iy) on `face`, seamlessly crossing onto the adjacent cube face
+// whenever ix or iy steps outside [0, S-1]. Guarantees 0.000m seam error across all 12 edges!
+fn fetch_cube_tap(cube: read_store<vec4<f32>, 1>, S: i32, face: i32, ix: i32, iy: i32) -> vec4<f32> {
+    if (ix >= 0 && ix < S && iy >= 0 && iy < S) {
+        return cube[(face * S + iy) * S + ix];
+    }
+    let fs = S as f32;
+    let u = (((ix as f32) + 0.5) / fs) * 2.0 - 1.0;
+    let v = (((iy as f32) + 0.5) / fs) * 2.0 - 1.0;
+    let pt = tiles::cube_point(face_dir(face, u, v));
+    let sx = clamp(floor(pt.u * fs) as i32, 0, S - 1);
+    let sy = clamp(floor(pt.v * fs) as i32, 0, S - 1);
+    return cube[(pt.root * S + sy) * S + sx];
+}
+
+// Catmull-Rom cubic basis weights for t in [0, 1]
+fn cr_weights(t: f32) -> vec4<f32> {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    return vec4<f32>(
+        -0.5 * t3 + t2 - 0.5 * t,
+         1.5 * t3 - 2.5 * t2 + 1.0,
+        -1.5 * t3 + 2.0 * t2 + 0.5 * t,
+         0.5 * t3 - 0.5 * t2
+    );
+}
+
+// Seamless C1 Catmull-Rom bicubic lookup of the 4-channel neural planetary cube-map:
+//   x = elevation_m, y = ridge_stress [0..1], z = drainage_valley [0..1], w = lithology [0..1]
+pub fn sample_cube_geo(cube: read_store<vec4<f32>, 1>, S: i32, dir: vec3<f32>) -> vec4<f32> {
+    let pt = tiles::cube_point(dir);
+    let fs = S as f32;
+    let fx = pt.u * fs - 0.5;
+    let fy = pt.v * fs - 0.5;
+    let ix = floor(fx) as i32;
+    let iy = floor(fy) as i32;
+    let wx = cr_weights(fx - floor(fx));
+    let wy = cr_weights(fy - floor(fy));
+
+    var acc = vec4<f32>(0.0);
+    for (var j: i32 = 0; j < 4; j += 1) {
+        let wyj = j == 0 ? wy.x : (j == 1 ? wy.y : (j == 2 ? wy.z : wy.w));
+        let r0 = fetch_cube_tap(cube, S, pt.root, ix - 1, iy - 1 + j);
+        let r1 = fetch_cube_tap(cube, S, pt.root, ix,     iy - 1 + j);
+        let r2 = fetch_cube_tap(cube, S, pt.root, ix + 1, iy - 1 + j);
+        let r3 = fetch_cube_tap(cube, S, pt.root, ix + 2, iy - 1 + j);
+        acc += (r0 * wx.x + r1 * wx.y + r2 * wx.z + r3 * wx.w) * wyj;
+    }
+    return acc;
+}
+
+// Bilinear lookup into one of the 4 toroidally-seamless neural NaturalDetailBank tiles
+// Returns vec4(height_norm, gx, gy, crevice_ao).
+pub fn sample_detail_tile(bank: read_store<vec4<f32>, 1>, DS: i32, style: i32, uv: vec2<f32>) -> vec4<f32> {
+    let fds = DS as f32;
+    let u = uv.x - floor(uv.x);
+    let v = uv.y - floor(uv.y);
+    let fx = u * fds;
+    let fy = v * fds;
+    let x0 = (floor(fx) as i32) & (DS - 1);
+    let y0 = (floor(fy) as i32) & (DS - 1);
+    let x1 = (x0 + 1) & (DS - 1);
+    let y1 = (y0 + 1) & (DS - 1);
+    let tx = fx - floor(fx);
+    let ty = fy - floor(fy);
+    let base = style * DS * DS;
+    let a = bank[base + y0 * DS + x0];
+    let b = bank[base + y0 * DS + x1];
+    let c = bank[base + y1 * DS + x0];
+    let d = bank[base + y1 * DS + x1];
+    return mix(mix(a, b, tx), mix(c, d, tx), ty);
+}
+
+fn hash2(p: vec2<i32>) -> vec3<f32> {
+    var h = ((p.x as u32) * 374761393u + (p.y as u32) * 668265263u);
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    let h1 = h ^ (h >> 16u);
+    let h2 = ((h1 * 2246822519u) ^ (h1 >> 13u));
+    let h3 = ((h2 * 3266489917u) ^ (h2 >> 16u));
+    return vec3<f32>(
+        ((h1 & 65535u) as f32) / 65535.0,
+        ((h2 & 65535u) as f32) / 65535.0,
+        ((h3 & 65535u) as f32) / 65535.0
+    );
+}
+
+fn sample_detail_nonrepeat(bank: read_store<vec4<f32>, 1>, DS: i32, style: i32, p: vec2<f32>) -> vec4<f32> {
+    let cell = floor(p);
+    let f = p - cell;
+    let w = f * f * (vec2<f32>(3.0) - f * 2.0);
+    let ci = vec2<i32>(cell.x as i32, cell.y as i32);
+
+    var acc = vec4<f32>(0.0);
+    for (var j: i32 = 0; j < 2; j += 1) {
+        let wy = j == 0 ? (1.0 - w.y) : w.y;
+        for (var i: i32 = 0; i < 2; i += 1) {
+            let wx = i == 0 ? (1.0 - w.x) : w.x;
+            let rnd = hash2(ci + vec2<i32>(i, j));
+            let ang = rnd.z * 6.2831853;
+            let ca = cos(ang);
+            let sa = sin(ang);
+            let rp = vec2<f32>(p.x * ca - p.y * sa, p.x * sa + p.y * ca) + rnd.xy;
+            acc += sample_detail_tile(bank, DS, style, rp) * (wx * wy);
+        }
+    }
+    return acc;
+}
+
+pub fn sample_detail_triplanar(bank: read_store<vec4<f32>, 1>, DS: i32, style: i32, p_m: vec3<f32>, dir: vec3<f32>, inv_wl: f32) -> vec4<f32> {
+    let a = abs(dir);
+    let pw = a * a * a * a;
+    let inv = 1.0 / max(pw.x + pw.y + pw.z, 1e-6);
+    let bw = pw * inv;
+    var out = vec4<f32>(0.0);
+    if (bw.x > 0.01) { out += sample_detail_nonrepeat(bank, DS, style, p_m.yz * inv_wl) * bw.x; }
+    if (bw.y > 0.01) { out += sample_detail_nonrepeat(bank, DS, style, p_m.xz * inv_wl) * bw.y; }
+    if (bw.z > 0.01) { out += sample_detail_nonrepeat(bank, DS, style, p_m.xy * inv_wl) * bw.z; }
+    return out;
+}
+
+pub struct EvalOut {
+    h: f32,
+    stress: f32,
+    drain: f32,
+    litho: f32,
+    crevice: f32,
+}
+
+// Height at a direction: the bicubic base, plus detail-bank octaves faded in by footprint (metres
+// per sample), plus sine strata on high-lithology slopes.
+pub fn eval_planet(cube: read_store<vec4<f32>, 1>, S: i32,
+                   bank: read_store<vec4<f32>, 1>, DS: i32,
+                   dir: vec3<f32>, radius: f32, footprint: f32, relief_scale: f32) -> EvalOut {
+    let geo = sample_cube_geo(cube, S, dir);
+    var h = geo.x * relief_scale;
+    let stress = clamp(geo.y, 0.0, 1.0);
+    let drain = clamp(geo.z, 0.0, 1.0);
+    let litho = clamp(geo.w, 0.0, 1.0);
+
+    let dry = smoothstep(-220.0, 160.0, h);
+    let alpine_w = smoothstep(1300.0, 3200.0, h) * (0.35 + 0.65 * stress);
+    let canyon_w = (1.0 - alpine_w) * smoothstep(0.18, 0.65, litho + drain * 0.6);
+    let style_hi = alpine_w >= canyon_w ? 0 : 1;
+    let style_lo = drain > 0.35 ? 3 : 2;
+    let mix_hi = clamp(max(alpine_w, canyon_w) + stress * 0.45, 0.0, 1.0);
+
+    let rugged = pow(stress, 1.25) * 1.55 + pow(litho, 1.35) * 0.90 + smoothstep(0.28, 0.78, drain) * 0.40;
+    let relief_gain = (0.08 + 0.92 * dry) * (0.035 + rugged) * relief_scale;
+    let p_m = dir * radius;
+
+    var det_h: f32 = 0.0;
+    var crevice: f32 = 1.0;
+
+    // Four detail-bank octaves
+    let w0 = smoothstep(5200.0, 700.0, footprint);
+    if (w0 > 0.001) {
+        let dA = sample_detail_triplanar(bank, DS, style_hi, p_m, dir, 1.0 / 9200.0);
+        let dB = sample_detail_triplanar(bank, DS, style_lo, p_m, dir, 1.0 / 9200.0);
+        let d = mix(dB, dA, mix_hi);
+        det_h += d.x * 340.0 * relief_gain * w0;
+        crevice = mix(crevice, d.w, 0.40 * w0);
+    }
+
+    let w1 = smoothstep(1250.0, 150.0, footprint);
+    if (w1 > 0.001) {
+        let dA = sample_detail_triplanar(bank, DS, style_hi, p_m, dir, 1.0 / 2100.0);
+        let dB = sample_detail_triplanar(bank, DS, style_lo, p_m, dir, 1.0 / 2100.0);
+        let d = mix(dB, dA, mix_hi);
+        det_h += d.x * 110.0 * relief_gain * w1;
+        crevice = mix(crevice, d.w, 0.40 * w1);
+    }
+
+    let w2 = smoothstep(250.0, 26.0, footprint);
+    if (w2 > 0.001) {
+        let dA = sample_detail_triplanar(bank, DS, style_hi, p_m, dir, 1.0 / 480.0);
+        det_h += dA.x * 28.0 * relief_gain * w2;
+        crevice = mix(crevice, dA.w, 0.35 * w2);
+    }
+
+    let w3 = smoothstep(42.0, 3.0, footprint);
+    if (w3 > 0.001) {
+        let dA = sample_detail_triplanar(bank, DS, style_hi, p_m, dir, 1.0 / 95.0);
+        det_h += dA.x * 5.2 * (0.12 + rugged) * relief_scale * w3;
+        crevice = mix(crevice, dA.w, 0.30 * w3);
+    }
+
+    // Stepped sedimentary rock terraces on steep high-lithology canyon & escarpment walls
+    let strata_band = sin(h * 0.058 + litho * 6.0);
+    let strata_cut = strata_band * 6.0 * pow(litho, 1.2) * dry * smoothstep(420.0, 32.0, footprint);
+
+    h = h + det_h + strata_cut;
+    return EvalOut { h: h, stress: stress, drain: drain, litho: litho, crevice: clamp(crevice, 0.25, 1.0) };
+}

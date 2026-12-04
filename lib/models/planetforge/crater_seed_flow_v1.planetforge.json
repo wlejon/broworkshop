@@ -1,0 +1,39 @@
+{
+  "name": "crater_seed_flow_v1",
+  "inCh": 4,
+  "outCh": 4,
+  "timeDim": 32,
+  "genomeDim": 2,
+  "condDim": 128,
+  "widths": [
+    64,
+    128,
+    224
+  ],
+  "encDepths": [
+    2,
+    2,
+    2
+  ],
+  "botDepth": 2,
+  "decDepths": [
+    2,
+    2,
+    1
+  ],
+  "useDilation": true,
+  "organs": {
+    "sphereAttn": true,
+    "regimeXAttn": true,
+    "attnHeads": 8,
+    "regimeTokens": 24,
+    "regimeDim": 64,
+    "orogeny": true,
+    "orogenyMaxLevel": 1,
+    "orogenyProjC": 4,
+    "impact": true,
+    "impactMaxLevel": 1,
+    "impactProjC": 4,
+    "zeroInitPhys": false
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "macro_crater_flow_v1",
+  "inCh": 8,
+  "outCh": 4,
+  "timeDim": 24,
+  "genomeDim": 5,
+  "condDim": 128,
+  "widths": [
+    48,
+    96,
+    160
+  ],
+  "encDepths": [
+    2,
+    2,
+    2
+  ],
+  "botDepth": 2,
+  "decDepths": [
+    2,
+    2,
+    1
+  ],
+  "useDilation": true,
+  "resGain": 5,
+  "organs": {
+    "sphereAttn": false,
+    "regimeXAttn": false,
+    "orogeny": false,
+    "orogenyMaxLevel": 1,
+    "orogenyProjC": 4,
+    "impact": true,
+    "impactMaxLevel": 1,
+    "impactProjC": 6,
+    "drainage": true,
+    "drainageMaxLevel": 0,
+    "drainageProjC": 4,
+    "strata": true,
+    "strataMaxLevel": 0,
+    "strataBands": 6,
+    "stochastic": false,
+    "zeroInitPhys": false
+  }
+}
