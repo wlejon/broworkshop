@@ -16,7 +16,7 @@ export const NSC = 3, NCV = 2, FS = 6, QS = 9;
 export const NH = 24, NS = 14, NC = 16, NR = 16, NRT = 2;
 export const OR = NH + NSC * NS + NCV * NC, NB = OR + NRT * NR, PH = 12;
 export const SCALES = [1, 4, 16];
-export const KNOBS = ['BASE', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'R0', 'R1', 'R2', 'V0', 'V1', 'PEAK', 'STEP', 'TERR', 'SEA', 'WARP', 'ANG', 'GRAIN'];
+export const KNOBS = ['BASE', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'R0', 'R1', 'R2', 'V0', 'V1', 'PEAK', 'STEP', 'TERR', 'SEA', 'WARP', 'ANG', 'GRAIN', 'G0', 'G1', 'GS'];
 
 const amp = { log: true, min: 1e-4, max: 6 };
 const SPEC = {
@@ -29,6 +29,7 @@ const SPEC = {
     WARP: { min: 0, max: 0.5, lr: 0.01 },
     ANG: { min: -4, max: 4, lr: 0.05 },
     GRAIN: { log: true, min: 0.33, max: 3, lr: 0.03 },
+    G0: amp, G1: amp, GS: { log: true, min: 0.05, max: 50, lr: 0.03 },
 };
 
 export async function loadTerrain() {

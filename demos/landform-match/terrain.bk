@@ -24,11 +24,43 @@ import std::fuzzy;
 @knob const TERR: f32 = 0.0;    //   how far the land is pulled onto its steps, 0..1
 @knob const SEA: f32 = 0.0;     // water: no land below this, km
 @knob const WARP: f32 = 0.05;   // how far every noise is pushed about, tile widths
+@knob const G0: f32 = 0.1;      // gullies down the slopes, km, 12 to the tile
+@knob const G1: f32 = 0.05;     //   30
+@knob const GS: f32 = 2.0;      //   the coarse slope (km per tile width) at which they are half their depth
 @knob const ANG: f32 = 0.3;     // the grain of the land: its direction, radians
 @knob const GRAIN: f32 = 1.0;   //   and its stretch: over 1, ridges and valleys run long that way
 fn crest(n: f32) -> f32 {
     let r: f32 = 1.0 - abs(n);
     return r * r * r;
+}
+
+// The coarse land the gullies follow: the first octaves and the large ridges.
+fn coarse(p: vec2<f32>) -> f32 {
+    return A0 * simplex2d(p * 2.0, 1) + A1 * simplex2d(p * 4.0, 2) + A2 * simplex2d(p * 8.0, 3)
+         + R0 * crest(simplex2d(p * 3.0, 11)) + R1 * crest(simplex2d(p * 6.0, 12)) - V0 * crest(simplex2d(p * 4.0, 21));
+}
+
+// Gullies: about each of the 3 x 3 nearest points of a jittered lattice `f`
+// to the tile, a wave whose crests run down the slope `dir` (so it cuts
+// gullies and leaves spurs between them), faded with distance from the point
+// and blended. -1..1.
+fn gullies(p: vec2<f32>, dir: vec2<f32>, f: f32, seed: i32) -> f32 {
+    let q: vec2<f32> = p * f;
+    let cell: vec2<f32> = floor(q);
+    let across: vec2<f32> = vec2<f32>(-dir.y, dir.x);
+    var sum: f32 = 0.0;
+    var wsum: f32 = 0.0;
+    for j in -1..2 {
+        for i in -1..2 {
+            let c: vec2<f32> = cell + vec2<f32>(f32(i), f32(j));
+            let jit: vec2<f32> = vec2<f32>(simplex2d(c * 0.37, seed), simplex2d(c * 0.37, seed + 1));
+            let o: vec2<f32> = q - (c + vec2<f32>(0.5, 0.5) + 0.4 * jit);
+            let w: f32 = exp(-1.6 * dot(o, o));
+            sum += w * cos(6.2831853 * dot(o, across));
+            wsum += w;
+        }
+    }
+    return sum / wsum;
 }
 
 fn softplus(x: f32) -> f32 {
@@ -60,6 +92,14 @@ fn height_detail(uv: vec2<f32>, fine: f32) -> f32 {
     let dc: f32 = cellular_distance2d(p * 5.0, 31, 0, 0, 1.0) + 1.0;
     let peaks: f32 = PEAK * exp(-3.0 * dc);
     var h: f32 = BASE + roll + ridges - valleys + peaks;
+    // Gullies down the coarse land's slope, as deep as it is steep.
+    let e: f32 = 0.002;
+    let c0: f32 = coarse(p);
+    let gr: vec2<f32> = vec2<f32>(coarse(p + vec2<f32>(e, 0.0)) - c0, coarse(p + vec2<f32>(0.0, e)) - c0) / e;
+    let steep: f32 = sqrt(dot(gr, gr) + 1e-6);
+    let dir: vec2<f32> = gr / steep;
+    let fade: f32 = steep / (steep + GS);
+    h += fade * (G0 * gullies(p, dir, 12.0, 81) + G1 * gullies(p, dir, 30.0, 83));
     if fine > 0.0 {
         let r: f32 = clamp(A5 / max(A4, 1e-5), 0.25, 0.7);
         h += fine * A5 * (r * simplex2d(p * 128.0, 8) + r * r * simplex2d(p * 256.0, 9) + r * r * r * simplex2d(p * 512.0, 10));
@@ -75,16 +115,9 @@ fn height_detail(uv: vec2<f32>, fine: f32) -> f32 {
     return SEA + 0.01 * softplus((h - SEA) / 0.01);
 }
 
-// The grid: n by n cells over the tile, row 0 at the top. A cell's height is
-// the mean over it (of 2 x 2 samples), as the real tile's cells are means of
-// finer ones: what the generator makes smaller than a cell is averaged away
-// for both, so the fit cannot pass it off as roughness.
+// The grid: n by n cells over the tile, row 0 at the top.
 fn at(ix: i32, iy: i32, n: i32) -> f32 {
-    let s: f32 = 1.0 / f32(n);
-    let u: f32 = f32(ix) * s;
-    let v: f32 = f32(iy) * s;
-    return 0.25 * (height(vec2<f32>(u + 0.25 * s, v + 0.25 * s)) + height(vec2<f32>(u + 0.75 * s, v + 0.25 * s))
-                 + height(vec2<f32>(u + 0.25 * s, v + 0.75 * s)) + height(vec2<f32>(u + 0.75 * s, v + 0.75 * s)));
+    return height(vec2<f32>((f32(ix) + 0.5) / f32(n), (f32(iy) + 0.5) / f32(n)));
 }
 
 @kernel @grid(1)
