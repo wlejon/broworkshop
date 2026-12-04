@@ -44,7 +44,9 @@ const sky = daylight(scene, { presets: { day: { ...SKY.afternoon, sun: { elevati
 sky.apply('day');
 
 const FOV = 60;
-export const app = { world: null, fits: null, day: 337, hour: 14, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
+// adapt: the exposure's adaptation rates ({speedUp, speedDown}), faster while
+// the hours run on so the eye keeps up with a clock thousands of times fast.
+export const app = { world: null, fits: null, day: 337, hour: 14, adapt: undefined, eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
 const out = bro.kernel.createBuffer(4);
 
 function heightOf(knobs, tile, x, z) {
@@ -185,6 +187,7 @@ function moonOn(d, lat, hour) {
 }
 
 const NIGHT_GAIN = 500, STAR_GAIN = 1500, MOON_LUX = 220, MOON_COLOUR = [0.55, 0.68, 1.0];
+export const FAST_ADAPT = { speedUp: 30, speedDown: 30 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** The day of the year (0 = 1 January) the snow lies as on. */
 export function setDay(d) {
@@ -204,7 +207,7 @@ export function setDay(d) {
         // falls so they read the same.
         const k = Math.min(1, Math.max(0, -s.elevation / 8)), night = k * k * (3 - 2 * k);
         const floor = 11 - 3 * night, atFloor = 2 ** (floor - 11);
-        scene.setExposure({ mode: 'auto', meter: 'incident', minEv: floor });
+        scene.setExposure({ mode: 'auto', meter: 'incident', minEv: floor, ...app.adapt });
         app.world?.setNight(NIGHT_GAIN * night * atFloor);
         if (night > 0) scene.setStarfield({ starCount: 1400, starSize: STAR_GAIN * night * atFloor });
         else scene.setStarfield(null);
@@ -321,7 +324,7 @@ function setSky(kind) {
     // black sky reads the ground far too bright. Held at EV 11 and up (an
     // overcast day's), so after sunset the twilight reads as dusk, dimmer
     // by the stops it is, instead of lifted to day.
-    scene.setExposure({ mode: 'auto', meter: 'incident', minEv: 11 });
+    scene.setExposure({ mode: 'auto', meter: 'incident', minEv: 11, ...app.adapt });
     if (kind === 'black') {
         scene.setAtmosphere({ enabled: false });
         stage.style.background = '#000';
@@ -428,6 +431,8 @@ frameLoop((dt) => {
 });
 $('play-day').addEventListener('click', () => {
     playing = !playing;
+    app.adapt = playing ? FAST_ADAPT : undefined;
+    setHour(app.hour);
     $('play-day').textContent = playing ? '❚❚' : '▶';
 });
 

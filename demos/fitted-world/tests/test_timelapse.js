@@ -4,7 +4,7 @@
 // `-- body,lat,lon <alt m> <heading deg> <day> <from h> <to h> <seconds>`
 // (default the Spring Mountains from 1500 m looking east over Las Vegas, day 265, 4 h to 24 h in 24 s).
 import { test, done, frames, check, shot } from "/lib/kit/test.js";
-import { app, realFrom, setDay, setHour, look } from "/app/main.js";
+import { app, realFrom, setDay, setHour, look, FAST_ADAPT } from "/app/main.js";
 import { fetchGlo30 } from "/lib/match/dem.js";
 
 const [place = 'earth,36.14,-115.45', alt = '1500', heading = '85', day = '265', from = '4', to = '24', seconds = '24'] = globalThis.scriptArgs || [];
@@ -17,6 +17,7 @@ const name = `${place.replace(/,/g, '_')}-${day}`;
 test('timelapse', () => {
     const fps = 30, n = fps * Number(seconds);
     app.eye.speed = 0;
+    app.adapt = FAST_ADAPT;
     app.eye.altitude = Number(alt);
     app.eye.heading = Number(heading) * Math.PI / 180;
     setHour(Number(from));
