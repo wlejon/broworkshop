@@ -20,6 +20,7 @@ if (place.includes(',')) {
 }
 if (hour !== undefined) setHour(Number(hour));
 if (day !== undefined) setDay(Number(day));
+await app.cloudsReady;
 // On the real map from high up, looking down steeply (53° from 400 km) and
 // moving slowly (the map is 1900 km across), levelling out as it comes down.
 const real = place.includes(',');

@@ -60,8 +60,11 @@ fn density(w: vec3<f32>, h: f32, foot: f32) -> f32 {
     let c: f32 = cover_at(w.xz);
     if c <= 0.01 { return 0.0; }
     // Heaps a couple of kilometres across, squashed (wider than tall).
+    // (Each octave its mean, 0.5, once the footprint is past its size.)
     let p: vec3<f32> = (w + params.drift.xyz) * vec3<f32>(1.0, 2.2, 1.0) / 1800.0;
-    var n: f32 = 0.55 * noise3(p) + 0.28 * noise3(p * 2.7 + 7.1);
+    let o1: f32 = sat(2.0 - foot / 900.0);
+    let o2: f32 = sat(2.0 - foot / 330.0);
+    var n: f32 = mix(0.275, 0.55 * noise3(p), o1) + mix(0.14, 0.28 * noise3(p * 2.7 + 7.1), o2);
     // Billows where they can be seen (their mean where they cannot).
     let fine: f32 = sat(2.0 - foot / 200.0);
     n += mix(0.075, 0.15 * noise3(p * 8.1 + 3.7), fine) + mix(0.04, 0.08 * noise3(p * 23.0 + 1.3), fine);
