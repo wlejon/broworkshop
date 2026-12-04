@@ -1,0 +1,50 @@
+// Will a box standing on the ground tip over when a ball strikes its face?
+// A hunch, not a simulation: the ball's momentum becomes spin about the box's
+// far bottom edge, and the box tips if that spin carries enough energy to lift
+// its centre over the edge, unless the blow is low and the ground too
+// slippery to hold the box, which then slides.
+//
+// Its numbers are @knobs: the lab fits them to what bro.dynamics does. W is
+// how soft every comparison is (std::fuzzy, in log units): soft while it
+// fits, 0 when it is used, and then this is exactly the program it reads as.
+import std::fuzzy;
+
+const G: f32 = 9.81;
+
+@knob const KICK: f32 = 1.5;    // momentum passed on, as a share of the ball's in a dead stop
+@knob const SPIN: f32 = 1.0;    // spin energy over lift energy at which it goes over
+@knob const SLIDE: f32 = 0.4;   // blow over grip (in g s) past which a low blow slides it
+@knob const LOW: f32 = 0.5;     // a blow below this share of the height is low
+@knob const W: f32 = 0.0;
+
+// w, h: the box's width along the blow and height (m); m: its mass (kg);
+// mu: the ground's friction; mb, vb: the ball's mass (kg) and speed (m/s);
+// y: the height of the blow (m). How true it is that the box tips.
+pub fn tips(w: f32, h: f32, m: f32, mu: f32, mb: f32, vb: f32, y: f32) -> f32 {
+    let j: f32 = KICK * mb * m / (mb + m) * vb;
+    let inertia: f32 = m * (w * w + h * h) / 3.0;
+    let omega: f32 = j * y / inertia;
+    let e_spin: f32 = 0.5 * inertia * omega * omega;
+    let e_need: f32 = m * G * 0.5 * (sqrt(w * w + h * h) - h);
+    let grip: f32 = j / (mu * m * G);
+    let slides: f32 = fuzzy::both(fuzzy::lt_ratio(y, LOW * h, W), fuzzy::gt_ratio(grip, SLIDE, W));
+    return fuzzy::pick(slides, 0.0, fuzzy::gt_ratio(e_spin, SPIN * e_need, W));
+}
+
+// A scene is 7 floats in the order of tips' parameters.
+fn scene_tips(xs: read_store<f32, 1>, i: i32) -> f32 {
+    let o: i32 = i * 7;
+    return tips(xs[o], xs[o + 1], xs[o + 2], xs[o + 3], xs[o + 4], xs[o + 5], xs[o + 6]);
+}
+
+// One scene's cross-entropy against what the simulation did: what the fit
+// lowers.
+pub fn cell_loss(g: grid<1>, xs: read_store<f32, 1>, ys: read_store<f32, 1>) -> f32 {
+    let i: i32 = g.x();
+    return fuzzy::bce(scene_tips(xs, i), ys[i]);
+}
+
+@kernel @grid(1)
+pub fn predict(g: grid<1>, xs: read_store<f32, 1>) -> f32 {
+    return scene_tips(xs, g.x());
+}

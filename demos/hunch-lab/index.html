@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Hunch Lab</title>
+    <link rel="stylesheet" href="/lib/kit/kit.css">
+    <style>
+        .k-viewport { position: relative; }
+        .tag { position: absolute; width: max-content; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+               font: 600 12px/1.25 var(--k-font, sans-serif); padding: 3px 7px; border-radius: 4px;
+               background: rgba(14, 17, 22, 0.82); border: 1px solid rgba(255, 255, 255, 0.12); color: #dfe6ee; text-align: center; }
+        .tag .p { font-size: 14px; }
+        .tag .cap { font-weight: 400; font-size: 10px; color: #9aa7b4; }
+        .tag .tips { color: #ff9b6a; }
+        .tag .stands { color: #7fc4ff; }
+        .tag .right { color: #7ddc8a; }
+        .tag .wrong { color: #ff6b6b; }
+        table.knobs { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+        table.knobs td, table.knobs th { padding: 3px 6px; text-align: right; border-bottom: 1px solid var(--k-border); }
+        table.knobs td:first-child, table.knobs th:first-child { text-align: left; }
+        table.knobs .up { color: #7ddc8a; }
+        pre.rule { font-size: 11px; line-height: 1.35; max-height: 260px; overflow: auto; margin: 0; }
+        #plot { width: 100%; height: 90px; display: block; margin: 8px 0 4px; }
+        .k-side { width: 360px; }
+    </style>
+</head>
+<body class="k-app">
+    <header class="k-header">
+        <h1>Hunch Lab</h1>
+        <span class="k-sub">a hand-written rule of thumb (std::fuzzy) fitted to what bro.dynamics does, through its knobs' gradients, then shipped as the exact program it reads as</span>
+    </header>
+
+    <div class="k-toolbar">
+        <button id="fit" class="primary">Gather &amp; fit</button>
+        <span class="k-sep"></span>
+        <span class="dim">rule</span>
+        <select id="which"><option value="fitted" selected>fitted</option><option value="hand">as written</option></select>
+        <span class="dim">scenes</span>
+        <select id="range"><option value="usual" selected>usual</option><option value="big">big (never fitted on)</option></select>
+        <button id="row">Throw a row</button>
+        <span class="k-sep"></span>
+        <button id="aim">Aim at the first box</button>
+        <span class="k-spacer"></span>
+        <label class="k-field"><input type="checkbox" id="slow"> quarter speed</label>
+    </div>
+
+    <div class="k-body">
+        <aside class="k-side">
+            <div class="k-panel">
+                <h2>Right, out of 1000 simulated hits</h2>
+                <table class="knobs" id="scores">
+                    <tr><th></th><th>usual</th><th>big</th></tr>
+                    <tr><td>as written</td><td id="s-hand-usual">—</td><td id="s-hand-big">—</td></tr>
+                    <tr><td>fitted</td><td id="s-fit-usual">—</td><td id="s-fit-big">—</td></tr>
+                </table>
+            </div>
+            <div class="k-panel">
+                <h2>Knobs</h2>
+                <table class="knobs" id="knobs"></table>
+                <canvas id="plot"></canvas>
+                <span class="dim" id="fit-note"></span>
+            </div>
+            <div class="k-panel">
+                <h2>rule.bk</h2>
+                <pre class="rule" id="source"></pre>
+            </div>
+        </aside>
+        <main class="k-main">
+            <div class="k-viewport" id="vp"><canvas id="stage"></canvas></div>
+        </main>
+    </div>
+
+    <footer class="k-statusbar">
+        <span id="status">starting…</span>
+        <span class="k-spacer"></span>
+        <span>row <b id="row-score">—</b></span>
+        <span class="dim">right-drag: orbit · middle-drag: pan · wheel: zoom</span>
+    </footer>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>

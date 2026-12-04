@@ -65,6 +65,7 @@
         { "dir": "demos/foundry" },
         { "dir": "demos/fresnel" },
         { "dir": "demos/gpu-fabric-swarm" },
+        { "dir": "demos/hunch-lab" },
         { "dir": "demos/image-kernels" },
         { "dir": "demos/input-lab" },
         { "dir": "demos/instanced-crowd" },
