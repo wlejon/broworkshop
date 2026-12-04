@@ -84,6 +84,8 @@ function setSky(kind) {
     sky.apply('day');
     if (kind === 'black') {
         scene.setAtmosphere({ enabled: false });
+        // Metered on the light falling on the ground, not the frame: a frame half black sky reads the ground far too bright.
+        scene.setExposure({ mode: 'auto', meter: 'incident' });
         stage.style.background = '#000';
     } else if (kind === 'mars') {
         scene.setAtmosphere(MARS_AIR);
