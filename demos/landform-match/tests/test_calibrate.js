@@ -34,7 +34,7 @@ test('adjoint against a directional difference', () => {
 // turn of the land, so the loss hardly moves with it, under the atomics' noise.
 test('gradient against finite differences', () => {
     const target = prepareRegion(t, R.appalachian_ridges);
-    const { g } = calibration(t, target).gradient();
+    const { g } = calibration(t, target, { start: t.hand }).gradient();
     for (const k of ['BASE', 'A1', 'R0', 'V1', 'PEAK', 'G0']) {
         const v = t.hand[k], eps = 6e-3 * Math.max(0.3, Math.abs(v));
         const fd = (lossAt(t, target, { ...t.hand, [k]: v + eps }).loss - lossAt(t, target, { ...t.hand, [k]: v - eps }).loss) / (2 * eps);

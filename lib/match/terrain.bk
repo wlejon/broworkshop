@@ -27,6 +27,10 @@ import std::fuzzy;
 @knob const G0: f32 = 0.1;      // gullies down the slopes, km, 12 to the tile
 @knob const G1: f32 = 0.05;     //   30
 @knob const GS: f32 = 2.0;      //   the coarse slope (km per tile width) at which they are half their depth
+@knob const C0: f32 = 0.01;     // craters (a bowl, its rim raised), km deep at the largest: 5 cells to the tile
+@knob const C1: f32 = 0.01;     //   12
+@knob const C2: f32 = 0.01;     //   30
+@knob const C3: f32 = 0.01;     //   75
 @knob const ANG: f32 = 0.3;     // the grain of the land: its direction, radians
 @knob const GRAIN: f32 = 1.0;   //   and its stretch: over 1, ridges and valleys run long that way
 fn crest(n: f32) -> f32 {
@@ -61,6 +65,30 @@ fn gullies(p: vec2<f32>, dir: vec2<f32>, f: f32, seed: i32) -> f32 {
         }
     }
     return sum / wsum;
+}
+
+// Craters: about each of the 3 x 3 nearest points of a jittered lattice `f`
+// to the tile, a crater of its own radius (most small, a few up to 0.5 of a
+// cell: r³ of a uniform draw) and as deep as it is wide: a bowl down to -1 at
+// its middle, a rim raised 0.3 at its edge, falling away outside it.
+fn craters(p: vec2<f32>, f: f32, seed: i32) -> f32 {
+    let q: vec2<f32> = p * f;
+    let cell: vec2<f32> = floor(q);
+    var sum: f32 = 0.0;
+    for j in -1..2 {
+        for i in -1..2 {
+            let c: vec2<f32> = cell + vec2<f32>(f32(i), f32(j));
+            let jit: vec2<f32> = vec2<f32>(simplex2d(c * 0.71, seed), simplex2d(c * 0.71, seed + 1));
+            let u: f32 = clamp(0.5 + 0.9 * simplex2d(c * 0.53, seed + 2), 0.0, 1.0);
+            let rad: f32 = 0.06 + 0.44 * u * u * u;
+            let o: vec2<f32> = q - (c + vec2<f32>(0.5, 0.5) + 0.35 * jit);
+            let d: f32 = sqrt(dot(o, o) + 1e-6) / rad;
+            let inside: f32 = 1.0 / (1.0 + exp((d - 1.0) * 14.0));
+            let shape: f32 = (d * d - 1.0) * inside + 0.3 * exp(-(d - 1.0) * (d - 1.0) * 10.0);
+            sum += (rad / 0.5) * shape;
+        }
+    }
+    return sum;
 }
 
 fn softplus(x: f32) -> f32 {
@@ -100,6 +128,8 @@ fn height_detail(uv: vec2<f32>, fine: f32) -> f32 {
     let dir: vec2<f32> = gr / steep;
     let fade: f32 = steep / (steep + GS);
     h += fade * (G0 * gullies(p, dir, 12.0, 81) + G1 * gullies(p, dir, 30.0, 83));
+    // Craters, round whatever the land's grain.
+    h += C0 * craters(uv, 5.0, 91) + C1 * craters(uv, 12.0, 94) + C2 * craters(uv, 30.0, 97) + C3 * craters(uv, 75.0, 101);
     if fine > 0.0 {
         let r: f32 = clamp(A5 / max(A4, 1e-5), 0.25, 0.7);
         var amp: f32 = A5;
@@ -148,7 +178,7 @@ pub fn window(g: grid<1>, n: i32, u0: f32, v0: f32, step: f32, fine: f32, out: w
 const NSC: i32 = 3;
 const NCV: i32 = 2;
 const FS: i32 = 6;
-const QS: i32 = 9;
+const QS: i32 = 15;          // dL/dh, slope factors (2 per scale), curvature factors, then the shape index Hessian factors (xx, yy, xy per reach)
 const TS: i32 = 1;           // the scale index the structure tensor is taken at (4 cells)
 
 fn reach_of(k: i32) -> i32 {
@@ -209,7 +239,11 @@ const NC: i32 = 16;
 const NR: i32 = 16;
 const NRT: i32 = 2;          // ratios
 const OR: i32 = 98;          // the ratios' first bin: NH + NSC*NS + NCV*NC
-const NB: i32 = 130;         // OR + NRT*NR
+const OSH: i32 = 130;        // the shape index: NSH bins over -1..1 per reach, after the ratios
+const NSH: i32 = 16;
+const NSHS: i32 = 2;         // reaches: 4 and 12 cells
+const SHE: f32 = 0.1;        // where the land is flatter than this (of the median curvature over 1 cell), the shape index tends to 0
+const NB: i32 = 162;         // OSH + NSHS*NSH
 const PH: i32 = 12;
 const LOG10E: f32 = 0.4342945;
 
@@ -219,6 +253,41 @@ fn log_slope(s: f32) -> f32 {
 
 fn asinh_f(x: f32) -> f32 {
     return sign(x) * log(abs(x) + sqrt(x * x + 1.0));
+}
+
+fn sh_reach(k: i32) -> i32 {
+    return 4 + 8 * k;
+}
+
+// The height's Hessian over reach r cells, per km: (xx, yy, xy).
+fn hessian(H: read_store<f32, 1>, x: i32, y: i32, n: i32, r: i32, cell: f32) -> vec3<f32> {
+    let e: f32 = f32(r) * cell;
+    let e2: f32 = e * e;
+    let c: f32 = hx(H, x, y, n);
+    return vec3<f32>((hx(H, x + r, y, n) + hx(H, x - r, y, n) - 2.0 * c) / e2,
+                     (hx(H, x, y + r, n) + hx(H, x, y - r, n) - 2.0 * c) / e2,
+                     (hx(H, x + r, y + r, n) - hx(H, x + r, y - r, n) - hx(H, x - r, y + r, n) + hx(H, x - r, y - r, n)) / (4.0 * e2));
+}
+
+// Koenderink's shape index of a Hessian, -1..1: a cup at -1, a rut at -0.5,
+// a saddle at 0, a ridge at 0.5, a cap at 1, whatever its size; where the land
+// is flatter than `e` it tends to 0. Round craters are cups and caps, canyons
+// and ranges ruts and ridges. With its derivatives in xx, yy, xy.
+fn shape_index(hs: vec3<f32>, e: f32) -> f32 {
+    let m: f32 = 0.5 * (hs.x + hs.y);
+    let dh: f32 = 0.5 * (hs.x - hs.y);
+    let t: f32 = sqrt(dh * dh + hs.z * hs.z + e * e);
+    return -0.63661977 * atan(m / t);
+}
+
+fn d_shape_index(hs: vec3<f32>, e: f32) -> vec3<f32> {
+    let m: f32 = 0.5 * (hs.x + hs.y);
+    let dh: f32 = 0.5 * (hs.x - hs.y);
+    let t: f32 = sqrt(dh * dh + hs.z * hs.z + e * e);
+    let k: f32 = -0.63661977 / (t * t + m * m);
+    return vec3<f32>(k * (0.5 * t - m * 0.5 * dh / t),
+                     k * (0.5 * t + m * 0.5 * dh / t),
+                     k * (-m * hs.z / t));
 }
 
 fn bin_into(v: f32, lo0: f32, width: f32, off: i32, n: i32, w: f32, out: rw_store<f32, 1>) {
@@ -247,6 +316,10 @@ pub fn histogram(g: grid<1>, H: read_store<f32, 1>, F: read_store<f32, 1>, P: re
     }
     for k in 0..NRT {
         bin_into(log_slope(F[i * FS + 1 + k]) - log_slope(F[i * FS + 2 + k]), P[7], P[11], OR + k * NR, NR, w, out);
+    }
+    for k in 0..NSHS {
+        let r: i32 = sh_reach(k);
+        bin_into(shape_index(hessian(H, x, y, n, r, cell), SHE * P[6]), -1.0, 2.0 / f32(NSH), OSH + k * NSH, NSH, w, out);
     }
     let gr: vec2<f32> = grad_k(H, x, y, reach_of(TS), n, cell);
     out.atomic_add(NB, w * gr.x * gr.x);
@@ -316,6 +389,17 @@ pub fn adjoint_local(g: grid<1>, H: read_store<f32, 1>, F: read_store<f32, 1>, P
         let e: f32 = f32(reach_of(k)) * cell;
         Q[i * QS + 1 + 2 * NSC + k] = d_bins(asinh_f(c), P[4], P[5], NH + NSC * NS + k * NC, NC, P) * dv / (e * e);
     }
+    for k in 0..NSHS {
+        let r: i32 = sh_reach(k);
+        let hs: vec3<f32> = hessian(H, x, y, n, r, cell);
+        let es: f32 = SHE * P[6];
+        let dsh: f32 = d_bins(shape_index(hs, es), -1.0, 2.0 / f32(NSH), OSH + k * NSH, NSH, P);
+        let e: f32 = f32(r) * cell;
+        let ds: vec3<f32> = dsh * d_shape_index(hs, es) / (e * e);
+        Q[i * QS + 9 + 3 * k] = ds.x;
+        Q[i * QS + 10 + 3 * k] = ds.y;
+        Q[i * QS + 11 + 3 * k] = 0.25 * ds.z;
+    }
 }
 
 // Q at a cell; stencils clamp at the edges, so a clamped neighbour is the
@@ -345,6 +429,13 @@ pub fn adjoint(g: grid<1>, Q: read_store<f32, 1>, n: i32, A: write_store<f32, 1>
         let r: i32 = reach_of(k);
         let cc: i32 = 1 + 2 * NSC + k;
         a += q(Q, x - r, y, cc, n) + q(Q, x + r, y, cc, n) + q(Q, x, y - r, cc, n) + q(Q, x, y + r, cc, n) - 4.0 * Q[i * QS + cc];
+    }
+    for k in 0..NSHS {
+        let r: i32 = sh_reach(k);
+        let c0: i32 = 9 + 3 * k;
+        a += q(Q, x - r, y, c0, n) + q(Q, x + r, y, c0, n) - 2.0 * Q[i * QS + c0];
+        a += q(Q, x, y - r, c0 + 1, n) + q(Q, x, y + r, c0 + 1, n) - 2.0 * Q[i * QS + c0 + 1];
+        a += q(Q, x - r, y - r, c0 + 2, n) - q(Q, x - r, y + r, c0 + 2, n) - q(Q, x + r, y - r, c0 + 2, n) + q(Q, x + r, y + r, c0 + 2, n);
     }
     A[i] = a;
 }
