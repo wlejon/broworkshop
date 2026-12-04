@@ -12,7 +12,7 @@ export const SWATCHES = [
     { id: 'Rock030', title: 'Slate', dir: MATS },
     { id: 'Rock035', title: 'Dark rock', dir: MATS },
     { id: 'Rock051', title: 'Bedded rock', dir: MATS },
-    { id: 'Gravel022', title: 'Gravel', dir: MATS },
+    { id: 'Gravel022', title: 'Gravel', dir: MATS, zoom: 2.5 },
     { id: 'Ground037', title: 'Forest floor', dir: MATS },
     { id: 'Ground054', title: 'Packed earth', dir: MATS },
     { id: 'Ground068', title: 'Mossy ground', dir: MATS },
@@ -45,10 +45,10 @@ export function srgbOf(L, a, b) {
     return [r, g, bb].map((v) => Math.min(1, Math.max(0, linearToSrgb(Math.max(0, v)))));
 }
 
-/** Area-average the top-left square of a w x h image, c channels of 16-bit samples, to n x n, 0..1. */
-function squareOf(img, n) {
+/** Area-average the top-left square (1/zoom of the side) of a w x h image, c channels of 16-bit samples, to n x n, 0..1. */
+function squareOf(img, n, zoom = 1) {
     const { width: w, height: h, channels: c, pixels } = img;
-    const side = Math.min(w, h), f = side / n;
+    const side = Math.min(w, h) / zoom, f = side / n;
     const out = new Float32Array(n * n * c);
     for (let y = 0; y < n; y++) {
         const y0 = Math.floor(y * f), y1 = Math.floor((y + 1) * f);
@@ -70,8 +70,8 @@ function squareOf(img, n) {
  */
 export function loadSwatch(sw, n) {
     const base = `${bro.appDir}${sw.dir}/${sw.id}/${sw.id}_1K-PNG_`;
-    const disp = squareOf(bro.image.decodeU16(base + 'Displacement.png'), n);
-    const col = squareOf(bro.image.decodeU16(base + 'Color.png'), n);
+    const disp = squareOf(bro.image.decodeU16(base + 'Displacement.png'), n, sw.zoom);
+    const col = squareOf(bro.image.decodeU16(base + 'Color.png'), n, sw.zoom);
     const nn = n * n, X = new Float32Array(4 * nn), rgb = new Float32Array(3 * nn);
     for (let i = 0; i < nn; i++) {
         X[i] = disp.data[i * disp.c];

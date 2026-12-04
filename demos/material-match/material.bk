@@ -29,6 +29,7 @@ import std::fuzzy;
 @knob const CF: f32 = 10.0;     //   this many cells to the swatch's side
 @knob const PEB: f32 = 0.05;    // pebbles: domes about scattered centres
 @knob const PF: f32 = 24.0;     //   how many to the swatch's side
+@knob const STN: f32 = 0.02;     // stones packed edge to edge on the pebbles' lattice, this high
 @knob const WARP: f32 = 0.0;    // how far every noise is pushed about, swatch widths
 @knob const ANG: f32 = 0.0;     // the grain: its direction, radians
 @knob const GRAIN: f32 = 1.0;   //   and its stretch: over 1, the surface runs long that way
@@ -76,7 +77,12 @@ pub fn material(uv: vec2<f32>) -> vec4<f32> {
     let dc: f32 = cellular_distance2d(q, 31, 0, 0, 1.0) + 1.0;
     let dome: f32 = max(1.0 - 2.2 * dc * dc, 0.0);
     let which: f32 = cellular_value2d(q, 31, 0, 1.0);
-    let h: f32 = BASE + roll + ridges - fis + PEB * dome;
+    // Stones packed: every cell of the same lattice a stone touching its
+    // neighbours, rounded from its edge (where the two nearest points are
+    // equally near) to its middle.
+    let inner: f32 = min((0.5 + 0.5 * cellular_distance2d(q, 31, 0, 2, 1.0)) / 0.3, 1.0);
+    let stone: f32 = 1.0 - (1.0 - inner) * (1.0 - inner);
+    let h: f32 = BASE + roll + ridges - fis + PEB * dome + STN * stone;
 
     let patch: f32 = fuzzy::gt(simplex2d(p * 7.0, 51) + 0.5 * simplex2d(p * 17.0, 52), PT, 0.08);
     let m: vec3<f32> = vec3<f32>(simplex2d(p * 48.0, 61), simplex2d(p * 48.0, 62), simplex2d(p * 48.0, 63));
@@ -113,7 +119,9 @@ const NCV: i32 = 2;
 const FF: i32 = 6;           // features per field
 const FS: i32 = 14;          // features per pixel: 2 fields, then a, b
 const QF: i32 = 9;           // adjoint factors per field: value, x and y per slope scale, one per curvature scale
-const QS: i32 = 20;          // 2 fields, then a, b
+const QS: i32 = 23;          // 2 fields, then a, b, then the shape index's Hessian factors xx, yy, xy
+const HR: i32 = 5;           // the reach the height's Hessian is taken over
+const SHE: f32 = 0.1;        // where it is flatter than this (of the median curvature over 1 px), the shape index tends to 0
 const TS: i32 = 1;           // the scale the structure tensor is taken at
 const MARGIN: i32 = 16;
 
@@ -139,6 +147,38 @@ fn lap_k(X: read_store<f32, 1>, f: i32, x: i32, y: i32, k: i32, n: i32) -> f32 {
 
 fn slope_of(gr: vec2<f32>) -> f32 {
     return sqrt(gr.x * gr.x + gr.y * gr.y + 1e-14);
+}
+
+// The height's Hessian over reach HR: (xx, yy, xy).
+fn hessian(X: read_store<f32, 1>, x: i32, y: i32, n: i32) -> vec3<f32> {
+    let r: i32 = HR;
+    let e2: f32 = f32(r * r);
+    let c: f32 = xv(X, 0, x, y, n);
+    return vec3<f32>((xv(X, 0, x + r, y, n) + xv(X, 0, x - r, y, n) - 2.0 * c) / e2,
+                     (xv(X, 0, x, y + r, n) + xv(X, 0, x, y - r, n) - 2.0 * c) / e2,
+                     (xv(X, 0, x + r, y + r, n) - xv(X, 0, x + r, y - r, n) - xv(X, 0, x - r, y + r, n) + xv(X, 0, x - r, y - r, n)) / (4.0 * e2));
+}
+
+// Koenderink's shape index of a Hessian, -1..1: a cup at -1, a rut at
+// -0.5, a saddle at 0, a ridge at 0.5, a cap at 1, whatever its size. Where
+// the land is flatter than `e` it tends to 0. With its derivatives in xx,
+// yy, xy (the second three).
+fn shape_index(hs: vec3<f32>, e: f32) -> f32 {
+    let m: f32 = 0.5 * (hs.x + hs.y);
+    let dh: f32 = 0.5 * (hs.x - hs.y);
+    let t: f32 = sqrt(dh * dh + hs.z * hs.z + e * e);
+    return -0.63661977 * atan(m / t);
+}
+
+fn d_shape_index(hs: vec3<f32>, e: f32) -> vec3<f32> {
+    let m: f32 = 0.5 * (hs.x + hs.y);
+    let dh: f32 = 0.5 * (hs.x - hs.y);
+    let t: f32 = sqrt(dh * dh + hs.z * hs.z + e * e);
+    // S = -(2/pi) atan(m / t): dS = -(2/pi) (t dm - m dt) / (t^2 + m^2).
+    let k: f32 = -0.63661977 / (t * t + m * m);
+    return vec3<f32>(k * (0.5 * t - m * 0.5 * dh / t),
+                     k * (0.5 * t + m * 0.5 * dh / t),
+                     k * (-m * hs.z / t));
 }
 
 fn counted(x: i32, y: i32, n: i32) -> bool {
@@ -171,7 +211,9 @@ pub fn features(g: grid<1>, X: read_store<f32, 1>, n: i32, out: write_store<f32,
 // Bins: per field (at FB*f) NH values, NS per slope scale by log10, NC per
 // curvature scale by asinh(c / cs), NR per pair of slope scales by log10 of
 // their ratio; then NH for a, NH for b; then NJ x NJ for height and
-// lightness together; then the tensor Jxx, Jxy, Jyy; then each plane's mean
+// lightness together; then the height's shape index (cups to caps, telling
+// stones from ridges as nothing above does); then a and b together (which
+// hue, not just how much of each); then the tensor Jxx, Jxy, Jyy; then each plane's mean
 // and mean square (their gradient never vanishes, where a bin's does far
 // from it: they bring a colour back into the bins from anywhere).
 
@@ -184,7 +226,10 @@ const NJ: i32 = 8;
 const FB: i32 = 130;         // bins per field: NH + NSC*NS + NCV*NC + NRT*NR
 const OAB: i32 = 260;        // a's first bin
 const OJ: i32 = 308;         // the joint histogram's first bin
-const NB: i32 = 372;         // OJ + NJ*NJ
+const OSH: i32 = 372;        // the height's shape index: NSH bins over -1..1
+const NSH: i32 = 16;
+const OAJ: i32 = 388;        // a and b together: NJ x NJ
+const NB: i32 = 452;         // OAJ + NJ*NJ
 const PH: i32 = 40;          // header; at 25: dL/d mean and dL/d mean square of each plane (8)
 const LOG10E: f32 = 0.4342945;
 
@@ -245,6 +290,19 @@ pub fn histogram(g: grid<1>, X: read_store<f32, 1>, F: read_store<f32, 1>, P: re
         let mu: f32 = soft(hv, P[0] + f32(u) * jh, jh);
         for v in max(bl - 3, 0)..min(bl + 4, NJ) {
             out.atomic_add(OJ + u * NJ + v, w * mu * soft(lv, P[9] + f32(v) * jl, jl));
+        }
+    }
+    bin_into(shape_index(hessian(X, x, y, n), SHE * P[6]), -1.0, 2.0 / f32(NSH), OSH, NSH, w, out);
+    let av: f32 = F[i * FS + 12];
+    let bv: f32 = F[i * FS + 13];
+    let ja: f32 = 3.0 * P[19];
+    let jb: f32 = 3.0 * P[21];
+    let ba: i32 = i32(floor((av - P[18]) / ja));
+    let bb: i32 = i32(floor((bv - P[20]) / jb));
+    for u in max(ba - 3, 0)..min(ba + 4, NJ) {
+        let mu: f32 = soft(av, P[18] + f32(u) * ja, ja);
+        for v in max(bb - 3, 0)..min(bb + 4, NJ) {
+            out.atomic_add(OAJ + u * NJ + v, w * mu * soft(bv, P[20] + f32(v) * jb, jb));
         }
     }
     let gr: vec2<f32> = grad_k(X, 0, x, y, reach_of(TS), n);
@@ -349,8 +407,33 @@ pub fn adjoint_local(g: grid<1>, X: read_store<f32, 1>, F: read_store<f32, 1>, P
     }
     let av: f32 = F[i * FS + 12];
     let bv: f32 = F[i * FS + 13];
-    Q[i * QS + 18] = d_bins(av, P[18], P[19], OAB, NH, P) + P[29] + 2.0 * P[30] * av;
-    Q[i * QS + 19] = d_bins(bv, P[20], P[21], OAB + NH, NH, P) + P[31] + 2.0 * P[32] * bv;
+    // a and b together.
+    let ja: f32 = 3.0 * P[19];
+    let jb: f32 = 3.0 * P[21];
+    let ba: i32 = i32(floor((av - P[18]) / ja));
+    let bb: i32 = i32(floor((bv - P[20]) / jb));
+    var dja: f32 = 0.0;
+    var djb: f32 = 0.0;
+    for u in max(ba - 3, 0)..min(ba + 4, NJ) {
+        let lo_a: f32 = P[18] + f32(u) * ja;
+        let mu: f32 = soft(av, lo_a, ja);
+        let dmu: f32 = d_soft(av, lo_a, ja);
+        for v in max(bb - 3, 0)..min(bb + 4, NJ) {
+            let lo_b: f32 = P[20] + f32(v) * jb;
+            let gw: f32 = P[PH + OAJ + u * NJ + v];
+            dja += gw * dmu * soft(bv, lo_b, jb);
+            djb += gw * mu * d_soft(bv, lo_b, jb);
+        }
+    }
+    Q[i * QS + 18] = d_bins(av, P[18], P[19], OAB, NH, P) + dja + P[29] + 2.0 * P[30] * av;
+    Q[i * QS + 19] = d_bins(bv, P[20], P[21], OAB + NH, NH, P) + djb + P[31] + 2.0 * P[32] * bv;
+    let hs: vec3<f32> = hessian(X, x, y, n);
+    let e: f32 = SHE * P[6];
+    let dsh: f32 = d_bins(shape_index(hs, e), -1.0, 2.0 / f32(NSH), OSH, NSH, P);
+    let ds: vec3<f32> = dsh * d_shape_index(hs, e) / f32(HR * HR);
+    Q[i * QS + 20] = ds.x;
+    Q[i * QS + 21] = ds.y;
+    Q[i * QS + 22] = 0.25 * ds.z;
 }
 
 fn q(Q: read_store<f32, 1>, x: i32, y: i32, c: i32, n: i32) -> f32 {
@@ -381,6 +464,13 @@ pub fn adjoint(g: grid<1>, Q: read_store<f32, 1>, n: i32, A: write_store<f32, 1>
             let r: i32 = reach_of(k);
             let cc: i32 = b + 1 + 2 * NSC + k;
             a += q(Q, x - r, y, cc, n) + q(Q, x + r, y, cc, n) + q(Q, x, y - r, cc, n) + q(Q, x, y + r, cc, n) - 4.0 * Q[i * QS + cc];
+        }
+        if f == 0 {
+            // The shape index's Hessian, its stencils over reach HR (the factors already over HR²).
+            let r: i32 = HR;
+            a += q(Q, x - r, y, 20, n) + q(Q, x + r, y, 20, n) - 2.0 * Q[i * QS + 20];
+            a += q(Q, x, y - r, 21, n) + q(Q, x, y + r, 21, n) - 2.0 * Q[i * QS + 21];
+            a += q(Q, x - r, y - r, 22, n) - q(Q, x - r, y + r, 22, n) - q(Q, x + r, y - r, 22, n) + q(Q, x + r, y + r, 22, n);
         }
         A[f * nn + i] = a;
     }

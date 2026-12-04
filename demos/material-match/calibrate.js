@@ -9,19 +9,19 @@
 import { knobFitter } from "/lib/fit.js";
 
 export const N = 384;                   // the fitting grid, pixels a side
-export const NSC = 3, NCV = 2, NRT = 2, FF = 6, FS = 14, QS = 20, MARGIN = 16;
-export const NH = 24, NS = 14, NC = 16, NR = 16, NJ = 8;
-export const FB = NH + NSC * NS + NCV * NC + NRT * NR, OAB = 2 * FB, OJ = OAB + 2 * NH, NB = OJ + NJ * NJ, PH = 40;
+export const NSC = 3, NCV = 2, NRT = 2, FF = 6, FS = 14, QS = 23, MARGIN = 16;
+export const NH = 24, NS = 14, NC = 16, NR = 16, NJ = 8, NSH = 16;
+export const FB = NH + NSC * NS + NCV * NC + NRT * NR, OAB = 2 * FB, OJ = OAB + 2 * NH, OSH = OJ + NJ * NJ, OAJ = OSH + NSH, NB = OAJ + NJ * NJ, PH = 40;
 const NX = NB + 3 + 8;                  // the histogram vector, the tensor, then each plane's mean and mean square
 export const SCALES = [1, 4, 16];
-export const HEIGHT_KNOBS = ['BASE', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'R0', 'R1', 'V0', 'V1', 'CR', 'CW', 'CF', 'PEB', 'PF', 'WARP', 'ANG', 'GRAIN'];
+export const HEIGHT_KNOBS = ['BASE', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'R0', 'R1', 'V0', 'V1', 'CR', 'CW', 'CF', 'PEB', 'PF', 'STN', 'WARP', 'ANG', 'GRAIN'];
 export const COLOUR_KNOBS = ['CL', 'CA', 'CB', 'HL', 'FL', 'NL', 'NA', 'NB_', 'SL', 'PT', 'PL', 'PA', 'PB'];
 export const KNOBS = [...HEIGHT_KNOBS, ...COLOUR_KNOBS];
 
 const amp = { log: true, min: 1e-4, max: 2 };
 const SPEC = {
     BASE: { min: -1, max: 2, lr: 0.02 },
-    A0: amp, A1: amp, A2: amp, A3: amp, A4: amp, A5: amp, A6: amp, R0: amp, R1: amp, V0: amp, V1: amp, PEB: amp,
+    A0: amp, A1: amp, A2: amp, A3: amp, A4: amp, A5: amp, A6: amp, R0: amp, R1: amp, V0: amp, V1: amp, PEB: amp, STN: amp,
     PF: { log: true, min: 4, max: 160, lr: 0.01 },
     CR: amp, CW: { log: true, min: 0.01, max: 0.5, lr: 0.02 }, CF: { log: true, min: 2, max: 60, lr: 0.01 },
     WARP: { min: 0, max: 0.3, lr: 0.005, fixed: true },
@@ -134,14 +134,18 @@ function statsOf(t, b) {
         bins: all.slice(0, NB), J: Array.from(all.slice(NB, NB + 3)), M: Array.from(all.slice(NB + 3, NX)),
         height: field(0), light: field(1),
         A: all.slice(OAB, OAB + NH), B: all.slice(OAB + NH, OAB + 2 * NH), joint: all.slice(OJ, OJ + NJ * NJ),
+        shape: all.slice(OSH, OSH + NSH), hue: all.slice(OAJ, OAJ + NJ * NJ),
     };
 }
 
 // Weights per group of bins: colour's a and b histograms are narrow and
-// tall, the joint histogram is spread over 64 bins.
+// tall, the joint histogram is spread over 64 bins; the shape index is one
+// histogram that alone tells stones from ridges.
 const W = new Float32Array(NB).fill(1);
 W.fill(0.5, OAB, OAB + 2 * NH);
 W.fill(2, OJ, OJ + NJ * NJ);
+W.fill(2, OSH, OSH + NSH);
+W.fill(2, OAJ, OAJ + NJ * NJ);
 const LAMBDA_A = 0.5, LAMBDA_M = 0.01;
 
 export function lossOf(st, target) {
@@ -219,13 +223,42 @@ export function planesLoss(t, target, X, { adjoint = false } = {}) {
     return { loss: m.loss, A: b.A.read(new Float32Array(4 * CELLS)) };
 }
 
-/** A fit stepped by the caller: step() → false when done; best {loss, values, X, stats}. */
-export function calibration(t, target, { steps = 400, lr = 0.05, start } = {}) {
-    const spec = {};
-    for (const k of KNOBS) spec[k] = { value: (start || t.hand)[k], ...SPEC[k] };
-    const fit = knobFitter(t.mod, 'cell_loss', spec, { lr });
+// The starts a fit scouts: the material as written, and one leaning on each
+// of its structures. Gradients settle into whichever structure they start
+// nearest (packed stones and a web of ridges fit a gravel's statistics
+// nearly alike from far off), so each is given a short run and the best
+// goes on.
+const quiet = { R0: 0.005, R1: 0.005, CR: 0.002, PEB: 0.005, STN: 0.005, V0: 0.01, V1: 0.01 };
+export const STARTS = {
+    'as written': {},
+    stones: { ...quiet, STN: 0.15 },
+    domes: { ...quiet, PEB: 0.2 },
+    cracks: { ...quiet, CR: 0.15 },
+    ridges: { ...quiet, R0: 0.2, R1: 0.1 },
+    fissures: { ...quiet, V0: 0.15, V1: 0.1 },
+};
+export const SCOUT_STEPS = 60;
+
+/**
+ * A fit stepped by the caller: step() → false when done; best {loss,
+ * values, X, stats}. With `scout`, the first SCOUT_STEPS steps of each of
+ * STARTS are run in turn (c.scouts: name → its best loss), then the best
+ * goes on `steps` more (c.from names it).
+ */
+export function calibration(t, target, { steps = 400, lr = 0.05, start, scout = !start } = {}) {
     const b = buffers();
-    const c = { i: 0, steps, history: [], best: { loss: Infinity }, values: fit.values, t0: Date.now(), fit };
+    const fitFrom = (s) => {
+        const spec = {};
+        for (const k of KNOBS) spec[k] = { value: s[k], ...SPEC[k] };
+        return knobFitter(t.mod, 'cell_loss', spec, { lr });
+    };
+    const base = start || t.hand;
+    const queue = scout ? Object.entries(STARTS).map(([name, s]) => ({ name, fit: fitFrom({ ...base, ...s }), best: Infinity, left: SCOUT_STEPS })) : [];
+    const total = steps + queue.length * SCOUT_STEPS;
+    const c = { i: 0, steps: total, history: [], best: { loss: Infinity }, t0: Date.now(), scouts: {}, from: scout ? null : 'start' };
+    let fit = scout ? queue[0].fit : fitFrom(base);
+    let left = steps;
+    c.values = fit.values;
     c.gradient = () => {
         const m = measure(t, target, fit.values, b);
         backward(t, target, b, m);
@@ -234,22 +267,43 @@ export function calibration(t, target, { steps = 400, lr = 0.05, start } = {}) {
         return { loss: m.loss, g };
     };
     c.step = () => {
-        if (c.i > steps) return false;
+        if (c.i > total) return false;
         const m = measure(t, target, fit.values, b);
         c.history.push(m.loss);
         if (m.loss < c.best.loss) c.best = { loss: m.loss, values: { ...fit.values }, X: b.X.read(new Float32Array(4 * CELLS)), stats: m.stats };
-        if (c.i++ === steps) return false;
+        if (c.i++ === total) return false;
+        if (queue.length) {
+            const sc = queue[0];
+            sc.best = Math.min(sc.best, m.loss);
+            if (--sc.left === 0) {
+                c.scouts[sc.name] = sc.best;
+                queue.shift();
+                if (queue.length) {
+                    fit = queue[0].fit;
+                } else {
+                    // The best scout goes on, its optimiser's state and all.
+                    const [name] = Object.entries(c.scouts).sort((p, q) => p[1] - q[1])[0];
+                    c.from = name;
+                    fit = c.scoutFits[name];
+                }
+                c.values = fit.values;
+                return true;
+            }
+        } else if (left-- <= 0) {
+            return false;
+        }
         backward(t, target, b, m);
         fit.step(CELLS, b.A, N);
         return true;
     };
+    c.scoutFits = Object.fromEntries(queue.map((s) => [s.name, s.fit]));
     return c;
 }
 
 export function calibrate(t, target, opts = {}) {
     const c = calibration(t, target, opts);
     while (c.step()) { /* stepping */ }
-    return { values: c.best.values, loss: c.best.loss, history: c.history, ms: Date.now() - c.t0, best: c.best };
+    return { values: c.best.values, loss: c.best.loss, history: c.history, ms: Date.now() - c.t0, best: c.best, from: c.from, scouts: c.scouts };
 }
 
 /** The generator's planes at any resolution: n by n, 4 n² (height, L, a, b). */

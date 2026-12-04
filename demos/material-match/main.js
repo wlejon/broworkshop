@@ -6,7 +6,7 @@ import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { historyPlot } from "/lib/kit/gauges.js";
 import { SWATCHES, loadSwatch } from "/app/swatches.js";
-import { loadMaterial, compileMaterial, prepareSwatch, calibration, lossAt, renderPlanes, HEIGHT_KNOBS, COLOUR_KNOBS, KNOBS, N } from "/app/calibrate.js";
+import { loadMaterial, compileMaterial, prepareSwatch, calibration, lossAt, renderPlanes, HEIGHT_KNOBS, COLOUR_KNOBS, KNOBS, N, STARTS, SCOUT_STEPS } from "/app/calibrate.js";
 import { drawSwatch, drawStats, createSlabView } from "/app/view.js";
 
 boot();
@@ -89,7 +89,9 @@ export function stepCalibration(n) {
             app.gen = c.best;
             app.genCaption = 'material.bk fitted';
             const ms = Date.now() - c.t0;
-            $('fit-note').textContent = `${c.steps} steps in ${(ms / 1000).toFixed(1)} s; loss ${app.written.loss.toFixed(4)} as written → ${c.best.loss.toFixed(4)} fitted`;
+            const scouts = Object.entries(c.scouts).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
+            $('fit-note').textContent = `${c.steps} steps in ${(ms / 1000).toFixed(1)} s; loss ${app.written.loss.toFixed(4)} as written → ${c.best.loss.toFixed(4)} fitted, `
+                + `going on from ${c.from} (each start's best after ${SCOUT_STEPS} steps: ${scouts})`;
             showKnobs();
             draw();
             build3d(c.best.values);
@@ -101,7 +103,8 @@ export function stepCalibration(n) {
     app.gen = c.best;
     app.genCaption = `material.bk, step ${c.i} of ${c.steps}`;
     plot.draw();
-    $('fit-note').textContent = `step ${c.i}: loss ${c.history[c.history.length - 1].toFixed(4)}`;
+    const phase = c.from ? `going on from ${c.from}` : `scouting ${Object.keys(c.scouts).length + 1} of ${Object.keys(STARTS).length} starts`;
+    $('fit-note').textContent = `step ${c.i}, ${phase}: loss ${c.history[c.history.length - 1].toFixed(4)}`;
     draw();
     return true;
 }
