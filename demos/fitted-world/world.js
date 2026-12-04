@@ -29,12 +29,14 @@ import mesh;
 import land;
 import rock;
 import soil;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
-// (m) the land was fitted on, a pixel's angle (rad); rock_m, soil_m: each
+// (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
+// water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
 // material's mean Oklab; mat: rock's swatch side (m), soil's, the relief (m of
-// height per unit, per m of swatch).
+// height per unit, per m of swatch); tint: a hue (linear, luminance 1) and how
+// far the ground is drawn to it.
 
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
     return land::height_detail(xz / params.place.x, fine) * 1000.0;
@@ -140,10 +142,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         lab = mix(lab, q.lab, near_s);
     }
     var c: vec3<f32> = linear_of(lab);
+    // The world's own hue: each material's lightness and pattern, its colour
+    // drawn toward the tint (rust on Mars, grey on the Moon) by tint.w.
+    let lum: f32 = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    c = mix(c, lum * params.tint.xyz, params.tint.w);
     // Snow high, where it lies; water at the fit's sea.
-    let snow: f32 = sat((h0 - 4600.0) / 600.0) * (1.0 - sat((slope - 0.7) / 0.4));
+    let snow: f32 = params.place.z * sat((h0 - 4600.0) / 600.0) * (1.0 - sat((slope - 0.7) / 0.4));
     c = mix(c, vec3<f32>(0.85, 0.86, 0.88), snow);
-    let water: f32 = 1.0 - sat((h0 - land::SEA * 1000.0) / 4.0);
+    let water: f32 = params.place.w * (1.0 - sat((h0 - land::SEA * 1000.0) / 4.0));
     c = mix(c, vec3<f32>(0.01, 0.035, 0.07), water);
     out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
     out.base_color = c;
@@ -198,7 +204,7 @@ function ringGeometry() {
  * knobs, mean (Oklab), size (m)}. update(x, z) each frame with the camera's
  * ground position.
  */
-export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03 }) {
+export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, relief = 0.03, snow = true, water = true, tint = [1, 1, 1, 0] }) {
     const geo = ringGeometry();
     const modules = {
         land: generatorModule(land.src, land.knobs, 'land'),
@@ -206,8 +212,8 @@ export function createWorld(scene, { land, rock, soil, pixelAngle = 0.0008, reli
         soil: generatorModule(soil.src, soil.knobs, 'soil'),
     };
     const shared = {
-        place: [land.tile, pixelAngle, 0, 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
-        mat: [rock.size, soil.size, relief, 0],
+        place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
+        mat: [rock.size, soil.size, relief, 0], tint,
     };
     const rings = [];
     for (let k = 0; k < LEVELS; k++) {

@@ -4,7 +4,8 @@ import { app, make, setAltitude, groundAt } from "/app/main.js";
 
 test('make', () => {
     const t0 = Date.now();
-    make('grand_canyon', 'Rock051', 'Ground054');
+    const [place = 'grand_canyon', rock = 'Rock051', soil = 'Ground054'] = globalThis.scriptArgs || [];
+    make(place, rock, soil);
     console.log(`made in ${Date.now() - t0} ms: ${document.getElementById('fits').textContent}`);
     check(app.world !== null, 'world');
     check(Number.isFinite(groundAt(0, 0)), 'ground');
@@ -14,7 +15,7 @@ for (const alt of [3000, 300, 30, 2]) {
     test(`at ${alt} m`, () => {
         setAltitude(alt);
         frames(30);
-        shot(`world-${alt}m`);
+        shot(`world-${globalThis.scriptArgs?.[0] || 'grand_canyon'}-${alt}m`);
     });
 }
 

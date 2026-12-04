@@ -7,7 +7,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, daylight } from "/lib/kit/sky.js";
-import { regions } from "/lib/match/dem.js";
+import { regions, bodyOf } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
@@ -56,13 +56,37 @@ function fitOne(kind, id) {
         const region = REGIONS.find((r) => r.label === id);
         const target = prepareRegion(terrain, region);
         const r = fitLand(terrain, target);
-        return { knobs: r.values, tile: LAND_N * target.cell * 1000, from: r.from, ms: Date.now() - t0, title: region.title };
+        return { knobs: r.values, tile: LAND_N * target.cell * 1000, from: r.from, ms: Date.now() - t0, title: region.title, body: bodyOf(region) };
     }
     const sw = SWATCHES.find((s) => s.id === id);
     const target = prepareSwatch(material, loadSwatch(sw, MAT_N));
     const r = fitMaterial(material, target);
     const M = r.best.stats.M;
     return { knobs: r.values, mean: [M[2], M[4], M[6]], size: sizeOf(id), from: r.from, ms: Date.now() - t0, title: sw.title };
+}
+
+// Mars's air: thin (a 1% of Earth's Rayleigh), a scale height of 11 km, and
+// dust that scatters the red and drinks the blue, forward-scattering the blue
+// most: a butterscotch day, a blue ring about a low sun.
+const MARS_AIR = {
+    rayleigh: [5.8e-8, 1.36e-7, 3.3e-7], rayleighScaleHeight: 11000,
+    mieScattering: [2.4e-5, 1.9e-5, 1.4e-5], mieAbsorption: [2e-6, 1.2e-5, 3.2e-5], mieG: [0.62, 0.7, 0.85],
+    mieScaleHeight: 11000, ozone: [0, 0, 0], planetRadius: 3389500, groundAlbedo: [0.25, 0.14, 0.08],
+};
+
+// The ground's hue on each world (linear, luminance 1, then how far it is
+// drawn there): Earth's scans as they are, Mars's iron oxide, the Moon's grey.
+const TINT = { earth: [1, 1, 1, 0], mars: [1.9, 0.82, 0.45, 0.7], moon: [1, 1, 1, 0.85] };
+
+/** The sky over a world: Earth's air, Mars's dust, or the Moon's black. */
+function setSky(kind) {
+    sky.apply('day');
+    if (kind === 'black') {
+        scene.setAtmosphere({ enabled: false });
+        stage.style.background = '#000';
+    } else if (kind === 'mars') {
+        scene.setAtmosphere(MARS_AIR);
+    }
 }
 
 /** Fits the place, the rock and the soil, then makes the world of them. */
@@ -72,8 +96,9 @@ export function make(place, rock, soil) {
     const r = fitOne('rock', rock);
     const s = fitOne('soil', soil);
     app.fits = { land, rock: r, soil: s };
+    setSky(land.body.sky);
     app.world = createWorld(scene, {
-        pixelAngle: (FOV * Math.PI / 180) / stage.height,
+        pixelAngle: (FOV * Math.PI / 180) / stage.height, snow: land.body.name === 'earth', water: land.body.name === 'earth', tint: TINT[land.body.name],
         land: { src: terrain.src, knobs: land.knobs, tile: land.tile },
         rock: { src: material.src, knobs: r.knobs, mean: r.mean, size: r.size },
         soil: { src: material.src, knobs: s.knobs, mean: s.mean, size: s.size },

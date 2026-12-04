@@ -91,25 +91,99 @@ fn craters(p: vec2<f32>, f: f32, seed: i32) -> f32 {
     return sum;
 }
 
+// The same craters finer than the fit sees, cheaper: hashed rather than
+// noise-jittered (the lattice's cells are whole numbers).
+fn craters_hashed(p: vec2<f32>, f: f32, seed: i32) -> f32 {
+    let q: vec2<f32> = p * f;
+    let cell: vec2<f32> = floor(q);
+    var sum: f32 = 0.0;
+    for j in -1..2 {
+        for i in -1..2 {
+            let c: vec2<f32> = cell + vec2<f32>(f32(i), f32(j));
+            let jit: vec2<f32> = vec2<f32>(white2d(c, seed), white2d(c, seed + 1));
+            let u: f32 = 0.5 + 0.5 * white2d(c, seed + 2);
+            let rad: f32 = 0.06 + 0.44 * u * u * u;
+            let o: vec2<f32> = q - (c + vec2<f32>(0.5, 0.5) + 0.35 * jit);
+            let d: f32 = sqrt(dot(o, o) + 1e-6) / rad;
+            let inside: f32 = 1.0 / (1.0 + exp((d - 1.0) * 14.0));
+            sum += (rad / 0.5) * ((d * d - 1.0) * inside + 0.3 * exp(-(d - 1.0) * (d - 1.0) * 10.0));
+        }
+    }
+    return sum;
+}
+
 fn softplus(x: f32) -> f32 {
     return max(x, 0.0) + log(1.0 + exp(-abs(x)));
 }
 
+// The fitted height: what the fit sees and its gradient runs through.
 pub fn height(uv: vec2<f32>) -> f32 {
-    return height_detail(uv, 0.0);
+    return finish(fitted_land(uv));
 }
 
 // The height, with `fine` octaves finer than the fit sees (128, 256, ... to
-// the tile, a fraction fading the last in), continuing the fitted fall from
-// A4 to A5: for the close view, below the fit's resolution.
+// the tile, a fraction fading the last in): for the close view, below the
+// fit's resolution. Kept apart from height so the fit's gradient kernel does
+// not carry it.
 fn height_detail(uv: vec2<f32>, fine: f32) -> f32 {
-    // Grain: the tile turned by ANG and squeezed across it by GRAIN.
+    if fine > 0.0 {
+        return finish(fitted_land(uv) + detail(uv, fine));
+    }
+    return finish(fitted_land(uv));
+}
+
+// Grain: the tile turned by ANG and squeezed across it by GRAIN, then warped.
+fn grained(uv: vec2<f32>) -> vec2<f32> {
     let c: f32 = cos(ANG);
     let s: f32 = sin(ANG);
     let d: vec2<f32> = uv - vec2<f32>(0.5, 0.5);
     let pr: vec2<f32> = vec2<f32>((c * d.x + s * d.y) / GRAIN, (c * d.y - s * d.x) * GRAIN);
     let w: vec2<f32> = vec2<f32>(simplex2d(pr * 3.0, 41), simplex2d(pr * 3.0, 42));
-    let p: vec2<f32> = pr + WARP * w;
+    return pr + WARP * w;
+}
+
+// Finer than the fit: the rolling octaves continuing the fitted fall from A4
+// to A5; and a cratered land cratered at every size, the finest fitted
+// craters' lattice going on 2.5 times finer a step, each as deep for its
+// width, while the octaves reach that fine.
+fn detail(uv: vec2<f32>, fine: f32) -> f32 {
+    let p: vec2<f32> = grained(uv);
+    var h: f32 = 0.0;
+    // At most halving an octave: slopes no steeper the closer you look.
+    let r: f32 = clamp(A5 / max(A4, 1e-5), 0.25, 0.5);
+    var amp: f32 = A5;
+    var f: f32 = 128.0;
+    for k in 0..10 {
+        amp *= r;
+        h += clamp(fine - f32(k), 0.0, 1.0) * amp * simplex2d(p * f, 8 + k);
+        f *= 2.0;
+    }
+    if C3 > 0.003 {
+        var fc: f32 = 187.5;
+        for k in 0..11 {
+            let w: f32 = clamp(fine - log2(fc / 128.0), 0.0, 1.0);
+            if w > 0.0 {
+                h += w * C3 * (75.0 / fc) * craters_hashed(uv, fc, 120 + 3 * k);
+            }
+            fc *= 2.5;
+        }
+    }
+    return h;
+}
+
+// Terraces, then water: within each step the land rises late, a cliff then a
+// bench; the land below SEA lies flat at it.
+fn finish(h0: f32) -> f32 {
+    let t: f32 = h0 / STEP;
+    let fr: f32 = t - floor(t);
+    let stepped: f32 = (floor(t) + fr * fr * fr * fr) * STEP;
+    let h: f32 = h0 + TERR * (stepped - h0);
+    return SEA + 0.01 * softplus((h - SEA) / 0.01);
+}
+
+// The land before terraces and water, at the fit's resolution.
+fn fitted_land(uv: vec2<f32>) -> f32 {
+    let p: vec2<f32> = grained(uv);
 
     let roll: f32 = A0 * simplex2d(p * 2.0, 1) + A1 * simplex2d(p * 4.0, 2) + A2 * simplex2d(p * 8.0, 3)
         + A3 * simplex2d(p * 16.0, 4) + A4 * simplex2d(p * 32.0, 5) + A5 * simplex2d(p * 64.0, 6);
@@ -130,25 +204,7 @@ fn height_detail(uv: vec2<f32>, fine: f32) -> f32 {
     h += fade * (G0 * gullies(p, dir, 12.0, 81) + G1 * gullies(p, dir, 30.0, 83));
     // Craters, round whatever the land's grain.
     h += C0 * craters(uv, 5.0, 91) + C1 * craters(uv, 12.0, 94) + C2 * craters(uv, 30.0, 97) + C3 * craters(uv, 75.0, 101);
-    if fine > 0.0 {
-        let r: f32 = clamp(A5 / max(A4, 1e-5), 0.25, 0.7);
-        var amp: f32 = A5;
-        var f: f32 = 128.0;
-        for k in 0..10 {
-            amp *= r;
-            h += clamp(fine - f32(k), 0.0, 1.0) * amp * simplex2d(p * f, 8 + k);
-            f *= 2.0;
-        }
-    }
-
-    // Terraces: within each step the land rises late, a cliff then a bench.
-    let t: f32 = h / STEP;
-    let fr: f32 = t - floor(t);
-    let stepped: f32 = (floor(t) + fr * fr * fr * fr) * STEP;
-    h = h + TERR * (stepped - h);
-
-    // Water: the land below SEA lies flat at it.
-    return SEA + 0.01 * softplus((h - SEA) / 0.01);
+    return h;
 }
 
 // The grid: n by n cells over the tile, row 0 at the top.
