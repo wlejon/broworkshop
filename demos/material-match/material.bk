@@ -1,0 +1,397 @@
+// material.bk — a surface material as a hand-written generator whose numbers
+// are @knobs: at a point of a square swatch (0..1 a side) its height (the
+// displacement, 0..1) and its colour (Oklab: L lightness, a green-red, b
+// blue-yellow); and the statistics it is fitted on, with their adjoint.
+//
+// The statistics, per field (height, and lightness L): the values, slopes
+// over 1, 4 and 16 pixels, curvature over 1 and 4, the ratio of slopes at
+// neighbouring scales, soft-binned; for colour also a's and b's values and
+// the joint histogram of height and lightness (are the hollows darker?); for
+// height the slopes' structure tensor (which way the grain runs).
+import std::noise::*;
+import std::fuzzy;
+
+// ---- Height -----------------------------------------------------------------
+@knob const BASE: f32 = 0.5;    // the mean height
+@knob const A0: f32 = 0.08;     // rolling relief per octave: 2 waves to the swatch
+@knob const A1: f32 = 0.05;     //   4
+@knob const A2: f32 = 0.03;     //   8
+@knob const A3: f32 = 0.02;     //   16
+@knob const A4: f32 = 0.012;    //   32
+@knob const A5: f32 = 0.008;    //   64
+@knob const A6: f32 = 0.005;    //   128
+@knob const R0: f32 = 0.05;     // ridges (crests: 1 - |noise|, cubed): 6 to the swatch
+@knob const R1: f32 = 0.03;     //   20
+@knob const V0: f32 = 0.05;     // fissures cut down (the same, inverted): 8 to the swatch
+@knob const V1: f32 = 0.03;     //   24
+@knob const CR: f32 = 0.05;     // cracks: a network along the edges of irregular cells, this deep
+@knob const CW: f32 = 0.08;     //   this wide (of a cell)
+@knob const CF: f32 = 10.0;     //   this many cells to the swatch's side
+@knob const PEB: f32 = 0.05;    // pebbles: domes about scattered centres
+@knob const PF: f32 = 24.0;     //   how many to the swatch's side
+@knob const WARP: f32 = 0.0;    // how far every noise is pushed about, swatch widths
+@knob const ANG: f32 = 0.0;     // the grain: its direction, radians
+@knob const GRAIN: f32 = 1.0;   //   and its stretch: over 1, the surface runs long that way
+
+// ---- Colour (Oklab) ---------------------------------------------------------
+@knob const CL: f32 = 0.55;     // lightness at the mean height
+@knob const CA: f32 = 0.0;      // a
+@knob const CB: f32 = 0.02;     // b
+@knob const HL: f32 = 0.3;      // lightness per unit of height above the mean: lit crests, dark hollows
+@knob const FL: f32 = 0.2;      // lightness lost down the fissures, per unit of their depth
+@knob const NL: f32 = 0.03;     // mottling: lightness in fine noise
+@knob const NA: f32 = 0.005;    //   a
+@knob const NB_: f32 = 0.005;   //   b
+@knob const SL: f32 = 0.03;     // each pebble its own lightness, up to
+@knob const PT: f32 = 0.4;      // patches (lichen, moss, rust): where a noise passes PT
+@knob const PL: f32 = 0.0;      //   their lightness
+@knob const PA: f32 = 0.0;      //   a
+@knob const PB: f32 = 0.0;      //   b
+
+fn crest(n: f32) -> f32 {
+    let r: f32 = 1.0 - abs(n);
+    return r * r * r;
+}
+
+// (height, L, a, b) at a point of the swatch.
+pub fn material(uv: vec2<f32>) -> vec4<f32> {
+    let c: f32 = cos(ANG);
+    let s: f32 = sin(ANG);
+    let d: vec2<f32> = uv - vec2<f32>(0.5, 0.5);
+    let pr: vec2<f32> = vec2<f32>((c * d.x + s * d.y) / GRAIN, (c * d.y - s * d.x) * GRAIN);
+    let w: vec2<f32> = vec2<f32>(simplex2d(pr * 5.0, 41), simplex2d(pr * 5.0, 42));
+    let p: vec2<f32> = pr + WARP * w;
+
+    let roll: f32 = A0 * simplex2d(p * 2.0, 1) + A1 * simplex2d(p * 4.0, 2) + A2 * simplex2d(p * 8.0, 3)
+        + A3 * simplex2d(p * 16.0, 4) + A4 * simplex2d(p * 32.0, 5) + A5 * simplex2d(p * 64.0, 6)
+        + A6 * simplex2d(p * 128.0, 7);
+    let ridges: f32 = R0 * crest(simplex2d(p * 6.0, 11)) + R1 * crest(simplex2d(p * 20.0, 12));
+    // Fissures: valleys along noise's zero lines; cracks: along cell edges,
+    // where the nearest two feature points are as near as each other.
+    let edge: f32 = 0.5 + 0.5 * cellular_distance2d(p * CF, 71, 0, 2, 1.0);
+    let crack: f32 = CR * fuzzy::lt(edge, CW, 0.3 * CW);
+    let fis: f32 = V0 * crest(simplex2d(p * 8.0, 21)) + V1 * crest(simplex2d(p * 24.0, 22)) + crack;
+    // Pebbles: a dome about each feature point of a cellular lattice.
+    let q: vec2<f32> = p * PF;
+    let dc: f32 = cellular_distance2d(q, 31, 0, 0, 1.0) + 1.0;
+    let dome: f32 = max(1.0 - 2.2 * dc * dc, 0.0);
+    let which: f32 = cellular_value2d(q, 31, 0, 1.0);
+    let h: f32 = BASE + roll + ridges - fis + PEB * dome;
+
+    let patch: f32 = fuzzy::gt(simplex2d(p * 7.0, 51) + 0.5 * simplex2d(p * 17.0, 52), PT, 0.08);
+    let m: vec3<f32> = vec3<f32>(simplex2d(p * 48.0, 61), simplex2d(p * 48.0, 62), simplex2d(p * 48.0, 63));
+    let L: f32 = CL + HL * (h - BASE) - FL * fis + NL * m.x + SL * which * fuzzy::gt(dome, 0.0, 0.05) + PL * patch;
+    let a: f32 = CA + NA * m.y + PA * patch;
+    let b: f32 = CB + NB_ * m.z + PB * patch;
+    return vec4<f32>(h, L, a, b);
+}
+
+// The grid: n by n pixels over the swatch, row 0 at the top. Out: n*n heights,
+// then n*n L, n*n a, n*n b.
+fn at(ix: i32, iy: i32, n: i32) -> vec4<f32> {
+    return material(vec2<f32>((f32(ix) + 0.5) / f32(n), (f32(iy) + 0.5) / f32(n)));
+}
+
+@kernel @grid(1)
+pub fn render(g: grid<1>, n: i32, out: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    let v: vec4<f32> = at(i % n, i / n, n);
+    let nn: i32 = n * n;
+    out[i] = v.x;
+    out[nn + i] = v.y;
+    out[2 * nn + i] = v.z;
+    out[3 * nn + i] = v.w;
+}
+
+// ---- Features -----------------------------------------------------------------
+// X: the four planes as render writes them. Per pixel and per field (0
+// height, 1 lightness): value, slope over 1, 4, 16, curvature over 1, 4.
+// Then a, b. Distances in pixels.
+
+const NSC: i32 = 3;
+const NCV: i32 = 2;
+const FF: i32 = 6;           // features per field
+const FS: i32 = 14;          // features per pixel: 2 fields, then a, b
+const QF: i32 = 9;           // adjoint factors per field: value, x and y per slope scale, one per curvature scale
+const QS: i32 = 20;          // 2 fields, then a, b
+const TS: i32 = 1;           // the scale the structure tensor is taken at
+const MARGIN: i32 = 16;
+
+fn reach_of(k: i32) -> i32 {
+    return 1 << (2 * k);
+}
+
+fn xv(X: read_store<f32, 1>, f: i32, x: i32, y: i32, n: i32) -> f32 {
+    return X[f * n * n + clamp(y, 0, n - 1) * n + clamp(x, 0, n - 1)];
+}
+
+fn grad_k(X: read_store<f32, 1>, f: i32, x: i32, y: i32, k: i32, n: i32) -> vec2<f32> {
+    let span: f32 = 2.0 * f32(k);
+    return vec2<f32>((xv(X, f, x + k, y, n) - xv(X, f, x - k, y, n)) / span,
+                     (xv(X, f, x, y + k, n) - xv(X, f, x, y - k, n)) / span);
+}
+
+fn lap_k(X: read_store<f32, 1>, f: i32, x: i32, y: i32, k: i32, n: i32) -> f32 {
+    let e: f32 = f32(k);
+    return (xv(X, f, x + k, y, n) + xv(X, f, x - k, y, n) + xv(X, f, x, y + k, n) + xv(X, f, x, y - k, n)
+            - 4.0 * xv(X, f, x, y, n)) / (e * e);
+}
+
+fn slope_of(gr: vec2<f32>) -> f32 {
+    return sqrt(gr.x * gr.x + gr.y * gr.y + 1e-14);
+}
+
+fn counted(x: i32, y: i32, n: i32) -> bool {
+    return x >= MARGIN && y >= MARGIN && x < n - MARGIN && y < n - MARGIN;
+}
+
+@kernel @grid(1)
+pub fn features(g: grid<1>, X: read_store<f32, 1>, n: i32, out: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    for f in 0..2 {
+        let o: i32 = i * FS + f * FF;
+        out[o] = xv(X, f, x, y, n);
+        for k in 0..NSC {
+            out[o + 1 + k] = slope_of(grad_k(X, f, x, y, reach_of(k), n));
+        }
+        for k in 0..NCV {
+            out[o + 1 + NSC + k] = lap_k(X, f, x, y, reach_of(k), n);
+        }
+    }
+    out[i * FS + 12] = X[2 * n * n + i];
+    out[i * FS + 13] = X[3 * n * n + i];
+}
+
+// ---- Histograms -------------------------------------------------------------
+// P: per field f, at 9f: [v0, dv, l0, dl, c0, dc, cs, r0, dr]; at 18: [a0,
+// da, b0, db]; at 22: dL/dJxx, dL/dJxy, dL/dJyy; at 25: per plane dL/d mean,
+// dL/d mean square (each per pixel); then from PH a weight per bin.
+// Bins: per field (at FB*f) NH values, NS per slope scale by log10, NC per
+// curvature scale by asinh(c / cs), NR per pair of slope scales by log10 of
+// their ratio; then NH for a, NH for b; then NJ x NJ for height and
+// lightness together; then the tensor Jxx, Jxy, Jyy; then each plane's mean
+// and mean square (their gradient never vanishes, where a bin's does far
+// from it: they bring a colour back into the bins from anywhere).
+
+const NH: i32 = 24;
+const NS: i32 = 14;
+const NC: i32 = 16;
+const NR: i32 = 16;
+const NRT: i32 = 2;
+const NJ: i32 = 8;
+const FB: i32 = 130;         // bins per field: NH + NSC*NS + NCV*NC + NRT*NR
+const OAB: i32 = 260;        // a's first bin
+const OJ: i32 = 308;         // the joint histogram's first bin
+const NB: i32 = 372;         // OJ + NJ*NJ
+const PH: i32 = 40;          // header; at 25: dL/d mean and dL/d mean square of each plane (8)
+const LOG10E: f32 = 0.4342945;
+
+fn log_slope(s: f32) -> f32 {
+    return log(max(s, 1e-7)) * LOG10E;
+}
+
+fn asinh_f(x: f32) -> f32 {
+    return sign(x) * log(abs(x) + sqrt(x * x + 1.0));
+}
+
+fn bin_into(v: f32, lo0: f32, width: f32, off: i32, n: i32, w: f32, out: rw_store<f32, 1>) {
+    let vb: i32 = i32(floor((v - lo0) / width));
+    for b in max(vb - 5, 0)..min(vb + 6, n) {
+        let lo: f32 = lo0 + f32(b) * width;
+        out.atomic_add(off + b, w * fuzzy::between(v, lo, lo + width, 0.5 * width));
+    }
+}
+
+fn soft(v: f32, lo: f32, width: f32) -> f32 {
+    return fuzzy::between(v, lo, lo + width, 0.5 * width);
+}
+
+@kernel @grid(1)
+pub fn histogram(g: grid<1>, X: read_store<f32, 1>, F: read_store<f32, 1>, P: read_store<f32, 1>, n: i32, inv_area: f32, out: rw_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    if !counted(x, y, n) {
+        return;
+    }
+    let w: f32 = inv_area;
+    for f in 0..2 {
+        let o: i32 = i * FS + f * FF;
+        let p: i32 = 9 * f;
+        let ob: i32 = FB * f;
+        bin_into(F[o], P[p], P[p + 1], ob, NH, w, out);
+        for k in 0..NSC {
+            bin_into(log_slope(F[o + 1 + k]), P[p + 2], P[p + 3], ob + NH + k * NS, NS, w, out);
+        }
+        for k in 0..NCV {
+            bin_into(asinh_f(F[o + 1 + NSC + k] / P[p + 6]), P[p + 4], P[p + 5], ob + NH + NSC * NS + k * NC, NC, w, out);
+        }
+        for k in 0..NRT {
+            bin_into(log_slope(F[o + 1 + k]) - log_slope(F[o + 2 + k]), P[p + 7], P[p + 8], ob + NH + NSC * NS + NCV * NC + k * NR, NR, w, out);
+        }
+    }
+    bin_into(F[i * FS + 12], P[18], P[19], OAB, NH, w, out);
+    bin_into(F[i * FS + 13], P[20], P[21], OAB + NH, NH, w, out);
+    // Height and lightness together, on bins three times as wide.
+    let hv: f32 = F[i * FS];
+    let lv: f32 = F[i * FS + FF];
+    let jh: f32 = 3.0 * P[1];
+    let jl: f32 = 3.0 * P[10];
+    let bh: i32 = i32(floor((hv - P[0]) / jh));
+    let bl: i32 = i32(floor((lv - P[9]) / jl));
+    for u in max(bh - 3, 0)..min(bh + 4, NJ) {
+        let mu: f32 = soft(hv, P[0] + f32(u) * jh, jh);
+        for v in max(bl - 3, 0)..min(bl + 4, NJ) {
+            out.atomic_add(OJ + u * NJ + v, w * mu * soft(lv, P[9] + f32(v) * jl, jl));
+        }
+    }
+    let gr: vec2<f32> = grad_k(X, 0, x, y, reach_of(TS), n);
+    out.atomic_add(NB, w * gr.x * gr.x);
+    out.atomic_add(NB + 1, w * gr.x * gr.y);
+    out.atomic_add(NB + 2, w * gr.y * gr.y);
+    for c in 0..4 {
+        let v: f32 = X[c * n * n + i];
+        out.atomic_add(NB + 3 + 2 * c, w * v);
+        out.atomic_add(NB + 4 + 2 * c, w * v * v);
+    }
+}
+
+// ---- The adjoint ---------------------------------------------------------------
+
+fn d_soft(x: f32, lo: f32, width: f32) -> f32 {
+    let hw: f32 = 0.5 * width;
+    let a: f32 = fuzzy::sigmoid((x - lo) / hw);
+    let b: f32 = fuzzy::sigmoid((lo + width - x) / hw);
+    return (a * (1.0 - a) * b - a * b * (1.0 - b)) / hw;
+}
+
+fn d_bins(v: f32, lo0: f32, width: f32, off: i32, n: i32, P: read_store<f32, 1>) -> f32 {
+    let vb: i32 = i32(floor((v - lo0) / width));
+    var s: f32 = 0.0;
+    for b in max(vb - 5, 0)..min(vb + 6, n) {
+        s += P[PH + off + b] * d_soft(v, lo0 + f32(b) * width, width);
+    }
+    return s;
+}
+
+// Per pixel and field: dL/d value (its own bins, and the joint histogram's),
+// the slope stencils' factors, dL/d curvature (already over step²); then
+// dL/da, dL/db.
+@kernel @grid(1)
+pub fn adjoint_local(g: grid<1>, X: read_store<f32, 1>, F: read_store<f32, 1>, P: read_store<f32, 1>,
+                     n: i32, Q: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    if !counted(x, y, n) {
+        for c in 0..QS {
+            Q[i * QS + c] = 0.0;
+        }
+        return;
+    }
+    // The joint histogram's slope in height and in lightness.
+    let hv: f32 = F[i * FS];
+    let lv: f32 = F[i * FS + FF];
+    let jh: f32 = 3.0 * P[1];
+    let jl: f32 = 3.0 * P[10];
+    let bh: i32 = i32(floor((hv - P[0]) / jh));
+    let bl: i32 = i32(floor((lv - P[9]) / jl));
+    var djh: f32 = 0.0;
+    var djl: f32 = 0.0;
+    for u in max(bh - 3, 0)..min(bh + 4, NJ) {
+        let lo_h: f32 = P[0] + f32(u) * jh;
+        let mu: f32 = soft(hv, lo_h, jh);
+        let dmu: f32 = d_soft(hv, lo_h, jh);
+        for v in max(bl - 3, 0)..min(bl + 4, NJ) {
+            let lo_l: f32 = P[9] + f32(v) * jl;
+            let gw: f32 = P[PH + OJ + u * NJ + v];
+            djh += gw * dmu * soft(lv, lo_l, jl);
+            djl += gw * mu * d_soft(lv, lo_l, jl);
+        }
+    }
+    for f in 0..2 {
+        let o: i32 = i * FS + f * FF;
+        let p: i32 = 9 * f;
+        let ob: i32 = FB * f;
+        let q0: i32 = i * QS + f * QF;
+        Q[q0] = d_bins(F[o], P[p], P[p + 1], ob, NH, P) + ((f == 0) ? djh : djl)
+              + P[25 + 2 * f] + 2.0 * P[26 + 2 * f] * F[o];
+        var dratio: array<f32, 3> = array<f32, 3>(0.0, 0.0, 0.0);
+        for k in 0..NRT {
+            let r: f32 = log_slope(F[o + 1 + k]) - log_slope(F[o + 2 + k]);
+            let d: f32 = d_bins(r, P[p + 7], P[p + 8], ob + NH + NSC * NS + NCV * NC + k * NR, NR, P);
+            dratio[k] += d;
+            dratio[k + 1] -= d;
+        }
+        for k in 0..NSC {
+            let reach: i32 = reach_of(k);
+            let gr: vec2<f32> = grad_k(X, f, x, y, reach, n);
+            let s: f32 = slope_of(gr);
+            let dlds: f32 = (d_bins(log_slope(s), P[p + 2], P[p + 3], ob + NH + k * NS, NS, P) + dratio[k]) * LOG10E / s;
+            var dgx: f32 = dlds * gr.x / s;
+            var dgy: f32 = dlds * gr.y / s;
+            if f == 0 && k == TS {
+                dgx += 2.0 * P[22] * gr.x + P[23] * gr.y;
+                dgy += 2.0 * P[24] * gr.y + P[23] * gr.x;
+            }
+            let span: f32 = 2.0 * f32(reach);
+            Q[q0 + 1 + k * 2] = dgx / span;
+            Q[q0 + 2 + k * 2] = dgy / span;
+        }
+        for k in 0..NCV {
+            let c: f32 = F[o + 1 + NSC + k] / P[p + 6];
+            let dv: f32 = 1.0 / (sqrt(c * c + 1.0) * P[p + 6]);
+            let e: f32 = f32(reach_of(k));
+            Q[q0 + 1 + 2 * NSC + k] = d_bins(asinh_f(c), P[p + 4], P[p + 5], ob + NH + NSC * NS + k * NC, NC, P) * dv / (e * e);
+        }
+    }
+    let av: f32 = F[i * FS + 12];
+    let bv: f32 = F[i * FS + 13];
+    Q[i * QS + 18] = d_bins(av, P[18], P[19], OAB, NH, P) + P[29] + 2.0 * P[30] * av;
+    Q[i * QS + 19] = d_bins(bv, P[20], P[21], OAB + NH, NH, P) + P[31] + 2.0 * P[32] * bv;
+}
+
+fn q(Q: read_store<f32, 1>, x: i32, y: i32, c: i32, n: i32) -> f32 {
+    if x < 0 || y < 0 || x >= n || y >= n {
+        return 0.0;
+    }
+    return Q[(y * n + x) * QS + c];
+}
+
+// dL / d each plane's value at each pixel (A: four planes, as X). Counted
+// pixels lie MARGIN in from the edge, so no stencil that reaches here was clamped.
+@kernel @grid(1)
+pub fn adjoint(g: grid<1>, Q: read_store<f32, 1>, n: i32, A: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    let nn: i32 = n * n;
+    for f in 0..2 {
+        let b: i32 = f * QF;
+        var a: f32 = Q[i * QS + b];
+        for k in 0..NSC {
+            let r: i32 = reach_of(k);
+            let cx: i32 = b + 1 + k * 2;
+            a += q(Q, x - r, y, cx, n) - q(Q, x + r, y, cx, n);
+            a += q(Q, x, y - r, cx + 1, n) - q(Q, x, y + r, cx + 1, n);
+        }
+        for k in 0..NCV {
+            let r: i32 = reach_of(k);
+            let cc: i32 = b + 1 + 2 * NSC + k;
+            a += q(Q, x - r, y, cc, n) + q(Q, x + r, y, cc, n) + q(Q, x, y - r, cc, n) + q(Q, x, y + r, cc, n) - 4.0 * Q[i * QS + cc];
+        }
+        A[f * nn + i] = a;
+    }
+    A[2 * nn + i] = Q[i * QS + 18];
+    A[3 * nn + i] = Q[i * QS + 19];
+}
+
+// The knobs' gradient: summed over the pixels, each plane's adjoint times its value.
+pub fn cell_loss(g: grid<1>, A: read_store<f32, 1>, n: i32) -> f32 {
+    let i: i32 = g.x();
+    let nn: i32 = n * n;
+    let v: vec4<f32> = at(i % n, i / n, n);
+    return A[i] * v.x + A[nn + i] * v.y + A[2 * nn + i] * v.z + A[3 * nn + i] * v.w;
+}

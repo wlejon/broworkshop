@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Material Match</title>
+    <link rel="stylesheet" href="/lib/kit/kit.css">
+    <style>
+        .k-side { width: 330px; }
+        .main { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+        .maps { display: flex; gap: 8px; padding: 8px 10px 0; height: 270px; flex: none; }
+        .maps canvas { flex: 1; min-width: 0; height: 100%; display: block; }
+        #stage { flex: 1; width: 100%; min-height: 0; display: block; }
+        .stagecap { display: flex; justify-content: space-around; font-size: 12px; color: #9aa7b4; padding: 4px 0 2px; }
+        #stats { width: 100%; height: 760px; display: block; }
+        #plot { width: 100%; height: 60px; display: block; }
+        table.t { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12px; }
+        table.t td, table.t th { padding: 1px 5px; text-align: right; border-bottom: 1px solid var(--k-border); }
+        table.t td:first-child, table.t th:first-child { text-align: left; }
+        table.t .up { color: #7ddc8a; }
+        table.t tr.sec td { color: #6b7785; padding-top: 6px; }
+        .note { font-size: 12px; color: #9aa7b4; line-height: 1.4; margin: 6px 0 0; }
+    </style>
+</head>
+<body class="k-app">
+    <header class="k-header">
+        <h1>Material Match</h1>
+        <span class="k-sub">a hand-written material (material.bk: a height and an Oklab colour) whose 30 numbers are fitted, by their gradients on the GPU, until it is made like a photoscanned one</span>
+    </header>
+
+    <div class="k-toolbar">
+        <span class="dim">material</span>
+        <select id="swatch"></select>
+        <button id="calibrate" class="primary">Calibrate</button>
+        <button id="reset">As written</button>
+        <span class="k-spacer"></span>
+        <span class="dim" id="grid-note"></span>
+    </div>
+
+    <div class="k-body">
+        <aside class="k-side">
+            <div class="k-panel">
+                <h2>Statistics</h2>
+                <canvas id="stats"></canvas>
+                <p class="note">grey: the photoscan; line: the generator. Over the swatch less a 16-pixel margin.</p>
+            </div>
+            <div class="k-panel">
+                <h2>Fit</h2>
+                <canvas id="plot"></canvas>
+                <p class="note" id="fit-note">press Calibrate</p>
+            </div>
+            <div class="k-panel">
+                <h2>material.bk's knobs</h2>
+                <table class="t" id="knobs"></table>
+            </div>
+        </aside>
+        <main class="k-main">
+            <div class="main">
+                <div class="maps">
+                    <canvas id="real"></canvas>
+                    <canvas id="gen"></canvas>
+                </div>
+                <div class="stagecap"><span id="cap-real">photoscan</span><span id="cap-gen">generated</span></div>
+                <canvas id="stage"></canvas>
+            </div>
+        </main>
+    </div>
+
+    <footer class="k-statusbar">
+        <span id="status">starting…</span>
+        <span class="k-spacer"></span>
+        <span class="dim">the generator is not asked to copy the photo, only to be made of the same stuff; in 3D the generated slab at twice the resolution it was fitted at</span>
+    </footer>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>
