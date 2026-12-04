@@ -73,6 +73,7 @@
         { "dir": "demos/instanced-crowd" },
         { "dir": "demos/kokoro-lab" },
         { "dir": "demos/krea2-lab" },
+        { "dir": "demos/landform-match" },
         { "dir": "demos/lighting-demo" },
         { "dir": "demos/listen-lab" },
         { "dir": "demos/lm-playground" },

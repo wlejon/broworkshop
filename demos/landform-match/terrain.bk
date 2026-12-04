@@ -1,0 +1,290 @@
+// terrain.bk — a landscape's heights, km, at a point of a square tile (0..1
+// on each side, some 100 km across), as a hand-written generator whose
+// numbers are @knobs; and the statistics it is fitted on (heights, slopes over
+// 1, 4 and 16 cells, signed curvature over 1 and 4, soft-binned; and the
+// slopes' structure tensor, which way the land runs), with their adjoint: how
+// the loss moves with each cell's height.
+import std::noise::*;
+import std::fuzzy;
+
+@knob const BASE: f32 = 1.0;    // the land's mean level, km
+@knob const A0: f32 = 0.4;      // rolling relief, km, per octave: 2 waves to the tile
+@knob const A1: f32 = 0.2;      //   4
+@knob const A2: f32 = 0.1;      //   8
+@knob const A3: f32 = 0.05;     //   16
+@knob const A4: f32 = 0.025;    //   32
+@knob const A5: f32 = 0.0125;   //   64
+@knob const R0: f32 = 0.3;      // ridges (crests: 1 - |noise|, cubed), km: 3 to the tile
+@knob const R1: f32 = 0.15;     //   6
+@knob const R2: f32 = 0.08;     //   12
+@knob const V0: f32 = 0.1;      // valleys cut down (the same, inverted), km: 4 to the tile
+@knob const V1: f32 = 0.05;     //   10
+@knob const PEAK: f32 = 0.2;    // cones about scattered centres, km at their summits
+@knob const STEP: f32 = 0.15;   // terraces: the height of a step, km
+@knob const TERR: f32 = 0.0;    //   how far the land is pulled onto its steps, 0..1
+@knob const SEA: f32 = 0.0;     // water: no land below this, km
+@knob const WARP: f32 = 0.05;   // how far every noise is pushed about, tile widths
+@knob const ANG: f32 = 0.3;     // the grain of the land: its direction, radians
+@knob const GRAIN: f32 = 1.0;   //   and its stretch: over 1, ridges and valleys run long that way
+fn crest(n: f32) -> f32 {
+    let r: f32 = 1.0 - abs(n);
+    return r * r * r;
+}
+
+fn softplus(x: f32) -> f32 {
+    return max(x, 0.0) + log(1.0 + exp(-abs(x)));
+}
+
+pub fn height(uv: vec2<f32>) -> f32 {
+    // Grain: the tile turned by ANG and squeezed across it by GRAIN.
+    let c: f32 = cos(ANG);
+    let s: f32 = sin(ANG);
+    let d: vec2<f32> = uv - vec2<f32>(0.5, 0.5);
+    let pr: vec2<f32> = vec2<f32>((c * d.x + s * d.y) / GRAIN, (c * d.y - s * d.x) * GRAIN);
+    let w: vec2<f32> = vec2<f32>(simplex2d(pr * 3.0, 41), simplex2d(pr * 3.0, 42));
+    let p: vec2<f32> = pr + WARP * w;
+
+    let roll: f32 = A0 * simplex2d(p * 2.0, 1) + A1 * simplex2d(p * 4.0, 2) + A2 * simplex2d(p * 8.0, 3)
+        + A3 * simplex2d(p * 16.0, 4) + A4 * simplex2d(p * 32.0, 5) + A5 * simplex2d(p * 64.0, 6);
+    let ridges: f32 = R0 * crest(simplex2d(p * 3.0, 11)) + R1 * crest(simplex2d(p * 6.0, 12)) + R2 * crest(simplex2d(p * 12.0, 13));
+    let valleys: f32 = V0 * crest(simplex2d(p * 4.0, 21)) + V1 * crest(simplex2d(p * 10.0, 22));
+    // Cones: each feature point of a cellular lattice, 5 to the tile, a peak
+    // falling away with distance.
+    let dc: f32 = cellular_distance2d(p * 5.0, 31, 0, 0, 1.0) + 1.0;
+    let peaks: f32 = PEAK * exp(-3.0 * dc);
+    var h: f32 = BASE + roll + ridges - valleys + peaks;
+
+    // Terraces: within each step the land rises late, a cliff then a bench.
+    let t: f32 = h / STEP;
+    let fr: f32 = t - floor(t);
+    let stepped: f32 = (floor(t) + fr * fr * fr * fr) * STEP;
+    h = h + TERR * (stepped - h);
+
+    // Water: the land below SEA lies flat at it.
+    return SEA + 0.01 * softplus((h - SEA) / 0.01);
+}
+
+// The grid: n by n cells over the tile, row 0 at the top.
+fn at(ix: i32, iy: i32, n: i32) -> f32 {
+    return height(vec2<f32>((f32(ix) + 0.5) / f32(n), (f32(iy) + 0.5) / f32(n)));
+}
+
+@kernel @grid(1)
+pub fn heights(g: grid<1>, n: i32, out: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    out[i] = at(i % n, i / n, n);
+}
+
+// ---- Features -----------------------------------------------------------------
+// Per cell: height; slope over 1, 4 and 16 cells either way; signed curvature
+// (the Laplacian, per km) over 1 and 4 cells. `cell` is a cell's width, km.
+
+const NSC: i32 = 3;
+const NCV: i32 = 2;
+const FS: i32 = 6;
+const QS: i32 = 9;
+const TS: i32 = 1;           // the scale index the structure tensor is taken at (4 cells)
+
+fn reach_of(k: i32) -> i32 {
+    return 1 << (2 * k);
+}
+
+fn hx(H: read_store<f32, 1>, x: i32, y: i32, n: i32) -> f32 {
+    return H[clamp(y, 0, n - 1) * n + clamp(x, 0, n - 1)];
+}
+
+fn grad_k(H: read_store<f32, 1>, x: i32, y: i32, k: i32, n: i32, cell: f32) -> vec2<f32> {
+    let span: f32 = 2.0 * f32(k) * cell;
+    return vec2<f32>((hx(H, x + k, y, n) - hx(H, x - k, y, n)) / span,
+                     (hx(H, x, y + k, n) - hx(H, x, y - k, n)) / span);
+}
+
+fn lap_k(H: read_store<f32, 1>, x: i32, y: i32, k: i32, n: i32, cell: f32) -> f32 {
+    let e: f32 = f32(k) * cell;
+    let h: f32 = hx(H, x, y, n);
+    return (hx(H, x + k, y, n) + hx(H, x - k, y, n) + hx(H, x, y + k, n) + hx(H, x, y - k, n) - 4.0 * h) / (e * e);
+}
+
+fn slope_of(gr: vec2<f32>) -> f32 {
+    return sqrt(gr.x * gr.x + gr.y * gr.y + 1e-12);
+}
+
+// The cells the statistics count: all but a margin as wide as the widest stencil.
+fn counted(x: i32, y: i32, n: i32) -> bool {
+    return x >= 16 && y >= 16 && x < n - 16 && y < n - 16;
+}
+
+@kernel @grid(1)
+pub fn features(g: grid<1>, H: read_store<f32, 1>, n: i32, cell: f32, out: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    out[i * FS] = H[i];
+    for k in 0..NSC {
+        out[i * FS + 1 + k] = slope_of(grad_k(H, x, y, reach_of(k), n, cell));
+    }
+    for k in 0..NCV {
+        out[i * FS + 1 + NSC + k] = lap_k(H, x, y, reach_of(k), n, cell);
+    }
+}
+
+// ---- Histograms -------------------------------------------------------------
+// P: [h0, dh, l0, dl, c0, dc, cs, r0, dL/dJxx, dL/dJxy, dL/dJyy, dr, then a
+// weight per bin]. Bins as in dem-match: NH heights, NS per slope scale by
+// log10, NC per curvature scale by asinh(c / cs); then NR per pair of
+// neighbouring slope scales, by log10 of their ratio (s1 / s4, s4 / s16):
+// natural slopes hold about the same over 1 cell as over 4, where steps (a
+// bench, a cliff) do not; then Jxx, Jxy, Jyy, the mean outer product of the
+// gradient over 4 cells.
+
+const NH: i32 = 24;
+const NS: i32 = 14;
+const NC: i32 = 16;
+const NR: i32 = 16;
+const NRT: i32 = 2;          // ratios
+const OR: i32 = 98;          // the ratios' first bin: NH + NSC*NS + NCV*NC
+const NB: i32 = 130;         // OR + NRT*NR
+const PH: i32 = 12;
+const LOG10E: f32 = 0.4342945;
+
+fn log_slope(s: f32) -> f32 {
+    return log(max(s, 1e-6)) * LOG10E;
+}
+
+fn asinh_f(x: f32) -> f32 {
+    return sign(x) * log(abs(x) + sqrt(x * x + 1.0));
+}
+
+fn bin_into(v: f32, lo0: f32, width: f32, off: i32, n: i32, w: f32, out: rw_store<f32, 1>) {
+    let vb: i32 = i32(floor((v - lo0) / width));
+    for b in max(vb - 5, 0)..min(vb + 6, n) {
+        let lo: f32 = lo0 + f32(b) * width;
+        out.atomic_add(off + b, w * fuzzy::between(v, lo, lo + width, 0.5 * width));
+    }
+}
+
+@kernel @grid(1)
+pub fn histogram(g: grid<1>, H: read_store<f32, 1>, F: read_store<f32, 1>, P: read_store<f32, 1>, n: i32, cell: f32, inv_area: f32, out: rw_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    if !counted(x, y, n) {
+        return;
+    }
+    let w: f32 = inv_area;
+    bin_into(F[i * FS], P[0], P[1], 0, NH, w, out);
+    for k in 0..NSC {
+        bin_into(log_slope(F[i * FS + 1 + k]), P[2], P[3], NH + k * NS, NS, w, out);
+    }
+    for k in 0..NCV {
+        bin_into(asinh_f(F[i * FS + 1 + NSC + k] / P[6]), P[4], P[5], NH + NSC * NS + k * NC, NC, w, out);
+    }
+    for k in 0..NRT {
+        bin_into(log_slope(F[i * FS + 1 + k]) - log_slope(F[i * FS + 2 + k]), P[7], P[11], OR + k * NR, NR, w, out);
+    }
+    let gr: vec2<f32> = grad_k(H, x, y, reach_of(TS), n, cell);
+    out.atomic_add(NB, w * gr.x * gr.x);
+    out.atomic_add(NB + 1, w * gr.x * gr.y);
+    out.atomic_add(NB + 2, w * gr.y * gr.y);
+}
+
+// ---- The adjoint ---------------------------------------------------------------
+
+fn d_between(x: f32, lo: f32, hi: f32, w: f32) -> f32 {
+    let a: f32 = fuzzy::sigmoid((x - lo) / w);
+    let b: f32 = fuzzy::sigmoid((hi - x) / w);
+    return (a * (1.0 - a) * b - a * b * (1.0 - b)) / w;
+}
+
+fn d_bins(v: f32, lo0: f32, width: f32, off: i32, n: i32, P: read_store<f32, 1>) -> f32 {
+    let vb: i32 = i32(floor((v - lo0) / width));
+    var s: f32 = 0.0;
+    for b in max(vb - 5, 0)..min(vb + 6, n) {
+        let lo: f32 = lo0 + f32(b) * width;
+        s += P[PH + off + b] * d_between(v, lo, lo + width, 0.5 * width);
+    }
+    return s;
+}
+
+// Per cell: dL/dh through its own height; per slope scale the factors its
+// neighbours' heights enter with; per curvature scale dL/d curvature.
+@kernel @grid(1)
+pub fn adjoint_local(g: grid<1>, H: read_store<f32, 1>, F: read_store<f32, 1>, P: read_store<f32, 1>,
+                     n: i32, cell: f32, Q: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    if !counted(x, y, n) {
+        for c in 0..QS {
+            Q[i * QS + c] = 0.0;
+        }
+        return;
+    }
+    Q[i * QS] = d_bins(F[i * FS], P[0], P[1], 0, NH, P);
+    // dL / d log10 s per scale through the ratios: + for the ratio's top, - for its bottom.
+    var dratio: array<f32, 3> = array<f32, 3>(0.0, 0.0, 0.0);
+    for k in 0..NRT {
+        let r: f32 = log_slope(F[i * FS + 1 + k]) - log_slope(F[i * FS + 2 + k]);
+        let d: f32 = d_bins(r, P[7], P[11], OR + k * NR, NR, P);
+        dratio[k] += d;
+        dratio[k + 1] -= d;
+    }
+    for k in 0..NSC {
+        let reach: i32 = reach_of(k);
+        let gr: vec2<f32> = grad_k(H, x, y, reach, n, cell);
+        let s: f32 = slope_of(gr);
+        let dlds: f32 = (d_bins(log_slope(s), P[2], P[3], NH + k * NS, NS, P) + dratio[k]) * LOG10E / s;
+        var dgx: f32 = dlds * gr.x / s;
+        var dgy: f32 = dlds * gr.y / s;
+        if k == TS {
+            dgx += 2.0 * P[8] * gr.x + P[9] * gr.y;
+            dgy += 2.0 * P[10] * gr.y + P[9] * gr.x;
+        }
+        let span: f32 = 2.0 * f32(reach) * cell;
+        Q[i * QS + 1 + k * 2] = dgx / span;
+        Q[i * QS + 2 + k * 2] = dgy / span;
+    }
+    for k in 0..NCV {
+        let c: f32 = F[i * FS + 1 + NSC + k] / P[6];
+        let dv: f32 = 1.0 / (sqrt(c * c + 1.0) * P[6]);
+        let e: f32 = f32(reach_of(k)) * cell;
+        Q[i * QS + 1 + 2 * NSC + k] = d_bins(asinh_f(c), P[4], P[5], NH + NSC * NS + k * NC, NC, P) * dv / (e * e);
+    }
+}
+
+// Q at a cell; stencils clamp at the edges, so a clamped neighbour is the
+// edge cell itself: q sums every cell whose clamped stencil lands here.
+fn q(Q: read_store<f32, 1>, x: i32, y: i32, c: i32, n: i32) -> f32 {
+    if x < 0 || y < 0 || x >= n || y >= n {
+        return 0.0;
+    }
+    return Q[(y * n + x) * QS + c];
+}
+
+// dL/dh for every cell. Counted cells lie 16 in from the edge, so no stencil
+// that reaches here was clamped.
+@kernel @grid(1)
+pub fn adjoint(g: grid<1>, Q: read_store<f32, 1>, n: i32, A: write_store<f32, 1>) {
+    let i: i32 = g.x();
+    let x: i32 = i % n;
+    let y: i32 = i / n;
+    var a: f32 = Q[i * QS];
+    for k in 0..NSC {
+        let r: i32 = reach_of(k);
+        let cx: i32 = 1 + k * 2;
+        a += q(Q, x - r, y, cx, n) - q(Q, x + r, y, cx, n);
+        a += q(Q, x, y - r, cx + 1, n) - q(Q, x, y + r, cx + 1, n);
+    }
+    for k in 0..NCV {
+        let r: i32 = reach_of(k);
+        let cc: i32 = 1 + 2 * NSC + k;
+        a += q(Q, x - r, y, cc, n) + q(Q, x + r, y, cc, n) + q(Q, x, y - r, cc, n) + q(Q, x, y + r, cc, n) - 4.0 * Q[i * QS + cc];
+    }
+    A[i] = a;
+}
+
+// The knobs' gradient: summed over the cells, each cell's adjoint times its height.
+pub fn cell_loss(g: grid<1>, A: read_store<f32, 1>, n: i32) -> f32 {
+    let i: i32 = g.x();
+    return A[i] * at(i % n, i / n, n);
+}
