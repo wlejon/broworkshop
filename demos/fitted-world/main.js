@@ -11,6 +11,7 @@ import { regions, bodyOf, placeAt, bodyMap, loadRegion } from "/lib/match/dem.js
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
+import { fitStore, sourceHash } from "/lib/match/store.js";
 import { createWorld } from "/app/world.js";
 
 boot();
@@ -66,11 +67,16 @@ export function groundAt(x, z) {
     return h;
 }
 
-// Each fit once: a rock, a soil or a place picked again is the fit it was.
+// Each fit once, ever: a rock, a soil or a place picked again is the fit it
+// was, this run or a past one (lib/match/store.js, keyed on the generator's
+// source).
+const store = fitStore();
+const SRC = { land: sourceHash(terrain.src), mat: sourceHash(material.src) };
 const fitCache = {};
 function fitOne(kind, id) {
-    const key = `${kind === 'land' ? 'land' : 'mat'}:${id}`;
-    return fitCache[key] || (fitCache[key] = fitFresh(kind, id));
+    const k = kind === 'land' ? 'land' : 'mat';
+    const key = `${k}:${SRC[k]}:${id}`;
+    return fitCache[key] || (fitCache[key] = store.or(key, () => fitFresh(kind, id)));
 }
 
 function fitFresh(kind, id) {
@@ -134,8 +140,8 @@ export function make(place, rock, soil) {
         rock: { src: material.src, knobs: r.knobs, mean: r.mean, size: r.size },
         soil: { src: material.src, knobs: s.knobs, mean: s.mean, size: s.size },
     });
-    $('fits').textContent = `${land.title}: land fitted in ${(land.ms / 1000).toFixed(1)} s (from ${land.from}); `
-        + `${r.title} as rock in ${(r.ms / 1000).toFixed(1)} s (from ${r.from}); ${s.title} as soil in ${(s.ms / 1000).toFixed(1)} s (from ${s.from})`;
+    const took = (f) => `${(f.ms / 1000).toFixed(1)} s (from ${f.from}${f.stored ? ', kept' : ''})`;
+    $('fits').textContent = `${land.title}: land fitted in ${took(land)}; ${r.title} as rock in ${took(r)}; ${s.title} as soil in ${took(s)}`;
     status(`${land.title} with ${r.title.toLowerCase()} and ${s.title.toLowerCase()}: three fits, drawn by the GPU from their sources alone`);
     look(0);
 }
