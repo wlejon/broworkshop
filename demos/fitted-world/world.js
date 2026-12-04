@@ -27,7 +27,7 @@
 import { generatorModule } from "/lib/match/modules.js";
 import { FINE_BK } from "/app/fine.js";
 
-export const LEVELS = 17, M = 64, CELL0 = 0.25;
+export const LEVELS = 19, M = 64, CELL0 = 0.25;
 
 // `name(u, n)`: texture `tex`'s .xy at u (0 to 1 across its n.x by n.y
 // texels), Catmull-Rom over its texels read nearest.
@@ -59,9 +59,9 @@ ${mode === 'map' ? 'import custom;' : ''}
 import rock;
 import soil;
 import cover;
-struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fq: vec4<f32>, fo: vec4<f32>, fnx: vec4<f32>, fny: vec4<f32>, colour: vec4<f32>, clouds: vec4<f32> }
+struct Params { lvl: vec4<f32>, place: vec4<f32>, rock_m: vec4<f32>, soil_m: vec4<f32>, mat: vec4<f32>, tint: vec4<f32>, eye: vec4<f32>, grid: vec4<f32>, cover_m: vec4<f32>, veg: vec4<f32>, fq: vec4<f32>, fo: vec4<f32>, fnx: vec4<f32>, fny: vec4<f32>, colour: vec4<f32>, clouds: vec4<f32>, outer: vec4<f32> }
 @binding(4, 0) var params: uniform<Params>;
-${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;\n@binding(4, 5) var realclouds: texture2d<vec4<f32>>;' : ''}
+${mode === 'map' ? '@binding(4, 1) var realmap: texture2d<vec4<f32>>;\n@binding(4, 3) var realcolour: texture2d<vec4<f32>>;\n@binding(4, 4) var realcolour2: texture2d<vec4<f32>>;\n@binding(4, 5) var realclouds: texture2d<vec4<f32>>;\n@binding(4, 6) var outermap: texture2d<vec4<f32>>;\n@binding(4, 7) var outercolour: texture2d<vec4<f32>>;\n@binding(4, 8) var outerclouds: texture2d<vec4<f32>>;' : ''}
 // lvl: the ring's centre x, z (m), its cell (m), M; place: the tile's width
 // (m) the land was fitted on, a pixel's angle (rad), whether it has snow and
 // water (1 or 0: the Moon and Mars have neither); rock_m, soil_m: each
@@ -85,6 +85,47 @@ fn cr(t: f32) -> vec4<f32> {
 }
 
 ${catmullRom('map_at', 'realmap')}
+${catmullRom('outer_at', 'outermap')}
+
+// The outer map (outer: its north-west corner, side, texels; side 0 with
+// none): the same land, colour and clouds coarser and wider, to the horizon
+// from orbit. The map's weight at a point: 1 within it, falling to 0 over
+// its last 8 texels (1 everywhere with no outer map, the map's edge held).
+fn inner_w(xz: vec2<f32>) -> f32 {
+    if params.outer.z <= 0.0 { return 1.0; }
+    let uv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
+    let e: f32 = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * params.grid.w;
+    return clamp(e / 8.0, 0.0, 1.0);
+}
+
+fn map_any(xz: vec2<f32>) -> vec2<f32> {
+    let w: f32 = inner_w(xz);
+    var m: vec2<f32> = vec2<f32>(0.0, 0.0);
+    if w > 0.0 { m = map_at((xz - params.grid.xy) / params.grid.z, params.grid.ww); }
+    if w < 1.0 { m = mix(outer_at((xz - params.outer.xy) / params.outer.z, params.outer.ww), m, w); }
+    return m;
+}
+
+// The real colour (Oklab) and the lights at night (.w) at a ground point.
+fn colour_any(xz: vec2<f32>) -> vec4<f32> {
+    let w: f32 = inner_w(xz);
+    var c: vec4<f32> = vec4<f32>(0.0);
+    if w > 0.0 {
+        let cuv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
+        c = mix(realcolour.sample_lod(custom::linear, cuv, 0.0), realcolour2.sample_lod(custom::linear, cuv, 0.0), params.colour.y);
+    }
+    if w < 1.0 { c = mix(outercolour.sample_lod(custom::linear, (xz - params.outer.xy) / params.outer.z, 0.0), c, w); }
+    return c;
+}
+
+// The day's cloud cover at a ground point.
+fn clouds_any(xz: vec2<f32>) -> f32 {
+    let w: f32 = inner_w(xz);
+    var c: f32 = 0.0;
+    if w > 0.0 { c = realclouds.sample_lod(custom::linear, (xz - params.grid.xy) / params.grid.z, 0.0).x; }
+    if w < 1.0 { c = mix(outerclouds.sample_lod(custom::linear, (xz - params.outer.xy) / params.outer.z, 0.0).x, c, w); }
+    return c;
+}
 
 // Where the world has them (fq.z), the 30 m tiles about the eye (fine.js),
 // faded in where they meet the map; fq.w the first of the fit's octaves finer
@@ -92,7 +133,7 @@ ${catmullRom('map_at', 'realmap')}
 ${FINE_BK}
 
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
-    let m: vec2<f32> = map_at((xz - params.grid.xy) / params.grid.z, params.grid.ww);
+    let m: vec2<f32> = map_any(xz);
     var h: f32 = m.x;
     var lo: f32 = 0.0;
     let q: vec2<f32> = fine_at(xz);
@@ -113,7 +154,7 @@ fn sea_m(xz: vec2<f32>) -> f32 {
 // The sea's depth (m) from the map's bathymetry (the 30 m tiles read the sea
 // as 0: their coast, the map's floor).
 fn depth_m(xz: vec2<f32>, h0: f32) -> f32 {
-    let m: vec2<f32> = map_at((xz - params.grid.xy) / params.grid.z, params.grid.ww);
+    let m: vec2<f32> = map_any(xz);
     return max(-m.x * 1000.0, -h0);
 }` : `
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
@@ -403,9 +444,9 @@ ${mode === 'map' ? `
     // there, rock and soil each keeping its pattern and half its difference
     // from the other; the green its pattern alone (the satellite sees the
     // season's leaves, and their want).
+    let rc: vec4<f32> = colour_any(xz);
     if params.colour.x > 0.0 {
-        let cuv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
-        let sat_lab: vec3<f32> = mix(realcolour.sample_lod(custom::linear, cuv, 0.0).xyz, realcolour2.sample_lod(custom::linear, cuv, 0.0).xyz, params.colour.y);
+        let sat_lab: vec3<f32> = rc.xyz;
         let place: vec3<f32> = mix(params.soil_m.xyz, params.rock_m.xyz, 0.5);
         let m: vec3<f32> = mix(mix(params.soil_m.xyz, params.rock_m.xyz, rock_w), place, 0.5);
         lab += params.colour.x * (sat_lab - mix(m, params.cover_m.xyz, cover_w));
@@ -419,8 +460,7 @@ ${mode === 'map' ? `
     // A town by day where Black Marble sees one (its light past a
     // suburb's): town_ground's streets and lots over the satellite's colour.
     if params.colour.x > 0.0 && foot < 400.0 {
-        let tuv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
-        let lit: f32 = realcolour.sample_lod(custom::linear, tuv, 0.0).w;
+        let lit: f32 = rc.w;
         let town: f32 = smoothstep(0.03, 0.25, lit) * sat(4.0 - foot / 100.0) * sat(1.0 - slope * 2.0);
         if town > 0.0 {
             // The town's own colours at the satellite's lightness, a third of
@@ -448,8 +488,7 @@ ${mode === 'map' ? `
     // radiance) as a town's (town_lights), colour.z the night's gain (0 by
     // day), none on the water.
     if params.colour.z > 0.0 {
-        let cuv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
-        let lights: f32 = realcolour.sample_lod(custom::linear, cuv, 0.0).w;
+        let lights: f32 = rc.w;
         out.emissive = town_lights(xz, foot, view_y) * (lights * params.colour.z * (1.0 - water));
     }` : ''}
 ${mode === 'map' ? `
@@ -460,8 +499,7 @@ ${mode === 'map' ? `
     if params.clouds.w > 0.0 {
         let ts: vec3<f32> = s.to_sun;
         let up: f32 = max(params.clouds.w - h0, 0.0) / max(ts.y, 0.1);
-        let cs: vec2<f32> = (xz + ts.xz * up - params.grid.xy) / params.grid.z;
-        let cov: f32 = realclouds.sample_lod(custom::linear, cs, 0.0).x;
+        let cov: f32 = clouds_any(xz + ts.xz * up);
         out.sun_visibility = s.sun_visibility * exp(-4.0 * cov * cov);
     }` : ''}
     out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
@@ -529,11 +567,12 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
     const shared = {
         place: [land.tile, pixelAngle, snow ? 1 : 0, water ? 1 : 0], rock_m: [...rock.mean, 0], soil_m: [...soil.mean, 0],
         mat: [rock.size, soil.size, relief, snowline], tint, eye: [0, 0, radius, 0], grid: [0, 0, 1, 1],
-        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0], colour: [0, 0, 0, 0], clouds: [0, 0, 0, 0],
+        cover_m: [...cover.mean, 0], veg: [trees.line, trees.green, cover.size, 0], fq: [0, 0, 0, 0], fo: [0, 0, 1, 1], fnx: [0, 0, 0, 0], fny: [0, 0, 0, 0], colour: [0, 0, 0, 0], clouds: [0, 0, 0, 0], outer: [0, 0, 0, 1],
     };
     // A world with no colour binds a texel of none in its place.
     const NO_COLOUR = { data: new Float32Array(4), width: 1, height: 1, channels: 4 };
     let mode = 'one', map = null, fine = null, colourMap = NO_COLOUR, colourMap2 = NO_COLOUR, cloudMap = NO_COLOUR;
+    let outerMap = NO_COLOUR, outerColour = NO_COLOUR, outerClouds = NO_COLOUR;
     const rings = [];
     const shade = (r) => {
         r.node.setShader({ module: hookSource(mode), file: 'world.bk', modules, uniforms: { ...shared, lvl: [r.centre[0] || 0, r.centre[1] || 0, r.c, M] } });
@@ -543,6 +582,9 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             r.node.setShaderTexture('realcolour', colourMap);
             r.node.setShaderTexture('realcolour2', colourMap2);
             r.node.setShaderTexture('realclouds', cloudMap);
+            r.node.setShaderTexture('outermap', outerMap);
+            r.node.setShaderTexture('outercolour', outerColour);
+            r.node.setShaderTexture('outerclouds', outerClouds);
         }
     };
     for (let k = 0; k < LEVELS; k++) {
@@ -588,6 +630,8 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             shared.colour = [colour ? 1 : 0, 0, 0, 0];
             modules.land = generatorModule(next.src, next.knobs, 'land');
             mode = 'map';
+            outerMap = outerColour = outerClouds = NO_COLOUR;
+            shared.outer = [0, 0, 0, 1];
             map = { data, width: n, height: n, channels: 2 };
             shared.grid = [x, z, side, n];
             fine = mosaic;
@@ -647,6 +691,38 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
             for (const r of rings) {
                 r.node.setShaderTexture('realclouds', cloudMap);
                 r.node.setShaderUniform('clouds', shared.clouds);
+            }
+        },
+        /**
+         * The outer map about the map, coarser and wider, read past the map's
+         * edge (blending in over its last 8 texels): `land` {data (height km
+         * and roughness, interleaved), n, x, z, side} as setMap's, `colour`
+         * {data (Oklab and lights, 4 a texel)} and `clouds` {data (one a
+         * texel)} on its grid, each null for none and undefined to keep what
+         * it has; setOuter(null) none at all.
+         */
+        setOuter(land, colour, clouds) {
+            if (mode !== 'map') return;
+            if (land) {
+                outerMap = { data: land.data, width: land.n, height: land.n, channels: 2 };
+                shared.outer = [land.x, land.z, land.side, land.n];
+            } else {
+                outerMap = NO_COLOUR;
+                shared.outer = [0, 0, 0, 1];
+            }
+            if (colour !== undefined) outerColour = colour && land ? { data: colour.data, width: land.n, height: land.n, channels: 4 } : NO_COLOUR;
+            if (clouds !== undefined) {
+                if (clouds && land) {
+                    const rgba = new Float32Array(land.n * land.n * 4);
+                    for (let k = 0; k < land.n * land.n; k++) rgba[4 * k] = clouds.data[k];
+                    outerClouds = { data: rgba, width: land.n, height: land.n, channels: 4 };
+                } else outerClouds = NO_COLOUR;
+            }
+            for (const r of rings) {
+                r.node.setShaderUniform('outer', shared.outer);
+                r.node.setShaderTexture('outermap', outerMap);
+                r.node.setShaderTexture('outercolour', outerColour);
+                r.node.setShaderTexture('outerclouds', outerClouds);
             }
         },
         /** Snow down to `m` metres (the middle of a 300 m fade). */

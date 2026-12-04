@@ -289,11 +289,17 @@ function loadClouds() {
     if (app.cloudDay === app.day) return;
     const day = app.cloudDay = app.day;
     if (!app.clouds) app.clouds = createClouds(scene);
-    app.cloudsReady = cloudsAround(c.lat, c.lon, c.n, c.metres, day).then((cover) => {
+    const outer = app.fits.outer;
+    app.cloudsReady = Promise.all([
+        cloudsAround(c.lat, c.lon, c.n, c.metres, day),
+        outer ? cloudsAround(c.lat, c.lon, outer.n, outer.metres, day) : null,
+    ]).then(([cover, wide]) => {
         if (app.cloudDay !== day || app.fits?.colour !== c) return;
-        app.clouds.setCover(cover && { data: cover, n: c.n }, [map.x, map.z, map.n * map.metres]);
+        app.clouds.setCover(cover && { data: cover, n: c.n }, [map.x, map.z, map.n * map.metres],
+            wide && { data: wide, n: outer.n }, outer && [outer.x, outer.z, outer.side]);
         app.clouds.setEnabled(!!cover);
         app.world?.setClouds(cover && { data: cover, n: c.n });
+        if (outer) app.world?.setOuter(outer, undefined, wide && { data: wide });
     }).catch((e) => console.log(`clouds: ${e.message}`));
 }
 
@@ -302,6 +308,19 @@ function colourOfDay() {
     const f = (app.day - 15) / (365 / 12), m0 = Math.floor(f), t = f - m0;
     const a = ((m0 % 12) + 12) % 12, b = (a + 1) % 12;
     app.world.setColour(monthColour(a), monthColour(b), t);
+    // The outer map's colour: the nearer month's, its lights the night's.
+    const outer = app.fits.outer, m = t < 0.5 ? a : b;
+    if (outer && outer.month !== m) {
+        const col = app.fits.colour;
+        if (!outer.colours[m]) {
+            const lab = colourAround(col.lat, col.lon, outer.n, outer.metres, m + 1);
+            if (outer.night === undefined) outer.night = nightAround(col.lat, col.lon, outer.n, outer.metres);
+            if (outer.night) for (let k = 0; k < outer.n * outer.n; k++) lab[4 * k + 3] = outer.night[k];
+            outer.colours[m] = lab;
+        }
+        outer.month = m;
+        app.world.setOuter(outer, { data: outer.colours[m] }, undefined);
+    }
 }
 
 function fitFresh(kind, id) {
@@ -521,7 +540,7 @@ export function makeAt(body, lat, lon) {
 // texels across, and the place's fit gives all that is finer, as rough as
 // the real land is there: each texel's roughness is the spread of the 5 x 5
 // about it against the place's median spread.
-const MAP_N = 1024;
+const MAP_N = 1024, OUTER = 4;
 function roughness(h, n) {
     const r = new Float32Array(n * n);
     const S = new Float64Array((n + 1) * (n + 1)), Q = new Float64Array((n + 1) * (n + 1));
@@ -566,6 +585,14 @@ export function realFrom(body, lat, lon) {
     app.fits = { ...app.fits, map: { h, rough, n: MAP_N, metres, x: -side / 2, z: -side / 2 }, fine, colour };
     app.world.setMap({ data, n: MAP_N, x: -side / 2, z: -side / 2, side }, { src: terrain.src, knobs: land.knobs, tile: land.tile },
         { snow: body === 'earth', water: body === 'earth', tint: TINT[body], radius: land.body.radius }, fine, colour && monthColour(6));
+    // The outer map: the same land OUTER times coarser and wider about it,
+    // to the horizon from orbit (its colour by colourOfDay, clouds by loadClouds).
+    const om = metres * OUTER, oside = MAP_N * om;
+    const oh = mapAround(body, lat, lon, MAP_N, om), orough = roughness(oh, MAP_N);
+    const odata = new Float32Array(MAP_N * MAP_N * 2);
+    for (let k = 0; k < oh.length; k++) { odata[2 * k] = oh[k]; odata[2 * k + 1] = orough[k]; }
+    app.fits.outer = { data: odata, n: MAP_N, metres: om, x: -oside / 2, z: -oside / 2, side: oside, colours: [], month: -1 };
+    app.world.setOuter(app.fits.outer, null, null);
     colourOfDay();
     app.cloudDay = undefined;
     loadClouds();

@@ -19,9 +19,11 @@ struct Params {
     eye: vec4<f32>,    // the eye's ground point (x, z), the planet's radius (m)
     layer: vec4<f32>,  // the deck's base, top (m), extinction at full density (1/m), cover's gain
     drift: vec4<f32>,  // the noise's offset (m): the wind's carry
+    outer: vec4<f32>,  // the wider map's corner (x, z), side (m), texels (side 0: none)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var cover: texture2d<vec4<f32>>;
+@binding(4, 2) var outer_cover: texture2d<vec4<f32>>;
 
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
 
@@ -42,11 +44,22 @@ fn noise3(p: vec3<f32>) -> f32 {
     return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
 }
 
-// The day's cover at a ground point (0 off the map).
+// The day's cover at a ground point: the map's, the wider map's past its
+// last 8 texels (0 off both).
 fn cover_at(xz: vec2<f32>) -> f32 {
     let uv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
-    if uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 { return 0.0; }
-    return sat(cover.sample_lod(custom::linear, uv, 0.0).x * params.layer.w);
+    let e: f32 = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) * params.grid.w;
+    var w: f32 = sat(e / 8.0);
+    if params.outer.z <= 0.0 { w = select(e >= 0.0, 1.0, 0.0); }
+    var c: f32 = 0.0;
+    if w > 0.0 { c = cover.sample_lod(custom::linear, uv, 0.0).x; }
+    if w < 1.0 && params.outer.z > 0.0 {
+        let ou: vec2<f32> = (xz - params.outer.xy) / params.outer.z;
+        var o: f32 = 0.0;
+        if ou.x >= 0.0 && ou.y >= 0.0 && ou.x <= 1.0 && ou.y <= 1.0 { o = outer_cover.sample_lod(custom::linear, ou, 0.0).x; }
+        c = mix(o, c, w);
+    }
+    return sat(c * params.layer.w);
 }
 
 // The deck's density (0 to 1) at world point w, h its height over the sea
@@ -169,18 +182,24 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
 export function createClouds(scene) {
     const node = scene.createVolume({
         module: MODULE, file: 'clouds.bk', name: 'clouds',
-        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0] },
+        uniforms: { grid: [0, 0, 1, 1], eye: [0, 0, 6371000, 0], layer: [1800, 4200, 0.004, 1], drift: [0, 0, 0, 0], outer: [0, 0, 0, 1] },
     });
     const empty = { data: new Float32Array(4), width: 1, height: 1, channels: 4 };
+    const tex = (c) => {
+        const rgba = new Float32Array(c.n * c.n * 4);
+        for (let k = 0; k < c.n * c.n; k++) rgba[4 * k] = c.data[k];
+        return { data: rgba, width: c.n, height: c.n, channels: 4 };
+    };
     node.setShaderTexture('cover', empty);
+    node.setShaderTexture('outer_cover', empty);
     return {
         node,
-        setCover(cover, grid) {
-            if (!cover) { node.setShaderTexture('cover', empty); return; }
-            const rgba = new Float32Array(cover.n * cover.n * 4);
-            for (let k = 0; k < cover.n * cover.n; k++) rgba[4 * k] = cover.data[k];
-            node.setShaderTexture('cover', { data: rgba, width: cover.n, height: cover.n, channels: 4 });
-            node.setShaderUniform('grid', [grid[0], grid[1], grid[2], cover.n]);
+        /** The cover on the map's grid [x, z, side], and (optional) a wider one on its own. */
+        setCover(cover, grid, wide = null, wideGrid = null) {
+            node.setShaderTexture('cover', cover ? tex(cover) : empty);
+            if (cover) node.setShaderUniform('grid', [grid[0], grid[1], grid[2], cover.n]);
+            node.setShaderTexture('outer_cover', wide ? tex(wide) : empty);
+            node.setShaderUniform('outer', wide ? [wideGrid[0], wideGrid[1], wideGrid[2], wide.n] : [0, 0, 0, 1]);
         },
         setEye(x, z, R) { node.setShaderUniform('eye', [x, z, R, 0]); },
         setLayer(base, top, sigma = 0.004, gain = 1) { node.setShaderUniform('layer', [base, top, sigma, gain]); },
