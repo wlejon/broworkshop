@@ -176,6 +176,73 @@ fn linear_of(lab: vec3<f32>) -> vec3<f32> {
 
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
 
+fn hash2(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
+
+// Lights smaller than a pixel, as a camera sees them: a cell a pixel across
+// lit by one at four times the mean, one cell in four, so it keeps the
+// mean (1). Cells of the two powers of two about the footprint, crossfaded,
+// so none pops as the eye moves.
+fn sparkle(xz: vec2<f32>, foot: f32) -> f32 {
+    let l: f32 = log2(max(foot, 1.0) / 2.0);
+    let l0: f32 = floor(l);
+    let c0: f32 = 2.0 * exp2(l0);
+    let a: f32 = select(hash2(floor(xz / c0) + l0 * 13.1) < 0.25, 4.0, 0.0);
+    let b: f32 = select(hash2(floor(xz / (2.0 * c0)) + (l0 + 1.0) * 13.1) < 0.25, 4.0, 0.0);
+    return mix(a, b, l - l0);
+}
+
+// A street's light across it (d metres off its middle, w its half-width)
+// and along it (s metres along): a lamp every 35 m, a glow between.
+fn street_light(d: f32, s: f32, w: f32, lamp_w: f32) -> f32 {
+    let a: f32 = (fract(s / 35.0) - 0.5) * 35.0;
+    return exp(-(d * d) / (w * w)) * (0.25 + 0.75 * exp(-(a * a) / (lamp_w * lamp_w)));
+}
+
+// A town's lights at night where Black Marble sees light (its pixels 3 km
+// across): side streets on a grid of 180 m blocks and an arterial every 8th,
+// brighter and wider, each a chain of lamps; a few blocks unlit; the
+// buildings' windows and yards as points, scattered in 30 m cells, each
+// block's lit share and each point's brightness its own. The arterials'
+// sodium orange, the side streets' LED white, the points either. Over a
+// pixel two blocks wide it is their mean (about 1, a warm white) as sparkle.
+fn town_lights(xz: vec2<f32>, foot: f32, view_y: f32) -> vec3<f32> {
+    let B: f32 = 180.0;
+    let g: vec2<f32> = xz / B;
+    let cell: vec2<f32> = floor(g);
+    let f: vec2<f32> = g - cell;
+    let lamp_w: f32 = max(3.5, foot);
+    let dx: f32 = min(f.x, 1.0 - f.x) * B;
+    let dz: f32 = min(f.y, 1.0 - f.y) * B;
+    // The street a block's edge lies on: an arterial every 8th.
+    let ex: f32 = select(f.x < 0.5, cell.x, cell.x + 1.0);
+    let ez: f32 = select(f.y < 0.5, cell.y, cell.y + 1.0);
+    let art_x: bool = fract(ex / 8.0) < 0.01;
+    let art_z: bool = fract(ez / 8.0) < 0.01;
+    let wx: f32 = max(select(art_x, 8.0, 4.0), foot);
+    let wz: f32 = max(select(art_z, 8.0, 4.0), foot);
+    let sodium: vec3<f32> = vec3<f32>(1.0, 0.55, 0.2);
+    let led: vec3<f32> = vec3<f32>(0.95, 0.9, 0.8);
+    let sx: f32 = street_light(dx, xz.y, wx, lamp_w) * select(art_x, 1.6, 0.6);
+    let sz: f32 = street_light(dz, xz.x, wz, lamp_w) * select(art_z, 1.6, 0.6);
+    let street: vec3<f32> = select(sx > sz, sx * select(art_x, sodium, led), sz * select(art_z, sodium, led));
+    let block: f32 = hash2(cell);
+    let on: f32 = select(block < 0.18, 0.1, 1.0);
+    let q: vec2<f32> = xz / 30.0;
+    let qc: vec2<f32> = floor(q);
+    let pt: vec2<f32> = (q - qc - (vec2<f32>(hash2(qc + 3.1), hash2(qc + 7.7)) * 0.8 + 0.1)) * 30.0;
+    let dot_on: f32 = select(hash2(qc) < 0.1 + 0.4 * block, 0.3 + 0.7 * hash2(qc + 11.3), 0.0);
+    let r: f32 = max(2.5, foot);
+    let point: f32 = dot_on * exp(-dot(pt, pt) / (r * r));
+    // Their mean over the grid, about (the lamps' share of a street's light
+    // times its width's, the points' by their lit share and size).
+    let lamps: f32 = 0.25 + 0.75 * lamp_w * 1.7725 / 35.0;
+    let mean: f32 = 2.0 * 1.7725 / B * lamps * (0.6 * max(4.0, foot) * 0.875 + 1.6 * max(8.0, foot) * 0.125) + 0.3 * 0.65 * 3.1416 * r * r / 900.0;
+    let p: vec3<f32> = (street + point * mix(sodium, led, hash2(qc + 5.9))) * (2.0 * on / mean);
+    // (Its cells square on the ground, sized between the pixel's footprint
+    // across and along the view, foot * view_y and foot.)
+    return mix(p, vec3<f32>(0.97, 0.75, 0.5) * sparkle(xz, foot * sqrt(view_y)), sat((foot - 0.5 * B) / (1.5 * B)));
+}
+
 // A material over a pixel's footprint: its mean Oklab over four samples
 // (+-r, +-r metres about xz), and its height's slope across them (per metre
 // of ground, in units of the material's height per swatch).
@@ -292,6 +359,15 @@ ${mode === 'map' ? `
         let sea: vec3<f32> = mix(vec3<f32>(0.006, 0.025, 0.06), vec3<f32>(0.06, 0.32, 0.30), back);
         c = mix(c, sea, water);
     }
+${mode === 'map' ? `
+    // The lights at night (the colour map's fourth channel, Black Marble's
+    // radiance) as a town's (town_lights), colour.z the night's gain (0 by
+    // day), none on the water.
+    if params.colour.z > 0.0 {
+        let cuv: vec2<f32> = (xz - params.grid.xy) / params.grid.z;
+        let lights: f32 = realcolour.sample_lod(custom::linear, cuv, 0.0).w;
+        out.emissive = town_lights(xz, foot, view_y) * (lights * params.colour.z * (1.0 - water));
+    }` : ''}
     out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
     out.base_color = c;
     out.roughness = mix(0.92, 0.08, water);
@@ -450,7 +526,13 @@ export function createWorld(scene, { land, rock, soil, cover = soil, trees = { l
                     r.node.setShaderTexture('realcolour2', colourMap2);
                 }
             }
-            shared.colour = [1, t, 0, 0];
+            shared.colour = [1, t, shared.colour[2], 0];
+            for (const r of rings) r.node.setShaderUniform('colour', shared.colour);
+        },
+        /** The lights at night at `gain` (0 by day): the colour map's fourth channel as light. */
+        setNight(gain) {
+            if (mode !== 'map' || shared.colour[2] === gain) return;
+            shared.colour = [shared.colour[0], shared.colour[1], gain, 0];
             for (const r of rings) r.node.setShaderUniform('colour', shared.colour);
         },
         /** Snow down to `m` metres (the middle of a 300 m fade). */

@@ -7,7 +7,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { SKY, daylight, sunDirection } from "/lib/kit/sky.js";
-import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, BODIES } from "/lib/match/dem.js";
+import { regions, bodyOf, placeAt, bodyMap, loadRegion, mapAround, fetchGlo30, colourAround, hasColour, nightAround, BODIES } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate as fitLand, N as LAND_N, LEVEL as LAND_LEVEL } from "/lib/match/terrain_fit.js";
 import { SWATCHES, loadSwatch } from "/lib/match/swatches.js";
 import { loadMaterial, compileMaterial, prepareSwatch, calibrate as fitMaterial, N as MAT_N } from "/lib/match/material_fit.js";
@@ -161,6 +161,7 @@ function sunOn(d, lat, hour) {
     return { elevation: el / r, bearing: az / r };
 }
 
+const NIGHT_GAIN = 500, STAR_GAIN = 1500;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** The day of the year (0 = 1 January) the snow lies as on. */
 export function setDay(d) {
@@ -173,6 +174,13 @@ export function setDay(d) {
         const s = sunOn(app.day, land.lat, app.hour);
         // Down to 4° under the horizon: twilight, the sky still lit.
         sky.sun.direction = sunDirection(Math.max(-4, s.elevation), -s.bearing);
+        // Night from the sun at the horizon to 8° under it: the towns' lights
+        // come on and the stars come out (gains for the EV 11 the exposure is
+        // held at; nothing by day).
+        const k = Math.min(1, Math.max(0, -s.elevation / 8)), night = k * k * (3 - 2 * k);
+        app.world?.setNight(NIGHT_GAIN * night);
+        if (night > 0) scene.setStarfield({ starCount: 1400, starSize: STAR_GAIN * night });
+        else scene.setStarfield(null);
         const hh = Math.floor(app.hour), mm = Math.round((app.hour - hh) * 60);
         sunText = `, the sun ${s.elevation.toFixed(0)}° up at ${hh}:${String(mm).padStart(2, '0')}`;
     }
@@ -193,9 +201,16 @@ export function setHour(h) {
 // kept for the place; their snow and water from July's.
 function monthColour(m) {
     const col = app.fits?.colour;
+    // Each month's fourth channel the lights at night (Black Marble), which
+    // the world shows as the sun goes down.
+    if (col.night === undefined) col.night = nightAround(col.lat, col.lon, col.n, col.metres);
+    const lit = (c) => {
+        if (col.night) for (let k = 0; k < col.n * col.n; k++) c[4 * k + 3] = col.night[k];
+        return c;
+    };
     if (!col.months[m]) {
-        const july = col.months[6] || (col.months[6] = colourAround(col.lat, col.lon, col.n, col.metres, 7));
-        col.months[m] = m === 6 ? july : colourAround(col.lat, col.lon, col.n, col.metres, m + 1, july);
+        const july = col.months[6] || (col.months[6] = lit(colourAround(col.lat, col.lon, col.n, col.metres, 7)));
+        col.months[m] = m === 6 ? july : lit(colourAround(col.lat, col.lon, col.n, col.metres, m + 1, july));
     }
     return { data: col.months[m], n: col.n };
 }
@@ -245,6 +260,7 @@ const TINT = { earth: [1, 1, 1, 0], mars: [1.9, 0.82, 0.45, 0.7], moon: [1, 1, 1
 /** The sky over a world: Earth's air, Mars's dust, or the Moon's black. */
 function setSky(kind) {
     sky.apply('day');
+    scene.setStarfield(null);
     // Metered on the light falling on the ground, not the frame: a frame half
     // black sky reads the ground far too bright. Held at EV 11 and up (an
     // overcast day's), so after sunset the twilight reads as dusk, dimmer
