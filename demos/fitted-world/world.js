@@ -108,6 +108,13 @@ fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
 
 fn sea_m(xz: vec2<f32>) -> f32 {
     return 0.0;
+}
+
+// The sea's depth (m) from the map's bathymetry (the 30 m tiles read the sea
+// as 0: their coast, the map's floor).
+fn depth_m(xz: vec2<f32>, h0: f32) -> f32 {
+    let m: vec2<f32> = map_at((xz - params.grid.xy) / params.grid.z, params.grid.ww);
+    return max(-m.x * 1000.0, -h0);
 }` : `
 fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
     return land::height_detail(xz / params.place.x, fine) * 1000.0;
@@ -115,6 +122,10 @@ fn land_m(xz: vec2<f32>, fine: f32) -> f32 {
 
 fn sea_m(xz: vec2<f32>) -> f32 {
     return land::SEA * 1000.0;
+}
+
+fn depth_m(xz: vec2<f32>, h0: f32) -> f32 {
+    return 200.0;
 }`}
 
 // Octaves past the fit's whose wave spans at least 4 of \`spacing\` metres.
@@ -272,7 +283,15 @@ ${mode === 'map' ? `
     let snow: f32 = params.place.z * sat((h0 - params.mat.w) / 300.0 + 0.5) * (1.0 - sat((slope - 0.7) / 0.4));
     c = mix(c, vec3<f32>(0.85, 0.86, 0.88), snow);
     let water: f32 = params.place.w * (1.0 - sat((h0 - sea_m(xz)) / 4.0));
-    c = mix(c, vec3<f32>(0.01, 0.035, 0.07), water);
+    if water > 0.0 {
+        // The sea's colour by its depth: over a light floor a metre or two
+        // down, turquoise; the floor's light gone by some 40 m, the open
+        // sea's blue-black. The light a depth lets back falls as e^(-d/9).
+        let d: f32 = max(depth_m(xz, h0), 0.0);
+        let back: f32 = exp(-d / 9.0);
+        let sea: vec3<f32> = mix(vec3<f32>(0.006, 0.025, 0.06), vec3<f32>(0.06, 0.32, 0.30), back);
+        c = mix(c, sea, water);
+    }
     out.normal = normalize(vec3<f32>(-gx * (1.0 - water), 1.0, -gz * (1.0 - water)));
     out.base_color = c;
     out.roughness = mix(0.92, 0.08, water);
