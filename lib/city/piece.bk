@@ -54,7 +54,7 @@ fn lattice(x: f32, y: f32, z: f32, k: u32) -> f32 {
 }
 
 // Value noise over 3D, unit lattice.
-fn vn3(p: vec3<f32>, k: u32) -> f32 {
+pub fn vn3(p: vec3<f32>, k: u32) -> f32 {
     let i = floor(p);
     let f = p - i;
     let s = f * f * (vec3<f32>(3.0, 3.0, 3.0) - 2.0 * f);

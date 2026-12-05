@@ -298,7 +298,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a:
 @kernel @grid(1)
 fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, NN: read_store<i32, 1>,
             CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
-            CI: read_store<i32, 1>, m: i32, ahead: f32) {
+            CI: read_store<i32, 1>, FRQ: rw_store<i32, 1>, m: i32, ahead: f32) {
     let a = g.x() / MAXN;
     let t = g.x() % MAXN;
     if (a >= AC[0]) { return; }
@@ -341,8 +341,14 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     if (got < 3 && (asleep || i < j)) { edges(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec, 1.0); }
     // (Woken by a blow: they touch, and i comes at it fast enough.)
     // (A chunk still bonded in its building is held by its bonds: only a blow knocks it loose.)
+    // (A building struck is not knocked over whole: it is cut into its chunks, standing bonded,
+    // which what struck it then meets.)
     let bonded = j >= m && (CI[8 * (j - m) + 7] & C_LOOSE) == 0;
-    if (asleep && got > 0 && length(vi) > select(bonded, STRIKE_V, WAKE_V)) { X[16 * j + 3] = 1.0; }
+    if (asleep && got > 0 && length(vi) > select(bonded || j < m, STRIKE_V, WAKE_V)) {
+        if (j < m) {
+            if (FRQ[j] == 0) { FRQ[j] = 1; }
+        } else { X[16 * j + 3] = 1.0; }
+    }
 }
 
 // --- a substep -------------------------------------------------------------------------------
