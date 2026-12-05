@@ -164,12 +164,15 @@ function holdUnits() {
     destruction?.hold(units.list.map((u) => ({ p: u.ctl.state.p, v: u.ctl.state.v, r: 6 + 14 * u.spec.size })));
 }
 
-// The world: stepped at 60 Hz (by the units' clock while driving), the city's buildings after it.
+// The world, at 60 Hz (by the units' clock while driving), each step on the world's own
+// thread while frames are drawn: at each tick, what the step in flight did to the buildings
+// (waiting for it if it is not done), the units driven and held to, and the next begun.
 let worldAcc = 0;
-function stepWorld(dt) {
-    if (driving) holdUnits();
-    world.step(dt, 4);
+function stepWorld(dt, drive) {
     destruction?.afterStep();
+    if (driving) holdUnits();
+    drive?.();
+    world.stepAsync(dt, 4);
 }
 
 const dkeys = new Set();

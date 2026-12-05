@@ -131,9 +131,13 @@ function readInput() {
     input.sprint = k.sprint; input.crouch = k.crouch; input.jumpHeld = k.jumpHeld;
 }
 
-function stepWorld(dt) {
-    world.step(dt, 4);
+// Each 60 Hz tick: what the step in flight did to the city (waiting for it if it is not
+// done), the units driven, and the next step begun on the world's thread, run while frames
+// are drawn.
+function stepWorld(dt, drive) {
     city?.afterStep();
+    drive?.();
+    world.stepAsync(dt, 4);
 }
 
 // --- the loop -------------------------------------------------------------------------------
