@@ -4,22 +4,22 @@
 // lots by zone; every building is composed of masses (podiums, shafts, wings,
 // roofs, plant), each one record the GPU draws with its facade and rooms
 // (lib/city). Terrain streams through bro.tiles; the sky is lib/kit's daylight.
-// It is flown over (WASD, drag to look); shots fired from the eye wake the
-// buildings they come at into their structures, which they dent and break.
+// It is flown over (WASD, drag to look); shots fired from the eye build the
+// buildings they come at into a Solid (lib/city/solid_city.js), whose joints
+// bend, stay bent and break.
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
 import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
-import { createCityDestruction } from "/lib/city/destruction.js";
+import { createSolidCity } from "/lib/city/solid_city.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
 import { emptyGround } from "/lib/city/ground.js";
 import { terrainHeight } from "/app/world/terrain_field.js";
 import { makeSite, chosenSeed, growSeed, takeCarry, siteView } from "/app/world/site.js";
 import { createTerrainStream } from "/app/world/terrain_stream.js";
 import { createFlyCamera } from "/app/player/fly.js";
-import { createStepPacer } from "/lib/kit/dynamics3d.js";
 
 const fs = require('fs');
 const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
@@ -70,24 +70,6 @@ scene.setSSAO({ enabled: true, radius: 0.6, intensity: 1, bias: 0.02 });
 scene.setSSR({ enabled: true, maxDistance: 600, steps: 96, thickness: 8 });
 
 const cam = createFlyCamera(canvas, scene);
-
-// --- the world the shots fly in ---------------------------------------------------------------
-const ENV = 1;
-const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0], workers: 4 });
-
-// The world, at 60 Hz, each step on the world's own thread while frames are drawn: at each
-// tick, what the last step did to the buildings, and the next begun. A tick whose last step is
-// not done, when waiting for it would stall the frame (createStepPacer), is left for a later
-// frame (false), and the next step takes the time it owes.
-let worldAcc = 0, lastDt = 1 / 60;
-const pacer = createStepPacer(world);
-function stepWorld(dt) {
-    if (!pacer.ready()) return false;
-    destruction?.afterStep(lastDt);
-    world.stepAsync(dt, 4);
-    lastDt = dt;
-    return true;
-}
 
 // The land first, before the city on it: the terrain without roads, which
 // the city's are laid into once it has grown.
@@ -184,12 +166,9 @@ const ready = (async () => {
     if (watch) { status('raising the buildings'); await until(() => !b.rising, 60000); }
     // The interiors cut the open buildings' footprints out of the ground too.
     interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
-    // Every building breakable: woken into its structure by a shot coming at
-    // it, the graded ground laid in the world under it; back to sleep when let be.
-    destruction = await createCityDestruction(scene, city, b, {
-        interiors, heights: terrain.heights, eye: () => cam.state().pos,
-        world, ground: true, restore: true, layers: ENV,
-    });
+    // Every building breakable: built into the Solid by a shot coming at it,
+    // the graded ground laid under it.
+    destruction = await createSolidCity(scene, city, b, { interiors });
     await Promise.all(roads);
     setTimeMode(timeMode);
     status('ready');
@@ -274,7 +253,7 @@ function showStats(dt, st) {
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
     statsEl.textContent =
         `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms` +
-        (destruction ? `  physics ${pacer.stepMs.toFixed(1)} ms a step` : '') + '\n' +
+        (destruction ? `  physics ${destruction.stats.stepMs.toFixed(1)} ms a frame` : '') + '\n' +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
     statFrames = 0; statWorst = 0;
@@ -290,21 +269,13 @@ function tick() {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
     last = now;
-    pacer.frame();
     cam.update(dt);
     const st = cam.state();
-    if (destruction) {
-        // (No more than two ticks owed, and a step takes all that is: a world slower to step
-        // than 60 Hz keeps the clock in longer steps, not slow motion.)
-        worldAcc = Math.min(worldAcc + dt, 2 / 60);
-        if (worldAcc >= 1 / 60 - 1e-6 && stepWorld(worldAcc)) worldAcc = 0;
-    }
     terrain.update(st.pos, st.fwd, st.up, viewOf(st));
     sky.update(dt);
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
-    destruction?.setEye(st.pos);
-    destruction?.update(dt, worldAcc / lastDt);
+    destruction?.update(dt);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);
@@ -327,5 +298,4 @@ globalThis.__metropolis = {
         const dx = target[0] - eye[0], dy = target[1] - eye[1], dz = target[2] - eye[2];
         this.setPose(eye, Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
     },
-    world,
 };

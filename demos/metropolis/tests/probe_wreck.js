@@ -1,7 +1,8 @@
 // What a building struck costs the frame: a striker thrown from the eye at a building
-// (wreck_sites.js), the building woken by the pipeline the app wakes by (nothing made ready
-// first), and each frame's time split into the physics' step (afterStep), the GPU's passes,
-// each subsystem's update and the rest. Not a test: numbers to work the physics against.
+// (wreck_sites.js), the building built as the app builds it (when the shot comes at it), and
+// each frame's time split into the Solid's steps (sim, inside the destruction's update), the
+// GPU's passes, each subsystem's update and the rest. Not a test: numbers to work the
+// physics against.
 //
 //   bro-headless --width 1920 --height 1080 demos/metropolis demos/metropolis/tests/probe_wreck.js \
 //       -- [--site midrise] [--shot G|F] [--frames 360] [--every 10] [--profile] [--slow-profile]
@@ -26,11 +27,6 @@ const d = m.destruction;
 // (Pipelines built off the frame, as a window builds them.)
 perf.asyncShaders(true);
 
-// The physics' part of each step.
-let simMs = 0;
-const after = d.afterStep;
-d.afterStep = () => { const t = perf.now(); after(); simMs += perf.now() - t; };
-
 const g = wreckSites(m.city, m.site.centers[0])[arg('--site', 'midrise')];
 const { p, n } = frontPoint(m.city, g, 0.5);
 const side = [n[2], 0, -n[0]];
@@ -45,7 +41,6 @@ for (const [o, k] of [[m.terrain, 'terrain'], [m.cars, 'cars'], [m.sky, 'sky'], 
     o.update = (...a) => { const t = perf.now(); const r = f(...a); parts[k] = (parts[k] ?? 0) + perf.now() - t; return r; };
 }
 const frame = () => {
-    simMs = 0;
     for (const k in parts) parts[k] = 0;
     const t = perf.now();
     advanceTime(1000 / 60);
@@ -55,7 +50,8 @@ const frame = () => {
     for (const v of Object.values(perf.gpuPasses())) if (typeof v === 'number') gpu += v;
     const js = Object.entries(parts).filter(([, v]) => v > 0.5).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ');
     const jsSum = Object.values(parts).reduce((a, b) => a + b, 0);
-    return { ms, sim: simMs, gpu, js, rest: ms - jsSum - simMs };
+    // (The Solid's steps, inside the destruction's update: its own clock.)
+    return { ms, sim: d.stats.stepMs, gpu, js, rest: ms - jsSum };
 };
 let base = 0;
 for (let i = 0; i < 60; i++) base += frame().ms;
@@ -84,7 +80,7 @@ for (let i = 0; i < N; i++) {
     if (i % every === 0 || f.ms > 8) {
         const s = d.stats;
         console.log(`f ${String(i).padStart(3)}: ${f.ms.toFixed(2).padStart(6)} ms, sim ${f.sim.toFixed(2).padStart(6)}, gpu ${f.gpu.toFixed(2)}; ` +
-            `bodies ${s.bodies} awake ${s.awake} cells ${s.cells} loose ${s.loose} groups ${s.groups} wanted ${s.wanted} describing ${s.describing}; ` +
+            `bodies ${s.bodies} awake ${s.awake} contacts ${s.contacts} broken ${s.broken} built ${s.built} (last ${s.buildMs.toFixed(1)} ms); ` +
             `updates [${f.js}], rest ${f.rest.toFixed(1)}`);
     }
 }
@@ -93,7 +89,7 @@ if (prof) {
     const r = bro.profiler.stop({ report: true, callers: true });
     console.log(r.report.split('\n').slice(0, 30).join('\n'));
     // What the sim's and the drawing's own functions call.
-    const F = r.functions, from = /^(adopt|adoptReady|aroundNext|along|ahead|want|pump|near|dist|onSnapshot|applyWoken|applyRestored|send|afterStep|collect|step|layTiles|requestTiles|enforceGlobalBudget|checkRestore|setDents|setPanes) /;
+    const F = r.functions, from = /^(build|buildIntoSolid|layGround|reach|near|dist|afterStep|send|update|fire) /;
     const rows = r.callers.filter((e) => from.test(F[e.caller].name)).sort((a, b) => b.count - a.count).slice(0, 40);
     for (const e of rows) console.log(`${String(e.count).padStart(5)} ${F[e.caller].name.split(' ')[0]} -> ${F[e.callee].name.slice(0, 90)}`);
 }

@@ -7,7 +7,7 @@
 //       -e "localStorage.setItem('metropolis.carry','{\"tod\":\"day\"}');location.reload()" \
 //       demos/metropolis/tests/look_wreck.js -- --building tower --shot mech20 --at 0.5
 
-import { waitFor, pumpUntil, frames, shot } from "/lib/kit/test.js";
+import { waitFor, frames, shot } from "/lib/kit/test.js";
 import { wreckSites, STRIKERS, frontPoint } from "/app/tests/wreck_sites.js";
 
 waitFor(() => Boolean(globalThis.__metropolis), "mounted", 60000);
@@ -35,30 +35,21 @@ look();
 frames(90);
 
 const d = m.destruction;
-const step = (k) => {
-    for (let i = 0; i < k; i++) {
-        look();
-        let done = false;
-        d.stepToAsync(d.tick + 1).then(() => { done = true; });
-        frames(1);
-        pumpUntil(() => done, 5000, 1);
-    }
-    frames(1);
-};
+// (Each frame is 16 ms of virtual time, which the app's tick steps the Solid through.)
+const step = (k) => { for (let i = 0; i < k; i++) { look(); frames(1); } };
 const name = (t) => `wreck-${bname}-${sname}-${t}`;
-// Woken before it is struck (here the steps run faster than the clock, and a building is
-// described and planned by the clock).
-d.wake([g]);
-pumpUntil(() => d.settled, 20000, 1);
+// Built before it is struck, so the still shows the building as its members.
+d.build(g);
+step(30);
 shot(name('0before'));
 // Thrown from 14 m out: it meets the front after 14 / speed s.
 const from = 14;
 d.fire({ shape: S.shape, ...(S.half ? { halfExtents: S.half } : { radius: S.radius }), mass: S.mass,
     position: [p[0] + n[0] * from, p[1], p[2] + n[2] * from], velocity: [-n[0] * S.speed, 0, -n[2] * S.speed] });
-const meet = Math.ceil(from / S.speed * 60);
+const meet = Math.ceil(from / S.speed / 0.016);
 let done = 0;
 [0.15, 0.6, 2, 5].forEach((t, i) => {
-    const to = meet + Math.round(t * 60);
+    const to = meet + Math.round(t / 0.016);
     step(to - done);
     done = to;
     shot(name(`${i + 1}at${t}s`));

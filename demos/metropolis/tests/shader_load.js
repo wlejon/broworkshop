@@ -12,7 +12,7 @@
 // Warm: the same again without the variables (or with the same dirs).
 //   --drive n (frames, 60 a second at --speed m/s)  --wreck n (frames after the strike)
 
-import { waitFor, pumpUntil, frames } from "/lib/kit/test.js";
+import { waitFor, frames } from "/lib/kit/test.js";
 import { wreckSites, STRIKERS, frontPoint } from "/app/tests/wreck_sites.js";
 
 const t0 = Date.now();
@@ -87,16 +87,8 @@ const eye = [p[0] + n[0] * 60 + side[0] * 30, p[1] + 48, p[2] + n[2] * 60 + side
 m.lookAt(eye, p);
 frames(30);
 const d = m.destruction;
-// Woken before it is struck (the steps here run faster than the clock it is planned by).
-d.wake([g]);
-pumpUntil(() => d.settled, 20000, 1);
 d.fire({ shape: S.shape, ...(S.half ? { halfExtents: S.half } : { radius: S.radius }), mass: S.mass,
     position: [p[0] + n[0] * 14, p[1], p[2] + n[2] * 14], velocity: [-n[0] * S.speed, 0, -n[2] * S.speed] });
-phase('wreck', +arg('--wreck', 240), () => {
-    m.lookAt(eye, p);
-    let done = false;
-    d.stepToAsync(d.tick + 1).then(() => { done = true; });
-    pumpUntil(() => done, 5000, 1);
-});
+phase('wreck', +arg('--wreck', 240), () => m.lookAt(eye, p));
 const w = work();
 console.log(`total: ${w.pipelines} pipelines (${w.pipelineMs.toFixed(0)} ms), ${w.stages} stages (${w.stageMs.toFixed(0)} ms)`);
