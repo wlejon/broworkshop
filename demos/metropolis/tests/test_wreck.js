@@ -104,7 +104,14 @@ function run(bname, c) {
             for (let k = 0; k < n; k++) sag = Math.min(sag, P[7 * ids[k] + 1] - rest[7 * ids[k] + 1]);
             const q = body >= 0 ? s.pose(body) : [0, 0, 0];
             const sv = body >= 0 ? s.velocity(body) : [0, 0, 0];
-            console.log(`TRACE ${(i / HZ).toFixed(2)} s striker ${[...q].slice(0, 3).map((x) => x.toFixed(1))} v ${[...sv].slice(0, 3).map((x) => x.toFixed(2))} awake ${cc.awake} broken ${cc.broken} contacts ${cc.contacts} lowest sag ${sag.toFixed(2)} m`);
+            // (The awake members' speeds: the fastest, and how many are over 0.1 m/s, the
+            // speed under which a member is still.)
+            let fast = 0, moving = 0;
+            for (const a of s.awakeBodies()) {
+                const v = s.velocity(a), sp = Math.hypot(v[0], v[1], v[2]);
+                fast = Math.max(fast, sp); if (sp > 0.1) moving++;
+            }
+            console.log(`TRACE ${(i / HZ).toFixed(2)} s striker ${[...q].slice(0, 3).map((x) => x.toFixed(1))} v ${[...sv].slice(0, 3).map((x) => x.toFixed(2))} awake ${cc.awake} (${moving} over 0.1 m/s, fastest ${fast.toFixed(2)}) broken ${cc.broken} contacts ${cc.contacts} lowest sag ${sag.toFixed(2)} m`);
         }
     }
     if (argv.includes('--why')) why('end');
