@@ -385,20 +385,25 @@ function fireFromEye(mass, radius, speed) {
 }
 
 const statsEl = document.getElementById('perfStats');
-let statFrames = 0, statMs = 0, statAt = 0;
+let statFrames = 0, statAt = 0, statWorst = 0, statLast = 0;
+// (Frames timed by the clock, not the loop's dt, which is held to 50 ms.)
 function showStats(dt, st) {
-    statFrames++; statMs += dt * 1000;
     const now = performance.now();
+    if (statLast) statWorst = Math.max(statWorst, now - statLast);
+    statLast = now;
+    statFrames++;
     if (now - statAt < 500) return;
+    const mean = (now - statAt) / statFrames;
     statAt = now;
     const cs = scene.cullStats();
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
     statsEl.textContent =
-        `${(statMs / statFrames).toFixed(2)} ms/frame  gpu ${(cs.frameGpuMs || 0).toFixed(2)} ms\n` +
+        `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms` +
+        (destruction ? `  physics ${pacer.stepMs.toFixed(1)} ms a step` : '') + '\n' +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up` +
         (driving ? `\n${units.status()}` : '');
-    statFrames = 0; statMs = 0;
+    statFrames = 0; statWorst = 0;
 }
 
 // The view the tile cache selects for: the canvas as shown (its CSS box fills
