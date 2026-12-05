@@ -1,0 +1,21 @@
+// lib/wreck/crater.bk — an impact's crater as the ground takes it: what solver.bk digs into the
+// ground's heights the bodies stand on, and what a ground's shader draws (lowered by it, and
+// scorched), one shape for both.
+//
+// A bowl `depth` deep to `radius` from (cx, cz), its floor a little raised in the middle, the
+// rim thrown up beyond it falling away over about a radius.
+
+pub fn lift(x: f32, z: f32, cx: f32, cz: f32, radius: f32, depth: f32) -> f32 {
+    if (radius <= 0.0) { return 0.0; }
+    let s = length(vec2<f32>(x - cx, z - cz)) / radius;
+    if (s > 2.5) { return 0.0; }
+    if (s < 1.0) { return -depth * (1.0 - s * s) + depth * 0.15; }
+    return depth * 0.15 * exp(-(s - 1.0) * 3.0);
+}
+
+// How burnt the ground is at (x, z): 1 in the bowl, falling off over the ejecta out to 2.5 radii.
+pub fn scorch(x: f32, z: f32, cx: f32, cz: f32, radius: f32) -> f32 {
+    if (radius <= 0.0) { return 0.0; }
+    let s = length(vec2<f32>(x - cx, z - cz)) / radius;
+    return clamp(1.0 - (s - 1.0) / 1.5, 0.0, 1.0);
+}

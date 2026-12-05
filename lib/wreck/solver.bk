@@ -15,6 +15,8 @@
 // has been still, inverse inertia per unit inverse mass (3), the mass it is drawn from.
 // 8 in X0: the pose at the substep's start.
 
+import crater;
+
 const GRAV: f32 = 9.81;
 const MU: f32 = 0.6;
 const PUSH: f32 = 2.0;        // m/s at which what is already into something is pushed out
@@ -318,8 +320,9 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let asleep = X[16 * j + 3] < 0.5;
     var got = corners(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec);
     if (asleep) { got += corners(CT, CC, OV, j, i, xj, qj, ej, xi, qi, ei, spec); }
-    // (A face lying on a face is held by its corners: its edges are not looked at.)
-    if (got < 3) { edges(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec, select(asleep, 1.0, 0.5)); }
+    // (A face lying on a face is held by its corners: its edges are not looked at. Two awake
+    // bodies' edges are looked at by the lower's thread alone.)
+    if (got < 3 && (asleep || i < j)) { edges(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec, 1.0); }
     // (Woken by a blow: they touch, and i comes at it fast enough.)
     if (asleep && got > 0 && length(vi) > WAKE_V) { X[16 * j + 3] = 1.0; }
 }
@@ -603,11 +606,7 @@ fn k_crater(g: grid<2>, HF: rw_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i
     if (u >= hn || v >= hn) { return; }
     let x = hox + f32(u) * hc;
     let z = hoz + f32(v) * hc;
-    let s = length(vec2<f32>(x - cx, z - cz)) / radius;
-    if (s > 2.5) { return; }
-    var dh = 0.0;
-    if (s < 1.0) { dh = -depth * (1.0 - s * s) + depth * 0.15; } else { dh = depth * 0.15 * exp(-(s - 1.0) * 3.0); }
-    HF[v * hn + u] += dh;
+    HF[v * hn + u] += crater::lift(x, z, cx, cz, radius, depth);
 }
 
 // --- the awake list ------------------------------------------------------------------------------

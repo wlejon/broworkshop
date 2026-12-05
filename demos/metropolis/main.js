@@ -14,6 +14,8 @@ import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
 import { createSolidCity } from "/lib/city/solid_city.js";
+import { createWreck } from "/lib/wreck/solver.js";
+import { createAsteroid } from "/lib/wreck/asteroid.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
 import { emptyGround } from "/lib/city/ground.js";
 import { terrainHeight } from "/app/world/terrain_field.js";
@@ -83,6 +85,7 @@ let buildings = null;
 let cars = null;
 let interiors = null;
 let destruction = null;
+let wreck = null, asteroid = null;
 
 const statusEl = document.getElementById('status');
 const status = (s) => { if (statusEl) statusEl.textContent = s; };
@@ -169,6 +172,9 @@ const ready = (async () => {
     // Every building breakable: built into the Solid by a shot coming at it,
     // the graded ground laid under it.
     destruction = await createSolidCity(scene, city, b, { interiors });
+    // The whole city as bodies on the GPU, for an asteroid's strike (M).
+    wreck = await createWreck(scene, city, b);
+    wreck.setNight(NIGHT[timeMode]);
     await Promise.all(roads);
     setTimeMode(timeMode);
     status('ready');
@@ -183,6 +189,7 @@ function setTimeMode(tm) {
     buildings?.setNight(NIGHT[tm]);
     cars?.setNight(NIGHT[tm]);
     destruction?.setNight(NIGHT[tm]);
+    wreck?.setNight(NIGHT[tm]);
     terrain.setNight(NIGHT[tm] > 0.5 ? 1 : 0);
     for (const b of todButtons) b.classList.toggle('active', b.dataset.tod === tm);
 }
@@ -224,6 +231,7 @@ window.addEventListener('keydown', (e) => {
     else if (k === 'h') { const h = document.getElementById('hud'); h.hidden = !h.hidden; }
     else if (k === 'f') fireFromEye(2000, 0.6, 150);
     else if (k === 'g') fireFromEye(400000, 2.5, 90);
+    else if (k === 'm') strike();
     else if (k === 'n') grow(randomSeed());
     else if (e.key === '[') grow(Math.max(0, SEED - 1));
     else if (e.key === ']') grow(SEED + 1);
@@ -236,6 +244,27 @@ function fireFromEye(mass, radius, speed) {
     const st = cam.state();
     const f = st.fwd, p = [st.pos[0] + f[0] * (radius + 2), st.pos[1] + f[1] * (radius + 2), st.pos[2] + f[2] * (radius + 2)];
     return destruction.fire({ shape: 'sphere', radius, mass, position: p, velocity: [f[0] * speed, f[1] * speed, f[2] * speed] });
+}
+
+// An asteroid at where the eye looks on the ground (else downtown): seen coming for two
+// seconds, then the wreck's impact there (its crater dug into the ground drawn too).
+function strike(at) {
+    if (!wreck || asteroid) return null;
+    if (!at) {
+        const st = cam.state(), f = st.fwd;
+        at = null;
+        for (let s = 20; s < 12000 && f[1] < 0; s *= 1.05) {
+            const x = st.pos[0] + f[0] * s, y = st.pos[1] + f[1] * s, z = st.pos[2] + f[2] * s;
+            if (y <= city.graded(x, z)) { at = [x, city.graded(x, z), z]; break; }
+        }
+        const c = SITE.centers[0];
+        at ??= [c.x, city.graded(c.x, c.z), c.z];
+    }
+    asteroid = createAsteroid(scene, {
+        target: at, radius: 70,
+        onStrike: () => { const cr = wreck.impact({ position: at }); terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth); },
+    });
+    return at;
 }
 
 const statsEl = document.getElementById('perfStats');
@@ -254,6 +283,7 @@ function showStats(dt, st) {
     statsEl.textContent =
         `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms` +
         (destruction ? `  physics ${destruction.stats.stepMs.toFixed(1)} ms a frame` : '') + '\n' +
+        (wreck?.stats.steps ? `wreck: ${wreck.stats.awake} of ${wreck.stats.bodies} bodies awake, ${(100 * wreck.stats.movingVolume / Math.max(1, wreck.stats.volume)).toFixed(0)}% of the city moving\n` : '') +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
     statFrames = 0; statWorst = 0;
@@ -276,6 +306,9 @@ function tick() {
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     destruction?.update(dt);
+    asteroid?.update(dt);
+    if (asteroid?.done) { asteroid.destroy(); asteroid = null; }
+    wreck?.update(dt);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);
@@ -286,7 +319,7 @@ if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_win
 
 globalThis.__metropolis = {
     scene, sky, terrain, cam, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
-    get destruction() { return destruction; }, fireFromEye,
+    get destruction() { return destruction; }, fireFromEye, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
     setPose: (pos, yaw, pitch) => {

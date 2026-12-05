@@ -2,6 +2,7 @@
 
 import { WORLD_HALF, ROOT_SIZE, currentLand } from "/app/world/terrain_field.js";
 import { landModule } from "/app/world/land.js";
+import { craterSource } from "/lib/wreck/solver.js";
 
 const fs = require('fs');
 
@@ -57,7 +58,8 @@ export function createTerrainStream(scene, city) {
         gi = g.info;
     };
     loadGround(city);
-    const groundUniforms = () => ({ city: [gi.half, gi.paintCell, gi.paintCells, gi.surfCell], city2: [gi.surfCells, 0, 0, 0] });
+    let craterU = [0, 0, 0, 0];
+    const groundUniforms = () => ({ city: [gi.half, gi.paintCell, gi.paintCells, gi.surfCell], city2: [gi.surfCells, 0, 0, 0], crater: craterU });
     const produceSrc = readApp('shaders/terrain_produce.bk');
     const groundSrc = readApp('shaders/ground_mesh.bk');
 
@@ -132,6 +134,7 @@ export function createTerrainStream(scene, city) {
     const shaderPromise = ground.setShaderAsync({
         module: groundSrc,
         file: 'shaders/ground_mesh.bk',
+        modules: { crater: craterSource() },
         uniforms: { time: 0, night: 0, pad1: 0, pad2: 0, ...groundUniforms() },
     }).then(() => {
         shaderReady = true;
@@ -181,6 +184,11 @@ export function createTerrainStream(scene, city) {
         cache,
         node: ground,
         setNight(n) { if (shaderReady) ground.setShaderUniform('night', n); },
+        /** An impact's crater dug into the ground drawn (lib/wreck/crater.bk; radius 0: none). */
+        setCrater(x, z, radius, depth) {
+            craterU = [x, z, radius, depth];
+            if (shaderReady) ground.setShaderUniform('crater', craterU);
+        },
         /** Lay `g` (lib/city/ground.js: a city's roads and surfaces) in the
          *  ground in place of what it had: the tiles drawn are made again
          *  under it, the view keeping its detail as they change over. */
