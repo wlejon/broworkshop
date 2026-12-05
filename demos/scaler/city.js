@@ -105,7 +105,8 @@ export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } 
         afterStep() { destruction.afterStep(); },
         /** Where the eye is: in a building, its windows are seen out of. */
         setEye(p) { destruction.setEye(p); },
-        update(dt) { destruction.update(dt); },
+        /** `dt` s on; `alpha`: how far past the world's last step what is drawn is (destruction.update). */
+        update(dt, alpha) { destruction.update(dt, alpha); },
         get stats() { return destruction.stats; },
         /** Every building woken (they are woken over the first steps after the city is made). */
         get settled() { return destruction.settled; },

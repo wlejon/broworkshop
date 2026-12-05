@@ -148,7 +148,7 @@ function frame(now) {
     grabQueued = false;
     if (window.scaler?.viewOverride) window.scaler.viewOverride(scene, units.cur().look);
     feel.update(dt);
-    if (city) { city.setEye(cam.state.eye); city.update(dt); }
+    if (city) { city.setEye(cam.state.eye); city.update(dt, units.worldAlpha); }
     hud.textContent = units.status() + (city ? '' : '  (building the city...)');
     requestAnimationFrame(frame);
 }

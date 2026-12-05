@@ -418,7 +418,7 @@ function tick() {
         // (The world on at 60 Hz for the shots.)
         if (destruction) {
             worldAcc = Math.min(worldAcc + dt, 0.1);
-            while (worldAcc >= 1 / 60) { worldAcc -= 1 / 60; stepWorld(1 / 60); }
+            while (worldAcc >= 1 / 60 - 1e-6) { worldAcc = Math.max(0, worldAcc - 1 / 60); stepWorld(1 / 60); }
         }
     }
     feel.update(dt);
@@ -427,7 +427,7 @@ function tick() {
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     destruction?.setEye(st.pos);
-    destruction?.update(dt);
+    destruction?.update(dt, driving ? units.worldAlpha : worldAcc * 60);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);
