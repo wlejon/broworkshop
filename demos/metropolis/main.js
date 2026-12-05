@@ -294,7 +294,7 @@ const ready = (async () => {
     // the graded ground laid in it under them; back to sleep when let be.
     destruction = await createCityDestruction(scene, city, b, {
         interiors, heights: terrain.heights, eye: () => (driving ? chase.state.eye : cam.state().pos),
-        world, ground: true, restore: true, layers: ENV, ...(globalThis.__caps ?? {}),
+        world, ground: true, restore: true, layers: ENV,
     });
     await Promise.all(roads);
     setTimeMode(timeMode);
