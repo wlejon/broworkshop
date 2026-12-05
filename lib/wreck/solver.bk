@@ -705,12 +705,54 @@ fn k_fracture(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<
     X[o + 3] = -1.0;
 }
 
-// The shock's strain on each standing chunk's bonds below it: the ground's acceleration under
-// it (its lift's swell) times the share of the cut's height it holds up, against the bond's
-// strength (`sv` g at its weakest, each bond up to twice that); the bonds across, `sh` g.
+// Whether chunk c holds anything up: standing, not loose.
+fn holds(X: read_store<f32, 1>, CI: read_store<i32, 1>, m: i32, c: i32) -> bool {
+    return X[16 * (m + c) + 3] == 0.0 && (CI[8 * c + 7] & C_LOOSE) == 0;
+}
+// Whether standing chunk c bears down: on the ground, or on the chunk below it, its bond whole.
+fn bears(X: read_store<f32, 1>, CI: read_store<i32, 1>, m: i32, c: i32) -> bool {
+    if ((CI[8 * c + 7] & C_BY) != 0) { return false; }
+    return CI[8 * c + 5] == 0 || holds(X, CI, m, c - CI[8 * c + 1]);
+}
+
+// --- the load path --------------------------------------------------------------------------------
+// What each standing chunk carries, in chunk weights (LOAD), found by passes as the steps to
+// the ground are: its own, what bears on it from above, and, where it bears down itself, half
+// of what a neighbour across that cannot bear down hangs on it. (A chunk that cannot bear
+// down takes nothing across: it hands its own on.)
 @kernel @grid(1)
-fn k_bonds(g: grid<1>, X: read_store<f32, 1>, CI: rw_store<i32, 1>, CNT: read_store<i32, 1>, m: i32,
-           sx: f32, sz: f32, speed: f32, amp: f32, per: f32, t: f32, sv: f32, sh: f32) {
+fn k_load_pass(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, CNT: read_store<i32, 1>, L: rw_store<f32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    if (!holds(X, CI, m, c)) { L[c] = 0.0; return; }
+    let nx = CI[8 * c + 1];
+    let ny = CI[8 * c + 2];
+    let nz = CI[8 * c + 3];
+    let ix = CI[8 * c + 4];
+    let iy = CI[8 * c + 5];
+    let iz = CI[8 * c + 6];
+    let bits = CI[8 * c + 7];
+    var load = 1.0;
+    let sy = nx;
+    if (iy < ny - 1 && holds(X, CI, m, c + sy) && (CI[8 * (c + sy) + 7] & C_BY) == 0) { load += L[c + sy]; }
+    if (bears(X, CI, m, c)) {
+        let sz = nx * ny;
+        if (ix > 0 && (bits & C_BX) == 0 && holds(X, CI, m, c - 1) && !bears(X, CI, m, c - 1)) { load += 0.5 * L[c - 1]; }
+        if (ix < nx - 1 && (CI[8 * (c + 1) + 7] & C_BX) == 0 && holds(X, CI, m, c + 1) && !bears(X, CI, m, c + 1)) { load += 0.5 * L[c + 1]; }
+        if (iz > 0 && (bits & C_BZ) == 0 && holds(X, CI, m, c - sz) && !bears(X, CI, m, c - sz)) { load += 0.5 * L[c - sz]; }
+        if (iz < nz - 1 && (CI[8 * (c + sz) + 7] & C_BZ) == 0 && holds(X, CI, m, c + sz) && !bears(X, CI, m, c + sz)) { load += 0.5 * L[c + sz]; }
+    }
+    L[c] = load;
+}
+
+// Each standing chunk's bonds judged by what they carry, the ground's acceleration under it
+// (the shock's swell, in g) added to gravity's: the bond below it fails past its strength,
+// `sv` times what it was built to carry (what stands over it), from 0.8 to 1.4 of that; a bond
+// across (to the neighbour below it on that axis) past `sh` chunk weights handed over it, or
+// racked by the swell's acceleration past `rack` g.
+@kernel @grid(1)
+fn k_bonds(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, BRK: write_store<i32, 1>, CNT: read_store<i32, 1>, L: read_store<f32, 1>, m: i32,
+           sx: f32, sz: f32, speed: f32, amp: f32, per: f32, t: f32, sv: f32, sh: f32, rack: f32) {
     let c = g.x();
     if (c >= CNT[0]) { return; }
     let b = m + c;
@@ -718,22 +760,38 @@ fn k_bonds(g: grid<1>, X: read_store<f32, 1>, CI: rw_store<i32, 1>, CNT: read_st
     let bits = CI[8 * c + 7];
     if ((bits & C_LOOSE) != 0) { return; }
     let lift = shock_lift(sx, sz, speed, amp, per, X[16 * b], X[16 * b + 2], t);
-    if (lift == 0.0) { return; }
     let wv = 6.2831853 / per;
     let a = abs(lift) * wv * wv / GRAV;
+    let f = 1.0 + a;
+    let nx = CI[8 * c + 1];
     let ny = CI[8 * c + 2];
     let iy = CI[8 * c + 5];
-    let held = f32(ny - iy) / f32(ny);
     var nb = bits;
-    if (held * a > sv * (1.0 + hashf(c, 1))) { nb = nb | C_BY; }
-    if (a > sh * (1.0 + hashf(c, 2))) { nb = nb | C_BX; }
-    if (a > sh * (1.0 + hashf(c, 3))) { nb = nb | C_BZ; }
-    if (nb != bits) { CI[8 * c + 7] = nb; }
+    let built = f32(ny - iy);
+    if (L[c] * f > sv * built * (0.8 + 0.6 * hashf(c, 1))) { nb = nb | C_BY; }
+    // (Across: what the two hand each other, whichever of them hangs.)
+    let ix = CI[8 * c + 4];
+    let iz = CI[8 * c + 6];
+    let hang = select(bears(X, CI, m, c), 0.0, 0.5 * L[c]);
+    if (ix > 0) {
+        let o = c - 1;
+        let across = hang + select(holds(X, CI, m, o) && !bears(X, CI, m, o), 0.5 * L[o], 0.0);
+        if (across * f > sh * (1.0 + hashf(c, 2)) || a > rack * (1.0 + hashf(c, 4))) { nb = nb | C_BX; }
+    }
+    if (CI[8 * c + 6] > 0) {
+        let o = c - nx * ny;
+        let across = hang + select(holds(X, CI, m, o) && !bears(X, CI, m, o), 0.5 * L[o], 0.0);
+        if (across * f > sh * (1.0 + hashf(c, 3)) || a > rack * (1.0 + hashf(c, 5))) { nb = nb | C_BZ; }
+    }
+    BRK[c] = nb & (C_BX | C_BY | C_BZ);
 }
-
-// Whether chunk c holds anything up: standing, not loose.
-fn holds(X: read_store<f32, 1>, CI: read_store<i32, 1>, m: i32, c: i32) -> bool {
-    return X[16 * (m + c) + 3] == 0.0 && (CI[8 * c + 7] & C_LOOSE) == 0;
+// The bonds k_bonds broke, taken into the chunks' bits.
+@kernel @grid(1)
+fn k_bonds_apply(g: grid<1>, CI: rw_store<i32, 1>, BRK: read_store<i32, 1>, CNT: read_store<i32, 1>) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    let k = BRK[c];
+    if (k != 0) { CI[8 * c + 7] = CI[8 * c + 7] | k; }
 }
 
 // Each standing chunk's steps to the ground over bonds still whole: 0 where its bottom row's
