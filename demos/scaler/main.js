@@ -18,6 +18,7 @@ import { SKY, daylight } from "/lib/kit/sky.js";
 import { createChaseCamera } from "/lib/climber/camera.js";
 import { createUnits } from "/lib/climber/units.js";
 import { createFeel } from "/lib/climber/feel.js";
+import { createStepPacer } from "/lib/kit/dynamics3d.js";
 import { createCity, SCALE } from "./city.js";
 import { createGround } from "./ground.js";
 
@@ -131,13 +132,16 @@ function readInput() {
     input.sprint = k.sprint; input.crouch = k.crouch; input.jumpHeld = k.jumpHeld;
 }
 
-// Each 60 Hz tick: what the step in flight did to the city (waiting for it if it is not
-// done), the units driven, and the next step begun on the world's thread, run while frames
-// are drawn.
+// Each 60 Hz tick: what the last step did to the city, the units driven, and the next step
+// begun on the world's thread, run while frames are drawn; left for a later frame (false)
+// when the last is not done and waiting for it would stall this one (createStepPacer).
+const pacer = createStepPacer(world);
 function stepWorld(dt, drive) {
+    if (!pacer.ready()) return false;
     city?.afterStep();
     drive?.();
     world.stepAsync(dt, 4);
+    return true;
 }
 
 // --- the loop -------------------------------------------------------------------------------
@@ -145,6 +149,7 @@ let last = 0;
 function frame(now) {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
     last = now;
+    pacer.frame();
     readInput();
     input.grab = grabQueued;
     units.tick(dt, input, jumpQueued, stepWorld);

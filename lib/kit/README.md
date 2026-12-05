@@ -267,6 +267,11 @@ demos/plant-recipes and demos/flora-lab.
 - `pickRay(vp, lx, ly)` (a sceneViewport + canvas-local pixel, e.g. from
   `localPoint`) → `{ origin, dir }`; `raycast(world, ray, maxDist, mask)` →
   the nearest hit plus the ray.
+- `createStepPacer(world, { budgetMs = 2 })` → `{ frame(), ready(), stepMs }`:
+  for steps run on the world's thread (`World.stepAsync`), `ready()` before
+  beginning one is true when the last is done or waiting for it fits the
+  frame's budget, else false (the step is left for a later frame): a world too
+  heavy to keep up runs slower than the clock instead of stalling the frames.
 
 **math3d.js** — `q` ({x,y,z,w}: `mul conj axis rot angle slerp yaw`), `v3`
 ({x,y,z}: `add sub scale lerp len dist`), `QI`, `toArr`; array quaternions

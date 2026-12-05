@@ -24,6 +24,7 @@ import { createFlyCamera } from "/app/player/fly.js";
 import { createChaseCamera } from "/lib/climber/camera.js";
 import { createUnits } from "/lib/climber/units.js";
 import { createFeel } from "/lib/climber/feel.js";
+import { createStepPacer } from "/lib/kit/dynamics3d.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
 
 const fs = require('fs');
@@ -165,14 +166,19 @@ function holdUnits() {
 }
 
 // The world, at 60 Hz (by the units' clock while driving), each step on the world's own
-// thread while frames are drawn: at each tick, what the step in flight did to the buildings
-// (waiting for it if it is not done), the units driven and held to, and the next begun.
+// thread while frames are drawn: at each tick, what the last step did to the buildings, the
+// units driven and held to, and the next begun. A tick whose last step is not done, when
+// waiting for it would stall the frame (createStepPacer), is left for a later frame (false):
+// the world then runs slower than the clock.
 let worldAcc = 0;
+const pacer = createStepPacer(world);
 function stepWorld(dt, drive) {
+    if (!pacer.ready()) return false;
     destruction?.afterStep();
     if (driving) holdUnits();
     drive?.();
     world.stepAsync(dt, 4);
+    return true;
 }
 
 const dkeys = new Set();
@@ -405,6 +411,7 @@ function tick() {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
     last = now;
+    pacer.frame();
     let st;
     if (driving) {
         readDriveInput();
@@ -420,8 +427,9 @@ function tick() {
         st = cam.state();
         // (The world on at 60 Hz for the shots.)
         if (destruction) {
-            worldAcc = Math.min(worldAcc + dt, 0.1);
-            while (worldAcc >= 1 / 60 - 1e-6) { worldAcc = Math.max(0, worldAcc - 1 / 60); stepWorld(1 / 60); }
+            // (No more than two ticks owed: a world behind the clock drops the rest.)
+            worldAcc = Math.min(worldAcc + dt, 2 / 60);
+            while (worldAcc >= 1 / 60 - 1e-6 && stepWorld(1 / 60)) worldAcc = Math.max(0, worldAcc - 1 / 60);
         }
     }
     feel.update(dt);
