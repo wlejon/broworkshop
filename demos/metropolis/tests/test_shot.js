@@ -84,7 +84,22 @@ for (let h = 0; h < seconds * 2; h++) {
             if (lb[c] >= 0) size.set(lb[c], (size.get(lb[c]) ?? 0) + 1);
         }
         const big = [...size.values()].filter((v) => v > 1).sort((a, b) => b - a);
-        console.log(`  pieces: loose ${loose}, fallen ${fell}, pieces of 2+: ${big.length} (${big.slice(0, 8).join(' ')})`);
+        // (What flies up: thrown out of something it was pushed into, not fallen.)
+        const x = new Float32Array((w.M + n) * 16);
+        w.X.read(x);
+        let up = 0, upMax = 0, halfMin = 1e9;
+        for (let c = 0; c < n; c++) {
+            const o = 16 * (w.M + c);
+            if (x[o + 3] < 0.5) continue;
+            if (x[o + 9] > 5) up++;
+            if (x[o + 9] > upMax && argv.includes('--risers')) {
+                console.log(`    riser chunk ${c}: up ${x[o + 9].toFixed(1)} v (${x[o + 8].toFixed(1)}, ${x[o + 10].toFixed(1)}) radius ${x[o + 15].toFixed(2)} ` +
+                            `spin ${(Math.hypot(x[o + 12], x[o + 13], x[o + 14]) * x[o + 15]).toFixed(1)} m/s at the edge, y ${x[o + 1].toFixed(0)}, bits ${ci[8 * c + 7]}, piece ${lb[c]}`);
+            }
+            upMax = Math.max(upMax, x[o + 9]);
+        }
+        console.log(`  pieces: loose ${loose}, fallen ${fell}, pieces of 2+: ${big.length} (${big.slice(0, 8).join(' ')}); ` +
+                    `${up} rising over 5 m/s, fastest up ${upMax.toFixed(1)} m/s`);
     }
     if (out && h % every === every - 1) screenshot(out.replace('.png', `_${String(h + 1).padStart(2, '0')}.png`));
 }
