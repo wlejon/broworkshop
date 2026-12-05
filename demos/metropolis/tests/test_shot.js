@@ -19,11 +19,13 @@ const arg = (f, d) => argv.includes(f) ? argv[argv.indexOf(f) + 1] : d;
 // The tallest mass from `--ring a,b` m of downtown's centre (0 to 600), struck at half its height.
 const c = m.site.centers[0], D = m.city.masses.data;
 const [r0, r1] = arg('--ring', '0,600').split(',').map(Number);
+// (--below h: the tallest under h m, for a mid-rise or a house.)
+const below = +arg('--below', 1e9);
 let best = -1, bh = 0;
 for (let i = 0; i < m.city.masses.count; i++) {
     const k = i * MASS_FLOATS;
     const r = Math.hypot(D[k] - c.x, D[k + 2] - c.z);
-    if (r < r0 || r > r1) continue;
+    if (r < r0 || r > r1 || D[k + 5] >= below) continue;
     if (D[k + 5] > bh) { bh = D[k + 5]; best = i; }
 }
 const k = best * MASS_FLOATS, tx = D[k], tz = D[k + 2], ty = D[k + 1] + bh * 0.45;
