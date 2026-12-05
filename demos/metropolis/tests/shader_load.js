@@ -86,9 +86,8 @@ const side = [n[2], 0, -n[0]];
 const eye = [p[0] + n[0] * 60 + side[0] * 30, p[1] + 48, p[2] + n[2] * 60 + side[2] * 30];
 m.lookAt(eye, p);
 frames(30);
-const d = m.destruction;
-d.fire({ shape: S.shape, ...(S.half ? { halfExtents: S.half } : { radius: S.radius }), mass: S.mass,
-    position: [p[0] + n[0] * 14, p[1], p[2] + n[2] * 14], velocity: [-n[0] * S.speed, 0, -n[2] * S.speed] });
+// (Fired as the app's G fires: from the eye at where it looks.)
+m.fireFromEye(S.mass, S.radius ?? 2.5, S.speed);
 phase('wreck', +arg('--wreck', 240), () => m.lookAt(eye, p));
 const w = work();
 console.log(`total: ${w.pipelines} pipelines (${w.pipelineMs.toFixed(0)} ms), ${w.stages} stages (${w.stageMs.toFixed(0)} ms)`);

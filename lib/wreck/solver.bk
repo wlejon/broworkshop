@@ -754,6 +754,43 @@ fn k_fracture(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<
     X[o + 3] = -1.0;
 }
 
+// --- what is thrown at it -------------------------------------------------------------------------
+// A shot about to strike at p: every standing mass whose box comes within r of it cut into
+// chunks that stand bonded (FRQ 1), for k_punch to strike once they are.
+@kernel @grid(1)
+fn k_shot_cut(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, m: i32,
+              px: f32, py: f32, pz: f32, r: f32) {
+    let i = g.x();
+    if (i >= m) { return; }
+    if (X[16 * i + 3] != 0.0 || FRQ[i] != 0) { return; }
+    let l = qinv_rot(rot_of(X, i), vec3<f32>(px, py, pz) - pos_of(X, i));
+    let d = length(max(abs(l) - half_of(E, i), vec3<f32>(0.0, 0.0, 0.0)));
+    if (d < r) { FRQ[i] = 1; }
+}
+
+// The shot striking at p along `dir`: the chunks within r1 of it loose (they hold nothing up)
+// and driven on along dir and out from p at up to vmax (to nothing at r1), set turning. What
+// they strike wakes as they do, and the load path lets fall what they held up.
+@kernel @grid(1)
+fn k_punch(g: grid<1>, X: rw_store<f32, 1>, CI: rw_store<i32, 1>, CNT: read_store<i32, 1>, m: i32,
+           px: f32, py: f32, pz: f32, dx: f32, dy: f32, dz: f32, r1: f32, vmax: f32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    let o = 16 * (m + c);
+    if (X[o + 3] < 0.0) { return; }
+    let d = vec3<f32>(X[o] - px, X[o + 1] - py, X[o + 2] - pz);
+    let r = length(d);
+    if (r > r1) { return; }
+    CI[8 * c + 7] = CI[8 * c + 7] | C_LOOSE;
+    let f = (r1 - r) / r1;
+    let v = (vec3<f32>(dx, dy, dz) + 0.5 * d / max(r, 1.0)) * vmax * f;
+    X[o + 3] = 1.0;
+    X[o + 8] += v.x; X[o + 9] += v.y; X[o + 10] += v.z;
+    let hsh = hashf(c, 7);
+    let spin = vmax * f / max(X[o + 15], 2.0) * 0.3;
+    X[o + 12] += (hsh - 0.5) * spin; X[o + 13] += (fract(hsh * 7.31) - 0.5) * spin; X[o + 14] += (fract(hsh * 3.17) - 0.5) * spin;
+}
+
 // Whether chunk c holds anything up: standing, not loose.
 fn holds(X: read_store<f32, 1>, CI: read_store<i32, 1>, m: i32, c: i32) -> bool {
     return X[16 * (m + c) + 3] == 0.0 && (CI[8 * c + 7] & C_LOOSE) == 0;

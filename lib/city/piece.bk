@@ -1,6 +1,6 @@
 // lib/city/piece.bk — how a piece of a building is drawn (structure.js's members: slabs,
 // walls, columns, foundations, roof strips), wherever it is: destruction.bk's cells and
-// solid_city.bk's sections place a box and pass the varyings below, and shade() draws it.
+// lib/wreck/draw.bk's bodies place a box and pass the varyings below, and shade() draws it.
 // A face that was the building's outside draws the facade (facade.bk) where it was on the
 // building, so a panel flying off keeps its windows; a face inside draws the floor, ceiling
 // or wall of the rooms; a broken face (where a joint gave or the member was split) is jagged

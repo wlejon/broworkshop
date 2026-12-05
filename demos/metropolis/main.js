@@ -4,16 +4,17 @@
 // lots by zone; every building is composed of masses (podiums, shafts, wings,
 // roofs, plant), each one record the GPU draws with its facade and rooms
 // (lib/city). Terrain streams through bro.tiles; the sky is lib/kit's daylight.
-// It is flown over (WASD, drag to look); shots fired from the eye build the
-// buildings they come at into a Solid (lib/city/solid_city.js), whose joints
-// bend, stay bent and break.
+// It is flown over (WASD, drag to look). The whole city is bodies on the GPU
+// (lib/wreck): a shot fired from the eye (F, G) cuts what it strikes into
+// bonded chunks and knocks them loose, and an asteroid (M) levels downtown;
+// what nothing holds up any more falls.
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
 import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
-import { createSolidCity } from "/lib/city/solid_city.js";
+import { MASS_FLOATS } from "/lib/city/buildings.js";
 import { createWreck } from "/lib/wreck/solver.js";
 import { createAsteroid } from "/lib/wreck/asteroid.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
@@ -84,8 +85,8 @@ let city = null;
 let buildings = null;
 let cars = null;
 let interiors = null;
-let destruction = null;
 let wreck = null, asteroid = null;
+const balls = [];
 
 const statusEl = document.getElementById('status');
 const status = (s) => { if (statusEl) statusEl.textContent = s; };
@@ -169,10 +170,7 @@ const ready = (async () => {
     if (watch) { status('raising the buildings'); await until(() => !b.rising, 60000); }
     // The interiors cut the open buildings' footprints out of the ground too.
     interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
-    // Every building breakable: built into the Solid by a shot coming at it,
-    // the graded ground laid under it.
-    destruction = await createSolidCity(scene, city, b, { interiors });
-    // The whole city as bodies on the GPU, for an asteroid's strike (M).
+    // The whole city as bodies on the GPU, for shots (F, G) and an asteroid's strike (M).
     // (--wreck-substeps N, --wreck-every N, --wreck-cell m, --wreck-chunk-width m,
     // --wreck-chunk-height m: the wreck's step and pieces, for measuring it.)
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
@@ -191,7 +189,6 @@ function setTimeMode(tm) {
     sky.apply(tm);
     buildings?.setNight(NIGHT[tm]);
     cars?.setNight(NIGHT[tm]);
-    destruction?.setNight(NIGHT[tm]);
     wreck?.setNight(NIGHT[tm]);
     terrain.setNight(NIGHT[tm] > 0.5 ? 1 : 0);
     for (const b of todButtons) b.classList.toggle('active', b.dataset.tod === tm);
@@ -240,13 +237,67 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === ']') grow(SEED + 1);
 });
 
+// Where a ray from `o` along unit `d` first meets a mass's box (or the
+// ground), within `far` m: { t, mass } (mass -1 for the ground), or null.
+function rayCity(o, d, far) {
+    const D = city.masses.data;
+    let best = far, hit = -1;
+    for (let i = 0, n = city.masses.count; i < n; i++) {
+        const k = i * MASS_FLOATS, c = Math.cos(D[k + 3]), s = Math.sin(D[k + 3]);
+        const hw = D[k + 4], h = D[k + 5], hd = D[k + 6];
+        // (In the mass's frame: local x = c wx - s wz, z = s wx + c wz, about its foot.)
+        const rx = o[0] - D[k], rz = o[2] - D[k + 2];
+        const ox = c * rx - s * rz, oz = s * rx + c * rz, oy = o[1] - D[k + 1];
+        const dx = c * d[0] - s * d[2], dz = s * d[0] + c * d[2], dy = d[1];
+        let t0 = 0, t1 = best;
+        for (const [p, v, lo, hi] of [[ox, dx, -hw, hw], [oy, dy, 0, h], [oz, dz, -hd, hd]]) {
+            if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) { t0 = Infinity; break; } continue; }
+            let a = (lo - p) / v, b = (hi - p) / v;
+            if (a > b) [a, b] = [b, a];
+            t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+            if (t0 > t1) break;
+        }
+        if (t0 <= t1 && t0 < best) { best = t0; hit = i; }
+    }
+    if (hit < 0) {
+        for (let t = 5; t < best; t *= 1.03) {
+            if (o[1] + d[1] * t <= city.graded(o[0] + d[0] * t, o[2] + d[2] * t)) return { t, mass: -1 };
+        }
+        return null;
+    }
+    return { t: best, mass: hit };
+}
+
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its
-// view at `speed` m/s.
+// view at `speed` m/s: seen flying to what it strikes, and there the wreck's
+// shot (its reach and the speed it throws chunks at from the ball's energy
+// and the chunks' weight).
 function fireFromEye(mass, radius, speed) {
-    if (!destruction) return null;
-    const st = cam.state();
-    const f = st.fwd, p = [st.pos[0] + f[0] * (radius + 2), st.pos[1] + f[1] * (radius + 2), st.pos[2] + f[2] * (radius + 2)];
-    return destruction.fire({ shape: 'sphere', radius, mass, position: p, velocity: [f[0] * speed, f[1] * speed, f[2] * speed] });
+    if (!wreck) return null;
+    const st = cam.state(), f = st.fwd;
+    const o = [st.pos[0] + f[0] * (radius + 2), st.pos[1] + f[1] * (radius + 2), st.pos[2] + f[2] * (radius + 2)];
+    const hit = rayCity(o, f, 6000);
+    const node = scene.createMesh({ mesh: bro.mesh.Mesh.sphere(1, 24, 16), color: [0.05, 0.05, 0.05], roughness: 0.6, castsShadow: true, name: 'ball' });
+    node.setScale(radius, radius, radius);
+    node.setPosition(...o);
+    const energy = 0.5 * mass * speed * speed;
+    balls.push({ node, o, f, speed, t: 0, end: hit ? hit.t : 3 * speed, strikes: hit && hit.mass >= 0,
+                 reach: Math.min(30, Math.max(6, Math.cbrt(energy) / 70)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
+    return hit;
+}
+function updateBalls(dt) {
+    for (let i = balls.length - 1; i >= 0; i--) {
+        const b = balls[i];
+        b.t = Math.min(b.end, b.t + b.speed * dt);
+        b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
+        if (b.t < b.end) continue;
+        if (b.strikes) {
+            const at = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
+            wreck.shot({ position: at, dir: b.f, reach: b.reach, speed: b.throwAt });
+        }
+        b.node.destroy?.();
+        balls.splice(i, 1);
+    }
 }
 
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
@@ -284,8 +335,7 @@ function showStats(dt, st) {
     const cs = scene.cullStats();
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
     statsEl.textContent =
-        `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms` +
-        (destruction ? `  physics ${destruction.stats.stepMs.toFixed(1)} ms a frame` : '') + '\n' +
+        `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms\n` +
         (wreck?.stats.steps ? `wreck: ${wreck.stats.awake} of ${wreck.stats.bodies} bodies awake, ${(100 * wreck.stats.movingVolume / Math.max(1, wreck.stats.volume)).toFixed(0)}% of the city moving\n` : '') +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
@@ -308,7 +358,7 @@ function tick() {
     sky.update(dt);
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
-    destruction?.update(dt);
+    updateBalls(dt);
     asteroid?.update(dt);
     if (asteroid?.done) { asteroid.destroy(); asteroid = null; }
     wreck?.update(dt);
@@ -322,7 +372,7 @@ if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_win
 
 globalThis.__metropolis = {
     scene, sky, terrain, cam, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
-    get destruction() { return destruction; }, fireFromEye, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
+    fireFromEye, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
     setPose: (pos, yaw, pitch) => {
