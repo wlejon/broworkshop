@@ -173,7 +173,9 @@ const ready = (async () => {
     // the graded ground laid under it.
     destruction = await createSolidCity(scene, city, b, { interiors });
     // The whole city as bodies on the GPU, for an asteroid's strike (M).
-    wreck = await createWreck(scene, city, b);
+    // (--wreck-substeps N, --wreck-every N: the wreck's step, for measuring it.)
+    const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
+    wreck = await createWreck(scene, city, b, { substeps: wa('--wreck-substeps'), every: wa('--wreck-every') });
     wreck.setNight(NIGHT[timeMode]);
     await Promise.all(roads);
     setTimeMode(timeMode);
@@ -248,7 +250,7 @@ function fireFromEye(mass, radius, speed) {
 
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
 // seconds, then the wreck's impact there (its crater dug into the ground drawn too).
-function strike(at) {
+function strike(at, opts = {}) {
     if (!wreck || asteroid) return null;
     if (!at) {
         const st = cam.state(), f = st.fwd;
@@ -261,8 +263,8 @@ function strike(at) {
         at ??= [c.x, city.graded(c.x, c.z), c.z];
     }
     asteroid = createAsteroid(scene, {
-        target: at, radius: 70,
-        onStrike: () => { const cr = wreck.impact({ position: at }); terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth); },
+        target: at, radius: opts.radius ?? 70,
+        onStrike: () => { const cr = wreck.impact({ ...opts, position: at }); terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth); },
     });
     return at;
 }

@@ -31,7 +31,13 @@ console.log(`ASTEROID before: total ${f(base.total)} wall ${f(base.wall)} (mean/
 
 // (The app's own strike: the asteroid seen coming for 2 s, then the impact; the app's frame
 // steps the wreck, at the 120 Hz perf.measure's frames are timed at.)
-m.strike([c.x, ground, c.z]);
+// (--amp m: the shock's lift at 1 km; --crater, --blast m: the strike's size.)
+const so = {};
+if (arg('--amp', null)) so.shock = { amp: +arg('--amp', 1.5) };
+if (arg('--crater', null)) so.crater = +arg('--crater', 300);
+if (arg('--blast', null)) so.blast = +arg('--blast', 1200);
+if (arg('--throw', null)) so.speed = +arg('--throw', 120);
+m.strike([c.x, ground, c.z], so);
 const seconds = +arg('--seconds', 8);
 let worst = 0, peakAwake = 0, peakMoving = 0;
 const shots = arg('--shot', null);
@@ -40,11 +46,11 @@ for (let k = 0; k < seconds * 2; k++) {
     const s = wreck.stats;
     const vf = s.volume ? s.movingVolume / s.volume : 0;
     peakAwake = Math.max(peakAwake, s.awake / s.bodies); peakMoving = Math.max(peakMoving, vf); worst = Math.max(worst, r.total.p99);
-    const ks = Object.entries(r.kernelsBy).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
+    const ks = Object.entries(r.kernelsBy).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
     console.log(`ASTEROID t=${((k + 1) / 2 - 2).toFixed(1)} s: total ${f(r.total)} gpu ${r.gpu.mean.toFixed(2)} kernels ${r.kernels.mean.toFixed(2)} wall ${f(r.wall)}; ` +
-                `bodies ${s.bodies} (chunks ${s.chunks}) awake ${s.awake} moving ${s.moving} (${(100 * vf).toFixed(1)}% of the volume) gone ${s.gone}; contacts ${(s.contacts / Math.max(1, s.awake)).toFixed(1)} near ${(s.near / Math.max(1, s.awake)).toFixed(1)} a body; ${ks}`);
+                `bodies ${s.bodies} (chunks ${s.chunks}, ${s.standing} standing) fastest ${s.maxSpeed?.toFixed(0)} m/s (${s.fast} over 30, ${s.over2} over 2, ${s.spinning} spinning over 30, ${s.free} touching nothing), awake ${s.awake} moving ${s.moving} (${(100 * vf).toFixed(1)}% of the volume) gone ${s.gone}; contacts ${(s.contacts / Math.max(1, s.awake)).toFixed(1)} near ${(s.near / Math.max(1, s.awake)).toFixed(1)} a body; ${ks}`);
     for (const sp of r.spikes ?? []) {
-        const top = Object.entries({ ...sp.passes, ...sp.kernelsBy }).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
+        const top = Object.entries({ ...sp.passes, ...sp.kernelsBy }).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
         console.log(`ASTEROID   spike frame ${sp.frame}: ${sp.total.toFixed(2)} ms (gpu ${sp.gpu.toFixed(2)}, kernels ${sp.kernels.toFixed(2)}): ${top}`);
     }
     if (shots && k % 2 === 1) screenshot(shots.replace('.png', `_${(k + 1) / 2}.png`));
