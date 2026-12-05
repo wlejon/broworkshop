@@ -27,9 +27,9 @@ struct Params {
 
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 14) var masses: read_buffer<vec4<f32>>;
-// Per member, 3 x vec4: (centre in its mass's frame, mass), (half extents
-// (0: gone), body + 1 (0: standing)), (kind, material, broken faces (bit
-// 2 * axis + 1 for the + face), seed).
+// Per cell, 3 x vec4: (centre in its mass's frame, mass), (half extents
+// (0: gone), 0), (kind, material, 0, seed). Its body is the same row of
+// `bodies`.
 @binding(4, 15) var pieces: read_buffer<vec4<f32>>;
 // Per body, 5 x vec4 (the solver's k_show): (pivot at rest, its broken faces as bits), where it is after the
 // solver's last step, where it was before it, and its turn from rest after and before.
@@ -209,9 +209,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     }
     let u = v.pos;
     let n = v.normal;
-    let bi = (p1.w + 0.5) as i32 - 1;
-    var rough = 0;
-    if (bi >= 0) { rough = (bodies[bi * 5].w + 0.5) as i32; }
+    let rough = (bodies[k * 5].w + 0.5) as i32;
     var lp = p0.xyz + u * 2.0 * p1.xyz;
     // Broken faces jagged: each axis's displacement where the point lies on a
     // broken face across that axis (so an edge's two copies move alike).
@@ -232,15 +230,14 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let s = sin(yaw);
     var rw = vec3<f32>(r0.x + c * lp.x + s * lp.z, r0.y + lp.y, r0.z - s * lp.x + c * lp.z);
     var nw0 = vec3<f32>(c * nn.x + s * nn.z, nn.y, -s * nn.x + c * nn.z);
-    let bi = (p1.w + 0.5) as i32 - 1;
     // Bent by the dents: the face's point moved as the dents move it, less what they moved
     // the cell's centre (its body's pose has that), so the faces of neighbouring cells meet.
     // (No further than 0.3 of a cell from where the centre takes it: a dent narrow and
     // deep for the cells, one a blow punched through with, would draw a cell out into a
     // blade; its cells tore loose and are the breaks.)
-    if (bi >= 0 && dent_head[mi].y > 0.5) {
+    if (dent_head[mi].y > 0.5) {
         let here = dented(rw, nw0, mi);
-        let mid = dented(bodies[bi * 5].xyz, nw0, mi);
+        let mid = dented(bodies[k * 5].xyz, nw0, mi);
         var dd = here.d - mid.d;
         let dl = length(dd);
         let cap = 0.3 * params.chunk;
@@ -248,28 +245,21 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
         rw = rw + dd;
         nw0 = normalize(nw0 - here.bend);
     }
-    var q = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    var w = rw;
     // How much a body has been through (0..1): coated in the dust by how far
     // it has turned from how it stood, and (far less) how far it has come: a
     // panel cracked loose and still in its place keeps its glass and its
     // face, and so do the storeys of a tower on their way down whole.
-    var coat = 0.0;
-    var loose = false;
-    if (bi >= 0) {
-        let b0 = bodies[bi * 5];
-        let at = mix(bodies[bi * 5 + 2].xyz, bodies[bi * 5 + 1].xyz, params.blend);
-        let qa = bodies[bi * 5 + 3];
-        var qb = bodies[bi * 5 + 4];
-        if (dot(qa, qb) < 0.0) { qb = -qb; }
-        q = normalize(mix(qb, qa, params.blend));
-        w = qrot(q, rw - b0.xyz) + at;
-        let b1 = vec4<f32>(at, 0.0);
-        let turned = 2.0 * acos(min(abs(q.w), 1.0));
-        let come = length(b1.xyz - b0.xyz);
-        coat = smoothstep(0.15, 2.5, 0.03 * come + 2.0 * turned);
-        loose = come > 0.01 || turned > 0.002;
-    }
+    let b0 = bodies[k * 5];
+    let at = mix(bodies[k * 5 + 2].xyz, bodies[k * 5 + 1].xyz, params.blend);
+    let qa = bodies[k * 5 + 3];
+    var qb = bodies[k * 5 + 4];
+    if (dot(qa, qb) < 0.0) { qb = -qb; }
+    let q = normalize(mix(qb, qa, params.blend));
+    let w = qrot(q, rw - b0.xyz) + at;
+    let turned = 2.0 * acos(min(abs(q.w), 1.0));
+    let come = length(at - b0.xyz);
+    let coat = smoothstep(0.15, 2.5, 0.03 * come + 2.0 * turned);
+    let loose = come > 0.01 || turned > 0.002;
     v.pos = w;
     v.normal = qrot(q, nw0);
     v.v0 = vec4<f32>(lp, p2.x);
