@@ -282,7 +282,7 @@ function fireFromEye(mass, radius, speed) {
     node.setPosition(...o);
     const energy = 0.5 * mass * speed * speed;
     balls.push({ node, o, f, speed, t: 0, end: hit ? hit.t : 3 * speed, strikes: hit && hit.mass >= 0,
-                 reach: Math.min(30, Math.max(6, Math.cbrt(energy) / 70)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
+                 reach: Math.min(20, Math.max(5, Math.cbrt(energy) / 140)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
     return hit;
 }
 function updateBalls(dt) {
@@ -372,7 +372,7 @@ if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_win
 
 globalThis.__metropolis = {
     scene, sky, terrain, cam, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
-    fireFromEye, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
+    fireFromEye, rayCity, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
     setPose: (pos, yaw, pitch) => {

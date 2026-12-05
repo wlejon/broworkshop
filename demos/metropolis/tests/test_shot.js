@@ -3,7 +3,7 @@
 // cut, awake and moving, with a picture before and after.
 //
 //   bro-headless --width 1600 --height 960 demos/metropolis demos/metropolis/tests/test_shot.js \
-//       -- [--g 4] [--f 6] [--seconds 6] [--shot out/shot.png]
+//       -- [--g 4] [--f 6] [--seconds 6] [--shot out/shot.png] [--every 4]
 import { waitFor } from "/lib/kit/test.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
 
@@ -16,16 +16,30 @@ perf.asyncShaders(true);
 const argv = bro.app.argv;
 const arg = (f, d) => argv.includes(f) ? argv[argv.indexOf(f) + 1] : d;
 
-// The tallest mass within 600 m of downtown's centre, struck at half its height.
+// The tallest mass from `--ring a,b` m of downtown's centre (0 to 600), struck at half its height.
 const c = m.site.centers[0], D = m.city.masses.data;
+const [r0, r1] = arg('--ring', '0,600').split(',').map(Number);
 let best = -1, bh = 0;
 for (let i = 0; i < m.city.masses.count; i++) {
     const k = i * MASS_FLOATS;
-    if (Math.hypot(D[k] - c.x, D[k + 2] - c.z) > 600) continue;
+    const r = Math.hypot(D[k] - c.x, D[k + 2] - c.z);
+    if (r < r0 || r > r1) continue;
     if (D[k + 5] > bh) { bh = D[k + 5]; best = i; }
 }
 const k = best * MASS_FLOATS, tx = D[k], tz = D[k + 2], ty = D[k + 1] + bh * 0.45;
-const eye = [tx - 260, ty + 20, tz - 260], look = [tx, ty, tz];
+// (--back m: how far off along each of x and z it is watched from.)
+const back = +arg('--back', 260);
+// (--up m: how far over the struck point. Of eight ways round it, the first it is seen from
+// with nothing in between.)
+const up = +arg('--up', 20);
+let eye = [tx - back, ty + up, tz - back];
+const look = [tx, ty, tz];
+for (let a = 0; a < 8; a++) {
+    const e = [tx + Math.cos(a * Math.PI / 4 + 3.93) * back * 1.41, ty + up, tz + Math.sin(a * Math.PI / 4 + 3.93) * back * 1.41];
+    const d = [tx - e[0], ty - e[1], tz - e[2]], l = Math.hypot(...d);
+    const hit = m.rayCity(e, d.map((v) => v / l), l + 50);
+    if (hit?.mass === best) { eye = e; break; }
+}
 console.log(`SHOT target mass ${best}: ${bh.toFixed(0)} m tall at (${tx.toFixed(0)}, ${tz.toFixed(0)})`);
 m.lookAt(eye, look);
 for (let i = 0; i < 120; i++) flush();
@@ -52,11 +66,26 @@ for (let i = 0; i < nf; i++) { aim((i - (nf - 1) / 2) * 8, 40); m.fireFromEye(20
 m.lookAt(eye, look);
 let worst = 0;
 const seconds = +arg('--seconds', 6);
+// (--every n: a picture each n half seconds, named by the half second.)
+const every = +arg('--every', 4);
 for (let h = 0; h < seconds * 2; h++) {
     const p = runPipelined(60), s = m.wreck.stats;
     worst = Math.max(worst, p.p99);
     console.log(`SHOT t=${((h + 1) / 2).toFixed(1)} s: frame mean ${p.mean.toFixed(2)} p99 ${p.p99.toFixed(2)} max ${p.max.toFixed(2)} ms; ` +
                 `chunks ${s.chunks}, awake ${s.awake}, moving ${s.moving}, gone ${s.gone}, standing ${s.standing}, fastest ${s.maxSpeed?.toFixed(1)} m/s`);
-    if (out && h % 4 === 3) screenshot(out.replace('.png', `_${(h + 1) / 2}.png`));
+    if (argv.includes('--pieces')) {
+        // (The chunks cut so far: loose, fallen, and in a falling piece of two or more.)
+        const w = m.wreck, n = s.chunks, ci = new Int32Array(n * 8), lb = new Int32Array(n);
+        w.CI.read(ci); w.LB.read(lb);
+        const size = new Map();
+        let loose = 0, fell = 0;
+        for (let c = 0; c < n; c++) {
+            if (ci[8 * c + 7] & 16) loose++; else if (ci[8 * c + 7] & 32) fell++;
+            if (lb[c] >= 0) size.set(lb[c], (size.get(lb[c]) ?? 0) + 1);
+        }
+        const big = [...size.values()].filter((v) => v > 1).sort((a, b) => b - a);
+        console.log(`  pieces: loose ${loose}, fallen ${fell}, pieces of 2+: ${big.length} (${big.slice(0, 8).join(' ')})`);
+    }
+    if (out && h % every === every - 1) screenshot(out.replace('.png', `_${String(h + 1).padStart(2, '0')}.png`));
 }
 console.log(`SHOT RESULT worst p99 frame interval ${worst.toFixed(2)} ms`);
