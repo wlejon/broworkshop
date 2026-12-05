@@ -795,12 +795,12 @@ fn k_fracture(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<
                 // (Thrown: it flies in pieces, its bonds broken the more the faster the blast
                 // threw it (at most 85 in 100 of them, from 120 m/s: a slab or two of even the
                 // nearest flies whole), and they break up more where they land; of what is
-                // thrown fastest, up to two in five chunks break smaller in the air (k_split).)
+                // thrown fastest, up to three in ten chunks break smaller in the air (k_split).)
                 var bits = select(req == 4, C_FELL, 0);
                 if (req == 2) {
                     let pb = 0.85 * clamp((length(v) - 20.0) / 100.0, 0.0, 1.0);
                     bits = C_FELL | select(hashf(c, 11) < pb, C_BX, 0) | select(hashf(c, 12) < pb, C_BY, 0) |
-                           select(hashf(c, 13) < pb, C_BZ, 0) | select(hashf(c, 14) < 0.5 * pb, C_SPLIT, 0);
+                           select(hashf(c, 13) < pb, C_BZ, 0) | select(hashf(c, 14) < 0.35 * pb, C_SPLIT, 0);
                 }
                 CI[8 * c + 7] = bits;
                 MOVED[b] = 1;

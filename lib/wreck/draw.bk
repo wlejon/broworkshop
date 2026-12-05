@@ -13,6 +13,7 @@ struct Params {
     room_day: f32,
     room_night: f32,
     debug: f32,
+    first: f32,    // the first chunk's body (the masses' count)
 }
 
 @binding(4, 0) var params: uniform<Params>;
@@ -22,6 +23,8 @@ struct Params {
 // Per body, 2 x vec4: (its centre in its mass's frame, the mass), (half extents, kind).
 @binding(4, 16) var rest: read_buffer<vec4<f32>>;
 @binding(4, 17) var open_state: read_buffer<vec4<f32>>;
+// Per chunk, 2 x ivec4: (its cut's first chunk, cells across x, y, z), (its cell, bits).
+@binding(4, 18) var chunks: read_buffer<vec4<i32>>;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
@@ -40,8 +43,8 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let m2 = masses[mi * 4 + 2];
     let m3 = masses[mi * 4 + 3];
     // Its faces cut through the building (not on its mass's outside) broken: drawn as the
-    // material torn, their corners pushed in and out by a fifth of the chunk, so a heap is
-    // rough blocks and not clean ones. (A mass moved whole has none.)
+    // material torn (below), so a heap is rough lumps and not clean blocks. (A mass moved whole
+    // has none.)
     let lo = r0.xyz - r1.xyz;
     let hi = r0.xyz + r1.xyz;
     let ce = 0.5;
@@ -51,9 +54,19 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var lp = r0.xyz + v.pos * 2.0 * r1.xyz;
     let rest = lp;
     let u = v.pos;
-    if (abs(u.x) > 0.499 && piece::has_bit(rough, select(u.x > 0.0, 1, 0))) { lp.x += piece::jag(rest, 0u) * 0.2 * r1.x; }
-    if (abs(u.y) > 0.499 && piece::has_bit(rough, select(u.y > 0.0, 3, 2))) { lp.y += piece::jag(rest, 1u) * 0.2 * r1.y; }
-    if (abs(u.z) > 0.499 && piece::has_bit(rough, select(u.z > 0.0, 5, 4))) { lp.z += piece::jag(rest, 2u) * 0.2 * r1.z; }
+    // (A loose piece's corners on a torn face each pulled in by their own amount, a sixth to a
+    // half of the piece along that face's axis: it is an uneven lump, its corners knocked off,
+    // not a box. A chunk still standing or still in a falling piece only has its torn faces'
+    // corners pushed in and out a little, so it meets its neighbours. Its facade faces stay
+    // flat; each corner moves by where it is, so the faces about it still meet.)
+    let ci = (k as i32) - ((params.first + 0.5) as i32);
+    var loose = false;
+    if (ci >= 0 && 2 * ci + 1 < chunks.len()) { loose = (chunks[2 * ci + 1].w & 16) != 0; }
+    let pull = select(loose, 0.32, 0.0);
+    let swing = select(loose, 0.16, 0.2);
+    if (abs(u.x) > 0.499 && piece::has_bit(rough, select(u.x > 0.0, 1, 0))) { lp.x += (piece::jag(rest, 0u) * swing - sign(u.x) * pull) * r1.x; }
+    if (abs(u.y) > 0.499 && piece::has_bit(rough, select(u.y > 0.0, 3, 2))) { lp.y += (piece::jag(rest, 1u) * swing - sign(u.y) * pull) * r1.y; }
+    if (abs(u.z) > 0.499 && piece::has_bit(rough, select(u.z > 0.0, 5, 4))) { lp.z += (piece::jag(rest, 2u) * swing - sign(u.z) * pull) * r1.z; }
     let yaw = m0.w;
     let qy = vec4<f32>(0.0, sin(yaw * 0.5), 0.0, cos(yaw * 0.5));
     let turn = vec4<f32>(q.w * -qy.xyz + qy.w * q.xyz + cross(q.xyz, -qy.xyz), q.w * qy.w + dot(q.xyz, qy.xyz));
