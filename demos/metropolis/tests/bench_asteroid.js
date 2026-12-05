@@ -41,12 +41,43 @@ m.strike([c.x, ground, c.z], so);
 const seconds = +arg('--seconds', 8);
 let worst = 0, peakAwake = 0, peakMoving = 0;
 const shots = arg('--shot', null);
+// (--pipelined: each half second run by the window's own frame loop instead, frames in flight
+// as a window's are and the kernels untimed, each frame's real interval taken from a rAF; the
+// main thread's CPU ms a frame beside it. What a 120 Hz window keeps up with.)
+const pipelined = argv.includes('--pipelined');
+let worstWall = 0, worstCpu = 0;
+function runPipelined(n) {
+    const ts = [];
+    const tick = () => { ts.push(perf.now()); if (ts.length <= n) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    const c0 = perf.threadCpuMs(), t0 = perf.now();
+    runFrames(n, { stepMs: 1000 / 120 });
+    const wallMs = perf.now() - t0, cpu = (perf.threadCpuMs() - c0) / n;
+    const d = [];
+    for (let i = 1; i < ts.length; i++) d.push(ts[i] - ts[i - 1]);
+    d.sort((a, b) => a - b);
+    const q = (p) => d.length ? d[Math.min(d.length - 1, Math.floor(p * d.length))] : NaN;
+    return { mean: wallMs / n, p50: q(0.5), p99: q(0.99), max: d[d.length - 1], cpu, count: d.length };
+}
 for (let k = 0; k < seconds * 2; k++) {
+    if (pipelined) {
+        const p = runPipelined(60);
+        const s = wreck.stats;
+        const vf = s.volume ? s.movingVolume / s.volume : 0;
+        peakAwake = Math.max(peakAwake, s.awake / s.bodies); peakMoving = Math.max(peakMoving, vf);
+        worstWall = Math.max(worstWall, p.p99); worstCpu = Math.max(worstCpu, p.cpu);
+        console.log(`ASTEROID t=${((k + 1) / 2 - 2).toFixed(1)} s: frame interval mean ${p.mean.toFixed(2)} p50 ${p.p50.toFixed(2)} p99 ${p.p99.toFixed(2)} max ${p.max.toFixed(2)} ms ` +
+                    `(${p.count} frames), main thread cpu ${p.cpu.toFixed(2)} ms a frame; awake ${s.awake} of ${s.bodies}, moving ${(100 * vf).toFixed(1)}% of the volume`);
+        if (shots && k % 2 === 1) screenshot(shots.replace('.png', `_${(k + 1) / 2}.png`));
+        continue;
+    }
     const r = perf.measure({ frames: 60, budget: 1000 / 120, step: () => m.lookAt(eye, look) });
     const s = wreck.stats;
     const vf = s.volume ? s.movingVolume / s.volume : 0;
     peakAwake = Math.max(peakAwake, s.awake / s.bodies); peakMoving = Math.max(peakMoving, vf); worst = Math.max(worst, r.total.p99);
-    const ks = Object.entries(r.kernelsBy).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
+    const ks = Object.entries(r.kernelsBy).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ') +
+               ' | passes ' + Object.entries(r.passes ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ') +
+               ` | refine ${r.refine?.mean?.toFixed(2)} ` + Object.entries(r.backgroundBy ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
     console.log(`ASTEROID t=${((k + 1) / 2 - 2).toFixed(1)} s: total ${f(r.total)} gpu ${r.gpu.mean.toFixed(2)} kernels ${r.kernels.mean.toFixed(2)} wall ${f(r.wall)}; ` +
                 `bodies ${s.bodies} (chunks ${s.chunks}, ${s.standing} standing) fastest ${s.maxSpeed?.toFixed(0)} m/s (${s.fast} over 30, ${s.over2} over 2, ${s.spinning} spinning over 30, ${s.free} touching nothing), awake ${s.awake} moving ${s.moving} (${(100 * vf).toFixed(1)}% of the volume) gone ${s.gone}; contacts ${(s.contacts / Math.max(1, s.awake)).toFixed(1)} near ${(s.near / Math.max(1, s.awake)).toFixed(1)} a body; ${ks}`);
     for (const sp of r.spikes ?? []) {
@@ -55,4 +86,5 @@ for (let k = 0; k < seconds * 2; k++) {
     }
     if (shots && k % 2 === 1) screenshot(shots.replace('.png', `_${(k + 1) / 2}.png`));
 }
+if (pipelined) console.log(`ASTEROID RESULT (pipelined) worst p99 frame interval ${worstWall.toFixed(2)} ms, worst main thread cpu ${worstCpu.toFixed(2)} ms a frame`);
 console.log(`ASTEROID RESULT peak awake ${(100 * peakAwake).toFixed(1)}% of bodies, peak moving ${(100 * peakMoving).toFixed(1)}% of the city's volume, worst p99 total ${worst.toFixed(2)} ms`);

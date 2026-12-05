@@ -173,9 +173,10 @@ const ready = (async () => {
     // the graded ground laid under it.
     destruction = await createSolidCity(scene, city, b, { interiors });
     // The whole city as bodies on the GPU, for an asteroid's strike (M).
-    // (--wreck-substeps N, --wreck-every N: the wreck's step, for measuring it.)
+    // (--wreck-substeps N, --wreck-every N, --wreck-cell m, --wreck-chunk-width m,
+    // --wreck-chunk-height m: the wreck's step and pieces, for measuring it.)
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
-    wreck = await createWreck(scene, city, b, { substeps: wa('--wreck-substeps'), every: wa('--wreck-every') });
+    wreck = await createWreck(scene, city, b, { substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell'), chunkWidth: wa('--wreck-chunk-width'), chunkHeight: wa('--wreck-chunk-height') });
     wreck.setNight(NIGHT[timeMode]);
     await Promise.all(roads);
     setTimeMode(timeMode);

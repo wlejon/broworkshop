@@ -236,6 +236,18 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a:
          xa: vec3<f32>, qa0: vec4<f32>, ea: vec3<f32>, xb: vec3<f32>, qb: vec4<f32>, eb: vec3<f32>, spec: f32, relax: f32) {
     let qa = qmul(qconj(qb), qa0);           // A's turn in B's frame
     let ca = qinv_rot(qb, xa - xb);          // A's centre in B's frame
+    // (B's edges nowhere near A's box are passed over: a bit each.)
+    var near_b = 0;
+    for (var ib = 0; ib < 12; ib += 1) {
+        let m = ib / 4;
+        let tx = select((ib & 1) == 0, -1.0, 1.0);
+        let ty = select((ib & 2) == 0, -1.0, 1.0);
+        var pb = vec3<f32>(0.0, tx * eb.y, ty * eb.z);
+        if (m == 1) { pb = vec3<f32>(tx * eb.x, 0.0, ty * eb.z); }
+        if (m == 2) { pb = vec3<f32>(tx * eb.x, ty * eb.y, 0.0); }
+        if (box_dn(qinv_rot(qa, pb - ca), ea).w <= comp(eb, m) + spec) { near_b = near_b | (1 << ib); }
+    }
+    if (near_b == 0) { return; }
     for (var ia = 0; ia < 12; ia += 1) {
         let k = ia / 4;
         let sx = select((ia & 1) == 0, -1.0, 1.0);
@@ -248,6 +260,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a:
         let ua = qrot(qa, unit(k));
         if (box_dn(pa, eb).w > ha + spec) { continue; }
         for (var ib = 0; ib < 12; ib += 1) {
+            if ((near_b & (1 << ib)) == 0) { continue; }
             let m = ib / 4;
             let tx = select((ib & 1) == 0, -1.0, 1.0);
             let ty = select((ib & 2) == 0, -1.0, 1.0);
@@ -663,19 +676,25 @@ fn hashf(a: i32, b: i32) -> f32 {
     return f32((h >> 8) & 65535) / 65535.0;
 }
 
+// A step's chunks to cut, spent anew.
+@kernel @grid(1)
+fn k_budget(g: grid<1>, CNT: rw_store<i32, 1>) {
+    if (g.x() == 0) { CNT[1] = 0; }
+}
+
 // Each mass asked to break (FRQ 1: the shock has come to it, its chunks stand bonded; 2: thrown,
 // its chunks loose) cut into chunks about cw across and ch tall (at most 4 x 24 x 4), where it
 // is now and moving as it moves; the mass is then gone. A mass of one chunk stays as it is.
 @kernel @grid(1)
 fn k_fracture(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>, CI: rw_store<i32, 1>,
-              FRQ: rw_store<i32, 1>, CNT: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, m: i32, cap: i32, cw: f32, ch: f32) {
+              FRQ: rw_store<i32, 1>, CNT: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, m: i32, cap: i32, cw: f32, ch: f32,
+              budget: i32) {
     let i = g.x();
     if (i >= m) { return; }
     let req = FRQ[i];
     if (req == 0 || req == 3) { return; }
-    FRQ[i] = 3;
     let o = 16 * i;
-    if (X[o + 3] < 0.0) { return; }
+    if (X[o + 3] < 0.0) { FRQ[i] = 3; return; }
     let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
     let nx = clamp(i32(round(2.0 * e.x / cw)), 1, 4);
     let ny = clamp(i32(round(2.0 * e.y / ch)), 1, 24);
@@ -683,9 +702,15 @@ fn k_fracture(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<
     let k = nx * ny * nz;
     // (Too small to cut: shaken or thrown whole.)
     if (k == 1) {
+        FRQ[i] = 3;
         X[o + 3] = 1.0;
         return;
     }
+    // (A step cuts at most `budget` chunks: the rest of a strike's masses wait for the next,
+    // so the frame it lands in is not given every new body's first contacts at once.)
+    let spent = CNT.atomic_add(1, k);
+    if (spent > 0 && spent + k > budget) { return; }
+    FRQ[i] = 3;
     let base = CNT.atomic_add(0, k);
     if (base + k > cap) { return; }
     let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
