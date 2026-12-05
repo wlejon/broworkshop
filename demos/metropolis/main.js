@@ -4,10 +4,8 @@
 // lots by zone; every building is composed of masses (podiums, shafts, wings,
 // roofs, plant), each one record the GPU draws with its facade and rooms
 // (lib/city). Terrain streams through bro.tiles; the sky is lib/kit's daylight.
-// It is flown over (WASD, drag to look), or driven (E): lib/climber's walker
-// and scout dropped where the view meets the city, the buildings about them
-// woken into their structures, which they climb, dent, ram through and break
-// the glass of to go in, in the one bro.dynamics world the shots fly in too.
+// It is flown over (WASD, drag to look); shots fired from the eye wake the
+// buildings they come at into their structures, which they dent and break.
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
@@ -21,11 +19,7 @@ import { terrainHeight } from "/app/world/terrain_field.js";
 import { makeSite, chosenSeed, growSeed, takeCarry, siteView } from "/app/world/site.js";
 import { createTerrainStream } from "/app/world/terrain_stream.js";
 import { createFlyCamera } from "/app/player/fly.js";
-import { createChaseCamera } from "/lib/climber/camera.js";
-import { createUnits } from "/lib/climber/units.js";
-import { createFeel } from "/lib/climber/feel.js";
 import { createStepPacer } from "/lib/kit/dynamics3d.js";
-import { MASS_FLOATS } from "/lib/city/buildings.js";
 
 const fs = require('fs');
 const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
@@ -77,129 +71,23 @@ scene.setSSR({ enabled: true, maxDistance: 600, steps: 96, thickness: 8 });
 
 const cam = createFlyCamera(canvas, scene);
 
-// --- driving (E): lib/climber's units in the city ------------------------------------------
-// The walker and the scout, dropped where the view meets the city: the buildings about them
-// woken into their structures and the ground laid under them as they go (destruction.hold),
-// all in the one world the shots fly in too. Tab takes the one driven between them.
-const ENV = 1, CLIMBER = 2;
+// --- the world the shots fly in ---------------------------------------------------------------
+const ENV = 1;
 const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0], workers: 4 });
-// The nearest surface along a ray: the ground's tiles and the shots, or a standing cell.
-function raycast(o, d, max) {
-    let best = null;
-    const h = world.raycast(o, d, max, ENV);
-    if (h) best = { point: h.point, normal: h.normal, body: h.body, distance: h.distance, g: -1, part: 'body ' + h.body };
-    if (destruction) {
-        const s = destruction.raycast(o, d, best ? best.distance + 0.05 : max);
-        if (s && (!best || s.distance < best.distance + 0.05)) {
-            best = { point: s.point, normal: s.normal, body: -1, distance: s.distance, g: s.g, part: s.part, hit: s, get drawn() { return (this._drawn ??= destruction.drawn(s)); } };
-        }
-    }
-    return best;
-}
-const chase = createChaseCamera(scene, { raycast });
-const feel = createFeel(scene, { cam: chase, raycast });
-// The city as the units see it: its standing cells, struck, pressed and their panes broken.
-const cityOf = () => (destruction && {
-    raycast: (o, d, max) => destruction.raycast(o, d, max),
-    drawn: (hit) => destruction.drawn(hit),
-    press: (hit, p, f, dt) => destruction.press(hit.g, p, f, dt),
-    strike: (hit, p, v, m, size, widest) => destruction.strike(hit.g, p, v, m, size, widest),
-    breakPane: (hit, slack) => destruction.breakPane(hit.g, hit.cell, hit.point, slack),
-});
-const units = createUnits(scene, world, { cam: chase, raycast, city: cityOf, env: ENV, climber: CLIMBER, on: feel.on });
-units.setVisible(false);
-let driving = false;
 
-// Where the view first meets the city: the ground, or the top of a building it comes down on.
-function massTopAt(x, z) {
-    if (!city) return -Infinity;
-    const D = city.masses.data;
-    let top = -Infinity;
-    for (let i = 0; i < city.masses.count; i++) {
-        const o = i * MASS_FLOATS;
-        const dx = x - D[o], dz = z - D[o + 2];
-        if (dx * dx + dz * dz > (D[o + 4] + D[o + 6]) ** 2) continue;
-        const c = Math.cos(D[o + 3]), s = Math.sin(D[o + 3]);
-        if (Math.abs(c * dx - s * dz) < D[o + 4] && Math.abs(s * dx + c * dz) < D[o + 6]) top = Math.max(top, D[o + 1] + D[o + 5] + (D[o + 12] > 0.5 ? D[o + 13] : 0));
-    }
-    return top;
-}
-function viewMeets() {
-    const st = cam.state(), groundAt = city?.graded ?? terrainHeight;
-    let p = st.pos;
-    for (let t = 0; t < 1500; t += 2) {
-        const q = [st.pos[0] + st.fwd[0] * t, st.pos[1] + st.fwd[1] * t, st.pos[2] + st.fwd[2] * t];
-        const top = Math.max(groundAt(q[0], q[2]), massTopAt(q[0], q[2]));
-        if (q[1] <= top) return [q[0], top, q[2]];
-        p = q;
-    }
-    return [p[0], Math.max(groundAt(p[0], p[2]), massTopAt(p[0], p[2])), p[2]];
-}
-
-/** Drive (the units dropped where the view meets the city) or fly again (from the chase camera's eye). */
-function setDriving(on) {
-    if (on === driving || (on && !destruction)) return;
-    driving = on;
-    if (on) {
-        const at = viewMeets(), st = cam.state();
-        units.place([at[0], at[1] + 1.6, at[2]]);
-        // (The buildings and ground about them now, before they fall.)
-        holdUnits();
-        chase.setSize(units.cur().spec.size);
-        chase.face(st.yaw, -0.22);
-    } else {
-        const c = chase.state, f = chase.aim();
-        cam.setPose(c.eye, Math.atan2(-f[0], -f[2]), Math.asin(Math.max(-1, Math.min(1, f[1]))));
-        destruction?.hold([]);
-        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
-    }
-    units.setVisible(on);
-    const hint = document.getElementById('hudHint');
-    if (hint) hint.textContent = on ? DRIVE_HINT : FLY_HINT;
-}
-const FLY_HINT = 'drag to look · WASD fly · Space/C up/down · Shift faster · E drive here · 1/2/3 day/dusk/night · F fire · G heavy shot · N new city · [ ] prev/next city · H hide HUD';
-const DRIVE_HINT = 'click to look · WASD move · Shift sprint · Space launch where you look, hold to thrust · Ctrl/C crouch, slide · F ram where you look · G grab a wall, on one up its ledge or let go · [ ] weight · V capsule · Tab walker / scout · R back · E fly · 1/2/3 day/dusk/night';
-
-// The buildings about each unit stand woken, and what each reaches in a moment.
-function holdUnits() {
-    destruction?.hold(units.list.map((u) => ({ p: u.ctl.state.p, v: u.ctl.state.v, r: 6 + 14 * u.spec.size })));
-}
-
-// The world, at 60 Hz (by the units' clock while driving), each step on the world's own
-// thread while frames are drawn: at each tick, what the last step did to the buildings, the
-// units driven and held to, and the next begun. A tick whose last step is not done, when
-// waiting for it would stall the frame (createStepPacer), is left for a later frame (false):
-// the world then runs slower than the clock.
+// The world, at 60 Hz, each step on the world's own thread while frames are drawn: at each
+// tick, what the last step did to the buildings, and the next begun. A tick whose last step is
+// not done, when waiting for it would stall the frame (createStepPacer), is left for a later
+// frame (false), and the next step takes the time it owes.
 let worldAcc = 0, lastDt = 1 / 60;
 const pacer = createStepPacer(world);
-function stepWorld(dt, drive) {
+function stepWorld(dt) {
     if (!pacer.ready()) return false;
     destruction?.afterStep(lastDt);
-    if (driving) holdUnits();
-    drive?.(dt);
     world.stepAsync(dt, 4);
     lastDt = dt;
     return true;
 }
-
-const dkeys = new Set();
-let jumpQueued = false, grabQueued = false;
-const dinput = { wish: [0, 0, 0], sprint: false, crouch: false, jumpHeld: false, grab: false };
-function readDriveInput() {
-    const f = (dkeys.has('w') ? 1 : 0) - (dkeys.has('s') ? 1 : 0), r = (dkeys.has('d') ? 1 : 0) - (dkeys.has('a') ? 1 : 0);
-    const b = chase.basis();
-    dinput.wish = [b.fwd[0] * f + b.right[0] * r, b.fwd[1] * f + b.right[1] * r, b.fwd[2] * f + b.right[2] * r];
-    dinput.sprint = dkeys.has('shift');
-    dinput.crouch = dkeys.has('control') || dkeys.has('c');
-    dinput.jumpHeld = dkeys.has(' ');
-}
-window.addEventListener('keyup', (e) => dkeys.delete(e.key.toLowerCase()));
-canvas.addEventListener('mousedown', () => {
-    if (driving && canvas.requestPointerLock && document.pointerLockElement !== canvas) canvas.requestPointerLock();
-});
-window.addEventListener('mousemove', (e) => {
-    if (driving && (document.pointerLockElement === canvas || (e.buttons & 1))) chase.look(e.movementX || 0, e.movementY || 0);
-});
 
 // The land first, before the city on it: the terrain without roads, which
 // the city's are laid into once it has grown.
@@ -296,11 +184,10 @@ const ready = (async () => {
     if (watch) { status('raising the buildings'); await until(() => !b.rising, 60000); }
     // The interiors cut the open buildings' footprints out of the ground too.
     interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
-    // Every building breakable: woken into its structure by what comes at it
-    // (a shot, or a unit driven about it), in the world the units move in,
-    // the graded ground laid in it under them; back to sleep when let be.
+    // Every building breakable: woken into its structure by a shot coming at
+    // it, the graded ground laid in the world under it; back to sleep when let be.
     destruction = await createCityDestruction(scene, city, b, {
-        interiors, heights: terrain.heights, eye: () => (driving ? chase.state.eye : cam.state().pos),
+        interiors, heights: terrain.heights, eye: () => cam.state().pos,
         world, ground: true, restore: true, layers: ENV,
     });
     await Promise.all(roads);
@@ -351,29 +238,16 @@ seedEl?.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase(), first = !dkeys.has(k);
+    const k = e.key.toLowerCase();
     if (e.key === '1') setTimeMode('day');
     else if (e.key === '2') setTimeMode('dusk');
     else if (e.key === '3') setTimeMode('night');
     else if (k === 'h') { const h = document.getElementById('hud'); h.hidden = !h.hidden; }
-    else if (k === 'e') { if (first) setDriving(!driving); }
-    else if (driving) {
-        // The units' keys (lib/climber), while driving.
-        if (k === 'tab') { e.preventDefault?.(); if (first) units.switchTo((units.active + 1) % units.list.length); }
-        else if (k === ' ') { if (first) jumpQueued = true; }
-        else if (k === 'g') { if (first) grabQueued = true; }
-        else if (k === 'r') { if (first) units.respawn(); }
-        else if (k === 'f') { if (first) units.bash(); }
-        else if (k === 'v') { if (first) units.toggleCapsule(); }
-        else if (k === '[') units.weight(1 / 1.5);
-        else if (k === ']') units.weight(1.5);
-    }
-    else if (e.key.toLowerCase() === 'f') fireFromEye(2000, 0.6, 150);
-    else if (e.key.toLowerCase() === 'g') fireFromEye(400000, 2.5, 90);
-    else if (e.key.toLowerCase() === 'n') grow(randomSeed());
+    else if (k === 'f') fireFromEye(2000, 0.6, 150);
+    else if (k === 'g') fireFromEye(400000, 2.5, 90);
+    else if (k === 'n') grow(randomSeed());
     else if (e.key === '[') grow(Math.max(0, SEED - 1));
     else if (e.key === ']') grow(SEED + 1);
-    dkeys.add(k);
 });
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its
@@ -402,8 +276,7 @@ function showStats(dt, st) {
         `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms` +
         (destruction ? `  physics ${pacer.stepMs.toFixed(1)} ms a step` : '') + '\n' +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
-        `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up` +
-        (driving ? `\n${units.status()}` : '');
+        `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
     statFrames = 0; statWorst = 0;
 }
 
@@ -418,34 +291,20 @@ function tick() {
     const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
     last = now;
     pacer.frame();
-    let st;
-    if (driving) {
-        readDriveInput();
-        dinput.grab = grabQueued;
-        units.tick(dt, dinput, jumpQueued, stepWorld);
-        jumpQueued = false;
-        grabQueued = false;
-        if (globalThis.__metropolis?.viewOverride) globalThis.__metropolis.viewOverride(scene, units.cur().look);
-        const c = chase.state;
-        st = { pos: c.eye.slice(), fwd: chase.aim(), up: c.up.slice(), fov: c.fov };
-    } else {
-        cam.update(dt);
-        st = cam.state();
-        // (The world on at 60 Hz for the shots.)
-        if (destruction) {
-            // (No more than two ticks owed, and a step takes all that is: a world slower to step
-            // than 60 Hz keeps the clock in longer steps, not slow motion.)
-            worldAcc = Math.min(worldAcc + dt, 2 / 60);
-            if (worldAcc >= 1 / 60 - 1e-6 && stepWorld(worldAcc)) worldAcc = 0;
-        }
+    cam.update(dt);
+    const st = cam.state();
+    if (destruction) {
+        // (No more than two ticks owed, and a step takes all that is: a world slower to step
+        // than 60 Hz keeps the clock in longer steps, not slow motion.)
+        worldAcc = Math.min(worldAcc + dt, 2 / 60);
+        if (worldAcc >= 1 / 60 - 1e-6 && stepWorld(worldAcc)) worldAcc = 0;
     }
-    feel.update(dt);
     terrain.update(st.pos, st.fwd, st.up, viewOf(st));
     sky.update(dt);
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     destruction?.setEye(st.pos);
-    destruction?.update(dt, driving ? units.worldAlpha : worldAcc / lastDt);
+    destruction?.update(dt, worldAcc / lastDt);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);
@@ -468,12 +327,5 @@ globalThis.__metropolis = {
         const dx = target[0] - eye[0], dy = target[1] - eye[1], dz = target[2] - eye[2];
         this.setPose(eye, Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
     },
-    // Driving: what a test drives and reads (ctl, look: the unit driven).
-    world, units, chase, feel, raycast, setDriving, get driving() { return driving; },
-    get ctl() { return units.cur().ctl; },
-    get look() { return units.cur().look; },
-    drive: dkeys,
-    jump() { jumpQueued = true; },
-    grab() { grabQueued = true; },
-    viewOverride: null,   // (scene, look) => sets the camera instead of the chase camera: a test's fixed view
+    world,
 };
