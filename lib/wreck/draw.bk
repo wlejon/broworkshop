@@ -1,0 +1,73 @@
+// lib/wreck/draw.bk — the bodies of a wreck (solver.js) drawn as what they were on their
+// buildings: each instance a body, a box of its mass's frame placed by the body's pose, and
+// shaded by piece.bk (its facade where it was the building's outside).
+module hook;
+import scene;
+import mesh;
+import custom;
+import facade;
+import piece;
+
+struct Params {
+    night: f32,
+    room_day: f32,
+    room_night: f32,
+    debug: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 14) var masses: read_buffer<vec4<f32>>;
+// Per body, 4 x vec4: (position, state), turn, (velocity, inverse mass), (spin, radius).
+@binding(4, 15) var bodies: read_buffer<vec4<f32>>;
+// Per body, 2 x vec4: (its centre in its mass's frame, the mass), (half extents, kind).
+@binding(4, 16) var rest: read_buffer<vec4<f32>>;
+@binding(4, 17) var open_state: read_buffer<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let k = v.instance_index;
+    let b0 = bodies[k * 4];
+    let q = bodies[k * 4 + 1];
+    let r0 = rest[k * 2];
+    let r1 = rest[k * 2 + 1];
+    if (b0.w < 0.0) {
+        v.pos = vec3<f32>(0.0, -100000.0, 0.0);
+        return v;
+    }
+    let mi = (r0.w + 0.5) as i32;
+    let m0 = masses[mi * 4];
+    let m1 = masses[mi * 4 + 1];
+    let m2 = masses[mi * 4 + 2];
+    let m3 = masses[mi * 4 + 3];
+    let lp = r0.xyz + v.pos * 2.0 * r1.xyz;
+    let yaw = m0.w;
+    let qy = vec4<f32>(0.0, sin(yaw * 0.5), 0.0, cos(yaw * 0.5));
+    let turn = vec4<f32>(q.w * -qy.xyz + qy.w * q.xyz + cross(q.xyz, -qy.xyz), q.w * qy.w + dot(q.xyz, qy.xyz));
+    v.pos = b0.xyz + piece::qrot(q, lp - r0.xyz);
+    v.normal = piece::qrot(q, v.normal);
+    let c = cos(yaw);
+    let s = sin(yaw);
+    let rw = vec3<f32>(m0.x + c * r0.x + s * r0.z, m0.y + r0.y, m0.z - s * r0.x + c * r0.z);
+    let come = length(b0.xyz - rw);
+    let turned = 2.0 * acos(min(abs(turn.w), 1.0));
+    v.v0 = vec4<f32>(lp, r1.w);
+    v.v1 = m1;
+    v.v2 = m2;
+    v.v3 = m3;
+    v.v4 = vec4<f32>(v_in.normal, 0.0);
+    v.v5 = turn;
+    v.vi = vec4<i32>(floor(m2.z * 1048576.0) as i32, 0, mi, piece::coat_packed(come, turned, fract(m2.z * 37.0)));
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    let mi = v.vi.z;
+    var op = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    if (mi < open_state.len()) { op = open_state[mi]; }
+    var look: piece::Look;
+    look.night = params.night;
+    look.room_day = params.room_day;
+    look.room_night = params.room_night;
+    look.debug = params.debug;
+    return piece::shade(v, s_in, look, masses[mi * 4].w, masses[mi * 4].y, op, false);
+}

@@ -1,0 +1,827 @@
+// lib/wreck/solver.bk — rigid boxes on the GPU (solver.js): a city's masses, or the chunks they
+// are cut into, as bodies that stand asleep until something wakes them, then fall, tumble,
+// strike each other and the ground, and sleep again where they come to rest.
+//
+// A step: the broadphase (a grid over x-z, each body in every cell its bounds cross, as the
+// city's bodies run from a 10 m shed to a 400 m tower), each awake body's neighbours, their
+// contacts once (box corners against the other's box, edges across edges, each kept as a
+// plane of the other's frame), then substeps: each awake body pushed out of its contacts and
+// the ground (Gauss-Seidel within the body, Jacobi across them: each contact pushes both bodies,
+// equal and opposite), integrated (its velocity the predicted one plus the corrections over the
+// substep, never the pose's move over it, which a float loses), and predicted on.
+//
+// Body i, 16 floats in X: position (3), state (0 asleep, 1 awake, -1 gone), turn (quaternion),
+// velocity (3), inverse mass, spin (3), bounding radius. 8 in E: half extents (3), seconds it
+// has been still, inverse inertia per unit inverse mass (3), the mass it is drawn from.
+// 8 in X0: the pose at the substep's start.
+
+const GRAV: f32 = 9.81;
+const MU: f32 = 0.6;
+const PUSH: f32 = 2.0;        // m/s at which what is already into something is pushed out
+const TURN_CAP: f32 = 0.1;    // a correction's turn kept within it (qstep is small-angle)
+const MAXN: i32 = 24;         // neighbours a body keeps a step
+const MAXC: i32 = 64;         // contacts a body keeps a step
+const CTS: i32 = 12;          // floats a contact: other, role, the point (A's frame), B's normal, B's offset, relax
+const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
+const STEP: f32 = 0.008333;
+const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
+const SLEEP_T: f32 = 0.6;     // s still before it sleeps
+const WAKE_V: f32 = 1.0;      // m/s a body strikes a sleeping one at to wake it
+const VMAX: f32 = 150.0;      // m/s no body goes faster than (nor its edge turns)
+const SPAN: i32 = 40;         // cells a body's bounds cover along an axis, at most
+
+fn qmul(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
+}
+fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+fn qinv_rot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> { return qrot(vec4<f32>(-q.x, -q.y, -q.z, q.w), v); }
+fn qconj(q: vec4<f32>) -> vec4<f32> { return vec4<f32>(-q.x, -q.y, -q.z, q.w); }
+fn qstep(q: vec4<f32>, w: vec3<f32>) -> vec4<f32> { return normalize(q + 0.5 * qmul(vec4<f32>(w, 0.0), q)); }
+fn rotvec(q: vec4<f32>, q0: vec4<f32>) -> vec3<f32> {
+    let d = qmul(q, qconj(q0));
+    if (d.w < 0.0) { return -2.0 * d.xyz; }
+    return 2.0 * d.xyz;
+}
+fn cap_turn(w: vec3<f32>) -> vec3<f32> {
+    let l = length(w);
+    if (l > TURN_CAP) { return w * (TURN_CAP / l); }
+    return w;
+}
+fn unit(k: i32) -> vec3<f32> {
+    if (k == 0) { return vec3<f32>(1.0, 0.0, 0.0); }
+    if (k == 1) { return vec3<f32>(0.0, 1.0, 0.0); }
+    return vec3<f32>(0.0, 0.0, 1.0);
+}
+fn comp(v: vec3<f32>, k: i32) -> f32 {
+    if (k == 0) { return v.x; }
+    if (k == 1) { return v.y; }
+    return v.z;
+}
+fn reach_of(e: vec3<f32>, u: vec3<f32>) -> f32 { return dot(e, abs(u)); }
+fn hash2(x: i32, z: i32, mask: i32) -> i32 { return ((x * 73856093) ^ (z * 19349663)) & mask; }
+
+fn pos_of(X: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(X[16 * i], X[16 * i + 1], X[16 * i + 2]); }
+fn rot_of(X: read_store<f32, 1>, i: i32) -> vec4<f32> { return vec4<f32>(X[16 * i + 4], X[16 * i + 5], X[16 * i + 6], X[16 * i + 7]); }
+fn half_of(E: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]); }
+
+// A box's reach along the world axes (its bounds' half extents).
+fn bound_of(q: vec4<f32>, e: vec3<f32>) -> vec3<f32> {
+    let ax = qrot(q, vec3<f32>(e.x, 0.0, 0.0));
+    let ay = qrot(q, vec3<f32>(0.0, e.y, 0.0));
+    let az = qrot(q, vec3<f32>(0.0, 0.0, e.z));
+    return abs(ax) + abs(ay) + abs(az);
+}
+// How far a body's bounds are grown for the broadphase: the margin, and as far as it can go
+// before the lists are made again.
+fn grow_of(X: read_store<f32, 1>, i: i32, margin: f32, span: f32) -> f32 {
+    return margin + length(vec3<f32>(X[16 * i + 8], X[16 * i + 9], X[16 * i + 10])) * span;
+}
+
+// --- the broadphase ------------------------------------------------------------------------
+@kernel @grid(1)
+fn k_clear(g: grid<1>, C: write_store<i32, 1>, n: i32) {
+    if (g.x() < n) { C[g.x()] = 0; }
+}
+
+fn hash3(x: i32, y: i32, z: i32, mask: i32) -> i32 { return ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & mask; }
+fn bb_lo(BB: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(BB[6 * i], BB[6 * i + 1], BB[6 * i + 2]); }
+fn bb_hi(BB: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(BB[6 * i + 3], BB[6 * i + 4], BB[6 * i + 5]); }
+
+// Each body's grown bounds (BB), and the body counted in every cell of a 3D grid they cross
+// (gone ones in none).
+@kernel @grid(1)
+fn k_count(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: write_store<f32, 1>, C: rw_store<i32, 1>,
+           n: i32, cell: f32, mask: i32, margin: f32, span: f32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    if (X[16 * i + 3] < 0.0) { return; }
+    let b = bound_of(rot_of(X, i), half_of(E, i)) + vec3<f32>(grow_of(X, i, margin, span));
+    let p = pos_of(X, i);
+    let lo = p - b;
+    let hi = p + b;
+    BB[6 * i] = lo.x; BB[6 * i + 1] = lo.y; BB[6 * i + 2] = lo.z;
+    BB[6 * i + 3] = hi.x; BB[6 * i + 4] = hi.y; BB[6 * i + 5] = hi.z;
+    let c0 = vec3<i32>(i32(floor(lo.x / cell)), i32(floor(lo.y / cell)), i32(floor(lo.z / cell)));
+    let c1 = min(vec3<i32>(i32(floor(hi.x / cell)), i32(floor(hi.y / cell)), i32(floor(hi.z / cell))), c0 + vec3<i32>(SPAN));
+    for (var cz = c0.z; cz <= c1.z; cz += 1) {
+        for (var cy = c0.y; cy <= c1.y; cy += 1) {
+            for (var cx = c0.x; cx <= c1.x; cx += 1) {
+                C.atomic_add(hash3(cx, cy, cz, mask), 1);
+            }
+        }
+    }
+}
+@kernel @grid(1)
+fn k_ranges(g: grid<1>, C: read_store<i32, 1>, ST: write_store<i32, 1>, TOT: rw_store<i32, 1>, t: i32) {
+    let h = g.x();
+    if (h >= t) { return; }
+    let c = C[h];
+    if (c > 0) { ST[h] = TOT.atomic_add(0, c); }
+}
+@kernel @grid(1)
+fn k_fill(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, ST: read_store<i32, 1>, FILL: rw_store<i32, 1>,
+          SL: write_store<i32, 1>, n: i32, cell: f32, mask: i32, cap: i32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    if (X[16 * i + 3] < 0.0) { return; }
+    let lo = bb_lo(BB, i);
+    let hi = bb_hi(BB, i);
+    let c0 = vec3<i32>(i32(floor(lo.x / cell)), i32(floor(lo.y / cell)), i32(floor(lo.z / cell)));
+    let c1 = min(vec3<i32>(i32(floor(hi.x / cell)), i32(floor(hi.y / cell)), i32(floor(hi.z / cell))), c0 + vec3<i32>(SPAN));
+    for (var cz = c0.z; cz <= c1.z; cz += 1) {
+        for (var cy = c0.y; cy <= c1.y; cy += 1) {
+            for (var cx = c0.x; cx <= c1.x; cx += 1) {
+                let h = hash3(cx, cy, cz, mask);
+                let at = ST[h] + FILL.atomic_add(h, 1);
+                if (at < cap) { SL[at] = i; }
+            }
+        }
+    }
+}
+
+// Each awake body's neighbours: the bodies in its cells whose grown bounds meet its own, each
+// pair taken in the one cell that holds the low corner of where they meet.
+@kernel @grid(1)
+fn k_near(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, C: read_store<i32, 1>, ST: read_store<i32, 1>,
+          SL: read_store<i32, 1>, NB: write_store<i32, 1>, NN: write_store<i32, 1>, OV: rw_store<i32, 1>,
+          AW: read_store<i32, 1>, AC: read_store<i32, 1>, cell: f32, mask: i32, cap: i32) {
+    if (g.x() >= AC[0]) { return; }
+    let i = AW[g.x()];
+    if (X[16 * i + 3] < 0.5) { NN[i] = 0; return; }
+    let lo = bb_lo(BB, i);
+    let hi = bb_hi(BB, i);
+    let c0 = vec3<i32>(i32(floor(lo.x / cell)), i32(floor(lo.y / cell)), i32(floor(lo.z / cell)));
+    let c1 = min(vec3<i32>(i32(floor(hi.x / cell)), i32(floor(hi.y / cell)), i32(floor(hi.z / cell))), c0 + vec3<i32>(SPAN));
+    var m = 0;
+    for (var cz = c0.z; cz <= c1.z; cz += 1) {
+        for (var cy = c0.y; cy <= c1.y; cy += 1) {
+            for (var cx = c0.x; cx <= c1.x; cx += 1) {
+                let h = hash3(cx, cy, cz, mask);
+                let cnt = C[h];
+                let st = ST[h];
+                for (var k = 0; k < cnt; k += 1) {
+                    if (st + k >= cap) { break; }
+                    let j = SL[st + k];
+                    if (j == i) { continue; }
+                    let loj = bb_lo(BB, j);
+                    let hij = bb_hi(BB, j);
+                    if (hij.x < lo.x || loj.x > hi.x || hij.y < lo.y || loj.y > hi.y || hij.z < lo.z || loj.z > hi.z) { continue; }
+                    // (The cell of the low corner of where the two meet: the pair counted there alone.)
+                    let mc = max(lo, loj);
+                    if (i32(floor(mc.x / cell)) != cx || i32(floor(mc.y / cell)) != cy || i32(floor(mc.z / cell)) != cz) { continue; }
+                    if (m < MAXN) { NB[MAXN * i + m] = j; m += 1; } else { OV.atomic_add(0, 1); }
+                }
+            }
+        }
+    }
+    NN[i] = m;
+}
+
+// --- contacts, once a step ------------------------------------------------------------------
+// Kept by both bodies: the point's (role 0) and the plane's (role 1).
+fn emit(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: i32, b: i32,
+        lp: vec3<f32>, nl: vec3<f32>, pl: f32, relax: f32) {
+    let sa = CC.atomic_add(a, 1);
+    let sb = CC.atomic_add(b, 1);
+    if (sa >= MAXC || sb >= MAXC) {
+        OV.atomic_add(1, 1);
+        if (sa < MAXC) { CT[CTS * (MAXC * a + sa) + 1] = 2.0; }
+        if (sb < MAXC) { CT[CTS * (MAXC * b + sb) + 1] = 2.0; }
+        return;
+    }
+    let o = CTS * (MAXC * a + sa);
+    CT[o] = f32(b); CT[o + 1] = 0.0; CT[o + 2] = lp.x; CT[o + 3] = lp.y; CT[o + 4] = lp.z;
+    CT[o + 5] = nl.x; CT[o + 6] = nl.y; CT[o + 7] = nl.z; CT[o + 8] = pl; CT[o + 9] = relax;
+    let c = CTS * (MAXC * b + sb);
+    CT[c] = f32(a); CT[c + 1] = 1.0; CT[c + 2] = lp.x; CT[c + 3] = lp.y; CT[c + 4] = lp.z;
+    CT[c + 5] = nl.x; CT[c + 6] = nl.y; CT[c + 7] = nl.z; CT[c + 8] = pl; CT[c + 9] = relax;
+}
+
+// A box's distance (half extents e, about the origin) at p, and the normal of what is nearest.
+fn box_dn(p: vec3<f32>, e: vec3<f32>) -> vec4<f32> {
+    let qd = abs(p) - e;
+    let out = max(qd, vec3<f32>(0.0));
+    let lo = length(out);
+    if (lo > 1e-7) { return vec4<f32>(sign(p) * out / lo, lo); }
+    if (qd.x >= qd.y && qd.x >= qd.z) { return vec4<f32>(sign(p.x), 0.0, 0.0, qd.x); }
+    if (qd.y >= qd.z) { return vec4<f32>(0.0, sign(p.y), 0.0, qd.y); }
+    return vec4<f32>(0.0, 0.0, sign(p.z), qd.z);
+}
+
+// A's corners against B's box, each within `spec` of it kept as B's face plane.
+fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: i32, b: i32,
+           xa: vec3<f32>, qa: vec4<f32>, ea: vec3<f32>, xb: vec3<f32>, qb: vec4<f32>, eb: vec3<f32>, spec: f32) -> i32 {
+    var cnt = 0;
+    for (var k = 0; k < 8; k += 1) {
+        let sg = vec3<f32>(select((k & 1) == 0, -1.0, 1.0), select((k & 2) == 0, -1.0, 1.0), select((k & 4) == 0, -1.0, 1.0));
+        let lp = sg * ea;
+        let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
+        let dn = box_dn(lb, eb);
+        if (dn.w > spec) { continue; }
+        emit(CT, CC, OV, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
+        cnt += 1;
+    }
+    return cnt;
+}
+
+// The edges of A across those of B: where the nearest points of two edges lie on both and
+// each is within `spec` of the other box, and both edges are their boxes' outermost along the
+// normal across them, a contact on that plane.
+fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: i32, b: i32,
+         xa: vec3<f32>, qa0: vec4<f32>, ea: vec3<f32>, xb: vec3<f32>, qb: vec4<f32>, eb: vec3<f32>, spec: f32, relax: f32) {
+    let qa = qmul(qconj(qb), qa0);           // A's turn in B's frame
+    let ca = qinv_rot(qb, xa - xb);          // A's centre in B's frame
+    for (var ia = 0; ia < 12; ia += 1) {
+        let k = ia / 4;
+        let sx = select((ia & 1) == 0, -1.0, 1.0);
+        let sy = select((ia & 2) == 0, -1.0, 1.0);
+        var off = vec3<f32>(0.0, sx * ea.y, sy * ea.z);
+        if (k == 1) { off = vec3<f32>(sx * ea.x, 0.0, sy * ea.z); }
+        if (k == 2) { off = vec3<f32>(sx * ea.x, sy * ea.y, 0.0); }
+        let ha = comp(ea, k);
+        let pa = ca + qrot(qa, off);
+        let ua = qrot(qa, unit(k));
+        if (box_dn(pa, eb).w > ha + spec) { continue; }
+        for (var ib = 0; ib < 12; ib += 1) {
+            let m = ib / 4;
+            let tx = select((ib & 1) == 0, -1.0, 1.0);
+            let ty = select((ib & 2) == 0, -1.0, 1.0);
+            var pb = vec3<f32>(0.0, tx * eb.y, ty * eb.z);
+            if (m == 1) { pb = vec3<f32>(tx * eb.x, 0.0, ty * eb.z); }
+            if (m == 2) { pb = vec3<f32>(tx * eb.x, ty * eb.y, 0.0); }
+            let hb = comp(eb, m);
+            let ub = unit(m);
+            let l0 = cross(ua, ub);
+            let ll = length(l0);
+            if (ll < 0.05) { continue; }
+            let w0 = pa - pb;
+            let bd = dot(ua, ub);
+            let den = 1.0 - bd * bd;
+            let sa = (bd * dot(ub, w0) - dot(ua, w0)) / den;
+            let sb = dot(ub, w0) + bd * sa;
+            if (abs(sa) > ha || abs(sb) > hb) { continue; }
+            let onA = pa + ua * sa;
+            let onB = pb + ub * sb;
+            if (box_dn(onA, eb).w > spec) { continue; }
+            if (box_dn(qinv_rot(qa, onB - ca), ea).w > spec) { continue; }
+            var nl = l0 / ll;
+            if (dot(nl, ca) < 0.0) { nl = -nl; }
+            let tol = 1e-3 + 0.01 * min(ha, hb);
+            if (dot(qrot(qa, off), -nl) < reach_of(ea, qinv_rot(qa, nl)) - tol) { continue; }
+            if (dot(pb, nl) < reach_of(eb, nl) - tol) { continue; }
+            emit(CT, CC, OV, a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
+        }
+    }
+}
+
+// A thread a (awake body, neighbour) pair: i's corners and edges against j; j's corners
+// against i too when j sleeps (it has no thread of its own), and an edge pair then pushed in
+// full (else both threads find it, each pushing half). A sleeping body struck hard enough wakes.
+@kernel @grid(1)
+fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, NN: read_store<i32, 1>,
+            CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
+            ahead: f32) {
+    let a = g.x() / MAXN;
+    let t = g.x() % MAXN;
+    if (a >= AC[0]) { return; }
+    let i = AW[a];
+    if (t >= NN[i]) { return; }
+    let j = NB[MAXN * i + t];
+    if (X[16 * j + 3] < 0.0) { return; }
+    let xi = vec3<f32>(X[16 * i], X[16 * i + 1], X[16 * i + 2]);
+    let xj = vec3<f32>(X[16 * j], X[16 * j + 1], X[16 * j + 2]);
+    let vi = vec3<f32>(X[16 * i + 8], X[16 * i + 9], X[16 * i + 10]);
+    let vj = vec3<f32>(X[16 * j + 8], X[16 * j + 9], X[16 * j + 10]);
+    let wi = length(vec3<f32>(X[16 * i + 12], X[16 * i + 13], X[16 * i + 14])) * X[16 * i + 15];
+    let wj = length(vec3<f32>(X[16 * j + 12], X[16 * j + 13], X[16 * j + 14])) * X[16 * j + 15];
+    let spec = SPEC + (length(vi - vj) + wi + wj) * ahead;
+    let dc = xj - xi;
+    let rr = X[16 * i + 15] + X[16 * j + 15] + spec;
+    if (dot(dc, dc) > rr * rr) { return; }
+    let qi = vec4<f32>(X[16 * i + 4], X[16 * i + 5], X[16 * i + 6], X[16 * i + 7]);
+    let qj = vec4<f32>(X[16 * j + 4], X[16 * j + 5], X[16 * j + 6], X[16 * j + 7]);
+    let ei = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
+    let ej = vec3<f32>(E[8 * j], E[8 * j + 1], E[8 * j + 2]);
+    // (Apart along a face's normal of either by more than the margin: nothing to find.)
+    let dl = qinv_rot(qi, dc);
+    let qr = qmul(qconj(qi), qj);
+    let bx = qrot(qr, vec3<f32>(1.0, 0.0, 0.0));
+    let by = qrot(qr, vec3<f32>(0.0, 1.0, 0.0));
+    let bz = qrot(qr, vec3<f32>(0.0, 0.0, 1.0));
+    let rj = abs(bx) * ej.x + abs(by) * ej.y + abs(bz) * ej.z;
+    let gi = abs(dl) - ei - rj;
+    if (max(gi.x, max(gi.y, gi.z)) > spec) { return; }
+    let dj = vec3<f32>(dot(dl, bx), dot(dl, by), dot(dl, bz));
+    let ri = vec3<f32>(dot(abs(bx), ei), dot(abs(by), ei), dot(abs(bz), ei));
+    let gj = abs(dj) - ej - ri;
+    if (max(gj.x, max(gj.y, gj.z)) > spec) { return; }
+    let asleep = X[16 * j + 3] < 0.5;
+    var got = corners(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec);
+    if (asleep) { got += corners(CT, CC, OV, j, i, xj, qj, ej, xi, qi, ei, spec); }
+    // (A face lying on a face is held by its corners: its edges are not looked at.)
+    if (got < 3) { edges(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec, select(asleep, 1.0, 0.5)); }
+    // (Woken by a blow: they touch, and i comes at it fast enough.)
+    if (asleep && got > 0 && length(vi) > WAKE_V) { X[16 * j + 3] = 1.0; }
+}
+
+// --- a substep -------------------------------------------------------------------------------
+fn gen_w(q: vec4<f32>, r: vec3<f32>, u: vec3<f32>, im: f32, ii: vec3<f32>) -> f32 {
+    let rn = qinv_rot(q, cross(r, u));
+    return im + dot(rn * ii, rn);
+}
+// The push onto A at a contact `depth` deep along nrm (out of B): both bodies' shares, and the
+// slide across (A's point's move less B's under it) held by friction. B takes -P.
+fn pair_push(qa: vec4<f32>, ra: vec3<f32>, ima: f32, iia: vec3<f32>, qb: vec4<f32>, rb: vec3<f32>, imb: f32,
+             iib: vec3<f32>, nrm: vec3<f32>, depth: f32, moved: vec3<f32>) -> vec3<f32> {
+    let w = gen_w(qa, ra, nrm, ima, iia) + gen_w(qb, rb, nrm, imb, iib);
+    if (w <= 0.0) { return vec3<f32>(0.0); }
+    let lam = depth / w;
+    var P = nrm * lam;
+    let tang = moved - nrm * dot(moved, nrm);
+    let tl = length(tang);
+    if (tl > 1e-7) {
+        let u = tang / tl;
+        let wt = gen_w(qa, ra, u, ima, iia) + gen_w(qb, rb, u, imb, iib);
+        P = P - u * min(tl / wt, MU * lam);
+    }
+    return P;
+}
+
+// The ground: heights on a grid (HF, hn x hn cells of hc m from (ho.x, ho.y)), and a shock
+// running out across it (SHOCK: centre x, z, the time since it began, speed; amplitude m at
+// 1 km, period s): the ground's lift at a point and time.
+fn ground_h(HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32, x: f32, z: f32) -> f32 {
+    let u = clamp((x - hox) / hc, 0.0, f32(hn - 1) - 0.001);
+    let v = clamp((z - hoz) / hc, 0.0, f32(hn - 1) - 0.001);
+    let iu = i32(floor(u));
+    let iv = i32(floor(v));
+    let fu = u - floor(u);
+    let fv = v - floor(v);
+    let a = HF[iv * hn + iu];
+    let b = HF[iv * hn + iu + 1];
+    let c = HF[(iv + 1) * hn + iu];
+    let d = HF[(iv + 1) * hn + iu + 1];
+    return mix(mix(a, b, fu), mix(c, d, fu), fv);
+}
+// The shock: from (sx, sz), begun at time 0 (t is since then; negative: none yet), running
+// out at `speed`; `amp` m of lift at 1 km (falling off as 1/r), `per` s a swell, three swells.
+fn shock_lift(sx: f32, sz: f32, speed: f32, amp: f32, per: f32, x: f32, z: f32, t: f32) -> f32 {
+    if (t < 0.0) { return 0.0; }
+    let r = length(vec2<f32>(x - sx, z - sz));
+    let tau = t - r / speed;            // time since the wave reached here
+    if (tau < 0.0 || tau > per * 3.0) { return 0.0; }
+    let a = amp * 1000.0 / max(r, 300.0) * (1.0 - tau / (per * 3.0));
+    return a * sin(6.2831853 * tau / per);
+}
+
+@kernel @grid(1)
+fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_store<f32, 1>, CT: read_store<f32, 1>,
+             CC: read_store<i32, 1>, D: write_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
+             sx: f32, sz: f32, speed: f32, amp: f32, per: f32, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, t0: f32) {
+    if (g.x() >= AC[0]) { return; }
+    let i = AW[g.x()];
+    let o = 16 * i;
+    if (X[o + 3] < 0.5) { return; }
+    var x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    var q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let x0 = vec3<f32>(X0[8 * i], X0[8 * i + 1], X0[8 * i + 2]);
+    let q0 = vec4<f32>(X0[8 * i + 4], X0[8 * i + 5], X0[8 * i + 6], X0[8 * i + 7]);
+    let im = X[o + 11];
+    let ii = vec3<f32>(E[8 * i + 4], E[8 * i + 5], E[8 * i + 6]) * im;
+    let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
+    var dx = vec3<f32>(0.0);
+    var cnt = 0.0;
+    let nc = min(CC[i], MAXC);
+    for (var c = 0; c < nc; c += 1) {
+        let b = CTS * (MAXC * i + c);
+        let role = CT[b + 1];
+        if (role > 1.5) { continue; }
+        let j = i32(CT[b]);
+        let lp = vec3<f32>(CT[b + 2], CT[b + 3], CT[b + 4]);
+        let nl = vec3<f32>(CT[b + 5], CT[b + 6], CT[b + 7]);
+        let pl = CT[b + 8];
+        let relax = CT[b + 9];
+        let oj = 16 * j;
+        let xj = vec3<f32>(X[oj], X[oj + 1], X[oj + 2]);
+        let qj = vec4<f32>(X[oj + 4], X[oj + 5], X[oj + 6], X[oj + 7]);
+        let x0j = vec3<f32>(X0[8 * j], X0[8 * j + 1], X0[8 * j + 2]);
+        let q0j = vec4<f32>(X0[8 * j + 4], X0[8 * j + 5], X0[8 * j + 6], X0[8 * j + 7]);
+        // (A sleeping body is held: it takes none of the push.)
+        let awake = X[oj + 3] > 0.5;
+        let imj = select(awake, X[oj + 11], 0.0);
+        let iij = vec3<f32>(E[8 * j + 4], E[8 * j + 5], E[8 * j + 6]) * imj;
+        // (A sleeping one's pose at the substep's start is where it is.)
+        let pj0 = select(awake, x0j, xj);
+        let rj0 = select(awake, q0j, qj);
+        let mine = role < 0.5;
+        let xa = select(mine, x, xj);
+        let qa = select(mine, q, qj);
+        let xa0 = select(mine, x0, pj0);
+        let qa0 = select(mine, q0, rj0);
+        let xb = select(mine, xj, x);
+        let qb = select(mine, qj, q);
+        let xb0 = select(mine, pj0, x0);
+        let qb0 = select(mine, rj0, q0);
+        let ra = qrot(qa, lp);
+        let pw = xa + ra;
+        let lb = qinv_rot(qb, pw - xb);
+        let pw0 = xa0 + qrot(qa0, lp);
+        let depth0 = pl - dot(nl, qinv_rot(qb0, pw0 - xb0));
+        let depth = pl - dot(nl, lb) - max(0.0, depth0 - PUSH * h);
+        if (depth <= 0.0) { continue; }
+        let nrm = qrot(qb, nl);
+        let rb = pw - xb;
+        let ima = select(mine, im, imj);
+        let iia = select(mine, ii, iij);
+        let imb = select(mine, imj, im);
+        let iib = select(mine, iij, ii);
+        let moved = (pw - pw0) - (pw - (xb0 + qrot(qb0, lb)));
+        let P = pair_push(qa, ra, ima, iia, qb, rb, imb, iib, nrm, depth, moved);
+        let Pm = select(mine, P, -P);
+        let rm = select(mine, ra, rb);
+        x += Pm * (im * relax);
+        dx += Pm * (im * relax);
+        q = qstep(q, cap_turn(qrot(q, ii * qinv_rot(q, cross(rm, Pm))) * relax));
+        cnt += 1.0;
+    }
+    // The ground last, what nothing pushes through: each corner against the heights there,
+    // lifted by the shock (as it lifts the body's middle), its normal the heights' slope. A body
+    // well over the ground under its middle is not looked at.
+    let lift = shock_lift(sx, sz, speed, amp, per, x.x, x.z, t0 + h);
+    let lift0 = shock_lift(sx, sz, speed, amp, per, x.x, x.z, t0);
+    let rad = X[o + 15];
+    let gc = ground_h(HF, hox, hoz, hc, hn, x.x, x.z) + lift;
+    let slack = 0.6 * rad + 1.0;
+    let clear = x.y - rad > gc + slack;
+    for (var k = 0; k < 8; k += 1) {
+        if (clear) { break; }
+        let sg = vec3<f32>(select((k & 1) == 0, -1.0, 1.0), select((k & 2) == 0, -1.0, 1.0), select((k & 4) == 0, -1.0, 1.0));
+        let lp = sg * e;
+        let r = qrot(q, lp);
+        let pw = x + r;
+        if (pw.y > gc + slack) { continue; }
+        let gh = ground_h(HF, hox, hoz, hc, hn, pw.x, pw.z);
+        let gy = gh + lift;
+        if (pw.y >= gy) { continue; }
+        let pw0 = x0 + qrot(q0, lp);
+        let gx = ground_h(HF, hox, hoz, hc, hn, pw.x + 1.0, pw.z) - gh;
+        let gz = ground_h(HF, hox, hoz, hc, hn, pw.x, pw.z + 1.0) - gh;
+        let nrm = normalize(vec3<f32>(-gx, 1.0, -gz));
+        let depth0 = (gh + lift0) - pw0.y;
+        let depth = (gy - pw.y) * nrm.y - max(0.0, depth0 * nrm.y - PUSH * h);
+        if (depth <= 0.0) { continue; }
+        // (The ground under it moved by the shock this substep: friction holds it to that.)
+        let moved = (pw - pw0) - vec3<f32>(0.0, lift - lift0, 0.0);
+        let P = pair_push(q, r, im, ii, q, r, 0.0, vec3<f32>(0.0), nrm, depth, moved);
+        x += P * im;
+        dx += P * im;
+        q = qstep(q, cap_turn(qrot(q, ii * qinv_rot(q, cross(r, P)))));
+        cnt += 1.0;
+    }
+    D[8 * i] = dx.x; D[8 * i + 1] = dx.y; D[8 * i + 2] = dx.z; D[8 * i + 3] = cnt;
+    D[8 * i + 4] = q.x; D[8 * i + 5] = q.y; D[8 * i + 6] = q.z; D[8 * i + 7] = q.w;
+}
+
+// The corrections taken; at the step's last substep the stillness counted (a body still long
+// enough sleeps where it is), else the next substep predicted.
+@kernel @grid(1)
+fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f32, 1>,
+               AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, last: i32, dt: f32) {
+    if (g.x() >= AC[0]) { return; }
+    let i = AW[g.x()];
+    let o = 16 * i;
+    if (X[o + 3] < 0.5) { return; }
+    var x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    var q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    var v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    var w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
+    if (D[8 * i + 3] > 0.0) {
+        let dx = vec3<f32>(D[8 * i], D[8 * i + 1], D[8 * i + 2]);
+        let qn = vec4<f32>(D[8 * i + 4], D[8 * i + 5], D[8 * i + 6], D[8 * i + 7]);
+        x += dx;
+        v += dx / h;
+        w += rotvec(qn, q) / h;
+        q = qn;
+    }
+    // (Nothing in a city's fall goes faster: a correction gone wrong is held to it.)
+    let sp = length(v);
+    if (sp > VMAX) { v = v * (VMAX / sp); }
+    let ws = length(w) * X[o + 15];
+    if (ws > VMAX) { w = w * (VMAX / ws); }
+    if (last == 0) {
+        X0[8 * i] = x.x; X0[8 * i + 1] = x.y; X0[8 * i + 2] = x.z;
+        X0[8 * i + 4] = q.x; X0[8 * i + 5] = q.y; X0[8 * i + 6] = q.z; X0[8 * i + 7] = q.w;
+        v.y -= GRAV * h;
+        x += v * h;
+        q = qstep(q, w * h);
+    } else {
+        if (dot(v, v) < SLEEP_V2 && dot(w, w) * X[o + 15] * X[o + 15] < SLEEP_V2) { E[8 * i + 3] += dt; } else { E[8 * i + 3] = 0.0; }
+        if (E[8 * i + 3] > SLEEP_T) {
+            X[o + 3] = 0.0;
+            v = vec3<f32>(0.0);
+            w = vec3<f32>(0.0);
+        }
+    }
+    X[o] = x.x; X[o + 1] = x.y; X[o + 2] = x.z;
+    X[o + 4] = q.x; X[o + 5] = q.y; X[o + 6] = q.z; X[o + 7] = q.w;
+    X[o + 8] = v.x; X[o + 9] = v.y; X[o + 10] = v.z;
+    X[o + 12] = w.x; X[o + 13] = w.y; X[o + 14] = w.z;
+}
+
+// A step's first prediction: each awake body's pose at its start kept, and moved on.
+@kernel @grid(1)
+fn k_predict(g: grid<1>, X: rw_store<f32, 1>, X0: write_store<f32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32) {
+    if (g.x() >= AC[0]) { return; }
+    let i = AW[g.x()];
+    let o = 16 * i;
+    if (X[o + 3] < 0.5) { return; }
+    var x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    var q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    X0[8 * i] = x.x; X0[8 * i + 1] = x.y; X0[8 * i + 2] = x.z;
+    X0[8 * i + 4] = q.x; X0[8 * i + 5] = q.y; X0[8 * i + 6] = q.z; X0[8 * i + 7] = q.w;
+    var v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    v.y -= GRAV * h;
+    x += v * h;
+    q = qstep(q, vec3<f32>(X[o + 12], X[o + 13], X[o + 14]) * h);
+    X[o] = x.x; X[o + 1] = x.y; X[o + 2] = x.z;
+    X[o + 4] = q.x; X[o + 5] = q.y; X[o + 6] = q.z; X[o + 7] = q.w;
+    X[o + 8] = v.x; X[o + 9] = v.y; X[o + 10] = v.z;
+}
+
+// --- what strikes ------------------------------------------------------------------------------
+// An impact at (px, py, pz): what is within r0 is gone; what is within r1 is woken and thrown
+// out and up, at up to vmax (falling off to nothing at r1), and set turning.
+@kernel @grid(1)
+fn k_impact(g: grid<1>, X: rw_store<f32, 1>, FRQ: rw_store<i32, 1>, n: i32, m: i32, px: f32, py: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    let o = 16 * i;
+    if (X[o + 3] < 0.0) { return; }
+    let d = vec3<f32>(X[o] - px, X[o + 1] - py, X[o + 2] - pz);
+    let r = length(d);
+    if (r < r0) { X[o + 3] = -1.0; return; }
+    if (r > r1) { return; }
+    if (i < m && FRQ[i] == 0) { FRQ[i] = 2; }
+    let f = (r1 - r) / (r1 - r0);
+    let out = d / max(r, 1.0);
+    let v = (normalize(out + vec3<f32>(0.0, 0.6, 0.0))) * vmax * f * f;
+    X[o + 3] = 1.0;
+    X[o + 8] += v.x; X[o + 9] += v.y; X[o + 10] += v.z;
+    let hsh = f32(((i * 1103515245 + 12345) >> 8) & 1023) / 1023.0;
+    let spin = vmax * f * f / max(X[o + 15], 2.0) * 0.3;
+    X[o + 12] += (hsh - 0.5) * spin; X[o + 13] += (fract(hsh * 7.31) - 0.5) * spin; X[o + 14] += (fract(hsh * 3.17) - 0.5) * spin;
+}
+
+// The shock reaching what sleeps: a body the front has come to, where its lift is more than
+// `wake` m, wakes (the ground under it then moves it).
+@kernel @grid(1)
+// A mass where it is more than `frac` m is cut into chunks (FRQ 1), which its bonds then hold
+// up or let fall.
+@kernel @grid(1)
+fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, FRQ: rw_store<i32, 1>, m: i32, sx: f32, sz: f32, speed: f32, amp: f32, per: f32,
+                t: f32, wake: f32, frac: f32) {
+    let i = g.x();
+    if (i >= m) { return; }
+    let o = 16 * i;
+    if (X[o + 3] != 0.0) { return; }
+    let r = length(vec2<f32>(X[o] - sx, X[o + 2] - sz));
+    let tau = t - r / speed;
+    if (tau < 0.0 || tau > per) { return; }
+    let a = amp * 1000.0 / max(r, 300.0);
+    if (a > frac) {
+        if (FRQ[i] == 0) { FRQ[i] = 1; }
+    } else if (a > wake) {
+        X[o + 3] = 1.0;
+    }
+}
+
+// A crater in the ground's heights: a bowl `depth` deep to `radius`, its rim thrown up beyond.
+@kernel @grid(2)
+fn k_crater(g: grid<2>, HF: rw_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32, cx: f32, cz: f32, radius: f32, depth: f32) {
+    let u = g.x();
+    let v = g.y();
+    if (u >= hn || v >= hn) { return; }
+    let x = hox + f32(u) * hc;
+    let z = hoz + f32(v) * hc;
+    let s = length(vec2<f32>(x - cx, z - cz)) / radius;
+    if (s > 2.5) { return; }
+    var dh = 0.0;
+    if (s < 1.0) { dh = -depth * (1.0 - s * s) + depth * 0.15; } else { dh = depth * 0.15 * exp(-(s - 1.0) * 3.0); }
+    HF[v * hn + u] += dh;
+}
+
+// --- the awake list ------------------------------------------------------------------------------
+// Each step's awake bodies listed (AC[0] of them), so the step's passes cost what is awake.
+@kernel @grid(1)
+fn k_list(g: grid<1>, X: read_store<f32, 1>, AW: write_store<i32, 1>, AC: rw_store<i32, 1>, n: i32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    if (X[16 * i + 3] > 0.5) { AW[AC.atomic_add(0, 1)] = i; }
+}
+// The thread groups of a pass over the list, `mul` threads a body, `ls` threads a group.
+@kernel @grid(1)
+fn k_groups(g: grid<1>, AC: read_store<i32, 1>, G: write_store<i32, 1>, ls: i32, mul: i32) {
+    G[0] = (AC[0] * mul + ls - 1) / ls; G[1] = 1; G[2] = 1;
+}
+
+// --- chunks: a mass cut up, bonded, and held up by what holds it ----------------------------------
+// A chunk (slot c, body m + c) keeps in CI 8 ints: its mass's first slot, the cut (nx, ny, nz),
+// its cell (ix, iy, iz), and bits: its bonds to the cells below it on each axis broken (1: -x,
+// 2: -y, the ground when iy is 0, 4: -z), 16 loose (it has moved: it holds nothing up).
+const C_BX: i32 = 1;
+const C_BY: i32 = 2;
+const C_BZ: i32 = 4;
+const C_LOOSE: i32 = 16;
+const FAR: i32 = 1000000;
+
+fn hashf(a: i32, b: i32) -> f32 {
+    var h = (a * 73856093) ^ (b * 83492791);
+    h = (h ^ (h >> 13)) * 1274126177;
+    return f32((h >> 8) & 65535) / 65535.0;
+}
+
+// Each mass asked to break (FRQ 1: the shock has come to it, its chunks stand bonded; 2: thrown,
+// its chunks loose) cut into chunks about cw across and ch tall (at most 4 x 24 x 4), where it
+// is now and moving as it moves; the mass is then gone. A mass of one chunk stays as it is.
+@kernel @grid(1)
+fn k_fracture(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>, CI: rw_store<i32, 1>,
+              FRQ: rw_store<i32, 1>, CNT: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, m: i32, cap: i32, cw: f32, ch: f32) {
+    let i = g.x();
+    if (i >= m) { return; }
+    let req = FRQ[i];
+    if (req == 0 || req == 3) { return; }
+    FRQ[i] = 3;
+    let o = 16 * i;
+    if (X[o + 3] < 0.0) { return; }
+    let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
+    let nx = clamp(i32(round(2.0 * e.x / cw)), 1, 4);
+    let ny = clamp(i32(round(2.0 * e.y / ch)), 1, 24);
+    let nz = clamp(i32(round(2.0 * e.z / cw)), 1, 4);
+    let k = nx * ny * nz;
+    // (Too small to cut: shaken or thrown whole.)
+    if (k == 1) {
+        X[o + 3] = 1.0;
+        return;
+    }
+    let base = CNT.atomic_add(0, k);
+    if (base + k > cap) { return; }
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    let w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
+    let he = e / vec3<f32>(f32(nx), f32(ny), f32(nz));
+    let im = X[o + 11] * f32(k);
+    let mi = R[8 * i + 3];
+    let state = select(req == 2, 1.0, 0.0);
+    for (var iz = 0; iz < nz; iz += 1) {
+        for (var iy = 0; iy < ny; iy += 1) {
+            for (var ix = 0; ix < nx; ix += 1) {
+                let c = base + ix + nx * (iy + ny * iz);
+                let b = m + c;
+                let off = -e + he * vec3<f32>(f32(2 * ix + 1), f32(2 * iy + 1), f32(2 * iz + 1));
+                let r = qrot(q, off);
+                let p = x + r;
+                let vb = v + cross(w, r);
+                let ob = 16 * b;
+                X[ob] = p.x; X[ob + 1] = p.y; X[ob + 2] = p.z; X[ob + 3] = state;
+                X[ob + 4] = q.x; X[ob + 5] = q.y; X[ob + 6] = q.z; X[ob + 7] = q.w;
+                X[ob + 8] = vb.x; X[ob + 9] = vb.y; X[ob + 10] = vb.z; X[ob + 11] = im;
+                X[ob + 12] = w.x; X[ob + 13] = w.y; X[ob + 14] = w.z; X[ob + 15] = length(he);
+                E[8 * b] = he.x; E[8 * b + 1] = he.y; E[8 * b + 2] = he.z; E[8 * b + 3] = 0.0;
+                E[8 * b + 4] = 3.0 / (he.y * he.y + he.z * he.z);
+                E[8 * b + 5] = 3.0 / (he.x * he.x + he.z * he.z);
+                E[8 * b + 6] = 3.0 / (he.x * he.x + he.y * he.y);
+                E[8 * b + 7] = mi;
+                // (In its mass's frame: the mass's body stands e.y over its foot.)
+                R[8 * b] = R[8 * i] + off.x; R[8 * b + 1] = R[8 * i + 1] + off.y; R[8 * b + 2] = R[8 * i + 2] + off.z;
+                R[8 * b + 3] = mi;
+                R[8 * b + 4] = he.x; R[8 * b + 5] = he.y; R[8 * b + 6] = he.z; R[8 * b + 7] = R[8 * i + 7];
+                CI[8 * c] = base; CI[8 * c + 1] = nx; CI[8 * c + 2] = ny; CI[8 * c + 3] = nz;
+                CI[8 * c + 4] = ix; CI[8 * c + 5] = iy; CI[8 * c + 6] = iz;
+                CI[8 * c + 7] = select(req == 2, C_LOOSE, 0);
+                MOVED[b] = 1;
+            }
+        }
+    }
+    X[o + 3] = -1.0;
+}
+
+// The shock's strain on each standing chunk's bonds below it: the ground's acceleration under
+// it (its lift's swell) times the share of the cut's height it holds up, against the bond's
+// strength (`sv` g at its weakest, each bond up to twice that); the bonds across, `sh` g.
+@kernel @grid(1)
+fn k_bonds(g: grid<1>, X: read_store<f32, 1>, CI: rw_store<i32, 1>, CNT: read_store<i32, 1>, m: i32,
+           sx: f32, sz: f32, speed: f32, amp: f32, per: f32, t: f32, sv: f32, sh: f32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    let b = m + c;
+    if (X[16 * b + 3] != 0.0) { return; }
+    let bits = CI[8 * c + 7];
+    if ((bits & C_LOOSE) != 0) { return; }
+    let lift = shock_lift(sx, sz, speed, amp, per, X[16 * b], X[16 * b + 2], t);
+    if (lift == 0.0) { return; }
+    let wv = 6.2831853 / per;
+    let a = abs(lift) * wv * wv / GRAV;
+    let ny = CI[8 * c + 2];
+    let iy = CI[8 * c + 5];
+    let held = f32(ny - iy) / f32(ny);
+    var nb = bits;
+    if (held * a > sv * (1.0 + hashf(c, 1))) { nb = nb | C_BY; }
+    if (a > sh * (1.0 + hashf(c, 2))) { nb = nb | C_BX; }
+    if (a > sh * (1.0 + hashf(c, 3))) { nb = nb | C_BZ; }
+    if (nb != bits) { CI[8 * c + 7] = nb; }
+}
+
+// Whether chunk c holds anything up: standing, not loose.
+fn holds(X: read_store<f32, 1>, CI: read_store<i32, 1>, m: i32, c: i32) -> bool {
+    return X[16 * (m + c) + 3] == 0.0 && (CI[8 * c + 7] & C_LOOSE) == 0;
+}
+
+// Each standing chunk's steps to the ground over bonds still whole: 0 where its bottom row's
+// bond to the ground holds, else none yet (FAR); passes then take it from the neighbours.
+@kernel @grid(1)
+fn k_dist_reset(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, CNT: read_store<i32, 1>, DIST: write_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    let grounded = CI[8 * c + 5] == 0 && (CI[8 * c + 7] & C_BY) == 0 && holds(X, CI, m, c);
+    DIST[c] = select(grounded, 0, FAR);
+}
+@kernel @grid(1)
+fn k_dist_pass(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, CNT: read_store<i32, 1>, DIST: rw_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    if (!holds(X, CI, m, c)) { return; }
+    let nx = CI[8 * c + 1];
+    let ny = CI[8 * c + 2];
+    let nz = CI[8 * c + 3];
+    let ix = CI[8 * c + 4];
+    let iy = CI[8 * c + 5];
+    let iz = CI[8 * c + 6];
+    let bits = CI[8 * c + 7];
+    var d = DIST[c];
+    // (Below on each axis: my bond; above: theirs.)
+    if (ix > 0 && (bits & C_BX) == 0 && holds(X, CI, m, c - 1)) { d = min(d, DIST[c - 1] + 1); }
+    if (ix < nx - 1 && (CI[8 * (c + 1) + 7] & C_BX) == 0 && holds(X, CI, m, c + 1)) { d = min(d, DIST[c + 1] + 1); }
+    let sy = nx;
+    if (iy > 0 && (bits & C_BY) == 0 && holds(X, CI, m, c - sy)) { d = min(d, DIST[c - sy] + 1); }
+    if (iy < ny - 1 && (CI[8 * (c + sy) + 7] & C_BY) == 0 && holds(X, CI, m, c + sy)) { d = min(d, DIST[c + sy] + 1); }
+    let sz = nx * ny;
+    if (iz > 0 && (bits & C_BZ) == 0 && holds(X, CI, m, c - sz)) { d = min(d, DIST[c - sz] + 1); }
+    if (iz < nz - 1 && (CI[8 * (c + sz) + 7] & C_BZ) == 0 && holds(X, CI, m, c + sz)) { d = min(d, DIST[c + sz] + 1); }
+    DIST[c] = d;
+}
+// What nothing holds up falls (woken, loose); what has been woken is loose.
+@kernel @grid(1)
+fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, CI: rw_store<i32, 1>, CNT: read_store<i32, 1>, DIST: read_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    let b = m + c;
+    let s = X[16 * b + 3];
+    let bits = CI[8 * c + 7];
+    if ((bits & C_LOOSE) != 0) { return; }
+    if (s > 0.5 || (s == 0.0 && DIST[c] >= FAR)) {
+        CI[8 * c + 7] = bits | C_LOOSE;
+        if (s == 0.0) { X[16 * b + 3] = 1.0; }
+    }
+}
+
+// --- what is counted and drawn ---------------------------------------------------------------
+// The step's tally (TAL: awake, moving over 0.5 m/s, gone, moved ever), and each body's cull
+// sphere: far under the ground while it stands where it was (the city's renderer draws it
+// there); once it has moved, its mass taken down (flag 4) from the city's renderer.
+@kernel @grid(1)
+fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_store<i32, 1>, SPH: write_store<f32, 1>,
+           TAL: rw_store<i32, 1>, MASS: rw_store<f32, 1>, CC: read_store<i32, 1>, NN: read_store<i32, 1>, n: i32, m: i32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    let o = 16 * i;
+    let s = X[o + 3];
+    // (A chunk's slot not yet cut.)
+    if (i >= m && MOVED[i] == 0) { return; }
+    if (i >= m) { TAL.atomic_add(4, 1); }
+    if (s >= 0.0) {
+        TAL.atomic_add(5, 1);
+        let vol = i32(8.0 * R[8 * i + 4] * R[8 * i + 5] * R[8 * i + 6]);
+        TAL.atomic_add(6, vol);
+        if (s > 0.5) {
+            TAL.atomic_add(0, 1);
+            TAL.atomic_add(8, min(CC[i], MAXC));
+            TAL.atomic_add(9, NN[i]);
+            if (dot(vec3<f32>(X[o + 8], X[o + 9], X[o + 10]), vec3<f32>(X[o + 8], X[o + 9], X[o + 10])) > 0.25) {
+                TAL.atomic_add(1, 1);
+                TAL.atomic_add(7, vol);
+            }
+        }
+    }
+    if (s < 0.0) { TAL.atomic_add(2, 1); }
+    if (MOVED[i] == 0) {
+        if (s == 0.0) { return; }
+        MOVED[i] = 1;
+        let mi = i32(R[8 * i + 3]);
+        let f = MASS[16 * mi + 14];
+        if ((i32(f + 0.5) & 4) == 0) { MASS[16 * mi + 14] = f + 4.0; }
+    }
+    TAL.atomic_add(3, 1);
+    if (s < 0.0) { SPH[4 * i + 1] = -100000.0; return; }
+    SPH[4 * i] = X[o]; SPH[4 * i + 1] = X[o + 1]; SPH[4 * i + 2] = X[o + 2]; SPH[4 * i + 3] = X[o + 15];
+}
