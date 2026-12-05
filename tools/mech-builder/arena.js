@@ -531,7 +531,8 @@ export function createArena(vp, audio, controls, callbacks) {
                 if (fireNow) for (const s of player.fireGroup(g, aimWorld)) pendingShots.push(s);
             }
 
-            world.step(dt, 6);
+            // What the step begun at the end of the last frame did (waited for if it is not
+            // done): the city's side of it, then the shells'.
             if (city) {
                 city.afterStep();
                 city.update(dt);
@@ -570,6 +571,10 @@ export function createArena(vp, audio, controls, callbacks) {
                     rivalsAlive: rivals.filter((r) => r.state.hp > 0).length, stats: simStats, camMode, aimRange,
                 });
             }
+
+            // This frame's step, with what was driven and fired in it, on the world's thread
+            // while the frame is drawn.
+            world.stepAsync(dt, 6);
         },
 
         destroy() {
