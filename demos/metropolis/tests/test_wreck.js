@@ -18,7 +18,7 @@
 import { waitFor } from "/lib/kit/test.js";
 import { KIND } from "/lib/city/structure.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
-import { buildIntoSolid, layGround, STRENGTH, SUBSTEPS } from "/lib/city/solid_build.js";
+import { planBuilding, addPlan, planMember, groundLayer, layGround, STRENGTH, SUBSTEPS } from "/lib/city/solid_build.js";
 import { wreckSites, STRIKERS as SHOTS } from "/app/tests/wreck_sites.js";
 
 waitFor(() => Boolean(globalThis.__metropolis), "mounted", 60000);
@@ -47,13 +47,15 @@ const CASES = [
 function run(bname, c) {
     const g = BUILDINGS[bname], b = blds[g], o = b.first * MASS_FLOATS;
     const s = bro.dynamics.createSolid({ ground: -1000, substeps: flag('--substeps', SUBSTEPS) });
-    const B = buildIntoSolid(s, D, b, groundAt, { strength: flag('--strength', STRENGTH) });
-    layGround(s, B.bounds, groundAt, D, b);
+    const B = addPlan(s, planBuilding(D, b, groundAt, { strength: flag('--strength', STRENGTH) }));
+    layGround(groundLayer(s, groundAt), B.bounds, D, b);
     const ids = B.ids, n = ids.length;
+    const members = Array.from({ length: n }, (_, i) => planMember(B.plan, i));
+    const JP = B.plan.jointPairs, joints = Array.from({ length: B.plan.nj }, (_, k) => ({ a: JP[3 * k], b: JP[3 * k + 1], type: JP[3 * k + 2] }));
     const rest = s.poses();
     let live = 0, topY = -Infinity;
     for (let i = 0; i < n; i++) {
-        if (B.members[i].kind !== KIND.foundation) live++;
+        if (members[i].kind !== KIND.foundation) live++;
         topY = Math.max(topY, rest[7 * ids[i] + 1]);
     }
     const top = [];
@@ -83,9 +85,9 @@ function run(bname, c) {
     // they were joined.)
     const why = (when) => {
         const K = ['foundation', 'slab', 'column', 'wall', 'roof'], by = new Map();
-        B.joints.forEach((J, k) => {
+        joints.forEach((J, k) => {
             const st = s.joint(B.jointIds[k]);
-            const key = `${K[B.members[J.a].kind]}-${K[B.members[J.b].kind]} ${['V', 'H'][J.type] ?? 'in'}`;
+            const key = `${K[members[J.a].kind]}-${K[members[J.b].kind]} ${['V', 'H'][J.type] ?? 'in'}`;
             const e = by.get(key) ?? { n: 0, broken: 0, slip: 0, turn: 0 };
             e.n++; if (st.broken) e.broken++; e.slip = Math.max(e.slip, st.slip); e.turn = Math.max(e.turn, st.turn);
             by.set(key, e);
@@ -109,7 +111,7 @@ function run(bname, c) {
     const now = s.poses();
     let lost = 0, topUp = 0, dent = 0;
     for (let i = 0; i < n; i++) {
-        if (B.members[i].kind === KIND.foundation) continue;
+        if (members[i].kind === KIND.foundation) continue;
         const k = 7 * ids[i], d = Math.hypot(now[k] - rest[k], now[k + 1] - rest[k + 1], now[k + 2] - rest[k + 2]);
         if (d > 1) lost++;
         else dent = Math.max(dent, d);

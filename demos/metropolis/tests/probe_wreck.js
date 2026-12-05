@@ -80,7 +80,7 @@ for (let i = 0; i < N; i++) {
     if (i % every === 0 || f.ms > 8) {
         const s = d.stats;
         console.log(`f ${String(i).padStart(3)}: ${f.ms.toFixed(2).padStart(6)} ms, sim ${f.sim.toFixed(2).padStart(6)}, gpu ${f.gpu.toFixed(2)}; ` +
-            `bodies ${s.bodies} awake ${s.awake} contacts ${s.contacts} broken ${s.broken} built ${s.built} (last ${s.buildMs.toFixed(1)} ms); ` +
+            `bodies ${s.bodies} awake ${s.awake} contacts ${s.contacts} broken ${s.broken} built ${s.built} (${s.buildMs.toFixed(1)} ms this frame); ` +
             `updates [${f.js}], rest ${f.rest.toFixed(1)}`);
     }
 }
@@ -89,7 +89,7 @@ if (prof) {
     const r = bro.profiler.stop({ report: true, callers: true });
     console.log(r.report.split('\n').slice(0, 30).join('\n'));
     // What the sim's and the drawing's own functions call.
-    const F = r.functions, from = /^(build|buildIntoSolid|layGround|reach|near|dist|afterStep|send|update|fire) /;
+    const F = r.functions, from = /^(build|addPlan|writeRows|layGround|reach|near|dist|afterStep|send|update|fire) /;
     const rows = r.callers.filter((e) => from.test(F[e.caller].name)).sort((a, b) => b.count - a.count).slice(0, 40);
     for (const e of rows) console.log(`${String(e.count).padStart(5)} ${F[e.caller].name.split(' ')[0]} -> ${F[e.callee].name.slice(0, 90)}`);
 }
