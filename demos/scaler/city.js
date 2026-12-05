@@ -107,6 +107,8 @@ export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } 
         setEye(p) { destruction.setEye(p); },
         update(dt) { destruction.update(dt); },
         get stats() { return destruction.stats; },
+        /** Every building woken (they are woken over the first steps after the city is made). */
+        get settled() { return destruction.settled; },
         destroy() {
             destruction.destroy();
             for (const nd of renderer.nodes) nd.destroy();

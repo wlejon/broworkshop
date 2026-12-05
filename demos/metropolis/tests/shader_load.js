@@ -87,6 +87,9 @@ const eye = [p[0] + n[0] * 60 + side[0] * 30, p[1] + 48, p[2] + n[2] * 60 + side
 m.lookAt(eye, p);
 frames(30);
 const d = m.destruction;
+// Woken before it is struck (the steps here run faster than the clock it is planned by).
+d.wake([g]);
+pumpUntil(() => d.settled, 20000, 1);
 d.fire({ shape: S.shape, ...(S.half ? { halfExtents: S.half } : { radius: S.radius }), mass: S.mass,
     position: [p[0] + n[0] * 14, p[1], p[2] + n[2] * 14], velocity: [-n[0] * S.speed, 0, -n[2] * S.speed] });
 phase('wreck', +arg('--wreck', 240), () => {

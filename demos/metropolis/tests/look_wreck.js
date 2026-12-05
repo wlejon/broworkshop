@@ -46,6 +46,10 @@ const step = (k) => {
     frames(1);
 };
 const name = (t) => `wreck-${bname}-${sname}-${t}`;
+// Woken before it is struck (here the steps run faster than the clock, and a building is
+// described and planned by the clock).
+d.wake([g]);
+pumpUntil(() => d.settled, 20000, 1);
 shot(name('0before'));
 // Thrown from 14 m out: it meets the front after 14 / speed s.
 const from = 14;

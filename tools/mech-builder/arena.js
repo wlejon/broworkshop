@@ -417,8 +417,8 @@ export function createArena(vp, audio, controls, callbacks) {
         get rivals() { return rivals; },
         get city() { return city; },
         get impacts() { return impacts; },
-        /** Whether the city's buildings stand (their shaders built, a moment after enter). */
-        get cityReady() { return !!city; },
+        /** Whether the city's buildings stand (their shaders built and each woken, a moment after enter). */
+        get cityReady() { return !!city && city.destruction.settled; },
         get camZoom() { return camZoom; },
         get looking() { return !!lastXY; },
         get aim() { return { yaw: aimYaw, pitch: aimPitch, point: aimWorld.slice() }; },

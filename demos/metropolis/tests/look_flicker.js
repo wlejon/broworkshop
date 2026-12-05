@@ -41,6 +41,9 @@ const step = () => {
     frames(1);
     pumpUntil(() => done, 5000, 1);
 };
+// Woken before it is struck (the steps here run faster than the clock it is planned by).
+d.wake([g]);
+pumpUntil(() => d.settled, 20000, 1);
 shot('flicker-00before');
 const from = 14;
 d.fire({ shape: S.shape, ...(S.half ? { halfExtents: S.half } : { radius: S.radius }), mass: S.mass,
