@@ -170,14 +170,15 @@ function holdUnits() {
 // units driven and held to, and the next begun. A tick whose last step is not done, when
 // waiting for it would stall the frame (createStepPacer), is left for a later frame (false):
 // the world then runs slower than the clock.
-let worldAcc = 0;
+let worldAcc = 0, lastDt = 1 / 60;
 const pacer = createStepPacer(world);
 function stepWorld(dt, drive) {
     if (!pacer.ready()) return false;
-    destruction?.afterStep();
+    destruction?.afterStep(lastDt);
     if (driving) holdUnits();
-    drive?.();
+    drive?.(dt);
     world.stepAsync(dt, 4);
+    lastDt = dt;
     return true;
 }
 
@@ -432,9 +433,10 @@ function tick() {
         st = cam.state();
         // (The world on at 60 Hz for the shots.)
         if (destruction) {
-            // (No more than two ticks owed: a world behind the clock drops the rest.)
+            // (No more than two ticks owed, and a step takes all that is: a world slower to step
+            // than 60 Hz keeps the clock in longer steps, not slow motion.)
             worldAcc = Math.min(worldAcc + dt, 2 / 60);
-            while (worldAcc >= 1 / 60 - 1e-6 && stepWorld(1 / 60)) worldAcc = Math.max(0, worldAcc - 1 / 60);
+            if (worldAcc >= 1 / 60 - 1e-6 && stepWorld(worldAcc)) worldAcc = 0;
         }
     }
     feel.update(dt);
@@ -443,7 +445,7 @@ function tick() {
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     destruction?.setEye(st.pos);
-    destruction?.update(dt, driving ? units.worldAlpha : worldAcc * 60);
+    destruction?.update(dt, driving ? units.worldAlpha : worldAcc / lastDt);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);

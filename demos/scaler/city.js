@@ -102,7 +102,7 @@ export async function createCity(scene, world, { layers, blocks = 3, seed = 7 } 
         strike: (hit, p, v, m, size, widest) => destruction.strike(hit.g, p, v, m, size, widest),
         /** The pane of glass a ray hit (within `slack` m of it), broken out of its wall: its box, or null. */
         breakPane: (hit, slack) => destruction.breakPane(hit.g, hit.cell, hit.point, slack),
-        afterStep() { destruction.afterStep(); },
+        afterStep(dt) { destruction.afterStep(dt); },
         /** Where the eye is: in a building, its windows are seen out of. */
         setEye(p) { destruction.setEye(p); },
         /** `dt` s on; `alpha`: how far past the world's last step what is drawn is (destruction.update). */

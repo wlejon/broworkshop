@@ -136,11 +136,13 @@ function readInput() {
 // begun on the world's thread, run while frames are drawn; left for a later frame (false)
 // when the last is not done and waiting for it would stall this one (createStepPacer).
 const pacer = createStepPacer(world);
+let lastDt = 1 / 60;
 function stepWorld(dt, drive) {
     if (!pacer.ready()) return false;
-    city?.afterStep();
-    drive?.();
+    city?.afterStep(lastDt);
+    drive?.(dt);
     world.stepAsync(dt, 4);
+    lastDt = dt;
     return true;
 }
 
