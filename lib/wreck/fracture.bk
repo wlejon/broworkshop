@@ -822,7 +822,14 @@ fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, CNT: read
 const FOUND_V: f32 = 2.0;
 const CLF: i32 = 12;
 // The chunks' room: 0.6 of what the foundations left.
-fn blast_cap(BL: rw_store<i32, 1>, room: i32) -> i32 { return i32(0.6 * f32(room - BL[0])); }
+fn blast_cap(BL: rw_store<i32, 1>) -> i32 { return i32(0.6 * f32(BL[2] - BL[0])); }
+// The blast's room (BL[2]): the pool's slots past its count (CNT[0], on the GPU: as it is after
+// the pool was made dense at the strike, not as last read back), less a margin for the breaks.
+@kernel @grid(1)
+fn k_blast_room(g: grid<1>, CNT: read_store<i32, 1>, BL: rw_store<i32, 1>, nc: i32, margin: i32) {
+    if (g.x() > 0) { return; }
+    BL[2] = max(0, nc - CNT[0] - margin);
+}
 fn blast_f(X: rw_store<f32, 1>, MOVED: rw_store<i32, 1>, i: i32, px: f32, pz: f32, r0: f32, r1: f32, vmax: f32) -> f32 {
     let o = 16 * i;
     if (X[o + 3] < 0.0 || MOVED[i] != 0) { return -1.0; }
@@ -834,16 +841,16 @@ fn blast_f(X: rw_store<f32, 1>, MOVED: rw_store<i32, 1>, i: i32, px: f32, pz: f3
 }
 @kernel @grid(1)
 fn k_blast_found(g: grid<1>, X: rw_store<f32, 1>, MOVED: rw_store<i32, 1>, GRND: read_store<i32, 1>, FL: rw_store<i32, 1>,
-                 BL: rw_store<i32, 1>, m: i32, room: i32, px: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
+                 BL: rw_store<i32, 1>, m: i32, px: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
     let i = g.x();
     if (i >= m || GRND[i] == 0 || blast_f(X, MOVED, i, px, pz, r0, r1, vmax) < 0.0) { return; }
     let k = BL.atomic_add(0, 1);
-    if (k >= room) { BL.atomic_add(0, -1); return; }
+    if (k >= BL[2]) { BL.atomic_add(0, -1); return; }
     FL[2 * k] = i; FL[2 * k + 1] = k;
 }
 @kernel @grid(1)
 fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED: rw_store<i32, 1>, GRND: read_store<i32, 1>,
-                  CL: rw_store<f32, 1>, BL: rw_store<i32, 1>, m: i32, room: i32, density: f32, px: f32, pz: f32, r0: f32,
+                  CL: rw_store<f32, 1>, BL: rw_store<i32, 1>, m: i32, density: f32, px: f32, pz: f32, r0: f32,
                   r1: f32, vmax: f32) {
     let i = g.x();
     if (i >= m) { return; }
@@ -865,7 +872,7 @@ fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED:
     // rows under the room marked empty (a body of -1: k_hold and k_shatter pass them, the slot
     // left gone). BL[1] then counts past the room, till k_blast_clamp sets it back. (A claim
     // tried and tried again (atomic_cas) lost 30k of a meteor's buildings to each other.)
-    let cap = blast_cap(BL, room);
+    let cap = blast_cap(BL);
     let at = BL.atomic_add(1, count);
     if (at + count > cap) {
         for (var r = at; r < cap; r += 1) { CL[CLF * r] = -1.0; }
@@ -906,9 +913,9 @@ fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED:
 }
 // The chunks counted no further than the room (k_blast_chunks counts the claims past it).
 @kernel @grid(1)
-fn k_blast_clamp(g: grid<1>, BL: rw_store<i32, 1>, room: i32) {
+fn k_blast_clamp(g: grid<1>, BL: rw_store<i32, 1>) {
     if (g.x() > 0) { return; }
-    BL[1] = min(BL[1], blast_cap(BL, room));
+    BL[1] = min(BL[1], blast_cap(BL));
 }
 // The blast's slots taken (as k_take): its foundations' and its chunks' (BL), from CNT[0].
 @kernel @grid(1)
