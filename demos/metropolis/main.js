@@ -432,6 +432,8 @@ function tick() {
     asteroid?.update(dt);
     if (asteroid?.done) { asteroid.destroy(); asteroid = null; }
     wreck?.update(dt);
+    // (The cars a blast throws heard crashing with the wreck.)
+    if (wreckSound && cars) wreckSound.add(cars.takeCrashes());
     wreckSound?.update();
     buildings?.update(dt);
     growth.update(dt);
