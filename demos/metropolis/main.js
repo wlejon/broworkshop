@@ -88,6 +88,8 @@ let cars = null;
 let interiors = null;
 let wreck = null, wreckSound = null, asteroid = null;
 const balls = [];
+// (How many balls each of the wreck's ball numbers has been: a ball whose number a later one took is dropped.)
+const ballGen = [];
 
 const statusEl = document.getElementById('status');
 const loadStageEl = document.getElementById('loadStage');
@@ -340,7 +342,7 @@ function fireFromEye(mass, radius, speed) {
     const energy = 0.5 * mass * speed * speed;
     // (Where it meets the wreck is read back a frame or two on: till then it waits.)
     const ray = wreck.ray(o, f, ground ? ground.t : far);
-    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ray, radius,
+    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ray, radius, mass,
                  // (As far in as its energy pays for: lib/wreck/shape.bk's reach_of, half of it spent.)
                  reach: Math.min(20, Math.cbrt(0.5 * energy / 2.7e6)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
     return ground;
@@ -354,12 +356,26 @@ function updateBalls(dt) {
             if (b.ray.t < b.end) { b.end = Math.max(0, b.ray.t - b.radius * 0.5); b.strikes = true; }
             b.ray = null;
         }
+        // (Struck: a body of the wreck's now, drawn where it is, till it is gone or its number is
+        // taken by a ball thrown since.)
+        if (b.id !== undefined) {
+            const p = wreck.ballPose(b.id);
+            if (p[3] >= 0) { b.placed = true; b.node.setPosition(p[0], p[1], p[2]); b.node.quaternion = [p[4], p[5], p[6], p[7]]; }
+            if ((b.placed && p[3] < 0) || b.gen !== ballGen[b.id]) { b.node.destroy?.(); balls.splice(i, 1); }
+            continue;
+        }
         b.t = Math.min(b.ray ? 0 : b.end, b.t + b.speed * dt);
         b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
         if (b.ray || b.t < b.end) continue;
         if (b.strikes) {
             const at = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
             wreck.shot({ position: at, dir: b.f, reach: b.reach, speed: b.throwAt });
+            // (It goes on, through the break it made, at what of its speed the blow left it:
+            // what it struck thrown at throwAt took the rest.)
+            const v = Math.max(0, b.speed - b.throwAt) * 0.7;
+            b.id = wreck.ball({ position: at, velocity: [b.f[0] * v, b.f[1] * v, b.f[2] * v], mass: b.mass, radius: b.radius });
+            b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
+            continue;
         }
         b.node.destroy?.();
         balls.splice(i, 1);

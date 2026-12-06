@@ -62,7 +62,8 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     }
     let r0 = rest[k * 2];
     let r1 = rest[k * 2 + 1];
-    if (b0.w < 0.0) {
+    // (Gone, or a ball (fracture.bk's k_ball: no building's, its thrower draws it): nowhere.)
+    if (b0.w < 0.0 || r0.w < -0.5) {
         v.pos = vec3<f32>(0.0, -100000.0, 0.0);
         return v;
     }

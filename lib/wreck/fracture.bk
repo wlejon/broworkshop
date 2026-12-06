@@ -1253,3 +1253,54 @@ fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<
     shape::ask(FRQ, FQ, FQN, cap, b, pt, -push, shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), min(reach, 8.0),
                shape::M_CRUSH, 0.0);
 }
+
+// --- a ball thrown ---------------------------------------------------------------------------------
+// A ball (solver.js's ball; `id` its number) into the pool's next slot: a cube of half-side
+// `he` (the ball's volume), at `p` moving at `v`, of `mass` kg, its own (P_BALL: never asked to
+// break (FRQ held), nor worn, ground or retired; drawn by its thrower, not as a building's piece:
+// its parent -10 - id). Placed at once (PLC): asked between jobs, nothing places it after.
+const P_BALL: i32 = 64;
+@kernel @grid(1)
+fn k_ball(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>, GA: rw_store<f32, 1>, PF: rw_store<i32, 1>,
+          PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, AJN: rw_store<i32, 1>,
+          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+          PT: rw_store<i32, 1>, CNT: rw_store<i32, 1>, PLC: rw_store<i32, 1>, nc: i32, m: i32, id: i32,
+          px: f32, py: f32, pz: f32, vx: f32, vy: f32, vz: f32, mass: f32, he: f32) {
+    if (g.x() > 0) { return; }
+    let c = CNT[0];
+    if (c >= nc) { return; }
+    CNT[0] = c + 1;
+    PLC[0] = max(PLC[0], c + 1);
+    let cb = m + c;
+    shape::box_to_slot(PV, PP, PL, PFC, PN, c, vec3<f32>(he));
+    shape::settle(PV, PP, PL, PFC, PN, PT, c, vec3<f32>(0.0));
+    let o = 16 * cb;
+    X[o] = px; X[o + 1] = py; X[o + 2] = pz; X[o + 3] = 1.0;
+    X[o + 4] = 0.0; X[o + 5] = 0.0; X[o + 6] = 0.0; X[o + 7] = 1.0;
+    X[o + 8] = vx; X[o + 9] = vy; X[o + 10] = vz; X[o + 11] = 1.0 / mass;
+    X[o + 12] = 0.0; X[o + 13] = 0.0; X[o + 14] = 0.0; X[o + 15] = he * 1.732;
+    let tag = f32(-10 - id);
+    E[8 * cb] = he; E[8 * cb + 1] = he; E[8 * cb + 2] = he; E[8 * cb + 3] = 0.0;
+    E[8 * cb + 4] = 1.5 / (he * he); E[8 * cb + 5] = 1.5 / (he * he); E[8 * cb + 6] = 1.5 / (he * he); E[8 * cb + 7] = tag;
+    R[8 * cb] = 0.0; R[8 * cb + 1] = 0.0; R[8 * cb + 2] = 0.0; R[8 * cb + 3] = tag;
+    R[8 * cb + 4] = he; R[8 * cb + 5] = he; R[8 * cb + 6] = he; R[8 * cb + 7] = 0.0;
+    GA[c] = 0.0;
+    PF[c] = P_LOOSE | P_BALL;
+    PAR[c] = -1;
+    CHF[2 * cb] = 0; CHF[2 * cb + 1] = 0;
+    MOVED[cb] = 1;
+    FRQ[cb] = 1;
+    for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * c + j] = -1; }
+}
+// Each ball's pose as drawn (S: a snapshot, 8 floats a body: position and state, turn) into BO,
+// 8 floats a ball by its number. (Found by its flag each time: making the pool dense moves it.)
+@kernel @grid(1)
+fn k_balls(g: grid<1>, S: read_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
+           BO: rw_store<f32, 1>, nb: i32, m: i32) {
+    let c = g.x();
+    if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
+    let cb = m + c;
+    let id = i32(-E[8 * cb + 7] - 10.0 + 0.5);
+    if (id < 0 || id >= nb) { return; }
+    for (var k = 0; k < 8; k += 1) { BO[8 * id + k] = S[8 * cb + k]; }
+}

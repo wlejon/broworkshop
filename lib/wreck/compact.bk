@@ -25,6 +25,7 @@
 // the eye in 100 m, farthest first; 63: never), then the live (64), the bin let go under (65)
 // and the share of that bin let go, in thousandths (66); bins from `maxb` on are kept.
 const P_LOOSE: i32 = 16;
+const P_BALL: i32 = 64;       // fracture.bk's: a ball, kept till it is gone
 const TC: f32 = 3.0;
 const BURY: f32 = 1.0;
 const NEAR: f32 = 200.0;
@@ -85,7 +86,7 @@ fn k_ret_hist(g: grid<1>, X: read_store<f32, 1>, PF: read_store<i32, 1>, RH: rw_
     let s = X[16 * (m + c) + 3];
     if (s < 0.0) { return; }
     RH.atomic_add(64, 1);
-    if (s != 0.0 || (PF[c] & P_LOOSE) == 0) { return; }
+    if (s != 0.0 || (PF[c] & P_LOOSE) == 0 || (PF[c] & P_BALL) != 0) { return; }
     let b = ret_bin(X, TOP, tmask, m + c, ex, ez);
     if (b < 63) { RH.atomic_add(b, 1); }
 }
@@ -113,7 +114,7 @@ fn k_retire(g: grid<1>, X: rw_store<f32, 1>, PF: read_store<i32, 1>, RH: read_st
     let c = g.x();
     if (c >= PLC[0] || RH[65] < 0) { return; }
     let i = m + c;
-    if (X[16 * i + 3] != 0.0 || (PF[c] & P_LOOSE) == 0) { return; }
+    if (X[16 * i + 3] != 0.0 || (PF[c] & P_LOOSE) == 0 || (PF[c] & P_BALL) != 0) { return; }
     let b = ret_bin(X, TOP, tmask, i, ex, ez);
     if (b >= 63) { return; }
     if (b < RH[65] || (b == RH[65] && hashu(c) * 1000.0 < f32(RH[66]))) { X[16 * i + 3] = -1.0; }
