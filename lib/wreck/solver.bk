@@ -40,7 +40,7 @@ const SLEEP_T: f32 = 0.6;     // s still before it sleeps
 const HOLD: f32 = 0.15;       // m a body jostled in place stays within, to count as still
 const JOSTLE_V2: f32 = 9.0;   // (m/s)^2 under which it may be jostled in place
 const WAKE_V: f32 = 1.0;      // m/s a body strikes a sleeping one at to wake it
-const STRIKE_V: f32 = 8.0;    // m/s it strikes what stands at to break it there
+const STRIKE_V: f32 = 3.0;    // m/s it strikes what stands at, at least, to dent or break it (its energy says which)
 const VMAX: f32 = 150.0;      // m/s no body goes faster than (nor its edge turns)
 const VTOUCH: f32 = 60.0;     // m/s no body touching something goes faster than
 const GAIN: f32 = 12.0;       // m/s a step's contacts make a body go faster by, at most
@@ -425,15 +425,21 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     if (got == 0 && (asleep || i < j)) { edges(CT, CC, OV,PV, PP, PL, PFC, PN, E, m, i, j, xi, qi, xj, qj, spec, 1.0); }
     if (!asleep || got == 0) { return; }
     // (What stands, a building or a piece of one still held in it, struck hard enough breaks
-    // where it is struck, as far into it as the blow carries; a loose piece struck wakes.)
+    // where it is struck, as far into it as the blow's energy pays for (shape::reach_of), or is
+    // dented there; what struck it goes on with what it did not spend. A loose piece struck
+    // wakes.)
     let standing = j < m || PF[j - m] == 0;
     let sp = length(vi - vj);
-    if (standing && sp > STRIKE_V) {
+    let reach = shape::reach_of(0.5 * sp * sp / max(X[16 * i + 11], 1.0e-9));
+    if (standing && sp > STRIKE_V && reach >= shape::RDENT) {
         let at = qinv_rot(qj, xi - xj);
         let dn = shape::b_sd(PP, PN, E, m, j, at);
         let onto = at - dn.xyz * max(dn.w, 0.0);
-        let reach = clamp(0.25 * sp * sqrt(X[16 * i + 15]), 1.5, 15.0);
-        shape::ask(FRQ, FQ, FQN, cap, j, onto, qinv_rot(qj, vi - vj), qinv_rot(qj, vec3<f32>(0.0, 1.0, 0.0)), reach, shape::M_STRIKE, 0.0);
+        let dent = reach < shape::RBREAK;
+        shape::ask(FRQ, FQ, FQN, cap, j, onto, qinv_rot(qj, vi - vj), qinv_rot(qj, vec3<f32>(0.0, 1.0, 0.0)), min(reach, 15.0),
+                   select(dent, shape::M_DENT, shape::M_STRIKE), 0.0);
+        let keep = sqrt(1.0 - shape::FR);
+        X[16 * i + 8] *= keep; X[16 * i + 9] *= keep; X[16 * i + 10] *= keep;
     } else if (!standing && sp > WAKE_V) {
         X[16 * j + 3] = 1.0;
     }
@@ -747,8 +753,8 @@ fn k_snap(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, n: i32) {
 
 // --- what strikes ------------------------------------------------------------------------------
 // An impact at (px, py, pz): what is within r0 is gone; what is within r1 is woken and thrown
-// out and up, at up to vmax (falling off to nothing at r1), and set turning; what is thrown
-// hard (over 20 m/s) broken through about where it faces the blast.
+// out and up, at up to vmax (falling off to nothing at r1), and set turning; what the blast
+// gives a break's worth of energy (shape::reach_of) broken through about where it faces it.
 @kernel @grid(1)
 fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
             FQN: rw_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
@@ -761,12 +767,16 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
     if (r < r0) { X[o + 3] = -1.0; return; }
     if (r > r1) { return; }
     let f = (r1 - r) / (r1 - r0);
-    if (vmax * f * f > 20.0) {
+    // (What the blast gives it pays for its break: a building it throws is thrown broken, not
+    // whole, once that reaches a break's worth into it.)
+    let vb = vmax * f * f;
+    let reach = shape::reach_of(0.5 * vb * vb / max(X[o + 11], 1.0e-9));
+    if (reach >= shape::RBREAK) {
         let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
         let l = qinv_rot(q, -d);
         let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
         shape::ask(FRQ, FQ, FQN, cap, i, clamp(l, -e, e), qinv_rot(q, d / max(r, 1.0)), qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
-                   X[o + 15], shape::M_BLAST, 0.0);
+                   min(reach, X[o + 15]), shape::M_BLAST, 0.0);
     }
     let out = d / max(r, 1.0);
     // (Out more than up: a blast's wind lays what stands over and flings it along the ground; at

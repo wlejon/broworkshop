@@ -448,7 +448,7 @@ pub fn shared_area(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32,
 // --- asking for a break ------------------------------------------------------------------------
 // Body b to be broken at p (its frame), struck going `dir` (its frame), the world's up in its
 // frame `up`, the break reaching about `reach` m; mode 0 struck (what it struck with thrown on
-// at `speed`), 1 crushed (it struck), 2 blasted, 3 shaken. A record of FQS floats in the list
+// at `speed`), 1 crushed (it struck), 2 blasted, 3 shaken, 4 dented (a pit `reach` deep). A record of FQS floats in the list
 // FQ (FQN[0] of them, `cap` at most): b, p, dir, up, reach, mode, speed. One ask a body at a
 // time (FRQ), until the break is made.
 pub const FQS: i32 = 16;
@@ -456,6 +456,18 @@ pub const M_STRIKE: i32 = 0;
 pub const M_CRUSH: i32 = 1;
 pub const M_BLAST: i32 = 2;
 pub const M_SHAKE: i32 = 3;
+pub const M_DENT: i32 = 4;
+// A break is paid for: what it reaches into a body is the energy it spends there (FR of the
+// blow's, the rest kept by what struck) over EF, the energy a cubic metre of a building broken
+// takes (2.7 MJ/m^3: a 2 t shot at 150 m/s breaks 1.6 m in, a 400 t one at 90 m/s 6.7 m). Short
+// of RBREAK it dents (a pit where it struck, the body whole about it); short of RDENT, nothing.
+pub const EF: f32 = 2.7e6;
+pub const FR: f32 = 0.5;
+pub const RBREAK: f32 = 1.5;
+pub const RDENT: f32 = 0.6;
+pub fn reach_of(energy: f32) -> f32 {
+    return pow(max(FR * energy, 0.0) / EF, 1.0 / 3.0);
+}
 pub fn ask(FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32,
            b: i32, p: vec3<f32>, dir: vec3<f32>, up: vec3<f32>, reach: f32, mode: i32, speed: f32) {
     if (FRQ.atomic_add(b, 1) == 0) {
