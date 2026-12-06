@@ -23,6 +23,7 @@ const GRAV: f32 = 9.81;
 const AIR_K: f32 = 0.63;      // half the air's density (1.2 kg/m^3) times a box's drag coefficient (1.05): drag over A v^2
 const MU: f32 = 0.6;
 const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
+const PUSH_K: f32 = 3.0;    // m/s more a metre it is in (to a metre)
 const SLID_D: f32 = 0.1;     // m past a contact's face, over which its corner is checked still in the body
 const SLID_OUT: f32 = 0.02;  // m out of it, past which the contact is dropped
                               // (slowly: in a pile each push out jostles the next, and at 2 m/s
@@ -690,8 +691,10 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let lb = qinv_rot(qb, pw - xb);
         let pw0 = xa0 + qrot(qa0, lp);
         let depth0 = pl - dot(nl, qinv_rot(qb0, pw0 - xb0));
-        let out = PUSH * h;
-        deep = max(deep, depth0);
+        // (The deeper, the faster, up to PUSH_K a metre in: at PUSH alone a pile pressed its pieces
+        // in faster than they came out, and by 8 s of a meteor 4% of the bodies moving were a metre
+        // or more into another.)
+        let out = (PUSH + PUSH_K * clamp(depth0, 0.0, 1.0)) * h;
         let depth = pl - dot(nl, lb) - max(0.0, depth0 - out);
         if (depth <= 0.0) { continue; }
         // (A corner deep past the face it was found on, and out of the body: slid off its edge
@@ -699,6 +702,9 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         // in the air, and one sliding past another was pushed sideways off nothing, the plane metres
         // through it: of a heavy shot's contacts deeper than 0.5 m, 270 of 280 were so.)
         if (pl - dot(nl, lb) > SLID_D && shape::b_sd(PP, PN, E, m, select(mine, j, i), lb).w > SLID_OUT) { continue; }
+        // (Along the face it was found on, a corner deep in a long body is metres in where its
+        // nearest face is a hand away: how far in it is, the way out nearest.)
+        deep = max(deep, select(depth0 > 0.3, min(depth0, -shape::b_sd(PP, PN, E, m, select(mine, j, i), lb).w), depth0));
         let nrm = qrot(qb, nl);
         let rb = pw - xb;
         // (Across a contact that holds one up, the one under taken as STACK times heavier: what
@@ -1092,7 +1098,7 @@ fn k_rubble(g: grid<1>, X: read_store<f32, 1>, MOVED: read_store<i32, 1>, HF: re
 @kernel @grid(1)
 fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_store<i32, 1>, SPH: write_store<f32, 1>,
            SPHP: write_store<f32, 1>, TAL: rw_store<i32, 1>, MASS: rw_store<f32, 1>, CC: read_store<i32, 1>, NN: read_store<i32, 1>,
-           TK: rw_store<i32, 1>, tkcap: i32, n: i32, m: i32) {
+           TK: rw_store<i32, 1>, tkcap: i32, n: i32, m: i32, D: read_store<f32, 1>) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
@@ -1118,6 +1124,11 @@ fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_s
             if (length(vec3<f32>(X[o + 12], X[o + 13], X[o + 14])) * X[o + 15] > 30.0) { TAL.atomic_add(13, 1); }
             TAL.atomic_add(8, cc);
             TAL.atomic_add(9, min(NN[i], MAXN));
+            // (How far it is into what it touches: the deepest of its contacts at the step's start.)
+            let deep = D[DS * i + 20];
+            if (deep > 0.3) { TAL.atomic_add(16, 1); }
+            if (deep > 1.0) { TAL.atomic_add(17, 1); if (spd > 5.0) { TAL.atomic_add(19, 1); } }
+            TAL.atomic_max(18, i32(100.0 * deep));
             if (dot(vec3<f32>(X[o + 8], X[o + 9], X[o + 10]), vec3<f32>(X[o + 8], X[o + 9], X[o + 10])) > 0.25) {
                 TAL.atomic_add(1, 1);
                 TAL.atomic_add(7, vol);
