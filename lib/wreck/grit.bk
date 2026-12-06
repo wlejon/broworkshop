@@ -267,3 +267,18 @@ fn k_grit_step(g: grid<1>, GR: rw_store<f32, 1>, HF: read_store<f32, 1>, hox: f3
         GR[row + 9] = 0.0;
     }
 }
+
+// Each grain's sphere for the frames' cull (GSP, 4 floats a grain), after a job's grit is
+// written: at rest, about it (the chip's corners are 1.04 its size out); in flight, unbounded
+// (its arc is drawn at the frame's time, wherever that has it); none, below everything.
+@kernel @grid(1)
+fn k_grit_spheres(g: grid<1>, GR: read_store<f32, 1>, GSP: write_store<f32, 1>, ngr: i32) {
+    let i = g.x();
+    if (i >= ngr) { return; }
+    let row = GRS * i;
+    let size = GR[row + 7];
+    var s = vec4<f32>(GR[row], GR[row + 1], GR[row + 2], 1.1 * size);
+    if (size <= 0.0) { s = vec4<f32>(0.0, -1.0e5, 0.0, 0.0); }
+    else if (GR[row + 9] != 0.0) { s.w = 1.0e4; }
+    GSP[4 * i] = s.x; GSP[4 * i + 1] = s.y; GSP[4 * i + 2] = s.z; GSP[4 * i + 3] = s.w;
+}
