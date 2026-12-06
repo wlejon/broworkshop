@@ -337,16 +337,12 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
     // (Taken only when they fit: added and then found past the end, a full generation's breaks
     // each took their slots, the count was held to the pool's end, and the ~17k slots between
     // the last that fit and the end were lost, a meteor's breaks ending at 113k of 131k.)
+    // (One atomic add: the break across the end loses its few slots (never placed, they stay
+    // gone), the rest past it none, k_cut_end holding the count to the end. A claim tried and
+    // tried again (atomic_cas) lost the breaks that lost to each other 256 times.)
     if (nk < 2) { return; }
-    var dst = CNT[0];
-    var took = false;
-    for (var tr = 0; tr < 256; tr += 1) {
-        if (dst + nk > nc) { return; }
-        let old = CNT.atomic_cas(0, dst, dst + nk);
-        if (old == dst) { took = true; break; }
-        dst = old;
-    }
-    if (!took) { return; }
+    let dst = CNT.atomic_add(0, nk);
+    if (dst + nk > nc) { return; }
     for (var q = 0; q < nk; q += 1) {
         for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * (dst + q) + j] = -1; }
     }
