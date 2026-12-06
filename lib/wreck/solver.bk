@@ -876,16 +876,20 @@ fn k_snap_new(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, CG: rea
 }
 
 // --- what strikes ------------------------------------------------------------------------------
-// An impact at (px, py, pz): what is within r0 is gone; what is within r1 is woken and thrown
-// out and up, at up to vmax (falling off to nothing at r1), and set turning; what the blast
-// gives a break's worth of energy (shape::reach_of) broken through about where it faces it. (The
-// buildings standing have left their foundations, the slots from IMP[1] up to f1 past it,
-// which it does not throw, and those it throws hard are already in chunks, up to c1 past it,
-// which it throws unbroken: fracture.bk's k_take, k_found and k_shatter, before.)
+// An impact at (px, py, pz), its blast's front this step from ra to rb m out (solver.js moves
+// it out at the front's speed): what is within r0 is gone (the first step's); what is within r1
+// is woken as the front reaches it and thrown out and a little up, at up to vmax (falling off
+// to nothing at r1, and less the bigger it is), and set turning; what the blast gives a break's
+// worth of energy (shape::reach_of) broken through about where it faces it. (The buildings
+// standing have left their foundations, the slots from IMP[1] up to f1 past it, which it does
+// not throw, and those it throws hard are in chunks as it reaches them, up to c1 past it, which
+// it throws unbroken: fracture.bk's k_take and k_found at the strike, k_shatter before it.)
+// (All at once, at the strike, a building near it was thrown at 120 m/s into the next still
+// standing, and a downtown's blocks went up hundreds of metres off each other, whole.)
 @kernel @grid(1)
 fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
             FQN: rw_store<i32, 1>, IMP: read_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32,
-            r0: f32, r1: f32, vmax: f32, f1: i32, c1: i32) {
+            r0: f32, r1: f32, vmax: f32, f1: i32, c1: i32, ra: f32, rb: f32) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
@@ -896,8 +900,15 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
     // from the strike, out of the crater, and thrown straight up, and hung there.)
     let d = vec3<f32>(X[o] - px, 0.0, X[o + 2] - pz);
     let r = length(d);
-    if (r < r0) { X[o + 3] = -1.0; return; }
-    if (r > r1) { return; }
+    if (r < r0) {
+        if (ra < r0) { X[o + 3] = -1.0; }
+        return;
+    }
+    // (A chunk thrown in the step its building's middle is reached, as it was made then.)
+    let chunk = i >= m + f0 + f1 && i < m + f0 + c1;
+    let bi = select(chunk, i32(E[8 * i + 7] + 0.5), i);
+    let rw = length(vec2<f32>(X[16 * bi] - px, X[16 * bi + 2] - pz));
+    if (r > r1 || rw < ra || rw >= rb) { return; }
     let f = (r1 - r) / (r1 - r0);
     // (What the blast gives it pays for its break: a building it throws is thrown broken, not
     // whole, once that reaches a break's worth into it.)
@@ -913,11 +924,16 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
     let out = d / max(r, 1.0);
     // (Out more than up: a blast's wind lays what stands over and flings it along the ground; at
     // 30 degrees up, what it threw rose 500 m and hung there for fifteen seconds.)
-    let v = (normalize(out + vec3<f32>(0.0, 0.25, 0.0))) * vmax * f * f;
+    // (The blast's push is a pressure on what it meets: the speed it gives falls with the body's
+    // size, as its face over its mass does. A whole tower is shoved, not flung like a die.)
+    let hsh = f32(((i * 1103515245 + 12345) >> 8) & 1023) / 1023.0;
+    let size = clamp(sqrt(10.0 / max(X[o + 15], 1.0)), 0.35, 1.0);
+    let jit = 0.85 + 0.3 * fract(hsh * 5.13);
+    let vs = vmax * f * f * size * jit;
+    let v = (normalize(out + vec3<f32>(0.0, 0.25, 0.0))) * vs;
     X[o + 3] = 1.0;
     X[o + 8] += v.x; X[o + 9] += v.y; X[o + 10] += v.z;
-    let hsh = f32(((i * 1103515245 + 12345) >> 8) & 1023) / 1023.0;
-    let spin = vmax * f * f / max(X[o + 15], 2.0) * 0.3;
+    let spin = vs / max(X[o + 15], 2.0) * 0.3;
     X[o + 12] += (hsh - 0.5) * spin; X[o + 13] += (fract(hsh * 7.31) - 0.5) * spin; X[o + 14] += (fract(hsh * 3.17) - 0.5) * spin;
 }
 

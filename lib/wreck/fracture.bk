@@ -859,21 +859,26 @@ fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_stor
 // IMP[1] (k_take's, after the foundations'), its box's low and high corners in the
 // building's box, which of its faces are inside the
 // building (bits +x -x +y -y +z -z), and 1 for a building's first chunk; `n` of them), cut by
-// the CPU from a building the blast is about to throw hard (k_found first; solver.bk's
-// k_impact, after, throws the chunks): the chunk made a loose piece in its slot, where it was
-// in the building, its faces inside the building torn, moving out from the building's middle
-// at `spread` m/s; the building's body gone (its first chunk's thread). (Here, at once, on the
-// GPU: the blast asked each building's break of the CPU, which cut a few a frame, and a
-// downtown came apart in the air seconds after it was thrown, or after it had landed.)
+// the CPU from a building the blast throws hard (k_found first, at the strike), in the step its
+// front reaches the building (between ra and rb m from (px, pz); solver.bk's k_impact, after,
+// throws the chunks): the chunk made a loose piece in its slot, where it was in the building,
+// its faces inside the building torn, moving out from the building's middle at `spread` m/s;
+// the building's body gone (its first chunk's thread). (On the GPU: the blast asked each
+// building's break of the CPU, which cut a few a frame, and a downtown came apart in the air
+// seconds after it was thrown, or after it had landed.)
 @kernel @grid(1)
 fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
              GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
              FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
-             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32) {
+             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32,
+             px: f32, pz: f32, ra: f32, rb: f32) {
     let k = g.x();
     if (k >= n) { return; }
     let o12 = 12 * k;
     let i = i32(CL[o12] + 0.5);
+    // (When the blast's front reaches its building, ra to rb from the strike this step.)
+    let rr = length(vec2<f32>(X[16 * i] - px, X[16 * i + 2] - pz));
+    if (rr < ra || rr >= rb) { return; }
     let c = IMP[1] + i32(CL[o12 + 1] + 0.5);
     if (c >= IMP[0]) { return; }
     let lo = vec3<f32>(CL[o12 + 2], CL[o12 + 3], CL[o12 + 4]);
@@ -881,9 +886,10 @@ fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_stor
     let inner = i32(CL[o12 + 8] + 0.5);
     let cb = m + c;
     let o = 16 * i;
-    // (Moved since the CPU last saw it: left whole, the slot empty. Not X's state, which the
-    // first chunk's thread sets gone while the others look.)
-    if (MOVED[i] != 0) {
+    // (Broken since the CPU last saw it (its pieces in CHF; the shock cracks a storey before the
+    // front comes): the slot left empty. Not X's state, which the first chunk's thread sets gone
+    // while the others look. Woken and shaken, it is cut where it now is.)
+    if (CHF[2 * i + 1] != 0) {
         X[16 * cb + 3] = -1.0;
         return;
     }
