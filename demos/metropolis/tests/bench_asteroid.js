@@ -48,17 +48,25 @@ const shots = arg('--shot', null);
 const pipelined = argv.includes('--pipelined');
 let worstWall = 0, worstCpu = 0;
 function runPipelined(n) {
-    const ts = [];
-    const tick = () => { ts.push(perf.now()); if (ts.length <= n) requestAnimationFrame(tick); };
+    const ts = [], tc = [];
+    const tick = () => { ts.push(perf.now()); tc.push(perf.threadCpuMs()); if (ts.length <= n) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
-    const c0 = perf.threadCpuMs(), t0 = perf.now();
+    const c0 = perf.threadCpuMs(), t0 = perf.now(), sw0 = perf.shaderWork();
     runFrames(n, { stepMs: 1000 / 120 });
-    const wallMs = perf.now() - t0, cpu = (perf.threadCpuMs() - c0) / n;
+    const wallMs = perf.now() - t0, cpu = (perf.threadCpuMs() - c0) / n, sw1 = perf.shaderWork();
     const d = [];
-    for (let i = 1; i < ts.length; i++) d.push(ts[i] - ts[i - 1]);
+    let slow = null;
+    for (let i = 1; i < ts.length; i++) {
+        d.push(ts[i] - ts[i - 1]);
+        if (!slow || ts[i] - ts[i - 1] > slow.wall) slow = { wall: ts[i] - ts[i - 1], cpu: tc[i] - tc[i - 1] };
+    }
     d.sort((a, b) => a - b);
     const q = (p) => d.length ? d[Math.min(d.length - 1, Math.floor(p * d.length))] : NaN;
-    return { mean: wallMs / n, p50: q(0.5), p99: q(0.99), max: d[d.length - 1], cpu, count: d.length };
+    // (The slowest frame: its interval and the main thread's CPU in it, a wait where they differ;
+    // and the shaders first built over the run.)
+    const shaders = `${sw1.pipelines - sw0.pipelines} pipelines ${(sw1.pipelineMs - sw0.pipelineMs).toFixed(1)} ms, ` +
+                    `${sw1.stages - sw0.stages} stages ${(sw1.stageMs - sw0.stageMs).toFixed(1)} ms`;
+    return { mean: wallMs / n, p50: q(0.5), p99: q(0.99), max: d[d.length - 1], cpu, count: d.length, slow, shaders };
 }
 for (let k = 0; k < seconds * 2; k++) {
     if (pipelined) {
@@ -73,6 +81,8 @@ for (let k = 0; k < seconds * 2; k++) {
         worstWall = Math.max(worstWall, p.p99); worstCpu = Math.max(worstCpu, p.cpu);
         console.log(`ASTEROID t=${((k + 1) / 2 - 2).toFixed(1)} s: frame interval mean ${p.mean.toFixed(2)} p50 ${p.p50.toFixed(2)} p99 ${p.p99.toFixed(2)} max ${p.max.toFixed(2)} ms ` +
                     `(${p.count} frames), main thread cpu ${p.cpu.toFixed(2)} ms a frame; awake ${s.awake} of ${s.bodies}, moving ${(100 * vf).toFixed(1)}% of the volume`);
+        if (p.slow && p.slow.wall > 12)
+            console.log(`ASTEROID   slowest frame ${p.slow.wall.toFixed(1)} ms, main thread cpu ${p.slow.cpu.toFixed(1)} ms in it; shaders built: ${p.shaders}`);
         if (shots && k % 2 === 1) screenshot(shots.replace('.png', `_${(k + 1) / 2}.png`));
         continue;
     }
