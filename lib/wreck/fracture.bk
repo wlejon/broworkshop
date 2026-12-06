@@ -1255,8 +1255,53 @@ fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<
 }
 
 // --- a ball thrown ---------------------------------------------------------------------------------
-// A ball (solver.js's ball; `id` its number) into the pool's next slot: a cube of half-side
-// `he` (the ball's volume), at `p` moving at `v`, of `mass` kg, its own (P_BALL: never asked to
+// A ball of radius `r` as a solid into slot s: the rhombic dodecahedron about it, its twelve
+// faces each touching the ball (a cube's six held the drawn ball half a metre into what it lay
+// on, its corners out to 1.73 r; these to 1.41 r), 14 corners and 24 triangles, a slot's most.
+// Corners 0-7 (+-s, +-s, +-s) by box_corner's bits, 8-13 (+-2s on an axis: 8 + 2 axis + (-)).
+fn axis_v(a: i32) -> vec3<f32> { return vec3<f32>(select(a == 0, 1.0, 0.0), select(a == 1, 1.0, 0.0), select(a == 2, 1.0, 0.0)); }
+fn ball_to_slot(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+                s: i32, r: f32) {
+    let h = r * 0.70710678;
+    for (var k = 0; k < 8; k += 1) { shape::w_v(PV, s, k, shape::box_corner(vec3<f32>(h), k)); }
+    for (var a = 0; a < 3; a += 1) {
+        let e = axis_v(a) * (2.0 * h);
+        shape::w_v(PV, s, 8 + 2 * a, e);
+        shape::w_v(PV, s, 9 + 2 * a, -e);
+    }
+    var f = 0;
+    for (var pr = 0; pr < 3; pr += 1) {
+        // (The axes pair (i, j) its normal leans on, k the one it is square to.)
+        let i = select(pr == 2, 1, 0);
+        let j = select(pr == 0, 1, 2);
+        let k = 3 - i - j;
+        for (var sg = 0; sg < 4; sg += 1) {
+            let si = (sg & 1) == 0;
+            let sj = (sg & 2) == 0;
+            let n = axis_v(i) * select(si, 1.0, -1.0) + axis_v(j) * select(sj, 1.0, -1.0);
+            let bits = select(si, 1 << i, 0) | select(sj, 1 << j, 0);
+            let p = 8 + 2 * i + select(si, 0, 1);
+            let q = 8 + 2 * j + select(sj, 0, 1);
+            var cm = bits;
+            var cp = bits | (1 << k);
+            // (Its corners in order about its outward normal.)
+            let vp = shape::box_corner(vec3<f32>(h), cm);
+            let ep = axis_v(i) * select(si, 1.0, -1.0) * 2.0 * h;
+            let eq = axis_v(j) * select(sj, 1.0, -1.0) * 2.0 * h;
+            if (dot(cross(vp - ep, eq - vp), n) < 0.0) { let t = cm; cm = cp; cp = t; }
+            shape::w_plane(PP, s, f, vec4<f32>(n * 0.70710678, r));
+            shape::w_face(PFC, s, f, 4, shape::K_TORN);
+            shape::w_at(PL, s, f, 0, p);
+            shape::w_at(PL, s, f, 1, cm);
+            shape::w_at(PL, s, f, 2, q);
+            shape::w_at(PL, s, f, 3, cp);
+            f += 1;
+        }
+    }
+    PN[4 * s] = 14; PN[4 * s + 1] = 12; PN[4 * s + 2] = 0; PN[4 * s + 3] = 0;
+}
+// A ball (solver.js's ball; `id` its number) into the pool's next slot: a solid of radius `r`
+// (ball_to_slot), at `p` moving at `v`, of `mass` kg, its own (P_BALL: never asked to
 // break (FRQ held), nor worn, ground or retired; drawn by its thrower, not as a building's piece:
 // its parent -10 - id). Placed at once (PLC): asked between jobs, nothing places it after.
 const P_BALL: i32 = 64;
@@ -1265,25 +1310,28 @@ fn k_ball(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32,
           PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, AJN: rw_store<i32, 1>,
           PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
           PT: rw_store<i32, 1>, CNT: rw_store<i32, 1>, PLC: rw_store<i32, 1>, BA: rw_store<f32, 1>, nc: i32, m: i32, id: i32,
-          px: f32, py: f32, pz: f32, vx: f32, vy: f32, vz: f32, mass: f32, he: f32) {
+          px: f32, py: f32, pz: f32, vx: f32, vy: f32, vz: f32, mass: f32, r: f32) {
     if (g.x() > 0) { return; }
     let c = CNT[0];
     if (c >= nc) { return; }
     CNT[0] = c + 1;
     PLC[0] = max(PLC[0], c + 1);
     let cb = m + c;
-    shape::box_to_slot(PV, PP, PL, PFC, PN, c, vec3<f32>(he));
+    ball_to_slot(PV, PP, PL, PFC, PN, c, r);
     shape::settle(PV, PP, PL, PFC, PN, PT, c, vec3<f32>(0.0));
     let o = 16 * cb;
     X[o] = px; X[o + 1] = py; X[o + 2] = pz; X[o + 3] = 1.0;
-    X[o + 4] = 0.0; X[o + 5] = 0.0; X[o + 6] = 0.0; X[o + 7] = 1.0;
+    // (A face down, turned -45 degrees about x: on its lowest corner it stood a metre up, balanced.)
+    X[o + 4] = -0.38268343; X[o + 5] = 0.0; X[o + 6] = 0.0; X[o + 7] = 0.92387953;
     X[o + 8] = vx; X[o + 9] = vy; X[o + 10] = vz; X[o + 11] = 1.0 / mass;
-    X[o + 12] = 0.0; X[o + 13] = 0.0; X[o + 14] = 0.0; X[o + 15] = he * 1.732;
+    let rc = r * 1.4142;
+    X[o + 12] = 0.0; X[o + 13] = 0.0; X[o + 14] = 0.0; X[o + 15] = rc;
     let tag = f32(-10 - id);
-    E[8 * cb] = he; E[8 * cb + 1] = he; E[8 * cb + 2] = he; E[8 * cb + 3] = 0.0;
-    E[8 * cb + 4] = 1.5 / (he * he); E[8 * cb + 5] = 1.5 / (he * he); E[8 * cb + 6] = 1.5 / (he * he); E[8 * cb + 7] = tag;
+    // (Turned as a ball is: its inertia a solid sphere's, 0.4 m r^2.)
+    E[8 * cb] = rc; E[8 * cb + 1] = rc; E[8 * cb + 2] = rc; E[8 * cb + 3] = 0.0;
+    E[8 * cb + 4] = 2.5 / (r * r); E[8 * cb + 5] = 2.5 / (r * r); E[8 * cb + 6] = 2.5 / (r * r); E[8 * cb + 7] = tag;
     R[8 * cb] = 0.0; R[8 * cb + 1] = 0.0; R[8 * cb + 2] = 0.0; R[8 * cb + 3] = tag;
-    R[8 * cb + 4] = he; R[8 * cb + 5] = he; R[8 * cb + 6] = he; R[8 * cb + 7] = 0.0;
+    R[8 * cb + 4] = rc; R[8 * cb + 5] = rc; R[8 * cb + 6] = rc; R[8 * cb + 7] = 0.0;
     GA[c] = 0.0;
     PF[c] = P_LOOSE | P_BALL;
     PAR[c] = -1;
@@ -1330,7 +1378,7 @@ fn k_ball_hit(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PF: read
     if (reach < shape::RDENT || sp < 1.0) { return; }
     BA[8 * id] = 0.0;
     let dir = vp / sp;
-    let pt = vec3<f32>(X[o], X[o + 1], X[o + 2]) + dir * E[8 * b];
+    let pt = vec3<f32>(X[o], X[o + 1], X[o + 2]) + dir * (E[8 * b] * 0.70710678);
     BH[8 * id] = pt.x; BH[8 * id + 1] = pt.y; BH[8 * id + 2] = pt.z; BH[8 * id + 3] = reach;
     BH[8 * id + 4] = dir.x; BH[8 * id + 5] = dir.y; BH[8 * id + 6] = dir.z; BH[8 * id + 7] = sp;
 }

@@ -343,7 +343,7 @@ function fireFromEye(mass, radius, speed) {
     const energy = 0.5 * mass * speed * speed;
     // (Where it meets the wreck is read back a frame or two on: till then it waits.)
     const ray = wreck.ray(o, f, ground ? ground.t : far);
-    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ray, radius, mass,
+    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ground: !!ground, ray, radius, mass,
                  // (As far in as its energy pays for: lib/wreck/shape.bk's reach_of, half of it spent.)
                  reach: Math.min(20, Math.cbrt(0.5 * energy / 2.7e6)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
     return ground;
@@ -370,6 +370,8 @@ function updateBalls(dt) {
         if (b.hand !== undefined) {
             if ((b.hand -= dt) > 0) continue;
             const v = b.speed, p = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
+            // (Its lowest corner clear of the ground: struck low, its path went on into it.)
+            p[1] = Math.max(p[1], city.graded(p[0], p[2]) + b.radius * 1.45);
             b.id = wreck.ball({ position: p, velocity: [b.f[0] * v, b.f[1] * v, b.f[2] * v], mass: b.mass, radius: b.radius });
             b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
             continue;
@@ -385,6 +387,14 @@ function updateBalls(dt) {
             const v = Math.max(0, b.speed - b.throwAt) * 0.7;
             // (No further than the break goes.)
             b.o = at; b.t = 0; b.speed = v; b.end = b.reach; b.strikes = false; b.hand = BALL_HAND;
+            continue;
+        }
+        // (Come down on the ground: the wreck's from there, at its speed, to bounce, roll and
+        // strike what it comes to. Its lowest corner clear of the ground where it came down.)
+        if (b.ground && b.id === undefined) {
+            const at = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t + b.radius * 1.45, b.o[2] + b.f[2] * b.t];
+            b.id = wreck.ball({ position: at, velocity: b.f.map((v) => v * b.speed), mass: b.mass, radius: b.radius });
+            b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
             continue;
         }
         b.node.destroy?.();
