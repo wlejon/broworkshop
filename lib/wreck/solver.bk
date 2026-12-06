@@ -23,7 +23,9 @@ const GRAV: f32 = 9.81;
 const AIR_K: f32 = 0.63;      // half the air's density (1.2 kg/m^3) times a box's drag coefficient (1.05): drag over A v^2
 const MU: f32 = 0.6;
 const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
-const PUSH_K: f32 = 3.0;    // m/s more a metre it is in (to a metre)
+const PUSH_K: f32 = 3.0;    // m/s more a metre it is in (to a metre; to PUSH_D between two touching little else)
+const PUSH_D: f32 = 3.0;    // m in past which it is pushed out no faster
+const FREE_V: f32 = 4.0;    // m/s the slower of two moves at, for PUSH_D: flying, not lying in a pile
 const SLID_D: f32 = 0.1;     // m past a contact's face, over which its corner is checked still in the body
 const SLID_OUT: f32 = 0.02;  // m out of it, past which the contact is dropped
                               // (slowly: in a pile each push out jostles the next, and at 2 m/s
@@ -701,8 +703,12 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let depth0 = pl - dot(nl, qinv_rot(qb0, pw0 - xb0));
         // (The deeper, the faster, up to PUSH_K a metre in: at PUSH alone a pile pressed its pieces
         // in faster than they came out, and by 8 s of a meteor 4% of the bodies moving were a metre
-        // or more into another.)
-        let out = (PUSH + PUSH_K * clamp(depth0, 0.0, 1.0)) * h;
+        // or more into another. Past a metre, faster on to PUSH_D, but only between two flying past
+        // FREE_V: pieces meeting in the air, found a step late, went metres into each other
+        // and a third of those a metre in were still so half a second on; in a pile, pushed out so,
+        // they jostled, and three times as many were awake a minute after a meteor.)
+        let free = min(X[o + 8] * X[o + 8] + X[o + 9] * X[o + 9] + X[o + 10] * X[o + 10], X[oj + 8] * X[oj + 8] + X[oj + 9] * X[oj + 9] + X[oj + 10] * X[oj + 10]) > FREE_V * FREE_V;
+        let out = (PUSH + PUSH_K * clamp(depth0, 0.0, select(free, PUSH_D, 1.0))) * h;
         let depth = pl - dot(nl, lb) - max(0.0, depth0 - out);
         if (depth <= 0.0) { continue; }
         // (A corner deep past the face it was found on, and out of the body: slid off its edge
