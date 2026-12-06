@@ -39,9 +39,14 @@ fn hash(a: u32) -> f32 {
 
 // A puff of dust (DU, a ring of DUS floats a puff: start x y z, the time; velocity x y z, size;
 // GN[1] of them ever), thrown at `t` from `p` `s` m across, moving as `v` and churned out a
-// little at random; drifted, swelled and thinned by its drawing (dust_draw.bk).
+// little at random; drifted, swelled and thinned by its drawing (dust_draw.bk). At most PUFFS
+// a job (GN[2], set to 0 as each starts): a heavy shot's are all thrown, a meteor's tens of
+// thousands of breaks are not (they filled the ring, 16k puffs a few metres across, lost in
+// its strike's own dust; now 2k by its sixth second).
 const DUS: i32 = 8;
+const PUFFS: i32 = 48;
 fn puff(DU: rw_store<f32, 1>, GN: rw_store<i32, 1>, ndu: i32, p: vec3<f32>, v: vec3<f32>, s: f32, t: f32, sd: u32) {
+    if (GN.atomic_add(2, 1) >= PUFFS) { return; }
     let k = GN.atomic_add(1, 1);
     let row = DUS * (k & (ndu - 1));
     let a = vec3<f32>(hash(sd), hash(sd + 1u), hash(sd + 2u)) * 2.0 - vec3<f32>(1.0);
