@@ -437,11 +437,12 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     } else if (!standing && sp > WAKE_V) {
         X[16 * j + 3] = 1.0;
     }
-    // (What stands on what has begun to fall (a crown on a falling shaft) comes down with it,
-    // whole, not left standing on nothing.)
-    if (standing && vi.y < -0.2 && dot(normalize(xj - xi), vec3<f32>(0.0, 1.0, 0.0)) > 0.5) {
+    // (A mass that stands on what has begun to fall (a crown on a falling shaft) comes down with
+    // it, whole, not left standing on nothing. A piece still held in its building is not: what
+    // holds it is its load path (fracture.bk's k_dist_*), and a piece knocked out from under it
+    // leaves the rest of the storey holding it.)
+    if (j < m && vi.y < -0.2 && dot(normalize(xj - xi), vec3<f32>(0.0, 1.0, 0.0)) > 0.5) {
         X[16 * j + 3] = 1.0;
-        if (j >= m) { PF[j - m] = PF[j - m] | 16; }
     }
 }
 
