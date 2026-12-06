@@ -163,48 +163,57 @@ pub fn copy_slot(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1
 // Slot src cut by the plane n . x = d, what is under it (n . x <= d) written to slot dst (which
 // may be src), the cut's face (outward n) of kind `kind`. 0: nothing of it is under the plane;
 // 1: all of it is (dst not written); 2: cut; -1: what it would make has too many corners or
-// faces (dst not written).
+// faces (dst not written). Its working arrays are the caller's, in CF (CFW floats from `bf`)
+// and CI (CIW ints from `bi`): a GPU thread's own arrays, every inlined copy of this its own,
+// came to tens of KB a thread, and the driver lost the device making room for them.
+pub const CFW: i32 = 120;     // floats: each corner's distance (24), the corners made (72), angles about the cut (24)
+pub const CIW: i32 = 392;     // ints: sides, remap, on the cut (24 each), edges crossed (3 x 24), face loops (192), lengths, sources (16 each), the cut's loop (24)
 pub fn clip_half(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+                 CF: rw_store<f32, 1>, CI: rw_store<i32, 1>, bf: i32, bi: i32,
                  src: i32, dst: i32, n: vec3<f32>, d: f32, kind: i32) -> i32 {
     let nv = PN[4 * src];
     let nf = PN[4 * src + 1];
+    let dist = bf;
+    let ov = bf + 24;
+    let ang = bf + 96;
+    let side = bi;
+    let remap = bi + 24;
+    let onc = bi + 48;      // 1: the new corner is on the cut
+    let ea = bi + 72;
+    let eb = bi + 96;
+    let ex = bi + 120;
+    let floop = bi + 144;
+    let flen = bi + 336;
+    let fsrc = bi + 352;
+    let cap = bi + 368;
     // Each corner in (-1), on (0) or out (1).
-    var side: array<i32, 24>;
-    var dist: array<f32, 24>;
     var nin = 0;
     var nout = 0;
     for (var k = 0; k < nv; k += 1) {
         let s = dot(n, s_v(PV, src, k)) - d;
-        dist[k] = s;
-        side[k] = select(s < -EPS, -1, select(s > EPS, 1, 0));
-        if (side[k] < 0) { nin += 1; }
-        if (side[k] > 0) { nout += 1; }
+        CF[dist + k] = s;
+        let sd = select(s < -EPS, -1, select(s > EPS, 1, 0));
+        CI[side + k] = sd;
+        if (sd < 0) { nin += 1; }
+        if (sd > 0) { nout += 1; }
     }
     if (nout == 0) { return 1; }
     if (nin == 0) { return 0; }
     // The corners kept, then those made where an edge crosses (one an edge, found by its ends).
-    var ov: array<f32, 72>;
-    var remap: array<i32, 24>;
-    var onc: array<i32, 24>;      // 1: the new corner is on the cut
     var onv = 0;
     for (var k = 0; k < nv; k += 1) {
-        remap[k] = -1;
-        if (side[k] <= 0) {
+        CI[remap + k] = -1;
+        let sd = CI[side + k];
+        if (sd <= 0) {
             let p = s_v(PV, src, k);
-            ov[3 * onv] = p.x; ov[3 * onv + 1] = p.y; ov[3 * onv + 2] = p.z;
-            onc[onv] = select(side[k] == 0, 1, 0);
-            remap[k] = onv;
+            CF[ov + 3 * onv] = p.x; CF[ov + 3 * onv + 1] = p.y; CF[ov + 3 * onv + 2] = p.z;
+            CI[onc + onv] = select(sd == 0, 1, 0);
+            CI[remap + k] = onv;
             onv += 1;
         }
     }
-    var ea: array<i32, 24>;
-    var eb: array<i32, 24>;
-    var ex: array<i32, 24>;
     var ne = 0;
     // The faces kept, cut down.
-    var floop: array<i32, 192>;
-    var flen: array<i32, 16>;
-    var fsrc: array<i32, 16>;
     var nfo = 0;
     var bad = false;
     for (var f = 0; f < nf; f += 1) {
@@ -213,50 +222,51 @@ pub fn clip_half(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1
         for (var j = 0; j < len; j += 1) {
             let a = s_at(PL, src, f, j);
             let b = s_at(PL, src, f, (j + 1) % len);
-            if (side[a] <= 0) {
-                if (ol < LV) { floop[LV * nfo + ol] = remap[a]; }
+            let sa = CI[side + a];
+            let sbb = CI[side + b];
+            if (sa <= 0) {
+                if (ol < LV) { CI[floop + LV * nfo + ol] = CI[remap + a]; }
                 ol += 1;
             }
-            if ((side[a] < 0 && side[b] > 0) || (side[a] > 0 && side[b] < 0)) {
+            if ((sa < 0 && sbb > 0) || (sa > 0 && sbb < 0)) {
                 let lo = min(a, b);
                 let hi = max(a, b);
                 var x = -1;
                 for (var q = 0; q < ne; q += 1) {
-                    if (ea[q] == lo && eb[q] == hi) { x = ex[q]; }
+                    if (CI[ea + q] == lo && CI[eb + q] == hi) { x = CI[ex + q]; }
                 }
                 if (x < 0) {
                     if (onv >= SV || ne >= 24) { bad = true; } else {
-                        let t = dist[a] / (dist[a] - dist[b]);
+                        let t = CF[dist + a] / (CF[dist + a] - CF[dist + b]);
                         let p = mix(s_v(PV, src, a), s_v(PV, src, b), t);
-                        ov[3 * onv] = p.x; ov[3 * onv + 1] = p.y; ov[3 * onv + 2] = p.z;
-                        onc[onv] = 1;
+                        CF[ov + 3 * onv] = p.x; CF[ov + 3 * onv + 1] = p.y; CF[ov + 3 * onv + 2] = p.z;
+                        CI[onc + onv] = 1;
                         x = onv;
                         onv += 1;
-                        ea[ne] = lo; eb[ne] = hi; ex[ne] = x;
+                        CI[ea + ne] = lo; CI[eb + ne] = hi; CI[ex + ne] = x;
                         ne += 1;
                     }
                 }
-                if (ol < LV) { floop[LV * nfo + ol] = x; }
+                if (ol < LV) { CI[floop + LV * nfo + ol] = x; }
                 ol += 1;
             }
         }
         if (ol > LV) { bad = true; }
         if (ol >= 3 && nfo < SF) {
-            flen[nfo] = ol;
-            fsrc[nfo] = f;
+            CI[flen + nfo] = ol;
+            CI[fsrc + nfo] = f;
             nfo += 1;
         } else if (ol >= 3) { bad = true; }
     }
     if (bad || nfo >= SF) { return -1; }
     // The cut's face: its corners in order about n.
-    var cap: array<i32, 24>;
     var nc = 0;
     var cc = vec3<f32>(0.0);
     for (var k = 0; k < onv; k += 1) {
-        if (onc[k] == 1) {
-            cap[nc] = k;
+        if (CI[onc + k] == 1) {
+            CI[cap + nc] = k;
             nc += 1;
-            cc += vec3<f32>(ov[3 * k], ov[3 * k + 1], ov[3 * k + 2]);
+            cc += vec3<f32>(CF[ov + 3 * k], CF[ov + 3 * k + 1], CF[ov + 3 * k + 2]);
         }
     }
     if (nc > LV) { return -1; }
@@ -266,32 +276,32 @@ pub fn clip_half(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1
         if (dot(t1, t1) < 0.01) { t1 = cross(n, vec3<f32>(1.0, 0.0, 0.0)); }
         t1 = normalize(t1);
         let t2 = cross(n, t1);
-        var ang: array<f32, 24>;
         for (var q = 0; q < nc; q += 1) {
-            let k = cap[q];
-            let r = vec3<f32>(ov[3 * k], ov[3 * k + 1], ov[3 * k + 2]) - cc;
-            ang[q] = atan2(dot(r, t2), dot(r, t1));
+            let k = CI[cap + q];
+            let r = vec3<f32>(CF[ov + 3 * k], CF[ov + 3 * k + 1], CF[ov + 3 * k + 2]) - cc;
+            CF[ang + q] = atan2(dot(r, t2), dot(r, t1));
         }
         for (var q = 1; q < nc; q += 1) {
-            let a = ang[q];
-            let k = cap[q];
+            let a = CF[ang + q];
+            let k = CI[cap + q];
             var r = q - 1;
-            while (r >= 0 && ang[r] > a) {
-                ang[r + 1] = ang[r];
-                cap[r + 1] = cap[r];
+            for (var w = 0; w < q; w += 1) {
+                if (CF[ang + r] <= a) { break; }
+                CF[ang + r + 1] = CF[ang + r];
+                CI[cap + r + 1] = CI[cap + r];
                 r -= 1;
             }
-            ang[r + 1] = a;
-            cap[r + 1] = k;
+            CF[ang + r + 1] = a;
+            CI[cap + r + 1] = k;
         }
-        for (var q = 0; q < nc; q += 1) { floop[LV * nfo + q] = cap[q]; }
-        flen[nfo] = nc;
-        fsrc[nfo] = -1;
+        for (var q = 0; q < nc; q += 1) { CI[floop + LV * nfo + q] = CI[cap + q]; }
+        CI[flen + nfo] = nc;
+        CI[fsrc + nfo] = -1;
         nfo += 1;
     }
     // Written (faces in their order, each read before it can be written over).
     for (var f = 0; f < nfo; f += 1) {
-        let sf = fsrc[f];
+        let sf = CI[fsrc + f];
         var pl = vec4<f32>(n, d);
         var kd = kind;
         if (sf >= 0) {
@@ -299,10 +309,11 @@ pub fn clip_half(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1
             kd = s_kind(PFC, src, sf);
         }
         w_plane(PP, dst, f, pl);
-        w_face(PFC, dst, f, flen[f], kd);
-        for (var j = 0; j < flen[f]; j += 1) { w_at(PL, dst, f, j, floop[LV * f + j]); }
+        let fl = CI[flen + f];
+        w_face(PFC, dst, f, fl, kd);
+        for (var j = 0; j < fl; j += 1) { w_at(PL, dst, f, j, CI[floop + LV * f + j]); }
     }
-    for (var k = 0; k < onv; k += 1) { w_v(PV, dst, k, vec3<f32>(ov[3 * k], ov[3 * k + 1], ov[3 * k + 2])); }
+    for (var k = 0; k < onv; k += 1) { w_v(PV, dst, k, vec3<f32>(CF[ov + 3 * k], CF[ov + 3 * k + 1], CF[ov + 3 * k + 2])); }
     PN[4 * dst] = onv;
     PN[4 * dst + 1] = nfo;
     PN[4 * dst + 2] = 0;

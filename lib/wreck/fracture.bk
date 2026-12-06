@@ -41,25 +41,25 @@ const AJ: i32 = 4;            // floats a shared face: area, outward normal
 const LONG: f32 = 25.0;      // m: a body longer than twice this (its longest half extent) snaps when it comes down
 const THIN: f32 = 0.6;       // m: no cut leaves a piece thinner than this across it
 const VMIN: f32 = 0.5;        // m^3: a piece with less in it is dust, not made
-const EVS: i32 = 20;          // floats a break to cut (k_cut's EVI): b, point, way in, up, reach, mode, speed, its shape's slot (-1: its mass's box), the box's half extents
-const PRS: i32 = 16;          // floats a piece cut (PR): its centre, volume, inertia (3), radius, half extents (3), area on the foot, in the band, -, -, -
-const BDS: i32 = 6;           // floats a face two pieces of a break share (BD): the two, its area, its normal
-const BDMAX: i32 = 160;       // faces shared a break, at most
+const PRS: i32 = 16;          // floats a piece cut (PR, a row its slot): its centre, volume, inertia (3), radius, half extents (3), area on the foot, in the band, -, -, its break
 const EVG: i32 = 16;          // floats a break placed (EV): b, first piece, count, mode, speed, way in (3), point (3), reach, -
 
+// (CF, CI from bf, bi: shape::clip_half's working arrays, a break's own; each corner's height
+// over the plane here in CF's last 24, which clip_half fills only after.)
 fn split(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+         CF: rw_store<f32, 1>, CI: rw_store<i32, 1>, bf: i32, bi: i32,
          s: i32, t: i32, n: vec3<f32>, d: f32, kind: i32) -> bool {
     // (A cut that would leave a sliver either side is not made, nor one that would leave a
     // piece more than VCUT corners: those it keeps, and one where each edge it crosses was.)
     let nv = PN[4 * s];
-    var hv: array<f32, 24>;
+    let hv = bf + shape::CFW - 24;
     var lo = 1.0e9;
     var hi = -1.0e9;
     var over = 0;
     var under = 0;
     for (var k = 0; k < nv; k += 1) {
         let h = dot(n, shape::s_v(PV, s, k)) - d;
-        hv[k] = h;
+        CF[hv + k] = h;
         lo = min(lo, h);
         hi = max(hi, h);
         if (h >= -shape::EPS) { over += 1; }
@@ -71,15 +71,15 @@ fn split(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: 
     for (var f = 0; f < nf; f += 1) {
         let len = shape::s_len(PFC, s, f);
         for (var j = 0; j < len; j += 1) {
-            let ha = hv[shape::s_at(PL, s, f, j)];
-            let hb = hv[shape::s_at(PL, s, f, (j + 1) % len)];
+            let ha = CF[hv + shape::s_at(PL, s, f, j)];
+            let hb = CF[hv + shape::s_at(PL, s, f, (j + 1) % len)];
             if ((ha > shape::EPS && hb < -shape::EPS) || (ha < -shape::EPS && hb > shape::EPS)) { cross2 += 1; }
         }
     }
     if (over + cross2 / 2 > shape::VCUT || under + cross2 / 2 > shape::VCUT) { return false; }
     // (What is over the plane into t, then what is under it kept in s.)
-    if (shape::clip_half(PV, PP, PL, PFC, PN, s, t, -n, -d, kind) != 2) { return false; }
-    return shape::clip_half(PV, PP, PL, PFC, PN, s, s, n, d, kind) == 2;
+    if (shape::clip_half(PV, PP, PL, PFC, PN, CF, CI, bf, bi, s, t, -n, -d, kind) != 2) { return false; }
+    return shape::clip_half(PV, PP, PL, PFC, PN, CF, CI, bf, bi, s, s, n, d, kind) == 2;
 }
 // Slot s's farthest corner from c: its way from c, and how far.
 fn longest(PV: read_store<f32, 1>, PN: read_store<i32, 1>, s: i32, c: vec3<f32>) -> vec4<f32> {
@@ -134,39 +134,64 @@ fn touch(R: read_store<f32, 1>, a: i32, b: i32) -> bool {
     return d.x <= e.x && d.y <= e.y && d.z <= e.z;
 }
 
-// --- a break cut (the CPU) -------------------------------------------------------------------------
-// A lane a break (EVI, `n` of them, from `e0`: run one at a time, as the CPU's lanes run in
-// step and a break's loops are each its own). Each works in its own PMAX slots from `scr0` (its
-// shape first, from its slot or its mass's box); what it keeps goes to the pool's slots from
-// `dst` (at most `room` of them), each one's solid (its shape about its centre) to PR's rows
-// from `pr0`, how many to NPC (0: nothing to break, too small to, or no room: knocked loose
-// instead), and the faces they share to BD (NBD of them).
-@kernel @cpu @grid(1)
-fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>,
-         PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, NPC: rw_store<i32, 1>,
-         PR: rw_store<f32, 1>, BD: rw_store<f32, 1>, NBD: rw_store<i32, 1>, n: i32, scr0: i32, e0: i32,
-         dst: i32, room: i32, pr0: i32) {
-    let e = g.x() + e0;
-    if (e >= n) { return; }
-    NPC[e] = 0;
-    NBD[e] = 0;
-    let fo = EVS * e;
-    let b = i32(EVI[fo] + 0.5);
-    let p = vec3<f32>(EVI[fo + 1], EVI[fo + 2], EVI[fo + 3]);
-    var dir = vec3<f32>(EVI[fo + 4], EVI[fo + 5], EVI[fo + 6]);
+// --- a break cut -----------------------------------------------------------------------------------
+// A frame's breaks are cut beside the steps, not before them: in the frame's own stream, after
+// the job of steps it starts (solver.js), into shapes of their own (a generation's: the
+// scratch shapes, EV, CG); the next job places them (k_ev_check, k_spawn, k_ev_done). Cut in
+// the job, ahead of its steps, a break's cut (milliseconds on one thread) held the steps back.
+//
+// A generation's breaks begun: where its pieces start in the pool (CG[1]; CNT[0] the pool's
+// pieces so far).
+@kernel @grid(1)
+fn k_cut_begin(g: grid<1>, CNT: rw_store<i32, 1>, CG: rw_store<i32, 1>) {
+    if (g.x() > 0) { return; }
+    CG[1] = CNT[0];
+}
+// A thread a break asked for (FQ, FQN[0] of them, `cap` at most; past `evc`, dropped: its body
+// asks again when struck again). Each works in its own PMAX of the scratch shapes (PV, PP, PL,
+// PFC, PN here: its shape first, from its pool slot (QV, QP, QL, QFC, QN) or its mass's box),
+// then takes as many of the pool's slots as it keeps (CNT[0], at most `nc`; none left: knocked
+// loose instead): each one's solid, and its scratch slot, to PR's row of its pool slot, the
+// faces they share with each other to their lists (AJN, AJF), the break to EV's e-th (its body,
+// first piece, count, mode, speed, way in, point, reach). (CF, CI: each break's working arrays
+// for shape::clip_half, CFW and CIW from its own.) (On the GPU, every break of a frame at once,
+// where they were asked: cut on the CPU, a few a frame, an asteroid's thousands waited ten
+// seconds and more, and what had landed broke where it lay.)
+@kernel @grid(1)
+fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_store<f32, 1>, E: read_store<f32, 1>,
+         QV: read_store<f32, 1>, QP: read_store<f32, 1>, QL: read_store<i32, 1>, QFC: read_store<i32, 1>, QN: read_store<i32, 1>,
+         PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+         PR: rw_store<f32, 1>, EV: rw_store<f32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
+         CNT: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, CF: rw_store<f32, 1>, CI: rw_store<i32, 1>,
+         cap: i32, evc: i32, nc: i32, m: i32) {
+    let e = g.x();
+    let bf = e * shape::CFW;
+    let bi = e * shape::CIW;
+    if (e >= min(FQN[0], cap)) { return; }
+    let fo = shape::FQS * e;
+    let b = i32(FQ[fo] + 0.5);
+    if (e >= evc) { FRQ[b] = 0; return; }
+    let p = vec3<f32>(FQ[fo + 1], FQ[fo + 2], FQ[fo + 3]);
+    var dir = vec3<f32>(FQ[fo + 4], FQ[fo + 5], FQ[fo + 6]);
     if (dot(dir, dir) < 1.0e-8) { dir = vec3<f32>(0.0, -1.0, 0.0); }
     dir = normalize(dir);
-    var up = vec3<f32>(EVI[fo + 7], EVI[fo + 8], EVI[fo + 9]);
+    var up = vec3<f32>(FQ[fo + 7], FQ[fo + 8], FQ[fo + 9]);
     if (dot(up, up) < 1.0e-8) { up = vec3<f32>(0.0, 1.0, 0.0); }
     up = normalize(up);
-    let reach = EVI[fo + 10];
-    let mode = i32(EVI[fo + 11] + 0.5);
-    let src = i32(floor(EVI[fo + 13] + 0.5));
-    let sb = scr0 + e * PMAX;
-    if (src < 0) {
-        shape::box_to_slot(PV, PP, PL, PFC, PN, sb, vec3<f32>(EVI[fo + 14], EVI[fo + 15], EVI[fo + 16]));
+    let reach = FQ[fo + 10];
+    let mode = i32(FQ[fo + 11] + 0.5);
+    let eo = EVG * e;
+    EV[eo] = f32(b); EV[eo + 1] = 0.0; EV[eo + 2] = 0.0; EV[eo + 3] = f32(mode); EV[eo + 4] = FQ[fo + 12];
+    EV[eo + 5] = dir.x; EV[eo + 6] = dir.y; EV[eo + 7] = dir.z;
+    EV[eo + 8] = p.x; EV[eo + 9] = p.y; EV[eo + 10] = p.z; EV[eo + 11] = reach;
+    // (Gone, or the pool too near full for what a break makes at most: not cut, as it would find
+    // no room.)
+    if (X[16 * b + 3] < 0.0 || CNT[0] + PMAX > nc) { return; }
+    let sb = e * PMAX;
+    if (b < m) {
+        shape::box_to_slot(PV, PP, PL, PFC, PN, sb, vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]));
     } else {
-        shape::copy_slot(PV, PP, PL, PFC, PN, src, sb);
+        copy_across(QV, QP, QL, QFC, QN, PV, PP, PL, PFC, PN, b - m, sb);
     }
     // (Too small to break: knocked loose instead.)
     if (longest(PV, PN, sb, mid(PV, PN, sb)).w < RMIN) { return; }
@@ -186,9 +211,9 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
         nz = normalize(up + rnd3(b, 1) * tilt);
         let hi = dot(nz, p) + reach * (0.7 + 0.6 * shape::hashf(b, 4));
         let lo = dot(nz, p) - reach * (0.7 + 0.6 * shape::hashf(b, 5));
-        if (split(PV, PP, PL, PFC, PN, sb, sb + np, nz, hi, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, nz, hi, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
         cut += 1;
-        if (split(PV, PP, PL, PFC, PN, sb, sb + np, -nz, -lo, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, -nz, -lo, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
         cut += 1;
     }
     var t1 = cross(nz, vec3<f32>(0.0, 1.0, 0.0));
@@ -204,7 +229,7 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
         let cnt = np;
         for (var i = 0; i < cnt; i += 1) {
             if (role[i] != 1 || np >= most) { continue; }
-            if (split(PV, PP, PL, PFC, PN, sb + i, sb + np, nk, dot(nk, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
+            if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + i, sb + np, nk, dot(nk, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
         }
         cut += 1;
     }
@@ -217,11 +242,11 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
         if (dot(d1, d1) < 0.01) { d1 = cross(dir, vec3<f32>(1.0, 0.0, 0.0)); }
         d1 = normalize(d1);
         let d2 = normalize(cross(dir, d1));
-        if (split(PV, PP, PL, PFC, PN, sb, sb + np, d1, dot(d1, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, d1, dot(d1, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
         cut += 1;
         let halves = np;
         for (var i = 0; i < halves; i += 1) {
-            if (split(PV, PP, PL, PFC, PN, sb + i, sb + np, d2, dot(d2, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
+            if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + i, sb + np, d2, dot(d2, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
         }
         cut += 1;
         let deep = max(reach, 0.8);
@@ -232,7 +257,7 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
             let s1 = select(dot(u, d1) >= 0.0, 1.0, -1.0);
             let s2 = select(dot(u, d2) >= 0.0, 1.0, -1.0);
             let nc = normalize(-dir - 0.5 * s1 * d1 - 0.5 * s2 * d2);
-            if (split(PV, PP, PL, PFC, PN, sb + i, sb + np, nc, dot(nc, p + dir * deep), shape::K_NEW + cut)) {
+            if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + i, sb + np, nc, dot(nc, p + dir * deep), shape::K_NEW + cut)) {
                 role[np] = 3;
                 np += 1;
                 pits += 1;
@@ -256,7 +281,7 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
             for (var lv = 0; lv < 3; lv += 1) {
                 if (np >= most || cut >= 120) { break; }
                 let un = normalize(u + rnd3(b * 7 + i, 40 + 3 * lv) * 0.6);
-                if (split(PV, PP, PL, PFC, PN, sb + cur, sb + np, un, dot(un, p) + r, shape::K_NEW + cut)) {
+                if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + cur, sb + np, un, dot(un, p) + r, shape::K_NEW + cut)) {
                     role[np] = 1;
                     cur = np;
                     np += 1;
@@ -285,7 +310,7 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
             if (worst < 0) { break; }
             let nn = normalize(wl.xyz + rnd3(b * 11 + worst, 80 + 3 * it) * 0.8);
             let at = dot(nn, wc) + (shape::hashf(b * 13 + worst, 90 + it) - 0.5) * 0.4 * wl.w;
-            if (split(PV, PP, PL, PFC, PN, sb + worst, sb + np, nn, at, shape::K_NEW + cut)) {
+            if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + worst, sb + np, nn, at, shape::K_NEW + cut)) {
                 role[np] = 1;
                 np += 1;
                 cut += 1;
@@ -302,10 +327,17 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
     for (var i = 0; i < np; i += 1) {
         if (role[i] != 3 && shape::solid_of(PV, PP, PL, PFC, PN, sb + i).vol >= VMIN) { keep[nk] = i; nk += 1; }
     }
+    // --- their slots in the pool -------------------------------------------------------------
+    // (No room for them all: none made, the body knocked loose instead.)
+    if (nk < 2) { return; }
+    let dst = CNT.atomic_add(0, nk);
+    if (dst + nk > nc) { return; }
+    for (var q = 0; q < nk; q += 1) {
+        for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * (dst + q) + j] = -1; }
+    }
     // --- the faces they share ---------------------------------------------------------------
     // (Two pieces share a face only on a crack both were cut by: each crack's faces listed, the
     // two sides of each paired.)
-    var nbd = 0;
     for (var k = 0; k < cut; k += 1) {
         var fp: array<i32, 16>;
         var ff: array<i32, 16>;
@@ -324,42 +356,80 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
                 let pj = shape::s_plane(PP, sb + keep[fp[y]], ff[y]);
                 if (dot(pi.xyz, pj.xyz) > -0.99) { continue; }
                 let ar = shape::shared_area(PV, PP, PL, PFC, sb + keep[fp[x]], ff[x], sb + keep[fp[y]], ff[y]);
-                if (ar > 0.02 && nbd < BDMAX) {
-                    let o = BDS * (BDMAX * e + nbd);
-                    BD[o] = f32(fp[x]); BD[o + 1] = f32(fp[y]); BD[o + 2] = ar;
-                    BD[o + 3] = pi.x; BD[o + 4] = pi.y; BD[o + 5] = pi.z;
-                    nbd += 1;
+                if (ar > 0.02) {
+                    add_adj(AJN, AJF, dst + fp[x], m + dst + fp[y], ar, pi.xyz);
+                    add_adj(AJN, AJF, dst + fp[y], m + dst + fp[x], ar, -pi.xyz);
                 }
             }
         }
     }
-    // --- the pieces, each about its centre, into the pool's slots from `dst` -----------------
-    // (No room for them all: none made, the body knocked loose instead.)
-    if (nk > room) { return; }
+    // --- the pieces' solids, for k_spawn to place them (and its shape from scratch slot s, about
+    // its centre) --------------------------------------------------------------------------------
     for (var q = 0; q < nk; q += 1) {
         let s = sb + keep[q];
         let so = shape::solid_of(PV, PP, PL, PFC, PN, s);
-        shape::copy_slot(PV, PP, PL, PFC, PN, s, dst + q);
-        shape::settle(PV, PP, PL, PFC, PN, PT, dst + q, so.c);
-        let o = PRS * (pr0 + q);
+        let o = PRS * (dst + q);
+        PR[o + 13] = f32(s);
         PR[o] = so.c.x; PR[o + 1] = so.c.y; PR[o + 2] = so.c.z; PR[o + 3] = so.vol;
         PR[o + 4] = so.ii.x; PR[o + 5] = so.ii.y; PR[o + 6] = so.ii.z; PR[o + 7] = so.rad;
         PR[o + 8] = so.ext.x; PR[o + 9] = so.ext.y; PR[o + 10] = so.ext.z; PR[o + 11] = so.ground;
         PR[o + 12] = select(role[keep[q]] != 0, 1.0, 0.0);
         PR[o + 15] = f32(e);
     }
-    NPC[e] = nk;
-    NBD[e] = nbd;
+    EV[eo + 1] = f32(dst);
+    EV[eo + 2] = f32(nk);
+}
+// A generation's breaks cut: the pool's count held to it (a break that found no room took its
+// slots past the end); the generation's end (CG[0]), its pieces (CG[2]) and its breaks (CG[3]).
+// The ask list emptied.
+@kernel @grid(1)
+fn k_cut_end(g: grid<1>, CNT: rw_store<i32, 1>, CG: rw_store<i32, 1>, FQN: rw_store<i32, 1>, cap: i32, evc: i32, nc: i32) {
+    if (g.x() > 0) { return; }
+    CNT[0] = min(CNT[0], nc);
+    CG[0] = CNT[0];
+    CG[2] = max(CG[0] - CG[1], 0);
+    CG[3] = min(FQN[0], min(cap, evc));
+    FQN[0] = 0;
+}
+// Slots taken in the pool for `n` pieces made at once (a blast's foundations and chunks): IMP
+// as a generation's counts (its end, first, how many).
+@kernel @grid(1)
+fn k_take(g: grid<1>, CNT: rw_store<i32, 1>, IMP: rw_store<i32, 1>, n: i32, nc: i32) {
+    if (g.x() > 0) { return; }
+    IMP[1] = CNT[0];
+    CNT[0] = min(CNT[0] + n, nc);
+    IMP[0] = CNT[0];
+    IMP[2] = IMP[0] - IMP[1];
+}
+// The pool's pieces placed (PLC[0], what the steps' passes over the pool run to): up to a
+// generation's end, or a blast's (C[0]). (Not CNT[0]: a generation cut beside the steps has
+// taken its slots before the next job places them.)
+@kernel @grid(1)
+fn k_placed(g: grid<1>, C: read_store<i32, 1>, PLC: rw_store<i32, 1>) {
+    if (g.x() > 0) { return; }
+    PLC[0] = max(PLC[0], C[0]);
+}
+// Slot a of one set of shapes into slot b of another.
+fn copy_across(QV: read_store<f32, 1>, QP: read_store<f32, 1>, QL: read_store<i32, 1>, QFC: read_store<i32, 1>, QN: read_store<i32, 1>,
+               PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+               a: i32, b: i32) {
+    let nv = QN[4 * a];
+    let nf = QN[4 * a + 1];
+    for (var k = 0; k < 3 * nv; k += 1) { PV[3 * shape::SV * b + k] = QV[3 * shape::SV * a + k]; }
+    for (var k = 0; k < 4 * nf; k += 1) { PP[4 * shape::SF * b + k] = QP[4 * shape::SF * a + k]; }
+    for (var k = 0; k < 3 * nf; k += 1) { PL[3 * shape::SF * b + k] = QL[3 * shape::SF * a + k]; }
+    for (var f = 0; f < nf; f += 1) { PFC[shape::SF * b + f] = QFC[shape::SF * a + f]; }
+    PN[4 * b] = nv; PN[4 * b + 1] = nf; PN[4 * b + 2] = QN[4 * a + 2];
 }
 
 // --- a break placed (the GPU) ----------------------------------------------------------------------
-// Each break cut (EV, `nev` of them): whether its body is still there to break (EVV); one with
-// nothing cut knocked loose instead (and on, struck by a shot).
+// Each break of a generation (EV, CG[3] of them): whether its body is still there to break
+// (EVV); one with nothing cut knocked loose instead (and on, struck by a shot).
 @kernel @grid(1)
 fn k_ev_check(g: grid<1>, EV: read_store<f32, 1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, FRQ: rw_store<i32, 1>,
-              EVV: write_store<i32, 1>, nev: i32, m: i32) {
+              EVV: write_store<i32, 1>, CG: read_store<i32, 1>, m: i32) {
     let e = g.x();
-    if (e >= nev) { return; }
+    if (e >= CG[3]) { return; }
     let b = i32(EV[EVG * e] + 0.5);
     let o = 16 * b;
     let alive = X[o + 3] >= 0.0;
@@ -387,24 +457,34 @@ fn thrown(EV: read_store<f32, 1>, e: i32, c: vec3<f32>) -> f32 {
     if (mode != shape::M_STRIKE || speed <= 0.0 || near >= reach * 0.7) { return 0.0; }
     return 1.0 - near / (reach * 0.7);
 }
-// Each piece cut (PR, `npc` of them from slot `base`, its shape and its shared faces with its
-// fellows already in place): its body where its part of what broke is now, moving as it moved.
+// Each piece of a generation's breaks (the slots from CG[1], CG[2] of them; its solid (PR) and
+// shared faces with its fellows already in place): its shape into its slot from the scratch
+// shapes (QV, QP, QL, QFC, QN), about its centre, and its body where its part of what broke is
+// now, moving as it moved. (A slot a break took and found no room in is left gone.)
 @kernel @grid(1)
 fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: rw_store<f32, 1>,
            E: rw_store<f32, 1>, R: rw_store<f32, 1>, GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>,
            CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
-           MASS: read_store<f32, 1>, npc: i32, base: i32, m: i32, density: f32) {
+           MASS: read_store<f32, 1>, CG: read_store<i32, 1>,
+           QV: read_store<f32, 1>, QP: read_store<f32, 1>, QL: read_store<i32, 1>, QFC: read_store<i32, 1>, QN: read_store<i32, 1>,
+           PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+           PT: rw_store<i32, 1>, m: i32, density: f32) {
     let k = g.x();
-    if (k >= npc) { return; }
+    if (k >= CG[2]) { return; }
+    let base = CG[1];
     let c = base + k;
     let cb = m + c;
-    let po = PRS * k;
+    let po = PRS * c;
     let e = i32(PR[po + 15] + 0.5);
+    let first = i32(EV[EVG * e + 1] + 0.5);
+    if (c < first || c >= first + i32(EV[EVG * e + 2] + 0.5)) { return; }
     if (EVV[e] == 0) {
         X[16 * cb + 3] = -1.0;
         for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * c + j] = -1; }
         return;
     }
+    copy_across(QV, QP, QL, QFC, QN, PV, PP, PL, PFC, PN, i32(PR[po + 13] + 0.5), c);
+    shape::settle(PV, PP, PL, PFC, PN, PT, c, vec3<f32>(PR[po], PR[po + 1], PR[po + 2]));
     let b = i32(EV[EVG * e] + 0.5);
     let o = 16 * b;
     let xp = vec3<f32>(X[o], X[o + 1], X[o + 2]);
@@ -495,8 +575,8 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
     for (var j = 0; j < NADJ; j += 1) {
         let nb = AJN[NADJ * c + j];
         if (nb < 0) { continue; }
-        let s = nb - m - base;
-        if (loose || s < 0 || s >= npc || falling || thrown(EV, e, vec3<f32>(PR[PRS * s], PR[PRS * s + 1], PR[PRS * s + 2])) > 0.0) {
+        let s = nb - m;
+        if (loose || s < base || s >= base + CG[2] || falling || thrown(EV, e, vec3<f32>(PR[PRS * s], PR[PRS * s + 1], PR[PRS * s + 2])) > 0.0) {
             AJN[NADJ * c + j] = -1;
         }
     }
@@ -522,9 +602,9 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
 @kernel @grid(1)
 fn k_ev_done(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: rw_store<f32, 1>, CHF: rw_store<i32, 1>,
              FRQ: rw_store<i32, 1>, AJN: read_store<i32, 1>, FXM: rw_store<i32, 1>, FXL: rw_store<i32, 1>, FXN: rw_store<i32, 1>,
-             nev: i32, m: i32) {
+             CG: read_store<i32, 1>, m: i32) {
     let e = g.x();
-    if (e >= nev) { return; }
+    if (e >= CG[3]) { return; }
     let cnt = i32(EV[EVG * e + 2] + 0.5);
     if (cnt == 0) { return; }
     let b = i32(EV[EVG * e] + 0.5);
@@ -701,11 +781,11 @@ fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, CNT: read
 }
 
 // --- a blast's foundations -------------------------------------------------------------------------
-// Each building of the list (LIST: its body, then the pool's slot for its foundation; `n` of
-// them) that the blast has just thrown (solver.bk's k_impact, before) from where it was built:
-// its foundation (shape::found_h of its height) made a piece standing on its foot in the slot,
-// a box, its top torn; and the building's own body made what was over it, where that was,
-// going as the blast threw it. One that had moved before leaves its slot empty. (Here, at once,
+// Each building of the list (LIST: its body, then its foundation's slot from IMP[1], k_take's;
+// `n` of them) that the blast is about to throw (solver.bk's k_impact, after, passing over the
+// foundations) from where it was built: its foundation (shape::found_h of its height) made a
+// piece standing on its foot in the slot, a box, its top torn; and the building's own body
+// made what is over it. One that had moved before leaves its slot empty. (Here, at once,
 // on the GPU: a building is a box, and its foundation is the box under a level cut. Cut by the
 // CPU, one at a time, they were thrown as the frames got to them, the nearest first into the
 // next still waiting, which stood fast; the blast jammed in its own city.)
@@ -713,11 +793,12 @@ fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, CNT: read
 fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
            GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
            FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
-           PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, n: i32, m: i32, density: f32) {
+           PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, n: i32, m: i32, density: f32) {
     let k = g.x();
     if (k >= n) { return; }
     let i = LIST[2 * k];
-    let c = LIST[2 * k + 1];
+    let c = IMP[1] + LIST[2 * k + 1];
+    if (c >= IMP[0]) { return; }
     let cb = m + c;
     let o = 16 * i;
     if (X[o + 3] < 0.0 || MOVED[i] != 0) {
@@ -765,8 +846,9 @@ fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_stor
 }
 
 // --- a blast's shattering ----------------------------------------------------------------------------
-// Each chunk of the list (CL, 12 floats a chunk: the building's body, the chunk's slot, its
-// box's low and high corners in the building's box, which of its faces are inside the
+// Each chunk of the list (CL, 12 floats a chunk: the building's body, the chunk's slot from
+// IMP[1] (k_take's, after the foundations'), its box's low and high corners in the
+// building's box, which of its faces are inside the
 // building (bits +x -x +y -y +z -z), and 1 for a building's first chunk; `n` of them), cut by
 // the CPU from a building the blast is about to throw hard (k_found first; solver.bk's
 // k_impact, after, throws the chunks): the chunk made a loose piece in its slot, where it was
@@ -778,12 +860,13 @@ fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_stor
 fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
              GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
              FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
-             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32) {
+             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32) {
     let k = g.x();
     if (k >= n) { return; }
     let o12 = 12 * k;
     let i = i32(CL[o12] + 0.5);
-    let c = i32(CL[o12 + 1] + 0.5);
+    let c = IMP[1] + i32(CL[o12 + 1] + 0.5);
+    if (c >= IMP[0]) { return; }
     let lo = vec3<f32>(CL[o12 + 2], CL[o12 + 3], CL[o12 + 4]);
     let hi = vec3<f32>(CL[o12 + 5], CL[o12 + 6], CL[o12 + 7]);
     let inner = i32(CL[o12 + 8] + 0.5);

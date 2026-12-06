@@ -145,7 +145,7 @@ for (let k = 0; k < seconds * 2; k++) {
         const ov = new Int32Array(4);
         wreck.OV.read(ov);
         console.log(`  dropped ever: neighbours ${ov[0]}, contacts ${ov[1]}`);
-        console.log(`  breaks ${s.breaks}, pieces ${s.pieces}; awake by speed <0.2 ${bySpeed[0]}, <1 ${bySpeed[1]}, <5 ${bySpeed[2]}, <30 ${bySpeed[3]}, more ${bySpeed[4]}; ` +
+        console.log(`  pieces ${s.pieces}; awake by speed <0.2 ${bySpeed[0]}, <1 ${bySpeed[1]}, <5 ${bySpeed[2]}, <30 ${bySpeed[3]}, more ${bySpeed[4]}; ` +
                     `by height under -20 m ${byUp[0]}, <5 ${byUp[1]}, <30 ${byUp[2]}, <100 ${byUp[3]}, more ${byUp[4]}`);
         for (const [sp, i, up, vy, bx, bz, rad] of fast.slice(0, 4))
             console.log(`    body ${i}: ${sp.toFixed(0)} m/s (up ${vy.toFixed(0)}), ${up.toFixed(0)} m over the ground at (${bx.toFixed(0)}, ${bz.toFixed(0)}), radius ${rad.toFixed(1)}`);

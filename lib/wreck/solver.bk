@@ -837,23 +837,32 @@ fn k_snap(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, i0: i32, n:
     let o = 16 * i;
     for (var k = 0; k < 8; k += 1) { S[8 * i + k] = X[o + k]; }
 }
+// The pieces just made (a generation's: the slots from CG[1], CG[2] of them) into snapshot S.
+@kernel @grid(1)
+fn k_snap_new(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, CG: read_store<i32, 1>, m: i32) {
+    if (g.x() >= CG[2]) { return; }
+    let i = m + CG[1] + g.x();
+    let o = 16 * i;
+    for (var k = 0; k < 8; k += 1) { S[8 * i + k] = X[o + k]; }
+}
 
 // --- what strikes ------------------------------------------------------------------------------
 // An impact at (px, py, pz): what is within r0 is gone; what is within r1 is woken and thrown
 // out and up, at up to vmax (falling off to nothing at r1), and set turning; what the blast
 // gives a break's worth of energy (shape::reach_of) broken through about where it faces it. (The
-// buildings standing have left their foundations, slots [f0, f1), which it does not throw, and
-// those it throws hard are already in chunks, slots [f1, c1), which it throws unbroken:
-// fracture.bk's k_found and k_shatter, before.)
+// buildings standing have left their foundations, the slots from IMP[1] up to f1 past it,
+// which it does not throw, and those it throws hard are already in chunks, up to c1 past it,
+// which it throws unbroken: fracture.bk's k_take, k_found and k_shatter, before.)
 @kernel @grid(1)
 fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
-            FQN: rw_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32, r0: f32, r1: f32, vmax: f32,
-            f0: i32, f1: i32, c1: i32) {
+            FQN: rw_store<i32, 1>, IMP: read_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32,
+            r0: f32, r1: f32, vmax: f32, f1: i32, c1: i32) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
     if (X[o + 3] < 0.0) { return; }
-    if (i >= m + f0 && i < m + f1) { return; }
+    let f0 = IMP[1];
+    if (i >= m + f0 && i < m + f0 + f1) { return; }
     // (How far out along the ground: a tower over the crater, its middle 200 m up, was 200 m
     // from the strike, out of the crater, and thrown straight up, and hung there.)
     let d = vec3<f32>(X[o] - px, 0.0, X[o + 2] - pz);
@@ -865,7 +874,7 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
     // whole, once that reaches a break's worth into it.)
     let vb = vmax * f * f;
     let reach = shape::reach_of(0.5 * vb * vb / max(X[o + 11], 1.0e-9));
-    if (reach >= shape::RBREAK && !(i >= m + f1 && i < m + c1)) {
+    if (reach >= shape::RBREAK && !(i >= m + f0 + f1 && i < m + f0 + c1)) {
         let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
         let l = qinv_rot(q, -d);
         let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
