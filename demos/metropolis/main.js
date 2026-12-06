@@ -383,7 +383,8 @@ function updateBalls(dt) {
             // (On its own path for BALL_HAND s first, into the break: what it broke is made a job
             // or two on, and a body handed over at once met the building whole there and stopped.)
             const v = Math.max(0, b.speed - b.throwAt) * 0.7;
-            b.o = at; b.t = 0; b.speed = v; b.end = Infinity; b.strikes = false; b.hand = BALL_HAND;
+            // (No further than the break goes.)
+            b.o = at; b.t = 0; b.speed = v; b.end = b.reach; b.strikes = false; b.hand = BALL_HAND;
             continue;
         }
         b.node.destroy?.();
