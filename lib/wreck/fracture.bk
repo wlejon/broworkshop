@@ -1264,7 +1264,7 @@ const P_BALL: i32 = 64;
 fn k_ball(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>, GA: rw_store<f32, 1>, PF: rw_store<i32, 1>,
           PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, AJN: rw_store<i32, 1>,
           PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
-          PT: rw_store<i32, 1>, CNT: rw_store<i32, 1>, PLC: rw_store<i32, 1>, nc: i32, m: i32, id: i32,
+          PT: rw_store<i32, 1>, CNT: rw_store<i32, 1>, PLC: rw_store<i32, 1>, BA: rw_store<f32, 1>, nc: i32, m: i32, id: i32,
           px: f32, py: f32, pz: f32, vx: f32, vy: f32, vz: f32, mass: f32, he: f32) {
     if (g.x() > 0) { return; }
     let c = CNT[0];
@@ -1291,6 +1291,71 @@ fn k_ball(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32,
     MOVED[cb] = 1;
     FRQ[cb] = 1;
     for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * c + j] = -1; }
+    BA[8 * id] = 0.0; BA[8 * id + 1] = vx; BA[8 * id + 2] = vy; BA[8 * id + 3] = vz;
+}
+// What a ball strikes is broken, not the ball: each step, the energy each lost (BA: 8 floats a
+// ball by its number, the loss of its last few steps, leaking BALL_LEAK a step, and its velocity
+// a step ago), once it pays for a dent (shape.bk's RDENT), is a shot (k_shot's) into BH, 8 floats
+// a ball: at its front the way it was going, as far in as that pays for, thrown on at its speed;
+// k_ball_shot asks each body within it. (By what it lost, not its blows: stopped against a wall
+// beside the pieces it pushes, its blows were a twentieth of its stop, the rest shared with them
+// or taken as pushed out. k_blow breaks only the one that took a blow, never a ball.)
+const BALL_LEAK: f32 = 0.6;
+@kernel @grid(1)
+fn k_ball_hit(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
+              BH: rw_store<f32, 1>, BA: rw_store<f32, 1>, m: i32, nb: i32) {
+    let c = g.x();
+    if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
+    let b = m + c;
+    let o = 16 * b;
+    if (X[o + 3] < 0.5) { return; }
+    let id = i32(-E[8 * b + 7] - 10.0 + 0.5);
+    if (id < 0 || id >= nb) { return; }
+    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    let vp = vec3<f32>(BA[8 * id + 1], BA[8 * id + 2], BA[8 * id + 3]);
+    BA[8 * id + 1] = v.x; BA[8 * id + 2] = v.y; BA[8 * id + 3] = v.z;
+    let mass = 1.0 / max(X[o + 11], 1.0e-9);
+    let lost = BA[8 * id] * BALL_LEAK + max(0.5 * mass * (dot(vp, vp) - dot(v, v)), 0.0);
+    BA[8 * id] = lost;
+    let reach = min(shape::reach_of(lost), 12.0);
+    let sp = length(vp);
+    if (reach < shape::RDENT || sp < 1.0) { return; }
+    BA[8 * id] = 0.0;
+    let dir = vp / sp;
+    let pt = vec3<f32>(X[o], X[o + 1], X[o + 2]) + dir * E[8 * b];
+    BH[8 * id] = pt.x; BH[8 * id + 1] = pt.y; BH[8 * id + 2] = pt.z; BH[8 * id + 3] = reach;
+    BH[8 * id + 4] = dir.x; BH[8 * id + 5] = dir.y; BH[8 * id + 6] = dir.z; BH[8 * id + 7] = sp;
+}
+@kernel @grid(1)
+fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_store<f32, 1>, PN: read_store<i32, 1>,
+               FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, BH: read_store<f32, 1>, n: i32, m: i32,
+               cap: i32, nb: i32) {
+    let b = g.x();
+    if (b >= n) { return; }
+    let o = 16 * b;
+    if (X[o + 3] < 0.0) { return; }
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    for (var k = 0; k < nb; k += 1) {
+        let speed = BH[8 * k + 7];
+        if (speed <= 0.0) { continue; }
+        let at = vec3<f32>(BH[8 * k], BH[8 * k + 1], BH[8 * k + 2]);
+        let reach = BH[8 * k + 3];
+        if (length(at - x) > X[o + 15] + reach) { continue; }
+        let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+        let l = shape::qinv_rot(q, at - x);
+        let sd = shape::b_sd(PP, PN, E, m, b, l);
+        if (sd.w > reach) { continue; }
+        let onto = l - sd.xyz * max(sd.w, 0.0);
+        let d = vec3<f32>(BH[8 * k + 4], BH[8 * k + 5], BH[8 * k + 6]);
+        shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, d), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
+                   reach, select(reach < shape::RBREAK, shape::M_DENT, shape::M_STRIKE), select(reach < shape::RBREAK, 0.0, speed));
+        return;
+    }
+}
+@kernel @grid(1)
+fn k_ball_clear(g: grid<1>, BH: rw_store<f32, 1>, nb: i32) {
+    let k = g.x();
+    if (k < nb) { BH[8 * k + 7] = 0.0; }
 }
 // Each ball's pose as drawn (S: a snapshot, 8 floats a body: position and state, turn) into BO,
 // 8 floats a ball by its number. (Found by its flag each time: making the pool dense moves it.)

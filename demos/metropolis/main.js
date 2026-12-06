@@ -90,6 +90,7 @@ let wreck = null, wreckSound = null, asteroid = null;
 const balls = [];
 // (How many balls each of the wreck's ball numbers has been: a ball whose number a later one took is dropped.)
 const ballGen = [];
+const BALL_HAND = 0.1;
 
 const statusEl = document.getElementById('status');
 const loadStageEl = document.getElementById('loadStage');
@@ -366,15 +367,23 @@ function updateBalls(dt) {
         }
         b.t = Math.min(b.ray ? 0 : b.end, b.t + b.speed * dt);
         b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
+        if (b.hand !== undefined) {
+            if ((b.hand -= dt) > 0) continue;
+            const v = b.speed, p = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
+            b.id = wreck.ball({ position: p, velocity: [b.f[0] * v, b.f[1] * v, b.f[2] * v], mass: b.mass, radius: b.radius });
+            b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
+            continue;
+        }
         if (b.ray || b.t < b.end) continue;
         if (b.strikes) {
             const at = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
             wreck.shot({ position: at, dir: b.f, reach: b.reach, speed: b.throwAt });
             // (It goes on, through the break it made, at what of its speed the blow left it:
             // what it struck thrown at throwAt took the rest.)
+            // (On its own path for BALL_HAND s first, into the break: what it broke is made a job
+            // or two on, and a body handed over at once met the building whole there and stopped.)
             const v = Math.max(0, b.speed - b.throwAt) * 0.7;
-            b.id = wreck.ball({ position: at, velocity: [b.f[0] * v, b.f[1] * v, b.f[2] * v], mass: b.mass, radius: b.radius });
-            b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
+            b.o = at; b.t = 0; b.speed = v; b.end = Infinity; b.strikes = false; b.hand = BALL_HAND;
             continue;
         }
         b.node.destroy?.();
