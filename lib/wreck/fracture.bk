@@ -1012,11 +1012,13 @@ fn k_hold(g: grid<1>, CL: read_store<f32, 1>, FRQ: rw_store<i32, 1>, BL: read_st
     if (CL[12 * k] < 0.0) { return; }
     FRQ[i32(CL[12 * k] + 0.5)] = 1;
 }
+const SHCAP: i32 = 4096;
 @kernel @grid(1)
 fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
              GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
              FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
-             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, BL: read_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32,
+             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, BL: read_store<i32, 1>, SCF: rw_store<f32, 1>,
+             SCI: rw_store<i32, 1>, SHN: rw_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32,
              px: f32, pz: f32, ra: f32, rb: f32) {
     let k = g.x();
     if (k >= n || k >= BL[1]) { return; }
@@ -1051,10 +1053,35 @@ fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_stor
     for (var f = 0; f < 6; f += 1) {
         if (((inner >> f) & 1) != 0) { shape::w_face(PFC, c, f, 4, shape::K_TORN); }
     }
-    shape::settle(PV, PP, PL, PFC, PN, PT, c, vec3<f32>(0.0));
+    // (A corner or two broken off it, torn, crumbled to nothing: a building does not come apart
+    // on a grid of clean boxes. Each cut across a corner, its normal out toward it, from four
+    // to seven tenths of the way out. Up to SHCAP a step, in scratch of their own (SCF, SCI:
+    // k_cut's is in use beside the steps); past that, a box.)
+    var sc = vec3<f32>(0.0);
+    var vol = 8.0 * he.x * he.y * he.z;
+    var ii = vec3<f32>(he.y * he.y + he.z * he.z, he.x * he.x + he.z * he.z, he.x * he.x + he.y * he.y) * (vol / 3.0);
+    var ext = he;
+    var rad = length(he);
+    let w = SHN.atomic_add(0, 1);
+    if (w < SHCAP) {
+        let cuts = 1 + select(shape::hashf(cb, 20) < 0.5, 1, 0);
+        var cut = false;
+        for (var t = 0; t < cuts; t += 1) {
+            let sg = vec3<f32>(select(shape::hashf(cb, 21 + 4 * t) < 0.5, -1.0, 1.0), select(shape::hashf(cb, 22 + 4 * t) < 0.5, -1.0, 1.0),
+                               select(shape::hashf(cb, 23 + 4 * t) < 0.5, -1.0, 1.0));
+            let nn = normalize(sg * (vec3<f32>(0.5) + vec3<f32>(shape::hashf(cb, 24 + 4 * t), shape::hashf(cb, 31 + t), shape::hashf(cb, 33 + t))) / he);
+            let d = dot(abs(nn), he) * (0.4 + 0.3 * shape::hashf(cb, 35 + t));
+            if (shape::clip_half(PV, PP, PL, PFC, PN, SCF, SCI, shape::CFW * w, shape::CIW * w, c, c, nn, d, shape::K_TORN) == 2) { cut = true; }
+        }
+        if (cut) {
+            let so = shape::solid_of(PV, PP, PL, PFC, PN, c);
+            sc = so.c; vol = so.vol; ii = so.ii; ext = so.ext; rad = so.rad;
+        }
+    }
+    shape::settle(PV, PP, PL, PFC, PN, PT, c, sc);
     let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
     let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
-    let r = shape::qrot(q, cl);
+    let r = shape::qrot(q, cl + sc);
     let jit = vec3<f32>(shape::hashf(cb, 7), shape::hashf(cb, 8), shape::hashf(cb, 9)) - vec3<f32>(0.5);
     let vc = (r / max(length(r), 1.0) + jit) * spread;
     let wc = jit * (spread / max(length(he), 1.0));
@@ -1062,14 +1089,14 @@ fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_stor
     let xc = x + r;
     X[ob] = xc.x; X[ob + 1] = xc.y; X[ob + 2] = xc.z; X[ob + 3] = 1.0;
     X[ob + 4] = q.x; X[ob + 5] = q.y; X[ob + 6] = q.z; X[ob + 7] = q.w;
-    X[ob + 8] = vc.x; X[ob + 9] = vc.y; X[ob + 10] = vc.z; X[ob + 11] = 1.0 / (density * 8.0 * he.x * he.y * he.z);
-    X[ob + 12] = wc.x; X[ob + 13] = wc.y; X[ob + 14] = wc.z; X[ob + 15] = length(he);
-    E[8 * cb] = he.x; E[8 * cb + 1] = he.y; E[8 * cb + 2] = he.z; E[8 * cb + 3] = 0.0;
-    E[8 * cb + 4] = 3.0 / (he.y * he.y + he.z * he.z); E[8 * cb + 5] = 3.0 / (he.x * he.x + he.z * he.z);
-    E[8 * cb + 6] = 3.0 / (he.x * he.x + he.y * he.y);
+    X[ob + 8] = vc.x; X[ob + 9] = vc.y; X[ob + 10] = vc.z; X[ob + 11] = 1.0 / (density * vol);
+    X[ob + 12] = wc.x; X[ob + 13] = wc.y; X[ob + 14] = wc.z; X[ob + 15] = rad;
+    E[8 * cb] = ext.x; E[8 * cb + 1] = ext.y; E[8 * cb + 2] = ext.z; E[8 * cb + 3] = 0.0;
+    E[8 * cb + 4] = vol / max(ii.x, 1.0e-6); E[8 * cb + 5] = vol / max(ii.y, 1.0e-6); E[8 * cb + 6] = vol / max(ii.z, 1.0e-6);
     E[8 * cb + 7] = f32(i);
-    R[8 * cb] = R[8 * i] + cl.x; R[8 * cb + 1] = R[8 * i + 1] + cl.y; R[8 * cb + 2] = R[8 * i + 2] + cl.z; R[8 * cb + 3] = f32(i);
-    R[8 * cb + 4] = he.x; R[8 * cb + 5] = he.y; R[8 * cb + 6] = he.z; R[8 * cb + 7] = R[8 * i + 7];
+    let rc = cl + sc;
+    R[8 * cb] = R[8 * i] + rc.x; R[8 * cb + 1] = R[8 * i + 1] + rc.y; R[8 * cb + 2] = R[8 * i + 2] + rc.z; R[8 * cb + 3] = f32(i);
+    R[8 * cb + 4] = ext.x; R[8 * cb + 5] = ext.y; R[8 * cb + 6] = ext.z; R[8 * cb + 7] = R[8 * i + 7];
     GA[c] = 0.0;
     PF[c] = P_LOOSE;
     PAR[c] = i;
