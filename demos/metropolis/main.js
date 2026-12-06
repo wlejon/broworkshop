@@ -162,23 +162,31 @@ const ready = (async () => {
         createTrafficRenderer(scene, city.graph, city.field.density, readLib('city/car.bk'), { count: 12000, lines: city.transit }).then((t) => { cars = t; }),
     ];
     // (Watched, made sunk: nothing stands until it rises.)
+    const tl = perf.now();
     const [, b] = await Promise.all([terrain.whenReady(), createBuildingRenderer(scene, city.masses, readLib('city/building.bk'), { sunk: watch })]);
+    const tb = perf.now();
     if (watch) b.rise({ from: [SITE.centers[0].x, SITE.centers[0].z], speed: 900 });
     buildings = b;
     buildings.setNight(NIGHT[timeMode]);
     terrain.node.setShaderBuffer('masses', b.masses);
     if (watch) { status('raising the buildings'); await until(() => !b.rising, 60000); }
     // The interiors cut the open buildings' footprints out of the ground too.
+    const tr = perf.now();
     interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
+    const ti = perf.now();
     // The whole city as bodies on the GPU, for shots (F, G) and an asteroid's strike (M).
     // (--wreck-substeps N, --wreck-every N, --wreck-cell m: the wreck's step and broadphase,
     // for measuring it.)
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
     wreck = await createWreck(scene, city, b, { substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell') });
     wreck.setNight(NIGHT[timeMode]);
+    const tw = perf.now();
     await Promise.all(roads);
     setTimeMode(timeMode);
     status('ready');
+    // (Where the load went, after the city was read: what keeps the window waiting.)
+    console.log(`metropolis: stood up in ${(perf.now() - tl).toFixed(0)} ms: buildings ${(tb - tl).toFixed(0)}, risen ${(tr - tb).toFixed(0)}, ` +
+                `interiors ${(ti - tr).toFixed(0)}, wreck ${(tw - ti).toFixed(0)}, traffic after ${(perf.now() - tw).toFixed(0)}`);
 })();
 
 const todButtons = [...document.querySelectorAll('#todButtons [data-tod]')];
