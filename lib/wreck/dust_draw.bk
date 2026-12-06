@@ -10,7 +10,7 @@ import mesh;
 import custom;
 
 const DRAG: f32 = 1.4;
-const LIFE: f32 = 16.0;
+const LIFE: f32 = 12.0;
 const RISE: f32 = 0.35;
 
 struct Params {
@@ -83,7 +83,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.pos = p + (right * q.x + up * q.y) * size;
     v.normal = toward;
     // (Its thickness: what it held spread through its size, and thinning out at the end.)
-    let thick = 0.55 * pow(s0 / size, 1.2) * (1.0 - smoothstep(0.6 * LIFE, LIFE, tau)) * smoothstep(0.0, 0.15, tau);
+    let thick = 0.45 * (s0 / size) * (s0 / size) * (1.0 - smoothstep(0.6 * LIFE, LIFE, tau)) * smoothstep(0.0, 0.15, tau);
     v.v0 = vec4<f32>(v_in.pos.x, v_in.pos.y, seed, thick);
     v.v1 = vec4<f32>(right, 0.0);
     v.v2 = vec4<f32>(up, 0.0);
