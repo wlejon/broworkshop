@@ -28,7 +28,7 @@ const SLID_D: f32 = 0.1;     // m past a contact's face, over which its corner i
 const SLID_OUT: f32 = 0.02;  // m out of it, past which the contact is dropped
                               // (slowly: in a pile each push out jostles the next, and at 2 m/s
                               // kept 20k pieces creeping at metres a second, seconds on)
-const STACK: f32 = 20.0;    // times heavier the one under is taken, across a contact that holds one up
+const STACK: f32 = 100.0;    // times heavier the one under is taken, across a contact that holds one up
 const TURN_CAP: f32 = 0.1;   // a correction's turn kept within it (qstep is small-angle)
 const MAXN: i32 = 128;        // neighbours a body keeps a step (24 let a piece in a pile pass into one it never listed)
 const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
