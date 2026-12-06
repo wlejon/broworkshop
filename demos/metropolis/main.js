@@ -245,12 +245,13 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === ']') grow(SEED + 1);
 });
 
-// Where a ray from `o` along unit `d` first meets a mass's box (or the
-// ground), within `far` m: { t, mass } (mass -1 for the ground), or null.
-function rayCity(o, d, far) {
+// Where a ray from `o` along unit `d` first meets a mass's box as the city
+// was built (or the ground; the ground alone with `ground`), within `far` m:
+// { t, mass } (mass -1 for the ground), or null.
+function rayCity(o, d, far, { ground = false } = {}) {
     const D = city.masses.data;
     let best = far, hit = -1;
-    for (let i = 0, n = city.masses.count; i < n; i++) {
+    for (let i = 0, n = ground ? 0 : city.masses.count; i < n; i++) {
         const k = i * MASS_FLOATS, c = Math.cos(D[k + 3]), s = Math.sin(D[k + 3]);
         const hw = D[k + 4], h = D[k + 5], hd = D[k + 6];
         // (In the mass's frame: local x = c wx - s wz, z = s wx + c wz, about its foot.)
@@ -277,28 +278,35 @@ function rayCity(o, d, far) {
 }
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its
-// view at `speed` m/s: seen flying to what it strikes, and there the wreck's
-// shot (its reach and the speed it throws chunks at from the ball's energy
-// and the chunks' weight).
+// view at `speed` m/s: seen flying to what it strikes (the wreck's bodies as
+// they are now, standing, fallen or broken, else the ground), and there the
+// wreck's shot (its reach and the speed it throws chunks at from the ball's
+// energy and the chunks' weight).
 function fireFromEye(mass, radius, speed) {
     if (!wreck) return null;
     const st = cam.state(), f = st.fwd;
     const o = [st.pos[0] + f[0] * (radius + 2), st.pos[1] + f[1] * (radius + 2), st.pos[2] + f[2] * (radius + 2)];
-    const hit = rayCity(o, f, 6000);
+    const far = 6000, ground = rayCity(o, f, far, { ground: true });
     const node = scene.createMesh({ mesh: bro.mesh.Mesh.sphere(1, 24, 16), color: [0.05, 0.05, 0.05], roughness: 0.6, castsShadow: true, name: 'ball' });
     node.setScale(radius, radius, radius);
     node.setPosition(...o);
     const energy = 0.5 * mass * speed * speed;
-    balls.push({ node, o, f, speed, t: 0, end: hit ? hit.t : 3 * speed, strikes: hit && hit.mass >= 0,
+    // (Where it meets the wreck is read back a frame or two on: till then it flies.)
+    const ray = wreck.ray(o, f, ground ? ground.t : far);
+    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ray, radius,
                  reach: Math.min(20, Math.max(5, Math.cbrt(energy) / 140)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
-    return hit;
+    return ground;
 }
 function updateBalls(dt) {
     for (let i = balls.length - 1; i >= 0; i--) {
         const b = balls[i];
-        b.t = Math.min(b.end, b.t + b.speed * dt);
+        if (b.ray?.ready) {
+            if (b.ray.t < b.end) { b.end = Math.max(b.t, b.ray.t - b.radius * 0.5); b.strikes = true; }
+            b.ray = null;
+        }
+        b.t = Math.min(b.ray ? Infinity : b.end, b.t + b.speed * dt);
         b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
-        if (b.t < b.end) continue;
+        if (b.ray || b.t < b.end) continue;
         if (b.strikes) {
             const at = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
             wreck.shot({ position: at, dir: b.f, reach: b.reach, speed: b.throwAt });
