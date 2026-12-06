@@ -12,6 +12,9 @@ import custom;
 const DRAG: f32 = 1.4;
 const LIFE: f32 = 12.0;
 const RISE: f32 = 0.35;
+const BILLOW: f32 = 2.0;
+const BILLOW_T: f32 = 0.5;
+const OD: f32 = 4.0;
 
 struct Params {
     t: f32,       // the frame's time, as the puffs' (the steps')
@@ -68,7 +71,9 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let carry = (1.0 - exp(-DRAG * tau)) / DRAG;
     let wf = scene::camera.wind_field;
     let wind = vec3<f32>(wf.x, 0.0, wf.y) * wf.z * (0.6 + 0.4 * hash1(seed));
-    let size = s0 * (1.0 + 0.5 * sqrt(tau));
+    // (Billowing out at once, BILLOW times over in a second or so, as the churn of a break throws
+    // it, then mixing on slowly.)
+    let size = s0 * (1.0 + BILLOW * (1.0 - exp(-tau / BILLOW_T)) + 0.5 * sqrt(tau));
     var p = a.xyz + b.xyz * carry + wind * tau + vec3<f32>(0.0, RISE * (0.5 + hash1(seed + 3.0)) * tau, 0.0);
     // (Along the ground it rolls, its middle a third of its size up.)
     p.y = max(p.y, ground_h(p.x, p.z) + 0.3 * size);
@@ -83,7 +88,9 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.pos = p + (right * q.x + up * q.y) * size;
     v.normal = toward;
     // (Its thickness: what it held spread through its size, and thinning out at the end.)
-    let thick = 0.45 * (s0 / size) * (s0 / size) * (1.0 - smoothstep(0.6 * LIFE, LIFE, tau)) * smoothstep(0.0, 0.15, tau);
+    // (How much light gets through it (Beer-Lambert): thick, OD deep, as it is thrown, and as deep
+    // over its swelling squared: a puff thinned as that, not as e^-that, was gone by half a second.)
+    let thick = (1.0 - exp(-OD * (s0 / size) * (s0 / size))) * (1.0 - smoothstep(0.6 * LIFE, LIFE, tau)) * smoothstep(0.0, 0.1, tau);
     v.v0 = vec4<f32>(v_in.pos.x, v_in.pos.y, seed, thick);
     v.v1 = vec4<f32>(right, 0.0);
     v.v2 = vec4<f32>(up, 0.0);

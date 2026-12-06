@@ -5,6 +5,8 @@
 // A sound: x, y, z, the body's radius, its kind (a break's mode, shape.bk's M_*; LAND a body
 // come down onto something), how hard (a break's speed asked, a landing's m/s stopped), -, -.
 
+import shape;
+
 const SNS: i32 = 8;
 const EVG: i32 = 16;
 const LAND: f32 = 10.0;
@@ -20,7 +22,7 @@ fn put(SND: rw_store<f32, 1>, SN: rw_store<i32, 1>, cap: i32, p: vec3<f32>, r: f
 }
 
 // Each break of a generation placed (fracture.bk's EV, CG[3] of them; EVV: its body was there):
-// heard where it was struck, as big as its body was.
+// heard where it was struck (EV: in its body's frame), as big as its body was.
 @kernel @grid(1)
 fn k_snd_breaks(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: read_store<f32, 1>, CG: read_store<i32, 1>,
                 SND: rw_store<f32, 1>, SN: rw_store<i32, 1>, cap: i32) {
@@ -28,7 +30,10 @@ fn k_snd_breaks(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: 
     if (e >= CG[3] || EVV[e] == 0 || EV[EVG * e + 2] < 0.5) { return; }
     let b = i32(EV[EVG * e] + 0.5);
     let o = 16 * b;
-    put(SND, SN, cap, vec3<f32>(EV[EVG * e + 8], EV[EVG * e + 9], EV[EVG * e + 10]), X[o + 15], EV[EVG * e + 3], EV[EVG * e + 4]);
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let lp = vec3<f32>(EV[EVG * e + 8], EV[EVG * e + 9], EV[EVG * e + 10]);
+    let p = vec3<f32>(X[o], X[o + 1], X[o + 2]) + shape::qrot(q, lp);
+    put(SND, SN, cap, p, X[o + 15], EV[EVG * e + 3], EV[EVG * e + 4]);
 }
 
 // Each awake body (AW, AC[0] of them) that a step's contacts stopped LAND_V m/s of or more (its

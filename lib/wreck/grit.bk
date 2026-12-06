@@ -81,13 +81,14 @@ fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: 
     let back = -qrot(q, vec3<f32>(EV[eo + 5], EV[eo + 6], EV[eo + 7]));
     let speed = EV[eo + 4];
     let within = min(reach, X[o + 15]) * 0.6;
-    // (Its dust: a puff the size of the break, and one more for each 20 m^3 it left as dust, up
+    // (Its dust: a puff the size of the break (its reach, at least: what a blow pulverised is thrown
+    // as far as it went in), and one more for each 20 m^3 it left as dust, up
     // to three.)
     let np = 1 + min(i32(EV[eo + 12] / 20.0), 3);
     for (var i = 0; i < np; i += 1) {
         let sd = u32(e) * 7741u + u32(i) * 13u + u32(t * 960.0);
         let off = (vec3<f32>(hash(sd + 5u), hash(sd + 6u), hash(sd + 7u)) * 2.0 - vec3<f32>(1.0)) * within;
-        puff(DU, GN, ndu, pos + qrot(q, lp + off), v + back * (0.1 * speed), 0.6 * within + 0.8, t, sd);
+        puff(DU, GN, ndu, pos + qrot(q, lp + off), v + back * (0.3 * speed), max(0.6 * within + 0.8, 0.8 * reach), t, sd);
     }
     for (var i = 0; i < n; i += 1) {
         let row = GRS * ((k0 + i) & (ngr - 1));
