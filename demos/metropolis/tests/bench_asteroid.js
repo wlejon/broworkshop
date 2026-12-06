@@ -45,14 +45,24 @@ const shots = arg('--shot', null);
 // (--pipelined: each half second run by the window's own frame loop instead, frames in flight
 // as a window's are and the kernels untimed, each frame's real interval taken from a rAF; the
 // main thread's CPU ms a frame beside it. What a 120 Hz window keeps up with.)
-const pipelined = argv.includes('--pipelined');
+const pipelined = argv.includes('--pipelined'), paced = argv.includes('--paced');
 let worstWall = 0, worstCpu = 0;
 function runPipelined(n) {
     const ts = [], tc = [];
     const tick = () => { ts.push(perf.now()); tc.push(perf.threadCpuMs()); if (ts.length <= n) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
     const c0 = perf.threadCpuMs(), t0 = perf.now(), sw0 = perf.shaderWork();
-    runFrames(n, { stepMs: 1000 / 120 });
+    // (--paced: each frame held to a 120 Hz window's 8.33 ms of wall time, as vsync holds it, the
+    // GPU idle between: what the wreck's steps beside the frames get in a window. Unpaced, the
+    // frames come back to back and leave them none.)
+    if (paced) {
+        for (let i = 0; i < n; i++) {
+            runFrames(1, { stepMs: 1000 / 120 });
+            // (Spun, not slept: headless's sleep() is the virtual clock's.)
+            const until = t0 + (i + 1) * 1000 / 120;
+            while (perf.now() < until) { /* the GPU at the steps meanwhile */ }
+        }
+    } else runFrames(n, { stepMs: 1000 / 120 });
     const wallMs = perf.now() - t0, cpu = (perf.threadCpuMs() - c0) / n, sw1 = perf.shaderWork();
     const d = [];
     let slow = null;
@@ -81,6 +91,9 @@ for (let k = 0; k < seconds * 2; k++) {
         worstWall = Math.max(worstWall, p.p99); worstCpu = Math.max(worstCpu, p.cpu);
         console.log(`ASTEROID t=${((k + 1) / 2 - 2).toFixed(1)} s: frame interval mean ${p.mean.toFixed(2)} p50 ${p.p50.toFixed(2)} p99 ${p.p99.toFixed(2)} max ${p.max.toFixed(2)} ms ` +
                     `(${p.count} frames), main thread cpu ${p.cpu.toFixed(2)} ms a frame; awake ${s.awake} of ${s.bodies}, moving ${(100 * vf).toFixed(1)}% of the volume`);
+        // (The wreck's steps run beside the frames: how much of the half second's wall time they
+        // kept up with, and how long the drawing was held for them.)
+        console.log(`ASTEROID   physics at ${s.physT.toFixed(2)} s, held ${s.held.toFixed(2)} s so far`);
         if (p.slow && p.slow.wall > 12)
             console.log(`ASTEROID   slowest frame ${p.slow.wall.toFixed(1)} ms, main thread cpu ${p.slow.cpu.toFixed(1)} ms in it; shaders built: ${p.shaders}`);
         if (shots && k % 2 === 1) screenshot(shots.replace('.png', `_${(k + 1) / 2}.png`));

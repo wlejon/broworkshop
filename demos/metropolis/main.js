@@ -175,10 +175,10 @@ const ready = (async () => {
     interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
     const ti = perf.now();
     // The whole city as bodies on the GPU, for shots (F, G) and an asteroid's strike (M).
-    // (--wreck-substeps N, --wreck-every N, --wreck-cell m: the wreck's step and broadphase,
-    // for measuring it.)
+    // (--wreck-hz n, --wreck-substeps N, --wreck-every N, --wreck-cell m: the wreck's step and
+    // broadphase, for measuring it.)
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
-    wreck = await createWreck(scene, city, b, { substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell') });
+    wreck = await createWreck(scene, city, b, { hz: wa('--wreck-hz'), substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell') });
     wreck.setNight(NIGHT[timeMode]);
     const tw = perf.now();
     await Promise.all(roads);

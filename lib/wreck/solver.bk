@@ -734,6 +734,16 @@ fn k_predict(g: grid<1>, X: rw_store<f32, 1>, X0: write_store<f32, 1>, AW: read_
     X[o + 8] = v.x; X[o + 9] = v.y; X[o + 10] = v.z;
 }
 
+// Every body's pose as a step left it, for drawing (8 floats: position, state; turn): what the
+// frames draw from while the next steps run beside them.
+@kernel @grid(1)
+fn k_snap(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, n: i32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    let o = 16 * i;
+    for (var k = 0; k < 8; k += 1) { S[8 * i + k] = X[o + k]; }
+}
+
 // --- what strikes ------------------------------------------------------------------------------
 // An impact at (px, py, pz): what is within r0 is gone; what is within r1 is woken and thrown
 // out and up, at up to vmax (falling off to nothing at r1), and set turning; what is thrown
@@ -768,10 +778,11 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
     X[o + 12] += (hsh - 0.5) * spin; X[o + 13] += (fract(hsh * 7.31) - 0.5) * spin; X[o + 14] += (fract(hsh * 3.17) - 0.5) * spin;
 }
 
-// The shock reaching what sleeps: a body the front has come to, where its lift is more than
-// `wake` m, wakes (the ground under it then moves it); a building where it is more than `frac`
-// m cracks through a storey or two near its foot (its pieces standing, its load path then
-// holding them up or letting them fall).
+// The shock reaching what sleeps: a building it racks past what it stands (`frac` g, more for a
+// low one) cracks through a storey or two near its foot and comes down (fracture.bk's k_spawn:
+// the cracked storeys crumbling out, what was over them dropping and toppling, its stump left
+// standing); else, where its lift is more than `wake` m, it wakes (the ground under it then
+// moves it).
 @kernel @grid(1)
 fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
                 FQN: rw_store<i32, 1>, cap: i32, m: i32, sx: f32, sz: f32, speed: f32, amp: f32, per: f32,
@@ -784,8 +795,15 @@ fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_
     let tau = t - r / speed;
     if (tau < 0.0 || tau > per) { return; }
     let a = amp * 1000.0 / max(r, 300.0);
-    if (a > frac) {
-        let ey = E[8 * i + 1];
+    // (Whether it fails: the swing's peak acceleration, in g, past what it stands, `frac` g and
+    // up to twice that, a low building up to four times more (a tower is racked over its height,
+    // a house is not). One that stands is left whole: cracked, it cost pieces and stood on as a
+    // stack of them.)
+    let ey = E[8 * i + 1];
+    let wv = 6.2831853 / per;
+    let peak = a * wv * wv / 9.81;
+    let strength = frac * (1.0 + shape::hashf(i, 7)) * clamp(60.0 / max(2.0 * ey, 1.0), 1.0, 4.0);
+    if (peak > strength) {
         let at = vec3<f32>(0.0, -ey + min(ey, 3.0 + 6.0 * shape::hashf(i, 3)), 0.0);
         let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
         let away = qinv_rot(q, normalize(vec3<f32>(X[o] - sx, 0.0, X[o + 2] - sz)));

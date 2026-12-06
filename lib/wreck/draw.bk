@@ -22,11 +22,12 @@ struct Params {
     debug: f32,
     first: f32,    // the first piece's body (the masses' count)
     mode: f32,     // 0 the masses, 1 the pieces
+    alpha: f32,    // how far the frame is from the older pose to the newer (0..1)
 }
 
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 14) var masses: read_buffer<vec4<f32>>;
-// Per body, 4 x vec4: (position, state), turn, (velocity, inverse mass), (spin, radius).
+// Per body, 2 x vec4: (position, state), turn, as the newest steps left it (solver.bk's k_snap).
 @binding(4, 15) var bodies: read_buffer<vec4<f32>>;
 // Per body, 2 x vec4: (its centre in its mass's frame, the mass), (half extents, kind).
 @binding(4, 16) var rest: read_buffer<vec4<f32>>;
@@ -37,6 +38,8 @@ struct Params {
 @binding(4, 20) var pfc: read_buffer<i32>;
 @binding(4, 21) var pn: read_buffer<i32>;
 @binding(4, 22) var pt: read_buffer<i32>;
+// The same as the steps before them left it.
+@binding(4, 23) var prev: read_buffer<vec4<f32>>;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
@@ -44,8 +47,19 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let first = (params.first + 0.5) as i32;
     let s = v.instance_index as i32;
     let k = select(pieces, first + s, s);
-    let b0 = bodies[k * 4];
-    let q = bodies[k * 4 + 1];
+    var b0 = bodies[k * 2];
+    var q = bodies[k * 2 + 1];
+    // (Drawn between the two poses by how far the frame is from one to the other: the physics
+    // steps slower than the frames come, and each frame still moves. One new since the older is
+    // drawn where it is.)
+    let p0 = prev[k * 2];
+    if (b0.w >= 0.0 && p0.w >= 0.0) {
+        let a = params.alpha;
+        var pq = prev[k * 2 + 1];
+        if (dot(pq, q) < 0.0) { pq = -pq; }
+        b0 = vec4<f32>(mix(p0.xyz, b0.xyz, a), b0.w);
+        q = normalize(mix(pq, q, a));
+    }
     let r0 = rest[k * 2];
     let r1 = rest[k * 2 + 1];
     if (b0.w < 0.0) {

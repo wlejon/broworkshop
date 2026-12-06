@@ -405,7 +405,27 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
         v += shape::qrot(qp, u) * spill * (0.5 + shape::hashf(c, 95));
         w += rnd3(c, 96) * (spill / max(rad, 1.0));
     }
-    let loose = falling || f > 0.0;
+    // (A standing building the shock brought down (k_shock_wake asks only for one that fails):
+    // the storeys it cracked crumble out, what was over them drops onto its stump and topples
+    // away from the shock, the stump (on the ground) stays.)
+    var shaken = false;
+    if (mode == shape::M_SHAKE && !falling && PR[po + 11] <= 0.0) {
+        shaken = true;
+        let away = shape::qrot(qp, dir);
+        let side = normalize(vec3<f32>(away.x, 0.0, away.z) + vec3<f32>(1.0e-4, 0.0, 0.0));
+        if (PR[po + 12] > 0.5) {
+            var u = dc - dir * dot(dc, dir);
+            if (dot(u, u) > 1.0e-6) { u = normalize(u); }
+            v += (shape::qrot(qp, u) + side) * (1.5 + 2.0 * shape::hashf(c, 97));
+            w += rnd3(c, 98) * (3.0 / max(rad, 1.0));
+        } else {
+            // (Over the band: toppling about its foot, away from the shock.)
+            let tip = (0.08 + 0.12 * shape::hashf(c, 99)) * 30.0 / max(rad, 10.0);
+            w += cross(vec3<f32>(0.0, 1.0, 0.0), side) * tip;
+            v += side * (0.5 + shape::hashf(c, 100));
+        }
+    }
+    let loose = falling || f > 0.0 || shaken;
     let ob = 16 * cb;
     X[ob] = x.x; X[ob + 1] = x.y; X[ob + 2] = x.z; X[ob + 3] = select(loose, 1.0, 0.0);
     X[ob + 4] = qp.x; X[ob + 5] = qp.y; X[ob + 6] = qp.z; X[ob + 7] = qp.w;
