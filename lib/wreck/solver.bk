@@ -77,11 +77,10 @@ fn half_of(E: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(E[8 * 
 // of their faces' six axes: a slab tipped in a pile has a sphere over dozens of pieces it is
 // nowhere near.
 fn boxes_apart(X: read_store<f32, 1>, E: read_store<f32, 1>, i: i32, j: i32, m: f32) -> bool {
-    let qa = rot_of(X, i);
-    let qb = rot_of(X, j);
-    let ea = half_of(E, i);
-    let eb = half_of(E, j);
-    let d = pos_of(X, j) - pos_of(X, i);
+    return obbs_apart(pos_of(X, j) - pos_of(X, i), rot_of(X, i), half_of(E, i), rot_of(X, j), half_of(E, j), m);
+}
+// (The same, of two boxes given: B's middle d from A's.)
+fn obbs_apart(d: vec3<f32>, qa: vec4<f32>, ea: vec3<f32>, qb: vec4<f32>, eb: vec3<f32>, m: f32) -> bool {
     let a0 = qrot(qa, vec3<f32>(1.0, 0.0, 0.0));
     let a1 = qrot(qa, vec3<f32>(0.0, 1.0, 0.0));
     let a2 = qrot(qa, vec3<f32>(0.0, 0.0, 1.0));
@@ -446,17 +445,68 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     } else if (!standing && sp > WAKE_V) {
         X[16 * j + 3] = 1.0;
     }
-    // (A mass that stands on what has begun to fall (a crown on a falling shaft) comes down with
-    // it, whole, not left standing on nothing; so does loose rubble asleep on it, which else
-    // slept on in the air where it had lain. A piece still held in its building is not: what
-    // holds it is its load path (fracture.bk's k_dist_*), and a piece knocked out from under it
-    // leaves the rest of the storey holding it. Rubble wakes only for a fall (2 m/s down): a pile
-    // jostled in place dips at a metre a second, and woke what lay on it every step, so that no
-    // pile ever slept.)
-    let falls = select(j < m, -0.2, -2.0);
-    if (!(j >= m && standing) && vi.y < falls && dot(normalize(xj - xi), vec3<f32>(0.0, 1.0, 0.0)) > 0.5) {
-        X[16 * j + 3] = 1.0;
+}
+
+
+// Each body asleep with nothing under it: neither the ground near its foot, nor a body in the
+// grid (k_count, k_fill) whose box comes within UNDER of its own from below. One loose (rubble;
+// a building thrown) wakes; a building as it was built (a crown on a shaft) wakes; a piece
+// standing on its building's foot is no longer on the ground (GA), and its load path then holds
+// it up or lets it fall (fracture.bk's k_dist_*); one standing on its fellows is left to that.
+// (What it lay on broken, or taken by a blast, or fallen away, it slept on in the air: a crown's
+// pieces stood on its foot as on the ground, the shaft under them gone. Whether a building as
+// built stands on the ground is GRND's, a mass's: the ground's heights are coarser than its pad.)
+const UNDER: f32 = 0.3;
+@kernel @grid(1)
+fn k_support(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, R: read_store<f32, 1>, BB: read_store<f32, 1>,
+             C: read_store<i32, 1>, ST: read_store<i32, 1>, SL: read_store<i32, 1>, PF: read_store<i32, 1>, GA: rw_store<f32, 1>,
+             MOVED: read_store<i32, 1>, GRND: read_store<i32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
+             n: i32, m: i32, cell: f32, mask: i32, cap: i32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    let o = 16 * i;
+    if (X[o + 3] != 0.0) { return; }
+    let standing = i >= m && PF[i - m] == 0;
+    if (standing && GA[i - m] <= 0.0) { return; }
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
+    let b = bound_of(q, e);
+    let foot = x.y - b.y;
+    if (standing || (i < m && MOVED[i] == 0)) {
+        if (GRND[i32(R[8 * i + 3] + 0.5)] != 0) { return; }
+    } else if (foot - ground_h(HF, hox, hoz, hc, hn, x.x, x.z) < UNDER + 0.2) { return; }
+    // (The cells about its foot.)
+    let lo = vec3<f32>(x.x - b.x, foot - UNDER, x.z - b.z);
+    let hi = vec3<f32>(x.x + b.x, foot + UNDER, x.z + b.z);
+    let c0 = vec3<i32>(i32(floor(lo.x / cell)), i32(floor(lo.y / cell)), i32(floor(lo.z / cell)));
+    let c1 = min(vec3<i32>(i32(floor(hi.x / cell)), i32(floor(hi.y / cell)), i32(floor(hi.z / cell))), c0 + vec3<i32>(SPAN));
+    let sp = c1 - c0 + vec3<i32>(1);
+    let cells = sp.x * sp.y * sp.z;
+    for (var k = 0; k < cells; k += 1) {
+        let h = hash3(c0.x + k % sp.x, c0.y + (k / sp.x) % sp.y, c0.z + k / (sp.x * sp.y), mask);
+        let cnt = C[h];
+        let st = ST[h];
+        for (var s = 0; s < cnt; s += 1) {
+            if (st + s >= cap) { break; }
+            let j = SL[st + s];
+            if (j == i) { continue; }
+            let loj = bb_lo(BB, j);
+            let hij = bb_hi(BB, j);
+            if (hij.x < lo.x || loj.x > hi.x || hij.y < lo.y || loj.y > hi.y || hij.z < lo.z || loj.z > hi.z) { continue; }
+            let xj = vec3<f32>(X[16 * j], X[16 * j + 1], X[16 * j + 2]);
+            if (X[16 * j + 3] < 0.0) { continue; }
+            let qj = vec4<f32>(X[16 * j + 4], X[16 * j + 5], X[16 * j + 6], X[16 * j + 7]);
+            let ej = vec3<f32>(E[8 * j], E[8 * j + 1], E[8 * j + 2]);
+            let bj = bound_of(qj, ej).y;
+            // (Under rubble, what reaches lower than its foot: a slab tipped in a pile holds what
+            // lies on its low end, its middle higher. Under a standing piece, what is wholly under
+            // its foot: its fellows beside it, lower by a little, held one another up.)
+            if (xj.y - bj >= foot || (standing && xj.y + bj > foot + UNDER)) { continue; }
+            if (!obbs_apart(xj - x, q, e, qj, ej, UNDER)) { return; }
+        }
     }
+    if (standing) { GA[i - m] = 0.0; } else { X[o + 3] = 1.0; }
 }
 
 // --- a substep -------------------------------------------------------------------------------
@@ -777,7 +827,9 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
     if (i >= n) { return; }
     let o = 16 * i;
     if (X[o + 3] < 0.0) { return; }
-    let d = vec3<f32>(X[o] - px, X[o + 1] - py, X[o + 2] - pz);
+    // (How far out along the ground: a tower over the crater, its middle 200 m up, was 200 m
+    // from the strike, out of the crater, and thrown straight up, and hung there.)
+    let d = vec3<f32>(X[o] - px, 0.0, X[o + 2] - pz);
     let r = length(d);
     if (r < r0) { X[o + 3] = -1.0; return; }
     if (r > r1) { return; }
