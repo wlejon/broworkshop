@@ -385,7 +385,7 @@ function strike(at, opts = {}) {
         onStrike: () => {
             const cr = wreck.impact({ ...opts, position: at });
             terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth);
-            cars?.close(cr.x, cr.z, cr.wrecked);
+            cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
         },
     });
     return at;
