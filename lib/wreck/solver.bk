@@ -997,6 +997,46 @@ fn k_groups(g: grid<1>, AC: read_store<i32, 1>, G: write_store<i32, 1>, ls: i32,
     G[0] = (AC[at] * mul + ls - 1) / ls; G[1] = 1; G[2] = 1;
 }
 
+// --- rubble on the ground --------------------------------------------------------------------
+// Each body come down (a piece, or a building that has moved) at rest on the ground, RUB_R m
+// across or more: the RUB m cell of the ground under it listed, once ever (RH: a hash of the
+// cells listed, rmask + 1 of them; RL: x, z of each cell's middle, RN[0] of them, `rcap` at
+// most), for what drives the streets to stop at (lib/city/traffic.js's block).
+const RUB: f32 = 3.0;
+const RUB_R: f32 = 0.6;
+@kernel @grid(1)
+fn k_rubble(g: grid<1>, X: read_store<f32, 1>, MOVED: read_store<i32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32,
+            hc: f32, hn: i32, RH: rw_store<i32, 1>, RL: write_store<f32, 1>, RN: rw_store<i32, 1>, rmask: i32, rcap: i32,
+            n: i32) {
+    let i = g.x();
+    if (i >= n) { return; }
+    let o = 16 * i;
+    let r = X[o + 15];
+    if (X[o + 3] < 0.0 || X[o + 3] > 0.5 || MOVED[i] == 0 || r < RUB_R) { return; }
+    let x = X[o];
+    let z = X[o + 2];
+    if (X[o + 1] - ground_h(HF, hox, hoz, hc, hn, x, z) > r + 0.5) { return; }
+    let cx = i32(floor(x / RUB));
+    let cz = i32(floor(z / RUB));
+    var key = ((cx & 65535) << 16) | (cz & 65535);
+    if (key == 0) { key = 1; }
+    var h = i32((u32(key) * 2654435761u) >> 8u) & rmask;
+    for (var p = 0; p < 32; p += 1) {
+        let cur = RH[h];
+        if (cur == key) { return; }
+        if (cur == 0) {
+            let old = RH.atomic_cas(h, 0, key);
+            if (old == 0) {
+                let k = RN.atomic_add(0, 1);
+                if (k < rcap) { RL[2 * k] = (f32(cx) + 0.5) * RUB; RL[2 * k + 1] = (f32(cz) + 0.5) * RUB; }
+                return;
+            }
+            if (old == key) { return; }
+        }
+        h = (h + 1) & rmask;
+    }
+}
+
 // --- what is counted and drawn ---------------------------------------------------------------
 // The step's tally (TAL: awake, moving over 0.5 m/s, gone, moved ever), and each body's cull
 // sphere: far under the ground while it stands where it was (the city's renderer draws it
