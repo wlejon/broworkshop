@@ -233,10 +233,14 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_sto
             let rr = X[16 * i + 15] + X[16 * j + 15] + gm;
             if (dot(d, d) > rr * rr) { continue; }
             if (boxes_apart(X, E, i, j, gm)) { continue; }
-            // (MAXN a body: the narrowphase's cost held to what a frame has, the boxes' tests
-            // above keeping the room for what it touches.)
+            // (MAXN a body: the narrowphase's cost held to what a frame has. Past it, only one
+            // its box is already into, up to twice it: a piece thrown at 25 m/s into a fresh
+            // break, its room taken by a hundred pieces it might reach, left the one it was in
+            // unlisted, and went on metres into it.)
+            let into = !boxes_apart(X, E, i, j, 0.0);
+            if (!into && NN[i] >= MAXN) { OV.atomic_add(0, 1); continue; }
             let s = NN.atomic_add(i, 1);
-            if (s < MAXN) {
+            if (s < MAXN || (into && s < 2 * MAXN)) {
                 let pr = PC.atomic_add(0, 1);
                 if (pr < room) { NB[2 * pr] = i; NB[2 * pr + 1] = j; } else { OV.atomic_add(2, 1); }
             } else { OV.atomic_add(0, 1); }
@@ -248,21 +252,30 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_sto
 // Kept by both bodies: the point's (role 0) and the plane's (role 1); by the one with room, when
 // the other has none. (Dropped for both, a big piece struck by rubble on every side, its room
 // gone, let what struck it on through it, metres in.)
-fn emit(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: i32, b: i32,
-        lp: vec3<f32>, nl: vec3<f32>, pl: f32, relax: f32) {
+// (Past a body's MAXC, into the pool after every body's (CPOOL of them), linked to the body's
+// list (CC: each body's count, [0, nb); the pool's count, [nb]; each body's list's first + 1,
+// [nb + 1, 2 nb + 1); each pool slot's next + 1 after). A slab in a pile has hundreds: kept
+// to its 64, the rest of the rubble about it had no push from it, and it went on through them,
+// metres in.)
+const CPOOL: i32 = 1048576;
+fn emit_one(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, nb: i32, a: i32, b: i32, role: f32,
+            lp: vec3<f32>, nl: vec3<f32>, pl: f32, relax: f32) {
     let sa = CC.atomic_add(a, 1);
-    let sb = CC.atomic_add(b, 1);
-    if (sa >= MAXC || sb >= MAXC) { OV.atomic_add(1, 1); }
-    if (sa < MAXC) {
-        let o = CTS * (MAXC * a + sa);
-        CT[o] = f32(b); CT[o + 1] = 0.0; CT[o + 2] = lp.x; CT[o + 3] = lp.y; CT[o + 4] = lp.z;
-        CT[o + 5] = nl.x; CT[o + 6] = nl.y; CT[o + 7] = nl.z; CT[o + 8] = pl; CT[o + 9] = relax;
+    var slot = MAXC * a + sa;
+    if (sa >= MAXC) {
+        let k = CC.atomic_add(nb, 1);
+        if (k >= CPOOL) { OV.atomic_add(1, 1); return; }
+        slot = MAXC * nb + k;
+        CC[2 * nb + 1 + k] = CC.atomic_exchange(nb + 1 + a, k + 1);
     }
-    if (sb < MAXC) {
-        let c = CTS * (MAXC * b + sb);
-        CT[c] = f32(a); CT[c + 1] = 1.0; CT[c + 2] = lp.x; CT[c + 3] = lp.y; CT[c + 4] = lp.z;
-        CT[c + 5] = nl.x; CT[c + 6] = nl.y; CT[c + 7] = nl.z; CT[c + 8] = pl; CT[c + 9] = relax;
-    }
+    let o = CTS * slot;
+    CT[o] = f32(b); CT[o + 1] = role; CT[o + 2] = lp.x; CT[o + 3] = lp.y; CT[o + 4] = lp.z;
+    CT[o + 5] = nl.x; CT[o + 6] = nl.y; CT[o + 7] = nl.z; CT[o + 8] = pl; CT[o + 9] = relax;
+}
+fn emit(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, nb: i32, a: i32, b: i32,
+        lp: vec3<f32>, nl: vec3<f32>, pl: f32, relax: f32) {
+    emit_one(CT, CC, OV, nb, a, b, 0.0, lp, nl, pl, relax);
+    emit_one(CT, CC, OV, nb, b, a, 1.0, lp, nl, pl, relax);
 }
 
 // The shapes: corners (PV), face planes (PP), face loops (PL), face counts and kinds (PFC),
@@ -273,7 +286,7 @@ fn emit(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: 
 // through them.)
 const CPAIR: i32 = 4;
 fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV: read_store<f32, 1>, PP: read_store<f32, 1>,
-           PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, a: i32, b: i32,
+           PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, nb: i32, a: i32, b: i32,
            xa: vec3<f32>, qa: vec4<f32>, xb: vec3<f32>, qb: vec4<f32>, spec: f32) -> i32 {
     var kk: array<i32, 4>;
     var kw: array<f32, 4>;
@@ -302,11 +315,11 @@ fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, 
         if (kk[s] < 0) { break; }
         let lp = shape::b_v(PV, E, m, a, kk[s]);
         if (inside) {
-            emit(CT, CC, OV, a, b, lp, dc.xyz, pd, 1.0);
+            emit(CT, CC, OV, nb, a, b, lp, dc.xyz, pd, 1.0);
         } else {
             let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
             let dn = shape::b_sd(PP, PN, E, m, b, lb);
-            emit(CT, CC, OV, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
+            emit(CT, CC, OV, nb, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
         }
         cnt += 1;
     }
@@ -323,7 +336,7 @@ fn crosses(p0: vec3<f32>, p1: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>) -> bool {
 // each is within `spec` of the other box, and both edges are their boxes' outermost along the
 // normal across them, a contact on that plane.
 fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV: read_store<f32, 1>, PP: read_store<f32, 1>,
-         PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, a: i32, b: i32,
+         PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, nb: i32, a: i32, b: i32,
          xa: vec3<f32>, qa0: vec4<f32>, xb: vec3<f32>, qb: vec4<f32>, spec: f32, relax: f32) {
     let qa = qmul(qconj(qb), qa0);           // A's turn in B's frame
     let ca = qinv_rot(qb, xa - xb);          // A's centre in B's frame
@@ -404,7 +417,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
                 let na = qinv_rot(qa, -nl);
                 if (dot(qinv_rot(qa, onA - ca), na) < shape::b_support(PV, PN, E, m, a, na) - tol) { continue; }
                 if (dot(onB, nl) < shape::b_support(PV, PN, E, m, b, nl) - tol) { continue; }
-                emit(CT, CC, OV, a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
+                emit(CT, CC, OV, nb, a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
             }
         }
     }
@@ -418,7 +431,7 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
             CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
             PV: read_store<f32, 1>, PP: read_store<f32, 1>, PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>,
             PF: rw_store<i32, 1>, PAR: read_store<i32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>,
-            cap: i32, m: i32, ahead: f32, room: i32) {
+            cap: i32, m: i32, ahead: f32, room: i32, nb: i32) {
     if (g.x() >= PC[0] || g.x() >= room) { return; }
     let i = NB[2 * g.x()];
     let j = NB[2 * g.x() + 1];
@@ -452,12 +465,12 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let gj = abs(dj) - ej - ri;
     if (max(gj.x, max(gj.y, gj.z)) > spec) { return; }
     let asleep = X[16 * j + 3] < 0.5;
-    var got = corners(CT, CC, OV, PV, PP, PN, E, m, i, j, xi, qi, xj, qj, spec);
-    if (asleep) { got += corners(CT, CC, OV, PV, PP, PN, E, m, j, i, xj, qj, xi, qi, spec); }
+    var got = corners(CT, CC, OV, PV, PP, PN, E, m, nb, i, j, xi, qi, xj, qj, spec);
+    if (asleep) { got += corners(CT, CC, OV, PV, PP, PN, E, m, nb, j, i, xj, qj, xi, qi, spec); }
     // (Edges are looked at only where no corner is in: a corner or two holds it, and the edge
     // test, four fifths of the narrow phase's time, is not taken for them. Two awake bodies'
     // edges are looked at by the lower's thread alone.)
-    if (got == 0 && (asleep || i < j)) { edges(CT, CC, OV,PV, PP, PL, PFC, PN, E, m, i, j, xi, qi, xj, qj, spec, 1.0); }
+    if (got == 0 && (asleep || i < j)) { edges(CT, CC, OV, PV, PP, PL, PFC, PN, E, m, nb, i, j, xi, qi, xj, qj, spec, 1.0); }
     if (!asleep || got == 0) { return; }
     // (What stands, a building or a piece of one still held in it, struck hard enough breaks
     // where it is struck, as far into it as the blow's energy pays for (shape::reach_of), or is
@@ -599,7 +612,7 @@ fn shock_lift(sx: f32, sz: f32, speed: f32, amp: f32, per: f32, x: f32, z: f32, 
 fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_store<f32, 1>, CT: read_store<f32, 1>,
              CC: read_store<i32, 1>, D: write_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
              sx: f32, sz: f32, speed: f32, amp: f32, per: f32, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, t0: f32,
-             PV: read_store<f32, 1>, PN: read_store<i32, 1>, SEAT: read_store<f32, 1>, m: i32) {
+             PV: read_store<f32, 1>, PN: read_store<i32, 1>, SEAT: read_store<f32, 1>, m: i32, nb: i32) {
     if (g.x() >= AC[0]) { return; }
     let i = AW[g.x()];
     let o = 16 * i;
@@ -621,8 +634,16 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     var bd = vec3<f32>(0.0);
     var deep = 0.0;
     let nc = min(CC[i], MAXC);
-    for (var c = 0; c < nc; c += 1) {
-        let b = CTS * (MAXC * i + c);
+    // (Its own MAXC, then those past them in the pool (emit_one), by its list.)
+    var ps = CC[nb + 1 + i];
+    for (var c = 0; c < MAXC + CPOOL; c += 1) {
+        var slot = MAXC * i + c;
+        if (c >= nc) {
+            if (ps <= 0) { break; }
+            slot = MAXC * nb + ps - 1;
+            ps = CC[2 * nb + ps];
+        }
+        let b = CTS * slot;
         let role = CT[b + 1];
         if (role > 1.5) { continue; }
         let j = i32(CT[b]);
