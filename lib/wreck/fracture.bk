@@ -709,8 +709,10 @@ fn k_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_sto
     if (sd.w > reach) { return; }
     // (Where it is struck: the shot's point brought onto it.)
     let onto = l - sd.xyz * max(sd.w, 0.0);
+    // (A shot short of a break's worth dents what it strikes.)
+    let dent = reach < shape::RBREAK;
     shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, vec3<f32>(dx, dy, dz)), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
-               reach, shape::M_STRIKE, speed);
+               reach, select(dent, shape::M_DENT, shape::M_STRIKE), select(dent, 0.0, speed));
 }
 fn nz(v: f32) -> f32 { return select(abs(v) > 1.0e-9, v, 1.0e-9); }
 // A ray from o along unit d against every body as it is now (each its box: a mass's, a piece's

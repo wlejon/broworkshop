@@ -331,7 +331,7 @@ function fireFromEye(mass, radius, speed) {
     const ray = wreck.ray(o, f, ground ? ground.t : far);
     balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ray, radius,
                  // (As far in as its energy pays for: lib/wreck/shape.bk's reach_of, half of it spent.)
-                 reach: Math.min(20, Math.max(1.5, Math.cbrt(0.5 * energy / 2.7e6))), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
+                 reach: Math.min(20, Math.cbrt(0.5 * energy / 2.7e6)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
     return ground;
 }
 function updateBalls(dt) {
