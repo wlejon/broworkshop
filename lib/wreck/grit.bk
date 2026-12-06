@@ -37,6 +37,19 @@ fn hash(a: u32) -> f32 {
     return f32(x) / 4294967296.0;
 }
 
+// A puff of dust (DU, a ring of DUS floats a puff: start x y z, the time; velocity x y z, size;
+// GN[1] of them ever), thrown at `t` from `p` `s` m across, moving as `v` and churned out a
+// little at random; drifted, swelled and thinned by its drawing (dust_draw.bk).
+const DUS: i32 = 8;
+fn puff(DU: rw_store<f32, 1>, GN: rw_store<i32, 1>, ndu: i32, p: vec3<f32>, v: vec3<f32>, s: f32, t: f32, sd: u32) {
+    let k = GN.atomic_add(1, 1);
+    let row = DUS * (k & (ndu - 1));
+    let a = vec3<f32>(hash(sd), hash(sd + 1u), hash(sd + 2u)) * 2.0 - vec3<f32>(1.0);
+    let sv = v * 0.6 + a * 1.5;
+    DU[row] = p.x; DU[row + 1] = p.y; DU[row + 2] = p.z; DU[row + 3] = t;
+    DU[row + 4] = sv.x; DU[row + 5] = sv.y; DU[row + 6] = sv.z; DU[row + 7] = s;
+}
+
 // Each break of a generation placed (fracture.bk: EV, CG[3] of them; EVV whether its body was
 // there to break) thrown its grit at time `t`: grains as many as its reach pays for, from within
 // its reach of where it broke, moving as its body moved there and sprayed out of the break (back
@@ -44,7 +57,7 @@ fn hash(a: u32) -> f32 {
 // state gone, nothing else).
 @kernel @grid(1)
 fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: read_store<i32, 1>, X: read_store<f32, 1>,
-               GR: rw_store<f32, 1>, GN: rw_store<i32, 1>, ngr: i32, t: f32, amount: f32) {
+               GR: rw_store<f32, 1>, GN: rw_store<i32, 1>, DU: rw_store<f32, 1>, ngr: i32, ndu: i32, t: f32, amount: f32) {
     let e = g.x();
     if (e >= CG[3]) { return; }
     let eo = EVG * e;
@@ -63,6 +76,14 @@ fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: 
     let back = -qrot(q, vec3<f32>(EV[eo + 5], EV[eo + 6], EV[eo + 7]));
     let speed = EV[eo + 4];
     let within = min(reach, X[o + 15]) * 0.6;
+    // (Its dust: a puff the size of the break, and one more for each 20 m^3 it left as dust, up
+    // to three.)
+    let np = 1 + min(i32(EV[eo + 12] / 20.0), 3);
+    for (var i = 0; i < np; i += 1) {
+        let sd = u32(e) * 7741u + u32(i) * 13u + u32(t * 960.0);
+        let off = (vec3<f32>(hash(sd + 5u), hash(sd + 6u), hash(sd + 7u)) * 2.0 - vec3<f32>(1.0)) * within;
+        puff(DU, GN, ndu, pos + qrot(q, lp + off), v + back * (0.1 * speed), 0.6 * within + 0.8, t, sd);
+    }
     for (var i = 0; i < n; i += 1) {
         let row = GRS * ((k0 + i) & (ngr - 1));
         let s = u32(k0 + i) * 9u + u32(e) * 7919u;
@@ -89,7 +110,7 @@ fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: 
 // little; its body gone. (BS[24]: how many, ever.)
 @kernel @grid(1)
 fn k_grit_grind(g: grid<1>, GDL: read_store<i32, 1>, GDN: read_store<i32, 1>, X: rw_store<f32, 1>,
-                GR: rw_store<f32, 1>, GN: rw_store<i32, 1>, BS: rw_store<i32, 1>, gcap: i32, ngr: i32, t: f32, amount: f32) {
+                GR: rw_store<f32, 1>, GN: rw_store<i32, 1>, BS: rw_store<i32, 1>, DU: rw_store<f32, 1>, gcap: i32, ngr: i32, ndu: i32, t: f32, amount: f32) {
     let e = g.x();
     if (e >= min(GDN[0], gcap)) { return; }
     let b = GDL[e];
@@ -102,6 +123,7 @@ fn k_grit_grind(g: grid<1>, GDL: read_store<i32, 1>, GDN: read_store<i32, 1>, X:
     let k0 = GN.atomic_add(0, n);
     let pos = vec3<f32>(X[o], X[o + 1], X[o + 2]);
     let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    puff(DU, GN, ndu, pos, v, r + 0.5, t, u32(b) * 3301u + u32(t * 960.0));
     for (var i = 0; i < n; i += 1) {
         let row = GRS * ((k0 + i) & (ngr - 1));
         let s = u32(k0 + i) * 9u + u32(b) * 6151u;
@@ -136,8 +158,8 @@ const P_LOOSE: i32 = 16;
 @kernel @grid(1)
 fn k_wear(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f32, 1>, AW: read_store<i32, 1>,
           AC: read_store<i32, 1>, PF: read_store<i32, 1>, FRQ: read_store<i32, 1>,
-          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PN: rw_store<i32, 1>, GR: rw_store<f32, 1>, GN: rw_store<i32, 1>,
-          ds: i32, h: f32, m: i32, ngr: i32, t: f32) {
+          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PN: rw_store<i32, 1>, GR: rw_store<f32, 1>, GN: rw_store<i32, 1>, DU: rw_store<f32, 1>,
+          ds: i32, h: f32, m: i32, ngr: i32, ndu: i32, t: f32) {
     if (g.x() >= AC[0]) { return; }
     let b = AW[g.x()];
     if (b < m) { return; }
@@ -172,6 +194,9 @@ fn k_wear(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f3
     let pos = vec3<f32>(X[o], X[o + 1], X[o + 2]);
     let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
     let w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
+    // (And a puff of dust now and then, more often the harder it was ground.)
+    let ps = u32(b) * 5227u + u32(t * 960.0);
+    if (hash(ps) < 0.03 + lose) { puff(DU, GN, ndu, pos, v, r * f + 0.5, t, ps + 1u); }
     for (var i = 0; i < n; i += 1) {
         let row = GRS * ((k0 + i) & (ngr - 1));
         let sd = u32(k0 + i) * 9u + u32(b) * 4447u;
