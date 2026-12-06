@@ -632,9 +632,9 @@ fn shock_lift(sx: f32, sz: f32, speed: f32, amp: f32, per: f32, x: f32, z: f32, 
 
 @kernel @grid(1)
 fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_store<f32, 1>, CT: read_store<f32, 1>,
-             CC: read_store<i32, 1>, D: write_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
+             CC: read_store<i32, 1>, D: rw_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
              sx: f32, sz: f32, speed: f32, amp: f32, per: f32, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, t0: f32,
-             PV: read_store<f32, 1>, PN: read_store<i32, 1>, PP: read_store<f32, 1>, SEAT: read_store<f32, 1>, m: i32, nb: i32) {
+             PV: read_store<f32, 1>, PN: read_store<i32, 1>, PP: read_store<f32, 1>, SEAT: read_store<f32, 1>, m: i32, nb: i32, first: i32) {
     if (g.x() >= AC[0]) { return; }
     let i = AW[g.x()];
     let o = 16 * i;
@@ -821,9 +821,15 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     D[DS * i + 11] = select(pt > 0.0, pp / pt, 0.0);
     // (The blow it took: how far its contacts moved it, less what only pushed it out of an old
     // overlap: fracture.bk's k_blow breaks it where it was struck, past its strength.)
-    D[DS * i + 12] = (pt - pp) * im;
-    D[DS * i + 13] = bp.x; D[DS * i + 14] = bp.y; D[DS * i + 15] = bp.z; D[DS * i + 16] = bw;
-    D[DS * i + 17] = bd.x; D[DS * i + 18] = bd.y; D[DS * i + 19] = bd.z;
+    // (The step's hardest, of its substeps: k_blow and the landings' sounds read it once a
+    // step. The last substep's alone, a body stopped in the first went unjudged: half the hard
+    // landings, a tower's chunk come down at 30 m/s left whole and silent.)
+    let blow = (pt - pp) * im;
+    if (first != 0 || blow > D[DS * i + 12]) {
+        D[DS * i + 12] = blow;
+        D[DS * i + 13] = bp.x; D[DS * i + 14] = bp.y; D[DS * i + 15] = bp.z; D[DS * i + 16] = bw;
+        D[DS * i + 17] = bd.x; D[DS * i + 18] = bd.y; D[DS * i + 19] = bd.z;
+    }
     D[DS * i + 20] = deep;
 }
 
