@@ -74,33 +74,29 @@ for (let h = 0; h < seconds * 2; h++) {
     const p = runPipelined(60), s = m.wreck.stats;
     worst = Math.max(worst, p.p99);
     console.log(`SHOT t=${((h + 1) / 2).toFixed(1)} s: frame mean ${p.mean.toFixed(2)} p99 ${p.p99.toFixed(2)} max ${p.max.toFixed(2)} ms; ` +
-                `chunks ${s.chunks}, awake ${s.awake}, moving ${s.moving}, gone ${s.gone}, standing ${s.standing}, fastest ${s.maxSpeed?.toFixed(1)} m/s`);
+                `pieces ${s.pieces}, awake ${s.awake}, moving ${s.moving}, gone ${s.gone}, standing ${s.standing}, fastest ${s.maxSpeed?.toFixed(1)} m/s`);
     if (argv.includes('--pieces')) {
-        // (The chunks cut so far: loose, fallen, and in a falling piece of two or more.)
-        const w = m.wreck, n = s.chunks, ci = new Int32Array(n * 8), lb = new Int32Array(n);
-        w.CI.read(ci); w.LB.read(lb);
-        const size = new Map();
-        let loose = 0, fell = 0;
-        for (let c = 0; c < n; c++) {
-            if (ci[8 * c + 7] & 16) loose++; else if (ci[8 * c + 7] & 32) fell++;
-            if (lb[c] >= 0) size.set(lb[c], (size.get(lb[c]) ?? 0) + 1);
-        }
-        const big = [...size.values()].filter((v) => v > 1).sort((a, b) => b - a);
-        // (What flies up: thrown out of something it was pushed into, not fallen.)
-        const x = new Float32Array((w.M + n) * 16);
-        w.X.read(x);
-        let up = 0, upMax = 0, halfMin = 1e9;
+        // (The pieces made so far: there now, loose, by size; and what flies up.)
+        const w = m.wreck, n = s.pieces, pf = new Int32Array(n), x = new Float32Array((w.M + n) * 16);
+        w.PF.read(pf); w.X.read(x);
+        let live = 0, loose = 0, up = 0, upMax = 0;
+        const sizes = [0, 0, 0, 0, 0];     // radius under 1, 2, 4, 8 m, over
         for (let c = 0; c < n; c++) {
             const o = 16 * (w.M + c);
+            if (x[o + 3] < 0) continue;
+            live++;
+            if (pf[c] & 16) loose++;
+            const r = x[o + 15];
+            sizes[r < 1 ? 0 : r < 2 ? 1 : r < 4 ? 2 : r < 8 ? 3 : 4]++;
             if (x[o + 3] < 0.5) continue;
             if (x[o + 9] > 5) up++;
             if (x[o + 9] > upMax && argv.includes('--risers')) {
-                console.log(`    riser chunk ${c}: up ${x[o + 9].toFixed(1)} v (${x[o + 8].toFixed(1)}, ${x[o + 10].toFixed(1)}) radius ${x[o + 15].toFixed(2)} ` +
-                            `spin ${(Math.hypot(x[o + 12], x[o + 13], x[o + 14]) * x[o + 15]).toFixed(1)} m/s at the edge, y ${x[o + 1].toFixed(0)}, bits ${ci[8 * c + 7]}, piece ${lb[c]}`);
+                console.log(`    riser piece ${c}: up ${x[o + 9].toFixed(1)} v (${x[o + 8].toFixed(1)}, ${x[o + 10].toFixed(1)}) radius ${r.toFixed(2)} ` +
+                            `spin ${(Math.hypot(x[o + 12], x[o + 13], x[o + 14]) * r).toFixed(1)} m/s at the edge, y ${x[o + 1].toFixed(0)}, flags ${pf[c]}`);
             }
             upMax = Math.max(upMax, x[o + 9]);
         }
-        console.log(`  pieces: loose ${loose}, fallen ${fell}, pieces of 2+: ${big.length} (${big.slice(0, 8).join(' ')}); ` +
+        console.log(`  pieces: ${live} there, ${loose} loose; radius <1 ${sizes[0]}, <2 ${sizes[1]}, <4 ${sizes[2]}, <8 ${sizes[3]}, more ${sizes[4]}; ` +
                     `${up} rising over 5 m/s, fastest up ${upMax.toFixed(1)} m/s`);
     }
     if (out && h % every === every - 1) screenshot(out.replace('.png', `_${String(h + 1).padStart(2, '0')}.png`));

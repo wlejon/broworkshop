@@ -361,7 +361,7 @@ function tick() {
     updateBalls(dt);
     asteroid?.update(dt);
     if (asteroid?.done) { asteroid.destroy(); asteroid = null; }
-    wreck?.update(dt, st.pos);
+    wreck?.update(dt);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);

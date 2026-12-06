@@ -1,0 +1,466 @@
+// lib/wreck/shape.bk — the wreck's bodies as convex solids: a city's masses as their boxes, and
+// what they break into as the pieces a break cut them into, each its own convex polyhedron.
+//
+// A piece keeps, in a slot of the shape pool (its body's index less the masses' count; slots
+// past the pieces' are each fracture's room to work in):
+//   PV  its corners, xyz each (SV of them at most), in its body's frame about its centre
+//   PP  its faces' planes (SF at most): outward normal, offset (n . x <= d inside)
+//   PL  each face's corners in order about its outward normal, packed four to an int
+//   PFC each face's corner count (low byte) and kind (next byte): 0 to 5 its mass's own faces
+//       (+x, -x, +y, -y the mass's foot, +z, -z: the building's outside), 6 and up torn
+//   PN  counts: corners, faces, triangles
+//   PT  its faces as triangles (a | b << 5 | c << 10 | face << 15), for drawing
+// A mass is its box (its body's half extents) and has no slot: what reads a body's shape reads
+// the box's corners, faces and loops for a mass, and its slot for a piece.
+//
+// A body's frame is its mass's (a piece is turned as its mass was where it was cut from), so a
+// piece's corner in its mass's frame is its rest centre (R) plus the corner.
+
+pub const SV: i32 = 24;       // corners a piece at most
+pub const SF: i32 = 16;       // faces a piece at most
+pub const LV: i32 = 12;       // corners a face at most
+pub const VCUT: i32 = 14;     // corners a piece is cut to at most (fracture.bk's split)
+pub const ST: i32 = 24;       // triangles a piece at most (2 VCUT - 4)
+pub const K_TORN: i32 = 6;    // a face kind from here up: torn through the building
+pub const K_NEW: i32 = 128;   // a face cut in the break being made (128 + its cut): torn, its own cut known
+pub const EPS: f32 = 0.002;      // m: a corner this near a cutting plane is on it
+
+pub fn qmul(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
+}
+pub fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+pub fn qinv_rot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> { return qrot(vec4<f32>(-q.x, -q.y, -q.z, q.w), v); }
+pub fn hashf(a: i32, b: i32) -> f32 {
+    var h = (a * 73856093) ^ (b * 83492791);
+    h = (h ^ (h >> 13)) * 1274126177;
+    h = h ^ (h >> 16);
+    return f32((h >> 8) & 65535) / 65535.0;
+}
+
+// --- a mass's box ------------------------------------------------------------------------------
+// Corner k: bit 0 +x, bit 1 +y, bit 2 +z. Face f's kind is f; its corners in order about its
+// outward normal.
+pub fn box_corner(e: vec3<f32>, k: i32) -> vec3<f32> {
+    return vec3<f32>(select((k & 1) != 0, e.x, -e.x), select((k & 2) != 0, e.y, -e.y), select((k & 4) != 0, e.z, -e.z));
+}
+pub fn box_loop(f: i32, j: i32) -> i32 {
+    // +x 1 3 7 5, -x 0 4 6 2, +y 2 6 7 3, -y 0 1 5 4, +z 4 5 7 6, -z 0 2 3 1
+    let packed = select(f == 0, 0x5731, select(f == 1, 0x2640, select(f == 2, 0x3762, select(f == 3, 0x4510, select(f == 4, 0x6754, 0x1320)))));
+    return (packed >> (4 * j)) & 15;
+}
+pub fn box_plane(e: vec3<f32>, f: i32) -> vec4<f32> {
+    if (f == 0) { return vec4<f32>(1.0, 0.0, 0.0, e.x); }
+    if (f == 1) { return vec4<f32>(-1.0, 0.0, 0.0, e.x); }
+    if (f == 2) { return vec4<f32>(0.0, 1.0, 0.0, e.y); }
+    if (f == 3) { return vec4<f32>(0.0, -1.0, 0.0, e.y); }
+    if (f == 4) { return vec4<f32>(0.0, 0.0, 1.0, e.z); }
+    return vec4<f32>(0.0, 0.0, -1.0, e.z);
+}
+
+// --- a slot's parts -----------------------------------------------------------------------------
+pub fn s_nv(PN: read_store<i32, 1>, s: i32) -> i32 { return PN[4 * s]; }
+pub fn s_nf(PN: read_store<i32, 1>, s: i32) -> i32 { return PN[4 * s + 1]; }
+pub fn s_v(PV: read_store<f32, 1>, s: i32, k: i32) -> vec3<f32> {
+    let o = 3 * (SV * s + k);
+    return vec3<f32>(PV[o], PV[o + 1], PV[o + 2]);
+}
+pub fn s_plane(PP: read_store<f32, 1>, s: i32, f: i32) -> vec4<f32> {
+    let o = 4 * (SF * s + f);
+    return vec4<f32>(PP[o], PP[o + 1], PP[o + 2], PP[o + 3]);
+}
+pub fn s_len(PFC: read_store<i32, 1>, s: i32, f: i32) -> i32 { return PFC[SF * s + f] & 255; }
+pub fn s_kind(PFC: read_store<i32, 1>, s: i32, f: i32) -> i32 { return (PFC[SF * s + f] >> 8) & 255; }
+pub fn s_at(PL: read_store<i32, 1>, s: i32, f: i32, j: i32) -> i32 {
+    let w = PL[3 * (SF * s + f) + j / 4];
+    return (w >> (8 * (j % 4))) & 255;
+}
+
+// --- a body's shape, a mass's box or a piece's slot ------------------------------------------------
+pub fn b_nv(PN: read_store<i32, 1>, m: i32, b: i32) -> i32 { return select(b < m, 8, PN[4 * (b - m)]); }
+pub fn b_nf(PN: read_store<i32, 1>, m: i32, b: i32) -> i32 { return select(b < m, 6, PN[4 * (b - m) + 1]); }
+pub fn b_half(E: read_store<f32, 1>, b: i32) -> vec3<f32> { return vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]); }
+pub fn b_v(PV: read_store<f32, 1>, E: read_store<f32, 1>, m: i32, b: i32, k: i32) -> vec3<f32> {
+    if (b < m) { return box_corner(b_half(E, b), k); }
+    return s_v(PV, b - m, k);
+}
+pub fn b_plane(PP: read_store<f32, 1>, E: read_store<f32, 1>, m: i32, b: i32, f: i32) -> vec4<f32> {
+    if (b < m) { return box_plane(b_half(E, b), f); }
+    return s_plane(PP, b - m, f);
+}
+pub fn b_len(PFC: read_store<i32, 1>, m: i32, b: i32, f: i32) -> i32 { return select(b < m, 4, s_len(PFC, b - m, f)); }
+pub fn b_at(PL: read_store<i32, 1>, m: i32, b: i32, f: i32, j: i32) -> i32 {
+    if (b < m) { return box_loop(f, j); }
+    return s_at(PL, b - m, f, j);
+}
+// How far p (the body's frame) is out of its solid along its least-crossed face (less than 0:
+// in it), and that face's normal.
+pub fn b_sd(PP: read_store<f32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, b: i32, p: vec3<f32>) -> vec4<f32> {
+    var best = vec4<f32>(0.0, 1.0, 0.0, -1.0e9);
+    let nf = b_nf(PN, m, b);
+    for (var f = 0; f < nf; f += 1) {
+        let pl = b_plane(PP, E, m, b, f);
+        let s = dot(pl.xyz, p) - pl.w;
+        if (s > best.w) { best = vec4<f32>(pl.xyz, s); }
+    }
+    return vec4<f32>(best.xyz, best.w);
+}
+// Its farthest along u (its support).
+pub fn b_support(PV: read_store<f32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, b: i32, u: vec3<f32>) -> f32 {
+    var best = -1.0e9;
+    let nv = b_nv(PN, m, b);
+    for (var k = 0; k < nv; k += 1) { best = max(best, dot(b_v(PV, E, m, b, k), u)); }
+    return best;
+}
+
+// --- writing a slot --------------------------------------------------------------------------------
+pub fn w_v(PV: rw_store<f32, 1>, s: i32, k: i32, p: vec3<f32>) {
+    let o = 3 * (SV * s + k);
+    PV[o] = p.x; PV[o + 1] = p.y; PV[o + 2] = p.z;
+}
+pub fn w_plane(PP: rw_store<f32, 1>, s: i32, f: i32, pl: vec4<f32>) {
+    let o = 4 * (SF * s + f);
+    PP[o] = pl.x; PP[o + 1] = pl.y; PP[o + 2] = pl.z; PP[o + 3] = pl.w;
+}
+pub fn w_face(PFC: rw_store<i32, 1>, s: i32, f: i32, len: i32, kind: i32) { PFC[SF * s + f] = len | (kind << 8); }
+pub fn w_at(PL: rw_store<i32, 1>, s: i32, f: i32, j: i32, v: i32) {
+    let o = 3 * (SF * s + f) + j / 4;
+    let sh = 8 * (j % 4);
+    PL[o] = (PL[o] & ~(255 << sh)) | (v << sh);
+}
+
+// A mass's box into slot s, about its centre.
+pub fn box_to_slot(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+                   s: i32, e: vec3<f32>) {
+    for (var k = 0; k < 8; k += 1) { w_v(PV, s, k, box_corner(e, k)); }
+    for (var f = 0; f < 6; f += 1) {
+        w_plane(PP, s, f, box_plane(e, f));
+        w_face(PFC, s, f, 4, f);
+        for (var j = 0; j < 4; j += 1) { w_at(PL, s, f, j, box_loop(f, j)); }
+    }
+    PN[4 * s] = 8; PN[4 * s + 1] = 6; PN[4 * s + 2] = 0;
+}
+// Slot a into slot b, its corners moved by `shift`.
+pub fn copy_slot(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+                 a: i32, b: i32) {
+    let nv = PN[4 * a];
+    let nf = PN[4 * a + 1];
+    for (var k = 0; k < 3 * nv; k += 1) { PV[3 * SV * b + k] = PV[3 * SV * a + k]; }
+    for (var k = 0; k < 4 * nf; k += 1) { PP[4 * SF * b + k] = PP[4 * SF * a + k]; }
+    for (var k = 0; k < 3 * nf; k += 1) { PL[3 * SF * b + k] = PL[3 * SF * a + k]; }
+    for (var f = 0; f < nf; f += 1) { PFC[SF * b + f] = PFC[SF * a + f]; }
+    PN[4 * b] = nv; PN[4 * b + 1] = nf; PN[4 * b + 2] = PN[4 * a + 2];
+}
+
+// --- cutting -----------------------------------------------------------------------------------
+// Slot src cut by the plane n . x = d, what is under it (n . x <= d) written to slot dst (which
+// may be src), the cut's face (outward n) of kind `kind`. 0: nothing of it is under the plane;
+// 1: all of it is (dst not written); 2: cut; -1: what it would make has too many corners or
+// faces (dst not written).
+pub fn clip_half(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+                 src: i32, dst: i32, n: vec3<f32>, d: f32, kind: i32) -> i32 {
+    let nv = PN[4 * src];
+    let nf = PN[4 * src + 1];
+    // Each corner in (-1), on (0) or out (1).
+    var side: array<i32, 24>;
+    var dist: array<f32, 24>;
+    var nin = 0;
+    var nout = 0;
+    for (var k = 0; k < nv; k += 1) {
+        let s = dot(n, s_v(PV, src, k)) - d;
+        dist[k] = s;
+        side[k] = select(s < -EPS, -1, select(s > EPS, 1, 0));
+        if (side[k] < 0) { nin += 1; }
+        if (side[k] > 0) { nout += 1; }
+    }
+    if (nout == 0) { return 1; }
+    if (nin == 0) { return 0; }
+    // The corners kept, then those made where an edge crosses (one an edge, found by its ends).
+    var ov: array<f32, 72>;
+    var remap: array<i32, 24>;
+    var onc: array<i32, 24>;      // 1: the new corner is on the cut
+    var onv = 0;
+    for (var k = 0; k < nv; k += 1) {
+        remap[k] = -1;
+        if (side[k] <= 0) {
+            let p = s_v(PV, src, k);
+            ov[3 * onv] = p.x; ov[3 * onv + 1] = p.y; ov[3 * onv + 2] = p.z;
+            onc[onv] = select(side[k] == 0, 1, 0);
+            remap[k] = onv;
+            onv += 1;
+        }
+    }
+    var ea: array<i32, 24>;
+    var eb: array<i32, 24>;
+    var ex: array<i32, 24>;
+    var ne = 0;
+    // The faces kept, cut down.
+    var floop: array<i32, 192>;
+    var flen: array<i32, 16>;
+    var fsrc: array<i32, 16>;
+    var nfo = 0;
+    var bad = false;
+    for (var f = 0; f < nf; f += 1) {
+        let len = s_len(PFC, src, f);
+        var ol = 0;
+        for (var j = 0; j < len; j += 1) {
+            let a = s_at(PL, src, f, j);
+            let b = s_at(PL, src, f, (j + 1) % len);
+            if (side[a] <= 0) {
+                if (ol < LV) { floop[LV * nfo + ol] = remap[a]; }
+                ol += 1;
+            }
+            if ((side[a] < 0 && side[b] > 0) || (side[a] > 0 && side[b] < 0)) {
+                let lo = min(a, b);
+                let hi = max(a, b);
+                var x = -1;
+                for (var q = 0; q < ne; q += 1) {
+                    if (ea[q] == lo && eb[q] == hi) { x = ex[q]; }
+                }
+                if (x < 0) {
+                    if (onv >= SV || ne >= 24) { bad = true; } else {
+                        let t = dist[a] / (dist[a] - dist[b]);
+                        let p = mix(s_v(PV, src, a), s_v(PV, src, b), t);
+                        ov[3 * onv] = p.x; ov[3 * onv + 1] = p.y; ov[3 * onv + 2] = p.z;
+                        onc[onv] = 1;
+                        x = onv;
+                        onv += 1;
+                        ea[ne] = lo; eb[ne] = hi; ex[ne] = x;
+                        ne += 1;
+                    }
+                }
+                if (ol < LV) { floop[LV * nfo + ol] = x; }
+                ol += 1;
+            }
+        }
+        if (ol > LV) { bad = true; }
+        if (ol >= 3 && nfo < SF) {
+            flen[nfo] = ol;
+            fsrc[nfo] = f;
+            nfo += 1;
+        } else if (ol >= 3) { bad = true; }
+    }
+    if (bad || nfo >= SF) { return -1; }
+    // The cut's face: its corners in order about n.
+    var cap: array<i32, 24>;
+    var nc = 0;
+    var cc = vec3<f32>(0.0);
+    for (var k = 0; k < onv; k += 1) {
+        if (onc[k] == 1) {
+            cap[nc] = k;
+            nc += 1;
+            cc += vec3<f32>(ov[3 * k], ov[3 * k + 1], ov[3 * k + 2]);
+        }
+    }
+    if (nc > LV) { return -1; }
+    if (nc >= 3) {
+        cc = cc / f32(nc);
+        var t1 = cross(n, vec3<f32>(0.0, 1.0, 0.0));
+        if (dot(t1, t1) < 0.01) { t1 = cross(n, vec3<f32>(1.0, 0.0, 0.0)); }
+        t1 = normalize(t1);
+        let t2 = cross(n, t1);
+        var ang: array<f32, 24>;
+        for (var q = 0; q < nc; q += 1) {
+            let k = cap[q];
+            let r = vec3<f32>(ov[3 * k], ov[3 * k + 1], ov[3 * k + 2]) - cc;
+            ang[q] = atan2(dot(r, t2), dot(r, t1));
+        }
+        for (var q = 1; q < nc; q += 1) {
+            let a = ang[q];
+            let k = cap[q];
+            var r = q - 1;
+            while (r >= 0 && ang[r] > a) {
+                ang[r + 1] = ang[r];
+                cap[r + 1] = cap[r];
+                r -= 1;
+            }
+            ang[r + 1] = a;
+            cap[r + 1] = k;
+        }
+        for (var q = 0; q < nc; q += 1) { floop[LV * nfo + q] = cap[q]; }
+        flen[nfo] = nc;
+        fsrc[nfo] = -1;
+        nfo += 1;
+    }
+    // Written (faces in their order, each read before it can be written over).
+    for (var f = 0; f < nfo; f += 1) {
+        let sf = fsrc[f];
+        var pl = vec4<f32>(n, d);
+        var kd = kind;
+        if (sf >= 0) {
+            pl = s_plane(PP, src, sf);
+            kd = s_kind(PFC, src, sf);
+        }
+        w_plane(PP, dst, f, pl);
+        w_face(PFC, dst, f, flen[f], kd);
+        for (var j = 0; j < flen[f]; j += 1) { w_at(PL, dst, f, j, floop[LV * f + j]); }
+    }
+    for (var k = 0; k < onv; k += 1) { w_v(PV, dst, k, vec3<f32>(ov[3 * k], ov[3 * k + 1], ov[3 * k + 2])); }
+    PN[4 * dst] = onv;
+    PN[4 * dst + 1] = nfo;
+    PN[4 * dst + 2] = 0;
+    return 2;
+}
+
+// --- what a piece is ---------------------------------------------------------------------------
+pub struct Solid {
+    c: vec3<f32>,       // its centre
+    vol: f32,
+    ii: vec3<f32>,      // its inertia about its centre on its frame's axes, at unit density
+    rad: f32,           // its farthest corner from its centre
+    ext: vec3<f32>,     // its bounds' half extents about its centre
+    ground: f32,        // its area on its mass's foot
+}
+// Slot s's volume, centre and inertia (each face fanned into tetrahedra from a point in it).
+pub fn solid_of(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>, s: i32) -> Solid {
+    let nv = PN[4 * s];
+    let nf = PN[4 * s + 1];
+    var r0 = vec3<f32>(0.0);
+    for (var k = 0; k < nv; k += 1) { r0 += s_v(PV, s, k); }
+    r0 = r0 / f32(max(nv, 1));
+    var vol = 0.0;
+    var mc = vec3<f32>(0.0);
+    var cd = vec3<f32>(0.0);    // second moments: xx, yy, zz
+    var ground = 0.0;
+    for (var f = 0; f < nf; f += 1) {
+        let len = s_len(PFC, s, f);
+        let a = s_v(PV, s, s_at(PL, s, f, 0)) - r0;
+        var farea = vec3<f32>(0.0);
+        for (var j = 1; j + 1 < len; j += 1) {
+            let b = s_v(PV, s, s_at(PL, s, f, j)) - r0;
+            let c = s_v(PV, s, s_at(PL, s, f, j + 1)) - r0;
+            let v6 = dot(a, cross(b, c));
+            let v = v6 / 6.0;
+            vol += v;
+            mc += v * (a + b + c) * 0.25;
+            let sm = a + b + c;
+            cd += v / 20.0 * (a * a + b * b + c * c + sm * sm);
+            farea += cross(b - a, c - a);
+        }
+        if (s_kind(PFC, s, f) == 3) { ground += 0.5 * length(farea); }
+    }
+    var out: Solid;
+    let g = mc / max(vol, 1.0e-9);
+    out.c = r0 + g;
+    out.vol = vol;
+    let cc = cd - vol * g * g;
+    out.ii = vec3<f32>(cc.y + cc.z, cc.x + cc.z, cc.x + cc.y);
+    var ext = vec3<f32>(0.0);
+    var rad = 0.0;
+    for (var k = 0; k < nv; k += 1) {
+        let p = s_v(PV, s, k) - out.c;
+        ext = max(ext, abs(p));
+        rad = max(rad, length(p));
+    }
+    out.ext = ext;
+    out.rad = rad;
+    out.ground = ground;
+    return out;
+}
+// Slot s moved by -c (about its centre), its faces made triangles for drawing.
+pub fn settle(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+              PT: rw_store<i32, 1>, s: i32, c: vec3<f32>) {
+    let nv = PN[4 * s];
+    let nf = PN[4 * s + 1];
+    for (var k = 0; k < nv; k += 1) { w_v(PV, s, k, s_v(PV, s, k) - c); }
+    var nt = 0;
+    for (var f = 0; f < nf; f += 1) {
+        let pl = s_plane(PP, s, f);
+        w_plane(PP, s, f, vec4<f32>(pl.xyz, pl.w - dot(pl.xyz, c)));
+        // (A face made in this break torn from here on.)
+        let kd = s_kind(PFC, s, f);
+        if (kd >= K_NEW) { w_face(PFC, s, f, s_len(PFC, s, f), K_TORN); }
+        let len = s_len(PFC, s, f);
+        let a = s_at(PL, s, f, 0);
+        for (var j = 1; j + 1 < len; j += 1) {
+            if (nt < ST) {
+                PT[ST * s + nt] = a | (s_at(PL, s, f, j) << 5) | (s_at(PL, s, f, j + 1) << 10) | (f << 15);
+                nt += 1;
+            }
+        }
+    }
+    PN[4 * s + 2] = nt;
+}
+
+// The area two faces lying on one plane share: slot a's face fa and slot b's face fb (the
+// other way about), both in one frame.
+pub fn shared_area(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
+                   a: i32, fa: i32, b: i32, fb: i32) -> f32 {
+    let pa = s_plane(PP, a, fa);
+    let n = pa.xyz;
+    var t1 = cross(n, vec3<f32>(0.0, 1.0, 0.0));
+    if (dot(t1, t1) < 0.01) { t1 = cross(n, vec3<f32>(1.0, 0.0, 0.0)); }
+    t1 = normalize(t1);
+    let t2 = cross(n, t1);
+    // a's face, in the plane (in order about n), clipped by each of b's edges (b's order is
+    // about -n: taken backward it is about n).
+    var px: array<f32, 32>;
+    var py: array<f32, 32>;
+    var np = s_len(PFC, a, fa);
+    for (var j = 0; j < np; j += 1) {
+        let p = s_v(PV, a, s_at(PL, a, fa, j));
+        px[j] = dot(p, t1); py[j] = dot(p, t2);
+    }
+    let lb = s_len(PFC, b, fb);
+    var qx: array<f32, 32>;
+    var qy: array<f32, 32>;
+    for (var e = 0; e < lb; e += 1) {
+        if (np < 3) { break; }
+        // Edge from corner lb-1-e to lb-2-e (backward), the kept side on its left.
+        let i0 = s_at(PL, b, fb, (lb - e) % lb);
+        let i1 = s_at(PL, b, fb, (2 * lb - e - 1) % lb);
+        let p0 = s_v(PV, b, i0);
+        let p1 = s_v(PV, b, i1);
+        let ax = dot(p0, t1);
+        let ay = dot(p0, t2);
+        let dx = dot(p1, t1) - ax;
+        let dy = dot(p1, t2) - ay;
+        var nq = 0;
+        for (var j = 0; j < np; j += 1) {
+            let k = (j + 1) % np;
+            let sj = dx * (py[j] - ay) - dy * (px[j] - ax);
+            let sk = dx * (py[k] - ay) - dy * (px[k] - ax);
+            if (sj >= 0.0 && nq < 32) { qx[nq] = px[j]; qy[nq] = py[j]; nq += 1; }
+            if ((sj >= 0.0) != (sk >= 0.0) && nq < 32) {
+                let t = sj / (sj - sk);
+                qx[nq] = mix(px[j], px[k], t); qy[nq] = mix(py[j], py[k], t);
+                nq += 1;
+            }
+        }
+        for (var j = 0; j < nq; j += 1) { px[j] = qx[j]; py[j] = qy[j]; }
+        np = nq;
+    }
+    var area = 0.0;
+    for (var j = 0; j < np; j += 1) {
+        let k = (j + 1) % np;
+        area += px[j] * py[k] - px[k] * py[j];
+    }
+    return abs(0.5 * area);
+}
+
+// --- asking for a break ------------------------------------------------------------------------
+// Body b to be broken at p (its frame), struck going `dir` (its frame), the world's up in its
+// frame `up`, the break reaching about `reach` m; mode 0 struck (what it struck with thrown on
+// at `speed`), 1 crushed (it struck), 2 blasted, 3 shaken. A record of FQS floats in the list
+// FQ (FQN[0] of them, `cap` at most): b, p, dir, up, reach, mode, speed. One ask a body at a
+// time (FRQ), until the break is made.
+pub const FQS: i32 = 16;
+pub const M_STRIKE: i32 = 0;
+pub const M_CRUSH: i32 = 1;
+pub const M_BLAST: i32 = 2;
+pub const M_SHAKE: i32 = 3;
+pub fn ask(FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32,
+           b: i32, p: vec3<f32>, dir: vec3<f32>, up: vec3<f32>, reach: f32, mode: i32, speed: f32) {
+    if (FRQ.atomic_add(b, 1) == 0) {
+        let k = FQN.atomic_add(0, 1);
+        if (k < cap) {
+            let o = FQS * k;
+            FQ[o] = f32(b);
+            FQ[o + 1] = p.x; FQ[o + 2] = p.y; FQ[o + 3] = p.z;
+            FQ[o + 4] = dir.x; FQ[o + 5] = dir.y; FQ[o + 6] = dir.z;
+            FQ[o + 7] = up.x; FQ[o + 8] = up.y; FQ[o + 9] = up.z;
+            FQ[o + 10] = reach; FQ[o + 11] = f32(mode); FQ[o + 12] = speed;
+        } else {
+            FRQ[b] = 0;
+        }
+    }
+}

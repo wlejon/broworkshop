@@ -1,21 +1,23 @@
-// lib/wreck/solver.bk — rigid boxes on the GPU (solver.js): a city's masses, or the chunks they
-// are cut into, as bodies that stand asleep until something wakes them, then fall, tumble,
-// strike each other and the ground, and sleep again where they come to rest.
+// lib/wreck/solver.bk — rigid convex solids on the GPU (solver.js): a city's masses as their
+// boxes, and the pieces they break into where they are struck (fracture.bk, shape.bk), as bodies
+// that stand asleep until something wakes them, then fall, tumble, strike each other and the
+// ground, and sleep again where they come to rest.
 //
 // A step: the broadphase (a grid over x-z, each body in every cell its bounds cross, as the
 // city's bodies run from a 10 m shed to a 400 m tower), each awake body's neighbours, their
-// contacts once (box corners against the other's box, edges across edges, each kept as a
-// plane of the other's frame), then substeps: each awake body pushed out of its contacts and
+// contacts once (each one's corners against the other's faces, edges across edges, each kept as
+// a plane of the other's frame), then substeps: each awake body pushed out of its contacts and
 // the ground (Gauss-Seidel within the body, Jacobi across them: each contact pushes both bodies,
 // equal and opposite), integrated (its velocity the predicted one plus the corrections over the
 // substep, never the pose's move over it, which a float loses), and predicted on.
 //
-// Body i, 16 floats in X: position (3), state (0 asleep, 1 awake, -1 gone), turn (quaternion),
-// velocity (3), inverse mass, spin (3), bounding radius. 8 in E: half extents (3), seconds it
-// has been still, inverse inertia per unit inverse mass (3), the mass it is drawn from.
-// 8 in X0: the pose at the substep's start.
+// Body i, 16 floats in X: position (3, its centre), state (0 asleep, 1 awake, -1 gone), turn
+// (quaternion), velocity (3), inverse mass, spin (3), bounding radius. 8 in E: its bounds' half
+// extents about its centre (a mass's its box), seconds it has been still, inverse inertia per
+// unit inverse mass (3), the mass it is drawn from. 8 in X0: the pose at the substep's start.
 
 import crater;
+import shape;
 
 const GRAV: f32 = 9.81;
 const MU: f32 = 0.6;
@@ -23,14 +25,17 @@ const PUSH: f32 = 2.0;        // m/s at which what is already into something is 
 const TURN_CAP: f32 = 0.1;    // a correction's turn kept within it (qstep is small-angle)
 const MAXN: i32 = 24;         // neighbours a body keeps a step
 const MAXC: i32 = 64;         // contacts a body keeps a step
-const DS: i32 = 13;           // floats a body's corrections: the move, count, turned pose, the push part of the move, of the turn, the blow
+// Floats a body's corrections: the move (3), count, turned pose (4), the push part of the move
+// (3), of the turn, the blow, where it was struck (3, its frame, weighted) and the weights, the
+// way it was pushed (3, its frame).
+const DS: i32 = 20;
 const CTS: i32 = 10;        // floats a contact: other, role, the point (A's frame), B's normal, B's offset, relax
 const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
 const STEP: f32 = 0.008333;
 const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
 const WAKE_V: f32 = 1.0;      // m/s a body strikes a sleeping one at to wake it
-const STRIKE_V: f32 = 8.0;    // m/s it strikes a chunk still bonded in its building at to knock it loose
+const STRIKE_V: f32 = 8.0;    // m/s it strikes what stands at to break it there
 const VMAX: f32 = 150.0;      // m/s no body goes faster than (nor its edge turns)
 const VTOUCH: f32 = 60.0;     // m/s no body touching something goes faster than
 const GAIN: f32 = 12.0;       // m/s a step's contacts make a body go faster by, at most
@@ -54,17 +59,6 @@ fn cap_turn(w: vec3<f32>) -> vec3<f32> {
     if (l > TURN_CAP) { return w * (TURN_CAP / l); }
     return w;
 }
-fn unit(k: i32) -> vec3<f32> {
-    if (k == 0) { return vec3<f32>(1.0, 0.0, 0.0); }
-    if (k == 1) { return vec3<f32>(0.0, 1.0, 0.0); }
-    return vec3<f32>(0.0, 0.0, 1.0);
-}
-fn comp(v: vec3<f32>, k: i32) -> f32 {
-    if (k == 0) { return v.x; }
-    if (k == 1) { return v.y; }
-    return v.z;
-}
-fn reach_of(e: vec3<f32>, u: vec3<f32>) -> f32 { return dot(e, abs(u)); }
 fn hash2(x: i32, z: i32, mask: i32) -> i32 { return ((x * 73856093) ^ (z * 19349663)) & mask; }
 
 fn pos_of(X: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(X[16 * i], X[16 * i + 1], X[16 * i + 2]); }
@@ -146,41 +140,51 @@ fn k_fill(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, ST: read_st
 }
 
 // Each awake body's neighbours: the bodies in its cells whose grown bounds meet its own, each
-// pair taken in the one cell that holds the low corner of where they meet.
+// pair taken in the one cell that holds the low corner of where they meet. NT threads a body,
+// each its share of the cells (a falling tower's top crosses hundreds), the count (NN, cleared
+// first by k_near_reset) kept between them.
+const NT: i32 = 8;
+@kernel @grid(1)
+fn k_near_reset(g: grid<1>, NN: write_store<i32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>) {
+    if (g.x() >= AC[0]) { return; }
+    NN[AW[g.x()]] = 0;
+}
 @kernel @grid(1)
 fn k_near(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, C: read_store<i32, 1>, ST: read_store<i32, 1>,
-          SL: read_store<i32, 1>, NB: write_store<i32, 1>, NN: write_store<i32, 1>, OV: rw_store<i32, 1>,
+          SL: read_store<i32, 1>, NB: write_store<i32, 1>, NN: rw_store<i32, 1>, OV: rw_store<i32, 1>,
           AW: read_store<i32, 1>, AC: read_store<i32, 1>, cell: f32, mask: i32, cap: i32) {
-    if (g.x() >= AC[0]) { return; }
-    let i = AW[g.x()];
-    if (X[16 * i + 3] < 0.5) { NN[i] = 0; return; }
+    let a = g.x() / NT;
+    let t = g.x() % NT;
+    if (a >= AC[0]) { return; }
+    let i = AW[a];
+    if (X[16 * i + 3] < 0.5) { return; }
     let lo = bb_lo(BB, i);
     let hi = bb_hi(BB, i);
     let c0 = vec3<i32>(i32(floor(lo.x / cell)), i32(floor(lo.y / cell)), i32(floor(lo.z / cell)));
     let c1 = min(vec3<i32>(i32(floor(hi.x / cell)), i32(floor(hi.y / cell)), i32(floor(hi.z / cell))), c0 + vec3<i32>(SPAN));
-    var m = 0;
-    for (var cz = c0.z; cz <= c1.z; cz += 1) {
-        for (var cy = c0.y; cy <= c1.y; cy += 1) {
-            for (var cx = c0.x; cx <= c1.x; cx += 1) {
-                let h = hash3(cx, cy, cz, mask);
-                let cnt = C[h];
-                let st = ST[h];
-                for (var k = 0; k < cnt; k += 1) {
-                    if (st + k >= cap) { break; }
-                    let j = SL[st + k];
-                    if (j == i) { continue; }
-                    let loj = bb_lo(BB, j);
-                    let hij = bb_hi(BB, j);
-                    if (hij.x < lo.x || loj.x > hi.x || hij.y < lo.y || loj.y > hi.y || hij.z < lo.z || loj.z > hi.z) { continue; }
-                    // (The cell of the low corner of where the two meet: the pair counted there alone.)
-                    let mc = max(lo, loj);
-                    if (i32(floor(mc.x / cell)) != cx || i32(floor(mc.y / cell)) != cy || i32(floor(mc.z / cell)) != cz) { continue; }
-                    if (m < MAXN) { NB[MAXN * i + m] = j; m += 1; } else { OV.atomic_add(0, 1); }
-                }
-            }
+    let span = c1 - c0 + vec3<i32>(1);
+    let cells = span.x * span.y * span.z;
+    for (var n = t; n < cells; n += NT) {
+        let cx = c0.x + n % span.x;
+        let cy = c0.y + (n / span.x) % span.y;
+        let cz = c0.z + n / (span.x * span.y);
+        let h = hash3(cx, cy, cz, mask);
+        let cnt = C[h];
+        let st = ST[h];
+        for (var k = 0; k < cnt; k += 1) {
+            if (st + k >= cap) { break; }
+            let j = SL[st + k];
+            if (j == i) { continue; }
+            let loj = bb_lo(BB, j);
+            let hij = bb_hi(BB, j);
+            if (hij.x < lo.x || loj.x > hi.x || hij.y < lo.y || loj.y > hi.y || hij.z < lo.z || loj.z > hi.z) { continue; }
+            // (The cell of the low corner of where the two meet: the pair counted there alone.)
+            let mc = max(lo, loj);
+            if (i32(floor(mc.x / cell)) != cx || i32(floor(mc.y / cell)) != cy || i32(floor(mc.z / cell)) != cz) { continue; }
+            let s = NN.atomic_add(i, 1);
+            if (s < MAXN) { NB[MAXN * i + s] = j; } else { OV.atomic_add(0, 1); }
         }
     }
-    NN[i] = m;
 }
 
 // --- contacts, once a step ------------------------------------------------------------------
@@ -203,26 +207,18 @@ fn emit(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: 
     CT[c + 5] = nl.x; CT[c + 6] = nl.y; CT[c + 7] = nl.z; CT[c + 8] = pl; CT[c + 9] = relax;
 }
 
-// A box's distance (half extents e, about the origin) at p, and the normal of what is nearest.
-fn box_dn(p: vec3<f32>, e: vec3<f32>) -> vec4<f32> {
-    let qd = abs(p) - e;
-    let out = max(qd, vec3<f32>(0.0));
-    let lo = length(out);
-    if (lo > 1e-7) { return vec4<f32>(sign(p) * out / lo, lo); }
-    if (qd.x >= qd.y && qd.x >= qd.z) { return vec4<f32>(sign(p.x), 0.0, 0.0, qd.x); }
-    if (qd.y >= qd.z) { return vec4<f32>(0.0, sign(p.y), 0.0, qd.y); }
-    return vec4<f32>(0.0, 0.0, sign(p.z), qd.z);
-}
-
-// A's corners against B's box, each within `spec` of it kept as B's face plane.
-fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: i32, b: i32,
-           xa: vec3<f32>, qa: vec4<f32>, ea: vec3<f32>, xb: vec3<f32>, qb: vec4<f32>, eb: vec3<f32>, spec: f32) -> i32 {
+// The shapes: corners (PV), face planes (PP), face loops (PL), face counts and kinds (PFC),
+// counts (PN), for a piece; a mass's box from its half extents (shape.bk).
+// A's corners against B's faces, each within `spec` of B kept as its least-crossed face's plane.
+fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV: read_store<f32, 1>, PP: read_store<f32, 1>,
+           PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, a: i32, b: i32,
+           xa: vec3<f32>, qa: vec4<f32>, xb: vec3<f32>, qb: vec4<f32>, spec: f32) -> i32 {
     var cnt = 0;
-    for (var k = 0; k < 8; k += 1) {
-        let sg = vec3<f32>(select((k & 1) == 0, -1.0, 1.0), select((k & 2) == 0, -1.0, 1.0), select((k & 4) == 0, -1.0, 1.0));
-        let lp = sg * ea;
+    let nv = shape::b_nv(PN, m, a);
+    for (var k = 0; k < nv; k += 1) {
+        let lp = shape::b_v(PV, E, m, a, k);
         let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
-        let dn = box_dn(lb, eb);
+        let dn = shape::b_sd(PP, PN, E, m, b, lb);
         if (dn.w > spec) { continue; }
         emit(CT, CC, OV, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
         cnt += 1;
@@ -230,65 +226,99 @@ fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, 
     return cnt;
 }
 
+// Whether the segment p0-p1's bounds meet the box lo-hi.
+fn crosses(p0: vec3<f32>, p1: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>) -> bool {
+    let a = min(p0, p1);
+    let b = max(p0, p1);
+    return b.x >= lo.x && b.y >= lo.y && b.z >= lo.z && a.x <= hi.x && a.y <= hi.y && a.z <= hi.z;
+}
 // The edges of A across those of B: where the nearest points of two edges lie on both and
 // each is within `spec` of the other box, and both edges are their boxes' outermost along the
 // normal across them, a contact on that plane.
-fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: i32, b: i32,
-         xa: vec3<f32>, qa0: vec4<f32>, ea: vec3<f32>, xb: vec3<f32>, qb: vec4<f32>, eb: vec3<f32>, spec: f32, relax: f32) {
+fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV: read_store<f32, 1>, PP: read_store<f32, 1>,
+         PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, a: i32, b: i32,
+         xa: vec3<f32>, qa0: vec4<f32>, xb: vec3<f32>, qb: vec4<f32>, spec: f32, relax: f32) {
     let qa = qmul(qconj(qb), qa0);           // A's turn in B's frame
     let ca = qinv_rot(qb, xa - xb);          // A's centre in B's frame
-    // (B's edges nowhere near A's box are passed over: a bit each.)
-    var near_b = 0;
-    for (var ib = 0; ib < 12; ib += 1) {
-        let m = ib / 4;
-        let tx = select((ib & 1) == 0, -1.0, 1.0);
-        let ty = select((ib & 2) == 0, -1.0, 1.0);
-        var pb = vec3<f32>(0.0, tx * eb.y, ty * eb.z);
-        if (m == 1) { pb = vec3<f32>(tx * eb.x, 0.0, ty * eb.z); }
-        if (m == 2) { pb = vec3<f32>(tx * eb.x, ty * eb.y, 0.0); }
-        if (box_dn(qinv_rot(qa, pb - ca), ea).w <= comp(eb, m) + spec) { near_b = near_b | (1 << ib); }
+    // (Where their bounds overlap, in B's frame: an edge not crossing it is passed over.)
+    let ra = bound_of(qa, half_of(E, a));
+    let eb = half_of(E, b);
+    let olo = max(ca - ra, -eb) - vec3<f32>(spec);
+    let ohi = min(ca + ra, eb) + vec3<f32>(spec);
+    if (olo.x > ohi.x || olo.y > ohi.y || olo.z > ohi.z) { return; }
+    // (B's edges near A, in B's frame: each face's edges taken once, from its lower corner.)
+    var bpx: array<f32, 32>;
+    var bpy: array<f32, 32>;
+    var bpz: array<f32, 32>;
+    var bux: array<f32, 32>;
+    var buy: array<f32, 32>;
+    var buz: array<f32, 32>;
+    var bh: array<f32, 32>;
+    var nbe = 0;
+    let nfb = shape::b_nf(PN, m, b);
+    for (var f = 0; f < nfb; f += 1) {
+        let len = shape::b_len(PFC, m, b, f);
+        for (var j = 0; j < len; j += 1) {
+            let i0 = shape::b_at(PL, m, b, f, j);
+            let i1 = shape::b_at(PL, m, b, f, (j + 1) % len);
+            if (i0 > i1 || nbe >= 32) { continue; }
+            let p0 = shape::b_v(PV, E, m, b, i0);
+            let p1 = shape::b_v(PV, E, m, b, i1);
+            if (!crosses(p0, p1, olo, ohi)) { continue; }
+            let hl = 0.5 * length(p1 - p0);
+            if (hl < 1.0e-4) { continue; }
+            let pc = 0.5 * (p0 + p1);
+            if (shape::b_sd(PP, PN, E, m, a, qinv_rot(qa, pc - ca)).w > hl + spec) { continue; }
+            let u = (p1 - p0) / (2.0 * hl);
+            bpx[nbe] = pc.x; bpy[nbe] = pc.y; bpz[nbe] = pc.z;
+            bux[nbe] = u.x; buy[nbe] = u.y; buz[nbe] = u.z;
+            bh[nbe] = hl;
+            nbe += 1;
+        }
     }
-    if (near_b == 0) { return; }
-    for (var ia = 0; ia < 12; ia += 1) {
-        let k = ia / 4;
-        let sx = select((ia & 1) == 0, -1.0, 1.0);
-        let sy = select((ia & 2) == 0, -1.0, 1.0);
-        var off = vec3<f32>(0.0, sx * ea.y, sy * ea.z);
-        if (k == 1) { off = vec3<f32>(sx * ea.x, 0.0, sy * ea.z); }
-        if (k == 2) { off = vec3<f32>(sx * ea.x, sy * ea.y, 0.0); }
-        let ha = comp(ea, k);
-        let pa = ca + qrot(qa, off);
-        let ua = qrot(qa, unit(k));
-        if (box_dn(pa, eb).w > ha + spec) { continue; }
-        for (var ib = 0; ib < 12; ib += 1) {
-            if ((near_b & (1 << ib)) == 0) { continue; }
-            let m = ib / 4;
-            let tx = select((ib & 1) == 0, -1.0, 1.0);
-            let ty = select((ib & 2) == 0, -1.0, 1.0);
-            var pb = vec3<f32>(0.0, tx * eb.y, ty * eb.z);
-            if (m == 1) { pb = vec3<f32>(tx * eb.x, 0.0, ty * eb.z); }
-            if (m == 2) { pb = vec3<f32>(tx * eb.x, ty * eb.y, 0.0); }
-            let hb = comp(eb, m);
-            let ub = unit(m);
-            let l0 = cross(ua, ub);
-            let ll = length(l0);
-            if (ll < 0.05) { continue; }
-            let w0 = pa - pb;
-            let bd = dot(ua, ub);
-            let den = 1.0 - bd * bd;
-            let sa = (bd * dot(ub, w0) - dot(ua, w0)) / den;
-            let sb = dot(ub, w0) + bd * sa;
-            if (abs(sa) > ha || abs(sb) > hb) { continue; }
-            let onA = pa + ua * sa;
-            let onB = pb + ub * sb;
-            if (box_dn(onA, eb).w > spec) { continue; }
-            if (box_dn(qinv_rot(qa, onB - ca), ea).w > spec) { continue; }
-            var nl = l0 / ll;
-            if (dot(nl, ca) < 0.0) { nl = -nl; }
-            let tol = 1e-3 + 0.01 * min(ha, hb);
-            if (dot(qrot(qa, off), -nl) < reach_of(ea, qinv_rot(qa, nl)) - tol) { continue; }
-            if (dot(pb, nl) < reach_of(eb, nl) - tol) { continue; }
-            emit(CT, CC, OV, a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
+    if (nbe == 0) { return; }
+    let nfa = shape::b_nf(PN, m, a);
+    for (var f = 0; f < nfa; f += 1) {
+        let len = shape::b_len(PFC, m, a, f);
+        for (var j = 0; j < len; j += 1) {
+            let i0 = shape::b_at(PL, m, a, f, j);
+            let i1 = shape::b_at(PL, m, a, f, (j + 1) % len);
+            if (i0 > i1) { continue; }
+            let l0a = shape::b_v(PV, E, m, a, i0);
+            let l1a = shape::b_v(PV, E, m, a, i1);
+            if (!crosses(ca + qrot(qa, l0a), ca + qrot(qa, l1a), olo, ohi)) { continue; }
+            let ha = 0.5 * length(l1a - l0a);
+            if (ha < 1.0e-4) { continue; }
+            let pa = ca + qrot(qa, 0.5 * (l0a + l1a));
+            let ua = qrot(qa, (l1a - l0a) / (2.0 * ha));
+            if (shape::b_sd(PP, PN, E, m, b, pa).w > ha + spec) { continue; }
+            for (var k = 0; k < nbe; k += 1) {
+                let pb = vec3<f32>(bpx[k], bpy[k], bpz[k]);
+                let ub = vec3<f32>(bux[k], buy[k], buz[k]);
+                let hb = bh[k];
+                let l0 = cross(ua, ub);
+                let ll = length(l0);
+                if (ll < 0.05) { continue; }
+                let w0 = pa - pb;
+                let bd = dot(ua, ub);
+                let den = 1.0 - bd * bd;
+                let sa = (bd * dot(ub, w0) - dot(ua, w0)) / den;
+                let sb = dot(ub, w0) + bd * sa;
+                if (abs(sa) > ha || abs(sb) > hb) { continue; }
+                let onA = pa + ua * sa;
+                let onB = pb + ub * sb;
+                if (shape::b_sd(PP, PN, E, m, b, onA).w > spec) { continue; }
+                let onBa = qinv_rot(qa, onB - ca);
+                if (shape::b_sd(PP, PN, E, m, a, onBa).w > spec) { continue; }
+                var nl = l0 / ll;
+                if (dot(nl, ca) < 0.0) { nl = -nl; }
+                // (Both edges their solids' outermost across the normal: else a face holds it.)
+                let tol = 1e-3 + 0.01 * min(ha, hb);
+                let na = qinv_rot(qa, -nl);
+                if (dot(qinv_rot(qa, onA - ca), na) < shape::b_support(PV, PN, E, m, a, na) - tol) { continue; }
+                if (dot(onB, nl) < shape::b_support(PV, PN, E, m, b, nl) - tol) { continue; }
+                emit(CT, CC, OV, a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
+            }
         }
     }
 }
@@ -299,7 +329,9 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a:
 @kernel @grid(1)
 fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, NN: read_store<i32, 1>,
             CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
-            CI: read_store<i32, 1>, FRQ: rw_store<i32, 1>, LB: read_store<i32, 1>, m: i32, ahead: f32) {
+            PV: read_store<f32, 1>, PP: read_store<f32, 1>, PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>,
+            PF: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32,
+            m: i32, ahead: f32) {
     let a = g.x() / MAXN;
     let t = g.x() % MAXN;
     if (a >= AC[0]) { return; }
@@ -307,8 +339,6 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     if (t >= NN[i]) { return; }
     let j = NB[MAXN * i + t];
     if (X[16 * j + 3] < 0.0) { return; }
-    // (Two chunks bonded in one falling piece do not meet: k_cluster holds them as one.)
-    if (i >= m && j >= m && LB[i - m] >= 0 && LB[i - m] == LB[j - m]) { return; }
     let xi = vec3<f32>(X[16 * i], X[16 * i + 1], X[16 * i + 2]);
     let xj = vec3<f32>(X[16 * j], X[16 * j + 1], X[16 * j + 2]);
     let vi = vec3<f32>(X[16 * i + 8], X[16 * i + 9], X[16 * i + 10]);
@@ -337,25 +367,30 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let gj = abs(dj) - ej - ri;
     if (max(gj.x, max(gj.y, gj.z)) > spec) { return; }
     let asleep = X[16 * j + 3] < 0.5;
-    var got = corners(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec);
-    if (asleep) { got += corners(CT, CC, OV, j, i, xj, qj, ej, xi, qi, ei, spec); }
+    var got = corners(CT, CC, OV, PV, PP, PN, E, m, i, j, xi, qi, xj, qj, spec);
+    if (asleep) { got += corners(CT, CC, OV, PV, PP, PN, E, m, j, i, xj, qj, xi, qi, spec); }
     // (A face lying on a face is held by its corners: its edges are not looked at. Two awake
     // bodies' edges are looked at by the lower's thread alone.)
-    if (got < 3 && (asleep || i < j)) { edges(CT, CC, OV, i, j, xi, qi, ei, xj, qj, ej, spec, 1.0); }
-    // (Woken by a blow: they touch, and i comes at it fast enough.)
-    // (A chunk still bonded in its building is held by its bonds: only a blow knocks it loose.)
-    // (A building struck is not knocked over whole: it is cut into its chunks, standing bonded,
-    // which what struck it then meets.)
-    let bonded = j >= m && (CI[8 * (j - m) + 7] & C_LOOSE) == 0;
-    if (asleep && got > 0 && length(vi) > select(bonded || j < m, STRIKE_V, WAKE_V)) {
-        if (j < m) {
-            if (FRQ[j] == 0) { FRQ[j] = 1; }
-        } else { X[16 * j + 3] = 1.0; }
+    if (got < 3 && (asleep || i < j)) { edges(CT, CC, OV, PV, PP, PL, PFC, PN, E, m, i, j, xi, qi, xj, qj, spec, 1.0); }
+    if (!asleep || got == 0) { return; }
+    // (What stands, a building or a piece of one still held in it, struck hard enough breaks
+    // where it is struck, as far into it as the blow carries; a loose piece struck wakes.)
+    let standing = j < m || PF[j - m] == 0;
+    let sp = length(vi - vj);
+    if (standing && sp > STRIKE_V) {
+        let at = qinv_rot(qj, xi - xj);
+        let dn = shape::b_sd(PP, PN, E, m, j, at);
+        let onto = at - dn.xyz * max(dn.w, 0.0);
+        let reach = clamp(0.25 * sp * sqrt(X[16 * i + 15]), 1.5, 15.0);
+        shape::ask(FRQ, FQ, FQN, cap, j, onto, qinv_rot(qj, vi - vj), qinv_rot(qj, vec3<f32>(0.0, 1.0, 0.0)), reach, shape::M_STRIKE, 0.0);
+    } else if (!standing && sp > WAKE_V) {
+        X[16 * j + 3] = 1.0;
     }
-    // (A building standing on what has begun to move (a crown on a falling shaft) comes down
-    // with it, as one piece, not left standing on nothing.)
-    if (asleep && got > 0 && j < m && vi.y < -0.2 && dot(normalize(xj - xi), vec3<f32>(0.0, 1.0, 0.0)) > 0.5) {
-        if (FRQ[j] == 0) { FRQ[j] = 4; }
+    // (What stands on what has begun to fall (a crown on a falling shaft) comes down with it,
+    // whole, not left standing on nothing.)
+    if (standing && vi.y < -0.2 && dot(normalize(xj - xi), vec3<f32>(0.0, 1.0, 0.0)) > 0.5) {
+        X[16 * j + 3] = 1.0;
+        if (j >= m) { PF[j - m] = PF[j - m] | 16; }
     }
 }
 
@@ -412,7 +447,8 @@ fn shock_lift(sx: f32, sz: f32, speed: f32, amp: f32, per: f32, x: f32, z: f32, 
 @kernel @grid(1)
 fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_store<f32, 1>, CT: read_store<f32, 1>,
              CC: read_store<i32, 1>, D: write_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
-             sx: f32, sz: f32, speed: f32, amp: f32, per: f32, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, t0: f32) {
+             sx: f32, sz: f32, speed: f32, amp: f32, per: f32, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, t0: f32,
+             PV: read_store<f32, 1>, PN: read_store<i32, 1>, m: i32) {
     if (g.x() >= AC[0]) { return; }
     let i = AW[g.x()];
     let o = 16 * i;
@@ -423,12 +459,15 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     let q0 = vec4<f32>(X0[8 * i + 4], X0[8 * i + 5], X0[8 * i + 6], X0[8 * i + 7]);
     let im = X[o + 11];
     let ii = vec3<f32>(E[8 * i + 4], E[8 * i + 5], E[8 * i + 6]) * im;
-    let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
     var dx = vec3<f32>(0.0);
     var dxp = vec3<f32>(0.0);
     var pt = 0.0;
     var pp = 0.0;
     var cnt = 0.0;
+    // (Where the blows struck it, in its frame, weighted by each, and the way they pushed.)
+    var bp = vec3<f32>(0.0);
+    var bw = 0.0;
+    var bd = vec3<f32>(0.0);
     let nc = min(CC[i], MAXC);
     for (var c = 0; c < nc; c += 1) {
         let b = CTS * (MAXC * i + c);
@@ -440,7 +479,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let pl = CT[b + 8];
         let relax = CT[b + 9];
         let oj = 16 * j;
-        // (Gone since the contact was found: cut or broken smaller, its pieces where it was.)
+        // (Gone since the contact was found: broken, its pieces where it was.)
         if (X[oj + 3] < 0.0) { continue; }
         let xj = vec3<f32>(X[oj], X[oj + 1], X[oj + 2]);
         let qj = vec4<f32>(X[oj + 4], X[oj + 5], X[oj + 6], X[oj + 7]);
@@ -485,6 +524,10 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let fp = min(depth, clamp(depth0, 0.0, PUSH * h)) / depth;
         dxp += Pm * (im * relax * fp);
         pt += length(Pm); pp += length(Pm) * fp;
+        let wb = length(Pm) * (1.0 - fp);
+        bp += qinv_rot(q, rm) * wb;
+        bw += wb;
+        bd += qinv_rot(q, Pm) * (1.0 - fp);
         q = qstep(q, cap_turn(qrot(q, ii * qinv_rot(q, cross(rm, Pm))) * relax));
         cnt += 1.0;
     }
@@ -497,10 +540,10 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     let gc = ground_h(HF, hox, hoz, hc, hn, x.x, x.z) + lift;
     let slack = 0.6 * rad + 1.0;
     let clear = x.y - rad > gc + slack;
-    for (var k = 0; k < 8; k += 1) {
+    let nv = shape::b_nv(PN, m, i);
+    for (var k = 0; k < nv; k += 1) {
         if (clear) { break; }
-        let sg = vec3<f32>(select((k & 1) == 0, -1.0, 1.0), select((k & 2) == 0, -1.0, 1.0), select((k & 4) == 0, -1.0, 1.0));
-        let lp = sg * e;
+        let lp = shape::b_v(PV, E, m, i, k);
         let r = qrot(q, lp);
         let pw = x + r;
         if (pw.y > gc + slack) { continue; }
@@ -522,6 +565,10 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let fp = min(depth, clamp(depth0 * nrm.y, 0.0, PUSH * h)) / depth;
         dxp += P * (im * fp);
         pt += length(P); pp += length(P) * fp;
+        let wb = length(P) * (1.0 - fp);
+        bp += qinv_rot(q, r) * wb;
+        bw += wb;
+        bd += qinv_rot(q, P) * (1.0 - fp);
         q = qstep(q, cap_turn(qrot(q, ii * qinv_rot(q, cross(r, P)))));
         cnt += 1.0;
     }
@@ -530,8 +577,10 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     D[DS * i + 8] = dxp.x; D[DS * i + 9] = dxp.y; D[DS * i + 10] = dxp.z;
     D[DS * i + 11] = select(pt > 0.0, pp / pt, 0.0);
     // (The blow it took: how far its contacts moved it, less what only pushed it out of an old
-    // overlap. k_cluster breaks a bonded chunk's bonds on it.)
+    // overlap: fracture.bk's k_blow breaks it where it was struck, past its strength.)
     D[DS * i + 12] = (pt - pp) * im;
+    D[DS * i + 13] = bp.x; D[DS * i + 14] = bp.y; D[DS * i + 15] = bp.z; D[DS * i + 16] = bw;
+    D[DS * i + 17] = bd.x; D[DS * i + 18] = bd.y; D[DS * i + 19] = bd.z;
 }
 
 // The corrections taken; at the step's last substep the stillness counted (a body still long
@@ -614,9 +663,11 @@ fn k_predict(g: grid<1>, X: rw_store<f32, 1>, X0: write_store<f32, 1>, AW: read_
 
 // --- what strikes ------------------------------------------------------------------------------
 // An impact at (px, py, pz): what is within r0 is gone; what is within r1 is woken and thrown
-// out and up, at up to vmax (falling off to nothing at r1), and set turning.
+// out and up, at up to vmax (falling off to nothing at r1), and set turning; what is thrown
+// hard (over 20 m/s) broken through about where it faces the blast.
 @kernel @grid(1)
-fn k_impact(g: grid<1>, X: rw_store<f32, 1>, FRQ: rw_store<i32, 1>, n: i32, m: i32, px: f32, py: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
+fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
+            FQN: rw_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
@@ -625,8 +676,14 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, FRQ: rw_store<i32, 1>, n: i32, m: i
     let r = length(d);
     if (r < r0) { X[o + 3] = -1.0; return; }
     if (r > r1) { return; }
-    if (i < m && FRQ[i] == 0) { FRQ[i] = 2; }
     let f = (r1 - r) / (r1 - r0);
+    if (vmax * f * f > 20.0) {
+        let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+        let l = qinv_rot(q, -d);
+        let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
+        shape::ask(FRQ, FQ, FQN, cap, i, clamp(l, -e, e), qinv_rot(q, d / max(r, 1.0)), qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
+                   X[o + 15], shape::M_BLAST, 0.0);
+    }
     let out = d / max(r, 1.0);
     let v = (normalize(out + vec3<f32>(0.0, 0.6, 0.0))) * vmax * f * f;
     X[o + 3] = 1.0;
@@ -637,12 +694,12 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, FRQ: rw_store<i32, 1>, n: i32, m: i
 }
 
 // The shock reaching what sleeps: a body the front has come to, where its lift is more than
-// `wake` m, wakes (the ground under it then moves it).
+// `wake` m, wakes (the ground under it then moves it); a building where it is more than `frac`
+// m cracks through a storey or two near its foot (its pieces standing, its load path then
+// holding them up or letting them fall).
 @kernel @grid(1)
-// A mass where it is more than `frac` m is cut into chunks (FRQ 1), which its bonds then hold
-// up or let fall.
-@kernel @grid(1)
-fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, FRQ: rw_store<i32, 1>, m: i32, sx: f32, sz: f32, speed: f32, amp: f32, per: f32,
+fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
+                FQN: rw_store<i32, 1>, cap: i32, m: i32, sx: f32, sz: f32, speed: f32, amp: f32, per: f32,
                 t: f32, wake: f32, frac: f32) {
     let i = g.x();
     if (i >= m) { return; }
@@ -653,7 +710,11 @@ fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, FRQ: rw_store<i32, 1>, m: i32, 
     if (tau < 0.0 || tau > per) { return; }
     let a = amp * 1000.0 / max(r, 300.0);
     if (a > frac) {
-        if (FRQ[i] == 0) { FRQ[i] = 1; }
+        let ey = E[8 * i + 1];
+        let at = vec3<f32>(0.0, -ey + min(ey, 3.0 + 6.0 * shape::hashf(i, 3)), 0.0);
+        let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+        let away = qinv_rot(q, normalize(vec3<f32>(X[o] - sx, 0.0, X[o + 2] - sz)));
+        shape::ask(FRQ, FQ, FQN, cap, i, at, away, qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), min(4.0, ey), shape::M_SHAKE, 0.0);
     } else if (a > wake) {
         X[o + 3] = 1.0;
     }
@@ -684,652 +745,19 @@ fn k_groups(g: grid<1>, AC: read_store<i32, 1>, G: write_store<i32, 1>, ls: i32,
     G[0] = (AC[at] * mul + ls - 1) / ls; G[1] = 1; G[2] = 1;
 }
 
-// --- chunks: a mass cut up, bonded, and held up by what holds it ----------------------------------
-// A chunk (slot c, body m + c) keeps in CI 8 ints: its mass's first slot, the cut (nx, ny, nz),
-// its cell (ix, iy, iz), and bits: its bonds to the cells below it on each axis broken (1: -x,
-// 2: -y, the ground when iy is 0, 4: -z), 16 loose (it has broken from everything: on its own),
-// 32 fallen (nothing holds it up, and it holds nothing up, but its bonds to the chunks fallen
-// with it hold: they come down as one piece, k_cluster).
-const C_BX: i32 = 1;
-const C_BY: i32 = 2;
-const C_BZ: i32 = 4;
-const C_LOOSE: i32 = 16;
-const C_FELL: i32 = 32;
-const C_SPLIT: i32 = 64;      // to be broken smaller (k_split), and its pieces after it while they are big
-const SPLIT_MIN: f32 = 1.25;  // m: no piece's half side is split below this
-const FAR: i32 = 1000000;
-
-fn hashf(a: i32, b: i32) -> f32 {
-    var h = (a * 73856093) ^ (b * 83492791);
-    h = (h ^ (h >> 13)) * 1274126177;
-    return f32((h >> 8) & 65535) / 65535.0;
-}
-
-// Where cut j of n falls along a mass's side (0 to 1): evenly, each cut between moved up to
-// three tenths of a cell either way (by `seed`, its mass and axis).
-fn cut_at(seed: i32, j: i32, n: i32) -> f32 {
-    if (j <= 0) { return 0.0; }
-    if (j >= n) { return 1.0; }
-    return (f32(j) + (hashf(seed, j) - 0.5) * 0.6) / f32(n);
-}
-
-// A step's chunks to cut, spent anew.
-@kernel @grid(1)
-fn k_budget(g: grid<1>, CNT: rw_store<i32, 1>) {
-    if (g.x() == 0) { CNT[1] = 0; CNT[3] = 0; }
-}
-
-// Each mass asked to break (FRQ 1: the shock has come to it, its chunks stand bonded; 2: thrown,
-// its chunks fallen, flying as one piece) cut into chunks about cw across and ch tall (at most 4 x 24 x 4), where it
-// is now and moving as it moves; the mass is then gone. A mass of one chunk stays as it is.
-@kernel @grid(1)
-fn k_fracture(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>, CI: rw_store<i32, 1>,
-              FRQ: rw_store<i32, 1>, CNT: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, CUT: rw_store<i32, 1>, m: i32, cap: i32,
-              cw: f32, ch: f32, budget: i32) {
-    let i = g.x();
-    if (i >= m) { return; }
-    let req = FRQ[i];
-    if (req == 0 || req == 3) { return; }
-    let o = 16 * i;
-    if (X[o + 3] < 0.0) { FRQ[i] = 3; return; }
-    let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
-    let nx = clamp(i32(round(2.0 * e.x / cw)), 1, 4);
-    let ny = clamp(i32(round(2.0 * e.y / ch)), 1, 24);
-    let nz = clamp(i32(round(2.0 * e.z / cw)), 1, 4);
-    let k = nx * ny * nz;
-    // (Too small to cut: shaken or thrown whole.)
-    if (k == 1) {
-        FRQ[i] = 3;
-        X[o + 3] = 1.0;
-        return;
-    }
-    // (A step cuts at most `budget` chunks: the rest of a strike's masses wait for the next,
-    // so the frame it lands in is not given every new body's first contacts at once.)
-    let spent = CNT.atomic_add(1, k);
-    if (spent > 0 && spent + k > budget) { return; }
-    FRQ[i] = 3;
-    let base = CNT.atomic_add(0, k);
-    if (base + k > cap) { return; }
-    // (Listed, for k_cluster's workgroups.)
-    CUT[CNT.atomic_add(2, 1)] = base;
-    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
-    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
-    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
-    let w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
-    let vol = e.x * e.y * e.z;
-    let mi = R[8 * i + 3];
-    // (4: what it stood on gave way: it comes down whole, its bonds kept.)
-    let state = select(req == 2 || req == 4, 1.0, 0.0);
-    for (var iz = 0; iz < nz; iz += 1) {
-        for (var iy = 0; iy < ny; iy += 1) {
-            for (var ix = 0; ix < nx; ix += 1) {
-                let c = base + ix + nx * (iy + ny * iz);
-                let b = m + c;
-                // (Its cell's walls: across, cuts through the whole mass; up, each column's own,
-                // so a mass breaks along staggered courses, not one grid.)
-                let col = 7 * i + 1 + 5 * (ix + 4 * iz);
-                let lo = -e + 2.0 * e * vec3<f32>(cut_at(3 * i, ix, nx), cut_at(col, iy, ny), cut_at(3 * i + 2, iz, nz));
-                let hi = -e + 2.0 * e * vec3<f32>(cut_at(3 * i, ix + 1, nx), cut_at(col, iy + 1, ny), cut_at(3 * i + 2, iz + 1, nz));
-                let off = 0.5 * (lo + hi);
-                let he = 0.5 * (hi - lo);
-                let im = X[o + 11] * vol / (he.x * he.y * he.z);
-                let r = qrot(q, off);
-                let p = x + r;
-                let vb = v + cross(w, r);
-                let ob = 16 * b;
-                X[ob] = p.x; X[ob + 1] = p.y; X[ob + 2] = p.z; X[ob + 3] = state;
-                X[ob + 4] = q.x; X[ob + 5] = q.y; X[ob + 6] = q.z; X[ob + 7] = q.w;
-                X[ob + 8] = vb.x; X[ob + 9] = vb.y; X[ob + 10] = vb.z; X[ob + 11] = im;
-                X[ob + 12] = w.x; X[ob + 13] = w.y; X[ob + 14] = w.z; X[ob + 15] = length(he);
-                E[8 * b] = he.x; E[8 * b + 1] = he.y; E[8 * b + 2] = he.z; E[8 * b + 3] = 0.0;
-                E[8 * b + 4] = 3.0 / (he.y * he.y + he.z * he.z);
-                E[8 * b + 5] = 3.0 / (he.x * he.x + he.z * he.z);
-                E[8 * b + 6] = 3.0 / (he.x * he.x + he.y * he.y);
-                E[8 * b + 7] = mi;
-                // (In its mass's frame: the mass's body stands e.y over its foot.)
-                R[8 * b] = R[8 * i] + off.x; R[8 * b + 1] = R[8 * i + 1] + off.y; R[8 * b + 2] = R[8 * i + 2] + off.z;
-                R[8 * b + 3] = mi;
-                R[8 * b + 4] = he.x; R[8 * b + 5] = he.y; R[8 * b + 6] = he.z; R[8 * b + 7] = R[8 * i + 7];
-                CI[8 * c] = base; CI[8 * c + 1] = nx; CI[8 * c + 2] = ny; CI[8 * c + 3] = nz;
-                CI[8 * c + 4] = ix; CI[8 * c + 5] = iy; CI[8 * c + 6] = iz;
-                // (Thrown: it flies in pieces, its bonds broken the more the faster the blast
-                // threw it (at most 85 in 100 of them, from 120 m/s: a slab or two of even the
-                // nearest flies whole), and they break up more where they land; of what is
-                // thrown fastest, up to three in ten chunks break smaller in the air (k_split).)
-                var bits = select(req == 4, C_FELL, 0);
-                if (req == 2) {
-                    let pb = 0.85 * clamp((length(v) - 20.0) / 100.0, 0.0, 1.0);
-                    bits = C_FELL | select(hashf(c, 11) < pb, C_BX, 0) | select(hashf(c, 12) < pb, C_BY, 0) |
-                           select(hashf(c, 13) < pb, C_BZ, 0) | select(hashf(c, 14) < 0.35 * pb, C_SPLIT, 0);
-                }
-                CI[8 * c + 7] = bits;
-                MOVED[b] = 1;
-            }
-        }
-    }
-    X[o + 3] = -1.0;
-}
-
-// --- what is thrown at it -------------------------------------------------------------------------
-// A shot about to strike at p: every standing mass whose box comes within r of it cut into
-// chunks that stand bonded (FRQ 1), for k_punch to strike once they are.
-@kernel @grid(1)
-fn k_shot_cut(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, m: i32,
-              px: f32, py: f32, pz: f32, r: f32) {
-    let i = g.x();
-    if (i >= m) { return; }
-    if (X[16 * i + 3] != 0.0 || FRQ[i] != 0) { return; }
-    let l = qinv_rot(rot_of(X, i), vec3<f32>(px, py, pz) - pos_of(X, i));
-    let d = length(max(abs(l) - half_of(E, i), vec3<f32>(0.0, 0.0, 0.0)));
-    if (d < r) { FRQ[i] = 1; }
-}
-
-// The shot striking at p along `dir`: the chunks within r1 of it loose (they hold nothing up)
-// and driven on along dir and out from p at up to vmax (to nothing at r1), set turning. What
-// they strike wakes as they do, and the load path lets fall what they held up.
-@kernel @grid(1)
-fn k_punch(g: grid<1>, X: rw_store<f32, 1>, CI: rw_store<i32, 1>, CNT: read_store<i32, 1>, m: i32,
-           px: f32, py: f32, pz: f32, dx: f32, dy: f32, dz: f32, r1: f32, vmax: f32) {
-    let c = g.x();
-    if (c >= CNT[0]) { return; }
-    let o = 16 * (m + c);
-    if (X[o + 3] < 0.0) { return; }
-    let d = vec3<f32>(X[o] - px, X[o + 1] - py, X[o + 2] - pz);
-    let r = length(d);
-    if (r > r1) { return; }
-    CI[8 * c + 7] = CI[8 * c + 7] | C_LOOSE | C_SPLIT;
-    let f = (r1 - r) / r1;
-    let v = (vec3<f32>(dx, dy, dz) + 0.5 * d / max(r, 1.0)) * vmax * f;
-    X[o + 3] = 1.0;
-    X[o + 8] += v.x; X[o + 9] += v.y; X[o + 10] += v.z;
-    let hsh = hashf(c, 7);
-    let spin = vmax * f / max(X[o + 15], 2.0) * 0.3;
-    X[o + 12] += (hsh - 0.5) * spin; X[o + 13] += (fract(hsh * 7.31) - 0.5) * spin; X[o + 14] += (fract(hsh * 3.17) - 0.5) * spin;
-}
-
-// --- what breaks smaller --------------------------------------------------------------------------
-// A loose chunk that took a blow over `brk` m of correction this step (or any asked to, C_SPLIT)
-// breaks in two across each of its sides longer than 2 SPLIT_MIN, each at its own place between
-// a third and two thirds of the way (so up to eight pieces, none alike), each piece where its part
-// of the chunk was and moving as it moved. A piece of a chunk asked to break is asked again
-// while it is more than twice SPLIT_MIN across, so what a shot strikes breaks down to rubble
-// over a few steps. At most `budget` new pieces a step, and none once the pool holds `cap`.
-@kernel @grid(1)
-fn k_split(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>, CI: rw_store<i32, 1>, D: rw_store<f32, 1>,
-           CNT: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>, m: i32, cap: i32,
-           brk: f32, budget: i32, ex: f32, ey: f32, ez: f32, range: f32) {
-    if (g.x() >= AC[0]) { return; }
-    let b = AW[g.x()];
-    if (b < m) { return; }
-    let c = b - m;
-    let o = 16 * b;
-    if (X[o + 3] < 0.5) { return; }
-    // (Broken smaller only where it is seen near enough for its pieces to show: within `range`
-    // of the eye, farther the bigger it is.)
-    let far = length(vec3<f32>(X[o] - ex, X[o + 1] - ey, X[o + 2] - ez));
-    if (far > range * (0.5 + 0.1 * X[o + 15])) {
-        D[DS * b + 12] = 0.0;
-        return;
-    }
-    let bits = CI[8 * c + 7];
-    let asked = (bits & C_SPLIT) != 0;
-    if ((bits & C_LOOSE) == 0 && !asked) { return; }
-    let blow = D[DS * b + 12];
-    D[DS * b + 12] = 0.0;
-    if (blow < brk && !asked) { return; }
-    let e = vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]);
-    let sx = select(e.x > 2.0 * SPLIT_MIN, 2, 1);
-    let sy = select(e.y > 2.0 * SPLIT_MIN, 2, 1);
-    let sz = select(e.z > 2.0 * SPLIT_MIN, 2, 1);
-    let k = sx * sy * sz;
-    if (k == 1) {
-        CI[8 * c + 7] = bits - (bits & C_SPLIT);
-        return;
-    }
-    let spent = CNT.atomic_add(3, k);
-    if (spent + k > budget) { return; }
-    let base = CNT.atomic_add(0, k);
-    if (base + k > cap) { return; }
-    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
-    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
-    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
-    let w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
-    let vol = e.x * e.y * e.z;
-    let mi = R[8 * b + 3];
-    // (Where it breaks across each side, from -1 to 1 of its half.)
-    let at = vec3<f32>(hashf(c, 21), hashf(c, 22), hashf(c, 23)) * 0.66 - 0.33;
-    for (var j = 0; j < k; j += 1) {
-        let jx = j % sx;
-        let jy = (j / sx) % sy;
-        let jz = j / (sx * sy);
-        let cut = e * at;
-        let lo = vec3<f32>(select(jx == 0, -e.x, cut.x), select(jy == 0, -e.y, cut.y), select(jz == 0, -e.z, cut.z));
-        let hi = vec3<f32>(select(jx == sx - 1, e.x, cut.x), select(jy == sy - 1, e.y, cut.y), select(jz == sz - 1, e.z, cut.z));
-        let off = 0.5 * (lo + hi);
-        let he = 0.5 * (hi - lo);
-        let cc = base + j;
-        let cb = m + cc;
-        let r = qrot(q, off);
-        let p = x + r;
-        let vb = v + cross(w, r);
-        let ob = 16 * cb;
-        X[ob] = p.x; X[ob + 1] = p.y; X[ob + 2] = p.z; X[ob + 3] = 1.0;
-        X[ob + 4] = q.x; X[ob + 5] = q.y; X[ob + 6] = q.z; X[ob + 7] = q.w;
-        X[ob + 8] = vb.x; X[ob + 9] = vb.y; X[ob + 10] = vb.z; X[ob + 11] = X[o + 11] * vol / (he.x * he.y * he.z);
-        X[ob + 12] = w.x; X[ob + 13] = w.y; X[ob + 14] = w.z; X[ob + 15] = length(he);
-        E[8 * cb] = he.x; E[8 * cb + 1] = he.y; E[8 * cb + 2] = he.z; E[8 * cb + 3] = 0.0;
-        E[8 * cb + 4] = 3.0 / (he.y * he.y + he.z * he.z);
-        E[8 * cb + 5] = 3.0 / (he.x * he.x + he.z * he.z);
-        E[8 * cb + 6] = 3.0 / (he.x * he.x + he.y * he.y);
-        E[8 * cb + 7] = mi;
-        R[8 * cb] = R[8 * b] + off.x; R[8 * cb + 1] = R[8 * b + 1] + off.y; R[8 * cb + 2] = R[8 * b + 2] + off.z;
-        R[8 * cb + 3] = mi;
-        R[8 * cb + 4] = he.x; R[8 * cb + 5] = he.y; R[8 * cb + 6] = he.z; R[8 * cb + 7] = R[8 * b + 7];
-        // (A piece on its own: a cut of one, loose.)
-        CI[8 * cc] = cc; CI[8 * cc + 1] = 1; CI[8 * cc + 2] = 1; CI[8 * cc + 3] = 1;
-        CI[8 * cc + 4] = 0; CI[8 * cc + 5] = 0; CI[8 * cc + 6] = 0;
-        let big = max(he.x, max(he.y, he.z)) > 2.0 * SPLIT_MIN;
-        CI[8 * cc + 7] = C_LOOSE | C_BX | C_BY | C_BZ | select(asked && big, C_SPLIT, 0);
-        D[DS * cb + 12] = 0.0;
-        MOVED[cb] = 1;
-    }
-    // (Gone, and loose: a piece it was in goes on without it.)
-    CI[8 * c + 7] = bits | C_LOOSE;
-    X[o + 3] = -1.0;
-}
-
-// Whether chunk c holds anything up: standing, neither loose nor fallen.
-fn holds(X: read_store<f32, 1>, CI: read_store<i32, 1>, m: i32, c: i32) -> bool {
-    return X[16 * (m + c) + 3] == 0.0 && (CI[8 * c + 7] & (C_LOOSE | C_FELL)) == 0;
-}
-// Whether standing chunk c bears down: on the ground, or on the chunk below it, its bond whole.
-fn bears(X: read_store<f32, 1>, CI: read_store<i32, 1>, m: i32, c: i32) -> bool {
-    if ((CI[8 * c + 7] & C_BY) != 0) { return false; }
-    return CI[8 * c + 5] == 0 || holds(X, CI, m, c - CI[8 * c + 1]);
-}
-
-// --- the load path --------------------------------------------------------------------------------
-// What each standing chunk carries, in chunk weights (LOAD), found by passes as the steps to
-// the ground are: its own, what bears on it from above, and, where it bears down itself, half
-// of what a neighbour across that cannot bear down hangs on it. (A chunk that cannot bear
-// down takes nothing across: it hands its own on.)
-@kernel @grid(1)
-fn k_load_pass(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, CNT: read_store<i32, 1>, L: rw_store<f32, 1>, m: i32) {
-    let c = g.x();
-    if (c >= CNT[0]) { return; }
-    if (!holds(X, CI, m, c)) { L[c] = 0.0; return; }
-    let nx = CI[8 * c + 1];
-    let ny = CI[8 * c + 2];
-    let nz = CI[8 * c + 3];
-    let ix = CI[8 * c + 4];
-    let iy = CI[8 * c + 5];
-    let iz = CI[8 * c + 6];
-    let bits = CI[8 * c + 7];
-    var load = 1.0;
-    let sy = nx;
-    if (iy < ny - 1 && holds(X, CI, m, c + sy) && (CI[8 * (c + sy) + 7] & C_BY) == 0) { load += L[c + sy]; }
-    if (bears(X, CI, m, c)) {
-        let sz = nx * ny;
-        if (ix > 0 && (bits & C_BX) == 0 && holds(X, CI, m, c - 1) && !bears(X, CI, m, c - 1)) { load += 0.5 * L[c - 1]; }
-        if (ix < nx - 1 && (CI[8 * (c + 1) + 7] & C_BX) == 0 && holds(X, CI, m, c + 1) && !bears(X, CI, m, c + 1)) { load += 0.5 * L[c + 1]; }
-        if (iz > 0 && (bits & C_BZ) == 0 && holds(X, CI, m, c - sz) && !bears(X, CI, m, c - sz)) { load += 0.5 * L[c - sz]; }
-        if (iz < nz - 1 && (CI[8 * (c + sz) + 7] & C_BZ) == 0 && holds(X, CI, m, c + sz) && !bears(X, CI, m, c + sz)) { load += 0.5 * L[c + sz]; }
-    }
-    L[c] = load;
-}
-
-// Each standing chunk's bonds judged by what they carry, the ground's acceleration under it
-// (the shock's swell, in g) added to gravity's: the bond below it fails past its strength,
-// `sv` times what it was built to carry (what stands over it), from 0.8 to 1.4 of that; a bond
-// across (to the neighbour below it on that axis) past `sh` chunk weights handed over it, or
-// racked by the swell's acceleration past `rack` g.
-@kernel @grid(1)
-fn k_bonds(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, BRK: write_store<i32, 1>, CNT: read_store<i32, 1>, L: read_store<f32, 1>, m: i32,
-           sx: f32, sz: f32, speed: f32, amp: f32, per: f32, t: f32, sv: f32, sh: f32, rack: f32) {
-    let c = g.x();
-    if (c >= CNT[0]) { return; }
-    let b = m + c;
-    if (X[16 * b + 3] != 0.0) { return; }
-    let bits = CI[8 * c + 7];
-    if ((bits & (C_LOOSE | C_FELL)) != 0) { return; }
-    let lift = shock_lift(sx, sz, speed, amp, per, X[16 * b], X[16 * b + 2], t);
-    let wv = 6.2831853 / per;
-    let a = abs(lift) * wv * wv / GRAV;
-    let f = 1.0 + a;
-    let nx = CI[8 * c + 1];
-    let ny = CI[8 * c + 2];
-    let iy = CI[8 * c + 5];
-    var nb = bits;
-    let built = f32(ny - iy);
-    if (L[c] * f > sv * built * (0.8 + 0.6 * hashf(c, 1))) { nb = nb | C_BY; }
-    // (Across: what the two hand each other, whichever of them hangs.)
-    let ix = CI[8 * c + 4];
-    let iz = CI[8 * c + 6];
-    let hang = select(bears(X, CI, m, c), 0.0, 0.5 * L[c]);
-    if (ix > 0) {
-        let o = c - 1;
-        let across = hang + select(holds(X, CI, m, o) && !bears(X, CI, m, o), 0.5 * L[o], 0.0);
-        if (across * f > sh * (1.0 + hashf(c, 2)) || a > rack * (1.0 + hashf(c, 4))) { nb = nb | C_BX; }
-    }
-    if (CI[8 * c + 6] > 0) {
-        let o = c - nx * ny;
-        let across = hang + select(holds(X, CI, m, o) && !bears(X, CI, m, o), 0.5 * L[o], 0.0);
-        if (across * f > sh * (1.0 + hashf(c, 3)) || a > rack * (1.0 + hashf(c, 5))) { nb = nb | C_BZ; }
-    }
-    BRK[c] = nb & (C_BX | C_BY | C_BZ);
-}
-// The bonds k_bonds broke, taken into the chunks' bits.
-@kernel @grid(1)
-fn k_bonds_apply(g: grid<1>, CI: rw_store<i32, 1>, BRK: read_store<i32, 1>, CNT: read_store<i32, 1>) {
-    let c = g.x();
-    if (c >= CNT[0]) { return; }
-    let k = BRK[c];
-    if (k != 0) { CI[8 * c + 7] = CI[8 * c + 7] | k; }
-}
-
-// Each standing chunk's steps to the ground over bonds still whole: 0 where its bottom row's
-// bond to the ground holds, else none yet (FAR); passes then take it from the neighbours.
-@kernel @grid(1)
-fn k_dist_reset(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, CNT: read_store<i32, 1>, DIST: write_store<i32, 1>, m: i32) {
-    let c = g.x();
-    if (c >= CNT[0]) { return; }
-    let grounded = CI[8 * c + 5] == 0 && (CI[8 * c + 7] & C_BY) == 0 && holds(X, CI, m, c);
-    DIST[c] = select(grounded, 0, FAR);
-}
-@kernel @grid(1)
-fn k_dist_pass(g: grid<1>, X: read_store<f32, 1>, CI: read_store<i32, 1>, CNT: read_store<i32, 1>, DIST: rw_store<i32, 1>, m: i32) {
-    let c = g.x();
-    if (c >= CNT[0]) { return; }
-    if (!holds(X, CI, m, c)) { return; }
-    let nx = CI[8 * c + 1];
-    let ny = CI[8 * c + 2];
-    let nz = CI[8 * c + 3];
-    let ix = CI[8 * c + 4];
-    let iy = CI[8 * c + 5];
-    let iz = CI[8 * c + 6];
-    let bits = CI[8 * c + 7];
-    var d = DIST[c];
-    // (Below on each axis: my bond; above: theirs.)
-    if (ix > 0 && (bits & C_BX) == 0 && holds(X, CI, m, c - 1)) { d = min(d, DIST[c - 1] + 1); }
-    if (ix < nx - 1 && (CI[8 * (c + 1) + 7] & C_BX) == 0 && holds(X, CI, m, c + 1)) { d = min(d, DIST[c + 1] + 1); }
-    let sy = nx;
-    if (iy > 0 && (bits & C_BY) == 0 && holds(X, CI, m, c - sy)) { d = min(d, DIST[c - sy] + 1); }
-    if (iy < ny - 1 && (CI[8 * (c + sy) + 7] & C_BY) == 0 && holds(X, CI, m, c + sy)) { d = min(d, DIST[c + sy] + 1); }
-    let sz = nx * ny;
-    if (iz > 0 && (bits & C_BZ) == 0 && holds(X, CI, m, c - sz)) { d = min(d, DIST[c - sz] + 1); }
-    if (iz < nz - 1 && (CI[8 * (c + sz) + 7] & C_BZ) == 0 && holds(X, CI, m, c + sz)) { d = min(d, DIST[c + sz] + 1); }
-    DIST[c] = d;
-}
-// What nothing holds up falls (woken, fallen: with what it is still bonded to); a standing chunk
-// woken by a blow is knocked loose.
-@kernel @grid(1)
-fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, CI: rw_store<i32, 1>, CNT: read_store<i32, 1>, DIST: read_store<i32, 1>, m: i32) {
-    let c = g.x();
-    if (c >= CNT[0]) { return; }
-    let b = m + c;
-    let s = X[16 * b + 3];
-    let bits = CI[8 * c + 7];
-    if ((bits & (C_LOOSE | C_FELL)) != 0) { return; }
-    if (s > 0.5) {
-        CI[8 * c + 7] = bits | C_LOOSE;
-    } else if (s == 0.0 && DIST[c] >= FAR) {
-        CI[8 * c + 7] = bits | C_FELL;
-        X[16 * b + 3] = 1.0;
-    }
-}
-
-// --- what falls as one ------------------------------------------------------------------------
-// A workgroup a cut mass (CUT: each cut mass's first chunk, CNT[2] of them): its fallen chunks
-// (not loose) joined by their whole bonds into pieces, and each piece of two or more held as one
-// rigid body (shape matching): each chunk met its contacts on its own this step, and now the
-// piece is put where those moves best fit it as a whole (its centre the chunks', its turn the
-// one that best takes each chunk's place in the mass to where it went), its speed and spin the
-// chunks' momentum shared. A chunk that took a blow over `brk` m of correction in a step
-// (landing hard, struck) breaks its bonds and comes away on its own, so a piece crumples from
-// where it meets things. LB: each chunk's piece (its lowest chunk), -1 none.
-// (The sums are fixed point, so the workgroup's threads add them at once: places from the mass's
-// first chunk and rest places in mm, speeds in mm/s, the spreads in tenths.)
-const CL_W: i32 = 128;        // threads a cut mass
-const CL_K: i32 = 384;        // chunks a mass at most (4 x 24 x 4)
-const CL_P: i32 = 64;         // pieces a mass held whole, at most (the rest each chunk on its own)
-const CL_F: i32 = 28;         // sums a piece
-shared var cl_lab: array<i32, 384>;
-shared var cl_slot: array<i32, 384>;
-shared var cl_root: array<i32, 64>;
-shared var cl_acc: array<i32, 1792>;
-shared var cl_res: array<f32, 1024>;
-shared var cl_flag: array<i32, 4>;
-
-fn cl_link(best: i32, n: i32) -> i32 {
-    let ln = cl_lab[n];
-    if (ln < 0) { return best; }
-    return min(best, ln);
-}
-fn cl_add3(o: i32, v: vec3<f32>, scale: f32) {
-    cl_acc.atomic_add(o, i32(round(v.x * scale)));
-    cl_acc.atomic_add(o + 1, i32(round(v.y * scale)));
-    cl_acc.atomic_add(o + 2, i32(round(v.z * scale)));
-}
-fn cl_get3(o: i32, scale: f32) -> vec3<f32> { return vec3<f32>(f32(cl_acc[o]), f32(cl_acc[o + 1]), f32(cl_acc[o + 2])) * scale; }
-fn cl_res3(o: i32) -> vec3<f32> { return vec3<f32>(cl_res[o], cl_res[o + 1], cl_res[o + 2]); }
-
-@kernel @grid(1) @workgroup_size(128, 1, 1)
-fn k_cluster(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: read_store<f32, 1>, CI: rw_store<i32, 1>,
-             D: rw_store<f32, 1>, LB: rw_store<i32, 1>, CUT: read_store<i32, 1>, CNT: read_store<i32, 1>, m: i32, brk: f32) {
-    let lane = g.x() % CL_W;
-    let wg = g.x() / CL_W;
-    if (wg >= CNT[2]) { return; }
-    let base = CUT[wg];
-    let nx = CI[8 * base + 1];
-    let ny = CI[8 * base + 2];
-    let nz = CI[8 * base + 3];
-    let k = nx * ny * nz;
-    let xr = vec3<f32>(X[16 * (m + base)], X[16 * (m + base) + 1], X[16 * (m + base) + 2]);
-    if (lane == 0) { cl_flag[0] = 0; cl_flag[1] = 0; cl_flag[2] = 0; cl_flag[3] = 1000000000; }
-    workgroup_barrier();
-    // The fallen chunks: those struck too hard broken away, the rest each its own piece to begin.
-    for (var t = 0; t < 3; t += 1) {
-        let l = lane + t * CL_W;
-        if (l >= CL_K) { continue; }
-        cl_lab[l] = -1;
-        cl_slot[l] = -1;
-        if (l >= k) { continue; }
-        let c = base + l;
-        let b = m + c;
-        let s = X[16 * b + 3];
-        let bits = CI[8 * c + 7];
-        LB[c] = -1;
-        if (s < 0.0 || (bits & C_LOOSE) != 0 || (bits & C_FELL) == 0) { continue; }
-        if (s > 0.5) {
-            // (Broken away, its blow kept: k_split may break it smaller still.)
-            let blow = D[DS * b + 12];
-            if (blow > brk) {
-                CI[8 * c + 7] = bits | C_LOOSE;
-                continue;
-            }
-            D[DS * b + 12] = 0.0;
-            cl_flag.atomic_add(0, 1);
-        }
-        cl_flag.atomic_min(3, i32(E[8 * b + 3] * 1000.0));
-        cl_lab[l] = l;
-    }
-    workgroup_barrier();
-    if (cl_flag[0] == 0) { return; }
-    // The pieces: each chunk takes the lowest label across its whole bonds (and its label's
-    // label), until none changes.
-    for (var it = 0; it < 64; it += 1) {
-        for (var t = 0; t < 3; t += 1) {
-            let l = lane + t * CL_W;
-            if (l >= k) { continue; }
-            let cur = cl_lab[l];
-            if (cur < 0) { continue; }
-            let c = base + l;
-            let bits = CI[8 * c + 7];
-            let ix = l % nx;
-            let iy = (l / nx) % ny;
-            let iz = l / (nx * ny);
-            let sz = nx * ny;
-            var best = min(cur, cl_lab[cur]);
-            // (Its bonds to the chunks below it on each axis, and theirs above it to it.)
-            if (ix > 0 && (bits & C_BX) == 0) { best = cl_link(best, l - 1); }
-            if (ix < nx - 1 && (CI[8 * (c + 1) + 7] & C_BX) == 0) { best = cl_link(best, l + 1); }
-            if (iy > 0 && (bits & C_BY) == 0) { best = cl_link(best, l - nx); }
-            if (iy < ny - 1 && (CI[8 * (c + nx) + 7] & C_BY) == 0) { best = cl_link(best, l + nx); }
-            if (iz > 0 && (bits & C_BZ) == 0) { best = cl_link(best, l - sz); }
-            if (iz < nz - 1 && (CI[8 * (c + sz) + 7] & C_BZ) == 0) { best = cl_link(best, l + sz); }
-            if (best < cur) {
-                cl_lab[l] = best;
-                cl_flag[1] = it + 1;
-            }
-        }
-        workgroup_barrier();
-        let more = cl_flag[1] == it + 1;
-        workgroup_barrier();
-        if (!more) { break; }
-    }
-    // A slot for each piece's sums; the sums cleared.
-    for (var t = 0; t < 3; t += 1) {
-        let l = lane + t * CL_W;
-        if (l < k && cl_lab[l] == l) {
-            let s = cl_flag.atomic_add(2, 1);
-            if (s < CL_P) {
-                cl_slot[l] = s;
-                cl_root[s] = l;
-            }
-        }
-    }
-    for (var f = lane; f < CL_P * CL_F; f += CL_W) { cl_acc[f] = 0; }
-    workgroup_barrier();
-    let still = f32(cl_flag[3]) / 1000.0;
-    // Each piece's count, centre, rest centre and momentum; the whole mass woken and kept from
-    // sleep together.
-    for (var t = 0; t < 3; t += 1) {
-        let l = lane + t * CL_W;
-        if (l >= k) { continue; }
-        let r = cl_lab[l];
-        if (r < 0) { continue; }
-        let s = cl_slot[r];
-        if (s < 0) { continue; }
-        let b = m + base + l;
-        let o = s * CL_F;
-        cl_acc.atomic_add(o, 1);
-        cl_add3(o + 1, vec3<f32>(X[16 * b], X[16 * b + 1], X[16 * b + 2]) - xr, 1000.0);
-        cl_add3(o + 4, vec3<f32>(R[8 * b], R[8 * b + 1], R[8 * b + 2]), 1000.0);
-        cl_add3(o + 7, vec3<f32>(X[16 * b + 8], X[16 * b + 9], X[16 * b + 10]), 1000.0);
-        X[16 * b + 3] = 1.0;
-        E[8 * b + 3] = still;
-        LB[base + l] = base + r;
-    }
-    workgroup_barrier();
-    // Their spread about the centre: the fit's matrix (by columns), angular momentum, inertia.
-    for (var t = 0; t < 3; t += 1) {
-        let l = lane + t * CL_W;
-        if (l >= k) { continue; }
-        let r = cl_lab[l];
-        if (r < 0) { continue; }
-        let s = cl_slot[r];
-        if (s < 0) { continue; }
-        let o = s * CL_F;
-        let n = f32(cl_acc[o]);
-        if (n < 1.5) { continue; }
-        let b = m + base + l;
-        let d = vec3<f32>(X[16 * b], X[16 * b + 1], X[16 * b + 2]) - xr - cl_get3(o + 1, 0.001) / n;
-        let rr = vec3<f32>(R[8 * b], R[8 * b + 1], R[8 * b + 2]) - cl_get3(o + 4, 0.001) / n;
-        cl_add3(o + 10, d * rr.x, 10.0);
-        cl_add3(o + 13, d * rr.y, 10.0);
-        cl_add3(o + 16, d * rr.z, 10.0);
-        cl_add3(o + 19, cross(d, vec3<f32>(X[16 * b + 8], X[16 * b + 9], X[16 * b + 10])), 10.0);
-        // (Each chunk a unit mass: its point's inertia about the centre, and its own as a box.)
-        let e = vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]);
-        let dd = dot(d, d) + dot(e, e) / 3.0;
-        cl_add3(o + 22, vec3<f32>(dd - d.x * d.x, dd - d.y * d.y, dd - d.z * d.z), 10.0);
-        cl_add3(o + 25, -vec3<f32>(d.x * d.y, d.x * d.z, d.y * d.z), 10.0);
-    }
-    workgroup_barrier();
-    // A thread a piece: its turn (from its lowest chunk's, rotated toward the fit), its spin.
-    let np = min(cl_flag[2], CL_P);
-    if (lane < np) {
-        let o = lane * CL_F;
-        let n = f32(cl_acc[o]);
-        if (n >= 1.5) {
-            let a0 = cl_get3(o + 10, 0.1);
-            let a1 = cl_get3(o + 13, 0.1);
-            let a2 = cl_get3(o + 16, 0.1);
-            let rb = m + base + cl_root[lane];
-            var q = vec4<f32>(X[16 * rb + 4], X[16 * rb + 5], X[16 * rb + 6], X[16 * rb + 7]);
-            for (var it = 0; it < 8; it += 1) {
-                let c0 = qrot(q, vec3<f32>(1.0, 0.0, 0.0));
-                let c1 = qrot(q, vec3<f32>(0.0, 1.0, 0.0));
-                let c2 = qrot(q, vec3<f32>(0.0, 0.0, 1.0));
-                let om = (cross(c0, a0) + cross(c1, a1) + cross(c2, a2)) / (abs(dot(c0, a0) + dot(c1, a1) + dot(c2, a2)) + 1.0e-6);
-                let wl = length(om);
-                if (wl < 1.0e-6) { break; }
-                let ang = min(wl, 0.5);
-                q = normalize(qmul(vec4<f32>(om / wl * sin(0.5 * ang), cos(0.5 * ang)), q));
-            }
-            // w = I^-1 L (the symmetric inverse by its cofactors).
-            let id = cl_get3(o + 22, 0.1);
-            let io = cl_get3(o + 25, 0.1);
-            let cxx = id.y * id.z - io.z * io.z;
-            let cxy = io.y * io.z - io.x * id.z;
-            let cxz = io.x * io.z - io.y * id.y;
-            let cyy = id.x * id.z - io.y * io.y;
-            let cyz = io.x * io.y - id.x * io.z;
-            let czz = id.x * id.y - io.x * io.x;
-            let det = id.x * cxx + io.x * cxy + io.y * cxz;
-            let L = cl_get3(o + 19, 0.1);
-            var w = vec3<f32>(0.0);
-            if (abs(det) > 1.0e-6) {
-                w = vec3<f32>(cxx * L.x + cxy * L.y + cxz * L.z, cxy * L.x + cyy * L.y + cyz * L.z, cxz * L.x + cyz * L.y + czz * L.z) / det;
-            }
-            let ro = lane * 16;
-            cl_res[ro] = q.x; cl_res[ro + 1] = q.y; cl_res[ro + 2] = q.z; cl_res[ro + 3] = q.w;
-            cl_res[ro + 4] = w.x; cl_res[ro + 5] = w.y; cl_res[ro + 6] = w.z;
-            let ctr = cl_get3(o + 1, 0.001) / n;
-            let rbar = cl_get3(o + 4, 0.001) / n;
-            let vc = cl_get3(o + 7, 0.001) / n;
-            cl_res[ro + 7] = ctr.x; cl_res[ro + 8] = ctr.y; cl_res[ro + 9] = ctr.z;
-            cl_res[ro + 10] = rbar.x; cl_res[ro + 11] = rbar.y; cl_res[ro + 12] = rbar.z;
-            cl_res[ro + 13] = vc.x; cl_res[ro + 14] = vc.y; cl_res[ro + 15] = vc.z;
-        }
-    }
-    workgroup_barrier();
-    // Each chunk put where its piece holds it, moving as the piece does.
-    for (var t = 0; t < 3; t += 1) {
-        let l = lane + t * CL_W;
-        if (l >= k) { continue; }
-        let r = cl_lab[l];
-        if (r < 0) { continue; }
-        let s = cl_slot[r];
-        if (s < 0) { continue; }
-        if (cl_acc[s * CL_F] < 2) { continue; }
-        let b = m + base + l;
-        let ro = s * 16;
-        let q = vec4<f32>(cl_res[ro], cl_res[ro + 1], cl_res[ro + 2], cl_res[ro + 3]);
-        let w = cl_res3(ro + 4);
-        let ctr = cl_res3(ro + 7);
-        let d = qrot(q, vec3<f32>(R[8 * b], R[8 * b + 1], R[8 * b + 2]) - cl_res3(ro + 10));
-        let p = xr + ctr + d;
-        let v = cl_res3(ro + 13) + cross(w, d);
-        X[16 * b] = p.x; X[16 * b + 1] = p.y; X[16 * b + 2] = p.z;
-        X[16 * b + 4] = q.x; X[16 * b + 5] = q.y; X[16 * b + 6] = q.z; X[16 * b + 7] = q.w;
-        X[16 * b + 8] = v.x; X[16 * b + 9] = v.y; X[16 * b + 10] = v.z;
-        X[16 * b + 12] = w.x; X[16 * b + 13] = w.y; X[16 * b + 14] = w.z;
-    }
-}
-
 // --- what is counted and drawn ---------------------------------------------------------------
 // The step's tally (TAL: awake, moving over 0.5 m/s, gone, moved ever), and each body's cull
 // sphere: far under the ground while it stands where it was (the city's renderer draws it
 // there); once it has moved, its mass taken down (flag 4) from the city's renderer.
 @kernel @grid(1)
 fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_store<i32, 1>, SPH: write_store<f32, 1>,
-           TAL: rw_store<i32, 1>, MASS: rw_store<f32, 1>, CC: read_store<i32, 1>, NN: read_store<i32, 1>, n: i32, m: i32) {
+           SPHP: write_store<f32, 1>, TAL: rw_store<i32, 1>, MASS: rw_store<f32, 1>, CC: read_store<i32, 1>, NN: read_store<i32, 1>,
+           n: i32, m: i32) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
     let s = X[o + 3];
-    // (A chunk's slot not yet cut.)
+    // (A piece's slot not yet made.)
     if (i >= m && MOVED[i] == 0) { return; }
     if (i >= m) {
         TAL.atomic_add(4, 1);
@@ -1349,7 +777,7 @@ fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_s
             if (cc == 0) { TAL.atomic_add(15, 1); }
             if (length(vec3<f32>(X[o + 12], X[o + 13], X[o + 14])) * X[o + 15] > 30.0) { TAL.atomic_add(13, 1); }
             TAL.atomic_add(8, cc);
-            TAL.atomic_add(9, NN[i]);
+            TAL.atomic_add(9, min(NN[i], MAXN));
             if (dot(vec3<f32>(X[o + 8], X[o + 9], X[o + 10]), vec3<f32>(X[o + 8], X[o + 9], X[o + 10])) > 0.25) {
                 TAL.atomic_add(1, 1);
                 TAL.atomic_add(7, vol);
@@ -1365,6 +793,13 @@ fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_s
         if ((i32(f + 0.5) & 4) == 0) { MASS[16 * mi + 14] = f + 4.0; }
     }
     TAL.atomic_add(3, 1);
-    if (s < 0.0) { SPH[4 * i + 1] = -100000.0; return; }
-    SPH[4 * i] = X[o]; SPH[4 * i + 1] = X[o + 1]; SPH[4 * i + 2] = X[o + 2]; SPH[4 * i + 3] = X[o + 15];
+    // (A mass's sphere for the boxes' node, a piece's for the pieces'.)
+    if (i < m) {
+        if (s < 0.0) { SPH[4 * i + 1] = -100000.0; return; }
+        SPH[4 * i] = X[o]; SPH[4 * i + 1] = X[o + 1]; SPH[4 * i + 2] = X[o + 2]; SPH[4 * i + 3] = X[o + 15];
+    } else {
+        let p = i - m;
+        if (s < 0.0) { SPHP[4 * p + 1] = -100000.0; return; }
+        SPHP[4 * p] = X[o]; SPHP[4 * p + 1] = X[o + 1]; SPHP[4 * p + 2] = X[o + 2]; SPHP[4 * p + 3] = X[o + 15];
+    }
 }

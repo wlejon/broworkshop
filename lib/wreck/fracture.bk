@@ -1,0 +1,670 @@
+// lib/wreck/fracture.bk — where a wreck's bodies break, and what holds up what they break into
+// (solver.js runs these beside solver.bk's steps).
+//
+// A body breaks where it is struck (shape.bk's `ask`: a shot, a blow it took landing or struck,
+// a blast, the ground's shaking), by planes through it as cracks run: across it about the
+// point, a band `reach` either side tilted from level, the solid over the band and the solid
+// under it left whole (a tower's top stays one body; its stump another); through the band,
+// cracks out from the point (planes through it about the band's axis), each wedge cut across at
+// distances growing out from the point; then the piece most too big for how far it is from the
+// point broken across its length, again and again, so what is next to the blow is rubble and
+// the pieces grow with the distance. A blast cracks the whole of what it throws so, about where
+// it faces the blast; a shaking cracks a band near the foot with one crack through it. Every
+// piece is a convex polyhedron (shape.bk), what it was cut from cut down by planes, its faces
+// its mass's outside where they were and torn where cut.
+//
+// The cutting is the CPU's (k_cut, @cpu, over the shapes solver.js keeps on the host as well):
+// a piece's shape is its own frame's, so it does not wait on where the body is. The GPU places
+// what was cut where its body is when it lands (k_ev_check, k_spawn, k_ev_done): what it struck
+// with thrown on with the pieces nearest it; what was falling broken into pieces falling,
+// spilled out from where it struck; what was standing into pieces still standing, held to each
+// other by the faces they share (each piece keeps up to NADJ: the other piece, the face's area
+// and outward normal, in its mass's frame), the faces it shared with what it was cut from
+// handed on to the pieces lying against them (k_spawn, k_adj_fix).
+//
+// What holds up what (the load path, over the shared faces of standing pieces): each piece's
+// steps to its mass's foot (a piece with a face on the foot is on the ground), and what each
+// carries: its own weight, its share of what bears on it from above (by area), and where it
+// bears down itself, what hangs on it from beside it. A face fails past its strength: under a
+// piece, the stress across its faces down past `sv` times what the building was built to carry
+// there (the weight of what stands over that height); beside one that hangs, past `sh`; racked
+// by the ground's swing past `rack` g. What nothing holds up falls: woken, loose.
+
+import shape;
+
+const NADJ: i32 = 16;         // shared faces a piece keeps
+const PMAX: i32 = 40;         // pieces a break makes at most
+const RMIN: f32 = 1.5;        // m: a body this small across (its radius) does not break; struck, it is knocked loose
+const P_LOOSE: i32 = 16;      // a piece on its own: held by nothing, holding nothing up
+const FAR: i32 = 1000000;
+const AJ: i32 = 4;            // floats a shared face: area, outward normal
+const THIN: f32 = 0.6;        // m: no cut leaves a piece thinner than this across it
+const VMIN: f32 = 0.5;        // m^3: a piece with less in it is dust, not made
+const EVS: i32 = 20;          // floats a break to cut (k_cut's EVI): b, point, way in, up, reach, mode, speed, its shape's slot (-1: its mass's box), the box's half extents
+const PRS: i32 = 16;          // floats a piece cut (PR): its centre, volume, inertia (3), radius, half extents (3), area on the foot, in the band, -, -, -
+const BDS: i32 = 6;           // floats a face two pieces of a break share (BD): the two, its area, its normal
+const BDMAX: i32 = 160;       // faces shared a break, at most
+const EVG: i32 = 16;          // floats a break placed (EV): b, first piece, count, mode, speed, way in (3), point (3), reach, -
+
+fn split(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+         s: i32, t: i32, n: vec3<f32>, d: f32, kind: i32) -> bool {
+    // (A cut that would leave a sliver either side is not made, nor one that would leave a
+    // piece more than VCUT corners: those it keeps, and one where each edge it crosses was.)
+    let nv = PN[4 * s];
+    var hv: array<f32, 24>;
+    var lo = 1.0e9;
+    var hi = -1.0e9;
+    var over = 0;
+    var under = 0;
+    for (var k = 0; k < nv; k += 1) {
+        let h = dot(n, shape::s_v(PV, s, k)) - d;
+        hv[k] = h;
+        lo = min(lo, h);
+        hi = max(hi, h);
+        if (h >= -shape::EPS) { over += 1; }
+        if (h <= shape::EPS) { under += 1; }
+    }
+    if (hi < THIN || -lo < THIN) { return false; }
+    var cross2 = 0;
+    let nf = shape::s_nf(PN, s);
+    for (var f = 0; f < nf; f += 1) {
+        let len = shape::s_len(PFC, s, f);
+        for (var j = 0; j < len; j += 1) {
+            let ha = hv[shape::s_at(PL, s, f, j)];
+            let hb = hv[shape::s_at(PL, s, f, (j + 1) % len)];
+            if ((ha > shape::EPS && hb < -shape::EPS) || (ha < -shape::EPS && hb > shape::EPS)) { cross2 += 1; }
+        }
+    }
+    if (over + cross2 / 2 > shape::VCUT || under + cross2 / 2 > shape::VCUT) { return false; }
+    // (What is over the plane into t, then what is under it kept in s.)
+    if (shape::clip_half(PV, PP, PL, PFC, PN, s, t, -n, -d, kind) != 2) { return false; }
+    return shape::clip_half(PV, PP, PL, PFC, PN, s, s, n, d, kind) == 2;
+}
+// Slot s's farthest corner from c: its way from c, and how far.
+fn longest(PV: read_store<f32, 1>, PN: read_store<i32, 1>, s: i32, c: vec3<f32>) -> vec4<f32> {
+    let nv = PN[4 * s];
+    var best = vec4<f32>(1.0, 0.0, 0.0, 0.0);
+    for (var k = 0; k < nv; k += 1) {
+        let r = shape::s_v(PV, s, k) - c;
+        let l = length(r);
+        if (l > best.w) { best = vec4<f32>(r / max(l, 1.0e-6), l); }
+    }
+    return best;
+}
+fn mid(PV: read_store<f32, 1>, PN: read_store<i32, 1>, s: i32) -> vec3<f32> {
+    let nv = PN[4 * s];
+    var c = vec3<f32>(0.0);
+    for (var k = 0; k < nv; k += 1) { c += shape::s_v(PV, s, k); }
+    return c / f32(max(nv, 1));
+}
+fn rnd3(a: i32, b: i32) -> vec3<f32> {
+    return vec3<f32>(shape::hashf(a, b), shape::hashf(a, b + 1), shape::hashf(a, b + 2)) - 0.5;
+}
+// A shared face to piece c's list (the smallest given up when it is full).
+fn add_adj(AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>, c: i32, nb: i32, area: f32, n: vec3<f32>) {
+    var slot = -1;
+    var least = area;
+    var have = false;
+    for (var k = 0; k < NADJ; k += 1) {
+        let o = NADJ * c + k;
+        if (AJN[o] == nb) { have = true; }
+        if (AJN[o] < 0) { if (slot < 0 || least >= 0.0) { slot = k; least = -1.0; } }
+        else if (least >= 0.0 && AJF[AJ * o] < least) { least = AJF[AJ * o]; slot = k; }
+    }
+    if (have || slot < 0) { return; }
+    let o = NADJ * c + slot;
+    AJN[o] = nb;
+    AJF[AJ * o] = area; AJF[AJ * o + 1] = n.x; AJF[AJ * o + 2] = n.y; AJF[AJ * o + 3] = n.z;
+}
+// The face piece c shares with body nb let go, on both sides.
+fn drop_adj(AJN: rw_store<i32, 1>, c: i32, k: i32, m: i32) {
+    let nb = AJN[NADJ * c + k];
+    AJN[NADJ * c + k] = -1;
+    if (nb < m) { return; }
+    let d = nb - m;
+    for (var j = 0; j < NADJ; j += 1) {
+        if (AJN[NADJ * d + j] == m + c) { AJN[NADJ * d + j] = -1; }
+    }
+}
+// Whether two pieces of one mass lie against each other (their bounds in its frame meet).
+fn touch(R: read_store<f32, 1>, a: i32, b: i32) -> bool {
+    let d = abs(vec3<f32>(R[8 * a] - R[8 * b], R[8 * a + 1] - R[8 * b + 1], R[8 * a + 2] - R[8 * b + 2]));
+    let e = vec3<f32>(R[8 * a + 4] + R[8 * b + 4], R[8 * a + 5] + R[8 * b + 5], R[8 * a + 6] + R[8 * b + 6]) + 0.05;
+    return d.x <= e.x && d.y <= e.y && d.z <= e.z;
+}
+
+// --- a break cut (the CPU) -------------------------------------------------------------------------
+// A lane a break (EVI, `n` of them, from `e0`: run one at a time, as the CPU's lanes run in
+// step and a break's loops are each its own). Each works in its own PMAX slots from `scr0` (its shape
+// first, from its slot or its mass's box); what it keeps it says in NPC (how many; 0: nothing
+// to break, or too small to: knocked loose instead), KEEP (each one's slot past its first), PR
+// (each one's solid, its shape about its centre), and the faces they share in BD (NBD of them).
+@kernel @cpu @grid(1)
+fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>,
+         PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, NPC: rw_store<i32, 1>, KEEP: rw_store<i32, 1>,
+         PR: rw_store<f32, 1>, BD: rw_store<f32, 1>, NBD: rw_store<i32, 1>, n: i32, scr0: i32, e0: i32) {
+    let e = g.x() + e0;
+    if (e >= n) { return; }
+    NPC[e] = 0;
+    NBD[e] = 0;
+    let fo = EVS * e;
+    let b = i32(EVI[fo] + 0.5);
+    let p = vec3<f32>(EVI[fo + 1], EVI[fo + 2], EVI[fo + 3]);
+    var dir = vec3<f32>(EVI[fo + 4], EVI[fo + 5], EVI[fo + 6]);
+    if (dot(dir, dir) < 1.0e-8) { dir = vec3<f32>(0.0, -1.0, 0.0); }
+    dir = normalize(dir);
+    var up = vec3<f32>(EVI[fo + 7], EVI[fo + 8], EVI[fo + 9]);
+    if (dot(up, up) < 1.0e-8) { up = vec3<f32>(0.0, 1.0, 0.0); }
+    up = normalize(up);
+    let reach = EVI[fo + 10];
+    let mode = i32(EVI[fo + 11] + 0.5);
+    let src = i32(floor(EVI[fo + 13] + 0.5));
+    let sb = scr0 + e * PMAX;
+    if (src < 0) {
+        shape::box_to_slot(PV, PP, PL, PFC, PN, sb, vec3<f32>(EVI[fo + 14], EVI[fo + 15], EVI[fo + 16]));
+    } else {
+        shape::copy_slot(PV, PP, PL, PFC, PN, src, sb);
+    }
+    // (Too small to break: knocked loose instead.)
+    if (longest(PV, PN, sb, mid(PV, PN, sb)).w < RMIN) { return; }
+    // --- the cracks -------------------------------------------------------------------------
+    // (How many pieces, at most: a strike's rubble about where it went in; what a blast throws
+    // or a landing crushes comes apart in fewer, larger.)
+    let most = select(mode == shape::M_BLAST, 10, select(mode == shape::M_CRUSH, 20, PMAX));
+    var role: array<i32, 40>;    // 0 left whole (over or under the band), 1 cracked, 2 cracked and will not cut
+    role[0] = 1;
+    var np = 1;
+    var cut = 0;
+    var nz = dir;
+    if (mode != shape::M_BLAST) {
+        // The band across it about the point, tilted from level.
+        let tilt = select(mode == shape::M_SHAKE, 0.35, 0.6);
+        nz = normalize(up + rnd3(b, 1) * tilt);
+        let hi = dot(nz, p) + reach * (0.7 + 0.6 * shape::hashf(b, 4));
+        let lo = dot(nz, p) - reach * (0.7 + 0.6 * shape::hashf(b, 5));
+        if (split(PV, PP, PL, PFC, PN, sb, sb + np, nz, hi, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
+        cut += 1;
+        if (split(PV, PP, PL, PFC, PN, sb, sb + np, -nz, -lo, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
+        cut += 1;
+    }
+    var t1 = cross(nz, vec3<f32>(0.0, 1.0, 0.0));
+    if (dot(t1, t1) < 0.01) { t1 = cross(nz, vec3<f32>(1.0, 0.0, 0.0)); }
+    t1 = normalize(t1);
+    let t2 = cross(nz, t1);
+    // Out from the point: planes through it about the band's axis.
+    let nr = select(mode == shape::M_SHAKE, 1, select(reach > 6.0, 4, 3));
+    let th0 = shape::hashf(b, 6) * 3.14159265;
+    for (var k = 0; k < nr; k += 1) {
+        let th = th0 + (f32(k) + 0.6 * (shape::hashf(b, 10 + k) - 0.5)) * 3.14159265 / f32(nr);
+        let nk = normalize(cos(th) * t1 + sin(th) * t2 + nz * 0.4 * (shape::hashf(b, 20 + k) - 0.5));
+        let cnt = np;
+        for (var i = 0; i < cnt; i += 1) {
+            if (role[i] != 1 || np >= most) { continue; }
+            if (split(PV, PP, PL, PFC, PN, sb + i, sb + np, nk, dot(nk, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
+        }
+        cut += 1;
+    }
+    if (mode != shape::M_SHAKE) {
+        // Across each wedge, at distances growing from the point.
+        let cnt = np;
+        for (var i = 0; i < cnt; i += 1) {
+            if (role[i] != 1) { continue; }
+            var u = mid(PV, PN, sb + i) - p;
+            u = u - nz * dot(u, nz);
+            if (dot(u, u) < 1.0e-6) { u = t1; }
+            u = normalize(u);
+            var cur = i;
+            var r = reach * (0.3 + 0.2 * shape::hashf(b, 30 + i));
+            for (var lv = 0; lv < 3; lv += 1) {
+                if (np >= most || cut >= 120) { break; }
+                let un = normalize(u + rnd3(b * 7 + i, 40 + 3 * lv) * 0.6);
+                if (split(PV, PP, PL, PFC, PN, sb + cur, sb + np, un, dot(un, p) + r, shape::K_NEW + cut)) {
+                    role[np] = 1;
+                    cur = np;
+                    np += 1;
+                    cut += 1;
+                }
+                r *= 1.6 + 0.5 * shape::hashf(b, 60 + lv);
+            }
+        }
+        // The cracked piece most too big for how far it is from the point broken across its
+        // length, again and again while one is more than half as big as it is far (so what is
+        // at the point is rubble, and the pieces grow with the distance), as many as the break
+        // makes.
+        for (var it = 0; it < PMAX; it += 1) {
+            if (np >= most || cut >= 120) { break; }
+            var worst = -1;
+            var wr = 1.0;
+            var wc = vec3<f32>(0.0);
+            var wl = vec4<f32>(0.0);
+            for (var i = 0; i < np; i += 1) {
+                if (role[i] != 1) { continue; }
+                let c = mid(PV, PN, sb + i);
+                let lg = longest(PV, PN, sb + i, c);
+                let ratio = lg.w / (0.5 * max(length(c - p), 1.2));
+                if (lg.w >= 2.0 * THIN && ratio > wr) { wr = ratio; worst = i; wc = c; wl = lg; }
+            }
+            if (worst < 0) { break; }
+            let nn = normalize(wl.xyz + rnd3(b * 11 + worst, 80 + 3 * it) * 0.8);
+            let at = dot(nn, wc) + (shape::hashf(b * 13 + worst, 90 + it) - 0.5) * 0.4 * wl.w;
+            if (split(PV, PP, PL, PFC, PN, sb + worst, sb + np, nn, at, shape::K_NEW + cut)) {
+                role[np] = 1;
+                np += 1;
+                cut += 1;
+            } else {
+                role[worst] = 2;
+            }
+        }
+    }
+    if (np == 1) { return; }
+    // A piece with next to nothing in it (the tip of a wedge between two cracks) is dust: not
+    // made.
+    var keep: array<i32, 40>;
+    var nk = 0;
+    for (var i = 0; i < np; i += 1) {
+        if (shape::solid_of(PV, PP, PL, PFC, PN, sb + i).vol >= VMIN) { keep[nk] = i; nk += 1; }
+    }
+    // --- the faces they share ---------------------------------------------------------------
+    // (Two pieces share a face only on a crack both were cut by: each crack's faces listed, the
+    // two sides of each paired.)
+    var nbd = 0;
+    for (var k = 0; k < cut; k += 1) {
+        var fp: array<i32, 16>;
+        var ff: array<i32, 16>;
+        var nfk = 0;
+        for (var q = 0; q < nk; q += 1) {
+            let s = sb + keep[q];
+            let nfs = shape::s_nf(PN, s);
+            for (var f = 0; f < nfs; f += 1) {
+                if (shape::s_kind(PFC, s, f) == shape::K_NEW + k && nfk < 16) { fp[nfk] = q; ff[nfk] = f; nfk += 1; }
+            }
+        }
+        for (var x = 0; x < nfk; x += 1) {
+            let pi = shape::s_plane(PP, sb + keep[fp[x]], ff[x]);
+            for (var y = x + 1; y < nfk; y += 1) {
+                if (fp[y] == fp[x]) { continue; }
+                let pj = shape::s_plane(PP, sb + keep[fp[y]], ff[y]);
+                if (dot(pi.xyz, pj.xyz) > -0.99) { continue; }
+                let ar = shape::shared_area(PV, PP, PL, PFC, sb + keep[fp[x]], ff[x], sb + keep[fp[y]], ff[y]);
+                if (ar > 0.02 && nbd < BDMAX) {
+                    let o = BDS * (BDMAX * e + nbd);
+                    BD[o] = f32(fp[x]); BD[o + 1] = f32(fp[y]); BD[o + 2] = ar;
+                    BD[o + 3] = pi.x; BD[o + 4] = pi.y; BD[o + 5] = pi.z;
+                    nbd += 1;
+                }
+            }
+        }
+    }
+    // --- the pieces, each about its centre ----------------------------------------------------
+    for (var q = 0; q < nk; q += 1) {
+        let s = sb + keep[q];
+        let so = shape::solid_of(PV, PP, PL, PFC, PN, s);
+        shape::settle(PV, PP, PL, PFC, PN, PT, s, so.c);
+        let o = PRS * (PMAX * e + q);
+        PR[o] = so.c.x; PR[o + 1] = so.c.y; PR[o + 2] = so.c.z; PR[o + 3] = so.vol;
+        PR[o + 4] = so.ii.x; PR[o + 5] = so.ii.y; PR[o + 6] = so.ii.z; PR[o + 7] = so.rad;
+        PR[o + 8] = so.ext.x; PR[o + 9] = so.ext.y; PR[o + 10] = so.ext.z; PR[o + 11] = so.ground;
+        PR[o + 12] = select(role[keep[q]] != 0, 1.0, 0.0);
+        KEEP[PMAX * e + q] = keep[q];
+    }
+    NPC[e] = nk;
+    NBD[e] = nbd;
+}
+
+// --- a break placed (the GPU) ----------------------------------------------------------------------
+// Each break cut (EV, `nev` of them): whether its body is still there to break (EVV); one with
+// nothing cut knocked loose instead (and on, struck by a shot).
+@kernel @grid(1)
+fn k_ev_check(g: grid<1>, EV: read_store<f32, 1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, FRQ: rw_store<i32, 1>,
+              EVV: write_store<i32, 1>, nev: i32, m: i32) {
+    let e = g.x();
+    if (e >= nev) { return; }
+    let b = i32(EV[EVG * e] + 0.5);
+    let o = 16 * b;
+    let alive = X[o + 3] >= 0.0;
+    EVV[e] = select(alive, 1, 0);
+    if (i32(EV[EVG * e + 2] + 0.5) > 0) { return; }
+    if (alive) {
+        if (b >= m) { PF[b - m] = PF[b - m] | P_LOOSE; }
+        X[o + 3] = 1.0;
+        let speed = EV[EVG * e + 4];
+        if (i32(EV[EVG * e + 3] + 0.5) == shape::M_STRIKE && speed > 0.0) {
+            let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+            let v = shape::qrot(q, vec3<f32>(EV[EVG * e + 5], EV[EVG * e + 6], EV[EVG * e + 7])) * speed * 0.6;
+            X[o + 8] += v.x; X[o + 9] += v.y; X[o + 10] += v.z;
+        }
+    }
+    FRQ[b] = 0;
+}
+fn thrown(EV: read_store<f32, 1>, e: i32, c: vec3<f32>) -> f32 {
+    let mode = i32(EV[EVG * e + 3] + 0.5);
+    let speed = EV[EVG * e + 4];
+    let p = vec3<f32>(EV[EVG * e + 8], EV[EVG * e + 9], EV[EVG * e + 10]);
+    let reach = EV[EVG * e + 11];
+    let near = length(c - p);
+    if (mode != shape::M_STRIKE || speed <= 0.0 || near >= reach * 0.7) { return 0.0; }
+    return 1.0 - near / (reach * 0.7);
+}
+// Each piece cut (PR, `npc` of them from slot `base`, its shape and its shared faces with its
+// fellows already in place): its body where its part of what broke is now, moving as it moved.
+@kernel @grid(1)
+fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: rw_store<f32, 1>,
+           E: rw_store<f32, 1>, R: rw_store<f32, 1>, GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>,
+           CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
+           npc: i32, base: i32, m: i32, density: f32) {
+    let k = g.x();
+    if (k >= npc) { return; }
+    let c = base + k;
+    let cb = m + c;
+    let po = PRS * k;
+    let e = i32(PR[po + 15] + 0.5);
+    if (EVV[e] == 0) {
+        X[16 * cb + 3] = -1.0;
+        for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * c + j] = -1; }
+        return;
+    }
+    let b = i32(EV[EVG * e] + 0.5);
+    let o = 16 * b;
+    let xp = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let qp = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let vp = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    let wp = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
+    let falling = X[o + 3] > 0.5;
+    let mode = i32(EV[EVG * e + 3] + 0.5);
+    let speed = EV[EVG * e + 4];
+    let dir = vec3<f32>(EV[EVG * e + 5], EV[EVG * e + 6], EV[EVG * e + 7]);
+    let p = vec3<f32>(EV[EVG * e + 8], EV[EVG * e + 9], EV[EVG * e + 10]);
+    let cc = vec3<f32>(PR[po], PR[po + 1], PR[po + 2]);
+    let vol = PR[po + 3];
+    let ii = vec3<f32>(PR[po + 4], PR[po + 5], PR[po + 6]);
+    let rad = PR[po + 7];
+    let ext = vec3<f32>(PR[po + 8], PR[po + 9], PR[po + 10]);
+    let r = shape::qrot(qp, cc);
+    let x = xp + r;
+    var v = vp + cross(wp, r);
+    var w = wp;
+    let dc = cc - p;
+    let near = length(dc);
+    // (Next to what struck it: thrown on with it.)
+    let f = thrown(EV, e, cc);
+    if (f > 0.0) {
+        v += shape::qrot(qp, normalize(dir + 0.6 * dc / max(near, 0.1))) * speed * f;
+        w += rnd3(c, 90) * (speed * f / max(rad, 1.0));
+    }
+    // (A falling body crushed: its band spilled out from where it struck.)
+    if (mode == shape::M_CRUSH && PR[po + 12] > 0.5) {
+        let spill = min(0.25 * length(vp), 8.0);
+        var u = dc - dir * dot(dc, dir);
+        if (dot(u, u) > 1.0e-6) { u = normalize(u); }
+        v += shape::qrot(qp, u) * spill * (0.5 + shape::hashf(c, 95));
+        w += rnd3(c, 96) * (spill / max(rad, 1.0));
+    }
+    let loose = falling || f > 0.0;
+    let ob = 16 * cb;
+    X[ob] = x.x; X[ob + 1] = x.y; X[ob + 2] = x.z; X[ob + 3] = select(loose, 1.0, 0.0);
+    X[ob + 4] = qp.x; X[ob + 5] = qp.y; X[ob + 6] = qp.z; X[ob + 7] = qp.w;
+    X[ob + 8] = v.x; X[ob + 9] = v.y; X[ob + 10] = v.z; X[ob + 11] = 1.0 / (density * max(vol, 1.0e-3));
+    X[ob + 12] = w.x; X[ob + 13] = w.y; X[ob + 14] = w.z; X[ob + 15] = rad;
+    let mi = R[8 * b + 3];
+    E[8 * cb] = ext.x; E[8 * cb + 1] = ext.y; E[8 * cb + 2] = ext.z; E[8 * cb + 3] = 0.0;
+    E[8 * cb + 4] = vol / max(ii.x, 1.0e-6); E[8 * cb + 5] = vol / max(ii.y, 1.0e-6); E[8 * cb + 6] = vol / max(ii.z, 1.0e-6);
+    E[8 * cb + 7] = mi;
+    let rc = vec3<f32>(R[8 * b], R[8 * b + 1], R[8 * b + 2]) + cc;
+    R[8 * cb] = rc.x; R[8 * cb + 1] = rc.y; R[8 * cb + 2] = rc.z; R[8 * cb + 3] = mi;
+    R[8 * cb + 4] = ext.x; R[8 * cb + 5] = ext.y; R[8 * cb + 6] = ext.z; R[8 * cb + 7] = R[8 * b + 7];
+    GA[c] = PR[po + 11];
+    PF[c] = select(loose, P_LOOSE, 0);
+    PAR[c] = b;
+    CHF[2 * cb] = 0; CHF[2 * cb + 1] = 0;
+    MOVED[cb] = 1;
+    FRQ[cb] = 0;
+    // Its faces shared with its fellows: none for a loose one, nor with a fellow loose.
+    for (var j = 0; j < NADJ; j += 1) {
+        let nb = AJN[NADJ * c + j];
+        if (nb < 0) { continue; }
+        let s = nb - m - base;
+        if (loose || s < 0 || s >= npc || falling || thrown(EV, e, vec3<f32>(PR[PRS * s], PR[PRS * s + 1], PR[PRS * s + 2])) > 0.0) {
+            AJN[NADJ * c + j] = -1;
+        }
+    }
+    // Those its body shared with standing pieces beside it, handed on where it lies against them
+    // (its share by its section across the face against the body's).
+    if (loose || b < m) { return; }
+    let ep = vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]);
+    for (var j = 0; j < NADJ; j += 1) {
+        let nb = AJN[NADJ * (b - m) + j];
+        if (nb < m || !touch(R, cb, nb)) { continue; }
+        let a2 = AJ * (NADJ * (b - m) + j);
+        let n = vec3<f32>(AJF[a2 + 1], AJF[a2 + 2], AJF[a2 + 3]);
+        let an = abs(n);
+        var sp = ep.y * ep.z;
+        var sc = ext.y * ext.z;
+        if (an.y >= an.x && an.y >= an.z) { sp = ep.x * ep.z; sc = ext.x * ext.z; } else if (an.z >= an.x) { sp = ep.x * ep.y; sc = ext.x * ext.y; }
+        add_adj(AJN, AJF, c, nb, AJF[a2] * min(1.0, sc / max(sp, 1.0e-4)), n);
+    }
+}
+// Each break placed: its body gone, its pieces where it was (CHF: the first and how many), and
+// the pieces that shared faces with it listed once each (FXL, FXN[0] of them; FXM marks them)
+// for k_adj_fix. (A piece shares faces only with pieces: a mass with none.)
+@kernel @grid(1)
+fn k_ev_done(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: rw_store<f32, 1>, CHF: rw_store<i32, 1>,
+             FRQ: rw_store<i32, 1>, AJN: read_store<i32, 1>, FXM: rw_store<i32, 1>, FXL: rw_store<i32, 1>, FXN: rw_store<i32, 1>,
+             nev: i32, m: i32) {
+    let e = g.x();
+    if (e >= nev) { return; }
+    let cnt = i32(EV[EVG * e + 2] + 0.5);
+    if (cnt == 0) { return; }
+    let b = i32(EV[EVG * e] + 0.5);
+    if (EVV[e] != 0) {
+        X[16 * b + 3] = -1.0;
+        CHF[2 * b] = m + i32(EV[EVG * e + 1] + 0.5);
+        CHF[2 * b + 1] = cnt;
+        if (b >= m) {
+            for (var k = 0; k < NADJ; k += 1) {
+                let nb = AJN[NADJ * (b - m) + k];
+                if (nb < m) { continue; }
+                if (FXM.atomic_add(nb - m, 1) == 0) { FXL[FXN.atomic_add(0, 1)] = nb - m; }
+            }
+            // (And its own pieces: a face they took from it may be with a piece that broke too.)
+            let first = i32(EV[EVG * e + 1] + 0.5);
+            for (var k = 0; k < cnt; k += 1) {
+                if (FXM.atomic_add(first + k, 1) == 0) { FXL[FXN.atomic_add(0, 1)] = first + k; }
+            }
+        }
+    }
+    FRQ[b] = 0;
+}
+
+// Each standing piece listed (beside what broke) has its shared faces with what broke handed on
+// to what that broke into: those of its pieces that lie against this one (and say so: they took
+// the face from the body).
+@kernel @grid(1)
+fn k_adj_fix(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
+             PF: read_store<i32, 1>, PAR: read_store<i32, 1>, CHF: read_store<i32, 1>, FXM: rw_store<i32, 1>,
+             FXL: read_store<i32, 1>, FXN: read_store<i32, 1>, m: i32) {
+    if (g.x() >= FXN[0]) { return; }
+    let c = FXL[g.x()];
+    FXM[c] = 0;
+    if (X[16 * (m + c) + 3] < 0.0 || PF[c] != 0) { return; }
+    for (var k = 0; k < NADJ; k += 1) {
+        let nb = AJN[NADJ * c + k];
+        if (nb < 0 || X[16 * nb + 3] >= 0.0) { continue; }
+        AJN[NADJ * c + k] = -1;
+        let first = CHF[2 * nb];
+        let cnt = CHF[2 * nb + 1];
+        for (var i = 0; i < cnt; i += 1) {
+            let z = first + i;
+            let zc = z - m;
+            if (X[16 * z + 3] != 0.0 || PF[zc] != 0) { continue; }
+            for (var j = 0; j < NADJ; j += 1) {
+                let t = AJN[NADJ * zc + j];
+                if (t == m + c || t == PAR[c]) {
+                    let o = AJ * (NADJ * zc + j);
+                    add_adj(AJN, AJF, c, z, AJF[o], -vec3<f32>(AJF[o + 1], AJF[o + 2], AJF[o + 3]));
+                }
+            }
+        }
+    }
+}
+
+// --- what holds up what --------------------------------------------------------------------------
+fn holds(X: read_store<f32, 1>, PF: read_store<i32, 1>, m: i32, c: i32) -> bool {
+    return X[16 * (m + c) + 3] == 0.0 && PF[c] == 0;
+}
+@kernel @grid(1)
+fn k_dist_reset(g: grid<1>, X: read_store<f32, 1>, PF: read_store<i32, 1>, GA: read_store<f32, 1>, CNT: read_store<i32, 1>,
+                DIST: write_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    DIST[c] = select(holds(X, PF, m, c) && GA[c] > 0.0, 0, FAR);
+}
+@kernel @grid(1)
+fn k_dist_pass(g: grid<1>, X: read_store<f32, 1>, PF: read_store<i32, 1>, AJN: read_store<i32, 1>, CNT: read_store<i32, 1>,
+               DIST: rw_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    if (!holds(X, PF, m, c)) { return; }
+    var d = DIST[c];
+    for (var k = 0; k < NADJ; k += 1) {
+        let nb = AJN[NADJ * c + k];
+        if (nb < m) { continue; }
+        if (holds(X, PF, m, nb - m)) { d = min(d, DIST[nb - m] + 1); }
+    }
+    DIST[c] = d;
+}
+// LD per piece: what it carries (kg), its area bearing down, its area beside.
+@kernel @grid(1)
+fn k_load_pass(g: grid<1>, X: read_store<f32, 1>, PF: read_store<i32, 1>, GA: read_store<f32, 1>, AJN: read_store<i32, 1>,
+               AJF: read_store<f32, 1>, CNT: read_store<i32, 1>, LD: rw_store<f32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    if (!holds(X, PF, m, c)) { LD[3 * c] = 0.0; LD[3 * c + 1] = 0.0; LD[3 * c + 2] = 0.0; return; }
+    var da = GA[c];
+    var la = 0.0;
+    for (var k = 0; k < NADJ; k += 1) {
+        let nb = AJN[NADJ * c + k];
+        if (nb < m || !holds(X, PF, m, nb - m)) { continue; }
+        let o = AJ * (NADJ * c + k);
+        let ny = AJF[o + 2];
+        if (ny < -0.5) { da += AJF[o]; } else if (ny <= 0.5) { la += AJF[o]; }
+    }
+    var load = 1.0 / X[16 * (m + c) + 11];
+    for (var k = 0; k < NADJ; k += 1) {
+        let nb = AJN[NADJ * c + k];
+        if (nb < m || !holds(X, PF, m, nb - m)) { continue; }
+        let o = AJ * (NADJ * c + k);
+        let ny = AJF[o + 2];
+        let n3 = 3 * (nb - m);
+        if (ny > 0.5) {
+            // (It bears on me: my share of its weight, by area.)
+            load += LD[n3] * AJF[o] / max(LD[n3 + 1], 1.0e-3);
+        } else if (ny >= -0.5 && da > 0.0 && LD[n3 + 1] <= 0.0) {
+            // (It hangs on me from beside.)
+            load += LD[n3] * AJF[o] / max(LD[n3 + 2], 1.0e-3);
+        }
+    }
+    LD[3 * c] = load; LD[3 * c + 1] = da; LD[3 * c + 2] = la;
+}
+// Each standing piece's faces judged by what they carry, the ground's swing (its acceleration,
+// in g) added to gravity's.
+@kernel @grid(1)
+fn k_bonds(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, R: read_store<f32, 1>, PF: read_store<i32, 1>,
+           GA: rw_store<f32, 1>, AJN: rw_store<i32, 1>, AJF: read_store<f32, 1>, CNT: read_store<i32, 1>, LD: read_store<f32, 1>,
+           m: i32, density: f32, sv: f32, sh: f32, rack: f32,
+           sx: f32, sz: f32, speed: f32, amp: f32, per: f32, t: f32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    if (!holds(X, PF, m, c)) { return; }
+    let b = m + c;
+    // (The ground's swing under it: solver.bk's shock, its lift's acceleration in g.)
+    var accel = 0.0;
+    if (t >= 0.0) {
+        let r = length(vec2<f32>(X[16 * b] - sx, X[16 * b + 2] - sz));
+        let tau = t - r / speed;
+        if (tau >= 0.0 && tau <= per * 3.0) {
+            let lift = amp * 1000.0 / max(r, 300.0) * (1.0 - tau / (per * 3.0)) * sin(6.2831853 * tau / per);
+            let wv = 6.2831853 / per;
+            accel = abs(lift) * wv * wv / 9.81;
+        }
+    }
+    let f = 1.0 + accel;
+    let load = LD[3 * c] * f;
+    let da = LD[3 * c + 1];
+    let la = LD[3 * c + 2];
+    let mi = i32(R[8 * b + 3] + 0.5);
+    let tall = 2.0 * E[8 * mi + 1];
+    let foot = R[8 * b + 1] - E[8 * b + 1];
+    // (What the building was built to carry here: what stands over it.)
+    let built = density * max(tall - foot, 3.0);
+    if (da > 0.0 && load / da > sv * built * (0.8 + 0.6 * shape::hashf(c, 1))) {
+        GA[c] = 0.0;
+        for (var k = 0; k < NADJ; k += 1) {
+            if (AJN[NADJ * c + k] >= 0 && AJF[AJ * (NADJ * c + k) + 2] < -0.5) { drop_adj(AJN, c, k, m); }
+        }
+    } else if (da <= 0.0 && la > 0.0 && load / la > sh * density * 10.0 * (0.8 + 0.6 * shape::hashf(c, 2))) {
+        for (var k = 0; k < NADJ; k += 1) {
+            if (AJN[NADJ * c + k] >= 0 && abs(AJF[AJ * (NADJ * c + k) + 2]) <= 0.5) { drop_adj(AJN, c, k, m); }
+        }
+    }
+    if (accel > rack * (1.0 + shape::hashf(c, 3))) {
+        for (var k = 0; k < NADJ; k += 1) {
+            if (AJN[NADJ * c + k] >= 0 && abs(AJF[AJ * (NADJ * c + k) + 2]) <= 0.5) { drop_adj(AJN, c, k, m); }
+        }
+    }
+}
+// What nothing holds up falls; a standing piece woken by a blow is loose.
+@kernel @grid(1)
+fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, CNT: read_store<i32, 1>, DIST: read_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CNT[0]) { return; }
+    let s = X[16 * (m + c) + 3];
+    if (s < 0.0 || PF[c] != 0) { return; }
+    if (s > 0.5) {
+        PF[c] = P_LOOSE;
+    } else if (DIST[c] >= FAR) {
+        PF[c] = P_LOOSE;
+        X[16 * (m + c) + 3] = 1.0;
+    }
+}
+
+// --- what asks for a break ---------------------------------------------------------------------------
+// A shot striking at p going `dir`: every body still within `reach` of it broken there (what is
+// next to it thrown on at up to `speed`).
+@kernel @grid(1)
+fn k_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_store<f32, 1>, PN: read_store<i32, 1>,
+          FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, n: i32, m: i32, cap: i32,
+          px: f32, py: f32, pz: f32, dx: f32, dy: f32, dz: f32, reach: f32, speed: f32) {
+    let b = g.x();
+    if (b >= n) { return; }
+    let o = 16 * b;
+    if (X[o + 3] != 0.0) { return; }
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let at = vec3<f32>(px, py, pz);
+    if (length(at - x) > X[o + 15] + reach) { return; }
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let l = shape::qinv_rot(q, at - x);
+    let sd = shape::b_sd(PP, PN, E, m, b, l);
+    if (sd.w > reach) { return; }
+    // (Where it is struck: the shot's point brought onto it.)
+    let onto = l - sd.xyz * max(sd.w, 0.0);
+    shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, vec3<f32>(dx, dy, dz)), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
+               reach, shape::M_STRIKE, speed);
+}
+// A moving body that took a blow over `brk` m of correction in a step, big enough to break,
+// broken where it was struck (the blows' point, weighted), as far in as the blow was hard.
+@kernel @grid(1)
+fn k_blow(g: grid<1>, X: read_store<f32, 1>, D: rw_store<f32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
+          FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32, ds: i32, brk: f32, h: f32) {
+    if (g.x() >= AC[0]) { return; }
+    let b = AW[g.x()];
+    let o = 16 * b;
+    if (X[o + 3] < 0.5) { return; }
+    let blow = D[ds * b + 12];
+    let wsum = D[ds * b + 16];
+    if (blow < brk || X[o + 15] < 2.0 * RMIN || wsum <= 0.0) { return; }
+    let pt = vec3<f32>(D[ds * b + 13], D[ds * b + 14], D[ds * b + 15]) / wsum;
+    let push = vec3<f32>(D[ds * b + 17], D[ds * b + 18], D[ds * b + 19]);
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    shape::ask(FRQ, FQ, FQN, cap, b, pt, -push, shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), clamp(0.2 * blow / h, 1.0, 8.0),
+               shape::M_CRUSH, 0.0);
+}
