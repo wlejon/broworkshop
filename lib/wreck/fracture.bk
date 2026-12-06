@@ -296,24 +296,36 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
         // length, again and again while one is more than half as big as it is far (so what is
         // at the point is rubble, and the pieces grow with the distance), as many as the break
         // makes.
+        // (Each piece's middle and longest way kept, and found again only for the two a split
+        // makes: found for every piece at every split, a break's cut was its pieces squared
+        // walks over their corners, 10-15 ms a meteor's generation.)
+        var cm: array<vec3<f32>, 40>;
+        var cl: array<vec4<f32>, 40>;
+        for (var i = 0; i < np; i += 1) {
+            if (role[i] != 1) { continue; }
+            cm[i] = mid(PV, PN, sb + i);
+            cl[i] = longest(PV, PN, sb + i, cm[i]);
+        }
         for (var it = 0; it < PMAX; it += 1) {
             if (np >= most || cut >= 120) { break; }
             var worst = -1;
             var wr = 1.0;
-            var wc = vec3<f32>(0.0);
-            var wl = vec4<f32>(0.0);
             for (var i = 0; i < np; i += 1) {
                 if (role[i] != 1) { continue; }
-                let c = mid(PV, PN, sb + i);
-                let lg = longest(PV, PN, sb + i, c);
-                let ratio = lg.w / (0.5 * max(length(c - p), 1.2));
-                if (lg.w >= 2.0 * THIN && ratio > wr) { wr = ratio; worst = i; wc = c; wl = lg; }
+                let ratio = cl[i].w / (0.5 * max(length(cm[i] - p), 1.2));
+                if (cl[i].w >= 2.0 * THIN && ratio > wr) { wr = ratio; worst = i; }
             }
             if (worst < 0) { break; }
+            let wc = cm[worst];
+            let wl = cl[worst];
             let nn = normalize(wl.xyz + rnd3(b * 11 + worst, 80 + 3 * it) * 0.8);
             let at = dot(nn, wc) + (shape::hashf(b * 13 + worst, 90 + it) - 0.5) * 0.4 * wl.w;
             if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + worst, sb + np, nn, at, shape::K_NEW + cut)) {
                 role[np] = 1;
+                cm[worst] = mid(PV, PN, sb + worst);
+                cl[worst] = longest(PV, PN, sb + worst, cm[worst]);
+                cm[np] = mid(PV, PN, sb + np);
+                cl[np] = longest(PV, PN, sb + np, cm[np]);
                 np += 1;
                 cut += 1;
             } else {
@@ -348,8 +360,11 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
     }
     // --- the faces they share ---------------------------------------------------------------
     // (Two pieces share a face only on a crack both were cut by: each crack's faces listed, the
-    // two sides of each paired.)
-    for (var k = 0; k < cut; k += 1) {
+    // two sides of each paired.) (A body awake breaks loose: k_spawn keeps no faces for its
+    // pieces, so none are found. Found for every break, they were half of what a meteor's cut
+    // took.)
+    let moving = X[16 * b + 3] > 0.5;
+    for (var k = 0; k < select(moving, 0, cut); k += 1) {
         var fp: array<i32, 16>;
         var ff: array<i32, 16>;
         var nfk = 0;
