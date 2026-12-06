@@ -1,0 +1,96 @@
+// lib/wreck/compact.bk — the pool of pieces made dense again (solver.js's compact()). The pool
+// is taken from the top (fracture.bk's k_cut, k_take_blast) and nothing is given back: a piece
+// broken, ground to grit or worn away leaves its slot gone where it is, and a meteor's rubble
+// and what broke since filled the pool for good, the city past it breaking no more. Between
+// jobs, with nothing cut and not placed and no blast going out, the live pieces over the count
+// of them (E) are moved down into the gone slots under it, a pair to a thread, every array of a
+// slot and of a body word for word (k_move); what names a piece by its slot (its shared faces,
+// its parent, the breaks asked of it) is renamed (MAP: old slot to new, -1 gone); the pool's
+// end set to E.
+//
+// CMP: live (E), holes under E, live over E (as many), the pool's end before.
+
+@kernel @grid(1)
+fn k_cmp_count(g: grid<1>, X: read_store<f32, 1>, CMP: rw_store<i32, 1>, PLC: read_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c == 0) { CMP[3] = PLC[0]; }
+    if (c >= PLC[0]) { return; }
+    if (X[16 * (m + c) + 3] >= 0.0) { CMP.atomic_add(0, 1); }
+}
+@kernel @grid(1)
+fn k_cmp_list(g: grid<1>, X: read_store<f32, 1>, CMP: rw_store<i32, 1>, HOLES: write_store<i32, 1>, TAIL: write_store<i32, 1>,
+              MAP: write_store<i32, 1>, m: i32) {
+    let c = g.x();
+    if (c >= CMP[3]) { return; }
+    let live = X[16 * (m + c) + 3] >= 0.0;
+    if (c < CMP[0]) {
+        if (live) { MAP[c] = c; } else { MAP[c] = -1; HOLES[CMP.atomic_add(1, 1)] = c; }
+    } else {
+        if (live) { TAIL[CMP.atomic_add(2, 1)] = c; } else { MAP[c] = -1; }
+    }
+}
+@kernel @grid(1)
+fn k_cmp_map(g: grid<1>, CMP: read_store<i32, 1>, HOLES: read_store<i32, 1>, TAIL: read_store<i32, 1>, MAP: write_store<i32, 1>) {
+    let k = g.x();
+    if (k >= CMP[1]) { return; }
+    MAP[TAIL[k]] = HOLES[k];
+}
+// One array's rows moved, `w` words a row, row `off + slot` (off: m for an array of bodies, 0
+// for one of slots). (Words: floats moved as their bits.)
+@kernel @grid(1)
+fn k_move(g: grid<1>, B: rw_store<i32, 1>, CMP: read_store<i32, 1>, HOLES: read_store<i32, 1>, TAIL: read_store<i32, 1>,
+          w: i32, off: i32) {
+    let k = g.x();
+    if (k >= CMP[1]) { return; }
+    let s = w * (off + TAIL[k]);
+    let d = w * (off + HOLES[k]);
+    for (var j = 0; j < w; j += 1) { B[d + j] = B[s + j]; }
+}
+// Each piece under E (where they all are now): its shared faces and its parent renamed.
+@kernel @grid(1)
+fn k_cmp_refs(g: grid<1>, AJN: rw_store<i32, 1>, PAR: rw_store<i32, 1>, MAP: read_store<i32, 1>, CMP: read_store<i32, 1>,
+              nadj: i32, m: i32) {
+    let c = g.x();
+    if (c >= CMP[0]) { return; }
+    for (var j = 0; j < nadj; j += 1) {
+        let nb = AJN[nadj * c + j];
+        if (nb < m) { continue; }
+        let nn = MAP[nb - m];
+        AJN[nadj * c + j] = select(nn < 0, -1, m + nn);
+    }
+    let p = PAR[c];
+    if (p >= m) {
+        let nn = MAP[p - m];
+        PAR[c] = select(nn < 0, -1, m + nn);
+    }
+}
+// The slots from E to the pool's old end left gone: no faces, not drawn (each snapshot's state).
+@kernel @grid(1)
+fn k_cmp_tail(g: grid<1>, X: rw_store<f32, 1>, AJN: rw_store<i32, 1>, SPHP: rw_store<f32, 1>, S0: rw_store<f32, 1>,
+              S1: rw_store<f32, 1>, S2: rw_store<f32, 1>, S3: rw_store<f32, 1>, CMP: read_store<i32, 1>, nadj: i32, m: i32) {
+    let c = g.x() + CMP[0];
+    if (c >= CMP[3]) { return; }
+    let i = m + c;
+    X[16 * i + 3] = -1.0;
+    for (var j = 0; j < nadj; j += 1) { AJN[nadj * c + j] = -1; }
+    SPHP[4 * c + 1] = -100000.0;
+    S0[8 * i + 3] = -1.0; S1[8 * i + 3] = -1.0; S2[8 * i + 3] = -1.0; S3[8 * i + 3] = -1.0;
+}
+// The breaks asked and not yet cut (FQ: a row of fqs floats, its body first) renamed; one asked
+// of a piece gone, of slot E (gone, and nothing placed there before the cut looks).
+@kernel @grid(1)
+fn k_cmp_asks(g: grid<1>, FQ: rw_store<f32, 1>, FQN: read_store<i32, 1>, MAP: read_store<i32, 1>, CMP: read_store<i32, 1>,
+              cap: i32, fqs: i32, m: i32) {
+    let k = g.x();
+    if (k >= min(FQN[0], cap)) { return; }
+    let b = i32(FQ[fqs * k] + 0.5);
+    if (b < m) { return; }
+    let nn = MAP[b - m];
+    FQ[fqs * k] = f32(m + select(nn < 0, CMP[0], nn));
+}
+@kernel @grid(1)
+fn k_cmp_end(g: grid<1>, CMP: read_store<i32, 1>, CNT: rw_store<i32, 1>, PLC: rw_store<i32, 1>) {
+    if (g.x() > 0) { return; }
+    CNT[0] = CMP[0];
+    PLC[0] = CMP[0];
+}
