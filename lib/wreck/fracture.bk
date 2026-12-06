@@ -38,7 +38,8 @@ const RMIN: f32 = 1.5;        // m: a body this small across (its radius) does n
 const P_LOOSE: i32 = 16;      // a piece on its own: held by nothing, holding nothing up
 const FAR: i32 = 1000000;
 const AJ: i32 = 4;            // floats a shared face: area, outward normal
-const THIN: f32 = 0.6;        // m: no cut leaves a piece thinner than this across it
+const LONG: f32 = 25.0;      // m: a body longer than twice this (its longest half extent) snaps when it comes down
+const THIN: f32 = 0.6;       // m: no cut leaves a piece thinner than this across it
 const VMIN: f32 = 0.5;        // m^3: a piece with less in it is dust, not made
 const EVS: i32 = 20;          // floats a break to cut (k_cut's EVI): b, point, way in, up, reach, mode, speed, its shape's slot (-1: its mass's box), the box's half extents
 const PRS: i32 = 16;          // floats a piece cut (PR): its centre, volume, inertia (3), radius, half extents (3), area on the foot, in the band, -, -, -
@@ -658,14 +659,32 @@ fn k_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_sto
 // A moving body that took a blow over `brk` m of correction in a step, big enough to break,
 // broken where it was struck (the blows' point, weighted), as far in as the blow was hard.
 @kernel @grid(1)
-fn k_blow(g: grid<1>, X: read_store<f32, 1>, D: rw_store<f32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
-          FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32, ds: i32, brk: f32, h: f32) {
+fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<f32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
+          FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32, ds: i32, brk: f32, h: f32,
+          room: i32) {
     if (g.x() >= AC[0]) { return; }
     let b = AW[g.x()];
     let o = 16 * b;
     if (X[o + 3] < 0.5) { return; }
     let blow = D[ds * b + 12];
     let wsum = D[ds * b + 16];
+    let q0 = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    // (A body long beyond LONG, come down onto something while still moving, snaps across its
+    // middle: a tower's storeys thrown whole do not land on end and stand, nor prop on a corner.
+    // Struck at an end, it takes the blow in its turn, and its middle is hardly moved.)
+    let edge = length(vec3<f32>(X[o + 8], X[o + 9], X[o + 10])) + length(vec3<f32>(X[o + 12], X[o + 13], X[o + 14])) * X[o + 15];
+    let he = vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]);
+    let lng = max(he.x, max(he.y, he.z));
+    let ax = select(he.x >= lng, vec3<f32>(1.0, 0.0, 0.0), select(he.y >= lng, vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0)));
+    // (Only one that stands or leans: lying down, it is rubble already.)
+    let raised = abs(shape::qrot(q0, ax).y) > 0.34;
+    if (lng > LONG && raised && D[ds * b + 3] > 0.0 && edge > 2.0 && room > 64) {
+        // (Across its length, in a few: the band's normal its long axis, a third of it either
+        // side, and one crack along it.)
+        shape::ask(FRQ, FQ, FQN, cap, b, vec3<f32>(0.0), shape::qinv_rot(q0, vec3<f32>(0.0, -1.0, 0.0)), ax,
+                   0.3 * lng, shape::M_SHAKE, 0.0);
+        return;
+    }
     if (blow < brk || X[o + 15] < 2.0 * RMIN || wsum <= 0.0) { return; }
     let pt = vec3<f32>(D[ds * b + 13], D[ds * b + 14], D[ds * b + 15]) / wsum;
     let push = vec3<f32>(D[ds * b + 17], D[ds * b + 18], D[ds * b + 19]);
