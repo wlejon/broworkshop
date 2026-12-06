@@ -135,14 +135,16 @@ fn touch(R: read_store<f32, 1>, a: i32, b: i32) -> bool {
 
 // --- a break cut (the CPU) -------------------------------------------------------------------------
 // A lane a break (EVI, `n` of them, from `e0`: run one at a time, as the CPU's lanes run in
-// step and a break's loops are each its own). Each works in its own PMAX slots from `scr0` (its shape
-// first, from its slot or its mass's box); what it keeps it says in NPC (how many; 0: nothing
-// to break, or too small to: knocked loose instead), KEEP (each one's slot past its first), PR
-// (each one's solid, its shape about its centre), and the faces they share in BD (NBD of them).
+// step and a break's loops are each its own). Each works in its own PMAX slots from `scr0` (its
+// shape first, from its slot or its mass's box); what it keeps goes to the pool's slots from
+// `dst` (at most `room` of them), each one's solid (its shape about its centre) to PR's rows
+// from `pr0`, how many to NPC (0: nothing to break, too small to, or no room: knocked loose
+// instead), and the faces they share to BD (NBD of them).
 @kernel @cpu @grid(1)
 fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>,
-         PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, NPC: rw_store<i32, 1>, KEEP: rw_store<i32, 1>,
-         PR: rw_store<f32, 1>, BD: rw_store<f32, 1>, NBD: rw_store<i32, 1>, n: i32, scr0: i32, e0: i32) {
+         PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, NPC: rw_store<i32, 1>,
+         PR: rw_store<f32, 1>, BD: rw_store<f32, 1>, NBD: rw_store<i32, 1>, n: i32, scr0: i32, e0: i32,
+         dst: i32, room: i32, pr0: i32) {
     let e = g.x() + e0;
     if (e >= n) { return; }
     NPC[e] = 0;
@@ -295,17 +297,20 @@ fn k_cut(g: grid<1>, EVI: read_store<f32, 1>, PV: rw_store<f32, 1>, PP: rw_store
             }
         }
     }
-    // --- the pieces, each about its centre ----------------------------------------------------
+    // --- the pieces, each about its centre, into the pool's slots from `dst` -----------------
+    // (No room for them all: none made, the body knocked loose instead.)
+    if (nk > room) { return; }
     for (var q = 0; q < nk; q += 1) {
         let s = sb + keep[q];
         let so = shape::solid_of(PV, PP, PL, PFC, PN, s);
-        shape::settle(PV, PP, PL, PFC, PN, PT, s, so.c);
-        let o = PRS * (PMAX * e + q);
+        shape::copy_slot(PV, PP, PL, PFC, PN, s, dst + q);
+        shape::settle(PV, PP, PL, PFC, PN, PT, dst + q, so.c);
+        let o = PRS * (pr0 + q);
         PR[o] = so.c.x; PR[o + 1] = so.c.y; PR[o + 2] = so.c.z; PR[o + 3] = so.vol;
         PR[o + 4] = so.ii.x; PR[o + 5] = so.ii.y; PR[o + 6] = so.ii.z; PR[o + 7] = so.rad;
         PR[o + 8] = so.ext.x; PR[o + 9] = so.ext.y; PR[o + 10] = so.ext.z; PR[o + 11] = so.ground;
         PR[o + 12] = select(role[keep[q]] != 0, 1.0, 0.0);
-        KEEP[PMAX * e + q] = keep[q];
+        PR[o + 15] = f32(e);
     }
     NPC[e] = nk;
     NBD[e] = nbd;

@@ -95,6 +95,13 @@ pub fn b_at(PL: read_store<i32, 1>, m: i32, b: i32, f: i32, j: i32) -> i32 {
 // How far p (the body's frame) is out of its solid along its least-crossed face (less than 0:
 // in it), and that face's normal.
 pub fn b_sd(PP: read_store<f32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, b: i32, p: vec3<f32>) -> vec4<f32> {
+    if (b < m) {
+        // (A box's at once: the axis it is farthest out along.)
+        let d = abs(p) - b_half(E, b);
+        if (d.x >= d.y && d.x >= d.z) { return vec4<f32>(select(p.x >= 0.0, 1.0, -1.0), 0.0, 0.0, d.x); }
+        if (d.y >= d.z) { return vec4<f32>(0.0, select(p.y >= 0.0, 1.0, -1.0), 0.0, d.y); }
+        return vec4<f32>(0.0, 0.0, select(p.z >= 0.0, 1.0, -1.0), d.z);
+    }
     var best = vec4<f32>(0.0, 1.0, 0.0, -1.0e9);
     let nf = b_nf(PN, m, b);
     for (var f = 0; f < nf; f += 1) {
@@ -106,6 +113,7 @@ pub fn b_sd(PP: read_store<f32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1
 }
 // Its farthest along u (its support).
 pub fn b_support(PV: read_store<f32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, b: i32, u: vec3<f32>) -> f32 {
+    if (b < m) { return dot(abs(u), b_half(E, b)); }
     var best = -1.0e9;
     let nv = b_nv(PN, m, b);
     for (var k = 0; k < nv; k += 1) { best = max(best, dot(b_v(PV, E, m, b, k), u)); }

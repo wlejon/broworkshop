@@ -25,6 +25,7 @@ const PUSH: f32 = 2.0;        // m/s at which what is already into something is 
 const TURN_CAP: f32 = 0.1;    // a correction's turn kept within it (qstep is small-angle)
 const MAXN: i32 = 24;         // neighbours a body keeps a step
 const MAXC: i32 = 64;         // contacts a body keeps a step
+const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
 // Floats a body's corrections: the move (3), count, turned pose (4), the push part of the move
 // (3), of the turn, the blow, where it was struck (3, its frame, weighted) and the weights, the
 // way it was pushed (3, its frame).
@@ -88,27 +89,29 @@ fn bb_lo(BB: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(BB[6 * 
 fn bb_hi(BB: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(BB[6 * i + 3], BB[6 * i + 4], BB[6 * i + 5]); }
 
 // Each body's grown bounds (BB), and the body counted in every cell of a 3D grid they cross
-// (gone ones in none).
+// (gone ones in none). NT threads a body (k_near's), each its share of the cells: a tower
+// crosses hundreds.
 @kernel @grid(1)
 fn k_count(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: write_store<f32, 1>, C: rw_store<i32, 1>,
            n: i32, cell: f32, mask: i32, margin: f32, span: f32) {
-    let i = g.x();
+    let i = g.x() / NT;
+    let t = g.x() % NT;
     if (i >= n) { return; }
     if (X[16 * i + 3] < 0.0) { return; }
     let b = bound_of(rot_of(X, i), half_of(E, i)) + vec3<f32>(grow_of(X, i, margin, span));
     let p = pos_of(X, i);
     let lo = p - b;
     let hi = p + b;
-    BB[6 * i] = lo.x; BB[6 * i + 1] = lo.y; BB[6 * i + 2] = lo.z;
-    BB[6 * i + 3] = hi.x; BB[6 * i + 4] = hi.y; BB[6 * i + 5] = hi.z;
+    if (t == 0) {
+        BB[6 * i] = lo.x; BB[6 * i + 1] = lo.y; BB[6 * i + 2] = lo.z;
+        BB[6 * i + 3] = hi.x; BB[6 * i + 4] = hi.y; BB[6 * i + 5] = hi.z;
+    }
     let c0 = vec3<i32>(i32(floor(lo.x / cell)), i32(floor(lo.y / cell)), i32(floor(lo.z / cell)));
     let c1 = min(vec3<i32>(i32(floor(hi.x / cell)), i32(floor(hi.y / cell)), i32(floor(hi.z / cell))), c0 + vec3<i32>(SPAN));
-    for (var cz = c0.z; cz <= c1.z; cz += 1) {
-        for (var cy = c0.y; cy <= c1.y; cy += 1) {
-            for (var cx = c0.x; cx <= c1.x; cx += 1) {
-                C.atomic_add(hash3(cx, cy, cz, mask), 1);
-            }
-        }
+    let sp = c1 - c0 + vec3<i32>(1);
+    let cells = sp.x * sp.y * sp.z;
+    for (var k = t; k < cells; k += NT) {
+        C.atomic_add(hash3(c0.x + k % sp.x, c0.y + (k / sp.x) % sp.y, c0.z + k / (sp.x * sp.y), mask), 1);
     }
 }
 @kernel @grid(1)
@@ -121,21 +124,20 @@ fn k_ranges(g: grid<1>, C: read_store<i32, 1>, ST: write_store<i32, 1>, TOT: rw_
 @kernel @grid(1)
 fn k_fill(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, ST: read_store<i32, 1>, FILL: rw_store<i32, 1>,
           SL: write_store<i32, 1>, n: i32, cell: f32, mask: i32, cap: i32) {
-    let i = g.x();
+    let i = g.x() / NT;
+    let t = g.x() % NT;
     if (i >= n) { return; }
     if (X[16 * i + 3] < 0.0) { return; }
     let lo = bb_lo(BB, i);
     let hi = bb_hi(BB, i);
     let c0 = vec3<i32>(i32(floor(lo.x / cell)), i32(floor(lo.y / cell)), i32(floor(lo.z / cell)));
     let c1 = min(vec3<i32>(i32(floor(hi.x / cell)), i32(floor(hi.y / cell)), i32(floor(hi.z / cell))), c0 + vec3<i32>(SPAN));
-    for (var cz = c0.z; cz <= c1.z; cz += 1) {
-        for (var cy = c0.y; cy <= c1.y; cy += 1) {
-            for (var cx = c0.x; cx <= c1.x; cx += 1) {
-                let h = hash3(cx, cy, cz, mask);
-                let at = ST[h] + FILL.atomic_add(h, 1);
-                if (at < cap) { SL[at] = i; }
-            }
-        }
+    let sp = c1 - c0 + vec3<i32>(1);
+    let cells = sp.x * sp.y * sp.z;
+    for (var k = t; k < cells; k += NT) {
+        let h = hash3(c0.x + k % sp.x, c0.y + (k / sp.x) % sp.y, c0.z + k / (sp.x * sp.y), mask);
+        let at = ST[h] + FILL.atomic_add(h, 1);
+        if (at < cap) { SL[at] = i; }
     }
 }
 
@@ -143,7 +145,6 @@ fn k_fill(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, ST: read_st
 // pair taken in the one cell that holds the low corner of where they meet. NT threads a body,
 // each its share of the cells (a falling tower's top crosses hundreds), the count (NN, cleared
 // first by k_near_reset) kept between them.
-const NT: i32 = 8;
 @kernel @grid(1)
 fn k_near_reset(g: grid<1>, NN: write_store<i32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>) {
     if (g.x() >= AC[0]) { return; }

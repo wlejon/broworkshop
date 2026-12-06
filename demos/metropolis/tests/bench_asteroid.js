@@ -61,7 +61,11 @@ function runPipelined(n) {
 }
 for (let k = 0; k < seconds * 2; k++) {
     if (pipelined) {
+        // (--profile: the main thread sampled over the strike's half second, its report printed.)
+        const prof = argv.includes('--profile') && k === 4;
+        if (prof) bro.profiler.start({ hz: 2000 });
         const p = runPipelined(60);
+        if (prof) console.log(bro.profiler.stop({ report: true, top: 25 }).report);
         const s = wreck.stats;
         const vf = s.volume ? s.movingVolume / s.volume : 0;
         peakAwake = Math.max(peakAwake, s.awake / s.bodies); peakMoving = Math.max(peakMoving, vf);
