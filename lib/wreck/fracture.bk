@@ -564,6 +564,14 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
         stands = PF[b - m] == 0;
     }
     let loose = falling || f > 0.0 || shaken || !stands;
+    // (A loose piece spalls off what it broke from: out from the break, turning, as the energy
+    // a crack lets go throws it. Each set where it lay in its body, cut on clean planes, a
+    // building's pieces stood on in its shape, a column of loose blocks, long after.)
+    if (loose && !shaken) {
+        let kick = 0.4 + 0.6 * shape::hashf(c, 101);
+        v += shape::qrot(qp, dc / max(near, 0.1)) * kick;
+        w += rnd3(c, 102) * (kick / max(rad, 1.0));
+    }
     let ob = 16 * cb;
     X[ob] = x.x; X[ob + 1] = x.y; X[ob + 2] = x.z; X[ob + 3] = select(loose, 1.0, 0.0);
     X[ob + 4] = qp.x; X[ob + 5] = qp.y; X[ob + 6] = qp.z; X[ob + 7] = qp.w;
