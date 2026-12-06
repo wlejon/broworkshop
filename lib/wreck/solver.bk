@@ -24,8 +24,8 @@ const MU: f32 = 0.6;
 const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
                               // (slowly: in a pile each push out jostles the next, and at 2 m/s
                               // kept 20k pieces creeping at metres a second, seconds on)
-const TURN_CAP: f32 = 0.1;    // a correction's turn kept within it (qstep is small-angle)
-const MAXN: i32 = 24;         // neighbours a body keeps a step
+const TURN_CAP: f32 = 0.1;   // a correction's turn kept within it (qstep is small-angle)
+const MAXN: i32 = 128;        // neighbours a body keeps a step (24 let a piece in a pile pass into one it never listed)
 const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
 // Floats a body's corrections: the move (3), count, turned pose (4), the push part of the move
 // (3), of the turn, the blow, where it was struck (3, its frame, weighted) and the weights, the
@@ -220,9 +220,15 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_sto
             if (i32(floor(mc.x / cell)) != cx || i32(floor(mc.y / cell)) != cy || i32(floor(mc.z / cell)) != cz) { continue; }
             // (Nor where their spheres do not meet: a fallen tower lying across the city's axes,
             // or a slab tipped in a pile, has a box over dozens of pieces it touches none of.)
-            // (Each sphere grown as its box is, by what it may move before the next look.)
+            // (Each sphere grown by what the two may close in before the next look: their speed
+            // one at the other, and their edges' turning. Grown by each one's own speed, rubble
+            // falling together at 30 m/s had every piece within 8 m for a neighbour, and the ones
+            // it touched went unlisted.)
             let d = vec3<f32>(X[16 * j] - X[16 * i], X[16 * j + 1] - X[16 * i + 1], X[16 * j + 2] - X[16 * i + 2]);
-            let gm = grow_of(X, i, margin, reach) + grow_of(X, j, margin, reach);
+            let dv = vec3<f32>(X[16 * j + 8] - X[16 * i + 8], X[16 * j + 9] - X[16 * i + 9], X[16 * j + 10] - X[16 * i + 10]);
+            let turn = length(vec3<f32>(X[16 * i + 12], X[16 * i + 13], X[16 * i + 14])) * X[16 * i + 15]
+                     + length(vec3<f32>(X[16 * j + 12], X[16 * j + 13], X[16 * j + 14])) * X[16 * j + 15];
+            let gm = 2.0 * margin + (length(dv) + turn) * reach;
             let rr = X[16 * i + 15] + X[16 * j + 15] + gm;
             if (dot(d, d) > rr * rr) { continue; }
             if (boxes_apart(X, E, i, j, gm)) { continue; }
@@ -231,46 +237,64 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_sto
             let s = NN.atomic_add(i, 1);
             if (s < MAXN) {
                 let pr = PC.atomic_add(0, 1);
-                if (pr < room) { NB[2 * pr] = i; NB[2 * pr + 1] = j; }
+                if (pr < room) { NB[2 * pr] = i; NB[2 * pr + 1] = j; } else { OV.atomic_add(2, 1); }
             } else { OV.atomic_add(0, 1); }
         }
     }
 }
 
 // --- contacts, once a step ------------------------------------------------------------------
-// Kept by both bodies: the point's (role 0) and the plane's (role 1).
+// Kept by both bodies: the point's (role 0) and the plane's (role 1); by the one with room, when
+// the other has none. (Dropped for both, a big piece struck by rubble on every side, its room
+// gone, let what struck it on through it, metres in.)
 fn emit(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, a: i32, b: i32,
         lp: vec3<f32>, nl: vec3<f32>, pl: f32, relax: f32) {
     let sa = CC.atomic_add(a, 1);
     let sb = CC.atomic_add(b, 1);
-    if (sa >= MAXC || sb >= MAXC) {
-        OV.atomic_add(1, 1);
-        if (sa < MAXC) { CT[CTS * (MAXC * a + sa) + 1] = 2.0; }
-        if (sb < MAXC) { CT[CTS * (MAXC * b + sb) + 1] = 2.0; }
-        return;
+    if (sa >= MAXC || sb >= MAXC) { OV.atomic_add(1, 1); }
+    if (sa < MAXC) {
+        let o = CTS * (MAXC * a + sa);
+        CT[o] = f32(b); CT[o + 1] = 0.0; CT[o + 2] = lp.x; CT[o + 3] = lp.y; CT[o + 4] = lp.z;
+        CT[o + 5] = nl.x; CT[o + 6] = nl.y; CT[o + 7] = nl.z; CT[o + 8] = pl; CT[o + 9] = relax;
     }
-    let o = CTS * (MAXC * a + sa);
-    CT[o] = f32(b); CT[o + 1] = 0.0; CT[o + 2] = lp.x; CT[o + 3] = lp.y; CT[o + 4] = lp.z;
-    CT[o + 5] = nl.x; CT[o + 6] = nl.y; CT[o + 7] = nl.z; CT[o + 8] = pl; CT[o + 9] = relax;
-    let c = CTS * (MAXC * b + sb);
-    CT[c] = f32(a); CT[c + 1] = 1.0; CT[c + 2] = lp.x; CT[c + 3] = lp.y; CT[c + 4] = lp.z;
-    CT[c + 5] = nl.x; CT[c + 6] = nl.y; CT[c + 7] = nl.z; CT[c + 8] = pl; CT[c + 9] = relax;
+    if (sb < MAXC) {
+        let c = CTS * (MAXC * b + sb);
+        CT[c] = f32(a); CT[c + 1] = 1.0; CT[c + 2] = lp.x; CT[c + 3] = lp.y; CT[c + 4] = lp.z;
+        CT[c + 5] = nl.x; CT[c + 6] = nl.y; CT[c + 7] = nl.z; CT[c + 8] = pl; CT[c + 9] = relax;
+    }
 }
 
 // The shapes: corners (PV), face planes (PP), face loops (PL), face counts and kinds (PFC),
 // counts (PN), for a piece; a mass's box from its half extents (shape.bk).
-// A's corners against B's faces, each within `spec` of B kept as its least-crossed face's plane.
+// A's corners against B's faces, each within `spec` of B kept as its least-crossed face's plane:
+// the CPAIR deepest. (A piece of fourteen corners lying on a face kept fourteen, and a slab over
+// a pile, its room gone to a few pieces' corners, took none of the rest's push, and sank
+// through them.)
+const CPAIR: i32 = 4;
 fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV: read_store<f32, 1>, PP: read_store<f32, 1>,
            PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, a: i32, b: i32,
            xa: vec3<f32>, qa: vec4<f32>, xb: vec3<f32>, qb: vec4<f32>, spec: f32) -> i32 {
-    var cnt = 0;
+    var kk: array<i32, 4>;
+    var kw: array<f32, 4>;
+    for (var s = 0; s < CPAIR; s += 1) { kk[s] = -1; kw[s] = 1.0e9; }
     let nv = shape::b_nv(PN, m, a);
     for (var k = 0; k < nv; k += 1) {
         let lp = shape::b_v(PV, E, m, a, k);
         let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
+        let w = shape::b_sd(PP, PN, E, m, b, lb).w;
+        if (w > spec || w >= kw[CPAIR - 1]) { continue; }
+        // (Into the kept, deepest first.)
+        var s = CPAIR - 1;
+        while (s > 0 && kw[s - 1] > w) { kw[s] = kw[s - 1]; kk[s] = kk[s - 1]; s -= 1; }
+        kw[s] = w; kk[s] = k;
+    }
+    var cnt = 0;
+    for (var s = 0; s < CPAIR; s += 1) {
+        if (kk[s] < 0) { break; }
+        let lp = shape::b_v(PV, E, m, a, kk[s]);
+        let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
         let dn = shape::b_sd(PP, PN, E, m, b, lb);
-        if (dn.w > spec) { continue; }
-        emit(CT, CC, OV,a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
+        emit(CT, CC, OV, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
         cnt += 1;
     }
     return cnt;
@@ -367,7 +391,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
                 let na = qinv_rot(qa, -nl);
                 if (dot(qinv_rot(qa, onA - ca), na) < shape::b_support(PV, PN, E, m, a, na) - tol) { continue; }
                 if (dot(onB, nl) < shape::b_support(PV, PN, E, m, b, nl) - tol) { continue; }
-                emit(CT, CC, OV,a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
+                emit(CT, CC, OV, a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
             }
         }
     }
@@ -375,8 +399,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
 
 // A thread a pair k_near listed (NB, PC[0] of them: an awake body i, its neighbour j): i's
 // corners and edges against j; j's corners against i too when j sleeps (it has no thread of
-// its own), and an edge pair then pushed in full (else both threads find it, each pushing half).
-// A sleeping body struck hard enough wakes.
+// its own). A sleeping body struck hard enough wakes.
 @kernel @grid(1)
 fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, PC: read_store<i32, 1>,
             CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
@@ -416,8 +439,8 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let gj = abs(dj) - ej - ri;
     if (max(gj.x, max(gj.y, gj.z)) > spec) { return; }
     let asleep = X[16 * j + 3] < 0.5;
-    var got = corners(CT, CC, OV,PV, PP, PN, E, m, i, j, xi, qi, xj, qj, spec);
-    if (asleep) { got += corners(CT, CC, OV,PV, PP, PN, E, m, j, i, xj, qj, xi, qi, spec); }
+    var got = corners(CT, CC, OV, PV, PP, PN, E, m, i, j, xi, qi, xj, qj, spec);
+    if (asleep) { got += corners(CT, CC, OV, PV, PP, PN, E, m, j, i, xj, qj, xi, qi, spec); }
     // (Edges are looked at only where no corner is in: a corner or two holds it, and the edge
     // test, four fifths of the narrow phase's time, is not taken for them. Two awake bodies'
     // edges are looked at by the lower's thread alone.)
