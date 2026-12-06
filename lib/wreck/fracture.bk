@@ -879,9 +879,11 @@ fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED:
     if (v < 0.0) { return; }
     // (Its box over its foundation, cut off it first if it stands on the ground: k_found.)
     var e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
-    // (Its chunks lifted by what was cut off below, to stand on the foundation: centred on the
-    // building's middle, the lowest row lay half a foundation (up to 2 m) into it, the full
-    // footprint, and the two were thrown apart.)
+    // (Its chunks over what is cut off below: about the body k_found leaves, its foot at the
+    // foundation's top and its middle raised by `dy`, where k_shatter places them. Raised here
+    // as well, every grounded building's chunks stood up to 2 m over their foundation and as far
+    // into what stood on them (a tower on its podium, a storey on its shaft), and their facades
+    // were shaded as far off.)
     let dy = select(GRND[i] != 0, 0.5 * shape::found_h(2.0 * e.y), 0.0);
     e.y = e.y - dy;
     let vol = 8.0 * e.x * e.y * e.z;
@@ -919,8 +921,8 @@ fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED:
             for (var x = 0; x < cells.x; x += 1) {
                 let o = CLF * n;
                 CL[o] = f32(i); CL[o + 1] = f32(n);
-                CL[o + 2] = lx[x]; CL[o + 3] = ly[y] + dy; CL[o + 4] = lz[z];
-                CL[o + 5] = lx[x + 1]; CL[o + 6] = ly[y + 1] + dy; CL[o + 7] = lz[z + 1];
+                CL[o + 2] = lx[x]; CL[o + 3] = ly[y]; CL[o + 4] = lz[z];
+                CL[o + 5] = lx[x + 1]; CL[o + 6] = ly[y + 1]; CL[o + 7] = lz[z + 1];
                 var inner = 0;
                 if (x < cells.x - 1) { inner = inner | 1; }
                 if (x > 0) { inner = inner | 2; }
