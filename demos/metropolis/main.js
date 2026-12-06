@@ -381,7 +381,7 @@ function strike(at, opts = {}) {
         at ??= [c.x, city.graded(c.x, c.z), c.z];
     }
     asteroid = createAsteroid(scene, {
-        target: at, radius: opts.radius ?? 70,
+        target: at, radius: opts.radius ?? 70, night: NIGHT[timeMode],
         onStrike: () => {
             const cr = wreck.impact({ ...opts, position: at });
             terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth);
