@@ -23,6 +23,8 @@ const c = m.site.centers[0], ground = m.city.graded(c.x, c.z);
 // (--eye dx,dy,dz: where it is watched from, off the strike.)
 const off = arg('--eye', '-1600,700,-1300').split(',').map(Number);
 const eye = [c.x + off[0], ground + off[1], c.z + off[2]], look = [c.x, ground + 60, c.z];
+// (--night: struck at night, the fireball the city's light and its shadows.)
+if (bro.app.argv.includes("--night")) m.setTimeMode("night");
 m.lookAt(eye, look);
 for (let i = 0; i < 200; i++) flush();
 const f = (s) => `${s.mean.toFixed(2)}/${s.p99.toFixed(2)}/${s.max.toFixed(2)}`;
