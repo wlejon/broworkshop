@@ -32,7 +32,7 @@ const NT: i32 = 8;            // threads a body for the broadphase's passes over
 // (3), of the turn, the blow, where it was struck (3, its frame, weighted) and the weights, the
 // way it was pushed (3, its frame), and the deepest it was into something it touches.
 const DS: i32 = 21;
-const MAXC: i32 = 64;         // contacts a body keeps a step
+const MAXC: i32 = 32;         // contacts a body keeps a step
 const CTS: i32 = 10;       // floats a contact: other, role, the point (A's frame), B's normal, B's offset, relax
 const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
 const STEP: f32 = 0.008333;
