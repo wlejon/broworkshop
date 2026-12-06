@@ -1,73 +1,74 @@
 # broworkshop
 
-Showcase apps and starter templates for [bro](https://github.com/wlejon/bro).
+Showcase apps, games, demos, and starter templates for the [bro](https://github.com/wlejon/bro) runtime.
 
-broworkshop is the apps layer of the bro ecosystem: bro runs these folders as
-they are, with no build step, and the engine features they exercise live in
-bro and its sibling libraries. Every repo in the family, and
-how they depend on each other, is listed in bro's
-[ecosystem index](https://github.com/wlejon/bro/blob/main/docs/ecosystem.md).
-The helm desktop's core apps, the terminal among them, live in
-[helmapps](https://github.com/wlejon/helmapps).
+`bro` runs these app folders directly with no build step; the engine capabilities they exercise live in `bro` and its sibling libraries. See bro's [ecosystem index](https://github.com/wlejon/bro/blob/main/docs/ecosystem.md) for the full repo graph, and [helmapps](https://github.com/wlejon/helmapps) for the `helm` desktop's core apps.
 
-## Run
+## Running
+
+With a sibling `bro` checkout built beside this repo (`../bro`, built per bro's `BUILDING.md`):
 
 ```bash
-# with a bro checkout beside this repo (../bro), built per its BUILDING.md
-../bro/build/Release/bro.exe .               # the launcher
-../bro/build/Release/bro.exe games/snake     # one app
+# Windows
+../bro/build/Release/bro.exe .               # app launcher
+../bro/build/Release/bro.exe games/snake     # launch a single app
+
+# Linux / macOS
+../bro/build/bro .
+../bro/build/bro games/snake
 ```
 
-## Validate
+## Validating
 
 ```bash
-scripts/validate.sh                  # boot-smoke every app + run every test (no ML)
+scripts/validate.sh                  # boot-smoke every app + run tests (no ML)
 scripts/validate.sh --ml demos/stt-lab
 scripts/validate.sh --help
 ```
 
-Results are compared with [`tests/baseline.txt`](tests/baseline.txt), so a
-regression stands out from a pre-existing failure. See [CLAUDE.md](CLAUDE.md).
+Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regressions stand out from pre-existing failures. See [CLAUDE.md](CLAUDE.md) for runner flags, app tags, and platform baselines.
 
 ## Foundations
 
-| For | Use | Start from |
-|-----|-----|------------|
-| tools, demos, labs, ai apps | [`lib/kit/`](lib/kit/README.md) | [`templates/kit-app/`](templates/kit-app/) |
-| games | [`lib/arcade/`](lib/arcade/README.md) | [`games/arcade-template/`](games/arcade-template/) |
+| Category | Toolkit | Starter Template |
+|----------|---------|------------------|
+| Tools, demos, labs, AI apps | [`lib/kit/`](lib/kit/README.md) | [`templates/kit-app/`](templates/kit-app/) |
+| Games | [`lib/arcade/`](lib/arcade/README.md) | [`games/arcade-template/`](games/arcade-template/) |
 
-Kit references: `demos/stt-lab`, `demos/lm-playground`, `demos/spatial-hash`,
-`demos/lighting-demo`, `tools/shader-lab`. Arcade references: `games/snake`,
-`games/breakout`, `games/tumble` (3D).
+- **Kit references:** `demos/stt-lab`, `demos/lm-playground`, `demos/spatial-hash`, `demos/lighting-demo`, `tools/shader-lab`.
+- **Arcade references:** `games/snake`, `games/breakout`, `games/tumble` (3D).
 
-## Adding an app
+## Adding an App
 
-1. Copy a template.
-2. Set `bro.json` (`{ "title": "...", "width": ..., "height": ..., "lib": "../../lib", "permissions": [] }`).
-   `permissions` lists the capabilities the app asks the user for (`files`, `net`, `spawn`, `mic`, ...;
-   see bro's [docs/apps.md](../bro/docs/apps.md#permissions)): without `files` it writes only its
-   `bro.app.dataDir` / `cacheDir` / `configDir`, the temp directory and files the user picked.
-3. Write `index.html` and your modules; put headless tests in `tests/test_*.js`.
-4. List it in `launcher/apps.json`; tag it `ml` in `tests/app-tags.txt` if it needs model weights.
+1. Copy a starter template from `templates/` or `games/arcade-template/`.
+2. Configure `bro.json` with `{ "title", "width", "height", "lib": "../../lib", "permissions": [] }`.
+3. Declare only needed capabilities (`files`, `net`, `spawn`, `mic`, etc.; see [bro permissions](https://github.com/wlejon/bro/blob/main/docs/apps.md#permissions)). Without `files`, writes are limited to `bro.app.dataDir`, `cacheDir`, `configDir`, temp, and user-picked paths.
+4. Implement `index.html` and modules; add headless tests in `tests/test_*.js`.
+5. Register the app in `launcher/apps.json`, and tag it `ml` in `tests/app-tags.txt` if it requires model weights.
 
 ## Layout
 
 | Path | Contents |
 |------|----------|
-| `lib/` | Shared libraries: `kit/`, `arcade/`, domain modules (see [`lib/README.md`](lib/README.md)) |
+| `lib/` | Shared toolkits (`kit/`, `arcade/`) and domain modules ([`lib/README.md`](lib/README.md)) |
 | `lib-tests/` | Unit tests for `lib/` |
-| `games/` | Games |
-| `demos/` | Engine / ML / graphics demos |
+| `games/` | Games built on `lib/arcade/` |
+| `demos/` | Engine, ML, and graphics demos |
 | `tools/` | Editors and utilities |
-| `ai/` | Agent / pipeline experiments |
-| `templates/` | App skeletons |
+| `ai/` | Agent and pipeline experiments |
+| `templates/` | App skeletons (`kit-app/`, `worker-sim/`) |
 | `launcher/` | App grid (`apps.json` lists every app) |
-| `scripts/` | `validate.sh` |
-| `tests/` | Validation baseline and tags |
-| `docs/` | [Engine promotion candidates](docs/promotion-candidates.md) |
+| `scripts/` | Validation runner (`validate.sh`) |
+| `tests/` | Validation baselines and app tags |
+| `docs/` | Promotion candidates and formal verification reports |
 
-Engine bugs the apps hit are tracked in [`ENGINE-ISSUES.md`](ENGINE-ISSUES.md).
+## Documentation
+
+- [CLAUDE.md](CLAUDE.md) — Architecture, permissions, testing conventions, and developer workflow.
+- [lib/README.md](lib/README.md) — Shared libraries index (`lib/kit/`, `lib/arcade/`, domain modules).
+- [docs/promotion-candidates.md](docs/promotion-candidates.md) — Workshop code slated for promotion into `bro`.
+- [docs/formal_discovery_report.md](docs/formal_discovery_report.md) — Bronze static prover audit report across the ecosystem.
 
 ## License
 
-[MIT](LICENSE)
+MIT License. See [LICENSE](LICENSE) for details.
