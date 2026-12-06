@@ -811,6 +811,119 @@ fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, CNT: read
     }
 }
 
+// --- a blast's lists, at the strike ------------------------------------------------------------------
+// Each building (of the first `m` bodies) standing where it was built (never moved), out in the
+// blast (r0 to r1 m from (px, pz)) where it is thrown at FOUND_V m/s or more (the blast's speed
+// `vmax` falling as the square of the way out): on the ground, listed for its foundation (FL: its
+// body, its foundation's index; BL[0] of them, `room` at most); then (k_blast_chunks, after)
+// thrown with energy enough to break (shape::reach_of past RBREAK, as k_impact asks), cut on a
+// grid of about twice its reach in chunks (4 to 24, up to 6 an axis), its lines moved off even
+// by up to a third of a cell, listed as chunks (CL, CLF floats a chunk: its body, its index past
+// the foundations, its low and high corners in its box over its foundation, which faces are
+// inside it, 1 for its first; BL[1] of them, `room` less the foundations, 0.6 of it, at most,
+// a building's all or none). (Picked and cut by the CPU, one building after another, the
+// strike took its frame 210-290 ms.)
+const FOUND_V: f32 = 2.0;
+const CLF: i32 = 12;
+// The chunks' room: 0.6 of what the foundations left.
+fn blast_cap(BL: rw_store<i32, 1>, room: i32) -> i32 { return i32(0.6 * f32(room - BL[0])); }
+fn blast_f(X: rw_store<f32, 1>, MOVED: rw_store<i32, 1>, i: i32, px: f32, pz: f32, r0: f32, r1: f32, vmax: f32) -> f32 {
+    let o = 16 * i;
+    if (X[o + 3] < 0.0 || MOVED[i] != 0) { return -1.0; }
+    let r = length(vec2<f32>(X[o] - px, X[o + 2] - pz));
+    if (r < r0 || r > r1) { return -1.0; }
+    let f = (r1 - r) / (r1 - r0);
+    let v = vmax * f * f;
+    return select(v >= FOUND_V, v, -1.0);
+}
+@kernel @grid(1)
+fn k_blast_found(g: grid<1>, X: rw_store<f32, 1>, MOVED: rw_store<i32, 1>, GRND: read_store<i32, 1>, FL: rw_store<i32, 1>,
+                 BL: rw_store<i32, 1>, m: i32, room: i32, px: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
+    let i = g.x();
+    if (i >= m || GRND[i] == 0 || blast_f(X, MOVED, i, px, pz, r0, r1, vmax) < 0.0) { return; }
+    let k = BL.atomic_add(0, 1);
+    if (k >= room) { BL.atomic_add(0, -1); return; }
+    FL[2 * k] = i; FL[2 * k + 1] = k;
+}
+@kernel @grid(1)
+fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED: rw_store<i32, 1>, GRND: read_store<i32, 1>,
+                  CL: rw_store<f32, 1>, BL: rw_store<i32, 1>, m: i32, room: i32, density: f32, px: f32, pz: f32, r0: f32,
+                  r1: f32, vmax: f32) {
+    let i = g.x();
+    if (i >= m) { return; }
+    let v = blast_f(X, MOVED, i, px, pz, r0, r1, vmax);
+    if (v < 0.0) { return; }
+    // (Its box over its foundation, cut off it first if it stands on the ground: k_found.)
+    var e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
+    if (GRND[i] != 0) { e.y = e.y - 0.5 * shape::found_h(2.0 * e.y); }
+    let vol = 8.0 * e.x * e.y * e.z;
+    let reach = shape::reach_of(0.5 * v * v * density * vol);
+    if (reach < shape::RBREAK) { return; }
+    let want = clamp(round(2.0 * reach), 4.0, 24.0);
+    let s = pow(vol / want, 1.0 / 3.0);
+    let cells = vec3<i32>(clamp(i32(round(2.0 * e.x / s)), 1, 6), clamp(i32(round(2.0 * e.y / s)), 1, 6),
+                          clamp(i32(round(2.0 * e.z / s)), 1, 6));
+    let count = cells.x * cells.y * cells.z;
+    if (count < 2) { return; }
+    // (Its rows claimed whole, or none: past the room, the building is thrown unbroken, and its
+    // rows under the room marked empty (a body of -1: k_hold and k_shatter pass them, the slot
+    // left gone). BL[1] then counts past the room, till k_blast_clamp sets it back. (A claim
+    // tried and tried again (atomic_cas) lost 30k of a meteor's buildings to each other.)
+    let cap = blast_cap(BL, room);
+    let at = BL.atomic_add(1, count);
+    if (at + count > cap) {
+        for (var r = at; r < cap; r += 1) { CL[CLF * r] = -1.0; }
+        return;
+    }
+    var lx: array<f32, 7>;
+    var ly: array<f32, 7>;
+    var lz: array<f32, 7>;
+    lx[0] = -e.x; ly[0] = -e.y; lz[0] = -e.z;
+    for (var j = 1; j < 6; j += 1) {
+        lx[j] = -e.x + 2.0 * e.x / f32(cells.x) * (f32(j) + (shape::hashf(i * 3, j) - 0.5) * 0.66);
+        ly[j] = -e.y + 2.0 * e.y / f32(cells.y) * (f32(j) + (shape::hashf(i * 3 + 1, j) - 0.5) * 0.66);
+        lz[j] = -e.z + 2.0 * e.z / f32(cells.z) * (f32(j) + (shape::hashf(i * 3 + 2, j) - 0.5) * 0.66);
+    }
+    lx[cells.x] = e.x; ly[cells.y] = e.y; lz[cells.z] = e.z;
+    var n = at;
+    for (var z = 0; z < cells.z; z += 1) {
+        for (var y = 0; y < cells.y; y += 1) {
+            for (var x = 0; x < cells.x; x += 1) {
+                let o = CLF * n;
+                CL[o] = f32(i); CL[o + 1] = f32(n);
+                CL[o + 2] = lx[x]; CL[o + 3] = ly[y]; CL[o + 4] = lz[z];
+                CL[o + 5] = lx[x + 1]; CL[o + 6] = ly[y + 1]; CL[o + 7] = lz[z + 1];
+                var inner = 0;
+                if (x < cells.x - 1) { inner = inner | 1; }
+                if (x > 0) { inner = inner | 2; }
+                if (y < cells.y - 1) { inner = inner | 4; }
+                if (y > 0) { inner = inner | 8; }
+                if (z < cells.z - 1) { inner = inner | 16; }
+                if (z > 0) { inner = inner | 32; }
+                CL[o + 8] = f32(inner);
+                CL[o + 9] = select(x + y + z == 0, 1.0, 0.0);
+                CL[o + 10] = 0.0; CL[o + 11] = 0.0;
+                n += 1;
+            }
+        }
+    }
+}
+// The chunks counted no further than the room (k_blast_chunks counts the claims past it).
+@kernel @grid(1)
+fn k_blast_clamp(g: grid<1>, BL: rw_store<i32, 1>, room: i32) {
+    if (g.x() > 0) { return; }
+    BL[1] = min(BL[1], blast_cap(BL, room));
+}
+// The blast's slots taken (as k_take): its foundations' and its chunks' (BL), from CNT[0].
+@kernel @grid(1)
+fn k_take_blast(g: grid<1>, CNT: rw_store<i32, 1>, IMP: rw_store<i32, 1>, BL: read_store<i32, 1>, nc: i32) {
+    if (g.x() > 0) { return; }
+    IMP[1] = CNT[0];
+    CNT[0] = min(CNT[0] + BL[0] + BL[1], nc);
+    IMP[0] = CNT[0];
+    IMP[2] = IMP[0] - IMP[1];
+}
+
 // --- a blast's foundations -------------------------------------------------------------------------
 // Each building of the list (LIST: its body, then its foundation's slot from IMP[1], k_take's;
 // `n` of them) that the blast is about to throw (solver.bk's k_impact, after, passing over the
@@ -824,9 +937,9 @@ fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, CNT: read
 fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
            GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
            FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
-           PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, n: i32, m: i32, density: f32) {
+           PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, BL: read_store<i32, 1>, n: i32, m: i32, density: f32) {
     let k = g.x();
-    if (k >= n) { return; }
+    if (k >= n || k >= BL[0]) { return; }
     let i = LIST[2 * k];
     let c = IMP[1] + LIST[2 * k + 1];
     if (c >= IMP[0]) { return; }
@@ -893,25 +1006,32 @@ fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_stor
 // shock cracked one in two before the front came, its chunks' slots left empty: 17k of a
 // meteor's 131k.)
 @kernel @grid(1)
-fn k_hold(g: grid<1>, CL: read_store<f32, 1>, FRQ: rw_store<i32, 1>, n: i32) {
+fn k_hold(g: grid<1>, CL: read_store<f32, 1>, FRQ: rw_store<i32, 1>, BL: read_store<i32, 1>, n: i32) {
     let k = g.x();
-    if (k >= n) { return; }
+    if (k >= n || k >= BL[1]) { return; }
+    if (CL[12 * k] < 0.0) { return; }
     FRQ[i32(CL[12 * k] + 0.5)] = 1;
 }
 @kernel @grid(1)
 fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
              GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
              FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
-             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32,
+             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, IMP: read_store<i32, 1>, BL: read_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32,
              px: f32, pz: f32, ra: f32, rb: f32) {
     let k = g.x();
-    if (k >= n) { return; }
+    if (k >= n || k >= BL[1]) { return; }
     let o12 = 12 * k;
+    // (A row of a building past the room (k_blast_chunks): its slot left gone.)
+    if (CL[o12] < 0.0) {
+        let ce = IMP[1] + BL[0] + k;
+        if (ce < IMP[0]) { X[16 * (m + ce) + 3] = -1.0; }
+        return;
+    }
     let i = i32(CL[o12] + 0.5);
     // (When the blast's front reaches its building, ra to rb from the strike this step.)
     let rr = length(vec2<f32>(X[16 * i] - px, X[16 * i + 2] - pz));
     if (rr < ra || rr >= rb) { return; }
-    let c = IMP[1] + i32(CL[o12 + 1] + 0.5);
+    let c = IMP[1] + BL[0] + i32(CL[o12 + 1] + 0.5);
     if (c >= IMP[0]) { return; }
     let lo = vec3<f32>(CL[o12 + 2], CL[o12 + 3], CL[o12 + 4]);
     let hi = vec3<f32>(CL[o12 + 5], CL[o12 + 6], CL[o12 + 7]);

@@ -257,7 +257,7 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_sto
 // [nb + 1, 2 nb + 1); each pool slot's next + 1 after). A slab in a pile has hundreds: kept
 // to its 64, the rest of the rubble about it had no push from it, and it went on through them,
 // metres in.)
-const CPOOL: i32 = 1048576;
+const CPOOL: i32 = 2097152;
 fn emit_one(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, nb: i32, a: i32, b: i32, role: f32,
             lp: vec3<f32>, nl: vec3<f32>, pl: f32, relax: f32) {
     let sa = CC.atomic_add(a, 1);
@@ -917,13 +917,15 @@ fn k_snap_new(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, CG: rea
 // standing, and a downtown's blocks went up hundreds of metres off each other, whole.)
 @kernel @grid(1)
 fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
-            FQN: rw_store<i32, 1>, IMP: read_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32,
-            r0: f32, r1: f32, vmax: f32, f1: i32, c1: i32, ra: f32, rb: f32) {
+            FQN: rw_store<i32, 1>, IMP: read_store<i32, 1>, BL: read_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32,
+            r0: f32, r1: f32, vmax: f32, ra: f32, rb: f32) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
     if (X[o + 3] < 0.0) { return; }
     let f0 = IMP[1];
+    let f1 = BL[0];
+    let c1 = BL[0] + BL[1];
     if (i >= m + f0 && i < m + f0 + f1) { return; }
     // (How far out along the ground: a tower over the crater, its middle 200 m up, was 200 m
     // from the strike, out of the crater, and thrown straight up, and hung there.)
