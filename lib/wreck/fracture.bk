@@ -764,6 +764,71 @@ fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_stor
     R[8 * i + 5] = uy;
 }
 
+// --- a blast's shattering ----------------------------------------------------------------------------
+// Each chunk of the list (CL, 12 floats a chunk: the building's body, the chunk's slot, its
+// box's low and high corners in the building's box, which of its faces are inside the
+// building (bits +x -x +y -y +z -z), and 1 for a building's first chunk; `n` of them), cut by
+// the CPU from a building the blast is about to throw hard (k_found first; solver.bk's
+// k_impact, after, throws the chunks): the chunk made a loose piece in its slot, where it was
+// in the building, its faces inside the building torn, moving out from the building's middle
+// at `spread` m/s; the building's body gone (its first chunk's thread). (Here, at once, on the
+// GPU: the blast asked each building's break of the CPU, which cut a few a frame, and a
+// downtown came apart in the air seconds after it was thrown, or after it had landed.)
+@kernel @grid(1)
+fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
+             GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
+             FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
+             PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, n: i32, m: i32, density: f32, spread: f32) {
+    let k = g.x();
+    if (k >= n) { return; }
+    let o12 = 12 * k;
+    let i = i32(CL[o12] + 0.5);
+    let c = i32(CL[o12 + 1] + 0.5);
+    let lo = vec3<f32>(CL[o12 + 2], CL[o12 + 3], CL[o12 + 4]);
+    let hi = vec3<f32>(CL[o12 + 5], CL[o12 + 6], CL[o12 + 7]);
+    let inner = i32(CL[o12 + 8] + 0.5);
+    let cb = m + c;
+    let o = 16 * i;
+    // (Moved since the CPU last saw it: left whole, the slot empty. Not X's state, which the
+    // first chunk's thread sets gone while the others look.)
+    if (MOVED[i] != 0) {
+        X[16 * cb + 3] = -1.0;
+        return;
+    }
+    let he = 0.5 * (hi - lo);
+    let cl = 0.5 * (hi + lo);
+    shape::box_to_slot(PV, PP, PL, PFC, PN, c, he);
+    for (var f = 0; f < 6; f += 1) {
+        if (((inner >> f) & 1) != 0) { shape::w_face(PFC, c, f, 4, shape::K_TORN); }
+    }
+    shape::settle(PV, PP, PL, PFC, PN, PT, c, vec3<f32>(0.0));
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let r = shape::qrot(q, cl);
+    let jit = vec3<f32>(shape::hashf(cb, 7), shape::hashf(cb, 8), shape::hashf(cb, 9)) - vec3<f32>(0.5);
+    let vc = (r / max(length(r), 1.0) + jit) * spread;
+    let wc = jit * (spread / max(length(he), 1.0));
+    let ob = 16 * cb;
+    let xc = x + r;
+    X[ob] = xc.x; X[ob + 1] = xc.y; X[ob + 2] = xc.z; X[ob + 3] = 1.0;
+    X[ob + 4] = q.x; X[ob + 5] = q.y; X[ob + 6] = q.z; X[ob + 7] = q.w;
+    X[ob + 8] = vc.x; X[ob + 9] = vc.y; X[ob + 10] = vc.z; X[ob + 11] = 1.0 / (density * 8.0 * he.x * he.y * he.z);
+    X[ob + 12] = wc.x; X[ob + 13] = wc.y; X[ob + 14] = wc.z; X[ob + 15] = length(he);
+    E[8 * cb] = he.x; E[8 * cb + 1] = he.y; E[8 * cb + 2] = he.z; E[8 * cb + 3] = 0.0;
+    E[8 * cb + 4] = 3.0 / (he.y * he.y + he.z * he.z); E[8 * cb + 5] = 3.0 / (he.x * he.x + he.z * he.z);
+    E[8 * cb + 6] = 3.0 / (he.x * he.x + he.y * he.y);
+    E[8 * cb + 7] = f32(i);
+    R[8 * cb] = R[8 * i] + cl.x; R[8 * cb + 1] = R[8 * i + 1] + cl.y; R[8 * cb + 2] = R[8 * i + 2] + cl.z; R[8 * cb + 3] = f32(i);
+    R[8 * cb + 4] = he.x; R[8 * cb + 5] = he.y; R[8 * cb + 6] = he.z; R[8 * cb + 7] = R[8 * i + 7];
+    GA[c] = 0.0;
+    PF[c] = P_LOOSE;
+    PAR[c] = i;
+    CHF[2 * cb] = 0; CHF[2 * cb + 1] = 0;
+    MOVED[cb] = 1;
+    FRQ[cb] = 0;
+    if (CL[o12 + 9] > 0.5) { X[o + 3] = -1.0; }
+}
+
 // --- what asks for a break ---------------------------------------------------------------------------
 // A shot striking at p going `dir`: every body still within `reach` of it broken there (what is
 // next to it thrown on at up to `speed`).
