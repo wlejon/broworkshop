@@ -1293,6 +1293,14 @@ fn k_ball(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32,
     for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * c + j] = -1; }
     BA[8 * id] = 0.0; BA[8 * id + 1] = vx; BA[8 * id + 2] = vy; BA[8 * id + 3] = vz;
 }
+// The ball whose number (`id`) a new one takes, gone: its thrower draws only the newest by a number.
+@kernel @grid(1)
+fn k_ball_drop(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
+               m: i32, id: i32) {
+    let c = g.x();
+    if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
+    if (i32(-E[8 * (m + c) + 7] - 10.0 + 0.5) == id) { X[16 * (m + c) + 3] = -1.0; }
+}
 // What a ball strikes is broken, not the ball: each step, the energy each lost (BA: 8 floats a
 // ball by its number, the loss of its last few steps, leaking BALL_LEAK a step, and its velocity
 // a step ago), once it pays for a dent (shape.bk's RDENT), is a shot (k_shot's) into BH, 8 floats
@@ -1357,15 +1365,20 @@ fn k_ball_clear(g: grid<1>, BH: rw_store<f32, 1>, nb: i32) {
     let k = g.x();
     if (k < nb) { BH[8 * k + 7] = 0.0; }
 }
-// Each ball's pose as drawn (S: a snapshot, 8 floats a body: position and state, turn) into BO,
-// 8 floats a ball by its number. (Found by its flag each time: making the pool dense moves it.)
+// Each ball's pose as drawn (S: a snapshot, 8 floats a body: position and state, turn; P the one
+// before it, `dt` s older) into BO, 12 floats a ball by its number: its pose, its velocity.
+// (Found by its flag each time: making the pool dense moves it.)
 @kernel @grid(1)
-fn k_balls(g: grid<1>, S: read_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
-           BO: rw_store<f32, 1>, nb: i32, m: i32) {
+fn k_balls(g: grid<1>, S: read_store<f32, 1>, P: read_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>,
+           PLC: read_store<i32, 1>, BO: rw_store<f32, 1>, nb: i32, m: i32, dt: f32) {
     let c = g.x();
     if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
     let cb = m + c;
     let id = i32(-E[8 * cb + 7] - 10.0 + 0.5);
     if (id < 0 || id >= nb) { return; }
-    for (var k = 0; k < 8; k += 1) { BO[8 * id + k] = S[8 * cb + k]; }
+    if (S[8 * cb + 3] < 0.0) { return; }
+    for (var k = 0; k < 8; k += 1) { BO[12 * id + k] = S[8 * cb + k]; }
+    // (Its velocity between the snapshots: drawn at the frame's time, as the pieces are.)
+    let ok = P[8 * cb + 3] >= 0.0 && dt > 0.0;
+    for (var k = 0; k < 3; k += 1) { BO[12 * id + 8 + k] = select(ok, (S[8 * cb + k] - P[8 * cb + k]) / max(dt, 1.0e-6), 0.0); }
 }
