@@ -21,7 +21,9 @@ import shape;
 
 const GRAV: f32 = 9.81;
 const MU: f32 = 0.6;
-const PUSH: f32 = 2.0;        // m/s at which what is already into something is pushed out
+const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
+                              // (slowly: in a pile each push out jostles the next, and at 2 m/s
+                              // kept 20k pieces creeping at metres a second, seconds on)
 const TURN_CAP: f32 = 0.1;    // a correction's turn kept within it (qstep is small-angle)
 const MAXN: i32 = 24;         // neighbours a body keeps a step
 const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
@@ -43,7 +45,9 @@ const VMAX: f32 = 150.0;      // m/s no body goes faster than (nor its edge turn
 const VTOUCH: f32 = 60.0;     // m/s no body touching something goes faster than
 const GAIN: f32 = 12.0;       // m/s a step's contacts make a body go faster by, at most
 const WTOUCH: f32 = 20.0;     // m/s no body touching something turns its edge faster than
-const SPAN: i32 = 40;         // cells a body's bounds cover along an axis, at most
+const GRIND: f32 = 3.0;       // 1/s a slow body touching something loses its speed at (rubble grinding)
+const GRIND_V: f32 = 6.0;     // m/s under which it does
+const SPAN: i32 = 40;        // cells a body's bounds cover along an axis, at most
 
 fn qmul(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
@@ -560,7 +564,9 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let iia = select(mine, ii, iij);
         let imb = select(mine, imj, im);
         let iib = select(mine, iij, ii);
-        let moved = (pw - pw0) - (pw - (xb0 + qrot(qb0, lb)));
+        // (Less its pushes out of old overlaps so far: friction holds what it slid, not what it
+        // was put out of. Held against those, it made speed against them, back into them.)
+        let moved = (pw - pw0) - (pw - (xb0 + qrot(qb0, lb))) - select(mine, dxp, -dxp);
         let P = pair_push(qa, ra, ima, iia, qb, rb, imb, iib, nrm, depth, moved);
         let Pm = select(mine, P, -P);
         let rm = select(mine, ra, rb);
@@ -610,7 +616,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let depth = (gy - pw.y) * nrm.y - max(0.0, depth0 * nrm.y - PUSH * h);
         if (depth <= 0.0) { continue; }
         // (The ground under it moved by the shock this substep: friction holds it to that.)
-        let moved = (pw - pw0) - vec3<f32>(0.0, lift - lift0, 0.0);
+        let moved = (pw - pw0) - vec3<f32>(0.0, lift - lift0, 0.0) - dxp;
         let P = pair_push(q, r, im, ii, q, r, 0.0, vec3<f32>(0.0), nrm, depth, moved);
         x += P * im;
         dx += P * im;
@@ -667,6 +673,10 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
     // touching something is held tighter: its edge turns, and it goes, no faster than a
     // collapse's blows do.)
     let touching = D[DS * i + 3] > 0.0;
+    // (Rubble grinds: a slow body touching something loses its speed, as broken concrete
+    // scraping and crumbling does. Not its turn: a slab tipping over goes on over, not left
+    // propped on end.)
+    if (touching && length(v) < GRIND_V) { v *= exp(-GRIND * h); }
     let vcap = select(touching, VTOUCH, VMAX);
     let sp = length(v);
     if (sp > vcap) { v = v * (vcap / sp); }
