@@ -43,6 +43,30 @@
       border: 1px solid #64748b; background: #0f172a; color: #f8fafc;
       font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center;
     }
+    /* The loading screen: over everything till the city stands and nothing is building
+       (main.js's loading). Before the script runs, bro's compile of it (html[bro-compiling]). */
+    #loading {
+      position: fixed; inset: 0; z-index: 30; background: #0a0d14; color: #f8fafc;
+      display: flex; align-items: center; justify-content: center;
+      font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      transition: opacity 400ms ease;
+    }
+    #loading.gone { opacity: 0; pointer-events: none; }
+    #loading[hidden] { display: none; }
+    .load-box { width: 420px; display: flex; flex-direction: column; gap: 10px; }
+    .load-title { font: 700 22px/1.2 system-ui, sans-serif; letter-spacing: 0.18em; }
+    .load-row { display: flex; justify-content: space-between; color: #cbd5e1; }
+    #loadStage { color: #f8fafc; font-weight: 600; }
+    .load-bar { position: relative; height: 3px; background: rgba(148, 163, 184, 0.2); overflow: hidden; border-radius: 2px; }
+    .load-bar::after {
+      content: ''; position: absolute; top: 0; bottom: 0; width: 30%; background: #60a5fa;
+      animation: load-sweep 1.2s ease-in-out infinite;
+    }
+    @keyframes load-sweep { from { left: -30%; } to { left: 100%; } }
+    html[bro-compiling] .load-bar::after { animation: none; left: 0; width: calc(var(--bro-compile-progress, 0) * 100%); }
+    #loadWork { min-height: 7.5em; white-space: pre; color: #94a3b8; }
+    #loadWork .busy::before { content: '● '; color: #60a5fa; animation: load-pulse 0.9s ease-in-out infinite alternate; }
+    @keyframes load-pulse { from { opacity: 0.25; } to { opacity: 1; } }
     .metro-hint {
       position: fixed; left: 14px; bottom: 14px; font: 11.5px/1.35 system-ui, sans-serif; z-index: 10;
       color: #f1f5f9; background: rgba(10, 14, 22, 0.92); padding: 6px 10px;
@@ -54,7 +78,16 @@
   <canvas id="stage"></canvas>
   <div id="unavailable" hidden>bro.scene / bro.tiles is unavailable in this runtime.</div>
 
-  <div id="hud">
+  <div id="loading">
+    <div class="load-box">
+      <div class="load-title">METROPOLIS</div>
+      <div class="load-row"><span id="loadStage">compiling the scripts</span><span id="loadTime"></span></div>
+      <div class="load-bar"></div>
+      <div id="loadWork"></div>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
     <div class="metro-card">
       <div class="metro-title">METROPOLIS <span id="status" style="font-weight:500;font-size:11px;color:#cbd5e1;">booting…</span></div>
       <div class="metro-sub">a city grown where its hills allow</div>
@@ -76,7 +109,7 @@
     </div>
   </div>
 
-  <div class="metro-hint" id="hudHint">drag to look · WASD fly · Space/C up/down · Shift faster ·1/2/3 day/dusk/night · F fire · G heavy shot · M asteroid · N new city · [ ] prev/next city · H hide HUD</div>
+  <div class="metro-hint" id="hudHint" hidden>drag to look · WASD fly · Space/C up/down · Shift faster ·1/2/3 day/dusk/night · F fire · G heavy shot · M asteroid · N new city · [ ] prev/next city · H hide HUD</div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

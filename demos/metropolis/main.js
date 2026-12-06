@@ -89,7 +89,36 @@ let wreck = null, asteroid = null;
 const balls = [];
 
 const statusEl = document.getElementById('status');
-const status = (s) => { if (statusEl) statusEl.textContent = s; };
+const loadStageEl = document.getElementById('loadStage');
+const status = (s) => { if (statusEl) statusEl.textContent = s; if (loadStageEl) loadStageEl.textContent = s; };
+
+// The loading screen (index.html #loading): over the scene till the city stands (`ready`) and
+// nothing is left building, what is building listed as it goes: bro's (bro.building(): shaders,
+// pipelines, kernels, their CPU builds, native code) and the scene's own (scene.pendingWork():
+// the terrain's tiles, the shadow pages), the time since the page began. The scene renders
+// behind it the while, so what its first frames need is built here, not in front of you.
+const loadingEl = document.getElementById('loading');
+const loadWorkEl = document.getElementById('loadWork'), loadTimeEl = document.getElementById('loadTime');
+let standing = false;
+const loadT0 = performance.now();
+function building() {
+    const lines = bro.building?.() ?? [];
+    // (Pipelines are bro.building()'s too; the exposure settles in view.)
+    for (const p of scene.pendingWork()) if (!p.startsWith('pipelines') && !p.startsWith('exposure')) lines.push(p);
+    return lines;
+}
+function showLoading() {
+    const lines = building();
+    loadWorkEl.replaceChildren(...lines.map((l) => { const d = document.createElement('div'); d.className = 'busy'; d.textContent = l; return d; }));
+    loadTimeEl.textContent = `${((performance.now() - loadT0) / 1000).toFixed(1)} s`;
+    if (!standing || lines.length) { requestAnimationFrame(showLoading); return; }
+    console.log(`metropolis: loaded in ${((performance.now() - loadT0) / 1000).toFixed(1)} s`);
+    document.getElementById('hud').hidden = false;
+    document.getElementById('hudHint').hidden = false;
+    loadingEl.classList.add('gone');
+    setTimeout(() => { loadingEl.hidden = true; }, 450);
+}
+requestAnimationFrame(showLoading);
 const STAGES = { field: 'reading the land', streets: 'tracing the streets', graph: 'joining the roads', ground: 'grading the roads',
     lots: 'dividing the blocks', masses: 'designing the buildings', done: 'reading the city' };
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -163,6 +192,7 @@ const ready = (async () => {
     ];
     // (Watched, made sunk: nothing stands until it rises.)
     const tl = perf.now();
+    status('drawing the buildings');
     const [, b] = await Promise.all([terrain.whenReady(), createBuildingRenderer(scene, city.masses, readLib('city/building.bk'), { sunk: watch })]);
     const tb = perf.now();
     if (watch) b.rise({ from: [SITE.centers[0].x, SITE.centers[0].z], speed: 900 });
@@ -172,15 +202,19 @@ const ready = (async () => {
     if (watch) { status('raising the buildings'); await until(() => !b.rising, 60000); }
     // The interiors cut the open buildings' footprints out of the ground too.
     const tr = perf.now();
+    status('furnishing the rooms');
+    await nextFrame();
     interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
     const ti = perf.now();
     // The whole city as bodies on the GPU, for shots (F, G) and an asteroid's strike (M).
     // (--wreck-hz n, --wreck-substeps N, --wreck-every N, --wreck-cell m: the wreck's step and
     // broadphase, for measuring it.)
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
+    status('making the city breakable');
     wreck = await createWreck(scene, city, b, { hz: wa('--wreck-hz'), substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell') });
     wreck.setNight(NIGHT[timeMode]);
     const tw = perf.now();
+    status('starting the traffic');
     await Promise.all(roads);
     setTimeMode(timeMode);
     status('ready');
@@ -188,6 +222,8 @@ const ready = (async () => {
     console.log(`metropolis: stood up in ${(perf.now() - tl).toFixed(0)} ms: buildings ${(tb - tl).toFixed(0)}, risen ${(tr - tb).toFixed(0)}, ` +
                 `interiors ${(ti - tr).toFixed(0)}, wreck ${(tw - ti).toFixed(0)}, traffic after ${(perf.now() - tw).toFixed(0)}`);
 })();
+// (Stood up, or failed: the loading screen goes once what is building is done.)
+ready.finally(() => { standing = true; if (loadStageEl) loadStageEl.textContent = 'finishing what is building'; });
 
 const todButtons = [...document.querySelectorAll('#todButtons [data-tod]')];
 for (const b of todButtons) b.addEventListener('click', () => setTimeMode(b.dataset.tod));
