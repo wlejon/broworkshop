@@ -316,7 +316,11 @@ function strike(at, opts = {}) {
     }
     asteroid = createAsteroid(scene, {
         target: at, radius: opts.radius ?? 70,
-        onStrike: () => { const cr = wreck.impact({ ...opts, position: at }); terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth); },
+        onStrike: () => {
+            const cr = wreck.impact({ ...opts, position: at });
+            terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth);
+            cars?.close(cr.x, cr.z, cr.wrecked);
+        },
     });
     return at;
 }
