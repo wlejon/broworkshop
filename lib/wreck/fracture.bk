@@ -334,9 +334,19 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
     EV[eo + 12] = dust;
     // --- their slots in the pool -------------------------------------------------------------
     // (No room for them all: none made, the body knocked loose instead.)
+    // (Taken only when they fit: added and then found past the end, a full generation's breaks
+    // each took their slots, the count was held to the pool's end, and the ~17k slots between
+    // the last that fit and the end were lost, a meteor's breaks ending at 113k of 131k.)
     if (nk < 2) { return; }
-    let dst = CNT.atomic_add(0, nk);
-    if (dst + nk > nc) { return; }
+    var dst = CNT[0];
+    var took = false;
+    for (var tr = 0; tr < 256; tr += 1) {
+        if (dst + nk > nc) { return; }
+        let old = CNT.atomic_cas(0, dst, dst + nk);
+        if (old == dst) { took = true; break; }
+        dst = old;
+    }
+    if (!took) { return; }
     for (var q = 0; q < nk; q += 1) {
         for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * (dst + q) + j] = -1; }
     }
@@ -876,6 +886,16 @@ fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_stor
 // the building's body gone (its first chunk's thread). (On the GPU: the blast asked each
 // building's break of the CPU, which cut a few a frame, and a downtown came apart in the air
 // seconds after it was thrown, or after it had landed.)
+// At the strike, each building of the list held for its front: asked already (FRQ), so no
+// other break (the ground's shock, ahead of the front; a strike, a crush) takes it first. (The
+// shock cracked one in two before the front came, its chunks' slots left empty: 17k of a
+// meteor's 131k.)
+@kernel @grid(1)
+fn k_hold(g: grid<1>, CL: read_store<f32, 1>, FRQ: rw_store<i32, 1>, n: i32) {
+    let k = g.x();
+    if (k >= n) { return; }
+    FRQ[i32(CL[12 * k] + 0.5)] = 1;
+}
 @kernel @grid(1)
 fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
              GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
