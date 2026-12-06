@@ -6,6 +6,8 @@
 // job (k_grit_step) lands what has reached the ground, bounced or come to rest. The grains are a
 // ring: the newest take the oldest's rows.
 
+import shape;
+
 const GRS: i32 = 12;
 const EVG: i32 = 16;
 const G: f32 = -9.81;
@@ -113,6 +115,72 @@ fn k_grit_grind(g: grid<1>, GDL: read_store<i32, 1>, GDN: read_store<i32, 1>, X:
         GR[row + 8] = hash(s + 8u);
         GR[row + 9] = (hash(s + 9u) - 0.5) * 8.0 + 0.01;
         GR[row + 10] = 6.2832 * hash(s + 10u);
+        GR[row + 11] = 0.0;
+    }
+}
+
+// Each loose piece awake (AW, AC[0] of them) worn by the blow it took this step (D: how far its
+// contacts moved it, solver.bk's k_contact, over the step's `h` s, a speed): past WEAR_V m/s,
+// WEAR of its volume a m/s more crumbled off it as grit, down to WMIN of its size. Its mass
+// kept: a building is a quarter concrete, the rest air, and its pieces, cut from its box,
+// were as solid as it was big, a 30 m building leaving a heap of them half its height; worn
+// down to the concrete in them as they come down and land, they pack as rubble does, lower
+// and wider. Its size (WS, its linear scale from when it came off a building) scales its
+// corners, faces, bounds and inertia about its middle. (Not one asked to break: its shape is
+// cut beside the step as it was.)
+const WEAR_V: f32 = 1.5;
+const WEAR: f32 = 0.06;
+const WMIN: f32 = 0.72;
+const P_LOOSE: i32 = 16;
+@kernel @grid(1)
+fn k_wear(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f32, 1>, AW: read_store<i32, 1>,
+          AC: read_store<i32, 1>, PF: read_store<i32, 1>, FRQ: read_store<i32, 1>, WS: rw_store<f32, 1>,
+          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PN: read_store<i32, 1>, GR: rw_store<f32, 1>, GN: rw_store<i32, 1>,
+          ds: i32, h: f32, m: i32, ngr: i32, t: f32) {
+    if (g.x() >= AC[0]) { return; }
+    let b = AW[g.x()];
+    if (b < m) { return; }
+    let o = 16 * b;
+    let s = b - m;
+    if (X[o + 3] < 0.5 || PF[s] != P_LOOSE || FRQ[b] != 0 || X[o + 15] < 1.0) { return; }
+    let dv = D[ds * b + 12] / h;
+    let s0 = WS[s];
+    if (dv < WEAR_V || s0 <= WMIN) { return; }
+    let lose = min(WEAR * (dv - WEAR_V), 0.15);
+    let s1 = max(s0 * pow(1.0 - lose, 1.0 / 3.0), WMIN);
+    let f = s1 / s0;
+    WS[s] = s1;
+    let nv = PN[4 * s];
+    for (var k = 0; k < nv; k += 1) {
+        let vo = 3 * (shape::SV * s + k);
+        PV[vo] *= f; PV[vo + 1] *= f; PV[vo + 2] *= f;
+    }
+    let nf = PN[4 * s + 1];
+    for (var k = 0; k < nf; k += 1) { PP[4 * (shape::SF * s + k) + 3] *= f; }
+    E[8 * b] *= f; E[8 * b + 1] *= f; E[8 * b + 2] *= f;
+    E[8 * b + 4] /= f * f; E[8 * b + 5] /= f * f; E[8 * b + 6] /= f * f;
+    let r = X[o + 15];
+    X[o + 15] = r * f;
+    // (What came off it: grains from its faces, moving as it moved, knocked off a little.)
+    let n = min(i32(6.0 * (1.0 - f * f * f) * r * r + hash(u32(b) * 31u + u32(t * 960.0))), 12);
+    if (n <= 0) { return; }
+    let k0 = GN.atomic_add(0, n);
+    let pos = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    let w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
+    for (var i = 0; i < n; i += 1) {
+        let row = GRS * ((k0 + i) & (ngr - 1));
+        let sd = u32(k0 + i) * 9u + u32(b) * 4447u;
+        let a = normalize(vec3<f32>(hash(sd), hash(sd + 1u), hash(sd + 2u)) * 2.0 - vec3<f32>(1.0) + vec3<f32>(1.0e-4));
+        let off = a * (0.55 * r * f);
+        let sv = v + cross(w, off) + a * (0.5 + 1.5 * hash(sd + 6u));
+        let u = hash(sd + 7u);
+        GR[row] = pos.x + off.x; GR[row + 1] = pos.y + off.y; GR[row + 2] = pos.z + off.z; GR[row + 3] = t;
+        GR[row + 4] = sv.x; GR[row + 5] = sv.y; GR[row + 6] = sv.z;
+        GR[row + 7] = min(0.1 + 0.6 * u * u * u, 0.2 * r);
+        GR[row + 8] = hash(sd + 8u);
+        GR[row + 9] = (hash(sd + 9u) - 0.5) * 12.0 + 0.01;
+        GR[row + 10] = 6.2832 * hash(sd + 10u);
         GR[row + 11] = 0.0;
     }
 }

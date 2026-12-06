@@ -489,7 +489,7 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
            MASS: read_store<f32, 1>, CG: read_store<i32, 1>,
            QV: read_store<f32, 1>, QP: read_store<f32, 1>, QL: read_store<i32, 1>, QFC: read_store<i32, 1>, QN: read_store<i32, 1>,
            PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
-           PT: rw_store<i32, 1>, m: i32, density: f32) {
+           PT: rw_store<i32, 1>, WS: rw_store<f32, 1>, m: i32, density: f32) {
     let k = g.x();
     if (k >= CG[2]) { return; }
     let base = CG[1];
@@ -596,6 +596,7 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
     R[8 * cb + 4] = ext.x; R[8 * cb + 5] = ext.y; R[8 * cb + 6] = ext.z; R[8 * cb + 7] = R[8 * b + 7];
     GA[c] = PR[po + 11];
     PF[c] = select(loose, P_LOOSE, 0);
+    WS[c] = select(b >= m, WS[max(b - m, 0)], 1.0);   // (its size, worn as what it was cut from was: grit.bk's k_wear)
     PAR[c] = b;
     CHF[2 * cb] = 0; CHF[2 * cb + 1] = 0;
     MOVED[cb] = 1;
