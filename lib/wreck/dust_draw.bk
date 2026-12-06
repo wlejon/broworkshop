@@ -90,7 +90,11 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // (Its thickness: what it held spread through its size, and thinning out at the end.)
     // (How much light gets through it (Beer-Lambert): thick, OD deep, as it is thrown, and as deep
     // over its swelling squared: a puff thinned as that, not as e^-that, was gone by half a second.)
-    let thick = (1.0 - exp(-OD * (s0 / size) * (s0 / size))) * (1.0 - smoothstep(0.6 * LIFE, LIFE, tau)) * smoothstep(0.0, 0.1, tau);
+    // (And gone as the eye comes into it: a quad turned to an eye inside the ball it stands for
+    // is a flat sheet across the view, hard-edged where it meets what it is in front of.)
+    let eye = scene::mul4(scene::camera.inv_view, vec4<f32>(0.0, 0.0, 0.0, 1.0)).xyz;
+    let near = smoothstep(0.5 * size, 1.5 * size, length(p - eye));
+    let thick = (1.0 - exp(-OD * (s0 / size) * (s0 / size))) * (1.0 - smoothstep(0.6 * LIFE, LIFE, tau)) * smoothstep(0.0, 0.1, tau) * near;
     v.v0 = vec4<f32>(v_in.pos.x, v_in.pos.y, seed, thick);
     v.v1 = vec4<f32>(right, 0.0);
     v.v2 = vec4<f32>(up, 0.0);
