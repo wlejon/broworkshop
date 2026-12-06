@@ -24,17 +24,19 @@ const MU: f32 = 0.6;
 const PUSH: f32 = 2.0;        // m/s at which what is already into something is pushed out
 const TURN_CAP: f32 = 0.1;    // a correction's turn kept within it (qstep is small-angle)
 const MAXN: i32 = 24;         // neighbours a body keeps a step
-const MAXC: i32 = 64;         // contacts a body keeps a step
 const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
 // Floats a body's corrections: the move (3), count, turned pose (4), the push part of the move
 // (3), of the turn, the blow, where it was struck (3, its frame, weighted) and the weights, the
 // way it was pushed (3, its frame).
 const DS: i32 = 20;
-const CTS: i32 = 10;        // floats a contact: other, role, the point (A's frame), B's normal, B's offset, relax
+const MAXC: i32 = 64;         // contacts a body keeps a step
+const CTS: i32 = 10;       // floats a contact: other, role, the point (A's frame), B's normal, B's offset, relax
 const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
 const STEP: f32 = 0.008333;
 const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
+const HOLD: f32 = 0.15;       // m a body jostled in place stays within, to count as still
+const JOSTLE_V2: f32 = 9.0;   // (m/s)^2 under which it may be jostled in place
 const WAKE_V: f32 = 1.0;      // m/s a body strikes a sleeping one at to wake it
 const STRIKE_V: f32 = 8.0;    // m/s it strikes what stands at to break it there
 const VMAX: f32 = 150.0;      // m/s no body goes faster than (nor its edge turns)
@@ -67,6 +69,36 @@ fn rot_of(X: read_store<f32, 1>, i: i32) -> vec4<f32> { return vec4<f32>(X[16 * 
 fn half_of(E: read_store<f32, 1>, i: i32) -> vec3<f32> { return vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]); }
 
 // A box's reach along the world axes (its bounds' half extents).
+// Whether two bodies' boxes (each its own frame's, grown by m between them) are apart along one
+// of their faces' six axes: a slab tipped in a pile has a sphere over dozens of pieces it is
+// nowhere near.
+fn boxes_apart(X: read_store<f32, 1>, E: read_store<f32, 1>, i: i32, j: i32, m: f32) -> bool {
+    let qa = rot_of(X, i);
+    let qb = rot_of(X, j);
+    let ea = half_of(E, i);
+    let eb = half_of(E, j);
+    let d = pos_of(X, j) - pos_of(X, i);
+    let a0 = qrot(qa, vec3<f32>(1.0, 0.0, 0.0));
+    let a1 = qrot(qa, vec3<f32>(0.0, 1.0, 0.0));
+    let a2 = qrot(qa, vec3<f32>(0.0, 0.0, 1.0));
+    let b0 = qrot(qb, vec3<f32>(1.0, 0.0, 0.0));
+    let b1 = qrot(qb, vec3<f32>(0.0, 1.0, 0.0));
+    let b2 = qrot(qb, vec3<f32>(0.0, 0.0, 1.0));
+    // (|dot| of each of A's axes with each of B's: the rows A's, the columns B's.)
+    let r0 = abs(vec3<f32>(dot(a0, b0), dot(a0, b1), dot(a0, b2)));
+    let r1 = abs(vec3<f32>(dot(a1, b0), dot(a1, b1), dot(a1, b2)));
+    let r2 = abs(vec3<f32>(dot(a2, b0), dot(a2, b1), dot(a2, b2)));
+    if (abs(dot(d, a0)) > ea.x + dot(r0, eb) + m) { return true; }
+    if (abs(dot(d, a1)) > ea.y + dot(r1, eb) + m) { return true; }
+    if (abs(dot(d, a2)) > ea.z + dot(r2, eb) + m) { return true; }
+    let c0 = vec3<f32>(r0.x, r1.x, r2.x);
+    let c1 = vec3<f32>(r0.y, r1.y, r2.y);
+    let c2 = vec3<f32>(r0.z, r1.z, r2.z);
+    if (abs(dot(d, b0)) > eb.x + dot(c0, ea) + m) { return true; }
+    if (abs(dot(d, b1)) > eb.y + dot(c1, ea) + m) { return true; }
+    if (abs(dot(d, b2)) > eb.z + dot(c2, ea) + m) { return true; }
+    return false;
+}
 fn bound_of(q: vec4<f32>, e: vec3<f32>) -> vec3<f32> {
     let ax = qrot(q, vec3<f32>(e.x, 0.0, 0.0));
     let ay = qrot(q, vec3<f32>(0.0, e.y, 0.0));
@@ -151,9 +183,10 @@ fn k_near_reset(g: grid<1>, NN: write_store<i32, 1>, AW: read_store<i32, 1>, AC:
     NN[AW[g.x()]] = 0;
 }
 @kernel @grid(1)
-fn k_near(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, C: read_store<i32, 1>, ST: read_store<i32, 1>,
+fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_store<f32, 1>, C: read_store<i32, 1>, ST: read_store<i32, 1>,
           SL: read_store<i32, 1>, NB: write_store<i32, 1>, NN: rw_store<i32, 1>, PC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
-          AW: read_store<i32, 1>, AC: read_store<i32, 1>, cell: f32, mask: i32, cap: i32) {
+          AW: read_store<i32, 1>, AC: read_store<i32, 1>, cell: f32, mask: i32, cap: i32, room: i32,
+          margin: f32, reach: f32) {
     let a = g.x() / NT;
     let t = g.x() % NT;
     if (a >= AC[0]) { return; }
@@ -182,10 +215,20 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, C: read_sto
             // (The cell of the low corner of where the two meet: the pair counted there alone.)
             let mc = max(lo, loj);
             if (i32(floor(mc.x / cell)) != cx || i32(floor(mc.y / cell)) != cy || i32(floor(mc.z / cell)) != cz) { continue; }
+            // (Nor where their spheres do not meet: a fallen tower lying across the city's axes,
+            // or a slab tipped in a pile, has a box over dozens of pieces it touches none of.)
+            // (Each sphere grown as its box is, by what it may move before the next look.)
+            let d = vec3<f32>(X[16 * j] - X[16 * i], X[16 * j + 1] - X[16 * i + 1], X[16 * j + 2] - X[16 * i + 2]);
+            let gm = grow_of(X, i, margin, reach) + grow_of(X, j, margin, reach);
+            let rr = X[16 * i + 15] + X[16 * j + 15] + gm;
+            if (dot(d, d) > rr * rr) { continue; }
+            if (boxes_apart(X, E, i, j, gm)) { continue; }
+            // (MAXN a body: the narrowphase's cost held to what a frame has, the boxes' tests
+            // above keeping the room for what it touches.)
             let s = NN.atomic_add(i, 1);
             if (s < MAXN) {
                 let pr = PC.atomic_add(0, 1);
-                NB[2 * pr] = i; NB[2 * pr + 1] = j;
+                if (pr < room) { NB[2 * pr] = i; NB[2 * pr + 1] = j; }
             } else { OV.atomic_add(0, 1); }
         }
     }
@@ -224,7 +267,7 @@ fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, 
         let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
         let dn = shape::b_sd(PP, PN, E, m, b, lb);
         if (dn.w > spec) { continue; }
-        emit(CT, CC, OV, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
+        emit(CT, CC, OV,a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
         cnt += 1;
     }
     return cnt;
@@ -321,7 +364,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
                 let na = qinv_rot(qa, -nl);
                 if (dot(qinv_rot(qa, onA - ca), na) < shape::b_support(PV, PN, E, m, a, na) - tol) { continue; }
                 if (dot(onB, nl) < shape::b_support(PV, PN, E, m, b, nl) - tol) { continue; }
-                emit(CT, CC, OV, a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
+                emit(CT, CC, OV,a, b, qinv_rot(qa, onA - ca), nl, dot(nl, onB), relax);
             }
         }
     }
@@ -336,8 +379,8 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
             CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
             PV: read_store<f32, 1>, PP: read_store<f32, 1>, PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>,
             PF: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32,
-            m: i32, ahead: f32) {
-    if (g.x() >= PC[0]) { return; }
+            m: i32, ahead: f32, room: i32) {
+    if (g.x() >= PC[0] || g.x() >= room) { return; }
     let i = NB[2 * g.x()];
     let j = NB[2 * g.x() + 1];
     // (Asleep again since it was listed: it has no contacts to find.)
@@ -370,11 +413,11 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let gj = abs(dj) - ej - ri;
     if (max(gj.x, max(gj.y, gj.z)) > spec) { return; }
     let asleep = X[16 * j + 3] < 0.5;
-    var got = corners(CT, CC, OV, PV, PP, PN, E, m, i, j, xi, qi, xj, qj, spec);
-    if (asleep) { got += corners(CT, CC, OV, PV, PP, PN, E, m, j, i, xj, qj, xi, qi, spec); }
+    var got = corners(CT, CC, OV,PV, PP, PN, E, m, i, j, xi, qi, xj, qj, spec);
+    if (asleep) { got += corners(CT, CC, OV,PV, PP, PN, E, m, j, i, xj, qj, xi, qi, spec); }
     // (A face lying on a face is held by its corners: its edges are not looked at. Two awake
     // bodies' edges are looked at by the lower's thread alone.)
-    if (got < 3 && (asleep || i < j)) { edges(CT, CC, OV, PV, PP, PL, PFC, PN, E, m, i, j, xi, qi, xj, qj, spec, 1.0); }
+    if (got < 3 && (asleep || i < j)) { edges(CT, CC, OV,PV, PP, PL, PFC, PN, E, m, i, j, xi, qi, xj, qj, spec, 1.0); }
     if (!asleep || got == 0) { return; }
     // (What stands, a building or a piece of one still held in it, struck hard enough breaks
     // where it is struck, as far into it as the blow carries; a loose piece struck wakes.)
@@ -451,7 +494,7 @@ fn shock_lift(sx: f32, sz: f32, speed: f32, amp: f32, per: f32, x: f32, z: f32, 
 fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_store<f32, 1>, CT: read_store<f32, 1>,
              CC: read_store<i32, 1>, D: write_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
              sx: f32, sz: f32, speed: f32, amp: f32, per: f32, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, t0: f32,
-             PV: read_store<f32, 1>, PN: read_store<i32, 1>, m: i32) {
+             PV: read_store<f32, 1>, PN: read_store<i32, 1>, SEAT: read_store<f32, 1>, m: i32) {
     if (g.x() >= AC[0]) { return; }
     let i = AW[g.x()];
     let o = 16 * i;
@@ -540,6 +583,10 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     let lift = shock_lift(sx, sz, speed, amp, per, x.x, x.z, t0 + h);
     let lift0 = shock_lift(sx, sz, speed, amp, per, x.x, x.z, t0);
     let rad = X[o + 15];
+    // (Its mass's seat, the depth its foot was set into the hill, kept while it is on its plot.)
+    let mi = i32(E[8 * i + 7] + 0.5);
+    let pd = vec2<f32>(x.x - SEAT[4 * mi], x.z - SEAT[4 * mi + 1]);
+    let seat = select(dot(pd, pd) < SEAT[4 * mi + 2], SEAT[4 * mi + 3], 0.0);
     let gc = ground_h(HF, hox, hoz, hc, hn, x.x, x.z) + lift;
     let slack = 0.6 * rad + 1.0;
     let clear = x.y - rad > gc + slack;
@@ -551,13 +598,13 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let pw = x + r;
         if (pw.y > gc + slack) { continue; }
         let gh = ground_h(HF, hox, hoz, hc, hn, pw.x, pw.z);
-        let gy = gh + lift;
+        let gy = gh - seat + lift;
         if (pw.y >= gy) { continue; }
         let pw0 = x0 + qrot(q0, lp);
         let gx = ground_h(HF, hox, hoz, hc, hn, pw.x + 1.0, pw.z) - gh;
         let gz = ground_h(HF, hox, hoz, hc, hn, pw.x, pw.z + 1.0) - gh;
         let nrm = normalize(vec3<f32>(-gx, 1.0, -gz));
-        let depth0 = (gh + lift0) - pw0.y;
+        let depth0 = (gh - seat + lift0) - pw0.y;
         let depth = (gy - pw.y) * nrm.y - max(0.0, depth0 * nrm.y - PUSH * h);
         if (depth <= 0.0) { continue; }
         // (The ground under it moved by the shock this substep: friction holds it to that.)
@@ -590,7 +637,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
 // enough sleeps where it is), else the next substep predicted.
 @kernel @grid(1)
 fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f32, 1>,
-               AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, last: i32, dt: f32) {
+               AW: read_store<i32, 1>, AC: read_store<i32, 1>, AN: rw_store<f32, 1>, h: f32, last: i32, dt: f32) {
     if (g.x() >= AC[0]) { return; }
     let i = AW[g.x()];
     let o = 16 * i;
@@ -631,8 +678,18 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
         x += v * h;
         q = qstep(q, w * h);
     } else {
-        if (dot(v, v) < SLEEP_V2 && dot(w, w) * X[o + 15] * X[o + 15] < SLEEP_V2) { E[8 * i + 3] += dt; } else { E[8 * i + 3] = 0.0; }
+        // (Still while slow, or while it stays within HOLD of where it came still: a piece in a
+        // pile is jostled at a metre a second by its neighbours' corrections, going nowhere.)
+        let edge = dot(w, w) * X[o + 15] * X[o + 15];
+        let slow = dot(v, v) < SLEEP_V2 && edge < SLEEP_V2;
+        let an = vec3<f32>(AN[4 * i], AN[4 * i + 1], AN[4 * i + 2]);
+        let held = AN[4 * i + 3] > 0.5 && length(x - an) < HOLD && dot(v, v) < JOSTLE_V2 && edge < JOSTLE_V2;
+        if (slow || held) { E[8 * i + 3] += dt; } else { E[8 * i + 3] = 0.0; }
+        // (Gone from where it was held: held, if at all, from here.)
+        if (!held) { AN[4 * i] = x.x; AN[4 * i + 1] = x.y; AN[4 * i + 2] = x.z; AN[4 * i + 3] = 1.0; }
         if (E[8 * i + 3] > SLEEP_T) {
+            E[8 * i + 3] = 0.0;
+            AN[4 * i + 3] = 0.0;
             X[o + 3] = 0.0;
             v = vec3<f32>(0.0);
             w = vec3<f32>(0.0);
@@ -688,7 +745,9 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
                    X[o + 15], shape::M_BLAST, 0.0);
     }
     let out = d / max(r, 1.0);
-    let v = (normalize(out + vec3<f32>(0.0, 0.6, 0.0))) * vmax * f * f;
+    // (Out more than up: a blast's wind lays what stands over and flings it along the ground; at
+    // 30 degrees up, what it threw rose 500 m and hung there for fifteen seconds.)
+    let v = (normalize(out + vec3<f32>(0.0, 0.25, 0.0))) * vmax * f * f;
     X[o + 3] = 1.0;
     X[o + 8] += v.x; X[o + 9] += v.y; X[o + 10] += v.z;
     let hsh = f32(((i * 1103515245 + 12345) >> 8) & 1023) / 1023.0;
@@ -755,7 +814,7 @@ fn k_groups(g: grid<1>, AC: read_store<i32, 1>, G: write_store<i32, 1>, ls: i32,
 @kernel @grid(1)
 fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_store<i32, 1>, SPH: write_store<f32, 1>,
            SPHP: write_store<f32, 1>, TAL: rw_store<i32, 1>, MASS: rw_store<f32, 1>, CC: read_store<i32, 1>, NN: read_store<i32, 1>,
-           n: i32, m: i32) {
+           TK: rw_store<i32, 1>, tkcap: i32, n: i32, m: i32) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
@@ -793,7 +852,12 @@ fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_s
         MOVED[i] = 1;
         let mi = i32(R[8 * i + 3]);
         let f = MASS[16 * mi + 14];
-        if ((i32(f + 0.5) & 4) == 0) { MASS[16 * mi + 14] = f + 4.0; }
+        if ((i32(f + 0.5) & 4) == 0) {
+            MASS[16 * mi + 14] = f + 4.0;
+            // (Listed for the CPU's copy of the masses, which the city writes back from.)
+            let k = TK.atomic_add(0, 1);
+            if (k < tkcap) { TK[1 + k] = mi; }
+        }
     }
     TAL.atomic_add(3, 1);
     // (A mass's sphere for the boxes' node, a piece's for the pieces'.)

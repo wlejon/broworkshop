@@ -40,6 +40,7 @@ if (arg('--throw', null)) so.speed = +arg('--throw', 120);
 m.strike([c.x, ground, c.z], so);
 const seconds = +arg('--seconds', 8);
 let worst = 0, peakAwake = 0, peakMoving = 0;
+const followed = [];
 const shots = arg('--shot', null);
 // (--pipelined: each half second run by the window's own frame loop instead, frames in flight
 // as a window's are and the kernels untimed, each frame's real interval taken from a rAF; the
@@ -84,6 +85,48 @@ for (let k = 0; k < seconds * 2; k++) {
                ` | refine ${r.refine?.mean?.toFixed(2)} ` + Object.entries(r.backgroundBy ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
     console.log(`ASTEROID t=${((k + 1) / 2 - 2).toFixed(1)} s: total ${f(r.total)} gpu ${r.gpu.mean.toFixed(2)} kernels ${r.kernels.mean.toFixed(2)} wall ${f(r.wall)}; ` +
                 `bodies ${s.bodies} (pieces ${s.pieces},${s.standing} standing) fastest ${s.maxSpeed?.toFixed(0)} m/s (${s.fast} over 30, ${s.over2} over 2, ${s.spinning} spinning over 30, ${s.free} touching nothing), awake ${s.awake} moving ${s.moving} (${(100 * vf).toFixed(1)}% of the volume) gone ${s.gone}; contacts ${(s.contacts / Math.max(1, s.awake)).toFixed(1)} near ${(s.near / Math.max(1, s.awake)).toFixed(1)} a body; ${ks}`);
+    // (--awake: what is still awake, by speed and by height over the city's ground, and the
+    // fastest few: what keeps the strike from settling.)
+    if (argv.includes('--awake') && k % 2 === 1) {
+        const x = new Float32Array(s.bodies * 16);
+        wreck.X.read(x);
+        const bySpeed = [0, 0, 0, 0, 0], byUp = [0, 0, 0, 0, 0], fast = [], mid = { n: 0, vy: 0, up: 0, mass: 0, r: 0, spin: 0, d: [0, 0, 0, 0] };
+        for (let i = 0; i < s.bodies; i++) {
+            const o = 16 * i;
+            if (x[o + 3] < 0.5) continue;
+            const sp = Math.hypot(x[o + 8], x[o + 9], x[o + 10]), up = x[o + 1] - m.city.graded(x[o], x[o + 2]);
+            bySpeed[sp < 0.2 ? 0 : sp < 1 ? 1 : sp < 5 ? 2 : sp < 30 ? 3 : 4]++;
+            byUp[up < -20 ? 0 : up < 5 ? 1 : up < 30 ? 2 : up < 100 ? 3 : 4]++;
+            if (sp > 30) fast.push([sp, i, up, x[o + 9], x[o], x[o + 2], x[o + 15]]);
+            if (sp >= 1 && sp < 5) { mid.n++; mid.vy += x[o + 9]; mid.up += Math.abs(x[o + 9]) / sp; mid.mass += i < wreck.M ? 1 : 0; mid.r += x[o + 15];
+                                     mid.spin += Math.hypot(x[o + 12], x[o + 13], x[o + 14]) * x[o + 15];
+                                     const dc = Math.hypot(x[o] - c.x, x[o + 2] - c.z); mid.d[dc < 150 ? 0 : dc < 300 ? 1 : dc < 800 ? 2 : 3]++; }
+        }
+        if (mid.n) console.log(`  1-5 m/s: ${mid.n}, mean vy ${(mid.vy / mid.n).toFixed(2)}, |vy|/speed ${(mid.up / mid.n).toFixed(2)}, ` +
+                               `${mid.mass} masses, mean radius ${(mid.r / mid.n).toFixed(1)}, mean edge spin ${(mid.spin / mid.n).toFixed(1)} m/s; ` +
+                               `from the strike <150 m ${mid.d[0]}, <300 ${mid.d[1]}, <800 ${mid.d[2]}, more ${mid.d[3]}`);
+        fast.sort((a, b) => b[0] - a[0]);
+        // (A few of them followed from the first look: how each moves, half second by half second.)
+        if (!followed.length && k >= 19) {
+            for (let i = wreck.M; i < s.bodies && followed.length < 6; i += 53) {
+                const o = 16 * i, sp = Math.hypot(x[o + 8], x[o + 9], x[o + 10]);
+                if (x[o + 3] > 0.5 && sp >= 1 && sp < 5 && Math.hypot(x[o] - c.x, x[o + 2] - c.z) > 800) followed.push(i);
+            }
+        }
+        for (const i of followed) {
+            const o = 16 * i;
+            console.log(`    follow ${i < wreck.M ? 'mass' : 'piece'} ${i}: state ${x[o + 3]}, ${(x[o + 1] - m.city.graded(x[o], x[o + 2])).toFixed(1)} m up, ` +
+                        `v (${x[o + 8].toFixed(2)}, ${x[o + 9].toFixed(2)}, ${x[o + 10].toFixed(2)}), edge spin ${(Math.hypot(x[o + 12], x[o + 13], x[o + 14]) * x[o + 15]).toFixed(2)}, ` +
+                        `radius ${x[o + 15].toFixed(1)}, at (${x[o].toFixed(1)}, ${x[o + 2].toFixed(1)})`);
+        }
+        const ov = new Int32Array(4);
+        wreck.OV.read(ov);
+        console.log(`  dropped ever: neighbours ${ov[0]}, contacts ${ov[1]}`);
+        console.log(`  breaks ${s.breaks}, pieces ${s.pieces}; awake by speed <0.2 ${bySpeed[0]}, <1 ${bySpeed[1]}, <5 ${bySpeed[2]}, <30 ${bySpeed[3]}, more ${bySpeed[4]}; ` +
+                    `by height under -20 m ${byUp[0]}, <5 ${byUp[1]}, <30 ${byUp[2]}, <100 ${byUp[3]}, more ${byUp[4]}`);
+        for (const [sp, i, up, vy, bx, bz, rad] of fast.slice(0, 4))
+            console.log(`    body ${i}: ${sp.toFixed(0)} m/s (up ${vy.toFixed(0)}), ${up.toFixed(0)} m over the ground at (${bx.toFixed(0)}, ${bz.toFixed(0)}), radius ${rad.toFixed(1)}`);
+    }
     for (const sp of r.spikes ?? []) {
         const top = Object.entries({ ...sp.passes, ...sp.kernelsBy }).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ');
         console.log(`ASTEROID   spike frame ${sp.frame}: ${sp.total.toFixed(2)} ms (gpu ${sp.gpu.toFixed(2)}, kernels ${sp.kernels.toFixed(2)}): ${top}`);
