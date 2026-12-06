@@ -29,6 +29,7 @@ const SLID_OUT: f32 = 0.02;  // m out of it, past which the contact is dropped
                               // (slowly: in a pile each push out jostles the next, and at 2 m/s
                               // kept 20k pieces creeping at metres a second, seconds on)
 const STACK: f32 = 100.0;    // times heavier the one under is taken, across a contact that holds one up
+const STACK_V: f32 = 5.0;     // m/s the one under comes up into it at, past which it strikes it (their masses), not holds it up
 const TURN_CAP: f32 = 0.1;   // a correction's turn kept within it (qstep is small-angle)
 const MAXN: i32 = 128;        // neighbours a body keeps a step (24 let a piece in a pile pass into one it never listed)
 const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
@@ -718,7 +719,20 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         // is on top is pushed out, what carries it is not pushed down. Pushed by their masses, a
         // piece under a slab took the whole push and the slab none, and the slab sank on through
         // it under its weight: piles came down into themselves, metres in.)
-        let up = clamp((abs(nrm.y) - 0.3) * 2.5, 0.0, 1.0);
+        // (Less its pushes out of old overlaps so far: friction holds what it slid, not what it
+        // was put out of. Held against those, it made speed against them, back into them.)
+        let moved = (pw - pw0) - (pw - (xb0 + qrot(qb0, lb))) - select(mine, dxp, -dxp);
+        // (Only while the one under comes up into it slower than STACK_V: holding it up, not
+        // striking it from below. Two pieces meeting in the air at 40 m/s, the upper one took the
+        // whole of it, as if from the ground, and was thrown up at the lower one's speed: 12 s
+        // into a meteor, 300 a second were thrown up faster than 15 m/s, the pairs' momentum not
+        // kept. (Gated on how fast they came together, or how fast the one under moved, what
+        // landed on a pile, or a pile coming down, pressed it in, metres.))
+        let under_i = (nrm.y < 0.0) == mine;
+        let ou = select(under_i, o, oj);
+        let vu = select(under_i || awake, vec3<f32>(X[ou + 8], X[ou + 9], X[ou + 10]), vec3<f32>(0.0));
+        let rest = clamp(1.0 - max(dot(vu, nrm * sign(nrm.y)), 0.0) / STACK_V, 0.0, 1.0);
+        let up = clamp((abs(nrm.y) - 0.3) * 2.5, 0.0, 1.0) * rest;
         let fl = 1.0 - up * (1.0 - 1.0 / STACK);
         let fa = select(nrm.y < 0.0, fl, 1.0);
         let fb = select(nrm.y > 0.0, fl, 1.0);
@@ -726,9 +740,6 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let iia = select(mine, ii, iij) * fa;
         let imb = select(mine, imj, im) * fb;
         let iib = select(mine, iij, ii) * fb;
-        // (Less its pushes out of old overlaps so far: friction holds what it slid, not what it
-        // was put out of. Held against those, it made speed against them, back into them.)
-        let moved = (pw - pw0) - (pw - (xb0 + qrot(qb0, lb))) - select(mine, dxp, -dxp);
         let P = pair_push(qa, ra, ima, iia, qb, rb, imb, iib, nrm, depth, moved);
         let Pm = select(mine, P, -P);
         let rm = select(mine, ra, rb);
