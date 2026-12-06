@@ -47,7 +47,7 @@ const GAIN: f32 = 12.0;       // m/s a step's contacts make a body go faster by,
 const WTOUCH: f32 = 20.0;     // m/s no body touching something turns its edge faster than
 const GRIND: f32 = 3.0;       // 1/s a slow body touching something loses its speed at (rubble grinding)
 const GRIND_V: f32 = 6.0;     // m/s under which it does
-const SPAN: i32 = 40;        // cells a body's bounds cover along an axis, at most
+const SPAN: i32 = 40;       // cells a body's bounds cover along an axis, at most
 
 fn qmul(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
@@ -419,9 +419,10 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let asleep = X[16 * j + 3] < 0.5;
     var got = corners(CT, CC, OV,PV, PP, PN, E, m, i, j, xi, qi, xj, qj, spec);
     if (asleep) { got += corners(CT, CC, OV,PV, PP, PN, E, m, j, i, xj, qj, xi, qi, spec); }
-    // (A face lying on a face is held by its corners: its edges are not looked at. Two awake
-    // bodies' edges are looked at by the lower's thread alone.)
-    if (got < 3 && (asleep || i < j)) { edges(CT, CC, OV,PV, PP, PL, PFC, PN, E, m, i, j, xi, qi, xj, qj, spec, 1.0); }
+    // (Edges are looked at only where no corner is in: a corner or two holds it, and the edge
+    // test, four fifths of the narrow phase's time, is not taken for them. Two awake bodies'
+    // edges are looked at by the lower's thread alone.)
+    if (got == 0 && (asleep || i < j)) { edges(CT, CC, OV,PV, PP, PL, PFC, PN, E, m, i, j, xi, qi, xj, qj, spec, 1.0); }
     if (!asleep || got == 0) { return; }
     // (What stands, a building or a piece of one still held in it, struck hard enough breaks
     // where it is struck, as far into it as the blow carries; a loose piece struck wakes.)
