@@ -125,7 +125,8 @@ fn k_grit_grind(g: grid<1>, GDL: read_store<i32, 1>, GDN: read_store<i32, 1>, X:
 // kept: a building is a quarter concrete, the rest air, and its pieces, cut from its box,
 // were as solid as it was big, a 30 m building leaving a heap of them half its height; worn
 // down to the concrete in them as they come down and land, they pack as rubble does, lower
-// and wider. Its size (WS, its linear scale from when it came off a building) scales its
+// and wider. Its size (PN's fourth, its linear scale in thousandths from when it came off a
+// building, 0 for whole; the draw shades its corners where they were) scales its
 // corners, faces, bounds and inertia about its middle. (Not one asked to break: its shape is
 // cut beside the step as it was.)
 const WEAR_V: f32 = 1.5;
@@ -134,8 +135,8 @@ const WMIN: f32 = 0.72;
 const P_LOOSE: i32 = 16;
 @kernel @grid(1)
 fn k_wear(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f32, 1>, AW: read_store<i32, 1>,
-          AC: read_store<i32, 1>, PF: read_store<i32, 1>, FRQ: read_store<i32, 1>, WS: rw_store<f32, 1>,
-          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PN: read_store<i32, 1>, GR: rw_store<f32, 1>, GN: rw_store<i32, 1>,
+          AC: read_store<i32, 1>, PF: read_store<i32, 1>, FRQ: read_store<i32, 1>,
+          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PN: rw_store<i32, 1>, GR: rw_store<f32, 1>, GN: rw_store<i32, 1>,
           ds: i32, h: f32, m: i32, ngr: i32, t: f32) {
     if (g.x() >= AC[0]) { return; }
     let b = AW[g.x()];
@@ -144,12 +145,15 @@ fn k_wear(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f3
     let s = b - m;
     if (X[o + 3] < 0.5 || PF[s] != P_LOOSE || FRQ[b] != 0 || X[o + 15] < 1.0) { return; }
     let dv = D[ds * b + 12] / h;
-    let s0 = WS[s];
+    let w0 = PN[4 * s + 3];
+    let s0 = select(w0 > 0, f32(w0) / 1000.0, 1.0);
     if (dv < WEAR_V || s0 <= WMIN) { return; }
     let lose = min(WEAR * (dv - WEAR_V), 0.15);
-    let s1 = max(s0 * pow(1.0 - lose, 1.0 / 3.0), WMIN);
+    let w1 = i32(max(s0 * pow(1.0 - lose, 1.0 / 3.0), WMIN) * 1000.0 + 0.5);
+    let s1 = f32(w1) / 1000.0;
+    if (s1 >= s0) { return; }
     let f = s1 / s0;
-    WS[s] = s1;
+    PN[4 * s + 3] = w1;
     let nv = PN[4 * s];
     for (var k = 0; k < nv; k += 1) {
         let vo = 3 * (shape::SV * s + k);

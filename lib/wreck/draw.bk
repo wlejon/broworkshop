@@ -93,7 +93,11 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
         nl = vec3<f32>(pp[po], pp[po + 1], pp[po + 2]);
         if (((pfc[SF * s + f] >> 8) & 255) >= 6) { rough = 63; }
     }
-    let lp = r0.xyz + lb;
+    // (Worn (grit.bk's k_wear, its size in pn's fourth), its corners drawn where they are,
+    // shaded where they were: its outside still the building's facade, not the blank of a face
+    // inside it.)
+    var lp = r0.xyz + lb;
+    if (pieces && pn[4 * s + 3] > 0) { lp = r0.xyz + lb * (1000.0 / f32(pn[4 * s + 3])); }
     let yaw = m0.w;
     let qy = vec4<f32>(0.0, sin(yaw * 0.5), 0.0, cos(yaw * 0.5));
     let turn = vec4<f32>(q.w * -qy.xyz + qy.w * q.xyz + cross(q.xyz, -qy.xyz), q.w * qy.w + dot(q.xyz, qy.xyz));
