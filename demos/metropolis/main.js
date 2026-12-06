@@ -189,7 +189,7 @@ const ready = (async () => {
     }
     const roads = [
         // Traffic on the road graph, simulated in a worker: lanes both ways, lights at the junctions.
-        createTrafficRenderer(scene, city.graph, city.field.density, readLib('city/car.bk'), { count: 12000, lines: city.transit }).then((t) => { cars = t; }),
+        createTrafficRenderer(scene, city.graph, city.field.density, readLib('city/car.bk'), { count: 12000, lines: city.transit, masses: city.masses }).then((t) => { cars = t; }),
     ];
     // (Watched, made sunk: nothing stands until it rises.)
     const tl = perf.now();
