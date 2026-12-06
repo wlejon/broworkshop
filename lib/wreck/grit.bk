@@ -1,0 +1,112 @@
+// lib/wreck/grit.bk — the grit of a wreck (solver.js): what a break crumbles to, too fine for a
+// body of its own (a pool slot, contacts, a solver's time), thrown from where it broke and come
+// down on the ground. Each grain is an arc from where and when it was last thrown (GR, a row of
+// GRS floats: start x y z, the time; velocity x y z, size; seed, spin rad/s, turn at the start,
+// bounces), so the frames draw it where the arc has it at their own time (grit_draw.bk); a pass a
+// job (k_grit_step) lands what has reached the ground, bounced or come to rest. The grains are a
+// ring: the newest take the oldest's rows.
+
+const GRS: i32 = 12;
+const EVG: i32 = 16;
+const G: f32 = -9.81;
+
+// The ground's height at (x, z) (as solver.bk's ground_h: HF, hn x hn cells of hc m from (hox, hoz)).
+fn ground_h(HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32, x: f32, z: f32) -> f32 {
+    let u = clamp((x - hox) / hc, 0.0, f32(hn - 1) - 0.001);
+    let v = clamp((z - hoz) / hc, 0.0, f32(hn - 1) - 0.001);
+    let iu = i32(floor(u));
+    let iv = i32(floor(v));
+    let fu = u - floor(u);
+    let fv = v - floor(v);
+    let a = HF[iv * hn + iu];
+    let b = HF[iv * hn + iu + 1];
+    let c = HF[(iv + 1) * hn + iu];
+    let d = HF[(iv + 1) * hn + iu + 1];
+    return mix(mix(a, b, fu), mix(c, d, fu), fv);
+}
+fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
+    let t = 2.0 * cross(q.xyz, v);
+    return v + q.w * t + cross(q.xyz, t);
+}
+fn hash(a: u32) -> f32 {
+    var x = a * 747796405u + 2891336453u;
+    x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
+    x = (x >> 22u) ^ x;
+    return f32(x) / 4294967296.0;
+}
+
+// Each break of a generation placed (fracture.bk: EV, CG[3] of them; EVV whether its body was
+// there to break) thrown its grit at time `t`: grains as many as its reach pays for, from within
+// its reach of where it broke, moving as its body moved there and sprayed out of the break (back
+// the way the blow came in, and at random), mostly small. Its body's pose is still in X (its
+// state gone, nothing else).
+@kernel @grid(1)
+fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: read_store<i32, 1>, X: read_store<f32, 1>,
+               GR: rw_store<f32, 1>, GN: rw_store<i32, 1>, ngr: i32, t: f32, amount: f32) {
+    let e = g.x();
+    if (e >= CG[3]) { return; }
+    let eo = EVG * e;
+    if (EVV[e] == 0 || EV[eo + 2] < 0.5) { return; }
+    let b = i32(EV[eo] + 0.5);
+    let o = 16 * b;
+    let reach = EV[eo + 11];
+    let n = clamp(i32(amount * reach * reach), 4, 96);
+    let k0 = GN.atomic_add(0, n);
+    let pos = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    let w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
+    let lp = vec3<f32>(EV[eo + 8], EV[eo + 9], EV[eo + 10]);
+    let back = -qrot(q, vec3<f32>(EV[eo + 5], EV[eo + 6], EV[eo + 7]));
+    let speed = EV[eo + 4];
+    let within = min(reach, X[o + 15]) * 0.6;
+    for (var i = 0; i < n; i += 1) {
+        let row = GRS * ((k0 + i) & (ngr - 1));
+        let s = u32(k0 + i) * 9u + u32(e) * 7919u;
+        let a = vec3<f32>(hash(s), hash(s + 1u), hash(s + 2u)) * 2.0 - vec3<f32>(1.0);
+        let off = a * within;
+        let wp = pos + qrot(q, lp + off);
+        let rd = normalize(vec3<f32>(hash(s + 3u), hash(s + 4u), hash(s + 5u)) * 2.0 - vec3<f32>(1.0) + vec3<f32>(0.0, 0.3, 0.0));
+        let out = normalize(back * 0.7 + rd);
+        let sp = hash(s + 6u);
+        let sv = v + cross(w, wp - pos) + out * (0.4 + 3.0 * sp * sp + 0.1 * speed);
+        let u = hash(s + 7u);
+        GR[row] = wp.x; GR[row + 1] = wp.y; GR[row + 2] = wp.z; GR[row + 3] = t;
+        GR[row + 4] = sv.x; GR[row + 5] = sv.y; GR[row + 6] = sv.z;
+        GR[row + 7] = min(0.1 + 0.9 * u * u * u, 0.25 * reach + 0.1);
+        GR[row + 8] = hash(s + 8u);
+        GR[row + 9] = (hash(s + 9u) - 0.5) * 16.0;
+        GR[row + 10] = 6.2832 * hash(s + 10u);
+        GR[row + 11] = 0.0;
+    }
+}
+
+// Each grain in flight at time `t` that has reached the ground: hard, it bounces (a few times,
+// losing most of its speed), else it comes to rest where it is, turned as it was.
+@kernel @grid(1)
+fn k_grit_step(g: grid<1>, GR: rw_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
+               ngr: i32, t: f32) {
+    let i = g.x();
+    if (i >= ngr) { return; }
+    let row = GRS * i;
+    let size = GR[row + 7];
+    if (size <= 0.0 || GR[row + 9] == 0.0) { return; }
+    let tau = max(t - GR[row + 3], 0.0);
+    let v0 = vec3<f32>(GR[row + 4], GR[row + 5], GR[row + 6]);
+    let p = vec3<f32>(GR[row], GR[row + 1], GR[row + 2]) + v0 * tau + vec3<f32>(0.0, 0.5 * G * tau * tau, 0.0);
+    let gh = ground_h(HF, hox, hoz, hc, hn, p.x, p.z) + 0.35 * size;
+    if (p.y > gh) { return; }
+    let v = v0 + vec3<f32>(0.0, G * tau, 0.0);
+    let turn = GR[row + 10] + GR[row + 9] * tau;
+    GR[row] = p.x; GR[row + 1] = gh; GR[row + 2] = p.z; GR[row + 3] = t;
+    GR[row + 10] = turn;
+    let nb = GR[row + 11];
+    if (-v.y > 3.0 && nb < 2.5) {
+        GR[row + 4] = v.x * 0.4; GR[row + 5] = -v.y * 0.3; GR[row + 6] = v.z * 0.4;
+        GR[row + 9] = GR[row + 9] * 0.5;
+        GR[row + 11] = nb + 1.0;
+    } else {
+        GR[row + 4] = 0.0; GR[row + 5] = 0.0; GR[row + 6] = 0.0;
+        GR[row + 9] = 0.0;
+    }
+}

@@ -1,0 +1,82 @@
+// lib/wreck/grit_draw.bk — the grit of a wreck (grit.bk) drawn: each instance a grain, a box of
+// its size (flattened and drawn out by its seed), where its arc has it at the frame's time,
+// tumbling as it flies, on the ground where it has come down; concrete, dusted.
+module hook;
+import scene;
+import mesh;
+import custom;
+
+const G: f32 = -9.81;
+
+struct Params {
+    t: f32,       // the frame's time, as the grains' (the steps')
+    hox: f32,
+    hoz: f32,
+    hc: f32,
+    hn: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+// Per grain, 3 x vec4: (start, time), (velocity, size), (seed, spin, turn, bounces).
+@binding(4, 14) var grit: read_buffer<vec4<f32>>;
+@binding(4, 15) var ground: read_buffer<f32>;
+
+fn ground_h(x: f32, z: f32) -> f32 {
+    let hn = (params.hn + 0.5) as i32;
+    let u = clamp((x - params.hox) / params.hc, 0.0, f32(hn - 1) - 0.001);
+    let v = clamp((z - params.hoz) / params.hc, 0.0, f32(hn - 1) - 0.001);
+    let iu = floor(u) as i32;
+    let iv = floor(v) as i32;
+    let fu = u - floor(u);
+    let fv = v - floor(v);
+    let a = ground[iv * hn + iu];
+    let b = ground[iv * hn + iu + 1];
+    let c = ground[(iv + 1) * hn + iu];
+    let d = ground[(iv + 1) * hn + iu + 1];
+    return mix(mix(a, b, fu), mix(c, d, fu), fv);
+}
+fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
+    let t = 2.0 * cross(q.xyz, v);
+    return v + q.w * t + cross(q.xyz, t);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let k = v.instance_index as i32;
+    let a = grit[k * 3];
+    let b = grit[k * 3 + 1];
+    let c = grit[k * 3 + 2];
+    let size = b.w;
+    if (size <= 0.0) {
+        v.pos = vec3<f32>(0.0, -100000.0, 0.0);
+        return v;
+    }
+    let tau = max(params.t - a.w, 0.0);
+    var p = a.xyz + b.xyz * tau + vec3<f32>(0.0, 0.5 * G * tau * tau, 0.0);
+    // (Between the passes that land it, held on the ground it has reached.)
+    p.y = max(p.y, ground_h(p.x, p.z) + 0.35 * size);
+    let seed = c.x;
+    let ax = normalize(vec3<f32>(fract(seed * 13.7) - 0.5, fract(seed * 29.3) - 0.5, fract(seed * 47.1) - 0.5) + vec3<f32>(0.001));
+    let ang = c.z + c.y * tau;
+    let q = vec4<f32>(ax * sin(0.5 * ang), cos(0.5 * ang));
+    let shape = vec3<f32>(1.0, 0.35 + 0.5 * fract(seed * 7.3), 0.5 + 0.5 * fract(seed * 3.1)) * size;
+    v.pos = p + qrot(q, v_in.pos * shape);
+    v.normal = qrot(q, v_in.normal);
+    v.v0 = vec4<f32>(seed, size, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let seed = v.v0.x;
+    let tone = 0.6 + 0.5 * fract(seed * 91.7);
+    // (Concrete, a brick now and then, and the dust on what faces up.)
+    var col = vec3<f32>(0.27, 0.26, 0.24) * tone;
+    if (fract(seed * 17.3) < 0.12) { col = vec3<f32>(0.32, 0.20, 0.15) * tone; }
+    let up = max(v.normal.y, 0.0);
+    col = mix(col, vec3<f32>(0.36, 0.34, 0.31), up * 0.4);
+    s.base_color = col;
+    s.metallic = 0.0;
+    s.roughness = 0.95;
+    return s;
+}

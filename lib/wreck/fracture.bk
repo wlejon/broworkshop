@@ -162,7 +162,7 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
          QV: read_store<f32, 1>, QP: read_store<f32, 1>, QL: read_store<i32, 1>, QFC: read_store<i32, 1>, QN: read_store<i32, 1>,
          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
          PR: rw_store<f32, 1>, EV: rw_store<f32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
-         CNT: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, CF: rw_store<f32, 1>, CI: rw_store<i32, 1>,
+         CNT: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, CF: rw_store<f32, 1>, CI: rw_store<i32, 1>, BS: rw_store<i32, 1>,
          cap: i32, evc: i32, nc: i32, m: i32) {
     let e = g.x();
     let bf = e * shape::CFW;
@@ -378,6 +378,12 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
     }
     EV[eo + 1] = f32(dst);
     EV[eo + 2] = f32(nk);
+    // (Counted: breaks by mode, the pieces they made by mode, and breaks by their body's radius,
+    // under 2, 4, 8, 16 m and more.)
+    BS.atomic_add(mode, 1);
+    BS.atomic_add(8 + mode, nk);
+    let rb = X[16 * b + 15];
+    BS.atomic_add(16 + select(rb < 2.0, 0, select(rb < 4.0, 1, select(rb < 8.0, 2, select(rb < 16.0, 3, 4)))), 1);
 }
 // A generation's breaks cut: the pool's count held to it (a break that found no room took its
 // slots past the end); the generation's end (CG[0]), its pieces (CG[2]) and its breaks (CG[3]).
