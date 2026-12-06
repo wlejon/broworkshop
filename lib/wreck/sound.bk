@@ -1,0 +1,46 @@
+// lib/wreck/sound.bk — what the wreck is heard doing (lib/wreck/sound.js plays it): each break
+// placed and each hard landing listed, a job's worth at a time (SND: SNS floats a sound, SN[0]
+// of them, `cap` at most): where, how big, what kind, how hard.
+//
+// A sound: x, y, z, the body's radius, its kind (a break's mode, shape.bk's M_*; LAND a body
+// come down onto something), how hard (a break's speed asked, a landing's m/s stopped), -, -.
+
+const SNS: i32 = 8;
+const EVG: i32 = 16;
+const LAND: f32 = 10.0;
+const LAND_V: f32 = 4.0;     // m/s stopped in a step, at least, to be heard landing
+const LAND_R: f32 = 0.7;     // m: a body this big, at least
+
+fn put(SND: rw_store<f32, 1>, SN: rw_store<i32, 1>, cap: i32, p: vec3<f32>, r: f32, kind: f32, hard: f32) {
+    let k = SN.atomic_add(0, 1);
+    if (k >= cap) { return; }
+    let o = SNS * k;
+    SND[o] = p.x; SND[o + 1] = p.y; SND[o + 2] = p.z; SND[o + 3] = r;
+    SND[o + 4] = kind; SND[o + 5] = hard; SND[o + 6] = 0.0; SND[o + 7] = 0.0;
+}
+
+// Each break of a generation placed (fracture.bk's EV, CG[3] of them; EVV: its body was there):
+// heard where it was struck, as big as its body was.
+@kernel @grid(1)
+fn k_snd_breaks(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: read_store<f32, 1>, CG: read_store<i32, 1>,
+                SND: rw_store<f32, 1>, SN: rw_store<i32, 1>, cap: i32) {
+    let e = g.x();
+    if (e >= CG[3] || EVV[e] == 0 || EV[EVG * e + 2] < 0.5) { return; }
+    let b = i32(EV[EVG * e] + 0.5);
+    let o = 16 * b;
+    put(SND, SN, cap, vec3<f32>(EV[EVG * e + 8], EV[EVG * e + 9], EV[EVG * e + 10]), X[o + 15], EV[EVG * e + 3], EV[EVG * e + 4]);
+}
+
+// Each awake body (AW, AC[0] of them) that a step's contacts stopped LAND_V m/s of or more (its
+// blow, solver.bk's D at 12, metres of correction in the step `h`).
+@kernel @grid(1)
+fn k_snd_lands(g: grid<1>, X: read_store<f32, 1>, D: read_store<f32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
+               SND: rw_store<f32, 1>, SN: rw_store<i32, 1>, cap: i32, ds: i32, h: f32) {
+    if (g.x() >= AC[0]) { return; }
+    let b = AW[g.x()];
+    let o = 16 * b;
+    if (X[o + 3] < 0.5 || X[o + 15] < LAND_R) { return; }
+    let dv = D[ds * b + 12] / h;
+    if (dv < LAND_V) { return; }
+    put(SND, SN, cap, vec3<f32>(X[o], X[o + 1], X[o + 2]), X[o + 15], LAND, dv);
+}
