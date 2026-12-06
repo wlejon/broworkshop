@@ -742,10 +742,10 @@ fn k_predict(g: grid<1>, X: rw_store<f32, 1>, X0: write_store<f32, 1>, AW: read_
 }
 
 // Every body's pose as a step left it, for drawing (8 floats: position, state; turn): what the
-// frames draw from while the next steps run beside them.
+// frames draw from while the next steps run beside them; bodies [i0, n).
 @kernel @grid(1)
-fn k_snap(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, n: i32) {
-    let i = g.x();
+fn k_snap(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, i0: i32, n: i32) {
+    let i = g.x() + i0;
     if (i >= n) { return; }
     let o = 16 * i;
     for (var k = 0; k < 8; k += 1) { S[8 * i + k] = X[o + k]; }

@@ -287,21 +287,28 @@ window.addEventListener('keydown', (e) => {
 function rayCity(o, d, far, { ground = false } = {}) {
     const D = city.masses.data;
     let best = far, hit = -1;
+    // (One slab of the box: narrows [t0, t1] to where the ray is within [lo, hi] along it.)
+    let t0 = 0, t1 = 0;
+    const slab = (p, v, lo, hi) => {
+        if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) t0 = Infinity; return; }
+        let a = (lo - p) / v, b = (hi - p) / v;
+        if (a > b) { const x = a; a = b; b = x; }
+        if (a > t0) t0 = a;
+        if (b < t1) t1 = b;
+    };
     for (let i = 0, n = ground ? 0 : city.masses.count; i < n; i++) {
-        const k = i * MASS_FLOATS, c = Math.cos(D[k + 3]), s = Math.sin(D[k + 3]);
-        const hw = D[k + 4], h = D[k + 5], hd = D[k + 6];
+        const k = i * MASS_FLOATS, hw = D[k + 4], h = D[k + 5], hd = D[k + 6];
+        // (Passed by when the ray misses the sphere about the box, or meets it past the best.)
+        const rx = o[0] - D[k], ry = o[1] - D[k + 1] - 0.5 * h, rz = o[2] - D[k + 2];
+        const along = -(rx * d[0] + ry * d[1] + rz * d[2]), rr = hw * hw + 0.25 * h * h + hd * hd;
+        if (rx * rx + ry * ry + rz * rz - along * along > rr) continue;
+        if (along - Math.sqrt(rr) > best) continue;
+        const c = Math.cos(D[k + 3]), s = Math.sin(D[k + 3]);
         // (In the mass's frame: local x = c wx - s wz, z = s wx + c wz, about its foot.)
-        const rx = o[0] - D[k], rz = o[2] - D[k + 2];
-        const ox = c * rx - s * rz, oz = s * rx + c * rz, oy = o[1] - D[k + 1];
-        const dx = c * d[0] - s * d[2], dz = s * d[0] + c * d[2], dy = d[1];
-        let t0 = 0, t1 = best;
-        for (const [p, v, lo, hi] of [[ox, dx, -hw, hw], [oy, dy, 0, h], [oz, dz, -hd, hd]]) {
-            if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) { t0 = Infinity; break; } continue; }
-            let a = (lo - p) / v, b = (hi - p) / v;
-            if (a > b) [a, b] = [b, a];
-            t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-            if (t0 > t1) break;
-        }
+        t0 = 0; t1 = best;
+        slab(c * rx - s * rz, c * d[0] - s * d[2], -hw, hw);
+        slab(ry + 0.5 * h, d[1], 0, h);
+        slab(s * rx + c * rz, s * d[0] + c * d[2], -hd, hd);
         if (t0 <= t1 && t0 < best) { best = t0; hit = i; }
     }
     if (hit < 0) {
@@ -327,7 +334,7 @@ function fireFromEye(mass, radius, speed) {
     node.setScale(radius, radius, radius);
     node.setPosition(...o);
     const energy = 0.5 * mass * speed * speed;
-    // (Where it meets the wreck is read back a frame or two on: till then it flies.)
+    // (Where it meets the wreck is read back a frame or two on: till then it waits.)
     const ray = wreck.ray(o, f, ground ? ground.t : far);
     balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ray, radius,
                  // (As far in as its energy pays for: lib/wreck/shape.bk's reach_of, half of it spent.)
@@ -337,11 +344,13 @@ function fireFromEye(mass, radius, speed) {
 function updateBalls(dt) {
     for (let i = balls.length - 1; i >= 0; i--) {
         const b = balls[i];
+        // (Held where it was fired till the wreck's ray is back, a frame or two: one flying on
+        // meanwhile was inside the wall by then, and struck nothing there.)
         if (b.ray?.ready) {
-            if (b.ray.t < b.end) { b.end = Math.max(b.t, b.ray.t - b.radius * 0.5); b.strikes = true; }
+            if (b.ray.t < b.end) { b.end = Math.max(0, b.ray.t - b.radius * 0.5); b.strikes = true; }
             b.ray = null;
         }
-        b.t = Math.min(b.ray ? Infinity : b.end, b.t + b.speed * dt);
+        b.t = Math.min(b.ray ? 0 : b.end, b.t + b.speed * dt);
         b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
         if (b.ray || b.t < b.end) continue;
         if (b.strikes) {
@@ -393,7 +402,7 @@ function showStats(dt, st) {
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
     statsEl.textContent =
         `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms\n` +
-        (wreck?.stats.steps ? `wreck: ${wreck.stats.awake} of ${wreck.stats.bodies} bodies awake, ${(100 * wreck.stats.movingVolume / Math.max(1, wreck.stats.volume)).toFixed(0)}% of the city moving\n` : '') +
+        (wreck?.stats.steps ? `wreck: ${wreck.stats.awake} of ${wreck.stats.bodies} bodies awake, ${(100 * (wreck.stats.movingVolume ?? 0) / Math.max(1, wreck.stats.volume ?? 0)).toFixed(0)}% of the city moving\n` : '') +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
     statFrames = 0; statWorst = 0;
