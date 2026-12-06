@@ -176,7 +176,7 @@ fn k_wear(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f3
     if (X[o + 3] < 0.5 || PF[s] != P_LOOSE || FRQ[b] != 0 || X[o + 15] < 1.0) { return; }
     let dv = D[ds * b + 12] / h;
     // (A heavy blow, worn or not, throws up dust: what it lands on and what it carries, pushed
-    // out from under it. A puff its size and more the harder it came down, as often as the blow
+    // out from under it. A puff its size and 10% more each m/s it came down at, as often as the blow
     // is past SLAM_V by SLAM_DV. Worn down, a piece raised none, and a tower's rubble, ground
     // on its way, came down onto the street without a cloud.)
     if (dv > SLAM_V) {
@@ -184,7 +184,11 @@ fn k_wear(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f3
         if (hash(ps) < (dv - SLAM_V) / SLAM_DV) {
             let r = X[o + 15];
             let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
-            puff(DU, GN, ndu, vec3<f32>(X[o], X[o + 1], X[o + 2]), vec3<f32>(v.x, 0.0, v.z), r * (1.0 + 0.05 * dv), t, ps + 1u);
+            // (The air pushed out from under it goes out along the ground, a third as fast as the
+            // blow, some way at random.)
+            let a = 6.2832 * hash(ps + 2u);
+            let out = vec3<f32>(cos(a), 0.05, sin(a)) * (0.33 * dv);
+            puff(DU, GN, ndu, vec3<f32>(X[o], X[o + 1], X[o + 2]), vec3<f32>(v.x, 0.0, v.z) + out, r * (1.0 + 0.1 * dv), t, ps + 1u);
         }
     }
     let w0 = PN[4 * s + 3];
