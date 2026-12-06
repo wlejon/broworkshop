@@ -66,7 +66,7 @@ for (let k = 0; k < seconds * 2; k++) {
         const prof = argv.includes('--profile') && k === 4;
         if (prof) bro.profiler.start({ hz: 2000 });
         const p = runPipelined(60);
-        if (prof) console.log(bro.profiler.stop({ report: true, top: 25 }).report);
+        if (prof) console.log(bro.profiler.stop({ report: true, callers: true, top: 25 }).report);
         const s = wreck.stats;
         const vf = s.volume ? s.movingVolume / s.volume : 0;
         peakAwake = Math.max(peakAwake, s.awake / s.bodies); peakMoving = Math.max(peakMoving, vf);

@@ -568,7 +568,9 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         dx += Pm * (im * relax);
         // (What only pushes out what was already in it moves it, and gives it no speed.)
         let fp = min(depth, clamp(depth0, 0.0, PUSH * h)) / depth;
-        dxp += Pm * (im * relax * fp);
+        // (Its push along the normal only: friction across it is never a push out, and takes
+        // speed. Counted as one, a body lying on what it touched slid on at its speed for good.)
+        dxp += nrm * (dot(Pm, nrm) * im * relax * fp);
         pt += length(Pm); pp += length(Pm) * fp;
         let wb = length(Pm) * (1.0 - fp);
         bp += qinv_rot(q, rm) * wb;
@@ -613,7 +615,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         x += P * im;
         dx += P * im;
         let fp = min(depth, clamp(depth0 * nrm.y, 0.0, PUSH * h)) / depth;
-        dxp += P * (im * fp);
+        dxp += nrm * (dot(P, nrm) * im * fp);
         pt += length(P); pp += length(P) * fp;
         let wb = length(P) * (1.0 - fp);
         bp += qinv_rot(q, r) * wb;
