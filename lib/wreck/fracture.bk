@@ -39,6 +39,9 @@ const P_LOOSE: i32 = 16;      // a piece on its own: held by nothing, holding no
 const FAR: i32 = 1000000;
 const AJ: i32 = 4;            // floats a shared face: area, outward normal
 const LONG: f32 = 25.0;      // m: a body longer than twice this (its longest half extent) snaps when it comes down
+const GRIND_R: f32 = 2.5;  // m: a piece this small (its radius) pressed GRIND_D m into what it touches is crushed to grit
+const GRIND_D: f32 = 1.0;
+const GRIND_T: f32 = 1.0;
 const THIN: f32 = 0.6;       // m: no cut leaves a piece thinner than this across it
 const VMIN: f32 = 0.5;        // m^3: a piece with less in it is dust, not made
 const PRS: i32 = 16;          // floats a piece cut (PR, a row its slot): its centre, volume, inertia (3), radius, half extents (3), area on the foot, in the band, -, -, its break
@@ -997,11 +1000,25 @@ fn k_ray(g: grid<1>, S: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_stor
 @kernel @grid(1)
 fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<f32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
           FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32, ds: i32, brk: f32, h: f32,
-          room: i32) {
+          room: i32, GDL: rw_store<i32, 1>, GDN: rw_store<i32, 1>, PF: read_store<i32, 1>, GRT: rw_store<f32, 1>,
+          gcap: i32, m: i32) {
     if (g.x() >= AC[0]) { return; }
     let b = AW[g.x()];
     let o = 16 * b;
     if (X[o + 3] < 0.5) { return; }
+    // (A small piece pressed GRIND_D into what it touches, a slab come down on it or one it was
+    // driven into, is crushed: ground to grit (grit.bk's k_grit_grind), its body gone. Pushed
+    // out slowly, as an old overlap is, one pinned under a slab's weight stayed in it.)
+    // (Pressed so GRIND_T s on end: rubble tumbling together is into each other a moment.)
+    let pressed = select(D[ds * b + 20] > GRIND_D, GRT[b] + h, 0.0);
+    GRT[b] = pressed;
+    if (b >= m && X[o + 15] < GRIND_R && pressed > GRIND_T && PF[b - m] == P_LOOSE) {
+        if (FRQ.atomic_add(b, 1) == 0) {
+            let k = GDN.atomic_add(0, 1);
+            if (k < gcap) { GDL[k] = b; }
+        }
+        return;
+    }
     let blow = D[ds * b + 12];
     let wsum = D[ds * b + 16];
     let q0 = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);

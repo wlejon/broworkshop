@@ -81,6 +81,41 @@ fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: 
     }
 }
 
+// Each piece crushed (GDL, GDN[0] of them, `gcap` at most: fracture.bk's k_blow) ground to grit
+// at time `t`: grains for its size, through its bounds, moving as it moved and spilling out a
+// little; its body gone. (BS[24]: how many, ever.)
+@kernel @grid(1)
+fn k_grit_grind(g: grid<1>, GDL: read_store<i32, 1>, GDN: read_store<i32, 1>, X: rw_store<f32, 1>,
+                GR: rw_store<f32, 1>, GN: rw_store<i32, 1>, BS: rw_store<i32, 1>, gcap: i32, ngr: i32, t: f32, amount: f32) {
+    let e = g.x();
+    if (e >= min(GDN[0], gcap)) { return; }
+    let b = GDL[e];
+    let o = 16 * b;
+    if (X[o + 3] < 0.0) { return; }
+    X[o + 3] = -1.0;
+    BS.atomic_add(24, 1);
+    let r = X[o + 15];
+    let n = clamp(i32(amount * r * r * 2.0), 6, 64);
+    let k0 = GN.atomic_add(0, n);
+    let pos = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    for (var i = 0; i < n; i += 1) {
+        let row = GRS * ((k0 + i) & (ngr - 1));
+        let s = u32(k0 + i) * 9u + u32(b) * 6151u;
+        let a = vec3<f32>(hash(s), hash(s + 1u), hash(s + 2u)) * 2.0 - vec3<f32>(1.0);
+        let wp = pos + a * (0.5 * r);
+        let sv = v + a * (0.5 + 1.5 * hash(s + 6u));
+        let u = hash(s + 7u);
+        GR[row] = wp.x; GR[row + 1] = wp.y; GR[row + 2] = wp.z; GR[row + 3] = t;
+        GR[row + 4] = sv.x; GR[row + 5] = sv.y; GR[row + 6] = sv.z;
+        GR[row + 7] = min(0.1 + 0.8 * u * u * u, 0.4 * r);
+        GR[row + 8] = hash(s + 8u);
+        GR[row + 9] = (hash(s + 9u) - 0.5) * 8.0 + 0.01;
+        GR[row + 10] = 6.2832 * hash(s + 10u);
+        GR[row + 11] = 0.0;
+    }
+}
+
 // Each grain in flight at time `t` that has reached the ground: hard, it bounces (a few times,
 // losing most of its speed), else it comes to rest where it is, turned as it was.
 @kernel @grid(1)

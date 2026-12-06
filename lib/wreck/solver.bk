@@ -24,13 +24,14 @@ const MU: f32 = 0.6;
 const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
                               // (slowly: in a pile each push out jostles the next, and at 2 m/s
                               // kept 20k pieces creeping at metres a second, seconds on)
+const STACK: f32 = 20.0;    // times heavier the one under is taken, across a contact that holds one up
 const TURN_CAP: f32 = 0.1;   // a correction's turn kept within it (qstep is small-angle)
 const MAXN: i32 = 128;        // neighbours a body keeps a step (24 let a piece in a pile pass into one it never listed)
 const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
 // Floats a body's corrections: the move (3), count, turned pose (4), the push part of the move
 // (3), of the turn, the blow, where it was struck (3, its frame, weighted) and the weights, the
-// way it was pushed (3, its frame).
-const DS: i32 = 20;
+// way it was pushed (3, its frame), and the deepest it was into something it touches.
+const DS: i32 = 21;
 const MAXC: i32 = 64;         // contacts a body keeps a step
 const CTS: i32 = 10;       // floats a contact: other, role, the point (A's frame), B's normal, B's offset, relax
 const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
@@ -277,11 +278,19 @@ fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, 
     var kk: array<i32, 4>;
     var kw: array<f32, 4>;
     for (var s = 0; s < CPAIR; s += 1) { kk[s] = -1; kw[s] = 1.0e9; }
+    // (A's middle in B: every corner put out through the one face of B its middle is nearest,
+    // A pushed out whole. Each corner out through its own nearest face, one deep in a slab had
+    // its upper corners pushed up and its lower down, and stayed, metres in, for seconds.)
+    let ca = qinv_rot(qb, xa - xb);
+    let dc = shape::b_sd(PP, PN, E, m, b, ca);
+    let inside = dc.w < 0.0;
+    let pd = dot(dc.xyz, ca) - dc.w;
     let nv = shape::b_nv(PN, m, a);
     for (var k = 0; k < nv; k += 1) {
         let lp = shape::b_v(PV, E, m, a, k);
         let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
-        let w = shape::b_sd(PP, PN, E, m, b, lb).w;
+        var w = shape::b_sd(PP, PN, E, m, b, lb).w;
+        if (inside) { w = dot(dc.xyz, lb) - pd; }
         if (w > spec || w >= kw[CPAIR - 1]) { continue; }
         // (Into the kept, deepest first.)
         var s = CPAIR - 1;
@@ -292,9 +301,13 @@ fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, 
     for (var s = 0; s < CPAIR; s += 1) {
         if (kk[s] < 0) { break; }
         let lp = shape::b_v(PV, E, m, a, kk[s]);
-        let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
-        let dn = shape::b_sd(PP, PN, E, m, b, lb);
-        emit(CT, CC, OV, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
+        if (inside) {
+            emit(CT, CC, OV, a, b, lp, dc.xyz, pd, 1.0);
+        } else {
+            let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
+            let dn = shape::b_sd(PP, PN, E, m, b, lb);
+            emit(CT, CC, OV, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
+        }
         cnt += 1;
     }
     return cnt;
@@ -606,6 +619,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     var bp = vec3<f32>(0.0);
     var bw = 0.0;
     var bd = vec3<f32>(0.0);
+    var deep = 0.0;
     let nc = min(CC[i], MAXC);
     for (var c = 0; c < nc; c += 1) {
         let b = CTS * (MAXC * i + c);
@@ -644,33 +658,47 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let lb = qinv_rot(qb, pw - xb);
         let pw0 = xa0 + qrot(qa0, lp);
         let depth0 = pl - dot(nl, qinv_rot(qb0, pw0 - xb0));
-        let depth = pl - dot(nl, lb) - max(0.0, depth0 - PUSH * h);
+        let out = PUSH * h;
+        deep = max(deep, depth0);
+        let depth = pl - dot(nl, lb) - max(0.0, depth0 - out);
         if (depth <= 0.0) { continue; }
         let nrm = qrot(qb, nl);
         let rb = pw - xb;
-        let ima = select(mine, im, imj);
-        let iia = select(mine, ii, iij);
-        let imb = select(mine, imj, im);
-        let iib = select(mine, iij, ii);
+        // (Across a contact that holds one up, the one under taken as STACK times heavier: what
+        // is on top is pushed out, what carries it is not pushed down. Pushed by their masses, a
+        // piece under a slab took the whole push and the slab none, and the slab sank on through
+        // it under its weight: piles came down into themselves, metres in.)
+        let up = clamp((abs(nrm.y) - 0.3) * 2.5, 0.0, 1.0);
+        let fl = 1.0 - up * (1.0 - 1.0 / STACK);
+        let fa = select(nrm.y < 0.0, fl, 1.0);
+        let fb = select(nrm.y > 0.0, fl, 1.0);
+        let ima = select(mine, im, imj) * fa;
+        let iia = select(mine, ii, iij) * fa;
+        let imb = select(mine, imj, im) * fb;
+        let iib = select(mine, iij, ii) * fb;
         // (Less its pushes out of old overlaps so far: friction holds what it slid, not what it
         // was put out of. Held against those, it made speed against them, back into them.)
         let moved = (pw - pw0) - (pw - (xb0 + qrot(qb0, lb))) - select(mine, dxp, -dxp);
         let P = pair_push(qa, ra, ima, iia, qb, rb, imb, iib, nrm, depth, moved);
         let Pm = select(mine, P, -P);
         let rm = select(mine, ra, rb);
-        x += Pm * (im * relax);
-        dx += Pm * (im * relax);
+        let fs = select(mine, fa, fb);
+        let ims = im * fs;
+        x += Pm * (ims * relax);
+        dx += Pm * (ims * relax);
         // (What only pushes out what was already in it moves it, and gives it no speed.)
-        let fp = min(depth, clamp(depth0, 0.0, PUSH * h)) / depth;
+        let fp = min(depth, clamp(depth0, 0.0, out)) / depth;
         // (Its push along the normal only: friction across it is never a push out, and takes
         // speed. Counted as one, a body lying on what it touched slid on at its speed for good.)
-        dxp += nrm * (dot(Pm, nrm) * im * relax * fp);
-        pt += length(Pm); pp += length(Pm) * fp;
-        let wb = length(Pm) * (1.0 - fp);
+        dxp += nrm * (dot(Pm, nrm) * ims * relax * fp);
+        // (The blow as it moved it: one carrying a slab is struck by no more than it is moved.)
+        let pl_ = length(Pm) * fs;
+        pt += pl_; pp += pl_ * fp;
+        let wb = pl_ * (1.0 - fp);
         bp += qinv_rot(q, rm) * wb;
         bw += wb;
-        bd += qinv_rot(q, Pm) * (1.0 - fp);
-        q = qstep(q, cap_turn(qrot(q, ii * qinv_rot(q, cross(rm, Pm))) * relax));
+        bd += qinv_rot(q, Pm) * (fs * (1.0 - fp));
+        q = qstep(q, cap_turn(qrot(q, ii * qinv_rot(q, cross(rm, Pm))) * (relax * fs)));
         cnt += 1.0;
     }
     // The ground last, what nothing pushes through: each corner against the heights there,
@@ -727,6 +755,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     D[DS * i + 12] = (pt - pp) * im;
     D[DS * i + 13] = bp.x; D[DS * i + 14] = bp.y; D[DS * i + 15] = bp.z; D[DS * i + 16] = bw;
     D[DS * i + 17] = bd.x; D[DS * i + 18] = bd.y; D[DS * i + 19] = bd.z;
+    D[DS * i + 20] = deep;
 }
 
 // The corrections taken; at the step's last substep the stillness counted (a body still long
