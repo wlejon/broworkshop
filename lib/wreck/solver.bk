@@ -20,6 +20,7 @@ import crater;
 import shape;
 
 const GRAV: f32 = 9.81;
+const AIR_K: f32 = 0.63;      // half the air's density (1.2 kg/m^3) times a box's drag coefficient (1.05): drag over A v^2
 const MU: f32 = 0.6;
 const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
 const SLID_D: f32 = 0.1;     // m past a contact's face, over which its corner is checked still in the body
@@ -837,6 +838,15 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
         v = vec3<f32>(v.x * k, v.y, v.z * k);
         w *= k;
     }
+    // (The air: drag, half rho Cd A v^2, A its box seen along its way (a slab flat-on to its
+    // fall takes its face, edge-on its edge), over its mass. A building's pieces are light for
+    // their size (250 kg a cubic metre over the box): a storey's slab falling flat from a tower
+    // goes no faster than about 40 m/s, a solid lump 150. Taken implicitly, so a big step
+    // cannot turn it back.)
+    let vl = qinv_rot(q, v);
+    let ex = E[8 * i]; let ey = E[8 * i + 1]; let ez = E[8 * i + 2];
+    let area = 4.0 * (abs(vl.x) * ey * ez + abs(vl.y) * ex * ez + abs(vl.z) * ex * ey) / max(length(vl), 1.0e-6);
+    v = v / (1.0 + AIR_K * area * X[o + 11] * length(v) * h);
     let vcap = select(touching, VTOUCH, VMAX);
     let sp = length(v);
     if (sp > vcap) { v = v * (vcap / sp); }
