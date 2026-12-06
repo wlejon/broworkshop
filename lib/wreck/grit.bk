@@ -50,7 +50,8 @@ fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: 
     let b = i32(EV[eo] + 0.5);
     let o = 16 * b;
     let reach = EV[eo + 11];
-    let n = clamp(i32(amount * reach * reach), 4, 96);
+    // (As many as its reach pays for, and a grain more for each half cubic metre it left as dust.)
+    let n = clamp(i32(amount * reach * reach + 2.0 * EV[eo + 12]), 4, 128);
     let k0 = GN.atomic_add(0, n);
     let pos = vec3<f32>(X[o], X[o + 1], X[o + 2]);
     let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);

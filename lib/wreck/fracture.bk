@@ -43,7 +43,6 @@ const GRIND_R: f32 = 2.5;  // m: a piece this small (its radius) pressed GRIND_D
 const GRIND_D: f32 = 1.0;
 const GRIND_T: f32 = 1.0;
 const THIN: f32 = 0.6;       // m: no cut leaves a piece thinner than this across it
-const VMIN: f32 = 0.5;        // m^3: a piece with less in it is dust, not made
 const PRS: i32 = 16;          // floats a piece cut (PR, a row its slot): its centre, volume, inertia (3), radius, half extents (3), area on the foot, in the band, -, -, its break
 const EVG: i32 = 16;          // floats a break placed (EV): b, first piece, count, mode, speed, way in (3), point (3), reach, -
 
@@ -166,7 +165,7 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
          PR: rw_store<f32, 1>, EV: rw_store<f32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
          CNT: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, CF: rw_store<f32, 1>, CI: rw_store<i32, 1>, BS: rw_store<i32, 1>,
-         cap: i32, evc: i32, nc: i32, m: i32) {
+         cap: i32, evc: i32, nc: i32, m: i32, vmin: f32) {
     let e = g.x();
     let bf = e * shape::CFW;
     let bi = e * shape::CIW;
@@ -186,7 +185,7 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
     let eo = EVG * e;
     EV[eo] = f32(b); EV[eo + 1] = 0.0; EV[eo + 2] = 0.0; EV[eo + 3] = f32(mode); EV[eo + 4] = FQ[fo + 12];
     EV[eo + 5] = dir.x; EV[eo + 6] = dir.y; EV[eo + 7] = dir.z;
-    EV[eo + 8] = p.x; EV[eo + 9] = p.y; EV[eo + 10] = p.z; EV[eo + 11] = reach;
+    EV[eo + 8] = p.x; EV[eo + 9] = p.y; EV[eo + 10] = p.z; EV[eo + 11] = reach; EV[eo + 12] = 0.0;
     // (Gone, or the pool too near full for what a break makes at most: not cut, as it would find
     // no room.)
     if (X[16 * b + 3] < 0.0 || CNT[0] + PMAX > nc) { return; }
@@ -323,13 +322,16 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
         }
     }
     if (np == 1) { return; }
-    // A piece with next to nothing in it (the tip of a wedge between two cracks) is dust: not
-    // made.
+    // A piece with less in it than `vmin` m^3 (the tip of a wedge between two cracks) is dust:
+    // not made, its volume thrown as grit (EV's 12th, grit.bk).
     var keep: array<i32, 40>;
     var nk = 0;
+    var dust = 0.0;
     for (var i = 0; i < np; i += 1) {
-        if (role[i] != 3 && shape::solid_of(PV, PP, PL, PFC, PN, sb + i).vol >= VMIN) { keep[nk] = i; nk += 1; }
+        let vol = shape::solid_of(PV, PP, PL, PFC, PN, sb + i).vol;
+        if (role[i] != 3 && vol >= vmin) { keep[nk] = i; nk += 1; } else { dust += vol; }
     }
+    EV[eo + 12] = dust;
     // --- their slots in the pool -------------------------------------------------------------
     // (No room for them all: none made, the body knocked loose instead.)
     if (nk < 2) { return; }
