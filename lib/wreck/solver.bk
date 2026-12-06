@@ -311,16 +311,24 @@ fn corners(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, 
         kw[s] = w; kk[s] = k;
     }
     var cnt = 0;
+    // (B far bigger than A (a slab under rubble): B keeps only the deepest corner's, A all of
+    // its own. B's response to a pebble is the same push at one corner or spread over four,
+    // and its list, walked serially by its thread each substep, was four times as long: a
+    // heavy shot's longest set the step's time.)
+    let small = length(shape::b_half(E, b)) > 3.0 * length(shape::b_half(E, a));
     for (var s = 0; s < CPAIR; s += 1) {
         if (kk[s] < 0) { break; }
         let lp = shape::b_v(PV, E, m, a, kk[s]);
-        if (inside) {
-            emit(CT, CC, OV, nb, a, b, lp, dc.xyz, pd, 1.0);
-        } else {
+        var nl = dc.xyz;
+        var pl = pd;
+        if (!inside) {
             let lb = qinv_rot(qb, xa + qrot(qa, lp) - xb);
             let dn = shape::b_sd(PP, PN, E, m, b, lb);
-            emit(CT, CC, OV, nb, a, b, lp, dn.xyz, dot(dn.xyz, lb) - dn.w, 1.0);
+            nl = dn.xyz;
+            pl = dot(dn.xyz, lb) - dn.w;
         }
+        emit_one(CT, CC, OV, nb, a, b, 0.0, lp, nl, pl, 1.0);
+        if (s == 0 || !small) { emit_one(CT, CC, OV, nb, b, a, 1.0, lp, nl, pl, 1.0); }
         cnt += 1;
     }
     return cnt;
