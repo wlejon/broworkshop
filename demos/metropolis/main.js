@@ -87,6 +87,8 @@ let buildings = null;
 let cars = null;
 let interiors = null;
 let wreck = null, wreckSound = null, asteroid = null;
+// (Strikes done whose dust still hangs over the city.)
+const fading = [];
 const balls = [];
 // (How many balls each of the wreck's ball numbers has been: a ball whose number a later one took is dropped.)
 const ballGen = [];
@@ -466,7 +468,9 @@ function tick() {
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     updateBalls(dt);
     asteroid?.update(dt);
-    if (asteroid?.done) { asteroid.destroy(); asteroid = null; }
+    // (A strike done, its dust still hangs: another may come meanwhile.)
+    if (asteroid?.done) { fading.push(asteroid); asteroid = null; }
+    for (let i = fading.length - 1; i >= 0; i--) { fading[i].update(dt); if (fading[i].gone) { fading[i].destroy(); fading.splice(i, 1); } }
     wreck?.update(dt);
     // (The cars a blast throws heard crashing with the wreck.)
     if (wreckSound && cars) wreckSound.add(cars.takeCrashes());
