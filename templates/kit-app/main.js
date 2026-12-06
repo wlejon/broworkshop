@@ -29,8 +29,9 @@ const loop = frameLoop((dt) => {
     const w = el.view.width = el.view.clientWidth, hgt = el.view.height = el.view.clientHeight;
     t += dt * state.speed;
     if (!state.trails) ctx.clearRect(0, 0, w, hgt);
-    for (let i = 0; i < state.count; i++) {
-        const a = t + i * (Math.PI * 2 / state.count);
+    const count = Math.max(1, state.count);
+    for (let i = 0; i < count; i++) {
+        const a = t + i * (Math.PI * 2 / count);
         const x = w / 2 + Math.cos(a) * w * 0.3, y = hgt / 2 + Math.sin(a * 2) * hgt * 0.3;
         ctx.fillStyle = 'hsl(' + ((state.hue + i * 5) % 360) + ', 70%, 60%)';
         if (state.shape === 'circle') { ctx.beginPath(); ctx.arc(x, y, state.size / 2, 0, Math.PI * 2); ctx.fill(); }

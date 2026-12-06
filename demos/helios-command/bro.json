@@ -1,0 +1,10 @@
+{
+    "id": "org.bro.workshop.helios-command",
+    "name": "Helios Command",
+    "title": "Helios Command — Orbital Array Console",
+    "description": "Cross-modality flagship combining bro.scene PBR, bro.kernel + bro.tensor zero-copy GPU canvas, bro.dynamics, bro.ai.game, bro.table, bro.solve/prove, SynthGraph audio, bro.ear, and bro.eye.",
+    "width": 1280,
+    "height": 800,
+    "category": "demos",
+    "entry": "index.html"
+}

@@ -135,5 +135,11 @@ test('the speed slider shows its value', () => {
     near(+q('#speed').value, 2, 1e-6);
 });
 
+test('eye audit: zero blocking visual/layout defects', () => {
+    flush();
+    const rep = bro.eye.audit();
+    check(rep && rep.ok === true, 'bro.eye.audit ok: ' + JSON.stringify(rep && rep.defects));
+});
+
 shot('main');
 done('worker-sim');

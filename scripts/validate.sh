@@ -3,12 +3,16 @@
 #
 #   scripts/validate.sh [options] [glob ...]
 #
-# Modes (default: both):
+# Modes (default: --smoke and --tests):
 #   --smoke          boot each app headless, advance frames, fail on uncaught
 #                    JS errors or a failed boot (non-zero bro-headless exit)
 #   --tests          run each app's test scripts: <app>/tests/test_*.js,
 #                    <app>/test*.js and <app>/**/tests/test_*.js (plus
 #                    lib/**/test_*.js under lib-tests)
+#   --eye            boot each app headless and assert bro.eye.audit().ok
+#                    (saves bro.eye.visualize audit PNGs when --shots is set)
+#   --check          run `bronze check` on each app's entry script or given .js
+#   --deterministic  add `--deterministic` when running `--check`
 #
 # Selection:
 #   glob ...         app dirs (demos/*-lab, games/snake) or test scripts
@@ -47,13 +51,17 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
 
-ONLY_REG=0 DO_SMOKE=0 DO_TESTS=0 WANT_ML=0 ONLY_ML=0 WANT_NET=0 LIST=0 QUIET=0 SHOTS=0 QUICK=0
+ONLY_REG=0 DO_SMOKE=0 DO_TESTS=0 DO_EYE=0 DO_CHECK=0 DETERMINISTIC=0
+WANT_ML=0 ONLY_ML=0 WANT_NET=0 LIST=0 QUIET=0 SHOTS=0 QUICK=0
 FRAMES=60 FRAMES_SET=0 TIMEOUT_OVERRIDE="" OUT="tests/out" COMPARE="" NO_COMPARE=0 WRITE_BASELINE=""
 GLOBS=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --smoke) DO_SMOKE=1 ;;
         --tests) DO_TESTS=1 ;;
+        --eye) DO_EYE=1 ;;
+        --check) DO_CHECK=1 ;;
+        --deterministic) DETERMINISTIC=1 ;;
         --quick) QUICK=1; export BRO_TEST_QUICK=1 ;;
         --ml) WANT_ML=1 ;;
         --only-ml) WANT_ML=1; ONLY_ML=1 ;;
@@ -76,7 +84,7 @@ while [ $# -gt 0 ]; do
 done
 [ "${BRO_TEST_QUICK:-0}" = 1 ] && QUICK=1
 [ $QUICK = 1 ] && [ $FRAMES_SET = 0 ] && FRAMES=20
-[ $DO_SMOKE = 0 ] && [ $DO_TESTS = 0 ] && { DO_SMOKE=1; DO_TESTS=1; }
+[ $DO_SMOKE = 0 ] && [ $DO_TESTS = 0 ] && [ $DO_EYE = 0 ] && [ $DO_CHECK = 0 ] && { DO_SMOKE=1; DO_TESTS=1; }
 
 # --- engine binary ----------------------------------------------------------
 # The newest build wins, so a fresh build-<whatever>/ is picked up without
@@ -89,8 +97,20 @@ if [ -z "$HEADLESS" ]; then
         if [ -z "$HEADLESS" ] || [ "$c" -nt "$HEADLESS" ]; then HEADLESS="$c"; fi
     done
 fi
-if [ $LIST = 0 ] && { [ -z "$HEADLESS" ] || [ ! -x "$HEADLESS" ]; }; then
+if [ $LIST = 0 ] && [ $DO_SMOKE = 1 -o $DO_TESTS = 1 -o $DO_EYE = 1 ] && { [ -z "$HEADLESS" ] || [ ! -x "$HEADLESS" ]; }; then
     echo "validate.sh: no bro-headless found; set BRO_HEADLESS" >&2; exit 2
+fi
+
+BRONZE_BIN="${BRONZE:-}"
+if [ -z "$BRONZE_BIN" ]; then
+    for c in ../bro/build*/Release/bronze.exe ../bro/build*/bronze.exe ../bro/build*/bronze \
+             ../bronze/build*/src/cli/Release/bronze.exe ../bronze/build*/src/cli/bronze.exe ../bronze/build*/src/cli/bronze; do
+        { [ -f "$c" ] && [ -x "$c" ]; } || continue
+        if [ -z "$BRONZE_BIN" ] || [ "$c" -nt "$BRONZE_BIN" ]; then BRONZE_BIN="$c"; fi
+    done
+fi
+if [ $LIST = 0 ] && [ $DO_CHECK = 1 ] && { [ -z "$BRONZE_BIN" ] || [ ! -x "$BRONZE_BIN" ]; }; then
+    echo "validate.sh: no bronze binary found; set BRONZE" >&2; exit 2
 fi
 
 # --- timeout(1) ---------------------------------------------------------------
@@ -234,6 +254,24 @@ for app in "${APPS[@]}"; do
     if [ $DO_SMOKE = 1 ] && selected "$app"; then
         TARGETS+=("smoke|$app||$(tags_for "$app")")
     fi
+    if [ $DO_EYE = 1 ] && [ "$app" != "lib-tests" ] && selected "$app"; then
+        TARGETS+=("eye|$app||$(tags_for "$app")")
+    fi
+    if [ $DO_CHECK = 1 ]; then
+        if selected "$app"; then
+            entry=""
+            for cand in "$app/main.js" "$app/app.js"; do
+                [ -f "$cand" ] && { entry="$cand"; break; }
+            done
+            [ -n "$entry" ] && TARGETS+=("check|$app|$entry|$(tags_for "$app" "$entry")")
+        else
+            for g in "${GLOBS[@]}"; do
+                if [[ "$g" == *.js ]] && [ -f "$g" ] && [[ "$g" == "$app"/* ]]; then
+                    TARGETS+=("check|$app|$g|$(tags_for "$app" "$g")")
+                fi
+            done
+        fi
+    fi
     if [ $DO_TESTS = 1 ]; then
         while read -r s; do
             [ -n "$s" ] || continue
@@ -308,6 +346,13 @@ smoke_expr() {   # smoke_expr <app>
     echo "$e"
 }
 
+eye_expr() {   # eye_expr <app>
+    local e="for (let i = 0; i < $FRAMES; i++) advanceTime(16); flush(); const rep = bro.eye.audit();"
+    [ $SHOTS = 1 ] && e="$e bro.eye.visualize(null, { mode: 'audit', path: '$OUT/shots/$(safe_name "$1")-eye.png' });"
+    e="$e if (!rep || !rep.ok) { console.error('bro.eye.audit defects:', JSON.stringify(rep && rep.defects ? rep.defects : rep)); assert(false, 'bro.eye.audit failed'); }"
+    echo "$e"
+}
+
 for t in "${TARGETS[@]}"; do
     IFS='|' read -r kind app script tags <<< "$t"
     target="${script:-$app}"
@@ -323,6 +368,13 @@ for t in "${TARGETS[@]}"; do
     grant="$(grants_for "$tags")"
     if [ "$kind" = smoke ]; then
         run_timeout KILL "$to" "$HEADLESS" --grant "$grant" "$app" -e "$(smoke_expr "$app")" > "$log" 2>&1
+    elif [ "$kind" = eye ]; then
+        run_timeout KILL "$to" "$HEADLESS" --grant "$grant" "$app" -e "$(eye_expr "$app")" > "$log" 2>&1
+    elif [ "$kind" = check ]; then
+        chk_args=(check --module-root "/app=$ROOT/$app" --module-root "/lib=$ROOT/lib")
+        [ $DETERMINISTIC = 1 ] && chk_args+=(--deterministic)
+        chk_args+=("$ROOT/$script")
+        run_timeout KILL "$to" "$BRONZE_BIN" "${chk_args[@]}" > "$log" 2>&1
     else
         extra=()
         while read -r a; do [ -n "$a" ] && extra+=("$a"); done < <(args_for "$tags")
