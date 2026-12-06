@@ -200,7 +200,10 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
     // --- the cracks -------------------------------------------------------------------------
     // (How many pieces, at most: a strike's rubble about where it went in; what a blast throws
     // or a landing crushes comes apart in fewer, larger.)
-    let most = select(mode == shape::M_BLAST, 10, select(mode == shape::M_CRUSH, 20, PMAX));
+    // (A crush as many as its energy pays for: one just past breaking cracks in a few, a slab come
+    // down from a tower's height shatters. Twenty each, every landing past breaking, the crushes
+    // made as many pieces as the strikes by 12 s of a meteor: 100 000, 18 a crush.)
+    let most = select(mode == shape::M_BLAST, 10, select(mode == shape::M_CRUSH, clamp(i32(4.0 * reach), 4, 20), PMAX));
     var role: array<i32, 40>;    // 0 left whole (over or under the band), 1 cracked, 2 cracked and will not cut, 3 dented out (not made)
     role[0] = 1;
     var np = 1;
