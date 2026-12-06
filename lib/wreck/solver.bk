@@ -152,7 +152,7 @@ fn k_near_reset(g: grid<1>, NN: write_store<i32, 1>, AW: read_store<i32, 1>, AC:
 }
 @kernel @grid(1)
 fn k_near(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, C: read_store<i32, 1>, ST: read_store<i32, 1>,
-          SL: read_store<i32, 1>, NB: write_store<i32, 1>, NN: rw_store<i32, 1>, OV: rw_store<i32, 1>,
+          SL: read_store<i32, 1>, NB: write_store<i32, 1>, NN: rw_store<i32, 1>, PC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
           AW: read_store<i32, 1>, AC: read_store<i32, 1>, cell: f32, mask: i32, cap: i32) {
     let a = g.x() / NT;
     let t = g.x() % NT;
@@ -183,7 +183,10 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, BB: read_store<f32, 1>, C: read_sto
             let mc = max(lo, loj);
             if (i32(floor(mc.x / cell)) != cx || i32(floor(mc.y / cell)) != cy || i32(floor(mc.z / cell)) != cz) { continue; }
             let s = NN.atomic_add(i, 1);
-            if (s < MAXN) { NB[MAXN * i + s] = j; } else { OV.atomic_add(0, 1); }
+            if (s < MAXN) {
+                let pr = PC.atomic_add(0, 1);
+                NB[2 * pr] = i; NB[2 * pr + 1] = j;
+            } else { OV.atomic_add(0, 1); }
         }
     }
 }
@@ -324,22 +327,21 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
     }
 }
 
-// A thread a (awake body, neighbour) pair: i's corners and edges against j; j's corners
-// against i too when j sleeps (it has no thread of its own), and an edge pair then pushed in
-// full (else both threads find it, each pushing half). A sleeping body struck hard enough wakes.
+// A thread a pair k_near listed (NB, PC[0] of them: an awake body i, its neighbour j): i's
+// corners and edges against j; j's corners against i too when j sleeps (it has no thread of
+// its own), and an edge pair then pushed in full (else both threads find it, each pushing half).
+// A sleeping body struck hard enough wakes.
 @kernel @grid(1)
-fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, NN: read_store<i32, 1>,
-            CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
+fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, PC: read_store<i32, 1>,
+            CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
             PV: read_store<f32, 1>, PP: read_store<f32, 1>, PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>,
             PF: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32,
             m: i32, ahead: f32) {
-    let a = g.x() / MAXN;
-    let t = g.x() % MAXN;
-    if (a >= AC[0]) { return; }
-    let i = AW[a];
-    if (t >= NN[i]) { return; }
-    let j = NB[MAXN * i + t];
-    if (X[16 * j + 3] < 0.0) { return; }
+    if (g.x() >= PC[0]) { return; }
+    let i = NB[2 * g.x()];
+    let j = NB[2 * g.x() + 1];
+    // (Asleep again since it was listed: it has no contacts to find.)
+    if (X[16 * i + 3] < 0.5 || X[16 * j + 3] < 0.0) { return; }
     let xi = vec3<f32>(X[16 * i], X[16 * i + 1], X[16 * i + 2]);
     let xj = vec3<f32>(X[16 * j], X[16 * j + 1], X[16 * j + 2]);
     let vi = vec3<f32>(X[16 * i + 8], X[16 * i + 9], X[16 * i + 10]);
