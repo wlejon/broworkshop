@@ -1213,7 +1213,8 @@ fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<
     // driven into, is crushed: ground to grit (grit.bk's k_grit_grind), its body gone. Pushed
     // out slowly, as an old overlap is, one pinned under a slab's weight stayed in it.)
     // (Pressed so GRIND_T s on end: rubble tumbling together is into each other a moment.)
-    let pressed = select(D[ds * b + 20] > GRIND_D, GRT[b] + h, 0.0);
+    // (Pressed half its size in, a small one: one a metre across can not be a metre into anything.)
+    let pressed = select(D[ds * b + 20] > min(GRIND_D, 0.5 * X[o + 15]), GRT[b] + h, 0.0);
     GRT[b] = pressed;
     if (b >= m && X[o + 15] < GRIND_R && pressed > GRIND_T && PF[b - m] == P_LOOSE) {
         if (FRQ.atomic_add(b, 1) == 0) {

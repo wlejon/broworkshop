@@ -522,13 +522,18 @@ const UNDER: f32 = 0.3;
 fn k_support(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, R: read_store<f32, 1>, BB: read_store<f32, 1>,
              C: read_store<i32, 1>, ST: read_store<i32, 1>, SL: read_store<i32, 1>, PF: read_store<i32, 1>, GA: rw_store<f32, 1>,
              MOVED: read_store<i32, 1>, GRND: read_store<i32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
-             n: i32, m: i32, cell: f32, mask: i32, cap: i32) {
+             n: i32, m: i32, cell: f32, mask: i32, cap: i32, AN: rw_store<f32, 1>) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
     if (X[o + 3] != 0.0) { return; }
     let standing = i >= m && PF[i - m] == 0;
     if (standing && GA[i - m] <= 0.0) { return; }
+    // (Woken by this before and asleep again where it was woken (AN 3, k_integrate): what holds
+    // it, the box test does not see (a piece wedged by its sides, its foot over a gap). Woken
+    // again at every look, ten such pieces were awake a minute after a meteor, never resting,
+    // and the whole rubble's shadow drawn as moving for them. Struck off it, it is looked at again.)
+    if (!standing && AN[4 * i + 3] > 2.5) { return; }
     let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
     let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
     let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
@@ -567,7 +572,9 @@ fn k_support(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, R: read_sto
             if (!obbs_apart(xj - x, q, e, qj, ej, UNDER)) { return; }
         }
     }
-    if (standing) { GA[i - m] = 0.0; } else { X[o + 3] = 1.0; }
+    if (standing) { GA[i - m] = 0.0; return; }
+    X[o + 3] = 1.0;
+    AN[4 * i] = x.x; AN[4 * i + 1] = x.y; AN[4 * i + 2] = x.z; AN[4 * i + 3] = 2.0;
 }
 
 // --- a substep -------------------------------------------------------------------------------
@@ -773,6 +780,8 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         let nrm = normalize(vec3<f32>(-gx, 1.0, -gz));
         let depth0 = (gh - seat + lift0) - pw0.y;
         let depth = (gy - pw.y) * nrm.y - max(0.0, depth0 * nrm.y - PUSH * h);
+        // (Into the ground counts too: a piece a slab came down on is pressed into it.)
+        deep = max(deep, depth0 * nrm.y);
         if (depth <= 0.0) { continue; }
         // (The ground under it moved by the shock this substep: friction holds it to that.)
         let moved = (pw - pw0) - vec3<f32>(0.0, lift - lift0, 0.0) - dxp;
@@ -877,7 +886,8 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
         if (!held) { AN[4 * i] = x.x; AN[4 * i + 1] = x.y; AN[4 * i + 2] = x.z; AN[4 * i + 3] = 1.0; }
         if (E[8 * i + 3] > SLEEP_T) {
             E[8 * i + 3] = 0.0;
-            AN[4 * i + 3] = 0.0;
+            // (Asleep where k_support woke it (AN 2, held there since): what holds it is there.)
+            AN[4 * i + 3] = select(AN[4 * i + 3] > 1.5, 3.0, 0.0);
             X[o + 3] = 0.0;
             v = vec3<f32>(0.0);
             w = vec3<f32>(0.0);
