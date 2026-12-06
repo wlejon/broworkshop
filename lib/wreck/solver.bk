@@ -39,7 +39,7 @@ const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
 const HOLD: f32 = 0.15;       // m a body jostled in place stays within, to count as still
 const JOSTLE_V2: f32 = 9.0;   // (m/s)^2 under which it may be jostled in place
-const WAKE_V: f32 = 1.0;      // m/s a body strikes a sleeping one at to wake it
+const WAKE_V: f32 = 2.5;      // m/s a body strikes a sleeping one at to wake it (over a pile's jostling, a metre a second, which woke the pile a piece at a time from one shot)
 const STRIKE_V: f32 = 3.0;    // m/s it strikes what stands at, at least, to dent or break it (its energy says which)
 const VMAX: f32 = 150.0;      // m/s no body goes faster than (nor its edge turns)
 const VTOUCH: f32 = 60.0;     // m/s no body touching something goes faster than
@@ -382,8 +382,8 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
 fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, PC: read_store<i32, 1>,
             CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
             PV: read_store<f32, 1>, PP: read_store<f32, 1>, PL: read_store<i32, 1>, PFC: read_store<i32, 1>, PN: read_store<i32, 1>,
-            PF: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32,
-            m: i32, ahead: f32, room: i32) {
+            PF: rw_store<i32, 1>, PAR: read_store<i32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>,
+            cap: i32, m: i32, ahead: f32, room: i32) {
     if (g.x() >= PC[0] || g.x() >= room) { return; }
     let i = NB[2 * g.x()];
     let j = NB[2 * g.x() + 1];
@@ -431,7 +431,10 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let standing = j < m || PF[j - m] == 0;
     let sp = length(vi - vj);
     let reach = shape::reach_of(0.5 * sp * sp / max(X[16 * i + 11], 1.0e-9));
-    if (standing && sp > STRIKE_V && reach >= shape::RDENT) {
+    // (Not a building thrown off its own foundation (fracture.bk's k_found): sliding off it, it
+    // struck it with the whole building's weight, and no foundation was left.)
+    let own = j >= m && PAR[j - m] == i;
+    if (standing && !own && sp > STRIKE_V && reach >= shape::RDENT) {
         let at = qinv_rot(qj, xi - xj);
         let dn = shape::b_sd(PP, PN, E, m, j, at);
         let onto = at - dn.xyz * max(dn.w, 0.0);
@@ -765,7 +768,8 @@ fn k_snap(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, i0: i32, n:
 // --- what strikes ------------------------------------------------------------------------------
 // An impact at (px, py, pz): what is within r0 is gone; what is within r1 is woken and thrown
 // out and up, at up to vmax (falling off to nothing at r1), and set turning; what the blast
-// gives a break's worth of energy (shape::reach_of) broken through about where it faces it.
+// gives a break's worth of energy (shape::reach_of) broken through about where it faces it. (A
+// building standing then leaves its foundation: fracture.bk's k_found.)
 @kernel @grid(1)
 fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
             FQN: rw_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {

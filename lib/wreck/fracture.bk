@@ -393,7 +393,7 @@ fn thrown(EV: read_store<f32, 1>, e: i32, c: vec3<f32>) -> f32 {
 fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, X: rw_store<f32, 1>,
            E: rw_store<f32, 1>, R: rw_store<f32, 1>, GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>,
            CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
-           npc: i32, base: i32, m: i32, density: f32) {
+           MASS: read_store<f32, 1>, npc: i32, base: i32, m: i32, density: f32) {
     let k = g.x();
     if (k >= npc) { return; }
     let c = base + k;
@@ -461,7 +461,18 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
             v += side * (0.5 + shape::hashf(c, 100));
         }
     }
-    let loose = falling || f > 0.0 || shaken;
+    // (Only what still stands where it was built leaves pieces standing: a building thrown and
+    // come to rest on rubble, or rubble asleep in a pile, broken, comes apart loose. Its pieces
+    // on its foot held it to the ground wherever it lay, and one broken lying on what then fell
+    // away hung on in the air.)
+    var stands = false;
+    if (b < m) {
+        let rest = vec3<f32>(MASS[16 * b], MASS[16 * b + 1] + R[8 * b + 1], MASS[16 * b + 2]);
+        stands = length(xp - rest) < 0.5 && shape::qrot(qp, vec3<f32>(0.0, 1.0, 0.0)).y > 0.999;
+    } else {
+        stands = PF[b - m] == 0;
+    }
+    let loose = falling || f > 0.0 || shaken || !stands;
     let ob = 16 * cb;
     X[ob] = x.x; X[ob + 1] = x.y; X[ob + 2] = x.z; X[ob + 3] = select(loose, 1.0, 0.0);
     X[ob + 4] = qp.x; X[ob + 5] = qp.y; X[ob + 6] = qp.z; X[ob + 7] = qp.w;
@@ -687,6 +698,70 @@ fn k_dist_judge(g: grid<1>, X: rw_store<f32, 1>, PF: rw_store<i32, 1>, CNT: read
         PF[c] = P_LOOSE;
         X[16 * (m + c) + 3] = 1.0;
     }
+}
+
+// --- a blast's foundations -------------------------------------------------------------------------
+// Each building of the list (LIST: its body, then the pool's slot for its foundation; `n` of
+// them) that the blast has just thrown (solver.bk's k_impact, before) from where it was built:
+// its foundation (shape::found_h of its height) made a piece standing on its foot in the slot,
+// a box, its top torn; and the building's own body made what was over it, where that was,
+// going as the blast threw it. One that had moved before leaves its slot empty. (Here, at once,
+// on the GPU: a building is a box, and its foundation is the box under a level cut. Cut by the
+// CPU, one at a time, they were thrown as the frames got to them, the nearest first into the
+// next still waiting, which stood fast; the blast jammed in its own city.)
+@kernel @grid(1)
+fn k_found(g: grid<1>, LIST: read_store<i32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
+           GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
+           FRQ: rw_store<i32, 1>, PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>,
+           PN: rw_store<i32, 1>, PT: rw_store<i32, 1>, n: i32, m: i32, density: f32) {
+    let k = g.x();
+    if (k >= n) { return; }
+    let i = LIST[2 * k];
+    let c = LIST[2 * k + 1];
+    let cb = m + c;
+    let o = 16 * i;
+    if (X[o + 3] < 0.0 || MOVED[i] != 0) {
+        X[16 * cb + 3] = -1.0;
+        return;
+    }
+    let hw = E[8 * i];
+    let ey = E[8 * i + 1];
+    let hd = E[8 * i + 2];
+    let hf = shape::found_h(2.0 * ey);
+    let fy = 0.5 * hf;
+    let uy = ey - fy;
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let up = shape::qrot(q, vec3<f32>(0.0, 1.0, 0.0));
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    // The foundation.
+    shape::box_to_slot(PV, PP, PL, PFC, PN, c, vec3<f32>(hw, fy, hd));
+    shape::w_face(PFC, c, 2, 4, 6);
+    shape::settle(PV, PP, PL, PFC, PN, PT, c, vec3<f32>(0.0));
+    let ob = 16 * cb;
+    let xf = x - up * uy;
+    X[ob] = xf.x; X[ob + 1] = xf.y; X[ob + 2] = xf.z; X[ob + 3] = 0.0;
+    X[ob + 4] = q.x; X[ob + 5] = q.y; X[ob + 6] = q.z; X[ob + 7] = q.w;
+    X[ob + 8] = 0.0; X[ob + 9] = 0.0; X[ob + 10] = 0.0; X[ob + 11] = 1.0 / (density * 8.0 * hw * fy * hd);
+    X[ob + 12] = 0.0; X[ob + 13] = 0.0; X[ob + 14] = 0.0; X[ob + 15] = length(vec3<f32>(hw, fy, hd));
+    E[8 * cb] = hw; E[8 * cb + 1] = fy; E[8 * cb + 2] = hd; E[8 * cb + 3] = 0.0;
+    E[8 * cb + 4] = 3.0 / (fy * fy + hd * hd); E[8 * cb + 5] = 3.0 / (hw * hw + hd * hd); E[8 * cb + 6] = 3.0 / (hw * hw + fy * fy);
+    E[8 * cb + 7] = f32(i);
+    R[8 * cb] = R[8 * i]; R[8 * cb + 1] = fy; R[8 * cb + 2] = R[8 * i + 2]; R[8 * cb + 3] = f32(i);
+    R[8 * cb + 4] = hw; R[8 * cb + 5] = fy; R[8 * cb + 6] = hd; R[8 * cb + 7] = R[8 * i + 7];
+    GA[c] = 4.0 * hw * hd;
+    PF[c] = 0;
+    PAR[c] = i;
+    CHF[2 * cb] = 0; CHF[2 * cb + 1] = 0;
+    MOVED[cb] = 1;
+    FRQ[cb] = 0;
+    // What was over it: the building's body, its foot now at the foundation's top.
+    X[o] = x.x + up.x * fy; X[o + 1] = x.y + up.y * fy; X[o + 2] = x.z + up.z * fy;
+    X[o + 11] = 1.0 / (density * 8.0 * hw * uy * hd);
+    X[o + 15] = length(vec3<f32>(hw, uy, hd));
+    E[8 * i + 1] = uy;
+    E[8 * i + 4] = 3.0 / (uy * uy + hd * hd); E[8 * i + 6] = 3.0 / (hw * hw + uy * uy);
+    R[8 * i + 1] = R[8 * i + 1] + fy;
+    R[8 * i + 5] = uy;
 }
 
 // --- what asks for a break ---------------------------------------------------------------------------
