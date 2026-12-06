@@ -22,6 +22,8 @@ import shape;
 const GRAV: f32 = 9.81;
 const MU: f32 = 0.6;
 const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
+const SLID_D: f32 = 0.1;     // m past a contact's face, over which its corner is checked still in the body
+const SLID_OUT: f32 = 0.02;  // m out of it, past which the contact is dropped
                               // (slowly: in a pile each push out jostles the next, and at 2 m/s
                               // kept 20k pieces creeping at metres a second, seconds on)
 const STACK: f32 = 20.0;    // times heavier the one under is taken, across a contact that holds one up
@@ -620,7 +622,7 @@ fn shock_lift(sx: f32, sz: f32, speed: f32, amp: f32, per: f32, x: f32, z: f32, 
 fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_store<f32, 1>, CT: read_store<f32, 1>,
              CC: read_store<i32, 1>, D: write_store<f32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32,
              sx: f32, sz: f32, speed: f32, amp: f32, per: f32, AW: read_store<i32, 1>, AC: read_store<i32, 1>, h: f32, t0: f32,
-             PV: read_store<f32, 1>, PN: read_store<i32, 1>, SEAT: read_store<f32, 1>, m: i32, nb: i32) {
+             PV: read_store<f32, 1>, PN: read_store<i32, 1>, PP: read_store<f32, 1>, SEAT: read_store<f32, 1>, m: i32, nb: i32) {
     if (g.x() >= AC[0]) { return; }
     let i = AW[g.x()];
     let o = 16 * i;
@@ -691,6 +693,11 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         deep = max(deep, depth0);
         let depth = pl - dot(nl, lb) - max(0.0, depth0 - out);
         if (depth <= 0.0) { continue; }
+        // (A corner deep past the face it was found on, and out of the body: slid off its edge
+        // since, touching nothing. Held by the face's plane, a piece slid off a slab's edge hung there
+        // in the air, and one sliding past another was pushed sideways off nothing, the plane metres
+        // through it: of a heavy shot's contacts deeper than 0.5 m, 270 of 280 were so.)
+        if (pl - dot(nl, lb) > SLID_D && shape::b_sd(PP, PN, E, m, select(mine, j, i), lb).w > SLID_OUT) { continue; }
         let nrm = qrot(qb, nl);
         let rb = pw - xb;
         // (Across a contact that holds one up, the one under taken as STACK times heavier: what
