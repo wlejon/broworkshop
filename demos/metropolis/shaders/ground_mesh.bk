@@ -19,8 +19,10 @@ struct GroundParams {
     time: f32,
     night: f32,          // 0 day .. 1 night: the street lamps' share
 
-    pad1: f32,
-    pad2: f32,
+    // The last impact's air blast (at the crater, below): s since it struck, and how far it
+    // wrecked (0: none). Where it took the power the street lamps are out.
+    blast_age: f32,
+    blast_r: f32,
     city: vec4<f32>,     // half, cell, cells, surf cell
     city2: vec4<f32>,    // surf cells
     crater: vec4<f32>,   // an impact's crater (lib/wreck/crater.bk): x, z, radius (0: none), depth
@@ -548,6 +550,15 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
             if (params.night > 0.0) {
                 let lux = lamp_lux(sa, u, major ? 26.0 : 32.0, hwid + 0.6);
                 lamp_e = lux * params.night;
+                // (Out where the blast took the power, a stretch of 60 m at a time, as the
+                // buildings' (lib/city/facade.bk's blown_at, its 500 m/s front, its 2 to 6
+                // wrecked reaches, a chance of 1.2 times the share).)
+                if (params.blast_r > 0.0) {
+                    let d = length(p - params.crater.xy);
+                    let share = select(params.blast_age < d / 500.0, 0.0, 1.0 - smoothstep(2.0 * params.blast_r, 6.0 * params.blast_r, d));
+                    let cell = floor(p / 60.0);
+                    if (fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453) < 1.2 * share) { lamp_e = 0.0; }
+                }
             }
             rough = mix(rough, 0.75, on_walk);
             // (The stones' tilts, unresolved past a few metres, widen the

@@ -368,7 +368,9 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
         let dy = camera.eye_world.y + v.world_pos.y - mass_y - 8.0;
         let facing = clamp(0.4 + 0.6 * s.normal.y, 0.0, 1.0);
         let e2 = 2.0 * 1600.0 * 7.0 / (30.0 * (49.0 + dy * dy)) * facing;
-        let lamps = s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e2 * look.night / 3.14159265);
+        // (Out where the blast took the power, as its building's lamps (facade.bk).)
+        let power = select(facade::hash3(id, 7.0, 13.0) < 1.2 * look.blown, 0.0, 1.0);
+        let lamps = s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e2 * look.night * power / 3.14159265);
         // The lamps reach every moved piece; the rooms' glow behind its glass
         // goes out with the coat (where the facade's own lamp term is the
         // larger, it stands for both).

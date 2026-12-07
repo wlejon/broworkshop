@@ -807,7 +807,11 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     // and far away every window glows by the expected share lit.
     let win_k = 1.0 - smoothstep(0.3, 0.7, max(fu / bw, fy / fh));
     let lit_f = mix(lit_p, lit ? 1.0 : 0.0, win_k);
-    let night_glow = rlit * warm * room_night * night * lit_f;
+    // (Where the blast broke the glass it took the power too, a building at a time: its rooms
+    // and the street lamps before it dark at night. Lit on, a flattened district's edge glowed
+    // as on any night.)
+    let power = select(hash3(id, 7.0, 13.0) < 1.2 * blown, 0.0, 1.0);
+    let night_glow = rlit * warm * room_night * night * lit_f * power;
     // Shops are lit by day too, several times an office's light.
     let day_glow = rlit * room_day * (ground && shop ? 8.0 : 0.55 + 0.45 * lit_f);
     let glow = night_glow + day_glow * (1.0 - night);
@@ -951,7 +955,7 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
             e *= mix(1.0, facing * deep, rel_k);
         }
         e *= 1.0 - 0.65 * loggia_far;
-        lamp_lum = s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e * night / 3.14159265);
+        lamp_lum = s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e * night * power / 3.14159265);
     }
     // Far (the panes' tilt faded out), the glass is not one flat mirror: the
     // panes' spread of normals (slope s.d. ~0.047 an axis, above) becomes its

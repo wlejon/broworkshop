@@ -135,7 +135,7 @@ export function createTerrainStream(scene, city) {
         module: groundSrc,
         file: 'shaders/ground_mesh.bk',
         modules: { crater: craterSource() },
-        uniforms: { time: 0, night: 0, pad1: 0, pad2: 0, ...groundUniforms() },
+        uniforms: { time: 0, night: 0, blast_age: 0, blast_r: 0, ...groundUniforms() },
     }).then(() => {
         shaderReady = true;
         ground.setShaderTexture('pos', {
@@ -188,6 +188,13 @@ export function createTerrainStream(scene, city) {
         setCrater(x, z, radius, depth) {
             craterU = [x, z, radius, depth];
             if (shaderReady) ground.setShaderUniform('crater', craterU);
+        },
+        /** The last impact's air blast, at its crater: `age` s since it struck, `r` how far it
+         *  wrecked (0: none); where it took the power the street lamps are out (ground_mesh.bk). */
+        setBlast(age, r) {
+            if (!shaderReady) return;
+            ground.setShaderUniform('blast_age', age);
+            ground.setShaderUniform('blast_r', r);
         },
         /** Lay `g` (lib/city/ground.js: a city's roads and surfaces) in the
          *  ground in place of what it had: the tiles drawn are made again
