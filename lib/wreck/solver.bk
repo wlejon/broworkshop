@@ -484,8 +484,11 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     if (asleep) { got += corners(CT, CC, OV, PV, PP, PN, E, m, nb, j, i, xj, qj, xi, qi, spec); }
     // (Edges are looked at only where no corner is in: a corner or two holds it, and the edge
     // test, four fifths of the narrow phase's time, is not taken for them. Two awake bodies'
-    // edges are looked at by the lower's thread alone.)
-    if (got == 0 && (asleep || i < j)) { edges(CT, CC, OV, PV, PP, PL, PFC, PN, E, m, nb, i, j, xi, qi, xj, qj, spec, 1.0); }
+    // edges are looked at by the lower's thread alone. Between two big ones, always: a corner
+    // just touching held one face, and an edge of it went on through the other's edge, unseen,
+    // a metre and more. A building's chunks lay through one another: 800 over a metre in, 24 s
+    // after a meteor, against 240 so.)
+    if ((got == 0 || min(X[16 * i + 15], X[16 * j + 15]) > 4.0) && (asleep || i < j)) { edges(CT, CC, OV, PV, PP, PL, PFC, PN, E, m, nb, i, j, xi, qi, xj, qj, spec, 1.0); }
     if (!asleep || got == 0) { return; }
     // (What stands, a building or a piece of one still held in it, struck hard enough breaks
     // where it is struck, as far into it as the blow's energy pays for (shape::reach_of), or is
