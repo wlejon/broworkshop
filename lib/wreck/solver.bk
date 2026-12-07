@@ -1143,6 +1143,26 @@ fn k_rubble(g: grid<1>, X: read_store<f32, 1>, MOVED: read_store<i32, 1>, HF: re
 }
 
 // --- what is counted and drawn ---------------------------------------------------------------
+// The pieces' cull spheres dealt to the three pieces' nodes by how many triangles each draws (up
+// to 12, 16, 24: solver.js's PIECE_TRIS): its sphere to its own node's, far under the ground in
+// the others'. (One node of ST triangles a piece ran every vertex of every slot; a piece draws
+// 14.5 on the mean, and 240k resting pieces took a 1080p frame's opaque pass 1.0 ms.)
+@kernel @grid(1)
+fn k_sph_split(g: grid<1>, SPHP: read_store<f32, 1>, PN: read_store<i32, 1>, S0: write_store<f32, 1>,
+               S1: write_store<f32, 1>, S2: write_store<f32, 1>, n: i32) {
+    let p = g.x();
+    if (p >= n) { return; }
+    let t = PN[4 * p + 2];
+    let c = select(t <= 12, 0, select(t <= 16, 1, 2));
+    let o = 4 * p;
+    let a = SPHP[o];
+    let y = SPHP[o + 1];
+    let z = SPHP[o + 2];
+    let r = SPHP[o + 3];
+    S0[o] = a; S0[o + 1] = select(c == 0, y, -100000.0); S0[o + 2] = z; S0[o + 3] = r;
+    S1[o] = a; S1[o + 1] = select(c == 1, y, -100000.0); S1[o + 2] = z; S1[o + 3] = r;
+    S2[o] = a; S2[o + 1] = select(c == 2, y, -100000.0); S2[o + 2] = z; S2[o + 3] = r;
+}
 // The step's tally (TAL: awake, moving over 0.5 m/s, gone, moved ever), and each body's cull
 // sphere: far under the ground while it stands where it was (the city's renderer draws it
 // there); once it has moved, its mass taken down (flag 4) from the city's renderer.
