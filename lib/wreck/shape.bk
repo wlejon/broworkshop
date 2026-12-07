@@ -32,6 +32,18 @@ pub const LONG: f32 = 25.0;      // m: a body longer than twice this (its longes
 pub const GRIND_R: f32 = 2.5;    // m: a piece this small (its radius) pressed GRIND_D m into what it touches is crushed to grit
 pub const GRIND_D: f32 = 1.0;
 pub const GRIND_T: f32 = 1.0;
+pub const BAY: f32 = 7.5;        // m: a structural bay, columns to columns, about this: a whole number of its facade's bays
+// A facade style's bay (facade.bk's layout_for, above its ground floor).
+pub fn bay_of(style: i32) -> f32 {
+    if (style == 0) { return 1.55; }
+    if (style == 1 || style == 7) { return 3.0; }
+    if (style == 2) { return 3.2; }
+    if (style == 3) { return 3.6; }
+    if (style == 4) { return 3.4; }
+    if (style == 5) { return 2.4; }
+    if (style == 6) { return 2.9; }
+    return 6.0;
+}
 pub fn axis_v(a: i32) -> vec3<f32> { return vec3<f32>(select(a == 0, 1.0, 0.0), select(a == 1, 1.0, 0.0), select(a == 2, 1.0, 0.0)); }
 
 pub fn qmul(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {

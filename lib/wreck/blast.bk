@@ -11,9 +11,9 @@ const P_LOOSE: i32 = shape::P_LOOSE;
 // blast (r0 to r1 m from (px, pz)) where it is thrown at FOUND_V m/s or more (the blast's speed
 // `vmax` falling as the square of the way out): on the ground, listed for its foundation (FL: its
 // body, its foundation's index; BL[0] of them, `room` at most); then (k_blast_chunks, after)
-// thrown with energy enough to break (shape::reach_of past RBREAK, as k_impact asks), cut on a
-// grid of about twice its reach in chunks (4 to 24, up to 6 an axis), its lines moved off even
-// by up to a third of a cell, listed as chunks (CL, CLF floats a chunk: its body, its index past
+// thrown with energy enough to break (shape::reach_of past RBREAK, as k_impact asks), cut into
+// about twice its reach in chunks (up to 6 an axis) at its own lines (grid_axis: its slabs and
+// its structural bays), listed as chunks (CL, CLF floats a chunk: its body, its index past
 // the foundations, its low and high corners in its box over its foundation, which faces are
 // inside it, 1 for its first; BL[1] of them, `room` less the foundations, 0.6 of it, at most,
 // a building's all or none). (Picked and cut by the CPU, one building after another, the
@@ -50,10 +50,36 @@ fn k_blast_found(g: grid<1>, X: rw_store<f32, 1>, MOVED: rw_store<i32, 1>, GRND:
     if (k >= BL[2]) { BL.atomic_add(0, -1); return; }
     FL[2 * k] = i; FL[2 * k + 1] = k;
 }
+// One axis's cuts across a box from lo to hi (in its mass's frame): of the building's lines on
+// it (o + k st; k >= 0 along the storeys, `up`), every n-th, n the whole number of them nearest a
+// chunk's size `s` (more while that leaves over 6 chunks), from the n-th past lo (by `ph`, 0 to 1,
+// at random), none nearer lo or hi than a metre. (The first line, the spacing, the chunks.)
+// (Cut on a grid of its own, its lines moved off even at random, a thrown tower came apart in
+// blocks sliced through its windows and floors, the slab and its storey in one chunk.)
+fn grid_axis(lo: f32, hi: f32, o: f32, st: f32, s: f32, up: bool, ph: f32, nmin: f32) -> vec3<f32> {
+    var n = max(nmin, round(s / st));
+    for (var t = 0; t < 16; t += 1) {
+        let step = n * st;
+        var k0 = ceil((lo + 1.0 - o) / st);
+        if (up) { k0 = max(k0, 0.0); }
+        let first = o + (k0 + floor(ph * n)) * st;
+        var c = 0.0;
+        if (first <= hi - 1.0) { c = floor((hi - 1.0 - first) / step) + 1.0; }
+        if (c <= 5.0) { return vec3<f32>(first, step, c + 1.0); }
+        n += 1.0;
+    }
+    return vec3<f32>(hi, 1.0, 1.0);
+}
+// Line j (0 to c) across one axis of a grid_axis's: lo, its lines, hi.
+fn grid_line(lo: f32, hi: f32, ga: vec3<f32>, j: i32) -> f32 {
+    if (j <= 0) { return lo; }
+    if (f32(j) >= ga.z) { return hi; }
+    return ga.x + f32(j - 1) * ga.y;
+}
 @kernel @grid(1)
 fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED: rw_store<i32, 1>, GRND: read_store<i32, 1>,
-                  CL: rw_store<f32, 1>, BL: rw_store<i32, 1>, m: i32, density: f32, px: f32, pz: f32, r0: f32,
-                  r1: f32, vmax: f32) {
+                  CL: rw_store<f32, 1>, BL: rw_store<i32, 1>, R: read_store<f32, 1>, MASS: read_store<f32, 1>, m: i32,
+                  density: f32, px: f32, pz: f32, r0: f32, r1: f32, vmax: f32) {
     let i = g.x();
     if (i >= m) { return; }
     let v = blast_f(X, MOVED, i, px, pz, r0, r1, vmax);
@@ -72,8 +98,32 @@ fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED:
     if (reach < shape::RBREAK) { return; }
     let want = clamp(round(2.0 * reach), 4.0, 24.0);
     let s = pow(vol / want, 1.0 / 3.0);
-    let cells = vec3<i32>(clamp(i32(round(2.0 * e.x / s)), 1, 6), clamp(i32(round(2.0 * e.y / s)), 1, 6),
-                          clamp(i32(round(2.0 * e.z / s)), 1, 6));
+    // (Its lines in its mass's frame: its middle there (R) raised as its foot is.)
+    let mo = 16 * i;
+    let rc = vec3<f32>(R[8 * i], R[8 * i + 1] + dy, R[8 * i + 2]);
+    let fh = clamp(MASS[mo + 7], 2.5, 8.0);
+    let gh = clamp(MASS[mo + 8], 2.5, 10.0);
+    let bay = shape::bay_of(i32(MASS[mo + 11] + 0.5));
+    let bw = bay * max(1.0, round(shape::BAY / bay));
+    // (Each axis's spacing a whole number of its lines, near the chunk's size: rounded down on
+    // every axis, a building could make several times the chunks its energy pays for, so the
+    // axis with the most is made coarser till they are within half again of `want`.)
+    var nx = 1.0;
+    var ny = 1.0;
+    var nz = 1.0;
+    var gx = vec3<f32>(0.0);
+    var gy = vec3<f32>(0.0);
+    var gz = vec3<f32>(0.0);
+    for (var t = 0; t < 12; t += 1) {
+        gx = grid_axis(rc.x - e.x, rc.x + e.x, -MASS[mo + 4], bw, s, false, shape::hashf(i * 3, 1), nx);
+        gy = grid_axis(rc.y - e.y, rc.y + e.y, gh, fh, s, true, shape::hashf(i * 3 + 1, 1), ny);
+        gz = grid_axis(rc.z - e.z, rc.z + e.z, -MASS[mo + 6], bw, s, false, shape::hashf(i * 3 + 2, 1), nz);
+        if (gx.z * gy.z * gz.z <= 1.5 * want) { break; }
+        if (gx.z >= gy.z && gx.z >= gz.z) { nx = gx.y / bw + 1.0; }
+        else if (gy.z >= gz.z) { ny = gy.y / fh + 1.0; }
+        else { nz = gz.y / bw + 1.0; }
+    }
+    let cells = vec3<i32>(i32(gx.z + 0.5), i32(gy.z + 0.5), i32(gz.z + 0.5));
     let count = cells.x * cells.y * cells.z;
     if (count < 2) { return; }
     // (Its rows claimed whole, or none: past the room, the building is thrown unbroken, and its
@@ -89,13 +139,11 @@ fn k_blast_chunks(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, MOVED:
     var lx: array<f32, 7>;
     var ly: array<f32, 7>;
     var lz: array<f32, 7>;
-    lx[0] = -e.x; ly[0] = -e.y; lz[0] = -e.z;
-    for (var j = 1; j < 6; j += 1) {
-        lx[j] = -e.x + 2.0 * e.x / f32(cells.x) * (f32(j) + (shape::hashf(i * 3, j) - 0.5) * 0.66);
-        ly[j] = -e.y + 2.0 * e.y / f32(cells.y) * (f32(j) + (shape::hashf(i * 3 + 1, j) - 0.5) * 0.66);
-        lz[j] = -e.z + 2.0 * e.z / f32(cells.z) * (f32(j) + (shape::hashf(i * 3 + 2, j) - 0.5) * 0.66);
+    for (var j = 0; j < 7; j += 1) {
+        lx[j] = grid_line(rc.x - e.x, rc.x + e.x, gx, j) - rc.x;
+        ly[j] = grid_line(rc.y - e.y, rc.y + e.y, gy, j) - rc.y;
+        lz[j] = grid_line(rc.z - e.z, rc.z + e.z, gz, j) - rc.z;
     }
-    lx[cells.x] = e.x; ly[cells.y] = e.y; lz[cells.z] = e.z;
     var n = at;
     for (var z = 0; z < cells.z; z += 1) {
         for (var y = 0; y < cells.y; y += 1) {

@@ -113,18 +113,8 @@ fn comp(v: vec3<f32>, a: i32) -> f32 { return select(a == 0, v.x, select(a == 1,
 fn axis_v(a: i32) -> vec3<f32> { return shape::axis_v(a); }
 
 // --- a building's grid: its storeys and its bays ------------------------------------------------
-const BAY: f32 = 7.5;         // m: a structural bay, columns to columns, about this: a whole number of its facade's bays
-// A facade style's bay (facade.bk's layout_for, above its ground floor).
-fn bay_of(style: i32) -> f32 {
-    if (style == 0) { return 1.55; }
-    if (style == 1 || style == 7) { return 3.0; }
-    if (style == 2) { return 3.2; }
-    if (style == 3) { return 3.6; }
-    if (style == 4) { return 3.4; }
-    if (style == 5) { return 2.4; }
-    if (style == 6) { return 2.9; }
-    return 6.0;
-}
+const BAY: f32 = shape::BAY;
+fn bay_of(style: i32) -> f32 { return shape::bay_of(style); }
 // The slab nearest height u over the mass's foot: the ground floor's top (gh), then every fh; or
 // the foot itself.
 fn snap_y(u: f32, fh: f32, gh: f32) -> f32 {
