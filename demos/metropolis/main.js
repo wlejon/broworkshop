@@ -16,7 +16,6 @@ import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
 import { rayMasses } from "/lib/city/buildings.js";
 import { createWreck } from "/lib/wreck/solver.js";
-import { createWreckSound } from "/lib/wreck/sound.js";
 import { createAsteroid } from "/lib/wreck/asteroid.js";
 import { createPall } from "/lib/wreck/pall.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
@@ -93,7 +92,7 @@ let city = null;
 let buildings = null;
 let cars = null;
 let interiors = null;
-let wreck = null, wreckSound = null, asteroid = null;
+let wreck = null, asteroid = null;
 // (Strikes done whose dust still hangs over the city.)
 const fading = [];
 const balls = [];
@@ -229,8 +228,6 @@ const ready = (async () => {
     // (Told of no blast yet, here: told first in the first strike's frame, the buildings and the
     // wreck took 2.8 ms of it; 0.3 since.)
     wreck.setGlass([]); b.setGlass?.([]);
-    // (What breaks and lands heard where it does: --mute for none.)
-    if (!bro.app.argv.includes('--mute')) wreckSound = createWreckSound(scene, wreck);
     const tw = perf.now();
     status('starting the traffic');
     await Promise.all(roads);
@@ -467,9 +464,6 @@ function tick() {
     wreck?.update(dt);
     updateGlass();
     updatePall(st.pos);
-    // (The cars a blast throws heard crashing with the wreck.)
-    if (wreckSound && cars) wreckSound.add(cars.takeCrashes());
-    wreckSound?.update();
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);
@@ -480,7 +474,7 @@ if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_win
 
 globalThis.__metropolis = {
     scene, sky, terrain, cam, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
-    fireFromEye, rayCity, get wreck() { return wreck; }, get wreckSound() { return wreckSound; }, get asteroid() { return asteroid; }, strike,
+    fireFromEye, rayCity, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
     setPose: (pos, yaw, pitch) => {

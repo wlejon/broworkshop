@@ -700,9 +700,9 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     D[DS * i + 11] = select(pt > 0.0, pp / pt, 0.0);
     // (The blow it took: how far its contacts moved it, less what only pushed it out of an old
     // overlap: strike.bk's k_blow breaks it where it was struck, past its strength.)
-    // (The step's hardest, of its substeps: k_blow and the landings' sounds read it once a
-    // step. The last substep's alone, a body stopped in the first went unjudged: half the hard
-    // landings, a tower's chunk come down at 30 m/s left whole and silent.)
+    // (The step's hardest, of its substeps: k_blow reads it once a step. The last substep's
+    // alone, a body stopped in the first went unjudged: half the hard landings, a tower's chunk
+    // come down at 30 m/s left whole.)
     let blow = (pt - pp) * im;
     if (first != 0 || blow > D[DS * i + 12]) {
         D[DS * i + 12] = blow;
