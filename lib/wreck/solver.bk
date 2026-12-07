@@ -631,10 +631,19 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     let gc = ground_h(HF, hox, hoz, hc, hn, x.x, x.z) + lift;
     let slack = 0.6 * rad + 1.0;
     let clear = x.y - rad > gc + slack;
-    let nv = shape::b_nv(PN, m, i);
+    // (A ball against the ground a sphere: its one point under its middle, the ground's normal
+    // there through it. On its slot's polyhedron's corners (a rhombic dodecahedron's, 60 degrees
+    // a face to the next) it went down on a face each sixth of a turn, and a 400 t shot bowled
+    // down a street at 30 m/s was stopped dead in 8 m.)
+    let ball = E[8 * i + 7] < -5.0;
+    let g0 = ground_h(HF, hox, hoz, hc, hn, x.x, x.z);
+    let nc = normalize(vec3<f32>(g0 - ground_h(HF, hox, hoz, hc, hn, x.x + 1.0, x.z), 1.0,
+                                 g0 - ground_h(HF, hox, hoz, hc, hn, x.x, x.z + 1.0)));
+    let under = qinv_rot(q, -nc * (rad * 0.70710678));
+    let nv = select(ball, 1, shape::b_nv(PN, m, i));
     for (var k = 0; k < nv; k += 1) {
         if (clear) { break; }
-        let lp = shape::b_v(PV, E, m, i, k);
+        let lp = select(ball, under, shape::b_v(PV, E, m, i, k));
         let r = qrot(q, lp);
         let pw = x + r;
         if (pw.y > gc + slack) { continue; }

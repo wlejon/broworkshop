@@ -352,7 +352,7 @@ function fireFromEye(mass, radius, speed) {
     node.setPosition(...o);
     const v = f.map((x) => x * speed);
     const id = wreck.ball({ position: o, velocity: v, mass, radius });
-    balls.push({ node, o, v, age: 0, id, gen: ballGen[id] = (ballGen[id] ?? 0) + 1 });
+    balls.push({ node, o, v, r: radius, age: 0, id, gen: ballGen[id] = (ballGen[id] ?? 0) + 1 });
 }
 function updateBalls(dt) {
     for (let i = balls.length - 1; i >= 0; i--) {
@@ -361,7 +361,12 @@ function updateBalls(dt) {
         // since; till the wreck places it, a job or two, on its way as it left, falling.)
         const p = wreck.ballPose(b.id);
         b.age += dt;
-        if (p[3] >= 0) { b.placed = true; b.node.setPosition(p[0], p[1], p[2]); b.node.quaternion = [p[4], p[5], p[6], p[7]]; }
+        if (p[3] >= 0) {
+            b.placed = true; b.node.setPosition(p[0], p[1], p[2]); b.node.quaternion = [p[4], p[5], p[6], p[7]];
+            // (Down in the street, the cars it rolls over crushed (as rubble crushes them, the
+            // road left open): a 400 t shot rolled on through the traffic, untouched.)
+            if (p[1] - b.r < city.graded(p[0], p[2]) + 1.6) cars?.crush([p[0], p[2]], b.r);
+        }
         else if (!b.placed) b.node.setPosition(b.o[0] + b.v[0] * b.age, b.o[1] + b.v[1] * b.age - 4.9 * b.age * b.age, b.o[2] + b.v[2] * b.age);
         if ((b.placed && p[3] < 0) || b.gen !== ballGen[b.id]) { b.node.destroy?.(); balls.splice(i, 1); }
     }
