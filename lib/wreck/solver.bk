@@ -44,6 +44,7 @@ const MAXC: i32 = narrow::MAXC;
 const CTS: i32 = narrow::CTS;
 const CPOOL: i32 = narrow::CPOOL;
 const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
+const BALL_THROUGH: f32 = 10.0; // m/s a ball goes through what stands (strike.bk's LOOK_V)
 const STEP: f32 = 0.008333;
 const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
@@ -311,6 +312,10 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     if (max(gj.x, max(gj.y, gj.z)) > spec) { return; }
     let asleep = X[16 * j + 3] < 0.5;
     if (!asleep && i > j) { return; }
+    // (A ball going fast through what stands: not stopped by it, broken ahead of it and paid for
+    // as it goes (strike.bk's k_ball_hit, k_ball_shot). Stopped dead each time against what its
+    // last break left standing, a 400 t shot at 90 m/s was spent in ten metres of stop and start.)
+    if (asleep && E[8 * i + 7] < -5.0 && dot(vi, vi) > BALL_THROUGH * BALL_THROUGH && (j < m || PF[j - m] == 0)) { return; }
     let got = narrow::manifold(CT, CC, OV, PV, PP, PL, PFC, PN, E, m, nb, i, j, xi, qi, xj, qj, spec);
     if (!asleep || got == 0) { return; }
     // (What stands, a building or a piece of one still held in it, struck hard enough breaks

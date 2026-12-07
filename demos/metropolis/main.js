@@ -362,7 +362,9 @@ function updateBalls(dt) {
         // (Held where it was fired till the wreck's ray is back, a frame or two: one flying on
         // meanwhile was inside the wall by then, and struck nothing there.)
         if (b.ray?.ready) {
-            if (b.ray.t < b.end) { b.end = Math.max(0, b.ray.t - b.radius * 0.5); b.strikes = true; }
+            // (Handed to the wreck a tenth of a second short of what it strikes: time for the
+            // wreck to break that before it gets there.)
+            if (b.ray.t < b.end) { b.end = Math.max(0, b.ray.t - b.radius * 1.5 - 0.1 * b.speed); b.strikes = true; }
             b.ray = null;
         }
         // (Struck: a body of the wreck's now, drawn where it is, till it is gone or its number is
@@ -377,12 +379,11 @@ function updateBalls(dt) {
         b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
         if (b.ray || b.t < b.end) continue;
         if (b.strikes) {
-            // (Handed to the wreck just short of what it strikes, at its full speed: the wreck
-            // breaks what it strikes by the energy the ball loses there, and carries it on through
-            // the break with what the break left it (lib/wreck/strike.bk's k_ball_hit), breaking
-            // again where it stops next, till its energy is spent.)
-            const t = Math.max(0, b.t - b.radius);
-            const p = [b.o[0] + b.f[0] * t, b.o[1] + b.f[1] * t, b.o[2] + b.f[2] * t];
+            // (At its full speed: the wreck breaks what stands in its way before it gets there,
+            // by the energy it has, and goes on through the break with what that left it
+            // (lib/wreck/strike.bk's k_ball_hit), breaking again where it next would be stopped,
+            // till its energy is spent.)
+            const p = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
             const v = b.speed;
             // (Its lowest corner clear of the ground: struck low, its path went on into it.)
             p[1] = Math.max(p[1], city.graded(p[0], p[2]) + b.radius * 1.45);

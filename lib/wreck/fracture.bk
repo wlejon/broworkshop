@@ -521,14 +521,26 @@ fn k_ev_check(g: grid<1>, EV: read_store<f32, 1>, X: rw_store<f32, 1>, PF: rw_st
     }
     FRQ[b] = 0;
 }
-fn thrown(EV: read_store<f32, 1>, e: i32, c: vec3<f32>) -> f32 {
+fn thrown(EV: read_store<f32, 1>, e: i32, c: vec3<f32>, ext: vec3<f32>) -> f32 {
     let mode = i32(EV[EVG * e + 3] + 0.5);
     let speed = EV[EVG * e + 4];
     let p = vec3<f32>(EV[EVG * e + 8], EV[EVG * e + 9], EV[EVG * e + 10]);
     let reach = EV[EVG * e + 11];
+    if (mode != shape::M_STRIKE || speed <= 0.0) { return 0.0; }
     let near = length(c - p);
-    if (mode != shape::M_STRIKE || speed <= 0.0 || near >= reach * 0.7) { return 0.0; }
-    return 1.0 - near / (reach * 0.7);
+    var f = 0.0;
+    if (near < reach * 0.7) { f = 1.0 - near / (reach * 0.7); }
+    // (And what is in its way on, by its bounds, as far again as the reach and as wide as most of
+    // it: pushed on before what struck it, slower the farther on. Left standing, the pieces of a
+    // ball's break, placed where it already was, stopped it dead in them.)
+    let dir = vec3<f32>(EV[EVG * e + 5], EV[EVG * e + 6], EV[EVG * e + 7]);
+    let half = max(ext.x, max(ext.y, ext.z));
+    let along = dot(c - p, dir);
+    let side = length(c - p - dir * along);
+    if (along + half > 0.0 && along - half < 1.5 * reach && side - half < 0.7 * reach) {
+        f = max(f, 0.6 * (1.0 - clamp(along, 0.0, 1.5 * reach) / (1.5 * reach)));
+    }
+    return f;
 }
 // Each piece of a generation's breaks (the slots from CG[1], CG[2] of them; its solid (PR) and
 // shared faces with its fellows already in place): its shape into its slot from the scratch
@@ -581,7 +593,7 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
     let dc = cc - p;
     let near = length(dc);
     // (Next to what struck it: thrown on with it.)
-    let f = thrown(EV, e, cc);
+    let f = thrown(EV, e, cc, ext);
     if (f > 0.0) {
         v += shape::qrot(qp, normalize(dir + 0.6 * dc / max(near, 0.1))) * speed * f;
         w += rnd3(c, 90) * (speed * f / max(rad, 1.0));
@@ -659,7 +671,8 @@ fn k_spawn(g: grid<1>, PR: read_store<f32, 1>, EV: read_store<f32, 1>, EVV: read
         let nb = AJN[NADJ * c + j];
         if (nb < 0) { continue; }
         let s = nb - m;
-        if (loose || s < base || s >= base + CG[2] || falling || thrown(EV, e, vec3<f32>(PR[PRS * s], PR[PRS * s + 1], PR[PRS * s + 2])) > 0.0) {
+        if (loose || s < base || s >= base + CG[2] || falling || thrown(EV, e, vec3<f32>(PR[PRS * s], PR[PRS * s + 1], PR[PRS * s + 2]),
+                                                                                     vec3<f32>(PR[PRS * s + 8], PR[PRS * s + 9], PR[PRS * s + 10])) > 0.0) {
             AJN[NADJ * c + j] = -1;
         }
     }
