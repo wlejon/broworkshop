@@ -431,11 +431,12 @@ function strike(at, opts = {}) {
         const c = SITE.centers[0];
         at ??= [c.x, city.graded(c.x, c.z), c.z];
     }
-    asteroid = createAsteroid(scene, {
+    const a = asteroid = createAsteroid(scene, {
         target: at, radius: opts.radius ?? 70, night: NIGHT[timeMode],
         onStrike: () => {
             const cr = wreck.impact({ ...opts, position: at });
             terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth);
+            a.ignite(cr.radius, cr.wrecked, (x, z) => city.graded(x, z));
             cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
             blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: wreck.stats.physT ?? 0, age: 0 });
             blasts.length = Math.min(blasts.length, 2);
