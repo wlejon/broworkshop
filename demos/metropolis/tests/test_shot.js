@@ -13,6 +13,9 @@ let ready = false; m.whenReady().then(() => { ready = true; });
 waitFor(() => ready, "ready", 600000);
 waitFor(() => Boolean(m.wreck), "wreck", 120000);
 perf.asyncShaders(true);
+// (The loading screen gone: what it waits on (native code, after a change a minute's building)
+// done. Taken before, the pictures were of the loading screen, and the frames of code not built.)
+waitFor(() => document.getElementById('loading')?.hidden, "loading screen gone", 600000);
 const argv = bro.app.argv;
 const arg = (f, d) => argv.includes(f) ? argv[argv.indexOf(f) + 1] : d;
 
