@@ -14,7 +14,7 @@ const LIFE: f32 = 12.0;
 const RISE: f32 = 0.35;
 const BILLOW: f32 = 2.0;
 const BILLOW_T: f32 = 0.5;
-const OD: f32 = 4.0;
+const OD: f32 = 6.0;
 
 struct Params {
     t: f32,       // the frame's time, as the puffs' (the steps')
