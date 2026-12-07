@@ -45,6 +45,7 @@ const CTS: i32 = narrow::CTS;
 const CPOOL: i32 = narrow::CPOOL;
 const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
 const BALL_THROUGH: f32 = 10.0; // m/s a ball goes through what stands (strike.bk's LOOK_V)
+const BALL_USE: f32 = 0.5;      // of its energy a ball's break takes (strike.bk's)
 const STEP: f32 = 0.008333;
 const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
@@ -274,9 +275,17 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_sto
 // A sleeping body struck hard enough wakes.
 // (Ball `a` going fast through loose piece `p`, a quarter of its mass or less: k_narrow's.)
 fn through(X: rw_store<f32, 1>, E: read_store<f32, 1>, a: i32, p: i32) -> bool {
-    if (E[8 * a + 7] > -5.0 || E[8 * p + 7] < -5.0 || X[16 * p + 11] < 4.0 * X[16 * a + 11]) { return false; }
+    if (E[8 * p + 7] < -5.0 || X[16 * p + 11] < 4.0 * X[16 * a + 11]) { return false; }
+    return piercing(X, E, a);
+}
+// (Body `a` a ball going fast enough, with energy enough to break what it meets (strike.bk's
+// look ahead breaks it ahead of it as it goes): not, a ball goes nowhere through what stands.)
+fn piercing(X: rw_store<f32, 1>, E: read_store<f32, 1>, a: i32) -> bool {
+    if (E[8 * a + 7] > -5.0) { return false; }
     let v = vec3<f32>(X[16 * a + 8], X[16 * a + 9], X[16 * a + 10]);
-    return dot(v, v) > BALL_THROUGH * BALL_THROUGH;
+    let v2 = dot(v, v);
+    let ke = 0.5 * v2 / max(X[16 * a + 11], 1.0e-9);
+    return v2 > BALL_THROUGH * BALL_THROUGH && shape::reach_of(BALL_USE * ke) >= shape::RBREAK;
 }
 @kernel @grid(1)
 fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, PC: read_store<i32, 1>,
@@ -321,7 +330,7 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     // (A ball going fast through what stands: not stopped by it, broken ahead of it and paid for
     // as it goes (strike.bk's k_ball_hit, k_ball_shot). Stopped dead each time against what its
     // last break left standing, a 400 t shot at 90 m/s was spent in ten metres of stop and start.)
-    if (asleep && E[8 * i + 7] < -5.0 && dot(vi, vi) > BALL_THROUGH * BALL_THROUGH && (j < m || PF[j - m] == 0)) { return; }
+    if (asleep && piercing(X, E, i) && (j < m || PF[j - m] == 0)) { return; }
     // (Nor by what it broke, a quarter of it or less: shattered (strike.bk's k_ball_shot asks it)
     // and driven aside, paid for in its drag. Pushing it before it, its floors' 50 t chunks jammed
     // against what stood about its hole, a 400 t shot at 90 m/s was stopped in seven metres, where

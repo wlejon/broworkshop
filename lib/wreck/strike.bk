@@ -273,10 +273,13 @@ fn k_ball_hit(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, PF: read_s
     // A break is cut and placed some ten steps after it is asked: asked when the ball was
     // stopped against it, the ball met the face still whole, then the pieces of its own break,
     // placed where it already lay, and was spent in ten metres of stop and start.)
+    // (Only as it could pay for a break where it is stopped (below): looking ahead whatever it
+    // had, six 2 t shots at 150 m/s, each a dent's worth, brought down four storeys of a
+    // tower's face.)
     let sv = length(v);
-    if (sv > LOOK_V) {
+    let ke = 0.5 * mass * sv * sv;
+    if (sv > LOOK_V && shape::reach_of(BALL_USE * ke) >= shape::RBREAK) {
         let r = E[8 * b] * 0.7071;
-        let ke = 0.5 * mass * sv * sv;
         let rl = clamp(shape::reach_of(LOOK_USE * ke), max(1.42 * r, shape::RBREAK), max(1.8 * r, shape::RBREAK));
         let d = v / sv;
         let front = vec3<f32>(X[o], X[o + 1], X[o + 2]) + d * E[8 * b];
