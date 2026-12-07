@@ -94,9 +94,13 @@ fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<
     if (hit < brk || X[o + 15] < 2.0 * RMIN || wsum <= 0.0) { return; }
     // (As far in as the speed the blow stopped pays for, with its mass: a light piece landing
     // fast chips nothing; a loose one is not dented, it bounces.)
+    // (Never a building still whole (b < m): one is only moved by a ball pressed into it, which
+    // breaks what it strikes itself (k_ball_hit). Judged by the building's mass, a 2 t shot
+    // pressed on a face a few steps before its dent was placed (the steps a job batches at
+    // 60 fps) read as a blow of tens of MJ: a storey's band and a slot to the street cut out.)
     let dv = hit / h;
     let reach = shape::reach_of(0.5 * dv * dv / max(X[o + 11], 1.0e-9));
-    if (reach < shape::RBREAK) { return; }
+    if (reach < shape::RBREAK || b < m) { return; }
     let pt = vec3<f32>(D[ds * b + 13], D[ds * b + 14], D[ds * b + 15]) / wsum;
     shape::ask(FRQ, FQ, FQN, cap, b, pt, -push, shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), min(reach, 8.0),
                shape::M_CRUSH, 0.0);
