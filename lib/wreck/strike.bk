@@ -384,7 +384,9 @@ fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: rea
             // LOOK_T on, as wide as the reach (no narrower than the ball's corners: half that, the
             // standing pieces at its sides stopped it), at the first of five points along it that
             // the body is within that of.)
-            if (X[o + 3] != 0.0) { continue; }
+            // (Loose too, if big enough to break: a chunk of its own break, driven through
+            // (solver.bk's k_narrow), shattered.)
+            if (X[o + 3] != 0.0 && X[o + 15] < shape::RBREAK) { continue; }
             let rl = -reach;
             let d = vec3<f32>(BH[8 * k + 4], BH[8 * k + 5], BH[8 * k + 6]);
             let len = speed * LOOK_T;

@@ -272,6 +272,12 @@ fn k_near(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, BB: read_sto
 // A thread a pair k_near listed (NB, PC[0] of them: an awake body i, its neighbour j): what
 // they touch at (narrow.bk's manifold), found once, by the lower's thread when both are awake.
 // A sleeping body struck hard enough wakes.
+// (Ball `a` going fast through loose piece `p`, a quarter of its mass or less: k_narrow's.)
+fn through(X: rw_store<f32, 1>, E: read_store<f32, 1>, a: i32, p: i32) -> bool {
+    if (E[8 * a + 7] > -5.0 || E[8 * p + 7] < -5.0 || X[16 * p + 11] < 4.0 * X[16 * a + 11]) { return false; }
+    let v = vec3<f32>(X[16 * a + 8], X[16 * a + 9], X[16 * a + 10]);
+    return dot(v, v) > BALL_THROUGH * BALL_THROUGH;
+}
 @kernel @grid(1)
 fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, PC: read_store<i32, 1>,
             CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>,
@@ -316,6 +322,11 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     // as it goes (strike.bk's k_ball_hit, k_ball_shot). Stopped dead each time against what its
     // last break left standing, a 400 t shot at 90 m/s was spent in ten metres of stop and start.)
     if (asleep && E[8 * i + 7] < -5.0 && dot(vi, vi) > BALL_THROUGH * BALL_THROUGH && (j < m || PF[j - m] == 0)) { return; }
+    // (Nor by what it broke, a quarter of it or less: shattered (strike.bk's k_ball_shot asks it)
+    // and driven aside, paid for in its drag. Pushing it before it, its floors' 50 t chunks jammed
+    // against what stood about its hole, a 400 t shot at 90 m/s was stopped in seven metres, where
+    // the 200 t in its way through a tower would leave it two thirds of its speed.)
+    if (through(X, E, i, j) || through(X, E, j, i)) { return; }
     let got = narrow::manifold(CT, CC, OV, PV, PP, PL, PFC, PN, E, m, nb, i, j, xi, qi, xj, qj, spec);
     if (!asleep || got == 0) { return; }
     // (What stands, a building or a piece of one still held in it, struck hard enough breaks
