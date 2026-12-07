@@ -18,6 +18,7 @@ import { MASS_FLOATS } from "/lib/city/buildings.js";
 import { createWreck } from "/lib/wreck/solver.js";
 import { createWreckSound } from "/lib/wreck/sound.js";
 import { createAsteroid } from "/lib/wreck/asteroid.js";
+import { createPall } from "/lib/wreck/pall.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
 import { emptyGround } from "/lib/city/ground.js";
 import { terrainHeight } from "/app/world/terrain_field.js";
@@ -82,6 +83,7 @@ const terrain = createTerrainStream(scene, emptyGround(SITE.half));
 const growth = createGrowthView(scene, { height: terrainHeight });
 
 let timeMode = 'day';
+let pall = null, pallT0 = 0, pallSun = 1;
 let city = null;
 let buildings = null;
 let cars = null;
@@ -240,6 +242,7 @@ function setTimeMode(tm) {
     if (!SKY_PRESETS[tm]) return;
     timeMode = tm;
     sky.apply(tm);
+    pallSun = 1;
     buildings?.setNight(NIGHT[tm]);
     cars?.setNight(NIGHT[tm]);
     wreck?.setNight(NIGHT[tm]);
@@ -417,6 +420,30 @@ function updateGlass() {
     terrain.setBlast(blasts[0].age, blasts[0].r);
 }
 
+// The last impact's dust pall (lib/wreck/pall.js), on the physics' clock; by night lit from
+// below by its fires (asteroid.js: burning till 80 s, dying down over the last 20).
+// Inside it the sun is dimmed by its dust over the eye (`pallSun`, the share left on the sun
+// light; setTimeMode's preset sets the sun again, and it to 1). (Declared by timeMode.)
+function updatePall(eye) {
+    if (!pall) return;
+    const a = (wreck?.stats.physT ?? 0) - pallT0;
+    const f = 0.6 * NIGHT[timeMode] * Math.max(0, Math.min(1, (80 - a) / 20, a / 4));
+    pall.setGlow([f, 0.45 * f, 0.12 * f]);
+    pall.update(a);
+    const d = sky.sun.direction, n = Math.hypot(d[0], d[1], d[2]) || 1;
+    const s = Math.max(0.02, pall.sunThrough(eye, [-d[0] / n, -d[1] / n, -d[2] / n]));
+    if (Math.abs(s - pallSun) > 0.002) {
+        sky.sun.intensity *= s / pallSun;
+        pallSun = s;
+        // (The incident meter dims the sun and sky it reads by the volume's own rays: on the sun
+        // dimmed as well it counts the dust twice. Taken back in full the street inside stood
+        // near black; left, washed out. Half is a camera's metering for a dim brown day.)
+        const ex = sky.preset?.exposure ?? {};
+        if (ex.mode === 'auto') scene.setExposure({ ...ex, compensation: (ex.compensation ?? 0) + 0.5 * Math.log2(s) });
+    }
+    pall.setSunLeft(pallSun);
+}
+
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
 // seconds, then the wreck's impact there (its crater dug into the ground drawn too).
 function strike(at, opts = {}) {
@@ -440,6 +467,9 @@ function strike(at, opts = {}) {
             cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
             blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: wreck.stats.physT ?? 0, age: 0 });
             blasts.length = Math.min(blasts.length, 2);
+            pall ??= createPall(scene);
+            pall.strike([cr.x, at[1], cr.z], cr.wrecked);
+            pallT0 = wreck.stats.physT ?? 0;
         },
     });
     return at;
@@ -489,6 +519,7 @@ function tick() {
     for (let i = fading.length - 1; i >= 0; i--) { fading[i].update(dt); if (fading[i].gone) { fading[i].destroy(); fading.splice(i, 1); } }
     wreck?.update(dt);
     updateGlass();
+    updatePall(st.pos);
     // (The cars a blast throws heard crashing with the wreck.)
     if (wreckSound && cars) wreckSound.add(cars.takeCrashes());
     wreckSound?.update();
