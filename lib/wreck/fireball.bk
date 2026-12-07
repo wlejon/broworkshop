@@ -1,0 +1,51 @@
+// The fireball's surface (asteroid.js): hottest where the eye looks into it deepest, a white-
+// yellow core, cooler and dimmer toward its limb, where the eye grazes its outer layers and
+// sees them redden; churning, cells of hotter and cooler gas rolling up over it. Its light is
+// the material's emissive (asteroid.js's, burning down with `heat`), shaped here.
+// (One flat emissive, it was an orange disc: no core, no limb, nothing moving in it.)
+module hook;
+import mesh;
+
+struct Params {
+    t: f32,      // s since it struck
+    heat: f32,   // 1 at its height .. 0 burnt out
+}
+@binding(4, 0) var params: uniform<Params>;
+
+fn hash3(p: vec3<f32>) -> f32 {
+    return fract(sin(dot(p, vec3<f32>(127.1, 311.7, 74.7))) * 43758.5453);
+}
+fn noise3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (vec3<f32>(3.0) - 2.0 * f);
+    let a = mix(mix(hash3(i), hash3(i + vec3<f32>(1.0, 0.0, 0.0)), u.x),
+                mix(hash3(i + vec3<f32>(0.0, 1.0, 0.0)), hash3(i + vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y);
+    let b = mix(mix(hash3(i + vec3<f32>(0.0, 0.0, 1.0)), hash3(i + vec3<f32>(1.0, 0.0, 1.0)), u.x),
+                mix(hash3(i + vec3<f32>(0.0, 1.0, 1.0)), hash3(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y);
+    return mix(a, b, u.z);
+}
+
+pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
+    var out = v;
+    out.v0 = vec4<f32>(v.pos, 0.0);
+    return out;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    // How squarely the eye looks into it: 1 at its middle, 0 at its limb.
+    let mu = clamp(abs(dot(normalize(s.normal), normalize(-v.world_pos))), 0.0, 1.0);
+    // The gas rolling up over it: two octaves drifting up and out as it climbs.
+    let p = v.v0.xyz * 3.0 + vec3<f32>(0.0, -0.9 * params.t, 0.0);
+    let n = 0.65 * noise3(p) + 0.35 * noise3(p * 2.3 + vec3<f32>(5.2, 1.3, -2.7));
+    let churn = 0.7 + 0.6 * n;
+    // Its colour: the material's (burning down with it) at the limb, toward white-yellow where
+    // it is deep and hot, the hotter cells whiter.
+    let lum = max(dot(s.emissive, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0);
+    let white = vec3<f32>(1.0, 0.93, 0.8) * lum * 6.0;
+    let hot = clamp(params.heat * (mu * mu) * (0.6 + 0.6 * n), 0.0, 1.0);
+    let limb = 0.45 + 0.55 * sqrt(mu);
+    out.emissive = mix(s.emissive * vec3<f32>(1.0, 0.75, 0.6), white, hot) * limb * churn;
+    return out;
+}
