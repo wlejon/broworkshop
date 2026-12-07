@@ -46,6 +46,7 @@ const CPOOL: i32 = narrow::CPOOL;
 const SPEC: f32 = 0.05;       // how near a point is kept, before what the pair can close in a step
 const BALL_THROUGH: f32 = 10.0; // m/s a ball goes through what stands (strike.bk's LOOK_V)
 const BALL_USE: f32 = 0.5;      // of its energy a ball's break takes (strike.bk's)
+const ROLL_DRAG: f32 = 0.04;    // of a g a ball rolling on the ground is held back by (the ground giving under it)
 const STEP: f32 = 0.008333;
 const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
@@ -641,6 +642,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
                                  g0 - ground_h(HF, hox, hoz, hc, hn, x.x, x.z + 1.0)));
     let under = qinv_rot(q, -nc * (rad * 0.70710678));
     let nv = select(ball, 1, shape::b_nv(PN, m, i));
+    var grounded = false;
     for (var k = 0; k < nv; k += 1) {
         if (clear) { break; }
         let lp = select(ball, under, shape::b_v(PV, E, m, i, k));
@@ -673,6 +675,21 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
         bd += qinv_rot(q, P) * (1.0 - fp);
         q = qstep(q, cap_turn(qrot(q, ii * qinv_rot(q, cross(r, P)))));
         cnt += 1.0;
+        grounded = true;
+    }
+    // (A ball rolling on the ground slowed as the ground gives under it (ROLL_DRAG of a g,
+    // its travel along the ground held back; the friction under it then slows its turning to
+    // match, the slowing shared out as a ball's is, 5/7 of it kept): a 400 t shot rolled on
+    // across the city at 15 m/s, nothing slowing it but what it ran into.)
+    if (ball && grounded) {
+        let mv = x - x0;
+        let hv = mv - nc * dot(mv, nc);
+        let l = length(hv);
+        if (l > 1.0e-6) {
+            let back = hv * (min(ROLL_DRAG * 9.81 * h * h, l) / l);
+            x -= back;
+            dx -= back;
+        }
     }
     D[DS * i] = dx.x; D[DS * i + 1] = dx.y; D[DS * i + 2] = dx.z; D[DS * i + 3] = cnt;
     D[DS * i + 4] = q.x; D[DS * i + 5] = q.y; D[DS * i + 6] = q.z; D[DS * i + 7] = q.w;
