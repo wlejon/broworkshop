@@ -815,8 +815,7 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     // A pane a blast broke out (`blown` of them, each by its own hash; far, that share of the
     // pixel's glass): no glass there, nothing to reflect the sky, the room behind it bare.
     let out_p = hash3(bay * 3.1, fl * 1.9, id + 61.0) < blown;
-    let out_f = mix(blown, select(out_p, 1.0, 0.0), win_k);
-    let glass = mix(glass_tint(style, hue), vec3<f32>(0.02, 0.02, 0.02), out_f);
+    var out_f = mix(blown, select(out_p, 1.0, 0.0), win_k);
     // Near, what the eye ray met decides glass or wall; far, the pixel's
     // coverage (rel_k fades one into the other by the footprint).
     var g = win;
@@ -852,6 +851,13 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         wall_c = frame_c;
         g *= 1.0 - in_frame * rel_k;
         glow_k = g;
+        // (Out, it leaves shards in its frame: a jagged rim of glass, wider here and there.)
+        if (out_f > 0.0) {
+            let e = min(min(rel_p.x - r.x, r.y - rel_p.x), min(rel_p.y - r.z, r.w - rel_p.y)) - fr;
+            let along = rel_p.x * 3.0 + rel_p.y * 3.0;
+            let jag = 0.03 + 0.35 * pow(vnoise(along, (rel_p.x - rel_p.y) * 1.7, id + 71.0), 3.0);
+            out_f *= 1.0 - (1.0 - smoothstep(jag - 0.01, jag + 0.01, e)) * rel_k;
+        }
         rough_win = mix(g, 1.0, in_frame * rel_k * 0.4);
     }
     // Far (the march faded out), masonry's dressed stone the near draws
@@ -883,6 +889,7 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         }
         wall_far = mix(wall, stone, clamp(st_cov, 0.0, 1.0)) * (1.0 - 0.18 * lin_cov);
     }
+    let glass = mix(glass_tint(style, hue), vec3<f32>(0.02, 0.02, 0.02), out_f);
     s.base_color = mix(mix(wall_far, wall_c, rel_k), glass, g);
     if (rel_kind > 0) {
         // The sky a recess sees falls off with its depth; the sun as traced.
