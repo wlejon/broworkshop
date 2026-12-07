@@ -8,6 +8,7 @@ module hook;
 import scene;
 import mesh;
 import custom;
+import facade;
 
 struct Params {
     night: f32,
@@ -16,6 +17,9 @@ struct Params {
     half_w: f32,   // half the body's width
     seams: vec4<f32>,  // door seams' x (up to 4; 0: none)
     cabin: vec4<f32>,  // x: the saloon's light behind the glass at night, cd/m^2 (trams)
+    // The last impact (facade.bk's blown_at, dust_at): where it struck (x, z), s since, how far
+    // it wrecked (0: none).
+    blast: vec4<f32>,
 }
 
 @binding(4, 0) var params: uniform<Params>;
@@ -124,7 +128,13 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     }
     // The street lamps' light (the ground shader's lamp rows, averaged): some
     // 20 lux on what faces up, 10 on the sides, warm.
-    let e = mix(10.0, 20.0, clamp(v.normal.y, 0.0, 1.0)) * params.night;
+    // (Out where an impact's blast took the power, as the lamps themselves (facade.bk, the
+    // ground's): the share of them out there, the buildings' chance.)
+    let wp = v.world_pos + scene::camera.eye_world.xyz;
+    let b = params.blast;
+    let lit = 1.0 - min(1.0, 1.2 * facade::blown_at(wp.x, wp.z, b.x, b.y, b.z, b.w));
+    let e = mix(10.0, 20.0, clamp(v.normal.y, 0.0, 1.0)) * params.night * lit;
     s.emissive += s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e / 3.14159265);
-    return s;
+    // Under its pall, its dust laid over the car (dust_at).
+    return facade::dusted(s, facade::dust_at(wp.x, wp.z, b.x, b.y, b.z, b.w), wp);
 }

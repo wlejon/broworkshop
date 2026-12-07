@@ -419,6 +419,7 @@ function updateGlass() {
     buildings?.setGlass(blasts);
     wreck?.setGlass(blasts);
     terrain.setBlast(blasts[0].age, blasts[0].r);
+    cars?.setBlast([blasts[0].x, blasts[0].z, blasts[0].age, blasts[0].r]);
 }
 
 // Each impact's dust pall (lib/wreck/pall.js), on the physics' clock, until it has settled out
