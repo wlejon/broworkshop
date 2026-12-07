@@ -290,38 +290,41 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
         cut += 1;
     }
     if (dent) {
-        // A pit where it was struck: two cuts through the point along the blow, and each
-        // quarter's corner at the point cut off `reach` deep, shallow and wide (out to about
-        // twice as far as it is deep): the quarters stay as they stood, held by the faces they
-        // share; what was cut out is gone.
-        var d1 = cross(dir, up);
-        if (dot(d1, d1) < 0.01) { d1 = cross(dir, vec3<f32>(1.0, 0.0, 0.0)); }
-        d1 = normalize(d1);
-        let d2 = normalize(cross(dir, d1));
-        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, d1, dot(d1, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
-        cut += 1;
-        let halves = np;
-        for (var i = 0; i < halves; i += 1) {
-            if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + i, sb + np, d2, dot(d2, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
-        }
-        cut += 1;
+        // The panel struck knocked in: the storey it is in, between the slabs, the facade's bay
+        // across it, between the bay's lines, `reach` deep into it from the face the blow came
+        // through; what is about it stays as it stood, held by the faces they share, and the
+        // panel is gone. (A pit at the point, its quarters' corners cut off at a slant, left V
+        // shaped holes cut through the windows.)
+        // (Along the facade: the level way less along the blow; into it, the other.)
+        let al = select(abs(dir.x) < abs(dir.z), 0, 2);
+        let dp = 2 - al;
+        let pm = p + rc;
+        // (Its storey's slabs, in its own frame.)
+        var y0 = 0.0;
+        if (pm.y >= gh) { y0 = gh + floor((pm.y - gh) / fh) * fh; }
+        let y1 = select(pm.y >= gh, y0 + fh, gh);
+        let a0 = comp(org, al) + floor((comp(pm, al) - comp(org, al)) / bay) * bay;
         let deep = max(reach, 0.8);
-        let quarters = np;
-        var pits = 0;
-        for (var i = 0; i < quarters; i += 1) {
-            let u = mid(PV, PN, sb + i) - p;
-            let s1 = select(dot(u, d1) >= 0.0, 1.0, -1.0);
-            let s2 = select(dot(u, d2) >= 0.0, 1.0, -1.0);
-            let nc = normalize(-dir - 0.5 * s1 * d1 - 0.5 * s2 * d2);
-            if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + i, sb + np, nc, dot(nc, p + dir * deep), shape::K_NEW + cut)) {
-                role[np] = 3;
-                np += 1;
-                pits += 1;
-            }
-            cut += 1;
-        }
-        // (Nothing cut out: no dent made, the body left as it was.)
-        if (pits == 0) { return; }
+        let sd = select(comp(dir, dp) >= 0.0, 1.0, -1.0);
+        let ea = axis_v(al);
+        let ed = axis_v(dp);
+        let ey = vec3<f32>(0.0, 1.0, 0.0);
+        var cuts = 0;
+        // (Each plane facing out of the panel: what is over it kept standing, the panel left in sb.)
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, ey, y1 - rc.y, shape::K_NEW + cut)) { role[np] = 1; np += 1; cuts += 1; }
+        cut += 1;
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, -ey, -(y0 - rc.y), shape::K_NEW + cut)) { role[np] = 1; np += 1; cuts += 1; }
+        cut += 1;
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, ea, a0 + bay - comp(rc, al), shape::K_NEW + cut)) { role[np] = 1; np += 1; cuts += 1; }
+        cut += 1;
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, -ea, -(a0 - comp(rc, al)), shape::K_NEW + cut)) { role[np] = 1; np += 1; cuts += 1; }
+        cut += 1;
+        let back = ed * sd;
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, back, dot(back, p) + deep, shape::K_NEW + cut)) { role[np] = 1; np += 1; cuts += 1; }
+        cut += 1;
+        // (Nothing cut away about it: no dent made, the body left as it was.)
+        if (cuts == 0) { return; }
+        role[0] = 3;
     }
     if (!dent) {
         // The cracked piece most too big for how far it is from the point broken, again and
