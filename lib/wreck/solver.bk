@@ -48,6 +48,7 @@ const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
 const HOLD: f32 = 0.3;       // m a body jostled in place stays within, to count as still
 const JOSTLE_V2: f32 = 9.0;   // (m/s)^2 under which it may be jostled in place
+const JOSTLE_W2: f32 = 36.0;  // (m/s)^2 its edge may turn at, so: a piece pushed out of a deep overlap is turned by it, the contacts turning it back, going nowhere (at 3 m/s, as many as a third of what stayed awake a minute after a meteor); a slab truly tipping at that moves its middle past HOLD before it could sleep
 const WAKE_V: f32 = 4.0;      // m/s a body strikes a sleeping one at to wake it: over what one jostled in place may carry (JOSTLE_V2's 3 m/s), under a piece landing from a metre (4.4). At 2.5 the jostling woke what it lay on, which slept and woke again: a minute after a meteor, a fifth of what was awake was so
 const STRIKE_V: f32 = 3.0;    // m/s it strikes what stands at, at least, to dent or break it (its energy says which)
 const VMAX: f32 = 150.0;      // m/s no body goes faster than (nor its edge turns)
@@ -916,7 +917,7 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
         let edge = dot(w, w) * X[o + 15] * X[o + 15];
         let slow = dot(v, v) < SLEEP_V2 && edge < SLEEP_V2;
         let an = vec3<f32>(AN[4 * i], AN[4 * i + 1], AN[4 * i + 2]);
-        let held = AN[4 * i + 3] > 0.5 && length(x - an) < HOLD && dot(v, v) < JOSTLE_V2 && edge < JOSTLE_V2;
+        let held = AN[4 * i + 3] > 0.5 && length(x - an) < HOLD && dot(v, v) < JOSTLE_V2 && edge < JOSTLE_W2;
         if (slow || held) { E[8 * i + 3] += dt; } else { E[8 * i + 3] = 0.0; }
         // (Gone from where it was held: held, if at all, from here.)
         if (!held) { AN[4 * i] = x.x; AN[4 * i + 1] = x.y; AN[4 * i + 2] = x.z; AN[4 * i + 3] = 1.0; }
