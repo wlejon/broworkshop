@@ -48,7 +48,11 @@ const SLEEP_V2: f32 = 0.04;   // (m/s)^2 under which a body is still
 const SLEEP_T: f32 = 0.6;     // s still before it sleeps
 const HOLD: f32 = 0.3;       // m a body jostled in place stays within, to count as still
 const JOSTLE_V2: f32 = 9.0;   // (m/s)^2 under which it may be jostled in place
-const STUCK_T: f32 = 15.0;  // s touching and under STUCK_V2 on end, wedged, before it sleeps (k_integrate)
+const STUCK_T: f32 = 1.0;     // s of a window over which a slow body going nowhere sleeps (k_integrate)
+const STUCK_X: f32 = 0.3;     // m it may have moved over the window
+const STUCK_A: f32 = 0.1;     // rad it may have turned over it
+const TRAP_D: f32 = 0.25;     // m into what it touches past which a slow body is held to be trapped, if it stays so
+const TRAP_T: f32 = 1.0;      // s trapped on end before it sleeps (k_integrate)
 const STUCK_V2: f32 = 36.0;   // (m/s)^2: a wedged piece's pushes swing it from half a metre a second to three and more, going nowhere; a slide touching anything is ground under it in a second (GRIND)
 const JOSTLE_W2: f32 = 36.0;  // (m/s)^2 its edge may turn at, so: a piece pushed out of a deep overlap is turned by it, the contacts turning it back, going nowhere (at 3 m/s, as many as a third of what stayed awake a minute after a meteor); a slab truly tipping at that moves its middle past HOLD before it could sleep
 const WAKE_V: f32 = 4.0;      // m/s a body strikes a sleeping one at to wake it: over what one jostled in place may carry (JOSTLE_V2's 3 m/s), under a piece landing from a metre (4.4). At 2.5 the jostling woke what it lay on, which slept and woke again: a minute after a meteor, a fifth of what was awake was so
@@ -847,7 +851,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
 // enough sleeps where it is), else the next substep predicted.
 @kernel @grid(1)
 fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_store<f32, 1>, D: read_store<f32, 1>,
-               AW: read_store<i32, 1>, AC: read_store<i32, 1>, AN: rw_store<f32, 1>, h: f32, last: i32, dt: f32) {
+               AW: read_store<i32, 1>, AC: read_store<i32, 1>, AN: rw_store<f32, 1>, TRAP: rw_store<f32, 1>, h: f32, last: i32, dt: f32) {
     if (g.x() >= AC[0]) { return; }
     let i = AW[g.x()];
     let o = 16 * i;
@@ -921,15 +925,45 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
         let an = vec3<f32>(AN[4 * i], AN[4 * i + 1], AN[4 * i + 2]);
         let held = AN[4 * i + 3] > 0.5 && length(x - an) < HOLD && dot(v, v) < JOSTLE_V2 && edge < JOSTLE_W2;
         if (slow || held) { E[8 * i + 3] += dt; } else { E[8 * i + 3] = 0.0; }
-        // (Wedged: touching, under STUCK_V2, for STUCK_T on end (X0's fourth float, free). A
-        // slow slide is ground to rest in a second (GRIND); a piece wedged deep in two others
-        // was pushed out against both, turning on the push, crawling a metre in three seconds,
-        // awake for good: one such kept a meteor's rubble from ever coming to rest, its
-        // 300 000 pieces drawn as moving every frame. It sleeps as it is.)
-        // (Off its contacts a moment, rocking, it keeps the count; falling, it is past STUCK_V2 in
-        // under a second.)
-        if (dot(v, v) >= STUCK_V2) { X0[8 * i + 3] = 0.0; } else if (touching) { X0[8 * i + 3] += dt; }
-        if (X0[8 * i + 3] > STUCK_T) { X0[8 * i + 3] = 0.0; E[8 * i + 3] = SLEEP_T + 1.0; }
+        // (Trapped: deeper than TRAP_D into what it touches for TRAP_T on end, and slow. Pushed out
+        // at PUSH and PUSH_K a metre, a free piece is out of TRAP_D in a fifth of a second; one
+        // still in after a second is pushed against what does not give (asleep, a sleeping body
+        // takes none of the push), wedged between two: pushed out against both, it turned on the
+        // push and crawled a metre in three seconds, awake for good. One such kept a meteor's
+        // rubble from ever coming to rest, its 300 000 pieces drawn as moving every frame. It
+        // sleeps where it is, one with the pile that holds it: struck, they wake again.)
+        let t8 = 8 * i;
+        let slowish = dot(v, v) < STUCK_V2;
+        if (slowish && D[DS * i + 20] > TRAP_D) { TRAP[t8] += dt; } else { TRAP[t8] = 0.0; }
+        // (Going nowhere: slow for a window of STUCK_T and, touching at its end, within STUCK_X of
+        // where it was at its start and turned less than STUCK_A: a slab rocking on a heap,
+        // rocked on by its contacts' corrections, its edge swinging at metres a second, held by
+        // the pile all the same. A fall, a slide or a tip goes farther in the second (a slab
+        // tipping off an edge turns a radian in it); what holds one that sleeps going, it wakes
+        // (k_support). Off its contacts a moment, rocking, the window keeps going.)
+        let qs = select(q.w < 0.0, -q, q);
+        if (!slowish) {
+            TRAP[t8 + 1] = 0.0;
+        } else {
+            if (TRAP[t8 + 1] <= 0.0) {
+                TRAP[t8 + 2] = x.x; TRAP[t8 + 3] = x.y; TRAP[t8 + 4] = x.z;
+                TRAP[t8 + 5] = qs.x; TRAP[t8 + 6] = qs.y; TRAP[t8 + 7] = qs.z;
+            }
+            TRAP[t8 + 1] += dt;
+        }
+        var nowhere = false;
+        if (TRAP[t8 + 1] >= STUCK_T) {
+            let q0 = vec3<f32>(TRAP[t8 + 5], TRAP[t8 + 6], TRAP[t8 + 7]);
+            let w0 = sqrt(max(1.0 - dot(q0, q0), 0.0));
+            let turned = 2.0 * acos(min(abs(dot(q0, qs.xyz) + w0 * qs.w), 1.0));
+            let moved = length(x - vec3<f32>(TRAP[t8 + 2], TRAP[t8 + 3], TRAP[t8 + 4]));
+            nowhere = touching && moved < STUCK_X && turned < STUCK_A;
+            TRAP[t8 + 1] = 0.0;
+        }
+        if (TRAP[t8] > TRAP_T || nowhere) {
+            TRAP[t8] = 0.0; TRAP[t8 + 1] = 0.0;
+            E[8 * i + 3] = SLEEP_T + 1.0;
+        }
         // (Gone from where it was held: held, if at all, from here.)
         if (!held) { AN[4 * i] = x.x; AN[4 * i + 1] = x.y; AN[4 * i + 2] = x.z; AN[4 * i + 3] = 1.0; }
         if (E[8 * i + 3] > SLEEP_T) {
