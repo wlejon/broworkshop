@@ -272,6 +272,15 @@ fn k_hold(g: grid<1>, CL: read_store<f32, 1>, FRQ: rw_store<i32, 1>, BL: read_st
     FRQ[i32(CL[12 * k] + 0.5)] = 1;
 }
 const SHCAP: i32 = 4096;
+// The way along axis a a chunk was torn from its fellows (inner: bits +x -x +y -y +z -z): +1, -1,
+// or by `h` when it was torn both ways or neither.
+fn torn_side(inner: i32, a: i32, h: f32) -> f32 {
+    let p = ((inner >> (2 * a)) & 1) != 0;
+    let n = ((inner >> (2 * a + 1)) & 1) != 0;
+    if (p && !n) { return 1.0; }
+    if (n && !p) { return -1.0; }
+    return select(h < 0.5, -1.0, 1.0);
+}
 @kernel @grid(1)
 fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>,
              GA: rw_store<f32, 1>, PF: rw_store<i32, 1>, PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>,
@@ -312,10 +321,13 @@ fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_stor
     for (var f = 0; f < 6; f += 1) {
         if (((inner >> f) & 1) != 0) { shape::w_face(PFC, c, f, 4, shape::K_TORN); }
     }
-    // (A corner or two broken off it, torn, crumbled to nothing: a building does not come apart
-    // on a grid of clean boxes. Each cut across a corner, its normal out toward it, from four
-    // to seven tenths of the way out. Up to SHCAP a step, in scratch of their own (SCF, SCI:
-    // k_cut's is in use beside the steps); past that, a box.)
+    // (A corner or two crumbled off it where it was torn from its fellows, crumbled to nothing:
+    // a building does not come apart on a grid of clean boxes. Each cut across a corner on its
+    // torn sides (on an axis torn both ways or neither, either), its normal out toward it, from
+    // 0.72 to 0.88 of the way out: a chip. Cut from four to seven tenths of the way out, at any
+    // corner, a storey's block was a wedge, its facade sliced across at a slant. Up to SHCAP a
+    // step, in scratch of their own (SCF, SCI: k_cut's is in use beside the steps); past that,
+    // a box.)
     var sc = vec3<f32>(0.0);
     var vol = 8.0 * he.x * he.y * he.z;
     var ii = vec3<f32>(he.y * he.y + he.z * he.z, he.x * he.x + he.z * he.z, he.x * he.x + he.y * he.y) * (vol / 3.0);
@@ -326,10 +338,10 @@ fn k_shatter(g: grid<1>, CL: read_store<f32, 1>, X: rw_store<f32, 1>, E: rw_stor
         let cuts = 1 + select(shape::hashf(cb, 20) < 0.5, 1, 0);
         var cut = false;
         for (var t = 0; t < cuts; t += 1) {
-            let sg = vec3<f32>(select(shape::hashf(cb, 21 + 4 * t) < 0.5, -1.0, 1.0), select(shape::hashf(cb, 22 + 4 * t) < 0.5, -1.0, 1.0),
-                               select(shape::hashf(cb, 23 + 4 * t) < 0.5, -1.0, 1.0));
+            let sg = vec3<f32>(torn_side(inner, 0, shape::hashf(cb, 21 + 4 * t)), torn_side(inner, 1, shape::hashf(cb, 22 + 4 * t)),
+                               torn_side(inner, 2, shape::hashf(cb, 23 + 4 * t)));
             let nn = normalize(sg * (vec3<f32>(0.5) + vec3<f32>(shape::hashf(cb, 24 + 4 * t), shape::hashf(cb, 31 + t), shape::hashf(cb, 33 + t))) / he);
-            let d = dot(abs(nn), he) * (0.4 + 0.3 * shape::hashf(cb, 35 + t));
+            let d = dot(abs(nn), he) * (0.72 + 0.16 * shape::hashf(cb, 35 + t));
             if (shape::clip_half(PV, PP, PL, PFC, PN, SCF, SCI, shape::CFW * w, shape::CIW * w, c, c, nn, d, shape::K_TORN) == 2) { cut = true; }
         }
         if (cut) {
