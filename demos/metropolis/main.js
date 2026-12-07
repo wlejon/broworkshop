@@ -84,6 +84,10 @@ const growth = createGrowthView(scene, { height: terrainHeight });
 
 let timeMode = 'day';
 const palls = [];
+// (Made at load, hidden till a strike takes one and hidden again when it has settled: made in
+// the strike's frame, each was 1.2 ms of it, a frame already full.)
+const idlePalls = [createPall(scene), createPall(scene)];
+for (const p of idlePalls) p.node.visible = false;
 let pallSun = 1;
 let city = null;
 let buildings = null;
@@ -223,6 +227,9 @@ const ready = (async () => {
     wreck = await createWreck(scene, city, b, { hz: wa('--wreck-hz'), substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell'),
                                                 grit: wa('--wreck-grit'), onRubble: (pts, r) => cars?.block(pts, r) });
     wreck.setNight(NIGHT[timeMode]);
+    // (Told of no blast yet, here: told first in the first strike's frame, the buildings and the
+    // wreck took 2.8 ms of it; 0.3 since.)
+    wreck.setGlass([]); b.setGlass?.([]);
     // (What breaks and lands heard where it does: --mute for none.)
     if (!bro.app.argv.includes('--mute')) wreckSound = createWreckSound(scene, wreck);
     const tw = perf.now();
@@ -434,7 +441,7 @@ function updatePall(eye) {
     let s = 1;
     for (let i = palls.length - 1; i >= 0; i--) {
         const P = palls[i], a = (wreck?.stats.physT ?? 0) - P.t0;
-        if (a > 360) { P.pall.destroy(); palls.splice(i, 1); continue; }
+        if (a > 360) { P.pall.node.visible = false; idlePalls.push(P.pall); palls.splice(i, 1); continue; }
         const f = 0.6 * NIGHT[timeMode] * Math.max(0, Math.min(1, (80 - a) / 20, a / 4));
         P.pall.setGlow([f, 0.45 * f, 0.12 * f]);
         P.pall.update(a);
@@ -476,7 +483,8 @@ function strike(at, opts = {}) {
             cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
             blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: wreck.stats.physT ?? 0, age: 0 });
             blasts.length = Math.min(blasts.length, 2);
-            const pall = createPall(scene);
+            const pall = idlePalls.pop() ?? createPall(scene);
+            pall.node.visible = true;
             pall.strike([cr.x, at[1], cr.z], cr.wrecked);
             palls.push({ pall, t0: wreck.stats.physT ?? 0 });
         },
