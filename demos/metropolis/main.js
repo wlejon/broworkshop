@@ -221,7 +221,7 @@ const ready = (async () => {
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
     status('making the city breakable');
     wreck = await createWreck(scene, city, b, { hz: wa('--wreck-hz'), substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell'),
-                                                onRubble: (pts, r) => cars?.block(pts, r) });
+                                                grit: wa('--wreck-grit'), onRubble: (pts, r) => cars?.block(pts, r) });
     wreck.setNight(NIGHT[timeMode]);
     // (What breaks and lands heard where it does: --mute for none.)
     if (!bro.app.argv.includes('--mute')) wreckSound = createWreckSound(scene, wreck);
