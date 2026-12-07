@@ -1015,6 +1015,11 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
     // whole, once that reaches a break's worth into it.)
     let vb = vmax * f * f;
     let reach = shape::reach_of(0.5 * vb * vb / max(X[o + 11], 1.0e-9));
+    // (A building standing as it was built that the blast does not give a break's worth is left
+    // standing on its foundation: its wind racks it, it does not slide it. Shoved whole, 16 s after
+    // a meteor 300-700 buildings in each 100 m band from 0.9 to 1.2 km out stood 0.5-10 m off
+    // their plots, unbroken.)
+    if (i < m && X[o + 3] == 0.0 && reach < shape::RBREAK) { return; }
     if (reach >= shape::RBREAK && !(i >= m + f0 + f1 && i < m + f0 + c1)) {
         let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
         let l = qinv_rot(q, -d);

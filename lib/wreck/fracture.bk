@@ -858,6 +858,9 @@ fn blast_f(X: rw_store<f32, 1>, MOVED: rw_store<i32, 1>, i: i32, px: f32, pz: f3
     if (r < r0 || r > r1) { return -1.0; }
     let f = (r1 - r) / (r1 - r0);
     let v = vmax * f * f;
+    // (One the blast does not give a break's worth stays on its foundation, whole: solver.bk's
+    // k_impact leaves it.)
+    if (shape::reach_of(0.5 * v * v / max(X[o + 11], 1.0e-9)) < shape::RBREAK) { return -1.0; }
     return select(v >= FOUND_V, v, -1.0);
 }
 @kernel @grid(1)
