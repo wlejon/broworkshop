@@ -24,9 +24,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             unzip libvulkan1 mesa-vulkan-drivers \
             libgl1 libegl1 libx11-6 libxext6 libxrandr2 libxcursor1 \
-            libxi6 libxfixes3 libxss1 libxtst6 libwayland-client0 libxkbcommon0 \
+            libxi6 libxfixes3 libxss1 libxtst6 libwayland-dev libxkbcommon0 \
             libasound2t64 libpulse0 libpipewire-0.3-0 libopus0 libudev1 \
             libfreetype6 libfontconfig1 libpng16-16t64 libjpeg-turbo8 libwebp7 \
+            libsystemd-dev libseat-dev libxcb-randr0-dev libxau-dev libinput-dev \
             libdrm2 libgbm1
 
       - name: Download bro Linux nightly
