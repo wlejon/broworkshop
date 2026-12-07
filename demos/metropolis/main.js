@@ -14,7 +14,7 @@ import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
 import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
-import { MASS_FLOATS } from "/lib/city/buildings.js";
+import { MASS_FLOATS, rayMasses } from "/lib/city/buildings.js";
 import { createWreck } from "/lib/wreck/solver.js";
 import { createWreckSound } from "/lib/wreck/sound.js";
 import { createAsteroid } from "/lib/wreck/asteroid.js";
@@ -304,39 +304,12 @@ window.addEventListener('keydown', (e) => {
 // was built (or the ground; the ground alone with `ground`), within `far` m:
 // { t, mass } (mass -1 for the ground), or null.
 function rayCity(o, d, far, { ground = false } = {}) {
-    const D = city.masses.data;
-    let best = far, hit = -1;
-    // (One slab of the box: narrows [t0, t1] to where the ray is within [lo, hi] along it.)
-    let t0 = 0, t1 = 0;
-    const slab = (p, v, lo, hi) => {
-        if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) t0 = Infinity; return; }
-        let a = (lo - p) / v, b = (hi - p) / v;
-        if (a > b) { const x = a; a = b; b = x; }
-        if (a > t0) t0 = a;
-        if (b < t1) t1 = b;
-    };
-    for (let i = 0, n = ground ? 0 : city.masses.count; i < n; i++) {
-        const k = i * MASS_FLOATS, hw = D[k + 4], h = D[k + 5], hd = D[k + 6];
-        // (Passed by when the ray misses the sphere about the box, or meets it past the best.)
-        const rx = o[0] - D[k], ry = o[1] - D[k + 1] - 0.5 * h, rz = o[2] - D[k + 2];
-        const along = -(rx * d[0] + ry * d[1] + rz * d[2]), rr = hw * hw + 0.25 * h * h + hd * hd;
-        if (rx * rx + ry * ry + rz * rz - along * along > rr) continue;
-        if (along - Math.sqrt(rr) > best) continue;
-        const c = Math.cos(D[k + 3]), s = Math.sin(D[k + 3]);
-        // (In the mass's frame: local x = c wx - s wz, z = s wx + c wz, about its foot.)
-        t0 = 0; t1 = best;
-        slab(c * rx - s * rz, c * d[0] - s * d[2], -hw, hw);
-        slab(ry + 0.5 * h, d[1], 0, h);
-        slab(s * rx + c * rz, s * d[0] + c * d[2], -hd, hd);
-        if (t0 <= t1 && t0 < best) { best = t0; hit = i; }
+    const hit = ground ? null : rayMasses(city.masses, o, d, far);
+    if (hit) return hit;
+    for (let t = 5; t < far; t *= 1.03) {
+        if (o[1] + d[1] * t <= city.graded(o[0] + d[0] * t, o[2] + d[2] * t)) return { t, mass: -1 };
     }
-    if (hit < 0) {
-        for (let t = 5; t < best; t *= 1.03) {
-            if (o[1] + d[1] * t <= city.graded(o[0] + d[0] * t, o[2] + d[2] * t)) return { t, mass: -1 };
-        }
-        return null;
-    }
-    return { t: best, mass: hit };
+    return null;
 }
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its view at `speed`
