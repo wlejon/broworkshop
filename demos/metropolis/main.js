@@ -83,7 +83,8 @@ const terrain = createTerrainStream(scene, emptyGround(SITE.half));
 const growth = createGrowthView(scene, { height: terrainHeight });
 
 let timeMode = 'day';
-let pall = null, pallT0 = 0, pallSun = 1;
+const palls = [];
+let pallSun = 1;
 let city = null;
 let buildings = null;
 let cars = null;
@@ -420,18 +421,25 @@ function updateGlass() {
     terrain.setBlast(blasts[0].age, blasts[0].r);
 }
 
-// The last impact's dust pall (lib/wreck/pall.js), on the physics' clock; by night lit from
-// below by its fires (asteroid.js: burning till 80 s, dying down over the last 20).
-// Inside it the sun is dimmed by its dust over the eye (`pallSun`, the share left on the sun
-// light; setTimeMode's preset sets the sun again, and it to 1). (Declared by timeMode.)
+// Each impact's dust pall (lib/wreck/pall.js), on the physics' clock, until it has settled out
+// (6 minutes; another strike meanwhile has its own beside it: one pall taken over by the next
+// struck, the first's dust went in a frame); by night lit from below by its fires
+// (asteroid.js: burning till 80 s, dying down over the last 20). Inside them the sun is
+// dimmed by their dust over the eye (`pallSun`, the share left on the sun light;
+// setTimeMode's preset sets the sun again, and it to 1). (Declared by timeMode.)
 function updatePall(eye) {
-    if (!pall) return;
-    const a = (wreck?.stats.physT ?? 0) - pallT0;
-    const f = 0.6 * NIGHT[timeMode] * Math.max(0, Math.min(1, (80 - a) / 20, a / 4));
-    pall.setGlow([f, 0.45 * f, 0.12 * f]);
-    pall.update(a);
-    const d = sky.sun.direction, n = Math.hypot(d[0], d[1], d[2]) || 1;
-    const s = Math.max(0.02, pall.sunThrough(eye, [-d[0] / n, -d[1] / n, -d[2] / n]));
+    if (!palls.length && pallSun === 1) return;
+    const d = sky.sun.direction, n = Math.hypot(d[0], d[1], d[2]) || 1, toSun = [-d[0] / n, -d[1] / n, -d[2] / n];
+    let s = 1;
+    for (let i = palls.length - 1; i >= 0; i--) {
+        const P = palls[i], a = (wreck?.stats.physT ?? 0) - P.t0;
+        if (a > 360) { P.pall.destroy(); palls.splice(i, 1); continue; }
+        const f = 0.6 * NIGHT[timeMode] * Math.max(0, Math.min(1, (80 - a) / 20, a / 4));
+        P.pall.setGlow([f, 0.45 * f, 0.12 * f]);
+        P.pall.update(a);
+        s *= P.pall.sunThrough(eye, toSun);
+    }
+    s = Math.max(0.02, s);
     if (Math.abs(s - pallSun) > 0.002) {
         sky.sun.intensity *= s / pallSun;
         pallSun = s;
@@ -441,7 +449,7 @@ function updatePall(eye) {
         const ex = sky.preset?.exposure ?? {};
         if (ex.mode === 'auto') scene.setExposure({ ...ex, compensation: (ex.compensation ?? 0) + 0.5 * Math.log2(s) });
     }
-    pall.setSunLeft(pallSun);
+    for (const P of palls) P.pall.setSunLeft(pallSun);
 }
 
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
@@ -467,9 +475,9 @@ function strike(at, opts = {}) {
             cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
             blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: wreck.stats.physT ?? 0, age: 0 });
             blasts.length = Math.min(blasts.length, 2);
-            pall ??= createPall(scene);
+            const pall = createPall(scene);
             pall.strike([cr.x, at[1], cr.z], cr.wrecked);
-            pallT0 = wreck.stats.physT ?? 0;
+            palls.push({ pall, t0: wreck.stats.physT ?? 0 });
         },
     });
     return at;
