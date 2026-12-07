@@ -14,7 +14,7 @@ import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
 import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
-import { MASS_FLOATS, rayMasses } from "/lib/city/buildings.js";
+import { rayMasses } from "/lib/city/buildings.js";
 import { createWreck } from "/lib/wreck/solver.js";
 import { createWreckSound } from "/lib/wreck/sound.js";
 import { createAsteroid } from "/lib/wreck/asteroid.js";
