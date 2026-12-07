@@ -339,68 +339,31 @@ function rayCity(o, d, far, { ground = false } = {}) {
     return { t: best, mass: hit };
 }
 
-// A ball of `mass` kg and `radius` m from just ahead of the eye, along its
-// view at `speed` m/s: seen flying to what it strikes (the wreck's bodies as
-// they are now, standing, fallen or broken, else the ground), and there a
-// body of the wreck's, at its speed, breaking what it strikes.
+// A ball of `mass` kg and `radius` m from just ahead of the eye, along its view at `speed`
+// m/s: a body of the wreck's from the moment it leaves, falling as it flies, breaking what
+// stands in its way before it gets there (lib/wreck/strike.bk's k_ball_hit), bouncing and
+// rolling where it comes down.
 function fireFromEye(mass, radius, speed) {
-    if (!wreck) return null;
+    if (!wreck) return;
     const st = cam.state(), f = st.fwd;
     const o = [st.pos[0] + f[0] * (radius + 2), st.pos[1] + f[1] * (radius + 2), st.pos[2] + f[2] * (radius + 2)];
-    const far = 6000, ground = rayCity(o, f, far, { ground: true });
     const node = scene.createMesh({ mesh: bro.mesh.Mesh.sphere(1, 24, 16), color: [0.05, 0.05, 0.05], roughness: 0.6, castsShadow: true, name: 'ball' });
     node.setScale(radius, radius, radius);
     node.setPosition(...o);
-    // (Where it meets the wreck is read back a frame or two on: till then it waits.)
-    const ray = wreck.ray(o, f, ground ? ground.t : far);
-    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ground: !!ground, ray, radius, mass });
-    return ground;
+    const v = f.map((x) => x * speed);
+    const id = wreck.ball({ position: o, velocity: v, mass, radius });
+    balls.push({ node, o, v, age: 0, id, gen: ballGen[id] = (ballGen[id] ?? 0) + 1 });
 }
 function updateBalls(dt) {
     for (let i = balls.length - 1; i >= 0; i--) {
         const b = balls[i];
-        // (Held where it was fired till the wreck's ray is back, a frame or two: one flying on
-        // meanwhile was inside the wall by then, and struck nothing there.)
-        if (b.ray?.ready) {
-            // (Handed to the wreck a tenth of a second short of what it strikes: time for the
-            // wreck to break that before it gets there.)
-            if (b.ray.t < b.end) { b.end = Math.max(0, b.ray.t - b.radius * 1.5 - 0.1 * b.speed); b.strikes = true; }
-            b.ray = null;
-        }
-        // (Struck: a body of the wreck's now, drawn where it is, till it is gone or its number is
-        // taken by a ball thrown since.)
-        if (b.id !== undefined) {
-            const p = wreck.ballPose(b.id);
-            if (p[3] >= 0) { b.placed = true; b.node.setPosition(p[0], p[1], p[2]); b.node.quaternion = [p[4], p[5], p[6], p[7]]; }
-            if ((b.placed && p[3] < 0) || b.gen !== ballGen[b.id]) { b.node.destroy?.(); balls.splice(i, 1); }
-            continue;
-        }
-        b.t = Math.min(b.ray ? 0 : b.end, b.t + b.speed * dt);
-        b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
-        if (b.ray || b.t < b.end) continue;
-        if (b.strikes) {
-            // (At its full speed: the wreck breaks what stands in its way before it gets there,
-            // by the energy it has, and goes on through the break with what that left it
-            // (lib/wreck/strike.bk's k_ball_hit), breaking again where it next would be stopped,
-            // till its energy is spent.)
-            const p = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
-            const v = b.speed;
-            // (Its lowest corner clear of the ground: struck low, its path went on into it.)
-            p[1] = Math.max(p[1], city.graded(p[0], p[2]) + b.radius * 1.45);
-            b.id = wreck.ball({ position: p, velocity: [b.f[0] * v, b.f[1] * v, b.f[2] * v], mass: b.mass, radius: b.radius });
-            b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
-            continue;
-        }
-        // (Come down on the ground: the wreck's from there, at its speed, to bounce, roll and
-        // strike what it comes to. Its lowest corner clear of the ground where it came down.)
-        if (b.ground && b.id === undefined) {
-            const at = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t + b.radius * 1.45, b.o[2] + b.f[2] * b.t];
-            b.id = wreck.ball({ position: at, velocity: b.f.map((v) => v * b.speed), mass: b.mass, radius: b.radius });
-            b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
-            continue;
-        }
-        b.node.destroy?.();
-        balls.splice(i, 1);
+        // (Drawn where the wreck has it, till it is gone or its number is taken by a ball thrown
+        // since; till the wreck places it, a job or two, on its way as it left, falling.)
+        const p = wreck.ballPose(b.id);
+        b.age += dt;
+        if (p[3] >= 0) { b.placed = true; b.node.setPosition(p[0], p[1], p[2]); b.node.quaternion = [p[4], p[5], p[6], p[7]]; }
+        else if (!b.placed) b.node.setPosition(b.o[0] + b.v[0] * b.age, b.o[1] + b.v[1] * b.age - 4.9 * b.age * b.age, b.o[2] + b.v[2] * b.age);
+        if ((b.placed && p[3] < 0) || b.gen !== ballGen[b.id]) { b.node.destroy?.(); balls.splice(i, 1); }
     }
 }
 

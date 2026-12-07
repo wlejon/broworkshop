@@ -37,54 +37,6 @@ fn k_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_sto
     shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, vec3<f32>(dx, dy, dz)), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
                reach, select(dent, shape::M_DENT, shape::M_STRIKE), select(dent, 0.0, speed));
 }
-fn nz(v: f32) -> f32 { return select(abs(v) > 1.0e-9, v, 1.0e-9); }
-// A ray from o along unit d against every body as a snapshot S (k_snap's) has it (a mass by its
-// box, a piece by its faces): the nearest's distance to RAY[0], in cm, when less than it
-// already holds.
-@kernel @grid(1)
-fn k_ray(g: grid<1>, S: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_store<f32, 1>, PN: read_store<i32, 1>,
-         RAY: rw_store<i32, 1>, n: i32, m: i32, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) {
-    let b = g.x();
-    if (b >= n) { return; }
-    let o = 8 * b;
-    if (S[o + 3] < 0.0) { return; }
-    let x = vec3<f32>(S[o], S[o + 1], S[o + 2]);
-    let at = vec3<f32>(ox, oy, oz);
-    let d = vec3<f32>(dx, dy, dz);
-    let e = vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]);
-    // (Not near the ray: passed by.)
-    let rel = x - at;
-    let along = dot(rel, d);
-    let rad2 = dot(e, e);
-    if ((along < 0.0 && along * along > rad2) || dot(rel, rel) - along * along > rad2) { return; }
-    let q = vec4<f32>(S[o + 4], S[o + 5], S[o + 6], S[o + 7]);
-    let l = shape::qinv_rot(q, -rel);
-    let ld = shape::qinv_rot(q, d);
-    let inv = vec3<f32>(1.0 / nz(ld.x), 1.0 / nz(ld.y), 1.0 / nz(ld.z));
-    let ta = (-e - l) * inv;
-    let tb = (e - l) * inv;
-    var t0 = max(max(min(ta.x, tb.x), min(ta.y, tb.y)), max(min(ta.z, tb.z), 0.0));
-    var t1 = min(min(max(ta.x, tb.x), max(ta.y, tb.y)), max(ta.z, tb.z));
-    if (t0 > t1) { return; }
-    if (b >= m) {
-        // (A piece by its own faces, within its bounds: its box can stand well clear of what
-        // is in it, and a shot stopped there broke nothing.)
-        let nf = shape::b_nf(PN, m, b);
-        for (var f = 0; f < nf; f += 1) {
-            let pl = shape::b_plane(PP, E, m, b, f);
-            let dn = dot(pl.xyz, ld);
-            let h = pl.w - dot(pl.xyz, l);
-            if (abs(dn) < 1.0e-9) {
-                if (h < 0.0) { return; }
-                continue;
-            }
-            let t = h / dn;
-            if (dn < 0.0) { t0 = max(t0, t); } else { t1 = min(t1, t); }
-        }
-        if (t0 > t1) { return; }
-    }
-    RAY.atomic_min(0, i32(t0 * 100.0));
-}
 // A moving body that took a blow over `brk` m of correction in a step (`h` s), big enough to
 // break, broken where it was struck (the blows' point, weighted), as far in as the blow's energy
 // pays for.
