@@ -22,6 +22,7 @@ struct Params {
     hoz: f32,
     hc: f32,
     hn: f32,
+    thin: f32,    // what of a puff is too thin to draw: its alpha less this, over what is left
 }
 
 @binding(4, 0) var params: uniform<Params>;
@@ -110,7 +111,12 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let seed = v.v0.z;
     let n = vnoise(uv * 1.6 + vec2<f32>(seed * 31.0, seed * 17.0)) * 0.65 + vnoise(uv * 4.0 + vec2<f32>(seed * 7.0, 3.0)) * 0.35;
     let edge = 1.0 - smoothstep(0.0, 0.8, sqrt(r2) + 0.7 * (n - 0.5));
-    s.alpha = clamp(v.v0.w * edge * (0.6 + 0.8 * n), 0.0, 1.0);
+    // (Less what is too thin to see, faded to it, not cut: each fragment drawn is kept and lit as a
+    // layer of the pixel's (the scene's blended surfaces' lists), and a puff's thin edges and its
+    // thinned last seconds were most of them, the frame's 1.2-2 ms of a shot's dust before a
+    // street of towers, its faint veil hardly seen.)
+    let a = clamp(v.v0.w * edge * (0.6 + 0.8 * n), 0.0, 1.0);
+    s.alpha = max(a - params.thin, 0.0) / (1.0 - params.thin);
     // (A ball of it: its normal out of the quad where the ball would bulge.)
     let z = sqrt(max(1.0 - r2, 0.0));
     s.normal = normalize(0.6 * (v.v1.xyz * uv.x + v.v2.xyz * uv.y) + v.v3.xyz * (z + 0.6));
