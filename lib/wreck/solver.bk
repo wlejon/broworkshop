@@ -361,14 +361,10 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
     let olo = max(ca - ra, -eb) - vec3<f32>(spec);
     let ohi = min(ca + ra, eb) + vec3<f32>(spec);
     if (olo.x > ohi.x || olo.y > ohi.y || olo.z > ohi.z) { return; }
-    // (B's edges near A, in B's frame: each face's edges taken once, from its lower corner.)
-    var bpx: array<f32, 32>;
-    var bpy: array<f32, 32>;
-    var bpz: array<f32, 32>;
-    var bux: array<f32, 32>;
-    var buy: array<f32, 32>;
-    var buz: array<f32, 32>;
-    var bh: array<f32, 32>;
+    // (B's edges near A, in B's frame: each face's edges taken once, from its lower corner, kept
+    // as their two corners' numbers and read again from PV where they are crossed. Kept whole,
+    // seven arrays of 32 floats a thread, they were the most of the narrow phase's time.)
+    var be: array<i32, 32>;
     var nbe = 0;
     let nfb = shape::b_nf(PN, m, b);
     for (var f = 0; f < nfb; f += 1) {
@@ -384,10 +380,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
             if (hl < 1.0e-4) { continue; }
             let pc = 0.5 * (p0 + p1);
             if (shape::b_sd(PP, PN, E, m, a, qinv_rot(qa, pc - ca)).w > hl + spec) { continue; }
-            let u = (p1 - p0) / (2.0 * hl);
-            bpx[nbe] = pc.x; bpy[nbe] = pc.y; bpz[nbe] = pc.z;
-            bux[nbe] = u.x; buy[nbe] = u.y; buz[nbe] = u.z;
-            bh[nbe] = hl;
+            be[nbe] = i0 | (i1 << 8);
             nbe += 1;
         }
     }
@@ -408,9 +401,11 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
             let ua = qrot(qa, (l1a - l0a) / (2.0 * ha));
             if (shape::b_sd(PP, PN, E, m, b, pa).w > ha + spec) { continue; }
             for (var k = 0; k < nbe; k += 1) {
-                let pb = vec3<f32>(bpx[k], bpy[k], bpz[k]);
-                let ub = vec3<f32>(bux[k], buy[k], buz[k]);
-                let hb = bh[k];
+                let p0 = shape::b_v(PV, E, m, b, be[k] & 255);
+                let p1 = shape::b_v(PV, E, m, b, be[k] >> 8);
+                let hb = 0.5 * length(p1 - p0);
+                let pb = 0.5 * (p0 + p1);
+                let ub = (p1 - p0) / (2.0 * hb);
                 let l0 = cross(ua, ub);
                 let ll = length(l0);
                 if (ll < 0.05) { continue; }
