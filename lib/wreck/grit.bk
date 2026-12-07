@@ -353,16 +353,25 @@ fn k_grit_remap(g: grid<1>, GR: rw_store<f32, 1>, MAP: read_store<i32, 1>, ngr: 
 }
 
 // Each grain's sphere for the frames' cull (GSP, 4 floats a grain), after a job's grit is
-// written: at rest, about it (the chip's corners are 1.04 its size out); in flight, unbounded
-// (its arc is drawn at the frame's time, wherever that has it); none, below everything.
+// written: at rest, about it (the chip's corners are 1.04 its size out); in flight, about its arc
+// at the job's time `t`, out to where the arc goes `w` s either side of it (the frames draw it at
+// their own time, a few steps behind the newest job's and up to the next's); none, below
+// everything. (Unbounded in flight, a meteor's flying grit was drawn whole into every view, each
+// of the sun's cascades too: with a million grains half of them flying, 7-10 ms a job.)
 @kernel @grid(1)
-fn k_grit_spheres(g: grid<1>, GR: read_store<f32, 1>, GSP: write_store<f32, 1>, ngr: i32) {
+fn k_grit_spheres(g: grid<1>, GR: read_store<f32, 1>, GSP: write_store<f32, 1>, ngr: i32, t: f32, w: f32) {
     let i = g.x();
     if (i >= ngr) { return; }
     let row = GRS * i;
     let size = GR[row + 7];
     var s = vec4<f32>(GR[row], GR[row + 1], GR[row + 2], 1.1 * size);
     if (size <= 0.0) { s = vec4<f32>(0.0, -1.0e5, 0.0, 0.0); }
-    else if (GR[row + 9] != 0.0) { s.w = 1.0e4; }
+    else if (GR[row + 9] != 0.0) {
+        let tau = max(t - GR[row + 3], 0.0);
+        let v0 = vec3<f32>(GR[row + 4], GR[row + 5], GR[row + 6]);
+        let p = s.xyz + v0 * tau + vec3<f32>(0.0, 0.5 * G * tau * tau, 0.0);
+        let v = v0 + vec3<f32>(0.0, G * tau, 0.0);
+        s = vec4<f32>(p, length(v) * w + 0.5 * abs(G) * w * w + 1.1 * size);
+    }
     GSP[4 * i] = s.x; GSP[4 * i + 1] = s.y; GSP[4 * i + 2] = s.z; GSP[4 * i + 3] = s.w;
 }
