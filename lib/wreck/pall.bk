@@ -17,7 +17,12 @@ struct Params {
     // the eye (pall.js sunThrough), which the scene's sun and sky light carry, its own dimming
     // here the dust's above each point.
     glow: vec4<f32>,
+    // The skirt the blast tears up off the ground (density()): how far its front has run (m, the
+    // march's reach), its extinction where thickest (1/m).
+    kick: vec4<f32>,
 }
+
+const BLAST_V: f32 = 500.0;   // m/s the blast's front runs at (facade.bk's blown_at)
 
 @binding(4, 0) var params: uniform<Params>;
 
@@ -53,11 +58,23 @@ fn density(p: vec3<f32>) -> f32 {
     let dx = p.x - c.x;
     let dz = p.z - c.z;
     let d = sqrt(dx * dx + dz * dz);
-    if (d > front) { return 0.0; }
+    if (d > max(front, params.kick.x)) { return 0.0; }
     // Billows: rolling out with the front, two scales (a street's, a district's).
     let out = vec2<f32>(dx, dz) / max(d, 1.0);
     let q = p - vec3<f32>(out.x, 0.25, out.y) * (params.shape.w * 3.0);
     let n = 0.6 * vn3(q * (1.0 / 260.0)) + 0.4 * vn3(q * (1.0 / 70.0) + vec3<f32>(5.2, 1.3, 7.7));
+    // The skirt: what the blast's wind tore up off the ground as its front ran over it, a sheet
+    // a few metres deep rising behind it, settling out over seconds; thick out to twice the
+    // wrecked reach, none past five. (The front ran down a street 2 km off and nothing stirred
+    // on it till the pall came, 20 s on.)
+    let since = params.shape.w - d / BLAST_V;
+    var skirt = 0.0;
+    if (since > 0.0 && d < 5.0 * c.w) {
+        let deep = 6.0 + 5.0 * since;
+        skirt = params.kick.y * (1.0 - smoothstep(2.0 * c.w, 5.0 * c.w, d)) * exp(-since / 7.0) * (1.0 - exp(-since * 5.0))
+              * exp(-max(h, 0.0) / deep) * (0.3 + 1.4 * n) / max(params.shape.z, 1.0e-6);
+    }
+    if (d > front) { return skirt; }
     // Its edges (the front, the top) lumpy by the billows; denser in the low and the near.
     let edge = 1.0 - smoothstep(0.75, 1.0, d / front + 0.3 * (n - 0.5));
     // (Its top heaped and hollowed a kilometre at a time: one height all over, seen from above,
@@ -65,7 +82,7 @@ fn density(p: vec3<f32>) -> f32 {
     let heap = 0.6 + 0.8 * vn3(vec3<f32>(p.x, 0.0, p.z) * (1.0 / 900.0) + vec3<f32>(3.1, 0.0, 6.7));
     let roof = 1.0 - smoothstep(0.35, 1.0, max(h, 0.0) / (top * heap) + 0.5 * (n - 0.5));
     let core = 1.4 - 0.7 * d / front;
-    return edge * roof * core * (0.25 + 1.5 * n * n);
+    return edge * roof * core * (0.25 + 1.5 * n * n) + skirt;
 }
 
 fn hg(c: f32, g: f32) -> f32 {
@@ -88,7 +105,8 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     let dd = dir.xz;
     let qa = dot(dd, dd);
     let qb = dot(o, dd);
-    let qc = dot(o, o) - front * front;
+    let reach = max(front, params.kick.x);
+    let qc = dot(o, o) - reach * reach;
     var t0 = 0.0;
     var t1 = min(ray.scene_dist, 30000.0);
     if (qa > 1e-8) {
