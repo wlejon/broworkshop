@@ -21,6 +21,7 @@ import shape;
 
 const GRAV: f32 = 9.81;
 const AIR_K: f32 = 0.63;      // half the air's density (1.2 kg/m^3) times a box's drag coefficient (1.05): drag over A v^2
+const SOLID_A: f32 = 0.22;   // the area its concrete presents over its box's: (250 / 2 400 kg/m^3)^(2/3)
 const MU: f32 = 0.6;
 const PUSH: f32 = 0.5;      // m/s at which what is already into something is pushed out
 const PUSH_K: f32 = 3.0;    // m/s more a metre it is in (to a metre; to PUSH_D between two touching little else)
@@ -884,13 +885,15 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
         w *= k;
     }
     // (The air: drag, half rho Cd A v^2, A its box seen along its way (a slab flat-on to its
-    // fall takes its face, edge-on its edge), over its mass. A building's pieces are light for
-    // their size (250 kg a cubic metre over the box): a storey's slab falling flat from a tower
-    // goes no faster than about 40 m/s, a solid lump 150. Taken implicitly, so a big step
-    // cannot turn it back.)
+    // fall takes its face, edge-on its edge), over its mass. A building's mass over its box is
+    // 250 kg a cubic metre, most of the box air the broken piece lets through, so the drag is
+    // its concrete's: the face it would show packed solid, SOLID_A of its box's. A slab of a
+    // storey falling flat comes to about 80 m/s, as a floor's concrete does, a lump to hundreds.
+    // (Over the whole box, a thin piece of a tower's face fell from 200 m at a third of g at
+    // 37 m/s, as if through water.) Taken implicitly, so a big step cannot turn it back.)
     let vl = qinv_rot(q, v);
     let ex = E[8 * i]; let ey = E[8 * i + 1]; let ez = E[8 * i + 2];
-    let area = 4.0 * (abs(vl.x) * ey * ez + abs(vl.y) * ex * ez + abs(vl.z) * ex * ey) / max(length(vl), 1.0e-6);
+    let area = SOLID_A * 4.0 * (abs(vl.x) * ey * ez + abs(vl.y) * ex * ez + abs(vl.z) * ex * ey) / max(length(vl), 1.0e-6);
     v = v / (1.0 + AIR_K * area * X[o + 11] * length(v) * h);
     // (Touching, no faster than VTOUCH or than it went before its contacts: they hold it, they
     // do not brake it. Held to VTOUCH outright, a blast's chunks thrown at up to 120 m/s, each
