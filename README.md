@@ -14,8 +14,8 @@ With a sibling `bro` checkout built beside this repo (`../bro`, built per bro's 
 ../bro/build/Release/bro.exe games/snake     # launch a single app
 
 # Linux / macOS
-../bro/build/bro .
-../bro/build/bro games/snake
+../bro/build-release/bro .
+../bro/build-release/bro games/snake
 ```
 
 ## Validating
@@ -26,7 +26,7 @@ scripts/validate.sh --ml demos/stt-lab
 scripts/validate.sh --help
 ```
 
-Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regressions stand out from pre-existing failures. See [CLAUDE.md](CLAUDE.md) for runner flags, app tags, and platform baselines.
+Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regressions stand out from pre-existing failures. See [AGENTS.md](AGENTS.md) for runner flags, app tags, and platform baselines.
 
 ## Foundations
 
@@ -60,14 +60,11 @@ Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regre
 | `launcher/` | App grid (`apps.json` lists every app) |
 | `scripts/` | Validation runner (`validate.sh`) |
 | `tests/` | Validation baselines and app tags |
-| `docs/` | Promotion candidates and formal verification reports |
 
 ## Documentation
 
-- [CLAUDE.md](CLAUDE.md) — Architecture, permissions, testing conventions, and developer workflow.
+- [AGENTS.md](AGENTS.md) — Architecture, permissions, testing conventions, and developer workflow.
 - [lib/README.md](lib/README.md) — Shared libraries index (`lib/kit/`, `lib/arcade/`, domain modules).
-- [docs/promotion-candidates.md](docs/promotion-candidates.md) — Workshop code slated for promotion into `bro`.
-- [docs/formal_discovery_report.md](docs/formal_discovery_report.md) — Bronze static prover audit report across the ecosystem.
 
 ## License
 

@@ -1,11 +1,8 @@
 // Reflection-probe intensity must reach the probe: the HUD's Intensity slider
 // is the whole point of that control.
 //
-// Isolated on purpose: this is an ENGINE check and it currently FAILS. The
-// SceneNode `intensity` accessor only handles LightNodes (the getter returns
-// 1.0 and the setter drops the value for a ReflectionProbeNode), so neither
-// `probe.intensity = x` nor createReflectionProbe({ intensity }) does
-// anything. See ENGINE-ISSUES.md. The other render-lab tests pass without it.
+// Isolated on purpose: verifies that `probe.intensity = x` and
+// `createReflectionProbe({ intensity })` propagate to ReflectionProbeNode.
 
 import { near, test, done } from "/lib/kit/test.js";
 import { scene, state, applyPost } from "/app/lab.js";

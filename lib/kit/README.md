@@ -29,9 +29,14 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `evidence.js` | an engine's answer beside what the page checked itself (solver-lab, superopt-lab): `verdict` (`.k-verdict`), `checks` (`.k-checks` ✓/✗/• list, `set` returns the pass tally), `legend`, `presetPicker` (chips), `kitColors()` (the tokens for canvas drawing), `alpha(hex, a)` |
 | `params.js` | controls bound to values / objects (`bindControl`, `params`, `logMap`) |
 | `prefs.js` | `prefStore(key, defaults)`: one localStorage JSON record with `set` / `snapshot` / `restore` |
-| `weights.js` | model weight resolution (BRO_WEIGHTS, sibling repos, model cache); no DOM, works in workers |
+| `weights.js` | model weight resolution (`BRO_WEIGHTS`, sibling repos, model cache) alongside `bro.models`; no DOM, works in workers |
 | `worker-rpc.js` | request/response over a module worker: `workerClient(url)` (page) + `serveWorker(handlers)` / `emit` (worker) |
 | `test.js` | headless test helpers (assert, wait, click, type, screenshot, weights skip) |
+| `look.js` | headless look capture, image diffing, crop sheets, and in-process A/B GPU timing harness (`captureViews`, `compareLookSets`, `abMeasure`) |
+| `motion.js` | headless frame-pair optical-flow motion oracle (`MotionRun`) for analysing rendered motion |
+| `motion-sheet.js` | motion oracle sheet rendering, overview maps, timelines, and slit-scan pages |
+| `rollback.js` | deterministic rollback netcode helper wrapping `bro.net.createRollbackSession` with 64-bit FNV-1a state hashing |
+| `sway.js` | ground-truth vegetation wind/sway evaluator matching `bro.scene`'s GPU wind field and foliage pose |
 
 **3D, physics, animation**
 
@@ -191,8 +196,7 @@ Returns `{ status }`.
   `fmt`, `hint`, `log: true` (log slider over min..max) and `reset`
   (right-click value). Returns `{ set(key, v, silent), refresh(), rows }`.
 
-**weights.js** — never hardcode `D:/projects`. Candidates are paths relative
-to the weights root (the directory holding the `bro*` sibling repos):
+**weights.js** (alongside `bro.models`) — never hardcode absolute checkout paths. Use `bro.models` for managed model downloads and cache lookup, or resolve local weights with candidates relative to the weights root (the directory holding the `bro*` sibling repos):
 
 ```js
 const dir = findWeights(['brolm/weights/Qwen3.5-0.8B'], { probe: 'config.json' });

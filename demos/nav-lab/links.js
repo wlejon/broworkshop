@@ -137,7 +137,7 @@ export function clearLinkWalkers() {
  * Put the walkers back at the yard foot with fresh counters. Respawned, not
  * teleported: the binding keeps the last route height and plans the next
  * navigateTo from it, so a walker moved with setPosition from the island pad
- * would plan from y = 3 while standing on the ground (ENGINE-ISSUES.md).
+ * would plan from y = 3 while standing on the ground.
  */
 export function resetLinkWalkers() {
     clearLinkWalkers();

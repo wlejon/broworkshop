@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate (Ubuntu 24.04 + bro nightly)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Vulkan software driver and runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            unzip libvulkan1 mesa-vulkan-drivers \
+            libgl1 libegl1 libx11-6 libxext6 libxrandr2 libxcursor1 \
+            libxi6 libxfixes3 libxss1 libxtst6 libwayland-client0 libxkbcommon0 \
+            libasound2t64 libpulse0 libpipewire-0.3-0 libopus0 libudev1 \
+            libfreetype6 libfontconfig1 libpng16-16t64 libjpeg-turbo8 libwebp7 \
+            libdrm2 libgbm1
+
+      - name: Download bro Linux nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bro-nightly"
+          gh release download nightly -R wlejon/bro -p "bro-linux-x64.zip" -D "$RUNNER_TEMP/bro-nightly"
+          unzip -q "$RUNNER_TEMP/bro-nightly/bro-linux-x64.zip" -d "$RUNNER_TEMP/bro-nightly"
+          BRO_DIR="$(ls -d "$RUNNER_TEMP"/bro-nightly/bro-*/ | head -1)"
+          echo "BRO_HEADLESS=${BRO_DIR}bro-headless" >> "$GITHUB_ENV"
+          echo "BRONZE=${BRO_DIR}bronze" >> "$GITHUB_ENV"
+          ls -la "$BRO_DIR"
+
+      - name: Static check (bronze check, no regressions)
+        run: |
+          bash scripts/validate.sh --check --regressions -q
+
+      - name: Smoke and core tests (Lavapipe)
+        run: |
+          bash scripts/validate.sh --smoke --tests --quick \
+            launcher games/snake demos/dom-lab templates/kit-app

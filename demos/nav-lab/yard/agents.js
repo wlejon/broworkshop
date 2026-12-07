@@ -17,7 +17,7 @@
 //
 // Why not node.navigateTo? A link ends in a teleport to another storey, and
 // the binding plans its next route from the height of the route it last
-// walked, not from where the agent now stands (see ENGINE-ISSUES.md).
+// walked, not from where the agent now stands.
 
 import { capsule, startRoute, followRoute, linkPoint } from "/lib/kit/nav3d.js";
 import { SHAFT, floorOf } from "/app/yard/level.js";

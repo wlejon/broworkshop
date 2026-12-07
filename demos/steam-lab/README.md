@@ -15,12 +15,13 @@ macOS, Linux).
 ## Run
 
 ```bash
-# windowed
-./build/Release/bro.exe ../broworkshop/demos/steam-lab
+# windowed (from ../bro)
+./build-release/bro ../broworkshop/demos/steam-lab        # Linux / macOS
+./build/Release/bro.exe ../broworkshop/demos/steam-lab    # Windows
 
 # headless tests, from broworkshop: tests/test_smoke.js (binding surface +
 # inert paths; live checks if Steam is up) and tests/test_ui.js (the lab's UI)
-scripts/validate.sh demos/steam-lab
+bash scripts/validate.sh demos/steam-lab
 ```
 
 ## Dev setup (to get `available === true`)
