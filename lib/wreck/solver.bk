@@ -571,7 +571,15 @@ fn k_support(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, R: read_sto
             // (Under rubble, what reaches lower than its foot: a slab tipped in a pile holds what
             // lies on its low end, its middle higher. Under a standing piece, what is wholly under
             // its foot: its fellows beside it, lower by a little, held one another up.)
-            if (xj.y - bj >= foot || (standing && xj.y + bj > foot + UNDER)) { continue; }
+            // (A building's mass under it, though, its middle over the mass's plan, holds it however
+            // far it reaches up into it: the city builds a crown a few metres into the shaft it
+            // stands on, and a crown struck lost its shaft (its pieces held to nothing) and came
+            // down whole from a two-metre hole.)
+            if (xj.y - bj >= foot) { continue; }
+            if (standing && xj.y + bj > foot + UNDER) {
+                let lj = qinv_rot(qj, x - xj);
+                if (j >= m || abs(lj.x) > ej.x || abs(lj.z) > ej.z) { continue; }
+            }
             if (!obbs_apart(xj - x, q, e, qj, ej, UNDER)) { return; }
         }
     }
