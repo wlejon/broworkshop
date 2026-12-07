@@ -99,7 +99,6 @@ const fading = [];
 const balls = [];
 // (How many balls each of the wreck's ball numbers has been: a ball whose number a later one took is dropped.)
 const ballGen = [];
-const BALL_HAND = 0.1;
 
 const statusEl = document.getElementById('status');
 const loadStageEl = document.getElementById('loadStage');
@@ -342,9 +341,8 @@ function rayCity(o, d, far, { ground = false } = {}) {
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its
 // view at `speed` m/s: seen flying to what it strikes (the wreck's bodies as
-// they are now, standing, fallen or broken, else the ground), and there the
-// wreck's shot (its reach and the speed it throws chunks at from the ball's
-// energy and the chunks' weight).
+// they are now, standing, fallen or broken, else the ground), and there a
+// body of the wreck's, at its speed, breaking what it strikes.
 function fireFromEye(mass, radius, speed) {
     if (!wreck) return null;
     const st = cam.state(), f = st.fwd;
@@ -353,12 +351,9 @@ function fireFromEye(mass, radius, speed) {
     const node = scene.createMesh({ mesh: bro.mesh.Mesh.sphere(1, 24, 16), color: [0.05, 0.05, 0.05], roughness: 0.6, castsShadow: true, name: 'ball' });
     node.setScale(radius, radius, radius);
     node.setPosition(...o);
-    const energy = 0.5 * mass * speed * speed;
     // (Where it meets the wreck is read back a frame or two on: till then it waits.)
     const ray = wreck.ray(o, f, ground ? ground.t : far);
-    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ground: !!ground, ray, radius, mass,
-                 // (As far in as its energy pays for: lib/wreck/shape.bk's reach_of, half of it spent.)
-                 reach: Math.min(20, Math.cbrt(0.5 * energy / 2.7e6)), throwAt: Math.max(8, speed * mass / (mass + 2e5)) });
+    balls.push({ node, o, f, speed, t: 0, end: ground ? ground.t : 3 * speed, strikes: false, ground: !!ground, ray, radius, mass });
     return ground;
 }
 function updateBalls(dt) {
@@ -380,26 +375,19 @@ function updateBalls(dt) {
         }
         b.t = Math.min(b.ray ? 0 : b.end, b.t + b.speed * dt);
         b.node.setPosition(b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t);
-        if (b.hand !== undefined) {
-            if ((b.hand -= dt) > 0) continue;
-            const v = b.speed, p = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
+        if (b.ray || b.t < b.end) continue;
+        if (b.strikes) {
+            // (Handed to the wreck just short of what it strikes, at its full speed: the wreck
+            // breaks what it strikes by the energy the ball loses there, and carries it on through
+            // the break with what the break left it (lib/wreck/strike.bk's k_ball_hit), breaking
+            // again where it stops next, till its energy is spent.)
+            const t = Math.max(0, b.t - b.radius);
+            const p = [b.o[0] + b.f[0] * t, b.o[1] + b.f[1] * t, b.o[2] + b.f[2] * t];
+            const v = b.speed;
             // (Its lowest corner clear of the ground: struck low, its path went on into it.)
             p[1] = Math.max(p[1], city.graded(p[0], p[2]) + b.radius * 1.45);
             b.id = wreck.ball({ position: p, velocity: [b.f[0] * v, b.f[1] * v, b.f[2] * v], mass: b.mass, radius: b.radius });
             b.gen = ballGen[b.id] = (ballGen[b.id] ?? 0) + 1;
-            continue;
-        }
-        if (b.ray || b.t < b.end) continue;
-        if (b.strikes) {
-            const at = [b.o[0] + b.f[0] * b.t, b.o[1] + b.f[1] * b.t, b.o[2] + b.f[2] * b.t];
-            wreck.shot({ position: at, dir: b.f, reach: b.reach, speed: b.throwAt });
-            // (It goes on, through the break it made, at what of its speed the blow left it:
-            // what it struck thrown at throwAt took the rest.)
-            // (On its own path for BALL_HAND s first, into the break: what it broke is made a job
-            // or two on, and a body handed over at once met the building whole there and stopped.)
-            const v = Math.max(0, b.speed - b.throwAt) * 0.7;
-            // (No further than the break goes.)
-            b.o = at; b.t = 0; b.speed = v; b.end = b.reach; b.strikes = false; b.hand = BALL_HAND;
             continue;
         }
         // (Come down on the ground: the wreck's from there, at its speed, to bounce, roll and

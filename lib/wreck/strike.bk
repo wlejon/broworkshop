@@ -235,6 +235,7 @@ fn k_ball(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32,
     FRQ[cb] = 1;
     for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * c + j] = -1; }
     BA[8 * id] = 0.0; BA[8 * id + 1] = vx; BA[8 * id + 2] = vy; BA[8 * id + 3] = vz;
+    BA[8 * id + 4] = 0.0; BA[8 * id + 5] = 0.0; BA[8 * id + 6] = 0.0; BA[8 * id + 7] = -1.0;
 }
 // The ball whose number (`id`) a new one takes, gone: its thrower draws only the newest by a number.
 @kernel @grid(1)
@@ -245,46 +246,89 @@ fn k_ball_drop(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, PF: read_
     if (i32(-E[8 * (m + c) + 7] - 10.0 + 0.5) == id) { X[16 * (m + c) + 3] = -1.0; }
 }
 // What a ball strikes is broken, not the ball: each step, the energy each lost (BA: 8 floats a
-// ball by its number, the loss of its last few steps, leaking BALL_LEAK a step, and its velocity
-// a step ago), once it pays for a dent (shape.bk's RDENT), is a shot (k_shot's) into BH, 8 floats
-// a ball: at its front the way it was going, as far in as that pays for, thrown on at its speed;
-// k_ball_shot asks each body within it. (By what it lost, not its blows: stopped against a wall
+// ball by its number, the loss of its last few steps, leaking BALL_LEAK a step, its velocity a
+// step ago, the velocity it goes on with once what it struck is broken, and that body), once it
+// pays for a dent (shape.bk's RDENT), is a shot (k_shot's) into BH, 8 floats a ball: at its front
+// the way it was going, as far in as BALL_USE of its energy along the way it was stopped pays for,
+// thrown on at its speed; k_ball_shot asks each body within it. (By what it lost, not its blows: stopped against a wall
 // beside the pieces it pushes, its blows were a twentieth of its stop, the rest shared with them
 // or taken as pushed out. k_blow breaks only the one that took a blow, never a ball.)
 const BALL_LEAK: f32 = 0.6;
+const BALL_USE: f32 = 0.5;
 @kernel @grid(1)
-fn k_ball_hit(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
+fn k_ball_hit(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
               BH: rw_store<f32, 1>, BA: rw_store<f32, 1>, m: i32, nb: i32) {
     let c = g.x();
     if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
     let b = m + c;
     let o = 16 * b;
-    if (X[o + 3] < 0.5) { return; }
+    // (Asleep too: stopped dead against what it struck, it sleeps before the break is placed.)
+    if (X[o + 3] < 0.0) { return; }
     let id = i32(-E[8 * b + 7] - 10.0 + 0.5);
     if (id < 0 || id >= nb) { return; }
-    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    var v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    // (What it struck broken and gone (k_spawn has placed its pieces), or knocked loose (too small
+    // to break, k_ev_check): the speed the break left it given back, on into the hole. Stopped against it in a step, before the break was cut and
+    // placed, a 400 t shot at 90 m/s lay in a pit at the face with nothing left to go on with.
+    // Going faster than that already, or what it struck never broken, it is let go.)
+    let sb = i32(BA[8 * id + 7] + 0.5);
+    if (BA[8 * id + 7] >= 0.0) {
+        let carry = vec3<f32>(BA[8 * id + 4], BA[8 * id + 5], BA[8 * id + 6]);
+        if (dot(v, v) >= dot(carry, carry)) {
+            BA[8 * id + 7] = -1.0;
+        } else if (X[16 * sb + 3] != 0.0) {
+            v = carry;
+            X[o + 3] = 1.0;
+            X[o + 8] = v.x; X[o + 9] = v.y; X[o + 10] = v.z;
+            BA[8 * id + 7] = -1.0;
+        }
+    }
     let vp = vec3<f32>(BA[8 * id + 1], BA[8 * id + 2], BA[8 * id + 3]);
     BA[8 * id + 1] = v.x; BA[8 * id + 2] = v.y; BA[8 * id + 3] = v.z;
     let mass = 1.0 / max(X[o + 11], 1.0e-9);
     let lost = BA[8 * id] * BALL_LEAK + max(0.5 * mass * (dot(vp, vp) - dot(v, v)), 0.0);
     BA[8 * id] = lost;
-    let reach = min(shape::reach_of(lost), 12.0);
+    if (shape::reach_of(lost) < shape::RDENT) { return; }
+    // (Struck: what it can give what stopped it is its energy along the way it was stopped (this
+    // step's change of velocity: head on, all of it; glancing, less), not what it has lost so far.
+    // Slowed a little each step against a building, it was asked to break at its first few MJ, a
+    // dent's worth, and the 1.6 GJ of a 400 t shot at 90 m/s went into stopping against it.)
+    let dv = vp - v;
+    let n = dv / max(length(dv), 1.0e-6);
+    let vn = max(dot(vp, n), 0.0);
+    let hit = max(lost, 0.5 * mass * vn * vn);
+    // (The break takes BALL_USE of it; the rest it keeps, its speed along the way it was stopped
+    // cut to what is left, to go on with once the break is made, and break again where it stops
+    // next: a heavy shot tunnels, as far as its energy goes.)
+    let reach = min(shape::reach_of(BALL_USE * hit), 12.0);
     let sp = length(vp);
     if (reach < shape::RDENT || sp < 1.0) { return; }
     BA[8 * id] = 0.0;
     let dir = vp / sp;
-    let pt = vec3<f32>(X[o], X[o + 1], X[o + 2]) + dir * (E[8 * b] * 0.70710678);
+    let carry = vp - n * vn * (1.0 - sqrt(1.0 - BALL_USE));
+    // (A carry waiting on its body's break kept against a weaker blow meanwhile: pressed on the
+    // face still whole, the ball's next steps lost a little more, and their shot took the 22 m/s
+    // a 400 t one had to go on with down to 8.)
+    let old = vec3<f32>(BA[8 * id + 4], BA[8 * id + 5], BA[8 * id + 6]);
+    if (BA[8 * id + 7] < 0.0 || dot(carry, carry) > dot(old, old)) {
+        BA[8 * id + 4] = carry.x; BA[8 * id + 5] = carry.y; BA[8 * id + 6] = carry.z;
+        // (Its body still to be found, by k_ball_shot.)
+        BA[8 * id + 7] = -2.0;
+    }
+    // (At its front: its solid's corner along the way it went, 1.41 r out. At r, a ball stopped
+    // against a face struck a point a metre short of it.)
+    let pt = vec3<f32>(X[o], X[o + 1], X[o + 2]) + dir * E[8 * b];
     BH[8 * id] = pt.x; BH[8 * id + 1] = pt.y; BH[8 * id + 2] = pt.z; BH[8 * id + 3] = reach;
     BH[8 * id + 4] = dir.x; BH[8 * id + 5] = dir.y; BH[8 * id + 6] = dir.z; BH[8 * id + 7] = sp;
 }
 @kernel @grid(1)
 fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_store<f32, 1>, PN: read_store<i32, 1>,
-               FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, BH: read_store<f32, 1>, n: i32, m: i32,
-               cap: i32, nb: i32) {
+               FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, BH: read_store<f32, 1>, BA: rw_store<f32, 1>,
+               n: i32, m: i32, cap: i32, nb: i32) {
     let b = g.x();
     if (b >= n) { return; }
     let o = 16 * b;
-    if (X[o + 3] < 0.0) { return; }
+    if (X[o + 3] < 0.0 || E[8 * b + 7] < -5.0) { return; }
     let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
     for (var k = 0; k < nb; k += 1) {
         let speed = BH[8 * k + 7];
@@ -298,6 +342,8 @@ fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: rea
         if (sd.w > reach) { continue; }
         let onto = l - sd.xyz * max(sd.w, 0.0);
         let d = vec3<f32>(BH[8 * k + 4], BH[8 * k + 5], BH[8 * k + 6]);
+        // (The body it struck, what it goes on through once broken (k_ball_hit): one at its front.)
+        if (sd.w <= 1.0 && BA[8 * k + 7] < -1.5) { BA[8 * k + 7] = f32(b); }
         shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, d), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
                    reach, select(reach < shape::RBREAK, shape::M_DENT, shape::M_STRIKE), select(reach < shape::RBREAK, 0.0, speed));
         return;
