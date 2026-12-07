@@ -408,13 +408,13 @@ function updateBalls(dt) {
     }
 }
 
-// The last two impacts, for the windows their air blasts break and the power they take
-// (facade.bk's blown_at): their fronts' age is sent to the buildings, the wreck's pieces and the
-// ground's lamps each frame until past the farthest pane they break (six times the wrecked
-// reach, at 500 m/s), then left.
+// The last two impacts, for the windows their air blasts break, the power they take and the
+// dust their palls lay (facade.bk's blown_at, dust_at): their age is sent to the buildings, the
+// wreck's pieces and the ground each frame until the pall has settled out (pall.js: 6 minutes),
+// then left.
 const blasts = [];
 function updateGlass() {
-    if (!blasts.length || blasts.every((b) => b.age > 6 * b.r / 500 + 1)) return;
+    if (!blasts.length || blasts.every((b) => b.age > 361)) return;
     for (const b of blasts) b.age = (wreck?.stats.physT ?? 0) - b.t0;
     buildings?.setGlass(blasts);
     wreck?.setGlass(blasts);

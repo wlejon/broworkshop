@@ -178,5 +178,8 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
         s.roughness = 0.95;
         s.normal = nn;
     }
-    return s;
+    // Under an impact's pall, its dust laid over it (facade.bk's dust_at).
+    let dk = max(facade::dust_at(m0.x, m0.z, params.g0x, params.g0z, params.g0age, params.g0r),
+                 facade::dust_at(m0.x, m0.z, params.g1x, params.g1z, params.g1age, params.g1r));
+    return facade::dusted(s, dk, v.world_pos + scene::camera.eye_world.xyz);
 }

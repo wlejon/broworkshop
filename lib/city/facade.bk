@@ -428,6 +428,33 @@ pub fn blown_at(x: f32, z: f32, sx: f32, sz: f32, age: f32, r: f32) -> f32 {
     return 1.0 - smoothstep(2.0 * r, 6.0 * r, d);
 }
 
+// The dust an impact's pall (lib/wreck/pall.js) has laid at (x, z), 0..0.8: none till its front
+// (pall.js's, a dense current rolling out past what it wrecked) has passed, then settling out of
+// it over a minute or so; thickest over what it wrecked, a quarter of that three and a half
+// wrecked reaches out. (The pall cleared, the city under it came out of it clean.)
+pub fn dust_at(x: f32, z: f32, sx: f32, sz: f32, age: f32, r: f32) -> f32 {
+    if (r <= 0.0 || age <= 0.0) { return 0.0; }
+    let d = length(vec2<f32>(x - sx, z - sz));
+    let front = r * (0.3 + 2.7 * (1.0 - exp(-age / 12.0))) + 4.0 * age;
+    let passed = clamp((front - d) / (0.5 * r), 0.0, 1.0);
+    let settled = 1.0 - exp(-age / 50.0);
+    return 0.8 * passed * settled * mix(1.0, 0.25, smoothstep(r, 3.5 * r, d));
+}
+
+// Surface `s` under `k` of dust (dust_at): a pale grey-beige, matte, lying thickest on what faces
+// up, a film on walls; mottled at a few metres (`p` world).
+pub fn dusted(s_in: mesh::Surface, k: f32, p: vec3<f32>) -> mesh::Surface {
+    var s = s_in;
+    if (k <= 0.0) { return s; }
+    let up = clamp(s.normal.y, 0.0, 1.0);
+    let mott = vnoise(p.x * 0.4 + p.y * 0.13, p.z * 0.4 - p.y * 0.11, 17.0);
+    let c = clamp(k * (0.3 + 0.7 * up) * (0.75 + 0.5 * mott), 0.0, 1.0);
+    s.base_color = mix(s.base_color, vec3<f32>(0.47, 0.44, 0.39), c);
+    s.roughness = mix(s.roughness, 0.95, c);
+    s.metallic *= 1.0 - c;
+    return s;
+}
+
 pub fn mass_of(r1: vec4<f32>, r2: vec4<f32>, r3: vec4<f32>, id: f32) -> Mass {
     return Mass(r1.x, r1.y, r1.z, r1.w, r2.x, (r2.w + 0.5) as i32, r3.x, (r3.z + 0.5) as i32, r3.w, id);
 }

@@ -153,7 +153,10 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let o = facade::shade(m, v.v0.xyz, v.v4.xyz, params.part > 0.5,
                           vec3<f32>(c, 0.0, -sn), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(sn, 0.0, c),
                           normalize(v.world_pos), s_in, params.night, params.room_day, params.room_night, blown);
-    var s = o.s;
+    // Under an impact's pall, its dust laid over it (facade.bk's dust_at).
+    let dk = max(facade::dust_at(v.v5.x, v.v5.z, params.g0x, params.g0z, params.g0age, params.g0r),
+                 facade::dust_at(v.v5.x, v.v5.z, params.g1x, params.g1z, params.g1age, params.g1r));
+    var s = facade::dusted(o.s, dk, v.world_pos + scene::camera.eye_world.xyz);
 
     // An open building (interior.js builds its rooms): the glass of its
     // windows and its door are cut over the floors built, to see in and go in.

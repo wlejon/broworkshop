@@ -577,6 +577,20 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
         road_t *= 1.0 - burn;
         walk_t *= 1.0 - burn;
     }
+    // Under the impact's pall, its dust laid over the ground (lib/city/facade.bk's dust_at, the
+    // same front and settling), mottled.
+    if (params.blast_r > 0.0) {
+        let r = params.blast_r;
+        let a = params.blast_age;
+        let front = r * (0.3 + 2.7 * (1.0 - exp(-a / 12.0))) + 4.0 * a;
+        let dd = length(p - params.crater.xy);
+        let dk = 0.8 * clamp((front - dd) / (0.5 * r), 0.0, 1.0) * (1.0 - exp(-a / 50.0)) * mix(1.0, 0.25, smoothstep(r, 3.5 * r, dd));
+        let c = clamp(dk * (0.75 + 0.5 * vnoise2(p * 0.4)), 0.0, 1.0);
+        base = mix(base, vec3<f32>(0.47, 0.44, 0.39), c);
+        rough = mix(rough, 0.95, c);
+        road_t *= 1.0 - c;
+        walk_t *= 1.0 - c;
+    }
     s.base_color = base;
     s.roughness = rough;
     let tilt = road_t + walk_t;
