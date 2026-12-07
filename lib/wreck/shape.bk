@@ -24,6 +24,15 @@ pub const ST: i32 = 24;       // triangles a piece at most (2 VCUT - 4)
 pub const K_TORN: i32 = 6;    // a face kind from here up: torn through the building
 pub const K_NEW: i32 = 128;   // a face cut in the break being made (128 + its cut): torn, its own cut known
 pub const EPS: f32 = 0.002;      // m: a corner this near a cutting plane is on it
+// (What fracture.bk, blast.bk and strike.bk share of a piece.)
+pub const NADJ: i32 = 16;        // shared faces a piece keeps
+pub const RMIN: f32 = 1.5;       // m: a body this small across (its radius) does not break; struck, it is knocked loose
+pub const P_LOOSE: i32 = 16;     // a piece on its own: held by nothing, holding nothing up
+pub const LONG: f32 = 25.0;      // m: a body longer than twice this (its longest half extent) snaps when it comes down
+pub const GRIND_R: f32 = 2.5;    // m: a piece this small (its radius) pressed GRIND_D m into what it touches is crushed to grit
+pub const GRIND_D: f32 = 1.0;
+pub const GRIND_T: f32 = 1.0;
+pub fn axis_v(a: i32) -> vec3<f32> { return vec3<f32>(select(a == 0, 1.0, 0.0), select(a == 1, 1.0, 0.0), select(a == 2, 1.0, 0.0)); }
 
 pub fn qmul(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));

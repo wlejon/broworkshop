@@ -115,7 +115,7 @@ fn k_grit_emit(g: grid<1>, EV: read_store<f32, 1>, EVV: read_store<i32, 1>, CG: 
     }
 }
 
-// Each piece crushed (GDL, GDN[0] of them, `gcap` at most: fracture.bk's k_blow) ground to grit
+// Each piece crushed (GDL, GDN[0] of them, `gcap` at most: strike.bk's k_blow) ground to grit
 // at time `t`: grains for its size, through its bounds, moving as it moved and spilling out a
 // little; its body gone. (BS[24]: how many, ever.)
 @kernel @grid(1)

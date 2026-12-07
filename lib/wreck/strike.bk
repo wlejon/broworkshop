@@ -1,0 +1,327 @@
+// lib/wreck/strike.bk — what asks a body to break (shape.bk's `ask`, for fracture.bk's k_cut to
+// cut): a shot, a moving body's blow (or its grinding, or its snapping as it comes down), a ball
+// thrown; and a ray against every body, for what a shot strikes first.
+
+import shape;
+
+const NADJ: i32 = shape::NADJ;
+const RMIN: f32 = shape::RMIN;
+const P_LOOSE: i32 = shape::P_LOOSE;
+const LONG: f32 = shape::LONG;
+const GRIND_R: f32 = shape::GRIND_R;
+const GRIND_D: f32 = shape::GRIND_D;
+const GRIND_T: f32 = shape::GRIND_T;
+
+// --- what asks for a break ---------------------------------------------------------------------------
+// A shot striking at p going `dir`: every body still within `reach` of it broken there (what is
+// next to it thrown on at up to `speed`).
+@kernel @grid(1)
+fn k_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_store<f32, 1>, PN: read_store<i32, 1>,
+          FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, n: i32, m: i32, cap: i32,
+          px: f32, py: f32, pz: f32, dx: f32, dy: f32, dz: f32, reach: f32, speed: f32) {
+    let b = g.x();
+    if (b >= n) { return; }
+    let o = 16 * b;
+    if (X[o + 3] < 0.0) { return; }
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    let at = vec3<f32>(px, py, pz);
+    if (length(at - x) > X[o + 15] + reach) { return; }
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let l = shape::qinv_rot(q, at - x);
+    let sd = shape::b_sd(PP, PN, E, m, b, l);
+    if (sd.w > reach) { return; }
+    // (Where it is struck: the shot's point brought onto it.)
+    let onto = l - sd.xyz * max(sd.w, 0.0);
+    // (A shot short of a break's worth dents what it strikes.)
+    let dent = reach < shape::RBREAK;
+    shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, vec3<f32>(dx, dy, dz)), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
+               reach, select(dent, shape::M_DENT, shape::M_STRIKE), select(dent, 0.0, speed));
+}
+fn nz(v: f32) -> f32 { return select(abs(v) > 1.0e-9, v, 1.0e-9); }
+// A ray from o along unit d against every body as a snapshot S (k_snap's) has it (a mass by its
+// box, a piece by its faces): the nearest's distance to RAY[0], in cm, when less than it
+// already holds.
+@kernel @grid(1)
+fn k_ray(g: grid<1>, S: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_store<f32, 1>, PN: read_store<i32, 1>,
+         RAY: rw_store<i32, 1>, n: i32, m: i32, ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) {
+    let b = g.x();
+    if (b >= n) { return; }
+    let o = 8 * b;
+    if (S[o + 3] < 0.0) { return; }
+    let x = vec3<f32>(S[o], S[o + 1], S[o + 2]);
+    let at = vec3<f32>(ox, oy, oz);
+    let d = vec3<f32>(dx, dy, dz);
+    let e = vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]);
+    // (Not near the ray: passed by.)
+    let rel = x - at;
+    let along = dot(rel, d);
+    let rad2 = dot(e, e);
+    if ((along < 0.0 && along * along > rad2) || dot(rel, rel) - along * along > rad2) { return; }
+    let q = vec4<f32>(S[o + 4], S[o + 5], S[o + 6], S[o + 7]);
+    let l = shape::qinv_rot(q, -rel);
+    let ld = shape::qinv_rot(q, d);
+    let inv = vec3<f32>(1.0 / nz(ld.x), 1.0 / nz(ld.y), 1.0 / nz(ld.z));
+    let ta = (-e - l) * inv;
+    let tb = (e - l) * inv;
+    var t0 = max(max(min(ta.x, tb.x), min(ta.y, tb.y)), max(min(ta.z, tb.z), 0.0));
+    var t1 = min(min(max(ta.x, tb.x), max(ta.y, tb.y)), max(ta.z, tb.z));
+    if (t0 > t1) { return; }
+    if (b >= m) {
+        // (A piece by its own faces, within its bounds: its box can stand well clear of what
+        // is in it, and a shot stopped there broke nothing.)
+        let nf = shape::b_nf(PN, m, b);
+        for (var f = 0; f < nf; f += 1) {
+            let pl = shape::b_plane(PP, E, m, b, f);
+            let dn = dot(pl.xyz, ld);
+            let h = pl.w - dot(pl.xyz, l);
+            if (abs(dn) < 1.0e-9) {
+                if (h < 0.0) { return; }
+                continue;
+            }
+            let t = h / dn;
+            if (dn < 0.0) { t0 = max(t0, t); } else { t1 = min(t1, t); }
+        }
+        if (t0 > t1) { return; }
+    }
+    RAY.atomic_min(0, i32(t0 * 100.0));
+}
+// A moving body that took a blow over `brk` m of correction in a step (`h` s), big enough to
+// break, broken where it was struck (the blows' point, weighted), as far in as the blow's energy
+// pays for.
+@kernel @grid(1)
+fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<f32, 1>, AW: read_store<i32, 1>, AC: read_store<i32, 1>,
+          FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, cap: i32, ds: i32, brk: f32, h: f32,
+          room: i32, GDL: rw_store<i32, 1>, GDN: rw_store<i32, 1>, PF: read_store<i32, 1>, GRT: rw_store<f32, 1>,
+          gcap: i32, m: i32) {
+    if (g.x() >= AC[0]) { return; }
+    let b = AW[g.x()];
+    let o = 16 * b;
+    if (X[o + 3] < 0.5) { return; }
+    // (A small piece pressed GRIND_D into what it touches, a slab come down on it or one it was
+    // driven into, is crushed: ground to grit (grit.bk's k_grit_grind), its body gone. Pushed
+    // out slowly, as an old overlap is, one pinned under a slab's weight stayed in it.)
+    // (Pressed so GRIND_T s on end: rubble tumbling together is into each other a moment.)
+    // (Pressed half its size in, a small one: one a metre across can not be a metre into anything.)
+    let pressed = select(D[ds * b + 20] > min(GRIND_D, 0.5 * X[o + 15]), GRT[b] + h, 0.0);
+    GRT[b] = pressed;
+    if (b >= m && X[o + 15] < GRIND_R && pressed > GRIND_T && PF[b - m] == P_LOOSE) {
+        if (FRQ.atomic_add(b, 1) == 0) {
+            let k = GDN.atomic_add(0, 1);
+            if (k < gcap) { GDL[k] = b; }
+        }
+        return;
+    }
+    let blow = D[ds * b + 12];
+    let wsum = D[ds * b + 16];
+    let q0 = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    // (A body long beyond LONG, come down onto something while still moving, snaps across its
+    // middle: a tower's storeys thrown whole do not land on end and stand, nor prop on a corner.
+    // Struck at an end, it takes the blow in its turn, and its middle is hardly moved.)
+    let edge = length(vec3<f32>(X[o + 8], X[o + 9], X[o + 10])) + length(vec3<f32>(X[o + 12], X[o + 13], X[o + 14])) * X[o + 15];
+    let he = vec3<f32>(E[8 * b], E[8 * b + 1], E[8 * b + 2]);
+    let lng = max(he.x, max(he.y, he.z));
+    let ax = select(he.x >= lng, vec3<f32>(1.0, 0.0, 0.0), select(he.y >= lng, vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0)));
+    // (Only one that stands or leans: lying down, it is rubble already.)
+    let raised = abs(shape::qrot(q0, ax).y) > 0.34;
+    if (lng > LONG && raised && D[ds * b + 3] > 0.0 && edge > 2.0 && room > 64) {
+        // (Across its length, in a few: the band's normal its long axis, a third of it either
+        // side, and one crack along it.)
+        shape::ask(FRQ, FQ, FQN, cap, b, vec3<f32>(0.0), shape::qinv_rot(q0, vec3<f32>(0.0, -1.0, 0.0)), ax,
+                   0.3 * lng, shape::M_SHAKE, 0.0);
+        return;
+    }
+    // (A landing, pushed up by what it came down on (the ground, the pile), is judged by the
+    // speed it stopped: its blow is a substep's move, half a step. One pushed aside, scraping
+    // down a wall, by half that: judged as a landing, a piece knocked off a tower's ledge fell
+    // 60 m down its face crushing as it went, and the pieces broke the face under them.)
+    let push = vec3<f32>(D[ds * b + 17], D[ds * b + 18], D[ds * b + 19]);
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let pw = shape::qrot(q, push);
+    let landing = pw.y > 0.7 * length(pw);
+    let hit = blow * select(landing, 2.0, 1.0);
+    if (hit < brk || X[o + 15] < 2.0 * RMIN || wsum <= 0.0) { return; }
+    // (As far in as the speed the blow stopped pays for, with its mass: a light piece landing
+    // fast chips nothing; a loose one is not dented, it bounces.)
+    let dv = hit / h;
+    let reach = shape::reach_of(0.5 * dv * dv / max(X[o + 11], 1.0e-9));
+    if (reach < shape::RBREAK) { return; }
+    let pt = vec3<f32>(D[ds * b + 13], D[ds * b + 14], D[ds * b + 15]) / wsum;
+    shape::ask(FRQ, FQ, FQN, cap, b, pt, -push, shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), min(reach, 8.0),
+               shape::M_CRUSH, 0.0);
+}
+
+// --- a ball thrown ---------------------------------------------------------------------------------
+// A ball of radius `r` as a solid into slot s: the rhombic dodecahedron about it, its twelve
+// faces each touching the ball (a cube's six held the drawn ball half a metre into what it lay
+// on, its corners out to 1.73 r; these to 1.41 r), 14 corners and 24 triangles, a slot's most.
+// Corners 0-7 (+-s, +-s, +-s) by box_corner's bits, 8-13 (+-2s on an axis: 8 + 2 axis + (-)).
+fn ball_to_slot(PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+                s: i32, r: f32) {
+    let h = r * 0.70710678;
+    for (var k = 0; k < 8; k += 1) { shape::w_v(PV, s, k, shape::box_corner(vec3<f32>(h), k)); }
+    for (var a = 0; a < 3; a += 1) {
+        let e = shape::axis_v(a) * (2.0 * h);
+        shape::w_v(PV, s, 8 + 2 * a, e);
+        shape::w_v(PV, s, 9 + 2 * a, -e);
+    }
+    var f = 0;
+    for (var pr = 0; pr < 3; pr += 1) {
+        // (The axes pair (i, j) its normal leans on, k the one it is square to.)
+        let i = select(pr == 2, 1, 0);
+        let j = select(pr == 0, 1, 2);
+        let k = 3 - i - j;
+        for (var sg = 0; sg < 4; sg += 1) {
+            let si = (sg & 1) == 0;
+            let sj = (sg & 2) == 0;
+            let n = shape::axis_v(i) * select(si, 1.0, -1.0) + shape::axis_v(j) * select(sj, 1.0, -1.0);
+            let bits = select(si, 1 << i, 0) | select(sj, 1 << j, 0);
+            let p = 8 + 2 * i + select(si, 0, 1);
+            let q = 8 + 2 * j + select(sj, 0, 1);
+            var cm = bits;
+            var cp = bits | (1 << k);
+            // (Its corners in order about its outward normal.)
+            let vp = shape::box_corner(vec3<f32>(h), cm);
+            let ep = shape::axis_v(i) * select(si, 1.0, -1.0) * 2.0 * h;
+            let eq = shape::axis_v(j) * select(sj, 1.0, -1.0) * 2.0 * h;
+            if (dot(cross(vp - ep, eq - vp), n) < 0.0) { let t = cm; cm = cp; cp = t; }
+            shape::w_plane(PP, s, f, vec4<f32>(n * 0.70710678, r));
+            shape::w_face(PFC, s, f, 4, shape::K_TORN);
+            shape::w_at(PL, s, f, 0, p);
+            shape::w_at(PL, s, f, 1, cm);
+            shape::w_at(PL, s, f, 2, q);
+            shape::w_at(PL, s, f, 3, cp);
+            f += 1;
+        }
+    }
+    PN[4 * s] = 14; PN[4 * s + 1] = 12; PN[4 * s + 2] = 0; PN[4 * s + 3] = 0;
+}
+// A ball (solver.js's ball; `id` its number) into the pool's next slot: a solid of radius `r`
+// (ball_to_slot), at `p` moving at `v`, of `mass` kg, its own (P_BALL: never asked to
+// break (FRQ held), nor worn, ground or retired; drawn by its thrower, not as a building's piece:
+// its parent -10 - id). Placed at once (PLC): asked between jobs, nothing places it after.
+const P_BALL: i32 = 64;
+@kernel @grid(1)
+fn k_ball(g: grid<1>, X: rw_store<f32, 1>, E: rw_store<f32, 1>, R: rw_store<f32, 1>, GA: rw_store<f32, 1>, PF: rw_store<i32, 1>,
+          PAR: rw_store<i32, 1>, CHF: rw_store<i32, 1>, MOVED: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, AJN: rw_store<i32, 1>,
+          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
+          PT: rw_store<i32, 1>, CNT: rw_store<i32, 1>, PLC: rw_store<i32, 1>, BA: rw_store<f32, 1>, nc: i32, m: i32, id: i32,
+          px: f32, py: f32, pz: f32, vx: f32, vy: f32, vz: f32, mass: f32, r: f32) {
+    if (g.x() > 0) { return; }
+    let c = CNT[0];
+    if (c >= nc) { return; }
+    CNT[0] = c + 1;
+    PLC[0] = max(PLC[0], c + 1);
+    let cb = m + c;
+    ball_to_slot(PV, PP, PL, PFC, PN, c, r);
+    shape::settle(PV, PP, PL, PFC, PN, PT, c, vec3<f32>(0.0));
+    let o = 16 * cb;
+    X[o] = px; X[o + 1] = py; X[o + 2] = pz; X[o + 3] = 1.0;
+    // (A face down, turned -45 degrees about x: on its lowest corner it stood a metre up, balanced.)
+    X[o + 4] = -0.38268343; X[o + 5] = 0.0; X[o + 6] = 0.0; X[o + 7] = 0.92387953;
+    X[o + 8] = vx; X[o + 9] = vy; X[o + 10] = vz; X[o + 11] = 1.0 / mass;
+    let rc = r * 1.4142;
+    X[o + 12] = 0.0; X[o + 13] = 0.0; X[o + 14] = 0.0; X[o + 15] = rc;
+    let tag = f32(-10 - id);
+    // (Turned as a ball is: its inertia a solid sphere's, 0.4 m r^2.)
+    E[8 * cb] = rc; E[8 * cb + 1] = rc; E[8 * cb + 2] = rc; E[8 * cb + 3] = 0.0;
+    E[8 * cb + 4] = 2.5 / (r * r); E[8 * cb + 5] = 2.5 / (r * r); E[8 * cb + 6] = 2.5 / (r * r); E[8 * cb + 7] = tag;
+    R[8 * cb] = 0.0; R[8 * cb + 1] = 0.0; R[8 * cb + 2] = 0.0; R[8 * cb + 3] = tag;
+    R[8 * cb + 4] = rc; R[8 * cb + 5] = rc; R[8 * cb + 6] = rc; R[8 * cb + 7] = 0.0;
+    GA[c] = 0.0;
+    PF[c] = P_LOOSE | P_BALL;
+    PAR[c] = -1;
+    CHF[2 * cb] = 0; CHF[2 * cb + 1] = 0;
+    MOVED[cb] = 1;
+    FRQ[cb] = 1;
+    for (var j = 0; j < NADJ; j += 1) { AJN[NADJ * c + j] = -1; }
+    BA[8 * id] = 0.0; BA[8 * id + 1] = vx; BA[8 * id + 2] = vy; BA[8 * id + 3] = vz;
+}
+// The ball whose number (`id`) a new one takes, gone: its thrower draws only the newest by a number.
+@kernel @grid(1)
+fn k_ball_drop(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
+               m: i32, id: i32) {
+    let c = g.x();
+    if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
+    if (i32(-E[8 * (m + c) + 7] - 10.0 + 0.5) == id) { X[16 * (m + c) + 3] = -1.0; }
+}
+// What a ball strikes is broken, not the ball: each step, the energy each lost (BA: 8 floats a
+// ball by its number, the loss of its last few steps, leaking BALL_LEAK a step, and its velocity
+// a step ago), once it pays for a dent (shape.bk's RDENT), is a shot (k_shot's) into BH, 8 floats
+// a ball: at its front the way it was going, as far in as that pays for, thrown on at its speed;
+// k_ball_shot asks each body within it. (By what it lost, not its blows: stopped against a wall
+// beside the pieces it pushes, its blows were a twentieth of its stop, the rest shared with them
+// or taken as pushed out. k_blow breaks only the one that took a blow, never a ball.)
+const BALL_LEAK: f32 = 0.6;
+@kernel @grid(1)
+fn k_ball_hit(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
+              BH: rw_store<f32, 1>, BA: rw_store<f32, 1>, m: i32, nb: i32) {
+    let c = g.x();
+    if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
+    let b = m + c;
+    let o = 16 * b;
+    if (X[o + 3] < 0.5) { return; }
+    let id = i32(-E[8 * b + 7] - 10.0 + 0.5);
+    if (id < 0 || id >= nb) { return; }
+    let v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
+    let vp = vec3<f32>(BA[8 * id + 1], BA[8 * id + 2], BA[8 * id + 3]);
+    BA[8 * id + 1] = v.x; BA[8 * id + 2] = v.y; BA[8 * id + 3] = v.z;
+    let mass = 1.0 / max(X[o + 11], 1.0e-9);
+    let lost = BA[8 * id] * BALL_LEAK + max(0.5 * mass * (dot(vp, vp) - dot(v, v)), 0.0);
+    BA[8 * id] = lost;
+    let reach = min(shape::reach_of(lost), 12.0);
+    let sp = length(vp);
+    if (reach < shape::RDENT || sp < 1.0) { return; }
+    BA[8 * id] = 0.0;
+    let dir = vp / sp;
+    let pt = vec3<f32>(X[o], X[o + 1], X[o + 2]) + dir * (E[8 * b] * 0.70710678);
+    BH[8 * id] = pt.x; BH[8 * id + 1] = pt.y; BH[8 * id + 2] = pt.z; BH[8 * id + 3] = reach;
+    BH[8 * id + 4] = dir.x; BH[8 * id + 5] = dir.y; BH[8 * id + 6] = dir.z; BH[8 * id + 7] = sp;
+}
+@kernel @grid(1)
+fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: read_store<f32, 1>, PN: read_store<i32, 1>,
+               FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>, FQN: rw_store<i32, 1>, BH: read_store<f32, 1>, n: i32, m: i32,
+               cap: i32, nb: i32) {
+    let b = g.x();
+    if (b >= n) { return; }
+    let o = 16 * b;
+    if (X[o + 3] < 0.0) { return; }
+    let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
+    for (var k = 0; k < nb; k += 1) {
+        let speed = BH[8 * k + 7];
+        if (speed <= 0.0) { continue; }
+        let at = vec3<f32>(BH[8 * k], BH[8 * k + 1], BH[8 * k + 2]);
+        let reach = BH[8 * k + 3];
+        if (length(at - x) > X[o + 15] + reach) { continue; }
+        let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+        let l = shape::qinv_rot(q, at - x);
+        let sd = shape::b_sd(PP, PN, E, m, b, l);
+        if (sd.w > reach) { continue; }
+        let onto = l - sd.xyz * max(sd.w, 0.0);
+        let d = vec3<f32>(BH[8 * k + 4], BH[8 * k + 5], BH[8 * k + 6]);
+        shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, d), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
+                   reach, select(reach < shape::RBREAK, shape::M_DENT, shape::M_STRIKE), select(reach < shape::RBREAK, 0.0, speed));
+        return;
+    }
+}
+@kernel @grid(1)
+fn k_ball_clear(g: grid<1>, BH: rw_store<f32, 1>, nb: i32) {
+    let k = g.x();
+    if (k < nb) { BH[8 * k + 7] = 0.0; }
+}
+// Each ball's pose as drawn (S: a snapshot, 8 floats a body: position and state, turn; P the one
+// before it, `dt` s older) into BO, 12 floats a ball by its number: its pose, its velocity.
+// (Found by its flag each time: making the pool dense moves it.)
+@kernel @grid(1)
+fn k_balls(g: grid<1>, S: read_store<f32, 1>, P: read_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>,
+           PLC: read_store<i32, 1>, BO: rw_store<f32, 1>, nb: i32, m: i32, dt: f32) {
+    let c = g.x();
+    if (c >= PLC[0] || (PF[c] & P_BALL) == 0) { return; }
+    let cb = m + c;
+    let id = i32(-E[8 * cb + 7] - 10.0 + 0.5);
+    if (id < 0 || id >= nb) { return; }
+    if (S[8 * cb + 3] < 0.0) { return; }
+    for (var k = 0; k < 8; k += 1) { BO[12 * id + k] = S[8 * cb + k]; }
+    // (Its velocity between the snapshots: drawn at the frame's time, as the pieces are.)
+    let ok = P[8 * cb + 3] >= 0.0 && dt > 0.0;
+    for (var k = 0; k < 3; k += 1) { BO[12 * id + 8 + k] = select(ok, (S[8 * cb + k] - P[8 * cb + k]) / max(dt, 1.0e-6), 0.0); }
+}

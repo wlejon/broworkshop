@@ -321,7 +321,7 @@ fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_sto
     let standing = j < m || PF[j - m] == 0;
     let sp = length(vi - vj);
     let reach = shape::reach_of(0.5 * sp * sp / max(X[16 * i + 11], 1.0e-9));
-    // (Not a building thrown off its own foundation (fracture.bk's k_found): sliding off it, it
+    // (Not a building thrown off its own foundation (blast.bk's k_found): sliding off it, it
     // struck it with the whole building's weight, and no foundation was left.)
     let own = j >= m && PAR[j - m] == i;
     if (standing && !own && sp > STRIKE_V && reach >= shape::RDENT) {
@@ -655,7 +655,7 @@ fn k_contact(g: grid<1>, X: read_store<f32, 1>, X0: read_store<f32, 1>, E: read_
     D[DS * i + 8] = dxp.x; D[DS * i + 9] = dxp.y; D[DS * i + 10] = dxp.z;
     D[DS * i + 11] = select(pt > 0.0, pp / pt, 0.0);
     // (The blow it took: how far its contacts moved it, less what only pushed it out of an old
-    // overlap: fracture.bk's k_blow breaks it where it was struck, past its strength.)
+    // overlap: strike.bk's k_blow breaks it where it was struck, past its strength.)
     // (The step's hardest, of its substeps: k_blow and the landings' sounds read it once a
     // step. The last substep's alone, a body stopped in the first went unjudged: half the hard
     // landings, a tower's chunk come down at 30 m/s left whole and silent.)
@@ -848,7 +848,7 @@ fn k_snap_new(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, CG: rea
 // worth of energy (shape::reach_of) broken through about where it faces it. (The buildings
 // standing have left their foundations, the slots from IMP[1] up to f1 past it, which it does
 // not throw, and those it throws hard are in chunks as it reaches them, up to c1 past it, which
-// it throws unbroken: fracture.bk's k_take and k_found at the strike, k_shatter before it.)
+// it throws unbroken: fracture.bk's k_take and blast.bk's k_found at the strike, k_shatter before it.)
 // (All at once, at the strike, a building near it was thrown at 120 m/s into the next still
 // standing, and a downtown's blocks went up hundreds of metres off each other, whole.)
 @kernel @grid(1)
