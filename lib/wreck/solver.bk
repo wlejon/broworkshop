@@ -846,6 +846,7 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
     var q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
     var v = vec3<f32>(X[o + 8], X[o + 9], X[o + 10]);
     var w = vec3<f32>(X[o + 12], X[o + 13], X[o + 14]);
+    let was = length(v);
     if (D[DS * i + 3] > 0.0) {
         let dx = vec3<f32>(D[DS * i], D[DS * i + 1], D[DS * i + 2]);
         let dxp = vec3<f32>(D[DS * i + 8], D[DS * i + 9], D[DS * i + 10]);
@@ -885,7 +886,10 @@ fn k_integrate(g: grid<1>, X: rw_store<f32, 1>, X0: rw_store<f32, 1>, E: rw_stor
     let ex = E[8 * i]; let ey = E[8 * i + 1]; let ez = E[8 * i + 2];
     let area = 4.0 * (abs(vl.x) * ey * ez + abs(vl.y) * ex * ez + abs(vl.z) * ex * ey) / max(length(vl), 1.0e-6);
     v = v / (1.0 + AIR_K * area * X[o + 11] * length(v) * h);
-    let vcap = select(touching, VTOUCH, VMAX);
+    // (Touching, no faster than VTOUCH or than it went before its contacts: they hold it, they
+    // do not brake it. Held to VTOUCH outright, a blast's chunks thrown at up to 120 m/s, each
+    // touching the next of its building, lost half their speed in a frame, in the air.)
+    let vcap = select(touching, max(VTOUCH, was), VMAX);
     let sp = length(v);
     if (sp > vcap) { v = v * (vcap / sp); }
     let ws = length(w) * X[o + 15];
