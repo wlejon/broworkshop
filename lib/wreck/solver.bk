@@ -278,14 +278,15 @@ fn through(X: rw_store<f32, 1>, E: read_store<f32, 1>, a: i32, p: i32) -> bool {
     if (E[8 * p + 7] < -5.0 || X[16 * p + 11] < 4.0 * X[16 * a + 11]) { return false; }
     return piercing(X, E, a);
 }
-// (Body `a` a ball going fast enough, with energy enough to break what it meets (strike.bk's
-// look ahead breaks it ahead of it as it goes): not, a ball goes nowhere through what stands.)
+// (Body `a` a ball going fast enough, with energy enough to break what it meets or hole it its
+// own size (1.42 of its E[8a] 0.7071: strike.bk's look ahead breaks or dents it ahead of it as it
+// goes): not, a ball goes nowhere through what stands.)
 fn piercing(X: rw_store<f32, 1>, E: read_store<f32, 1>, a: i32) -> bool {
     if (E[8 * a + 7] > -5.0) { return false; }
     let v = vec3<f32>(X[16 * a + 8], X[16 * a + 9], X[16 * a + 10]);
     let v2 = dot(v, v);
     let ke = 0.5 * v2 / max(X[16 * a + 11], 1.0e-9);
-    return v2 > BALL_THROUGH * BALL_THROUGH && shape::reach_of(BALL_USE * ke) >= shape::RBREAK;
+    return v2 > BALL_THROUGH * BALL_THROUGH && shape::reach_of(BALL_USE * ke) >= min(1.0 * E[8 * a], shape::RBREAK);
 }
 @kernel @grid(1)
 fn k_narrow(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, NB: read_store<i32, 1>, PC: read_store<i32, 1>,

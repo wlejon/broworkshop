@@ -213,6 +213,7 @@ const BALL_WAIT: f32 = 24.0;
 const LOOK_T: f32 = 0.15;   // s on along its way a fast ball breaks what stands there: the ten steps a break takes to be cut and placed
 const LOOK_V: f32 = 10.0;   // m/s it goes at least, to look ahead
 const LOOK_USE: f32 = 0.1;  // of its energy, by shape.bk's reach_of, how wide its hole is (1.6 r at most)
+const HOLE_W: f32 = 0.9;    // m from its way what a ball holing its way dents is
 @kernel @grid(1)
 fn k_ball_hit(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, PF: read_store<i32, 1>, PLC: read_store<i32, 1>,
               BH: rw_store<f32, 1>, BA: rw_store<f32, 1>, m: i32, nb: i32, dt: f32) {
@@ -278,13 +279,25 @@ fn k_ball_hit(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, PF: read_s
     // tower's face.)
     let sv = length(v);
     let ke = 0.5 * mass * sv * sv;
-    if (sv > LOOK_V && shape::reach_of(BALL_USE * ke) >= shape::RBREAK) {
-        let r = E[8 * b] * 0.7071;
-        let rl = clamp(shape::reach_of(LOOK_USE * ke), max(1.42 * r, shape::RBREAK), max(1.8 * r, shape::RBREAK));
+    // (Short of a break's worth but able to open a hole its own size (a 2 t shot at 150 m/s, 1.2 m
+    // across), it holes its way in: what stands across its way dented (shape.bk's M_DENT: the
+    // panel it meets knocked out, what is about it left standing), as deep as the drag lets it
+    // go on through solid (its energy over EF pi r^2 a metre), BH's speed negative. Broken
+    // instead, its smallest break (RBREAK) loosed the storey-high pieces of a tower's face about
+    // it; stopped at the face, it hung in its pit and slid down the glass.)
+    let r = E[8 * b] * 0.7071;
+    let can = shape::reach_of(BALL_USE * ke);
+    if (sv > LOOK_V && can >= min(1.42 * r, shape::RBREAK)) {
         let d = v / sv;
         let front = vec3<f32>(X[o], X[o + 1], X[o + 2]) + d * E[8 * b];
+        var rl = clamp(shape::reach_of(LOOK_USE * ke), max(1.42 * r, shape::RBREAK), max(1.8 * r, shape::RBREAK));
+        var tag = sv;
+        if (can < shape::RBREAK) {
+            rl = min(ke / (shape::EF * 3.1416 * r * r), 12.0);
+            tag = -sv;
+        }
         BH[8 * id] = front.x; BH[8 * id + 1] = front.y; BH[8 * id + 2] = front.z; BH[8 * id + 3] = -rl;
-        BH[8 * id + 4] = d.x; BH[8 * id + 5] = d.y; BH[8 * id + 6] = d.z; BH[8 * id + 7] = sv;
+        BH[8 * id + 4] = d.x; BH[8 * id + 5] = d.y; BH[8 * id + 6] = d.z; BH[8 * id + 7] = tag;
     }
     if (shape::reach_of(lost) < shape::RDENT) { return; }
     // (Struck: what it can give what stopped it is its energy along the way it was stopped (this
@@ -329,8 +342,10 @@ fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: rea
     if (X[o + 3] < 0.0 || E[8 * b + 7] < -5.0) { return; }
     let x = vec3<f32>(X[o], X[o + 1], X[o + 2]);
     for (var k = 0; k < nb; k += 1) {
-        let speed = BH[8 * k + 7];
-        if (speed <= 0.0) { continue; }
+        let tag = BH[8 * k + 7];
+        if (tag == 0.0) { continue; }
+        let speed = abs(tag);
+        let holes = tag < 0.0;
         let at = vec3<f32>(BH[8 * k], BH[8 * k + 1], BH[8 * k + 2]);
         let reach = BH[8 * k + 3];
         let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
@@ -341,11 +356,12 @@ fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: rea
             // the body is within that of.)
             // (Loose too, if big enough to break: a chunk of its own break, driven through
             // (solver.bk's k_narrow), shattered.)
-            if (X[o + 3] != 0.0 && X[o + 15] < shape::RBREAK) { continue; }
+            // (Holing its way (k_ball_hit), what stands across it only, within HOLE_W of its way.)
+            if (X[o + 3] != 0.0 && (holes || X[o + 15] < shape::RBREAK)) { continue; }
             let rl = -reach;
             let d = vec3<f32>(BH[8 * k + 4], BH[8 * k + 5], BH[8 * k + 6]);
             let len = speed * LOOK_T;
-            let rad = rl;
+            let rad = select(holes, HOLE_W, rl);
             if (length(at + d * (0.5 * len) - x) > X[o + 15] + 0.5 * len + rad) { continue; }
             for (var s = 0; s < 5; s += 1) {
                 let l = shape::qinv_rot(q, at + d * (len * f32(s) * 0.25) - x);
@@ -356,7 +372,7 @@ fn k_ball_shot(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, PP: rea
                 if (s == 0) { BA[BAS * k + 9] = 1.0; }
                 let onto = l - sd.xyz * max(sd.w, 0.0);
                 shape::ask(FRQ, FQ, FQN, cap, b, onto, shape::qinv_rot(q, d), shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
-                           rl, shape::M_STRIKE, speed);
+                           rl, select(holes, shape::M_DENT, shape::M_STRIKE), select(holes, 0.0, speed));
                 return;
             }
             continue;
