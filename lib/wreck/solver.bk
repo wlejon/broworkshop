@@ -1041,12 +1041,13 @@ fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_stor
 // The shock reaching what sleeps: a building it racks past what it stands (`frac` g, more for a
 // low one) cracks through a storey or two near its foot and comes down (fracture.bk's k_spawn:
 // the cracked storeys crumbling out, what was over them dropping and toppling, its stump left
-// standing); else, where its lift is more than `wake` m, it wakes (the ground under it then
-// moves it).
+// standing). One that stands is left where it stood, held by its foundation: the swell is not
+// drawn in the ground, and woken to ride it on its own, a building slid up to 3 m and turned up to
+// 14 degrees on its plot, a suburb 1.5 km out walked askew.
 @kernel @grid(1)
 fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
                 FQN: rw_store<i32, 1>, cap: i32, m: i32, sx: f32, sz: f32, speed: f32, amp: f32, per: f32,
-                t: f32, wake: f32, frac: f32) {
+                t: f32, frac: f32) {
     let i = g.x();
     if (i >= m) { return; }
     let o = 16 * i;
@@ -1068,8 +1069,6 @@ fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_
         let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
         let away = qinv_rot(q, normalize(vec3<f32>(X[o] - sx, 0.0, X[o + 2] - sz)));
         shape::ask(FRQ, FQ, FQN, cap, i, at, away, qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), min(4.0, ey), shape::M_SHAKE, 0.0);
-    } else if (a > wake) {
-        X[o + 3] = 1.0;
     }
 }
 
