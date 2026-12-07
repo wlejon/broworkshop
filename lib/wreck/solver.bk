@@ -369,6 +369,20 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
     let olo = max(ca - ra, -eb) - vec3<f32>(spec);
     let ohi = min(ca + ra, eb) + vec3<f32>(spec);
     if (olo.x > ohi.x || olo.y > ohi.y || olo.z > ohi.z) { return; }
+    // (Apart across a face of either, more than `spec`: no edge of one meets the other's. A
+    // support a face, against the edges' each against each: the edges were three quarters of
+    // the narrow phase's time, most of it on pairs a face's plane keeps apart.)
+    let nfb0 = shape::b_nf(PN, m, b);
+    for (var f = 0; f < nfb0; f += 1) {
+        let pl = shape::b_plane(PP, E, m, b, f);
+        if (dot(pl.xyz, ca) - shape::b_support(PV, PN, E, m, a, qinv_rot(qa, -pl.xyz)) - pl.w > spec) { return; }
+    }
+    let nfa0 = shape::b_nf(PN, m, a);
+    for (var f = 0; f < nfa0; f += 1) {
+        let pl = shape::b_plane(PP, E, m, a, f);
+        let n = qrot(qa, pl.xyz);
+        if (-shape::b_support(PV, PN, E, m, b, -n) - dot(n, ca) - pl.w > spec) { return; }
+    }
     // (B's edges near A, in B's frame: each face's edges taken once, from its lower corner, kept
     // as their two corners' numbers and read again from PV where they are crossed. Kept whole,
     // seven arrays of 32 floats a thread, they were the most of the narrow phase's time.)
