@@ -404,6 +404,17 @@ function updateBalls(dt) {
     }
 }
 
+// The last two impacts, for the windows their air blasts break (facade.bk's blown_at): their
+// fronts' age is sent to the buildings and the wreck's pieces each frame until past the farthest
+// pane they break (six times the wrecked reach, at 500 m/s), then left.
+const blasts = [];
+function updateGlass() {
+    if (!blasts.length || blasts.every((b) => b.age > 6 * b.r / 500 + 1)) return;
+    for (const b of blasts) b.age = (wreck?.stats.physT ?? 0) - b.t0;
+    buildings?.setGlass(blasts);
+    wreck?.setGlass(blasts);
+}
+
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
 // seconds, then the wreck's impact there (its crater dug into the ground drawn too).
 function strike(at, opts = {}) {
@@ -424,6 +435,8 @@ function strike(at, opts = {}) {
             const cr = wreck.impact({ ...opts, position: at });
             terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth);
             cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
+            blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: wreck.stats.physT ?? 0, age: 0 });
+            blasts.length = Math.min(blasts.length, 2);
         },
     });
     return at;
@@ -472,6 +485,7 @@ function tick() {
     if (asteroid?.done) { fading.push(asteroid); asteroid = null; }
     for (let i = fading.length - 1; i >= 0; i--) { fading[i].update(dt); if (fading[i].gone) { fading[i].destroy(); fading.splice(i, 1); } }
     wreck?.update(dt);
+    updateGlass();
     // (The cars a blast throws heard crashing with the wreck.)
     if (wreckSound && cars) wreckSound.add(cars.takeCrashes());
     wreckSound?.update();

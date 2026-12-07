@@ -416,6 +416,18 @@ pub struct Mass {
     id: f32,        // floor(seed * 2^20), made exact where the record is read
 }
 
+// The share of a mass's panes an impact's air blast has broken out, at (x, z): one strike, at
+// (sx, sz), `age` s ago, its buildings wrecked out to `r` (0: none). Its front reaches the mass at
+// BLAST_V; every pane goes out within twice the wrecked reach, none past six times it (about the
+// 0.5 psi that breaks window glass, against the 5 that wrecks a building).
+const BLAST_V: f32 = 500.0;
+pub fn blown_at(x: f32, z: f32, sx: f32, sz: f32, age: f32, r: f32) -> f32 {
+    if (r <= 0.0) { return 0.0; }
+    let d = length(vec2<f32>(x - sx, z - sz));
+    if (age < d / BLAST_V) { return 0.0; }
+    return 1.0 - smoothstep(2.0 * r, 6.0 * r, d);
+}
+
 pub fn mass_of(r1: vec4<f32>, r2: vec4<f32>, r3: vec4<f32>, id: f32) -> Mass {
     return Mass(r1.x, r1.y, r1.z, r1.w, r2.x, (r2.w + 0.5) as i32, r3.x, (r3.z + 0.5) as i32, r3.w, id);
 }
@@ -428,10 +440,11 @@ pub struct Shade {
 // The surface of mass `m` at `lp` (its own frame: x across, y up from its
 // foot, z out of its street front) on a face of normal `ln` (that frame);
 // `roof_part` for the pitched roof's prism. `ax`, `ay`, `az` are the frame's
-// axes in the world, `eye` the unit direction from the eye to the point.
+// axes in the world, `eye` the unit direction from the eye to the point;
+// `blown` the share of its panes broken out (blown_at).
 pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
              ax: vec3<f32>, ay: vec3<f32>, az: vec3<f32>, eye: vec3<f32>,
-             s_in: mesh::Surface, night: f32, room_day: f32, room_night: f32) -> Shade {
+             s_in: mesh::Surface, night: f32, room_day: f32, room_night: f32, blown: f32) -> Shade {
     var s = s_in;
     let hw = m.hw;
     let h = m.h;
@@ -799,7 +812,11 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     let day_glow = rlit * room_day * (ground && shop ? 8.0 : 0.55 + 0.45 * lit_f);
     let glow = night_glow + day_glow * (1.0 - night);
 
-    let glass = glass_tint(style, hue);
+    // A pane a blast broke out (`blown` of them, each by its own hash; far, that share of the
+    // pixel's glass): no glass there, nothing to reflect the sky, the room behind it bare.
+    let out_p = hash3(bay * 3.1, fl * 1.9, id + 61.0) < blown;
+    let out_f = mix(blown, select(out_p, 1.0, 0.0), win_k);
+    let glass = mix(glass_tint(style, hue), vec3<f32>(0.02, 0.02, 0.02), out_f);
     // Near, what the eye ray met decides glass or wall; far, the pixel's
     // coverage (rel_k fades one into the other by the footprint).
     var g = win;
@@ -933,7 +950,7 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     // panes' spread of normals (slope s.d. ~0.047 an axis, above) becomes its
     // roughness, GGX alpha^2 + 2 s.d.^2 (0.06 -> 0.26), or a facade seen from
     // above reflects only the ground below the horizon far, the panes' sky lost.
-    let glass_r = mix(0.26, 0.06, rel_k);
+    let glass_r = mix(mix(0.26, 0.06, rel_k), 1.0, out_f);
     s.roughness = mix(style == STYLE_GLASS ? 0.4 : 0.82, glass_r, rough_win);
     s.metallic = 0.0;
     s.emissive = glow * glow_k + lamp_lum;

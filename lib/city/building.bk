@@ -30,6 +30,16 @@ struct Params {
     rise_x: f32,
     rise_z: f32,
     rise_speed: f32,
+    // The last two impacts' air blasts (facade.bk's blown_at): where each struck, how long
+    // ago, and how far it wrecked (0: none).
+    g0x: f32,
+    g0z: f32,
+    g0age: f32,
+    g0r: f32,
+    g1x: f32,
+    g1z: f32,
+    g1age: f32,
+    g1r: f32,
 }
 
 const RISE_S: f32 = 1.1;
@@ -138,9 +148,11 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let c = cos(yaw);
     let sn = sin(yaw);
     let m = facade::mass_of(v.v1, v.v2, v.v3, v.vi.x as f32);
+    let blown = max(facade::blown_at(v.v5.x, v.v5.z, params.g0x, params.g0z, params.g0age, params.g0r),
+                    facade::blown_at(v.v5.x, v.v5.z, params.g1x, params.g1z, params.g1age, params.g1r));
     let o = facade::shade(m, v.v0.xyz, v.v4.xyz, params.part > 0.5,
                           vec3<f32>(c, 0.0, -sn), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(sn, 0.0, c),
-                          normalize(v.world_pos), s_in, params.night, params.room_day, params.room_night);
+                          normalize(v.world_pos), s_in, params.night, params.room_day, params.room_night, blown);
     var s = o.s;
 
     // An open building (interior.js builds its rooms): the glass of its

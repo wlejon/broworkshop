@@ -23,6 +23,15 @@ struct Params {
     first: f32,    // the first piece's body (the masses' count)
     mode: f32,     // 0 the masses, 1 the pieces
     alpha: f32,    // how far the frame is from the older pose to the newer (0..1)
+    // The last two impacts' air blasts, as building.bk's (facade.bk's blown_at).
+    g0x: f32,
+    g0z: f32,
+    g0age: f32,
+    g0r: f32,
+    g1x: f32,
+    g1z: f32,
+    g1age: f32,
+    g1r: f32,
 }
 
 @binding(4, 0) var params: uniform<Params>;
@@ -130,6 +139,9 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     look.room_day = params.room_day;
     look.room_night = params.room_night;
     look.debug = params.debug;
+    let m0 = masses[mi * 4];
+    look.blown = max(facade::blown_at(m0.x, m0.z, params.g0x, params.g0z, params.g0age, params.g0r),
+                     facade::blown_at(m0.x, m0.z, params.g1x, params.g1z, params.g1age, params.g1r));
     var s = piece::shade(v, s_in, look, masses[mi * 4].w, masses[mi * 4].y, op, false);
     // A face torn through the building: its section. Across a side, a slab's edge at each floor
     // and the storey between open and dark (its rooms' clutter in it), a column every bay;

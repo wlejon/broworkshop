@@ -39,6 +39,8 @@ pub struct Look {
     // 1: the shading branch's colour (outside red, break green, inside blue); 2: all grey;
     // 3: the dust coat (red full, blue none, black standing); 4: the normal
     debug: f32,
+    // The share of its building's panes an air blast broke out (facade.bk's blown_at).
+    blown: f32,
 }
 
 pub fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
@@ -209,11 +211,11 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
     let roof_out = roofk && !broken && (n.y > 0.5 || (abs(n.x) > 0.5 && (nloc.y > 0.05 || abs(lp.x) > hw + 0.4)));
     if (roof_out) {
         let m = facade::mass_of(v.v1, v.v2, v.v3, id);
-        s = facade::shade(m, lp, nloc, true, X, Y, Z, eye, s_in, look.night, look.room_day, look.room_night).s;
+        s = facade::shade(m, lp, nloc, true, X, Y, Z, eye, s_in, look.night, look.room_day, look.room_night, look.blown).s;
     } else if (outer && !roofk) {
         // The building's outside, as it drew it.
         let m = facade::mass_of(v.v1, v.v2, v.v3, id);
-        let o = facade::shade(m, lp, n, false, X, Y, Z, eye, s_in, look.night, look.room_day, look.room_night);
+        let o = facade::shade(m, lp, n, false, X, Y, Z, eye, s_in, look.night, look.room_day, look.room_night, look.blown);
         s = o.s;
         // Bent: the facade's normal turned as the face is (the vertex stage's normal less the
         // face's own).
@@ -280,7 +282,7 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
                 else if (n.x > 0.5 && lp.x < -hw + 0.6) { po.x = -hw; no.x = -1.0; }
                 if (dot(no, no) > 0.5) {
                     let m = facade::mass_of(v.v1, v.v2, v.v3, id);
-                    let o = facade::shade(m, po, no, false, X, Y, Z, eye, s_in, look.night, look.room_day, look.room_night);
+                    let o = facade::shade(m, po, no, false, X, Y, Z, eye, s_in, look.night, look.room_day, look.room_night, look.blown);
                     if (o.hole > 0.5 && scene::band_dither(frag_coord().xy) < op.x) { s.alpha = 0.0; }
                 }
             }
