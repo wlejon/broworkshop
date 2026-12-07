@@ -1254,15 +1254,22 @@ fn k_blow(g: grid<1>, X: read_store<f32, 1>, E: read_store<f32, 1>, D: rw_store<
                    0.3 * lng, shape::M_SHAKE, 0.0);
         return;
     }
-    if (blow < brk || X[o + 15] < 2.0 * RMIN || wsum <= 0.0) { return; }
+    // (A landing, pushed up by what it came down on (the ground, the pile), is judged by the
+    // speed it stopped: its blow is a substep's move, half a step. One pushed aside, scraping
+    // down a wall, by half that: judged as a landing, a piece knocked off a tower's ledge fell
+    // 60 m down its face crushing as it went, and the pieces broke the face under them.)
+    let push = vec3<f32>(D[ds * b + 17], D[ds * b + 18], D[ds * b + 19]);
+    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
+    let pw = shape::qrot(q, push);
+    let landing = pw.y > 0.7 * length(pw);
+    let hit = blow * select(landing, 2.0, 1.0);
+    if (hit < brk || X[o + 15] < 2.0 * RMIN || wsum <= 0.0) { return; }
     // (As far in as the speed the blow stopped pays for, with its mass: a light piece landing
     // fast chips nothing; a loose one is not dented, it bounces.)
-    let dv = blow / h;
+    let dv = hit / h;
     let reach = shape::reach_of(0.5 * dv * dv / max(X[o + 11], 1.0e-9));
     if (reach < shape::RBREAK) { return; }
     let pt = vec3<f32>(D[ds * b + 13], D[ds * b + 14], D[ds * b + 15]) / wsum;
-    let push = vec3<f32>(D[ds * b + 17], D[ds * b + 18], D[ds * b + 19]);
-    let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
     shape::ask(FRQ, FQ, FQN, cap, b, pt, -push, shape::qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), min(reach, 8.0),
                shape::M_CRUSH, 0.0);
 }
