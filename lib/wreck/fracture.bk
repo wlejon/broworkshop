@@ -103,6 +103,54 @@ fn mid(PV: read_store<f32, 1>, PN: read_store<i32, 1>, s: i32) -> vec3<f32> {
 fn rnd3(a: i32, b: i32) -> vec3<f32> {
     return vec3<f32>(shape::hashf(a, b), shape::hashf(a, b + 1), shape::hashf(a, b + 2)) - 0.5;
 }
+// Slot s's bounds, low and high corners, in its frame.
+fn lo_of(PV: read_store<f32, 1>, PN: read_store<i32, 1>, s: i32) -> vec3<f32> {
+    var l = vec3<f32>(1.0e9);
+    for (var k = 0; k < PN[4 * s]; k += 1) { l = min(l, shape::s_v(PV, s, k)); }
+    return l;
+}
+fn hi_of(PV: read_store<f32, 1>, PN: read_store<i32, 1>, s: i32) -> vec3<f32> {
+    var h = vec3<f32>(-1.0e9);
+    for (var k = 0; k < PN[4 * s]; k += 1) { h = max(h, shape::s_v(PV, s, k)); }
+    return h;
+}
+fn comp(v: vec3<f32>, a: i32) -> f32 { return select(a == 0, v.x, select(a == 1, v.y, v.z)); }
+
+// --- a building's grid: its storeys and its bays ------------------------------------------------
+const BAY: f32 = 7.5;         // m: a structural bay, columns to columns, about this: a whole number of its facade's bays
+// A facade style's bay (facade.bk's layout_for, above its ground floor).
+fn bay_of(style: i32) -> f32 {
+    if (style == 0) { return 1.55; }
+    if (style == 1 || style == 7) { return 3.0; }
+    if (style == 2) { return 3.2; }
+    if (style == 3) { return 3.6; }
+    if (style == 4) { return 3.4; }
+    if (style == 5) { return 2.4; }
+    if (style == 6) { return 2.9; }
+    return 6.0;
+}
+// The slab nearest height u over the mass's foot: the ground floor's top (gh), then every fh; or
+// the foot itself.
+fn snap_y(u: f32, fh: f32, gh: f32) -> f32 {
+    if (u < 0.5 * gh) { return 0.0; }
+    return gh + max(0.0, round((u - gh) / fh)) * fh;
+}
+// Of the lines o + k s (k >= 0 along the storeys, `up`), the one between l and h nearest their
+// middle that leaves THIN either side; -1e9 if none does.
+fn grid_cut(l: f32, h: f32, o: f32, s: f32, up: bool) -> f32 {
+    let m = 0.5 * (l + h);
+    let k0 = round((m - o) / s);
+    var best = -1.0e9;
+    var bd = 1.0e9;
+    for (var k = -1; k <= 1; k += 1) {
+        let kk = k0 + f32(k);
+        if (up && kk < 0.0) { continue; }
+        let u = o + kk * s;
+        if (u - l < THIN || h - u < THIN) { continue; }
+        if (abs(u - m) < bd) { bd = abs(u - m); best = u; }
+    }
+    return best;
+}
 // A shared face to piece c's list (the smallest given up when it is full).
 fn add_adj(AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>, c: i32, nb: i32, area: f32, n: vec3<f32>) {
     var slot = -1;
@@ -165,7 +213,7 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
          PV: rw_store<f32, 1>, PP: rw_store<f32, 1>, PL: rw_store<i32, 1>, PFC: rw_store<i32, 1>, PN: rw_store<i32, 1>,
          PR: rw_store<f32, 1>, EV: rw_store<f32, 1>, AJN: rw_store<i32, 1>, AJF: rw_store<f32, 1>,
          CNT: rw_store<i32, 1>, FRQ: rw_store<i32, 1>, CF: rw_store<f32, 1>, CI: rw_store<i32, 1>, BS: rw_store<i32, 1>,
-         cap: i32, evc: i32, nc: i32, m: i32, vmin: f32) {
+         R: read_store<f32, 1>, MASS: read_store<f32, 1>, cap: i32, evc: i32, nc: i32, m: i32, vmin: f32) {
     let e = g.x();
     let bf = e * shape::CFW;
     let bi = e * shape::CIW;
@@ -211,34 +259,34 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
     role[0] = 1;
     var np = 1;
     var cut = 0;
-    var nz = dir;
     let dent = mode == shape::M_DENT;
+    // --- the building's grid ------------------------------------------------------------------
+    // (A building comes apart where it is built to: at its floors' slabs and between its bays'
+    // columns, the lines its facade is drawn to (facade.bk's layout_for), in its mass's frame (R:
+    // a body's middle there, and its mass). Cracked by planes through the point tilted and turned
+    // at random, a tower's top slid off on a slope cut through its windows, and its rubble was
+    // wedges of facade.)
+    let mi = i32(R[8 * b + 3] + 0.5);
+    let mo = 16 * mi;
+    let rc = vec3<f32>(R[8 * b], R[8 * b + 1], R[8 * b + 2]);
+    let fh = clamp(MASS[mo + 7], 2.5, 8.0);
+    let gh = clamp(MASS[mo + 8], 2.5, 10.0);
+    let bay = bay_of(i32(MASS[mo + 11] + 0.5));
+    let bw = bay * max(1.0, round(BAY / bay));
+    // (Each axis's first line, in the mass's frame, and the lines' spacing: the bays from its
+    // corner, the storeys from the ground floor's top.)
+    let org = vec3<f32>(-MASS[mo + 4], gh, -MASS[mo + 6]);
+    let st = vec3<f32>(bw, fh, bw);
     if (mode != shape::M_BLAST && !dent) {
-        // The band across it about the point, tilted from level.
-        let tilt = select(mode == shape::M_SHAKE, 0.35, 0.6);
-        nz = normalize(up + rnd3(b, 1) * tilt);
-        let hi = dot(nz, p) + reach * (0.7 + 0.6 * shape::hashf(b, 4));
-        let lo = dot(nz, p) - reach * (0.7 + 0.6 * shape::hashf(b, 5));
-        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, nz, hi, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
+        // The storeys about the point; what is over and under them left whole.
+        let py = p.y + rc.y;
+        let dn_y = snap_y(py - reach * (0.7 + 0.6 * shape::hashf(b, 5)), fh, gh) - rc.y;
+        var up_y = snap_y(py + reach * (0.7 + 0.6 * shape::hashf(b, 4)), fh, gh) - rc.y;
+        if (up_y < dn_y + 0.5 * fh) { up_y = dn_y + fh; }
+        let ey = vec3<f32>(0.0, 1.0, 0.0);
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, ey, up_y, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
         cut += 1;
-        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, -nz, -lo, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
-        cut += 1;
-    }
-    var t1 = cross(nz, vec3<f32>(0.0, 1.0, 0.0));
-    if (dot(t1, t1) < 0.01) { t1 = cross(nz, vec3<f32>(1.0, 0.0, 0.0)); }
-    t1 = normalize(t1);
-    let t2 = cross(nz, t1);
-    // Out from the point: planes through it about the band's axis.
-    let nr = select(dent, 0, select(mode == shape::M_SHAKE, 1, select(reach > 6.0, 4, 3)));
-    let th0 = shape::hashf(b, 6) * 3.14159265;
-    for (var k = 0; k < nr; k += 1) {
-        let th = th0 + (f32(k) + 0.6 * (shape::hashf(b, 10 + k) - 0.5)) * 3.14159265 / f32(nr);
-        let nk = normalize(cos(th) * t1 + sin(th) * t2 + nz * 0.4 * (shape::hashf(b, 20 + k) - 0.5));
-        let cnt = np;
-        for (var i = 0; i < cnt; i += 1) {
-            if (role[i] != 1 || np >= most) { continue; }
-            if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + i, sb + np, nk, dot(nk, p), shape::K_NEW + cut)) { role[np] = 1; np += 1; }
-        }
+        if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb, sb + np, -ey, -dn_y, shape::K_NEW + cut)) { role[np] = 0; np += 1; }
         cut += 1;
     }
     if (dent) {
@@ -275,63 +323,61 @@ fn k_cut(g: grid<1>, FQ: read_store<f32, 1>, FQN: read_store<i32, 1>, X: read_st
         // (Nothing cut out: no dent made, the body left as it was.)
         if (pits == 0) { return; }
     }
-    if (mode != shape::M_SHAKE && !dent) {
-        // Across each wedge, at distances growing from the point.
-        let cnt = np;
-        for (var i = 0; i < cnt; i += 1) {
-            if (role[i] != 1) { continue; }
-            var u = mid(PV, PN, sb + i) - p;
-            u = u - nz * dot(u, nz);
-            if (dot(u, u) < 1.0e-6) { u = t1; }
-            u = normalize(u);
-            var cur = i;
-            var r = reach * (0.3 + 0.2 * shape::hashf(b, 30 + i));
-            for (var lv = 0; lv < 3; lv += 1) {
-                if (np >= most || cut >= 120) { break; }
-                let un = normalize(u + rnd3(b * 7 + i, 40 + 3 * lv) * 0.6);
-                if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + cur, sb + np, un, dot(un, p) + r, shape::K_NEW + cut)) {
-                    role[np] = 1;
-                    cur = np;
-                    np += 1;
-                    cut += 1;
-                }
-                r *= 1.6 + 0.5 * shape::hashf(b, 60 + lv);
-            }
-        }
-        // The cracked piece most too big for how far it is from the point broken across its
-        // length, again and again while one is more than half as big as it is far (so what is
-        // at the point is rubble, and the pieces grow with the distance), as many as the break
-        // makes.
-        // (Each piece's middle and longest way kept, and found again only for the two a split
-        // makes: found for every piece at every split, a break's cut was its pieces squared
-        // walks over their corners, 10-15 ms a meteor's generation.)
-        var cm: array<vec3<f32>, 40>;
-        var cl: array<vec4<f32>, 40>;
+    if (!dent) {
+        // The cracked piece most too big for how far it is from the point broken, again and
+        // again while one is more than half as big as it is far (so what is at the point is
+        // rubble, and the pieces grow with the distance), as many as the break makes: at the
+        // building's line through it nearest its middle, along its longest way that has one;
+        // within a storey and a bay, near the point, cracked across its longest way (a slab, a
+        // column broken), its plane a little off square at random. A shaking cracks a few.
+        // (Each piece's bounds kept, and found again only for the two a split makes: found for
+        // every piece at every split, a break's cut was its pieces squared walks over their
+        // corners, 10-15 ms a meteor's generation.)
+        let cap_n = select(mode == shape::M_SHAKE, min(most, 4), most);
+        var lo: array<vec3<f32>, 40>;
+        var hi: array<vec3<f32>, 40>;
         for (var i = 0; i < np; i += 1) {
             if (role[i] != 1) { continue; }
-            cm[i] = mid(PV, PN, sb + i);
-            cl[i] = longest(PV, PN, sb + i, cm[i]);
+            lo[i] = lo_of(PV, PN, sb + i);
+            hi[i] = hi_of(PV, PN, sb + i);
         }
         for (var it = 0; it < PMAX; it += 1) {
-            if (np >= most || cut >= 120) { break; }
+            if (np >= cap_n || cut >= 120) { break; }
             var worst = -1;
             var wr = 1.0;
             for (var i = 0; i < np; i += 1) {
                 if (role[i] != 1) { continue; }
-                let ratio = cl[i].w / (0.5 * max(length(cm[i] - p), 1.2));
-                if (cl[i].w >= 2.0 * THIN && ratio > wr) { wr = ratio; worst = i; }
+                let ext = hi[i] - lo[i];
+                let len = max(ext.x, max(ext.y, ext.z));
+                let ratio = len / (0.5 * max(length(0.5 * (lo[i] + hi[i]) - p), 1.2));
+                if (len >= 2.0 * THIN && ratio > wr) { wr = ratio; worst = i; }
             }
             if (worst < 0) { break; }
-            let wc = cm[worst];
-            let wl = cl[worst];
-            let nn = normalize(wl.xyz + rnd3(b * 11 + worst, 80 + 3 * it) * 0.8);
-            let at = dot(nn, wc) + (shape::hashf(b * 13 + worst, 90 + it) - 0.5) * 0.4 * wl.w;
+            let wc = 0.5 * (lo[worst] + hi[worst]);
+            let ext = hi[worst] - lo[worst];
+            var nn = vec3<f32>(0.0);
+            var at = 0.0;
+            var best = 0.0;
+            for (var a = 0; a < 3; a += 1) {
+                let ea = comp(ext, a);
+                if (ea <= best) { continue; }
+                let l = grid_cut(comp(lo[worst] + rc, a), comp(hi[worst] + rc, a), comp(org, a), comp(st, a), a == 1);
+                if (l > -1.0e8) { best = ea; nn = axis_v(a); at = l - comp(rc, a); }
+            }
+            if (best == 0.0) {
+                if (length(wc - p) > reach) { role[worst] = 2; continue; }
+                var la = 0;
+                if (ext.y > comp(ext, la)) { la = 1; }
+                if (ext.z > comp(ext, la)) { la = 2; }
+                nn = normalize(axis_v(la) + rnd3(b * 11 + worst, 80 + 3 * it) * 0.35);
+                at = dot(nn, wc) + (shape::hashf(b * 13 + worst, 90 + it) - 0.5) * 0.3 * comp(ext, la);
+            }
             if (split(PV, PP, PL, PFC, PN, CF, CI, bf, bi, sb + worst, sb + np, nn, at, shape::K_NEW + cut)) {
                 role[np] = 1;
-                cm[worst] = mid(PV, PN, sb + worst);
-                cl[worst] = longest(PV, PN, sb + worst, cm[worst]);
-                cm[np] = mid(PV, PN, sb + np);
-                cl[np] = longest(PV, PN, sb + np, cm[np]);
+                lo[worst] = lo_of(PV, PN, sb + worst);
+                hi[worst] = hi_of(PV, PN, sb + worst);
+                lo[np] = lo_of(PV, PN, sb + np);
+                hi[np] = hi_of(PV, PN, sb + np);
                 np += 1;
                 cut += 1;
             } else {
