@@ -355,6 +355,16 @@ fn crosses(p0: vec3<f32>, p1: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>) -> bool {
     let b = max(p0, p1);
     return b.x >= lo.x && b.y >= lo.y && b.z >= lo.z && a.x <= hi.x && a.y <= hi.y && a.z <= hi.z;
 }
+// Whether the segment p0-p1 (body b's frame) lies wholly past one face of b, by more than spec.
+fn edge_out(PP: read_store<f32, 1>, PN: read_store<i32, 1>, E: read_store<f32, 1>, m: i32, b: i32,
+            p0: vec3<f32>, p1: vec3<f32>, spec: f32) -> bool {
+    let nf = shape::b_nf(PN, m, b);
+    for (var f = 0; f < nf; f += 1) {
+        let pl = shape::b_plane(PP, E, m, b, f);
+        if (dot(pl.xyz, p0) - pl.w > spec && dot(pl.xyz, p1) - pl.w > spec) { return true; }
+    }
+    return false;
+}
 // The edges of A across those of B: where the nearest points of two edges lie on both and
 // each is within `spec` of the other box, and both edges are their boxes' outermost along the
 // normal across them, a contact on that plane.
@@ -400,8 +410,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
             if (!crosses(p0, p1, olo, ohi)) { continue; }
             let hl = 0.5 * length(p1 - p0);
             if (hl < 1.0e-4) { continue; }
-            let pc = 0.5 * (p0 + p1);
-            if (shape::b_sd(PP, PN, E, m, a, qinv_rot(qa, pc - ca)).w > hl + spec) { continue; }
+            if (edge_out(PP, PN, E, m, a, qinv_rot(qa, p0 - ca), qinv_rot(qa, p1 - ca), spec)) { continue; }
             be[nbe] = i0 | (i1 << 8);
             nbe += 1;
         }
@@ -421,7 +430,7 @@ fn edges(CT: write_store<f32, 1>, CC: rw_store<i32, 1>, OV: rw_store<i32, 1>, PV
             if (ha < 1.0e-4) { continue; }
             let pa = ca + qrot(qa, 0.5 * (l0a + l1a));
             let ua = qrot(qa, (l1a - l0a) / (2.0 * ha));
-            if (shape::b_sd(PP, PN, E, m, b, pa).w > ha + spec) { continue; }
+            if (edge_out(PP, PN, E, m, b, ca + qrot(qa, l0a), ca + qrot(qa, l1a), spec)) { continue; }
             for (var k = 0; k < nbe; k += 1) {
                 let p0 = shape::b_v(PV, E, m, b, be[k] & 255);
                 let p1 = shape::b_v(PV, E, m, b, be[k] >> 8);
