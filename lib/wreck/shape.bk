@@ -32,7 +32,25 @@ pub const LONG: f32 = 25.0;      // m: a body longer than twice this (its longes
 pub const GRIND_R: f32 = 2.5;    // m: a piece this small (its radius) pressed GRIND_D m into what it touches is crushed to grit
 pub const GRIND_D: f32 = 1.0;
 pub const GRIND_T: f32 = 1.0;
-pub const BAY: f32 = 7.5;        // m: a structural bay, columns to columns, about this: a whole number of its facade's bays
+// (solver.bk's, read by tally.bk too: neighbours a body keeps a step; floats a body's
+// corrections, D, the deepest it was into what it touches its last.)
+pub const MAXN: i32 = 128;
+pub const DS: i32 = 21;
+// The ground's height at (x, z): heights on a grid (HF, hn x hn cells of hc m from (hox, hoz)).
+pub fn ground_h(HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32, x: f32, z: f32) -> f32 {
+    let u = clamp((x - hox) / hc, 0.0, f32(hn - 1) - 0.001);
+    let v = clamp((z - hoz) / hc, 0.0, f32(hn - 1) - 0.001);
+    let iu = i32(floor(u));
+    let iv = i32(floor(v));
+    let fu = u - floor(u);
+    let fv = v - floor(v);
+    let a = HF[iv * hn + iu];
+    let b = HF[iv * hn + iu + 1];
+    let c = HF[(iv + 1) * hn + iu];
+    let d = HF[(iv + 1) * hn + iu + 1];
+    return mix(mix(a, b, fu), mix(c, d, fu), fv);
+}
+pub const BAY: f32 = 7.5;       // m: a structural bay, columns to columns, about this: a whole number of its facade's bays
 // A facade style's bay (facade.bk's layout_for, above its ground floor).
 pub fn bay_of(style: i32) -> f32 {
     if (style == 0) { return 1.55; }

@@ -16,7 +16,6 @@
 // extents about its centre (a mass's its box), seconds it has been still, inverse inertia per
 // unit inverse mass (3), the mass it is drawn from. 8 in X0: the pose at the substep's start.
 
-import crater;
 import narrow;
 import shape;
 
@@ -35,12 +34,12 @@ const SLID_OUT: f32 = 0.02;  // m out of it, past which the contact is dropped
 const STACK: f32 = 100.0;    // times heavier the one under is taken, across a contact that holds one up
 const STACK_V: f32 = 5.0;     // m/s the one under comes up into it at, past which it strikes it (their masses), not holds it up
 const TURN_CAP: f32 = 0.1;   // a correction's turn kept within it (qstep is small-angle)
-const MAXN: i32 = 128;        // neighbours a body keeps a step (24 let a piece in a pile pass into one it never listed)
+const MAXN: i32 = shape::MAXN; // neighbours a body keeps a step (24 let a piece in a pile pass into one it never listed)
 const NT: i32 = 8;            // threads a body for the broadphase's passes over its cells
 // Floats a body's corrections: the move (3), count, turned pose (4), the push part of the move
 // (3), of the turn, the blow, where it was struck (3, its frame, weighted) and the weights, the
 // way it was pushed (3, its frame), and the deepest it was into something it touches.
-const DS: i32 = 21;
+const DS: i32 = shape::DS;
 const MAXC: i32 = narrow::MAXC;
 const CTS: i32 = narrow::CTS;
 const CPOOL: i32 = narrow::CPOOL;
@@ -442,17 +441,7 @@ fn pair_push(qa: vec4<f32>, ra: vec3<f32>, ima: f32, iia: vec3<f32>, qb: vec4<f3
 // running out across it (SHOCK: centre x, z, the time since it began, speed; amplitude m at
 // 1 km, period s): the ground's lift at a point and time.
 fn ground_h(HF: read_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32, x: f32, z: f32) -> f32 {
-    let u = clamp((x - hox) / hc, 0.0, f32(hn - 1) - 0.001);
-    let v = clamp((z - hoz) / hc, 0.0, f32(hn - 1) - 0.001);
-    let iu = i32(floor(u));
-    let iv = i32(floor(v));
-    let fu = u - floor(u);
-    let fv = v - floor(v);
-    let a = HF[iv * hn + iu];
-    let b = HF[iv * hn + iu + 1];
-    let c = HF[(iv + 1) * hn + iu];
-    let d = HF[(iv + 1) * hn + iu + 1];
-    return mix(mix(a, b, fu), mix(c, d, fu), fv);
+    return shape::ground_h(HF, hox, hoz, hc, hn, x, z);
 }
 // The shock: from (sx, sz), begun at time 0 (t is since then; negative: none yet), running
 // out at `speed`; `amp` m of lift at 1 km (falling off as 1/r), `per` s a swell, three swells.
@@ -838,261 +827,4 @@ fn k_snap_new(g: grid<1>, X: read_store<f32, 1>, S: write_store<f32, 1>, CG: rea
     let i = m + CG[1] + g.x();
     let o = 16 * i;
     for (var k = 0; k < 8; k += 1) { S[8 * i + k] = X[o + k]; }
-}
-
-// --- what strikes ------------------------------------------------------------------------------
-// An impact at (px, py, pz), its blast's front this step from ra to rb m out (solver.js moves
-// it out at the front's speed): what is within r0 is gone (the first step's); what is within r1
-// is woken as the front reaches it and thrown out and a little up, at up to vmax (falling off
-// to nothing at r1, and less the bigger it is), and set turning; what the blast gives a break's
-// worth of energy (shape::reach_of) broken through about where it faces it. (The buildings
-// standing have left their foundations, the slots from IMP[1] up to f1 past it, which it does
-// not throw, and those it throws hard are in chunks as it reaches them, up to c1 past it, which
-// it throws unbroken: fracture.bk's k_take and blast.bk's k_found at the strike, k_shatter before it.)
-// (All at once, at the strike, a building near it was thrown at 120 m/s into the next still
-// standing, and a downtown's blocks went up hundreds of metres off each other, whole.)
-@kernel @grid(1)
-fn k_impact(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
-            FQN: rw_store<i32, 1>, IMP: read_store<i32, 1>, BL: read_store<i32, 1>, cap: i32, n: i32, m: i32, px: f32, py: f32, pz: f32,
-            r0: f32, r1: f32, vmax: f32, ra: f32, rb: f32) {
-    let i = g.x();
-    if (i >= n) { return; }
-    let o = 16 * i;
-    if (X[o + 3] < 0.0) { return; }
-    let f0 = IMP[1];
-    let f1 = BL[0];
-    let c1 = BL[0] + BL[1];
-    if (i >= m + f0 && i < m + f0 + f1) { return; }
-    // (How far out along the ground: a tower over the crater, its middle 200 m up, was 200 m
-    // from the strike, out of the crater, and thrown straight up, and hung there.)
-    let d = vec3<f32>(X[o] - px, 0.0, X[o + 2] - pz);
-    let r = length(d);
-    if (r < r0) {
-        if (ra < r0) { X[o + 3] = -1.0; }
-        return;
-    }
-    // (A chunk thrown in the step its building's middle is reached, as it was made then.)
-    let chunk = i >= m + f0 + f1 && i < m + f0 + c1;
-    let bi = select(chunk, i32(E[8 * i + 7] + 0.5), i);
-    let rw = length(vec2<f32>(X[16 * bi] - px, X[16 * bi + 2] - pz));
-    if (r > r1 || rw < ra || rw >= rb) { return; }
-    let f = (r1 - r) / (r1 - r0);
-    // (What the blast gives it pays for its break: a building it throws is thrown broken, not
-    // whole, once that reaches a break's worth into it.)
-    let vb = vmax * f * f;
-    let reach = shape::reach_of(0.5 * vb * vb / max(X[o + 11], 1.0e-9));
-    // (A building standing as it was built that the blast does not give a break's worth is left
-    // standing on its foundation: its wind racks it, it does not slide it. Shoved whole, 16 s after
-    // a meteor 300-700 buildings in each 100 m band from 0.9 to 1.2 km out stood 0.5-10 m off
-    // their plots, unbroken.)
-    if (i < m && X[o + 3] == 0.0 && reach < shape::RBREAK) { return; }
-    if (reach >= shape::RBREAK && !(i >= m + f0 + f1 && i < m + f0 + c1)) {
-        let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
-        let l = qinv_rot(q, -d);
-        let e = vec3<f32>(E[8 * i], E[8 * i + 1], E[8 * i + 2]);
-        shape::ask(FRQ, FQ, FQN, cap, i, clamp(l, -e, e), qinv_rot(q, d / max(r, 1.0)), qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)),
-                   min(reach, X[o + 15]), shape::M_BLAST, 0.0);
-    }
-    let out = d / max(r, 1.0);
-    // (Out more than up: a blast's wind lays what stands over and flings it along the ground; at
-    // 30 degrees up, what it threw rose 500 m and hung there for fifteen seconds.)
-    // (The blast's push is a pressure on what it meets: the speed it gives falls with the body's
-    // size, as its face over its mass does. A whole tower is shoved, not flung like a die.)
-    let hsh = f32(((i * 1103515245 + 12345) >> 8) & 1023) / 1023.0;
-    let size = clamp(sqrt(10.0 / max(X[o + 15], 1.0)), 0.35, 1.0);
-    let jit = 0.85 + 0.3 * fract(hsh * 5.13);
-    let vs = vmax * f * f * size * jit;
-    let v = (normalize(out + vec3<f32>(0.0, 0.25, 0.0))) * vs;
-    X[o + 3] = 1.0;
-    X[o + 8] += v.x; X[o + 9] += v.y; X[o + 10] += v.z;
-    let spin = vs / max(X[o + 15], 2.0) * 0.3;
-    X[o + 12] += (hsh - 0.5) * spin; X[o + 13] += (fract(hsh * 7.31) - 0.5) * spin; X[o + 14] += (fract(hsh * 3.17) - 0.5) * spin;
-}
-
-// The shock reaching what sleeps: a building it racks past what it stands (`frac` g, more for a
-// low one) cracks through a storey or two near its foot and comes down (fracture.bk's k_spawn:
-// the cracked storeys crumbling out, what was over them dropping and toppling, its stump left
-// standing). One that stands is left where it stood, held by its foundation: the swell is not
-// drawn in the ground, and woken to ride it on its own, a building slid up to 3 m and turned up to
-// 14 degrees on its plot, a suburb 1.5 km out walked askew.
-@kernel @grid(1)
-fn k_shock_wake(g: grid<1>, X: rw_store<f32, 1>, E: read_store<f32, 1>, FRQ: rw_store<i32, 1>, FQ: rw_store<f32, 1>,
-                FQN: rw_store<i32, 1>, cap: i32, m: i32, sx: f32, sz: f32, speed: f32, amp: f32, per: f32,
-                t: f32, frac: f32) {
-    let i = g.x();
-    if (i >= m) { return; }
-    let o = 16 * i;
-    if (X[o + 3] != 0.0) { return; }
-    let r = length(vec2<f32>(X[o] - sx, X[o + 2] - sz));
-    let tau = t - r / speed;
-    if (tau < 0.0 || tau > per) { return; }
-    let a = amp * 1000.0 / max(r, 300.0);
-    // (Whether it fails: the swing's peak acceleration, in g, past what it stands, `frac` g and
-    // up to twice that, a low building up to four times more (a tower is racked over its height,
-    // a house is not). One that stands is left whole: cracked, it cost pieces and stood on as a
-    // stack of them.)
-    let ey = E[8 * i + 1];
-    let wv = 6.2831853 / per;
-    let peak = a * wv * wv / 9.81;
-    let strength = frac * (1.0 + shape::hashf(i, 7)) * clamp(60.0 / max(2.0 * ey, 1.0), 1.0, 4.0);
-    if (peak > strength) {
-        let at = vec3<f32>(0.0, -ey + min(ey, 3.0 + 6.0 * shape::hashf(i, 3)), 0.0);
-        let q = vec4<f32>(X[o + 4], X[o + 5], X[o + 6], X[o + 7]);
-        let away = qinv_rot(q, normalize(vec3<f32>(X[o] - sx, 0.0, X[o + 2] - sz)));
-        shape::ask(FRQ, FQ, FQN, cap, i, at, away, qinv_rot(q, vec3<f32>(0.0, 1.0, 0.0)), min(4.0, ey), shape::M_SHAKE, 0.0);
-    }
-}
-
-// A crater in the ground's heights: a bowl `depth` deep to `radius`, its rim thrown up beyond.
-@kernel @grid(2)
-fn k_crater(g: grid<2>, HF: rw_store<f32, 1>, hox: f32, hoz: f32, hc: f32, hn: i32, cx: f32, cz: f32, radius: f32, depth: f32) {
-    let u = g.x();
-    let v = g.y();
-    if (u >= hn || v >= hn) { return; }
-    let x = hox + f32(u) * hc;
-    let z = hoz + f32(v) * hc;
-    HF[v * hn + u] += crater::lift(x, z, cx, cz, radius, depth);
-}
-
-// --- the awake list ------------------------------------------------------------------------------
-// Each step's awake bodies listed (AC[0] of them), so the step's passes cost what is awake.
-@kernel @grid(1)
-fn k_list(g: grid<1>, X: read_store<f32, 1>, AW: write_store<i32, 1>, AC: rw_store<i32, 1>, n: i32) {
-    let i = g.x();
-    if (i >= n) { return; }
-    if (X[16 * i + 3] > 0.5) { AW[AC.atomic_add(0, 1)] = i; }
-}
-// The thread groups of a pass over the list, `mul` threads a body, `ls` threads a group.
-@kernel @grid(1)
-fn k_groups(g: grid<1>, AC: read_store<i32, 1>, G: write_store<i32, 1>, ls: i32, mul: i32, at: i32) {
-    G[0] = (AC[at] * mul + ls - 1) / ls; G[1] = 1; G[2] = 1;
-}
-
-// --- rubble on the ground --------------------------------------------------------------------
-// Each body come down (a piece, or a building that has moved) at rest on the ground, RUB_R m
-// across or more: the RUB m cell of the ground under it listed, once ever (RH: a hash of the
-// cells listed, rmask + 1 of them; RL: x, z of each cell's middle, RN[0] of them, `rcap` at
-// most), for what drives the streets to stop at (lib/city/traffic.js's block).
-const RUB: f32 = 3.0;
-const RUB_R: f32 = 0.6;
-@kernel @grid(1)
-fn k_rubble(g: grid<1>, X: read_store<f32, 1>, MOVED: read_store<i32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32,
-            hc: f32, hn: i32, RH: rw_store<i32, 1>, RL: write_store<f32, 1>, RN: rw_store<i32, 1>, rmask: i32, rcap: i32,
-            n: i32) {
-    let i = g.x();
-    if (i >= n) { return; }
-    let o = 16 * i;
-    let r = X[o + 15];
-    if (X[o + 3] < 0.0 || X[o + 3] > 0.5 || MOVED[i] == 0 || r < RUB_R) { return; }
-    let x = X[o];
-    let z = X[o + 2];
-    if (X[o + 1] - ground_h(HF, hox, hoz, hc, hn, x, z) > r + 0.5) { return; }
-    let cx = i32(floor(x / RUB));
-    let cz = i32(floor(z / RUB));
-    var key = ((cx & 65535) << 16) | (cz & 65535);
-    if (key == 0) { key = 1; }
-    var h = i32((u32(key) * 2654435761u) >> 8u) & rmask;
-    for (var p = 0; p < 32; p += 1) {
-        let cur = RH[h];
-        if (cur == key) { return; }
-        if (cur == 0) {
-            let old = RH.atomic_cas(h, 0, key);
-            if (old == 0) {
-                let k = RN.atomic_add(0, 1);
-                if (k < rcap) { RL[2 * k] = (f32(cx) + 0.5) * RUB; RL[2 * k + 1] = (f32(cz) + 0.5) * RUB; }
-                return;
-            }
-            if (old == key) { return; }
-        }
-        h = (h + 1) & rmask;
-    }
-}
-
-// --- what is counted and drawn ---------------------------------------------------------------
-// The pieces' cull spheres dealt to the three pieces' nodes by how many triangles each draws (up
-// to 12, 16, 24: solver.js's PIECE_TRIS): its sphere to its own node's, far under the ground in
-// the others'. (One node of ST triangles a piece ran every vertex of every slot; a piece draws
-// 14.5 on the mean, and 240k resting pieces took a 1080p frame's opaque pass 1.0 ms.)
-@kernel @grid(1)
-fn k_sph_split(g: grid<1>, SPHP: read_store<f32, 1>, PN: read_store<i32, 1>, S0: write_store<f32, 1>,
-               S1: write_store<f32, 1>, S2: write_store<f32, 1>, n: i32) {
-    let p = g.x();
-    if (p >= n) { return; }
-    let t = PN[4 * p + 2];
-    let c = select(t <= 12, 0, select(t <= 16, 1, 2));
-    let o = 4 * p;
-    let a = SPHP[o];
-    let y = SPHP[o + 1];
-    let z = SPHP[o + 2];
-    let r = SPHP[o + 3];
-    S0[o] = a; S0[o + 1] = select(c == 0, y, -100000.0); S0[o + 2] = z; S0[o + 3] = r;
-    S1[o] = a; S1[o + 1] = select(c == 1, y, -100000.0); S1[o + 2] = z; S1[o + 3] = r;
-    S2[o] = a; S2[o + 1] = select(c == 2, y, -100000.0); S2[o + 2] = z; S2[o + 3] = r;
-}
-// The step's tally (TAL: awake, moving over 0.5 m/s, gone, moved ever), and each body's cull
-// sphere: far under the ground while it stands where it was (the city's renderer draws it
-// there); once it has moved, its mass taken down (flag 4) from the city's renderer.
-@kernel @grid(1)
-fn k_tally(g: grid<1>, X: read_store<f32, 1>, R: read_store<f32, 1>, MOVED: rw_store<i32, 1>, SPH: write_store<f32, 1>,
-           SPHP: write_store<f32, 1>, TAL: rw_store<i32, 1>, MASS: rw_store<f32, 1>, CC: read_store<i32, 1>, NN: read_store<i32, 1>,
-           TK: rw_store<i32, 1>, tkcap: i32, n: i32, m: i32, D: read_store<f32, 1>) {
-    let i = g.x();
-    if (i >= n) { return; }
-    let o = 16 * i;
-    let s = X[o + 3];
-    // (A piece's slot not yet made.)
-    if (i >= m && MOVED[i] == 0) { return; }
-    if (i >= m) {
-        TAL.atomic_add(4, 1);
-        if (s == 0.0) { TAL.atomic_add(10, 1); }
-    }
-    if (s >= 0.0) {
-        TAL.atomic_add(5, 1);
-        let vol = i32(8.0 * R[8 * i + 4] * R[8 * i + 5] * R[8 * i + 6]);
-        TAL.atomic_add(6, vol);
-        if (s > 0.5) {
-            TAL.atomic_add(0, 1);
-            let spd = length(vec3<f32>(X[o + 8], X[o + 9], X[o + 10]));
-            TAL.atomic_max(11, i32(100.0 * spd));
-            if (spd > 30.0) { TAL.atomic_add(12, 1); }
-            if (spd > 2.0) { TAL.atomic_add(14, 1); }
-            let cc = min(CC[i], MAXC);
-            if (cc == 0) { TAL.atomic_add(15, 1); }
-            if (length(vec3<f32>(X[o + 12], X[o + 13], X[o + 14])) * X[o + 15] > 30.0) { TAL.atomic_add(13, 1); }
-            TAL.atomic_add(8, cc);
-            TAL.atomic_add(9, min(NN[i], MAXN));
-            // (How far it is into what it touches: the deepest of its contacts at the step's start.)
-            let deep = D[DS * i + 20];
-            if (deep > 0.3) { TAL.atomic_add(16, 1); }
-            if (deep > 1.0) { TAL.atomic_add(17, 1); if (spd > 5.0) { TAL.atomic_add(19, 1); } }
-            TAL.atomic_max(18, i32(100.0 * deep));
-            if (dot(vec3<f32>(X[o + 8], X[o + 9], X[o + 10]), vec3<f32>(X[o + 8], X[o + 9], X[o + 10])) > 0.25) {
-                TAL.atomic_add(1, 1);
-                TAL.atomic_add(7, vol);
-            }
-        }
-    }
-    if (s < 0.0) { TAL.atomic_add(2, 1); }
-    if (MOVED[i] == 0) {
-        if (s == 0.0) { return; }
-        MOVED[i] = 1;
-        let mi = i32(R[8 * i + 3]);
-        let f = MASS[16 * mi + 14];
-        if ((i32(f + 0.5) & 4) == 0) {
-            MASS[16 * mi + 14] = f + 4.0;
-            // (Listed for the CPU's copy of the masses, which the city writes back from.)
-            let k = TK.atomic_add(0, 1);
-            if (k < tkcap) { TK[1 + k] = mi; }
-        }
-    }
-    TAL.atomic_add(3, 1);
-    // (A mass's sphere for the boxes' node, a piece's for the pieces'.)
-    if (i < m) {
-        if (s < 0.0) { SPH[4 * i + 1] = -100000.0; return; }
-        SPH[4 * i] = X[o]; SPH[4 * i + 1] = X[o + 1]; SPH[4 * i + 2] = X[o + 2]; SPH[4 * i + 3] = X[o + 15];
-    } else {
-        let p = i - m;
-        if (s < 0.0) { SPHP[4 * p + 1] = -100000.0; return; }
-        SPHP[4 * p] = X[o]; SPHP[4 * p + 1] = X[o + 1]; SPHP[4 * p + 2] = X[o + 2]; SPHP[4 * p + 3] = X[o + 15];
-    }
 }
