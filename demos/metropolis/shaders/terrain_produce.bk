@@ -1,59 +1,26 @@
 // Band-limited GPU tile compute kernels for natural terrain & macro landcover.
-// Noise and relief match world/terrain_field.js; the land (world/land.js
-// landModule) gives the relief's layers and noise seeds.
+// Shares terrain_relief.bk with world/terrain_field.js and crater.bk with
+// ground_mesh.bk so GPU tiles, CPU queries, and bro.dynamics agree identically.
 import tiles;
 import land;
-
-fn sstep(a: f32, b: f32, x: f32) -> f32 {
-    let t = clamp((x - a) / (b - a), 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
-}
-
-fn hash2i(ix: i32, iz: i32, seed: i32) -> f32 {
-    var h: u32 = ((ix as u32) * 0x27d4eb2du) ^ ((iz as u32) * 0x165667b1u) ^ ((seed as u32) * 0x85ebca6bu);
-    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-    h = (h ^ (h >> 12u)) * 0x297a2d39u;
-    h = h ^ (h >> 15u);
-    return ((h >> 8u) as f32) * (1.0 / 16777216.0);
-}
-
-fn value_noise(x: f32, z: f32, cell_size: f32, seed: i32) -> f32 {
-    let gx = x / cell_size;
-    let gz = z / cell_size;
-    let flx = floor(gx);
-    let flz = floor(gz);
-    let ix = flx as i32;
-    let iz = flz as i32;
-    let fx = gx - flx;
-    let fz = gz - flz;
-    let ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0);
-    let uz = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0);
-    let a = hash2i(ix, iz, seed);
-    let b = hash2i(ix + 1, iz, seed);
-    let c = hash2i(ix, iz + 1, seed);
-    let d = hash2i(ix + 1, iz + 1, seed);
-    let ab = a + (b - a) * ux;
-    let cd = c + (d - c) * ux;
-    return ab + (cd - ab) * uz;
-}
-
-fn massif(x: f32, z: f32, mx: f32, mz: f32, h: f32, reach: f32) -> f32 {
-    return (1.0 - sstep(0.0, reach, length(vec2<f32>(x - mx, z - mz)))) * h;
-}
+import terrain_relief;
+import crater;
 
 // The land's base, its swells, the rolling hills on them, the downs'
 // ridges, the massifs and the rim's foothills (terrainHeight).
 fn terrain_height(x: f32, z: f32) -> f32 {
-    let swell = land::SWELL * value_noise(x, z, land::SWELL_CELL, land::N_SWELL);
-    let hills = land::HILL * value_noise(x + 313.0, z - 171.0, land::HILL_CELL, land::N_HILL);
-    let dn = 1.0 - abs(2.0 * value_noise(x + 600.0, z - 400.0, land::DOWNS_CELL, land::N_DOWNS) - 1.0);
+    let swell = land::SWELL * terrain_relief::value_noise(x, z, land::SWELL_CELL, land::N_SWELL);
+    let hills = land::HILL * terrain_relief::value_noise(x + 313.0, z - 171.0, land::HILL_CELL, land::N_HILL);
+    let dn = 1.0 - abs(2.0 * terrain_relief::value_noise(x + 600.0, z - 400.0, land::DOWNS_CELL, land::N_DOWNS) - 1.0);
     let downs = land::DOWNS * dn * dn;
-    let fine = 1.2 * value_noise(x, z, 150.0, land::N_FINE) + 0.35 * value_noise(x, z, 52.0, land::N_MICRO);
-    let massifs = massif(x, z, land::M0_X, land::M0_Z, land::M0_H, land::M0_REACH)
-                + massif(x, z, land::M1_X, land::M1_Z, land::M1_H, land::M1_REACH)
-                + massif(x, z, land::M2_X, land::M2_Z, land::M2_H, land::M2_REACH);
+    let fine = 1.2 * terrain_relief::value_noise(x, z, 150.0, land::N_FINE)
+             + 0.35 * terrain_relief::value_noise(x, z, 52.0, land::N_MICRO);
+    let massifs = terrain_relief::massif(x, z, land::M0_X, land::M0_Z, land::M0_H, land::M0_REACH)
+                + terrain_relief::massif(x, z, land::M1_X, land::M1_Z, land::M1_H, land::M1_REACH)
+                + terrain_relief::massif(x, z, land::M2_X, land::M2_Z, land::M2_H, land::M2_REACH);
     let r = length(vec2<f32>(x, z));
-    let rim = sstep(land::RISE0, land::RISE0 + 2500.0, r) * land::FOOT * (30.0 + 45.0 * value_noise(x, z, 1100.0, land::N_RIM));
+    let rim = terrain_relief::sstep(land::RISE0, land::RISE0 + 2500.0, r) * land::FOOT
+            * (30.0 + 45.0 * terrain_relief::value_noise(x, z, 1100.0, land::N_RIM));
     return land::BASE + swell + hills + downs + fine + massifs + rim;
 }
 
@@ -93,17 +60,27 @@ fn graded_height(wx: f32, wz: f32, segs: read_store<vec4<f32>, 1>, cell_start: r
         var sy = 0.0;
         for (var k = cell_start[c]; k < cell_start[c + 1]; k += 1) {
             let dy = seg_dist(segs, cell_segs[k], wx, wz);
-            let w = 1.0 - sstep(0.0, span, dy.x - best);
+            let w = 1.0 - terrain_relief::sstep(0.0, span, dy.x - best);
             sw += w;
             sy += w * dy.y;
         }
         let by = sw > 0.0 ? sy / sw : h;
         if (best < reach) {
-            let w = best <= 0.0 ? 1.0 : 1.0 - sstep(0.0, 1.0, best / reach);
+            let w = best <= 0.0 ? 1.0 : 1.0 - terrain_relief::sstep(0.0, 1.0, best / reach);
             h = h + (by - h) * w;
         }
     }
     return h;
+}
+
+// Point evaluator for bro.dynamics addKernelField: graded road/hill elevation plus any active crater.
+@kernel @cpu
+fn k_graded_pt(wx: f32, wz: f32,
+               segs: read_store<vec4<f32>, 1>, cell_start: read_store<i32, 1>, cell_segs: read_store<i32, 1>,
+               city_half: f32, city_cell: f32, city_cells: i32, reach: f32,
+               cr: read_store<f32, 1>) -> f32 {
+    return graded_height(wx, wz, segs, cell_start, cell_segs, city_half, city_cell, city_cells, reach)
+         + crater::lift(wx, wz, cr[0], cr[1], cr[2], cr[3]);
 }
 
 // A square of the ground's heights: `dim` a side, `cell` metres apart, about
@@ -150,12 +127,12 @@ fn k_tile(
 
     let h = graded_height(wx, wz, segs, cell_start, cell_segs, city_half, city_cell, city_cells, reach);
     let r = length(vec2<f32>(wx, wz));
-    let n = value_noise(wx, wz, 280.0, land::N_COVER);
+    let n = terrain_relief::value_noise(wx, wz, 280.0, land::N_COVER);
 
     // Rock on the high tops (ground_mesh.bk's cover, its twin).
-    let rock_sand = sstep(150.0, 230.0, h) * 0.78;
-    let outer_bias = sstep(1200.0, 3200.0, r) * 0.22;
-    let forest = max(0.0, sstep(0.46, 0.76, n + outer_bias));
+    let rock_sand = terrain_relief::sstep(150.0, 230.0, h) * 0.78;
+    let outer_bias = terrain_relief::sstep(1200.0, 3200.0, r) * 0.22;
+    let forest = max(0.0, terrain_relief::sstep(0.46, 0.76, n + outer_bias));
     let grass = max(0.05, 1.0 - min(1.0, forest + rock_sand));
     let inv_sum = 1.0 / max(grass + forest + rock_sand, 0.001);
 

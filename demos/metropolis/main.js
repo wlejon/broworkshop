@@ -14,7 +14,7 @@ import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
 import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
-import { rayMasses } from "/lib/city/buildings.js";
+import { MASS_FLOATS } from "/lib/city/buildings.js";
 import { createWreck } from "/lib/wreck/solver.js";
 import { createAsteroid } from "/lib/wreck/asteroid.js";
 import { createPall } from "/lib/wreck/pall.js";
@@ -78,6 +78,23 @@ const cam = createFlyCamera(canvas, scene);
 // The land first, before the city on it: the terrain without roads, which
 // the city's are laid into once it has grown.
 const terrain = createTerrainStream(scene, emptyGround(SITE.half));
+// Unified CPU physics world bridged directly to terrain_produce.bk (@cpu) and city.masses.
+const LAYER_GROUND = 1, LAYER_MASS = 2;
+const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0] });
+const groundBody = world.addKernelField({
+    kernel: terrain.groundKernel(),
+    domain: 'plane',
+    cell: 2.0,
+    patchCells: 16,
+    minHeight: -120,
+    maxHeight: 400,
+    layers: LAYER_GROUND,
+});
+let massTable = -1;
+cam.setWorld(world, { mask: LAYER_GROUND | LAYER_MASS, ground: groundBody });
+function syncGroundPhysics(center = null, radius = -1) {
+    world.updateKernelField(groundBody, center ? { kernel: terrain.groundKernel(), center, radius } : { kernel: terrain.groundKernel() });
+}
 // The streets drawn on it as they are traced.
 const growth = createGrowthView(scene, { height: terrainHeight });
 
@@ -140,6 +157,7 @@ const until = async (ok, ms) => { const t = performance.now(); while (!ok() && p
 let roadsLaid = null;
 function layRoads(ground) {
     terrain.setGround(ground);
+    syncGroundPhysics();
     roadsLaid ??= until(() => terrain.stats().pending === 0, 4000).then(() => growth.fade(1200));
     return roadsLaid;
 }
@@ -195,7 +213,25 @@ const ready = (async () => {
         await laid;
     } else {
         terrain.setGround(city.ground);
+        syncGroundPhysics();
         growth.destroy();
+    }
+    // Register all city building masses into bro.dynamics as a lazy BVH InstanceTable.
+    {
+        const D = city.masses.data, n = city.masses.count;
+        const rows = new Float32Array(n * 7);
+        for (let i = 0; i < n; i++) {
+            const k = i * MASS_FLOATS, o = i * 7;
+            const h = D[k + 5], plinth = D[k + 9];
+            rows[o] = D[k];
+            rows[o + 1] = D[k + 1] + 0.5 * (h - plinth);
+            rows[o + 2] = D[k + 2];
+            rows[o + 3] = D[k + 3];
+            rows[o + 4] = D[k + 4];
+            rows[o + 5] = 0.5 * (h + plinth);
+            rows[o + 6] = D[k + 6];
+        }
+        massTable = world.addInstanceTable({ shape: 'yawBox', data: rows, count: n, layers: LAYER_MASS });
     }
     const roads = [
         // Traffic on the road graph, simulated in a worker: lanes both ways, lights at the junctions.
@@ -297,16 +333,14 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === ']') grow(SEED + 1);
 });
 
-// Where a ray from `o` along unit `d` first meets a mass's box as the city
-// was built (or the ground; the ground alone with `ground`), within `far` m:
-// { t, mass } (mass -1 for the ground), or null.
+// Where a ray from `o` along `d` first meets a mass's box or the graded/cratered
+// ground (via bro.dynamics BVH + .bk field raycast), within `far` m:
+// { t, mass, point, normal } (mass -1 for the ground), or null.
 function rayCity(o, d, far, { ground = false } = {}) {
-    const hit = ground ? null : rayMasses(city.masses, o, d, far);
-    if (hit) return hit;
-    for (let t = 5; t < far; t *= 1.03) {
-        if (o[1] + d[1] * t <= city.graded(o[0] + d[0] * t, o[2] + d[2] * t)) return { t, mass: -1 };
-    }
-    return null;
+    const mask = ground ? LAYER_GROUND : (LAYER_GROUND | LAYER_MASS);
+    const hit = world.raycast(o, d, far, mask);
+    if (!hit) return null;
+    return { t: hit.distance, mass: hit.body === massTable ? hit.instance : -1, point: hit.point, normal: hit.normal };
 }
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its view at `speed`
@@ -393,20 +427,18 @@ function strike(at, opts = {}) {
     if (!wreck || asteroid) return null;
     if (!at) {
         const st = cam.state(), f = st.fwd;
-        at = null;
-        for (let s = 20; s < 12000 && f[1] < 0; s *= 1.05) {
-            const x = st.pos[0] + f[0] * s, y = st.pos[1] + f[1] * s, z = st.pos[2] + f[2] * s;
-            if (y <= city.graded(x, z)) { at = [x, city.graded(x, z), z]; break; }
-        }
+        const hit = f[1] < 0 ? world.raycast(st.pos, f, 12000, LAYER_GROUND) : null;
+        if (hit) at = hit.point;
         const c = SITE.centers[0];
-        at ??= [c.x, city.graded(c.x, c.z), c.z];
+        at ??= [c.x, world.sampleField(groundBody, c.x, c.z), c.z];
     }
     const a = asteroid = createAsteroid(scene, {
         target: at, radius: opts.radius ?? 70, night: NIGHT[timeMode],
         onStrike: () => {
             const cr = wreck.impact({ ...opts, position: at });
             terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth);
-            a.ignite(cr.radius, cr.wrecked, (x, z) => city.graded(x, z));
+            syncGroundPhysics([cr.x, 0, cr.z], cr.radius * 2.6);
+            a.ignite(cr.radius, cr.wrecked, (x, z) => world.sampleField(groundBody, x, z));
             cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
             blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: wreck.stats.physT ?? 0, age: 0 });
             blasts.length = Math.min(blasts.length, 2);
@@ -473,7 +505,7 @@ requestAnimationFrame(tick);
 if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_window.js')).then((b) => b.run(globalThis.__metropolis));
 
 globalThis.__metropolis = {
-    scene, sky, terrain, cam, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
+    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
     fireFromEye, rayCity, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,

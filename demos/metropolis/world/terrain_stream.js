@@ -51,24 +51,28 @@ export function createTerrainStream(scene, city) {
     // The city's ground data (lib/city/ground.js), shared by the produce kernel and the ground shader.
     // (setGround lays another city's in: before its roads, the land alone.)
     const kbuf = (a) => { const b = bro.kernel.createBuffer(Math.max(16, a.byteLength)); if (a.byteLength) b.write(a); return b; };
-    let segBuf, startBuf, cellBuf, surfBuf, paintStartBuf, paintBuf, gi;
+    let segBuf, startBuf, cellBuf, surfBuf, paintStartBuf, paintBuf, gi, currentGround;
     const loadGround = (g) => {
+        currentGround = g;
         segBuf = kbuf(g.segs); startBuf = kbuf(g.cellStart); cellBuf = kbuf(g.cellSegs); surfBuf = kbuf(g.surf);
         paintStartBuf = kbuf(g.paintStart); paintBuf = kbuf(g.paintSegs);
         gi = g.info;
     };
     loadGround(city);
     let craterU = [0, 0, 0, 0];
+    const craterArr = new Float32Array(4);
     const groundUniforms = () => ({ city: [gi.half, gi.paintCell, gi.paintCells, gi.surfCell], city2: [gi.surfCells, 0, 0, 0], crater: craterU });
+    const reliefSrc = readApp('shaders/terrain_relief.bk');
     const produceSrc = readApp('shaders/terrain_produce.bk');
     const groundSrc = readApp('shaders/ground_mesh.bk');
 
     const kernelMod = bro.kernel.compile(produceSrc, {
         file: 'shaders/terrain_produce.bk',
-        modules: { tiles: bro.tiles.module, land: landModule(currentLand()) },
+        modules: { tiles: bro.tiles.module, land: landModule(currentLand()), terrain_relief: reliefSrc, crater: craterSource() },
     });
     const kTile = kernelMod.kernel('k_tile');
     const kRange = kernelMod.kernel('k_range');
+    const kGradedPt = kernelMod.kernel('k_graded_pt');
 
     const heightSpanBuf = bro.kernel.createBuffer(PRODUCE_PER_UPDATE * 2 * 4);
     heightSpanBuf.write(new Int32Array(PRODUCE_PER_UPDATE * 2));
@@ -187,7 +191,16 @@ export function createTerrainStream(scene, city) {
         /** An impact's crater dug into the ground drawn (lib/wreck/crater.bk; radius 0: none). */
         setCrater(x, z, radius, depth) {
             craterU = [x, z, radius, depth];
+            craterArr[0] = x; craterArr[1] = z; craterArr[2] = radius; craterArr[3] = depth;
             if (shaderReady) ground.setShaderUniform('crater', craterU);
+        },
+        /** Bound @cpu kernel (x, z) -> graded ground height + crater lift, for bro.dynamics.addKernelField. */
+        groundKernel() {
+            return kGradedPt.bind(
+                undefined, undefined,
+                currentGround.segs, currentGround.cellStart, currentGround.cellSegs,
+                gi.half, gi.cell, gi.cells, gi.reach, craterArr,
+            );
         },
         /** The last impact's air blast, at its crater: `age` s since it struck, `r` how far it
          *  wrecked (0: none); where it took the power the street lamps are out (ground_mesh.bk). */
