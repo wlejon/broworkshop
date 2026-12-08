@@ -120,6 +120,11 @@ function loadCoreModels(modelDir, vaeDir) {
         status.warn('Stop active stream before reloading models');
         return;
     }
+    // Free the weights already loaded (several GB of VRAM) before loading
+    // again, so a reload never holds two copies.
+    for (const m of [yue, vae]) {
+        try { if (m && m.loaded) m.dispose(); } catch (e) { log.add('Unload: ' + e.message, 'warn'); }
+    }
     yue = null; vae = null;
     coreLoading = true;
     $('#btn-load-core').disabled = true;
