@@ -238,6 +238,22 @@ details:not([open]) > *:not(summary) { display: none !important; }
 .pc-pct { font-size: 12px; color: var(--corner); min-width: 34px; text-align: center; }
 .pc-pct:empty { display: none; }
 
+.pad-journey {
+  position: absolute; z-index: 3; bottom: 10px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 4px; padding: 4px;
+  background: rgba(14, 17, 24, 0.92); border: 1px solid var(--line-hi); border-radius: 10px;
+}
+.pad-journey button, .pad-journey select {
+  height: 28px; padding: 0 10px; font: 600 12px var(--font); color: var(--ink-mid);
+  background: transparent; border: 1px solid transparent; border-radius: 7px; cursor: pointer;
+}
+.pad-journey select { background: var(--recess); border-color: var(--line); color: var(--ink); }
+.pad-journey button:hover { color: var(--ink); border-color: var(--line-hi); }
+.pad-journey button.on { color: var(--accent-hi); border-color: var(--accent); background: var(--accent-bg); }
+.pad-journey .pj-play { width: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-hi); }
+.pad-journey .pj-play .ic-play { transform: scale(0.75); }
+.pad-journey .pj-play .ic-pause { transform: scale(0.7); }
+.pj-time { font-size: 11px; color: var(--ink-mid); min-width: 74px; text-align: center; }
 .pad-picker {
   position: absolute; z-index: 5; top: 52px; left: 10px; width: min(440px, 80%);
   max-height: calc(100% - 64px); display: flex; flex-direction: column;

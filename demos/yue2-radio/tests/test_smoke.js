@@ -188,6 +188,17 @@ test('the pad: bilinear shares, corner picker, and spots the maps can see', () =
     check(q('.pad-picker').hidden, 'picking closes the picker');
     check(st.genreSpots.some((s) => s.snapped === 'bossa nova'), 'the new corner sound is in the mix');
     if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-pad.png');
+
+    // A journey: one minute from the top-left corner to the top-right.
+    pad.journey.set([[0, 0], [0.5, 0.1], [1, 0]], 1, false);
+    pad.journey.start();
+    check(pad.journey.playing, 'the journey plays');
+    for (let i = 0; i < 60; i++) { advanceTime(500); frames(1); }
+    check(st.pad.journey.f > 0.4 && st.pad.journey.f < 0.6, 'half a minute is half the journey: ' + st.pad.journey.f.toFixed(2));
+    check(st.pad.x > 0.3 && st.pad.x < 0.7, 'the puck is mid-way: ' + st.pad.x);
+    for (let i = 0; i < 70; i++) { advanceTime(500); frames(1); }
+    check(!pad.journey.playing && st.pad.x === 1 && st.pad.y === 0, 'it ends on the last point');
+    check(q('.pj-time').textContent.startsWith('1:00'), 'the bar reads the full minute: ' + q('.pj-time').textContent);
 });
 
 test('multi-spot Genre + Instrument maps, Split View screenshots and eye audit', () => {

@@ -187,6 +187,21 @@
           <button class="pad-corner pc-1" title="Click to choose this corner's sound · double-click to play only it"><span class="pc-dot"></span><span class="pc-text"><span class="pc-name"></span><span class="pc-kind"></span></span><span class="pc-pct mono"></span></button>
           <button class="pad-corner pc-2" title="Click to choose this corner's sound · double-click to play only it"><span class="pc-dot"></span><span class="pc-text"><span class="pc-name"></span><span class="pc-kind"></span></span><span class="pc-pct mono"></span></button>
           <button class="pad-corner pc-3" title="Click to choose this corner's sound · double-click to play only it"><span class="pc-dot"></span><span class="pc-text"><span class="pc-name"></span><span class="pc-kind"></span></span><span class="pc-pct mono"></span></button>
+          <div class="pad-journey">
+            <button class="pj-draw" title="Draw a path across the pad; the radio travels it over the time you pick">✎ Journey</button>
+            <button class="pj-play" hidden title="Play / pause the journey"><i class="ic ic-play"></i></button>
+            <select class="pj-min" hidden title="How long one pass of the journey takes">
+              <option value="1">1 min</option>
+              <option value="2">2 min</option>
+              <option value="5" selected>5 min</option>
+              <option value="10">10 min</option>
+              <option value="20">20 min</option>
+              <option value="30">30 min</option>
+            </select>
+            <button class="pj-loop" hidden title="Start over at the end">Loop</button>
+            <span class="pj-time mono" hidden></span>
+            <button class="pj-clear" hidden title="Remove the journey">×</button>
+          </div>
           <div class="pad-picker" hidden>
             <input type="text" placeholder="Search genres and instruments…  ⏎ picks the first">
             <div class="pad-pick-list"></div>

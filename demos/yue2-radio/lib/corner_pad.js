@@ -13,6 +13,7 @@
 import { h, clear } from "/lib/kit/dom.js";
 import { SPOT_PALETTE } from "./genre_atlas.js";
 import { GENRE_FAMILIES, INSTRUMENT_FAMILIES } from "./landmarks.js";
+import { createJourneyRunner, drawJourney, formatClock, isJourneyStroke, resamplePath } from "./pad_journey.js";
 
 const DEFAULT_CORNERS = [
     { map: 'genres', name: 'ambient' },
@@ -115,6 +116,28 @@ export function createCornerPad(o) {
     let eta = null;
     let airXY = null;          // the puck position the stream is playing
     let sentXY = null;         // the position last handed to the stream
+    let drawMode = false;      // the next drag draws a journey
+    let stroke = null;         // the journey being drawn, raw points
+    const jb = {
+        draw: o.root.querySelector('.pj-draw'),
+        play: o.root.querySelector('.pj-play'),
+        min: o.root.querySelector('.pj-min'),
+        loop: o.root.querySelector('.pj-loop'),
+        time: o.root.querySelector('.pj-time'),
+        clear: o.root.querySelector('.pj-clear'),
+    };
+    let journeyOwns = false;   // the journey has played a step since it started
+    const runner = createJourneyRunner({
+        journey: () => pad().journey || null,
+        move: (x, y) => {
+            // The mix was changed somewhere else (a map, a slider): that wins.
+            if (journeyOwns && !padInSync(o.getState())) { journeyOwns = false; runner.stop(); return; }
+            const p = pad(); p.x = x; p.y = y; commit(true);
+            journeyOwns = true;
+        },
+        changed: () => { draw(); renderJourneyBar(); },
+        onStart: () => { journeyOwns = false; },
+    });
 
     const pad = () => ensurePad(o.getState());
 
@@ -141,15 +164,14 @@ export function createCornerPad(o) {
         for (const s of [0, 0.5, 1]) if (Math.abs(v - s) < SNAP) return s;
         return v;
     }
-    function fromEvent(e) {
+    function fromEvent(e, raw) {
         const b = canvas.getBoundingClientRect();
         const r = rect();
         const px = (e.clientX - b.left) * (W / Math.max(1, b.width));
         const py = (e.clientY - b.top) * (H / Math.max(1, b.height));
-        return [
-            snap(Math.max(0, Math.min(1, (px - r.l) / r.w))),
-            snap(Math.max(0, Math.min(1, (py - r.t) / r.h))),
-        ];
+        const x = Math.max(0, Math.min(1, (px - r.l) / r.w));
+        const y = Math.max(0, Math.min(1, (py - r.t) / r.h));
+        return raw ? [x, y] : [snap(x), snap(y)];
     }
 
     const hexRgb = (hex) => {
@@ -229,6 +251,10 @@ export function createCornerPad(o) {
         }
         g.globalAlpha = 1;
 
+        // The journey, or the stroke being drawn.
+        if (stroke) drawJourney(g, { path: stroke, f: 0, minutes: 1 }, toPx, dpr, true);
+        else if (p.journey) drawJourney(g, p.journey, toPx, dpr, false);
+
         // What is on air, while the stream is still moving to the puck.
         if (airXY && (Math.abs(airXY[0] - p.x) > 0.005 || Math.abs(airXY[1] - p.y) > 0.005)) {
             const [ax, ay] = toPx(airXY[0], airXY[1]);
@@ -286,6 +312,7 @@ export function createCornerPad(o) {
             g.fillText(txt, Math.round(bx + tw / 2), Math.round(by + 13 * dpr));
         }
         renderChips(w, live);
+        renderJourneyBar();
     }
 
     function renderChips(w, live) {
@@ -323,14 +350,27 @@ export function createCornerPad(o) {
     canvas.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         closePicker();
-        dragging = true;
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        if (drawMode) {
+            stroke = [fromEvent(e, true)];
+            draw();
+            return;
+        }
+        // Taking the puck by hand pauses a journey.
+        if (runner.playing) runner.stop();
+        dragging = true;
         const [x, y] = fromEvent(e);
         moveTo(x, y, false);
     });
     canvas.addEventListener('pointermove', (e) => {
+        if (stroke) {
+            const pt = fromEvent(e, true);
+            const last = stroke[stroke.length - 1];
+            if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) > 0.004) { stroke.push(pt); draw(); }
+            return;
+        }
         if (!dragging) {
-            canvas.style.cursor = 'pointer';
+            canvas.style.cursor = drawMode ? 'crosshair' : 'pointer';
             return;
         }
         const [x, y] = fromEvent(e);
@@ -338,6 +378,20 @@ export function createCornerPad(o) {
         if (x !== p.x || y !== p.y) moveTo(x, y, false);
     });
     const end = () => {
+        if (stroke) {
+            const pts = stroke;
+            stroke = null;
+            setDrawMode(false);
+            if (isJourneyStroke(pts)) {
+                const p = pad();
+                p.journey = { path: resamplePath(pts), minutes: Number(jb.min.value) || 5, loop: p.journey ? !!p.journey.loop : false, f: 0 };
+                runner.start();
+            } else {
+                draw();
+            }
+            renderJourneyBar();
+            return;
+        }
         if (!dragging) return;
         dragging = false;
         commit(true);
@@ -348,6 +402,7 @@ export function createCornerPad(o) {
     // Arrow keys nudge the puck; Shift moves in quarters.
     canvas.tabIndex = 0;
     canvas.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && drawMode) { stroke = null; setDrawMode(false); draw(); return; }
         const step = e.shiftKey ? 0.25 : 0.05;
         const p = pad();
         let x = p.x, y = p.y;
@@ -358,6 +413,63 @@ export function createCornerPad(o) {
         else return;
         e.preventDefault();
         moveTo(Math.round(Math.max(0, Math.min(1, x)) * 100) / 100, Math.round(Math.max(0, Math.min(1, y)) * 100) / 100, true);
+    });
+
+    // ── Journey bar ────────────────────────────────────────────────────────
+    function setDrawMode(on) {
+        drawMode = on;
+        if (on && runner.playing) runner.stop();
+        canvas.style.cursor = on ? 'crosshair' : 'pointer';
+        renderJourneyBar();
+    }
+
+    function renderJourneyBar() {
+        const j = pad().journey;
+        const has = !!(j && j.path && j.path.length > 1);
+        jb.draw.classList.toggle('on', drawMode);
+        jb.draw.textContent = drawMode ? 'Drag across the pad…' : (has ? '✎ Redraw' : '✎ Journey');
+        jb.play.hidden = !has || drawMode;
+        jb.min.hidden = !has || drawMode;
+        jb.loop.hidden = !has || drawMode;
+        jb.time.hidden = !has || drawMode;
+        jb.clear.hidden = !has || drawMode;
+        if (!has) return;
+        const icon = jb.play.querySelector('i');
+        const cls = 'ic ' + (runner.playing ? 'ic-pause' : 'ic-play');
+        if (icon.className !== cls) icon.className = cls;
+        jb.play.title = runner.playing ? 'Pause the journey' : 'Play the journey';
+        jb.loop.classList.toggle('on', !!j.loop);
+        if (jb.min.value !== String(j.minutes)) jb.min.value = String(j.minutes);
+        const txt = `${formatClock((j.f || 0) * j.minutes * 60)} / ${formatClock(j.minutes * 60)}`;
+        if (jb.time.textContent !== txt) jb.time.textContent = txt;
+    }
+
+    jb.draw.addEventListener('click', () => setDrawMode(!drawMode));
+    jb.play.addEventListener('click', () => {
+        if (runner.playing) runner.stop(); else runner.start();
+        renderJourneyBar();
+    });
+    jb.min.addEventListener('change', () => {
+        const j = pad().journey;
+        if (!j) return;
+        const wasPlaying = runner.playing;
+        if (wasPlaying) runner.stop();
+        j.minutes = Number(jb.min.value) || 5;
+        if (wasPlaying) runner.start();
+        renderJourneyBar();
+        draw();
+    });
+    jb.loop.addEventListener('click', () => {
+        const j = pad().journey;
+        if (!j) return;
+        j.loop = !j.loop;
+        renderJourneyBar();
+    });
+    jb.clear.addEventListener('click', () => {
+        runner.stop();
+        pad().journey = null;
+        renderJourneyBar();
+        draw();
     });
 
     // ── Corner picker ──────────────────────────────────────────────────────
@@ -463,6 +575,17 @@ export function createCornerPad(o) {
         closePicker,
         openPicker,
         moveTo(x, y) { moveTo(x, y, true); },
+        /** The journey: set one from points (pad units), play, pause. */
+        journey: {
+            set(points, minutes, loop) {
+                runner.stop();
+                pad().journey = { path: resamplePath(points), minutes: minutes || 5, loop: !!loop, f: 0 };
+                draw();
+            },
+            start() { runner.start(); },
+            stop() { runner.stop(); },
+            get playing() { return runner.playing; },
+        },
         randomCorners() {
             const atlases = o.getAtlases();
             const pickFrom = (map, fams) => {
