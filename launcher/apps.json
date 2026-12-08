@@ -45,6 +45,7 @@
         { "dir": "tools/shader-lab" },
         { "dir": "tools/inpainting-studio" },
         { "dir": "tools/csg-sculptor" },
+        { "dir": "tools/acoustic-luthiery" },
         { "dir": "tools/desktop-notebook" },
         { "dir": "tools/neural-playground" },
         { "dir": "tools/laya-triage" },

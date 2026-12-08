@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Acoustic Luthiery — Differentiable Modal &amp; Wave Atelier</title>
+  <link rel="stylesheet" href="/lib/kit/kit.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="luthiery-app">
+
+  <header class="l-header">
+    <div class="l-brand">
+      <h1>Acoustic Luthiery</h1>
+      <span class="l-tagline">Differentiable Continuum Modal Physics · Analytical brokernel Autodiff · Wave Diffraction · Zero Neural Nets</span>
+    </div>
+    <div class="l-header-actions">
+      <button id="btn-export-stl" type="button" title="Export sculpted watertight instrument as STL">Export Instrument .STL</button>
+      <button id="btn-export-baffles" type="button" title="Export 8-vane acoustic diffuser array as STL">Export Baffles .STL</button>
+      <button id="btn-export-wav" type="button" title="Export deterministic 48 kHz WAV strike recording">Export .WAV</button>
+    </div>
+  </header>
+
+  <nav class="l-toolbar" aria-label="Luthiery Atelier Toolbar">
+    <div class="l-tgroup">
+      <span class="l-tlabel">Body</span>
+      <div id="seg-family" class="l-tgroup"></div>
+    </div>
+    <span class="l-sep"></span>
+    <div class="l-tgroup">
+      <span class="l-tlabel">Material</span>
+      <select id="sel-material" aria-label="Physical acoustic material">
+        <option value="bell_bronze">Bell Bronze (CuSn20)</option>
+        <option value="rosewood">Honduran Rosewood</option>
+        <option value="fused_quartz">Fused Crystal Quartz</option>
+        <option value="spring_steel">Blued Spring Steel</option>
+      </select>
+    </div>
+    <span class="l-sep"></span>
+    <div class="l-tgroup">
+      <span class="l-tlabel">Tool</span>
+      <div id="seg-tool" class="l-tgroup"></div>
+    </div>
+    <span class="l-sep"></span>
+    <div class="l-tgroup">
+      <button id="btn-strike" class="strike-btn" type="button" title="Strike instrument (Space)">Strike (Space)</button>
+      <button id="btn-solve-tuning" class="solve-btn" type="button" title="Inverse-design geometry @knobs via brokernel autodiff (I)">Solve Tuning</button>
+      <button id="btn-solve-baffles" class="solve-btn" type="button" title="Inverse-design 8 acoustic diffuser vanes for Quiet/Focus zones (B)">Solve Baffles</button>
+      <button id="btn-solve-joint" class="solve-btn" type="button" title="Jointly optimize instrument modal tuning and chamber wave baffles">Joint Solve</button>
+    </div>
+    <span class="l-sep"></span>
+    <div class="l-tgroup">
+      <button id="btn-undo" type="button" title="Undo CSG / parameter edit (Ctrl+Z)">Undo</button>
+      <button id="btn-redo" type="button" title="Redo edit (Ctrl+Y)">Redo</button>
+    </div>
+  </nav>
+
+  <div class="l-workspace">
+    <!-- Left Rail: Inverse Targets, Differentiable @knobs, CSG Chisel -->
+    <aside class="l-rail" aria-label="Luthier Parameters">
+      <section class="l-card">
+        <div class="l-card-head">
+          <h2>Inverse Target Chord</h2>
+          <span id="pill-f0" class="l-pill">D4 · 294 Hz</span>
+        </div>
+        <div class="l-knob-row">
+          <label for="inp-f0">Pitch f0</label>
+          <input id="inp-f0" type="range" min="110" max="660" step="0.5" value="293.66">
+          <span id="val-f0" class="l-val">293.7</span>
+        </div>
+        <div class="l-knob-row">
+          <label for="inp-hardness">Mallet Hard</label>
+          <input id="inp-hardness" type="range" min="0.15" max="1.0" step="0.05" value="0.68">
+          <span id="val-hardness" class="l-val">0.68</span>
+        </div>
+        <div class="l-row">
+          <span class="l-tlabel">Strike Axis</span>
+          <div id="seg-axis" class="l-tgroup"></div>
+        </div>
+        <div id="chord-grid" class="l-chord-grid"></div>
+      </section>
+
+      <section class="l-card">
+        <div class="l-card-head">
+          <h2>.bk @knob Geometry</h2>
+          <button id="btn-reset-knobs" type="button" class="small">Reset</button>
+        </div>
+        <div id="knob-list" class="l-knob-list"></div>
+      </section>
+
+      <section class="l-card">
+        <div class="l-card-head">
+          <h2>CSG Luthier Chisel</h2>
+          <span id="pill-csg" class="l-pill">0 cuts</span>
+        </div>
+        <div class="l-row">
+          <select id="sel-csg-shape" aria-label="CSG cutter shape">
+            <option value="cylinder">Tone Bore</option>
+            <option value="box">Tuning Slot</option>
+            <option value="capsule">Sound Slit</option>
+            <option value="torus">Rim Scallop</option>
+          </select>
+          <select id="sel-csg-op" aria-label="CSG boolean operation">
+            <option value="subtract">Subtract</option>
+            <option value="union">Union</option>
+          </select>
+        </div>
+        <div class="l-knob-row">
+          <label for="inp-csg-rad">Cutter Radius</label>
+          <input id="inp-csg-rad" type="range" min="0.05" max="0.28" step="0.01" value="0.12">
+          <span id="val-csg-rad" class="l-val">0.12m</span>
+        </div>
+        <div class="l-knob-row">
+          <label for="inp-csg-pos">Axial Pos</label>
+          <input id="inp-csg-pos" type="range" min="-0.45" max="0.45" step="0.02" value="0.00">
+          <span id="val-csg-pos" class="l-val">0.00</span>
+        </div>
+        <div class="l-row">
+          <button id="btn-csg-carve" type="button" class="primary" style="flex:1">Carve Cut</button>
+          <button id="btn-csg-clear" type="button">Clear</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Dual-Stage & Interactive Acoustic Rack -->
+    <main class="l-center">
+      <div class="l-stages">
+        <div id="stage3d-wrap" class="l-pane">
+          <canvas id="stage3d"></canvas>
+          <div class="l-hud-top">
+            <span id="hud-3d-title" class="l-hud-badge">3D Sculpture + Acoustic Chamber</span>
+            <div class="l-row">
+              <div id="pills-cam" class="l-hud-pills">
+                <button data-cam="bench" type="button" class="active">Bench</button>
+                <button data-cam="chamber" type="button">Chamber</button>
+              </div>
+              <div id="pills-heatmap" class="l-hud-pills">
+                <button data-hm="pbr" type="button">PBR</button>
+                <button data-hm="blend" type="button" class="active">Blend</button>
+                <button data-hm="chladni" type="button">Chladni</button>
+              </div>
+            </div>
+          </div>
+          <div class="l-hud-bottom">
+            <span id="hud-3d-strike" class="l-hud-badge subtle">Click sculpture to strike · Shift-drag to bow · Right-drag to orbit</span>
+            <span id="hud-3d-rms" class="l-hud-badge">RMS Error: --¢</span>
+          </div>
+        </div>
+
+        <div id="field-wrap" class="l-pane">
+          <canvas id="field-canvas"></canvas>
+          <canvas id="field-hud"></canvas>
+          <div class="l-hud-top">
+            <span id="hud-field-title" class="l-hud-badge">GPU brokernel Field (Zero Readback)</span>
+            <div id="pills-field" class="l-hud-pills">
+              <button data-fm="chladni" type="button" class="active">Chladni Nodes</button>
+              <button data-fm="chamber" type="button">Wave Diffraction</button>
+            </div>
+          </div>
+          <div class="l-hud-bottom">
+            <span id="hud-field-probe" class="l-hud-badge subtle">Hover field for live .bk probe() registers</span>
+            <span id="hud-field-contrast" class="l-hud-badge">Contrast: -- dB</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="l-rack">
+        <div id="spectrum-wrap" class="l-pane">
+          <canvas id="spectrum-canvas"></canvas>
+          <div class="l-hud-top">
+            <span class="l-hud-badge">Modal Partials</span>
+            <div class="l-hud-pills">
+              <button id="btn-solo-clear" type="button" class="active">All Modes</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="wave-wrap" class="l-pane">
+          <canvas id="wave-canvas"></canvas>
+          <div class="l-hud-top">
+            <span class="l-hud-badge">Acoustic Waveform &amp; Autodiff Convergence</span>
+            <span id="hud-conv-step" class="l-hud-badge subtle">0 steps · 0 recompiles</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Rail: bro.ear, bro.audio World Acoustics & bro.kernel Formal Proofs -->
+    <aside class="l-rail" aria-label="Acoustic Telemetry and Compiler Proofs">
+      <section class="l-card">
+        <div class="l-card-head">
+          <h2>bro.ear Psychoacoustics</h2>
+          <span id="pill-ear" class="l-pill cyan">48 kHz</span>
+        </div>
+        <div id="kv-ear" class="l-kv"></div>
+        <div id="partials-mini" class="l-partials-mini"></div>
+      </section>
+
+      <section class="l-card">
+        <div class="l-card-head">
+          <h2>bro.audio Chamber Acoustics</h2>
+          <span id="pill-contrast" class="l-pill ok">+0.0 dB</span>
+        </div>
+        <div id="kv-acoustics" class="l-kv"></div>
+      </section>
+
+      <section class="l-card">
+        <div class="l-card-head">
+          <h2>bro.kernel Compiler Proofs</h2>
+          <button id="btn-run-proofs" type="button" class="small">Re-Prove</button>
+        </div>
+        <div id="proof-list" class="l-proof-list"></div>
+        <div id="probe-box" class="l-probe-box">probe(): hover Chladni or Wave field</div>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="l-statusbar">
+    <span id="status">Ready — click the 3D sculpture to strike or run Solve Tuning / Solve Baffles</span>
+    <span id="stats-right" class="l-stats-right">0 verts · 0 tris · 60 fps</span>
+  </footer>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
