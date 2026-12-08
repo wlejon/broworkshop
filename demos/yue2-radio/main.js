@@ -308,6 +308,9 @@ const surface = buildControlSurface({
     state: () => activeState,
     getAtlases: () => ({ genres: genreAtlas, instruments: instAtlas }),
     status,
+    // A typed sound's [12, 2048] tag embedding; null until YuE2 is loaded.
+    embedText: (text) => (yue && yue.loaded ? yue.embedTags(text, 12) : null),
+    modelReady: () => !!(yue && yue.loaded),
     onSelectPreset: (id) => {
         store.setActive(id);
         activeState = store.get(id);

@@ -11,7 +11,7 @@
 //     x, y }  (0..1, x right, y down)
 
 import { h, clear } from "/lib/kit/dom.js";
-import { SPOT_PALETTE } from "./genre_atlas.js";
+import { SPOT_PALETTE, projectEmbedToAtlas, pickAtlasForEmbed } from "./genre_atlas.js";
 import { GENRE_FAMILIES, INSTRUMENT_FAMILIES } from "./landmarks.js";
 import { createJourneyRunner, drawJourney, formatClock, isJourneyStroke, resamplePath } from "./pad_journey.js";
 
@@ -48,24 +48,55 @@ function findPoint(atlases, corner) {
     return atlas ? atlas.points.find((p) => p.name === corner.name) || null : null;
 }
 
-/** Write the pad's mix into the Main genre and instrument spots. */
-export function applyPad(st, atlases) {
+// Typed sounds' embeddings, by text: a [12, 2048] tensor is too big to save
+// with the mix, and the model makes the same one again from the words.
+const typedEmbeds = new Map();
+
+/** A typed corner's embedding, made once; null while YuE2 is not loaded. */
+export function typedEmbed(text, embedText) {
+    if (typedEmbeds.has(text)) return typedEmbeds.get(text);
+    const e = embedText ? embedText(text) : null;
+    if (e) typedEmbeds.set(text, e);
+    return e || null;
+}
+
+/** Where a corner sits as a spot: its atlas group, coords, and own embedding if typed. */
+function cornerSource(atlases, c, embedText) {
+    if (c.map === 'typed') {
+        const embed = typedEmbed(c.name, embedText);
+        if (!embed) return null;
+        const group = c.group === 'instruments' ? 'instruments' : 'genres';
+        const atlas = atlases[group];
+        const coords = atlas ? Array.from(projectEmbedToAtlas(atlas, embed)).slice(0, 8) : [0, 0, 0, 0, 0, 0, 0, 0];
+        return { group, coords, embed };
+    }
+    const p = findPoint(atlases, c);
+    return p ? { group: c.map === 'instruments' ? 'instruments' : 'genres', coords: Array.from(p.coords).slice(0, 8), embed: null } : null;
+}
+
+/**
+ * Write the pad's mix into the Main genre and instrument spots. A typed
+ * corner needs `embedText` (the loaded model); without it that corner sits
+ * out until the model is there.
+ */
+export function applyPad(st, atlases, embedText) {
     const pad = ensurePad(st);
     const w = padWeights(pad.x, pad.y);
     const genreSpots = [], instSpots = [];
     let gW = 0, iW = 0;
     pad.corners.forEach((c, i) => {
-        const p = findPoint(atlases, c);
-        if (!p) return;
+        const src = cornerSource(atlases, c, embedText);
+        if (!src) return;
         const spot = {
             id: 'pad-' + i,
-            coords: Array.from(p.coords).slice(0, 8),
-            snapped: p.name,
+            coords: src.coords,
+            snapped: c.name,
             weight: Math.max(0.005, Math.round(w[i] * 1000) / 1000),
             color: CORNER_COLORS[i],
             muted: w[i] < MUTE_BELOW,
         };
-        if (c.map === 'instruments') { instSpots.push(spot); if (!spot.muted) iW += w[i]; }
+        if (src.embed) spot.embed = src.embed;
+        if (src.group === 'instruments') { instSpots.push(spot); if (!spot.muted) iW += w[i]; }
         else { genreSpots.push(spot); if (!spot.muted) gW += w[i]; }
     });
     st.genreSpots = genreSpots;
@@ -80,6 +111,7 @@ export function padInSync(st) {
     if (!st.pad || !st.pad.live) return false;
     const spots = [...(st.genreSpots || []), ...(st.instSpots || [])];
     if (!spots.length || !spots.every((s) => PAD_ID.test(s.id))) return false;
+    // A typed corner waiting for the model has no spot yet; that is still the pad.
     const w = padWeights(st.pad.x, st.pad.y);
     return spots.every((s) => {
         const i = Number(s.id.slice(4));
@@ -92,9 +124,10 @@ export function padInSync(st) {
 export function padShares(st) {
     const pad = ensurePad(st);
     const w = padWeights(pad.x, pad.y);
-    return pad.corners.map((c, i) => ({
-        name: c.name, map: c.map, color: CORNER_COLORS[i], share: w[i] < MUTE_BELOW ? 0 : w[i],
-    }));
+    return pad.corners.map((c, i) => {
+        const waiting = c.map === 'typed' && !typedEmbeds.has(c.name);
+        return { name: c.name, map: c.map, color: CORNER_COLORS[i], waiting, share: waiting || w[i] < MUTE_BELOW ? 0 : w[i] };
+    });
 }
 
 /**
@@ -324,9 +357,12 @@ export function createCornerPad(o) {
             const pct = chip.querySelector('.pc-pct');
             const kind = chip.querySelector('.pc-kind');
             if (name.textContent !== c.name) name.textContent = c.name;
-            const pctTxt = live ? Math.round(w[k] * 100) + '%' : '';
+            const waiting = c.map === 'typed' && !typedEmbeds.has(c.name);
+            const pctTxt = live && !waiting ? Math.round(w[k] * 100) + '%' : '';
             if (pct.textContent !== pctTxt) pct.textContent = pctTxt;
-            const kindTxt = c.map === 'instruments' ? 'instrument' : 'genre';
+            const kindTxt = c.map === 'typed'
+                ? (typedEmbeds.has(c.name) ? 'typed' : 'typed · waits for YuE2')
+                : (c.map === 'instruments' ? 'instrument' : 'genre');
             if (kind.textContent !== kindTxt) kind.textContent = kindTxt;
             chip.classList.toggle('lead', live && w[k] >= 0.5);
             chip.classList.toggle('off', live && w[k] < MUTE_BELOW);
@@ -335,7 +371,7 @@ export function createCornerPad(o) {
     }
 
     function commit(final) {
-        applyPad(o.getState(), o.getAtlases());
+        applyPad(o.getState(), o.getAtlases(), o.embedText);
         sentXY = [pad().x, pad().y];
         draw();
         o.onMix(final);
@@ -510,7 +546,18 @@ export function createCornerPad(o) {
                 list.appendChild(row);
             }
         }
-        if (!first) list.appendChild(h('div.pp-empty', null, 'No sound by that name'));
+        // Any words can be a corner: the model embeds them as it embeds the names.
+        const raw = pickInput.value.trim();
+        const exact = first && first.name.toLowerCase() === q;
+        if (raw && !exact) {
+            const typed = { map: 'typed', name: raw.slice(0, 48) };
+            list.insertBefore(h('button.pp-typed', { onclick: () => pickCorner(typed) },
+                h('span.pp-typed-mark', null, '◆'),
+                h('span', null, 'Use “', h('b', null, typed.name), '” as typed'),
+                h('span.pp-typed-hint', null, o.modelReady && o.modelReady() ? 'any words' : 'plays once YuE2 is loaded')), list.firstChild);
+            if (!first) first = typed;
+        }
+        if (!first) list.appendChild(h('div.pp-empty', null, 'Type a genre, an instrument, or any words'));
         pickList.dataset.first = first ? JSON.stringify(first) : '';
     }
 
@@ -533,6 +580,12 @@ export function createCornerPad(o) {
     function pickCorner(c) {
         const k = pickingCorner;
         if (k < 0) return;
+        if (c.map === 'typed') {
+            // Which map it sits on: whichever its embedding is nearer (once embedded).
+            const e = typedEmbed(c.name, o.embedText);
+            const atl = o.getAtlases();
+            c = Object.assign({}, c, { group: e ? pickAtlasForEmbed(atl.genres, atl.instruments, e, c.name) : 'genres' });
+        }
         pad().corners[k] = c;
         closePicker();
         // Changing a corner the puck is using changes the sound now.

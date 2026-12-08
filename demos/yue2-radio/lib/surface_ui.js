@@ -255,9 +255,9 @@ export function buildControlSurface(deps) {
                     h('div.anchor-head', null,
                         h('span.spot-num', { style: 'background:' + c.color }, String(k + 1)),
                         h('span.anchor-name', { title: c.name }, c.name),
-                        h('span.seam-tag', null, c.map === 'instruments' ? 'instrument' : 'genre'),
+                        h('span.seam-tag', null, c.waiting ? 'waits for YuE2' : (c.map === 'typed' ? 'typed' : (c.map === 'instruments' ? 'instrument' : 'genre'))),
                         h('div.spacer'),
-                        h('span.mono.anchor-pct', null, pct + '%')),
+                        h('span.mono.anchor-pct', null, c.waiting ? '—' : pct + '%')),
                     h('div.pad-share-bar', null, h('i', { style: `width:${pct}%;background:${c.color}` }))));
             });
         } else {
@@ -516,7 +516,7 @@ export function buildControlSurface(deps) {
     function syncFromState() {
         const st = deps.state();
         // The built-in mix opens on the pad with the pad already playing.
-        if (st.builtin && st.mapView === 'pad' && !padInSync(st)) applyPad(st, deps.getAtlases());
+        if (st.builtin && st.mapView === 'pad' && !padInSync(st)) applyPad(st, deps.getAtlases(), deps.embedText);
         renderPresets();
         syncMapsFromState();
         renderAnchors();
@@ -615,6 +615,10 @@ export function buildControlSurface(deps) {
             const atlas = a.map === 'instruments' ? nextInsts : nextGenres;
             if (a.embed && atlas) a.coords = Array.from(projectEmbedToAtlas(atlas, a.embed));
         }
+        // With the model loaded, typed corners can play: the pad writes them in.
+        if (st.pad && padInSync(st) && st.pad.corners.some((c) => c.map === 'typed')) {
+            applyPad(st, { genres: nextGenres, instruments: nextInsts }, deps.embedText);
+        }
         syncLegacyCoords();
         if (genreMap && nextGenres) genreMap.setAtlas(nextGenres);
         if (instMap && nextInsts) instMap.setAtlas(nextInsts);
@@ -670,6 +674,8 @@ export function buildControlSurface(deps) {
             root: $('#pad-pane'),
             getState: deps.state,
             getAtlases: deps.getAtlases,
+            embedText: deps.embedText,
+            modelReady: deps.modelReady,
             onMix: onPadMix,
         });
 

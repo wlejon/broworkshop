@@ -377,7 +377,10 @@ export function compileSpotEmbed(atlas, spot, rng, opts) {
         : null;
 
     const out = new Float32Array(K * H);
-    if (atlas.liveModel && snapped && snapped.embed) {
+    if (spot.embed && spot.embed.length === K * H) {
+        // A typed sound (corner_pad.js): the model's own embedding of its words.
+        out.set(spot.embed);
+    } else if (atlas.liveModel && snapped && snapped.embed) {
         out.set(snapped.embed);
     } else if (atlas.liveModel) {
         const nb = atlasNeighborhood(atlas, eff, plane, 6);

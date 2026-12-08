@@ -189,6 +189,21 @@ test('the pad: bilinear shares, corner picker, and spots the maps can see', () =
     check(st.genreSpots.some((s) => s.snapped === 'bossa nova'), 'the new corner sound is in the mix');
     if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-pad.png');
 
+    // Any words can be a corner; without the model the corner waits.
+    clickOn('.pad-corner.pc-0');
+    frames(1);
+    inp.value = 'glitchy music box lullaby';
+    inp.dispatchEvent(new Event('input'));
+    frames(1);
+    check(q('.pp-typed'), 'the picker offers the words as a typed sound');
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    frames(1);
+    eq(st.pad.corners[0].map, 'typed', 'Enter with no match makes a typed corner');
+    if (!app.modelsReady()) {
+        check(q('.pad-corner.pc-0 .pc-kind').textContent.includes('waits'), 'a typed corner waits for the model');
+        check(!st.genreSpots.some((s) => s.snapped === 'glitchy music box lullaby'), 'and does not play yet');
+    }
+
     // A journey: one minute from the top-left corner to the top-right.
     pad.journey.set([[0, 0], [0.5, 0.1], [1, 0]], 1, false);
     pad.journey.start();

@@ -94,7 +94,7 @@ export function createNowPlaying(deps) {
         setText(el.sub, snap.running
             ? (snap.plannedEta
                 ? 'Morphing → ' + snap.plannedEta.tag + ' in ' + snap.etaRemaining.toFixed(1) + 's'
-                : (snap.steeringPending ? 'Preparing → ' + snap.steeringPending.tag + '…' : 'Endless · drag spots any time to morph'))
+                : (snap.steeringPending ? 'Preparing → ' + snap.steeringPending.tag + '…' : 'Endless · move the puck or spots any time to morph'))
             : 'One continuous piece that follows the map');
         el.eta.hidden = !(snap.running && morphing);
         if (snap.plannedEta) setText(el.eta, '→ ' + Math.ceil(snap.etaRemaining) + 's');
