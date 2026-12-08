@@ -237,8 +237,10 @@ export function createCornerPad(o) {
     }
 
     // The music under the puck: a glow in the mix's colour that swells with
-    // the level, and a ripple from the puck on each kick.
-    let ripples = [], lastKick = 0, lastPulseMs = 0;
+    // the level, and a ripple from the puck on a strong kick. The glow follows
+    // an envelope (rises over ~0.15 s, falls over ~0.6 s) rather than the raw
+    // kick, so it breathes with the beat instead of flashing on it.
+    let ripples = [], lastKick = 0, lastPulseMs = 0, glowEnv = 0, sinceRipple = 1;
     function musicPulse() {
         const b = o.pulse && o.pulse();
         return b && b.level > 0.02 ? b : null;
@@ -253,23 +255,26 @@ export function createCornerPad(o) {
         lastPulseMs = now;
         const p = pad(), [px, py] = toPx(p.x, p.y), rgb = mixRgb(padWeights(p.x, p.y));
         const reach = Math.max(r.w, r.h);
-        const R = (0.28 + 0.4 * b.level + 0.12 * b.kick) * reach;
+        const target = Math.min(1, b.level + 0.35 * b.kick);
+        glowEnv += (target - glowEnv) * Math.min(1, dt / (target > glowEnv ? 0.15 : 0.6));
+        const R = (0.3 + 0.3 * glowEnv) * reach;
         const glow = g.createRadialGradient(px, py, 0, px, py, R);
-        glow.addColorStop(0, `rgba(${rgb}, ${(0.12 + 0.34 * b.level + 0.22 * b.kick).toFixed(3)})`);
+        glow.addColorStop(0, `rgba(${rgb}, ${(0.14 + 0.24 * glowEnv).toFixed(3)})`);
         glow.addColorStop(1, `rgba(${rgb}, 0)`);
         g.fillStyle = glow;
         g.fillRect(r.l, r.t, r.w, r.h);
         // The whole pad breathes in the mix's colour, so a puck in a corner
         // still lights it.
-        g.fillStyle = `rgba(${rgb}, ${(0.03 + 0.12 * b.level + 0.12 * b.kick).toFixed(3)})`;
+        g.fillStyle = `rgba(${rgb}, ${(0.03 + 0.07 * glowEnv).toFixed(3)})`;
         g.fillRect(r.l, r.t, r.w, r.h);
-        if (b.kick > lastKick + 0.25) ripples.push({ r: 14 * dpr, a: b.kick });
+        sinceRipple += dt;
+        if (b.kick > lastKick + 0.4 && sinceRipple > 0.9) { ripples.push({ r: 14 * dpr, a: b.kick }); sinceRipple = 0; }
         lastKick = b.kick;
-        g.lineWidth = 2 * dpr;
+        g.lineWidth = 1.5 * dpr;
         for (const q of ripples) {
-            q.r += dt * reach * 0.75;
+            q.r += dt * reach * 0.5;
             const fade = Math.max(0, 1 - q.r / (reach * 0.8));
-            g.strokeStyle = `rgba(${rgb}, ${(q.a * fade * fade * 0.55).toFixed(3)})`;
+            g.strokeStyle = `rgba(${rgb}, ${(q.a * fade * fade * 0.3).toFixed(3)})`;
             g.beginPath(); g.arc(px, py, q.r, 0, Math.PI * 2); g.stroke();
         }
         ripples = ripples.filter((q) => q.r < reach * 0.8);
