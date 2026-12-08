@@ -73,6 +73,16 @@ export function readWavFile(filePath) {
     const frameBytes = ch * bps;
     const frames = frameBytes > 0 ? Math.floor(dataLen / frameBytes) : 0;
     const samples = new Float32Array(frames * 2);
+    // Stereo 24-bit (what this app writes) decodes straight from the bytes.
+    if (fmt === 1 && bits === 24 && ch === 2) {
+        const u8 = new Uint8Array(raw.buffer, raw.byteOffset + dataOff, frames * 6);
+        const k = 1 / 8388608;
+        for (let i = 0, o = 0; i < frames; i++, o += 6) {
+            samples[i] = (((u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16)) << 8) >> 8) * k;
+            samples[frames + i] = (((u8[o + 3] | (u8[o + 4] << 8) | (u8[o + 5] << 16)) << 8) >> 8) * k;
+        }
+        return { samples, channels: 2, frames, sampleRate: sr };
+    }
     let o = dataOff;
     for (let i = 0; i < frames; i++) {
         let l = 0, r = 0;
@@ -127,10 +137,20 @@ export function analyzeBeat(audio, hintBpm) {
     const candidates = hintBpm > 40 && hintBpm < 220
         ? [hintBpm]
         : [75, 85, 95, 105, 115, 122, 130, 140];
+    // The grid is fitted on the first 90 s: a fixed-tempo song's period and
+    // first beat are all there, and each candidate costs time per second.
+    const maxFrames = 90 * 48000;
+    let clip = audio;
+    if (audio.frames > maxFrames) {
+        const samples = new Float32Array(maxFrames * 2);
+        samples.set(audio.samples.subarray(0, maxFrames), 0);
+        samples.set(audio.samples.subarray(audio.frames, audio.frames + maxFrames), maxFrames);
+        clip = { samples, channels: 2, frames: maxFrames, sampleRate: 48000 };
+    }
     let best = null;
     for (const bpm of candidates) {
         try {
-            const fit = bro.music.beat(audio, { bpm, searchPeriod: true });
+            const fit = bro.music.beat(clip, { bpm, searchPeriod: true });
             if (!best || fit.contrast > best.contrast) best = fit;
         } catch (e) { /* skip */ }
     }

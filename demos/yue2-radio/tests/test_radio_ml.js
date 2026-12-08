@@ -347,8 +347,8 @@ if (sepDir) {
         separateStemsAsync(sep, mix, { quality: 'high' })
             .then((r) => { result = r; }, (e) => { err = e; });
         check(pumpUntil(() => result || err, 90000), 'HTDemucs finished');
-        check(!err && result && result.drums && result.bass && result.other && result.vocals && result.instrumental,
-            'all 4 stems + instrumental submix produced' + (err ? ': ' + err.message : ''));
+        check(!err && result && result.drums && result.bass && result.other && result.vocals,
+            'all 4 stems produced' + (err ? ': ' + err.message : ''));
         const packDir = path.join(tmpDir, 'ableton_pack');
         const exp = exportAbletonStemPack(packDir, { title: 'Flow Test', style: 'ambient, 80 bpm' }, mix, result, { quality: 'high', bits: 24 });
         check(exp.files.includes('01_drums.wav') && exp.files.includes('05_instrumental.wav'), 'Ableton stem WAVs written');

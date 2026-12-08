@@ -46,12 +46,9 @@ export function separateStemsAsync(sep, audio, opts) {
                 onDone: (res, info) => {
                     if (info && info.error) reject(new Error(info.error));
                     else if (!res || (info && info.cancelled)) reject(new Error('cancelled'));
-                    else {
-                        const map = Object.assign({}, res.stems);
-                        const inst = buildInstrumentalStem(map);
-                        if (inst) map.instrumental = inst;
-                        resolve(map);
-                    }
+                    // The instrumental is summed where the pack is written
+                    // (exportAbletonStemPack, on the stem writer worker).
+                    else resolve(Object.assign({}, res.stems));
                 },
             });
             if (opts && opts.onHandle) opts.onHandle(handle);
@@ -69,6 +66,10 @@ export function separateStemsAsync(sep, audio, opts) {
 export function exportAbletonStemPack(packDir, meta, mixAudio, stems, opts) {
     const fs = require('node:fs'), path = require('node:path');
     const bits = (opts && opts.bits) || 24;
+    if (!stems.instrumental) {
+        const inst = buildInstrumentalStem(stems);
+        if (inst) stems.instrumental = inst;
+    }
     fs.mkdirSync(packDir, { recursive: true });
     const files = [];
     if (mixAudio && mixAudio.frames) {

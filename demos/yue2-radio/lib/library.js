@@ -7,8 +7,9 @@
 
 import { $, h, clear } from "/lib/kit/dom.js";
 import { scanLibrary, saveDir, savePathFor, saveTake, loadTake, exportPrefs, setExportPrefs } from "./takes.js";
-import { readWavFile, writeWavFile, analyzeBeat, parseAbcBpm, parseStyleBpm } from "./wav_util.js";
-import { STEM_QUALITY, STEM_NAMES, separateStemsAsync, exportAbletonStemPack } from "./stems.js";
+import { writeWavFile, parseAbcBpm, parseStyleBpm } from "./wav_util.js";
+import { STEM_QUALITY, STEM_NAMES, separateStemsAsync } from "./stems.js";
+import { workerClient } from "/lib/kit/worker-rpc.js";
 
 const FPS = 25;
 const D = 64;
@@ -36,6 +37,15 @@ export function createLibrary(deps) {
     let wavePeaks = null;      // downsampled peak envelope for crisp fast waveform draw
 
     const player = deps.stemPlayer;
+    // Reads, stem packs and beat fits run here, off the page thread (the radio
+    // keeps playing beside the Crate).
+    const io = workerClient('lib/audio_io_worker.js', { type: 'module' });
+    let openSeq = 0;
+    io.on('beat', (msg) => {
+        if (!selected || selected.wavPath !== msg.wavPath || !msg.beat) return;
+        beatInfo = msg.beat;
+        renderDetail();
+    });
 
     function computePeaks(a) {
         if (!a || !a.frames) return null;
@@ -80,57 +90,52 @@ export function createLibrary(deps) {
         }
     }
 
-    function openItem(it, autoPlay = false) {
+    async function openItem(it, autoPlay = false) {
         if (job) { deps.status.warn('Wait for the current job to finish or cancel it'); return; }
+        const seq = ++openSeq;
         player.stop();
         selected = it;
+        audio = null;
         stems = null;
         take = null;
         versions = [];
         verIdx = 0;
         selA = selB = -1;
+        wavePeaks = null;
+        renderList();
+        renderDetail();
+        if (it.hasTake && it.takeDir) {
+            try { take = loadTake(it.takeDir); } catch (e) { take = null; }
+        }
+        const known = it.stemInfo && it.stemInfo.beatGrid;
+        const hintBpm = (known && known.bpm) || parseAbcBpm(take && take.abc) || parseStyleBpm(it.style) || it.bpm || 0;
+        let res;
+        beatInfo = known || null;
+        setBusy('Loading "' + it.title + '"…', 0.3);
         try {
-            audio = readWavFile(it.wavPath);
+            res = await io.request({
+                type: 'loadTrack', wavPath: it.wavPath,
+                stemDir: it.hasStems ? it.stemDir : '', needBeat: !known, hintBpm,
+            });
         } catch (e) {
-            deps.status.error('Read WAV: ' + e.message);
-            audio = null;
+            if (seq === openSeq) { setBusy('', 0); deps.status.error('Read WAV: ' + e.message); }
             return;
         }
-        if (it.hasTake && it.takeDir) {
-            try {
-                take = loadTake(it.takeDir);
-                const energy = take.energy && take.energy.length === take.semantic.length
-                    ? take.energy : new Float32Array(take.semantic.length);
-                versions = [{ label: 'as saved', semantic: take.semantic, latents: take.latents, energy, audio }];
-            } catch (e) { take = null; }
+        if (seq !== openSeq) return;   // another track was opened meanwhile
+        setBusy('', 0);
+        audio = res.audio;
+        stems = res.stems;
+        if (take) {
+            const energy = take.energy && take.energy.length === take.semantic.length
+                ? take.energy : new Float32Array(take.semantic.length);
+            versions = [{ label: 'as saved', semantic: take.semantic, latents: take.latents, energy, audio }];
         }
-        // Load existing stem pack if present on disk.
-        if (it.hasStems && it.stemDir) {
-            loadStemsFromDisk(it.stemDir);
-        }
-        const hintBpm = (it.stemInfo && it.stemInfo.beatGrid && it.stemInfo.beatGrid.bpm)
-            || parseAbcBpm(take && take.abc) || parseStyleBpm(it.style) || it.bpm || 0;
-        beatInfo = (it.stemInfo && it.stemInfo.beatGrid) || analyzeBeat(audio, hintBpm);
         wavePeaks = computePeaks(audio);
         player.resetStems();
         player.load(audio, stems);
         if (autoPlay) player.play(0);
         renderList();
         renderDetail();
-    }
-
-    function loadStemsFromDisk(stemDir) {
-        const fs = require('node:fs'), path = require('node:path');
-        const map = {};
-        const pairs = [['drums', '01_drums.wav'], ['bass', '02_bass.wav'], ['other', '03_other.wav'], ['vocals', '04_vocals.wav']];
-        let found = 0;
-        for (const [k, f] of pairs) {
-            const p = path.join(stemDir, f);
-            if (fs.existsSync(p)) {
-                try { map[k] = readWavFile(p); found++; } catch (e) { /* skip */ }
-            }
-        }
-        if (found > 0) stems = map;
     }
 
     function setBusy(label, frac) {
@@ -153,9 +158,11 @@ export function createLibrary(deps) {
             deps.status.warn('Load the HTDemucs separator model in the top bar first');
             return;
         }
+        job = { pending: true };   // held from here so a second request waits
         let mix = (selected && selected.stem === target.stem && audio) ? audio : null;
         if (!mix) {
-            try { mix = readWavFile(target.wavPath); } catch (e) { deps.status.error('Read WAV: ' + e.message); return; }
+            try { mix = (await io.request({ type: 'readMix', path: target.wavPath })).mix; }
+            catch (e) { job = null; deps.status.error('Read WAV: ' + e.message); return; }
         }
         let meta = { title: target.title, style: target.style, bpm: target.bpm };
         if (target.hasTake && target.takeDir) {
@@ -180,16 +187,19 @@ export function createLibrary(deps) {
                     setBusy('Separating stems ' + p.done + '/' + p.total + '…', f);
                 },
             });
-            job = null;
             setBusy('Writing Ableton stem pack (' + bits + '-bit)…', 0.96);
             const path = require('node:path');
             const packDir = path.join(saveDir(), 'stems', target.stem);
-            const res = exportAbletonStemPack(packDir, meta, mix, separated, { quality, bits });
+            // The stems move to the worker and come back with the pack; it
+            // reads the mix from the saved file.
+            const res = await io.request({ type: 'exportPack', packDir, meta, mixPath: target.wavPath, stems: separated, opts: { quality, bits } });
+            job = null;
+            const separatedBack = res.stems;
             const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
             deps.log.add('Exported Ableton Stem Pack (' + res.files.length + ' files, ' + elapsed + 's) → ' + packDir, 'ok');
             deps.status.ok('Ableton stems ready (' + elapsed + 's)');
             if (selected && selected.stem === target.stem) {
-                stems = separated;
+                stems = separatedBack;
                 beatInfo = res.beat || beatInfo;
                 player.setStems(stems);
                 player.setUseStems(true);
