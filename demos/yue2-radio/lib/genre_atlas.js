@@ -622,8 +622,20 @@ export function buildDualAtlasTagEmbeds(genreAtlas, instAtlas, state, rng, opts)
     }
 
     const parts = [];
-    if (gRes) parts.push(gRes.label);
-    if (iRes) parts.push('♪ ' + iRes.label);
+    // The corner pad's spots (corner_pad.js) read as shares of the whole mix,
+    // the way the pad shows them.
+    const padSpots = [...gEntries, ...iEntries].map((e) => e.spot);
+    if (padSpots.length && padSpots.every((s) => /^pad-\d$/.test(s.id || ''))) {
+        let tot = 0;
+        for (const s of padSpots) tot += s.weight == null ? 1 : s.weight;
+        parts.push(padSpots.slice()
+            .sort((a, b) => b.weight - a.weight)
+            .map((s) => padSpots.length === 1 ? s.snapped : `${Math.round((s.weight / (tot || 1)) * 100)}% ${s.snapped}`)
+            .join(' · '));
+    } else {
+        if (gRes) parts.push(gRes.label);
+        if (iRes) parts.push('♪ ' + iRes.label);
+    }
     if (freeLabel) parts.push('✦ ' + freeLabel);
     const label = parts.join('  ·  ') || 'open manifold';
 

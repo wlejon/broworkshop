@@ -84,7 +84,7 @@ export function emptySurfaceState(overrides) {
             ? o.freeSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
             : [],
         instBalance: o.instBalance != null ? Number(o.instBalance) : 0.45,
-        mapView: o.mapView || 'genres', // 'genres' | 'instruments' | 'both'
+        mapView: o.mapView || 'genres', // 'pad' | 'genres' | 'instruments' | 'both'
         mapPlane: 'atlas12',     // 'atlas12' (Main) | 'atlas34' (Deep) | 'raw' (Free)
         liveAuto: true,          // live updates on map drag / spot click
         soloAnchor: false,
@@ -99,6 +99,7 @@ export function emptySurfaceState(overrides) {
     }, o, {
         coords,
         knobs: Object.assign({}, DEFAULT_KNOBS, o.knobs || {}),
+        pad: o.pad ? JSON.parse(JSON.stringify(o.pad)) : null,
     });
 }
 
@@ -108,6 +109,7 @@ export const DEFAULT_SURFACE = emptySurfaceState({
     builtin: true,
     coords: [0, 0, 0, 0, 0, 0, 0, 0],
     snappedGenre: null,
+    mapView: 'pad',          // opens on the corner pad, already playing (surface_ui syncFromState)
     mapPlane: 'atlas12',
     liveAuto: true,
     drift: 0.35,
@@ -264,6 +266,7 @@ export function surfaceStore() {
                 instBalance: state.instBalance != null ? state.instBalance : 0.45,
                 mapView: state.mapView || 'genres',
                 mapPlane: state.mapPlane || 'atlas12',
+                pad: state.pad ? JSON.parse(JSON.stringify(state.pad)) : null,
                 liveAuto: state.liveAuto !== false,
                 drift: state.drift,
                 promptMode: state.promptMode || 'off',

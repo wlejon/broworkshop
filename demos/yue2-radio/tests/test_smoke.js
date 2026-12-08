@@ -15,11 +15,19 @@ import { buildInstrumentalStem, STEM_QUALITY } from "/app/lib/stems.js";
 
 frames(6);
 
-test('boots with hero Dual Atlas (Genres + Instruments), + Add Spot, and Live Updates', () => {
+test('boots on the corner pad, already playing, with the maps a tab away', () => {
     check(globalThis.__yue2Radio, 'app test hook exposed');
-    const rect = q('#atlas-canvas').getBoundingClientRect();
-    check(rect.width >= 700 && rect.height >= 500,
-        `hero atlas map is large (${Math.round(rect.width)}x${Math.round(rect.height)})`);
+    const st = globalThis.__yue2Radio.state();
+    eq(st.mapView, 'pad', 'opens on the pad');
+    const rect = q('#pad-canvas').getBoundingClientRect();
+    check(rect.width >= 700 && rect.height >= 450,
+        `the pad is large (${Math.round(rect.width)}x${Math.round(rect.height)})`);
+    const names = [...document.querySelectorAll('.pad-corner .pc-name')].map((e) => e.textContent);
+    eq(names.length, 4, 'four corner chips');
+    check(names.every((n) => n.length > 0), 'every corner names its sound: ' + names.join(', '));
+    const pads = [...st.genreSpots, ...st.instSpots];
+    check(pads.length === 4 && pads.every((s) => /^pad-/.test(s.id)), 'the pad holds the mix at boot');
+    check(q('#atlas-mix-readout').textContent.includes('%'), 'readout shows the pad shares: ' + q('#atlas-mix-readout').textContent);
     check(q('#btn-live-auto').classList.contains('on'), 'Live Updates enabled by default');
     check(q('#btn-add-spot'), '+ Add Spot toggle present');
     check(q('#map-view-pills button[data-view="instruments"]'), 'Instruments map tab present');
@@ -154,8 +162,45 @@ test('vocalise sheets + 24/32-bit WAV roundtrip', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+test('the pad: bilinear shares, corner picker, and spots the maps can see', () => {
+    const app = globalThis.__yue2Radio;
+    const pad = app.surface.maps().pad;
+    pad.moveTo(1, 0);
+    frames(1);
+    const st = app.state();
+    const live = [...st.genreSpots, ...st.instSpots].filter((s) => !s.muted);
+    eq(live.length, 1, 'a corner is 100% one sound');
+    eq(live[0].snapped, st.pad.corners[1].name, 'top-right corner plays alone');
+    pad.moveTo(0.5, 0.5);
+    frames(1);
+    const shares = [...st.genreSpots, ...st.instSpots].map((s) => s.weight);
+    check(shares.every((w) => Math.abs(w - 0.25) < 0.01), 'the centre is 25% each: ' + shares.join(', '));
+
+    clickOn('.pad-corner.pc-2');
+    frames(1);
+    check(!q('.pad-picker').hidden, 'clicking a corner opens the picker');
+    const inp = q('.pad-picker input');
+    inp.value = 'bossa';
+    inp.dispatchEvent(new Event('input'));
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    frames(1);
+    eq(st.pad.corners[2].name, 'bossa nova', 'Enter picks the first match');
+    check(q('.pad-picker').hidden, 'picking closes the picker');
+    check(st.genreSpots.some((s) => s.snapped === 'bossa nova'), 'the new corner sound is in the mix');
+    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-pad.png');
+});
+
 test('multi-spot Genre + Instrument maps, Split View screenshots and eye audit', () => {
     const app = globalThis.__yue2Radio;
+    // From the pad to the maps, starting with no spots.
+    clickOn('#map-view-pills button[data-view="genres"]');
+    app.state().genreSpots = [];
+    app.state().instSpots = [];
+    app.surface.syncFromState();
+    frames(2);
+    const rect = q('#atlas-canvas').getBoundingClientRect();
+    check(rect.width >= 700 && rect.height >= 450,
+        `genre map is large (${Math.round(rect.width)}x${Math.round(rect.height)})`);
 
     // Place 3 spots on Genre Map!
     check(app.surface.snapToGenre('dub techno', false), 'spot 1: dub techno');

@@ -10,6 +10,7 @@
 
 import { $, h, clear } from "/lib/kit/dom.js";
 import { createAtlasMap } from "./atlas_map.js";
+import { createCornerPad, ensurePad, applyPad, padInSync, padShares } from "./corner_pad.js";
 import { SPOT_PALETTE, spotLabel, spotsCentroid, projectEmbedToAtlas, pickAtlasForEmbed } from "./genre_atlas.js";
 import { GENRE_FAMILIES, INSTRUMENT_FAMILIES } from "./landmarks.js";
 import { EMBED_AXES, randomCoords, formatCoords } from "./embed_surface.js";
@@ -44,7 +45,7 @@ export function buildControlSurface(deps) {
     const ranges = knobRanges();
     const trimSliders = {}, trimVals = {};
     const pcSliders = {}, pcVals = {};
-    let genreMap = null, instMap = null;
+    let genreMap = null, instMap = null, cornerPad = null;
     let addSpotMode = false;
     let liveTimer = 0;
 
@@ -137,7 +138,7 @@ export function buildControlSurface(deps) {
         const activeF = fSpots.filter((s) => !s.muted);
         const hasBoth = activeG.length > 0 && activeI.length > 0;
         const balRow = $('#balance-row');
-        if (balRow) balRow.hidden = !hasBoth;
+        if (balRow) balRow.hidden = !hasBoth || padInSync(st);
         const bal = st.instBalance != null ? Number(st.instBalance) : 0.45;
         const iSlots = hasBoth ? Math.max(2, Math.min(10, Math.round(12 * bal))) : (activeI.length ? 12 : 0);
         const gSlots = hasBoth ? (12 - iSlots) : (activeG.length ? 12 : 0);
@@ -149,15 +150,20 @@ export function buildControlSurface(deps) {
             if (gSlots) bits.push(`${gSlots}G`);
             if (iSlots) bits.push(`${iSlots}I`);
             if (activeF.length) bits.push(`+${activeF.length} Free`);
-            mb.textContent = bits.length ? bits.join(' · ') + ' slots' : '12 open slots';
+            mb.textContent = padInSync(st) ? '' : (bits.length ? bits.join(' · ') + ' slots' : '12 open slots');
         }
 
         const el = $('#atlas-mix-readout');
         if (!el) return;
         const parts = [];
-        if (gMain.filter((s) => !s.muted).length && genres) parts.push(gMain.filter((s) => !s.muted).map((s) => spotLabel(genres, s, [0, 1])).join(' + '));
+        const padLive = padInSync(st);
+        if (padLive) {
+            const shares = padShares(st).filter((c) => c.share > 0).sort((a, b) => b.share - a.share);
+            parts.push(shares.map((c) => `${Math.round(c.share * 100)}% ${c.name}`).join(' · '));
+        }
+        if (!padLive && gMain.filter((s) => !s.muted).length && genres) parts.push(gMain.filter((s) => !s.muted).map((s) => spotLabel(genres, s, [0, 1])).join(' + '));
         if (gDeep.filter((s) => !s.muted).length && genres) parts.push('Deep: ' + gDeep.filter((s) => !s.muted).map((s) => spotLabel(genres, s, [2, 3])).join(' + '));
-        if (iMain.filter((s) => !s.muted).length && instruments) parts.push('♪ ' + iMain.filter((s) => !s.muted).map((s) => spotLabel(instruments, s, [0, 1])).join(' + '));
+        if (!padLive && iMain.filter((s) => !s.muted).length && instruments) parts.push('♪ ' + iMain.filter((s) => !s.muted).map((s) => spotLabel(instruments, s, [0, 1])).join(' + '));
         if (iDeep.filter((s) => !s.muted).length && instruments) parts.push('♪ Deep: ' + iDeep.filter((s) => !s.muted).map((s) => spotLabel(instruments, s, [2, 3])).join(' + '));
         if (activeF.length) parts.push('✦ Free: ' + (activeF.length === 1 ? formatCoords(activeF[0].coords) : `${activeF.length} pts`));
         const activeAnc = (st.anchors || []).filter((a) => (a.weight || 0) > 0.01);
@@ -232,16 +238,40 @@ export function buildControlSurface(deps) {
             });
         };
 
-        renderGroup('Genres · Main', st.genreSpots || [], genres, [0, 1], false, 'genres', 'atlas12', (v) => { st.genreSpots = v; });
+        // While the pad holds the mix it is the one control: its corners and
+        // their shares of the whole mix, read-only (the puck sets them).
+        const padLive = padInSync(st);
+        if (padLive) {
+            host.appendChild(h('div.spot-group-lbl', null,
+                h('span', { style: 'cursor:pointer', title: 'Show the pad', onclick: () => { st.mapView = 'pad'; syncMapsFromState(); } }, 'Pad'),
+                h('span.mono.xs-label.muted-text', null, 'drag the puck')));
+            padShares(st).forEach((c, k) => {
+                const pct = Math.round(c.share * 100);
+                host.appendChild(h('div.anchor-row.pad-row', {
+                    style: pct ? '' : 'opacity:0.55',
+                    title: 'Double-click: play only ' + c.name,
+                    ondblclick: () => { if (cornerPad) cornerPad.moveTo(k === 1 || k === 3 ? 1 : 0, k === 2 || k === 3 ? 1 : 0); },
+                },
+                    h('div.anchor-head', null,
+                        h('span.spot-num', { style: 'background:' + c.color }, String(k + 1)),
+                        h('span.anchor-name', { title: c.name }, c.name),
+                        h('span.seam-tag', null, c.map === 'instruments' ? 'instrument' : 'genre'),
+                        h('div.spacer'),
+                        h('span.mono.anchor-pct', null, pct + '%')),
+                    h('div.pad-share-bar', null, h('i', { style: `width:${pct}%;background:${c.color}` }))));
+            });
+        } else {
+            renderGroup('Genres · Main', st.genreSpots || [], genres, [0, 1], false, 'genres', 'atlas12', (v) => { st.genreSpots = v; });
+        }
         renderGroup('Genres · Deep (PC3×4)', st.genreDeepSpots || [], genres, [2, 3], false, 'genres', 'atlas34', (v) => { st.genreDeepSpots = v; });
-        renderGroup('Instruments · Main', st.instSpots || [], instruments, [0, 1], false, 'instruments', 'atlas12', (v) => { st.instSpots = v; });
+        if (!padLive) renderGroup('Instruments · Main', st.instSpots || [], instruments, [0, 1], false, 'instruments', 'atlas12', (v) => { st.instSpots = v; });
         renderGroup('Instruments · Deep (PC3×4)', st.instDeepSpots || [], instruments, [2, 3], false, 'instruments', 'atlas34', (v) => { st.instDeepSpots = v; });
         renderGroup('Free · Raw Embed', st.freeSpots || [], null, [0, 1], true, null, 'raw', (v) => { st.freeSpots = v; });
 
         const anyG = (st.genreSpots && st.genreSpots.length) || (st.genreDeepSpots && st.genreDeepSpots.length);
         const anyI = (st.instSpots && st.instSpots.length) || (st.instDeepSpots && st.instDeepSpots.length);
         const anyF = st.freeSpots && st.freeSpots.length;
-        if (!anyI && anyG) {
+        if (!anyI && anyG && !padLive) {
             host.appendChild(h('div.spot-group-lbl', null,
                 h('span', null, 'Instruments (Optional)'),
                 h('button.btn.xs.mint', { onclick: () => { st.mapPlane = 'atlas12'; setMapView('both'); syncMapsFromState(); } }, '+ Layer Instruments')));
@@ -329,18 +359,44 @@ export function buildControlSurface(deps) {
     function setMapView(view) {
         const st = deps.state();
         st.mapView = view;
+        const isPad = view === 'pad';
+        // The pad plays Main spots; Deep and Free are map layers.
+        if (isPad && activePlaneKey() !== 'atlas12') st.mapPlane = 'atlas12';
         const isRaw = activePlaneKey() === 'raw';
         for (const b of document.querySelectorAll('#map-view-pills button')) {
             b.classList.toggle('on', !isRaw && b.dataset.view === view);
         }
         const vp = $('#atlas-viewport');
-        const gp = $('#genre-map-pane'), ip = $('#inst-map-pane');
+        const gp = $('#genre-map-pane'), ip = $('#inst-map-pane'), pp = $('#pad-pane');
         if (vp) vp.classList.toggle('split', !isRaw && view === 'both');
-        if (gp) gp.hidden = !isRaw && view === 'instruments';
-        if (ip) ip.hidden = isRaw || view === 'genres';
+        if (gp) gp.hidden = isPad || (!isRaw && view === 'instruments');
+        if (ip) ip.hidden = isPad || isRaw || view === 'genres';
+        if (pp) pp.hidden = !isPad;
+        for (const id of ['#plane-pills', '#btn-add-spot']) {
+            const el = $(id);
+            if (el) el.classList.toggle('disabled-group', isPad);
+        }
+        const legend = $('#atlas-legend');
+        if (legend) legend.hidden = isPad;
+        if (isPad) ensurePad(st);
+        else if (cornerPad) cornerPad.closePicker();
         renderLegend();
         if (genreMap && !gp.hidden) genreMap.redraw();
         if (instMap && !ip.hidden) instMap.redraw();
+        if (cornerPad && isPad) cornerPad.redraw();
+    }
+
+    // The pad wrote a new mix into the Main spots.
+    function onPadMix() {
+        const st = deps.state();
+        syncLegacyCoords();
+        if (genreMap) genreMap.setSpots(st.genreSpots);
+        if (instMap) instMap.setSpots(st.instSpots);
+        const fb = $('#fader-balance');
+        if (fb) fb.value = String(st.instBalance != null ? st.instBalance : 0.45);
+        renderSpotMix();
+        updateMixReadout();
+        scheduleLive(false);
     }
 
     function syncMapsFromState() {
@@ -452,6 +508,8 @@ export function buildControlSurface(deps) {
 
     function syncFromState() {
         const st = deps.state();
+        // The built-in mix opens on the pad with the pad already playing.
+        if (st.builtin && st.mapView === 'pad' && !padInSync(st)) applyPad(st, deps.getAtlases());
         renderPresets();
         syncMapsFromState();
         renderAnchors();
@@ -601,6 +659,13 @@ export function buildControlSurface(deps) {
         });
         instMap.setAtlas(instruments);
 
+        cornerPad = createCornerPad({
+            root: $('#pad-pane'),
+            getState: deps.state,
+            getAtlases: deps.getAtlases,
+            onMix: onPadMix,
+        });
+
         // Map View Switcher (Genres | Instruments | Both Maps) — exits Free Space back to Main if needed
         for (const b of document.querySelectorAll('#map-view-pills button')) {
             b.addEventListener('click', () => {
@@ -709,6 +774,7 @@ export function buildControlSurface(deps) {
         // Random & Reset (acts on currently viewed layer)
         $('#btn-random-point').addEventListener('click', () => {
             const st = deps.state();
+            if (st.mapView === 'pad') { cornerPad.randomCorners(); return; }
             const pk = activePlaneKey();
             const rc = randomCoords(Math.random, 1.75);
             const sp = [{ id: 'rnd-' + Date.now(), coords: rc, snapped: null, weight: 1.0, color: SPOT_PALETTE[0] }];
@@ -726,6 +792,7 @@ export function buildControlSurface(deps) {
         });
         $('#btn-pads-reset').addEventListener('click', () => {
             const st = deps.state();
+            if (st.mapView === 'pad') { cornerPad.moveTo(0.5, 0.5); return; }
             const pk = activePlaneKey();
             if (pk === 'raw') {
                 st.freeSpots = [];
@@ -826,21 +893,25 @@ export function buildControlSurface(deps) {
         setOnAir(genreCoords, instCoords) {
             if (genreMap) genreMap.setOnAir(genreCoords);
             if (instMap) instMap.setOnAir(instCoords || null);
+            if (cornerPad) cornerPad.setOnAir(!!(genreCoords || instCoords));
         },
         setEta(state) {
             if (genreMap) genreMap.setEta(state);
             if (instMap) instMap.setEta(state);
+            if (cornerPad) cornerPad.setEta(state);
         },
         snapToGenre(name, asAdd) { return genreMap ? genreMap.snapOrAddLandmark(name, !!asAdd) : false; },
         snapToInstrument(name, asAdd) { return instMap ? instMap.snapOrAddLandmark(name, asAdd !== false) : false; },
         redrawMap() {
             if (genreMap) genreMap.redraw();
             if (instMap) instMap.redraw();
+            if (cornerPad && deps.state().mapView === 'pad') cornerPad.redraw();
         },
         redrawMapsIfResized() {
             if (genreMap) genreMap.redrawIfResized();
             if (instMap) instMap.redrawIfResized();
+            if (cornerPad && deps.state().mapView === 'pad') cornerPad.redrawIfResized();
         },
-        maps() { return { genres: genreMap, instruments: instMap }; },
+        maps() { return { genres: genreMap, instruments: instMap, pad: cornerPad }; },
     };
 }

@@ -125,6 +125,7 @@
         <div class="tb-group">
           <span class="tb-label">Map</span>
           <div class="seg" id="map-view-pills">
+            <button data-view="pad" title="Four sounds on the corners; the puck's position is the mix">Pad</button>
             <button data-view="genres" class="on">Genres <span class="pill-count" id="cnt-genres">1</span></button>
             <button data-view="instruments">Instruments <span class="pill-count" id="cnt-inst">0</span></button>
             <button data-view="both" title="Genre and Instrument maps side by side">Both</button>
@@ -179,6 +180,17 @@
             <button id="btn-clear-insts" class="btn xs ghost" title="Clear the instrument spots on this layer">Clear</button>
           </div>
           <canvas id="inst-atlas-canvas" class="atlas-canvas"></canvas>
+        </div>
+        <div class="map-pane pad-pane" id="pad-pane" hidden>
+          <canvas id="pad-canvas" class="atlas-canvas"></canvas>
+          <button class="pad-corner pc-0" title="Click to choose this corner's sound · double-click to play only it"><span class="pc-dot"></span><span class="pc-text"><span class="pc-name"></span><span class="pc-kind"></span></span><span class="pc-pct mono"></span></button>
+          <button class="pad-corner pc-1" title="Click to choose this corner's sound · double-click to play only it"><span class="pc-dot"></span><span class="pc-text"><span class="pc-name"></span><span class="pc-kind"></span></span><span class="pc-pct mono"></span></button>
+          <button class="pad-corner pc-2" title="Click to choose this corner's sound · double-click to play only it"><span class="pc-dot"></span><span class="pc-text"><span class="pc-name"></span><span class="pc-kind"></span></span><span class="pc-pct mono"></span></button>
+          <button class="pad-corner pc-3" title="Click to choose this corner's sound · double-click to play only it"><span class="pc-dot"></span><span class="pc-text"><span class="pc-name"></span><span class="pc-kind"></span></span><span class="pc-pct mono"></span></button>
+          <div class="pad-picker" hidden>
+            <input type="text" placeholder="Search genres and instruments…  ⏎ picks the first">
+            <div class="pad-pick-list"></div>
+          </div>
         </div>
       </div>
 
