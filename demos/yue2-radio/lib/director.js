@@ -1,131 +1,117 @@
-// Adaptive Song Director & Session Taste Memory.
+// Unbiased, Model-Aligned Music Director.
 //
-// Turns a Station recipe + session taste weights into fresh, varied song
-// concepts tailored for instrumental + wordless listening. Fixes the old
-// radio's restrictions:
-//   - free-text vibe prompts combine naturally with structured tags
-//   - include AND exclude filters (e.g. "any genre except metal")
-//   - pinning instruments ADDS them to the genre kit rather than wiping the band
-//   - implicit & explicit taste learning from skips, full listens, saves, and
-//     "more like this" / "less like this" — transparent and resettable
-//   - 1-click Variations (same vibe, new seed) and Score Restyles (same ABC
-//     score rendered in a different genre / instrumentation)
+// Translates the Sound Sculptor surface (World A/B blend, calibrated deep-residual
+// surface hints, Space fader, Voice-as-Instrument, Tempo BPM, Exclusions, and
+// optional Natural Language Blend/Override) into rich YuE2-3B prompts without
+// hidden save/skip taste bias — letting you genuinely explore the model.
 
-import { VOCAB, GENRE_KIT, GENRE_BPM } from "./stations.js";
+import {
+    CONCRETE_WORLDS, EXCLUSION_OPTIONS, findWorld, spacePhrase, surfaceHints,
+} from "./palettes.js";
 import { rngFrom, buildSheet, makeTrackTitle } from "./vocalise.js";
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const tempoFeel = (bpm) => (bpm < 84 ? 'slow' : bpm < 114 ? 'mid-tempo' : 'fast');
+const tempoFeel = (bpm) => (bpm < 82 ? 'slow unhurried' : bpm < 114 ? 'mid-tempo' : 'upbeat driving');
 
-function weightedPick(rng, list, weightFn) {
-    if (!list.length) return '';
-    if (list.length === 1) return list[0];
-    let total = 0;
-    const ws = list.map((x) => { const w = Math.max(0.08, weightFn(x)); total += w; return w; });
-    let r = rng() * total;
-    for (let i = 0; i < list.length; i++) {
-        r -= ws[i];
-        if (r <= 0) return list[i];
-    }
-    return list[list.length - 1];
-}
+export function composeWorldStyle(preset, rng, chosenA, chosenB) {
+    const wA = chosenA || findWorld(preset.worldA);
+    const wB = chosenB !== undefined ? chosenB : (preset.worldB ? findWorld(preset.worldB) : null);
+    const exPhrases = (preset.exclusions || [])
+        .map((id) => EXCLUSION_OPTIONS.find((e) => e.id === id))
+        .filter(Boolean)
+        .map((e) => e.phrase);
 
-function pickMany(rng, pool, count, weightFn) {
-    const rem = pool.slice(), out = [];
-    while (rem.length && out.length < count) {
-        const chosen = weightedPick(rng, rem, weightFn);
-        out.push(chosen);
-        rem.splice(rem.indexOf(chosen), 1);
+    // Full natural-language override mode: user text drives [Tags] directly,
+    // while deep residual knobs, Voice-as-Instrument & BPM still apply.
+    if (preset.promptMode === 'override' && preset.promptText && preset.promptText.trim()) {
+        return {
+            worldA: wA,
+            worldB: null,
+            label: 'Custom Prompt',
+            baseTags: preset.promptText.trim(),
+            exPhrases,
+        };
     }
-    return out;
+
+    // Build coherent YuE2-native production description from World A (+ optional B blend).
+    const blend = clamp(Number(preset.blend) || 0, 0, 0.5);
+    let baseTags = wA.tags;
+    let label = wA.name;
+    if (wB && !wB.open && wB.id !== wA.id && blend >= 0.08) {
+        const pctB = Math.round(blend * 100);
+        const pctA = 100 - pctB;
+        const bInst = (wB.instruments || []).slice(0, 2).join(' and ');
+        if (blend >= 0.35) {
+            baseTags = `${wA.tags}; fused with ${wB.genre} textures, ${bInst}, ${wB.mood} atmosphere`;
+        } else {
+            baseTags = `${wA.tags}; subtle hints of ${wB.genre} with ${bInst}`;
+        }
+        label = `${wA.name} ${pctA}% + ${wB.name} ${pctB}%`;
+    }
+
+    return { worldA: wA, worldB: wB, label, baseTags, exPhrases };
 }
 
 export function createDirector() {
     let seedBase = (Date.now() & 0x7fffffff) >>> 0;
-    // Session taste weights: key -> float in [-2.5, +2.5]
-    const taste = { genre: new Map(), mood: new Map(), instrument: new Map(), vocalMode: new Map() };
-    const stats = { skips: 0, likes: 0, saves: 0, fulls: 0 };
+    let lastWorldId = '';
 
     const nextSeed = () => {
         seedBase = (Math.imul(seedBase, 1103515245) + 12345) >>> 0;
         return (seedBase & 0x7fffffff) || 1;
     };
 
-    const scoreOf = (bucket, key) => Math.exp(clamp((taste[bucket].get(key) || 0) * 0.75, -2.0, 2.0));
-    const nudge = (bucket, key, delta) => {
-        if (!key) return;
-        const prev = taste[bucket].get(key) || 0;
-        const next = clamp(prev + delta, -2.5, 2.5);
-        if (Math.abs(next) < 0.02) taste[bucket].delete(key);
-        else taste[bucket].set(key, next);
-    };
-
-    function applyFeedback(concept, delta) {
-        if (!concept) return;
-        nudge('genre', concept.genre, delta);
-        nudge('mood', concept.mood, delta * 0.8);
-        nudge('vocalMode', concept.instrumental ? 'instrumental' : 'wordless', delta * 0.45);
-        for (const inst of (concept.instruments || []).slice(0, 3)) nudge('instrument', inst, delta * 0.45);
+    function pickWorldForRoll(preset, rng) {
+        const w = findWorld(preset.worldA);
+        if (!w.open) return w;
+        // Open Atlas: unbiased exploration across all concrete worlds (avoiding back-to-back repeat).
+        const pool = CONCRETE_WORLDS.filter((x) => x.id !== lastWorldId);
+        const picked = pool[Math.floor(rng() * pool.length)] || CONCRETE_WORLDS[0];
+        lastWorldId = picked.id;
+        return picked;
     }
 
-    /** Roll a fresh concept from `station` + current session taste. */
-    function roll(station, seedOverride) {
+    /** Roll a fresh song concept directly from the current Sound Sculptor preset. */
+    function roll(preset, seedOverride) {
         const seed = (seedOverride != null ? seedOverride : nextSeed()) >>> 0;
         const rng = rngFrom(seed);
 
-        // Genres: included set (minus excluded), else full vocab minus excluded.
-        const exG = new Set(station.excludeGenres || []);
-        let gPool = (station.genres && station.genres.length ? station.genres : VOCAB.genres).filter((g) => !exG.has(g));
-        if (!gPool.length) gPool = VOCAB.genres;
-        const genre = weightedPick(rng, gPool, (g) => scoreOf('genre', g));
+        const wA = pickWorldForRoll(preset, rng);
+        const wB = preset.worldB && preset.worldB !== wA.id ? findWorld(preset.worldB) : null;
+        const comp = composeWorldStyle(preset, rng, wA, wB);
 
-        // Moods
-        const exM = new Set(station.excludeMoods || []);
-        let mPool = (station.moods && station.moods.length ? station.moods : VOCAB.moods).filter((m) => !exM.has(m));
-        if (!mPool.length) mPool = VOCAB.moods;
-        const mood = weightedPick(rng, mPool, (m) => scoreOf('mood', m));
-
-        // Instruments: pinned instruments are ADDITIVE to the genre kit (never wipe the band!).
-        const exI = new Set(station.excludeInstruments || []);
-        const pinned = (station.instruments || []).filter((i) => !exI.has(i));
-        const kit = (GENRE_KIT[genre] || VOCAB.instruments).filter((i) => !exI.has(i) && !pinned.includes(i));
-        const extraCount = Math.max(0, (2 + (rng() < 0.55 ? 1 : 0)) - pinned.length);
-        const instruments = [...pinned, ...pickMany(rng, kit, extraCount, (i) => scoreOf('instrument', i))].slice(0, 5);
-
-        // Space / production aesthetic
-        const space = station.spaces && station.spaces.length
-            ? weightedPick(rng, station.spaces, () => 1)
-            : (rng() < 0.55 ? VOCAB.spaces[Math.floor(rng() * VOCAB.spaces.length)] : '');
-
-        // Vocal texture: instrumental vs wordless (weighted by taste in 'mix' mode).
+        // Voice-as-Instrument: pure instrumental, wordless vocalise, or 50/50 mix.
         let instrumental = true;
-        if (station.vocalMode === 'instrumental') instrumental = true;
-        else if (station.vocalMode === 'wordless') instrumental = false;
-        else {
-            const wi = scoreOf('vocalMode', 'instrumental'), ww = scoreOf('vocalMode', 'wordless');
-            instrumental = rng() < (wi / (wi + ww));
-        }
+        if (preset.vocalMode === 'instrumental') instrumental = true;
+        else if (preset.vocalMode === 'wordless') instrumental = false;
+        else instrumental = rng() < 0.55;
 
-        // BPM
-        const [lo, hi] = station.bpm || GENRE_BPM[genre] || [76, 126];
+        // BPM: explicit preset range wins; else blend worldA & worldB natural ranges.
+        let lo = wA.bpm[0], hi = wA.bpm[1];
+        if (preset.bpm && preset.bpm.length === 2) {
+            lo = preset.bpm[0]; hi = preset.bpm[1];
+        } else if (wB && !wB.open && (preset.blend || 0) >= 0.1) {
+            const b = clamp(preset.blend, 0, 0.5);
+            lo = Math.round(wA.bpm[0] * (1 - b) + wB.bpm[0] * b);
+            hi = Math.round(wA.bpm[1] * (1 - b) + wB.bpm[1] * b);
+        }
         const bpm = Math.round(lo + rng() * Math.max(0, hi - lo));
 
         const sheet = buildSheet({
             seed,
-            genre,
-            mood,
+            genre: wA.genre,
+            mood: wA.mood,
             instrumental,
-            vocaliseStyle: station.vocaliseStyle || 'auto',
-            vocal: station.vocal || '',
+            vocaliseStyle: preset.vocaliseStyle || 'auto',
         });
 
         const parts = [
-            genre,
-            mood,
-            ...instruments,
+            comp.baseTags,
             sheet.vocalTag,
-            space,
-            station.vibePrompt ? station.vibePrompt.trim() : '',
+            spacePhrase(preset.space),
+            ...surfaceHints(preset.knobs),
+            preset.promptMode !== 'override' && preset.promptText ? preset.promptText.trim() : '',
+            ...comp.exPhrases,
             tempoFeel(bpm),
             bpm + ' bpm',
         ].filter(Boolean);
@@ -133,24 +119,24 @@ export function createDirector() {
         return {
             seed,
             title: sheet.title,
-            genre,
-            mood,
-            instruments,
-            space,
+            worldId: wA.id,
+            worldLabel: comp.label,
+            genre: wA.genre,
+            mood: wA.mood,
             instrumental,
             vocaliseStyle: sheet.vocaliseStyle,
             vocalTag: sheet.vocalTag,
             bpm,
-            cot: station.cot || 'full',
+            cot: preset.cot || 'full',
             style: parts.join(', '),
             lyrics: sheet.lyrics,
             abc: '',
-            origin: 'station',
+            origin: 'preset',
         };
     }
 
     /** Create a "More like this" sibling concept with a fresh seed. */
-    function variationOf(src, station) {
+    function variationOf(src, preset) {
         const seed = nextSeed();
         const rng = rngFrom(seed);
         const sheet = buildSheet({
@@ -158,7 +144,7 @@ export function createDirector() {
             genre: src.genre,
             mood: src.mood,
             instrumental: src.instrumental,
-            vocaliseStyle: src.vocaliseStyle || (station ? station.vocaliseStyle : 'auto'),
+            vocaliseStyle: src.vocaliseStyle || (preset ? preset.vocaliseStyle : 'auto'),
             vocal: src.instrumental ? '' : (src.vocalTag || ''),
         });
         const bpm = src.bpm ? clamp(src.bpm + Math.round((rng() - 0.5) * 8), 55, 180) : 100;
@@ -175,32 +161,37 @@ export function createDirector() {
     }
 
     /**
-     * Restyle / Cover: keep a song's ABC score (exact tempo & harmony) and render
-     * it in a fresh genre & instrumentation (FINDINGS.md §8).
+     * Score-Locked Restyle: keep a song's ABC score (exact tempo & chords) and
+     * render it in a different Sonic World (FINDINGS.md §8).
      */
-    function restyleScoreOf(src, abc, targetGenre, station) {
+    function restyleScoreOf(src, abc, targetWorldId, preset) {
         const seed = nextSeed();
         const rng = rngFrom(seed);
-        const choices = VOCAB.genres.filter((g) => g !== src.genre);
-        const genre = targetGenre || choices[Math.floor(rng() * choices.length)];
-        const kit = GENRE_KIT[genre] || VOCAB.instruments;
-        const instruments = pickMany(rng, kit, 3, (i) => scoreOf('instrument', i));
-        const mood = src.mood || VOCAB.moods[Math.floor(rng() * VOCAB.moods.length)];
+        let world = targetWorldId ? findWorld(targetWorldId) : null;
+        if (!world || world.open) {
+            const choices = CONCRETE_WORLDS.filter((w) => w.id !== src.worldId);
+            world = choices[Math.floor(rng() * choices.length)] || CONCRETE_WORLDS[0];
+        }
         const sheet = buildSheet({
             seed,
-            genre,
-            mood,
+            genre: world.genre,
+            mood: world.mood,
             instrumental: src.instrumental,
             vocaliseStyle: src.vocaliseStyle || 'auto',
         });
-        const parts = [genre, mood, ...instruments, sheet.vocalTag, station && station.vibePrompt ? station.vibePrompt.trim() : ''].filter(Boolean);
+        const parts = [
+            world.tags,
+            sheet.vocalTag,
+            preset ? spacePhrase(preset.space) : '',
+            preset && preset.promptText ? preset.promptText.trim() : '',
+        ].filter(Boolean);
         return {
             seed,
-            title: (src.title || makeTrackTitle(rng, genre, mood)) + ' (' + genre + ')',
-            genre,
-            mood,
-            instruments,
-            space: src.space || '',
+            title: (src.title || makeTrackTitle(rng, world.genre, world.mood)) + ' → ' + world.name,
+            worldId: world.id,
+            worldLabel: world.name + ' (score restyle)',
+            genre: world.genre,
+            mood: world.mood,
             instrumental: src.instrumental,
             vocaliseStyle: sheet.vocaliseStyle,
             vocalTag: sheet.vocalTag,
@@ -231,10 +222,10 @@ export function createDirector() {
         return {
             seed,
             title: sheet.title,
+            worldId: 'custom',
+            worldLabel: 'Custom Request',
             genre: opts.genre || 'custom',
             mood: opts.mood || '',
-            instruments: [],
-            space: '',
             instrumental,
             vocaliseStyle: sheet.vocaliseStyle,
             vocalTag: sheet.vocalTag,
@@ -261,14 +252,6 @@ export function createDirector() {
         return song;
     }
 
-    function topEntries(map, sign) {
-        return [...map.entries()]
-            .filter(([, v]) => (sign > 0 ? v >= 0.2 : v <= -0.2))
-            .sort((a, b) => (sign > 0 ? b[1] - a[1] : a[1] - b[1]))
-            .slice(0, 4)
-            .map(([k, v]) => ({ key: k, score: Math.round(v * 10) / 10 }));
-    }
-
     return {
         nextSeed,
         roll,
@@ -276,26 +259,5 @@ export function createDirector() {
         restyleScoreOf,
         customRequest,
         toStreamSong,
-        recordSkip(concept, playedSec) {
-            stats.skips++;
-            // Quick skips (<10s) carry stronger negative signal than mid-song skips.
-            const w = playedSec < 10 ? -0.35 : playedSec < 22 ? -0.18 : -0.06;
-            applyFeedback(concept, w);
-        },
-        recordFull(concept) { stats.fulls++; applyFeedback(concept, 0.25); },
-        recordSave(concept) { stats.saves++; applyFeedback(concept, 0.65); },
-        recordMoreLike(concept) { stats.likes++; applyFeedback(concept, 0.55); },
-        recordLessLike(concept) { stats.skips++; applyFeedback(concept, -0.55); },
-        resetTaste() {
-            for (const m of Object.values(taste)) m.clear();
-            stats.skips = stats.likes = stats.saves = stats.fulls = 0;
-        },
-        tasteSummary() {
-            return {
-                stats: Object.assign({}, stats),
-                liked: [...topEntries(taste.genre, 1), ...topEntries(taste.mood, 1)].slice(0, 5),
-                avoided: [...topEntries(taste.genre, -1), ...topEntries(taste.mood, -1)].slice(0, 5),
-            };
-        },
     };
 }

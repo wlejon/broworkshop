@@ -69,11 +69,11 @@ test('upgraded YuE2Stream: previewOdeSteps, setLiveEnergy, enqueueNext, skipTo, 
     const clamped = st.setLiveEnergy(-0.4);
     check(Math.abs(clamped - (-0.4)) < 1e-4, 'setLiveEnergy returned clamped value');
 
-    // Priority enqueueNext + per-song knobs
+    // Priority enqueueNext + per-song calibrated knobs (including newly calibrated groove, valence, electronic)
     st.enqueueNext({
         style: 'indie folk, acoustic guitar, instrumental, 95 bpm',
         lyrics, cot: 'off', seed: 103, odeSteps: 10, tag: 'priority',
-        knobs: { texture: 0.5 },
+        knobs: { texture: 0.5, groove: 0.6, valence: -0.5, electronic: -0.8 },
     });
 
     // Wait for song #2 (priority) or #1 to be ready and jump via skipTo
@@ -131,6 +131,7 @@ test('upgraded YuE2Endless: keepSeconds, wordless vocalise target, getRecentAudi
         target: {
             style: 'ambient, warm pads, ethereal female vocal, 80 bpm',
             vocalise: endlessVocaliseSheet('ethereal', 7),
+            knobs: { groove: -0.6, valence: 0.3, electronic: 0.7 },
             tag: 'ethereal-flow',
         },
         onAudio: (c) => { pushed = c.sample0 + c.frames; },

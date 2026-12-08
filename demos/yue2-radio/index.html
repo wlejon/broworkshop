@@ -3,367 +3,511 @@
 <head>
 <meta charset="utf-8">
 <title>YuE2 Radio</title>
-<link rel="stylesheet" href="/lib/kit/kit.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app ws-songs">
-  <header class="k-header radio-header">
-    <h1>YuE2 Radio</h1>
-    <nav class="ws-nav" id="ws-nav">
-      <button data-ws="songs" class="active">Song Radio</button>
-      <button data-ws="flow">Endless Flow</button>
-      <button data-ws="library">Library &amp; Stems <span class="mini-badge" id="lib-count">0</span></button>
-    </nav>
-    <div class="k-spacer"></div>
-    <div class="vol-ctl" title="Master volume & mute">
-      <button id="btn-mute" class="small" title="Mute / Unmute">🔊</button>
-      <input id="master-vol" type="range" min="0" max="1" step="0.02" value="0.9">
+<body class="studio-app ws-songs">
+
+  <!-- ═══════════════ SLIM STUDIO HEADER ═══════════════ -->
+  <header class="studio-header">
+    <div class="brand">
+      <span class="brand-dot" id="brand-dot"></span>
+      <span class="brand-name">YuE2 RADIO</span>
     </div>
-    <button id="btn-models-toggle" class="small" title="Show / hide model paths">Models</button>
-    <span id="device" class="k-badge"></span>
+
+    <nav class="studio-nav" id="ws-nav">
+      <button data-ws="songs" class="active">Radio</button>
+      <button data-ws="flow">Endless Flow</button>
+      <button data-ws="library">Ableton Crate <span class="nav-count" id="lib-count">0</span></button>
+    </nav>
+
+    <div class="header-right">
+      <span class="status-toast" id="status-toast"></span>
+      <div class="vol-group" title="Master volume & mute">
+        <button id="btn-mute" class="icon-btn" title="Mute / Unmute">VOL</button>
+        <input id="master-vol" type="range" min="0" max="1" step="0.02" value="0.9">
+      </div>
+      <button id="btn-engine-toggle" class="engine-pill" title="Engine, models, folders & stream settings">
+        <span class="pill-dot" id="engine-dot"></span>
+        <span id="engine-label">Engine</span>
+      </button>
+    </div>
   </header>
 
-  <div class="k-toolbar model-drawer" id="model-drawer">
-    <div id="modelbar" class="modelbar-row"></div>
-    <div class="sep-row">
-      <label class="k-field">HTDemucs <input id="sep-dir" type="text" style="width:260px" placeholder="brosoundml/weights/htdemucs_ft"></label>
-      <button id="btn-sep-pick" class="small">…</button>
-      <button id="btn-sep-load" class="small">Load Stems Model</button>
-      <span id="sep-badge" class="k-badge">not loaded</span>
+  <!-- ═══════════════ ENGINE & MODELS POPOVER (CLOSED BY DEFAULT) ═══════════════ -->
+  <section class="engine-popover" id="engine-popover" hidden>
+    <div class="pop-grid">
+      <div class="pop-card">
+        <div class="pop-title">Models</div>
+        <div class="pop-row">
+          <label class="pop-lbl">YuE2-3B</label>
+          <input id="model-dir" type="text" placeholder="YuE2-3B folder">
+          <button id="btn-model-pick" class="btn sm">…</button>
+        </div>
+        <div class="pop-row">
+          <label class="pop-lbl">YuE2-Vae</label>
+          <input id="vae-dir" type="text" placeholder="brosoundml/weights/yue2-vae">
+          <button id="btn-vae-pick" class="btn sm">…</button>
+        </div>
+        <div class="pop-row">
+          <label class="pop-lbl">Precision</label>
+          <select id="ar-weights">
+            <option value="int8" selected>AR int8 (fast)</option>
+            <option value="bf16">AR bf16 (ref)</option>
+            <option value="fp8">AR fp8</option>
+          </select>
+          <button id="btn-load-core" class="btn sm accent">Load YuE2 + VAE</button>
+          <span id="core-status" class="chip">idle</span>
+        </div>
+        <div class="pop-row">
+          <label class="pop-lbl">HTDemucs</label>
+          <input id="sep-dir" type="text" placeholder="brosoundml/weights/htdemucs_ft">
+          <button id="btn-sep-pick" class="btn sm">…</button>
+          <button id="btn-sep-load" class="btn sm">Load Stems</button>
+          <span id="sep-badge" class="chip">not loaded</span>
+        </div>
+      </div>
+
+      <div class="pop-card">
+        <div class="pop-title">Radio &amp; Export Settings</div>
+        <div class="pop-row">
+          <label class="pop-lbl">Save folder</label>
+          <span id="save-dir-label" class="mono muted-text path-clip"></span>
+          <button id="btn-save-dir" class="btn sm">Change…</button>
+        </div>
+        <div class="pop-row wrap">
+          <label class="mini-ctl">Previews <input id="opt-ahead" type="number" min="1" max="8" value="3"></label>
+          <label class="mini-ctl">Preview s <input id="opt-preview" type="number" min="0" max="120" step="10" value="30"></label>
+          <label class="mini-ctl">Preview ODE <input id="opt-prev-ode" type="number" min="8" max="48" step="2" value="16"></label>
+          <label class="mini-ctl">Full ODE <input id="opt-full-ode" type="number" min="8" max="64" step="4" value="32"></label>
+          <label class="check-ctl"><input id="opt-autostems" type="checkbox"> Auto-stems on save</label>
+        </div>
+        <details class="pop-log-box">
+          <summary>Session log</summary>
+          <div id="log" class="pop-log"></div>
+        </details>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <div class="k-body">
-    <aside class="k-side radio-side" id="radio-side">
-      <div class="side-section">
-        <div class="sec-head">
-          <h2>Stations</h2>
-          <button id="btn-station-delete" class="k-link danger-link" hidden>delete</button>
-        </div>
-        <div id="station-list" class="station-grid"></div>
-        <div class="k-row station-save-row">
-          <input id="station-save-name" type="text" placeholder="Save current setup as station…">
-          <button id="btn-station-save" class="small">Save</button>
-        </div>
-      </div>
+  <!-- ═══════════════ STUDIO BODY ═══════════════ -->
+  <div class="studio-body">
 
-      <div class="side-section">
-        <div class="sec-head">
-          <h2>Vibe &amp; Direction</h2>
-          <button id="btn-retune-now" class="small primary" title="Flush built-ahead queue so new vibe & knobs play immediately">Retune Now</button>
-        </div>
-        <textarea id="vibe-prompt" rows="2" spellcheck="false"
-          placeholder="Free-text vibe, era, production feel (e.g. warm 70s analog tape, intimate studio)…"></textarea>
+    <!-- ═══════════════ MAIN STAGE (LEFT / CENTER) ═══════════════ -->
+    <main class="studio-stage">
 
-        <div class="sub-head">Vocal texture</div>
-        <div class="k-seg" id="vocal-mode">
-          <button data-v="instrumental">Instrumental</button>
-          <button data-v="mix" class="on">Mix</button>
-          <button data-v="wordless">Wordless</button>
-        </div>
-        <div class="k-row compact-row">
-          <label class="k-field">wordless style <select id="vocalise-style"></select></label>
-        </div>
-        <div class="k-row compact-row">
-          <label class="k-field"><input id="bpm-on" type="checkbox"> bpm</label>
-          <input id="bpm-lo" type="number" min="50" max="200" value="85" style="width:54px">
-          <span class="dim">–</span>
-          <input id="bpm-hi" type="number" min="50" max="200" value="120" style="width:54px">
-          <label class="k-field" style="margin-left:auto" title="Score planning mode">score
-            <select id="cot-mode">
-              <option value="full" selected>full</option>
-              <option value="melody">melody</option>
-              <option value="off">fast (off)</option>
-            </select>
-          </label>
-        </div>
-
-        <details open class="chip-box">
-          <summary>Genres <span class="dim">click include · right-click exclude</span></summary>
-          <div id="chips-genres" class="chip-wrap"></div>
-        </details>
-        <details class="chip-box">
-          <summary>Moods</summary>
-          <div id="chips-moods" class="chip-wrap"></div>
-        </details>
-        <details class="chip-box">
-          <summary>Instruments <span class="dim">additive</span></summary>
-          <div id="chips-instruments" class="chip-wrap"></div>
-        </details>
-        <details class="chip-box">
-          <summary>Space &amp; Production</summary>
-          <div id="chips-spaces" class="chip-wrap"></div>
-        </details>
-      </div>
-
-      <div class="side-section">
-        <div class="sec-head">
-          <h2>Sound</h2>
-          <span class="dim">right-click resets</span>
-        </div>
-        <div id="sound-knobs" class="k-col"></div>
-      </div>
-
-      <div class="side-section">
-        <div class="sec-head">
-          <h2>Session Taste</h2>
-          <button id="btn-taste-reset" class="k-link">reset</button>
-        </div>
-        <div id="taste-summary" class="taste-box"></div>
-      </div>
-    </aside>
-
-    <main class="k-main pad radio-main-area">
-      <!-- ═══════════════ WORKSPACE 1: SONG RADIO ═══════════════ -->
+      <!-- ─── WORKSPACE 1: RADIO ─── -->
       <section class="ws-pane" data-ws-pane="songs">
-        <div class="k-panel hero-card">
-          <div class="hero-head">
-            <span class="k-cap">On Air</span>
-            <span class="k-badge" id="sr-state">off</span>
-            <span class="dim" id="sr-station-badge"></span>
-            <span class="vis-ctl" id="sr-vis-ctl"></span>
-          </div>
-          <div class="hero-title" id="sr-title">Ready to tune in</div>
-          <div class="hero-tags" id="sr-tags">Select a station or vibe on the left and press Start Radio</div>
-          <canvas class="vis-canvas" id="sr-vis"></canvas>
-          <div class="prog-track" id="sr-prog" title="played · generated · song length">
-            <div class="prog-gen" id="sr-prog-gen"></div>
-            <div class="prog-play" id="sr-prog-play"></div>
-          </div>
-          <div class="prog-times">
-            <span id="sr-time">0:00</span>
-            <span class="dim" id="sr-note"></span>
-            <span id="sr-len">—</span>
-          </div>
-          <div class="transport-bar">
-            <button id="sr-start" class="primary big-btn">▶ Start Radio</button>
-            <button id="sr-stop" class="danger big-btn" hidden>■ Stop</button>
-            <button id="sr-pause" class="big-btn" disabled title="Pause / resume without losing prebuilt previews (Space)">⏸ Pause</button>
-            <button id="sr-prev" class="big-btn" disabled title="Replay the previous song from memory">⏮ Prev</button>
-            <button id="sr-skip" class="big-btn" disabled title="Instant skip to next preview (N)">⏭ Skip</button>
-            <span class="bar-sep"></span>
-            <button id="sr-keep" class="big-btn" hidden title="Continue preview into the full song">Keep Full</button>
-            <button id="sr-save" class="primary big-btn" disabled title="Save full 24-bit WAV + take (S)">♥ Save</button>
-            <button id="sr-save-stems" class="big-btn" disabled title="Save & separate 4 high-quality Ableton stems">♥ Save + Stems</button>
-            <div class="k-spacer"></div>
-            <label class="k-field"><input id="sr-autokeep" type="checkbox" checked> auto-keep</label>
-          </div>
-          <div class="curation-bar">
-            <button id="sr-more" class="small" disabled title="Reinforce this vibe & queue a sibling variation next (M)">✦ More like this</button>
-            <div class="restyle-group">
-              <select id="sr-restyle-genre" title="Target genre for score-locked restyle">
-                <option value="">random genre</option>
-              </select>
-              <button id="sr-restyle" class="small" disabled title="Keep this track's ABC melody/chords & render in a new genre">↻ Restyle Score</button>
+        <div class="hero-deck">
+          <div class="hero-top">
+            <div class="onair-cluster">
+              <span class="state-chip" id="sr-state">OFF AIR</span>
+              <span class="station-pill-label" id="sr-station-badge"></span>
             </div>
-            <button id="sr-less" class="small" disabled title="Skip and cool down this vibe for the session">👎 Less like this</button>
-            <div class="k-spacer"></div>
-            <span class="dim save-dir-inline">saves → <span id="save-dir-label"></span> <button id="btn-save-dir" class="k-link">change</button></span>
+            <div class="vis-ctl" id="sr-vis-ctl"></div>
+          </div>
+
+          <div class="track-header">
+            <h1 class="track-title" id="sr-title">Ready to tune in</h1>
+            <div class="track-sub" id="sr-tags">Sculpt your sound on the right deck, or press Tune In to explore</div>
+          </div>
+
+          <div class="vis-stage">
+            <canvas class="vis-canvas" id="sr-vis"></canvas>
+          </div>
+
+          <div class="scrubber">
+            <div class="prog-track" id="sr-prog" title="Played · Buffered · Song length">
+              <div class="prog-gen" id="sr-prog-gen"></div>
+              <div class="prog-play" id="sr-prog-play"></div>
+            </div>
+            <div class="prog-times">
+              <span class="mono" id="sr-time">0:00</span>
+              <span class="muted-text" id="sr-note"></span>
+              <span class="mono" id="sr-len">—</span>
+            </div>
+          </div>
+
+          <div class="transport-row">
+            <div class="transport-left">
+              <button id="sr-start" class="btn lg accent">▶ Tune In</button>
+              <button id="sr-stop" class="btn lg danger" hidden>■ Stop</button>
+              <button id="sr-pause" class="btn lg" disabled title="Pause / resume without losing prebuilt previews (Space)">⏸ Pause</button>
+              <button id="sr-prev" class="btn lg" disabled title="Replay previous track from memory">⏮ Prev</button>
+              <button id="sr-skip" class="btn lg" disabled title="Instant skip to next preview (N)">⏭ Skip</button>
+            </div>
+            <div class="transport-right">
+              <button id="sr-keep" class="btn lg mint" hidden title="Continue preview into full song">Keep Full</button>
+              <button id="sr-save" class="btn lg accent-soft" disabled title="Save 24-bit WAV + take (S)">♥ Save</button>
+              <button id="sr-save-stems" class="btn lg" disabled title="Save & export 4-stem Ableton pack">♥ Save + Stems</button>
+            </div>
+          </div>
+
+          <div class="action-strip">
+            <button id="sr-more" class="btn sm" disabled title="Queue a fresh sibling variation next (M)">✦ More Like This</button>
+            <div class="restyle-ctl">
+              <select id="sr-restyle-world" title="Target Sonic World for score-locked restyle">
+                <option value="">Any World</option>
+              </select>
+              <button id="sr-restyle" class="btn sm" disabled title="Keep this song's ABC chords & tempo, render in a new World">↻ Restyle Score</button>
+            </div>
+            <div class="spacer"></div>
+            <label class="check-ctl"><input id="sr-autokeep" type="checkbox" checked> Auto-keep full song</label>
           </div>
         </div>
 
-        <div class="two-col">
-          <div class="k-panel">
-            <div class="sec-head">
-              <h2>Up Next <span class="dim" id="sr-queue-meta">0 ready</span></h2>
-              <button id="sr-req-toggle" class="small">+ Request</button>
+        <div class="stage-lower">
+          <div class="deck-card">
+            <div class="card-head">
+              <h2><span>Up Next</span> <span class="muted-text mono" id="sr-queue-meta">0 ready</span></h2>
+              <button id="sr-req-toggle" class="btn xs">+ Custom Request</button>
             </div>
             <div id="sr-req-box" class="req-box" hidden>
-              <input id="sr-req-style" type="text" placeholder="Custom style prompt (e.g. bossa nova, nylon guitar, Rhodes, 118 bpm)">
-              <div class="k-row">
-                <input id="sr-req-title" type="text" placeholder="Title (optional)" style="flex:1">
+              <input id="sr-req-style" type="text" placeholder="Describe any track directly (e.g. bossa nova, nylon guitar, Rhodes, 114 bpm)">
+              <div class="req-row">
+                <input id="sr-req-title" type="text" placeholder="Title (optional)">
                 <select id="sr-req-vocal">
-                  <option value="instrumental">instrumental</option>
-                  <option value="wordless" selected>wordless</option>
+                  <option value="instrumental">Instrumental</option>
+                  <option value="wordless" selected>Wordless</option>
                 </select>
-                <button id="sr-req-send" class="small primary">Queue Next</button>
+                <button id="sr-req-send" class="btn sm accent">Queue Next</button>
               </div>
-              <details>
-                <summary class="dim">Optional custom lyrics / vocalise</summary>
-                <textarea id="sr-req-lyrics" rows="4" placeholder="[Intro]&#10;&#10;[Chorus]&#10;Ooh ah, ooh ah&#10;&#10;[Outro]"></textarea>
+              <details class="sub-details">
+                <summary>Optional custom lyrics / vocalise sheet</summary>
+                <textarea id="sr-req-lyrics" rows="3" placeholder="[Intro]&#10;&#10;[Chorus]&#10;Ooh ah, ooh ah&#10;&#10;[Outro]"></textarea>
               </details>
             </div>
             <div id="sr-queue" class="queue-list">
-              <div class="dim empty-msg">Start radio to build previews ahead</div>
+              <div class="empty-hint">Press Tune In to prebuild previews ahead</div>
             </div>
           </div>
 
-          <div class="k-panel">
-            <div class="sec-head">
+          <div class="deck-card">
+            <div class="card-head">
               <h2>Recently Played</h2>
-              <details class="inline-settings">
-                <summary class="k-link">stream settings</summary>
-                <div class="settings-pop">
-                  <label class="k-field">previews ahead <input id="opt-ahead" type="number" min="1" max="8" value="3" style="width:48px"></label>
-                  <label class="k-field">preview s <input id="opt-preview" type="number" min="0" max="120" step="10" value="30" style="width:54px"></label>
-                  <label class="k-field">preview ODE <input id="opt-prev-ode" type="number" min="8" max="48" step="2" value="16" style="width:48px"></label>
-                  <label class="k-field">full ODE <input id="opt-full-ode" type="number" min="8" max="64" step="4" value="32" style="width:48px"></label>
-                  <label class="k-field"><input id="opt-autostems" type="checkbox"> auto-stems on save</label>
-                </div>
-              </details>
+              <span class="muted-text xs-label">Replay or save from RAM</span>
             </div>
             <div id="sr-played" class="played-list">
-              <div class="dim empty-msg">Nothing played yet</div>
+              <div class="empty-hint">No tracks played yet</div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ═══════════════ WORKSPACE 2: ENDLESS FLOW ═══════════════ -->
+      <!-- ─── WORKSPACE 2: ENDLESS FLOW ─── -->
       <section class="ws-pane" data-ws-pane="flow" hidden>
-        <div class="k-panel hero-card">
-          <div class="hero-head">
-            <span class="k-cap">Endless Flow</span>
-            <span class="k-badge" id="fl-state">off</span>
-            <span class="k-badge ok" id="fl-eta" hidden></span>
-            <span class="vis-ctl" id="fl-vis-ctl"></span>
+        <div class="hero-deck">
+          <div class="hero-top">
+            <div class="onair-cluster">
+              <span class="state-chip" id="fl-state">OFF</span>
+              <span class="chip mint" id="fl-eta" hidden></span>
+            </div>
+            <div class="vis-ctl" id="fl-vis-ctl"></div>
           </div>
-          <div class="hero-title" id="fl-title">Continuous Seamless Stream</div>
-          <div class="hero-tags" id="fl-style">Live-steered 10s chunks · instant energy · parallel branching · 3-min rolling clip capture</div>
-          <canvas class="vis-canvas" id="fl-vis"></canvas>
+
+          <div class="track-header">
+            <h1 class="track-title" id="fl-title">Endless Flow</h1>
+            <div class="track-sub" id="fl-style">Seamless 10s chunks · live pad &amp; energy steering · parallel branches · rolling clip capture</div>
+          </div>
+
+          <div class="vis-stage">
+            <canvas class="vis-canvas" id="fl-vis"></canvas>
+          </div>
+
           <div class="prog-times">
-            <span id="fl-time">0:00</span>
-            <span class="dim" id="fl-note"></span>
-            <span id="fl-ahead"></span>
+            <span class="mono" id="fl-time">0:00</span>
+            <span class="muted-text" id="fl-note"></span>
+            <span class="mono muted-text" id="fl-ahead"></span>
           </div>
-          <div class="transport-bar">
-            <button id="fl-start" class="primary big-btn">▶ Start Endless Flow</button>
-            <button id="fl-stop" class="danger big-btn" hidden>■ Stop Flow</button>
-            <button id="fl-pause" class="big-btn" disabled>⏸ Pause</button>
-            <span class="bar-sep"></span>
-            <span class="dim">Clip &amp; Save:</span>
-            <button id="fl-clip-30" class="small" disabled>Last 30s</button>
-            <button id="fl-clip-60" class="small primary" disabled>Last 60s</button>
-            <button id="fl-clip-120" class="small" disabled>Last 2m</button>
-            <div class="k-spacer"></div>
-            <label class="k-field">texture
-              <select id="fl-vocalise">
-                <option value="instrumental" selected>pure instrumental</option>
-                <option value="ethereal">wordless · ethereal</option>
-                <option value="humming">wordless · humming</option>
-                <option value="choir">wordless · choir</option>
+
+          <div class="transport-row">
+            <div class="transport-left">
+              <button id="fl-start" class="btn lg accent">▶ Start Flow</button>
+              <button id="fl-stop" class="btn lg danger" hidden>■ Stop</button>
+              <button id="fl-pause" class="btn lg" disabled>⏸ Pause</button>
+            </div>
+            <div class="transport-right">
+              <span class="muted-text xs-label">Clip &amp; Save:</span>
+              <button id="fl-clip-30" class="btn sm" disabled>30s</button>
+              <button id="fl-clip-60" class="btn sm accent-soft" disabled>60s</button>
+              <button id="fl-clip-120" class="btn sm" disabled>2m</button>
+              <select id="fl-vocalise" title="Endless Flow vocal texture">
+                <option value="instrumental" selected>Pure Instrumental</option>
+                <option value="ethereal">Wordless · Ethereal</option>
+                <option value="humming">Wordless · Humming</option>
+                <option value="choir">Wordless · Choir</option>
               </select>
-            </label>
+            </div>
           </div>
-          <div class="steer-bar">
-            <input id="fl-steer-input" type="text" placeholder="Steer live toward a new vibe (takes effect in 6–16 s)…">
-            <button id="fl-steer-go" class="primary" disabled>Steer Now</button>
+
+          <div class="steer-row">
+            <input id="fl-steer-input" type="text" placeholder="Live steer to any new sound or direction (arrives in 6–16s)…">
+            <button id="fl-steer-go" class="btn sm accent" disabled>Steer Live</button>
           </div>
         </div>
 
-        <div class="two-col">
-          <div class="k-panel">
-            <h2>Live Branches <span class="dim">pre-build alternative turns &amp; commit smoothly</span></h2>
-            <div class="branch-presets" id="fl-branch-presets"></div>
-            <div class="k-row" style="margin-top:6px">
-              <input id="fl-branch-custom" type="text" placeholder="Custom branch style…" style="flex:1">
-              <button id="fl-branch-add" class="small" disabled>+ Branch</button>
+        <div class="stage-lower">
+          <div class="deck-card">
+            <div class="card-head">
+              <h2>Parallel Branches</h2>
+              <span class="muted-text xs-label">Fork &amp; audition live continuations</span>
             </div>
-            <div id="fl-branches" class="branch-list">
-              <div class="dim empty-msg">No active branches — click a direction above while Flow is live</div>
+            <div id="fl-branch-presets" class="branch-pills"></div>
+            <div class="steer-row compact">
+              <input id="fl-branch-custom" type="text" placeholder="Custom branch direction…">
+              <button id="fl-branch-add" class="btn sm" disabled>+ Fork</button>
+            </div>
+            <div id="fl-branches" class="queue-list">
+              <div class="empty-hint">Start Flow, then fork a parallel branch to audition transitions</div>
             </div>
           </div>
 
-          <div class="k-panel">
-            <h2>Score Lock &amp; Journey</h2>
-            <div class="dim" style="margin-bottom:6px">Lock an ABC score to keep exact tempo &amp; beat-matched measured bridges across style shifts.</div>
-            <textarea id="fl-score" rows="5" spellcheck="false" placeholder="Optional ABC score (e.g. copied from a saved track's score.abc)…"></textarea>
-            <div class="k-row" style="margin-top:6px">
-              <button id="fl-score-apply" class="small">Lock Score</button>
-              <button id="fl-score-clear" class="small">Clear Lock</button>
-              <span class="dim" id="fl-score-state">unlocked (free tempo)</span>
+          <div class="deck-card">
+            <div class="card-head">
+              <h2>Score Lock &amp; Journey</h2>
+              <span class="muted-text xs-label" id="fl-score-state">free tempo</span>
+            </div>
+            <textarea id="fl-score" rows="4" spellcheck="false" placeholder="Optional ABC score (locks tempo &amp; harmony for beat-matched bridges)…"></textarea>
+            <div class="card-actions">
+              <button id="fl-score-apply" class="btn sm">Lock Score</button>
+              <button id="fl-score-clear" class="btn sm ghost">Clear</button>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ═══════════════ WORKSPACE 3: LIBRARY & ABLETON STEMS ═══════════════ -->
+      <!-- ─── WORKSPACE 3: ABLETON CRATE ─── -->
       <section class="ws-pane" data-ws-pane="library" hidden>
-        <div class="lib-layout">
-          <div class="k-panel lib-list-panel">
-            <div class="sec-head">
-              <h2>Saved Library</h2>
-              <button id="lib-refresh" class="k-link">refresh</button>
+        <div class="crate-layout">
+          <div class="deck-card crate-list-card">
+            <div class="card-head">
+              <h2>Saved Crate</h2>
+              <button id="lib-refresh" class="btn xs">Refresh</button>
             </div>
-            <div id="lib-list" class="lib-list"></div>
+            <div id="lib-list" class="crate-list"></div>
           </div>
 
-          <div class="lib-detail-col">
-            <div class="k-panel" id="lib-empty">
-              <div class="dim empty-msg">Select a saved track to play, split into studio Ableton stems, or polish with splice/inpaint.</div>
+          <div class="crate-detail-area">
+            <div id="lib-empty" class="deck-card crate-empty">
+              <h3>Ableton Crate &amp; Stem Studio</h3>
+              <p class="muted-text">Select a saved track to inspect its beat grid, separate studio-grade 4-stem Ableton packs (2/4-shift HTDemucs, 24/32-bit WAV), audition sample-locked stems, or polish bars with splice &amp; inpaint.</p>
             </div>
 
-            <div id="lib-detail" hidden>
-              <div class="k-panel">
-                <div class="sec-head">
+            <div id="lib-detail" class="crate-detail" hidden>
+              <div class="deck-card">
+                <div class="card-head">
                   <div>
-                    <h2 id="lib-title" style="font-size:18px;margin:0">Track</h2>
-                    <div class="dim" id="lib-meta"></div>
+                    <h2 id="lib-title" class="crate-track-title">Track</h2>
+                    <div id="lib-meta" class="muted-text xs-label"></div>
                   </div>
-                  <div id="lib-job" class="job-chip" hidden>
-                    <span id="lib-job-text">Working…</span>
-                    <div class="job-bar"><div id="lib-job-fill"></div></div>
-                    <button id="lib-job-cancel" class="small danger">Cancel</button>
+                  <div class="btn-group">
+                    <button id="lib-seed-radio" class="btn sm">Seed Radio</button>
+                    <button id="lib-restyle-radio" class="btn sm">↻ Restyle Score</button>
                   </div>
                 </div>
-                <canvas id="lib-wave" class="lib-wave"></canvas>
-                <div class="k-row" style="margin-top:8px">
-                  <button id="lib-play" class="primary">▶ Play</button>
-                  <button id="lib-stop" class="small">■</button>
-                  <span id="lib-time" class="mono">0:00 / 0:00</span>
-                  <label class="k-field"><input id="lib-loop" type="checkbox"> loop selection</label>
-                  <div class="k-spacer"></div>
-                  <button id="lib-seed-radio" class="small" title="Tune Radio station to this track's vibe">✦ Seed Radio</button>
-                  <button id="lib-restyle-radio" class="small" title="Restyle this track's score in Radio">↻ Restyle</button>
+                <canvas id="lib-wave" class="wave-canvas"></canvas>
+                <div class="crate-transport">
+                  <button id="lib-play" class="btn sm accent">▶ Play</button>
+                  <button id="lib-stop" class="btn sm">■ Stop</button>
+                  <label class="check-ctl"><input id="lib-loop" type="checkbox"> Loop selection</label>
+                  <span id="lib-time" class="mono muted-text">0:00 / 0:00</span>
+                  <div class="spacer"></div>
+                  <span id="lib-sel" class="muted-text xs-label"></span>
                 </div>
-                <div class="dim" id="lib-sel" style="margin-top:4px;font-size:11px"></div>
+                <div id="lib-job" class="job-bar" hidden>
+                  <span id="lib-job-text">Working…</span>
+                  <div class="job-track"><div id="lib-job-fill" class="job-fill"></div></div>
+                  <button id="lib-job-cancel" class="btn xs danger">Cancel</button>
+                </div>
               </div>
 
-              <div class="k-panel">
-                <div class="sec-head">
-                  <h2>Ableton Stem Studio <span class="k-badge" id="lib-stems-status">mix only</span></h2>
-                  <div class="k-row">
+              <div class="deck-card">
+                <div class="card-head">
+                  <h2>Ableton Stem Studio <span id="lib-stems-status" class="chip">mix only</span></h2>
+                  <div class="btn-group">
                     <select id="lib-stem-quality" title="HTDemucs shift-equivariant quality">
-                      <option value="fast">Fast (0 shifts · 25%)</option>
-                      <option value="high" selected>High / Ableton (2 shifts · 50%)</option>
-                      <option value="studio">Studio Max (4 shifts · 50%)</option>
+                      <option value="fast">Fast (1 pass · 25% overlap)</option>
+                      <option value="high" selected>High (2 shifts · 50% overlap)</option>
+                      <option value="studio">Studio (4 shifts · 50% overlap)</option>
                     </select>
-                    <select id="lib-stem-bits" title="WAV bit depth for Ableton">
+                    <select id="lib-stem-bits" title="WAV bit depth">
                       <option value="24" selected>24-bit PCM</option>
                       <option value="32">32-bit Float</option>
                       <option value="16">16-bit PCM</option>
                     </select>
-                    <button id="lib-separate" class="primary">Separate &amp; Export Ableton Stems</button>
+                    <button id="lib-separate" class="btn sm accent">Export Ableton Stems</button>
                   </div>
                 </div>
                 <div id="lib-stems-mixer" class="stem-mixer"></div>
               </div>
 
-              <details class="k-panel" id="lib-polish-box">
-                <summary class="polish-sum">Quick Polish (Splice / Inpaint a selected bar)</summary>
-                <div class="k-row" style="margin-top:8px">
-                  <button id="lib-polish-regen" class="small primary">Regenerate Selection (3 candidates)</button>
-                  <button id="lib-polish-cut" class="small">Cut Selection</button>
-                  <button id="lib-polish-clear" class="small">Clear Selection</button>
-                  <div class="k-spacer"></div>
-                  <button id="lib-polish-save" class="small primary" disabled>Save Edited Version</button>
+              <div id="lib-polish-box" class="deck-card" hidden>
+                <div class="card-head">
+                  <h2>Quick Polish <span class="muted-text xs-label">select bars on waveform</span></h2>
+                  <div class="btn-group">
+                    <button id="lib-polish-regen" class="btn sm accent">Regenerate Span</button>
+                    <button id="lib-polish-cut" class="btn sm">Cut Span</button>
+                    <button id="lib-polish-clear" class="btn sm ghost">Clear</button>
+                    <button id="lib-polish-save" class="btn sm mint" disabled>Save Edit</button>
+                  </div>
                 </div>
-                <div id="lib-polish-cands" class="k-row" style="margin-top:6px;flex-wrap:wrap"></div>
-                <div id="lib-polish-versions" class="k-row" style="margin-top:6px;flex-wrap:wrap"></div>
-              </details>
+                <div id="lib-polish-versions" class="btn-group wrap"></div>
+                <div id="lib-polish-cands" class="btn-group wrap"></div>
+              </div>
             </div>
           </div>
         </div>
       </section>
-
-      <div class="k-log radio-log" id="log"></div>
     </main>
+
+    <!-- ═══════════════ SOUND SCULPTOR CONTROL DECK (RIGHT) ═══════════════ -->
+    <aside class="sculptor-deck" id="sculptor-deck">
+      <div class="deck-top">
+        <div class="preset-bar">
+          <select id="preset-select" title="Studio mix presets"></select>
+          <button id="btn-preset-save" class="btn xs" title="Save current mix as preset">Save</button>
+          <button id="btn-preset-delete" class="btn xs danger-ghost" hidden title="Delete custom preset">Del</button>
+        </div>
+        <div id="preset-save-row" class="preset-save-row" hidden>
+          <input id="preset-save-name" type="text" placeholder="Preset name…">
+          <button id="btn-preset-confirm" class="btn xs accent">Store</button>
+        </div>
+      </div>
+
+      <!-- DUAL CALIBRATED RESIDUAL XY PADS -->
+      <div class="deck-block">
+        <div class="block-head">
+          <span class="block-title">Residual Control Surface</span>
+          <div class="btn-group">
+            <button id="btn-fine-toggle" class="btn xs ghost" title="Show all 9 individual calibrated residual axes">Fine (9)</button>
+            <button id="btn-pads-reset" class="btn xs ghost" title="Recenter pads & faders to neutral">Center</button>
+          </div>
+        </div>
+
+        <div class="xy-grid">
+          <div class="xy-unit">
+            <canvas id="pad-tone" class="xy-canvas" title="Drag: Warm↔Crisp (timbre+texture) · Sparse↔Full (density+arrangement). Right-click resets."></canvas>
+            <div class="xy-caption">Tone &amp; Form</div>
+          </div>
+
+          <div class="xy-unit">
+            <canvas id="pad-motion" class="xy-canvas" title="Drag: Acoustic↔Synth (electronic) · Drift↔Groove (groove+percussion). Right-click resets."></canvas>
+            <div class="xy-caption">Source &amp; Motion</div>
+          </div>
+        </div>
+
+        <!-- 3 PRECISION STUDIO FADERS -->
+        <div class="fader-stack">
+          <div class="fader-row" title="Calibrated AR L24 valence: dark melancholic minor ↔ uplifting major (right-click resets)">
+            <span class="fader-lbl">Mood</span>
+            <input id="fader-valence" type="range" min="-1.5" max="1" step="0.05" value="0">
+            <span class="fader-val mono" id="val-valence">neutral</span>
+          </div>
+          <div class="fader-row" title="Room acoustics on [Tags]: dry close studio ↔ lush cathedral hall (right-click resets)">
+            <span class="fader-lbl">Space</span>
+            <input id="fader-space" type="range" min="-1" max="1" step="0.05" value="0">
+            <span class="fader-val mono" id="val-space">balanced</span>
+          </div>
+          <div class="fader-row live-row" title="VAE latent offset: applies LIVE on the playing song in ~1 second (right-click resets)">
+            <span class="fader-lbl">Energy <em class="live-tag">LIVE</em></span>
+            <input id="fader-energy" type="range" min="-2" max="1" step="0.05" value="0">
+            <span class="fader-val mono" id="val-energy">+0.00</span>
+          </div>
+        </div>
+
+        <!-- EXPANDABLE 9 CALIBRATED AXES -->
+        <div id="fine-axes-box" class="fine-axes-box" hidden>
+          <div id="fine-axes-list" class="fine-axes-list"></div>
+        </div>
+      </div>
+
+      <!-- VOICE AS INSTRUMENT & TEMPO (SYMBOLIC SEAM) -->
+      <div class="deck-block">
+        <div class="block-head">
+          <span class="block-title">Voice &amp; Tempo</span>
+          <button id="btn-retune-now" class="btn xs accent" title="Flush built-ahead queue so new mix plays on next track">Retune Now</button>
+        </div>
+
+        <div class="seg-bar" id="vocal-mode">
+          <button data-v="instrumental">Instrumental</button>
+          <button data-v="mix" class="on">Mix</button>
+          <button data-v="wordless">Wordless</button>
+        </div>
+
+        <div class="symbolic-row">
+          <select id="vocalise-style" title="Wordless vocalise texture"></select>
+          <select id="cot-mode" title="ABC score planning">
+            <option value="full" selected>Score: Full</option>
+            <option value="melody">Score: Melody</option>
+            <option value="off">Score: Off (fast)</option>
+          </select>
+        </div>
+
+        <div class="bpm-row">
+          <label class="check-ctl"><input id="bpm-on" type="checkbox"> Lock BPM</label>
+          <input id="bpm-lo" type="number" min="50" max="200" value="84" disabled>
+          <span class="muted-text">–</span>
+          <input id="bpm-hi" type="number" min="50" max="200" value="118" disabled>
+          <span class="muted-text xs-label">ABC Q:</span>
+        </div>
+      </div>
+
+      <!-- SONIC WORLDS & A/B BLENDER -->
+      <div class="deck-block worlds-block">
+        <div class="block-head">
+          <span class="block-title">Sonic Worlds</span>
+          <span class="muted-text xs-label">Click A · Right-click B</span>
+        </div>
+
+        <div id="world-grid" class="world-grid"></div>
+
+        <div class="blend-controls">
+          <div class="blend-row">
+            <span class="xs-label muted-text">Blend B</span>
+            <select id="world-b-select"></select>
+          </div>
+          <div class="blend-row" id="blend-slider-row" hidden>
+            <input id="world-blend" type="range" min="10" max="50" step="5" value="35">
+            <span class="mono xs-label" id="world-blend-val">65% A · 35% B</span>
+          </div>
+        </div>
+
+        <div id="exclusion-pills" class="ex-pills"></div>
+      </div>
+
+      <!-- OPTIONAL NATURAL LANGUAGE PROMPT -->
+      <div class="deck-block nl-block">
+        <div class="block-head">
+          <span class="block-title">Natural Language</span>
+          <button id="btn-nl-toggle" class="btn xs ghost">Prompt</button>
+        </div>
+        <div id="nl-drawer" class="nl-drawer" hidden>
+          <div class="seg-bar sm" id="nl-mode">
+            <button data-m="blend" class="on">Blend with surface</button>
+            <button data-m="override">Full prompt override</button>
+          </div>
+          <textarea id="nl-prompt" rows="3" spellcheck="false"
+            placeholder="Optional free-text direction, era, instrumentation, or section arc…"></textarea>
+        </div>
+      </div>
+    </aside>
   </div>
 
-  <footer class="k-statusbar">
-    <span id="status">starting…</span>
-    <span class="k-stats" id="stats"></span>
-  </footer>
+  <!-- ═══════════════ ABC SCORE MODAL ═══════════════ -->
+  <div id="abc-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <div class="card-head">
+        <h2 id="abc-modal-title">Edit ABC Score</h2>
+        <button id="abc-modal-close" class="btn xs ghost">Close</button>
+      </div>
+      <textarea id="abc-modal-text" rows="12" spellcheck="false"></textarea>
+      <div class="card-actions">
+        <span class="muted-text xs-label">Rebuilds this queued song with your exact tempo (Q:) &amp; chords</span>
+        <div class="spacer"></div>
+        <button id="abc-modal-apply" class="btn sm accent">Apply &amp; Rebuild</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

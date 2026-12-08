@@ -88,7 +88,7 @@ export function radioVisual(canvas, ctlHost) {
         g.clearRect(0, 0, W, H);
         const gap = Math.max(1, Math.round(W / n * 0.22)), bw = W / n - gap;
         const grad = g.createLinearGradient(0, H, 0, 0);
-        grad.addColorStop(0, '#2a58b5'); grad.addColorStop(0.55, '#5da2ff'); grad.addColorStop(1, '#79e8b5');
+        grad.addColorStop(0, '#4d3a1f'); grad.addColorStop(0.55, '#e6a23c'); grad.addColorStop(1, '#4fd1a5');
         g.fillStyle = grad;
         for (let i = 0; i < n; i++) {
             const bh = Math.max(2, Math.pow(v[i], 1.38) * (H - 6));
@@ -96,7 +96,7 @@ export function radioVisual(canvas, ctlHost) {
             if (bh >= peaks[i]) { peaks[i] = bh; peakHold[i] = 0.35; }
             else if ((peakHold[i] -= dt) <= 0) peaks[i] = Math.max(bh, peaks[i] - H * 0.85 * dt);
         }
-        g.fillStyle = 'rgba(230, 255, 245, 0.85)';
+        g.fillStyle = 'rgba(250, 232, 198, 0.88)';
         for (let i = 0; i < n; i++) g.fillRect(i * (bw + gap) + gap / 2, H - peaks[i] - 3, bw, 2);
     }
 
@@ -112,14 +112,14 @@ export function radioVisual(canvas, ctlHost) {
         const gain = Math.min(6, 0.82 / peak) * H / 2;
         g.lineWidth = Math.max(1.5, H / 72);
         g.lineJoin = 'round';
-        g.strokeStyle = '#62a6ff';
+        g.strokeStyle = '#e6a23c';
         g.beginPath();
         for (let x = 0; x < W; x++) {
             const y = H / 2 - wave[t0 + Math.floor(x / W * span)] * gain;
             if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
         }
         g.stroke();
-        g.strokeStyle = 'rgba(121, 232, 181, 0.22)';
+        g.strokeStyle = 'rgba(79, 209, 165, 0.22)';
         g.lineWidth = 1;
         g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
     }
@@ -161,25 +161,25 @@ export function radioVisual(canvas, ctlHost) {
         for (const p of ripples) {
             p.r += dt * W * 0.32;
             const fade = Math.max(0, 1 - p.r / (W * 0.5));
-            g.strokeStyle = 'rgba(98, 166, 255, ' + (p.a * fade * 0.55).toFixed(3) + ')';
+            g.strokeStyle = 'rgba(230, 162, 60, ' + (p.a * fade * 0.55).toFixed(3) + ')';
             g.beginPath(); g.ellipse(cx, cy, R + p.r, (R + p.r) * 0.42, 0, 0, Math.PI * 2); g.stroke();
         }
         ripples = ripples.filter((p) => p.r < W * 0.5);
         const glow = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.35);
-        glow.addColorStop(0, 'rgba(98, 166, 255, ' + (0.14 + 0.35 * bass).toFixed(3) + ')');
-        glow.addColorStop(1, 'rgba(98, 166, 255, 0)');
+        glow.addColorStop(0, 'rgba(230, 162, 60, ' + (0.14 + 0.32 * bass).toFixed(3) + ')');
+        glow.addColorStop(1, 'rgba(230, 162, 60, 0)');
         g.fillStyle = glow; g.fillRect(0, 0, W, H);
         g.lineCap = 'round'; g.lineWidth = Math.max(2, Math.min(W, H) / 68);
         for (let i = 0; i < n; i++) {
             const len = 2 + Math.pow(v[i], 1.3) * reach;
-            g.strokeStyle = 'hsl(' + (215 - i / n * 75).toFixed(0) + ', 85%, ' + (55 + v[i] * 20).toFixed(0) + '%)';
+            g.strokeStyle = 'hsl(' + (34 + i / n * 125).toFixed(0) + ', 78%, ' + (54 + v[i] * 22).toFixed(0) + '%)';
             for (const side of [1, -1]) {
                 const a = -Math.PI / 2 + side * (i + 0.5) / n * Math.PI;
                 const c = Math.cos(a), s = Math.sin(a);
                 g.beginPath(); g.moveTo(cx + c * R, cy + s * R); g.lineTo(cx + c * (R + len), cy + s * (R + len)); g.stroke();
             }
         }
-        g.strokeStyle = 'rgba(207, 224, 255, 0.5)'; g.lineWidth = 1.5;
+        g.strokeStyle = 'rgba(245, 224, 186, 0.45)'; g.lineWidth = 1.5;
         g.beginPath(); g.arc(cx, cy, R - 3, 0, Math.PI * 2); g.stroke();
     }
 

@@ -1,113 +1,156 @@
-// YuE2 Radio — Dedicated Instrumental & Wordless Generative Radio + Ableton Stem Studio.
+// YuE2 Radio — Studio Instrument & Generative Radio over bro.music.
 //
-// Three cohesive workspaces over upgraded bro.music (YuE2Stream, YuE2Endless, HTDemucs):
-//   1. Song Radio    skip-heavy discovery with prebuilt previews, instant skip-to,
-//                    pause/resume, replay, live energy, retune-now, taste memory & score restyle
-//   2. Endless Flow  continuous 10s-chunk stream with live steering, branching & 24-bit clip save
-//   3. Library       playable saved tracks, studio-grade HTDemucs Ableton stem packs
-//                    (2/4-shift equivariant, 24/32-bit WAV, beat grid) + 4-stem mixer + quick polish
+// Bespoke studio UI with calibrated deep-residual dual XY pads, Sonic World A/B
+// blending, unbiased exploration, Endless Flow live steering & branching, and
+// an Ableton Crate with 2/4-shift HTDemucs 4-stem export.
 
-import { boot } from "/lib/kit/app.js";
 import { $, h, clear } from "/lib/kit/dom.js";
-import { logView, frameLoop, stats } from "/lib/kit/ui.js";
-import { deviceBadge, modelRow, pickFolderAsync } from "/lib/kit/ml.js";
+import { frameLoop } from "/lib/kit/ui.js";
+import { pickFolderAsync } from "/lib/kit/ml.js";
 import { findWeights } from "/lib/kit/weights.js";
 import { programPlayer, stemPlayer, PROGRAM_RATE } from "./lib/player.js";
 import { radioVisual } from "./lib/visual.js";
-import { stationStore, VOCAB } from "./lib/stations.js";
+import { presetStore, CONCRETE_WORLDS } from "./lib/palettes.js";
 import { createDirector } from "./lib/director.js";
 import { createSongRadio } from "./lib/song_radio.js";
 import { createEndlessRadio, BRANCH_PRESETS } from "./lib/endless_radio.js";
 import { createLibrary } from "./lib/library.js";
-import { buildVibeControls } from "./lib/vibe_ui.js";
+import { buildControlSurface } from "./lib/surface_ui.js";
 import { saveDir, setSaveDir, exportPrefs, setExportPrefs } from "./lib/takes.js";
 
-const { status } = boot();
-const log = logView('#log', { newestFirst: true, time: true });
-const badge = deviceBadge('#device');
-const stat = stats('#stats', { model: 'YuE2', vae: 'VAE', sep: 'Stems', mode: 'State' });
+// ── Lightweight Studio Status & Log ──────────────────────────────────────────
+function createStatus() {
+    const el = $('#status-toast');
+    let timer = 0;
+    const set = (msg, cls) => {
+        if (!el) return;
+        el.textContent = msg || '';
+        el.className = 'status-toast' + (cls ? ' ' + cls : '');
+        if (timer) clearTimeout(timer);
+        if (msg && cls !== 'busy') timer = setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 5500);
+    };
+    return {
+        set: (m) => set(m, ''),
+        ok: (m) => set(m, 'ok'),
+        warn: (m) => set(m, 'warn'),
+        error: (m) => set(m, 'err'),
+        busy: (m) => set(m, 'warn'),
+    };
+}
+
+function createLog() {
+    const host = $('#log');
+    return {
+        add(msg, cls) {
+            if (!host) return;
+            const d = new Date();
+            const ts = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+            host.prepend(h('div' + (cls ? '.' + cls : ''), null, '[' + ts + '] ' + msg));
+            while (host.children.length > 80) host.lastChild.remove();
+        },
+    };
+}
+
+const status = createStatus();
+const log = createLog();
 
 // ── State & Models ───────────────────────────────────────────────────────────
 let yue = null, vae = null, sep = null;
 let workspace = 'songs';
-let activeStation = null;
 
-const stations = stationStore();
-activeStation = stations.get(stations.activeId());
+const presets = presetStore();
+let activePreset = presets.get(presets.activeId());
 const director = createDirector();
 const progPlayer = programPlayer();
 const libPlayer = stemPlayer();
 const replayPlayer = stemPlayer();
 
-// ── Model Loader ─────────────────────────────────────────────────────────────
-const models = modelRow('#modelbar', {
-    fields: [
-        { id: 'model-dir', label: 'YuE2', what: 'YuE2-3B', candidates: ['YuE2-3B'], probe: 'qwen.tiktoken', width: 280 },
-        { id: 'vae-dir', label: 'VAE', what: 'YuE2-Vae', candidates: ['brosoundml/weights/yue2-vae'], probe: 'model.safetensors', width: 280 },
-    ],
-    onLoad: ([modelDir, vaeDir]) => loadCoreModels(modelDir, vaeDir),
-    onMissing: (msg) => status.warn(msg),
-});
-
-const arSel = h('select#ar-weights', { title: 'AR decode weight precision (applies on Load)' },
-    h('option', { value: 'int8', selected: true }, 'AR int8 (fast)'),
-    h('option', { value: 'bf16' }, 'AR bf16 (ref)'),
-    h('option', { value: 'fp8' }, 'AR fp8'));
-const loadBtn = $('#btn-load');
-if (loadBtn) loadBtn.parentNode.insertBefore(arSel, loadBtn);
-
+const modelFound = findWeights(['YuE2-3B'], 'qwen.tiktoken');
+const vaeFound = findWeights(['brosoundml/weights/yue2-vae', 'yue2-vae'], 'model.safetensors');
 const sepFound = findWeights(['brosoundml/weights/htdemucs_ft', 'htdemucs_ft'], 'config.json');
+if (modelFound) $('#model-dir').value = modelFound;
+if (vaeFound) $('#vae-dir').value = vaeFound;
 if (sepFound) $('#sep-dir').value = sepFound;
 
+function setEnginePill(label, cls) {
+    $('#engine-label').textContent = label;
+    $('#engine-dot').className = 'pill-dot' + (cls ? ' ' + cls : '');
+}
+
 function loadCoreModels(modelDir, vaeDir) {
-    if (!bro.music || bro.music.available === false) { status.error('bro.music unavailable'); return; }
-    if (songRadio.running || endlessRadio.running) { status.warn('Stop active stream before reloading models'); return; }
+    if (!bro.music || bro.music.available === false) {
+        status.error('bro.music unavailable');
+        setEnginePill('Unavailable', 'err');
+        return;
+    }
+    if (!modelDir || !vaeDir) {
+        status.warn('Set YuE2-3B and VAE model folders in Engine settings');
+        $('#engine-popover').hidden = false;
+        return;
+    }
+    if (songRadio.running || endlessRadio.running) {
+        status.warn('Stop active stream before reloading models');
+        return;
+    }
     yue = null; vae = null;
-    models.busy(true);
-    badge.set('loading…', 'warn');
+    $('#btn-load-core').disabled = true;
+    $('#core-status').textContent = 'loading…';
+    $('#core-status').className = 'chip warn';
+    setEnginePill('Loading…', 'warn');
     status.busy('Loading YuE2-3B + VAE…');
     const t0 = performance.now();
     let pending = 2;
     const done = () => {
         if (--pending) return;
-        models.busy(false);
-        const ok = !!(yue && vae);
-        stat.set({ model: yue ? yue.device : '—', vae: vae ? vae.device : '—' });
-        if (ok) {
-            badge.set(yue.device);
-            status.ok('Models ready (' + ((performance.now() - t0) / 1000).toFixed(1) + 's)');
-            log.add('Loaded YuE2 (' + yue.device + ', ' + yue.arWeights + ') + VAE in ' + ((performance.now() - t0) / 1000).toFixed(1) + 's', 'ok');
-            $('#model-drawer').classList.add('collapsed');
+        $('#btn-load-core').disabled = false;
+        if (yue && vae) {
+            const sec = ((performance.now() - t0) / 1000).toFixed(1);
+            $('#core-status').textContent = yue.device + ' · ' + yue.arWeights;
+            $('#core-status').className = 'chip ok';
+            setEnginePill(yue.device + ' · Ready', 'ok');
+            status.ok('Engine ready (' + sec + 's)');
+            log.add('Loaded YuE2 (' + yue.device + ', ' + yue.arWeights + ') + VAE in ' + sec + 's', 'ok');
         } else {
-            badge.set('load failed', 'err');
+            $('#core-status').textContent = 'error';
+            $('#core-status').className = 'chip err';
+            setEnginePill('Load Error', 'err');
         }
         syncUi();
     };
-    bro.music.loadYuE2(modelDir, { arWeights: arSel.value, onReady: (m) => { yue = m; done(); },
-        onError: (e) => { status.error('YuE2: ' + e); log.add('YuE2: ' + e, 'err'); done(); } });
-    bro.music.loadVae(vaeDir, { decoderOnly: true, onReady: (v) => { vae = v; done(); },
-        onError: (e) => { status.error('VAE: ' + e); log.add('VAE: ' + e, 'err'); done(); } });
+    bro.music.loadYuE2(modelDir, {
+        arWeights: $('#ar-weights').value,
+        onReady: (m) => { yue = m; done(); },
+        onError: (e) => { status.error('YuE2: ' + e); log.add('YuE2: ' + e, 'err'); done(); },
+    });
+    bro.music.loadVae(vaeDir, {
+        decoderOnly: true,
+        onReady: (v) => { vae = v; done(); },
+        onError: (e) => { status.error('VAE: ' + e); log.add('VAE: ' + e, 'err'); done(); },
+    });
 }
 
 function loadSeparator(dir) {
-    if (!bro.music || typeof bro.music.loadSeparator !== 'function') { status.error('HTDemucs separator unavailable'); return; }
+    if (!bro.music || typeof bro.music.loadSeparator !== 'function') {
+        status.error('HTDemucs separator unavailable');
+        return;
+    }
     if (!dir) { status.warn('Set HTDemucs folder path first'); return; }
     $('#btn-sep-load').disabled = true;
     $('#sep-badge').textContent = 'loading…';
-    $('#sep-badge').className = 'k-badge warn';
+    $('#sep-badge').className = 'chip warn';
     bro.music.loadSeparator(dir, {
         onReady: (s) => {
             sep = s;
             $('#btn-sep-load').disabled = false;
-            $('#sep-badge').textContent = 'ready (' + s.device + ')';
-            $('#sep-badge').className = 'k-badge ok';
-            stat.set('sep', s.device);
+            $('#sep-badge').textContent = s.device;
+            $('#sep-badge').className = 'chip ok';
             log.add('HTDemucs 4-stem separator loaded on ' + s.device, 'ok');
+            syncUi();
         },
         onError: (e) => {
             $('#btn-sep-load').disabled = false;
             $('#sep-badge').textContent = 'error';
-            $('#sep-badge').className = 'k-badge err';
+            $('#sep-badge').className = 'chip err';
             status.error('HTDemucs: ' + e);
             log.add('HTDemucs: ' + e, 'err');
         },
@@ -116,14 +159,15 @@ function loadSeparator(dir) {
 
 // ── Controllers ──────────────────────────────────────────────────────────────
 let library = null;
+
 const songRadio = createSongRadio({
     models: () => ({ yue, vae }),
-    station: () => activeStation,
+    station: () => activePreset,
     director,
     player: progPlayer,
     canStart: () => !endlessRadio.running && (!library || !library.busy),
-    onRunning: (on) => { stat.set('mode', on ? 'Song Radio' : 'Idle'); syncUi(); },
-    onChange: () => { renderSongRadio(); vibeUi.renderTaste(); },
+    onRunning: () => syncUi(),
+    onChange: () => renderSongRadio(),
     onSaved: (info) => {
         if (library) {
             library.refreshList();
@@ -138,12 +182,12 @@ const songRadio = createSongRadio({
 
 const endlessRadio = createEndlessRadio({
     models: () => ({ yue, vae }),
-    station: () => activeStation,
+    station: () => activePreset,
     player: progPlayer,
     canStart: () => !songRadio.running && (!library || !library.busy),
-    onRunning: (on) => { stat.set('mode', on ? 'Endless Flow' : 'Idle'); syncUi(); },
+    onRunning: () => syncUi(),
     onChange: () => renderEndless(),
-    onSaved: (info) => { if (library) library.refreshList(); },
+    onSaved: () => { if (library) library.refreshList(); },
     log, status,
 });
 
@@ -152,72 +196,76 @@ library = createLibrary({
     stemPlayer: libPlayer,
     canUseYue: () => !songRadio.running && !endlessRadio.running,
     onSeedRadio: (item) => {
-        activeStation.vibePrompt = item.style || item.title;
-        vibeUi.syncFromStation();
+        activePreset.promptMode = 'override';
+        activePreset.promptText = item.style || item.title;
+        $('#nl-drawer').hidden = false;
+        $('#btn-nl-toggle').classList.add('on');
+        surface.syncFromPreset();
         switchWorkspace('songs');
         if (songRadio.running) songRadio.flushAndRetune('seeded from ' + item.title);
-        else status.ok('Station vibe seeded from "' + item.title + '"');
+        else status.ok('Seeded prompt from "' + item.title + '"');
     },
     onRestyleRadio: (item, take) => {
         switchWorkspace('songs');
         const abc = take && take.plan ? take.plan.abc : (take && take.abc ? take.abc : '');
-        const rc = director.restyleScoreOf({ title: item.title, genre: '', mood: '', instrumental: true }, abc, '', activeStation);
+        const rc = director.restyleScoreOf({ title: item.title, worldId: '', instrumental: true }, abc, '', activePreset);
         if (songRadio.running) {
             songRadio.requestCustom({ title: rc.title, style: rc.style, vocalMode: 'wordless', abc });
         } else {
-            activeStation.vibePrompt = rc.style;
-            vibeUi.syncFromStation();
-            status.ok('Prepared restyle of "' + item.title + '" — press Start Radio');
+            activePreset.promptMode = 'override';
+            activePreset.promptText = rc.style;
+            surface.syncFromPreset();
+            status.ok('Prepared score restyle of "' + item.title + '" — press Tune In');
         }
     },
     log, status,
 });
 
-const vibeUi = buildVibeControls({
-    stations,
-    station: () => activeStation,
-    director,
+const surface = buildControlSurface({
+    presets,
+    preset: () => activePreset,
     status,
-    onSelectStation: (id) => {
-        stations.setActive(id);
-        activeStation = stations.get(id);
-        vibeUi.syncFromStation();
-        if (activeStation.mode === 'endless' && workspace === 'songs' && !songRadio.running) switchWorkspace('flow');
-        else if (activeStation.mode === 'songs' && workspace === 'flow' && !endlessRadio.running) switchWorkspace('songs');
+    onSelectPreset: (id) => {
+        presets.setActive(id);
+        activePreset = presets.get(id);
+        surface.syncFromPreset();
+        if (activePreset.mode === 'endless' && workspace === 'songs' && !songRadio.running) switchWorkspace('flow');
+        else if (activePreset.mode === 'songs' && workspace === 'flow' && !endlessRadio.running) switchWorkspace('songs');
         if (songRadio.running) {
-            songRadio.applyAllKnobs(activeStation.knobs);
-            songRadio.flushAndRetune(activeStation.name);
+            songRadio.applyAllKnobs(activePreset.knobs);
+            songRadio.flushAndRetune(activePreset.name);
         } else if (endlessRadio.running) {
             endlessRadio.steerNow({
-                style: endlessRadio.buildStationStyle(activeStation),
-                tag: activeStation.name,
-                knobs: Object.assign({}, activeStation.knobs),
+                style: endlessRadio.buildStationStyle(activePreset),
+                tag: activePreset.name,
+                knobs: Object.assign({}, activePreset.knobs),
             });
         }
         renderSongRadio();
     },
-    onStationMutated: (typing) => {
+    onPresetMutated: (typing) => {
         if (!typing && endlessRadio.running) {
-            endlessRadio.steerNow({ style: endlessRadio.buildStationStyle(activeStation), tag: activeStation.name });
+            endlessRadio.steerNow({ style: endlessRadio.buildStationStyle(activePreset), tag: activePreset.name });
         }
+        renderSongRadio();
     },
     onKnob: (name, val) => {
         if (songRadio.running) songRadio.setKnob(name, val);
         else if (endlessRadio.running) endlessRadio.setKnob(name, val);
-        else activeStation.knobs[name] = val;
+        else activePreset.knobs[name] = val;
     },
     onRetuneNow: () => {
         if (songRadio.running) {
-            songRadio.applyAllKnobs(activeStation.knobs);
-            songRadio.flushAndRetune('manual retune');
+            songRadio.applyAllKnobs(activePreset.knobs);
+            songRadio.flushAndRetune('retuned');
         } else if (endlessRadio.running) {
             endlessRadio.steerNow({
-                style: endlessRadio.buildStationStyle(activeStation),
-                tag: activeStation.name,
-                knobs: Object.assign({}, activeStation.knobs),
+                style: endlessRadio.buildStationStyle(activePreset),
+                tag: activePreset.name,
+                knobs: Object.assign({}, activePreset.knobs),
             });
         } else {
-            status.ok('Vibe ready for next Start');
+            status.ok('Control surface ready for Tune In');
         }
     },
 });
@@ -225,21 +273,37 @@ const vibeUi = buildVibeControls({
 const srVis = radioVisual($('#sr-vis'), $('#sr-vis-ctl'));
 const flVis = radioVisual($('#fl-vis'), $('#fl-vis-ctl'));
 
-// ── Workspace & Global Controls ──────────────────────────────────────────────
+// ── Workspace & Header Wiring ────────────────────────────────────────────────
 function switchWorkspace(ws) {
     workspace = ws;
-    document.body.className = 'k-app ws-' + ws;
+    document.body.className = 'studio-app ws-' + ws;
     for (const b of document.querySelectorAll('#ws-nav button')) b.classList.toggle('active', b.dataset.ws === ws);
     for (const p of document.querySelectorAll('.ws-pane')) p.hidden = p.dataset.wsPane !== ws;
     if (ws === 'library') library.refreshList();
-    else libPlayer.pause();
+    else {
+        libPlayer.pause();
+        surface.redrawPads();
+    }
 }
 
 for (const b of document.querySelectorAll('#ws-nav button')) {
     b.addEventListener('click', () => switchWorkspace(b.dataset.ws));
 }
 
-$('#btn-models-toggle').addEventListener('click', () => $('#model-drawer').classList.toggle('collapsed'));
+$('#btn-engine-toggle').addEventListener('click', () => {
+    const pop = $('#engine-popover');
+    pop.hidden = !pop.hidden;
+    $('#btn-engine-toggle').classList.toggle('open', !pop.hidden);
+});
+$('#btn-model-pick').addEventListener('click', async () => {
+    const d = await pickFolderAsync($('#model-dir').value || undefined);
+    if (d) $('#model-dir').value = d;
+});
+$('#btn-vae-pick').addEventListener('click', async () => {
+    const d = await pickFolderAsync($('#vae-dir').value || undefined);
+    if (d) $('#vae-dir').value = d;
+});
+$('#btn-load-core').addEventListener('click', () => loadCoreModels($('#model-dir').value.trim(), $('#vae-dir').value.trim()));
 $('#btn-sep-pick').addEventListener('click', async () => {
     const d = await pickFolderAsync($('#sep-dir').value || undefined);
     if (d) $('#sep-dir').value = d;
@@ -249,7 +313,7 @@ $('#btn-sep-load').addEventListener('click', () => loadSeparator($('#sep-dir').v
 const setMasterVol = (v) => { progPlayer.setVolume(v); libPlayer.setVolume(v); replayPlayer.setVolume(v); };
 const setMasterMute = (m) => {
     progPlayer.setMuted(m); libPlayer.setMuted(m); replayPlayer.setMuted(m);
-    $('#btn-mute').textContent = m ? '🔇' : '🔊';
+    $('#btn-mute').textContent = m ? 'MUTE' : 'VOL';
 };
 $('#master-vol').addEventListener('input', (e) => setMasterVol(parseFloat(e.target.value)));
 $('#btn-mute').addEventListener('click', () => setMasterMute(!progPlayer.muted));
@@ -262,8 +326,8 @@ $('#btn-save-dir').addEventListener('click', async () => {
 });
 
 // ── Song Radio View & Wiring ─────────────────────────────────────────────────
-const restyleSel = $('#sr-restyle-genre');
-for (const g of VOCAB.genres) restyleSel.appendChild(h('option', { value: g }, g));
+const restyleSel = $('#sr-restyle-world');
+for (const w of CONCRETE_WORLDS) restyleSel.appendChild(h('option', { value: w.id }, w.name));
 
 let editingAbcSong = -1;
 let lastQueueKey = '', lastPlayedKey = '';
@@ -286,6 +350,7 @@ function replayFromMemory(songIndex, title) {
 function renderSongRadio() {
     const snap = songRadio.snapshot();
     const loaded = !!(yue && vae);
+    $('#brand-dot').classList.toggle('live', snap.running || endlessRadio.running);
     $('#sr-start').hidden = snap.running;
     $('#sr-stop').hidden = !snap.running;
     $('#sr-start').disabled = !loaded || endlessRadio.running;
@@ -298,130 +363,154 @@ function renderSongRadio() {
     $('#sr-save-stems').disabled = $('#sr-save').disabled || !sep || !sep.loaded;
     $('#sr-more').disabled = !snap.running || snap.onAir < 0;
     $('#sr-restyle').disabled = !snap.running || snap.onAir < 0;
-    $('#sr-less').disabled = !snap.running || snap.onAir < 0;
-    $('#sr-station-badge').textContent = activeStation.name;
 
-    const air = snap.airRow, ac = snap.airConcept;
+    const air = snap.airRow;
+    const isPreview = !!(air && air.preview && !snap.airKept);
+    $('#sr-keep').hidden = !isPreview;
+    $('#sr-station-badge').textContent = activePreset.name;
+
     if (!snap.running) {
-        $('#sr-state').textContent = 'off'; $('#sr-state').className = 'k-badge';
-        $('#sr-title').textContent = 'Ready to tune in';
-        $('#sr-tags').textContent = activeStation.name + ' · ' + (activeStation.vibePrompt || 'Instrumental & wordless radio');
-        $('#sr-prog-gen').style.width = '0%'; $('#sr-prog-play').style.width = '0%';
-        $('#sr-time').textContent = '0:00'; $('#sr-len').textContent = '—'; $('#sr-note').textContent = '';
-        $('#sr-keep').hidden = true;
-    } else if (!air) {
-        $('#sr-state').textContent = 'tuning in…'; $('#sr-state').className = 'k-badge warn';
-        $('#sr-title').textContent = ac ? ac.title : 'Tuning in…';
-        $('#sr-tags').textContent = snap.airTags || 'Building first preview…';
-        $('#sr-keep').hidden = true;
+        $('#sr-state').textContent = loaded ? 'STANDBY' : 'OFF AIR';
+        $('#sr-state').className = 'state-chip';
+        $('#sr-title').textContent = loaded ? 'Ready to tune in' : 'Loading YuE2 engine…';
+        $('#sr-tags').textContent = loaded
+            ? 'Sculpt your tone & motion on the right deck, then press Tune In'
+            : 'Open Engine in the top right if you need to set model folders';
+        $('#sr-time').textContent = '0:00';
+        $('#sr-len').textContent = '—';
+        $('#sr-note').textContent = '';
+        $('#sr-prog-play').style.width = '0%';
+        $('#sr-prog-gen').style.width = '0%';
+    } else if (air) {
+        $('#sr-state').textContent = snap.paused ? 'PAUSED' : (isPreview ? 'PREVIEW' : 'ON AIR');
+        $('#sr-state').className = 'state-chip ' + (snap.paused ? 'paused' : 'live');
+        $('#sr-title').textContent = (snap.airConcept && snap.airConcept.title) || air.tag || ('Track #' + air.index);
+        $('#sr-tags').textContent = snap.airTags || '';
+        const playedSec = Math.max(0, (snap.playhead - air.start) / PROGRAM_RATE);
+        const genSec = air.decodedFrames / 25;
+        const totSec = air.preview
+            ? air.previewFrames / 25
+            : (air.semanticDone ? air.semanticFrames / 25 : Math.max(genSec, air.estimateFrames / 25, 1));
+        $('#sr-time').textContent = fmtClock(playedSec);
+        $('#sr-len').textContent = (air.semanticDone || air.preview ? '' : '~') + fmtClock(totSec);
+        $('#sr-prog-play').style.width = Math.min(100, (playedSec / Math.max(1, totSec)) * 100) + '%';
+        $('#sr-prog-gen').style.width = Math.min(100, (genSec / Math.max(1, totSec)) * 100) + '%';
+        const saveLabel = snap.airSave
+            ? (snap.airSave.state === 'saved' ? 'saved ✓' : snap.airSave.state === 'waiting' ? 'saving when full…' : 'save failed')
+            : '';
+        $('#sr-note').textContent = [
+            isPreview ? 'preview' : (air.built ? 'complete' : 'streaming'),
+            saveLabel,
+        ].filter(Boolean).join(' · ');
     } else {
-        const whole = !air.preview;
-        const lenFr = whole ? (air.semanticDone ? air.semanticFrames : Math.max(air.estimateFrames || 0, air.latentFrames)) : air.previewFrames;
-        const len = Math.max(1, lenFr) / 25;
-        const t = Math.max(0, (snap.playhead - air.start) / PROGRAM_RATE);
-        const gen = Math.max(air.decodedFrames, air.latentFrames) / 25;
-        $('#sr-title').textContent = (ac && ac.title) || air.tag || ('#' + air.index);
-        $('#sr-tags').textContent = snap.airTags || air.tag;
-        $('#sr-prog-play').style.width = Math.min(100, (t / len) * 100) + '%';
-        $('#sr-prog-gen').style.width = Math.min(100, (gen / len) * 100) + '%';
-        $('#sr-time').textContent = fmtClock(t);
-        $('#sr-len').textContent = (whole && !air.semanticDone ? '~' : '') + fmtClock(len);
-        const done = air.built || (air.semanticDone && air.latentFrames >= air.semanticFrames);
-        $('#sr-state').textContent = snap.paused ? 'paused' : (whole ? (done ? 'full track' : 'building full') : 'preview');
-        $('#sr-state').className = 'k-badge ' + (snap.paused ? 'warn' : (whole ? 'ok' : ''));
-        $('#sr-note').textContent = whole ? (done ? 'ready' : 'generating ' + Math.round(Math.min(100, (gen / len) * 100)) + '%')
-                                          : (snap.airKept ? 'expanding to full track…' : 'preview — keep or skip');
-        $('#sr-keep').hidden = whole || snap.airKept;
+        $('#sr-state').textContent = 'TUNING';
+        $('#sr-state').className = 'state-chip paused';
+        $('#sr-title').textContent = 'Synthesizing first track…';
+        $('#sr-tags').textContent = 'First audio arrives in ~5 seconds on CUDA';
+        $('#sr-note').textContent = '';
     }
-    const sv = snap.airSave;
-    $('#sr-save').textContent = sv ? (sv.state === 'waiting' ? 'Saving…' : sv.state === 'saved' ? 'Saved ✓' : 'Retry Save') : '♥ Save';
 
-    // Queue list
-    $('#sr-queue-meta').textContent = snap.readyAhead + ' ready · ' + snap.queue.length + ' queued';
-    const qKey = snap.queue.map((q) => q.row.index + ':' + (q.row.ready ? 'r' : q.row.planned ? 'b' : 'w') + ':' + (q.abc ? 1 : 0)).join(',') + '|' + editingAbcSong;
+    $('#sr-queue-meta').textContent = snap.readyAhead + '/' + snap.queue.length + ' ready';
+
+    const qKey = snap.queue.map((q) => q.row.index + ':' + (q.row.ready ? 1 : 0) + ':' + Math.floor(q.row.decodedFrames / 25) + ':' + (q.abc ? 1 : 0)).join(',');
     if (qKey !== lastQueueKey) {
         lastQueueKey = qKey;
-        const qHost = clear($('#sr-queue'));
+        const host = clear($('#sr-queue'));
         if (!snap.queue.length) {
-            qHost.appendChild(h('div.dim.empty-msg', null, snap.running ? 'Building next tracks…' : 'Start radio to build previews ahead'));
+            host.appendChild(h('div.empty-hint', null, snap.running ? 'Building next previews…' : 'Press Tune In to prebuild previews ahead'));
         }
-        for (const q of snap.queue) {
-            const r = q.row, c = q.concept;
-            const stText = r.ready ? 'ready' : (r.planned ? 'building' : 'queued');
-            const card = h('div.q-card' + (r.ready ? '.ready' : ''), null,
-                h('div.q-card-head', null,
-                    h('span.q-card-title', null, '#' + r.index + ' ' + ((c && c.title) || r.tag)),
-                    h('span.mini-badge' + (r.ready ? '.ok' : ''), null, stText),
-                    h('button.k-link', { title: 'Jump directly to this track now', onclick: () => songRadio.skipTo(r.index) }, '▶ play'),
-                    q.abc ? h('button.k-link', { title: 'Edit ABC score', onclick: () => { editingAbcSong = editingAbcSong === r.index ? -1 : r.index; lastQueueKey = ''; renderSongRadio(); } }, 'ABC') : null,
-                    h('button.k-link.danger-link', { title: 'Drop from queue', onclick: () => songRadio.drop(r.index) }, '✕')),
-                h('div.q-card-tags', null, c ? [c.genre, c.mood, c.instrumental ? 'instrumental' : 'wordless', c.bpm ? c.bpm + ' bpm' : ''].filter(Boolean).join(' · ') : r.tag));
-            if (editingAbcSong === r.index && q.abc) {
-                const ta = h('textarea', { rows: 6, spellcheck: false }, q.abc);
-                ta.value = q.abc;
-                card.appendChild(h('div.q-abc-edit', null, ta,
-                    h('div.k-row', null,
-                        h('button.small.primary', { onclick: () => { songRadio.setPlan(r.index, ta.value); editingAbcSong = -1; lastQueueKey = ''; renderSongRadio(); } }, 'Apply Score'),
-                        h('button.k-link', { onclick: () => { editingAbcSong = -1; lastQueueKey = ''; renderSongRadio(); } }, 'cancel'))));
-            }
-            qHost.appendChild(card);
+        for (const item of snap.queue) {
+            const r = item.row, c = item.concept;
+            const title = (c && c.title) || r.tag || ('#' + r.index);
+            const sub = c ? [c.worldLabel || c.genre, c.bpm ? c.bpm + ' bpm' : '', c.instrumental ? 'Inst' : 'Wordless'].filter(Boolean).join(' · ') : '';
+            const pct = r.ready ? 100 : (r.previewFrames > 0 ? Math.min(99, Math.round((r.decodedFrames / r.previewFrames) * 100)) : (r.planned ? 25 : 8));
+            host.appendChild(h('div.q-card' + (r.ready ? '.ready' : ''), null,
+                h('div.q-main', null,
+                    h('div.q-title', null, title),
+                    h('div.q-sub', null, sub || (r.ready ? 'ready' : 'building…')),
+                    h('div.q-bar', null, h('div.q-bar-fill', { style: 'width:' + pct + '%' }))),
+                h('button.btn.xs' + (r.ready ? '.mint' : ''), {
+                    title: 'Jump directly to this track',
+                    onclick: () => songRadio.skipTo(r.index),
+                }, 'Jump'),
+                item.abc ? h('button.btn.xs.ghost', {
+                    title: 'Edit ABC score before playback',
+                    onclick: () => openAbcModal(r.index, title, item.abc),
+                }, 'ABC') : null,
+                h('button.btn.xs.danger-ghost', { title: 'Drop from queue', onclick: () => songRadio.drop(r.index) }, '×')));
         }
     }
 
-    // Recently Played
     const pKey = snap.played.map((p) => p.index + ':' + (p.saved ? 1 : 0)).join(',');
     if (pKey !== lastPlayedKey) {
         lastPlayedKey = pKey;
-        const pHost = clear($('#sr-played'));
-        if (!snap.played.length) pHost.appendChild(h('div.dim.empty-msg', null, 'Nothing played yet'));
+        const ph = clear($('#sr-played'));
+        if (!snap.played.length) {
+            ph.appendChild(h('div.empty-hint', null, 'No tracks played yet'));
+        }
         for (const p of snap.played) {
-            pHost.appendChild(h('div.played-row', null,
-                h('div.played-row-main', null,
-                    h('div.played-row-title', null, p.title),
-                    h('div.played-row-tags', null, p.tags)),
-                h('button.k-link', { title: 'Replay from memory', onclick: () => replayFromMemory(p.index, p.title) }, '▶'),
-                h('button.k-link', { title: 'Queue a similar track next', onclick: () => songRadio.moreLikeThis(p.index) }, '✦'),
-                h('button.k-link', { disabled: p.saved, onclick: () => songRadio.save(p.index, false) }, p.saved ? 'saved ✓' : 'save')));
+            ph.appendChild(h('div.played-card', null,
+                h('div.q-main', null,
+                    h('div.q-title', null, p.title),
+                    h('div.q-sub', null, p.tags)),
+                h('button.btn.xs', { onclick: () => replayFromMemory(p.index, p.title) }, 'Replay'),
+                p.saved
+                    ? h('span.chip.ok', null, 'saved')
+                    : h('button.btn.xs.accent-soft', { onclick: () => songRadio.save(p.index, false) }, '♥ Save')));
         }
     }
 }
 
+function openAbcModal(songIndex, title, abc) {
+    editingAbcSong = songIndex;
+    $('#abc-modal-title').textContent = 'ABC Score · ' + title;
+    $('#abc-modal-text').value = abc;
+    $('#abc-modal').hidden = false;
+}
+$('#abc-modal-close').addEventListener('click', () => { $('#abc-modal').hidden = true; editingAbcSong = -1; });
+$('#abc-modal-apply').addEventListener('click', () => {
+    if (editingAbcSong >= 0) songRadio.setPlan(editingAbcSong, $('#abc-modal-text').value);
+    $('#abc-modal').hidden = true;
+    editingAbcSong = -1;
+});
+
 $('#sr-start').addEventListener('click', () => { replayPlayer.stop(); songRadio.start(); });
 $('#sr-stop').addEventListener('click', () => songRadio.stop());
 $('#sr-pause').addEventListener('click', () => {
-    if (replayPlayer.playing) replayPlayer.stop();
+    replayPlayer.stop();
     progPlayer.setPaused(!progPlayer.paused);
     renderSongRadio();
 });
-$('#sr-skip').addEventListener('click', () => { replayPlayer.stop(); if (progPlayer.paused) progPlayer.setPaused(false); songRadio.skip(false); });
+$('#sr-skip').addEventListener('click', () => { replayPlayer.stop(); songRadio.skip(); });
 $('#sr-prev').addEventListener('click', () => {
-    const snap = songRadio.snapshot();
-    if (snap.played.length) replayFromMemory(snap.played[0].index, snap.played[0].title);
+    const p = songRadio.snapshot().played[0];
+    if (p) replayFromMemory(p.index, p.title);
 });
-$('#sr-keep').addEventListener('click', () => songRadio.keep(songRadio.onAir, 'user kept'));
+$('#sr-keep').addEventListener('click', () => songRadio.keep());
 $('#sr-save').addEventListener('click', () => songRadio.save(songRadio.onAir, false));
 $('#sr-save-stems').addEventListener('click', () => songRadio.save(songRadio.onAir, true));
-$('#sr-more').addEventListener('click', () => songRadio.moreLikeThis(songRadio.onAir));
-$('#sr-restyle').addEventListener('click', () => songRadio.restyleCurrent($('#sr-restyle-genre').value, songRadio.onAir));
-$('#sr-less').addEventListener('click', () => { replayPlayer.stop(); songRadio.skip(true); });
+$('#sr-more').addEventListener('click', () => songRadio.moreLikeThis());
+$('#sr-restyle').addEventListener('click', () => songRadio.restyleCurrent($('#sr-restyle-world').value));
 $('#sr-autokeep').addEventListener('change', (e) => songRadio.setKeepUnSkipped(e.target.checked));
 
 $('#sr-req-toggle').addEventListener('click', () => { $('#sr-req-box').hidden = !$('#sr-req-box').hidden; });
 $('#sr-req-send').addEventListener('click', () => {
     const style = $('#sr-req-style').value.trim();
-    if (!style) { status.warn('Enter a style prompt for your request'); return; }
+    if (!style) { status.warn('Enter a description for your request'); return; }
     songRadio.requestCustom({
-        title: $('#sr-req-title').value.trim(),
         style,
+        title: $('#sr-req-title').value.trim(),
         vocalMode: $('#sr-req-vocal').value,
-        customLyrics: $('#sr-req-lyrics').value,
+        customLyrics: $('#sr-req-lyrics').value.trim(),
     });
-    $('#sr-req-style').value = ''; $('#sr-req-title').value = ''; $('#sr-req-lyrics').value = '';
+    $('#sr-req-style').value = '';
+    $('#sr-req-title').value = '';
     $('#sr-req-box').hidden = true;
 });
 
+// Stream settings in Engine popover
 $('#opt-ahead').addEventListener('change', (e) => songRadio.setAheadSongs(parseInt(e.target.value, 10) || 3));
-$('#opt-preview').addEventListener('change', (e) => songRadio.setPreviewSeconds(parseInt(e.target.value, 10) || 0));
+$('#opt-preview').addEventListener('change', (e) => songRadio.setPreviewSeconds(parseFloat(e.target.value) || 0));
 $('#opt-prev-ode').addEventListener('change', (e) => songRadio.setPreviewOdeSteps(parseInt(e.target.value, 10) || 16));
 $('#opt-full-ode').addEventListener('change', (e) => songRadio.setFullOdeSteps(parseInt(e.target.value, 10) || 32));
 $('#opt-autostems').checked = !!exportPrefs().autoStems;
@@ -429,51 +518,56 @@ $('#opt-autostems').addEventListener('change', (e) => setExportPrefs({ autoStems
 
 // ── Endless Flow View & Wiring ───────────────────────────────────────────────
 const bpHost = clear($('#fl-branch-presets'));
-for (const p of BRANCH_PRESETS) {
-    bpHost.appendChild(h('button.small.fl-bpreset', { onclick: () => endlessRadio.openBranch(p) }, '+ ' + p.label));
+for (const bp of BRANCH_PRESETS) {
+    bpHost.appendChild(h('button.btn.sm', {
+        title: bp.add,
+        onclick: () => endlessRadio.openBranch(bp),
+    }, '+ ' + bp.label));
 }
 
 let lastBranchKey = '';
 function renderEndless() {
     const snap = endlessRadio.snapshot();
     const loaded = !!(yue && vae);
+    $('#brand-dot').classList.toggle('live', songRadio.running || snap.running);
     $('#fl-start').hidden = snap.running;
     $('#fl-stop').hidden = !snap.running;
     $('#fl-start').disabled = !loaded || songRadio.running;
-    $('#fl-stop').textContent = snap.stopping ? 'Stopping…' : '■ Stop Flow';
+    $('#fl-stop').textContent = snap.stopping ? 'Stopping…' : '■ Stop';
     $('#fl-pause').disabled = !snap.running;
     $('#fl-pause').textContent = snap.paused ? '▶ Resume' : '⏸ Pause';
-    for (const id of ['#fl-clip-30', '#fl-clip-60', '#fl-clip-120', '#fl-steer-go', '#fl-branch-add']) {
-        $(id).disabled = !snap.running || snap.stopping;
-    }
-    for (const b of document.querySelectorAll('.fl-bpreset')) b.disabled = !snap.running || snap.stopping;
+    $('#fl-clip-30').disabled = !snap.running;
+    $('#fl-clip-60').disabled = !snap.running;
+    $('#fl-clip-120').disabled = !snap.running;
+    $('#fl-steer-go').disabled = !snap.running;
+    $('#fl-branch-add').disabled = !snap.running;
 
-    $('#fl-state').textContent = !snap.running ? 'off' : (snap.paused ? 'paused' : 'flowing');
-    $('#fl-state').className = 'k-badge ' + (!snap.running ? '' : (snap.paused ? 'warn' : 'ok'));
-    $('#fl-title').textContent = snap.running ? (snap.currentTag || 'Endless Flow') : 'Continuous Seamless Stream';
-    $('#fl-style').textContent = snap.running ? snap.currentStyle : 'Live-steered 10s chunks · instant energy · parallel branching · 3-min rolling clip capture';
+    $('#fl-state').textContent = !snap.running ? 'OFF' : (snap.paused ? 'PAUSED' : 'FLOWING');
+    $('#fl-state').className = 'state-chip ' + (!snap.running ? '' : (snap.paused ? 'paused' : 'live'));
+    $('#fl-title').textContent = snap.running ? (snap.currentTag || 'Endless Flow') : 'Endless Flow';
+    $('#fl-style').textContent = snap.running ? snap.currentStyle : 'Seamless 10s chunks · live pad & energy steering · parallel branches · rolling clip capture';
     $('#fl-time').textContent = fmtClock(snap.playhead / PROGRAM_RATE);
-    $('#fl-ahead').textContent = snap.running ? ('buffered ' + snap.aheadSeconds.toFixed(1) + ' s · chunk #' + snap.playingChunk) : '';
+    $('#fl-ahead').textContent = snap.running ? ('buffered ' + snap.aheadSeconds.toFixed(1) + 's · chunk #' + snap.playingChunk) : '';
     $('#fl-eta').hidden = !snap.plannedEta;
-    if (snap.plannedEta) $('#fl-eta').textContent = '→ "' + snap.plannedEta.tag + '" in ' + Math.ceil(snap.etaRemaining) + 's';
-    $('#fl-score-state').textContent = snap.scoreLocked ? 'score locked (beat-matched bridges)' : 'unlocked (free tempo)';
+    if (snap.plannedEta) $('#fl-eta').textContent = '→ ' + snap.plannedEta.tag + ' in ' + Math.ceil(snap.etaRemaining) + 's';
+    $('#fl-score-state').textContent = snap.scoreLocked ? 'score locked (beat-matched)' : 'free tempo';
 
     const bKey = snap.branches.map((b) => b.id + ':' + b.rendered + ':' + (b.committing ? 1 : 0)).join(',');
     if (bKey !== lastBranchKey) {
         lastBranchKey = bKey;
         const bh = clear($('#fl-branches'));
         if (!snap.branches.length) {
-            bh.appendChild(h('div.dim.empty-msg', null, 'No active branches — click a direction above while Flow is live'));
+            bh.appendChild(h('div.empty-hint', null, 'Start Flow, then fork a parallel branch to audition transitions'));
         }
         for (const b of snap.branches) {
-            bh.appendChild(h('div.branch-card' + (b.committing ? '.committing' : ''), null,
-                h('b', null, '#' + b.id + ' ' + (b.tag || 'Branch')),
-                h('span.dim', null, b.rendered + ' chunks built'),
-                h('div.k-spacer'),
+            bh.appendChild(h('div.branch-card', null,
+                h('div.q-main', null,
+                    h('div.q-title', null, '#' + b.id + ' ' + (b.tag || 'Branch')),
+                    h('div.q-sub', null, b.rendered + ' chunks built')),
                 b.committing
-                    ? h('span.mini-badge.ok', null, 'committing…')
-                    : h('button.small.primary', { onclick: () => endlessRadio.commitBranch(b.id) }, 'Commit'),
-                h('button.k-link.danger-link', { onclick: () => endlessRadio.discardBranch(b.id) }, 'discard')));
+                    ? h('span.chip.ok', null, 'committing…')
+                    : h('button.btn.xs.accent', { onclick: () => endlessRadio.commitBranch(b.id) }, 'Commit'),
+                h('button.btn.xs.danger-ghost', { onclick: () => endlessRadio.discardBranch(b.id) }, '×')));
         }
     }
 }
@@ -510,11 +604,11 @@ window.addEventListener('keydown', (e) => {
         else if (workspace === 'flow' && endlessRadio.running) { progPlayer.setPaused(!progPlayer.paused); renderEndless(); }
         else if (workspace === 'library') $('#lib-play').click();
     } else if ((e.key === 'n' || e.key === 'N') && workspace === 'songs' && songRadio.running) {
-        songRadio.skip(false);
+        songRadio.skip();
     } else if ((e.key === 's' || e.key === 'S') && workspace === 'songs' && songRadio.running) {
         songRadio.save(songRadio.onAir, false);
     } else if ((e.key === 'm' || e.key === 'M') && workspace === 'songs' && songRadio.running) {
-        songRadio.moreLikeThis(songRadio.onAir);
+        songRadio.moreLikeThis();
     }
 });
 
@@ -524,7 +618,7 @@ function syncUi() {
 }
 
 // ── Boot & Frame Loop ────────────────────────────────────────────────────────
-vibeUi.bind();
+surface.bind();
 library.bind();
 syncUi();
 
@@ -543,17 +637,22 @@ frameLoop((dt) => {
 });
 
 // Expose clean test hooks
-globalThis.__yue2Radio = { stations, director, songRadio, endlessRadio, library, switchWorkspace, station: () => activeStation };
+globalThis.__yue2Radio = {
+    presets, director, songRadio, endlessRadio, library, surface, switchWorkspace,
+    preset: () => activePreset,
+};
 
 if (!bro.music || bro.music.available === false) {
+    setEnginePill('No Music', 'err');
     status.error('bro.music is unavailable in this build');
-} else if (models.found) {
+} else if (modelFound && vaeFound) {
     if (!globalThis.advanceTime) {
-        models.load();
+        loadCoreModels(modelFound, vaeFound);
         if (sepFound) loadSeparator(sepFound);
     } else {
-        status.set('ready to load');
+        setEnginePill('Ready', 'ok');
     }
 } else {
-    status.warn(models.check());
+    setEnginePill('Setup Needed', 'warn');
+    status.warn('Click Engine to point at YuE2-3B & VAE folders');
 }

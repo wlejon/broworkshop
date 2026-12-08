@@ -58,7 +58,7 @@ export function createLibrary(deps) {
         items = scanLibrary();
         renderList();
         const countEl = $('#lib-count');
-        if (countEl) countEl.textContent = items.length + ' track' + (items.length === 1 ? '' : 's');
+        if (countEl) countEl.textContent = String(items.length);
     }
 
     function renderList() {
@@ -434,21 +434,21 @@ export function createLibrary(deps) {
         const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
         if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
         const g = canvas.getContext('2d');
-        g.fillStyle = '#0f141e';
+        g.fillStyle = '#0e1015';
         g.fillRect(0, 0, W, H);
         // Selection highlight
         const totalFr = audio.frames / 1920;
         if (selA >= 0 && selB > selA && totalFr > 0) {
             const x0 = (selA / totalFr) * W, x1 = (selB / totalFr) * W;
-            g.fillStyle = 'rgba(93, 162, 255, 0.22)';
+            g.fillStyle = 'rgba(230, 162, 60, 0.22)';
             g.fillRect(x0, 0, x1 - x0, H);
-            g.strokeStyle = 'rgba(93, 162, 255, 0.85)';
+            g.strokeStyle = 'rgba(230, 162, 60, 0.85)';
             g.lineWidth = 1.5;
             g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, H); g.moveTo(x1, 0); g.lineTo(x1, H); g.stroke();
         }
         // Waveform bars
         const mid = H / 2;
-        g.fillStyle = stems && player.useStems ? '#79e8b5' : '#5da2ff';
+        g.fillStyle = stems && player.useStems ? '#4fd1a5' : '#e6a23c';
         const bw = W / wavePeaks.length;
         for (let i = 0; i < wavePeaks.length; i++) {
             const bh = Math.max(1, wavePeaks[i] * (H * 0.44));

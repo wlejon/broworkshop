@@ -143,8 +143,6 @@ export function createSongRadio(deps) {
                 deps.log.add('Steer warning on "' + title + '" (norm ' + e.value.toFixed(2) + ')', 'warn');
                 break;
             case 'songEnd': {
-                const row = known.get(e.song);
-                if (row && !row.preview && kept.has(e.song) && c) deps.director.recordFull(c);
                 playedList.unshift({
                     index: e.song,
                     title,
@@ -205,7 +203,6 @@ export function createSongRadio(deps) {
             } catch (err) { deps.log.add('Save take metadata: ' + err.message, 'warn'); }
         }
         for (const p of playedList) if (p.index === e.song) p.saved = true;
-        if (c) deps.director.recordSave(c);
         deps.log.add('Saved "' + rec.title + '" (' + (e.seconds).toFixed(0) + 's, ' + rec.bits + '-bit) → ' + e.text, 'ok');
         deps.status.ok('Saved "' + rec.title + '"');
         if (deps.onSaved) deps.onSaved({ stem: rec.stem, wavPath: e.text, title: rec.title, wantStems: rec.wantStems });
@@ -220,17 +217,8 @@ export function createSongRadio(deps) {
         notify();
     }
 
-    function skip(explicitLess) {
+    function skip() {
         if (!st) return;
-        if (onAir >= 0) {
-            const c = concepts.get(onAir);
-            const row = known.get(onAir);
-            const playedSec = row && row.start >= 0 ? Math.max(0, (playhead - row.start) / PROGRAM_RATE) : 0;
-            if (c) {
-                if (explicitLess) deps.director.recordLessLike(c);
-                else deps.director.recordSkip(c, playedSec);
-            }
-        }
         st.skip();
         notify();
     }
@@ -253,7 +241,6 @@ export function createSongRadio(deps) {
         const idx = index != null ? index : onAir;
         const c = concepts.get(idx);
         if (!c) { deps.status.warn('No track on air yet'); return; }
-        deps.director.recordMoreLike(c);
         if (st) {
             const v1 = deps.director.variationOf(c, deps.station());
             enqueueConcept(v1, { next: true });
@@ -360,8 +347,8 @@ export function createSongRadio(deps) {
     }
 
     function tagSummary(c) {
-        return [c.genre, c.mood, c.instrumental ? 'instrumental' : ('wordless · ' + c.vocaliseStyle),
-                c.bpm ? c.bpm + ' bpm' : '', ...(c.instruments || []).slice(0, 3)].filter(Boolean).join(' · ');
+        return [c.worldLabel || c.genre, c.instrumental ? 'Instrumental' : ('Wordless · ' + c.vocaliseStyle),
+                c.bpm ? c.bpm + ' bpm' : ''].filter(Boolean).join(' · ');
     }
 
     function snapshot() {

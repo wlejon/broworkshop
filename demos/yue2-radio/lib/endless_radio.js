@@ -10,14 +10,16 @@
 import { PROGRAM_RATE } from "./player.js";
 import { endlessVocaliseSheet } from "./vocalise.js";
 import { saveDir, savePathFor, exportPrefs } from "./takes.js";
+import { spacePhrase, surfaceHints } from "./palettes.js";
+import { composeWorldStyle } from "./director.js";
 
 const KEEP_SECONDS = 180;
 
 export const BRANCH_PRESETS = [
-    { id: 'darker', label: 'Shift Darker', add: 'dark, moody, deep bass, atmospheric pads', knobs: { timbre: -0.6, energy: -0.2 } },
-    { id: 'drive',  label: 'Bring in Drive', add: 'energetic, tight drums, driving groove, punchy', knobs: { energy: 0.45, percussion: 2.0, density: 0.4 } },
-    { id: 'strip',  label: 'Strip Acoustic', add: 'sparse, intimate acoustic guitar, warm Rhodes piano, calm', knobs: { density: -0.8, energy: -0.35 } },
-    { id: 'soar',   label: 'Lush & Cinematic', add: 'cinematic strings, wide stereo pads, euphoric swell', knobs: { timbre: 0.4, density: 0.5, arrangement: 0.4 } },
+    { id: 'darker',  label: 'Nocturnal & Deep', add: 'dark melancholic minor chords, deep bass, moody atmospheric pads', knobs: { valence: -0.9, timbre: -0.6, energy: -0.2 } },
+    { id: 'drive',   label: 'Locked Groove',    add: 'tight syncopated pocket drums, punchy bassline, driving rhythmic groove', knobs: { groove: 0.75, percussion: 2.5, energy: 0.4, density: 0.35 } },
+    { id: 'strip',   label: 'Organic Acoustic', add: 'unplugged intimate acoustic guitar, upright bass, felt piano, warm close room', knobs: { electronic: -1.1, density: -0.75, groove: -0.4, energy: -0.3 } },
+    { id: 'synth',   label: 'Analog Synth Wash', add: 'analog synthesizers, wide chorus pads, shimmering arpeggios, lush hall reverb', knobs: { electronic: 1.1, timbre: 0.3, density: 0.4 } },
 ];
 
 export function createEndlessRadio(deps) {
@@ -48,17 +50,18 @@ export function createEndlessRadio(deps) {
         };
     }
 
-    function buildStationStyle(station) {
-        const parts = [];
-        if (station.genres && station.genres.length) parts.push(station.genres[0]);
-        if (station.moods && station.moods.length) parts.push(station.moods[0]);
-        if (station.instruments && station.instruments.length) parts.push(...station.instruments.slice(0, 3));
-        if (station.spaces && station.spaces.length) parts.push(station.spaces[0]);
-        if (station.vibePrompt && station.vibePrompt.trim()) parts.push(station.vibePrompt.trim());
-        if (station.vocalMode === 'wordless') parts.push('wordless vocal pads, ethereal voice');
-        else if (station.vocalMode === 'instrumental') parts.push('instrumental');
-        if (station.bpm) parts.push(Math.round((station.bpm[0] + station.bpm[1]) / 2) + ' bpm');
-        return parts.filter(Boolean).join(', ') || 'warm analog downtempo, Rhodes piano, subtle drums, pads, instrumental';
+    function buildStationStyle(preset) {
+        const comp = composeWorldStyle(preset);
+        const parts = [
+            comp.baseTags,
+            spacePhrase(preset.space),
+            ...surfaceHints(preset.knobs),
+            preset.promptMode !== 'override' && preset.promptText ? preset.promptText.trim() : '',
+            ...comp.exPhrases,
+            preset.vocalMode === 'wordless' ? 'wordless vocal pads, ethereal voice' : (preset.vocalMode === 'instrumental' ? 'instrumental' : ''),
+            preset.bpm ? Math.round((preset.bpm[0] + preset.bpm[1]) / 2) + ' bpm' : '',
+        ].filter(Boolean);
+        return parts.join(', ') || 'warm analog downtempo, Rhodes piano, subtle drums, pads, instrumental';
     }
 
     function start(customTarget) {
