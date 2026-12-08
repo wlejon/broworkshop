@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #14171d; color: #e8ecf2; font-family: sans-serif; }
+  #viewport { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #hud { position: fixed; top: 14px; left: 14px; padding: 12px 16px; background: rgba(18, 22, 30, 0.86); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; font-size: 13px; line-height: 1.5; max-width: 340px; }
+  #hud h2 { margin: 0 0 6px 0; font-size: 15px; font-weight: 600; }
+  #controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  button { background: #263142; color: #eef3fa; border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 5px 9px; cursor: pointer; font-size: 12px; }
+  button:hover { background: #33435b; }
+  #stats { margin-top: 8px; font-family: monospace; font-size: 11.5px; color: #9ec1e6; white-space: pre; }
+</style>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+  <div id="hud">
+    <h2>Physical Audio Lab</h2>
+    <div>Materials declared on Box3D bodies — zero app sound-event code.</div>
+    <div id="controls">
+      <button id="btn-steel">Drop Steel</button>
+      <button id="btn-glass">Drop Glass</button>
+      <button id="btn-wood">Drop Wood</button>
+      <button id="btn-plastic">Drop Plastic</button>
+      <button id="btn-slide">Slide Block</button>
+      <button id="btn-rubble">Rubble Burst</button>
+    </div>
+    <div id="stats">initializing...</div>
+  </div>
+  <script src="main.js"></script>
+</body>
+</html>
