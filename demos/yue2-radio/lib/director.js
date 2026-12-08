@@ -66,7 +66,7 @@ export function createDirector(opts) {
             const raw = state.promptText.trim();
             return {
                 seed, title: 'Prompt #' + seq, surfaceLabel: raw.slice(0, 64),
-                instrumental, vocaliseStyle: sheet.vocaliseStyle, cot: state.cot || 'off',
+                instrumental, vocaliseStyle: sheet.vocaliseStyle, cot: state.cot || 'full',
                 style: raw, tagEmbeds: null, coords: (state.coords || []).slice(),
                 lyrics: sheet.lyrics, abc: '', origin: 'prompt',
             };
@@ -86,7 +86,7 @@ export function createDirector(opts) {
 
         return {
             seed, title, surfaceLabel, instrumental, vocaliseStyle: sheet.vocaliseStyle,
-            cot: state.cot || 'off', style: '', tagEmbeds: built.tagEmbeds,
+            cot: state.cot || 'full', style: '', tagEmbeds: built.tagEmbeds,
             coords: built.coords, instCoords: built.instCoords || null,
             lyrics: sheet.lyrics, abc: '', origin: aSum ? 'anchor' : 'atlas',
         };

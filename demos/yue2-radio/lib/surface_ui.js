@@ -10,10 +10,8 @@
 
 import { $, h, clear } from "/lib/kit/dom.js";
 import { createAtlasMap } from "./atlas_map.js";
-import {
-    GENRE_FAMILIES, INSTRUMENT_FAMILIES, SPOT_PALETTE,
-    spotLabel, spotsCentroid, projectEmbedToAtlas,
-} from "./genre_atlas.js";
+import { SPOT_PALETTE, spotLabel, spotsCentroid, projectEmbedToAtlas } from "./genre_atlas.js";
+import { GENRE_FAMILIES, INSTRUMENT_FAMILIES } from "./landmarks.js";
 import { EMBED_AXES, randomCoords, formatCoords } from "./embed_surface.js";
 import { VOCALISE_STYLES } from "./vocalise.js";
 
@@ -478,11 +476,11 @@ export function buildControlSurface(deps) {
             b.classList.toggle('on', b.dataset.v === st.vocalMode);
         }
         const vs = $('#vocalise-style');
-        if (vs) {
-            vs.value = st.vocaliseStyle || 'auto';
-            vs.disabled = st.vocalMode === 'instrumental';
+        if (vs) vs.value = st.vocaliseStyle || 'auto';
+        $('#vocalise-row').hidden = st.vocalMode === 'instrumental';
+        for (const b of document.querySelectorAll('#cot-mode button')) {
+            b.classList.toggle('on', b.dataset.cot === (st.cot || 'full'));
         }
-        $('#cot-mode').value = st.cot || 'off';
         $('#nl-prompt').value = st.promptText || '';
         $('#nl-override-on').checked = st.promptMode === 'override';
     }
@@ -742,7 +740,13 @@ export function buildControlSurface(deps) {
         for (const b of document.querySelectorAll('#vocal-mode button')) {
             b.addEventListener('click', () => { deps.state().vocalMode = b.dataset.v; syncFromState(); scheduleLive(true); });
         }
-        $('#cot-mode').addEventListener('change', (e) => { deps.state().cot = e.target.value; scheduleLive(true); });
+        for (const b of document.querySelectorAll('#cot-mode button')) {
+            b.addEventListener('click', () => {
+                deps.state().cot = b.dataset.cot;
+                syncFromState();
+                deps.onSurfaceChanged({ userAction: true, songsOnly: true });
+            });
+        }
 
         $('#nl-prompt').addEventListener('input', (e) => {
             deps.state().promptText = e.target.value;

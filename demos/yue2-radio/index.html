@@ -2,57 +2,54 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>YuE2 Radio — Live Genre Embedding Atlas</title>
+<title>YuE2 Radio</title>
 <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="studio-app ws-flow">
 
-  <!-- ═══════════════ SLIM STUDIO HEADER ═══════════════ -->
+  <!-- ═══════════════ HEADER ═══════════════ -->
   <header class="studio-header">
     <div class="brand">
-      <span class="brand-dot" id="brand-dot"></span>
-      <span class="brand-name">YuE2 RADIO</span>
+      <span class="brand-mark" id="brand-dot"><i></i><i></i><i></i></span>
+      <span class="brand-name">YuE2 <b>Radio</b></span>
     </div>
 
     <nav class="studio-nav" id="ws-nav">
-      <button data-ws="flow" class="active"><span class="nav-live-dot" id="nav-dot-flow" hidden></span>Live Map</button>
-      <button data-ws="songs"><span class="nav-live-dot" id="nav-dot-songs" hidden></span>Song Radio</button>
-      <button data-ws="library">Ableton Crate <span class="nav-count" id="lib-count">0</span></button>
+      <button data-ws="flow" class="active" title="One endless piece that morphs live as you move on the map">
+        <span class="nav-live-dot" id="nav-dot-flow" hidden></span>Live Map</button>
+      <button data-ws="songs" title="Whole tracks, each built from where you are on the map">
+        <span class="nav-live-dot" id="nav-dot-songs" hidden></span>Song Radio</button>
+      <button data-ws="library" title="Saved takes, stems and edits">Crate <span class="nav-count" id="lib-count">0</span></button>
     </nav>
 
     <div class="header-right">
       <span class="status-toast" id="status-toast"></span>
-      <button id="btn-live-auto" class="live-pill on" title="Automatically play &amp; live-update audio whenever you click or drag the map">
-        <span class="live-dot"></span>
-        <span>Live Updates</span>
+      <button id="btn-live-auto" class="live-pill on" title="Map changes play straight away; off = change freely, then Apply">
+        <span class="live-dot"></span><span>Live</span>
       </button>
-      <div class="vol-group" title="Master volume &amp; mute">
-        <button id="btn-mute" class="icon-btn" title="Mute / Unmute">VOL</button>
-        <input id="master-vol" type="range" min="0" max="1" step="0.02" value="0.9">
-      </div>
       <button id="btn-help-toggle" class="icon-btn" title="Mouse &amp; keyboard shortcuts">?</button>
-      <button id="btn-engine-toggle" class="engine-pill" title="Engine, models, folders &amp; stream settings">
+      <button id="btn-engine-toggle" class="engine-pill" title="Models, folders, stream and visualizer settings">
         <span class="pill-dot" id="engine-dot"></span>
         <span id="engine-label">Engine</span>
       </button>
     </div>
   </header>
 
-  <!-- ═══════════════ QUICK CONTROLS CHEAT-SHEET (CLOSED BY DEFAULT) ═══════════════ -->
   <div class="help-bar" id="help-bar" hidden>
     <span><b>Click</b> move spot</span>
-    <span><b>Double-click / Right-click</b> add spot</span>
-    <span><b>Drag spot</b> morph live</span>
-    <span><b>Scroll on spot</b> weight %</span>
+    <span><b>Double / right-click</b> add spot</span>
+    <span><b>Drag</b> morph live</span>
+    <span><b>Scroll on spot</b> weight</span>
     <span><b>Double-click spot</b> remove</span>
-    <span><b>Space</b> play/pause</span>
+    <span><b>Space</b> play / pause</span>
+    <span><b>N</b> next track</span>
     <span><b>P</b> pin sound</span>
-    <span><b>S</b> save clip</span>
+    <span><b>S</b> save</span>
     <span class="spacer"></span>
-    <span class="muted-text"><b>Main</b> = PC1×PC2 · <b>Deep</b> = PC3×PC4 orthogonal axes · <b>Free</b> = raw embed_tokens space</span>
+    <span class="muted-text"><b>Main</b> PC1×PC2 · <b>Deep</b> PC3×PC4 · <b>Free</b> raw embed_tokens — each layer blends on top of the others</span>
   </div>
 
-  <!-- ═══════════════ ENGINE & MODELS POPOVER (CLOSED BY DEFAULT) ═══════════════ -->
+  <!-- ═══════════════ ENGINE POPOVER ═══════════════ -->
   <section class="engine-popover" id="engine-popover" hidden>
     <div class="pop-grid">
       <div class="pop-card">
@@ -87,7 +84,7 @@
       </div>
 
       <div class="pop-card">
-        <div class="pop-title">Radio &amp; Export Settings</div>
+        <div class="pop-title">Radio, Export &amp; Display</div>
         <div class="pop-row">
           <label class="pop-lbl">Save folder</label>
           <span id="save-dir-label" class="mono muted-text path-clip"></span>
@@ -100,6 +97,10 @@
           <label class="mini-ctl">Full ODE <input id="opt-full-ode" type="number" min="8" max="64" step="4" value="32"></label>
           <label class="check-ctl"><input id="opt-autostems" type="checkbox"> Auto-stems on save</label>
         </div>
+        <div class="pop-row">
+          <label class="pop-lbl">Visualizer</label>
+          <div class="vis-ctl" id="vis-ctl"></div>
+        </div>
         <details class="pop-log-box">
           <summary>Session log</summary>
           <div id="log" class="pop-log"></div>
@@ -108,44 +109,49 @@
     </div>
   </section>
 
-  <!-- ═══════════════ STUDIO BODY ═══════════════ -->
+  <!-- ═══════════════ BODY ═══════════════ -->
   <div class="studio-body">
 
-    <!-- ═══════════════ HERO DUAL EMBEDDING ATLAS (LEFT / CENTER) ═══════════════ -->
+    <!-- ─── ATLAS ─── -->
     <section class="atlas-stage" id="atlas-stage">
       <div class="atlas-toolbar">
-        <div class="view-pills" id="map-view-pills">
-          <button data-view="genres" class="on">Genres <span class="pill-count" id="cnt-genres">1</span></button>
-          <button data-view="instruments">Instruments <span class="pill-count" id="cnt-inst">0</span></button>
-          <button data-view="both" title="Show Genre Map and Instrument Map together">Both Maps</button>
+        <div class="tb-group">
+          <span class="tb-label">Map</span>
+          <div class="seg" id="map-view-pills">
+            <button data-view="genres" class="on">Genres <span class="pill-count" id="cnt-genres">1</span></button>
+            <button data-view="instruments">Instruments <span class="pill-count" id="cnt-inst">0</span></button>
+            <button data-view="both" title="Genre and Instrument maps side by side">Both</button>
+          </div>
         </div>
 
-        <button id="btn-add-spot" class="btn xs add-spot-btn" title="When ON, every click adds a new spot on the map (Shift+click or Right-click always adds a spot)">+ Add Spot</button>
-
-        <div class="plane-pills" id="plane-pills">
-          <button data-plane="atlas12" class="on" title="Main musical layer (PC1 × PC2) — blends independently with Deep &amp; Free">Main <span class="pill-count" id="cnt-main">1</span></button>
-          <button data-plane="atlas34" title="Independent Deep layer (PC3 × PC4) — blends on top without moving Main">Deep <span class="pill-count" id="cnt-deep">0</span></button>
-          <button data-plane="raw" title="Independent Free Space layer (raw embed_tokens) — blends on top of Main &amp; Deep">Free <span class="pill-count" id="cnt-free">0</span></button>
+        <div class="tb-group">
+          <span class="tb-label">Layer</span>
+          <div class="seg" id="plane-pills">
+            <button data-plane="atlas12" class="on" title="Main layer (PC1 × PC2): the broad genre and instrument layout">Main <span class="pill-count" id="cnt-main">1</span></button>
+            <button data-plane="atlas34" title="Deep layer (PC3 × PC4): finer texture and groove, blended on top of Main">Deep <span class="pill-count" id="cnt-deep">0</span></button>
+            <button data-plane="raw" title="Free layer: raw embed_tokens space, unlabelled, blended on top of Main and Deep">Free <span class="pill-count" id="cnt-free">0</span></button>
+          </div>
         </div>
 
-        <input id="atlas-filter" class="atlas-search" type="text" placeholder="Find genre or instrument…">
-
-        <div class="btn-group">
-          <button id="btn-random-point" class="btn xs accent-soft" title="Jump to a random musical point">Random</button>
-          <button id="btn-pads-reset" class="btn xs ghost" title="Reset spots on active map">Reset</button>
-        </div>
+        <input id="atlas-filter" class="atlas-search" type="text" placeholder="Find a genre or instrument…  ⏎ adds it">
 
         <div class="spacer"></div>
 
+        <div class="btn-group">
+          <button id="btn-add-spot" class="btn xs add-spot-btn" title="On: every click adds a spot (Shift+click or right-click always adds)">+ Spot</button>
+          <button id="btn-random-point" class="btn xs" title="Jump to a random point on this layer">Random</button>
+          <button id="btn-pads-reset" class="btn xs ghost" title="Reset the spots on this layer">Reset</button>
+        </div>
+
         <div class="preset-inline">
-          <select id="preset-select" title="Saved atlas positions"></select>
-          <button id="btn-preset-save" class="btn xs" title="Save current atlas spot">Save</button>
-          <button id="btn-preset-delete" class="btn xs danger-ghost" hidden title="Delete saved spot">Del</button>
+          <select id="preset-select" title="Saved mixes"></select>
+          <button id="btn-preset-save" class="btn xs" title="Save this mix">Save</button>
+          <button id="btn-preset-delete" class="btn xs danger-ghost" hidden title="Delete this saved mix">Del</button>
         </div>
       </div>
 
       <div id="preset-save-row" class="preset-save-bar" hidden>
-        <input id="preset-save-name" type="text" placeholder="Name this atlas mix…">
+        <input id="preset-save-name" type="text" placeholder="Name this mix…">
         <button id="btn-preset-confirm" class="btn xs accent">Store</button>
         <button id="btn-preset-cancel" class="btn xs ghost">Cancel</button>
       </div>
@@ -155,15 +161,15 @@
           <div class="map-pane-badge">
             <span class="badge-title">GENRES</span>
             <span class="mono xs-label muted-text" id="genre-pane-meta">1 spot</span>
-            <button id="btn-clear-genres" class="btn xs ghost" title="Clear genre spots (play pure instruments)">Clear</button>
+            <button id="btn-clear-genres" class="btn xs ghost" title="Clear the genre spots on this layer">Clear</button>
           </div>
           <canvas id="atlas-canvas" class="atlas-canvas"></canvas>
         </div>
         <div class="map-pane" id="inst-map-pane" hidden>
           <div class="map-pane-badge">
             <span class="badge-title mint-ink">INSTRUMENTS</span>
-            <span class="mono xs-label muted-text" id="inst-pane-meta">none · click to add</span>
-            <button id="btn-clear-insts" class="btn xs ghost" title="Clear instrument spots">Clear</button>
+            <span class="mono xs-label muted-text" id="inst-pane-meta">click to add</span>
+            <button id="btn-clear-insts" class="btn xs ghost" title="Clear the instrument spots on this layer">Clear</button>
           </div>
           <canvas id="inst-atlas-canvas" class="atlas-canvas"></canvas>
         </div>
@@ -172,259 +178,156 @@
       <div class="atlas-hud">
         <div class="hud-mix">
           <span class="hud-dot"></span>
-          <span class="hud-label" id="atlas-mix-readout">Click any genre or drag anywhere to listen live</span>
+          <span class="hud-label" id="atlas-mix-readout">Click any genre or drag anywhere to listen</span>
         </div>
         <div class="hud-legend" id="atlas-legend"></div>
-        <span class="mono xs-label muted-text nowrap" id="atlas-hint">Double-click adds/removes · Scroll weights</span>
       </div>
     </section>
 
-    <!-- ═══════════════ LIVE LISTENING & SCULPTING DOCK (RIGHT) ═══════════════ -->
+    <!-- ─── DOCK ─── -->
     <aside class="live-dock" id="live-dock">
 
-      <!-- ─── DOCK MODE A: LIVE FLOW (CONTINUOUS MORPHING) ─── -->
-      <div class="dock-section" data-dock-pane="flow">
-        <div class="deck-card compact-hero">
-          <div class="hero-top">
-            <div class="onair-cluster">
-              <span class="state-chip" id="fl-state">STANDBY</span>
-              <span class="chip mint" id="fl-eta" hidden></span>
-            </div>
-            <div class="vis-ctl" id="fl-vis-ctl"></div>
-          </div>
-
-          <div class="track-header">
-            <h1 class="dock-title" id="fl-title">Live Genre Map</h1>
-            <div class="track-sub" id="fl-style">Click any genre or drag the map to hear YuE2 morph live</div>
-          </div>
-
-          <div class="morph-bar" id="fl-morph-bar" hidden>
-            <div class="morph-fill" id="fl-morph-fill"></div>
-          </div>
-
-          <div class="vis-stage compact">
-            <canvas class="vis-canvas compact" id="fl-vis"></canvas>
-          </div>
-
-          <div class="prog-times">
-            <span class="mono" id="fl-time">0:00</span>
-            <span class="muted-text xs-label" id="fl-note"></span>
-            <span class="mono muted-text xs-label" id="fl-ahead"></span>
-          </div>
-
-          <div class="transport-row">
-            <div class="transport-left">
-              <button id="fl-start" class="btn accent">▶ Play Live</button>
-              <button id="fl-stop" class="btn danger" hidden>■ Stop</button>
-              <button id="fl-pause" class="btn" disabled title="Pause / resume (Space)">⏸</button>
-              <button id="fl-pin" class="btn mint" disabled title="Pin the currently playing audio onto the map (P)">⊕ Pin Sound</button>
-            </div>
-            <div class="transport-right">
-              <button id="fl-clip-30" class="btn sm" disabled title="Save last 30s to Ableton Crate">♥ 30s</button>
-              <button id="fl-clip-60" class="btn sm accent-soft" disabled title="Save last 60s to Ableton Crate">♥ 60s</button>
-            </div>
+      <section class="dock-panel">
+        <div class="panel-head"><h2>Sound</h2></div>
+        <div class="seg seg-fill" id="vocal-mode">
+          <button data-v="instrumental" class="on">Instrumental</button>
+          <button data-v="mix">Mix</button>
+          <button data-v="wordless">Wordless</button>
+        </div>
+        <div class="ctl-row" id="vocalise-row">
+          <span class="ctl-lbl">Voice</span>
+          <select id="vocalise-style" title="Wordless vocalise palette"></select>
+        </div>
+        <div class="ctl-row" data-dock-pane="songs" hidden title="Score: each track is planned as an ABC chord and melody score first, then voiced. Off starts tracks faster.">
+          <span class="ctl-lbl">Score</span>
+          <div class="seg seg-fill" id="cot-mode">
+            <button data-cot="off">Off</button>
+            <button data-cot="melody">Melody</button>
+            <button data-cot="full" class="on">Full</button>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- ─── DOCK MODE B: SONG RADIO (FULL TRACKS + QUEUE) ─── -->
-      <div class="dock-section" data-dock-pane="songs" hidden>
-        <div class="deck-card compact-hero">
-          <div class="hero-top">
-            <div class="onair-cluster">
-              <span class="state-chip" id="sr-state">STANDBY</span>
-              <span class="station-pill-label" id="sr-station-badge"></span>
-            </div>
-            <div class="vis-ctl" id="sr-vis-ctl"></div>
-          </div>
-
-          <div class="track-header">
-            <h1 class="dock-title" id="sr-title">Ready to tune in</h1>
-            <div class="track-sub" id="sr-tags">Click any genre on the map or press Tune In</div>
-          </div>
-
-          <div class="vis-stage compact">
-            <canvas class="vis-canvas compact" id="sr-vis"></canvas>
-          </div>
-
-          <div class="scrubber">
-            <div class="prog-track" id="sr-prog">
-              <div class="prog-gen" id="sr-prog-gen"></div>
-              <div class="prog-play" id="sr-prog-play"></div>
-            </div>
-            <div class="prog-times">
-              <span class="mono" id="sr-time">0:00</span>
-              <span class="muted-text xs-label" id="sr-note"></span>
-              <span class="mono" id="sr-len">—</span>
-            </div>
-          </div>
-
-          <div class="transport-row">
-            <div class="transport-left">
-              <button id="sr-start" class="btn accent">▶ Tune In</button>
-              <button id="sr-stop" class="btn danger" hidden>■ Stop</button>
-              <button id="sr-pause" class="btn" disabled title="Pause / resume (Space)">⏸</button>
-              <button id="sr-prev" class="btn" disabled title="Replay previous track">⏮</button>
-              <button id="sr-skip" class="btn" disabled title="Skip to next track (N)">⏭</button>
-            </div>
-            <div class="transport-right">
-              <button id="sr-keep" class="btn sm mint" hidden>Keep Full</button>
-              <button id="sr-save" class="btn sm accent-soft" disabled title="Save 24-bit WAV (S)">♥ Save</button>
-              <button id="sr-save-stems" class="btn sm" disabled title="Save &amp; export 4-stem Ableton pack">+Stems</button>
-            </div>
-          </div>
-
-          <div class="action-strip compact">
-            <button id="sr-pin" class="btn xs mint" disabled title="Pin this track onto the map">⊕ Pin</button>
-            <button id="sr-more" class="btn xs" disabled title="More like this (M)">✦ Similar</button>
-            <button id="sr-restyle" class="btn xs" disabled title="Keep chords &amp; tempo, re-voice at map spot">↻ Re-voice</button>
-            <div class="spacer"></div>
-            <label class="check-ctl"><input id="sr-autokeep" type="checkbox" checked> Auto-full</label>
-          </div>
+      <section class="dock-panel">
+        <div class="panel-head">
+          <h2>Shape</h2>
+          <button id="btn-retune-now" class="btn xs accent-soft" title="Send the current map point now">Apply</button>
         </div>
-      </div>
-
-      <!-- ─── IMMEDIATE LIVE CONTROLS (SHARED) ─── -->
-      <div class="deck-card dock-controls">
         <div class="fader-stack">
-          <div class="fader-row live-row" title="VAE latent offset: shifts the PLAYING audio live in ~1 second (right-click resets)">
+          <div class="fader-row" title="VAE latent offset on the audio being made; heard within a couple of seconds (right-click resets)">
             <span class="fader-lbl">Energy <em class="live-tag">LIVE</em></span>
             <input id="fader-energy" type="range" min="-2" max="1" step="0.05" value="0">
             <span class="fader-val mono" id="val-energy">+0.00</span>
           </div>
-          <div class="fader-row" id="drift-row" title="How far each new Song Radio track wanders around your map point">
+          <div class="fader-row" id="drift-row" title="How far each new track wanders around your map point (right-click resets)">
             <span class="fader-lbl">Drift</span>
             <input id="fader-drift" type="range" min="0" max="1.2" step="0.05" value="0.35">
             <span class="fader-val mono" id="val-drift">0.35</span>
           </div>
         </div>
-
-        <div class="seg-bar" id="vocal-mode">
-          <button data-v="instrumental" class="on">Instrumental</button>
-          <button data-v="mix">Mix</button>
-          <button data-v="wordless">Wordless</button>
-        </div>
-
-        <div class="symbolic-row">
-          <select id="vocalise-style" title="Wordless vocalise palette"></select>
-          <select id="cot-mode" title="Off = fastest raw embedding response; Full = ABC chord &amp; melody planner">
-            <option value="off" selected>Score: Off (fastest)</option>
-            <option value="full">Score: Full (ABC)</option>
-            <option value="melody">Score: Melody</option>
-          </select>
-        </div>
-
         <div class="drawer-toggles">
-          <button id="btn-more-pcs" class="btn xs ghost" title="Map Depth sliders (PC3..PC8)">Depth PC3–8</button>
-          <button id="btn-trim-toggle" class="btn xs ghost" title="9 calibrated AR/NAR residual trim axes">Fine Trim</button>
-          <button id="btn-nl-toggle" class="btn xs ghost" title="Project text onto the map or use raw text override">Text Prompt</button>
-          <div class="spacer"></div>
-          <button id="btn-retune-now" class="btn xs accent-soft" title="Force immediate update to current map point">Apply Now</button>
+          <button id="btn-more-pcs" class="drawer-btn" title="Map depth sliders PC3..PC8">Depth</button>
+          <button id="btn-trim-toggle" class="drawer-btn" title="Nine calibrated AR/NAR residual trims">Fine Trim</button>
+          <button id="btn-nl-toggle" class="drawer-btn" title="Place text on the map, or play raw text">Text</button>
         </div>
-
-        <div id="secondary-pcs-box" class="fine-axes-box" hidden>
+        <div id="secondary-pcs-box" class="drawer-box" hidden>
           <div id="secondary-pcs" class="fader-stack"></div>
         </div>
-
-        <div id="fine-axes-box" class="fine-axes-box" hidden>
+        <div id="fine-axes-box" class="drawer-box" hidden>
           <div id="fine-axes-list" class="fine-axes-list"></div>
         </div>
-
-        <div id="nl-drawer" class="nl-drawer" hidden>
+        <div id="nl-drawer" class="drawer-box nl-drawer" hidden>
           <textarea id="nl-prompt" rows="2" spellcheck="false"
-            placeholder="Describe any sound to project onto the map as a ◆ anchor, or toggle Raw Override…"></textarea>
+            placeholder="Describe a sound to place on the map as a ◆ anchor…"></textarea>
           <div class="nl-actions">
-            <button id="btn-nl-pin" class="btn xs mint" title="Encode via yue.embedTags() and place on map">⊕ Place on Map</button>
-            <label class="check-ctl"><input id="nl-override-on" type="checkbox"> Raw text override</label>
+            <button id="btn-nl-pin" class="btn xs mint" title="Encode with yue.embedTags() and place it on the map">⊕ Place on Map</button>
+            <label class="check-ctl"><input id="nl-override-on" type="checkbox"> Play the raw text instead</label>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- ─── ACTIVE MIX: MULTI-SPOT GENRES + INSTRUMENTS + PINNED SOUNDS ─── -->
-      <div class="deck-card">
-        <div class="card-head">
-          <h2>Active Mix</h2>
-          <span class="muted-text xs-label" id="mix-slot-badge">12 genre slots</span>
+      <section class="dock-panel">
+        <div class="panel-head">
+          <h2>Mix</h2>
+          <span class="muted-text xs-label mono" id="mix-slot-badge">12 genre slots</span>
         </div>
-        <div id="balance-row" class="fader-row" hidden title="How many of YuE2's 12 embedding slots go to Genres vs Instruments">
-          <span class="fader-lbl">Genre↔Inst</span>
+        <div id="balance-row" class="fader-row" hidden title="How many of YuE2's 12 tag slots go to genres vs instruments">
+          <span class="fader-lbl">Genre ↔ Inst</span>
           <input id="fader-balance" type="range" min="0.17" max="0.83" step="0.08" value="0.45">
           <span class="fader-val mono" id="val-balance">7G/5I</span>
         </div>
         <div id="spot-mix-list" class="anchor-list"></div>
         <div id="anchor-list" class="anchor-list"></div>
-      </div>
+      </section>
 
-      <!-- ─── LIVE FLOW LOWER: PARALLEL BRANCHES & SCORE LOCK ─── -->
-      <div class="dock-section" data-dock-pane="flow">
-        <details class="deck-card collapsible-card">
-          <summary class="card-summary">Parallel Branches &amp; Score Lock</summary>
-          <div class="collapsible-body">
-            <div id="fl-branch-presets" class="branch-pills"></div>
-            <div class="steer-row compact">
-              <input id="fl-branch-custom" type="text" placeholder="Fork custom text branch…">
-              <button id="fl-branch-add" class="btn xs" disabled>+ Fork</button>
+      <!-- Live Map: branches & score lock -->
+      <details class="dock-panel collapsible" data-dock-pane="flow">
+        <summary class="panel-summary">Branches &amp; Score Lock</summary>
+        <div class="collapsible-body">
+          <div id="fl-branch-presets" class="branch-pills"></div>
+          <div class="steer-row">
+            <input id="fl-branch-custom" type="text" placeholder="Fork a branch from text…">
+            <button id="fl-branch-add" class="btn xs" disabled>+ Fork</button>
+          </div>
+          <div id="fl-branches" class="queue-list">
+            <div class="empty-hint">Play Live, then fork a branch to audition a transition</div>
+          </div>
+          <div class="score-sub">
+            <div class="panel-head">
+              <span class="block-title">ABC Score Lock</span>
+              <span class="muted-text xs-label" id="fl-score-state">free tempo</span>
             </div>
-            <div id="fl-branches" class="queue-list compact">
-              <div class="empty-hint">Play Live, then fork a parallel branch to audition transitions</div>
-            </div>
-            <div class="score-sub">
-              <div class="card-head">
-                <span class="block-title">ABC Score Lock</span>
-                <span class="muted-text xs-label" id="fl-score-state">free tempo</span>
-              </div>
-              <textarea id="fl-score" rows="3" spellcheck="false" placeholder="Optional ABC score for beat-matched bridges…"></textarea>
-              <div class="card-actions">
-                <button id="fl-score-apply" class="btn xs">Lock Score</button>
-                <button id="fl-score-clear" class="btn xs ghost">Clear</button>
-              </div>
+            <textarea id="fl-score" rows="3" spellcheck="false" placeholder="An ABC score: its Q: tempo holds and changes bridge on the beat…"></textarea>
+            <div class="card-actions">
+              <button id="fl-score-apply" class="btn xs">Lock Score</button>
+              <button id="fl-score-clear" class="btn xs ghost">Clear</button>
             </div>
           </div>
-        </details>
-      </div>
+        </div>
+      </details>
 
-      <!-- ─── SONG RADIO LOWER: UP NEXT & RECENTLY PLAYED ─── -->
-      <div class="dock-section" data-dock-pane="songs" hidden>
-        <div class="deck-card">
-          <div class="card-head">
-            <h2><span>Up Next</span> <span class="muted-text mono" id="sr-queue-meta">0 ready</span></h2>
+      <!-- Song Radio: up next & recently played -->
+      <section class="dock-panel" data-dock-pane="songs" hidden>
+        <div class="panel-head">
+          <h2><span>Up Next</span><span class="muted-text mono" id="sr-queue-meta">0 ready</span></h2>
+          <div class="btn-group">
+            <label class="check-ctl" title="Tracks you don't skip continue past the preview to the full song"><input id="sr-autokeep" type="checkbox" checked> Auto-full</label>
             <button id="sr-req-toggle" class="btn xs">+ Request</button>
           </div>
-          <div id="sr-req-box" class="req-box" hidden>
-            <input id="sr-req-style" type="text" placeholder="Describe any track directly…">
-            <div class="req-row">
-              <input id="sr-req-title" type="text" placeholder="Title (optional)">
-              <select id="sr-req-vocal">
-                <option value="instrumental">Inst</option>
-                <option value="wordless" selected>Wordless</option>
-              </select>
-              <button id="sr-req-send" class="btn xs accent">Queue</button>
-            </div>
-            <textarea id="sr-req-lyrics" rows="2" placeholder="Optional custom lyrics / vocalise…"></textarea>
-          </div>
-          <div id="sr-queue" class="queue-list compact">
-            <div class="empty-hint">Press Tune In or click the map</div>
-          </div>
         </div>
-
-        <div class="deck-card">
-          <div class="card-head">
-            <h2>Recently Played</h2>
-            <span class="muted-text xs-label">Pin, replay or save</span>
+        <div id="sr-req-box" class="req-box" hidden>
+          <input id="sr-req-style" type="text" placeholder="Describe a track…">
+          <div class="req-row">
+            <input id="sr-req-title" type="text" placeholder="Title (optional)">
+            <select id="sr-req-vocal">
+              <option value="instrumental">Inst</option>
+              <option value="wordless" selected>Wordless</option>
+            </select>
+            <button id="sr-req-send" class="btn xs accent">Queue</button>
           </div>
-          <div id="sr-played" class="played-list compact">
-            <div class="empty-hint">No tracks played yet</div>
-          </div>
+          <textarea id="sr-req-lyrics" rows="2" placeholder="Optional lyrics / vocalise…"></textarea>
         </div>
-      </div>
+        <div id="sr-queue" class="queue-list">
+          <div class="empty-hint">Press Tune In or click the map</div>
+        </div>
+      </section>
 
+      <section class="dock-panel" data-dock-pane="songs" hidden>
+        <div class="panel-head">
+          <h2>Recently Played</h2>
+          <span class="muted-text xs-label">pin · replay · save</span>
+        </div>
+        <div id="sr-played" class="queue-list">
+          <div class="empty-hint">No tracks played yet</div>
+        </div>
+      </section>
     </aside>
 
-    <!-- ═══════════════ WORKSPACE 3: ABLETON CRATE (FULL WIDTH) ═══════════════ -->
+    <!-- ─── CRATE ─── -->
     <main class="crate-workspace" data-ws-pane="library" hidden>
       <div class="crate-layout">
-        <div class="deck-card crate-list-card">
-          <div class="card-head">
+        <div class="dock-panel crate-list-card">
+          <div class="panel-head">
             <h2>Saved Crate</h2>
             <button id="lib-refresh" class="btn xs">Refresh</button>
           </div>
@@ -432,14 +335,14 @@
         </div>
 
         <div class="crate-detail-area">
-          <div id="lib-empty" class="deck-card crate-empty">
-            <h3>Ableton Crate &amp; Stem Studio</h3>
-            <p class="muted-text">Select a saved track to inspect its beat grid, separate studio-grade 4-stem Ableton packs (2/4-shift HTDemucs, 24/32-bit WAV), audition sample-locked stems, or polish bars with splice &amp; inpaint.</p>
+          <div id="lib-empty" class="dock-panel crate-empty">
+            <h3>Crate &amp; Stem Studio</h3>
+            <p class="muted-text">Pick a saved track to see its beat grid, split it into a 4-stem Ableton pack (HTDemucs, 24/32-bit WAV), audition sample-locked stems, or regenerate bars.</p>
           </div>
 
           <div id="lib-detail" class="crate-detail" hidden>
-            <div class="deck-card">
-              <div class="card-head">
+            <div class="dock-panel">
+              <div class="panel-head">
                 <div>
                   <h2 id="lib-title" class="crate-track-title">Track</h2>
                   <div id="lib-meta" class="muted-text xs-label"></div>
@@ -465,8 +368,8 @@
               </div>
             </div>
 
-            <div class="deck-card">
-              <div class="card-head">
+            <div class="dock-panel">
+              <div class="panel-head">
                 <h2>Ableton Stem Studio <span id="lib-stems-status" class="chip">mix only</span></h2>
                 <div class="btn-group">
                   <select id="lib-stem-quality" title="HTDemucs shift-equivariant quality">
@@ -485,9 +388,9 @@
               <div id="lib-stems-mixer" class="stem-mixer"></div>
             </div>
 
-            <div id="lib-polish-box" class="deck-card" hidden>
-              <div class="card-head">
-                <h2>Quick Polish <span class="muted-text xs-label">select bars on waveform</span></h2>
+            <div id="lib-polish-box" class="dock-panel" hidden>
+              <div class="panel-head">
+                <h2>Quick Polish <span class="muted-text xs-label">select bars on the waveform</span></h2>
                 <div class="btn-group">
                   <button id="lib-polish-regen" class="btn sm accent">Regenerate Span</button>
                   <button id="lib-polish-cut" class="btn sm">Cut Span</button>
@@ -502,19 +405,66 @@
         </div>
       </div>
     </main>
-
   </div>
+
+  <!-- ═══════════════ NOW PLAYING (always visible) ═══════════════ -->
+  <footer class="now-bar" id="now-bar">
+    <div class="np-transport">
+      <button id="np-play" class="np-play" title="Play / Stop (Space pauses)">▶</button>
+      <button id="np-pause" class="np-btn" disabled title="Pause / resume (Space)">❚❚</button>
+      <button id="np-prev" class="np-btn" disabled title="Replay the previous track">⏮</button>
+      <button id="np-skip" class="np-btn" disabled title="Next track (N)">⏭</button>
+    </div>
+
+    <div class="np-info">
+      <div class="np-line">
+        <span class="state-chip" id="np-state">STANDBY</span>
+        <span class="np-mode" id="np-mode">Live Map</span>
+        <span class="chip mint" id="np-eta" hidden></span>
+      </div>
+      <div class="np-title" id="np-title">Click the map to play</div>
+      <div class="np-sub" id="np-sub"></div>
+      <div class="np-prog" id="np-prog">
+        <div class="np-prog-gen" id="np-prog-gen"></div>
+        <div class="np-prog-play" id="np-prog-play"></div>
+      </div>
+    </div>
+
+    <div class="np-vis-wrap">
+      <canvas id="np-vis" class="np-vis"></canvas>
+      <div class="np-times">
+        <span class="mono" id="np-time">0:00</span>
+        <span class="muted-text xs-label" id="np-note"></span>
+        <span class="mono muted-text" id="np-len"></span>
+      </div>
+    </div>
+
+    <div class="np-actions">
+      <button id="np-keep" class="btn sm mint" hidden title="Continue this preview into the full song">Keep Full</button>
+      <button id="np-clip-30" class="btn sm" disabled hidden title="Save the last 30 s to the Crate">♥ 30s</button>
+      <button id="np-save" class="btn sm accent-soft" disabled title="Save (S)">♥ Save</button>
+      <button id="np-stems" class="btn sm" disabled hidden title="Save and export a 4-stem Ableton pack">+Stems</button>
+      <button id="np-pin" class="btn sm mint" disabled title="Pin what is playing onto the map (P)">⊕ Pin</button>
+      <button id="np-more" class="btn sm" disabled hidden title="More like this (M)">✦ Similar</button>
+      <button id="np-restyle" class="btn sm" disabled hidden title="Keep the chords and tempo, re-voice at the map point">↻ Re-voice</button>
+    </div>
+
+    <div class="np-vol" title="Master volume">
+      <button id="btn-mute" class="icon-btn" title="Mute / unmute">VOL</button>
+      <input id="master-vol" type="range" min="0" max="1" step="0.02" value="0.9">
+    </div>
+  </footer>
 
   <!-- ═══════════════ ABC SCORE MODAL ═══════════════ -->
   <div id="abc-modal" class="modal-backdrop" hidden>
     <div class="modal-card">
-      <div class="card-head">
+      <div class="panel-head">
         <h2 id="abc-modal-title">Edit ABC Score</h2>
         <button id="abc-modal-close" class="btn xs ghost">Close</button>
       </div>
       <textarea id="abc-modal-text" rows="12" spellcheck="false"></textarea>
       <div class="card-actions">
-        <span class="muted-text xs-label">Rebuilds this queued song with your exact tempo (Q:) &amp; chords</span>
+        <span class="muted-text xs-label">Rebuilds this queued song with your tempo (Q:) and chords</span>
         <div class="spacer"></div>
         <button id="abc-modal-apply" class="btn sm accent">Apply &amp; Rebuild</button>
       </div>

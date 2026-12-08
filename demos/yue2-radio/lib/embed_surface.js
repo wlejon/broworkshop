@@ -94,7 +94,7 @@ export function emptySurfaceState(overrides) {
         promptText: '',          // optional natural-language override
         vocalMode: 'instrumental',
         vocaliseStyle: 'auto',
-        cot: 'off',
+        cot: 'full',             // Score: the ABC chord & melody plan each Song Radio track is built on
         knobs: Object.assign({}, DEFAULT_KNOBS, o.knobs || {}),
     }, o, {
         coords,
@@ -112,7 +112,7 @@ export const DEFAULT_SURFACE = emptySurfaceState({
     liveAuto: true,
     drift: 0.35,
     vocalMode: 'instrumental',
-    cot: 'off',
+    cot: 'full',
 });
 
 /** Generate a fresh random coordinate vector on the 8D embed_tokens hypersphere. */
@@ -270,7 +270,7 @@ export function surfaceStore() {
                 promptText: state.promptText || '',
                 vocalMode: state.vocalMode || 'instrumental',
                 vocaliseStyle: state.vocaliseStyle || 'auto',
-                cot: state.cot || 'off',
+                cot: state.cot || 'full',
                 knobs: Object.assign({}, DEFAULT_KNOBS, state.knobs || {}),
             };
             const list = prefs.data.custom.filter((x) => x.id !== serialized.id);

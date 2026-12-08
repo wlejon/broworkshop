@@ -1,5 +1,6 @@
 // Non-ML smoke & unit test for Dual-Atlas Multi-Spot YuE2 Radio:
-//   - verifies both Genre Atlas (49 genres) and Instrument Atlas (51 instruments)
+//   - verifies the Genre Atlas and Instrument Atlas (100+ landmarks each)
+//   - verifies the always-present Now Playing bar and Score on by default
 //   - verifies multi-spot selection, blend polygons, weighted slot-partitioned fusion
 //   - verifies Genres / Instruments / Both Maps views, + Add Spot mode, Active Mix dock
 //   - verifies director, variations, score re-voicing, WAV roundtrip, and bro.eye.audit()
@@ -23,6 +24,15 @@ test('boots with hero Dual Atlas (Genres + Instruments), + Add Spot, and Live Up
     check(q('#btn-add-spot'), '+ Add Spot toggle present');
     check(q('#map-view-pills button[data-view="instruments"]'), 'Instruments map tab present');
     check(q('#map-view-pills button[data-view="both"]'), 'Both Maps split view tab present');
+    eq(globalThis.__yue2Radio.state().cot, 'full', 'Score is Full by default');
+    check(q('#cot-mode button[data-cot="full"]').classList.contains('on'), 'Score control shows Full');
+    const bar = q('#now-bar').getBoundingClientRect();
+    check(bar.height >= 60 && bar.width >= 1000, 'Now Playing bar spans the window');
+    for (const ws of ['songs', 'library', 'flow']) {
+        globalThis.__yue2Radio.switchWorkspace(ws);
+        frames(1);
+        check(q('#now-bar').getBoundingClientRect().height >= 60, 'Now Playing bar visible on ' + ws);
+    }
 
     if (bro.music && bro.music.available !== false) {
         const b = bro.music.embedBasis;
@@ -33,8 +43,12 @@ test('boots with hero Dual Atlas (Genres + Instruments), + Add Spot, and Live Up
 test('dual atlas multi-spot slot partitioning produces RMS-matched [12, 2048] tagEmbeds', () => {
     const gAtlas = createFallbackAtlas('genres');
     const iAtlas = createFallbackAtlas('instruments');
-    check(gAtlas.points.length >= 45 && iAtlas.points.length >= 45,
+    check(gAtlas.points.length >= 100 && iAtlas.points.length >= 100,
         `rich dual atlases (${gAtlas.points.length} genres, ${iAtlas.points.length} instruments)`);
+    for (const a of [gAtlas, iAtlas]) {
+        const names = a.points.map((p) => p.name.toLowerCase());
+        eq(new Set(names).size, names.length, a.kind + ' landmark names are unique');
+    }
 
     const dub = gAtlas.points.find((p) => p.name === 'dub techno');
     const bossa = gAtlas.points.find((p) => p.name === 'bossa nova');
