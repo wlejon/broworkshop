@@ -10,7 +10,7 @@
 
 import { $, h, clear } from "/lib/kit/dom.js";
 import { createAtlasMap } from "./atlas_map.js";
-import { SPOT_PALETTE, spotLabel, spotsCentroid, projectEmbedToAtlas } from "./genre_atlas.js";
+import { SPOT_PALETTE, spotLabel, spotsCentroid, projectEmbedToAtlas, pickAtlasForEmbed } from "./genre_atlas.js";
 import { GENRE_FAMILIES, INSTRUMENT_FAMILIES } from "./landmarks.js";
 import { EMBED_AXES, randomCoords, formatCoords } from "./embed_surface.js";
 import { VOCALISE_STYLES } from "./vocalise.js";
@@ -265,11 +265,11 @@ export function buildControlSurface(deps) {
         const host = clear($('#anchor-list'));
         const list = st.anchors || [];
         if (!list.length) {
-            if (genreMap) genreMap.setAnchors([]);
+            pushAnchorsToMaps();
             updateMixReadout();
             return;
         }
-        host.appendChild(h('div.spot-group-lbl', null, h('span', null, 'Pinned Sounds & Prompts')));
+        host.appendChild(h('div.spot-group-lbl', null, h('span', null, 'Typed Sounds')));
         let tot = 0;
         for (const a of list) tot += Math.max(0, a.weight || 0);
         for (const a of list) {
@@ -280,27 +280,29 @@ export function buildControlSurface(deps) {
                     a.weight = parseFloat(e.target.value);
                     st.soloAnchor = false;
                     renderAnchorShares();
-                    if (genreMap) genreMap.setAnchors(st.anchors);
+                    pushAnchorsToMaps();
                     scheduleLive(false);
                 },
             });
             const pctEl = h('span.mono.anchor-pct', { 'data-aid': a.id }, pct + '%');
-            host.appendChild(h('div.anchor-row', null,
+            const off = (a.weight || 0) <= 0.01;
+            host.appendChild(h('div.anchor-row', { style: off ? 'opacity:0.55' : '' },
                 h('div.anchor-head', null,
-                    h('span.anchor-name', { title: a.source || a.label }, '◆ ' + a.label),
-                    h('span.seam-tag', null, a.kind || 'audio'),
+                    h('span.spot-num.typed', null, '◆'),
+                    h('span.anchor-name', { title: a.source || a.label }, a.label),
+                    h('span.seam-tag', null, a.kind === 'audio' ? 'audio' : (a.map === 'instruments' ? 'instrument' : 'genre')),
                     h('div.spacer'),
                     h('button.btn.xs.ghost', {
-                        title: 'Solo this anchor at 100%',
+                        title: 'Solo this sound at 100%',
                         onclick: () => {
                             for (const x of st.anchors) x.weight = x.id === a.id ? 1 : 0;
                             st.soloAnchor = true;
                             renderAnchors();
                             scheduleLive(true);
                         },
-                    }, 'Solo'),
+                    }, 'S'),
                     h('button.btn.xs.danger-ghost', {
-                        title: 'Remove anchor',
+                        title: 'Remove',
                         onclick: () => {
                             st.anchors = st.anchors.filter((x) => x.id !== a.id);
                             st.soloAnchor = false;
@@ -310,7 +312,7 @@ export function buildControlSurface(deps) {
                     }, '×')),
                 h('div.anchor-slider-row', null, slider, pctEl)));
         }
-        if (genreMap) genreMap.setAnchors(list);
+        pushAnchorsToMaps();
         updateMixReadout();
     }
 
@@ -357,12 +359,12 @@ export function buildControlSurface(deps) {
         if (genreMap) {
             genreMap.setPlane(plane, isRaw, gHint);
             genreMap.setSpots(genreListForPlane(st, pk));
-            genreMap.setAnchors(isRaw ? [] : (st.anchors || []));
         }
         if (instMap) {
             instMap.setPlane(plane, false, iHint);
             instMap.setSpots(instListForPlane(st, pk));
         }
+        pushAnchorsToMaps();
         for (const idx of [2, 3, 4, 5, 6, 7]) {
             if (pcSliders[idx]) {
                 pcSliders[idx].value = String(st.coords[idx] || 0);
@@ -485,22 +487,48 @@ export function buildControlSurface(deps) {
         $('#nl-override-on').checked = st.promptMode === 'override';
     }
 
+    // A typed sound sits on the map it belongs to (an instrument on the
+    // Instruments map); its sound blends the same either way.
+    function soloAnchor(anc) {
+        const st = deps.state();
+        for (const x of (st.anchors || [])) x.weight = x.id === anc.id ? 1 : 0;
+        st.soloAnchor = true;
+        renderAnchors();
+        scheduleLive(true);
+        deps.status.ok('Solo ◆ ' + anc.label);
+    }
+
+    function pushAnchorsToMaps() {
+        const st = deps.state();
+        const list = st.anchors || [];
+        const isRaw = activePlaneKey() === 'raw';
+        if (genreMap) genreMap.setAnchors(isRaw ? [] : list.filter((a) => a.map !== 'instruments'));
+        if (instMap) instMap.setAnchors(list.filter((a) => a.map === 'instruments'));
+    }
+
     function addAnchor(anchor) {
         const st = deps.state();
-        const { genres } = deps.getAtlases();
+        const { genres, instruments } = deps.getAtlases();
         if (!st.anchors) st.anchors = [];
+        // A pinned track is a whole song, so it sits among the genres.
+        const map = anchor.map || (anchor.kind === 'audio' ? 'genres' : null) || (anchor.embed ? pickAtlasForEmbed(genres, instruments, anchor.embed, anchor.source) : 'genres');
+        const atlas = map === 'instruments' ? instruments : genres;
         const coords = anchor.coords
             ? Array.from(anchor.coords)
-            : (anchor.embed && genres ? Array.from(projectEmbedToAtlas(genres, anchor.embed)) : st.coords.slice());
+            : (anchor.embed && atlas ? Array.from(projectEmbedToAtlas(atlas, anchor.embed)) : st.coords.slice());
         st.anchors.push(Object.assign({
             id: 'a-' + Date.now() + '-' + Math.floor(Math.random() * 999),
             weight: 0.75,
-            coords,
-        }, anchor, { coords }));
+        }, anchor, { coords, map }));
         st.soloAnchor = false;
         while (st.anchors.length > 6) st.anchors.shift();
+        // Show the map it landed on.
+        const view = st.mapView || 'genres';
+        if (map === 'instruments' && view === 'genres') setMapView('both');
+        else if (map === 'genres' && view === 'instruments') setMapView('both');
         renderAnchors();
         scheduleLive(true);
+        return map;
     }
 
     function refreshAtlases(nextGenres, nextInsts) {
@@ -518,8 +546,9 @@ export function buildControlSurface(deps) {
         rebindSpots(st.genreDeepSpots, nextGenres);
         rebindSpots(st.instSpots, nextInsts);
         rebindSpots(st.instDeepSpots, nextInsts);
-        if (st.anchors && st.anchors.length && nextGenres) {
-            for (const a of st.anchors) if (a.embed) a.coords = Array.from(projectEmbedToAtlas(nextGenres, a.embed));
+        for (const a of st.anchors || []) {
+            const atlas = a.map === 'instruments' ? nextInsts : nextGenres;
+            if (a.embed && atlas) a.coords = Array.from(projectEmbedToAtlas(atlas, a.embed));
         }
         syncLegacyCoords();
         if (genreMap && nextGenres) genreMap.setAtlas(nextGenres);
@@ -548,14 +577,7 @@ export function buildControlSurface(deps) {
                 updateMixReadout();
                 scheduleLive(false);
             },
-            onClickAnchor: (anc) => {
-                const st = deps.state();
-                for (const x of (st.anchors || [])) x.weight = x.id === anc.id ? 1 : 0;
-                st.soloAnchor = true;
-                renderAnchors();
-                scheduleLive(true);
-                deps.status.ok('Focused anchor ◆ ' + anc.label);
-            },
+            onClickAnchor: soloAnchor,
         });
         genreMap.setAtlas(genres);
 
@@ -575,6 +597,7 @@ export function buildControlSurface(deps) {
                 updateMixReadout();
                 scheduleLive(false);
             },
+            onClickAnchor: soloAnchor,
         });
         instMap.setAtlas(instruments);
 
@@ -635,7 +658,9 @@ export function buildControlSurface(deps) {
                 const hit = (v === 'instruments')
                     ? (instMap.snapOrAddLandmark(q, true) || genreMap.snapOrAddLandmark(q, true))
                     : (genreMap.snapOrAddLandmark(q, false) || instMap.snapOrAddLandmark(q, true));
-                if (hit) {
+                // Not on either map: place it as a typed sound.
+                const placed = hit || deps.onPinTextAnchor(q, 'text', { fromSearch: true });
+                if (placed) {
                     filterInp.value = '';
                     genreMap.setFilter('');
                     instMap.setFilter('');

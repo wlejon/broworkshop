@@ -309,16 +309,39 @@ export function createAtlasMap(canvas, opts) {
             }
         }
 
+        // Labels read over the glow through a dark outline.
+        const outlinedText = (txt, x, y) => {
+            g.lineJoin = 'round';
+            g.lineWidth = 3.2 * dpr;
+            g.strokeStyle = 'rgba(7, 9, 13, 0.92)';
+            g.strokeText(txt, x, y);
+            g.fillText(txt, x, y);
+        };
+        const LABEL_FONT = `500 ${Math.round(11.2 * dpr)}px "Segoe UI", -apple-system, sans-serif`;
+        const ANCHOR_FONT = `700 ${Math.round(11.2 * dpr)}px "Segoe UI", -apple-system, sans-serif`;
+        const placed = [];
+        const lineH = Math.round(13.4 * dpr);
+        const margin = 8 * dpr;
+
+        // Typed sounds (◆) claim their label space first; landmarks fit around them.
+        const anchorDraws = [];
+        g.font = ANCHOR_FONT;
+        for (const a of anchors) {
+            if (!a.coords) continue;
+            const [ax, ay] = toPx(a.coords[ax0] || 0, a.coords[ax1] || 0);
+            const tw = g.measureText(a.label).width;
+            const off = 11 * dpr;
+            const lx = ax + off + tw > W - margin ? ax - off - tw : ax + off;
+            anchorDraws.push({ a, ax, ay, lx, tw });
+            placed.push({ x: lx, y: ay, w: tw });
+            placed.push({ x: ax - 7 * dpr, y: ay, w: 14 * dpr });
+        }
+
         // 4. Landmark dots & collision-free labels (hidden in Free Space raw mode!)
         if (!rawMode) {
-        const fontSize = Math.round(10.2 * dpr);
-        g.font = `500 ${fontSize}px "Segoe UI", -apple-system, sans-serif`;
+        g.font = LABEL_FONT;
         g.textAlign = 'left';
         g.textBaseline = 'middle';
-
-        const placed = [];
-        const lineH = Math.round(12.2 * dpr);
-        const margin = 8 * dpr;
 
         const drawOrder = atlas.points.map((_, i) => i).sort((a, b) => {
             const pa = (snappedNames.has(atlas.points[a].name) ? 3 : 0) + (a === hoverLandmarkIdx ? 2 : 0) + (nearIndices.has(a) ? 1 : 0);
@@ -377,9 +400,9 @@ export function createAtlasMap(canvas, opts) {
             for (const [cx, cy] of cands) {
                 if (!overlaps(cx, cy)) { lx = cx; ly = cy; found = true; break; }
             }
-            // With a hundred landmarks a crowded label stays a dot until it
-            // matters: near a spot, hovered, snapped, or matching the search.
-            if (!found && !(isSnapped || isHover || isNear || (q && matches))) {
+            // With a hundred landmarks a crowded label stays a dot unless it
+            // must show: hovered, snapped, or matching the search.
+            if (!found && !(isSnapped || isHover || (q && matches))) {
                 g.globalAlpha = 1;
                 continue;
             }
@@ -398,19 +421,27 @@ export function createAtlasMap(canvas, opts) {
                 g.stroke();
             }
 
-            g.fillStyle = isSnapped || isHover ? '#ffffff' : isNear ? '#dfe6f5' : '#96a2bb';
-            g.globalAlpha = matches ? (isSnapped || isHover ? 1 : isNear ? 0.92 : 0.76) : 0.16;
-            g.fillText(p.name, lx, ly);
+            g.fillStyle = isSnapped || isHover ? '#ffffff' : isNear ? '#e8edf8' : '#bdc6d9';
+            g.globalAlpha = matches ? (isSnapped || isHover ? 1 : isNear ? 0.96 : 0.86) : 0.18;
+            outlinedText(p.name, lx, ly);
             g.globalAlpha = 1;
         }
         } // end !rawMode
 
-        // 5. Pinned Audio/Text Anchor Beacons (◆)
-        for (const a of anchors) {
-            if (!a.coords) continue;
-            const [ax, ay] = toPx(a.coords[ax0] || 0, a.coords[ax1] || 0);
+        // 5. Typed sounds (◆): a diamond marker with its name beside it, in
+        // the landmark label style, mint like the Mix panel's ◆ badge.
+        g.font = ANCHOR_FONT;
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        for (const { a, ax, ay, lx } of anchorDraws) {
             const active = (a.weight || 0) > 0.01;
-            const ds = (hoverAnchorId === a.id ? 7.5 : 6) * dpr;
+            const hov = hoverAnchorId === a.id;
+            const ds = (hov ? 7.5 : 6.2) * dpr;
+            if (active) {
+                g.fillStyle = 'rgba(79, 209, 165, 0.18)';
+                g.beginPath();
+                g.arc(ax, ay, ds + 6 * dpr, 0, Math.PI * 2);
+                g.fill();
+            }
             g.fillStyle = active ? '#4fd1a5' : '#58627a';
             g.strokeStyle = '#090b10';
             g.lineWidth = 2 * dpr;
@@ -418,21 +449,8 @@ export function createAtlasMap(canvas, opts) {
             g.moveTo(ax, ay - ds); g.lineTo(ax + ds, ay); g.lineTo(ax, ay + ds); g.lineTo(ax - ds, ay);
             g.closePath();
             g.fill(); g.stroke();
-
-            const tagTxt = '◆ ' + a.label;
-            g.font = `600 ${Math.round(9.5 * dpr)}px "Segoe UI", sans-serif`;
-            const tw = g.measureText(tagTxt).width + 10 * dpr;
-            const pxPill = Math.max(6 * dpr, Math.min(W - tw - 6 * dpr, ax - tw / 2));
-            const pyPill = Math.max(14 * dpr, ay - ds - 12 * dpr);
-            g.fillStyle = 'rgba(12, 16, 22, 0.90)';
-            g.strokeStyle = active ? 'rgba(79, 209, 165, 0.65)' : 'rgba(120, 130, 155, 0.35)';
-            g.lineWidth = 1 * dpr;
-            g.beginPath();
-            g.roundRect(pxPill, pyPill - 8 * dpr, tw, 16 * dpr, 6 * dpr);
-            g.fill(); g.stroke();
-            g.fillStyle = active ? '#9ff0d3' : '#8a95ad';
-            g.textAlign = 'center'; g.textBaseline = 'middle';
-            g.fillText(tagTxt, pxPill + tw / 2, pyPill);
+            g.fillStyle = active ? (hov ? '#ffffff' : '#9ff0d3') : '#8a95ad';
+            outlinedText(a.label, lx, ay);
         }
 
         // 6. ON AIR pulsing ring + dashed trajectory toward Blend Centroid

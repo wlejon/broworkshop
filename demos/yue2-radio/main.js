@@ -298,14 +298,15 @@ const surface = buildControlSurface({
         applySurfaceChange({ userAction: true, force: true });
     },
     onSurfaceChanged: (meta) => applySurfaceChange(meta || {}),
-    onPinTextAnchor: (text, kind) => {
-        if (!yue || !yue.loaded) { status.warn('Wait for YuE2 model to load first'); return; }
+    onPinTextAnchor: (text, kind, opts) => {
+        if (!yue || !yue.loaded) { status.warn('Wait for YuE2 model to load first'); return false; }
         try {
             const emb = yue.embedTags(text, 12);
-            surface.addAnchor({ label: text.slice(0, 24), kind: kind || 'text', source: text, embed: emb });
-            if (kind !== 'genre') $('#nl-prompt').value = '';
-            status.ok('Placed ◆ "' + text.slice(0, 24) + '" on the map');
-        } catch (e) { status.error('embedTags: ' + e.message); }
+            const map = surface.addAnchor({ label: text.slice(0, 24), kind: kind || 'text', source: text, embed: emb });
+            if (!(opts && opts.fromSearch)) $('#nl-prompt').value = '';
+            status.ok('Placed ◆ "' + text.slice(0, 24) + '" on the ' + (map === 'instruments' ? 'Instruments' : 'Genres') + ' map');
+            return true;
+        } catch (e) { status.error('embedTags: ' + e.message); return false; }
     },
     onKnob: (name, val) => {
         if (endlessRadio.running) endlessRadio.setKnob(name, val);
@@ -702,6 +703,8 @@ globalThis.__yue2Radio = {
     store, director, songRadio, endlessRadio, library, surface, switchWorkspace, nowPlaying,
     programPlayer: progPlayer,
     modelsReady: () => !!(yue && vae),
+    atlases: () => ({ genres: genreAtlas, instruments: instAtlas }),
+    yue: () => yue,
     state: () => activeState,
     atlas: () => genreAtlas,
     instAtlas: () => instAtlas,

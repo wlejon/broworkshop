@@ -245,6 +245,51 @@ export function projectEmbedToAtlas(atlas, embed12x2048) {
     return out;
 }
 
+const pooledCache = new WeakMap();   // landmark point → its mean-pooled embed
+
+function centeredCosine(a, b, center) {
+    let dot = 0, na = 0, nb = 0;
+    for (let d = 0; d < HIDDEN; d++) {
+        const x = a[d] - center[d], y = b[d] - center[d];
+        dot += x * y; na += x * x; nb += y * y;
+    }
+    return dot / (Math.sqrt(na * nb) || 1);
+}
+
+/**
+ * Which map a typed sound belongs on: 'instruments' or 'genres'. A name that
+ * matches landmarks on one map only decides it; otherwise the side of the two
+ * clouds the embedding falls on: its mean cosine to every landmark of each map,
+ * centred on both maps' shared mean. (Measured on 28 typed words, that misses
+ * only folk genres beside world instruments: sea shanty, polka, mariachi.)
+ */
+export function pickAtlasForEmbed(genres, instruments, embed12x2048, text) {
+    const norm = (s) => s.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const t = norm(text || '');
+    const named = (atlas) => !!(atlas && t && atlas.points.some((p) => {
+        const n = norm(p.name);
+        return n === t || (t.length >= 3 && (n.includes(t) || t.includes(n)));
+    }));
+    const inInst = named(instruments), inGenre = named(genres);
+    if (inInst !== inGenre) return inInst ? 'instruments' : 'genres';
+    if (!genres || !instruments || !genres.liveModel || !instruments.liveModel || !embed12x2048) return 'genres';
+    const q = meanPoolEmbed(embed12x2048);
+    const center = new Float32Array(HIDDEN);
+    for (let d = 0; d < HIDDEN; d++) center[d] = 0.5 * (genres.mean[d] + instruments.mean[d]);
+    const score = (atlas) => {
+        let sum = 0, n = 0;
+        for (const p of atlas.points) {
+            if (!p.embed) continue;
+            let pooled = pooledCache.get(p);
+            if (!pooled) { pooled = meanPoolEmbed(p.embed); pooledCache.set(p, pooled); }
+            sum += centeredCosine(q, pooled, center);
+            n++;
+        }
+        return n ? sum / n : 0;
+    };
+    return score(instruments) > score(genres) ? 'instruments' : 'genres';
+}
+
 export function atlasNeighborhood(atlas, coords, planeAxes = [0, 1], maxItems = 6) {
     if (!atlas || !atlas.points.length) return [];
     const [ax, ay] = planeAxes;
