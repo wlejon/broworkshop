@@ -515,8 +515,12 @@ export function buildControlSurface(deps) {
 
     function syncFromState() {
         const st = deps.state();
-        // The built-in mix opens on the pad with the pad already playing.
-        if (st.builtin && st.mapView === 'pad' && !padInSync(st)) applyPad(st, deps.getAtlases(), deps.embedText);
+        // The built-in mix opens on the pad with the pad already playing; a
+        // saved pad mix is written again, which brings back its typed
+        // corners' embeddings (they are not saved).
+        if ((st.builtin && st.mapView === 'pad' && !padInSync(st)) || padInSync(st)) {
+            applyPad(st, deps.getAtlases(), deps.embedText);
+        }
         renderPresets();
         syncMapsFromState();
         renderAnchors();

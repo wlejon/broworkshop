@@ -105,7 +105,7 @@ export function emptySurfaceState(overrides) {
 
 export const DEFAULT_SURFACE = emptySurfaceState({
     id: 'open-manifold',
-    name: 'Genre Atlas',
+    name: 'Starter pad',
     builtin: true,
     coords: [0, 0, 0, 0, 0, 0, 0, 0],
     snappedGenre: null,
