@@ -6,11 +6,14 @@
 //     · Click / drag an existing spot to reposition it live
 //     · Click open space or a landmark to move the selected spot (or drop spot #1)
 //     · "+ Add Spot" mode OR Shift+click / Ctrl+click / Right-click drops a NEW spot
-//     · Alt+click a spot removes it; scroll wheel over a spot adjusts its weight
+//     · Alt+click a spot removes it; Shift+scroll over a spot adjusts its weight
+//   - Scroll zooms about the pointer, drag on open space (or middle-drag) pans,
+//     and − / + / Fit sit top-right (atlas_view.js)
 //   - Draws a luminous blend polygon & weighted centroid (✦) when 2+ spots are active
 //   - Draws pulsing Mint ON AIR marker + animated ETA countdown arc during live morphs
 
 import { atlasNeighborhood, formatAtlasMix, spotsCentroid, SPOT_PALETTE } from "./genre_atlas.js";
+import { createAtlasView } from "./atlas_view.js";
 
 const PAD_X = 28;
 const PAD_Y = 24;
@@ -18,6 +21,7 @@ const SNAP_PX = 15;
 const SPOT_HIT_PX = 16;
 const WARP_K = 1.25;
 const GLOW_SCALE = 8;
+const PAN_SLOP_PX = 4;
 
 const toDisp = (c) => Math.asinh(c * WARP_K);
 const fromDisp = (d) => Math.sinh(d) / WARP_K;
@@ -46,6 +50,10 @@ export function createAtlasMap(canvas, opts) {
     let hoverLandmarkIdx = -1;
     let hoverSpotId = null;
     let hoverAnchorId = null;
+    let hoverZoomBtn = null;
+    // A press on open space: a click places a spot, a drag pans (zoomed in)
+    // or drags the new spot (whole plane in view, nothing to pan).
+    let pressOpen = null;   // { x, y, lastX, lastY, wantAdd, panning, pointerId }
 
     let W = 0, H = 0, dpr = 1, g = null;
     // The family glow, painted once per plane and size at GLOW_SCALE below the
@@ -77,19 +85,24 @@ export function createAtlasMap(canvas, opts) {
         return [d0 - pad, d1 + pad];
     }
 
+    // Zoom and pan (atlas_view.js); a change drops the glow painted for the old view.
+    const view = createAtlasView(() => ({ W, H, dpr }), {
+        padX: PAD_X, padY: PAD_Y,
+        onChange() { glowCache.clear(); draw(); },
+    });
+
     function toPx(c0, c1) {
         const [x0, x1] = domain(planeAxes[0]);
         const [y0, y1] = domain(planeAxes[1]);
-        const px = PAD_X * dpr + ((toDisp(c0) - x0) / (x1 - x0 || 1)) * (W - 2 * PAD_X * dpr);
-        const py = H - PAD_Y * dpr - ((toDisp(c1) - y0) / (y1 - y0 || 1)) * (H - 2 * PAD_Y * dpr);
-        return [px, py];
+        return view.pxOfFrac((toDisp(c0) - x0) / (x1 - x0 || 1), (toDisp(c1) - y0) / (y1 - y0 || 1));
     }
 
     function fromPx(px, py) {
         const [x0, x1] = domain(planeAxes[0]);
         const [y0, y1] = domain(planeAxes[1]);
-        const d0 = x0 + ((px - PAD_X * dpr) / Math.max(1, W - 2 * PAD_X * dpr)) * (x1 - x0);
-        const d1 = y0 + ((H - PAD_Y * dpr - py) / Math.max(1, H - 2 * PAD_Y * dpr)) * (y1 - y0);
+        const [u, v] = view.fracOfPx(px, py);
+        const d0 = x0 + u * (x1 - x0);
+        const d1 = y0 + v * (y1 - y0);
         return [
             fromDisp(Math.max(x0, Math.min(x1, d0))),
             fromDisp(Math.max(y0, Math.min(y1, d1))),
@@ -104,7 +117,7 @@ export function createAtlasMap(canvas, opts) {
         const c = document.createElement('canvas');
         c.width = lw; c.height = lh;
         const lg = c.getContext('2d');
-        const radius = Math.min(lw, lh) * 0.25;
+        const radius = Math.min(lw, lh) * 0.25 * view.zoom;
         for (const p of atlas.points) {
             const [px, py] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
             const x = px / GLOW_SCALE, y = py / GLOW_SCALE;
@@ -147,7 +160,7 @@ export function createAtlasMap(canvas, opts) {
         const [ox, oy] = toPx(0, 0);
         bg.strokeStyle = 'rgba(255, 255, 255, 0.045)';
         bg.lineWidth = Math.max(1, dpr);
-        const maxR = Math.hypot(W, H) * 0.42;
+        const maxR = Math.hypot(W, H) * 0.42 * view.zoom;
         for (let k = 1; k <= 4; k++) {
             bg.beginPath();
             bg.arc(ox, oy, (maxR * k) / 4, 0, Math.PI * 2);
@@ -324,6 +337,8 @@ export function createAtlasMap(canvas, opts) {
         const placed = [];
         const lineH = Math.round(13.4 * dpr);
         const margin = 8 * dpr;
+        // The map's chip row (spot count, Clear) and the zoom buttons hold the top strip.
+        const labelTop = 56 * dpr;
 
         // Typed sounds (◆) claim their label space first; landmarks fit around them.
         const anchorDraws = [];
@@ -357,6 +372,7 @@ export function createAtlasMap(canvas, opts) {
         for (const i of drawOrder) {
             const p = atlas.points[i];
             const [px, py] = toPx(p.coords[ax0], p.coords[ax1]);
+            if (px < -8 * dpr || px > W + 8 * dpr || py < -8 * dpr || py > H + 8 * dpr) continue;
             const matches = !q || p.name.toLowerCase().includes(q) || p.fam.includes(q);
             const isSnapped = snappedNames.has(p.name);
             const isHover = i === hoverLandmarkIdx;
@@ -395,7 +411,7 @@ export function createAtlasMap(canvas, opts) {
             ];
             let lx = cands[0][0], ly = cands[0][1];
             const overlaps = (cx, cy) => {
-                if (cx < margin || cx + tw > W - margin || cy < 16 * dpr || cy > H - 16 * dpr) return true;
+                if (cx < margin || cx + tw > W - margin || cy < labelTop || cy > H - 16 * dpr) return true;
                 for (const r of placed) {
                     if (cx < r.x + r.w + 5 * dpr && r.x < cx + tw + 5 * dpr && Math.abs(cy - r.y) < lineH) return true;
                 }
@@ -413,7 +429,7 @@ export function createAtlasMap(canvas, opts) {
             }
             if (!found) {
                 lx = Math.max(margin, Math.min(W - margin - tw, lx));
-                ly = Math.max(16 * dpr, Math.min(H - 16 * dpr, ly));
+                ly = Math.max(labelTop, Math.min(H - 16 * dpr, ly));
             }
             placed.push({ x: lx, y: ly, w: tw });
 
@@ -612,12 +628,14 @@ export function createAtlasMap(canvas, opts) {
             g.fillText(txt, W / 2, hy + 12 * dpr);
         }
 
+        view.drawButtons(g, hoverZoomBtn);
+
         // 9. Hover preview tooltip
-        if (hoverPx && !dragSpotId) {
+        if (hoverPx && !dragSpotId && !hoverZoomBtn && !(pressOpen && pressOpen.panning)) {
             const [hx, hy] = hoverPx;
             let label = '';
             if (hoverSpotId) {
-                label = 'Drag to move · Scroll weight · Double-click remove';
+                label = 'Drag to move · Shift+scroll weight · Double-click remove';
             } else if (hoverLandmarkIdx >= 0) {
                 const nm = atlas.points[hoverLandmarkIdx].name;
                 label = addSpotMode ? `+ Add "${nm}"` : `${nm} (click move · dbl-click / right-click add)`;
@@ -705,6 +723,17 @@ export function createAtlasMap(canvas, opts) {
         if (!atlas) return;
         const [px, py] = eventPx(e);
 
+        const zb = e.button === 0 ? view.buttonAt(px, py) : null;
+        if (zb) { view.press(zb); return; }
+
+        // Middle-drag pans from anywhere.
+        if (e.button === 1) {
+            e.preventDefault();
+            pressOpen = { x: px, y: py, lastX: px, lastY: py, wantAdd: false, panning: true, middle: true };
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            return;
+        }
+
         // Right-click ALWAYS adds a new spot (or removes if right-clicking an existing spot while >1? No: always add!)
         if (e.button === 2) {
             placeNewOrMove(px, py, true);
@@ -734,21 +763,41 @@ export function createAtlasMap(canvas, opts) {
         if (anc && o.onClickAnchor) { o.onClickAnchor(anc); return; }
 
         const wantAdd = addSpotMode || e.shiftKey || e.ctrlKey || e.metaKey;
-        const sp = placeNewOrMove(px, py, wantAdd);
-        if (!sp.snapped) {
-            dragSpotId = sp.id;
-            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-            notifyChange(true);
-        } else {
+        if (nearestLandmark(px, py) >= 0) {
+            placeNewOrMove(px, py, wantAdd);
             notifyChange(false);
             notifyCommit();
+            return;
         }
+        // Open space: decided on the first move (drag) or on release (click).
+        pressOpen = { x: px, y: py, lastX: px, lastY: py, wantAdd, panning: false };
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     });
 
     canvas.addEventListener('pointermove', (e) => {
         if (!atlas) return;
         const [px, py] = eventPx(e);
         hoverPx = [px, py];
+        if (pressOpen && !dragSpotId) {
+            const moved = Math.hypot(px - pressOpen.x, py - pressOpen.y) > PAN_SLOP_PX * dpr;
+            if (!pressOpen.panning && moved) {
+                if (view.zoomed()) {
+                    pressOpen.panning = true;
+                } else {
+                    // Whole plane in view: drop the spot where the press began and drag it.
+                    const sp = placeNewOrMove(pressOpen.x, pressOpen.y, pressOpen.wantAdd);
+                    pressOpen = null;
+                    dragSpotId = sp.id;
+                }
+            }
+            if (pressOpen && pressOpen.panning) {
+                canvas.style.cursor = 'grabbing';
+                view.panBy(px - pressOpen.lastX, py - pressOpen.lastY);
+                pressOpen.lastX = px; pressOpen.lastY = py;
+                return;
+            }
+            if (pressOpen) return;
+        }
         if (dragSpotId) {
             const sp = spots.find((s) => s.id === dragSpotId);
             if (sp) {
@@ -766,16 +815,34 @@ export function createAtlasMap(canvas, opts) {
             }
             return;
         }
-        const hs = nearestSpot(px, py);
+        const zb = view.buttonAt(px, py);
+        hoverZoomBtn = zb ? zb.id : null;
+        const hs = zb ? null : nearestSpot(px, py);
         hoverSpotId = hs ? hs.id : null;
-        hoverLandmarkIdx = hs ? -1 : nearestLandmark(px, py);
-        const anc = hs ? null : nearestAnchor(px, py);
+        hoverLandmarkIdx = (hs || zb) ? -1 : nearestLandmark(px, py);
+        const anc = (hs || zb) ? null : nearestAnchor(px, py);
         hoverAnchorId = anc ? anc.id : null;
-        canvas.style.cursor = hoverSpotId ? 'grab' : (hoverLandmarkIdx >= 0 || hoverAnchorId) ? 'pointer' : (addSpotMode ? 'copy' : 'crosshair');
+        canvas.style.cursor = zb ? 'pointer'
+            : hoverSpotId ? 'grab'
+            : (hoverLandmarkIdx >= 0 || hoverAnchorId) ? 'pointer'
+            : (addSpotMode ? 'copy' : 'crosshair');
         draw();
     });
 
-    const endDrag = () => {
+    const endDrag = (e) => {
+        if (pressOpen) {
+            const p = pressOpen;
+            pressOpen = null;
+            if (!p.panning && e && e.type === 'pointerup') {
+                // A click on open space: place (or move) a spot there.
+                placeNewOrMove(p.x, p.y, p.wantAdd);
+                notifyChange(false);
+                notifyCommit();
+            } else {
+                draw();
+            }
+            return;
+        }
         if (!dragSpotId) return;
         dragSpotId = null;
         notifyCommit();
@@ -783,7 +850,7 @@ export function createAtlasMap(canvas, opts) {
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('pointerleave', () => {
-        hoverPx = null; hoverLandmarkIdx = -1; hoverSpotId = null; hoverAnchorId = null;
+        hoverPx = null; hoverLandmarkIdx = -1; hoverSpotId = null; hoverAnchorId = null; hoverZoomBtn = null;
         draw();
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -805,23 +872,39 @@ export function createAtlasMap(canvas, opts) {
         notifyCommit();
     });
 
-    // Scroll wheel over a spot adjusts its relative weight!
+    // Scroll zooms about the pointer; Shift/Alt+scroll over a spot sets its weight.
     canvas.addEventListener('wheel', (e) => {
         if (!atlas) return;
         const [px, py] = eventPx(e);
-        const sp = nearestSpot(px, py);
-        if (!sp) return;
+        const dy = e.deltaY || e.deltaX;
+        if (!dy) return;
         e.preventDefault();
-        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        const sp = (e.shiftKey || e.altKey) ? nearestSpot(px, py) : null;
+        if (!sp) {
+            if (e.ctrlKey && e.deltaMode === 0) {
+                view.zoomAt(px, py, Math.exp(-dy * 0.01));       // trackpad pinch
+            } else {
+                view.zoomAt(px, py, dy < 0 ? 1.25 : 1 / 1.25);
+            }
+            return;
+        }
+        const delta = dy < 0 ? 0.1 : -0.1;
         sp.weight = Math.max(0.1, Math.min(2.0, Math.round(((sp.weight == null ? 1 : sp.weight) + delta) * 100) / 100));
         notifyChange(false);
         notifyCommit();
     }, { passive: false });
 
     return {
-        setAtlas(nextAtlas) { atlas = nextAtlas; glowCache.clear(); draw(); },
+        setAtlas(nextAtlas) {
+            if (!atlas || !nextAtlas || atlas.kind !== nextAtlas.kind) view.reset(true);
+            atlas = nextAtlas; glowCache.clear(); draw();
+        },
         setPlane(axes, isRaw = false, nextEmptyHint) {
-            planeAxes = axes.slice(0, 2);
+            const next = axes.slice(0, 2);
+            if (next[0] !== planeAxes[0] || next[1] !== planeAxes[1] || !!isRaw !== rawMode) {
+                view.reset(true); glowCache.clear();
+            }
+            planeAxes = next;
             rawMode = !!isRaw;
             if (nextEmptyHint != null) o.emptyHint = nextEmptyHint;
             draw();
@@ -858,6 +941,13 @@ export function createAtlasMap(canvas, opts) {
             return true;
         },
         redraw: draw,
+        /** Zoom by `factor` about the canvas point (x, y) in CSS px (centre when omitted). */
+        zoomBy(factor, x, y) {
+            if (!ensureSize()) return;
+            view.zoomAt(x == null ? W / 2 : x * dpr, y == null ? H / 2 : y * dpr, factor);
+        },
+        resetView() { view.reset(); },
+        getView() { return { zoom: view.zoom, u: view.u, v: view.v }; },
         /** Redraw when the box or display scale changed (a resize, a maximise,
          *  a move to another monitor): a stale backing would be stretched. */
         redrawIfResized() {

@@ -841,5 +841,6 @@ export function buildControlSurface(deps) {
             if (genreMap) genreMap.redrawIfResized();
             if (instMap) instMap.redrawIfResized();
         },
+        maps() { return { genres: genreMap, instruments: instMap }; },
     };
 }
