@@ -116,6 +116,7 @@
         { "dir": "demos/window-lab" },
         { "dir": "demos/wrecking-lab" },
         { "dir": "demos/yue2-lab" },
+        { "dir": "demos/yue2-radio" },
 
         { "dir": "ai/ardy-motion" },
         { "dir": "ai/birds" },

@@ -1,0 +1,7 @@
+{
+    "title": "YuE2 Radio",
+    "width": 1520,
+    "height": 960,
+    "lib": "../../lib",
+    "permissions": ["files"]
+}
