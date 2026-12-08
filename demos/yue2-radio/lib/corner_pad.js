@@ -259,16 +259,20 @@ export function createCornerPad(o) {
         glow.addColorStop(1, `rgba(${rgb}, 0)`);
         g.fillStyle = glow;
         g.fillRect(r.l, r.t, r.w, r.h);
+        // The whole pad breathes in the mix's colour, so a puck in a corner
+        // still lights it.
+        g.fillStyle = `rgba(${rgb}, ${(0.03 + 0.12 * b.level + 0.12 * b.kick).toFixed(3)})`;
+        g.fillRect(r.l, r.t, r.w, r.h);
         if (b.kick > lastKick + 0.25) ripples.push({ r: 14 * dpr, a: b.kick });
         lastKick = b.kick;
         g.lineWidth = 2 * dpr;
         for (const q of ripples) {
-            q.r += dt * reach * 0.6;
-            const fade = Math.max(0, 1 - q.r / (reach * 0.6));
+            q.r += dt * reach * 0.75;
+            const fade = Math.max(0, 1 - q.r / (reach * 0.8));
             g.strokeStyle = `rgba(${rgb}, ${(q.a * fade * fade * 0.55).toFixed(3)})`;
             g.beginPath(); g.arc(px, py, q.r, 0, Math.PI * 2); g.stroke();
         }
-        ripples = ripples.filter((q) => q.r < reach * 0.6);
+        ripples = ripples.filter((q) => q.r < reach * 0.8);
     }
 
     function draw() {
