@@ -515,12 +515,11 @@ export function buildControlSurface(deps) {
 
     function syncFromState() {
         const st = deps.state();
-        // The built-in mix opens on the pad with the pad already playing; a
+        // The built-in mix's spot is placed by name on the current atlas. A
         // saved pad mix is written again, which brings back its typed
         // corners' embeddings (they are not saved).
-        if ((st.builtin && st.mapView === 'pad' && !padInSync(st)) || padInSync(st)) {
-            applyPad(st, deps.getAtlases(), deps.embedText);
-        }
+        if (st.builtin) rebindSpots(st.genreSpots, deps.getAtlases().genres);
+        if (padInSync(st)) applyPad(st, deps.getAtlases(), deps.embedText);
         renderPresets();
         syncMapsFromState();
         renderAnchors();
@@ -600,17 +599,19 @@ export function buildControlSurface(deps) {
         return map;
     }
 
+    // A spot snapped to a named landmark sits where that landmark is on the atlas.
+    function rebindSpots(spotsList, atlasObj) {
+        if (!spotsList || !atlasObj) return;
+        for (const s of spotsList) {
+            if (s.snapped) {
+                const pt = atlasObj.points.find((p) => p.name === s.snapped);
+                if (pt) s.coords = Array.from(pt.coords);
+            }
+        }
+    }
+
     function refreshAtlases(nextGenres, nextInsts) {
         const st = deps.state();
-        const rebindSpots = (spotsList, atlasObj) => {
-            if (!spotsList || !atlasObj) return;
-            for (const s of spotsList) {
-                if (s.snapped) {
-                    const pt = atlasObj.points.find((p) => p.name === s.snapped);
-                    if (pt) s.coords = Array.from(pt.coords);
-                }
-            }
-        };
         rebindSpots(st.genreSpots, nextGenres);
         rebindSpots(st.genreDeepSpots, nextGenres);
         rebindSpots(st.instSpots, nextInsts);

@@ -15,19 +15,15 @@ import { buildInstrumentalStem, STEM_QUALITY } from "/app/lib/stems.js";
 
 frames(6);
 
-test('boots on the corner pad, already playing, with the maps a tab away', () => {
+test('boots on the Genres map with one spot on synthwave, the pad a tab away', () => {
     check(globalThis.__yue2Radio, 'app test hook exposed');
     const st = globalThis.__yue2Radio.state();
-    eq(st.mapView, 'pad', 'opens on the pad');
-    const rect = q('#pad-canvas').getBoundingClientRect();
-    check(rect.width >= 700 && rect.height >= 450,
-        `the pad is large (${Math.round(rect.width)}x${Math.round(rect.height)})`);
-    const names = [...document.querySelectorAll('.pad-corner .pc-name')].map((e) => e.textContent);
-    eq(names.length, 4, 'four corner chips');
-    check(names.every((n) => n.length > 0), 'every corner names its sound: ' + names.join(', '));
-    const pads = [...st.genreSpots, ...st.instSpots];
-    check(pads.length === 4 && pads.every((s) => /^pad-/.test(s.id)), 'the pad holds the mix at boot');
-    check(q('#atlas-mix-readout').textContent.includes('%'), 'readout shows the pad shares: ' + q('#atlas-mix-readout').textContent);
+    eq(st.mapView, 'genres', 'opens on the Genres map');
+    eq(st.genreSpots.length, 1, 'one genre spot');
+    eq(st.genreSpots[0].snapped, 'synthwave', 'the spot is synthwave');
+    const syn = globalThis.__yue2Radio.atlas().points.find((p) => p.name === 'synthwave');
+    check(syn && st.genreSpots[0].coords.every((v, i) => Math.abs(v - syn.coords[i]) < 1e-6), 'the spot sits on the synthwave landmark');
+    check(q('#map-view-pills button[data-view="pad"]'), 'Pad tab present');
     check(q('#btn-live-auto').classList.contains('on'), 'Live Updates enabled by default');
     check(q('#btn-add-spot'), '+ Add Spot toggle present');
     check(q('#map-view-pills button[data-view="instruments"]'), 'Instruments map tab present');
@@ -164,6 +160,11 @@ test('vocalise sheets + 24/32-bit WAV roundtrip', () => {
 
 test('the pad: bilinear shares, corner picker, and spots the maps can see', () => {
     const app = globalThis.__yue2Radio;
+    clickOn('#map-view-pills button[data-view="pad"]');
+    frames(2);
+    eq(app.state().mapView, 'pad', 'the Pad tab shows the pad');
+    const rect = q('#pad-canvas').getBoundingClientRect();
+    check(rect.width >= 700 && rect.height >= 450, `the pad is large (${Math.round(rect.width)}x${Math.round(rect.height)})`);
     const pad = app.surface.maps().pad;
     pad.moveTo(1, 0);
     frames(1);

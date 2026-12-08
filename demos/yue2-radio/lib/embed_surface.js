@@ -108,8 +108,11 @@ export const DEFAULT_SURFACE = emptySurfaceState({
     name: 'Starter pad',
     builtin: true,
     coords: [0, 0, 0, 0, 0, 0, 0, 0],
-    snappedGenre: null,
-    mapView: 'pad',          // opens on the corner pad, already playing (surface_ui syncFromState)
+    // Opens on the Genres map with one spot on synthwave; the spot finds its
+    // place on the atlas when the station is shown (surface_ui syncFromState).
+    snappedGenre: 'synthwave',
+    genreSpots: [{ id: 'g-0', coords: [0, 0, 0, 0, 0, 0, 0, 0], snapped: 'synthwave', weight: 1.0, color: '#e6a23c' }],
+    mapView: 'genres',
     mapPlane: 'atlas12',
     liveAuto: true,
     drift: 0.35,
