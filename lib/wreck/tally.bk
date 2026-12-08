@@ -32,8 +32,8 @@ const RUB: f32 = 3.0;
 const RUB_R: f32 = 0.6;
 @kernel @grid(1)
 fn k_rubble(g: grid<1>, X: read_store<f32, 1>, MOVED: read_store<i32, 1>, HF: read_store<f32, 1>, hox: f32, hoz: f32,
-            hc: f32, hn: i32, RH: rw_store<i32, 1>, RL: write_store<f32, 1>, RN: rw_store<i32, 1>, rmask: i32, rcap: i32,
-            n: i32) {
+            hc: f32, hn: i32, RH: rw_store<i32, 1>, RL: write_store<f32, 1>, RLH: write_store<f32, 1>, RN: rw_store<i32, 1>,
+            rmask: i32, rcap: i32, n: i32) {
     let i = g.x();
     if (i >= n) { return; }
     let o = 16 * i;
@@ -41,7 +41,8 @@ fn k_rubble(g: grid<1>, X: read_store<f32, 1>, MOVED: read_store<i32, 1>, HF: re
     if (X[o + 3] < 0.0 || X[o + 3] > 0.5 || MOVED[i] == 0 || r < RUB_R) { return; }
     let x = X[o];
     let z = X[o + 2];
-    if (X[o + 1] - shape::ground_h(HF, hox, hoz, hc, hn, x, z) > r + 0.5) { return; }
+    let gh = shape::ground_h(HF, hox, hoz, hc, hn, x, z);
+    if (X[o + 1] - gh > r + 4.5) { return; }
     let cx = i32(floor(x / RUB));
     let cz = i32(floor(z / RUB));
     var key = ((cx & 65535) << 16) | (cz & 65535);
@@ -54,7 +55,11 @@ fn k_rubble(g: grid<1>, X: read_store<f32, 1>, MOVED: read_store<i32, 1>, HF: re
             let old = RH.atomic_cas(h, 0, key);
             if (old == 0) {
                 let k = RN.atomic_add(0, 1);
-                if (k < rcap) { RL[2 * k] = (f32(cx) + 0.5) * RUB; RL[2 * k + 1] = (f32(cz) + 0.5) * RUB; }
+                if (k < rcap) {
+                    RL[2 * k] = (f32(cx) + 0.5) * RUB;
+                    RL[2 * k + 1] = (f32(cz) + 0.5) * RUB;
+                    RLH[k] = clamp(X[o + 1] + r * 0.85 - gh, 0.4, 14.0);
+                }
                 return;
             }
             if (old == key) { return; }

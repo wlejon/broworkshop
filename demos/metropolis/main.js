@@ -259,7 +259,12 @@ const ready = (async () => {
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
     status('making the city breakable');
     wreck = await createWreck(scene, city, b, { hz: wa('--wreck-hz'), substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell'),
-                                                grit: wa('--wreck-grit'), onRubble: (pts, r) => cars?.block(pts, r),
+                                                grit: wa('--wreck-grit'),
+                                                onRubble: (pts, r, heights) => {
+                                                    cars?.block(pts, r);
+                                                    const dirty = terrain.addRubble(pts, heights);
+                                                    if (dirty) world.updateKernelField(groundBody, { center: [dirty.cx, 0, dirty.cz], radius: dirty.radius + 6 });
+                                                },
                                                 onTaken: (ids) => { for (let i = 0; i < ids.length; i++) world.setInstanceActive(massTable, ids[i], false); } });
     wreck.setNight(NIGHT[timeMode]);
     // (Told of no blast yet, here: told first in the first strike's frame, the buildings and the

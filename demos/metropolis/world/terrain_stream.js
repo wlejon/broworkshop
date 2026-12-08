@@ -61,6 +61,9 @@ export function createTerrainStream(scene, city) {
     loadGround(city);
     let craterU = [0, 0, 0, 0];
     const craterArr = new Float32Array(4);
+    const RUBBLE_CELL = 3.0, RUBBLE_DIM = 1024, RUBBLE_HALF = RUBBLE_DIM * 0.5 * RUBBLE_CELL;
+    const rubbleArr = new Float32Array(RUBBLE_DIM * RUBBLE_DIM);
+    const rubbleBuf = bro.kernel.createBuffer(rubbleArr.byteLength, { residency: 'host' });
     const groundUniforms = () => ({ city: [gi.half, gi.paintCell, gi.paintCells, gi.surfCell], city2: [gi.surfCells, 0, 0, 0], crater: craterU });
     const reliefSrc = readApp('shaders/terrain_relief.bk');
     const produceSrc = readApp('shaders/terrain_produce.bk');
@@ -194,13 +197,57 @@ export function createTerrainStream(scene, city) {
             craterArr[0] = x; craterArr[1] = z; craterArr[2] = radius; craterArr[3] = depth;
             if (shaderReady) ground.setShaderUniform('crater', craterU);
         },
-        /** Bound @cpu kernel (x, z) -> graded ground height + crater lift, for bro.dynamics.addKernelField. */
+        /** Bound @cpu kernel (x, z) -> graded ground height + crater lift + settled rubble mounds, for bro.dynamics.addKernelField. */
         groundKernel() {
             return kGradedPt.bind(
                 undefined, undefined,
                 currentGround.segs, currentGround.cellStart, currentGround.cellSegs,
-                gi.half, gi.cell, gi.cells, gi.reach, craterArr,
+                gi.half, gi.cell, gi.cells, gi.reach, craterArr, rubbleBuf, RUBBLE_DIM, RUBBLE_CELL,
             );
+        },
+        /** Accumulates settled rubble heights (m above ground) into the live host rubble grid (zero-copy for bro.dynamics). */
+        addRubble(pts, heights) {
+            if (!pts || pts.length < 2) return null;
+            const n = (pts.length / 2) | 0;
+            let minRow = RUBBLE_DIM, maxRow = -1, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, raised = 0;
+            const raiseCell = (ix, iz, h) => {
+                if (ix < 0 || iz < 0 || ix >= RUBBLE_DIM || iz >= RUBBLE_DIM) return;
+                const idx = iz * RUBBLE_DIM + ix;
+                if (h > rubbleArr[idx]) {
+                    rubbleArr[idx] = h;
+                    if (iz < minRow) minRow = iz;
+                    if (iz > maxRow) maxRow = iz;
+                    const wx = (ix + 0.5) * RUBBLE_CELL - RUBBLE_HALF;
+                    const wz = (iz + 0.5) * RUBBLE_CELL - RUBBLE_HALF;
+                    if (wx < minX) minX = wx;
+                    if (wx > maxX) maxX = wx;
+                    if (wz < minZ) minZ = wz;
+                    if (wz > maxZ) maxZ = wz;
+                    raised++;
+                }
+            };
+            for (let k = 0; k < n; k++) {
+                const x = pts[2 * k], z = pts[2 * k + 1];
+                const h = heights && k < heights.length ? heights[k] : 1.0;
+                if (!(h > 0.05)) continue;
+                const ix = Math.floor((x + RUBBLE_HALF) / RUBBLE_CELL);
+                const iz = Math.floor((z + RUBBLE_HALF) / RUBBLE_CELL);
+                raiseCell(ix, iz, h);
+                const sh = h * 0.50, dg = h * 0.30;
+                raiseCell(ix - 1, iz, sh); raiseCell(ix + 1, iz, sh);
+                raiseCell(ix, iz - 1, sh); raiseCell(ix, iz + 1, sh);
+                raiseCell(ix - 1, iz - 1, dg); raiseCell(ix + 1, iz - 1, dg);
+                raiseCell(ix - 1, iz + 1, dg); raiseCell(ix + 1, iz + 1, dg);
+            }
+            if (raised === 0 || maxRow < minRow) return null;
+            rubbleBuf.write(rubbleArr.subarray(minRow * RUBBLE_DIM, (maxRow + 1) * RUBBLE_DIM), minRow * RUBBLE_DIM * 4);
+            const cx = 0.5 * (minX + maxX), cz = 0.5 * (minZ + maxZ);
+            const radius = Math.hypot(maxX - cx, maxZ - cz) + RUBBLE_CELL * 2;
+            return { cx, cz, radius, count: raised };
+        },
+        clearRubble() {
+            rubbleArr.fill(0);
+            rubbleBuf.write(rubbleArr);
         },
         /** The last impact's air blast, at its crater: `age` s since it struck, `r` how far it
          *  wrecked (0: none); where it took the power the street lamps are out (ground_mesh.bk). */
@@ -215,6 +262,8 @@ export function createTerrainStream(scene, city) {
         setGround(g) {
             // (The old buffers may still be read by work in flight: they go when collected.)
             loadGround(g);
+            rubbleArr.fill(0);
+            rubbleBuf.write(rubbleArr);
             if (shaderReady) bindGround();
             cache.refresh();
             settleUpdates = 26;   // (updated on, the eye still, until the tiles are made again)
@@ -234,6 +283,7 @@ export function createTerrainStream(scene, city) {
             try { ground.destroy(); } catch {}
             try { cache.destroy(); } catch {}
             try { heightSpanBuf.destroy?.(); } catch {}
+            try { rubbleBuf.destroy?.(); } catch {}
         },
     };
 }

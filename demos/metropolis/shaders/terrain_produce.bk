@@ -73,14 +73,34 @@ fn graded_height(wx: f32, wz: f32, segs: read_store<vec4<f32>, 1>, cell_start: r
     return h;
 }
 
-// Point evaluator for bro.dynamics addKernelField: graded road/hill elevation plus any active crater.
+// Bilinearly sampled resting-rubble elevation mound (metropolis terrain_stream.js).
+fn rubble_lift(wx: f32, wz: f32, rub: read_store<f32, 1>, rub_dim: i32, rub_cell: f32) -> f32 {
+    let half = (f32(rub_dim) * 0.5) * rub_cell;
+    let gx = (wx + half) / rub_cell - 0.5;
+    let gz = (wz + half) / rub_cell - 0.5;
+    if (gx < 0.0 || gz < 0.0 || gx >= f32(rub_dim - 1) || gz >= f32(rub_dim - 1)) { return 0.0; }
+    let ix = i32(floor(gx));
+    let iz = i32(floor(gz));
+    let fx = gx - f32(ix);
+    let fz = gz - f32(iz);
+    let r0 = iz * rub_dim + ix;
+    let r1 = r0 + rub_dim;
+    let h00 = rub[r0];
+    let h10 = rub[r0 + 1];
+    let h01 = rub[r1];
+    let h11 = rub[r1 + 1];
+    return (h00 * (1.0 - fx) + h10 * fx) * (1.0 - fz) + (h01 * (1.0 - fx) + h11 * fx) * fz;
+}
+
+// Point evaluator for bro.dynamics addKernelField: graded road/hill elevation plus crater and settled rubble.
 @kernel @cpu
 fn k_graded_pt(wx: f32, wz: f32,
                segs: read_store<vec4<f32>, 1>, cell_start: read_store<i32, 1>, cell_segs: read_store<i32, 1>,
                city_half: f32, city_cell: f32, city_cells: i32, reach: f32,
-               cr: read_store<f32, 1>) -> f32 {
+               cr: read_store<f32, 1>, rub: read_store<f32, 1>, rub_dim: i32, rub_cell: f32) -> f32 {
     return graded_height(wx, wz, segs, cell_start, cell_segs, city_half, city_cell, city_cells, reach)
-         + crater::lift(wx, wz, cr[0], cr[1], cr[2], cr[3]);
+         + crater::lift(wx, wz, cr[0], cr[1], cr[2], cr[3])
+         + rubble_lift(wx, wz, rub, rub_dim, rub_cell);
 }
 
 // A square of the ground's heights: `dim` a side, `cell` metres apart, about

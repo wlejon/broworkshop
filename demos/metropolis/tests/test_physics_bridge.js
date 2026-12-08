@@ -115,6 +115,33 @@ const distAfterClear = (camCleared[0] - tx) * nx + (camCleared[2] - tz) * nz;
 check(distAfterClear < hw - 0.5,
     `fly camera passed through destroyed tower breach (dist=${distAfterClear.toFixed(3)} < ${(hw - 0.5).toFixed(3)})`);
 
+// 7. Resting-rubble elevation feedback loop (onRubble -> host rubbleBuf -> bro.dynamics groundBody).
+// Deposit a rubble mound on a clear downtown street and verify zero-copy host update + regional
+// patch invalidation elevates world.sampleField and physically supports a dynamic bro.dynamics body.
+const rubX = c.x - 18.0, rubZ = c.z - 18.0;
+const rubPts = new Float32Array([
+    rubX, rubZ,
+    rubX + 3, rubZ,
+    rubX, rubZ + 3,
+    rubX + 3, rubZ + 3,
+]);
+const rubHts = new Float32Array([4.5, 4.5, 4.5, 4.5]);
+const rubDirty = m.terrain.addRubble(rubPts, rubHts);
+check(rubDirty && rubDirty.count > 0, `terrain.addRubble accumulated mound (${rubDirty?.count} cells)`);
+w.updateKernelField(m.groundBody, { center: [rubDirty.cx, 0, rubDirty.cz], radius: rubDirty.radius + 6 });
+const preCenterY = m.city.graded(rubDirty.cx, rubDirty.cz);
+const postRubY = w.sampleField(m.groundBody, rubDirty.cx, rubDirty.cz);
+check(postRubY >= preCenterY + 3.5,
+    `settled rubble raised bro.dynamics ground field (${postRubY.toFixed(2)} >= ${(preCenterY + 3.5).toFixed(2)})`);
+const rubCrate = w.addBox({ position: [rubDirty.cx, postRubY + 2.5, rubDirty.cz], half: [0.6, 0.5, 0.6], mass: 4.0, friction: 1.0 });
+for (let s = 0; s < 150; s++) w.step(1 / 60, 4);
+const rubPose = w.pose(rubCrate);
+check(rubPose[1] >= preCenterY + 3.5 && rubPose[1] <= postRubY + 1.2,
+    `dynamic crate came to rest on rubble mound (y=${rubPose[1].toFixed(2)}, preGround=${preCenterY.toFixed(2)}, mound=${postRubY.toFixed(2)})`);
+w.removeBody(rubCrate);
+m.terrain.clearRubble();
+w.updateKernelField(m.groundBody, { center: [rubDirty.cx, 0, rubDirty.cz], radius: 24 });
+
 for (const b of dynBodies) w.removeBody(b);
 meshNode.destroy();
 console.log('metropolis test_physics_bridge: ALL PASSED');
