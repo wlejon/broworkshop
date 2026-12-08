@@ -123,9 +123,9 @@
         <button id="btn-add-spot" class="btn xs add-spot-btn" title="When ON, every click adds a new spot on the map (Shift+click or Right-click always adds a spot)">+ Add Spot</button>
 
         <div class="plane-pills" id="plane-pills">
-          <button data-plane="atlas12" class="on" title="Primary musical map (PC1 × PC2 — widest musical spread)">Main</button>
-          <button data-plane="atlas34" title="Orthogonal axes (PC3 × PC4 — reveals deeper texture &amp; groove differences)">Deep</button>
-          <button data-plane="raw" title="Free Space — hides landmarks and explores YuE2's raw embed_tokens manifold directly">Free</button>
+          <button data-plane="atlas12" class="on" title="Main musical layer (PC1 × PC2) — blends independently with Deep &amp; Free">Main <span class="pill-count" id="cnt-main">1</span></button>
+          <button data-plane="atlas34" title="Independent Deep layer (PC3 × PC4) — blends on top without moving Main">Deep <span class="pill-count" id="cnt-deep">0</span></button>
+          <button data-plane="raw" title="Independent Free Space layer (raw embed_tokens) — blends on top of Main &amp; Deep">Free <span class="pill-count" id="cnt-free">0</span></button>
         </div>
 
         <input id="atlas-filter" class="atlas-search" type="text" placeholder="Find genre or instrument…">

@@ -33,9 +33,8 @@ export function createDirector(opts) {
 
     function compileEmbeds(state, rng, buildOpts) {
         const { genres, instruments } = getAtlases();
-        const plane = state.mapPlane === 'atlas34' ? [2, 3] : [0, 1];
-        if ((genres || instruments) && state.mapPlane !== 'raw') {
-            return buildDualAtlasTagEmbeds(genres, instruments, state, rng, Object.assign({ planeAxes: plane }, buildOpts || {}));
+        if (genres || instruments) {
+            return buildDualAtlasTagEmbeds(genres, instruments, state, rng, buildOpts || {});
         }
         const raw = buildTagEmbeds(state, rng, buildOpts);
         return Object.assign(raw, {

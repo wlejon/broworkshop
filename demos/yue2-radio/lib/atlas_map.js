@@ -779,7 +779,13 @@ export function createAtlasMap(canvas, opts) {
 
     return {
         setAtlas(nextAtlas) { atlas = nextAtlas; bgKey = ''; draw(); },
-        setPlane(axes, isRaw = false) { planeAxes = axes.slice(0, 2); rawMode = !!isRaw; bgKey = ''; draw(); },
+        setPlane(axes, isRaw = false, nextEmptyHint) {
+            planeAxes = axes.slice(0, 2);
+            rawMode = !!isRaw;
+            if (nextEmptyHint != null) o.emptyHint = nextEmptyHint;
+            bgKey = '';
+            draw();
+        },
         getPlane() { return planeAxes.slice(); },
         setSpots(list, activeId) {
             spots = (list || []).map((s, idx) => Object.assign({

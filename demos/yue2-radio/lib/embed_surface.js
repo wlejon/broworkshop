@@ -71,12 +71,21 @@ export function emptySurfaceState(overrides) {
         genreSpots: Array.isArray(o.genreSpots)
             ? o.genreSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
             : [{ id: 'g-0', coords: coords.slice(0, 8), snapped: o.snappedGenre || null, weight: 1.0, color: '#e6a23c' }],
+        genreDeepSpots: Array.isArray(o.genreDeepSpots)
+            ? o.genreDeepSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
+            : [],
         instSpots: Array.isArray(o.instSpots)
             ? o.instSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
             : [],
+        instDeepSpots: Array.isArray(o.instDeepSpots)
+            ? o.instDeepSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
+            : [],
+        freeSpots: Array.isArray(o.freeSpots)
+            ? o.freeSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
+            : [],
         instBalance: o.instBalance != null ? Number(o.instBalance) : 0.45,
         mapView: o.mapView || 'genres', // 'genres' | 'instruments' | 'both'
-        mapPlane: 'atlas12',     // 'atlas12' | 'atlas34' | 'raw'
+        mapPlane: 'atlas12',     // 'atlas12' (Main) | 'atlas34' (Deep) | 'raw' (Free)
         liveAuto: true,          // live updates on map drag / spot click
         soloAnchor: false,
         drift: 0.35,             // 0..1.2 random radius added per track in Song Radio
@@ -247,8 +256,11 @@ export function surfaceStore() {
                 mode: state.mode || 'flow',
                 coords: (state.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8),
                 snappedGenre: state.snappedGenre || null,
-                genreSpots: (state.genreSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color })),
-                instSpots: (state.instSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color })),
+                genreSpots: (state.genreSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color, muted: !!s.muted })),
+                genreDeepSpots: (state.genreDeepSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color, muted: !!s.muted })),
+                instSpots: (state.instSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color, muted: !!s.muted })),
+                instDeepSpots: (state.instDeepSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color, muted: !!s.muted })),
+                freeSpots: (state.freeSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: null, weight: s.weight, color: s.color, muted: !!s.muted })),
                 instBalance: state.instBalance != null ? state.instBalance : 0.45,
                 mapView: state.mapView || 'genres',
                 mapPlane: state.mapPlane || 'atlas12',

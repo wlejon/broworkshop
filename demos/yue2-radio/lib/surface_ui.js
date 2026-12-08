@@ -50,8 +50,29 @@ export function buildControlSurface(deps) {
     let addSpotMode = false;
     let liveTimer = 0;
 
+    function activePlaneKey() {
+        return deps.state().mapPlane || 'atlas12';
+    }
     function activePlaneAxes() {
-        return (deps.state().mapPlane || 'atlas12') === 'atlas34' ? [2, 3] : [0, 1];
+        return activePlaneKey() === 'atlas34' ? [2, 3] : [0, 1];
+    }
+    function genreListForPlane(st, planeKey) {
+        if (planeKey === 'raw') return st.freeSpots || (st.freeSpots = []);
+        if (planeKey === 'atlas34') return st.genreDeepSpots || (st.genreDeepSpots = []);
+        return st.genreSpots || (st.genreSpots = []);
+    }
+    function setGenreListForPlane(st, planeKey, list) {
+        if (planeKey === 'raw') st.freeSpots = list;
+        else if (planeKey === 'atlas34') st.genreDeepSpots = list;
+        else st.genreSpots = list;
+    }
+    function instListForPlane(st, planeKey) {
+        if (planeKey === 'atlas34') return st.instDeepSpots || (st.instDeepSpots = []);
+        return st.instSpots || (st.instSpots = []);
+    }
+    function setInstListForPlane(st, planeKey, list) {
+        if (planeKey === 'atlas34') st.instDeepSpots = list;
+        else st.instSpots = list;
     }
 
     function scheduleLive(immediate) {
@@ -91,72 +112,94 @@ export function buildControlSurface(deps) {
     function updateMixReadout() {
         const st = deps.state();
         const { genres, instruments } = deps.getAtlases();
-        const plane = activePlaneAxes();
-        const gSpots = st.genreSpots || [];
-        const iSpots = st.instSpots || [];
+        const gMain = st.genreSpots || [];
+        const gDeep = st.genreDeepSpots || [];
+        const iMain = st.instSpots || [];
+        const iDeep = st.instDeepSpots || [];
+        const fSpots = st.freeSpots || [];
+        const gTot = gMain.length + gDeep.length;
+        const iTot = iMain.length + iDeep.length;
 
-        const gCnt = $('#cnt-genres'), iCnt = $('#cnt-inst');
-        if (gCnt) gCnt.textContent = String(gSpots.length);
-        if (iCnt) iCnt.textContent = String(iSpots.length);
+        const setCnt = (id, n) => { const e = $(id); if (e) e.textContent = String(n); };
+        setCnt('#cnt-genres', gTot);
+        setCnt('#cnt-inst', iTot);
+        setCnt('#cnt-main', gMain.length + iMain.length);
+        setCnt('#cnt-deep', gDeep.length + iDeep.length);
+        setCnt('#cnt-free', fSpots.length);
+
         const gm = $('#genre-pane-meta'), im = $('#inst-pane-meta');
-        if (gm) gm.textContent = gSpots.length ? (gSpots.length + (gSpots.length === 1 ? ' spot' : ' spots')) : 'none';
-        if (im) im.textContent = iSpots.length ? (iSpots.length + (iSpots.length === 1 ? ' spot' : ' spots')) : 'click to add';
+        const pk = activePlaneKey();
+        const gShown = genreListForPlane(st, pk).length;
+        const iShown = instListForPlane(st, pk).length;
+        if (gm) gm.textContent = gShown ? (gShown + (gShown === 1 ? ' spot' : ' spots')) : 'click to add';
+        if (im) im.textContent = iShown ? (iShown + (iShown === 1 ? ' spot' : ' spots')) : 'click to add';
 
-        // Slot partition readout + Genre↔Inst balance fader visibility
-        const hasBoth = gSpots.length > 0 && iSpots.length > 0;
+        const activeG = [...gMain, ...gDeep].filter((s) => !s.muted);
+        const activeI = [...iMain, ...iDeep].filter((s) => !s.muted);
+        const activeF = fSpots.filter((s) => !s.muted);
+        const hasBoth = activeG.length > 0 && activeI.length > 0;
         const balRow = $('#balance-row');
         if (balRow) balRow.hidden = !hasBoth;
         const bal = st.instBalance != null ? Number(st.instBalance) : 0.45;
-        const iSlots = hasBoth ? Math.max(2, Math.min(10, Math.round(12 * bal))) : (iSpots.length ? 12 : 0);
-        const gSlots = hasBoth ? (12 - iSlots) : (gSpots.length ? 12 : 0);
+        const iSlots = hasBoth ? Math.max(2, Math.min(10, Math.round(12 * bal))) : (activeI.length ? 12 : 0);
+        const gSlots = hasBoth ? (12 - iSlots) : (activeG.length ? 12 : 0);
         const vb = $('#val-balance');
         if (vb) vb.textContent = `${gSlots}G/${iSlots}I`;
         const mb = $('#mix-slot-badge');
         if (mb) {
-            if (hasBoth) mb.textContent = `${gSlots} genre + ${iSlots} inst slots`;
-            else if (iSpots.length) mb.textContent = `12 instrument slots`;
-            else mb.textContent = `12 genre slots`;
+            const bits = [];
+            if (gSlots) bits.push(`${gSlots}G`);
+            if (iSlots) bits.push(`${iSlots}I`);
+            if (activeF.length) bits.push(`+${activeF.length} Free`);
+            mb.textContent = bits.length ? bits.join(' · ') + ' slots' : '12 open slots';
         }
 
         const el = $('#atlas-mix-readout');
         if (!el) return;
-        if (st.mapPlane === 'raw') {
-            el.textContent = 'Raw Embed · ' + formatCoords(st.coords);
-            return;
-        }
         const parts = [];
-        if (gSpots.length && genres) {
-            parts.push(gSpots.map((s) => spotLabel(genres, s, plane)).join(' + '));
-        }
-        if (iSpots.length && instruments) {
-            parts.push('♪ ' + iSpots.map((s) => spotLabel(instruments, s, plane)).join(' + '));
-        }
+        if (gMain.filter((s) => !s.muted).length && genres) parts.push(gMain.filter((s) => !s.muted).map((s) => spotLabel(genres, s, [0, 1])).join(' + '));
+        if (gDeep.filter((s) => !s.muted).length && genres) parts.push('Deep: ' + gDeep.filter((s) => !s.muted).map((s) => spotLabel(genres, s, [2, 3])).join(' + '));
+        if (iMain.filter((s) => !s.muted).length && instruments) parts.push('♪ ' + iMain.filter((s) => !s.muted).map((s) => spotLabel(instruments, s, [0, 1])).join(' + '));
+        if (iDeep.filter((s) => !s.muted).length && instruments) parts.push('♪ Deep: ' + iDeep.filter((s) => !s.muted).map((s) => spotLabel(instruments, s, [2, 3])).join(' + '));
+        if (activeF.length) parts.push('✦ Free: ' + (activeF.length === 1 ? formatCoords(activeF[0].coords) : `${activeF.length} pts`));
         const activeAnc = (st.anchors || []).filter((a) => (a.weight || 0) > 0.01);
         if (activeAnc.length) parts.push('◆ ' + activeAnc.map((a) => a.label).join(' · '));
-        el.textContent = parts.join('   ·   ') || 'Click any genre or instrument to begin';
+        el.textContent = parts.join('   ·   ') || 'Click any genre, instrument, or Free Space to begin';
     }
 
     function renderSpotMix() {
         const st = deps.state();
         const { genres, instruments } = deps.getAtlases();
-        const plane = activePlaneAxes();
         const host = clear($('#spot-mix-list'));
         if (!host) return;
 
-        const renderGroup = (title, list, atlasObj, onMutate, onClear) => {
+        const renderGroup = (title, list, atlasObj, planeAxes, isRawGroup, jumpView, jumpPlane, setList) => {
             if (!list.length) return;
             const activeList = list.filter((s) => !s.muted);
             let tot = 0;
             for (const s of activeList) tot += Math.max(0.01, s.weight == null ? 1 : s.weight);
             host.appendChild(h('div.spot-group-lbl', null,
-                h('span', null, title),
-                list.length > 1 || title === 'Instruments'
-                    ? h('button.btn.xs.ghost', { onclick: onClear }, 'Clear')
-                    : null));
+                h('span', {
+                    style: 'cursor:pointer',
+                    title: 'Click to view this layer on the map',
+                    onclick: () => {
+                        st.mapPlane = jumpPlane;
+                        if (jumpView && jumpPlane !== 'raw') st.mapView = jumpView;
+                        syncMapsFromState();
+                    },
+                }, title),
+                h('button.btn.xs.ghost', {
+                    onclick: () => {
+                        setList([]);
+                        syncLegacyCoords();
+                        syncMapsFromState();
+                        scheduleLive(true);
+                    },
+                }, 'Clear')));
             list.forEach((s, idx) => {
                 const w = s.weight == null ? 1 : s.weight;
                 const pct = s.muted ? 0 : (tot > 0 ? Math.round((w / tot) * 100) : 0);
-                const lbl = atlasObj ? spotLabel(atlasObj, s, plane) : ('Spot #' + (idx + 1));
+                const lbl = isRawGroup ? formatCoords(s.coords) : (atlasObj ? spotLabel(atlasObj, s, planeAxes) : ('Spot #' + (idx + 1)));
                 const col = s.color || SPOT_PALETTE[idx % SPOT_PALETTE.length];
                 const pctEl = h('span.mono.anchor-pct', { 'data-sid': s.id }, s.muted ? 'MUTE' : (pct + '%'));
                 const slider = h('input', {
@@ -164,66 +207,49 @@ export function buildControlSurface(deps) {
                     oninput: (e) => {
                         s.weight = parseFloat(e.target.value);
                         updateSpotShares(list);
-                        onMutate(false);
+                        syncMapsFromState();
+                        scheduleLive(false);
                     },
                 });
                 host.appendChild(h('div.anchor-row', { style: s.muted ? 'opacity:0.55' : '' },
                     h('div.anchor-head', null,
                         h('span.spot-num', { style: 'background:' + col }, String(idx + 1)),
                         h('span.anchor-name', { title: lbl }, lbl),
-                        s.snapped ? h('span.seam-tag', null, 'exact') : h('span.seam-tag', null, 'blend'),
+                        isRawGroup ? h('span.seam-tag', null, 'raw') : (s.snapped ? h('span.seam-tag', null, 'exact') : h('span.seam-tag', null, 'blend')),
                         h('div.spacer'),
                         h('button.btn.xs.ghost' + (s.muted ? '.muted-on' : ''), {
-                            title: s.muted ? 'Unmute spot' : 'Mute spot (A/B test without removing)',
-                            onclick: () => { s.muted = !s.muted; onMutate(true); },
+                            title: s.muted ? 'Unmute spot' : 'Mute spot (A/B test)',
+                            onclick: () => { s.muted = !s.muted; syncMapsFromState(); scheduleLive(true); },
                         }, 'M'),
                         h('button.btn.xs.danger-ghost', {
                             title: 'Remove spot',
                             onclick: () => {
-                                const next = list.filter((x) => x.id !== s.id);
-                                if (title === 'Genres') st.genreSpots = next;
-                                else st.instSpots = next;
-                                onMutate(true);
+                                setList(list.filter((x) => x.id !== s.id));
+                                syncLegacyCoords();
+                                syncMapsFromState();
+                                scheduleLive(true);
                             },
                         }, '×')),
-                    list.length > 1 ? h('div.anchor-slider-row', null, slider, pctEl) : null));
+                    h('div.anchor-slider-row', null, slider, pctEl)));
             });
         };
 
-        renderGroup('Genres', st.genreSpots || [], genres, (imm) => {
-            syncLegacyCoords();
-            if (genreMap) genreMap.setSpots(st.genreSpots);
-            renderSpotMix();
-            updateMixReadout();
-            scheduleLive(imm);
-        }, () => {
-            st.genreSpots = [];
-            if (genreMap) genreMap.setSpots([]);
-            renderSpotMix();
-            updateMixReadout();
-            scheduleLive(true);
-        });
+        renderGroup('Genres · Main', st.genreSpots || [], genres, [0, 1], false, 'genres', 'atlas12', (v) => { st.genreSpots = v; });
+        renderGroup('Genres · Deep (PC3×4)', st.genreDeepSpots || [], genres, [2, 3], false, 'genres', 'atlas34', (v) => { st.genreDeepSpots = v; });
+        renderGroup('Instruments · Main', st.instSpots || [], instruments, [0, 1], false, 'instruments', 'atlas12', (v) => { st.instSpots = v; });
+        renderGroup('Instruments · Deep (PC3×4)', st.instDeepSpots || [], instruments, [2, 3], false, 'instruments', 'atlas34', (v) => { st.instDeepSpots = v; });
+        renderGroup('Free · Raw Embed', st.freeSpots || [], null, [0, 1], true, null, 'raw', (v) => { st.freeSpots = v; });
 
-        renderGroup('Instruments', st.instSpots || [], instruments, (imm) => {
-            if (instMap) instMap.setSpots(st.instSpots);
-            renderSpotMix();
-            updateMixReadout();
-            scheduleLive(imm);
-        }, () => {
-            st.instSpots = [];
-            if (instMap) instMap.setSpots([]);
-            renderSpotMix();
-            updateMixReadout();
-            scheduleLive(true);
-        });
-
-        if (!(st.instSpots && st.instSpots.length) && (st.genreSpots && st.genreSpots.length)) {
+        const anyG = (st.genreSpots && st.genreSpots.length) || (st.genreDeepSpots && st.genreDeepSpots.length);
+        const anyI = (st.instSpots && st.instSpots.length) || (st.instDeepSpots && st.instDeepSpots.length);
+        const anyF = st.freeSpots && st.freeSpots.length;
+        if (!anyI && anyG) {
             host.appendChild(h('div.spot-group-lbl', null,
                 h('span', null, 'Instruments (Optional)'),
-                h('button.btn.xs.mint', { onclick: () => setMapView('both') }, '+ Layer Instruments')));
+                h('button.btn.xs.mint', { onclick: () => { st.mapPlane = 'atlas12'; setMapView('both'); syncMapsFromState(); } }, '+ Layer Instruments')));
         }
-        if (!(st.genreSpots && st.genreSpots.length) && !(st.instSpots && st.instSpots.length)) {
-            host.appendChild(h('div.empty-hint', null, 'Click anywhere on the Genres or Instruments map to place spots.'));
+        if (!anyG && !anyI && !anyF) {
+            host.appendChild(h('div.empty-hint', null, 'Click anywhere on Genres, Instruments, Deep, or Free Space to build a mix.'));
         }
     }
 
@@ -303,14 +329,15 @@ export function buildControlSurface(deps) {
     function setMapView(view) {
         const st = deps.state();
         st.mapView = view;
+        const isRaw = activePlaneKey() === 'raw';
         for (const b of document.querySelectorAll('#map-view-pills button')) {
-            b.classList.toggle('on', b.dataset.view === view);
+            b.classList.toggle('on', !isRaw && b.dataset.view === view);
         }
         const vp = $('#atlas-viewport');
         const gp = $('#genre-map-pane'), ip = $('#inst-map-pane');
-        if (vp) vp.classList.toggle('split', view === 'both');
-        if (gp) gp.hidden = view === 'instruments';
-        if (ip) ip.hidden = view === 'genres';
+        if (vp) vp.classList.toggle('split', !isRaw && view === 'both');
+        if (gp) gp.hidden = !isRaw && view === 'instruments';
+        if (ip) ip.hidden = isRaw || view === 'genres';
         renderLegend();
         if (genreMap && !gp.hidden) genreMap.redraw();
         if (instMap && !ip.hidden) instMap.redraw();
@@ -318,16 +345,25 @@ export function buildControlSurface(deps) {
 
     function syncMapsFromState() {
         const st = deps.state();
+        const pk = activePlaneKey();
         const plane = activePlaneAxes();
-        const isRaw = st.mapPlane === 'raw';
+        const isRaw = pk === 'raw';
+        const gHint = isRaw
+            ? 'Free Space (raw embed_tokens) · click anywhere to blend an unconstrained raw layer with Main/Deep'
+            : (pk === 'atlas34'
+                ? 'Genres · Deep (PC3×PC4) · click to add an independent Deep layer (never moves Main)'
+                : 'Click any genre or drag to place a spot · Double-click adds more');
+        const iHint = pk === 'atlas34'
+            ? 'Instruments · Deep (PC3×PC4) · click to blend independent Deep instruments'
+            : 'Click any instrument (e.g. Rhodes piano, cello, 808 drums) to layer it onto your mix';
         if (genreMap) {
-            genreMap.setPlane(plane, isRaw);
-            genreMap.setSpots(st.genreSpots || []);
-            genreMap.setAnchors(st.anchors || []);
+            genreMap.setPlane(plane, isRaw, gHint);
+            genreMap.setSpots(genreListForPlane(st, pk));
+            genreMap.setAnchors(isRaw ? [] : (st.anchors || []));
         }
         if (instMap) {
-            instMap.setPlane(plane, isRaw);
-            instMap.setSpots(st.instSpots || []);
+            instMap.setPlane(plane, false, iHint);
+            instMap.setSpots(instListForPlane(st, pk));
         }
         for (const idx of [2, 3, 4, 5, 6, 7]) {
             if (pcSliders[idx]) {
@@ -336,7 +372,7 @@ export function buildControlSurface(deps) {
             }
         }
         for (const b of document.querySelectorAll('#plane-pills button')) {
-            b.classList.toggle('on', b.dataset.plane === (st.mapPlane || 'atlas12'));
+            b.classList.toggle('on', b.dataset.plane === pk);
         }
         const fb = $('#fader-balance');
         if (fb) fb.value = String(st.instBalance != null ? st.instBalance : 0.45);
@@ -481,38 +517,34 @@ export function buildControlSurface(deps) {
             }
         };
         rebindSpots(st.genreSpots, nextGenres);
+        rebindSpots(st.genreDeepSpots, nextGenres);
         rebindSpots(st.instSpots, nextInsts);
+        rebindSpots(st.instDeepSpots, nextInsts);
         if (st.anchors && st.anchors.length && nextGenres) {
             for (const a of st.anchors) if (a.embed) a.coords = Array.from(projectEmbedToAtlas(nextGenres, a.embed));
         }
         syncLegacyCoords();
-        if (genreMap && nextGenres) {
-            genreMap.setAtlas(nextGenres);
-            genreMap.setSpots(st.genreSpots);
-            genreMap.setAnchors(st.anchors || []);
-        }
-        if (instMap && nextInsts) {
-            instMap.setAtlas(nextInsts);
-            instMap.setSpots(st.instSpots);
-        }
-        renderSpotMix();
-        updateMixReadout();
+        if (genreMap && nextGenres) genreMap.setAtlas(nextGenres);
+        if (instMap && nextInsts) instMap.setAtlas(nextInsts);
+        syncMapsFromState();
     }
 
     function bind() {
         const { genres, instruments } = deps.getAtlases();
 
         genreMap = createAtlasMap($('#atlas-canvas'), {
-            emptyHint: 'Click any genre or drag to place a spot · Shift+click adds more',
+            emptyHint: 'Click any genre or drag to place a spot · Double-click adds more',
             onSpotsChange: (spots) => {
-                deps.state().genreSpots = spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() }));
-                deps.state().soloAnchor = false;
+                const st = deps.state();
+                setGenreListForPlane(st, activePlaneKey(), spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() })));
+                st.soloAnchor = false;
                 syncLegacyCoords();
                 updateMixReadout();
             },
             onSpotsCommit: (spots) => {
-                deps.state().genreSpots = spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() }));
-                deps.state().soloAnchor = false;
+                const st = deps.state();
+                setGenreListForPlane(st, activePlaneKey(), spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() })));
+                st.soloAnchor = false;
                 syncLegacyCoords();
                 renderSpotMix();
                 updateMixReadout();
@@ -532,13 +564,15 @@ export function buildControlSurface(deps) {
         instMap = createAtlasMap($('#inst-atlas-canvas'), {
             emptyHint: 'Click any instrument (e.g. Rhodes piano, cello, 808 drums) to layer it onto your mix',
             onSpotsChange: (spots) => {
-                deps.state().instSpots = spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() }));
-                deps.state().soloAnchor = false;
+                const st = deps.state();
+                setInstListForPlane(st, activePlaneKey(), spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() })));
+                st.soloAnchor = false;
                 updateMixReadout();
             },
             onSpotsCommit: (spots) => {
-                deps.state().instSpots = spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() }));
-                deps.state().soloAnchor = false;
+                const st = deps.state();
+                setInstListForPlane(st, activePlaneKey(), spots.map((s) => Object.assign({}, s, { coords: s.coords.slice() })));
+                st.soloAnchor = false;
                 renderSpotMix();
                 updateMixReadout();
                 scheduleLive(false);
@@ -546,9 +580,13 @@ export function buildControlSurface(deps) {
         });
         instMap.setAtlas(instruments);
 
-        // Map View Switcher (Genres | Instruments | Both Maps)
+        // Map View Switcher (Genres | Instruments | Both Maps) — exits Free Space back to Main if needed
         for (const b of document.querySelectorAll('#map-view-pills button')) {
-            b.addEventListener('click', () => setMapView(b.dataset.view));
+            b.addEventListener('click', () => {
+                if (activePlaneKey() === 'raw') deps.state().mapPlane = 'atlas12';
+                deps.state().mapView = b.dataset.view;
+                syncMapsFromState();
+            });
         }
 
         // + Add Spot mode toggle
@@ -558,19 +596,17 @@ export function buildControlSurface(deps) {
             addBtn.classList.toggle('on', addSpotMode);
             genreMap.setAddSpotMode(addSpotMode);
             instMap.setAddSpotMode(addSpotMode);
-            deps.status.ok(addSpotMode ? 'Add Spot ON — each click adds a new spot' : 'Move mode — drag spots or Shift+click to add');
+            deps.status.ok(addSpotMode ? 'Add Spot ON — each click adds a new spot' : 'Move mode — drag spots or double-click to add');
         });
 
-        // Clear per-map buttons (visible in Split View)
+        // Clear per-map buttons (clears the currently viewed plane on that map)
         $('#btn-clear-genres').addEventListener('click', () => {
-            deps.state().genreSpots = [];
-            genreMap.setSpots([]);
-            renderSpotMix(); updateMixReadout(); scheduleLive(true);
+            setGenreListForPlane(deps.state(), activePlaneKey(), []);
+            syncMapsFromState(); scheduleLive(true);
         });
         $('#btn-clear-insts').addEventListener('click', () => {
-            deps.state().instSpots = [];
-            instMap.setSpots([]);
-            renderSpotMix(); updateMixReadout(); scheduleLive(true);
+            setInstListForPlane(deps.state(), activePlaneKey(), []);
+            syncMapsFromState(); scheduleLive(true);
         });
 
         // Genre <-> Instrument slot balance fader
@@ -580,12 +616,11 @@ export function buildControlSurface(deps) {
             scheduleLive(false);
         });
 
-        // Plane switcher
+        // Plane switcher (Main | Deep | Free) — pure non-destructive view switch, NEVER jumps audio!
         for (const b of document.querySelectorAll('#plane-pills button')) {
             b.addEventListener('click', () => {
                 deps.state().mapPlane = b.dataset.plane;
                 syncMapsFromState();
-                scheduleLive(false);
             });
         }
 
@@ -648,14 +683,18 @@ export function buildControlSurface(deps) {
         });
         fe.addEventListener('contextmenu', (e) => { e.preventDefault(); fe.value = '0'; fe.dispatchEvent(new Event('input')); });
 
-        // Random & Reset
+        // Random & Reset (acts on currently viewed layer)
         $('#btn-random-point').addEventListener('click', () => {
             const st = deps.state();
+            const pk = activePlaneKey();
             const rc = randomCoords(Math.random, 1.75);
-            if (st.mapView === 'instruments') {
-                st.instSpots = [{ id: 'i-' + Date.now(), coords: rc, snapped: null, weight: 1.0, color: SPOT_PALETTE[0] }];
+            const sp = [{ id: 'rnd-' + Date.now(), coords: rc, snapped: null, weight: 1.0, color: SPOT_PALETTE[0] }];
+            if (pk === 'raw') {
+                st.freeSpots = sp;
+            } else if (st.mapView === 'instruments') {
+                setInstListForPlane(st, pk, sp);
             } else {
-                st.genreSpots = [{ id: 'g-' + Date.now(), coords: rc, snapped: null, weight: 1.0, color: SPOT_PALETTE[0] }];
+                setGenreListForPlane(st, pk, sp);
                 syncLegacyCoords();
             }
             st.soloAnchor = false;
@@ -664,7 +703,14 @@ export function buildControlSurface(deps) {
         });
         $('#btn-pads-reset').addEventListener('click', () => {
             const st = deps.state();
-            if (st.mapView === 'instruments') {
+            const pk = activePlaneKey();
+            if (pk === 'raw') {
+                st.freeSpots = [];
+            } else if (pk === 'atlas34') {
+                if (st.mapView === 'instruments') st.instDeepSpots = [];
+                else if (st.mapView === 'both') { st.genreDeepSpots = []; st.instDeepSpots = []; }
+                else st.genreDeepSpots = [];
+            } else if (st.mapView === 'instruments') {
                 st.instSpots = [];
             } else if (st.mapView === 'both') {
                 st.genreSpots = [{ id: 'g-0', coords: [0, 0, 0, 0, 0, 0, 0, 0], snapped: null, weight: 1.0, color: SPOT_PALETTE[0] }];

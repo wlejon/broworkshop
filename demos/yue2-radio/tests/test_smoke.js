@@ -66,11 +66,21 @@ test('dual atlas multi-spot slot partitioning produces RMS-matched [12, 2048] ta
     check(built.label.includes('dub techno') && built.label.includes('Rhodes piano'),
         'combined label includes genres and instruments: ' + built.label);
 
+    // Verify independent Main + Deep + Free blending (switching views never moves Main!)
+    const mainOnly = buildDualAtlasTagEmbeds(gAtlas, iAtlas, st, Math.random, { noDrift: true });
+    const withDeepAndFree = buildDualAtlasTagEmbeds(gAtlas, iAtlas, Object.assign({}, st, {
+        genreDeepSpots: [{ id: 'gd1', coords: [0, 0, 1.4, -0.8, 0, 0, 0, 0], snapped: 'cinematic', weight: 0.8 }],
+        freeSpots: [{ id: 'f1', coords: [1.2, -0.7, 0, 0, 0, 0, 0, 0], snapped: null, weight: 0.6 }],
+    }), Math.random, { noDrift: true });
+    let deltaDF = 0;
+    for (let i = 0; i < 2048; i++) deltaDF += Math.abs(mainOnly.tagEmbeds[i] - withDeepAndFree.tagEmbeds[i]);
+    check(deltaDF > 1.0 && withDeepAndFree.freeLabel.length > 0, 'Deep + Free layers blend cleanly with Main');
+
     const basis = getEmbedBasis();
     for (let r = 0; r < 12; r++) {
         let ss = 0;
-        for (let j = 0; j < 2048; j++) ss += built.tagEmbeds[r * 2048 + j] ** 2;
-        check(Math.abs(Math.sqrt(ss) - basis.targetRms) < 1e-3, `slot ${r} RMS-matched`);
+        for (let j = 0; j < 2048; j++) ss += withDeepAndFree.tagEmbeds[r * 2048 + j] ** 2;
+        check(Math.abs(Math.sqrt(ss) - basis.targetRms) < 1e-3, `slot ${r} RMS-matched after Deep+Free blend`);
     }
 });
 
@@ -164,10 +174,23 @@ test('multi-spot Genre + Instrument maps, Split View screenshots and eye audit',
     if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-both-maps.png');
     clickOn('#btn-help-toggle');
 
-    // Verify Free Space mode renders raw embed grid cleanly
+    // Switch to Deep plane, add an independent Deep genre spot, and verify Main spots stayed untouched!
     clickOn('#map-view-pills button[data-view="genres"]');
+    clickOn('#plane-pills button[data-plane="atlas34"]');
+    frames(2);
+    check(app.surface.snapToGenre('cinematic', true), 'added independent Deep spot: cinematic');
+    eq(app.state().genreSpots.length, 3, 'Main genre spots untouched after adding Deep spot');
+    eq(app.state().genreDeepSpots.length, 1, '1 independent Deep genre spot added');
+    frames(2);
+    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-deep-blend.png');
+
+    // Switch to Free Space, drop a raw spot via Random, and verify Main + Deep stayed untouched!
     clickOn('#plane-pills button[data-plane="raw"]');
+    clickOn('#btn-random-point');
     frames(3);
+    eq(app.state().freeSpots.length, 1, '1 independent Free Space spot added');
+    eq(app.state().genreSpots.length, 3, 'Main spots still untouched');
+    eq(app.state().genreDeepSpots.length, 1, 'Deep spots still untouched');
     if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-free-space.png');
     clickOn('#plane-pills button[data-plane="atlas12"]');
     frames(2);

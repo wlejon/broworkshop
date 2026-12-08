@@ -290,6 +290,29 @@ test('native tagEmbeds, embedBasis, embedTags & embedCodecs across generate/stre
     for (let i = 0; i < Math.min(gA.semantic.length, gB.semantic.length); i++) if (gA.semantic[i] !== gB.semantic[i]) instDiff++;
     check(instDiff > 10, `swapping Instrument Map spots shifts generation cleanly (${instDiff} token diffs)`);
 
+    // Verify independent Deep + Free layer blending shifts generation without moving Main!
+    const cinPt = gAtlas.points.find((p) => p.name === 'cinematic');
+    const mixWithDeep = buildDualAtlasTagEmbeds(gAtlas, iAtlas, emptySurfaceState({
+        genreSpots: [
+            { id: 'g1', coords: Array.from(dubPt.coords), snapped: 'dub techno', weight: 1 },
+            { id: 'g2', coords: Array.from(bossaPt.coords), snapped: 'bossa nova', weight: 0.7 },
+        ],
+        genreDeepSpots: [
+            { id: 'gd1', coords: Array.from(cinPt.coords), snapped: 'cinematic', weight: 1.0 },
+        ],
+        instSpots: [
+            { id: 'i1', coords: Array.from(rhodesPt.coords), snapped: 'Rhodes piano', weight: 1 },
+            { id: 'i2', coords: Array.from(bassPt.coords), snapped: 'upright bass', weight: 1 },
+        ],
+        freeSpots: [{ id: 'f1', coords: [1.5, -1.0, 0, 0, 0, 0, 0, 0], snapped: null, weight: 0.8 }],
+        instBalance: 0.5,
+        drift: 0,
+    }), Math.random, { noDrift: true });
+    const gC = runGen({ tagEmbeds: mixWithDeep.tagEmbeds, lyrics, cot: 'off', seed: 915, odeSteps: 8, semanticSampling: { minTokens: 32, maxTokens: 90 } });
+    let deepDiff = 0;
+    for (let i = 0; i < Math.min(gA.semantic.length, gC.semantic.length); i++) if (gA.semantic[i] !== gC.semantic[i]) deepDiff++;
+    check(deepDiff > 10, `blending Deep + Free layers onto Main shifts generation cleanly (${deepDiff} token diffs)`);
+
     const es = yue.endless({
         vae, chunkFrames: 125, memory: 150, changeMemory: 12, lookahead: 25, narLeft: 350,
         odeSteps: 16, emitLeadSeconds: 0.45, decodeLeadSeconds: 1.5, aheadSeconds: 5.0,

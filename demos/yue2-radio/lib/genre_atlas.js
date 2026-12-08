@@ -13,7 +13,7 @@
 //     sequence!) and RMS-norm-matched so AR & NAR layers attend to both independently
 //     without smearing them together.
 
-import { getEmbedBasis } from "./embed_surface.js";
+import { getEmbedBasis, buildTagEmbeds, formatCoords } from "./embed_surface.js";
 
 const HIDDEN = 2048;
 const SLOTS = 12;
@@ -526,16 +526,18 @@ export function compileSpotEmbed(atlas, spot, rng, opts) {
  *     possible (so distinct instruments/genres stay razor-crisp in self-attention!) AND
  *     blends remaining fractional weight smoothly across all slots.
  */
-function compileMultiSpotSlots(atlas, spots, slotCount, rng, opts) {
-    const active = (spots || []).filter((s) => s && !s.muted && (s.weight == null ? 1 : s.weight) > 0.005);
+function compileMultiSpotSlots(atlas, entries, slotCount, rng, opts) {
+    // entries: [{ spot, planeAxes }] — allows Main ([0,1]) and Deep ([2,3]) spots to blend together!
+    const active = (entries || []).filter((e) => e && e.spot && !e.spot.muted && (e.spot.weight == null ? 1 : e.spot.weight) > 0.005);
     if (!active.length || slotCount <= 0) return null;
     const rms = atlas.targetRms || 0.85;
 
     let totW = 0;
-    const compiled = active.map((s) => {
+    const compiled = active.map((e) => {
+        const s = e.spot;
         const w = s.weight == null ? 1 : s.weight;
         totW += w;
-        const c = compileSpotEmbed(atlas, s, rng, opts);
+        const c = compileSpotEmbed(atlas, s, rng, Object.assign({}, opts, { planeAxes: e.planeAxes || [0, 1] }));
         return { spot: s, w, embed: c.embed, label: c.label, coords: c.effCoords };
     });
 
@@ -595,31 +597,46 @@ function compileMultiSpotSlots(atlas, spots, slotCount, rng, opts) {
         slots: out,
         label: parts.join(' + '),
         shortNames: compiled.map((x) => x.label),
-        centroid: Array.from(spotsCentroid(active)),
+        centroid: Array.from(spotsCentroid(active.map((e) => e.spot))),
         count: compiled.length,
+        totalWeight: totW,
     };
 }
 
 /**
- * Compile BOTH the Genre Atlas spots AND the Instrument Atlas spots (plus any
- * Pinned Audio/Text Anchors) into a single RMS-matched [12, 2048] `tagEmbeds` tensor!
+ * Compile independent Main (PC1xPC2), Deep (PC3xPC4), Instrument (Main+Deep),
+ * Free Space (raw embed_tokens), and Pinned Anchors simultaneously into a single
+ * RMS-matched [12, 2048] `tagEmbeds` tensor! Switching views never alters the sound.
  */
 export function buildDualAtlasTagEmbeds(genreAtlas, instAtlas, state, rng, opts) {
     const o = opts || {};
-    const plane = o.planeAxes || [0, 1];
     const drift = !o.noDrift ? (Number(state.drift) || 0) : 0;
     const rms = (genreAtlas && genreAtlas.targetRms) || 0.85;
 
-    const gSpots = (state.genreSpots && state.genreSpots.length)
+    const gMainRaw = Array.isArray(state.genreSpots)
         ? state.genreSpots
         : (state.coords ? [{ id: 'g0', coords: state.coords, snapped: state.snappedGenre || null, weight: 1 }] : []);
-    const iSpots = (state.instSpots || []).filter((s) => s && !s.muted && (s.weight == null ? 1 : s.weight) > 0.005);
-    const activeG = gSpots.filter((s) => s && !s.muted && (s.weight == null ? 1 : s.weight) > 0.005);
+    const gDeepRaw = Array.isArray(state.genreDeepSpots) ? state.genreDeepSpots : [];
+    const iMainRaw = Array.isArray(state.instSpots) ? state.instSpots : [];
+    const iDeepRaw = Array.isArray(state.instDeepSpots) ? state.instDeepSpots : [];
+    const freeRaw = (Array.isArray(state.freeSpots) ? state.freeSpots : [])
+        .filter((s) => s && !s.muted && (s.weight == null ? 1 : s.weight) > 0.005);
 
-    const hasG = activeG.length > 0 && genreAtlas;
-    const hasI = iSpots.length > 0 && instAtlas;
+    const gEntries = [
+        ...gMainRaw.map((spot) => ({ spot, planeAxes: [0, 1] })),
+        ...gDeepRaw.map((spot) => ({ spot, planeAxes: [2, 3] })),
+    ].filter((e) => e.spot && !e.spot.muted && (e.spot.weight == null ? 1 : e.spot.weight) > 0.005);
 
-    // Partition YuE2's 12 [Tags] slots cleanly between Genre Map & Instrument Map!
+    const iEntries = [
+        ...iMainRaw.map((spot) => ({ spot, planeAxes: [0, 1] })),
+        ...iDeepRaw.map((spot) => ({ spot, planeAxes: [2, 3] })),
+    ].filter((e) => e.spot && !e.spot.muted && (e.spot.weight == null ? 1 : e.spot.weight) > 0.005);
+
+    const hasG = gEntries.length > 0 && !!genreAtlas;
+    const hasI = iEntries.length > 0 && !!instAtlas;
+    const hasFree = freeRaw.length > 0;
+
+    // Partition YuE2's 12 [Tags] slots cleanly between Genre (Main+Deep) & Instrument (Main+Deep)!
     let gSlots = 0, iSlots = 0;
     if (hasG && hasI) {
         const bal = Math.max(0.15, Math.min(0.85, state.instBalance != null ? Number(state.instBalance) : 0.45));
@@ -629,19 +646,44 @@ export function buildDualAtlasTagEmbeds(genreAtlas, instAtlas, state, rng, opts)
         gSlots = SLOTS;
     } else if (hasI) {
         iSlots = SLOTS;
-    } else {
-        gSlots = SLOTS;
     }
 
-    const gRes = hasG ? compileMultiSpotSlots(genreAtlas, activeG, gSlots, rng, { planeAxes: plane, drift, noDrift: o.noDrift }) : null;
-    const iRes = hasI ? compileMultiSpotSlots(instAtlas, iSpots, iSlots, rng, { planeAxes: plane, drift: drift * 0.4, noDrift: o.noDrift }) : null;
+    const gRes = hasG ? compileMultiSpotSlots(genreAtlas, gEntries, gSlots, rng, { drift, noDrift: o.noDrift }) : null;
+    const iRes = hasI ? compileMultiSpotSlots(instAtlas, iEntries, iSlots, rng, { drift: drift * 0.4, noDrift: o.noDrift }) : null;
 
     const mapBase = new Float32Array(SLOTS * HIDDEN);
     let offset = 0;
     if (gRes) { mapBase.set(gRes.slots, offset * HIDDEN); offset += gSlots; }
     if (iRes) { mapBase.set(iRes.slots, offset * HIDDEN); offset += iSlots; }
+
+    // Compile independent Free Space (raw unsupervised embed_tokens) layer and blend smoothly!
+    let freeLabel = '';
+    if (hasFree) {
+        const freeSum = new Float32Array(SLOTS * HIDDEN);
+        let freeW = 0;
+        for (const fs of freeRaw) {
+            const w = fs.weight == null ? 1 : fs.weight;
+            freeW += w;
+            const builtF = buildTagEmbeds({ coords: fs.coords, drift: 0, anchors: [] }, rng, { noDrift: true });
+            for (let i = 0; i < SLOTS * HIDDEN; i++) freeSum[i] += w * builtF.tagEmbeds[i];
+        }
+        if (freeW > 0) for (let i = 0; i < SLOTS * HIDDEN; i++) freeSum[i] /= freeW;
+        freeLabel = freeRaw.length === 1 ? formatCoords(freeRaw[0].coords) : `${freeRaw.length} raw pts`;
+
+        if (offset === 0) {
+            mapBase.set(freeSum);
+            offset = SLOTS;
+        } else {
+            const atlasW = (gRes ? gRes.totalWeight : 0) + (iRes ? iRes.totalWeight : 0);
+            const share = Math.max(0.15, Math.min(0.65, freeW / (freeW + Math.max(1, atlasW))));
+            for (let i = 0; i < SLOTS * HIDDEN; i++) {
+                mapBase[i] = (1 - share) * mapBase[i] + share * freeSum[i];
+            }
+        }
+    }
+
     if (offset === 0 && genreAtlas) {
-        const fb = compileSpotEmbed(genreAtlas, { coords: [0, 0, 0, 0, 0, 0, 0, 0], snapped: null }, rng, { planeAxes: plane, noDrift: true });
+        const fb = compileSpotEmbed(genreAtlas, { coords: [0, 0, 0, 0, 0, 0, 0, 0], snapped: null }, rng, { planeAxes: [0, 1], noDrift: true });
         mapBase.set(fb.embed);
     }
 
@@ -679,6 +721,7 @@ export function buildDualAtlasTagEmbeds(genreAtlas, instAtlas, state, rng, opts)
     const parts = [];
     if (gRes) parts.push(gRes.label);
     if (iRes) parts.push('♪ ' + iRes.label);
+    if (freeLabel) parts.push('✦ ' + freeLabel);
     const label = parts.join('  ·  ') || 'open manifold';
 
     return {
@@ -688,6 +731,7 @@ export function buildDualAtlasTagEmbeds(genreAtlas, instAtlas, state, rng, opts)
         label,
         genreLabel: gRes ? gRes.label : '',
         instLabel: iRes ? iRes.label : '',
+        freeLabel,
         genreNames: gRes ? gRes.shortNames : [],
         instNames: iRes ? iRes.shortNames : [],
         genreSlots: gSlots,
