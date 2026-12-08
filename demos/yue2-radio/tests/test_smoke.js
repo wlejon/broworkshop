@@ -1,25 +1,29 @@
-// Non-ML smoke & unit test for Embedding-Layer YuE2 Radio:
-//   - boots cleanly with bespoke studio UI (zero kit.css, zero authored genre/world recipes)
-//   - verifies bro.music.embedBasis (8 unsupervised PCs of model.embed_tokens.weight)
-//   - verifies continuous [12, 2048] tagEmbeds synthesis, RMS norm matching, and anchor morphing
-//   - verifies unbiased embedding director, variations, score re-voicing, and optional NL override
+// Non-ML smoke & unit test for YuE2 Radio — Hero Genre Embedding Atlas:
+//   - boots directly into Live Map with the giant cartographic Genre Embedding Atlas
+//   - verifies genre_atlas.js (49 genre landmarks, neighborhood weights, RMS-matched tagEmbeds)
+//   - verifies plane switching (Atlas 1·2 / Atlas 3·4 / Raw Embed), genre snap, and pinned anchors on map
+//   - verifies unbiased director, variations, score re-voicing, and optional NL override
 //   - verifies 24-bit PCM & 32-bit float WAV roundtrip + Ableton stem submix
-//   - captures visual screenshots of Radio, Endless Flow, and Ableton Crate + bro.eye.audit()
+//   - captures visual screenshots of Live Map, Song Radio, and Ableton Crate + bro.eye.audit()
 
 import { check, eq, frames, clickOn, q, test, done } from "/lib/kit/test.js";
 import { buildSheet, endlessVocaliseSheet, VOCALISE_STYLES } from "/app/lib/vocalise.js";
 import { emptySurfaceState, buildTagEmbeds, randomCoords, getEmbedBasis } from "/app/lib/embed_surface.js";
+import { createFallbackAtlas, buildAtlasTagEmbeds, atlasNeighborhood, formatAtlasMix } from "/app/lib/genre_atlas.js";
 import { createDirector } from "/app/lib/director.js";
 import { writeWavFile, readWavFile, parseAbcBpm } from "/app/lib/wav_util.js";
 import { buildInstrumentalStem, STEM_QUALITY } from "/app/lib/stems.js";
 
 frames(6);
 
-test('boots with direct embedding-layer control surface and bro.music.embedBasis', () => {
+test('boots directly into hero Genre Embedding Atlas with Live Updates enabled', () => {
     check(globalThis.__yue2Radio, 'app test hook exposed');
-    check(q('#pad-embed-a') && q('#pad-embed-b'), 'dual embedding XY pads present');
-    check(q('#fader-drift') && q('#fader-energy'), 'drift & live energy faders present');
-    check(q('#sr-pin') && q('#sr-start') && q('#sr-save-stems'), 'Radio controls + Pin Anchor present');
+    const canvas = q('#atlas-canvas');
+    const rect = canvas.getBoundingClientRect();
+    check(rect.width >= 700 && rect.height >= 500,
+        `hero atlas map is large (${Math.round(rect.width)}x${Math.round(rect.height)})`);
+    check(q('#btn-live-auto').classList.contains('on'), 'Live Updates enabled by default');
+    check(q('#fl-start') && q('#fl-pin') && q('#fader-energy'), 'Live Map dock controls present');
     check(!document.querySelector('#world-grid'), 'no hardcoded Sonic Worlds menu');
 
     if (bro.music && bro.music.available !== false) {
@@ -34,21 +38,29 @@ test('boots with direct embedding-layer control surface and bro.music.embedBasis
     }
 });
 
-test('embedding surface builds RMS-matched [12, 2048] tagEmbeds & blends pinned anchors cleanly', () => {
+test('genre atlas computes neighborhoods, mixes, RMS-matched tagEmbeds, and anchor blends', () => {
+    const atlas = createFallbackAtlas();
+    check(atlas.points.length >= 40, 'rich genre landmark atlas (' + atlas.points.length + ' genres)');
+    const dub = atlas.points.find((p) => p.name === 'dub techno');
+    check(!!dub, 'dub techno landmark present');
+
+    const nb = atlasNeighborhood(atlas, dub.coords, [0, 1], 4);
+    eq(nb[0].point.name, 'dub techno', 'nearest landmark at dub techno coords is dub techno');
+    const label = formatAtlasMix(atlas, [0.4, 0.7, 0, 0, 0, 0, 0, 0], null, [0, 1]);
+    check(label.length > 3, 'formatAtlasMix returns readable blend: ' + label);
+
     const basis = getEmbedBasis();
-    const st = emptySurfaceState({ coords: [1.5, -1.0, 0.5, 0, -1.2, 0, 0, 0], drift: 0 });
-    const built = buildTagEmbeds(st, Math.random, { noDrift: true });
-    eq(built.tagEmbeds.length, 12 * 2048, 'tagEmbeds shape is 12 x 2048');
-    // Check row 0 L2 norm matches basis.targetRms
+    const st = emptySurfaceState({ coords: Array.from(dub.coords), drift: 0 });
+    const built = buildAtlasTagEmbeds(atlas, st, Math.random, { noDrift: true });
+    eq(built.tagEmbeds.length, 12 * 2048, 'atlas tagEmbeds shape is 12 x 2048');
     let ss = 0;
     for (let j = 0; j < 2048; j++) ss += built.tagEmbeds[j] * built.tagEmbeds[j];
-    const norm = Math.sqrt(ss);
-    check(Math.abs(norm - basis.targetRms) < 1e-3, 'row RMS matches embed_tokens norm (' + norm.toFixed(4) + ')');
+    check(Math.abs(Math.sqrt(ss) - basis.targetRms) < 1e-3, 'atlas tagEmbeds RMS-matched to embed_tokens');
 
-    // Two distinct pinned anchors blended 60/40
+    // Also verify raw embed_surface fallback + 2-anchor blend
     const a1 = buildTagEmbeds(emptySurfaceState({ coords: [-2, 0, 0, 0, 0, 0, 0, 0], drift: 0 }), Math.random, { noDrift: true }).tagEmbeds;
     const a2 = buildTagEmbeds(emptySurfaceState({ coords: [2, 0, 0, 0, 0, 0, 0, 0], drift: 0 }), Math.random, { noDrift: true }).tagEmbeds;
-    const blended = buildTagEmbeds(emptySurfaceState({
+    const blended = buildAtlasTagEmbeds(atlas, emptySurfaceState({
         coords: [0, 0, 0, 0, 0, 0, 0, 0],
         drift: 0,
         anchors: [
@@ -65,11 +77,12 @@ test('embedding surface builds RMS-matched [12, 2048] tagEmbeds & blends pinned 
     eq(rc.length, 8, 'randomCoords generates 8D hypersphere point');
 });
 
-test('embedding director rolls zero-text tagEmbeds, variations, score re-voicing, and optional NL override', () => {
-    const dir = createDirector();
-    const st = emptySurfaceState({ coords: [1.0, -0.5, 0, 0.8, -1.2, 0, 0, 0], drift: 0.25, vocalMode: 'instrumental', cot: 'off' });
+test('atlas director rolls zero-text tagEmbeds, variations, score re-voicing, and optional NL override', () => {
+    const atlas = createFallbackAtlas();
+    const dir = createDirector({ getAtlas: () => atlas });
+    const st = emptySurfaceState({ coords: [0.6, 0.5, 0, 0, 0, 0, 0, 0], drift: 0.25, vocalMode: 'instrumental', cot: 'off' });
     const c = dir.roll(st, 101);
-    eq(c.style, '', 'zero authored style text in manifold mode');
+    eq(c.style, '', 'zero authored style text in atlas mode');
     check(c.tagEmbeds && c.tagEmbeds.length === 12 * 2048, 'concept carries 12 x 2048 tagEmbeds');
     const song = dir.toStreamSong(c);
     check(song.tagEmbeds === c.tagEmbeds && song.style === '', 'toStreamSong forwards tagEmbeds cleanly');
@@ -81,7 +94,7 @@ test('embedding director rolls zero-text tagEmbeds, variations, score re-voicing
     eq(parseAbcBpm(abc), 108, 'parseAbcBpm reads Q: header');
     const rs = dir.restyleScoreOf(c, abc, st);
     eq(rs.abc, abc, 'score re-voicing preserves ABC');
-    check(rs.tagEmbeds && rs.tagEmbeds.length === 12 * 2048, 'score re-voicing carries current embedding surface');
+    check(rs.tagEmbeds && rs.tagEmbeds.length === 12 * 2048, 'score re-voicing carries current atlas embedding');
 
     const ov = emptySurfaceState({ promptMode: 'override', promptText: 'solo acoustic cello in a cathedral' });
     const cov = dir.roll(ov, 202);
@@ -125,40 +138,47 @@ test('instrumental and wordless vocalise sheets + 24/32-bit WAV roundtrip', () =
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('embedding surface interactions, pinned anchors, screenshots and eye audit', () => {
-    // Jump to a random point on the 8D manifold
-    clickOn('#btn-random-point');
-    frames(3);
+test('hero atlas interactions, pinned map beacons, screenshots and eye audit', () => {
+    const app = globalThis.__yue2Radio;
 
-    // Pin two synthetic test anchors so we verify anchor rendering visually
-    const b1 = buildTagEmbeds(emptySurfaceState({ coords: [-1.8, 0.9, 0, 0, 0, 0, 0, 0], drift: 0 }), Math.random, { noDrift: true }).tagEmbeds;
-    const b2 = buildTagEmbeds(emptySurfaceState({ coords: [1.5, -1.2, 0, 0, 1.4, 0, 0, 0], drift: 0 }), Math.random, { noDrift: true }).tagEmbeds;
-    globalThis.__yue2Radio.surface.addAnchor({ label: 'Point #4', kind: 'audio', source: 'PC1 -1.8', embed: b1, weight: 0.65 });
-    globalThis.__yue2Radio.surface.addAnchor({ label: 'Point #9', kind: 'manifold', source: 'PC1 +1.5', embed: b2, weight: 0.35 });
+    // Snap directly to dub techno, then nudge into a live blend and show ON AIR + ETA visual state
+    check(app.surface.snapToGenre('dub techno'), 'snapToGenre("dub techno") succeeded');
+    frames(2);
+    app.surface.setOnAir([-0.25, 1.55, 0, 0, 0, 0, 0, 0]); // ON AIR at ambient
+    app.surface.setEta({ active: true, remainingSec: 3.4, totalSec: 5.0, label: 'dub techno' });
+
+    // Pin two anchors directly onto the map so we verify ◆ beacons & weight mixer visually
+    const b1 = buildTagEmbeds(emptySurfaceState({ coords: [-0.85, -0.15, 0, 0, 0, 0, 0, 0], drift: 0 }), Math.random, { noDrift: true }).tagEmbeds;
+    const b2 = buildTagEmbeds(emptySurfaceState({ coords: [0.30, 0.15, 0, 0, 0, 0, 0, 0], drift: 0 }), Math.random, { noDrift: true }).tagEmbeds;
+    app.surface.addAnchor({ label: 'bossa nova', kind: 'genre', source: 'bossa nova', embed: b1, coords: [-0.85, -0.15, 0, 0, 0, 0, 0, 0], weight: 0.65 });
+    app.surface.addAnchor({ label: 'Live Clip #2', kind: 'audio', source: 'Live Flow', embed: b2, coords: [0.30, 0.15, 0, 0, 0, 0, 0, 0], weight: 0.35 });
+    app.surface.redrawMap();
     frames(3);
     eq(document.querySelectorAll('#anchor-list .anchor-row').length, 2, '2 pinned anchors rendered');
 
-    // Verify PC3-8 and Fine Trim drawers open/close cleanly
-    clickOn('#btn-more-pcs'); frames(2);
-    check(!q('#secondary-pcs-box').hidden, 'PC3-8 drawer opened');
-    clickOn('#btn-more-pcs'); frames(2);
-    clickOn('#btn-trim-toggle'); frames(2);
-    check(!q('#fine-axes-box').hidden, 'Fine Trim drawer opened');
-    clickOn('#btn-trim-toggle'); frames(2);
-
-    if (typeof screenshot === 'function') screenshot('tests/out/shots/yue2-radio-songs.png');
-
-    clickOn('#ws-nav button[data-ws="flow"]');
-    frames(3);
-    check(!q('[data-ws-pane="flow"]').hidden, 'Endless Flow visible');
+    // Capture primary Live Map hero screenshot!
     if (typeof screenshot === 'function') screenshot('tests/out/shots/yue2-radio-flow.png');
 
+    // Switch to Song Radio (hero map stays huge, right dock switches to Radio + Queue!)
+    clickOn('#ws-nav button[data-ws="songs"]');
+    frames(3);
+    check(!q('[data-dock-pane="songs"]').hidden, 'Song Radio dock visible');
+    if (typeof screenshot === 'function') screenshot('tests/out/shots/yue2-radio-songs.png');
+
+    // Switch to Atlas 3·4 plane and back
+    clickOn('#plane-pills button[data-plane="atlas34"]');
+    frames(2);
+    clickOn('#plane-pills button[data-plane="atlas12"]');
+    frames(2);
+
+    // Switch to Ableton Crate
     clickOn('#ws-nav button[data-ws="library"]');
     frames(3);
     check(!q('[data-ws-pane="library"]').hidden, 'Ableton Crate visible');
     if (typeof screenshot === 'function') screenshot('tests/out/shots/yue2-radio-library.png');
 
-    clickOn('#ws-nav button[data-ws="songs"]');
+    // Back to Live Map for final eye audit
+    clickOn('#ws-nav button[data-ws="flow"]');
     frames(3);
     if (typeof bro !== 'undefined' && bro.eye && typeof bro.eye.audit === 'function') {
         const a = bro.eye.audit();

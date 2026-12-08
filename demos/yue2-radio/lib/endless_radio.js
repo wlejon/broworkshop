@@ -1,34 +1,38 @@
-// Endless Flow controller over upgraded bro.music YuE2Endless.
+// Live Endless Flow controller over upgraded bro.music YuE2Endless.
 //
-// Provides continuous, seamless instrumental & wordless-vocalise music:
-//   - Live Energy (~1 s) & Live Style/Vibe Transitions (6-16 s with ETA)
-//   - Optional ABC Score Lock for beat-matched measured bridges
-//   - Timed Journey / Path scheduling (setPath)
-//   - Live Parallel Branching (branch / commitBranch / discardBranch)
-//   - 3-minute rolling audio retention + 1-click 24-bit Clip & Save (saveClip)
+// Tuned for low-latency interactive map morphing:
+//   - 5 s chunks (125 frames), retarget=true, aheadSeconds=5 -> map drags morph
+//     smoothly into the live audio in ~3-6 s without ever stopping playback
+//   - Live Energy (~1 s VAE latent shift)
+//   - chunkData=true captures live codec tokens so "⊕ Pin Sound" works mid-stream
+//   - Tracks onAirCoords vs targetCoords + plannedEta for the map's live halo
+//   - Optional ABC Score Lock, Parallel Branches, and 1-click 24-bit Clip & Save
 
 import { PROGRAM_RATE } from "./player.js";
 import { endlessVocaliseSheet } from "./vocalise.js";
 import { saveDir, savePathFor, exportPrefs } from "./takes.js";
-import { buildTagEmbeds, formatCoords, randomCoords } from "./embed_surface.js";
+import { randomCoords } from "./embed_surface.js";
 
 const KEEP_SECONDS = 180;
 
 export const BRANCH_PRESETS = [
-    { id: 'rand',   label: 'Random Manifold Jump', kind: 'random' },
-    { id: 'flip12', label: 'Flip PC1 / PC2',       kind: 'flip12' },
-    { id: 'flip45', label: 'Flip PC5 / PC4',       kind: 'flip45' },
-    { id: 'calm',   label: 'Pull Back Energy',     kind: 'calm', knobs: { energy: -0.7, density: -0.6 } },
+    { id: 'rand',   label: 'Random Atlas Jump', kind: 'random' },
+    { id: 'flip12', label: 'Opposite Corner',   kind: 'flip12' },
+    { id: 'calm',   label: 'Pull Back Energy',  kind: 'calm', knobs: { energy: -0.7, density: -0.6 } },
 ];
 
 export function createEndlessRadio(deps) {
     let st = null, stopping = false;
     let playhead = 0, emitted = 0;
     let currentStyle = '', currentTag = '', currentScore = null, currentVocalise = null;
-    let plannedEta = null;          // { tag, sample, seconds }
-    let branches = [];              // [{ id, tag, style, fork, sampled, rendered, committing }]
-    let journey = [];               // user-staged upcoming waypoints [{ tag, style, atMin }]
-    let lastSave = null;            // { state, path, title, seconds }
+    let onAirCoords = null;          // coordinates currently heard in speakers
+    let targetCoords = null;         // coordinates we are morphing toward
+    let pendingCoords = null;        // coords queued at plannedEta.sample
+    let plannedEta = null;           // { tag, sample, seconds, totalSec }
+    let branches = [];
+    let journey = [];
+    let lastSave = null;
+    let lastChunkTokens = null;      // Int32Array of most recent sampled chunk (for Pin Sound!)
     let seed = (Date.now() & 0x7fffffff) >>> 0;
     const takenStems = new Set();
 
@@ -49,23 +53,22 @@ export function createEndlessRadio(deps) {
                 score: o.score !== undefined ? o.score : currentScore,
                 vocalise,
                 knobs: Object.assign({}, state.knobs, o.knobs || {}),
-                tag: o.tag || style.slice(0, 32) || 'Flow',
+                tag: o.tag || style.slice(0, 36) || 'Live Flow',
+                coords: (state.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(),
             };
         }
-        const built = o.tagEmbeds ? { tagEmbeds: o.tagEmbeds, coords: state.coords } : buildTagEmbeds(state, Math.random, { noDrift: true });
+        const built = o.tagEmbeds
+            ? { tagEmbeds: o.tagEmbeds, coords: o.coords || state.coords, label: o.tag || 'Live Flow' }
+            : deps.director.compileEmbeds(state, Math.random, { noDrift: true });
         return {
             style: '',
             tagEmbeds: built.tagEmbeds,
             score: o.score !== undefined ? o.score : currentScore,
             vocalise,
             knobs: Object.assign({}, state.knobs, o.knobs || {}),
-            tag: o.tag || formatCoords(built.coords),
+            tag: o.tag || built.label || 'Live Flow',
+            coords: built.coords ? built.coords.slice() : (state.coords || []).slice(),
         };
-    }
-
-    function buildStationStyle(state) {
-        if (state.promptMode === 'override' && state.promptText && state.promptText.trim()) return state.promptText.trim();
-        return formatCoords(state.coords);
     }
 
     function start(customTarget) {
@@ -80,36 +83,56 @@ export function createEndlessRadio(deps) {
         currentTag = target.tag;
         currentScore = target.score || null;
         currentVocalise = target.vocalise || null;
-        plannedEta = null; branches = []; lastSave = null; playhead = 0; emitted = 0;
+        onAirCoords = target.coords.slice();
+        targetCoords = target.coords.slice();
+        pendingCoords = null;
+        plannedEta = null;
+        branches = [];
+        lastSave = null;
+        lastChunkTokens = null;
+        playhead = 0;
+        emitted = 0;
 
-        deps.player.reset(4.5);
+        deps.player.reset(3.0);
         try {
             st = yue.endless({
                 vae,
-                target,
+                target: {
+                    style: target.style,
+                    tagEmbeds: target.tagEmbeds,
+                    score: target.score,
+                    vocalise: target.vocalise,
+                    knobs: target.knobs,
+                    tag: target.tag,
+                },
                 keepSeconds: KEEP_SECONDS,
                 maxBranches: 2,
-                chunkFrames: 250,
-                memory: 250,
+                chunkFrames: 125,          // 5s chunks -> ~2x faster live updates!
+                memory: 150,               // 6s continuity context
+                changeMemory: 12,          // 0.5s clean pivot on map drag
+                lookahead: 25,
+                narLeft: 350,
                 changeMode: 'auto',
-                odeSteps: 24,
+                odeSteps: 20,              // fast, crisp real-time synthesis
                 seed: ++seed,
-                emitLeadSeconds: 0.75,
-                decodeLeadSeconds: 4,
-                aheadSeconds: 14,
+                emitLeadSeconds: 0.45,
+                decodeLeadSeconds: 1.5,
+                aheadSeconds: 5.0,
+                retarget: true,
+                chunkData: true,           // exposes tokens so "⊕ Pin Sound" works live!
                 onAudio: (c) => { try { deps.player.push(c); } catch (e) { deps.log.add('flow audio: ' + e.message, 'err'); } },
                 onEvent,
                 onDone,
             });
         } catch (e) {
             st = null;
-            deps.status.error('Endless Flow: ' + e.message);
-            deps.log.add('Endless Flow: ' + e.message, 'err');
+            deps.status.error('Live Flow: ' + e.message);
+            deps.log.add('Live Flow: ' + e.message, 'err');
             return false;
         }
         stopping = false;
-        deps.status.ok('Endless Flow live · ' + target.tag);
-        deps.log.add('Endless Flow started: ' + target.style, 'ok');
+        deps.status.ok('Live Flow · ' + target.tag);
+        deps.log.add('Live Flow started: ' + target.tag, 'ok');
         deps.onRunning(true);
         notify();
         return true;
@@ -119,24 +142,38 @@ export function createEndlessRadio(deps) {
         if (!st || stopping) return;
         stopping = true;
         st.stop();
-        deps.log.add('Endless Flow stopping…');
+        deps.log.add('Live Flow stopping…');
         notify();
     }
 
     function onDone(info) {
         st = null; stopping = false; branches = []; plannedEta = null;
+        onAirCoords = null; pendingCoords = null;
         deps.player.stop();
         if (info && info.error) { deps.status.error('Flow: ' + info.error); deps.log.add('Flow: ' + info.error, 'err'); }
-        else { deps.status.ok('Endless Flow stopped'); deps.log.add('Endless Flow stopped'); }
+        else { deps.status.ok('Live Flow stopped'); deps.log.add('Live Flow stopped'); }
         deps.onRunning(false);
         notify();
     }
 
     function onEvent(e) {
         switch (e.kind) {
-            case 'planned':
-                plannedEta = { tag: e.tag || 'target', sample: e.sample, seconds: e.seconds };
-                deps.log.add('Flow transition "' + (e.tag || 'vibe') + '" lands at ' + fmtClock(e.seconds));
+            case 'planned': {
+                const nowSec = playhead / PROGRAM_RATE;
+                const rem = Math.max(0.5, e.seconds - nowSec);
+                plannedEta = {
+                    tag: e.tag || currentTag || 'target',
+                    sample: e.sample,
+                    seconds: e.seconds,
+                    totalSec: Math.max(rem, 1.0),
+                };
+                deps.log.add('Morph "' + plannedEta.tag + '" lands in ~' + Math.ceil(rem) + 's');
+                break;
+            }
+            case 'sampled':
+                if (e.branch === 0 && e.tokens && e.tokens.length >= 12) {
+                    lastChunkTokens = Int32Array.from(e.tokens);
+                }
                 break;
             case 'styleChange':
                 deps.log.add('Flow shifted (' + e.text + ') → "' + (e.tag || currentTag) + '"', 'ok');
@@ -156,12 +193,12 @@ export function createEndlessRadio(deps) {
             case 'saved':
                 if (e.value >= 0) {
                     lastSave = { state: 'saved', path: e.text, seconds: e.seconds, title: lastSave ? lastSave.title : 'Flow Clip' };
-                    deps.log.add('Saved Flow clip (' + e.seconds.toFixed(0) + 's) → ' + e.text, 'ok');
-                    deps.status.ok('Saved Flow clip (' + e.seconds.toFixed(0) + 's)');
+                    deps.log.add('Saved clip (' + e.seconds.toFixed(0) + 's) → ' + e.text, 'ok');
+                    deps.status.ok('Saved clip (' + e.seconds.toFixed(0) + 's)');
                     if (deps.onSaved) deps.onSaved({ wavPath: e.text, title: lastSave.title, wantStems: !!exportPrefs().autoStems });
                 } else {
                     lastSave = { state: 'failed', path: '', seconds: 0, text: e.text };
-                    deps.log.add('Flow save failed: ' + e.text, 'err');
+                    deps.log.add('Save clip failed: ' + e.text, 'err');
                     deps.status.error('Save clip failed: ' + e.text);
                 }
                 break;
@@ -180,6 +217,11 @@ export function createEndlessRadio(deps) {
         if (t.tag != null) currentTag = t.tag;
         if (t.score !== undefined) currentScore = t.score;
         if (t.vocalise !== undefined) currentVocalise = t.vocalise;
+        if (t.coords) {
+            targetCoords = t.coords.slice();
+            pendingCoords = t.coords.slice();
+            delete t.coords;
+        }
         if (!t.knobs) t.knobs = Object.assign({}, station.knobs);
         st.setTarget(t);
         notify();
@@ -196,18 +238,18 @@ export function createEndlessRadio(deps) {
     function setScoreLock(abc) {
         currentScore = abc && abc.trim() ? abc.trim() : null;
         if (st) st.setScore(currentScore);
-        deps.log.add(currentScore ? 'Flow score locked (beat-matched bridges enabled)' : 'Flow score lock cleared');
+        deps.log.add(currentScore ? 'Score locked (beat-matched bridges enabled)' : 'Score lock cleared');
         notify();
     }
 
     function setVocaliseMode(styleName) {
         currentVocalise = styleName === 'instrumental' ? null : endlessVocaliseSheet(styleName, ++seed);
-        if (st) st.setTarget({ vocalise: currentVocalise, tag: styleName === 'instrumental' ? 'Instrumental' : ('Wordless · ' + styleName) });
+        if (st) st.setTarget({ vocalise: currentVocalise, tag: styleName === 'instrumental' ? currentTag : (currentTag + ' · ' + styleName) });
         notify();
     }
 
     function openBranch(presetOrTarget) {
-        if (!st) { deps.status.warn('Start Endless Flow first'); return -1; }
+        if (!st) { deps.status.warn('Start Live Flow first'); return -1; }
         const state = deps.station();
         if (presetOrTarget.style) {
             const id = st.branch({
@@ -220,20 +262,21 @@ export function createEndlessRadio(deps) {
         }
         const nextCoords = (state.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice();
         if (presetOrTarget.kind === 'random') {
-            const rc = randomCoords(Math.random, 2.2);
+            const rc = randomCoords(Math.random, 1.8);
             for (let i = 0; i < 8; i++) nextCoords[i] = rc[i];
         } else if (presetOrTarget.kind === 'flip12') {
-            nextCoords[0] = Math.abs(nextCoords[0]) < 0.4 ? 1.8 : -nextCoords[0];
-            nextCoords[1] = Math.abs(nextCoords[1]) < 0.4 ? -1.6 : -nextCoords[1];
-        } else if (presetOrTarget.kind === 'flip45') {
-            nextCoords[4] = Math.abs(nextCoords[4]) < 0.4 ? 1.8 : -nextCoords[4];
-            nextCoords[3] = Math.abs(nextCoords[3]) < 0.4 ? -1.6 : -nextCoords[3];
+            nextCoords[0] = Math.abs(nextCoords[0]) < 0.4 ? 1.4 : -nextCoords[0];
+            nextCoords[1] = Math.abs(nextCoords[1]) < 0.4 ? -1.4 : -nextCoords[1];
         }
-        const built = buildTagEmbeds(Object.assign({}, state, { coords: nextCoords }), Math.random, { noDrift: true });
+        const built = deps.director.compileEmbeds(
+            Object.assign({}, state, { coords: nextCoords, snappedGenre: null }),
+            Math.random,
+            { noDrift: true }
+        );
         const id = st.branch({
             style: '',
             tagEmbeds: built.tagEmbeds,
-            tag: presetOrTarget.label || formatCoords(nextCoords),
+            tag: presetOrTarget.label || built.label,
             knobs: Object.assign({}, state.knobs, presetOrTarget.knobs || {}),
         });
         notify();
@@ -250,15 +293,15 @@ export function createEndlessRadio(deps) {
         const path = journey.map((w) => ({
             style: w.style,
             tag: w.tag || 'Waypoint',
-            at: Math.max(nowSec + 15, nowSec + (w.inSec || 30)),
+            at: Math.max(nowSec + 10, nowSec + (w.inSec || 25)),
         }));
         st.setPath(path);
-        deps.log.add('Scheduled ' + path.length + ' flow waypoint(s)', 'ok');
+        deps.log.add('Scheduled ' + path.length + ' waypoint(s)', 'ok');
         notify();
     }
 
     function saveClip(seconds, title) {
-        if (!st) { deps.status.warn('Start Endless Flow first'); return; }
+        if (!st) { deps.status.warn('Start Live Flow first'); return; }
         const dir = saveDir();
         try { require('node:fs').mkdirSync(dir, { recursive: true }); } catch (e) {
             deps.status.error('Cannot create save folder: ' + e.message); return;
@@ -281,11 +324,18 @@ export function createEndlessRadio(deps) {
         playhead = s.playhead;
         emitted = s.emitted;
         branches = s.branches || [];
-        if (plannedEta && playhead >= plannedEta.sample) plannedEta = null;
+        if (plannedEta && playhead >= plannedEta.sample) {
+            if (pendingCoords) {
+                onAirCoords = pendingCoords.slice();
+                pendingCoords = null;
+            }
+            plannedEta = null;
+        }
     }
 
     function snapshot() {
         const s = st ? st.stats : null;
+        const etaRemaining = plannedEta ? Math.max(0, (plannedEta.sample - playhead) / PROGRAM_RATE) : 0;
         return {
             running: !!st,
             stopping,
@@ -294,10 +344,14 @@ export function createEndlessRadio(deps) {
             emitted,
             currentStyle,
             currentTag,
+            onAirCoords,
+            targetCoords,
+            hasTokens: !!(lastChunkTokens && lastChunkTokens.length >= 12),
             scoreLocked: !!currentScore,
             vocaliseOn: !!currentVocalise,
             plannedEta,
-            etaRemaining: plannedEta ? Math.max(0, (plannedEta.sample - playhead) / PROGRAM_RATE) : 0,
+            etaRemaining,
+            etaTotal: plannedEta ? plannedEta.totalSec : 0,
             branches,
             chunks: s ? s.chunks : [],
             aheadSeconds: s ? s.aheadSeconds : 0,
@@ -310,12 +364,7 @@ export function createEndlessRadio(deps) {
         start, stop, tick, snapshot,
         steerNow, setKnob, setScoreLock, setVocaliseMode,
         openBranch, commitBranch, discardBranch, applyJourney, saveClip,
-        buildStationStyle,
+        getLastTokens: () => lastChunkTokens,
         get running() { return !!st; },
     };
-}
-
-function fmtClock(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }

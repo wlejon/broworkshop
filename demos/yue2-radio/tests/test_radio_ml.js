@@ -9,6 +9,8 @@ import { findWeights } from "/lib/kit/weights.js";
 import { readWavFile } from "/app/lib/wav_util.js";
 import { separateStemsAsync, exportAbletonStemPack } from "/app/lib/stems.js";
 import { endlessVocaliseSheet } from "/app/lib/vocalise.js";
+import { buildAtlasFromModel, buildAtlasTagEmbeds, projectEmbedToAtlas } from "/app/lib/genre_atlas.js";
+import { emptySurfaceState } from "/app/lib/embed_surface.js";
 
 frames(4);
 
@@ -220,14 +222,52 @@ test('native tagEmbeds, embedBasis, embedTags & embedCodecs across generate/stre
     st.stop();
     check(pumpUntil(() => sDone, 15000), 'Yue2Stream stopped');
 
-    let eAud = 0, eDone = false;
+    let eAud = 0, eDone = false, sampledTokens = null, plannedCount = 0;
+    const atlas = buildAtlasFromModel(yue);
+    check(atlas.liveModel && atlas.points.length >= 40 && atlas.varExplained[0] > 0.03,
+        `live YuE2 genre atlas built (${atlas.points.length} genres, PC1=${(atlas.varExplained[0] * 100).toFixed(1)}%, PC2=${(atlas.varExplained[1] * 100).toFixed(1)}%)`);
+    // Inspect real YuE2 geometry and capture a live CUDA atlas screenshot!
+    const byX = atlas.points.slice().sort((a, b) => a.coords[0] - b.coords[0]);
+    const byY = atlas.points.slice().sort((a, b) => a.coords[1] - b.coords[1]);
+    console.log('PC1- :', byX.slice(0, 5).map((p) => p.name).join(', '));
+    console.log('PC1+ :', byX.slice(-5).map((p) => p.name).join(', '));
+    console.log('PC2- :', byY.slice(0, 5).map((p) => p.name).join(', '));
+    console.log('PC2+ :', byY.slice(-5).map((p) => p.name).join(', '));
+    if (globalThis.__yue2Radio && globalThis.__yue2Radio.surface) {
+        globalThis.__yue2Radio.surface.refreshAtlas(atlas);
+        frames(3);
+        if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-cuda-atlas.png');
+    }
+    const dubPt = atlas.points.find((p) => p.name === 'dub techno');
+    const bossaPt = atlas.points.find((p) => p.name === 'bossa nova');
+    const dist = Math.hypot(dubPt.coords[0] - bossaPt.coords[0], dubPt.coords[1] - bossaPt.coords[1]);
+    check(dist > 0.3, `YuE2 separates dub techno vs bossa nova cleanly on map (dist=${dist.toFixed(2)})`);
+
+    const builtDub = buildAtlasTagEmbeds(atlas, emptySurfaceState({ coords: Array.from(dubPt.coords), snappedGenre: 'dub techno', drift: 0 }), Math.random, { noDrift: true });
+    const builtBossa = buildAtlasTagEmbeds(atlas, emptySurfaceState({ coords: Array.from(bossaPt.coords), snappedGenre: 'bossa nova', drift: 0 }), Math.random, { noDrift: true });
+
     const es = yue.endless({
-        vae, chunkFrames: 100, memory: 50, odeSteps: 8,
-        target: { tagEmbeds: ePos, tag: 'emb-flow' },
+        vae, chunkFrames: 125, memory: 150, changeMemory: 12, lookahead: 25, narLeft: 350,
+        odeSteps: 16, emitLeadSeconds: 0.45, decodeLeadSeconds: 1.5, aheadSeconds: 5.0,
+        retarget: true, chunkData: true,
+        target: { tagEmbeds: builtDub.tagEmbeds, tag: 'dub techno' },
         onAudio: (c) => { eAud = c.sample0 + c.frames; },
+        onEvent: (e) => {
+            if (e.kind === 'sampled' && e.tokens && e.tokens.length >= 12) sampledTokens = Int32Array.from(e.tokens);
+            if (e.kind === 'planned') plannedCount++;
+        },
         onDone: () => { eDone = true; },
     });
-    check(pumpUntil(() => { es.setPlayhead(eAud); return eAud >= 48000 * 2; }, 60000), 'Yue2Endless produced audio from tagEmbeds');
+    check(pumpUntil(() => { es.setPlayhead(eAud); return eAud >= 48000 && sampledTokens !== null; }, 60000),
+        '5s-chunk Live Flow produced audio + chunkData tokens');
+    // Live morph to bossa nova + pin live sound via embedCodecs projected onto atlas!
+    es.setTarget({ tagEmbeds: builtBossa.tagEmbeds, tag: 'bossa nova' });
+    check(pumpUntil(() => { es.setPlayhead(eAud); return plannedCount >= 1; }, 15000),
+        'live setTarget(tagEmbeds) emitted planned morph event');
+    const livePinEmb = yue.embedCodecs(sampledTokens, 12);
+    const liveProj = projectEmbedToAtlas(atlas, livePinEmb);
+    check(Number.isFinite(liveProj[0]) && Number.isFinite(liveProj[1]),
+        `pinned live audio projects cleanly onto map (${liveProj[0].toFixed(2)}, ${liveProj[1].toFixed(2)})`);
     es.stop();
     check(pumpUntil(() => eDone, 15000), 'Yue2Endless stopped');
 });

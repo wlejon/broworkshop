@@ -38,6 +38,8 @@ export function createSongRadio(deps) {
     let onAir = -1;
     let playhead = 0, emitted = 0;
     let lastNorm = 0, breakWarnings = 0;
+    let pendingCutFromIdx = -1;      // auto-crossfade to first fresh track after map retune!
+    let retuneStartedAt = 0;
 
     const notify = () => { if (deps.onChange) deps.onChange(); };
 
@@ -230,10 +232,16 @@ export function createSongRadio(deps) {
         notify();
     }
 
-    function flushAndRetune(reason) {
+    function flushAndRetune(reason, autoCut) {
         if (!st) return;
         st.flushQueue();
-        deps.log.add('Retuned queue' + (reason ? ' (' + reason + ')' : '') + ': fresh tracks building', 'ok');
+        if (autoCut) {
+            pendingCutFromIdx = nextEnqueueIdx;
+            retuneStartedAt = performance.now();
+        } else {
+            pendingCutFromIdx = -1;
+        }
+        deps.log.add('Retuned queue' + (reason ? ' (' + reason + ')' : '') + (autoCut ? ' · auto-switching when ready' : ''), 'ok');
         notify();
     }
 
@@ -339,6 +347,16 @@ export function createSongRadio(deps) {
         onAir = air;
         const airRow = known.get(onAir);
         const readyAhead = s.songs.filter((r) => r.index > onAir && r.ready && (r.start < 0 || r.start > playhead)).length;
+        if (pendingCutFromIdx >= 0) {
+            const freshReady = s.songs.find((r) => r.index >= pendingCutFromIdx && r.index !== onAir && r.ready);
+            if (freshReady) {
+                const targetIdx = freshReady.index;
+                pendingCutFromIdx = -1;
+                retuneStartedAt = 0;
+                st.skipTo(targetIdx);
+                deps.log.add('Live-switched to fresh track #' + targetIdx, 'ok');
+            }
+        }
         if (airRow && airRow.preview && !kept.has(onAir) && keepUnSkipped) {
             const left = (airRow.start + airRow.previewFrames * FRAME_SAMPLES - playhead) / PROGRAM_RATE;
             if (readyAhead > 0) keep(onAir, 'next preview ready');
@@ -381,6 +399,8 @@ export function createSongRadio(deps) {
             lastNorm,
             breakWarnings,
             hostBytes: s ? s.hostBytes : 0,
+            retuning: pendingCutFromIdx >= 0,
+            retuneElapsed: pendingCutFromIdx >= 0 ? (performance.now() - retuneStartedAt) / 1000 : 0,
             settings: { keepUnSkipped, aheadSongs, previewSeconds, previewOdeSteps, fullOdeSteps, crossfadeSeconds, autoFull },
         };
     }

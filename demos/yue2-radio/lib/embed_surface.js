@@ -65,13 +65,17 @@ export function emptySurfaceState(overrides) {
         id: 'surface-' + Date.now(),
         name: 'Open Manifold',
         builtin: false,
-        mode: 'songs',           // 'songs' | 'endless'
-        coords,                  // 8 floats in [-2.5, +2.5] along embed_tokens PC1..PC8
-        drift: 0.35,             // 0..1.5 random radius added per track around coords
-        anchors: [],             // [{ id, label, source, weight (0..1), embed: Float32Array(12*2048) }]
+        mode: 'flow',            // 'flow' (live map continuous morph) | 'songs'
+        coords,                  // 8 floats along active atlas/embed PC1..PC8
+        snappedGenre: null,      // string | null (exact faithful embedTags landmark)
+        mapPlane: 'atlas12',     // 'atlas12' | 'atlas34' | 'raw'
+        liveAuto: true,          // live updates on map drag / genre click
+        soloAnchor: false,
+        drift: 0.35,             // 0..1.2 random radius added per track in Song Radio
+        anchors: [],             // [{ id, label, kind, source, weight (0..1), embed: Float32Array(12*2048), coords }]
         promptMode: 'off',       // 'off' | 'override' (pin-as-anchor converts text into an anchor)
         promptText: '',          // optional natural-language override
-        vocalMode: 'mix',        // 'instrumental' | 'mix' | 'wordless'
+        vocalMode: 'instrumental', // 'instrumental' | 'mix' | 'wordless'
         vocaliseStyle: 'auto',   // 'auto' | 'ethereal' | 'humming' | 'rhythmic' | 'choir' | 'hybrid'
         cot: 'off',              // 'off' (fastest, raw embedding response) | 'full' | 'melody'
         knobs: Object.assign({}, DEFAULT_KNOBS, o.knobs || {}),
@@ -83,10 +87,13 @@ export function emptySurfaceState(overrides) {
 
 export const DEFAULT_SURFACE = emptySurfaceState({
     id: 'open-manifold',
-    name: 'Open Manifold',
+    name: 'Genre Atlas',
     builtin: true,
     coords: [0, 0, 0, 0, 0, 0, 0, 0],
-    drift: 0.45,
+    snappedGenre: null,
+    mapPlane: 'atlas12',
+    liveAuto: true,
+    drift: 0.35,
     vocalMode: 'instrumental',
     cot: 'off',
 });
@@ -229,8 +236,11 @@ export function surfaceStore() {
                 id: (!state.id || state.id === 'open-manifold') ? ('surface-' + Date.now()) : state.id,
                 name: state.name || 'Saved Point',
                 builtin: false,
-                mode: state.mode || 'songs',
+                mode: state.mode || 'flow',
                 coords: (state.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8),
+                snappedGenre: state.snappedGenre || null,
+                mapPlane: state.mapPlane || 'atlas12',
+                liveAuto: state.liveAuto !== false,
                 drift: state.drift,
                 promptMode: state.promptMode || 'off',
                 promptText: state.promptText || '',

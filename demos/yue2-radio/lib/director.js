@@ -1,13 +1,18 @@
-// Direct Embedding-Layer Music Director (zero authored prompt recipes).
+// Direct Embedding-Layer & Genre-Atlas Music Director (zero authored prompt recipes).
 //
-// Translates the live 8D model.embed_tokens surface + pinned track/prompt
-// anchors (or optional raw Natural Language override) directly into YuE2
-// stream requests.
+// Translates the active Genre Embedding Atlas position + pinned anchors
+// (or Raw Embed PCs / optional Natural Language override) into YuE2 stream requests.
 
 import { buildTagEmbeds, formatCoords } from "./embed_surface.js";
+import { buildAtlasTagEmbeds } from "./genre_atlas.js";
 import { rngFrom, buildSheet } from "./vocalise.js";
 
-export function createDirector() {
+function titleCase(s) {
+    return String(s || '').replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function createDirector(opts) {
+    const getAtlas = (opts && opts.getAtlas) || (() => null);
     let seedBase = (Date.now() & 0x7fffffff) >>> 0;
     let trackSeq = 0;
 
@@ -24,7 +29,17 @@ export function createDirector() {
         return active.map((a) => `${a.label} ${Math.round((a.weight / tot) * 100)}%`).join(' + ');
     }
 
-    /** Roll a fresh track directly from the Embedding Surface (or raw NL override). */
+    function compileEmbeds(state, rng, buildOpts) {
+        const atlas = getAtlas();
+        const plane = state.mapPlane === 'atlas34' ? [2, 3] : [0, 1];
+        if (atlas && state.mapPlane !== 'raw') {
+            return buildAtlasTagEmbeds(atlas, state, rng, Object.assign({ planeAxes: plane }, buildOpts || {}));
+        }
+        const raw = buildTagEmbeds(state, rng, buildOpts);
+        return Object.assign(raw, { label: formatCoords(raw.coords), snapped: null });
+    }
+
+    /** Roll a fresh track directly from the Genre Atlas / Embedding Surface. */
     function roll(state, seedOverride) {
         const seed = (seedOverride != null ? seedOverride : nextSeed()) >>> 0;
         const rng = rngFrom(seed);
@@ -62,11 +77,15 @@ export function createDirector() {
             };
         }
 
-        const built = buildTagEmbeds(state, rng);
+        const built = compileEmbeds(state, rng);
         const aSum = activeAnchorSummary(state);
-        const coordStr = formatCoords(built.coords);
-        const title = aSum ? ('Morph #' + seq) : ('Point #' + seq);
-        const surfaceLabel = aSum ? (aSum + ' · ' + coordStr) : coordStr;
+        const shortName = built.snapped
+            ? titleCase(built.snapped)
+            : (built.mix && built.mix.length >= 2 && built.mix[0].pct < 82
+                ? `${titleCase(built.mix[0].point.name)} × ${titleCase(built.mix[1].point.name)}`
+                : (built.mix && built.mix.length ? titleCase(built.mix[0].point.name) : 'Point'));
+        const title = aSum ? `${shortName} + Anchor #${seq}` : `${shortName} #${seq}`;
+        const surfaceLabel = aSum ? `${built.label} · ◆ ${aSum}` : built.label;
 
         return {
             seed,
@@ -80,7 +99,7 @@ export function createDirector() {
             coords: built.coords,
             lyrics: sheet.lyrics,
             abc: '',
-            origin: aSum ? 'anchor' : 'manifold',
+            origin: aSum ? 'anchor' : (built.snapped ? 'genre' : 'atlas'),
         };
     }
 
@@ -103,14 +122,11 @@ export function createDirector() {
         });
     }
 
-    /**
-     * Score-Locked Restyle: keep a track's exact ABC score (tempo & chords)
-     * and re-voice it at the current Embedding Surface position!
-     */
+    /** Score-Locked Restyle: keep ABC chords/tempo, re-voice at current map point. */
     function restyleScoreOf(src, abc, state) {
         const seed = nextSeed();
         const rng = rngFrom(seed);
-        const built = buildTagEmbeds(state, rng, { noDrift: true });
+        const built = compileEmbeds(state, rng, { noDrift: true });
         const sheet = buildSheet({
             seed,
             genre: '',
@@ -121,7 +137,7 @@ export function createDirector() {
         return {
             seed,
             title: (src.title || 'Track') + ' (revoiced)',
-            surfaceLabel: 'Score-locked · ' + formatCoords(built.coords),
+            surfaceLabel: 'Score-locked · ' + built.label,
             instrumental: src.instrumental,
             vocaliseStyle: sheet.vocaliseStyle,
             cot: 'full',
@@ -181,6 +197,7 @@ export function createDirector() {
 
     return {
         nextSeed,
+        compileEmbeds,
         roll,
         variationOf,
         restyleScoreOf,

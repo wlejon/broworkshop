@@ -1,21 +1,18 @@
-// Embedding-Layer Control Surface UI.
+// Hero Genre Embedding Atlas & Live Control Surface UI.
 //
-// Zero authored genre/world menus. Drives model.embed_tokens directly via:
-//   - Pad 1: PC1 (X) x PC2 (Y) of model.embed_tokens.weight
-//   - Pad 2: PC5 (X) x PC4 (Y) of model.embed_tokens.weight
-//   - Secondary PCs: PC3, PC6, PC7, PC8 faders + Drift radius + Random Point / Origin
-//   - Pinned Anchors: pin any playing track (via embedCodecs/tagEmbeds) or text
-//     (via embedTags) and blend continuously with RMS-matched linear weights
-//   - Live Energy (VAE latent, ~1s on playing track) + optional Residual Trim drawer
-//   - Voice (Instrumental / Mix / Wordless) + Score (Off / Full / Melody)
-//   - Optional Natural Language drawer (Pin as Anchor OR Raw Text Override)
+// Wires the giant interactive cartographic Genre Atlas canvas, plane switcher
+// (Atlas 1·2 / Atlas 3·4 / Raw Embed), genre search/jump, Pinned Anchors on
+// the map, Live Energy (~1s VAE), Depth (PC3..8), Residual Fine Trim (9 axes),
+// Voice/Score controls, and optional Natural Language projection.
 
 import { $, h, clear } from "/lib/kit/dom.js";
-import { createXYPad } from "./xy_pad.js";
-import { EMBED_AXES, DEFAULT_KNOBS, randomCoords, formatCoords } from "./embed_surface.js";
+import { createAtlasMap } from "./atlas_map.js";
+import { FAMILY_COLORS, formatAtlasMix, projectEmbedToAtlas } from "./genre_atlas.js";
+import { EMBED_AXES, randomCoords, formatCoords } from "./embed_surface.js";
 import { VOCALISE_STYLES } from "./vocalise.js";
 
-const RANGE_PC = 2.5; // [-2.5, +2.5] along each unit embed_tokens PC
+const RANGE_PC = 2.5;
+const LIVE_DEBOUNCE_MS = 180;
 
 const TRIM_AXES = [
     { key: 'energy',      label: 'Energy',      seam: 'VAE live', step: 0.05 },
@@ -43,47 +40,83 @@ export function buildControlSurface(deps) {
     const ranges = knobRanges();
     const trimSliders = {}, trimVals = {};
     const pcSliders = {}, pcVals = {};
-    let padA = null, padB = null;
-    let retuneTimer = 0;
+    let map = null;
+    let liveTimer = 0;
 
-    function scheduleAutoRetune() {
-        if (retuneTimer) clearTimeout(retuneTimer);
-        retuneTimer = setTimeout(() => {
-            retuneTimer = 0;
-            deps.onSurfaceChanged();
-        }, 220);
+    function activePlaneAxes() {
+        const p = deps.state().mapPlane || 'atlas12';
+        return p === 'atlas34' ? [2, 3] : [0, 1];
+    }
+
+    function scheduleLive(immediate) {
+        if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
+        if (immediate) {
+            deps.onSurfaceChanged({ userAction: true });
+            return;
+        }
+        liveTimer = setTimeout(() => {
+            liveTimer = 0;
+            deps.onSurfaceChanged({ userAction: true });
+        }, LIVE_DEBOUNCE_MS);
+    }
+
+    function updateMixReadout() {
+        const st = deps.state();
+        const atlas = deps.getAtlas();
+        const el = $('#atlas-mix-readout');
+        if (!el) return;
+        const plane = activePlaneAxes();
+        const base = st.mapPlane === 'raw'
+            ? ('Raw Embed · ' + formatCoords(st.coords))
+            : formatAtlasMix(atlas, st.coords, st.snappedGenre, plane);
+        const activeAnc = (st.anchors || []).filter((a) => (a.weight || 0) > 0.01);
+        el.textContent = activeAnc.length
+            ? `${base}  +  ◆ ${activeAnc.map((a) => a.label).join(' · ')}`
+            : base;
     }
 
     function setCoord(idx, val, immediate) {
         const st = deps.state();
         const v = Math.max(-RANGE_PC, Math.min(RANGE_PC, Math.round(val * 100) / 100));
         st.coords[idx] = v;
+        st.snappedGenre = null;
         if (pcSliders[idx]) {
             pcSliders[idx].value = String(v);
             pcVals[idx].textContent = (v >= 0 ? '+' : '') + v.toFixed(2);
         }
-        updateCoordReadout();
-        if (immediate) deps.onSurfaceChanged();
-        else scheduleAutoRetune();
+        if (map) map.setTarget(st.coords, null);
+        updateMixReadout();
+        scheduleLive(immediate);
     }
 
-    function updateCoordReadout() {
+    function syncMapFromState() {
         const st = deps.state();
-        const el = $('#coord-readout');
-        if (el) el.textContent = formatCoords(st.coords);
-    }
-
-    function syncPads() {
-        const c = deps.state().coords;
-        if (padA) padA.set(c[0] / RANGE_PC, c[1] / RANGE_PC);
-        if (padB) padB.set(c[4] / RANGE_PC, c[3] / RANGE_PC);
-        for (const idx of [2, 5, 6, 7]) {
+        if (map) {
+            map.setPlane(activePlaneAxes());
+            map.setTarget(st.coords, st.snappedGenre);
+            map.setAnchors(st.anchors || []);
+        }
+        for (const idx of [2, 3, 4, 5, 6, 7]) {
             if (pcSliders[idx]) {
-                pcSliders[idx].value = String(c[idx] || 0);
-                pcVals[idx].textContent = ((c[idx] || 0) >= 0 ? '+' : '') + Number(c[idx] || 0).toFixed(2);
+                pcSliders[idx].value = String(st.coords[idx] || 0);
+                pcVals[idx].textContent = ((st.coords[idx] || 0) >= 0 ? '+' : '') + Number(st.coords[idx] || 0).toFixed(2);
             }
         }
-        updateCoordReadout();
+        for (const b of document.querySelectorAll('#plane-pills button')) {
+            b.classList.toggle('on', b.dataset.plane === (st.mapPlane || 'atlas12'));
+        }
+        updateMixReadout();
+    }
+
+    function renderLegend() {
+        const host = clear($('#atlas-legend'));
+        if (!host) return;
+        for (const key of Object.keys(FAMILY_COLORS)) {
+            const f = FAMILY_COLORS[key];
+            host.appendChild(h('span.legend-item', null,
+                h('span.legend-swatch', { style: 'background:' + f.hex }),
+                f.label.split(' / ')[0]));
+        }
     }
 
     function renderPresets() {
@@ -103,7 +136,9 @@ export function buildControlSurface(deps) {
         const list = st.anchors || [];
         if (!list.length) {
             host.appendChild(h('div.empty-hint', null,
-                'No pinned anchors — drag the pads to explore, then click "⊕ Pin Track" on anything you like (or pin text below) to morph between real model states.'));
+                'Shift+click any genre dot, or click "⊕ Pin Sound" while listening to place a ◆ beacon on the map and morph with it.'));
+            if (map) map.setAnchors([]);
+            updateMixReadout();
             return;
         }
         let tot = 0;
@@ -114,34 +149,40 @@ export function buildControlSurface(deps) {
                 type: 'range', min: 0, max: 1, step: 0.05, value: a.weight,
                 oninput: (e) => {
                     a.weight = parseFloat(e.target.value);
+                    st.soloAnchor = false;
                     renderAnchorShares();
-                    scheduleAutoRetune();
+                    if (map) map.setAnchors(st.anchors);
+                    scheduleLive(false);
                 },
             });
             const pctEl = h('span.mono.anchor-pct', { 'data-aid': a.id }, pct + '%');
             host.appendChild(h('div.anchor-row', null,
                 h('div.anchor-head', null,
-                    h('span.anchor-name', { title: a.source || a.label }, a.label),
-                    h('span.seam-tag', null, a.kind || 'track'),
+                    h('span.anchor-name', { title: a.source || a.label }, '◆ ' + a.label),
+                    h('span.seam-tag', null, a.kind || 'sound'),
                     h('div.spacer'),
                     h('button.btn.xs.ghost', {
                         title: 'Solo this anchor at 100%',
                         onclick: () => {
                             for (const x of st.anchors) x.weight = x.id === a.id ? 1 : 0;
+                            st.soloAnchor = true;
                             renderAnchors();
-                            deps.onSurfaceChanged();
+                            scheduleLive(true);
                         },
                     }, 'Solo'),
                     h('button.btn.xs.danger-ghost', {
                         title: 'Remove anchor',
                         onclick: () => {
                             st.anchors = st.anchors.filter((x) => x.id !== a.id);
+                            st.soloAnchor = false;
                             renderAnchors();
-                            deps.onSurfaceChanged();
+                            scheduleLive(true);
                         },
                     }, '×')),
                 h('div.anchor-slider-row', null, slider, pctEl)));
         }
+        if (map) map.setAnchors(list);
+        updateMixReadout();
     }
 
     function renderAnchorShares() {
@@ -156,8 +197,8 @@ export function buildControlSurface(deps) {
 
     function buildSecondaryPcs() {
         const host = clear($('#secondary-pcs'));
-        for (const idx of [2, 5, 6, 7]) {
-            const meta = EMBED_AXES[idx];
+        for (const idx of [2, 3, 4, 5, 6, 7]) {
+            const meta = EMBED_AXES[idx] || { label: 'PC' + (idx + 1), hint: '' };
             const inp = h('input#embed-pc-' + idx, {
                 type: 'range', min: -RANGE_PC, max: RANGE_PC, step: 0.05, value: 0,
             });
@@ -166,7 +207,7 @@ export function buildControlSurface(deps) {
             inp.addEventListener('contextmenu', (e) => { e.preventDefault(); setCoord(idx, 0, true); });
             pcSliders[idx] = inp;
             pcVals[idx] = valEl;
-            host.appendChild(h('div.fader-row', { title: meta.hint + ' (right-click resets)' },
+            host.appendChild(h('div.fader-row', { title: `Map PC${idx + 1} depth axis (right-click resets)` },
                 h('span.fader-lbl', null, meta.label),
                 inp,
                 valEl));
@@ -210,11 +251,14 @@ export function buildControlSurface(deps) {
     function syncFromState() {
         const st = deps.state();
         renderPresets();
-        syncPads();
+        syncMapFromState();
         renderAnchors();
 
+        const liveBtn = $('#btn-live-auto');
+        if (liveBtn) liveBtn.classList.toggle('on', st.liveAuto !== false);
+
         const dr = $('#fader-drift'), drVal = $('#val-drift');
-        if (dr) dr.value = String(st.drift != null ? st.drift : 0.45);
+        if (dr) dr.value = String(st.drift != null ? st.drift : 0.35);
         if (drVal) drVal.textContent = Number(st.drift || 0).toFixed(2);
 
         const en = (st.knobs && st.knobs.energy) || 0;
@@ -243,44 +287,109 @@ export function buildControlSurface(deps) {
 
     function addAnchor(anchor) {
         const st = deps.state();
+        const atlas = deps.getAtlas();
         if (!st.anchors) st.anchors = [];
-        st.anchors.push(Object.assign({ id: 'a-' + Date.now() + '-' + Math.floor(Math.random() * 999), weight: 0.7 }, anchor));
+        const coords = anchor.coords
+            ? Array.from(anchor.coords)
+            : (anchor.embed && atlas ? Array.from(projectEmbedToAtlas(atlas, anchor.embed)) : st.coords.slice());
+        st.anchors.push(Object.assign({
+            id: 'a-' + Date.now() + '-' + Math.floor(Math.random() * 999),
+            weight: 0.75,
+            coords,
+        }, anchor, { coords }));
+        st.soloAnchor = false;
         while (st.anchors.length > 6) st.anchors.shift();
         renderAnchors();
-        deps.onSurfaceChanged();
+        scheduleLive(true);
+    }
+
+    function refreshAtlas(nextAtlas) {
+        const st = deps.state();
+        if (st.anchors && st.anchors.length) {
+            for (const a of st.anchors) {
+                if (a.embed) a.coords = Array.from(projectEmbedToAtlas(nextAtlas, a.embed));
+            }
+        }
+        if (st.snappedGenre) {
+            const pt = nextAtlas.points.find((p) => p.name === st.snappedGenre);
+            if (pt) st.coords = Array.from(pt.coords);
+        }
+        if (map) {
+            map.setAtlas(nextAtlas);
+            map.setTarget(st.coords, st.snappedGenre);
+            map.setAnchors(st.anchors || []);
+        }
+        updateMixReadout();
     }
 
     function bind() {
-        padA = createXYPad($('#pad-embed-a'), {
-            north: 'PC2 +',
-            south: 'PC2 −',
-            west: 'PC1 −',
-            east: 'PC1 +',
-            accent: '#e6a23c',
-            accentRgb: '230, 162, 60',
-            onChange: (x, y) => {
+        renderLegend();
+
+        map = createAtlasMap($('#atlas-canvas'), {
+            onChange: ({ coords, snappedGenre }) => {
                 const st = deps.state();
-                st.coords[0] = Math.round(x * RANGE_PC * 100) / 100;
-                st.coords[1] = Math.round(y * RANGE_PC * 100) / 100;
-                updateCoordReadout();
+                st.coords = coords.slice(0, 8);
+                st.snappedGenre = snappedGenre || null;
+                st.soloAnchor = false;
+                updateMixReadout();
             },
-            onCommit: () => deps.onSurfaceChanged(),
+            onCommit: ({ coords, snappedGenre }) => {
+                const st = deps.state();
+                st.coords = coords.slice(0, 8);
+                st.snappedGenre = snappedGenre || null;
+                st.soloAnchor = false;
+                syncMapFromState();
+                scheduleLive(false);
+            },
+            onPinGenre: (pt) => {
+                if (pt.embed) {
+                    addAnchor({ label: pt.name, kind: 'genre', source: pt.name, embed: Float32Array.from(pt.embed), coords: pt.coords });
+                    deps.status.ok('Pinned genre "' + pt.name + '" onto the map');
+                } else {
+                    deps.onPinTextAnchor(pt.name, 'genre');
+                }
+            },
+            onClickAnchor: (anc) => {
+                const st = deps.state();
+                for (const x of (st.anchors || [])) x.weight = x.id === anc.id ? 1 : 0;
+                st.soloAnchor = true;
+                renderAnchors();
+                scheduleLive(true);
+                deps.status.ok('Focused anchor ◆ ' + anc.label);
+            },
+        });
+        map.setAtlas(deps.getAtlas());
+
+        // Plane switcher (Atlas 1·2 / Atlas 3·4 / Raw Embed)
+        for (const b of document.querySelectorAll('#plane-pills button')) {
+            b.addEventListener('click', () => {
+                deps.state().mapPlane = b.dataset.plane;
+                syncMapFromState();
+                scheduleLive(false);
+            });
+        }
+
+        // Genre filter & Enter-to-snap
+        const filterInp = $('#atlas-filter');
+        filterInp.addEventListener('input', () => map.setFilter(filterInp.value));
+        filterInp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && filterInp.value.trim()) {
+                if (map.snapToGenre(filterInp.value.trim())) {
+                    filterInp.value = '';
+                    map.setFilter('');
+                }
+            } else if (e.key === 'Escape') {
+                filterInp.value = '';
+                map.setFilter('');
+            }
         });
 
-        padB = createXYPad($('#pad-embed-b'), {
-            north: 'PC4 +',
-            south: 'PC4 −',
-            west: 'PC5 −',
-            east: 'PC5 +',
-            accent: '#4fd1a5',
-            accentRgb: '79, 209, 165',
-            onChange: (x, y) => {
-                const st = deps.state();
-                st.coords[4] = Math.round(x * RANGE_PC * 100) / 100;
-                st.coords[3] = Math.round(y * RANGE_PC * 100) / 100;
-                updateCoordReadout();
-            },
-            onCommit: () => deps.onSurfaceChanged(),
+        // Live Updates toggle
+        $('#btn-live-auto').addEventListener('click', () => {
+            const st = deps.state();
+            st.liveAuto = st.liveAuto === false ? true : false;
+            $('#btn-live-auto').classList.toggle('on', st.liveAuto);
+            deps.status.ok(st.liveAuto ? 'Live Updates ON — map changes stream automatically' : 'Live Updates paused — click Apply Now when ready');
         });
 
         buildSecondaryPcs();
@@ -292,13 +401,13 @@ export function buildControlSurface(deps) {
             const v = parseFloat(dr.value);
             deps.state().drift = v;
             $('#val-drift').textContent = v.toFixed(2);
-            scheduleAutoRetune();
+            scheduleLive(false);
         });
         dr.addEventListener('contextmenu', (e) => {
             e.preventDefault();
-            deps.state().drift = 0.45;
+            deps.state().drift = 0.35;
             syncFromState();
-            deps.onSurfaceChanged();
+            scheduleLive(true);
         });
 
         // Live Energy fader (VAE latent, ~1s live!)
@@ -321,62 +430,62 @@ export function buildControlSurface(deps) {
 
         // Random Point & Origin
         $('#btn-random-point').addEventListener('click', () => {
-            deps.state().coords = randomCoords(Math.random, 2.1);
-            syncPads();
-            deps.onSurfaceChanged();
-            deps.status.ok('Jumped to new embedding point');
+            const st = deps.state();
+            st.coords = randomCoords(Math.random, 1.85);
+            st.snappedGenre = null;
+            st.soloAnchor = false;
+            syncMapFromState();
+            scheduleLive(true);
         });
         $('#btn-pads-reset').addEventListener('click', () => {
-            deps.state().coords = [0, 0, 0, 0, 0, 0, 0, 0];
-            syncPads();
-            deps.onSurfaceChanged();
+            const st = deps.state();
+            st.coords = [0, 0, 0, 0, 0, 0, 0, 0];
+            st.snappedGenre = null;
+            st.soloAnchor = false;
+            syncMapFromState();
+            scheduleLive(true);
         });
 
-        // Expandable PC3/6/7/8 & Residual Trim drawers
-        $('#btn-more-pcs').addEventListener('click', () => {
-            const box = $('#secondary-pcs-box');
-            box.hidden = !box.hidden;
-            $('#btn-more-pcs').classList.toggle('on', !box.hidden);
-        });
-        $('#btn-trim-toggle').addEventListener('click', () => {
-            const box = $('#fine-axes-box');
-            box.hidden = !box.hidden;
-            $('#btn-trim-toggle').classList.toggle('on', !box.hidden);
-        });
+        // Collapsible drawers
+        const toggleDrawer = (btnId, boxId) => {
+            $(btnId).addEventListener('click', () => {
+                const box = $(boxId);
+                box.hidden = !box.hidden;
+                $(btnId).classList.toggle('on', !box.hidden);
+            });
+        };
+        toggleDrawer('#btn-more-pcs', '#secondary-pcs-box');
+        toggleDrawer('#btn-trim-toggle', '#fine-axes-box');
+        toggleDrawer('#btn-nl-toggle', '#nl-drawer');
 
         // Voice & Score
         const vs = clear($('#vocalise-style'));
         for (const name of VOCALISE_STYLES) {
             vs.appendChild(h('option', { value: name }, name === 'auto' ? 'auto palette' : name));
         }
-        vs.addEventListener('change', () => { deps.state().vocaliseStyle = vs.value; deps.onSurfaceChanged(); });
+        vs.addEventListener('change', () => { deps.state().vocaliseStyle = vs.value; scheduleLive(true); });
         for (const b of document.querySelectorAll('#vocal-mode button')) {
             b.addEventListener('click', () => {
                 deps.state().vocalMode = b.dataset.v;
                 syncFromState();
-                deps.onSurfaceChanged();
+                scheduleLive(true);
             });
         }
-        $('#cot-mode').addEventListener('change', (e) => { deps.state().cot = e.target.value; deps.onSurfaceChanged(); });
+        $('#cot-mode').addEventListener('change', (e) => { deps.state().cot = e.target.value; scheduleLive(true); });
 
-        // Natural Language (optional: Pin as Anchor OR Raw Override)
-        $('#btn-nl-toggle').addEventListener('click', () => {
-            const box = $('#nl-drawer');
-            box.hidden = !box.hidden;
-            $('#btn-nl-toggle').classList.toggle('on', !box.hidden);
-        });
+        // Natural Language
         $('#nl-prompt').addEventListener('input', (e) => {
             deps.state().promptText = e.target.value;
-            if (deps.state().promptMode === 'override') scheduleAutoRetune();
+            if (deps.state().promptMode === 'override') scheduleLive(false);
         });
         $('#nl-override-on').addEventListener('change', (e) => {
             deps.state().promptMode = e.target.checked ? 'override' : 'off';
-            deps.onSurfaceChanged();
+            scheduleLive(true);
         });
         $('#btn-nl-pin').addEventListener('click', () => {
             const text = $('#nl-prompt').value.trim();
-            if (!text) { deps.status.warn('Type any description to project into embed_tokens'); return; }
-            deps.onPinTextAnchor(text);
+            if (!text) { deps.status.warn('Type any description to project onto the map'); return; }
+            deps.onPinTextAnchor(text, 'text');
         });
 
         // Presets
@@ -386,25 +495,26 @@ export function buildControlSurface(deps) {
             box.hidden = !box.hidden;
             if (!box.hidden) $('#preset-save-name').focus();
         });
+        $('#btn-preset-cancel').addEventListener('click', () => { $('#preset-save-row').hidden = true; });
         $('#btn-preset-confirm').addEventListener('click', () => {
             const inp = $('#preset-save-name');
-            const name = (inp.value || '').trim() || ('Surface ' + new Date().toLocaleTimeString());
+            const name = (inp.value || '').trim() || ('Spot ' + new Date().toLocaleTimeString());
             const cur = deps.state();
             cur.name = name;
             const saved = deps.store.saveCustom(cur);
             inp.value = '';
             $('#preset-save-row').hidden = true;
             deps.onSelectPreset(saved.id);
-            deps.status.ok('Saved surface "' + saved.name + '"');
+            deps.status.ok('Saved spot "' + saved.name + '"');
         });
         $('#btn-preset-delete').addEventListener('click', () => {
             const cur = deps.state();
             if (cur.builtin) return;
             deps.store.deleteCustom(cur.id);
             deps.onSelectPreset(deps.store.activeId());
-            deps.status.ok('Deleted saved surface');
+            deps.status.ok('Deleted saved spot');
         });
-        $('#btn-retune-now').addEventListener('click', () => deps.onSurfaceChanged());
+        $('#btn-retune-now').addEventListener('click', () => deps.onSurfaceChanged({ userAction: true, force: true }));
 
         syncFromState();
     }
@@ -414,9 +524,10 @@ export function buildControlSurface(deps) {
         syncFromState,
         addAnchor,
         renderAnchors,
-        redrawPads() {
-            if (padA) padA.redraw();
-            if (padB) padB.redraw();
-        },
+        refreshAtlas,
+        setOnAir(coords) { if (map) map.setOnAir(coords); },
+        setEta(state) { if (map) map.setEta(state); },
+        snapToGenre(name) { return map ? map.snapToGenre(name) : false; },
+        redrawMap() { if (map) map.redraw(); },
     };
 }
