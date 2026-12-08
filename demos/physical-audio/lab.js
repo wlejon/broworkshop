@@ -21,6 +21,10 @@ export const lab = {
 const listeners = [];
 export function onTick(fn) { listeners.push(fn); }
 
+// Called after every physics step with the step's length.
+const stepListeners = [];
+export function onStep(fn) { stepListeners.push(fn); }
+
 const prevCamPos = [0, 3.2, 6.2];
 
 function syncListener(cam, dt) {
@@ -140,6 +144,7 @@ function initWorld() {
 export function tickPhysics(h) {
     if (!lab.world) return;
     lab.world.step(h, 4);
+    for (const fn of stepListeners) fn(h);
     applyMoved(lab.world, lab.nodes);
     if (lab.wallView) lab.wallView.update();
     if (lab.avalanche) lab.avalanche.step(h);

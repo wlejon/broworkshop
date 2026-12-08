@@ -65,11 +65,12 @@ export function createArena(world, scene) {
     );
 
     // 4 material test pedestals
+    const pedestalBodies = {};
     for (const p of PEDESTALS) {
-        addBox(
+        pedestalBodies[p.name] = addBox(
             { position: [p.x, 0.55, p.z], half: [1.35, 0.40, 1.35], material: p.mat, friction: 0.55 },
             p.look
-        );
+        ).body;
     }
 
     // Visual reference gong hanging at center [0, 2.2, -5.0] for diffraction & acoustics probing
@@ -165,6 +166,7 @@ export function createArena(world, scene) {
         get environment() { return envMode; },
         get barrier() { return barrierMode; },
         gongPos: [0, 2.2, -5.0],
+        pedestalBodies,  // pedestal name -> static body id
         setEnvironment,
         setBarrier,
         destroy() {

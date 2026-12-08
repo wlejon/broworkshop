@@ -7,6 +7,7 @@ import {
     ringBeacon, setEnvironment, setBarrier, setSpatialMode,
     resetArena, beginCapture,
 } from "/app/lab.js";
+import { setSoundMode, track } from "/app/reference_ab.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,8 +21,25 @@ function setActive(ids, activeId) {
 }
 
 for (const btn of document.querySelectorAll('button[data-mat]')) {
-    btn.addEventListener('click', () => dropMaterial(btn.getAttribute('data-mat')));
+    btn.addEventListener('click', () => {
+        const mat = btn.getAttribute('data-mat');
+        const body = dropMaterial(mat);
+        if (mat === 'stone') track(body);
+    });
 }
+
+const stoneIds = ['stone-game', 'stone-ref'];
+$('stone-game').addEventListener('click', () => { setSoundMode('game'); setActive(stoneIds, 'stone-game'); });
+$('stone-ref').addEventListener('click', () => {
+    const btn = $('stone-ref');
+    btn.textContent = 'Rendering…';
+    // Let the label paint before the reference clips render (a couple of seconds).
+    setTimeout(() => {
+        setSoundMode('reference');
+        btn.textContent = 'Physics Reference';
+        setActive(stoneIds, 'stone-ref');
+    }, 30);
+});
 
 $('btn-wall-concrete').addEventListener('click', () => buildWall('concrete'));
 $('btn-wall-glass').addEventListener('click', () => buildWall('glass'));
