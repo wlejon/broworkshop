@@ -136,6 +136,37 @@ test('CSG Luthier Chisel + History undo/redo + watertight STL & WAV export round
   try { fs.unlinkSync(stlInst); fs.unlinkSync(stlBaf); fs.unlinkSync(wavOut); } catch (e) {}
 });
 
+test('audio cleanliness & playable consort: zero clipping, warm tonal balance & polyphonic pitch scaling', () => {
+  for (const fam of ['bell', 'bar', 'plate', 'vessel']) {
+    studio.setFamily(fam);
+    studio.solveTuningSync(80, 1.0);
+    // Test both antinodal and near-nodal strikes
+    for (const [u, v] of [[0.14, 0.0], [0.50, 0.0625], [0.85, 0.125]]) {
+      const { clip, ear } = studio.strike({ u, v, playLive: false });
+      const samples = clip.getChannelData ? clip.getChannelData(0) : (clip.samples || clip);
+      let maxAbs = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const a = Math.abs(samples[i]);
+        if (a > maxAbs) maxAbs = a;
+      }
+      check(maxAbs < 0.80, `${fam} (${u},${v}) peak sample unclipped (${maxAbs.toFixed(3)})`);
+      check(ear && ear.peakDb < -2.0 && ear.peakDb > -34.0, `${fam} (${u},${v}) clean headroom (${ear ? ear.peakDb.toFixed(1) : 'null'} dBFS)`);
+      check(ear && ear.centroidHz < 2200, `${fam} (${u},${v}) warm centroid (${ear ? ear.centroidHz.toFixed(0) : 'null'} Hz)`);
+    }
+  }
+
+  // Consort keyboard transposes the forged resonator accurately by semitone
+  studio.setFamily('bell');
+  studio.solveTuningSync(100, 1.0);
+  const root = studio.playConsortNote(0, 0.82, '0', { playLive: false, measure: true });
+  const fifth = studio.playConsortNote(7, 0.82, '0', { playLive: false, measure: true });
+  check(root.ear && fifth.ear, 'consort notes measured');
+  const fRoot = root.ear.partials[0].freqHz;
+  const fFifth = fifth.ear.partials[0].freqHz;
+  const ratio = fFifth / fRoot;
+  check(Math.abs(ratio - Math.pow(2, 7 / 12)) < 0.03, `consort +7 semitones ratio=${ratio.toFixed(3)} (expected 1.498)`);
+});
+
 test('bro.eye: UI audit passes cleanly & 3D sculpture form critic succeeds', () => {
   studio.setFamily('bell');
   studio.setFieldMode('chladni');

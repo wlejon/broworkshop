@@ -63,22 +63,33 @@ export function evalChladniJS(u, v, familyId, mode) {
 }
 
 // Compute modal excitation weights [0..1] for striking or bowing at (u, v).
-export function computeStrikeModeGains(u, v, familyId, soloMode = -1, hardness = 0.65) {
+// Uses finite mallet-patch averaging and anchored headroom normalization so
+// striking near a nodal line softens the fundamental naturally instead of
+// boosting a high-frequency overtone into a harsh shriek.
+export function computeStrikeModeGains(u, v, familyId, soloMode = -1, hardness = 0.42) {
   const gains = new Float32Array(8);
-  let maxG = 0.001;
+  const hard = Math.max(0.1, Math.min(1.0, hardness));
+  let maxG = 0.0;
   for (let k = 0; k < 8; k++) {
     if (soloMode >= 0 && soloMode < 8) {
-      gains[k] = k === soloMode ? 1.0 : 0.015;
+      gains[k] = k === soloMode ? 1.0 : 0.012;
     } else {
-      const psi = Math.abs(evalChladniJS(u, v, familyId, k));
-      // Soft mallets roll off upper modes; hard mallets excite bright upper harmonics
-      const roll = Math.pow(1.0 / (1.0 + 0.24 * k), 1.55 - 0.95 * hardness);
-      gains[k] = (0.04 + 0.96 * psi) * roll;
+      // Finite mallet contact patch along u (preserves exact azimuthal 0° vs 45° selectivity!)
+      const pCenter = Math.abs(evalChladniJS(u, v, familyId, k));
+      const pLo = Math.abs(evalChladniJS(Math.max(0, u - 0.045), v, familyId, k));
+      const pHi = Math.abs(evalChladniJS(Math.min(1, u + 0.045), v, familyId, k));
+      const psi = 0.72 * pCenter + 0.14 * (pLo + pHi);
+      // Warm acoustic roll-off: soft felt emphasizes fundamental & 1st overtone;
+      // harder mallets bring in bright upper modes without overpowering f0.
+      const roll = Math.pow(1.0 / (1.0 + 0.42 * k), 1.78 - 0.80 * hard);
+      gains[k] = (0.02 + 0.98 * psi) * roll;
     }
     if (gains[k] > maxG) maxG = gains[k];
   }
-  const safeMax = Math.max(1e-6, maxG);
-  for (let k = 0; k < 8; k++) gains[k] /= safeMax;
+  // Anchor denominator at >= 0.45 so nodal strikes stay naturally quiet instead of
+  // amplifying upper partials by +20 dB.
+  const safeMax = Math.max(0.45, maxG);
+  for (let k = 0; k < 8; k++) gains[k] = Math.min(1.0, gains[k] / safeMax);
   return gains;
 }
 

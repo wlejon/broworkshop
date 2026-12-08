@@ -25,6 +25,7 @@ import {
   freqToNoteName, createSpectrumRack, createWaveConvergenceScope, createFieldHudOverlay,
 } from "/app/ui/canvases.js";
 import { createStageScene } from "/app/ui/stage_scene.js";
+import { createConsortPlayer, KEY_TO_SEMI } from "/app/ui/consort_player.js";
 import {
   renderProbeBox as renderProbeDom,
   renderProofs as renderProofsDom,
@@ -40,7 +41,7 @@ const app = boot({ status: '#status', menu: false });
 const modalKernel = createModalKernel();
 const chamberKernel = createWaveChamberKernel();
 const stage = createStageScene({ modalKernel, chamberKernel, scaleVis: SCALE_VIS });
-const { vp, scene, strikeRingNode } = stage;
+const { vp, scene, strikeRingNode, contactMarkerNode } = stage;
 const audio = createLuthieryAudio(scene);
 const history = new History({ limit: 40 });
 
@@ -54,7 +55,7 @@ const state = {
   strikeAxis: '0',       // '0' (Sui 0 deg) | '45' (Gu 45 deg)
   soloMode: -1,
   f0: FAMILY_DEFAULTS.bell.f0,
-  hardness: 0.68,
+  hardness: 0.42,
   targetHz: new Float32Array(8),
   modeWeights: new Float32Array(8),
   modalHz: new Float32Array(8),
@@ -348,42 +349,66 @@ $('#btn-export-wav').addEventListener('click', () => {
 let bowingActive = false;
 const stage3dCanvas = $('#stage3d');
 
+function describeHitZone(u, v) {
+  if (state.familyKey === 'bell') {
+    const deg = ((v * 360) % 90 + 90) % 90;
+    const axis = (deg < 22 || deg > 68) ? '0° Sui (Main Tone)' : '45° Gu (2nd Tone)';
+    const region = u < 0.35 ? 'Soundbow Rim' : (u < 0.72 ? 'Bell Waist' : 'Upper Crown');
+    return `${region} · ${axis}`;
+  }
+  if (state.familyKey === 'bar') {
+    const dMid = Math.abs(u - 0.5);
+    return dMid < 0.16 ? 'Center Arch (Fundamental)' : (dMid < 0.32 ? 'Nodal Zone (2nd Harmonic)' : 'Bar Tip');
+  }
+  if (state.familyKey === 'plate') {
+    return `Plate (${u.toFixed(2)}, ${v.toFixed(2)})`;
+  }
+  return u > 0.62 ? 'Singing Bowl Rim' : 'Vessel Belly';
+}
+
 stage3dCanvas.addEventListener('pointerdown', (ev) => {
   if (ev.button !== 0) return;
   const r = stage3dCanvas.getBoundingClientRect();
-  const ray = scene.unprojectLocal(ev.clientX - r.left, ev.clientY - r.top);
-  if (!ray) return;
-  const hit = scene.raycast(ray.origin, ray.dir, 40);
+  const hit = stage.pickResonator(ev.clientX - r.left, ev.clientY - r.top);
   if (!hit || !hit.point) return;
 
   if (state.tool === 'bow' || ev.shiftKey) {
     bowingActive = true;
     const [u, v] = worldPointToUV(hit.point, familyId(), modalKernel.values, SCALE_VIS);
-    const gains = computeStrikeModeGains(u, v, familyId(), state.soloMode, 0.45);
+    const gains = computeStrikeModeGains(u, v, familyId(), state.soloMode, 0.35);
     state.modeGains.set(gains);
     state.liveModeAmps.set(gains);
-    audio.startBow({ hz: state.modalHz, t60: state.modalT60, gains, point: hit.point, speed: 0.7 });
-    app.status.set(`Bowing rim at u=${u.toFixed(2)}, θ=${(v * 360).toFixed(0)}°`);
+    contactMarkerNode.position = hit.point;
+    contactMarkerNode.visible = true;
+    audio.startBow({ hz: state.modalHz, t60: state.modalT60, gains, point: hit.point, speed: 0.65 });
+    app.status.set(`Bowing ${describeHitZone(u, v)} — sustaining modal resonance`);
   } else if (state.tool === 'strike') {
     const [u, v] = worldPointToUV(hit.point, familyId(), modalKernel.values, SCALE_VIS);
     strike({ u, v, point: hit.point });
+    const zone = describeHitZone(u, v);
+    $('#hud-3d-strike').textContent = `Struck ${zone} · f0 ${state.modalHz[0].toFixed(0)} Hz`;
+    app.status.set(`Struck ${zone}`);
   }
 });
 
 stage3dCanvas.addEventListener('pointerup', () => {
   if (bowingActive) {
     bowingActive = false;
+    contactMarkerNode.visible = false;
     audio.stopBow();
     app.status.set('Bow released — sustaining modal decay');
   }
 });
 
-// Keyboard shortcuts
+// Keyboard shortcuts + Consort Keyboard (A W S E D F T G Y H U J K)
 document.addEventListener('keydown', (ev) => {
   const tag = ev.target && ev.target.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   const k = (ev.key || '').toLowerCase();
   if (ev.code === 'Space') { ev.preventDefault(); strike({}); }
+  else if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && Object.prototype.hasOwnProperty.call(KEY_TO_SEMI, k)) {
+    if (!ev.repeat) consort.triggerPad(KEY_TO_SEMI[k], 0.84, null);
+  }
   else if (k === '1') setFamily('bell');
   else if (k === '2') setFamily('bar');
   else if (k === '3') setFamily('plate');
@@ -531,6 +556,12 @@ function strike(opts = {}) {
   strikeRingNode.position = [0, 0.015, 0];
   strikeRingNode.scale = [1.0, 1.0, 1.0];
   strikeRingNode.visible = true;
+  if (opts.point) {
+    contactMarkerNode.position = opts.point;
+    contactMarkerNode.visible = true;
+  } else {
+    contactMarkerNode.visible = false;
+  }
 
   const res = audio.strike({
     hz: state.modalHz,
@@ -538,13 +569,92 @@ function strike(opts = {}) {
     gains,
     point: state.strikePoint,
     hardness: state.hardness,
-    velocity: opts.velocity ?? 0.92,
+    velocity: opts.velocity ?? 0.85,
+    pitchScale: opts.pitchScale ?? 1.0,
     playLive: opts.playLive !== false,
   });
   rebuildResonatorGeometry(true);
   renderAllUI();
   return res;
 }
+
+function playConsortNote(semitone = 0, vel = 0.82, axisOverride = null, opts = {}) {
+  const pitchScale = Math.pow(2, semitone / 12);
+  const ax = axisOverride || state.strikeAxis;
+  const defaultU = state.familyKey === 'bar' ? 0.5 : (state.familyKey === 'bell' ? 0.12 : 0.86);
+  const defaultV = ax === '45' ? 0.125 : 0.0;
+  const gains = computeStrikeModeGains(defaultU, defaultV, familyId(), state.soloMode, state.hardness);
+  state.modeGains.set(gains);
+  state.liveModeAmps.set(gains);
+  state.strikeFlash = 0.78;
+  strikeRingNode.position = [0, 0.015, 0];
+  strikeRingNode.scale = [1.0, 1.0, 1.0];
+  strikeRingNode.visible = true;
+  contactMarkerNode.visible = false;
+
+  const res = audio.playConsortNote({
+    hz: state.modalHz,
+    t60: state.modalT60,
+    gains,
+    pitchScale,
+    point: [0, 0.58, 0.25],
+    hardness: state.hardness,
+    velocity: vel,
+    playLive: opts.playLive !== false,
+    measure: !!opts.measure,
+  });
+  rebuildResonatorGeometry(true);
+  return res;
+}
+
+const consort = createConsortPlayer({
+  onPlayNote(semi, vel, axis) {
+    playConsortNote(semi, vel, axis, { playLive: true, measure: false });
+  },
+  onRunMission(id) {
+    consort.setPlaying(false);
+    if (id === 'bianzhong') {
+      setFamily('bell');
+      setChord('bianzhong_dual');
+      setF0(293.66);
+      setCameraPreset('bench');
+      setFieldMode('chladni');
+      solveTuningSync(140, 1.0);
+      strike({ u: 0.12, v: 0.0, playLive: true });
+    } else if (id === 'marimba') {
+      setFamily('bar');
+      setChord('marimba_harmonic');
+      setF0(220.0);
+      setCameraPreset('bench');
+      setFieldMode('chladni');
+      strike({ u: 0.5, v: 0.5, playLive: true });
+    } else if (id === 'heal') {
+      setFamily('bar');
+      setChord('marimba_harmonic');
+      setF0(220.0);
+      setCameraPreset('bench');
+      setFieldMode('chladni');
+      solveTuningSync(140, 1.0);
+      carveCsg({ shape: 'cylinder', op: 'subtract', radius: 0.10, pos: 0.20 });
+    } else if (id === 'chamber') {
+      setFamily('vessel');
+      setChord('crystal_fifths');
+      setF0(392.0);
+      solveTuningSync(120, 1.0);
+      setCameraPreset('chamber');
+      setFieldMode('chamber');
+      startSolve('baffles');
+    }
+  },
+  onHearRawBlank() {
+    state.csgOps = [];
+    modalKernel.resetAdam();
+    modalKernel.applyKnobs({ ...FAMILY_DEFAULTS[state.familyKey].knobs });
+    afterGeomChange();
+    strike({ playLive: true });
+    app.status.set('Reset to Raw Untuned Blank — click Auto-Tune Shape to hear autodiff lock the overtones!');
+  },
+});
 
 function startSolve(kind) {
   audio.snapshotBeforeSolve();
@@ -687,6 +797,7 @@ function renderAllUI() {
     zoneStats: state.zoneStats,
     hoverPx: state.hoverPx,
   });
+  consort.updatePadLabels(state.modalHz[0]);
   renderProbeDom(state);
 }
 
@@ -752,16 +863,24 @@ frameLoop((dt) => {
     renderAllUI();
   }
 
-  // Animate strike ripple & standing-wave Chladni glow
+  // Animate strike ripple, surface contact bead & standing-wave Chladni glow
   if (state.strikeFlash > 0.01) {
     state.strikeFlash = Math.max(0, state.strikeFlash - safeDt * 1.45);
     const sc = 1.0 + (1.0 - state.strikeFlash) * 3.2;
     strikeRingNode.scale = [sc, sc, sc];
     strikeRingNode.visible = state.strikeFlash > 0.06;
+    if (contactMarkerNode.visible) {
+      const cs = 0.5 + 0.9 * state.strikeFlash;
+      contactMarkerNode.scale = [cs, cs, cs];
+      if (state.strikeFlash <= 0.08 && !bowingActive) contactMarkerNode.visible = false;
+    }
     rebuildResonatorGeometry(true);
   } else if (bowingActive) {
     rebuildResonatorGeometry(true);
   }
+
+  // Advance playable Consort keyboard LEDs & Melody phrase player
+  consort.step(safeDt);
 
   // Step GPU Resonant Rain when active
   if (audio.rainActive) {
@@ -797,8 +916,8 @@ stage.syncStandVisibility(state.familyKey);
 stage.syncVaneNodes();
 stage.syncZoneNodes(state, audio);
 evaluateAllPhysics();
-rebuildResonatorGeometry(false);
-strike({ playLive: false });
+// Boot freshly tuned so the very first click, key press, or Spacebar strike sounds pure & musical!
+solveTuningSync(140, 1.0);
 refreshDefaultProbe();
 runProofs();
 renderFieldFrame();
@@ -812,6 +931,7 @@ export const studio = {
   chamberKernel,
   audio,
   history,
+  consort,
   getMesh: () => stage.getMesh(),
   setFamily,
   setMaterial,
@@ -825,6 +945,8 @@ export const studio = {
   refreshDefaultProbe,
   setStrikeAxis: (ax) => { state.strikeAxis = String(ax); segAxis.value = String(ax); },
   strike,
+  playConsortNote,
+  selectMission: (id) => consort.selectMission(id),
   startSolve,
   solveTuningSync,
   solveBafflesSync,

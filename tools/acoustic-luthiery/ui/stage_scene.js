@@ -93,6 +93,18 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
     color: '#fef08a', emissive: 1.3, emissiveColor: '#f5b041',
     roughness: 0.2, metallic: 0.3, position: [0, 0.015, 0], visible: false, name: 'strike_ripple',
   });
+  const contactMarkerNode = scene.createMesh({
+    mesh: Mesh.sphere(0.030, 16, 12),
+    color: '#fff7ed', emissive: 1.4, emissiveColor: '#fbbf24',
+    roughness: 0.15, metallic: 0.2, position: [0, 0.58, 0], visible: false, name: 'strike_contact',
+  });
+
+  // Track stage plinth & rings so resonator-only picking never hits non-instrument geometry
+  const stageStaticNodes = [
+    scene.findByName('stage_plinth'),
+    scene.findByName('ring_inner'),
+    scene.findByName('ring_outer'),
+  ].filter(Boolean);
 
   let resonatorMesh = null;
   let resonatorNode = null;
@@ -255,10 +267,38 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
     scene.setCamera(Camera.orbitViewOpts(vp.cam, vp.canvas));
   }
 
+  // Pick strictly against the sculpted resonator mesh so foreground baffle vanes
+  // never block striking and clicking empty stage floor never misfires a note.
+  function pickResonator(localX, localY) {
+    if (!resonatorNode) return null;
+    const ray = scene.unprojectLocal(localX, localY);
+    if (!ray) return null;
+    const hideList = [
+      ...stageStaticNodes,
+      ...bellStandPosts,
+      ...marimbaCradles,
+      ...vaneNodes,
+      quietRingNode,
+      focusRingNode,
+      listenerNode,
+      strikeRingNode,
+      contactMarkerNode,
+      csgPreviewNode,
+    ].filter(Boolean);
+    const prevVis = hideList.map((n) => n.visible);
+    for (const n of hideList) n.visible = false;
+    const hit = scene.raycast(ray.origin, ray.dir, 40);
+    for (let i = 0; i < hideList.length; i++) hideList[i].visible = prevVis[i];
+    if (!hit || !hit.point) return null;
+    if (hit.node && hit.node.name && hit.node.name !== 'resonator') return null;
+    return hit;
+  }
+
   return {
     vp,
     scene,
     strikeRingNode,
+    contactMarkerNode,
     getMesh: () => resonatorMesh,
     syncStandVisibility,
     rebuildResonatorGeometry,
@@ -266,5 +306,6 @@ export function createStageScene({ modalKernel, chamberKernel, scaleVis }) {
     syncZoneNodes,
     syncCsgPreview,
     setCameraPreset,
+    pickResonator,
   };
 }

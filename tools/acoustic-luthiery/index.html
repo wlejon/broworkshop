@@ -11,7 +11,7 @@
   <header class="l-header">
     <div class="l-brand">
       <h1>Acoustic Luthiery</h1>
-      <span class="l-tagline">Differentiable Continuum Modal Physics · Analytical brokernel Autodiff · Wave Diffraction · Zero Neural Nets</span>
+      <span class="l-tagline">Sculpt &amp; Inverse-Tune Physical Instruments via brokernel Autodiff · Playable Consort · Zero Neural Nets</span>
     </div>
     <div class="l-header-actions">
       <button id="btn-export-stl" type="button" title="Export sculpted watertight instrument as STL">Export Instrument .STL</button>
@@ -43,9 +43,9 @@
     <span class="l-sep"></span>
     <div class="l-tgroup">
       <button id="btn-strike" class="strike-btn" type="button" title="Strike instrument (Space)">Strike (Space)</button>
-      <button id="btn-solve-tuning" class="solve-btn" type="button" title="Inverse-design geometry @knobs via brokernel autodiff (I)">Solve Tuning</button>
-      <button id="btn-solve-baffles" class="solve-btn" type="button" title="Inverse-design 8 acoustic diffuser vanes for Quiet/Focus zones (B)">Solve Baffles</button>
-      <button id="btn-solve-joint" class="solve-btn" type="button" title="Jointly optimize instrument modal tuning and chamber wave baffles">Joint Solve</button>
+      <button id="btn-solve-tuning" class="solve-btn" type="button" title="Reshape geometry @knobs via brokernel GPU autodiff to lock target overtones (I)">Auto-Tune Shape</button>
+      <button id="btn-solve-baffles" class="solve-btn" type="button" title="Steer 8 curved diffuser vanes via wave-diffraction autodiff for Quiet/Focus zones (B)">Focus Room Baffles</button>
+      <button id="btn-solve-joint" class="solve-btn" type="button" title="Jointly optimize instrument modal tuning and room diffuser baffles">Joint Tune</button>
     </div>
     <span class="l-sep"></span>
     <div class="l-tgroup">
@@ -69,8 +69,8 @@
         </div>
         <div class="l-knob-row">
           <label for="inp-hardness">Mallet Hard</label>
-          <input id="inp-hardness" type="range" min="0.15" max="1.0" step="0.05" value="0.68">
-          <span id="val-hardness" class="l-val">0.68</span>
+          <input id="inp-hardness" type="range" min="0.15" max="1.0" step="0.05" value="0.42">
+          <span id="val-hardness" class="l-val">0.42</span>
         </div>
         <div class="l-row">
           <span class="l-tlabel">Strike Axis</span>
@@ -121,8 +121,16 @@
       </section>
     </aside>
 
-    <!-- Center Dual-Stage & Interactive Acoustic Rack -->
+    <!-- Center Dual-Stage, Guided Missions, Acoustic Rack & Playable Consort -->
     <main class="l-center">
+      <section id="mission-bar" class="l-mission-bar" aria-label="Guided Luthiery Missions">
+        <div class="l-mission-top">
+          <span class="l-tlabel">Try a Luthiery Craft</span>
+          <div id="mission-btns" class="l-mission-btns"></div>
+        </div>
+        <div id="mission-story" class="l-mission-story">Two-Tone Almond Bell: autodiff flattens the rim so one casting rings D4 (0° Front) and F4 (45° Side). Play A–K or strike front vs side!</div>
+      </section>
+
       <div class="l-stages">
         <div id="stage3d-wrap" class="l-pane">
           <canvas id="stage3d"></canvas>
@@ -182,6 +190,15 @@
           </div>
         </div>
       </div>
+
+      <section id="consort-deck" class="l-consort-deck" aria-label="Play Your Forged Instrument">
+        <div class="l-consort-ctrl">
+          <span class="l-tlabel">Play Forged Instrument</span>
+          <button id="btn-play-phrase" class="play-btn" type="button" title="Play a musical phrase using your sculpted instrument's live physical overtones">▶ Play Melody</button>
+          <select id="sel-phrase" aria-label="Musical phrase"></select>
+        </div>
+        <div id="consort-pads" class="l-consort-pads"></div>
+      </section>
     </main>
 
     <!-- Right Rail: bro.ear, bro.audio World Acoustics & bro.kernel Formal Proofs -->

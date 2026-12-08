@@ -260,19 +260,173 @@ button.strike-btn:hover {
 }
 
 .l-stages {
-  flex: 1.48;
-  min-height: 240px;
+  flex: 1.42;
+  min-height: 205px;
   display: grid;
   grid-template-columns: 1.32fr 1fr;
   gap: 6px;
 }
 
 .l-rack {
-  flex: 0.92;
-  min-height: 175px;
+  flex: 0.86;
+  min-height: 152px;
   display: grid;
   grid-template-columns: 1.32fr 1fr;
   gap: 6px;
+}
+
+/* ── Guided Mission Bar & Playable Consort Deck ────────────────────────────── */
+
+.l-mission-bar {
+  background: linear-gradient(90deg, #131b2b 0%, #101624 65%, #171520 100%);
+  border: 1px solid #26354d;
+  border-radius: var(--k-radius);
+  padding: 5px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.l-mission-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.l-mission-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.l-mission-btns button {
+  padding: 3px 8px;
+  min-height: 24px;
+  font-size: 11px;
+  border-radius: 5px;
+  white-space: nowrap;
+  background: #182234;
+  border: 1px solid #2c3e5a;
+  color: #dbe6f5;
+}
+
+.l-mission-btns button:hover {
+  background: #22304a;
+}
+
+.l-mission-btns button.active {
+  background: #2b2112;
+  border-color: #e5a93c;
+  color: #fef3c7;
+  font-weight: 600;
+}
+
+.l-mission-btns button.raw-btn {
+  margin-left: 4px;
+  background: #231922;
+  border-color: #6b4658;
+  color: #f5d0e0;
+}
+
+.l-mission-story {
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.l-consort-deck {
+  background: #0e1420;
+  border: 1px solid #233046;
+  border-radius: var(--k-radius);
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.l-consort-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.l-consort-ctrl select {
+  padding: 3px 6px;
+  min-height: 24px;
+  font-size: 11px;
+  background: var(--k-input);
+  color: var(--k-text);
+  border: 1px solid var(--k-border-hi);
+  border-radius: 5px;
+}
+
+button.play-btn {
+  padding: 4px 10px;
+  min-height: 24px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #113a2e 0%, #0b2820 100%);
+  border: 1px solid #34d399;
+  color: #d1fae5;
+}
+
+button.play-btn.playing {
+  background: linear-gradient(180deg, #43221c 0%, #2d1612 100%);
+  border-color: #fb7185;
+  color: #ffe4e6;
+}
+
+.l-consort-pads {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 3px;
+}
+
+button.l-pad {
+  padding: 5px 2px;
+  min-height: 28px;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: nowrap;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1b2538 0%, #121a28 100%);
+  border: 1px solid #30415c;
+  color: #f1f5f9;
+  cursor: pointer;
+}
+
+button.l-pad.sharp {
+  background: linear-gradient(180deg, #101522 0%, #090d16 100%);
+  border-color: #253247;
+  color: #cbd5e1;
+}
+
+button.l-pad:hover {
+  border-color: #5b78a3;
+}
+
+button.l-pad.lit {
+  background: linear-gradient(180deg, #523b16 0%, #37260d 100%);
+  border-color: #f2b84b;
+  color: #fef3c7;
 }
 
 .l-pane {

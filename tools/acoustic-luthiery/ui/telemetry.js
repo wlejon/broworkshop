@@ -53,11 +53,16 @@ export function renderHeaderAndTelemetry(state, { modalKernel, chamberKernel, au
   const earF0 = (ear && ear.partials && ear.partials.length > 0)
     ? ear.partials[0].freqHz
     : (ear && ear.ringing && ear.ringing.f0Hz ? ear.ringing.f0Hz : null);
+  const peakDb = ear && ear.peakDb != null ? ear.peakDb : null;
+  const peakState = peakDb == null ? '--'
+    : (peakDb < -2.0 ? `${peakDb.toFixed(1)} dBFS · Clean`
+      : (peakDb < -0.3 ? `${peakDb.toFixed(1)} dBFS · Hot` : `${peakDb.toFixed(1)} dBFS · Clip`));
+  const peakCls = peakDb == null ? '' : (peakDb < -2.0 ? 'ok' : (peakDb < -0.3 ? 'warn' : 'err'));
   const earRows = [
     ['Measured f0', earF0 ? `${earF0.toFixed(1)} Hz (${freqToNoteName(earF0)})` : '--', 'cyan'],
     ['Target f0', `${state.targetHz[0].toFixed(1)} Hz (${freqToNoteName(state.targetHz[0])})`, ''],
+    ['Peak Headroom', peakState, peakCls],
     ['Inharmonicity', ear && ear.ringing ? ear.ringing.inharmonicity.toFixed(3) : '--', ear && ear.ringing && ear.ringing.inharmonicity < 0.15 ? 'ok' : 'warn'],
-    ['Ring Score', ear && ear.ringing ? ear.ringing.ringScore.toFixed(2) : '--', ''],
     ['Centroid', ear ? `${ear.centroidHz.toFixed(0)} Hz` : '--', ''],
     ['Decay T60', ear && ear.t60 ? `${ear.t60.toFixed(2)} s` : `${state.modalT60[0].toFixed(2)} s`, ''],
     ['Loudness', ear && ear.loudness != null ? `${ear.loudness.toFixed(1)} LUFS` : '--', ''],

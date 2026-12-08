@@ -1,7 +1,7 @@
-// audio/luthiery_audio.js — Precompiled brass-JIT SynthGraph modal strike &
-// continuous rim bow voices, bro.audio 3D world acoustics (BVH occlusion,
-// Kurze-Anderson diffraction, early reflections, HRTF), GPU Resonant Rain
-// (std::audio -> GpuAudioStream), and deterministic bro.ear measurement/WAV.
+// audio/luthiery_audio.js — Clean, headroom-calibrated brass-JIT SynthGraph
+// modal strike & silky rim-bowing voices, bro.audio 3D world acoustics
+// (BVH occlusion, Kurze-Anderson diffraction, early reflections, HRTF),
+// polyphonic consort playback, GPU Resonant Rain, and bro.ear verification.
 
 import { MATERIALS } from "/app/kernels/modal_physics.js";
 import { RAIN_BK } from "/app/kernels/wave_chamber.js";
@@ -10,31 +10,33 @@ import { saveWav } from "/lib/kit/audio.js";
 function buildStrikeGraphDesc() {
   const modes = [];
   for (let i = 0; i < 8; i++) {
-    modes.push({ ratio: i + 1, decay: 1.8 / (1 + 0.35 * i), gain: 0.7 / (1 + 0.4 * i) });
+    modes.push({ ratio: i + 1, decay: 1.8 / (1 + 0.35 * i), gain: 0.22 / (1 + 0.5 * i) });
   }
   return {
     duration: 2.2,
     layers: {
+      // Soft physical felt/wood mallet contact thud (low-passed, zero harsh hiss)
       attack: {
-        gain: 0.32,
+        gain: 0.055,
         nodes: {
           an: { type: 'noise', color: 'pink' },
-          asw: { type: 'sweep', from: 3200, to: 420, time: 0.018, curve: 'exp' },
-          af: { type: 'filter', mode: 'bandpass', input: 'an', cutoff: 'asw', q: 1.6, gain: 'ae' },
-          ae: { type: 'env', attack: 0.0004, decay: 0.016, sustain: 0, release: 0.008 },
+          asw: { type: 'sweep', from: 760, to: 210, time: 0.011, curve: 'exp' },
+          af: { type: 'filter', mode: 'bandpass', input: 'an', cutoff: 'asw', q: 1.15, gain: 'ae' },
+          ae: { type: 'env', attack: 0.0008, decay: 0.0085, sustain: 0, release: 0.006 },
         },
         output: 'af',
       },
+      // Pure single-impulse physical mallet pulse into 8-mode two-pole resonator bank
+      // (zero overdrive shaper so eigenmodes ring cleanly with zero clipping!)
       body: {
-        gain: 0.88,
+        gain: 0.72,
         nodes: {
-          bn: { type: 'noise', color: 'white', gain: 'be' },
-          be: { type: 'env', attack: 0.0003, decay: 0.006, sustain: 0, release: 0.004 },
-          bf: { type: 'filter', mode: 'lowpass', input: 'bn', cutoff: 5200, q: 0.7 },
-          res: { type: 'resonator', input: 'bf', freq: 293.66, modes },
-          sh: { type: 'shaper', mode: 'tanh', input: 'res', drive: 1.15 },
+          imp: { type: 'impulses', shape: 'impulse', rate: 0 },
+          mf1: { type: 'filter', mode: 'lowpass', input: 'imp', cutoff: 1750, q: 0.65 },
+          mf2: { type: 'filter', mode: 'lowpass', input: 'mf1', cutoff: 2600, q: 0.65 },
+          res: { type: 'resonator', input: 'mf2', freq: 293.66, modes },
         },
-        output: 'sh',
+        output: 'res',
       },
     },
   };
@@ -43,23 +45,22 @@ function buildStrikeGraphDesc() {
 function buildBowGraphDesc() {
   const modes = [];
   for (let i = 0; i < 8; i++) {
-    modes.push({ ratio: i + 1, decay: 1.4 / (1 + 0.3 * i), gain: 0.65 / (1 + 0.45 * i) });
+    modes.push({ ratio: i + 1, decay: 1.6 / (1 + 0.35 * i), gain: 0.16 / (1 + 0.55 * i) });
   }
   return {
     duration: 2.4,
     layers: {
       bow: {
-        gain: 0.65,
+        gain: 0.24,
         nodes: {
           rn: { type: 'noise', color: 'pink' },
-          imp: { type: 'impulses', shape: 'hann', rate: 165, jitter: 0.45, length: 0.0045, ampJitter: 0.35 },
+          imp: { type: 'impulses', shape: 'hann', rate: 95, jitter: 0.5, length: 0.0085, ampJitter: 0.3 },
           ex: { type: 'mul', a: 'rn', b: 'imp', gain: 'benv' },
-          benv: { type: 'env', attack: 0.14, decay: 0.12, sustain: 0.88, release: 0.42 },
-          bp: { type: 'filter', mode: 'bandpass', input: 'ex', cutoff: 950, q: 1.4 },
+          benv: { type: 'env', attack: 0.26, decay: 0.16, sustain: 0.85, release: 0.55 },
+          bp: { type: 'filter', mode: 'bandpass', input: 'ex', cutoff: 420, q: 1.8 },
           res: { type: 'resonator', input: 'bp', freq: 293.66, modes },
-          sh: { type: 'shaper', mode: 'tanh', input: 'res', drive: 1.35 },
         },
-        output: 'sh',
+        output: 'res',
       },
     },
   };
@@ -73,31 +74,31 @@ export function createLuthieryAudio(scene) {
     ctx = null;
   }
 
-  // Register bespoke physical materials on bro.audio
+  // Register bespoke physical materials on bro.audio (used for 3D scene acoustics & GPU rain)
   if (bro.audio) {
     bro.audio.registerMaterial('luthiery_bronze', {
-      base: 'steel', archetype: 'modal', hardness: 0.86, density: 8800,
-      baseFreqHz: 320, damping: 0.14, modalWeight: 0.92, transientWeight: 0.32,
+      base: 'steel', archetype: 'modal', hardness: 0.72, density: 8800,
+      baseFreqHz: 294, damping: 0.16, modalWeight: 0.90, transientWeight: 0.22,
     });
     bro.audio.registerMaterial('luthiery_rosewood', {
-      base: 'wood', archetype: 'modal', hardness: 0.62, density: 880,
-      baseFreqHz: 240, damping: 0.34, modalWeight: 0.88, transientWeight: 0.45,
+      base: 'wood', archetype: 'modal', hardness: 0.52, density: 880,
+      baseFreqHz: 220, damping: 0.36, modalWeight: 0.88, transientWeight: 0.30,
     });
     bro.audio.registerMaterial('luthiery_quartz', {
-      base: 'glass', archetype: 'modal', hardness: 0.94, density: 2200,
-      baseFreqHz: 420, damping: 0.08, modalWeight: 0.96, transientWeight: 0.25,
+      base: 'glass', archetype: 'modal', hardness: 0.84, density: 2200,
+      baseFreqHz: 392, damping: 0.09, modalWeight: 0.95, transientWeight: 0.18,
     });
     bro.audio.registerMaterial('luthiery_steel', {
-      base: 'steel', archetype: 'modal', hardness: 0.92, density: 7850,
-      baseFreqHz: 380, damping: 0.12, modalWeight: 0.94, transientWeight: 0.34,
+      base: 'steel', archetype: 'modal', hardness: 0.80, density: 7850,
+      baseFreqHz: 262, damping: 0.14, modalWeight: 0.92, transientWeight: 0.24,
     });
     if (scene) {
       bro.audio.bindScene(scene);
       bro.audio.setAcoustics({
         enabled: true,
         rayBudget: 96,
-        reflectionGain: 0.78,
-        reverbGain: 0.56,
+        reflectionGain: 0.68,
+        reverbGain: 0.48,
         maxReflectionDistance: 16.0,
       });
       bro.audio.setSpatialMode('hrtf');
@@ -113,6 +114,7 @@ export function createLuthieryAudio(scene) {
     // Fallback to interpreter cleanly if precompile unavailable
   }
 
+  // Spatial acoustics probe emitter (used for occlusion/reverb telemetry, never double-excited!)
   let emitter = bro.audio
     ? bro.audio.createEmitter({
         material: 'luthiery_bronze',
@@ -123,11 +125,24 @@ export function createLuthieryAudio(scene) {
       })
     : null;
 
+  const MAX_VOICES = 6;
+  const activeVoices = [];
   let activeBowVoice = null;
   let strikeSeed = 101;
   let lastClip = null;
   let lastEar = null;
   let beforeSolveClip = null;
+
+  function trackVoice(id) {
+    if (id == null) return;
+    activeVoices.push(id);
+    while (activeVoices.length > MAX_VOICES) {
+      const oldest = activeVoices.shift();
+      if (ctx && oldest != null) {
+        try { ctx.releaseSynth(oldest); } catch (e) {}
+      }
+    }
+  }
 
   // --- GPU Resonant Rain (import std::audio -> bro.audio.createGpuStream) ---
   const RAIN_COUNT = 220;
@@ -236,28 +251,57 @@ export function createLuthieryAudio(scene) {
     }
   }
 
-  function buildModalParams(hz, t60, gains, hardness = 0.65, velocity = 0.9) {
-    const f0 = Math.max(28.0, hz[0] || 220.0);
+  // Calibrated modal synthesizer parameters: guarantees peak <= -4 dBFS (zero clipping),
+  // natural acoustic high-frequency radiation roll-off, and warm mallet-hardness shaping.
+  function buildModalParams(hz, t60, gains, hardness = 0.42, velocity = 0.85, pitchScale = 1.0) {
+    const scale = Math.max(0.25, Math.min(4.0, pitchScale));
+    const f0 = Math.max(40.0, Math.min(2400.0, (hz[0] || 220.0) * scale));
+    const hard = Math.max(0.1, Math.min(1.0, hardness));
+    const vel = Math.max(0.15, Math.min(1.0, velocity));
+
+    const rawGains = new Float32Array(8);
+    const freqs = new Float32Array(8);
+    const decays = new Float32Array(8);
+    let sumG = 0;
+
+    for (let k = 0; k < 8; k++) {
+      const fk = Math.max(40.0, (hz[k] || f0 * (k + 1)) * scale);
+      freqs[k] = fk;
+      const baseDecay = Math.max(0.12, Math.min(4.2, (t60[k] || 1.2) / Math.pow(scale, 0.42)));
+      // Upper partials naturally decay faster than the fundamental
+      decays[k] = Math.max(0.09, baseDecay / (1.0 + 0.14 * k));
+
+      // Smooth psychoacoustic high-frequency roll-off prevents piercing 3-6 kHz shrieks
+      const hfRoll = fk > 4800.0 ? 0.0 : (1.0 / (1.0 + Math.pow(fk / 1850.0, 2.2)));
+      const gRaw = (gains ? gains[k] : (1.0 / (1.0 + 0.65 * k))) * hfRoll;
+      rawGains[k] = Math.max(0.0, gRaw);
+      sumG += rawGains[k];
+    }
+
+    // Energy-budgeted normalization: sum of mode gains never exceeds 0.74
+    // (rich concert presence around -6 dBFS peak, zero clipping, never boosts nodal shrieks!)
+    const budget = 0.74;
+    const normScale = sumG > budget ? (budget / sumG) : 1.0;
+
     const p = {
       'res.freq': f0,
-      'bf.cutoff': 1400 + 6800 * hardness,
-      'asw.from': 1600 + 4800 * hardness,
-      'asw.to': 240 + 600 * hardness,
-      'attack.gain': (0.14 + 0.28 * hardness) * velocity,
-      'body.gain': 0.72 + 0.24 * velocity,
-      'sh.drive': 1.05 + 0.45 * velocity,
+      'mf1.cutoff': 650 + 2500 * hard,
+      'mf2.cutoff': 1100 + 3400 * hard,
+      'asw.from': 420 + 680 * hard,
+      'asw.to': 160 + 180 * hard,
+      'attack.gain': (0.032 + 0.068 * hard) * vel,
+      'body.gain': 0.68 + 0.24 * vel,
     };
-    let maxT60 = 0.6;
+
+    let maxT60 = 0.55;
     for (let k = 0; k < 8; k++) {
-      const fk = Math.max(28.0, hz[k] || f0 * (k + 1));
-      const dk = Math.max(0.12, Math.min(4.5, t60[k] || 1.2));
-      const gk = Math.max(0.002, Math.min(1.0, (gains ? gains[k] : 1.0 / (k + 1)) * 0.78));
-      p[`res.modes.${k}.ratio`] = fk / f0;
-      p[`res.modes.${k}.decay`] = dk;
+      const gk = rawGains[k] * normScale;
+      p[`res.modes.${k}.ratio`] = Math.min(18.0, freqs[k] / f0);
+      p[`res.modes.${k}.decay`] = decays[k];
       p[`res.modes.${k}.gain`] = gk;
-      if (gk > 0.08 && dk > maxT60) maxT60 = dk;
+      if (gk > 0.04 && decays[k] > maxT60) maxT60 = decays[k];
     }
-    p.duration = Math.max(1.1, Math.min(2.6, maxT60 * 0.85));
+    p.duration = Math.max(1.0, Math.min(2.6, maxT60 * 0.82));
     return p;
   }
 
@@ -276,10 +320,11 @@ export function createLuthieryAudio(scene) {
   }
 
   function renderAndMeasure(hz, t60, gains, opts = {}) {
-    const hardness = opts.hardness ?? 0.68;
-    const velocity = opts.velocity ?? 0.92;
+    const hardness = opts.hardness ?? 0.42;
+    const velocity = opts.velocity ?? 0.85;
+    const pitchScale = opts.pitchScale ?? 1.0;
     const seed = opts.seed ?? strikeSeed;
-    const params = buildModalParams(hz, t60, gains, hardness, velocity);
+    const params = buildModalParams(hz, t60, gains, hardness, velocity, pitchScale);
     const clip = strikeGraph.render({ seed, params, sampleRate: 48000 });
     const ear = bro.ear ? bro.ear.measure(clip, { maxPartials: 8 }) : null;
     lastClip = clip;
@@ -287,44 +332,76 @@ export function createLuthieryAudio(scene) {
     return { clip, ear, params };
   }
 
-  function strike({ hz, t60, gains, point = [0, 0.58, 0], hardness = 0.68, velocity = 0.92, playLive = true }) {
+  function strike({ hz, t60, gains, point = [0, 0.58, 0], hardness = 0.42, velocity = 0.85, pitchScale = 1.0, playLive = true }) {
     strikeSeed++;
-    const { clip, ear, params } = renderAndMeasure(hz, t60, gains, { hardness, velocity, seed: strikeSeed });
+    const { clip, ear, params } = renderAndMeasure(hz, t60, gains, { hardness, velocity, pitchScale, seed: strikeSeed });
 
     if (playLive && ctx) {
       try {
-        ctx.playSynth(strikeGraph, {
+        const vid = ctx.playSynth(strikeGraph, {
           seed: strikeSeed,
           params,
           position: point,
-          gain: 0.78 * velocity,
+          gain: 0.62 * velocity,
         });
+        trackVoice(vid);
       } catch (e) {
         // Headless without hardware audio output still succeeds offline
       }
     }
-    if (playLive && emitter) {
-      emitter.excite('impact', 0.42 * velocity, {
-        point,
-        contactHardness: hardness,
-      });
-    }
     return { clip, ear };
+  }
+
+  // Low-latency polyphonic note playback for the playable Consort Keyboard & Phrase Player
+  function playConsortNote({ hz, t60, gains, pitchScale = 1.0, point = [0, 0.58, 0], hardness = 0.42, velocity = 0.78, playLive = true, measure = false }) {
+    strikeSeed++;
+    const params = buildModalParams(hz, t60, gains, hardness, velocity, pitchScale);
+    let clip = null;
+    let ear = null;
+    if (measure) {
+      clip = strikeGraph.render({ seed: strikeSeed, params, sampleRate: 48000 });
+      ear = bro.ear ? bro.ear.measure(clip, { maxPartials: 8 }) : null;
+      lastClip = clip;
+      lastEar = ear;
+    }
+    if (playLive && ctx) {
+      try {
+        const vid = ctx.playSynth(strikeGraph, {
+          seed: strikeSeed,
+          params,
+          position: point,
+          gain: 0.54 * velocity,
+        });
+        trackVoice(vid);
+      } catch (e) {
+        // Headless safe
+      }
+    }
+    return { clip, ear, params };
   }
 
   function startBow({ hz, t60, gains, point = [0, 0.58, 0], speed = 0.65 }) {
     stopBow();
-    const f0 = Math.max(28.0, hz[0] || 220.0);
+    const f0 = Math.max(40.0, hz[0] || 220.0);
     const params = {
       'res.freq': f0,
-      'imp.rate': 110 + 180 * speed,
-      'bp.cutoff': Math.min(4800, f0 * 2.5),
-      'bow.gain': 0.55 + 0.3 * speed,
+      'imp.rate': 75 + 85 * speed,
+      'bp.cutoff': Math.min(2200, f0 * 1.45),
+      'bow.gain': 0.20 + 0.10 * speed,
     };
+    let sumG = 0;
+    const raw = new Float32Array(8);
     for (let k = 0; k < 8; k++) {
-      params[`res.modes.${k}.ratio`] = Math.max(28.0, hz[k]) / f0;
+      const fk = Math.max(40.0, hz[k] || f0 * (k + 1));
+      const hfRoll = fk > 3600.0 ? 0.0 : (1.0 / (1.0 + Math.pow(fk / 1400.0, 2.2)));
+      raw[k] = (gains ? gains[k] : 0.5 / (k + 1)) * hfRoll;
+      sumG += raw[k];
+    }
+    const sc = sumG > 0.45 ? (0.45 / sumG) : 1.0;
+    for (let k = 0; k < 8; k++) {
+      params[`res.modes.${k}.ratio`] = Math.max(40.0, hz[k]) / f0;
       params[`res.modes.${k}.decay`] = Math.max(0.25, Math.min(3.5, t60[k] || 1.2));
-      params[`res.modes.${k}.gain`] = Math.max(0.01, (gains ? gains[k] : 0.5 / (k + 1)) * 0.75);
+      params[`res.modes.${k}.gain`] = raw[k] * sc;
     }
     if (ctx) {
       try {
@@ -332,15 +409,12 @@ export function createLuthieryAudio(scene) {
           seed: ++strikeSeed,
           params,
           position: point,
-          loop: { length: 1.8, start: 0.35 },
-          gain: 0.62,
+          loop: { length: 1.8, start: 0.4 },
+          gain: 0.46,
         });
       } catch (e) {
         activeBowVoice = null;
       }
-    }
-    if (emitter) {
-      emitter.excite('scrape', 0.35 * speed, { point });
     }
   }
 
@@ -381,6 +455,12 @@ export function createLuthieryAudio(scene) {
 
   function destroy() {
     stopBow();
+    while (activeVoices.length) {
+      const v = activeVoices.shift();
+      if (ctx && v != null) {
+        try { ctx.releaseSynth(v); } catch (e) {}
+      }
+    }
     if (rainState.stream) rainState.stream.destroy();
     if (rainState.posRadBuf) rainState.posRadBuf.destroy();
     if (rainState.velMetaBuf) rainState.velMetaBuf.destroy();
@@ -397,6 +477,7 @@ export function createLuthieryAudio(scene) {
     setListenerPose,
     renderAndMeasure,
     strike,
+    playConsortNote,
     startBow,
     stopBow,
     setRainActive,
