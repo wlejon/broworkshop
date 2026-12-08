@@ -372,10 +372,17 @@ export function buildControlSurface(deps) {
         if (gp) gp.hidden = isPad || (!isRaw && view === 'instruments');
         if (ip) ip.hidden = isPad || isRaw || view === 'genres';
         if (pp) pp.hidden = !isPad;
-        for (const id of ['#plane-pills', '#btn-add-spot']) {
-            const el = $(id);
-            if (el) el.classList.toggle('disabled-group', isPad);
-        }
+        for (const el of document.querySelectorAll('.help-pad')) el.hidden = !isPad;
+        for (const el of document.querySelectorAll('.help-map')) el.hidden = isPad;
+        // Layers and + Spot are map tools; the pad has neither.
+        const layerGroup = $('#plane-pills') && $('#plane-pills').closest('.tb-group');
+        if (layerGroup) layerGroup.hidden = isPad;
+        const addBtn = $('#btn-add-spot');
+        if (addBtn) addBtn.hidden = isPad;
+        const rnd = $('#btn-random-point');
+        if (rnd) rnd.title = isPad ? 'Four new corner sounds' : 'Jump to a random point on this layer';
+        const rst = $('#btn-pads-reset');
+        if (rst) rst.title = isPad ? 'Puck to the centre: 25% of each corner' : 'Reset the spots on this layer';
         const legend = $('#atlas-legend');
         if (legend) legend.hidden = isPad;
         if (isPad) ensurePad(st);
