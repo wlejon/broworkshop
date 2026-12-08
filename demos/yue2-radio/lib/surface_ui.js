@@ -837,5 +837,9 @@ export function buildControlSurface(deps) {
             if (genreMap) genreMap.redraw();
             if (instMap) instMap.redraw();
         },
+        redrawMapsIfResized() {
+            if (genreMap) genreMap.redrawIfResized();
+            if (instMap) instMap.redrawIfResized();
+        },
     };
 }

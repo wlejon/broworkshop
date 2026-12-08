@@ -3,5 +3,5 @@
     "width": 1520,
     "height": 960,
     "lib": "../../lib",
-    "permissions": ["files"]
+    "permissions": ["files", "net"]
 }

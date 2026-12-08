@@ -74,6 +74,13 @@
           <button id="btn-load-core" class="btn sm accent">Load YuE2 + VAE</button>
           <span id="core-status" class="chip">idle</span>
         </div>
+        <div class="pop-row" id="dl-row" hidden>
+          <label class="pop-lbl">Missing</label>
+          <button id="btn-dl-models" class="btn sm mint">Download YuE2-3B + VAE</button>
+          <div class="dl-bar"><div class="dl-fill" id="dl-fill"></div></div>
+          <span id="dl-text" class="mono muted-text dl-text"></span>
+          <button id="btn-dl-cancel" class="btn sm ghost" hidden>Pause</button>
+        </div>
         <div class="pop-row">
           <label class="pop-lbl">HTDemucs</label>
           <input id="sep-dir" type="text" placeholder="brosoundml/weights/htdemucs_ft">
@@ -410,10 +417,10 @@
   <!-- ═══════════════ NOW PLAYING (always visible) ═══════════════ -->
   <footer class="now-bar" id="now-bar">
     <div class="np-transport">
-      <button id="np-play" class="np-play" title="Play / Stop (Space pauses)">▶</button>
-      <button id="np-pause" class="np-btn" disabled title="Pause / resume (Space)">❚❚</button>
-      <button id="np-prev" class="np-btn" disabled title="Replay the previous track">⏮</button>
-      <button id="np-skip" class="np-btn" disabled title="Next track (N)">⏭</button>
+      <button id="np-prev" class="np-btn" disabled title="Replay the previous track"><i class="ic ic-prev"></i></button>
+      <button id="np-play" class="np-play" title="Play (Space)"><i class="ic ic-play"></i></button>
+      <button id="np-skip" class="np-btn" disabled title="Next track (N)"><i class="ic ic-next"></i></button>
+      <button id="np-stop" class="np-btn" disabled title="Stop"><i class="ic ic-stop"></i></button>
     </div>
 
     <div class="np-info">

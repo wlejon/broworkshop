@@ -122,6 +122,9 @@ details:not([open]) > *:not(summary) { display: none !important; }
 .help-bar b { color: var(--accent-hi); font-weight: 600; }
 
 /* ── Engine popover ─────────────────────────────────────────────────────────── */
+.dl-bar { flex: 1; min-width: 80px; height: 6px; border-radius: 3px; background: var(--surface3); overflow: hidden; }
+.dl-fill { width: 0; height: 100%; background: var(--mint); }
+.dl-text { font-size: 10.5px; white-space: nowrap; }
 .engine-popover { flex-shrink: 0; background: var(--recess); border-bottom: 1px solid var(--line); padding: 12px 16px; }
 .pop-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
 .pop-card {
@@ -321,25 +324,33 @@ details:not([open]) > *:not(summary) { display: none !important; }
   background: linear-gradient(180deg, #11141c 0%, #0c0e14 100%);
   border-top: 1px solid var(--line-hi);
 }
-.np-transport { display: flex; align-items: center; gap: 6px; }
+.np-transport { display: flex; align-items: center; gap: 8px; }
 .np-play {
-  width: 46px; height: 46px; border-radius: 50%;
-  border: none; background: var(--accent); color: #0c0d10;
-  font-size: 17px; font-weight: 800; cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: 50%; padding: 0;
+  border: none; background: var(--accent); color: #0c0d10; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 4px rgba(230, 162, 60, 0.12);
 }
 .np-play:hover:not(:disabled) { background: var(--accent-hi); }
-.np-play:disabled { opacity: 0.4; cursor: default; }
-.np-play.stop { background: var(--surface3); color: var(--ink); border: 1px solid var(--line-hi); font-size: 14px; }
-.np-play.stop:hover { background: var(--danger-bg); color: #ffb3ba; border-color: rgba(224, 108, 117, 0.6); }
-.np-play.switch { background: var(--mint); }
+.np-play:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
+.np-play.switch { background: var(--mint); box-shadow: 0 0 0 4px rgba(79, 209, 165, 0.14); }
 .np-btn {
-  width: 32px; height: 32px; border-radius: 50%;
-  background: transparent; border: 1px solid var(--line); color: var(--ink-mid);
-  font-size: 11px; cursor: pointer;
+  width: 32px; height: 32px; border-radius: 50%; padding: 0;
+  background: transparent; border: 1px solid var(--line); color: var(--ink-mid); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
 }
 .np-btn:hover:not(:disabled) { border-color: var(--line-hi); color: var(--ink); background: var(--surface2); }
 .np-btn:disabled { opacity: 0.3; cursor: default; }
+#np-stop:hover:not(:disabled) { color: #ffb3ba; border-color: rgba(224, 108, 117, 0.6); background: var(--danger-bg); }
+
+/* Transport icons, drawn so they sit on the button's centre. */
+.ic { display: block; flex-shrink: 0; }
+.ic-play { width: 0; height: 0; border-style: solid; border-width: 8px 0 8px 13px; border-color: transparent transparent transparent currentColor; margin-left: 3px; }
+.ic-pause { width: 12px; height: 15px; border-left: 4px solid currentColor; border-right: 4px solid currentColor; box-sizing: border-box; }
+.ic-stop { width: 0; height: 0; border: 5px solid currentColor; border-radius: 1.5px; }
+.ic-prev, .ic-next { width: 0; height: 0; border-style: solid; border-color: transparent; }
+.ic-prev { border-width: 5px 8px 5px 0; border-right-color: currentColor; border-left: 2px solid currentColor; height: 10px; box-sizing: border-box; }
+.ic-next { border-width: 5px 0 5px 8px; border-left-color: currentColor; border-right: 2px solid currentColor; height: 10px; box-sizing: border-box; }
 
 .np-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .np-line { display: flex; align-items: center; gap: 8px; min-width: 0; }

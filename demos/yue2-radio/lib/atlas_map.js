@@ -310,10 +310,12 @@ export function createAtlasMap(canvas, opts) {
         }
 
         // Labels read over the glow through a dark outline.
+        // Whole-pixel positions keep the glyphs crisp.
         const outlinedText = (txt, x, y) => {
+            x = Math.round(x); y = Math.round(y);
             g.lineJoin = 'round';
-            g.lineWidth = 3.2 * dpr;
-            g.strokeStyle = 'rgba(7, 9, 13, 0.92)';
+            g.lineWidth = 3 * dpr;
+            g.strokeStyle = 'rgba(7, 9, 13, 0.9)';
             g.strokeText(txt, x, y);
             g.fillText(txt, x, y);
         };
@@ -343,9 +345,12 @@ export function createAtlasMap(canvas, opts) {
         g.textAlign = 'left';
         g.textBaseline = 'middle';
 
+        // Placement never depends on the pointer: hovering only highlights, so
+        // labels hold still while the mouse moves through a crowded area (the
+        // hover tooltip names a dot whose label had no room).
         const drawOrder = atlas.points.map((_, i) => i).sort((a, b) => {
-            const pa = (snappedNames.has(atlas.points[a].name) ? 3 : 0) + (a === hoverLandmarkIdx ? 2 : 0) + (nearIndices.has(a) ? 1 : 0);
-            const pb = (snappedNames.has(atlas.points[b].name) ? 3 : 0) + (b === hoverLandmarkIdx ? 2 : 0) + (nearIndices.has(b) ? 1 : 0);
+            const pa = (snappedNames.has(atlas.points[a].name) ? 3 : 0) + (nearIndices.has(a) ? 1 : 0);
+            const pb = (snappedNames.has(atlas.points[b].name) ? 3 : 0) + (nearIndices.has(b) ? 1 : 0);
             return pb - pa;
         });
 
@@ -402,7 +407,7 @@ export function createAtlasMap(canvas, opts) {
             }
             // With a hundred landmarks a crowded label stays a dot unless it
             // must show: hovered, snapped, or matching the search.
-            if (!found && !(isSnapped || isHover || (q && matches))) {
+            if (!found && !(isSnapped || (q && matches))) {
                 g.globalAlpha = 1;
                 continue;
             }
@@ -630,6 +635,7 @@ export function createAtlasMap(canvas, opts) {
             let bx = hx + 14 * dpr, by = hy - 22 * dpr;
             if (bx + tw > W - 8 * dpr) bx = hx - tw - 14 * dpr;
             if (by < 14 * dpr) by = hy + 20 * dpr;
+            bx = Math.round(bx); by = Math.round(by);
             g.fillStyle = 'rgba(14, 16, 22, 0.90)';
             g.strokeStyle = 'rgba(255, 255, 255, 0.16)';
             g.lineWidth = 1 * dpr;
@@ -852,5 +858,12 @@ export function createAtlasMap(canvas, opts) {
             return true;
         },
         redraw: draw,
+        /** Redraw when the box or display scale changed (a resize, a maximise,
+         *  a move to another monitor): a stale backing would be stretched. */
+        redrawIfResized() {
+            const r = canvas.getBoundingClientRect();
+            const d = window.devicePixelRatio || 1;
+            if (Math.round(r.width * d) !== W || Math.round(r.height * d) !== H) draw();
+        },
     };
 }

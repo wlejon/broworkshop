@@ -9,6 +9,7 @@ import { frameLoop } from "/lib/kit/ui.js";
 import { pickFolderAsync } from "/lib/kit/ml.js";
 import { findWeights } from "/lib/kit/weights.js";
 import { prefStore } from "/lib/kit/prefs.js";
+import { createModelDownload, findInstalled } from "./lib/model_download.js";
 import { programPlayer, stemPlayer } from "./lib/player.js";
 import { radioVisual } from "./lib/visual.js";
 import { createNowPlaying } from "./lib/now_playing.js";
@@ -74,9 +75,12 @@ const replayPlayer = stemPlayer();
 // Model folders: the ones last loaded or picked, else the ones found on disk.
 const modelPrefs = prefStore('yue2-radio.models', { model: '', vae: '', sep: '', arWeights: 'int8', showPanel: true });
 const dirOk = (d) => { try { return !!d && require('node:fs').existsSync(d); } catch { return false; } };
-const modelFound = dirOk(modelPrefs.data.model) ? modelPrefs.data.model : findWeights(['YuE2-3B'], 'qwen.tiktoken');
-const vaeFound = dirOk(modelPrefs.data.vae) ? modelPrefs.data.vae : findWeights(['brosoundml/weights/yue2-vae', 'yue2-vae'], 'model.safetensors');
-const sepFound = dirOk(modelPrefs.data.sep) ? modelPrefs.data.sep : findWeights(['brosoundml/weights/htdemucs_ft', 'htdemucs_ft'], 'config.json');
+const modelFound = dirOk(modelPrefs.data.model) ? modelPrefs.data.model
+    : (findWeights(['YuE2-3B'], 'qwen.tiktoken') || findInstalled('model'));
+const vaeFound = dirOk(modelPrefs.data.vae) ? modelPrefs.data.vae
+    : (findWeights(['brosoundml/weights/yue2-vae', 'yue2-vae'], 'model.safetensors') || findInstalled('vae'));
+const sepFound = dirOk(modelPrefs.data.sep) ? modelPrefs.data.sep
+    : (findWeights(['brosoundml/weights/htdemucs_ft', 'htdemucs_ft'], 'config.json') || findInstalled('sep'));
 if (modelFound) $('#model-dir').value = modelFound;
 if (vaeFound) $('#vae-dir').value = vaeFound;
 if (sepFound) $('#sep-dir').value = sepFound;
@@ -419,13 +423,24 @@ const loadIfSet = () => {
     const m = $('#model-dir').value.trim(), v = $('#vae-dir').value.trim();
     if (dirOk(m) && dirOk(v) && !(yue && vae)) loadCoreModels(m, v);
 };
+// Missing weights: a Download button in the Models panel fetches them.
+const modelDownload = createModelDownload({
+    missing: () => ['model', 'vae'].filter((k) => !dirOk($(k === 'model' ? '#model-dir' : '#vae-dir').value.trim())),
+    onInstalled: (k, dir) => {
+        $(k === 'model' ? '#model-dir' : '#vae-dir').value = dir;
+        modelPrefs.set({ [k]: dir });
+    },
+    onAllInstalled: loadIfSet,
+    status, log,
+});
+for (const id of ['#model-dir', '#vae-dir']) $(id).addEventListener('input', () => modelDownload.refresh());
 $('#btn-model-pick').addEventListener('click', async () => {
     const d = await pickFolderAsync($('#model-dir').value || undefined);
-    if (d) { $('#model-dir').value = d; modelPrefs.set({ model: d }); loadIfSet(); }
+    if (d) { $('#model-dir').value = d; modelPrefs.set({ model: d }); modelDownload.refresh(); loadIfSet(); }
 });
 $('#btn-vae-pick').addEventListener('click', async () => {
     const d = await pickFolderAsync($('#vae-dir').value || undefined);
-    if (d) { $('#vae-dir').value = d; modelPrefs.set({ vae: d }); loadIfSet(); }
+    if (d) { $('#vae-dir').value = d; modelPrefs.set({ vae: d }); modelDownload.refresh(); loadIfSet(); }
 });
 $('#btn-load-core').addEventListener('click', () => loadCoreModels($('#model-dir').value.trim(), $('#vae-dir').value.trim()));
 $('#btn-sep-pick').addEventListener('click', async () => {
@@ -713,6 +728,8 @@ frameLoop((dt) => {
     // The maps carry the on-air marker and morph ring, so they redraw every frame while a stream plays.
     if (workspace !== 'library' && (endlessRadio.running || songRadio.running)) {
         surface.redrawMap();
+    } else if (workspace !== 'library') {
+        surface.redrawMapsIfResized();
     }
 });
 
@@ -722,6 +739,7 @@ globalThis.__yue2Radio = {
     programPlayer: progPlayer,
     modelsReady: () => !!(yue && vae),
     atlases: () => ({ genres: genreAtlas, instruments: instAtlas }),
+    modelDownload,
     yue: () => yue,
     state: () => activeState,
     atlas: () => genreAtlas,
@@ -740,5 +758,6 @@ if (!bro.music || bro.music.available === false) {
     }
 } else {
     setEnginePill('Setup Needed', 'warn');
-    status.warn('Click Engine to point at YuE2-3B & VAE folders');
+    setModelsPanel(true);
+    status.warn('YuE2 is not on this machine: Download it in Models, or point at its folders');
 }

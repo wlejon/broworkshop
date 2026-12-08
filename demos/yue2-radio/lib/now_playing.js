@@ -36,7 +36,7 @@ function setWidth(el, pct) {
  */
 export function createNowPlaying(deps) {
     const el = {};
-    for (const id of ['play', 'pause', 'prev', 'skip', 'state', 'mode', 'eta', 'title', 'sub', 'prog', 'prog-gen',
+    for (const id of ['play', 'stop', 'prev', 'skip', 'state', 'mode', 'eta', 'title', 'sub', 'prog', 'prog-gen',
         'prog-play', 'time', 'note', 'len', 'keep', 'save', 'stems', 'clip-30', 'pin', 'more', 'restyle']) {
         el[id] = $('#np-' + id);
     }
@@ -57,25 +57,32 @@ export function createNowPlaying(deps) {
         return home();
     }
 
-    function renderPlayButton(h, snapStopping) {
+    // The big button plays, pauses and resumes the page's own stream (or
+    // switches to it from the other one); stop is the small square beside it.
+    function renderPlayButton(h, snap) {
         const other = h === 'flow' ? 'songs' : 'flow';
-        const b = el.play;
+        const b = el.play, icon = b.firstElementChild;
+        const stopping = !!(snap && snap.stopping);
         if (running(h)) {
-            setClass(b, 'np-play stop');
-            setText(b, snapStopping ? '…' : '■');
-            b.title = 'Stop ' + MODE_NAME[h];
-            b.disabled = !!snapStopping;
+            const paused = !!(snap && snap.paused);
+            setClass(b, 'np-play' + (paused ? '' : ' playing'));
+            setClass(icon, 'ic ' + (paused ? 'ic-play' : 'ic-pause'));
+            b.title = (paused ? 'Resume ' : 'Pause ') + MODE_NAME[h] + ' (Space)';
+            b.disabled = stopping;
         } else if (running(other)) {
             setClass(b, 'np-play switch');
-            setText(b, '▶');
+            setClass(icon, 'ic ic-play');
             b.title = 'Switch to ' + MODE_NAME[h];
             b.disabled = false;
         } else {
             setClass(b, 'np-play');
-            setText(b, '▶');
+            setClass(icon, 'ic ic-play');
             b.title = h === 'flow' ? 'Play Live (Space)' : 'Tune In (Space)';
             b.disabled = !deps.loaded();
         }
+        const src = source();
+        el.stop.disabled = !running(src) || stopping;
+        el.stop.title = running(src) ? 'Stop ' + MODE_NAME[src] : 'Stop';
     }
 
     function renderFlow(loaded) {
@@ -104,10 +111,10 @@ export function createNowPlaying(deps) {
         setText(el.len, '');
         setText(el.note, snap.running ? 'buffer ' + snap.aheadSeconds.toFixed(1) + 's' : '');
 
-        el.pause.disabled = !snap.running;
-        setText(el.pause, snap.paused ? '▶' : '❚❚');
-        el.prev.hidden = true;
-        el.skip.hidden = true;
+        // Live Flow has no tracks to step through; the buttons stay put, off.
+        el.prev.disabled = true;
+        el.skip.disabled = true;
+        el.skip.classList.remove('waiting');
 
         el.keep.hidden = true;
         el.stems.hidden = true;
@@ -177,10 +184,6 @@ export function createNowPlaying(deps) {
         }
 
         const onAir = snap.running && snap.onAir >= 0;
-        el.pause.disabled = !snap.running;
-        setText(el.pause, snap.paused ? '▶' : '❚❚');
-        el.prev.hidden = false;
-        el.skip.hidden = false;
         el.prev.disabled = !snap.running || !snap.played.length;
         el.skip.disabled = !snap.running || snap.stopping;
         el.skip.classList.toggle('waiting', !!snap.skipWait);
@@ -205,17 +208,22 @@ export function createNowPlaying(deps) {
         const loaded = deps.loaded();
         const src = source();
         setText(el.mode, MODE_NAME[src]);
-        const stopping = src === 'flow' ? renderFlow(loaded) : renderSongs(loaded);
-        renderPlayButton(home(), stopping && src === home());
+        src === 'flow' ? renderFlow(loaded) : renderSongs(loaded);
+        const h = home();
+        const snap = running(h) ? (h === 'flow' ? deps.endlessRadio : deps.songRadio).snapshot() : null;
+        renderPlayButton(h, snap);
     }
 
     function bind() {
         el.play.addEventListener('click', () => {
             const h = home();
-            if (running(h)) deps.stop(h);
+            if (running(h)) deps.togglePause();
             else deps.play(h);
         });
-        el.pause.addEventListener('click', () => deps.togglePause());
+        el.stop.addEventListener('click', () => {
+            const src = source();
+            if (running(src)) deps.stop(src);
+        });
         el.prev.addEventListener('click', () => deps.replayPrevious());
         el.skip.addEventListener('click', () => deps.skip());
         el.keep.addEventListener('click', () => deps.songRadio.keep());
