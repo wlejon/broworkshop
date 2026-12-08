@@ -206,42 +206,74 @@ export function createGpuAvalanche(scene) {
     let simTime = 0.0;
     let seed = 1;
     let stepTick = 0;
-    let pendingRb = null;
+    let lastDrawnSimTime = 0.0;
+    // In-flight GPU readbacks and completed CPU pose ring so the screen draws
+    // poses lagging `simTime` by SIM_LEAD — matching the async GPU audio readback
+    // depth so visual boulder bounces and sound land on the exact same frame.
+    const pendingRbs = [];
+    const poseQueue = [];
+    const freeRowPool = [];
 
-    function syncVisualInstances() {
-        if (pendingRb && pendingRb.ready) {
-            pendingRb.read(hostPosRad);
-            pendingRb.release();
-            pendingRb = null;
+    function allocRowBuf() {
+        if (freeRowPool.length > 0) return freeRowPool.pop();
+        const buf = new Float32Array(COUNT * 16);
+        for (let i = 0; i < COUNT; i++) buf[i * 16 + 15] = 1;
+        return buf;
+    }
+
+    function drainReadbacksAndDraw() {
+        while (pendingRbs.length > 0 && pendingRbs[0].rb.ready) {
+            const item = pendingRbs.shift();
+            item.rb.read(hostPosRad);
+            item.rb.release();
+            const snapRows = allocRowBuf();
             for (let i = 0; i < COUNT; i++) {
                 const b = i * 4, r = i * 16;
                 const rad = hostPosRad[b + 3];
-                rows[r] = rad; rows[r + 1] = 0; rows[r + 2] = 0; rows[r + 3] = hostPosRad[b];
-                rows[r + 4] = 0; rows[r + 5] = rad; rows[r + 6] = 0; rows[r + 7] = hostPosRad[b + 1];
-                rows[r + 8] = 0; rows[r + 9] = 0; rows[r + 10] = rad; rows[r + 11] = hostPosRad[b + 2];
+                snapRows[r] = rad; snapRows[r + 1] = 0; snapRows[r + 2] = 0; snapRows[r + 3] = hostPosRad[b];
+                snapRows[r + 4] = 0; snapRows[r + 5] = rad; snapRows[r + 6] = 0; snapRows[r + 7] = hostPosRad[b + 1];
+                snapRows[r + 8] = 0; snapRows[r + 9] = 0; snapRows[r + 10] = rad; snapRows[r + 11] = hostPosRad[b + 2];
             }
-            instNode.setInstances(rows);
-            instNode.visible = true;
+            poseQueue.push({ simTime: item.simTime, rows: snapRows });
+            while (poseQueue.length > 10) freeRowPool.push(poseQueue.shift().rows);
         }
+
+        if (poseQueue.length > 0) {
+            const targetDrawTime = Math.max(0.0, simTime - SIM_LEAD);
+            while (poseQueue.length > 1 && poseQueue[1].simTime <= targetDrawTime) {
+                freeRowPool.push(poseQueue.shift().rows);
+            }
+            const drawn = poseQueue[0];
+            instNode.setInstances(drawn.rows);
+            instNode.visible = true;
+            lastDrawnSimTime = drawn.simTime;
+            bro.audio.setClockTime(clockId, drawn.simTime);
+        } else {
+            bro.audio.setClockTime(clockId, lastDrawnSimTime);
+        }
+    }
+
+    function releasePending() {
+        while (pendingRbs.length > 0) pendingRbs.pop().rb.release();
+        while (poseQueue.length > 0) freeRowPool.push(poseQueue.pop().rows);
     }
 
     function trigger() {
         seed = (seed + 7919) | 0;
-        simTime = SIM_LEAD + 0.02;
+        releasePending();
+        simTime = 0.0;
+        lastDrawnSimTime = 0.0;
         bro.audio.setClockTime(clockId, 0.0);
         kInit.dispatch(COUNT, posRadBuf, velMetaBuf, COUNT, seed);
         active = true;
         stepTick = 0;
-        if (pendingRb) { pendingRb.release(); pendingRb = null; }
-        pendingRb = posRadBuf.readLater();
+        pendingRbs.push({ simTime: 0.0, rb: posRadBuf.readLater() });
         return true;
     }
 
     function step(dt) {
         if (!active) return;
         const h = Math.min(Math.max(dt, 1 / 120), 1 / 30);
-        // Publish drawTime lagging simTime by SIM_LEAD so async GPU audio arrives on time.
-        bro.audio.setClockTime(clockId, Math.max(0.0, simTime - SIM_LEAD));
         simTime += h;
         stepTick++;
 
@@ -257,16 +289,16 @@ export function createGpuAvalanche(scene) {
             scanner.scanSpheres(posRadBuf, COUNT);
         }
 
-        syncVisualInstances();
-        if (!pendingRb && stepTick % 2 === 0) {
-            pendingRb = posRadBuf.readLater();
+        if (pendingRbs.length < 4) {
+            pendingRbs.push({ simTime, rb: posRadBuf.readLater() });
         }
+        drainReadbacksAndDraw();
     }
 
     function clear() {
         active = false;
         instNode.visible = false;
-        if (pendingRb) { pendingRb.release(); pendingRb = null; }
+        releasePending();
     }
 
     return {
