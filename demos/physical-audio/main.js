@@ -1,125 +1,102 @@
-// Physical Audio Lab — Box3D objects knocked, dropped, and slid purely from
-// their declared physical materials (no bespoke sound-event script).
+// main.js — wires Physical Audio Foundry DOM controls, keyboard shortcuts,
+// live telemetry HUD, and deterministic bro.ear spectrogram display.
 
-const ctx = new AudioContext();
-ctx.masterGain = 0.85;
+import {
+    lab, startLab, onTick,
+    dropMaterial, buildWall, smashWall, triggerAvalanche,
+    ringBeacon, setEnvironment, setBarrier, setSpatialMode,
+    resetArena, beginCapture,
+} from "/app/lab.js";
 
-const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0] });
-world.hitSpeed = 0.25;
-bro.audio.bindWorld(world);
-bro.audio.setListener([0, 2.2, 6.0], [0, -0.2, -1], [0, 1, 0]);
+const $ = (id) => document.getElementById(id);
 
-// Ground slab (concrete) and two resonant test tables (steel slab + wood plank).
-const floorId = world.addBox({ position: [0, -0.25, 0], half: [12, 0.25, 12], mass: 0, material: 'concrete' });
-const steelPlate = world.addBox({ position: [-2.2, 0.6, 0], half: [1.3, 0.04, 0.9], mass: 0, material: 'steel' });
-const woodTable = world.addBox({ position: [2.2, 0.6, 0], half: [1.3, 0.06, 0.9], mass: 0, material: 'wood' });
+startLab('#stage');
 
-const bodies = [
-    { id: floorId, half: [12, 0.25, 12], color: '#39404b' },
-    { id: steelPlate, half: [1.3, 0.04, 0.9], color: '#7b8fa6' },
-    { id: woodTable, half: [1.3, 0.06, 0.9], color: '#9c6e44' },
-];
-
-const COLORS = {
-    steel: '#b9cce0',
-    glass: '#8be1f2',
-    wood: '#b9834e',
-    plastic: '#e06b6b',
-    concrete: '#8a8f99',
-    stone: '#7b7c74',
-};
-
-function dropObject(material, x, size = 0.24) {
-    const id = world.addBox({
-        position: [x, 2.6, (Math.random() - 0.5) * 0.4],
-        half: [size, size, size],
-        mass: material === 'steel' ? 4.5 : material === 'plastic' ? 0.5 : 1.5,
-        restitution: material === 'steel' ? 0.35 : 0.15,
-        material,
-    });
-    bodies.push({ id, half: [size, size, size], color: COLORS[material] || '#ccc' });
-    return id;
-}
-
-function slideBlock() {
-    const id = world.addBox({
-        position: [-3.0, 0.85, 0],
-        half: [0.28, 0.18, 0.28],
-        mass: 3.0,
-        friction: 0.45,
-        velocity: [4.2, 0, 0],
-        material: 'stone',
-    });
-    bodies.push({ id, half: [0.28, 0.18, 0.28], color: COLORS.stone });
-    return id;
-}
-
-function rubbleBurst() {
-    for (let i = 0; i < 32; i++) {
-        const x = (Math.random() - 0.5) * 8;
-        const z = -2 - Math.random() * 14;
-        const s = 0.12 + Math.random() * 0.18;
-        const id = world.addBox({
-            position: [x, 2.0 + Math.random() * 2.5, z],
-            half: [s, s, s],
-            mass: 0.8 + s * 6,
-            material: i % 3 === 0 ? 'stone' : 'concrete',
-        });
-        bodies.push({ id, half: [s, s, s], color: COLORS.concrete });
+function setActive(ids, activeId) {
+    for (const id of ids) {
+        const el = $(id);
+        if (el) el.classList.toggle('active', id === activeId);
     }
 }
 
-window.physicalAudioDemo = { world, dropObject, slideBlock, rubbleBurst };
-
-document.getElementById('btn-steel').addEventListener('click', () => dropObject('steel', -2.2, 0.22));
-document.getElementById('btn-glass').addEventListener('click', () => dropObject('glass', -1.8, 0.16));
-document.getElementById('btn-wood').addEventListener('click', () => dropObject('wood', 2.2, 0.24));
-document.getElementById('btn-plastic').addEventListener('click', () => dropObject('plastic', -2.2, 0.22));
-document.getElementById('btn-slide').addEventListener('click', () => slideBlock());
-document.getElementById('btn-rubble').addEventListener('click', () => rubbleBurst());
-
-const canvas = document.getElementById('viewport');
-const g2d = canvas.getContext('2d');
-const statsEl = document.getElementById('stats');
-
-function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+for (const btn of document.querySelectorAll('button[data-mat]')) {
+    btn.addEventListener('click', () => dropMaterial(btn.getAttribute('data-mat')));
 }
-resize();
-window.addEventListener('resize', resize);
 
-// Seed an initial demonstration drop on startup.
-dropObject('steel', -2.2, 0.22);
-dropObject('wood', 2.2, 0.26);
+$('btn-wall-concrete').addEventListener('click', () => buildWall('concrete'));
+$('btn-wall-glass').addEventListener('click', () => buildWall('glass'));
+$('btn-smash').addEventListener('click', () => smashWall());
+$('btn-avalanche').addEventListener('click', () => triggerAvalanche());
+$('btn-beacon').addEventListener('click', () => ringBeacon(1.1));
+$('btn-reset').addEventListener('click', () => resetArena());
 
-function frame() {
-    world.step(1 / 60, 4);
+const envIds = ['env-open', 'env-canyon', 'env-interior'];
+$('env-open').addEventListener('click', () => { setEnvironment('open'); setActive(envIds, 'env-open'); });
+$('env-canyon').addEventListener('click', () => { setEnvironment('street_canyon'); setActive(envIds, 'env-canyon'); });
+$('env-interior').addEventListener('click', () => { setEnvironment('interior'); setActive(envIds, 'env-interior'); });
 
-    // Simple 2D side-projection view of the Box3D bodies.
-    const w = canvas.width, h = canvas.height;
-    g2d.fillStyle = '#14171d';
-    g2d.fillRect(0, 0, w, h);
-    const scale = Math.min(w / 14, h / 8);
-    const ox = w * 0.5, oy = h * 0.78;
-    for (const b of bodies) {
-        if (!world.hasBody(b.id)) continue;
-        const pose = world.pose(b.id);
-        const px = ox + pose[0] * scale;
-        const py = oy - pose[1] * scale;
-        const bw = b.half[0] * 2 * scale;
-        const bh = b.half[1] * 2 * scale;
-        g2d.fillStyle = b.color;
-        g2d.fillRect(px - bw * 0.5, py - bh * 0.5, bw, bh);
-    }
+const barIds = ['bar-off', 'bar-corner', 'bar-full'];
+$('bar-off').addEventListener('click', () => { setBarrier('off'); setActive(barIds, 'bar-off'); });
+$('bar-corner').addEventListener('click', () => { setBarrier('corner'); setActive(barIds, 'bar-corner'); });
+$('bar-full').addEventListener('click', () => { setBarrier('full'); setActive(barIds, 'bar-full'); });
 
+const spIds = ['sp-hrtf', 'sp-shadow'];
+$('sp-hrtf').addEventListener('click', () => { setSpatialMode('hrtf'); setActive(spIds, 'sp-hrtf'); });
+$('sp-shadow').addEventListener('click', () => { setSpatialMode('head_shadow'); setActive(spIds, 'sp-shadow'); });
+
+$('btn-analyze').addEventListener('click', () => {
+    $('ear-readout').textContent = 'Capturing physics excitations...';
+    beginCapture({ duration: 1.0, frames: 48, label: 'steel+concrete' }, (res) => {
+        updateEarReadout(res.meas, res.cap ? res.cap.events.length : 0);
+    });
+    dropMaterial('steel', { exact: true });
+    dropMaterial('concrete', { exact: true });
+});
+
+function updateEarReadout(m, evCount) {
+    const el = $('ear-readout');
+    if (!el || !m) return;
+    const lufs = m.loudness != null ? m.loudness.toFixed(1) : 'n/a';
+    const ring = m.ringing ? m.ringing.ringScore.toFixed(2) : '0.00';
+    el.textContent =
+        `events=${evCount} | centroid=${m.centroidHz.toFixed(0)} Hz | ` +
+        `tail=${m.tailTime.toFixed(2)}s | ring=${ring} | loudness=${lufs} LUFS`;
+}
+
+onTick(() => {
     const st = bro.audio.stats();
+    const ac = bro.audio.acousticsStats();
     const tl = bro.audio.timelineStats();
-    statsEl.textContent =
-        `voices: ${st.activeVoices} active / ${st.virtualEmitters} virtual / ${st.clusteredVoices} cluster\n` +
-        `emitters: ${st.totalEmitters}  cpu: ${(st.estimatedCpuLoad * 100).toFixed(2)}%\n` +
-        `scheduled: ${tl.totalScheduled}  late: ${tl.pipelineLateEvents}`;
+    const av = lab.avalanche ? lab.avalanche.stats() : { stream: null, occ: null };
+    const lim = lab.ctx ? lab.ctx.getLimiterStats() : null;
 
-    requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
+    $('t-voices').textContent = `${st.activeVoices} / 32`;
+    $('t-virtual').textContent = String(st.virtualEmitters);
+    $('t-clusters').textContent = String(st.clusteredVoices);
+    $('t-cpu').textContent = `${(st.estimatedCpuLoad * 100).toFixed(1)}%`;
+
+    $('t-env').textContent = ac.environment;
+    $('t-reverb').textContent = ac.reverbSend.toFixed(2);
+    $('t-occ').textContent = ac.meanOcclusion.toFixed(2);
+    $('t-diff').textContent = `${ac.diffractedEmitters} (${ac.meanDiffractionDeltaM.toFixed(2)}m)`;
+    $('t-taps').textContent = String(ac.activeReflectionTaps);
+    $('t-rays').textContent = String(ac.raysCastLastFrame);
+
+    $('t-gpu').textContent = av.stream ? String(av.stream.harvestedBatches) : 'cpu';
+    $('t-vox').textContent = av.occ ? String(av.occ.occupiedCells) : '0';
+    $('t-late').textContent = String(tl.pipelineLateEvents);
+    $('t-lim').textContent = lim ? `${lim.peakReductionDb.toFixed(1)} dB` : '0.0 dB';
+});
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === '1') dropMaterial('steel');
+    else if (e.key === '2') dropMaterial('sheet_metal');
+    else if (e.key === '3') dropMaterial('glass');
+    else if (e.key === '4') dropMaterial('concrete');
+    else if (e.key === '5') dropMaterial('wood');
+    else if (e.key === '6') dropMaterial('stone');
+    else if (e.key === 'w' || e.key === 'W') smashWall();
+    else if (e.key === 'a' || e.key === 'A') triggerAvalanche();
+    else if (e.key === 'g' || e.key === 'G') ringBeacon(1.1);
+    else if (e.key === 'r' || e.key === 'R') resetArena();
+});
