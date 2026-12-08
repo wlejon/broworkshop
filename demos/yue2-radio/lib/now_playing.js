@@ -158,6 +158,16 @@ export function createNowPlaying(deps) {
                 ? (snap.airSave.state === 'saved' ? 'saved ✓' : snap.airSave.state === 'waiting' ? 'saving…' : 'save failed')
                 : '';
             setText(el.note, [isPreview ? 'preview' : '', saveLabel].filter(Boolean).join(' · '));
+            if (snap.skipWait) {
+                const w = snap.skipWait, n = w.next;
+                const nTot = n ? (n.preview ? n.previewFrames : Math.max(n.estimateFrames, 1)) : 0;
+                // Tokens come first, so they show progress before any audio decodes.
+                const pct = n && nTot ? Math.min(99, Math.round((Math.max(n.semanticFrames, n.decodedFrames) / nTot) * 100)) : 0;
+                setText(el.state, 'SKIPPING');
+                setClass(el.state, 'state-chip wait');
+                setText(el.sub, 'Next: ' + ((w.concept && w.concept.title) || 'building…') +
+                    ' · still generating' + (n ? ' ' + pct + '%' : '') + ' · plays the moment it is ready');
+            }
         } else {
             setText(el.state, 'TUNING');
             setClass(el.state, 'state-chip paused');
@@ -173,6 +183,8 @@ export function createNowPlaying(deps) {
         el.skip.hidden = false;
         el.prev.disabled = !snap.running || !snap.played.length;
         el.skip.disabled = !snap.running || snap.stopping;
+        el.skip.classList.toggle('waiting', !!snap.skipWait);
+        el.skip.title = snap.skipWait ? 'Waiting for the next track to finish building' : 'Next track (N)';
 
         el['clip-30'].hidden = true;
         el.keep.hidden = !isPreview;

@@ -66,6 +66,7 @@ export function createSongRadio(deps) {
         concepts.clear(); plans.clear(); known.clear(); kept.clear(); saves.clear();
         takenStems.clear(); playedList.length = 0;
         nextEnqueueIdx = 0; onAir = -1; playhead = 0; emitted = 0; lastNorm = 0; breakWarnings = 0;
+        skipWait = null;
 
         deps.player.reset(PROGRAM_RING_SECONDS);
         const station = deps.station();
@@ -219,9 +220,30 @@ export function createSongRadio(deps) {
         notify();
     }
 
+    // A skip to a song that is not built yet waits for it: the playing song
+    // carries on until the next one has audio. skipWait says so until it lands.
+    let skipWait = null;             // { from: onAir index, at: ms }
+
+    function nextRow() {
+        const s = st ? st.stats : null;
+        if (!s) return null;
+        return s.songs.find((r) => r.index > onAir && (r.start < 0 || r.start > playhead)) || null;
+    }
+
+    function skipWaitInfo() {
+        if (!skipWait) return null;
+        const next = nextRow();
+        return { sec: (performance.now() - skipWait.at) / 1000, next, concept: next ? concepts.get(next.index) || null : null };
+    }
+
     function skip() {
         if (!st) return;
+        const next = nextRow();
         st.skip();
+        if (!next || !next.ready) {
+            skipWait = { from: onAir, at: performance.now() };
+            deps.status.warn('Next track is still building · it plays as soon as it is ready');
+        }
         notify();
     }
 
@@ -345,6 +367,7 @@ export function createSongRadio(deps) {
         let air = -1;
         for (const r of s.songs) if (r.start >= 0 && r.start <= playhead && (r.end < 0 || playhead < r.end)) air = r.index;
         onAir = air;
+        if (skipWait && onAir !== skipWait.from) skipWait = null;
         const airRow = known.get(onAir);
         const readyAhead = s.songs.filter((r) => r.index > onAir && r.ready && (r.start < 0 || r.start > playhead)).length;
         if (pendingCutFromIdx >= 0) {
@@ -400,6 +423,7 @@ export function createSongRadio(deps) {
             breakWarnings,
             hostBytes: s ? s.hostBytes : 0,
             retuning: pendingCutFromIdx >= 0,
+            skipWait: skipWaitInfo(),
             retuneElapsed: pendingCutFromIdx >= 0 ? (performance.now() - retuneStartedAt) / 1000 : 0,
             settings: { keepUnSkipped, aheadSongs, previewSeconds, previewOdeSteps, fullOdeSteps, crossfadeSeconds, autoFull },
         };
