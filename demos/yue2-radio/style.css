@@ -284,7 +284,8 @@ details:not([open]) > *:not(summary) { display: none !important; }
 .pp-typed:hover { border-color: var(--mint); }
 .pp-typed b { color: var(--mint-hi); }
 .pp-typed-mark { color: var(--mint); }
-.pp-typed-hint { margin-left: auto; font-size: 11px; color: var(--ink-dim); }
+.pp-typed-text { flex: 1; min-width: 0; }
+.pp-typed-hint { flex: none; white-space: nowrap; font-size: 11px; color: var(--ink-dim); }
 .pp-empty { color: var(--ink-dim); font-size: 12px; padding: 8px 2px; }
 
 .atlas-hud {

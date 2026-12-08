@@ -553,8 +553,8 @@ export function createCornerPad(o) {
             const typed = { map: 'typed', name: raw.slice(0, 48) };
             list.insertBefore(h('button.pp-typed', { onclick: () => pickCorner(typed) },
                 h('span.pp-typed-mark', null, '◆'),
-                h('span', null, 'Use “', h('b', null, typed.name), '” as typed'),
-                h('span.pp-typed-hint', null, o.modelReady && o.modelReady() ? 'any words' : 'plays once YuE2 is loaded')), list.firstChild);
+                h('span.pp-typed-text', null, 'Play “', h('b', null, typed.name), '”'),
+                h('span.pp-typed-hint', null, o.modelReady && o.modelReady() ? 'your words' : 'once YuE2 loads')), list.firstChild);
             if (!first) first = typed;
         }
         if (!first) list.appendChild(h('div.pp-empty', null, 'Type a genre, an instrument, or any words'));
