@@ -8,6 +8,7 @@ import { $, h, clear } from "/lib/kit/dom.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { pickFolderAsync } from "/lib/kit/ml.js";
 import { findWeights } from "/lib/kit/weights.js";
+import { prefStore } from "/lib/kit/prefs.js";
 import { programPlayer, stemPlayer } from "./lib/player.js";
 import { radioVisual } from "./lib/visual.js";
 import { createNowPlaying } from "./lib/now_playing.js";
@@ -70,12 +71,22 @@ const progPlayer = programPlayer();
 const libPlayer = stemPlayer();
 const replayPlayer = stemPlayer();
 
-const modelFound = findWeights(['YuE2-3B'], 'qwen.tiktoken');
-const vaeFound = findWeights(['brosoundml/weights/yue2-vae', 'yue2-vae'], 'model.safetensors');
-const sepFound = findWeights(['brosoundml/weights/htdemucs_ft', 'htdemucs_ft'], 'config.json');
+// Model folders: the ones last loaded or picked, else the ones found on disk.
+const modelPrefs = prefStore('yue2-radio.models', { model: '', vae: '', sep: '', arWeights: 'int8', showPanel: true });
+const dirOk = (d) => { try { return !!d && require('node:fs').existsSync(d); } catch { return false; } };
+const modelFound = dirOk(modelPrefs.data.model) ? modelPrefs.data.model : findWeights(['YuE2-3B'], 'qwen.tiktoken');
+const vaeFound = dirOk(modelPrefs.data.vae) ? modelPrefs.data.vae : findWeights(['brosoundml/weights/yue2-vae', 'yue2-vae'], 'model.safetensors');
+const sepFound = dirOk(modelPrefs.data.sep) ? modelPrefs.data.sep : findWeights(['brosoundml/weights/htdemucs_ft', 'htdemucs_ft'], 'config.json');
 if (modelFound) $('#model-dir').value = modelFound;
 if (vaeFound) $('#vae-dir').value = vaeFound;
 if (sepFound) $('#sep-dir').value = sepFound;
+$('#ar-weights').value = modelPrefs.data.arWeights || 'int8';
+
+function setModelsPanel(show) {
+    $('#engine-popover').hidden = !show;
+    $('#btn-engine-toggle').classList.toggle('open', show);
+}
+setModelsPanel(modelPrefs.data.showPanel !== false);
 
 function setEnginePill(label, cls) {
     $('#engine-label').textContent = label;
@@ -89,8 +100,8 @@ function loadCoreModels(modelDir, vaeDir) {
         return;
     }
     if (!modelDir || !vaeDir) {
-        status.warn('Set YuE2-3B and VAE model folders in Engine settings');
-        $('#engine-popover').hidden = false;
+        status.warn('Set the YuE2-3B and VAE model folders');
+        setModelsPanel(true);
         return;
     }
     if (songRadio.running || endlessRadio.running) {
@@ -109,6 +120,7 @@ function loadCoreModels(modelDir, vaeDir) {
         if (--pending) return;
         $('#btn-load-core').disabled = false;
         if (yue && vae) {
+            modelPrefs.set({ model: modelDir, vae: vaeDir, arWeights: $('#ar-weights').value });
             const sec = ((performance.now() - t0) / 1000).toFixed(1);
             try {
                 const ta = performance.now();
@@ -155,6 +167,7 @@ function loadSeparator(dir) {
     bro.music.loadSeparator(dir, {
         onReady: (s) => {
             sep = s;
+            modelPrefs.set({ sep: dir });
             $('#btn-sep-load').disabled = false;
             $('#sep-badge').textContent = s.device;
             $('#sep-badge').className = 'chip ok';
@@ -396,18 +409,23 @@ $('#btn-help-toggle').addEventListener('click', () => {
     surface.redrawMap();
 });
 $('#btn-engine-toggle').addEventListener('click', () => {
-    const pop = $('#engine-popover');
-    pop.hidden = !pop.hidden;
-    $('#btn-engine-toggle').classList.toggle('open', !pop.hidden);
+    const show = $('#engine-popover').hidden;
+    setModelsPanel(show);
+    modelPrefs.set({ showPanel: show });
     surface.redrawMap();
 });
+// Picking the second folder of a pair that is now complete loads them.
+const loadIfSet = () => {
+    const m = $('#model-dir').value.trim(), v = $('#vae-dir').value.trim();
+    if (dirOk(m) && dirOk(v) && !(yue && vae)) loadCoreModels(m, v);
+};
 $('#btn-model-pick').addEventListener('click', async () => {
     const d = await pickFolderAsync($('#model-dir').value || undefined);
-    if (d) $('#model-dir').value = d;
+    if (d) { $('#model-dir').value = d; modelPrefs.set({ model: d }); loadIfSet(); }
 });
 $('#btn-vae-pick').addEventListener('click', async () => {
     const d = await pickFolderAsync($('#vae-dir').value || undefined);
-    if (d) $('#vae-dir').value = d;
+    if (d) { $('#vae-dir').value = d; modelPrefs.set({ vae: d }); loadIfSet(); }
 });
 $('#btn-load-core').addEventListener('click', () => loadCoreModels($('#model-dir').value.trim(), $('#vae-dir').value.trim()));
 $('#btn-sep-pick').addEventListener('click', async () => {
