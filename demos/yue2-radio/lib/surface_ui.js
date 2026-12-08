@@ -145,8 +145,9 @@ export function buildControlSurface(deps) {
 
         const renderGroup = (title, list, atlasObj, onMutate, onClear) => {
             if (!list.length) return;
+            const activeList = list.filter((s) => !s.muted);
             let tot = 0;
-            for (const s of list) tot += Math.max(0.01, s.weight == null ? 1 : s.weight);
+            for (const s of activeList) tot += Math.max(0.01, s.weight == null ? 1 : s.weight);
             host.appendChild(h('div.spot-group-lbl', null,
                 h('span', null, title),
                 list.length > 1 || title === 'Instruments'
@@ -154,24 +155,28 @@ export function buildControlSurface(deps) {
                     : null));
             list.forEach((s, idx) => {
                 const w = s.weight == null ? 1 : s.weight;
-                const pct = Math.round((w / (tot || 1)) * 100);
+                const pct = s.muted ? 0 : (tot > 0 ? Math.round((w / tot) * 100) : 0);
                 const lbl = atlasObj ? spotLabel(atlasObj, s, plane) : ('Spot #' + (idx + 1));
                 const col = s.color || SPOT_PALETTE[idx % SPOT_PALETTE.length];
-                const pctEl = h('span.mono.anchor-pct', { 'data-sid': s.id }, pct + '%');
+                const pctEl = h('span.mono.anchor-pct', { 'data-sid': s.id }, s.muted ? 'MUTE' : (pct + '%'));
                 const slider = h('input', {
-                    type: 'range', min: 0.1, max: 2.0, step: 0.05, value: w,
+                    type: 'range', min: 0.1, max: 2.0, step: 0.05, value: w, disabled: !!s.muted,
                     oninput: (e) => {
                         s.weight = parseFloat(e.target.value);
                         updateSpotShares(list);
                         onMutate(false);
                     },
                 });
-                host.appendChild(h('div.anchor-row', null,
+                host.appendChild(h('div.anchor-row', { style: s.muted ? 'opacity:0.55' : '' },
                     h('div.anchor-head', null,
                         h('span.spot-num', { style: 'background:' + col }, String(idx + 1)),
                         h('span.anchor-name', { title: lbl }, lbl),
                         s.snapped ? h('span.seam-tag', null, 'exact') : h('span.seam-tag', null, 'blend'),
                         h('div.spacer'),
+                        h('button.btn.xs.ghost' + (s.muted ? '.muted-on' : ''), {
+                            title: s.muted ? 'Unmute spot' : 'Mute spot (A/B test without removing)',
+                            onclick: () => { s.muted = !s.muted; onMutate(true); },
+                        }, 'M'),
                         h('button.btn.xs.danger-ghost', {
                             title: 'Remove spot',
                             onclick: () => {
@@ -212,6 +217,11 @@ export function buildControlSurface(deps) {
             scheduleLive(true);
         });
 
+        if (!(st.instSpots && st.instSpots.length) && (st.genreSpots && st.genreSpots.length)) {
+            host.appendChild(h('div.spot-group-lbl', null,
+                h('span', null, 'Instruments (Optional)'),
+                h('button.btn.xs.mint', { onclick: () => setMapView('both') }, '+ Layer Instruments')));
+        }
         if (!(st.genreSpots && st.genreSpots.length) && !(st.instSpots && st.instSpots.length)) {
             host.appendChild(h('div.empty-hint', null, 'Click anywhere on the Genres or Instruments map to place spots.'));
         }
@@ -219,10 +229,10 @@ export function buildControlSurface(deps) {
 
     function updateSpotShares(list) {
         let tot = 0;
-        for (const s of list) tot += Math.max(0.01, s.weight == null ? 1 : s.weight);
+        for (const s of list) if (!s.muted) tot += Math.max(0.01, s.weight == null ? 1 : s.weight);
         for (const s of list) {
             const el = document.querySelector(`.anchor-pct[data-sid="${s.id}"]`);
-            if (el) el.textContent = Math.round(((s.weight == null ? 1 : s.weight) / (tot || 1)) * 100) + '%';
+            if (el) el.textContent = s.muted ? 'MUTE' : (tot > 0 ? Math.round(((s.weight == null ? 1 : s.weight) / tot) * 100) + '%' : '0%');
         }
     }
 
@@ -309,13 +319,14 @@ export function buildControlSurface(deps) {
     function syncMapsFromState() {
         const st = deps.state();
         const plane = activePlaneAxes();
+        const isRaw = st.mapPlane === 'raw';
         if (genreMap) {
-            genreMap.setPlane(plane);
+            genreMap.setPlane(plane, isRaw);
             genreMap.setSpots(st.genreSpots || []);
             genreMap.setAnchors(st.anchors || []);
         }
         if (instMap) {
-            instMap.setPlane(plane);
+            instMap.setPlane(plane, isRaw);
             instMap.setSpots(st.instSpots || []);
         }
         for (const idx of [2, 3, 4, 5, 6, 7]) {

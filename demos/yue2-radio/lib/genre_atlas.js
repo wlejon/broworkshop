@@ -437,7 +437,7 @@ export function spotLabel(atlas, spot, planeAxes = [0, 1]) {
 }
 
 export function spotsCentroid(spots) {
-    const active = (spots || []).filter((s) => s && (s.weight == null || s.weight > 0.005));
+    const active = (spots || []).filter((s) => s && !s.muted && (s.weight == null || s.weight > 0.005));
     const out = new Float64Array(NUM_PCS);
     if (!active.length) return out;
     let tot = 0;
@@ -527,7 +527,7 @@ export function compileSpotEmbed(atlas, spot, rng, opts) {
  *     blends remaining fractional weight smoothly across all slots.
  */
 function compileMultiSpotSlots(atlas, spots, slotCount, rng, opts) {
-    const active = (spots || []).filter((s) => s && (s.weight == null ? 1 : s.weight) > 0.005);
+    const active = (spots || []).filter((s) => s && !s.muted && (s.weight == null ? 1 : s.weight) > 0.005);
     if (!active.length || slotCount <= 0) return null;
     const rms = atlas.targetRms || 0.85;
 
@@ -613,8 +613,8 @@ export function buildDualAtlasTagEmbeds(genreAtlas, instAtlas, state, rng, opts)
     const gSpots = (state.genreSpots && state.genreSpots.length)
         ? state.genreSpots
         : (state.coords ? [{ id: 'g0', coords: state.coords, snapped: state.snappedGenre || null, weight: 1 }] : []);
-    const iSpots = (state.instSpots || []).filter((s) => s && (s.weight == null ? 1 : s.weight) > 0.005);
-    const activeG = gSpots.filter((s) => s && (s.weight == null ? 1 : s.weight) > 0.005);
+    const iSpots = (state.instSpots || []).filter((s) => s && !s.muted && (s.weight == null ? 1 : s.weight) > 0.005);
+    const activeG = gSpots.filter((s) => s && !s.muted && (s.weight == null ? 1 : s.weight) > 0.005);
 
     const hasG = activeG.length > 0 && genreAtlas;
     const hasI = iSpots.length > 0 && instAtlas;

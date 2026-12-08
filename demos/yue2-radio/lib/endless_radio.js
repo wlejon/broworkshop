@@ -26,9 +26,12 @@ export function createEndlessRadio(deps) {
     let playhead = 0, emitted = 0;
     let currentStyle = '', currentTag = '', currentScore = null, currentVocalise = null;
     let onAirCoords = null;          // coordinates currently heard in speakers
+    let onAirInstCoords = null;      // instrument coordinates currently heard
     let targetCoords = null;         // coordinates we are morphing toward
     let pendingCoords = null;        // coords queued at plannedEta.sample
-    let plannedEta = null;           // { tag, sample, seconds, totalSec }
+    let pendingInstCoords = null;
+    let plannedEta = null;           // { tag, sample, seconds, totalSec, plannedAtMs, initialRemSec }
+    let steeringPending = null;      // { tag, startedAtMs } — instant feedback before worker emits 'planned'
     let branches = [];
     let journey = [];
     let lastSave = null;
@@ -55,10 +58,11 @@ export function createEndlessRadio(deps) {
                 knobs: Object.assign({}, state.knobs, o.knobs || {}),
                 tag: o.tag || style.slice(0, 36) || 'Live Flow',
                 coords: (state.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(),
+                instCoords: null,
             };
         }
         const built = o.tagEmbeds
-            ? { tagEmbeds: o.tagEmbeds, coords: o.coords || state.coords, label: o.tag || 'Live Flow' }
+            ? { tagEmbeds: o.tagEmbeds, coords: o.coords || state.coords, instCoords: o.instCoords || null, label: o.tag || 'Live Flow' }
             : deps.director.compileEmbeds(state, Math.random, { noDrift: true });
         return {
             style: '',
@@ -68,6 +72,7 @@ export function createEndlessRadio(deps) {
             knobs: Object.assign({}, state.knobs, o.knobs || {}),
             tag: o.tag || built.label || 'Live Flow',
             coords: built.coords ? built.coords.slice() : (state.coords || []).slice(),
+            instCoords: built.instCoords ? built.instCoords.slice() : null,
         };
     }
 
@@ -84,9 +89,12 @@ export function createEndlessRadio(deps) {
         currentScore = target.score || null;
         currentVocalise = target.vocalise || null;
         onAirCoords = target.coords.slice();
+        onAirInstCoords = target.instCoords ? target.instCoords.slice() : null;
         targetCoords = target.coords.slice();
         pendingCoords = null;
+        pendingInstCoords = null;
         plannedEta = null;
+        steeringPending = { tag: target.tag, startedAtMs: performance.now() };
         branches = [];
         lastSave = null;
         lastChunkTokens = null;
@@ -148,7 +156,7 @@ export function createEndlessRadio(deps) {
 
     function onDone(info) {
         st = null; stopping = false; branches = []; plannedEta = null;
-        onAirCoords = null; pendingCoords = null;
+        onAirCoords = null; onAirInstCoords = null; pendingCoords = null; pendingInstCoords = null; steeringPending = null;
         deps.player.stop();
         if (info && info.error) { deps.status.error('Flow: ' + info.error); deps.log.add('Flow: ' + info.error, 'err'); }
         else { deps.status.ok('Live Flow stopped'); deps.log.add('Live Flow stopped'); }
@@ -161,11 +169,14 @@ export function createEndlessRadio(deps) {
             case 'planned': {
                 const nowSec = playhead / PROGRAM_RATE;
                 const rem = Math.max(0.5, e.seconds - nowSec);
+                steeringPending = null;
                 plannedEta = {
                     tag: e.tag || currentTag || 'target',
                     sample: e.sample,
                     seconds: e.seconds,
                     totalSec: Math.max(rem, 1.0),
+                    plannedAtMs: performance.now(),
+                    initialRemSec: rem,
                 };
                 deps.log.add('Morph "' + plannedEta.tag + '" lands in ~' + Math.ceil(rem) + 's');
                 break;
@@ -222,6 +233,11 @@ export function createEndlessRadio(deps) {
             pendingCoords = t.coords.slice();
             delete t.coords;
         }
+        if (t.instCoords !== undefined) {
+            pendingInstCoords = t.instCoords ? t.instCoords.slice() : null;
+            delete t.instCoords;
+        }
+        steeringPending = { tag: currentTag || 'morph', startedAtMs: performance.now() };
         if (!t.knobs) t.knobs = Object.assign({}, station.knobs);
         st.setTarget(t);
         notify();
@@ -324,18 +340,37 @@ export function createEndlessRadio(deps) {
         playhead = s.playhead;
         emitted = s.emitted;
         branches = s.branches || [];
+        if (playhead > 0 && steeringPending && !plannedEta && (performance.now() - steeringPending.startedAtMs) > 9000) {
+            steeringPending = null;
+        }
+        if (playhead > 0 && steeringPending && !pendingCoords) {
+            // Startup buffering finished once audio begins playing
+            steeringPending = null;
+        }
         if (plannedEta && playhead >= plannedEta.sample) {
             if (pendingCoords) {
                 onAirCoords = pendingCoords.slice();
                 pendingCoords = null;
             }
+            if (pendingInstCoords !== undefined) {
+                onAirInstCoords = pendingInstCoords ? pendingInstCoords.slice() : null;
+                pendingInstCoords = null;
+            }
             plannedEta = null;
+            steeringPending = null;
         }
     }
 
     function snapshot() {
         const s = st ? st.stats : null;
-        const etaRemaining = plannedEta ? Math.max(0, (plannedEta.sample - playhead) / PROGRAM_RATE) : 0;
+        let etaRemaining = 0;
+        if (plannedEta) {
+            const sampleRem = Math.max(0, (plannedEta.sample - playhead) / PROGRAM_RATE);
+            const wallElapsed = (performance.now() - (plannedEta.plannedAtMs || performance.now())) / 1000;
+            const wallRem = Math.max(0.1, (plannedEta.initialRemSec || sampleRem) - wallElapsed);
+            // Smooth 60fps countdown synced with actual audio playhead (never freezes while buffering!)
+            etaRemaining = playhead > 0 ? Math.min(sampleRem, Math.max(sampleRem - 0.8, wallRem)) : wallRem;
+        }
         return {
             running: !!st,
             stopping,
@@ -345,11 +380,13 @@ export function createEndlessRadio(deps) {
             currentStyle,
             currentTag,
             onAirCoords,
+            onAirInstCoords,
             targetCoords,
             hasTokens: !!(lastChunkTokens && lastChunkTokens.length >= 12),
             scoreLocked: !!currentScore,
             vocaliseOn: !!currentVocalise,
             plannedEta,
+            steeringPending,
             etaRemaining,
             etaTotal: plannedEta ? plannedEta.totalSec : 0,
             branches,

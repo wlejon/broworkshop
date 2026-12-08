@@ -31,7 +31,8 @@ export function createAtlasMap(canvas, opts) {
 
     let atlas = null;
     let planeAxes = [0, 1];
-    let spots = [];               // [{ id, coords: number[8], snapped: string|null, weight: number, color: string }]
+    let rawMode = false;          // true in "Free Space" (raw unsupervised embed_tokens manifold, no landmark overlay)
+    let spots = [];               // [{ id, coords: number[8], snapped: string|null, weight: number, color: string, muted?: boolean }]
     let selectedSpotId = null;
     let addSpotMode = false;
     let onAirCoords = null;
@@ -92,7 +93,7 @@ export function createAtlasMap(canvas, opts) {
 
     function rebuildBackground() {
         if (!atlas || !W || !H) return;
-        const key = `${W}x${H}:${planeAxes[0]},${planeAxes[1]}:${atlas.liveModel ? 1 : 0}:${atlas.kind}`;
+        const key = `${W}x${H}:${planeAxes[0]},${planeAxes[1]}:${atlas.liveModel ? 1 : 0}:${atlas.kind}:${rawMode ? 1 : 0}`;
         if (key === bgKey && bgCanvas) return;
         bgKey = key;
 
@@ -104,15 +105,31 @@ export function createAtlasMap(canvas, opts) {
         bg.fillStyle = '#090b10';
         bg.fillRect(0, 0, W, H);
 
-        const radius = Math.min(W, H) * 0.25;
-        for (const p of atlas.points) {
-            const [px, py] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
-            const grad = bg.createRadialGradient(px, py, 2 * dpr, px, py, radius);
-            grad.addColorStop(0, `rgba(${p.rgb}, 0.09)`);
-            grad.addColorStop(0.5, `rgba(${p.rgb}, 0.025)`);
-            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            bg.fillStyle = grad;
-            bg.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+        if (rawMode) {
+            // Crisp open coordinate grid for raw model.embed_tokens exploration
+            const padX = PAD_X * dpr, padY = PAD_Y * dpr;
+            const iw = W - padX * 2, ih = H - padY * 2;
+            bg.strokeStyle = 'rgba(230, 162, 60, 0.075)';
+            bg.lineWidth = Math.max(1, dpr);
+            bg.beginPath();
+            for (let i = 0; i <= 8; i++) {
+                const gx = padX + (iw * i) / 8;
+                const gy = padY + (ih * i) / 8;
+                bg.moveTo(gx, padY); bg.lineTo(gx, H - padY);
+                bg.moveTo(padX, gy); bg.lineTo(W - padX, gy);
+            }
+            bg.stroke();
+        } else {
+            const radius = Math.min(W, H) * 0.25;
+            for (const p of atlas.points) {
+                const [px, py] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
+                const grad = bg.createRadialGradient(px, py, 2 * dpr, px, py, radius);
+                grad.addColorStop(0, `rgba(${p.rgb}, 0.09)`);
+                grad.addColorStop(0.5, `rgba(${p.rgb}, 0.025)`);
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                bg.fillStyle = grad;
+                bg.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+            }
         }
 
         const [ox, oy] = toPx(0, 0);
@@ -132,7 +149,7 @@ export function createAtlasMap(canvas, opts) {
     }
 
     function nearestLandmark(px, py) {
-        if (!atlas) return -1;
+        if (!atlas || rawMode) return -1;
         const lim = (SNAP_PX * dpr) * (SNAP_PX * dpr);
         let best = -1, bd = lim;
         for (let i = 0; i < atlas.points.length; i++) {
@@ -192,40 +209,48 @@ export function createAtlasMap(canvas, opts) {
 
         const ax0 = planeAxes[0], ax1 = planeAxes[1];
         const q = filterText.trim().toLowerCase();
-        const activeSpots = spots.filter((s) => s && (s.weight == null || s.weight > 0.005));
+        const activeSpots = spots.filter((s) => s && !s.muted && (s.weight == null || s.weight > 0.005));
         let totalW = 0;
         for (const s of activeSpots) totalW += (s.weight == null ? 1 : s.weight);
 
-        // 1. Subtle corner telemetry
+        // 1. Clear top-left projection mode label + corner axis telemetry
         g.font = `600 ${Math.round(9.5 * dpr)}px Consolas, monospace`;
-        g.fillStyle = 'rgba(130, 142, 168, 0.58)';
+        g.fillStyle = 'rgba(148, 160, 186, 0.68)';
         const v0 = Math.round((atlas.varExplained[ax0] || 0) * 100);
         const v1 = Math.round((atlas.varExplained[ax1] || 0) * 100);
-        g.textAlign = 'right'; g.textBaseline = 'bottom';
-        g.fillText(`PC${ax0 + 1} (${v0}%) →`, W - 10 * dpr, H - 6 * dpr);
+        const modeTitle = rawMode
+            ? 'FREE SPACE · Raw model.embed_tokens (PC1 × PC2)'
+            : (ax0 === 0 ? `MAIN MAP · PC1 × PC2` : `DEEP AXES · PC3 × PC4 (orthogonal texture/groove)`);
         g.textAlign = 'left'; g.textBaseline = 'top';
-        g.fillText(`↑ PC${ax1 + 1} (${v1}%)`, 10 * dpr, 7 * dpr);
-        if (!atlas.liveModel) {
-            g.textAlign = 'right';
+        g.fillText(modeTitle, 10 * dpr, 7 * dpr);
+        g.fillStyle = 'rgba(130, 142, 168, 0.55)';
+        g.textAlign = 'right'; g.textBaseline = 'bottom';
+        g.fillText(rawMode ? 'PC1 + →' : `PC${ax0 + 1} (${v0}%) →`, W - 10 * dpr, H - 6 * dpr);
+        g.textAlign = 'left'; g.textBaseline = 'bottom';
+        g.fillText(rawMode ? '↑ PC2 +' : `↑ PC${ax1 + 1} (${v1}%)`, 10 * dpr, H - 6 * dpr);
+        if (!atlas.liveModel && !rawMode) {
+            g.textAlign = 'right'; g.textBaseline = 'top';
             g.fillStyle = 'rgba(230, 162, 60, 0.55)';
             g.fillText('preview layout · exact YuE2 geometry loads on model ready', W - 10 * dpr, 7 * dpr);
         }
 
-        // 2. Compute snapped & neighbor sets for all spots
-        const snappedNames = new Set(activeSpots.map((s) => s.snapped).filter(Boolean));
+        // 2. Compute snapped & neighbor sets for all spots (skipped in Free Space mode)
+        const snappedNames = new Set(rawMode ? [] : activeSpots.map((s) => s.snapped).filter(Boolean));
         const nearIndices = new Set();
-        for (const s of activeSpots) {
-            const [sx, sy] = toPx(s.coords[ax0] || 0, s.coords[ax1] || 0);
-            const nb = atlasNeighborhood(atlas, s.coords, planeAxes, 3);
-            for (const item of nb) {
-                nearIndices.add(item.index);
-                if (item.share < 0.10) continue;
-                const [gx, gy] = toPx(item.point.coords[ax0], item.point.coords[ax1]);
-                g.strokeStyle = `rgba(${item.point.rgb}, ${(0.10 + item.share * 0.30).toFixed(2)})`;
-                g.lineWidth = (0.9 + item.share * 1.1) * dpr;
-                g.beginPath();
-                g.moveTo(sx, sy); g.lineTo(gx, gy);
-                g.stroke();
+        if (!rawMode) {
+            for (const s of activeSpots) {
+                const [sx, sy] = toPx(s.coords[ax0] || 0, s.coords[ax1] || 0);
+                const nb = atlasNeighborhood(atlas, s.coords, planeAxes, 3);
+                for (const item of nb) {
+                    nearIndices.add(item.index);
+                    if (item.share < 0.10) continue;
+                    const [gx, gy] = toPx(item.point.coords[ax0], item.point.coords[ax1]);
+                    g.strokeStyle = `rgba(${item.point.rgb}, ${(0.10 + item.share * 0.30).toFixed(2)})`;
+                    g.lineWidth = (0.9 + item.share * 1.1) * dpr;
+                    g.beginPath();
+                    g.moveTo(sx, sy); g.lineTo(gx, gy);
+                    g.stroke();
+                }
             }
         }
 
@@ -274,7 +299,8 @@ export function createAtlasMap(canvas, opts) {
             }
         }
 
-        // 4. Landmark dots & collision-free labels
+        // 4. Landmark dots & collision-free labels (hidden in Free Space raw mode!)
+        if (!rawMode) {
         const fontSize = Math.round(10.2 * dpr);
         g.font = `500 ${fontSize}px "Segoe UI", -apple-system, sans-serif`;
         g.textAlign = 'left';
@@ -361,6 +387,7 @@ export function createAtlasMap(canvas, opts) {
             g.fillText(p.name, lx, ly);
             g.globalAlpha = 1;
         }
+        } // end !rawMode
 
         // 5. Pinned Audio/Text Anchor Beacons (◆)
         for (const a of anchors) {
@@ -460,23 +487,27 @@ export function createAtlasMap(canvas, opts) {
             g.fillText(etaText, ex + ew / 2, ey);
         }
 
-        // 8. All active Draggable Spots (numbered, weight-scaled, glowing!)
-        activeSpots.forEach((s, idx) => {
+        // 8. All Spots (active + muted shown dimmed with dashed ring)
+        spots.forEach((s, idx) => {
             const [sx, sy] = toPx(s.coords[ax0] || 0, s.coords[ax1] || 0);
-            const share = totalW > 0 ? (s.weight == null ? 1 : s.weight) / totalW : 1;
+            const isMuted = !!s.muted;
+            const share = (!isMuted && totalW > 0) ? (s.weight == null ? 1 : s.weight) / totalW : 0;
             const isSel = s.id === selectedSpotId;
             const isDrag = s.id === dragSpotId;
             const isHov = s.id === hoverSpotId;
             const col = s.color || SPOT_PALETTE[idx % SPOT_PALETTE.length];
-            const pr = (7.2 + (activeSpots.length > 1 ? share * 3.8 : 0.8) + (isDrag ? 1.5 : isHov ? 0.8 : 0)) * dpr;
+            const pr = (7.2 + (!isMuted && activeSpots.length > 1 ? share * 3.8 : 0.8) + (isDrag ? 1.5 : isHov ? 0.8 : 0)) * dpr;
+
+            g.save();
+            if (isMuted) g.globalAlpha = 0.38;
 
             // Halo
             g.fillStyle = col;
-            g.globalAlpha = isSel || isDrag ? 0.28 : 0.16;
+            g.globalAlpha = isMuted ? 0.08 : (isSel || isDrag ? 0.28 : 0.16);
             g.beginPath();
             g.arc(sx, sy, pr + 8 * dpr, 0, Math.PI * 2);
             g.fill();
-            g.globalAlpha = 1;
+            g.globalAlpha = isMuted ? 0.42 : 1;
 
             // Dark outline + filled puck
             g.strokeStyle = '#090b10';
@@ -485,28 +516,29 @@ export function createAtlasMap(canvas, opts) {
             g.arc(sx, sy, pr + 1.2 * dpr, 0, Math.PI * 2);
             g.stroke();
 
-            g.fillStyle = col;
+            g.fillStyle = isMuted ? '#3b4254' : col;
             g.beginPath();
             g.arc(sx, sy, pr, 0, Math.PI * 2);
             g.fill();
 
-            if (isSel) {
-                g.strokeStyle = '#ffffff';
-                g.lineWidth = 2 * dpr;
+            if (isSel || isMuted) {
+                g.strokeStyle = isMuted ? col : '#ffffff';
+                g.lineWidth = 1.8 * dpr;
+                if (isMuted) g.setLineDash([3 * dpr, 3 * dpr]);
                 g.beginPath();
                 g.arc(sx, sy, pr + 2.5 * dpr, 0, Math.PI * 2);
                 g.stroke();
             }
 
             // Crisp spot number inside puck
-            g.fillStyle = '#090b10';
+            g.fillStyle = isMuted ? '#eef1f7' : '#090b10';
             g.font = `800 ${Math.round(9.5 * dpr)}px "Segoe UI", sans-serif`;
             g.textAlign = 'center'; g.textBaseline = 'middle';
             g.fillText(String(idx + 1), sx, sy + 0.5 * dpr);
 
-            // Percentage chip below puck when 2+ spots are active
-            if (activeSpots.length >= 2) {
-                const pctTxt = Math.round(share * 100) + '%';
+            // Percentage chip below puck when 2+ spots are present
+            if (spots.length >= 2) {
+                const pctTxt = isMuted ? 'MUTE' : (Math.round(share * 100) + '%');
                 g.font = `700 ${Math.round(8.5 * dpr)}px Consolas, monospace`;
                 const pw = g.measureText(pctTxt).width + 8 * dpr;
                 const px = sx - pw / 2;
@@ -514,12 +546,14 @@ export function createAtlasMap(canvas, opts) {
                 g.fillStyle = 'rgba(11, 13, 19, 0.88)';
                 g.strokeStyle = col;
                 g.lineWidth = 1 * dpr;
+                g.setLineDash([]);
                 g.beginPath();
                 g.roundRect(px, py - 6.5 * dpr, pw, 13 * dpr, 6 * dpr);
                 g.fill(); g.stroke();
-                g.fillStyle = '#eef1f7';
+                g.fillStyle = isMuted ? '#9aa4ba' : '#eef1f7';
                 g.fillText(pctTxt, sx, py);
             }
+            g.restore();
         });
 
         // Empty-map subtle invitation (e.g. Instrument Map before first click)
@@ -543,10 +577,13 @@ export function createAtlasMap(canvas, opts) {
             const [hx, hy] = hoverPx;
             let label = '';
             if (hoverSpotId) {
-                label = 'Drag to move · Scroll weight · Alt+click remove';
+                label = 'Drag to move · Scroll weight · Double-click remove';
             } else if (hoverLandmarkIdx >= 0) {
                 const nm = atlas.points[hoverLandmarkIdx].name;
-                label = addSpotMode ? `+ Add "${nm}"` : `${nm} (click snap · Shift/Right+click add spot)`;
+                label = addSpotMode ? `+ Add "${nm}"` : `${nm} (click move · dbl-click / right-click add)`;
+            } else if (rawMode) {
+                const [c0, c1] = fromPx(hx, hy);
+                label = `Raw PC1 ${c0 >= 0 ? '+' : ''}${c0.toFixed(1)} · PC2 ${c1 >= 0 ? '+' : ''}${c1.toFixed(1)}`;
             } else {
                 const [c0, c1] = fromPx(hx, hy);
                 const hc = new Float64Array(8);
@@ -710,6 +747,23 @@ export function createAtlasMap(canvas, opts) {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    // Double-click ergonomics: on an existing spot -> remove it; anywhere else -> add a new spot!
+    canvas.addEventListener('dblclick', (e) => {
+        if (!atlas) return;
+        const [px, py] = eventPx(e);
+        const hitSpot = nearestSpot(px, py);
+        if (hitSpot) {
+            spots = spots.filter((s) => s.id !== hitSpot.id);
+            if (selectedSpotId === hitSpot.id) selectedSpotId = spots.length ? spots[spots.length - 1].id : null;
+            notifyChange(false);
+            notifyCommit();
+            return;
+        }
+        placeNewOrMove(px, py, true);
+        notifyChange(false);
+        notifyCommit();
+    });
+
     // Scroll wheel over a spot adjusts its relative weight!
     canvas.addEventListener('wheel', (e) => {
         if (!atlas) return;
@@ -725,7 +779,7 @@ export function createAtlasMap(canvas, opts) {
 
     return {
         setAtlas(nextAtlas) { atlas = nextAtlas; bgKey = ''; draw(); },
-        setPlane(axes) { planeAxes = axes.slice(0, 2); bgKey = ''; draw(); },
+        setPlane(axes, isRaw = false) { planeAxes = axes.slice(0, 2); rawMode = !!isRaw; bgKey = ''; draw(); },
         getPlane() { return planeAxes.slice(); },
         setSpots(list, activeId) {
             spots = (list || []).map((s, idx) => Object.assign({

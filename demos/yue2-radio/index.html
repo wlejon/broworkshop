@@ -15,8 +15,8 @@
     </div>
 
     <nav class="studio-nav" id="ws-nav">
-      <button data-ws="flow" class="active">Live Map</button>
-      <button data-ws="songs">Song Radio</button>
+      <button data-ws="flow" class="active"><span class="nav-live-dot" id="nav-dot-flow" hidden></span>Live Map</button>
+      <button data-ws="songs"><span class="nav-live-dot" id="nav-dot-songs" hidden></span>Song Radio</button>
       <button data-ws="library">Ableton Crate <span class="nav-count" id="lib-count">0</span></button>
     </nav>
 
@@ -30,12 +30,27 @@
         <button id="btn-mute" class="icon-btn" title="Mute / Unmute">VOL</button>
         <input id="master-vol" type="range" min="0" max="1" step="0.02" value="0.9">
       </div>
+      <button id="btn-help-toggle" class="icon-btn" title="Mouse &amp; keyboard shortcuts">?</button>
       <button id="btn-engine-toggle" class="engine-pill" title="Engine, models, folders &amp; stream settings">
         <span class="pill-dot" id="engine-dot"></span>
         <span id="engine-label">Engine</span>
       </button>
     </div>
   </header>
+
+  <!-- ═══════════════ QUICK CONTROLS CHEAT-SHEET (CLOSED BY DEFAULT) ═══════════════ -->
+  <div class="help-bar" id="help-bar" hidden>
+    <span><b>Click</b> move spot</span>
+    <span><b>Double-click / Right-click</b> add spot</span>
+    <span><b>Drag spot</b> morph live</span>
+    <span><b>Scroll on spot</b> weight %</span>
+    <span><b>Double-click spot</b> remove</span>
+    <span><b>Space</b> play/pause</span>
+    <span><b>P</b> pin sound</span>
+    <span><b>S</b> save clip</span>
+    <span class="spacer"></span>
+    <span class="muted-text"><b>Main</b> = PC1×PC2 · <b>Deep</b> = PC3×PC4 orthogonal axes · <b>Free</b> = raw embed_tokens space</span>
+  </div>
 
   <!-- ═══════════════ ENGINE & MODELS POPOVER (CLOSED BY DEFAULT) ═══════════════ -->
   <section class="engine-popover" id="engine-popover" hidden>
@@ -108,9 +123,9 @@
         <button id="btn-add-spot" class="btn xs add-spot-btn" title="When ON, every click adds a new spot on the map (Shift+click or Right-click always adds a spot)">+ Add Spot</button>
 
         <div class="plane-pills" id="plane-pills">
-          <button data-plane="atlas12" class="on" title="Primary musical PCA (PC1 × PC2)">1·2</button>
-          <button data-plane="atlas34" title="Secondary musical PCA (PC3 × PC4)">3·4</button>
-          <button data-plane="raw" title="Raw model.embed_tokens vocabulary PCs">Raw</button>
+          <button data-plane="atlas12" class="on" title="Primary musical map (PC1 × PC2 — widest musical spread)">Main</button>
+          <button data-plane="atlas34" title="Orthogonal axes (PC3 × PC4 — reveals deeper texture &amp; groove differences)">Deep</button>
+          <button data-plane="raw" title="Free Space — hides landmarks and explores YuE2's raw embed_tokens manifold directly">Free</button>
         </div>
 
         <input id="atlas-filter" class="atlas-search" type="text" placeholder="Find genre or instrument…">
@@ -160,7 +175,7 @@
           <span class="hud-label" id="atlas-mix-readout">Click any genre or drag anywhere to listen live</span>
         </div>
         <div class="hud-legend" id="atlas-legend"></div>
-        <span class="mono xs-label muted-text nowrap" id="atlas-hint">Shift/Right+click adds · Wheel weights</span>
+        <span class="mono xs-label muted-text nowrap" id="atlas-hint">Double-click adds/removes · Scroll weights</span>
       </div>
     </section>
 
@@ -181,6 +196,10 @@
           <div class="track-header">
             <h1 class="dock-title" id="fl-title">Live Genre Map</h1>
             <div class="track-sub" id="fl-style">Click any genre or drag the map to hear YuE2 morph live</div>
+          </div>
+
+          <div class="morph-bar" id="fl-morph-bar" hidden>
+            <div class="morph-fill" id="fl-morph-fill"></div>
           </div>
 
           <div class="vis-stage compact">

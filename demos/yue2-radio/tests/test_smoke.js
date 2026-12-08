@@ -156,10 +156,21 @@ test('multi-spot Genre + Instrument maps, Split View screenshots and eye audit',
     check(iRect.width >= 700 && iRect.height >= 500, `instrument map is large (${Math.round(iRect.width)}x${Math.round(iRect.height)})`);
     if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-instruments.png');
 
-    // Switch to Both Maps (Split View)!
+    // Switch to Both Maps (Split View) and open quick cheat-sheet bar!
     clickOn('#map-view-pills button[data-view="both"]');
+    clickOn('#btn-help-toggle');
     frames(3);
+    check(!q('#help-bar').hidden, 'quick help bar opened');
     if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-both-maps.png');
+    clickOn('#btn-help-toggle');
+
+    // Verify Free Space mode renders raw embed grid cleanly
+    clickOn('#map-view-pills button[data-view="genres"]');
+    clickOn('#plane-pills button[data-plane="raw"]');
+    frames(3);
+    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-free-space.png');
+    clickOn('#plane-pills button[data-plane="atlas12"]');
+    frames(2);
 
     if (typeof bro !== 'undefined' && bro.eye && typeof bro.eye.audit === 'function') {
         const a = bro.eye.audit();
