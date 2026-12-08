@@ -73,7 +73,7 @@ const libPlayer = stemPlayer();
 const replayPlayer = stemPlayer();
 
 // Model folders: the ones last loaded or picked, else the ones found on disk.
-const modelPrefs = prefStore('yue2-radio.models', { model: '', vae: '', sep: '', arWeights: 'int8', showPanel: true });
+const modelPrefs = prefStore('yue2-radio.models', { model: '', vae: '', sep: '', arWeights: 'int8', showPanel: false });
 const dirOk = (d) => { try { return !!d && require('node:fs').existsSync(d); } catch { return false; } };
 const modelFound = dirOk(modelPrefs.data.model) ? modelPrefs.data.model
     : (findWeights(['YuE2-3B'], 'qwen.tiktoken') || findInstalled('model'));
@@ -90,11 +90,19 @@ function setModelsPanel(show) {
     $('#engine-popover').hidden = !show;
     $('#btn-engine-toggle').classList.toggle('open', show);
 }
-setModelsPanel(modelPrefs.data.showPanel !== false);
+setModelsPanel(modelPrefs.data.showPanel === true);
 
 function setEnginePill(label, cls) {
     $('#engine-label').textContent = label;
     $('#engine-dot').className = 'pill-dot' + (cls ? ' ' + cls : '');
+}
+// Until YuE2 and the VAE are loaded the pill reads "Load models" (red), and
+// clicking it downloads whatever is missing and loads them.
+let coreLoading = false;
+const LOAD_MODELS = 'Load models';
+function showLoadModels() {
+    setEnginePill(LOAD_MODELS, 'err');
+    $('#btn-engine-toggle').title = 'YuE2 is not loaded: click to download (if needed) and load it';
 }
 
 function loadCoreModels(modelDir, vaeDir) {
@@ -113,6 +121,7 @@ function loadCoreModels(modelDir, vaeDir) {
         return;
     }
     yue = null; vae = null;
+    coreLoading = true;
     $('#btn-load-core').disabled = true;
     $('#core-status').textContent = 'loading…';
     $('#core-status').className = 'chip warn';
@@ -122,6 +131,7 @@ function loadCoreModels(modelDir, vaeDir) {
     let pending = 2;
     const done = () => {
         if (--pending) return;
+        coreLoading = false;
         $('#btn-load-core').disabled = false;
         if (yue && vae) {
             modelPrefs.set({ model: modelDir, vae: vaeDir, arWeights: $('#ar-weights').value });
@@ -138,12 +148,13 @@ function loadCoreModels(modelDir, vaeDir) {
             $('#core-status').textContent = yue.device + ' · ' + yue.arWeights;
             $('#core-status').className = 'chip ok';
             setEnginePill(yue.device + ' · Ready', 'ok');
+            $('#btn-engine-toggle').title = 'Models, folders, stream and visualizer settings';
             status.ok('Ready (' + sec + 's) — click any genre on the map to play live!');
             log.add('Loaded YuE2 (' + yue.device + ', ' + yue.arWeights + ') + VAE in ' + sec + 's', 'ok');
         } else {
             $('#core-status').textContent = 'error';
             $('#core-status').className = 'chip err';
-            setEnginePill('Load Error', 'err');
+            showLoadModels();
         }
         syncUi();
     };
@@ -418,6 +429,10 @@ $('#btn-help-toggle').addEventListener('click', () => {
     surface.redrawMap();
 });
 $('#btn-engine-toggle').addEventListener('click', () => {
+    if (!(yue && vae) && !coreLoading && !modelDownload.busy && bro.music && bro.music.available !== false) {
+        startModels();
+        return;
+    }
     const show = $('#engine-popover').hidden;
     setModelsPanel(show);
     modelPrefs.set({ showPanel: show });
@@ -436,8 +451,20 @@ const modelDownload = createModelDownload({
         modelPrefs.set({ [k]: dir });
     },
     onAllInstalled: loadIfSet,
+    onProgress: (frac) => setEnginePill('Downloading ' + Math.floor(frac * 100) + '%', 'warn'),
+    onFailed: () => showLoadModels(),
     status, log,
 });
+// The pill's "Load models": fetch what is missing (the download loads them
+// when it is done), else load the folders that are set.
+function startModels() {
+    if (modelDownload.download && ['#model-dir', '#vae-dir'].some((id) => !dirOk($(id).value.trim()))) {
+        setEnginePill('Downloading…', 'warn');
+        modelDownload.download();
+        return;
+    }
+    loadCoreModels($('#model-dir').value.trim(), $('#vae-dir').value.trim());
+}
 for (const id of ['#model-dir', '#vae-dir']) $(id).addEventListener('input', () => modelDownload.refresh());
 $('#btn-model-pick').addEventListener('click', async () => {
     const d = await pickFolderAsync($('#model-dir').value || undefined);
@@ -760,10 +787,9 @@ if (!bro.music || bro.music.available === false) {
         loadCoreModels(modelFound, vaeFound);
         if (sepFound) loadSeparator(sepFound);
     } else {
-        setEnginePill('Ready', 'ok');
+        showLoadModels();
     }
 } else {
-    setEnginePill('Setup Needed', 'warn');
-    setModelsPanel(true);
-    status.warn('YuE2 is not on this machine: Download it in Models, or point at its folders');
+    showLoadModels();
+    status.warn('YuE2 is not on this machine: click Load models to download it');
 }

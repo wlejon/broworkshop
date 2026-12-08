@@ -25,8 +25,11 @@ export function findInstalled(kind) {
 }
 
 /**
- * deps: { missing() -> ['model'|'vae', ...], onInstalled(kind, dir), onAllInstalled(), status, log }
- * Returns { refresh() }: shows the row while something is missing.
+ * deps: { missing() -> ['model'|'vae', ...], onInstalled(kind, dir), onAllInstalled(), status, log,
+ *         onProgress?(frac, text), onFailed?(message) }
+ * Returns { refresh(), download() -> Promise<boolean>, busy }: the row shows
+ * while something is missing; download() fetches what is missing (true once
+ * all of it is installed).
  */
 export function createModelDownload(deps) {
     const row = $('#dl-row'), btn = $('#btn-dl-models'), cancel = $('#btn-dl-cancel');
@@ -71,7 +74,9 @@ export function createModelDownload(deps) {
     async function run() {
         const m = modelsApi();
         const miss = deps.missing();
-        if (!m || !miss.length || ctl) return;
+        if (!m) { if (deps.onFailed) deps.onFailed('This build cannot download models'); return false; }
+        if (!miss.length || ctl) return !miss.length;
+        if (miss.some((k) => !sizes[k])) await sizeUp();
         ctl = new AbortController();
         btn.hidden = true;
         cancel.hidden = false;
@@ -85,8 +90,10 @@ export function createModelDownload(deps) {
                     onProgress: (p) => {
                         const all = total || p.total;
                         const done = before + p.done;
-                        fill.style.width = (all ? Math.min(100, (done / all) * 100) : 0).toFixed(1) + '%';
+                        const frac = all ? Math.min(1, done / all) : 0;
+                        fill.style.width = (frac * 100).toFixed(1) + '%';
                         text.textContent = LABEL[k] + ' · ' + gb(done) + ' / ' + gb(all);
+                        if (deps.onProgress) deps.onProgress(frac, text.textContent);
                     },
                 });
                 before += sizes[k] || 0;
@@ -98,18 +105,21 @@ export function createModelDownload(deps) {
             ctl = null;
             refresh();
             deps.onAllInstalled();
+            return true;
         } catch (e) {
             const aborted = e && e.name === 'AbortError';
             ctl = null;
             text.textContent = aborted ? 'Paused · resumes where it stopped' : (e.code === 'network' ? 'Offline? ' : '') + e.message;
             if (aborted) deps.status.warn('Download paused');
             else { deps.status.error('Download: ' + e.message); deps.log.add('Download: ' + e.message, 'err'); }
+            if (deps.onFailed) deps.onFailed(text.textContent);
             refresh();
+            return false;
         }
     }
 
     btn.addEventListener('click', run);
     cancel.addEventListener('click', () => { if (ctl) ctl.abort(); });
     refresh();
-    return { refresh };
+    return { refresh, download: run, get busy() { return !!ctl; } };
 }
