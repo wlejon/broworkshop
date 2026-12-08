@@ -10,7 +10,7 @@ import { pickFolderAsync } from "/lib/kit/ml.js";
 import { findWeights } from "/lib/kit/weights.js";
 import { programPlayer, stemPlayer, PROGRAM_RATE } from "./lib/player.js";
 import { radioVisual } from "./lib/visual.js";
-import { presetStore, CONCRETE_WORLDS } from "./lib/palettes.js";
+import { surfaceStore, buildTagEmbeds, formatCoords } from "./lib/embed_surface.js";
 import { createDirector } from "./lib/director.js";
 import { createSongRadio } from "./lib/song_radio.js";
 import { createEndlessRadio, BRANCH_PRESETS } from "./lib/endless_radio.js";
@@ -58,8 +58,8 @@ const log = createLog();
 let yue = null, vae = null, sep = null;
 let workspace = 'songs';
 
-const presets = presetStore();
-let activePreset = presets.get(presets.activeId());
+const store = surfaceStore();
+let activeState = store.get(store.activeId());
 const director = createDirector();
 const progPlayer = programPlayer();
 const libPlayer = stemPlayer();
@@ -162,7 +162,7 @@ let library = null;
 
 const songRadio = createSongRadio({
     models: () => ({ yue, vae }),
-    station: () => activePreset,
+    station: () => activeState,
     director,
     player: progPlayer,
     canStart: () => !endlessRadio.running && (!library || !library.busy),
@@ -182,7 +182,7 @@ const songRadio = createSongRadio({
 
 const endlessRadio = createEndlessRadio({
     models: () => ({ yue, vae }),
-    station: () => activePreset,
+    station: () => activeState,
     player: progPlayer,
     canStart: () => !songRadio.running && (!library || !library.busy),
     onRunning: () => syncUi(),
@@ -191,84 +191,113 @@ const endlessRadio = createEndlessRadio({
     log, status,
 });
 
+function pinTrackByIndex(songIndex) {
+    const c = songRadio.conceptOf(songIndex);
+    const take = songRadio.getTake(songIndex);
+    let embed = null, kind = 'embed';
+    if (yue && yue.loaded && take && take.semantic && take.semantic.length >= 12) {
+        try { embed = yue.embedCodecs(take.semantic, 12); kind = 'audio'; } catch (_) {}
+    }
+    if (!embed && c && c.tagEmbeds) {
+        embed = Float32Array.from(c.tagEmbeds);
+        kind = 'manifold';
+    }
+    if (!embed && yue && yue.loaded && c && c.style) {
+        try { embed = yue.embedTags(c.style, 12); kind = 'text'; } catch (_) {}
+    }
+    if (!embed) { status.warn('No embedding available yet for this track'); return; }
+    const label = (c && c.title) || ('Track #' + songIndex);
+    surface.addAnchor({ label, kind, source: (c && c.surfaceLabel) || label, embed });
+    status.ok('Pinned "' + label + '" as a live embedding anchor');
+}
+
 library = createLibrary({
     models: () => ({ yue, vae, sep }),
     stemPlayer: libPlayer,
     canUseYue: () => !songRadio.running && !endlessRadio.running,
-    onSeedRadio: (item) => {
-        activePreset.promptMode = 'override';
-        activePreset.promptText = item.style || item.title;
+    onSeedRadio: (item, take) => {
+        if (yue && yue.loaded && take && take.semantic && take.semantic.length >= 12) {
+            try {
+                const emb = yue.embedCodecs(take.semantic, 12);
+                surface.addAnchor({ label: item.title, kind: 'audio', source: item.title, embed: emb });
+                switchWorkspace('songs');
+                status.ok('Pinned saved track "' + item.title + '" onto embedding surface');
+                return;
+            } catch (_) {}
+        }
+        activeState.promptMode = 'override';
+        activeState.promptText = item.style || item.title;
         $('#nl-drawer').hidden = false;
         $('#btn-nl-toggle').classList.add('on');
-        surface.syncFromPreset();
+        surface.syncFromState();
         switchWorkspace('songs');
         if (songRadio.running) songRadio.flushAndRetune('seeded from ' + item.title);
-        else status.ok('Seeded prompt from "' + item.title + '"');
     },
     onRestyleRadio: (item, take) => {
         switchWorkspace('songs');
         const abc = take && take.plan ? take.plan.abc : (take && take.abc ? take.abc : '');
-        const rc = director.restyleScoreOf({ title: item.title, worldId: '', instrumental: true }, abc, '', activePreset);
+        const rc = director.restyleScoreOf({ title: item.title, instrumental: true }, abc, activeState);
         if (songRadio.running) {
-            songRadio.requestCustom({ title: rc.title, style: rc.style, vocalMode: 'wordless', abc });
+            songRadio.requestCustom({ title: rc.title, style: '', tagEmbeds: rc.tagEmbeds, vocalMode: 'instrumental', cot: 'full', abc });
         } else {
-            activePreset.promptMode = 'override';
-            activePreset.promptText = rc.style;
-            surface.syncFromPreset();
-            status.ok('Prepared score restyle of "' + item.title + '" — press Tune In');
+            status.ok('Prepared score re-voicing of "' + item.title + '"');
         }
     },
     log, status,
 });
 
 const surface = buildControlSurface({
-    presets,
-    preset: () => activePreset,
+    store,
+    state: () => activeState,
     status,
     onSelectPreset: (id) => {
-        presets.setActive(id);
-        activePreset = presets.get(id);
-        surface.syncFromPreset();
-        if (activePreset.mode === 'endless' && workspace === 'songs' && !songRadio.running) switchWorkspace('flow');
-        else if (activePreset.mode === 'songs' && workspace === 'flow' && !endlessRadio.running) switchWorkspace('songs');
-        if (songRadio.running) {
-            songRadio.applyAllKnobs(activePreset.knobs);
-            songRadio.flushAndRetune(activePreset.name);
-        } else if (endlessRadio.running) {
-            endlessRadio.steerNow({
-                style: endlessRadio.buildStationStyle(activePreset),
-                tag: activePreset.name,
-                knobs: Object.assign({}, activePreset.knobs),
-            });
-        }
-        renderSongRadio();
+        store.setActive(id);
+        activeState = store.get(id);
+        surface.syncFromState();
+        applySurfaceChange('preset');
     },
-    onPresetMutated: (typing) => {
-        if (!typing && endlessRadio.running) {
-            endlessRadio.steerNow({ style: endlessRadio.buildStationStyle(activePreset), tag: activePreset.name });
-        }
-        renderSongRadio();
+    onSurfaceChanged: () => applySurfaceChange('surface'),
+    onPinTextAnchor: (text) => {
+        if (!yue || !yue.loaded) { status.warn('Wait for YuE2 model to load first'); return; }
+        try {
+            const emb = yue.embedTags(text, 12);
+            surface.addAnchor({ label: text.slice(0, 26), kind: 'text', source: text, embed: emb });
+            $('#nl-prompt').value = '';
+            status.ok('Projected prompt into embed_tokens anchor');
+        } catch (e) { status.error('embedTags: ' + e.message); }
     },
     onKnob: (name, val) => {
         if (songRadio.running) songRadio.setKnob(name, val);
         else if (endlessRadio.running) endlessRadio.setKnob(name, val);
-        else activePreset.knobs[name] = val;
-    },
-    onRetuneNow: () => {
-        if (songRadio.running) {
-            songRadio.applyAllKnobs(activePreset.knobs);
-            songRadio.flushAndRetune('retuned');
-        } else if (endlessRadio.running) {
-            endlessRadio.steerNow({
-                style: endlessRadio.buildStationStyle(activePreset),
-                tag: activePreset.name,
-                knobs: Object.assign({}, activePreset.knobs),
-            });
-        } else {
-            status.ok('Control surface ready for Tune In');
-        }
+        else activeState.knobs[name] = val;
     },
 });
+
+function applySurfaceChange(reason) {
+    if (songRadio.running) {
+        songRadio.applyAllKnobs(activeState.knobs);
+        songRadio.flushAndRetune(reason);
+    } else if (endlessRadio.running) {
+        const useRaw = activeState.promptMode === 'override' && activeState.promptText && activeState.promptText.trim();
+        if (useRaw) {
+            endlessRadio.steerNow({
+                style: activeState.promptText.trim(),
+                tagEmbeds: null,
+                tag: activeState.promptText.trim().slice(0, 32),
+                knobs: Object.assign({}, activeState.knobs),
+            });
+        } else {
+            const built = buildTagEmbeds(activeState, Math.random, { noDrift: true });
+            endlessRadio.steerNow({
+                style: '',
+                tagEmbeds: built.tagEmbeds,
+                tag: formatCoords(built.coords),
+                knobs: Object.assign({}, activeState.knobs),
+            });
+        }
+    }
+    renderSongRadio();
+}
 
 const srVis = radioVisual($('#sr-vis'), $('#sr-vis-ctl'));
 const flVis = radioVisual($('#fl-vis'), $('#fl-vis-ctl'));
@@ -326,9 +355,6 @@ $('#btn-save-dir').addEventListener('click', async () => {
 });
 
 // ── Song Radio View & Wiring ─────────────────────────────────────────────────
-const restyleSel = $('#sr-restyle-world');
-for (const w of CONCRETE_WORLDS) restyleSel.appendChild(h('option', { value: w.id }, w.name));
-
 let editingAbcSong = -1;
 let lastQueueKey = '', lastPlayedKey = '';
 
@@ -361,13 +387,14 @@ function renderSongRadio() {
     $('#sr-prev').disabled = !snap.running || !snap.played.length;
     $('#sr-save').disabled = !snap.running || snap.onAir < 0 || (snap.airSave && snap.airSave.state === 'waiting');
     $('#sr-save-stems').disabled = $('#sr-save').disabled || !sep || !sep.loaded;
+    $('#sr-pin').disabled = !snap.running || snap.onAir < 0;
     $('#sr-more').disabled = !snap.running || snap.onAir < 0;
     $('#sr-restyle').disabled = !snap.running || snap.onAir < 0;
 
     const air = snap.airRow;
     const isPreview = !!(air && air.preview && !snap.airKept);
     $('#sr-keep').hidden = !isPreview;
-    $('#sr-station-badge').textContent = activePreset.name;
+    $('#sr-station-badge').textContent = activeState.name;
 
     if (!snap.running) {
         $('#sr-state').textContent = loaded ? 'STANDBY' : 'OFF AIR';
@@ -422,7 +449,7 @@ function renderSongRadio() {
         for (const item of snap.queue) {
             const r = item.row, c = item.concept;
             const title = (c && c.title) || r.tag || ('#' + r.index);
-            const sub = c ? [c.worldLabel || c.genre, c.bpm ? c.bpm + ' bpm' : '', c.instrumental ? 'Inst' : 'Wordless'].filter(Boolean).join(' · ') : '';
+            const sub = c ? [c.surfaceLabel || '', c.instrumental ? 'Inst' : 'Wordless'].filter(Boolean).join(' · ') : '';
             const pct = r.ready ? 100 : (r.previewFrames > 0 ? Math.min(99, Math.round((r.decodedFrames / r.previewFrames) * 100)) : (r.planned ? 25 : 8));
             host.appendChild(h('div.q-card' + (r.ready ? '.ready' : ''), null,
                 h('div.q-main', null,
@@ -453,6 +480,7 @@ function renderSongRadio() {
                 h('div.q-main', null,
                     h('div.q-title', null, p.title),
                     h('div.q-sub', null, p.tags)),
+                h('button.btn.xs.mint', { title: 'Pin as live embedding anchor', onclick: () => pinTrackByIndex(p.index) }, '⊕ Pin'),
                 h('button.btn.xs', { onclick: () => replayFromMemory(p.index, p.title) }, 'Replay'),
                 p.saved
                     ? h('span.chip.ok', null, 'saved')
@@ -489,8 +517,9 @@ $('#sr-prev').addEventListener('click', () => {
 $('#sr-keep').addEventListener('click', () => songRadio.keep());
 $('#sr-save').addEventListener('click', () => songRadio.save(songRadio.onAir, false));
 $('#sr-save-stems').addEventListener('click', () => songRadio.save(songRadio.onAir, true));
+$('#sr-pin').addEventListener('click', () => pinTrackByIndex(songRadio.onAir));
 $('#sr-more').addEventListener('click', () => songRadio.moreLikeThis());
-$('#sr-restyle').addEventListener('click', () => songRadio.restyleCurrent($('#sr-restyle-world').value));
+$('#sr-restyle').addEventListener('click', () => songRadio.restyleCurrent());
 $('#sr-autokeep').addEventListener('change', (e) => songRadio.setKeepUnSkipped(e.target.checked));
 
 $('#sr-req-toggle').addEventListener('click', () => { $('#sr-req-box').hidden = !$('#sr-req-box').hidden; });
@@ -638,8 +667,8 @@ frameLoop((dt) => {
 
 // Expose clean test hooks
 globalThis.__yue2Radio = {
-    presets, director, songRadio, endlessRadio, library, surface, switchWorkspace,
-    preset: () => activePreset,
+    store, director, songRadio, endlessRadio, library, surface, switchWorkspace,
+    state: () => activeState,
 };
 
 if (!bro.music || bro.music.available === false) {

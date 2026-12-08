@@ -250,13 +250,13 @@ export function createSongRadio(deps) {
         notify();
     }
 
-    function restyleCurrent(targetGenre, index) {
+    function restyleCurrent(index) {
         const idx = index != null ? index : onAir;
         const c = concepts.get(idx);
         if (!c || !st) { deps.status.warn('No track on air yet'); return; }
         const take = st.getTake(idx);
         const abc = (take && take.plan && take.plan.abc) || plans.get(idx) || '';
-        const rc = deps.director.restyleScoreOf(c, abc, targetGenre, deps.station());
+        const rc = deps.director.restyleScoreOf(c, abc, deps.station());
         enqueueConcept(rc, { next: true });
         deps.log.add('Queued ' + (abc ? 'score-locked ' : '') + 'restyle "' + rc.title + '" next', 'ok');
         deps.status.ok('Restyle "' + rc.title + '" queued next');
@@ -347,8 +347,8 @@ export function createSongRadio(deps) {
     }
 
     function tagSummary(c) {
-        return [c.worldLabel || c.genre, c.instrumental ? 'Instrumental' : ('Wordless · ' + c.vocaliseStyle),
-                c.bpm ? c.bpm + ' bpm' : ''].filter(Boolean).join(' · ');
+        return [c.surfaceLabel || '', c.instrumental ? 'Instrumental' : ('Wordless · ' + c.vocaliseStyle),
+                c.cot && c.cot !== 'off' ? ('Score: ' + c.cot) : 'Raw Embed'].filter(Boolean).join(' · ');
     }
 
     function snapshot() {

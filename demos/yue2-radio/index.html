@@ -108,7 +108,7 @@
 
           <div class="track-header">
             <h1 class="track-title" id="sr-title">Ready to tune in</h1>
-            <div class="track-sub" id="sr-tags">Sculpt your sound on the right deck, or press Tune In to explore</div>
+            <div class="track-sub" id="sr-tags">Move the embedding surface on the right, or press Tune In to explore YuE2's manifold</div>
           </div>
 
           <div class="vis-stage">
@@ -143,13 +143,9 @@
           </div>
 
           <div class="action-strip">
-            <button id="sr-more" class="btn sm" disabled title="Queue a fresh sibling variation next (M)">✦ More Like This</button>
-            <div class="restyle-ctl">
-              <select id="sr-restyle-world" title="Target Sonic World for score-locked restyle">
-                <option value="">Any World</option>
-              </select>
-              <button id="sr-restyle" class="btn sm" disabled title="Keep this song's ABC chords & tempo, render in a new World">↻ Restyle Score</button>
-            </div>
+            <button id="sr-pin" class="btn sm mint" disabled title="Pin this track's real embedding onto the control surface as a live morph anchor">⊕ Pin Anchor</button>
+            <button id="sr-more" class="btn sm" disabled title="Queue a sibling variation at this exact embedding point (M)">✦ More Like This</button>
+            <button id="sr-restyle" class="btn sm" disabled title="Keep this song's ABC chords & tempo, re-voice at your current embedding surface position">↻ Re-voice Score</button>
             <div class="spacer"></div>
             <label class="check-ctl"><input id="sr-autokeep" type="checkbox" checked> Auto-keep full song</label>
           </div>
@@ -359,134 +355,114 @@
       </section>
     </main>
 
-    <!-- ═══════════════ SOUND SCULPTOR CONTROL DECK (RIGHT) ═══════════════ -->
+    <!-- ═══════════════ EMBEDDING-LAYER CONTROL SURFACE (RIGHT) ═══════════════ -->
     <aside class="sculptor-deck" id="sculptor-deck">
       <div class="deck-top">
         <div class="preset-bar">
-          <select id="preset-select" title="Studio mix presets"></select>
-          <button id="btn-preset-save" class="btn xs" title="Save current mix as preset">Save</button>
-          <button id="btn-preset-delete" class="btn xs danger-ghost" hidden title="Delete custom preset">Del</button>
+          <select id="preset-select" title="Saved embedding surface presets"></select>
+          <button id="btn-preset-save" class="btn xs" title="Save current coordinates & settings">Save</button>
+          <button id="btn-preset-delete" class="btn xs danger-ghost" hidden title="Delete saved surface">Del</button>
         </div>
         <div id="preset-save-row" class="preset-save-row" hidden>
-          <input id="preset-save-name" type="text" placeholder="Preset name…">
+          <input id="preset-save-name" type="text" placeholder="Surface name…">
           <button id="btn-preset-confirm" class="btn xs accent">Store</button>
         </div>
       </div>
 
-      <!-- DUAL CALIBRATED RESIDUAL XY PADS -->
+      <!-- DIRECT model.embed_tokens MANIFOLD PADS -->
       <div class="deck-block">
         <div class="block-head">
-          <span class="block-title">Residual Control Surface</span>
+          <span class="block-title">Embedding Layer Surface</span>
           <div class="btn-group">
-            <button id="btn-fine-toggle" class="btn xs ghost" title="Show all 9 individual calibrated residual axes">Fine (9)</button>
-            <button id="btn-pads-reset" class="btn xs ghost" title="Recenter pads & faders to neutral">Center</button>
+            <button id="btn-random-point" class="btn xs accent-soft" title="Jump to a random point on the 8D embed_tokens hypersphere">Random</button>
+            <button id="btn-pads-reset" class="btn xs ghost" title="Return to embedding origin (0)">Origin</button>
           </div>
         </div>
 
         <div class="xy-grid">
           <div class="xy-unit">
-            <canvas id="pad-tone" class="xy-canvas" title="Drag: Warm↔Crisp (timbre+texture) · Sparse↔Full (density+arrangement). Right-click resets."></canvas>
-            <div class="xy-caption">Tone &amp; Form</div>
+            <canvas id="pad-embed-a" class="xy-canvas" title="Direct model.embed_tokens PC1 (X) × PC2 (Y). Drag to sweep; right-click centers."></canvas>
+            <div class="xy-caption">PC1 × PC2</div>
           </div>
 
           <div class="xy-unit">
-            <canvas id="pad-motion" class="xy-canvas" title="Drag: Acoustic↔Synth (electronic) · Drift↔Groove (groove+percussion). Right-click resets."></canvas>
-            <div class="xy-caption">Source &amp; Motion</div>
+            <canvas id="pad-embed-b" class="xy-canvas" title="Direct model.embed_tokens PC5 (X) × PC4 (Y). Drag to sweep; right-click centers."></canvas>
+            <div class="xy-caption">PC5 × PC4</div>
           </div>
         </div>
 
-        <!-- 3 PRECISION STUDIO FADERS -->
+        <div class="coord-strip">
+          <span class="mono xs-label muted-text" id="coord-readout">PC1 +0.0 · PC2 +0.0 · PC5 +0.0 · PC4 +0.0</span>
+          <button id="btn-more-pcs" class="btn xs ghost" title="Reveal PC3, PC6, PC7, PC8 sliders">PC3–8</button>
+        </div>
+
+        <div id="secondary-pcs-box" class="fine-axes-box" hidden>
+          <div id="secondary-pcs" class="fader-stack"></div>
+        </div>
+
         <div class="fader-stack">
-          <div class="fader-row" title="Calibrated AR L24 valence: dark melancholic minor ↔ uplifting major (right-click resets)">
-            <span class="fader-lbl">Mood</span>
-            <input id="fader-valence" type="range" min="-1.5" max="1" step="0.05" value="0">
-            <span class="fader-val mono" id="val-valence">neutral</span>
+          <div class="fader-row" title="How far each new song wanders around your surface coordinates (0 = locked, 1 = wide exploration)">
+            <span class="fader-lbl">Drift</span>
+            <input id="fader-drift" type="range" min="0" max="1.2" step="0.05" value="0.45">
+            <span class="fader-val mono" id="val-drift">0.45</span>
           </div>
-          <div class="fader-row" title="Room acoustics on [Tags]: dry close studio ↔ lush cathedral hall (right-click resets)">
-            <span class="fader-lbl">Space</span>
-            <input id="fader-space" type="range" min="-1" max="1" step="0.05" value="0">
-            <span class="fader-val mono" id="val-space">balanced</span>
-          </div>
-          <div class="fader-row live-row" title="VAE latent offset: applies LIVE on the playing song in ~1 second (right-click resets)">
+          <div class="fader-row live-row" title="VAE latent offset: shifts the PLAYING track live in ~1 second (right-click resets)">
             <span class="fader-lbl">Energy <em class="live-tag">LIVE</em></span>
             <input id="fader-energy" type="range" min="-2" max="1" step="0.05" value="0">
             <span class="fader-val mono" id="val-energy">+0.00</span>
           </div>
         </div>
+      </div>
 
-        <!-- EXPANDABLE 9 CALIBRATED AXES -->
+      <!-- PINNED TRACK / PROMPT EMBEDDING ANCHORS -->
+      <div class="deck-block">
+        <div class="block-head">
+          <span class="block-title">Pinned Anchors</span>
+          <button id="btn-retune-now" class="btn xs accent" title="Flush stale previews so current surface plays next">Retune Now</button>
+        </div>
+        <div id="anchor-list" class="anchor-list"></div>
+      </div>
+
+      <!-- VOICE & SCORE SEAM -->
+      <div class="deck-block">
+        <div class="block-head">
+          <span class="block-title">Voice &amp; Structure</span>
+          <button id="btn-trim-toggle" class="btn xs ghost" title="Subtle AR/NAR residual fine trim (9 calibrated axes)">Fine Trim</button>
+        </div>
+
+        <div class="seg-bar" id="vocal-mode">
+          <button data-v="instrumental" class="on">Instrumental</button>
+          <button data-v="mix">Mix</button>
+          <button data-v="wordless">Wordless</button>
+        </div>
+
+        <div class="symbolic-row">
+          <select id="vocalise-style" title="Wordless vocalise syllables"></select>
+          <select id="cot-mode" title="Off = fastest raw embedding response; Full = ABC chord &amp; melody planner">
+            <option value="off" selected>Score: Off (raw embed)</option>
+            <option value="full">Score: Full (ABC)</option>
+            <option value="melody">Score: Melody</option>
+          </select>
+        </div>
+
         <div id="fine-axes-box" class="fine-axes-box" hidden>
           <div id="fine-axes-list" class="fine-axes-list"></div>
         </div>
       </div>
 
-      <!-- VOICE AS INSTRUMENT & TEMPO (SYMBOLIC SEAM) -->
-      <div class="deck-block">
-        <div class="block-head">
-          <span class="block-title">Voice &amp; Tempo</span>
-          <button id="btn-retune-now" class="btn xs accent" title="Flush built-ahead queue so new mix plays on next track">Retune Now</button>
-        </div>
-
-        <div class="seg-bar" id="vocal-mode">
-          <button data-v="instrumental">Instrumental</button>
-          <button data-v="mix" class="on">Mix</button>
-          <button data-v="wordless">Wordless</button>
-        </div>
-
-        <div class="symbolic-row">
-          <select id="vocalise-style" title="Wordless vocalise texture"></select>
-          <select id="cot-mode" title="ABC score planning">
-            <option value="full" selected>Score: Full</option>
-            <option value="melody">Score: Melody</option>
-            <option value="off">Score: Off (fast)</option>
-          </select>
-        </div>
-
-        <div class="bpm-row">
-          <label class="check-ctl"><input id="bpm-on" type="checkbox"> Lock BPM</label>
-          <input id="bpm-lo" type="number" min="50" max="200" value="84" disabled>
-          <span class="muted-text">–</span>
-          <input id="bpm-hi" type="number" min="50" max="200" value="118" disabled>
-          <span class="muted-text xs-label">ABC Q:</span>
-        </div>
-      </div>
-
-      <!-- SONIC WORLDS & A/B BLENDER -->
-      <div class="deck-block worlds-block">
-        <div class="block-head">
-          <span class="block-title">Sonic Worlds</span>
-          <span class="muted-text xs-label">Click A · Right-click B</span>
-        </div>
-
-        <div id="world-grid" class="world-grid"></div>
-
-        <div class="blend-controls">
-          <div class="blend-row">
-            <span class="xs-label muted-text">Blend B</span>
-            <select id="world-b-select"></select>
-          </div>
-          <div class="blend-row" id="blend-slider-row" hidden>
-            <input id="world-blend" type="range" min="10" max="50" step="5" value="35">
-            <span class="mono xs-label" id="world-blend-val">65% A · 35% B</span>
-          </div>
-        </div>
-
-        <div id="exclusion-pills" class="ex-pills"></div>
-      </div>
-
-      <!-- OPTIONAL NATURAL LANGUAGE PROMPT -->
+      <!-- OPTIONAL NATURAL LANGUAGE (PROJECT TO EMBEDDING OR OVERRIDE) -->
       <div class="deck-block nl-block">
         <div class="block-head">
-          <span class="block-title">Natural Language</span>
-          <button id="btn-nl-toggle" class="btn xs ghost">Prompt</button>
+          <span class="block-title">Natural Language (Optional)</span>
+          <button id="btn-nl-toggle" class="btn xs ghost">Open</button>
         </div>
         <div id="nl-drawer" class="nl-drawer" hidden>
-          <div class="seg-bar sm" id="nl-mode">
-            <button data-m="blend" class="on">Blend with surface</button>
-            <button data-m="override">Full prompt override</button>
-          </div>
           <textarea id="nl-prompt" rows="3" spellcheck="false"
-            placeholder="Optional free-text direction, era, instrumentation, or section arc…"></textarea>
+            placeholder="Type any description to project into embed_tokens as an anchor, or toggle Raw Override…"></textarea>
+          <div class="nl-actions">
+            <button id="btn-nl-pin" class="btn xs accent-soft" title="Encode via yue.embedTags() and add as a blendable anchor">⊕ Pin as Anchor</button>
+            <label class="check-ctl"><input id="nl-override-on" type="checkbox"> Raw text override</label>
+          </div>
         </div>
       </div>
     </aside>

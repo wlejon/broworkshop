@@ -1,31 +1,32 @@
-// Sound Sculptor — Model-Aligned Control Surface for YuE2 Radio.
+// Embedding-Layer Control Surface UI.
 //
-// Maps tactile studio controls directly to YuE2's empirically calibrated seams:
-//   - Pad 1 (Tone & Form):      AR L24 timbre/density + AR L21 arrangement + NAR L21 texture
-//   - Pad 2 (Source & Motion):  AR L21 electronic/groove + NAR L9 percussion
-//   - Faders:                   AR L24 valence, [Tags] room space, VAE live energy (~1s)
-//   - Fine Axes (9):            Direct access to every calibrated direction
-//   - Voice & Tempo:            Instrumental / Wordless vocalise + ABC Q: BPM range
-//   - Sonic Worlds A/B Blender: Rich production worlds + crossfade + exclusions
-//   - Natural Language Drawer:  Optional free-text Blend or full Override
+// Zero authored genre/world menus. Drives model.embed_tokens directly via:
+//   - Pad 1: PC1 (X) x PC2 (Y) of model.embed_tokens.weight
+//   - Pad 2: PC5 (X) x PC4 (Y) of model.embed_tokens.weight
+//   - Secondary PCs: PC3, PC6, PC7, PC8 faders + Drift radius + Random Point / Origin
+//   - Pinned Anchors: pin any playing track (via embedCodecs/tagEmbeds) or text
+//     (via embedTags) and blend continuously with RMS-matched linear weights
+//   - Live Energy (VAE latent, ~1s on playing track) + optional Residual Trim drawer
+//   - Voice (Instrumental / Mix / Wordless) + Score (Off / Full / Melody)
+//   - Optional Natural Language drawer (Pin as Anchor OR Raw Text Override)
 
 import { $, h, clear } from "/lib/kit/dom.js";
 import { createXYPad } from "./xy_pad.js";
-import {
-    SONIC_WORLDS, CONCRETE_WORLDS, EXCLUSION_OPTIONS, DEFAULT_KNOBS,
-} from "./palettes.js";
+import { EMBED_AXES, DEFAULT_KNOBS, randomCoords, formatCoords } from "./embed_surface.js";
 import { VOCALISE_STYLES } from "./vocalise.js";
 
-const FINE_AXES = [
-    { key: 'energy',      label: 'Energy',      seam: 'VAE live', neg: 'calm',        pos: 'drive',      step: 0.05 },
-    { key: 'timbre',      label: 'Timbre',      seam: 'AR L24',   neg: 'warm/dark',   pos: 'bright',     step: 0.05 },
-    { key: 'density',     label: 'Density',     seam: 'AR L24',   neg: 'sparse',      pos: 'full band',  step: 0.05 },
-    { key: 'arrangement', label: 'Arrangement', seam: 'AR L21',   neg: 'minimal',     pos: 'layered',    step: 0.05 },
-    { key: 'texture',     label: 'Texture',     seam: 'NAR L21',  neg: 'soft',        pos: 'crisp',      step: 0.05 },
-    { key: 'electronic',  label: 'Source',      seam: 'AR L21',   neg: 'acoustic',    pos: 'electronic', step: 0.05 },
-    { key: 'groove',      label: 'Groove',      seam: 'AR L21',   neg: 'floating',    pos: 'pocket',     step: 0.05 },
-    { key: 'percussion',  label: 'Percussion',  seam: 'NAR L9',   neg: 'legato',      pos: 'punchy',     step: 0.15 },
-    { key: 'valence',     label: 'Valence',     seam: 'AR L24',   neg: 'minor/dark',  pos: 'uplifting',  step: 0.05 },
+const RANGE_PC = 2.5; // [-2.5, +2.5] along each unit embed_tokens PC
+
+const TRIM_AXES = [
+    { key: 'energy',      label: 'Energy',      seam: 'VAE live', step: 0.05 },
+    { key: 'timbre',      label: 'Timbre',      seam: 'AR L24',   step: 0.05 },
+    { key: 'density',     label: 'Density',     seam: 'AR L24',   step: 0.05 },
+    { key: 'arrangement', label: 'Arrangement', seam: 'AR L21',   step: 0.05 },
+    { key: 'texture',     label: 'Texture',     seam: 'NAR L21',  step: 0.05 },
+    { key: 'electronic',  label: 'Electronic',  seam: 'AR L21',   step: 0.05 },
+    { key: 'groove',      label: 'Groove',      seam: 'AR L21',   step: 0.05 },
+    { key: 'percussion',  label: 'Percussion',  seam: 'NAR L9',   step: 0.15 },
+    { key: 'valence',     label: 'Valence',     seam: 'AR L24',   step: 0.05 },
 ];
 
 export function knobRanges() {
@@ -38,151 +39,143 @@ export function knobRanges() {
     };
 }
 
-// Asymmetric [-1, 1] <-> [min, max] mapping so 0 is always dead center on pads.
-function normToAxis(n, r) {
-    if (!r) return 0;
-    return n >= 0 ? n * r.max : (-n) * r.min;
-}
-function axisToNorm(v, r) {
-    if (!r) return 0;
-    if (v >= 0) return r.max > 0 ? Math.min(1, v / r.max) : 0;
-    return r.min < 0 ? Math.max(-1, -(v / r.min)) : 0;
-}
-
 export function buildControlSurface(deps) {
     const ranges = knobRanges();
-    const fineSliders = {}, fineVals = {};
-    let padTone = null, padMotion = null;
+    const trimSliders = {}, trimVals = {};
+    const pcSliders = {}, pcVals = {};
+    let padA = null, padB = null;
+    let retuneTimer = 0;
 
-    function applyKnobPatch(patch) {
-        const p = deps.preset();
-        for (const [k, raw] of Object.entries(patch)) {
-            const r = ranges[k];
-            const val = r ? Math.max(r.min, Math.min(r.max, Math.round(raw * 100) / 100)) : raw;
-            p.knobs[k] = val;
-            if (fineSliders[k]) {
-                fineSliders[k].value = String(val);
-                fineVals[k].textContent = val.toFixed(2);
+    function scheduleAutoRetune() {
+        if (retuneTimer) clearTimeout(retuneTimer);
+        retuneTimer = setTimeout(() => {
+            retuneTimer = 0;
+            deps.onSurfaceChanged();
+        }, 220);
+    }
+
+    function setCoord(idx, val, immediate) {
+        const st = deps.state();
+        const v = Math.max(-RANGE_PC, Math.min(RANGE_PC, Math.round(val * 100) / 100));
+        st.coords[idx] = v;
+        if (pcSliders[idx]) {
+            pcSliders[idx].value = String(v);
+            pcVals[idx].textContent = (v >= 0 ? '+' : '') + v.toFixed(2);
+        }
+        updateCoordReadout();
+        if (immediate) deps.onSurfaceChanged();
+        else scheduleAutoRetune();
+    }
+
+    function updateCoordReadout() {
+        const st = deps.state();
+        const el = $('#coord-readout');
+        if (el) el.textContent = formatCoords(st.coords);
+    }
+
+    function syncPads() {
+        const c = deps.state().coords;
+        if (padA) padA.set(c[0] / RANGE_PC, c[1] / RANGE_PC);
+        if (padB) padB.set(c[4] / RANGE_PC, c[3] / RANGE_PC);
+        for (const idx of [2, 5, 6, 7]) {
+            if (pcSliders[idx]) {
+                pcSliders[idx].value = String(c[idx] || 0);
+                pcVals[idx].textContent = ((c[idx] || 0) >= 0 ? '+' : '') + Number(c[idx] || 0).toFixed(2);
             }
-            deps.onKnob(k, val);
         }
-        syncFadersFromKnobs();
-    }
-
-    function syncPadsFromKnobs() {
-        const k = deps.preset().knobs || DEFAULT_KNOBS;
-        if (padTone) {
-            padTone.set(axisToNorm(k.timbre || 0, ranges.timbre), axisToNorm(k.density || 0, ranges.density));
-        }
-        if (padMotion) {
-            padMotion.set(axisToNorm(k.electronic || 0, ranges.electronic), axisToNorm(k.groove || 0, ranges.groove));
-        }
-    }
-
-    function syncFadersFromKnobs() {
-        const p = deps.preset();
-        const k = p.knobs || DEFAULT_KNOBS;
-        const setF = (id, valId, v, fmt) => {
-            const el = $(id), vl = $(valId);
-            if (el) el.value = String(v);
-            if (vl) vl.textContent = fmt(v);
-        };
-        setF('#fader-valence', '#val-valence', k.valence || 0, (v) =>
-            Math.abs(v) < 0.08 ? 'neutral' : (v > 0 ? '+' + v.toFixed(2) + ' bright' : v.toFixed(2) + ' dark'));
-        setF('#fader-space', '#val-space', p.space || 0, (v) =>
-            Math.abs(v) < 0.12 ? 'balanced' : (v > 0 ? 'lush hall' : 'dry room'));
-        setF('#fader-energy', '#val-energy', k.energy || 0, (v) =>
-            (v >= 0 ? '+' : '') + Number(v).toFixed(2));
-        for (const key in fineSliders) {
-            const v = k[key] || 0;
-            fineSliders[key].value = String(v);
-            fineVals[key].textContent = Number(v).toFixed(2);
-        }
+        updateCoordReadout();
     }
 
     function renderPresets() {
         const sel = clear($('#preset-select'));
-        const activeId = deps.preset().id;
-        for (const p of deps.presets.all()) {
-            sel.appendChild(h('option', { value: p.id, selected: p.id === activeId },
-                p.name + (p.mode === 'endless' ? ' (Flow)' : '')));
+        const activeId = deps.state().id;
+        for (const p of deps.store.all()) {
+            sel.appendChild(h('option', { value: p.id, selected: p.id === activeId }, p.name));
         }
         sel.value = activeId;
         const del = $('#btn-preset-delete');
-        if (del) del.hidden = !!deps.preset().builtin;
+        if (del) del.hidden = !!deps.state().builtin;
     }
 
-    function renderWorlds() {
-        const p = deps.preset();
-        const host = clear($('#world-grid'));
-        for (const w of SONIC_WORLDS) {
-            const isA = p.worldA === w.id;
-            const isB = !w.open && p.worldB === w.id;
-            const btn = h('button.world-card' + (isA ? '.is-a' : '') + (isB ? '.is-b' : ''), {
-                title: w.tags + ' · Right-click to set as Blend B',
-                onclick: () => {
-                    p.worldA = w.id;
-                    if (w.open || p.worldB === w.id) p.worldB = '';
-                    renderWorlds();
-                    deps.onPresetMutated();
-                },
-                oncontextmenu: (e) => {
-                    e.preventDefault();
-                    if (w.open || p.worldA === w.id) return;
-                    p.worldB = (p.worldB === w.id) ? '' : w.id;
-                    renderWorlds();
-                    deps.onPresetMutated();
-                },
-            },
-                h('span.world-dot', { style: 'background:' + w.accent }),
-                h('span.world-info', null,
-                    h('span.world-name', null, w.name),
-                    h('span.world-sub', null, w.short)),
-                isA ? h('span.world-tag.tag-a', null, 'A') : (isB ? h('span.world-tag.tag-b', null, 'B') : null));
-            btn.dataset.world = w.id;
-            host.appendChild(btn);
+    function renderAnchors() {
+        const st = deps.state();
+        const host = clear($('#anchor-list'));
+        const list = st.anchors || [];
+        if (!list.length) {
+            host.appendChild(h('div.empty-hint', null,
+                'No pinned anchors — drag the pads to explore, then click "⊕ Pin Track" on anything you like (or pin text below) to morph between real model states.'));
+            return;
         }
-
-        const bSel = clear($('#world-b-select'));
-        bSel.appendChild(h('option', { value: '', selected: !p.worldB }, 'None (solo World A)'));
-        for (const w of CONCRETE_WORLDS) {
-            if (w.id === p.worldA) continue;
-            bSel.appendChild(h('option', { value: w.id, selected: p.worldB === w.id }, w.name + ' · ' + w.short));
-        }
-        bSel.value = p.worldB || '';
-        const blendRow = $('#blend-slider-row');
-        if (blendRow) blendRow.hidden = !p.worldB || p.worldA === 'open-atlas';
-        const blendInp = $('#world-blend');
-        if (blendInp) blendInp.value = String(Math.round((p.blend || 0.35) * 100));
-        const blendLbl = $('#world-blend-val');
-        if (blendLbl) {
-            const pctB = Math.round((p.blend || 0.35) * 100);
-            blendLbl.textContent = (100 - pctB) + '% A · ' + pctB + '% B';
-        }
-    }
-
-    function renderExclusions() {
-        const p = deps.preset();
-        const set = new Set(p.exclusions || []);
-        const host = clear($('#exclusion-pills'));
-        for (const ex of EXCLUSION_OPTIONS) {
-            const btn = h('button.ex-pill' + (set.has(ex.id) ? '.on' : ''), {
-                onclick: () => {
-                    const idx = p.exclusions.indexOf(ex.id);
-                    if (idx >= 0) p.exclusions.splice(idx, 1);
-                    else p.exclusions.push(ex.id);
-                    renderExclusions();
-                    deps.onPresetMutated();
+        let tot = 0;
+        for (const a of list) tot += Math.max(0, a.weight || 0);
+        for (const a of list) {
+            const pct = tot > 0 ? Math.round(((a.weight || 0) / tot) * 100) : 0;
+            const slider = h('input', {
+                type: 'range', min: 0, max: 1, step: 0.05, value: a.weight,
+                oninput: (e) => {
+                    a.weight = parseFloat(e.target.value);
+                    renderAnchorShares();
+                    scheduleAutoRetune();
                 },
-            }, ex.label);
-            btn.dataset.ex = ex.id;
-            host.appendChild(btn);
+            });
+            const pctEl = h('span.mono.anchor-pct', { 'data-aid': a.id }, pct + '%');
+            host.appendChild(h('div.anchor-row', null,
+                h('div.anchor-head', null,
+                    h('span.anchor-name', { title: a.source || a.label }, a.label),
+                    h('span.seam-tag', null, a.kind || 'track'),
+                    h('div.spacer'),
+                    h('button.btn.xs.ghost', {
+                        title: 'Solo this anchor at 100%',
+                        onclick: () => {
+                            for (const x of st.anchors) x.weight = x.id === a.id ? 1 : 0;
+                            renderAnchors();
+                            deps.onSurfaceChanged();
+                        },
+                    }, 'Solo'),
+                    h('button.btn.xs.danger-ghost', {
+                        title: 'Remove anchor',
+                        onclick: () => {
+                            st.anchors = st.anchors.filter((x) => x.id !== a.id);
+                            renderAnchors();
+                            deps.onSurfaceChanged();
+                        },
+                    }, '×')),
+                h('div.anchor-slider-row', null, slider, pctEl)));
         }
     }
 
-    function buildFineAxes() {
+    function renderAnchorShares() {
+        const list = deps.state().anchors || [];
+        let tot = 0;
+        for (const a of list) tot += Math.max(0, a.weight || 0);
+        for (const a of list) {
+            const el = document.querySelector(`.anchor-pct[data-aid="${a.id}"]`);
+            if (el) el.textContent = (tot > 0 ? Math.round(((a.weight || 0) / tot) * 100) : 0) + '%';
+        }
+    }
+
+    function buildSecondaryPcs() {
+        const host = clear($('#secondary-pcs'));
+        for (const idx of [2, 5, 6, 7]) {
+            const meta = EMBED_AXES[idx];
+            const inp = h('input#embed-pc-' + idx, {
+                type: 'range', min: -RANGE_PC, max: RANGE_PC, step: 0.05, value: 0,
+            });
+            const valEl = h('span.mono.fader-val', null, '+0.00');
+            inp.addEventListener('input', () => setCoord(idx, parseFloat(inp.value), false));
+            inp.addEventListener('contextmenu', (e) => { e.preventDefault(); setCoord(idx, 0, true); });
+            pcSliders[idx] = inp;
+            pcVals[idx] = valEl;
+            host.appendChild(h('div.fader-row', { title: meta.hint + ' (right-click resets)' },
+                h('span.fader-lbl', null, meta.label),
+                inp,
+                valEl));
+        }
+    }
+
+    function buildTrimAxes() {
         const host = clear($('#fine-axes-list'));
-        for (const ax of FINE_AXES) {
+        for (const ax of TRIM_AXES) {
             const r = ranges[ax.key];
             if (!r) continue;
             const inp = h('input#knob-' + ax.key, {
@@ -191,189 +184,200 @@ export function buildControlSurface(deps) {
             const valEl = h('span.mono.fine-val', null, '0.00');
             inp.addEventListener('input', () => {
                 const v = parseFloat(inp.value);
-                deps.preset().knobs[ax.key] = v;
+                deps.state().knobs[ax.key] = v;
                 valEl.textContent = v.toFixed(2);
+                if (ax.key === 'energy') {
+                    const fe = $('#fader-energy'), ve = $('#val-energy');
+                    if (fe) fe.value = String(v);
+                    if (ve) ve.textContent = (v >= 0 ? '+' : '') + v.toFixed(2);
+                }
                 deps.onKnob(ax.key, v);
-                syncPadsFromKnobs();
-                syncFadersFromKnobs();
             });
             inp.addEventListener('contextmenu', (e) => {
                 e.preventDefault();
                 inp.value = '0';
                 inp.dispatchEvent(new Event('input'));
             });
-            fineSliders[ax.key] = inp;
-            fineVals[ax.key] = valEl;
-            host.appendChild(h('div.fine-row', { title: ax.neg + ' ↔ ' + ax.pos + ' (' + ax.seam + ', right-click resets)' },
+            trimSliders[ax.key] = inp;
+            trimVals[ax.key] = valEl;
+            host.appendChild(h('div.fine-row', { title: ax.label + ' (' + ax.seam + ', right-click resets)' },
                 h('span.fine-lbl', null, ax.label, h('em.seam-tag', null, ax.seam)),
                 inp,
                 valEl));
         }
     }
 
-    function syncFromPreset() {
-        const p = deps.preset();
+    function syncFromState() {
+        const st = deps.state();
         renderPresets();
-        renderWorlds();
-        renderExclusions();
-        syncPadsFromKnobs();
-        syncFadersFromKnobs();
+        syncPads();
+        renderAnchors();
+
+        const dr = $('#fader-drift'), drVal = $('#val-drift');
+        if (dr) dr.value = String(st.drift != null ? st.drift : 0.45);
+        if (drVal) drVal.textContent = Number(st.drift || 0).toFixed(2);
+
+        const en = (st.knobs && st.knobs.energy) || 0;
+        const fe = $('#fader-energy'), ve = $('#val-energy');
+        if (fe) fe.value = String(en);
+        if (ve) ve.textContent = (en >= 0 ? '+' : '') + Number(en).toFixed(2);
+
+        for (const k in trimSliders) {
+            const v = (st.knobs && st.knobs[k]) || 0;
+            trimSliders[k].value = String(v);
+            trimVals[k].textContent = Number(v).toFixed(2);
+        }
 
         for (const b of document.querySelectorAll('#vocal-mode button')) {
-            b.classList.toggle('on', b.dataset.v === p.vocalMode);
+            b.classList.toggle('on', b.dataset.v === st.vocalMode);
         }
         const vs = $('#vocalise-style');
         if (vs) {
-            vs.value = p.vocaliseStyle || 'auto';
-            vs.disabled = p.vocalMode === 'instrumental';
+            vs.value = st.vocaliseStyle || 'auto';
+            vs.disabled = st.vocalMode === 'instrumental';
         }
-        const bpmOn = $('#bpm-on'), bpmLo = $('#bpm-lo'), bpmHi = $('#bpm-hi');
-        bpmOn.checked = !!p.bpm;
-        bpmLo.disabled = !p.bpm;
-        bpmHi.disabled = !p.bpm;
-        if (p.bpm) { bpmLo.value = String(p.bpm[0]); bpmHi.value = String(p.bpm[1]); }
-        $('#cot-mode').value = p.cot || 'full';
+        $('#cot-mode').value = st.cot || 'off';
+        $('#nl-prompt').value = st.promptText || '';
+        $('#nl-override-on').checked = st.promptMode === 'override';
+    }
 
-        $('#nl-prompt').value = p.promptText || '';
-        for (const b of document.querySelectorAll('#nl-mode button')) {
-            b.classList.toggle('on', b.dataset.m === (p.promptMode || 'blend'));
-        }
+    function addAnchor(anchor) {
+        const st = deps.state();
+        if (!st.anchors) st.anchors = [];
+        st.anchors.push(Object.assign({ id: 'a-' + Date.now() + '-' + Math.floor(Math.random() * 999), weight: 0.7 }, anchor));
+        while (st.anchors.length > 6) st.anchors.shift();
+        renderAnchors();
+        deps.onSurfaceChanged();
     }
 
     function bind() {
-        padTone = createXYPad($('#pad-tone'), {
-            north: 'FULL BAND',
-            south: 'SPARSE',
-            west: 'WARM',
-            east: 'CRISP',
+        padA = createXYPad($('#pad-embed-a'), {
+            north: 'PC2 +',
+            south: 'PC2 −',
+            west: 'PC1 −',
+            east: 'PC1 +',
             accent: '#e6a23c',
             accentRgb: '230, 162, 60',
             onChange: (x, y) => {
-                applyKnobPatch({
-                    timbre: normToAxis(x, ranges.timbre),
-                    texture: normToAxis(x, ranges.texture) * 0.7,
-                    density: normToAxis(y, ranges.density),
-                    arrangement: normToAxis(y, ranges.arrangement) * 0.7,
-                });
+                const st = deps.state();
+                st.coords[0] = Math.round(x * RANGE_PC * 100) / 100;
+                st.coords[1] = Math.round(y * RANGE_PC * 100) / 100;
+                updateCoordReadout();
             },
-            onCommit: () => deps.onPresetMutated(),
+            onCommit: () => deps.onSurfaceChanged(),
         });
 
-        padMotion = createXYPad($('#pad-motion'), {
-            north: 'GROOVE',
-            south: 'DRIFT',
-            west: 'ACOUSTIC',
-            east: 'SYNTH',
+        padB = createXYPad($('#pad-embed-b'), {
+            north: 'PC4 +',
+            south: 'PC4 −',
+            west: 'PC5 −',
+            east: 'PC5 +',
             accent: '#4fd1a5',
             accentRgb: '79, 209, 165',
             onChange: (x, y) => {
-                applyKnobPatch({
-                    electronic: normToAxis(x, ranges.electronic),
-                    groove: normToAxis(y, ranges.groove),
-                    percussion: normToAxis(y, ranges.percussion) * 0.6,
-                });
+                const st = deps.state();
+                st.coords[4] = Math.round(x * RANGE_PC * 100) / 100;
+                st.coords[3] = Math.round(y * RANGE_PC * 100) / 100;
+                updateCoordReadout();
             },
-            onCommit: () => deps.onPresetMutated(),
+            onCommit: () => deps.onSurfaceChanged(),
         });
 
-        // Studio macro faders
-        const bindFader = (sel, resetVal, onVal) => {
-            const el = $(sel);
-            if (!el) return;
-            el.addEventListener('input', () => onVal(parseFloat(el.value)));
-            el.addEventListener('contextmenu', (e) => {
-                e.preventDefault();
-                el.value = String(resetVal);
-                onVal(resetVal);
-            });
-        };
-        const rVal = ranges.valence || { min: -1.5, max: 1 };
-        const fVal = $('#fader-valence');
-        if (fVal) { fVal.min = String(rVal.min); fVal.max = String(rVal.max); }
-        bindFader('#fader-valence', 0, (v) => applyKnobPatch({ valence: v }));
+        buildSecondaryPcs();
+        buildTrimAxes();
 
-        bindFader('#fader-space', 0, (v) => {
-            deps.preset().space = v;
-            syncFadersFromKnobs();
-            deps.onPresetMutated();
+        // Drift radius
+        const dr = $('#fader-drift');
+        dr.addEventListener('input', () => {
+            const v = parseFloat(dr.value);
+            deps.state().drift = v;
+            $('#val-drift').textContent = v.toFixed(2);
+            scheduleAutoRetune();
+        });
+        dr.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            deps.state().drift = 0.45;
+            syncFromState();
+            deps.onSurfaceChanged();
         });
 
+        // Live Energy fader (VAE latent, ~1s live!)
         const rEn = ranges.energy || { min: -2, max: 1 };
-        const fEn = $('#fader-energy');
-        if (fEn) { fEn.min = String(rEn.min); fEn.max = String(rEn.max); }
-        bindFader('#fader-energy', 0, (v) => applyKnobPatch({ energy: v }));
-
-        $('#btn-pads-reset').addEventListener('click', () => {
-            deps.preset().space = 0;
-            applyKnobPatch(Object.assign({}, DEFAULT_KNOBS));
-            syncPadsFromKnobs();
-            deps.onPresetMutated();
+        const fe = $('#fader-energy');
+        fe.min = String(rEn.min);
+        fe.max = String(rEn.max);
+        fe.addEventListener('input', () => {
+            const v = parseFloat(fe.value);
+            deps.state().knobs.energy = v;
+            $('#val-energy').textContent = (v >= 0 ? '+' : '') + v.toFixed(2);
+            if (trimSliders.energy) { trimSliders.energy.value = String(v); trimVals.energy.textContent = v.toFixed(2); }
+            deps.onKnob('energy', v);
+        });
+        fe.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            fe.value = '0';
+            fe.dispatchEvent(new Event('input'));
         });
 
-        $('#btn-fine-toggle').addEventListener('click', () => {
+        // Random Point & Origin
+        $('#btn-random-point').addEventListener('click', () => {
+            deps.state().coords = randomCoords(Math.random, 2.1);
+            syncPads();
+            deps.onSurfaceChanged();
+            deps.status.ok('Jumped to new embedding point');
+        });
+        $('#btn-pads-reset').addEventListener('click', () => {
+            deps.state().coords = [0, 0, 0, 0, 0, 0, 0, 0];
+            syncPads();
+            deps.onSurfaceChanged();
+        });
+
+        // Expandable PC3/6/7/8 & Residual Trim drawers
+        $('#btn-more-pcs').addEventListener('click', () => {
+            const box = $('#secondary-pcs-box');
+            box.hidden = !box.hidden;
+            $('#btn-more-pcs').classList.toggle('on', !box.hidden);
+        });
+        $('#btn-trim-toggle').addEventListener('click', () => {
             const box = $('#fine-axes-box');
             box.hidden = !box.hidden;
-            $('#btn-fine-toggle').classList.toggle('on', !box.hidden);
+            $('#btn-trim-toggle').classList.toggle('on', !box.hidden);
         });
 
-        buildFineAxes();
-
-        // Voice-as-Instrument & Tempo
+        // Voice & Score
         const vs = clear($('#vocalise-style'));
         for (const name of VOCALISE_STYLES) {
             vs.appendChild(h('option', { value: name }, name === 'auto' ? 'auto palette' : name));
         }
-        vs.addEventListener('change', () => { deps.preset().vocaliseStyle = vs.value; deps.onPresetMutated(); });
+        vs.addEventListener('change', () => { deps.state().vocaliseStyle = vs.value; deps.onSurfaceChanged(); });
         for (const b of document.querySelectorAll('#vocal-mode button')) {
             b.addEventListener('click', () => {
-                deps.preset().vocalMode = b.dataset.v;
-                syncFromPreset();
-                deps.onPresetMutated();
+                deps.state().vocalMode = b.dataset.v;
+                syncFromState();
+                deps.onSurfaceChanged();
             });
         }
+        $('#cot-mode').addEventListener('change', (e) => { deps.state().cot = e.target.value; deps.onSurfaceChanged(); });
 
-        const updateBpm = () => {
-            const on = $('#bpm-on').checked;
-            $('#bpm-lo').disabled = !on;
-            $('#bpm-hi').disabled = !on;
-            const a = Math.max(50, Math.min(200, +$('#bpm-lo').value || 84));
-            const b = Math.max(50, Math.min(200, +$('#bpm-hi').value || 118));
-            deps.preset().bpm = on ? [Math.min(a, b), Math.max(a, b)] : null;
-            deps.onPresetMutated();
-        };
-        for (const id of ['#bpm-on', '#bpm-lo', '#bpm-hi']) $(id).addEventListener('change', updateBpm);
-        $('#cot-mode').addEventListener('change', (e) => { deps.preset().cot = e.target.value; deps.onPresetMutated(); });
-
-        // World B Blend controls
-        $('#world-b-select').addEventListener('change', (e) => {
-            deps.preset().worldB = e.target.value;
-            renderWorlds();
-            deps.onPresetMutated();
-        });
-        $('#world-blend').addEventListener('input', (e) => {
-            const pct = parseInt(e.target.value, 10) || 35;
-            deps.preset().blend = pct / 100;
-            $('#world-blend-val').textContent = (100 - pct) + '% A · ' + pct + '% B';
-            deps.onPresetMutated(true);
-        });
-
-        // Natural language drawer
+        // Natural Language (optional: Pin as Anchor OR Raw Override)
         $('#btn-nl-toggle').addEventListener('click', () => {
             const box = $('#nl-drawer');
             box.hidden = !box.hidden;
             $('#btn-nl-toggle').classList.toggle('on', !box.hidden);
         });
         $('#nl-prompt').addEventListener('input', (e) => {
-            deps.preset().promptText = e.target.value;
-            deps.onPresetMutated(true);
+            deps.state().promptText = e.target.value;
+            if (deps.state().promptMode === 'override') scheduleAutoRetune();
         });
-        for (const b of document.querySelectorAll('#nl-mode button')) {
-            b.addEventListener('click', () => {
-                deps.preset().promptMode = b.dataset.m;
-                syncFromPreset();
-                deps.onPresetMutated();
-            });
-        }
+        $('#nl-override-on').addEventListener('change', (e) => {
+            deps.state().promptMode = e.target.checked ? 'override' : 'off';
+            deps.onSurfaceChanged();
+        });
+        $('#btn-nl-pin').addEventListener('click', () => {
+            const text = $('#nl-prompt').value.trim();
+            if (!text) { deps.status.warn('Type any description to project into embed_tokens'); return; }
+            deps.onPinTextAnchor(text);
+        });
 
         // Presets
         $('#preset-select').addEventListener('change', (e) => deps.onSelectPreset(e.target.value));
@@ -384,34 +388,35 @@ export function buildControlSurface(deps) {
         });
         $('#btn-preset-confirm').addEventListener('click', () => {
             const inp = $('#preset-save-name');
-            const name = (inp.value || '').trim() || (deps.preset().name + ' Mix');
-            const cur = deps.preset();
+            const name = (inp.value || '').trim() || ('Surface ' + new Date().toLocaleTimeString());
+            const cur = deps.state();
             cur.name = name;
-            const saved = deps.presets.saveCustom(cur);
+            const saved = deps.store.saveCustom(cur);
             inp.value = '';
             $('#preset-save-row').hidden = true;
             deps.onSelectPreset(saved.id);
-            deps.status.ok('Saved mix "' + saved.name + '"');
+            deps.status.ok('Saved surface "' + saved.name + '"');
         });
         $('#btn-preset-delete').addEventListener('click', () => {
-            const cur = deps.preset();
+            const cur = deps.state();
             if (cur.builtin) return;
-            deps.presets.deleteCustom(cur.id);
-            deps.onSelectPreset(deps.presets.activeId());
-            deps.status.ok('Deleted custom mix');
+            deps.store.deleteCustom(cur.id);
+            deps.onSelectPreset(deps.store.activeId());
+            deps.status.ok('Deleted saved surface');
         });
+        $('#btn-retune-now').addEventListener('click', () => deps.onSurfaceChanged());
 
-        $('#btn-retune-now').addEventListener('click', () => deps.onRetuneNow());
-
-        syncFromPreset();
+        syncFromState();
     }
 
     return {
         bind,
-        syncFromPreset,
+        syncFromState,
+        addAnchor,
+        renderAnchors,
         redrawPads() {
-            if (padTone) padTone.redraw();
-            if (padMotion) padMotion.redraw();
+            if (padA) padA.redraw();
+            if (padB) padB.redraw();
         },
     };
 }

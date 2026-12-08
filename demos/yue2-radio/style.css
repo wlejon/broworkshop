@@ -368,41 +368,21 @@ input[type="range"] {
 .bpm-row { display: flex; align-items: center; gap: 6px; }
 .bpm-row input[type="number"] { width: 54px; padding: 3px 6px; }
 
-/* Sonic Worlds Grid */
-.world-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.world-card {
-  display: flex; align-items: center; gap: 6px; text-align: left;
-  padding: 5px 7px; border-radius: 7px;
-  background: var(--recess); border: 1px solid var(--line); color: var(--ink);
-  cursor: pointer; position: relative;
+/* Coordinate strip & Pinned Anchors */
+.coord-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.anchor-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.anchor-row {
+  background: var(--recess); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
 }
-.world-card:hover { border-color: var(--line-hi); }
-.world-card.is-a { background: var(--accent-bg); border-color: var(--accent); }
-.world-card.is-b { background: var(--mint-bg); border-color: var(--mint); }
-.world-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.world-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.world-name { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.world-sub { font-size: 10px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.world-tag {
-  font-size: 9px; font-family: var(--mono); font-weight: 700;
-  padding: 1px 5px; border-radius: 4px; flex-shrink: 0;
-}
-.world-tag.tag-a { background: var(--accent); color: #0b0c10; }
-.world-tag.tag-b { background: var(--mint); color: #0b0c10; }
-
-.blend-controls { display: flex; flex-direction: column; gap: 6px; }
-.blend-row { display: flex; align-items: center; gap: 8px; }
-.blend-row select, .blend-row input[type="range"] { flex: 1; }
-
-.ex-pills { display: flex; flex-wrap: wrap; gap: 4px; }
-.ex-pill {
-  background: var(--recess); border: 1px solid var(--line); color: var(--ink-dim);
-  border-radius: 999px; padding: 2px 8px; font-size: 10.5px; cursor: pointer;
-}
-.ex-pill:hover { color: var(--ink-mid); border-color: var(--line-hi); }
-.ex-pill.on { background: var(--danger-bg); border-color: rgba(224, 108, 117, 0.55); color: #ffb3ba; }
+.anchor-head { display: flex; align-items: center; gap: 6px; }
+.anchor-name { font-size: 11.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.anchor-slider-row { display: flex; align-items: center; gap: 8px; }
+.anchor-slider-row input[type="range"] { flex: 1; }
+.anchor-pct { font-size: 10.5px; color: var(--accent-hi); width: 34px; text-align: right; }
 
 .nl-drawer { display: flex; flex-direction: column; gap: 6px; }
+.nl-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 /* ── Ableton Crate Workspace ────────────────────────────────────────────────── */
 .crate-layout { display: grid; grid-template-columns: 310px 1fr; gap: 16px; min-height: 0; }

@@ -29,9 +29,10 @@ const yue = bro.music.loadYuE2(modelDir, { arWeights: 'int8' });
 const vae = bro.music.loadVae(vaeDir, { decoderOnly: true });
 
 function pumpUntil(cond, maxMs = 120000) {
-    const t0 = performance.now();
-    while (!cond() && performance.now() - t0 < maxMs) {
-        if (typeof advanceTime === 'function') advanceTime(50);
+    const t0 = Date.now();
+    while (!cond() && Date.now() - t0 < maxMs) {
+        if (typeof advanceTime === 'function') advanceTime(16);
+        if (typeof wallSleep === 'function') wallSleep(4);
         frames(1);
     }
     return cond();
@@ -160,6 +161,75 @@ test('upgraded YuE2Endless: keepSeconds, wordless vocalise target, getRecentAudi
 
     st.stop();
     check(pumpUntil(() => doneFlag, 15000), 'endless stopped cleanly');
+});
+
+test('native tagEmbeds, embedBasis, embedTags & embedCodecs across generate/stream/endless', () => {
+    const b = bro.music.embedBasis;
+    check(b && b.hidden === 2048 && b.pcs.length === 8 && b.mean.length === 2048 && b.targetRms > 0.1,
+        'bro.music.embedBasis exposed (8 PCs, rms=' + (b && b.targetRms) + ')');
+
+    const makeEmbed = (c0, c1) => {
+        const H = b.hidden, K = b.defaultSlots, out = new Float32Array(K * H);
+        for (let r = 0; r < K; r++) {
+            let ss = 0;
+            for (let j = 0; j < H; j++) {
+                const v = b.mean[j] + (c0 * b.pcs[0][j] + c1 * b.pcs[1][j]) * 0.65 * b.targetRms;
+                out[r * H + j] = v;
+                ss += v * v;
+            }
+            const sc = b.targetRms / Math.sqrt(ss);
+            for (let j = 0; j < H; j++) out[r * H + j] *= sc;
+        }
+        return out;
+    };
+
+    const lyrics = '[Intro]\n\n[Instrumental]\n\n[Outro]\n';
+    const runGen = (opts) => {
+        let res = null, err = null;
+        yue.generate(Object.assign({}, opts, {
+            onDone: (r, i) => { if (i && i.error) err = i.error; else res = r; },
+        }));
+        check(pumpUntil(() => res !== null || err !== null, 90000), 'generate settled');
+        if (err) throw new Error(err);
+        return res;
+    };
+
+    const eNeg = makeEmbed(-2, 0), ePos = makeEmbed(2, 0);
+    const r1 = runGen({ tagEmbeds: eNeg, lyrics, cot: 'off', seed: 901, odeSteps: 8, semanticSampling: { minTokens: 32, maxTokens: 120 } });
+    const r2 = runGen({ tagEmbeds: ePos, lyrics, cot: 'off', seed: 901, odeSteps: 8, semanticSampling: { minTokens: 32, maxTokens: 120 } });
+    const r3 = runGen({ tagEmbeds: ePos, lyrics, cot: 'full', seed: 901, odeSteps: 8, semanticSampling: { minTokens: 32, maxTokens: 120 } });
+    let diff = 0;
+    for (let i = 0; i < Math.min(r1.semantic.length, r2.semantic.length); i++) if (r1.semantic[i] !== r2.semantic[i]) diff++;
+    check(r1.frames >= 32 && r2.frames >= 32 && diff > 10, 'tagEmbeds moves cot=off generation (' + diff + ' token diffs)');
+    check(r3.frames >= 32 && r3.plan && r3.plan.abc.length > 20, 'tagEmbeds drives cot=full ABC plan (' + r3.plan.abc.length + ' chars)');
+
+    const cEmb = yue.embedCodecs(r1.semantic, 12);
+    const tEmb = yue.embedTags('warm analog chords', 12);
+    eq(cEmb.length, 12 * 2048, 'embedCodecs returned 12 x 2048 floats');
+    eq(tEmb.length, 12 * 2048, 'embedTags returned 12 x 2048 floats');
+
+    // Verify tagEmbeds inside Yue2Stream & Yue2Endless
+    let sAud = 0, sDone = false;
+    const st = yue.stream({
+        vae, radio: false, aheadSongs: 1, previewSeconds: 10, previewOdeSteps: 8,
+        songs: [{ tagEmbeds: cEmb, lyrics, cot: 'off', seed: 902, odeSteps: 8, tag: 'emb-song' }],
+        onAudio: (c) => { sAud = c.sample0 + c.frames; },
+        onDone: () => { sDone = true; },
+    });
+    check(pumpUntil(() => { st.setPlayhead(sAud); return sAud >= 48000; }, 60000), 'Yue2Stream produced audio from tagEmbeds');
+    st.stop();
+    check(pumpUntil(() => sDone, 15000), 'Yue2Stream stopped');
+
+    let eAud = 0, eDone = false;
+    const es = yue.endless({
+        vae, chunkFrames: 100, memory: 50, odeSteps: 8,
+        target: { tagEmbeds: ePos, tag: 'emb-flow' },
+        onAudio: (c) => { eAud = c.sample0 + c.frames; },
+        onDone: () => { eDone = true; },
+    });
+    check(pumpUntil(() => { es.setPlayhead(eAud); return eAud >= 48000 * 2; }, 60000), 'Yue2Endless produced audio from tagEmbeds');
+    es.stop();
+    check(pumpUntil(() => eDone, 15000), 'Yue2Endless stopped');
 });
 
 if (sepDir) {

@@ -10,16 +10,15 @@
 import { PROGRAM_RATE } from "./player.js";
 import { endlessVocaliseSheet } from "./vocalise.js";
 import { saveDir, savePathFor, exportPrefs } from "./takes.js";
-import { spacePhrase, surfaceHints } from "./palettes.js";
-import { composeWorldStyle } from "./director.js";
+import { buildTagEmbeds, formatCoords, randomCoords } from "./embed_surface.js";
 
 const KEEP_SECONDS = 180;
 
 export const BRANCH_PRESETS = [
-    { id: 'darker',  label: 'Nocturnal & Deep', add: 'dark melancholic minor chords, deep bass, moody atmospheric pads', knobs: { valence: -0.9, timbre: -0.6, energy: -0.2 } },
-    { id: 'drive',   label: 'Locked Groove',    add: 'tight syncopated pocket drums, punchy bassline, driving rhythmic groove', knobs: { groove: 0.75, percussion: 2.5, energy: 0.4, density: 0.35 } },
-    { id: 'strip',   label: 'Organic Acoustic', add: 'unplugged intimate acoustic guitar, upright bass, felt piano, warm close room', knobs: { electronic: -1.1, density: -0.75, groove: -0.4, energy: -0.3 } },
-    { id: 'synth',   label: 'Analog Synth Wash', add: 'analog synthesizers, wide chorus pads, shimmering arpeggios, lush hall reverb', knobs: { electronic: 1.1, timbre: 0.3, density: 0.4 } },
+    { id: 'rand',   label: 'Random Manifold Jump', kind: 'random' },
+    { id: 'flip12', label: 'Flip PC1 / PC2',       kind: 'flip12' },
+    { id: 'flip45', label: 'Flip PC5 / PC4',       kind: 'flip45' },
+    { id: 'calm',   label: 'Pull Back Energy',     kind: 'calm', knobs: { energy: -0.7, density: -0.6 } },
 ];
 
 export function createEndlessRadio(deps) {
@@ -35,33 +34,38 @@ export function createEndlessRadio(deps) {
 
     const notify = () => { if (deps.onChange) deps.onChange(); };
 
-    function stationTarget(station, overrides) {
+    function stationTarget(state, overrides) {
         const o = overrides || {};
-        const style = o.style != null ? o.style : buildStationStyle(station);
         const vocalise = o.vocalise !== undefined
             ? o.vocalise
-            : (station.vocalMode === 'instrumental' ? null : endlessVocaliseSheet(station.vocaliseStyle || 'ethereal', seed++));
+            : (state.vocalMode === 'instrumental' ? null : endlessVocaliseSheet(state.vocaliseStyle || 'ethereal', seed++));
+        const useRawPrompt = o.style != null
+            || (state.promptMode === 'override' && state.promptText && state.promptText.trim().length > 0);
+        if (useRawPrompt && !o.tagEmbeds) {
+            const style = o.style != null ? o.style : state.promptText.trim();
+            return {
+                style,
+                tagEmbeds: null,
+                score: o.score !== undefined ? o.score : currentScore,
+                vocalise,
+                knobs: Object.assign({}, state.knobs, o.knobs || {}),
+                tag: o.tag || style.slice(0, 32) || 'Flow',
+            };
+        }
+        const built = o.tagEmbeds ? { tagEmbeds: o.tagEmbeds, coords: state.coords } : buildTagEmbeds(state, Math.random, { noDrift: true });
         return {
-            style,
+            style: '',
+            tagEmbeds: built.tagEmbeds,
             score: o.score !== undefined ? o.score : currentScore,
             vocalise,
-            knobs: Object.assign({}, station.knobs, o.knobs || {}),
-            tag: o.tag || station.name || 'Flow',
+            knobs: Object.assign({}, state.knobs, o.knobs || {}),
+            tag: o.tag || formatCoords(built.coords),
         };
     }
 
-    function buildStationStyle(preset) {
-        const comp = composeWorldStyle(preset);
-        const parts = [
-            comp.baseTags,
-            spacePhrase(preset.space),
-            ...surfaceHints(preset.knobs),
-            preset.promptMode !== 'override' && preset.promptText ? preset.promptText.trim() : '',
-            ...comp.exPhrases,
-            preset.vocalMode === 'wordless' ? 'wordless vocal pads, ethereal voice' : (preset.vocalMode === 'instrumental' ? 'instrumental' : ''),
-            preset.bpm ? Math.round((preset.bpm[0] + preset.bpm[1]) / 2) + ' bpm' : '',
-        ].filter(Boolean);
-        return parts.join(', ') || 'warm analog downtempo, Rhodes piano, subtle drums, pads, instrumental';
+    function buildStationStyle(state) {
+        if (state.promptMode === 'override' && state.promptText && state.promptText.trim()) return state.promptText.trim();
+        return formatCoords(state.coords);
     }
 
     function start(customTarget) {
@@ -204,12 +208,33 @@ export function createEndlessRadio(deps) {
 
     function openBranch(presetOrTarget) {
         if (!st) { deps.status.warn('Start Endless Flow first'); return -1; }
-        const station = deps.station();
-        const style = presetOrTarget.style || (currentStyle ? currentStyle + ', ' + presetOrTarget.add : presetOrTarget.add);
+        const state = deps.station();
+        if (presetOrTarget.style) {
+            const id = st.branch({
+                style: presetOrTarget.style,
+                tag: presetOrTarget.label || presetOrTarget.tag || 'Branch',
+                knobs: Object.assign({}, state.knobs, presetOrTarget.knobs || {}),
+            });
+            notify();
+            return id;
+        }
+        const nextCoords = (state.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice();
+        if (presetOrTarget.kind === 'random') {
+            const rc = randomCoords(Math.random, 2.2);
+            for (let i = 0; i < 8; i++) nextCoords[i] = rc[i];
+        } else if (presetOrTarget.kind === 'flip12') {
+            nextCoords[0] = Math.abs(nextCoords[0]) < 0.4 ? 1.8 : -nextCoords[0];
+            nextCoords[1] = Math.abs(nextCoords[1]) < 0.4 ? -1.6 : -nextCoords[1];
+        } else if (presetOrTarget.kind === 'flip45') {
+            nextCoords[4] = Math.abs(nextCoords[4]) < 0.4 ? 1.8 : -nextCoords[4];
+            nextCoords[3] = Math.abs(nextCoords[3]) < 0.4 ? -1.6 : -nextCoords[3];
+        }
+        const built = buildTagEmbeds(Object.assign({}, state, { coords: nextCoords }), Math.random, { noDrift: true });
         const id = st.branch({
-            style,
-            tag: presetOrTarget.label || presetOrTarget.tag || 'Branch',
-            knobs: Object.assign({}, station.knobs, presetOrTarget.knobs || {}),
+            style: '',
+            tagEmbeds: built.tagEmbeds,
+            tag: presetOrTarget.label || formatCoords(nextCoords),
+            knobs: Object.assign({}, state.knobs, presetOrTarget.knobs || {}),
         });
         notify();
         return id;
