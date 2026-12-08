@@ -259,7 +259,8 @@ const ready = (async () => {
     const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
     status('making the city breakable');
     wreck = await createWreck(scene, city, b, { hz: wa('--wreck-hz'), substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell'),
-                                                grit: wa('--wreck-grit'), onRubble: (pts, r) => cars?.block(pts, r) });
+                                                grit: wa('--wreck-grit'), onRubble: (pts, r) => cars?.block(pts, r),
+                                                onTaken: (ids) => { for (let i = 0; i < ids.length; i++) world.setInstanceActive(massTable, ids[i], false); } });
     wreck.setNight(NIGHT[timeMode]);
     // (Told of no blast yet, here: told first in the first strike's frame, the buildings and the
     // wreck took 2.8 ms of it; 0.3 since.)
@@ -369,7 +370,7 @@ function updateBalls(dt) {
             b.placed = true; b.node.setPosition(p[0], p[1], p[2]); b.node.quaternion = [p[4], p[5], p[6], p[7]];
             // (Down in the street, the cars it rolls over crushed (as rubble crushes them, the
             // road left open): a 400 t shot rolled on through the traffic, untouched.)
-            if (p[1] - b.r < city.graded(p[0], p[2]) + 1.6) cars?.crush([p[0], p[2]], b.r);
+            if (p[1] - b.r < world.sampleField(groundBody, p[0], p[2]) + 1.6) cars?.crush([p[0], p[2]], b.r);
         }
         else if (!b.placed) b.node.setPosition(b.o[0] + b.v[0] * b.age, b.o[1] + b.v[1] * b.age - 4.9 * b.age * b.age, b.o[2] + b.v[2] * b.age);
         if ((b.placed && p[3] < 0) || b.gen !== ballGen[b.id]) { b.node.destroy?.(); balls.splice(i, 1); }

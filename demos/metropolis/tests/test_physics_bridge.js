@@ -78,12 +78,42 @@ const groundAt0 = w.sampleField(m.groundBody, pose0[0], pose0[2]);
 check(pose0[1] >= groundAt0 + 0.45 && pose0[1] <= groundAt0 + 1.2,
     `dynamic sphere settled on .bk street (y=${pose0[1].toFixed(3)}, ground=${groundAt0.toFixed(3)})`);
 
-// 5. Ground raycast reflects live crater update
+// 5. Batch raycast across tower + cratered ground
 m.terrain.setCrater(dropX, dropZ, 25.0, 8.0);
 w.updateKernelField(m.groundBody, { kernel: m.terrain.groundKernel(), center: [dropX, 0, dropZ], radius: 65.0 });
-const crHit = m.rayCity([dropX, gY + 50.0, dropZ], [0, -1, 0], 150.0, { ground: true });
-check(crHit && crHit.mass === -1 && crHit.point[1] < gY - 5.0,
-    `crater lowered bro.dynamics .bk ground raycast (before=${gY.toFixed(2)}, crater=${crHit?.point?.[1]?.toFixed(2)})`);
+const bOrigins = new Float64Array([
+    probeOrigin[0], probeOrigin[1], probeOrigin[2],
+    dropX, gY + 50.0, dropZ,
+]);
+const bDirs = new Float64Array([
+    probeDir[0], probeDir[1], probeDir[2],
+    0, -1, 0,
+]);
+const bHits = new Float64Array(2 * 9);
+const bCount = w.raycastBatch(bOrigins, bDirs, 150.0, bHits, 3);
+check(bCount === 2 && bHits[7] === m.massTable && bHits[8] === best && bHits[9 + 7] === m.groundBody && bHits[9 + 2] < gY - 5.0,
+    `raycastBatch hit tower (${bHits[8]}) + lowered crater ground (y=${bHits[9 + 2].toFixed(2)} < ${(gY - 5).toFixed(2)})`);
+
+// 6. Live GPU destruction -> CPU bro.dynamics coherence (wreck onTaken -> setInstanceActive(false))
+// Strike the tested tower mass so GPU wreck takes it down, step frames until tkRead fires onTaken,
+// and confirm world.raycast & fly camera moveCapsule pass cleanly through the former wall.
+m.wreck.shot({ position: [tx, midY, tz], dir: probeDir, reach: Math.max(hw, hd) + 16, speed: 65 });
+let cleared = false;
+for (let f = 0; f < 180; f++) {
+    advanceTime(33);
+    flush();
+    const afterHit = m.rayCity(probeOrigin, probeDir, hw + 13.0);
+    if (!afterHit || afterHit.mass !== best) { cleared = true; break; }
+}
+check(cleared, `GPU wreck takedown deactivated tower mass ${best} in bro.dynamics via onTaken`);
+
+// Fly camera now passes into the destroyed tower's former volume instead of hitting a ghost wall!
+m.cam.setPose(camStart, 0, 0);
+m.cam.moveBy(-nx * 6.0, 0, -nz * 6.0);
+const camCleared = m.cam.state().pos;
+const distAfterClear = (camCleared[0] - tx) * nx + (camCleared[2] - tz) * nz;
+check(distAfterClear < hw - 0.5,
+    `fly camera passed through destroyed tower breach (dist=${distAfterClear.toFixed(3)} < ${(hw - 0.5).toFixed(3)})`);
 
 for (const b of dynBodies) w.removeBody(b);
 meshNode.destroy();
