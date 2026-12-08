@@ -56,6 +56,10 @@ export function radioVisual(canvas, ctlHost) {
 
     function readBands(n) {
         if (bands.length !== n) { bands = new Float32Array(n); peaks = new Float32Array(n); peakHold = new Float32Array(n); }
+        return fillBands(bands);
+    }
+    function fillBands(out) {
+        const n = out.length;
         an.getFloatFrequencyData(freq);
         const binHz = audioContext().sampleRate / an.fftSize, nb = freq.length;
         for (let i = 0; i < n; i++) {
@@ -64,9 +68,9 @@ export function radioVisual(canvas, ctlHost) {
             b0 = Math.min(nb - 1, b0); b1 = Math.min(nb, b1);
             let m = -Infinity;
             for (let b = b0; b < b1; b++) if (freq[b] > m) m = freq[b];
-            bands[i] = level(m);
+            out[i] = level(m);
         }
-        return bands;
+        return out;
     }
 
     function size() {
@@ -183,8 +187,32 @@ export function radioVisual(canvas, ctlHost) {
         g.beginPath(); g.arc(cx, cy, R - 3, 0, Math.PI * 2); g.stroke();
     }
 
+    // The music's pulse for the rest of the UI (the pad glows with it), read
+    // once a frame whether or not the visualizer is shown: level is the mean
+    // band level, bass the lowest bands', kick jumps to 1 on a bass onset and
+    // decays over about a beat.
+    const pulse = { level: 0, bass: 0, kick: 0 };
+    let pulseBassMean = 0, sinceKick = 1;
+    const pulseBands = new Float32Array(48);
+    function readPulse(dt) {
+        if (!analyser()) return;
+        const v = fillBands(pulseBands);
+        let lv = 0, bass = 0;
+        for (let i = 0; i < 48; i++) lv += v[i];
+        for (let i = 0; i < 6; i++) bass += v[i];
+        lv /= 48; bass /= 6;
+        pulseBassMean += (bass - pulseBassMean) * Math.min(1, dt * 3);
+        sinceKick += dt;
+        pulse.kick *= Math.exp(-dt * 6);
+        if (bass > 0.22 && bass > pulseBassMean * 1.15 && sinceKick > 0.32) { pulse.kick = Math.min(1, 0.5 + bass); sinceKick = 0; }
+        pulse.level += (lv - pulse.level) * Math.min(1, dt * 14);
+        pulse.bass += (bass - pulse.bass) * Math.min(1, dt * 14);
+    }
+
     return {
+        pulse() { return pulse; },
         tick(dt) {
+            readPulse(dt);
             if (!prefs.data.on || !size() || !analyser()) return;
             const s = prefs.data.style;
             if (s === 'scope') drawScope();

@@ -310,6 +310,8 @@ const surface = buildControlSurface({
     status,
     // A typed sound's [12, 2048] tag embedding; null until YuE2 is loaded.
     embedText: (text) => (yue && yue.loaded ? yue.embedTags(text, 12) : null),
+    // The music's pulse (lib/visual.js); the visualizer is made further down.
+    pulse: () => { try { return vis.pulse(); } catch (_) { return null; } },
     modelReady: () => !!(yue && yue.loaded),
     onSelectPreset: (id) => {
         store.setActive(id);
@@ -740,6 +742,7 @@ frameLoop((dt) => {
 globalThis.__yue2Radio = {
     store, director, songRadio, endlessRadio, library, surface, switchWorkspace, nowPlaying,
     programPlayer: progPlayer,
+    pulse: () => vis.pulse(),
     modelsReady: () => !!(yue && vae),
     atlases: () => ({ genres: genreAtlas, instruments: instAtlas }),
     modelDownload,

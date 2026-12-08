@@ -236,6 +236,41 @@ export function createCornerPad(o) {
         return field;
     }
 
+    // The music under the puck: a glow in the mix's colour that swells with
+    // the level, and a ripple from the puck on each kick.
+    let ripples = [], lastKick = 0, lastPulseMs = 0;
+    function musicPulse() {
+        const b = o.pulse && o.pulse();
+        return b && b.level > 0.02 ? b : null;
+    }
+    function mixRgb(w) {
+        const cols = CORNER_COLORS.map(hexRgb), c = [0, 0, 0];
+        for (let k = 0; k < 4; k++) for (let ch = 0; ch < 3; ch++) c[ch] += w[k] * cols[k][ch];
+        return c.map(Math.round).join(', ');
+    }
+    function drawPulse(b, r) {
+        const now = performance.now(), dt = Math.min(0.1, lastPulseMs ? (now - lastPulseMs) / 1000 : 0);
+        lastPulseMs = now;
+        const p = pad(), [px, py] = toPx(p.x, p.y), rgb = mixRgb(padWeights(p.x, p.y));
+        const reach = Math.max(r.w, r.h);
+        const R = (0.28 + 0.4 * b.level + 0.12 * b.kick) * reach;
+        const glow = g.createRadialGradient(px, py, 0, px, py, R);
+        glow.addColorStop(0, `rgba(${rgb}, ${(0.12 + 0.34 * b.level + 0.22 * b.kick).toFixed(3)})`);
+        glow.addColorStop(1, `rgba(${rgb}, 0)`);
+        g.fillStyle = glow;
+        g.fillRect(r.l, r.t, r.w, r.h);
+        if (b.kick > lastKick + 0.25) ripples.push({ r: 14 * dpr, a: b.kick });
+        lastKick = b.kick;
+        g.lineWidth = 2 * dpr;
+        for (const q of ripples) {
+            q.r += dt * reach * 0.6;
+            const fade = Math.max(0, 1 - q.r / (reach * 0.6));
+            g.strokeStyle = `rgba(${rgb}, ${(q.a * fade * fade * 0.55).toFixed(3)})`;
+            g.beginPath(); g.arc(px, py, q.r, 0, Math.PI * 2); g.stroke();
+        }
+        ripples = ripples.filter((q) => q.r < reach * 0.6);
+    }
+
     function draw() {
         if (!ensureSize()) return;
         const st = o.getState();
@@ -253,6 +288,8 @@ export function createCornerPad(o) {
         g.clip();
         g.imageSmoothingEnabled = true;
         g.drawImage(colorField(), 0, 0, FIELD, FIELD, r.l, r.t, r.w, r.h);
+        const beat = live ? musicPulse() : null;
+        if (beat) drawPulse(beat, r);
         g.restore();
 
         // Quarter grid; the centre lines a little brighter.
@@ -302,9 +339,9 @@ export function createCornerPad(o) {
         }
 
         // The puck: solid when it is the mix, hollow until it takes over.
-        const pr = 12 * dpr;
-        g.fillStyle = 'rgba(255, 255, 255, 0.10)';
-        g.beginPath(); g.arc(px, py, pr + 9 * dpr, 0, Math.PI * 2); g.fill();
+        const pr = 12 * dpr, kick = beat ? beat.kick : 0;
+        g.fillStyle = `rgba(255, 255, 255, ${(0.10 + 0.22 * kick).toFixed(3)})`;
+        g.beginPath(); g.arc(px, py, pr + (9 + 9 * kick) * dpr, 0, Math.PI * 2); g.fill();
         g.lineWidth = 3 * dpr;
         g.strokeStyle = '#090b10';
         g.beginPath(); g.arc(px, py, pr + 1.5 * dpr, 0, Math.PI * 2); g.stroke();

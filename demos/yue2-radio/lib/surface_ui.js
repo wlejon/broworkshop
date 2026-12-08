@@ -680,6 +680,7 @@ export function buildControlSurface(deps) {
             getAtlases: deps.getAtlases,
             embedText: deps.embedText,
             modelReady: deps.modelReady,
+            pulse: deps.pulse,
             onMix: onPadMix,
         });
 
