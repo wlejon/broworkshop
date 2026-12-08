@@ -21,9 +21,8 @@ const SPEC = { material: 'stone', floor: 'concrete', radius: 0.34, mass: 14, dur
 const SPEEDS = Array.from({ length: 18 }, (_, k) => 0.25 * Math.pow(1.25, k));
 // Pressure of the reference (Pa at 1 m) to engine units, matched by ear
 // measurement in the live scene from the default camera: the reference's
-// 2.11 m drop at the median loudness of the game's (about -47 LUFS there;
-// the game's own drop varies by about 10 dB from one drop to the next).
-const REF_GAIN = 2.15e-3;
+// 2.11 m drop at the loudness of the game's (about -50 LUFS there).
+const REF_GAIN = 1.55e-3;
 // How far a pressure grows with impact speed between two rendered speeds.
 const SPEED_EXPONENT = 1.2;
 
