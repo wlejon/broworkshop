@@ -17,6 +17,7 @@ const PAD_Y = 24;
 const SNAP_PX = 15;
 const SPOT_HIT_PX = 16;
 const WARP_K = 1.25;
+const GLOW_SCALE = 8;
 
 const toDisp = (c) => Math.asinh(c * WARP_K);
 const fromDisp = (d) => Math.sinh(d) / WARP_K;
@@ -47,7 +48,11 @@ export function createAtlasMap(canvas, opts) {
     let hoverAnchorId = null;
 
     let W = 0, H = 0, dpr = 1, g = null;
-    let bgCanvas = null, bgKey = '';
+    // The family glow, painted once per plane and size at GLOW_SCALE below the
+    // canvas and scaled up as each frame's first draw. In bro a fresh offscreen
+    // canvas costs its pixel count on the first drawImage (a full-size one
+    // ~45 ms), so the glow stays small and the grid is stroked live.
+    const glowCache = new Map();
 
     function ensureSize() {
         const r = canvas.getBoundingClientRect();
@@ -59,7 +64,7 @@ export function createAtlasMap(canvas, opts) {
             canvas.width = W = w;
             canvas.height = H = h;
             g = canvas.getContext('2d');
-            bgKey = '';
+            glowCache.clear();
         }
         return true;
     }
@@ -91,21 +96,39 @@ export function createAtlasMap(canvas, opts) {
         ];
     }
 
-    function rebuildBackground() {
-        if (!atlas || !W || !H) return;
-        const key = `${W}x${H}:${planeAxes[0]},${planeAxes[1]}:${atlas.liveModel ? 1 : 0}:${atlas.kind}:${rawMode ? 1 : 0}`;
-        if (key === bgKey && bgCanvas) return;
-        bgKey = key;
+    function glowFor() {
+        const key = `${W}x${H}:${planeAxes[0]},${planeAxes[1]}:${atlas.kind}:${atlas.liveModel ? 1 : 0}:${atlas.points.length}`;
+        let glow = glowCache.get(key);
+        if (glow) return glow;
+        const lw = Math.max(1, Math.ceil(W / GLOW_SCALE)), lh = Math.max(1, Math.ceil(H / GLOW_SCALE));
+        const c = document.createElement('canvas');
+        c.width = lw; c.height = lh;
+        const lg = c.getContext('2d');
+        const radius = Math.min(lw, lh) * 0.25;
+        for (const p of atlas.points) {
+            const [px, py] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
+            const x = px / GLOW_SCALE, y = py / GLOW_SCALE;
+            const grad = lg.createRadialGradient(x, y, 0, x, y, radius);
+            grad.addColorStop(0, `rgba(${p.rgb}, 0.09)`);
+            grad.addColorStop(0.5, `rgba(${p.rgb}, 0.025)`);
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            lg.fillStyle = grad;
+            lg.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+        }
+        glow = { canvas: c, w: lw, h: lh };
+        glowCache.set(key, glow);
+        return glow;
+    }
 
-        if (!bgCanvas) bgCanvas = document.createElement('canvas');
-        bgCanvas.width = W;
-        bgCanvas.height = H;
-        const bg = bgCanvas.getContext('2d');
-
+    function drawBackground(bg) {
         bg.fillStyle = '#090b10';
         bg.fillRect(0, 0, W, H);
 
-        if (rawMode) {
+        if (!rawMode) {
+            const glow = glowFor();
+            bg.imageSmoothingEnabled = true;
+            bg.drawImage(glow.canvas, 0, 0, glow.w, glow.h, 0, 0, glow.w * GLOW_SCALE, glow.h * GLOW_SCALE);
+        } else {
             // Crisp open coordinate grid for raw model.embed_tokens exploration
             const padX = PAD_X * dpr, padY = PAD_Y * dpr;
             const iw = W - padX * 2, ih = H - padY * 2;
@@ -119,17 +142,6 @@ export function createAtlasMap(canvas, opts) {
                 bg.moveTo(padX, gy); bg.lineTo(W - padX, gy);
             }
             bg.stroke();
-        } else {
-            const radius = Math.min(W, H) * 0.25;
-            for (const p of atlas.points) {
-                const [px, py] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
-                const grad = bg.createRadialGradient(px, py, 2 * dpr, px, py, radius);
-                grad.addColorStop(0, `rgba(${p.rgb}, 0.09)`);
-                grad.addColorStop(0.5, `rgba(${p.rgb}, 0.025)`);
-                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                bg.fillStyle = grad;
-                bg.fillRect(px - radius, py - radius, radius * 2, radius * 2);
-            }
         }
 
         const [ox, oy] = toPx(0, 0);
@@ -203,9 +215,7 @@ export function createAtlasMap(canvas, opts) {
 
     function draw() {
         if (!ensureSize() || !atlas) return;
-        rebuildBackground();
-        g.clearRect(0, 0, W, H);
-        if (bgCanvas) g.drawImage(bgCanvas, 0, 0);
+        drawBackground(g);
 
         const ax0 = planeAxes[0], ax1 = planeAxes[1];
         const q = filterText.trim().toLowerCase();
@@ -366,6 +376,12 @@ export function createAtlasMap(canvas, opts) {
             let found = false;
             for (const [cx, cy] of cands) {
                 if (!overlaps(cx, cy)) { lx = cx; ly = cy; found = true; break; }
+            }
+            // With a hundred landmarks a crowded label stays a dot until it
+            // matters: near a spot, hovered, snapped, or matching the search.
+            if (!found && !(isSnapped || isHover || isNear || (q && matches))) {
+                g.globalAlpha = 1;
+                continue;
             }
             if (!found) {
                 lx = Math.max(margin, Math.min(W - margin - tw, lx));
@@ -564,12 +580,13 @@ export function createAtlasMap(canvas, opts) {
             g.fillStyle = 'rgba(14, 17, 24, 0.84)';
             g.strokeStyle = 'rgba(255, 255, 255, 0.14)';
             g.lineWidth = 1 * dpr;
+            const hy = H - 40 * dpr;
             g.beginPath();
-            g.roundRect(W / 2 - tw / 2, 12 * dpr, tw, 24 * dpr, 12 * dpr);
+            g.roundRect(W / 2 - tw / 2, hy, tw, 24 * dpr, 12 * dpr);
             g.fill(); g.stroke();
             g.fillStyle = '#b0b9cc';
             g.textAlign = 'center'; g.textBaseline = 'middle';
-            g.fillText(txt, W / 2, 24 * dpr);
+            g.fillText(txt, W / 2, hy + 12 * dpr);
         }
 
         // 9. Hover preview tooltip
@@ -778,12 +795,11 @@ export function createAtlasMap(canvas, opts) {
     }, { passive: false });
 
     return {
-        setAtlas(nextAtlas) { atlas = nextAtlas; bgKey = ''; draw(); },
+        setAtlas(nextAtlas) { atlas = nextAtlas; glowCache.clear(); draw(); },
         setPlane(axes, isRaw = false, nextEmptyHint) {
             planeAxes = axes.slice(0, 2);
             rawMode = !!isRaw;
             if (nextEmptyHint != null) o.emptyHint = nextEmptyHint;
-            bgKey = '';
             draw();
         },
         getPlane() { return planeAxes.slice(); },

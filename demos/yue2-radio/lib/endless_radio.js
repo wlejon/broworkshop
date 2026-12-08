@@ -3,12 +3,12 @@
 // Tuned for low-latency interactive map morphing:
 //   - 5 s chunks (125 frames), retarget=true, aheadSeconds=5 -> map drags morph
 //     smoothly into the live audio in ~3-6 s without ever stopping playback
-//   - Live Energy (~1 s VAE latent shift)
+//   - Live Energy (VAE latent shift, heard once the 1.5 s handed-out lead plays)
 //   - chunkData=true captures live codec tokens so "⊕ Pin Sound" works mid-stream
 //   - Tracks onAirCoords vs targetCoords + plannedEta for the map's live halo
 //   - Optional ABC Score Lock, Parallel Branches, and 1-click 24-bit Clip & Save
 
-import { PROGRAM_RATE } from "./player.js";
+import { PROGRAM_RATE, PROGRAM_LEAD_SECONDS, PROGRAM_RING_SECONDS } from "./player.js";
 import { endlessVocaliseSheet } from "./vocalise.js";
 import { saveDir, savePathFor, exportPrefs } from "./takes.js";
 import { randomCoords } from "./embed_surface.js";
@@ -101,7 +101,7 @@ export function createEndlessRadio(deps) {
         playhead = 0;
         emitted = 0;
 
-        deps.player.reset(3.0);
+        deps.player.reset(PROGRAM_RING_SECONDS);
         try {
             st = yue.endless({
                 vae,
@@ -123,8 +123,8 @@ export function createEndlessRadio(deps) {
                 changeMode: 'auto',
                 odeSteps: 20,              // fast, crisp real-time synthesis
                 seed: ++seed,
-                emitLeadSeconds: 0.45,
-                decodeLeadSeconds: 1.5,
+                emitLeadSeconds: PROGRAM_LEAD_SECONDS,
+                decodeLeadSeconds: PROGRAM_LEAD_SECONDS + 1.0,
                 aheadSeconds: 5.0,
                 retarget: true,
                 chunkData: true,           // exposes tokens so "⊕ Pin Sound" works live!

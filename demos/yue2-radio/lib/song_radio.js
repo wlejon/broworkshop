@@ -10,7 +10,7 @@
 //   - Previous / Replay from keepPlayed via st.getAudio()
 //   - 24-bit / 32-bit float WAV saving + automatic Take + optional Ableton Stems
 
-import { PROGRAM_RATE } from "./player.js";
+import { PROGRAM_RATE, PROGRAM_LEAD_SECONDS, PROGRAM_RING_SECONDS } from "./player.js";
 import { saveDir, savePathFor, saveTake, exportPrefs } from "./takes.js";
 
 const FRAME_SAMPLES = 1920;
@@ -67,7 +67,7 @@ export function createSongRadio(deps) {
         takenStems.clear(); playedList.length = 0;
         nextEnqueueIdx = 0; onAir = -1; playhead = 0; emitted = 0; lastNorm = 0; breakWarnings = 0;
 
-        deps.player.reset(4.5);
+        deps.player.reset(PROGRAM_RING_SECONDS);
         const station = deps.station();
         try {
             st = yue.stream({
@@ -83,7 +83,7 @@ export function createSongRadio(deps) {
                 windows: [250, 500],
                 left: 25,
                 right: 25,
-                emitLeadSeconds: 0.75,
+                emitLeadSeconds: PROGRAM_LEAD_SECONDS,
                 decodeLeadSeconds: 6,
                 knobs: Object.assign({}, station.knobs),
                 onAudio: (c) => { try { deps.player.push(c); } catch (e) { deps.log.add('audio: ' + e.message, 'err'); } },

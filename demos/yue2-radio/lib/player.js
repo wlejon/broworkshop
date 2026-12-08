@@ -8,6 +8,14 @@ import { audioContext, resample } from "/lib/kit/audio.js";
 import { interleave } from "./wav_util.js";
 
 export const PROGRAM_RATE = 48000;
+// How far ahead of the playhead the streams hand audio out. Audio reaches the
+// device ring only through the page thread (onAudio, then push), so this is
+// the longest page-thread stall playback rides through: a map redraw, a
+// layout, a GC or a model call on the page thread all stay inaudible below it.
+// Knob changes and skips are heard about this much later.
+export const PROGRAM_LEAD_SECONDS = 1.5;
+// The device ring: the lead plus the chunk being drained, with room to spare.
+export const PROGRAM_RING_SECONDS = 4;
 
 export function programPlayer() {
     let pb = -1, ringSec = 4;
