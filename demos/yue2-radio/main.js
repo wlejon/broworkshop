@@ -58,11 +58,12 @@ const log = createLog();
 // ── State & Models ───────────────────────────────────────────────────────────
 let yue = null, vae = null, sep = null;
 let workspace = 'flow'; // Land directly on Live Map for instant effortless listening!
-let atlas = createFallbackAtlas();
+let genreAtlas = createFallbackAtlas('genres');
+let instAtlas = createFallbackAtlas('instruments');
 
 const store = surfaceStore();
 let activeState = store.get(store.activeId());
-const director = createDirector({ getAtlas: () => atlas });
+const director = createDirector({ getAtlases: () => ({ genres: genreAtlas, instruments: instAtlas }) });
 const progPlayer = programPlayer();
 const libPlayer = stemPlayer();
 const replayPlayer = stemPlayer();
@@ -109,9 +110,10 @@ function loadCoreModels(modelDir, vaeDir) {
             const sec = ((performance.now() - t0) / 1000).toFixed(1);
             try {
                 const ta = performance.now();
-                atlas = buildAtlasFromModel(yue);
-                surface.refreshAtlas(atlas);
-                log.add(`Mapped ${atlas.points.length} genres from YuE2 embed_tokens in ${(performance.now() - ta).toFixed(0)}ms`, 'ok');
+                genreAtlas = buildAtlasFromModel(yue, 'genres');
+                instAtlas = buildAtlasFromModel(yue, 'instruments');
+                surface.refreshAtlases(genreAtlas, instAtlas);
+                log.add(`Mapped ${genreAtlas.points.length} genres + ${instAtlas.points.length} instruments from YuE2 embed_tokens in ${(performance.now() - ta).toFixed(0)}ms`, 'ok');
             } catch (e) {
                 log.add('Atlas projection fallback: ' + e.message, 'warn');
             }
@@ -273,7 +275,7 @@ library = createLibrary({
 const surface = buildControlSurface({
     store,
     state: () => activeState,
-    getAtlas: () => atlas,
+    getAtlases: () => ({ genres: genreAtlas, instruments: instAtlas }),
     status,
     onSelectPreset: (id) => {
         store.setActive(id);
@@ -719,7 +721,8 @@ frameLoop((dt) => {
 globalThis.__yue2Radio = {
     store, director, songRadio, endlessRadio, library, surface, switchWorkspace,
     state: () => activeState,
-    atlas: () => atlas,
+    atlas: () => genreAtlas,
+    instAtlas: () => instAtlas,
 };
 
 if (!bro.music || bro.music.available === false) {

@@ -1,44 +1,48 @@
-// Interactive Cartographic Genre Embedding Atlas Canvas.
+// Interactive Multi-Spot Cartographic Embedding Atlas Canvas.
 //
-// Hero control surface over YuE2-3B's musical embedding space:
-//   - Atmospheric neighborhood glow field (cached offscreen for effortless 60fps)
-//   - Collision-free genre landmark labels with thin leader lines
-//   - Live gravity tethers from cursor/target to the 3 closest genres
-//   - Dual markers: pulsing Mint "ON AIR" ring + Amber "TARGET" puck + morph ETA arc
-//   - Breadcrumb history trail + Pinned Track/Text Anchor diamond beacons on the map
-//   - Click dot to snap faithfully; drag anywhere to morph; Shift-click dot to pin anchor
+// Works identically for BOTH the Genre Atlas and the Musical Instrument Atlas:
+//   - Smooth invertible asinh/sinh display warp + multi-candidate collision-free labels
+//   - Multi-spot selection (1..6 directly draggable numbered spots per map!)
+//     · Click / drag an existing spot to reposition it live
+//     · Click open space or a landmark to move the selected spot (or drop spot #1)
+//     · "+ Add Spot" mode OR Shift+click / Ctrl+click / Right-click drops a NEW spot
+//     · Alt+click a spot removes it; scroll wheel over a spot adjusts its weight
+//   - Draws a luminous blend polygon & weighted centroid (✦) when 2+ spots are active
+//   - Draws pulsing Mint ON AIR marker + animated ETA countdown arc during live morphs
 
-import { atlasNeighborhood, formatAtlasMix, FAMILY_COLORS } from "./genre_atlas.js";
+import { atlasNeighborhood, formatAtlasMix, spotsCentroid, SPOT_PALETTE } from "./genre_atlas.js";
 
 const PAD_X = 28;
 const PAD_Y = 24;
 const SNAP_PX = 15;
-const WARP_K = 1.25; // Smooth invertible asinh/sinh radial expansion so dense central genres breathe!
+const SPOT_HIT_PX = 16;
+const WARP_K = 1.25;
 
 const toDisp = (c) => Math.asinh(c * WARP_K);
 const fromDisp = (d) => Math.sinh(d) / WARP_K;
 
 export function createAtlasMap(canvas, opts) {
     const o = Object.assign({
-        onChange: null,        // ({ coords, snappedGenre, mix, label, dragging })
-        onCommit: null,        // ({ coords, snappedGenre, mix, label })
-        onPinGenre: null,      // (genrePoint)
+        emptyHint: 'Click any landmark or drag to place a spot',
+        onSpotsChange: null,   // (spots, { dragging, activeId })
+        onSpotsCommit: null,   // (spots, { activeId })
         onClickAnchor: null,   // (anchor)
     }, opts || {});
 
     let atlas = null;
     let planeAxes = [0, 1];
-    let targetCoords = new Float64Array(8);
-    let onAirCoords = null;       // Float64Array(8) | null
-    let snappedGenre = null;      // string | null
-    let anchors = [];             // [{ id, label, kind, weight, coords }]
-    let trail = [];               // recent [{ c0, c1 }] on current plane
+    let spots = [];               // [{ id, coords: number[8], snapped: string|null, weight: number, color: string }]
+    let selectedSpotId = null;
+    let addSpotMode = false;
+    let onAirCoords = null;
+    let anchors = [];
     let filterText = '';
-    let etaState = null;          // { active, remainingSec, totalSec, label }
+    let etaState = null;
 
-    let dragging = false;
-    let hoverPx = null;           // [px, py] CSS px or null
-    let hoverGenreIdx = -1;
+    let dragSpotId = null;
+    let hoverPx = null;
+    let hoverLandmarkIdx = -1;
+    let hoverSpotId = null;
     let hoverAnchorId = null;
 
     let W = 0, H = 0, dpr = 1, g = null;
@@ -88,7 +92,7 @@ export function createAtlasMap(canvas, opts) {
 
     function rebuildBackground() {
         if (!atlas || !W || !H) return;
-        const key = `${W}x${H}:${planeAxes[0]},${planeAxes[1]}:${atlas.liveModel ? 1 : 0}`;
+        const key = `${W}x${H}:${planeAxes[0]},${planeAxes[1]}:${atlas.liveModel ? 1 : 0}:${atlas.kind}`;
         if (key === bgKey && bgCanvas) return;
         bgKey = key;
 
@@ -97,23 +101,20 @@ export function createAtlasMap(canvas, opts) {
         bgCanvas.height = H;
         const bg = bgCanvas.getContext('2d');
 
-        // Deep obsidian studio base
         bg.fillStyle = '#090b10';
         bg.fillRect(0, 0, W, H);
 
-        // Soft atmospheric neighborhood wash around each genre landmark
-        const radius = Math.min(W, H) * 0.24;
+        const radius = Math.min(W, H) * 0.25;
         for (const p of atlas.points) {
             const [px, py] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
             const grad = bg.createRadialGradient(px, py, 2 * dpr, px, py, radius);
-            grad.addColorStop(0, `rgba(${p.rgb}, 0.095)`);
-            grad.addColorStop(0.5, `rgba(${p.rgb}, 0.028)`);
+            grad.addColorStop(0, `rgba(${p.rgb}, 0.09)`);
+            grad.addColorStop(0.5, `rgba(${p.rgb}, 0.025)`);
             grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
             bg.fillStyle = grad;
             bg.fillRect(px - radius, py - radius, radius * 2, radius * 2);
         }
 
-        // Subtle cartographic range rings centered at origin
         const [ox, oy] = toPx(0, 0);
         bg.strokeStyle = 'rgba(255, 255, 255, 0.045)';
         bg.lineWidth = Math.max(1, dpr);
@@ -123,8 +124,6 @@ export function createAtlasMap(canvas, opts) {
             bg.arc(ox, oy, (maxR * k) / 4, 0, Math.PI * 2);
             bg.stroke();
         }
-
-        // Subtle origin crosshairs
         bg.strokeStyle = 'rgba(255, 255, 255, 0.075)';
         bg.beginPath();
         bg.moveTo(ox, PAD_Y * dpr * 0.5); bg.lineTo(ox, H - PAD_Y * dpr * 0.5);
@@ -132,7 +131,7 @@ export function createAtlasMap(canvas, opts) {
         bg.stroke();
     }
 
-    function nearestGenre(px, py) {
+    function nearestLandmark(px, py) {
         if (!atlas) return -1;
         const lim = (SNAP_PX * dpr) * (SNAP_PX * dpr);
         let best = -1, bd = lim;
@@ -141,6 +140,17 @@ export function createAtlasMap(canvas, opts) {
             const [gx, gy] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
             const d = (gx - px) * (gx - px) + (gy - py) * (gy - py);
             if (d < bd) { bd = d; best = i; }
+        }
+        return best;
+    }
+
+    function nearestSpot(px, py) {
+        const lim = (SPOT_HIT_PX * dpr) * (SPOT_HIT_PX * dpr);
+        let best = null, bd = lim;
+        for (const s of spots) {
+            const [sx, sy] = toPx((s.coords && s.coords[planeAxes[0]]) || 0, (s.coords && s.coords[planeAxes[1]]) || 0);
+            const d = (sx - px) * (sx - px) + (sy - py) * (sy - py);
+            if (d < bd) { bd = d; best = s; }
         }
         return best;
     }
@@ -158,6 +168,22 @@ export function createAtlasMap(canvas, opts) {
         return best;
     }
 
+    function nextSpotColor() {
+        const used = new Set(spots.map((s) => s.color));
+        for (const c of SPOT_PALETTE) if (!used.has(c)) return c;
+        return SPOT_PALETTE[spots.length % SPOT_PALETTE.length];
+    }
+
+    function makeSpot(coords, snapped) {
+        return {
+            id: 'sp-' + Date.now() + '-' + Math.floor(Math.random() * 9999),
+            coords: Array.from(coords).slice(0, 8),
+            snapped: snapped || null,
+            weight: 1.0,
+            color: nextSpotColor(),
+        };
+    }
+
     function draw() {
         if (!ensureSize() || !atlas) return;
         rebuildBackground();
@@ -166,70 +192,101 @@ export function createAtlasMap(canvas, opts) {
 
         const ax0 = planeAxes[0], ax1 = planeAxes[1];
         const q = filterText.trim().toLowerCase();
+        const activeSpots = spots.filter((s) => s && (s.weight == null || s.weight > 0.005));
+        let totalW = 0;
+        for (const s of activeSpots) totalW += (s.weight == null ? 1 : s.weight);
 
-        // 1. Axis variance labels (quiet corner telemetry)
+        // 1. Subtle corner telemetry
         g.font = `600 ${Math.round(9.5 * dpr)}px Consolas, monospace`;
         g.fillStyle = 'rgba(130, 142, 168, 0.58)';
         const v0 = Math.round((atlas.varExplained[ax0] || 0) * 100);
         const v1 = Math.round((atlas.varExplained[ax1] || 0) * 100);
-        g.textAlign = 'right';
-        g.textBaseline = 'bottom';
+        g.textAlign = 'right'; g.textBaseline = 'bottom';
         g.fillText(`PC${ax0 + 1} (${v0}%) →`, W - 10 * dpr, H - 6 * dpr);
-        g.textAlign = 'left';
-        g.textBaseline = 'top';
+        g.textAlign = 'left'; g.textBaseline = 'top';
         g.fillText(`↑ PC${ax1 + 1} (${v1}%)`, 10 * dpr, 7 * dpr);
         if (!atlas.liveModel) {
             g.textAlign = 'right';
-            g.fillStyle = 'rgba(230, 162, 60, 0.6)';
-            g.fillText('preview layout · loads exact YuE2 geometry on model ready', W - 10 * dpr, 7 * dpr);
+            g.fillStyle = 'rgba(230, 162, 60, 0.55)';
+            g.fillText('preview layout · exact YuE2 geometry loads on model ready', W - 10 * dpr, 7 * dpr);
         }
 
-        // 2. Breadcrumb motion trail
-        if (trail.length > 1) {
-            g.save();
-            g.strokeStyle = 'rgba(230, 162, 60, 0.20)';
-            g.lineWidth = 1.4 * dpr;
-            g.setLineDash([3 * dpr, 4 * dpr]);
-            g.beginPath();
-            for (let i = 0; i < trail.length; i++) {
-                const [tx, ty] = toPx(trail[i][ax0] || 0, trail[i][ax1] || 0);
-                if (i === 0) g.moveTo(tx, ty);
-                else g.lineTo(tx, ty);
+        // 2. Compute snapped & neighbor sets for all spots
+        const snappedNames = new Set(activeSpots.map((s) => s.snapped).filter(Boolean));
+        const nearIndices = new Set();
+        for (const s of activeSpots) {
+            const [sx, sy] = toPx(s.coords[ax0] || 0, s.coords[ax1] || 0);
+            const nb = atlasNeighborhood(atlas, s.coords, planeAxes, 3);
+            for (const item of nb) {
+                nearIndices.add(item.index);
+                if (item.share < 0.10) continue;
+                const [gx, gy] = toPx(item.point.coords[ax0], item.point.coords[ax1]);
+                g.strokeStyle = `rgba(${item.point.rgb}, ${(0.10 + item.share * 0.30).toFixed(2)})`;
+                g.lineWidth = (0.9 + item.share * 1.1) * dpr;
+                g.beginPath();
+                g.moveTo(sx, sy); g.lineTo(gx, gy);
+                g.stroke();
             }
-            g.stroke();
-            g.restore();
         }
 
-        // 3. Target & gravity tethers to top 3 nearest genres
-        const [tx, ty] = toPx(targetCoords[ax0] || 0, targetCoords[ax1] || 0);
-        const nb = atlasNeighborhood(atlas, targetCoords, planeAxes, 3);
-        const topSet = new Set(nb.map((x) => x.index));
+        // 3. Multi-spot blend polygon & centroid links (when 2+ spots are placed!)
+        const centroid = activeSpots.length ? spotsCentroid(activeSpots) : null;
+        const centPx = centroid ? toPx(centroid[ax0] || 0, centroid[ax1] || 0) : null;
 
-        for (const item of nb) {
-            if (item.share < 0.08) continue;
-            const [gx, gy] = toPx(item.point.coords[ax0], item.point.coords[ax1]);
-            g.strokeStyle = `rgba(${item.point.rgb}, ${(0.14 + item.share * 0.42).toFixed(2)})`;
-            g.lineWidth = (1 + item.share * 1.4) * dpr;
-            g.beginPath();
-            g.moveTo(tx, ty);
-            g.lineTo(gx, gy);
-            g.stroke();
+        if (activeSpots.length >= 2 && centPx) {
+            const pts = activeSpots.map((s) => ({
+                s,
+                px: toPx(s.coords[ax0] || 0, s.coords[ax1] || 0),
+            }));
+            // Sort around centroid by angle so polygon never self-intersects
+            const ordered = pts.slice().sort((a, b) =>
+                Math.atan2(a.px[1] - centPx[1], a.px[0] - centPx[0]) -
+                Math.atan2(b.px[1] - centPx[1], b.px[0] - centPx[0])
+            );
+            if (ordered.length >= 3) {
+                g.fillStyle = 'rgba(230, 162, 60, 0.055)';
+                g.strokeStyle = 'rgba(230, 162, 60, 0.28)';
+                g.lineWidth = 1.3 * dpr;
+                g.beginPath();
+                ordered.forEach((p, idx) => idx === 0 ? g.moveTo(p.px[0], p.px[1]) : g.lineTo(p.px[0], p.px[1]));
+                g.closePath();
+                g.fill();
+                g.stroke();
+            } else {
+                g.strokeStyle = 'rgba(230, 162, 60, 0.36)';
+                g.lineWidth = 1.5 * dpr;
+                g.beginPath();
+                g.moveTo(ordered[0].px[0], ordered[0].px[1]);
+                g.lineTo(ordered[1].px[0], ordered[1].px[1]);
+                g.stroke();
+            }
+
+            // Spokes from every spot to the weighted Blend Centroid
+            for (const p of pts) {
+                g.save();
+                g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                g.lineWidth = 1.2 * dpr;
+                g.setLineDash([4 * dpr, 3 * dpr]);
+                g.beginPath();
+                g.moveTo(p.px[0], p.px[1]); g.lineTo(centPx[0], centPx[1]);
+                g.stroke();
+                g.restore();
+            }
         }
 
-        // 4. Genre landmarks with collision-free labels
-        const fontSize = Math.round(10.5 * dpr);
+        // 4. Landmark dots & collision-free labels
+        const fontSize = Math.round(10.2 * dpr);
         g.font = `500 ${fontSize}px "Segoe UI", -apple-system, sans-serif`;
         g.textAlign = 'left';
         g.textBaseline = 'middle';
 
         const placed = [];
-        const lineH = Math.round(12.5 * dpr);
+        const lineH = Math.round(12.2 * dpr);
         const margin = 8 * dpr;
 
-        // Place highlighted/snapped/top neighbors first so their labels always win cleanly
-        const drawOrder = atlas.points.map((p, i) => i).sort((a, b) => {
-            const pa = (atlas.points[a].name === snappedGenre ? 3 : 0) + (a === hoverGenreIdx ? 2 : 0) + (topSet.has(a) ? 1 : 0);
-            const pb = (atlas.points[b].name === snappedGenre ? 3 : 0) + (b === hoverGenreIdx ? 2 : 0) + (topSet.has(b) ? 1 : 0);
+        const drawOrder = atlas.points.map((_, i) => i).sort((a, b) => {
+            const pa = (snappedNames.has(atlas.points[a].name) ? 3 : 0) + (a === hoverLandmarkIdx ? 2 : 0) + (nearIndices.has(a) ? 1 : 0);
+            const pb = (snappedNames.has(atlas.points[b].name) ? 3 : 0) + (b === hoverLandmarkIdx ? 2 : 0) + (nearIndices.has(b) ? 1 : 0);
             return pb - pa;
         });
 
@@ -237,12 +294,11 @@ export function createAtlasMap(canvas, opts) {
             const p = atlas.points[i];
             const [px, py] = toPx(p.coords[ax0], p.coords[ax1]);
             const matches = !q || p.name.toLowerCase().includes(q) || p.fam.includes(q);
-            const isSnapped = p.name === snappedGenre;
-            const isHover = i === hoverGenreIdx;
-            const isNear = topSet.has(i);
-            const alpha = matches ? (isSnapped || isHover ? 1.0 : isNear ? 0.92 : 0.70) : 0.14;
+            const isSnapped = snappedNames.has(p.name);
+            const isHover = i === hoverLandmarkIdx;
+            const isNear = nearIndices.has(i);
+            const alpha = matches ? (isSnapped || isHover ? 1.0 : isNear ? 0.92 : 0.72) : 0.14;
 
-            // Dot halo for snapped/hover/near
             if (isSnapped || isHover || (q && matches)) {
                 g.fillStyle = `rgba(${p.rgb}, ${isSnapped ? 0.28 : 0.20})`;
                 g.beginPath();
@@ -250,17 +306,15 @@ export function createAtlasMap(canvas, opts) {
                 g.fill();
             }
 
-            // Core dot
-            const rDot = (isSnapped ? 4.8 : isHover ? 4.5 : isNear ? 3.8 : 3.1) * dpr;
+            const rDot = (isSnapped ? 4.6 : isHover ? 4.4 : isNear ? 3.7 : 3.0) * dpr;
             g.fillStyle = matches ? p.color : 'rgba(130, 140, 160, 0.3)';
             g.globalAlpha = alpha;
             g.beginPath();
             g.arc(px, py, rDot, 0, Math.PI * 2);
             g.fill();
 
-            // Collision-avoiding label placement (checks right, left, above, below candidates)
             const tw = g.measureText(p.name).width;
-            const padOff = (isSnapped ? 17 : 8) * dpr;
+            const padOff = (isSnapped ? 18 : 8) * dpr;
             const cands = [
                 [px + padOff, py],
                 [px - padOff - tw, py],
@@ -308,48 +362,22 @@ export function createAtlasMap(canvas, opts) {
             g.globalAlpha = 1;
         }
 
-        // 5. Pinned Track / Prompt Anchor Beacons (◆) directly on the map!
+        // 5. Pinned Audio/Text Anchor Beacons (◆)
         for (const a of anchors) {
             if (!a.coords) continue;
             const [ax, ay] = toPx(a.coords[ax0] || 0, a.coords[ax1] || 0);
             const active = (a.weight || 0) > 0.01;
-            const rad = (7 + (a.weight || 0) * 5) * dpr;
-
-            // Tether to target when active
-            if (active) {
-                g.save();
-                g.strokeStyle = 'rgba(79, 209, 165, 0.35)';
-                g.lineWidth = 1.4 * dpr;
-                g.setLineDash([4 * dpr, 3 * dpr]);
-                g.beginPath();
-                g.moveTo(ax, ay); g.lineTo(tx, ty);
-                g.stroke();
-                g.restore();
-
-                g.strokeStyle = 'rgba(79, 209, 165, 0.45)';
-                g.lineWidth = 1.5 * dpr;
-                g.beginPath();
-                g.arc(ax, ay, rad + 3 * dpr, 0, Math.PI * 2);
-                g.stroke();
-            }
-
-            // Diamond beacon
             const ds = (hoverAnchorId === a.id ? 7.5 : 6) * dpr;
             g.fillStyle = active ? '#4fd1a5' : '#58627a';
             g.strokeStyle = '#090b10';
             g.lineWidth = 2 * dpr;
             g.beginPath();
-            g.moveTo(ax, ay - ds);
-            g.lineTo(ax + ds, ay);
-            g.lineTo(ax, ay + ds);
-            g.lineTo(ax - ds, ay);
+            g.moveTo(ax, ay - ds); g.lineTo(ax + ds, ay); g.lineTo(ax, ay + ds); g.lineTo(ax - ds, ay);
             g.closePath();
-            g.fill();
-            g.stroke();
+            g.fill(); g.stroke();
 
-            // Crisp pill label above the diamond so it never collides with genre text underneath
             const tagTxt = '◆ ' + a.label;
-            g.font = `600 ${Math.round(10 * dpr)}px "Segoe UI", sans-serif`;
+            g.font = `600 ${Math.round(9.5 * dpr)}px "Segoe UI", sans-serif`;
             const tw = g.measureText(tagTxt).width + 10 * dpr;
             const pxPill = Math.max(6 * dpr, Math.min(W - tw - 6 * dpr, ax - tw / 2));
             const pyPill = Math.max(14 * dpr, ay - ds - 12 * dpr);
@@ -358,25 +386,22 @@ export function createAtlasMap(canvas, opts) {
             g.lineWidth = 1 * dpr;
             g.beginPath();
             g.roundRect(pxPill, pyPill - 8 * dpr, tw, 16 * dpr, 6 * dpr);
-            g.fill();
-            g.stroke();
+            g.fill(); g.stroke();
             g.fillStyle = active ? '#9ff0d3' : '#8a95ad';
-            g.textAlign = 'center';
-            g.textBaseline = 'middle';
+            g.textAlign = 'center'; g.textBaseline = 'middle';
             g.fillText(tagTxt, pxPill + tw / 2, pyPill);
         }
 
-        // 6. ON AIR pulsing ring + dashed trajectory toward TARGET
-        if (onAirCoords) {
+        // 6. ON AIR pulsing ring + dashed trajectory toward Blend Centroid
+        if (onAirCoords && centPx) {
             const [ox, oy] = toPx(onAirCoords[ax0] || 0, onAirCoords[ax1] || 0);
-            const distPx = Math.hypot(tx - ox, ty - oy);
-            if (distPx > 6 * dpr) {
+            if (Math.hypot(centPx[0] - ox, centPx[1] - oy) > 7 * dpr) {
                 g.save();
                 g.strokeStyle = 'rgba(79, 209, 165, 0.55)';
                 g.lineWidth = 1.8 * dpr;
                 g.setLineDash([5 * dpr, 4 * dpr]);
                 g.beginPath();
-                g.moveTo(ox, oy); g.lineTo(tx, ty);
+                g.moveTo(ox, oy); g.lineTo(centPx[0], centPx[1]);
                 g.stroke();
                 g.restore();
             }
@@ -386,91 +411,151 @@ export function createAtlasMap(canvas, opts) {
             g.beginPath();
             g.arc(ox, oy, (12 + pulse * 4) * dpr, 0, Math.PI * 2);
             g.stroke();
-
             g.fillStyle = '#4fd1a5';
             g.beginPath();
             g.arc(ox, oy, 3.8 * dpr, 0, Math.PI * 2);
             g.fill();
         }
 
-        // 7. TARGET Puck + Morph ETA progress halo
-        const puckGlow = g.createRadialGradient(tx, ty, 2 * dpr, tx, ty, 28 * dpr);
-        puckGlow.addColorStop(0, 'rgba(230, 162, 60, 0.38)');
-        puckGlow.addColorStop(1, 'rgba(230, 162, 60, 0)');
-        g.fillStyle = puckGlow;
-        g.beginPath();
-        g.arc(tx, ty, 28 * dpr, 0, Math.PI * 2);
-        g.fill();
+        // 7. Weighted Blend Centroid (✦) + Morph ETA progress halo
+        if (centPx && activeSpots.length >= 2) {
+            g.fillStyle = 'rgba(230, 162, 60, 0.25)';
+            g.beginPath();
+            g.arc(centPx[0], centPx[1], 11 * dpr, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#f5bc61';
+            g.font = `700 ${Math.round(11 * dpr)}px "Segoe UI", sans-serif`;
+            g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText('✦', centPx[0], centPx[1]);
+        }
 
-        if (etaState && etaState.active) {
+        if (etaState && etaState.active && centPx) {
             const frac = etaState.totalSec > 0
                 ? Math.max(0.06, Math.min(1, 1 - etaState.remainingSec / etaState.totalSec))
                 : ((performance.now() * 0.0012) % 1);
+            const ringR = (activeSpots.length === 1 ? 16 : 15) * dpr;
             g.strokeStyle = 'rgba(230, 162, 60, 0.25)';
             g.lineWidth = 3 * dpr;
             g.beginPath();
-            g.arc(tx, ty, 15 * dpr, 0, Math.PI * 2);
+            g.arc(centPx[0], centPx[1], ringR, 0, Math.PI * 2);
             g.stroke();
-
             g.strokeStyle = '#f5bc61';
-            g.lineWidth = 3 * dpr;
             g.beginPath();
-            g.arc(tx, ty, 15 * dpr, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+            g.arc(centPx[0], centPx[1], ringR, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
             g.stroke();
 
-            const etaText = etaState.remainingSec > 0
-                ? `${Math.ceil(etaState.remainingSec)}s`
-                : (etaState.label || 'updating…');
+            const etaText = etaState.remainingSec > 0 ? `${Math.ceil(etaState.remainingSec)}s` : (etaState.label || 'updating…');
             g.font = `700 ${Math.round(9.5 * dpr)}px Consolas, monospace`;
             const ew = g.measureText(etaText).width + 10 * dpr;
-            const ex = Math.min(W - ew - 6 * dpr, Math.max(6 * dpr, tx - ew / 2));
-            const ey = Math.max(12 * dpr, ty - 28 * dpr);
+            const ex = Math.min(W - ew - 6 * dpr, Math.max(6 * dpr, centPx[0] - ew / 2));
+            const ey = Math.max(12 * dpr, centPx[1] - 28 * dpr);
             g.fillStyle = 'rgba(18, 20, 28, 0.92)';
             g.strokeStyle = 'rgba(230, 162, 60, 0.7)';
             g.lineWidth = 1 * dpr;
             g.beginPath();
             g.roundRect(ex, ey - 8 * dpr, ew, 16 * dpr, 8 * dpr);
-            g.fill();
-            g.stroke();
+            g.fill(); g.stroke();
             g.fillStyle = '#f5bc61';
-            g.textAlign = 'center';
-            g.textBaseline = 'middle';
+            g.textAlign = 'center'; g.textBaseline = 'middle';
             g.fillText(etaText, ex + ew / 2, ey);
         }
 
-        const pr = (dragging ? 8.5 : 7) * dpr;
-        g.strokeStyle = '#090b10';
-        g.lineWidth = 3 * dpr;
-        g.beginPath();
-        g.arc(tx, ty, pr + 1.5 * dpr, 0, Math.PI * 2);
-        g.stroke();
+        // 8. All active Draggable Spots (numbered, weight-scaled, glowing!)
+        activeSpots.forEach((s, idx) => {
+            const [sx, sy] = toPx(s.coords[ax0] || 0, s.coords[ax1] || 0);
+            const share = totalW > 0 ? (s.weight == null ? 1 : s.weight) / totalW : 1;
+            const isSel = s.id === selectedSpotId;
+            const isDrag = s.id === dragSpotId;
+            const isHov = s.id === hoverSpotId;
+            const col = s.color || SPOT_PALETTE[idx % SPOT_PALETTE.length];
+            const pr = (7.2 + (activeSpots.length > 1 ? share * 3.8 : 0.8) + (isDrag ? 1.5 : isHov ? 0.8 : 0)) * dpr;
 
-        g.fillStyle = '#ffffff';
-        g.beginPath();
-        g.arc(tx, ty, pr, 0, Math.PI * 2);
-        g.fill();
+            // Halo
+            g.fillStyle = col;
+            g.globalAlpha = isSel || isDrag ? 0.28 : 0.16;
+            g.beginPath();
+            g.arc(sx, sy, pr + 8 * dpr, 0, Math.PI * 2);
+            g.fill();
+            g.globalAlpha = 1;
 
-        g.strokeStyle = '#e6a23c';
-        g.lineWidth = 2.4 * dpr;
-        g.beginPath();
-        g.arc(tx, ty, pr + 2.5 * dpr, 0, Math.PI * 2);
-        g.stroke();
+            // Dark outline + filled puck
+            g.strokeStyle = '#090b10';
+            g.lineWidth = 3 * dpr;
+            g.beginPath();
+            g.arc(sx, sy, pr + 1.2 * dpr, 0, Math.PI * 2);
+            g.stroke();
 
-        // 8. Hover preview pill (shows neighborhood blend before clicking!)
-        if (hoverPx && !dragging) {
+            g.fillStyle = col;
+            g.beginPath();
+            g.arc(sx, sy, pr, 0, Math.PI * 2);
+            g.fill();
+
+            if (isSel) {
+                g.strokeStyle = '#ffffff';
+                g.lineWidth = 2 * dpr;
+                g.beginPath();
+                g.arc(sx, sy, pr + 2.5 * dpr, 0, Math.PI * 2);
+                g.stroke();
+            }
+
+            // Crisp spot number inside puck
+            g.fillStyle = '#090b10';
+            g.font = `800 ${Math.round(9.5 * dpr)}px "Segoe UI", sans-serif`;
+            g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText(String(idx + 1), sx, sy + 0.5 * dpr);
+
+            // Percentage chip below puck when 2+ spots are active
+            if (activeSpots.length >= 2) {
+                const pctTxt = Math.round(share * 100) + '%';
+                g.font = `700 ${Math.round(8.5 * dpr)}px Consolas, monospace`;
+                const pw = g.measureText(pctTxt).width + 8 * dpr;
+                const px = sx - pw / 2;
+                const py = sy + pr + 10 * dpr;
+                g.fillStyle = 'rgba(11, 13, 19, 0.88)';
+                g.strokeStyle = col;
+                g.lineWidth = 1 * dpr;
+                g.beginPath();
+                g.roundRect(px, py - 6.5 * dpr, pw, 13 * dpr, 6 * dpr);
+                g.fill(); g.stroke();
+                g.fillStyle = '#eef1f7';
+                g.fillText(pctTxt, sx, py);
+            }
+        });
+
+        // Empty-map subtle invitation (e.g. Instrument Map before first click)
+        if (activeSpots.length === 0) {
+            g.font = `600 ${Math.round(11 * dpr)}px "Segoe UI", sans-serif`;
+            const txt = o.emptyHint;
+            const tw = g.measureText(txt).width + 20 * dpr;
+            g.fillStyle = 'rgba(14, 17, 24, 0.84)';
+            g.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+            g.lineWidth = 1 * dpr;
+            g.beginPath();
+            g.roundRect(W / 2 - tw / 2, 12 * dpr, tw, 24 * dpr, 12 * dpr);
+            g.fill(); g.stroke();
+            g.fillStyle = '#b0b9cc';
+            g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText(txt, W / 2, 24 * dpr);
+        }
+
+        // 9. Hover preview tooltip
+        if (hoverPx && !dragSpotId) {
             const [hx, hy] = hoverPx;
-            const label = hoverGenreIdx >= 0
-                ? `${atlas.points[hoverGenreIdx].name} (click snap · shift+click pin)`
-                : (() => {
-                    const hc = Float64Array.from(targetCoords);
-                    const [c0, c1] = fromPx(hx, hy);
-                    hc[ax0] = c0; hc[ax1] = c1;
-                    return formatAtlasMix(atlas, hc, null, planeAxes);
-                })();
+            let label = '';
+            if (hoverSpotId) {
+                label = 'Drag to move · Scroll weight · Alt+click remove';
+            } else if (hoverLandmarkIdx >= 0) {
+                const nm = atlas.points[hoverLandmarkIdx].name;
+                label = addSpotMode ? `+ Add "${nm}"` : `${nm} (click snap · Shift/Right+click add spot)`;
+            } else {
+                const [c0, c1] = fromPx(hx, hy);
+                const hc = new Float64Array(8);
+                hc[ax0] = c0; hc[ax1] = c1;
+                label = (addSpotMode ? '+ Add: ' : '') + formatAtlasMix(atlas, hc, null, planeAxes);
+            }
             g.font = `600 ${Math.round(10 * dpr)}px "Segoe UI", sans-serif`;
             const tw = g.measureText(label).width + 14 * dpr;
-            let bx = hx + 14 * dpr;
-            let by = hy - 22 * dpr;
+            let bx = hx + 14 * dpr, by = hy - 22 * dpr;
             if (bx + tw > W - 8 * dpr) bx = hx - tw - 14 * dpr;
             if (by < 14 * dpr) by = hy + 20 * dpr;
             g.fillStyle = 'rgba(14, 16, 22, 0.90)';
@@ -478,11 +563,9 @@ export function createAtlasMap(canvas, opts) {
             g.lineWidth = 1 * dpr;
             g.beginPath();
             g.roundRect(bx, by - 9 * dpr, tw, 18 * dpr, 6 * dpr);
-            g.fill();
-            g.stroke();
+            g.fill(); g.stroke();
             g.fillStyle = '#eef0f6';
-            g.textAlign = 'left';
-            g.textBaseline = 'middle';
+            g.textAlign = 'left'; g.textBaseline = 'middle';
             g.fillText(label, bx + 7 * dpr, by);
         }
     }
@@ -495,158 +578,183 @@ export function createAtlasMap(canvas, opts) {
         ];
     }
 
-    function pushTrail(coords) {
-        const copy = Float64Array.from(coords);
-        const last = trail[trail.length - 1];
-        if (last) {
-            const d = Math.hypot(copy[planeAxes[0]] - last[planeAxes[0]], copy[planeAxes[1]] - last[planeAxes[1]]);
-            if (d < 0.08) return;
-        }
-        trail.push(copy);
-        while (trail.length > 10) trail.shift();
-    }
-
-    function emitChange(isDragging) {
-        const mix = atlasNeighborhood(atlas, targetCoords, planeAxes, 3);
-        const label = formatAtlasMix(atlas, targetCoords, snappedGenre, planeAxes);
-        if (o.onChange) o.onChange({ coords: Array.from(targetCoords), snappedGenre, mix, label, dragging: isDragging });
-    }
-
-    function emitCommit() {
-        pushTrail(targetCoords);
-        const mix = atlasNeighborhood(atlas, targetCoords, planeAxes, 3);
-        const label = formatAtlasMix(atlas, targetCoords, snappedGenre, planeAxes);
+    function notifyChange(isDragging) {
         draw();
-        if (o.onCommit) o.onCommit({ coords: Array.from(targetCoords), snappedGenre, mix, label });
+        if (o.onSpotsChange) o.onSpotsChange(spots, { dragging: isDragging, activeId: selectedSpotId });
+    }
+    function notifyCommit() {
+        draw();
+        if (o.onSpotsCommit) o.onSpotsCommit(spots, { activeId: selectedSpotId });
+    }
+
+    function placeNewOrMove(px, py, wantAdd) {
+        const gi = nearestLandmark(px, py);
+        let coords, snapped = null;
+        if (gi >= 0) {
+            coords = Array.from(atlas.points[gi].coords);
+            snapped = atlas.points[gi].name;
+        } else {
+            coords = [0, 0, 0, 0, 0, 0, 0, 0];
+            const base = spots.find((s) => s.id === selectedSpotId);
+            if (!wantAdd && base && base.coords) coords = base.coords.slice(0, 8);
+            const [c0, c1] = fromPx(px, py);
+            coords[planeAxes[0]] = c0;
+            coords[planeAxes[1]] = c1;
+        }
+
+        if (wantAdd || spots.length === 0) {
+            // Avoid adding duplicate on exact same snapped landmark
+            const dup = snapped ? spots.find((s) => s.snapped === snapped) : null;
+            if (dup) {
+                selectedSpotId = dup.id;
+                notifyCommit();
+                return dup;
+            }
+            const sp = makeSpot(coords, snapped);
+            spots.push(sp);
+            while (spots.length > 6) spots.shift();
+            selectedSpotId = sp.id;
+            return sp;
+        }
+        const target = spots.find((s) => s.id === selectedSpotId) || spots[0];
+        target.coords = coords;
+        target.snapped = snapped;
+        selectedSpotId = target.id;
+        return target;
     }
 
     canvas.addEventListener('pointerdown', (e) => {
         if (!atlas) return;
-        if (e.button === 2) {
-            const [px, py] = eventPx(e);
-            const gi = nearestGenre(px, py);
-            if (gi >= 0 && o.onPinGenre) o.onPinGenre(atlas.points[gi]);
-            return;
-        }
         const [px, py] = eventPx(e);
-        const anc = nearestAnchor(px, py);
-        if (anc && o.onClickAnchor) {
-            o.onClickAnchor(anc);
+
+        // Right-click ALWAYS adds a new spot (or removes if right-clicking an existing spot while >1? No: always add!)
+        if (e.button === 2) {
+            placeNewOrMove(px, py, true);
+            notifyChange(false);
+            notifyCommit();
             return;
         }
-        const gi = nearestGenre(px, py);
-        if (gi >= 0) {
-            if (e.shiftKey && o.onPinGenre) {
-                o.onPinGenre(atlas.points[gi]);
+
+        // Check existing spot first for drag or Alt+click removal
+        const hitSpot = nearestSpot(px, py);
+        if (hitSpot) {
+            if (e.altKey) {
+                spots = spots.filter((s) => s.id !== hitSpot.id);
+                if (selectedSpotId === hitSpot.id) selectedSpotId = spots.length ? spots[spots.length - 1].id : null;
+                notifyChange(false);
+                notifyCommit();
                 return;
             }
-            const p = atlas.points[gi];
-            targetCoords = Float64Array.from(p.coords);
-            snappedGenre = p.name;
-            dragging = false;
-            emitChange(false);
-            emitCommit();
+            selectedSpotId = hitSpot.id;
+            dragSpotId = hitSpot.id;
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            notifyChange(true);
             return;
         }
-        dragging = true;
-        snappedGenre = null;
-        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-        const [c0, c1] = fromPx(px, py);
-        targetCoords[planeAxes[0]] = c0;
-        targetCoords[planeAxes[1]] = c1;
-        draw();
-        emitChange(true);
+
+        const anc = nearestAnchor(px, py);
+        if (anc && o.onClickAnchor) { o.onClickAnchor(anc); return; }
+
+        const wantAdd = addSpotMode || e.shiftKey || e.ctrlKey || e.metaKey;
+        const sp = placeNewOrMove(px, py, wantAdd);
+        if (!sp.snapped) {
+            dragSpotId = sp.id;
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            notifyChange(true);
+        } else {
+            notifyChange(false);
+            notifyCommit();
+        }
     });
 
     canvas.addEventListener('pointermove', (e) => {
         if (!atlas) return;
         const [px, py] = eventPx(e);
         hoverPx = [px, py];
-        if (dragging) {
-            snappedGenre = null;
-            const [c0, c1] = fromPx(px, py);
-            targetCoords[planeAxes[0]] = c0;
-            targetCoords[planeAxes[1]] = c1;
-            draw();
-            emitChange(true);
+        if (dragSpotId) {
+            const sp = spots.find((s) => s.id === dragSpotId);
+            if (sp) {
+                const gi = nearestLandmark(px, py);
+                if (gi >= 0) {
+                    sp.coords = Array.from(atlas.points[gi].coords);
+                    sp.snapped = atlas.points[gi].name;
+                } else {
+                    const [c0, c1] = fromPx(px, py);
+                    sp.coords[planeAxes[0]] = c0;
+                    sp.coords[planeAxes[1]] = c1;
+                    sp.snapped = null;
+                }
+                notifyChange(true);
+            }
             return;
         }
-        hoverGenreIdx = nearestGenre(px, py);
-        const anc = nearestAnchor(px, py);
+        const hs = nearestSpot(px, py);
+        hoverSpotId = hs ? hs.id : null;
+        hoverLandmarkIdx = hs ? -1 : nearestLandmark(px, py);
+        const anc = hs ? null : nearestAnchor(px, py);
         hoverAnchorId = anc ? anc.id : null;
-        canvas.style.cursor = (hoverGenreIdx >= 0 || hoverAnchorId) ? 'pointer' : 'crosshair';
+        canvas.style.cursor = hoverSpotId ? 'grab' : (hoverLandmarkIdx >= 0 || hoverAnchorId) ? 'pointer' : (addSpotMode ? 'copy' : 'crosshair');
         draw();
     });
 
     const endDrag = () => {
-        if (!dragging) return;
-        dragging = false;
-        emitCommit();
+        if (!dragSpotId) return;
+        dragSpotId = null;
+        notifyCommit();
     };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('pointerleave', () => {
-        hoverPx = null;
-        hoverGenreIdx = -1;
-        hoverAnchorId = null;
+        hoverPx = null; hoverLandmarkIdx = -1; hoverSpotId = null; hoverAnchorId = null;
         draw();
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    canvas.addEventListener('dblclick', () => {
+
+    // Scroll wheel over a spot adjusts its relative weight!
+    canvas.addEventListener('wheel', (e) => {
         if (!atlas) return;
-        targetCoords.fill(0);
-        snappedGenre = null;
-        emitChange(false);
-        emitCommit();
-    });
+        const [px, py] = eventPx(e);
+        const sp = nearestSpot(px, py);
+        if (!sp) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        sp.weight = Math.max(0.1, Math.min(2.0, Math.round(((sp.weight == null ? 1 : sp.weight) + delta) * 100) / 100));
+        notifyChange(false);
+        notifyCommit();
+    }, { passive: false });
 
     return {
-        setAtlas(nextAtlas) {
-            atlas = nextAtlas;
-            bgKey = '';
-            draw();
-        },
-        setPlane(axes) {
-            planeAxes = axes.slice(0, 2);
-            bgKey = '';
-            draw();
-        },
+        setAtlas(nextAtlas) { atlas = nextAtlas; bgKey = ''; draw(); },
+        setPlane(axes) { planeAxes = axes.slice(0, 2); bgKey = ''; draw(); },
         getPlane() { return planeAxes.slice(); },
-        setTarget(coords, snapName) {
-            if (coords) {
-                targetCoords = Float64Array.from(coords);
-                if (targetCoords.length < 8) {
-                    const tmp = new Float64Array(8);
-                    tmp.set(targetCoords);
-                    targetCoords = tmp;
-                }
-            }
-            snappedGenre = snapName || null;
+        setSpots(list, activeId) {
+            spots = (list || []).map((s, idx) => Object.assign({
+                id: s.id || ('sp-' + idx),
+                coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8),
+                snapped: s.snapped || null,
+                weight: s.weight == null ? 1.0 : s.weight,
+                color: s.color || SPOT_PALETTE[idx % SPOT_PALETTE.length],
+            }));
+            if (activeId !== undefined) selectedSpotId = activeId;
+            else if (!spots.some((s) => s.id === selectedSpotId)) selectedSpotId = spots.length ? spots[0].id : null;
             draw();
         },
-        setOnAir(coords) {
-            onAirCoords = coords ? Float64Array.from(coords) : null;
-        },
-        setAnchors(list) {
-            anchors = list || [];
-            draw();
-        },
-        setFilter(text) {
-            filterText = text || '';
-            draw();
-        },
-        setEta(state) {
-            etaState = state || null;
-        },
-        snapToGenre(name) {
+        getSpots() { return spots; },
+        getSelectedSpotId() { return selectedSpotId; },
+        setAddSpotMode(on) { addSpotMode = !!on; draw(); },
+        setOnAir(coords) { onAirCoords = coords ? Float64Array.from(coords) : null; },
+        setAnchors(list) { anchors = list || []; draw(); },
+        setFilter(text) { filterText = text || ''; draw(); },
+        setEta(state) { etaState = state || null; },
+        snapOrAddLandmark(name, asAdd) {
             if (!atlas) return false;
             const p = atlas.points.find((x) => x.name.toLowerCase() === name.toLowerCase())
                 || atlas.points.find((x) => x.name.toLowerCase().includes(name.toLowerCase()));
             if (!p) return false;
-            targetCoords = Float64Array.from(p.coords);
-            snappedGenre = p.name;
-            emitChange(false);
-            emitCommit();
+            const [px, py] = toPx(p.coords[planeAxes[0]], p.coords[planeAxes[1]]);
+            placeNewOrMove(px, py, !!(asAdd || addSpotMode));
+            notifyChange(false);
+            notifyCommit();
             return true;
         },
         redraw: draw,

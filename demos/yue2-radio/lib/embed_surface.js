@@ -66,18 +66,26 @@ export function emptySurfaceState(overrides) {
         name: 'Open Manifold',
         builtin: false,
         mode: 'flow',            // 'flow' (live map continuous morph) | 'songs'
-        coords,                  // 8 floats along active atlas/embed PC1..PC8
-        snappedGenre: null,      // string | null (exact faithful embedTags landmark)
+        coords,                  // legacy / centroid 8 floats along active PC1..PC8
+        snappedGenre: null,      // legacy single-spot snap (kept in sync with genreSpots[0])
+        genreSpots: Array.isArray(o.genreSpots)
+            ? o.genreSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
+            : [{ id: 'g-0', coords: coords.slice(0, 8), snapped: o.snappedGenre || null, weight: 1.0, color: '#e6a23c' }],
+        instSpots: Array.isArray(o.instSpots)
+            ? o.instSpots.map((s) => Object.assign({}, s, { coords: (s.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8) }))
+            : [],
+        instBalance: o.instBalance != null ? Number(o.instBalance) : 0.45,
+        mapView: o.mapView || 'genres', // 'genres' | 'instruments' | 'both'
         mapPlane: 'atlas12',     // 'atlas12' | 'atlas34' | 'raw'
-        liveAuto: true,          // live updates on map drag / genre click
+        liveAuto: true,          // live updates on map drag / spot click
         soloAnchor: false,
         drift: 0.35,             // 0..1.2 random radius added per track in Song Radio
         anchors: [],             // [{ id, label, kind, source, weight (0..1), embed: Float32Array(12*2048), coords }]
-        promptMode: 'off',       // 'off' | 'override' (pin-as-anchor converts text into an anchor)
+        promptMode: 'off',       // 'off' | 'override'
         promptText: '',          // optional natural-language override
-        vocalMode: 'instrumental', // 'instrumental' | 'mix' | 'wordless'
-        vocaliseStyle: 'auto',   // 'auto' | 'ethereal' | 'humming' | 'rhythmic' | 'choir' | 'hybrid'
-        cot: 'off',              // 'off' (fastest, raw embedding response) | 'full' | 'melody'
+        vocalMode: 'instrumental',
+        vocaliseStyle: 'auto',
+        cot: 'off',
         knobs: Object.assign({}, DEFAULT_KNOBS, o.knobs || {}),
     }, o, {
         coords,
@@ -239,6 +247,10 @@ export function surfaceStore() {
                 mode: state.mode || 'flow',
                 coords: (state.coords || [0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8),
                 snappedGenre: state.snappedGenre || null,
+                genreSpots: (state.genreSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color })),
+                instSpots: (state.instSpots || []).map((s) => ({ id: s.id, coords: s.coords.slice(0, 8), snapped: s.snapped || null, weight: s.weight, color: s.color })),
+                instBalance: state.instBalance != null ? state.instBalance : 0.45,
+                mapView: state.mapView || 'genres',
                 mapPlane: state.mapPlane || 'atlas12',
                 liveAuto: state.liveAuto !== false,
                 drift: state.drift,

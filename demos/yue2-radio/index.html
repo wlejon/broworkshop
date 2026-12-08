@@ -96,20 +96,28 @@
   <!-- ═══════════════ STUDIO BODY ═══════════════ -->
   <div class="studio-body">
 
-    <!-- ═══════════════ HERO GENRE EMBEDDING ATLAS (LEFT / CENTER) ═══════════════ -->
+    <!-- ═══════════════ HERO DUAL EMBEDDING ATLAS (LEFT / CENTER) ═══════════════ -->
     <section class="atlas-stage" id="atlas-stage">
       <div class="atlas-toolbar">
-        <div class="plane-pills" id="plane-pills">
-          <button data-plane="atlas12" class="on" title="Primary musical PCA (PC1 × PC2 of YuE2 genre embeddings)">Atlas 1·2</button>
-          <button data-plane="atlas34" title="Secondary musical PCA (PC3 × PC4 — orthogonal texture &amp; groove)">Atlas 3·4</button>
-          <button data-plane="raw" title="Raw unsupervised model.embed_tokens vocabulary PCs">Raw Embed</button>
+        <div class="view-pills" id="map-view-pills">
+          <button data-view="genres" class="on">Genres <span class="pill-count" id="cnt-genres">1</span></button>
+          <button data-view="instruments">Instruments <span class="pill-count" id="cnt-inst">0</span></button>
+          <button data-view="both" title="Show Genre Map and Instrument Map together">Both Maps</button>
         </div>
 
-        <input id="atlas-filter" class="atlas-search" type="text" placeholder="Find genre… (Enter to jump)">
+        <button id="btn-add-spot" class="btn xs add-spot-btn" title="When ON, every click adds a new spot on the map (Shift+click or Right-click always adds a spot)">+ Add Spot</button>
+
+        <div class="plane-pills" id="plane-pills">
+          <button data-plane="atlas12" class="on" title="Primary musical PCA (PC1 × PC2)">1·2</button>
+          <button data-plane="atlas34" title="Secondary musical PCA (PC3 × PC4)">3·4</button>
+          <button data-plane="raw" title="Raw model.embed_tokens vocabulary PCs">Raw</button>
+        </div>
+
+        <input id="atlas-filter" class="atlas-search" type="text" placeholder="Find genre or instrument…">
 
         <div class="btn-group">
-          <button id="btn-random-point" class="btn xs accent-soft" title="Jump to a random musical point on the atlas">Random</button>
-          <button id="btn-pads-reset" class="btn xs ghost" title="Return to atlas center">Origin</button>
+          <button id="btn-random-point" class="btn xs accent-soft" title="Jump to a random musical point">Random</button>
+          <button id="btn-pads-reset" class="btn xs ghost" title="Reset spots on active map">Reset</button>
         </div>
 
         <div class="spacer"></div>
@@ -122,13 +130,28 @@
       </div>
 
       <div id="preset-save-row" class="preset-save-bar" hidden>
-        <input id="preset-save-name" type="text" placeholder="Name this atlas point…">
+        <input id="preset-save-name" type="text" placeholder="Name this atlas mix…">
         <button id="btn-preset-confirm" class="btn xs accent">Store</button>
         <button id="btn-preset-cancel" class="btn xs ghost">Cancel</button>
       </div>
 
-      <div class="atlas-viewport">
-        <canvas id="atlas-canvas" class="atlas-canvas"></canvas>
+      <div class="atlas-viewport" id="atlas-viewport">
+        <div class="map-pane" id="genre-map-pane">
+          <div class="map-pane-badge">
+            <span class="badge-title">GENRES</span>
+            <span class="mono xs-label muted-text" id="genre-pane-meta">1 spot</span>
+            <button id="btn-clear-genres" class="btn xs ghost" title="Clear genre spots (play pure instruments)">Clear</button>
+          </div>
+          <canvas id="atlas-canvas" class="atlas-canvas"></canvas>
+        </div>
+        <div class="map-pane" id="inst-map-pane" hidden>
+          <div class="map-pane-badge">
+            <span class="badge-title mint-ink">INSTRUMENTS</span>
+            <span class="mono xs-label muted-text" id="inst-pane-meta">none · click to add</span>
+            <button id="btn-clear-insts" class="btn xs ghost" title="Clear instrument spots">Clear</button>
+          </div>
+          <canvas id="inst-atlas-canvas" class="atlas-canvas"></canvas>
+        </div>
       </div>
 
       <div class="atlas-hud">
@@ -137,7 +160,7 @@
           <span class="hud-label" id="atlas-mix-readout">Click any genre or drag anywhere to listen live</span>
         </div>
         <div class="hud-legend" id="atlas-legend"></div>
-        <span class="mono xs-label muted-text" id="atlas-hint">Click snap · Drag morph · Shift+click pin</span>
+        <span class="mono xs-label muted-text nowrap" id="atlas-hint">Shift/Right+click adds · Wheel weights</span>
       </div>
     </section>
 
@@ -298,12 +321,18 @@
         </div>
       </div>
 
-      <!-- ─── PINNED ANCHORS ON THE MAP ─── -->
+      <!-- ─── ACTIVE MIX: MULTI-SPOT GENRES + INSTRUMENTS + PINNED SOUNDS ─── -->
       <div class="deck-card">
         <div class="card-head">
-          <h2>Map Anchors</h2>
-          <span class="muted-text xs-label">Shift+click genre or ⊕ Pin</span>
+          <h2>Active Mix</h2>
+          <span class="muted-text xs-label" id="mix-slot-badge">12 genre slots</span>
         </div>
+        <div id="balance-row" class="fader-row" hidden title="How many of YuE2's 12 embedding slots go to Genres vs Instruments">
+          <span class="fader-lbl">Genre↔Inst</span>
+          <input id="fader-balance" type="range" min="0.17" max="0.83" step="0.08" value="0.45">
+          <span class="fader-val mono" id="val-balance">7G/5I</span>
+        </div>
+        <div id="spot-mix-list" class="anchor-list"></div>
         <div id="anchor-list" class="anchor-list"></div>
       </div>
 

@@ -9,7 +9,7 @@ import { findWeights } from "/lib/kit/weights.js";
 import { readWavFile } from "/app/lib/wav_util.js";
 import { separateStemsAsync, exportAbletonStemPack } from "/app/lib/stems.js";
 import { endlessVocaliseSheet } from "/app/lib/vocalise.js";
-import { buildAtlasFromModel, buildAtlasTagEmbeds, projectEmbedToAtlas } from "/app/lib/genre_atlas.js";
+import { buildAtlasFromModel, buildDualAtlasTagEmbeds, projectEmbedToAtlas } from "/app/lib/genre_atlas.js";
 import { emptySurfaceState } from "/app/lib/embed_surface.js";
 
 frames(4);
@@ -223,34 +223,78 @@ test('native tagEmbeds, embedBasis, embedTags & embedCodecs across generate/stre
     check(pumpUntil(() => sDone, 15000), 'Yue2Stream stopped');
 
     let eAud = 0, eDone = false, sampledTokens = null, plannedCount = 0;
-    const atlas = buildAtlasFromModel(yue);
-    check(atlas.liveModel && atlas.points.length >= 40 && atlas.varExplained[0] > 0.03,
-        `live YuE2 genre atlas built (${atlas.points.length} genres, PC1=${(atlas.varExplained[0] * 100).toFixed(1)}%, PC2=${(atlas.varExplained[1] * 100).toFixed(1)}%)`);
-    // Inspect real YuE2 geometry and capture a live CUDA atlas screenshot!
-    const byX = atlas.points.slice().sort((a, b) => a.coords[0] - b.coords[0]);
-    const byY = atlas.points.slice().sort((a, b) => a.coords[1] - b.coords[1]);
-    console.log('PC1- :', byX.slice(0, 5).map((p) => p.name).join(', '));
-    console.log('PC1+ :', byX.slice(-5).map((p) => p.name).join(', '));
-    console.log('PC2- :', byY.slice(0, 5).map((p) => p.name).join(', '));
-    console.log('PC2+ :', byY.slice(-5).map((p) => p.name).join(', '));
-    if (globalThis.__yue2Radio && globalThis.__yue2Radio.surface) {
-        globalThis.__yue2Radio.surface.refreshAtlas(atlas);
-        frames(3);
-        if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-cuda-atlas.png');
-    }
-    const dubPt = atlas.points.find((p) => p.name === 'dub techno');
-    const bossaPt = atlas.points.find((p) => p.name === 'bossa nova');
-    const dist = Math.hypot(dubPt.coords[0] - bossaPt.coords[0], dubPt.coords[1] - bossaPt.coords[1]);
-    check(dist > 0.3, `YuE2 separates dub techno vs bossa nova cleanly on map (dist=${dist.toFixed(2)})`);
+    const gAtlas = buildAtlasFromModel(yue, 'genres');
+    const iAtlas = buildAtlasFromModel(yue, 'instruments');
+    check(gAtlas.liveModel && gAtlas.points.length >= 45 && gAtlas.varExplained[0] > 0.03,
+        `live YuE2 genre atlas (${gAtlas.points.length} genres, PC1=${(gAtlas.varExplained[0] * 100).toFixed(1)}%)`);
+    check(iAtlas.liveModel && iAtlas.points.length >= 45 && iAtlas.varExplained[0] > 0.03,
+        `live YuE2 instrument atlas (${iAtlas.points.length} instruments, PC1=${(iAtlas.varExplained[0] * 100).toFixed(1)}%)`);
 
-    const builtDub = buildAtlasTagEmbeds(atlas, emptySurfaceState({ coords: Array.from(dubPt.coords), snappedGenre: 'dub techno', drift: 0 }), Math.random, { noDrift: true });
-    const builtBossa = buildAtlasTagEmbeds(atlas, emptySurfaceState({ coords: Array.from(bossaPt.coords), snappedGenre: 'bossa nova', drift: 0 }), Math.random, { noDrift: true });
+    const byIX = iAtlas.points.slice().sort((a, b) => a.coords[0] - b.coords[0]);
+    const byIY = iAtlas.points.slice().sort((a, b) => a.coords[1] - b.coords[1]);
+    console.log('INST PC1- :', byIX.slice(0, 5).map((p) => p.name).join(', '));
+    console.log('INST PC1+ :', byIX.slice(-5).map((p) => p.name).join(', '));
+    console.log('INST PC2- :', byIY.slice(0, 5).map((p) => p.name).join(', '));
+    console.log('INST PC2+ :', byIY.slice(-5).map((p) => p.name).join(', '));
+
+    if (globalThis.__yue2Radio && globalThis.__yue2Radio.surface) {
+        const s = globalThis.__yue2Radio.surface;
+        s.refreshAtlases(gAtlas, iAtlas);
+        s.snapToGenre('dub techno', false);
+        s.snapToGenre('bossa nova', true);
+        s.snapToInstrument('Rhodes piano', true);
+        s.snapToInstrument('upright bass', true);
+        s.snapToInstrument('808 drums', true);
+        s.setMapView('instruments');
+        frames(3);
+        if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-cuda-insts.png');
+        s.setMapView('both');
+        frames(3);
+        if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-cuda-both.png');
+    }
+
+    const dubPt = gAtlas.points.find((p) => p.name === 'dub techno');
+    const bossaPt = gAtlas.points.find((p) => p.name === 'bossa nova');
+    const rhodesPt = iAtlas.points.find((p) => p.name === 'Rhodes piano');
+    const guitarPt = iAtlas.points.find((p) => p.name === 'distorted guitar');
+    const bassPt = iAtlas.points.find((p) => p.name === 'upright bass');
+
+    // Dual-atlas multi-spot fusion: hold Genre fixed (dub techno + bossa nova), swap Instruments!
+    const mixA = buildDualAtlasTagEmbeds(gAtlas, iAtlas, emptySurfaceState({
+        genreSpots: [
+            { id: 'g1', coords: Array.from(dubPt.coords), snapped: 'dub techno', weight: 1 },
+            { id: 'g2', coords: Array.from(bossaPt.coords), snapped: 'bossa nova', weight: 0.7 },
+        ],
+        instSpots: [
+            { id: 'i1', coords: Array.from(rhodesPt.coords), snapped: 'Rhodes piano', weight: 1 },
+            { id: 'i2', coords: Array.from(bassPt.coords), snapped: 'upright bass', weight: 1 },
+        ],
+        instBalance: 0.5,
+        drift: 0,
+    }), Math.random, { noDrift: true });
+    const mixB = buildDualAtlasTagEmbeds(gAtlas, iAtlas, emptySurfaceState({
+        genreSpots: [
+            { id: 'g1', coords: Array.from(dubPt.coords), snapped: 'dub techno', weight: 1 },
+            { id: 'g2', coords: Array.from(bossaPt.coords), snapped: 'bossa nova', weight: 0.7 },
+        ],
+        instSpots: [
+            { id: 'i1', coords: Array.from(guitarPt.coords), snapped: 'distorted guitar', weight: 1 },
+        ],
+        instBalance: 0.5,
+        drift: 0,
+    }), Math.random, { noDrift: true });
+
+    const gA = runGen({ tagEmbeds: mixA.tagEmbeds, lyrics, cot: 'off', seed: 915, odeSteps: 8, semanticSampling: { minTokens: 32, maxTokens: 90 } });
+    const gB = runGen({ tagEmbeds: mixB.tagEmbeds, lyrics, cot: 'off', seed: 915, odeSteps: 8, semanticSampling: { minTokens: 32, maxTokens: 90 } });
+    let instDiff = 0;
+    for (let i = 0; i < Math.min(gA.semantic.length, gB.semantic.length); i++) if (gA.semantic[i] !== gB.semantic[i]) instDiff++;
+    check(instDiff > 10, `swapping Instrument Map spots shifts generation cleanly (${instDiff} token diffs)`);
 
     const es = yue.endless({
         vae, chunkFrames: 125, memory: 150, changeMemory: 12, lookahead: 25, narLeft: 350,
         odeSteps: 16, emitLeadSeconds: 0.45, decodeLeadSeconds: 1.5, aheadSeconds: 5.0,
         retarget: true, chunkData: true,
-        target: { tagEmbeds: builtDub.tagEmbeds, tag: 'dub techno' },
+        target: { tagEmbeds: mixA.tagEmbeds, tag: mixA.label },
         onAudio: (c) => { eAud = c.sample0 + c.frames; },
         onEvent: (e) => {
             if (e.kind === 'sampled' && e.tokens && e.tokens.length >= 12) sampledTokens = Int32Array.from(e.tokens);
@@ -259,13 +303,12 @@ test('native tagEmbeds, embedBasis, embedTags & embedCodecs across generate/stre
         onDone: () => { eDone = true; },
     });
     check(pumpUntil(() => { es.setPlayhead(eAud); return eAud >= 48000 && sampledTokens !== null; }, 60000),
-        '5s-chunk Live Flow produced audio + chunkData tokens');
-    // Live morph to bossa nova + pin live sound via embedCodecs projected onto atlas!
-    es.setTarget({ tagEmbeds: builtBossa.tagEmbeds, tag: 'bossa nova' });
+        '5s-chunk Live Flow produced audio + chunkData tokens from dual-atlas tagEmbeds');
+    es.setTarget({ tagEmbeds: mixB.tagEmbeds, tag: mixB.label });
     check(pumpUntil(() => { es.setPlayhead(eAud); return plannedCount >= 1; }, 15000),
-        'live setTarget(tagEmbeds) emitted planned morph event');
+        'live setTarget(dual tagEmbeds) emitted planned morph event');
     const livePinEmb = yue.embedCodecs(sampledTokens, 12);
-    const liveProj = projectEmbedToAtlas(atlas, livePinEmb);
+    const liveProj = projectEmbedToAtlas(gAtlas, livePinEmb);
     check(Number.isFinite(liveProj[0]) && Number.isFinite(liveProj[1]),
         `pinned live audio projects cleanly onto map (${liveProj[0].toFixed(2)}, ${liveProj[1].toFixed(2)})`);
     es.stop();
