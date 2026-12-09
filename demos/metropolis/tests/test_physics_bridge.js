@@ -113,9 +113,12 @@ for (let f = 0; f < 60; f++) {
 }
 check(deepest >= hw, `ball stopped at the tower's wall (nearest ${deepest.toFixed(2)} m from its middle >= ${hw.toFixed(2)})`);
 
-// 7. An impact at the tower: the masses in its crater taken from the colliders, so a ray and the
-// fly camera pass where its wall was.
+// 7. An impact at the tower: the masses in its crater taken from the colliders as it is dug
+// (blast.js: worked out off the page's thread, the crater dug over a second or so), so a ray
+// and the fly camera pass where its wall was.
 m.impact([tx, w.sampleField(m.groundBody, tx, tz), tz], { crater: 40 });
+for (let f = 0; f < 180 && (f < 2 || m.blast.pending > 0); f++) { advanceTime(16); flush(); }
+check(m.blast.pending === 0, 'the impact broke all it will');
 const afterHit = m.rayCity(probeOrigin, probeDir, hw + 13.0);
 check(!afterHit || afterHit.mass !== best, `impact took tower mass ${best} out of bro.dynamics`);
 m.cam.setPose(camStart, 0, 0);
