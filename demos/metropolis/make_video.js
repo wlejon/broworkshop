@@ -195,36 +195,6 @@ function flight() {
         }
         return best;
     }
-    // The cars, as the traffic worker last sent them: each body type's
-    // instance records (traffic_render.js: a type a node and tier, in
-    // CAR_TYPES order, three tiers each; 16 floats, the heading in the first
-    // column, the position in the fourth). Their boxes: length, width, roof.
-    const CAR_DIMS = [[4.7, 1.82, 1.45], [4.05, 1.76, 1.46], [4.75, 1.92, 1.75], [5.3, 2.0, 2.08], [5.4, 2.0, 1.88], [30, 2.65, 3.3]];
-    const carSets = (m.cars?.nodes ?? []).map((nd, k) => {
-        const set = { dims: CAR_DIMS[Math.floor(k / 3)] ?? [6, 2.2, 2.2], inst: new Float32Array(0) };
-        const own = nd.setInstances.bind(nd);
-        nd.setInstances = (b) => { set.inst = b; return own(b); };
-        return set;
-    });
-    // How far `p` is from the nearest car's box, and how far it must rise to
-    // pass over every car within `margin` of it across.
-    function carGap(p, margin) {
-        let gap = Infinity, rise = 0;
-        for (const { dims: [L, W, H], inst } of carSets) {
-            for (let o = 0; o < inst.length; o += 16) {
-                const dx = p[0] - inst[o + 3], dz = p[2] - inst[o + 11];
-                if (dx * dx + dz * dz > 40 * 40) continue;
-                const hx = inst[o], hz = inst[o + 8];
-                const along = Math.max(0, Math.abs(dx * hx + dz * hz) - L / 2);
-                const across = Math.max(0, Math.abs(dx * hz - dz * hx) - W / 2);
-                const ly = p[1] - inst[o + 7];
-                const up = Math.max(0, -ly, ly - H);
-                gap = Math.min(gap, Math.hypot(along, across, up));
-                if (along < margin && across < margin) rise = Math.max(rise, inst[o + 7] + H + 1.2 - p[1]);
-            }
-        }
-        return { gap, rise };
-    }
     const tallest = (p, r) => {
         let h = 0;
         for (let i = 0; i < nM; i++) {
@@ -381,7 +351,7 @@ function flight() {
     const off = road.halfW + road.walkW * 0.35;            // (the walk's kerb half, off the shop glass)
     const EYE = 1.85;
     // The flown line: CRUISE_H over the road; across over the sidewalk while
-    // still over the traffic (170-100 m before the walk), then easing down to
+    // still over the carriageway (170-100 m before the walk), then easing down to
     // eye height over the last 150 m.
     const F = P.map((p, i) => {
         const a = P[Math.max(0, i - 2)], b = P[Math.min(P.length - 1, i + 2)];
@@ -507,8 +477,6 @@ function flight() {
     // Flown frame by frame: the eye on the path, looking ahead along it,
     // leaving the circle at the circle's speed.
     let s = 0, v = 0.035 * SPEED * HIGH.r, frames = 0, worst = Infinity, worstAt = null, hits = 0;
-    let carLift = 0, maxLift = 0, carHits = 0, rawHits = 0;
-    const carWorst = { gap: Infinity };
     const shots = [];
     let tod = 'day';
     while (s < sEnd && frames < FPS * 200) {
@@ -532,15 +500,6 @@ function flight() {
         const eye = [...p];
         const low = (q) => { q[1] = Math.max(q[1], g(q[0], q[2]) + 1.6); return q; };
         low(eye);
-        // Over the cars: the eye lifted over any car within 2 m across of
-        // where it will be in the next 0.6 s, eased up ahead of it (0.15 s)
-        // and down after (0.6 s). Only near the ground: nothing is that tall.
-        let need = 0;
-        if (eye[1] - g(eye[0], eye[2]) < 8) {
-            for (let j = 0; j <= 4; j++) need = Math.max(need, carGap(j ? low([...at(s + v * 0.15 * j).p]) : eye, 2).rise);
-        }
-        carLift += (need - carLift) * (1 - Math.exp(-DT / (need > carLift ? 0.15 : 0.6)));
-        eye[1] += carLift;
         if (i >= iRoad) {                                      // (the swoop's high part is far from anything)
             const c = clearance(eye);
             if (c < worst) { worst = c; worstAt = { s: s.toFixed(0), eye: eye.map((q) => q.toFixed(1)) }; }
@@ -548,13 +507,6 @@ function flight() {
         }
         const shot = i < iRoad ? 'into the suburbs' : s < sWalk - 400 ? 'along the streets'
             : s < sWalk ? 'into downtown' : s < sRise ? (tod === 'day' ? 'on the sidewalk' : tod) : 'the city at night';
-        if (!CHECK) {
-            const { gap } = carGap(eye, 0);
-            if (gap < carWorst.gap) Object.assign(carWorst, { gap, shot, s: s.toFixed(0) });
-            if (gap < 0.3) carHits++;
-            if (carLift > 0.05 && carGap([eye[0], eye[1] - carLift, eye[2]], 0).gap < 0.3) rawHits++;
-            maxLift = Math.max(maxLift, carLift);
-        }
         if (s >= sWalk + (sRise - sWalk) * 0.3 && tod === 'day') { tod = 'dusk'; m.setTimeMode('dusk'); }
         if (s >= sWalk + (sRise - sWalk) * 0.6 && tod === 'dusk') { tod = 'night'; m.setTimeMode('night'); }
         shotNow = shot; sNow = s;
@@ -571,6 +523,6 @@ function flight() {
     // Held at the height a moment.
     for (let k = 0; !CHECK && k < FPS * 2.5; k++) { turn(HELD, Dg); frame('held'); }
     console.log(`make_video: flight ${(frames / FPS).toFixed(1)} s: swoop ${S[iRoad].toFixed(0)} m, roads ${(sWalk - S[iRoad]).toFixed(0)} m from a suburb of ${bestN} houses, walk ${(sRise - sWalk).toFixed(0)} m by ${bestScore} towers, rise ${(sEnd - sRise).toFixed(0)} m (to ${top.toFixed(0)} m over the street)`);
-    console.log(`make_video: view: fastest turn ${(fastest * 180 / Math.PI).toFixed(0)}°/s (${fastestAt}), at most ${(offHeading * 180 / Math.PI).toFixed(0)}° off the way it moves; cars: nearest ${carWorst.gap.toFixed(2)} m (${carWorst.shot}, s=${carWorst.s}), ${carHits} frames inside one (${rawHits} without the lift), lifted over them by up to ${maxLift.toFixed(1)} m`);
+    console.log(`make_video: view: fastest turn ${(fastest * 180 / Math.PI).toFixed(0)}°/s (${fastestAt}), at most ${(offHeading * 180 / Math.PI).toFixed(0)}° off the way it moves`);
     console.log(`make_video: nearest a building came ${worst.toFixed(2)} m at s=${worstAt?.s} ${worstAt?.eye}; ${hits} frames inside one; shots: ${shots.map((q, k) => `${q.name} ${(((shots[k + 1]?.at ?? frames) - q.at) / FPS).toFixed(1)} s`).join(" > ")}`);
 }

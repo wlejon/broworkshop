@@ -4,8 +4,7 @@
 //  - LODs keep shape and colour: a building zoomed to the same size from
 //    4, 8 and 25+ times its size away (2 km at least) draws alike, the
 //    farthest allowed the air's haze (a per-channel blend toward its colour);
-//    a car's level swap at its switch distance changes it no more than
-//    moving 1 %; a facade of every style, seen through a narrow and the
+//    a facade of every style, seen through a narrow and the
 //    normal view from one eye, has about the same mean in linear light (its far
 //    shading is its near shading averaged);
 //  - dollying out from the street to 3 km over a clear path, no step changes
@@ -14,7 +13,7 @@
 //  - strafing (8 m, 250 m) and turning, fixed points of the ground keep
 //    their brightness, and no less steadily with the sun's shadows than
 //    without them (no shadow swim; what moves without shadows is occluders).
-// Time is paused (traffic, sky, wind still), interiors off.
+// Time is paused (sky, wind still), interiors off.
 //
 //   bro-headless --grant files demos/metropolis tests/test_visual.js
 
@@ -124,10 +123,8 @@ function rectOf(pts, W, H, pad = 0) {
   for (const p of pts) { const q = m.scene.projectLocal(p); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
   return [Math.max(0, Math.round(x0 * sc) - pad), Math.max(0, Math.round(y0 * sc) - pad), Math.min(W, Math.round(x1 * sc) + pad), Math.min(H, Math.round(y1 * sc) + pad)];
 }
-const carN = m.cars.nodes;
-carN.forEach((n) => n.visible = false);
 const FOV = 60;   // the fly camera's own
-// `only=facades,lods,...` runs those sections alone (facades, lods, cars,
+// `only=facades,lods,...` runs those sections alone (facades, lods,
 // dolly, tiles, swim, rooms); none given runs them all.
 // (Run with --grant files for save=.)
 const ONLY = bro.app.argv.find((a) => a.startsWith('only='))?.slice(5).split(',');
@@ -298,67 +295,6 @@ if (want('lods')) {
   }
 }
 m.setTimeMode('day');
-if (want('cars')) {
-  const byType = {};
-  for (const n of carN) { const mm = n.name.match(/city_cars_(.+)_lod(\d)/); if (mm) (byType[mm[1]] ??= [])[+mm[2]] = n; }
-  const [px, pz] = along(best * 0.5), [qx, qz] = along(best * 0.5 + 1), py = g(px, pz);
-  const yawC = Math.atan2(qx - px, qz - pz), cy = Math.cos(yawC), sy = Math.sin(yawC);
-  const row = new Float32Array([cy, 0, -sy, px, 0, 1, 0, py, sy, 0, cy, pz, 0.55, 0.08, 0.06, 1]);
-  const box = [[px - 3, py, pz - 3], [px + 3, py + 2, pz + 3], [px - 3, py + 2, pz + 3], [px + 3, py, pz - 3]];
-  // A side from which both switch distances see the car (not across a tower):
-  // low first, then steeper where every low line crosses a building.
-  let side = null;
-  for (const up of [0.12, 0.25, 0.4, 0.6]) {
-    const h = Math.sqrt(1 - up * up);
-    for (let az = 0; az < 360 && !side; az += 5) {
-      const a = az * Math.PI / 180, dd = [Math.cos(a) * h, up, Math.sin(a) * h];
-      if ([120, 300].every((d) => { const e = [px + dd[0] * d, py + dd[1] * d, pz + dd[2] * d]; return e[1] > g(e[0], e[2]) + 2 && !blocked(e, [px, py + 0.7, pz]); })) side = dd;
-    }
-    if (side) break;
-  }
-  if (!side) throw new Error(`cars: no clear line to the car at (${px.toFixed(0)}, ${pz.toFixed(0)}) from 120 m and 300 m`);
-  for (const tm of ['day', 'night']) {
-    m.setTimeMode(tm);
-    for (const [name, lv] of Object.entries(byType)) {
-      const res = []; let ok = true;
-      for (const [k, dist] of [[0, 120], [1, 300]]) {
-        const e = [px + side[0] * dist, py + side[1] * dist, pz + side[2] * dist];
-        lv.forEach((n) => n.visible = false);
-        for (let i = 0; i < 30; i++) { look(e, [px, py + 0.7, pz]); frames(1); }   // settled at this view
-        const empty = shot();
-        const imgs = [];
-        for (const j of [k, k + 1]) {
-          lv.forEach((n) => n.visible = false);
-          lv[j].visible = true; lv[j].setInstances(row);
-          for (let i = 0; i < 4; i++) { look(e, [px, py + 0.7, pz]); frames(1); }
-          imgs.push(shot());
-        }
-        // The control: the same level, the eye 1 % farther (what moving does).
-        const e2 = [px + side[0] * dist * 1.01, py + side[1] * dist * 1.01, pz + side[2] * dist * 1.01];
-        for (let i = 0; i < 4; i++) { look(e2, [px, py + 0.7, pz]); frames(1); }
-        const moved = shot();
-        look(e, [px, py + 0.7, pz]);
-        const r = rectOf(box, imgs[0].width, imgs[0].height, 3);
-        // The share of the car's own contrast (against the empty road) that
-        // the swap changes: SSIM over-weighs single pixels on a 15 px car.
-        const mad = (a, b) => { let t = 0; for (let q = 0; q < a.data.length; q += 4) t += Math.abs(a.data[q] - b.data[q]) + Math.abs(a.data[q + 1] - b.data[q + 1]) + Math.abs(a.data[q + 2] - b.data[q + 2]); return t; };
-        const A = crop(imgs[0], r), Bc = crop(imgs[1], r), E = crop(empty, r);
-        const contrast = mad(E, A), change = contrast > 0 ? mad(A, Bc) / contrast : 1;
-        const control = contrast > 0 ? mad(crop(imgs[1], r), crop(moved, r)) / contrast : 1;
-        // (drawn: the level draws at all, its mean difference from the empty
-        // road over the crop in levels a channel, where a missing one reads
-        // ~0. The dark red hatch at 300 m is some 12x4 px on a road in shade,
-        // 2-4 levels over its crop by day and night; SSIM, on so dark and
-        // small a crop, read it 0.06-0.34 with its sub-pixel placement.)
-        const drawn = contrast / (A.data.length / 4) / 3;
-        ok = ok && change < Math.max(0.15, control + 0.1) && drawn > 1;
-        res.push(`lod${k}->${k + 1} at ${dist} m changes ${(change * 100).toFixed(0)} % of the car's contrast, moving 1 % ${(control * 100).toFixed(0)} %, drawn ${drawn.toFixed(2)} levels`);
-      }
-      lv.forEach((n) => { n.setInstances(new Float32Array(0)); n.visible = true; });
-      check(ok, `${tm} ${name}: a car's level swap changes it no more than moving 1 % does (${res.join(', ')})`);
-    }
-  }
-}
 
 // The dolly.
 const [cx, cz] = along(best * 0.5);
@@ -400,7 +336,7 @@ if (want('tiles')) {
   // The ground's tiles swap level by the eye's distance: at each step out
   // the same pose drawn with its own tiles and with the next step's (the
   // tiles chosen from an eye 5 % farther, terrain.update's eye wrapped), the
-  // ground alone (buildings and cars hidden). What differs is what a
+  // ground alone (buildings hidden). What differs is what a
   // swap at that step shows, without the step's own motion. Measured at 1/8
   // scale in luminance: the mean change and the largest 8x8-block change.
   // Measured: worst block 15.1/255 at 467 m (a corner's narrow ridge in the
@@ -410,7 +346,7 @@ if (want('tiles')) {
   // jumps the river's bank at 1.3 km, block 21.8; tiles chosen from 4x as
   // far, block 49.5, mean 0.41.
   const TILE_MEAN = 0.1, TILE_BLOCK = 16;
-  const hide = [...m.buildings.nodes, ...carN];
+  const hide = [...m.buildings.nodes];
   hide.forEach((n) => { n.visible = false; });
   // Exposed as the eye meters the scene: auto exposure adapts on the paused
   // clock, so it would hold whatever EV a section before left it at (the
@@ -441,11 +377,10 @@ if (want('tiles')) {
   check(worstMean < TILE_MEAN && worstBlock < TILE_BLOCK, `the ground's tiles swap level unseen: the same view with the next step's tiles (mean change ${worstMean.toFixed(2)}/255 at ${atM.toFixed(0)} m, largest 8x8 block ${worstBlock.toFixed(1)}/255 at ${atB.toFixed(0)} m)`);
 }
 
-// Shadow swim: ground points (not behind a building, cars hidden) followed while the eye moves; each path with the sun's
+// Shadow swim: ground points (not behind a building) followed while the eye moves; each path with the sun's
 // shadows and without them. Without shadows what changes is occluders
 // (posts, rails), so shadows must add nothing: their p95 no worse than
 // without plus 3/255, and their jumps (over 20/255) no more.
-for (const n of carN) n.visible = false;
 m.setTimeMode('day');
 function groundHit(o, d) {
   let t = 0;
@@ -517,7 +452,6 @@ if (want('swim')) {
     check(on.n > 50 && on.p95 < off.p95 + 3 && on.jumps <= off.jumps, `${tag}: the ground's shadows stay put (${on.n} points: p95 change ${on.p95.toFixed(1)}/255 and ${on.jumps} over 20 with shadows, ${off.p95.toFixed(1)} and ${off.jumps} without)`);
   }
 }
-for (const n of carN) n.visible = true;
 if (want('rooms')) {
   // Inside by day the outdoors' light stops at the walls: from a corner of a
   // shop's and an office's floor, the lower half of the frame (floor, shelves,

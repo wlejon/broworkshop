@@ -47,7 +47,7 @@ export async function run(m) {
     // --bench-probe: time the frame's update calls, report those over 4 ms.
     const slow = [];
     if (bro.app.argv.includes('--bench-probe')) {
-        for (const [o, k] of [[m.terrain, 'terrain'], [m.cars, 'cars'], [m.sky, 'sky'], [m.interiors, 'interiors']]) {
+        for (const [o, k] of [[m.terrain, 'terrain'], [m.sky, 'sky'], [m.interiors, 'interiors']]) {
             const f = o.update.bind(o);
             o.update = (...a) => { const t = Date.now(); const r = f(...a); const d = Date.now() - t; if (d > 4) slow.push(`${k} ${d}`); return r; };
         }

@@ -128,7 +128,7 @@ export function createTerrainStream(scene, city) {
         doubleSided: false,
     });
     ground.setCullBounds([-20000, -1000, -20000], [20000, 1000, 20000]);
-    // Drawn after everything on it (10 by default): the buildings, cars and
+    // Drawn after everything on it (10 by default): the buildings and
     // trees cover the ground, so their depth rejects it before it shades.
     // (Drawn first, at 4, it shaded the whole street under every wall.)
     ground.drawOrder = 20;

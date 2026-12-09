@@ -10,9 +10,7 @@ import { generateCity } from "/lib/city/generate.js";
 import { SEG_FLOATS } from "/lib/city/ground.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
 import { makeSite, DEFAULT_SEED, CITY_MIN, DISTRICT_MIN, suitability } from "/app/world/site.js";
-import { createTraffic, edgeDensity } from "/lib/city/traffic.js";
 import { massRecord, interiorMesh, openingsOf, floorsOf } from "/lib/city/interior.js";
-import { carMesh, CAR_TYPES } from "/lib/city/car_mesh.js";
 import { STYLE } from "/lib/city/buildings.js";
 
 const argv = bro.app?.argv ?? [];
@@ -192,38 +190,8 @@ for (const M of allM) {
 }
 const comboMax = Math.max(...combo.values()) / allM.length;
 check(styleN.size === Object.keys(STYLE).length && combo.size >= 60 && comboMax < 0.1, `facade materials vary (${styleN.size} styles in ${combo.size} tints, the commonest ${(comboMax * 100).toFixed(1)} % of buildings)`);
-// Cars are modelled, not boxes: lofted bodies with glass, lamps and round wheels.
-const carTris = Object.keys(CAR_TYPES).map((n) => {
-    const mm = carMesh(n, 0), col = mm.colors, parts = new Set();
-    for (let k = 0; k < col.length; k += 4) parts.add(col[k]);
-    return { n, tris: mm.indices.length / 3, parts: parts.size };
-});
-check(carTris.every((c) => c.tris > 800 && c.parts >= 6), `cars are modelled, not boxes (${carTris.map((c) => `${c.n} ${c.tris} tris/${c.parts} parts`).join(', ')})`);
-
-// Traffic: three minutes of it. Cars keep moving (no gridlock), off the
-// tram lane where they can be, and the trams run.
+// The tram lines, laid in the roads.
 check(city.transit.length >= Math.ceil((SITE.centers.length - 1) / 2) && city.transit.length === SITE.lines.length, `tram lines planned (${city.transit.map((l) => `${l.name}: ${(l.length / 1000).toFixed(1)} km, ${l.stops.length} stops`).join('; ')})`);
-const traffic = createTraffic(graph, { count: 12000, edgeDensity: edgeDensity(graph, city.field.density), lines: city.transit });
-let movingMin = 1, onRails = 0;
-const railed = new Set(city.transit.flatMap((l) => l.steps.map((st) => st.edge)));
-for (let t = 0; t < 180; t += 0.1) {
-    traffic.step(0.1);
-    if (Math.round(t * 10) % 300 === 299) {
-        let moving = 0;
-        for (const c of traffic.cars) {
-            if (c.v > 0.5) moving++;
-            if (!c.route && railed.has(c.lane.edge) && c.lane.per > 1 && c.lane.idx === 0) onRails++;
-        }
-        const f = moving / traffic.cars.length;
-        movingMin = Math.min(movingMin, f);
-        console.log(`  traffic t=${t.toFixed(0)} s: ${(f * 100).toFixed(0)} % moving`);
-    }
-}
-check(onRails === 0, `cars keep off the tram lane where the road has another (${onRails} seen on it)`);
-const trams = traffic.cars.filter((c) => c.route);
-const served = trams.filter((c) => c.served >= 0 || c.dwell > 0).length;
-check(trams.length >= 5 * city.transit.length && served >= trams.length * 0.8, `trams run and stop (${trams.length} trams, ${served} have served a stop)`);
-check(movingMin > 0.35, `traffic flows: at least 35 % of cars moving throughout (lowest ${(movingMin * 100).toFixed(0)} %)`);
 
 // Interiors: every vertex and light inside its mass, every opening within its
 // wall, a door where the facade draws one, rooms lit by lamps.
