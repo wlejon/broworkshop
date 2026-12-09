@@ -47,12 +47,15 @@ for (let s = 0; s < 20; s++) {
         tickMs += m.worstTick.ms; worldMs += m.worstTick.parts.world ?? 0;
         worstWorld = Math.max(worstWorld, m.worstTick.parts.world ?? 0);
         const k = W.snapshotStats;
-        if (ms > worstFrame) { worstFrame = ms; worstStep = { ...k, tick: m.worstTick }; }
+        if (ms > worstFrame) {
+            worstFrame = ms;
+            worstStep = { ...k, tick: m.worstTick, at: s + f / 60, gpu: perf.gpuFrameMs({ wait: false }) };
+        }
     }
     const k = W.counts, b = m.breakage.stats;
     console.log(`  ${s + 1} s: ${shot} shots, ${m.balls.length} balls; frame ${(cpu / 60).toFixed(1)} ms (worst ${worst.toFixed(1)}), its tick ${(tickMs / 60).toFixed(1)}, ` +
                 `the world in it ${(worldMs / 60).toFixed(1)} (worst ${worstWorld.toFixed(1)}); ` +
-                `step ${k.stepMs.toFixed(1)} ms (before ${k.beforeMs.toFixed(1)}, solve ${k.solveMs.toFixed(1)}, after ${k.afterMs.toFixed(1)}); ` +
+                `step ${k.stepMs.toFixed(1)} ms (before ${k.beforeMs.toFixed(1)}, solve ${k.solveMs.toFixed(1)}, after ${k.afterMs.toFixed(1)}), its snapshot ${(k.publishMs ?? 0).toFixed(1)}; ` +
                 `bodies ${k.bodies}, awake ${k.awake}, joints ${k.joints}, workers ${k.workers}; ` +
                 `woken ${b.groups}, cells ${b.cells}, loose ${b.loose}, shots ${b.shots}`);
 }
@@ -77,7 +80,7 @@ if (PROFILE) {
                 `under 0.05: ${speeds.filter((s) => s < 0.05).length}`);
 }
 const w = worstStep;
-console.log(`  the worst frame ${worstFrame.toFixed(1)} ms: step ${w.stepMs.toFixed(1)} (before ${w.beforeMs.toFixed(1)}, solve ${w.solveMs.toFixed(1)}, after ${w.afterMs.toFixed(1)}), ` +
+console.log(`  the worst frame ${worstFrame.toFixed(1)} ms at ${w.at.toFixed(2)} s (its tick ${w.tick.ms.toFixed(1)}, the GPU ${JSON.stringify(w.gpu)}): step ${w.stepMs.toFixed(1)} (before ${w.beforeMs.toFixed(1)}, solve ${w.solveMs.toFixed(1)}, after ${w.afterMs.toFixed(1)}), ` +
             `tick ${JSON.stringify(Object.fromEntries(Object.entries(w.tick.parts).map(([k, v]) => [k, +v.toFixed(1)])))}`);
 check(worstFrame < 1000 / 60, `a frame holds 60 fps while ${SHOTS} heavy shots break downtown (worst ${worstFrame.toFixed(1)} ms)`);
 console.log(failed ? `metropolis test_shots_perf: ${failed} FAILED` : 'metropolis test_shots_perf: ALL PASSED');
