@@ -25,6 +25,8 @@ import { makeSite, chosenSeed, growSeed, takeCarry, siteView } from "/app/world/
 import { createTerrainStream } from "/app/world/terrain_stream.js";
 import { createFlyCamera } from "/app/player/fly.js";
 import { createBreakage } from "/app/world/breakage.js";
+import { createFlow } from "/lib/impact/flow.js";
+import { createBlast } from "/lib/impact/blast.js";
 
 const fs = require('fs');
 const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
@@ -110,6 +112,8 @@ let city = null;
 let buildings = null;
 let interiors = null;
 let breakage = null;
+// What a strike's blast overwhelms, thrown as chunks (lib/impact/flow.js, blast.js).
+let flow = null, blast = null;
 let asteroid = null;
 // (Strikes done whose dust still hangs over the city.)
 const fading = [];
@@ -257,6 +261,17 @@ const ready = (async () => {
     status('making the buildings breakable');
     breakage = await createBreakage(scene, world, city, b, interiors, massTable,
         { layers: LAYER_MASS, mask: LAYER_GROUND | LAYER_MASS, eye: () => cam.state().pos });
+    flow = await createFlow(scene);
+    blast = createBlast({
+        masses: city.masses.data, count: city.masses.count, flow,
+        ground: (x, z) => world.sampleField(groundBody, x, z),
+        // (Broken: drawn no more, met no more, woken or not.)
+        onGone: (ids) => {
+            buildings.hide(ids);
+            for (const i of ids) world.setInstanceActive(massTable, i, false);
+            breakage.takeMasses(ids);
+        },
+    });
     setTimeMode(timeMode);
     status('ready');
     // (Where the load went, after the city was read: what keeps the window waiting.)
@@ -415,27 +430,23 @@ function updatePall(eye) {
 }
 
 // An impact at `p`: a crater `crater` m across dug into the ground (drawn, and the physics'
-// ground), what stood within it taken (drawn no more, its colliders gone), and its blast out to
-// `blast` m, `speed` m/s at the crater's rim falling as the square of the way out (the glass
-// broken): `wrecked` how far out it throws what stands at 15 m/s, `front` the
-// blast front's speed.
+// ground), and its blast, `speed` m/s at the crater's rim falling as the square of the way
+// out, met by each mass as it reaches it at FRONT m/s (lib/impact/blast.js): what stood in the
+// crater thrown out of it, what the blast overwhelms broken and thrown, the glass broken out
+// to `blast` m; `wrecked` how far out it throws what stands at 15 m/s.
 const FRONT = 500;
-function impact(p, { crater = 300, blast = 1200, speed = 120 } = {}) {
+function impact(p, { crater = 300, blast: reach = 1200, speed = 120 } = {}) {
     const r0 = crater / 2, depth = crater * 0.2;
     terrain.setCrater(p[0], p[2], r0, depth);
     syncGroundPhysics([p[0], 0, p[2]], r0 * 2.6);
-    if (city) {
-        const D = city.masses.data, gone = [];
-        for (let i = 0; i < city.masses.count; i++) {
-            const k = i * MASS_FLOATS;
-            if (Math.hypot(D[k] - p[0], D[k + 2] - p[2]) < r0 + Math.max(D[k + 4], D[k + 6])) gone.push(i);
-        }
-        buildings?.hide(gone);
-        for (const i of gone) world.setInstanceActive(massTable, i, false);
-        breakage?.takeMasses(gone);
+    let tiers = null;
+    if (blast) {
+        tiers = blast.strike({ at: p, r0, speed, t: simT, front: FRONT });
+        blast.update(simT);   // (the crater's, at once)
+        console.log(`metropolis: impact: ${tiers.crater} masses in the crater, ${tiers.flow} overwhelmed, ${tiers.yielded} pushed, ${tiers.chunks} chunks`);
     }
-    const wrecked = blast - Math.sqrt(Math.min(1, 15 / speed)) * (blast - r0);
-    return { x: p[0], z: p[2], radius: r0, depth, wrecked, blast, speed, front: FRONT };
+    const wrecked = r0 * Math.sqrt(speed / 15);
+    return { x: p[0], z: p[2], radius: r0, depth, wrecked, blast: reach, speed, front: FRONT, tiers };
 }
 
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
@@ -504,6 +515,8 @@ function tick() {
     breakage?.setEye(st.pos);
     simT += dt;
     stepWorld(dt);
+    blast?.update(simT);
+    flow?.update(simT);
     asteroid?.update(dt);
     // (A strike done, its dust still hangs: another may come meanwhile.)
     if (asteroid?.done) { fading.push(asteroid); asteroid = null; }
@@ -519,7 +532,7 @@ requestAnimationFrame(tick);
 if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_window.js')).then((b) => b.run(globalThis.__metropolis));
 
 globalThis.__metropolis = {
-    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; }, get breakage() { return breakage; },
+    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; }, get breakage() { return breakage; }, get flow() { return flow; }, get blast() { return blast; }, get palls() { return palls; },
     fireFromEye, get balls() { return balls; }, rayCity, impact, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
