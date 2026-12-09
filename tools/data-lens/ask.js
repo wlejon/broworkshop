@@ -10,6 +10,7 @@
 
 import { OPS } from './filter.js';
 import { gapText } from './views/table.js';
+import { groundAnswer } from './evidence.js';
 
 export function profileText(prof) {
     return prof.fields.map((f) => {
@@ -215,7 +216,8 @@ export async function askData(companion, lens, question, opts) {
         round.toolIssues = theirs;
         if (reply.done && !shown.findings.some((f) => f.severity === 'error' && agentOwns(f))) {
             const pointed = pointAtAnswer(lens, shown, reply.answer);
-            return { answer: reply.answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs };
+            return { answer: reply.answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs,
+                evidence: groundAnswer(reply.answer, rounds, drawnText) };
         }
     }
     // Out of views: answer from what was seen, and say what is still unsure.
@@ -226,7 +228,8 @@ export async function askData(companion, lens, question, opts) {
     });
     const answer = (r.json && r.json.answer) || last.answer || '';
     rounds.push({ thought: '(answer from the views so far)', spec: last.spec, healed: last.healed, findings: [], ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: true, answer, final: true });
-    return { answer, spec: last.healed, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [] };
+    return { answer, spec: last.healed, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [],
+        evidence: groundAnswer(answer, rounds, drawnText) };
 }
 
 /**

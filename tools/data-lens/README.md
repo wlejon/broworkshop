@@ -107,6 +107,13 @@ down to their facts, so the prompt stays short. Findings about Data Lens's own
 page are returned as `toolIssues`, not put on the model. A follow-up question
 builds on the views before it.
 
+Each sentence of the answer is tied to its evidence (`evidence.js`). The dates
+and numbers in a sentence are looked up in what each view drew, allowing for
+rounding ("about 668", "114.5 million"), and the view that holds most of them
+is the sentence's. Clicking the sentence brings that view back. A number or
+date no view drew is marked as not read off any view. Multiples ("4x") are the
+model's arithmetic and are not checked.
+
 **explore** (`explore.js`) works in three steps:
 1. The model proposes six different views of the data.
 2. Each view is drawn and healed in its own card, and cards Data Lens still finds wrong are dropped.

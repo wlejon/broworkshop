@@ -3,6 +3,8 @@
 // undone by a fix.
 
 import { check, eq, frames, clickOn, test, done, shot, waitFor } from '/lib/kit/test.js';
+import { groundAnswer } from '/app/evidence.js';
+import { drawnText } from '/app/ask.js';
 
 frames(4);
 const L = window.__LENS;
@@ -197,6 +199,31 @@ test('a title that claims what the view does not compute is a finding, and heals
     L.set({ view: 'bar', x: 'country', y: 'population', agg: 'sum', title: 'Number of cities per country' });
     L.heal();
     eq(L.report().spec.title, 'total population by country', 'healed to what it draws');
+});
+
+test('each answer sentence is tied to the view that drew its numbers; a number no view drew is marked', () => {
+    L.sample('cities');
+    L.set({ view: 'bar', x: 'region', y: 'population', agg: 'sum' });
+    const r0 = { manifest: L.report().manifest };
+    L.set({ view: 'bar', x: 'city', y: 'population', agg: 'sum', topN: 5 });
+    const r1 = { manifest: L.report().manifest };
+    const by = L.state.data.prof;
+    const top = r1.manifest.series[0];
+    const answer = `East Asia has the most people, about 114.5 million across its cities. ${top[0]} leads the cities with ${Math.round(top[1]).toLocaleString('en-US')}. Mars holds 42,000 and grows 3x faster.`;
+    const ev = groundAnswer(answer, [r0, r1], drawnText);
+    eq(ev.length, 3, 'three sentences: ' + JSON.stringify(ev.map((s) => s.text)));
+    eq(ev[0].round, 0, 'the region total is from the first view');
+    eq(ev[0].missing.length, 0, '114.5 million rounds a drawn total');
+    eq(ev[1].round, 1, 'the city from the second');
+    eq(ev[2].round, null, 'no view drew Mars');
+    eq(JSON.stringify(ev[2].missing), '["42,000"]', 'its number is not read off a view; 3x is arithmetic');
+    check(by, 'profile there');
+    // A table's rows are drawn as JSON: commas there separate values.
+    L.set({ view: 'table', columns: ['city', 'population', 'area_km2'], sort: { field: 'population', dir: 'desc' }, rowLimit: 3 });
+    const t = { manifest: L.report().manifest };
+    const row = t.manifest.series[0];
+    const ev2 = groundAnswer(`${row[0]} covers ${row[2]} km² with ${row[1]} people.`, [t], drawnText);
+    eq(JSON.stringify(ev2[0].missing), '[]', 'both read off the table: ' + JSON.stringify(row));
 });
 
 test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {

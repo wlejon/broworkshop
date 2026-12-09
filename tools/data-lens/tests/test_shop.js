@@ -2,7 +2,7 @@
 // a planted answer (samples/shop.js SHOP_FACTS), so the companion is checked
 // against what is really in the data. Skips without the Qwen4 weights.
 
-import { check, frames, test, done, shot, waitFor } from '/lib/kit/test.js';
+import { check, clickOn, frames, test, done, shot, waitFor } from '/lib/kit/test.js';
 import { companionPath } from '/app/companion.js';
 
 frames(3);
@@ -20,6 +20,7 @@ function ask(q) {
         console.log(`LENS|   ${i + 1}. [${(x.ms / 1000).toFixed(1)}s ${x.promptTokens}+${x.tokens}tok] ${x.thought}`);
         console.log(`LENS|      spec ${JSON.stringify(x.spec)} findings ${x.findings.map((f) => f.kind).join(',') || '-'} healed ${(x.steps || []).flatMap((s) => s.applied.map((a) => a.kind)).join(',') || '-'}`);
     });
+    (r.evidence || []).forEach((s) => console.log(`LENS|   ev [${s.round == null ? '-' : 'view ' + (s.round + 1)}] ${s.text.trim()}${s.missing.length ? '  UNREAD ' + s.missing.join(', ') : ''}`));
     check(!r.outOfViews, 'answered within the views, not forced at the end');
     check(!(r.toolIssues || []).length, 'no flaws in Data Lens itself: ' + (r.toolIssues || []).map((f) => f.kind + ': ' + f.message).join('; '));
     return r;
@@ -59,6 +60,15 @@ if (!companionPath()) {
         const r = ask('Is anything in this data suspicious?');
         check(/950|mug/i.test(r.answer), 'finds the mug priced at 950: ' + r.answer);
         shot('shop-suspicious');
+        // The sentence naming the mug brings back the view that showed it.
+        const ev = r.evidence.findIndex((s) => /950/.test(s.text) && s.round != null);
+        check(ev >= 0, 'the 950 sentence is tied to a view');
+        if (ev >= 0) {
+            clickOn(`.lens-ev[data-round="${r.evidence[ev].round}"]`);
+            frames(2);
+            check(JSON.stringify(L.report().manifest.series || []).includes('950'), 'and that view shows the 950 row');
+            shot('shop-suspicious-evidence');
+        }
     });
 }
 

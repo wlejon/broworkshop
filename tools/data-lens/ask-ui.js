@@ -44,6 +44,39 @@ function showRound(r, i) {
 let lastQuestion = '';
 
 /**
+ * The answer, sentence by sentence, each tied to the view that showed it
+ * (evidence.js): a click brings that view back. A number or date no view
+ * drew is marked as not read off any view.
+ */
+function showAnswer(a, r) {
+    clear(a);
+    const ev = r.evidence && r.evidence.length ? r.evidence : [{ text: r.answer || '(no answer)', round: null, missing: [] }];
+    const last = r.rounds.length - 1;
+    const specOf = (k) => (k === last || (r.rounds[k] && r.rounds[k].final) ? r.spec : r.rounds[k].healed);
+    const spans = ev.map((s) => {
+        const parts = [];
+        let rest = s.text;
+        for (const tok of s.missing) {
+            const at = rest.indexOf(tok);
+            if (at < 0) continue;
+            parts.push(rest.slice(0, at), h('span.lens-unread', { title: 'not read off any view the companion drew' }, tok));
+            rest = rest.slice(at + tok.length);
+        }
+        parts.push(rest);
+        if (s.round == null) return h('span.lens-ev.none', null, ...parts);
+        const el = h('span.lens-ev', { title: `shown in view ${s.round + 1}: click to see it`, dataset: { round: String(s.round) } }, ...parts);
+        el.onclick = () => {
+            lens.apply(specOf(s.round));
+            for (const o of a.querySelectorAll('.lens-ev')) o.classList.toggle('on', o === el);
+        };
+        return el;
+    });
+    for (const sp of spans) a.appendChild(sp);
+    // The view on screen is the final one: its sentences start lit.
+    for (const sp of a.querySelectorAll('.lens-ev')) if (+sp.dataset.round === last || (r.rounds[last] && r.rounds[last].final && +sp.dataset.round === last - 1)) sp.classList.add('on');
+}
+
+/**
  * The data under a shown answer changed: the answer stays, marked as from
  * before, with the question one click from being asked again.
  * Returns whether there was an answer to mark.
@@ -74,7 +107,7 @@ export async function askNow(question, opts) {
         history.push({ question, answer: r.answer, spec: r.spec });
         lastQuestion = question;
         const a = $('#lens-answer');
-        a.textContent = r.answer || '(no answer)';
+        showAnswer(a, r);
         a.hidden = false;
         a.classList.remove('stale');
         a.classList.toggle('unfinished', !!r.outOfViews);

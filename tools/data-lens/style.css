@@ -4,6 +4,12 @@
 .lens-answer.unfinished { color: var(--k-warn); }
 .lens-answer.stale { color: var(--k-muted); }
 .lens-answer.stale button { margin-left: 10px; }
+/* Each sentence tied to the view that showed it: dotted until it is the view on screen. */
+.lens-ev { cursor: pointer; border-bottom: 1px dotted transparent; }
+.lens-ev:not(.none) { border-bottom-color: color-mix(in srgb, currentColor 45%, transparent); }
+.lens-ev.on { border-bottom: 1px solid currentColor; }
+.lens-ev.none { cursor: default; }
+.lens-unread { color: var(--k-warn); border-bottom: 1px dashed var(--k-warn); }
 .lens-stale-tag { color: var(--k-warn); }
 .lens-convo { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
 .lens-round { border: 1px solid var(--k-border); border-radius: var(--k-radius); padding: 6px 8px; background: var(--k-surface); }
