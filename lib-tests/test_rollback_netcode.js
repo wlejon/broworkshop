@@ -1,7 +1,4 @@
-// Provably Zero-Desync Cross-Play Rollback Netcode Verification Suite (#132)
-//
-// Tests `bro.net.createRollbackSession` (and `/lib/kit/rollback.js` +
-// `/lib/arcade/netplay.js`):
+// Rollback netcode: `bro.net.createRollbackSession` and `/lib/arcade/netplay.js`.
 //   1. Compile-time determinism audit gate (`determinismLintPassed === true`,
 //      `certificateHash`, rejection of `Math.random()` / `Date.now()`).
 //   2. Two simulated peers advancing 10 frames with input prediction,
@@ -17,8 +14,9 @@
 // Run with bronze static prover:
 //   bronze check --deterministic lib-tests/test_rollback_netcode.js
 
-import { createRollbackSession } from "../lib/kit/rollback.js";
 import { createRollbackNetplay } from "../lib/arcade/netplay.js";
+
+const createRollbackSession = (opts) => bro.net.createRollbackSession(opts);
 
 let tests = 0;
 let failed = 0;

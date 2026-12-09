@@ -9,7 +9,7 @@ The engine mounts this folder at `/lib`; apps import what they need
 | [`arcade/`](arcade/README.md) | games: loop, view, input, audio, save, the screen/HUD shell, 3D stage, boards, effects, scores | [arcade/README.md](arcade/README.md), skeleton `games/arcade-template/` |
 
 The arcade builds on the kit where they overlap (`arcade/scene3d.js` uses the
-kit's orbit camera and pick rays; `arcade/netplay.js` wraps `kit/rollback.js`);
+kit's orbit camera and pick rays);
 the kit never imports the arcade.
 
 ## Domain libraries (top level)

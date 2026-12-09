@@ -35,7 +35,6 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `look.js` | headless look capture, image diffing, crop sheets, and in-process A/B GPU timing harness (`captureViews`, `compareLookSets`, `abMeasure`) |
 | `motion.js` | headless frame-pair optical-flow motion oracle (`MotionRun`) for analysing rendered motion |
 | `motion-sheet.js` | motion oracle sheet rendering, overview maps, timelines, and slit-scan pages |
-| `rollback.js` | deterministic rollback netcode helper wrapping `bro.net.createRollbackSession` with 64-bit FNV-1a state hashing |
 | `sway.js` | ground-truth vegetation wind/sway evaluator matching `bro.scene`'s GPU wind field and foliage pose |
 
 **3D, physics, animation**

@@ -119,7 +119,11 @@ export function createLockstepTab(app) {
     if (!ver.valid) {
       rejected(sent, ver);
     } else {
-      const loaded = bro.net.loadVerifiedCapsule(sent, { requireDeterminismLint: true, requireHazardFree: true });
+      // A capsule runs with the app's full access, so the receiver names the
+      // code it trusts by digest: here, the one this page sealed.
+      const loaded = bro.net.loadVerifiedCapsule(sent, {
+        requireDeterminismLint: true, requireHazardFree: true, expectedSha256: capsule.sha256,
+      });
       state.sim = simulate(loaded.fn, compileFn(src), Number(framesEl.value), Number(delayEl.value));
       accepted(sent, ver);
     }
