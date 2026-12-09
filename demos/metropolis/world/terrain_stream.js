@@ -205,7 +205,7 @@ export function createTerrainStream(scene, city) {
                 gi.half, gi.cell, gi.cells, gi.reach, craterArr, rubbleBuf, RUBBLE_DIM, RUBBLE_CELL,
             );
         },
-        /** Accumulates settled rubble heights (m above ground) into the live host rubble grid (zero-copy for bro.dynamics). */
+        /** Accumulates settled rubble heights (m above ground) into the host rubble grid; bro.dynamics takes it at updateKernelField. */
         addRubble(pts, heights) {
             if (!pts || pts.length < 2) return null;
             const n = (pts.length / 2) | 0;

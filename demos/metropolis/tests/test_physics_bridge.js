@@ -81,9 +81,11 @@ check(pose0[1] >= groundAt0 + 0.45 && pose0[1] <= groundAt0 + 1.2,
 // 5. Batch raycast across tower + cratered ground
 m.terrain.setCrater(dropX, dropZ, 25.0, 8.0);
 w.updateKernelField(m.groundBody, { kernel: m.terrain.groundKernel(), center: [dropX, 0, dropZ], radius: 65.0 });
+// (The second ray 4 m off the drop point, clear of the spheres resting there: about 6.6 m down
+// the bowl.)
 const bOrigins = new Float64Array([
     probeOrigin[0], probeOrigin[1], probeOrigin[2],
-    dropX, gY + 50.0, dropZ,
+    dropX, gY + 50.0, dropZ - 4.0,
 ]);
 const bDirs = new Float64Array([
     probeDir[0], probeDir[1], probeDir[2],
@@ -116,8 +118,8 @@ check(distAfterClear < hw - 0.5,
     `fly camera passed through destroyed tower breach (dist=${distAfterClear.toFixed(3)} < ${(hw - 0.5).toFixed(3)})`);
 
 // 7. Resting-rubble elevation feedback loop (onRubble -> host rubbleBuf -> bro.dynamics groundBody).
-// Deposit a rubble mound on a clear downtown street and verify zero-copy host update + regional
-// patch invalidation elevates world.sampleField and physically supports a dynamic bro.dynamics body.
+// Deposit a rubble mound on a clear downtown street and verify the update (the rubble copied again,
+// the patches there rebuilt) elevates world.sampleField and physically supports a dynamic body.
 const rubX = c.x - 18.0, rubZ = c.z - 18.0;
 const rubPts = new Float32Array([
     rubX, rubZ,
@@ -135,9 +137,12 @@ check(postRubY >= preCenterY + 3.5,
     `settled rubble raised bro.dynamics ground field (${postRubY.toFixed(2)} >= ${(preCenterY + 3.5).toFixed(2)})`);
 const rubCrate = w.addBox({ position: [rubDirty.cx, postRubY + 2.5, rubDirty.cz], half: [0.6, 0.5, 0.6], mass: 4.0, friction: 1.0 });
 for (let s = 0; s < 150; s++) w.step(1 / 60, 4);
+// (It may slide some way down the steep mound: it rests on the raised field wherever it stops.)
 const rubPose = w.pose(rubCrate);
-check(rubPose[1] >= preCenterY + 3.5 && rubPose[1] <= postRubY + 1.2,
-    `dynamic crate came to rest on rubble mound (y=${rubPose[1].toFixed(2)}, preGround=${preCenterY.toFixed(2)}, mound=${postRubY.toFixed(2)})`);
+const underCrate = w.sampleField(m.groundBody, rubPose[0], rubPose[2]);
+const preUnder = m.city.graded(rubPose[0], rubPose[2]);
+check(underCrate >= preUnder + 1.0 && rubPose[1] >= underCrate - 0.2 && rubPose[1] <= underCrate + 1.2,
+    `dynamic crate came to rest on rubble mound (y=${rubPose[1].toFixed(2)}, ground under it=${underCrate.toFixed(2)}, before rubble=${preUnder.toFixed(2)})`);
 w.removeBody(rubCrate);
 m.terrain.clearRubble();
 w.updateKernelField(m.groundBody, { center: [rubDirty.cx, 0, rubDirty.cz], radius: 24 });
