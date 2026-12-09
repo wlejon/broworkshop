@@ -6,6 +6,7 @@
 //   bro-headless demos/metropolis tests/test_strike.js [-- save=<dir>]
 
 import { waitFor } from "/lib/kit/test.js";
+import { MASS_FLOATS } from "/lib/city/buildings.js";
 
 let failed = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!ok) failed++; };
@@ -128,6 +129,16 @@ if (SAVE) {
     m.lookAt(from ?? [c.x + 380, gy + 60, c.z], to);
     for (let i = 0; i < 20; i++) frame();
     screenshot(`${SAVE}/strike_rubble_street.png`);
+    // The buildings the blast pushed and did not overwhelm, the face it struck seen from 70 m
+    // off along its way, and from the side.
+    for (const [n, e] of m.yielding.met.slice(0, 2).entries()) {
+        const D = m.city.masses.data, k = e.mass * MASS_FLOATS, h = D[k + 5];
+        const mid = [D[k], D[k + 1] + 0.45 * h, D[k + 2]];
+        m.lookAt([mid[0] - e.dir[0] * 90, mid[1] + 10, mid[2] - e.dir[2] * 90], mid);
+        for (let i = 0; i < 20; i++) frame();
+        screenshot(`${SAVE}/strike_pushed_${n}.png`);
+        console.log(`  pushed ${n}: building ${e.g} at ${e.v.toFixed(0)} m/s, ${h.toFixed(0)} m high`);
+    }
 }
 check(n > 1000, `a downtown strike throws thousands of chunks (${n})`);
 check(under < n * 0.01, `they come down on the ground, not under it (${under} under)`);
