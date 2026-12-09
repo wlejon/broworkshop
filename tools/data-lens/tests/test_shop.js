@@ -73,7 +73,9 @@ if (!companionPath()) {
         const ev = r.evidence.findIndex((s) => /950/.test(s.text) && s.round != null);
         check(ev >= 0, 'the 950 sentence is tied to a view');
         if (ev >= 0) {
-            clickOn(`.lens-ev[data-round="${r.evidence[ev].round}"]`);
+            // The 950 itself is a link when another view than the sentence's showed it.
+            const own = r.evidence[ev].elsewhere.find((c) => /950/.test(c.text));
+            clickOn(own ? `.lens-ev.num[data-round="${own.round}"]` : `.lens-ev[data-round="${r.evidence[ev].round}"]`);
             frames(2);
             check(JSON.stringify(L.report().manifest.series || []).includes('950'), 'and that view shows the 950 row');
             shot('shop-suspicious-evidence');

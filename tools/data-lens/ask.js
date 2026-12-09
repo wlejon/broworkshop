@@ -53,7 +53,7 @@ export function specSchema(prof) {
                     x: { enum: names },
                     y: { enum: names.concat(['']) },
                     versus: { enum: prof.fields.filter((f) => f.kind === 'number').map((f) => f.name).concat(['']) },
-                    agg: { enum: ['sum', 'avg', 'max', 'min', 'count'] },
+                    agg: { enum: ['sum', 'avg', 'max', 'min', 'count', 'share'] },
                     scale: { enum: ['linear', 'log'] },
                     where: {
                         type: 'array',
@@ -77,8 +77,8 @@ export function specSchema(prof) {
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), versus (bars only: a second measure in the same unit, drawn beside y for each x with the ratio between them, e.g. one engine's time against another's; "" for none), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
-Bars compare a category against a measure, or two measures against each other (versus) across a category. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), versus (bars only: a second measure in the same unit, drawn beside y for each x with the ratio between them, e.g. one engine's time against another's; "" for none), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed; share, bars only with y "": the percentage of all of each x's rows that where keeps (where says what is counted; it does not shrink what it is out of), so where failed = true by team is each team's failure rate, the way to rank groups of different sizes), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
+Bars compare a category against a measure, or two measures against each other (versus) across a category. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows. Which group has the most, or the least, of one measure is a bar chart, where the difference is seen, not a grouped table.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
 A person asks a question. You reply with one JSON object: a short thought, the view spec that answers it, done, and an answer.
@@ -94,9 +94,22 @@ Know the view only from what Data Lens reports it drew: if it says a table is no
 
 export function drawnText(m) {
     if (!m) return '(nothing drawn)';
+    // Told as a filtered view, a share was taken to be of the kept rows alone,
+    // and its right bars thrown away.
+    if (m.shareOf) {
+        const of = new Map((m.outOf || []).map(([n, kept, all]) => [n, ` (${kept} of ${all})`]));
+        return `each bar is out of all the rows its label has, kept or not: the percent of them ${m.shareWhere} (that many of its rows): ` +
+            m.series.map(([k, v]) => `${k}: ${+v.toPrecision(3)}%${of.get(k) || ''}`).join('; ') +
+            `\n  ${m.series.filter(([, v]) => v >= 99.995).length} of these ${m.series.length} bars are at 100%, so ${m.series.every(([, v]) => v >= 99.995) ? 'every row of each meets it' : 'this does rank them by rate'}` + (m.series.some(([, v]) => v === 0) ? `; ${m.series.filter(([, v]) => v === 0).length} are at 0%` : '') +
+            `\n  in all the filter keeps ${m.rowsMatched} of ${m.rowsAll} rows` + leftOut(m);
+    }
     // The page says how many rows a filter kept; so is the companion told.
     return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps: ` : '') + seriesText(m) +
         (m.outOf ? `\n  the filter keeps, of all the rows each has: ${m.outOf.map(([n, kept, all]) => `${n} ${kept} of ${all}`).join('; ')}` : '');
+}
+
+function leftOut(m) {
+    return m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` : '';
 }
 
 function seriesText(m) {
@@ -125,7 +138,7 @@ function seriesText(m) {
         }).join('\n');
     }
     if (Array.isArray(s)) return (m.versus ? versusText(m) : `drawn (label, ${m.measure || 'value'}): ` + s.map(([k, v]) => `${k}: ${v}`).join('; ')) +
-        (m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` : '') +
+        leftOut(m) +
         (m.zeroBars && m.zeroBars.length ? `\n  ${m.zeroBars.length} of them are 0, drawn as empty slots: ${m.zeroBars.slice(0, 8).join(', ')}${m.zeroBars.length > 8 ? '…' : ''}` : '');
     if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}` +
         (s.higher ? `\n  ${s.higher.map(([f, n]) => `${f} is the higher in ${n}`).join(', ')} of the ${s.points} points` : '') +
@@ -174,6 +187,8 @@ export function specFrom(raw) {
     delete s.limit;
     if (s.view !== 'line' || !(s.smooth > 1)) delete s.smooth;
     if (s.view !== 'line' || !s.split) delete s.split;
+    if (s.view === 'bar' && s.agg === 'share') delete s.y;
+    else if (s.agg === 'share') s.agg = s.y ? 'avg' : 'count';
     if (s.view !== 'bar' || !s.y || s.agg === 'count' || s.versus === s.y || !s.versus) delete s.versus;
     if (s.y === '') { s.agg = 'count'; delete s.y; }
     if (!s.where || !s.where.length) delete s.where;
@@ -314,8 +329,16 @@ export async function askData(companion, lens, question, opts) {
     });
     const answer = tidy((r.json && r.json.answer) || last.answer, FINAL.properties.answer.maxLength);
     rounds.push({ thought: '(answer from the views so far)', spec: last.spec, healed: last.healed, findings: [], ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: true, answer, final: true });
-    return { answer, spec: last.healed, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [],
-        evidence: groundAnswer(answer, rounds, drawnText, earlier) };
+    // Beside the answer goes the view its first number came from, which is not
+    // always the last one tried.
+    const evidence = groundAnswer(answer, rounds, drawnText, earlier);
+    const from = evidence.find((s) => s.round != null);
+    let spec = last.healed;
+    if (from && rounds[from.round].healed && !drawsSame(rounds[from.round].healed, spec)) {
+        lens.apply(rounds[from.round].healed);
+        spec = lens.heal().spec || rounds[from.round].healed;
+    }
+    return { answer, spec, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [], evidence };
 }
 
 /**
@@ -355,6 +378,7 @@ export function briefText(m) {
     if (!m) return '(nothing drawn)';
     if (m.view === 'table') return `a table of ${m.rowsShown} of ${m.rowsTotal} rows; first rows: ` + JSON.stringify((m.series || []).slice(0, 4));
     if (m.versus) return versusText(m);
+    if (m.shareOf) return drawnText(m);
     if (Array.isArray(m.series) && m.view === 'bar') return `${m.measure}: ` + m.series.slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
     return drawnText(m).split('\n').filter((l) => !/^\s*sampled:/.test(l)).join('\n');
 }

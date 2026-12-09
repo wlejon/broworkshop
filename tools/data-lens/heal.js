@@ -77,12 +77,13 @@ function titleMismatch(spec, prof) {
     if (!t || spec.view === 'table' || spec.view === 'scatter') return null;
     const agg = aggOf(spec);
     const says = /\b(number of|how many|count of|counts?)\b/.test(t) ? 'count'
+        : /\b(share of|percent(age)? of|proportion of)\b/.test(t) ? 'share'
         : /\b(average|avg|mean|typical)\b/.test(t) ? 'avg'
         : /\b(total|sum of|combined)\b/.test(t) ? 'sum'
         // "Highest" alone may rank totals ("highest revenue"); these can't.
         : /\b(max|maximum)\b/.test(t) ? 'max' : /\b(min|minimum)\b/.test(t) ? 'min' : null;
-    const word = { count: 'a count of rows', avg: 'an average', sum: 'a total', max: 'a maximum', min: 'a minimum' };
-    if (says && says !== agg) return { says: word[says], is: `draws ${word[agg]}${agg !== 'count' ? ' of ' + spec.y : ''}`, honest: honestTitle(spec) };
+    const word = { count: 'a count of rows', share: 'a share of rows', avg: 'an average', sum: 'a total', max: 'a maximum', min: 'a minimum' };
+    if (says && says !== agg) return { says: word[says], is: `draws ${word[agg]}${agg !== 'count' && agg !== 'share' ? ' of ' + spec.y : ''}`, honest: honestTitle(spec) };
     const used = new Set([spec.x, spec.y, spec.versus, spec.split, ...(spec.where || []).map((c) => c.field)].filter(Boolean));
     for (const f of prof.fields) {
         if (used.has(f.name) || f.name.length < 4 || f.derivedFrom) continue;
@@ -114,6 +115,9 @@ function faithfulFindings(m, data, spec) {
     const groupField = spec.view === 'bar' || spec.view === 'line' ? data.prof.byName[spec.x] : null;
     if (groupField && aggOf(spec) === 'sum' && !addsUp(spec.y) && groupField.distinct < data.prof.rows) {
         add('sum-means-nothing', 'error', `${spec.y} is not an amount that adds up: a total over several rows stands for nothing. Use avg, max or min`, { agg: 'avg' });
+    }
+    if (m.shareOf === 0) {
+        add('share-of-all', 'error', `a share needs a filter on something other than ${spec.x}: without one every bar is 100%. Filter to the rows to take the share of, or count`, { agg: 'count' });
     }
     // Grouped into one row: the filter already fixes the field grouped by.
     if (m.groupedBy && m.rowsTotal === 1) {

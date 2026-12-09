@@ -3,7 +3,6 @@
 // height from the plot; here they take width, which a page has more of. Heal
 // turns a bar chart sideways when its names would leave the plot a sliver.
 
-import { tickText } from './format.js';
 import { barsOf } from './versus.js';
 
 export const ROW_PX = 15;      // the least a row needs for an 11 px name
@@ -14,12 +13,18 @@ export function rowsThatFit(H) {
     return Math.max(3, Math.floor((H - AXIS_PX - 4) / ROW_PX));
 }
 
+/** What a filtered bar is out of, "12 of 16", or '' when it isn't of anything. */
+export function countText(b) { return b.all != null ? `${b.kept.toLocaleString('en-US')} of ${b.all.toLocaleString('en-US')}` : ''; }
+
 /** Draws `c.prepared.bars`; fills c.marks, c.plotted, c.plotLen and the manifest `c.m`. */
 export function sidewaysBars(c, { scaler, fitText, yTicks, colors }) {
-    const { ctx, W, H, prepared, spec, yd, m, marks, plotted } = c;
+    const { ctx, W, H, prepared, spec, yd, tick, m, marks, plotted } = c;
     const labels = prepared.bars.map((b) => fitText(ctx, String(b.key), W * 0.35));
     const longest = Math.max(...labels.map((l) => ctx.measureText(l).width));
-    const P = { l: longest + 14, r: W - 20, t: 4, b: H - AXIS_PX };
+    // Room past the longest bar for what each is out of.
+    const slotOf = (H - AXIS_PX - 4) / prepared.bars.length;
+    const counts = prepared.bars.map((b) => (slotOf * 0.74 >= 10 ? countText(b) : ''));
+    const P = { l: longest + 14, r: W - Math.max(20, ...counts.map((t) => (t ? ctx.measureText(t).width + 12 : 0))), t: 4, b: H - AXIS_PX };
     const X = scaler(yd, spec.scale, P.l, P.r);
 
     ctx.strokeStyle = colors.grid;
@@ -28,7 +33,7 @@ export function sidewaysBars(c, { scaler, fitText, yTicks, colors }) {
     ctx.textBaseline = 'top';
     let lastEnd = -Infinity;
     for (const t of yTicks) {
-        const x = Math.round(X(t)), text = tickText(t), w = ctx.measureText(text).width;
+        const x = Math.round(X(t)), text = tick(t), w = ctx.measureText(text).width;
         if (x < P.l - 1 || x > P.r + 1) continue;
         ctx.beginPath(); ctx.moveTo(x + 0.5, P.t); ctx.lineTo(x + 0.5, P.b); ctx.stroke();
         // A narrow chart keeps every line but only the labels that fit.
@@ -63,6 +68,12 @@ export function sidewaysBars(c, { scaler, fitText, yTicks, colors }) {
             ctx.fillRect(from, top + k * ph, Math.max(1, len), ph);
             marks.push({ id: part.id, x: from, y: top + k * ph, w: len, h: ph, color: ctx.fillStyle });
         });
+        if (counts[i]) {
+            ctx.fillStyle = colors.muted;
+            ctx.textAlign = 'left';
+            ctx.fillText(counts[i], Math.min(P.r, Math.max(P.l, X(b.v))) + 6, mid);
+            m.countsOnBars = true;
+        }
     });
     m.labelsShortened = labels.filter((l) => l.endsWith('…')).length;
     m.sideways = true;

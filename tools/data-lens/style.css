@@ -9,6 +9,7 @@
 .lens-ev:not(.none) { border-bottom-color: color-mix(in srgb, currentColor 45%, transparent); }
 .lens-ev.on { border-bottom: 1px solid currentColor; }
 .lens-ev.none { cursor: default; }
+.lens-ev.num:not(.on) { border-bottom: 1px dashed currentColor; }
 .lens-unread { color: var(--k-warn); border-bottom: 1px dashed var(--k-warn); }
 .lens-stale-tag { color: var(--k-warn); }
 .lens-convo { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }

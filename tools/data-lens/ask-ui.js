@@ -45,7 +45,8 @@ let lastQuestion = '';
 
 /**
  * The answer, sentence by sentence, each tied to the view that showed it
- * (evidence.js): a click brings that view back. A number or date no view
+ * (evidence.js): a click brings that view back. A number in it that only
+ * another view showed brings back that one. A number or date no view
  * drew is marked as not read off any view.
  */
 function showAnswer(a, r) {
@@ -53,30 +54,35 @@ function showAnswer(a, r) {
     const ev = r.evidence && r.evidence.length ? r.evidence : [{ text: r.answer || '(no answer)', round: null, missing: [] }];
     const last = r.rounds.length - 1;
     const specOf = (k) => (k === last || (r.rounds[k] && r.rounds[k].final) ? r.spec : r.rounds[k].healed);
+    // A sentence, or one number in it that another view showed.
+    const link = (tag, round, parts) => {
+        const el = h(tag, { title: `shown in view ${round + 1}: click to see it`, dataset: { round: String(round) } }, ...parts);
+        el.onclick = (e) => {
+            e.stopPropagation();
+            lens.apply(specOf(round));
+            lens.heal();
+            for (const o of a.querySelectorAll('.lens-ev')) o.classList.toggle('on', o === el);
+        };
+        return el;
+    };
     const spans = ev.map((s) => {
         const parts = [];
-        let rest = s.text;
         const marked = s.missing.map((tok) => ({ tok, at: s.text.indexOf(tok), title: 'not read off any view the companion drew' }))
             .concat((s.mispaired || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `drawn for ${w.drawnFor}, not ${w.said}` })))
             .concat((s.overclaimed || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not all: ${w.kept} of ${w.all}` })))
             .concat((s.backwards || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `the wrong way round for ${w.a} and ${w.b}` })))
             .concat((s.notExtreme || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not ${w.said}: ${w.is}` })))
-            .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+            .concat((s.miscounted || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `${w.listed} are named` })))
+            .concat((s.elsewhere || []).map((w) => ({ tok: w.text, at: w.at, round: w.round })))
+            .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || (a.round != null) - (b.round != null));
+        let to = 0;
         for (const x of marked) {
-            const at = rest.indexOf(x.tok);
-            if (at < 0) continue;
-            parts.push(rest.slice(0, at), h('span.lens-unread', { title: x.title }, x.tok));
-            rest = rest.slice(at + x.tok.length);
+            if (x.at < to) continue;
+            parts.push(s.text.slice(to, x.at), x.round != null ? link('span.lens-ev.num', x.round, [x.tok]) : h('span.lens-unread', { title: x.title }, x.tok));
+            to = x.at + x.tok.length;
         }
-        parts.push(rest);
-        if (s.round == null) return h('span.lens-ev.none', null, ...parts);
-        const el = h('span.lens-ev', { title: `shown in view ${s.round + 1}: click to see it`, dataset: { round: String(s.round) } }, ...parts);
-        el.onclick = () => {
-            lens.apply(specOf(s.round));
-            lens.heal();
-            for (const o of a.querySelectorAll('.lens-ev')) o.classList.toggle('on', o === el);
-        };
-        return el;
+        parts.push(s.text.slice(to));
+        return s.round == null ? h('span.lens-ev.none', null, ...parts) : link('span.lens-ev', s.round, parts);
     });
     for (const sp of spans) a.appendChild(sp);
     // The view on screen is the final one: its sentences start lit.

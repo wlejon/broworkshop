@@ -12,11 +12,12 @@
 import { clear, h } from '/lib/kit/index.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 import { fmtNum, tickText } from './format.js';
-import { sidewaysBars, rowsThatFit } from './sideways.js';
-import { AGGS, aggOf, measureName, rowsBefore } from './agg.js';
+import { sidewaysBars, rowsThatFit, countText } from './sideways.js';
+import { AGGS, aggOf, measureName, rowsBefore, sharesOf } from './agg.js';
 import { versusOf, barsOf, versusFacts, versusLegend } from './versus.js';
+import { describeWhere } from '../filter.js';
 
-const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55';
+const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55', ON_MARK = '#0b1220';
 const FONT = '11px system-ui, "Segoe UI", sans-serif';
 const LEGEND_PX = 28;   // one line of legend under the chart
 // Split lines: distinct in hue and lightness on the dark ground.
@@ -94,14 +95,20 @@ function rowsFor(data, spec) {
         return { points: pts, series: [{ name: '', points: pts }], total: pts.length };
     }
     const versus = versusOf(spec, prof);
-    let groups = groupsOf(table.query());
+    const shares = aggOf(spec) === 'share' ? sharesOf(data, spec) : null;
+    let groups = shares ? shares.groups : groupsOf(table.query());
     if (versus) {
         const second = new Map(table.query().groupBy(spec.x).agg({ v: how.of(q, versus), n: q.count(q.col(versus)) }).toArray().map((g) => [g[spec.x], g]));
         // A category without both has nothing to compare.
         groups = groups.filter((g) => g.n > 0 && Number(second.get(g.key).n) > 0)
             .map((g) => Object.assign(g, { v2: Number(second.get(g.key).v), n2: Number(second.get(g.key).n) }));
     }
-    groups.sort((a, b) => b.v - a.v);
+    // A filtered count knows what it is out of, as a share does.
+    const before = aggOf(spec) === 'count' ? rowsBefore(data, spec, spec.x) : null;
+    // "82 of 82" on every bar says nothing: then the filter only picked groups.
+    if (before && groups.some((g) => g.v < before.get(String(g.key)))) for (const g of groups) Object.assign(g, { kept: g.v, all: before.get(String(g.key)) });
+    // Of equal shares the one of more rows says more: 12 of 12 before 1 of 1.
+    groups.sort((a, b) => b.v - a.v || (shares ? b.n - a.n : 0));
     const total = groups.length;
     let bars = groups;
     let other = null;
@@ -110,10 +117,11 @@ function rowsFor(data, spec) {
         if (spec.other) {
             const rest = groups.slice(spec.topN);
             other = { key: `other (${rest.length})`, v: how.rest(rest), other: true };
+            if (rest[0].all != null) for (const k of ['kept', 'all']) other[k] = rest.reduce((s, g) => s + g[k], 0);
             if (versus) other.v2 = how.rest(rest.map((g) => ({ v: g.v2, n: g.n2 })));
         }
     }
-    return { bars: other ? bars.concat([other]) : bars, total, other: !!other, versus };
+    return { bars: other ? bars.concat([other]) : bars, total, other: !!other, versus, shareOf: shares && shares.of };
 }
 
 function domainOf(values, spec) {
@@ -240,8 +248,9 @@ export const chartView = {
         }
         const yd = domainOf(ys, spec);
         const yTicks = ticks(yd, spec.scale, 5);
-        m.axisLabels = yTicks.map(tickText);
-        const c = { ctx, W, H, prepared, spec, data, yd, ys, yTicks, m, marks, plotted: [] };
+        const tick = (t) => tickText(t) + (prepared.shareOf ? '%' : '');
+        m.axisLabels = yTicks.map(tick);
+        const c = { ctx, W, H, prepared, spec, data, yd, ys, yTicks, tick, m, marks, plotted: [] };
         if (prepared.bars && spec.horizontal) {
             sidewaysBars(c, { scaler, fitText, yTicks, colors: { ink: INK, muted: MUTED, grid: GRID, mark: MARK, other: OTHER, quiet: QUIET } });
         } else chartView.upright(c);
@@ -256,8 +265,8 @@ export const chartView = {
 
     /** Values up the page: bars, lines and points. Fills c.marks, c.plotted, c.plotLen, c.Y and c.m. */
     upright(c) {
-        const { ctx, W, H, prepared, spec, data, yd, yTicks, m, marks, plotted } = c;
-        const left = 14 + Math.max(...yTicks.map((t) => ctx.measureText(tickText(t)).width));
+        const { ctx, W, H, prepared, spec, data, yd, yTicks, tick, m, marks, plotted } = c;
+        const left = 14 + Math.max(...yTicks.map((t) => ctx.measureText(tick(t)).width));
         const angle = spec.labelAngle || 0;
         const rad = angle * Math.PI / 180;
         // Rotated labels get at most 140 px of height: longer ones end in an ellipsis.
@@ -291,7 +300,7 @@ export const chartView = {
             const y = Y(t);
             if (y < P.t - 1 || y > P.b + 1) continue;
             ctx.beginPath(); ctx.moveTo(P.l, y + 0.5); ctx.lineTo(P.r, y + 0.5); ctx.stroke();
-            ctx.fillText(tickText(t), P.l - 6, y);
+            ctx.fillText(tick(t), P.l - 6, y);
         }
 
         const zeroBars = [];  // bars whose value is 0, drawn as an empty slot
@@ -317,6 +326,17 @@ export const chartView = {
                     ctx.fillRect(x, y <= y0 ? base - Math.max(1, hpx) : base, w, Math.max(1, hpx));
                     marks.push({ id: part.id, x, y: top, w, h: hpx, color: ctx.fillStyle });
                 });
+            });
+            // "12 of 16" in the bar's head, or over a bar too short for it: on
+            // every bar or, where the bars are too narrow, on none.
+            const counts = prepared.bars.map(countText);
+            m.countsOnBars = counts.some(Boolean) && counts.every((t) => ctx.measureText(t).width + 4 <= bw);
+            if (m.countsOnBars) prepared.bars.forEach((b, i) => {
+                const y = Y(b.v), inside = P.b - y >= 20, lit = !(spec.highlight || []).length || spec.highlight.includes(String(b.key));
+                ctx.fillStyle = inside && lit ? ON_MARK : INK;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = inside ? 'top' : 'bottom';
+                ctx.fillText(counts[i], P.l + (i + 0.5) * slot, inside ? y + 5 : y - 3);
             });
             m.slotPx = slot;
             m.zeroBars = zeroBars;
@@ -537,7 +557,9 @@ export const chartView = {
         const parts = [];
         const a = aggOf(spec), yLabel = a === 'count' ? 'count' : `${a} of ${spec.y}`;
         if (spec.view !== 'scatter') m.measure = measureName(spec);
-        parts.push(spec.view === 'scatter' ? `${spec.y} against ${spec.x}` : `${yLabel} by ${spec.x}` + (m.lines && m.lines.length > 1 ? `, one line per ${spec.split}` : ''));
+        if (prepared.shareOf) { m.shareOf = prepared.shareOf.length; m.shareWhere = describeWhere(prepared.shareOf); }
+        parts.push(prepared.shareOf ? `percent of each ${spec.x}'s rows ${describeWhere(prepared.shareOf)}`
+            : spec.view === 'scatter' ? `${spec.y} against ${spec.x}` : `${yLabel} by ${spec.x}` + (m.lines && m.lines.length > 1 ? `, one line per ${spec.split}` : ''));
         if (prepared.splitTotal > SPLIT_MAX) parts.push(`the ${SPLIT_MAX} most common of ${prepared.splitTotal} ${spec.split}`);
         if (m.categoriesShown != null && m.categoriesShown < m.categoriesTotal) {
             parts.push(`top ${m.categoriesShown} of ${m.categoriesTotal} ${spec.x}` + (m.otherBucket ? ', the rest as other' : ''));
@@ -566,8 +588,8 @@ export const chartView = {
         // What was drawn, as numbers: the companion reads its answer off these.
         if (prepared.bars) {
             m.series = prepared.bars.slice(0, 40).map((b) => [String(b.key), +b.v.toPrecision(6)]);
-            const before = a === 'count' ? rowsBefore(data, spec, spec.x) : null;
-            if (before) m.outOf = prepared.bars.slice(0, 40).filter((b) => !b.other).map((b) => [String(b.key), b.v, before.get(String(b.key))]);
+            const counted = prepared.bars.slice(0, 40).filter((b) => b.all != null && !b.other);
+            if (counted.length && m.shareOf !== 0) m.outOf = counted.map((b) => [String(b.key), b.kept, b.all]);
         } else if (spec.view === 'line') {
             // Sampled evenly, fewer per line when there are several; lineFacts
             // names the extremes and gaps sampling could step over.

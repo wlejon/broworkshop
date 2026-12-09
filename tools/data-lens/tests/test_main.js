@@ -415,6 +415,11 @@ test('an answer\'s arithmetic is checked against the numbers it starts from', ()
     const noted = (t) => groundAnswer(t, [rowsPer], drawnText, [{ text: '- store Harbour has no rows on the 14 days 2025-09-08 to 2025-09-21\n- something else' }]).flatMap((s) => s.mispaired.map((w) => w.drawnFor)).join();
     eq(noted('Harbour has no rows on 14 days.'), '', 'the note says so of Harbour');
     eq(groundAnswer('Harbour has 14 rows.', [rowsPer], drawnText)[0].mispaired.length, 1, 'without the note it is Market\'s');
+    // A bracket after the next city is that city's; "30 cities" is no part of the sum.
+    const three = [{ manifest: { view: 'table', series: [['Cairo', 'Egypt', 20076000], ['Lagos', 'Nigeria', 13463000], ['Nairobi', 'Kenya', 4735000]] } }];
+    const before3 = [{ manifest: { view: 'bar', series: [['Africa', 38274000], ['30 cities', 30]] } }];
+    const sum = groundAnswer('Three of the 30 cities are in Africa: Cairo (Egypt) 20,076,000, Lagos (Nigeria) 13,463,000 and Nairobi (Kenya) 4,735,000 — 38,274,000 people in total.', three, drawnText, before3)[0];
+    eq(JSON.stringify([sum.missing, sum.mispaired]), '[[],[]]', 'each city has its own number');
     const prior = { manifest: { view: 'bar', series: [['alpinejs', 12], ['howlerjs', 10]] } };
     const joined = (t) => groundAnswer(t, [fails], drawnText, [prior]).flatMap((s) => s.missing.concat(s.mispaired.map((w) => w.drawnFor))).join();
     eq(joined('alpinejs alone has 10 of them.'), '', 'its own count, whatever another question drew');
@@ -495,6 +500,33 @@ test('a difference is not a side, and a percent is not a ratio', () => {
     eq(groundAnswer('Osaka shrinks 9.1%.', growth('growth_pct'), drawnText)[0].missing.join(), '9.1%', 'already in percent');
     eq(groundAnswer('Osaka shrinks 0.09%.', growth('growth_pct'), drawnText)[0].missing.join(), '', 'as drawn');
     eq(groundAnswer('Osaka is at 9.1%.', growth('mismatchRatio'), drawnText)[0].missing.join(), '', 'a ratio may be said in percent');
+});
+
+test('a count before a list is the list\'s, and a range has two ends', () => {
+    const libs = [{ manifest: { view: 'bar', series: [['alpinejs', 12], ['animejs', 12], ['katex', 12], ['pixijs', 11], ['preact', 11], ['d3', 1]] } }];
+    const cities = [{ manifest: { view: 'table', series: [['Cairo', 'Egypt', 20076000], ['Lagos', 'Nigeria', 13463000], ['Nairobi', 'Kenya', 4735000]] } }];
+    const count = (t, v) => groundAnswer(t, v || libs, drawnText).flatMap((s) => s.miscounted.map((w) => `${w.said}/${w.listed}`)).join();
+    eq(count('Six libraries diverge in every case tested — alpinejs, animejs, katex, pixijs and preact — while d3 has 1.'), '6/5', 'six, and five named');
+    eq(count('Five libraries diverge in every case tested — alpinejs, animejs, katex, pixijs and preact — while d3 has 1.'), '', 'right');
+    eq(count('Three of the 30 cities are in Africa: Cairo (Egypt) 20,076,000, Lagos (Nigeria) 13,463,000 and Nairobi (Kenya) 4,735,000.', cities), '', 'numbers and brackets are not items');
+    eq(count('Six libraries diverge, including: alpinejs, animejs and katex.'), '', 'only some are named');
+    eq(count('Two things: alpinejs diverges in 12, and the rest is fine.'), '', 'not a list of names');
+    const pairs = (t, v) => groundAnswer(t, v, drawnText).flatMap((s) => s.mispaired.map((w) => w.text)).join();
+    eq(pairs('katex, pixijs and preact diverge throughout (11–12 each).', libs), '', 'preact is the 11');
+    eq(pairs('From 799 ms (pixijs) to 4858 ms.', [{ manifest: { view: 'bar', series: [['pixijs', 799], ['threejs', 4858]] } }]), '', 'the far end is another\'s');
+    eq(tidy('By rate, katex leads at 100%. The rest are self-tests, so libraries with few (', 85), 'By rate, katex leads at 100%.', 'cut off near the limit');
+});
+
+test('each number is tied to the view that showed it', () => {
+    const views = [{ manifest: { view: 'bar', series: [['mug', 950], ['lamp', 48], ['Market', 300]] } }, { manifest: { view: 'bar', series: [['mug', 17100], ['lamp', 912]] } }];
+    const [s] = groundAnswer('The mug row (2025, Market) has price 950 and revenue 17,100, against 912 for lamp.', views, drawnText);
+    eq(s.round, 1, 'most of it is in the second view');
+    eq(JSON.stringify(s.elsewhere), '[{"text":"950","at":37,"round":0}]', 'the price is in the first');
+    eq(JSON.stringify(s.mispaired), '[]', 'and Market, in brackets, is an aside');
+    const cases = [{ manifest: { view: 'bar', series: [['11-material-color-management', 5255], ['threejs', 4858]] } }];
+    eq(groundAnswer('The slowest is threejs material-color-management (5255 ms).', cases, drawnText)[0].mispaired.length, 0, 'a name said without its number');
+    const libs = [{ manifest: { view: 'bar', series: [['katex', 12], ['swiper', 12], ['pixijs', 11], ['preact', 11]] } }];
+    eq(groundAnswer('Ten libraries diverge on every case: katex, swiper (12 of 12 each), plus pixijs and preact (11 of 11).', libs, drawnText)[0].miscounted[0].listed, 4, 'a list that goes on with plus');
 });
 
 test('the most and the least are the ones drawn so', () => {
@@ -584,6 +616,37 @@ test('two measures side by side, with the ratio between them', () => {
     check(!kinds().length, 'nothing wrong: ' + kinds().join());
     shot('versus-sideways');
     eq(specFrom({ view: 'line', x: 'lib', y: 'a.ms', versus: 'b.ms', agg: 'avg' }).versus, undefined, 'bars only');
+});
+
+test('the share of each group a filter keeps', () => {
+    // chartjs has the most failures of any, and not the highest rate.
+    const libs = [['katex', 12, 12], ['chartjs', 13, 16], ['lit', 6, 12], ['d3', 1, 12], ['vue', 0, 12], ['selftest', 1, 1]];
+    const rows = libs.flatMap(([lib, bad, n]) => Array.from({ length: n }, (_, i) => `${lib},${lib === 'selftest' ? 'self' : 'lib'},${i < bad ? 'diverge' : 'match'}`));
+    L.load('name,kind,verdict\n' + rows.join('\n'), { format: 'csv', name: 'verdicts' });
+    const bad = { field: 'verdict', op: '=', value: 'diverge' };
+    const shown = () => JSON.stringify(L.report().manifest.series);
+    L.apply({ view: 'bar', x: 'name', agg: 'share', where: [bad], title: 'Which diverge most often?' });
+    eq(shown(), '[["katex",100],["selftest",100],["chartjs",81.25],["lit",50],["d3",8.33333],["vue",0]]', 'each against its own rows, none kept as 0');
+    check(!kinds().length, 'nothing wrong: ' + kinds().join());
+    check(/percent of each name's rows where verdict = "diverge"/.test(document.querySelector('#view .lens-notice').textContent), 'the page says of what');
+    eq(L.report().manifest.countsOnBars, true, 'each bar says what it is out of');
+    check(L.report().manifest.axisLabels.includes('50%'), 'the axis is in percent');
+    shot('share');
+    L.apply({ view: 'bar', x: 'name', agg: 'share', where: [{ field: 'kind', op: '=', value: 'lib' }, bad] });
+    eq(L.report().manifest.series.map(([n]) => n).join(), 'katex,chartjs,lit,d3,vue', 'a filter that picks whole groups says which bars');
+    const m = L.report().manifest;
+    check(/out of all the rows its label has.*chartjs: 81\.3% \(13 of 16\).*vue: 0% \(0 of 12\)/.test(drawnText(m)) && !/^from the/.test(drawnText(m)), 'the companion is told what each is of: ' + drawnText(m));
+    check(/^32 of 65 rows are the ones counted, where/.test(document.querySelector('#view .lens-filter').textContent), 'and so is the person');
+    const say = (t) => { const s = groundAnswer(t, [{ manifest: m }], drawnText)[0]; return JSON.stringify([s.missing, s.mispaired, s.overclaimed, s.notExtreme]); };
+    eq(say('katex has the highest rate at 100% (12 of 12), then chartjs at 81% (13 of 16), while d3 is at 8%.'), '[[],[],[],[]]', 'an answer read off it');
+    L.apply({ view: 'bar', x: 'name', agg: 'share', topN: 2, other: true, horizontal: true, where: [{ field: 'kind', op: '=', value: 'lib' }, bad] });
+    eq(shown(), '[["katex",100],["chartjs",81.25],["other (3)",19.4444]]', 'the rest pooled: 7 of 36');
+    shot('share-sideways');
+    L.apply({ view: 'bar', x: 'name', agg: 'share' });
+    check(kinds().includes('share-of-all'), 'a share of everything is a finding: ' + kinds().join());
+    L.heal();
+    eq(L.report().spec.agg, 'count', 'healed to a count');
+    eq(specFrom({ view: 'line', x: 'name', y: '', agg: 'share' }).agg, 'count', 'bars only');
 });
 
 test('max and min per group; a summed price is a finding', () => {

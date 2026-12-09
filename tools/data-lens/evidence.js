@@ -17,7 +17,8 @@
 //        missing: [token], mispaired: [{ text, said, drawnFor }],
 //        overclaimed: [{ text, kept, all }],   names said to be "all" that aren't
 //        backwards: [{ text, a, b }],          "faster than" the wrong way round
-//        notExtreme: [{ text, said, is }] }]   "the lowest" said of a name that isn't
+//        notExtreme: [{ text, said, is }],     "the lowest" said of a name that isn't
+//        miscounted: [{ text, said, listed }] }]   "eight" before a list of seven
 
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
 
@@ -48,7 +49,8 @@ export function tidy(text, maxLength) {
         const key = s.toLowerCase().replace(/\s+/g, ' ').trim();
         return said.has(key) ? false : !!said.add(key);
     });
-    const ranOn = kept.length < all.length || String(text || '').length >= maxLength - 2;
+    // Nearly there counts: the limit is in bytes, and a dash is three.
+    const ranOn = kept.length < all.length || String(text || '').length >= maxLength * 0.9;
     if (ranOn && kept.length > 1 && !/[.!?)"”]\s*$/.test(kept[kept.length - 1])) kept = kept.slice(0, -1);
     return kept.join('').trim();
 }
@@ -82,7 +84,7 @@ export function claimsOf(s) {
         claims.push({ kind: 'times', text: w, value: n, step: n * 0.4, bound: boundOf(s, at), at, inWords: true });
         return w;
     });
-    const re = /(\d[\d,]*(?:\.\d+)?)(\s*(?:%|x\b|×|times\b|thousand\b|million\b|billion\b|bn\b|[kKmMbB]\b))?/g;
+    const re = /(\d(?:,?\d)*(?:\.\d+)?)(\s*(?:%|x\b|×|times\b|thousand\b|million\b|billion\b|bn\b|[kKmMbB]\b))?/g;
     let m;
     while ((m = re.exec(s))) {
         const at = m.index;
@@ -235,11 +237,17 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         const end = at + c.text.length;
         // So is one it is said to be of ("the 0.005 of the other 11",
         // "1,850 ms on d3").
-        const bracketed = names.find((x) => x.at > end && x.at - end <= 24 &&
+        // Not past another name: "Cairo 20,076,000, Lagos (Nigeria)".
+        const bracketed = names.filter((x) => x.at >= end).slice(0, 1).find((x) => x.at > end && x.at - end <= 24 &&
             (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:[a-z²%]{1,4} )?(?:of|for|on|in|at) (?:the )?$/.test(lower.slice(end, x.at))));
-        const before = names.filter((x) => x.end <= at && at - x.end <= 40);
+        // A name in brackets closed before the number is an aside: in "the mug
+        // row (2025-11-05, Market) has revenue 17,100" that is not Market's.
+        const aside = (x) => /^[^()]*\)/.test(lower.slice(x.end, at)) && /\([^()]*$/.test(lower.slice(0, x.at));
+        const before = names.filter((x) => x.end <= at && at - x.end <= 40 && !aside(x));
         const owner = bracketed || before[before.length - 1];
-        if (!owner) continue;
+        // The far end of a range is of another: "preact (11–12 each)",
+        // "from 799 ms (pixijs) to 4858 ms".
+        if (!owner || (!bracketed && /\d\S*(?:\s[a-z²%]{1,4})?\s*(?:\([^)]*\)\s*)?(?:[-–—]|to)\s*$/.test(lower.slice(0, at)))) continue;
         const has = (n) => (allPairs.get(n) || []).some((d) => Math.abs(d - c.value) <= c.step / 2 + 1e-9 || (d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
         // "82 console errors, 38 JS-behavior and 16 pixel-diff": the name
         // comes after its number, so either neighbour may be the one.
@@ -337,6 +345,22 @@ function notExtreme(text, names, rounds) {
     return bad;
 }
 
+// "Eight libraries diverge in every case: alpinejs, animejs, …" and seven
+// names: a count before a list must be the list's. Read only when every item
+// of the list starts with a name a view drew.
+const COUNTS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const COUNTED = new RegExp(`\\b(${COUNTS.join('|')}|\\d{1,2})\\s+(?:of (?:the |all )?(?:\\d+ )?)?(?:[\\p{L}-]+ ){0,2}?[\\p{L}-]*s\\b([^.;:—–]*)(?:\\s*[—–:]\\s+)([^;—–]+)`, 'iu');
+function miscounted(text, allPairs) {
+    const m = COUNTED.exec(text);
+    if (!m || /\b(including|such as|like|led by|e\.g|mostly)\b/i.test(`${m[2]} ${m[3].slice(0, 12)}`)) return [];
+    const said = COUNTS.includes(m[1].toLowerCase()) ? COUNTS.indexOf(m[1].toLowerCase()) + 2 : Number(m[1]);
+    const items = m[3].replace(/\([^)]*\)/g, ' ').replace(/(\d),(?=\d)/g, '$1').split(/,|\band\b|\bplus\b|&/).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+    const first = items.map((s) => namesIn(s, allPairs)[0]);
+    if (items.length < 2 || first.some((x) => !x || x.at !== 0)) return [];
+    const listed = new Set(first.map((x) => x.n)).size;
+    return listed === said ? [] : [{ text: m[1], said, listed }];
+}
+
 /**
  * What is wrong with a grounded answer, as one list: [{ text, kind, why }].
  * `text` is the words at fault, `why` a clause to tell the companion.
@@ -347,7 +371,8 @@ export function faultsOf(evidence) {
             .concat(s.mispaired.map((w) => ({ text: w.text, kind: 'answer-mispaired', why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` })))
             .concat(s.overclaimed.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `${w.text} is ${w.kept} of ${w.all}, so not all or every: say that of the others only, and count them again` })))
             .concat(s.backwards.map((w) => ({ text: w.text, kind: 'answer-backwards', why: `"${w.text}" is the wrong way round for ${w.a} and ${w.b}` })))
-            .concat(s.notExtreme.map((w) => ({ text: w.text, kind: 'answer-not-extreme', why: `"${w.text}" is said of ${w.said}, but is ${w.is}` }))));
+            .concat(s.notExtreme.map((w) => ({ text: w.text, kind: 'answer-not-extreme', why: `"${w.text}" is said of ${w.said}, but is ${w.is}` })))
+            .concat(s.miscounted.map((w) => ({ text: w.text, kind: 'answer-miscounts', why: `it says ${w.text} and then names ${w.listed}` }))));
 }
 
 // Long enough not to be found inside ordinary words: three letters, or two
@@ -362,10 +387,13 @@ function namesIn(text, allPairs) {
             const out = [];
             // The bar "other (11)" is "the other 11", "the others" or "the
             // remaining libraries" in a sentence.
-            const said = /^other \(\d+\)$/.test(n) ? '(?:others?|remaining|rest)' : n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const re = new RegExp(`(^|[^a-z0-9])${said}(?=$|[^a-z0-9])`, 'g');
+            const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            // "11-material-color-management" is said without its number.
+            const bare = /^\d+-(?=[a-z]{3})/.test(n) ? n.replace(/^\d+-/, '') : null;
+            const said = /^other \(\d+\)$/.test(n) ? '(?:others?|remaining|rest)' : bare ? `(?:${n.slice(0, n.length - bare.length)})?${esc(bare)}` : esc(n);
+            const re = new RegExp(`(^|[^a-z0-9])(${said})(?=$|[^a-z0-9])`, 'g');
             let mm;
-            while ((mm = re.exec(lower))) out.push({ n, at: mm.index + mm[1].length, end: mm.index + mm[1].length + n.length });
+            while ((mm = re.exec(lower))) out.push({ n, at: mm.index + mm[1].length, end: mm.index + mm[0].length });
             return out;
         }).sort((a, b) => a.at - b.at);
 }
@@ -423,7 +451,10 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const nums = claims.filter((c) => c.kind === 'num');
         const isTotal = (c) => {
             const rest = nums.filter((x) => x !== c).map((x) => x.value);
-            return c.kind === 'num' && rest.length >= 2 && Math.abs(rest.reduce((a, b) => a + b, 0) - c.value) <= c.step / 2 + 1e-9 * c.value;
+            const adds = (vs) => vs.length >= 2 && Math.abs(vs.reduce((a, b) => a + b, 0) - c.value) <= c.step / 2 + 1e-9 * c.value;
+            // "Three of the 30 cities" counts cities, not people: left out of
+            // a sum of millions.
+            return c.kind === 'num' && (adds(rest) || (c.value >= 1e5 && adds(rest.filter((v) => v >= 1000))));
         };
         const unread = claims.filter((c) => !read(c));
         const pool = unread.length ? cited.concat(named(text)) : [];
@@ -447,6 +478,11 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const worked = unread.filter((c) => isTotal(c) || isTally(c) ||(c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
         const missing = unread.map((c) => c.text).filter((t) => !worked.includes(t));
         const seen = claims.filter((c) => read(c));
-        return { text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums), notExtreme: notExtreme(text, standing, earlier.concat(rounds)), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs, lines) };
+        // A number the sentence's own view doesn't have, and which of this
+        // answer's views does: "price 950 and revenue 17,100" is two views.
+        const elsewhere = best == null ? [] : seen.filter((c) => !holds(drawn[best], c))
+            .map((c) => ({ text: c.text, at: c.at != null ? c.at : text.indexOf(c.text), round: drawn.findLastIndex((d) => d && holds(d, c)) }))
+            .filter((c) => c.round >= 0 && c.at >= 0);
+        return { elsewhere, text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums), notExtreme: notExtreme(text, standing, earlier.concat(rounds)), miscounted: miscounted(text, allPairs), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs, lines) };
     });
 }

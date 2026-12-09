@@ -18,6 +18,7 @@ import { profile } from './profile.js';
 import { notesOf } from './notes.js';
 import { tableView } from './views/table.js';
 import { chartView } from './views/chart.js';
+import { aggOf } from './views/agg.js';
 import { autoSpec, findings, applyFix, heal as healLoop } from './heal.js';
 import { applyWhere, describeWhere } from './filter.js';
 import { initAsk, askNow, exploreNow, currentCompanion, markAnswerStale } from './ask-ui.js';
@@ -50,7 +51,9 @@ function renderInto(host, spec) {
     if (spec.title) host.appendChild(h('div.lens-title', null, spec.title));
     if (data.whereText) {
         const n = data.table.stats().rowCount;
-        host.appendChild(h('div.lens-filter', null, `${n.toLocaleString('en-US')} of ${prof.rows.toLocaleString('en-US')} rows, ${data.whereText}`));
+        // A share's bars are of every row a group has; the filter is what is measured.
+        const rows = view === chartView && aggOf(spec) === 'share' ? 'rows are the ones counted' : 'rows';
+        host.appendChild(h('div.lens-filter', null, `${n.toLocaleString('en-US')} of ${prof.rows.toLocaleString('en-US')} ${rows}, ${data.whereText}`));
     }
     const body = h('div.lens-body');
     host.appendChild(body);
@@ -162,8 +165,9 @@ function syncControls() {
     if (chart) {
         const xKinds = s.view === 'scatter' ? ['number', 'id'] : s.view === 'line' ? ['time', 'number', 'id'] : ['category', 'bool', 'text'];
         fieldOptions($('#x-field'), xKinds, s.x);
-        fieldOptions($('#y-field'), ['number', 'id'], s.agg === 'count' ? '' : s.y, s.view !== 'scatter');
-        $('#versus-label').hidden = s.view !== 'bar' || !s.y || s.agg === 'count';
+        const ofRows = s.agg === 'count' || s.agg === 'share';
+        fieldOptions($('#y-field'), ['number', 'id'], ofRows ? '' : s.y, s.view !== 'scatter');
+        $('#versus-label').hidden = s.view !== 'bar' || !s.y || ofRows;
         fieldOptions($('#versus-field'), ['number'], s.versus, 'nothing');
         $('#agg').value = s.agg || 'sum';
         $('#agg').hidden = s.view === 'scatter';
@@ -286,7 +290,7 @@ function heal() {
 
 // ---- controls --------------------------------------------------------------
 $('#x-field').addEventListener('change', (e) => userSet({ x: e.target.value }));
-$('#y-field').addEventListener('change', (e) => userSet(e.target.value ? { y: e.target.value, agg: state.spec.agg === 'count' ? 'sum' : state.spec.agg } : { agg: 'count' }));
+$('#y-field').addEventListener('change', (e) => userSet(e.target.value ? { y: e.target.value, agg: ['count', 'share'].includes(state.spec.agg) ? 'sum' : state.spec.agg } : { agg: 'count' }));
 $('#versus-field').addEventListener('change', (e) => userSet({ versus: e.target.value || undefined }));
 $('#agg').addEventListener('change', (e) => userSet({ agg: e.target.value }));
 $('#scale').addEventListener('change', (e) => userSet({ scale: e.target.value }));

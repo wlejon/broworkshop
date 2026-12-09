@@ -48,12 +48,16 @@ A spec is the whole state of the picture, for example
   - A line breaks where its data stops, and doesn't draw across the gap.
 - **scatter** shows two measures against each other.
 
+On bars, `agg: 'share'` draws the percentage of each category's rows that `where` keeps, such as each library's failure rate.
+A category that keeps none is drawn at 0%. A condition that keeps all or none of every category's rows only picks which bars there are.
+
 On bars, `versus: field` draws a second measure beside the first for each category, aggregated the same way.
 The line under the chart names the category where the ratio between them is widest.
 
 `where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
 A filtered view says which rows it shows under its title.
 A filtered table grouped by a field shows each count beside the rows the group has in all, such as "12 of 16".
+So do filtered count and share bars, where the text fits.
 
 Each render returns a manifest of what was drawn, as numbers, set against what
 the data holds:
@@ -78,6 +82,7 @@ the data holds:
 | `marks-invisible` | a bar can't be seen on screen: too thin, or too close to the background |
 | `labels-collide` | category labels overlap on screen, rotated or not |
 | `sum-means-nothing` | a price, rate or percentage is added up over rows |
+| `share-of-all` | a share is drawn with no filter to take it of, so every bar is 100% |
 | `plot-squeezed` | category names take over half the chart's height; the fix turns the bars sideways |
 | `labels-unreadable` | a label doesn't stand out from what's behind it |
 | `marks-squashed` | three quarters of the bars fit in a sliver of the plot |
@@ -116,7 +121,8 @@ builds on the views before it.
 Each sentence of the answer is tied to its evidence (`evidence.js`). The dates
 and numbers in a sentence are looked up in what each view drew, allowing for
 rounding ("about 668", "114.5 million"), and the view that holds most of them
-is the sentence's. Clicking the sentence brings that view back. A number or
+is the sentence's. Clicking the sentence brings that view back, and clicking a
+number that only another view showed brings back that one. A number or
 date no view drew is marked as not read off any view, unless it is in the field
 list, the notes or the views of the last three answers. The model's own
 arithmetic passes when it follows from what the answer is about: a difference,
@@ -128,6 +134,7 @@ An answer also goes back when:
 - it says "every" or "all of their" of a group whose count says otherwise, such as 12 of 16
 - "faster than", "higher than" or "above" goes against the two numbers it compares
 - it calls a name drawn as a bar "the most" or "the lowest" and another bar is
+- it says "eight libraries" and then lists seven
 - its view keeps a filter from the question before that nothing mentions
 
 What fails goes back to the model once; what still fails is marked. Explore

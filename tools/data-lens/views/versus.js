@@ -10,7 +10,7 @@ const COLORS = { mark: '#f2a93b', quiet: '#54412a', other: '#8d7f6a' };
 /** The second measure a spec really draws: bars of a measure, beside another number field. */
 export function versusOf(spec, prof) {
     const f = spec.versus && prof.byName[spec.versus];
-    return spec.view === 'bar' && f && (f.kind === 'number' || f.kind === 'id') && aggOf(spec) !== 'count' && spec.versus !== spec.y ? spec.versus : null;
+    return spec.view === 'bar' && f && (f.kind === 'number' || f.kind === 'id') && !['count', 'share'].includes(aggOf(spec)) &&spec.versus !== spec.y ? spec.versus : null;
 }
 
 /**
