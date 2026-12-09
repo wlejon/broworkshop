@@ -14,7 +14,7 @@ ${SPEC_HELP}
 Propose views that would each show something different and worth knowing: a comparison, a relationship, an outlier, a distribution, a ranking. No two alike. Each has a title saying what it shows.`;
 
 const CAPTION_SYSTEM = `You are the companion inside Data Lens. A view was drawn from a dataset, and you are shown the numbers it actually drew.
-Write one sentence a curious person would want to read: what the numbers show, with the specific values that make it interesting.
+Write one sentence (at most 35 words) a curious person would want to read: what the numbers show, with the specific values that make it interesting.
 Set keep false if the view shows nothing notable (all values similar, no pattern, or it only repeats one of the other views). Use only the numbers shown.`;
 
 function proposalSchema(prof, count) {
@@ -27,7 +27,7 @@ function proposalSchema(prof, count) {
 
 const CAPTION = {
     type: 'object',
-    properties: { caption: { type: 'string', maxLength: 220 }, keep: { type: 'boolean' } },
+    properties: { caption: { type: 'string', maxLength: 400 }, keep: { type: 'boolean' } },
     required: ['caption', 'keep'],
 };
 

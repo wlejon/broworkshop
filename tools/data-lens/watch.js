@@ -10,12 +10,12 @@ import { drawnText } from './ask.js';
 
 const CHANGE = {
     type: 'object',
-    properties: { notable: { type: 'boolean' }, change: { type: 'string', maxLength: 240 } },
+    properties: { notable: { type: 'boolean' }, change: { type: 'string', maxLength: 400 } },
     required: ['notable', 'change'],
 };
 
 const SYSTEM = `You are the companion inside Data Lens, watching a view of a data file that just changed.
-You are shown what the view drew before and after. In one sentence, say what changed that the person would want to know, with the values. If nothing notable changed, set notable false and say so briefly. Use only the numbers shown.`;
+You are shown what the view drew before and after. In one sentence (at most 40 words), say what changed that the person would want to know, with the values. If nothing notable changed, set notable false and say so briefly. Use only the numbers shown.`;
 
 export function watchFile(path, o) {
     const fs = require('fs');

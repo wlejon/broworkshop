@@ -139,6 +139,50 @@ test('watching a file: new rows redraw the person\'s view and surface what it no
     L.sample('cities');
 });
 
+test('categories inside path-like ids become fields: the library in libraries/d3/cases/01', () => {
+    const rows = [];
+    const libs = ['d3', 'chartjs', 'threejs'];
+    for (let i = 0; i < 24; i++) rows.push(JSON.stringify({ id: `${i % 4 ? 'libraries' : 'features'}/${libs[i % 3]}/cases/${String(i).padStart(2, '0')}-case`, ms: 100 + i }));
+    L.load(rows.join('\n'), { format: 'ndjson', name: 'runs' });
+    const by = L.state.data.prof.byName;
+    check(by['id[1]'] && by['id[1]'].kind === 'category', 'id[1] is a category: ' + Object.keys(by).join(','));
+    eq(by['id[1]'].distinct, 3, 'three libraries');
+    eq(by['id[1]'].derivedFrom.field, 'id', 'from id');
+    check(by['id[0]'] && by['id[0]'].distinct === 2, 'the suite too');
+    check(!by['id[2]'], '"cases" is the same everywhere: not a field');
+    check(!by['id[3]'], 'the case names are each row\'s own: not a field');
+    L.set({ view: 'bar', x: 'id[1]', y: 'ms', agg: 'avg' });
+    eq(L.report().manifest.series.length, 3, 'bars by library');
+    // A grouped table: one row per library, the average of each measure beside its count.
+    L.set({ view: 'table', group: 'id[1]', agg: 'avg', columns: ['id[1]', 'ms'], sort: { field: 'ms', dir: 'desc' } });
+    const m = L.report().manifest;
+    eq(m.groupedBy, 'id[1]', 'grouped by library');
+    eq(m.rowsShown, 3, 'three rows');
+    eq(JSON.stringify(m.fieldsShown), JSON.stringify(['id[1]', 'rows', 'avg ms']), 'library, count, average');
+    // i%3==2 is threejs: rows 2,5,..,23 average (2+23)/2 + 100 = 112.5, the highest.
+    eq(m.series[0][0], 'threejs', 'slowest first');
+    eq(m.series[0][2], 112.5, 'its average');
+    check(!kinds().length, 'nothing wrong: ' + kinds().join(','));
+    L.sample('cities');
+});
+
+test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {
+    const rows = [];
+    for (let i = 0; i < 12; i++) rows.push(JSON.stringify({ id: 'case-' + i, bro: { pass: i % 3 !== 0 }, chromium: { pass: i % 4 !== 0 }, kind: i % 2 ? 'pixel' : 'error' }));
+    L.load(rows.join('\n'), { format: 'ndjson', name: 'runs' });
+    L.set({ view: 'table', where: [{ field: 'bro.pass', op: '=', value: 'false' }, { field: 'chromium.pass', op: '=', value: 'true' }] });
+    // bro fails on 0,3,6,9; chromium passes on all but 0,4,8: so 3, 6, 9.
+    eq(L.report().manifest.rowsTotal, 3, 'bro fails and chromium passes on three');
+    check(!kinds().includes('filter-empty'), 'not empty');
+    L.set({ where: [{ field: 'kind', op: '=', value: 'PIXEL' }] });
+    const f = L.report().findings.find((x) => x.kind === 'filter-empty');
+    check(f && /"pixel"/.test(f.message) && /"error"/.test(f.message), 'an empty filter names the values kind holds: ' + (f && f.message));
+    let refused = '';
+    try { L.set({ where: [{ field: 'bro.pass', op: '=', value: 'maybe' }] }); } catch (e) { refused = e.message; }
+    check(/true or false/.test(refused), 'a non-boolean value is refused, saying why: ' + refused);
+    L.sample('cities');
+});
+
 test('a year of shop sales (5,405 NDJSON rows) loads fast, as a line over time', () => {
     const t0 = Date.now();
     L.sample('shop');

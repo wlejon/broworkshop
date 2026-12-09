@@ -6,11 +6,28 @@
 
 export const OPS = ['=', '!=', '>', '>=', '<', '<=', 'contains'];
 
+const TRUE = ['true', 'yes', '1'], FALSE = ['false', 'no', '0'];
+
+/** A where value as the field's own type: a number, a boolean, or text. */
+export function valueFor(f, value) {
+    if (f.kind === 'bool') {
+        const s = String(value).trim().toLowerCase();
+        if (TRUE.includes(s)) return true;
+        if (FALSE.includes(s)) return false;
+        throw new Error(`where: ${f.name} is true or false, not "${value}"`);
+    }
+    if (f.kind === 'number' || f.kind === 'id') {
+        const n = Number(value);
+        if (!Number.isFinite(n)) throw new Error(`where: ${f.name} is a number, not "${value}"`);
+        return n;
+    }
+    return String(value);
+}
+
 function clause(q, c, prof) {
     const f = prof.byName[c.field];
     if (!f) throw new Error(`where: no field "${c.field}"`);
-    const numeric = f.kind === 'number' || f.kind === 'id';
-    const v = numeric ? Number(c.value) : String(c.value);
+    const v = valueFor(f, c.value);
     switch (c.op) {
         case '=': return q.eq(c.field, v);
         case '!=': return q.ne(c.field, v);

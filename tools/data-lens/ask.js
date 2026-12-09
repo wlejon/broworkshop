@@ -16,6 +16,7 @@ export function profileText(prof) {
         if (f.kind === 'number' || f.kind === 'id') d += `, ${+f.min.toPrecision(4)} to ${+f.max.toPrecision(4)}`;
         else if (f.kind === 'time') d += `, ${new Date(f.min).toISOString().slice(0, 10)} to ${new Date(f.max).toISOString().slice(0, 10)}`;
         else d += `, ${f.distinct} distinct` + (f.top.length ? ': ' + f.top.slice(0, f.kind === 'category' ? 12 : 3).map((t) => JSON.stringify(String(t.value))).join(', ') : '');
+        if (f.derivedFrom) d += `, part ${f.derivedFrom.part + 1} of each ${f.derivedFrom.field} split on "/"`;
         if (f.nulls) d += `, ${f.nulls} empty`;
         if (f.outlier) d += `, its max ${f.outlier.value} (${f.outlier.rows} row${f.outlier.rows > 1 ? 's' : ''}) is over 5x the next highest value, ${f.outlier.next}`;
         return d + ')';
@@ -26,10 +27,11 @@ export function replySchema(prof) {
     return {
         type: 'object',
         properties: {
-            thought: { type: 'string', maxLength: 300 },
+            // Caps well above the word limits the prompt states: a backstop, never the editor.
+            thought: { type: 'string', maxLength: 500 },
             spec: specSchema(prof),
             done: { type: 'boolean' },
-            answer: { type: 'string', maxLength: 400 },
+            answer: { type: 'string', maxLength: 700 },
         },
         required: ['thought', 'spec', 'done', 'answer'],
     };
@@ -59,15 +61,16 @@ export function specSchema(prof) {
                     limit: { type: 'integer' },
                     smooth: { type: 'integer' },
                     split: { enum: prof.fields.filter((f) => f.kind === 'category').map((f) => f.name).concat(['']) },
-                    sort: { type: 'object', properties: { field: { enum: names.concat(['']) }, dir: { enum: ['desc', 'asc'] } }, required: ['field', 'dir'] },
+                    group: { enum: prof.fields.filter((f) => f.kind === 'category' || f.kind === 'bool').map((f) => f.name).concat(['']) },
+                    sort: { type: 'object', properties: { field: { enum: names.concat(['', 'rows']) }, dir: { enum: ['desc', 'asc'] } }, required: ['field', 'dir'] },
                     title: { type: 'string', maxLength: 90 },
                 },
-                required: ['view', 'x', 'y', 'agg', 'scale', 'where', 'highlight', 'columns', 'sort', 'limit', 'smooth', 'split', 'title'],
+                required: ['view', 'x', 'y', 'agg', 'scale', 'where', 'highlight', 'columns', 'sort', 'limit', 'smooth', 'split', 'group', 'title'],
     };
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), title (the question the view answers, in plain words).
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum or avg) of each numeric column and a rows count, e.g. to compare two measures per library side by side; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
 Bars compare a category against a measure. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
@@ -76,7 +79,7 @@ ${SPEC_HELP}
 A table answering a question shows only the columns that matter, sorted so the answer reads from the top.
 When you are done, the view is what the person looks at beside your answer: make it show the answer (highlight what you name).
 After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
-Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences using only the numbers shown to you. While done is false, answer is "".
+Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences (at most 60 words) using only the numbers shown to you. While done is false, answer is "". Keep each thought under 50 words.
 Never invent numbers. If the data cannot answer the question, say so in the answer.
 Know the view only from what Data Lens reports it drew: if it says a table is not sorted, it is not sorted, whatever you asked for. If the view is not what you meant, fix the spec rather than describing it as you meant it.`;
 
@@ -86,7 +89,7 @@ export function drawnText(m) {
     if (Array.isArray(s) && m.view === 'table') {
         // Say what the table is, not only what's in it: the model must not
         // assume an order or a count the view doesn't have.
-        return `a table of ${m.rowsShown} of ${m.rowsTotal} rows, ` +
+        return (m.groupedBy ? `a table of ${m.rowsShown} of ${m.rowsTotal} ${m.groupedBy} values (one row per ${m.groupedBy}), ` : `a table of ${m.rowsShown} of ${m.rowsTotal} rows, `) +
             (m.sort ? `sorted by ${m.sort.field} ${m.sort.dir}` : 'in the file\'s order (not sorted)') +
             `, columns ${JSON.stringify(m.fieldsShown)}; rows: ` + JSON.stringify(s);
     }
@@ -136,7 +139,11 @@ function findingsText(list) {
 /** A spec as the model wrote it, made into Data Lens's: empty parts dropped; numbers stay text until filter.js reads them. */
 export function specFrom(raw) {
     const s = Object.assign({}, raw);
-    if (s.view === 'table') { delete s.x; delete s.y; delete s.agg; }
+    if (s.view === 'table') {
+        delete s.x; delete s.y;
+        if (s.group) { if (s.agg !== 'sum') s.agg = 'avg'; } else delete s.agg;
+    }
+    if (s.view !== 'table' || !s.group) delete s.group;
     if (s.view !== 'table' || !s.columns || !s.columns.length) delete s.columns;
     if (s.view !== 'table' || !s.sort || !s.sort.field) delete s.sort;
     if (s.limit > 0 && s.view === 'table') s.rowLimit = s.limit;
@@ -210,7 +217,7 @@ export async function askData(companion, lens, question, opts) {
     // Out of views: answer from what was seen, and say what is still unsure.
     const last = rounds[rounds.length - 1];
     const r = await companion.ask({
-        system: SYSTEM, user: transcriptOf() + '\n\nThat was your last view. Answer the question now from everything shown above, in one or two sentences; if some part is still unsure, say which.',
+        system: SYSTEM, user: transcriptOf() + '\n\nThat was your last view. Answer the question now from everything shown above, in one or two sentences (at most 60 words); if some part is still unsure, say which.',
         schema: FINAL, maxNew: 200, effort: o.effort,
     });
     const answer = (r.json && r.json.answer) || last.answer || '';
@@ -248,7 +255,7 @@ export function pointAtAnswer(lens, shown, answer) {
     return { spec: healed.spec || next, names: named };
 }
 
-const FINAL = { type: 'object', properties: { answer: { type: 'string', maxLength: 400 } }, required: ['answer'] };
+const FINAL = { type: 'object', properties: { answer: { type: 'string', minLength: 1, maxLength: 700 } }, required: ['answer'] };
 
 /** What an earlier view showed, without its samples: enough to remember it by. */
 export function briefText(m) {

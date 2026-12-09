@@ -161,6 +161,17 @@ function timeTicks(d, max) {
     return out;
 }
 
+/** `s`, or as much of it as fits in `maxW` px followed by an ellipsis. */
+function fitText(ctx, s, maxW) {
+    if (!(maxW < Infinity) || ctx.measureText(s).width <= maxW) return s;
+    let lo = 0, hi = s.length;
+    while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid; else hi = mid - 1;
+    }
+    return s.slice(0, lo) + '…';
+}
+
 function sample(p, n) {
     const step = Math.max(1, Math.ceil(p.length / n));
     return p.filter((_, i) => i % step === 0 || i === p.length - 1).map((pt) => [String(pt.label), +pt.y.toPrecision(5)]);
@@ -206,11 +217,29 @@ export const chartView = {
         const yTicks = ticks(yd, spec.scale, 5);
         const left = 14 + Math.max(...yTicks.map((t) => ctx.measureText(shortNum(t)).width));
         const angle = spec.labelAngle || 0;
-        const labels = prepared.bars ? prepared.bars.map((b) => String(b.key)) : [];
-        const longest = labels.length ? Math.max(...labels.map((l) => ctx.measureText(l).width)) : 0;
-        const bottom = 22 + (angle ? Math.min(140, longest * Math.sin(angle * Math.PI / 180)) : 0);
+        const rad = angle * Math.PI / 180;
+        // Rotated labels get at most 140 px of height: longer ones end in an ellipsis.
+        const maxLabelW = angle ? 140 / Math.sin(rad) : Infinity;
+        const labels = prepared.bars ? prepared.bars.map((b) => fitText(ctx, String(b.key), maxLabelW)) : [];
+        const widths = labels.map((l) => ctx.measureText(l).width);
+        const longest = widths.length ? Math.max(...widths) : 0;
+        const bottom = 22 + (angle ? Math.min(140, longest * Math.sin(rad)) : 0);
         const P = { l: left, r: W - 14, t: 12, b: H - bottom };
+        // A rotated label runs left of its bar by w·cos(angle): leave room for the first ones.
+        if (angle && angle < 90 && labels.length) {
+            for (let k = 0; k < 3; k++) {
+                const slot = (P.r - P.l) / labels.length;
+                const need = Math.max(...widths.map((w, i) => w * Math.cos(rad) - (i + 0.5) * slot)) + 4;
+                if (need <= P.l) break;
+                P.l = Math.min(need, W * 0.4);
+            }
+        }
         const Y = scaler(yd, spec.scale, P.b, P.t);
+        if (angle && angle < 90 && labels.length) {
+            const slot = (P.r - P.l) / labels.length;
+            m.labelsCut = widths.filter((w, i) => P.l + (i + 0.5) * slot - w * Math.cos(rad) < 0).length;
+        }
+        m.labelsShortened = labels.filter((l) => l.endsWith('…')).length;
 
         ctx.strokeStyle = GRID;
         ctx.fillStyle = MUTED;

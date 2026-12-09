@@ -12,7 +12,8 @@
 //   __LENS.heal()                  apply fixes until none apply; the steps
 
 import { boot, $, h, clear, segmented } from '/lib/kit/index.js';
-import { ingest } from './ingest.js';
+import { ingest, tableOf } from './ingest.js';
+import { deriveFields } from './derive.js';
 import { profile } from './profile.js';
 import { tableView } from './views/table.js';
 import { chartView } from './views/chart.js';
@@ -55,6 +56,7 @@ function renderInto(host, spec) {
     const m = view.render(body, data, spec);
     m.filtered = !!data.whereText;
     m.filterStated = !data.whereText || (host.textContent || '').includes(data.whereText);
+    m.rowsMatched = data.whereText ? data.table.stats().rowCount : prof.rows;
     return m;
 }
 
@@ -178,14 +180,27 @@ function log(what, patch) {
     el.scrollTop = el.scrollHeight;
 }
 
+// Categories found inside path-like text (derive.js), kept for the profile.
+let derivedFields = [];
+function withDerived(r) {
+    const d = deriveFields(r.table, tableOf);
+    derivedFields = d.derived;
+    return Object.assign({}, r, { table: d.table });
+}
+function profileOf(table) {
+    const prof = profile(table);
+    for (const d of derivedFields) if (prof.byName[d.name]) prof.byName[d.name].derivedFrom = { field: d.from, part: d.part };
+    return prof;
+}
+
 /**
  * The same source again, changed: the person's spec and pins stay; returns
  * what the view drew before and after, and the findings that are new.
  */
 function reload(input, opts) {
     const before = { manifest: state.manifest, kinds: new Set(state.findings.map((f) => f.kind)), rows: state.data.prof.rows };
-    const { table } = ingest(input, opts);
-    const prof = profile(table);
+    const { table } = withDerived(ingest(input, opts));
+    const prof = profileOf(table);
     state.data = { table, prof };
     $('#source').textContent = `${state.name} · ${state.format} · ${prof.rows.toLocaleString('en-US')} rows × ${prof.fields.length} fields · watching`;
     showProfile(prof);
@@ -200,8 +215,8 @@ function load(input, opts) {
     stopWatch();
     $('#watch').checked = false;
     $('#lens-change').hidden = true;
-    const { table, format, name } = ingest(input, opts);
-    const prof = profile(table);
+    const { table, format, name } = withDerived(ingest(input, opts));
+    const prof = profileOf(table);
     state.data = { table, prof };
     state.name = name;
     state.format = format;
@@ -223,7 +238,8 @@ function showProfile(prof) {
         const range = f.min != null && f.kind !== 'time' ? `${+f.min.toPrecision(4)} … ${+f.max.toPrecision(4)}`
             : f.kind === 'time' ? `${new Date(f.min).toISOString().slice(0, 10)} … ${new Date(f.max).toISOString().slice(0, 10)}`
             : `${f.distinct} distinct`;
-        el.appendChild(h('div.lens-field', null, h('span.lens-field-name', null, f.name), h('span.lens-th-kind', null, f.kind),
+        el.appendChild(h('div.lens-field', { title: f.derivedFrom ? `part ${f.derivedFrom.part + 1} of ${f.derivedFrom.field}, split on "/"` : '' },
+            h('span.lens-field-name', null, f.name), h('span.lens-th-kind', null, f.derivedFrom ? f.kind + ' · from ' + f.derivedFrom.field : f.kind),
             h('span.k-spacer'), h('span.lens-field-range', null, range + (f.nulls ? ` · ${f.nulls} empty` : ''))));
     }
 }

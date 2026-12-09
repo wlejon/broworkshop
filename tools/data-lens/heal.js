@@ -12,8 +12,13 @@
 // until none apply, and returns every step it took.
 
 export function autoSpec(prof) {
-    const by = (kinds) => prof.fields.filter((f) => kinds.includes(f.kind)).sort((a, b) => a.nulls - b.nulls);
-    const nums = by(['number']), cats = by(['category']), times = by(['time']);
+    // A field with one value says nothing as an axis.
+    const by = (kinds) => prof.fields.filter((f) => kinds.includes(f.kind) && f.distinct > 1).sort((a, b) => a.nulls - b.nulls);
+    // A measure with two values is a flag, not an amount; a time that is
+    // every row's own (a run's timestamp) has nothing to add up along it.
+    const nums = by(['number']).filter((f) => f.distinct > 2);
+    const cats = by(['category']);
+    const times = by(['time']).filter((f) => f.distinct < prof.rows * 0.8);
     if (times.length && nums.length) return { view: 'line', x: times[0].name, y: nums[0].name, agg: 'sum' };
     if (cats.length && nums.length) return { view: 'bar', x: cats[0].name, y: nums[0].name, agg: 'sum' };
     if (nums.length >= 2) return { view: 'scatter', x: nums[0].name, y: nums[1].name };
@@ -59,6 +64,17 @@ function faithfulFindings(m, data, spec) {
     const add = (kind, severity, message, fix) => out.push({ kind, severity, check: 'faithful', message, fix });
     if (m.empty) add('nothing-drawn', 'error', `no rows have both ${spec.x} and ${spec.y}`, { view: 'table' });
     if (m.filtered && !m.filterStated) add('filter-unstated', 'error', 'the view shows a subset of the rows and does not say which');
+    // No rows match: true only if the values asked for are the data's own.
+    // Say what each filtered field holds, so "none" is checked, not assumed.
+    if (m.filtered && m.rowsMatched === 0) {
+        const holds = (spec.where || []).map((c) => {
+            const f = data.prof.byName[c.field];
+            if (!f) return null;
+            if (f.kind === 'number' || f.kind === 'id' || f.kind === 'time') return `${c.field} runs ${f.kind === 'time' ? new Date(f.min).toISOString().slice(0, 10) + ' to ' + new Date(f.max).toISOString().slice(0, 10) : `${f.min} to ${f.max}`}`;
+            return `${c.field} holds ${f.top.slice(0, 8).map((t) => JSON.stringify(t.value)).join(', ')}${f.distinct > 8 ? ` and ${f.distinct - 8} more` : ''}`;
+        }).filter(Boolean);
+        add('filter-empty', 'warning', `no rows match ${(spec.where || []).map((c) => `${c.field} ${c.op} ${JSON.stringify(c.value)}`).join(' and ')}; ${holds.join('; ')}`);
+    }
     if (m.highlightMissing && m.highlightMissing.length) {
         const splitLines = spec.view === 'line' && m.lines && m.lines.length > 1;
         add('highlight-missing', 'warning', `highlighted ${splitLines ? spec.split : spec.x} not in the picture: ${m.highlightMissing.join(', ')}` +
@@ -88,6 +104,9 @@ function faithfulFindings(m, data, spec) {
     }
     // What the chart says it drew, judged against the frame by bro.eye.
     const seen = m.drawn && m.drawn.length && bro.eye && bro.eye.marks ? bro.eye.marks(null, { marks: m.drawn }) : null;
+    if (m.labelsCut > 0) {
+        add('labels-cut-off', 'error', `${m.labelsCut} category labels run off the chart's left edge`, { labelAngle: 90 });
+    }
     if (seen) {
         m.seen = { missing: seen.missing, invisible: seen.invisible, labelClashes: seen.labelClashes };
         if (seen.labelClashes > 0 && m.categoriesShown != null) {

@@ -1,6 +1,7 @@
 // views/table.js — the rows themselves, one column a field.
 //
-// spec: { rowLimit, wrap: [field...], decimals: { field: n }, columns: [field...] }
+// spec: { rowLimit, wrap: [field...], decimals: { field: n }, columns: [field...],
+//         sort: { field, dir }, group: field, agg: 'sum'|'avg' }
 // The manifest says which rows and fields were drawn, whether the page says
 // how many it left out, and per numeric field how many distinct values the
 // formatting kept.
@@ -15,36 +16,63 @@ export const tableView = {
     render(host, data, spec) {
         const { table, prof } = data;
         const limit = spec.rowLimit || 100;
-        const fields = (spec.columns && spec.columns.length ? spec.columns : prof.fields.map((f) => f.name))
+        // Grouped: with spec.group, one row per value of that field, and each
+        // numeric column summed or averaged over its rows, beside how many
+        // rows each holds.
+        const gx = spec.group;
+        const grouped = !!(gx && prof.byName[gx]);
+        let fields = (spec.columns && spec.columns.length ? spec.columns : prof.fields.map((f) => f.name))
             .filter((n) => prof.byName[n]);
-        const sort = spec.sort && prof.byName[spec.sort.field] ? spec.sort : null;
-        let query = table.query();
-        if (sort) query = query.orderBy(sort.field, sort.dir === 'asc' ? 'asc' : 'desc');
-        const rows = query.limit(limit).toArray();
+        const sort = spec.sort && (prof.byName[spec.sort.field] || (grouped && spec.sort.field === 'rows')) ? spec.sort : null;
+        let rows, total;
+        if (grouped) {
+            const q = bro.table, agg = spec.agg === 'sum' ? 'sum' : 'avg';
+            const measures = fields.filter((f) => f !== gx && NUMERIC.includes(prof.byName[f].type));
+            const spec2 = { rows: q.count() };
+            measures.forEach((f, i) => { spec2['m' + i] = agg === 'sum' ? q.sum(f) : q.avg(f); });
+            rows = table.query().groupBy(gx).agg(spec2).toArray()
+                .map((g) => Object.assign({ [gx]: g[gx], rows: Number(g.rows) }, ...measures.map((f, i) => ({ [f]: g['m' + i] == null ? null : Number(g['m' + i]) }))));
+            total = rows.length;
+            const key = sort ? sort.field : 'rows', dir = sort && sort.dir === 'asc' ? 1 : -1;
+            rows.sort((a, b) => ((a[key] > b[key]) - (a[key] < b[key])) * dir);
+            rows = rows.slice(0, limit);
+            fields = [gx, 'rows'].concat(measures);
+        } else {
+            let query = table.query();
+            if (sort) query = query.orderBy(sort.field, sort.dir === 'asc' ? 'asc' : 'desc');
+            rows = query.limit(limit).toArray();
+            total = table.stats().rowCount;
+        }
+        const aggName = spec.agg === 'sum' ? 'sum' : 'avg';
+        const ROWS = { name: 'rows', kind: 'count', type: 'i64', decimals: 0 };
+        const fieldOf = (f) => (f === 'rows' && grouped ? ROWS : prof.byName[f]);
+        const label = (f) => (grouped && f !== gx && f !== 'rows' ? `${aggName} ${f}` : f);
         const wrap = new Set(spec.wrap || []);
-        const decimals = (f) => (spec.decimals && spec.decimals[f] != null ? spec.decimals[f] : defaultDecimals(prof.byName[f]));
+        // An average carries a decimal more than the values it averages.
+        const decimals = (f) => (spec.decimals && spec.decimals[f] != null ? spec.decimals[f]
+            : defaultDecimals(fieldOf(f)) + (grouped && aggName === 'avg' && f !== 'rows' && f !== gx ? 1 : 0));
 
         clear(host);
         const head = h('tr', null, ...fields.map((f) => h('th', { dataset: { field: f } },
-            h('span.lens-th-name', null, f), h('span.lens-th-kind', null, prof.byName[f].kind))));
+            h('span.lens-th-name', null, label(f)), h('span.lens-th-kind', null, fieldOf(f).kind))));
         const body = rows.map((r) => h('tr', null, ...fields.map((f) => {
-            const fld = prof.byName[f];
+            const fld = fieldOf(f);
             const v = r[f];
             const num = NUMERIC.includes(fld.type);
             const text = v == null ? '—' : num ? fmtNum(v, decimals(f), fld.year) : String(v);
             return h('td' + (num ? '.num' : '') + (wrap.has(f) ? '.wrap' : '') + (v == null ? '.null' : ''),
                 { dataset: { field: f }, title: num || v == null ? undefined : String(v) }, text);
         })));
-        const total = table.stats().rowCount;
         const parts = [];
-        if (rows.length < total) parts.push(`rows 1–${rows.length} of ${total.toLocaleString('en-US')}`);
+        if (grouped) parts.push(`one row per ${gx}, ${aggName} of each measure over its rows`);
+        if (rows.length < total) parts.push(`${grouped ? gx + ' values' : 'rows'} 1–${rows.length} of ${total.toLocaleString('en-US')}`);
         const notice = parts.length ? h('div.lens-notice', null, parts.join(' · ')) : null;
         host.appendChild(h('div.lens-table-wrap', null, h('table.lens-table', null, h('thead', null, head), h('tbody', null, ...body))));
         if (notice) host.appendChild(notice);
 
         const precision = {};
         for (const f of fields) {
-            if (!NUMERIC.includes(prof.byName[f].type)) continue;
+            if (!NUMERIC.includes(fieldOf(f).type)) continue;
             precision[f] = Object.assign({ decimals: decimals(f) }, precisionCheck(rows.map((r) => r[f]), decimals(f)));
         }
         return {
@@ -52,7 +80,8 @@ export const tableView = {
             rowsShown: rows.length,
             rowsTotal: total,
             notice: !!notice,
-            fieldsShown: fields,
+            fieldsShown: fields.map(label),
+            groupedBy: grouped ? gx : null,
             fieldsTotal: prof.fields.length,
             precision,
             series: rows.slice(0, 12).map((r) => fields.map((f) => r[f])),
