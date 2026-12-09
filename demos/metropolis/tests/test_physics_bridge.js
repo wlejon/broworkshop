@@ -3,8 +3,9 @@
 //   - O(log N) BVH + .bk field rayCity hits on towers, streets, and asteroid craters
 //   - fly camera moveCapsule sliding along a downtown tower wall instead of clipping inside
 //   - dynamic bro.dynamics spheres bouncing on .bk graded streets and synced via syncInstances
-//   - a ball fired from the eye (F) stopped by a tower's box, not passing through it
-//   - an impact taking the masses in its crater out of the colliders (the camera goes through)
+//   - a ball fired from the eye (F) stopped by a tower, not passing through it
+//   - an impact taking the buildings in its crater out of the world, woken ones too (the
+//     camera goes through)
 
 import { waitFor } from "/lib/kit/test.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
@@ -99,7 +100,7 @@ check(bCount === 2 && bHits[7] === m.massTable && bHits[8] === best && bHits[9 +
     `raycastBatch hit tower (${bHits[8]}) + lowered crater ground (y=${bHits[9 + 2].toFixed(2)} < ${(gY - 5).toFixed(2)})`);
 
 // 6. A ball fired from the eye at the tower (the app's F, 2 t at 150 m/s; the world stepped by the
-// app's frames): the tower's box stops it, outside its wall.
+// app's frames): the tower, woken into its structure as the ball comes, stops it at its wall.
 m.lookAt(probeOrigin, [tx, midY, tz]);
 m.fireFromEye(2000, 0.6, 150);
 const ball = m.balls[m.balls.length - 1];

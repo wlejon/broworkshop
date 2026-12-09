@@ -6,9 +6,10 @@
 // (lib/city). Terrain streams through bro.tiles; the sky is lib/kit's daylight.
 // It is flown over (WASD, drag to look). The ground and every mass's box are
 // colliders in a bro.dynamics world: a ball fired from the eye (F, G) is a
-// body in it, striking the buildings and rolling in the streets (nothing
-// breaks), and an asteroid (M) digs its crater, taking what stood in it, its
-// blast breaking the glass and its dust hanging over the city.
+// body in it, waking the buildings it nears into structures that dent and
+// break (world/breakage.js) and rolling in the streets, and an asteroid (M)
+// digs its crater, taking what stood in it, its blast breaking the glass and
+// its dust hanging over the city.
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
@@ -23,6 +24,7 @@ import { terrainHeight } from "/app/world/terrain_field.js";
 import { makeSite, chosenSeed, growSeed, takeCarry, siteView } from "/app/world/site.js";
 import { createTerrainStream } from "/app/world/terrain_stream.js";
 import { createFlyCamera } from "/app/player/fly.js";
+import { createBreakage } from "/app/world/breakage.js";
 
 const fs = require('fs');
 const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
@@ -107,6 +109,7 @@ let pallSun = 1;
 let city = null;
 let buildings = null;
 let interiors = null;
+let breakage = null;
 let asteroid = null;
 // (Strikes done whose dust still hangs over the city.)
 const fading = [];
@@ -251,6 +254,9 @@ const ready = (async () => {
     // (Told of no blast yet, here: told first in the first strike's frame, the buildings took
     // milliseconds of it.)
     b.setGlass?.([]);
+    status('making the buildings breakable');
+    breakage = await createBreakage(scene, world, city, b, interiors, massTable,
+        { layers: LAYER_MASS, mask: LAYER_GROUND | LAYER_MASS, eye: () => cam.state().pos });
     setTimeMode(timeMode);
     status('ready');
     // (Where the load went, after the city was read: what keeps the window waiting.)
@@ -268,6 +274,7 @@ function setTimeMode(tm) {
     sky.apply(tm);
     pallSun = 1;
     buildings?.setNight(NIGHT[tm]);
+    breakage?.setNight(NIGHT[tm]);
     terrain.setNight(NIGHT[tm] > 0.5 ? 1 : 0);
     for (const b of todButtons) b.classList.toggle('active', b.dataset.tod === tm);
 }
@@ -326,8 +333,9 @@ function rayCity(o, d, far, { ground = false } = {}) {
 }
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its view at `speed`
-// m/s: a body of the world's, falling as it flies, striking the buildings' boxes (nothing
-// breaks) and rolling where it comes down. Gone after
+// m/s: a body of the world's, falling as it flies, waking the buildings it nears into their
+// structures (world/breakage.js), breaking what it strikes hard enough and rolling where it
+// comes down. Gone after
 // BALL_LIFE s, or once it has fallen off the land.
 const BALL_LIFE = 60;
 function fireFromEye(mass, radius, speed) {
@@ -341,12 +349,18 @@ function fireFromEye(mass, radius, speed) {
     world.setVelocity(body, f.map((x) => x * speed));
     balls.push({ node, body, r: radius, age: 0 });
 }
-// The world stepped at STEP on the frames' time (while anything moves in it), and the balls
-// drawn where it has them.
+// The world stepped at STEP on the frames' time (while anything moves in it or a building is
+// woken), and the balls and broken buildings drawn where it has them.
 function stepWorld(dt) {
-    if (!balls.length) { stepDebt = 0; return; }
+    if (!balls.length && !breakage?.active) { stepDebt = 0; return; }
     stepDebt = Math.min(stepDebt + dt, 4 * STEP);
-    while (stepDebt >= STEP) { world.step(STEP, 4); stepDebt -= STEP; }
+    while (stepDebt >= STEP) {
+        breakage?.hold(balls.map((b) => ({ p: world.pose(b.body), v: world.velocity(b.body), r: b.r })));
+        world.step(STEP, 4);
+        breakage?.afterStep(STEP);
+        stepDebt -= STEP;
+    }
+    breakage?.update(dt, stepDebt / STEP);
     for (let i = balls.length - 1; i >= 0; i--) {
         const b = balls[i];
         b.age += dt;
@@ -418,6 +432,7 @@ function impact(p, { crater = 300, blast = 1200, speed = 120 } = {}) {
         }
         buildings?.hide(gone);
         for (const i of gone) world.setInstanceActive(massTable, i, false);
+        breakage?.takeMasses(gone);
     }
     const wrecked = blast - Math.sqrt(Math.min(1, 15 / speed)) * (blast - r0);
     return { x: p[0], z: p[2], radius: r0, depth, wrecked, blast, speed, front: FRONT };
@@ -486,6 +501,7 @@ function tick() {
     terrain.update(st.pos, st.fwd, st.up, viewOf(st));
     sky.update(dt);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
+    breakage?.setEye(st.pos);
     simT += dt;
     stepWorld(dt);
     asteroid?.update(dt);
@@ -503,7 +519,7 @@ requestAnimationFrame(tick);
 if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_window.js')).then((b) => b.run(globalThis.__metropolis));
 
 globalThis.__metropolis = {
-    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; },
+    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; }, get breakage() { return breakage; },
     fireFromEye, get balls() { return balls; }, rayCity, impact, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
