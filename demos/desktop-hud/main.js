@@ -26,7 +26,10 @@ const state = {
     alwaysOnTop: !!(typeof bro !== 'undefined' && bro.window && bro.window.alwaysOnTop),
     transparent: !!(typeof bro !== 'undefined' && bro.window && bro.window.transparent),
     xray: true,
-    simDesktop: true,
+    // Off: the real desktop shows through the glass and takes the clicks
+    // that pass through. A headless run has no desktop behind it, so its
+    // test turns the mock on.
+    simDesktop: false,
     layout: 'corners',
     quickPodExpanded: false,
     toneFreq: 432,
@@ -490,7 +493,7 @@ el.winAlphaPill.textContent = state.transparent ? 'TRANSPARENT ARGB' : 'WINDOWED
 setClickThrough(state.clickThrough);
 setAlwaysOnTop(state.alwaysOnTop);
 setXRay(true);
-setSimDesktop(true);
+setSimDesktop(state.simDesktop);
 setQuickPodExpanded(false);
 updatePomodoroDisplay();
 setLayout('corners');

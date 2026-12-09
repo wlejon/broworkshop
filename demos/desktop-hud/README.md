@@ -8,7 +8,7 @@ Every pixel outside the floating Glass Companion Islands lands on `<html>`/`<bod
 
 1. **Engine Pulse (`#pulse-island`)** — Draggable live FPS readout, frame pacing jitter, and 60-frame timing sparkline canvas.
 2. **Quick-Pod (`#quickpod-island`)** — Expandable companion drawer with Pomodoro countdown timer, ambient Web Audio (`AudioContext`) synth chimes (`432 Hz`, `528 Hz`, `660 Hz`), and quick note scratchpad. Expanding or collapsing dynamically reshapes the live CSS hit-region footprint.
-3. **Click-Through Control Dock (`#control-dock`)** — Live toggles for `bro.window.clickThrough`, `bro.window.alwaysOnTop`, **X-Ray Hit Regions**, and **Simulated Desktop Backdrop** (turns completely transparent in real OS overlay mode), snap layout presets (*HUD Corners*, *Corner Pills*, *Docked Strip*), and real-time coverage + pointer-probe telemetry.
+3. **Click-Through Control Dock (`#control-dock`)** — Live toggles for `bro.window.clickThrough`, `bro.window.alwaysOnTop`, **X-Ray Hit Regions**, and **Simulated Desktop Backdrop** (off by default, so the real desktop shows through the glass; turn it on to try pass-through clicks against a mock desktop, as the headless test does), snap layout presets (*HUD Corners*, *Corner Pills*, *Docked Strip*), and real-time coverage + pointer-probe telemetry.
 
 ## Run & Test
 

@@ -3,6 +3,15 @@ import { test, check, frames, clickOn, shot, done } from "/lib/kit/test.js";
 
 frames(15);
 
+test('boots with the mock desktop off, so a real desktop shows through', () => {
+    const hud = window.__DESKTOP_HUD;
+    check(hud.getState().simDesktop === false, 'Sim Desktop starts OFF');
+    // Headless has no desktop behind the window: the rest of this test drives the mock.
+    hud.setSimDesktop(true);
+    frames(3);
+    check(hud.getState().simDesktop === true, 'Sim Desktop turned ON for the headless run');
+});
+
 test('boots transparent HUD with clean bro.eye.audit() and valid hit-region split', () => {
     const hud = window.__DESKTOP_HUD;
     check(hud && typeof hud.getState === 'function', '__DESKTOP_HUD API exposed');
