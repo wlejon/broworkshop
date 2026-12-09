@@ -1,0 +1,11 @@
+{
+    "id": "arkship",
+    "name": "Arkship",
+    "title": "Arkship — 8.4 km Orbital City-Vessel",
+    "width": 1600,
+    "height": 960,
+    "vsync": false,
+    "maxFps": 0,
+    "lib": "../../lib",
+    "permissions": []
+}

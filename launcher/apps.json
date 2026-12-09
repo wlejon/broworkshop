@@ -58,6 +58,7 @@
         { "dir": "demos/ai-arena" },
         { "dir": "demos/anim-lab" },
         { "dir": "demos/apprentice" },
+        { "dir": "demos/arkship" },
         { "dir": "demos/caustic-atelier" },
         { "dir": "demos/dem-match" },
         { "dir": "demos/diar-lab" },

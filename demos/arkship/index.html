@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Arkship — 8.4 km Orbital City-Vessel</title>
+  <link rel="stylesheet" href="/lib/kit/kit.css">
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #050811;
+    }
+    #stage { display: block; width: 100vw; height: 100vh; }
+    #unavailable {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #050811; color: #f8fafc; font: 15px/1.5 system-ui, sans-serif; z-index: 40;
+    }
+    #unavailable[hidden] { display: none; }
+    #hud {
+      position: fixed; top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 14px;
+      pointer-events: none; z-index: 10;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #f8fafc;
+    }
+    #hud[hidden] { display: none; }
+    .ark-card {
+      pointer-events: auto;
+      background: rgba(8, 12, 22, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .ark-title-row {
+      display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px;
+    }
+    .ark-title {
+      font: 700 14px/1.2 system-ui, sans-serif; letter-spacing: 0.1em; color: #ffffff;
+    }
+    .ark-badge {
+      font-size: 11px; font-weight: 600; color: #93c5fd;
+    }
+    .ark-sub {
+      font-size: 11px; color: #cbd5e1; margin-bottom: 6px;
+    }
+    #telemetry {
+      font-size: 11.5px; line-height: 1.5; white-space: pre; color: #f1f5f9;
+      min-width: 310px;
+    }
+    .ark-controls {
+      display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+    }
+    .btn-row {
+      display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end;
+    }
+    .row-label {
+      font-size: 11px; color: #cbd5e1; margin-right: 4px;
+    }
+    .ark-btn {
+      min-height: 30px; min-width: 56px; padding: 5px 10px; border-radius: 6px;
+      border: 1px solid #64748b; background: #1e293b; color: #f8fafc;
+      font: 600 12px/1.2 system-ui, sans-serif; cursor: pointer;
+    }
+    .ark-btn.active {
+      background: #1d4ed8; color: #ffffff; border-color: #93c5fd;
+    }
+    .ark-btn.action {
+      background: #172554; border-color: #60a5fa; color: #eff6ff;
+    }
+    .ark-btn.burn-active {
+      background: #b45309; border-color: #fde68a; color: #ffffff;
+    }
+    #reticle {
+      position: fixed; left: 50%; top: 50%; width: 10px; height: 10px;
+      margin-left: -5px; margin-top: -5px; border-radius: 50%;
+      border: 1.5px solid rgba(248, 250, 252, 0.72);
+      pointer-events: none; z-index: 9;
+    }
+    #reticle[hidden] { display: none; }
+    #hudHint {
+      position: fixed; left: 14px; bottom: 14px; z-index: 10;
+      font: 11.5px/1.35 system-ui, sans-serif; color: #f1f5f9;
+      background: rgba(8, 12, 22, 0.92); padding: 6px 12px;
+      border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35);
+      pointer-events: none;
+    }
+    #hudHint[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="unavailable" hidden>Arkship requires bro.scene, bro.tiles, bro.dynamics, and bro.kernel.</div>
+
+  <div id="hud">
+    <div class="ark-card">
+      <div class="ark-title-row">
+        <span class="ark-title">ARKSHIP HYPERION</span>
+        <span class="ark-badge" id="stationBadge">BRIDGE · 8.4 KM</span>
+      </div>
+      <div class="ark-sub">Orbital City-Vessel · Low Aurelia Orbit</div>
+      <div id="telemetry">initializing orbital frame…</div>
+    </div>
+
+    <div class="ark-controls">
+      <div class="ark-card btn-row" id="stationBtns" role="group" aria-label="Crew stations">
+        <span class="row-label">Station</span>
+        <button class="ark-btn active" data-station="bridge">1 Bridge</button>
+        <button class="ark-btn" data-station="promenade">2 Promenade</button>
+        <button class="ark-btn" data-station="hangar">3 Hangar 0G</button>
+        <button class="ark-btn" data-station="inverted">4 Inverted</button>
+        <button class="ark-btn" data-station="helm">5 Helm</button>
+        <button class="ark-btn" data-station="drone">V Drone</button>
+      </div>
+      <div class="ark-card btn-row" id="orbitBtns" role="group" aria-label="Orbital lighting">
+        <span class="row-label">Orbit</span>
+        <button class="ark-btn active" data-orbit="day">6 Day</button>
+        <button class="ark-btn" data-orbit="terminator">7 Sunset</button>
+        <button class="ark-btn" data-orbit="night">8 Night</button>
+      </div>
+      <div class="ark-card btn-row" id="actionBtns" role="group" aria-label="Vessel actions">
+        <button class="ark-btn action" id="btnBurn">B Burn 1.8G</button>
+        <button class="ark-btn action" id="btnEject">E Eject Pod</button>
+        <button class="ark-btn action" id="btnImpulse">F Impulse</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="reticle"></div>
+  <div id="hudHint">WASD move/turn · drag look · Space/C jump/vertical · Q/E roll (Helm) · Shift sprint/boost · 1-5 stations · V drone · 6-8 orbit · B burn · E eject pod · F impulse · H hide HUD</div>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

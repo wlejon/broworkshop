@@ -1,0 +1,163 @@
+// Multi-LOD architectural habitat facade shader for Arkship's 3,600+ city towers.
+// @knob DETAIL_TIER specializes SPIR-V via structured if/else dead-code elimination:
+//   Tier 2 (0..160 m):   full 3D parallax interior rooms, mullions, spandrels, micro-panels
+//   Tier 1 (160..850 m): procedural floor/bay window grid and lit windows
+//   Tier 0 (850..14 km): anti-aliased macro architectural albedo + expected emission
+module hook;
+import scene;
+import mesh;
+
+@knob const DETAIL_TIER: i32 = 2;
+
+struct CityParams {
+    night: f32,
+    emissive_scale: f32,
+    pad0: f32,
+    pad1: f32,
+}
+
+@binding(4, 0) var params: uniform<CityParams>;
+
+fn hash3f(a: f32, b: f32, c: f32) -> f32 {
+    let q = fract(vec3<f32>(a, b, c) * vec3<f32>(0.1031, 0.11369, 0.13787));
+    return fract((q.x + q.y) * q.z + dot(q, q.yzx + vec3<f32>(19.19)) * 0.37);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let sx = length(v_in.model[0].xyz);
+    let sy = length(v_in.model[1].xyz);
+    let sz = length(v_in.model[2].xyz);
+    v.v0 = vec4<f32>(v_in.pos.x * sx, v_in.pos.y * sy, v_in.pos.z * sz, sy);
+    v.v1 = vec4<f32>(v_in.normal.x, v_in.normal.y, v_in.normal.z, sx);
+    v.v2 = vec4<f32>(v_in.pos.x, v_in.pos.y, v_in.pos.z, sz);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let base_tint = v.instance_color.xyz;
+    let seed = floor(v.instance_color.w * 255.0);
+    let ln = abs(v.v1.xyz);
+    let is_roof = ln.y > 0.72;
+    let night = clamp(params.night, 0.0, 1.0);
+    let em_scale = max(params.emissive_scale, 1.0);
+
+    if (DETAIL_TIER <= 0) {
+        if (is_roof) {
+            out.base_color = base_tint * 0.48;
+            out.roughness = 0.85;
+            out.metallic = 0.15;
+            out.emissive = vec3<f32>(0.0);
+        } else {
+            let warm_mix = mix(vec3<f32>(1.0, 0.82, 0.52), vec3<f32>(0.68, 0.88, 1.0), hash3f(seed, 3.0, 1.0));
+            let lit_share = mix(0.08, 0.62, night);
+            out.base_color = mix(base_tint * 0.65, vec3<f32>(0.05, 0.07, 0.10), 0.42);
+            out.roughness = 0.46;
+            out.metallic = 0.28;
+            out.emissive = warm_mix * (lit_share * 0.65 * em_scale);
+        }
+    } else {
+        let local_m = v.v0.xyz;
+        var u_m: f32 = local_m.x;
+        if (ln.x > 0.72) { u_m = local_m.z; }
+        let v_m = local_m.y + v.v0.w * 0.5;
+
+        if (is_roof) {
+            let gx = fract(local_m.x * 0.25);
+            let gz = fract(local_m.z * 0.25);
+            let seam = smoothstep(0.0, 0.04, min(min(gx, 1.0 - gx), min(gz, 1.0 - gz)));
+            out.base_color = base_tint * mix(0.32, 0.54, seam);
+            out.roughness = 0.82;
+            out.metallic = 0.22;
+            out.emissive = vec3<f32>(0.0);
+        } else {
+            let floor_h: f32 = 3.6;
+            let bay_w: f32 = 3.2;
+            let fl = floor(v_m / floor_h);
+            let bay = floor((u_m + 500.0) / bay_w);
+            let fu = fract((u_m + 500.0) / bay_w);
+            let fv = fract(v_m / floor_h);
+            let in_win = fu > 0.14 && fu < 0.86 && fv > 0.22 && fv < 0.84;
+            let room_h = hash3f(seed + bay * 1.37, fl * 2.13, 7.0);
+            let is_lit = room_h < mix(0.18, 0.72, night);
+            let room_warm = mix(vec3<f32>(1.0, 0.80, 0.52), vec3<f32>(0.72, 0.88, 1.0), hash3f(bay, fl, seed + 11.0));
+
+            if (DETAIL_TIER == 1) {
+                if (in_win) {
+                    out.base_color = vec3<f32>(0.04, 0.06, 0.09);
+                    out.roughness = 0.14;
+                    out.metallic = 0.10;
+                    out.emissive = is_lit ? room_warm * ((0.55 + 0.45 * fv) * mix(0.45, 1.45, night) * em_scale) : vec3<f32>(0.0);
+                } else {
+                    let band = 0.86 + 0.14 * smoothstep(0.0, 0.22, fv);
+                    out.base_color = base_tint * band;
+                    out.roughness = 0.58;
+                    out.metallic = 0.34;
+                    out.emissive = vec3<f32>(0.0);
+                }
+            } else {
+                // Tier 2: full 3D parallax interior room mapping + window mullions + panel seams.
+                if (in_win) {
+                    let wx = (fu - 0.14) / 0.72;
+                    let wy = (fv - 0.22) / 0.62;
+                    let mullion = abs(wx - 0.5) < 0.028 || abs(wy - 0.5) < 0.025;
+                    if (mullion) {
+                        out.base_color = vec3<f32>(0.14, 0.16, 0.19);
+                        out.roughness = 0.38;
+                        out.metallic = 0.75;
+                        out.emissive = vec3<f32>(0.0);
+                    } else {
+                        let view_w = normalize(-v.world_pos);
+                        let n_w = normalize(s.normal);
+                        let ref_up = abs(n_w.y) < 0.9 ? vec3<f32>(0.0, 1.0, 0.0) : vec3<f32>(1.0, 0.0, 0.0);
+                        let tan_u = normalize(cross(ref_up, n_w));
+                        let tan_v = cross(n_w, tan_u);
+                        let vx = dot(-view_w, tan_u);
+                        let vy = dot(-view_w, tan_v);
+                        let vz = max(abs(dot(-view_w, n_w)), 0.18);
+
+                        let depth: f32 = 1.45;
+                        let tx = ((vx > 0.0 ? 1.0 : 0.0) - wx) / (vx + (vx >= 0.0 ? 1e-4 : -1e-4));
+                        let ty = ((vy > 0.0 ? 1.0 : 0.0) - wy) / (vy + (vy >= 0.0 ? 1e-4 : -1e-4));
+                        let tz = depth / vz;
+                        let t_hit = min(min(max(tx, 0.0), max(ty, 0.0)), tz);
+                        let hx = clamp(wx + vx * t_hit, 0.0, 1.0);
+                        let hy = clamp(wy + vy * t_hit, 0.0, 1.0);
+                        let hz = clamp(t_hit * vz / depth, 0.0, 1.0);
+
+                        var room_col = vec3<f32>(0.42, 0.40, 0.37);
+                        if (ty < tx && ty < tz) {
+                            if (vy > 0.0) {
+                                let strip = abs(hx - 0.5) < 0.28 && abs(hz - 0.5) < 0.22;
+                                room_col = strip ? vec3<f32>(1.8, 1.75, 1.6) : vec3<f32>(0.62, 0.62, 0.64);
+                            } else {
+                                let desk = abs(hx - 0.5) < 0.25 && hz > 0.35 && hz < 0.72;
+                                room_col = desk ? vec3<f32>(0.18, 0.14, 0.12) : vec3<f32>(0.24, 0.25, 0.28);
+                            }
+                        } else if (tz <= tx && tz <= ty) {
+                            let screen = abs(hx - 0.52) < 0.24 && abs(hy - 0.55) < 0.18;
+                            room_col = screen ? vec3<f32>(0.22, 0.58, 0.85) : vec3<f32>(0.48, 0.45, 0.42);
+                        }
+                        let depth_ao = 1.0 - hz * 0.45;
+                        let room_lum = is_lit ? mix(0.65, 1.65, night) : 0.05;
+                        out.base_color = vec3<f32>(0.035, 0.055, 0.085);
+                        out.roughness = 0.10;
+                        out.metallic = 0.12;
+                        out.emissive = room_col * room_warm * (depth_ao * room_lum * em_scale);
+                    }
+                } else {
+                    let panel_u = fract(u_m * 0.625);
+                    let panel_v = fract(v_m * 0.55);
+                    let seam = smoothstep(0.0, 0.03, min(min(panel_u, 1.0 - panel_u), min(panel_v, 1.0 - panel_v)));
+                    let grime = 0.90 + 0.10 * hash3f(floor(u_m * 0.625), floor(v_m * 0.55), seed);
+                    out.base_color = base_tint * grime * mix(0.68, 1.0, seam);
+                    out.roughness = mix(0.74, 0.48, seam);
+                    out.metallic = 0.38;
+                    out.emissive = vec3<f32>(0.0);
+                }
+            }
+        }
+    }
+    return out;
+}

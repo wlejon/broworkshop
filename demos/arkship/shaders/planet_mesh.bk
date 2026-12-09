@@ -1,0 +1,144 @@
+// Cube-sphere planet draw hook (Aurelia, R = 6,360 km).
+// Uses double-single (centerHi - cam_hi) + (centerLo - cam_lo) + c_xyz placement
+// for jitter-free f64 precision from 40,000 km orbit down to low altitude.
+module hook;
+import scene;
+import mesh;
+import custom;
+
+const TILE: i32 = 32;
+const BORDER: i32 = 2;
+const CELLS: i32 = 36;
+const R_PLANET: f32 = 6360000.0;
+
+struct PlanetParams {
+    cam_hi: vec4<f32>,
+    cam_lo: vec4<f32>,
+    sun_dir: vec4<f32>,
+    planet_center: vec4<f32>,
+}
+
+@binding(4, 0) var params: uniform<PlanetParams>;
+@binding(4, 1) var pos_tex: texture2d_array<vec4<f32>>;
+@binding(4, 2) var surf_tex: texture2d_array<vec4<f32>>;
+@binding(4, 14) var tiles: read_buffer<vec4<i32>>;
+
+fn sample_pos(slot: i32, x: i32, y: i32) -> vec4<f32> {
+    let cell = slot & 3;
+    return pos_tex.fetch(vec3<i32>((cell & 1) * CELLS + x, (cell >> 1) * CELLS + y, slot >> 2), 0);
+}
+
+fn sample_surf(slot: i32, x: i32, y: i32) -> vec4<f32> {
+    let cell = slot & 3;
+    return surf_tex.fetch(vec3<i32>((cell & 1) * CELLS + x, (cell >> 1) * CELLS + y, slot >> 2), 0);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let inst = v.instance_index;
+    let ids = tiles[inst * 4];
+    let xy = tiles[inst * 4 + 1];
+    let hi = bitcast<vec4<f32>>(tiles[inst * 4 + 2]);
+    let lo = bitcast<vec4<f32>>(tiles[inst * 4 + 3]);
+
+    let i = (v.pos.x + 0.5) as i32;
+    let j = (v.pos.z + 0.5) as i32;
+    let slot = ids.x;
+    let cx = i + BORDER;
+    let cy = j + BORDER;
+    var c0 = sample_pos(slot, cx, cy);
+    var sf = sample_surf(slot, cx, cy);
+
+    // Stitch T-junction edges to coarser neighbors.
+    let coarser = xy.z;
+    var k: i32 = 0;
+    var along = j;
+    var across = vec2<i32>(0, 1);
+    if (i == 0) { k = coarser & 15; }
+    else if (i == TILE) { k = (coarser >> 4) & 15; }
+    else if (j == 0) { k = (coarser >> 8) & 15; along = i; across = vec2<i32>(1, 0); }
+    else if (j == TILE) { k = (coarser >> 12) & 15; along = i; across = vec2<i32>(1, 0); }
+    if (k > 0) {
+        let step = min(1 << k, TILE);
+        let lo_e = (along / step) * step;
+        if (lo_e != along) {
+            let t = ((along - lo_e) as f32) / (step as f32);
+            let a = sample_pos(slot, cx + across.x * (lo_e - along), cy + across.y * (lo_e - along));
+            let b = sample_pos(slot, cx + across.x * (lo_e + step - along), cy + across.y * (lo_e + step - along));
+            c0 = mix(a, b, t);
+            let sa = sample_surf(slot, cx + across.x * (lo_e - along), cy + across.y * (lo_e - along));
+            let sb = sample_surf(slot, cx + across.x * (lo_e + step - along), cy + across.y * (lo_e + step - along));
+            sf = mix(sa, sb, t);
+        }
+    }
+
+    let tu = sample_pos(slot, cx + 1, cy).xyz - sample_pos(slot, cx - 1, cy).xyz;
+    let tv = sample_pos(slot, cx, cy + 1).xyz - sample_pos(slot, cx, cy - 1).xyz;
+    let radial = normalize(hi.xyz + c0.xyz);
+    var n = normalize(cross(tv, tu));
+    if (dot(n, radial) < 0.0) { n = -n; }
+    // Ocean surface stays smooth spherical normal for crisp orbital sun glint.
+    if (c0.w <= 0.0) { n = radial; }
+
+    let rel_center = (hi.xyz - params.cam_hi.xyz) + (lo.xyz - params.cam_lo.xyz);
+    let tile_span = (R_PLANET * 2.0) / ((1 << ids.w) as f32);
+    let skirt = v_in.pos.y * min(tile_span * 0.035, 18000.0);
+
+    v.pos = rel_center + c0.xyz - radial * skirt;
+    v.normal = n;
+    v.v0 = vec4<f32>(radial.x, radial.y, radial.z, c0.w);
+    v.v1 = sf;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let radial = normalize(v.v0.xyz);
+    let elev = v.v0.w;
+    let moisture = v.v1.x;
+    let cloud = v.v1.y;
+    let lat = v.v1.z;
+    let city_glow = v.v1.w;
+
+    var albedo = vec3<f32>(0.02, 0.06, 0.14);
+    var rough: f32 = 0.22;
+
+    if (elev <= 0.0) {
+        let shelf = smoothstep(-2400.0, -40.0, elev);
+        let deep_sea = vec3<f32>(0.012, 0.036, 0.105);
+        let shallow_sea = vec3<f32>(0.028, 0.145, 0.235);
+        albedo = mix(deep_sea, shallow_sea, shelf * shelf);
+        rough = mix(0.14, 0.22, shelf);
+    } else {
+        let beach = vec3<f32>(0.54, 0.47, 0.34);
+        let forest = vec3<f32>(0.075, 0.175, 0.085);
+        let savanna = vec3<f32>(0.24, 0.26, 0.12);
+        let desert = vec3<f32>(0.48, 0.38, 0.24);
+        let rock = vec3<f32>(0.25, 0.23, 0.21);
+        let snow = vec3<f32>(0.84, 0.87, 0.91);
+
+        let bio = mix(desert, mix(savanna, forest, smoothstep(0.38, 0.72, moisture)), smoothstep(0.18, 0.48, moisture));
+        albedo = mix(beach, bio, smoothstep(0.0, 90.0, elev));
+        albedo = mix(albedo, rock, smoothstep(1100.0, 2900.0, elev));
+        let snow_line = mix(3600.0, 300.0, smoothstep(0.55, 0.92, lat));
+        let snow_w = smoothstep(snow_line, snow_line + 750.0, elev) + smoothstep(0.82, 0.93, lat);
+        albedo = mix(albedo, snow, clamp(snow_w, 0.0, 1.0));
+        rough = mix(0.88, 0.55, clamp(snow_w, 0.0, 1.0));
+    }
+
+    // Swirled orbital cloud deck over ocean and continents.
+    let cloud_col = vec3<f32>(0.88, 0.90, 0.93);
+    albedo = mix(albedo, cloud_col, cloud * 0.86);
+    rough = mix(rough, 0.92, cloud * 0.86);
+
+    // Nightside planetary cities glow warm amber where the hemisphere faces away from the sun.
+    let ndl = dot(radial, normalize(params.sun_dir.xyz));
+    let night_w = smoothstep(0.06, -0.14, ndl) * (1.0 - cloud * 0.65);
+    let night_lights = vec3<f32>(1.0, 0.72, 0.36) * (city_glow * night_w * 35.0);
+
+    out.base_color = albedo;
+    out.roughness = rough;
+    out.metallic = 0.0;
+    out.emissive = night_lights;
+    return out;
+}

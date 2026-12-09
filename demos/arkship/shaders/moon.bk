@@ -1,0 +1,34 @@
+// Cratered rocky moon (Selene, R = 1,100 km) procedural regolith hook.
+module hook;
+import mesh;
+
+fn hash3(p: vec3<f32>) -> f32 {
+    let q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973));
+    return fract((q.x + q.y) * q.z + dot(q, q.yzx + vec3<f32>(19.19)) * 0.13);
+}
+
+fn vnoise3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (vec3<f32>(3.0) - 2.0 * f);
+    return mix(
+        mix(mix(hash3(i), hash3(i + vec3<f32>(1.0, 0.0, 0.0)), u.x),
+            mix(hash3(i + vec3<f32>(0.0, 1.0, 0.0)), hash3(i + vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y),
+        mix(mix(hash3(i + vec3<f32>(0.0, 0.0, 1.0)), hash3(i + vec3<f32>(1.0, 0.0, 1.0)), u.x),
+            mix(hash3(i + vec3<f32>(0.0, 1.0, 1.0)), hash3(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y),
+        u.z
+    );
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let d = normalize(v.pos);
+    let maria = smoothstep(0.35, 0.68, vnoise3(d * 3.8) * 0.65 + vnoise3(d * 8.1) * 0.35);
+    let craters = abs(vnoise3(d * 19.0) * 2.0 - 1.0);
+    let fine = vnoise3(d * 48.0);
+    let regolith = mix(vec3<f32>(0.14, 0.14, 0.15), vec3<f32>(0.34, 0.33, 0.31), maria);
+    out.base_color = regolith * (0.78 + 0.28 * craters + 0.12 * fine);
+    out.roughness = 0.95;
+    out.metallic = 0.0;
+    return out;
+}
