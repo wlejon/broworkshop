@@ -2,8 +2,9 @@
 // Showcases bro.lm.synthesizeVerifiedFunction, bro.lm.solveWithProver, and
 // bro.lm.createVerifiedValidator running in-process on the shared heap.
 
-import { boot, ids, h, clear, stats, tabs, findWeights } from '/lib/kit/index.js';
+import { boot, ids, h, clear, stats, tabs } from '/lib/kit/index.js';
 import { CHALLENGES, formatArrow, compilePlotEvaluator } from './challenges.js';
+import { findQwenWeights, loadQwenProposer } from './qwen_proposer.js';
 import { drawProofMap } from './proof_map.js';
 import { createValidatorTab } from './validator_tab.js';
 
@@ -29,16 +30,18 @@ const readouts = stats('#stats', {
     elapsed: 'solve',
 });
 
-const qwenWeightsDir = findWeights(['brolm/weights/Qwen3-0.6B', '../brolm/weights/Qwen3-0.6B'], {
-    probe: 'config.json',
-});
+// Rounds Qwen proposes before the guided drafts take over.
+const QWEN_ROUNDS = 3;
 
 const state = {
     activeTab: 'synth',
     challengeId: CHALLENGES[0].id,
     customMode: false,
     proposerMode: 'guided', // 'guided' | 'qwen'
-    qwenWeightsDir,
+    qwenPath: findQwenWeights(),
+    qwen: null, // the loaded proposer
+    qwenLoading: false,
+    qwenError: '',
     params: ['a', 'b'],
     domain: [0, 2000000000],
     reference: CHALLENGES[0].reference,
@@ -66,16 +69,22 @@ function updateProposerUI() {
     el.modeQwen.classList.toggle('active', state.proposerMode === 'qwen');
 
     if (state.proposerMode === 'qwen') {
-        if (state.qwenWeightsDir) {
+        if (state.qwen) {
             el.llmBadge.textContent = 'Proposer: Qwen3-0.6B + CEGIS';
             el.llmBadge.className = 'k-badge ok';
             el.proposerNote.textContent =
-                'Local Qwen3-0.6B weights detected (' + state.qwenWeightsDir + '). Guided CEGIS fallback guards convergence.';
+                'Qwen3-0.6B proposes the first ' + QWEN_ROUNDS + ' rounds from the counterexamples so far, ' +
+                'its output held to the verifier\'s expression grammar; the guided drafts take over if it has not converged.';
+        } else if (state.qwenLoading) {
+            el.llmBadge.textContent = 'Proposer: loading Qwen3-0.6B…';
+            el.llmBadge.className = 'k-badge';
+            el.proposerNote.textContent = 'Loading ' + state.qwenPath + ' on a worker thread.';
         } else {
             el.llmBadge.textContent = 'Proposer: Guided Fallback';
             el.llmBadge.className = 'k-badge warn';
-            el.proposerNote.textContent =
-                'Qwen3-0.6B weights unavailable under sandboxed permissions; falling back cleanly to Guided CEGIS repair.';
+            el.proposerNote.textContent = state.qwenError
+                ? 'Qwen3-0.6B failed to load (' + state.qwenError + '); using the guided drafts.'
+                : 'No Qwen3-0.6B GGUF found (brolm/weights/Qwen3-0.6B-GGUF, or set BRO_WEIGHTS); using the guided drafts.';
         }
     } else {
         el.llmBadge.textContent = 'Proposer: Guided CEGIS';
@@ -206,6 +215,15 @@ function runSynthesis() {
           ];
 
     const roundLog = [];
+    const useQwen = state.proposerMode === 'qwen' && !!state.qwen;
+    const task = {
+        params: state.params,
+        domain: state.domain,
+        summary: isPresetUnedited ? activeChal.summary : '',
+        reference: state.reference,
+    };
+    let qwenRounds = 0;
+    let guidedIdx = 0;
     const t0 = performance.now();
     const wall0 = Date.now();
 
@@ -215,17 +233,34 @@ function runSynthesis() {
         domain: state.domain,
         bitWidth: 32,
         reference: state.reference,
-        maxIterations: Math.max(6, draftQueue.length + 2),
+        maxIterations: Math.max(6, draftQueue.length + 2) + (useQwen ? QWEN_ROUNDS : 0),
         synthesizer: (counterexamples, iter) => {
-            const idx = Math.min(iter, draftQueue.length - 1);
-            const item = draftQueue[idx];
+            let item = null;
+            if (useQwen && qwenRounds < QWEN_ROUNDS) {
+                qwenRounds++;
+                const tried = roundLog.map((r) => r.expr);
+                const expr = state.qwen.propose(task, counterexamples, tried);
+                if (expr && !tried.includes(expr)) {
+                    item = {
+                        expr,
+                        rationale: 'Qwen3-0.6B, from ' + counterexamples.length + ' counterexample(s)',
+                        proposer: 'Qwen3-0.6B',
+                    };
+                }
+            }
+            if (!item) {
+                // Skip a draft a Qwen round already tried (the verifier would refute it again).
+                while (guidedIdx < draftQueue.length - 1 && roundLog.some((r) => r.expr === draftQueue[guidedIdx].expr)) guidedIdx++;
+                const d = draftQueue[Math.min(guidedIdx++, draftQueue.length - 1)];
+                item = { expr: d.expr, rationale: d.rationale, proposer: 'Guided CEGIS' };
+            }
             const arrow = formatArrow(state.params, item.expr);
             roundLog.push({
                 iter: iter + 1,
                 expr: item.expr,
                 arrow,
                 rationale: item.rationale,
-                proposer: state.proposerMode === 'qwen' && state.qwenWeightsDir ? 'Qwen3/CEGIS' : 'Guided CEGIS',
+                proposer: item.proposer,
                 prevCexCount: counterexamples.length,
             });
             return arrow;
@@ -243,7 +278,7 @@ function runSynthesis() {
     renderProofState();
 
     readouts.set({
-        mode: state.proposerMode === 'qwen' ? 'qwen/cegis' : 'guided',
+        mode: useQwen ? 'qwen/cegis' : 'guided',
         rounds: String(result.iterations),
         queries: String(result.smtQueries),
         elapsed: elapsedMs.toFixed(1) + ' ms',
@@ -587,6 +622,25 @@ el.modeGuided.addEventListener('click', () => {
 });
 el.modeQwen.addEventListener('click', () => {
     state.proposerMode = 'qwen';
+    if (state.qwenPath && !state.qwen && !state.qwenLoading) {
+        state.qwenLoading = true;
+        state.qwenError = '';
+        try {
+            loadQwenProposer(state.qwenPath, (proposer) => {
+                state.qwen = proposer;
+                state.qwenLoading = false;
+                updateProposerUI();
+                setStatus('ok', 'Qwen3-0.6B loaded: Synthesize & Prove now asks it for candidates');
+            }, (msg) => {
+                state.qwenLoading = false;
+                state.qwenError = String(msg);
+                updateProposerUI();
+            });
+        } catch (e) {
+            state.qwenLoading = false;
+            state.qwenError = e.message;
+        }
+    }
     updateProposerUI();
 });
 
@@ -646,6 +700,11 @@ window.__CEGIS = {
         challengeId: state.challengeId,
         customMode: state.customMode,
         proposerMode: state.proposerMode,
+        qwenPath: state.qwenPath,
+        qwenReady: !!state.qwen,
+        qwenLoading: state.qwenLoading,
+        qwenError: state.qwenError,
+        roundLog: state.roundLog.slice(),
         lastResult: state.lastResult,
         probe: Object.assign({}, state.probe),
         validatorConfig: validatorCtrl ? Object.assign({}, validatorCtrl.state.config) : null,

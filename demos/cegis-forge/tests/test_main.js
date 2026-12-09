@@ -3,7 +3,7 @@
 // live feasible brackets, Before -> After SMT repair deltas, solveWithProver,
 // constrained decoding Grammar, and zero-truncation bro.eye.audit() on both tabs.
 
-import { check, eq, frames, clickOn, setValue, text, q, test, done, shot } from '/lib/kit/test.js';
+import { check, eq, frames, clickOn, setValue, text, q, test, done, shot, waitFor } from '/lib/kit/test.js';
 
 frames(10);
 
@@ -120,6 +120,35 @@ test('Tab 2: baseline emerald feasible brackets, fault injection, SMT Repair del
 });
 
 shot('validator');
+
+test('Qwen3-0.6B proposes candidates the verifier proves (or the app says the GGUF is missing)', () => {
+    clickOn('[data-tab=synth]');
+    frames(2);
+    clickOn('#mode-qwen');
+    frames(2);
+    const st0 = window.__CEGIS.getState();
+    if (!st0.qwenPath) {
+        check(/Guided Fallback/.test(text('#llm-badge')), 'badge says the guided drafts are used');
+        clickOn('#mode-guided');
+        return;
+    }
+    waitFor(() => { const s = window.__CEGIS.getState(); return s.qwenReady || s.qwenError; }, 'Qwen3 loaded', 120000);
+    eq(window.__CEGIS.getState().qwenError, '', 'Qwen3 loaded without error');
+    let qwenProved = 0;
+    for (const id of ['max', 'abs', 'clamp255', 'lowestBit']) {
+        clickOn('#chal-' + id);
+        frames(2);
+        const st = window.__CEGIS.getState();
+        check(st.lastResult && st.lastResult.verified === true, id + ' verified with Qwen proposing');
+        check(st.roundLog[0].proposer === 'Qwen3-0.6B', id + ' round 1 came from Qwen: ' + st.roundLog[0].expr);
+        const last = st.roundLog[st.roundLog.length - 1];
+        if (last.proposer === 'Qwen3-0.6B') qwenProved++;
+        console.log('[cegis-forge] ' + id + ': ' + st.roundLog.map((r) => r.proposer + ' ' + r.expr).join(' | '));
+    }
+    check(qwenProved >= 1, 'Qwen wrote the proven expression for at least one challenge (' + qwenProved + '/4)');
+    clickOn('#mode-guided');
+    frames(2);
+});
 
 test('eye audit: zero blocking defects AND zero text-truncated warnings on both tabs', () => {
     flush();
