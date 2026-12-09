@@ -4,6 +4,7 @@
 // turns a bar chart sideways when its names would leave the plot a sliver.
 
 import { tickText } from './format.js';
+import { barsOf } from './versus.js';
 
 export const ROW_PX = 15;      // the least a row needs for an 11 px name
 const AXIS_PX = 22;
@@ -48,17 +49,20 @@ export function sidewaysBars(c, { scaler, fitText, yTicks, colors }) {
         const w = ctx.measureText(labels[i]).width;
         marks.push({ id: 'label:' + labels[i], kind: 'label', x: P.l - 6 - w, y: mid - 6.5, w, h: 13 });
 
-        const x = Math.min(P.r, Math.max(P.l, X(b.v)));
-        const len = Math.round(Math.abs(x - x0));
-        plotted.push(len);
-        // As upright: a zero is an empty row, and a sliver is drawn 1 px wide
-        // but declared at the length the data gives it.
-        if (b.v === 0 && spec.scale !== 'log') { m.zeroBars.push(key); return; }
         const lit = !(spec.highlight || []).length || spec.highlight.includes(key);
-        ctx.fillStyle = b.other ? colors.other : lit ? colors.mark : colors.quiet;
-        const from = x >= x0 ? x0 : x0 - len;
-        ctx.fillRect(from, top, Math.max(1, len), bh);
-        marks.push({ id: key, x: from, y: top, w: len, h: bh, color: ctx.fillStyle });
+        const parts = barsOf(b, prepared.versus, spec, lit, colors), ph = Math.max(1, Math.floor(bh / parts.length));
+        parts.forEach((part, k) => {
+            const x = Math.min(P.r, Math.max(P.l, X(part.v)));
+            const len = Math.round(Math.abs(x - x0));
+            plotted.push(len);
+            // As upright: a zero is an empty row, and a sliver is drawn 1 px wide
+            // but declared at the length the data gives it.
+            if (part.v === 0 && spec.scale !== 'log') { m.zeroBars.push(part.id); return; }
+            ctx.fillStyle = part.color;
+            const from = x >= x0 ? x0 : x0 - len;
+            ctx.fillRect(from, top + k * ph, Math.max(1, len), ph);
+            marks.push({ id: part.id, x: from, y: top + k * ph, w: len, h: ph, color: ctx.fillStyle });
+        });
     });
     m.labelsShortened = labels.filter((l) => l.endsWith('…')).length;
     m.sideways = true;

@@ -4,7 +4,7 @@
 
 import { check, eq, frames, clickOn, test, done, shot, waitFor } from '/lib/kit/test.js';
 import { groundAnswer, askGrounded, tidy } from '/app/evidence.js';
-import { drawnText, askData } from '/app/ask.js';
+import { drawnText, askData, specFrom } from '/app/ask.js';
 
 frames(4);
 const L = window.__LENS;
@@ -466,6 +466,52 @@ test('"every" and "all of their" are held to the counts', () => {
     eq(JSON.stringify(short[0].mispaired), '[]', 'a two-character name with a digit is a name');
 });
 
+test('a comparison must go the way its numbers do', () => {
+    const times = [{ manifest: { view: 'bar', series: [['bro', 5255], ['chromium', 723], ['katex', 879], ['lit', 357]] } }];
+    const back = (t) => groundAnswer(t, times, drawnText).flatMap((s) => s.backwards.map((w) => w.text)).join();
+    eq(back('The slowest bro run, 5255 ms, still finished faster than chromium\'s 723 ms peak.'), 'faster than', '5255 ms is slower');
+    eq(back('bro\'s 5255 ms still beat chromium\'s 723 ms.'), 'beat', 'nor does it beat it');
+    eq(back('katex at 879 ms is slower than lit\'s 357 ms.'), '', 'right');
+    eq(back('katex at 879 is lower than lit at 357.'), 'lower than', 'lower is lower, whatever the unit');
+    eq(back('CONSOLE-ERROR leads at 879, more than double lit\'s 357.'), '', 'a multiple is checked as one');
+    eq(back('katex scored 879, faster than lit at 357.'), '', 'a score is not a time');
+    const ties = [{ manifest: { view: 'bar', series: Array.from({ length: 14 }, (_, i) => ['lib' + String.fromCharCode(97 + i), 12]).concat([['chartjs', 16]]) } }];
+    eq(groundAnswer('chartjs has 16 while 14 libraries tie at 12.', ties, drawnText)[0].missing.join(), '', '14 names were drawn at 12');
+    eq(groundAnswer('chartjs has 16 while 13 libraries tie at 12.', ties, drawnText)[0].missing.join(), '13', 'not 13');
+});
+
+test('an empty answer, or a wrong one on the last view, is asked for in words', () => {
+    L.sample('cities');
+    const spec = { view: 'bar', x: 'region', y: 'population', versus: '', agg: 'sum', scale: 'linear', where: [], highlight: [], columns: [], sort: { field: '', dir: 'desc' }, limit: 0, smooth: 0, split: '', group: '', title: 'population by region' };
+    const run = (answers, maxRounds, history) => {
+        const asked = [], box = {};
+        const fake = { ask: (req) => {
+            asked.push(req);
+            const a = answers[asked.length - 1];
+            return Promise.resolve({ json: req.schema.properties.spec ? { thought: 't', spec, done: true, answer: a } : { answer: a }, ms: 1, tokens: 1, promptTokens: 1 });
+        } };
+        askData(fake, L.agentLens, 'Which region is largest?', { maxRounds, history }).then((r) => { box.r = r; }, (e) => { box.e = e; });
+        waitFor(() => box.r || box.e, 'scripted answer', 20000, 10);
+        if (box.e) throw box.e;
+        return { r: box.r, asked };
+    };
+    const good = 'East Asia is the largest region.';
+    const empty = run(['', good], 5);
+    eq(empty.r.answer, good, 'asked again for the words');
+    eq(empty.r.rounds.length, 1, 'without another view');
+    const last = run(['East Asia has 987,654,321 people.', good], 1);
+    eq(last.r.answer, good, 'put right on the last view too');
+    check(/987,654,321 is not among the numbers shown/.test(last.asked[1].user), 'told what was wrong');
+    // The question before was about Japan; this one isn't, and the filter stayed.
+    spec.where = [{ field: 'country', op: '=', value: 'Japan' }];
+    const turn = { question: 'How big are Japan\'s cities?', answer: 'Big.', spec: { view: 'bar', x: 'region', where: spec.where }, rounds: [] };
+    const left = run([good, 'In Japan alone, East Asia is the only region.'], 1, [turn]);
+    eq(left.r.rounds[0].challenged.join(), 'country = Japan', 'a filter left over and not said');
+    eq(left.r.answer, 'In Japan alone, East Asia is the only region.', 'is said');
+    eq(run(['Within Japan, East Asia is the only region.'], 1, [turn]).asked.length, 1, 'said at once, nothing to ask');
+    eq(run([good], 1, []).asked.length, 1, 'a filter of this question\'s own is its own');
+});
+
 test('the view is drawn to the room the page leaves it', () => {
     L.sample('cities');
     L.apply({ view: 'bar', x: 'region', y: 'population', agg: 'sum' });
@@ -484,6 +530,30 @@ test('the view is drawn to the room the page leaves it', () => {
     a.textContent = '';
     frames(3);
     check(inside(), 'and given back');
+});
+
+test('two measures side by side, with the ratio between them', () => {
+    const rows = [['threejs', 4858, 280], ['threejs', 4862, 276], ['d3', 1850, 238], ['katex', 1245, 264], ['howlerjs', 651, 364], ['dayjs', 520, 530]];
+    L.load('lib,a.ms,b.ms\n' + rows.map((r) => r.join(',')).join('\n'), { format: 'csv', name: 'timings' });
+    L.apply({ view: 'bar', x: 'lib', y: 'a.ms', versus: 'b.ms', agg: 'avg', title: 'Is a slower than b.ms, and where most?' });
+    L.heal();
+    const m = L.report().manifest, v = m.versus;
+    eq(JSON.stringify(v.rows[0]), '["threejs",4860,278,17.5]', 'averages of each, and their ratio');
+    eq(JSON.stringify([v.higher, v.lower, v.of]), '[4,1,5]', 'higher in all but dayjs');
+    eq(JSON.stringify([v.most[0], v.least[0]]), '[["threejs",17.5],["dayjs",0.981]]', 'the widest ratio and the narrowest');
+    eq(m.drawn.filter((k) => k.kind !== 'label').length, 10, 'two bars each');
+    check(!kinds().length, 'nothing wrong: ' + kinds().join());
+    const text = document.querySelector('#view .lens-notice').textContent;
+    check(/average a\.ms/.test(text) && /average b\.ms/.test(text) && /widest ratio: threejs, 17\.5x/.test(text), 'the page says which is which: ' + text);
+    shot('versus');
+    const ev = groundAnswer('a is slower on 4 of 5, most on threejs: 4,860 ms against 278, or 17.5x, then 1,850 ms on d3 (238 ms).', [{ manifest: m }], drawnText);
+    eq(JSON.stringify([ev[0].missing, ev[0].mispaired]), '[[],[]]', 'an answer read off it');
+    L.apply({ view: 'bar', x: 'lib', y: 'a.ms', versus: 'b.ms', agg: 'avg', horizontal: true, topN: 3, other: true });
+    const s = L.report().manifest;
+    eq(s.versus.rows[3][0], 'other (2)', 'sideways too, the rest as one pair');
+    check(!kinds().length, 'nothing wrong: ' + kinds().join());
+    shot('versus-sideways');
+    eq(specFrom({ view: 'line', x: 'lib', y: 'a.ms', versus: 'b.ms', agg: 'avg' }).versus, undefined, 'bars only');
 });
 
 test('max and min per group; a summed price is a finding', () => {

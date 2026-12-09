@@ -15,7 +15,8 @@
 //   groundAnswer(answer, rounds, drawnText) ->
 //     [{ text, round: index | null, found: [token], worked: [token],
 //        missing: [token], mispaired: [{ text, said, drawnFor }],
-//        overclaimed: [{ text, kept, all }] }]   names said to be "all" that aren't
+//        overclaimed: [{ text, kept, all }],   names said to be "all" that aren't
+//        backwards: [{ text, a, b }] }]        "faster than" the wrong way round
 
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
 
@@ -87,6 +88,7 @@ export function claimsOf(s) {
         if (dateSpans.some(([x, y]) => at >= x && at < y)) continue;
         const rangeEnd = /\d-$/.test(s.slice(0, at)) && /^\s*(x\b|×|times\b)/.test(m[2] || '');   // the 3x of "2-3x"
         if (at > 0 && /[\w.-]/.test(s[at - 1]) && !rangeEnd) continue;   // inside a word or a range's tail is fine, a name like "id[1]" is not
+        if (/^-\p{L}/u.test(s.slice(at + m[1].length))) continue;        // a name: "11-material-color-management"
         const raw = m[1].replace(/,/g, '');
         if (!/\d/.test(raw)) continue;
         // The start of a range is in the unit of its end ("2.5–5.5×", "4-6%").
@@ -191,6 +193,7 @@ export function pairsOf(m) {
     } else if (s && s.edges) {
         for (const [, n, x, y] of s.edges) { put(n, x); put(n, y); }
     }
+    for (const [n, , second] of (m.versus && m.versus.rows) || []) put(n, second);
     for (const [n, kept, all] of m.outOf || []) { put(n, kept); put(n, all); }
     for (const [n, x, y] of m.pointsMarked || []) { put(n, x); if (y != null) put(n, y); }
     for (const l of m.lines || []) {
@@ -223,9 +226,10 @@ function mispaired(text, claims, allPairs, ownPairs) {
         // A name in brackets right after it is the number's own ("2.4 km²
         // (Funafuti) to 16,411 km² (Beijing)"), whatever came before.
         const end = at + c.text.length;
-        // So is one it is said to be of ("the 0.005 of the other 11").
+        // So is one it is said to be of ("the 0.005 of the other 11",
+        // "1,850 ms on d3").
         const bracketed = names.find((x) => x.at > end && x.at - end <= 24 &&
-            (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:of|for) (?:the )?$/.test(lower.slice(end, x.at))));
+            (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:[a-z²%]{1,4} )?(?:of|for|on|in|at) (?:the )?$/.test(lower.slice(end, x.at))));
         const before = names.filter((x) => x.end <= at && at - x.end <= 40);
         const owner = bracketed || before[before.length - 1];
         if (!owner) continue;
@@ -260,6 +264,36 @@ function overclaimed(text, names, rounds) {
     return bad;
 }
 
+// "The slowest run, 5255 ms, still finished faster than Chromium's 723 ms": a
+// comparison whose own two numbers say the opposite. Faster and slower are
+// read only of times, where the smaller number is the faster.
+const COMPARES = /\b(?<!\bno |\bnot )(faster|quicker|slower|higher|larger|bigger|greater|more|longer|lower|smaller|less|fewer|shorter)\b[^.;,\d]{0,20}?\bthan\b(?!\s+(?:double|twice|triple|half|\d))|\b(beats?)\b/gi;
+const UP = /^(higher|larger|bigger|greater|more|longer)$/, DOWN = /^(lower|smaller|less|fewer|shorter)$/;
+function backwards(text, nums) {
+    const times = /\d\s*(?:ms|s|sec|seconds?|minutes?|hours?)\b|\b(?:time|duration|latency)/i.test(text);
+    const bad = [];
+    for (const m of text.matchAll(COMPARES)) {
+        const word = (m[1] || m[2]).toLowerCase(), end = m.index + m[0].length;
+        const a = nums.filter((x) => x.at < m.index && m.index - x.at <= 90).pop(), b = nums.find((x) => x.at >= end && x.at - end <= 60);
+        if (!a || !b || a.value === b.value || /;/.test(text.slice(a.at, b.at))) continue;
+        const up = UP.test(word) ? true : DOWN.test(word) ? false : times ? word === 'slower' : null;
+        if (up !== null && (a.value > b.value) !== up) bad.push({ text: m[0], a: a.text, b: b.text });
+    }
+    return bad;
+}
+
+/**
+ * What is wrong with a grounded answer, as one list: [{ text, kind, why }].
+ * `text` is the words at fault, `why` a clause to tell the companion.
+ */
+export function faultsOf(evidence) {
+    return evidence.flatMap((s) =>
+        s.missing.map((t) => ({ text: t, kind: 'answer-unread', why: `${t} is not among the numbers shown` }))
+            .concat(s.mispaired.map((w) => ({ text: w.text, kind: 'answer-mispaired', why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` })))
+            .concat(s.overclaimed.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `${w.text} is ${w.kept} of ${w.all}, so not all or every: say that of the others only, and count them again` })))
+            .concat(s.backwards.map((w) => ({ text: w.text, kind: 'answer-backwards', why: `"${w.text}" is the wrong way round for ${w.a} and ${w.b}` }))));
+}
+
 // Long enough not to be found inside ordinary words: three letters, or two
 // characters with a digit ("d3").
 const nameLike = (n) => /\p{L}/u.test(n) && (n.length >= 3 || (n.length === 2 && /\d/.test(n)));
@@ -270,8 +304,9 @@ function namesIn(text, allPairs) {
     return Array.from(allPairs.keys()).filter(nameLike)
         .flatMap((n) => {
             const out = [];
-            // The bar "other (11)" is "the other 11" or "the others" in a sentence.
-            const said = /^other \(\d+\)$/.test(n) ? 'others?' : n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            // The bar "other (11)" is "the other 11", "the others" or "the
+            // remaining libraries" in a sentence.
+            const said = /^other \(\d+\)$/.test(n) ? '(?:others?|remaining|rest)' : n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const re = new RegExp(`(^|[^a-z0-9])${said}(?=$|[^a-z0-9])`, 'g');
             let mm;
             while ((mm = re.exec(lower))) out.push({ n, at: mm.index + mm[1].length, end: mm.index + mm[1].length + n.length });
@@ -287,10 +322,7 @@ function namesIn(text, allPairs) {
  * Returns the reply with `json[field]`, `retried`, and `unread`: what still fails.
  */
 export async function askGrounded(companion, req, field, sources, drawnText) {
-    const faults = (r) => groundAnswer(r.json[field], sources, drawnText).flatMap((s) =>
-        s.missing.map((t) => ({ text: t, why: `${t} is not among the numbers shown` }))
-            .concat(s.mispaired.map((w) => ({ text: w.text, why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` })))
-            .concat(s.overclaimed.map((w) => ({ text: w.text, why: `${w.text} is ${w.kept} of ${w.all}, not all` }))));
+    const faults = (r) => faultsOf(groundAnswer(r.json[field], sources, drawnText));
     const r = await companion.ask(req);
     if (!r.json) return r;
     let bad = faults(r);
@@ -351,9 +383,13 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
             // the answer's. Nothing before: what the answer said earlier.
             return after.length ? multipleHolds(c, here.length ? here : cited, after) : workedOut(c, pool);
         };
-        const worked = unread.filter((c) => isTotal(c) || (c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
+        // "14 libraries tie at 12": how many names were drawn with a value the
+        // sentence gives.
+        const isTally = (c) => c.kind === 'num' && nums.some((x) => x !== c &&
+            Array.from(ownPairs.values()).filter((vs) => vs.includes(x.value)).length === c.value);
+        const worked = unread.filter((c) => isTotal(c) || isTally(c) ||(c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
         const missing = unread.map((c) => c.text).filter((t) => !worked.includes(t));
         const seen = claims.filter((c) => read(c));
-        return { text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs) };
+        return { text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs) };
     });
 }

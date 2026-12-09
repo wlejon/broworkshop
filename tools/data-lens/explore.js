@@ -79,7 +79,7 @@ export async function explore(companion, lens, gallery, opts) {
         card.kept = c.json.keep;
         card.retried = !!c.retried;
         card.unread = c.unread;
-        card.el.lastChild.textContent = card.caption + (c.unread.length ? ` (not read off this view: ${c.unread.join(', ')})` : '');
+        card.el.lastChild.textContent = card.caption + (c.unread.length ? ` (not borne out by this view:${c.unread.join(', ')})` : '');
         card.el.classList.toggle('dull', !card.kept);
         if (o.onCaption) o.onCaption(card);
     }

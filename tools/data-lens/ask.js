@@ -11,9 +11,10 @@
 import { OPS } from './filter.js';
 import { gapText } from './views/table.js';
 import { missingSpan } from './views/format.js';
-import { groundAnswer, tidy } from './evidence.js';
+import { groundAnswer, faultsOf, tidy } from './evidence.js';
 import { notesText } from './notes.js';
 import { tableAgg } from './views/agg.js';
+import { versusText } from './views/versus.js';
 
 export function profileText(prof) {
     return prof.fields.map((f) => {
@@ -51,6 +52,7 @@ export function specSchema(prof) {
                     view: { enum: ['table', 'bar', 'line', 'scatter'] },
                     x: { enum: names },
                     y: { enum: names.concat(['']) },
+                    versus: { enum: prof.fields.filter((f) => f.kind === 'number').map((f) => f.name).concat(['']) },
                     agg: { enum: ['sum', 'avg', 'max', 'min', 'count'] },
                     scale: { enum: ['linear', 'log'] },
                     where: {
@@ -70,13 +72,13 @@ export function specSchema(prof) {
                     sort: { type: 'object', properties: { field: { enum: names.concat(['', 'rows']) }, dir: { enum: ['desc', 'asc'] } }, required: ['field', 'dir'] },
                     title: { type: 'string', maxLength: 90 },
                 },
-                required: ['view', 'x', 'y', 'agg', 'scale', 'where', 'highlight', 'columns', 'sort', 'limit', 'smooth', 'split', 'group', 'title'],
+                required: ['view', 'x', 'y', 'versus', 'agg', 'scale', 'where', 'highlight', 'columns', 'sort', 'limit', 'smooth', 'split', 'group', 'title'],
     };
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
-Bars compare a category against a measure. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), versus (bars only: a second measure in the same unit, drawn beside y for each x with the ratio between them, e.g. one engine's time against another's; "" for none), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
+Bars compare a category against a measure, or two measures against each other (versus) across a category. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
 A person asks a question. You reply with one JSON object: a short thought, the view spec that answers it, done, and an answer.
@@ -122,7 +124,7 @@ function seriesText(m) {
                 `\n  sampled: ${kv(samples)}`;
         }).join('\n');
     }
-    if (Array.isArray(s)) return `drawn (label, ${m.measure || 'value'}): ` + s.map(([k, v]) => `${k}: ${v}`).join('; ') +
+    if (Array.isArray(s)) return (m.versus ? versusText(m) : `drawn (label, ${m.measure || 'value'}): ` + s.map(([k, v]) => `${k}: ${v}`).join('; ')) +
         (m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` : '') +
         (m.zeroBars && m.zeroBars.length ? `\n  ${m.zeroBars.length} of them are 0, drawn as empty slots: ${m.zeroBars.slice(0, 8).join(', ')}${m.zeroBars.length > 8 ? '…' : ''}` : '');
     if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}` +
@@ -172,6 +174,7 @@ export function specFrom(raw) {
     delete s.limit;
     if (s.view !== 'line' || !(s.smooth > 1)) delete s.smooth;
     if (s.view !== 'line' || !s.split) delete s.split;
+    if (s.view !== 'bar' || !s.y || s.agg === 'count' || s.versus === s.y || !s.versus) delete s.versus;
     if (s.y === '') { s.agg = 'count'; delete s.y; }
     if (!s.where || !s.where.length) delete s.where;
     if (!s.highlight || !s.highlight.length) delete s.highlight;
@@ -187,6 +190,21 @@ function drawsSame(a, b) {
     const look = new Set(['title', 'scale', 'labelAngle', 'horizontal', 'opacity', 'pointSize', 'wrap', 'decimals']);
     const data = (s) => JSON.stringify(Object.keys(s).filter((k) => !look.has(k)).sort().map((k) => [k, s[k]]));
     return data(a) === data(b);
+}
+
+// A filter the question before left in place, which neither this question nor
+// the answer mentions: "85 of 320 cases fail" when 94 do, and 85 are libraries.
+function carriedFilters(spec, last, question, answer) {
+    const before = new Set(((last && last.where) || []).map((w) => JSON.stringify([w.field, w.op, String(w.value)])));
+    const said = `${question} ${answer}`.toLowerCase();
+    return ((spec && spec.where) || []).filter((w) => before.has(JSON.stringify([w.field, w.op, String(w.value)])))
+        .filter((w) => {
+            // "libraries" is said by "library", "diverge" by "divergence".
+            const v = String(w.value).toLowerCase();
+            return !said.includes(v.length > 5 ? v.slice(0, Math.max(5, v.length - 3)) : v) && !said.includes(String(w.field).toLowerCase());
+        })
+        .map((w) => ({ text: `${w.field} ${w.op} ${w.value}`, kind: 'answer-unsaid-filter',
+            why: `the numbers are only of the rows where ${w.field} ${w.op} ${JSON.stringify(w.value)}, a filter left from the question before that neither this question nor your answer mentions. Draw the view without it, or say whom the numbers are of` }));
 }
 
 /**
@@ -206,9 +224,10 @@ export async function askData(companion, lens, question, opts) {
     // The field list and notes are read as well: Data Lens counted them.
     const facts = profileText(prof) + notesText(prof);
     const earlier = [{ text: facts }].concat((o.history || []).slice(-3).flatMap((t) => t.rounds || []));
+    const lastTurn = (o.history || []).slice(-1)[0];
     const past = (o.history || []).slice(-3).map((t) => `Earlier question: ${t.question}\nYour view: ${JSON.stringify(t.spec)}\nYour answer: ${t.answer}`).join('\n\n');
     const head = `Dataset "${lens.name()}", ${prof.rows} rows. Fields:\n${facts}${pinText}\n\n` +
-        (past ? past + '\n\nThe current view is your last one. A follow-up question changes it rather than starting over.\n\n' : '') +
+        (past ? past + '\n\nThe current view is your last one. A follow-up ("now only Africa") changes it rather than starting over; a question that stands on its own starts from all the rows, without the filters and highlights of the one before.\n\n' : '') +
         `Question: ${question}`;
     // Earlier views shrink to their facts; only the latest shows every number.
     // Keeps the prompt short however many rounds it takes.
@@ -258,24 +277,33 @@ export async function askData(companion, lens, question, opts) {
             const evidence = groundAnswer(reply.answer, rounds, drawnText, earlier);
             // Numbers in the answer no view drew go back to the model once:
             // draw a view that shows them, drop them, or call them estimates.
-            const unread = [...new Set(evidence.flatMap((s) => s.missing))];
-            const wrong = evidence.flatMap((s) => s.mispaired || []);
-            const notAll = evidence.flatMap((s) => s.overclaimed);
-            if ((unread.length || wrong.length || notAll.length) && !challenged && i < maxRounds - 1) {
-                challenged = true;
-                round.challenged = unread.concat(wrong.concat(notAll).map((w) => w.text));
-                const extra = [];
-                if (unread.length) extra.push({ kind: 'answer-unread', severity: 'error', check: 'faithful',
-                    message: `your answer gives ${unread.join(', ')}, which no view drew. Show ${unread.length > 1 ? 'them' : 'it'} in a view, leave ${unread.length > 1 ? 'them' : 'it'} out, or say plainly ${unread.length > 1 ? 'they are estimates' : 'it is an estimate'}` });
-                if (wrong.length) extra.push({ kind: 'answer-mispaired', severity: 'error', check: 'faithful',
-                    message: 'your answer joins numbers to the wrong names: ' + wrong.map((w) => `${w.text} is drawn for ${w.drawnFor}, not ${w.said}`).join('; ') });
-                if (notAll.length) extra.push({ kind: 'answer-overclaims', severity: 'error', check: 'faithful',
-                    message: `your answer says all or every of ${notAll.map((w) => `${w.text}, which is ${w.kept} of ${w.all}`).join('; ')}. Say it of the others only` });
+            const faults = faultsOf(evidence).concat(reply.answer ? carriedFilters(shown.spec || spec, lastTurn && lastTurn.spec, question, reply.answer) : []);
+            let answer = reply.answer, grounds = evidence;
+            if (faults.length && !challenged) {
+                round.challenged = [...new Set(faults.map((f) => f.text))];
+                const extra = [...new Set(faults.map((f) => f.kind))].map((kind) => ({ kind, severity: 'error', check: 'faithful',
+                    message: 'in your answer, ' + faults.filter((f) => f.kind === kind).map((f) => f.why).join('; ') +
+                        (kind === 'answer-unread' ? '. Show it in a view, leave it out, or say plainly it is an estimate' : '') }));
                 round.findings = round.findings.concat(extra);
-                continue;
+                challenged = true;
+                if (i < maxRounds - 1) continue;
             }
-            const pointed = pointAtAnswer(lens, shown, reply.answer);
-            return { answer: reply.answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs, evidence };
+            // No view left to answer with, or a reply that said it was done
+            // and gave no answer: the words alone, from what was drawn.
+            if (!answer || (faults.length && round.challenged)) {
+                const r2 = await companion.ask({
+                    system: SYSTEM, schema: FINAL, maxNew: 400, effort: o.effort,
+                    user: transcriptOf() + (answer ? `\n\nYour answer was: ${JSON.stringify(answer)}. Write it again with those findings put right, in one or two sentences (at most 60 words).`
+                        : '\n\nThe view is right. Answer the question now from the numbers drawn, in one or two sentences (at most 60 words).'),
+                });
+                if (r2.json && r2.json.answer) {
+                    answer = tidy(r2.json.answer, FINAL.properties.answer.maxLength);
+                    grounds = groundAnswer(answer, rounds, drawnText, earlier);
+                    round.reworded = true;
+                }
+            }
+            const pointed = pointAtAnswer(lens, shown, answer);
+            return { answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs, evidence: grounds };
         }
     }
     // Out of views: answer from what was seen, and say what is still unsure.
@@ -326,6 +354,7 @@ const FINAL = { type: 'object', properties: { answer: { type: 'string', minLengt
 export function briefText(m) {
     if (!m) return '(nothing drawn)';
     if (m.view === 'table') return `a table of ${m.rowsShown} of ${m.rowsTotal} rows; first rows: ` + JSON.stringify((m.series || []).slice(0, 4));
+    if (m.versus) return versusText(m);
     if (Array.isArray(m.series) && m.view === 'bar') return `${m.measure}: ` + m.series.slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
     return drawnText(m).split('\n').filter((l) => !/^\s*sampled:/.test(l)).join('\n');
 }

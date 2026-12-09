@@ -39,7 +39,7 @@ export function watchFile(path, o) {
                     [{ manifest: diff.before }, { manifest: diff.after }, { text: user }], drawnText);
                 if (r.json) {
                     Object.assign(event, r.json, { ms: r.ms, retried: !!r.retried, unread: r.unread });
-                    if (r.unread.length) event.change += ` (not read off the view: ${r.unread.join(', ')})`;
+                    if (r.unread.length) event.change += ` (not borne out by the view:${r.unread.join(', ')})`;
                 }
             }
             if (o.onChange) o.onChange(event);

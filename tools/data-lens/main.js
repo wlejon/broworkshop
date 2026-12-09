@@ -146,7 +146,7 @@ function render() {
 
 function fieldOptions(sel, kinds, value, allowNone) {
     clear(sel);
-    if (allowNone) sel.appendChild(h('option', { value: '' }, '(count)'));
+    if (allowNone) sel.appendChild(h('option', { value: '' }, `(${allowNone === true ? 'count' : allowNone})`));
     for (const f of state.data.prof.fields) {
         if (kinds && !kinds.includes(f.kind)) continue;
         sel.appendChild(h('option', { value: f.name }, `${f.name} · ${f.kind}`));
@@ -163,6 +163,8 @@ function syncControls() {
         const xKinds = s.view === 'scatter' ? ['number', 'id'] : s.view === 'line' ? ['time', 'number', 'id'] : ['category', 'bool', 'text'];
         fieldOptions($('#x-field'), xKinds, s.x);
         fieldOptions($('#y-field'), ['number', 'id'], s.agg === 'count' ? '' : s.y, s.view !== 'scatter');
+        $('#versus-label').hidden = s.view !== 'bar' || !s.y || s.agg === 'count';
+        fieldOptions($('#versus-field'), ['number'], s.versus, 'nothing');
         $('#agg').value = s.agg || 'sum';
         $('#agg').hidden = s.view === 'scatter';
         $('#scale').value = s.scale || 'linear';
@@ -285,6 +287,7 @@ function heal() {
 // ---- controls --------------------------------------------------------------
 $('#x-field').addEventListener('change', (e) => userSet({ x: e.target.value }));
 $('#y-field').addEventListener('change', (e) => userSet(e.target.value ? { y: e.target.value, agg: state.spec.agg === 'count' ? 'sum' : state.spec.agg } : { agg: 'count' }));
+$('#versus-field').addEventListener('change', (e) => userSet({ versus: e.target.value || undefined }));
 $('#agg').addEventListener('change', (e) => userSet({ agg: e.target.value }));
 $('#scale').addEventListener('change', (e) => userSet({ scale: e.target.value }));
 $('#top-n').addEventListener('change', (e) => userSet({ topN: Number(e.target.value) || 0 }));

@@ -66,7 +66,7 @@ function mergeByField(list) {
 export function honestTitle(spec) {
     if (spec.view === 'table') return spec.group ? `${AGGS[tableAgg(spec)].word} per ${spec.group}` : 'rows';
     if (spec.view === 'scatter') return `${spec.y} against ${spec.x}`;
-    return `${measureName(spec)} by ${spec.x}${spec.split ? `, one line per ${spec.split}` : ''}`;
+    return `${measureName(spec)}${spec.versus ? ` against ${spec.versus}` : ''} by ${spec.x}${spec.split ? `, one line per ${spec.split}` : ''}`;
 }
 
 // A title that claims a measure the view doesn't compute: a count drawn as a
@@ -83,7 +83,7 @@ function titleMismatch(spec, prof) {
         : /\b(max|maximum)\b/.test(t) ? 'max' : /\b(min|minimum)\b/.test(t) ? 'min' : null;
     const word = { count: 'a count of rows', avg: 'an average', sum: 'a total', max: 'a maximum', min: 'a minimum' };
     if (says && says !== agg) return { says: word[says], is: `draws ${word[agg]}${agg !== 'count' ? ' of ' + spec.y : ''}`, honest: honestTitle(spec) };
-    const used = new Set([spec.x, spec.y, spec.split, ...(spec.where || []).map((c) => c.field)].filter(Boolean));
+    const used = new Set([spec.x, spec.y, spec.versus, spec.split, ...(spec.where || []).map((c) => c.field)].filter(Boolean));
     for (const f of prof.fields) {
         if (used.has(f.name) || f.name.length < 4 || f.derivedFrom) continue;
         const word = (s) => new RegExp(`(^|[^a-z0-9_])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_])`).test(t);
@@ -167,7 +167,7 @@ function faithfulFindings(m, data, spec) {
         }
         // The "other" bar may be a sliver: it stands for the values left out,
         // and a scale chosen to show it would flatten the ones being compared.
-        const unseen = seen.results.filter((r) => r.kind !== 'label' && !r.visible && !(m.otherBucket && /^other \(\d+\)$/.test(r.id))).map((r) => r.id);
+        const unseen = seen.results.filter((r) => r.kind !== 'label' && !r.visible && !(m.otherBucket && /^other \(\d+\)/.test(r.id))).map((r) => r.id);
         if (unseen.length) {
             const names = unseen.slice(0, 4).join(', ') + (unseen.length > 4 ? ` and ${unseen.length - 4} more` : '');
             add('marks-invisible', 'error',

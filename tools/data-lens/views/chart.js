@@ -1,7 +1,8 @@
 // views/chart.js — bars (a category against a measure), lines (a measure
 // over time or an ordered number) and scatter (two measures), on a canvas.
 //
-// spec: { view, x, y, agg (see agg.js), scale: 'linear'|'log',
+// spec: { view, x, y, versus (a second measure, see versus.js),
+//         agg (see agg.js), scale: 'linear'|'log',
 //         yDomain: 'zero'|'data'|[lo, hi], topN, other, labelAngle: 0|45|90,
 //         horizontal (bars left to right, see sideways.js), opacity, pointSize }
 // The manifest says what was drawn and how: the data's range against the
@@ -13,6 +14,7 @@ import { fitCanvas } from '/lib/kit/gauges.js';
 import { fmtNum, tickText } from './format.js';
 import { sidewaysBars, rowsThatFit } from './sideways.js';
 import { AGGS, aggOf, measureName, rowsBefore } from './agg.js';
+import { versusOf, barsOf, versusFacts, versusLegend } from './versus.js';
 
 const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55';
 const FONT = '11px system-ui, "Segoe UI", sans-serif';
@@ -91,7 +93,14 @@ function rowsFor(data, spec) {
         const pts = lineOf(groupsOf(table.query()));
         return { points: pts, series: [{ name: '', points: pts }], total: pts.length };
     }
-    const groups = groupsOf(table.query());
+    const versus = versusOf(spec, prof);
+    let groups = groupsOf(table.query());
+    if (versus) {
+        const second = new Map(table.query().groupBy(spec.x).agg({ v: how.of(q, versus), n: q.count(q.col(versus)) }).toArray().map((g) => [g[spec.x], g]));
+        // A category without both has nothing to compare.
+        groups = groups.filter((g) => g.n > 0 && Number(second.get(g.key).n) > 0)
+            .map((g) => Object.assign(g, { v2: Number(second.get(g.key).v), n2: Number(second.get(g.key).n) }));
+    }
     groups.sort((a, b) => b.v - a.v);
     const total = groups.length;
     let bars = groups;
@@ -101,9 +110,10 @@ function rowsFor(data, spec) {
         if (spec.other) {
             const rest = groups.slice(spec.topN);
             other = { key: `other (${rest.length})`, v: how.rest(rest), other: true };
+            if (versus) other.v2 = how.rest(rest.map((g) => ({ v: g.v2, n: g.n2 })));
         }
     }
-    return { bars: other ? bars.concat([other]) : bars, total, other: !!other };
+    return { bars: other ? bars.concat([other]) : bars, total, other: !!other, versus };
 }
 
 function domainOf(values, spec) {
@@ -221,7 +231,7 @@ export const chartView = {
 
         const prepared = rowsFor(data, spec);
         const marks = [];
-        const ys = prepared.bars ? prepared.bars.map((b) => b.v) : prepared.points.map((p) => p.y);
+        const ys = prepared.bars ? prepared.bars.flatMap((b) => (prepared.versus ? [b.v, b.v2] : [b.v])) : prepared.points.map((p) => p.y);
         const m = { view: spec.view, marks: ys.length, notes: [] };
         if (!ys.length) {
             ctx.fillStyle = MUTED;
@@ -290,20 +300,23 @@ export const chartView = {
         if (prepared.bars) {
             const n = prepared.bars.length, slot = (P.r - P.l) / n, bw = Math.max(1, slot * 0.78);
             prepared.bars.forEach((b, i) => {
-                const x = P.l + i * slot + (slot - bw) / 2, y = Y(b.v), y0 = Y(spec.scale === 'log' ? yd.lo : Math.max(yd.lo, 0));
                 const lit = !spec.highlight || !spec.highlight.length || spec.highlight.includes(String(b.key));
-                ctx.fillStyle = b.other ? OTHER : lit ? MARK : QUIET;
-                plotted.push(Math.abs(y0 - y));
-                // A zero draws nothing: an empty slot reads as zero, and isn't
-                // a bar the eye should fail to find.
-                if (b.v === 0 && spec.scale !== 'log') { zeroBars.push(String(b.key)); return; }
-                // Edges on whole pixels, so a thin bar is solid rather than
-                // smeared over half-lit rows. Drawn at least 1 px; declared at
-                // the height the data gives it, so a sliver is a finding.
-                const base = Math.round(y0), hpx = Math.round(Math.abs(y0 - y));
-                const top = y <= y0 ? base - hpx : base;
-                ctx.fillRect(x, y <= y0 ? base - Math.max(1, hpx) : base, bw, Math.max(1, hpx));
-                marks.push({ id: String(b.key), x, y: top, w: bw, h: hpx, color: ctx.fillStyle });
+                const parts = barsOf(b, prepared.versus, spec, lit, { mark: MARK, quiet: QUIET, other: OTHER }), w = bw / parts.length;
+                parts.forEach((part, k) => {
+                    const x = P.l + i * slot + (slot - bw) / 2 + k * w, y = Y(part.v), y0 = Y(spec.scale === 'log' ? yd.lo : Math.max(yd.lo, 0));
+                    ctx.fillStyle = part.color;
+                    plotted.push(Math.abs(y0 - y));
+                    // A zero draws nothing: an empty slot reads as zero, and isn't
+                    // a bar the eye should fail to find.
+                    if (part.v === 0 && spec.scale !== 'log') { zeroBars.push(part.id); return; }
+                    // Edges on whole pixels, so a thin bar is solid rather than
+                    // smeared over half-lit rows. Drawn at least 1 px; declared at
+                    // the height the data gives it, so a sliver is a finding.
+                    const base = Math.round(y0), hpx = Math.round(Math.abs(y0 - y));
+                    const top = y <= y0 ? base - hpx : base;
+                    ctx.fillRect(x, y <= y0 ? base - Math.max(1, hpx) : base, w, Math.max(1, hpx));
+                    marks.push({ id: part.id, x, y: top, w, h: hpx, color: ctx.fillStyle });
+                });
             });
             m.slotPx = slot;
             m.zeroBars = zeroBars;
@@ -529,6 +542,10 @@ export const chartView = {
         if (m.categoriesShown != null && m.categoriesShown < m.categoriesTotal) {
             parts.push(`top ${m.categoriesShown} of ${m.categoriesTotal} ${spec.x}` + (m.otherBucket ? ', the rest as other' : ''));
         }
+        if (prepared.versus) m.versus = versusFacts(prepared.bars, prepared.versus, spec);
+        const pair = m.versus ? versusLegend(m, spec, MARK) : null;
+        if (pair) parts[0] = `each ${spec.x}, two bars`;
+        if (pair && pair.note) parts.push(pair.note);
         if (m.scale === 'log') parts.push('log scale');
         if (m.gaps && m.gaps.length) parts.push(`${m.gaps.length} gap${m.gaps.length > 1 ? 's' : ''} with no data`);
         if (spec.view === 'line' && spec.smooth > 1) parts.push(`each point the average of the last ${Math.floor(spec.smooth)} ${data.prof.byName[spec.x].kind === 'time' ? 'days' : 'points'}`);
@@ -539,6 +556,7 @@ export const chartView = {
             parts.push(`named: the highest ${spec.y} and the highest ${spec.x}`);
         } else if (shownHl.length) parts.push('highlighted: ' + shownHl.join(', '));
         legend.textContent = parts.join(' · ');
+        for (const [name, color] of pair ? pair.keys : []) legend.appendChild(h('span.lens-key', null, h('i', { style: `background:${color}` }), name));
         if (m.lines && m.lines.length > 1) {
             const anyLit = m.lines.some((l) => l.highlighted);
             for (const l of m.lines) {

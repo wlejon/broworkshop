@@ -48,6 +48,9 @@ A spec is the whole state of the picture, for example
   - A line breaks where its data stops, and doesn't draw across the gap.
 - **scatter** shows two measures against each other.
 
+On bars, `versus: field` draws a second measure beside the first for each category, aggregated the same way.
+The line under the chart names the category where the ratio between them is widest.
+
 `where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
 A filtered view says which rows it shows under its title.
 A filtered table grouped by a field shows each count beside the rows the group has in all, such as "12 of 16".
@@ -115,14 +118,20 @@ and numbers in a sentence are looked up in what each view drew, allowing for
 rounding ("about 668", "114.5 million"), and the view that holds most of them
 is the sentence's. Clicking the sentence brings that view back. A number or
 date no view drew is marked as not read off any view, unless it is in the field
-list, the notes or the views of the last three answers. A number written just
-after a name must also have been drawn for that name. Before an answer is
-accepted, numbers that fail either check go back to the model once. Its own
+list, the notes or the views of the last three answers. The model's own
 arithmetic passes when it follows from what the answer is about: a difference,
-sum, percentage or multiple ("4x") of two values it cites or that were drawn for
-names in the same sentence, or the total of the numbers the sentence lists.
-Explore captions and watch notes are held to the same checks. Claims made in
-words ("flips the pattern") are not checked.
+sum, percentage or multiple ("4x", "double") of two values it cites or that were
+drawn for names in the same sentence, or the total of the numbers the sentence lists.
+
+An answer also goes back when:
+- a number written just after a name was drawn for another name
+- it says "every" or "all of their" of a group whose count says otherwise, such as 12 of 16
+- "faster than" or "higher than" goes against the two numbers it compares
+- its view keeps a filter from the question before that nothing mentions
+
+What fails goes back to the model once; what still fails is marked. Explore
+captions and watch notes are held to the same checks, filters aside. Other claims
+made in words ("flips the pattern") are not checked.
 
 **notes** (`notes.js`) are counted from the rows on loading, without the model,
 and listed under "odd in the data". A click opens the view that shows one, and
