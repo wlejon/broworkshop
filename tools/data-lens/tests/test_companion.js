@@ -22,6 +22,7 @@ function ask(q, opts) {
         `  ${i + 1}. [${(x.ms / 1000).toFixed(1)}s ${x.promptTokens}+${x.tokens}tok] ${x.thought}`,
         `     spec ${JSON.stringify(x.spec)}`,
         `     findings ${x.findings.map((f) => f.kind).join(',') || '-'}`));
+    r.rounds.forEach((x, i) => { if (x.challenged) lines.push(`  round ${i + 1} answer challenged: ${x.challenged.join(', ')} :: ${x.answer}`); });
     for (const l of lines) console.log('LENS| ' + l);
     check(!r.outOfViews, 'answered within the views, not forced at the end');
     check(!(r.toolIssues || []).length, 'no flaws in Data Lens itself: ' + (r.toolIssues || []).map((f) => f.kind + ': ' + f.message).join('; '));

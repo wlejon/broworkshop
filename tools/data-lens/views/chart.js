@@ -1,19 +1,22 @@
 // views/chart.js — bars (a category against a measure), lines (a measure
 // over time or an ordered number) and scatter (two measures), on a canvas.
 //
-// spec: { view, x, y, agg: 'sum'|'avg'|'count', scale: 'linear'|'log',
+// spec: { view, x, y, agg (see agg.js), scale: 'linear'|'log',
 //         yDomain: 'zero'|'data'|[lo, hi], topN, other, labelAngle: 0|45|90,
-//         opacity, pointSize }
+//         horizontal (bars left to right, see sideways.js), opacity, pointSize }
 // The manifest says what was drawn and how: the data's range against the
 // axis's, how many marks crowd one place, which labels collide, how many
 // categories were left off. heal.js turns those into findings.
 
 import { clear, h } from '/lib/kit/index.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
-import { fmtNum } from './format.js';
+import { fmtNum, tickText } from './format.js';
+import { sidewaysBars, rowsThatFit } from './sideways.js';
+import { AGGS, aggOf, measureName } from './agg.js';
 
 const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55';
 const FONT = '11px system-ui, "Segoe UI", sans-serif';
+const LEGEND_PX = 28;   // one line of legend under the chart
 // Split lines: distinct in hue and lightness on the dark ground.
 const SERIES = ['#5c9dff', '#f2a93b', '#4fc28a', '#e0607e', '#b48cf2', '#d9d26a'];
 const SPLIT_MAX = SERIES.length;
@@ -56,10 +59,10 @@ function rowsFor(data, spec) {
             .select(sel).limit(spec.maxPoints || 50000).toArray();
         return { points: rows.map((r) => ({ x: Number(r.x), y: Number(r.y), label: nameF ? String(r.n) : undefined })), total: prof.rows - Math.max(xf.nulls, yf.nulls), nameField: nameF ? nameF.name : null };
     }
-    const agg = spec.agg === 'count' || !yf ? { v: q.count() }
-        : spec.agg === 'avg' ? { v: q.avg(spec.y) } : { v: q.sum(spec.y) };
-    const groupsOf = (qy) => qy.groupBy(spec.x).agg(agg).toArray()
-        .filter((g) => g[spec.x] != null).map((g) => ({ key: g[spec.x], v: Number(g.v) }));
+    const how = AGGS[aggOf(spec)];
+    // n: the values behind each group, which an average of the rest weighs by.
+    const groupsOf = (qy) => qy.groupBy(spec.x).agg({ v: how.of(q, spec.y), n: yf ? q.count(q.col(spec.y)) : q.count() }).toArray()
+        .filter((g) => g[spec.x] != null).map((g) => ({ key: g[spec.x], v: Number(g.v), n: Number(g.n) }));
     if (spec.view === 'line') {
         const num = (k) => (xf.kind === 'time' ? Date.parse(k) : Number(k));
         const lineOf = (groups) => {
@@ -97,8 +100,7 @@ function rowsFor(data, spec) {
         bars = groups.slice(0, spec.topN);
         if (spec.other) {
             const rest = groups.slice(spec.topN);
-            const v = spec.agg === 'avg' ? rest.reduce((s, g) => s + g.v, 0) / rest.length : rest.reduce((s, g) => s + g.v, 0);
-            other = { key: `other (${rest.length})`, v, other: true };
+            other = { key: `other (${rest.length})`, v: how.rest(rest), other: true };
         }
     }
     return { bars: other ? bars.concat([other]) : bars, total, other: !!other };
@@ -200,7 +202,7 @@ function shortNum(v) {
 
 export const chartView = {
     name: 'chart',
-    render(host, data, spec) {
+    render(host, data, spec, legendPx = LEGEND_PX) {
         clear(host);
         const canvas = h('canvas.lens-canvas');
         const legend = h('div.lens-notice');
@@ -209,7 +211,7 @@ export const chartView = {
         // The content box: clientWidth/Height include the host's padding.
         const cs = getComputedStyle(host);
         const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-        const W = Math.max(200, (host.clientWidth || 800) - padX), H = Math.max(160, (host.clientHeight || 480) - padY - 28);
+        const W = Math.max(200, (host.clientWidth || 800) - padX), H = Math.max(160, (host.clientHeight || 480) - padY - legendPx);
         fitCanvas(canvas, { width: W, height: H });
         const ctx = canvas.getContext('2d');
         const dpr = window.devicePixelRatio || 1;
@@ -228,7 +230,24 @@ export const chartView = {
         }
         const yd = domainOf(ys, spec);
         const yTicks = ticks(yd, spec.scale, 5);
-        const left = 14 + Math.max(...yTicks.map((t) => ctx.measureText(shortNum(t)).width));
+        m.axisLabels = yTicks.map(tickText);
+        const c = { ctx, W, H, prepared, spec, data, yd, ys, yTicks, m, marks, plotted: [] };
+        if (prepared.bars && spec.horizontal) {
+            sidewaysBars(c, { scaler, fitText, yTicks, colors: { ink: INK, muted: MUTED, grid: GRID, mark: MARK, other: OTHER, quiet: QUIET } });
+        } else chartView.upright(c);
+        // How many rows this chart would hold turned sideways, for heal.
+        if (prepared.bars) m.rowsFit = rowsThatFit(H);
+        chartView.describe(c, canvas, legend);
+        // The line under the chart wraps in a narrow card: drawn again with
+        // the room it takes, or its end ("log scale") would be cut off.
+        const took = Math.ceil(legend.getBoundingClientRect().height);
+        return took > legendPx && legendPx === LEGEND_PX ? chartView.render(host, data, spec, took + 4) : m;
+    },
+
+    /** Values up the page: bars, lines and points. Fills c.marks, c.plotted, c.plotLen, c.Y and c.m. */
+    upright(c) {
+        const { ctx, W, H, prepared, spec, data, yd, yTicks, m, marks, plotted } = c;
+        const left = 14 + Math.max(...yTicks.map((t) => ctx.measureText(tickText(t)).width));
         const angle = spec.labelAngle || 0;
         const rad = angle * Math.PI / 180;
         // Rotated labels get at most 140 px of height: longer ones end in an ellipsis.
@@ -262,11 +281,9 @@ export const chartView = {
             const y = Y(t);
             if (y < P.t - 1 || y > P.b + 1) continue;
             ctx.beginPath(); ctx.moveTo(P.l, y + 0.5); ctx.lineTo(P.r, y + 0.5); ctx.stroke();
-            ctx.fillText(shortNum(t), P.l - 6, y);
+            ctx.fillText(tickText(t), P.l - 6, y);
         }
 
-        const clipped = ys.filter((v) => v < yd.lo - 1e-9 || v > yd.hi + 1e-9 || (spec.scale === 'log' && v <= 0)).length;
-        const plotted = [];   // screen y of every mark, to judge crowding
         const zeroBars = [];  // bars whose value is 0, drawn as an empty slot
         ctx.save();
         ctx.beginPath(); ctx.rect(P.l, P.t, P.r - P.l, P.b - P.t); ctx.clip();
@@ -439,7 +456,7 @@ export const chartView = {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             const xf = data.prof.byName[spec.x];
-            const xt = xf.kind === 'time' ? timeTicks(xd, Math.max(3, Math.floor((P.r - P.l) / 90))) : ticks(xd, 'linear', 6).map((t) => ({ t, label: shortNum(t) }));
+            const xt = xf.kind === 'time' ? timeTicks(xd, Math.max(3, Math.floor((P.r - P.l) / 90))) : ticks(xd, 'linear', 6).map((t) => ({ t, label: xf.year ? String(t) : tickText(t) }));
             for (const { t, label } of xt) ctx.fillText(label, X(t), P.b + 6);
         }
         ctx.restore();
@@ -469,8 +486,19 @@ export const chartView = {
             });
         }
 
+        c.plotLen = P.b - P.t;
+        c.Y = Y;
+        // The share of the chart's height the names left for the bars.
+        if (prepared.bars) m.plotShare = c.plotLen / H;
+    },
+
+    /** The manifest's judgments and numbers, and the line under the chart. */
+    describe(c, canvas, legend) {
+        const { prepared, spec, data, yd, ys, m, marks, plotted, Y } = c;
+        const clipped = ys.filter((v) => v < yd.lo - 1e-9 || v > yd.hi + 1e-9 || (spec.scale === 'log' && v <= 0)).length;
+        // plotted: each mark's length along the value axis, to judge crowding.
         const sorted = plotted.slice().sort((a, b) => a - b);
-        const plotH = P.b - P.t;
+        const plotH = c.plotLen;
         m.squashed = sorted.length >= 4 ? sorted[Math.floor(sorted.length * 0.75)] / plotH : 1;
         // Lines and points: how much of the height the bulk of the values
         // (2nd to 98th percentile) spans, and which few values set the scale.
@@ -494,7 +522,8 @@ export const chartView = {
         m.allPositive = ys.every((v) => v > 0);
 
         const parts = [];
-        const yLabel = spec.agg === 'count' || !spec.y ? 'count' : `${spec.agg || 'sum'} of ${spec.y}`;
+        const a = aggOf(spec), yLabel = a === 'count' ? 'count' : `${a} of ${spec.y}`;
+        if (spec.view !== 'scatter') m.measure = measureName(spec);
         parts.push(spec.view === 'scatter' ? `${spec.y} against ${spec.x}` : `${yLabel} by ${spec.x}` + (m.lines && m.lines.length > 1 ? `, one line per ${spec.split}` : ''));
         if (prepared.splitTotal > SPLIT_MAX) parts.push(`the ${SPLIT_MAX} most common of ${prepared.splitTotal} ${spec.split}`);
         if (m.categoriesShown != null && m.categoriesShown < m.categoriesTotal) {
@@ -530,6 +559,13 @@ export const chartView = {
             let sxy = 0, sxx = 0, syy = 0;
             for (const a of p) { sxy += (a.x - mx) * (a.y - my); sxx += (a.x - mx) ** 2; syy += (a.y - my) ** 2; }
             m.series = { points: n, pearson: +(sxy / Math.sqrt(sxx * syy || 1)).toFixed(3), x: [Math.min(...p.map((a) => a.x)), Math.max(...p.map((a) => a.x))], y: m.dataY };
+            // Two fields measuring the same thing ("bro.durationMs" against
+            // "chromium.durationMs"): which one is higher, point by point.
+            const unit = (f) => String(f).split(/[._\s]/).pop().toLowerCase();
+            if (unit(spec.x) === unit(spec.y)) {
+                const xOver = p.filter((a) => a.x > a.y).length, yOver = p.filter((a) => a.y > a.x).length;
+                m.series.higher = [[spec.x, xOver], [spec.y, yOver]];
+            }
             // The points at the edges, each as one row's own pair: the highest
             // x and the highest y are rarely the same row.
             if (prepared.nameField) {

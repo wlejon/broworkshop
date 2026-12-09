@@ -73,6 +73,8 @@ the data holds:
 | `axis-cuts-data` | the axis cuts off some values |
 | `marks-invisible` | a bar can't be seen on screen: too thin, or too close to the background |
 | `labels-collide` | category labels overlap on screen, rotated or not |
+| `sum-means-nothing` | a price, rate or percentage is added up over rows |
+| `plot-squeezed` | category names take over half the chart's height; the fix turns the bars sideways |
 | `labels-unreadable` | a label doesn't stand out from what's behind it |
 | `marks-squashed` | three quarters of the bars fit in a sliver of the plot |
 | `scale-set-by-outliers` | a few values far above the rest set a line's or scatter's scale; it names them |
@@ -114,8 +116,12 @@ is the sentence's. Clicking the sentence brings that view back. A number or
 date no view drew is marked as not read off any view, unless it is in the field
 list, the notes or the views of the last three answers. A number written just
 after a name must also have been drawn for that name. Before an answer is
-accepted, numbers that fail either check go back to the model once. Multiples
-("4x") and the reasoning between the numbers are not checked.
+accepted, numbers that fail either check go back to the model once. Its own
+arithmetic passes when it follows from what the answer is about: a difference,
+sum, percentage or multiple ("4x") of two values it cites or that were drawn for
+names in the same sentence, or the total of the numbers the sentence lists.
+Explore captions and watch notes are held to the same checks. Claims made in
+words ("flips the pattern") are not checked.
 
 **notes** (`notes.js`) are counted from the rows on loading, without the model,
 and listed under "odd in the data". A click opens the view that shows one, and

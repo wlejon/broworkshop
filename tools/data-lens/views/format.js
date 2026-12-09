@@ -13,9 +13,17 @@ export function fmtNum(v, decimals, plain) {
 }
 
 /**
- * Distinct values vs distinct shown strings over `values`: when two values
- * show as one string the view has rounded away a difference in the data.
+ * An axis tick, written exactly: "0.001", "12.5k", "1.25M". Rounding one to
+ * two decimals would print the decades below 0.01 all as "0.00".
  */
+export function tickText(v) {
+    const a = Math.abs(v);
+    const [unit, name] = a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e4 ? [1e3, 'k'] : [1, ''];
+    const n = +(v / unit).toPrecision(10);
+    if (n !== 0 && Math.abs(n) < 1e-6) return n.toExponential().replace('e-', 'e−');
+    return fmtNum(n, (String(n).split('.')[1] || '').length) + name;
+}
+
 // The stretch missing between two values present: for dates, the missing days
 // themselves ("on the 14 days 2025-09-08 to 2025-09-21"). "Between the 7th and
 // the 22nd" reads as if those two, which have data, were missing as well.
@@ -29,6 +37,10 @@ export function missingSpan(a, b) {
     return n === 1 ? `on ${name(from)}` : `on the ${n} days ${name(from)} to ${name(to)}`;
 }
 
+/**
+ * Distinct values vs distinct shown strings over `values`: when two values
+ * show as one string the view has rounded away a difference in the data.
+ */
 export function precisionCheck(values, decimals) {
     const raw = new Set(), shown = new Set();
     for (const v of values) {

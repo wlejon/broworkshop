@@ -1,13 +1,14 @@
 // views/table.js — the rows themselves, one column a field.
 //
 // spec: { rowLimit, wrap: [field...], decimals: { field: n }, columns: [field...],
-//         sort: { field, dir }, group: field, agg: 'sum'|'avg' }
+//         sort: { field, dir }, group: field, agg: 'sum'|'avg'|'max'|'min' }
 // The manifest says which rows and fields were drawn, whether the page says
 // how many it left out, and per numeric field how many distinct values the
 // formatting kept.
 
 import { h, clear } from '/lib/kit/index.js';
 import { fmtNum, defaultDecimals, missingSpan, precisionCheck } from './format.js';
+import { AGGS, tableAgg } from './agg.js';
 
 const NUMERIC = ['i32', 'u32', 'i64', 'u64', 'f32', 'f64'];
 
@@ -45,10 +46,10 @@ export const tableView = {
         const sort = spec.sort && (prof.byName[spec.sort.field] || (grouped && spec.sort.field === 'rows')) ? spec.sort : null;
         let rows, total, gaps = null;
         if (grouped) {
-            const q = bro.table, agg = spec.agg === 'sum' ? 'sum' : 'avg';
+            const q = bro.table, how = AGGS[tableAgg(spec)];
             const measures = fields.filter((f) => f !== gx && NUMERIC.includes(prof.byName[f].type));
             const spec2 = { rows: q.count() };
-            measures.forEach((f, i) => { spec2['m' + i] = agg === 'sum' ? q.sum(f) : q.avg(f); });
+            measures.forEach((f, i) => { spec2['m' + i] = how.of(q, f); });
             rows = table.query().groupBy(gx).agg(spec2).toArray()
                 .map((g) => Object.assign({ [gx]: g[gx], rows: Number(g.rows) }, ...measures.map((f, i) => ({ [f]: g['m' + i] == null ? null : Number(g['m' + i]) }))));
             total = rows.length;
@@ -79,7 +80,7 @@ export const tableView = {
             rows = query.limit(limit).toArray();
             total = table.stats().rowCount;
         }
-        const aggName = spec.agg === 'sum' ? 'sum' : 'avg';
+        const aggName = tableAgg(spec);
         const ROWS = { name: 'rows', kind: 'count', type: 'i64', decimals: 0 };
         const fieldOf = (f) => (f === 'rows' && grouped ? ROWS : prof.byName[f]);
         const label = (f) => (grouped && f !== gx && f !== 'rows' ? `${aggName} ${f}` : f);

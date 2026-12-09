@@ -4,19 +4,22 @@
 // every sentence's checkable claims (dates, and numbers of two digits or more)
 // are looked up in what each round drew: the round that holds most of them is
 // the sentence's evidence, and a claim no round drew is marked as not read off
-// any view. Multiples ("4x") are the companion's own arithmetic and are left
-// alone; a number written rounded ("about 668", "114.5 million") matches the
-// drawn value it rounds.
+// any view. A number written rounded ("about 668", "114.5 million") matches the
+// drawn value it rounds. The companion's own arithmetic ("4x a typical day",
+// "69,000 ahead") passes when it follows from two values the answer is about.
 //
 // A number written just after a name must also have been drawn for that name:
 // one drawn for another name is mispaired ("the largest city spans 16,410 km²
 // with 37.4 million" joins Beijing's area to Tokyo's people).
 //
 //   groundAnswer(answer, rounds, drawnText) ->
-//     [{ text, round: index | null, found: [token], missing: [token],
-//        mispaired: [{ text, said, drawnFor }] }]
+//     [{ text, round: index | null, found: [token], worked: [token],
+//        missing: [token], mispaired: [{ text, said, drawnFor }] }]
 
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 
 function sentencesOf(text) {
     const out = [];
@@ -42,22 +45,38 @@ export function claimsOf(s) {
         if (+a >= 1 && +a <= 12 && +b >= 1 && +b <= 31) { claims.push({ kind: 'monthday', text: d, value: `-${a}-${b}` }); dateSpans.push([at, at + d.length]); }
         return d;
     });
-    const re = /(\d[\d,]*(?:\.\d+)?)(\s*(?:%|x\b|×|thousand\b|million\b|billion\b|bn\b|[kKmMbB]\b))?/g;
+    // "31 December", "June 15th": the same day, written in words.
+    const words = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH})\\b|\\b(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?\\b(?![.,]?\\d)`, 'gi');
+    s.replace(words, (d, d1, m1, m2, d2, at) => {
+        const day = +(d1 || d2), month = MONTHS.indexOf((m1 || m2).slice(0, 3).toLowerCase()) + 1;
+        if (day < 1 || day > 31 || dateSpans.some(([x, y]) => at >= x && at < y)) return d;
+        claims.push({ kind: 'monthday', text: d, value: `-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` });
+        dateSpans.push([at, at + d.length]);
+        return d;
+    });
+    const re = /(\d[\d,]*(?:\.\d+)?)(\s*(?:%|x\b|×|times\b|thousand\b|million\b|billion\b|bn\b|[kKmMbB]\b))?/g;
     let m;
     while ((m = re.exec(s))) {
         const at = m.index;
         if (dateSpans.some(([x, y]) => at >= x && at < y)) continue;
-        if (at > 0 && /[\w.-]/.test(s[at - 1]) && !/\s/.test(s[at - 1])) continue;   // inside a word or a range's tail is fine, a name like "id[1]" is not
+        const rangeEnd = /\d-$/.test(s.slice(0, at)) && /^\s*(x\b|×|times\b)/.test(m[2] || '');   // the 3x of "2-3x"
+        if (at > 0 && /[\w.-]/.test(s[at - 1]) && !rangeEnd) continue;   // inside a word or a range's tail is fine, a name like "id[1]" is not
         const raw = m[1].replace(/,/g, '');
         if (!/\d/.test(raw)) continue;
         const suffix = (m[2] || '').trim().toLowerCase();
-        if (suffix === 'x' || suffix === '×') continue;
         const n = parseFloat(raw);
         const decimals = (raw.split('.')[1] || '').length;
+        // "more than 15 million": 15.8 is right, though it rounds to 16.
+        const lead = s.slice(Math.max(0, at - 24), at).toLowerCase();
+        const bound = /(more than|over|at least|above)\s*[~$€£]?$/.test(lead) ? 1 : /(less than|under|nearly|almost|below|up to)\s*[~$€£]?$/.test(lead) ? -1 : 0;
+        if (suffix === 'x' || suffix === '×' || suffix === 'times') {
+            claims.push({ kind: 'times', text: m[0].trim(), value: n, step: Math.pow(10, -decimals), bound });
+            continue;
+        }
         if (!suffix && decimals === 0 && Math.abs(n) < 10) continue;   // "two", "3 stores": not a reading
         if (!suffix && decimals === 0 && n >= 1900 && n <= 2100) continue; // a year
         const scale = SCALE[suffix] || 1;
-        claims.push({ kind: suffix === '%' ? 'pct' : 'num', text: m[0].trim(), value: n * scale, step: Math.pow(10, -decimals) * scale });
+        claims.push({ kind: suffix === '%' ? 'pct' : 'num', text: m[0].trim(), value: n * scale, step: Math.pow(10, -decimals) * scale, bound });
     }
     return claims;
 }
@@ -79,6 +98,8 @@ function drawnOf(text) {
 function holds(drawn, c) {
     if (c.kind === 'date') return drawn.text.includes(c.value);
     if (c.kind === 'monthday') return drawn.text.includes(c.value);
+    // A multiple the view states itself ("the highest is 3.9x the typical").
+    if (c.kind === 'times') return (drawn.text.match(/\d+(?:\.\d+)?(?=x\b)/g) || []).some((t) => Math.abs(parseFloat(t) - c.value) <= c.step / 2 + 1e-9);
     const want = c.value;
     return drawn.nums.some((d) => {
         const v = Math.abs(d);
@@ -86,6 +107,24 @@ function holds(drawn, c) {
         // half a percent (an answer may round 667.9 to "about 668").
         return Math.abs(v - Math.abs(want)) <= c.step / 2 + 1e-9 || (v && Math.abs(v - Math.abs(want)) / v <= 0.005);
     });
+}
+
+// The companion's own arithmetic: whether a claim no view drew follows from
+// two values in `pool`, as their difference or sum, one as a percentage of or
+// change from the other, or one as a multiple of the other. Held to the
+// precision it is written in; the pool is kept to what the answer is about,
+// since any number is the difference of some two in a large enough one.
+function workedOut(c, pool) {
+    if (c.kind === 'date' || c.kind === 'monthday') return false;
+    const right = (d) => Math.abs(d - c.value) <= c.step / 2 + 1e-9 * Math.max(1, Math.abs(d)) ||
+        (c.bound > 0 && d >= c.value && d < c.value + c.step) || (c.bound < 0 && d <= c.value && d > c.value - c.step);
+    const vals = [...new Set(pool.map(Math.abs))];
+    return vals.some((a) => vals.some((b) => {
+        if (a <= b) return false;
+        if (c.kind === 'times') return b > 0 && right(a / b);
+        if (c.kind === 'pct') return b > 0 && [(a - b) / b, (a - b) / a, b / a, a / b].some((r) => right(r * 100));
+        return right(a - b) || right(a + b);
+    }));
 }
 
 // The name -> values a view drew together: a bar's label and its value, a
@@ -124,7 +163,8 @@ export function pairsOf(m) {
 }
 
 // A number written right after a name ("Tokyo (2,194 km², 37.4 million)",
-// "Cairo leads at 20,076,000") is a claim about that name: when the views
+// "Cairo leads at 20,076,000") or before one in brackets ("16,411 km²
+// (Beijing)") is a claim about that name: when the views
 // drew the name with values, the number must be one of them. Returns the
 // claims a view drew for another name instead.
 function mispaired(text, claims, allPairs) {
@@ -144,8 +184,12 @@ function mispaired(text, claims, allPairs) {
         if (at < 0) continue;
         // The name just before the number, with no other name between and
         // within a short reach: what the number is said of.
+        // A name in brackets right after it is the number's own ("2.4 km²
+        // (Funafuti) to 16,411 km² (Beijing)"), whatever came before.
+        const end = at + c.text.length;
+        const bracketed = names.find((x) => x.at > end && x.at - end <= 24 && /^[^.;,()\d]*\($/.test(lower.slice(end, x.at)));
         const before = names.filter((x) => x.end <= at && at - x.end <= 40);
-        const owner = before[before.length - 1];
+        const owner = bracketed || before[before.length - 1];
         if (!owner) continue;
         const vals = allPairs.get(owner.n) || [];
         const ok = vals.some((d) => Math.abs(d - c.value) <= c.step / 2 + 1e-9 || (d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
@@ -157,6 +201,29 @@ function mispaired(text, claims, allPairs) {
     return bad;
 }
 
+/**
+ * One sentence from the companion (a caption, a change note), held to the
+ * same checks as an answer: numbers nothing drew, or drawn for another name,
+ * go back to it once. `field` is the reply key holding the sentence; `sources`
+ * are the views and text it was given, as groundAnswer's rounds.
+ * Returns the reply with `json[field]`, `retried`, and `unread`: what still fails.
+ */
+export async function askGrounded(companion, req, field, sources, drawnText) {
+    const faults = (r) => groundAnswer(r.json[field], sources, drawnText).flatMap((s) =>
+        s.missing.map((t) => ({ text: t, why: `${t} is not among the numbers shown` }))
+            .concat(s.mispaired.map((w) => ({ text: w.text, why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` }))));
+    const r = await companion.ask(req);
+    if (!r.json) return r;
+    let bad = faults(r);
+    if (!bad.length) return Object.assign(r, { unread: [] });
+    const again = await companion.ask(Object.assign({}, req, {
+        user: `${req.user}\n\nYou wrote: ${JSON.stringify(r.json[field])}\nBut ${bad.map((b) => b.why).join('; ')}. Write it again using only the numbers shown.`,
+    }));
+    const best = again.json ? again : r;
+    if (again.json) bad = faults(again);
+    return Object.assign(best, { retried: true, unread: bad.map((b) => b.text) });
+}
+
 // `earlier`: what else the companion was given and may cite, which counts as
 // read but is no view of this answer: the rounds of the answers before this
 // one, and text Data Lens counted itself ({ text }: the field list, the notes).
@@ -165,6 +232,11 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
     const drawn = drawnIn(rounds), before = drawnIn(earlier);
     const allPairs = new Map();
     for (const r of earlier.concat(rounds)) for (const [k, vs] of pairsOf(r.manifest)) allPairs.set(k, (allPairs.get(k) || []).concat(vs));
+    const read = (c) => drawn.concat(before).some((d) => d && holds(d, c));
+    // What its arithmetic may start from: the numbers the answer cites, and
+    // those drawn for the names in the same sentence.
+    const cited = claimsOf(String(answer || '')).filter((c) => c.kind === 'num' && read(c)).map((c) => c.value);
+    const named = (text) => Array.from(allPairs.entries()).filter(([n]) => n.length >= 3 && !/^\d+$/.test(n) && text.toLowerCase().includes(n)).flatMap(([, vs]) => vs);
     return sentencesOf(String(answer || '')).map((text) => {
         const claims = claimsOf(text);
         let best = null, bestN = 0;
@@ -173,9 +245,19 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
             const n = claims.filter((c) => holds(d, c)).length;
             if (n > 0 && n >= bestN) { best = i; bestN = n; }
         });
-        const missing = claims.filter((c) => !drawn.concat(before).some((d) => d && holds(d, c))).map((c) => c.text);
-        const found = claims.filter((c) => !missing.includes(c.text)).map((c) => c.text);
-        const wrongPair = mispaired(text, claims.filter((c) => !missing.includes(c.text)), allPairs);
-        return { text, round: best, found, missing, mispaired: wrongPair };
+        // "Cairo 20,076,000, Lagos 13,463,000 and Nairobi 4,735,000, about 38.3
+        // million in total": the sum of the others in its sentence is the
+        // companion's own, even when a view drew that sum under another name.
+        const nums = claims.filter((c) => c.kind === 'num');
+        const isTotal = (c) => {
+            const rest = nums.filter((x) => x !== c).map((x) => x.value);
+            return c.kind === 'num' && rest.length >= 2 && Math.abs(rest.reduce((a, b) => a + b, 0) - c.value) <= c.step / 2 + 1e-9 * c.value;
+        };
+        const unread = claims.filter((c) => !read(c));
+        const pool = unread.length ? cited.concat(named(text)) : [];
+        const worked = unread.filter((c) => isTotal(c) || workedOut(c, pool)).map((c) => c.text);
+        const missing = unread.map((c) => c.text).filter((t) => !worked.includes(t));
+        const seen = claims.filter((c) => read(c));
+        return { text, round: best, found: seen.map((c) => c.text), worked, missing, mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs) };
     });
 }

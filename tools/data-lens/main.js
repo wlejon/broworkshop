@@ -361,6 +361,8 @@ window.__LENS = {
     heal,
     unpin: () => { state.pins.clear(); render(); return report(); },
     get state() { return state; },
+    // What the companion's code works through: tests drive it with a scripted companion.
+    agentLens: lensForAgent,
 };
 
 try {

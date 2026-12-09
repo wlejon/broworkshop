@@ -7,6 +7,7 @@
 //   // r = { cards: [{ spec, caption, kept, findings, el }], ms }
 
 import { h, clear } from '/lib/kit/index.js';
+import { askGrounded } from './evidence.js';
 import { notesText } from './notes.js';
 import { specSchema, specFrom, SPEC_HELP, profileText, drawnText } from './ask.js';
 
@@ -71,11 +72,14 @@ export async function explore(companion, lens, gallery, opts) {
     for (const card of live) {
         const others = live.filter((x) => x !== card).map((x) => `"${x.spec.title}"`).join(', ');
         const user = `View: "${card.spec.title}" (${card.spec.view})\nIt drew:\n${drawnText(card.manifest)}\n\nThe other views beside it: ${others}.`;
-        const c = await companion.ask({ system: CAPTION_SYSTEM, user, schema: CAPTION, maxNew: 250 });
+        const c = await askGrounded(companion, { system: CAPTION_SYSTEM, user, schema: CAPTION, maxNew: 250 }, 'caption',
+            [{ manifest: card.manifest }, { text: card.spec.title || '' }], drawnText);
         if (!c.json) throw new Error('explore: caption did not parse: ' + c.parseError + ': ' + c.text.slice(0, 200));
         card.caption = c.json.caption;
         card.kept = c.json.keep;
-        card.el.lastChild.textContent = card.caption;
+        card.retried = !!c.retried;
+        card.unread = c.unread;
+        card.el.lastChild.textContent = card.caption + (c.unread.length ? ` (not read off this view: ${c.unread.join(', ')})` : '');
         card.el.classList.toggle('dull', !card.kept);
         if (o.onCaption) o.onCaption(card);
     }

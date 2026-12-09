@@ -3,8 +3,8 @@
 // undone by a fix.
 
 import { check, eq, frames, clickOn, test, done, shot, waitFor } from '/lib/kit/test.js';
-import { groundAnswer } from '/app/evidence.js';
-import { drawnText } from '/app/ask.js';
+import { groundAnswer, askGrounded } from '/app/evidence.js';
+import { drawnText, askData } from '/app/ask.js';
 
 frames(4);
 const L = window.__LENS;
@@ -248,6 +248,11 @@ test('a scatter names its edge points as each row\'s own pair', () => {
     eq(JSON.stringify(wrong[0].mispaired.map((w) => [w.said, w.drawnFor.toLowerCase()])), JSON.stringify([['tokyo', widest[1].toLowerCase()]]), 'but the area is drawn for the widest city');
     const right = groundAnswer(`Tokyo has 37.4 million people on 2,194 km², while ${widest[1]} spans ${widest[2].toLocaleString('en-US')} km².`, [sc], drawnText);
     eq(JSON.stringify(right[0].mispaired), '[]', 'the right pairs pass');
+    // A name in brackets after its number: the name before belongs to another.
+    const range = groundAnswer('Area spans 2.4 km² (Funafuti) to 16,411 km² (Beijing) while population ranges 6,300 (Funafuti) to 37.4 million (Tokyo).', [sc], drawnText);
+    eq(JSON.stringify([range[0].missing, range[0].mispaired]), '[[],[]]', 'each number goes with the name in brackets after it');
+    const swapped = groundAnswer('Area spans 2.4 km² (Funafuti) to 16,411 km² (Tokyo).', [sc], drawnText);
+    eq(swapped[0].mispaired.map((w) => w.said).join(), 'tokyo', 'and a wrong bracketed name is still caught');
     shot('scatter-named');
     L.set({ view: 'scatter', x: 'area_km2', y: 'population', highlight: ['Delhi', 'Atlantis'] });
     const m2 = L.report().manifest;
@@ -295,6 +300,146 @@ test('loading notes what is odd in the rows, and a note opens the view that show
     L.sample('cities');
     eq(L.state.data.prof.notes.length, 0, 'nothing odd in the cities');
     check(document.querySelector('#notes-cap').hidden, 'and no heading for nothing');
+});
+
+test('a caption with a number its view never drew goes back once, then is marked', () => {
+    const manifest = { view: 'bar', series: [['Market', 640], ['Harbour', 570]] };
+    const run = (replies) => {
+        const asked = [], box = {};
+        const fake = { ask: async (req) => { asked.push(req.user); return { json: { caption: replies[asked.length - 1] } }; } };
+        askGrounded(fake, { user: 'the view' }, 'caption', [{ manifest }], drawnText).then((r) => { box.r = r; }, (e) => { box.e = e; });
+        waitFor(() => box.r || box.e, 'the caption', 5000, 5);
+        if (box.e) throw box.e;
+        return { r: box.r, asked };
+    };
+    const right = run(['Market leads with 640.']);
+    eq(right.asked.length, 1, 'a right caption is asked for once');
+    const fixed = run(['Market leads with 812.', 'Market leads with 640.']);
+    eq(fixed.asked.length, 2, 'a wrong one goes back');
+    check(/812 is not among/.test(fixed.asked[1]), 'told which number: ' + fixed.asked[1]);
+    eq(fixed.r.json.caption, 'Market leads with 640.', 'the corrected caption is used');
+    eq(fixed.r.unread.length, 0, 'with nothing left to mark');
+    const swapped = run(['Harbour leads with 640.', 'Harbour leads with 640.']);
+    check(/640 is drawn for market, not harbour/.test(swapped.asked[1]), 'another name\'s number: ' + swapped.asked[1]);
+    eq(swapped.r.unread.join(), '640', 'still wrong: marked');
+});
+
+test('a scatter of the same measure twice counts which is higher', () => {
+    const rows = [[5, 1], [6, 2], [7, 3], [2, 4], [3, 3]].map(([a, b], i) => JSON.stringify({ id: 'case-' + i, 'a.ms': a + 0.5, 'b.ms': b + 0.5 }));
+    L.load(rows.join('\n'), { format: 'ndjson', name: 'two timings' });
+    L.apply({ view: 'scatter', x: 'a.ms', y: 'b.ms' });
+    const text = drawnText(L.report().manifest);
+    check(/a\.ms is the higher in 3, b\.ms is the higher in 1 of the 5 points/.test(text), text);
+    L.sample('cities');
+    L.apply({ view: 'scatter', x: 'population', y: 'area_km2' });
+    check(!L.report().manifest.series.higher, 'people and square km are not compared');
+});
+
+test('axis labels are exact: decades below 0.01 don\'t all read 0.00', () => {
+    const rows = [0.00002, 0.0004, 0.003, 0.05, 0.4].map((v, i) => JSON.stringify({ name: 'abcde'[i], ratio: v }));
+    L.load(rows.join('\n'), { format: 'ndjson', name: 'ratios' });
+    L.apply({ view: 'bar', x: 'name', y: 'ratio', agg: 'sum', scale: 'log' });
+    eq(L.report().manifest.axisLabels.join(' '), '0.00001 0.0001 0.001 0.01 0.1 1', 'each decade its own label');
+});
+
+test('"other" averages the rows it stands for, not their group averages', () => {
+    // b: one row of 10. c: three rows of 2. Their rows average 4; their averages, 6.
+    const rows = [['a', 50], ['a', 50], ['b', 10], ['c', 2], ['c', 2], ['c', 2]].map(([name, v]) => JSON.stringify({ name, v }));
+    L.load(rows.join('\n'), { format: 'ndjson', name: 'averages' });
+    L.apply({ view: 'bar', x: 'name', y: 'v', agg: 'avg', topN: 1, other: true });
+    eq(JSON.stringify(L.report().manifest.series), '[["a",50],["other (2)",4]]', 'weighted by rows');
+});
+
+test('an explore card with many long names: bars turn sideways, the rest as one', () => {
+    const rows = Array.from({ length: 32 }, (_, i) => JSON.stringify({ library: `a-long-library-name-${i}`, ms: 3200 - i * 100 }));
+    L.load(rows.join('\n'), { format: 'ndjson', name: 'libraries' });
+    const gallery = document.querySelector('#gallery');
+    const body = document.createElement('div'), card = document.createElement('div');
+    card.className = 'lens-card';
+    body.className = 'lens-card-view';
+    card.appendChild(body);
+    gallery.appendChild(card);
+    gallery.hidden = false;
+    document.querySelector('#view').hidden = true;
+    flush();
+    const r = L.agentLens.healIn(body, { view: 'bar', x: 'library', y: 'ms', agg: 'sum', title: 'Time by library' });
+    const m = r.manifest;
+    check(r.spec.horizontal && m.sideways, 'turned sideways: ' + JSON.stringify(r.spec));
+    eq(r.findings.length, 0, 'nothing wrong left: ' + JSON.stringify(r.findings.map((f) => f.kind)));
+    check(m.otherBucket && m.categoriesShown >= 8, `${m.categoriesShown} named, the rest as other`);
+    eq(r.spec.scale || 'linear', 'linear', 'no log scale just to show the "other" bar');
+    const legend = body.querySelector('.lens-notice').getBoundingClientRect(), box = body.getBoundingClientRect();
+    check(legend.bottom <= box.bottom + 1, `the line under the chart is whole: ${legend.bottom} in ${box.bottom}`);
+    check(card.getBoundingClientRect().height < 400, 'the card is as tall as its content: ' + card.getBoundingClientRect().height);
+    shot('card-sideways');
+    gallery.hidden = true;
+    gallery.removeChild(card);
+    document.querySelector('#view').hidden = false;
+});
+
+test('an answer\'s arithmetic is checked against the numbers it starts from', () => {
+    const cities = { manifest: { view: 'bar', series: [['Tokyo', 37400068], ['Delhi', 28514000], ['Sao Paulo', 21650000], ['Mexico City', 21581000]] } };
+    const missing = (answer, round) => groundAnswer(answer, [round || cities], drawnText).flatMap((s) => s.missing).join();
+    eq(missing('Sao Paulo is only 69,000 ahead of Mexico City.'), '', 'a difference of two it names');
+    eq(missing('Sao Paulo is only 96,000 ahead of Mexico City.'), '96,000', 'a wrong one');
+    eq(missing('Tokyo exceeds Mexico City by more than 15 million.'), '', '15.8 million is more than 15');
+    eq(missing('Tokyo has 1.7x the people of Mexico City.'), '', 'a multiple');
+    eq(missing('Tokyo has 2.4x the people of Mexico City.'), '2.4x', 'a wrong multiple');
+    eq(missing('Tokyo is 31% larger than Delhi.'), '', 'a percentage');
+    eq(missing('Tokyo is 45% larger than Delhi.'), '45%', 'a wrong percentage');
+    // Days written in words are the days drawn.
+    const year = { manifest: { view: 'bar', series: [['2025-06-15', 1872], ['2025-12-31', 253]] } };
+    eq(missing('It falls to 253 by 31 December, after 1,872 on June 15th.', year), '', '31 December and June 15th were drawn');
+    eq(missing('It falls to 253 by 30 December.', year), '30 December', 'the day before was not');
+    // A sum of what the sentence lists, though an earlier view drew it as Africa's.
+    const africa = { manifest: { view: 'table', series: [['Cairo', 'Egypt', 20076000], ['Lagos', 'Nigeria', 13463000], ['Nairobi', 'Kenya', 4735000]] } };
+    const regions = { manifest: { view: 'bar', series: [['Africa', 38274000], ['Europe', 48377000]] } };
+    const faults = (t) => groundAnswer(`Cairo leads with 20,076,000 people, then Lagos at 13,463,000 and Nairobi at 4,735,000, about ${t} million in total.`, [africa], drawnText, [regions])
+        .flatMap((s) => s.missing.concat(s.mispaired.map((w) => w.text))).join();
+    eq(faults('38.3'), '', 'the right total');
+    eq(faults('48.4'), '48.4 million', 'not another region\'s');
+    // The lamp spike: 4x was right, and the 2-3x it was once replaced with was not.
+    const days = { manifest: { view: 'bar', series: [['2025-06-15', 1872], ['typical', 480]] } };
+    eq(missing('It peaked at 1,872, roughly 4x a typical day of 480.', days), '', 'roughly 4x');
+    check(/3x/.test(missing('It peaked at 1,872, 2–3x a typical day of 480.', days)), '2–3x is not what 1,872 and 480 give');
+    check(/3x/.test(missing('It peaked at 1,872, 2-3x a typical day of 480.', days)), 'nor with a plain hyphen');
+});
+
+test('max and min per group; a summed price is a finding', () => {
+    L.sample('shop');
+    L.apply({ view: 'bar', x: 'product', y: 'price', agg: 'max', title: 'Maximum price by product' });
+    const m = L.report().manifest;
+    eq(JSON.stringify(m.series[0]), '["mug",950]', 'the mistyped mug is the tallest bar');
+    check(/drawn \(label, highest price\)/.test(drawnText(m)), 'the companion reads what the bars are: ' + drawnText(m));
+    check(!kinds().includes('title-mismatch'), 'and the title agrees');
+    L.apply({ view: 'bar', x: 'product', y: 'price', agg: 'min' });
+    eq(L.report().manifest.series.find(([k]) => k === 'mug')[1], 9.5, 'the lowest mug price');
+    L.apply({ view: 'table', group: 'product', agg: 'max', columns: ['product', 'price'] });
+    check(L.report().manifest.series.some((r) => r.includes('mug') && r.includes(950)), 'a grouped table takes max too');
+    L.apply({ view: 'bar', x: 'product', y: 'price', agg: 'sum' });
+    check(kinds().includes('sum-means-nothing'), 'a total of prices is reported: ' + kinds().join(','));
+    L.heal();
+    eq(L.report().spec.agg, 'avg', 'and healed to an average');
+    L.apply({ view: 'bar', x: 'product', y: 'revenue', agg: 'sum' });
+    check(!kinds().includes('sum-means-nothing'), 'revenue does add up');
+});
+
+test('a companion that redraws a view it has seen is told so', () => {
+    L.sample('shop');
+    const spec = (agg) => ({ view: 'bar', x: 'product', y: 'price', agg, scale: 'linear', where: [], highlight: [], columns: [], sort: { field: '', dir: 'desc' }, limit: 0, smooth: 0, split: '', group: '', title: 'Prices' });
+    const replies = [['avg', false], ['max', false], ['avg', false], ['max', true]];
+    const prompts = [], box = {};
+    const fake = { ask: async (r) => {
+        const [agg, done] = replies[prompts.length];
+        prompts.push(r.user);
+        return { json: { thought: 't', spec: spec(agg), done, answer: done ? 'The highest mug price is 950.' : '' }, ms: 1 };
+    } };
+    askData(fake, L.agentLens, 'Is any price odd?').then((r) => { box.r = r; }, (e) => { box.e = e; });
+    waitFor(() => box.r || box.e, 'the answer', 10000, 5);
+    if (box.e) throw box.e;
+    const saw = box.r.rounds.map((x) => x.findings.some((f) => f.kind === 'view-repeated'));
+    eq(JSON.stringify(saw), '[false,false,true,false]', 'only the third view is a repeat; the last one is the answer');
+    check(/this is view 1 again/.test(prompts[3]), 'and it is told which');
 });
 
 test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {

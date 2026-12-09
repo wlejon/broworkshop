@@ -13,6 +13,7 @@ import { gapText } from './views/table.js';
 import { missingSpan } from './views/format.js';
 import { groundAnswer } from './evidence.js';
 import { notesText } from './notes.js';
+import { tableAgg } from './views/agg.js';
 
 export function profileText(prof) {
     return prof.fields.map((f) => {
@@ -50,7 +51,7 @@ export function specSchema(prof) {
                     view: { enum: ['table', 'bar', 'line', 'scatter'] },
                     x: { enum: names },
                     y: { enum: names.concat(['']) },
-                    agg: { enum: ['sum', 'avg', 'count'] },
+                    agg: { enum: ['sum', 'avg', 'max', 'min', 'count'] },
                     scale: { enum: ['linear', 'log'] },
                     where: {
                         type: 'array',
@@ -74,7 +75,7 @@ export function specSchema(prof) {
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum or avg) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
 Bars compare a category against a measure. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
@@ -112,10 +113,11 @@ export function drawnText(m) {
                 `\n  sampled: ${kv(samples)}`;
         }).join('\n');
     }
-    if (Array.isArray(s)) return 'drawn (label, value): ' + s.map(([k, v]) => `${k}: ${v}`).join('; ') +
+    if (Array.isArray(s)) return `drawn (label, ${m.measure || 'value'}): ` + s.map(([k, v]) => `${k}: ${v}`).join('; ') +
         (m.zeroBars && m.zeroBars.length ? `\n  ${m.zeroBars.length} of them are 0, drawn as empty slots: ${m.zeroBars.slice(0, 8).join(', ')}${m.zeroBars.length > 8 ? '…' : ''}` : '');
     if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}` +
-        (s.edges ? `\n  points at the edges, each one ${s.nameField}'s own pair (${s.nameField}: x, y): ` + s.edges.map(([why, n, x, y]) => `${n}: ${x}, ${y} (${why})`).join('; ') : '');
+        (s.higher ? `\n  ${s.higher.map(([f, n]) => `${f} is the higher in ${n}`).join(', ')} of the ${s.points} points` : '') +
+        (s.edges ? `\n  points at the edges, each a single row, the extreme and not typical of others like it (${s.nameField}: x, y): ` + s.edges.map(([why, n, x, y]) => `${n}: ${x}, ${y} (${why})`).join('; ') : '');
     return '(no numbers)';
 }
 
@@ -150,7 +152,7 @@ export function specFrom(raw) {
     const s = Object.assign({}, raw);
     if (s.view === 'table') {
         delete s.x; delete s.y;
-        if (s.group) { if (s.agg !== 'sum') s.agg = 'avg'; } else delete s.agg;
+        if (s.group) s.agg = tableAgg(s); else delete s.agg;
     }
     if (s.view !== 'table' || !s.group) delete s.group;
     if (s.view !== 'table' || !s.columns || !s.columns.length) delete s.columns;
@@ -165,6 +167,16 @@ export function specFrom(raw) {
     if (!s.highlight || !s.highlight.length) delete s.highlight;
     if (s.scale === 'linear') delete s.scale;
     return s;
+}
+
+// Whether two specs draw the same view: the title and the scale only change
+// how it looks. What is highlighted does count, since pointing out the answer
+// in the view it already has is what the companion is asked to do.
+function drawsSame(a, b) {
+    if (!a || !b) return false;
+    const look = new Set(['title', 'scale','labelAngle', 'horizontal', 'opacity', 'pointSize', 'wrap', 'decimals']);
+    const data = (s) => JSON.stringify(Object.keys(s).filter((k) => !look.has(k)).sort().map((k) => [k, s[k]]));
+    return data(a) === data(b);
 }
 
 /**
@@ -224,6 +236,13 @@ export async function askData(companion, lens, question, opts) {
         // flaws go back to the tool's developer as toolIssues.
         const theirs = shown.findings.filter((f) => !agentOwns(f));
         round.toolIssues = theirs;
+        // Going round in circles: a view it already drew shows nothing new,
+        // and the rounds run out on it.
+        const same = rounds.slice(0, -1).findIndex((x) => drawsSame(x.healed, round.healed));
+        if (same >= 0 && !reply.done) {
+            round.findings = round.findings.concat([{ kind: 'view-repeated', severity: 'warning', check: 'faithful',
+                message: `this is view ${same + 1} again, so it shows nothing new. Answer from the views you have, or draw a different one` }]);
+        }
         if (reply.done && !shown.findings.some((f) => f.severity === 'error' && agentOwns(f))) {
             const evidence = groundAnswer(reply.answer, rounds, drawnText, earlier);
             // Numbers in the answer no view drew go back to the model once:
@@ -293,6 +312,6 @@ const FINAL = { type: 'object', properties: { answer: { type: 'string', minLengt
 export function briefText(m) {
     if (!m) return '(nothing drawn)';
     if (m.view === 'table') return `a table of ${m.rowsShown} of ${m.rowsTotal} rows; first rows: ` + JSON.stringify((m.series || []).slice(0, 4));
-    if (Array.isArray(m.series) && m.view === 'bar') return m.series.slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
+    if (Array.isArray(m.series) && m.view === 'bar') return `${m.measure}: ` + m.series.slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
     return drawnText(m).split('\n').filter((l) => !/^\s*sampled:/.test(l)).join('\n');
 }

@@ -10,6 +10,8 @@
 //
 //   notesOf(table, prof) -> [{ kind, text, spec }]
 
+import { addsUp } from './views/agg.js';
+
 const MAX_ROWS = 200000;
 const MAX_NOTES = 6;
 const MIN_GAP_DAYS = 5;
@@ -21,7 +23,7 @@ function gapNotes(rows, prof, cats) {
     const out = [];
     const time = prof.fields.find((f) => f.kind === 'time');
     if (!time) return out;
-    const measure = prof.fields.find((f) => f.kind === 'number' && f.distinct > 2);
+    const measure = prof.fields.find((f) => f.kind === 'number' && f.distinct > 2 && addsUp(f.name));
     const dayOf = (r) => (r[time.name] == null ? null : String(r[time.name]).slice(0, 10));
     const days = Array.from(new Set(rows.map(dayOf).filter(Boolean))).sort();
     if (days.length < 10) return out;

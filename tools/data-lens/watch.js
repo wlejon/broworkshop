@@ -7,6 +7,7 @@
 //   w.check();   // poll now (tests); w.stop();
 
 import { drawnText } from './ask.js';
+import { askGrounded } from './evidence.js';
 
 const CHANGE = {
     type: 'object',
@@ -34,8 +35,12 @@ export function watchFile(path, o) {
             if (c) {
                 const user = `Title: ${diff.after && diff.after.view}\nRows: ${diff.rowsBefore} before, ${diff.rowsAfter} after.\n\nBefore, the view drew:\n${drawnText(diff.before)}\n\nAfter, it drew:\n${drawnText(diff.after)}` +
                     (diff.fresh.length ? `\n\nNew problems with the view since the change: ${diff.fresh.map((f) => f.message).join('; ')}` : '');
-                const r = await c.ask({ system: SYSTEM, user, schema: CHANGE, maxNew: 250 });
-                if (r.json) Object.assign(event, r.json, { ms: r.ms });
+                const r = await askGrounded(c, { system: SYSTEM, user, schema: CHANGE, maxNew: 250 }, 'change',
+                    [{ manifest: diff.before }, { manifest: diff.after }, { text: user }], drawnText);
+                if (r.json) {
+                    Object.assign(event, r.json, { ms: r.ms, retried: !!r.retried, unread: r.unread });
+                    if (r.unread.length) event.change += ` (not read off the view: ${r.unread.join(', ')})`;
+                }
             }
             if (o.onChange) o.onChange(event);
             return event;

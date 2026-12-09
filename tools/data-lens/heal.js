@@ -11,6 +11,8 @@
 // where fix is a patch to the spec. heal() applies fixes and re-renders
 // until none apply, and returns every step it took.
 
+import { AGGS, aggOf, tableAgg, measureName, addsUp } from './views/agg.js';
+
 export function autoSpec(prof) {
     // A field with one value says nothing as an axis.
     const by = (kinds) => prof.fields.filter((f) => kinds.includes(f.kind) && f.distinct > 1).sort((a, b) => a.nulls - b.nulls);
@@ -19,8 +21,9 @@ export function autoSpec(prof) {
     const nums = by(['number']).filter((f) => f.distinct > 2);
     const cats = by(['category']);
     const times = by(['time']).filter((f) => f.distinct < prof.rows * 0.8);
-    if (times.length && nums.length) return { view: 'line', x: times[0].name, y: nums[0].name, agg: 'sum' };
-    if (cats.length && nums.length) return { view: 'bar', x: cats[0].name, y: nums[0].name, agg: 'sum' };
+    const agg = nums.length && addsUp(nums[0].name) ? 'sum' : 'avg';
+    if (times.length && nums.length) return { view: 'line', x: times[0].name, y: nums[0].name, agg };
+    if (cats.length && nums.length) return { view: 'bar', x: cats[0].name, y: nums[0].name, agg };
     if (nums.length >= 2) return { view: 'scatter', x: nums[0].name, y: nums[1].name };
     if (cats.length) return { view: 'bar', x: cats[0].name, agg: 'count' };
     return { view: 'table' };
@@ -61,10 +64,9 @@ function mergeByField(list) {
 
 // What the view computes, in words: the title Data Lens would give it.
 export function honestTitle(spec) {
-    if (spec.view === 'table') return spec.group ? `${spec.agg === 'sum' ? 'total' : 'average'} per ${spec.group}` : 'rows';
+    if (spec.view === 'table') return spec.group ? `${AGGS[tableAgg(spec)].word} per ${spec.group}` : 'rows';
     if (spec.view === 'scatter') return `${spec.y} against ${spec.x}`;
-    const what = spec.agg === 'count' || !spec.y ? 'number of rows' : `${spec.agg === 'avg' ? 'average' : 'total'} ${spec.y}`;
-    return `${what} by ${spec.x}${spec.split ? `, one line per ${spec.split}` : ''}`;
+    return `${measureName(spec)} by ${spec.x}${spec.split ? `, one line per ${spec.split}` : ''}`;
 }
 
 // A title that claims a measure the view doesn't compute: a count drawn as a
@@ -73,11 +75,13 @@ export function honestTitle(spec) {
 function titleMismatch(spec, prof) {
     const t = String(spec.title || '').toLowerCase();
     if (!t || spec.view === 'table' || spec.view === 'scatter') return null;
-    const agg = spec.agg === 'count' || !spec.y ? 'count' : spec.agg;
+    const agg = aggOf(spec);
     const says = /\b(number of|how many|count of|counts?)\b/.test(t) ? 'count'
         : /\b(average|avg|mean|typical)\b/.test(t) ? 'avg'
-        : /\b(total|sum of|combined)\b/.test(t) ? 'sum' : null;
-    const word = { count: 'a count of rows', avg: 'an average', sum: 'a total' };
+        : /\b(total|sum of|combined)\b/.test(t) ? 'sum'
+        // "Highest" alone may rank totals ("highest revenue"); these can't.
+        : /\b(max|maximum)\b/.test(t) ? 'max' : /\b(min|minimum)\b/.test(t) ? 'min' : null;
+    const word = { count: 'a count of rows', avg: 'an average', sum: 'a total', max: 'a maximum', min: 'a minimum' };
     if (says && says !== agg) return { says: word[says], is: `draws ${word[agg]}${agg !== 'count' ? ' of ' + spec.y : ''}`, honest: honestTitle(spec) };
     const used = new Set([spec.x, spec.y, spec.split, ...(spec.where || []).map((c) => c.field)].filter(Boolean));
     for (const f of prof.fields) {
@@ -107,6 +111,10 @@ function faithfulFindings(m, data, spec) {
     }
     const wrongTitle = titleMismatch(spec, data.prof);
     if (wrongTitle) add('title-mismatch', 'error', `the title says ${wrongTitle.says}, but the view ${wrongTitle.is}`, { title: wrongTitle.honest });
+    const groupField = spec.view === 'bar' || spec.view === 'line' ? data.prof.byName[spec.x] : null;
+    if (groupField && aggOf(spec) === 'sum' && !addsUp(spec.y) && groupField.distinct < data.prof.rows) {
+        add('sum-means-nothing', 'error', `${spec.y} is not an amount that adds up: a total over several rows stands for nothing. Use avg, max or min`, { agg: 'avg' });
+    }
     // Grouped into one row: the filter already fixes the field grouped by.
     if (m.groupedBy && m.rowsTotal === 1) {
         add('group-one-value', 'error', `grouping by ${m.groupedBy} gives one row: every matching row has the same ${m.groupedBy}. Group by another field, or show plain rows`, { group: '' });
@@ -114,7 +122,7 @@ function faithfulFindings(m, data, spec) {
     if (m.highlightMissing && m.highlightMissing.length) {
         const splitLines = spec.view === 'line' && m.lines && m.lines.length > 1;
         const what = spec.view === 'table' ? 'values (in no shown row)' : splitLines ? spec.split : spec.x;
-        add('highlight-missing', 'warning', `highlighted ${what} not in the picture:${m.highlightMissing.join(', ')}` +
+        add('highlight-missing', 'warning', `highlighted ${what} not in the picture: ${m.highlightMissing.join(', ')}` +
             (splitLines ? `. With one line per ${spec.split}, highlight takes line names (${m.lines.map((l) => l.name).join(', ')}); a highlighted line's gaps are already drawn as shaded bands` : ''),
             { highlight: (spec.highlight || []).filter((k) => !m.highlightMissing.includes(k)) });
     }
@@ -139,6 +147,10 @@ function faithfulFindings(m, data, spec) {
             `${m.categoriesTotal - m.categoriesShown} of ${m.categoriesTotal} ${spec.x} values are left out of the picture`,
             { other: true });
     }
+    if (m.plotShare != null && m.plotShare < 0.5) {
+        add('plot-squeezed', 'error',
+            `the ${spec.x} names take ${Math.round((1 - m.plotShare) * 100)}% of the chart's height, leaving the bars a sliver`, sideways(m));
+    }
     // What the chart says it drew, judged against the frame by bro.eye.
     const seen = m.drawn && m.drawn.length && bro.eye && bro.eye.marks ? bro.eye.marks(null, { marks: m.drawn }) : null;
     if (m.labelsCut > 0) {
@@ -147,12 +159,15 @@ function faithfulFindings(m, data, spec) {
     if (seen) {
         m.seen = { missing: seen.missing, invisible: seen.invisible, labelClashes: seen.labelClashes };
         if (seen.labelClashes > 0 && m.categoriesShown != null) {
-            const fix = !spec.labelAngle ? { labelAngle: 45 }
+            const fix = m.sideways ? { topN: Math.max(5, Math.floor(m.categoriesShown / 2)), other: true }
+                : !spec.labelAngle ? { labelAngle: 45 }
                 : spec.labelAngle < 90 ? { labelAngle: 90 }
-                : { topN: Math.max(5, Math.floor(m.categoriesShown / 2)), other: true };
+                : sideways(m);
             add('labels-collide', 'error', `${seen.labelClashes} pairs of category labels overlap on screen`, fix);
         }
-        const unseen = seen.results.filter((r) => r.kind !== 'label' && !r.visible).map((r) => r.id);
+        // The "other" bar may be a sliver: it stands for the values left out,
+        // and a scale chosen to show it would flatten the ones being compared.
+        const unseen = seen.results.filter((r) => r.kind !== 'label' && !r.visible && !(m.otherBucket && /^other \(\d+\)$/.test(r.id))).map((r) => r.id);
         if (unseen.length) {
             const names = unseen.slice(0, 4).join(', ') + (unseen.length > 4 ? ` and ${unseen.length - 4} more` : '');
             add('marks-invisible', 'error',
@@ -177,6 +192,11 @@ function faithfulFindings(m, data, spec) {
             (spec.opacity == null || spec.opacity > 0.25) ? { opacity: 0.2, pointSize: 1.5 } : null);
     }
     return out;
+}
+
+// Bars turned on their side, as many as have room for their name, the rest as one.
+function sideways(m) {
+    return m.categoriesShown > m.rowsFit ? { horizontal: true, topN: m.rowsFit - 1, other: true } : { horizontal: true };
 }
 
 function fmt(d) { return '[' + d.map((v) => +Number(v).toPrecision(4)).join(', ') + ']'; }
