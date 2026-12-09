@@ -437,6 +437,55 @@ test('a long table counts its rows per name', () => {
     check(new RegExp(`from the ${m.rowsTotal} of ${m.rowsAll} rows[^]*the first 12 rows[^]*each store: ${t.counts[0][0]}: ${t.counts[0][1]}`).test(drawnText(m)), 'and the companion is told: ' + drawnText(m).slice(-300));
 });
 
+test('a filtered count says what it is out of', () => {
+    L.sample('shop');
+    const where = [{ field: 'revenue', op: '>', value: 500 }];
+    L.apply({ view: 'table', group: 'product', columns: ['product'], where });
+    const m = L.report().manifest;
+    const all = new Map(L.state.data.prof.byName.product.top.map((t) => [t.value, t.count]));
+    check(m.outOf.length > 1 && m.outOf.every(([n, kept, of]) => of === all.get(n) && kept <= of), 'each against its whole group: ' + JSON.stringify(m.outOf));
+    const [n, kept, of] = m.outOf[0];
+    eq(document.querySelector('#view td[data-field="rows"]').textContent, `${kept.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}`, 'on the page');
+    check(drawnText(m).includes(`${n} ${kept} of ${of}`), 'and to the companion');
+    check(!kinds().length, 'nothing wrong with it: ' + kinds().join());
+    shot('out-of');
+    L.apply({ view: 'bar', x: 'product', agg: 'count', where });
+    eq(JSON.stringify(L.report().manifest.outOf), JSON.stringify(m.outOf), 'the bars know the same');
+    L.apply({ view: 'table', group: 'product', columns: ['product'], where: [{ field: 'product', op: '=', value: 'lamp' }] });
+    eq(L.report().manifest.outOf, null, 'filtered on the group itself, every row of it is there');
+});
+
+test('"every" and "all of their" are held to the counts', () => {
+    const libs = [{ manifest: { view: 'bar', series: [['alpinejs', 12], ['katex', 12], ['chartjs', 12], ['lit', 11], ['d3', 1]], outOf: [['alpinejs', 12, 12], ['katex', 12, 12], ['chartjs', 12, 16], ['lit', 11, 12], ['d3', 1, 12]] } }];
+    const over = (t) => groundAnswer(t, libs, drawnText).flatMap((s) => s.overclaimed.map((w) => `${w.text} ${w.kept}/${w.all}`)).join();
+    eq(over('Three libraries diverge on every case they have: alpinejs, katex (12 of 12 each) and chartjs (12 of 16). Then lit 11 of 12.'), 'chartjs 12/16', 'not chartjs');
+    eq(over('alpinejs, chartjs and katex each diverge on all 12 of their cases, then lit at 11.'), 'chartjs 12/16', 'names before the claim, and lit is past it');
+    eq(over('alpinejs and katex diverge on every case, while chartjs has 12 of 16.'), '', 'said right');
+    eq(over('Of all 45 cases, chartjs has 12.'), '', 'all of something else');
+    const short = groundAnswer('katex is at 12, then d3 1,850 vs 238.', [{ manifest: { view: 'table', series: [['threejs', 4858, 280], ['katex', 12, 264], ['d3', 1850, 238]] } }], drawnText);
+    eq(JSON.stringify(short[0].mispaired), '[]', 'a two-character name with a digit is a name');
+});
+
+test('the view is drawn to the room the page leaves it', () => {
+    L.sample('cities');
+    L.apply({ view: 'bar', x: 'region', y: 'population', agg: 'sum' });
+    const inside = () => {
+        const v = document.querySelector('#view').getBoundingClientRect();
+        return L.report().manifest.drawn.every((k) => k.y + k.h <= v.bottom + 1) && document.querySelector('#view .lens-notice').getBoundingClientRect().bottom <= v.bottom + 1;
+    };
+    check(inside(), 'labels and legend sit inside, the controls row included');
+    const a = document.querySelector('#lens-answer');
+    a.textContent = 'An answer long enough to wrap. '.repeat(14);
+    a.hidden = false;
+    frames(3);
+    check(inside(), 'an answer above it takes room and the chart is redrawn to fit');
+    shot('beside-answer');
+    a.hidden = true;
+    a.textContent = '';
+    frames(3);
+    check(inside(), 'and given back');
+});
+
 test('max and min per group; a summed price is a finding', () => {
     L.sample('shop');
     L.apply({ view: 'bar', x: 'product', y: 'price', agg: 'max', title: 'Maximum price by product' });

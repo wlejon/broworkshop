@@ -12,7 +12,7 @@ import { clear, h } from '/lib/kit/index.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 import { fmtNum, tickText } from './format.js';
 import { sidewaysBars, rowsThatFit } from './sideways.js';
-import { AGGS, aggOf, measureName } from './agg.js';
+import { AGGS, aggOf, measureName, rowsBefore } from './agg.js';
 
 const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55';
 const FONT = '11px system-ui, "Segoe UI", sans-serif';
@@ -546,8 +546,11 @@ export const chartView = {
             }
         }
         // What was drawn, as numbers: the companion reads its answer off these.
-        if (prepared.bars) m.series = prepared.bars.slice(0, 40).map((b) => [String(b.key), +b.v.toPrecision(6)]);
-        else if (spec.view === 'line') {
+        if (prepared.bars) {
+            m.series = prepared.bars.slice(0, 40).map((b) => [String(b.key), +b.v.toPrecision(6)]);
+            const before = a === 'count' ? rowsBefore(data, spec, spec.x) : null;
+            if (before) m.outOf = prepared.bars.slice(0, 40).filter((b) => !b.other).map((b) => [String(b.key), b.v, before.get(String(b.key))]);
+        } else if (spec.view === 'line') {
             // Sampled evenly, fewer per line when there are several; lineFacts
             // names the extremes and gaps sampling could step over.
             const per = m.lines.length > 1 ? 12 : 40;

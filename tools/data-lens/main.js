@@ -63,7 +63,19 @@ function renderInto(host, spec) {
 }
 
 function renderOnly(spec) {
+    state.drawnAt = viewBox();
     return renderInto($('#view'), spec);
+}
+
+// A chart is drawn to the size of its box, and what shares the page with it
+// (the answer, the controls, a change note) moves that box.
+function viewBox() {
+    const r = $('#view').getBoundingClientRect();
+    return `${Math.round(r.width)}x${Math.round(r.height)}`;
+}
+
+function fitsItsBox() {
+    return $('#view').hidden || state.drawnAt === viewBox();
 }
 
 function checkIn(root, manifest, spec, pins) {
@@ -123,6 +135,10 @@ function render() {
         state.findings = check(state.manifest, state.spec);
     }
     syncControls();
+    if (!fitsItsBox()) {
+        state.manifest = renderOnly(state.spec);
+        state.findings = check(state.manifest, state.spec);
+    }
     showFindings();
     const n = state.findings.length;
     app.status.ok(`${state.name}: ` + (n ? `${n} finding${n > 1 ? 's' : ''}` : 'nothing wrong found'));
@@ -317,7 +333,7 @@ function loadSample(name) {
 for (const b of document.querySelectorAll('[data-sample]')) {
     b.addEventListener('click', () => { try { loadSample(b.dataset.sample); } catch (e) { app.status.error(e.message); } });
 }
-window.addEventListener('resize', () => render());
+new ResizeObserver(() => { if (state.data && !fitsItsBox()) render(); }).observe($('#view'));
 
 /** Replace the spec as an agent would: keys the person pinned keep their values. */
 function apply(spec) {

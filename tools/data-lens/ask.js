@@ -85,6 +85,7 @@ A table answering a question shows only the columns that matter, sorted so the a
 When you are done, the view is what the person looks at beside your answer: make it show the answer (highlight what you name). When a highlight is all that is left to add, add it in the reply that sets done true.
 After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
 Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences (at most 60 words) using only the numbers shown to you. While done is false, answer is "". Keep each thought under 50 words.
+A count says how many, not how likely: where groups differ in size, say what it is out of ("12 of 16"), and never "all" unless the two numbers are equal.
 Never invent numbers. If the data cannot answer the question, say so in the answer.
 Your thoughts are guesses until a view shows them: the answer states only what a view showed, and drops any guess a view contradicted.
 Know the view only from what Data Lens reports it drew: if it says a table is not sorted, it is not sorted, whatever you asked for. If the view is not what you meant, fix the spec rather than describing it as you meant it.`;
@@ -92,7 +93,8 @@ Know the view only from what Data Lens reports it drew: if it says a table is no
 export function drawnText(m) {
     if (!m) return '(nothing drawn)';
     // The page says how many rows a filter kept; so is the companion told.
-    return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps: ` : '') + seriesText(m);
+    return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps: ` : '') + seriesText(m) +
+        (m.outOf ? `\n  the filter keeps, of all the rows each has: ${m.outOf.map(([n, kept, all]) => `${n} ${kept} of ${all}`).join('; ')}` : '');
 }
 
 function seriesText(m) {
@@ -121,6 +123,7 @@ function seriesText(m) {
         }).join('\n');
     }
     if (Array.isArray(s)) return `drawn (label, ${m.measure || 'value'}): ` + s.map(([k, v]) => `${k}: ${v}`).join('; ') +
+        (m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` : '') +
         (m.zeroBars && m.zeroBars.length ? `\n  ${m.zeroBars.length} of them are 0, drawn as empty slots: ${m.zeroBars.slice(0, 8).join(', ')}${m.zeroBars.length > 8 ? '…' : ''}` : '');
     if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}` +
         (s.higher ? `\n  ${s.higher.map(([f, n]) => `${f} is the higher in ${n}`).join(', ')} of the ${s.points} points` : '') +
@@ -257,14 +260,17 @@ export async function askData(companion, lens, question, opts) {
             // draw a view that shows them, drop them, or call them estimates.
             const unread = [...new Set(evidence.flatMap((s) => s.missing))];
             const wrong = evidence.flatMap((s) => s.mispaired || []);
-            if ((unread.length || wrong.length) && !challenged && i < maxRounds - 1) {
+            const notAll = evidence.flatMap((s) => s.overclaimed);
+            if ((unread.length || wrong.length || notAll.length) && !challenged && i < maxRounds - 1) {
                 challenged = true;
-                round.challenged = unread.concat(wrong.map((w) => w.text));
+                round.challenged = unread.concat(wrong.concat(notAll).map((w) => w.text));
                 const extra = [];
                 if (unread.length) extra.push({ kind: 'answer-unread', severity: 'error', check: 'faithful',
                     message: `your answer gives ${unread.join(', ')}, which no view drew. Show ${unread.length > 1 ? 'them' : 'it'} in a view, leave ${unread.length > 1 ? 'them' : 'it'} out, or say plainly ${unread.length > 1 ? 'they are estimates' : 'it is an estimate'}` });
                 if (wrong.length) extra.push({ kind: 'answer-mispaired', severity: 'error', check: 'faithful',
                     message: 'your answer joins numbers to the wrong names: ' + wrong.map((w) => `${w.text} is drawn for ${w.drawnFor}, not ${w.said}`).join('; ') });
+                if (notAll.length) extra.push({ kind: 'answer-overclaims', severity: 'error', check: 'faithful',
+                    message: `your answer says all or every of ${notAll.map((w) => `${w.text}, which is ${w.kept} of ${w.all}`).join('; ')}. Say it of the others only` });
                 round.findings = round.findings.concat(extra);
                 continue;
             }

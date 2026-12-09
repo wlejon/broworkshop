@@ -50,6 +50,7 @@ A spec is the whole state of the picture, for example
 
 `where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
 A filtered view says which rows it shows under its title.
+A filtered table grouped by a field shows each count beside the rows the group has in all, such as "12 of 16".
 
 Each render returns a manifest of what was drawn, as numbers, set against what
 the data holds:

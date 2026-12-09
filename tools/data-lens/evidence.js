@@ -14,7 +14,8 @@
 //
 //   groundAnswer(answer, rounds, drawnText) ->
 //     [{ text, round: index | null, found: [token], worked: [token],
-//        missing: [token], mispaired: [{ text, said, drawnFor }] }]
+//        missing: [token], mispaired: [{ text, said, drawnFor }],
+//        overclaimed: [{ text, kept, all }] }]   names said to be "all" that aren't
 
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
 
@@ -190,6 +191,7 @@ export function pairsOf(m) {
     } else if (s && s.edges) {
         for (const [, n, x, y] of s.edges) { put(n, x); put(n, y); }
     }
+    for (const [n, kept, all] of m.outOf || []) { put(n, kept); put(n, all); }
     for (const [n, x, y] of m.pointsMarked || []) { put(n, x); if (y != null) put(n, y); }
     for (const l of m.lines || []) {
         for (const [k, v] of [l.first, l.last, ...(l.highest || []), ...(l.lowest || [])]) put(k, v);
@@ -239,10 +241,33 @@ function mispaired(text, claims, allPairs, ownPairs) {
     return bad;
 }
 
+// "Six libraries diverge on every case they have: alpinejs, katex and chartjs"
+// when a view counted 12 of chartjs's 16: the names a sentence puts under
+// "all of their" or "every" whose counts say otherwise.
+const ALL_OF = /\ball (?:\d[\d,]* )?(?:of )?(?:its|their)\b|\b(?:on|in) every (?:single )?\w+|\bevery (?:single )?\w+ (?:of (?:its|theirs?)|they have|it has)\b/i;
+function overclaimed(text, names, rounds) {
+    const outOf = new Map(rounds.flatMap((r) => (r.manifest && r.manifest.outOf) || []).map(([n, kept, all]) => [n.toLowerCase(), [kept, all]]));
+    const bad = [];
+    let from = 0;
+    for (const part of text.split(/(;|\b(?:then|while|whereas|but|followed by)\b)/i)) {
+        const to = from + part.length;
+        if (ALL_OF.test(part)) for (const x of names) {
+            const [kept, all] = outOf.get(x.n) || [];
+            if (x.at >= from && x.at < to && kept < all) bad.push({ text: text.slice(x.at, x.end), kept, all });
+        }
+        from = to;
+    }
+    return bad;
+}
+
+// Long enough not to be found inside ordinary words: three letters, or two
+// characters with a digit ("d3").
+const nameLike = (n) => /\p{L}/u.test(n) && (n.length >= 3 || (n.length === 2 && /\d/.test(n)));
+
 // Where a sentence says the names the views drew, in order.
 function namesIn(text, allPairs) {
     const lower = text.toLowerCase();
-    return Array.from(allPairs.keys()).filter((n) => n.length >= 3 && /\p{L}/u.test(n))
+    return Array.from(allPairs.keys()).filter(nameLike)
         .flatMap((n) => {
             const out = [];
             // The bar "other (11)" is "the other 11" or "the others" in a sentence.
@@ -264,7 +289,8 @@ function namesIn(text, allPairs) {
 export async function askGrounded(companion, req, field, sources, drawnText) {
     const faults = (r) => groundAnswer(r.json[field], sources, drawnText).flatMap((s) =>
         s.missing.map((t) => ({ text: t, why: `${t} is not among the numbers shown` }))
-            .concat(s.mispaired.map((w) => ({ text: w.text, why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` }))));
+            .concat(s.mispaired.map((w) => ({ text: w.text, why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` })))
+            .concat(s.overclaimed.map((w) => ({ text: w.text, why: `${w.text} is ${w.kept} of ${w.all}, not all` }))));
     const r = await companion.ask(req);
     if (!r.json) return r;
     let bad = faults(r);
@@ -328,6 +354,6 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const worked = unread.filter((c) => isTotal(c) || (c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
         const missing = unread.map((c) => c.text).filter((t) => !worked.includes(t));
         const seen = claims.filter((c) => read(c));
-        return { text, round: best, found: seen.map((c) => c.text), worked, missing, mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs) };
+        return { text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs) };
     });
 }

@@ -58,6 +58,7 @@ function showAnswer(a, r) {
         let rest = s.text;
         const marked = s.missing.map((tok) => ({ tok, at: s.text.indexOf(tok), title: 'not read off any view the companion drew' }))
             .concat((s.mispaired || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `drawn for ${w.drawnFor}, not ${w.said}` })))
+            .concat((s.overclaimed || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not all: ${w.kept} of ${w.all}` })))
             .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
         for (const x of marked) {
             const at = rest.indexOf(x.tok);
@@ -70,6 +71,7 @@ function showAnswer(a, r) {
         const el = h('span.lens-ev', { title: `shown in view ${s.round + 1}: click to see it`, dataset: { round: String(s.round) } }, ...parts);
         el.onclick = () => {
             lens.apply(specOf(s.round));
+            lens.heal();
             for (const o of a.querySelectorAll('.lens-ev')) o.classList.toggle('on', o === el);
         };
         return el;
@@ -114,6 +116,8 @@ export async function askNow(question, opts) {
         a.hidden = false;
         a.classList.remove('stale');
         a.classList.toggle('unfinished', !!r.outOfViews);
+        // The answer takes its room from the view: healed again at that size.
+        r.spec = lens.heal().spec;
         setState(`${r.rounds.length} round${r.rounds.length > 1 ? 's' : ''}, ${(r.ms / 1000).toFixed(1)} s`, r.outOfViews ? 'warn' : 'ok');
         ui.log(`asked "${question}": ${r.rounds.length} rounds`);
         return r;

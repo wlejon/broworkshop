@@ -29,6 +29,17 @@ export function tableAgg(spec) {
     return AGGS[spec.agg] && spec.agg !== 'count' ? spec.agg : 'avg';
 }
 
+/**
+ * How many rows each value of `field` has before the filter: a count under a
+ * filter means little without it (12 diverging cases of 12, or of 16). Null
+ * when nothing else is filtered on, so every row of a group is in it.
+ */
+export function rowsBefore(data, spec, field) {
+    if (!data.whereText || !data.all || (spec.where || []).every((w) => w.field === field)) return null;
+    return new Map(data.all.query().groupBy(field).agg({ n: bro.table.count() }).toArray()
+        .filter((g) => g[field] != null).map((g) => [String(g[field]), Number(g.n)]));
+}
+
 // Amounts per unit, shares and levels: adding them up over rows gives a
 // number that stands for nothing ("total price", "total growth_pct").
 export function addsUp(field) {

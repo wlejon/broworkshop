@@ -8,7 +8,7 @@
 
 import { h, clear } from '/lib/kit/index.js';
 import { fmtNum, defaultDecimals, missingSpan, precisionCheck } from './format.js';
-import { AGGS, tableAgg } from './agg.js';
+import { AGGS, tableAgg, rowsBefore } from './agg.js';
 
 const NUMERIC = ['i32', 'u32', 'i64', 'u64', 'f32', 'f64'];
 
@@ -95,6 +95,8 @@ export const tableView = {
             total = table.stats().rowCount;
         }
         const aggName = tableAgg(spec);
+        // Under a filter, a group's rows are some of those it has.
+        const before = grouped ? rowsBefore(data, spec, gx) : null;
         const ROWS = { name: 'rows', kind: 'count', type: 'i64', decimals: 0 };
         const fieldOf = (f) => (f === 'rows' && grouped ? ROWS : prof.byName[f]);
         const label = (f) => (grouped && f !== gx && f !== 'rows' ? `${aggName} ${f}` : f);
@@ -123,12 +125,14 @@ export const tableView = {
             const fld = fieldOf(f);
             const v = r[f];
             const num = NUMERIC.includes(fld.type);
-            const text = v == null ? '—' : num ? fmtNum(v, decimals(f), fld.year) : String(v);
+            const of = f === 'rows' && before ? before.get(String(r[gx])) : null;
+            const text = v == null ? '—' : of != null ? `${fmtNum(v, 0)} of ${fmtNum(of, 0)}` : num ? fmtNum(v, decimals(f), fld.year) : String(v);
             return h('td' + (num ? '.num' : '') + (wrap.has(f) ? '.wrap' : '') + (v == null ? '.null' : ''),
                 { dataset: { field: f }, title: num || v == null ? undefined : String(v) }, text);
         })));
         const parts = [];
-        if (grouped) parts.push(`one row per ${gx}, ${aggName} of each measure over its rows`);
+        if (grouped) parts.push(`one row per ${gx}` + (fields.length > 2 ? `, ${aggName} of each measure over its rows` : '') +
+            (before ? `, how many of its rows the filter keeps` : ''));
         if (gaps && gaps.length) parts.push(`no rows ${gaps.slice(0, 3).map(gapText).join('; ')}${gaps.length > 3 ? ` and ${gaps.length - 3} more gaps` : ''}`);
         if (rows.length < total) parts.push(`${grouped ? gx + ' values' : 'rows'} 1–${rows.length} of ${total.toLocaleString('en-US')}`);
         const notice = parts.length ? h('div.lens-notice', null, parts.join(' · ')) : null;
@@ -148,6 +152,7 @@ export const tableView = {
             fieldsShown: fields.map(label),
             groupedBy: grouped ? gx : null,
             gaps,
+            outOf: before ? rows.slice(0, 40).filter((r) => r[gx] != null).map((r) => [String(r[gx]), r.rows, before.get(String(r[gx]))]) : null,
             rowsHighlighted: host.querySelectorAll('tr.hl').length,
             highlightMissing: (spec.highlight || []).filter((s) => String(s) && !hlHit.has(String(s).toLowerCase())),
             fieldsTotal: prof.fields.length,
