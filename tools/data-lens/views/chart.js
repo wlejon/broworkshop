@@ -250,21 +250,79 @@ export const chartView = {
             if (spec.view === 'line') {
                 // Break each line where its data stops: a segment drawn across
                 // missing dates would say there were values there.
+                // Highlighted lines (by name) are drawn bright and on top; the
+                // rest stay for comparison, dimmed. A stretch with no data is
+                // a shaded band, so a missing fortnight reads as missing.
+                const multi = prepared.series.length > 1;
+                const names = prepared.series.map((s) => s.name);
+                const hl = multi ? (spec.highlight || []).filter((k) => names.includes(k)) : [];
+                const lit = (s) => !hl.length || hl.includes(s.name);
+                const drawn = prepared.series.map((s, si) => ({ s, f: lineFacts(s.points), color: multi ? SERIES[si] : MARK }));
                 m.lines = [];
-                ctx.lineWidth = prepared.series.length > 1 ? 1.25 : 1.5;
-                prepared.series.forEach((s, si) => {
-                    const f = lineFacts(s.points);
-                    ctx.strokeStyle = prepared.series.length > 1 ? SERIES[si] : MARK;
+                m.gapBands = [];
+                for (const { s, f, color } of drawn) {
+                    if (!lit(s)) continue;
+                    for (const i of f.gapStarts) {
+                        const x0 = X(s.points[i - 1].x), x1 = X(s.points[i].x);
+                        ctx.globalAlpha = 0.14;
+                        ctx.fillStyle = color;
+                        ctx.fillRect(x0, P.t, x1 - x0, P.b - P.t);
+                        ctx.globalAlpha = 1;
+                        if (x1 - x0 > 44) {
+                            ctx.fillStyle = MUTED;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'top';
+                            ctx.fillText('no data', (x0 + x1) / 2, P.t + 4);
+                        }
+                        m.gapBands.push({ series: s.name, from: String(s.points[i - 1].label), to: String(s.points[i].label), px: Math.round(x1 - x0) });
+                    }
+                }
+                const order = drawn.filter((d) => !lit(d.s)).concat(drawn.filter((d) => lit(d.s)));
+                for (const { s, f, color } of order) {
+                    const on = lit(s);
+                    ctx.globalAlpha = on ? 1 : 0.28;
+                    ctx.lineWidth = on && hl.length ? 2 : multi ? 1.25 : 1.5;
+                    ctx.strokeStyle = color;
                     ctx.beginPath();
                     s.points.forEach((p, i) => {
                         if (i === 0 || f.gapStarts.has(i)) ctx.moveTo(X(p.x), Y(p.y)); else ctx.lineTo(X(p.x), Y(p.y));
                     });
                     ctx.stroke();
+                }
+                ctx.globalAlpha = spec.opacity != null ? spec.opacity : 1;
+                for (const { s, f, color } of drawn) {
                     delete f.gapStarts;
-                    m.lines.push(Object.assign({ name: s.name, color: ctx.strokeStyle }, f));
-                });
+                    m.lines.push(Object.assign({ name: s.name, color, highlighted: hl.includes(s.name) }, f));
+                }
                 m.gaps = m.lines.flatMap((l) => l.gaps);
+                if (multi) m.highlightMissingLines = (spec.highlight || []).filter((k) => !names.includes(k));
+                else if ((spec.highlight || []).length) {
+                    // One line: highlighted x values are marked points, labelled with their value.
+                    const pts = prepared.series[0].points;
+                    const at = new Map(pts.map((p) => [String(p.label), p]));
+                    const key = (k) => (at.has(k) ? k : Array.from(at.keys()).find((l) => l.startsWith(k)));
+                    m.highlightMissingLines = [];
+                    m.pointsMarked = [];
+                    ctx.font = FONT;
+                    for (const k of spec.highlight) {
+                        const p = at.get(key(k));
+                        if (!p) { m.highlightMissingLines.push(k); continue; }
+                        const px = X(p.x), py = Y(p.y);
+                        ctx.fillStyle = INK;
+                        ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+                        ctx.strokeStyle = MARK; ctx.lineWidth = 2;
+                        ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.stroke();
+                        const label = `${String(p.label)}: ${shortNum(p.y)}`;
+                        const w = ctx.measureText(label).width;
+                        const lx = Math.min(Math.max(px - w / 2, P.l), P.r - w), ly = Math.max(P.t + 2, py - 24);
+                        ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                        ctx.fillText(label, lx, ly);
+                        marks.push({ id: 'label:' + label, kind: 'label', x: lx, y: ly, w, h: 13 });
+                        m.pointsMarked.push([String(p.label), +p.y.toPrecision(5)]);
+                    }
+                }
                 ctx.strokeStyle = MARK;
+                ctx.fillStyle = MARK;
             }
             const r = spec.pointSize || (spec.view === 'line' ? 2 : 2.5);
             const cells = new Map();
@@ -357,7 +415,10 @@ export const chartView = {
         if (spec.highlight && spec.highlight.length) parts.push('highlighted: ' + spec.highlight.join(', '));
         legend.textContent = parts.join(' · ');
         if (m.lines && m.lines.length > 1) {
-            for (const l of m.lines) legend.appendChild(h('span.lens-key', null, h('i', { style: `background:${l.color}` }), l.name));
+            const anyLit = m.lines.some((l) => l.highlighted);
+            for (const l of m.lines) {
+                legend.appendChild(h('span.lens-key' + (anyLit && !l.highlighted ? '.dim' : ''), null, h('i', { style: `background:${l.color}` }), l.name));
+            }
         }
         // What was drawn, as numbers: the companion reads its answer off these.
         if (prepared.bars) m.series = prepared.bars.slice(0, 40).map((b) => [String(b.key), +b.v.toPrecision(6)]);
@@ -374,7 +435,7 @@ export const chartView = {
             for (const a of p) { sxy += (a.x - mx) * (a.y - my); sxx += (a.x - mx) ** 2; syy += (a.y - my) ** 2; }
             m.series = { points: n, pearson: +(sxy / Math.sqrt(sxx * syy || 1)).toFixed(3), x: [Math.min(...p.map((a) => a.x)), Math.max(...p.map((a) => a.x))], y: m.dataY };
         }
-        m.highlightMissing =(spec.highlight || []).filter((k) => prepared.bars && !prepared.bars.some((b) => String(b.key) === k));
+        m.highlightMissing = m.highlightMissingLines || (spec.highlight || []).filter((k) => prepared.bars && !prepared.bars.some((b) => String(b.key) === k));
         m.notice = true;
         return m;
     },

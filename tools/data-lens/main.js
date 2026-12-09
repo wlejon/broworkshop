@@ -311,7 +311,7 @@ const lensForAgent = {
     name: () => state.name,
     pins: () => Array.from(state.pins).map((k) => [k, state.spec[k]]),
     apply,
-    heal: () => { heal(); return { spec: state.spec, manifest: state.manifest, findings: state.findings }; },
+    heal: () => { const r = heal(); return { spec: state.spec, manifest: state.manifest, findings: state.findings, steps: r.steps }; },
     // Off the main view: draw and heal a spec inside another element (an explore card).
     healIn: (host, spec) => {
         const id = host.id || (host.id = 'lens-card-' + Math.random().toString(36).slice(2, 8));

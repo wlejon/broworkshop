@@ -18,7 +18,7 @@ function ask(q) {
     console.log(`LENS| A: ${r.answer}  (${(r.ms / 1000).toFixed(1)} s, ${r.rounds.length} rounds)`);
     r.rounds.forEach((x, i) => {
         console.log(`LENS|   ${i + 1}. [${(x.ms / 1000).toFixed(1)}s ${x.promptTokens}+${x.tokens}tok] ${x.thought}`);
-        console.log(`LENS|      spec ${JSON.stringify(x.spec)} findings ${x.findings.map((f) => f.kind).join(',') || '-'}`);
+        console.log(`LENS|      spec ${JSON.stringify(x.spec)} findings ${x.findings.map((f) => f.kind).join(',') || '-'} healed ${(x.steps || []).flatMap((s) => s.applied.map((a) => a.kind)).join(',') || '-'}`);
     });
     check(!r.outOfViews, 'answered within the views, not forced at the end');
     check(!(r.toolIssues || []).length, 'no flaws in Data Lens itself: ' + (r.toolIssues || []).map((f) => f.kind + ': ' + f.message).join('; '));
@@ -46,6 +46,12 @@ if (!companionPath()) {
         const r = ask('Was any store closed for a stretch of days?');
         check(/harbour/i.test(r.answer), 'names Harbour: ' + r.answer);
         check(/sep|2025-09/i.test(r.answer), 'in September: ' + r.answer);
+        // The view beside the answer shows it: Harbour picked out, its closure a band.
+        const m = L.report().manifest;
+        if (m.view === 'line' && m.lines && m.lines.length > 1) {
+            check((r.pointedAt || []).includes('Harbour') || (L.report().spec.highlight || []).includes('Harbour'), 'Harbour highlighted: ' + JSON.stringify(L.report().spec.highlight));
+            check((m.gapBands || []).some((b) => b.series === 'Harbour'), 'its closure drawn as a band');
+        }
         shot('shop-closed');
     });
 

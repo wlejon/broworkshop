@@ -67,13 +67,14 @@ export function specSchema(prof) {
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (x values that answer the question; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), title (the question the view answers, in plain words).
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), title (the question the view answers, in plain words).
 Bars compare a category against a measure. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
 A person asks a question. You reply with one JSON object: a short thought, the view spec that answers it, done, and an answer.
 ${SPEC_HELP}
 A table answering a question shows only the columns that matter, sorted so the answer reads from the top.
+When you are done, the view is what the person looks at beside your answer: make it show the answer (highlight what you name).
 After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
 Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences using only the numbers shown to you. While done is false, answer is "".
 Never invent numbers. If the data cannot answer the question, say so in the answer.
@@ -113,6 +114,14 @@ export function drawnText(m) {
  */
 export function agentOwns(f) {
     return f.check === 'faithful' || !!f.fix || f.kind === 'spec-error';
+}
+
+/** What heal changed in the model's spec, and why: so it doesn't put it back. */
+function fixedText(steps) {
+    const applied = (steps || []).flatMap((s) => s.applied);
+    if (!applied.length) return 'Data Lens drew it as you specified. ';
+    return 'Data Lens changed your spec before drawing it:\n' +
+        applied.map((a) => `- ${JSON.stringify(a.fix)}, because ${a.kind}: ${a.message}`).join('\n') + '\n';
 }
 
 function findingsText(list) {
@@ -164,7 +173,7 @@ export async function askData(companion, lens, question, opts) {
     // Keeps the prompt short however many rounds it takes.
     const transcriptOf = () => head + rounds.map((x, i) => i < rounds.length - 1
         ? `\n\nView ${i + 1}: ${JSON.stringify(x.spec)}\nIt showed: ${briefText(x.manifest)}`
-        : `\n\nView ${i + 1} (the current one), you proposed: ${JSON.stringify(x.reply)}\nData Lens applied its own fixes and drew: ${drawnText(x.manifest)}\n${findingsText(x.findings)}`).join('') +
+        : `\n\nView ${i + 1} (the current one), you proposed: ${JSON.stringify(x.reply)}\n${fixedText(x.steps)}It drew: ${drawnText(x.manifest)}\n${findingsText(x.findings)}`).join('') +
         (rounds.length ? '\n\nNow reply again: revise the spec if the view is wrong, or set done true and answer from the numbers drawn.' : '');
     const maxRounds = o.maxRounds || 5;
     for (let i = 0; i < maxRounds; i++) {
@@ -186,7 +195,7 @@ export async function askData(companion, lens, question, opts) {
         // Where a round's time goes: the model (generate, and the call around
         // it: tokenize, grammar) and the lens (draw, check, heal).
         const time = { generate: r.ms, ask: askMs, lens: Date.now() - tLens, at: Date.now() - t0 };
-        const round = { thought: reply.thought, spec, healed: shown.spec, findings: shown.findings, ms: r.ms, time, tokens: r.tokens, promptTokens: r.promptTokens, done: reply.done, answer: reply.answer, reply, manifest: shown.manifest };
+        const round = { thought: reply.thought, spec, healed: shown.spec, steps: shown.steps || [], findings: shown.findings, ms: r.ms, time, tokens: r.tokens, promptTokens: r.promptTokens, done: reply.done, answer: reply.answer, reply, manifest: shown.manifest };
         rounds.push(round);
         if (o.onStep) o.onStep(round);
         // Hold the agent only to what its spec can change; the tool's own
@@ -194,7 +203,8 @@ export async function askData(companion, lens, question, opts) {
         const theirs = shown.findings.filter((f) => !agentOwns(f));
         round.toolIssues = theirs;
         if (reply.done && !shown.findings.some((f) => f.severity === 'error' && agentOwns(f))) {
-            return { answer: reply.answer, spec: shown.spec, rounds, ms: Date.now() - t0, toolIssues: theirs };
+            const pointed = pointAtAnswer(lens, shown, reply.answer);
+            return { answer: reply.answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs };
         }
     }
     // Out of views: answer from what was seen, and say what is still unsure.
@@ -206,6 +216,36 @@ export async function askData(companion, lens, question, opts) {
     const answer = (r.json && r.json.answer) || last.answer || '';
     rounds.push({ thought: '(answer from the views so far)', spec: last.spec, healed: last.healed, findings: [], ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: true, answer, final: true });
     return { answer, spec: last.healed, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [] };
+}
+
+/**
+ * The view beside an answer should show what the answer names: the bars or
+ * lines it mentions are highlighted, the rest dimmed. Only when it names some
+ * but not all of them, and the person hasn't pinned the highlight.
+ * Returns { spec, names } when it changed the view.
+ */
+export function pointAtAnswer(lens, shown, answer) {
+    const m = shown.manifest, spec = shown.spec || {};
+    if (!m || !answer || lens.pins().some(([k]) => k === 'highlight')) return null;
+    const names = m.view === 'line' && m.lines && m.lines.length > 1 ? m.lines.map((l) => l.name)
+        : m.view === 'bar' && Array.isArray(m.series) ? m.series.map(([k]) => k) : [];
+    const lower = answer.toLowerCase();
+    // One line: the dates (x values) the answer cites become marked points.
+    if (m.view === 'line' && m.lines && m.lines.length === 1 && !(spec.highlight || []).length) {
+        const cited = Array.from(new Set(answer.match(/\d{4}-\d{2}-\d{2}/g) || [])).slice(0, 3);
+        if (!cited.length) return null;
+        lens.apply(Object.assign({}, spec, { highlight: cited }));
+        const healed = lens.heal();
+        return { spec: healed.spec, names: cited };
+    }
+    const named = names.filter((n) => n && new RegExp(`(^|[^\\p{L}\\p{N}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(lower));
+    if (!named.length || named.length === names.length) return null;
+    const have = spec.highlight || [];
+    if (named.every((n) => have.includes(n)) && have.length === named.length) return null;
+    const next = Object.assign({}, spec, { highlight: named });
+    lens.apply(next);
+    const healed = lens.heal();
+    return { spec: healed.spec || next, names: named };
 }
 
 const FINAL = { type: 'object', properties: { answer: { type: 'string', maxLength: 400 } }, required: ['answer'] };

@@ -34,6 +34,8 @@
 .lens-canvas { flex: 1; width: 100%; min-height: 0; }
 .lens-notice { color: var(--k-muted); font-size: var(--k-size); padding-top: 6px; flex: none; }
 .lens-key { margin-left: 14px; color: var(--k-text); white-space: nowrap; }
+.lens-key.dim { color: var(--k-muted); }
+.lens-key.dim i { opacity: 0.35; }
 .lens-key i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; border-radius: 1px; }
 
 .lens-side { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; width: 340px; }

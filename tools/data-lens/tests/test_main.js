@@ -163,6 +163,25 @@ test('split lines: one per store, and the closed store\'s gap is declared on its
     check(f && /Market 2025-11-05/.test(f.message), 'the mistyped day is named: ' + (f && f.message));
     eq(kinds().length, 1, 'and nothing else: ' + kinds().join(','));
     shot('shop-split');
+    // Point at the answer: Harbour bright, the others dimmed, its closure a shaded band.
+    L.set({ highlight: ['Harbour'], scale: 'log' });
+    const m2 = L.report().manifest;
+    check(m2.lines.find((l) => l.name === 'Harbour').highlighted, 'Harbour highlighted');
+    eq(m2.gapBands.length, 1, 'one gap band');
+    check(m2.gapBands[0].series === 'Harbour' && m2.gapBands[0].px > 30, 'Harbour\'s closure is a visible band: ' + JSON.stringify(m2.gapBands));
+    check(!kinds().includes('highlight-missing'), 'the highlight names a real line');
+    shot('shop-harbour');
+    L.set({ highlight: ['Harbor'] });
+    check(kinds().includes('highlight-missing'), 'a misspelt line name is reported');
+    L.set({ highlight: [], scale: 'linear' });
+    // One line: highlighted dates become marked, labelled points; a date not drawn is reported.
+    L.set({ split: '', where: [{ field: 'product', op: '=', value: 'lamp' }], highlight: ['2025-06-15', '2025-13-01'] });
+    const m3 = L.report().manifest;
+    eq((m3.pointsMarked || []).length, 1, 'the peak is marked: ' + JSON.stringify(m3.pointsMarked));
+    check(kinds().includes('highlight-missing'), 'the date that isn\'t there is reported: ' + kinds().join(','));
+    check(!kinds().includes('labels-collide'), 'the point label clashes with nothing');
+    shot('shop-lamp-peak');
+    L.set({ highlight: [], where: [] });
     L.set({ view: 'line', x: 'date', y: 'units', split: 'product', smooth: 14 });
     const kettle = L.report().manifest.lines.find((l) => l.name === 'kettle');
     check(kettle.last[1] < kettle.first[1] * 0.6, 'kettle falls through the year: ' + JSON.stringify([kettle.first, kettle.last]));

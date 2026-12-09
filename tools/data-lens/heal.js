@@ -60,7 +60,9 @@ function faithfulFindings(m, data, spec) {
     if (m.empty) add('nothing-drawn', 'error', `no rows have both ${spec.x} and ${spec.y}`, { view: 'table' });
     if (m.filtered && !m.filterStated) add('filter-unstated', 'error', 'the view shows a subset of the rows and does not say which');
     if (m.highlightMissing && m.highlightMissing.length) {
-        add('highlight-missing', 'warning', `highlighted ${spec.x} not in the picture: ${m.highlightMissing.join(', ')}`,
+        const splitLines = spec.view === 'line' && m.lines && m.lines.length > 1;
+        add('highlight-missing', 'warning', `highlighted ${splitLines ? spec.split : spec.x} not in the picture: ${m.highlightMissing.join(', ')}` +
+            (splitLines ? `. With one line per ${spec.split}, highlight takes line names (${m.lines.map((l) => l.name).join(', ')}); a highlighted line's gaps are already drawn as shaded bands` : ''),
             { highlight: (spec.highlight || []).filter((k) => !m.highlightMissing.includes(k)) });
     }
     if (m.view === 'table') {
@@ -165,7 +167,7 @@ export function heal(spec, render, check, maxSteps) {
         for (const f of fixable) cur = applyFix(cur, f.fix);
         if (JSON.stringify(cur) === before) break;
         list = check(render(cur), cur);
-        steps.push({ applied: fixable.map((f) => ({ kind: f.kind, fix: f.fix })), left: list.length });
+        steps.push({ applied: fixable.map((f) => ({ kind: f.kind, fix: f.fix, message: f.message })), left: list.length });
     }
     return { spec: cur, steps, findings: list };
 }
