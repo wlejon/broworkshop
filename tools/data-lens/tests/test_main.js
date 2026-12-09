@@ -237,6 +237,15 @@ test('a scatter names its edge points as each row\'s own pair', () => {
     const widest = s.edges.find((e) => e[0] === 'highest area_km2');
     check(widest && widest[1] !== 'Tokyo', 'the widest city is another row: ' + JSON.stringify(widest));
     check(/Tokyo: 2194, 37400068/.test(drawnText(L.report().manifest)), 'and the companion reads the pair');
+    // On the chart: the two edges named, unless the view highlights others.
+    const marked = L.report().manifest.pointsMarked.map(([n]) => n);
+    check(marked.includes('Tokyo') && marked.includes(widest[1]), 'Tokyo and the widest city are labelled: ' + marked);
+    check(!kinds().length, 'labels sit clear of each other: ' + kinds().join(','));
+    shot('scatter-named');
+    L.set({ view: 'scatter', x: 'area_km2', y: 'population', highlight: ['Delhi', 'Atlantis'] });
+    const m2 = L.report().manifest;
+    eq(JSON.stringify(m2.pointsMarked.map(([n]) => n)), '["Delhi"]', 'a highlight names its own points');
+    eq(JSON.stringify(m2.highlightMissing), '["Atlantis"]', 'and says which it could not find');
 });
 
 test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {

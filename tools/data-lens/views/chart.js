@@ -286,6 +286,9 @@ export const chartView = {
             const xs = prepared.points.map((p) => p.x);
             const xd = { lo: Math.min(...xs), hi: Math.max(...xs) };
             if (xd.hi === xd.lo) xd.hi = xd.lo + 1;
+            // A scatter's outermost points sit inside the plot, not on its
+            // clipped edge: 2% of room each side.
+            if (spec.view === 'scatter') { const pad = (xd.hi - xd.lo) * 0.02; xd.lo -= pad; xd.hi += pad; }
             const X = scaler(xd, 'linear', P.l, P.r);
             ctx.globalAlpha = spec.opacity != null ? spec.opacity : 1;
             ctx.fillStyle = MARK;
@@ -378,6 +381,46 @@ export const chartView = {
                 cells.set(key, (cells.get(key) || 0) + 1);
             }
             ctx.globalAlpha = 1;
+            // Named points: the highlighted ones, or else the edges (the
+            // highest of each measure), ringed and labelled with their name.
+            if (spec.view === 'scatter' && prepared.nameField && prepared.points.length) {
+                const pts = prepared.points;
+                const find = (k) => {
+                    const lk = String(k).toLowerCase();
+                    return pts.find((p) => p.label.toLowerCase() === lk) || pts.find((p) => p.label.toLowerCase().startsWith(lk));
+                };
+                let named;
+                if ((spec.highlight || []).length) {
+                    named = spec.highlight.map((k) => [k, find(k)]);
+                    m.highlightMissingLines = named.filter(([, p]) => !p).map(([k]) => k);
+                    named = named.filter(([, p]) => p).map(([, p]) => p);
+                } else {
+                    const top = (f) => pts.reduce((a, b) => (f(b) > f(a) ? b : a));
+                    named = [top((p) => p.y), top((p) => p.x)];
+                }
+                named = named.filter((p, i) => named.indexOf(p) === i).slice(0, 6);
+                const placed = [];
+                ctx.font = FONT;
+                m.pointsMarked = [];
+                for (const p of named) {
+                    const px = X(p.x), py = Y(p.y);
+                    ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+                    ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.stroke();
+                    const label = p.label;
+                    const w = ctx.measureText(label).width;
+                    // Right of the point, or left when that runs off the plot;
+                    // below instead when it would sit on a label already placed.
+                    let lx = px + 9 + w > P.r ? px - 9 - w : px + 9, ly = Math.max(P.t, py - 7);
+                    const hits = (x, y) => placed.some((q) => x < q.x + q.w && x + w > q.x && y < q.y + 13 && y + 13 > q.y);
+                    if (hits(lx, ly)) ly = Math.min(P.b - 13, py + 8);
+                    if (hits(lx, ly)) continue;
+                    ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                    ctx.fillText(label, lx, ly);
+                    placed.push({ x: lx, y: ly, w });
+                    marks.push({ id: 'label:' + label, kind: 'label', x: lx, y: ly, w, h: 13 });
+                    m.pointsMarked.push([label, p.x, p.y]);
+                }
+            }
             let crowded = 0;
             for (const c of cells.values()) if (c > 1) crowded += c;
             m.overplot = prepared.points.length ? crowded / prepared.points.length : 0;
@@ -455,7 +498,9 @@ export const chartView = {
         const shownHl = m.lines && m.lines.length > 1 ? m.lines.filter((l) => l.highlighted && m.lines.some((o) => !o.highlighted)).map((l) => l.name)
             : m.pointsMarked ? m.pointsMarked.map(([k]) => k)
             : prepared.bars ? (spec.highlight || []).filter((k) => prepared.bars.some((b) => String(b.key) === k)) : [];
-        if (shownHl.length) parts.push('highlighted: ' + shownHl.join(', '));
+        if (spec.view === 'scatter' && m.pointsMarked && m.pointsMarked.length && !(spec.highlight || []).length) {
+            parts.push(`named: the highest ${spec.y} and the highest ${spec.x}`);
+        } else if (shownHl.length) parts.push('highlighted: ' + shownHl.join(', '));
         legend.textContent = parts.join(' · ');
         if (m.lines && m.lines.length > 1) {
             const anyLit = m.lines.some((l) => l.highlighted);
