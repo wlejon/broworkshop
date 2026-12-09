@@ -88,7 +88,6 @@
         { "dir": "demos/lighting-demo" },
         { "dir": "demos/listen-lab" },
         { "dir": "demos/lm-playground" },
-        { "dir": "demos/lua-mod-arena" },
         { "dir": "demos/lumina-stage" },
         { "dir": "demos/material-match" },
         { "dir": "demos/metropolis" },
