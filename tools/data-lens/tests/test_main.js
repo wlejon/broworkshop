@@ -163,6 +163,12 @@ test('categories inside path-like ids become fields: the library in libraries/d3
     eq(m.series[0][0], 'threejs', 'slowest first');
     eq(m.series[0][2], 112.5, 'its average');
     check(!kinds().length, 'nothing wrong: ' + kinds().join(','));
+    // Highlight marks the rows it names, and says which names it found nowhere.
+    L.set({ view: 'table', group: 'id[1]', agg: 'avg', columns: ['id[1]', 'ms'], highlight: ['threejs', 'vue'] });
+    const m2 = L.report().manifest;
+    eq(m2.rowsHighlighted, 1, 'the threejs row');
+    eq(JSON.stringify(m2.highlightMissing), '["vue"]', 'vue is nowhere');
+    check(kinds().includes('highlight-missing'), 'and that is a finding');
     L.sample('cities');
 });
 

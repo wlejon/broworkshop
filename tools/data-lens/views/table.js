@@ -55,7 +55,20 @@ export const tableView = {
         clear(host);
         const head = h('tr', null, ...fields.map((f) => h('th', { dataset: { field: f } },
             h('span.lens-th-name', null, label(f)), h('span.lens-th-kind', null, fieldOf(f).kind))));
-        const body = rows.map((r) => h('tr', null, ...fields.map((f) => {
+        // Highlighted rows: those whose text cells name a highlight value.
+        const hlWanted = (spec.highlight || []).map((s) => String(s).toLowerCase()).filter(Boolean);
+        const hlHit = new Set();
+        const isHl = (r) => {
+            let hit = false;
+            for (const f of fields) {
+                const v = r[f];
+                if (typeof v !== 'string') continue;
+                const lv = v.toLowerCase();
+                for (const w of hlWanted) if (lv === w) { hlHit.add(w); hit = true; }
+            }
+            return hit;
+        };
+        const body = rows.map((r) => h('tr' + (hlWanted.length && isHl(r) ? '.hl' : ''), null, ...fields.map((f) => {
             const fld = fieldOf(f);
             const v = r[f];
             const num = NUMERIC.includes(fld.type);
@@ -82,6 +95,8 @@ export const tableView = {
             notice: !!notice,
             fieldsShown: fields.map(label),
             groupedBy: grouped ? gx : null,
+            rowsHighlighted: host.querySelectorAll('tr.hl').length,
+            highlightMissing: (spec.highlight || []).filter((s) => String(s) && !hlHit.has(String(s).toLowerCase())),
             fieldsTotal: prof.fields.length,
             precision,
             series: rows.slice(0, 12).map((r) => fields.map((f) => r[f])),

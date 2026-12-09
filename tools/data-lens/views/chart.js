@@ -254,6 +254,7 @@ export const chartView = {
 
         const clipped = ys.filter((v) => v < yd.lo - 1e-9 || v > yd.hi + 1e-9 || (spec.scale === 'log' && v <= 0)).length;
         const plotted = [];   // screen y of every mark, to judge crowding
+        const zeroBars = [];  // bars whose value is 0, drawn as an empty slot
         ctx.save();
         ctx.beginPath(); ctx.rect(P.l, P.t, P.r - P.l, P.b - P.t); ctx.clip();
         if (prepared.bars) {
@@ -262,12 +263,20 @@ export const chartView = {
                 const x = P.l + i * slot + (slot - bw) / 2, y = Y(b.v), y0 = Y(spec.scale === 'log' ? yd.lo : Math.max(yd.lo, 0));
                 const lit = !spec.highlight || !spec.highlight.length || spec.highlight.includes(String(b.key));
                 ctx.fillStyle = b.other ? OTHER : lit ? MARK : QUIET;
-                ctx.fillRect(x, Math.min(y, y0), bw, Math.max(1, Math.abs(y0 - y)));
                 plotted.push(Math.abs(y0 - y));
-                // Declared at the height the data gives it, not the 1 px floor drawn.
-                marks.push({ id: String(b.key), x, y: Math.min(y, y0), w: bw, h: Math.abs(y0 - y), color: ctx.fillStyle });
+                // A zero draws nothing: an empty slot reads as zero, and isn't
+                // a bar the eye should fail to find.
+                if (b.v === 0 && spec.scale !== 'log') { zeroBars.push(String(b.key)); return; }
+                // Edges on whole pixels, so a thin bar is solid rather than
+                // smeared over half-lit rows. Drawn at least 1 px; declared at
+                // the height the data gives it, so a sliver is a finding.
+                const base = Math.round(y0), hpx = Math.round(Math.abs(y0 - y));
+                const top = y <= y0 ? base - hpx : base;
+                ctx.fillRect(x, y <= y0 ? base - Math.max(1, hpx) : base, bw, Math.max(1, hpx));
+                marks.push({ id: String(b.key), x, y: top, w: bw, h: hpx, color: ctx.fillStyle });
             });
             m.slotPx = slot;
+            m.zeroBars = zeroBars;
         } else {
             const xs = prepared.points.map((p) => p.x);
             const xd = { lo: Math.min(...xs), hi: Math.max(...xs) };
@@ -403,10 +412,6 @@ export const chartView = {
                 ctx.restore();
             });
         }
-        // Into page coordinates: what bro.eye.marks measures the frame in.
-        const cr = canvas.getBoundingClientRect();
-        m.drawn = marks.map((k) => Object.assign(k, { x: k.x + cr.left, y: k.y + cr.top },
-            k.originX != null ? { originX: k.originX + cr.left, originY: k.originY + cr.top } : {}));
 
         const sorted = plotted.slice().sort((a, b) => a - b);
         const plotH = P.b - P.t;
@@ -470,6 +475,11 @@ export const chartView = {
         }
         m.highlightMissing = m.highlightMissingLines || (spec.highlight || []).filter((k) => prepared.bars && !prepared.bars.some((b) => String(b.key) === k));
         m.notice = true;
+        // Into page coordinates, once the legend below is filled and the
+        // layout final: what bro.eye.marks measures the frame in.
+        const cr = canvas.getBoundingClientRect();
+        m.drawn = marks.map((k) => Object.assign(k, { x: k.x + cr.left, y: k.y + cr.top },
+            k.originX != null ? { originX: k.originX + cr.left, originY: k.originY + cr.top } : {}));
         return m;
     },
 };

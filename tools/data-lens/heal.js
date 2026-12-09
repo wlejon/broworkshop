@@ -77,7 +77,8 @@ function faithfulFindings(m, data, spec) {
     }
     if (m.highlightMissing && m.highlightMissing.length) {
         const splitLines = spec.view === 'line' && m.lines && m.lines.length > 1;
-        add('highlight-missing', 'warning', `highlighted ${splitLines ? spec.split : spec.x} not in the picture: ${m.highlightMissing.join(', ')}` +
+        const what = spec.view === 'table' ? 'values (in no shown row)' : splitLines ? spec.split : spec.x;
+        add('highlight-missing', 'warning', `highlighted ${what} not in the picture:${m.highlightMissing.join(', ')}` +
             (splitLines ? `. With one line per ${spec.split}, highlight takes line names (${m.lines.map((l) => l.name).join(', ')}); a highlighted line's gaps are already drawn as shaded bands` : ''),
             { highlight: (spec.highlight || []).filter((k) => !m.highlightMissing.includes(k)) });
     }

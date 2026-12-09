@@ -32,9 +32,13 @@
 .lens-table td.wrap { white-space: normal; overflow: visible; max-width: 360px; }
 .lens-table td.num { text-align: right; color: var(--k-value); }
 .lens-table td.null { color: var(--k-muted); }
+.lens-table tr.hl td { background: var(--k-surface); color: var(--k-text-hi, var(--k-text)); font-weight: 600; }
+.lens-table tr.hl td:first-child { box-shadow: inset 3px 0 0 var(--k-accent); }
 .lens-th-name { color: var(--k-text); margin-right: 6px; }
 .lens-th-kind { color: var(--k-muted); font-size: 10px; }
-.lens-canvas { flex: 1; width: 100%; min-height: 0; }
+/* Drawn at a fixed size: stretching it would move every mark off the rect the
+   view declared to bro.eye. */
+.lens-canvas { flex: none; width: 100%; min-height: 0; }
 .lens-notice { color: var(--k-muted); font-size: var(--k-size); padding-top: 6px; flex: none; }
 .lens-key { margin-left: 14px; color: var(--k-text); white-space: nowrap; }
 .lens-key.dim { color: var(--k-muted); }

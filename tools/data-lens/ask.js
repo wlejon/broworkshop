@@ -105,7 +105,8 @@ export function drawnText(m) {
                 `\n  sampled: ${kv(samples)}`;
         }).join('\n');
     }
-    if (Array.isArray(s)) return 'drawn (label, value): ' + s.map(([k, v]) => `${k}: ${v}`).join('; ');
+    if (Array.isArray(s)) return 'drawn (label, value): ' + s.map(([k, v]) => `${k}: ${v}`).join('; ') +
+        (m.zeroBars && m.zeroBars.length ? `\n  ${m.zeroBars.length} of them are 0, drawn as empty slots: ${m.zeroBars.slice(0, 8).join(', ')}${m.zeroBars.length > 8 ? '…' : ''}` : '');
     if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}`;
     return '(no numbers)';
 }
