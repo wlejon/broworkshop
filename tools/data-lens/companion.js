@@ -42,12 +42,26 @@ function prompt(system, user, effort) {
 
 function makeCompanion(model, tokenizer, dir, loadMs) {
     let chain = Promise.resolve();
-    const stats = { calls: 0, tokens: 0, ms: 0 };
+    const stats = { calls: 0, tokens: 0, ms: 0, grammarMs: 0 };
+    // Compiled grammars by schema: the same reply schema serves every round.
+    const grammars = new Map();
+    function grammarFor(schema) {
+        const key = JSON.stringify(schema);
+        let g = grammars.get(key);
+        if (!g) {
+            const t = Date.now();
+            g = bro.lm.Grammar.jsonSchema(schema);
+            stats.grammarMs += Date.now() - t;
+            if (grammars.size > 32) grammars.delete(grammars.keys().next().value);
+            grammars.set(key, g);
+        }
+        return g;
+    }
     function run(o) {
         const text = prompt(o.system || '', o.user, o.effort);
         const ids = tokenizer.encode(text);
         const maxNew = o.maxNew || 512;
-        const grammar = o.schema ? bro.lm.Grammar.jsonSchema(o.schema) : o.grammar;
+        const grammar = o.schema ? grammarFor(o.schema) : o.grammar;
         return new Promise((resolve, reject) => {
             const t0 = Date.now();
             const out = [];

@@ -169,18 +169,24 @@ export async function askData(companion, lens, question, opts) {
     const maxRounds = o.maxRounds || 5;
     for (let i = 0; i < maxRounds; i++) {
         const transcript = transcriptOf();
+        const tAsk = Date.now();
         const r = await companion.ask({ system: SYSTEM, user: transcript, schema, maxNew: 400, effort: o.effort });
+        const askMs = Date.now() - tAsk;
         if (!r.json) throw new Error('companion reply did not parse: ' + r.parseError);
         const reply = r.json;
         const spec = specFrom(reply.spec);
         let shown;
+        const tLens = Date.now();
         try {
             lens.apply(spec);
             shown = lens.heal();
         } catch (e) {
             shown = { manifest: null, findings: [{ kind: 'spec-error', message: e.message }] };
         }
-        const round = { thought: reply.thought, spec, healed: shown.spec, findings: shown.findings, ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: reply.done, answer: reply.answer, reply, manifest: shown.manifest };
+        // Where a round's time goes: the model (generate, and the call around
+        // it: tokenize, grammar) and the lens (draw, check, heal).
+        const time = { generate: r.ms, ask: askMs, lens: Date.now() - tLens, at: Date.now() - t0 };
+        const round = { thought: reply.thought, spec, healed: shown.spec, findings: shown.findings, ms: r.ms, time, tokens: r.tokens, promptTokens: r.promptTokens, done: reply.done, answer: reply.answer, reply, manifest: shown.manifest };
         rounds.push(round);
         if (o.onStep) o.onStep(round);
         // Hold the agent only to what its spec can change; the tool's own
