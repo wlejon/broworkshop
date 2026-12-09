@@ -1,6 +1,6 @@
 // The ground of a Metropolis, over its land (land.js), evaluated directly from
 // shaders/terrain_relief.bk (@cpu) so CPU queries, bro.dynamics, and GPU tiles
-// share one bit-identical source of truth.
+// are one source (the GPU's f32 math may differ from the CPU's in the last bits).
 // useLand(land) before anything here is asked.
 
 const fs = require('fs');
