@@ -1,5 +1,5 @@
 // tests/test_main.js — Headless validation for tools/stem-spatial-deck
-import { check, frames, clickOn, setValue, waitFor, text, test, done, near } from '/lib/kit/test.js';
+import { check, eq, frames, clickOn, setValue, waitFor, text, test, done, near } from '/lib/kit/test.js';
 
 frames(10);
 
@@ -143,12 +143,22 @@ test('Native RAVE model discovery & live transform (when local weights exist)', 
     }
 });
 
-test('HTDemucs separation button handles missing weights cleanly without throwing', () => {
+test('HTDemucs separates the mix into 4 stems (or says the weights are missing)', () => {
+    clickOn('#btn-separate');
     if (!deck.probe.htdemucsReady) {
-        clickOn('#btn-separate');
         frames(4);
         check(deck.state.lastSeparation && deck.state.lastSeparation.unavailable === true, 'honest missing-weights status reported');
+        return;
     }
+    waitFor(() => !deck.state.separating && deck.state.lastSeparation, 'HTDemucs separation finished', 120000);
+    const res = deck.state.lastSeparation;
+    check(res.ok === true, 'separation succeeded: ' + (res.reason || ''));
+    eq(res.names.length, 4, 'four stems returned');
+    // The built-in grooves are synthesised, so only the drum and bass stems are
+    // music HTDemucs was trained on; "other" and "vocals" have no meaningful SDR.
+    check(res.sdr.drums > 6, 'drums SDR > 6 dB: ' + res.sdr.drums);
+    check(res.sdr.bass > 6, 'bass SDR > 6 dB: ' + res.sdr.bass);
+    check(/HTDemucs separated 4 stem/.test(text('#sep-status')), 'status reports the separation: ' + text('#sep-status'));
 });
 
 done('stem-spatial-deck');
