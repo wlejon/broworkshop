@@ -39,6 +39,12 @@ export function profile(table) {
                 if (d > f.decimals) f.decimals = Math.min(4, d);
             }
         }
+        // A maximum far above every other value is usually a mistake (a
+        // price typed 100x): name it, with how many rows hold it.
+        if (numeric && groups.length > 2) {
+            const vals = groups.filter((g) => g[name] != null).map((g) => ({ v: Number(g[name]), c: g.c })).sort((a, b) => b.v - a.v);
+            if (vals.length > 2 && vals[1].v > 0 && vals[0].v > 5 * vals[1].v) f.outlier = { value: vals[0].v, next: vals[1].v, rows: vals[0].c };
+        }
         // Years read as labels, not amounts: no thousands separator.
         f.year = numeric && /year|founded|built|born|^yr$/i.test(name) && f.min >= -9999 && f.max <= 9999;
         f.kind = kindOf(f, numeric, groups);

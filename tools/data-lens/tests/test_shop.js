@@ -1,0 +1,59 @@
+// Data Lens companion on a year of generated shop sales: every question has
+// a planted answer (samples/shop.js SHOP_FACTS), so the companion is checked
+// against what is really in the data. Skips without the Qwen4 weights.
+
+import { check, frames, test, done, shot, waitFor } from '/lib/kit/test.js';
+import { companionPath } from '/app/companion.js';
+
+frames(3);
+const L = window.__LENS;
+
+function ask(q) {
+    const box = {};
+    L.ask(q).then((r) => { box.r = r; }, (e) => { box.e = e; });
+    waitFor(() => box.r || box.e, 'answer to: ' + q, 240000, 50);
+    if (box.e) throw box.e;
+    const r = box.r;
+    console.log(`LENS| Q: ${q}`);
+    console.log(`LENS| A: ${r.answer}  (${(r.ms / 1000).toFixed(1)} s, ${r.rounds.length} rounds)`);
+    r.rounds.forEach((x, i) => {
+        console.log(`LENS|   ${i + 1}. [${(x.ms / 1000).toFixed(1)}s ${x.promptTokens}+${x.tokens}tok] ${x.thought}`);
+        console.log(`LENS|      spec ${JSON.stringify(x.spec)} findings ${x.findings.map((f) => f.kind).join(',') || '-'}`);
+    });
+    check(!r.outOfViews, 'answered within the views, not forced at the end');
+    check(!(r.toolIssues || []).length, 'no flaws in Data Lens itself: ' + (r.toolIssues || []).map((f) => f.kind + ': ' + f.message).join('; '));
+    return r;
+}
+
+if (!companionPath()) {
+    test('companion weights missing: skipped', () => check(true, 'no weights'));
+} else {
+    L.sample('shop');
+
+    test('the lamp promotion: a spike in early June', () => {
+        const r = ask('When did lamp sales spike, and by how much?');
+        check(/june|jun|2025-06/i.test(r.answer), 'names June: ' + r.answer);
+        shot('shop-lamp');
+    });
+
+    test('the declining product: kettle', () => {
+        const r = ask('Which product is losing sales over the year?');
+        check(/kettle/i.test(r.answer), 'names the kettle: ' + r.answer);
+        shot('shop-decline');
+    });
+
+    test('the closed store: Harbour, in September', () => {
+        const r = ask('Was any store closed for a stretch of days?');
+        check(/harbour/i.test(r.answer), 'names Harbour: ' + r.answer);
+        check(/sep|2025-09/i.test(r.answer), 'in September: ' + r.answer);
+        shot('shop-closed');
+    });
+
+    test('the typo: a mug priced at 950', () => {
+        const r = ask('Is anything in this data suspicious?');
+        check(/950|mug/i.test(r.answer), 'finds the mug priced at 950: ' + r.answer);
+        shot('shop-suspicious');
+    });
+}
+
+done();

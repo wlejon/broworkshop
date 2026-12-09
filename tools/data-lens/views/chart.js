@@ -12,8 +12,27 @@ import { clear, h } from '/lib/kit/index.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 import { fmtNum } from './format.js';
 
-const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686';
+const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55';
 const FONT = '11px system-ui, "Segoe UI", sans-serif';
+// Split lines: distinct in hue and lightness on the dark ground.
+const SERIES = ['#5c9dff', '#f2a93b', '#4fc28a', '#e0607e', '#b48cf2', '#d9d26a'];
+const SPLIT_MAX = SERIES.length;
+
+/** A line's facts: ends, extremes, and where its data stops (gaps wider than 1.5 steps). */
+function lineFacts(pts) {
+    const steps = pts.slice(1).map((p, i) => p.x - pts[i].x).sort((a, b) => a - b);
+    const typical = steps.length ? steps[Math.floor(steps.length / 2)] : 0;
+    const gaps = [];
+    pts.forEach((p, i) => { if (i > 0 && typical > 0 && p.x - pts[i - 1].x > typical * 1.5) gaps.push(i); });
+    const at = (p) => [String(p.label), +p.y.toPrecision(5)];
+    const byY = pts.slice().sort((a, b) => b.y - a.y);
+    return {
+        gapStarts: new Set(gaps),
+        gaps: gaps.map((i) => [String(pts[i - 1].label), String(pts[i].label)]),
+        first: at(pts[0]), last: at(pts[pts.length - 1]),
+        highest: byY.slice(0, 3).map(at), lowest: byY.slice(-3).reverse().map(at),
+    };
+}
 
 function rowsFor(data, spec) {
     const q = bro.table;
@@ -26,13 +45,37 @@ function rowsFor(data, spec) {
     }
     const agg = spec.agg === 'count' || !yf ? { v: q.count() }
         : spec.agg === 'avg' ? { v: q.avg(spec.y) } : { v: q.sum(spec.y) };
-    const groups = table.query().groupBy(spec.x).agg(agg).toArray()
+    const groupsOf = (qy) => qy.groupBy(spec.x).agg(agg).toArray()
         .filter((g) => g[spec.x] != null).map((g) => ({ key: g[spec.x], v: Number(g.v) }));
     if (spec.view === 'line') {
         const num = (k) => (xf.kind === 'time' ? Date.parse(k) : Number(k));
-        groups.sort((a, b) => num(a.key) - num(b.key));
-        return { points: groups.map((g) => ({ x: num(g.key), y: g.v, label: g.key })), total: groups.length };
+        const lineOf = (groups) => {
+            groups.sort((a, b) => num(a.key) - num(b.key));
+            let pts = groups.map((g) => ({ x: num(g.key), y: g.v, label: g.key }));
+            // A trailing average over `smooth` points: the rhythm underneath the noise.
+            const w = Math.max(1, Math.floor(spec.smooth || 1));
+            if (w > 1) {
+                let sum = 0;
+                pts = pts.map((p, i) => {
+                    sum += p.y;
+                    if (i >= w) sum -= groups[i - w].v;
+                    return i >= w - 1 ? { x: p.x, y: sum / w, label: p.label } : null;
+                }).filter(Boolean);
+            }
+            return pts;
+        };
+        // One line per value of a category: the stores, the products.
+        const sf = spec.split && prof.byName[spec.split];
+        if (sf) {
+            const vals = sf.top.slice(0, SPLIT_MAX).map((t) => t.value);
+            const series = vals.map((v) => ({ name: String(v), points: lineOf(groupsOf(table.query().where(q.eq(spec.split, v)))).map((p) => Object.assign(p, { s: String(v) })) }))
+                .filter((s) => s.points.length);
+            return { points: series.flatMap((s) => s.points), series, total: series.reduce((n, s) => n + s.points.length, 0), splitTotal: sf.distinct };
+        }
+        const pts = lineOf(groupsOf(table.query()));
+        return { points: pts, series: [{ name: '', points: pts }], total: pts.length };
     }
+    const groups = groupsOf(table.query());
     groups.sort((a, b) => b.v - a.v);
     const total = groups.length;
     let bars = groups;
@@ -50,7 +93,12 @@ function rowsFor(data, spec) {
 
 function domainOf(values, spec) {
     let lo = Math.min(...values), hi = Math.max(...values);
-    if (Array.isArray(spec.yDomain)) return { lo: spec.yDomain[0], hi: spec.yDomain[1], pinned: true };
+    if (Array.isArray(spec.yDomain)) {
+        // A log axis can't start at zero or below: from the smallest positive value instead.
+        const pos = values.filter((v) => v > 0);
+        const plo = spec.scale === 'log' && !(spec.yDomain[0] > 0) ? Math.pow(10, Math.floor(Math.log10(pos.length ? Math.min(...pos) : 1))) : spec.yDomain[0];
+        return { lo: plo, hi: spec.yDomain[1], pinned: true };
+    }
     if (spec.scale === 'log') {
         const pos = values.filter((v) => v > 0);
         lo = pos.length ? Math.min(...pos) : 1;
@@ -73,7 +121,8 @@ function scaler(d, scale, px0, px1) {
 function ticks(d, scale, n) {
     if (scale === 'log') {
         const out = [];
-        for (let e = Math.log10(d.lo); e <= Math.log10(d.hi) + 1e-9; e++) out.push(Math.pow(10, e));
+        if (!(d.lo > 0) || !(d.hi > d.lo)) return out;
+        for (let e = Math.ceil(Math.log10(d.lo) - 1e-9); e <= Math.log10(d.hi) + 1e-9; e++) out.push(Math.pow(10, e));
         return out;
     }
     const raw = (d.hi - d.lo) / n;
@@ -82,6 +131,39 @@ function ticks(d, scale, n) {
     const out = [];
     for (let v = Math.ceil(d.lo / step) * step; v <= d.hi + step * 1e-9; v += step) out.push(+v.toPrecision(12));
     return out;
+}
+
+// Ticks on calendar boundaries: years, months (every 1, 2, 3 or 6), or days,
+// whichever gives at most `max` labels across the domain (ms since epoch).
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function timeTicks(d, max) {
+    const days = (d.hi - d.lo) / 86400000;
+    const out = [];
+    const lo = new Date(d.lo);
+    if (days > 365 * 3) {
+        for (let y = lo.getUTCFullYear() + 1; Date.UTC(y, 0, 1) <= d.hi; y++) out.push({ t: Date.UTC(y, 0, 1), label: String(y) });
+    } else if (days > 45) {
+        const step = [1, 2, 3, 6].find((s) => days / 30.4 / s <= max) || 12;
+        let y = lo.getUTCFullYear(), m = lo.getUTCMonth() + 1;
+        for (; Date.UTC(y, m, 1) <= d.hi; m += 1) {
+            if (m % step) continue;
+            const t = Date.UTC(y, m, 1), dt = new Date(t);
+            out.push({ t, label: dt.getUTCMonth() === 0 ? String(dt.getUTCFullYear()) : MONTHS[dt.getUTCMonth()] });
+        }
+    } else {
+        const step = Math.max(1, Math.ceil(days / max));
+        const first = Date.UTC(lo.getUTCFullYear(), lo.getUTCMonth(), lo.getUTCDate() + 1);
+        for (let t = first; t <= d.hi; t += step * 86400000) {
+            const dt = new Date(t);
+            out.push({ t, label: `${MONTHS[dt.getUTCMonth()]} ${dt.getUTCDate()}` });
+        }
+    }
+    return out;
+}
+
+function sample(p, n) {
+    const step = Math.max(1, Math.ceil(p.length / n));
+    return p.filter((_, i) => i % step === 0 || i === p.length - 1).map((pt) => [String(pt.label), +pt.y.toPrecision(5)]);
 }
 
 function shortNum(v) {
@@ -96,8 +178,8 @@ export const chartView = {
     name: 'chart',
     render(host, data, spec) {
         clear(host);
-        const canvas = h('canvas.lens-canvas', { id: 'lens-canvas' });
-        const legend = h('div.lens-notice', { id: 'lens-notice' });
+        const canvas = h('canvas.lens-canvas');
+        const legend = h('div.lens-notice');
         host.appendChild(canvas);
         host.appendChild(legend);
         // The content box: clientWidth/Height include the host's padding.
@@ -112,6 +194,7 @@ export const chartView = {
         ctx.font = FONT;
 
         const prepared = rowsFor(data, spec);
+        const marks = [];
         const ys = prepared.bars ? prepared.bars.map((b) => b.v) : prepared.points.map((p) => p.y);
         const m = { view: spec.view, marks: ys.length, notes: [] };
         if (!ys.length) {
@@ -148,9 +231,12 @@ export const chartView = {
             const n = prepared.bars.length, slot = (P.r - P.l) / n, bw = Math.max(1, slot * 0.78);
             prepared.bars.forEach((b, i) => {
                 const x = P.l + i * slot + (slot - bw) / 2, y = Y(b.v), y0 = Y(spec.scale === 'log' ? yd.lo : Math.max(yd.lo, 0));
-                ctx.fillStyle = b.other ? OTHER : MARK;
+                const lit = !spec.highlight || !spec.highlight.length || spec.highlight.includes(String(b.key));
+                ctx.fillStyle = b.other ? OTHER : lit ? MARK : QUIET;
                 ctx.fillRect(x, Math.min(y, y0), bw, Math.max(1, Math.abs(y0 - y)));
                 plotted.push(Math.abs(y0 - y));
+                // Declared at the height the data gives it, not the 1 px floor drawn.
+                marks.push({ id: String(b.key), x, y: Math.min(y, y0), w: bw, h: Math.abs(y0 - y), color: ctx.fillStyle });
             });
             m.slotPx = slot;
         } else {
@@ -162,16 +248,29 @@ export const chartView = {
             ctx.fillStyle = MARK;
             ctx.strokeStyle = MARK;
             if (spec.view === 'line') {
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                prepared.points.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
-                ctx.stroke();
+                // Break each line where its data stops: a segment drawn across
+                // missing dates would say there were values there.
+                m.lines = [];
+                ctx.lineWidth = prepared.series.length > 1 ? 1.25 : 1.5;
+                prepared.series.forEach((s, si) => {
+                    const f = lineFacts(s.points);
+                    ctx.strokeStyle = prepared.series.length > 1 ? SERIES[si] : MARK;
+                    ctx.beginPath();
+                    s.points.forEach((p, i) => {
+                        if (i === 0 || f.gapStarts.has(i)) ctx.moveTo(X(p.x), Y(p.y)); else ctx.lineTo(X(p.x), Y(p.y));
+                    });
+                    ctx.stroke();
+                    delete f.gapStarts;
+                    m.lines.push(Object.assign({ name: s.name, color: ctx.strokeStyle }, f));
+                });
+                m.gaps = m.lines.flatMap((l) => l.gaps);
+                ctx.strokeStyle = MARK;
             }
             const r = spec.pointSize || (spec.view === 'line' ? 2 : 2.5);
             const cells = new Map();
             for (const p of prepared.points) {
                 const px = X(p.x), py = Y(p.y);
-                if (spec.view === 'scatter' || prepared.points.length <= 200) ctx.fillRect(px - r, py - r, r * 2, r * 2);
+                if (spec.view === 'scatter' || (prepared.points.length <= 200 && prepared.series.length === 1)) ctx.fillRect(px - r, py - r, r * 2, r * 2);
                 plotted.push(P.b - py);
                 const key = Math.floor(px / 3) + ',' + Math.floor(py / 3);
                 cells.set(key, (cells.get(key) || 0) + 1);
@@ -187,48 +286,53 @@ export const chartView = {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             const xf = data.prof.byName[spec.x];
-            for (const t of ticks(xd, 'linear', 6)) {
-                const label = xf.kind === 'time' ? new Date(t).toISOString().slice(0, 10) : shortNum(t);
-                ctx.fillText(label, X(t), P.b + 6);
-            }
+            const xt = xf.kind === 'time' ? timeTicks(xd, Math.max(3, Math.floor((P.r - P.l) / 90))) : ticks(xd, 'linear', 6).map((t) => ({ t, label: shortNum(t) }));
+            for (const { t, label } of xt) ctx.fillText(label, X(t), P.b + 6);
         }
         ctx.restore();
 
-        // Category labels: measured, so collisions are counted, not guessed.
-        m.labelCollisions = 0;
+        // Category labels, declared with the box each was drawn in (rotated
+        // about its anchor) so bro.eye judges clashes against the pixels.
         if (prepared.bars) {
             const n = prepared.bars.length, slot = (P.r - P.l) / n;
             ctx.fillStyle = INK;
-            let lastEnd = -Infinity;
             labels.forEach((l, i) => {
-                const cx = P.l + i * slot + slot / 2, w = ctx.measureText(l).width;
+                const cx = P.l + i * slot + slot / 2, w = ctx.measureText(l).width, ay = P.b + 6;
                 ctx.save();
-                ctx.translate(cx, P.b + 6);
+                ctx.translate(cx, ay);
                 if (angle) {
                     ctx.rotate(-angle * Math.PI / 180);
                     ctx.textAlign = 'right';
                     ctx.textBaseline = 'middle';
                     ctx.fillText(l, 0, 0);
-                    // Rotated labels collide when their line height exceeds the slot.
-                    if (13 / Math.sin(angle * Math.PI / 180) > slot) m.labelCollisions++;
+                    marks.push({ id: 'label:' + l, kind: 'label', x: cx - w, y: ay - 6.5, w, h: 13, angle, originX: cx, originY: ay });
                 } else {
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'top';
                     ctx.fillText(l, 0, 0);
-                    if (cx - w / 2 < lastEnd + 2) m.labelCollisions++;
-                    lastEnd = cx + w / 2;
+                    marks.push({ id: 'label:' + l, kind: 'label', x: cx - w / 2, y: ay, w, h: 13 });
                 }
                 ctx.restore();
             });
         }
+        // Into page coordinates: what bro.eye.marks measures the frame in.
+        const cr = canvas.getBoundingClientRect();
+        m.drawn = marks.map((k) => Object.assign(k, { x: k.x + cr.left, y: k.y + cr.top },
+            k.originX != null ? { originX: k.originX + cr.left, originY: k.originY + cr.top } : {}));
 
         const sorted = plotted.slice().sort((a, b) => a - b);
         const plotH = P.b - P.t;
         m.squashed = sorted.length >= 4 ? sorted[Math.floor(sorted.length * 0.75)] / plotH : 1;
-        // Bars under 1.5 px tall read as no bar: their category looks empty.
-        m.invisible = prepared.bars
-            ? prepared.bars.filter((b, i) => b.v !== 0 && plotted[i] < 1.5).map((b) => String(b.key))
-            : [];
+        // Lines and points: how much of the height the bulk of the values
+        // (2nd to 98th percentile) spans, and which few values set the scale.
+        if (prepared.points && prepared.points.length >= 20 && spec.scale !== 'log') {
+            const byY = prepared.points.slice().sort((a, b) => a.y - b.y);
+            const lo = byY[Math.floor(byY.length * 0.02)].y, hi = byY[Math.floor(byY.length * 0.98)].y;
+            m.spread = Math.abs(Y(lo) - Y(hi)) / plotH;
+            const far = hi + 3 * Math.max(hi - lo, Math.abs(hi) * 0.05);
+            m.outliers = byY.filter((p) => p.y > far).reverse().slice(0, 4)
+                .map((p) => ({ label: String(p.label), value: +p.y.toPrecision(5), x: spec.view === 'scatter' ? p.x : undefined, series: p.s }));
+        }
         m.yDomain = [yd.lo, yd.hi];
         m.yPinned = !!yd.pinned;
         m.dataY = [Math.min(...ys), Math.max(...ys)];
@@ -242,12 +346,35 @@ export const chartView = {
 
         const parts = [];
         const yLabel = spec.agg === 'count' || !spec.y ? 'count' : `${spec.agg || 'sum'} of ${spec.y}`;
-        parts.push(spec.view === 'scatter' ? `${spec.y} against ${spec.x}` : `${yLabel} by ${spec.x}`);
+        parts.push(spec.view === 'scatter' ? `${spec.y} against ${spec.x}` : `${yLabel} by ${spec.x}` + (m.lines && m.lines.length > 1 ? `, one line per ${spec.split}` : ''));
+        if (prepared.splitTotal > SPLIT_MAX) parts.push(`the ${SPLIT_MAX} most common of ${prepared.splitTotal} ${spec.split}`);
         if (m.categoriesShown != null && m.categoriesShown < m.categoriesTotal) {
             parts.push(`top ${m.categoriesShown} of ${m.categoriesTotal} ${spec.x}` + (m.otherBucket ? ', the rest as other' : ''));
         }
         if (m.scale === 'log') parts.push('log scale');
+        if (m.gaps && m.gaps.length) parts.push(`${m.gaps.length} gap${m.gaps.length > 1 ? 's' : ''} with no data`);
+        if (spec.view === 'line' && spec.smooth > 1) parts.push(`each point the average of the last ${Math.floor(spec.smooth)} ${data.prof.byName[spec.x].kind === 'time' ? 'days' : 'points'}`);
+        if (spec.highlight && spec.highlight.length) parts.push('highlighted: ' + spec.highlight.join(', '));
         legend.textContent = parts.join(' · ');
+        if (m.lines && m.lines.length > 1) {
+            for (const l of m.lines) legend.appendChild(h('span.lens-key', null, h('i', { style: `background:${l.color}` }), l.name));
+        }
+        // What was drawn, as numbers: the companion reads its answer off these.
+        if (prepared.bars) m.series = prepared.bars.slice(0, 40).map((b) => [String(b.key), +b.v.toPrecision(6)]);
+        else if (spec.view === 'line') {
+            // Sampled evenly, fewer per line when there are several; lineFacts
+            // names the extremes and gaps sampling could step over.
+            const per = m.lines.length > 1 ? 12 : 40;
+            m.series = prepared.series.length > 1 ? null : sample(prepared.points, per);
+            if (m.lines.length > 1) m.lineSamples = prepared.series.map((s) => sample(s.points, per));
+        } else {
+            const p = prepared.points, n = p.length;
+            const mx = p.reduce((s, a) => s + a.x, 0) / n, my = p.reduce((s, a) => s + a.y, 0) / n;
+            let sxy = 0, sxx = 0, syy = 0;
+            for (const a of p) { sxy += (a.x - mx) * (a.y - my); sxx += (a.x - mx) ** 2; syy += (a.y - my) ** 2; }
+            m.series = { points: n, pearson: +(sxy / Math.sqrt(sxx * syy || 1)).toFixed(3), x: [Math.min(...p.map((a) => a.x)), Math.max(...p.map((a) => a.x))], y: m.dataY };
+        }
+        m.highlightMissing =(spec.highlight || []).filter((k) => prepared.bars && !prepared.bars.some((b) => String(b.key) === k));
         m.notice = true;
         return m;
     },

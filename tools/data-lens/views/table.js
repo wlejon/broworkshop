@@ -17,7 +17,10 @@ export const tableView = {
         const limit = spec.rowLimit || 100;
         const fields = (spec.columns && spec.columns.length ? spec.columns : prof.fields.map((f) => f.name))
             .filter((n) => prof.byName[n]);
-        const rows = table.query().limit(limit).toArray();
+        const sort = spec.sort && prof.byName[spec.sort.field] ? spec.sort : null;
+        let query = table.query();
+        if (sort) query = query.orderBy(sort.field, sort.dir === 'asc' ? 'asc' : 'desc');
+        const rows = query.limit(limit).toArray();
         const wrap = new Set(spec.wrap || []);
         const decimals = (f) => (spec.decimals && spec.decimals[f] != null ? spec.decimals[f] : defaultDecimals(prof.byName[f]));
 
@@ -32,10 +35,10 @@ export const tableView = {
             return h('td' + (num ? '.num' : '') + (wrap.has(f) ? '.wrap' : '') + (v == null ? '.null' : ''),
                 { dataset: { field: f }, title: num || v == null ? undefined : String(v) }, text);
         })));
-        const total = prof.rows;
-        const notice = rows.length < total
-            ? h('div.lens-notice', { id: 'lens-notice' }, `rows 1–${rows.length} of ${total.toLocaleString('en-US')}`)
-            : null;
+        const total = table.stats().rowCount;
+        const parts = [];
+        if (rows.length < total) parts.push(`rows 1–${rows.length} of ${total.toLocaleString('en-US')}`);
+        const notice = parts.length ? h('div.lens-notice', null, parts.join(' · ')) : null;
         host.appendChild(h('div.lens-table-wrap', null, h('table.lens-table', null, h('thead', null, head), h('tbody', null, ...body))));
         if (notice) host.appendChild(notice);
 
@@ -52,6 +55,8 @@ export const tableView = {
             fieldsShown: fields,
             fieldsTotal: prof.fields.length,
             precision,
+            series: rows.slice(0, 12).map((r) => fields.map((f) => r[f])),
+            sort,
             // Header cells' x ranges, so a finding at a rect maps to its field.
             columns: Array.from(host.querySelectorAll('th')).map((th) => {
                 const r = th.getBoundingClientRect();

@@ -1,0 +1,213 @@
+// ask.js — talk to your data: a question in, a view and an answer out.
+//
+// The companion proposes a spec; Data Lens renders it and sends back the
+// findings and the numbers the view actually drew; the companion revises,
+// or answers from those numbers. It never sees rows it didn't ask for and
+// can't name a field that doesn't exist (the reply's schema enumerates them).
+//
+//   const r = await askData(companion, lens, 'which regions grow fastest?', { onStep });
+//   // r = { answer, spec, rounds: [{ thought, spec, findings, ms }], ms }
+
+import { OPS } from './filter.js';
+
+export function profileText(prof) {
+    return prof.fields.map((f) => {
+        let d = `- ${f.name} (${f.kind}`;
+        if (f.kind === 'number' || f.kind === 'id') d += `, ${+f.min.toPrecision(4)} to ${+f.max.toPrecision(4)}`;
+        else if (f.kind === 'time') d += `, ${new Date(f.min).toISOString().slice(0, 10)} to ${new Date(f.max).toISOString().slice(0, 10)}`;
+        else d += `, ${f.distinct} distinct` + (f.top.length ? ': ' + f.top.slice(0, f.kind === 'category' ? 12 : 3).map((t) => JSON.stringify(String(t.value))).join(', ') : '');
+        if (f.nulls) d += `, ${f.nulls} empty`;
+        if (f.outlier) d += `, its max ${f.outlier.value} (${f.outlier.rows} row${f.outlier.rows > 1 ? 's' : ''}) is over 5x the next highest value, ${f.outlier.next}`;
+        return d + ')';
+    }).join('\n');
+}
+
+export function replySchema(prof) {
+    return {
+        type: 'object',
+        properties: {
+            thought: { type: 'string', maxLength: 300 },
+            spec: specSchema(prof),
+            done: { type: 'boolean' },
+            answer: { type: 'string', maxLength: 400 },
+        },
+        required: ['thought', 'spec', 'done', 'answer'],
+    };
+}
+
+/** A view spec as the model writes it: every field name an enum of the real ones. */
+export function specSchema(prof) {
+    const names = prof.fields.map((f) => f.name);
+    return {
+                type: 'object',
+                properties: {
+                    view: { enum: ['table', 'bar', 'line', 'scatter'] },
+                    x: { enum: names },
+                    y: { enum: names.concat(['']) },
+                    agg: { enum: ['sum', 'avg', 'count'] },
+                    scale: { enum: ['linear', 'log'] },
+                    where: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            properties: { field: { enum: names }, op: { enum: OPS }, value: { type: 'string' } },
+                            required: ['field', 'op', 'value'],
+                        },
+                    },
+                    highlight: { type: 'array', items: { type: 'string' } },
+                    columns: { type: 'array', items: { enum: names } },
+                    limit: { type: 'integer' },
+                    smooth: { type: 'integer' },
+                    split: { enum: prof.fields.filter((f) => f.kind === 'category').map((f) => f.name).concat(['']) },
+                    sort: { type: 'object', properties: { field: { enum: names.concat(['']) }, dir: { enum: ['desc', 'asc'] } }, required: ['field', 'dir'] },
+                    title: { type: 'string', maxLength: 90 },
+                },
+                required: ['view', 'x', 'y', 'agg', 'scale', 'where', 'highlight', 'columns', 'sort', 'limit', 'smooth', 'split', 'title'],
+    };
+}
+
+/** The spec fields explained, for any prompt that asks the model for specs. */
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (x values that answer the question; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), title (the question the view answers, in plain words).
+Bars compare a category against a measure. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
+
+const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
+A person asks a question. You reply with one JSON object: a short thought, the view spec that answers it, done, and an answer.
+${SPEC_HELP}
+A table answering a question shows only the columns that matter, sorted so the answer reads from the top.
+After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
+Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences using only the numbers shown to you. While done is false, answer is "".
+Never invent numbers. If the data cannot answer the question, say so in the answer.
+Know the view only from what Data Lens reports it drew: if it says a table is not sorted, it is not sorted, whatever you asked for. If the view is not what you meant, fix the spec rather than describing it as you meant it.`;
+
+export function drawnText(m) {
+    if (!m) return '(nothing drawn)';
+    const s = m.series;
+    if (Array.isArray(s) && m.view === 'table') {
+        // Say what the table is, not only what's in it: the model must not
+        // assume an order or a count the view doesn't have.
+        return `a table of ${m.rowsShown} of ${m.rowsTotal} rows, ` +
+            (m.sort ? `sorted by ${m.sort.field} ${m.sort.dir}` : 'in the file\'s order (not sorted)') +
+            `, columns ${JSON.stringify(m.fieldsShown)}; rows: ` + JSON.stringify(s);
+    }
+    if (m.view === 'line' && m.lines) {
+        const kv = (l) => l.map(([k, v]) => `${k}: ${v}`).join('; ');
+        return m.lines.map((l, i) => {
+            const samples = m.lineSamples ? m.lineSamples[i] : s;
+            const change = l.first[1] ? Math.round((l.last[1] - l.first[1]) / Math.abs(l.first[1]) * 100) : null;
+            return (l.name ? `line "${l.name}": ` : 'the line: ') +
+                `starts ${l.first[0]}: ${l.first[1]}, ends ${l.last[0]}: ${l.last[1]}` + (change != null ? ` (${change >= 0 ? '+' : ''}${change}%)` : '') +
+                `\n  highest ${kv(l.highest)}\n  lowest ${kv(l.lowest)}` +
+                (l.gaps.length ? `\n  no data between ${l.gaps.slice(0, 4).map(([a, b]) => `${a} and ${b}`).join('; ')}` : '\n  no gaps') +
+                `\n  sampled: ${kv(samples)}`;
+        }).join('\n');
+    }
+    if (Array.isArray(s)) return 'drawn (label, value): ' + s.map(([k, v]) => `${k}: ${v}`).join('; ');
+    if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}`;
+    return '(no numbers)';
+}
+
+/**
+ * A finding is the agent's when its spec can change it: anything about
+ * faithfulness to the data, or a look finding with a spec fix. Anything else
+ * (a flaw in Data Lens's own page) belongs to the tool.
+ */
+export function agentOwns(f) {
+    return f.check === 'faithful' || !!f.fix || f.kind === 'spec-error';
+}
+
+function findingsText(list) {
+    const mine = list.filter(agentOwns), tools = list.filter((f) => !agentOwns(f));
+    let s = mine.length
+        ? 'findings about your view:\n' + mine.map((f) => `- ${f.kind}: ${f.message}` + (f.fix ? ` (a fix exists: ${JSON.stringify(f.fix)})` : '')).join('\n')
+        : 'findings about your view: none';
+    if (tools.length) s += `\n(${tools.length} finding(s) about Data Lens's own page, not your view; they are reported to its developer and you can ignore them.)`;
+    return s;
+}
+
+/** A spec as the model wrote it, made into Data Lens's: empty parts dropped; numbers stay text until filter.js reads them. */
+export function specFrom(raw) {
+    const s = Object.assign({}, raw);
+    if (s.view === 'table') { delete s.x; delete s.y; delete s.agg; }
+    if (s.view !== 'table' || !s.columns || !s.columns.length) delete s.columns;
+    if (s.view !== 'table' || !s.sort || !s.sort.field) delete s.sort;
+    if (s.limit > 0 && s.view === 'table') s.rowLimit = s.limit;
+    else if (s.limit > 0) { s.topN = s.limit; }
+    delete s.limit;
+    if (s.view !== 'line' || !(s.smooth > 1)) delete s.smooth;
+    if (s.view !== 'line' || !s.split) delete s.split;
+    if (s.y === '') { s.agg = 'count'; delete s.y; }
+    if (!s.where || !s.where.length) delete s.where;
+    if (!s.highlight || !s.highlight.length) delete s.highlight;
+    if (s.scale === 'linear') delete s.scale;
+    return s;
+}
+
+/**
+ * lens: { prof(), apply(spec) -> { manifest, findings }, heal() -> same }.
+ * The companion's spec is applied as an agent change (not pinned); heal's own
+ * rule fixes run after each proposal, so the model sees only what remains.
+ */
+export async function askData(companion, lens, question, opts) {
+    const o = opts || {};
+    const prof = lens.prof();
+    const schema = replySchema(prof);
+    const t0 = Date.now();
+    const rounds = [];
+    const pins = lens.pins();
+    const pinText = pins.length ? `\nThe person fixed these choices; they stay whatever you propose: ${pins.map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')}.` : '';
+    // Earlier turns, so a follow-up ("now only Africa") builds on the view it follows.
+    const past = (o.history || []).slice(-3).map((t) => `Earlier question: ${t.question}\nYour view: ${JSON.stringify(t.spec)}\nYour answer: ${t.answer}`).join('\n\n');
+    const head = `Dataset "${lens.name()}", ${prof.rows} rows. Fields:\n${profileText(prof)}${pinText}\n\n` +
+        (past ? past + '\n\nThe current view is your last one. A follow-up question changes it rather than starting over.\n\n' : '') +
+        `Question: ${question}`;
+    // Earlier views shrink to their facts; only the latest shows every number.
+    // Keeps the prompt short however many rounds it takes.
+    const transcriptOf = () => head + rounds.map((x, i) => i < rounds.length - 1
+        ? `\n\nView ${i + 1}: ${JSON.stringify(x.spec)}\nIt showed: ${briefText(x.manifest)}`
+        : `\n\nView ${i + 1} (the current one), you proposed: ${JSON.stringify(x.reply)}\nData Lens applied its own fixes and drew: ${drawnText(x.manifest)}\n${findingsText(x.findings)}`).join('') +
+        (rounds.length ? '\n\nNow reply again: revise the spec if the view is wrong, or set done true and answer from the numbers drawn.' : '');
+    const maxRounds = o.maxRounds || 5;
+    for (let i = 0; i < maxRounds; i++) {
+        const transcript = transcriptOf();
+        const r = await companion.ask({ system: SYSTEM, user: transcript, schema, maxNew: 400, effort: o.effort });
+        if (!r.json) throw new Error('companion reply did not parse: ' + r.parseError);
+        const reply = r.json;
+        const spec = specFrom(reply.spec);
+        let shown;
+        try {
+            lens.apply(spec);
+            shown = lens.heal();
+        } catch (e) {
+            shown = { manifest: null, findings: [{ kind: 'spec-error', message: e.message }] };
+        }
+        const round = { thought: reply.thought, spec, healed: shown.spec, findings: shown.findings, ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: reply.done, answer: reply.answer, reply, manifest: shown.manifest };
+        rounds.push(round);
+        if (o.onStep) o.onStep(round);
+        // Hold the agent only to what its spec can change; the tool's own
+        // flaws go back to the tool's developer as toolIssues.
+        const theirs = shown.findings.filter((f) => !agentOwns(f));
+        round.toolIssues = theirs;
+        if (reply.done && !shown.findings.some((f) => f.severity === 'error' && agentOwns(f))) {
+            return { answer: reply.answer, spec: shown.spec, rounds, ms: Date.now() - t0, toolIssues: theirs };
+        }
+    }
+    // Out of views: answer from what was seen, and say what is still unsure.
+    const last = rounds[rounds.length - 1];
+    const r = await companion.ask({
+        system: SYSTEM, user: transcriptOf() + '\n\nThat was your last view. Answer the question now from everything shown above, in one or two sentences; if some part is still unsure, say which.',
+        schema: FINAL, maxNew: 200, effort: o.effort,
+    });
+    const answer = (r.json && r.json.answer) || last.answer || '';
+    rounds.push({ thought: '(answer from the views so far)', spec: last.spec, healed: last.healed, findings: [], ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: true, answer, final: true });
+    return { answer, spec: last.healed, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [] };
+}
+
+const FINAL = { type: 'object', properties: { answer: { type: 'string', maxLength: 400 } }, required: ['answer'] };
+
+/** What an earlier view showed, without its samples: enough to remember it by. */
+export function briefText(m) {
+    if (!m) return '(nothing drawn)';
+    if (m.view === 'table') return `a table of ${m.rowsShown} of ${m.rowsTotal} rows; first rows: ` + JSON.stringify((m.series || []).slice(0, 4));
+    if (Array.isArray(m.series) && m.view === 'bar') return m.series.slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
+    return drawnText(m).split('\n').filter((l) => !/^\s*sampled:/.test(l)).join('\n');
+}

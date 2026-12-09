@@ -44,7 +44,7 @@ export function ingest(input, opts) {
         ? text.split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l))
         : recordsIn(JSON.parse(text));
     if (!records.length) throw new Error('no records found: expected an array of objects (or one inside the JSON)');
-    return { table: tableOf(records.map(flatten)), format, name };
+    return { table: tableOf(records.map((r) => flatten(r))), format, name };
 }
 
 /** The array of records in a JSON value: itself, or its largest array of objects. */

@@ -58,6 +58,11 @@ function faithfulFindings(m, data, spec) {
     const out = [];
     const add = (kind, severity, message, fix) => out.push({ kind, severity, check: 'faithful', message, fix });
     if (m.empty) add('nothing-drawn', 'error', `no rows have both ${spec.x} and ${spec.y}`, { view: 'table' });
+    if (m.filtered && !m.filterStated) add('filter-unstated', 'error', 'the view shows a subset of the rows and does not say which');
+    if (m.highlightMissing && m.highlightMissing.length) {
+        add('highlight-missing', 'warning', `highlighted ${spec.x} not in the picture: ${m.highlightMissing.join(', ')}`,
+            { highlight: (spec.highlight || []).filter((k) => !m.highlightMissing.includes(k)) });
+    }
     if (m.view === 'table') {
         if (m.rowsShown < m.rowsTotal && !m.notice) add('rows-hidden', 'error', `${m.rowsTotal - m.rowsShown} rows are not shown and the page does not say so`);
         for (const [field, p] of Object.entries(m.precision || {})) {
@@ -79,19 +84,32 @@ function faithfulFindings(m, data, spec) {
             `${m.categoriesTotal - m.categoriesShown} of ${m.categoriesTotal} ${spec.x} values are left out of the picture`,
             { other: true });
     }
-    if (m.labelCollisions > 0 && m.categoriesShown != null) {
-        const fix = !spec.labelAngle ? { labelAngle: 45 }
-            : spec.labelAngle < 90 ? { labelAngle: 90 }
-            : { topN: Math.max(5, Math.floor(m.categoriesShown / 2)), other: true };
-        add('labels-collide', 'error', `${m.labelCollisions} category labels overlap their neighbours`, fix);
+    // What the chart says it drew, judged against the frame by bro.eye.
+    const seen = m.drawn && m.drawn.length && bro.eye && bro.eye.marks ? bro.eye.marks(null, { marks: m.drawn }) : null;
+    if (seen) {
+        m.seen = { missing: seen.missing, invisible: seen.invisible, labelClashes: seen.labelClashes };
+        if (seen.labelClashes > 0 && m.categoriesShown != null) {
+            const fix = !spec.labelAngle ? { labelAngle: 45 }
+                : spec.labelAngle < 90 ? { labelAngle: 90 }
+                : { topN: Math.max(5, Math.floor(m.categoriesShown / 2)), other: true };
+            add('labels-collide', 'error', `${seen.labelClashes} pairs of category labels overlap on screen`, fix);
+        }
+        const unseen = seen.results.filter((r) => r.kind !== 'label' && !r.visible).map((r) => r.id);
+        if (unseen.length) {
+            const names = unseen.slice(0, 4).join(', ') + (unseen.length > 4 ? ` and ${unseen.length - 4} more` : '');
+            add('marks-invisible', 'error',
+                `${unseen.length} bar${unseen.length > 1 ? 's' : ''} can't be seen on screen (too thin, or too close to the background): ${names}`,
+                m.allPositive && m.scale !== 'log' ? { scale: 'log' } : null);
+        }
+        const unread = seen.results.filter((r) => r.kind === 'label' && !r.visible).map((r) => r.id.slice(6));
+        if (unread.length) add('labels-unreadable', 'warning', `${unread.length} labels don't stand out from what's behind them: ${unread.slice(0, 4).join(', ')}`);
     }
-    if (m.invisible && m.invisible.length) {
-        const names = m.invisible.slice(0, 4).join(', ') + (m.invisible.length > 4 ? ` and ${m.invisible.length - 4} more` : '');
-        add('marks-invisible', 'error',
-            `${m.invisible.length} bar${m.invisible.length > 1 ? 's are' : ' is'} under 1.5 px tall and look${m.invisible.length > 1 ? '' : 's'} empty: ${names}`,
-            m.allPositive && m.scale !== 'log' ? { scale: 'log' } : null);
-    }
-    if (m.squashed < 0.04 && m.marks >= 4 && m.scale !== 'log') {
+    if (m.spread != null && m.spread < 0.15 && m.outliers && m.outliers.length) {
+        const name = (o) => (o.series ? `${o.series} ` : '') + (o.x != null ? `${spec.x} ${o.x}` : o.label) + `: ${o.value}`;
+        add('scale-set-by-outliers', 'warning',
+            `${m.outliers.length} value${m.outliers.length > 1 ? 's' : ''} far above the rest set the scale (${m.outliers.map(name).join('; ')}), so the other ${m.marks - m.outliers.length} fit in ${(m.spread * 100).toFixed(0)}% of the height. Check whether they are real`,
+            m.allPositive ? { scale: 'log' } : null);
+    } else if (m.squashed < 0.04 && m.marks >= 4 && m.scale !== 'log') {
         add('marks-squashed', 'warning',
             `three quarters of the marks use under ${(m.squashed * 100).toFixed(1)}% of the plot's height: a few large values set the scale`,
             m.allPositive ? { scale: 'log' } : null);

@@ -1,4 +1,27 @@
 .lens-view { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px var(--k-pad); overflow: hidden; }
+.lens-askbar input { font-size: 13px; }
+.lens-answer { padding: 12px var(--k-pad) 0; color: var(--k-ok); font-family: var(--k-font-ui); font-size: 14px; line-height: 1.45; flex: none; }
+.lens-answer.unfinished { color: var(--k-warn); }
+.lens-convo { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
+.lens-round { border: 1px solid var(--k-border); border-radius: var(--k-radius); padding: 6px 8px; background: var(--k-surface); }
+.lens-change { margin: 10px var(--k-pad) 0; padding: 8px 12px; border-left: 3px solid var(--k-accent); background: var(--k-surface); color: var(--k-text); font-family: var(--k-font-ui); font-size: 13px; line-height: 1.4; flex: none; }
+.lens-change.quiet { border-left-color: var(--k-border-hi); color: var(--k-muted); }
+.lens-alt { flex: none; height: 260px; margin: 0 var(--k-pad) 12px; border: 1px dashed var(--k-border-hi); border-radius: var(--k-radius); padding: 8px 12px; display: flex; gap: 16px; }
+.lens-alt-text { width: 260px; flex: none; display: flex; flex-direction: column; gap: 8px; color: var(--k-text); font-family: var(--k-font-ui); font-size: 13px; line-height: 1.4; }
+.lens-alt-text .k-cap { color: var(--k-warn); }
+.lens-alt-view { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.lens-gallery { flex: 1; min-height: 0; overflow-y: auto; padding: 12px var(--k-pad); display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 14px; align-content: start; }
+.lens-card { border: 1px solid var(--k-border); border-radius: var(--k-radius); background: var(--k-surface); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+.lens-card:hover { border-color: var(--k-border-hi); }
+.lens-card.dull { opacity: 0.55; }
+.lens-card.broken { opacity: 0.35; cursor: default; }
+.lens-card-view { height: 290px; display: flex; flex-direction: column; overflow: hidden; }
+.lens-card-view .lens-title { font-size: 13px; padding-bottom: 6px; }
+.lens-card-caption { color: var(--k-text); font-family: var(--k-font-ui); font-size: 13px; line-height: 1.4; }
+.lens-card.broken .lens-card-caption { color: var(--k-dim); font-family: var(--k-font); font-size: 11px; }
+.lens-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lens-title { color: var(--k-text); font-family: var(--k-font-ui); font-size: 15px; padding: 2px 0 10px; flex: none; }
+.lens-filter { color: var(--k-muted); font-family: var(--k-font); font-size: 11px; margin: 0 0 10px; flex: none; }
 .lens-table-wrap { flex: 1; overflow: auto; min-height: 0; }
 .lens-table { border-collapse: collapse; font-family: var(--k-font); font-size: var(--k-size); }
 .lens-table th { position: sticky; top: 0; background: var(--k-surface); text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--k-border-hi); white-space: nowrap; }
@@ -10,6 +33,8 @@
 .lens-th-kind { color: var(--k-muted); font-size: 10px; }
 .lens-canvas { flex: 1; width: 100%; min-height: 0; }
 .lens-notice { color: var(--k-muted); font-size: var(--k-size); padding-top: 6px; flex: none; }
+.lens-key { margin-left: 14px; color: var(--k-text); white-space: nowrap; }
+.lens-key i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; border-radius: 1px; }
 
 .lens-side { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; width: 340px; }
 .lens-findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

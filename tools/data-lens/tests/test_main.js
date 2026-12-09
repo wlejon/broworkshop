@@ -2,7 +2,7 @@
 // against the data, fixes clear them, and a choice the person made is never
 // undone by a fix.
 
-import { check, eq, frames, clickOn, test, done, shot } from '/lib/kit/test.js';
+import { check, eq, frames, clickOn, test, done, shot, waitFor } from '/lib/kit/test.js';
 
 frames(4);
 const L = window.__LENS;
@@ -34,6 +34,18 @@ test('a choice the person made blocks the fix that would undo it', () => {
     check(f.blockedBy && f.blockedBy.includes('pin:scale'), 'its fix is blocked by the scale pin');
     L.heal();
     eq(L.report().spec.scale, 'linear', 'heal kept the person\'s linear scale');
+    // Beside it, the honest alternative: drawn, checked, and one click away.
+    const alt = L.report().alt;
+    check(alt && alt.keys.includes('scale'), 'an alternative with the scale changed: ' + JSON.stringify(alt));
+    eq(alt.spec.scale, 'log', 'on a log scale');
+    check(!document.querySelector('#alt').hidden, 'shown beside the view');
+    check(!kinds().includes('overflow-clip'), 'the main view still fits with the strip below it');
+    shot('alt-beside-pin');
+    clickOn('#alt-use');
+    frames(1);
+    eq(L.report().spec.scale, 'log', 'one click adopts it');
+    check(!L.report().pins.includes('scale'), 'and the scale is no longer pinned');
+    check(document.querySelector('#alt').hidden, 'the strip goes away');
     L.unpin();
 });
 
@@ -43,7 +55,8 @@ test('too many categories: crowded labels heal without dropping data silently', 
     check(kinds().includes('labels-collide'), 'colliding city labels reported: ' + kinds().join(','));
     L.heal();
     const m = L.report().manifest;
-    eq(m.labelCollisions, 0, 'no label collisions after heal');
+    eq(m.seen.labelClashes, 0, 'bro.eye sees no label clashes after heal');
+    eq(m.seen.invisible + m.seen.missing, 0, 'and every bar on screen');
     check(m.categoriesShown === m.categoriesTotal || m.otherBucket, 'nothing left out without an "other" bar');
     shot('cities-healed');
 });
@@ -96,7 +109,64 @@ test('json with nested records loads as a flattened table', () => {
     eq(r.format, 'json', 'sniffed json');
     const names = L.state.data.prof.fields.map((f) => f.name);
     check(names.includes('pos.x') && names.includes('pos.y'), 'nested fields flattened: ' + names.join(','));
+    eq(names.length, 5, 'exactly the five flattened fields: ' + names.join(','));
     eq(L.state.data.prof.rows, 3, '3 records');
+});
+
+test('watching a file: new rows redraw the person\'s view and surface what it now gets wrong', () => {
+    const fs = require('fs');
+    const dir = bro.app.cacheDir || require('os').tmpdir();
+    fs.mkdirSync(dir, { recursive: true });
+    const path = dir.replace(/\\/g, '/') + '/lens-watch.csv';
+    fs.writeFileSync(path, 'team,points\nred,10\nblue,14\ngreen,9\n');
+    const w = L.watch(path);
+    L.set({ view: 'bar', x: 'team', y: 'points', agg: 'sum', yDomain: [0, 20] }, { pin: true });
+    check(!kinds().includes('axis-cuts-data'), 'fits at first');
+    // An edit, the way a script would append: and the pinned axis can't hold it.
+    fs.appendFileSync(path, 'blue,30\nyellow,4\n');
+    const box = {};
+    w.check().then((ev) => { box.ev = ev; }, (e) => { box.e = e; });
+    waitFor(() => box.ev !== undefined || box.e, 'the reload', 10000);
+    if (box.e) throw box.e;
+    eq(box.ev.diff.rowsAfter, 5, 'five rows now');
+    eq(L.report().spec.view, 'bar', 'the person\'s view kept');
+    eq(L.report().spec.x, 'team', 'and its fields');
+    check(L.report().pins.includes('yDomain'), 'and pins');
+    check(box.ev.diff.fresh.some((f) => f.kind === 'axis-cuts-data'), 'the new rows break the pinned axis: ' + box.ev.diff.fresh.map((f) => f.kind));
+    check(!document.querySelector('#lens-change').hidden, 'the change is announced');
+    shot('watch');
+    w.stop();
+    L.sample('cities');
+});
+
+test('a year of shop sales (5,405 NDJSON rows) loads fast, as a line over time', () => {
+    const t0 = Date.now();
+    L.sample('shop');
+    const ms = Date.now() - t0;
+    check(ms < 3000, `loaded in ${ms} ms`);
+    eq(L.state.data.prof.rows, 5405, 'every row');
+    eq(L.state.data.prof.byName.date.kind, 'time', 'date is time');
+    eq(L.report().spec.view, 'line', 'time + measure picks a line');
+    shot('shop');
+});
+
+test('split lines: one per store, and the closed store\'s gap is declared on its own line', () => {
+    L.set({ view: 'line', x: 'date', y: 'revenue', agg: 'sum', split: 'store', smooth: 1 });
+    const m = L.report().manifest;
+    eq(m.lines.length, 3, 'three stores, three lines');
+    const harbour = m.lines.find((l) => l.name === 'Harbour');
+    check(harbour && harbour.gaps.some(([a, b]) => a.startsWith('2025-09') && b.startsWith('2025-09')), 'Harbour stops in September: ' + JSON.stringify(harbour && harbour.gaps));
+    check(m.lines.filter((l) => l !== harbour).every((l) => !l.gaps.length), 'the others never stop');
+    eq(document.querySelectorAll('.lens-key').length, 3, 'a legend key per line');
+    // The typo (a mug at 100x its price) flattens every line: named, not hidden.
+    const f = L.report().findings.find((x) => x.kind === 'scale-set-by-outliers');
+    check(f && /Market 2025-11-05/.test(f.message), 'the mistyped day is named: ' + (f && f.message));
+    eq(kinds().length, 1, 'and nothing else: ' + kinds().join(','));
+    shot('shop-split');
+    L.set({ view: 'line', x: 'date', y: 'units', split: 'product', smooth: 14 });
+    const kettle = L.report().manifest.lines.find((l) => l.name === 'kettle');
+    check(kettle.last[1] < kettle.first[1] * 0.6, 'kettle falls through the year: ' + JSON.stringify([kettle.first, kettle.last]));
+    shot('shop-products');
 });
 
 done();

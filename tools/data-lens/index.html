@@ -11,6 +11,12 @@
     <h1>data lens</h1>
     <span class="k-sub" id="source">any table-shaped data, shown your way, with a list of what the view gets wrong</span>
   </header>
+  <div class="k-toolbar lens-askbar">
+    <input id="ask" class="k-grow" placeholder="ask about this data: which regions are growing fastest?">
+    <button id="ask-go">ask</button>
+    <button id="explore-go" title="the companion looks for what's worth seeing in this data">explore</button>
+    <span id="ask-state" class="k-badge"></span>
+  </div>
   <div class="k-toolbar">
     <div id="view-seg" class="k-row k-nowrap" data-pin="view"></div>
     <div id="chart-controls" class="k-row">
@@ -25,8 +31,10 @@
     <button id="unpin" class="small">unpin</button>
   </div>
   <div class="k-body">
-    <main class="k-main"><div id="view" class="lens-view"></div></main>
+    <main class="k-main"><div id="lens-change" class="lens-change" hidden></div><div id="lens-answer" class="lens-answer" hidden></div><div id="view" class="lens-view"></div><div id="alt" class="lens-alt" hidden></div><div id="gallery" class="lens-gallery" hidden></div></main>
     <aside class="k-side lens-side">
+      <span class="k-cap">companion</span>
+      <div id="convo" class="lens-convo"></div>
       <div class="k-row"><span class="k-cap">findings</span><span id="find-count" class="k-badge"></span><div class="k-spacer"></div><button id="heal">heal</button></div>
       <ul id="findings" class="lens-findings"></ul>
       <span class="k-cap">fields</span>
@@ -34,7 +42,8 @@
       <span class="k-cap">steps</span>
       <div id="history" class="lens-history"></div>
       <span class="k-cap">data</span>
-      <div class="k-row k-nowrap"><input id="path" class="k-grow" placeholder="path: csv, tsv, json, ndjson, parquet, arrow"><button id="load-path" class="small">open</button></div>
+      <div class="k-row k-nowrap"><input id="path" class="k-grow" placeholder="path: csv, tsv, json, ndjson, parquet, arrow"><button id="load-path" class="small">open</button><label class="k-chip"><input type="checkbox" id="watch"> watch</label></div>
+      <div class="k-row k-nowrap"><span class="k-sub">samples</span><button class="small" data-sample="cities">cities</button><button class="small" data-sample="shop">a year of shop sales</button></div>
       <textarea id="paste" rows="4" placeholder="or paste csv / json here"></textarea>
       <button id="load-paste" class="small">load pasted</button>
     </aside>

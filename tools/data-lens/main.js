@@ -17,6 +17,10 @@ import { profile } from './profile.js';
 import { tableView } from './views/table.js';
 import { chartView } from './views/chart.js';
 import { autoSpec, findings, applyFix, heal as healLoop } from './heal.js';
+import { applyWhere, describeWhere } from './filter.js';
+import { initAsk, askNow, exploreNow, currentCompanion } from './ask-ui.js';
+import { watchFile } from './watch.js';
+import { shopNdjson } from './samples/shop.js';
 
 const app = boot({ menu: false });
 const state = { data: null, name: '', format: '', spec: { view: 'table' }, pins: new Set(), manifest: null, findings: [], history: [] };
@@ -35,20 +39,85 @@ function set(patch) {
     render();
 }
 
-function renderOnly(spec) {
-    const host = $('#view');
+/** Draw `spec` into any element (the main view, or an explore card); returns the manifest. */
+function renderInto(host, spec) {
     const view = spec.view === 'table' ? tableView : chartView;
-    return view.render(host, state.data, spec);
+    const { table, prof } = state.data;
+    const data = { table: applyWhere(table, spec.where, prof), prof, whereText: describeWhere(spec.where) };
+    clear(host);
+    if (spec.title) host.appendChild(h('div.lens-title', null, spec.title));
+    if (data.whereText) {
+        const n = data.table.stats().rowCount;
+        host.appendChild(h('div.lens-filter', null, `${n.toLocaleString('en-US')} of ${prof.rows.toLocaleString('en-US')} rows, ${data.whereText}`));
+    }
+    const body = h('div.lens-body');
+    host.appendChild(body);
+    const m = view.render(body, data, spec);
+    m.filtered = !!data.whereText;
+    m.filterStated = !data.whereText || (host.textContent || '').includes(data.whereText);
+    return m;
+}
+
+function renderOnly(spec) {
+    return renderInto($('#view'), spec);
+}
+
+function checkIn(root, manifest, spec, pins) {
+    return findings(manifest, state.data, spec, pins || state.pins, root);
 }
 
 function check(manifest, spec) {
-    return findings(manifest, state.data, spec, state.pins, '#view');
+    return checkIn('#view', manifest, spec);
+}
+
+/**
+ * When a pinned choice blocks a fix, the fixed view goes beside the person's,
+ * small, with what theirs hides; only if it passes every check itself.
+ * Returns whether the strip is showing.
+ */
+function showAlt() {
+    const el = $('#alt');
+    const blocked = state.findings.filter((f) => f.fix && f.blockedBy);
+    const hide = () => { el.hidden = true; clear(el); return false; };
+    if (!blocked.length) return hide();
+    let alt = state.spec;
+    for (const f of blocked) alt = applyFix(alt, f.fix);
+    const keys = Array.from(new Set(blocked.flatMap((f) => f.blockedBy.map((b) => b.slice(4)))));
+    clear(el);
+    el.hidden = false;
+    const view = h('div.lens-alt-view', { id: 'lens-alt-view' });
+    el.appendChild(h('div.lens-alt-text', null,
+        h('span.k-cap', null, 'your choice hides something'),
+        h('div', null, blocked.map((f) => f.message).join(' ')),
+        h('div.k-sub', null, 'the same view with ' + keys.map((k) => `${k} ${JSON.stringify(alt[k])}`).join(', ') + ':'),
+        h('button.small', { id: 'alt-use', onclick: () => { for (const k of keys) state.pins.delete(k); set(Object.fromEntries(keys.map((k) => [k, alt[k]]))); } }, 'use this')));
+    el.appendChild(view);
+    // Healed in its own strip like any view (its own size has its own needs),
+    // the person's other choices and the changed keys held.
+    const pins = new Set(state.pins);
+    const r = healLoop(alt, (s) => renderInto(view, s), (m, s) => checkIn('#lens-alt-view', m, s, pins));
+    alt = r.spec;
+    const wrong = r.findings.filter((f) => f.severity === 'error');
+    if (wrong.length) {
+        state.altRejected = { spec: alt, findings: wrong.map((f) => f.kind + ': ' + f.message) };
+        return hide();
+    }
+    state.altRejected = null;
+    state.alt = { spec: alt, keys, hides: blocked.map((f) => f.kind) };
+    return true;
 }
 
 function render() {
     if (!state.data) return;
+    state.alt = null;
+    const altBefore = !$('#alt').hidden;
     state.manifest = renderOnly(state.spec);
     state.findings = check(state.manifest, state.spec);
+    // The strip takes height from the main view: draw that again at its new size.
+    if (showAlt() !== altBefore) {
+        state.manifest = renderOnly(state.spec);
+        state.findings = check(state.manifest, state.spec);
+    }
     syncControls();
     showFindings();
     const n = state.findings.length;
@@ -109,8 +178,28 @@ function log(what, patch) {
     el.scrollTop = el.scrollHeight;
 }
 
+/**
+ * The same source again, changed: the person's spec and pins stay; returns
+ * what the view drew before and after, and the findings that are new.
+ */
+function reload(input, opts) {
+    const before = { manifest: state.manifest, kinds: new Set(state.findings.map((f) => f.kind)), rows: state.data.prof.rows };
+    const { table } = ingest(input, opts);
+    const prof = profile(table);
+    state.data = { table, prof };
+    $('#source').textContent = `${state.name} · ${state.format} · ${prof.rows.toLocaleString('en-US')} rows × ${prof.fields.length} fields · watching`;
+    showProfile(prof);
+    render();
+    const fresh = state.findings.filter((f) => !before.kinds.has(f.kind));
+    log(`reloaded: ${before.rows} → ${prof.rows} rows` + (fresh.length ? `, new findings: ${fresh.map((f) => f.kind).join(', ')}` : ''));
+    return { before: before.manifest, after: state.manifest, rowsBefore: before.rows, rowsAfter: prof.rows, fresh };
+}
+
 function load(input, opts) {
     const t0 = Date.now();
+    stopWatch();
+    $('#watch').checked = false;
+    $('#lens-change').hidden = true;
     const { table, format, name } = ingest(input, opts);
     const prof = profile(table);
     state.data = { table, prof };
@@ -142,7 +231,7 @@ function showProfile(prof) {
 function report() {
     return {
         name: state.name, format: state.format, spec: state.spec, pins: Array.from(state.pins),
-        manifest: state.manifest, findings: state.findings.map((f) => Object.assign({}, f)),
+        manifest: state.manifest, findings: state.findings.map((f) => Object.assign({}, f)), alt: state.alt, altRejected: state.altRejected || null,
     };
 }
 
@@ -172,10 +261,77 @@ $('#load-paste').addEventListener('click', () => {
     if (!t.trim()) return;
     try { load(t); } catch (e) { app.status.error(e.message); }
 });
+let watcher = null;
+function stopWatch() { if (watcher) { watcher.stop(); watcher = null; } }
+function startWatch(path) {
+    stopWatch();
+    watcher = watchFile(path, {
+        reload: (input) => reload(input),
+        companion: currentCompanion,
+        onError: (e) => app.status.error('watch: ' + e.message),
+        onChange: (ev) => {
+            const el = $('#lens-change');
+            const fresh = ev.diff.fresh.length ? ` · the view now has ${ev.diff.fresh.map((f) => f.kind).join(', ')}` : '';
+            el.textContent = (ev.change || `${path} changed: ${ev.diff.rowsBefore} → ${ev.diff.rowsAfter} rows`) + fresh;
+            el.classList.toggle('quiet', ev.notable === false && !ev.diff.fresh.length);
+            el.hidden = false;
+            state.lastChange = ev;
+            render();
+        },
+    });
+    return watcher;
+}
+$('#watch').addEventListener('change', (e) => {
+    const p = $('#path').value.trim();
+    if (e.target.checked && p) startWatch(p); else stopWatch();
+});
+
+function loadSample(name) {
+    if (name === 'shop') return load(shopNdjson(), { format: 'ndjson', name: 'shop sales 2025 (generated)' });
+    return load({ path: require('path').join(bro.app.dir, 'samples', 'cities.csv') });
+}
+for (const b of document.querySelectorAll('[data-sample]')) {
+    b.addEventListener('click', () => { try { loadSample(b.dataset.sample); } catch (e) { app.status.error(e.message); } });
+}
 window.addEventListener('resize', () => render());
+
+/** Replace the spec as an agent would: keys the person pinned keep their values. */
+function apply(spec) {
+    const next = Object.assign({}, spec);
+    for (const k of state.pins) {
+        if (state.spec[k] === undefined) delete next[k]; else next[k] = state.spec[k];
+    }
+    state.spec = next;
+    render();
+}
+
+// The surface ask.js drives: it sees the view only through these.
+const lensForAgent = {
+    prof: () => state.data.prof,
+    name: () => state.name,
+    pins: () => Array.from(state.pins).map((k) => [k, state.spec[k]]),
+    apply,
+    heal: () => { heal(); return { spec: state.spec, manifest: state.manifest, findings: state.findings }; },
+    // Off the main view: draw and heal a spec inside another element (an explore card).
+    healIn: (host, spec) => {
+        const id = host.id || (host.id = 'lens-card-' + Math.random().toString(36).slice(2, 8));
+        const none = new Set();
+        const r = healLoop(spec, (s) => renderInto(host, s), (m, s) => checkIn('#' + id, m, s, none), 6);
+        const manifest = renderInto(host, r.spec);
+        return { spec: r.spec, manifest, findings: checkIn('#' + id, manifest, r.spec, none) };
+    },
+    show: (spec) => { state.pins.clear(); apply(spec); },
+};
+initAsk(lensForAgent, { log, status: app.status });
 
 window.__LENS = {
     load: (input, opts) => load(input, opts),
+    apply: (spec) => { apply(spec); return report(); },
+    ask: (question, opts) => askNow(question, opts),
+    explore: (opts) => exploreNow(opts),
+    sample: (name) => loadSample(name),
+    // Load a file and keep watching it; returns the watcher ({ check(), stop() }).
+    watch: (path) => { $('#path').value = path; load({ path }); $('#watch').checked = true; return startWatch(path); },
     report,
     set: (patch, opts) => { (opts && opts.pin ? userSet : set)(patch); return report(); },
     fix: (id) => { const f = state.findings.find((x) => x.id === id); if (f && f.fix && !f.blockedBy) set(f.fix); return report(); },

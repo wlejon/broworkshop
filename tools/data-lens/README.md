@@ -1,37 +1,61 @@
 # Data Lens
 
-Load any table-shaped data, view it the way you ask, and keep a list of what
-the view gets wrong, with the fix for each.
+Load any table-shaped data and view it the way you ask. Data Lens keeps a list
+of what the view gets wrong, with the fix for each. A local model, the
+companion, can answer questions about the data by building views. Data Lens
+checks each view and tells the model what it actually drew.
 
 ```
 bro tools/data-lens
 bro-headless tools/data-lens tools/data-lens/tests/test_main.js
+CUDA_VISIBLE_DEVICES=0 bro-headless tools/data-lens tools/data-lens/tests/test_shop.js
 ```
 
 ## In
 
 CSV, TSV, Parquet and Arrow IPC load through `bro.table`. JSON and NDJSON load
-as the array of records they hold (the top-level array, or the largest array
-of objects inside), with nested objects flattened to dotted fields. Give a
-path or paste text; `samples/cities.csv` loads at start.
+as the array of records they hold: the top-level array, or the largest array
+of objects inside. Nested objects are flattened to dotted fields. Give a path,
+or paste text.
+
+There are two samples:
+- `samples/cities.csv` (30 rows), which loads at start.
+- `samples/shop.js`, a generated year of sales from three stores (5,405 rows). It holds four planted stories, listed in `SHOP_FACTS`.
+
+To keep a view on a file that changes, tick **watch**. On each change, Data
+Lens reloads the file and keeps the spec and pins. It checks the view again
+and says what's new. A loaded companion also says, in one sentence, what
+changed that matters.
 
 `profile.js` sums up each field:
 - its kind: number, category, text, bool, time or id
 - its nulls, distinct values and range
 - the decimals its data carries
 - whether it holds years
+- a maximum more than 5× the next highest value, which is usually a typo
 
 ## Views
 
 A spec is the whole state of the picture, for example
 `{ view: 'bar', x: 'country', y: 'population', agg: 'sum', scale: 'log' }`.
 
-- **table** shows the rows. Each number shows the decimals its data carries, and years show without separators.
+- **table** shows the rows, with optional `columns`, `sort` and `rowLimit`. Each number shows the decimals its data carries, and years show without separators.
 - **bar** shows a category against a sum, average or count, with `topN` and an optional "other" bar.
 - **line** shows a measure over time or over an ordered number.
+  - Time axes tick on month or year boundaries.
+  - `smooth: n` averages each point over the last n, and the legend says so.
+  - `split: field` draws one line per value of a category, up to six, with a legend key for each.
+  - A line breaks where its data stops, and doesn't draw across the gap.
 - **scatter** shows two measures against each other.
 
-Each render returns a manifest: what was drawn, against what the data holds.
+`where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
+A filtered view says which rows it shows under its title.
+
+Each render returns a manifest of what was drawn, as numbers, set against what
+the data holds:
+- the drawn values;
+- each line's ends, extremes and gaps;
+- the bars and labels on screen, as rects in CSS px.
 
 ## Findings
 
@@ -39,17 +63,21 @@ Each render returns a manifest: what was drawn, against what the data holds.
 
 **Look** (`bro.eye.audit` on the view): cut-off text, contrast and overlap. A cut-off table cell is mapped back to its column.
 
-**Faithful** (the manifest against the data):
+**Faithful** (the manifest against the data, and the chart's declared marks against the pixels with `bro.eye.marks`):
 
 | finding | what it catches |
 |---|---|
 | `rows-hidden` | rows are left out and the page doesn't say so |
+| `filter-unstated` | the view shows a subset of the rows and doesn't say which |
 | `categories-dropped` | categories are left out with no "other" bar |
 | `axis-cuts-data` | the axis cuts off some values |
-| `marks-invisible` | a bar is under 1.5 px tall and looks empty |
-| `marks-squashed` | three quarters of the marks fit in a sliver of the plot |
-| `labels-collide` | category labels overlap their neighbours |
+| `marks-invisible` | a bar can't be seen on screen: too thin, or too close to the background |
+| `labels-collide` | category labels overlap on screen, rotated or not |
+| `labels-unreadable` | a label doesn't stand out from what's behind it |
+| `marks-squashed` | three quarters of the bars fit in a sliver of the plot |
+| `scale-set-by-outliers` | a few values far above the rest set a line's or scatter's scale; it names them |
 | `points-pile-up` | points land on top of each other |
+| `highlight-missing` | a highlighted value isn't in the picture |
 | `rounded-together` | different values show as the same number |
 | `nothing-drawn` | no rows have both chosen fields |
 
@@ -57,8 +85,32 @@ Most findings come with a fix: a patch to the spec. **heal** applies every fix
 it can, renders again, and repeats until no fix applies.
 
 A control the person touches pins its key. A fix that would change a pinned
-key is not applied: the finding says what blocks it (`blockedBy: ['pin:scale']`),
-and stays listed until the person unpins.
+key is not applied: the finding says what blocks it (`blockedBy: ['pin:scale']`).
+The fixed view is drawn small beside the person's, healed in its own strip, and
+shown only if nothing is still wrong with it. It says what the person's view
+hides, and **use this** adopts it.
+
+## The companion
+
+The companion is Qwen4 35B-A3B, run on the GPU through `bro.lm.loadHf`. Data
+Lens looks for it at `DATA_LENS_MODEL` or `D:/models/qwen4-35b-a3b`, and loads
+it on the first question. `companion.js` queues calls, and a JSON Schema
+constrains each reply, so field names are always real ones.
+
+**ask** (`ask.js`) answers a question with a view:
+1. The model proposes a spec.
+2. Data Lens draws and heals the view, then reports back what it drew, as numbers, and the findings the model's spec can change.
+3. The model revises the spec, or answers from those numbers.
+
+After five views, the model answers from what it has seen. Earlier views fold
+down to their facts, so the prompt stays short. Findings about Data Lens's own
+page are returned as `toolIssues`, not put on the model. A follow-up question
+builds on the views before it.
+
+**explore** (`explore.js`) works in three steps:
+1. The model proposes six different views of the data.
+2. Each view is drawn and healed in its own card, and cards Data Lens still finds wrong are dropped.
+3. The model captions each remaining card from the numbers it drew, and marks the dull ones.
 
 ## For agents
 
@@ -67,9 +119,13 @@ running app with `bro-ctl eval`.
 
 ```js
 __LENS.load(text | { path })   // ingest, profile, pick a view; returns report()
-__LENS.report()                // { spec, pins, manifest, findings }
+__LENS.sample('cities' | 'shop')
+__LENS.watch(path)             // load and watch; returns { check(), stop() }
+__LENS.report()                // { spec, pins, manifest, findings, alt, altRejected }
 __LENS.set(patch, { pin })     // change the spec; pin: as the person would
 __LENS.fix(id)                 // apply one finding's fix
 __LENS.heal()                  // apply fixes until none apply; { steps, findings, spec }
 __LENS.unpin()
+__LENS.ask(question)           // Promise of { answer, spec, rounds, toolIssues }
+__LENS.explore()               // Promise of { cards }
 ```
