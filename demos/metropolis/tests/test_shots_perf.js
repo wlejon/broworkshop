@@ -26,7 +26,7 @@ const gy = m.world.sampleField(m.groundBody, c.x, c.z);
 const eye = [c.x - 250, gy + 100, c.z - 250];
 const W = m.world;
 let shot = 0, worstFrame = 0, worstStep = null;
-if (PROFILE) bro.profiler.start({ hz: 2000, threads: 'all' });
+if (PROFILE) bro.profiler.start({ hz: 2000, threads: bro.app.argv.includes('threads=all') ? 'all' : 'main' });
 for (let s = 0; s < 20; s++) {
     // (A shot every third of a second for the first ten, aimed about the towers ahead.)
     let cpu = 0, worst = 0, tickMs = 0, worldMs = 0, worstWorld = 0;
@@ -59,7 +59,7 @@ for (let s = 0; s < 20; s++) {
 if (PROFILE) {
     const r = bro.profiler.stop({});
     for (const t of r.threads) console.log(`  thread ${t.kind} ${t.name || t.id}: ${t.samples} samples`);
-    for (const x of r.functions.slice(0, 30)) console.log(`    self ${x.self} total ${x.total} ${x.tier} ${x.name} ${x.file ? x.file.split('/').slice(-2).join('/') + ':' + x.line : x.module}`);
+    for (const x of r.functions.slice(0, 50)) console.log(`    self ${x.self} total ${x.total} ${x.tier} ${x.name} ${x.file ? x.file.split('/').slice(-2).join('/') + ':' + x.line : x.module}`);
     console.log('  the structures\' parts, by total:');
     for (const x of [...r.functions].filter((x) => /Structure|StructurePlan/.test(x.name)).sort((a, b) => b.total - a.total).slice(0, 20)) console.log(`    total ${x.total} self ${x.self} ${x.name}`);
 }
