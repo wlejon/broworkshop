@@ -34,8 +34,9 @@ const frame = () => { advanceTime(16); flush(); };
 const c = m.site.centers[0];
 const gy = m.world.sampleField(m.groundBody, c.x, c.z);
 const at = [c.x, gy, c.z];
-// Seen from 1.4 km off and 500 m up.
-const eye = [c.x + 1200, gy + 500, c.z + 700];
+// Seen from 700 m off and 250 m up: the buildings pushed on its side are near enough to be
+// met as structures.
+const eye = [c.x + 600, gy + 250, c.z + 350];
 m.lookAt(eye, at);
 for (let i = 0; i < 30; i++) frame();
 const masses0 = m.flow.count;
@@ -66,6 +67,17 @@ for (let i = 0; i < n; i++) {
     far = Math.max(far, Math.hypot(p[0] - at[0], p[2] - at[2]));
 }
 if (under) console.log(`  under the ground: ${underAt.join('; ')}`);
+{
+    // When the chunks went (after the first) and how long each flew, at the median and the 95th.
+    const R = m.flow.rows;
+    if (R) {
+        const go = [], fly = [];
+        for (let i = 0; i < n; i++) { go.push(R[i * 20 + 3]); fly.push(R[i * 20 + 11]); }
+        const first = Math.min(...go.slice(0, 50000)), q = (a, f) => a[Math.floor(a.length * f)];
+        go.sort((a, b) => a - b); fly.sort((a, b) => a - b);
+        console.log(`  timing: thrown ${(q(go, 0.5) - first).toFixed(1)} s after the first at the median, ${(q(go, 0.95) - first).toFixed(1)} s at the 95th; in the air ${q(fly, 0.5).toFixed(1)} s at the median, ${q(fly, 0.95).toFixed(1)} s at the 95th`);
+    }
+}
 const dists = [];
 for (let i = 0; i < n; i++) { const p = m.flow.restOf(i); dists.push(Math.hypot(p[0] - at[0], p[2] - at[2])); }
 dists.sort((a, b) => a - b);
@@ -97,6 +109,11 @@ if (SAVE) {
 check(n > 1000, `a downtown strike throws thousands of chunks (${n})`);
 check(under < n * 0.01, `they come down on the ground, not under it (${under} under)`);
 check(m.blast.pending === 0, 'the front has reached every mass it will break');
+{
+    const s = m.breakage.stats;
+    console.log(`  yielding: ${m.yielding.struck} buildings near the eye met as structures, ${m.yielding.pending} waiting, rays ${m.yielding.ms.rays.toFixed(0)} ms, blows ${m.yielding.ms.blows.toFixed(0)} ms, panes ${m.yielding.ms.panes.toFixed(0)} ms in all; ${JSON.stringify(s)}`);
+    check(m.yielding.struck > 0, 'the blast meets buildings near the eye as structures');
+}
 // The rubble is something to stand on: a ray down onto a landed chunk meets it, not the ground.
 {
     let hits = 0, tried = 0, buildMs = 0;

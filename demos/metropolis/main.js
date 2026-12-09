@@ -27,6 +27,7 @@ import { createFlyCamera } from "/app/player/fly.js";
 import { createBreakage } from "/app/world/breakage.js";
 import { createFlow } from "/lib/impact/flow.js";
 import { createBlast } from "/lib/impact/blast.js";
+import { createYielding } from "/lib/impact/yielding.js";
 
 const fs = require('fs');
 const readLib = (p) => fs.readFileSync(bro.resolvePath('/lib/' + p), 'utf8');
@@ -113,7 +114,7 @@ let buildings = null;
 let interiors = null;
 let breakage = null;
 // What a strike's blast overwhelms, thrown as chunks (lib/impact/flow.js, blast.js).
-let flow = null, blast = null;
+let flow = null, blast = null, yielding = null;
 let asteroid = null;
 // (Strikes done whose dust still hangs over the city.)
 const fading = [];
@@ -271,6 +272,11 @@ const ready = (async () => {
             for (const i of ids) world.setInstanceActive(massTable, i, false);
             breakage.takeMasses(ids);
         },
+        // (Pushed hard, not overwhelmed: met as its structure where the eye is near.)
+        onYield: (i, dir, v, t) => yielding.yieldTo(i, dir, v, t),
+    });
+    yielding = createYielding({
+        destruction: breakage.destruction, masses: city.masses.data, eye: () => cam.state().pos,
     });
     setTimeMode(timeMode);
     status('ready');
@@ -528,6 +534,7 @@ function tick() {
     stepWorld(dt);
     blast?.update(simT);
     flow?.update(simT);
+    yielding?.update(simT);
     asteroid?.update(dt);
     // (A strike done, its dust still hangs: another may come meanwhile.)
     if (asteroid?.done) { fading.push(asteroid); asteroid = null; }
@@ -543,7 +550,7 @@ requestAnimationFrame(tick);
 if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_window.js')).then((b) => b.run(globalThis.__metropolis));
 
 globalThis.__metropolis = {
-    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; }, get breakage() { return breakage; }, get flow() { return flow; }, get blast() { return blast; }, get palls() { return palls; },
+    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; }, get breakage() { return breakage; }, get flow() { return flow; }, get blast() { return blast; }, get yielding() { return yielding; }, get palls() { return palls; },
     fireFromEye, get balls() { return balls; }, rayCity, impact, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
