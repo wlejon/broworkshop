@@ -39,9 +39,14 @@ function rowsFor(data, spec) {
     const { table, prof } = data;
     const xf = prof.byName[spec.x], yf = spec.y ? prof.byName[spec.y] : null;
     if (spec.view === 'scatter') {
+        // Each point named by the row's own name, when a text field is one
+        // (unique to nearly every row), so the edges can be told as pairs.
+        const nameF = prof.fields.find((f) => (f.kind === 'text' || f.kind === 'category') && f.distinct >= prof.rows * 0.9 && f.name !== spec.x && f.name !== spec.y);
+        const sel = { x: spec.x, y: spec.y };
+        if (nameF) sel.n = nameF.name;
         const rows = table.query().where(q.and(q.isNotNull(q.col(spec.x)), q.isNotNull(q.col(spec.y))))
-            .select({ x: spec.x, y: spec.y }).limit(spec.maxPoints || 50000).toArray();
-        return { points: rows.map((r) => ({ x: Number(r.x), y: Number(r.y) })), total: prof.rows - Math.max(xf.nulls, yf.nulls) };
+            .select(sel).limit(spec.maxPoints || 50000).toArray();
+        return { points: rows.map((r) => ({ x: Number(r.x), y: Number(r.y), label: nameF ? String(r.n) : undefined })), total: prof.rows - Math.max(xf.nulls, yf.nulls), nameField: nameF ? nameF.name : null };
     }
     const agg = spec.agg === 'count' || !yf ? { v: q.count() }
         : spec.agg === 'avg' ? { v: q.avg(spec.y) } : { v: q.sum(spec.y) };
@@ -472,6 +477,19 @@ export const chartView = {
             let sxy = 0, sxx = 0, syy = 0;
             for (const a of p) { sxy += (a.x - mx) * (a.y - my); sxx += (a.x - mx) ** 2; syy += (a.y - my) ** 2; }
             m.series = { points: n, pearson: +(sxy / Math.sqrt(sxx * syy || 1)).toFixed(3), x: [Math.min(...p.map((a) => a.x)), Math.max(...p.map((a) => a.x))], y: m.dataY };
+            // The points at the edges, each as one row's own pair: the highest
+            // x and the highest y are rarely the same row.
+            if (prepared.nameField) {
+                const pick = (cmp) => p.slice().sort(cmp).slice(0, 2);
+                const edge = new Map();
+                for (const [why, pts] of [['highest ' + spec.x, pick((a, b) => b.x - a.x)], ['highest ' + spec.y, pick((a, b) => b.y - a.y)],
+                    ['lowest ' + spec.x, pick((a, b) => a.x - b.x)], ['lowest ' + spec.y, pick((a, b) => a.y - b.y)]]) {
+                    for (const pt of pts) if (!edge.has(pt.label)) edge.set(pt.label, { why, pt });
+                }
+                const keep = (v) => (Number.isInteger(v) ? v : +v.toPrecision(6));
+                m.series.edges = Array.from(edge.values()).map(({ why, pt }) => [why, pt.label, keep(pt.x), keep(pt.y)]);
+                m.series.nameField = prepared.nameField;
+            }
         }
         m.highlightMissing = m.highlightMissingLines || (spec.highlight || []).filter((k) => prepared.bars && !prepared.bars.some((b) => String(b.key) === k));
         m.notice = true;

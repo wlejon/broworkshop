@@ -111,7 +111,8 @@ export function drawnText(m) {
     }
     if (Array.isArray(s)) return 'drawn (label, value): ' + s.map(([k, v]) => `${k}: ${v}`).join('; ') +
         (m.zeroBars && m.zeroBars.length ? `\n  ${m.zeroBars.length} of them are 0, drawn as empty slots: ${m.zeroBars.slice(0, 8).join(', ')}${m.zeroBars.length > 8 ? '…' : ''}` : '');
-    if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}`;
+    if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}` +
+        (s.edges ? `\n  points at the edges, each one ${s.nameField}'s own pair (${s.nameField}: x, y): ` + s.edges.map(([why, n, x, y]) => `${n}: ${x}, ${y} (${why})`).join('; ') : '');
     return '(no numbers)';
 }
 

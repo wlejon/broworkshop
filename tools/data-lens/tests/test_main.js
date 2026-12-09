@@ -226,6 +226,19 @@ test('each answer sentence is tied to the view that drew its numbers; a number n
     eq(JSON.stringify(ev2[0].missing), '[]', 'both read off the table: ' + JSON.stringify(row));
 });
 
+test('a scatter names its edge points as each row\'s own pair', () => {
+    L.sample('cities');
+    L.set({ view: 'scatter', x: 'area_km2', y: 'population' });
+    const s = L.report().manifest.series;
+    eq(s.nameField, 'city', 'points named by city');
+    const tokyo = s.edges.find((e) => e[1] === 'Tokyo');
+    check(tokyo, 'Tokyo is an edge (highest population): ' + JSON.stringify(s.edges));
+    eq(tokyo[2], 2194, 'with its own area, not the widest city\'s');
+    const widest = s.edges.find((e) => e[0] === 'highest area_km2');
+    check(widest && widest[1] !== 'Tokyo', 'the widest city is another row: ' + JSON.stringify(widest));
+    check(/Tokyo: 2194, 37400068/.test(drawnText(L.report().manifest)), 'and the companion reads the pair');
+});
+
 test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {
     const rows = [];
     for (let i = 0; i < 12; i++) rows.push(JSON.stringify({ id: 'case-' + i, bro: { pass: i % 3 !== 0 }, chromium: { pass: i % 4 !== 0 }, kind: i % 2 ? 'pixel' : 'error' }));
