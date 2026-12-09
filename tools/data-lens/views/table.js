@@ -11,6 +11,25 @@ import { fmtNum, defaultDecimals, precisionCheck } from './format.js';
 
 const NUMERIC = ['i32', 'u32', 'i64', 'u64', 'f32', 'f64'];
 
+// Runs of missing time between the values present: [last before, first after]
+// wherever the step is over 1.5 times the usual one.
+function timeGaps(values) {
+    const ts = values.map((v) => ({ v, t: Date.parse(v) })).filter((p) => !isNaN(p.t)).sort((a, b) => a.t - b.t);
+    if (ts.length < 3) return [];
+    const steps = ts.slice(1).map((p, i) => p.t - ts[i].t).sort((a, b) => a - b);
+    const usual = steps[Math.floor(steps.length / 2)];
+    const out = [];
+    for (let i = 1; i < ts.length; i++) if (usual > 0 && ts[i].t - ts[i - 1].t > usual * 1.5) out.push([String(ts[i - 1].v), String(ts[i].v)]);
+    return out;
+}
+
+// "a and b", and when filtered, what the unfiltered data holds between them.
+export function gapText(g) {
+    const [a, b, n, days] = g;
+    if (n == null) return `${a} and ${b}`;
+    return `${a} and ${b} (${n ? `the unfiltered data has ${n.toLocaleString('en-US')} rows on ${days} days in between` : 'the unfiltered data has none in between either'})`;
+}
+
 export const tableView = {
     name: 'table',
     render(host, data, spec) {
@@ -24,7 +43,7 @@ export const tableView = {
         let fields = (spec.columns && spec.columns.length ? spec.columns : prof.fields.map((f) => f.name))
             .filter((n) => prof.byName[n]);
         const sort = spec.sort && (prof.byName[spec.sort.field] || (grouped && spec.sort.field === 'rows')) ? spec.sort : null;
-        let rows, total;
+        let rows, total, gaps = null;
         if (grouped) {
             const q = bro.table, agg = spec.agg === 'sum' ? 'sum' : 'avg';
             const measures = fields.filter((f) => f !== gx && NUMERIC.includes(prof.byName[f].type));
@@ -33,7 +52,24 @@ export const tableView = {
             rows = table.query().groupBy(gx).agg(spec2).toArray()
                 .map((g) => Object.assign({ [gx]: g[gx], rows: Number(g.rows) }, ...measures.map((f, i) => ({ [f]: g['m' + i] == null ? null : Number(g['m' + i]) }))));
             total = rows.length;
-            const key = sort ? sort.field : 'rows', dir = sort && sort.dir === 'asc' ? 1 : -1;
+            // Grouped by a time: the days with no rows at all, which a list of
+            // the days that have them can't show.
+            if (prof.byName[gx].kind === 'time') {
+                gaps = timeGaps(rows.map((r) => r[gx]));
+                // Filtered: does the rest of the data have rows in each gap?
+                // That tells a gap in this subset from a gap in the recording.
+                if (data.all && data.all !== table && gaps.length) {
+                    const all = data.all.query().groupBy(gx).agg({ n: q.count() }).toArray();
+                    gaps = gaps.map(([a, b]) => {
+                        const ta = Date.parse(a), tb = Date.parse(b);
+                        const inGap = all.filter((g) => { const t = Date.parse(g[gx]); return t > ta && t < tb; });
+                        return [a, b, inGap.reduce((s, g) => s + Number(g.n), 0), inGap.length];
+                    });
+                }
+            }
+            // By a time the natural order is time; otherwise the biggest groups first.
+            const timeKey = prof.byName[gx].kind === 'time';
+            const key = sort ? sort.field : timeKey ? gx : 'rows', dir = sort ? (sort.dir === 'asc' ? 1 : -1) : timeKey ? 1 : -1;
             rows.sort((a, b) => ((a[key] > b[key]) - (a[key] < b[key])) * dir);
             rows = rows.slice(0, limit);
             fields = [gx, 'rows'].concat(measures);
@@ -78,6 +114,7 @@ export const tableView = {
         })));
         const parts = [];
         if (grouped) parts.push(`one row per ${gx}, ${aggName} of each measure over its rows`);
+        if (gaps && gaps.length) parts.push(`no rows between ${gaps.slice(0, 3).map(gapText).join('; ')}${gaps.length > 3 ? ` and ${gaps.length - 3} more gaps` : ''}`);
         if (rows.length < total) parts.push(`${grouped ? gx + ' values' : 'rows'} 1–${rows.length} of ${total.toLocaleString('en-US')}`);
         const notice = parts.length ? h('div.lens-notice', null, parts.join(' · ')) : null;
         host.appendChild(h('div.lens-table-wrap', null, h('table.lens-table', null, h('thead', null, head), h('tbody', null, ...body))));
@@ -95,6 +132,7 @@ export const tableView = {
             notice: !!notice,
             fieldsShown: fields.map(label),
             groupedBy: grouped ? gx : null,
+            gaps,
             rowsHighlighted: host.querySelectorAll('tr.hl').length,
             highlightMissing: (spec.highlight || []).filter((s) => String(s) && !hlHit.has(String(s).toLowerCase())),
             fieldsTotal: prof.fields.length,

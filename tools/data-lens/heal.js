@@ -75,6 +75,10 @@ function faithfulFindings(m, data, spec) {
         }).filter(Boolean);
         add('filter-empty', 'warning', `no rows match ${(spec.where || []).map((c) => `${c.field} ${c.op} ${JSON.stringify(c.value)}`).join(' and ')}; ${holds.join('; ')}`);
     }
+    // Grouped into one row: the filter already fixes the field grouped by.
+    if (m.groupedBy && m.rowsTotal === 1) {
+        add('group-one-value', 'error', `grouping by ${m.groupedBy} gives one row: every matching row has the same ${m.groupedBy}. Group by another field, or show plain rows`, { group: '' });
+    }
     if (m.highlightMissing && m.highlightMissing.length) {
         const splitLines = spec.view === 'line' && m.lines && m.lines.length > 1;
         const what = spec.view === 'table' ? 'values (in no shown row)' : splitLines ? spec.split : spec.x;

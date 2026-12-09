@@ -172,6 +172,21 @@ test('categories inside path-like ids become fields: the library in libraries/d3
     L.sample('cities');
 });
 
+test('a table grouped by day names the days with no rows; grouping to one row is a finding', () => {
+    L.sample('shop');
+    const harbour = [{ field: 'store', op: '=', value: 'Harbour' }];
+    L.set({ view: 'table', group: 'date', agg: 'sum', columns: ['date', 'revenue'], where: harbour });
+    const m = L.report().manifest;
+    eq(m.groupedBy, 'date', 'one row per day');
+    // The other two stores traded through it: 14 days × 2 stores × 5 products.
+    eq(JSON.stringify(m.gaps), JSON.stringify([['2025-09-07', '2025-09-22', 140, 14]]), 'Harbour closed between (as the line chart says), the rest trading');
+    eq(m.series[0][0], '2025-01-01', 'in time order');
+    check(!kinds().length, 'nothing wrong: ' + kinds().join(','));
+    L.set({ view: 'table', group: 'store', agg: 'sum', columns: ['store', 'revenue'], where: harbour });
+    check(kinds().includes('group-one-value'), 'grouping by the filtered field: ' + kinds().join(','));
+    L.sample('cities');
+});
+
 test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {
     const rows = [];
     for (let i = 0; i < 12; i++) rows.push(JSON.stringify({ id: 'case-' + i, bro: { pass: i % 3 !== 0 }, chromium: { pass: i % 4 !== 0 }, kind: i % 2 ? 'pixel' : 'error' }));

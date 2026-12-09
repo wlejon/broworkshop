@@ -9,6 +9,7 @@
 //   // r = { answer, spec, rounds: [{ thought, spec, findings, ms }], ms }
 
 import { OPS } from './filter.js';
+import { gapText } from './views/table.js';
 
 export function profileText(prof) {
     return prof.fields.map((f) => {
@@ -61,7 +62,7 @@ export function specSchema(prof) {
                     limit: { type: 'integer' },
                     smooth: { type: 'integer' },
                     split: { enum: prof.fields.filter((f) => f.kind === 'category').map((f) => f.name).concat(['']) },
-                    group: { enum: prof.fields.filter((f) => f.kind === 'category' || f.kind === 'bool').map((f) => f.name).concat(['']) },
+                    group: { enum: prof.fields.filter((f) => f.kind === 'category' || f.kind === 'bool' || f.kind === 'time').map((f) => f.name).concat(['']) },
                     sort: { type: 'object', properties: { field: { enum: names.concat(['', 'rows']) }, dir: { enum: ['desc', 'asc'] } }, required: ['field', 'dir'] },
                     title: { type: 'string', maxLength: 90 },
                 },
@@ -70,7 +71,7 @@ export function specSchema(prof) {
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum or avg) of each numeric column and a rows count, e.g. to compare two measures per library side by side; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), agg (sum, avg, count), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum or avg) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
 Bars compare a category against a measure. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
@@ -81,6 +82,7 @@ When you are done, the view is what the person looks at beside your answer: make
 After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
 Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences (at most 60 words) using only the numbers shown to you. While done is false, answer is "". Keep each thought under 50 words.
 Never invent numbers. If the data cannot answer the question, say so in the answer.
+Your thoughts are guesses until a view shows them: the answer states only what a view showed, and drops any guess a view contradicted.
 Know the view only from what Data Lens reports it drew: if it says a table is not sorted, it is not sorted, whatever you asked for. If the view is not what you meant, fix the spec rather than describing it as you meant it.`;
 
 export function drawnText(m) {
@@ -91,7 +93,8 @@ export function drawnText(m) {
         // assume an order or a count the view doesn't have.
         return (m.groupedBy ? `a table of ${m.rowsShown} of ${m.rowsTotal} ${m.groupedBy} values (one row per ${m.groupedBy}), ` : `a table of ${m.rowsShown} of ${m.rowsTotal} rows, `) +
             (m.sort ? `sorted by ${m.sort.field} ${m.sort.dir}` : 'in the file\'s order (not sorted)') +
-            `, columns ${JSON.stringify(m.fieldsShown)}; rows: ` + JSON.stringify(s);
+            `, columns ${JSON.stringify(m.fieldsShown)}; rows: ` + JSON.stringify(s) +
+            (m.gaps ? (m.gaps.length ? `\n  no rows at all between ${m.gaps.slice(0, 6).map(gapText).join('; ')}` : `\n  no ${m.groupedBy} missing between the first and last`) : '');
     }
     if (m.view === 'line' && m.lines) {
         const kv = (l) => l.map(([k, v]) => `${k}: ${v}`).join('; ');
