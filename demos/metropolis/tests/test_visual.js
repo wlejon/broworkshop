@@ -27,6 +27,7 @@ waitFor(() => Boolean(globalThis.__metropolis), "mounted", 60000);
 const m = globalThis.__metropolis;
 let ready = false; m.whenReady().then(() => { ready = true; });
 waitFor(() => ready, "ready", 240000);
+waitFor(() => document.getElementById('loading')?.hidden, "loading screen gone", 240000);
 document.getElementById('hud').hidden = true;
 function look(eye, target) {
   const dx = target[0]-eye[0], dy = target[1]-eye[1], dz = target[2]-eye[2];

@@ -330,9 +330,9 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     // Multi-scale noise faded out smoothly before Nyquist -> same albedo up close & from orbit
     let macro_var = 0.88 + 0.24 * vnoise2(p * 0.012);
     let med_w = 1.0 - smoothstep(1.5, 9.0, fw);
-    let med_var = 1.0 + med_w * 0.14 * (vnoise2(p * 0.09) - 0.5);
+    let med_var = med_w > 0.0 ? (1.0 + med_w * 0.14 * (vnoise2(p * 0.09) - 0.5)) : 1.0;
     let fine_w = 1.0 - smoothstep(0.12, 0.85, fw);
-    let fine_var = 1.0 + fine_w * 0.12 * (vnoise2(p * 0.65) - 0.5);
+    let fine_var = fine_w > 0.0 ? (1.0 + fine_w * 0.12 * (vnoise2(p * 0.65) - 0.5)) : 1.0;
 
     // Linear physical palette
     let col_grass = vec3<f32>(0.085, 0.145, 0.052) * macro_var * med_var * fine_var;
@@ -416,143 +416,130 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
             let junction = in_j0 || in_j1;
             let sj = min((flags & 1) != 0 ? sa : 1.0e9, (flags & 2) != 0 ? sb : 1.0e9);
 
-            // Sidewalk: concrete slabs, a granite curb at its road edge.
-            let slab_v = 1.0 - smoothstep(0.08, 0.25, fw);
-            let joints = max(stripes(sa, 1.5, 0.03, fs), stripes(best, 1.5, 0.03, fb)) * slab_v;
-            // Each slab its own pour (a tone), weathered in drifts, cracked
-            // here and there; its edges chamfered into the joints.
-            let slab = floor(vec2<f32>(sa, best) / 1.5);
-            let slab_t = 1.0 + 0.16 * (hash2(slab + vec2<f32>(41.0, 13.0)) - 0.5) * slab_v;
-            let stain = 1.0 - 0.18 * sstep(0.55, 0.85, vnoise2(p * 0.6 + vec2<f32>(9.0, 2.0)));
-            var walk_c = vec3<f32>(0.30, 0.29, 0.27) * (1.0 - 0.25 * joints) * var_k * slab_t * stain;
-            walk_c *= 1.0 - 0.5 * cracks(p + vec2<f32>(31.0, 17.0), fwn);
-            walk_c = mix(walk_c, vec3<f32>(0.36, 0.36, 0.35), band(best, 0.0, 0.25, fb));
-            let bev_k = (1.0 - smoothstep(0.008, 0.03, fwn)) * band(best, 0.25, walk, fb);
-            walk_t = (dir_best * bevel(sa, 1.5) + out_best * bevel(best, 1.5)) * bev_k;
-            // Asphalt, worn lighter along the wheel tracks.
-            var road_c = vec3<f32>(0.055, 0.056, 0.058) * var_k;
-            let lane_w = 3.4;
-            let au = abs(u);
-            // (Soft across: two wheel paths a lane, polished by the tyres.)
-            let lu = fract(au / lane_w);
-            let t0 = (lu - 0.27) / 0.09;
-            let t1 = (lu - 0.73) / 0.09;
-            // (What runs along a road fades out into a junction, which no one
-            // road owns: the nearest's tracks, patches and oil would meet the
-            // crossing road's along the box's diagonals. The tracks fade to
-            // their mean.)
-            let jk = sstep(jr - 2.0, jr + 2.0, sj);
-            // (Their mean, 0.32, once a pixel spans a track across.)
-            let track = mix(0.32, exp(-t0 * t0) + exp(-t1 * t1), jk * (1.0 - smoothstep(0.15, 0.4, fu)));
-            road_c *= 1.0 + 0.12 * track;
-            // In their place the box is worn every way at once: polished in
-            // drifts where the turns sweep, dark where cars wait and drip.
-            let jw = vnoise2(p * 0.22 + vec2<f32>(5.0, 1.0));
-            road_c *= 1.0 + (1.0 - jk) * (0.16 * (jw - 0.5) - 0.12 * sstep(0.6, 0.9, vnoise2(p * 0.5 + vec2<f32>(13.0, 7.0))));
-            // Between the stones and the lanes, what the eye reads down a
-            // street: the mix laid unevenly (a blotch a metre or so, a finer
-            // one a hand wide), each scale kept until a pixel spans it.
-            let mid1 = 1.0 - smoothstep(0.25, 1.0, fw);
-            let mid2 = 1.0 - smoothstep(0.06, 0.25, fwn);
-            road_c *= 1.0 + 0.22 * mid1 * (vnoise2(p * 0.9 + vec2<f32>(2.0, 6.0)) - 0.5)
-                          + 0.16 * mid2 * (vnoise2(p * 5.0 + vec2<f32>(8.0, 3.0)) - 0.5);
-            // Up close its aggregate: stones of ~2 cm, a few pale ones, each
-            // tilting the surface its own way.
-            let ag_k = 1.0 - smoothstep(0.012, 0.05, fwn);
-            var ag = 0.5;
-            // Under them the coarse texture a road is laid with: the stones
-            // clumped and ravelled in pieces of ~11 cm, each its own tone and
-            // tilt, kept four times as far as the stones (the road was flat
-            // grey from a few metres out).
-            let mt_k = 1.0 - smoothstep(0.05, 0.2, fwn);
-            if (mt_k > 0.0) {
-                let wm = worley(p * 9.0 + vec2<f32>(17.0, 3.0));
-                let mc = wm.zw + vec2<f32>(51.0, 23.0);
-                let gap = 1.0 - sstep(0.05, 0.2 + fwn * 9.0, wm.y - wm.x);
-                road_c *= 1.0 + mt_k * (0.28 * (hash2(mc) - 0.5) - 0.22 * (gap - 0.25));
-                road_t += mt_k * 0.13 * (1.0 - gap) * (hash22(mc + vec2<f32>(3.0, 1.0)) - vec2<f32>(0.5));
-            }
-            if (ag_k > 0.0) {
-                // Rounded stones in a dark binder (their mean is the asphalt's tone).
-                let wc = worley(p * 45.0);
-                let agc = wc.zw;
-                ag = hash2(agc);
-                let binder = 1.0 - sstep(0.08, 0.25 + fwn * 45.0, wc.y - wc.x);
-                road_c *= 1.0 + ag_k * (0.5 * (ag - 0.5) - 0.35 * (binder - 0.3));
-                road_c = mix(road_c, vec3<f32>(0.17, 0.165, 0.155) * var_k, ag_k * sstep(0.88, 0.96, ag) * (1.0 - binder) * 0.7);
-                road_t += ag_k * 0.22 * (1.0 - binder) * (hash22(agc + vec2<f32>(3.0, 1.0)) - vec2<f32>(0.5));
-            }
-            // Patch repairs across a lane, newer (darker) or older (paler).
-            let pc = vec2<f32>(floor(sa / 8.0), floor(au / lane_w));
-            let ph = hash2(pc + vec2<f32>(17.0, 3.0));
-            if (ph > 0.8 && jk > 0.0) {
-                let x0 = 0.08 + 0.3 * hash2(pc + vec2<f32>(1.7, 0.0));
-                let x1 = min(0.95, x0 + 0.25 + 0.4 * hash2(pc + vec2<f32>(2.9, 0.0)));
-                let inside = band(fract(sa / 8.0), x0, x1, fs / 8.0) * band(fract(au / lane_w), 0.1, 0.9, fu / lane_w);
-                road_c *= mix(1.0, ph > 0.9 ? 0.7 : 1.25, inside * jk);
-            }
-            // Oil down each lane's middle, and cracks.
-            let tm = (lu - 0.5) / 0.07;
-            road_c *= 1.0 - 0.3 * jk * exp(-tm * tm) * vnoise2(vec2<f32>(sa * 0.25, au * 1.5));
-            road_c *= 1.0 - 0.6 * cracks(p, fwn);
-            // Markings (linear paint albedo): none inside a junction.
-            var paint = 0.0;
-            var yellow = 0.0;
-            if (!junction) {
-                if (major) {
-                    // Double yellow centre, dashed lane lines, solid edge lines.
-                    yellow = band(au, 0.08, 0.22, fu);
-                    let lanes = floor(hwid / lane_w);
-                    for (var li = 1.0; li < 4.0; li += 1.0) {
-                        if (li < lanes) {
-                            paint = max(paint, band(au, li * lane_w - 0.07, li * lane_w + 0.07, fu) * stripes(sa, 9.0, 0.33, fs));
-                        }
-                    }
-                    paint = max(paint, band(au, hwid - 0.45, hwid - 0.3, fu));
-                } else {
-                    // A dashed white centre line on streets.
-                    paint = band(au, -0.06, 0.06, fu) * stripes(sa, 6.0, 0.45, fs);
-                }
-            }
-            // Crosswalks just outside the junction box, a stop line before them.
-            if (sj > jr && sj < jr + 3.2 && au < hwid - 0.2) {
-                paint = max(paint, stripes(au + 0.25, 1.0, 0.5, fu));
-            }
-            if (sj > jr + 3.6 && sj < jr + 4.1 && major) {
-                // stop line on the inbound half only
-                let inbound = ((flags & 1) != 0 && sa < sb) == (u > 0.0);
-                if (inbound && au < hwid - 0.3) { paint = max(paint, band(sj, jr + 3.6, jr + 4.1, fs)); }
-            }
-            // Paint wears off in drifts, and the stones show through it.
-            let wear = sstep(0.5, 0.85, vnoise2(p * 1.3 + vec2<f32>(4.0, 8.0)));
-            paint *= 1.0 - 0.6 * wear - 0.35 * ag_k * (ag < 0.3 ? 1.0 : 0.0);
-            yellow *= 1.0 - 0.6 * wear;
-            road_c = mix(road_c, vec3<f32>(0.62, 0.62, 0.60), paint * 0.9);
-            road_c = mix(road_c, vec3<f32>(0.62, 0.45, 0.10), yellow * 0.9);
-            // Tram rails: a grooved pair (1.435 m gauge) in each inner lane,
-            // through the junctions too.
-            if ((flags & 4) != 0) {
-                let lc = 1.7;
-                let r0 = abs(au - (lc - 0.7175));
-                let r1 = abs(au - (lc + 0.7175));
-                let rail = 1.0 - smoothstep(0.035, 0.035 + fu, min(r0, r1));
-                let groove = 1.0 - smoothstep(0.012, 0.012 + fu, min(r0, r1));
-                road_c = mix(road_c, vec3<f32>(0.30, 0.30, 0.31), rail * 0.9);
-                road_c = mix(road_c, vec3<f32>(0.02, 0.02, 0.02), groove * 0.8);
-            }
             // Coverage of the carriageway against the sidewalk, and of the sidewalk against the block.
             let on_road = band(best, -100.0, 0.0, fb);
             let on_walk = band(best, 0.0, walk, fb);
-            base = mix(base, walk_c, on_walk);
-            base = mix(base, road_c, on_road);
-            road_t *= on_road;
-            walk_t *= on_walk;
+
+            // Sidewalk: concrete slabs, a granite curb at its road edge.
+            if (on_walk > 0.0) {
+                let slab_v = 1.0 - smoothstep(0.08, 0.25, fw);
+                let joints = slab_v > 0.0 ? max(stripes(sa, 1.5, 0.03, fs), stripes(best, 1.5, 0.03, fb)) * slab_v : 0.0;
+                let slab = floor(vec2<f32>(sa, best) / 1.5);
+                let slab_t = slab_v > 0.0 ? (1.0 + 0.16 * (hash2(slab + vec2<f32>(41.0, 13.0)) - 0.5) * slab_v) : 1.0;
+                let stain = 1.0 - 0.18 * sstep(0.55, 0.85, vnoise2(p * 0.6 + vec2<f32>(9.0, 2.0)));
+                var walk_c = vec3<f32>(0.30, 0.29, 0.27) * (1.0 - 0.25 * joints) * var_k * slab_t * stain;
+                walk_c *= 1.0 - 0.5 * cracks(p + vec2<f32>(31.0, 17.0), fwn);
+                walk_c = mix(walk_c, vec3<f32>(0.36, 0.36, 0.35), band(best, 0.0, 0.25, fb));
+                let bev_k = (1.0 - smoothstep(0.008, 0.03, fwn)) * band(best, 0.25, walk, fb);
+                if (bev_k > 0.0) {
+                    walk_t = (dir_best * bevel(sa, 1.5) + out_best * bevel(best, 1.5)) * (bev_k * on_walk);
+                }
+                base = mix(base, walk_c, on_walk);
+                rough = mix(rough, 0.75, on_walk);
+            }
+
+            // Asphalt, worn lighter along the wheel tracks.
+            if (on_road > 0.0) {
+                var road_c = vec3<f32>(0.055, 0.056, 0.058) * var_k;
+                let lane_w = 3.4;
+                let au = abs(u);
+                let lu = fract(au / lane_w);
+                let t0 = (lu - 0.27) / 0.09;
+                let t1 = (lu - 0.73) / 0.09;
+                let jk = sstep(jr - 2.0, jr + 2.0, sj);
+                let track = mix(0.32, exp(-t0 * t0) + exp(-t1 * t1), jk * (1.0 - smoothstep(0.15, 0.4, fu)));
+                road_c *= 1.0 + 0.12 * track;
+                if (jk < 1.0) {
+                    let jw = vnoise2(p * 0.22 + vec2<f32>(5.0, 1.0));
+                    road_c *= 1.0 + (1.0 - jk) * (0.16 * (jw - 0.5) - 0.12 * sstep(0.6, 0.9, vnoise2(p * 0.5 + vec2<f32>(13.0, 7.0))));
+                }
+                let mid1 = 1.0 - smoothstep(0.25, 1.0, fw);
+                let mid2 = 1.0 - smoothstep(0.06, 0.25, fwn);
+                var mid_m = 1.0;
+                if (mid1 > 0.0) { mid_m += 0.22 * mid1 * (vnoise2(p * 0.9 + vec2<f32>(2.0, 6.0)) - 0.5); }
+                if (mid2 > 0.0) { mid_m += 0.16 * mid2 * (vnoise2(p * 5.0 + vec2<f32>(8.0, 3.0)) - 0.5); }
+                road_c *= mid_m;
+                let ag_k = 1.0 - smoothstep(0.012, 0.05, fwn);
+                var ag = 0.5;
+                let mt_k = 1.0 - smoothstep(0.05, 0.2, fwn);
+                if (mt_k > 0.0) {
+                    let wm = worley(p * 9.0 + vec2<f32>(17.0, 3.0));
+                    let mc = wm.zw + vec2<f32>(51.0, 23.0);
+                    let gap = 1.0 - sstep(0.05, 0.2 + fwn * 9.0, wm.y - wm.x);
+                    road_c *= 1.0 + mt_k * (0.28 * (hash2(mc) - 0.5) - 0.22 * (gap - 0.25));
+                    road_t += mt_k * 0.13 * (1.0 - gap) * (hash22(mc + vec2<f32>(3.0, 1.0)) - vec2<f32>(0.5));
+                }
+                if (ag_k > 0.0) {
+                    let wc = worley(p * 45.0);
+                    let agc = wc.zw;
+                    ag = hash2(agc);
+                    let binder = 1.0 - sstep(0.08, 0.25 + fwn * 45.0, wc.y - wc.x);
+                    road_c *= 1.0 + ag_k * (0.5 * (ag - 0.5) - 0.35 * (binder - 0.3));
+                    road_c = mix(road_c, vec3<f32>(0.17, 0.165, 0.155) * var_k, ag_k * sstep(0.88, 0.96, ag) * (1.0 - binder) * 0.7);
+                    road_t += ag_k * 0.22 * (1.0 - binder) * (hash22(agc + vec2<f32>(3.0, 1.0)) - vec2<f32>(0.5));
+                }
+                if (jk > 0.0) {
+                    let pc = vec2<f32>(floor(sa / 8.0), floor(au / lane_w));
+                    let ph = hash2(pc + vec2<f32>(17.0, 3.0));
+                    if (ph > 0.8) {
+                        let x0 = 0.08 + 0.3 * hash2(pc + vec2<f32>(1.7, 0.0));
+                        let x1 = min(0.95, x0 + 0.25 + 0.4 * hash2(pc + vec2<f32>(2.9, 0.0)));
+                        let inside = band(fract(sa / 8.0), x0, x1, fs / 8.0) * band(fract(au / lane_w), 0.1, 0.9, fu / lane_w);
+                        road_c *= mix(1.0, ph > 0.9 ? 0.7 : 1.25, inside * jk);
+                    }
+                    let tm = (lu - 0.5) / 0.07;
+                    if (abs(tm) < 3.6) {
+                        road_c *= 1.0 - 0.3 * jk * exp(-tm * tm) * vnoise2(vec2<f32>(sa * 0.25, au * 1.5));
+                    }
+                }
+                road_c *= 1.0 - 0.6 * cracks(p, fwn);
+                var paint = 0.0;
+                var yellow = 0.0;
+                if (!junction) {
+                    if (major) {
+                        yellow = band(au, 0.08, 0.22, fu);
+                        let lanes = floor(hwid / lane_w);
+                        for (var li = 1.0; li < 4.0; li += 1.0) {
+                            if (li < lanes) {
+                                paint = max(paint, band(au, li * lane_w - 0.07, li * lane_w + 0.07, fu) * stripes(sa, 9.0, 0.33, fs));
+                            }
+                        }
+                        paint = max(paint, band(au, hwid - 0.45, hwid - 0.3, fu));
+                    } else {
+                        paint = band(au, -0.06, 0.06, fu) * stripes(sa, 6.0, 0.45, fs);
+                    }
+                }
+                if (sj > jr && sj < jr + 3.2 && au < hwid - 0.2) {
+                    paint = max(paint, stripes(au + 0.25, 1.0, 0.5, fu));
+                }
+                if (sj > jr + 3.6 && sj < jr + 4.1 && major) {
+                    let inbound = ((flags & 1) != 0 && sa < sb) == (u > 0.0);
+                    if (inbound && au < hwid - 0.3) { paint = max(paint, band(sj, jr + 3.6, jr + 4.1, fs)); }
+                }
+                if (paint > 0.0 || yellow > 0.0) {
+                    let wear = sstep(0.5, 0.85, vnoise2(p * 1.3 + vec2<f32>(4.0, 8.0)));
+                    paint *= 1.0 - 0.6 * wear - 0.35 * ag_k * (ag < 0.3 ? 1.0 : 0.0);
+                    yellow *= 1.0 - 0.6 * wear;
+                    road_c = mix(road_c, vec3<f32>(0.62, 0.62, 0.60), paint * 0.9);
+                    road_c = mix(road_c, vec3<f32>(0.62, 0.45, 0.10), yellow * 0.9);
+                }
+                if ((flags & 4) != 0) {
+                    let lc = 1.7;
+                    let r0 = abs(au - (lc - 0.7175));
+                    let r1 = abs(au - (lc + 0.7175));
+                    let rail = 1.0 - smoothstep(0.035, 0.035 + fu, min(r0, r1));
+                    let groove = 1.0 - smoothstep(0.012, 0.012 + fu, min(r0, r1));
+                    road_c = mix(road_c, vec3<f32>(0.30, 0.30, 0.31), rail * 0.9);
+                    road_c = mix(road_c, vec3<f32>(0.02, 0.02, 0.02), groove * 0.8);
+                }
+                base = mix(base, road_c, on_road);
+                road_t *= on_road;
+                let road_rough = mix(0.86, 0.7, 1.0 - smoothstep(0.05, 0.2, fwn));
+                rough = mix(rough, mix(road_rough, 0.5, paint), on_road);
+            }
             if (params.night > 0.0) {
                 let lux = lamp_lux(sa, u, major ? 26.0 : 32.0, hwid + 0.6);
                 lamp_e = lux * params.night;
-                // (Out where the blast took the power, a stretch of 60 m at a time, as the
-                // buildings' (lib/city/facade.bk's blown_at, its 500 m/s front, its 2 to 6
-                // wrecked reaches, a chance of 1.2 times the share).)
                 if (params.blast_r > 0.0) {
                     let d = length(p - params.crater.xy);
                     let share = select(params.blast_age < d / 500.0, 0.0, 1.0 - smoothstep(2.0 * params.blast_r, 6.0 * params.blast_r, d));
@@ -560,11 +547,6 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
                     if (fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453) < 1.2 * share) { lamp_e = 0.0; }
                 }
             }
-            rough = mix(rough, 0.75, on_walk);
-            // (The stones' tilts, unresolved past a few metres, widen the
-            // lobe instead: a flat-shaded road there was a smooth grey sheen.)
-            let road_rough = mix(0.86, 0.7, 1.0 - smoothstep(0.05, 0.2, fwn));
-            rough = mix(rough, mix(road_rough, 0.5, paint), on_road);
         }
     }
 

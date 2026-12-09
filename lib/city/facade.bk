@@ -254,25 +254,30 @@ pub fn pulse(x: f32, a: f32, b: f32, f: f32) -> f32 {
 // Relief: a face's depth behind its box, marched near the eye
 // ---------------------------------------------------------------------------
 
-// A wall face, for its relief.
+// A wall face, for its relief (precomputed layout/reciprocals avoid recomputing per march step).
 struct Fac {
-    W: f32,          // the face's width
-    h: f32,          // the mass's height
+    W: f32,
+    h: f32,
     floor_h: f32,
     ground_h: f32,
+    inv_fh: f32,
+    inv_gh: f32,
     style: i32,
-    shop: bool,      // a shop front on the ground floor
-    door: bool,      // the street door in its middle bay
-    loggia: bool,    // a residential street front: some bays open into loggias
-    id: f32,         // the building's, for which bays
+    shop: bool,
+    door: bool,
+    loggia: bool,
+    masonry: bool,
+    wall_d: f32,
+    id: f32,
+    up_L: Layout,
+    up_nb: f32,
+    up_bw: f32,
+    up_inv_bw: f32,
 }
 
-const RELIEF_MAX: f32 = 1.3;    // the deepest a face goes behind its box (a loggia's back)
-const LOGGIA_D: f32 = 1.1;      // a loggia's depth behind the wall
+const RELIEF_MAX: f32 = 1.3;    // deepest a face goes behind its box (a loggia's back)
+const LOGGIA_D: f32 = 1.1;      // loggia depth behind the wall
 
-// Whether the bay `bay` of floor `fl` (1 the first above the ground floor)
-// is a loggia: a third of a residential front's middle bays, stacked in
-// columns more often than not (a building's balconies line up).
 fn is_loggia(f: Fac, bay: f32, nb: f32, fl: f32) -> bool {
     if (!f.loggia || bay < 1.0 || bay > nb - 2.0 || fl < 1.0) { return false; }
     let col = hash3(bay, 1.0, f.id + 13.0) < 0.4;
@@ -283,75 +288,63 @@ fn masonry_style(st: i32) -> bool {
     return st == STYLE_BRICK || st == STYLE_ROW || st == STYLE_STONE || st == STYLE_STUCCO || st == STYLE_PLASTER;
 }
 
-// How far behind the box face the facade is at (u, y), metres (>= 0): the
-// wall a little in, so what stands proud of it (quoins, string courses, the
-// cornice, sills, window surrounds, pilasters, mullions) reaches the box;
-// windows and doors set back from the wall.
+// How far behind the box face the facade is at (u, y), metres (>= 0).
 fn fac_depth(f: Fac, u0: f32, y: f32) -> f32 {
     let st = f.style;
     let u = clamp(u0, 0.0, f.W);
     let ground = y < f.ground_h;
-    let L = layout_for(st, ground, f.shop);
-    let nb = max(1.0, floor(f.W / L.bay + 0.501));
-    let bw = f.W / nb;
-    let bay = floor(u / bw);
-    let bu = u / bw - bay;
-    var fh = f.floor_h;
-    var fy01 = 0.0;
-    var base = 0.0;
-    if (ground) { fh = f.ground_h; fy01 = y / f.ground_h; }
-    else { let yf = (y - f.ground_h) / f.floor_h; fy01 = fract(yf); base = f.ground_h + floor(yf) * f.floor_h; }
+    var L = f.up_L;
+    var nb = f.up_nb;
+    var bw = f.up_bw;
+    var inv_bw = f.up_inv_bw;
+    if (ground && f.shop) {
+        L = Layout(4.2, 0.06, 0.94, 0.05, 0.72, 0.10);
+        nb = max(1.0, floor(f.W / 4.2 + 0.501));
+        bw = f.W / nb;
+        inv_bw = nb / f.W;
+    }
+    let ub = u * inv_bw;
+    let bay = floor(ub);
+    let bu = ub - bay;
+    let fh = select(ground, f.ground_h, f.floor_h);
+    let fy01 = select(ground, y * f.inv_gh, fract((y - f.ground_h) * f.inv_fh));
     let inwin = bu > L.wx0 && bu < L.wx1 && fy01 > L.wy0 && fy01 < L.wy1;
     let corner = min(u, f.W - u);
     let top = y > f.h - 0.9;
 
     if (st == STYLE_GLASS) {
-        // Curtain wall: the glass 6 cm behind its mullions and spandrels.
         if (ground && f.shop) { return select(inwin, 0.16, 0.02); }
         return select(inwin && !top, 0.06, 0.0);
     }
-    let masonry = masonry_style(st);
-    var wall = 0.05;
-    if (masonry) { wall = 0.10; }
-    else if (st == STYLE_SIDING || st == STYLE_INDUSTRIAL) { wall = 0.03; }
+    let masonry = f.masonry;
+    let wall = f.wall_d;
     var d = wall;
-    // Quoins (masonry) and corner boards stand at the box.
     if (corner < 0.45 && st != STYLE_INDUSTRIAL) { d = 0.0; }
-    // Office fronts: a pilaster between every two bays.
     if (st == STYLE_OFFICE && !ground && abs(bu - 0.5) > 0.47) { d = 0.0; }
-    // A string course over the ground floor and at every floor (masonry).
     if (masonry && abs(y - f.ground_h) < 0.12) { d = min(d, 0.02); }
     if (masonry && !ground && fy01 * fh < 0.10 && st != STYLE_ROW) { d = min(d, 0.04); }
-    // The cornice, stepped out to the box.
     if ((masonry || st == STYLE_OFFICE) && y > f.h - 0.7) {
         let k = (y - (f.h - 0.7)) / 0.7;
         d = min(d, wall * (1.0 - floor(min(k, 0.999) * 3.0 + 1.0) / 3.0));
-        // Under its top step, brackets (modillions) on stone, every 0.9 m.
         if (st == STYLE_STONE && k > 0.34 && k < 0.66 && fract(u / 0.9) < 0.17) { d = 0.0; }
     }
-    // Below it, a course of dentils on masonry: blocks proud of a shadowed frieze.
     if (masonry && y > f.h - 0.86 && y < f.h - 0.72 && corner >= 0.45) {
         d = select(fract(u / 0.2) < 0.5, wall * 0.35, wall + 0.03);
     }
-    // The ground floor's stone in courses (rusticated), on stone fronts.
     if (st == STYLE_STONE && ground && !f.shop && fract(y / 0.55) < 0.08) { d = d + 0.025; }
     if (ground && f.shop) {
-        // A shop front: pilasters at the box between the windows, a fascia
-        // standing out over them, the glass set back.
         if (fy01 > 0.76 && fy01 < 0.97) { return 0.0; }
         if (inwin) { return wall + 0.14; }
         return min(d, 0.02);
     }
     if (f.door && ground && bay == floor(nb * 0.5) && bu > 0.3 && bu < 0.7 && fy01 < 0.62) { return wall + 0.28; }
-    // A loggia: the bay open from its floor slab to its head, LOGGIA_D deep,
-    // behind a solid balustrade standing at the box to 1.05 m.
     if (!ground && !top) {
-        let fl = floor((y - f.ground_h) / f.floor_h) + 1.0;
+        let fl = floor((y - f.ground_h) * f.inv_fh) + 1.0;
         if (is_loggia(f, bay, nb, fl) && bu > 0.06 && bu < 0.94) {
             let yy = fy01 * fh;
-            if (yy < 0.12 || yy > fh * 0.88) { return d; }      // the slabs' edges, at the wall
-            if (yy > 0.99 && yy < 1.05) { return 0.0; }          // the balustrade's coping, at the box
-            if (yy < 1.05) { return 0.06; }                      // the balustrade, in the wall's material
+            if (yy < 0.12 || yy > fh * 0.88) { return d; }
+            if (yy > 0.99 && yy < 1.05) { return 0.0; }
+            if (yy < 1.05) { return 0.06; }
             return wall + LOGGIA_D;
         }
     }
@@ -371,13 +364,10 @@ fn fac_depth(f: Fac, u0: f32, y: f32) -> f32 {
             else if (st == STYLE_STONE) { rec = 0.28; }
             return wall + rec;
         }
-        // The sill, at the box, 7 cm deep and 8 cm past the jambs.
         if (masonry && yy > wy0 - 0.07 && yy <= wy0 && x > wx0 - 0.08 && x < wx1 + 0.08) { return 0.0; }
-        // A surround (stone, stucco, plaster): 12 cm about the opening, half way out.
         if ((st == STYLE_STONE || st == STYLE_STUCCO || st == STYLE_PLASTER) && x > wx0 - 0.12 && x < wx1 + 0.12 && yy > wy0 && yy < wy1 + 0.12) {
             return min(d, wall * 0.5);
         }
-        // A brick front's lintel: a soldier course over the opening, proud by 2 cm.
         if ((st == STYLE_BRICK || st == STYLE_ROW) && x > wx0 - 0.1 && x < wx1 + 0.1 && yy >= wy1 && yy < wy1 + 0.22) {
             return min(d, wall - 0.02);
         }
@@ -388,13 +378,18 @@ fn fac_depth(f: Fac, u0: f32, y: f32) -> f32 {
 // The window opening (u0, u1, y0, y1) of the bay and floor holding (u, y).
 fn win_rect(f: Fac, u: f32, y: f32) -> vec4<f32> {
     let ground = y < f.ground_h;
-    let L = layout_for(f.style, ground, f.shop);
-    let nb = max(1.0, floor(f.W / L.bay + 0.501));
-    let bw = f.W / nb;
-    let bay = floor(clamp(u, 0.0, f.W) / bw);
-    var fh = f.floor_h;
-    var base = 0.0;
-    if (ground) { fh = f.ground_h; } else { base = f.ground_h + floor((y - f.ground_h) / f.floor_h) * f.floor_h; }
+    var L = f.up_L;
+    var bw = f.up_bw;
+    var inv_bw = f.up_inv_bw;
+    if (ground && f.shop) {
+        L = Layout(4.2, 0.06, 0.94, 0.05, 0.72, 0.10);
+        let nb = max(1.0, floor(f.W / 4.2 + 0.501));
+        bw = f.W / nb;
+        inv_bw = nb / f.W;
+    }
+    let bay = floor(clamp(u, 0.0, f.W) * inv_bw);
+    let fh = select(ground, f.ground_h, f.floor_h);
+    let base = select(ground, 0.0, f.ground_h + floor((y - f.ground_h) * f.inv_fh) * f.floor_h);
     return vec4<f32>((bay + L.wx0) * bw, (bay + L.wx1) * bw, base + L.wy0 * fh, base + L.wy1 * fh);
 }
 
@@ -615,31 +610,34 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     let base_y = y - fy01 * fh;
     let masonry = masonry_style(style);
     let residential = style == STYLE_BRICK || style == STYLE_ROW || style == STYLE_STUCCO || style == STYLE_PLASTER || style == STYLE_SIDING;
-    let fac = Fac(W, h, floor_h, ground_h, style, shop, front && (flags & 1) != 0 && !shop && style != STYLE_INDUSTRIAL,
-                  residential && front && h > 8.0, id);
     var wall_d = 0.05;
     if (style == STYLE_GLASS) { wall_d = 0.0; }
     else if (masonry) { wall_d = 0.10; }
     else if (style == STYLE_SIDING || style == STYLE_INDUSTRIAL) { wall_d = 0.03; }
-    var rel_kind = 0;                        // 0 none, 1 glass, 2 a step's side (a reveal, a sill's face), 3 a flat of the facade
+    let up_L = ground && shop ? layout_for(style, false, false) : L;
+    let up_nb = ground && shop ? max(1.0, floor(W / up_L.bay + 0.501)) : nb;
+    let up_bw = W / up_nb;
+    let fac = Fac(W, h, floor_h, ground_h, 1.0 / floor_h, 1.0 / ground_h, style, shop,
+                  front && (flags & 1) != 0 && !shop && style != STYLE_INDUSTRIAL,
+                  residential && front && h > 8.0, masonry, wall_d, id, up_L, up_nb, up_bw, up_nb / W);
+    var rel_kind = 0;                        // 0 none, 1 glass, 2 a step's side, 3 a flat of the facade
     var rel_n = vec3<f32>(0.0, 0.0, 1.0);    // face frame: x along u, y up, z out of the wall
-    var rel_d = 0.0;                         // depth of what the eye meets
-    var rel_p = vec2<f32>(u, y);             // where, across the face
+    var rel_d = 0.0;
+    var rel_p = vec2<f32>(u, y);
     var rel_sun = 1.0;
     var in_door = false;
     if (rel_k > 0.0 && dr.z > 0.02) {
-        // March the eye ray down through the depths (per metre of depth),
-        // then halve the step it crossed in.
         let rd = vec2<f32>(dr.x / dr.z, dr.y / dr.z);
         var a = 0.0;
         var b = -1.0;
-        if (fac_depth(fac, u, y) <= 0.001) { b = 0.0; }
-        // (Steps finer near the face, where the sills and courses are thin.)
-        for (var i = 1; i <= 24; i += 1) {
-            let q = f32(i) / 24.0;
-            let t = RELIEF_MAX * q * sqrt(q);
-            if (b < 0.0) {
-                if (fac_depth(fac, u + rd.x * t, y + rd.y * t) <= t) { b = t; } else { a = t; }
+        if (fac_depth(fac, u, y) <= 0.001) {
+            b = 0.0;
+        } else {
+            for (var i = 1; i <= 24; i += 1) {
+                let q = f32(i) / 24.0;
+                let t = RELIEF_MAX * q * sqrt(q);
+                if (fac_depth(fac, u + rd.x * t, y + rd.y * t) <= t) { b = t; break; }
+                a = t;
             }
         }
         if (b > 0.0) {
@@ -698,65 +696,67 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     let vis_n = 1.0 - smoothstep(0.004, 0.012, fpx);   // millimetre relief
     let vis_s = 1.0 - smoothstep(0.05, 0.3, fpx);      // decimetre mottling
     if (style == STYLE_BRICK || style == STYLE_ROW) {
-        let row = floor(my / 0.075);
-        let xu = mu / 0.23 + 0.5 * (row - 2.0 * floor(row * 0.5));
-        let mortar = max(pulse(my / 0.075, 0.0, 0.14, fy / 0.075), pulse(xu, 0.0, 0.05, fu / 0.23));
-        // Far away each term is its mean: the mortar's share of the wall
-        // (courses 0.14, joints 0.05: 1 - 0.86 * 0.95 = 0.183, at 0.8) and
-        // the bricks' mean tone (0.5 of the hash).
-        wall = mix(wall, vec3<f32>(0.42, 0.40, 0.36), (mortar * vis + 0.183 * (1.0 - vis)) * 0.8);
-        let bx = floor(xu);
-        wall *= 0.9 + 0.2 * mix(0.5, hash3(bx, row, id), vis);
-        // A few bricks fired darker (clinkers) or paler.
-        let bh = hash3(bx, row, id + 3.0);
-        wall *= mix(1.0, select(bh > 0.93, 0.68, select(bh < 0.05, 1.22, 1.0)), vis);
-        // The bricks' arrises round into raked-back mortar.
-        let yc = fract(my / 0.075) * 0.075 - 0.04275;
-        let xc = fract(xu) * 0.23 - 0.12075;
-        wall_t = vec2<f32>(sign(xc) * (1.0 - smoothstep(0.0, 0.006, 0.10925 - abs(xc))),
-                           sign(yc) * (1.0 - smoothstep(0.0, 0.006, 0.03225 - abs(yc)))) * 0.45 * vis_n;
+        if (vis > 0.0) {
+            let row = floor(my / 0.075);
+            let xu = mu / 0.23 + 0.5 * (row - 2.0 * floor(row * 0.5));
+            let mortar = max(pulse(my / 0.075, 0.0, 0.14, fy / 0.075), pulse(xu, 0.0, 0.05, fu / 0.23));
+            wall = mix(wall, vec3<f32>(0.42, 0.40, 0.36), (mortar * vis + 0.183 * (1.0 - vis)) * 0.8);
+            let bx = floor(xu);
+            wall *= 0.9 + 0.2 * mix(0.5, hash3(bx, row, id), vis);
+            let bh = hash3(bx, row, id + 3.0);
+            wall *= mix(1.0, select(bh > 0.93, 0.68, select(bh < 0.05, 1.22, 1.0)), vis);
+            if (vis_n > 0.0) {
+                let yc = fract(my / 0.075) * 0.075 - 0.04275;
+                let xc = fract(xu) * 0.23 - 0.12075;
+                wall_t = vec2<f32>(sign(xc) * (1.0 - smoothstep(0.0, 0.006, 0.10925 - abs(xc))),
+                                   sign(yc) * (1.0 - smoothstep(0.0, 0.006, 0.03225 - abs(yc)))) * 0.45 * vis_n;
+            }
+        } else {
+            wall = mix(wall, vec3<f32>(0.42, 0.40, 0.36), 0.183 * 0.8);
+        }
     } else if (style == STYLE_STONE) {
-        // Ashlar: courses of 0.55 m, each its own block length and bond,
-        // each block its own tone, fine joints.
         let row = floor(my / 0.55);
         let len = 0.9 + 0.6 * hash3(row, 1.0, id);
         let xs = (mu + hash3(row, 2.0, id) * len) / len;
         let joint = max(pulse(my / 0.55, 0.0, 0.02, fy / 0.55), pulse(xs, 0.0, 0.012, fu / len));
-        wall *= 0.92 + 0.16 * mix(0.5, hash3(floor(xs), row, id + 5.0), vis_s);
+        if (vis_s > 0.0) { wall *= 0.92 + 0.16 * mix(0.5, hash3(floor(xs), row, id + 5.0), vis_s); }
         wall = mix(wall, wall * 0.55, joint * 0.8);
-        wall *= 1.0 + 0.1 * (vnoise(mu * 6.0, my * 6.0, id) - 0.5) * vis_s;
+        if (vis_s > 0.0) { wall *= 1.0 + 0.1 * (vnoise(mu * 6.0, my * 6.0, id) - 0.5) * vis_s; }
     } else if (style == STYLE_STUCCO || style == STYLE_PLASTER) {
-        // Trowelled render: a mottle at two scales, and its ripple as a tilt.
-        let m = vnoise(mu * 2.3, my * 2.3, id) * 0.6 + vnoise(mu * 11.0, my * 11.0, id + 1.0) * 0.4;
-        wall *= 1.0 + 0.14 * (m - 0.5) * vis_s;
-        let e = 0.03;
-        let n0 = vnoise(mu * 11.0, my * 11.0, id + 1.0);
-        wall_t = vec2<f32>(vnoise((mu + e) * 11.0, my * 11.0, id + 1.0) - n0, vnoise(mu * 11.0, (my + e) * 11.0, id + 1.0) - n0) * (-0.12 / e / 11.0) * vis;
+        if (vis_s > 0.0) {
+            let n0 = vnoise(mu * 11.0, my * 11.0, id + 1.0);
+            let m = vnoise(mu * 2.3, my * 2.3, id) * 0.6 + n0 * 0.4;
+            wall *= 1.0 + 0.14 * (m - 0.5) * vis_s;
+            if (vis > 0.0) {
+                let e = 0.03;
+                wall_t = vec2<f32>(vnoise((mu + e) * 11.0, my * 11.0, id + 1.0) - n0,
+                                   vnoise(mu * 11.0, (my + e) * 11.0, id + 1.0) - n0) * (-0.12 / e / 11.0) * vis;
+            }
+        }
     } else if (style == STYLE_OFFICE) {
-        // Precast panels: each bay and floor its own cast, a fine speckle.
         wall *= 0.95 + 0.1 * hash3(floor(mu / bw), fl, id + 7.0);
-        wall *= 1.0 + 0.08 * (vnoise(mu * 25.0, my * 25.0, id) - 0.5) * vis;
+        if (vis > 0.0) { wall *= 1.0 + 0.08 * (vnoise(mu * 25.0, my * 25.0, id) - 0.5) * vis; }
     } else if (style == STYLE_SIDING) {
-        // Lap boards: each leans out at its foot, a shadow line under it.
         wall *= 1.0 - 0.18 * pulse(my / 0.2, 0.0, 0.18, fy / 0.2);
-        wall *= 0.96 + 0.08 * mix(0.5, hash3(floor(my / 0.2), floor(mu / 4.8), id), vis_s);
+        if (vis_s > 0.0) { wall *= 0.96 + 0.08 * mix(0.5, hash3(floor(my / 0.2), floor(mu / 4.8), id), vis_s); }
         wall_t = vec2<f32>(0.0, -0.18);
     } else if (style == STYLE_INDUSTRIAL) {
-        let rib = 0.5 + 0.5 * sin(mu * 6.2831 / 0.3);
-        // (Far away the ribs' mean, 0.5: the cladding's tone holds.)
-        wall *= 0.88 + 0.14 * mix(0.5, rib, 1.0 - smoothstep(0.05, 0.15, fu));
-        wall_t = vec2<f32>(cos(mu * 6.2831 / 0.3) * 0.35 * (1.0 - smoothstep(0.03, 0.1, fu)), 0.0);
+        let ind_w = 1.0 - smoothstep(0.05, 0.15, fu);
+        if (ind_w > 0.0) {
+            let rib = 0.5 + 0.5 * sin(mu * 6.2831 / 0.3);
+            wall *= 0.88 + 0.14 * mix(0.5, rib, ind_w);
+            let ind_tw = 1.0 - smoothstep(0.03, 0.1, fu);
+            if (ind_tw > 0.0) { wall_t = vec2<f32>(cos(mu * 6.2831 / 0.3) * 0.35 * ind_tw, 0.0); }
+        } else {
+            wall *= 0.95;
+        }
     }
-    // A slab line between floors and a cornice at the top.
     if (!ground && style != STYLE_GLASS) {
         wall = mix(wall, wall * 0.82 + vec3<f32>(0.05, 0.05, 0.05), pulse(yf, 0.0, 0.05, fy / floor_h) * 0.8);
     }
     if (style == STYLE_GLASS) {
-        // Spandrels between the glass, mullions between the panes.
         wall = mix(glass_tint(style, hue) * 1.8, wallc, 0.55);
     }
-    // Weathering: a drift of tone across the wall, grime splashed up from
-    // the pavement, and dirt washed down under each sill in streaks.
     if (style != STYLE_GLASS) {
         wall *= 0.9 + 0.2 * vnoise(mu * 0.12, my * 0.08, id + 9.0);
         wall *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 1.4, my));
@@ -764,13 +764,15 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
             let sill_y = base_y + L.wy0 * fh;
             let below = sill_y - my;
             let reach = 0.5 + 1.0 * hash3(bay, fl, id + 11.0);
-            let streak = mix(0.6, 0.3 + 0.7 * vnoise(mu * 9.0, 0.5, id + bay), vis_s);
+            let streak = vis_s > 0.0 ? mix(0.6, 0.3 + 0.7 * vnoise(mu * 9.0, 0.5, id + bay), vis_s) : 0.6;
             let k = band(mu, (bay + L.wx0) * bw + 0.04, (bay + L.wx1) * bw - 0.04, fu) * (1.0 - smoothstep(0.0, reach, below)) * streak;
             wall *= 1.0 - 0.25 * k;
         }
-        // Under the cornice, washed down the top of the wall.
         let topk = (1.0 - smoothstep(0.0, 2.5, (h - 0.7) - my)) * step(my, h - 0.7);
-        wall *= 1.0 - 0.15 * topk * mix(0.6, 0.3 + 0.7 * vnoise(mu * 7.0, 1.5, id), vis_s);
+        if (topk > 0.0) {
+            let tstr = vis_s > 0.0 ? mix(0.6, 0.3 + 0.7 * vnoise(mu * 7.0, 1.5, id), vis_s) : 0.6;
+            wall *= 1.0 - 0.15 * topk * tstr;
+        }
     }
     if (ground && shop) {
         // A fascia above the shop window, in the shop's colour.
@@ -834,19 +836,16 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     // and far away every window glows by the expected share lit.
     let win_k = 1.0 - smoothstep(0.3, 0.7, max(fu / bw, fy / fh));
     let lit_f = mix(lit_p, lit ? 1.0 : 0.0, win_k);
-    // (Where the blast broke the glass it took the power too, a building at a time: its rooms
-    // and the street lamps before it dark at night. Lit on, a flattened district's edge glowed
-    // as on any night.)
-    let power = select(hash3(id, 7.0, 13.0) < 1.2 * blown, 0.0, 1.0);
+    let power = blown > 0.0 && hash3(id, 7.0, 13.0) < 1.2 * blown ? 0.0 : 1.0;
     let night_glow = rlit * warm * room_night * night * lit_f * power;
-    // Shops are lit by day too, several times an office's light.
     let day_glow = rlit * room_day * (ground && shop ? 8.0 : 0.55 + 0.45 * lit_f);
     let glow = night_glow + day_glow * (1.0 - night);
 
-    // A pane a blast broke out (`blown` of them, each by its own hash; far, that share of the
-    // pixel's glass): no glass there, nothing to reflect the sky, the room behind it bare.
-    let out_p = hash3(bay * 3.1, fl * 1.9, id + 61.0) < blown;
-    var out_f = mix(blown, select(out_p, 1.0, 0.0), win_k);
+    var out_f = 0.0;
+    if (blown > 0.0) {
+        let out_p = hash3(bay * 3.1, fl * 1.9, id + 61.0) < blown;
+        out_f = mix(blown, select(out_p, 1.0, 0.0), win_k);
+    }
     // Near, what the eye ray met decides glass or wall; far, the pixel's
     // coverage (rel_k fades one into the other by the footprint).
     var g = win;

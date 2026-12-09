@@ -478,10 +478,10 @@ function showStats(dt, st) {
     statFrames = 0; statWorst = 0;
 }
 
-// The view the tile cache selects for: the canvas as shown (its CSS box fills
-// the window, which can be resized after canvas.width was set), so tiles at
-// the screen's edges are inside its frustum.
-const viewOf = (st) => ({ width: canvas.clientWidth || canvas.width, height: canvas.clientHeight || canvas.height, fov: st.fov });
+// The view the tile cache selects for: use window.innerWidth/Height directly
+// (canvas fills 100vw x 100vh) so reading it does not force synchronous DOM
+// layout after showStats() dirties the HUD text every 500 ms.
+const viewOf = (st) => ({ width: window.innerWidth || canvas.width, height: window.innerHeight || canvas.height, fov: st.fov });
 
 let last = performance.now();
 function tick() {
