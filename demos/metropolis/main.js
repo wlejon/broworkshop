@@ -377,10 +377,12 @@ function fireFromEye(mass, radius, speed) {
     balls.push({ node, body, r: radius, age: 0 });
 }
 // The world stepped at STEP on the frames' time (while anything moves in it or a building is
-// woken), and the balls and broken buildings drawn where it has them.
+// woken), and the balls and broken buildings drawn where it has them. A frame steps it at most
+// twice: when a step costs more than the time it covers, catching up would only make the next
+// frame longer and owe more, so the world slows instead.
 function stepWorld(dt) {
     if (!balls.length && !breakage?.active) { stepDebt = 0; return; }
-    stepDebt = Math.min(stepDebt + dt, 4 * STEP);
+    stepDebt = Math.min(stepDebt + dt, 2 * STEP);
     while (stepDebt >= STEP) {
         breakage?.hold(balls.map((b) => ({ p: world.pose(b.body), v: world.velocity(b.body), r: b.r })));
         world.step(STEP, 4);

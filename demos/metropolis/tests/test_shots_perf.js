@@ -1,0 +1,66 @@
+// Heavy shots (G: 400 t at 90 m/s) fired into downtown one after another, as a player does, and
+// where the frame goes while the buildings they wake break: the world's step (its structures'
+// work before and after the solve, and Box3D's solve), the steps a frame, the tick's parts. A
+// frame must hold, however many are fired.
+//
+//   bro-headless demos/metropolis tests/test_shots_perf.js [-- shots=30] [-- profile=1]
+
+import { waitFor } from "/lib/kit/test.js";
+
+let failed = 0;
+const check = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!ok) failed++; };
+const arg = (k, d) => Number(bro.app.argv.find((a) => a.startsWith(k + '='))?.slice(k.length + 1) ?? d);
+const SHOTS = arg('shots', 30), PROFILE = bro.app.argv.includes('profile=1');
+
+waitFor(() => Boolean(globalThis.__metropolis), 'mounted', 60000);
+const m = globalThis.__metropolis;
+let ready = false;
+m.whenReady().then(() => { ready = true; });
+waitFor(() => ready, 'ready', 600000);
+waitFor(() => document.getElementById('loading')?.hidden, 'loading screen gone', 400000);
+const frame = () => { advanceTime(16); flush(); };
+
+// Over downtown, 100 m up, as the screenshot was: looking at the towers across it.
+const c = m.site.centers[0];
+const gy = m.world.sampleField(m.groundBody, c.x, c.z);
+const eye = [c.x - 250, gy + 100, c.z - 250];
+const W = m.world;
+let shot = 0, worstFrame = 0, worstStep = null;
+if (PROFILE) bro.profiler.start({ hz: 2000, threads: 'main' });
+for (let s = 0; s < 20; s++) {
+    // (A shot every third of a second for the first ten, aimed about the towers ahead.)
+    let cpu = 0, steps = 0, stepMs = 0, worst = 0;
+    for (let f = 0; f < 60; f++) {
+        if (shot < SHOTS && f % 20 === 0) {
+            const a = (shot * 0.61) % 1 - 0.5, b = (shot * 0.37) % 1 - 0.5;
+            m.lookAt(eye, [c.x + 120 * a, gy + 40 + 60 * b, c.z + 120 * (0.5 - a)]);
+            m.fireFromEye(400000, 2.5, 90);
+            shot++;
+        }
+        const t0 = W.counts.stepMs, a = perf.threadCpuMs();
+        m.resetWorstTick();
+        frame();
+        const ms = perf.threadCpuMs() - a;
+        cpu += ms; worst = Math.max(worst, ms);
+        const k = W.counts;
+        if (k.stepMs !== t0 || k.awake) { steps++; stepMs += k.stepMs; }
+        if (ms > worstFrame) { worstFrame = ms; worstStep = { ...k, tick: m.worstTick }; }
+    }
+    const k = W.counts, b = m.breakage.stats;
+    console.log(`  ${s + 1} s: ${shot} shots, ${m.balls.length} balls; frame ${(cpu / 60).toFixed(1)} ms (worst ${worst.toFixed(1)}); ` +
+                `step ${k.stepMs.toFixed(1)} ms (before ${k.beforeMs.toFixed(1)}, solve ${k.solveMs.toFixed(1)}, after ${k.afterMs.toFixed(1)}); ` +
+                `bodies ${k.bodies}, awake ${k.awake}, joints ${k.joints}, workers ${k.workers}; ` +
+                `woken ${b.groups}, cells ${b.cells}, loose ${b.loose}, shots ${b.shots}`);
+}
+if (PROFILE) {
+    const r = bro.profiler.stop({});
+    for (const t of r.threads) console.log(`  thread ${t.kind} ${t.name || t.id}: ${t.samples} samples`);
+    for (const x of r.functions.slice(0, 30)) console.log(`    self ${x.self} total ${x.total} ${x.tier} ${x.name} ${x.file ? x.file.split('/').slice(-2).join('/') + ':' + x.line : x.module}`);
+    console.log('  the structures\' parts, by total:');
+    for (const x of [...r.functions].filter((x) => /Structure|StructurePlan/.test(x.name)).sort((a, b) => b.total - a.total).slice(0, 20)) console.log(`    total ${x.total} self ${x.self} ${x.name}`);
+}
+const w = worstStep;
+console.log(`  the worst frame ${worstFrame.toFixed(1)} ms: step ${w.stepMs.toFixed(1)} (before ${w.beforeMs.toFixed(1)}, solve ${w.solveMs.toFixed(1)}, after ${w.afterMs.toFixed(1)}), ` +
+            `tick ${JSON.stringify(Object.fromEntries(Object.entries(w.tick.parts).map(([k, v]) => [k, +v.toFixed(1)])))}`);
+check(worstFrame < 1000 / 60, `a frame holds 60 fps while ${SHOTS} heavy shots break downtown (worst ${worstFrame.toFixed(1)} ms of CPU)`);
+console.log(failed ? `metropolis test_shots_perf: ${failed} FAILED` : 'metropolis test_shots_perf: ALL PASSED');
