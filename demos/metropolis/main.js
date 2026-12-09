@@ -83,7 +83,7 @@ const cam = createFlyCamera(canvas, scene);
 const terrain = createTerrainStream(scene, emptyGround(SITE.half));
 // Unified CPU physics world bridged directly to terrain_produce.bk (@cpu) and city.masses.
 const LAYER_GROUND = 1, LAYER_MASS = 2;
-const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0] });
+const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0], workers: 'auto' });
 const groundBody = world.addKernelField({
     kernel: terrain.groundKernel(),
     domain: 'plane',
@@ -237,7 +237,7 @@ const ready = (async () => {
             rows[o + 5] = 0.5 * (h + plinth);
             rows[o + 6] = D[k + 6];
         }
-        massTable = world.addInstanceTable({ shape: 'yawBox', data: rows, count: n, layers: LAYER_MASS });
+        massTable = world.addInstanceTable({ shape: 'yawBox', data: rows, count: n, layers: LAYER_MASS, maxCached: 2048 });
     }
     // (Watched, made sunk: nothing stands until it rises.)
     const tl = perf.now();
@@ -342,7 +342,9 @@ window.addEventListener('keydown', (e) => {
 // { t, mass, point, normal } (mass -1 for the ground), or null.
 function rayCity(o, d, far, { ground = false } = {}) {
     const mask = ground ? LAYER_GROUND : (LAYER_GROUND | LAYER_MASS);
-    const hit = world.raycast(o, d, far, mask);
+    const hit = world.stepping && world.raycastSnapshot
+        ? world.raycastSnapshot(o, d, far, mask)
+        : world.raycast(o, d, far, mask);
     if (!hit) return null;
     return { t: hit.distance, mass: hit.body === massTable ? hit.instance : -1, point: hit.point, normal: hit.normal };
 }
@@ -375,11 +377,12 @@ function stepWorld(dt) {
         breakage?.afterStep(STEP);
         stepDebt -= STEP;
     }
-    breakage?.update(dt, stepDebt / STEP);
+    const alpha = Math.max(0, Math.min(1, stepDebt / STEP));
+    breakage?.update(dt, alpha);
     for (let i = balls.length - 1; i >= 0; i--) {
         const b = balls[i];
         b.age += dt;
-        const p = world.pose(b.body);
+        const p = world.poseSnapshot ? world.poseSnapshot(b.body, alpha) : world.pose(b.body);
         b.node.setPosition(p[0], p[1], p[2]);
         b.node.quaternion = [p[3], p[4], p[5], p[6]];
         const ground = world.sampleField(groundBody, p[0], p[2]);

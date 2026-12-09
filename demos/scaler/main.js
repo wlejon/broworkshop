@@ -36,7 +36,7 @@ sky.apply('day');
 scene.setSSAO({ enabled: true, radius: 0.6, intensity: 1, bias: 0.02 });
 scene.setBloom({ threshold: 1.35, intensity: 0.3, radius: 0.5, iterations: 4 });
 
-const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0] });
+const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0], workers: 'auto' });
 const ground = createGround(scene, world, { layers: ENV });
 
 // Things in the street to vault, jump between and stand on: crates, a barrier, a container.
@@ -66,9 +66,12 @@ const cityReady = createCity(scene, world, { layers: ENV }).then((c) => {
 }).catch((e) => { console.error('scaler city: ' + e + '\n' + e.stack); });
 
 // The nearest surface along a ray: a body, or a building's standing cell.
+// Uses raycastSnapshot while stepAsync is in flight so 360 fps frames never stall.
 function raycast(o, d, max) {
     let best = null;
-    const h = world.raycast(o, d, max, ENV);
+    const h = world.stepping && world.raycastSnapshot
+        ? world.raycastSnapshot(o, d, max, ENV)
+        : world.raycast(o, d, max, ENV);
     if (h) best = { point: h.point, normal: h.normal, body: h.body, distance: h.distance, g: -1, part: 'body ' + h.body };
     if (city) {
         // (A standing building's cells near it are bodies too, where its cells are: the same
