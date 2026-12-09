@@ -40,12 +40,25 @@ const eye = [c.x + 600, gy + 250, c.z + 350];
 m.lookAt(eye, at);
 for (let i = 0; i < 30; i++) frame();
 const masses0 = m.flow.count;
+m.resetWorstTick();
 m.strike(at);
 let struck = false, tiers = null;
 const shots = SAVE ? [0.3, 1.5, 4, 10] : [];
 // (The main thread's own CPU a frame, and the scene's GPU a frame, the worst of each.)
 let t = 0, worstCpu = 0, worstGpu = 0;
+// (PROFILE=1: the main thread sampled over the strike's first 5 s, the functions it spent
+// itself in printed: where a slow tick went.)
+const PROFILE = bro.app.argv.includes('profile=1');
+if (PROFILE) bro.profiler.start({ hz: 4000, threads: 'main' });
 for (let f = 0; f < 60 * 16; f++) {
+    if (PROFILE && f === 300) {
+        const r = bro.profiler.stop({ callers: true });
+        const fn = r.functions;
+        console.log(`  profile: ${r.samples} samples over ${r.durationMs.toFixed(0)} ms`);
+        for (const x of fn.slice(0, 25)) console.log(`    self ${x.self} total ${x.total} ${x.tier} ${x.name} ${x.file ? x.file.split('/').slice(-2).join('/') + ':' + x.line : x.module}`);
+        console.log('  by total:');
+        for (const x of [...fn].sort((a, b) => b.total - a.total).filter((x) => x.file).slice(0, 25)) console.log(`    total ${x.total} self ${x.self} ${x.tier} ${x.name} ${x.file.split('/').slice(-2).join('/')}:${x.line}`);
+    }
     const a = perf.threadCpuMs();
     frame();
     worstCpu = Math.max(worstCpu, perf.threadCpuMs() - a);
@@ -57,6 +70,10 @@ for (let f = 0; f < 60 * 16; f++) {
     }
 }
 check(struck, 'the strike threw chunks');
+{
+    const w = m.worstTick, parts = Object.entries(w.parts).filter(([, v]) => v >= 0.5).map(([k, v]) => `${k} ${v.toFixed(1)}`);
+    console.log(`  the slowest tick: ${w.ms.toFixed(1)} ms at ${w.at.toFixed(2)} s (${parts.join(', ')})`);
+}
 const n = m.flow.count;
 let under = 0, far = 0;
 const underAt = [];
@@ -72,10 +89,16 @@ if (under) console.log(`  under the ground: ${underAt.join('; ')}`);
     const R = m.flow.rows;
     if (R) {
         const go = [], fly = [];
-        for (let i = 0; i < n; i++) { go.push(R[i * 20 + 3]); fly.push(R[i * 20 + 11]); }
-        const first = Math.min(...go.slice(0, 50000)), q = (a, f) => a[Math.floor(a.length * f)];
+        let first = Infinity;
+        for (let i = 0; i < n; i++) {
+            go.push(R[i * 20 + 3]); fly.push(R[i * 20 + 11]);
+            first = Math.min(first, R[i * 20 + 3]);
+        }
+        const q = (a, f) => a[Math.floor(a.length * f)], s = m.flow.stats;
         go.sort((a, b) => a - b); fly.sort((a, b) => a - b);
-        console.log(`  timing: thrown ${(q(go, 0.5) - first).toFixed(1)} s after the first at the median, ${(q(go, 0.95) - first).toFixed(1)} s at the 95th; in the air ${q(fly, 0.5).toFixed(1)} s at the median, ${q(fly, 0.95).toFixed(1)} s at the 95th`);
+        console.log(`  timing: gone ${(q(go, 0.5) - first).toFixed(1)} s after the first at the median, ${(q(go, 0.95) - first).toFixed(1)} s at the 95th; ` +
+                    `behind when due by ${(s.behind / Math.max(1, s.thrown)).toFixed(2)} s on average, ${s.worstBehind.toFixed(2)} s at worst; ` +
+                    `in the air ${q(fly, 0.5).toFixed(1)} s at the median, ${q(fly, 0.95).toFixed(1)} s at the 95th`);
     }
 }
 const dists = [];
@@ -111,7 +134,7 @@ check(under < n * 0.01, `they come down on the ground, not under it (${under} un
 check(m.blast.pending === 0, 'the front has reached every mass it will break');
 {
     const s = m.breakage.stats;
-    console.log(`  yielding: ${m.yielding.struck} buildings near the eye met as structures, ${m.yielding.pending} waiting, rays ${m.yielding.ms.rays.toFixed(0)} ms, blows ${m.yielding.ms.blows.toFixed(0)} ms, panes ${m.yielding.ms.panes.toFixed(0)} ms in all; ${JSON.stringify(s)}`);
+    console.log(`  yielding: ${m.yielding.struck} buildings near the eye met as structures, ${m.yielding.pending} waiting, rays ${m.yielding.ms.rays.toFixed(0)} ms, blows ${m.yielding.ms.blows.toFixed(0)} ms, panes ${m.yielding.ms.panes.toFixed(0)} ms in all (the slowest patch ${m.yielding.ms.worstPatch.toFixed(1)} ms), waking asked in ${m.yielding.ms.wake.toFixed(1)} ms (the slowest ${m.yielding.ms.worstWake.toFixed(1)}); ${JSON.stringify(s)}`);
     check(m.yielding.struck > 0, 'the blast meets buildings near the eye as structures');
 }
 // The rubble is something to stand on: a ray down onto a landed chunk meets it, not the ground.

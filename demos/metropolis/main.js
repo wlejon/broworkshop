@@ -265,7 +265,9 @@ const ready = (async () => {
     flow = await createFlow(scene, { world, layers: LAYER_MASS, mask: LAYER_GROUND | LAYER_MASS });
     blast = createBlast({
         masses: city.masses.data, count: city.masses.count, flow,
-        ground: (x, z) => world.sampleField(groundBody, x, z),
+        // (The ground about a strike in one native batch: the worker lands the chunks on it.)
+        groundGrid: (x0, z0, cell, nx, nz) =>
+            world.sampleFieldBatch(groundBody, null, new Float32Array(nx * nz), { grid: { origin: [x0, z0], cell, nx } }),
         // (Broken: drawn no more, met no more, woken or not.)
         onGone: (ids) => {
             buildings.hide(ids);
@@ -274,10 +276,12 @@ const ready = (async () => {
         },
         // (Pushed hard, not overwhelmed: met as its structure where the eye is near.)
         onYield: (i, dir, v, t) => yielding.yieldTo(i, dir, v, t),
+        onTiers: (s) => console.log(`metropolis: impact: ${s.crater} masses in the crater, ${s.flow} overwhelmed, ${s.yielded} pushed, ${s.chunks} chunks`),
     });
     yielding = createYielding({
         destruction: breakage.destruction, masses: city.masses.data, eye: () => cam.state().pos,
     });
+    await blast.whenReady();
     setTimeMode(timeMode);
     status('ready');
     // (Where the load went, after the city was read: what keeps the window waiting.)
@@ -453,17 +457,14 @@ function impact(p, { crater = 300, blast: reach = 1200, speed = 120 } = {}) {
     ms.push(clock());
     syncGroundPhysics([p[0], 0, p[2]], r0 * 2.6);
     ms.push(clock());
-    let tiers = null;
     if (blast) {
-        tiers = blast.strike({ at: p, r0, speed, t: simT, front: FRONT });
-        ms.push(clock());
-        blast.update(simT);
+        const b = blast.strike({ at: p, r0, speed, t: simT, front: FRONT });
         ms.push(clock());
         const d = ms.slice(1).map((m, i) => (m - ms[i]).toFixed(1));
-        console.log(`metropolis: impact: ${tiers.crater} masses in the crater, ${tiers.flow} overwhelmed, ${tiers.yielded} pushed, ${tiers.chunks} chunks (crater ${d[0]} ms, ground ${d[1]} ms, blast ${d[2]} ms, first throw ${d[3]} ms)`);
+        console.log(`metropolis: impact: crater ${d[0]} ms, ground ${d[1]} ms, blast ${d[2]} ms (the ground about it ${b.ground.toFixed(1)}, sent ${b.send.toFixed(1)})`);
     }
     const wrecked = r0 * Math.sqrt(speed / 15);
-    return { x: p[0], z: p[2], radius: r0, depth, wrecked, blast: reach, speed, front: FRONT, tiers };
+    return { x: p[0], z: p[2], radius: r0, depth, wrecked, blast: reach, speed, front: FRONT };
 }
 
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
@@ -520,37 +521,56 @@ function showStats(dt, st) {
 const viewOf = (st) => ({ width: window.innerWidth || canvas.width, height: window.innerHeight || canvas.height, fov: st.fov });
 
 let last = performance.now();
+// The tick's parts timed on the wall's clock, and the slowest tick's kept: { ms, at (simT),
+// parts: { name: ms } } (a headless run's performance.now() rides its virtual clock).
+const wall = () => (globalThis.perf?.now ? globalThis.perf.now() : performance.now());
+let worstTick = { ms: 0, at: 0, parts: {} };
 function tick() {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
     last = now;
+    const parts = {};
+    let w = wall();
+    const t0 = w;
+    const part = (name) => { const x = wall(); parts[name] = x - w; w = x; };
     cam.update(dt);
     const st = cam.state();
+    part('camera');
     terrain.update(st.pos, st.fwd, st.up, viewOf(st));
     sky.update(dt);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
     breakage?.setEye(st.pos);
+    part('terrain, sky, interiors');
     simT += dt;
     stepWorld(dt);
+    part('world');
     blast?.update(simT);
+    part('blast');
     flow?.update(simT);
+    part('flow');
     yielding?.update(simT);
+    part('yielding');
     asteroid?.update(dt);
     // (A strike done, its dust still hangs: another may come meanwhile.)
     if (asteroid?.done) { fading.push(asteroid); asteroid = null; }
     for (let i = fading.length - 1; i >= 0; i--) { fading[i].update(dt); if (fading[i].gone) { fading[i].destroy(); fading.splice(i, 1); } }
+    part('asteroid');
     updateGlass();
     updatePall(st.pos);
     buildings?.update(dt);
     growth.update(dt);
     showStats(dt, st);
+    part('glass, pall, buildings, hud');
+    if (w - t0 > worstTick.ms) worstTick = { ms: w - t0, at: simT, parts };
     requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
 if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_window.js')).then((b) => b.run(globalThis.__metropolis));
 
 globalThis.__metropolis = {
-    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; }, get breakage() { return breakage; }, get flow() { return flow; }, get blast() { return blast; }, get yielding() { return yielding; }, get palls() { return palls; },
+    scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get interiors() { return interiors; }, get buildings() { return buildings; }, get breakage() { return breakage; }, get flow() { return flow; }, get blast() { return blast; }, get yielding() { return yielding; },
+    /** The slowest tick yet { ms, at, parts } (resetWorstTick() to start over). */
+    get worstTick() { return worstTick; }, resetWorstTick() { worstTick = { ms: 0, at: 0, parts: {} }; }, get palls() { return palls; },
     fireFromEye, get balls() { return balls; }, rayCity, impact, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
