@@ -377,28 +377,39 @@ function fireFromEye(mass, radius, speed) {
     balls.push({ node, body, r: radius, age: 0 });
 }
 // The world stepped at STEP on the frames' time (while anything moves in it or a building is
-// woken), and the balls and broken buildings drawn where it has them. A frame steps it at most
-// twice: when a step costs more than the time it covers, catching up would only make the next
-// frame longer and owe more, so the world slows instead.
+// woken), and the balls and broken buildings drawn where it has them. Each step runs on the
+// world's own thread (stepAsync) while the page draws: when one is due, what the last did is
+// taken (which waits for it, if it is still going), and the next begun; between, the page
+// reads only the world's published snapshot, and draws a step behind. One step a frame at
+// most: when a step costs more than the time it covers, the world slows rather than owe.
+let stepped = false;
 function stepWorld(dt) {
-    if (!balls.length && !breakage?.active) { stepDebt = 0; return; }
+    if (!balls.length && !breakage?.active) {
+        if (stepped) { world.join(); breakage?.afterStep(STEP); stepped = false; }
+        stepDebt = 0;
+        return;
+    }
     stepDebt = Math.min(stepDebt + dt, 2 * STEP);
-    while (stepDebt >= STEP) {
+    if (stepDebt >= STEP) {
+        if (stepped) breakage?.afterStep(STEP);
+        for (let i = balls.length - 1; i >= 0; i--) {
+            const b = balls[i], p = world.pose(b.body);
+            if (b.age > BALL_LIFE || p[1] < world.sampleField(groundBody, p[0], p[2]) - 50) {
+                world.removeBody(b.body); b.node.destroy?.(); balls.splice(i, 1);
+            }
+        }
         breakage?.hold(balls.map((b) => ({ p: world.pose(b.body), v: world.velocity(b.body), r: b.r })));
-        world.step(STEP, 4);
-        breakage?.afterStep(STEP);
+        world.stepAsync(STEP, 4);
+        stepped = true;
         stepDebt -= STEP;
     }
     const alpha = Math.max(0, Math.min(1, stepDebt / STEP));
     breakage?.update(dt, alpha);
-    for (let i = balls.length - 1; i >= 0; i--) {
-        const b = balls[i];
+    for (const b of balls) {
         b.age += dt;
-        const p = world.poseSnapshot ? world.poseSnapshot(b.body, alpha) : world.pose(b.body);
+        const p = world.poseSnapshot(b.body, alpha);
         b.node.setPosition(p[0], p[1], p[2]);
         b.node.quaternion = [p[3], p[4], p[5], p[6]];
-        const ground = world.sampleField(groundBody, p[0], p[2]);
-        if (b.age > BALL_LIFE || p[1] < ground - 50) { world.removeBody(b.body); b.node.destroy?.(); balls.splice(i, 1); }
     }
 }
 
@@ -511,7 +522,7 @@ function showStats(dt, st) {
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
     statsEl.textContent =
         `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms\n` +
-        (balls.length ? `${balls.length} balls · physics ${world.counts.stepMs.toFixed(2)} ms a step\n` : '') +
+        (balls.length ? `${balls.length} balls · physics ${world.snapshotStats.stepMs.toFixed(2)} ms a step\n` : '') +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
     statFrames = 0; statWorst = 0;
