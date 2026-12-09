@@ -4,7 +4,12 @@
 // The histograms sum by float atomics on the GPU, whose order varies, so the
 // loss carries noise that small steps amplify: steps of 0.6% of the value,
 // and agreement within 20%.
-import { check, test, done } from "/lib/kit/test.js";
+import { check, test as kitTest, done } from "/lib/kit/test.js";
+import { hasData } from "/app/dem.js";
+
+// The heights are bro-data's, a separate checkout: without it, nothing to fit.
+if (!hasData()) skipTest('bro-data is not checked out beside broworkshop');
+const test = hasData() ? kitTest : () => {};
 import { loadPlanet, compilePlanet, prepareBody, calibration, lossAt } from "/app/calibrate.js";
 
 const planet = compilePlanet(await loadPlanet());

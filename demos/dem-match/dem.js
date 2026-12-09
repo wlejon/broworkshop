@@ -17,6 +17,11 @@ export function dataDir() {
     return bro.appDir + '/../../../bro-data/planet-global';
 }
 
+/** Whether bro-data's grids are there (bro-data is a separate checkout). */
+export function hasData() {
+    return Object.values(BODIES).every((b) => fs.existsSync(dataDir() + '/' + b.file));
+}
+
 /** The body's heights, km, nx by ny, row 0 at the south. */
 export function loadBody(id, nx, ny) {
     const b = BODIES[id];

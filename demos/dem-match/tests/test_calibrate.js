@@ -1,6 +1,10 @@
 // planet.bk fitted to each body's statistics comes much closer than as written.
-import { check, test, done } from "/lib/kit/test.js";
-import { BODIES } from "/app/dem.js";
+import { check, test as kitTest, done } from "/lib/kit/test.js";
+import { BODIES, hasData } from "/app/dem.js";
+
+// The heights are bro-data's, a separate checkout: without it, nothing to fit.
+if (!hasData()) skipTest('bro-data is not checked out beside broworkshop');
+const test = hasData() ? kitTest : () => {};
 import { loadPlanet, compilePlanet, prepareBody, calibrate, lossAt, KNOBS } from "/app/calibrate.js";
 
 const planet = compilePlanet(await loadPlanet());

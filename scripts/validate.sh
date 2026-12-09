@@ -36,7 +36,9 @@
 #   -q               only print failures and the summary
 #
 # Tags live in tests/app-tags.txt; a `needs=bro.x.y` tag skips the target when
-# the engine lacks that namespace (compiled out: `{ available: false }`).
+# the engine lacks that namespace (compiled out: `{ available: false }`). A
+# script that calls skipTest() (exit 77: what it needs is not here, such as
+# bro-data) is a SKIP, never a failure or a regression.
 # Engine binary: $BRO_HEADLESS, else the most recently built of
 # ../bro/build*/Release/bro-headless.exe, ../bro/build*/bro-headless[.exe].
 # <os>-<arch>-<profile> is e.g. windows-x64-full or macos-arm64-app; the
@@ -384,17 +386,21 @@ for t in "${TARGETS[@]}"; do
     secs=$(( $(date +%s) - start ))
     if [ $rc = 0 ]; then st=PASS; note=""
     elif [ $rc = 137 ] || [ $rc = 124 ]; then st=TIMEOUT; note="killed after ${to}s"
+    elif [ $rc = 77 ]; then st=SKIP; note="skipTest: $(grep -o 'SKIP: .*' "$log" | head -1 | cut -c7-126)"
     else st=FAIL; note="rc=$rc: $(reason_of "$log")"
     fi
     mark=""
     prev="$(base_of "$kind" "$target")"
     if [ -n "$COMPARE" ]; then
-        if [ $st != PASS ] && [ "$prev" = PASS ]; then mark="REGRESSED "; NREG=$((NREG + 1))
+        if [ $st = SKIP ]; then mark=""
+        elif [ $st != PASS ] && [ "$prev" = PASS ]; then mark="REGRESSED "; NREG=$((NREG + 1))
         elif [ $st = PASS ] && [ -n "$prev" ] && [ "$prev" != PASS ]; then mark="FIXED "
         elif [ $st != PASS ] && [ -n "$prev" ]; then mark="(baseline $prev) "
         fi
     fi
-    if [ $st = PASS ]; then NPASS=$((NPASS + 1)); else NFAIL=$((NFAIL + 1)); fi
+    if [ $st = PASS ]; then NPASS=$((NPASS + 1))
+    elif [ $st = SKIP ]; then NSKIP=$((NSKIP + 1))
+    else NFAIL=$((NFAIL + 1)); fi
     RESULTS+=("$st $kind $target $mark$note")
     if [ $QUIET = 0 ] || [ $st != PASS ] || [ -n "$mark" ]; then
         printf '%-8s %-5s %-58s %4ss  %s\n' "$st" "$kind" "$target" "$secs" "$mark$note"

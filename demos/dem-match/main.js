@@ -5,7 +5,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { historyPlot } from "/lib/kit/gauges.js";
-import { BODIES } from "/app/dem.js";
+import { BODIES, hasData, dataDir } from "/app/dem.js";
 import { loadPlanet, compilePlanet, prepareBody, calibration, lossAt, KNOBS, NX, NY } from "/app/calibrate.js";
 import { drawMap, drawHistograms } from "/app/view.js";
 
@@ -91,4 +91,5 @@ frameLoop(() => { if (app.run) stepCalibration(5); });
 $('body').addEventListener('change', () => load($('body').value));
 $('calibrate').addEventListener('click', () => startCalibration());
 $('reset').addEventListener('click', () => load(app.body.id));
-load($('body').value);
+if (hasData()) load($('body').value);
+else status(`no heights to fit: bro-data is not checked out beside broworkshop (looked in ${dataDir()})`);
