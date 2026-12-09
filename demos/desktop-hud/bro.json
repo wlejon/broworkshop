@@ -1,0 +1,10 @@
+{
+    "title": "Desktop HUD — Click-Through Hit-Region Lab",
+    "width": 1200,
+    "height": 760,
+    "lib": "../../lib",
+    "transparent": true,
+    "alwaysOnTop": false,
+    "clickThrough": false,
+    "permissions": []
+}

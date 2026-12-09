@@ -1,0 +1,7 @@
+{
+  "title": "KernelGraph Telemetry — Recorded GPU Graph + Living Table",
+  "width": 1280,
+  "height": 800,
+  "lib": "../../lib",
+  "permissions": []
+}

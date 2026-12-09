@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Rollback Arena — Verified 3D Physics Duel</title>
+    <link rel="stylesheet" href="/lib/arcade/arcade.css">
+    <link rel="stylesheet" href="theme.css">
+</head>
+<body>
+    <canvas id="view"></canvas>
+
+    <!-- Top Score + Determinism Certificate Strip -->
+    <div id="hud" class="hud-row" hidden>
+        <div class="hud-stat p1-stat">
+            <div class="hud-label">P1 Cyan</div>
+            <div id="hud-p1" class="hud-value">0 / 3</div>
+        </div>
+        <div class="hud-stat">
+            <div class="hud-label">Round</div>
+            <div id="hud-round" class="hud-value">R1</div>
+        </div>
+        <div class="hud-stat p2-stat">
+            <div class="hud-label">P2 Coral</div>
+            <div id="hud-p2" class="hud-value">0 / 3</div>
+        </div>
+        <div class="hud-stat">
+            <div class="hud-label">Mode</div>
+            <div id="hud-mode" class="hud-value">1P vs BOT</div>
+        </div>
+        <div class="hud-stat cert-stat">
+            <div class="hud-label">Determinism Lint</div>
+            <div id="hud-cert" class="hud-value cert-value">CERT verified</div>
+        </div>
+    </div>
+
+    <!-- Top-Right Dual-Peer Network Impairment Controls -->
+    <aside id="net-panel" class="net-panel" hidden>
+        <div class="net-title">Dual-Peer Network Pipe</div>
+        <label class="net-field">
+            <span>Latency</span>
+            <input type="range" id="in-latency" min="0" max="160" step="4" value="50">
+            <b id="val-latency">50 ms</b>
+        </label>
+        <label class="net-field">
+            <span>Jitter</span>
+            <input type="range" id="in-jitter" min="0" max="40" step="2" value="12">
+            <b id="val-jitter">12 ms</b>
+        </label>
+        <div class="net-actions">
+            <button id="btn-spike" class="net-btn warn">Inject 8f Spike (L)</button>
+            <button id="btn-tamper" class="net-btn danger">Tamper State (T)</button>
+        </div>
+        <div class="net-actions">
+            <button id="btn-resync" class="net-btn">Resync (R)</button>
+            <button id="btn-mode" class="net-btn">Mode: 1P vs Bot</button>
+        </div>
+    </aside>
+
+    <!-- Prominent Desync Alarm Banner (shown only on hash divergence) -->
+    <div id="desync-banner" class="desync-banner" hidden>
+        <span class="desync-title">DESYNC DETECTED — PEER A != PEER B</span>
+        <button id="btn-banner-resync" class="net-btn primary">Resync / Reset Match</button>
+    </div>
+
+    <!-- Compact Combat Cooldowns & On-Screen Control Hint Strip -->
+    <div id="combat-bar" class="combat-bar" hidden>
+        <div class="cd-group p1">
+            <span class="cd-tag">P1</span>
+            <div class="cd-item">
+                <span>Dash</span>
+                <div class="cd-track"><div id="cd-p1-dash" class="cd-fill p1 ready"></div></div>
+            </div>
+            <div class="cd-item">
+                <span>Wave</span>
+                <div class="cd-track"><div id="cd-p1-wave" class="cd-fill p1 ready"></div></div>
+            </div>
+        </div>
+        <div class="combat-hints">WASD Move · Space Dash · E Shockwave · L Lag Spike · T Tamper · R Resync</div>
+        <div class="cd-group p2">
+            <div class="cd-item">
+                <span>Dash</span>
+                <div class="cd-track"><div id="cd-p2-dash" class="cd-fill p2 ready"></div></div>
+            </div>
+            <div class="cd-item">
+                <span>Wave</span>
+                <div class="cd-track"><div id="cd-p2-wave" class="cd-fill p2 ready"></div></div>
+            </div>
+            <span class="cd-tag">P2</span>
+        </div>
+    </div>
+
+    <!-- Bottom-Pinned 64-Frame Rollback Ring Timeline Bar -->
+    <footer id="rollback-bar" class="rollback-bar" hidden>
+        <div class="rb-header">
+            <span id="rb-sync-badge" class="rb-badge ok">SYNC OK</span>
+            <span id="rb-hash-cmp" class="rb-mono">FNV-1a A:-------- == B:--------</span>
+            <span id="rb-counters" class="rb-mono rb-dim">F0 · Rollbacks: 0 · Re-sim: 0</span>
+            <div class="rb-legend">
+                <div class="rb-leg-item"><i style="background:#34d399"></i><span>Confirmed</span></div>
+                <div class="rb-leg-item"><i style="background:#f5b942"></i><span>Predicted</span></div>
+                <div class="rb-leg-item"><i style="background:#e85dff"></i><span>Rollback</span></div>
+                <div class="rb-leg-item"><i style="background:#ff4d5e"></i><span>Desync</span></div>
+            </div>
+        </div>
+        <div class="rb-canvas-wrap">
+            <canvas id="timeline-canvas"></canvas>
+        </div>
+    </footer>
+
+    <!-- Arcade Shell Screens -->
+    <div id="overlay">
+        <section id="screen-title" class="screen">
+            <h1 class="overlay-title">ROLLBACK ARENA</h1>
+            <p class="overlay-sub">Compiler-Verified Deterministic 3D Physics Duel · Box3D + Dual-Peer Rollback Netcode</p>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="play-bot">Play vs Bot</div>
+                <div class="menu-item" data-action="play-2p">Play Local 2P</div>
+                <div class="menu-item" data-action="howto">How to Play</div>
+                <div class="menu-item" data-action="quit">Quit</div>
+            </div>
+            <p class="overlay-hint">Up / Down navigate · Enter select · bronze check --deterministic: 0 hazards</p>
+        </section>
+
+        <section id="screen-howto" class="screen" hidden>
+            <h1 class="overlay-title">How to Play</h1>
+            <div class="overlay-sub htp-body">
+                <p>Ram and blast your rival off the suspended octagonal arena. First to 3 knockouts wins! Under the hood, Peer A and Peer B run two isolated Box3D worlds over a live simulated network pipe.</p>
+                <pre>WASD / Arrows    Hover Thrust (P1)
+Space            Turbo-Ram Dash
+E                Radial Shockwave Push
+Arrows + Shift   P2 Controls (Local 2P) + Enter Shockwave
+L                Inject 8-Frame Lag Spike (triggers Rollback)
+T                Tamper Peer A State (triggers Desync Alarm)
+R                Resync / Reset Match
+Esc / P          Pause</pre>
+            </div>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="back">Back</div>
+            </div>
+        </section>
+
+        <section id="screen-pause" class="screen" hidden>
+            <h1 class="overlay-title">Paused</h1>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="resume">Resume</div>
+                <div class="menu-item" data-action="restart">Restart Match</div>
+                <div class="menu-item" data-action="title">Title Menu</div>
+            </div>
+        </section>
+
+        <section id="screen-gameover" class="screen" hidden>
+            <h1 class="overlay-title">Match Complete</h1>
+            <div id="gameover-stats" class="stats-block stats-table"></div>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="restart">Play Again</div>
+                <div class="menu-item" data-action="title">Main Menu</div>
+            </div>
+        </section>
+    </div>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>

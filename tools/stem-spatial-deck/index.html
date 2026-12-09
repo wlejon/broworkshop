@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stem Spatial Deck — 4-Stem Separation &amp; 3D Mixer</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Stem Spatial Deck</h1>
+    <span class="k-sub">4-Stem HTDemucs Separation · 3D Spatial Soundstage · RAVE Neural Timbre</span>
+    <div class="deck-badges">
+      <span class="k-badge ok" id="badge-audio">broaudio 3D</span>
+      <span class="k-badge warn" id="badge-htdemucs">HTDemucs: probing…</span>
+      <span class="k-badge warn" id="badge-rave">RAVE: probing…</span>
+    </div>
+  </header>
+
+  <div class="k-toolbar">
+    <button id="btn-play" class="primary">Play</button>
+    <button id="btn-stop">Stop</button>
+    <label class="k-field"><span>Groove</span>
+      <select id="sel-track">
+        <option value="neon-breakbeat">Neon Breakbeat (124 BPM · Cm)</option>
+        <option value="crystal-ambient">Crystal Ambient (96 BPM · Dmaj9)</option>
+        <option value="acid-groove">Acid Groove (130 BPM · Fm)</option>
+      </select>
+    </label>
+    <button id="btn-load-wav">Load WAV…</button>
+    <div class="k-sep"></div>
+    <div class="preset-row">
+      <button id="preset-arc" class="small active">Studio Arc</button>
+      <button id="preset-360" class="small">360° Surround</button>
+      <button id="preset-club" class="small">Live Club</button>
+      <button id="btn-orbit" class="small">Auto-Orbit</button>
+    </div>
+    <div class="k-spacer"></div>
+    <label class="k-field"><span>Master</span>
+      <input type="range" id="master-gain" min="0" max="1.2" step="0.02" value="0.82">
+      <span class="k-val" id="master-val">82%</span>
+    </label>
+  </div>
+
+  <div class="k-body">
+    <main class="k-main">
+      <section class="stage-wrap">
+        <div class="stage-bar">
+          <h2>3D Spatial Soundstage</h2>
+          <span class="dim">Drag orbs around listener to pan in 3D space (azimuth + distance + air absorption)</span>
+          <div class="k-spacer"></div>
+          <div class="stage-legend">
+            <div class="legend-item"><i style="background:#ff6b6b"></i><span>Drums</span></div>
+            <div class="legend-item"><i style="background:#f7b955"></i><span>Bass</span></div>
+            <div class="legend-item"><i style="background:#4fd1ff"></i><span>Other</span></div>
+            <div class="legend-item"><i style="background:#b68cff"></i><span>Vocals</span></div>
+          </div>
+        </div>
+        <div class="k-viewport">
+          <canvas id="stage-canvas"></canvas>
+        </div>
+      </section>
+
+      <section class="mixer-dock">
+        <div class="strip-col">
+          <div class="dock-head">
+            <span>Stem Strips &amp; Meters</span>
+            <span>S · M · Gain · LPF</span>
+          </div>
+          <div class="strips-list" id="strips-list"></div>
+        </div>
+        <div class="wave-col">
+          <div class="dock-head">
+            <span>4 Synchronized Stem Waveforms</span>
+            <span id="track-meta">Click or drag to scrub playhead</span>
+          </div>
+          <div class="k-viewport">
+            <canvas id="wave-canvas"></canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="k-side right">
+      <div class="k-panel">
+        <h2>HTDemucs Separation</h2>
+        <label class="k-field"><span>Mode</span>
+          <select id="sep-mode">
+            <option value="all4">All 4 Stems (670 MB)</option>
+            <option value="vocals">Vocals Only (170 MB)</option>
+          </select>
+        </label>
+        <div class="k-row">
+          <button id="btn-separate" class="primary k-grow">Run HTDemucs Separation</button>
+        </div>
+        <div class="k-row">
+          <button id="btn-spectral-demo" class="k-grow">Spectral Separation Demo (Mix)</button>
+        </div>
+        <div class="k-progress" id="sep-progress"><div></div></div>
+        <p class="compact-note" id="sep-status">Probing htdemucs_ft weights…</p>
+        <div class="sdr-grid" id="sdr-grid">
+          <div class="sdr-cell"><span>Drums</span><b id="sdr-drums">—</b></div>
+          <div class="sdr-cell"><span>Bass</span><b id="sdr-bass">—</b></div>
+          <div class="sdr-cell"><span>Other</span><b id="sdr-other">—</b></div>
+          <div class="sdr-cell"><span>Vocals</span><b id="sdr-vocals">—</b></div>
+        </div>
+      </div>
+
+      <div class="k-panel">
+        <h2>RAVE Neural Timbre Slot</h2>
+        <label class="k-field"><span>Stem</span>
+          <select id="rave-stem">
+            <option value="vocals">Vocals</option>
+            <option value="other" selected>Other</option>
+            <option value="bass">Bass</option>
+            <option value="drums">Drums</option>
+          </select>
+        </label>
+        <label class="k-field"><span>Model</span>
+          <select id="rave-model"></select>
+        </label>
+        <div class="k-row">
+          <button id="btn-rave-apply" class="primary k-grow">Transform Stem</button>
+          <button id="btn-rave-reset">Restore Dry</button>
+        </div>
+        <p class="compact-note" id="rave-status">Select a stem and model to resynthesize.</p>
+      </div>
+
+      <div class="k-panel">
+        <h2>Selected Stem Telemetry</h2>
+        <div class="k-kv" id="stem-telemetry">
+          <div><span>Stem</span><b id="tel-name">Vocals</b></div>
+          <div><span>Position (x, z)</span><b id="tel-pos">+3.2m, -1.9m</b></div>
+          <div><span>Azimuth / Dist</span><b id="tel-az">+59° · 3.7m</b></div>
+          <div><span>Lowpass Filter</span><b id="tel-filt">18.0 kHz</b></div>
+          <div><span>Bus RMS</span><b id="tel-rms">-∞ dB</b></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="k-statusbar">
+    <span id="status">ready</span>
+    <div class="k-spacer"></div>
+    <span class="k-stats" id="stats"></span>
+  </footer>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

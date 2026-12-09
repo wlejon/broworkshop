@@ -1,0 +1,343 @@
+/* Rollback Arena theme + bright 3D title card + dual-peer rollback HUD styling */
+
+[hidden] {
+    display: none !important;
+}
+
+:root {
+    --arcade-bg: #070b14;
+    --arcade-accent: #4cf0ff;
+    --arcade-text: #f4f8ff;
+    --arcade-muted: #d2e0f4;
+    --arcade-faint: #cbd9ee;
+    --arcade-overlay: rgba(7, 11, 20, 0.22);
+    --arcade-hud-bg: rgba(10, 15, 26, 0.90);
+    --arcade-hud-border: #2a3e5c;
+    --arcade-menu-hover: rgba(30, 82, 112, 0.65);
+    --arcade-menu-selected: #124059;
+}
+
+/* Crisp dark-glass menu card over bright live 3D arena backdrop */
+#overlay .screen {
+    background: rgba(8, 13, 24, 0.94) !important;
+    border: 1px solid rgba(72, 224, 255, 0.55);
+    border-radius: 12px;
+    padding: 26px 34px;
+}
+
+.p1-stat .hud-value {
+    color: #5eeeff;
+}
+
+.p2-stat .hud-value {
+    color: #ff7c8a;
+}
+
+.cert-stat .cert-value {
+    color: #6ff0b3;
+    font-size: 13px;
+}
+
+/* Top-right Network Impairment Panel */
+.net-panel {
+    position: fixed;
+    top: 12px;
+    right: 14px;
+    width: 276px;
+    z-index: 15;
+    background: rgba(11, 16, 28, 0.90);
+    border: 1px solid #2b4060;
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: #dce6f5;
+}
+
+.net-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: #8fd9ff;
+}
+
+.net-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #c2d1e6;
+}
+
+.net-field > span {
+    width: 52px;
+    flex: none;
+}
+
+.net-field > input[type=range] {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+}
+
+.net-field > b {
+    width: 44px;
+    text-align: right;
+    color: #e6f0ff;
+    font-weight: 600;
+    flex: none;
+}
+
+.net-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.net-btn {
+    flex: 1;
+    min-height: 28px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    border: 1px solid #354c70;
+    background: #18253a;
+    color: #e3eeff;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.net-btn:hover {
+    background: #233552;
+}
+
+.net-btn.warn {
+    background: #3d2c12;
+    border-color: #8c6523;
+    color: #ffe3a8;
+}
+
+.net-btn.danger {
+    background: #471824;
+    border-color: #9e354a;
+    color: #ffc8d0;
+}
+
+.net-btn.primary {
+    background: #1d6447;
+    border-color: #34a071;
+    color: #ebfff5;
+}
+
+/* Desync Alarm Banner */
+.desync-banner {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 18px;
+    background: rgba(110, 18, 32, 0.95);
+    border: 2px solid #ff5e72;
+    border-radius: 8px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.desync-title {
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.6px;
+}
+
+/* On-Screen Combat Cooldowns & Control Hint Bar (sits cleanly above rollback-bar) */
+.combat-bar {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 96px;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 6px 12px;
+    background: rgba(10, 15, 26, 0.88);
+    border: 1px solid #263854;
+    border-radius: 7px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11px;
+}
+
+.cd-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.cd-tag {
+    font-weight: 700;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.cd-group.p1 .cd-tag {
+    background: #10374a;
+    color: #6ef4ff;
+    border: 1px solid #247b96;
+}
+
+.cd-group.p2 .cd-tag {
+    background: #471825;
+    color: #ff8c9c;
+    border: 1px solid #9c384b;
+}
+
+.cd-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #c2d1e6;
+    font-size: 10px;
+}
+
+.cd-track {
+    width: 58px;
+    height: 8px;
+    background: #141c2b;
+    border: 1px solid #2b3c57;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.cd-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 3px;
+}
+
+.cd-fill.p1 {
+    background: #22b8cf;
+}
+
+.cd-fill.p1.ready {
+    background: #5ef4ff;
+}
+
+.cd-fill.p2 {
+    background: #c93b52;
+}
+
+.cd-fill.p2.ready {
+    background: #ff6b81;
+}
+
+.combat-hints {
+    color: #cddbf0;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* Bottom-pinned 64-frame Rollback Ring Timeline Bar */
+.rollback-bar {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+    z-index: 15;
+    background: rgba(10, 15, 25, 0.92);
+    border: 1px solid #263650;
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11px;
+}
+
+.rb-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.rb-badge {
+    padding: 3px 9px;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+}
+
+.rb-badge.ok {
+    background: #134432;
+    border: 1px solid #2ea072;
+    color: #9dffcf;
+}
+
+.rb-badge.rb {
+    background: #4a1959;
+    border: 1px solid #c054e0;
+    color: #f7c7ff;
+}
+
+.rb-badge.err {
+    background: #6e1524;
+    border: 1px solid #ff5568;
+    color: #ffd9de;
+}
+
+.rb-mono {
+    color: #dce8fa;
+    font-weight: 600;
+}
+
+.rb-dim {
+    color: #b4c4dc;
+    font-weight: 400;
+}
+
+.rb-legend {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #c8d6ec;
+    font-size: 11px;
+}
+
+.rb-leg-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.rb-leg-item > i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.rb-canvas-wrap {
+    height: 34px;
+    width: 100%;
+    border: 1px solid #1d293e;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.rb-canvas-wrap > canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}

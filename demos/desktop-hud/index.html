@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Desktop HUD — Click-Through Hit-Region Lab</title>
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+  <canvas id="sim-desktop"></canvas>
+
+  <!-- Island 1: Frame & Engine Pulse -->
+  <section class="hud-island" id="pulse-island">
+    <div class="island-head" data-drag="pulse-island">
+      <div class="island-title-wrap">
+        <span class="grip">::</span>
+        <span class="island-title">Engine Pulse</span>
+      </div>
+      <span class="island-pill" id="pacing-badge">SMOOTH</span>
+    </div>
+    <div class="island-body">
+      <div class="pulse-metrics">
+        <div><span class="fps-big" id="fps-val">60.0</span><span class="fps-unit">FPS</span></div>
+        <span class="pulse-sub" id="frame-ms">16.6 ms / frame</span>
+      </div>
+      <canvas id="sparkline-canvas" width="270" height="54"></canvas>
+      <div class="pulse-foot">
+        <span>Frames: <b id="frame-count">0</b></span>
+        <span>Pacing: <b id="pacing-jitter">0.0 ms</b></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Island 2: Expandable Quick-Pod -->
+  <section class="hud-island" id="quickpod-island">
+    <div class="island-head" data-drag="quickpod-island">
+      <div class="island-title-wrap">
+        <span class="grip">::</span>
+        <span class="island-title">Quick-Pod</span>
+      </div>
+      <button id="btn-toggle-drawer" class="compact">Expand</button>
+    </div>
+    <div class="island-body">
+      <div class="pomo-row">
+        <span class="pomo-clock" id="pomo-clock">25:00</span>
+        <button id="btn-pomo-start" class="primary compact">Start</button>
+        <button id="btn-pomo-reset" class="compact">Reset</button>
+        <button id="btn-beep" class="accent compact">Beep</button>
+      </div>
+      <canvas id="pod-pulse-canvas" width="286" height="22"></canvas>
+
+      <div class="drawer-section" id="quickpod-drawer" hidden>
+        <div class="sec-label">Ambient Synth Chime (AudioContext)</div>
+        <div class="chip-row">
+          <button class="tone-btn compact on" data-freq="432" id="tone-432">432 Hz</button>
+          <button class="tone-btn compact" data-freq="528" id="tone-528">528 Hz</button>
+          <button class="tone-btn compact" data-freq="660" id="tone-660">660 Hz</button>
+        </div>
+
+        <div class="sec-label">Pomodoro Presets</div>
+        <div class="chip-row">
+          <button class="pomo-preset compact" data-sec="1500">25m Focus</button>
+          <button class="pomo-preset compact" data-sec="300">5m Break</button>
+          <button class="pomo-preset compact" data-sec="60">1m Sprint</button>
+        </div>
+
+        <div class="sec-label">Quick Note Scratchpad</div>
+        <textarea id="quick-note" spellcheck="false">CSS islands auto-update bro.window.clickThrough hit masks in real time.</textarea>
+        <div class="note-meta">
+          <span id="note-chars">72 chars</span>
+          <span id="beep-status">Audio ready</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Island 3: Control & Click-Through Dock -->
+  <section class="hud-island" id="control-dock">
+    <div class="island-head" data-drag="control-dock">
+      <div class="island-title-wrap">
+        <span class="grip">::</span>
+        <span class="island-title">Click-Through Control Dock</span>
+      </div>
+      <span class="island-pill blue" id="win-alpha-pill">ALPHA WINDOW</span>
+    </div>
+    <div class="island-body">
+      <div class="toggle-grid">
+        <button id="btn-click-through">OS Click-Through: OFF</button>
+        <button id="btn-always-on-top">Always On Top: OFF</button>
+        <button id="btn-xray" class="on">X-Ray Regions: ON</button>
+        <button id="btn-sim-desktop" class="on">Sim Desktop: ON</button>
+      </div>
+
+      <div class="preset-row">
+        <span class="sec-label">Layout</span>
+        <button class="layout-btn on" data-preset="corners" id="preset-corners">HUD Corners</button>
+        <button class="layout-btn" data-preset="pills" id="preset-pills">Corner Pills</button>
+        <button class="layout-btn" data-preset="strip" id="preset-strip">Docked Strip</button>
+      </div>
+
+      <div class="telemetry-card">
+        <div class="tel-line">
+          <span>Coverage</span>
+          <b id="cov-text">22.0% captured · 78.0% OS click-through</b>
+        </div>
+        <div class="cov-bar"><div class="cov-fill" id="cov-fill"></div></div>
+        <div class="tel-line">
+          <span>Active Mask: <b id="rect-count">3 islands</b></span>
+          <span>Pass-Through Clicks: <b id="pt-clicks">0</b></span>
+        </div>
+        <div class="probe-badge passthrough" id="probe-badge">PASS-THROUGH → Underlying OS Desktop</div>
+        <div class="pt-ticker" id="pt-ticker">TICKER: Ready — click open glass void or islands to probe</div>
+      </div>
+    </div>
+  </section>
+
+  <canvas id="xray-canvas"></canvas>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

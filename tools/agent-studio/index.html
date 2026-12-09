@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Agent Studio — &lt;appview&gt; + bro.eye Workbench</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body class="k-app">
+  <header class="studio-header">
+    <div class="studio-brand">
+      <h1>Agent Studio</h1>
+      <span class="studio-tag">&lt;appview&gt; + bro.eye</span>
+    </div>
+
+    <div class="scenario-bar" id="scenario-bar">
+      <button class="scenario-btn active" data-slug="dashboard-buggy" id="sc-dashboard-buggy">1. Flawed Dashboard</button>
+      <button class="scenario-btn" data-slug="capability-notes" id="sc-capability-notes">2. Capability RPC</button>
+      <button class="scenario-btn" data-slug="fiber-stress" id="sc-fiber-stress">3. Fiber Stress</button>
+    </div>
+
+    <div class="pulse-widget" id="pulse-widget">
+      <div class="pulse-meta">
+        <span class="pulse-label">Host Pulse</span>
+        <span class="pulse-fps" id="host-fps">60 FPS</span>
+      </div>
+      <canvas id="host-pulse-canvas" width="112" height="28"></canvas>
+    </div>
+
+    <div class="lifecycle-bar">
+      <button id="btn-reload">Reload</button>
+      <button id="btn-stop" class="danger">Stop</button>
+      <button id="btn-start" class="primary">Start</button>
+    </div>
+  </header>
+
+  <div class="studio-body">
+    <section class="stage-col">
+      <div class="bezel">
+        <div class="bezel-bar">
+          <span class="bezel-id" id="guest-title">Metrics Dashboard</span>
+          <span class="pill ok" id="comp-state">RUNNING</span>
+          <span class="pill" id="slice-pill">slices: 0 overruns</span>
+          <div class="bezel-spacer"></div>
+          <button id="btn-toggle-overlay" class="bezel-btn active">Overlay: ON</button>
+          <button id="btn-run-audit" class="bezel-btn primary">Run Audit</button>
+        </div>
+
+        <div class="perm-gate" id="perm-gate" hidden>
+          <div class="perm-gate-info">
+            <div class="perm-gate-title" id="perm-gate-title">Permission Request Intercepted</div>
+            <div class="perm-gate-desc" id="perm-gate-desc">Guest requested capability access.</div>
+          </div>
+          <div class="perm-gate-actions">
+            <button id="btn-perm-allow" class="primary">Allow</button>
+            <button id="btn-perm-deny" class="danger">Deny</button>
+          </div>
+        </div>
+
+        <div class="viewport-frame" id="viewport-frame">
+          <appview id="guestView"></appview>
+          <canvas id="overlay-canvas"></canvas>
+        </div>
+      </div>
+
+      <div class="event-panel">
+        <div class="event-head">
+          <span class="event-head-title">Membrane Events &amp; Capability RPC Stream</span>
+          <button id="btn-clear-events">Clear</button>
+        </div>
+        <div class="event-list" id="event-list"></div>
+      </div>
+    </section>
+
+    <aside class="inspector-col">
+      <div class="inspector-tabs" id="inspector-tabs">
+        <button data-tab="audit" id="tab-audit" class="active">Audit &amp; Repair</button>
+        <button data-tab="code" id="tab-code">Live Code</button>
+        <button data-tab="diff" id="tab-diff">Patch Diff</button>
+      </div>
+
+      <div class="inspector-pane" id="pane-audit">
+        <div class="audit-hero">
+          <div class="score-box" id="score-box">
+            <span class="score-num" id="score-num">--</span>
+            <span class="score-sub">/ 100</span>
+          </div>
+          <div class="audit-meta">
+            <div class="audit-verdict" id="audit-verdict">Waiting for guest bro.eye.audit()</div>
+            <div class="audit-counts" id="audit-counts">0 errors · 0 warnings · 0 elements</div>
+          </div>
+        </div>
+
+        <div class="repair-bar">
+          <button id="btn-auto-repair" class="primary">Auto-Repair Defects (Closed Loop)</button>
+          <button id="btn-reset-guest">Reset</button>
+        </div>
+
+        <div class="scenario-actions" id="host-actions-notes" hidden>
+          <button id="btn-host-rpc" class="primary">Send Guest Host RPC</button>
+          <button id="btn-host-perm">Request Host File (Perm Gate)</button>
+        </div>
+
+        <div class="scenario-actions" id="host-actions-stress" hidden>
+          <button id="btn-host-burst" class="primary">Run Guest Fiber Burst</button>
+          <button id="btn-host-error" class="danger">Trigger Guest Error</button>
+        </div>
+
+        <div class="perm-summary" id="perm-summary">
+          <div class="perm-row"><span>Compartment</span><b id="meta-appid">studio.guest.dashboard</b></div>
+          <div class="perm-row"><span>Membrane</span><b id="meta-doc">contentDocument === null</b></div>
+          <div class="perm-row"><span>Permissions</span><b id="meta-perms">none declared</b></div>
+          <div class="perm-row"><span>bro.eye Pixels</span><b id="meta-eye">awaiting capture()</b></div>
+        </div>
+
+        <div class="defect-list" id="defect-list"></div>
+      </div>
+
+      <div class="inspector-pane" id="pane-code" hidden>
+        <div class="editor-bar">
+          <button class="file-btn active" data-file="style.css" id="file-style">style.css</button>
+          <button class="file-btn" data-file="index.html" id="file-html">index.html</button>
+          <button class="file-btn" data-file="app.js" id="file-js">app.js</button>
+          <button class="file-btn" data-file="bro.json" id="file-json">bro.json</button>
+          <div class="bezel-spacer"></div>
+          <button id="btn-save-reload" class="primary">Save &amp; Reload</button>
+        </div>
+        <textarea id="code-editor" spellcheck="false"></textarea>
+      </div>
+
+      <div class="inspector-pane" id="pane-diff" hidden>
+        <div class="editor-bar">
+          <span class="event-head-title" id="diff-title">Unified Patch Diff (style.css)</span>
+        </div>
+        <div class="diff-box" id="diff-view"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="studio-footer">
+    <span id="status">Booting Agent Studio…</span>
+    <span><b>Guest Root:</b> <span id="foot-root">cacheDir</span></span>
+    <span><b>RPC Calls:</b> <span id="foot-rpc">0</span></span>
+    <span><b>App Errors:</b> <span id="foot-errors">0</span></span>
+  </footer>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

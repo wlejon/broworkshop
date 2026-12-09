@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lua Mod Arena — One-Heap Lua 5.4 + JS</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Lua Mod Arena</h1>
+    <span class="k-sub">One-Heap Lua 5.4 JIT + Coroutines Sharing brass::gc::Heap with JS</span>
+    <div class="k-spacer"></div>
+    <span class="k-badge ok" id="lua-badge">bro.lua Ready</span>
+    <span class="k-badge" id="boss-phase-badge">Boss: PATROL</span>
+  </header>
+
+  <div class="k-toolbar">
+    <div class="cartridge-group" id="cartridge-btns"></div>
+    <div class="k-sep"></div>
+    <div class="tier-group" id="tier-btns">
+      <button data-tier="auto" class="active">auto (JIT)</button>
+      <button data-tier="baseline">baseline</button>
+      <button data-tier="interp">interp</button>
+    </div>
+    <div class="k-sep"></div>
+    <button id="btn-pause">Pause</button>
+    <button id="btn-reset">Reset</button>
+    <div class="k-spacer"></div>
+    <button id="btn-bench">Steady-State Tier Benchmark</button>
+  </div>
+
+  <div class="k-body">
+    <main class="k-main">
+      <div class="k-viewport">
+        <canvas id="arena"></canvas>
+      </div>
+      <div class="heap-watch" id="heap-watch">
+        <span class="heap-watch-tag">Shared Heap Live</span>
+        <span>boss.phase <b id="hw-phase">patrol</b></span>
+        <span>score <b id="hw-score">0</b></span>
+        <span>drones[0] <b id="hw-drone0">(0, 0) E:1.0</b></span>
+        <span>pulses <b id="hw-pulses">0</b></span>
+      </div>
+      <div class="k-legend foot">
+        <span><i style="background:#38bdf8"></i>48 Drones</span>
+        <span><i style="background:#34d399"></i>Crystals</span>
+        <span><i style="background:#f43f5e"></i>Boss / Shockwaves</span>
+        <span><i style="background:#fbbf24"></i>Click/Drag: Drop Crystal &amp; Pulse</span>
+      </div>
+    </main>
+
+    <aside class="k-side right arena-side">
+      <div class="k-panel telemetry-panel">
+        <h2>One-Heap &amp; Execution Tier Telemetry</h2>
+        <div id="telemetry-kv"></div>
+        <h3>Steady-State Tier Benchmark <span class="dim" id="bench-note">600 warmup + 240 timed ticks</span></h3>
+        <div class="bench-grid" id="bench-grid">
+          <div class="bench-row">
+            <span class="tier-name">auto</span>
+            <div class="bench-bar-wrap"><div class="bench-bar auto" id="bar-auto" style="width:0%"></div></div>
+            <span class="bench-val" id="val-auto">—</span>
+          </div>
+          <div class="bench-row">
+            <span class="tier-name">baseline</span>
+            <div class="bench-bar-wrap"><div class="bench-bar baseline" id="bar-baseline" style="width:0%"></div></div>
+            <span class="bench-val" id="val-baseline">—</span>
+          </div>
+          <div class="bench-row">
+            <span class="tier-name">interp</span>
+            <div class="bench-bar-wrap"><div class="bench-bar interp" id="bar-interp" style="width:0%"></div></div>
+            <span class="bench-val" id="val-interp">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="k-panel editor-panel">
+        <div class="editor-head">
+          <h2>Live Lua 5.4 Cartridge Editor</h2>
+          <span class="k-badge" id="editor-file">coroutine_boss.lua</span>
+        </div>
+        <div class="lua-error-banner" id="lua-error" hidden></div>
+        <textarea id="lua-editor" spellcheck="false"></textarea>
+        <div class="editor-actions">
+          <button id="btn-apply" class="primary k-grow">Hot-Apply Mod (Ctrl+Enter)</button>
+          <button id="btn-revert">Revert</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="k-statusbar">
+    <span id="status">starting…</span>
+    <span class="k-stats" id="stats"></span>
+  </footer>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

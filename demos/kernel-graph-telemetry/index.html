@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>KernelGraph Telemetry — Recorded GPU Graph + Living Table</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/living-table/living.css">
+<link rel="stylesheet" href="/app/styles.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>KernelGraph Telemetry</h1>
+    <span class="k-sub">Recorded Vulkan KernelGraph (.bk) → kernel canvas → closed-loop 16-chunk bro.table ReactiveQuery &amp; TableTimeline</span>
+    <div class="kg-header-badges">
+      <span class="k-badge ok" id="badge-backend">Vulkan KernelGraph</span>
+      <span class="k-badge info" id="badge-prepacked">prepacked</span>
+    </div>
+  </header>
+
+  <div class="k-body">
+    <!-- LEFT SIDEBAR: KernelGraph Execution, Runtime @knobs, Impulses -->
+    <aside class="k-side">
+      <div class="k-panel">
+        <h2>Execution Mode</h2>
+        <div class="kg-mode-toggle">
+          <button id="btn-mode-graph" class="active">KernelGraph.run()</button>
+          <button id="btn-mode-js">Unrecorded JS</button>
+        </div>
+        <div id="graph-meta-kv"></div>
+        <button id="btn-bench-substeps" class="small">Benchmark 24× Substeps</button>
+      </div>
+
+      <div class="k-panel">
+        <h2>Live Runtime @knobs (0-Recompile)</h2>
+        <div id="knob-controls" class="k-col"></div>
+        <div id="knob-hash-kv"></div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Vortex Presets &amp; Sim</h2>
+        <div class="kg-presets">
+          <button id="btn-preset-dipole" class="primary">NW Corner Vortex</button>
+          <button id="btn-preset-ring">Turbulent Ring</button>
+          <button id="btn-preset-jet">Shear Jet</button>
+          <button id="btn-preset-clear" class="danger">Clear Field</button>
+        </div>
+        <div class="k-row" style="margin-top:2px">
+          <button id="btn-pause" class="small k-grow">Pause</button>
+          <button id="btn-step" class="small k-grow">Step +1</button>
+        </div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Zone Telemetry (JIT GroupBy)</h2>
+        <table class="kg-zone-table" id="zone-table">
+          <thead>
+            <tr><th>Zone</th><th>Hotspots</th><th>Avg E</th><th>Peak E</th></tr>
+          </thead>
+          <tbody id="zone-tbody"></tbody>
+        </table>
+      </div>
+    </aside>
+
+    <!-- CENTER STAGE: Direct Kernel Canvas + Live Dispatch KPIs -->
+    <main class="k-main">
+      <div class="kg-stage-wrap">
+        <div class="kg-kpi-strip">
+          <div class="kg-kpi ok">
+            <span class="lbl">Recorded Graph (24×)</span>
+            <span class="val" id="kpi-graph-us">— µs</span>
+            <span class="sub" id="kpi-graph-sub">49 prepacked cmds</span>
+          </div>
+          <div class="kg-kpi">
+            <span class="lbl">Unrecorded JS (24×)</span>
+            <span class="val" id="kpi-js-us">— µs</span>
+            <span class="sub" id="kpi-js-sub">49× JS dispatch()</span>
+          </div>
+          <div class="kg-kpi info">
+            <span class="lbl">Active Hotspots</span>
+            <span class="val" id="kpi-hotspots">0</span>
+            <span class="sub" id="kpi-hotspots-sub">energy &gt; 0.35</span>
+          </div>
+          <div class="kg-kpi">
+            <span class="lbl">Timeline Ticks</span>
+            <span class="val" id="kpi-ticks">0</span>
+            <span class="sub" id="kpi-ticks-sub">TableTimeline live</span>
+          </div>
+        </div>
+
+        <div class="kg-canvas-frame">
+          <canvas id="sim-canvas" width="256" height="256"></canvas>
+          <div class="kg-overlay-pill" id="canvas-hint">
+            4×4 grid = 16 bro.table spatial chunks · Drag anywhere to inject vortices into dynamic KernelGraph scalars
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: Living Table Vitals HUD + ReactiveQuery + TableTimeline Scrubber -->
+    <aside class="k-side right">
+      <div class="k-panel">
+        <h2>Living Table Engine Vitals</h2>
+        <div id="living-vitals-host"></div>
+      </div>
+
+      <div class="k-panel">
+        <h2>ReactiveQuery Hotspot Filter</h2>
+        <label class="k-field">
+          <span>Threshold</span>
+          <input type="range" id="rng-threshold" min="0.10" max="1.20" step="0.05" value="0.35">
+          <span class="k-val" id="val-threshold">0.35</span>
+        </label>
+        <div id="reactive-kv"></div>
+      </div>
+
+      <div class="k-panel">
+        <h2>TableTimeline Checkpoints</h2>
+        <div class="k-row">
+          <button id="btn-capture-ckpt" class="primary small k-grow">Capture Checkpoint</button>
+          <button id="btn-mmap-audit" class="small">v3 mmap</button>
+        </div>
+        <div class="kg-scrub-row">
+          <span class="dim">Tick</span>
+          <input type="range" id="rng-timeline" min="0" max="0" step="1" value="0">
+          <span class="k-val" id="val-timeline">0</span>
+        </div>
+        <div class="kg-diff-banner" id="timeline-diff-box">
+          Capture checkpoints or trigger presets to scrub TableTimeline history &amp; inspect diffs.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="k-statusbar">
+    <span id="status">starting…</span>
+    <span class="k-stats" id="stats"></span>
+  </footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

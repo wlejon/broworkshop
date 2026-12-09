@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CAS Time-Vault — FastCDC, Merkle DAG & Delta Sync</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/styles.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>CAS Time-Vault</h1>
+    <span class="k-sub">FastCDC content-defined chunking, Merkle DAG snapshots, mark-and-sweep GC &amp; resumable BRCA delta sync</span>
+    <div class="cas-header-badges">
+      <span class="k-badge ok" id="badge-simd">BLAKE3 SIMD</span>
+      <span class="k-badge" id="badge-throughput">— MB/s</span>
+    </div>
+  </header>
+
+  <nav class="cas-mode-bar">
+    <div class="k-tabs" id="mode-tabs">
+      <button id="tab-fastcdc" data-tab="fastcdc" class="active">1. FastCDC Shift-Resilience</button>
+      <button id="tab-vault" data-tab="vault">2. Merkle Time-Vault &amp; GC</button>
+      <button id="tab-sync" data-tab="sync">3. Resumable BRCA Delta-Sync</button>
+    </div>
+  </nav>
+
+  <div class="k-body">
+    <!-- MODE 1: FastCDC Shift-Resilience Lab -->
+    <section class="cas-pane" data-pane="fastcdc">
+      <aside class="k-side">
+        <div class="k-panel">
+          <h2>Buffer Mutations</h2>
+          <p class="k-note">Mutate the 256 KB binary asset and watch fixed-size chunks cascade while FastCDC re-synchronizes.</p>
+          <div class="cas-btn-stack">
+            <button id="btn-insert-48" class="primary">Insert 48 Bytes Near Start</button>
+            <button id="btn-splice-128">Splice 128 Bytes Mid-File</button>
+            <button id="btn-edit-1">Edit 1 Byte (No Shift)</button>
+            <button id="btn-reset-buf">Reset Baseline Buffer</button>
+          </div>
+        </div>
+
+        <div class="k-panel">
+          <h2>Chunker Settings</h2>
+          <label class="k-field">
+            <span>Target Avg</span>
+            <select id="sel-avg-size">
+              <option value="8192">8 KB</option>
+              <option value="16384" selected>16 KB</option>
+              <option value="32768">32 KB</option>
+            </select>
+          </label>
+          <div id="fastcdc-kv"></div>
+        </div>
+
+        <div class="k-panel">
+          <h2>Hovered / Selected</h2>
+          <div id="fastcdc-hover-kv"></div>
+        </div>
+      </aside>
+
+      <main class="k-main pad">
+        <div class="cas-kpi-row">
+          <div class="cas-kpi coral">
+            <span class="kpi-label">Fixed-Size Reuse</span>
+            <span class="kpi-value" id="kpi-fixed-reuse">100.0%</span>
+            <span class="kpi-sub" id="kpi-fixed-sub">— chunks matched</span>
+          </div>
+          <div class="cas-kpi emerald">
+            <span class="kpi-label">FastCDC Reuse</span>
+            <span class="kpi-value" id="kpi-cdc-reuse">100.0%</span>
+            <span class="kpi-sub" id="kpi-cdc-sub">— chunks matched</span>
+          </div>
+          <div class="cas-kpi cyan">
+            <span class="kpi-label">BLAKE3 Throughput</span>
+            <span class="kpi-value" id="kpi-blake3-mbps">— MB/s</span>
+            <span class="kpi-sub" id="kpi-blake3-lanes">— SIMD lanes</span>
+          </div>
+          <div class="cas-kpi">
+            <span class="kpi-label">Delta Bytes Saved</span>
+            <span class="kpi-value" id="kpi-bytes-saved">0 KB</span>
+            <span class="kpi-sub" id="kpi-mutation-label">Baseline (0 edits)</span>
+          </div>
+        </div>
+
+        <div class="cas-stage-card">
+          <div class="cas-stage-bar">
+            <span class="cas-stage-title">Chunk Boundary &amp; Hash Reuse Ribbon — Click Any Block to Inspect</span>
+            <div class="k-legend">
+              <span><i style="background:#22c55e"></i>Reused Hash</span>
+              <span><i style="background:#f87171"></i>New / Invalidated</span>
+              <span><i style="background:#fbbf24"></i>Mutation Site</span>
+            </div>
+          </div>
+          <div class="cas-canvas-wrap cas-ribbon-wrap">
+            <canvas id="canvas-ribbon"></canvas>
+          </div>
+          <div class="cas-detail-strip" id="cdc-detail-strip">
+            <div class="cas-detail-card" id="cdc-card-selected">
+              <div class="cas-detail-head">
+                <span class="cas-detail-title" id="cdc-sel-title">Selected / Mutated Chunk</span>
+                <span class="cas-pill mod" id="cdc-sel-badge">BASELINE</span>
+              </div>
+              <div class="cas-detail-meta" id="cdc-sel-meta">—</div>
+              <div class="cas-detail-hash" id="cdc-sel-hash">—</div>
+            </div>
+            <div class="cas-detail-card emerald" id="cdc-card-resync">
+              <div class="cas-detail-head">
+                <span class="cas-detail-title" id="cdc-resync-title">First Re-Synchronized Identical Chunk</span>
+                <span class="cas-pill add" id="cdc-resync-badge">REUSED</span>
+              </div>
+              <div class="cas-detail-meta" id="cdc-resync-meta">—</div>
+              <div class="cas-detail-hash" id="cdc-resync-hash">—</div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- MODE 2: Merkle Time-Vault & GC Explorer -->
+    <section class="cas-pane" data-pane="vault" hidden>
+      <aside class="k-side">
+        <div class="k-panel">
+          <h2>Workspace Mutations</h2>
+          <div class="cas-btn-stack">
+            <button id="btn-mut-json">Tweak Material JSON</button>
+            <button id="btn-mut-splice">Splice 64B into palette.bin</button>
+            <button id="btn-mut-add-fx">Add / Update fx.bk</button>
+            <button id="btn-mut-del-bin" class="danger">Delete palette.bin</button>
+          </div>
+          <div class="k-row" style="margin-top:4px">
+            <button id="btn-commit-snap" class="primary k-grow">Commit Snapshot</button>
+          </div>
+        </div>
+
+        <div class="k-panel">
+          <h2>Pinned Snapshots</h2>
+          <div class="cas-list" id="vault-snap-list"></div>
+          <div class="k-row" style="margin-top:4px">
+            <button id="btn-run-gc" class="k-grow">Run Mark-and-Sweep GC</button>
+          </div>
+        </div>
+
+        <div class="k-panel">
+          <h2>Structural Diff</h2>
+          <div class="cas-diff-pickers">
+            <label class="cas-pick-field">
+              <span>From</span>
+              <select id="sel-diff-from"></select>
+            </label>
+            <label class="cas-pick-field">
+              <span>To</span>
+              <select id="sel-diff-to"></select>
+            </label>
+          </div>
+          <div class="cas-diff-box" id="vault-diff-box">Commit a second snapshot to diff.</div>
+        </div>
+      </aside>
+
+      <main class="k-main pad">
+        <div class="cas-kpi-row">
+          <div class="cas-kpi">
+            <span class="kpi-label">Logical Size</span>
+            <span class="kpi-value" id="kpi-vault-logical">0 KB</span>
+            <span class="kpi-sub" id="kpi-vault-snaps">0 snapshots</span>
+          </div>
+          <div class="cas-kpi emerald">
+            <span class="kpi-label">Unique CAS Size</span>
+            <span class="kpi-value" id="kpi-vault-physical">0 KB</span>
+            <span class="kpi-sub" id="kpi-vault-chunks">0 stored chunks</span>
+          </div>
+          <div class="cas-kpi cyan">
+            <span class="kpi-label">Dedup Ratio</span>
+            <span class="kpi-value" id="kpi-vault-dedup">1.00x</span>
+            <span class="kpi-sub" id="kpi-vault-saved">0% saved</span>
+          </div>
+          <div class="cas-kpi">
+            <span class="kpi-label">Last GC Reclaimed</span>
+            <span class="kpi-value" id="kpi-vault-gc">0 chunks</span>
+            <span class="kpi-sub" id="kpi-vault-gc-bytes">0 B freed</span>
+          </div>
+        </div>
+
+        <div class="cas-stage-card">
+          <div class="cas-stage-bar">
+            <span class="cas-stage-title">Merkle DAG Topology — Click Any Node to Inspect Digest &amp; Size</span>
+            <div class="k-legend">
+              <span><i style="background:#38bdf8"></i>Root / Dir</span>
+              <span><i style="background:#fbbf24"></i>File Manifest</span>
+              <span><i style="background:#22c55e"></i>Shared Chunk</span>
+              <span><i style="background:#f87171"></i>Orphan (GC-able)</span>
+            </div>
+          </div>
+          <div class="cas-canvas-wrap">
+            <canvas id="canvas-dag"></canvas>
+          </div>
+          <div class="cas-node-inspector" id="dag-node-inspector">
+            <span class="cas-pill info" id="dag-insp-kind">NODE</span>
+            <strong id="dag-insp-name">Click any Root, Directory, File, or Chunk node</strong>
+            <span class="cas-insp-size" id="dag-insp-size">—</span>
+            <span class="cas-insp-hash" id="dag-insp-hash">—</span>
+          </div>
+        </div>
+
+        <div class="cas-log-compact k-log" id="vault-log"></div>
+      </main>
+    </section>
+
+    <!-- MODE 3: Resumable BRCA Delta-Sync Simulator -->
+    <section class="cas-pane" data-pane="sync" hidden>
+      <aside class="k-side">
+        <div class="k-panel">
+          <h2>BRCA Sync Controls</h2>
+          <label class="k-field">
+            <span>Target Root</span>
+            <select id="sel-sync-root"></select>
+          </label>
+          <div class="cas-btn-stack" style="margin-top:4px">
+            <button id="btn-sync-drop" class="primary">Sync w/ Drop (maxFrames: 6)</button>
+            <button id="btn-sync-resume">Resume Delta Sync</button>
+            <button id="btn-sync-reset">Reset Replica Store B</button>
+          </div>
+        </div>
+
+        <div class="k-panel">
+          <h2>Last Transfer Telemetry</h2>
+          <div id="sync-kv"></div>
+        </div>
+
+        <div class="k-panel">
+          <h2>Protocol Proof</h2>
+          <p class="k-note">
+            BRCA exchanges manifest reachability first, then requests only chunks absent in Replica B.
+            Pre-drop chunks stay cached and are skipped on resume (0 redundant downloads).
+          </p>
+        </div>
+      </aside>
+
+      <main class="k-main pad">
+        <div class="cas-kpi-row">
+          <div class="cas-kpi cyan">
+            <span class="kpi-label">Replica Coverage</span>
+            <span class="kpi-value" id="kpi-sync-cov">0%</span>
+            <span class="kpi-sub" id="kpi-sync-have">0 / 0 objects</span>
+          </div>
+          <div class="cas-kpi">
+            <span class="kpi-label">Last Requested</span>
+            <span class="kpi-value" id="kpi-sync-req">0</span>
+            <span class="kpi-sub" id="kpi-sync-recv">0 received</span>
+          </div>
+          <div class="cas-kpi emerald">
+            <span class="kpi-label">Redundant Chunks</span>
+            <span class="kpi-value" id="kpi-sync-dup">0</span>
+            <span class="kpi-sub">Always 0 via BRCA</span>
+          </div>
+          <div class="cas-kpi">
+            <span class="kpi-label">Wire Bytes Sent</span>
+            <span class="kpi-value" id="kpi-sync-bytes">0 KB</span>
+            <span class="kpi-sub" id="kpi-sync-status">Idle</span>
+          </div>
+        </div>
+
+        <div class="cas-sync-split">
+          <div class="cas-store-pane">
+            <div class="cas-stage-bar">
+              <span class="cas-stage-title">Primary Store A</span>
+              <span class="k-badge ok" id="sync-a-count">0 objs</span>
+            </div>
+            <div class="cas-chunk-grid" id="sync-grid-a"></div>
+          </div>
+
+          <div class="cas-wire-col">
+            <div class="cas-wire-arrow" id="sync-wire-icon">→</div>
+            <span id="sync-wire-label">BRCA Wire</span>
+          </div>
+
+          <div class="cas-store-pane">
+            <div class="cas-stage-bar">
+              <span class="cas-stage-title">Replica Store B</span>
+              <span class="k-badge warn" id="sync-b-count">0 objs</span>
+            </div>
+            <div class="cas-sync-legend" id="sync-legend">
+              <span class="cas-leg-pill cached"><i></i>CACHED · SKIPPED ON RESUME</span>
+              <span class="cas-leg-pill resumed"><i></i>TRANSFERRED ON RESUME</span>
+              <span class="cas-leg-pill partial"><i></i>PRE-DROP</span>
+              <span class="cas-leg-pill missing"><i></i>MISSING</span>
+            </div>
+            <div class="cas-chunk-grid" id="sync-grid-b"></div>
+          </div>
+        </div>
+
+        <div class="cas-log-compact k-log" id="sync-log"></div>
+      </main>
+    </section>
+  </div>
+
+  <footer class="k-statusbar">
+    <span id="status">starting…</span>
+    <span class="k-stats" id="stats"></span>
+  </footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

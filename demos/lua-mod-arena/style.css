@@ -1,0 +1,189 @@
+/* Lua Mod Arena — layout & code-editor refinements over lib/kit/kit.css */
+
+:root {
+    --k-side-w: 486px;
+    --k-dim: #92a0b4;
+    --k-muted: #adb8c9;
+}
+
+.k-header {
+    padding: 10px var(--k-pad);
+    align-items: center;
+    gap: 10px;
+}
+
+.k-toolbar {
+    padding: 8px var(--k-pad);
+    gap: 8px;
+}
+
+.cartridge-group,
+.tier-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.cartridge-group > button,
+.tier-group > button {
+    padding: 5px 10px;
+    font-size: 11px;
+}
+
+.tier-group > button.active {
+    background: #1b3450;
+    border-color: var(--k-accent);
+    color: #e0f2fe;
+}
+
+.arena-side {
+    width: var(--k-side-w);
+    padding: 10px 12px;
+    gap: 8px;
+    overflow: hidden;
+}
+
+.telemetry-panel {
+    flex: none;
+}
+
+.bench-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 2px;
+}
+.bench-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+}
+.bench-row > .tier-name {
+    width: 64px;
+    color: var(--k-muted);
+    flex: none;
+}
+.bench-bar-wrap {
+    flex: 1;
+    height: 10px;
+    background: var(--k-input);
+    border: 1px solid var(--k-border);
+    border-radius: 4px;
+    overflow: hidden;
+}
+.bench-bar {
+    height: 100%;
+    background: var(--k-accent);
+    border-radius: 3px;
+}
+.bench-bar.auto {
+    background: #34d399;
+}
+.bench-bar.baseline {
+    background: #60a5fa;
+}
+.bench-bar.interp {
+    background: #fbbf24;
+}
+.bench-val {
+    width: 96px;
+    text-align: right;
+    color: var(--k-value);
+    white-space: nowrap;
+    flex: none;
+}
+
+.editor-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.editor-head > h2 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .6px;
+    text-transform: uppercase;
+    color: var(--k-dim);
+}
+
+.lua-error-banner {
+    flex: none;
+    background: #281217;
+    border: 1px solid #8a313e;
+    border-radius: 6px;
+    padding: 6px 8px;
+    color: #fda4af;
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 76px;
+    overflow-y: auto;
+}
+
+#arena {
+    cursor: crosshair;
+}
+
+.heap-watch {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    flex: none;
+    padding: 6px var(--k-pad);
+    background: #0d121b;
+    border-top: 1px solid var(--k-border);
+    font-size: 11px;
+    color: var(--k-muted);
+}
+.heap-watch-tag {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+    color: #34d399;
+    padding: 1px 6px;
+    border: 1px solid #235840;
+    border-radius: 4px;
+    background: #0e221a;
+}
+.heap-watch b {
+    color: var(--k-value);
+    font-weight: 600;
+}
+
+#lua-editor {
+    flex: 1;
+    min-height: 140px;
+    width: 100%;
+    resize: none;
+    line-height: 1.38;
+    font-size: 10.5px;
+    tab-size: 4;
+    white-space: pre;
+    overflow-x: auto;
+    overflow-y: auto;
+    background: #0a0e16;
+    color: #dbeafe;
+    border: 1px solid var(--k-border-hi);
+    padding: 8px 10px;
+}
+
+.editor-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
