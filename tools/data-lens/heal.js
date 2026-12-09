@@ -59,6 +59,36 @@ function mergeByField(list) {
     return out;
 }
 
+// What the view computes, in words: the title Data Lens would give it.
+export function honestTitle(spec) {
+    if (spec.view === 'table') return spec.group ? `${spec.agg === 'sum' ? 'total' : 'average'} per ${spec.group}` : 'rows';
+    if (spec.view === 'scatter') return `${spec.y} against ${spec.x}`;
+    const what = spec.agg === 'count' || !spec.y ? 'number of rows' : `${spec.agg === 'avg' ? 'average' : 'total'} ${spec.y}`;
+    return `${what} by ${spec.x}${spec.split ? `, one line per ${spec.split}` : ''}`;
+}
+
+// A title that claims a measure the view doesn't compute: a count drawn as a
+// sum, an average drawn as a total, or a field the view doesn't use at all.
+// Only the measure words are read; the rest of the title is the author's.
+function titleMismatch(spec, prof) {
+    const t = String(spec.title || '').toLowerCase();
+    if (!t || spec.view === 'table' || spec.view === 'scatter') return null;
+    const agg = spec.agg === 'count' || !spec.y ? 'count' : spec.agg;
+    const says = /\b(number of|how many|count of|counts?)\b/.test(t) ? 'count'
+        : /\b(average|avg|mean|typical)\b/.test(t) ? 'avg'
+        : /\b(total|sum of|combined)\b/.test(t) ? 'sum' : null;
+    const word = { count: 'a count of rows', avg: 'an average', sum: 'a total' };
+    if (says && says !== agg) return { says: word[says], is: `draws ${word[agg]}${agg !== 'count' ? ' of ' + spec.y : ''}`, honest: honestTitle(spec) };
+    const used = new Set([spec.x, spec.y, spec.split, ...(spec.where || []).map((c) => c.field)].filter(Boolean));
+    for (const f of prof.fields) {
+        if (used.has(f.name) || f.name.length < 4 || f.derivedFrom) continue;
+        const word = (s) => new RegExp(`(^|[^a-z0-9_])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_])`).test(t);
+        const name = f.name.toLowerCase();
+        if (word(name) || word(name.replace(/[_.]/g, ' '))) return { says: f.name, is: `doesn't use ${f.name}`, honest: honestTitle(spec) };
+    }
+    return null;
+}
+
 function faithfulFindings(m, data, spec) {
     const out = [];
     const add = (kind, severity, message, fix) => out.push({ kind, severity, check: 'faithful', message, fix });
@@ -75,6 +105,8 @@ function faithfulFindings(m, data, spec) {
         }).filter(Boolean);
         add('filter-empty', 'warning', `no rows match ${(spec.where || []).map((c) => `${c.field} ${c.op} ${JSON.stringify(c.value)}`).join(' and ')}; ${holds.join('; ')}`);
     }
+    const wrongTitle = titleMismatch(spec, data.prof);
+    if (wrongTitle) add('title-mismatch', 'error', `the title says ${wrongTitle.says}, but the view ${wrongTitle.is}`, { title: wrongTitle.honest });
     // Grouped into one row: the filter already fixes the field grouped by.
     if (m.groupedBy && m.rowsTotal === 1) {
         add('group-one-value', 'error', `grouping by ${m.groupedBy} gives one row: every matching row has the same ${m.groupedBy}. Group by another field, or show plain rows`, { group: '' });

@@ -187,6 +187,18 @@ test('a table grouped by day names the days with no rows; grouping to one row is
     L.sample('cities');
 });
 
+test('a title that claims what the view does not compute is a finding, and heals to what it does', () => {
+    L.set({ view: 'bar', x: 'country', y: 'population', agg: 'sum', title: 'Number of cities per country' });
+    check(kinds().includes('title-mismatch'), 'count claimed, sum drawn: ' + kinds().join(','));
+    L.set({ view: 'bar', x: 'region', y: 'population', agg: 'sum', title: 'Average growth_pct by region' });
+    check(kinds().includes('title-mismatch'), 'average claimed, and a field not drawn');
+    L.set({ view: 'bar', x: 'region', y: 'population', agg: 'sum', title: 'Total population by region: notable gaps' });
+    check(!kinds().includes('title-mismatch'), 'an honest title passes: ' + kinds().join(','));
+    L.set({ view: 'bar', x: 'country', y: 'population', agg: 'sum', title: 'Number of cities per country' });
+    L.heal();
+    eq(L.report().spec.title, 'total population by country', 'healed to what it draws');
+});
+
 test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {
     const rows = [];
     for (let i = 0; i < 12; i++) rows.push(JSON.stringify({ id: 'case-' + i, bro: { pass: i % 3 !== 0 }, chromium: { pass: i % 4 !== 0 }, kind: i % 2 ? 'pixel' : 'error' }));
