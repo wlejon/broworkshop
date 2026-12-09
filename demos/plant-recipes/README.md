@@ -10,9 +10,9 @@ Composes bromesh primitives in JS to build eleven archetypes:
 | **shrub**      | boxwood, lavender, hydrangea, holly, hibiscus |
 | **rosebush**   | tea, climbing, shrub, miniature, wild |
 | **flower**     | daisy, sunflower, tulip, lily, poppy, daffodil, cosmos |
-| **cactus**     | barrel, prickly-pear, saguaro, hedgehog |
+| **cactus**     | barrel, pricklyPear, saguaro, hedgehog |
 | **palm**       | coconut, date, fan |
-| **vine**       | ivy, grape, morning-glory, wisteria |
+| **vine**       | ivy, grape, morningGlory, wisteria |
 | **fern**       | sword, lady, ostrich, maidenhair |
 | **grassTuft**  | fescue, ryegrass, pampas, sedge |
 | **succulent**  | echeveria, agave, sedum, aloe |
@@ -55,7 +55,7 @@ recipes/
   lifecycle.js        STAGES, resolveStage, defineArchetype
   core.js             math, palette, morphological primitives
   species.js          species presets, applySpecies
-  tree.js ... vine.js one archetype each: stage builders + defineArchetype
+  cactus.js ... vine.js  one archetype each (grass.js exports grassTuft): stage builders + defineArchetype
   index.js            ARCHETYPES and the public names
 tests/test_lifecycle.js
 ```
@@ -76,7 +76,7 @@ composition.
 ## Validation
 
 ```
-scripts/validate.sh demos/plant-recipes
+bash scripts/validate.sh demos/plant-recipes
 ```
 
 Builds every archetype × species × stage combination (non-empty, under 1.5M

@@ -13,6 +13,7 @@ server plus a thin rendering client over `bro.net`.
 | `game.js`   | client  | arcade-shell plugin: connect, lobby flow, aim, shell animation     |
 | `draw.js`   | client  | canvas rendering (sky, terrain, tanks, shell, blast, dust)        |
 | `ui.js`     | client  | lobby roster, HUD player list, toast                              |
+| `main.js`   | client  | `boot(game)` entry point (`index.html`, `theme.css`, `bro.json`)  |
 
 Shared plumbing comes from `/lib`: the arcade shell (screens, input, audio,
 save), `lib/netroom.js` (hello/welcome handshake, JSON framing, host and

@@ -820,7 +820,7 @@ Headless runs drive the view through `globalThis.creatureLab`
 
 ## Tests
 
-`scripts/validate.sh tools/creature-lab` runs the smoke test and eight tests:
+`bash scripts/validate.sh tools/creature-lab` runs the smoke test and eight tests:
 
 - `tests/test_parts.js`, the skin and the parts seen:
   - a tube of skin about an arm is the arm's own; weighted to the trunk it
@@ -852,7 +852,7 @@ Headless runs drive the view through `globalThis.creatureLab`
   - reruns are bit-identical
   - GPU and CPU ground heights agree
 - `tests/test_sheets.js`:
-  - every sheet kind renders and has ink
+  - every `sheets` kind (`KINDS`: turnaround, trajectory, range, charts, film, kinematics, spacing) renders and has ink
   - a sheet rendered twice is the same bytes
   - `ab --diff` writes its files
   - the time from a fresh load to sheets stays within seconds

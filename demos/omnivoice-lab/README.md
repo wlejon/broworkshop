@@ -116,8 +116,10 @@ approximate on those takes (the audio card says so).
 ## Files
 
 ```
+index.html, style.css, bro.json  page markup, styles, and manifest
 app.js            wire the DOM up, load the model
 lib/state.js      shared state + constants (and the module map)
+lib/helpers.js    DOM, path, PCM downmix, and localStorage helpers
 lib/model.js      model-dir resolution, the GPU gate, the async load
 lib/voice.js      prompt bank, clip -> prompt, Whisper, instruct pickers, languages
 lib/text.js       text box, tag chips, tokenizer preview, sentence rows

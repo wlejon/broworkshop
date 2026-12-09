@@ -30,7 +30,7 @@ arcade kernel  (loop, view, input, audio, save)
 | `scores.js` | `recordScore` per-mode leaderboards (optional `compare`, e.g. fastest time) + `createScoreTabs` High Scores screen; `statsBlock(rows)` padded "Label   value" text, `newBest(run)` the `  ·  NEW BEST` tag |
 | `options.js` | `createOptions`: Settings rows that cycle on Enter (`sfxVolume()`, `toggle()`) |
 | `timers.js` | `createTimers`: `after` / `every` on the game clock (step with `dt`), so delays freeze on pause and replay exactly in tests. Use instead of `setTimeout` for anything in a run; `formatClock(ms, countdown)` → `m:ss` (a countdown rounds up) |
-| `netplay.js` | `connectForm`: the Name / Server title-screen form for networked games, remembered between runs, with an error line (crater, fps) |
+| `netplay.js` | `connectForm`: the Name / Server title-screen form for networked games, remembered between runs, with an error line (crater, fps); `createRollbackNetplay` + `createRollbackSession` for deterministic rollback lockstep |
 | `hooks.js` | `exposeHooks(id, shell, extra)`: `window.__<id>` with `shell`, `api`, `screen`, `run`, `save` + your extras, for `tests/test_main.js` |
 | `draw.js` | small canvas helpers: `roundRect` path, `mixColor` hex blend |
 | `arcade.css` | shared chrome; theme via CSS variables |
@@ -42,7 +42,7 @@ arcade kernel  (loop, view, input, audio, save)
 3. Write the rules in `rules.js`, the drawing in `render.js`, and wire them in
    `game.js` (see *Game layout* below).
 4. Edit `theme.css` and HTML copy.
-5. Launch with `bro games/mygame`; test with `scripts/validate.sh games/mygame`.
+5. Launch with `bro games/mygame`; test with `bash scripts/validate.sh games/mygame`.
 
 ```js
 // main.js
@@ -100,12 +100,13 @@ export const game = {
   clearColor: "#0a0a0c",  // optional canvas clear
   actions: [],            // optional extra input actions
   defaults: {},           // optional save defaults (merged with highScore: 0)
+  hudScreens: [],         // optional extra screen names that keep #hud visible
 
   // optional, once after the title is up: pointer listeners, saved settings,
   // async loads (may switchTo a loading screen and back)
   init(api) {},
 
-  create(api) { return { score: 0 }; },
+  create(api) { return { score: 0, play: api.play, highScore: api.highScore }; },
   // api: { audio, save, input, view, play, highScore, switchTo, getScreen, getRun }
 
   update(run, dt, input) {
@@ -170,7 +171,7 @@ coordinates) · `render.js` · a thin `game.js` that wires `createEffects`,
 |---------------|--------|
 | `play` / `restart` | new run → playing |
 | `resume` | back to playing |
-| `howto` | how-to |
+| `howto` / `howtoplay` | how-to |
 | `back` / `title` | title menu |
 | `quit` | exit app |
 | *(other)* | `game.onMenuAction` |
@@ -250,6 +251,9 @@ Do not call `getContext("scene")` or touch the DOM from `sim.js`.
   --arcade-menu-selected: rgba(123, 216, 143, 0.18);
 }
 ```
+
+Additional `:root` tokens: `--arcade-hud-bg`, `--arcade-font`,
+`--arcade-title-size`, and `--arcade-hud-radius`.
 
 ## Games on this foundation
 

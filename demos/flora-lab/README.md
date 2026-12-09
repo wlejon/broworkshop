@@ -274,6 +274,7 @@ canopy.js             canopyNode, hideBeyond: the forest past the
                       impostors as one textured layer
 sheet.js              runSheet: each species' size, a still from eye height,
                       and its GPU ms over the bare frame at given distances
+tests/test_main.js    headless test driving Grow, Specimen, and Forest modes
 ```
 
 A headless script runs the sheet:

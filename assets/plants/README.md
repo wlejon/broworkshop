@@ -23,9 +23,9 @@ Credit is appreciated but not required. We credit ambientCG here.
 The texture files are `.gitignored` (they're large) — fetch them with:
 
 ```sh
-./download.sh            # 1K PNG, ~90 MB total (default)
-RES=2K ./download.sh     # crisper
-RES=4K ./download.sh     # hero shots
+bash ./download.sh            # 1K PNG, ~90 MB total (default)
+RES=2K bash ./download.sh     # crisper
+RES=4K bash ./download.sh     # hero shots (8K also supported)
 ```
 
 ## Layout
@@ -40,8 +40,8 @@ assets/plants/
 ```
 
 Each asset folder holds the ambientCG PBR set:
-`*_Color.png`, `*_Opacity.png` (leaf sets), `*_Normal(GL).png`,
-`*_Roughness.png`, `*_AmbientOcclusion.png`, `*_Displacement.png`.
+`*_Color.png`, `*_Opacity.png` (leaf sets), `*_NormalGL.png`, `*_NormalDX.png`,
+`*_Roughness.png`, `*_AmbientOcclusion.png` (bark/grass sets), `*_Displacement.png`.
 
 ## Notes for use
 

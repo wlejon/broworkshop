@@ -26,6 +26,7 @@ This app is its batch front end and the reference its records pin.
 | `RECORDS.md` | every field of the batch output |
 | `tests/test_process.js` | the batch processor without models on synthetic JPEGs with fake EXIF times: records, keys, incremental skip, changes, pairs, corrupt files, bursts, keepers, output-dir refusal |
 | `tests/test_process_ml.js` | the batch processor with OWLv2 + BioCLIP on synthetic frames (tagged `ml`) |
+| `tests/test_ui.js` | the app's empty card, model-menu availability gating, and toolbar state |
 | `tests/synth.js` | synthetic textures and JPEGs with an EXIF capture time, for the tests |
 
 The models themselves are tested in bro: `tests/vision/test_vision_wildlife.js`

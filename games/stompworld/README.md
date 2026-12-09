@@ -16,6 +16,9 @@ in workers, **AI Demo** plays the trained policy.
 | `sim.js` | Headless, snapshot-able env for the AI (6 movement actions, auto-fire) |
 | `render.js` | Drawing shared by play, training replay and demo |
 | `level.js` | Stage 1 layout + entity spawns |
+| `tilemap.js` | Fixed-size tile grid, AABB queries, and pixel-level destructible terrain |
+| `platformer.js` | AABB body, tile/bitmask collision, and jump-feel helpers (coyote time, jump buffer) |
+| `camera2d.js` | 2D follow camera with deadzone and level-bounds clamping |
 | `art.js` | Code-drawn pixel art (ASCII recipes stamped into canvases) |
 | `ai/obs.js` | Observation vector (`bro.ai.game.grid` obs window) |
 | `ai/policy.js` | The policy/value net, checkpoint paths |
@@ -42,8 +45,8 @@ time costs one (and restarts the clock).
 
 ## Training
 
-- **Train AI**: a trainer worker plus five MCTS workers at different
-  search depths. The trainer resumes from `ckpt/best.bin`, or else
+- **Train AI**: a trainer worker plus five MCTS workers across varied
+  search iteration and rollout depths. The trainer resumes from `ckpt/best.bin`, or else
   behaviour-clones `ai/heuristic.js` and pretrains. The screen replays the
   best recent trajectory with the others as ghosts. **F** fast replay,
   **C** clear the shared failure tape, **Esc** then Title Menu stops it.
@@ -58,7 +61,7 @@ bro-headless games/stompworld games/stompworld/ai/inspect.js   # from the browor
 
 ## Tests
 
-`scripts/validate.sh games/stompworld` runs:
+`bash scripts/validate.sh games/stompworld` runs:
 
 - `tests/test_play.js`: menus, running and both jump keys, beam fire (keyboard
   and mouse-aimed), stomps, pause, pit / clock deaths, game over, the flag.
@@ -69,5 +72,5 @@ bro-headless games/stompworld games/stompworld/ai/inspect.js   # from the browor
   end to end (workers, trajectories, replay, F, stop), using a scratch
   checkpoint folder under `tests/out/` rather than `ckpt/`.
 
-`window.__SW` exposes `mode`, `world` (play state), `train` / `demo`
+`window.__SW` exposes `mode`, `nextMode`, `world` (play state), `train` / `demo`
 counters and `setCheckpointDir(dir)` for tests.

@@ -16,12 +16,12 @@ Ported examples: `demos/stt-lab` and `demos/lm-playground` (ML labs),
 Widgets take "a selector or an element already in the page" (resolved with
 `$`, which throws on a miss) and return a small handle; none owns layout.
 
-**Core** (re-exported by `index.js`, except `gauges.js`, `evidence.js`, `worker-rpc.js` and `test.js`)
+**Core** (`index.js` re-exports `app`, `dom`, `ui`, `params`, `prefs`, `weights`, and `look`; import `gauges`, `evidence`, `worker-rpc`, `test`, `motion`, `motion-sheet`, `rollback`, and `sway` directly)
 
 | File | What |
 |------|------|
 | `kit.css` | design tokens, base controls, layout + component classes (CSS reference below) |
-| `index.js` | one import line for app, dom, ui, params, prefs, weights |
+| `index.js` | one import line for app, dom, ui, params, prefs, weights, look |
 | `app.js` | `boot()`: menu bar (`../system-menu.js`), status line, error display |
 | `dom.js` | `$` (selector or element), `$$`, `h` element builder, `ids`, `clear`, `trackDrag(onMove, onUp)`; formatters `fmtBytes`, `fmtMs`, `fmtClock` (m:ss.s), `clock` (hh:mm:ss) |
 | `ui.js` | status line, progress, log, stats, `readout` rows, fps, toggle, segmented, tabs, frame loop, `fixedStep(h)` accumulator, `foldPanels()` |
@@ -46,8 +46,8 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `math3d.js` | quaternion / vector helpers: `q`, `v3`, `QI` ({x,y,z,w} objects), `quatFromEuler`, `quatMul`, `quatYTo` ([x,y,z,w] arrays, for nodes and `bro.dynamics`), `toArr` |
 | `viewport3d.js` | `sceneViewport`: `bro.scene` canvas + orbit camera + standard mouse controls, `ray(px, py)` / `toScreen(world)`; `orbitControls`, `orbitRotation`, `screenRay`, `worldToScreen`, `localPoint`; re-exports `Camera` |
 | `flycam.js` | free-fly camera (WASD / Space / C / Shift, drag- or pointer-lock look, optional roll, ground clearance) for terrain-scale scenes |
-| `sky.js` | HDRI sky (`skyEnvironment`), sun direction + sliders (`sunControls`), a time-of-day rig (`daylight`) |
-| `dynamics3d.js` | a `bro.dynamics` world in a scene: body + mesh pairs, `applyMoved`, `structureView`, `rod`, `pickRay` / `raycast` |
+| `sky.js` | HDRI sky (`skyEnvironment`; fetch HDRIs via `hdri/download.sh`), sun direction + sliders (`sunControls`), a time-of-day rig (`daylight`) |
+| `dynamics3d.js` | a `bro.dynamics` world in a scene: body + mesh pairs, `applyMoved`, `structureView`, `rod`, `pickRay` / `raycast` / `raycastLatest`, `createStepPacer` |
 | `skeletal.js` | clip authoring for skinned meshes: bone frames, keyframe compile, bone overlay |
 | `humanoid.js` | a humanoid clip library (idle/walk/run/crouch/...) + the autoRig bone map |
 | `nav3d.js` | `bro.ai.game` navmesh labs: slab/ramp levels, walkable overlays, route ribbons, markers, capsule agents, waypoint walking, link beads, surface picking |
@@ -270,7 +270,8 @@ demos/plant-recipes and demos/flora-lab.
   (`demos/wrecking-lab`).
 - `pickRay(vp, lx, ly)` (a sceneViewport + canvas-local pixel, e.g. from
   `localPoint`) → `{ origin, dir }`; `raycast(world, ray, maxDist, mask)` →
-  the nearest hit plus the ray.
+  the nearest hit plus the ray; `raycastLatest(world, ray, maxDist, mask)`
+  reads the published snapshot without blocking while `stepAsync` is in flight.
 - `createStepPacer(world, { budgetMs = 2 })` → `{ frame(), ready(), stepMs }`:
   for steps run on the world's thread (`World.stepAsync`), `ready()` before
   beginning one is true when the last is done or waiting for it fits the
@@ -426,7 +427,7 @@ Test scripts are ES modules compiled in-process by bro-headless, so they
 `/app` as module roots for the driver script too, and shares the page's
 module instances, the `<script type="module" src>` entry included: importing
 `/app/main.js` binds the running app, it does not boot a second one). Top-level `await` works. Put them in `<app>/tests/test_*.js`;
-`scripts/validate.sh <app>` runs them with CWD = repo root.
+`bash scripts/validate.sh <app>` runs them with CWD = repo root.
 
 ```js
 import { check, eq, near, throws, test, done, frames, pumpUntil, waitFor,

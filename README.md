@@ -21,9 +21,9 @@ With a sibling `bro` checkout built beside this repo (`../bro`, built per bro's 
 ## Validating
 
 ```bash
-scripts/validate.sh                  # boot-smoke every app + run tests (no ML)
-scripts/validate.sh --ml demos/stt-lab
-scripts/validate.sh --help
+bash scripts/validate.sh                  # boot-smoke every app + run tests (no ML)
+bash scripts/validate.sh --ml demos/stt-lab
+bash scripts/validate.sh --help
 ```
 
 Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regressions stand out from pre-existing failures. See [AGENTS.md](AGENTS.md) for runner flags, app tags, and platform baselines.
@@ -41,7 +41,7 @@ Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regre
 ## Adding an App
 
 1. Copy a starter template from `templates/` or `games/arcade-template/`.
-2. Configure `bro.json` with `{ "title", "width", "height", "lib": "../../lib", "permissions": [] }`.
+2. Configure `bro.json` with `{ "title", "width", "height", "permissions": [] }` (root `bro.json` mounts `/lib` automatically for apps inside this repo; standalone apps outside a project root add `"lib": "../../lib"`).
 3. Declare only needed capabilities (`files`, `net`, `spawn`, `mic`, etc.; see [bro permissions](https://github.com/wlejon/bro/blob/main/docs/apps.md#permissions)). Without `files`, writes are limited to `bro.app.dataDir`, `cacheDir`, `configDir`, temp, and user-picked paths.
 4. Implement `index.html` and modules; add headless tests in `tests/test_*.js`.
 5. Register the app in `launcher/apps.json`, and tag it `ml` in `tests/app-tags.txt` if it requires model weights.
@@ -56,6 +56,7 @@ Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regre
 | `demos/` | Engine, ML, and graphics demos |
 | `tools/` | Editors and utilities |
 | `ai/` | Agent and pipeline experiments |
+| `assets/` | Shared CC0 reference textures and asset fetchers ([`assets/plants/`](assets/plants/README.md)) |
 | `templates/` | App skeletons (`kit-app/`, `worker-sim/`) |
 | `launcher/` | App grid (`apps.json` lists every app) |
 | `scripts/` | Validation runner (`validate.sh`) |
