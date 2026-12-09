@@ -410,6 +410,11 @@ test('an answer\'s arithmetic is checked against the numbers it starts from', ()
     eq(groundAnswer(dotted, [libs], drawnText).map((s) => s.text).join(''), dotted, 'nor do the sentences shown');
     // howlerjs had 10 in the question before; alpinejs has 10 in this one.
     const fails = { manifest: { view: 'table', rowsShown: 94, rowsTotal: 94, fieldsShown: ['lib'], series: [['alpinejs']], tallies: [{ field: 'lib', values: 2, counts: [['swiper', 12], ['alpinejs', 10]] }] } };
+    // Said by a note of its own name, though a view drew the number for another.
+    const rowsPer = { manifest: { view: 'bar', series: [['Harbour', 5], ['Market', 14]] } };
+    const noted = (t) => groundAnswer(t, [rowsPer], drawnText, [{ text: '- store Harbour has no rows on the 14 days 2025-09-08 to 2025-09-21\n- something else' }]).flatMap((s) => s.mispaired.map((w) => w.drawnFor)).join();
+    eq(noted('Harbour has no rows on 14 days.'), '', 'the note says so of Harbour');
+    eq(groundAnswer('Harbour has 14 rows.', [rowsPer], drawnText)[0].mispaired.length, 1, 'without the note it is Market\'s');
     const prior = { manifest: { view: 'bar', series: [['alpinejs', 12], ['howlerjs', 10]] } };
     const joined = (t) => groundAnswer(t, [fails], drawnText, [prior]).flatMap((s) => s.missing.concat(s.mispaired.map((w) => w.drawnFor))).join();
     eq(joined('alpinejs alone has 10 of them.'), '', 'its own count, whatever another question drew');
@@ -478,6 +483,31 @@ test('a comparison must go the way its numbers do', () => {
     const ties = [{ manifest: { view: 'bar', series: Array.from({ length: 14 }, (_, i) => ['lib' + String.fromCharCode(97 + i), 12]).concat([['chartjs', 16]]) } }];
     eq(groundAnswer('chartjs has 16 while 14 libraries tie at 12.', ties, drawnText)[0].missing.join(), '', '14 names were drawn at 12');
     eq(groundAnswer('chartjs has 16 while 13 libraries tie at 12.', ties, drawnText)[0].missing.join(), '13', 'not 13');
+});
+
+test('a difference is not a side, and a percent is not a ratio', () => {
+    const cities = [{ manifest: { view: 'bar', measure: 'population', series: [['East Asia', 114519068], ['South Asia', 98153000], ['Dhaka', 19578000], ['Osaka', 19281000]] } }];
+    const back = (t) => groundAnswer(t, cities, drawnText).flatMap((s) => s.backwards.map((w) => w.text)).join();
+    eq(back('East Asia leads, with about 114.5 million people, roughly 16 million more than second-place South Asia (98.2 million).'), '', '16 million is the difference');
+    eq(back('Osaka, with 19 million, sits barely above Dhaka\'s 20 million.'), 'above', '19 is below 20');
+    eq(back('That is 3.9x the typical 480, and well above the usual 672.'), '', 'another clause, another subject');
+    const growth = (measure) => [{ manifest: { view: 'bar', measure, series: [['Osaka', -0.091]] } }];
+    eq(groundAnswer('Osaka shrinks 9.1%.', growth('growth_pct'), drawnText)[0].missing.join(), '9.1%', 'already in percent');
+    eq(groundAnswer('Osaka shrinks 0.09%.', growth('growth_pct'), drawnText)[0].missing.join(), '', 'as drawn');
+    eq(groundAnswer('Osaka is at 9.1%.', growth('mismatchRatio'), drawnText)[0].missing.join(), '', 'a ratio may be said in percent');
+});
+
+test('the most and the least are the ones drawn so', () => {
+    const libs = { view: 'bar', series: [['swiper', 12], ['videojs', 4], ['fabricjs', 3], ['d3', 1], ['other (7)', 0.5]] };
+    const wrong = (t, m) => groundAnswer(t, [{ manifest: m || libs }], drawnText).flatMap((s) => s.notExtreme.map((w) => w.is)).join();
+    eq(wrong('videojs (4) and fabricjs (3) diverge least of the big ones.'), 'd3 at 1', 'd3 is lower');
+    eq(wrong('d3 has the fewest, while swiper has the most.'), '', 'right');
+    eq(wrong('videojs has the most.'), 'swiper at 12', 'not the most');
+    eq(wrong('fabricjs has at least 3.'), '', 'at least is no claim of it');
+    eq(wrong('videojs is the second highest.'), '', 'nor is second');
+    eq(wrong('videojs is the largest in Africa.'), '', 'nor of a part');
+    eq(wrong('d3 is the lowest.', Object.assign({ categoriesShown: 4, categoriesTotal: 11 }, libs)), 'one the view does not name', 'the rest are no higher');
+    eq(wrong('videojs is the lowest.', { view: 'table', fieldsShown: ['lib', 'n'], series: [['videojs', 4], ['d3', 1]] }), '', 'a table is left alone');
 });
 
 test('an empty answer, or a wrong one on the last view, is asked for in words', () => {

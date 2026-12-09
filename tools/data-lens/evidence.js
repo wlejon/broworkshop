@@ -16,7 +16,8 @@
 //     [{ text, round: index | null, found: [token], worked: [token],
 //        missing: [token], mispaired: [{ text, said, drawnFor }],
 //        overclaimed: [{ text, kept, all }],   names said to be "all" that aren't
-//        backwards: [{ text, a, b }] }]        "faster than" the wrong way round
+//        backwards: [{ text, a, b }],          "faster than" the wrong way round
+//        notExtreme: [{ text, said, is }] }]   "the lowest" said of a name that isn't
 
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
 
@@ -120,7 +121,11 @@ function drawnOf(text) {
     while ((m = re.exec(noDates))) nums.push(parseFloat(m[0]));
     const grouped = /\d{1,3}(?:,\d{3})+(?:\.\d+)?/g;
     while ((m = grouped.exec(noDates))) nums.push(parseFloat(m[0].replace(/,/g, '')));
-    return { text, nums };
+    // Numbers that may be said as a percentage, 0.2323 as 23.2%: not those on
+    // a line about a field already in percent, where -0.091 is 0.09%, not 9.1%.
+    const ratios = noDates.split('\n').filter((l) => !/pct|percent/i.test(l) || /ratio|share|fraction/i.test(l))
+        .flatMap((l) => (l.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || []).map((x) => Math.abs(parseFloat(x)))).filter((v) => v > 0 && v <= 1);
+    return { text, nums, ratios };
 }
 
 function holds(drawn, c) {
@@ -129,10 +134,9 @@ function holds(drawn, c) {
     // A multiple the view states itself ("the highest is 3.9x the typical").
     if (c.kind === 'times') return !c.inWords && (drawn.text.match(/\d+(?:\.\d+)?(?=x\b)/g) || []).some((t) => Math.abs(parseFloat(t) - c.value) <= c.step / 2 + 1e-9);
     const want = c.value;
+    if (c.kind === 'pct' && drawn.ratios.some((v) => Math.abs(v * 100 - want) <= c.step / 2 + 1e-9)) return true;
     return drawn.nums.some((d) => {
         const v = Math.abs(d);
-        // A drawn ratio said as a percentage: 0.2323 is 23.2%.
-        if (c.kind === 'pct' && v > 0 && v <= 1 && Math.abs(v * 100 - want) <= c.step / 2 + 1e-9) return true;
         // Written to a precision: the drawn value rounds to it, or is within
         // half a percent (an answer may round 667.9 to "about 668").
         return Math.abs(v - Math.abs(want)) <= c.step / 2 + 1e-9 || (v && Math.abs(v - Math.abs(want)) / v <= 0.005);
@@ -214,8 +218,11 @@ export function pairsOf(m) {
 // claims a view drew for another name instead. A small number must be another
 // name's in this answer's own views (`ownPairs`): an earlier question's count
 // of 10 is easily equal and of something else.
-function mispaired(text, claims, allPairs, ownPairs) {
+// `lines` are those of the text it was given (the notes, the field list): one
+// that has both the name and the number says it of that name.
+function mispaired(text, claims, allPairs, ownPairs, lines) {
     const lower = text.toLowerCase();
+    const stated = (n, c) => lines.some((l) => l.text.toLowerCase().includes(n) && holds(l, c));
     const names = namesIn(text, allPairs);
     const bad = [];
     for (const c of claims) {
@@ -237,7 +244,7 @@ function mispaired(text, claims, allPairs, ownPairs) {
         // "82 console errors, 38 JS-behavior and 16 pixel-diff": the name
         // comes after its number, so either neighbour may be the one.
         const next = names.find((x) => x.at === end + 1);
-        if (has(owner.n) || (next && has(next.n))) continue;
+        if (has(owner.n) || (next && has(next.n)) || stated(owner.n, c)) continue;
         // Only a mispairing when some other name was drawn with that value.
         const other = Array.from((Math.abs(c.value) < 1000 ? ownPairs : allPairs).entries()).find(([n, vs]) => n !== owner.n && vs.some((d) => d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
         if (other) bad.push({ text: c.text, said: owner.n, drawnFor: other[0] });
@@ -267,17 +274,65 @@ function overclaimed(text, names, rounds) {
 // "The slowest run, 5255 ms, still finished faster than Chromium's 723 ms": a
 // comparison whose own two numbers say the opposite. Faster and slower are
 // read only of times, where the smaller number is the faster.
-const COMPARES = /\b(?<!\bno |\bnot )(faster|quicker|slower|higher|larger|bigger|greater|more|longer|lower|smaller|less|fewer|shorter)\b[^.;,\d]{0,20}?\bthan\b(?!\s+(?:double|twice|triple|half|\d))|\b(beats?)\b/gi;
-const UP = /^(higher|larger|bigger|greater|more|longer)$/, DOWN = /^(lower|smaller|less|fewer|shorter)$/;
+const COMPARES = /\b(?<!\bno |\bnot )(faster|quicker|slower|higher|larger|bigger|greater|more|longer|lower|smaller|less|fewer|shorter)\b[^.;,\d]{0,20}?\bthan\b(?!\s+(?:double|twice|triple|half|\d))|\b(beats?|above|below)\b/gi;
+const UP = /^(higher|larger|bigger|greater|more|longer|above)$/, DOWN = /^(lower|smaller|less|fewer|shorter|below)$/;
 function backwards(text, nums) {
     const times = /\d\s*(?:ms|s|sec|seconds?|minutes?|hours?)\b|\b(?:time|duration|latency)/i.test(text);
     const bad = [];
     for (const m of text.matchAll(COMPARES)) {
         const word = (m[1] || m[2]).toLowerCase(), end = m.index + m[0].length;
-        const a = nums.filter((x) => x.at < m.index && m.index - x.at <= 90).pop(), b = nums.find((x) => x.at >= end && x.at - end <= 60);
+        // "16 million more than South Asia's 98": the 16 is the difference, not
+        // a side. What is compared stands before it.
+        const isGap = (x) => /^\s*(?:(?!is\b|was\b|are\b|were\b|ran\b)[\p{L}²%]+\s+)?$/u.test(text.slice(x.at + x.text.length, m.index));
+        const before = nums.filter((x) => x.at < m.index && m.index - x.at <= 90 && !isGap(x));
+        const a = before.pop(), b = nums.find((x) => x.at >= end && x.at - end <= 60);
         if (!a || !b || a.value === b.value || /;/.test(text.slice(a.at, b.at))) continue;
+        // "3.9x the typical 480, and well above the usual 336": a new clause,
+        // whose subject is not the number before it.
+        if (/^(above|below)$/.test(word) && /\b(and|but|which|while)\b/i.test(text.slice(a.at, m.index))) continue;
         const up = UP.test(word) ? true : DOWN.test(word) ? false : times ? word === 'slower' : null;
         if (up !== null && (a.value > b.value) !== up) bad.push({ text: m[0], a: a.text, b: b.text });
+    }
+    return bad;
+}
+
+// "videojs and fabricjs diverge least" with d3 drawn lower: a name said to be
+// the most or the least that no view drew so. Only of names drawn as bars:
+// a line or a table has many values to be the most in. A part that says it is
+// of some ("second", "among", "in Africa") is left alone.
+const MOST = /\b(?:the most(?! recent)|highest|largest|biggest|greatest)\b/i, LEAST = /(?<!\bat )\bleast\b|\b(?:fewest|lowest|smallest)\b/i;
+const OF_SOME = /\b(second|third|fourth|next|after|among|others?|rest|except|besides|one of|shown|drawn|named|top)\b/i;
+function notExtreme(text, names, rounds) {
+    const views = rounds.map((r) => r.manifest).filter(Boolean);
+    const bars = views.filter((m) => Array.isArray(m.series) && m.view === 'bar');
+    const elsewhere = new Set(views.filter((m) => !bars.includes(m)).flatMap((m) => Array.from(pairsOf(m).keys())));
+    // Each thing the bars show of a name, as lists of [name, value].
+    const lists = bars.flatMap((m) => {
+        const v = (m.versus && m.versus.rows) || [], o = m.outOf || [];
+        return [{ rows: m.series, cut: m.categoriesShown < m.categoriesTotal }, { rows: v.map((r) => [r[0], r[2]]) }, { rows: v.map((r) => [r[0], r[3]]) },
+            { rows: o.map(([n, , all]) => [n, all]) }, { rows: o.map(([n, kept, all]) => [n, kept / all]) }];
+    }).map((l) => ({ cut: l.cut, rows: l.rows.filter(([n, x]) => typeof x === 'number' && isFinite(x) && !/^other \(\d+\)$/i.test(n)).map(([n, x]) => [String(n).toLowerCase(), x]) }))
+        .filter((l) => l.rows.length >= 2);   // one bar alone is neither
+    const bad = [];
+    let from = 0;
+    for (const part of text.split(/(;|\b(?:then|while|whereas|but|followed by)\b)/i)) {
+        const start = from;
+        from += part.length;
+        const most = MOST.exec(part), least = LEAST.exec(part), word = most || least;
+        if (!word || (most && least) || OF_SOME.test(part) || /^[^.;,]*?\b(?:in|of|for|on) (?:the )?\p{Lu}/u.test(part.slice(word.index + word[0].length))) continue;
+        const said = [...new Set(names.filter((x) => x.at >= start && x.at < from).map((x) => x.n))];
+        if (!said.length || said.some((n) => elsewhere.has(n) || !lists.some((l) => l.rows.some((r) => r[0] === n)))) continue;
+        const isSo = (n) => lists.some((l) => {
+            const mine = l.rows.filter((r) => r[0] === n).map((r) => r[1]);
+            if (!mine.length || (least && l.cut)) return false;
+            const all = l.rows.map((r) => r[1]);
+            return most ? Math.max(...mine) >= Math.max(...all) : Math.min(...mine) <= Math.min(...all);
+        });
+        if (said.some(isSo)) continue;
+        // Who is, in a view that drew the name.
+        const l = lists.find((x) => x.rows.some((r) => r[0] === said[0]));
+        const top = l.cut && least ? null : l.rows.reduce((a, b) => ((most ? b[1] > a[1] : b[1] < a[1]) ? b : a));
+        bad.push({ text: word[0], said: said.join(' and '), is: top ? `${top[0]} at ${top[1]}` : 'one the view does not name' });
     }
     return bad;
 }
@@ -291,7 +346,8 @@ export function faultsOf(evidence) {
         s.missing.map((t) => ({ text: t, kind: 'answer-unread', why: `${t} is not among the numbers shown` }))
             .concat(s.mispaired.map((w) => ({ text: w.text, kind: 'answer-mispaired', why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` })))
             .concat(s.overclaimed.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `${w.text} is ${w.kept} of ${w.all}, so not all or every: say that of the others only, and count them again` })))
-            .concat(s.backwards.map((w) => ({ text: w.text, kind: 'answer-backwards', why: `"${w.text}" is the wrong way round for ${w.a} and ${w.b}` }))));
+            .concat(s.backwards.map((w) => ({ text: w.text, kind: 'answer-backwards', why: `"${w.text}" is the wrong way round for ${w.a} and ${w.b}` })))
+            .concat(s.notExtreme.map((w) => ({ text: w.text, kind: 'answer-not-extreme', why: `"${w.text}" is said of ${w.said}, but is ${w.is}` }))));
 }
 
 // Long enough not to be found inside ordinary words: three letters, or two
@@ -347,6 +403,7 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         return all;
     };
     const allPairs = pairsIn(earlier.concat(rounds)), ownPairs = pairsIn(rounds);
+    const lines = earlier.concat(rounds).flatMap((r) => (r.text ? r.text.split('\n').map(drawnOf) : []));
     const read = (c) => drawn.concat(before).some((d) => d && holds(d, c));
     // What its arithmetic may start from: the numbers the answer cites, and
     // those drawn for the names in the same sentence.
@@ -390,6 +447,6 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const worked = unread.filter((c) => isTotal(c) || isTally(c) ||(c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
         const missing = unread.map((c) => c.text).filter((t) => !worked.includes(t));
         const seen = claims.filter((c) => read(c));
-        return { text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs) };
+        return { text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums), notExtreme: notExtreme(text, standing, earlier.concat(rounds)), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs, lines) };
     });
 }

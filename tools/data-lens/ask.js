@@ -86,7 +86,7 @@ ${SPEC_HELP}
 A table answering a question shows only the columns that matter, sorted so the answer reads from the top.
 When you are done, the view is what the person looks at beside your answer: make it show the answer (highlight what you name). When a highlight is all that is left to add, add it in the reply that sets done true.
 After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
-Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences (at most 60 words) using only the numbers shown to you. While done is false, answer is "". Keep each thought under 50 words.
+Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences (at most 60 words) using only the numbers shown to you. Answer every part of the question: "by how much" wants the size against what is usual. While done is false, answer is "". Keep each thought under 50 words.
 A count says how many, not how likely: where groups differ in size, say what it is out of ("12 of 16"), and never "all" unless the two numbers are equal.
 Never invent numbers. If the data cannot answer the question, say so in the answer.
 Your thoughts are guesses until a view shows them: the answer states only what a view showed, and drops any guess a view contradicted.

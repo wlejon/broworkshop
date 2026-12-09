@@ -60,6 +60,7 @@ function showAnswer(a, r) {
             .concat((s.mispaired || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `drawn for ${w.drawnFor}, not ${w.said}` })))
             .concat((s.overclaimed || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not all: ${w.kept} of ${w.all}` })))
             .concat((s.backwards || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `the wrong way round for ${w.a} and ${w.b}` })))
+            .concat((s.notExtreme || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not ${w.said}: ${w.is}` })))
             .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
         for (const x of marked) {
             const at = rest.indexOf(x.tok);

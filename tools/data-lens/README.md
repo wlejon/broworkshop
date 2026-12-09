@@ -126,7 +126,8 @@ drawn for names in the same sentence, or the total of the numbers the sentence l
 An answer also goes back when:
 - a number written just after a name was drawn for another name
 - it says "every" or "all of their" of a group whose count says otherwise, such as 12 of 16
-- "faster than" or "higher than" goes against the two numbers it compares
+- "faster than", "higher than" or "above" goes against the two numbers it compares
+- it calls a name drawn as a bar "the most" or "the lowest" and another bar is
 - its view keeps a filter from the question before that nothing mentions
 
 What fails goes back to the model once; what still fails is marked. Explore
