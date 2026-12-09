@@ -42,11 +42,13 @@ const masses0 = m.flow.count;
 m.strike(at);
 let struck = false, tiers = null;
 const shots = SAVE ? [0.3, 1.5, 4, 10] : [];
-let t = 0, worstCpu = 0;
+// (The main thread's own CPU a frame, and the scene's GPU a frame, the worst of each.)
+let t = 0, worstCpu = 0, worstGpu = 0;
 for (let f = 0; f < 60 * 16; f++) {
-    const a = performance.now();
+    const a = perf.threadCpuMs();
     frame();
-    worstCpu = Math.max(worstCpu, performance.now() - a);
+    worstCpu = Math.max(worstCpu, perf.threadCpuMs() - a);
+    worstGpu = Math.max(worstGpu, perf.gpuFrameMs({ wait: false }));
     if (!struck && m.asteroid?.done !== undefined && m.flow.count > masses0) { struck = true; t = 0; }
     if (struck) {
         t += 0.016;
@@ -95,4 +97,18 @@ if (SAVE) {
 check(n > 1000, `a downtown strike throws thousands of chunks (${n})`);
 check(under < n * 0.01, `they come down on the ground, not under it (${under} under)`);
 check(m.blast.pending === 0, 'the front has reached every mass it will break');
+// The rubble is something to stand on: a ray down onto a landed chunk meets it, not the ground.
+{
+    let hits = 0, tried = 0, buildMs = 0;
+    for (let i = 0; i < n && tried < 200; i += 97) {
+        const { p } = m.flow.restPose(i);
+        tried++;
+        const h = m.world.raycast([p[0], p[1] + 30, p[2]], [0, -1, 0], 60);
+        if (h && m.flow.tables.includes(h.body)) hits++;
+    }
+    const s = m.flow.stats;
+    console.log(`  rubble: ${hits}/${tried} rays down onto chunks meet the rubble; ${s.boxes} boxes, built ${s.builds} times, ${(s.buildMs / Math.max(1, s.builds)).toFixed(1)} ms a build, the worst ${s.worstBuildMs.toFixed(1)} ms`);
+    console.log(`  throwing: ${s.thrown} chunks in ${s.throwMs.toFixed(0)} ms (${(1000 * s.throwMs / Math.max(1, s.thrown)).toFixed(1)} us a chunk), the worst throw ${s.worstThrowMs.toFixed(1)} ms (${s.worstThrowN} chunks); the worst frame ${worstCpu.toFixed(1)} ms of CPU, ${worstGpu.toFixed(1)} ms of GPU`);
+    check(m.flow.tables.length > 0 && hits > tried * 0.6, 'the landed rubble stands in the world');
+}
 console.log(failed ? `metropolis test_strike: ${failed} FAILED` : 'metropolis test_strike: ALL PASSED');

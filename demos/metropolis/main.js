@@ -261,7 +261,7 @@ const ready = (async () => {
     status('making the buildings breakable');
     breakage = await createBreakage(scene, world, city, b, interiors, massTable,
         { layers: LAYER_MASS, mask: LAYER_GROUND | LAYER_MASS, eye: () => cam.state().pos });
-    flow = await createFlow(scene);
+    flow = await createFlow(scene, { world, layers: LAYER_MASS, mask: LAYER_GROUND | LAYER_MASS });
     blast = createBlast({
         masses: city.masses.data, count: city.masses.count, flow,
         ground: (x, z) => world.sampleField(groundBody, x, z),
@@ -437,13 +437,21 @@ function updatePall(eye) {
 const FRONT = 500;
 function impact(p, { crater = 300, blast: reach = 1200, speed = 120 } = {}) {
     const r0 = crater / 2, depth = crater * 0.2;
+    // (Each step's wall ms, logged: the strike's frame is the one to watch.)
+    const clock = () => (globalThis.perf?.now ? globalThis.perf.now() : performance.now());
+    const ms = [clock()];
     terrain.setCrater(p[0], p[2], r0, depth);
+    ms.push(clock());
     syncGroundPhysics([p[0], 0, p[2]], r0 * 2.6);
+    ms.push(clock());
     let tiers = null;
     if (blast) {
         tiers = blast.strike({ at: p, r0, speed, t: simT, front: FRONT });
-        blast.update(simT);   // (the crater's, at once)
-        console.log(`metropolis: impact: ${tiers.crater} masses in the crater, ${tiers.flow} overwhelmed, ${tiers.yielded} pushed, ${tiers.chunks} chunks`);
+        ms.push(clock());
+        blast.update(simT);
+        ms.push(clock());
+        const d = ms.slice(1).map((m, i) => (m - ms[i]).toFixed(1));
+        console.log(`metropolis: impact: ${tiers.crater} masses in the crater, ${tiers.flow} overwhelmed, ${tiers.yielded} pushed, ${tiers.chunks} chunks (crater ${d[0]} ms, ground ${d[1]} ms, blast ${d[2]} ms, first throw ${d[3]} ms)`);
     }
     const wrecked = r0 * Math.sqrt(speed / 15);
     return { x: p[0], z: p[2], radius: r0, depth, wrecked, blast: reach, speed, front: FRONT, tiers };
