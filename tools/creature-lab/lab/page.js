@@ -41,6 +41,10 @@ export function beginSheet(W, H, { scene = false } = {}) {
         document.body.append(p.view);
         p.scene = p.view.getContext('scene');
         p.scene.keepAlive = true;
+        // A sheet is one frame. Bounce light is gathered from the frame
+        // before, which here is the last sheet: the same sheet came back
+        // lit by whichever creature was drawn before it.
+        p.scene.setBounce(false);
         p.scene.setAmbient({ color: [1, 1, 1], intensity: 0.55 });
         p.key = p.scene.createLight({ type: 'directional', direction: [0.45, -0.75, 0.5], intensity: 2.2, castShadow: false });
     }
