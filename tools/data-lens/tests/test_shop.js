@@ -20,6 +20,7 @@ function ask(q) {
         console.log(`LENS|   ${i + 1}. [${(x.ms / 1000).toFixed(1)}s ${x.promptTokens}+${x.tokens}tok] ${x.thought}`);
         console.log(`LENS|      spec ${JSON.stringify(x.spec)} findings ${x.findings.map((f) => f.kind).join(',') || '-'} healed ${(x.steps || []).flatMap((s) => s.applied.map((a) => a.kind)).join(',') || '-'}`);
     });
+    r.rounds.forEach((x, i) => { if (x.challenged) console.log(`LENS|   round ${i + 1} answer challenged: unread ${x.challenged.join(', ')} :: ${x.answer}`); });
     (r.evidence || []).forEach((s) => console.log(`LENS|   ev [${s.round == null ? '-' : 'view ' + (s.round + 1)}] ${s.text.trim()}${s.missing.length ? '  UNREAD ' + s.missing.join(', ') : ''}`));
     check(!r.outOfViews, 'answered within the views, not forced at the end');
     check(!(r.toolIssues || []).length, 'no flaws in Data Lens itself: ' + (r.toolIssues || []).map((f) => f.kind + ': ' + f.message).join('; '));

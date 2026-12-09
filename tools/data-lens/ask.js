@@ -188,6 +188,7 @@ export async function askData(companion, lens, question, opts) {
         : `\n\nView ${i + 1} (the current one), you proposed: ${JSON.stringify(x.reply)}\n${fixedText(x.steps)}It drew: ${drawnText(x.manifest)}\n${findingsText(x.findings)}`).join('') +
         (rounds.length ? '\n\nNow reply again: revise the spec if the view is wrong, or set done true and answer from the numbers drawn.' : '');
     const maxRounds = o.maxRounds || 5;
+    let challenged = false;
     for (let i = 0; i < maxRounds; i++) {
         const transcript = transcriptOf();
         const tAsk = Date.now();
@@ -215,9 +216,19 @@ export async function askData(companion, lens, question, opts) {
         const theirs = shown.findings.filter((f) => !agentOwns(f));
         round.toolIssues = theirs;
         if (reply.done && !shown.findings.some((f) => f.severity === 'error' && agentOwns(f))) {
+            const evidence = groundAnswer(reply.answer, rounds, drawnText);
+            // Numbers in the answer no view drew go back to the model once:
+            // draw a view that shows them, drop them, or call them estimates.
+            const unread = [...new Set(evidence.flatMap((s) => s.missing))];
+            if (unread.length && !challenged && i < maxRounds - 1) {
+                challenged = true;
+                round.challenged = unread;
+                round.findings = round.findings.concat([{ kind: 'answer-unread', severity: 'error', check: 'faithful',
+                    message: `your answer gives ${unread.join(', ')}, which no view drew. Show ${unread.length > 1 ? 'them' : 'it'} in a view, leave ${unread.length > 1 ? 'them' : 'it'} out, or say plainly ${unread.length > 1 ? 'they are estimates' : 'it is an estimate'}` }]);
+                continue;
+            }
             const pointed = pointAtAnswer(lens, shown, reply.answer);
-            return { answer: reply.answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs,
-                evidence: groundAnswer(reply.answer, rounds, drawnText) };
+            return { answer: reply.answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs, evidence };
         }
     }
     // Out of views: answer from what was seen, and say what is still unsure.
