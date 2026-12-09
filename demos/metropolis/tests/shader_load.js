@@ -1,8 +1,8 @@
 // What the city's shaders cost to bring up, from a cold or a warm cache:
 // the wall time to ready and the pipelines and brokernel stages built by
 // then (perf.shaderWork), then a drive down the longest arterial near
-// downtown and a building struck, each logging the pipelines and stages
-// built and the draws skipped while they built (cullStats.pipelineSkips),
+// downtown, logging the pipelines and stages built and the draws skipped
+// while they built (cullStats.pipelineSkips),
 // frames drawn as a window draws them (perf.asyncShaders(true)). Not a test:
 // numbers to compare before and after a change to the scene's shaders.
 //
@@ -10,10 +10,9 @@
 //   BRO_KERNEL_CACHE_DIR=<empty dir> BRO_PIPELINE_CACHE_DIR=<empty dir> \
 //   bro-headless --width 1920 --height 1080 demos/metropolis demos/metropolis/tests/shader_load.js
 // Warm: the same again without the variables (or with the same dirs).
-//   --drive n (frames, 60 a second at --speed m/s)  --wreck n (frames after the strike)
+//   --drive n (frames, 60 a second at --speed m/s)
 
-import { waitFor, frames } from "/lib/kit/test.js";
-import { wreckSites, STRIKERS, frontPoint } from "/app/tests/wreck_sites.js";
+import { waitFor } from "/lib/kit/test.js";
 
 const t0 = Date.now();
 const work = () => perf.shaderWork();
@@ -78,16 +77,5 @@ phase('drive', +arg('--drive', 600), (i) => {
     m.lookAt([p[0], p[1] + 2, p[2]], [q[0], q[1] + 1.2, q[2]]);
 });
 
-// The strike: a midrise hit as look_wreck.js hits it, watched from across the street.
-const g = wreckSites(m.city, m.site.centers[0]).midrise;
-const { p, n } = frontPoint(m.city, g, 0.5);
-const S = STRIKERS.G;
-const side = [n[2], 0, -n[0]];
-const eye = [p[0] + n[0] * 60 + side[0] * 30, p[1] + 48, p[2] + n[2] * 60 + side[2] * 30];
-m.lookAt(eye, p);
-frames(30);
-// (Fired as the app's G fires: from the eye at where it looks.)
-m.fireFromEye(S.mass, S.radius ?? 2.5, S.speed);
-phase('wreck', +arg('--wreck', 240), () => m.lookAt(eye, p));
 const w = work();
 console.log(`total: ${w.pipelines} pipelines (${w.pipelineMs.toFixed(0)} ms), ${w.stages} stages (${w.stageMs.toFixed(0)} ms)`);

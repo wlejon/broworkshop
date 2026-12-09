@@ -1,6 +1,6 @@
-// lib/wreck/crater.bk — an impact's crater as the ground takes it: what solver.bk digs into the
-// ground's heights the bodies stand on, and what a ground's shader draws (lowered by it, and
-// scorched), one shape for both.
+// lib/impact/crater.bk — an impact's crater as the ground takes it: what a ground's heights are
+// lowered by (the physics' ground and its shader alike) and how it is scorched, one shape for
+// both.
 //
 // A bowl `depth` deep to `radius` from (cx, cz), its floor a little raised in the middle, the
 // rim thrown up beyond it falling away over about a radius.

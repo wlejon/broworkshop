@@ -4,10 +4,11 @@
 // lots by zone; every building is composed of masses (podiums, shafts, wings,
 // roofs, plant), each one record the GPU draws with its facade and rooms
 // (lib/city). Terrain streams through bro.tiles; the sky is lib/kit's daylight.
-// It is flown over (WASD, drag to look). The whole city is bodies on the GPU
-// (lib/wreck): a shot fired from the eye (F, G) cuts what it strikes into
-// bonded chunks and knocks them loose, and an asteroid (M) levels downtown;
-// what nothing holds up any more falls.
+// It is flown over (WASD, drag to look). The ground and every mass's box are
+// colliders in a bro.dynamics world: a ball fired from the eye (F, G) is a
+// body in it, striking the buildings and rolling in the streets (nothing
+// breaks), and an asteroid (M) digs its crater, taking what stood in it, its
+// blast breaking the glass and its dust hanging over the city.
 
 import { SKY, daylight } from "/lib/kit/sky.js";
 import { loadOrGenerateCity, growInWorker } from "/lib/city/cache.js";
@@ -15,9 +16,8 @@ import { createBuildingRenderer } from "/lib/city/building_render.js";
 import { createTrafficRenderer } from "/lib/city/traffic_render.js";
 import { createInteriors } from "/lib/city/interior.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
-import { createWreck } from "/lib/wreck/solver.js";
-import { createAsteroid } from "/lib/wreck/asteroid.js";
-import { createPall } from "/lib/wreck/pall.js";
+import { createAsteroid } from "/lib/impact/asteroid.js";
+import { createPall } from "/lib/impact/pall.js";
 import { createGrowthView } from "/lib/city/growth_view.js";
 import { emptyGround } from "/lib/city/ground.js";
 import { terrainHeight } from "/app/world/terrain_field.js";
@@ -109,12 +109,13 @@ let city = null;
 let buildings = null;
 let cars = null;
 let interiors = null;
-let wreck = null, asteroid = null;
+let asteroid = null;
 // (Strikes done whose dust still hangs over the city.)
 const fading = [];
 const balls = [];
-// (How many balls each of the wreck's ball numbers has been: a ball whose number a later one took is dropped.)
-const ballGen = [];
+// The physics' clock (s): the world's steps, and the strikes' ages on it.
+const STEP = 1 / 60;
+let simT = 0, stepDebt = 0;
 
 const statusEl = document.getElementById('status');
 const loadStageEl = document.getElementById('loadStage');
@@ -165,7 +166,7 @@ function layRoads(ground) {
 // The city, staged so it can be watched growing (on a new seed, or a cold
 // start that grows it here): streets traced on the land, the roads laid into
 // the ground, the traffic on them, the buildings rising from
-// downtown out, then the rooms and what breaks.
+// downtown out, then the rooms.
 const ready = (async () => {
     // A land too rough for a city grows none: the country alone, and why.
     if (SITE.unfit) {
@@ -253,23 +254,9 @@ const ready = (async () => {
     await nextFrame();
     interiors = createInteriors(scene, city.masses, b, [terrain.node], { groundAt: terrainHeight });
     const ti = perf.now();
-    // The whole city as bodies on the GPU, for shots (F, G) and an asteroid's strike (M).
-    // (--wreck-hz n, --wreck-substeps N, --wreck-every N, --wreck-cell m: the wreck's step and
-    // broadphase, for measuring it.)
-    const wa = (f) => { const i = bro.app.argv.indexOf(f); return i >= 0 ? Number(bro.app.argv[i + 1]) : undefined; };
-    status('making the city breakable');
-    wreck = await createWreck(scene, city, b, { hz: wa('--wreck-hz'), substeps: wa('--wreck-substeps'), every: wa('--wreck-every'), cell: wa('--wreck-cell'),
-                                                grit: wa('--wreck-grit'),
-                                                onRubble: (pts, r, heights) => {
-                                                    cars?.block(pts, r);
-                                                    const dirty = terrain.addRubble(pts, heights);
-                                                    if (dirty) world.updateKernelField(groundBody, { center: [dirty.cx, 0, dirty.cz], radius: dirty.radius + 6 });
-                                                },
-                                                onTaken: (ids) => { for (let i = 0; i < ids.length; i++) world.setInstanceActive(massTable, ids[i], false); } });
-    wreck.setNight(NIGHT[timeMode]);
-    // (Told of no blast yet, here: told first in the first strike's frame, the buildings and the
-    // wreck took 2.8 ms of it; 0.3 since.)
-    wreck.setGlass([]); b.setGlass?.([]);
+    // (Told of no blast yet, here: told first in the first strike's frame, the buildings took
+    // milliseconds of it.)
+    b.setGlass?.([]);
     const tw = perf.now();
     status('starting the traffic');
     await Promise.all(roads);
@@ -277,7 +264,7 @@ const ready = (async () => {
     status('ready');
     // (Where the load went, after the city was read: what keeps the window waiting.)
     console.log(`metropolis: stood up in ${(perf.now() - tl).toFixed(0)} ms: buildings ${(tb - tl).toFixed(0)}, risen ${(tr - tb).toFixed(0)}, ` +
-                `interiors ${(ti - tr).toFixed(0)}, wreck ${(tw - ti).toFixed(0)}, traffic after ${(perf.now() - tw).toFixed(0)}`);
+                `interiors ${(ti - tr).toFixed(0)}, traffic after ${(perf.now() - tw).toFixed(0)}`);
 })();
 // (Stood up, or failed: the loading screen goes once what is building is done.)
 ready.finally(() => { standing = true; if (loadStageEl) loadStageEl.textContent = 'finishing what is building'; });
@@ -291,7 +278,6 @@ function setTimeMode(tm) {
     pallSun = 1;
     buildings?.setNight(NIGHT[tm]);
     cars?.setNight(NIGHT[tm]);
-    wreck?.setNight(NIGHT[tm]);
     terrain.setNight(NIGHT[tm] > 0.5 ? 1 : 0);
     for (const b of todButtons) b.classList.toggle('active', b.dataset.tod === tm);
 }
@@ -350,53 +336,52 @@ function rayCity(o, d, far, { ground = false } = {}) {
 }
 
 // A ball of `mass` kg and `radius` m from just ahead of the eye, along its view at `speed`
-// m/s: a body of the wreck's from the moment it leaves, falling as it flies, breaking what
-// stands in its way before it gets there (lib/wreck/strike.bk's k_ball_hit), bouncing and
-// rolling where it comes down.
+// m/s: a body of the world's, falling as it flies, striking the buildings' boxes (nothing
+// breaks) and rolling where it comes down, crushing the cars it rolls over. Gone after
+// BALL_LIFE s, or once it has fallen off the land.
+const BALL_LIFE = 60;
 function fireFromEye(mass, radius, speed) {
-    if (!wreck) return;
+    if (!city) return;
     const st = cam.state(), f = st.fwd;
     const o = [st.pos[0] + f[0] * (radius + 2), st.pos[1] + f[1] * (radius + 2), st.pos[2] + f[2] * (radius + 2)];
     const node = scene.createMesh({ mesh: bro.mesh.Mesh.sphere(1, 24, 16), color: [0.05, 0.05, 0.05], roughness: 0.6, castsShadow: true, name: 'ball' });
     node.setScale(radius, radius, radius);
     node.setPosition(...o);
-    const v = f.map((x) => x * speed);
-    const id = wreck.ball({ position: o, velocity: v, mass, radius });
-    balls.push({ node, o, v, r: radius, age: 0, id, gen: ballGen[id] = (ballGen[id] ?? 0) + 1 });
+    const body = world.addSphere({ position: o, radius, mass, friction: 0.6, restitution: 0.2 });
+    world.setVelocity(body, f.map((x) => x * speed));
+    balls.push({ node, body, r: radius, age: 0 });
 }
-function updateBalls(dt) {
+// The world stepped at STEP on the frames' time (while anything moves in it), and the balls
+// drawn where it has them.
+function stepWorld(dt) {
+    if (!balls.length) { stepDebt = 0; return; }
+    stepDebt = Math.min(stepDebt + dt, 4 * STEP);
+    while (stepDebt >= STEP) { world.step(STEP, 4); stepDebt -= STEP; }
     for (let i = balls.length - 1; i >= 0; i--) {
         const b = balls[i];
-        // (Drawn where the wreck has it, till it is gone or its number is taken by a ball thrown
-        // since; till the wreck places it, a job or two, on its way as it left, falling.)
-        const p = wreck.ballPose(b.id);
         b.age += dt;
-        if (p[3] >= 0) {
-            b.placed = true; b.node.setPosition(p[0], p[1], p[2]); b.node.quaternion = [p[4], p[5], p[6], p[7]];
-            // (Down in the street, the cars it rolls over crushed (as rubble crushes them, the
-            // road left open): a 400 t shot rolled on through the traffic, untouched.)
-            if (p[1] - b.r < world.sampleField(groundBody, p[0], p[2]) + 1.6) cars?.crush([p[0], p[2]], b.r);
-        }
-        else if (!b.placed) b.node.setPosition(b.o[0] + b.v[0] * b.age, b.o[1] + b.v[1] * b.age - 4.9 * b.age * b.age, b.o[2] + b.v[2] * b.age);
-        if ((b.placed && p[3] < 0) || b.gen !== ballGen[b.id]) { b.node.destroy?.(); balls.splice(i, 1); }
+        const p = world.pose(b.body);
+        b.node.setPosition(p[0], p[1], p[2]);
+        b.node.quaternion = [p[3], p[4], p[5], p[6]];
+        const ground = world.sampleField(groundBody, p[0], p[2]);
+        if (p[1] - b.r < ground + 1.6) cars?.crush([p[0], p[2]], b.r);
+        if (b.age > BALL_LIFE || p[1] < ground - 50) { world.removeBody(b.body); b.node.destroy?.(); balls.splice(i, 1); }
     }
 }
 
 // The last two impacts, for the windows their air blasts break, the power they take and the
-// dust their palls lay (facade.bk's blown_at, dust_at): their age is sent to the buildings, the
-// wreck's pieces and the ground each frame until the pall has settled out (pall.js: 6 minutes),
-// then left.
+// dust their palls lay (facade.bk's blown_at, dust_at): their age is sent to the buildings and
+// the ground each frame until the pall has settled out (pall.js: 6 minutes), then left.
 const blasts = [];
 function updateGlass() {
     if (!blasts.length || blasts.every((b) => b.age > 361)) return;
-    for (const b of blasts) b.age = (wreck?.stats.physT ?? 0) - b.t0;
+    for (const b of blasts) b.age = simT - b.t0;
     buildings?.setGlass(blasts);
-    wreck?.setGlass(blasts);
     terrain.setBlast(blasts[0].age, blasts[0].r);
     cars?.setBlast([blasts[0].x, blasts[0].z, blasts[0].age, blasts[0].r]);
 }
 
-// Each impact's dust pall (lib/wreck/pall.js), on the physics' clock, until it has settled out
+// Each impact's dust pall (lib/impact/pall.js), on the physics' clock, until it has settled out
 // (6 minutes; another strike meanwhile has its own beside it: one pall taken over by the next
 // struck, the first's dust went in a frame); by night lit from below by its fires
 // (asteroid.js: burning till 80 s, dying down over the last 20). Inside them the sun is
@@ -407,7 +392,7 @@ function updatePall(eye) {
     const d = sky.sun.direction, n = Math.hypot(d[0], d[1], d[2]) || 1, toSun = [-d[0] / n, -d[1] / n, -d[2] / n];
     let s = 1;
     for (let i = palls.length - 1; i >= 0; i--) {
-        const P = palls[i], a = (wreck?.stats.physT ?? 0) - P.t0;
+        const P = palls[i], a = simT - P.t0;
         if (a > 360) { P.pall.node.visible = false; idlePalls.push(P.pall); palls.splice(i, 1); continue; }
         const f = 0.6 * NIGHT[timeMode] * Math.max(0, Math.min(1, (80 - a) / 20, a / 4));
         P.pall.setGlow([f, 0.45 * f, 0.12 * f]);
@@ -427,10 +412,33 @@ function updatePall(eye) {
     for (const P of palls) P.pall.setSunLeft(pallSun);
 }
 
+// An impact at `p`: a crater `crater` m across dug into the ground (drawn, and the physics'
+// ground), what stood within it taken (drawn no more, its colliders gone), and its blast out to
+// `blast` m, `speed` m/s at the crater's rim falling as the square of the way out (the cars
+// thrown, the glass broken): `wrecked` how far out it throws what stands at 15 m/s, `front` the
+// blast front's speed.
+const FRONT = 500;
+function impact(p, { crater = 300, blast = 1200, speed = 120 } = {}) {
+    const r0 = crater / 2, depth = crater * 0.2;
+    terrain.setCrater(p[0], p[2], r0, depth);
+    syncGroundPhysics([p[0], 0, p[2]], r0 * 2.6);
+    if (city) {
+        const D = city.masses.data, gone = [];
+        for (let i = 0; i < city.masses.count; i++) {
+            const k = i * MASS_FLOATS;
+            if (Math.hypot(D[k] - p[0], D[k + 2] - p[2]) < r0 + Math.max(D[k + 4], D[k + 6])) gone.push(i);
+        }
+        buildings?.hide(gone);
+        for (const i of gone) world.setInstanceActive(massTable, i, false);
+    }
+    const wrecked = blast - Math.sqrt(Math.min(1, 15 / speed)) * (blast - r0);
+    return { x: p[0], z: p[2], radius: r0, depth, wrecked, blast, speed, front: FRONT };
+}
+
 // An asteroid at where the eye looks on the ground (else downtown): seen coming for two
-// seconds, then the wreck's impact there (its crater dug into the ground drawn too).
+// seconds, then its impact there.
 function strike(at, opts = {}) {
-    if (!wreck || asteroid) return null;
+    if (!city || asteroid) return null;
     if (!at) {
         const st = cam.state(), f = st.fwd;
         const hit = f[1] < 0 ? world.raycast(st.pos, f, 12000, LAYER_GROUND) : null;
@@ -441,17 +449,15 @@ function strike(at, opts = {}) {
     const a = asteroid = createAsteroid(scene, {
         target: at, radius: opts.radius ?? 70, night: NIGHT[timeMode],
         onStrike: () => {
-            const cr = wreck.impact({ ...opts, position: at });
-            terrain.setCrater(cr.x, cr.z, cr.radius, cr.depth);
-            syncGroundPhysics([cr.x, 0, cr.z], cr.radius * 2.6);
+            const cr = impact(at, opts);
             a.ignite(cr.radius, cr.wrecked, (x, z) => world.sampleField(groundBody, x, z));
             cars?.blast({ x: cr.x, z: cr.z, r0: cr.radius, r1: cr.blast, speed: cr.speed, front: cr.front, wrecked: cr.wrecked });
-            blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: wreck.stats.physT ?? 0, age: 0 });
+            blasts.unshift({ x: cr.x, z: cr.z, r: cr.wrecked, t0: simT, age: 0 });
             blasts.length = Math.min(blasts.length, 2);
             const pall = idlePalls.pop() ?? createPall(scene);
             pall.node.visible = true;
             pall.strike([cr.x, at[1], cr.z], cr.wrecked);
-            palls.push({ pall, t0: wreck.stats.physT ?? 0 });
+            palls.push({ pall, t0: simT });
         },
     });
     return at;
@@ -472,7 +478,7 @@ function showStats(dt, st) {
     const agl = st.pos[1] - terrainHeight(st.pos[0], st.pos[2]);
     statsEl.textContent =
         `${mean.toFixed(2)} ms/frame (worst ${statWorst.toFixed(1)})  gpu ${Math.max(0, cs.gpuMs ?? 0).toFixed(2)} ms\n` +
-        (wreck?.stats.steps ? `wreck: ${wreck.stats.awake} of ${wreck.stats.bodies} bodies awake, ${(100 * (wreck.stats.movingVolume ?? 0) / Math.max(1, wreck.stats.volume ?? 0)).toFixed(0)}% of the city moving\n` : '') +
+        (balls.length ? `${balls.length} balls · physics ${world.counts.stepMs.toFixed(2)} ms a step\n` : '') +
         (city ? `${city.masses.buildings.length} buildings ·${(city.graph.edges.reduce((a, e) => a + e.len, 0) / 1000).toFixed(0)} km of road · ${cars?.drawn ?? 0} of ${cars?.cars ?? 0} cars drawn\n` : `${growth.lines} streets traced\n`) +
         `x ${st.pos[0].toFixed(0)} z ${st.pos[2].toFixed(0)} · ${agl.toFixed(0)} m up`;
     statFrames = 0; statWorst = 0;
@@ -494,12 +500,12 @@ function tick() {
     sky.update(dt);
     cars?.update(dt, st.pos, st.fwd);
     interiors?.update(st.pos, NIGHT[timeMode], dt);
-    updateBalls(dt);
+    simT += dt;
+    stepWorld(dt);
     asteroid?.update(dt);
     // (A strike done, its dust still hangs: another may come meanwhile.)
     if (asteroid?.done) { fading.push(asteroid); asteroid = null; }
     for (let i = fading.length - 1; i >= 0; i--) { fading[i].update(dt); if (fading[i].gone) { fading[i].destroy(); fading.splice(i, 1); } }
-    wreck?.update(dt);
     updateGlass();
     updatePall(st.pos);
     buildings?.update(dt);
@@ -512,7 +518,7 @@ if (bro.app.argv.includes('--bench')) ready.then(() => import('./tests/bench_win
 
 globalThis.__metropolis = {
     scene, sky, terrain, cam, world, groundBody, get massTable() { return massTable; }, seed: SEED, site: SITE, growSeed: grow, get city() { return city; }, get ground() { return city?.ground; }, get cars() { return cars; }, get interiors() { return interiors; }, get buildings() { return buildings; },
-    fireFromEye, rayCity, get wreck() { return wreck; }, get asteroid() { return asteroid; }, strike,
+    fireFromEye, get balls() { return balls; }, rayCity, impact, get asteroid() { return asteroid; }, strike,
     whenReady: () => ready,
     setTimeMode,
     setPose: (pos, yaw, pitch) => {

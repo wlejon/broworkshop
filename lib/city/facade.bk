@@ -423,7 +423,7 @@ pub fn blown_at(x: f32, z: f32, sx: f32, sz: f32, age: f32, r: f32) -> f32 {
     return 1.0 - smoothstep(2.0 * r, 6.0 * r, d);
 }
 
-// The dust an impact's pall (lib/wreck/pall.js) has laid at (x, z), 0..0.8: none till its front
+// The dust an impact's pall (lib/impact/pall.js) has laid at (x, z), 0..0.8: none till its front
 // (pall.js's, a dense current rolling out past what it wrecked) has passed, then settling out of
 // it over a minute or so; thickest over what it wrecked, a quarter of that three and a half
 // wrecked reaches out. (The pall cleared, the city under it came out of it clean.)

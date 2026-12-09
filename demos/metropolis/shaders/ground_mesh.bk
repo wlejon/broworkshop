@@ -25,7 +25,7 @@ struct GroundParams {
     blast_r: f32,
     city: vec4<f32>,     // half, cell, cells, surf cell
     city2: vec4<f32>,    // surf cells
-    crater: vec4<f32>,   // an impact's crater (lib/wreck/crater.bk): x, z, radius (0: none), depth
+    crater: vec4<f32>,   // an impact's crater (lib/impact/crater.bk): x, z, radius (0: none), depth
 }
 
 @binding(4, 0) var params: uniform<GroundParams>;
@@ -129,7 +129,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
     let world_xz = hi.xz + lo.xz + c_xyz.xz;
     var world_y = hi.y + lo.y + c_xyz.y;
-    // An impact's crater dug in (the heights its wreck's bodies stand on).
+    // An impact's crater dug in (the heights the physics' ground takes too).
     let cr = params.crater;
     if (cr.z > 0.0) {
         let dh = crater::lift(world_xz.x, world_xz.y, cr.x, cr.y, cr.z, cr.w);

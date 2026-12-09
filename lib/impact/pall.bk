@@ -1,4 +1,4 @@
-// lib/wreck/pall.bk — the dust pall an impact leaves over a city, as a medium (scene volume,
+// lib/impact/pall.bk — the dust pall an impact leaves over a city, as a medium (scene volume,
 // pall.js): a layer on the ground about the strike, out to its front (`front`, m) and up to its
 // top (`top`, m over the strike's ground), billowing, thicker toward the strike and low down.
 // Marched in a few steps where the ray crosses it; each lit by the sun through the dust above

@@ -3,6 +3,8 @@
 //   - O(log N) BVH + .bk field rayCity hits on towers, streets, and asteroid craters
 //   - fly camera moveCapsule sliding along a downtown tower wall instead of clipping inside
 //   - dynamic bro.dynamics spheres bouncing on .bk graded streets and synced via syncInstances
+//   - a ball fired from the eye (F) stopped by a tower's box, not passing through it
+//   - an impact taking the masses in its crater out of the colliders (the camera goes through)
 
 import { waitFor } from "/lib/kit/test.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
@@ -96,56 +98,31 @@ const bCount = w.raycastBatch(bOrigins, bDirs, 150.0, bHits, 3);
 check(bCount === 2 && bHits[7] === m.massTable && bHits[8] === best && bHits[9 + 7] === m.groundBody && bHits[9 + 2] < gY - 5.0,
     `raycastBatch hit tower (${bHits[8]}) + lowered crater ground (y=${bHits[9 + 2].toFixed(2)} < ${(gY - 5).toFixed(2)})`);
 
-// 6. Live GPU destruction -> CPU bro.dynamics coherence (wreck onTaken -> setInstanceActive(false))
-// Strike the tested tower mass so GPU wreck takes it down, step frames until tkRead fires onTaken,
-// and confirm world.raycast & fly camera moveCapsule pass cleanly through the former wall.
-m.wreck.shot({ position: [tx, midY, tz], dir: probeDir, reach: Math.max(hw, hd) + 16, speed: 65 });
-let cleared = false;
-for (let f = 0; f < 180; f++) {
-    advanceTime(33);
+// 6. A ball fired from the eye at the tower (the app's F, 2 t at 150 m/s; the world stepped by the
+// app's frames): the tower's box stops it, outside its wall.
+m.lookAt(probeOrigin, [tx, midY, tz]);
+m.fireFromEye(2000, 0.6, 150);
+const ball = m.balls[m.balls.length - 1];
+let deepest = Infinity;
+for (let f = 0; f < 60; f++) {
+    advanceTime(16);
     flush();
-    const afterHit = m.rayCity(probeOrigin, probeDir, hw + 13.0);
-    if (!afterHit || afterHit.mass !== best) { cleared = true; break; }
+    const p = w.pose(ball.body);
+    deepest = Math.min(deepest, (p[0] - tx) * nx + (p[2] - tz) * nz);
 }
-check(cleared, `GPU wreck takedown deactivated tower mass ${best} in bro.dynamics via onTaken`);
+check(deepest >= hw, `ball stopped at the tower's wall (nearest ${deepest.toFixed(2)} m from its middle >= ${hw.toFixed(2)})`);
 
-// Fly camera now passes into the destroyed tower's former volume instead of hitting a ghost wall!
+// 7. An impact at the tower: the masses in its crater taken from the colliders, so a ray and the
+// fly camera pass where its wall was.
+m.impact([tx, w.sampleField(m.groundBody, tx, tz), tz], { crater: 40 });
+const afterHit = m.rayCity(probeOrigin, probeDir, hw + 13.0);
+check(!afterHit || afterHit.mass !== best, `impact took tower mass ${best} out of bro.dynamics`);
 m.cam.setPose(camStart, 0, 0);
 m.cam.moveBy(-nx * 6.0, 0, -nz * 6.0);
 const camCleared = m.cam.state().pos;
 const distAfterClear = (camCleared[0] - tx) * nx + (camCleared[2] - tz) * nz;
 check(distAfterClear < hw - 0.5,
     `fly camera passed through destroyed tower breach (dist=${distAfterClear.toFixed(3)} < ${(hw - 0.5).toFixed(3)})`);
-
-// 7. Resting-rubble elevation feedback loop (onRubble -> host rubbleBuf -> bro.dynamics groundBody).
-// Deposit a rubble mound on a clear downtown street and verify the update (the rubble copied again,
-// the patches there rebuilt) elevates world.sampleField and physically supports a dynamic body.
-const rubX = c.x - 18.0, rubZ = c.z - 18.0;
-const rubPts = new Float32Array([
-    rubX, rubZ,
-    rubX + 3, rubZ,
-    rubX, rubZ + 3,
-    rubX + 3, rubZ + 3,
-]);
-const rubHts = new Float32Array([4.5, 4.5, 4.5, 4.5]);
-const rubDirty = m.terrain.addRubble(rubPts, rubHts);
-check(rubDirty && rubDirty.count > 0, `terrain.addRubble accumulated mound (${rubDirty?.count} cells)`);
-w.updateKernelField(m.groundBody, { center: [rubDirty.cx, 0, rubDirty.cz], radius: rubDirty.radius + 6 });
-const preCenterY = m.city.graded(rubDirty.cx, rubDirty.cz);
-const postRubY = w.sampleField(m.groundBody, rubDirty.cx, rubDirty.cz);
-check(postRubY >= preCenterY + 3.5,
-    `settled rubble raised bro.dynamics ground field (${postRubY.toFixed(2)} >= ${(preCenterY + 3.5).toFixed(2)})`);
-const rubCrate = w.addBox({ position: [rubDirty.cx, postRubY + 2.5, rubDirty.cz], half: [0.6, 0.5, 0.6], mass: 4.0, friction: 1.0 });
-for (let s = 0; s < 150; s++) w.step(1 / 60, 4);
-// (It may slide some way down the steep mound: it rests on the raised field wherever it stops.)
-const rubPose = w.pose(rubCrate);
-const underCrate = w.sampleField(m.groundBody, rubPose[0], rubPose[2]);
-const preUnder = m.city.graded(rubPose[0], rubPose[2]);
-check(underCrate >= preUnder + 1.0 && rubPose[1] >= underCrate - 0.2 && rubPose[1] <= underCrate + 1.2,
-    `dynamic crate came to rest on rubble mound (y=${rubPose[1].toFixed(2)}, ground under it=${underCrate.toFixed(2)}, before rubble=${preUnder.toFixed(2)})`);
-w.removeBody(rubCrate);
-m.terrain.clearRubble();
-w.updateKernelField(m.groundBody, { center: [rubDirty.cx, 0, rubDirty.cz], radius: 24 });
 
 for (const b of dynBodies) w.removeBody(b);
 meshNode.destroy();
