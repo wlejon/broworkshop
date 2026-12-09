@@ -241,11 +241,60 @@ test('a scatter names its edge points as each row\'s own pair', () => {
     const marked = L.report().manifest.pointsMarked.map(([n]) => n);
     check(marked.includes('Tokyo') && marked.includes(widest[1]), 'Tokyo and the widest city are labelled: ' + marked);
     check(!kinds().length, 'labels sit clear of each other: ' + kinds().join(','));
+    // The pairing the companion once got wrong: Beijing's area under Tokyo's name.
+    const sc = { manifest: L.report().manifest };
+    const wrong = groundAnswer(`Tokyo spans ${widest[2].toLocaleString('en-US')} km² with 37.4 million people.`, [sc], drawnText);
+    eq(wrong[0].missing.length, 0, 'every number was drawn');
+    eq(JSON.stringify(wrong[0].mispaired.map((w) => [w.said, w.drawnFor.toLowerCase()])), JSON.stringify([['tokyo', widest[1].toLowerCase()]]), 'but the area is drawn for the widest city');
+    const right = groundAnswer(`Tokyo has 37.4 million people on 2,194 km², while ${widest[1]} spans ${widest[2].toLocaleString('en-US')} km².`, [sc], drawnText);
+    eq(JSON.stringify(right[0].mispaired), '[]', 'the right pairs pass');
     shot('scatter-named');
     L.set({ view: 'scatter', x: 'area_km2', y: 'population', highlight: ['Delhi', 'Atlantis'] });
     const m2 = L.report().manifest;
     eq(JSON.stringify(m2.pointsMarked.map(([n]) => n)), '["Delhi"]', 'a highlight names its own points');
     eq(JSON.stringify(m2.highlightMissing), '["Atlantis"]', 'and says which it could not find');
+});
+
+test('a line says what is typical, and the values either side of a gap', () => {
+    L.sample('shop');
+    L.set({ view: 'line', x: 'date', y: 'revenue', agg: 'sum', where: [{ field: 'product', op: '=', value: 'lamp' }] });
+    const lamp = L.report().manifest.lines[0];
+    eq(lamp.median, 480, 'the middle lamp day');
+    eq(lamp.peakRatio, 3.9, 'the June peak, 1872, against it');
+    check(/typical \(median\) 480.*3\.9x the typical/.test(drawnText(L.report().manifest)), 'and the companion reads both');
+    L.set({ view: 'line', x: 'date', y: 'revenue', agg: 'sum', where: [{ field: 'store', op: '=', value: 'Harbour' }] });
+    eq(JSON.stringify(L.report().manifest.lines[0].gapEdges), '[[["2025-09-07",705],["2025-09-22",654]]]', 'Harbour stops at 705 and resumes on 09-22 at 654');
+    const now = { manifest: L.report().manifest };
+    check(/no data on the 14 days 2025-09-08 to 2025-09-21/.test(drawnText(now.manifest)), 'the missing days themselves are named');
+    // A number an earlier answer's view drew is read, though not off this one's.
+    const cite = (earlier) => groundAnswer('Lamps peaked at 1,872.', [now], drawnText, earlier)[0];
+    eq(JSON.stringify(cite([]).missing), '["1,872"]', 'no view of this answer drew it');
+    const cited = cite([{ manifest: { view: 'line', lines: [lamp], series: [] } }]);
+    eq(JSON.stringify([cited.missing, cited.round]), '[[],null]', 'the earlier answer did');
+    L.sample('cities');
+});
+
+test('loading notes what is odd in the rows, and a note opens the view that shows it', () => {
+    L.sample('shop');
+    const notes = L.state.data.prof.notes;
+    eq(JSON.stringify(notes.map((n) => n.kind)), '["outlier","gap"]', 'the mug and the closure, nothing else: ' + JSON.stringify(notes.map((n) => n.text)));
+    check(/one mug row has price 950 .*typical 9\.5 and none above 9\.5/.test(notes[0].text), notes[0].text);
+    check(/Harbour has no rows on the 14 days 2025-09-08 to 2025-09-21.*about 70 rows missing/.test(notes[1].text), notes[1].text);
+    frames(2);
+    shot('notes');
+    clickOn('.lens-note[data-kind="gap"]');
+    frames(2);
+    const m = L.report().manifest;
+    check((m.gapBands || []).some((b) => b.series === 'Harbour'), 'the closure is drawn as a band');
+    check(!kinds().length, 'and the view is sound: ' + kinds().join(','));
+    shot('note-gap');
+    clickOn('.lens-note[data-kind="outlier"]');
+    frames(2);
+    check(L.report().manifest.series[0].includes(950), 'the 950 row is at the top');
+    check(!kinds().length, 'and that view is sound: ' + kinds().join(','));
+    L.sample('cities');
+    eq(L.state.data.prof.notes.length, 0, 'nothing odd in the cities');
+    check(document.querySelector('#notes-cap').hidden, 'and no heading for nothing');
 });
 
 test('filters on true/false fields match the booleans; a filter matching nothing says what the data holds', () => {

@@ -16,6 +16,19 @@ export function fmtNum(v, decimals, plain) {
  * Distinct values vs distinct shown strings over `values`: when two values
  * show as one string the view has rounded away a difference in the data.
  */
+// The stretch missing between two values present: for dates, the missing days
+// themselves ("on the 14 days 2025-09-08 to 2025-09-21"). "Between the 7th and
+// the 22nd" reads as if those two, which have data, were missing as well.
+export function missingSpan(a, b) {
+    const iso = /^\d{4}-\d{2}-\d{2}$/, day = 86400000;
+    if (!iso.test(a) || !iso.test(b)) return `between ${a} and ${b}`;
+    const from = Date.parse(a) + day, to = Date.parse(b) - day;
+    if (to < from) return `between ${a} and ${b}`;
+    const name = (t) => new Date(t).toISOString().slice(0, 10);
+    const n = Math.round((to - from) / day) + 1;
+    return n === 1 ? `on ${name(from)}` : `on the ${n} days ${name(from)} to ${name(to)}`;
+}
+
 export function precisionCheck(values, decimals) {
     const raw = new Set(), shown = new Set();
     for (const v of values) {

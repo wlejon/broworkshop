@@ -10,7 +10,9 @@
 
 import { OPS } from './filter.js';
 import { gapText } from './views/table.js';
+import { missingSpan } from './views/format.js';
 import { groundAnswer } from './evidence.js';
+import { notesText } from './notes.js';
 
 export function profileText(prof) {
     return prof.fields.map((f) => {
@@ -95,7 +97,7 @@ export function drawnText(m) {
         return (m.groupedBy ? `a table of ${m.rowsShown} of ${m.rowsTotal} ${m.groupedBy} values (one row per ${m.groupedBy}), ` : `a table of ${m.rowsShown} of ${m.rowsTotal} rows, `) +
             (m.sort ? `sorted by ${m.sort.field} ${m.sort.dir}` : 'in the file\'s order (not sorted)') +
             `, columns ${JSON.stringify(m.fieldsShown)}; rows: ` + JSON.stringify(s) +
-            (m.gaps ? (m.gaps.length ? `\n  no rows at all between ${m.gaps.slice(0, 6).map(gapText).join('; ')}` : `\n  no ${m.groupedBy} missing between the first and last`) : '');
+            (m.gaps ? (m.gaps.length ? `\n  no rows at all ${m.gaps.slice(0, 6).map(gapText).join('; ')}` : `\n  no ${m.groupedBy} missing between the first and last`) : '');
     }
     if (m.view === 'line' && m.lines) {
         const kv = (l) => l.map(([k, v]) => `${k}: ${v}`).join('; ');
@@ -104,8 +106,9 @@ export function drawnText(m) {
             const change = l.first[1] ? Math.round((l.last[1] - l.first[1]) / Math.abs(l.first[1]) * 100) : null;
             return (l.name ? `line "${l.name}": ` : 'the line: ') +
                 `starts ${l.first[0]}: ${l.first[1]}, ends ${l.last[0]}: ${l.last[1]}` + (change != null ? ` (${change >= 0 ? '+' : ''}${change}%)` : '') +
+                `\n  typical (median) ${l.median}, four in five between ${l.p10} and ${l.p90}` + (l.peakRatio ? `; the highest is ${l.peakRatio}x the typical` : '') +
                 `\n  highest ${kv(l.highest)}\n  lowest ${kv(l.lowest)}` +
-                (l.gaps.length ? `\n  no data between ${l.gaps.slice(0, 4).map(([a, b]) => `${a} and ${b}`).join('; ')}` : '\n  no gaps') +
+                (l.gapEdges.length ? `\n  no data ${l.gapEdges.slice(0, 4).map(([a, b]) => `${missingSpan(a[0], b[0])} (last value before: ${a[1]} on ${a[0]}; first after: ${b[1]} on ${b[0]})`).join('; ')}` : '\n  no gaps') +
                 `\n  sampled: ${kv(samples)}`;
         }).join('\n');
     }
@@ -178,8 +181,11 @@ export async function askData(companion, lens, question, opts) {
     const pins = lens.pins();
     const pinText = pins.length ? `\nThe person fixed these choices; they stay whatever you propose: ${pins.map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')}.` : '';
     // Earlier turns, so a follow-up ("now only Africa") builds on the view it follows.
+    // The field list and notes are read as well: Data Lens counted them.
+    const facts = profileText(prof) + notesText(prof);
+    const earlier = [{ text: facts }].concat((o.history || []).slice(-3).flatMap((t) => t.rounds || []));
     const past = (o.history || []).slice(-3).map((t) => `Earlier question: ${t.question}\nYour view: ${JSON.stringify(t.spec)}\nYour answer: ${t.answer}`).join('\n\n');
-    const head = `Dataset "${lens.name()}", ${prof.rows} rows. Fields:\n${profileText(prof)}${pinText}\n\n` +
+    const head = `Dataset "${lens.name()}", ${prof.rows} rows. Fields:\n${facts}${pinText}\n\n` +
         (past ? past + '\n\nThe current view is your last one. A follow-up question changes it rather than starting over.\n\n' : '') +
         `Question: ${question}`;
     // Earlier views shrink to their facts; only the latest shows every number.
@@ -193,7 +199,9 @@ export async function askData(companion, lens, question, opts) {
     for (let i = 0; i < maxRounds; i++) {
         const transcript = transcriptOf();
         const tAsk = Date.now();
-        const r = await companion.ask({ system: SYSTEM, user: transcript, schema, maxNew: 400, effort: o.effort });
+        // The ceiling holds the longest reply the schema allows, at two
+        // characters a token (numbers run that short): cut off, it won't parse.
+        const r = await companion.ask({ system: SYSTEM, user: transcript, schema, maxNew: 1000, effort: o.effort });
         const askMs = Date.now() - tAsk;
         if (!r.json) throw new Error('companion reply did not parse: ' + r.parseError);
         const reply = r.json;
@@ -217,15 +225,20 @@ export async function askData(companion, lens, question, opts) {
         const theirs = shown.findings.filter((f) => !agentOwns(f));
         round.toolIssues = theirs;
         if (reply.done && !shown.findings.some((f) => f.severity === 'error' && agentOwns(f))) {
-            const evidence = groundAnswer(reply.answer, rounds, drawnText);
+            const evidence = groundAnswer(reply.answer, rounds, drawnText, earlier);
             // Numbers in the answer no view drew go back to the model once:
             // draw a view that shows them, drop them, or call them estimates.
             const unread = [...new Set(evidence.flatMap((s) => s.missing))];
-            if (unread.length && !challenged && i < maxRounds - 1) {
+            const wrong = evidence.flatMap((s) => s.mispaired || []);
+            if ((unread.length || wrong.length) && !challenged && i < maxRounds - 1) {
                 challenged = true;
-                round.challenged = unread;
-                round.findings = round.findings.concat([{ kind: 'answer-unread', severity: 'error', check: 'faithful',
-                    message: `your answer gives ${unread.join(', ')}, which no view drew. Show ${unread.length > 1 ? 'them' : 'it'} in a view, leave ${unread.length > 1 ? 'them' : 'it'} out, or say plainly ${unread.length > 1 ? 'they are estimates' : 'it is an estimate'}` }]);
+                round.challenged = unread.concat(wrong.map((w) => w.text));
+                const extra = [];
+                if (unread.length) extra.push({ kind: 'answer-unread', severity: 'error', check: 'faithful',
+                    message: `your answer gives ${unread.join(', ')}, which no view drew. Show ${unread.length > 1 ? 'them' : 'it'} in a view, leave ${unread.length > 1 ? 'them' : 'it'} out, or say plainly ${unread.length > 1 ? 'they are estimates' : 'it is an estimate'}` });
+                if (wrong.length) extra.push({ kind: 'answer-mispaired', severity: 'error', check: 'faithful',
+                    message: 'your answer joins numbers to the wrong names: ' + wrong.map((w) => `${w.text} is drawn for ${w.drawnFor}, not ${w.said}`).join('; ') });
+                round.findings = round.findings.concat(extra);
                 continue;
             }
             const pointed = pointAtAnswer(lens, shown, reply.answer);
@@ -236,12 +249,12 @@ export async function askData(companion, lens, question, opts) {
     const last = rounds[rounds.length - 1];
     const r = await companion.ask({
         system: SYSTEM, user: transcriptOf() + '\n\nThat was your last view. Answer the question now from everything shown above, in one or two sentences (at most 60 words); if some part is still unsure, say which.',
-        schema: FINAL, maxNew: 200, effort: o.effort,
+        schema: FINAL, maxNew: 400, effort: o.effort,
     });
     const answer = (r.json && r.json.answer) || last.answer || '';
     rounds.push({ thought: '(answer from the views so far)', spec: last.spec, healed: last.healed, findings: [], ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: true, answer, final: true });
     return { answer, spec: last.healed, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [],
-        evidence: groundAnswer(answer, rounds, drawnText) };
+        evidence: groundAnswer(answer, rounds, drawnText, earlier) };
 }
 
 /**

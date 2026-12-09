@@ -61,6 +61,9 @@
 .lens-f-msg { color: var(--k-muted); margin-top: 3px; line-height: 1.35; }
 .lens-f-fix { color: var(--k-dim); font-family: var(--k-font); font-size: 10px; margin-top: 3px; word-break: break-all; }
 .lens-blocked { color: var(--k-dim); font-size: 10px; }
+.lens-notes { display: flex; flex-direction: column; gap: 6px; }
+.lens-note { display: block; width: 100%; height: auto; white-space: normal; text-align: left; padding: 6px 9px; border: none; border-left: 2px solid var(--k-warn); border-radius: 0; background: var(--k-surface); color: var(--k-text); font-family: var(--k-font-ui); font-size: 12px; line-height: 1.4; cursor: pointer; }
+.lens-note:hover { background: var(--k-border); }
 .lens-profile { display: flex; flex-direction: column; gap: 2px; font-family: var(--k-font); font-size: 11px; }
 .lens-field { display: flex; gap: 6px; align-items: baseline; }
 .lens-field-name { color: var(--k-text); }

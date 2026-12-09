@@ -35,6 +35,10 @@ if (!companionPath()) {
     test('the lamp promotion: a spike in early June', () => {
         const r = ask('When did lamp sales spike, and by how much?');
         check(/june|jun|2025-06/i.test(r.answer), 'names June: ' + r.answer);
+        // The peak is 1872 against a median day of 480: 3.9x. A multiple may
+        // round that, not replace it.
+        const times = /(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?\s*(?:x\b|×|times)/i.exec(r.answer);
+        if (times) check(+times[1] <= 4.5 && +(times[2] || times[1]) >= 3.5, 'the multiple is about 3.9: ' + times[0]);
         shot('shop-lamp');
     });
 
@@ -48,6 +52,10 @@ if (!companionPath()) {
         const r = ask('Was any store closed for a stretch of days?');
         check(/harbour/i.test(r.answer), 'names Harbour: ' + r.answer);
         check(/sep|2025-09/i.test(r.answer), 'in September: ' + r.answer);
+        // Closed 09-08 to 09-21: the 7th and the 22nd had sales.
+        check(!/(from|through|to|until) (2025-)?09-(07|22)/i.test(r.answer), 'the closed days themselves: ' + r.answer);
+        // The first day back is 09-22, at 654.
+        check(!/(resum|reopen|back)[^.;]*(09-2[3-9]|604\.5)/i.test(r.answer), 'reopened on 09-22, not later: ' + r.answer);
         // The view beside the answer shows it: Harbour picked out, its closure a band.
         const m = L.report().manifest;
         if (m.view === 'line' && m.lines && m.lines.length > 1) {

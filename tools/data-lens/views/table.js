@@ -7,7 +7,7 @@
 // formatting kept.
 
 import { h, clear } from '/lib/kit/index.js';
-import { fmtNum, defaultDecimals, precisionCheck } from './format.js';
+import { fmtNum, defaultDecimals, missingSpan, precisionCheck } from './format.js';
 
 const NUMERIC = ['i32', 'u32', 'i64', 'u64', 'f32', 'f64'];
 
@@ -23,11 +23,11 @@ function timeGaps(values) {
     return out;
 }
 
-// "a and b", and when filtered, what the unfiltered data holds between them.
+// The missing stretch, and when filtered, what the unfiltered data holds in it.
 export function gapText(g) {
     const [a, b, n, days] = g;
-    if (n == null) return `${a} and ${b}`;
-    return `${a} and ${b} (${n ? `the unfiltered data has ${n.toLocaleString('en-US')} rows on ${days} days in between` : 'the unfiltered data has none in between either'})`;
+    if (n == null) return missingSpan(a, b);
+    return `${missingSpan(a, b)} (${n ? `the unfiltered data has ${n.toLocaleString('en-US')} rows on ${days} days in between` : 'the unfiltered data has none in between either'})`;
 }
 
 export const tableView = {
@@ -114,7 +114,7 @@ export const tableView = {
         })));
         const parts = [];
         if (grouped) parts.push(`one row per ${gx}, ${aggName} of each measure over its rows`);
-        if (gaps && gaps.length) parts.push(`no rows between ${gaps.slice(0, 3).map(gapText).join('; ')}${gaps.length > 3 ? ` and ${gaps.length - 3} more gaps` : ''}`);
+        if (gaps && gaps.length) parts.push(`no rows ${gaps.slice(0, 3).map(gapText).join('; ')}${gaps.length > 3 ? ` and ${gaps.length - 3} more gaps` : ''}`);
         if (rows.length < total) parts.push(`${grouped ? gx + ' values' : 'rows'} 1–${rows.length} of ${total.toLocaleString('en-US')}`);
         const notice = parts.length ? h('div.lens-notice', null, parts.join(' · ')) : null;
         host.appendChild(h('div.lens-table-wrap', null, h('table.lens-table', null, h('thead', null, head), h('tbody', null, ...body))));

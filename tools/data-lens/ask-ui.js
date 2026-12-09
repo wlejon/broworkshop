@@ -56,11 +56,14 @@ function showAnswer(a, r) {
     const spans = ev.map((s) => {
         const parts = [];
         let rest = s.text;
-        for (const tok of s.missing) {
-            const at = rest.indexOf(tok);
+        const marked = s.missing.map((tok) => ({ tok, at: s.text.indexOf(tok), title: 'not read off any view the companion drew' }))
+            .concat((s.mispaired || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `drawn for ${w.drawnFor}, not ${w.said}` })))
+            .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+        for (const x of marked) {
+            const at = rest.indexOf(x.tok);
             if (at < 0) continue;
-            parts.push(rest.slice(0, at), h('span.lens-unread', { title: 'not read off any view the companion drew' }, tok));
-            rest = rest.slice(at + tok.length);
+            parts.push(rest.slice(0, at), h('span.lens-unread', { title: x.title }, x.tok));
+            rest = rest.slice(at + x.tok.length);
         }
         parts.push(rest);
         if (s.round == null) return h('span.lens-ev.none', null, ...parts);
@@ -104,7 +107,7 @@ export async function askNow(question, opts) {
         let n = 0;
         if (historyFor !== lens.prof()) { history = []; historyFor = lens.prof(); }
         const r = await askData(c, lens, question, Object.assign({ onStep: (round) => showRound(round, n++), history }, opts || {}));
-        history.push({ question, answer: r.answer, spec: r.spec });
+        history.push({ question, answer: r.answer, spec: r.spec, rounds: r.rounds });
         lastQuestion = question;
         const a = $('#lens-answer');
         showAnswer(a, r);

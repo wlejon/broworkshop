@@ -15,6 +15,7 @@ import { boot, $, h, clear, segmented } from '/lib/kit/index.js';
 import { ingest, tableOf } from './ingest.js';
 import { deriveFields } from './derive.js';
 import { profile } from './profile.js';
+import { notesOf } from './notes.js';
 import { tableView } from './views/table.js';
 import { chartView } from './views/chart.js';
 import { autoSpec, findings, applyFix, heal as healLoop } from './heal.js';
@@ -190,6 +191,7 @@ function withDerived(r) {
 function profileOf(table) {
     const prof = profile(table);
     for (const d of derivedFields) if (prof.byName[d.name]) prof.byName[d.name].derivedFrom = { field: d.from, part: d.part };
+    prof.notes = notesOf(table, prof);
     return prof;
 }
 
@@ -234,6 +236,10 @@ function load(input, opts) {
 function showProfile(prof) {
     const el = $('#profile');
     clear(el);
+    const notes = $('#notes');
+    clear(notes);
+    $('#notes-cap').hidden = !prof.notes.length;
+    for (const n of prof.notes) notes.appendChild(h('button.lens-note', { title: 'show it', dataset: { kind: n.kind }, onclick: () => apply(n.spec) }, n.text));
     for (const f of prof.fields) {
         const range = f.min != null && f.kind !== 'time' ? `${+f.min.toPrecision(4)} … ${+f.max.toPrecision(4)}`
             : f.kind === 'time' ? `${new Date(f.min).toISOString().slice(0, 10)} … ${new Date(f.max).toISOString().slice(0, 10)}`

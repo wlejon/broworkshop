@@ -26,7 +26,15 @@ function lineFacts(pts) {
     pts.forEach((p, i) => { if (i > 0 && typical > 0 && p.x - pts[i - 1].x > typical * 1.5) gaps.push(i); });
     const at = (p) => [String(p.label), +p.y.toPrecision(5)];
     const byY = pts.slice().sort((a, b) => b.y - a.y);
+    // What is usual: the middle value, and the band four in five fall in.
+    // "Highest" and "lowest" alone say nothing about a typical point.
+    const quant = (p) => +byY[Math.round((1 - p) * (byY.length - 1))].y.toPrecision(5);
+    const median = quant(0.5);
     return {
+        median, p10: quant(0.1), p90: quant(0.9),
+        peakRatio: median > 0 ? +(byY[0].y / median).toPrecision(2) : null,
+        // The last value before each gap and the first after it.
+        gapEdges: gaps.map((i) => [at(pts[i - 1]), at(pts[i])]),
         gapStarts: new Set(gaps),
         gaps: gaps.map((i) => [String(pts[i - 1].label), String(pts[i].label)]),
         first: at(pts[0]), last: at(pts[pts.length - 1]),

@@ -8,8 +8,13 @@
 // alone; a number written rounded ("about 668", "114.5 million") matches the
 // drawn value it rounds.
 //
+// A number written just after a name must also have been drawn for that name:
+// one drawn for another name is mispaired ("the largest city spans 16,410 km²
+// with 37.4 million" joins Beijing's area to Tokyo's people).
+//
 //   groundAnswer(answer, rounds, drawnText) ->
-//     [{ text, round: index | null, found: [token], missing: [token] }]
+//     [{ text, round: index | null, found: [token], missing: [token],
+//        mispaired: [{ text, said, drawnFor }] }]
 
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
 
@@ -83,8 +88,83 @@ function holds(drawn, c) {
     });
 }
 
-export function groundAnswer(answer, rounds, drawnText) {
-    const drawn = rounds.map((r) => (r.manifest ? drawnOf(drawnText(r.manifest)) : null));
+// The name -> values a view drew together: a bar's label and its value, a
+// line's dates, a table row's text cells and its numbers, a scatter edge's
+// name and its x and y.
+export function pairsOf(m) {
+    const pairs = new Map();
+    const put = (name, v) => {
+        if (name == null || typeof v !== 'number' || !isFinite(v)) return;
+        const k = String(name).toLowerCase();
+        if (!pairs.has(k)) pairs.set(k, []);
+        pairs.get(k).push(v);
+    };
+    if (!m) return pairs;
+    const s = m.series;
+    if (Array.isArray(s) && m.view === 'table') {
+        for (const row of s) {
+            const names = row.filter((c) => typeof c === 'string');
+            for (const n of names) for (const v of row) put(n, v);
+        }
+    } else if (Array.isArray(s)) {
+        for (const [k, v] of s) put(k, v);
+    } else if (s && s.edges) {
+        for (const [, n, x, y] of s.edges) { put(n, x); put(n, y); }
+    }
+    for (const [n, x, y] of m.pointsMarked || []) { put(n, x); if (y != null) put(n, y); }
+    for (const l of m.lines || []) {
+        for (const [k, v] of [l.first, l.last, ...(l.highest || []), ...(l.lowest || [])]) put(k, v);
+        for (const [a, b] of l.gapEdges || []) { put(a[0], a[1]); put(b[0], b[1]); }
+        if (l.name) {
+            for (const [, v] of [l.first, l.last, ...(l.highest || []), ...(l.lowest || []), ...(l.gapEdges || []).flat()]) put(l.name, v);
+            for (const v of [l.median, l.p10, l.p90]) put(l.name, v);
+        }
+    }
+    return pairs;
+}
+
+// A number written right after a name ("Tokyo (2,194 km², 37.4 million)",
+// "Cairo leads at 20,076,000") is a claim about that name: when the views
+// drew the name with values, the number must be one of them. Returns the
+// claims a view drew for another name instead.
+function mispaired(text, claims, allPairs) {
+    const lower = text.toLowerCase();
+    const names = Array.from(allPairs.keys()).filter((n) => n.length >= 3 && !/^\d/.test(n))
+        .flatMap((n) => {
+            const out = [];
+            const re = new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^a-z0-9])`, 'g');
+            let mm;
+            while ((mm = re.exec(lower))) out.push({ n, at: mm.index + mm[1].length, end: mm.index + mm[1].length + n.length });
+            return out;
+        }).sort((a, b) => a.at - b.at);
+    const bad = [];
+    for (const c of claims) {
+        if (c.kind !== 'num') continue;
+        const at = lower.indexOf(c.text.toLowerCase());
+        if (at < 0) continue;
+        // The name just before the number, with no other name between and
+        // within a short reach: what the number is said of.
+        const before = names.filter((x) => x.end <= at && at - x.end <= 40);
+        const owner = before[before.length - 1];
+        if (!owner) continue;
+        const vals = allPairs.get(owner.n) || [];
+        const ok = vals.some((d) => Math.abs(d - c.value) <= c.step / 2 + 1e-9 || (d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
+        if (ok) continue;
+        // Only a mispairing when some other name was drawn with that value.
+        const other = Array.from(allPairs.entries()).find(([n, vs]) => n !== owner.n && vs.some((d) => d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
+        if (other) bad.push({ text: c.text, said: owner.n, drawnFor: other[0] });
+    }
+    return bad;
+}
+
+// `earlier`: what else the companion was given and may cite, which counts as
+// read but is no view of this answer: the rounds of the answers before this
+// one, and text Data Lens counted itself ({ text }: the field list, the notes).
+export function groundAnswer(answer, rounds, drawnText, earlier = []) {
+    const drawnIn = (rs) => rs.map((r) => (r.text ? drawnOf(r.text) : r.manifest ? drawnOf(drawnText(r.manifest)) : null));
+    const drawn = drawnIn(rounds), before = drawnIn(earlier);
+    const allPairs = new Map();
+    for (const r of earlier.concat(rounds)) for (const [k, vs] of pairsOf(r.manifest)) allPairs.set(k, (allPairs.get(k) || []).concat(vs));
     return sentencesOf(String(answer || '')).map((text) => {
         const claims = claimsOf(text);
         let best = null, bestN = 0;
@@ -93,8 +173,9 @@ export function groundAnswer(answer, rounds, drawnText) {
             const n = claims.filter((c) => holds(d, c)).length;
             if (n > 0 && n >= bestN) { best = i; bestN = n; }
         });
-        const missing = claims.filter((c) => !drawn.some((d) => d && holds(d, c))).map((c) => c.text);
+        const missing = claims.filter((c) => !drawn.concat(before).some((d) => d && holds(d, c))).map((c) => c.text);
         const found = claims.filter((c) => !missing.includes(c.text)).map((c) => c.text);
-        return { text, round: best, found, missing };
+        const wrongPair = mispaired(text, claims.filter((c) => !missing.includes(c.text)), allPairs);
+        return { text, round: best, found, missing, mispaired: wrongPair };
     });
 }

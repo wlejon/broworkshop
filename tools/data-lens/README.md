@@ -111,8 +111,17 @@ Each sentence of the answer is tied to its evidence (`evidence.js`). The dates
 and numbers in a sentence are looked up in what each view drew, allowing for
 rounding ("about 668", "114.5 million"), and the view that holds most of them
 is the sentence's. Clicking the sentence brings that view back. A number or
-date no view drew is marked as not read off any view. Multiples ("4x") are the
-model's arithmetic and are not checked.
+date no view drew is marked as not read off any view, unless it is in the field
+list, the notes or the views of the last three answers. A number written just
+after a name must also have been drawn for that name. Before an answer is
+accepted, numbers that fail either check go back to the model once. Multiples
+("4x") and the reasoning between the numbers are not checked.
+
+**notes** (`notes.js`) are counted from the rows on loading, without the model,
+and listed under "odd in the data". A click opens the view that shows one, and
+the companion reads them with every question. There are two kinds:
+- a value of a category with no rows for five or more days on which the others have some
+- a row whose number is over five times any other in its group, such as one mug priced 950 among mugs at 9.5
 
 **explore** (`explore.js`) works in three steps:
 1. The model proposes six different views of the data.

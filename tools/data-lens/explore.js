@@ -7,6 +7,7 @@
 //   // r = { cards: [{ spec, caption, kept, findings, el }], ms }
 
 import { h, clear } from '/lib/kit/index.js';
+import { notesText } from './notes.js';
 import { specSchema, specFrom, SPEC_HELP, profileText, drawnText } from './ask.js';
 
 const SYSTEM = `You are the companion inside Data Lens. A person has just loaded a dataset and wants to know what is in it.
@@ -41,7 +42,7 @@ export async function explore(companion, lens, gallery, opts) {
 
     const p = await companion.ask({
         system: SYSTEM,
-        user: `Dataset "${lens.name()}", ${prof.rows} rows. Fields:\n${profileText(prof)}\n\nPropose ${count} views.`,
+        user: `Dataset "${lens.name()}", ${prof.rows} rows. Fields:\n${profileText(prof)}${notesText(prof)}\n\nPropose ${count} views.`,
         schema: proposalSchema(prof, count),
         maxNew: 220 * count,
     });
@@ -70,7 +71,7 @@ export async function explore(companion, lens, gallery, opts) {
     for (const card of live) {
         const others = live.filter((x) => x !== card).map((x) => `"${x.spec.title}"`).join(', ');
         const user = `View: "${card.spec.title}" (${card.spec.view})\nIt drew:\n${drawnText(card.manifest)}\n\nThe other views beside it: ${others}.`;
-        const c = await companion.ask({ system: CAPTION_SYSTEM, user, schema: CAPTION, maxNew: 140 });
+        const c = await companion.ask({ system: CAPTION_SYSTEM, user, schema: CAPTION, maxNew: 250 });
         if (!c.json) throw new Error('explore: caption did not parse: ' + c.parseError + ': ' + c.text.slice(0, 200));
         card.caption = c.json.caption;
         card.kept = c.json.keep;

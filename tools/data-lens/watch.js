@@ -34,7 +34,7 @@ export function watchFile(path, o) {
             if (c) {
                 const user = `Title: ${diff.after && diff.after.view}\nRows: ${diff.rowsBefore} before, ${diff.rowsAfter} after.\n\nBefore, the view drew:\n${drawnText(diff.before)}\n\nAfter, it drew:\n${drawnText(diff.after)}` +
                     (diff.fresh.length ? `\n\nNew problems with the view since the change: ${diff.fresh.map((f) => f.message).join('; ')}` : '');
-                const r = await c.ask({ system: SYSTEM, user, schema: CHANGE, maxNew: 160 });
+                const r = await c.ask({ system: SYSTEM, user, schema: CHANGE, maxNew: 250 });
                 if (r.json) Object.assign(event, r.json, { ms: r.ms });
             }
             if (o.onChange) o.onChange(event);
