@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Data Lens</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>data lens</h1>
+    <span class="k-sub" id="source">any table-shaped data, shown your way, with a list of what the view gets wrong</span>
+  </header>
+  <div class="k-toolbar">
+    <div id="view-seg" class="k-row k-nowrap" data-pin="view"></div>
+    <div id="chart-controls" class="k-row">
+      <label class="k-field" data-pin="x">x <select id="x-field"></select></label>
+      <label class="k-field" data-pin="y">y <select id="y-field"></select></label>
+      <select id="agg" data-pin="agg"><option value="sum">sum</option><option value="avg">avg</option><option value="count">count</option></select>
+      <select id="scale" data-pin="scale"><option value="linear">linear</option><option value="log">log</option></select>
+      <label class="k-field" data-pin="topN">top <input id="top-n" type="number" min="0" placeholder="all"></label>
+    </div>
+    <div class="k-spacer"></div>
+    <span id="pins" class="k-sub"></span>
+    <button id="unpin" class="small">unpin</button>
+  </div>
+  <div class="k-body">
+    <main class="k-main"><div id="view" class="lens-view"></div></main>
+    <aside class="k-side lens-side">
+      <div class="k-row"><span class="k-cap">findings</span><span id="find-count" class="k-badge"></span><div class="k-spacer"></div><button id="heal">heal</button></div>
+      <ul id="findings" class="lens-findings"></ul>
+      <span class="k-cap">fields</span>
+      <div id="profile" class="lens-profile"></div>
+      <span class="k-cap">steps</span>
+      <div id="history" class="lens-history"></div>
+      <span class="k-cap">data</span>
+      <div class="k-row k-nowrap"><input id="path" class="k-grow" placeholder="path: csv, tsv, json, ndjson, parquet, arrow"><button id="load-path" class="small">open</button></div>
+      <textarea id="paste" rows="4" placeholder="or paste csv / json here"></textarea>
+      <button id="load-paste" class="small">load pasted</button>
+    </aside>
+  </div>
+  <footer class="k-statusbar"><span id="status"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

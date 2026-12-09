@@ -1,0 +1,27 @@
+// format.js — how a view writes a number, and the check that it lost nothing.
+
+/** Decimals a field shows by default: as many as the data carries. */
+export function defaultDecimals(field) {
+    return field && field.decimals ? field.decimals : 0;
+}
+
+/** A number as a view shows it: `decimals` places, thousands grouped unless `plain` (years). */
+export function fmtNum(v, decimals, plain) {
+    if (v == null || Number.isNaN(v)) return '';
+    if (typeof v === 'bigint') return v.toLocaleString('en-US', { useGrouping: !plain });
+    return Number(v).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: !plain });
+}
+
+/**
+ * Distinct values vs distinct shown strings over `values`: when two values
+ * show as one string the view has rounded away a difference in the data.
+ */
+export function precisionCheck(values, decimals) {
+    const raw = new Set(), shown = new Set();
+    for (const v of values) {
+        if (v == null) continue;
+        raw.add(Number(v));
+        shown.add(fmtNum(v, decimals));
+    }
+    return { raw: raw.size, shown: shown.size };
+}

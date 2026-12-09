@@ -1,0 +1,31 @@
+.lens-view { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px var(--k-pad); overflow: hidden; }
+.lens-table-wrap { flex: 1; overflow: auto; min-height: 0; }
+.lens-table { border-collapse: collapse; font-family: var(--k-font); font-size: var(--k-size); }
+.lens-table th { position: sticky; top: 0; background: var(--k-surface); text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--k-border-hi); white-space: nowrap; }
+.lens-table td { padding: 3px 10px; border-bottom: 1px solid var(--k-border); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--k-text); }
+.lens-table td.wrap { white-space: normal; overflow: visible; max-width: 360px; }
+.lens-table td.num { text-align: right; color: var(--k-value); }
+.lens-table td.null { color: var(--k-muted); }
+.lens-th-name { color: var(--k-text); margin-right: 6px; }
+.lens-th-kind { color: var(--k-muted); font-size: 10px; }
+.lens-canvas { flex: 1; width: 100%; min-height: 0; }
+.lens-notice { color: var(--k-muted); font-size: var(--k-size); padding-top: 6px; flex: none; }
+
+.lens-side { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; width: 340px; }
+.lens-findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lens-finding { border: 1px solid var(--k-border); border-left: 3px solid var(--k-warn); border-radius: var(--k-radius); padding: 6px 8px; background: var(--k-surface); }
+.lens-finding.error { border-left-color: var(--k-err); }
+.lens-f-head { display: flex; align-items: center; gap: 8px; }
+.lens-f-kind { color: var(--k-text); font-weight: 600; }
+.lens-f-check { color: var(--k-dim); font-size: 10px; }
+.lens-f-msg { color: var(--k-muted); margin-top: 3px; line-height: 1.35; }
+.lens-f-fix { color: var(--k-dim); font-family: var(--k-font); font-size: 10px; margin-top: 3px; word-break: break-all; }
+.lens-blocked { color: var(--k-dim); font-size: 10px; }
+.lens-profile { display: flex; flex-direction: column; gap: 2px; font-family: var(--k-font); font-size: 11px; }
+.lens-field { display: flex; gap: 6px; align-items: baseline; }
+.lens-field-name { color: var(--k-text); }
+.lens-field-range { color: var(--k-dim); }
+.lens-history { font-family: var(--k-font); font-size: 10px; color: var(--k-dim); max-height: 120px; overflow-y: auto; }
+#paste { width: 100%; box-sizing: border-box; resize: vertical; }
+[data-pin].pinned select, [data-pin].pinned input, select[data-pin].pinned { outline: 1px solid var(--k-accent); }
+#view-seg.pinned button.active { outline: 1px solid var(--k-accent); }
