@@ -22,17 +22,37 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const MONTH = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 
 function sentencesOf(text) {
-    const out = [];
-    const re = /[^.!?]+(?:[.!?]+(?=\s|$)|$)/g;
-    let m;
-    // A decimal point is not a sentence end: split only before a space.
-    const glued = text.replace(/(\d)\.(\d)/g, '$1\u0000$2');
-    while ((m = re.exec(glued))) {
-        const s = m[0].replace(/\u0000/g, '.');
-        if (s.trim()) out.push(s);
-    }
-    return out;
+    // A stop ends a sentence only before a space: "3.9" and "Alpine.js" are
+    // whole. The pieces join back to the text, nothing lost.
+    return text.split(/(?<=[.!?])(?=\s)/).filter((s) => s.trim());
 }
+
+// "more than 15 million": 15.8 is right, though it rounds to 16. 1 when the
+// number at `at` is given as a floor, -1 as a ceiling, else 0.
+function boundOf(s, at) {
+    const lead = s.slice(Math.max(0, at - 24), at).toLowerCase();
+    return /(more than|over|at least|above)\s*[~$€£]?$/.test(lead) ? 1 : /(less than|under|nearly|almost|below|up to)\s*[~$€£]?$/.test(lead) ? -1 : 0;
+}
+
+/**
+ * An answer with what a model running on leaves in it taken out: a sentence
+ * said again, and the piece it was cut off in when it reached `maxLength`.
+ */
+export function tidy(text, maxLength) {
+    const all = sentencesOf(String(text || ''));
+    const said = new Set();
+    let kept = all.filter((s) => {
+        const key = s.toLowerCase().replace(/\s+/g, ' ').trim();
+        return said.has(key) ? false : !!said.add(key);
+    });
+    const ranOn = kept.length < all.length || String(text || '').length >= maxLength - 2;
+    if (ranOn && kept.length > 1 && !/[.!?)"”]\s*$/.test(kept[kept.length - 1])) kept = kept.slice(0, -1);
+    return kept.join('').trim();
+}
+
+// Multiples said in words. Looser than a written number: "double" is 2.2 as
+// well, but "nearly double" is not 1.1.
+const TIMES = { twice: 2, double: 2, doubled: 2, triple: 3, tripled: 3, quadruple: 4, quadrupled: 4, 'two times': 2, 'three times': 3, 'four times': 4, 'five times': 5, 'six times': 6, 'seven times': 7, 'eight times': 8, 'nine times': 9, 'ten times': 10 };
 
 // Claims in a sentence: ISO dates, month-day dates, and numbers (with their
 // written precision and any scale word after them).
@@ -54,6 +74,11 @@ export function claimsOf(s) {
         dateSpans.push([at, at + d.length]);
         return d;
     });
+    s.replace(new RegExp(`\\b(${Object.keys(TIMES).join('|')})\\b(?!-)`, 'gi'), (w, _k, at) => {
+        const n = TIMES[w.toLowerCase()];
+        claims.push({ kind: 'times', text: w, value: n, step: n * 0.4, bound: boundOf(s, at), at, inWords: true });
+        return w;
+    });
     const re = /(\d[\d,]*(?:\.\d+)?)(\s*(?:%|x\b|×|times\b|thousand\b|million\b|billion\b|bn\b|[kKmMbB]\b))?/g;
     let m;
     while ((m = re.exec(s))) {
@@ -63,20 +88,20 @@ export function claimsOf(s) {
         if (at > 0 && /[\w.-]/.test(s[at - 1]) && !rangeEnd) continue;   // inside a word or a range's tail is fine, a name like "id[1]" is not
         const raw = m[1].replace(/,/g, '');
         if (!/\d/.test(raw)) continue;
-        const suffix = (m[2] || '').trim().toLowerCase();
+        // The start of a range is in the unit of its end ("2.5–5.5×", "4-6%").
+        const range = m[2] ? null : /^\s*(?:[-–—]|to)\s*\d[\d,]*(?:\.\d+)?\s*(%|x\b|×|times\b)/.exec(s.slice(re.lastIndex));
+        const suffix = (m[2] || (range && range[1]) || '').trim().toLowerCase();
         const n = parseFloat(raw);
         const decimals = (raw.split('.')[1] || '').length;
-        // "more than 15 million": 15.8 is right, though it rounds to 16.
-        const lead = s.slice(Math.max(0, at - 24), at).toLowerCase();
-        const bound = /(more than|over|at least|above)\s*[~$€£]?$/.test(lead) ? 1 : /(less than|under|nearly|almost|below|up to)\s*[~$€£]?$/.test(lead) ? -1 : 0;
+        const bound = boundOf(s, at);
         if (suffix === 'x' || suffix === '×' || suffix === 'times') {
-            claims.push({ kind: 'times', text: m[0].trim(), value: n, step: Math.pow(10, -decimals), bound });
+            claims.push({ kind: 'times', text: m[0].trim(), value: n, step: Math.pow(10, -decimals), bound, at });
             continue;
         }
         if (!suffix && decimals === 0 && Math.abs(n) < 10) continue;   // "two", "3 stores": not a reading
         if (!suffix && decimals === 0 && n >= 1900 && n <= 2100) continue; // a year
         const scale = SCALE[suffix] || 1;
-        claims.push({ kind: suffix === '%' ? 'pct' : 'num', text: m[0].trim(), value: n * scale, step: Math.pow(10, -decimals) * scale, bound });
+        claims.push({ kind: suffix === '%' ? 'pct' : 'num', text: m[0].trim(), value: n * scale, step: Math.pow(10, -decimals) * scale, bound, at });
     }
     return claims;
 }
@@ -99,10 +124,12 @@ function holds(drawn, c) {
     if (c.kind === 'date') return drawn.text.includes(c.value);
     if (c.kind === 'monthday') return drawn.text.includes(c.value);
     // A multiple the view states itself ("the highest is 3.9x the typical").
-    if (c.kind === 'times') return (drawn.text.match(/\d+(?:\.\d+)?(?=x\b)/g) || []).some((t) => Math.abs(parseFloat(t) - c.value) <= c.step / 2 + 1e-9);
+    if (c.kind === 'times') return !c.inWords && (drawn.text.match(/\d+(?:\.\d+)?(?=x\b)/g) || []).some((t) => Math.abs(parseFloat(t) - c.value) <= c.step / 2 + 1e-9);
     const want = c.value;
     return drawn.nums.some((d) => {
         const v = Math.abs(d);
+        // A drawn ratio said as a percentage: 0.2323 is 23.2%.
+        if (c.kind === 'pct' && v > 0 && v <= 1 && Math.abs(v * 100 - want) <= c.step / 2 + 1e-9) return true;
         // Written to a precision: the drawn value rounds to it, or is within
         // half a percent (an answer may round 667.9 to "about 668").
         return Math.abs(v - Math.abs(want)) <= c.step / 2 + 1e-9 || (v && Math.abs(v - Math.abs(want)) / v <= 0.005);
@@ -114,10 +141,22 @@ function holds(drawn, c) {
 // change from the other, or one as a multiple of the other. Held to the
 // precision it is written in; the pool is kept to what the answer is about,
 // since any number is the difference of some two in a large enough one.
+function matches(c, d) {
+    return Math.abs(d - c.value) <= c.step / 2 + 1e-9 * Math.max(1, Math.abs(d)) ||
+        (c.bound > 0 && d >= c.value && d < c.value + c.step) || (c.bound < 0 && d <= c.value && d > c.value - c.step);
+}
+
+// A multiple relates what is said before it to what comes right after it ("8.8,
+// more than double css-transforms at 7.9"): any two numbers of the sentence
+// would do too much, as its "the other 19" over 8.8 is 2.2.
+// `before` and `after` are the values standing there.
+function multipleHolds(c, before, after) {
+    return before.some((a) => after.some((b) => a && b && matches(c, Math.max(Math.abs(a / b), Math.abs(b / a)))));
+}
+
 function workedOut(c, pool) {
     if (c.kind === 'date' || c.kind === 'monthday') return false;
-    const right = (d) => Math.abs(d - c.value) <= c.step / 2 + 1e-9 * Math.max(1, Math.abs(d)) ||
-        (c.bound > 0 && d >= c.value && d < c.value + c.step) || (c.bound < 0 && d <= c.value && d > c.value - c.step);
+    const right = (d) => matches(c, d);
     const vals = [...new Set(pool.map(Math.abs))];
     return vals.some((a) => vals.some((b) => {
         if (a <= b) return false;
@@ -145,6 +184,7 @@ export function pairsOf(m) {
             const names = row.filter((c) => typeof c === 'string');
             for (const n of names) for (const v of row) put(n, v);
         }
+        for (const t of m.tallies || []) for (const [n, c] of t.counts) put(n, c);
     } else if (Array.isArray(s)) {
         for (const [k, v] of s) put(k, v);
     } else if (s && s.edges) {
@@ -166,39 +206,52 @@ export function pairsOf(m) {
 // "Cairo leads at 20,076,000") or before one in brackets ("16,411 km²
 // (Beijing)") is a claim about that name: when the views
 // drew the name with values, the number must be one of them. Returns the
-// claims a view drew for another name instead.
-function mispaired(text, claims, allPairs) {
+// claims a view drew for another name instead. A small number must be another
+// name's in this answer's own views (`ownPairs`): an earlier question's count
+// of 10 is easily equal and of something else.
+function mispaired(text, claims, allPairs, ownPairs) {
     const lower = text.toLowerCase();
-    const names = Array.from(allPairs.keys()).filter((n) => n.length >= 3 && !/^\d/.test(n))
-        .flatMap((n) => {
-            const out = [];
-            const re = new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^a-z0-9])`, 'g');
-            let mm;
-            while ((mm = re.exec(lower))) out.push({ n, at: mm.index + mm[1].length, end: mm.index + mm[1].length + n.length });
-            return out;
-        }).sort((a, b) => a.at - b.at);
+    const names = namesIn(text, allPairs);
     const bad = [];
     for (const c of claims) {
         if (c.kind !== 'num') continue;
-        const at = lower.indexOf(c.text.toLowerCase());
-        if (at < 0) continue;
+        const at = c.at;
         // The name just before the number, with no other name between and
         // within a short reach: what the number is said of.
         // A name in brackets right after it is the number's own ("2.4 km²
         // (Funafuti) to 16,411 km² (Beijing)"), whatever came before.
         const end = at + c.text.length;
-        const bracketed = names.find((x) => x.at > end && x.at - end <= 24 && /^[^.;,()\d]*\($/.test(lower.slice(end, x.at)));
+        // So is one it is said to be of ("the 0.005 of the other 11").
+        const bracketed = names.find((x) => x.at > end && x.at - end <= 24 &&
+            (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:of|for) (?:the )?$/.test(lower.slice(end, x.at))));
         const before = names.filter((x) => x.end <= at && at - x.end <= 40);
         const owner = bracketed || before[before.length - 1];
         if (!owner) continue;
-        const vals = allPairs.get(owner.n) || [];
-        const ok = vals.some((d) => Math.abs(d - c.value) <= c.step / 2 + 1e-9 || (d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
-        if (ok) continue;
+        const has = (n) => (allPairs.get(n) || []).some((d) => Math.abs(d - c.value) <= c.step / 2 + 1e-9 || (d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
+        // "82 console errors, 38 JS-behavior and 16 pixel-diff": the name
+        // comes after its number, so either neighbour may be the one.
+        const next = names.find((x) => x.at === end + 1);
+        if (has(owner.n) || (next && has(next.n))) continue;
         // Only a mispairing when some other name was drawn with that value.
-        const other = Array.from(allPairs.entries()).find(([n, vs]) => n !== owner.n && vs.some((d) => d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
+        const other = Array.from((Math.abs(c.value) < 1000 ? ownPairs : allPairs).entries()).find(([n, vs]) => n !== owner.n && vs.some((d) => d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
         if (other) bad.push({ text: c.text, said: owner.n, drawnFor: other[0] });
     }
     return bad;
+}
+
+// Where a sentence says the names the views drew, in order.
+function namesIn(text, allPairs) {
+    const lower = text.toLowerCase();
+    return Array.from(allPairs.keys()).filter((n) => n.length >= 3 && /\p{L}/u.test(n))
+        .flatMap((n) => {
+            const out = [];
+            // The bar "other (11)" is "the other 11" or "the others" in a sentence.
+            const said = /^other \(\d+\)$/.test(n) ? 'others?' : n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const re = new RegExp(`(^|[^a-z0-9])${said}(?=$|[^a-z0-9])`, 'g');
+            let mm;
+            while ((mm = re.exec(lower))) out.push({ n, at: mm.index + mm[1].length, end: mm.index + mm[1].length + n.length });
+            return out;
+        }).sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -230,8 +283,12 @@ export async function askGrounded(companion, req, field, sources, drawnText) {
 export function groundAnswer(answer, rounds, drawnText, earlier = []) {
     const drawnIn = (rs) => rs.map((r) => (r.text ? drawnOf(r.text) : r.manifest ? drawnOf(drawnText(r.manifest)) : null));
     const drawn = drawnIn(rounds), before = drawnIn(earlier);
-    const allPairs = new Map();
-    for (const r of earlier.concat(rounds)) for (const [k, vs] of pairsOf(r.manifest)) allPairs.set(k, (allPairs.get(k) || []).concat(vs));
+    const pairsIn = (rs) => {
+        const all = new Map();
+        for (const r of rs) for (const [k, vs] of pairsOf(r.manifest)) all.set(k, (all.get(k) || []).concat(vs));
+        return all;
+    };
+    const allPairs = pairsIn(earlier.concat(rounds)), ownPairs = pairsIn(rounds);
     const read = (c) => drawn.concat(before).some((d) => d && holds(d, c));
     // What its arithmetic may start from: the numbers the answer cites, and
     // those drawn for the names in the same sentence.
@@ -255,9 +312,22 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         };
         const unread = claims.filter((c) => !read(c));
         const pool = unread.length ? cited.concat(named(text)) : [];
-        const worked = unread.filter((c) => isTotal(c) || workedOut(c, pool)).map((c) => c.text);
+        const standing = namesIn(text, allPairs);
+        const multiple = (c) => {
+            // A percentage may be a drawn ratio: 23.1% is 0.231 beside 0.0716.
+            const values = claims.filter((x) => x.kind === 'num' || x.kind === 'pct').sort((a, b) => a.at - b.at);
+            const valueOf = (x) => (x.kind === 'pct' ? [x.value, x.value / 100] : [x.value]);
+            const numAfter = values.find((x) => x.at > c.at), nameAfter = standing.find((x) => x.at > c.at);
+            const after = (numAfter ? valueOf(numAfter) : []).concat(nameAfter ? allPairs.get(nameAfter.n) : []);
+            const here = values.filter((x) => x.at < c.at).flatMap(valueOf)
+                .concat(standing.filter((x) => x.at < c.at).flatMap((x) => allPairs.get(x.n)));
+            // Nothing after it ("4858 ms against 280, about 17x"): any two of
+            // the answer's. Nothing before: what the answer said earlier.
+            return after.length ? multipleHolds(c, here.length ? here : cited, after) : workedOut(c, pool);
+        };
+        const worked = unread.filter((c) => isTotal(c) || (c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
         const missing = unread.map((c) => c.text).filter((t) => !worked.includes(t));
         const seen = claims.filter((c) => read(c));
-        return { text, round: best, found: seen.map((c) => c.text), worked, missing, mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs) };
+        return { text, round: best, found: seen.map((c) => c.text), worked, missing, mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs) };
     });
 }

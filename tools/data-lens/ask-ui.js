@@ -137,6 +137,8 @@ export async function exploreNow(opts) {
     busy = true;
     $('#explore-go').disabled = $('#ask-go').disabled = true;
     const gallery = $('#gallery');
+    // The last answer belongs to the view it was read off, not to these.
+    $('#lens-answer').hidden = true;
     $('#view').hidden = true;
     gallery.hidden = false;
     clear($('#convo'));

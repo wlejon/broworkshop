@@ -3,7 +3,7 @@
 // undone by a fix.
 
 import { check, eq, frames, clickOn, test, done, shot, waitFor } from '/lib/kit/test.js';
-import { groundAnswer, askGrounded } from '/app/evidence.js';
+import { groundAnswer, askGrounded, tidy } from '/app/evidence.js';
 import { drawnText, askData } from '/app/ask.js';
 
 frames(4);
@@ -391,6 +391,30 @@ test('an answer\'s arithmetic is checked against the numbers it starts from', ()
     const year = { manifest: { view: 'bar', series: [['2025-06-15', 1872], ['2025-12-31', 253]] } };
     eq(missing('It falls to 253 by 31 December, after 1,872 on June 15th.', year), '', '31 December and June 15th were drawn');
     eq(missing('It falls to 253 by 30 December.', year), '30 December', 'the day before was not');
+    // Multiples in words, a ratio said as a percentage, the "other" bar.
+    const libs = { manifest: { view: 'bar', series: [['css-grid', 8.75], ['css-transforms', 7.91667], ['chartjs', 1.1875], ['katex', 0.333333]] } };
+    eq(missing('css-grid leads with 8.75, nearly double css-transforms (7.92).', libs), 'double', '1.1x is not nearly double');
+    const kinds3 = { manifest: { view: 'bar', series: [['CONSOLE-ERROR', 82], ['JS-BEHAVIOR', 38], ['PIXEL-DIFF', 16]] } };
+    eq(missing('Console errors lead at 82, more than double JS-BEHAVIOR (38) and five times PIXEL-DIFF (16).', kinds3), '', '2.2 and 5.1');
+    // A multiple relates its neighbours, not any two numbers of the sentence (19 over 8.8 is 2.2).
+    eq(missing('css-grid leads with 8.8, more than double css-transforms at 7.9, while the other 19 trail.', { manifest: { view: 'bar', series: [...libs.manifest.series, ['other (19)', 0.004]] } }), 'double', 'css-grid is 1.1x css-transforms');
+    // The rows a filter keeps are on the page, so they may be cited.
+    eq(missing('82 of the 136 divergent cases are console errors.', { manifest: { ...kinds3.manifest, filtered: true, rowsMatched: 136, rowsAll: 320 } }), '', 'the filter kept 136');
+    const ratio = { manifest: { view: 'bar', series: [['05-diverge-pixel', 0.231481], ['videojs', 0.0715542], ['other (11)', 0.00486314]] } };
+    const all = (t) => groundAnswer(t, [ratio], drawnText).flatMap((s) => s.missing.concat(s.mispaired.map((w) => w.text))).join();
+    eq(all('05-diverge-pixel leads at 23.1%, roughly triple videojs\'s 0.0716 and far above the 0.00486 of the other 11.'), '', 'all three read right');
+    eq(tidy('It is slower. Both were timed. Both were timed. Both were ti', 60), 'It is slower. Both were timed.', 'a run-on answer loses its repeats and its cut-off end');
+    eq(tidy('Kettle. It fell 62%', 700), 'Kettle. It fell 62%', 'an answer without a full stop is left alone');
+    const dotted = 'Alpine.js, Chart.js and KaTeX each have 12 cases. Howler.js has 10!';
+    eq(tidy(dotted, 500), dotted, 'a name with a dot in it loses nothing');
+    eq(groundAnswer(dotted, [libs], drawnText).map((s) => s.text).join(''), dotted, 'nor do the sentences shown');
+    // howlerjs had 10 in the question before; alpinejs has 10 in this one.
+    const fails = { manifest: { view: 'table', rowsShown: 94, rowsTotal: 94, fieldsShown: ['lib'], series: [['alpinejs']], tallies: [{ field: 'lib', values: 2, counts: [['swiper', 12], ['alpinejs', 10]] }] } };
+    const prior = { manifest: { view: 'bar', series: [['alpinejs', 12], ['howlerjs', 10]] } };
+    const joined = (t) => groundAnswer(t, [fails], drawnText, [prior]).flatMap((s) => s.missing.concat(s.mispaired.map((w) => w.drawnFor))).join();
+    eq(joined('alpinejs alone has 10 of them.'), '', 'its own count, whatever another question drew');
+    fails.manifest.tallies = [];
+    eq(joined('alpinejs alone has 10 of them.'), '', 'an earlier question\'s number accuses nobody');
     // A sum of what the sentence lists, though an earlier view drew it as Africa's.
     const africa = { manifest: { view: 'table', series: [['Cairo', 'Egypt', 20076000], ['Lagos', 'Nigeria', 13463000], ['Nairobi', 'Kenya', 4735000]] } };
     const regions = { manifest: { view: 'bar', series: [['Africa', 38274000], ['Europe', 48377000]] } };
@@ -403,6 +427,14 @@ test('an answer\'s arithmetic is checked against the numbers it starts from', ()
     eq(missing('It peaked at 1,872, roughly 4x a typical day of 480.', days), '', 'roughly 4x');
     check(/3x/.test(missing('It peaked at 1,872, 2–3x a typical day of 480.', days)), '2–3x is not what 1,872 and 480 give');
     check(/3x/.test(missing('It peaked at 1,872, 2-3x a typical day of 480.', days)), 'nor with a plain hyphen');
+});
+
+test('a long table counts its rows per name', () => {
+    L.sample('shop');
+    L.apply({ view: 'table', columns: ['date', 'store', 'revenue'], where: [{ field: 'product', op: '=', value: 'lamp' }] });
+    const m = L.report().manifest, t = m.tallies.find((x) => x.field === 'store');
+    eq(t.counts.reduce((a, [, n]) => a + n, 0), m.rowsTotal, 'every filtered row is counted once');
+    check(new RegExp(`from the ${m.rowsTotal} of ${m.rowsAll} rows[^]*the first 12 rows[^]*each store: ${t.counts[0][0]}: ${t.counts[0][1]}`).test(drawnText(m)), 'and the companion is told: ' + drawnText(m).slice(-300));
 });
 
 test('max and min per group; a summed price is a finding', () => {

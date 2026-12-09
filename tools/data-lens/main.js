@@ -58,6 +58,7 @@ function renderInto(host, spec) {
     m.filtered = !!data.whereText;
     m.filterStated = !data.whereText || (host.textContent || '').includes(data.whereText);
     m.rowsMatched = data.whereText ? data.table.stats().rowCount : prof.rows;
+    m.rowsAll = prof.rows;
     return m;
 }
 

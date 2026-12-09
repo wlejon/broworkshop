@@ -31,6 +31,20 @@ export function gapText(g) {
     return `${missingSpan(a, b)} (${n ? `the unfiltered data has ${n.toLocaleString('en-US')} rows on ${days} days in between` : 'the unfiltered data has none in between either'})`;
 }
 
+// The rows the manifest lists; of a longer table they are only its start.
+const SAMPLE = 12;
+
+// How many of all the table's rows each value of its category columns has, the
+// most first: what the rows listed can't say of the rest.
+function tallies(table, fields) {
+    return fields.filter((f) => f.kind === 'category').slice(0, 4).map((f) => {
+        const counts = table.query().groupBy(f.name).agg({ n: bro.table.count() }).toArray()
+            .filter((g) => g[f.name] != null && g[f.name] !== '')
+            .map((g) => [String(g[f.name]), Number(g.n)]).sort((a, b) => b[1] - a[1]);
+        return { field: f.name, values: counts.length, counts: counts.slice(0, 20) };
+    });
+}
+
 export const tableView = {
     name: 'table',
     render(host, data, spec) {
@@ -138,7 +152,8 @@ export const tableView = {
             highlightMissing: (spec.highlight || []).filter((s) => String(s) && !hlHit.has(String(s).toLowerCase())),
             fieldsTotal: prof.fields.length,
             precision,
-            series: rows.slice(0, 12).map((r) => fields.map((f) => r[f])),
+            series: rows.slice(0, SAMPLE).map((r) => fields.map((f) => r[f])),
+            tallies: grouped || total <= SAMPLE ? [] : tallies(table, fields.map((f) => prof.byName[f])),
             sort,
             // Header cells' x ranges, so a finding at a rect maps to its field.
             columns: Array.from(host.querySelectorAll('th')).map((th) => {

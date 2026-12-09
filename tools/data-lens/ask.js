@@ -11,7 +11,7 @@
 import { OPS } from './filter.js';
 import { gapText } from './views/table.js';
 import { missingSpan } from './views/format.js';
-import { groundAnswer } from './evidence.js';
+import { groundAnswer, tidy } from './evidence.js';
 import { notesText } from './notes.js';
 import { tableAgg } from './views/agg.js';
 
@@ -82,7 +82,7 @@ const SYSTEM = `You are the companion inside Data Lens, a tool that shows a data
 A person asks a question. You reply with one JSON object: a short thought, the view spec that answers it, done, and an answer.
 ${SPEC_HELP}
 A table answering a question shows only the columns that matter, sorted so the answer reads from the top.
-When you are done, the view is what the person looks at beside your answer: make it show the answer (highlight what you name).
+When you are done, the view is what the person looks at beside your answer: make it show the answer (highlight what you name). When a highlight is all that is left to add, add it in the reply that sets done true.
 After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
 Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences (at most 60 words) using only the numbers shown to you. While done is false, answer is "". Keep each thought under 50 words.
 Never invent numbers. If the data cannot answer the question, say so in the answer.
@@ -91,13 +91,20 @@ Know the view only from what Data Lens reports it drew: if it says a table is no
 
 export function drawnText(m) {
     if (!m) return '(nothing drawn)';
+    // The page says how many rows a filter kept; so is the companion told.
+    return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps: ` : '') + seriesText(m);
+}
+
+function seriesText(m) {
     const s = m.series;
     if (Array.isArray(s) && m.view === 'table') {
         // Say what the table is, not only what's in it: the model must not
         // assume an order or a count the view doesn't have.
         return (m.groupedBy ? `a table of ${m.rowsShown} of ${m.rowsTotal} ${m.groupedBy} values (one row per ${m.groupedBy}), ` : `a table of ${m.rowsShown} of ${m.rowsTotal} rows, `) +
             (m.sort ? `sorted by ${m.sort.field} ${m.sort.dir}` : 'in the file\'s order (not sorted)') +
-            `, columns ${JSON.stringify(m.fieldsShown)}; rows: ` + JSON.stringify(s) +
+            `, columns ${JSON.stringify(m.fieldsShown)}; ${m.rowsTotal > s.length ? `the first ${s.length} ` : ''}rows: ` + JSON.stringify(s) +
+            (m.tallies || []).map((t) => `\n  how many of all ${m.rowsTotal} rows have each ${t.field}: ` + t.counts.map(([v, n]) => `${v}: ${n}`).join('; ') +
+                (t.values > t.counts.length ? `; and ${t.values - t.counts.length} more values` : '')).join('') +
             (m.gaps ? (m.gaps.length ? `\n  no rows at all ${m.gaps.slice(0, 6).map(gapText).join('; ')}` : `\n  no ${m.groupedBy} missing between the first and last`) : '');
     }
     if (m.view === 'line' && m.lines) {
@@ -174,7 +181,7 @@ export function specFrom(raw) {
 // in the view it already has is what the companion is asked to do.
 function drawsSame(a, b) {
     if (!a || !b) return false;
-    const look = new Set(['title', 'scale','labelAngle', 'horizontal', 'opacity', 'pointSize', 'wrap', 'decimals']);
+    const look = new Set(['title', 'scale', 'labelAngle', 'horizontal', 'opacity', 'pointSize', 'wrap', 'decimals']);
     const data = (s) => JSON.stringify(Object.keys(s).filter((k) => !look.has(k)).sort().map((k) => [k, s[k]]));
     return data(a) === data(b);
 }
@@ -217,6 +224,7 @@ export async function askData(companion, lens, question, opts) {
         const askMs = Date.now() - tAsk;
         if (!r.json) throw new Error('companion reply did not parse: ' + r.parseError);
         const reply = r.json;
+        reply.answer = tidy(reply.answer, schema.properties.answer.maxLength);
         const spec = specFrom(reply.spec);
         let shown;
         const tLens = Date.now();
@@ -270,7 +278,7 @@ export async function askData(companion, lens, question, opts) {
         system: SYSTEM, user: transcriptOf() + '\n\nThat was your last view. Answer the question now from everything shown above, in one or two sentences (at most 60 words); if some part is still unsure, say which.',
         schema: FINAL, maxNew: 400, effort: o.effort,
     });
-    const answer = (r.json && r.json.answer) || last.answer || '';
+    const answer = tidy((r.json && r.json.answer) || last.answer, FINAL.properties.answer.maxLength);
     rounds.push({ thought: '(answer from the views so far)', spec: last.spec, healed: last.healed, findings: [], ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: true, answer, final: true });
     return { answer, spec: last.healed, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [],
         evidence: groundAnswer(answer, rounds, drawnText, earlier) };
@@ -306,7 +314,7 @@ export function pointAtAnswer(lens, shown, answer) {
     return { spec: healed.spec || next, names: named };
 }
 
-const FINAL = { type: 'object', properties: { answer: { type: 'string', minLength: 1, maxLength: 700 } }, required: ['answer'] };
+const FINAL = { type: 'object', properties: { answer: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['answer'] };
 
 /** What an earlier view showed, without its samples: enough to remember it by. */
 export function briefText(m) {
