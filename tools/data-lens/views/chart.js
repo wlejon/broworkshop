@@ -255,7 +255,8 @@ export const chartView = {
                 // a shaded band, so a missing fortnight reads as missing.
                 const multi = prepared.series.length > 1;
                 const names = prepared.series.map((s) => s.name);
-                const hl = multi ? (spec.highlight || []).filter((k) => names.includes(k)) : [];
+                let hl = multi ? (spec.highlight || []).filter((k) => names.includes(k)) : [];
+                if (hl.length === names.length) hl = [];   // every line picked out is none picked out
                 const lit = (s) => !hl.length || hl.includes(s.name);
                 const drawn = prepared.series.map((s, si) => ({ s, f: lineFacts(s.points), color: multi ? SERIES[si] : MARK }));
                 m.lines = [];
@@ -412,7 +413,10 @@ export const chartView = {
         if (m.scale === 'log') parts.push('log scale');
         if (m.gaps && m.gaps.length) parts.push(`${m.gaps.length} gap${m.gaps.length > 1 ? 's' : ''} with no data`);
         if (spec.view === 'line' && spec.smooth > 1) parts.push(`each point the average of the last ${Math.floor(spec.smooth)} ${data.prof.byName[spec.x].kind === 'time' ? 'days' : 'points'}`);
-        if (spec.highlight && spec.highlight.length) parts.push('highlighted: ' + spec.highlight.join(', '));
+        const shownHl = m.lines && m.lines.length > 1 ? m.lines.filter((l) => l.highlighted && m.lines.some((o) => !o.highlighted)).map((l) => l.name)
+            : m.pointsMarked ? m.pointsMarked.map(([k]) => k)
+            : prepared.bars ? (spec.highlight || []).filter((k) => prepared.bars.some((b) => String(b.key) === k)) : [];
+        if (shownHl.length) parts.push('highlighted: ' + shownHl.join(', '));
         legend.textContent = parts.join(' · ');
         if (m.lines && m.lines.length > 1) {
             const anyLit = m.lines.some((l) => l.highlighted);

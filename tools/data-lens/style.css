@@ -2,6 +2,9 @@
 .lens-askbar input { font-size: 13px; }
 .lens-answer { padding: 12px var(--k-pad) 0; color: var(--k-ok); font-family: var(--k-font-ui); font-size: 14px; line-height: 1.45; flex: none; }
 .lens-answer.unfinished { color: var(--k-warn); }
+.lens-answer.stale { color: var(--k-muted); }
+.lens-answer.stale button { margin-left: 10px; }
+.lens-stale-tag { color: var(--k-warn); }
 .lens-convo { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
 .lens-round { border: 1px solid var(--k-border); border-radius: var(--k-radius); padding: 6px 8px; background: var(--k-surface); }
 .lens-change { margin: 10px var(--k-pad) 0; padding: 8px 12px; border-left: 3px solid var(--k-accent); background: var(--k-surface); color: var(--k-text); font-family: var(--k-font-ui); font-size: 13px; line-height: 1.4; flex: none; }

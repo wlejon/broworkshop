@@ -41,6 +41,22 @@ function showRound(r, i) {
     list.scrollTop = list.scrollHeight;
 }
 
+let lastQuestion = '';
+
+/**
+ * The data under a shown answer changed: the answer stays, marked as from
+ * before, with the question one click from being asked again.
+ * Returns whether there was an answer to mark.
+ */
+export function markAnswerStale() {
+    const a = $('#lens-answer');
+    if (a.hidden || !lastQuestion || a.classList.contains('stale')) return false;
+    a.classList.add('stale');
+    a.insertBefore(h('span.lens-stale-tag', null, 'answered before the data changed: '), a.firstChild);
+    a.appendChild(h('button.small', { id: 'ask-again', onclick: () => askNow(lastQuestion).catch(() => {}) }, 'ask again'));
+    return true;
+}
+
 export async function askNow(question, opts) {
     if (busy) throw new Error('the companion is still answering');
     busy = true;
@@ -56,9 +72,11 @@ export async function askNow(question, opts) {
         if (historyFor !== lens.prof()) { history = []; historyFor = lens.prof(); }
         const r = await askData(c, lens, question, Object.assign({ onStep: (round) => showRound(round, n++), history }, opts || {}));
         history.push({ question, answer: r.answer, spec: r.spec });
+        lastQuestion = question;
         const a = $('#lens-answer');
         a.textContent = r.answer || '(no answer)';
         a.hidden = false;
+        a.classList.remove('stale');
         a.classList.toggle('unfinished', !!r.outOfViews);
         setState(`${r.rounds.length} round${r.rounds.length > 1 ? 's' : ''}, ${(r.ms / 1000).toFixed(1)} s`, r.outOfViews ? 'warn' : 'ok');
         ui.log(`asked "${question}": ${r.rounds.length} rounds`);

@@ -18,7 +18,7 @@ import { tableView } from './views/table.js';
 import { chartView } from './views/chart.js';
 import { autoSpec, findings, applyFix, heal as healLoop } from './heal.js';
 import { applyWhere, describeWhere } from './filter.js';
-import { initAsk, askNow, exploreNow, currentCompanion } from './ask-ui.js';
+import { initAsk, askNow, exploreNow, currentCompanion, markAnswerStale } from './ask-ui.js';
 import { watchFile } from './watch.js';
 import { shopNdjson } from './samples/shop.js';
 
@@ -276,6 +276,7 @@ function startWatch(path) {
             el.classList.toggle('quiet', ev.notable === false && !ev.diff.fresh.length);
             el.hidden = false;
             state.lastChange = ev;
+            ev.answerStale = markAnswerStale();
             render();
         },
     });
