@@ -35,10 +35,11 @@ pub fn thick<F>(field: F, p: vec3<f32>, cover: f32, fine: bool) -> f32 {
     if (g <= 0.2) { return 0.0; }
     // Flat under, domed over, the higher where more has gathered.
     let up = h / (0.3 + 0.7 * g);
-    // (The flat of it is not a floor: it sags and lifts with the air under.)
+    // (The flat of it is not a floor: it sags in round bellies, creased
+    // between.)
     var low: f32 = h;
     if (h < 0.4) {
-        low -= 0.16 * noise::at(field, vec3<f32>(p.x / 1150.0, 0.37, p.z / 1150.0)).y + 0.09 * noise::at(field, vec3<f32>(p.z / 420.0, 0.71, p.x / 420.0)).w;
+        low -= 0.16 * (1.0 - noise::at(field, vec3<f32>(p.x / 1150.0, 0.37, p.z / 1150.0)).y) + 0.09 * (1.0 - noise::at(field, vec3<f32>(p.z / 420.0, 0.71, p.x / 420.0)).w);
     }
     let shape = smoothstep(0.0, 0.12, low) * sqrt(sat(1.0 - up * up));
     let full = smoothstep(0.25, 0.6, g) * shape;
