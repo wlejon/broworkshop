@@ -38,6 +38,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.roughness = mix(0.7, 0.28, wet);
     out.specular = mix(0.4, 1.0, wet);
     out.metallic = 0.0;
+    out.alpha = 1.0;
     out.leaf = 1.0;
     out.subsurface = 0.2 * (1.0 - 0.6 * wet);
     return out;
