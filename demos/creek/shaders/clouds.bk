@@ -96,7 +96,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         let t = (heaven::VEIL - eye.y) / ray.dir.y;
         let p = ray.dir * t;
         let w = p.xz + eye.xz + params.drift.zw;
-        let depth = heaven::veil(field, custom::repeat, w, params.ice) * (1.0 - smoothstep(38000.0, 70000.0, t)) / max(sqrt(ray.dir.y), 0.3);
+        let depth = heaven::veil(field, custom::repeat, w, params.ice, 1.0) * (1.0 - smoothstep(38000.0, 70000.0, t)) / max(sqrt(ray.dir.y), 0.3);
         let pass = exp(-depth);
         let sun = volume::sun_light(p) * (0.55 * heaven::phase(c, 0.7) + 0.45 * heaven::phase(c, 0.1));
         let share = through * (1.0 - pass);

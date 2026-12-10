@@ -24,7 +24,9 @@ struct Params {
 @binding(4, 1) var field: texture3d<vec4<f32>>;
 @binding(4, 2) var gas: texture3d<vec4<f32>>;
 
-const PERIOD: f32 = 1.6;     // s a ripple is carried before it is dealt again
+// s a ripple is carried before it is dealt again (longer, and the current,
+// slower at its sides, draws it out into strands)
+const PERIOD: f32 = 0.8;
 const STEPS: i32 = 22;
 
 fn pcg(v: u32) -> u32 {
@@ -170,7 +172,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let bend = cb.xy / cb.w * 0.5 + vec2<f32>(0.5) - uv;
     let room = select(bend > vec2<f32>(0.0), vec2<f32>(1.0) - uv, uv);
     let size = abs(bend) + vec2<f32>(1e-5);
-    var bed = uv + bend * (room / (room + size));
+    // (Over some times its own length, or the bed is drawn out along the edge.)
+    var bed = uv + bend * min(room / (3.5 * size), vec2<f32>(1.0));
     if (scene::linear_depth(scene::sample_scene_depth(bed)) < surface) { bed = uv; }
     let path = max(deep, 0.0) / max(-bent.y, 0.2) + max(deep, 0.0);
     let clear = exp(-path * vec3<f32>(0.85, 0.75, 1.5));

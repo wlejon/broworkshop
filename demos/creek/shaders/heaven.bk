@@ -55,7 +55,8 @@ pub fn thick(field: texture3d<vec4<f32>>, s: sampler, p: vec3<f32>, cover: f32, 
 // The veil's depth where a ray meets it: what the heaps' tops let go, spread
 // thin over where they gather and combed out along the high wind. Broken
 // into small flecks where it is thickest, as the heaps are into billows.
-pub fn veil(field: texture3d<vec4<f32>>, s: sampler, xz: vec2<f32>, amount: f32) -> f32 {
+// `combed`: how much of its fibres shows (1 all of them, 0 their mean).
+pub fn veil(field: texture3d<vec4<f32>>, s: sampler, xz: vec2<f32>, amount: f32, combed: f32) -> f32 {
     let q = vec2<f32>(xz.x * 0.86 + xz.y * 0.5, xz.y * 0.86 - xz.x * 0.5);
     let bend = field.sample_lod(s, vec3<f32>(q.x / 47000.0, 0.4, q.y / 47000.0), 0.0).x - 0.5;
     // (The heaps' own broad field, gather's, as wide again up there.)
@@ -65,8 +66,8 @@ pub fn veil(field: texture3d<vec4<f32>>, s: sampler, xz: vec2<f32>, amount: f32)
     let b = field.sample_lod(s, vec3<f32>(q.x / 8200.0, 0.55, y / 1500.0), 0.0).x;
     let fleck = field.sample_lod(s, vec3<f32>(q.x / 2600.0, 0.3, y / 1900.0), 0.0).y;
     let body = smoothstep(0.36, 0.8, 0.55 * broad + 0.5 * a);
-    let fibres = sat(0.25 + 1.5 * (b - 0.35));
-    return amount * body * mix(fibres, sat(1.8 * (fleck - 0.3)) * (0.4 + 0.6 * fibres), 0.6 * smoothstep(0.3, 0.9, body));
+    let fibres = mix(0.47, sat(0.25 + 1.5 * (b - 0.35)), combed);
+    return amount * body * mix(fibres, mix(0.36, sat(1.8 * (fleck - 0.3)), combed) * (0.4 + 0.6 * fibres), 0.6 * smoothstep(0.3, 0.9, body));
 }
 
 // The share of light a drop scatters through an angle (cosine c): forward
@@ -96,7 +97,8 @@ pub fn glimpse(field: texture3d<vec4<f32>>, s: sampler, low: vec2<f32>, high: ve
         light += (sun * (glow * mix(1.0, 0.35, d)) + sky * (0.4 + 0.15 * (i as f32))) * (through * (1.0 - pass));
         through *= pass;
     }
-    let pass = exp(-veil(field, s, high + dir.xz * (VEIL / dir.y), ice));
+    // (Ripples finer than are drawn spread what they mirror: its fibres are lost.)
+    let pass = exp(-veil(field, s, high + dir.xz * (VEIL / dir.y), ice, 0.15));
     light += (sun * phase(c, 0.4) + sky * 0.8) * (through * (1.0 - pass));
     return vec4<f32>(light, through * pass);
 }
