@@ -1,10 +1,10 @@
 // fire.js — the small fire on the gravel bar: its ring of stones, its sticks
-// and coals, its flames (flame.bk), the sparks off it and the light it gives.
+// and coals, its flames (burn.js), the sparks off it and the light it gives.
 // It is lit by dark, and cold by day.
 import { grid, hook, program, Rows } from "/app/build.js";
 import { random, noise, smooth, landAt, HEARTH } from "/app/land.js";
 import { stoneMesh } from "/app/stones.js";
-import { wanderer } from "/app/wind.js";
+import { createBurn } from "/app/burn.js";
 
 const CANDELA = 640; // at its height; the night it lights is day.js's, not a real one's
 
@@ -63,9 +63,10 @@ export async function createFire(scene, scans, field, water) {
         node.hookStill = true;
     }
 
-    const flames = scene.createMesh({ name: 'flames', mesh: 'box', color: [0, 0, 0, 0.5], castsShadow: false, position: [foot[0], foot[1] + 0.85, foot[2]], scale: [0.84, 1.7, 0.84] });
-    flames.setShader(await program('fire', { foot, t: 0, lean: [0, 0], lit: 0, high: 1 }));
-    flames.setShaderTexture('field', field);
+    const burn = await createBurn();
+    const flames = scene.createMesh({ name: 'flames', mesh: 'box', color: [0, 0, 0, 0.5], castsShadow: false, position: [foot[0], foot[1] + 0.72, foot[2]], scale: [0.8, 1.44, 0.8] });
+    flames.setShader(await program('fire', { foot, t: 0, lit: 0 }));
+    for (const n of [flames, water]) n.setShaderTexture('gas', burn.texture);
 
     const p = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], motes = new Rows();
     for (let i = 1; i <= 64; i++) motes.add(0, 0, 0, 1, ...foot, ...foot, i <= 26 ? i * 1.37 : -i * 1.37);
@@ -78,10 +79,9 @@ export async function createFire(scene, scans, field, water) {
 
     const light = scene.createLight({ type: 'point', color: [1, 0.36, 0.08], intensity: 0, range: 40, radius: 0.16, castsShadow: true, position: [foot[0], foot[1] + 0.3, foot[2]] });
 
-    const draw = wanderer(rnd, 1.3), flick = wanderer(rnd, 0.16), shiver = wanderer(rnd, 0.05);
     let since = 99, until = 3, t = 0, lean = [0, 0];
     const fire = {
-        foot, light, flames,
+        foot, light, flames, burn,
         /** How far it is lit, 0 out to 1: day.js sets it. */
         lit: 0,
         /** Its light now, flickering about lit. */
@@ -97,13 +97,14 @@ export async function createFire(scene, scans, field, water) {
             flames.visible = sparks.visible = lit > 0.01;
             t += dt;
             since += dt;
-            const high = 0.92 + 0.12 * draw(dt) + 0.05 * breeze.strength, flicker = 0.1 * flick(dt) + 0.04 * shiver(dt);
-            fire.glow = lit * Math.max(0.3, high + flicker);
+            if (lit > 0.01) burn.step(dt, lit, breeze.way.map((w) => 0.9 * breeze.strength * w));
+            // Half its light is the coals', which hold steady under the flames.
+            fire.glow = lit * (0.5 + 0.5 * Math.min(1.8, burn.light));
             light.intensity = CANDELA * fire.glow;
             for (const i of [0, 1]) lean[i] += (0.55 * breeze.strength * breeze.way[i] - lean[i]) * (1 - Math.exp(-dt / 0.5));
             for (const n of embers) { n.setShaderUniform('t', t); n.setShaderUniform('lit', lit); }
-            for (const [k, v] of Object.entries({ t, lit, high, lean })) flames.setShaderUniform(k, v);
-            for (const [k, v] of Object.entries({ fire_t: t, fire_lit: lit, fire_high: high, fire_lean: lean })) water.setShaderUniform(k, v);
+            for (const [k, v] of Object.entries({ t, lit })) flames.setShaderUniform(k, v);
+            water.setShaderUniform('fire_lit', lit);
             for (const [k, v] of Object.entries({ t, since, lean })) sparks.setShaderUniform(k, v);
             until -= dt;
             if (until > 0) return;

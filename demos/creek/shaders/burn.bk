@@ -1,0 +1,260 @@
+// The fire's gas, on a grid of cells standing over the hearth (burn.js):
+// fuel rises off the coals, burns where it has air, and its heat lifts and
+// rolls it. Stores are [x, y, z] over the grid, y up, its floor at y = 0.
+// Velocity is in m/s. A cell of `gas` is x its heat (1 about 1500 K), y the
+// fuel still in it, z its soot, w how fast it is burning.
+
+pub const NX: i32 = 80;
+pub const NY: i32 = 144;
+pub const NZ: i32 = 80;
+pub const CELL: f32 = 0.01;        // m
+
+@knob const LIFT: f32 = 9.5;       // m/s2 a full heat rises at
+@knob const CURL: f32 = 9.0;       // how far the grid's lost eddies are given back
+@knob const THICK: f32 = 0.14;     // how far each cell's speed is evened with its neighbours', a step
+@knob const BURNS: f32 = 1.7;      // fuel a second
+@knob const SWELL: f32 = 0.9;      // how the burning gas spreads, 1/s
+
+fn hash(x: i32, y: i32, z: i32) -> f32 {
+    var a: u32 = ((x * 374761393) ^ (y * 668265263) ^ (z * 873293251)) as u32;
+    a = (a ^ (a >> 13u)) * 1274126177u;
+    return ((a ^ (a >> 16u)) & 65535u) as f32 / 65535.0;
+}
+
+// Value noise, 0 to 1.
+fn noise(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let x = i.x as i32;
+    let y = i.y as i32;
+    let z = i.z as i32;
+    let a = mix(mix(hash(x, y, z), hash(x + 1, y, z), u.x), mix(hash(x, y + 1, z), hash(x + 1, y + 1, z), u.x), u.y);
+    let b = mix(mix(hash(x, y, z + 1), hash(x + 1, y, z + 1), u.x), mix(hash(x, y + 1, z + 1), hash(x + 1, y + 1, z + 1), u.x), u.y);
+    return mix(a, b, u.z);
+}
+
+fn within(p: vec3<f32>) -> vec3<f32> {
+    return clamp(p, vec3<f32>(0.0), vec3<f32>((NX - 1) as f32 - 0.001, (NY - 1) as f32 - 0.001, (NZ - 1) as f32 - 0.001));
+}
+
+// Carried on the flow: dst is what of `src` lies a step upstream (or down, by `dt`'s sign).
+@kernel @grid(3)
+fn k_carry(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32) {
+    let v = vel[g.x(), g.y(), g.z()].xyz;
+    let p = within(vec3<f32>(g.x() as f32, g.y() as f32, g.z() as f32) - v * (dt / CELL));
+    let i = floor(p);
+    let f = p - i;
+    let x = i.x as i32;
+    let y = i.y as i32;
+    let z = i.z as i32;
+    let a = mix(mix(src[x, y, z], src[x + 1, y, z], f.x), mix(src[x, y + 1, z], src[x + 1, y + 1, z], f.x), f.y);
+    let b = mix(mix(src[x, y, z + 1], src[x + 1, y, z + 1], f.x), mix(src[x, y + 1, z + 1], src[x + 1, y + 1, z + 1], f.x), f.y);
+    dst[g.x(), g.y(), g.z()] = mix(a, b, f.z);
+}
+
+// What carrying blurred, put back (MacCormack): `there` is src carried on,
+// `back` that carried home again, whose miss of src is twice the blur. Held
+// within what lay about the place it came from.
+@kernel @grid(3)
+fn k_sharpen(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, there: read_store<vec4<f32>, 3>,
+             back: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32) {
+    let x0 = g.x();
+    let y0 = g.y();
+    let z0 = g.z();
+    let v = vel[x0, y0, z0].xyz;
+    let i = floor(within(vec3<f32>(x0 as f32, y0 as f32, z0 as f32) - v * (dt / CELL)));
+    let x = i.x as i32;
+    let y = i.y as i32;
+    let z = i.z as i32;
+    var lo: vec4<f32> = src[x, y, z];
+    var hi: vec4<f32> = lo;
+    for (var k: i32 = 1; k < 8; k += 1) {
+        let c = src[x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)];
+        lo = min(lo, c);
+        hi = max(hi, c);
+    }
+    dst[x0, y0, z0] = clamp(there[x0, y0, z0] + (src[x0, y0, z0] - back[x0, y0, z0]) * 0.5, lo, hi);
+}
+
+fn spin(vel: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32) -> vec3<f32> {
+    let dx = vel[min(x + 1, NX - 1), y, z] - vel[max(x - 1, 0), y, z];
+    let dy = vel[x, min(y + 1, NY - 1), z] - vel[x, max(y - 1, 0), z];
+    let dz = vel[x, y, min(z + 1, NZ - 1)] - vel[x, y, max(z - 1, 0)];
+    return vec3<f32>(dy.z - dz.y, dz.x - dx.z, dx.y - dy.x) * (0.5 / CELL);
+}
+
+// A step of burning: fuel off the bed, its heat, the forces on the gas.
+@kernel @grid(3)
+fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 3>, vel_out: write_store<vec4<f32>, 3>,
+          gas_out: write_store<vec4<f32>, 3>, dt: f32, t: f32, lit: f32, wind_x: f32, wind_z: f32) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    var v: vec3<f32> = vel[x, y, z].xyz;
+    var c: vec4<f32> = gas[x, y, z];
+    let p = vec3<f32>(x as f32 - 0.5 * ((NX - 1) as f32), y as f32, z as f32 - 0.5 * ((NZ - 1) as f32)) * CELL;
+
+    // The bed gives off its fuel in patches that come and go, most from its
+    // heart, and the sticks that lean over it give some higher up.
+    let r = length(p.xz);
+    let patches = noise(vec3<f32>(p.x * 17.0, t * 1.9, p.z * 17.0)) * 0.65 + noise(vec3<f32>(p.x * 41.0 + 7.0, t * 4.3, p.z * 41.0)) * 0.35;
+    let heart = 1.0 - smoothstep(0.1, 0.17, r + 0.08 * (patches - 0.5));
+    let bed = heart * (1.0 - smoothstep(0.015, 0.045, p.y)) * smoothstep(0.3, 0.62, patches);
+    let a = atan2(p.z, p.x) * (8.0 / 6.2832);
+    let stick = (1.0 - smoothstep(0.1, 0.32, abs(fract(a) - 0.5))) * (1.0 - smoothstep(0.015, 0.035, abs(r - (0.03 + 0.95 * max(0.1 - p.y, 0.0))))) *
+                step(p.y, 0.11) * smoothstep(0.42, 0.7, patches);
+    let gives = max(bed, 0.75 * stick) * lit;
+    c.y += (1.15 * gives - c.y) * (1.0 - exp(-dt * 30.0)) * step(0.02, gives);
+    c.x = max(c.x, 0.55 * gives);
+
+    // It burns where air has reached it: the thick of it slower than its skin.
+    let fuel = min(c.y, (BURNS * (0.55 + 0.45 * exp(-2.0 * c.y))) * dt);
+    c.y -= fuel;
+    c.w = fuel / dt / BURNS;
+    c.x += (1.05 - c.x) * (1.0 - exp(-dt * 24.0 * c.w));
+    c.z += fuel * 0.85;
+    // Heat goes as light, the fastest from the hottest; soot burns away in it.
+    let h = c.x * c.x;
+    c.x = max(c.x - (0.75 * c.x + 3.4 * h * h) * (1.0 - c.w) * dt, 0.0);
+    c.z *= exp(-dt * (0.5 + 3.5 * smoothstep(0.35, 0.8, c.x)));
+
+    // Its lift, the eddies too small for the cells, and the shivers of the air.
+    v.y += (LIFT * c.x - 0.6 * c.z) * dt;
+    let w = spin(vel, x, y, z);
+    let e = vec3<f32>(length(spin(vel, min(x + 1, NX - 1), y, z)) - length(spin(vel, max(x - 1, 0), y, z)),
+                      length(spin(vel, x, min(y + 1, NY - 1), z)) - length(spin(vel, x, max(y - 1, 0), z)),
+                      length(spin(vel, x, y, min(z + 1, NZ - 1))) - length(spin(vel, x, y, max(z - 1, 0))));
+    let n = e * (1.0 / max(length(e), 1e-3));
+    v += cross(n, w) * (CURL * CELL * dt * smoothstep(0.02, 0.2, c.x));
+    // (What differs from one cell to the next is the grid's, not the gas's.)
+    let about = vel[min(x + 1, NX - 1), y, z] + vel[max(x - 1, 0), y, z] + vel[x, min(y + 1, NY - 1), z] + vel[x, max(y - 1, 0), z] +
+                vel[x, y, min(z + 1, NZ - 1)] + vel[x, y, max(z - 1, 0)];
+    v += (about.xyz * (1.0 / 6.0) - vel[x, y, z].xyz) * THICK;
+    let q = vec3<f32>(p.x * 21.0, p.y * 15.0 - t * 5.0, p.z * 21.0);
+    v.x += (noise(q) - 0.5) * 38.0 * c.x * dt;
+    v.z += (noise(q + vec3<f32>(31.0, 17.0, 5.0)) - 0.5) * 38.0 * c.x * dt;
+
+    // The breeze comes in at the sides, slower by the ground.
+    let side = min(min(x, NX - 1 - x), min(z, NZ - 1 - z)) as f32;
+    let air = vec2<f32>(wind_x, wind_z) * smoothstep(0.0, 0.5, p.y + 0.1);
+    // (And all that is not hot falls in with it: the grid is open to more air
+    // than it holds, so no draught of its own lasts.)
+    let cold = 1.0 - smoothstep(0.0, 0.25, c.x);
+    let takes = 1.0 - exp(-dt * cold * mix(12.0, 1.8, smoothstep(2.0, 12.0, side)));
+    v.x += (air.x - v.x) * takes;
+    v.z += (air.y - v.z) * takes;
+    v.y -= min(v.y, 0.0) * (1.0 - exp(-dt * 9.0 * max(cold, 0.3)));
+    // What leaves by the top does not come back.
+    if (y == 0 || y > NY - 12) { v.y = max(v.y, 0.0); }
+    vel_out[x, y, z] = vec4<f32>(clamp(v, vec3<f32>(-6.0), vec3<f32>(6.0)), 0.0);
+    gas_out[x, y, z] = c;
+}
+
+// How fast each cell empties, less what its burning swells it by.
+@kernel @grid(3)
+fn k_spread(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 3>, out: write_store<f32, 3>) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    let below = select(y > 0, vel[x, y - 1, z].y, -vel[x, y, z].y);
+    let d = vel[min(x + 1, NX - 1), y, z].x - vel[max(x - 1, 0), y, z].x + vel[x, min(y + 1, NY - 1), z].y - below +
+            vel[x, y, min(z + 1, NZ - 1)].z - vel[x, y, max(z - 1, 0)].z;
+    out[x, y, z] = d * (0.5 / CELL) - SWELL * gas[x, y, z].w;
+}
+
+// The pressure that evens it out, found on ever coarser grids (multigrid),
+// so that what the flames push at the bottom is felt at the top the same
+// step. A level is nx x ny x nz cells of h m a side, its stores flat. Its
+// sides and top are open air, where the pressure is none, its floor ground.
+
+// The pressures about a cell, summed, and what share of it its own has.
+fn about(p: read_store<f32, 1>, x: i32, y: i32, z: i32, nx: i32, ny: i32, nz: i32) -> vec2<f32> {
+    let i = x + nx * (y + ny * z);
+    var sum: f32 = 0.0;
+    var own: f32 = 6.0;
+    if (x > 0) { sum += p[i - 1]; } else { own += 1.0; }
+    if (x < nx - 1) { sum += p[i + 1]; } else { own += 1.0; }
+    if (y > 0) { sum += p[i - nx]; } else { own -= 1.0; }
+    if (y < ny - 1) { sum += p[i + nx]; } else { own += 1.0; }
+    if (z > 0) { sum += p[i - nx * ny]; } else { own += 1.0; }
+    if (z < nz - 1) { sum += p[i + nx * ny]; } else { own += 1.0; }
+    return vec2<f32>(sum, own);
+}
+
+@kernel @grid(3)
+fn k_press(g: grid<3>, p: read_store<f32, 1>, spread: read_store<f32, 1>, out: write_store<f32, 1>, nx: i32, ny: i32, nz: i32, h: f32) {
+    let i = g.x() + nx * (g.y() + ny * g.z());
+    let a = about(p, g.x(), g.y(), g.z(), nx, ny, nz);
+    out[i] = mix(p[i], (a.x - spread[i] * h * h) / a.y, 0.86);
+}
+
+// What the pressure leaves uneven, from a level to the next coarser (nx, ny
+// and nz are the finer's).
+@kernel @grid(3)
+fn k_coarsen(g: grid<3>, p: read_store<f32, 1>, spread: read_store<f32, 1>, out: write_store<f32, 1>, nx: i32, ny: i32, nz: i32, h: f32) {
+    var left: f32 = 0.0;
+    for (var k: i32 = 0; k < 8; k += 1) {
+        let x = 2 * g.x() + (k & 1);
+        let y = 2 * g.y() + ((k >> 1) & 1);
+        let z = 2 * g.z() + (k >> 2);
+        let a = about(p, x, y, z, nx, ny, nz);
+        let i = x + nx * (y + ny * z);
+        left += spread[i] - (a.x - a.y * p[i]) / (h * h);
+    }
+    out[g.x() + (nx / 2) * (g.y() + (ny / 2) * g.z())] = left * 0.125;
+}
+
+// And the coarser level's answer brought back over the finer's.
+@kernel @grid(3)
+fn k_refine(g: grid<3>, coarse: read_store<f32, 1>, p: rw_store<f32, 1>, nx: i32, ny: i32, nz: i32) {
+    let mx = nx / 2;
+    let my = ny / 2;
+    let mz = nz / 2;
+    let q = clamp(vec3<f32>(g.x() as f32, g.y() as f32, g.z() as f32) * 0.5 - 0.25, vec3<f32>(0.0), vec3<f32>((mx - 1) as f32, (my - 1) as f32, (mz - 1) as f32));
+    let c = floor(q);
+    let f = q - c;
+    var sum: f32 = 0.0;
+    for (var k: i32 = 0; k < 8; k += 1) {
+        let x = min(c.x as i32 + (k & 1), mx - 1);
+        let y = min(c.y as i32 + ((k >> 1) & 1), my - 1);
+        let z = min(c.z as i32 + (k >> 2), mz - 1);
+        let w = select((k & 1) == 1, f.x, 1.0 - f.x) * select(((k >> 1) & 1) == 1, f.y, 1.0 - f.y) * select((k >> 2) == 1, f.z, 1.0 - f.z);
+        sum += coarse[x + mx * (y + my * z)] * w;
+    }
+    let i = g.x() + nx * (g.y() + ny * g.z());
+    p[i] = p[i] + sum;
+}
+
+@kernel @grid(3)
+fn k_clear(g: grid<3>, p: write_store<f32, 3>) { p[g.x(), g.y(), g.z()] = 0.0; }
+
+@kernel @grid(3)
+fn k_settle(g: grid<3>, vel: read_store<vec4<f32>, 3>, p: read_store<f32, 3>, out: write_store<vec4<f32>, 3>) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    let c = p[x, y, z];
+    let d = vec3<f32>(select(x < NX - 1, p[x + 1, y, z], -c) - select(x > 0, p[x - 1, y, z], -c),
+                      select(y < NY - 1, p[x, y + 1, z], -c) - p[x, max(y - 1, 0), z],
+                      select(z < NZ - 1, p[x, y, z + 1], -c) - select(z > 0, p[x, y, z - 1], -c));
+    out[x, y, z] = vec4<f32>(vel[x, y, z].xyz - d * (0.5 / CELL), 0.0);
+}
+
+fn unorm2(a: f32, b: f32) -> u32 {
+    return ((clamp(a, 0.0, 1.0) * 65535.0 + 0.5) as u32) | (((clamp(b, 0.0, 1.0) * 65535.0 + 0.5) as u32) << 16u);
+}
+
+// What flame.bk reads: x heat, y the soot that glows, z smoke, w the burning;
+// and the fire's whole light, summed into `light`.
+@kernel @grid(3)
+fn k_show(g: grid<3>, gas: read_store<vec4<f32>, 3>, out: write_store<vec2<u32>, 3>, light: rw_store<i32, 1>) {
+    let c = gas[g.x(), g.y(), g.z()];
+    // (Nothing shows at the grid's sides, where the flames would be cut.)
+    let side = min(min(g.x(), NX - 1 - g.x()), min(g.z(), NZ - 1 - g.z())) as f32;
+    let shows = smoothstep(0.0, 5.0, side) * (1.0 - smoothstep(0.8, 0.98, g.y() as f32 / (NY as f32)));
+    out[g.x(), g.y(), g.z()] = vec2<u32>(unorm2(c.x, (c.z + 0.25 * c.y) * 0.5 * shows), unorm2(c.z * shows, c.w));
+    let h = c.x * c.x;
+    let sent = ((c.z + 0.25 * c.y) * h * h * 256.0) as i32;
+    if (sent > 0) { light.atomic_add(0, sent); }
+}

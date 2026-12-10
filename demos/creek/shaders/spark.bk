@@ -43,7 +43,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let foot = v_in.instance_color.xyz;
     let away = length(foot + at - scene::camera.eye_world.xyz);
     let body = 0.0022;
-    let size = max(body, away * 0.0009);
+    let size = max(body, away * 0.0006);
     v.pos = at + v_in.pos * size * alight;
     v.v0 = vec4<f32>(heat, alight * max(body * body / (size * size), 0.1), 0.0, 0.0);
     return v;

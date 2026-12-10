@@ -18,11 +18,12 @@ burns on the gravel bar by night.
 | `clouds.js` | the clouds: the tiling noise that shapes them, how many there are, their drift |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
+| `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
 | `voices.js` | the sounds, made sample by sample: water from the bubbles it traps, air in needles and grass, the fire's flutter and crackle, six birds' songs, crickets, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march and for the water that mirrors them |
-| `shaders/flame.bk` | the flames, for the eye and for the water |
+| `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |
 | `shaders/matter.bk` | reading, blending and wetting a scan, and the sun's net of light on the bed |
 | `shaders/*.bk` | a hook for each kind of thing |
 | `tests/look.js` | a still of every view with its GPU time, at any hours named |

@@ -62,6 +62,13 @@ test('the fire burns by night, flickering, and is out by day', () => {
         seen.add(fire.light.intensity.toFixed(1));
     }
     check(fire.flames.visible && seen.size > 10, `${seen.size} brightnesses in half a second`);
+    runFrames(60, { stepMs: 1000 / 60 });
+    check(fire.burn.light > 0.2 && fire.burn.light < 4, `the gas burns: ${fire.burn.light}`);
+    // A held clock holds the gas.
+    frames(3);
+    fire.burn.step(0, 1, [0, 0]);
+    runFrames(20, { stepMs: 1000 / 60 });
+    check(fire.burn.light > 0.2 && fire.burn.light < 4, `and still does after a held frame: ${fire.burn.light}`);
     let cracks = 0;
     const heard = fire.onCrack;
     fire.onCrack = (hard) => { cracks++; heard(hard); };
