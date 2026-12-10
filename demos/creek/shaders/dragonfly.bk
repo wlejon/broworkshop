@@ -1,0 +1,114 @@
+// A dragonfly's body, or its wings (dragonflies.js): a golden-ringed one,
+// black and banded with yellow, green-eyed; or a damselfly, blue and slight,
+// its wings shut over its back at rest. The wings are clear: what is seen is
+// their veins, the glint off them, and beating, a haze.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+
+struct Params {
+    wings: f32,   // 1 for the wings' node
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x how far it is at rest, y its kind (0 large, 1 a damselfly), z its time, w its number.
+    let rest = v_in.instance_color.x;
+    let slight = v_in.instance_color.y;
+    var p = v_in.pos;
+    var n = v_in.normal;
+    if (params.wings > 0.5) {
+        let side = sign(p.x);
+        let hinge = vec3<f32>(side * 0.0015, 0.0045, v_in.color.y);
+        let copy = v_in.color.z;
+        // The fore and the hind wings beat apart.
+        let t = v_in.instance_color.z * (slight > 0.5 ? 61.0 : 83.0) + (v_in.color.y < 0.01 ? 2.2 : 0.0) + copy * 1.9;
+        let beat = 0.12 + 0.62 * sin(t);
+        let shut = slight > 0.5 ? 1.42 : (v_in.color.y < 0.01 ? -0.03 : 0.06);
+        let a = mix(beat, shut, rest);
+        // (A damselfly's, shut, lie back along its body.)
+        let back = slight * rest * 1.12;
+        var q = p - hinge;
+        let out_x = abs(q.x) * cos(back) + q.z * sin(back);
+        let on_z = q.z * cos(back) - abs(q.x) * sin(back);
+        q = vec3<f32>(side * out_x * cos(a), q.y + out_x * sin(a), on_z);
+        p = hinge + q * (abs(copy) > 0.5 ? 1.0 - step(0.5, rest) : 1.0);
+        n = normalize(vec3<f32>(-side * sin(a), cos(a), 0.0));
+    }
+    v.pos = p;
+    v.normal = n;
+    v.v0 = vec4<f32>(v_in.color.xyz, rest + 2.0 * slight);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let slight = v.v0.w > 1.5;
+    let rest = slight ? v.v0.w - 2.0 : v.v0.w;
+    out.metallic = 0.0;
+    if (params.wings > 0.5) {
+        let t = v.uv.x;
+        let k = v.uv.y;
+        let out_to = v.v0.x * 1000.0;   // mm
+        // Veins: the front edge, two that run out, and cells between them.
+        let near = 1.0 - smoothstep(0.6, 2.2, v.cam_dist);
+        let along = smoothstep(0.06, 0.02, k) + smoothstep(0.045, 0.02, abs(k - 0.3 - 0.1 * t)) + smoothstep(0.045, 0.02, abs(k - 0.62));
+        let row = floor(k * 5.0);
+        let cell = smoothstep(0.1, 0.03, abs(fract(out_to * 0.42 + 0.37 * row) - 0.5)) + smoothstep(0.12, 0.03, abs(fract(k * 5.0) - 0.5) * 0.9);
+        // The dark spot near its tip.
+        let spot = smoothstep(0.035, 0.025, abs(t - 0.86)) * smoothstep(0.17, 0.12, k);
+        let vein = mix(0.16, clamp(along + 0.45 * cell, 0.0, 1.0), near);
+        let up = normalize(v.normal) * (dot(v.normal, v.world_pos) > 0.0 ? -1.0 : 1.0);
+        let dir = normalize(v.world_pos);
+        let seen = lighting::sky_along(reflect(dir, up));
+        let glance = 0.04 + 0.5 * pow(1.0 - abs(dot(dir, up)), 4.0);
+        let half_way = normalize(lighting::to_sun() - dir);
+        let glint = pow(max(dot(half_way, up), 0.0), 90.0);
+        let through = pow(max(dot(dir, lighting::to_sun()), 0.0), 6.0);
+        let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183;
+        let sun = lighting::sun_light(v.world_pos);
+        let dark = max(vein, spot);
+        let film = slight ? vec3<f32>(0.75, 0.85, 1.0) : vec3<f32>(1.0, 0.92, 0.7);
+        out.base_color = vec3<f32>(0.0);
+        out.specular = 0.0;
+        out.sky_visibility = 0.0;
+        // (Each drawing of it beating is there a third of the time.)
+        let share = mix(0.36, 1.0, rest);
+        let cover = clamp(0.06 + 0.7 * dark * mix(0.45, 1.0, rest) + 0.6 * glance + 0.6 * glint, 0.05, 0.95);
+        out.emissive = (0.6 * seen * glance + sun * film * (0.16 * glint + 0.08 * through + 0.004) + (sky + sun * 0.15) * mix(0.03 * film, vec3<f32>(0.04, 0.032, 0.025), dark)) / cover;
+        out.alpha = cover * share;
+        return out;
+    }
+    let part = v.v0.x;
+    let at = v.v0.y;
+    let up = v.v0.z;
+    let ink = vec3<f32>(0.012, 0.011, 0.01);
+    var tone = ink;
+    if (part < 0.5) {
+        let ring = fract(at * 8.0);
+        if (slight) {
+            // Blue, a black mark at each joint, the last but two black.
+            let mark = max(smoothstep(0.62, 0.72, ring) * smoothstep(0.2, 0.5, up), smoothstep(0.68, 0.71, at) * smoothstep(0.87, 0.84, at));
+            tone = mix(vec3<f32>(0.012, 0.095, 0.33), ink, mark);
+        } else {
+            let gold = smoothstep(0.3, 0.36, ring) * smoothstep(0.6, 0.54, ring) * smoothstep(0.93, 0.88, at);
+            tone = mix(ink, vec3<f32>(0.6, 0.4, 0.02), gold);
+        }
+    } else if (part < 1.5) {
+        if (slight) {
+            tone = mix(vec3<f32>(0.012, 0.095, 0.31), ink, max(smoothstep(0.88, 0.95, up), smoothstep(0.06, 0.02, abs(up - 0.72))));
+        } else {
+            let stripe = smoothstep(0.07, 0.04, abs(up - 0.83 + 0.1 * at)) + smoothstep(0.1, 0.06, abs(up - 0.42)) ;
+            tone = mix(ink, vec3<f32>(0.55, 0.4, 0.03), clamp(stripe, 0.0, 1.0) * smoothstep(0.05, 0.2, at) * smoothstep(0.95, 0.8, at));
+        }
+    } else if (part < 2.5) {
+        tone = slight ? mix(vec3<f32>(0.02, 0.1, 0.28), ink, smoothstep(0.5, 0.8, up)) : mix(vec3<f32>(0.07, 0.1, 0.03), vec3<f32>(0.01, 0.08, 0.035),smoothstep(0.3, 0.7, up));
+    }
+    out.base_color = tone;
+    out.roughness = part > 1.5 && part < 2.5 ? 0.18 : 0.38;
+    out.specular = 1.0;
+    return out;
+}

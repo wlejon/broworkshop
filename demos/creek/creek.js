@@ -23,6 +23,7 @@ import { createGrass, createTrees } from "/app/plants.js";
 import { createHerbs } from "/app/herbs.js";
 import { createLog, dripsOf } from "/app/log.js";
 import { createDrips } from "/app/drips.js";
+import { createDragonflies } from "/app/dragonflies.js";
 import { createMoss } from "/app/moss.js";
 
 /** The ground's height as drawn near by, the scans' relief on it: lay.bk's `ground`. */
@@ -106,6 +107,7 @@ export async function createCreek(scene) {
     const weather = await createWeather(scene, { day, breeze, water, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
+    const dragonflies = await createDragonflies(scene, [...log.tips, ...perches]);
     const drips = await createDrips(scene, dripsOf());
     drips.onDrop = ([x, , z]) => stirs.at(x, z, 0.35);
     // The dew settles through the night and is gone by noon; a shower leaves as much.
@@ -129,6 +131,7 @@ export async function createCreek(scene) {
         geese.update(dt, here, day);
         breeze.update(dt);
         life.update(dt, here, day);
+        dragonflies.update(dt, here, day);
         leaves.update(dt, here);
         drips.update(dt, here, weather.wet);
         stirs.update(dt);
@@ -153,7 +156,7 @@ export async function createCreek(scene) {
         turn += EACH;
     };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, leaves, water, stirs, drips, log, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
+    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

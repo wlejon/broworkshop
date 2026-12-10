@@ -22,7 +22,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var m = matter::read(bark.sample(custom::surface_repeat, v.uv), bark_relief.sample(custom::surface_repeat, v.uv));
     // (Its scan's fresh orange breaks are long weathered here.)
     let grey = dot(m.color, vec3<f32>(0.3, 0.6, 0.1));
-    m.color = mix(m.color, grey * vec3<f32>(1.12, 0.98, 0.86), 0.8 * smoothstep(0.25, 0.7, (m.color.x - m.color.z) / max(m.color.x, 0.01)));
+    m.color = mix(m.color, grey * vec3<f32>(1.12, 0.98, 0.86), 0.85 * smoothstep(0.2, 0.5,(m.color.x - m.color.z) / max(m.color.x, 0.01)));
     m.color *= vec3<f32>(0.62, 0.52, 0.44) * (0.5 + 0.9 * m.height);
     // color.x: bare wood, weathered grey-brown with its grain along it.
     let grain = 0.6 * bark.sample(custom::surface_repeat, vec2<f32>(v.uv.x * 4.0, v.uv.y * 0.24)).w +

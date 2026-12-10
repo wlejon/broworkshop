@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, leaves, life, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -274,6 +274,27 @@ test('trout keep to the water, butterflies to the air, and moths to the fire', (
     live(HOURS.night, 20, (t) => { if (t > 15) home = Math.max(home, ...life.flutterers.each.slice(0, 5).map(({ p }) => Math.hypot(p[0] - fire.foot[0], p[2] - fire.foot[2]))); });
     check(home < 3, `moths ${home} m from the fire at the most`);
     day.apply(HOURS.morning);
+});
+
+test('dragonflies fly low over the stream by day, settle on boughs and stones, and are in when it rains', () => {
+    const eye = VIEWS.bank.eye, day = { elevation: 45, rain: 0 };
+    let low = 1e9, high = 0, off = 0, sat = 0, flew = 0, fast = 0;
+    for (let i = 0; i < 90 * 30; i++) {
+        const before = dragonflies.each.map((d) => [...d.p]);
+        dragonflies.update(1 / 30, eye, day);
+        for (const [k, d] of dragonflies.each.entries()) {
+            if (d.rest > 0) { sat++; continue; }
+            flew++;
+            low = Math.min(low, d.p[1] - Math.max(0, landAt(d.p[0], d.p[2])));
+            high = Math.max(high, d.p[1]);
+            off = Math.max(off, Math.abs(d.p[0] - middle(d.p[2])));
+            if (i) fast = Math.max(fast, Math.hypot(...d.p.map((v, j) => v - before[k][j])) * 30);
+        }
+    }
+    check(low > 0.03 && high < 2.5 && off < 6, `${low} m up at the least, ${high} at the most, ${off} m from midstream`);
+    check(sat > 2000 && flew > 2000 && fast < 5, `at rest ${sat} times, flying ${flew}, ${fast} m/s at the most`);
+    dragonflies.update(1 / 30, eye, { elevation: 45, rain: 1 });
+    check(!dragonflies.body.visible && !dragonflies.wings.visible, 'in from the rain');
 });
 
 test('a trout that rises sends rings down the stream', () => {

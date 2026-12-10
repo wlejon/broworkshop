@@ -37,6 +37,7 @@ on the gravel bar from dusk.
 | `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current and rising to a fly, most at morning and evening |
 | `stirs.js` | the rings sent over the water by a trout that rises, the heron's bill and its feet, and drips from the log, carried down by the current |
+| `dragonflies.js`, `shaders/dragonfly.bk` | golden-ringed dragonflies that patrol the stream and blue damselflies about the log's boughs and the stones, where they settle by turns: clear wings, a haze when they beat |
 | `drips.js`, `shaders/drip.bk` | drops that gather under the log and fall in the stream after a shower, fewer as it dries |
 | `leaves.js`, `shaders/leaf.bk` | the willows' leaves: lying on the shingle, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
