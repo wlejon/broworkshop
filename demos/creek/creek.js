@@ -20,6 +20,7 @@ import { noise, smooth, middle, halfWidth, landAt, soilAt } from "/app/land.js";
 import { createTerrain } from "/app/terrain.js";
 import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
+import { createWoods } from "/app/walk.js";
 import { createHerbs } from "/app/herbs.js";
 import { createLog, dripsOf } from "/app/log.js";
 import { createBirches } from "/app/birch.js";
@@ -83,11 +84,10 @@ export async function createCreek(scene) {
     const mossy = [], stones = await createStones(scene, scans, about, mossy);
     // (The boulders are the mossy ones so far: those the water comes round.)
     const perches = mossy.map(topOf).filter(([x, y, z]) => y > 0.05 && Math.abs(x - middle(z)) < halfWidth(z) + 0.5);
-    const grass = await createGrass(scene, scans, about);
-    const herbs = await createHerbs(scene, about);
-    const trees = await createTrees(scene, scans);
-    const birches = await createBirches(scene, scans, trees.stands);
+    const trees = await createTrees(scene, scans), birches = await createBirches(scene, scans, trees.stands);
     trees.push(...birches.nodes);
+    const round = createWoods(trees.spruces, trees.stands.slice(trees.spruces.length));
+    const grass = await createGrass(scene, scans, about, round), herbs = await createHerbs(scene, about);
     const log = await createLog(scene, scans, mossy), moss = await createMoss(scene, scans, mossy);
     const water = await createWater(scene);
 
@@ -161,7 +161,7 @@ export async function createCreek(scene) {
         turn += EACH;
     };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, groundAt, about, update, stand };
+    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

@@ -119,8 +119,11 @@ function createRoots(scene) {
     return scene.createMesh({ name: 'roots', data: out.mesh(), roughness: 0.9, doubleSided: true });
 }
 
-/** What grows low; what follows the eye is added to `about`, functions of where it is. */
-export async function createGrass(scene, scans, about) {
+/**
+ * What grows low; what follows the eye is added to `about`, functions of where
+ * it is. `round` (walk.js's createWoods) has the trees, which bushes keep clear of.
+ */
+export async function createGrass(scene, scans, about, round) {
     const rnd = random(77), nodes = [];
     // The sward, laid about the eye (lay.bk's k_tufts) in three sowings, each
     // thinner and reaching farther than the last, its tufts broader where
@@ -166,7 +169,7 @@ export async function createGrass(scene, scans, about) {
         const e = pastEdge(x, z);
         if (e < 1.2 || (Math.abs(z) < 11 && e < 9)) return;
         const thicket = noise(x / 13, 8.4, z / 13) + 0.5 * noise(x / 4.5, 1.9, z / 4.5) - 0.012 * e;
-        if (rnd() > 0.5 * smooth(0.0, 0.55, thicket) + 0.006) return;
+        if (rnd() > 0.5 * smooth(0.0, 0.55, thicket) + 0.006 || round(x, z)[0] !== x) return;
         scrub[i % 3].add((rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2, (0.6 + 1.1 * rnd()) * (0.75 + 0.5 * smooth(0.2, 0.8, thicket)), x, y - 0.03, z, x, z, rnd() * 6.283, rnd());
     });
     for (const [k, r] of scrub.entries()) {

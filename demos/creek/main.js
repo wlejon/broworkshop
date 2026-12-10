@@ -6,7 +6,7 @@ import { createCreek, VIEWS } from "/app/creek.js";
 import { HOURS } from "/app/day.js";
 import { createSound } from "/app/sound.js";
 import { middle } from "/app/land.js";
-import { treadAt, createWoods } from "/app/walk.js";
+import { treadAt } from "/app/walk.js";
 
 const canvas = document.getElementById('stage');
 const fit = () => { canvas.width = Math.max(320, canvas.clientWidth); canvas.height = Math.max(200, canvas.clientHeight); };
@@ -14,8 +14,8 @@ fit();
 addEventListener('resize', fit);
 
 const scene = canvas.getContext('scene');
-const creek = await createCreek(scene), { day } = creek;
-const sound = createSound(creek), round = createWoods(creek.trees.spruces, creek.trees.stands.slice(creek.trees.spruces.length));
+const creek = await createCreek(scene), { day, round } = creek;
+const sound = createSound(creek);
 /** The first of HOURS still to come. */
 const nextHour = () => {
     const from = day.gliding ? day.target : day.hour, ahead = (h) => (((h - from) % 24) + 24) % 24 || 24;
@@ -78,4 +78,4 @@ requestAnimationFrame(frame);
 const status = document.getElementById('status');
 status.textContent = 'T  the next hour   ·   [ ]  turn it by hand   ·   R  a shower   ·   M  sound   ·   1–9  views   ·   WASD, drag';
 setTimeout(() => { status.style.opacity = 0; }, 9000);
-globalThis.creek = { ...creek, sound, look, treadAt, round, cam, VIEWS, HOURS };
+globalThis.creek = { ...creek, sound, look, treadAt, cam, VIEWS, HOURS };
