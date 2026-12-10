@@ -9,11 +9,13 @@ pub const NY: i32 = 144;
 pub const NZ: i32 = 80;
 pub const CELL: f32 = 0.01;        // m
 
-@knob const LIFT: f32 = 9.5;       // m/s2 a full heat rises at
-@knob const CURL: f32 = 9.0;       // how far the grid's lost eddies are given back
-@knob const THICK: f32 = 0.14;     // how far each cell's speed is evened with its neighbours', a step
-@knob const BURNS: f32 = 1.7;      // fuel a second
-@knob const SWELL: f32 = 0.9;      // how the burning gas spreads, 1/s
+@knob const LIFT: f32 = 9.0;       // m/s2 a full heat rises at over the draught it stands in
+@knob const CURL: f32 = 3.0;       // how far the grid's lost eddies are given back
+@knob const THICK: f32 = 8.0;    // how fast each cell's speed is evened with its neighbours', 1/s
+@knob const BURNS: f32 = 2.2;    // fuel a second
+@knob const SWELL: f32 = 1.6;      // how the burning gas spreads, 1/s
+@knob const DRAUGHT: f32 = 4.6;   // m/s its draught rises at a metre up, as the root of the height
+@knob const SHIVER: f32 = 60.0;   // m/s2 the eddies too small for the cells push a full heat about
 
 fn hash(x: i32, y: i32, z: i32) -> f32 {
     var a: u32 = ((x * 374761393) ^ (y * 668265263) ^ (z * 873293251)) as u32;
@@ -98,26 +100,30 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     // The bed gives off its fuel in patches that come and go, most from its
     // heart, and the sticks that lean over it give some higher up.
     let r = length(p.xz);
-    let patches = noise(vec3<f32>(p.x * 17.0, t * 1.9, p.z * 17.0)) * 0.65 + noise(vec3<f32>(p.x * 41.0 + 7.0, t * 4.3, p.z * 41.0)) * 0.35;
+    // (They wander over the bed rather than beat, or it would burn in puffs.)
+    let patches = noise(vec3<f32>(p.x * 19.0 + t * 0.7, t * 1.5, p.z * 19.0 - t * 0.5)) * 0.6 + noise(vec3<f32>(p.x * 47.0 + 7.0, t * 6.0, p.z * 47.0)) * 0.4;
     let heart = 1.0 - smoothstep(0.1, 0.17, r + 0.08 * (patches - 0.5));
     let bed = heart * (1.0 - smoothstep(0.015, 0.045, p.y)) * smoothstep(0.3, 0.62, patches);
     let a = atan2(p.z, p.x) * (8.0 / 6.2832);
     let stick = (1.0 - smoothstep(0.1, 0.32, abs(fract(a) - 0.5))) * (1.0 - smoothstep(0.015, 0.035, abs(r - (0.03 + 0.95 * max(0.1 - p.y, 0.0))))) *
                 step(p.y, 0.11) * smoothstep(0.42, 0.7, patches);
-    let gives = max(bed, 0.75 * stick) * lit;
-    c.y += (1.15 * gives - c.y) * (1.0 - exp(-dt * 30.0)) * step(0.02, gives);
+    // Wind on the coals draws more out of them.
+    let gives = max(bed, 0.75 * stick) * lit * (0.88 + 0.4 * min(length(vec2<f32>(wind_x, wind_z)), 1.2));
+    c.y += (1.15 * gives - c.y) * (1.0 - exp(-dt * 60.0)) * step(0.02, gives);
     c.x = max(c.x, 0.55 * gives);
 
     // It burns where air has reached it: the thick of it slower than its skin.
     let fuel = min(c.y, (BURNS * (0.55 + 0.45 * exp(-2.0 * c.y))) * dt);
     c.y -= fuel;
     c.w = fuel / dt / BURNS;
-    c.x += (1.05 - c.x) * (1.0 - exp(-dt * 24.0 * c.w));
+    c.x += (1.05 - c.x) * (1.0 - exp(-dt * 45.0 * c.w));
     c.z += fuel * 0.85;
-    // Heat goes as light, the fastest from the hottest; soot burns away in it.
+    // Heat goes as light, the fastest from the hottest: what no longer glows
+    // stays warm, and goes on up as the column the next flame climbs in.
+    // Soot burns away in the heat.
     let h = c.x * c.x;
-    c.x = max(c.x - (0.75 * c.x + 3.4 * h * h) * (1.0 - c.w) * dt, 0.0);
-    c.z *= exp(-dt * (0.5 + 3.5 * smoothstep(0.35, 0.8, c.x)));
+    c.x = max(c.x - (0.5 * c.x + 8.0 * h * h) * (1.0 - c.w) * dt, 0.0);
+    c.z *= exp(-dt * (0.8 + 4.5 * smoothstep(0.35, 0.8, c.x)));
 
     // Its lift, the eddies too small for the cells, and the shivers of the air.
     v.y += (LIFT * c.x - 0.6 * c.z) * dt;
@@ -130,24 +136,38 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     // (What differs from one cell to the next is the grid's, not the gas's.)
     let about = vel[min(x + 1, NX - 1), y, z] + vel[max(x - 1, 0), y, z] + vel[x, min(y + 1, NY - 1), z] + vel[x, max(y - 1, 0), z] +
                 vel[x, y, min(z + 1, NZ - 1)] + vel[x, y, max(z - 1, 0)];
-    v += (about.xyz * (1.0 / 6.0) - vel[x, y, z].xyz) * THICK;
-    let q = vec3<f32>(p.x * 21.0, p.y * 15.0 - t * 5.0, p.z * 21.0);
-    v.x += (noise(q) - 0.5) * 38.0 * c.x * dt;
-    v.z += (noise(q + vec3<f32>(31.0, 17.0, 5.0)) - 0.5) * 38.0 * c.x * dt;
+    v += (about.xyz * (1.0 / 6.0) - vel[x, y, z].xyz) * min(THICK * dt, 0.5);
+    // (Two sizes of them, gone up with the gas.)
+    let q = vec3<f32>(p.x * 20.0, p.y * 11.0 - t * 14.0, p.z * 20.0);
+    let f = vec3<f32>(p.x * 52.0, p.y * 30.0 - t * 45.0, p.z * 52.0);
+    let off = vec3<f32>(31.0, 17.0, 5.0);
+    v.x += ((noise(q) - 0.5) + 0.6 * (noise(f) - 0.5)) * SHIVER * c.x * dt;
+    v.z += ((noise(q + off) - 0.5) + 0.6 * (noise(f + off) - 0.5)) * SHIVER * c.x * dt;
 
     // The breeze comes in at the sides, slower by the ground.
     let side = min(min(x, NX - 1 - x), min(z, NZ - 1 - z)) as f32;
     let air = vec2<f32>(wind_x, wind_z) * smoothstep(0.0, 0.5, p.y + 0.1);
     // (And all that is not hot falls in with it: the grid is open to more air
     // than it holds, so no draught of its own lasts.)
-    let cold = 1.0 - smoothstep(0.0, 0.25, c.x);
+    let cold = 1.0 - smoothstep(0.0, 0.1, c.x);
     let takes = 1.0 - exp(-dt * cold * mix(12.0, 1.8, smoothstep(2.0, 12.0, side)));
     v.x += (air.x - v.x) * takes;
     v.z += (air.y - v.z) * takes;
     v.y -= min(v.y, 0.0) * (1.0 - exp(-dt * 9.0 * max(cold, 0.3)));
+    // The draught a fire that has burnt a while stands in, its air drawn up
+    // and in at the foot: without it each flame climbs into still air and
+    // rolls up into a cap. It leans with the breeze.
+    let lean = p.xz - air * (0.16 * p.y);
+    let wide = 0.085 + 0.1 * p.y;
+    let core = exp(-dot(lean, lean) / (wide * wide)) * lit;
+    let draught = DRAUGHT * sqrt(p.y + 0.02) * core;
+    v.y += max(draught - v.y, 0.0) * (1.0 - exp(-dt * 14.0));
+    let draw = -lean * (2.6 * core * (1.0 - smoothstep(0.1, 0.5, p.y)));
+    v.x += draw.x * dt * 14.0;
+    v.z += draw.y * dt * 14.0;
     // What leaves by the top does not come back.
     if (y == 0 || y > NY - 12) { v.y = max(v.y, 0.0); }
-    vel_out[x, y, z] = vec4<f32>(clamp(v, vec3<f32>(-6.0), vec3<f32>(6.0)), 0.0);
+    vel_out[x, y, z] = vec4<f32>(clamp(v, vec3<f32>(-9.0), vec3<f32>(9.0)), 0.0);
     gas_out[x, y, z] = c;
 }
 

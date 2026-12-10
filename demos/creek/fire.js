@@ -86,6 +86,8 @@ export async function createFire(scene, scans, field, water) {
         lit: 0,
         /** Its light now, flickering about lit. */
         glow: 0,
+        /** How hot the wind has blown its coals, 0 in a calm to 1. */
+        heat: 0.5,
         /** Called as a stick cracks, with how hard, 0 to 1. */
         onCrack: null,
         crack(hard) {
@@ -106,7 +108,9 @@ export async function createFire(scene, scans, field, water) {
             for (const [k, v] of Object.entries({ t, lit })) flames.setShaderUniform(k, v);
             water.setShaderUniform('fire_lit', lit);
             for (const [k, v] of Object.entries({ t, since, lean })) sparks.setShaderUniform(k, v);
-            until -= dt;
+            // Coals take a few seconds to come up or die down.
+            fire.heat += (Math.min(1, breeze.strength) - fire.heat) * (1 - Math.exp(-dt / 2.5));
+            until -= dt * (0.5 + 1.8 * fire.heat);
             if (until > 0) return;
             until = 1.5 - 9 * Math.log(1 - rnd());
             if (lit > 0.5) fire.crack(0.3 + 0.7 * rnd());

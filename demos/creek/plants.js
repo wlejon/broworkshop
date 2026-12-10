@@ -127,22 +127,24 @@ function createRoots(scene) {
     for (let i = 0; i < 520; i++) {
         const z = (rnd() - 0.5) * 40, x = middle(z) + halfWidth(z) + 0.7 + 0.25 * rnd();
         if (noise(z * 0.9, 2.1, 7) < -0.1) continue;
-        const len = 0.12 + 0.4 * rnd() ** 2, r0 = 0.0012 + 0.005 * rnd() ** 4, turn = (rnd() - 0.5) * 1.6, steps = 9, own = rnd() * 50;
+        const len = 0.12 + 0.4 * rnd() ** 2, r0 = 0.0012 + 0.005 * rnd() ** 4, turn = (rnd() - 0.5) * 1.6, steps = 18, own = rnd() * 50, off = 0.006 + 0.03 * rnd();
+        // (A mesh with colours of its own takes none from its node.)
+        const old = rnd(), tone = [0.05 + 0.06 * old, 0.032 + 0.042 * old, 0.02 + 0.028 * old, 1];
         let last = -1;
         for (let k = 0; k <= steps; k++) {
-            const t = k / steps, s = len * t, px = x - s * (0.75 + 0.2 * noise(own, t * 3, 1)) + 0.03 * noise(own, t * 5, 4), pz = z + s * turn * 0.5 + 0.06 * noise(own, t * 4, 9) * t;
-            const py = landAt(px, pz) + 0.012 + 0.03 * Math.sin(t * 3.1) * rnd(), r = r0 * (1 - 0.8 * t);
+            const t = k / steps, s = len * t, px = x - s * (0.75 + 0.2 * noise(own, t * 2, 1)) + 0.02 * noise(own, t * 3, 4), pz = z + s * turn * 0.5 + 0.06 * noise(own, t * 3, 9) * t;
+            const py = landAt(px, pz) + r0 + off * Math.sin(t * 3.1), r = r0 * (1 - 0.8 * t);
             let first = -1;
             for (let a = 0; a < SIDES; a++) {
                 const c = Math.cos(a / SIDES * 6.283), d = Math.sin(a / SIDES * 6.283), n = unit([0.5 * c, 0.85 * c, d]);
-                const v = out.vertex([px + n[0] * r, py + n[1] * r, pz + n[2] * r], n, [1, 1, 1, 1]);
+                const v = out.vertex([px + n[0] * r, py + n[1] * r, pz + n[2] * r], n, tone);
                 if (first < 0) first = v;
             }
             if (last >= 0) for (let a = 0; a < SIDES; a++) { const b = (a + 1) % SIDES; out.i.push(last + a, first + a, last + b, last + b, first + a, first + b); }
             last = first;
         }
     }
-    return scene.createMesh({ name: 'roots', data: out.mesh(), color: [0.075, 0.05, 0.034, 1], roughness: 0.9, doubleSided: true });
+    return scene.createMesh({ name: 'roots', data: out.mesh(), roughness: 0.9, doubleSided: true });
 }
 
 export async function createGrass(scene, scans) {
@@ -233,7 +235,7 @@ export async function createGrass(scene, scans) {
         scrub[i % 3].add((rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2, (0.6 + 1.1 * rnd()) * (0.75 + 0.5 * smooth(0.2, 0.8, thicket)), x, landAt(x, z) - 0.03, z, x, z, rnd() * 6.283, rnd());
     }
     for (const [k, r] of scrub.entries()) {
-        const lods = [[0, { cards: 420, wide: 1.1, sides: 6 }, 10], [10, { cards: 240, wide: 1.4, sides: 3 }, 34], [34, { leaves: 330, wide: 4, sides: 3, stout: 1.8 }, 95], [95, { leaves: 110, wide: 7, sides: 3, stout: 3 }, 420]]
+        const lods = [[0, { cards: 330, wide: 1, sides: 6 }, 10], [10, { cards: 180, wide: 1.3, sides: 3 }, 34], [34, { leaves: 330, wide: 4, sides: 3, stout: 1.8 }, 95], [95, { leaves: 110, wide: 7, sides: 3, stout: 3 }, 420]]
             .map(([from, parts, to]) => ({ mesh: bushMesh(k + 1, parts), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 34 }));
         const node = scene.createInstancedMesh({ name: `scrub ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true, alphaCutoff: 0.5, alphaToCoverage: true });
         node.cullMargin = 0.15;

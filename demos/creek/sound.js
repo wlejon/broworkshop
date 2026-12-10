@@ -1,7 +1,7 @@
 // sound.js — what is heard by the creek: voices.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { flow, brook, air, blaze, crack, song, cricket, glen } from "/app/voices.js";
+import { flow, air, blaze, crackle, crack, song, cricket, glen } from "/app/voices.js";
 import { wanderer } from "/app/wind.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
@@ -49,15 +49,14 @@ export function createSound({ scene, day, breeze, fire }) {
     };
 
     // The stream, a tame one: water flowing all along it, thinner spaced as it
-    // goes off up and down the glen, and just heard in it a trickle at the
+    // goes off up and down the glen, and lighter and quicker round the
     // boulders that stand in its way. The loops are of unlike lengths.
-    const tame = { small: 1.3, large: 8, clump: 5, over: 0.45, pour: 0.3, hiss: 0.05, gurgle: 0.3, lively: 1.4, gentle: 0.003 };
     const run = [clip(flow(sr, 13, { seconds: 17, q: 3.5 })), clip(flow(sr, 14, { seconds: 13, low: 450, high: 2800, q: 3.5 }))];
-    const trickle = [clip(brook(sr, 11, { ...tame, seconds: 31, rate: 70 })), clip(brook(sr, 12, { ...tame, seconds: 37, rate: 50 }))];
+    const round = [clip(flow(sr, 11, { seconds: 11, eddies: 8, low: 700, high: 2600, tilt: 0.9, quick: 5, depth: 0.85, q: 4 }))];
     const water = [];
     for (const [side, z, size] of BOULDERS) {
         const x = middle(z) + side;
-        if (landAt(x, z) < 0) water.push(loop(trickle[water.length % 2], 0.13 + 0.3 * size, [x, 0, z + size], 0.8));
+        if (landAt(x, z) < 0) water.push(loop(round[0], 0.06 + 0.16 * size, [x, 0, z + size], 0.8));
     }
     for (let i = -6; i <= 6; i++) {
         const z = Math.sign(i) * 3.4 * Math.abs(i) ** 1.8 + 1.2, x = middle(z) + 0.5 * halfWidth(z) * (rnd() * 2 - 1);
@@ -75,8 +74,13 @@ export function createSound({ scene, day, breeze, fire }) {
     }));
     const grass = { pb: loop(rustle, 0, [0, 0, 0], 1.5), gain: 0.16, quick: wanderer(rnd, 0.7) };
 
-    // The fire, and the sticks that crack in it.
-    const embers = [[blaze(sr, 61, { seconds: 23 }), 0.55], [blaze(sr, 62, { seconds: 31, ticks: 1.5 }), 0.4]].map(([samples, gain]) => ({ pb: loop(clip(samples), 0, fire.foot, 1), gain }));
+    // The fire: its flames, its wood, which is livelier the hotter it burns,
+    // and the sticks that crack in it.
+    const embers = [
+        [blaze(sr, 61, { seconds: 23 }), (heat) => 0.2 + 0.1 * heat],
+        [crackle(sr, 62, { seconds: 31, ticks: 5 }), (heat) => 0.3 + 0.15 * heat],
+        [crackle(sr, 63, { seconds: 27, ticks: 15 }), (heat) => 0.5 * smooth(0.25, 1, heat)],
+    ].map(([samples, gain]) => ({ pb: loop(clip(samples), 0, fire.foot, 1), gain }));
     const cracks = [1, 2, 3, 4, 5, 6].map((i) => clip(crack(sr, 70 + i)));
     fire.onCrack = (hard) => place(ctx.playClip(cracks[Math.floor(rnd() * cracks.length)], 0.5 * hard, false), fire.foot, 1, 0.03);
 
@@ -128,7 +132,7 @@ export function createSound({ scene, day, breeze, fire }) {
                 ctx.setPlaybackGain(pb, gain * s * (1 - 0.6 * k), 0.2);
                 ctx.setPlaybackGain(top, gain * s * 0.75 * k, 0.2);
             }
-            for (const { pb, gain } of embers) ctx.setPlaybackGain(pb, gain * fire.glow, 0.1);
+            for (const { pb, gain } of embers) ctx.setPlaybackGain(pb, gain(fire.heat) * fire.lit, 0.3);
             // The grass is heard where one stands in it.
             const down = Math.max(0, landAt(eye[0], eye[2])), over = Math.max(0.5, eye[1] - down);
             ctx.setPlaybackSpatialPosition(grass.pb, eye[0] + 1, down, eye[2] + 1);

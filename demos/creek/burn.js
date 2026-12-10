@@ -50,17 +50,21 @@ export async function createBurn() {
         /** dt s on, `lit` 0 to 1, the air about it moving at [x, z] m/s. */
         step(dt, lit, [wx, wz]) {
             if (dt < 1e-4) return;   // the clock is held
-            dt = Math.min(dt, 1 / 40);
-            t += dt;
-            const [top] = levels;
+            // In steps short enough that the fastest of it crosses few cells.
+            dt = Math.min(dt, 1 / 20);
+            const steps = Math.ceil(dt * 100 - 0.2), [top] = levels;
+            dt /= steps;
             bro.kernel.batch(() => {
-                carry(gas, c, a, b, dt);
-                carry(vel, d, a, b, dt);
-                k.burn.dispatch(size, d, c, a, gas, dt, t, lit, wx, wz);
-                k.spread.dispatch(size, a, gas, top.spread);
-                solve(0);
-                solve(0);
-                k.settle.dispatch(size, a, top.p, vel);
+                for (let i = 0; i < steps; i++) {
+                    t += dt;
+                    carry(gas, c, a, b, dt);
+                    carry(vel, d, a, b, dt);
+                    k.burn.dispatch(size, d, c, a, gas, dt, t, lit, wx, wz);
+                    k.spread.dispatch(size, a, gas, top.spread);
+                    solve(0);
+                    if (i === steps - 1) solve(0);
+                    k.settle.dispatch(size, a, top.p, vel);
+                }
                 light.write(none);
                 k.show.dispatch(size, gas, show, light);
             });

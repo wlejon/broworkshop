@@ -7,7 +7,7 @@ export const SPRIGS = 3;     // of each kind, a layer each
 const WIDE = 1024, TALL = 1536;
 
 const LEAVES = '/../../assets/plants/leaves/LeafSet013/LeafSet013_1K-PNG';
-// Where the whole ones of that scan's leaves are: left, width, top, height, in widths of it.
+// Where the whole ones of that scan's leaves are: left and width in widths of it, top and height in heights.
 const LEAF = [[0.185, 0.08, 0.155, 0.65], [0.325, 0.095, 0.1, 0.765], [0.495, 0.095, 0.11, 0.76], [0.68, 0.095, 0.11, 0.73]];
 
 function canvas(w, h) {
@@ -100,9 +100,9 @@ export function willowSprigs() {
         if (!img) throw new Error(`creek: cannot read the willow's leaves (${map})`);
         return img;
     };
-    const color = read('Color'), opacity = read('Opacity'), n = color.width, sheet = canvas(n, n), sctx = sheet.getContext('2d');
-    const image = sctx.createImageData(n, n);
-    for (let i = 0; i < n * n; i++) {
+    const color = read('Color'), opacity = read('Opacity'), n = color.width, m = color.height, sheet = canvas(n, m), sctx = sheet.getContext('2d');
+    const image = sctx.createImageData(n, m);
+    for (let i = 0; i < n * m; i++) {
         for (let c = 0; c < 3; c++) image.data[4 * i + c] = color.pixels[i * color.channels + c] >> 8;
         image.data[4 * i + 3] = opacity.pixels[i * opacity.channels] >> 8;
     }
@@ -112,7 +112,7 @@ export function willowSprigs() {
         const leaves = [];
         for (let k = 0; k < 17; k++) {
             const f = 0.1 + 0.9 * (k + 0.4 * rnd()) / 17, side = k % 2 ? 1 : -1;
-            leaves.push({ f, dir: k === 16 ? 0.1 : side * (1.15 - 0.6 * f + 0.35 * (rnd() - 0.5)), len: 410 * (1 - 0.45 * f) * (0.75 + 0.4 * rnd()), of: LEAF[Math.floor(rnd() * LEAF.length)] });
+            leaves.push({ f, dir: k === 16 ? 0.1 : side * (1.15 - 0.6 * f + 0.35 * (rnd() - 0.5)), len: 400 * (1 - 0.45 * f) * (0.75 + 0.4 * rnd()), of: LEAF[Math.floor(rnd() * LEAF.length)] });
         }
         const stem = () => {
             for (let i = 0; i < 24; i++) {
@@ -123,7 +123,7 @@ export function willowSprigs() {
         };
         stem();
         leaves.forEach(({ f, dir, len, of: [x, w, y, h] }, k) => {
-            const [px, py] = at(f), wide = len * (w / h) * (1.1 + 0.35 * rnd());
+            const [px, py] = at(f), wide = len * (w * n) / (h * m) * (0.85 + 0.3 * rnd());
             // Each half of it faces a little away from its midrib.
             lean.save();
             lean.translate(px, py);
@@ -140,7 +140,7 @@ export function willowSprigs() {
             ctx.strokeStyle = 'rgb(132,122,52)';
             ctx.lineWidth = 11;
             ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -0.14 * len); ctx.stroke();
-            ctx.drawImage(sheet, x * n, y * n, w * n, h * n, -wide / 2, -len, wide, len * 0.96);
+            ctx.drawImage(sheet, x * n, y * m, w * n, h * m, -wide / 2, -len, wide, len * 0.94);
             ctx.restore();
             if (k === 8) stem();
         });

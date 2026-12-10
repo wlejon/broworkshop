@@ -130,21 +130,25 @@ export function air(sr, seed, { seconds = 20, low, high }) {
 }
 
 /**
- * A small fire: the flutter of its flames, low and soft, and the ticks and
- * crackles of sap and grain giving way, most faint, a few sharp.
+ * A small fire's flames: a low soft burn, steady, with a seethe over it.
  */
-export function blaze(sr, seed, { seconds = 23, ticks = 2.5 }) {
-    const rnd = random(seed), n = Math.round(sr * seconds);
+export function blaze(sr, seed, { seconds = 23 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
     const roar = level(filtered(filtered(white(n, rnd), sr, 'band', 170, 0.5), sr, 'low', 420), 1), seethe = level(filtered(filtered(white(n, rnd), sr, 'high', 1800), sr, 'low', 6500), 1);
-    // The flames' flutter is itself noise, of a few beats a second.
-    const beat = level(filtered(filtered(white(n, rnd), sr, 'low', 5), sr, 'low', 5), 1), out = new Float32Array(n);
-    for (let i = 0; i < n; i++) out[i] = 0.5 * Math.max(0, 1 + 0.45 * beat[i]) * roar[i] + 0.02 * seethe[i];
+    // (It hardly moves: what swells is heard as wind, not as fire.)
+    const breathe = wander(n, rnd, 0.2, [5, 9, 14, 23]);
+    for (let i = 0; i < n; i++) out[i] = breathe(i) * (roar[i] + 0.12 * seethe[i]);
+    return level(out, 0.1);
+}
+
+/** Wood crackling, `ticks` of them a second and more in flurries: most faint, a few sharp. */
+export function crackle(sr, seed, { seconds = 23, ticks = 6 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
     let t = 0, flurry = 0;
     while (t < seconds) {
-        // Ticks run in flurries, then leave off.
-        t -= Math.log(1 - rnd()) / (flurry > 0 ? 26 : ticks);
-        flurry = flurry > 0 ? flurry - 1 : rnd() < 0.12 ? 3 + Math.floor(rnd() * 9) : 0;
-        snap(out, Math.floor(t * sr), sr, rnd, Math.min(14, 0.8 * (1 - rnd()) ** -0.7), 1200 * (1 + 2.5 * rnd()));
+        t -= Math.log(1 - rnd()) / (flurry > 0 ? 34 : ticks);
+        flurry = flurry > 0 ? flurry - 1 : rnd() < 0.1 ? 4 + Math.floor(rnd() * 11) : 0;
+        snap(out, Math.floor(t * sr), sr, rnd, Math.min(3.2, 0.8 * (1 - rnd()) ** -0.45), 900 * (1 + 3.5 * rnd()), 0.8 + 1.2 * rnd());
     }
     return level(out, 0.1);
 }
