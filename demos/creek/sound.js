@@ -1,7 +1,7 @@
 // sound.js — what is heard by the creek: voices.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { brook, air, blaze, crack, song, cricket, glen } from "/app/voices.js";
+import { flow, brook, air, blaze, crack, song, cricket, glen } from "/app/voices.js";
 import { wanderer } from "/app/wind.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
@@ -44,24 +44,24 @@ export function createSound({ scene, day, breeze, fire }) {
     };
     const loop = (id, gain, at, near) => {
         const pb = place(ctx.playClip(id, gain, true), at, near, 0);
-        ctx.seekPlayback(pb, rnd() * 10);   // no two of a loop in step
+        ctx.seekPlayback(pb, rnd() * 12);  // no two of a loop in step
         return pb;
     };
 
-    // The stream, a tame one: a soft run of water all along it, thinner spaced
-    // as it goes off up and down the glen, and a quiet cluck now and then at
-    // the boulders that stand in its way. The loops are of unlike lengths.
+    // The stream, a tame one: water flowing all along it, thinner spaced as it
+    // goes off up and down the glen, and just heard in it a trickle at the
+    // boulders that stand in its way. The loops are of unlike lengths.
     const tame = { small: 1.3, large: 8, clump: 5, over: 0.45, pour: 0.3, hiss: 0.05, gurgle: 0.3, lively: 1.4, gentle: 0.003 };
-    const run = [clip(brook(sr, 13, { ...tame, seconds: 29, rate: 90 })), clip(brook(sr, 14, { ...tame, seconds: 23, rate: 60, pour: 0.4 }))];
-    const cluck = [clip(brook(sr, 11, { ...tame, seconds: 31, rate: 12, small: 2, clump: 3, gurgle: 0.6 })), clip(brook(sr, 12, { ...tame, seconds: 37, rate: 16, small: 1.8, clump: 4, gurgle: 0.6 }))];
+    const run = [clip(flow(sr, 13, { seconds: 17, q: 3.5 })), clip(flow(sr, 14, { seconds: 13, low: 450, high: 2800, q: 3.5 }))];
+    const trickle = [clip(brook(sr, 11, { ...tame, seconds: 31, rate: 70 })), clip(brook(sr, 12, { ...tame, seconds: 37, rate: 50 }))];
     const water = [];
     for (const [side, z, size] of BOULDERS) {
         const x = middle(z) + side;
-        if (landAt(x, z) < 0) water.push(loop(cluck[water.length % 2], 0.2 + 0.5 * size, [x, 0, z + size], 0.8));
+        if (landAt(x, z) < 0) water.push(loop(trickle[water.length % 2], 0.13 + 0.3 * size, [x, 0, z + size], 0.8));
     }
     for (let i = -6; i <= 6; i++) {
         const z = Math.sign(i) * 3.4 * Math.abs(i) ** 1.8 + 1.2, x = middle(z) + 0.5 * halfWidth(z) * (rnd() * 2 - 1);
-        water.push(loop(run[(i + 6) % 2], 0.36 + 0.17 * Math.abs(i), [x, 0, z], 1.1));
+        water.push(loop(run[(i + 6) % 2], 0.26 + 0.12 * Math.abs(i), [x, 0, z], 1.1));
     }
 
     // The air: in the spruces of either side, dull when it is light and

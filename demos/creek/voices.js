@@ -1,5 +1,5 @@
-// voices.js — the creek's sounds, each made sample by sample: a brook of
-// bubbles, air in trees and grass, a fire, birds, crickets, owls, and the
+// voices.js — the creek's sounds, each made sample by sample: water running
+// and the bubbles it traps, air in trees and grass, a fire, birds, crickets, owls, and the
 // glen's echo. A loop is written round its own end, so it has no seam.
 import { random } from "/app/land.js";
 
@@ -43,7 +43,7 @@ function wander(n, rnd, depth, cycles) {
 }
 
 /**
- * Running water: the bubbles it traps, each ringing at the pitch of its
+ * Broken water: the bubbles it traps, each ringing at the pitch of its
  * radius (Minnaert's 3 m/s over it) and rising as it nears the surface,
  * over the pour of the water itself and the faint hiss of what breaks finer.
  * rate: bubbles a second; small, large: their radii, mm; clump: how many
@@ -77,6 +77,44 @@ export function brook(sr, seed, { seconds = 18, rate = 260, small = 0.5, large =
     const deep = level(filtered(filtered(white(n, rnd), sr, 'band', 380, 0.6), sr, 'low', 850), 1);
     const breathe = wander(n, rnd, 0.3, [2, 5, 9, 14]), surge = wander(n, rnd, 0.45, [3, 7, 13, 22]);
     for (let i = 0; i < n; i++) out[i] += hiss * breathe(i) * fine[i] + pour * surge(i) * deep[i];
+    return level(out, 0.1);
+}
+
+/** Random levels from 0 to 1, `hz` a second, drawn smooth and round the loop. */
+function drift(n, sr, rnd, hz) {
+    const m = Math.max(4, Math.round(n / sr * hz)), at = Float32Array.from({ length: m }, () => rnd());
+    return (i) => {
+        const x = i / n * m, k = Math.floor(x), f = x - k, p = at[(k + m - 1) % m], a = at[k % m], b = at[(k + 1) % m], q = at[(k + 2) % m];
+        return Math.max(0, a + 0.5 * f * (b - p + f * (2 * p - 5 * a + 4 * b - q + f * (3 * (a - b) + q - p))));
+    };
+}
+
+/**
+ * Water running, none of it heard apart: its eddies, each a narrow band of
+ * noise that swells and sinks in a time of its own, the high ones sooner, and
+ * in them a grain of fine bubbles too many to tell one from another.
+ * low, high: where the eddies lie, Hz; tilt: how their level falls as they
+ * rise; q: how narrow each is; depth: how far they swell; quick: how often
+ * the middle one does, Hz; grain: the share of the bubbles.
+ */
+export function flow(sr, seed, { seconds = 23, eddies = 14, low = 350, high = 3600, tilt = 0.6, q = 2, depth = 0.7, quick = 3.5, grain = 0.25 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
+    for (let k = 0; k < eddies; k++) {
+        const u = (k + rnd()) / eddies, hz = low * (high / low) ** u;
+        const band = level(filtered(white(n, rnd), sr, 'band', hz, q), (hz / low) ** -tilt), swell = drift(n, sr, rnd, quick * (hz / 900) ** 0.6), slow = drift(n, sr, rnd, 0.6);
+        // (It moves far slower than the sound: worked out every 5 ms.)
+        const STEP = 240, at = (i) => 1 - depth + depth * swell(i) ** 1.5 * (0.6 + 0.8 * slow(i));
+        for (let i = 0, g = at(0); i < n; i += STEP) {
+            const end = Math.min(n, i + STEP), next = at(end % n), rise = (next - g) / (end - i);
+            for (let j = i; j < end; j++) out[j] += band[j] * (g + rise * (j - i));
+            g = next;
+        }
+    }
+    level(out, 1);
+    if (grain) {
+        const fine = level(brook(sr, seed + 100, { seconds, rate: 1800, small: 0.7, large: 3.5, hiss: 0, gurgle: 0.3, lively: 0.8, gentle: 0.003 }), 1);
+        for (let i = 0; i < n; i++) out[i] += grain * fine[i];
+    }
     return level(out, 0.1);
 }
 

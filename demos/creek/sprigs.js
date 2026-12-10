@@ -112,7 +112,7 @@ export function willowSprigs() {
         const leaves = [];
         for (let k = 0; k < 17; k++) {
             const f = 0.1 + 0.9 * (k + 0.4 * rnd()) / 17, side = k % 2 ? 1 : -1;
-            leaves.push({ f, dir: k === 16 ? 0.1 : side * (1.15 - 0.6 * f + 0.35 * (rnd() - 0.5)), len: 410 * (1 - 0.45 * f) * (0.75 + 0.4 * rnd()), of: LEAF[Math.floor(rnd() * LEAF.length)], lit: 0.8 + 0.35 * rnd() });
+            leaves.push({ f, dir: k === 16 ? 0.1 : side * (1.15 - 0.6 * f + 0.35 * (rnd() - 0.5)), len: 410 * (1 - 0.45 * f) * (0.75 + 0.4 * rnd()), of: LEAF[Math.floor(rnd() * LEAF.length)] });
         }
         const stem = () => {
             for (let i = 0; i < 24; i++) {
@@ -122,7 +122,7 @@ export function willowSprigs() {
             }
         };
         stem();
-        leaves.forEach(({ f, dir, len, of: [x, w, y, h], lit }, k) => {
+        leaves.forEach(({ f, dir, len, of: [x, w, y, h] }, k) => {
             const [px, py] = at(f), wide = len * (w / h) * (1.1 + 0.35 * rnd());
             // Each half of it faces a little away from its midrib.
             lean.save();
@@ -140,7 +140,6 @@ export function willowSprigs() {
             ctx.strokeStyle = 'rgb(132,122,52)';
             ctx.lineWidth = 11;
             ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -0.14 * len); ctx.stroke();
-            ctx.filter = `brightness(${lit})`;
             ctx.drawImage(sheet, x * n, y * n, w * n, h * n, -wide / 2, -len, wide, len * 0.96);
             ctx.restore();
             if (k === 8) stem();
