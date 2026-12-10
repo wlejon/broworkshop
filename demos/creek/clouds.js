@@ -14,7 +14,7 @@ async function cloudField() {
 }
 
 /**
- * The heaps' shade as `light`'s cover: lay(eye, drift, cover) keeps a map of
+ * The heaps' shade as `light`'s cover: lay(eye, drift, now) keeps a map of
  * it about the eye. The map lies in the air the heaps drift with, so it is
  * only moved on with them, and made again when the light has turned or the
  * eye has gone some way.
@@ -24,7 +24,7 @@ async function createShade(light, stored) {
     const m = await bro.kernel.compileAsync(await source('shade'), { file: 'shade.bk', modules }), k = m.kernel('k_shade');
     const { SIDE, CELL, BASE } = m.consts, map = bro.kernel.createBuffer(SIDE * SIDE * 4);
     let made = null;
-    const lay = (eye, drift, cover) => {
+    const lay = (eye, drift, { cover, closed }) => {
         const d = light.direction, l = Math.hypot(...d), to = [...d].map((x) => -x / l);
         // A light this low comes in under them.
         const shown = smooth(0.035, 0.1, to[1]);
@@ -37,9 +37,9 @@ async function createShade(light, stored) {
         const out = (BASE - eye[1]) / to[1];
         const here = [eye[0] + to[0] * out + drift[0], eye[2] + to[2] * out + drift[1]].map((x) => x / CELL - SIDE / 2);
         if (!made || Math.hypot(here[0] - made.corner[0], here[1] - made.corner[1]) > 60
-            || Math.hypot(...to.map((x, i) => x - made.to[i])) > 2e-4 || Math.abs(cover - made.cover) > 1e-3) {
-            made = { corner: here.map(Math.round), to, cover };
-            k.dispatch([SIDE, SIDE], stored, map, made.corner, to, cover, shown);
+            || Math.hypot(...to.map((x, i) => x - made.to[i])) > 2e-4 || Math.abs(cover - made.cover) + Math.abs(closed - made.closed) > 1e-3) {
+            made = { corner: here.map(Math.round), to, cover, closed };
+            k.dispatch([SIDE, SIDE], stored, map, made.corner, to, cover, closed, shown);
         }
         light.setLightCover({ buffer: map, width: SIDE, height: SIDE, cell: CELL, altitude: BASE, origin: made.corner.map((c, i) => c * CELL - drift[i]) });
     };
@@ -49,10 +49,11 @@ async function createShade(light, stored) {
 /**
  * The clouds, their likeness in `water` and the shade they cast of `sun`:
  * update(dt, wind, eye) brings them on along the wind's way, set({ cover,
- * ice }) says how many there are.
+ * ice, closed }) says how many there are, and how far a shower's deck has
+ * closed under them.
  */
 export async function createClouds(scene, water, sun) {
-    const { stored, texture } = await cloudField(), drift = [0, 0, 0, 0], now = { cover: 0.5, ice: 0.5 };
+    const { stored, texture } = await cloudField(), drift = [0, 0, 0, 0], now = { cover: 0.5, ice: 0.5, closed: 0 };
     const node = scene.createVolume({ name: 'clouds', ...await program('clouds', { drift, ...now }) });
     const both = [node, water], shade = await createShade(sun, stored);
     for (const n of both) n.setShaderTexture('field', texture);
@@ -69,7 +70,7 @@ export async function createClouds(scene, water, sun) {
             drift[0] -= 9 * wx * dt; drift[1] -= 9 * wz * dt;
             drift[2] -= 26 * dt; drift[3] -= 9 * dt;
             for (const n of both) n.setShaderUniform('drift', drift);
-            shade.lay(eye, drift, now.cover);
+            shade.lay(eye, drift, now);
         },
         shade,
     };

@@ -1,15 +1,17 @@
 // life.js — the small life of the stream: midges dancing in columns over the
 // water, butterflies going from flower to flower, trout holding in the
-// current over the bed, and by night moths about the fire.
+// current over the bed, and by night moths about the fire. By day the insects
+// keep off from where one starts (land.js's insectsAt), and none fly in rain.
 import { hook, Rows, Soup } from "/app/build.js";
 import { Shape, mix } from "/app/birds.js";
-import { random, smooth, middle, halfWidth, landAt, pastEdge, soilAt } from "/app/land.js";
+import { random, smooth, middle, halfWidth, landAt, pastEdge, soilAt, insectsAt } from "/app/land.js";
+import { fair } from "/app/weather.js";
 
-/** Columns of midges along the stream, each gnat's dance its hook's (midge.bk). */
+/** A few columns of midges up and down the stream, each gnat's dance its hook's (midge.bk). */
 async function createMidges(scene) {
     const rnd = random(404), rows = new Rows(), columns = [];
-    for (const z of [-1.6, -5.5, 2.6, -11, 8, -17, 15]) {
-        const x = middle(z) + (rnd() - 0.5) * halfWidth(z), y = 0.75 + 0.5 * rnd(), count = 180 + 160 * rnd();
+    for (const z of [-23, -41, 27, 46]) {
+        const x = middle(z) + (rnd() - 0.5) * halfWidth(z), y = 0.75 + 0.5 * rnd(), count = 70 + 60 * rnd();
         columns.push([x, y, z]);
         for (let i = 0; i < count; i++) {
             // Thick at the heart of the column, some strayed from it.
@@ -60,7 +62,7 @@ function butterflyMesh() {
  * over its back, and goes on.
  */
 async function createFlutterers(scene, { fire }) {
-    const rnd = random(8080), COUNT = 13, MOTHS = 5;
+    const rnd = random(8080), COUNT = 7, MOTHS = 3;
     const each = Array.from({ length: COUNT }, (_, i) => ({ p: [0, -9, 0], v: [0, 0, 0], to: [0, 0, 0], rest: 0, yaw: rnd() * 6, beat: rnd() * 6, open: 0, size: 0.85 + 0.4 * rnd(), kind: [0, 1, 0, 2, 1, 0, 3][i % 7], t: rnd() * 50, lost: true }));
     const node = scene.createInstancedMesh({ name: 'butterflies', mesh: butterflyMesh(), capacity: COUNT, doubleSided: true, castsShadow: true });
     node.cullMargin = 0.1;
@@ -69,15 +71,15 @@ async function createFlutterers(scene, { fire }) {
     const bound = (eye, reach) => {
         // A flower: on soil, off the water, before long in the sun.
         for (let i = 0; i < 12; i++) {
-            const a = rnd() * 6.283, r = 1.5 + reach * rnd() ** 0.7, x = eye[0] + r * Math.cos(a), z = eye[2] + r * Math.sin(a);
-            if (pastEdge(x, z) > 0.8 && soilAt(x, z) > 0.8) return [x, landAt(x, z) + 0.2 + 0.16 * rnd(), z];
+            const a = rnd() * 6.283, r = 3 + reach * rnd() ** 0.7, x = eye[0] + r * Math.cos(a), z = eye[2] + r * Math.sin(a);
+            if (insectsAt(x, z) && pastEdge(x, z) > 0.8 && soilAt(x, z) > 0.8) return [x, landAt(x, z) + 0.2 + 0.16 * rnd(), z];
         }
         return null;
     };
     return {
         node, each,
-        update(dt, eye, { elevation, dark, rain }, breeze) {
-            const day = elevation > 3, night = dark > 0.5 && fire.lit > 0.3;
+        update(dt, eye, now, breeze) {
+            const day = now.elevation > 3, dry = fair(now), night = now.dark > 0.5 && fire.lit > 0.3 && dry;
             node.visible = day || night;
             if (!node.visible) { for (const b of each) b.lost = true; return; }
             // (A moth's shadow, so near so broad a flame, is a blur not worth
@@ -100,10 +102,10 @@ async function createFlutterers(scene, { fire }) {
                     b.to = [foot[0] + r * Math.cos(a), foot[1] + 0.55 + 0.4 * Math.sin(b.t * 1.7 + 3 * i), foot[2] + r * Math.sin(a)];
                 } else if (b.rest > 0) {
                     // (It sits out the rain.)
-                    if (rain > 0.1) b.rest = Math.max(b.rest, 1 + i);
+                    if (!dry) b.rest = Math.max(b.rest, 1 + i);
                     b.rest -= dt;
                     // Wings over its back, opened to the sun and shut again.
-                    const want = rain > 0.1 ? 1.45 :0.5 + 0.5 * Math.sin(b.t * 0.9 + i) > 0.55 ? 0.15 : 1.35;
+                    const want = !dry ? 1.45 : 0.5 + 0.5 * Math.sin(b.t * 0.9 + i) > 0.55 ? 0.15 : 1.35;
                     b.open += (want - b.open) * (1 - Math.exp(-dt * 5));
                     rows.add(b.yaw, 0, 0, b.size, ...b.p, b.open, b.kind, 0, i);
                     if (b.rest <= 0 || Math.hypot(...b.p.map((v, j) => v - eye[j])) < 0.5) { b.rest = 0; b.to = bound(eye, 13) ?? b.p; b.v[1] = 0.6; }
@@ -115,6 +117,8 @@ async function createFlutterers(scene, { fire }) {
                     continue;
                 }
                 // Its way wavers side to side and jerks up with each few beats.
+                // (As a shower comes over it goes down where it is.)
+                if (!dry && far > 1.5) { b.to = [b.p[0] + 0.5 * b.v[0], 0, b.p[2] + 0.5 * b.v[2]]; b.to[1] = Math.max(0, landAt(b.to[0], b.to[2])) + 0.25; }
                 const near = smooth(0, 0.8, far), pace = night ? 1.6 : 0.25 + 1.0 * near, lift = night ? 0 : 0.45 * smooth(0.3, 2, far);
                 const want = off.map((v) => v / Math.max(far, 1e-3) * pace), w = 0.9 * near;
                 want[0] += w * (Math.sin(b.t * 5.3 + i) + 0.8 * Math.sin(b.t * 9.1 + 4 * i));
@@ -225,7 +229,7 @@ export async function createLife(scene, { fire, breeze }) {
         update(dt, eye, day) {
             // Out when it is light and the air is nearly still.
             midges.visible = day.elevation > -4;
-            midges.setShaderUniform('out', smooth(1.25, 0.7, breeze.strength) * smooth(0.2, 0, day.rain));
+            midges.setShaderUniform('out', smooth(1.25, 0.7, breeze.strength) * smooth(0.45, 0.15, day.grey ?? 0));
             flutterers.update(dt, eye, day, breeze);
             // (By night the fire alone would cast them, on a bed too dark to show it.)
             const lit = day.dark < 0.5;

@@ -51,6 +51,10 @@ export const slumpAt = (z) => smooth(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2));
 /** Where the fire is laid, on the bar, and how far about it is swept clear of stones. */
 export const HEARTH = { x: middle(-1.1) - 2.55, z: -1.1, clear: 0.45 };
 
+/** Where one first stands, and whether (x, z) is far enough from it for insects: they keep to the glen beyond. */
+export const START = { x: middle(5.2) - 2.6, z: 5.2 }, INSECTS_FROM = 15;
+export const insectsAt = (x, z) => Math.hypot(x - START.x, z - START.z) > INSECTS_FROM;
+
 // The foot of the glen's sides, f metres out from the stream's flat: low
 // spurs on a broad slope.
 function foot(x, z, f, octaves = 6) {

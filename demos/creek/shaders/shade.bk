@@ -13,7 +13,7 @@ const LEAST: f32 = 0.2;
 // `corner`: the map's least corner, in cells, in the air the heaps drift
 // with. `to`: toward the light. `shown`: how much of the shade is let be.
 @kernel @grid(2)
-fn k_shade(g: grid<2>, field: read_store<vec4<f32>, 1>, out: write_store<f32, 2>, corner: vec2<f32>, to: vec3<f32>, cover: f32, shown: f32) {
+fn k_shade(g: grid<2>, field: read_store<vec4<f32>, 1>, out: write_store<f32, 2>, corner: vec2<f32>, to: vec3<f32>, cover: f32, closed: f32, shown: f32) {
     let at = (corner + vec2<f32>(g.x() as f32, g.y() as f32) + vec2<f32>(0.5)) * CELL;
     let rise = (heaven::TOP - heaven::BASE) / (STEPS as f32);
     var depth: f32 = 0.0;
@@ -26,7 +26,7 @@ fn k_shade(g: grid<2>, field: read_store<vec4<f32>, 1>, out: write_store<f32, 2>
     // (Forward mostly, what they scatter goes on with the rest: they shade by
     // a third of what they put out.)
     // (And a closed deck scatters all of it: then it is the sky's, day.js's overcast.)
-    let pass = mix(LEAST * (1.0 - smoothstep(0.6, 1.0, cover)), 1.0, exp(-0.34 * depth * heaven::THICK * rise / to.y));
+    let pass = mix(LEAST, 1.0, exp(-0.34 * depth * heaven::THICK * rise / to.y)) * (1.0 - closed);
     // Past the map all of it comes through: eased to at its edge.
     let edge = min(min(g.x(), g.y()), min(SIDE - 1 - g.x(), SIDE - 1 - g.y())) as f32;
     out[g.x(), g.y()] = mix(1.0, pass, shown * smoothstep(0.0, 40.0, edge));

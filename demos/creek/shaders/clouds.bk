@@ -12,6 +12,7 @@ struct Params {
     drift: vec4<f32>,   // how far the wind has brought the heaps (xy, m) and the veil (zw)
     cover: f32,         // how much of the sky the heaps hold, about
     ice: f32,           // the veil's depth at its thickest
+    closed: f32,        // how far a shower's deck has closed under them, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var field: texture3d<vec4<f32>>;
@@ -46,7 +47,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     let start = (heaven::BASE - eye.y) / ray.dir.y;
     let end = min((heaven::TOP - eye.y) / ray.dir.y, start + 8000.0);
     let near = 1.0 - smoothstep(16000.0, 30000.0, start);
-    if (near > 0.0) {
+    if (near > 0.0 && params.closed < 0.995) {
         let stride = clamp((end - start) / 30.0, 30.0, 130.0);
         let jitter =fract(52.9829189 * fract(dot(ray.pixel + 5.588 * volume::march_index(), vec2<f32>(0.06711056, 0.00583715))));
         // One pass of light straight on, then two more scattered in the heap,
@@ -102,6 +103,14 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         light += (sun + volume::sky_light(p, up) * 0.8) * share;
         mean += t * share;
         through *= pass;
+    }
+    // The deck hides them all, and is the sky's own overcast, lighter and darker.
+    if (params.closed > 0.0) {
+        let t = (heaven::DECK - eye.y) / ray.dir.y;
+        let down = heaven::deck(field, ray.dir.xz * t + eye.xz + params.drift.xy, t);
+        light *= (1.0 - params.closed) * down;
+        through = mix(through, 1.0, params.closed) * mix(1.0, down, params.closed);
+        mean = mix(mean, t * (1.0 - through), params.closed);
     }
     let cover = 1.0 - through;
     if (cover < 1e-4) { return none; }

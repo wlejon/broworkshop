@@ -1,0 +1,39 @@
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { --glow: 160, 215, 255; font-family: Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif; color: #eaf4fb; -webkit-user-select: none; user-select: none; }
+#stage { display: block; width: 100%; height: 100%; }
+#status, #tip { position: absolute; left: 50%; bottom: 100px; width: 250px; height: 26px; line-height: 26px; margin-left: -125px; border-radius: 13px; text-align: center; font-size: 12px; letter-spacing: 0.8px; background: rgba(10, 16, 21, 0.6); pointer-events: none; }
+#status { opacity: 0.85; transition: opacity 2s; }
+#status.over { opacity: 0; transition: opacity 0.2s; }
+
+/* A bar of dark glass at the foot of the view; left alone it goes out. */
+#bar { position: absolute; left: 50%; bottom: 26px; width: 716px; height: 62px; margin-left: -358px; display: flex; align-items: center; box-sizing: border-box; padding: 0 12px 0 20px; border-radius: 31px;
+    background: linear-gradient(180deg, rgba(24, 34, 42, 0.7), rgba(8, 13, 18, 0.8)); border: 1px solid rgba(var(--glow), 0.28); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4), 0 0 22px rgba(var(--glow), 0.1);
+    opacity: 1; transition: opacity 0.35s; }
+#bar.idle { opacity: 0; transition: opacity 1.4s; }
+#bar.waiting { display: none; }
+.rule { width: 1px; height: 28px; margin: 0 10px; background: rgba(var(--glow), 0.2); }
+
+#clock { width: 62px; flex: none; cursor: default; }
+#hour { font-size: 21px; line-height: 23px; letter-spacing: 1px; }
+#phase { font-size: 9px; line-height: 12px; letter-spacing: 1.8px; text-transform: uppercase; color: rgba(var(--glow), 0.9); }
+
+/* The day from end to end, coloured as its sky is. */
+#time { position: relative; width: 208px; height: 40px; flex: none; margin: 0 8px 0 10px; cursor: pointer; }
+#sky { position: absolute; left: 0; right: 0; top: 18px; height: 4px; border-radius: 2px;
+    background: linear-gradient(90deg, #22334f 0%, #24385a 20%, #e0935c 26%, #a9d3ee 34%, #d6ecf8 54%, #9fc9e6 72%, #f0a35e 80%, #7d5a86 85%, #283a60 91%, #22334f 100%); }
+.stop { position: absolute; top: 27px; width: 14px; height: 13px; margin-left: -7px; }
+.stop i { position: absolute; left: 5px; top: 3px; width: 4px; height: 4px; border-radius: 2px; background: rgba(var(--glow), 0.75); }
+.stop:hover i { left: 4px; top: 2px; width: 6px; height: 6px; border-radius: 3px; background: #fff; }
+#knob { position: absolute; top: 12px; width: 16px; height: 16px; margin-left: -8px; border-radius: 8px; background: #f6fbff; box-shadow: 0 0 0 4px rgba(var(--glow), 0.25), 0 0 16px rgba(var(--glow), 0.9); pointer-events: none; }
+
+.key { position: relative; width: 38px; height: 38px; flex: none; margin: 0 1px; border-radius: 19px; cursor: pointer; color: rgba(226, 240, 250, 0.72); transition: background 0.2s, color 0.2s; }
+.key svg { position: absolute; left: 9px; top: 9px; width: 20px; height: 20px; }
+.key:hover { background: rgba(var(--glow), 0.14); color: #fff; }
+.key.on { color: rgb(var(--glow)); background: rgba(var(--glow), 0.13); box-shadow: inset 0 0 0 1px rgba(var(--glow), 0.4); }
+.key.off { opacity: 0.3; cursor: default; }
+#place { width: 78px; flex: none; text-align: center; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; }
+.key.small { width: 24px; }
+.key.small svg { left: 4px; top: 11px; width: 16px; height: 16px; }
+
+#tip { opacity: 0; transition: opacity 0.2s; }
+#tip.shown { opacity: 0.95; }

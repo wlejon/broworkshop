@@ -2,11 +2,13 @@
 
 A stony creek in a spruce glen, from morning to moonlight: photoscanned
 matter over grown and thrown geometry, under bro's physical sky, with its
-sounds. Drag looks, WASD walks, 1 to 9 go to the views, from a hand's breadth
-over the stones to sixty metres up. T lets time run on to the next of morning,
-day, evening, dusk and night, `[` and `]` turn the hour by hand, R brings a shower over
-(one comes of itself now and then) or sends it on, M mutes. A small fire burns
-on the gravel bar from dusk.
+sounds. Drag looks and WASD walks. The bar at the foot of the view, which goes
+out when the mouse is still, has the rest: the hour on a track to drag along,
+with stops at morning, day, evening, dusk and night, or let run on; a shower
+to bring over or send on (one comes of itself now and then); the fire, the
+insects and the sound; and nine places to look from, a hand's breadth over the
+stones to sixty metres up. A small fire burns on the gravel bar from dusk,
+till rain puts it out.
 
 | File | What |
 |------|------|
@@ -28,19 +30,20 @@ on the gravel bar from dusk.
 | `sprigs.js`, `shaders/sprig.bk` | the twigs the spruces, birches, willows and brush are hung with, drawn as the creek loads: spruce needle by needle, birch leaf by leaf, heather bell by bell, bracken leaflet by leaflet, willow from scanned leaves, each with the way they face |
 | `walk.js` | where a walker's eye goes: level over the stones, round the trees |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
-| `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
+| `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light; lit by the hour or by hand, put out by rain and lit again after it |
+| `ui.js`, `ui.css` | the bar at the foot of the view |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
-| `birds.js`, `shaders/bird.bk` | what flies: swallows along the stream and buzzards over the glen by day, bats from dusk |
+| `birds.js`, `shaders/bird.bk` | what flies: swallows along the stream and buzzards over the glen by day, bats from dusk, and none from when a shower comes over (`weather.js`'s `fair`) till it has passed |
 | `dipper.js`, `shaders/dipper.bk` | a dipper on the boulders, bobbing and looking about it, off low over the water to another when one comes near |
 | `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, and trot off when one comes near; the stag lifts his head to roar, most at dusk; their legs walk by planted hooves, bent to reach them |
 | `finches.js` | a charm of goldfinches: they hop and peck by the water, go up all together, sit in a spruce, and come down again |
 | `heron.js`, `shaders/heron.bk` | a grey heron in the shallows: it watches, stalks on a step at a time, strikes and swallows, and rows off along the stream when one comes near |
 | `geese.js` | a skein of greylags, now and then, over the glen in two arms, calling as they go |
 | `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
-| `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current and rising to a fly, most at morning and evening |
+| `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current and rising to a fly, most at morning and evening; the insects keep 15 m off from where one starts (`land.js`'s `insectsAt`) |
 | `stirs.js` | the rings sent over the water by a trout that rises, the heron's bill and its feet, and drips from the log, carried down by the current |
 | `webs.js`, `shaders/web.bk` | orb webs between the log's dead boughs and its trunk, each with its spider: all but unseen at noon, beaded when the dew is down or after rain |
-| `dragonflies.js`, `shaders/dragonfly.bk` | golden-ringed dragonflies that patrol the stream and blue damselflies about the log's boughs and the stones, where they settle by turns: clear wings, a haze when they beat |
+| `dragonflies.js`, `shaders/dragonfly.bk` | golden-ringed dragonflies that patrol the stream and blue damselflies along its edge, upstream, where they settle by turns on the stones: clear wings, a haze when they beat |
 | `drips.js`, `shaders/drip.bk` | drops that gather under the log and fall in the stream after a shower, fewer as it dries |
 | `leaves.js`, `shaders/leaf.bk` | the willows' and the birches' leaves: lying on the shingle and gold under each birch, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
@@ -65,6 +68,9 @@ shade the land: a kernel marches toward the light from each cell of a map 8 km
 wide at their base, and the light's cover (`setLightCover`) has every surface
 and the mist look it up. The map lies in the air they drift with, so it moves
 with them and is made again only when the light turns or the eye goes far.
+
+A shower's deck closes under them: not marched, but the share it lets down of
+the sky's own overcast, in swells, rolls and scud (`heaven.bk`'s `deck`).
 
 In a shower the engine does what takes every surface at once: the scene's
 wetness (`setWetness`) darkens what is porous and lays a film on it, whatever

@@ -11,6 +11,7 @@ struct Params {
     height: f32,    // the height it thins by e over, m
     g: f32,         // how much it scatters forward
     rain: f32,      // how hard it rains, 0..1
+    sunlit: f32,    // how far the sun itself shines on it
 }
 @binding(4, 0) var params: uniform<Params>;
 
@@ -44,7 +45,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     let phase = (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5));
     let jitter = fract(52.9829189 * fract(dot(ray.pixel + 5.588 * volume::march_index(),vec2<f32>(0.06711056, 0.00583715))));
     var wet: vec3<f32> = vec3<f32>(0.0);
-    if (params.rain > 0.0) { wet = bow(c) + vec3<f32>(0.02 + 1.2 * pow(max(c, 0.0), 24.0)); }
+    if (params.rain > 0.0) { wet = bow(c) * params.sunlit + vec3<f32>(0.02 + 1.2 * pow(max(c, 0.0), 24.0)); }
     var through: f32 = 1.0;
     var light: vec3<f32> = vec3<f32>(0.0);
     var mean: f32 = 0.0;

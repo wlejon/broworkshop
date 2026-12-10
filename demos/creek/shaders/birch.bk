@@ -8,6 +8,10 @@ import scene;
 import custom;
 import sprig;
 
+struct Params {
+    through: f32,   // the share of its light a leaf lets through that is seen: little of the moon's
+}
+@binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var twigs: texture2d_array<vec4<f32>>;
 @binding(4, 2) var leans: texture2d_array<vec4<f32>>;
 @binding(4, 3) var bark: texture2d<vec4<f32>>;
@@ -74,7 +78,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.roughness = 0.55;
         out.specular = 0.25;
         out.leaf = 1.0;
-        out.subsurface = 0.3;
+        out.subsurface = params.through * 0.3;
+        // (By the moon a crown is a dark shape with some silver in it: its gold is not seen, nor how pale that is.)
+        out.base_color *= mix(0.45, 1.0, params.through);
         return out;
     }
     let high = v.v0.z * v.v1.w;   // m up

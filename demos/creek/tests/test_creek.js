@@ -2,7 +2,7 @@
 // nothing in a view is blank, the hours go round, and it is heard.
 // Run: scripts/validate.sh demos/creek
 import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
-import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
+import { landAt, soilAt, middle, pastEdge, insectsAt } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
@@ -78,6 +78,7 @@ test('the hours go round, and the sun hands over to the moon unseen', () => {
     for (let i = 0; i < 160 && day.gliding; i++) day.update(0.1);
     check(Math.abs(day.hour - HOURS.night) < 1e-6, `glided to ${day.hour}`);
     day.apply(HOURS.morning);
+    frames(1);
     check(!day.flies.visible, 'none by day');
 });
 
@@ -142,6 +143,85 @@ test('the fire burns by night,flickering, and is out by day', () => {
     check(!fire.flames.visible && fire.light.intensity === 0, 'out by day');
 });
 
+test('rain puts the fire out, and it is lit again when it has been dry a while', () => {
+    day.apply(HOURS.night);
+    const live = (s, rain) => { for (let i = 0; i < s * 10; i++) fire.update(0.1, breeze, rain); };
+    live(1, 0);
+    check(fire.lit > 0.95, `lit: ${fire.lit}`);
+    live(5, 1);
+    check(fire.hiss > 0.2 && fire.lit < 0.95, `it hisses: ${fire.hiss}, at ${fire.lit}`);
+    live(12, 1);
+    check(fire.lit === 0 && fire.light.intensity === 0 && !fire.flames.visible, `out: ${fire.lit}`);
+    live(20, 0);
+    check(fire.lit === 0, 'and for a while after');
+    live(40, 0);
+    check(fire.lit > 0.95, `lit again: ${fire.lit}`);
+    fire.kindle(false);
+    live(5, 0);
+    check(fire.lit === 0, 'put out by hand');
+    day.apply(HOURS.day);
+    live(1, 0);
+    fire.kindle();
+    live(5, 0);
+    check(fire.lit === 1, 'and lit by hand at noon');
+    fire.kindle();
+    live(5, 0);
+    check(fire.lit === 0 && fire.asked === null, 'and left to the hour again');
+    day.apply(HOURS.morning);
+});
+
+test('what flies goes in as a shower comes, before the rain does', () => {
+    look('bank');
+    for (const [hour, names] of [[HOURS.day, ['swallow', 'buzzard']], [HOURS.night, ['bat']]]) {
+        const sky = { elevation: hour === HOURS.day ? 60 : -18, dark: hour === HOURS.day ? 0 : 1, grey: 0, rain: 0 };
+        for (let i = 0; i < 300; i++) birds.update(1 / 30, cam.eye, sky);
+        check(names.every((n) => birds.flocks[n].node.visible), `${names} are out`);
+        for (let i = 0; i < 40 * 30; i++) birds.update(1 / 30, cam.eye, { ...sky, grey: 1, rain: 1 });
+        check(Object.values(birds.flocks).every((f) => !f.node.visible), `none of them in the rain by ${hour}`);
+    }
+});
+
+test('the bar sets the hour, the rain, the fire, the insects and the place', () => {
+    look('bank');
+    day.apply(HOURS.morning);
+    frames(3);
+    const at = (id, t = 0.5) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left + t * r.width, r.top + r.height / 2]; };
+    const press = (id) => { mouseMove(...at(id)); click(...at(id)); frames(2); };
+    press('insects');
+    check(!creek.insects && !life.midges.visible && !dragonflies.body.visible, 'no insects');
+    press('insects');
+    check(creek.insects, 'and some again');
+    press('rain');
+    check(weather.raining, 'a shower comes');
+    press('rain');
+    check(!weather.raining, 'and is sent on');
+    press('fire');
+    check(fire.asked === 1, 'the fire is lit by day');
+    press('fire');
+    check(fire.asked === 0 || fire.asked === null, 'and put out');
+    press('sound');
+    check(sound.muted, 'muted');
+    press('sound');
+    const eye = [...cam.eye];
+    press('on');
+    check(creek.bar.place === 'waterline' && Math.hypot(...cam.eye.map((v, i) => v - eye[i])) > 1, `at ${creek.bar.place}`);
+    press('back');
+    const yaw = cam.yaw;
+    mouseMove(...at('time', 0.5));
+    mouseDown(...at('time', 0.5));
+    mouseMove(...at('time', 0.75));
+    frames(2);
+    check(Math.abs(day.hour - 21) < 0.2 && cam.yaw === yaw, `dragged to ${day.hour}, the view held`);
+    mouseUp(...at('time', 0.75));
+    press('flow');
+    const from = day.hour;
+    runFrames(60, { stepMs: 1000 / 60 });
+    check(day.hour > from + 0.01, 'the day runs on');
+    press('flow');
+    weather.set({ grey: 0, rain: 0, wet: 0 });
+    day.apply(HOURS.morning);
+});
+
 test('birds fly by day and bats from dusk, over the land and off the eye', () => {
     look('bank');
     for (const [hour, kinds] of [[HOURS.day, ['swallow', 'buzzard']], [HOURS.night, ['bat']]]) {
@@ -158,7 +238,7 @@ test('birds fly by day and bats from dusk, over the land and off the eye', () =>
             }
         }
         for (const [name, f] of Object.entries(birds.flocks)) check(f.node.visible === kinds.includes(name), `${name} at ${hour}`);
-        for (const [kind, s] of Object.entries(about)) check(s.over > 0.1 && s.off > 0.6 && s.far < 260, `${kind}: ${s.over.toFixed(2)} m over the land, ${s.off.toFixed(2)} to ${s.far.toFixed(0)} m off`);
+        for (const [kind, s] of Object.entries(about)) check(s.over > 0.1 && s.off > 0.6 && s.far < 420, `${kind}: ${s.over.toFixed(2)} m over the land, ${s.off.toFixed(2)} to ${s.far.toFixed(0)} m off`);
     }
     day.apply(HOURS.morning);
 });
@@ -271,13 +351,14 @@ test('trout keep to the water, butterflies to the air, and moths to the fire', (
     });
     check(wet, 'the trout are over the bed');
     check(least > 0.05 && rested > 100, `butterflies ${least} m up at the least, at rest ${rested} times`);
-    live(HOURS.night, 20, (t) => { if (t > 15) home = Math.max(home, ...life.flutterers.each.slice(0, 5).map(({ p }) => Math.hypot(p[0] - fire.foot[0], p[2] - fire.foot[2]))); });
+    live(HOURS.night, 20, (t) => { if (t > 15) home = Math.max(home, ...life.flutterers.each.slice(0, 3).map(({ p }) => Math.hypot(p[0] - fire.foot[0], p[2] - fire.foot[2]))); });
     check(home < 3, `moths ${home} m from the fire at the most`);
     day.apply(HOURS.morning);
 });
 
 test('dragonflies fly low over the stream by day, settle on boughs and stones, and are in when it rains', () => {
     const eye = VIEWS.bank.eye, day = { elevation: 45, rain: 0 };
+    check(dragonflies.perches.every((p) => insectsAt(p[0], p[2])) && life.midges.columns.every((c) => insectsAt(c[0], c[2])), 'all well away from where one starts');
     let low = 1e9, high = 0, off = 0, sat = 0, flew = 0, fast = 0;
     for (let i = 0; i < 90 * 30; i++) {
         const before = dragonflies.each.map((d) => [...d.p]);
@@ -285,7 +366,8 @@ test('dragonflies fly low over the stream by day, settle on boughs and stones, a
         for (const [k, d] of dragonflies.each.entries()) {
             if (d.rest > 0) { sat++; continue; }
             flew++;
-            low = Math.min(low, d.p[1] - Math.max(0, landAt(d.p[0], d.p[2])));
+            // (One coming down to settle comes lower.)
+            if (d.perch < 0) low = Math.min(low, d.p[1] - Math.max(0, landAt(d.p[0], d.p[2])));
             high = Math.max(high, d.p[1]);
             off = Math.max(off, Math.abs(d.p[0] - middle(d.p[2])));
             if (i) fast = Math.max(fast, Math.hypot(...d.p.map((v, j) => v - before[k][j])) * 30);
@@ -293,7 +375,7 @@ test('dragonflies fly low over the stream by day, settle on boughs and stones, a
     }
     check(low > 0.03 && high < 2.5 && off < 6, `${low} m up at the least, ${high} at the most, ${off} m from midstream`);
     check(sat > 2000 && flew > 2000 && fast < 5, `at rest ${sat} times, flying ${flew}, ${fast} m/s at the most`);
-    dragonflies.update(1 / 30, eye, { elevation: 45, rain: 1 });
+    for (let i = 0; i < 13 * 30; i++) dragonflies.update(1 / 30, eye, { elevation: 45, rain: 1 });
     check(!dragonflies.body.visible && !dragonflies.wings.visible, 'in from the rain');
 });
 

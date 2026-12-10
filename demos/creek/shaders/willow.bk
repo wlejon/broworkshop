@@ -6,6 +6,10 @@ import scene;
 import custom;
 import sprig;
 
+struct Params {
+    through: f32,   // the share of its light a leaf lets through that is seen: little of the moon's
+}
+@binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var twigs: texture2d_array<vec4<f32>>;
 @binding(4, 2) var leans: texture2d_array<vec4<f32>>;
 
@@ -75,6 +79,6 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.metallic = 0.0;
     out.specular = mix(0.15, 0.6, near) * mix(1.0, 0.3, v.v0.w);
     out.leaf = 1.0 - v.v0.w;
-    out.subsurface = 0.22 * (1.0 - v.v0.w);
+    out.subsurface = params.through * 0.22 * (1.0 - v.v0.w);
     return out;
 }

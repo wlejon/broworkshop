@@ -1,12 +1,15 @@
 // fire.js — the small fire on the gravel bar: its ring of stones, its sticks
 // and coals, its flames (burn.js), the sparks off it and the light it gives.
-// It is lit by dark, and cold by day.
+// It is lit by dark, and cold by day unless one lights it; rain puts it out.
 import { grid, hook, program, Rows } from "/app/build.js";
 import { random, noise, smooth, landAt, HEARTH } from "/app/land.js";
 import { stoneMesh } from "/app/stones.js";
 import { createBurn } from "/app/burn.js";
 
 const CANDELA = 640; // at its height; the night it lights is day.js's, not a real one's
+
+/** s after the last of a shower that it is lit again. */
+const DRIES = 40;
 
 /** The sticks: a unit long along +y, burnt and hot at the end that lies in the fire. */
 function stickMesh(seed) {
@@ -79,11 +82,25 @@ export async function createFire(scene, scans, field, water) {
 
     const light = scene.createLight({ type: 'point', color: [1, 0.43, 0.13], intensity: 0, range: 20, radius: 0.16, castsShadow: true, position: [foot[0], foot[1] + 0.3, foot[2]] });
 
-    let since = 99, until = 3, t = 0, lean = [0, 0];
+    let since = 99, until = 3, t = 0, lean = [0, 0], shown = 0, dry = DRIES;
     const fire = {
         foot, light, flames, burn,
-        /** How far it is lit, 0 out to 1: day.js sets it. */
+        /** How far the hour would have it lit, 0 out to 1: day.js sets it. */
+        dusk: 0,
+        /** Whether one has asked for it lit (1) or out (0), till the hour would have it so; else null. */
+        asked: null,
+        /** How far the rain has put it out, 0 to 1: it is lit again a while after. */
+        doused: 0,
+        /** How far it is lit, 0 out to 1. */
         lit: 0,
+        /** How hard it hisses under the rain, 0 to 1. */
+        hiss: 0,
+        /** Light it, or put it out, whatever the hour. */
+        kindle(on = (fire.asked ?? fire.lit) < 0.5) {
+            shown = fire.lit;
+            fire.asked = on ? 1 : 0;
+            if (on) { dry = DRIES; if (fire.doused === 1) shown = 0; fire.doused = 0; }
+        },
         /** Its light now, flickering about lit. */
         glow: 0,
         /** How hot the wind has blown its coals, 0 in a calm to 1. */
@@ -94,8 +111,17 @@ export async function createFire(scene, scans, field, water) {
             since = 0;
             fire.onCrack?.(hard);
         },
-        update(dt, breeze) {
-            const { lit } = fire;
+        update(dt, breeze, rain = 0) {
+            if (fire.asked !== null) {
+                shown += Math.max(-dt / 3, Math.min(dt / 3, fire.asked - shown));
+                if (fire.asked === fire.dusk && shown === fire.asked) fire.asked = null;
+            }
+            // Rain puts it out in a quarter of a minute, hissing; somebody lights it again once it has been dry a while.
+            dry = rain > 0.1 ? 0 : dry + dt;
+            if (rain > 0.1) fire.doused = Math.min(1, fire.doused + dt * rain / 11);
+            else if (dry > DRIES) fire.doused = Math.max(0, fire.doused - dt / 8);
+            const lit = fire.lit = (fire.asked === null ? fire.dusk : shown) * (1 - smooth(0, 1, fire.doused));
+            fire.hiss = Math.min(1, rain * 1.5) * smooth(0, 0.4, lit) * (0.4 + 0.6 * smooth(0, 0.5, fire.doused));
             flames.visible = sparks.visible = lit > 0.01;
             t += dt;
             since += dt;

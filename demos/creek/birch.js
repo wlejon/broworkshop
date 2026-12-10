@@ -117,7 +117,7 @@ export async function createBirches(scene, scans, stands) {
     const grow = async (name, r, lods) => {
         const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true, alphaCutoff: 0.5, alphaToCoverage: true });
         node.cullMargin = 0.5;
-        await hook(node, 'birch', {}, { ...sprigs, bark: scans.bark.matter });
+        await hook(node, 'birch', { through: 1 }, { ...sprigs, bark: scans.bark.matter });
         node.hookStill = true;
         nodes.push(node);
     };

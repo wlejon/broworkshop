@@ -6,6 +6,9 @@ import { hook, Rows } from "/app/build.js";
 import { random } from "/app/land.js";
 
 const BOX = [11, 7, 11], DROPS = 9000, SPLASHES = 1000;
+/** Whether what flies will be out under such a sky: it goes in as a shower comes over, before the first drops. */
+export const fair = ({ grey = 0, rain = 0 }) => grey < 0.45 && rain < 0.1;
+
 /** s before a shower comes of itself, and between two; how long one lasts. */
 const FIRST = 420, BETWEEN = [480, 900], LASTS = [110, 210];
 

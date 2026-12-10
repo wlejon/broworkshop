@@ -1,9 +1,10 @@
 // birds.js — what flies over the creek: swallows hawking along the stream by
 // day, a buzzard in circles over the glen, bats in the swallows' place from
-// dusk. Each steers itself, leaning into its turns as far as they are tight,
-// and keeps off the land, the trees and the eye.
+// dusk, and none under rain. Each steers itself, leaning into its turns as far
+// as they are tight, and keeps off the land, the trees and the eye.
 import { hook, Rows } from "/app/build.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
+import { fair } from "/app/weather.js";
 
 export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
@@ -116,7 +117,7 @@ const BAT = {
 const KINDS = {
     swallow: {
         shape: SWALLOW, count: 7, speed: [8, 12], turn: 3.4, quick: 5, wrist: 0.06, gloss: 0.75, thin: 0.15, floor: 0.3, lean: 1.25,
-        when: ({ elevation }) => elevation > 1,
+        when: ({ elevation }) => elevation > 3,
         next: (eye, rnd) => {
             // Low along the water, then up and round for another go.
             const z = eye[2] + (rnd() - 0.5) * 70, low = rnd() < 0.55, x = middle(z) + (rnd() - 0.5) * (low ? 1.6 : 15);
@@ -158,6 +159,9 @@ const KINDS = {
     },
 };
 
+/** How far off (m) a buzzard going home is out of sight. */
+const GONE = 360;
+
 /** Steer b for dt s towards where it is bound, off the land and the eye. */
 function fly(kind, b, dt, eye, rnd) {
     b.left -= dt;
@@ -196,16 +200,17 @@ function fly(kind, b, dt, eye, rnd) {
     b.hard = Math.abs(round) / 14;
 }
 
-/** Round and round, its circles wandering over the glen. */
-function soar(b, dt, eye, own) {
+/** Round and round, its circles wandering over the glen, or, as it is `going`, away along it. */
+function soar(b, dt, eye, own, going) {
     b.t += dt;
     const r = 34 + 9 * Math.sin(b.t * 0.05 + own), w = 9.5 / r * (own % 2 ? -1 : 1);
     b.a0 += w * dt;
     // (One up the glen and one down it, in the sky between its sides.)
-    const cz = eye[2] + (own % 2 ? 1 : -1) * (150 + 30 * Math.sin(b.t * 0.011 + 2.4 * own)), cx = middle(cz) + 24 * Math.sin(b.t * 0.017 + 1.3 + 2 * own);
-    // (Its circles follow the eye at a glider's leisure.)
+    const cz = eye[2] + (own % 2 ? 1 : -1) * (going ? GONE + 100 : 150 + 30 * Math.sin(b.t * 0.011 + 2.4 * own)), cx = middle(cz) + 24 * Math.sin(b.t * 0.017 + 1.3 + 2 * own);
+    // (Its circles follow the eye at a glider's leisure; home it goes straighter.)
     b.mid ??= [cx, cz];
-    for (const [i, c] of [cx, cz].entries()) b.mid[i] += Math.max(-4 * dt, Math.min(4 * dt, c - b.mid[i]));
+    const fast = (going ? 15 : 4) * dt;
+    for (const [i, c] of [cx, cz].entries()) b.mid[i] += Math.max(-fast, Math.min(fast, c - b.mid[i]));
     const x = b.mid[0] + r * Math.cos(b.a0), z = b.mid[1] + r * Math.sin(b.a0), up = Math.max(36 + 4 * own + 9 * Math.sin(b.t * 0.03 + own), landAt(x, z) + 18);
     b.high = (b.high ?? up) + Math.max(-2 * dt, Math.min(2 * dt, up - (b.high ?? up)));
     b.p = [x, b.high, z];
@@ -232,19 +237,21 @@ export async function createBirds(scene) {
         /** Fly them on dt s about the eye, those of the hour. */
         update(dt, eye, day) {
             for (const { node, birds, kind } of Object.values(flocks)) {
-                const out = kind.when(day);
+                const out = kind.when(day) && fair(day);
                 if (out && (!node.visible || (kind.next && Math.hypot(birds[0].p[0] - eye[0], birds[0].p[2] - eye[2]) > 160))) {
                     // Come in from up and down the stream.
                     for (const b of birds) if (kind.next) { b.p = kind.next([eye[0], eye[1], eye[2] + (rnd() < 0.5 ? -50 : 50)], rnd); b.v = [0, 0, b.p[2] > eye[2] ? -8 : 8]; b.left = -1; }
                 }
                 // What was about goes off down the stream before it is gone.
-                const going = !out && node.visible && kind.next && birds.some((b) => Math.hypot(b.p[0] - eye[0], b.p[2] - eye[2]) < 120);
+                // (Out of the light a swallow is lost to sight a good deal sooner.)
+                const lost = kind.next ? 120 - 70 * (day.dark ?? 0) : GONE;
+                const going = !out && node.visible && birds.some((b) => Math.hypot(b.p[0] - eye[0], b.p[2] - eye[2]) < lost);
                 node.visible = out || going;
                 if (!node.visible) continue;
                 const rows = new Rows();
                 for (const [i, b] of birds.entries()) {
-                    if (going) { b.to = [middle(eye[2] + 190), 12, eye[2] + 190]; b.left = 9; b.pace = kind.speed[1]; }
-                    if (kind.next) fly(kind, b, dt, eye, rnd); else soar(b, dt, eye, i);
+                    if (going && kind.next) { b.to = [middle(eye[2] + 190), 12, eye[2] + 190]; b.left = 9; b.pace = 1.4 * kind.speed[1]; }
+                    if (kind.next) fly(kind, b, dt, eye, rnd); else soar(b, dt, eye, i, going);
                     rows.add(b.yaw, b.tilt, b.roll, 1, ...b.p, ...kind.wings(b, dt, rnd));
                 }
                 node.setInstances(rows.data);

@@ -6,6 +6,7 @@ import { hook, Rows } from "/app/build.js";
 import { random, smooth, middle, pastEdge, landAt } from "/app/land.js";
 import { flier, mix } from "/app/birds.js";
 import { standing } from "/app/dipper.js";
+import { fair } from "/app/weather.js";
 
 const TAN = [0.105, 0.068, 0.042], BUFF = [0.2, 0.145, 0.095], WHITE = [0.36, 0.335, 0.29], INK = [0.012, 0.011, 0.012], CRIMSON = [0.17, 0.016, 0.011], GOLD = [0.42, 0.275, 0.025], IVORY = [0.3, 0.24, 0.19];
 const COUNT = 13, SIZE = 0.68;
@@ -117,8 +118,8 @@ export async function createFinches(scene, { stands, groundAt }) {
             for (const [i, b] of each.entries()) { b.at = spot(place, i); b.path = b.hop = null; }
             left = 12 + 20 * rnd();
         },
-        update(dt, eye, { elevation, rain = 0 }) {
-            const out = elevation > 1 && rain < 0.25;
+        update(dt, eye, day) {
+            const { elevation } = day, out = elevation > 1 && fair(day);
             if (!place || off(flock.at, eye) > 95) flock.settle(eye, out ? 'ground' : 'tree');
             if (!flock.aloft) {
                 left -= dt;

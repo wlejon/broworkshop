@@ -2,7 +2,7 @@
 // the light, exposure, clouds, stars, fireflies and fire that follow from it.
 import { SUN_LUX, sunDirection } from "/lib/kit/sky.js";
 import { hook, Rows } from "/app/build.js";
-import { noise, random, smooth, middle, pastEdge, landAt, soilAt } from "/app/land.js";
+import { noise, random, smooth, middle, pastEdge, landAt, soilAt, insectsAt } from "/app/land.js";
 
 /** The hours worth stopping at, in order. */
 export const HOURS = { morning: 8, day: 13, evening: 18.8, dusk: 20.55, night: 23 };
@@ -12,7 +12,9 @@ export const HOURS = { morning: 8, day: 13, evening: 18.8, dusk: 20.55, night: 2
 // drawn for this glen, which opens to the sky only up the stream and down:
 // the sun goes down, and the moon comes up, where it opens.
 const SUN = [[6, 2, 22], [8, 21, 16], [13, 62, -120], [17, 32, -280], [19.5, 6, -350], [20.5, -2.2, -357], [21.2, -7, -358], [22.5, -16, -356], [25, -24, -350], [28, -12, -342], [30, 2, -338]];
-const MOON = [[21, -0.5, 3], [21.6, 2.4, 4], [23, 10, 8], [26, 42, 90], [28.4, 6, 178], [30, -8, 182]];
+// (The moon climbs quickly: while it is low, all that stands up out of the
+// dark is lit and the ground it stands on is not, and trees look to glow.)
+const MOON = [[21, -0.5, 3], [21.6, 2.4, 4], [22.2, 13, 8], [23, 20, 13], [26, 42, 90], [28.4, 6, 178], [30, -8, 182]];
 // The light is the sun's until it is this far under, when the moon, just up,
 // lights as much as the last of its twilight does.
 const HANDOVER = -10, TWILIGHT_GAIN = 36;
@@ -34,9 +36,9 @@ function along(way, h) {
 /** Fireflies over the damp grass by the stream, each with its own beat. */
 async function createFireflies(scene) {
     const rnd = random(909), rows = new Rows();
-    for (let i = 0; i < 9000 && rows.count < 420; i++) {
-        const z = (rnd() - 0.5) * 60, x = middle(z) + (rnd() - 0.5) * 34, e = pastEdge(x, z);
-        if (e < 0.4 || soilAt(x, z) < 0.5 || rnd() > 0.15 + smooth(-0.1, 0.6, noise(x / 5, 3.7, z / 5))) continue;
+    for (let i = 0; i < 9000 && rows.count < 260; i++) {
+        const z = (rnd() - 0.5) * 80, x = middle(z) + (rnd() - 0.5) * 34, e = pastEdge(x, z);
+        if (!insectsAt(x, z) || e < 0.4 || soilAt(x, z) < 0.5 || rnd() > 0.15 + smooth(-0.1, 0.6, noise(x / 5, 3.7, z / 5))) continue;
         const y = landAt(x, z) + 0.25 + 1.3 * rnd() ** 2;
         rows.add(0, 0, 0, 1, x, y, z, x, z, y, rnd() * 100);
     }
@@ -76,7 +78,9 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             if (moonlit) {
                 sun.direction = sunDirection(mel, mhd);
                 sun.intensity = MOON_LUX;
-                sun.color = [0.68, 0.85, 1];
+                // (Silver however low: the air would redden it to a second sunset, which no eye sees by so little light.)
+                const low = smooth(14, 2, mel);
+                sun.color = [0.68 - 0.2 * low, 0.85 - 0.07 * low, 1 + 0.5 * low];
             } else {
                 sun.direction = sunDirection(el, hd);
                 sun.intensity = SUN_LUX * TWILIGHT_GAIN ** smooth(-3, HANDOVER, el);
@@ -85,7 +89,7 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             // A moon two days short of full: lit from over the eye's shoulder.
             day.air = moonlit ? { ...AIR, turbidity: 1.6, discLitFrom: [0.42, 0.25, 0.87] } : AIR;
             // Lit as the sun goes: there to sit by while the sky is still bright.
-            fire.lit = smooth(0.08, 0.3, dark);
+            fire.dusk = smooth(0.08, 0.3, dark);
             day.setWeather(day.grey, day.rain);
         },
         /** How closed the sky is and how hard it rains, 0 to 1 (weather.js). */
@@ -107,13 +111,14 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             // (A high sun burns most of it off.)
             mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark) * (1 - 0.65 * smooth(22, 50, el)));
             mist.setShaderUniform('rain', rain);
+            // (A bow is the sun's, when it comes in under the deck: the moon's is too faint to be seen.)
+            mist.setShaderUniform('sunlit', smooth(-1, 3, el) * smooth(0.95, 0.55, grey));
             // Heaps by day, thinning as the ground stops warming them; the
             // veil thickest about sunset, for the light to catch.
             const cover = 0.47 - 0.17 * smooth(4, -8, el);
-            clouds.set({ cover: cover + (1.2 - cover) * smooth(0, 1, grey), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });
+            clouds.set({ cover: cover + (0.85 - cover) * smooth(0, 0.8, grey), closed: smooth(0.3, 0.85, grey), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });
             // (None fly in the rain.)
-            flies.visible = dark > 0.3 && rain < 0.5;
-            flies.setShaderUniform('glow', 170 * smooth(0.3, 0.9, dark) * (1 - smooth(0, 0.5, rain)));
+            flies.setShaderUniform('glow', 170 * smooth(0.3, 0.9, dark) * smooth(0.5, 0.2, grey));
         },
         glideTo(hour) {
             day.target = day.hour + (((hour - day.hour) % 24) + 24) % 24;

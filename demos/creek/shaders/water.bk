@@ -17,6 +17,7 @@ struct Params {
     drift: vec4<f32>,       // the clouds, as clouds.bk has them
     cover: f32,
     ice: f32,
+    closed: f32,
     fire_lit: f32,          // the fire, as fire.bk has it
     fire_foot: vec3<f32>,
     rain: f32,              // how hard it falls, 0..1
@@ -215,7 +216,7 @@ fn around(p: vec3<f32>, r: vec3<f32>, dist: f32, roll: f32) -> vec3<f32> {
     if (seen.w > 0.99) { return seen.xyz; }
     let at = scene::camera.eye_world.xz;
     // (Lit by the sun over them, not what they let down to the water.)
-    let cloud = heaven::glimpse(field, at + params.drift.xy, at + params.drift.zw, r, params.cover, params.ice,
+    let cloud = heaven::glimpse(field, at + params.drift.xy, at + params.drift.zw, r, params.cover, params.ice, params.closed,
                                 dot(r, lighting::to_sun()), lighting::sun_light(p + vec3<f32>(0.0, heaven::TOP, 0.0)),lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)), roll);
     return mix(lighting::sky_along(r) * cloud.w + cloud.xyz, seen.xyz, seen.w);
 }

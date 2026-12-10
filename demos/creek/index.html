@@ -3,15 +3,26 @@
 <head>
 <meta charset="utf-8">
 <title>Creek</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  #stage { display: block; width: 100%; height: 100%; }
-  #status { position: absolute; left: 16px; bottom: 14px; color: #fff; font: 12px sans-serif; opacity: 0.7; transition: opacity 2s; pointer-events: none; }
-</style>
+<link rel="stylesheet" href="/app/ui.css">
 </head>
 <body>
   <canvas id="stage"></canvas>
   <div id="status">gathering stones…</div>
+  <div id="tip"></div>
+  <div id="bar" class="waiting">
+    <div id="clock"><div id="hour"></div><div id="phase"></div></div>
+    <div id="time"><div id="sky"></div><div id="knob"></div></div>
+    <div id="flow" class="key"></div>
+    <div class="rule"></div>
+    <div id="rain" class="key"></div>
+    <div id="fire" class="key"></div>
+    <div id="insects" class="key"></div>
+    <div id="sound" class="key"></div>
+    <div class="rule"></div>
+    <div id="back" class="key small"></div>
+    <div id="place"></div>
+    <div id="on" class="key small"></div>
+  </div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

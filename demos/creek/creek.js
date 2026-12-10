@@ -112,13 +112,16 @@ export async function createCreek(scene) {
     const weather = await createWeather(scene, { day, breeze, water, fire, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
-    const dragonflies = await createDragonflies(scene, [...log.boughs.map((b) => b.line.at(-1)), ...perches]);
+    const dragonflies = await createDragonflies(scene, groundAt);
     const drips = await createDrips(scene, dripsOf());
     drips.onDrop = ([x, , z]) => stirs.at(x, z, 0.35);
     // The dew settles through the night and is gone by noon; a shower leaves as much.
     const webs = await createWebs(scene, log.boughs), bedewed = [webs, ...grass.filter((n) => /sward|lip/.test(n.name))];
-    let dew = -1;
+    const leafy = [...birches.nodes, ...grass.filter((n) => /scrub/.test(n.name))];
+    let dew = -1, through = -1;
     const settle = () => {
+        const lit = Math.round((1 - 0.8 * smooth(-5, -10, day.elevation)) * 50) / 50;
+        if (lit !== through) for (const n of leafy) n.setShaderUniform('through', through = lit);
         const { elevation: el, hour } = day, night = smooth(-2, -14, el), morning = hour < 12 && hour > 3 ? smooth(48, 24, el) : 0;
         const now = Math.round(Math.max(night * 0.6, morning, weather.wet * 0.85) * 50) / 50;
         if (now !== dew) for (const n of bedewed) n.setShaderUniform('dew', dew = now);
@@ -141,7 +144,9 @@ export async function createCreek(scene) {
         drips.update(dt, here, weather.wet);
         stirs.update(dt);
         clouds.update(dt, breeze.way, here);
-        fire.update(dt, breeze);
+        fire.update(dt, breeze, weather.rain);
+        day.flies.visible = creek.insects && day.dark > 0.3 && day.grey < 0.5;
+        if (!creek.insects) for (const n of [life.midges, life.flutterers.node, dragonflies.body, dragonflies.wings]) n.visible = false;
     };
 
     /**
@@ -161,7 +166,8 @@ export async function createCreek(scene) {
         turn += EACH;
     };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
+    const creek = { /** Whether there are any insects: one may be rid of them. */ insects: true, scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
+    return creek;
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

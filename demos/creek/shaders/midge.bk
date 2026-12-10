@@ -24,10 +24,13 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // The column wanders, and sinks and lifts as one.
     let z = v_in.instance_color.y;
     go += vec3<f32>(0.14 * sin(t * 0.31 + z) + dir.x * gust * 0.2, 0.16 * sin(t * 0.53 + 2.0 * z), 0.14 * cos(t * 0.27 + z) + dir.y * gust * 0.2);
-    // (Never under two pixels or so across: a swarm is seen from far off as a
-    // stir of specks.)
+    // (Each as big as it is, till it is smaller than a pixel: then that, and
+    // the fewer of them drawn, so a swarm thins to nothing as it goes off.)
     let away = length(v_in.instance_color.xzy + go - scene::camera.eye_world.xyz);
-    let size = max(0.0022 * (0.8 + 0.5 * fract(own * 0.53)), away * 0.0016) * step(fract(own * 0.137), params.out) * (1.0 - smoothstep(22.0, 34.0, away)) *
+    let body = 0.0016 * (0.8 + 0.5 * fract(own * 0.53));
+    let least = away * 0.0003;
+    let share = min(1.0, body * body / (least * least));
+    let size = max(body, least) * step(fract(own * 0.137), params.out) * step(fract(own * 0.619), share) * (1.0 - smoothstep(22.0, 34.0, away)) *
                smoothstep(0.45, 0.9, away);   // (None so near the eye that its wings are seen to be cut from card.)
     let turn = own + 3.0 * sin(a * 0.7);
     let c = cos(turn);

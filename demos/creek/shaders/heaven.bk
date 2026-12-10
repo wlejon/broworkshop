@@ -76,6 +76,30 @@ pub fn veil<F>(field: F, xz: vec2<f32>, amount: f32, combed: f32) -> f32 {
     return amount * body * mix(fibres, mix(0.36, sat(1.8 * (fleck - 0.3)), combed) * (0.4 + 0.6 * fibres), 0.6 * smoothstep(0.3, 0.9, body));
 }
 
+// A shower's closed deck from under, where a ray meets it `away` m off at xz
+// (as the heaps have drifted): the share it lets down of the even light it
+// would (the atmosphere's overcast). It lies in broad swells with rolls and
+// torn folds in them, and scud goes under it, dark and quicker. Each reads
+// the field along a height that wanders with the swells, so that nowhere
+// does its tile come round again.
+pub const DECK: f32 = 900.0;
+pub fn deck<F>(field: F, xz: vec2<f32>, away: f32) -> f32 {
+    let bent = noise::at(field, vec3<f32>(xz.x / 9100.0, 0.13, xz.y / 9100.0)).x - 0.5;
+    let u = vec2<f32>(xz.x * 0.92 + xz.y * 0.39, xz.y * 0.92 - xz.x * 0.39) + vec2<f32>(bent * 2600.0, -bent * 1900.0);
+    let v = vec2<f32>(xz.x * 0.31 - xz.y * 0.95, xz.x * 0.95 + xz.y * 0.31) + vec2<f32>(bent * 1500.0, bent * 2300.0);
+    let broad = noise::at(field, vec3<f32>(u.x / 13700.0, 0.7 * bent + 0.2, u.y / 13700.0)).x;
+    // (Slowly: much of it a metre and the noise is seen cut aslant, in swirls.)
+    let deep = 0.22 * broad + 0.16 * bent;
+    let roll = noise::at(field, vec3<f32>(u.x / 5300.0, deep, u.y / 3300.0)).x;
+    let fold = noise::at(field, vec3<f32>(v.x / 2900.0, deep + 0.4, v.y / 2300.0));
+    let torn = noise::at(field, vec3<f32>(u.y / 1210.0, deep + 0.7, u.x / 1390.0));
+    let near = 1.0 - smoothstep(3000.0, 16000.0, away);
+    let light = 0.5 + 0.9 * (broad - 0.5) + near * (0.8 * (roll - 0.5) + 0.35 * (fold.x - 0.5) - 0.5 * (fold.y - 0.45) - 0.3 * (torn.y - 0.45) - 0.22 * (torn.w - 0.45));
+    let low = xz * 1.6;
+    let scud = noise::at(field, vec3<f32>(low.x / 4700.0, deep + 0.3, low.y / 3700.0)).x * 0.6 + noise::at(field, vec3<f32>(low.y / 1370.0, deep + 0.1, low.x / 1610.0)).x * 0.3 + torn.w * 0.1;
+    return mix(0.32, 1.0, smoothstep(0.05, 0.95, light)) * (1.0 - 0.38 * near * smoothstep(0.5, 0.68, scud));
+}
+
 // The share of light a drop scatters through an angle (cosine c): forward
 // mostly, a little back.
 pub fn phase(c: f32, g: f32) -> f32 {
@@ -92,8 +116,9 @@ pub fn phase(c: f32, g: f32) -> f32 {
 // and the frame's own, 0..1, where between its steps it looks (looking
 // always at the same few heights, an edge is as many terraces).
 pub fn glimpse<F>(field: F, low: vec2<f32>, high: vec2<f32>, dir: vec3<f32>,
-                  cover: f32, ice: f32, c: f32, sun: vec3<f32>, sky: vec3<f32>, roll: f32) -> vec4<f32> {
+                  cover: f32, ice: f32, closed: f32, c: f32, sun: vec3<f32>, sky: vec3<f32>, roll: f32) -> vec4<f32> {
     if (dir.y < 0.06) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+    if (closed > 0.99) { return vec4<f32>(0.0, 0.0, 0.0, deck(field, low + dir.xz * (DECK / dir.y), DECK / dir.y)); }
     var through: f32 = 1.0;
     var light: vec3<f32> = vec3<f32>(0.0);
     let glow = 0.5 * phase(c, 0.42) + 0.2 * phase(c, 0.2);
@@ -110,5 +135,7 @@ pub fn glimpse<F>(field: F, low: vec2<f32>, high: vec2<f32>, dir: vec3<f32>,
     // (Ripples finer than are drawn spread what they mirror: its fibres are lost.)
     let pass = exp(-veil(field, high + dir.xz * (VEIL / dir.y), ice, 0.15));
     light += (sun * phase(c, 0.4) + sky * 0.8) * (through * (1.0 - pass));
-    return vec4<f32>(light, through * pass);
+    let open = vec4<f32>(light, through * pass);
+    if (closed <= 0.0) { return open; }
+    return mix(open, vec4<f32>(0.0, 0.0, 0.0, 1.0), closed) * mix(1.0, deck(field, low + dir.xz * (DECK / dir.y), DECK / dir.y), closed);
 }

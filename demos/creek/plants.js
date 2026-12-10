@@ -177,7 +177,7 @@ export async function createGrass(scene, scans, about, round) {
             .map(([from, parts, to]) => ({ mesh: bushMesh(k + 1, parts), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 34 }));
         const node = scene.createInstancedMesh({ name: `scrub ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true, alphaCutoff: 0.5, alphaToCoverage: true });
         node.cullMargin = 0.15;
-        await hook(node, 'willow', {}, willow);
+        await hook(node, 'willow', { through: 1 }, willow);
         node.hookStill = true;
         nodes.push(node);
     }

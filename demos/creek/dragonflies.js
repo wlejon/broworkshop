@@ -1,9 +1,10 @@
 // dragonflies.js — golden-ringed dragonflies that patrol the stream low over
-// the water, and blue damselflies that flutter about the dead boughs and the
-// stones in it: out while the sun is up and it is dry, each resting by turns.
+// the water, and blue damselflies that flutter along its edge, a way up from
+// where one starts: out while the sun is up and it is dry, each resting by turns.
 import { hook, Rows } from "/app/build.js";
 import { Shape } from "/app/birds.js";
-import { random, smooth, middle, halfWidth, landAt } from "/app/land.js";
+import { random, smooth, middle, halfWidth, pastEdge, landAt } from "/app/land.js";
+import { fair } from "/app/weather.js";
 
 /**
  * One 8 cm long, +Z its way. A body's vertex's colour: which part (0 abdomen,
@@ -53,11 +54,17 @@ function wingMesh() {
     return s.mesh();
 }
 
-const PATROLS = 2, COUNT = 9, RANGE = 24;
+/** How many, how many of them the large sort, and the reach of the stream they keep to (z), up from where one starts. */
+const COUNT = 5, PATROLS = 2, REACH = [-48, -13];
 
-/** `perches`: [x, y, z] where they may settle: the boughs' tips, the stones' tops. */
-export async function createDragonflies(scene, perches) {
-    const rnd = random(5077);
+/** Out by day over `groundAt`'s stream, settling on the stones at its edge: update(dt, eye, day). */
+export async function createDragonflies(scene, groundAt) {
+    const rnd = random(5077), perches = Array.from({ length: 24 }, (_, i) => {
+        const z = REACH[0] + (REACH[1] - REACH[0]) * (i + rnd()) / 24;
+        let x = middle(z);
+        while (pastEdge(x, z) < 0.12 + 0.3 * (i % 3)) x += i % 2 ? 0.05 : -0.05;
+        return [x, groundAt(x, z) + 0.015, z];
+    });
     const body = scene.createInstancedMesh({ name: 'dragonflies', mesh: bodyMesh(), capacity: COUNT, castsShadow: false });
     const wings = scene.createInstancedMesh({ name: 'dragonfly-wings', mesh: wingMesh(), capacity: COUNT, color: [0.5, 0.5, 0.5, 0.5], doubleSided: true, castsShadow: false, fleeting: true });
     for (const node of [body, wings]) { node.cullMargin = 0.1; node.visible = false; }
@@ -65,7 +72,7 @@ export async function createDragonflies(scene, perches) {
     await hook(wings, 'dragonfly', { wings: 1 });
     const each = Array.from({ length: COUNT }, (_, i) => ({
         large: i < PATROLS, size: i < PATROLS ? 1 : 0.42 + 0.06 * rnd(), p: [0, 0, 0], v: [0, 0, 0], to: [0, 0, 0], yaw: 0, tilt: 0, roll: 0, t: rnd() * 60,
-        perch: -1, rest: 0, hover: 0, left: 15 + 30 * rnd(), up: rnd() < 0.5 ? 1 : -1, still: 0, out: false,
+        perch: -1, rest: 0, hover: 0, left: 15 + 30 * rnd(), up: rnd() < 0.5 ? 1 : -1, still: 0, late: 0, out: false,
     }));
     const taken = (k, but) => each.some((d) => d !== but && d.perch === k);
     const free = (near, reach, but, eye) => {
@@ -74,24 +81,25 @@ export async function createDragonflies(scene, perches) {
     };
     /** Somewhere over the stream, `on` m along it from where d is. */
     const over = (d, on, high) => {
-        const z = Math.min(RANGE, Math.max(-RANGE, d.p[2] + on)), x = middle(z) + (rnd() - 0.5) * 1.5 * halfWidth(z);
+        const z = Math.min(REACH[1], Math.max(REACH[0], d.p[2] + on)), x = middle(z) + (rnd() - 0.5) * 1.5 * halfWidth(z);
         return [x, Math.max(0, landAt(x, z)) + high, z];
     };
     return {
         body, wings, each, perches,
-        update(dt, eye, { elevation, rain = 0 }) {
-            const out = elevation > 9 && rain < 0.05;
-            body.visible = wings.visible = out;
-            if (!out) { for (const d of each) d.out = false; return; }
-            const rows = new Rows();
+        update(dt, eye, day) {
+            const out = day.elevation > 9 && fair(day), rows = new Rows();
             for (const [i, d] of each.entries()) {
+                // (In from the rain or the dusk once it has settled, or flown a while to.)
+                d.late = out ? 0 : d.late + dt;
+                if (!out && (!d.out || (d.perch >= 0 && d.rest > 0) || d.late > 12)) { d.out = false; continue; }
+                if (!out && d.perch < 0) { d.left = 0; d.hover = 0; }
                 d.t += dt;
                 if (!d.out) {
                     // (They come out where the eye does not see them come: at rest.)
                     d.out = true;
                     d.perch = -1;
-                    d.perch = free([eye[0], 0, eye[2]], d.large ? 40 : 12, d, eye);
-                    d.p = d.perch < 0 ? over(d, 0, 0.5) : [...perches[d.perch]];
+                    d.perch = free([0, 0, (REACH[0] + REACH[1]) / 2], 40, d, eye);
+                    d.p = [...perches[Math.max(0, d.perch)]];
                     Object.assign(d, { v: [0, 0, 0], yaw: rnd() * 6.283, rest: 8 * rnd() });
                 }
                 if (d.perch >= 0 && d.rest > 0) {
@@ -114,7 +122,7 @@ export async function createDragonflies(scene, perches) {
                         if (d.hover <= 0) d.to = over(d, d.large ? d.up * (2 + 4 * rnd()) : (rnd() - 0.5) * 2.5, d.large ? 0.25 + 0.4 * rnd() : 0.12 + 0.3 * rnd());
                     } else if (far < 0.15) {
                         // It turns back at its beat's end; it stops in the air, or goes straight on.
-                        if (Math.abs(d.p[2]) > RANGE - 2 || rnd() < 0.08) d.up = d.p[2] > 0 ? -1 : 1;
+                        if (d.p[2] < REACH[0] + 2 || d.p[2] > REACH[1] - 2 || rnd() < 0.08) d.up = d.p[2] > (REACH[0] + REACH[1]) / 2 ? -1 : 1;
                         d.hover = rnd() < (d.large ? 0.35 : 0.7) ? 0.4 + 1.4 * rnd() : 1e-4;
                     }
                     const pace = d.hover > 0 ? 0 : (d.large ? 3.2 : 0.7) * smooth(0, d.large ? 0.9 : 0.3, far) + 0.1, w = d.large ? 0.12 : 0.22;
@@ -124,7 +132,7 @@ export async function createDragonflies(scene, perches) {
                     want[2] += settle * w * (Math.cos(d.t * 5.2 + 4 * i) + 0.6 * Math.sin(d.t * 8.9 + i));
                     const before = [...d.v], quick = 1 - Math.exp(-dt * (d.large ? 7 : 9));
                     for (const j of [0, 1, 2]) { d.v[j] += (want[j] - d.v[j]) * quick; d.p[j] += d.v[j] * dt; }
-                    d.p[1] = Math.max(d.p[1], Math.max(0, landAt(d.p[0], d.p[2])) + 0.05);
+                    d.p[1] = Math.max(d.p[1], Math.max(0, landAt(d.p[0], d.p[2])) + (d.perch < 0 ? 0.05 : 0.005));
                     const speed = Math.hypot(d.v[0], d.v[2]);
                     if (speed > 0.2) {
                         const turn = Math.atan2(d.v[0], d.v[2]) - d.yaw, by = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -139,6 +147,8 @@ export async function createDragonflies(scene, perches) {
                 // (The legs reach 9 mm under its heart.)
                 rows.add(d.yaw, d.tilt, d.roll, d.size, d.p[0], d.p[1] + 0.009 * d.size, d.p[2], d.still, d.large ? 0 : 1, d.t % 100, i);
             }
+            body.visible = wings.visible = rows.count > 0;
+            if (!rows.count) return;
             body.setInstances(rows.data);
             wings.setInstances(rows.data);
         },

@@ -1,12 +1,12 @@
 // Creek — a stony creek bank from morning to moonlight, made of photoscanned
-// matter under bro's physical sky, and its sounds. Drag looks, WASD walks, 1
-// to 9 go to the views, T on to the next hour, [ and ] turn it, R brings
-// a shower or sends it on, M mutes.
+// matter under bro's physical sky, and its sounds. Drag looks, WASD walks,
+// and the bar at the foot of the view (ui.js) has the rest.
 import { createCreek, VIEWS } from "/app/creek.js";
 import { HOURS } from "/app/day.js";
 import { createSound } from "/app/sound.js";
 import { middle } from "/app/land.js";
 import { treadAt } from "/app/walk.js";
+import { createBar } from "/app/ui.js";
 
 const canvas = document.getElementById('stage');
 const fit = () => { canvas.width = Math.max(320, canvas.clientWidth); canvas.height = Math.max(200, canvas.clientHeight); };
@@ -14,13 +14,8 @@ fit();
 addEventListener('resize', fit);
 
 const scene = canvas.getContext('scene');
-const creek = await createCreek(scene), { day, round } = creek;
+const creek = await createCreek(scene), { round } = creek;
 const sound = createSound(creek);
-/** The first of HOURS still to come. */
-const nextHour = () => {
-    const from = day.gliding ? day.target : day.hour, ahead = (h) => (((h - from) % 24) + 24) % 24 || 24;
-    return Object.values(HOURS).reduce((a, b) => (ahead(b) < ahead(a) ? b : a));
-};
 
 const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 45 };
 const keys = new Set();
@@ -39,19 +34,13 @@ export function look(name) {
 }
 look('bank');
 
+const bar = createBar({ creek, sound, look, views: Object.keys(VIEWS) });
 canvas.addEventListener('mousemove', (e) => {
-    if (!(e.buttons & 1)) return;
+    if (!(e.buttons & 1) || bar.holding) return;
     cam.yaw += e.movementX * 0.003;
     cam.pitch = Math.max(-1.5, Math.min(1.5, cam.pitch - e.movementY * 0.003));
 });
-addEventListener('keydown', (e) => {
-    const view = Object.keys(VIEWS)[Number(e.key) - 1];
-    if (view) look(view);
-    if (!e.repeat && e.key.toLowerCase() === 't') day.glideTo(nextHour());
-    if (!e.repeat && e.key.toLowerCase() === 'r') creek.weather.shower();
-    if (!e.repeat && e.key.toLowerCase() === 'm') sound.mute();
-    keys.add(e.key.toLowerCase());
-});
+addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
 let last = performance.now();
@@ -67,15 +56,13 @@ function frame(now) {
         cam.eye = [x, y0 + treadAt(x, z) - treadAt(x0, z0), z];
     }
     push();
-    // Held, [ and ] turn the hour back and on.
-    const turn = (keys.has(']') ? 1 : 0) - (keys.has('[') ? 1 : 0);
-    if (turn) { day.gliding = false; day.apply(day.hour + turn * 0.6 * dt); }
     creek.update(dt);
     sound.update(dt, cam.eye);
+    bar.update(dt);
     requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 const status = document.getElementById('status');
-status.textContent = 'T  the next hour   ·   [ ]  turn it by hand   ·   R  a shower   ·   M  sound   ·   1–9  views   ·   WASD, drag';
-setTimeout(() => { status.style.opacity = 0; }, 9000);
-globalThis.creek = { ...creek, sound, look, treadAt, cam, VIEWS, HOURS };
+status.textContent = 'drag to look  ·  WASD to walk';
+setTimeout(() => { status.style.opacity = 0; }, 7000);
+globalThis.creek = Object.assign(creek, { sound, look, treadAt, cam, bar, VIEWS, HOURS });

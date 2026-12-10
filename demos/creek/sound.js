@@ -106,6 +106,7 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
         [crackle(sr, 62, { seconds: 31, ticks: 5 }), (heat) => 0.3 + 0.15 * heat],
         [crackle(sr, 63, { seconds: 27, ticks: 15 }), (heat) => 0.5 * smooth(0.25, 1, heat)],
     ].map(([samples, gain]) => ({ pb: loop(clip(samples), 0, fire.foot, 1), gain }));
+    const hiss = loop(clip(air(sr, 64, { seconds: 11, low: 3200, high: 7000 })), 0, fire.foot, 1);
     const cracks = [1, 2, 3, 4, 5, 6].map((i) => clip(crack(sr, 70 + i)));
     fire.onCrack = (hard) => place(ctx.playClip(cracks[Math.floor(rnd() * cracks.length)], 0.5 * hard, false), fire.foot, 1, 0.03);
 
@@ -181,6 +182,7 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
             // (What sings waits for it to pass.)
             const dry = 1 - 0.9 * smooth(0, 0.5, day.rain);
             for (const { pb, gain } of embers) ctx.setPlaybackGain(pb, gain(fire.heat) * fire.lit, 0.3);
+            ctx.setPlaybackGain(hiss, 0.35 * fire.hiss, 0.4);
             // The grass is heard where one stands in it.
             const down = Math.max(0, landAt(eye[0], eye[2])), over = Math.max(0.5, eye[1] - down);
             ctx.setPlaybackSpatialPosition(grass.pb, eye[0] + 1, down, eye[2] + 1);

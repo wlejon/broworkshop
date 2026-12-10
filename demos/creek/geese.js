@@ -3,6 +3,7 @@
 import { hook, Rows } from "/app/build.js";
 import { flier, mix } from "/app/birds.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
+import { fair } from "/app/weather.js";
 
 const GREY = [0.12, 0.1, 0.085], DUSK = [0.07, 0.058, 0.05], FAWN = [0.24, 0.21, 0.18], ASH = [0.3, 0.31, 0.32], SNOW = [0.6, 0.6, 0.58], BILL = [0.5, 0.2, 0.05];
 const GREYLAG = {
@@ -51,12 +52,14 @@ export async function createGeese(scene) {
             if (until < 0 && !way) {
                 until = BETWEEN[0] + (BETWEEN[1] - BETWEEN[0]) * rnd();
                 // (Most in the morning and the evening; none in the dark or the rain.)
-                if (day.dark < 0.75 && day.rain < 0.1 && rnd() < (day.elevation < 25 ? 1 : 0.5)) geese.pass(eye);
+                if (day.dark < 0.3 && !day.grey && fair(day) && rnd() < (day.elevation < 25 ? 1 : 0.5)) geese.pass(eye);
             }
             node.visible = Boolean(way);
             if (!way || dt <= 0) return;
-            gone += FAST * dt;
-            if (gone > 2 * REACH + 60) { way = null; node.visible = false; return; }
+            // (Caught out by the dark or a shower, they make haste, and in either are soon lost to sight.)
+            const late = !fair(day) || day.dark > 0.5;
+            gone += FAST * (late ? 1.8 : 1) * dt;
+            if (gone > 2 * REACH + 60 || (late && Math.abs(gone - REACH) > 230)) { way = null; node.visible = false; return; }
             const rows = new Rows(), s = Math.sin(way.a), c = Math.cos(way.a);
             for (const [i, b] of each.entries()) {
                 b.beat += dt * 6.283 * 3.6 * b.pace;
