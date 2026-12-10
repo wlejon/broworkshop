@@ -5,7 +5,7 @@ import { hook, Soup, unit, cross } from "/app/build.js";
 import { layAbout } from "/app/around.js";
 import { random, pastEdge } from "/app/land.js";
 
-const GREEN = [0.045, 0.07, 0.018], STRAW = [0.2, 0.15, 0.085], WHITE = [0.62, 0.62, 0.56], YELLOW = [0.62, 0.36, 0.015];
+const GREEN = [0.045, 0.07, 0.018], STRAW = [0.2, 0.15, 0.085], WHITE = [0.62, 0.62, 0.56], YELLOW = [0.56, 0.33, 0.012];
 const tint = (c, k) => c.map((x) => x * k);
 const turned = (a) => [Math.cos(a), 0, Math.sin(a)];
 const plus = (p, d, k) => p.map((x, j) => x + d[j] * k);
@@ -54,9 +54,43 @@ class Herb extends Soup {
         const ring = Array.from({ length: sides }, (_, k) => { const t = k / sides * 6.283, d = a.map((x, j) => x * Math.cos(t) + b[j] * Math.sin(t)); return this.vertex(plus(p, d, r), unit(plus(n, d, 1)), c); });
         ring.forEach((v, k) => this.i.push(v, ring[(k + 1) % sides], top));
     }
+    /** A petal from p out along d, its face to n: round at its end, hollowed along its middle, rising by `cup` and levelling. */
+    petal(p, d, n, len, half, cup, tone) {
+        const s = unit(cross(n, d)), ROWS = 7, COLS = 4, at = (t, u) => {
+            const wide = half * (t < 0.62 ? 0.34 + 0.66 * Math.sin(t / 0.62 * 1.571) : Math.sqrt(Math.max(0, 1 - ((t - 0.62) / 0.4) ** 2.4)));
+            const high = len * cup * (t - 0.42 * t * t) + half * 0.35 * u * u * (1 - 0.5 * t) - half * 0.12 * Math.cos(u * 9) * t;
+            return p.map((x, j) => x + d[j] * len * t + s[j] * wide * u + n[j] * high);
+        };
+        let first = -1;
+        for (let i = 0; i <= ROWS; i++) for (let k = 0; k <= COLS; k++) {
+            const t = i / ROWS, u = k / COLS * 2 - 1, e = 0.01, along = at(Math.min(1, t + e), u).map((x, j) => x - at(Math.max(0, t - e), u)[j]), across = at(Math.min(t, 0.97), u + e).map((x, j) => x - at(Math.min(t, 0.97), u - e)[j]);
+            // (Deeper toward its foot and in its folds.)
+            const v = this.vertex(at(t, u), unit(cross(along, across)), [...tint(tone, (0.62 + 0.38 * Math.min(1, t * 2.2)) * (0.93 + 0.07 * Math.cos(u * 9))), 1]);
+            if (first < 0) first = v;
+            if (i && k) this.i.push(v - COLS - 2, v - COLS - 1, v - 1, v - 1, v - COLS - 1, v);
+        }
+    }
     /** A flower at p facing n: `count` petals `len` long, rising by `cup`. */
     flower(p, n, count, len, half, cup, tone, heart, heartR) {
         const a = unit(cross(n, [0.31, 0.2, 0.93])), b = cross(n, a);
+        if (this.fine === 2) {
+            const on = (t) => a.map((x, j) => x * Math.cos(t) + b[j] * Math.sin(t));
+            // (None quite as its neighbours in length, lie and tone, and every other one under those beside it.)
+            const own = (k, q) => Math.sin(k * 12.9 + q * 7.7 + p[0] * 900);
+            for (let k = 0; k < count; k++) {
+                const d = on(k / count * 6.283 + 0.2 + 0.25 * own(k, 1) / count), lie = cup + 0.1 * own(k, 2);
+                this.petal(plus(plus(p, d, heartR * 0.45), n, k % 2 ? -0.0004 : 0.0003), d, n, len * (1 + 0.07 * own(k, 3)), half, lie, tint(tone, 0.94 + 0.08 * own(k, 4)));
+            }
+            // Its heart: for a broad one a dome of florets, for a small one a ring of stamens about it.
+            this.boss(plus(p, n, 0.0008), n, heartR * 0.9, heartR * 0.45, tint(heart, 0.6));
+            const broad = count > 8;
+            for (let k = broad ? 46 : 20; k > 0; k--) {
+                const r = broad ? heartR * 0.95 * Math.sqrt(k / 46) : heartR * (0.5 + 0.35 * (k % 3) / 2), d = on(k * 2.4), up = broad ? heartR * 0.48 * (1 - (r / heartR) ** 2) : 0.001, foot = plus(plus(p, d, r), n, up + 0.0006);
+                if (broad) this.boss(foot, unit(plus(n, d, r / heartR)), 0.00062, 0.0009, tint(heart, 0.65 + 0.4 * r / heartR));
+                else this.blade(foot, unit(plus(n, d, 0.5 + 0.4 * (k % 3))), 0.0032, 0.00042, 0, tint(tone, 0.62), { steps: 2, at: 0.85, tip: tint(tone, 0.9) });
+            }
+            return;
+        }
         if (this.fine === 0) {   // a spot of its colour
             for (const s of [a, b]) this.strip([plus(p, cross(s, n), -len), plus(p, cross(s, n), len)], () => s, () => len * 0.62, () => tone);
             return;
@@ -125,7 +159,7 @@ const GROW = {
             for (let k = 0; k < 2; k++) {
                 const e = turned(rnd() * 6.283), twig = h.arc(line.at(k ? -1 : -2), [e[0] * 0.5, 1, e[2] * 0.5], 0.05 + 0.05 * rnd(), [0, 0.4, 0], h.fine ? 3 : 1);
                 h.stem(twig, 0.0006, GREEN, 0.8);
-                h.flower(twig.at(-1), unit([0.5 * (rnd() - 0.5), 1, 0.5 * (rnd() - 0.5)]), 5, 0.0105, 0.0058, 0.55, YELLOW, [0.34, 0.3, 0.02], 0.0032);
+                h.flower(twig.at(-1), unit([0.5 * (rnd() - 0.5), 1, 0.5 * (rnd() - 0.5)]), 5, 0.0105, 0.0062, 0.95, tint(YELLOW, 0.85), [0.34, 0.3, 0.02], 0.0032);
             }
         }
         for (let k = 0; h.fine && k < 12; k++) {

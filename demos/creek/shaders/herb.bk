@@ -55,11 +55,13 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // (A petal or a leaf has one normal, its upper side's, whichever is seen:
     // the light comes through it.)
     let n = s.normal * select(s.normal.y < 0.0, -1.0, 1.0);
-    out.normal = normalize(n * mix(0.35, 1.0, near) + vec3<f32>(0.0, 0.5, 0.0));
+    out.normal = normalize(n * mix(0.35, 1.0, near) + vec3<f32>(0.0, mix(0.15, 0.5, smoothstep(1.0, 4.0, v.cam_dist)), 0.0));
     out.sky_visibility = mix(0.3, 1.0, open);
     out.roughness = 0.6;
     out.metallic = 0.0;
-    out.specular = mix(0.1, 0.6, near);
+    // (Little sheen down in the grass, which would stand between a leaf and a low sun.)
+    out.specular = mix(0.1, mix(0.1, 0.5, open), near);
+    out.sun_visibility = s.sun_visibility * mix(0.45, 1.0, open);
     out.leaf = 1.0;
     out.subsurface = 0.28;
     return out;
