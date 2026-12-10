@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, birches, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, birches, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, round, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -372,6 +372,15 @@ test('the breeze comes and goes without a beat', () => {
     let most = 0;
     for (let lag = 1500; lag < 4000; lag += 10) most = Math.max(most, like(lag));
     check(most < 0.5, `most like itself: ${most}`);
+});
+
+test('one walks round a tree, not through it', () => {
+    const [x, , z, h] = trees.spruces[0], off = (p) => Math.hypot(p[0] - x, p[1] - z);
+    check(off(round(x + 0.1, z)) > 0.1 * h, `out of the boughs: ${off(round(x + 0.1, z))} m from the stem of one of ${h} m`);
+    const [bx, , bz] = birches[0], by = round(bx + 0.2, bz);
+    check(Math.hypot(by[0] - bx, by[1] - bz) > 0.39, 'and off a birch by its stem');
+    const open = [VIEWS.bank.eye[0], VIEWS.bank.eye[2]];
+    check(round(...open).every((v, i) => v === open[i]), 'in the open, where one goes');
 });
 
 test('the creek is heard, and each singer, and nothing when muted', () => {

@@ -26,6 +26,7 @@ on the gravel bar from dusk.
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, and the map of the shade they lay on the land (`shaders/shade.bk`) |
 | `birch.js`, `shaders/birch.bk` | silver birches turning gold, in groups on the flat and up the gullies, and the odd dead spruce |
 | `sprigs.js`, `shaders/sprig.bk` | the twigs the spruces, birches, willows and brush are hung with, drawn as the creek loads: spruce needle by needle, birch leaf by leaf, heather bell by bell, bracken leaflet by leaflet, willow from scanned leaves, each with the way they face |
+| `walk.js` | where a walker's eye goes: level over the stones, round the trees |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |

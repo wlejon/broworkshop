@@ -70,7 +70,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.normal = normalize(sprig::facing(leans, custom::surface, uv, layer, v.pos, s.normal) + 0.45 * outward);
         out.sky_visibility = mix(0.4, 1.0, open);
         out.sun_visibility = s.sun_visibility * mix(0.45, 1.0, open);
-        out.alpha = c.w;
+        out.alpha = sprig::parted(c.w, v.cam_dist);
         out.roughness = 0.55;
         out.specular = 0.25;
         out.leaf = 1.0;

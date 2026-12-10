@@ -61,7 +61,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // (The scan's are lit from behind: a living willow's are a grayer green.)
         let gray = vec3<f32>(dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1)));
         leaf = mix(mix(c.xyz, gray, 0.38) * vec3<f32>(0.24, 0.33, 0.36), c.xyz * vec3<f32>(0.55, 0.4, 0.36), turned) * (0.75 + 0.5 * own);
-        out.alpha = c.w;
+        out.alpha = sprig::parted(c.w, v.cam_dist);
     }
     out.base_color = mix(leaf, vec3<f32>(0.075, 0.052, 0.036), v.v0.w) * mix(0.35, 1.0, smoothstep(0.0, 0.6, up));
     // (Its heart is in the shade of the rest.)

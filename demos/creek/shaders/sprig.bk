@@ -15,6 +15,12 @@ pub fn read(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, layer:
     return vec4<f32>(matter::linear_of(c.xyz), mix(edge, smoothstep(0.08, 0.6, c.w), far));
 }
 
+// What is left of a card `away` m from the eye: brushed aside as one walks
+// into it, its needles first, where it would fill the view as a painted board.
+pub fn parted(cover: f32, away: f32) -> f32 {
+    return cover * smoothstep(0.35, 1.1, away);
+}
+
 // How much of the light a card stops there (a hook's `opacity`), its layer's
 // number in its uv's x, in twos: what of it is needle or leaf, thickened the
 // more its shadow's texels take in of it.

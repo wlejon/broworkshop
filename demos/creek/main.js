@@ -5,7 +5,8 @@
 import { createCreek, VIEWS } from "/app/creek.js";
 import { HOURS } from "/app/day.js";
 import { createSound } from "/app/sound.js";
-import { middle, landAt } from "/app/land.js";
+import { middle } from "/app/land.js";
+import { treadAt, createWoods } from "/app/walk.js";
 
 const canvas = document.getElementById('stage');
 const fit = () => { canvas.width = Math.max(320, canvas.clientWidth); canvas.height = Math.max(200, canvas.clientHeight); };
@@ -14,7 +15,7 @@ addEventListener('resize', fit);
 
 const scene = canvas.getContext('scene');
 const creek = await createCreek(scene), { day } = creek;
-const sound = createSound(creek);
+const sound = createSound(creek), round = createWoods(creek.trees.spruces, creek.trees.stands.slice(creek.trees.spruces.length));
 /** The first of HOURS still to come. */
 const nextHour = () => {
     const from = day.gliding ? day.target : day.hour, ahead = (h) => (((h - from) % 24) + 24) % 24 || 24;
@@ -28,15 +29,6 @@ const push = () => {
     creek.stand(cam.eye);
     scene.setCamera({ eye: cam.eye, target: cam.eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
 };
-/** The height a walker's eye keeps its own over: the land's about a stride, so it does not jolt at each stone. */
-export function treadAt(x, z) {
-    let sum = 0;
-    for (let i = 0; i < 16; i++) {
-        const r = 0.45 * Math.sqrt((i + 0.5) / 16), a = i * 2.39996;
-        sum += Math.max(-0.25, landAt(x + r * Math.cos(a), z + r * Math.sin(a)));
-    }
-    return sum / 16;
-}
 /** Stand at one of VIEWS (x from the channel's middle). */
 export function look(name) {
     const v = VIEWS[name], eye = [middle(v.eye[2]) + v.eye[0], 0, v.eye[2]], at = [middle(v.at[2]) + v.at[0], v.at[1], v.at[2]];
@@ -69,7 +61,9 @@ function frame(now) {
     const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), r = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
     if (f || r) {
         const [x0, y0, z0] = cam.eye, step = 1.4 * dt;
-        const x = x0 + step * (Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * r), z = z0 + step * (-Math.cos(cam.yaw) * f + Math.sin(cam.yaw) * r);
+        const to = [x0 + step * (Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * r), z0 + step * (-Math.cos(cam.yaw) * f + Math.sin(cam.yaw) * r)];
+        // (Over the trees, as from some of the views, there is nothing to go round.)
+        const [x, z] = y0 - treadAt(x0, z0) < 4 ? round(...to) : to;
         cam.eye = [x, y0 + treadAt(x, z) - treadAt(x0, z0), z];
     }
     push();
@@ -84,4 +78,4 @@ requestAnimationFrame(frame);
 const status = document.getElementById('status');
 status.textContent = 'T  the next hour   ·   [ ]  turn it by hand   ·   R  a shower   ·   M  sound   ·   1–9  views   ·   WASD, drag';
 setTimeout(() => { status.style.opacity = 0; }, 9000);
-globalThis.creek = { ...creek, sound, look, treadAt, cam, VIEWS, HOURS };
+globalThis.creek = { ...creek, sound, look, treadAt, round, cam, VIEWS, HOURS };

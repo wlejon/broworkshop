@@ -256,7 +256,7 @@ function spruceMesh(seed, detail) {
     return out.mesh();
 }
 
-/** The spruces; `stands` says where each is: x, y, z and its height. */
+/** The spruces, and where each is (`spruces`: x, y, z and its height); `stands` has them and what trees are added to them. */
 export async function createTrees(scene, scans) {
     const sprigs = spruceSprigs(), stands = [],rnd = random(4242), KINDS = 5, rows = Array.from({ length: KINDS }, () => new Rows());
     for (let i = 0; i < 60000; i++) {
@@ -276,7 +276,7 @@ export async function createTrees(scene, scans) {
         rows[i % KINDS].add(rnd() * 6.283, (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.05, h, x, y - 0.1, z, x, z, rnd(), h);
         stands.push([x, y, z, h]);
     }
-    const nodes = Object.assign([], { stands });
+    const nodes = Object.assign([], { stands, spruces: [...stands] });
     for (const [k, r] of rows.entries()) {
         const lods = [[3, 0, 34], [2, 34, 80], [1, 80, 190], [0, 190, 0]].map(([detail, from, to]) => ({ mesh: spruceMesh(k + 1, detail), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: detail === 1 }));
         const node = scene.createInstancedMesh({ name: `spruce ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true, alphaCutoff: 0.5, alphaToCoverage: true });

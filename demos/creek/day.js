@@ -94,9 +94,10 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             Object.assign(day, { grey, rain });
             const { elevation: el, dark } = day, now = { ...day.air, overcast: smooth(0.1, 1, grey) };
             // The camera's own choices: a closed sky and dusk held a little
-            // under, night well under (and no further open in the dark of the
-            // woods), its colour going as an eye's does.
-            scene.setExposure({ mode: 'auto', minEv: 4.9 - 6 * smooth(-4.5, -13, el), compensation: 0.6 - 0.8 * Math.max(smooth(6, -3, el), now.overcast) - 1.8 * smooth(-4, -12, el), speedUp: 3, speedDown: 2 });
+            // under, night well under, and at no hour further open in the dark
+            // of the woods than leaves what is lit outside them its colour;
+            // its own going, at night, as an eye's does.
+            scene.setExposure({ mode: 'auto', minEv: 4.9 + (4.7 - 3 * now.overcast) * smooth(-3, 24, el) - 6 * smooth(-4.5, -13, el), compensation: 0.6 - 0.8 * Math.max(smooth(6, -3, el), now.overcast) - 1.8 * smooth(-4, -12, el), speedUp: 3, speedDown: 2 });
             // (A deck of cloud is whiter than the blue it hides.)
             scene.setToneMap({ mode: 'agx', whiteBalance: 7200 - 400 * smooth(5, -3, el) - 300 * smooth(-4, -10, el) - 700 * now.overcast * (1 - dark), nightVision: 0.72 * smooth(-1, -10, el) });
             if (JSON.stringify(now) !== JSON.stringify(air)) scene.setAtmosphere(air = now);
