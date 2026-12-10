@@ -5,6 +5,7 @@ import { createBirds } from "/app/birds.js";
 import { createDipper, topOf } from "/app/dipper.js";
 import { createDeer } from "/app/deer.js";
 import { createHeron } from "/app/heron.js";
+import { createFinches } from "/app/finches.js";
 import { createLife } from "/app/life.js";
 import { createLeaves } from "/app/leaves.js";
 import { createClouds } from "/app/clouds.js";
@@ -94,7 +95,7 @@ export async function createCreek(scene) {
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
     const fire = await createFire(scene, scans, clouds.field, water);
     const day = await createDay(scene, { sun, mist, clouds, fire });
-    const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene);
+    const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt });
     const weather = await createWeather(scene, { day, breeze, water, groundAt });
     let here = [0, 2, 0];
@@ -105,6 +106,7 @@ export async function createCreek(scene) {
         dipper.update(dt, here, day);
         deer.update(dt, here, day);
         heron.update(dt, here, day);
+        finches.update(dt, here, day);
         breeze.update(dt);
         life.update(dt, here, day);
         leaves.update(dt, here);
@@ -115,7 +117,7 @@ export async function createCreek(scene) {
     /** The eye is at [x, y, z]: lay what comes within its reach. */
     const stand = (eye) => { here = eye; for (const lay of about) lay(eye); };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, life, leaves, water, log, moss, ground, stones, grass, herbs, trees, groundAt, update, stand };
+    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, life, leaves, water, log, moss, ground, stones, grass, herbs, trees, groundAt, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

@@ -20,13 +20,15 @@ const SINGERS = {
     // (Heard as they take off.)
     dipper: { when: () => 0, loud: 0.45, near: 4 },
     heron: { when: () => 0, loud: 0.8, near: 9 },
+    // (From wherever the flock is.)
+    goldfinch: { when: (el) => 0.6 * smooth(2, 6, el), loud: 0.5, near: 5 },
     hind: { when: () => 0, loud: 0.7, near: 12 },
     // (It is autumn: the stag roars, most as the light goes.)
     stag: { when: (el) => 0.12 + 0.75 * smooth(-12, -4, el) * smooth(12, 3, el), loud: 1, near: 16 },
 };
 
-export function createSound({ scene, day, breeze, fire, birds, dipper, heron, deer }) {
-    const goers = { dipper, heron };
+export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, deer }) {
+    const goers = { dipper, heron, goldfinch: finches };
     const mouth = (d) => [d.x, d.high + 1.5, d.z];
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
     const clip = (samples) => ctx.createClip(samples, 1);

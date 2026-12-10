@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -231,6 +231,31 @@ test('the heron fishes the shallows with its feet on the bed, and flies from one
         low = Math.min(low, y - landAt(x, z));
     }
     check(!heron.aloft && Math.abs(heron.at[2] - from[2]) > 35 && low > -0.1, `from ${from} to ${heron.at}, ${low} m over the land at its lowest`);
+});
+
+test('the goldfinches feed on dry ground, go up from one who comes near to a tree, and come down again', () => {
+    const eye = VIEWS.bank.eye, noon = { elevation: 40, rain: 0 }, step = (n, at, sky = noon) => { for (let i = 0; i < n; i++) finches.update(1 / 30, at, sky); };
+    finches.settle(eye);
+    check(finches.place === 'ground', 'they are down');
+    let wet = 9, sunk = 9;
+    for (let i = 0; i < 200; i++) {
+        step(1, eye);
+        if (finches.place !== 'ground') break;
+        for (const b of finches.each) { wet = Math.min(wet, pastEdge(b.at[0], b.at[2])); sunk = Math.min(sunk, b.at[1] - groundAt(b.at[0], b.at[2])); }
+    }
+    check(wet > 0 && sunk > 0.005, `${wet} m from the water, ${sunk} m over the soil`);
+    const from = finches.at, close = [from[0] + 3, from[1] + 1.5, from[2]];
+    step(1, close);
+    check(finches.aloft && finches.place === 'tree', 'up they go');
+    let low = 9;
+    for (let i = 0; i < 900 && finches.aloft; i++) { step(1, close); for (const b of finches.each) low = Math.min(low, b.at[1] - landAt(b.at[0], b.at[2])); }
+    check(!finches.aloft && finches.each.every((b) => trees.stands.some((s) => Math.hypot(s[0] - b.at[0], s[2] - b.at[2]) < 2.5 && b.at[1] > s[1] + 3)), 'each in a tree');
+    check(low > 0, `never under the land: ${low}`);
+    for (let i = 0; i < 1800 && finches.place === 'tree'; i++) step(1, eye);
+    check(finches.place === 'ground', 'and down again');
+    step(600, eye);
+    step(1, eye, { elevation: 40, rain: 1 });
+    check(finches.place === 'tree', 'out of the rain');
 });
 
 test('trout keep to the water, butterflies to the air, and moths to the fire', () => {

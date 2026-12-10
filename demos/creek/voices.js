@@ -281,6 +281,23 @@ const SONGS = {
         }
         return notes;
     },
+    // Goldfinches: light liquid notes in threes, "tickelitt", several at once.
+    goldfinch(rnd) {
+        const notes = [], birds = 2 + Math.floor(rnd() * 3);
+        for (let b = 0; b < birds; b++) {
+            const own = 0.92 + 0.16 * rnd(), a = 0.5 + 0.5 * rnd();
+            let t = 0.9 * rnd();
+            for (let k = 0; k < 2 + Math.floor(rnd() * 3); k++) {
+                for (const [f, d] of [[3500, 0.045], [4500, 0.04], [5300, 0.06]]) {
+                    const g = f * own * (1 + 0.06 * (rnd() - 0.5));
+                    notes.push({ t, d, f: [g * 0.8, g * 1.12, g * 0.9], a: a * (0.7 + 0.3 * rnd()), soft: 0.008 });
+                    t += d + 0.025 + 0.02 * rnd();
+                }
+                t += 0.12 + 0.3 * rnd();
+            }
+        }
+        return notes;
+    },
     // A dipper going: a few hard, short notes, "zit zit zit".
     dipper(rnd) {
         const notes = [], calls = 2 + Math.floor(rnd() * 3), f = 4600 + 500 * rnd();

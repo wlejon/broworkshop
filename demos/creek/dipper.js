@@ -8,11 +8,14 @@ import { Shape, flier, mix } from "/app/birds.js";
 const COAT = [0.021, 0.016, 0.013], HEAD = [0.038, 0.023, 0.015], BIB = [0.55, 0.53, 0.48], RUFOUS = [0.055, 0.023, 0.012], BILL = [0.012, 0.011, 0.011], LEG = [0.05, 0.042, 0.038];
 
 /**
- * It standing, its feet at the origin, +Z its way. A vertex's colour has its
- * plumage's (w: how ruffled it is, 0 the bill, the eye and the legs), its uv
- * what moves it: x how much it goes with the head, y 1 on a leg.
+ * A small bird standing, its feet at the origin, +Z its way. A vertex's colour
+ * has its plumage's (w: how ruffled it is, 0 the bill, the eye and the legs),
+ * its uv what moves it: x how much it goes with the head, y 1 on a leg. The
+ * dipper, or what is told of another: coat(k) the [back, belly] of ring k of
+ * it, tail to bill; wing(t, u) its colour at t towards its tip, u down it;
+ * the bill's colour and the tail's, and how long the tail is for a dipper's.
  */
-function standing() {
+export function standing({ coat, wing = (t, u) => mix(COAT, [0.032, 0.024, 0.018], 0.5 + 0.5 * Math.sin(u * 9 + t * 4)), bill = BILL, tail = COAT, long = 1 } = {}) {
     const s = new Shape(), SIDES = 20;
     // Along it from tail to bill: z, y, half width, half height, back, breast.
     const line = [
@@ -30,9 +33,9 @@ function standing() {
         return [w * out * Math.sin(a), y + up[1] * u, z + up[0] * u];
     };
     const headward = (z, y) => smooth(0.086, 0.104, y + 0.15 * (z - 0.045));
-    s.sheet(line.map(([z, y, , , back, belly], k) => Array.from({ length: SIDES + 1 }, (_, i) => {
-        const a = i / SIDES * 2 * Math.PI, up = Math.cos(a), p = round(k, a), bill = k > 11;
-        return s.vertex(p, bill ? BILL : mix(belly, back, smooth(-0.1, 0.2, up)), bill ? 0 : 1, [headward(z, y), 0]);
+    s.sheet(line.map(([z, y, , , ...own], k) => Array.from({ length: SIDES + 1 }, (_, i) => {
+        const a = i / SIDES * 2 * Math.PI, up = Math.cos(a), p = round(k, a), beak = k > 11, [back, belly] = coat ? coat(k) : own;
+        return s.vertex(p, beak ? bill : mix(belly, back, smooth(-0.1, 0.2, up)), beak ? 0 : 1, [headward(z, y), 0]);
     })), false);
     // Its wings folded on its sides, over the rump and short of the tail.
     for (const side of [-1, 1]) {
@@ -41,14 +44,14 @@ function standing() {
             const t = j / 10, k = 5.9 - 5.6 * t, wide = Math.sin(Math.PI * Math.min(1, 0.16 + 0.8 * t)) ** 0.7;
             rows.push([0, 0.25, 0.5, 0.75, 1].map((u) => {
                 const a = 0.75 + 0.35 * t + (1.35 - 0.55 * t) * wide * (u - 0.1), p = round(Math.max(0.02, k), side * a, 1.03 + 0.07 * Math.sin(Math.PI * u) + 0.25 * t * t);
-                return s.vertex(p, mix(COAT, [0.032, 0.024, 0.018], 0.5 + 0.5 * Math.sin(u * 9 + t * 4)), 1);
+                return s.vertex(p, wing(t, u), 1);
             }));
         }
         s.sheet(rows, side > 0);
     }
     // Its tail, short and a little cocked.
     for (const top of [true, false]) {
-        s.sheet([0, 0.5, 1].map((k) => [-1, -0.5, 0, 0.5, 1].map((u) => s.vertex([u * (0.011 + 0.006 * k), 0.0575 + 0.009 * k - 0.003 * u * u + (top ? 0.0012 : 0), -0.032 - 0.054 * k * (1 - 0.07 * u * u)], COAT, 1))), top);
+        s.sheet([0, 0.5, 1].map((k) => [-1, -0.5, 0, 0.5, 1].map((u) => s.vertex([u * (0.011 + 0.006 * k), 0.0575 + 0.009 * k - 0.003 * u * u + (top ? 0.0012 : 0), -0.032 - 0.054 * long * k * (1 - 0.07 * u * u)], tail, 1))), top);
     }
     // Eyes, and legs with three toes before and one behind.
     const rod = (a, b, r0, r1, color, uv) => {
