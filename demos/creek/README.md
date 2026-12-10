@@ -24,7 +24,7 @@ burns on the gravel bar by night.
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
-| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise and trickling in the bubbles it traps, air in needles and grass, the fire's flutter and crackle, six birds' songs, crickets, the glen's echo |
+| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, the fire's flutter and crackle, six birds' songs, crickets, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march and for the water that mirrors them |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |

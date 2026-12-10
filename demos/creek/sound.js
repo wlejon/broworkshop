@@ -51,8 +51,8 @@ export function createSound({ scene, day, breeze, fire }) {
     // The stream, a tame one: water flowing all along it, thinner spaced as it
     // goes off up and down the glen, and lighter and quicker round the
     // boulders that stand in its way. The loops are of unlike lengths.
-    const run = [clip(flow(sr, 13, { seconds: 17, q: 3.5 })), clip(flow(sr, 14, { seconds: 13, low: 450, high: 2800, q: 3.5 }))];
-    const round = [clip(flow(sr, 11, { seconds: 11, eddies: 8, low: 700, high: 2600, tilt: 0.9, quick: 5, depth: 0.85, q: 4 }))];
+    const run = [clip(flow(sr, 13, { seconds: 17 })), clip(flow(sr, 14, { seconds: 13, low: 450, high: 2800 }))];
+    const round = [clip(flow(sr, 11, { seconds: 11, eddies: 10, low: 600, high: 2600, tilt: 0.9, quick: 3 }))];
     const water = [];
     for (const [side, z, size] of BOULDERS) {
         const x = middle(z) + side;
