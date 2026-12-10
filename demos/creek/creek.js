@@ -106,7 +106,8 @@ export async function createCreek(scene) {
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
     const fire = await createFire(scene, scans, clouds.field, water);
     const day = await createDay(scene, { sun, mist, clouds, fire });
-    const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
+    const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze });
+    const deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt, birches: birches.standing });
     const weather = await createWeather(scene, { day, breeze, water, fire, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);

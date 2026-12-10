@@ -7,14 +7,27 @@ import { REACH, worn, landAt, middle } from "/app/land.js";
 
 export const lay = await bro.kernel.compileAsync(await source('lay'), { file: 'lay.bk', modules: { land: await source('land') } });
 
-/** The land at each of `points` (x, z by twos): { y, low (the lowest within r m), soil, grass }, by fours. */
-export function landOf(points, r = 0) {
+const ask = (kernel, points, r) => {
     const n = points.length / 2, at = bro.kernel.createBuffer(points), out = bro.kernel.createBuffer(16 * n);
-    lay.kernel('k_land').dispatch(n, at, worn, out, r);
+    lay.kernel(kernel).dispatch(n, at, worn, out, r);
     const got = out.read(new Float32Array(4 * n));
     at.destroy();
     out.destroy();
     return got;
+};
+
+/** The land at each of `points` (x, z by twos): { y, low (the lowest within r m), soil, grass }, by fours. */
+export const landOf = (points, r = 0) => ask('k_land', points, r);
+
+/**
+ * `count` places by place(i) -> [x, z], the land of them all asked of the GPU
+ * at once: each(i, x, z, y, slope, soil), the slope over d m each way.
+ */
+export function eachSite(count, d, place, each) {
+    const points = new Float32Array(2 * count);
+    for (let i = 0; i < count; i++) points.set(place(i), 2 * i);
+    const land = ask('k_sites', points, d);
+    for (let i = 0; i < count; i++) each(i, points[2 * i], points[2 * i + 1], land[4 * i], land[4 * i + 1], land[4 * i + 2]);
 }
 
 /** Slots for what comes and goes: cells by key, the free ones used again. */

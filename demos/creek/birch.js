@@ -4,7 +4,8 @@
 // And the odd spruce long dead, bare and grey, among the living.
 import { hook, Rows, Soup, unit, cross } from "/app/build.js";
 import { SPRIGS, birchSprigs } from "/app/sprigs.js";
-import { noise, random, middle, pastEdge, landAt, soilAt, slopeAt, smooth } from "/app/land.js";
+import { eachSite } from "/app/around.js";
+import { noise, random, middle, pastEdge, landAt, slopeAt, smooth } from "/app/land.js";
 
 /** Along a line of places at s of its way (0..1): [the place, the way on]. */
 function along(line, s) {
@@ -97,13 +98,14 @@ export async function createBirches(scene, scans, stands) {
     const clear = (x, z, r) => stands.every((s) => Math.hypot(s[0] - x, s[2] - z) > r);
     // By the creek a few where they are wanted, and the rest as the ground has it.
     for (const [z, off, h] of [[-15.5, 7.2, 8.2], [-17.2, 8.6, 6.1], [-27, -8.5, 9.2], [-29.5, -7, 6.8], [-28.2, -11, 7.6], [19, 8, 8.6], [21.5, 9.6, 6.4]]) plant(middle(z) + off, z, h);
-    for (let i = 0; i < 26000; i++) {
-        const z = (rnd() - 0.5) * 900, e = 6 + 110 * rnd() ** 1.4, x = middle(z) + (rnd() < 0.5 ? -1 : 1) * e;
-        if ((z < 14 && z > -60 && e < 20) || pastEdge(x, z) < 5 || soilAt(x, z) < 0.9 || slopeAt(x, z, 1) > 0.7) continue;
+    const beside = () => { const z = (rnd() - 0.5) * 900; return [middle(z) + (rnd() < 0.5 ? -1 : 1) * (6 + 110 * rnd() ** 1.4), z]; };
+    eachSite(26000, 1, beside, (i, x, z, y, slope, soil) => {
+        const e = Math.abs(x - middle(z));
+        if (soil < 0.9 || slope > 0.7 || (z < 14 && z > -60 && e < 20) || pastEdge(x, z) < 5) return;
         const grove = noise(x / 26, 4.4, z / 26) + 0.4 * noise(x / 8, 2.2, z / 8) - 0.004 * e;
-        if (rnd() > 0.35 * smooth(0.25, 0.7, grove) || !clear(x, z, 2.2)) continue;
+        if (rnd() > 0.35 * smooth(0.25, 0.7, grove) || !clear(x, z, 2.2)) return;
         plant(x, z, 5 + 6.5 * rnd());
-    }
+    });
     for (let i = 0, n = 0; i < 4000 && n < 46; i++) {
         const near = stands[Math.floor(rnd() * stands.length)], a = rnd() * 6.283, x = near[0] + 6 * Math.cos(a), z = near[2] + 6 * Math.sin(a);
         if (pastEdge(x, z) < 12 || Math.hypot(x, z) > 330 || slopeAt(x, z, 1) > 0.9 || !clear(x, z, 3)) continue;

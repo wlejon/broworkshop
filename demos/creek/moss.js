@@ -38,10 +38,16 @@ function strewn(into, { mesh, row, holds, over }, rnd) {
     const { positions: P, normals: N, colors: C, uvs: U, indices: I } = mesh;
     const turned = (v, w) => [0, 4, 8].map((r) => row[r] * v[0] + row[r + 1] * v[1] + row[r + 2] * v[2] + w * row[r + 3]);
     const mixed = (from, width, t, b) => Array.from({ length: width }, (_, k) => from[t[0] * width + k] * b[0] + from[t[1] * width + k] * b[1] + from[t[2] * width + k] * b[2]);
+    const big = Math.cbrt(Math.abs(row[0] * (row[5] * row[10] - row[6] * row[9]) - row[1] * (row[4] * row[10] - row[6] * row[8]) + row[2] * (row[4] * row[9] - row[5] * row[8])));
     for (let f = 0; f < I.length; f += 3) {
-        const t = [I[f], I[f + 1], I[f + 2]], [a, b, c] = t.map((v) => turned([P[3 * v], P[3 * v + 1], P[3 * v + 2]], 1));
-        const due = 0.5 * Math.hypot(...cross(b.map((x, j) => x - a[j]), c.map((x, j) => x - a[j]))) * PER;
-        for (let left = Math.floor(due + rnd()); left > 0; left--) {
+        // (Number by number: most of the faces are too small to have one.)
+        const i = 3 * I[f], j = 3 * I[f + 1], k = 3 * I[f + 2], ax = P[i], ay = P[i + 1], az = P[i + 2];
+        const ux = P[j] - ax, uy = P[j + 1] - ay, uz = P[j + 2] - az, vx = P[k] - ax, vy = P[k + 1] - ay, vz = P[k + 2] - az;
+        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, due = 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz) * big * big * PER;
+        let left = Math.floor(due + rnd());
+        if (left <= 0) continue;
+        const t = [I[f], I[f + 1], I[f + 2]];
+        for (; left > 0; left--) {
             const s = Math.sqrt(rnd()), e = rnd(), bary = [1 - s, s * (1 - e), s * e], n = unit(turned(mixed(N, 3, t, bary), 0));
             if (n[1] < -0.1) continue;
             const at = mixed(P, 3, t, bary), p = turned(at, 1);

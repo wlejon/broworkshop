@@ -4,8 +4,8 @@
 import { hook, Rows, Soup, unit, cross } from "/app/build.js";
 import { SPRIGS, spruceSprigs, willowSprigs } from "/app/sprigs.js";
 import { createBrush } from "/app/brush.js";
-import { layAbout } from "/app/around.js";
-import { noise, random, middle, halfWidth, pastEdge, landAt, soilAt, slopeAt, smooth } from "/app/land.js";
+import { layAbout, eachSite } from "/app/around.js";
+import { noise, random, middle, halfWidth, pastEdge, landAt, slopeAt, smooth } from "/app/land.js";
 
 /** A tuft: `blades` of them, each `segs` long, spread over `reach` m and widened by `wide`. */
 function tuftMesh(seed, blades, segs, reach, wide, tall) {
@@ -160,13 +160,15 @@ export async function createGrass(scene, scans, about) {
     // Willow scrub in thickets on the flat and up the gullies, clear of the
     // reach by the log.
     const willow = willowSprigs(), scrub = Array.from({ length: 3 }, () => new Rows());
-    for (let i = 0; i < 60000; i++) {
-        const z = (rnd() - 0.5) * 460, side = (rnd() < 0.5 ? -1 : 1) * 75 * rnd() ** 1.5, x = middle(z) + side, e = pastEdge(x, z);
-        if (e < 1.2 || (Math.abs(z) < 11 && e < 9) || soilAt(x, z) < 0.9 || slopeAt(x, z, 0.6) > 0.7) continue;
+    const beside = () => { const z = (rnd() - 0.5) * 460; return [middle(z) + (rnd() < 0.5 ? -1 : 1) * 75 * rnd() ** 1.5, z]; };
+    eachSite(60000, 0.6, beside, (i, x, z, y, slope, soil) => {
+        if (soil < 0.9 || slope > 0.7) return;
+        const e = pastEdge(x, z);
+        if (e < 1.2 || (Math.abs(z) < 11 && e < 9)) return;
         const thicket = noise(x / 13, 8.4, z / 13) + 0.5 * noise(x / 4.5, 1.9, z / 4.5) - 0.012 * e;
-        if (rnd() > 0.5 * smooth(0.0, 0.55, thicket) + 0.006) continue;
-        scrub[i % 3].add((rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2, (0.6 + 1.1 * rnd()) * (0.75 + 0.5 * smooth(0.2, 0.8, thicket)), x, landAt(x, z) - 0.03, z, x, z, rnd() * 6.283, rnd());
-    }
+        if (rnd() > 0.5 * smooth(0.0, 0.55, thicket) + 0.006) return;
+        scrub[i % 3].add((rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2, (0.6 + 1.1 * rnd()) * (0.75 + 0.5 * smooth(0.2, 0.8, thicket)), x, y - 0.03, z, x, z, rnd() * 6.283, rnd());
+    });
     for (const [k, r] of scrub.entries()) {
         const lods = [[0, { cards: 330, wide: 1, sides: 6, finer: 3 }, 10], [10, { cards: 180, wide: 1.3, sides: 3 }, 34], [34, { leaves: 330, wide: 4, sides: 3, stout: 1.8 }, 95], [95, { leaves: 110, wide: 7, sides: 3, stout: 3 }, 420]]
             .map(([from, parts, to]) => ({ mesh: bushMesh(k + 1, parts), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 34 }));
@@ -264,9 +266,12 @@ export async function createTrees(scene, scans) {
         // None by the water, nor up the glen where its shadow would reach it.
         if (e < 9 || (z < 0 && r < 90 && Math.abs(x + 0.29 * -z) < 12)) continue;
         // Stands and clearings, climbing the glen until it is too high or steep.
-        const y = landAt(x, z), stand = 0.5 * noise(x / 60, 12.5, z / 60) + 0.35 * noise(x / 19, 3.5, z / 19);
-        const wood = smooth(-0.1, 0.4, stand + 0.3 * smooth(10, 60, e) - 0.15) * (1 - smooth(75, 150, y + 40 * noise(x / 80, 1, z / 80))) * (1 - smooth(0.75, 1.1, slopeAt(x, z, 2)));
-        if (rnd() > wood * 0.5) continue;
+        const stand = 0.5 * noise(x / 60, 12.5, z / 60) + 0.35 * noise(x / 19, 3.5, z / 19), chance = 2 * rnd();
+        let wood = smooth(-0.1, 0.4, stand + 0.3 * smooth(10, 60, e) - 0.15);
+        if (chance > wood) continue;
+        const y = landAt(x, z);
+        wood *= (1 - smooth(75, 150, y + 40 * noise(x / 80, 1, z / 80))) * (1 - smooth(0.75, 1.1, slopeAt(x, z, 2)));
+        if (chance > wood) continue;
         const h = (5 + 13 * rnd() ** 0.8) * (0.55 + 0.45 * smooth(0, 0.6, wood));
         rows[i % KINDS].add(rnd() * 6.283, (rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.05, h, x, y - 0.1, z, x, z, rnd(), h);
         stands.push([x, y, z, h]);

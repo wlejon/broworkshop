@@ -34,12 +34,16 @@ function draw(seed, under, paint) {
         ctx.lineCap = lean.lineCap = 'round';
         paint(ctx, lean, random(seed + 17 * l));
         leans.set(lean.getImageData(0, 0, WIDE, TALL).data, l * part);
-        const px = ctx.getImageData(0, 0, WIDE, TALL).data;
-        for (let i = 0; i < part; i += 4) {
+        const px = ctx.getImageData(0, 0, WIDE, TALL).data, [r, g, b] = under, at = l * part;
+        data.set(px, at);
+        for (let i = 3; i < part; i += 4) {
             // Toward its rim a thing's colour is its own, not the emptiness's.
-            const a = px[i + 3] / 255, k = Math.min(1, a * 3);
-            for (let c = 0; c < 3; c++) data[l * part + i + c] = under[c] + (px[i + c] - under[c]) * k;
-            data[l * part + i + 3] = px[i + 3];
+            const a = px[i];
+            if (a >= 85) continue;
+            const k = a / 85, o = at + i;
+            data[o - 3] = r + (px[i - 3] - r) * k;
+            data[o - 2] = g + (px[i - 2] - g) * k;
+            data[o - 1] = b + (px[i - 1] - b) * k;
         }
     }
     const as = { width: WIDE, height: TALL, layers: SPRIGS, channels: 4, format: 'unorm8', mipmap: true };
