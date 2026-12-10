@@ -89,6 +89,7 @@ the data holds:
 | `labels-unreadable` | a label doesn't stand out from what's behind it |
 | `marks-squashed` | three quarters of the bars fit in a sliver of the plot |
 | `scale-set-by-outliers` | a few values far above the rest set a line's or scatter's scale; it names them |
+| `log-unneeded` | bars within 8 times of each other are drawn on a log scale |
 | `points-pile-up` | points land on top of each other |
 | `highlight-missing` | a highlighted value isn't in the picture |
 | `rounded-together` | different values show as the same number |
@@ -139,6 +140,7 @@ An answer also goes back when:
 - it says "eight libraries" and then lists seven, or "nine never do" when seven are drawn at 0
 - it says "every other is at 5 or below" and one drawn isn't
 - it says "more than the next two combined" and their bars add up to more
+- it says a group "accounts for" a percentage that is the rate within that group
 - its view keeps a filter from the question before that nothing mentions
 
 What fails goes back to the model once; what still fails is marked. Explore

@@ -473,6 +473,17 @@ test('"every" and "all of their" are held to the counts', () => {
     eq(over('alpinejs and katex diverge on every case, while chartjs has 12 of 16.'), '', 'said right');
     eq(over('Of all 45 cases, chartjs has 12.'), '', 'all of something else');
     eq(over('alpinejs, chartjs and katex each diverge in 12 of their 12 cases; lit diverges in 11 of 12.'), 'chartjs 12/16', 'chartjs has 16');
+    eq(over('lit, chartjs and katex diverge in 11 of 12, 12 of 16, and 12 of 12 respectively.'), '', 'each its own');
+    eq(over('lit, chartjs and katex diverge in 11 of 12, 12 of 12, and 12 of 12 respectively.'), 'chartjs 12/16', 'and the second is chartjs');
+    const counts = [{ manifest: { view: 'bar', series: [['katex', 12], ['swiper', 12], ['pixijs', 11], ['chartjs', 12]], outOf: [['katex', 12, 12], ['swiper', 12, 12], ['pixijs', 11, 11], ['chartjs', 12, 16]] } }];
+    const marks = (t) => groundAnswer(t, counts, drawnText).flatMap((s) => s.overclaimed.concat(s.mispaired).map((w) => w.text)).join();
+    eq(marks('katex, swiper and pixijs diverge in each case (12 of 12, 11 of 11); chartjs is 12 of 16.'), '', 'a list of counts for a list of names');
+    eq(marks('katex, chartjs and pixijs diverge in each case (12 of 12, 11 of 11).'), 'chartjs', 'neither is chartjs\'s');
+    const rates = [{ manifest: { view: 'bar', shareOf: 1, rowsMatched: 136, rowsAll: 320, series: [['lit', 91.67], ['other (22)', 21.678]], outOf: [['lit', 11, 12]], otherOutOf: [31, 143] } }];
+    const whole = (t) => groundAnswer(t, rates, drawnText).flatMap((s) => s.wrongWhole.map((w) => `${w.name} ${w.whole}`)).join();
+    eq(whole('The remaining 22 libraries together account for 21.7% of divergences.'), 'the others 136', 'that is their own rate');
+    eq(whole('The remaining 22 libraries together account for 22.8% of divergences.'), '', 'this is their part');
+    eq(whole('The remaining 22 libraries diverge in 21.7% of their cases.'), '', 'said as a rate');
     const types = [{ manifest: { view: 'bar', series: [['js', 473], ['cpp', 347], ['bk', 263], ['h', 120]] } }];
     const pairs = (t) => JSON.stringify(groundAnswer(t, types, drawnText).flatMap((s) => s.mispaired.map((w) => w.text)));
     eq(pairs('The next are bk at 263, cpp at 347, and js at 473.'), '[]', 'js is too short to look for, but stands by its number');
@@ -732,6 +743,9 @@ test('the rows a filter keeps beside the rest', () => {
     check(/of the 4 rows where kind = "vk" against average lines of the rest, the other 4 rows/.test(drawnText(m)) && /over all rows, whatever the label: 267\.5 against 137\.5/.test(drawnText(m)), 'and the companion: ' + drawnText(m));
     shot('versus-rest');
     eq(JSON.stringify(groundAnswer('The vk files average 267.5 lines against 137.5, or 1.95x; in scene it is 4x.', [{ manifest: m }], drawnText)[0].missing), '[]', 'an answer read off it');
+    L.apply({ view: 'bar', x: 'module', y: 'lines', agg: 'avg', scale: 'log', where, versus: 'the rest' });
+    check(kinds().includes('log-unneeded'), '400 is four times 100: ' + kinds().join());
+    eq(L.heal().spec.scale, 'linear', 'healed to a straight scale');
     L.apply({ view: 'bar', x: 'module', agg: 'count', where, versus: 'the rest' });
     eq(JSON.stringify(L.report().manifest.versus.rows), '[["scene",2,1,2],["render",1,2,0.5]]', 'counts too');
     const raw = { view: 'bar', x: 'module', y: '', agg: 'count', versus: 'the rest', where };

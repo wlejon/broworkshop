@@ -19,7 +19,8 @@
 //        backwards: [{ text, a, b }],          "faster than" the wrong way round
 //        notExtreme: [{ text, said, is }],     "the lowest" said of a name that isn't
 //        miscounted: [{ text, said, listed or drawn }],   "eight" before a list of seven
-//        notAllOthers: [{ text, name, value }] }]   "every other is at 5 or below"
+//        notAllOthers: [{ text, name, value }],   "every other is at 5 or below"
+//        wrongWhole: [{ text, name, kept, all, whole }] }]   "accounts for 22%" of the rate within it
 
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
 
@@ -226,7 +227,7 @@ export function pairsOf(m) {
 function mispaired(text, claims, allPairs, ownPairs, lines) {
     const lower = text.toLowerCase();
     const stated = (n, c) => lines.some((l) => l.text.toLowerCase().includes(n) && holds(l, c));
-    const names = namesIn(text, allPairs);
+    const names = namesIn(text, allPairs), paired = respectively(text, names);
     const bad = [];
     for (const c of claims) {
         if (c.kind !== 'num') continue;
@@ -245,7 +246,8 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         // row (2025-11-05, Market) has revenue 17,100" that is not Market's.
         const aside = (x) => /^[^()]*\)/.test(lower.slice(x.end, at)) && /\([^()]*$/.test(lower.slice(0, x.at));
         const before = names.filter((x) => x.end <= at && at - x.end <= 40 && !aside(x));
-        const owner = bracketed || before[before.length - 1];
+        const told = paired.find((p) => p.at <= at && p.end > at);
+        const owner = told ? told.name : bracketed || before[before.length - 1];
         // The far end of a range is of another: "preact (11–12 each)",
         // "from 799 ms (pixijs) to 4858 ms".
         if (!owner || (!bracketed && /\d\S*(?:\s[a-z²%]{1,4})?\s*(?:\([^)]*\)\s*)?(?:[-–—]|to)\s*$/.test(lower.slice(0, at)))) continue;
@@ -253,6 +255,10 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         // "82 console errors, 38 JS-behavior and 16 pixel-diff": the name
         // comes after its number, so either neighbour may be the one.
         const next = names.find((x) => x.at === end + 1);
+        // "katex, swiper and pixijs diverge in every case (12 of 12, 11 of
+        // 11)": a list of counts for a list of names, and one is its own.
+        const run = Array.from(text.matchAll(/\b\d[\d,]* (?:out )?of \d[\d,]*(?:(?:, and |, | and | or )\d[\d,]* (?:out )?of \d[\d,]*)+/g)).find((m) => m.index <= at && m.index + m[0].length > at);
+        if (run &&Array.from(run[0].matchAll(/(\d[\d,]*) (?:out )?of/g)).some((m) => (allPairs.get(owner.n) || []).includes(Number(m[1].replace(/,/g, ''))))) continue;
         // "The remaining 300 cases" are the bar "other (300)".
         const inName = /^other \((\d+)\)$/.exec(owner.n);
         if ((inName && Number(inName[1]) === c.value) || has(owner.n) || (next && has(next.n)) || stated(owner.n, c)) continue;
@@ -286,15 +292,20 @@ function overclaimed(text, names, rounds) {
     // "alpinejs, chartjs and katex each diverge in 12 of their 12": out of how
     // many is known of each. Not "82 of the 136 cases", which is of the view.
     const ofAll = new Set(rounds.flatMap((r) => (r.manifest ? [r.manifest.rowsMatched, r.manifest.rowsAll] : [])));
+    const paired = respectively(text, names);
     let start = 0;
     for (const m of text.matchAll(/\b(\d[\d,]*) (?:out )?of (?:its |their )?(\d[\d,]*)\b/g)) {
         const all = Number(m[2].replace(/,/g, ''));
         const clause = Math.max(start, ...Array.from(text.slice(0, m.index).matchAll(/;|\b(?:then|while|whereas|but|followed by)\b/gi), (b) => b.index));
         start = m.index + m[0].length;
         if (ofAll.has(all)) continue;
-        for (const x of names) {
+        const told = paired.find((p) => p.at <= m.index && p.end > m.index);
+        for (const x of told ? [told.name] : names) {
             const [kept, has] = outOf.get(x.n) || [];
-            if (x.at >= clause && x.at < m.index && has != null && has !== all && !bad.some((b) => b.text === text.slice(x.at, x.end))) bad.push({ text: text.slice(x.at, x.end), kept, all: has, said: all });
+            // "in every case (12 of 12, 11 of 11)": one of the list is its own.
+            const run = /^(?:(?:, and |, | and | or )\d[\d,]* (?:out )?of \d[\d,]*)+/.exec(text.slice(start));
+            if (!told && run && new RegExp(`\\b${kept} (?:out )?of ${has}\\b`).test(run[0])) continue;
+            if ((told || (x.at >= clause && x.at < m.index)) && has != null && has !== all && !bad.some((b) => b.text === text.slice(x.at, x.end))) bad.push({ text: text.slice(x.at, x.end), kept, all: has, said: all });
         }
     }
     return bad;
@@ -369,6 +380,39 @@ function notExtreme(text, names, rounds) {
 // Counts in words, from two.
 const COUNTS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
+// "lit, pixijs and preact diverge in 11 of 12, 11 of 11 and 11 of 11
+// respectively": which name each number is for, [{ at, end, name }].
+function respectively(text, names) {
+    const word = text.search(/\brespectively\b/i);
+    if (word < 0) return [];
+    const from = text.lastIndexOf(';', word) + 1;
+    const all = names.filter((x) => x.at >= from && x.end <= word);
+    if (all.length < 2) return [];
+    const values = Array.from(text.slice(0, word).matchAll(/\d[\d,]*(?:\.\d+)?(?: (?:out )?of (?:its |their )?\d[\d,]*)?/g), (m) => ({ at: m.index, end: m.index + m[0].length }))
+        .filter((v) => v.at >= all[all.length - 1].end);
+    if (values.length < 2 || values.length > all.length) return [];
+    return values.map((v, i) => Object.assign(v, { name: all[all.length - values.length + i] }));
+}
+
+// "The other 22 account for 21.7% of divergences", when 21.7% of the other
+// 22's own rows diverge: the rate within a group is not its part of them all.
+const PART = /\b(?:accounts? for|accounting for|makes? up|making up)\b[^.;\d%]{0,30}(\d+(?:\.\d+)?)%/gi;
+function wrongWhole(text, rounds) {
+    const views = rounds.map((r) => r.manifest).filter((m) => m && m.view === 'bar');
+    const bad = [];
+    for (const m of text.matchAll(PART)) {
+        const said = Number(m[1]), step = /\./.test(m[1]) ? 0.051 : 0.51;
+        const near = (v) => Math.abs(v - said) <= step;
+        const groups = views.filter((v) => v.shareOf).flatMap((v) => (v.outOf || []).concat(v.otherOutOf ? [['the others', ...v.otherOutOf]] : []).map(([n, kept, all]) => ({ n, kept, all, whole: v.rowsMatched })));
+        const rate = groups.find((g) => near(100 * g.kept / g.all));
+        // Right if some group is that part of a whole: of the rows kept, or of a view's counts.
+        const part = groups.some((g) => near(100 * g.kept / g.whole)) ||
+            views.some((v) => !v.shareOf && v.series.some(([, n]) => near(100 * n / v.series.reduce((t, r) => t + r[1], 0))));
+        if (rate && !part) bad.push({ text: m[1] + '%', name: rate.n, kept: rate.kept, all: rate.all, whole: rate.whole });
+    }
+    return bad;
+}
+
 // "More lines than the next two modules combined": the bars after it added up.
 const NEXT = new RegExp(`\\b(?:more|larger|bigger|greater|higher|longer)\\b[^.;,]{0,20}\\bthan the next (${COUNTS.join('|')}|\\d{1,2}) (?:[\\p{L}-]+ ){0,2}?(?:combined|together|put together)\\b`, 'iu');
 function nextTogether(text, names, rounds) {
@@ -438,7 +482,8 @@ export function faultsOf(evidence) {
             .concat(s.backwards.map((w) => ({ text: w.text, kind: 'answer-backwards', why: `"${w.text}" is the wrong way round for ${w.a} and ${w.b}` })))
             .concat(s.notExtreme.map((w) => ({ text: w.text, kind: 'answer-not-extreme', why: `"${w.text}" is said of ${w.said}, but is ${w.is}` })))
             .concat(s.miscounted.map((w) => ({ text: w.text, kind: 'answer-miscounts', why: w.drawn != null ? `it says ${w.text} never do, and ${w.drawn} are drawn at 0` : `it says ${w.text} and then names ${w.listed}` })))
-            .concat(s.notAllOthers.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `"${w.text}" is not so of ${w.name}, at ${w.value}` }))));
+            .concat(s.notAllOthers.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `"${w.text}" is not so of ${w.name}, at ${w.value}` })))
+            .concat(s.wrongWhole.map((w) => ({ text: w.text, kind: 'answer-wrong-whole', why: `${w.text} is the rate within ${w.name}, ${w.kept} of their own ${w.all} rows; of the ${w.whole} in all they are ${+(100 * w.kept / w.whole).toPrecision(3)}%` }))));
 }
 
 // Long enough not to be found inside ordinary words: three letters, or two
@@ -556,6 +601,6 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const elsewhere = best == null ? [] : seen.filter((c) => !holds(drawn[best], c))
             .map((c) => ({ text: c.text, at: c.at != null ? c.at : text.indexOf(c.text), round: drawn.findLastIndex((d) => d && holds(d, c)) }))
             .filter((c) => c.round >= 0 && c.at >= 0);
-        return { elsewhere, text, round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums).concat(nextTogether(text, standing, rounds)),notExtreme: notExtreme(text, standing, earlier.concat(rounds)), miscounted: miscounted(text, allPairs, rounds), notAllOthers: notAllOthers(text, standing, nums, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs, lines) };
+        return { elsewhere, text, wrongWhole: wrongWhole(text, rounds),round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums).concat(nextTogether(text, standing, rounds)),notExtreme: notExtreme(text, standing, earlier.concat(rounds)), miscounted: miscounted(text, allPairs, rounds), notAllOthers: notAllOthers(text, standing, nums, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs, lines) };
     });
 }

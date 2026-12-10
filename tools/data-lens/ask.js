@@ -110,7 +110,7 @@ export function drawnText(m) {
 }
 
 function leftOut(m) {
-    return m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` + (m.otherIs ? `; "other" is their ${m.otherIs}` : '') : '';
+    return m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` + (m.otherIs ? `; "other" is their ${m.otherIs}` : '') + (m.shareOf && m.otherOutOf ? `, ${m.otherOutOf[0]} of their own ${m.otherOutOf[1]} rows: not their part of the ${m.rowsMatched} the filter keeps` : '') : '';
 }
 
 function seriesText(m) {

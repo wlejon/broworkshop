@@ -197,6 +197,15 @@ function faithfulFindings(m, data, spec) {
             `three quarters of the marks use under ${(m.squashed * 100).toFixed(1)}% of the plot's height: a few large values set the scale`,
             m.allPositive ? { scale: 'log' } : null);
     }
+    // Bars a straight scale shows well: a log one makes 49 look little more
+    // than 22. Every bar is then over a tenth of the tallest, so none vanishes.
+    if (m.view === 'bar' && m.scale === 'log' && m.allPositive && Array.isArray(m.series)) {
+        const vals = m.series.map((r) => r[1]).concat(m.versus ? m.versus.rows.map((r) => r[2]) : []);
+        const times = Math.max(...vals) / Math.min(...vals);
+        if (vals.length > 1 && m.categoriesShown <= 40 && times < 8) {
+            add('log-unneeded', 'warning', `the tallest bar is only ${+times.toPrecision(2)} times the shortest, and a log scale flattens even that`, { scale: 'linear' });
+        }
+    }
     if (m.overplot > 0.3) {
         add('points-pile-up', 'warning', `${Math.round(m.overplot * 100)}% of points land on another point`,
             (spec.opacity == null || spec.opacity > 0.25) ? { opacity: 0.2, pointSize: 1.5 } : null);

@@ -608,6 +608,8 @@ export const chartView = {
             m.series = prepared.bars.slice(0, 40).map((b) => [String(b.key), +b.v.toPrecision(6)]);
             const counted = prepared.bars.slice(0, 40).filter((b) => b.all != null && !b.other);
             if (counted.length && m.shareOf !== 0) m.outOf = counted.map((b) => [String(b.key), b.kept, b.all]);
+            const rest = prepared.bars.find((b) => b.other && b.all != null);
+            if (rest && m.shareOf !== 0) m.otherOutOf = [rest.kept, rest.all];
         } else if (spec.view === 'line') {
             // Sampled evenly, fewer per line when there are several; lineFacts
             // names the extremes and gaps sampling could step over.

@@ -74,6 +74,7 @@ function showAnswer(a, r) {
             .concat((s.notExtreme || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not ${w.said}: ${w.is}` })))
             .concat((s.miscounted || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: w.drawn != null ? `${w.drawn} are drawn at 0` : `${w.listed} are named` })))
             .concat((s.notAllOthers || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not ${w.name}, at ${w.value}` })))
+            .concat((s.wrongWhole || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `the rate within ${w.name}: ${w.kept} of their own ${w.all}` })))
             .concat((s.elsewhere || []).map((w) => ({ tok: w.text, at: w.at, round: w.round })))
             .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at || (a.round != null) - (b.round != null));
         let to = 0;
