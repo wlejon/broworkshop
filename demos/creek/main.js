@@ -1,6 +1,7 @@
 // Creek — a stony creek bank from morning to moonlight, made of photoscanned
 // matter under bro's physical sky, and its sounds. Drag looks, WASD walks, 1
-// to 9 go to the views, T on to the next hour, [ and ] turn it, M mutes.
+// to 9 go to the views, T on to the next hour, [ and ] turn it, R brings
+// a shower or sends it on, M mutes.
 import { createCreek, VIEWS } from "/app/creek.js";
 import { HOURS } from "/app/day.js";
 import { createSound } from "/app/sound.js";
@@ -55,6 +56,7 @@ addEventListener('keydown', (e) => {
     const view = Object.keys(VIEWS)[Number(e.key) - 1];
     if (view) look(view);
     if (!e.repeat && e.key.toLowerCase() === 't') day.glideTo(nextHour());
+    if (!e.repeat && e.key.toLowerCase() === 'r') creek.weather.shower();
     if (!e.repeat && e.key.toLowerCase() === 'm') sound.mute();
     keys.add(e.key.toLowerCase());
 });
@@ -80,6 +82,6 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 const status = document.getElementById('status');
-status.textContent = 'T  the next hour   ·   [ ]  turn it by hand   ·   M  sound   ·   1–9  views   ·   WASD, drag';
+status.textContent = 'T  the next hour   ·   [ ]  turn it by hand   ·   R  a shower   ·   M  sound   ·   1–9  views   ·   WASD, drag';
 setTimeout(() => { status.style.opacity = 0; }, 9000);
 globalThis.creek = { ...creek, sound, look, treadAt, cam, VIEWS, HOURS };

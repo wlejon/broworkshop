@@ -98,6 +98,33 @@ export function blaze(sr, seed, { seconds = 23 } = {}) {
     return level(out, 0.1);
 }
 
+/**
+ * Rain, far off and all about: drops past counting on leaves and grass and
+ * water, an even hush, fuller below than the air in the grass.
+ */
+export function hush(sr, seed, { seconds = 19 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds);
+    const body = level(filtered(filtered(white(n, rnd), sr, 'high', 260), sr, 'low', 1500, 0.5), 1), top = level(filtered(filtered(white(n, rnd), sr, 'high', 2200), sr, 'low', 7500, 0.5), 1);
+    return level(body.map((v, i) => v + 0.55 * top[i]), 0.1);
+}
+
+/** Rain near by: `drops` a second, each a dull tick on stone or leaf that rings on nothing. */
+export function patter(sr, seed, { seconds = 17, drops = 170 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
+    for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / drops) {
+        // (Most far, a few by the ear.)
+        const at = Math.floor(t * sr), loud = Math.min(5, 0.5 * (1 - rnd()) ** -0.5), dull = 0.1 + 0.4 * rnd() * rnd(), len = Math.floor(sr * (0.0015 + 0.005 * rnd())), fade = Math.exp(-5 / len);
+        let e = loud, low = 0, lower = 0;
+        for (let i = 0; i < len; i++) {
+            low += dull * ((rnd() * 2 - 1) - low);
+            lower += 0.05 * (low - lower);
+            out[(at + i) % n] += e * Math.min(1, i / 8) * (low - lower) / Math.sqrt(dull);
+            e *= fade;
+        }
+    }
+    return level(out, 0.1);
+}
+
 /** Wood crackling, `ticks` of them a second and more in flurries: most faint, a few sharp. */
 export function crackle(sr, seed, { seconds = 23, ticks = 6 } = {}) {
     const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);

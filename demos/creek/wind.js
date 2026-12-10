@@ -19,10 +19,12 @@ export function createBreeze(scene) {
     const breeze = {
         /** How hard it blows: 0 a calm, 1 a light breeze. */
         strength: 0.6,
+        /** What a shower coming over adds to it (weather.js). */
+        fresh: 0,
         /** Its way over the ground, [x, z], unit. */
         way: [0.45, 0.89],
         update(dt) {
-            const to = Math.max(0, 0.6 + 0.42 * air(dt) + 0.2 * puff(dt) + 0.1 * flaw(dt));
+            const to = Math.max(0, 0.6 + breeze.fresh + 0.42 * air(dt) + 0.2 * puff(dt) + 0.1 * flaw(dt));
             // Air has weight: it gathers quicker than it dies.
             soft += (to - soft) * (1 - Math.exp(-dt / (to > soft ? 1.4 : 3.5)));
             turn += (0.35 * veer(dt) - turn) * (1 - Math.exp(-dt / 12));

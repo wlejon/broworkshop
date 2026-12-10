@@ -58,7 +58,7 @@ async function createFireflies(scene) {
  */
 export async function createDay(scene, { sun, mist, clouds, fire }) {
     const flies = await createFireflies(scene);
-    let discLit = null;
+    let air = null;
     const day = {
         hour: HOURS.morning,
         /** The sun's elevation, degrees, and how dark it is, 0 to 1. */
@@ -83,27 +83,36 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
                 sun.color = [1, 1, 1];
             }
             // A moon two days short of full: lit from over the eye's shoulder.
-            if (moonlit !== discLit) {
-                discLit = moonlit;
-                scene.setAtmosphere(moonlit ? { ...AIR, turbidity: 1.6, discLitFrom: [0.42, 0.25, 0.87] } : AIR);
-            }
-            // The camera's own choices: dusk held a little under, night well
-            // under (and no further open in the dark of the woods), its
-            // colour going as an eye's does.
-            scene.setExposure({ mode: 'auto', minEv: 4.9 - 6 * smooth(-4.5, -13, el), compensation: 0.6 - 0.8 * smooth(6, -3, el) - 1.8 * smooth(-4, -12, el), speedUp: 3, speedDown: 2 });
-            scene.setToneMap({ mode: 'agx', whiteBalance: 7200 - 400 * smooth(5, -3, el) - 300 * smooth(-4, -10, el), nightVision: 0.72 *smooth(-1, -10, el) });
-            const stars = smooth(-5, -12, el);
-            if (stars > 0) scene.setStarfield({ starCount: 2000, starSize: 26 * stars, rotation: h * 0.26 });
+            day.air = moonlit ? { ...AIR, turbidity: 1.6, discLitFrom: [0.42, 0.25, 0.87] } : AIR;
+            // Lit as the sun goes: there to sit by while the sky is still bright.
+            fire.lit = smooth(0.08, 0.3, dark);
+            day.setWeather(day.grey, day.rain);
+        },
+        /** How closed the sky is and how hard it rains, 0 to 1 (weather.js). */
+        grey: 0, rain: 0,
+        setWeather(grey, rain) {
+            Object.assign(day, { grey, rain });
+            const { elevation: el, dark } = day, now = { ...day.air, overcast: smooth(0.1, 1, grey) };
+            // The camera's own choices: a closed sky and dusk held a little
+            // under, night well under (and no further open in the dark of the
+            // woods), its colour going as an eye's does.
+            scene.setExposure({ mode: 'auto', minEv: 4.9 - 6 * smooth(-4.5, -13, el), compensation: 0.6 - 0.8 * Math.max(smooth(6, -3, el), now.overcast) - 1.8 * smooth(-4, -12, el), speedUp: 3, speedDown: 2 });
+            // (A deck of cloud is whiter than the blue it hides.)
+            scene.setToneMap({ mode: 'agx', whiteBalance: 7200 - 400 * smooth(5, -3, el) - 300 * smooth(-4, -10, el) - 700 * now.overcast * (1 - dark), nightVision: 0.72 * smooth(-1, -10, el) });
+            if (JSON.stringify(now) !== JSON.stringify(air)) scene.setAtmosphere(air = now);
+            const stars = smooth(-5, -12, el) * (1 - now.overcast);
+            if (stars > 0) scene.setStarfield({ starCount: 2000, starSize: 26 * stars, rotation: (day.hour < 6 ? day.hour + 24 : day.hour) * 0.26 });
             else scene.setStarfield(null);
             // (A high sun burns most of it off.)
             mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark) * (1 - 0.65 * smooth(22, 50, el)));
+            mist.setShaderUniform('rain', rain);
             // Heaps by day, thinning as the ground stops warming them; the
             // veil thickest about sunset, for the light to catch.
-            clouds.set({ cover: 0.47 - 0.17 * smooth(4, -8, el), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });
-            // Lit as the sun goes: there to sit by while the sky is still bright.
-            fire.lit = smooth(0.08, 0.3, dark);
-            flies.visible = dark > 0.3;
-            flies.setShaderUniform('glow', 170 *smooth(0.3, 0.9, dark));
+            const cover = 0.47 - 0.17 * smooth(4, -8, el);
+            clouds.set({ cover: cover + (1.2 - cover) * smooth(0, 1, grey), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });
+            // (None fly in the rain.)
+            flies.visible = dark > 0.3 && rain < 0.5;
+            flies.setShaderUniform('glow', 170 * smooth(0.3, 0.9, dark) * (1 - smooth(0, 0.5, rain)));
         },
         glideTo(hour) {
             day.target = day.hour + (((hour - day.hour) % 24) + 24) % 24;

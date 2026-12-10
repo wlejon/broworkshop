@@ -76,7 +76,7 @@ async function createFlutterers(scene, { fire }) {
     };
     return {
         node, each,
-        update(dt, eye, { elevation, dark }, breeze) {
+        update(dt, eye, { elevation, dark, rain }, breeze) {
             const day = elevation > 3, night = dark > 0.5 && fire.lit > 0.3;
             node.visible = day || night;
             if (!node.visible) { for (const b of each) b.lost = true; return; }
@@ -99,9 +99,11 @@ async function createFlutterers(scene, { fire }) {
                     const a = b.t * (2.1 + 0.4 * i) + i * 2, r = 0.55 + 0.35 * Math.sin(b.t * 1.3 + i) + 0.15 * Math.sin(b.t * 4.1 + 2 * i);
                     b.to = [foot[0] + r * Math.cos(a), foot[1] + 0.55 + 0.4 * Math.sin(b.t * 1.7 + 3 * i), foot[2] + r * Math.sin(a)];
                 } else if (b.rest > 0) {
+                    // (It sits out the rain.)
+                    if (rain > 0.1) b.rest = Math.max(b.rest, 1 + i);
                     b.rest -= dt;
                     // Wings over its back, opened to the sun and shut again.
-                    const want = 0.5 + 0.5 * Math.sin(b.t * 0.9 + i) > 0.55 ? 0.15 : 1.35;
+                    const want = rain > 0.1 ? 1.45 :0.5 + 0.5 * Math.sin(b.t * 0.9 + i) > 0.55 ? 0.15 : 1.35;
                     b.open += (want - b.open) * (1 - Math.exp(-dt * 5));
                     rows.add(b.yaw, 0, 0, b.size, ...b.p, b.open, b.kind, 0, i);
                     if (b.rest <= 0 || Math.hypot(...b.p.map((v, j) => v - eye[j])) < 0.5) { b.rest = 0; b.to = bound(eye, 13) ?? b.p; b.v[1] = 0.6; }
@@ -206,7 +208,7 @@ export async function createLife(scene, { fire, breeze }) {
         update(dt, eye, day) {
             // Out when it is light and the air is nearly still.
             midges.visible = day.elevation > -4;
-            midges.setShaderUniform('out', smooth(1.25, 0.7, breeze.strength));
+            midges.setShaderUniform('out', smooth(1.25, 0.7, breeze.strength) * smooth(0.2, 0, day.rain));
             flutterers.update(dt, eye, day, breeze);
             // (By night the fire alone would cast them, on a bed too dark to show it.)
             const lit = day.dark < 0.5;

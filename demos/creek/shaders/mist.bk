@@ -10,8 +10,22 @@ struct Params {
     density: f32,   // extinction on the water, 1/m
     height: f32,    // the height it thins by e over, m
     g: f32,         // how much it scatters forward
+    rain: f32,      // how hard it rains, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
+
+const RAIN: f32 = 0.0018;   // a hard shower's extinction, 1/m
+
+// What a fall of rain sends of the sun back along a ray `c` (cosine) from
+// it: nearly all on past the drop, and, 42 degrees round from the shadow of
+// the eye, the bow, red outmost; within it the sky is lighter. The second
+// bow is at 51, the other way about.
+fn bow(c: f32) -> vec3<f32> {
+    let a = acos(clamp(-c, -1.0, 1.0)) * 57.2958;
+    let d = (vec3<f32>(a) - vec3<f32>(42.1, 41.4, 40.5)) / vec3<f32>(0.55, 0.5, 0.55);
+    let e = (vec3<f32>(a) - vec3<f32>(50.6, 51.8, 53.4)) / vec3<f32>(0.9, 0.9, 0.95);
+    return exp(-d * d) * 0.13 + exp(-e * e) * 0.022 + vec3<f32>(0.02 * smoothstep(42.0, 39.0, a));
+}
 
 const STEPS: i32 = 28;
 const FAR: f32 = 260.0;
@@ -29,6 +43,8 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     let g = params.g;
     let phase = (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5));
     let jitter = fract(52.9829189 * fract(dot(ray.pixel + 5.588 * volume::march_index(),vec2<f32>(0.06711056, 0.00583715))));
+    var wet: vec3<f32> = vec3<f32>(0.0);
+    if (params.rain > 0.0) { wet = bow(c) + vec3<f32>(0.02 + 1.2 * pow(max(c, 0.0), 24.0)); }
     var through: f32 = 1.0;
     var light: vec3<f32> = vec3<f32>(0.0);
     var mean: f32 = 0.0;
@@ -41,9 +57,11 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         last = end;
         let p = ray.dir * at;
         let w = p + scene::camera.eye_world.xyz;
-        let sigma = params.density * exp(-max(w.y, 0.0) / params.height) * bank(w);
+        let thin = params.density * exp(-max(w.y, 0.0) / params.height) * bank(w);
+        let rain = RAIN * params.rain;
+        let sigma = thin + rain;
         let pass = exp(-sigma * d);
-        let lit = volume::sun_light(p) * phase + volume::sky_light(p, vec3<f32>(0.0, 1.0, 0.0));
+        let lit = volume::sun_light(p) * mix(vec3<f32>(phase), wet, rain / max(sigma, 1e-6)) + volume::sky_light(p, vec3<f32>(0.0, 1.0, 0.0));
         let share = through * (1.0 - pass);
         light += lit * share;
         mean += at * share;

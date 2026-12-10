@@ -1,7 +1,7 @@
 // sound.js — what is heard by the creek: voices.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { flow, air, blaze, crackle, crack, song, cricket, glen } from "/app/voices.js";
+import { flow, air, hush, patter, blaze, crackle, crack, song, cricket, glen } from "/app/voices.js";
 import { wanderer } from "/app/wind.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
@@ -79,6 +79,11 @@ export function createSound({ scene, day, breeze, fire, birds, dipper }) {
     }));
     const grass = { pb: loop(rustle, 0, [0, 0, 0], 1.5), gain: 0.16, quick: wanderer(rnd, 0.7) };
 
+    // The rain, about the ear wherever it goes: its hush from all sides, its
+    // patter close to either hand.
+    const rains = [[hush(sr, 31), -6, 3, 0.3], [hush(sr, 32, { seconds: 23 }), 6, -2, 0.3], [patter(sr, 33), -1.6, -1, 0.17], [patter(sr, 34, { seconds: 13, drops: 130 }), 1.4, 1.2, 0.17]]
+        .map(([samples, x, z, gain]) => ({ pb: loop(clip(samples), 0, [0, 0, 0], Math.hypot(x, z)), x, z, gain }));
+
     // The fire: its flames, its wood, which is livelier the hotter it burns,
     // and the sticks that crack in it.
     const embers = [
@@ -138,15 +143,21 @@ export function createSound({ scene, day, breeze, fire, birds, dipper }) {
                 ctx.setPlaybackGain(pb, gain * s * (1 - 0.6 * k), 0.2);
                 ctx.setPlaybackGain(top, gain * s * 0.75 * k, 0.2);
             }
+            for (const { pb, x, z, gain } of rains) {
+                ctx.setPlaybackSpatialPosition(pb, eye[0] + x, eye[1] - 0.6, eye[2] + z);
+                ctx.setPlaybackGain(pb, gain * day.rain ** 0.7, 0.3);
+            }
+            // (What sings waits for it to pass.)
+            const dry = 1 - 0.9 * smooth(0, 0.5, day.rain);
             for (const { pb, gain } of embers) ctx.setPlaybackGain(pb, gain(fire.heat) * fire.lit, 0.3);
             // The grass is heard where one stands in it.
             const down = Math.max(0, landAt(eye[0], eye[2])), over = Math.max(0.5, eye[1] - down);
             ctx.setPlaybackSpatialPosition(grass.pb, eye[0] + 1, down, eye[2] + 1);
             ctx.setPlaybackGain(grass.pb, grass.gain * soilAt(eye[0], eye[2]) * Math.min(2, breeze.strength * strength(eye[0], eye[1], eye[2])) * Math.max(0.2, 1 + 0.35 * grass.quick(dt)) / Math.max(1, over), 0.15);
-            for (const c of crickets) ctx.setPlaybackGain(c.pb, c.gain * smooth(c.from, c.from - 2, el), 0.3);
+            for (const c of crickets) ctx.setPlaybackGain(c.pb, c.gain * dry * smooth(c.from, c.from - 2, el), 0.3);
             until -= dt;
             if (until > 0) return;
-            const kinds = Object.keys(SINGERS), share = kinds.map((k) => SINGERS[k].when(el)), all = share.reduce((a, b) => a + b, 0);
+            const kinds = Object.keys(SINGERS), share = kinds.map((k) => SINGERS[k].when(el) * dry), all = share.reduce((a, b) => a + b, 0);
             let pick = rnd() * all, i = 0;
             while (i < kinds.length - 1 && (pick -= share[i]) > 0) i++;
             if (all > 0.05) sound.sing(kinds[i], eye);
@@ -155,6 +166,6 @@ export function createSound({ scene, day, breeze, fire, birds, dipper }) {
         },
     };
     dipper.onFlush = () => sound.sing('dipper', dipper.at);
-    sound.voices = { water, winds, grass, embers, crickets, songs };
+    sound.voices = { water, winds, grass, rains, embers, crickets, songs };
     return sound;
 }

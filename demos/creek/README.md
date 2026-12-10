@@ -4,8 +4,9 @@ A stony creek in a spruce glen, from morning to moonlight: photoscanned
 matter over grown and thrown geometry, under bro's physical sky, with its
 sounds. Drag looks, WASD walks, 1 to 9 go to the views, from a hand's breadth
 over the stones to sixty metres up. T lets time run on to the next of morning,
-day, dusk and night, `[` and `]` turn the hour by hand, M mutes. A small fire
-burns on the gravel bar by night.
+day, dusk and night, `[` and `]` turn the hour by hand, R brings a shower over
+(one comes of itself now and then) or sends it on, M mutes. A small fire burns
+on the gravel bar from dusk.
 
 | File | What |
 |------|------|
@@ -34,7 +35,8 @@ burns on the gravel bar by night.
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current |
 | `leaves.js`, `shaders/leaf.bk` | the willows' leaves: lying on the shingle, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
-| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, the fire's flutter and crackle, nine birds' songs and calls, crickets, the glen's echo |
+| `weather.js`, `shaders/rain.bk` | a shower: the sky closes, rain falls, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it |
+| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, rain, the fire's flutter and crackle, nine birds' songs and calls, crickets, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |
@@ -54,6 +56,14 @@ shade the land: a kernel marches toward the light from each cell of a map 8 km
 wide at their base, and the light's cover (`setLightCover`) has every surface
 and the mist look it up. The map lies in the air they drift with, so it moves
 with them and is made again only when the light turns or the eye goes far.
+
+In a shower the engine does what takes every surface at once: the scene's
+wetness (`setWetness`) darkens what is porous and lays a film on it, whatever
+its hook, and the atmosphere's `overcast` turns the sky's light grey and even.
+The drops are `fleeting`, drawn over the frame temporal antialiasing gathers,
+which would average them away. Rain further off is in the mist's march, which
+sends the sun back from it as drops do: with the sun out under the last of a
+shower and behind the eye, there is a rainbow, where one would be.
 
 No loop holds a swell of its own: the wind's loops are of an even strength,
 and the breeze, a random walk, sets how loud and how bright each stand of

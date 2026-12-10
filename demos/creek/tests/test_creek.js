@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, clouds, ground, fire, birds, dipper, deer, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -89,6 +89,31 @@ test('the clouds shade some of the land, and most of it has the sun', () => {
     check(share.every((v) => v > 0.1 && v <= 1), 'each a share of the sun');
     check(mean > 0.6 && mean < 0.98 && share.some((v) => v < 0.35), `${mean.toFixed(2)} of the sun comes down`);
     day.apply(HOURS.morning);
+});
+
+test('a shower closes the sky, wets all and passes, and all dries', () => {
+    look('bank');
+    day.apply(HOURS.morning);
+    const sky = () => { const share = clouds.shade.read(); return share.reduce((a, b) => a + b, 0) / share.length; };
+    frames(3);
+    const open = sky();
+    weather.shower(true);
+    let first = null;
+    for (let t = 0; t < 70; t += 0.1) { weather.update(0.1, cam.eye); if (first === null && weather.rain > 0) first = weather.grey; }
+    clouds.update(0, breeze.way, cam.eye);
+    frames(3);
+    check(first > 0.7, `it rains once the sky has closed: ${first}`);
+    check(weather.grey === 1 && weather.rain === 1 && weather.wet > 0.95 && weather.node.visible, `it is on: ${weather.grey}, ${weather.rain}, ${weather.wet}`);
+    // (The map's edge is eased back to the open sun.)
+    check(sky() < 0.2 && open > 0.5, `${sky().toFixed(2)} of the sun comes down, of ${open.toFixed(2)} before`);
+    runFrames(30, { stepMs: 1000 / 60 });
+    weather.shower(false);
+    let under = 0;
+    for (let t = 0; t < 60; t += 0.1) { weather.update(0.1, cam.eye); if (weather.rain > 0.2 && weather.grey < 0.6) under += 0.1; }
+    check(under > 5, `the sun comes in under the last of it for ${under.toFixed(0)} s`);
+    check(weather.rain === 0 && weather.grey === 0 && !weather.node.visible && weather.wet > 0.5, 'passed, and all still wet');
+    for (let t = 0; t < 280; t += 1) weather.update(1, cam.eye);
+    check(weather.wet === 0, `dry again: ${weather.wet}`);
 });
 
 test('the fire burns by night,flickering, and is out by day', () => {

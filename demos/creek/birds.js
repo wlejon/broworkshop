@@ -237,10 +237,13 @@ export async function createBirds(scene) {
                     // Come in from up and down the stream.
                     for (const b of birds) if (kind.next) { b.p = kind.next([eye[0], eye[1], eye[2] + (rnd() < 0.5 ? -50 : 50)], rnd); b.v = [0, 0, b.p[2] > eye[2] ? -8 : 8]; b.left = -1; }
                 }
-                node.visible = out;
-                if (!out) continue;
+                // What was about goes off down the stream before it is gone.
+                const going = !out && node.visible && kind.next && birds.some((b) => Math.hypot(b.p[0] - eye[0], b.p[2] - eye[2]) < 120);
+                node.visible = out || going;
+                if (!node.visible) continue;
                 const rows = new Rows();
                 for (const [i, b] of birds.entries()) {
+                    if (going) { b.to = [middle(eye[2] + 190), 12, eye[2] + 190]; b.left = 9; b.pace = kind.speed[1]; }
                     if (kind.next) fly(kind, b, dt, eye, rnd); else soar(b, dt, eye, i);
                     rows.add(b.yaw, b.tilt, b.roll, 1, ...b.p, ...kind.wings(b, dt, rnd));
                 }

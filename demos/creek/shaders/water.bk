@@ -19,6 +19,7 @@ struct Params {
     ice: f32,
     fire_lit: f32,          // the fire, as fire.bk has it
     fire_foot: vec3<f32>,
+    rain: f32,              // how hard it falls, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var field: texture3d<vec4<f32>>;
@@ -28,6 +29,7 @@ struct Params {
 // slower at its sides, draws it out into strands)
 const PERIOD: f32 = 0.8;
 const STEPS: i32 = 22;
+const RINGS: f32 = 1.4;   // drops a cell a second, in each deal of rings
 
 fn pcg(v: u32) -> u32 {
     let s = v * 747796405u + 2891336453u;
@@ -69,6 +71,44 @@ fn ripples(p: vec2<f32>, foot: f32, broken: f32) -> Ripple {
         q = vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) + vec2<f32>(3.7, 9.1);
         k *= 2.3;
         amp *= 0.82;
+    }
+    return out;
+}
+
+// The rings of the drops that have fallen in at p of late: four deals of
+// them, each with a drop to a cell at a place and a time of its own, whose
+// ring runs out and is gone before it comes to the cell's side.
+fn rings(p: vec2<f32>, foot: f32, time: f32) -> Ripple {
+    var out = Ripple { slope: vec2<f32>(0.0), lost: 0.0 };
+    let seen = 1.0 - smoothstep(0.006, 0.02, foot);
+    out.lost = 0.0016 * params.rain * (1.0 - seen);
+    if (seen <= 0.0) { return out; }
+    var q = p;
+    for (var i: i32 = 0; i < 4; i += 1) {
+        let cell = 0.3 + 0.06 * (i as f32);
+        let g = q / cell;
+        let c = vec2<i32>(floor(g.x) as i32, floor(g.y) as i32) + vec2<i32>(i * 37, i * 61);
+        // (A drop to a cell each 0.7 s, at no beat.)
+        let t = time * RINGS + hash(c);
+        let turn = floor(t) as i32;
+        let k = c + vec2<i32>(turn * 13, turn * 7);
+        let age = fract(t) / RINGS;
+        if (hash(k + vec2<i32>(5, 3)) < params.rain) {
+            let mid = vec2<f32>(0.5) + (vec2<f32>(hash(k), hash(k + vec2<i32>(11, 2))) - vec2<f32>(0.5)) * 0.3;
+            let d = (g - floor(g) - mid) * cell;
+            let r = length(d);
+            let front = 0.01 + 0.2 * age;
+            let x = (r - front) / 0.011;
+            let high = 0.5 * exp(-age * 5.0) * smoothstep(0.33 * cell, 0.2 * cell, r) * smoothstep(0.0, 0.004, r);
+            // Two or three short waves under the ring's front, the rest behind it still.
+            let w = -sin(x * 2.4) * exp(-0.35 * x * x) * high * seen;
+            let dir = d / max(r, 1e-4);
+            // (Back to p's own axes: each deal is turned from the last.)
+            let a = 0.9 * (i as f32);
+            out.slope += vec2<f32>(dir.x * cos(a) + dir.y * sin(a), dir.y * cos(a) - dir.x * sin(a)) * w;
+        }
+        let b = 0.9 * ((i + 1) as f32);
+        q = vec2<f32>(p.x * cos(b) - p.y * sin(b), p.x * sin(b) + p.y * cos(b)) + vec2<f32>(0.13, 0.31) * ((i + 1) as f32);
     }
     return out;
 }
@@ -155,8 +195,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Two unlike fields mixed are flatter than either: made good.
     let full = 1.0 / sqrt(wa * wa + wb * wb);
     let calm = mix(0.45, 1.0, smoothstep(0.0, 0.1, depth));
-    let slope = (ra.slope * wa + rb.slope * wb) * full * calm;
-    let lost = (ra.lost * wa + rb.lost * wb) * calm * calm;
+    var rain = Ripple { slope: vec2<f32>(0.0), lost: 0.0 };
+    if (params.rain > 0.0) { rain = rings(at - flow * 0.35 * fract(time * 0.1), foot, time); }
+    let slope = (ra.slope * wa + rb.slope * wb) * full * calm + rain.slope;
+    let lost = (ra.lost * wa + rb.lost * wb) * calm * calm + rain.lost;
     let n = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
 
     // The bed, where the bent ray meets it.

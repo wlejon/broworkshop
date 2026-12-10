@@ -1,0 +1,56 @@
+// The rain near by: drops in a box that goes with the eye (weather.js),
+// each coming in again at the top as it leaves by the bottom, drawn as the
+// streak it falls while a shutter is open. What falls further off is the
+// mist's (mist.bk).
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+
+struct Params {
+    size: vec3<f32>,    // the box, m
+    rain: f32,          // how hard it falls, 0..1
+    way: vec3<f32>,     // how it falls, m/s
+    along: vec3<f32>,   // how far the box's air has gone past the eye, in boxes: x, z and
+    fell: vec3<f32>,    // the same of y, for the small drops, the middling and the large
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: its place in the box, and its own number 0..1.
+    let seed = v_in.instance_color.xyz;
+    let own = v_in.instance_color.w;
+    let class = fract(own * 7.0) * 3.0;
+    let fell = class < 1.0 ? params.fell.x : (class < 2.0 ? params.fell.y : params.fell.z);
+    let quick = class < 1.0 ? 0.8 : (class < 2.0 ? 1.0 : 1.2);
+    let at = (fract(seed + vec3<f32>(params.along.x, fell, params.along.y)) - vec3<f32>(0.5)) * params.size;
+    let away = max(length(at), 1e-3);
+    let fall = params.way * vec3<f32>(1.0, quick, 1.0);
+    let side = normalize(cross(fall, at));
+    // Never under a pixel or so wide, and fainter for being drawn wider.
+    let body = 0.0011 * quick;
+    let wide = max(body, away * 0.0008);
+    let falls = step(own, params.rain);
+    v.pos = at + (side * (v_in.pos.x * wide * 0.5) + fall * (v_in.pos.y * 0.013)) * falls;
+    let edge = (1.0 - smoothstep(0.36, 0.5, abs(at.x) / params.size.x)) * (1.0 - smoothstep(0.36, 0.5, abs(at.z) / params.size.z));
+    v.v0 = vec4<f32>(body / wide * smoothstep(0.35, 1.1, away) * edge, 0.0, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    // A drop holds the whole view upside down: the sky, mostly, and the sun
+    // when it is nearly behind it.
+    let dir = normalize(v.world_pos);
+    let c = max(dot(dir, lighting::to_sun()), 0.0);
+    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183;
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    out.emissive = sky * 0.8 + lighting::sun_light(v.world_pos) * (0.04 + 0.5 * pow(c, 12.0));
+    let y = v.uv.y;
+    out.alpha = 0.6 * v.v0.x * smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.75, y);
+    return out;
+}

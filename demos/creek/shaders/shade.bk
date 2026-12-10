@@ -25,7 +25,8 @@ fn k_shade(g: grid<2>, field: read_store<vec4<f32>, 1>, out: write_store<f32, 2>
     }
     // (Forward mostly, what they scatter goes on with the rest: they shade by
     // a third of what they put out.)
-    let pass = mix(LEAST, 1.0, exp(-0.34 * depth * heaven::THICK * rise / to.y));
+    // (And a closed deck scatters all of it: then it is the sky's, day.js's overcast.)
+    let pass = mix(LEAST * (1.0 - smoothstep(0.6, 1.0, cover)), 1.0, exp(-0.34 * depth * heaven::THICK * rise / to.y));
     // Past the map all of it comes through: eased to at its edge.
     let edge = min(min(g.x(), g.y()), min(SIDE - 1 - g.x(), SIDE - 1 - g.y())) as f32;
     out[g.x(), g.y()] = mix(1.0, pass, shown * smoothstep(0.0, 40.0, edge));
