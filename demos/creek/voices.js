@@ -291,6 +291,11 @@ const SONGS = {
         }
         return notes;
     },
+    // A heron put up: one hoarse bark or two, "fraank".
+    heron(rnd) {
+        const bark = (t, a) => { const f = 560 + 60 * rnd(); return { t, d: 0.34 + 0.1 * rnd(), f: [f * 0.8, f, f * 0.94, f * 0.72], a, buzz: 88 + 14 * rnd(), rich: 0.8, breath: 0.22, soft: 0.02 }; };
+        return rnd() < 0.5 ? [bark(0, 1)] : [bark(0, 1), bark(0.9 + 0.5 * rnd(), 0.8)];
+    },
     // A buzzard's mew: up quickly, and long down.
     buzzard(rnd) {
         const f = 2150 * (0.94 + 0.12 * rnd()), d = 0.75 + 0.35 * rnd(), one = (t, a) => ({ t, d, f: [f * 0.86, f * 1.12, f * 1.02, f * 0.9, f * 0.76, f * 0.66], a, rich: 0.16, breath: 0.03, soft: 0.04 });

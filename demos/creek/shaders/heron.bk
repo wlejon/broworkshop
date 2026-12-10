@@ -1,0 +1,42 @@
+// The heron's plumage (heron.js): loose feathers in rows, the black streaks
+// down the front of its neck, and its bill, eyes and legs bare.
+module hook;
+
+import mesh;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // uv: where on it, along and up (m). color: its plumage; w 0 where it is
+    // bare, 1 feathered, up to 2 where its neck is streaked.
+    v.v0 = v_in.color;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let plume = min(v.v0.w, 1.0);
+    let neck = smoothstep(0.25, 0.75, v.v0.w - 1.0);
+    let p = v.uv;
+    // Long feathers hanging back and down, each pale along its edges.
+    let along = (p.y * 0.5 + p.x * 0.85) * 42.0;
+    let across = (p.y * 0.85 - p.x * 0.5) * 95.0;
+    let row = floor(across);
+    let lap = fract(along + 0.37 * row);
+    let edge = abs(fract(across) - 0.5) * 2.0;
+    let barb = 0.5 + 0.5 * sin(across * 26.0 + along * 9.0);
+    let near = (1.0 - smoothstep(4.0, 16.0, v.cam_dist)) * plume * (1.0 - neck);
+    var c = v.v0.xyz * mix(1.0, 0.72 + 0.3 * lap + 0.16 * edge * edge + 0.1 * barb, near);
+    // Two broken lines of black down the front of its neck.
+    let wide = 0.05 + 0.035 * sin(p.y * 170.0 + 2.0 * sin(p.x * 25.0)) + 0.03 * sin(p.y * 71.0);
+    let line = smoothstep(wide + 0.02, wide - 0.03, abs(p.x - 0.12 - 0.03 * sin(p.y * 53.0)));
+    c = mix(c, vec3<f32>(0.02, 0.02, 0.024), neck * line * 0.85);
+    // (Fine and hairy up the rest of it.)
+    c *= 1.0 + 0.1 * neck * sin(p.x * 70.0 + 2.0 * sin(p.y * 90.0));
+    out.base_color = c;
+    out.normal = normalize(s.normal + vec3<f32>(0.0, 0.25 * (0.5 - lap), 0.2 * (edge - 0.5)) * near);
+    out.metallic = 0.0;
+    out.roughness = mix(0.35, 0.82, plume);
+    out.specular = mix(0.7, 0.12, plume);
+    out.subsurface = 0.05 * plume;
+    return out;
+}

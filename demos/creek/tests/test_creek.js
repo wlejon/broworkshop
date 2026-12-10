@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -203,6 +203,34 @@ test('the deer graze with their hooves on the land, and run from one who comes n
     const off = Math.min(...deer.each.map((d) => Math.hypot(d.x - eye[0], d.z - eye[2])));
     check(off > 24, `the nearest is ${off} m off`);
     check(close > 0.8, `${close} m from a trunk at the least`);
+});
+
+test('the heron fishes the shallows with its feet on the bed, and flies from one who comes near', () => {
+    for (let i = 0; i < 900 && (i < 60 || heron.aloft); i++) heron.update(1 / 30, [heron.at[0] + 50, 1, heron.at[2]], day);
+    const at = heron.at, far = [at[0] + 50, 1, at[2]], seen = new Set();
+    let worst = 0, slid = 0, dry = -1;
+    for (let i = 0; i < 240 * 30; i++) {
+        const was = heron.feet.map((f) => [...f]);
+        heron.update(1 / 30, far, day);
+        seen.add(heron.doing);
+        // (One foot is always down.)
+        const moved = heron.feet.map((f, k) => Math.hypot(f[0] - was[k][0], f[2] - was[k][2]));
+        slid = Math.max(slid, Math.min(...moved));
+        for (const [k, f] of heron.feet.entries()) if (moved[k] === 0) worst = Math.max(worst, Math.abs(f[1] - landAt(f[0], f[2])));
+        dry = Math.max(dry, pastEdge(heron.at[0], heron.at[2]));
+    }
+    for (const what of ['watch', 'step', 'strike']) check(seen.has(what), `it will ${what}: ${[...seen]}`);
+    check(worst < 0.02 && slid < 1e-6 && dry < 0.1, `a foot ${worst} m off the bed, slid ${slid}, ${dry} m past the edge`);
+    const from = heron.at, eye = [from[0], 1.5, from[2] + 8];
+    let low = 1e9;
+    heron.update(1 / 30, eye, day);
+    check(heron.aloft, 'it goes up');
+    for (let i = 0; i < 900 && heron.aloft; i++) {
+        heron.update(1 / 30, eye, day);
+        const [x, y, z] = heron.at;
+        low = Math.min(low, y - landAt(x, z));
+    }
+    check(!heron.aloft && Math.abs(heron.at[2] - from[2]) > 35 && low > -0.1, `from ${from} to ${heron.at}, ${low} m over the land at its lowest`);
 });
 
 test('trout keep to the water, butterflies to the air, and moths to the fire', () => {

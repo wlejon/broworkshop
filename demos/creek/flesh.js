@@ -6,10 +6,11 @@
  * parts: [{ a, b, ra, rb, flat, bone }], a cone from a to b, its radii, how
  * wide it is for its height (flat, 1 round), and which bone carries it.
  * `cell` is the surface's grain and `melt` how softly parts run together
- * (m). Gives { positions, normals, indices, weights, bones } by arrays, four
- * bones a vertex.
+ * (m); `share` how far from a bone's own flesh it still has a hold. Gives
+ * { positions, normals, indices, weights, bones } by arrays, four bones a
+ * vertex.
  */
-export function flesh(parts, cell, melt) {
+export function flesh(parts, cell, melt, share = 0.026) {
     const off = (s, x, y, z) => {
         const [ax, ay, az] = s.a, bx = s.b[0] - ax, by = s.b[1] - ay, bz = s.b[2] - az, l = bx * bx + by * by + bz * bz;
         const t = l > 0 ? Math.max(0, Math.min(1, ((x - ax) * bx + (y - ay) * by + (z - az) * bz) / l)) : 0;
@@ -62,9 +63,9 @@ export function flesh(parts, cell, melt) {
         const [x, y, z] = positions.slice(3 * q, 3 * q + 3), e = cell * 0.5;
         const g = [sum(x + e, y, z) - sum(x - e, y, z), sum(x, y + e, z) - sum(x, y - e, z), sum(x, y, z + e) - sum(x, y, z - e)], l = Math.hypot(...g) || 1;
         for (const j of [0, 1, 2]) normals[3 * q + j] = g[j] / l;
-        const share = new Map();
-        for (const s of parts) { const w = Math.exp(-Math.max(-0.1, off(s, x, y, z)) / 0.026); if (w > 1e-4) share.set(s.bone, (share.get(s.bone) ?? 0) + w); }
-        const most = [...share].sort((a, b) => b[1] - a[1]).slice(0, 4), all = most.reduce((a, [, w]) => a + w, 0);
+        const held = new Map();
+        for (const s of parts) { const w = Math.exp(-Math.max(-4 * share, off(s, x, y, z)) / share); if (w > 1e-4) held.set(s.bone, (held.get(s.bone) ?? 0) + w); }
+        const most = [...held].sort((a, b) => b[1] - a[1]).slice(0, 4), all = most.reduce((a, [, w]) => a + w, 0);
         for (const [i, [bone, w]] of most.entries()) { bones[4 * q + i] = bone; weights[4 * q + i] = w / all; }
     }
     return { positions, normals, indices, weights, bones };
