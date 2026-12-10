@@ -131,7 +131,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let crumbs = lay(turned / (params.sizes.y * 0.19), LITTER);
         let light = dot(mat.color, vec3<f32>(0.3, 0.6, 0.1));
         let bits = dot(crumbs.color, vec3<f32>(0.3, 0.6, 0.1));
-        var thatch = mix(vec3<f32>(0.021, 0.0145, 0.009), vec3<f32>(0.105, 0.078, 0.042), smoothstep(0.07, 0.3, 0.5 * light + 0.5 * bits));
+        var thatch = mix(vec3<f32>(0.014, 0.011, 0.008), vec3<f32>(0.088, 0.072, 0.046), smoothstep(0.07, 0.3, 0.5 * light + 0.5 * bits));
         thatch *= (0.2 + 1.3 * mat.height) * (0.3 + 1.4 * crumbs.height);
         thatch = mix(thatch, vec3<f32>(0.03, 0.042, 0.013) * (0.4 + 1.2 * crumbs.height), 0.6 * damp * smoothstep(0.5, 0.36, broad + 0.35 * (mat.height - 0.5)));
         turf.color = mix(turf.color, thatch, close_by * 0.9);
@@ -141,7 +141,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let strewn = smoothstep(0.12, 0.34, light + 0.25 * (mat.height - 0.5) + 0.2 * (broad - 0.5));
         let crumbed = mix(soil.color * (0.1 + 1.7 * crumbs.height * crumbs.height) * (0.4 + mat.height), vec3<f32>(0.07, 0.057, 0.042) * (0.05 + 1.1 * mat.height) * (0.15 + 1.4 * crumbs.height), 0.6 * strewn);
         // (Humus, greyer and darker than the loam under it.)
-        let humus = mix(vec3<f32>(dot(crumbed, vec3<f32>(0.3, 0.6, 0.1))), crumbed, 0.55) * vec3<f32>(0.74, 0.7, 0.67);
+        let humus = mix(vec3<f32>(dot(crumbed, vec3<f32>(0.3, 0.6, 0.1))), crumbed, 0.35) * vec3<f32>(0.6, 0.57, 0.55);
         soil.color = mix(soil.color, humus, close_by * 0.9);
         soil.tilt = mix(soil.tilt, soil.tilt * 0.6 + mat.tilt + crumbs.tilt * 0.9, close_by);
     }
@@ -197,11 +197,13 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let shingle = cut_lay(uv, y, params.sizes.x / 1.3, GRAVEL, sheer, faces);
         let sway = scans.sample_lod(custom::repeat, vec3<f32>(side.x / 5.1, 0.4, LITTER), 4.0).w - 0.5;
         let bed = y + 0.3 * sway + 0.05 * (crumb.height - 0.5);
-        let light = 0.45 + 1.1 * loam.height * (0.5 + crumb.height);
+        // In clods, dark in the cracks between, each crumbling.
+        let clods = cut_lay(uv * 1.37 + 0.5, y * 1.37, params.sizes.z * 0.45, EARTH, sheer, faces);
+        let light = (0.25 + 1.3 * loam.height * (0.5 + crumb.height)) * mix(1.0, 0.35 + 0.95 * smoothstep(0.2, 0.62, clods.height), smoothstep(16.0, 5.0, v.cam_dist));
         var tone = mix(vec3<f32>(0.083, 0.074, 0.061), vec3<f32>(0.074, 0.06, 0.044), smoothstep(0.1, 0.2, bed));
         tone = mix(tone, vec3<f32>(0.029, 0.0235, 0.0175),smoothstep(0.34, 0.46, bed));
         loam.color = tone * light;
-        loam.tilt = loam.tilt + crumb.tilt * 1.2;
+        loam.tilt = loam.tilt * 1.4 + crumb.tilt * 1.5 + clods.tilt * 1.6;
         loam.roughness = 0.93;
         var stony = shingle;
         stony.color *= vec3<f32>(0.6, 0.54, 0.46);

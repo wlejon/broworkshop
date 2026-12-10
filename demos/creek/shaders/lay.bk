@@ -130,7 +130,7 @@ fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, row
     } else if (sort == BANKED) {
         share = land::in_face(x, z) * (0.3 + 0.7 * smoothstep(-0.1, 0.5, land::noise(x * 1.5, 4.8, z * 1.1)));
         size = mix(least, most, r * r * r);
-        sunk = -0.15 + 0.3 * die(d, 2u);
+        sunk = -0.4 + 0.5 * die(d, 2u);
     } else {
         share = smoothstep(2.5, 0.5, e) * (0.35 + 0.65 * smoothstep(-0.2, 0.5, land::noise(x * 0.13, 4.1, z * 0.13)));
         size = min(least * pow(1.0 - 0.96 * r, -1.0 / 2.2), most);
@@ -145,7 +145,15 @@ fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, row
     // (On soil a stone is the colour of what has washed over it.)
     let soiled = mix(vec3<f32>(1.0), vec3<f32>(0.6, 0.5, 0.4), soil * select(sort == BANKED || sort == BLOCKS, 0.0, 1.0));
     let tone = tone_of(die(d, 4u)) * soiled * (0.8 + 0.4 * die(d, 5u)) * select(sort == BANKED, 0.8, 1.0);
-    let turn = vec3<f32>(die(d, 6u) * PI2, (die(d, 7u) - 0.5) * 0.6, (die(d, 8u) - 0.5) * 0.6);
+    var turn = vec3<f32>(die(d, 6u) * PI2, (die(d, 7u) - 0.5) * 0.6, (die(d, 8u) - 0.5) * 0.6);
+    if (sort == BANKED || (sort != BLOCKS && soil > 0.15)) {
+        // Bedded in the bank's face, flat to it, either way about.
+        let fall =vec2<f32>(land::land_at(worn, x - 0.12, z) - land::land_at(worn, x + 0.12, z), land::land_at(worn, x, z - 0.12) - land::land_at(worn, x, z + 0.12)) / 0.24;
+        let about = floor(die(d, 6u) * 2.0);
+        turn = vec3<f32>(atan2(fall.x, fall.y) + about * 0.5 * PI2, atan(length(fall)) * (1.0 - 2.0 * about), 0.0) + turn * vec3<f32>(0.0, 1.0, 1.0);
+        turn.x += 1.2 * (die(d, 7u) - 0.5);
+        if (sort != BANKED) { sunk -= 0.45 * smoothstep(0.2, 0.6, length(fall)); }
+    }
     put(rows, spheres, i, turn, size, vec3<f32>(x, bed(worn, x, z, size * 0.8) + size * sunk, z), vec4<f32>(tone, size), 0.0, size * 1.75);
 }
 
