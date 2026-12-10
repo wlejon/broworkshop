@@ -1,6 +1,8 @@
-// The creek's ground: gravel and forest floor, each a scan laid over x and
-// z, the higher of the two showing where they meet, wet by the water. The
-// geometry holds the scans' relief (land.js); this adds what is finer.
+// The creek's ground: gravel where the water has been, earth and litter
+// above it, turf over them, rock where the glen is too steep to hold any.
+// Each is a scan laid over x and z (the rock from three sides), the higher
+// of two showing where they meet, wet by the water. The geometry holds the
+// broad relief (creek.js); this adds what is finer.
 module hook;
 
 import mesh;
@@ -9,34 +11,81 @@ import custom;
 import matter;
 
 struct Params {
-    gravel_size: f32,
-    forest_size: f32,
-    fine: f32,         // the share of the scans' normals the geometry lacks
+    sizes: vec4<f32>,    // the widths (m) of gravel, litter, earth, turf
+    rock_size: f32,
+    fine: f32,           // the share of the scans' normals the geometry lacks
 }
 @binding(4, 0) var params: uniform<Params>;
-@binding(4, 1) var gravel: texture2d<vec4<f32>>;
-@binding(4, 2) var gravel_relief: texture2d<vec4<f32>>;
-@binding(4, 3) var forest: texture2d<vec4<f32>>;
-@binding(4, 4) var forest_relief: texture2d<vec4<f32>>;
+@binding(4, 1) var scans: texture2d_array<vec4<f32>>;
+@binding(4, 2) var reliefs: texture2d_array<vec4<f32>>;
+
+const GRAVEL: f32 = 0.0;
+const LITTER: f32 = 1.0;
+const EARTH: f32 = 2.0;
+const TURF: f32 = 3.0;
+const ROCK: f32 = 4.0;
+
+fn lay(uv: vec2<f32>, layer: f32) -> matter::Matter {
+    let at = vec3<f32>(uv.x, uv.y, layer);
+    return matter::read(scans.sample(custom::repeat, at), reliefs.sample(custom::repeat, at));
+}
+
+// How much of `b` shows over `a`, at a share t, by which stands higher.
+fn over(a: matter::Matter, b: matter::Matter, t: f32) -> f32 {
+    return smoothstep(0.35, 0.65, t + 0.4 * (b.height - a.height) * (1.0 - abs(2.0 * t - 1.0)));
+}
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    // color: x soil, y grass cover, z the land's slope (rise over run / 2).
     let uv = v.uv;
-    let a = matter::read(gravel.sample(custom::repeat, uv / params.gravel_size),
-                         gravel_relief.sample(custom::repeat, uv / params.gravel_size));
-    let b = matter::read(forest.sample(custom::repeat, uv / params.forest_size),
-                         forest_relief.sample(custom::repeat, uv / params.forest_size));
-    let t = smoothstep(0.35, 0.65, v.color.x + 0.35 * (b.height - a.height));
-    var m = matter::blend(a, b, t);
-    // Broad drifts of tone, so the scans' repeats do not read as a pattern.
-    let drift = forest.sample_lod(custom::repeat, uv / 13.7, 3.0).w;
-    m.color *= 0.75 + 0.5 * drift;
+    let turned = vec2<f32>(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8);
     let y = v.world_pos.y + scene::camera.eye_world.y;
+
+    var gravel = lay(uv / params.sizes.x, GRAVEL);
+    gravel.color *= vec3<f32>(0.72, 0.66, 0.58);
+    gravel.roughness = 0.5 + 0.5 * gravel.roughness;
+    var litter = lay(uv / params.sizes.y, LITTER);
+    litter.color = mix(vec3<f32>(dot(litter.color, vec3<f32>(0.3, 0.6, 0.1))), litter.color, 0.55) * vec3<f32>(0.72, 0.68, 0.62);
+    var earth = lay(turned / params.sizes.z, EARTH);
+    earth.color *= vec3<f32>(0.42, 0.34, 0.27);
+    var turf = lay(turned / params.sizes.w, TURF);
+    turf.roughness = 0.9;
+    let broad = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 31.0, uv.y / 31.0, LITTER), 3.0).w;
+    let wide = scans.sample_lod(custom::repeat, vec3<f32>(turned.x / 143.0, turned.y / 143.0, EARTH), 2.0).w;
+
+    // Turf, as the blades over it are coloured (grass.bk): straw on the dry
+    // rises, green where it is wet.
+    let dry = clamp(0.5 + 1.8 * (broad - 0.5) + 1.2 * (wide - 0.5), 0.0, 1.0);
+    turf.color = mix(vec3<f32>(0.05, 0.062, 0.022), vec3<f32>(0.15, 0.118, 0.058), dry);
+    // Out on the hillsides, heather and bracken in drifts through it, their
+    // edges ragged.
+    let drifts = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 67.0, uv.y / 67.0, LITTER), 1.0).w +
+                 0.5 * (scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 11.0, uv.y / 11.0, EARTH), 1.0).w - 0.5);
+    let out_there = smoothstep(2.0, 12.0, y);
+    turf.color = mix(turf.color, vec3<f32>(0.046, 0.034, 0.028), smoothstep(0.5, 0.62, drifts) * out_there * 0.85);
+    turf.color = mix(turf.color, vec3<f32>(0.135, 0.072, 0.032), smoothstep(0.42, 0.34, drifts) * out_there * 0.7);
+    turf.color *= 0.45 + 1.1 * turf.height;
+
+    var soil = matter::blend(earth, litter, over(earth, litter, smoothstep(0.3, 0.7, broad + 0.25 - 0.5 * v.color.z)));
+    soil = matter::blend(soil, turf, over(soil, turf, v.color.y));
+    var m = matter::blend(gravel, soil, over(gravel, soil, v.color.x));
+
+    // Crags: only out on the glen's sides.
+    let steep = smoothstep(0.36, 0.5, v.color.z + 0.22 * (broad - 0.5) + 0.2 * (wide - 0.5)) * smoothstep(8.0, 30.0, y);
+    if (steep > 0.001) {
+        let n = abs(s.normal);
+        let p = v.world_pos + scene::camera.eye_world.xyz;
+        let side = mix(p.xy, p.zy, smoothstep(0.35, 0.65, n.x / (n.x + n.z + 1e-4)));
+        let r = matter::blend(lay(side / (params.rock_size * 9.0), ROCK), lay(side / params.rock_size, ROCK), 0.35);
+        m = matter::blend(m, r, steep);
+    }
+    m.color *= 0.8 + 0.4 * broad;
     m = matter::wetted(m, matter::wetness(y, m.height));
-    let n = s.normal;
-    out.normal = normalize(n + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
+    out.normal = normalize(s.normal + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
     out.base_color = m.color;
     out.roughness = m.roughness;
     out.metallic = 0.0;
+    out.base_color *= matter::caustics(uv, y, scene::camera.wind_params.x);
     return out;
 }

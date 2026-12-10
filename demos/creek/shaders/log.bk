@@ -1,0 +1,40 @@
+// A fallen log: its bark's scan, the pale torn wood of its ends, moss along
+// its top, wet where it lies in the stream.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+
+struct Params { fine: f32 }
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var bark: texture2d<vec4<f32>>;
+@binding(4, 2) var bark_relief: texture2d<vec4<f32>>;
+@binding(4, 3) var moss: texture2d<vec4<f32>>;
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    var m = matter::read(bark.sample(custom::repeat, v.uv), bark_relief.sample(custom::repeat, v.uv));
+    m.color *= vec3<f32>(0.62, 0.52, 0.44) * (0.5 + 0.9 * m.height);
+    // color.x: bare wood, weathered grey-brown with its grain along it.
+    let grain = bark.sample(custom::repeat, vec2<f32>(v.uv.x * 5.0, v.uv.y * 0.35)).w;
+    let wood = vec3<f32>(0.115, 0.09, 0.068) * (0.45 + 0.9 * grain);
+    let bare = smoothstep(0.35, 0.65, v.color.x + 0.3 * (0.5 - m.height));
+    m.color = mix(m.color, wood, bare);
+    let p = v.world_pos + scene::camera.eye_world.xyz;
+    let g = moss.sample(custom::repeat, p.xz / 0.4);
+    let broad = moss.sample_lod(custom::repeat, p.xz / 1.9, 4.0).w;
+    let hold = s.normal.y * 0.8 + 1.5 * (broad - 0.5) + 0.35 * (g.w - 0.5);
+    let lift = smoothstep(0.45, 0.75, hold) * smoothstep(0.1, 0.25, p.y) * (1.0 - bare);
+    m.color = mix(m.color, matter::linear_of(g.xyz) * vec3<f32>(0.95, 0.62, 0.8) * (0.45 + 0.9 * g.w), lift);
+    m.roughness = mix(m.roughness, 0.95, lift);
+    m = matter::wetted(m, matter::wetness(p.y, m.height));
+    let along = normalize(cross(s.normal, vec3<f32>(0.1, 0.99, 0.0)));
+    let around = cross(along, s.normal);
+    out.normal = normalize(s.normal + (around * m.tilt.x + along * m.tilt.y) * params.fine * (1.0 - lift));
+    out.base_color = m.color;
+    out.roughness = m.roughness;
+    out.metallic = 0.0;
+    return out;
+}

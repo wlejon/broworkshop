@@ -42,6 +42,29 @@ pub fn wetted(m: Matter, wet: f32) -> Matter {
     return out;
 }
 
+fn cells(p: vec2<f32>, t: f32) -> f32 {
+    // Three waves crossing, folded: bright where their crests focus.
+    var q = p;
+    var sum: f32 = 0.0;
+    var k: f32 = 1.0;
+    for (var i: i32 = 0; i < 3; i += 1) {
+        q += vec2<f32>(sin(q.y * 1.3 + t * 0.9 + k), cos(q.x * 1.1 - t * 0.7 + k * 2.0)) * 0.75;
+        sum += abs(sin(q.x) + cos(q.y)) * 0.5;
+        q = vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) * 1.35;
+        k += 1.7;
+    }
+    return sum / 3.0;
+}
+
+// The sun's light on the bed at p (x, z), `y` m over the water: gathered
+// into bright moving lines by the ripples, its mean kept, 1 out of the water.
+pub fn caustics(p: vec2<f32>, y: f32, t: f32) -> f32 {
+    let deep = smoothstep(0.0, 0.1, -y);
+    if (deep <= 0.0) { return 1.0; }
+    let c = 1.0 - cells(p * 13.0 + vec2<f32>(0.0, -t * 2.4), t * 2.0);
+    return mix(1.0, 0.6 + 2.6 * c * c * c, deep);
+}
+
 // How wet a point `y` m over the water is: under it and in the splash line
 // wholly, drying out over a hand's breadth, unevenly (`patchy`, 0..1).
 pub fn wetness(y: f32, patchy: f32) -> f32 {

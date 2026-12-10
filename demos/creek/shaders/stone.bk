@@ -1,6 +1,7 @@
 // A stone: a rock's scan laid on it from its three sides, in the stone's own
 // space and at life size whatever its scale, each stone's piece of the scan
-// and its tone its own (its instance's colour), wet by the water.
+// and its tone its own (its instance's colour), moss on its shoulders, wet
+// by the water.
 module hook;
 
 import mesh;
@@ -9,12 +10,14 @@ import custom;
 import matter;
 
 struct Params {
-    size: f32,
-    fine: f32,
+    size: f32,         // the scan's width on the stone, m
+    fine: f32,         // the share of its normals the geometry lacks
+    moss_share: f32,   // how much of what faces up is under moss
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var rock: texture2d<vec4<f32>>;
 @binding(4, 2) var rock_relief: texture2d<vec4<f32>>;
+@binding(4, 3) var moss: texture2d<vec4<f32>>;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
@@ -37,12 +40,26 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var m = matter::read(c, r);
     m.color *= v.instance_color.xyz;
     let y = v.world_pos.y + scene::camera.eye_world.y;
-    m = matter::wetted(m, matter::wetness(y, m.height));
+    let wet = matter::wetness(y, m.height);
+    var lift: f32 = 0.0;
+    if (params.moss_share > 0.0) {
+        let g = moss.sample(custom::repeat, p.xz * params.size / 0.5);
+        let broad = moss.sample_lod(custom::repeat, p.xz * params.size / 2.3, 4.0).w;
+        // It holds in the hollows of what faces up, above the splash.
+        let hold = s.normal.y * 0.9 + 1.4 * (broad - 0.5) + 0.5 * (0.5 - m.height) + params.moss_share - 1.0;
+        lift = smoothstep(0.3, 0.6, hold + 0.35 * (g.w - 0.5)) * smoothstep(0.1, 0.26, y);
+        let green = matter::linear_of(g.xyz) * vec3<f32>(0.95, 0.62, 0.8);
+        m.color = mix(m.color, green * (0.45 + 0.9 * g.w), lift);
+        m.roughness = mix(m.roughness, 0.95, lift);
+    }
+    m = matter::wetted(m, wet);
     let side = normalize(cross(s.normal, vec3<f32>(0.31, 0.2, 0.93)));
     let up = cross(side, s.normal);
     out.normal = normalize(s.normal + (side * m.tilt.x + up * m.tilt.y) * params.fine);
     out.base_color = m.color;
     out.roughness = m.roughness;
     out.metallic = 0.0;
+    let p0 = v.world_pos.xz + scene::camera.eye_world.xz;
+    out.base_color *= matter::caustics(p0, y, scene::camera.wind_params.x);
     return out;
 }

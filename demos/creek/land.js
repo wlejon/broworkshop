@@ -1,5 +1,5 @@
 // land.js — the creek's shape: the channel it has cut, the gravel bar on its
-// inner side, the bank on its outer, the valley it runs in. Metres, +Y up,
+// inner side, the bank on its outer, the glen it runs in. Metres, +Y up,
 // the water's surface at y = 0, flowing toward +Z.
 
 const hash = (x, y, z) => {
@@ -32,34 +32,56 @@ export function random(seed) {
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** The channel's middle at z, and its half width. */
-export const middle = (z) => 1.1 * Math.sin(z * 0.23) + 0.5 * Math.sin(z * 0.61 + 1) + 9 * Math.sin(z * 0.03) ;
+export const middle = (z) => 1.1 * Math.sin(z * 0.23) + 0.5 * Math.sin(z * 0.61 + 1) + 9 * noise(z * 0.021, 0.5, 3.3) + 45 * noise(z * 0.0045, 6.5, 1.3);
 export const halfWidth = (z) => 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3);
 
 /** Signed distance (m) past the water's edge, by x: negative in the channel. */
 export const pastEdge = (x, z) => Math.abs(x - middle(z)) - halfWidth(z);
 
-/** The land's height, without the scans' relief. */
-export function landAt(x, z) {
-    const side = x - middle(z), e = pastEdge(x, z);
-    let y;
-    if (e < 0) {
-        const t = 1 + e / halfWidth(z);
-        y = -0.26 * (1 - t * t) - 0.05 * (1 - t) * noise(x * 1.1, 2.2, z * 1.1);
-    } else {
-        // The outer (+x) bank is cut steep, the inner a bar of gravel.
-        const bank = 0.75 * smooth(0.1, 1.5, e) + 0.05 * e, bar = 0.07 * e + 0.25 * smooth(2.5, 5, e);
-        const k = smooth(-0.6, 0.6, side);
-        // The valley's sides: spurs and hollows, steepening and then easing off.
-        const far = Math.max(0, e - 5), spur = 1 + 0.55 * noise(x * 0.018, 4.4, z * 0.021) + 0.25 * noise(x * 0.06, 8.1, z * 0.06);
-        y = bar + (bank - bar) * k + 46 * spur * smooth(0, 150, far) * far / (far + 30);
+// The glen's sides, f metres out from the stream's flat: spurs and gullies
+// on a broad slope, crags past them.
+function hills(x, z, f) {
+    const rise = smooth(0, 420, f) * 210 + smooth(0, 70, f) * 5;
+    let gully = 0, amp = 1, k = 1 / 190;
+    for (let o = 0; o < 6; o++) {
+        const n = noise(x * k + 11.3 * o, 4.4 + o, z * k - 7.1 * o);
+        gully += amp * (1 - 2 * Math.abs(n));   // ridges: creased, not rolling
+        amp *= 0.46;
+        k *= 2.13;
     }
-    const rough = smooth(-0.2, 2, e);
-    return y + rough * (0.09 * noise(x * 0.6, 3.1, z * 0.6) + 0.035 * noise(x * 1.9, 9.2, z * 1.9)) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
+    return rise * (0.85 + 0.2 * gully) + smooth(2, 90, f) * 7 * gully;
 }
 
-/** How much of the ground is forest floor (1) rather than gravel (0). */
+/** The land's height, without the scans' relief. */
+export function landAt(x, z) {
+    const side = x - middle(z), w = halfWidth(z), e = Math.abs(side) - w;
+    if (e < 0) {
+        const t = 1 + e / w;
+        return -0.26 * (1 - t * t) - 0.05 * (1 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
+    }
+    // The outer (+x) bank is cut steep, the inner a bar of gravel.
+    const bank = 0.62 * smooth(0.05, 1.1 + 0.4 * noise(z * 0.7, 3, 9), e) + 0.05 * e, bar = 0.07 * e + 0.25 * smooth(2.5, 5, e);
+    const k = smooth(-0.6, 0.6, side);
+    let y = bar + (bank - bar) * k;
+    if (e > 5) y += hills(x, z, e - 5);
+    const rough = smooth(-0.2, 2, e);
+    return y + rough * (0.11 * noise(x * 0.6, 3.1, z * 0.6) + 0.045 * noise(x * 1.9, 9.2, z * 1.9)) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
+}
+
+/** How much of the ground is soil (1) rather than gravel (0). */
 export function soilAt(x, z) {
     const e = pastEdge(x, z), side = x - middle(z);
-    const from = 0.35 + (side > 0 ? 0 : 2.6);
-    return smooth(from, from + 1.3, e + 0.7 * noise(x * 0.9, 1.4, z * 0.9));
+    const from = side > 0 ? 0.12 : 2.7;
+    return smooth(from, from + (side > 0 ? 0.5 : 1.3), e + 0.7 * noise(x * 0.9, 1.4, z * 0.9) * (side > 0 ? 0.25 : 1));
+}
+
+/** The land's slope: its rise over its run. */
+export function slopeAt(x, z, d = 0.12) {
+    return Math.hypot(landAt(x + d, z) - landAt(x - d, z), landAt(x, z + d) - landAt(x, z - d)) / (2 * d);
+}
+
+/** How thick the grass stands, 0..1: on soil, thin where it is steep or worn. */
+export function grassAt(x, z, soil = soilAt(x, z), slope = slopeAt(x, z)) {
+    const patch = 0.62 + 0.75 * noise(x * 0.45, 2.7, z * 0.45) + 0.3 * noise(x * 1.7, 6.1, z * 1.7);
+    return smooth(0.55, 0.95, soil) * (1 - smooth(0.55, 0.85, slope)) * Math.min(1, Math.max(0, patch));
 }

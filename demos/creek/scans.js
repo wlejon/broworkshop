@@ -3,14 +3,17 @@
 // on the CPU, for displacing geometry.
 
 const MATS = '/../../../bro-data/materials';
-const BARK = '/../../assets/plants/bark';
+const PLANTS = '/../../assets/plants';
 
 /** The scans the creek is made of: where each is, and how wide it is (m). */
 export const SCANS = {
     gravel: { dir: MATS, id: 'Gravel022', size: 1.0 },
-    forest: { dir: MATS, id: 'Ground037', size: 1.8 },
+    litter: { dir: MATS, id: 'Ground068', size: 1.6 },
+    earth: { dir: MATS, id: 'Ground054', size: 1.5 },
+    grass: { dir: `${PLANTS}/grass`, id: 'Grass004', size: 1.3 },
     rock: { dir: MATS, id: 'Rock030', size: 1.0 },
-    bark: { dir: BARK, id: 'Bark006', size: 1.07 },
+    moss: { dir: MATS, id: 'Moss002', size: 0.6 },
+    bark: { dir: `${PLANTS}/bark`, id: 'Bark006', size: 1.07 },
 };
 
 function decode(sc, map) {
@@ -19,6 +22,8 @@ function decode(sc, map) {
     if (!img) throw new Error(`creek: cannot read ${path}`);
     return img;
 }
+
+const TEXTURE = { channels: 4, mipmap: true, repeat: true, format: 'unorm8' };
 
 export function loadScan(name) {
     const sc = SCANS[name];
@@ -41,8 +46,8 @@ export function loadScan(name) {
     const wrap = (k) => ((k % n) + n) % n;
     return {
         size: sc.size,
-        matter: { width: n, height: n, channels: 4, data: matter, mipmap: true, repeat: true },
-        relief: { width: n, height: n, channels: 4, data: relief, mipmap: true, repeat: true },
+        matter: { ...TEXTURE, width: n, height: n, data: matter },
+        relief: { ...TEXTURE, width: n, height: n, data: relief },
         /** The scan's height, -0.5..0.5, at (u, v) in widths of it. */
         at(u, v) {
             const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
@@ -50,4 +55,15 @@ export function loadScan(name) {
             return (h[j0 + i0] * (1 - fx) + h[j0 + i1] * fx) * (1 - fy) + (h[j1 + i0] * (1 - fx) + h[j1 + i1] * fx) * fy;
         },
     };
+}
+
+/** Several scans as one layered texture a map: { matter, relief }. */
+export function layered(scans) {
+    const pack = (map) => {
+        const { width, height } = scans[0][map], part = width * height * 4;
+        const data = new Uint8Array(part * scans.length);
+        scans.forEach((s, i) => data.set(s[map].data, i * part));
+        return { ...TEXTURE, width, height, layers: scans.length, data };
+    };
+    return { matter: pack('matter'), relief: pack('relief') };
 }

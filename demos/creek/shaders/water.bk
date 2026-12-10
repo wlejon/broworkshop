@@ -1,50 +1,160 @@
-// The creek's surface: ripples carried down the stream, and the water's own
-// colour over the bed as deep as it is. The mesh's uv is (across, along) the
-// stream in metres, its colour's x the depth (m) and y the flow's share.
+// The creek's surface. Ripples are carried by the current, which the mesh
+// holds at each vertex (its colour: x the depth in m, y how broken the water
+// is, zw its velocity over x and z in m/s); the bed is seen through them
+// bent as water bends it and tinted by how far the light came, and the
+// banks, stones and trees are found again in the frame where a reflected
+// ray meets them, the sky where none does.
 module hook;
 
 import mesh;
 import scene;
+import lighting;
 
-fn hash(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(0.1031, 0.1130));
-    let d = dot(q, q.yx + vec2<f32>(33.33));
-    return fract((q.x + d) * (q.y + d + 0.371) * 13.7);
+const PERIOD: f32 = 1.6;     // s a ripple is carried before it is dealt again
+const STEPS: i32 = 26;
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
 }
 
-// Noise and its slope.
+fn hash(p: vec2<i32>) -> f32 {
+    return ((pcg(((p.x + 9000) as u32) * 73856093u ^ ((p.y + 9000) as u32) * 19349663u) >> 8u) as f32) * (1.0 / 16777216.0);
+}
+
+// The slope of value noise.
 fn wave(p: vec2<f32>) -> vec2<f32> {
     let i = floor(p);
     let f = p - i;
-    let u = f * f * (3.0 - 2.0 * f);
-    let du = 6.0 * f * (1.0 - f);
-    let a = hash(i);
-    let b = hash(i + vec2<f32>(1.0, 0.0));
-    let c = hash(i + vec2<f32>(0.0, 1.0));
-    let d = hash(i + vec2<f32>(1.0, 1.0));
-    return vec2<f32>(du.x * mix(b - a, d - c, u.y), du.y * mix(c - a, d - b, u.x));
+    let c = vec2<i32>(i.x as i32, i.y as i32);
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    let a = hash(c);
+    let b = hash(c + vec2<i32>(1, 0));
+    let d = hash(c + vec2<i32>(0, 1));
+    let e = hash(c + vec2<i32>(1, 1));
+    return vec2<f32>(du.x * mix(b - a, e - d, u.y), du.y * mix(d - a, e - b, u.x));
+}
+
+struct Ripple { slope: vec2<f32>, lost: f32 }
+
+// Four octaves of ripples at p, those finer than `foot` (m, a pixel's width on
+// the water) left out of the slope and counted in `lost`.
+fn ripples(p: vec2<f32>, foot: f32, broken: f32) -> Ripple {
+    var out = Ripple { slope: vec2<f32>(0.0), lost: 0.0 };
+    var k: f32 = 2.6;
+    var amp: f32 = mix(0.028, 0.07, broken);
+    var q = p;
+    for (var i: i32 = 0; i < 4; i += 1) {
+        let seen = 1.0 - smoothstep(0.25, 0.8, foot * k);
+        out.slope += wave(q * k) * amp * seen;
+        out.lost += amp * amp * (1.0 - seen);
+        q = vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) + vec2<f32>(3.7, 9.1);
+        k *= 2.3;
+        amp *= 0.82;
+    }
+    return out;
+}
+
+// What stands where a ray from p along r meets the frame: its light, and 1,
+// or 0 where it meets nothing.
+fn reflected(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
+    var t: f32 = 0.03 + 0.01 * near;
+    var before: f32 = 0.0;
+    for (var i: i32 = 0; i < STEPS; i += 1) {
+        let at = p + r * t;
+        let c = scene::clip(at);
+        if (c.w <= 0.0) { break; }
+        let uv = c.xy / c.w * 0.5 + vec2<f32>(0.5);
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { break; }
+        let past = -scene::view_pos(at).z - scene::linear_depth(scene::sample_scene_depth(uv));
+        if (past > 0.0 && past < 0.4 + 0.9 * (t - before)) {
+            var lo: f32 = before;
+            var hi: f32 = t;
+            var hit = uv;
+            for (var j: i32 = 0; j < 5; j += 1) {
+                let mid = 0.5 * (lo + hi);
+                let m = p + r * mid;
+                let cm = scene::clip(m);
+                let um = cm.xy / cm.w * 0.5 + vec2<f32>(0.5);
+                if (-scene::view_pos(m).z > scene::linear_depth(scene::sample_scene_depth(um))) {
+                    hi = mid;
+                    hit = um;
+                } else {
+                    lo = mid;
+                }
+            }
+            let b = min(hit, vec2<f32>(1.0) - hit);
+            return vec4<f32>(scene::sample_scene_color(hit), smoothstep(0.0, 0.05, min(b.x, b.y)));
+        }
+        before = t;
+        t = t * 1.36 + 0.02;
+    }
+    return vec4<f32>(0.0);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
-    let t = scene::camera.wind_params.x;
-    let depth = v.color.x;
-    let speed = 0.25 + 0.55 * v.color.y;
-    let p = vec2<f32>(v.uv.x, v.uv.y - t * speed);
-    var slope: vec2<f32> = wave(p * vec2<f32>(2.1, 1.2)) * 0.05;
-    slope += wave(vec2<f32>(v.uv.x + 3.1, v.uv.y - t * speed * 0.8) * vec2<f32>(6.3, 4.1)) * 0.045;
-    slope += wave(vec2<f32>(v.uv.x - 1.7, v.uv.y - t * speed * 1.25) * vec2<f32>(17.0, 12.0)) * 0.03;
-    slope *= mix(0.35, 1.0, smoothstep(0.02, 0.16, depth));
-    // What a pixel cannot resolve lies flat, and no ripple tips past where
-    // the eye's ray would be mirrored down into the land.
-    let view = v.world_pos * (-1.0 / max(length(v.world_pos), 1e-4));
-    slope *= 1.0 / (1.0 + 0.02 * v.cam_dist * v.cam_dist);
-    let steep = length(slope);
-    slope *= min(1.0, 0.42 * max(view.y, 0.0) / max(steep, 1e-5));
-    out.normal = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
-    out.base_color = vec3<f32>(0.035, 0.045, 0.03);
-    out.roughness = 0.04;
+    let time = scene::camera.wind_params.x;
+    let dist = max(length(v.world_pos), 1e-3);
+    let view = v.world_pos * (-1.0 / dist);
+    let eye = scene::camera.eye_world.xyz;
+    let at = v.world_pos.xz + eye.xz;
+    let depth = max(v.color.x, 0.0);
+    let flow = v.color.zw;
+
+    // Two deals of ripples, each carried down the current and faded out
+    // before it has been drawn thin.
+    let foot = dist * 0.0011 / max(view.y, 0.08);
+    let ph = time / PERIOD;
+    let a = fract(ph);
+    let b = fract(ph + 0.5);
+    let ra = ripples(at - flow * (a - 0.5) * PERIOD + vec2<f32>(1.7, 5.3) * floor(ph), foot, v.color.y);
+    let rb = ripples(at - flow * (b - 0.5) * PERIOD + vec2<f32>(6.1, 2.9) * floor(ph + 0.5), foot, v.color.y);
+    let wa = 1.0 - abs(2.0 * a - 1.0);
+    let wb = 1.0 - wa;
+    // Two unlike fields mixed are flatter than either: made good.
+    let full = 1.0 / sqrt(wa * wa + wb * wb);
+    let calm = mix(0.45, 1.0, smoothstep(0.0, 0.1, depth));
+    let slope = (ra.slope * wa + rb.slope * wb) * full * calm;
+    let lost = (ra.lost * wa + rb.lost * wb) * calm * calm;
+    let n = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
+
+    // The bed, where the bent ray meets it.
+    let uv = scene::screen_uv(v.pixel);
+    let surface = -scene::view_pos(v.world_pos).z;
+    let eta = 0.752;
+    let c1 = clamp(dot(view, n), 0.02, 1.0);
+    let bent = -view * eta + n * (eta * c1 - sqrt(1.0 - eta * eta * (1.0 - c1 * c1)));
+    let through = (scene::linear_depth(scene::sample_scene_depth(uv)) - surface) / max(surface, 1e-3) * dist;
+    let deep = min(through * view.y, depth + 0.05);
+    let cb = scene::clip(v.world_pos + bent * (max(deep, 0.0) / max(-bent.y, 0.2)));
+    // The frame holds nothing past its edge: the bend is eased to what room
+    // is left before it.
+    let bend = cb.xy / cb.w * 0.5 + vec2<f32>(0.5) - uv;
+    let room = select(bend > vec2<f32>(0.0), vec2<f32>(1.0) - uv, uv);
+    let size = abs(bend) + vec2<f32>(1e-5);
+    var bed = uv + bend * (room / (room + size));
+    if (scene::linear_depth(scene::sample_scene_depth(bed)) < surface) { bed = uv; }
+    let path = max(deep, 0.0) / max(-bent.y, 0.2) + max(deep, 0.0);
+    let clear = exp(-path * vec3<f32>(0.85, 0.75, 1.5));
+
+    let f = 0.02 + 0.98 * pow(1.0 - c1, 5.0);
+    var r = reflect(-view, n);
+    // A ripple never mirrors what is under the water.
+    r = normalize(vec3<f32>(r.x, max(r.y, 0.012 + 0.2 * max(-r.y, 0.0)), r.z));
+    let sky = lighting::sky_along(r);
+    let seen = reflected(v.world_pos, r, dist);
+    let mirror = mix(sky, seen.xyz, seen.w);
+
+    out.normal = n;
+    out.base_color = vec3<f32>(0.0);
+    // Its reflection is worked out here: the sky's own is put out.
+    out.sky_visibility = 0.0;
+    out.emissive = scene::sample_scene_color(bed) * clear * (1.0 - f) + mirror * f;
+    out.roughness = clamp(sqrt(0.045 * 0.045 + sqrt(lost) * 0.9), 0.045, 0.5);
     out.metallic = 0.0;
-    out.alpha = clamp(1.0 - exp(-4.5 * max(depth, 0.0)), 0.0, 0.92);
+    out.alpha = smoothstep(0.0, 0.006, max(deep, 0.0));
     return out;
 }

@@ -1,0 +1,39 @@
+// A conifer: wood and needled twigs, swaying from its root.
+module hook;
+
+import mesh;
+import scene;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // color: x 0 wood, 1 needles; y how deep in the crown (0) or out at its
+    // tips (1); z the height up the tree (0..1); w a twig's own number.
+    // instance_color: the tree's x and z (m), its tone, its age.
+    let at = v_in.instance_color.xy;
+    let t = scene::camera.wind_params.x;
+    let h = v_in.color.z;
+    let gust = scene::wind_gust_at(at);
+    let sway = (0.15 + 0.5 * gust + 0.2 * sin(t * 1.6 + at.x * 0.7 + at.y)) * h * h * 0.012;
+    let own = v_in.color.w;
+    let nod = sin(t * (2.2 + 1.5 * own) + own * 30.0 + at.x) * (0.2 + gust) * v_in.color.y * v_in.color.x * 0.0022;
+    let dir = scene::camera.wind_field.xy;
+    v.pos = v_in.pos + vec3<f32>(dir.x * sway, nod, dir.y * sway);
+    v.v0 = v_in.color;
+    v.v1 = v_in.instance_color;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let needles = step(0.5, v.v0.x);
+    let tip = v.v0.y;
+    let green = mix(vec3<f32>(0.011, 0.017, 0.009), vec3<f32>(0.028, 0.038, 0.017), tip * tip) * (0.75 + 0.5 * v.v0.w);
+    let wood = vec3<f32>(0.085, 0.062, 0.048);
+    out.base_color = mix(wood, green * mix(vec3<f32>(0.85, 1.0, 1.1), vec3<f32>(1.25, 1.1, 0.75), v.v1.z), needles);
+    out.sky_visibility = mix(0.25, 1.0, tip);
+    out.roughness = 0.75;
+    out.metallic = 0.0;
+    out.leaf = needles;
+    out.subsurface = 0.12 * needles;
+    return out;
+}
