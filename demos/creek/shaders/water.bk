@@ -66,8 +66,10 @@ fn reflected(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
         let at = p + r * t;
         let c = scene::clip(at);
         if (c.w <= 0.0) { break; }
-        let uv = c.xy / c.w * 0.5 + vec2<f32>(0.5);
-        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { break; }
+        var uv = c.xy / c.w * 0.5 + vec2<f32>(0.5);
+        if (uv.y < 0.0 || uv.y > 1.0) { break; }
+        // Past the frame's side the bank goes on as it was at the edge.
+        uv.x = clamp(uv.x, 0.002, 0.998);
         let past = -scene::view_pos(at).z - scene::linear_depth(scene::sample_scene_depth(uv));
         if (past > 0.0 && past < 0.4 + 0.9 * (t - before)) {
             var lo: f32 = before;
@@ -77,7 +79,8 @@ fn reflected(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
                 let mid = 0.5 * (lo + hi);
                 let m = p + r * mid;
                 let cm = scene::clip(m);
-                let um = cm.xy / cm.w * 0.5 + vec2<f32>(0.5);
+                var um = cm.xy / cm.w * 0.5 + vec2<f32>(0.5);
+                um.x = clamp(um.x, 0.002, 0.998);
                 if (-scene::view_pos(m).z > scene::linear_depth(scene::sample_scene_depth(um))) {
                     hi = mid;
                     hit = um;
@@ -85,8 +88,7 @@ fn reflected(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
                     lo = mid;
                 }
             }
-            let b = min(hit, vec2<f32>(1.0) - hit);
-            return vec4<f32>(scene::sample_scene_color(hit), smoothstep(0.0, 0.05, min(b.x, b.y)));
+            return vec4<f32>(scene::sample_scene_color(hit), smoothstep(0.0, 0.05, min(hit.y, 1.0 - hit.y)));
         }
         before = t;
         t = t * 1.36 + 0.02;

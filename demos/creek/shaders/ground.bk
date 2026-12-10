@@ -87,7 +87,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     m = matter::wetted(m, matter::wetness(y, m.height));
     out.normal = normalize(s.normal + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
     out.base_color = m.color;
-    out.roughness = m.roughness;
+    out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));
     out.metallic = 0.0;
     out.base_color *= matter::caustics(uv, y, scene::camera.wind_params.x);
     return out;

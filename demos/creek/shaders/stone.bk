@@ -57,7 +57,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let up = cross(side, s.normal);
     out.normal = normalize(s.normal + (side * m.tilt.x + up * m.tilt.y) * params.fine);
     out.base_color = m.color;
-    out.roughness = m.roughness;
+    // Under water a stone hardly shines: the two bend light nearly alike.
+    out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));
     out.metallic = 0.0;
     let p0 = v.world_pos.xz + scene::camera.eye_world.xz;
     out.base_color *= matter::caustics(p0, y, scene::camera.wind_params.x);
