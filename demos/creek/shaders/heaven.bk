@@ -39,25 +39,34 @@ pub fn thick(field: texture3d<vec4<f32>>, s: sampler, p: vec3<f32>, cover: f32, 
     let shape = smoothstep(0.0, 0.12, low) * sqrt(sat(1.0 - up * up));
     let full = smoothstep(0.25, 0.6, g) * shape;
     let heap = sat((field.sample_lod(s, p / vec3<f32>(2300.0, 2000.0, 2300.0), 0.0).z - 0.35) * 1.8);
-    var d: f32 = 0.95 * heap + full - 0.98;
+    // (What stands alone at the edge of a gathering is worn low.)
+    var d: f32 = 0.95 * heap + full - 0.98 - 0.45 * (1.0 - smoothstep(0.45, 0.95, g)) * smoothstep(0.1, 0.5, h);
     if (d <= 0.0) { return 0.0; }
     if (fine) {
         let w = field.sample_lod(s, p.zyx / 810.0 + vec3<f32>(0.3, 0.0, 0.7), 0.0).w;
         let e = field.sample_lod(s, p.xzy / 210.0, 0.0).w;
         d -= (1.0 - (0.7 * w + 0.3 * e)) * 0.62 * (1.0 - 0.6 * sat(d * 1.2));
     }
-    return sat(d * 6.0);
+    // (Crisp where much has gathered and it still builds; a small or an old
+    // one is fraying out, thin enough to see the sky through.)
+    return sat(d * mix(0.8, 6.0, smoothstep(0.4, 0.95, g)));
 }
 
-// The veil's depth where a ray meets it: long fibres combed along the high wind.
+// The veil's depth where a ray meets it: what the heaps' tops let go, spread
+// thin over where they gather and combed out along the high wind. Broken
+// into small flecks where it is thickest, as the heaps are into billows.
 pub fn veil(field: texture3d<vec4<f32>>, s: sampler, xz: vec2<f32>, amount: f32) -> f32 {
     let q = vec2<f32>(xz.x * 0.86 + xz.y * 0.5, xz.y * 0.86 - xz.x * 0.5);
-    let bend = field.sample_lod(s, vec3<f32>(q.x / 31000.0, 0.4, q.y / 31000.0), 0.0).x - 0.5;
-    let broad = field.sample_lod(s, vec3<f32>(q.x / 27000.0 + 0.3, 0.8, q.y / 15000.0), 0.0).x;
-    let c = vec2<f32>(q.x / 17000.0, (q.y + bend * 5200.0) / 2900.0);
-    let a = field.sample_lod(s, vec3<f32>(c.x, 0.1, c.y), 0.0).x;
-    let b = field.sample_lod(s, vec3<f32>(c.x * 2.3, 0.55, c.y * 3.1), 0.0).x;
-    return amount * smoothstep(0.42, 0.8, broad) * sat((0.6 * a + 0.45 * b - 0.36) * 2.2);
+    let bend = field.sample_lod(s, vec3<f32>(q.x / 47000.0, 0.4, q.y / 47000.0), 0.0).x - 0.5;
+    // (The heaps' own broad field, gather's, as wide again up there.)
+    let broad = field.sample_lod(s, vec3<f32>(xz.x / 20800.0, 0.21, xz.y / 20800.0), 0.0).x;
+    let y = q.y + bend * 3000.0;
+    let a = field.sample_lod(s, vec3<f32>(q.x / 23000.0, 0.1, y / 5200.0), 0.0).x;
+    let b = field.sample_lod(s, vec3<f32>(q.x / 8200.0, 0.55, y / 1500.0), 0.0).x;
+    let fleck = field.sample_lod(s, vec3<f32>(q.x / 2600.0, 0.3, y / 1900.0), 0.0).y;
+    let body = smoothstep(0.36, 0.8, 0.55 * broad + 0.5 * a);
+    let fibres = sat(0.25 + 1.5 * (b - 0.35));
+    return amount * body * mix(fibres, sat(1.8 * (fleck - 0.3)) * (0.4 + 0.6 * fibres), 0.6 * smoothstep(0.3, 0.9, body));
 }
 
 // The share of light a drop scatters through an angle (cosine c): forward
