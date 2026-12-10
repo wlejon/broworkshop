@@ -21,7 +21,7 @@ burns on the gravel bar by night.
 | `log.js`, `shaders/log.bk` | the spruce blown over across the cut bank: its trunk, the stubs of its boughs, its roots and the earth they tore up |
 | `moss.js`, `shaders/moss.bk` | cushions of moss, sprig by sprig, where the hooks of the log and the boulders colour them mossy |
 | `creek.js` | puts it together with the ground, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
-| `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift |
+| `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, and the map of the shade they lay on the land (`shaders/shade.bk`) |
 | `sprigs.js`, `shaders/sprig.bk` | the twigs the near spruces and willows are hung with, drawn as the creek loads: spruce needle by needle, willow from scanned leaves, each with the way its needles and leaves face |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
@@ -30,7 +30,7 @@ burns on the gravel bar by night.
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
 | `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, the fire's flutter and crackle, eight birds' songs and calls, crickets, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
-| `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march and for the water that mirrors them |
+| `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |
 | `shaders/matter.bk` | reading, blending and wetting a scan, and the sun's net of light on the bed |
 | `shaders/*.bk` | a hook for each kind of thing |
@@ -43,8 +43,11 @@ it passes through the fire on its way. The ripples ride a current worked out
 for the channel and its boulders.
 
 The clouds are a volume of two layers, heaps from 1150 to 2050 m and a veil of
-ice at 7600 m, which still has the sun after the glen has lost it. They cast
-no shadow on the ground.
+ice at 7600 m, which still has the sun after the glen has lost it. The heaps
+shade the land: a kernel marches toward the light from each cell of a map 8 km
+wide at their base, and the light's cover (`setLightCover`) has every surface
+and the mist look it up. The map lies in the air they drift with, so it moves
+with them and is made again only when the light turns or the eye goes far.
 
 No loop holds a swell of its own: the wind's loops are of an even strength,
 and the breeze, a random walk, sets how loud and how bright each stand of

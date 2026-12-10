@@ -126,8 +126,9 @@ fn around(p: vec3<f32>, r: vec3<f32>, dist: f32) -> vec3<f32> {
     let seen = reflected(p, r, dist);
     if (seen.w > 0.99) { return seen.xyz; }
     let at = scene::camera.eye_world.xz;
-    let cloud = heaven::glimpse(field, custom::repeat, at + params.drift.xy, at + params.drift.zw, r, params.cover, params.ice,
-                                dot(r, lighting::to_sun()), lighting::sun_light(p), lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)));
+    // (Lit by the sun over them, not what they let down to the water.)
+    let cloud = heaven::glimpse(field, at + params.drift.xy, at + params.drift.zw, r, params.cover, params.ice,
+                                dot(r, lighting::to_sun()), lighting::sun_light(p + vec3<f32>(0.0, heaven::TOP, 0.0)),lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)));
     return mix(lighting::sky_along(r) * cloud.w + cloud.xyz, seen.xyz, seen.w);
 }
 

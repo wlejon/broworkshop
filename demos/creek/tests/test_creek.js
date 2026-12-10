@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, ground, fire, birds, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, clouds, ground, fire, birds, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -81,7 +81,17 @@ test('the hours go round, and the sun hands over to the moon unseen', () => {
     check(!day.flies.visible, 'none by day');
 });
 
-test('the fire burns by night, flickering, and is out by day', () => {
+test('the clouds shade some of the land, and most of it has the sun', () => {
+    look('bank');
+    day.apply(HOURS.day);
+    frames(3);
+    const share = clouds.shade.read(), mean = share.reduce((a, b) => a + b, 0) / share.length;
+    check(share.every((v) => v > 0.1 && v <= 1), 'each a share of the sun');
+    check(mean > 0.6 && mean < 0.98 && share.some((v) => v < 0.35), `${mean.toFixed(2)} of the sun comes down`);
+    day.apply(HOURS.morning);
+});
+
+test('the fire burns by night,flickering, and is out by day', () => {
     day.apply(HOURS.night);
     const seen = new Set();
     for (let i = 0; i < 30; i++) {

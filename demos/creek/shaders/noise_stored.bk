@@ -1,0 +1,20 @@
+// clouds.js's tiling noise at p (in tiles), as a kernel has it: N cells a
+// side of a store, between the eight about p. noise.bk is the same for hooks.
+module noise;
+
+pub const N: i32 = 128;   // billow.bk's
+
+pub fn at(field: read_store<vec4<f32>, 1>, p: vec3<f32>) -> vec4<f32> {
+    let q = fract(p) * (N as f32) + ((N as f32) - 0.5);
+    let i = floor(q);
+    let f = q - i;
+    let x = (i.x as i32) % N;
+    let x1 = (x + 1) % N;
+    let y = (i.y as i32) % N * N;
+    let y1 = (y + N) % (N * N);
+    let z = (i.z as i32) % N * N * N;
+    let z1 = (z + N * N) % (N * N * N);
+    let a = mix(mix(field[z + y + x], field[z + y + x1], f.x), mix(field[z + y1 + x], field[z + y1 + x1], f.x), f.y);
+    let b = mix(mix(field[z1 + y + x], field[z1 + y + x1], f.x), mix(field[z1 + y1 + x], field[z1 + y1 + x1], f.x), f.y);
+    return mix(a, b, f.z);
+}

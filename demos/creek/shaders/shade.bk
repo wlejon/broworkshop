@@ -1,0 +1,32 @@
+// The shade the heaps lay on the land (clouds.js): the share of the light
+// that comes down through them at each cell of a level map at their base,
+// for the light's setLightCover.
+import heaven;
+
+pub const SIDE: i32 = 512;        // the map's cells a side
+pub const CELL: f32 = 16.0;       // metres a cell
+pub const BASE: f32 = heaven::BASE;   // the height it lies at
+const STEPS: i32 = 28;
+// Under the thickest of them what they scatter down is this share of it.
+const LEAST: f32 = 0.2;
+
+// `corner`: the map's least corner, in cells, in the air the heaps drift
+// with. `to`: toward the light. `shown`: how much of the shade is let be.
+@kernel @grid(2)
+fn k_shade(g: grid<2>, field: read_store<vec4<f32>, 1>, out: write_store<f32, 2>, corner: vec2<f32>, to: vec3<f32>, cover: f32, shown: f32) {
+    let at = (corner + vec2<f32>(g.x() as f32, g.y() as f32) + vec2<f32>(0.5)) * CELL;
+    let rise = (heaven::TOP - heaven::BASE) / (STEPS as f32);
+    var depth: f32 = 0.0;
+    for (var i: i32 = 0; i < STEPS; i += 1) {
+        let y = rise * ((i as f32) + 0.5);
+        let p = vec3<f32>(at.x, heaven::BASE, at.y) + to * (y / to.y);
+        depth += heaven::thick(field, p, cover, true);
+        if (depth > 60.0) { break; }
+    }
+    // (Forward mostly, what they scatter goes on with the rest: they shade by
+    // a third of what they put out.)
+    let pass = mix(LEAST, 1.0, exp(-0.34 * depth * heaven::THICK * rise / to.y));
+    // Past the map all of it comes through: eased to at its edge.
+    let edge = min(min(g.x(), g.y()), min(SIDE - 1 - g.x(), SIDE - 1 - g.y())) as f32;
+    out[g.x(), g.y()] = mix(1.0, pass, shown * smoothstep(0.0, 40.0, edge));
+}

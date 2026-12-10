@@ -1,0 +1,9 @@
+// clouds.js's tiling noise at p (in tiles), as a hook has it: a texture.
+// noise_stored.bk is the same for the kernels.
+module noise;
+
+import custom;
+
+pub fn at(field: texture3d<vec4<f32>>, p: vec3<f32>) -> vec4<f32> {
+    return field.sample_lod(custom::repeat, p, 0.0);
+}

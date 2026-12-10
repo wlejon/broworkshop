@@ -79,7 +79,7 @@ export async function createCreek(scene) {
     scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
     // Drawn in this order: the clouds, and the mist before them.
-    const clouds = await createClouds(scene, water), breeze = createBreeze(scene);
+    const clouds = await createClouds(scene, water, sun),breeze = createBreeze(scene);
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
     const fire = await createFire(scene, scans, clouds.field, water);
     const day = await createDay(scene, { sun, mist, clouds, fire });
@@ -89,7 +89,7 @@ export async function createCreek(scene) {
         day.update(dt);
         birds.update(dt, here, day);
         breeze.update(dt);
-        clouds.update(dt, breeze.way);
+        clouds.update(dt, breeze.way, here);
         fire.update(dt, breeze);
     };
 
