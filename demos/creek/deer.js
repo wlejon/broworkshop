@@ -280,14 +280,22 @@ const HERD = 6, SHY = 24, RUN = 5.2;
 /** The herd; `stands` are the trees it goes round (x, y, z, height). */
 export async function createDeer(scene, stands) {
     const rnd = random(1812), kinds = [body(true), body(false)], each = [];
-    const clear = (x, z, r) => stands.every((s) => Math.abs(s[0] - x) > r || Math.abs(s[2] - z) > r);
+    // (The trees by cells of 8 m, so a place is asked of only those by it.)
+    const CELL = 8, trees = new Map(), keyOf = (i, j) => i * 100003 + j;
+    for (const s of stands) { const k = keyOf(Math.floor(s[0] / CELL), Math.floor(s[2] / CELL)); if (trees.has(k)) trees.get(k).push(s); else trees.set(k, [s]); }
+    /** Whether no tree stands within r (8 at the most) m of it. */
+    const clear = (x, z, r) => {
+        for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++)
+            for (const s of trees.get(keyOf(i, j)) ?? []) if (Math.abs(s[0] - x) <= r && Math.abs(s[2] - z) <= r) return false;
+        return true;
+    };
     const fit = (x, z) => { const e = pastEdge(x, z); return e > 5 && e < 60 && landAt(x, z) < 26 && slopeAt(x, z, 0.8) < 0.42; };
     /** Good grazing from `least` to `most` m off the eye, on from where they are. */
     const pasture = (eye, least, most, from) => {
         let best = null, good = -1e9;
         for (let i = 0; i < 160; i++) {
             const a = rnd() * 6.283, r = mix(least, most, rnd()), x = eye[0] + r * Math.sin(a), z = eye[2] + r * Math.cos(a);
-            if (!fit(x, z) || !clear(x, z, 5)) continue;
+            if (!clear(x, z, 5) || !fit(x, z)) continue;
             const worth = 2 * grassAt(x, z) + noise(x / 20, 4, z / 20) - 0.12 * Math.abs(pastEdge(x, z) - 14) - (from ? 0.03 * Math.hypot(x - from[0], z - from[1]) : 0);
             if (worth > good) { good = worth; best = [x, z]; }
         }
