@@ -107,6 +107,13 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     turf.color *= 0.45 + 1.1 * turf.height;
 
     var soil = matter::blend(earth, litter, over(earth, litter, smoothstep(0.3, 0.7, broad + 0.25 - 0.5 * v.color.z)));
+    // (Humus, greyer and darker than the loam under it; from further off its
+    // crumbs are one tone, and the mats of dead grass on it are what shows.)
+    let mats = lay(turned / (params.sizes.y * 1.9) + 0.17, LITTER);
+    let earthy = mix(vec3<f32>(dot(soil.color, vec3<f32>(0.3, 0.6, 0.1))), soil.color, 0.45) * vec3<f32>(0.66, 0.63, 0.6) * (0.25 + 1.2 * mats.height);
+    let afar = smoothstep(5.0, 14.0, v.cam_dist);
+    soil.color = mix(soil.color, mix(earthy, vec3<f32>(0.083, 0.071, 0.047) * (0.3 + 1.2 * mats.height), smoothstep(0.42, 0.62, 0.6 * mats.height + 0.4 * broad)), afar);
+    soil.tilt = soil.tilt + mats.tilt * afar;
     // Away from the stream's wear the turf has no gaps: between its tufts is
     // thatch and moss, greener on the damp flat.
     let closed = smoothstep(0.1, 0.45, y + 0.5 * (broad - 0.5)) * smoothstep(0.6, 0.95, v.color.x);

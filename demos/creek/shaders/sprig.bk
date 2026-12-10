@@ -11,7 +11,7 @@ pub fn read(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, layer:
     // (And no wider where it changes from pixel to pixel: half clear all over,
     // a bough would show those behind it through itself.)
     let edge = clamp((c.w - 0.38) / clamp(fwidth(c.w), 0.02, 0.22) + 0.5, 0.0, 1.0);
-    let far = smoothstep(4.0, 25.0, away);
+    let far = smoothstep(9.0, 34.0, away);
     return vec4<f32>(matter::linear_of(c.xyz), mix(edge, smoothstep(0.08, 0.6, c.w), far));
 }
 

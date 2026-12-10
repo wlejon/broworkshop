@@ -30,6 +30,11 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.pos = vec3<f32>(p.x * c + p.z * s + dir.x * push, p.y - push * push * 3.0 + flutter, p.z * c - p.x * s + dir.y * push);
     v.normal = vec3<f32>(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
     v.v0 = vec4<f32>(up, own, v_in.instance_color.w, v_in.color.z);
+    // How far out in the crown it is, 0 at its heart to 1 on its outside, and
+    // which way out is.
+    let out_by = length(p.xz) / (0.14 + 0.5 * max(p.y, 0.0));
+    let outward = normalize(vec3<f32>(p.x * c + p.z * s, 0.25 + 0.7 * smoothstep(0.3, 1.1, p.y), p.z * c - p.x * s));
+    v.v1 = vec4<f32>(smoothstep(0.3, 1.15, max(out_by, 0.95 * p.y)), outward.x, outward.y, outward.z);
     return v;
 }
 
@@ -54,9 +59,13 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.alpha = c.w;
     }
     out.base_color = mix(leaf, vec3<f32>(0.075, 0.052, 0.036), v.v0.w) * mix(0.35, 1.0, smoothstep(0.0, 0.6, up));
+    // (Its heart is in the shade of the rest.)
+    let open = clamp(v.v1.x + 0.8 * (own - 0.55), 0.0, 1.0);
+    out.base_color *= mix(0.25, 1.05, open);
+    out.sun_visibility = s.sun_visibility * mix(0.15, 1.0, open);
     let near = 1.0 - smoothstep(4.0, 25.0, v.cam_dist);
-    out.normal = normalize(face * mix(0.6, 1.0, near) + vec3<f32>(0.0, 0.5, 0.0));
-    out.sky_visibility = mix(0.2, 1.0, smoothstep(0.0, 0.8, up));
+    out.normal = normalize(face * mix(0.6, 1.0, near) + v.v1.yzw * 0.7);
+    out.sky_visibility = mix(0.2, 1.0, smoothstep(0.0, 0.8, up)) * mix(0.35, 1.0, open);
     out.roughness = mix(0.55, 0.9, v.v0.w);
     out.metallic = 0.0;
     out.specular = mix(0.15, 0.6, near) * mix(1.0, 0.3, v.v0.w);
