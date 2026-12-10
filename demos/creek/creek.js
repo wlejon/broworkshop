@@ -5,6 +5,7 @@ import { createBirds } from "/app/birds.js";
 import { createDipper, topOf } from "/app/dipper.js";
 import { createDeer } from "/app/deer.js";
 import { createHeron } from "/app/heron.js";
+import { createGeese } from "/app/geese.js";
 import { createFinches } from "/app/finches.js";
 import { createLife } from "/app/life.js";
 import { createStirs } from "/app/stirs.js";
@@ -103,7 +104,7 @@ export async function createCreek(scene) {
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt });
     const weather = await createWeather(scene, { day, breeze, water, groundAt });
-    const stirs = createStirs(water, currentAt);
+    const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     const drips = await createDrips(scene, dripsOf());
     drips.onDrop = ([x, , z]) => stirs.at(x, z, 0.35);
@@ -125,6 +126,7 @@ export async function createCreek(scene) {
         deer.update(dt, here, day);
         heron.update(dt, here, day);
         finches.update(dt, here, day);
+        geese.update(dt, here, day);
         breeze.update(dt);
         life.update(dt, here, day);
         leaves.update(dt, here);
@@ -151,7 +153,7 @@ export async function createCreek(scene) {
         turn += EACH;
     };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, life, leaves, water, stirs, drips, log, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
+    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, leaves, water, stirs, drips, log, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

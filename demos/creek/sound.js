@@ -23,11 +23,13 @@ const SINGERS = {
     // (From wherever the flock is.)
     goldfinch: { when: (el) => 0.6 * smooth(2, 6, el), loud: 0.5, near: 5 },
     hind: { when: () => 0, loud: 0.7, near: 12 },
+    // (As they go over.)
+    goose: { when: () => 0, loud: 0.6, near: 30 },
     // (It is autumn: the stag roars, most as the light goes.)
     stag: { when: (el) => 0.12 + 0.75 * smooth(-12, -4, el) * smooth(12, 3, el), loud: 1, near: 16 },
 };
 
-export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, deer, stirs }) {
+export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, geese, deer, stirs }) {
     const goers = { dipper, heron, goldfinch: finches };
     const mouth = (d) => [d.x, d.high + 1.5, d.z];
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
@@ -145,7 +147,7 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
             const { loud, near = 10, flies } = SINGERS[kind], flock = flies && birds.flocks[kind].birds;
             if (kind === 'stag') { deer.call(deer.each[0], 4); by = mouth(deer.each[0]); }
             const at = by ?? (flies ? [...flock[Math.floor(rnd() * flock.length)].p] : goers[kind]?.at ?? perch(kind, eye)), id = songs[kind][Math.floor(rnd() * 4)];
-            place(ctx.playClip(id, loud * (0.75 + 0.25 * rnd()), false), at, near, ['owl', 'buzzard', 'stag'].includes(kind) ? 0.14 : 0.05);
+            place(ctx.playClip(id, loud * (0.75 + 0.25 * rnd()), false), at, near, ['owl', 'buzzard', 'stag', 'goose'].includes(kind) ? 0.14 : 0.05);
             sound.last = { kind, at };
         },
         update(dt, eye) {
@@ -179,7 +181,8 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
         },
     };
     for (const [kind, goer] of Object.entries(goers)) goer.onFlush = () => sound.sing(kind, goer.at);
-    deer.onFright = (d) => sound.sing('hind', null, mouth(d));
+    geese.onCall = (at) => sound.sing('goose', null, at);
+    deer.onFright =(d) => sound.sing('hind', null, mouth(d));
     sound.voices = { water, winds, grass, rains, embers, crickets, songs };
     return sound;
 }

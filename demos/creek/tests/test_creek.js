@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, trees, leaves, life, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, leaves, life, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -287,6 +287,22 @@ test('a trout that rises sends rings down the stream', () => {
     check(r.z > z + 0.1, `carried ${r.z - z} m`);
     for (let i = 0; i < 120; i++) stirs.update(1 / 30);
     check(stirs.rings.every((q) => q.age >= 5), 'and spent');
+});
+
+test('geese go over the glen in a skein, calling, and are gone', () => {
+    const eye = VIEWS.bank.eye, on = geese.onCall;
+    let least = 1e9, near = 1e9, calls = 0, s = 0;
+    geese.onCall = () => { calls++; };
+    geese.pass(eye);
+    for (; geese.aloft && s < 200; s += 1 / 15) {
+        geese.update(1 / 15, eye, { dark: 0, rain: 0, elevation: 30 });
+        if (!geese.aloft) break;
+        least = Math.min(least, geese.room);
+        near = Math.min(near, Math.hypot(...geese.each[0].p.map((v, i) => v - eye[i])));
+    }
+    geese.onCall = on;
+    check(least > 25 && near < 140 && calls > 30, `${least} m over the land, ${near} m off at the nearest, ${calls} calls`);
+    check(s > 40 && s < 120 && !geese.node.visible, `gone after ${s} s`);
 });
 
 test('the log drips in the stream while it is wet', () => {

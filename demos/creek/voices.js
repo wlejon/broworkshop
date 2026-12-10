@@ -402,6 +402,17 @@ const CRIES = {
         for (let i = Math.floor(3.5 * rnd()); i > 0; i--) { const d = 0.35 + 0.25 * rnd(); notes.push(roar(t, d, 0.55 + 0.2 * rnd())); t += d + 0.25 + 0.2 * rnd(); }
         return notes;
     },
+    // A greylag on the wing: "aahng-ung-ung", the first note broken upward.
+    goose(rnd) {
+        const k = 0.88 + 0.26 * rnd(), count = 1 + Math.floor(rnd() * 3), notes = [];
+        let t = 0;
+        for (let i = 0; i < count; i++) {
+            const d = (i ? 0.13 : 0.22) + 0.06 * rnd(), f = k * (i ? 0.92 : 1);
+            notes.push({ t, d, f: i ? [470 * f, 520 * f, 430 * f] : [390 * f, 620 * f, 600 * f, 500 * f], mouth: [[1050 * k, 1250 * k, 130], [1900 * k, 2050 * k, 190], [3000 * k, 2900 * k, 300]], rough: 0.13, breath: 0.12, a: i ? 0.75 : 1, rise: 0.1 });
+            t += d + 0.04 + 0.05 * rnd();
+        }
+        return notes;
+    },
     // A hind that has seen something: a short gruff bark.
     hind(rnd) {
         const k = 0.94 + 0.12 * rnd();

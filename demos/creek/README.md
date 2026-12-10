@@ -33,6 +33,7 @@ on the gravel bar from dusk.
 | `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, and trot off when one comes near; the stag lifts his head to roar, most at dusk; their legs walk by planted hooves, bent to reach them |
 | `finches.js` | a charm of goldfinches: they hop and peck by the water, go up all together, sit in a spruce, and come down again |
 | `heron.js`, `shaders/heron.bk` | a grey heron in the shallows: it watches, stalks on a step at a time, strikes and swallows, and rows off along the stream when one comes near |
+| `geese.js` | a skein of greylags, now and then, over the glen in two arms, calling as they go |
 | `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current and rising to a fly, most at morning and evening |
 | `stirs.js` | the rings sent over the water by a trout that rises, the heron's bill and its feet, and drips from the log, carried down by the current |
@@ -40,7 +41,7 @@ on the gravel bar from dusk.
 | `leaves.js`, `shaders/leaf.bk` | the willows' leaves: lying on the shingle, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
 | `weather.js`, `shaders/rain.bk`, `splash.bk` | a shower: the sky closes, rain falls, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst on the stones |
-| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, rain, the fire's flutter and crackle, ten birds' songs and calls, the stag's roar and a hind's bark, crickets, something small breaking the water, the glen's echo |
+| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, rain, the fire's flutter and crackle, ten birds' songs and calls, geese, the stag's roar and a hind's bark, crickets, something small breaking the water, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |
