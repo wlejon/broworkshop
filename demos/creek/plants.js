@@ -44,6 +44,54 @@ function tuftMesh(seed, blades, segs, reach, wide, tall) {
     return out.mesh();
 }
 
+/**
+ * A bush of unit height: stems splaying from one root, each forked, with
+ * narrow leaves along the forks. `leaves` of them, `wide` times life size.
+ */
+function bushMesh(seed, leaves, wide, sides) {
+    const rnd = random(seed * 91 + 3), out = new Soup(), twigs = [];
+    const limb = (p, d, len, r, bend, steps) => {
+        const line = [p];
+        let last = -1, q = p, dir = d;
+        for (let k = 0; k <= steps; k++) {
+            const t = k / steps, rr = r * (1 - 0.75 * t), e1 = unit([dir[1], -dir[0], 0.01]), e2 = [dir[1] * e1[2] - dir[2] * e1[1], dir[2] * e1[0] - dir[0] * e1[2], dir[0] * e1[1] - dir[1] * e1[0]];
+            let first = -1;
+            for (let a = 0; a < sides; a++) {
+                const c = Math.cos(a / sides * 6.283), s = Math.sin(a / sides * 6.283), n = [e1[0] * c + e2[0] * s, e1[1] * c + e2[1] * s, e1[2] * c + e2[2] * s];
+                const v = out.vertex([q[0] + n[0] * rr, q[1] + n[1] * rr, q[2] + n[2] * rr], n, [Math.max(0, q[1]), 0.5, 1, 1]);
+                if (first < 0) first = v;
+            }
+            if (last >= 0) for (let a = 0; a < sides; a++) { const b = (a + 1) % sides; out.i.push(last + a, first + a, last + b, last + b, first + a, first + b); }
+            last = first;
+            if (k === steps) break;
+            q = [q[0] + dir[0] * len / steps, q[1] + dir[1] * len / steps, q[2] + dir[2] * len / steps];
+            dir = unit([dir[0] + bend[0] / steps, dir[1] + bend[1] / steps, dir[2] + bend[2] / steps]);
+            line.push(q);
+        }
+        return line;
+    };
+    for (let i = 0; i < 9; i++) {
+        const a = i / 9 * 6.283 + rnd(), out1 = 0.25 + 0.75 * rnd(), d = unit([Math.cos(a) * out1, 1, Math.sin(a) * out1]);
+        const stem = limb([Math.cos(a) * 0.03, -0.03, Math.sin(a) * 0.03], d, 0.6 + 0.38 * rnd(), 0.011, [0, 0.4, 0], 4);
+        twigs.push(stem);
+        for (let b = 0; b < 5; b++) {
+            const at = stem[1 + b % 4], turn = rnd() * 6.283;
+            twigs.push(limb(at, unit([d[0] + Math.cos(turn) * 0.8, 0.75, d[2] + Math.sin(turn) * 0.8]), 0.2 + 0.2 * rnd(), 0.005, [0, 0.5, 0], 3));
+        }
+    }
+    for (let i = 0; i < leaves; i++) {
+        const line = twigs[Math.floor(rnd() * twigs.length)], s = (0.25 + 0.75 * rnd()) * (line.length - 1), k = Math.min(line.length - 2, Math.floor(s)), f = s - k;
+        const p = line[k].map((x, j) => x + (line[k + 1][j] - x) * f), a = rnd() * 6.283, rise = rnd() * 1.3 - 0.45, own = rnd();
+        const d = unit([Math.cos(a), rise, Math.sin(a)]), side = unit([-d[2], (rnd() - 0.5) * 0.9, d[0]]), len = 0.038 * wide * (0.6 + 0.7 * rnd()), w = len * 0.2;
+        const n = unit([side[1] * d[2] - side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1] - side[1] * d[0]]), c = [Math.max(0, p[1]), own, 0, 1];
+        if (n[1] < 0) { n[0] *= -1; n[1] *= -1; n[2] *= -1; }
+        const mid = p.map((x, j) => x + d[j] * len * 0.45);
+        const i0 = out.vertex(p, n, c), i1 = out.vertex(mid.map((x, j) => x + side[j] * w), n, c), i2 = out.vertex(mid.map((x, j) => x - side[j] * w), n, c), i3 = out.vertex(p.map((x, j) => x + d[j] * len), n, c);
+        out.i.push(i0, i1, i2, i2, i1, i3);
+    }
+    return out.mesh();
+}
+
 /** Roots hanging out of the cut bank from under its turf: thin tubes, each feeling its way down. */
 function createRoots(scene) {
     const rnd = random(515), out = new Soup(), SIDES = 5;
@@ -145,6 +193,25 @@ export async function createGrass(scene, scans) {
         nodes.push(node);
     }
 
+    // Willow scrub in thickets on the flat and up the gullies, clear of the
+    // reach by the log (a dryness of 8: grass.bk).
+    const scrub = Array.from({ length: 3 }, () => new Rows());
+    for (let i = 0; i < 60000; i++) {
+        const z = (rnd() - 0.5) * 460, side = (rnd() < 0.5 ? -1 : 1) * 75 * rnd() ** 1.5, x = middle(z) + side, e = pastEdge(x, z);
+        if (e < 1.2 || (Math.abs(z) < 11 && e < 9) || soilAt(x, z) < 0.9 || slopeAt(x, z, 0.6) > 0.7) continue;
+        const thicket = noise(x / 13, 8.4, z / 13) + 0.5 * noise(x / 4.5, 1.9, z / 4.5) - 0.012 * e;
+        if (rnd() > 0.5 * smooth(0.0, 0.55, thicket) + 0.006) continue;
+        scrub[i % 3].add((rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2, (0.6 + 1.1 * rnd()) * (0.75 + 0.5 * smooth(0.2, 0.8, thicket)), x, landAt(x, z) - 0.03, z, x, z, rnd() * 6.283, 8 + rnd() * 0.99);
+    }
+    for (const [k, r] of scrub.entries()) {
+        const lods = [[4200, 1.1, 5, 0, 9], [1300, 2, 3, 9, 28], [330, 4, 3, 28, 90], [110, 7, 3, 90, 420]].map(([leaves, wide, sides, from, to]) => ({ mesh: bushMesh(k + 1, leaves, wide, sides), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 28 }));
+        const node = scene.createInstancedMesh({ name: `scrub ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
+        node.cullMargin = 0.15;
+        await hook(node, 'grass');
+        node.hookStill = true;
+        nodes.push(node);
+    }
+
     // Heather and bracken on the glen's sides, where ground.bk lays their
     // tone: the same two scans say where.
     const brush = Array.from({ length: KINDS }, () => new Rows());
@@ -170,7 +237,7 @@ export async function createGrass(scene, scans) {
 
 /**
  * A spruce of unit height: a tapered trunk, whorls of boughs drooping and
- * lifting at their tips, each a spray of twigs. `detail` 2 near, 1 mid, 0 far.
+ * lifting at their tips, each a spray of twigs. `detail` 3 near, its twigs in shoots, to 0 far.
  */
 function spruceMesh(seed, detail) {
     const rnd = random(seed * 331 + 5), out = new Soup();
@@ -182,7 +249,7 @@ function spruceMesh(seed, detail) {
             if (k && i < sides) out.i.push(q - sides - 1, q, q - sides, q - sides, q, q + 1);
         }
     }
-    const whorls = [16, 30, 46][detail], around = [5, 6, 7][detail], twigs = [0, 6, 15][detail];
+    const whorls = [16, 30, 46, 46][detail], around = [5, 6, 7, 7][detail], twigs = [0, 6, 15, 15][detail];
     for (let w = 0; w < whorls; w++) {
         const turn = rnd() * 6.283;
         for (let b = 0; b < around; b++) {
@@ -209,6 +276,27 @@ function spruceMesh(seed, detail) {
                 const p = at(s), ux = dx * fwd - dz * out2, uz = dz * fwd + dx * out2, fall = side ? -0.3 - 0.55 * rnd() : 0.05;
                 const wide = reach * (detail === 2 ? 0.17 : 0.36) + 0.0014, shade = 0.15 + 0.6 * s;
                 const n = unit([dx * 0.35 + side * -dz * 0.3, 0.85, dz * 0.35 + side * dx * 0.3]);
+                if (detail === 3) {
+                    // Near by, a twig is its shoots: short, needled all round,
+                    // off both sides and hanging a little.
+                    const shoots = 11;
+                    for (let j = 0; j <= shoots; j++) {
+                        const f = j === shoots ? 0.8 : (j + rnd() * 0.7) / shoots, hand = j === shoots ? 0 : j % 2 ? 1 : -1;
+                        const q = [p[0] + ux * reach * f, p[1] + fall * reach * f, p[2] + uz * reach * f], l = (0.3 * reach * (1 - 0.65 * f) + 0.003) * (0.7 + 0.6 * rnd());
+                        const vx = ux * 0.75 - uz * 0.65 * hand, vz = uz * 0.75 + ux * 0.65 * hand, sink = fall * 0.7 - 0.35 * rnd(), w = 0.00095 + 0.0005 * rnd(), tip = shade + 0.25 * f;
+                        const tilt = unit([n[0] + (rnd() - 0.5) * 0.9, n[1], n[2] + (rnd() - 0.5) * 0.9]), roll = (rnd() - 0.5) * 1.6;
+                        const a0 = out.vertex(q, tilt, [1, tip * 0.7, y, own]);
+                        const c0 = [q[0] + vx * l * 0.4, q[1] + sink * l * 0.4, q[2] + vz * l * 0.4];
+                        const a1 = out.vertex([c0[0] - vz * w, c0[1] + roll * w, c0[2] + vx * w], tilt, [1, tip, y, own]);
+                        const a2 = out.vertex([c0[0] + vz * w, c0[1] - roll * w, c0[2] - vx * w], tilt, [1, tip, y, own]);
+                        const a3 = out.vertex([q[0] + vx * l, q[1] + sink * l, q[2] + vz * l], tilt, [1, Math.min(1, tip + 0.2), y, own]);
+                        out.i.push(a0, a1, a3, a0, a3, a2);
+                    }
+                    // The twig's own line, needled.
+                    const b0 = out.vertex([p[0] - uz * 0.0008, p[1], p[2] + ux * 0.0008], n, [1, shade * 0.6, y, own]), b1 = out.vertex([p[0] + uz * 0.0008, p[1], p[2] - ux * 0.0008], n, [1, shade * 0.6, y, own]);
+                    out.i.push(b0, b1, out.vertex([p[0] + ux * reach, p[1] + fall * reach, p[2] + uz * reach], n, [1, shade + 0.25, y, own]));
+                    continue;
+                }
                 const i0 = out.vertex(p, n, [1, shade, y, own]);
                 const m = [p[0] + ux * reach * 0.45, p[1] + fall * reach * 0.4, p[2] + uz * reach * 0.45];
                 const i1 = out.vertex([m[0] - uz * wide, m[1] - wide * 0.4, m[2] + ux * wide], n, [1, shade + 0.12, y, own]);
@@ -238,7 +326,7 @@ export async function createTrees(scene) {
     }
     const nodes = [];
     for (const [k, r] of rows.entries()) {
-        const lods = [[2, 0, 45], [1, 45, 140], [0, 140, 0]].map(([detail, from, to]) => ({ mesh: spruceMesh(k + 1, detail), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: detail === 1 }));
+        const lods = [[3, 0, 34], [2, 34, 60], [1, 60, 140], [0, 140, 0]].map(([detail, from, to]) => ({ mesh: spruceMesh(k + 1, detail), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: detail === 1 }));
         const node = scene.createInstancedMesh({ name: `spruce ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
         node.cullMargin = 0.5;
         await hook(node, 'conifer');

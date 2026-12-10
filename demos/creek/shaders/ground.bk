@@ -71,7 +71,16 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     turf.color *= 0.45 + 1.1 * turf.height;
 
     var soil = matter::blend(earth, litter, over(earth, litter, smoothstep(0.3, 0.7, broad + 0.25 - 0.5 * v.color.z)));
-    soil = matter::blend(soil, turf, over(soil, turf, v.color.y));
+    // Away from the stream's wear the turf has no gaps: between its tufts is
+    // thatch and moss, greener on the damp flat.
+    let closed = smoothstep(0.35, 1.1, y + 0.5 * (broad - 0.5)) * smoothstep(0.7, 1.0, v.color.x);
+    let damp = (1.0 - smoothstep(2.0, 14.0, y)) * closed;
+    turf.color = mix(turf.color, vec3<f32>(0.034, 0.047, 0.015) * (0.45 + 1.1 * turf.height), damp * smoothstep(0.62, 0.4, broad) * 0.8);
+    // (Its hummocks, broad enough to show from across the glen.)
+    let hummock = lay(uv / (params.sizes.w * 5.0), TURF);
+    turf.color *= mix(1.0, 0.35 + 1.3 * smoothstep(0.25, 0.75, hummock.height), closed);
+    turf.tilt = turf.tilt + hummock.tilt * closed;
+    soil = matter::blend(soil, turf, over(soil, turf, max(v.color.y, 0.88 * closed)));
     var m = matter::blend(gravel, soil, over(gravel, soil, v.color.x));
 
     // Crags: only out on the glen's sides.
@@ -83,12 +92,24 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let r = matter::blend(lay(side / (params.rock_size * 9.0), ROCK), lay(side / params.rock_size, ROCK), 0.35);
         m = matter::blend(m, r, steep);
     }
+    // Far off, where the blades and pebbles on it are no longer drawn, it
+    // stands for them: their shade on one another, and their patches.
+    let far = smoothstep(18.0, 75.0, v.cam_dist) * (1.0 - steep);
+    if (far > 0.001) {
+        let tufts = scans.sample(custom::repeat, vec3<f32>(uv.x / 5.3, uv.y / 5.3, LITTER)).w;
+        let drift = scans.sample(custom::repeat, vec3<f32>(turned.x / 17.0, turned.y / 17.0, EARTH)).w;
+        let patches = 0.5 * smoothstep(0.3, 0.7, tufts) + 0.5 * smoothstep(0.3, 0.7, drift);
+        m.color *= mix(1.0, 0.22 + 0.6 * patches, far);
+        m.color = mix(m.color, m.color * vec3<f32>(0.8, 1.0, 0.7), far * closed * (1.0 - dry));
+    }
     m.color *= 0.8 + 0.4 * broad;
     m = matter::wetted(m, matter::wetness(y, m.height));
     out.normal = normalize(s.normal + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
     out.base_color = m.color;
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));
     out.metallic = 0.0;
+    // Turf, crumb and far gravel shade their own gloss; what is wet keeps it.
+    out.specular = mix(1.0, mix(0.25, 0.04, max(closed, far)), max(v.color.x, far) * (1.0 - matter::wetness(y, m.height)));
     out.base_color *= matter::caustics(uv, y, scene::camera.wind_params.x);
     return out;
 }

@@ -33,6 +33,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.sky_visibility = mix(0.25, 1.0, tip);
     out.roughness = 0.75;
     out.metallic = 0.0;
+    out.specular = mix(0.7, 0.12, smoothstep(20.0, 90.0, v.cam_dist));
     out.leaf = needles;
     out.subsurface = 0.12 * needles;
     return out;
