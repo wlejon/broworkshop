@@ -41,23 +41,23 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (needles > 0.5 && v.uv.x + v.uv.y > 0.0) {
         let layer = floor(v.uv.x * 0.5);
         let uv = vec2<f32>(v.uv.x - 2.0 * layer, v.uv.y);
-        let c = sprig::read(twigs, custom::linear, uv, layer, v.cam_dist);
-        out.normal = sprig::facing(leans, custom::linear, uv, layer, v.pos, s.normal);
+        let c = sprig::read(twigs, custom::surface, uv, layer, v.cam_dist);
+        out.normal = sprig::facing(leans, custom::surface, uv, layer, v.pos, s.normal);
         // Inward it stands in the shade of those outside it, which cast
         // none on it here; and so do some twigs more than others.
         let open = smoothstep(0.1, 0.95, tip + 0.5 * (v.v0.w - 0.5));
-        green = c.xyz * mix(0.1, 0.36, open);
+        green = c.xyz * mix(0.1, 0.28, open);
         out.sun_visibility = s.sun_visibility * mix(0.25, 1.0, open);
         out.alpha = c.w;
     } else if (needles < 0.5) {
-        let b = bark.sample(custom::repeat, vec2<f32>(v.uv.x * 2.0, v.uv.y * v.v1.w));
+        let b = bark.sample(custom::surface_repeat, vec2<f32>(v.uv.x * 2.0, v.uv.y * v.v1.w));
         wood *= (0.2 + 1.2 * b.w) * mix(0.35, 1.0, step(0.5, v.v0.y) * step(v.v0.y, 0.5));
     }
     out.base_color = mix(wood, green * mix(vec3<f32>(0.85, 1.0, 1.1), vec3<f32>(1.25, 1.1, 0.75), v.v1.z), needles);
     out.sky_visibility = mix(0.25, 1.0, tip);
     out.roughness = 0.75;
     out.metallic = 0.0;
-    out.specular = mix(0.25, 0.12, smoothstep(20.0, 90.0, v.cam_dist));
+    out.specular = mix(0.16, 0.12, smoothstep(20.0, 90.0, v.cam_dist));
     out.leaf = needles;
     out.subsurface = mix(0.06, 0.12, smoothstep(15.0, 60.0, v.cam_dist)) * needles;
     return out;

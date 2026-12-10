@@ -50,13 +50,18 @@ export function spruceSprigs() {
     return draw(61, [38, 52, 26], (ctx, lean, rnd) => {
         const needles = (x, y, dir, len, young) => {
             // Along a shoot: the ones under first and darker, then those on top.
-            const ux = Math.sin(dir), uy = -Math.cos(dir), n = len / 3.6;
+            const ux = Math.sin(dir), uy = -Math.cos(dir), n = len / 2.7;
+            // (Behind them all, the dark of the needles too thick to see
+            // between: without it a bough is glass where its twigs overlap.)
+            ctx.strokeStyle = 'rgb(17,25,17)';
+            ctx.lineWidth = 27;
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ux * (len - 4), y + uy * (len - 4)); ctx.stroke();
             for (let pass = 0; pass < 2; pass++) {
                 for (let i = 0; i < n; i++) {
-                    const f = (i + rnd()) / n, side = rnd() < 0.5 ? -1 : 1, off = side * (0.45 + 0.65 * rnd()) * (1 - 0.45 * f), l = (17 + 8 * rnd()) * (1 - 0.35 * f ** 3);
+                    const f = (i + rnd()) / n, side = rnd() < 0.5 ? -1 : 1, off = side * (0.4 + 0.75 * rnd()) * (1 - 0.35 * f), l = (27 + 11 * rnd()) * (1 - 0.3 * f ** 4);
                     const px = x + ux * len * f, py = y + uy * len * f, d = dir + off, bend = 0.25 * -side;
                     const light = ((pass ? 0.65 : 0.25) + 0.6 * rnd()) * (0.55 + 0.6 * f), yellow = young * f;
-                    ctx.strokeStyle = `rgb(${light * (66 + 36 * yellow)},${light * (82 + 34 * yellow)},${light * (54 + 2 * yellow)})`;
+                    ctx.strokeStyle = `rgb(${light * (54 + 34 * yellow)},${light * (78 + 34 * yellow)},${light * (58 - 4 * yellow)})`;
                     // (Off a round shoot, it faces the side it stands on.)
                     lean.strokeStyle = facing(0.75 * (Math.sin(d) - 0.6 * ux) + 0.3 * (rnd() - 0.5), 0.75 * (Math.cos(d) + 0.6 * uy) + 0.3 * (rnd() - 0.5));
                     ctx.lineWidth = lean.lineWidth = 2 + 0.8 * rnd();
@@ -78,18 +83,20 @@ export function spruceSprigs() {
         ctx.strokeStyle = 'rgb(88,64,44)';
         ctx.lineWidth = 7;
         ctx.beginPath(); ctx.moveTo(...foot); ctx.lineTo(...at(0.9)); ctx.stroke();
-        const shoots = 19;
-        for (let k = 0; k < shoots; k++) {
-            // Each shoot has its own, off both sides of it.
-            const f = 0.03 + 0.86 * (k + 0.5 * rnd()) / shoots, side = k % 2 ? 1 : -1, len = (440 * (1 - f) ** 0.75 + 60) * (0.75 + 0.35 * rnd());
-            const dir = side * (0.95 - 0.3 * f + 0.2 * rnd()), [x, y] = at(f), n = Math.floor(len / 34);
-            for (let j = 1; j < n; j++) {
-                const g = (j + 0.5 * rnd()) / n, l = (0.42 * len * (1 - g) + 26) * (0.6 + 0.5 * rnd());
-                needles(x + Math.sin(dir) * len * g, y - Math.cos(dir) * len * g, dir + (j % 2 ? 1 : -1) * (0.65 + 0.25 * rnd()), l, 0.8);
+        // Its shoots grow in years' knots, some lost and no two of a length:
+        // evenly set they would make a fern of it.
+        const knots = 7;
+        for (let k = 0; k < knots; k++) for (let j = 0; j < 4; j++) {
+            if (rnd() < 0.2) continue;
+            const f = Math.min(0.93, 0.04 + 0.86 * (k + 0.75 * rnd() * (j > 1 ? 1 : 0.3)) / knots), side = j % 2 ? 1 : -1, len = (370 * (1 - f) ** 0.6 + 70) * (0.4 + 0.75 * rnd());
+            const dir = side * (0.7 + 0.45 * rnd() - 0.25 * f), [x, y] = at(f), own = Math.floor(len / 95 * (0.4 + rnd()));
+            for (let i = 0; i < own; i++) {
+                const g = 0.15 + 0.7 * rnd(), l = (0.45 * len * (1 - g) + 40) * (0.6 + 0.6 * rnd());
+                needles(x + Math.sin(dir) * len * g, y - Math.cos(dir) * len * g, dir + (rnd() < 0.5 ? 1 : -1) * (0.5 + 0.4 * rnd()), l, 0.4 * rnd());
             }
-            needles(x, y, dir, len, 0.9);
+            needles(x, y, dir, len, 0.5 * rnd());
         }
-        needles(foot[0], foot[1] - 8, (top[0] - foot[0]) / TALL, TALL - 48, 0.9);
+        needles(foot[0], foot[1] - 8, (top[0] - foot[0]) / TALL, TALL - 48, 0.3);
     });
 }
 

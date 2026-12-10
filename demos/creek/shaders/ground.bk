@@ -54,7 +54,7 @@ const ROCK: f32 = 4.0;
 
 fn lay(uv: vec2<f32>, layer: f32) -> matter::Matter {
     let at = vec3<f32>(uv.x, uv.y, layer);
-    return matter::read(scans.sample(custom::repeat, at), reliefs.sample(custom::repeat, at));
+    return matter::read(scans.sample(custom::surface_repeat, at), reliefs.sample(custom::surface_repeat, at));
 }
 
 // A scan `size` m wide over the cut bank at uv (x, z) and height y: from above,
@@ -221,8 +221,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // stands for them: their shade on one another, and their patches.
     let far = smoothstep(18.0, 75.0, v.cam_dist) * (1.0 - max(bared, scree));
     if (far > 0.001) {
-        let tufts = scans.sample(custom::repeat, vec3<f32>(uv.x / 5.3, uv.y / 5.3, LITTER)).w;
-        let drift = scans.sample(custom::repeat, vec3<f32>(turned.x / 17.0, turned.y / 17.0, EARTH)).w;
+        let tufts = scans.sample(custom::surface_repeat, vec3<f32>(uv.x / 5.3, uv.y / 5.3, LITTER)).w;
+        let drift = scans.sample(custom::surface_repeat, vec3<f32>(turned.x / 17.0, turned.y / 17.0, EARTH)).w;
         let patches = 0.5 * smoothstep(0.3, 0.7, tufts) + 0.5 * smoothstep(0.3, 0.7, drift);
         m.color *= mix(1.0, 0.55 + 0.6 * patches, far);
         // The bar's cobbles, by the gravel scan blown up to their size.

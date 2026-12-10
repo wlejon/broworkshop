@@ -8,7 +8,9 @@ pub fn read(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, layer:
     let c = twigs.sample(s, vec3<f32>(uv.x, uv.y, layer));
     // Near, the edge is a pixel wide however the image is stretched. Far, its
     // needles and stalks average away to a thin veil: thickened, for they overlap.
-    let edge = clamp((c.w - 0.42) / max(fwidth(c.w), 0.02) + 0.5, 0.0, 1.0);
+    // (And no wider where it changes from pixel to pixel: half clear all over,
+    // a bough would show those behind it through itself.)
+    let edge = clamp((c.w - 0.38) / clamp(fwidth(c.w), 0.02, 0.22) + 0.5, 0.0, 1.0);
     let far = smoothstep(4.0, 25.0, away);
     return vec4<f32>(matter::linear_of(c.xyz), mix(edge, smoothstep(0.08, 0.6, c.w), far));
 }

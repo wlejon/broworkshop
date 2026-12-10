@@ -41,9 +41,10 @@ export const pastEdge = (x, z) => Math.abs(x - middle(z)) - halfWidth(z);
 
 // The stream cuts the outside of its bends: +x about the log, and by turns
 // beyond. cutAt: how much the bank `side` m from the middle is the cut one
-// (1) and not the bar (0).
+// (1) and not the bar (0); where they change sides it takes a few metres of
+// the stream's length, however far out.
 const cutting = (z) => 1 + (Math.min(1, Math.max(-1, 2.2 * Math.sin(z * 0.23))) - 1) * smooth(10, 17, Math.abs(z));
-export const cutAt = (side, z) => smooth(-0.6, 0.6, side * cutting(z));
+export const cutAt = (side, z) => smooth(-0.9, 0.9, Math.min(1, Math.max(-1, side)) * cutting(z));
 /** How far the cut bank at z has slumped to a low shore, 0..1. */
 export const slumpAt = (z) => smooth(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2));
 
@@ -90,8 +91,9 @@ export function landAt(x, z) {
         return -0.26 * (1 - t * t) - 0.05 * (1 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
     }
     // One bank is a bar of gravel, the other cut steep: sheer in places, and
-    // in others slumped to a low shore (slumpAt), its line wandering.
-    const bar = 0.07 * e + 0.25 * smooth(2.5, 5, e), k = cutAt(side, z);
+    // in others slumped to a low shore (slumpAt), its line wandering. The
+    // flat behind them is the same on both.
+    const bar = 0.07 * e + 0.25 * smooth(2.5, 5, e), k = cutAt(side, z) * smooth(22, 10, e);
     let y = bar;
     if (k > 0) {
         const low = slumpAt(z), lumps = noise(z * 0.7, 3, 9);

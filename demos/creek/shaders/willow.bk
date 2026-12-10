@@ -46,8 +46,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (v.v0.w < 0.5 && v.uv.x + v.uv.y > 0.0) {
         let layer = floor(v.uv.x * 0.5);
         let uv = vec2<f32>(v.uv.x - 2.0 * layer, v.uv.y);
-        let c = sprig::read(twigs, custom::linear, uv, layer, v.cam_dist);
-        face = sprig::facing(leans, custom::linear, uv, layer, v.pos, s.normal);
+        let c = sprig::read(twigs, custom::surface, uv, layer, v.cam_dist);
+        face = sprig::facing(leans, custom::surface, uv, layer, v.pos, s.normal);
         // (The scan's are lit from behind: a living willow's are a grayer green.)
         let gray = vec3<f32>(dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1)));
         leaf = mix(mix(c.xyz, gray, 0.38) * vec3<f32>(0.24, 0.33, 0.36), c.xyz * vec3<f32>(0.55, 0.4, 0.36), turned) * (0.75 + 0.5 * own);

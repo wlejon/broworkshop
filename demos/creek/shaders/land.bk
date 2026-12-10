@@ -46,7 +46,7 @@ fn cutting(z: f32) -> f32 {
 }
 
 // How much the bank at (x, z), `side` m from the middle, is the cut one (1) and not the bar (0).
-fn cut_at(side: f32, z: f32) -> f32 { return smoothstep(-0.6, 0.6, side * cutting(z)); }
+fn cut_at(side: f32, z: f32) -> f32 { return smoothstep(-0.9, 0.9, clamp(side, -1.0, 1.0) * cutting(z)); }
 
 // How far the cut bank at z has slumped to a low shore, 0..1.
 pub fn slump(z: f32) -> f32 { return smoothstep(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2)); }
@@ -116,7 +116,7 @@ pub fn land_at(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
         return -0.26 * (1.0 - t * t) - 0.05 * (1.0 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
     }
     let bar = 0.07 * e + 0.25 * smoothstep(2.5, 5.0, e);
-    let k = cut_at(side, z);
+    let k = cut_at(side, z) * smoothstep(22.0, 10.0, e);
     var y: f32 = bar;
     if (k > 0.0) {
         let low = smoothstep(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2));
