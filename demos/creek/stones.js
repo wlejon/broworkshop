@@ -3,8 +3,8 @@
 import { grid, hook, Rows } from "/app/build.js";
 import { noise, random, middle, halfWidth, landAt, soilAt, pastEdge, smooth, HEARTH } from "/app/land.js";
 
-/** A stone of unit size: a ball knocked about, worn smooth where `worn` is 1. */
-export function stoneMesh(seed, worn, rings, rock, size) {
+/** A stone of unit size: a ball knocked about, worn smooth where `worn` is 1, as far down it as `down` (0..1). */
+export function stoneMesh(seed, worn, rings, rock, size, down = 1) {
     const s = seed * 13.7, rnd = random(seed * 7919 + 3);
     const flat = 0.5 + 0.3 * rnd(), long = 1.05 + 0.45 * rnd();
     const cuts = Array.from({ length: worn > 0.5 ? 3 : 9 }, () => {
@@ -12,7 +12,7 @@ export function stoneMesh(seed, worn, rings, rock, size) {
         return [r * Math.cos(a), y, r * Math.sin(a), 0.6 + 0.25 * rnd()];
     });
     return grid(rings * 2, rings, (u, v, out) => {
-        const a = u * 2 * Math.PI, b = v * Math.PI;
+        const a = u * 2 * Math.PI, b = v * down * Math.PI;
         const x = Math.sin(b) * Math.cos(a), y = Math.cos(b), z = -Math.sin(b) * Math.sin(a);
         let r = 1 + 0.2 * noise(x * 1.3 + s, y * 1.3, z * 1.3);
         // Broken faces: each cut takes off what stands past its plane, softly.
@@ -43,8 +43,8 @@ export async function createStones(scene, scans) {
     const rnd = random(20261209);
     const maps = { rock: scans.rock.matter, rock_relief: scans.rock.relief, moss: scans.moss.matter };
     const nodes = [];
-    const strew = async (name, rows, seed, worn, rings, reach, uniforms) => {
-        const lods = rings.map((n, i) => ({ mesh: stoneMesh(seed, worn, n), minDistance: i ? reach[i - 1] : 0, maxDistance: reach[i], fade: 0.12, castsShadow: i === Math.min(1, rings.length - 1) }));
+    const strew = async (name, rows, seed, worn, rings, reach, uniforms, down = 1) => {
+        const lods = rings.map((n, i) => ({ mesh: stoneMesh(seed, worn, n, null, 0, down),minDistance: i ? reach[i - 1] : 0, maxDistance: reach[i], fade: 0.12, castsShadow: i === Math.min(1, rings.length - 1) }));
         const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, capacity: rows.count, instances: rows.data, lods });
         await hook(node, 'stone', uniforms, maps);
         node.hookStill = true;
@@ -60,8 +60,9 @@ export async function createStones(scene, scans) {
 
     // Pebbles: many small and few large (a power law), thick on the bar and
     // the bed, thinning into the soil. Sorted by size, each sort drawn as far
-    // as one of its stones is a pixel or two across.
-    const SORTS = [{ to: 0.012, reach: [1, 3, 8] }, { to: 0.021, reach: [1.8, 5, 16] }, { to: 1, reach: [2.8, 8, 48] }];
+    // as one of its stones is a pixel or two across, and none of them below
+    // where the bed hides it.
+    const SORTS = [{ to: 0.012, reach: [0.9, 2.2, 8] }, { to: 0.021, reach: [1.6, 4, 16] }, { to: 1, reach: [2.5, 7, 48] }];
     const pebbles = SORTS.map(() => [new Rows(), new Rows()]);
     const lay = (n, reach, least, most) => {
         for (let i = 0; i < n; i++) {
@@ -74,7 +75,7 @@ export async function createStones(scene, scans) {
     lay(150000, 8, 0.0075, 0.05);
     lay(60000, 30, 0.016, 0.06);
     for (const [k, { reach }] of SORTS.entries()) {
-        for (const [i, rows] of pebbles[k].entries()) await strew(`pebbles ${k}.${i}`, rows, 60 + 2 * k + i, 0.8, [12, 6, 4], reach, { size: 0.3, fine: 0.35, moss_share: 0 });
+        for (const [i, rows] of pebbles[k].entries()) await strew(`pebbles ${k}.${i}`, rows, 60 + 2 * k + i, 0.8, [9, 5, 3], reach, { size: 0.3, fine: 0.35, moss_share: 0 }, 0.7);
     }
 
     // Cobbles lie in drifts where the water was quick.

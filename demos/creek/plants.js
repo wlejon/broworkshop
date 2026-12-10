@@ -255,7 +255,7 @@ export async function createGrass(scene, scans) {
         brush[i % KINDS].add(0, 0, 0, (heather > bracken ? 1.1 : 1.5) * (0.7 + 0.7 * rnd()), x, y - 0.03, z, x, z, rnd() * 6.283, (heather > bracken ? 2 : 4) + rnd() * 0.99);
     }
     for (const [k, r] of brush.entries()) {
-        const lods = [[90, 2, 2.4, 0, 14], [30, 2, 5, 14, 45], [9, 1, 14, 45, 260]].map(([blades, segs, wide, from, to]) => ({ mesh: tuftMesh(990 + k, blades, segs, 0.24, wide, 0.3), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 14 }));
+        const lods = [[90, 2, 2.4, 0, 14], [30, 2, 5, 14, 45], [9, 1, 14, 45, 110], [4, 1, 28, 110, 260]].map(([blades, segs, wide, from, to]) => ({ mesh: tuftMesh(990 + k, blades, segs, 0.24, wide, 0.3), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 14 }));
         const node = scene.createInstancedMesh({ name: `brush ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
         node.cullMargin = 0.1;
         await hook(node, 'grass');
@@ -355,7 +355,7 @@ export async function createTrees(scene, scans) {
     }
     const nodes = [];
     for (const [k, r] of rows.entries()) {
-        const lods = [[3, 0, 34], [2, 34, 115], [1, 115, 220], [0, 220, 0]].map(([detail, from, to]) => ({ mesh: spruceMesh(k + 1, detail), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: detail === 1 }));
+        const lods = [[3, 0, 34], [2, 34, 80], [1, 80, 190], [0, 190, 0]].map(([detail, from, to]) => ({ mesh: spruceMesh(k + 1, detail), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: detail === 1 }));
         const node = scene.createInstancedMesh({ name: `spruce ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true, alphaCutoff: 0.5, alphaToCoverage: true });
         node.cullMargin = 0.5;
         await hook(node, 'conifer', {}, { ...sprigs, bark: scans.bark.matter });
