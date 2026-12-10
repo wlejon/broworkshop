@@ -105,7 +105,9 @@ export async function createCreek(scene) {
     const water = await createWater(scene);
 
     const sun = scene.createLight({ type: 'directional', castsShadow: true });
-    scene.setMSAA(4);
+    // (Blades, needles and shingle are finer than a pixel: gathered over
+    // renders they settle, for half of what four samples each cost.)
+    scene.setTemporalAA({ sharpness: 0.4 });
     scene.setShadowQuality({ pcfTaps: 5 });
     scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
