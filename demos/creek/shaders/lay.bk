@@ -181,7 +181,7 @@ fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
         let s = 0.65 + 0.6 * die(d, 2u);
         let over = land::outward(z) * (1.0 - back) * (0.5 + 0.7 * die(d, 3u));
         put(rows, spheres, i, vec3<f32>(0.0, 0.0, over), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.015, z),
-            vec4<f32>(x, z, (die(d, 4u) - 0.5) * 2.2, min(1.0, 0.4 + 0.4 * die(d, 5u))), 0.0, s * (t.tall + t.reach) * 1.2);
+            vec4<f32>(x, z, (die(d, 4u) - 0.5) * 2.2, 0.22 + 0.4 * die(d, 5u)), 0.0, s * (t.tall + t.reach) * 1.2);
         return;
     }
     let soil = land::soil_at(x, z);

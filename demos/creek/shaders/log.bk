@@ -40,11 +40,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let hold = s.normal.y * 0.8 + 1.5 * (broad - 0.5) + 0.35 * (g.w - 0.5);
     let lift = smoothstep(0.45, 0.75, hold) * smoothstep(0.1, 0.25, p.y) * (1.0 - bare);
     m.color = mix(m.color, matter::moss_of(g, smoothstep(0.6, 0.35, broad)), lift);
-    m.roughness = mix(m.roughness, 0.95, lift);
+    m.roughness = mix(m.roughness, 0.8, lift);
+    let lean = matter::moss_lean(moss, custom::repeat, p.xz / 0.4);
     m = matter::wetted(m, matter::wetness(p.y, m.height));
     let along = normalize(cross(s.normal, vec3<f32>(0.1, 0.99, 0.0)));
     let around = cross(along, s.normal);
-    out.normal = normalize(s.normal + (around * m.tilt.x + along * m.tilt.y) * params.fine * (1.0 - lift));
+    out.normal = normalize(s.normal + (around * m.tilt.x + along * m.tilt.y) * params.fine * (1.0 - lift) +
+                           vec3<f32>(lean.x, 0.0, lean.y) * lift);
+    out.specular = 1.0 - 0.8 * lift;
     out.base_color = m.color;
     out.roughness = m.roughness;
     out.metallic = 0.0;

@@ -42,6 +42,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let y = v.world_pos.y + scene::camera.eye_world.y;
     let wet = matter::wetness(y, m.height);
     var lift: f32 = 0.0;
+    var lean: vec2<f32> = vec2<f32>(0.0);
     if (params.moss_share > 0.0) {
         let g = moss.sample(custom::repeat, p.xz * params.size / 0.5);
         let broad = moss.sample_lod(custom::repeat, p.xz * params.size / 2.3, 4.0).w;
@@ -49,12 +50,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let hold = s.normal.y * 0.9 + 1.4 * (broad - 0.5) + 0.5 * (0.5 - m.height) + params.moss_share - 1.0;
         lift = smoothstep(0.3, 0.6, hold + 0.35 * (g.w - 0.5)) * smoothstep(0.1, 0.26, y);
         m.color = mix(m.color, matter::moss_of(g, smoothstep(0.6, 0.35, broad)), lift);
-        m.roughness = mix(m.roughness, 0.95, lift);
+        m.roughness = mix(m.roughness, 0.8, lift);
+        lean = matter::moss_lean(moss, custom::repeat, p.xz * params.size / 0.5) * lift * smoothstep(12.0, 5.0, v.cam_dist);
+        m.tilt = m.tilt * (1.0 - lift);
     }
     m = matter::wetted(m, wet);
     let side = normalize(cross(s.normal, vec3<f32>(0.31, 0.2, 0.93)));
     let up = cross(side, s.normal);
-    out.normal = normalize(s.normal + (side * m.tilt.x + up * m.tilt.y) * params.fine);
+    out.normal = normalize(s.normal + (side * m.tilt.x + up * m.tilt.y) * params.fine + vec3<f32>(lean.x, 0.0, lean.y));
     out.base_color = m.color;
     // Under water a stone hardly shines: the two bend light nearly alike.
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));

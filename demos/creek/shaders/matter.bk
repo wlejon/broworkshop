@@ -32,13 +32,22 @@ pub fn blend(a: Matter, b: Matter, t: f32) -> Matter {
     };
 }
 
-// Moss, of its scan's colour and height `g`: a deep olive, dark between its
-// tufts and yellower at their tips, browned here and there (`dry`, 0..1).
+// Moss, of its scan's colour and height `g`: damp and deep green, near black
+// between its tufts and lighter at their tips, browner where it has dried
+// (`dry`, 0..1).
 pub fn moss_of(g: vec4<f32>, dry: f32) -> vec3<f32> {
-    let c = linear_of(g.xyz);
-    let light = dot(c, vec3<f32>(0.3, 0.6, 0.1));
-    let tint = mix(vec3<f32>(0.62, 0.74, 0.17), vec3<f32>(0.95, 0.74, 0.3), dry);
-    return mix(c * vec3<f32>(0.8, 0.5, 0.8), tint * light, 0.75) * (0.2 + 0.75 * g.w);
+    let light = dot(linear_of(g.xyz), vec3<f32>(0.3, 0.6, 0.1));
+    let tip = smoothstep(0.35, 0.85, g.w);
+    let deep = mix(vec3<f32>(0.2, 0.34, 0.1), vec3<f32>(0.4, 0.36, 0.16), dry);
+    let young = mix(vec3<f32>(0.5, 0.64, 0.19), vec3<f32>(0.66, 0.6, 0.3), dry);
+    return mix(deep, young, tip) * (light * (0.16 + 0.8 * g.w));
+}
+
+// How its cushions lean at uv (over u and v), by the scan's height there.
+pub fn moss_lean(moss: texture2d<vec4<f32>>, s: sampler, uv: vec2<f32>) -> vec2<f32> {
+    let e = 0.004;
+    let h = moss.sample(s, uv).w;
+    return vec2<f32>(h - moss.sample(s, uv + vec2<f32>(e, 0.0)).w, h - moss.sample(s, uv + vec2<f32>(0.0, e)).w) * 5.0;
 }
 
 // Water in the pores darkens and deepens a colour, and fills the roughness:
