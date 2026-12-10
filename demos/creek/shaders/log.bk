@@ -20,13 +20,24 @@ struct Params {
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     var m = matter::read(bark.sample(custom::surface_repeat, v.uv), bark_relief.sample(custom::surface_repeat, v.uv));
+    // (Its scan's fresh orange breaks are long weathered here.)
+    let grey = dot(m.color, vec3<f32>(0.3, 0.6, 0.1));
+    m.color = mix(m.color, grey * vec3<f32>(1.12, 0.98, 0.86), 0.8 * smoothstep(0.25, 0.7, (m.color.x - m.color.z) / max(m.color.x, 0.01)));
     m.color *= vec3<f32>(0.62, 0.52, 0.44) * (0.5 + 0.9 * m.height);
     // color.x: bare wood, weathered grey-brown with its grain along it.
-    let grain = bark.sample(custom::repeat, vec2<f32>(v.uv.x * 5.0, v.uv.y * 0.35)).w;
-    let wood = vec3<f32>(0.072, 0.06, 0.049) * (0.3 + 1.2 * grain);
+    let grain = 0.6 * bark.sample(custom::surface_repeat, vec2<f32>(v.uv.x * 4.0, v.uv.y * 0.24)).w +
+                0.4 * bark.sample(custom::surface_repeat, vec2<f32>(v.uv.x * 11.0 + 0.3, v.uv.y * 0.7)).w;
+    let wood = vec3<f32>(0.072, 0.06, 0.049) * (0.1 + 1.8 * grain * grain + 0.4 * grain);
     let bare = smoothstep(0.35, 0.65, v.color.x + 0.3 * (0.5 - m.height));
-    m.color = mix(m.color, wood, bare);
     let p = v.world_pos + scene::camera.eye_world.xyz;
+    // It has opened along its grain as it dried, and is blotched with algae
+    // and grey crusts.
+    let check = smoothstep(0.42, 0.2, bark.sample(custom::surface_repeat, vec2<f32>(v.uv.x * 6.0 + 0.4, v.uv.y * 0.4)).w);
+    let spots = moss.sample(custom::repeat, (p.xz + p.y * vec2<f32>(0.6, 0.8)) / 0.21).w;
+    let stain = moss.sample_lod(custom::repeat, (p.xz + p.y * vec2<f32>(0.6, 0.8)) / 0.8, 3.0).w;
+    let aged = mix(mix(wood, vec3<f32>(0.045, 0.05, 0.026), 0.45 * smoothstep(0.52, 0.7, stain)), vec3<f32>(0.13, 0.13, 0.1), 0.4 * smoothstep(0.8, 0.95, spots) * smoothstep(0.5, 0.6, stain));
+    m.color = mix(m.color, aged * (1.0 - 0.75 * check), bare);
+    m.roughness = mix(m.roughness, 0.92, bare);
     // color.y: the broken face, color.z how far out from its heart: its
     // rings, grey with age, and the cracks that open from the heart.
     if (v.color.y > 0.5) {
@@ -48,12 +59,20 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let c = soil.sample(custom::repeat, face / 0.55);
         let f = soil.sample(custom::repeat, face / 0.17 + 0.3);
         let light = dot(matter::linear_of(c.xyz), vec3<f32>(0.3, 0.6, 0.1));
-        let earth = mix(vec3<f32>(0.02, 0.0135, 0.009), vec3<f32>(0.1, 0.068, 0.043), smoothstep(0.05, 0.3, light) * 0.5 + 0.6 * smoothstep(0.35, 0.8, f.w)) * (0.2 + 1.1 * c.w);
+        // (Crumbs and grit in it, and here and there a small stone.)
+        let g = soil.sample(custom::repeat, face.yx / 0.061 + 0.7);
+        let stone = smoothstep(0.74, 0.84, f.w) * smoothstep(0.4, 0.6, c.w);
+        let earth = mix(mix(vec3<f32>(0.012, 0.008, 0.0055), vec3<f32>(0.088, 0.06, 0.038), smoothstep(0.05, 0.3, light) * 0.4 + 0.6 * smoothstep(0.3, 0.8, f.w)) * (0.15 + 1.1 * c.w) * (0.35 + 1.2 * g.w),
+                        vec3<f32>(0.14, 0.13, 0.115) * (0.6 + 0.6 * g.w), stone);
         let caked = smoothstep(0.75, 0.35, m.height + 1.1 * (0.6 - v.color.w));
         m.color = mix(m.color * mix(1.0, 0.55, v.color.w), earth, caked);
         m.roughness = mix(m.roughness, 0.95, caked);
         m.tilt *= 1.0 - caked;
-        crumbs = vec3<f32>(c.w - 0.5, f.w - 0.5, c.w - f.w) * 0.5 * caked;
+        // (Its slopes: how the height changes a little way over.)
+        let e = 0.004;
+        let dx = soil.sample(custom::repeat, (face + vec2<f32>(e, 0.0)) / 0.17 + 0.3).w - soil.sample(custom::repeat, (face - vec2<f32>(e, 0.0)) / 0.17 + 0.3).w;
+        let dy = soil.sample(custom::repeat, (face + vec2<f32>(0.0, e)) / 0.17 + 0.3).w - soil.sample(custom::repeat, (face - vec2<f32>(0.0, e)) / 0.17 + 0.3).w;
+        crumbs = -1.6 * caked * select(a.x > a.z, vec3<f32>(0.0, dy, dx), vec3<f32>(dx, dy, 0.0));
     }
     // Where on it, round and along (m): its underside its top's mirror image,
     // so it has no seam.

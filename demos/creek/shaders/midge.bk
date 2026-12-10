@@ -27,7 +27,8 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // (Never under two pixels or so across: a swarm is seen from far off as a
     // stir of specks.)
     let away = length(v_in.instance_color.xzy + go - scene::camera.eye_world.xyz);
-    let size = max(0.0022 * (0.8 + 0.5 * fract(own * 0.53)), away * 0.0016) * step(fract(own * 0.137), params.out) * (1.0 - smoothstep(22.0, 34.0, away));
+    let size = max(0.0022 * (0.8 + 0.5 * fract(own * 0.53)), away * 0.0016) * step(fract(own * 0.137), params.out) * (1.0 - smoothstep(22.0, 34.0, away)) *
+               smoothstep(0.45, 0.9, away);   // (None so near the eye that its wings are seen to be cut from card.)
     let turn = own + 3.0 * sin(a * 0.7);
     let c = cos(turn);
     let s = sin(turn);

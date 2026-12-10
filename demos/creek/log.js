@@ -55,12 +55,12 @@ function trunkMesh(at, bark, along, round) {
 function limbsMesh(at, bark, sides, fine) {
     const rnd = random(4410), out = new Soup();
     // Out from `p`, at first along `way`, wandering and bending by `bend`.
-    const limb = (p, way, len, r0, { wander, bend, taper, earth, bare, steps, forks = 0, keep = true, snapped = false }) => {
+    const limb = (p, way, len, r0, { wander, bend, taper, earth, bare, steps, forks = 0, keep = true, snapped = false, collar = 0 }) => {
         const line = [p], radii = [r0], own = rnd() * 90;
         let q = p, dir = way;
         for (let k = 1; k <= steps; k++) {
             const t = k / steps;
-            dir = unit(dir.map((x, j) => x + wander * noise(own + 11 * j, t * 2.6, 2.2) + bend[j] / steps));
+            dir = unit(dir.map((x, j) => x + (collar && k < 3 ? 0 : wander) * noise(own + 11 * j, t * 2.6, 2.2) + bend[j] / steps));
             q = q.map((x, j) => x + dir[j] * len / steps);
             line.push(q);
             radii.push(r0 * (1 - taper * t) * (1 + 0.16 * noise(own, t * 7, 4.1)));
@@ -75,7 +75,16 @@ function limbsMesh(at, bark, sides, fine) {
                 radii.push(r * w);
             }
         }
-        if (keep) out.tube(line, radii, sides, bark.size, (t) => [bare, 0, 1, earth * (1 - 0.55 * t)]);
+        if (collar) {
+            // The trunk grown out round its foot, rough as the trunk is: `collar` m of it.
+            const on = way;
+            let past = 1;
+            while (past < steps - 1 && Math.hypot(...line[past].map((x, j) => x - p[j])) < 1.9 * collar) past++;
+            const grown = [[0, 2.6], [0.75, 2.5], [0.92, 2], [1.05, 1.55], [1.2, 1.25], [1.45, 1.08]];
+            line.splice(0, past, ...grown.map(([k]) => p.map((x, j) => x + on[j] * collar * k)));
+            radii.splice(0, past, ...grown.map(([, w]) => r0 * w));
+        }
+        if (keep) out.tube(line, radii, sides, bark.size, (t) => [collar ? bare * smooth(0.12, 0.5, t) : bare, 0, 1, earth * (1 - 0.55 * t)]);
         for (let f = 0; f < forks; f++) {
             const k = 1 + Math.floor((0.25 + 0.65 * rnd()) * (steps - 1)), on = unit(line[k].map((x, j) => x - line[k - 1][j])), turn = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
             limb(line[k], unit(on.map((x, j) => x + 1.7 * turn[j])), len * (0.3 + 0.35 * rnd()), radii[k] * (0.35 + 0.3 * rnd()), { wander, bend, taper: 0.85, earth, bare, steps: Math.max(3, steps >> 1), forks: forks > 2 ? 1 : 0, keep: fine || radii[k] > 0.012 });
@@ -89,10 +98,9 @@ function limbsMesh(at, bark, sides, fine) {
             const a = k * 1.571 + s * 2.1 + rnd() * 0.8, held = rnd(), long = held < 0.55 ? 0.02 + 0.05 * rnd() : held < 0.84 ? 0.04 + 0.14 * rnd() ** 2 : 0.3 + 0.45 * rnd();
             // (What pointed down it fell on.)
             if (Math.sin(a) > 0.2 && long > 0.07) continue;
-            const r = 0.82 * girth(s, a, bark, (a / 6.283) % 1), p = [0, 0, 0], r0 = long > 0.25 ? 0.007 + 0.011 * rnd() : 0.004 + 0.006 * rnd();
+            const bough = long > 0.25, around = girth(s, a, bark, (a / 6.283) % 1), r = (bough ? 0.45 : 0.82) * around, p = [0, 0, 0], r0 = bough ? 0.007 + 0.011 * rnd() : 0.004 + 0.006 * rnd();
             at(s, r * Math.cos(a) + bowAt(s), r * Math.sin(a), p);
-            const bough = long > 0.25;
-            limb(p, dirOf(Math.cos(a), Math.sin(a), -0.35), long + 0.18 * r, r0, { wander: bough ? 0.3 : 0.1, bend: [0, bough ? -0.5 : -0.1, 0], taper: bough ? 0.8 : 0.3, earth: 0, bare: long > 0.07 ? 0.8 : 0.4, steps: bough ? 11 : 4, forks: bough ? 7 : 0, keep: fine || !bough || r0 > 0.011, snapped: !bough });
+            limb(p, dirOf(Math.cos(a), Math.sin(a), -0.35), long + 0.18 * r, r0, { wander: bough ? 0.3 : 0.1, bend: [0, bough ? -0.5 : -0.1, 0], taper: bough ? 0.8 : 0.3, earth: 0, bare: long > 0.07 ? 0.8 : 0.4, steps: bough ? 11 : 4, forks: bough ? 7 : 0, keep: fine || !bough || r0 > 0.011, snapped: !bough, collar: bough ? 0.55 * around : 0 });
         }
     }
     // Roots, out flat as they lay under the turf: stout ones off the ribs,
