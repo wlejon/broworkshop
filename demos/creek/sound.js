@@ -20,10 +20,14 @@ const SINGERS = {
     // (Heard as they take off.)
     dipper: { when: () => 0, loud: 0.45, near: 4 },
     heron: { when: () => 0, loud: 0.8, near: 9 },
+    hind: { when: () => 0, loud: 0.7, near: 12 },
+    // (It is autumn: the stag roars, most as the light goes.)
+    stag: { when: (el) => 0.12 + 0.75 * smooth(-12, -4, el) * smooth(12, 3, el), loud: 1, near: 16 },
 };
 
-export function createSound({ scene, day, breeze, fire, birds, dipper, heron }) {
+export function createSound({ scene, day, breeze, fire, birds, dipper, heron, deer }) {
     const goers = { dipper, heron };
+    const mouth = (d) => [d.x, d.high + 1.5, d.z];
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
     const clip = (samples) => ctx.createClip(samples, 1);
     ctx.setLimiterEnabled(true);
@@ -130,11 +134,12 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron }) 
             ctx.setBusGain(out, muted ? 0 : 1, 0.4);
             ctx.setBusGain(echo, muted ? 0 : 1, 0.4);
         },
-        /** Let kind sing once, from its perch about `eye` or from where it flies. */
-        sing(kind, eye) {
+        /** Let kind sing once, from its perch about `eye`, from where it flies, or from `by`. */
+        sing(kind, eye, by) {
             const { loud, near = 10, flies } = SINGERS[kind], flock = flies && birds.flocks[kind].birds;
-            const at = flies ? [...flock[Math.floor(rnd() * flock.length)].p] : goers[kind]?.at ?? perch(kind, eye), id = songs[kind][Math.floor(rnd() * 4)];
-            place(ctx.playClip(id, loud * (0.75 + 0.25 * rnd()), false), at, near, kind === 'owl' || kind === 'buzzard' ? 0.14 : 0.05);
+            if (kind === 'stag') { deer.call(deer.each[0], 4); by = mouth(deer.each[0]); }
+            const at = by ?? (flies ? [...flock[Math.floor(rnd() * flock.length)].p] : goers[kind]?.at ?? perch(kind, eye)), id = songs[kind][Math.floor(rnd() * 4)];
+            place(ctx.playClip(id, loud * (0.75 + 0.25 * rnd()), false), at, near, ['owl', 'buzzard', 'stag'].includes(kind) ? 0.14 : 0.05);
             sound.last = { kind, at };
         },
         update(dt, eye) {
@@ -168,6 +173,7 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron }) 
         },
     };
     for (const [kind, goer] of Object.entries(goers)) goer.onFlush = () => sound.sing(kind, goer.at);
+    deer.onFright = (d) => sound.sing('hind', null, mouth(d));
     sound.voices = { water, winds, grass, rains, embers, crickets, songs };
     return sound;
 }

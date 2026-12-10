@@ -291,11 +291,6 @@ const SONGS = {
         }
         return notes;
     },
-    // A heron put up: one hoarse bark or two, "fraank".
-    heron(rnd) {
-        const bark = (t, a) => { const f = 560 + 60 * rnd(); return { t, d: 0.34 + 0.1 * rnd(), f: [f * 0.8, f, f * 0.94, f * 0.72], a, buzz: 88 + 14 * rnd(), rich: 0.8, breath: 0.22, soft: 0.02 }; };
-        return rnd() < 0.5 ? [bark(0, 1)] : [bark(0, 1), bark(0.9 + 0.5 * rnd(), 0.8)];
-    },
     // A buzzard's mew: up quickly, and long down.
     buzzard(rnd) {
         const f = 2150 * (0.94 + 0.12 * rnd()), d = 0.75 + 0.35 * rnd(), one = (t, a) => ({ t, d, f: [f * 0.86, f * 1.12, f * 1.02, f * 0.9, f * 0.76, f * 0.66], a, rich: 0.16, breath: 0.03, soft: 0.04 });
@@ -314,8 +309,64 @@ const SONGS = {
     },
 };
 
-/** A bird's song, one of its own: kind one of SONGS. */
-export const song = (sr, kind, seed) => whistle(sr, SONGS[kind](random(seed)), random(seed + 7000));
+/**
+ * Calls from a throat: { t, d, f: [Hz, ...] (the pitch its cords beat at),
+ * mouth: [[Hz, Hz, width], ...] (what it resounds at, from its first to its
+ * last, and how broadly), rough (how unevenly the cords beat), breath, a }.
+ */
+function throat(sr, notes, rnd) {
+    const end = Math.max(...notes.map((o) => o.t + o.d)) + 0.15, out = new Float32Array(Math.ceil(end * sr));
+    for (const { t, d, f, mouth, rough = 0.1, breath = 0.1, a = 1, rise = 0.12 } of notes) {
+        const from = Math.floor(t * sr), n = Math.floor(d * sr), ring = mouth.map(() => [0, 0]);
+        let phase = 0, long = 1, hard = 1, slow = 0, low = 0;
+        for (let i = 0; i < n + 0.1 * sr && from + i < out.length; i++) {
+            const u = Math.min(1, i / n), s = u * (f.length - 1), k = Math.min(f.length - 2, Math.floor(s)), hz = f[k] + (f[k + 1] - f[k]) * (s - k);
+            slow += 0.0015 * ((rnd() * 2 - 1) - slow);
+            phase += hz * long * (1 + 8 * rough * slow) / sr;
+            if (phase >= 1) { phase -= 1; long = 1 + rough * (rnd() - 0.5); hard = 1 - 1.6 * rough * rnd(); }
+            // Each beat: the cords open slowly and snap shut, air rushing between them while they are open.
+            const open = phase < 0.6 ? Math.sin(Math.PI * phase / 0.6) ** 2 * (phase < 0.42 ? 1 : 1.35) : 0, env = i < n ? Math.min(1, u / rise) * Math.min(1, (1 - u) / 0.3) ** 0.8 : 0;
+            const air = (open * hard + breath * (0.3 + open) * (rnd() * 2 - 1)) * env, x = air - low;
+            low = air;
+            let y = 0;
+            for (const [j, [f0, f1, wide]] of mouth.entries()) {
+                const q = ring[j], r = Math.exp(-Math.PI * wide / sr), c = 2 * r * Math.cos(TAU * (f0 + (f1 - f0) * u) / sr), v = x * (1 - r) + c * q[0] - r * r * q[1];
+                q[1] = q[0]; q[0] = v;
+                y += v * 0.75 ** j * (j % 2 ? -1 : 1);
+            }
+            out[from + i] += a * y;
+        }
+    }
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    for (let i = 0; i < out.length; i++) out[i] *= 0.5 / peak;
+    return out;
+}
+
+const CRIES = {
+    // A heron put up: one hoarse bark or two, "fraank".
+    heron(rnd) {
+        const bark = (t, a) => { const k = 0.92 + 0.16 * rnd(); return { t, d: 0.36 + 0.12 * rnd(), f: [250 * k, 300 * k, 285 * k, 215 * k], mouth: [[950 * k, 820 * k, 170], [1650 * k, 1500 * k, 220], [2700 * k, 2500 * k, 350], [3900, 3700, 500]], rough: 0.4, breath: 0.35, a, rise: 0.06 }; };
+        return rnd() < 0.5 ? [bark(0, 1)] : [bark(0, 1), bark(0.9 + 0.5 * rnd(), 0.8)];
+    },
+    // A stag in the rut: a long roar drawn down as his throat lengthens, some grunts after it.
+    stag(rnd) {
+        const k = 0.94 + 0.12 * rnd(), roar = (t, d, a) => ({ t, d, f: [95 * k, 135 * k, 142 * k, 128 * k, 92 * k], mouth: [[330, 225, 60], [760, 510, 90], [1250, 850, 130], [1750, 1250, 180], [2300, 1800, 260]], rough: 0.22, breath: 0.12, a, rise: 0.15 });
+        // (He lifts his head first.)
+        const notes = [roar(0.7, 2 + 0.8 * rnd(), 1)];
+        let t = notes[0].d + 1.05;
+        for (let i = Math.floor(3.5 * rnd()); i > 0; i--) { const d = 0.35 + 0.25 * rnd(); notes.push(roar(t, d, 0.55 + 0.2 * rnd())); t += d + 0.25 + 0.2 * rnd(); }
+        return notes;
+    },
+    // A hind that has seen something: a short gruff bark.
+    hind(rnd) {
+        const k = 0.94 + 0.12 * rnd();
+        return [{ t: 0, d: 0.2, f: [330 * k, 460 * k, 380 * k, 230 * k], mouth: [[620, 500, 110], [1350, 1150, 170], [2400, 2200, 260]], rough: 0.3, breath: 0.25, a: 1, rise: 0.05 }];
+    },
+};
+
+/** A song or a call, one of its own: kind one of SONGS or CRIES. */
+export const song = (sr, kind, seed) => (CRIES[kind] ? throat(sr, CRIES[kind](random(seed)), random(seed + 7000)) : whistle(sr, SONGS[kind](random(seed)), random(seed + 7000)));
 
 /** A field cricket: chirps of four strokes, its tempo its own. */
 export function cricket(sr, seed, { hz = 4600, chirps = 2.3 }) {

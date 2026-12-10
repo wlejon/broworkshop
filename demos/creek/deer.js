@@ -167,7 +167,7 @@ const angle = (a, b) => Math.atan2(b[2] - a[2], b[1] - a[1]);
 /** One deer's place, its steps and its pose. */
 class Deer {
     constructor(node, stag, rnd, x, z) {
-        Object.assign(this, { node, stag, rnd, x, z, yaw: rnd() * 6.283, speed: 0, going: 0, pitch: 0, high: landAt(x, z), round: rnd(), trot: 0, head: 1, down: 1, look: 0, gaze: 0, left: 2 + 9 * rnd(), t: 100 * rnd(), to: null, turn: 0 });
+        Object.assign(this, { node, stag, rnd, x, z, yaw: rnd() * 6.283, speed: 0, going: 0, pitch: 0, high: landAt(x, z), round: rnd(), trot: 0, head: 1, down: 1, look: 0, gaze: 0, left: 2 + 9 * rnd(), t: 100 * rnd(), to: null, turn: 0, calling: 0, cry: 0 });
         this.feet = LEGS.map((leg) => ({ at: this.under(leg, 0), from: null, lift: 0, fold: 0 }));
         this.pose = new Float32Array(16 * BONES.length);
     }
@@ -204,6 +204,8 @@ class Deer {
         this.high += (mix(hind, fore, 0.63) - 0.012 - this.high) * ease;
         this.head += (this.down - this.head) * Math.min(1, 1.6 * dt);
         this.gaze += (this.look - this.gaze) * Math.min(1, 3 * dt);
+        this.calling -= dt;
+        this.cry += ((this.calling > 0 ? 1 : 0) - this.cry) * Math.min(1, 3.5 * dt);
     }
     /** Bend its bones to where it is, and draw it there. */
     set() {
@@ -222,10 +224,12 @@ class Deer {
         hang(B.chest, 0.05 * h + breath);
         const nod = 0.05 * busy * Math.sin(4 * Math.PI * this.round + 1), crop = h * 0.07 * Math.sin(t * 2.3) * smooth(0.8, 1, h), g = this.gaze * (1 - h);
         // Its neck: up and a little forward, or let down till its lips are in the grass.
-        hang(B.neck0, mix(0.16 + 0.2 * trot, 1.02, h) + nod, 0.25 * g + 0.12 * h * Math.sin(t * 0.31));
+        // (Calling, it stretches its neck out and lays its head back.)
+        const cry = this.cry * (1 - h);
+        hang(B.neck0, mix(0.16 + 0.2 * trot, 1.02, h) + 0.3 * cry + nod, 0.25 * g + 0.12 * h * Math.sin(t * 0.31));
         hang(B.neck1, mix(0.04, 0.58, h), 0.3 * g + 0.1 * h * Math.sin(t * 0.31));
         hang(B.neck2, mix(0, 0.3, h), 0.25 * g);
-        hang(B.head, mix(-0.12 - 0.25 * trot, -1.12, h) + crop - nod, 0.2 * g + 0.15 * h * Math.sin(t * 0.8));
+        hang(B.head, mix(-0.12 - 0.25 * trot, -1.12, h) - 0.75 * cry + crop - nod, 0.2 * g + 0.15 * h * Math.sin(t * 0.8));
         const flick = (o) => Math.max(0, Math.sin(t * 0.9 + o) * Math.sin(t * 2.3 + 2 * o) - 0.55) * Math.sin(t * 21);
         hang(B['ear+'], 0.2 * flick(0), 0.9 * flick(0) - 0.2 * h); hang(B['ear-'], 0.2 * flick(2), -0.9 * flick(2) + 0.2 * h);
         hang(B.tail, -0.5 * Math.max(0, flick(4)) * 2, 1.2 * flick(4));
@@ -306,10 +310,14 @@ export async function createDeer(scene, stands) {
         each.push(new Deer(node, i === 0, rnd, ...spot(9)));
         each[i].set();
     }
-    return {
+    const herd = {
         each,
         get home() { return home; },
         get fleeing() { return fled > 0; },
+        /** Called with the one that barks as they take fright. */
+        onFright: null,
+        /** Let one lift its head and call for s seconds. */
+        call(d, s) { if (!d.run) Object.assign(d, { calling: s, down: 0, look: 0, to: null, left: s + 1.5 }); },
         update(dt, eye, { dark }) {
             if (dt <= 0) return;
             const off = each.map((d) => Math.hypot(d.x - eye[0], d.z - eye[2])), least = Math.min(...off);
@@ -324,6 +332,7 @@ export async function createDeer(scene, stands) {
                 home = pasture(eye, 52, 80, [each[0].x, each[0].z]) ?? home;
                 for (const d of each) { d.to = spot(8); d.run = true; d.left = 0.5 * rnd(); d.down = 0; }
                 fled = 9;
+                herd.onFright?.(each[off.indexOf(least)]);
             }
             if ((stay -= dt) < 0) { home = pasture([home[0], 0, home[1]], 8, 22) ?? home; stay = 50 + 60 * rnd(); }
             // (The trees about them, looked up now and then.)
@@ -365,4 +374,5 @@ export async function createDeer(scene, stands) {
             }
         },
     };
+    return herd;
 }
