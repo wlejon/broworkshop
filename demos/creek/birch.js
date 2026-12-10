@@ -29,22 +29,23 @@ function birchMesh(seed, { twigs, wide, sides, fine, rows }) {
             thick.push((0.0115 * (1 - 0.93 * t ** 0.9) + 0.006 * Math.exp(-t * 30)) * (m ? 0.8 : 1));
         }
         out.tube(stem, thick, sides, 0.1, (t) => [0, t < 0.8 ? 1 : 1 - 4 * (t - 0.8), t * high, own]);
-        const count = Math.round(30 * high);
+        boughs.push({ line: stem.slice(-3), len: 0.16 * high, own });
+        const count = Math.round(44 * high);
         for (let b = 0; b < count; b++) {
             const s = 0.2 + 0.76 * ((b + 0.6 * rnd()) / count), [p] = along(stem, s), a = b * 2.4 + 0.9 * rnd(), mine = rnd();
             // Longest a third of the way up the crown; steep near the top.
-            const len = 0.27 * Math.sin(Math.PI * (0.16 + 0.84 * (s - 0.2) / 0.8) ** 0.75) * (0.7 + 0.5 * rnd()) + 0.03, line = [p], radii = [], r0 = 0.0007 + 0.0125 * len;
+            const len = 0.27 * Math.sin(Math.PI * (0.16 + 0.84 * (s - 0.2) / 0.8) ** 0.75) * (0.5 + 0.7 * rnd()) + 0.03, line = [p], radii = [], r0 = 0.0007 + 0.0125 * len;
             let d = unit([Math.cos(a), 0.95 + 0.8 * s, Math.sin(a)]), q = p;
             for (let k = 1; k <= 7; k++) {
-                d = unit([d[0] + 0.1 * (rnd() - 0.5), d[1] - 0.27 * (k / 7) ** 1.2, d[2] + 0.1 * (rnd() - 0.5)]);
+                d = unit([d[0] + 0.1 * (rnd() - 0.5), d[1] - (0.13 + 0.13 * mine) * (k / 7) ** 1.2, d[2] + 0.1 * (rnd() - 0.5)]);
                 q = q.map((x, j) => x + d[j] * len / 7);
                 line.push(q);
             }
             for (let k = 0; k <= 7; k++) radii.push(r0 * (1 - 0.85 * k / 7));
             out.tube(line, radii, Math.max(3, sides >> 1), 0.1, (t) => [0, 0.55 * (1 - 2.5 * t), p[1] + (q[1] - p[1]) * t, mine]);
             boughs.push({ line, len, own: mine });
-            for (let k = 0; k < 4; k++) {
-                const [f, on] = along(line, 0.25 + 0.17 * k + 0.1 * rnd()), side = k % 2 ? 1 : -1, l = len * (0.5 - 0.07 * k) * (0.7 + 0.5 * rnd()), sub = [f];
+            for (let k = 0; k < 6; k++) {
+                const [f, on] = along(line, 0.2 + 0.12 * k + 0.1 * rnd()), side = k % 2 ? 1 : -1, l = len * (0.58 - 0.065 * k) * (0.7 + 0.5 * rnd()), sub = [f];
                 let e = unit([on[0] + side * -on[2] * 0.9, on[1] + 0.1, on[2] + side * on[0] * 0.9]), g = f;
                 for (let i = 1; i <= 4; i++) { e = unit([e[0], e[1] - 0.22 * i / 2, e[2]]); g = g.map((x, j) => x + e[j] * l / 4); sub.push(g); }
                 if (fine) out.tube(sub, [0.45, 0.36, 0.28, 0.2, 0.1].map((x) => x * r0), 3, 0.1, () => [0, 0, f[1], mine]);
@@ -80,14 +81,18 @@ function snagMesh(seed, sides, fine) {
     return out.mesh();
 }
 
-/** The birches and the snags. Where each stands is added to `stands`: x, y, z and its height. */
+/**
+ * The birches and the snags. Where each stands is added to `stands`: x, y, z
+ * and its height; `standing` has the birches' alone.
+ */
 export async function createBirches(scene, scans, stands) {
-    const rnd = random(9091), KINDS = 3, rows = Array.from({ length: KINDS }, () => new Rows()), dead = [new Rows(), new Rows()];
+    const rnd = random(9091), KINDS = 3, rows = Array.from({ length: KINDS }, () => new Rows()), dead = [new Rows(), new Rows()], standing = [];
     let count = 0;
     const plant = (x, z, h) => {
         const y = landAt(x, z);
         rows[count++ % KINDS].add(rnd() * 6.283, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.08, h, x, y - 0.05, z, x, z, rnd(), h);
         stands.push([x, y, z, h]);
+        standing.push([x, y, z, h]);
     };
     const clear = (x, z, r) => stands.every((s) => Math.hypot(s[0] - x, s[2] - z) > r);
     // By the creek a few where they are wanted, and the rest as the ground has it.
@@ -114,8 +119,13 @@ export async function createBirches(scene, scans, stands) {
         node.hookStill = true;
         nodes.push(node);
     };
-    const LEVELS = [[0, { twigs: 2300, wide: 0.85,sides: 10, fine: true, rows: 2 }, 26], [26, { twigs: 880, wide: 1.4, sides: 6, fine: false, rows: 1 }, 70], [70, { twigs: 380, wide: 2.1, sides: 4, fine: false, rows: 1 }, 170], [170, { twigs: 150, wide: 3.4,sides: 3, fine: false, rows: 1 }, 0]];
+    const LEVELS = [
+        [0, { twigs: 2300, wide: 0.85, sides: 10, fine: true, rows: 2 }, 24],
+        [24, { twigs: 1900, wide: 0.95, sides: 6, fine: false, rows: 1 }, 60],
+        [60, { twigs: 900, wide: 1.35, sides: 4, fine: false, rows: 1 }, 150],
+        [150, { twigs: 320, wide: 2.2, sides: 3, fine: false, rows: 1 }, 0],
+    ];
     for (const [k, r] of rows.entries()) await grow(`birch ${k}`, r, LEVELS.map(([from, parts, to], l) => ({ mesh: birchMesh(k + 1, parts), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: l === 1 })));
     for (const [k, r] of dead.entries()) await grow(`snag ${k}`, r, [[0, 9, true, 60], [60, 4, false, 400]].map(([from, sides, fine, to]) => ({ mesh: snagMesh(k + 1, sides, fine), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: !fine })));
-    return nodes;
+    return { nodes, standing };
 }

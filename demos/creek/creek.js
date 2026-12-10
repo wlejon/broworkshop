@@ -86,7 +86,8 @@ export async function createCreek(scene) {
     const grass = await createGrass(scene, scans, about);
     const herbs = await createHerbs(scene, about);
     const trees = await createTrees(scene, scans);
-    trees.push(...await createBirches(scene, scans, trees.stands));
+    const birches = await createBirches(scene, scans, trees.stands);
+    trees.push(...birches.nodes);
     const log = await createLog(scene, scans, mossy), moss = await createMoss(scene, scans, mossy);
     const water = await createWater(scene);
 
@@ -106,7 +107,7 @@ export async function createCreek(scene) {
     const fire = await createFire(scene, scans, clouds.field, water);
     const day = await createDay(scene, { sun, mist, clouds, fire });
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
-    const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt });
+    const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt, birches: birches.standing });
     const weather = await createWeather(scene, { day, breeze, water, fire, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);

@@ -40,6 +40,11 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     return v;
 }
 
+pub fn opacity(v: mesh::Vertex) -> f32 {
+    if (v.v0.w > 0.5) { return 1.0; }
+    return sprig::shade(twigs, custom::surface, v.uv);
+}
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let up = v.v0.x;

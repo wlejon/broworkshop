@@ -31,6 +31,11 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     return v;
 }
 
+pub fn opacity(v: mesh::Vertex) -> f32 {
+    if (v.v0.x < 0.5 || v.uv.x + v.uv.y <= 0.0) { return 1.0; }
+    return sprig::shade(twigs, custom::surface, v.uv);
+}
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let needles = step(0.5, v.v0.x);

@@ -12,14 +12,26 @@ function leafMesh() {
     });
 }
 
+/** A birch's, 1 long: broad near its foot, drawn to a point. */
+function birchLeafMesh() {
+    return grid(2, 6, (u, v, o) => {
+        const across = u * 2 - 1, wide = 0.37 * (v < 0.3 ? Math.sin(v / 0.3 * 1.571) ** 0.7 : (1 - (v - 0.3) / 0.7) ** 0.85) + 0.004;
+        o.p[0] = across * wide; o.p[1] = Math.abs(across) * wide * 0.3 + 0.25 * (v - 0.4) ** 2; o.p[2] = v - 0.5;
+        o.uv[0] = across; o.uv[1] = v;
+    });
+}
+
 const LYING = 1100, ABOUT = 240, REACH = 34;
+/** How many lie under a birch, and how far from the creek's middle a birch is given them, m. */
+const UNDER = 420, WITHIN = 150;
 
 /**
- * The leaves; `current` is the stream's (x, z, across, depth, out). Gives
+ * The leaves; `current` is the stream's (x, z, across, depth, out),
+ * `birches` where each of those stands: x, y, z and its height. Gives
  * `update` and, of each on the move, where it is and how (`each`: p, how
  * `aloft` | `afloat` | `lying`).
  */
-export async function createLeaves(scene, { current, breeze, groundAt }) {
+export async function createLeaves(scene, { current, breeze, groundAt, birches }) {
     const rnd = random(2718), mesh = leafMesh();
     const size = () => 0.042 + 0.034 * rnd(), tone = () => [rnd(), rnd(), 0];
 
@@ -33,9 +45,25 @@ export async function createLeaves(scene, { current, breeze, groundAt }) {
     const lying = scene.createInstancedMesh({ name: 'litter', mesh, capacity: litter.count, instances: litter.data, doubleSided: true, castsShadow: false });
     await hook(lying, 'leaf');
 
-    const node = scene.createInstancedMesh({ name: 'leaves', mesh, capacity: ABOUT, instances: new Float32Array(16 * ABOUT), doubleSided: true, castsShadow: false });
-    node.cullMargin = 60;
-    await hook(node, 'leaf');
+    // Under each birch its own, thickest within its crown, most of them caught up in the grass.
+    const birchLeaf = birchLeafMesh(), gold = () => [0.34 + 0.4 * rnd() ** 1.5, rnd(), 0], under = new Rows();
+    for (const [tx, , tz, h] of birches) {
+        if (Math.hypot(tx, tz) > WITHIN) continue;
+        for (let i = 0; i < UNDER; i++) {
+            const r = 0.36 * h * Math.sqrt(-Math.log(1 - 0.95 * rnd())), a = rnd() * 6.283, x = tx + r * Math.cos(a), z = tz + r * Math.sin(a);
+            if (pastEdge(x, z) < 0.2) continue;
+            under.add(rnd() * 6.283, (rnd() - 0.5) * 1.1, (rnd() - 0.5) * 1.1, 0.036 + 0.02 * rnd(), x, landAt(x, z) + 0.015 + 0.1 * rnd() ** 1.5, z, ...gold(), 0.35 * rnd());
+        }
+    }
+    const fall = scene.createInstancedMesh({ name: 'birch litter', mesh: birchLeaf, capacity: under.count, instances: under.data, lods: [{ mesh: birchLeaf, minDistance: 0, maxDistance: 60, fade: 0.3, castsShadow: false }], doubleSided: true, castsShadow: false });
+    await hook(fall, 'leaf');
+
+    const nodes = [];
+    for (const [name, m] of [['leaves', mesh], ['birch leaves', birchLeaf]]) {
+        const node = scene.createInstancedMesh({ name, mesh: m, capacity: ABOUT, instances: new Float32Array(16 * ABOUT), doubleSided: true, castsShadow: false });
+        node.cullMargin = 60;
+        nodes.push(await hook(node, 'leaf'));
+    }
 
     const flow = [0, 0, 0];
     /** Put one down on the stream, z m along it. */
@@ -44,13 +72,14 @@ export async function createLeaves(scene, { current, breeze, groundAt }) {
         Object.assign(l, { how: 'afloat', p: [x, 0.004, z], tilt: 0, roll: 0, turn: (rnd() - 0.5) * 0.5, age: 0 });
     };
     const each = Array.from({ length: ABOUT }, (_, i) => {
-        const l = { size: size(), tone: tone(), yaw: rnd() * 6.283, own: rnd() * 100, how: 'lying', p: [0, -50, 0], tilt: 0, roll: 0, turn: 0, age: 1e9 };
+        // (Every third a birch's.)
+        const birch = i % 3 === 2, l = { birch, size: birch ? 0.04 + 0.016 * rnd() : size(), tone: birch ? gold() : tone(),yaw: rnd() * 6.283, own: rnd() * 100, how: 'lying', p: [0, -50, 0], tilt: 0, roll: 0, turn: 0, age: 1e9 };
         if (i < 0.6 * ABOUT) launch(l, (rnd() - 0.5) * 2 * REACH);
         return l;
     });
     let due = 0;
     return {
-        each, lying,
+        each, lying, birches,
         update(dt, eye) {
             if (dt <= 0) return;
             // One comes loose now and then, and a flurry in a gust.
@@ -60,11 +89,23 @@ export async function createLeaves(scene, { current, breeze, groundAt }) {
                 // (The one longest down is let go of for it.)
                 const l = each.filter((l) => l.how === 'lying').sort((a, b) => b.age - a.age)[0];
                 if (!l) break;
-                const a = rnd() * 6.283, r = 2 + 18 * rnd(), x = eye[0] + r * Math.cos(a), z = eye[2] + r * Math.sin(a);
-                if (pastEdge(x, z) > 14) continue;
-                Object.assign(l, { how: 'aloft', p: [x, landAt(x, z) + 1.6 + 2.6 * rnd(), z], turn: (rnd() - 0.5) * 9, age: 0 });
+                const a = rnd() * 6.283;
+                let x, y, z;
+                if (l.birch) {
+                    // Out of the crown of one that is near.
+                    const near = birches.filter((t) => Math.hypot(t[0] - eye[0], t[2] - eye[2]) < 32);
+                    if (!near.length) { l.age = 0; continue; }
+                    const [tx, ty, tz, h] = near[Math.floor(rnd() * near.length)], r = 0.2 * h * Math.sqrt(rnd());
+                    [x, y, z] = [tx + r * Math.cos(a), ty + h * (0.3 + 0.6 * rnd()), tz + r * Math.sin(a)];
+                } else {
+                    const r = 2 + 18 * rnd();
+                    [x, z] = [eye[0] + r * Math.cos(a), eye[2] + r * Math.sin(a)];
+                    if (pastEdge(x, z) > 14) continue;
+                    y = landAt(x, z) + 1.6 + 2.6 * rnd();
+                }
+                Object.assign(l, { how: 'aloft', p: [x, y, z], turn: (rnd() - 0.5) * 9, age: 0 });
             }
-            const blow = 0.2 + 1.5 * breeze.strength, rows = new Rows();
+            const blow = 0.2 + 1.5 * breeze.strength, rows = [new Rows(), new Rows()];
             for (const l of each) {
                 l.age += dt;
                 const { p } = l;
@@ -92,9 +133,9 @@ export async function createLeaves(scene, { current, breeze, groundAt }) {
                     // Carried out of reach: another comes down from upstream.
                     if (p[2] > eye[2] + REACH || p[2] < eye[2] - REACH - 2) launch(l, p[2] > eye[2] + REACH && l.age > 5 ? eye[2] - REACH + 3 * rnd() : eye[2] + (rnd() - 0.5) * 2 * REACH);
                 }
-                rows.add(l.yaw, l.tilt, l.roll, l.size, ...p, ...l.tone, l.how === 'afloat' ? 1 : 0.5);
+                rows[l.birch ? 1 : 0].add(l.yaw, l.tilt, l.roll, l.size, ...p, ...l.tone, l.how === 'afloat' ? 1 : 0.5);
             }
-            node.setInstances(rows.data);
+            for (const k of [0, 1]) nodes[k].setInstances(rows[k].data);
         },
     };
 }

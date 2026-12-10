@@ -15,6 +15,14 @@ pub fn read(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, layer:
     return vec4<f32>(matter::linear_of(c.xyz), mix(edge, smoothstep(0.08, 0.6, c.w), far));
 }
 
+// How much of the light a card stops there (a hook's `opacity`), its layer's
+// number in its uv's x, in twos: what of it is needle or leaf, thickened the
+// more its shadow's texels take in of it.
+pub fn shade(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>) -> f32 {
+    let layer = floor(uv.x * 0.5);
+    return smoothstep(0.08, 0.7, twigs.sample(s, vec3<f32>(uv.x - 2.0 * layer, uv.y, layer)).w);
+}
+
 // A card's normal, turned the way the needle or leaf there faces.
 pub fn facing(leans: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, layer: f32, pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     let l = leans.sample(s, vec3<f32>(uv.x, uv.y, layer)).xy * 2.0 - 1.0;

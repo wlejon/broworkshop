@@ -352,6 +352,14 @@ test('leaves go down the stream, keep to it, and come down in a gust', () => {
     for (let i = 0; i < 240; i++) { leaves.update(1 / 30, eye); most = Math.max(most, leaves.each.filter((l) => l.how === 'aloft').length); }
     breeze.strength = blow;
     check(most > 8, `${most} in the air at the most`);
+
+    // A birch's come down out of its crown, and near it.
+    const birch = leaves.birches[0], under = [birch[0] + 2, birch[1] + 1.6, birch[2] + 2];
+    breeze.strength = 1.6;
+    let high = 0;
+    for (let i = 0; i < 900; i++) { leaves.update(1 / 30, under); for (const l of leaves.each) if (l.birch && l.how === 'aloft') high = Math.max(high, l.p[1] - birch[1]); }
+    breeze.strength = blow;
+    check(high > 0.4 * birch[3], `from ${high} m up a birch of ${birch[3]} m`);
 });
 
 test('the breeze comes and goes without a beat', () => {

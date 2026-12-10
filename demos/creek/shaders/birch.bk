@@ -38,6 +38,12 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     return v;
 }
 
+// The light comes through between the leaves.
+pub fn opacity(v: mesh::Vertex) -> f32 {
+    if (v.v0.x < 0.5) { return 1.0; }
+    return sprig::shade(twigs, custom::surface, v.uv);
+}
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let own = v.v0.w;
@@ -47,7 +53,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (v.v0.x > 0.5) {
         let layer = floor(v.uv.x * 0.5);
         let uv = vec2<f32>(v.uv.x - 2.0 * layer, v.uv.y);
-        let c = sprig::read(twigs, custom::surface, uv, layer, v.cam_dist);
+        // (Its leaves are broad: far off they need no thickening, as needles do.)
+        let c = sprig::read(twigs, custom::surface, uv, layer, 0.0);
         let open = smoothstep(0.1, 0.9, v.v0.y);
         let light = dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1));
         // Some trees have turned sooner than others, and the crown before the foot.
