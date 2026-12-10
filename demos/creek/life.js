@@ -80,6 +80,9 @@ async function createFlutterers(scene, { fire }) {
             const day = elevation > 3, night = dark > 0.5 && fire.lit > 0.3;
             node.visible = day || night;
             if (!node.visible) { for (const b of each) b.lost = true; return; }
+            // (A moth's shadow, so near so broad a flame, is a blur not worth
+            // drawing the fire's shadows over for.)
+            if (node.castsShadow !== day) node.castsShadow = day;
             const rows = new Rows(), foot = fire.foot;
             for (const [i, b] of each.entries()) {
                 if (night && i >= MOTHS) continue;
@@ -205,6 +208,9 @@ export async function createLife(scene, { fire, breeze }) {
             midges.visible = day.elevation > -4;
             midges.setShaderUniform('out', smooth(1.25, 0.7, breeze.strength));
             flutterers.update(dt, eye, day, breeze);
+            // (By night the fire alone would cast them, on a bed too dark to show it.)
+            const lit = day.dark < 0.5;
+            if (trout.node.castsShadow !== lit) trout.node.castsShadow = lit;
             trout.update(dt, eye);
         },
     };
