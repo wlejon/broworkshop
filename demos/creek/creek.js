@@ -105,7 +105,7 @@ export async function createCreek(scene) {
     const day = await createDay(scene, { sun, mist, clouds, fire });
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt });
-    const weather = await createWeather(scene, { day, breeze, water, groundAt });
+    const weather = await createWeather(scene, { day, breeze, water, fire, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     const dragonflies = await createDragonflies(scene, [...log.boughs.map((b) => b.line.at(-1)), ...perches]);

@@ -9,7 +9,7 @@ const BOX = [11, 7, 11], DROPS = 9000, SPLASHES = 1000;
 /** s before a shower comes of itself, and between two; how long one lasts. */
 const FIRST = 420, BETWEEN = [480, 900], LASTS = [110, 210];
 
-export async function createWeather(scene, { day, breeze, water, groundAt }) {
+export async function createWeather(scene, { day, breeze, water, fire, groundAt }) {
     const rnd = random(5150), rows = new Rows();
     for (let i = 0; i < DROPS; i++) rows.add(0, 0, 0, 1, 0, 0, 0, rnd(), rnd(), rnd(), (i + 0.5) / DROPS);
     const mesh = new Mesh({
@@ -19,7 +19,7 @@ export async function createWeather(scene, { day, breeze, water, groundAt }) {
     const node = scene.createInstancedMesh({ name: 'rain', mesh, capacity: DROPS, instances: rows.data, color: [0.5, 0.5, 0.5, 0.5], doubleSided: true, castsShadow: false, fleeting: true });
     node.cullMargin = BOX[0];
     node.visible = false;
-    await hook(node, 'rain', { size: BOX, rain: 0, way: [0, -7, 0], along: [0, 0, 0], fell: [0, 0, 0] });
+    await hook(node, 'rain', { size: BOX, rain: 0, way: [0, -7, 0], along: [0, 0, 0], fell: [0, 0, 0], hearth: fire.light.position, glow: 0 });
 
     // Where drops come down on the ground by the eye, each for a moment. (On the water, water.bk has them.)
     const quad = new Mesh({
@@ -85,7 +85,7 @@ export async function createWeather(scene, { day, breeze, water, groundAt }) {
             for (const [i, quick] of [0.8, 1, 1.2].entries()) fell[i] = (fell[i] + way[1] * quick * dt) % BOX[1];
             node.position = eye;
             const within = (v, i) => (((v - eye[i]) / BOX[i]) % 1 + 1) % 1;
-            for (const [k, v] of Object.entries({ rain, way, along: [within(gone[0], 0), within(gone[2], 2), 0], fell: fell.map((y) => within(y, 1)) })) node.setShaderUniform(k, v);
+            for (const [k, v] of Object.entries({ rain, way, glow: fire.light.intensity,along: [within(gone[0], 0), within(gone[2], 2), 0], fell: fell.map((y) => within(y, 1)) })) node.setShaderUniform(k, v);
         },
     };
     return weather;

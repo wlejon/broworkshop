@@ -14,6 +14,8 @@ struct Params {
     way: vec3<f32>,     // how it falls, m/s
     along: vec3<f32>,   // how far the box's air has gone past the eye, in boxes: x, z and
     fell: vec3<f32>,    // the same of y, for the small drops, the middling and the large
+    hearth: vec3<f32>,  // where the fire is, and
+    glow: f32,          // how strong its light, candela
 }
 @binding(4, 0) var params: uniform<Params>;
 
@@ -52,6 +54,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // (What is behind it, most of all: at night that is brighter than what is over it.)
     let beyond = lighting::sky_along(normalize(vec3<f32>(dir.x, max(dir.y, 0.0) + 0.2, dir.z)));
     out.emissive = max(sky * 0.8, beyond * 1.1) +lighting::sun_light(v.world_pos) * (0.04 + 0.5 * pow(c, 12.0));
+    // The fire's light too, the most from the drops between it and the eye.
+    let to_fire = params.hearth - scene::camera.eye_world.xyz - v.world_pos;
+    let off = max(length(to_fire), 0.3);
+    out.emissive += vec3<f32>(1.0, 0.43, 0.13) * params.glow / (off * off) * (0.03 + 0.45 * pow(max(dot(dir, to_fire / off), 0.0), 8.0));
     let y = v.uv.y;
     out.alpha = 0.6 * v.v0.x * smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.75, y);
     return out;
