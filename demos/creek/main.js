@@ -13,7 +13,7 @@ addEventListener('resize', fit);
 
 const scene = canvas.getContext('scene');
 const creek = await createCreek(scene), { day } = creek;
-const sound = createSound(scene, day);
+const sound = createSound(creek);
 /** The first of HOURS still to come. */
 const nextHour = () => {
     const from = day.gliding ? day.target : day.hour, ahead = (h) => (((h - from) % 24) + 24) % 24 || 24;
@@ -66,7 +66,7 @@ function frame(now) {
     // Held, [ and ] turn the hour back and on.
     const turn = (keys.has(']') ? 1 : 0) - (keys.has('[') ? 1 : 0);
     if (turn) { day.gliding = false; day.apply(day.hour + turn * 0.6 * dt); }
-    day.update(dt);
+    creek.update(dt);
     sound.update(dt, cam.eye);
     requestAnimationFrame(frame);
 }

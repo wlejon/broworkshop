@@ -1,0 +1,41 @@
+// The flames, marched through the box that stands about them, in front of
+// whatever is nearer than they are.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import flame;
+
+struct Params {
+    foot: vec3<f32>,    // where it burns
+    t: f32,
+    lean: vec2<f32>,
+    lit: f32,
+    high: f32,
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let dist = max(length(v.world_pos), 1e-3);
+    let dir = v.world_pos / dist;
+    // How far along the ray the opaque scene is.
+    let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
+    let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
+    let jitter = fract(52.9829189 * fract(dot(v.pixel + 5.588 * floor(fract(params.t * 1.7) * 61.0), vec2<f32>(0.06711056, 0.00583715))));
+    let f = flame::Fire { t: params.t, lit: params.lit, high: params.high, lean: params.lean };
+    let c = flame::seen(field, custom::repeat, scene::camera.eye_world.xyz - params.foot, dir, far, f, 44, jitter);
+    // Light, and hardly a body: what little covers carries it all.
+    let bright = max(c.x, max(c.y, c.z));
+    let cover = max(1.0 - c.w, bright > 0.0 ? 0.02 : 0.0);
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.roughness = 1.0;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.0;
+    out.emissive = c.xyz / max(cover, 0.02);
+    out.alpha = cover;
+    return out;
+}

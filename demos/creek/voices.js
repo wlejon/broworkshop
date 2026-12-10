@@ -1,6 +1,6 @@
 // voices.js — the creek's sounds, each made sample by sample: a brook of
-// bubbles, air in trees and grass, birds, crickets, owls, and the glen's
-// echo. A loop is written round its own end, so it has no seam.
+// bubbles, air in trees and grass, a fire, birds, crickets, owls, and the
+// glen's echo. A loop is written round its own end, so it has no seam.
 import { random } from "/app/land.js";
 
 const TAU = 2 * Math.PI;
@@ -47,22 +47,24 @@ function wander(n, rnd, depth, cycles) {
  * radius (Minnaert's 3 m/s over it) and rising as it nears the surface,
  * over the pour of the water itself and the faint hiss of what breaks finer.
  * rate: bubbles a second; small, large: their radii, mm; clump: how many
- * come together; pour, hiss: their shares.
+ * come together, and over how long (s); pour, hiss: their shares; gurgle:
+ * how far it comes and goes; lively: how far a few bubbles stand over the
+ * rest; gentle: how softly each begins, s.
  */
-export function brook(sr, seed, { seconds = 18, rate = 260, small = 0.5, large = 5, clump = 1, pour = 0, hiss = 0.3, gurgle = 0.5 }) {
+export function brook(sr, seed, { seconds = 18, rate = 260, small = 0.5, large = 5, clump = 1, over = 0.16, pour = 0, hiss = 0.3, gurgle = 0.5, lively = 2.2, gentle = 0.0012 }) {
     const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
-    const busy = wander(n, rnd, gurgle, [5, 13, 31, 47, 83]);
+    const busy = wander(n, rnd, gurgle, [2, 5, 11, 17]);
     let plunge = 0, left = 0;
     for (let b = 0; b < rate * seconds; b++) {
         // A plunge of the water takes its air down together.
         if (left-- <= 0) { plunge = rnd() * n; left = rnd() * 2 * (clump - 1); }
-        const at = Math.floor(plunge + (clump > 1 ? rnd() ** 1.5 * 0.16 * sr : 0)) % n;
+        const at = Math.floor(plunge + (clump > 1 ? rnd() ** 1.5 * over * sr : 0)) % n;
         if (rnd() * 1.6 > busy(at)) continue;
         // Many small, few large.
         const r = small * (large / small) ** (rnd() ** 1.7) * 1e-3;
         const damp = 0.13 / r + 0.0072 * r ** -1.5, rise = rnd() < 0.35 ? 0.1 * damp * rnd() : 0;
-        const amp = (r * 1e3) ** 0.7 * rnd() ** 2.2, len = Math.min(n, Math.floor(sr * 6.5 / damp));
-        const w = TAU * 3 / r / sr, fade = Math.exp(-damp / sr), up = rise / sr, soft = Math.floor(sr * 0.0012);
+        const amp = (r * 1e3) ** 0.7 * rnd() ** lively, len = Math.min(n, Math.floor(sr * 6.5 / damp));
+        const w = TAU * 3 / r / sr, fade = Math.exp(-damp / sr), up = rise / sr, soft = Math.floor(sr * gentle);
         let phase = 0, e = amp;
         for (let i = 0; i < len; i++) {
             phase += w * (1 + up * i);
@@ -72,27 +74,66 @@ export function brook(sr, seed, { seconds = 18, rate = 260, small = 0.5, large =
     }
     level(out, 1);
     const fine = level(filtered(filtered(white(n, rnd), sr, 'high', 700), sr, 'low', 3800), 1);
-    const deep = level(filtered(filtered(white(n, rnd), sr, 'band', 420, 0.8), sr, 'low', 900), 1);
-    const breathe = wander(n, rnd, 0.35, [3, 7, 17, 29]), surge = wander(n, rnd, 0.8, [23, 41, 59, 97, 131]);
+    const deep = level(filtered(filtered(white(n, rnd), sr, 'band', 380, 0.6), sr, 'low', 850), 1);
+    const breathe = wander(n, rnd, 0.3, [2, 5, 9, 14]), surge = wander(n, rnd, 0.45, [3, 7, 13, 22]);
     for (let i = 0; i < n; i++) out[i] += hiss * breathe(i) * fine[i] + pour * surge(i) * deep[i];
     return level(out, 0.1);
 }
 
 /**
- * Air through needles (a low sough) or blades (a dry rustle): it swells and
- * sinks, and brightens as it swells.
+ * Air through needles (a low sough) or blades (a dry rustle), at one
+ * strength: it holds no swell, which would come round with the loop. The
+ * swelling is sound.js's, as the breeze has it.
  */
-export function air(sr, seed, { seconds = 24, low, high, swell = 0.9, flutter = 0.2 }) {
+export function air(sr, seed, { seconds = 20, low, high }) {
     const rnd = random(seed), n = Math.round(sr * seconds), raw = filtered(white(n, rnd), sr, 'high', low);
     // Three octaves from its body to its top each fall away, as moving air's do.
-    const shade = (top) => level(filtered(filtered(filtered(raw, sr, 'low', top * 0.4, 0.5), sr, 'low', top, 0.6), sr, 'low', top * 2), 1);
-    const dull = shade(high * 0.5), bright = shade(high * 1.3);
-    const rise = wander(n, rnd, swell * 1.6, [2, 3, 5, 8]), beat = wander(n, rnd, flutter, [29, 47, 83, 131]);
-    for (let i = 0; i < n; i++) {
-        const s = Math.min(2, rise(i)), k = s / 2;
-        dull[i] = (0.12 + s) * beat(i) * (dull[i] * (1 - k) + bright[i] * k);
+    return level(filtered(filtered(filtered(raw, sr, 'low', high * 0.4, 0.5), sr, 'low', high, 0.6), sr, 'low', high * 2), 0.1);
+}
+
+/**
+ * A small fire: the flutter of its flames, low and soft, and the ticks and
+ * crackles of sap and grain giving way, most faint, a few sharp.
+ */
+export function blaze(sr, seed, { seconds = 23, ticks = 2.5 }) {
+    const rnd = random(seed), n = Math.round(sr * seconds);
+    const roar = level(filtered(filtered(white(n, rnd), sr, 'band', 170, 0.5), sr, 'low', 420), 1), seethe = level(filtered(filtered(white(n, rnd), sr, 'high', 1800), sr, 'low', 6500), 1);
+    // The flames' flutter is itself noise, of a few beats a second.
+    const beat = level(filtered(filtered(white(n, rnd), sr, 'low', 5), sr, 'low', 5), 1), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = 0.5 * Math.max(0, 1 + 0.45 * beat[i]) * roar[i] + 0.02 * seethe[i];
+    let t = 0, flurry = 0;
+    while (t < seconds) {
+        // Ticks run in flurries, then leave off.
+        t -= Math.log(1 - rnd()) / (flurry > 0 ? 26 : ticks);
+        flurry = flurry > 0 ? flurry - 1 : rnd() < 0.12 ? 3 + Math.floor(rnd() * 9) : 0;
+        snap(out, Math.floor(t * sr), sr, rnd, Math.min(14, 0.8 * (1 - rnd()) ** -0.7), 1200 * (1 + 2.5 * rnd()));
     }
-    return level(dull, 0.1);
+    return level(out, 0.1);
+}
+
+/** One crack into out at `at`: a click and the dry ring of the wood, over in a few ms. */
+function snap(out, at, sr, rnd, loud, hz, long = 1) {
+    const len = Math.floor(sr * (0.0012 + 0.0054 * rnd()) * long), fade = Math.exp(-5 / len), w = TAU * hz / sr;
+    let e = loud, low = 0;
+    for (let i = 0; i < len; i++) {
+        const x = rnd() * 2 - 1;
+        low += 0.45 * (x - low);
+        out[(at + i) % out.length] += e * Math.min(1, i / 6) * (0.75 * (x - 0.5 * low) + 0.5 * Math.sin(w * i));
+        e *= fade;
+    }
+}
+
+/** A stick giving way: a crack, the knock under it, and bits after. */
+export function crack(sr, seed) {
+    const rnd = random(seed), out = new Float32Array(Math.round(sr * 0.5));
+    snap(out, 0, sr, rnd, 1, 1500 + 1500 * rnd(), 3);
+    const w = TAU * (190 + 120 * rnd()) / sr;
+    for (let i = 0; i < 0.05 * sr; i++) out[i] += 0.5 * Math.sin(w * i) * Math.exp(-i / (0.011 * sr));
+    for (let k = 2 + Math.floor(rnd() * 5); k > 0; k--) snap(out, Math.floor((0.02 + 0.3 * rnd()) * sr), sr, rnd, 0.12 + 0.3 * rnd(), 2500 + 3500 * rnd());
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    for (let i = 0; i < out.length; i++) out[i] *= 0.6 / peak;
+    return out;
 }
 
 /**

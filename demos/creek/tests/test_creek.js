@@ -5,7 +5,7 @@ import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
 import { landAt, middle, pastEdge } from "/app/land.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, fire, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -52,6 +52,37 @@ test('the hours go round, and the sun hands over to the moon unseen', () => {
     check(Math.abs(day.hour - HOURS.night) < 1e-6, `glided to ${day.hour}`);
     day.apply(HOURS.morning);
     check(!day.flies.visible, 'none by day');
+});
+
+test('the fire burns by night, flickering, and is out by day', () => {
+    day.apply(HOURS.night);
+    const seen = new Set();
+    for (let i = 0; i < 30; i++) {
+        runFrames(1, { stepMs: 1000 / 60 });
+        seen.add(fire.light.intensity.toFixed(1));
+    }
+    check(fire.flames.visible && seen.size > 10, `${seen.size} brightnesses in half a second`);
+    let cracks = 0;
+    const heard = fire.onCrack;
+    fire.onCrack = (hard) => { cracks++; heard(hard); };
+    fire.crack(1);
+    check(cracks === 1, 'a stick cracks');
+    fire.onCrack = heard;
+    day.apply(HOURS.day);
+    frames(2);
+    check(!fire.flames.visible && fire.light.intensity === 0, 'out by day');
+});
+
+test('the breeze comes and goes without a beat', () => {
+    const at = [];
+    for (let i = 0; i < 6000; i++) { breeze.update(0.1); at.push(breeze.strength); }
+    const mean = at.reduce((a, b) => a + b, 0) / at.length;
+    check(Math.min(...at) < 0.2 && Math.max(...at) > 1, `from ${Math.min(...at)} to ${Math.max(...at)}`);
+    // Set against itself some time later, it never falls into step.
+    const like = (lag) => { let a = 0, b = 0; for (let i = 0; i + lag < at.length; i++) { a += (at[i] - mean) * (at[i + lag] - mean); b += (at[i] - mean) ** 2; } return a / b; };
+    let most = 0;
+    for (let lag = 1500; lag < 4000; lag += 10) most = Math.max(most, like(lag));
+    check(most < 0.5, `most like itself: ${most}`);
 });
 
 test('the creek is heard, and each singer, and nothing when muted', () => {

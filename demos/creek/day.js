@@ -1,5 +1,5 @@
 // day.js — the hour over the creek: where the sun and the moon stand, and
-// the light, exposure, stars and fireflies that follow from it.
+// the light, exposure, clouds, stars, fireflies and fire that follow from it.
 import { SUN_LUX, sunDirection } from "/lib/kit/sky.js";
 import { hook, Rows } from "/app/build.js";
 import { noise, random, smooth, middle, pastEdge, landAt, soilAt } from "/app/land.js";
@@ -56,7 +56,7 @@ async function createFireflies(scene) {
  * The hour's rig over `scene`: apply(hour) sets it; glideTo(hour) lets time
  * run on to it, update(dt) moving it.
  */
-export async function createDay(scene, { sun, mist }) {
+export async function createDay(scene, { sun, mist, clouds, fire }) {
     const flies = await createFireflies(scene);
     let discLit = null;
     const day = {
@@ -76,7 +76,7 @@ export async function createDay(scene, { sun, mist }) {
             if (moonlit) {
                 sun.direction = sunDirection(mel, mhd);
                 sun.intensity = MOON_LUX;
-                sun.color = [0.8, 0.9, 1];
+                sun.color = [0.68, 0.85, 1];
             } else {
                 sun.direction = sunDirection(el, hd);
                 sun.intensity = SUN_LUX * TWILIGHT_GAIN ** smooth(-3, HANDOVER, el);
@@ -96,6 +96,10 @@ export async function createDay(scene, { sun, mist }) {
             if (stars > 0) scene.setStarfield({ starCount: 2000, starSize: 26 * stars, rotation: h * 0.26 });
             else scene.setStarfield(null);
             mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark));
+            // Heaps by day, thinning as the ground stops warming them; the
+            // veil thickest about sunset, for the light to catch.
+            clouds.set({ cover: 0.47 - 0.17 * smooth(4, -8, el), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });
+            fire.lit = smooth(0.4, 0.75, dark);
             flies.visible = dark > 0.3;
             flies.setShaderUniform('glow', 170 *smooth(0.3, 0.9, dark));
         },

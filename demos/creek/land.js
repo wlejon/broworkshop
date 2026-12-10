@@ -38,6 +38,9 @@ export const halfWidth = (z) => 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3);
 /** Signed distance (m) past the water's edge, by x: negative in the channel. */
 export const pastEdge = (x, z) => Math.abs(x - middle(z)) - halfWidth(z);
 
+/** Where the fire is laid, on the bar, and how far about it is swept clear of stones. */
+export const HEARTH = { x: middle(-1.1) - 2.55, z: -1.1, clear: 0.45 };
+
 // The glen's sides, f metres out from the stream's flat: spurs and gullies
 // on a broad slope, crags past them.
 function hills(x, z, f) {

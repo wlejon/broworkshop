@@ -1,7 +1,10 @@
 // creek.js — builds the creek in a scene: its ground, stones, plants, fallen
-// log, water and mist, under the hour's light.
+// log, water and mist, under the hour's light and the sky's clouds.
 import { createDay } from "/app/day.js";
-import { grid, hook, source } from "/app/build.js";
+import { createClouds } from "/app/clouds.js";
+import { createBreeze } from "/app/wind.js";
+import { createFire } from "/app/fire.js";
+import { grid, hook, program } from "/app/build.js";
 import { loadScan, layered } from "/app/scans.js";
 import { noise, smooth, middle, halfWidth, landAt, soilAt, slopeAt, grassAt } from "/app/land.js";
 import { createStones, BOULDERS } from "/app/stones.js";
@@ -112,15 +115,23 @@ export async function createCreek(scene) {
     const water = await createWater(scene);
 
     const sun = scene.createLight({ type: 'directional', castsShadow: true });
-    scene.setWind({ direction: [0.5, 0, 1], speed: 2, gust: 1 });
     scene.setMSAA(4);
     scene.setShadowQuality({ pcfTaps: 5 });
     scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
-    const mist = scene.createVolume({ module: await source('mist'), file: 'mist.bk', uniforms: { density: 0.0045, height: 3.6, g: 0.66 } });
-    const day = await createDay(scene, { sun, mist });
+    // Drawn in this order: the clouds, and the mist before them.
+    const clouds = await createClouds(scene, water), breeze = createBreeze(scene);
+    const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
+    const fire = await createFire(scene, scans, clouds.field, water);
+    const day = await createDay(scene, { sun, mist, clouds, fire });
+    const update = (dt) => {
+        day.update(dt);
+        breeze.update(dt);
+        clouds.update(dt, breeze.way);
+        fire.update(dt, breeze);
+    };
 
-    return { scene, day, sun, mist, water, log, ground, stones, grass, trees, groundAt };
+    return { scene, day, sun, mist, clouds, breeze, fire, water, log, ground, stones, grass, trees, groundAt, update };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

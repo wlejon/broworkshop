@@ -47,10 +47,19 @@ export async function source(name) {
     return sources.get(name);
 }
 
+// The creek's own modules, which its hooks import.
+const SHARED = ['matter', 'heaven', 'flame'];
+
+/** shaders/<name>.bk as setShader and createVolume take it, with what it imports. */
+export async function program(name, uniforms = {}) {
+    const module = await source(name), modules = {};
+    for (const m of SHARED) if (module.includes(`import ${m};`)) modules[m] = await source(m);
+    return { module, file: `${name}.bk`, modules, uniforms };
+}
+
 /** Set shaders/<name>.bk on a node, with its uniforms and textures. */
 export async function hook(node, name, uniforms = {}, textures = {}) {
-    const module = await source(name);
-    node.setShader({ module, file: `${name}.bk`, modules: /import matter;/.test(module) ? { matter: await source('matter') } : {}, uniforms });
+    node.setShader(await program(name, uniforms));
     for (const [k, t] of Object.entries(textures)) node.setShaderTexture(k, t);
     return node;
 }

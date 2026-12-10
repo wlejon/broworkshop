@@ -1,0 +1,48 @@
+// What burns: the sticks, charred toward the fire's heart, and the bed of
+// ash and coals under them, glowing in their cracks while it is lit.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+
+struct Params {
+    t: f32,
+    lit: f32,
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+@binding(4, 2) var bark: texture2d<vec4<f32>>;
+@binding(4, 3) var bark_relief: texture2d<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.pos, v_in.instance_color.w);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    // color: how burnt, how hot, how much ash.
+    let m = matter::read(bark.sample(custom::repeat, v.uv), bark_relief.sample(custom::repeat, v.uv));
+    let p = v.v0.xyz + vec3<f32>(v.v0.w * 3.7, v.v0.w, 0.0);
+    let lump = field.sample_lod(custom::repeat, p * 6.0, 0.0).y;
+    let crack = field.sample_lod(custom::repeat, p * 15.0 + vec3<f32>(0.4), 0.0).y;
+    let burnt = smoothstep(0.35, 0.6, v.color.x + 0.35 * (lump - 0.5));
+    let ash = smoothstep(0.45, 0.75, v.color.z + 0.8 * (lump - 0.5));
+    let coal = vec3<f32>(0.012, 0.011, 0.011) * (0.5 + 1.2 * crack);
+    let wood = m.color * vec3<f32>(0.75, 0.62, 0.5);
+    out.base_color = mix(mix(wood, coal, burnt), vec3<f32>(0.15, 0.142, 0.135) * (0.3 + 1.0 * crack), 0.85 * ash);
+    out.roughness = 0.95;
+    out.metallic = 0.0;
+    out.specular = 1.0 - 0.8 * burnt;
+    let side = normalize(cross(s.normal, vec3<f32>(0.31, 0.2, 0.93)));
+    let up = cross(side, s.normal);
+    out.normal = normalize(s.normal + (side * m.tilt.x + up * m.tilt.y) * 0.5 * (1.0 - ash));
+    // The glow breathes as the air finds it, each crack in its own time.
+    let breath = field.sample_lod(custom::repeat, vec3<f32>(p.x * 2.0, params.t * 0.09, p.z * 2.0), 0.0).x;
+    let heat = clamp(v.color.y * (0.45 + 1.1 * breath) - 0.75 * (crack - 0.3) - 0.35 * ash, 0.0, 1.0);
+    out.emissive = mix(vec3<f32>(1.0, 0.09, 0.006), vec3<f32>(1.0, 0.3, 0.05), heat) * (heat * heat * 60.0 * params.lit);
+    return out;
+}

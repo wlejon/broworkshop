@@ -1,7 +1,7 @@
 // stones.js — the creek's stones: a bed of pebbles, the cobbles the floods
 // leave in drifts, and the boulders, each its own.
 import { grid, hook, Rows } from "/app/build.js";
-import { noise, random, middle, halfWidth, landAt, soilAt, pastEdge, smooth } from "/app/land.js";
+import { noise, random, middle, halfWidth, landAt, soilAt, pastEdge, smooth, HEARTH } from "/app/land.js";
 
 /** A stone of unit size: a ball knocked about, worn smooth where `worn` is 1. */
 export function stoneMesh(seed, worn, rings, rock, size) {
@@ -53,8 +53,9 @@ export async function createStones(scene, scans) {
 
     const bed = (x, z, r) => Math.min(landAt(x - r, z), landAt(x + r, z), landAt(x, z - r), landAt(x, z + r));
     const add = (rows, x, z, size, sunk) => {
-        const t = toneOf(rnd()), l = 0.8 + 0.4 * rnd();
-        rows.add(rnd() * 6.283, (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.6, size, x, bed(x, z, size) + size * sunk, z, t[0] * l, t[1] * l, t[2] * l, size);
+        const t = toneOf(rnd()), l = 0.8 + 0.4 * rnd(), yaw = rnd() * 6.283, tilt = (rnd() - 0.5) * 0.6, roll = (rnd() - 0.5) * 0.6;
+        if (Math.hypot(x - HEARTH.x, z - HEARTH.z) < HEARTH.clear * smooth(0.005, 0.03, size) + size) return;
+        rows.add(yaw, tilt, roll, size, x, bed(x, z, size) + size * sunk, z, t[0] * l, t[1] * l, t[2] * l, size);
     };
 
     // Pebbles: many small and few large (a power law), thick on the bar and

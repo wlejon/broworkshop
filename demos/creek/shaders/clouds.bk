@@ -1,0 +1,96 @@
+// The clouds over the glen: heaps of fair weather drifting on the wind, and
+// far over them a veil of ice that has the sun's light after the ground has
+// lost it.
+module hook;
+
+import volume;
+import scene;
+import lighting;
+import custom;
+import heaven;
+
+struct Params {
+    drift: vec4<f32>,   // how far the wind has brought the heaps (xy, m) and the veil (zw)
+    cover: f32,         // how much of the sky the heaps hold, about
+    ice: f32,           // the veil's depth at its thickest
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+const STEPS: i32 = 40;
+
+// The depth of cloud between p and the sun.
+fn shade(p: vec3<f32>, to: vec3<f32>) -> f32 {
+    var sum: f32 = 0.0;
+    var at: f32 = 0.0;
+    var step: f32 = 34.0;
+    for (var i: i32 = 0; i < 5; i += 1) {
+        sum += heaven::thick(field, custom::repeat, p + to * (at + 0.5 * step), params.cover, i < 2) * step;
+        at += step;
+        step *= 1.9;
+    }
+    return sum * heaven::THICK;
+}
+
+pub fn volume(ray: volume::Ray) -> volume::Light {
+    let none = volume::light(vec3<f32>(0.0), 1.0, 0.0);
+    // The meter's rays stand for the light on the glen, which no heap dims.
+    if (ray.min_width > 0.0 || ray.dir.y < 0.015 || ray.scene_dist < 1e6) { return none; }
+    let eye = scene::camera.eye_world.xyz;
+    let to = lighting::to_sun();
+    let c = dot(ray.dir, to);
+    let up = vec3<f32>(0.0, 1.0, 0.0);
+    var through: f32 = 1.0;
+    var light: vec3<f32> = vec3<f32>(0.0);
+    var mean: f32 = 0.0;
+
+    let start = (heaven::BASE - eye.y) / ray.dir.y;
+    let end = min((heaven::TOP - eye.y) / ray.dir.y, start + 5200.0);
+    let near = 1.0 - smoothstep(16000.0, 30000.0, start);
+    if (near > 0.0) {
+        let step = (end - start) / (STEPS as f32);
+        let jitter = fract(52.9829189 * fract(dot(ray.pixel + 5.588 * volume::march_index(), vec2<f32>(0.06711056, 0.00583715))));
+        // One pass of light straight on, then two more scattered in the heap,
+        // each dimmer, wider and less soon lost.
+        let p0 = heaven::phase(c, 0.78);
+        let p1 = heaven::phase(c, 0.42) * 0.55;
+        let p2 = heaven::phase(c, 0.2) * 0.34;
+        for (var i: i32 = 0; i < STEPS; i += 1) {
+            let t = start + step * (i as f32 + jitter);
+            let p = ray.dir * t;
+            let w = p + eye + vec3<f32>(params.drift.x, 0.0, params.drift.y);
+            let d = heaven::thick(field, custom::repeat, w, params.cover, true);
+            if (d <= 0.0) { continue; }
+            let deep = shade(w, to);
+            let pass = exp(-d * heaven::THICK * step);
+            let sun = volume::sun_light(p) * (p0 * exp(-deep) + p1 * exp(-0.32 * deep) + p2 * exp(-0.1 * deep));
+            let h = heaven::sat((w.y - heaven::BASE) / (heaven::TOP - heaven::BASE));
+            let sky = volume::sky_light(p, up) * mix(0.34, 0.95, sqrt(h));
+            let share = through * (1.0 - pass);
+            light += (sun + sky) * share;
+            mean += t * share;
+            through *= pass;
+            if (through < 0.01) { break; }
+        }
+        // Toward the horizon they go into the haze.
+        light *= near;
+        mean *= near;
+        through = mix(1.0, through, near);
+    }
+
+    if (through > 0.01) {
+        let t = (heaven::VEIL - eye.y) / ray.dir.y;
+        let p = ray.dir * t;
+        let w = p.xz + eye.xz + params.drift.zw;
+        let depth = heaven::veil(field, custom::repeat, w, params.ice) * (1.0 - smoothstep(38000.0, 70000.0, t)) / max(sqrt(ray.dir.y), 0.3);
+        let pass = exp(-depth);
+        let sun = volume::sun_light(p) * (0.55 * heaven::phase(c, 0.7) + 0.45 * heaven::phase(c, 0.1));
+        let share = through * (1.0 - pass);
+        light += (sun + volume::sky_light(p, up) * 0.8) * share;
+        mean += t * share;
+        through *= pass;
+    }
+    let cover = 1.0 - through;
+    if (cover < 1e-4) { return none; }
+    return volume::light(light, through, mean / cover);
+}

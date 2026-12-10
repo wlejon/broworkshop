@@ -1,0 +1,80 @@
+// The fire's flames and the smoke over them, as the eye finds them
+// (fire.bk) and the water does (water.bk). Places are from the fire's foot,
+// in metres, y up; `field` is clouds.js's tiling noise.
+module flame;
+
+pub struct Fire {
+    t: f32,             // s it has burnt
+    lit: f32,           // 0 out, to 1
+    high: f32,          // how its flames stand now, about 1
+    lean: vec2<f32>,    // how the air leans them, over x and z
+}
+
+const REACH: f32 = 0.42;    // what it fills: a column this far about its foot
+const TALL: f32 = 1.7;      // and this high
+const GLOW: f32 = 620.0;   // a flame's light a metre of its depth, cd/m2
+
+// x: how much flame is at q; y: how hot it is, 0 to 1; z: how much smoke.
+fn burning(field: texture3d<vec4<f32>>, s: sampler, q_in: vec3<f32>, f: Fire) -> vec3<f32> {
+    let y = q_in.y;
+    // What has risen further has been blown further.
+    var q: vec3<f32> = q_in;
+    q.x -= f.lean.x * y * y;
+    q.z -= f.lean.y * y * y;
+    // Gas rises quicker as it goes, and draws its curls out with it.
+    let up = y - f.t * 1.25;
+    let roll = field.sample_lod(s, vec3<f32>(q.x * 1.5, up * 0.85, q.z * 1.5), 0.0).xy - vec2<f32>(0.5);
+    let curl = field.sample_lod(s, vec3<f32>(q.z * 3.4 + 0.3, up * 2.1, q.x * 3.4), 0.0).xy - vec2<f32>(0.5);
+    let sway = smoothstep(0.02, 0.4, y);
+    q.x += (roll.x * 0.3 + curl.x * 0.11) * sway;
+    q.z += (roll.y * 0.3 + curl.y * 0.11) * sway;
+    let r = length(vec2<f32>(q.x, q.z));
+    // Tongues: each place about the fire stands to its own height, and its own moment.
+    let own = field.sample_lod(s, vec3<f32>(q.x * 1.9 + 0.2, f.t * 0.31, q.z * 1.9), 0.0);
+    let height = (0.14 + 0.5 * smoothstep(0.25, 0.8, 0.5 * own.x + 0.5 * own.y)) * f.high * f.lit;
+    let h = y / max(height, 0.02);
+    let wide = 0.17 * sqrt(clamp(1.04 - h, 0.0, 1.0)) * (0.75 + 0.25 * smoothstep(0.0, 0.25, h));
+    let torn = field.sample_lod(s, vec3<f32>(q.x * 4.6, up * 2.3, q.z * 4.6), 0.0).y;
+    let body = 1.0 - r / max(wide, 0.004);
+    let flame = smoothstep(0.0, 0.3, body - (0.12 + 0.95 * h) * (1.0 - torn)) * step(h, 1.04) * smoothstep(-0.02, 0.05, y);
+    let hot = clamp(0.2 + 0.85 * body + 0.35 * (torn - 0.5) - 0.4 * h, 0.0, 1.0);
+    let plume = 0.06 + 0.16 * y;
+    let smoke = exp(-r * r / (plume * plume)) * smoothstep(0.25, 0.8, y) * (1.0 - smoothstep(0.9, TALL, y)) * smoothstep(0.35, 0.8, roll.x + 0.5 + curl.y * 0.6);
+    return vec3<f32>(flame, hot, smoke * f.lit);
+}
+
+// The fire seen from `eye` along dir, no further than `far`: its light,
+// and the share of what lies behind that comes through.
+pub fn seen(field: texture3d<vec4<f32>>, s: sampler, eye: vec3<f32>, dir: vec3<f32>, far: f32, f: Fire, steps: i32, jitter: f32) -> vec4<f32> {
+    let none = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    if (f.lit <= 0.0) { return none; }
+    // The column's near and far sides.
+    let a = max(dot(dir.xz, dir.xz), 1e-6);
+    let b = dot(eye.xz, dir.xz);
+    let k = b * b - a * (dot(eye.xz, eye.xz) - REACH * REACH);
+    if (k <= 0.0) { return none; }
+    let root = sqrt(k);
+    var near_t: f32 = max((-b - root) / a, 0.0);
+    var far_t: f32 = min((-b + root) / a, far);
+    let dy = abs(dir.y) < 1e-4 ? 1e-4 : dir.y;
+    let t0 = -eye.y / dy;
+    let t1 = (TALL - eye.y) / dy;
+    near_t = max(near_t, min(t0, t1));
+    far_t = min(far_t, max(t0, t1));
+    if (far_t <= near_t) { return none; }
+    let step = (far_t - near_t) / (steps as f32);
+    var light: vec3<f32> = vec3<f32>(0.0);
+    var through: f32 = 1.0;
+    for (var i: i32 = 0; i < steps; i += 1) {
+        let q = eye + dir * (near_t + step * (i as f32 + jitter));
+        let m = burning(field, s, q, f);
+        if (m.x + m.z <= 0.0) { continue; }
+        // Soot at its heat: deep orange where it cools, near yellow in the heart.
+        let color = mix(vec3<f32>(1.0, 0.16, 0.01), vec3<f32>(1.0, 0.42, 0.075), m.y) * (0.08 + 1.5 * m.y * m.y);
+        // Smoke, lit from under by the flames.
+        let gray = vec3<f32>(1.0, 0.5, 0.22) * (0.9 / (0.25 + q.y * q.y));
+        light += (color * (GLOW * m.x) + gray * (m.z * 0.5)) * (through * step);
+        through *= exp(-(m.x * 1.1 + m.z * 0.55) * step);
+    }
+    return vec4<f32>(light, through);
+}

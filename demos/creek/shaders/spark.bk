@@ -1,0 +1,59 @@
+// A spark: thrown up by the fire, carried on its heat and the air, cooling
+// from yellow to a dull red as it goes. Some rise of themselves, now and
+// then; the rest together, when a stick cracks.
+module hook;
+
+import mesh;
+import scene;
+
+struct Params {
+    lean: vec2<f32>,
+    t: f32,          // s the fire has burnt
+    since: f32,      // s since a stick cracked
+    glow: f32,       // a new spark's light, cd/m2
+}
+@binding(4, 0) var params: uniform<Params>;
+
+fn hash(n: f32) -> f32 { return fract(sin(n * 127.1) * 43758.5453); }
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: where the fire's foot is (xyz); w its own number, below
+    // 0 for those a crack throws.
+    let own = abs(v_in.instance_color.w);
+    let thrown = v_in.instance_color.w < 0.0;
+    let turn = 2.6 + 2.0 * hash(own);
+    let round = floor(params.t / turn + hash(own + 3.0));
+    let key = thrown ? own + floor(params.t - params.since + 0.5) : own + round * 7.0;
+    let age = thrown ? params.since - 0.06 * hash(key) : fract(params.t / turn + hash(own + 3.0)) * turn;
+    let life = 0.5 + 1.3 * hash(key + 1.0) * hash(key + 2.0);
+    let a = 6.283 * hash(key + 4.0);
+    let out_way = vec2<f32>(cos(a), sin(a));
+    let quick = (thrown ? 0.6 : 0.16) * (0.3 + hash(key + 5.0));
+    let rise = (thrown ? 1.5 : 1.0) * (0.7 + 0.6 * hash(key + 6.0));
+    let slow = (1.0 - exp(-2.2 * age)) / 2.2;
+    let swirl = 0.07 * age;
+    let at = vec3<f32>(
+        out_way.x * (0.06 + quick * slow) + swirl * sin(age * 9.0 + a) + params.lean.x * age * age,
+        0.12 + rise * (0.35 * slow + 0.65 * age),
+        out_way.y * (0.06 + quick * slow) + swirl * cos(age * 7.0 + a * 2.0) + params.lean.y * age * age);
+    let alight = step(0.0, age) * step(age, life) * (thrown ? 1.0 : step(hash(key + 8.0), 0.45));
+    let heat = 1.0 - age / life;
+    // Never under a pixel or so across, and fainter for being drawn larger.
+    let foot = v_in.instance_color.xyz;
+    let away = length(foot + at - scene::camera.eye_world.xyz);
+    let body = 0.0022;
+    let size = max(body, away * 0.0009);
+    v.pos = at + v_in.pos * size * alight;
+    v.v0 = vec4<f32>(heat, alight * max(body * body / (size * size), 0.1), 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let heat = clamp(v.v0.x, 0.0, 1.0);
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.emissive = mix(vec3<f32>(1.0, 0.12, 0.01), vec3<f32>(1.0, 0.5, 0.14), heat) * (params.glow * v.v0.y * (0.15 + heat));
+    return out;
+}

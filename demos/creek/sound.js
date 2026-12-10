@@ -1,7 +1,8 @@
 // sound.js — what is heard by the creek: voices.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { brook, air, song, cricket, glen } from "/app/voices.js";
+import { brook, air, blaze, crack, song, cricket, glen } from "/app/voices.js";
+import { wanderer } from "/app/wind.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
 // Who sings when: the share of their singing by the sun's elevation, and the
@@ -15,7 +16,7 @@ const SINGERS = {
     owl: { when: (el) => 0.9 * smooth(-5, -9, el), loud: 1.4 },
 };
 
-export function createSound(scene, day) {
+export function createSound({ scene, day, breeze, fire }) {
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
     const clip = (samples) => ctx.createClip(samples, 1);
     ctx.setLimiterEnabled(true);
@@ -47,27 +48,37 @@ export function createSound(scene, day) {
         return pb;
     };
 
-    // The stream: chuckling where it parts round a boulder, rippling between,
-    // thinner spaced as it goes off up and down the glen.
-    const chuckle = [clip(brook(sr, 11, { rate: 110, small: 1, large: 8, clump: 6, pour: 0.3, hiss: 0.08, gurgle: 0.8 })), clip(brook(sr, 12, { rate: 160, small: 0.9, large: 7.5, clump: 8, pour: 0.35, hiss: 0.08, gurgle: 0.8 }))];
-    const ripple = [clip(brook(sr, 13, { rate: 600, small: 0.7, large: 6, clump: 14, pour: 0.5, hiss: 0.15, gurgle: 0.6 })), clip(brook(sr, 14, { rate: 300, small: 0.8, large: 7, clump: 10, pour: 0.4, hiss: 0.1, gurgle: 0.7 }))];
+    // The stream, a tame one: a soft run of water all along it, thinner spaced
+    // as it goes off up and down the glen, and a quiet cluck now and then at
+    // the boulders that stand in its way. The loops are of unlike lengths.
+    const tame = { small: 1.3, large: 8, clump: 5, over: 0.45, pour: 0.3, hiss: 0.05, gurgle: 0.3, lively: 1.4, gentle: 0.003 };
+    const run = [clip(brook(sr, 13, { ...tame, seconds: 29, rate: 90 })), clip(brook(sr, 14, { ...tame, seconds: 23, rate: 60, pour: 0.4 }))];
+    const cluck = [clip(brook(sr, 11, { ...tame, seconds: 31, rate: 12, small: 2, clump: 3, gurgle: 0.6 })), clip(brook(sr, 12, { ...tame, seconds: 37, rate: 16, small: 1.8, clump: 4, gurgle: 0.6 }))];
     const water = [];
     for (const [side, z, size] of BOULDERS) {
         const x = middle(z) + side;
-        if (landAt(x, z) < 0) water.push(loop(chuckle[water.length % 2], 0.55 + 0.9 * size, [x, 0, z + size], 0.8));
+        if (landAt(x, z) < 0) water.push(loop(cluck[water.length % 2], 0.2 + 0.5 * size, [x, 0, z + size], 0.8));
     }
-    for (let i = -9; i <= 9; i++) {
-        const z = Math.sign(i) * 2.6 * Math.abs(i) ** 1.7 + 1.2, x = middle(z) + 0.5 * halfWidth(z) * (rnd() * 2 - 1);
-        water.push(loop(ripple[(i + 9) % 2], 0.4 + 0.18 * Math.abs(i), [x, 0, z], 0.8));
+    for (let i = -6; i <= 6; i++) {
+        const z = Math.sign(i) * 3.4 * Math.abs(i) ** 1.8 + 1.2, x = middle(z) + 0.5 * halfWidth(z) * (rnd() * 2 - 1);
+        water.push(loop(run[(i + 6) % 2], 0.36 + 0.17 * Math.abs(i), [x, 0, z], 1.1));
     }
 
-    // The air: in the spruces of either side, and the grass about the eye.
-    const sough = [clip(air(sr, 21, { low: 220, high: 1100 })), clip(air(sr, 22, { low: 280, high: 1500 }))], rustle = clip(air(sr, 23, { low: 1800, high: 5200, flutter: 0.5 }));
-    const winds = [-1, 1].flatMap((side) => [-35, 30].map((z, i) => {
-        const x = middle(z) + side * 45, at = [x, landAt(x, z) + 9, z];
-        return { pb: loop(sough[i], 0, at, 22), at, gain: 0.24 };
+    // The air: in the spruces of either side, dull when it is light and
+    // brighter as it freshens, and the grass about the eye. Each stand of
+    // trees stirs in its own time besides the breeze's.
+    const dull = [clip(air(sr, 21, { seconds: 19, low: 160, high: 620 })), clip(air(sr, 22, { seconds: 23, low: 190, high: 760 }))];
+    const bright = [clip(air(sr, 24, { seconds: 21, low: 320, high: 1700 })), clip(air(sr, 25, { seconds: 17, low: 380, high: 2100 }))], rustle = clip(air(sr, 23, { low: 1800, high: 5200 }));
+    const winds = [-1, 1].flatMap((side) => [-38, 27].map((z, i) => {
+        const x = middle(z) + side * (41 + 9 * rnd()), at = [x, landAt(x, z) + 9, z];
+        return { pb: loop(dull[i], 0, at, 22), top: loop(bright[i], 0, at, 22), at, gain: 0.23, slow: wanderer(rnd, 11 + 8 * rnd()), quick: wanderer(rnd, 1.6 + rnd()) };
     }));
-    const grass = { pb: loop(rustle, 0, [0, 0, 0], 1.5), gain: 0.16 };
+    const grass = { pb: loop(rustle, 0, [0, 0, 0], 1.5), gain: 0.16, quick: wanderer(rnd, 0.7) };
+
+    // The fire, and the sticks that crack in it.
+    const embers = [[blaze(sr, 61, { seconds: 23 }), 0.55], [blaze(sr, 62, { seconds: 31, ticks: 1.5 }), 0.4]].map(([samples, gain]) => ({ pb: loop(clip(samples), 0, fire.foot, 1), gain }));
+    const cracks = [1, 2, 3, 4, 5, 6].map((i) => clip(crack(sr, 70 + i)));
+    fire.onCrack = (hard) => place(ctx.playClip(cracks[Math.floor(rnd() * cracks.length)], 0.5 * hard, false), fire.foot, 1, 0.03);
 
     // Crickets in the turf by the stream, each where it sits.
     const crickets = [];
@@ -111,11 +122,17 @@ export function createSound(scene, day) {
         },
         update(dt, eye) {
             const el = day.elevation, strength = (x, y, z) => scene.windAt(x, y, z).speed / 2.5;
-            for (const { pb, at, gain } of winds) ctx.setPlaybackGain(pb, gain * Math.min(2, strength(...at) ** 1.5), 0.15);
+            for (const { pb, top, at, gain, slow, quick } of winds) {
+                // Mostly the breeze over the whole glen, a little of the gust on these trees.
+                const s = Math.min(1.8, Math.max(0.03, (0.75 * breeze.strength + 0.25 * strength(...at)) * (1 + 0.35 * slow(dt) + 0.12 * quick(dt)))), k = smooth(0.3, 1.5, s);
+                ctx.setPlaybackGain(pb, gain * s * (1 - 0.6 * k), 0.2);
+                ctx.setPlaybackGain(top, gain * s * 0.75 * k, 0.2);
+            }
+            for (const { pb, gain } of embers) ctx.setPlaybackGain(pb, gain * fire.glow, 0.1);
             // The grass is heard where one stands in it.
             const down = Math.max(0, landAt(eye[0], eye[2])), over = Math.max(0.5, eye[1] - down);
             ctx.setPlaybackSpatialPosition(grass.pb, eye[0] + 1, down, eye[2] + 1);
-            ctx.setPlaybackGain(grass.pb, grass.gain * soilAt(eye[0], eye[2]) * Math.min(2, strength(eye[0], eye[1], eye[2]) ** 2) / Math.max(1, over), 0.15);
+            ctx.setPlaybackGain(grass.pb, grass.gain * soilAt(eye[0], eye[2]) * Math.min(2, breeze.strength * strength(eye[0], eye[1], eye[2])) * Math.max(0.2, 1 + 0.35 * grass.quick(dt)) / Math.max(1, over), 0.15);
             for (const c of crickets) ctx.setPlaybackGain(c.pb, c.gain * smooth(c.from, c.from - 2, el), 0.3);
             until -= dt;
             if (until > 0) return;
@@ -127,6 +144,6 @@ export function createSound(scene, day) {
             until = (kinds[i] === 'owl' ? 9 : 2.2) + (6 + 10 * rnd()) / Math.max(0.6, all);
         },
     };
-    sound.voices = { water, winds, crickets, songs };
+    sound.voices = { water, winds, grass, embers, crickets, songs };
     return sound;
 }
