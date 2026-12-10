@@ -1,0 +1,33 @@
+// A drop that hangs from the log or falls from it (drips.js), drawn as far
+// as it goes while a shutter is open.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x half its width in m, y how long it is drawn.
+    let body = v_in.instance_color.x;
+    // Never under a pixel or so wide, and fainter for being drawn wider.
+    let away = length(v_in.world_pos);
+    let wide = max(body, away * 0.0007);
+    v.pos = vec3<f32>(v_in.pos.x * wide, v_in.pos.y * max(v_in.instance_color.y, wide * 2.0), 0.0);
+    v.v0 = vec4<f32>(body / wide, 0.0, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.uv * 2.0 - vec2<f32>(1.0);
+    let dir = normalize(v.world_pos);
+    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183;
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    // It holds the view upside down: the sky in its lower half, the land in its upper.
+    out.emissive = mix(sky, lighting::sky_along(normalize(vec3<f32>(dir.x, 0.35, dir.z))), 0.5) * mix(1.3, 0.15, smoothstep(-0.2, 0.5, p.y)) + lighting::sun_light(v.world_pos) * 0.05;
+    out.alpha = v.v0.x * smoothstep(1.0, 0.7, length(p));
+    return out;
+}

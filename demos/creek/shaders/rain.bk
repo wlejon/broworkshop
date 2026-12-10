@@ -49,7 +49,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.base_color = vec3<f32>(0.0);
     out.specular = 0.0;
     out.sky_visibility = 0.0;
-    out.emissive = sky * 0.8 + lighting::sun_light(v.world_pos) * (0.04 + 0.5 * pow(c, 12.0));
+    // (What is behind it, most of all: at night that is brighter than what is over it.)
+    let beyond = lighting::sky_along(normalize(vec3<f32>(dir.x, max(dir.y, 0.0) + 0.2, dir.z)));
+    out.emissive = max(sky * 0.8, beyond * 1.1) +lighting::sun_light(v.world_pos) * (0.04 + 0.5 * pow(c, 12.0));
     let y = v.uv.y;
     out.alpha = 0.6 * v.v0.x * smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.75, y);
     return out;

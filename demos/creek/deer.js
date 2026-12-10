@@ -336,7 +336,11 @@ export async function createDeer(scene, stands) {
             }
             if ((stay -= dt) < 0) { home = pasture([home[0], 0, home[1]], 8, 22) ?? home; stay = 50 + 60 * rnd(); }
             // (The trees about them, looked up now and then.)
-            if (count++ % 30 === 0) near = stands.filter((s) => each.some((d) => Math.hypot(s[0] - d.x, s[2] - d.z) < 9));
+            if (count++ % 30 === 0) {
+                let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+                for (const { x, z } of each) { x0 = Math.min(x0, x - 9); x1 = Math.max(x1, x + 9); z0 = Math.min(z0, z - 9); z1 = Math.max(z1, z + 9); }
+                near = stands.filter(([x, , z]) => x > x0 && x < x1 && z > z0 && z < z1);
+            }
             for (const [i, d] of each.entries()) {
                 d.left -= dt;
                 const alert = off[i] < 2 * SHY;

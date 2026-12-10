@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, trees, leaves, life, stirs, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, trees, leaves, life, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -287,6 +287,18 @@ test('a trout that rises sends rings down the stream', () => {
     check(r.z > z + 0.1, `carried ${r.z - z} m`);
     for (let i = 0; i < 120; i++) stirs.update(1 / 30);
     check(stirs.rings.every((q) => q.age >= 5), 'and spent');
+});
+
+test('the log drips in the stream while it is wet', () => {
+    const on = drips.onDrop, fallen = (wet) => {
+        let n = 0;
+        drips.onDrop = ([x, , z]) => { n++; check(landAt(x, z) < 0, 'in the water'); };
+        for (let i = 0; i < 1800; i++) drips.update(1 / 60, VIEWS.bank.eye, wet);
+        return n;
+    };
+    const wet = fallen(1), damp = fallen(0.3), dry = fallen(0);
+    drips.onDrop = on;
+    check(wet > 20 && damp < wet / 2 && dry <= drips.each.length && !drips.node.visible, `${wet} drops in half a minute wet, ${damp} damp, ${dry} dry`);
 });
 
 test('leaves go down the stream, keep to it, and come down in a gust', () => {

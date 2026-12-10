@@ -16,7 +16,8 @@ export function createStirs(water, currentAt) {
         onStir: null,
         /** Something breaks the water at (x, z): `hard` 1 is a fair trout. */
         at(x, z, hard = 1) {
-            const i = rings.reduce((a, r, k) => (r.age > rings[a].age ? k : a), 0);
+            // In place of the one that has sunk the lowest.
+            const left = ({ hard: h, age }) => (age < LASTS ? h * Math.exp(-0.45 * age) : 0), i = rings.reduce((a, r, k) => (left(r) < left(rings[a]) ? k : a), 0);
             rings[i] = { x, z, age: 0, hard };
             tell(i, rings[i]);
             stirs.onStir?.([x, 0, z], hard);

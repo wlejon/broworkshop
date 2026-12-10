@@ -133,6 +133,16 @@ function earthMesh(at, litter, rings, round) {
 }
 
 /** The log; where moss grows on it is added to `mossy` (moss.js). */
+/** Where the wet gathers along its underside: [x, y, z] each. */
+export function dripsOf() {
+    const rnd = random(61), { tip, d, side, down, len } = lie(), places = [];
+    for (let s = 0.25; s < LENGTH - 0.5; s += 0.15 + 0.4 * rnd()) {
+        const r = R * (0.72 + 0.4 * s / LENGTH) * 1.04;
+        places.push(tip.map((v, i) => v + d[i] * s * len / LENGTH + side[i] * (bowAt(s) + (rnd() - 0.5) * 0.05) + down[i] * r));
+    }
+    return places;
+}
+
 export async function createLog(scene, scans, mossy) {
     const { bark, moss, litter } = scans, { tip, d, side, down, len } = lie();
     /** The place s m along it, x across and y down from its heart. */
