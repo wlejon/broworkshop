@@ -30,21 +30,23 @@ class Herb extends Soup {
         const side = unit(cross(unit(line[last].map((x, j) => x - line[0][j])), [0.3, 0.1, 0.95]));
         this.strip(line, () => side, (t) => r * this.stout * (1 - (1 - to) * t) * 1.3, () => tone);
     }
-    /** A ribbon along `line`, half(t) m to each side, its tones tone(t). */
-    strip(line, side, half, tone) {
+    /** A ribbon along `line`, half(t) m to each side, its tones tone(t); with `lobes`, cut into as many to each side (herb.bk). */
+    strip(line, side, half, tone, lobes = 0) {
         const last = line.length - 1;
         for (let k = 0; k <= last; k++) {
             const t = k / last, d = unit(line[Math.min(last, k + 1)].map((x, j) => x - line[Math.max(0, k - 1)][j])), s = side(t), n0 = cross(s, d), n = n0[1] < 0 ? tint(n0, -1) : n0, c = [...tone(t), 1];
-            const v = this.vertex(plus(line[k], s, -half(t)), n, c);
-            this.vertex(plus(line[k], s, half(t)), n, c);
+            // (uv: across it, -1..1, and along it in lobes, from 1.)
+            const u = lobes && 1, along = lobes && 1 + t * lobes;
+            const v = this.vertex(plus(line[k], s, -half(t)), n, c, -u, along);
+            this.vertex(plus(line[k], s, half(t)), n, c, u, along);
             if (k) this.i.push(v - 2, v - 1, v, v, v - 1, v + 1);
         }
     }
     /** A leaf or a petal from p along d, broadest `at` of the way out. */
-    blade(p, d, len, half, droop, tone, { steps = 3, at = 0.4, side = null, tip = tone } = {}) {
+    blade(p, d, len, half, droop, tone, { steps = 3, at = 0.4, side = null, tip = tone, lobes = 0 } = {}) {
         const s = side ?? unit(cross(d, [0.02, 1, 0.03])), way = unit(d);
         const line = Array.from({ length: steps + 1 }, (_, k) => { const t = k / steps; return p.map((x, j) => x + way[j] * len * t - (j === 1 ? droop * len * t * t : 0)); });
-        this.strip(line, () => s, (t) => half * Math.max(0.02, t < at ? 0.35 + 0.65 * t / at : 1 - ((t - at) / (1 - at)) ** 2), (t) => tone.map((x, j) => x + (tip[j] - x) * t));
+        this.strip(line, () => s, (t) => half * Math.max(0.02, t < at ? 0.35 + 0.65 * t / at : 1 - ((t - at) / (1 - at)) ** 2), (t) => tone.map((x, j) => x + (tip[j] - x) * t), lobes);
     }
     /** A dome r m across, facing n. */
     boss(p, n, r, high, tone) {
@@ -162,7 +164,7 @@ const GROW = {
     fern(h, rnd) {
         const n = [6, 9, 11][h.fine];
         for (let i = 0; i < n; i++) {
-            const a = i * 2.4 + 0.5 * rnd(), old = rnd() < 0.12, tone = old ? [0.14, 0.075, 0.03] : [0.032 + 0.022 * rnd(), 0.06 + 0.02 * rnd(), 0.014];
+            const a = i * 2.4 + 0.5 * rnd(), old = rnd() < 0.12, tone = old ? [0.14, 0.075, 0.03] : [0.027 + 0.02 * rnd(), 0.046 + 0.016 * rnd(), 0.012];
             this.frond(h, tint(turned(a), 0.015), turned(a), 0.34 + 0.2 * rnd(), [7, 13, 20][h.fine], 0.3, tone, 1.5 - 0.5 * rnd());
         }
     },
@@ -174,8 +176,12 @@ const GROW = {
             const t = 0.14 + 0.86 * k / pairs, f = t * steps, j = Math.min(steps - 1, Math.floor(f)), q = line[j].map((x, m) => x + (line[j + 1][m] - x) * (f - j)), on = unit(line[j + 1].map((x, m) => x - line[j][m]));
             const reach = len * wide * Math.min(1, 0.45 + 1.8 * (t - 0.14)) * (1 - t ** 2.2) + 0.004, across = unit(cross(on, [0, 1, 0]));
             for (const s of [-1, 1]) {
-                const o = unit(across.map((x, m) => x * s + on[m] * 0.32));
-                h.blade(q, o, reach, 0.42 * len * 0.86 / pairs, 0.22, tone, { steps: h.fine === 2 ? 4 : 1, at: 0.2, side: unit(on.map((x, m) => x - o[m] * 0.3)), tip: tint(tone, 1.25) });
+                // (None quite as its neighbours in lie, droop and colour.)
+                const own = (a) => Math.sin(k * 12.9 + s * 4.1 + a * 7.7 + d[0] * 50);
+                const o = unit(across.map((x, m) => x * s + on[m] * (0.32 + 0.1 * own(0)) + (m === 1 ? 0.12 * own(1) : 0))), shade = tint(tone, 0.9 + 0.18 * own(2));
+                h.blade(q, o, reach * (0.94 + 0.08 * own(3)), (h.fine ? 0.5 : 0.42) * len * 0.86 / pairs, 0.28 + 0.14 * own(4), shade, {
+                    steps: h.fine === 2 ? 4 : 1, at: 0.2, side: unit(on.map((x, m) => x - o[m] * 0.3)), tip: tint(shade, 1.2), lobes: h.fine && Math.max(3, Math.round(reach / 0.009)),
+                });
             }
         }
     },
@@ -194,6 +200,9 @@ const KINDS = {
     fern: { thick: 1.5, drift: 4, cover: 0.2, within: 9, reach: 80 },
 };
 
+// Those with lobed leaves, cut out of their blades by the hook.
+const CUT = new Set(['umbel', 'fern']);
+
 /** The herbs; what follows the eye is added to `about`, functions of where it is. */
 export async function createHerbs(scene, about) {
     const nodes = [];
@@ -203,7 +212,7 @@ export async function createHerbs(scene, about) {
             GROW[name](h, random(300 + s));
             return { mesh: h.mesh(), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: fine === 1 };
         });
-        const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, capacity: 1, lods, doubleSided: true, castsShadow: true });
+        const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, capacity: 1, lods, doubleSided: true, castsShadow: true, ...(CUT.has(name) && { alphaCutoff: 0.5, alphaToCoverage: true }) });
         node.cullMargin = 0.12;
         await hook(node, 'herb');
         node.hookStill = true;

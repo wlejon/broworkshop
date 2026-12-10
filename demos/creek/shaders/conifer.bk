@@ -18,9 +18,9 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // twos), on the bark, or (0, 0) for a far twig, which is its own outline.
     // instance_color: the tree's x and z (m), its tone, its height (m).
     let at = v_in.instance_color.xy;
-    let t = scene::camera.wind_params.x;
+    let t = v_in.time;
     let h = v_in.color.z;
-    let gust = scene::wind_gust_at(at);
+    let gust = scene::wind_gust_at_time(at, t, true);
     let sway = (0.15 + 0.5 * gust + 0.2 * sin(t * 1.6 + at.x * 0.7 + at.y)) * h * h * 0.012;
     let own = v_in.color.w;
     let nod = sin(t * (2.2 + 1.5 * own) + own * 30.0 + at.x) * (0.2 + gust) * v_in.color.y * v_in.color.x * 0.0022;

@@ -15,10 +15,10 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     // instance_color: its place (x, z, y) and its own number. color.x: 1 on a wing.
     let own = v_in.instance_color.w;
-    let t = scene::camera.wind_params.x;
+    let t = v_in.time;
     let a = own * 2.4 + t * (2.6 + 1.7 * fract(own * 0.31));
     let b = own * 5.1 + t * (3.7 + 2.3 * fract(own * 0.77));
-    let gust = scene::wind_gust_at(v_in.instance_color.xy);
+    let gust = scene::wind_gust_at_time(v_in.instance_color.xy, t, true);
     let dir = scene::camera.wind_field.xy;
     var go = vec3<f32>(sin(a) + 0.5 * sin(2.3 * b), 1.5 * sin(b) + 0.8 * sin(1.9 * a + own), cos(1.1 * a) + 0.5 * cos(1.7 * b)) * (0.06 + 0.07 * fract(own * 0.19));
     // The column wanders, and sinks and lifts as one.

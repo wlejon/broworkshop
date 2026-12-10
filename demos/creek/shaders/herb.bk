@@ -15,9 +15,9 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let own = v_in.instance_color.w;
     let p = v_in.pos;
     let n = v_in.normal;
-    let t = scene::camera.wind_params.x;
+    let t = v_in.time;
     let up = max(p.y, 0.0);
-    let gust = scene::wind_gust_at(at);
+    let gust = scene::wind_gust_at_time(at, t, true);
     // It nods at its own pace, and its top trembles.
     let nod = sin(t * (2.3 + 1.2 * own) + own * 40.0 - up * 3.0) * 0.4 + sin(t * 7.0 + own * 91.0 + (p.x + p.z) * 30.0) * 0.12;
     let push = (0.2 + 0.8 * gust + (0.25 + 0.75 * gust) * nod) * up * up * 0.42;
@@ -36,6 +36,22 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Down in the grass little light comes.
     let open = smoothstep(0.0, 0.22, v.v0.w);
     out.base_color = v.v0.xyz * mix(0.45, 1.0, open);
+    out.alpha = 1.0;
+    if (v.uv.y > 0.5) {
+        // A fern's leaflet, cut nearly to its rib into lobes that lean toward
+        // its tip, each rounded, with a rib of its own; too far off to tell
+        // apart, they are a part of it clear.
+        let x = abs(v.uv.x);
+        let wide = fwidth(v.uv.y);
+        let off = abs(fract(v.uv.y - x * 0.8) - 0.5) * 2.0;
+        let room = 0.9 * sqrt(max(1.0 - x * x * x, 0.0)) - off;
+        let lobe = clamp(room / max(2.0 * wide, 0.02) + 0.5, 0.0, 1.0);
+        let flesh = clamp((0.24 - x) / max(fwidth(x), 0.02) + 0.5, 0.0, 1.0);
+        let told = smoothstep(0.7, 0.3, wide);
+        out.alpha = mix(0.75, max(lobe, flesh), told);
+        let rib = max(smoothstep(0.1, 0.03, x), 0.5 * smoothstep(0.22, 0.05, off));
+        out.base_color *= mix(1.0, (0.72 + 0.5 * clamp(room, 0.0, 0.6)) * (1.0 + 0.5 * rib), told);
+    }
     // (A petal or a leaf has one normal, its upper side's, whichever is seen:
     // the light comes through it.)
     let n = s.normal * select(s.normal.y < 0.0, -1.0, 1.0);
