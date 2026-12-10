@@ -133,7 +133,7 @@ export async function createGrass(scene, scans, about) {
         { name: 'sward', sort: 0, kinds: 4, thick: 84, cell: 2, tall: 0.19, levels: [[42, 9, 1, 0.085, 1.3], [42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [11, 2, 3.2, 0.1, 17]] },
         { name: 'mid sward', sort: 0, kinds: 4, thick: 15, cell: 5, tall: 0.2, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [22, 2, 2.6, 0.16, 20], [12, 1, 5, 0.22, 46]] },
         { name: 'far sward', sort: 0, kinds: 4, thick: 6, cell: 12, tall: 0.22, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [26, 2, 2.6, 0.2, 24], [12, 1, 6, 0.32, 60], [6, 1, 13, 0.4, 140]] },
-        { name: 'floor', sort: 1, kinds: 4, thick: 380, cell: 1, tall: 0.17, casts: false, levels: [[34, 7, 1.1, 0.11, 1.1], [34, 2, 1.1, 0.11, 3.5], [12, 1, 2.6, 0.11, 12]] },
+        { name: 'floor', sort: 1, kinds: 4, thick: 380, cell: 1, tall: 0.17, levels: [[34, 7, 1.1, 0.11, 1.1], [34, 2, 1.1, 0.11, 3.5], [12, 1, 2.6, 0.11, 12]] },
         { name: 'lip', sort: 2, kinds: 4, thick: 220, cell: 2, tall: 0.2, along: true, levels: [[30, 8, 1.1, 0.07, 1.5], [30, 3, 1.1, 0.07, 7], [10, 2, 3, 0.07, 60]] },
     ];
     for (const [s, { name, sort, kinds, thick, cell, tall, casts = true, along = false, levels }] of SOWN.entries()) {

@@ -82,7 +82,10 @@ export async function createCreek(scene) {
     // (Blades, needles and shingle are finer than a pixel: gathered over
     // renders they settle, for half of what four samples each cost.)
     scene.setTemporalAA({ sharpness: 0.4 });
-    scene.setShadowQuality({ pcfTaps: 5 });
+    // (Looked up no farther off a surface, nor spread wider, than a blade of
+    // grass lies over the soil and is broad, or the turf has no shadows in it.)
+    sun.shadowNormalBias = 0.003;
+    scene.setShadowQuality({ pcfTaps: 3 });
     scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
     // Drawn in this order: the clouds, and the mist before them.

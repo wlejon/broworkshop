@@ -132,8 +132,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // Bare soil, the same: crumbs of it, black between, with scraps of
         // straw lying where they have blown.
         let strewn = smoothstep(0.12, 0.34, light + 0.25 * (mat.height - 0.5) + 0.2 * (broad - 0.5));
-        let crumbed = mix(soil.color * (0.3 + 1.5 * crumbs.height) * (0.5 + mat.height), vec3<f32>(0.078, 0.06, 0.039) * (0.15 + 1.1 * mat.height) * (0.4 + 1.2 * crumbs.height), 0.7 * strewn);
-        soil.color = mix(soil.color, crumbed, close_by * 0.9);
+        let crumbed = mix(soil.color * (0.1 + 1.7 * crumbs.height * crumbs.height) * (0.4 + mat.height), vec3<f32>(0.07, 0.057, 0.042) * (0.05 + 1.1 * mat.height) * (0.15 + 1.4 * crumbs.height), 0.6 * strewn);
+        // (Humus, greyer and darker than the loam under it.)
+        let humus = mix(vec3<f32>(dot(crumbed, vec3<f32>(0.3, 0.6, 0.1))), crumbed, 0.55) * vec3<f32>(0.74, 0.7, 0.67);
+        soil.color = mix(soil.color, humus, close_by * 0.9);
         soil.tilt = mix(soil.tilt, soil.tilt * 0.6 + mat.tilt + crumbs.tilt * 0.9, close_by);
     }
     // The bar's own, between its stones: coarse sand with grit in it, a

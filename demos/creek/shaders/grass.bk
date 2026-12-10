@@ -38,7 +38,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let dry = clamp(v.v0.z - 2.0 * kind + 1.1 * alone * (fract(v.v0.y * 7.31) - 0.5) + 0.3 * up - 0.14, 0.0, 1.0);
     let green = mix(vec3<f32>(0.036, 0.05, 0.016), vec3<f32>(0.062, 0.08, 0.026), mix(0.5, v.v0.y, alone));
     // (Last year's blades: from brown to bleached, few of them pale.)
-    let straw = mix(vec3<f32>(0.082, 0.058, 0.034), vec3<f32>(0.235, 0.195, 0.135), mix(0.3, v.v0.y * v.v0.y, alone));
+    let pale = fract(v.v0.y * 13.7);
+    let old = mix(vec3<f32>(0.058, 0.041, 0.026), vec3<f32>(0.105, 0.086, 0.064), fract(v.v0.y * 5.3));
+    let straw = mix(old, mix(vec3<f32>(0.19, 0.142, 0.08), vec3<f32>(0.255, 0.222, 0.17), fract(v.v0.y * 29.1)), mix(0.3, pale * pale, alone));
     // Down among the others little light comes.
     var tone = mix(green, straw, dry);
     if (kind > 2.5) {
@@ -62,7 +64,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
     // A blade lights partly as the sward it stands in.
     out.normal = normalize(s.normal * mix(0.25, 1.0, near) + vec3<f32>(0.0, 0.6, 0.0));
-    out.sky_visibility = mix(0.2, 1.0, smoothstep(0.0, 0.8, up));
+    out.sky_visibility = mix(0.1, 1.0, smoothstep(0.0, 0.9, up));
     out.roughness = 0.62;
     out.metallic = 0.0;
     out.specular = mix(0.15, 1.0, near);
