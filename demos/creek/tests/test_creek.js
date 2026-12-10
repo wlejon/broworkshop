@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, birches, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -385,6 +385,13 @@ test('the creek is heard, and each singer, and nothing when muted', () => {
     sound.update(0.1, cam.eye);
     const water = loudness(1);
     check(water > 0.005 && water < 0.3, `the water: ${water}`);
+    // The three birches nearest rustle, and as one goes off others do.
+    const heard = () => sound.voices.crowns.map((c) => c.tree), here = heard();
+    check(new Set(here).size === 3, 'three birches, each its own');
+    const last = birches.reduce((a, b) => (Math.abs(b[2]) > Math.abs(a[2]) ? b : a));
+    sound.update(0.1, [last[0], last[1] + 1.7, last[2]]);
+    check(heard().includes(last) && !heard().some((t) => here.includes(t)), 'by another grove, its own');
+    sound.update(0.1, cam.eye);
     for (const kind of Object.keys(sound.voices.songs)) {
         sound.sing(kind, cam.eye);
         check(sound.last.kind === kind && sound.last.at.every(Number.isFinite), `${kind} at ${sound.last.at}`);

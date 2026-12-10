@@ -161,7 +161,7 @@ export async function createCreek(scene) {
         turn += EACH;
     };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
+    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, groundAt, about, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

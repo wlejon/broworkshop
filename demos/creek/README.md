@@ -44,7 +44,7 @@ on the gravel bar from dusk.
 | `leaves.js`, `shaders/leaf.bk` | the willows' and the birches' leaves: lying on the shingle and gold under each birch, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
 | `weather.js`, `shaders/rain.bk`, `splash.bk` | a shower: the sky closes, rain falls, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst on the stones |
-| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, rain, the fire's flutter and crackle, ten birds' songs and calls, geese, the stag's roar and a hind's bark, crickets, something small breaking the water, the glen's echo |
+| `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, a birch's dry leaves brushing, rain, the fire's flutter and crackle, ten birds' songs and calls, geese, the stag's roar and a hind's bark, crickets, something small breaking the water, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |

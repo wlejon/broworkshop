@@ -1,7 +1,7 @@
 // sound.js — what is heard by the creek: voices.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { flow, air, hush, patter, blaze, crackle, crack, plash, song, cricket, glen } from "/app/voices.js";
+import { flow, air, leafage, hush, patter, blaze, crackle, crack, plash, song, cricket, glen } from "/app/voices.js";
 import { wanderer } from "/app/wind.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
@@ -29,7 +29,7 @@ const SINGERS = {
     stag: { when: (el) => 0.12 + 0.75 * smooth(-12, -4, el) * smooth(12, 3, el), loud: 1, near: 16 },
 };
 
-export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, geese, deer, stirs }) {
+export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, geese, deer, stirs, birches }) {
     const goers = { dipper, heron, goldfinch: finches };
     const mouth = (d) => [d.x, d.high + 1.5, d.z];
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
@@ -88,6 +88,11 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
         return { pb: loop(dull[i], 0, at, 22), top: loop(bright[i], 0, at, 22), at, gain: 0.23, slow: wanderer(rnd, 11 + 8 * rnd()), quick: wanderer(rnd, 1.6 + rnd()) };
     }));
     const grass = { pb: loop(rustle, 0, [0, 0, 0], 1.5), gain: 0.16, quick: wanderer(rnd, 0.7) };
+
+    // The birches' leaves, of the three nearest: one left behind is let go of
+    // for one that is nearer.
+    const crowns = [41, 43, 45].map((seed, i) => ({ pb: loop(clip(leafage(sr, seed, { seconds: 17 + 2 * i })), 0, [0, -500, 0], 3), tree: null, gain: 0.3, quick: wanderer(rnd, 1.1) }));
+    const away = (t, eye) => Math.hypot(t[0] - eye[0], t[2] - eye[2]);
 
     // The rain, about the ear wherever it goes: its hush from all sides, its
     // patter close to either hand.
@@ -158,6 +163,17 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
                 ctx.setPlaybackGain(pb, gain * s * (1 - 0.6 * k), 0.2);
                 ctx.setPlaybackGain(top, gain * s * 0.75 * k, 0.2);
             }
+            for (const c of crowns) {
+                if (!c.tree || away(c.tree, eye) > 50) {
+                    const held = crowns.map((o) => o.tree);
+                    c.tree = birches.reduce((best, t) => (!held.includes(t) && (!best || away(t, eye) < away(best, eye)) ? t : best), null) ?? c.tree;
+                    if (!c.tree) break;
+                    ctx.setPlaybackSpatialPosition(c.pb, c.tree[0], c.tree[1] + 0.55 * c.tree[3], c.tree[2]);
+                }
+                // (Nothing in a lull: it takes a little wind to set them going.)
+                const s = Math.min(1.8, (0.6 * breeze.strength + 0.4 * strength(c.tree[0], c.tree[1] + 4, c.tree[2])) * Math.max(0.3, 1 + 0.3 * c.quick(dt)));
+                ctx.setPlaybackGain(c.pb, c.gain * smooth(0.15, 1.5, s) * (away(c.tree, eye) < 50 ? 1 : 0), 0.25);
+            }
             for (const { pb, x, z, gain } of rains) {
                 ctx.setPlaybackSpatialPosition(pb, eye[0] + x, eye[1] - 0.6, eye[2] + z);
                 ctx.setPlaybackGain(pb, gain * day.rain ** 0.7, 0.3);
@@ -183,6 +199,6 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
     for (const [kind, goer] of Object.entries(goers)) goer.onFlush = () => sound.sing(kind, goer.at);
     geese.onCall = (at) => sound.sing('goose', null, at);
     deer.onFright =(d) => sound.sing('hind', null, mouth(d));
-    sound.voices = { water, winds, grass, rains, embers, crickets, songs };
+    sound.voices = { water, winds, crowns, grass, rains, embers, crickets, songs };
     return sound;
 }

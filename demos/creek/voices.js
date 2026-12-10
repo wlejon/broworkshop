@@ -87,6 +87,33 @@ export function air(sr, seed, { seconds = 20, low, high }) {
 }
 
 /**
+ * A broadleaf's crown in autumn: `boughs` of dry leaves, each stirring in
+ * flurries of its own, `brushes` a second when it does, a leaf drawn over
+ * another in each; `breath` is the air through them. (Even, it is heard as rain.)
+ */
+export function leafage(sr, seed, { seconds = 19, boughs = 4, brushes = 60, long = 0.07, quick = 1.5, breath = 0.35 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
+    for (let k = 0; k < boughs; k++) {
+        const stir = drift(n, sr, rnd, quick * (0.6 + 0.8 * rnd())), own = 2200 + 2600 * rnd(), near = 0.4 + 0.6 * rnd();
+        for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / brushes) {
+            const at = Math.floor(t * sr), up = smooth(0.35, 1, stir(at % n));
+            if (rnd() > up) continue;
+            // It comes on as softly as it goes, and is thin: a band about the bough's own.
+            const len = Math.floor(sr * long * (0.3 + 1.4 * rnd())), w = TAU * own * (0.75 + 0.7 * rnd()) / sr, loud = near * up * (1 - rnd()) ** -0.3, al = Math.sin(w) / 2.4, c = 2 * Math.cos(w), a0 = 1 + al;
+            let x2 = 0, x1 = 0, y1 = 0, y2 = 0;
+            for (let i = 0; i < len; i++) {
+                const x = rnd() * 2 - 1, y = (al * (x - x2) + c * y1 - (1 - al) * y2) / a0;
+                x2 = x1; x1 = x; y2 = y1; y1 = y;
+                out[(at + i) % n] += loud * y * Math.sin(Math.PI * i / len) ** 2;
+            }
+        }
+    }
+    const thin = level(air(sr, seed + 1, { seconds, low: 900, high: 3600 }), 1);
+    level(out, 1);
+    return level(out.map((v, i) => v + breath * thin[i]), 0.1);
+}
+
+/**
  * A small fire's flames: a low soft burn, steady, with a seethe over it.
  */
 export function blaze(sr, seed, { seconds = 23 } = {}) {
