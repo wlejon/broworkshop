@@ -57,6 +57,7 @@
         { "dir": "tools/agent-studio" },
         { "dir": "tools/stem-spatial-deck" },
         { "dir": "tools/cas-timevault" },
+        { "dir": "tools/data-lens" },
 
         { "dir": "demos/aether-duel" },
         { "dir": "demos/ai-arena" },
