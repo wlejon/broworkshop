@@ -88,7 +88,7 @@ When you are done, the view is what the person looks at beside your answer: make
 After each view you are shown what Data Lens drew (the numbers) and its findings (what the view gets wrong).
 Set done true only when the view is right and has no findings you can fix; then answer in one or two sentences (at most 60 words) using only the numbers shown to you. Answer every part of the question: "by how much" wants the size against what is usual. While done is false, answer is "". Keep each thought under 50 words.
 A count says how many, not how likely: where groups differ in size, say what it is out of ("12 of 16"), and never "all" unless the two numbers are equal.
-Never invent numbers. If the data cannot answer the question, say so in the answer.
+Never invent numbers, nor what a code or abbreviation in the data stands for: say it as the data has it. If the data cannot answer the question, say so in the answer.
 Your thoughts are guesses until a view shows them: the answer states only what a view showed, and drops any guess a view contradicted.
 Know the view only from what Data Lens reports it drew: if it says a table is not sorted, it is not sorted, whatever you asked for. If the view is not what you meant, fix the spec rather than describing it as you meant it.`;
 
@@ -104,12 +104,12 @@ export function drawnText(m) {
             `\n  in all the filter keeps ${m.rowsMatched} of ${m.rowsAll} rows` + leftOut(m);
     }
     // The page says how many rows a filter kept; so is the companion told.
-    return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps: ` : '') + seriesText(m) +
+    return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps${m.where ? ` (${m.where})` : ''}: ` : '') + seriesText(m) +
         (m.outOf ? `\n  the filter keeps, of all the rows each has: ${m.outOf.map(([n, kept, all]) => `${n} ${kept} of ${all}`).join('; ')}` : '');
 }
 
 function leftOut(m) {
-    return m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` : '';
+    return m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` + (m.otherIs ? `; "other" is their ${m.otherIs}` : '') : '';
 }
 
 function seriesText(m) {

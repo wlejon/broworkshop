@@ -59,6 +59,7 @@ function renderInto(host, spec) {
     host.appendChild(body);
     const m = view.render(body, data, spec);
     m.filtered = !!data.whereText;
+    m.where = data.whereText;
     m.filterStated = !data.whereText || (host.textContent || '').includes(data.whereText);
     m.rowsMatched = data.whereText ? data.table.stats().rowCount : prof.rows;
     m.rowsAll = prof.rows;

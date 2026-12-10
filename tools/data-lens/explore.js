@@ -17,7 +17,7 @@ Propose views that would each show something different and worth knowing: a comp
 
 const CAPTION_SYSTEM = `You are the companion inside Data Lens. A view was drawn from a dataset, and you are shown the numbers it actually drew.
 Write one sentence (at most 35 words) a curious person would want to read: what the numbers show, with the specific values that make it interesting, rounded to two or three digits. Say which value is higher or lower, never that one beats another: a longer time is slower.
-Set keep false if the view shows nothing notable (all values similar, no pattern, or it only repeats one of the other views). Use only the numbers shown.`;
+Set keep false if the view shows nothing notable (all values similar, no pattern, or it only repeats one of the other views). Use only the numbers shown. Say a code or abbreviation as the data has it: never guess what it stands for.`;
 
 function proposalSchema(prof, count) {
     return {

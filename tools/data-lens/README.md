@@ -134,7 +134,9 @@ An answer also goes back when:
 - it says "every" or "all of their" of a group whose count says otherwise, such as 12 of 16
 - "faster than", "higher than" or "above" goes against the two numbers it compares
 - it calls a name drawn as a bar "the most" or "the lowest" and another bar is
-- it says "eight libraries" and then lists seven
+- it says "eight libraries" and then lists seven, or "nine never do" when seven are drawn at 0
+- it says "every other is at 5 or below" and one drawn isn't
+- it says "more than the next two combined" and their bars add up to more
 - its view keeps a filter from the question before that nothing mentions
 
 What fails goes back to the model once; what still fails is marked. Explore

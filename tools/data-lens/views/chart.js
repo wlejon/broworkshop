@@ -13,7 +13,7 @@ import { clear, h } from '/lib/kit/index.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 import { fmtNum, tickText } from './format.js';
 import { sidewaysBars, rowsThatFit, countText } from './sideways.js';
-import { AGGS, aggOf, measureName, rowsBefore, sharesOf } from './agg.js';
+import { AGGS, aggOf, measureName, rowsBefore, sharesOf, addsUp } from './agg.js';
 import { versusOf, barsOf, versusFacts, versusLegend } from './versus.js';
 import { describeWhere } from '../filter.js';
 
@@ -116,7 +116,12 @@ function rowsFor(data, spec) {
         bars = groups.slice(0, spec.topN);
         if (spec.other) {
             const rest = groups.slice(spec.topN);
-            other = { key: `other (${rest.length})`, v: how.rest(rest), other: true };
+            // One growth rate per city is fine as a sum; twenty cities' added
+            // up is not: the rest of a rate is its average.
+            const restOf = aggOf(spec) === 'sum' && !addsUp(spec.y) ? (gs) => gs.reduce((s, g) => s + g.v, 0) / gs.reduce((s, g) => s + g.n, 0) : how.rest;
+            const a = aggOf(spec);
+            other = { key: `other (${rest.length})`, v: restOf(rest), other: true,
+                is: a === 'share' ? 'share together' : a === 'avg' || (a === 'sum' && !addsUp(spec.y)) ? 'average' : a === 'max' ? 'highest' : a === 'min' ? 'lowest' : 'total' };
             if (rest[0].all != null) for (const k of ['kept', 'all']) other[k] = rest.reduce((s, g) => s + g[k], 0);
             if (versus) other.v2 = how.rest(rest.map((g) => ({ v: g.v2, n: g.n2 })));
         }
@@ -551,6 +556,7 @@ export const chartView = {
         m.categoriesShown = prepared.bars ? prepared.bars.length - (prepared.other ? 1 : 0) : null;
         m.categoriesTotal = prepared.bars ? prepared.total : null;
         m.otherBucket = !!prepared.other;
+        if (prepared.other) m.otherIs = prepared.bars[prepared.bars.length - 1].is;
         m.pointsTotal = prepared.points ? prepared.total : null;
         m.allPositive = ys.every((v) => v > 0);
 
@@ -562,7 +568,7 @@ export const chartView = {
             : spec.view === 'scatter' ? `${spec.y} against ${spec.x}` : `${yLabel} by ${spec.x}` + (m.lines && m.lines.length > 1 ? `, one line per ${spec.split}` : ''));
         if (prepared.splitTotal > SPLIT_MAX) parts.push(`the ${SPLIT_MAX} most common of ${prepared.splitTotal} ${spec.split}`);
         if (m.categoriesShown != null && m.categoriesShown < m.categoriesTotal) {
-            parts.push(`top ${m.categoriesShown} of ${m.categoriesTotal} ${spec.x}` + (m.otherBucket ? ', the rest as other' : ''));
+            parts.push(`top ${m.categoriesShown} of ${m.categoriesTotal} ${spec.x}` + (m.otherBucket ? `, the rest as other (their ${m.otherIs})` : ''));
         }
         if (prepared.versus) m.versus = versusFacts(prepared.bars, prepared.versus, spec);
         const pair = m.versus ? versusLegend(m, spec, MARK) : null;

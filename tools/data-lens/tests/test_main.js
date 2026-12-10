@@ -529,6 +529,43 @@ test('each number is tied to the view that showed it', () => {
     eq(groundAnswer('Ten libraries diverge on every case: katex, swiper (12 of 12 each), plus pixijs and preact (11 of 11).', libs, drawnText)[0].miscounted[0].listed, 4, 'a list that goes on with plus');
 });
 
+test('claims about the others, and arithmetic a sentence back', () => {
+    const kindsOf = { manifest: { view: 'bar', series: [['CONSOLE-ERROR', 80], ['JS-BEHAVIOR', 31], ['PIXEL-DIFF', 15]], filtered: true, rowsMatched: 126, rowsAll: 320 } };
+    const missing = (t) => groundAnswer(t, [kindsOf], drawnText).flatMap((s) => s.missing).join();
+    eq(missing('Console errors dominate at 80. So that is roughly 2.6× JS-behavior.'), '', 'the 80 is a sentence back');
+    eq(missing('Console errors dominate at 80. So that is roughly 4.6× JS-behavior.'), '4.6×', 'but not 4.6');
+    eq(missing('The filter leaves out 194 rows.'), '', '320 less 126');
+    const rates = [{ manifest: { view: 'bar', series: [['katex', 100], ['swiper', 100], ['lit', 92], ['dayjs', 0], ['gsap', 0]] } }];
+    const faults = (t, v) => groundAnswer(t, v || rates, drawnText).flatMap((s) => s.miscounted.map((w) => w.drawn || w.listed).concat(s.notAllOthers.map((w) => w.name))).join();
+    eq(faults('katex leads. Nine libraries never diverge.'), '2', 'two are at 0');
+    eq(faults('katex leads. Two libraries never diverge.'), '', 'right');
+    eq(faults('Ten of the bars sit at 100% — katex, swiper and lit among them.'), '', 'among them is not all of them');
+    const px = [{ manifest: { view: 'bar', series: [['05-diverge-pixel', 0.23], ['videojs', 0.072], ['chartjs', 0.045]] } }];
+    eq(faults('05-diverge-pixel is at 0.23, far above every other library, which all sit at 0.045 or below.', px), 'videojs', 'videojs is above it');
+    eq(faults('05-diverge-pixel is at 0.23, far above every other library, which all sit at 0.072 or below.', px), '', 'right');
+    L.sample('cities');
+    L.apply({ view: 'bar', x: 'city', y: 'growth_pct', agg: 'sum', topN: 10, other: true });
+    const m = L.report().manifest, rest = m.series[m.series.length - 1];
+    check(/^other/.test(rest[0]) && rest[1] < m.series[9][1], 'the rest of a rate is its average, not its sum: ' + rest);
+    check(/the rest as other \(their average\)/.test(document.querySelector('#view .lens-notice').textContent) && /"other" is their average/.test(drawnText(m)), 'and says so');
+});
+
+test('names inside names, a filter\'s own number, and the next two together', () => {
+    const src = [];
+    for (let i = 0; i < 12; i++) src.push({ file: `dom/f${i}.cpp`, module: 'dom', lines: 100 + i });
+    src.push({ file: 'host/host_dom_events.cpp', module: 'host', lines: 1006 });
+    L.load(src.map((r) => JSON.stringify(r)).join('\n'), { format: 'ndjson', name: 'sources' });
+    L.apply({ view: 'table', where: [{ field: 'lines', op: '>', value: '1000' }], columns: ['file', 'module', 'lines'] });
+    const modules = { manifest: { view: 'bar', series: [['host', 102339], ['scene', 60050], ['dom', 52431], ['net', 900]] } };
+    const [s] = groundAnswer('Only one file exceeds 1,000 lines: host/host_dom_events.cpp with 1,006 lines.', [{ manifest: L.report().manifest }], drawnText, [modules]);
+    eq(JSON.stringify([s.missing, s.mispaired]), '[[],[]]', 'the file holds the name of a module, and 1,000 is the filter\'s');
+    const next = (t) => groundAnswer(t, [modules], drawnText).flatMap((x) => x.backwards.map((w) => w.b)).join();
+    eq(next('host has 102,339 lines, more than the next two modules combined.'), '112481 for the next two together', 'it is less');
+    eq(next('scene has 60,050 lines, more than the next two modules combined.'), '', 'it is more');
+    const rest = [{ manifest: { view: 'bar', series: [['init', 40], ['other (300)', 796]] } }, { manifest: { view: 'bar', series: [['ms', 300]] } }];
+    eq(groundAnswer('init is at 40. The remaining 300 cases average 796.', rest, drawnText).flatMap((x) => x.mispaired).length, 0, 'the 300 of other (300)');
+});
+
 test('the most and the least are the ones drawn so', () => {
     const libs = { view: 'bar', series: [['swiper', 12], ['videojs', 4], ['fabricjs', 3], ['d3', 1], ['other (7)', 0.5]] };
     const wrong = (t, m) => groundAnswer(t, [{ manifest: m || libs }], drawnText).flatMap((s) => s.notExtreme.map((w) => w.is)).join();
