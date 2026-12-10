@@ -1,5 +1,5 @@
-// creek.js — builds the creek in a scene: its ground, stones, plants, fallen
-// log, water and mist, under the hour's light and the sky's clouds.
+// creek.js — builds the creek in a scene: its ground, stones, plants, log,
+// water and mist, under the hour's light and the sky's clouds.
 import { createDay } from "/app/day.js";
 import { createBirds } from "/app/birds.js";
 import { createClouds } from "/app/clouds.js";
@@ -11,50 +11,13 @@ import { noise, smooth, middle, halfWidth, landAt, soilAt } from "/app/land.js";
 import { createTerrain } from "/app/terrain.js";
 import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
+import { createLog } from "/app/log.js";
 
 /** The ground's height as drawn near by, the scans' relief on it: lay.bk's `ground`. */
 const groundOf = (scans) => (x, z) => {
     const soil = soilAt(x, z);
     return landAt(x, z) + (1 - soil) * 0.02 * scans.gravel.at(x / scans.gravel.size, z / scans.gravel.size) + soil * 0.035 * scans.litter.at(x / scans.litter.size, z / scans.litter.size);
 };
-
-// A log fallen across the cut bank, its butt up on it and its tip in the stream.
-async function createLog(scene, scans) {
-    const { bark, moss } = scans, z0 = -2.6, x0 = middle(z0) + 2.3, R = 0.14, L = 4.1;
-    const tip = [x0 - 2.75, 0, z0 + 1.35], butt = [x0 + 1.15, 0, z0 - 0.55];
-    for (const p of [tip, butt]) p[1] = landAt(p[0], p[2]) + 0.1;
-    // It rests on the bank's crest, not through it.
-    let under = 0;
-    for (let t = 0; t <= 1; t += 0.05) under = Math.max(under, landAt(tip[0] + (butt[0] - tip[0]) * t, tip[2] + (butt[2] - tip[2]) * t) + 0.08 - tip[1] - (butt[1] - tip[1]) * t);
-    tip[1] += 0.6 * under;
-    butt[1] += under;
-    const axis = butt.map((b, i) => b - tip[i]), len = Math.hypot(...axis), d = axis.map((a) => a / len);
-    const flat = Math.hypot(d[0], d[2]), side = [-d[2] / flat, 0, d[0] / flat];
-    const up = [side[1] * d[2] - side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1] - side[1] * d[0]].map((v) => -v);
-    const shape = (along, round) => grid(along, round, (u, v, o) => {
-            // s along it, its last few rows drawn in over the broken end.
-            const a = v * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
-            // Broken across long ago, and weathered since: a slant, its splinters gone.
-            const torn = 0.05 * ca + 0.02 * noise(ca * 1.3, sa * 1.3, 3.3);
-            const end = Math.min(1, Math.min(u, 1 - u) / 0.012), along = Math.min(1, Math.max(0, (u - 0.012) / 0.976));
-            const s = along * L + (u < 0.5 ? -1 : 1) * torn * (Math.abs(along - 0.5) * 2) ** 12;
-            const knot = Math.max(0, 1 - Math.hypot((s - 2.7) / 0.11, (v - 0.2) / 0.07)) + Math.max(0, 1 - Math.hypot((s - 1.3) / 0.09, (v - 0.4) / 0.06));
-            const r = end * (R * (0.72 + 0.4 * along) * (1 + 0.12 * noise(s * 1.4, ca, sa)) + 0.022 * bark.at(v, s / bark.size) + 0.035 * knot);
-            const bow = 0.06 * Math.sin(s / L * 3.1) + 0.03 * noise(s * 0.9, 1, 5), t = s * len / L, deep = (1 - end) * (0.015 + 0.015 * noise(ca * end * 4, sa * end * 4, 2.5));
-            const q = t + (u < 0.5 ? deep : -deep);
-            for (let i = 0; i < 3; i++) o.p[i] = tip[i] + d[i] * q + side[i] * (r * ca + bow) + up[i] * r * sa;
-            o.uv[0] = v; o.uv[1] = s / bark.size;
-            o.c[0] = Math.max(1 - end, smooth(0.35, 0.6, noise(s * 1.1, ca * 0.9, sa * 0.9)));
-            o.c[1] = end < 1 ? 1 : 0; o.c[2] = end;
-    });
-    const node = scene.createInstancedMesh({
-        name: 'log', doubleSided: true, capacity: 1, instances: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1]),
-        lods: [[700, 200, 0, 3], [320, 72, 3, 8], [120, 24, 8, 0]].map(([along, round, from, to]) => ({ mesh: shape(along, round), minDistance: from, maxDistance: to, fade: 0.1, castsShadow: round === 72 })),
-    });
-    node.hookStill = true;
-    await hook(node, 'log', { fine: 0.5 }, { bark: bark.matter, bark_relief: bark.relief, moss: moss.matter });
-    return node;
-}
 
 // The boulders the stream parts round, as circles at the waterline.
 const PARTING = BOULDERS.map(([side, z, size]) => ({ x: middle(z) + side, z, a: size * 1.15 })).filter((b) => landAt(b.x, b.z) < 0);

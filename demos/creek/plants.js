@@ -1,42 +1,10 @@
 // plants.js — what grows in the glen: the sward, in tufts of blades, and the
 // conifers on its sides, in whorls of needled boughs, and the willow scrub.
 // Near by, the twigs of the last two are cards with a drawn twig on each.
-import { hook, Rows } from "/app/build.js";
+import { hook, Rows, Soup, unit, cross } from "/app/build.js";
 import { SPRIGS, spruceSprigs, willowSprigs } from "/app/sprigs.js";
 import { layAbout } from "/app/around.js";
 import { noise, random, middle, halfWidth, pastEdge, landAt, soilAt, slopeAt, smooth } from "/app/land.js";
-
-/** Triangles gathered one vertex at a time. */
-class Soup {
-    constructor() { this.p = []; this.n = []; this.c = []; this.t = []; this.i = []; }
-    vertex(p, n, c, u = 0, v = 0) { this.p.push(...p); this.n.push(...n); this.c.push(...c); this.t.push(u, v); return this.p.length / 3 - 1; }
-    mesh() {
-        return new Mesh({
-            positions: new Float32Array(this.p), normals: new Float32Array(this.n), colors: new Float32Array(this.c),
-            uvs: new Float32Array(this.t), indices: new Uint32Array(this.i),
-        });
-    }
-    /**
-     * A twig's card (sprigs.js): from its foot at p, `len` along d, `half` to
-     * each side of it, sagging by `sag` of its length and folded down by
-     * `fold` along its middle, in `rows` lengths. color(s) is its record s of the way out.
-     */
-    card(p, d, side, len, half, sag, fold, rows, layer, color) {
-        const n0 = cross(side, d), up = n0[1] < 0 ? n0.map((x) => -x) : n0;
-        for (let k = 0; k <= rows; k++) {
-            const s = k / rows, mid = p.map((x, j) => x + d[j] * len * s - (j === 1 ? sag * len * s * s : 0)), c = color(s), v = 0.995 - 0.99 * s;
-            const n = unit([up[0] + d[0] * 2 * sag * s, up[1], up[2] + d[2] * 2 * sag * s]);
-            const low = mid.map((x, j) => x - up[j] * fold * half);
-            const q = this.vertex(low.map((x, j) => x - side[j] * half), unit(n.map((x, j) => x - side[j] * fold)), c, 2 * layer + 0.005, v);
-            this.vertex(mid, n, c, 2 * layer + 0.5, v);
-            this.vertex(low.map((x, j) => x + side[j] * half), unit(n.map((x, j) => x + side[j] * fold)), c, 2 * layer + 0.995, v);
-            if (k) this.i.push(q - 3, q - 2, q, q, q - 2, q + 1, q - 2, q - 1, q + 1, q + 1, q - 1, q + 2);
-        }
-    }
-}
-
-const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** A tuft: `blades` of them, each `segs` long, spread over `reach` m and widened by `wide`. */
 function tuftMesh(seed, blades, segs, reach, wide, tall) {

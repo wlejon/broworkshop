@@ -1,5 +1,5 @@
-// A fallen log: its bark's scan, the pale torn wood of its ends, moss along
-// its top, wet where it lies in the stream.
+// A fallen spruce: its bark's scan, the pale torn wood of its broken end,
+// moss along its top, earth in its roots, wet where it lies in the stream.
 module hook;
 
 import mesh;
@@ -12,6 +12,7 @@ struct Params { fine: f32 }
 @binding(4, 1) var bark: texture2d<vec4<f32>>;
 @binding(4, 2) var bark_relief: texture2d<vec4<f32>>;
 @binding(4, 3) var moss: texture2d<vec4<f32>>;
+@binding(4, 4) var soil: texture2d<vec4<f32>>;
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
@@ -35,10 +36,26 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         m.tilt = vec2<f32>(0.0);
         m.roughness = 0.9;
     }
+    // color.w: the earth its roots came up with, dry on the outside, and the
+    // dust of it on the roots.
+    var crumbs = vec3<f32>(0.0);
+    if (v.color.w > 0.01) {
+        let a = abs(s.normal);
+        let face = select(a.x > a.z, p.zy, p.xy);
+        let c = soil.sample(custom::repeat, face / 0.55);
+        let f = soil.sample(custom::repeat, face / 0.17 + 0.3);
+        let light = dot(matter::linear_of(c.xyz), vec3<f32>(0.3, 0.6, 0.1));
+        let earth = mix(vec3<f32>(0.02, 0.0135, 0.009), vec3<f32>(0.1, 0.068, 0.043), smoothstep(0.05, 0.3, light) * 0.5 + 0.6 * smoothstep(0.35, 0.8, f.w)) * (0.2 + 1.1 * c.w);
+        let caked = smoothstep(0.75, 0.35, m.height + 1.1 * (0.6 - v.color.w));
+        m.color = mix(m.color * mix(1.0, 0.55, v.color.w), earth, caked);
+        m.roughness = mix(m.roughness, 0.95, caked);
+        m.tilt *= 1.0 - caked;
+        crumbs = vec3<f32>(c.w - 0.5, f.w - 0.5, c.w - f.w) * 0.5 * caked;
+    }
     let g = moss.sample(custom::repeat, p.xz / 0.4);
     let broad = moss.sample_lod(custom::repeat, p.xz / 1.9, 4.0).w;
     let hold = s.normal.y * 0.8 + 1.5 * (broad - 0.5) + 0.35 * (g.w - 0.5);
-    let lift = smoothstep(0.45, 0.75, hold) * smoothstep(0.1, 0.25, p.y) * (1.0 - bare);
+    let lift = smoothstep(0.45, 0.75, hold) * smoothstep(0.1, 0.25, p.y) * (1.0 - bare) * (1.0 - smoothstep(0.1, 0.5, v.color.w));
     m.color = mix(m.color, matter::moss_of(g, smoothstep(0.6, 0.35, broad)), lift);
     m.roughness = mix(m.roughness, 0.8, lift);
     let lean = matter::moss_lean(moss, custom::repeat, p.xz / 0.4);
@@ -46,7 +63,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let along = normalize(cross(s.normal, vec3<f32>(0.1, 0.99, 0.0)));
     let around = cross(along, s.normal);
     out.normal = normalize(s.normal + (around * m.tilt.x + along * m.tilt.y) * params.fine * (1.0 - lift) +
-                           vec3<f32>(lean.x, 0.0, lean.y) * lift);
+                           vec3<f32>(lean.x, 0.0, lean.y) * lift + crumbs);
     out.specular = 1.0 - 0.8 * lift;
     out.base_color = m.color;
     out.roughness = m.roughness;

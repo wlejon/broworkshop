@@ -1,5 +1,5 @@
-// build.js — what the creek's parts are built with: grids of vertices, rows
-// of instances, and a hook set on a node with its scans.
+// build.js — what the creek's parts are built with: grids of vertices, tubes
+// and twigs' cards, rows of instances, and a hook set on a node with its scans.
 
 /** A (nu x nv)-cell grid: fn(u, v, out) writes out.p (xyz), out.uv and out.c (rgba). */
 export function grid(nu, nv, fn) {
@@ -25,6 +25,66 @@ export function grid(nu, nv, fn) {
     const mesh = new Mesh({ positions, uvs, colors, indices });
     mesh.computeNormals();
     return mesh;
+}
+
+export const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** Triangles gathered one vertex at a time. */
+export class Soup {
+    constructor() { this.p = []; this.n = []; this.c = []; this.t = []; this.i = []; }
+    vertex(p, n, c, u = 0, v = 0) { this.p.push(...p); this.n.push(...n); this.c.push(...c); this.t.push(u, v); return this.p.length / 3 - 1; }
+    mesh() {
+        return new Mesh({
+            positions: new Float32Array(this.p), normals: new Float32Array(this.n), colors: new Float32Array(this.c),
+            uvs: new Float32Array(this.t), indices: new Uint32Array(this.i),
+        });
+    }
+    /**
+     * A tube of `sides` along the points of `line`, as thick at each as `radii`
+     * says, closed over its far end. Its uv is round it and along it in widths of
+     * `size` m; color(t) is its record t of the way along.
+     */
+    tube(line, radii, sides, size, color) {
+        const last = line.length - 1;
+        let e = null, before = -1, run = 0;
+        for (let k = 0; k <= last; k++) {
+            const a = line[Math.max(0, k - 1)], b = line[Math.min(last, k + 1)], d = unit(b.map((x, j) => x - a[j])), c = color(k / last);
+            // (Each ring is turned as the one before it, so the tube does not twist.)
+            const e1 = unit(cross(e ?? (Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]), d)), e2 = cross(d, e1);
+            e = e2;
+            if (k) run += Math.hypot(...line[k].map((x, j) => x - line[k - 1][j]));
+            let ring = -1;
+            for (let s = 0; s <= sides; s++) {
+                const t = s / sides * 2 * Math.PI, co = Math.cos(t), si = Math.sin(t), n = e1.map((x, j) => x * co + e2[j] * si);
+                const v = this.vertex(line[k].map((x, j) => x + n[j] * radii[k]), n, c, Math.max(1, Math.round(radii[k] * 6.283 / size)) * s / sides, run / size);
+                if (s === 0) ring = v;
+            }
+            if (k) for (let s = 0; s < sides; s++) this.i.push(before + s, before + s + 1, ring + s, before + s + 1, ring + s + 1, ring + s);
+            before = ring;
+            if (k === last) {
+                const tip = this.vertex(line[k], d, c, 0.5, run / size);
+                for (let s = 0; s < sides; s++) this.i.push(ring + s, ring + s + 1, tip);
+            }
+        }
+    }
+    /**
+     * A twig's card (sprigs.js): from its foot at p, `len` along d, `half` to
+     * each side of it, sagging by `sag` of its length and folded down by
+     * `fold` along its middle, in `rows` lengths. color(s) is its record s of the way out.
+     */
+    card(p, d, side, len, half, sag, fold, rows, layer, color) {
+        const n0 = cross(side, d), up = n0[1] < 0 ? n0.map((x) => -x) : n0;
+        for (let k = 0; k <= rows; k++) {
+            const s = k / rows, mid = p.map((x, j) => x + d[j] * len * s - (j === 1 ? sag * len * s * s : 0)), c = color(s), v = 0.995 - 0.99 * s;
+            const n = unit([up[0] + d[0] * 2 * sag * s, up[1], up[2] + d[2] * 2 * sag * s]);
+            const low = mid.map((x, j) => x - up[j] * fold * half);
+            const q = this.vertex(low.map((x, j) => x - side[j] * half), unit(n.map((x, j) => x - side[j] * fold)), c, 2 * layer + 0.005, v);
+            this.vertex(mid, n, c, 2 * layer + 0.5, v);
+            this.vertex(low.map((x, j) => x + side[j] * half), unit(n.map((x, j) => x + side[j] * fold)), c, 2 * layer + 0.995, v);
+            if (k) this.i.push(q - 3, q - 2, q, q, q - 2, q + 1, q - 2, q - 1, q + 1, q + 1, q - 1, q + 2);
+        }
+    }
 }
 
 /** Instance rows as they are added, 16 floats each. */

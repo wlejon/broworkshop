@@ -12,12 +12,13 @@ burns on the gravel bar by night.
 | `land.js` | the creek's shape: channel, gravel bar, cut bank, the glen's sides, and where soil, turf and gravel lie |
 | `carve.js`, `shaders/carve.bk` | the glen's sides, eroded on the GPU as the creek loads: the land rises, streams cut down by what drains through them, and slopes fall back to what their beds of rock will hold |
 | `scans.js` | the scans: colour and height, normal and roughness, and the height on the CPU |
-| `build.js` | grids of vertices, rows of instances, a hook set on a node |
+| `build.js` | grids of vertices, tubes and twigs' cards, rows of instances, a hook set on a node |
 | `around.js`, `shaders/lay.bk`, `shaders/land.bk` | what is laid about the eye as it goes: a kernel lays the stones, grass and ground of each cell that comes within reach, on the land as `land.bk` has it on the GPU |
 | `terrain.js` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it |
 | `stones.js` | the sorts of stone, from grit to blocks, how thick each lies and how far out; the named boulders, the rock fallen from the crags |
 | `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
-| `creek.js` | puts it together with the ground, the log, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
+| `log.js`, `shaders/log.bk` | the spruce blown over across the cut bank: its trunk, the stubs of its boughs, its roots and the earth they tore up |
+| `creek.js` | puts it together with the ground, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift |
 | `sprigs.js`, `shaders/sprig.bk` | the twigs the near spruces and willows are hung with, drawn as the creek loads: spruce needle by needle, willow from scanned leaves, each with the way its needles and leaves face |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
