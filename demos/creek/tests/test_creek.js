@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, clouds, ground, fire, birds, dipper, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, clouds, ground, fire, birds, dipper, deer, trees, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -151,6 +151,33 @@ test('the dipper goes when one comes near, over the water to another stone', () 
     }
     check(flew && !dipper.aloft && Math.hypot(...dipper.at.map((v, i) => v - was[i])) > 1, `from ${was} to ${dipper.at}`);
     check(low > 0, `${low} m over the water at its lowest`);
+});
+
+test('the deer graze with their hooves on the land, and run from one who comes near', () => {
+    const far = [deer.home[0] + 60, 0, deer.home[1]], first = deer.each.map((d) => [d.x, d.z]);
+    let worst = 0, slid = 0, close = 1e9;
+    const live = (seconds, eye) => {
+        for (let i = 0; i < seconds * 30; i++) {
+            const was = deer.each.map((d) => d.feet.map((f) => (f.from ? null : [...f.at])));
+            deer.update(1 / 30, eye, day);
+            for (const [k, d] of deer.each.entries()) {
+                for (const [j, f] of d.feet.entries()) {
+                    if (f.from) continue;
+                    worst = Math.max(worst, Math.abs(f.at[1] - landAt(f.at[0], f.at[2])));
+                    if (was[k][j]) slid = Math.max(slid, Math.hypot(f.at[0] - was[k][j][0], f.at[2] - was[k][j][2]));
+                }
+                for (const s of trees.stands) close = Math.min(close, Math.hypot(s[0] - d.x, s[2] - d.z));
+            }
+        }
+    };
+    live(60, far);
+    check(!deer.fleeing && deer.each.some((d, i) => Math.hypot(d.x - first[i][0], d.z - first[i][1]) > 0.3), `they graze on${deer.fleeing ? ', and do not flee' : ''}, from ${first.map((p) => p.map((v) => v.toFixed(1)))} to ${deer.each.map((d) => `${d.x.toFixed(1)},${d.z.toFixed(1)}`)}`);
+    check(worst < 0.1 && slid < 0.02, `a planted hoof ${worst} m off the land, slid ${slid} m`);
+    const eye = [deer.each[0].x + 10, 0, deer.each[0].z];
+    live(15, eye);
+    const off = Math.min(...deer.each.map((d) => Math.hypot(d.x - eye[0], d.z - eye[2])));
+    check(off > 24, `the nearest is ${off} m off`);
+    check(close > 0.8, `${close} m from a trunk at the least`);
 });
 
 test('trout keep to the water, butterflies to the air, and moths to the fire', () => {

@@ -29,6 +29,8 @@ burns on the gravel bar by night.
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
 | `birds.js`, `shaders/bird.bk` | what flies: swallows along the stream and buzzards over the glen by day, bats from dusk |
 | `dipper.js`, `shaders/dipper.bk` | a dipper on the boulders, bobbing and looking about it, off low over the water to another when one comes near |
+| `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, and trot off when one comes near; their legs walk by planted hooves, bent to reach them |
+| `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
 | `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, the fire's flutter and crackle, nine birds' songs and calls, crickets, the glen's echo |

@@ -1,0 +1,48 @@
+// A deer's coat: short hair lying back along it, rough in the light and
+// bright at its edges against it; its eye, nose, hooves and horn bare.
+module hook;
+
+import mesh;
+
+struct Params {
+    tone: f32,   // how light its coat is
+    own: f32,    // its own number, for its markings
+}
+@binding(4, 0) var params: uniform<Params>;
+
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(0.1031, 0.1137));
+    let r = q + dot(q, q.yx + 33.33);
+    return fract((r.x + r.y) * r.x);
+}
+
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // uv: where on it, along and up (m). color: its coat, w 0 where it is bare.
+    v.v0 = v_in.color;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let at = v.uv + vec2<f32>(params.own + 40.0, params.own * 0.7 + 40.0);
+    let hair = v.v0.w;
+    let close = smoothstep(14.0, 3.0, v.cam_dist) * hair;
+    // Broad patches where it has moulted, and the hairs, long one way.
+    let patches = noise(at * 7.0) * 0.6 + noise(at * 19.0) * 0.4;
+    let hairs = noise(vec2<f32>(at.x * 95.0 + at.y * 40.0, at.y * 420.0 - at.x * 130.0));
+    out.base_color = v.v0.xyz * mix(1.0, params.tone * (0.78 + 0.44 * patches) * mix(1.0, 0.62 + 0.76 * hairs, close), hair);
+    out.normal = normalize(s.normal + (hairs - 0.5) * 0.35 * close * vec3<f32>(0.3, 0.8, 0.5));
+    out.roughness = mix(0.28, 0.78, hair);
+    out.specular = mix(0.8, 0.22, hair);
+    out.subsurface = 0.03 * hair;
+    out.metallic = 0.0;
+    return out;
+}
