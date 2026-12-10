@@ -1,0 +1,218 @@
+// herbs.js — what stands among the grass: bent in seed, rushes and ferns by
+// the water, and the flowers of a mountain meadow, each kind in drifts of
+// its own (lay.bk's k_herbs), stem by stem and petal by petal near by.
+import { hook, Soup, unit, cross } from "/app/build.js";
+import { layAbout } from "/app/around.js";
+import { random, pastEdge } from "/app/land.js";
+
+const GREEN = [0.045, 0.07, 0.018], STRAW = [0.2, 0.15, 0.085], WHITE = [0.62, 0.62, 0.56], YELLOW = [0.62, 0.36, 0.015];
+const tint = (c, k) => c.map((x) => x * k);
+const turned = (a) => [Math.cos(a), 0, Math.sin(a)];
+const plus = (p, d, k) => p.map((x, j) => x + d[j] * k);
+
+/** A plant under construction: at `fine` 2 as it is, at 1 and 0 for farther off, in fewer and `stout` times broader parts. */
+class Herb extends Soup {
+    constructor(fine, stout) { super(); this.fine = fine; this.stout = stout; }
+    /** The points of a stem from p along d, bending by `bend` over its length. */
+    arc(p, d, len, bend, steps) {
+        const line = [p];
+        let way = unit(d);
+        for (let k = 0; k < steps; k++) {
+            line.push(plus(line[k], way, len / steps));
+            way = unit(way.map((x, j) => x + bend[j] / steps));
+        }
+        return line;
+    }
+    /** A stem along `line`, r m thick at its foot. */
+    stem(line, r, tone, to = 0.5) {
+        const last = line.length - 1, thick = (k) => r * this.stout * (1 - (1 - to) * k / last), c = [...tone, 1];
+        if (this.fine === 2) { this.tube(line, line.map((_, k) => thick(k)), 3, 1, () => c); return; }
+        const side = unit(cross(unit(line[last].map((x, j) => x - line[0][j])), [0.3, 0.1, 0.95]));
+        this.strip(line, () => side, (t) => r * this.stout * (1 - (1 - to) * t) * 1.3, () => tone);
+    }
+    /** A ribbon along `line`, half(t) m to each side, its tones tone(t). */
+    strip(line, side, half, tone) {
+        const last = line.length - 1;
+        for (let k = 0; k <= last; k++) {
+            const t = k / last, d = unit(line[Math.min(last, k + 1)].map((x, j) => x - line[Math.max(0, k - 1)][j])), s = side(t), n0 = cross(s, d), n = n0[1] < 0 ? tint(n0, -1) : n0, c = [...tone(t), 1];
+            const v = this.vertex(plus(line[k], s, -half(t)), n, c);
+            this.vertex(plus(line[k], s, half(t)), n, c);
+            if (k) this.i.push(v - 2, v - 1, v, v, v - 1, v + 1);
+        }
+    }
+    /** A leaf or a petal from p along d, broadest `at` of the way out. */
+    blade(p, d, len, half, droop, tone, { steps = 3, at = 0.4, side = null, tip = tone } = {}) {
+        const s = side ?? unit(cross(d, [0.02, 1, 0.03])), way = unit(d);
+        const line = Array.from({ length: steps + 1 }, (_, k) => { const t = k / steps; return p.map((x, j) => x + way[j] * len * t - (j === 1 ? droop * len * t * t : 0)); });
+        this.strip(line, () => s, (t) => half * Math.max(0.02, t < at ? 0.35 + 0.65 * t / at : 1 - ((t - at) / (1 - at)) ** 2), (t) => tone.map((x, j) => x + (tip[j] - x) * t));
+    }
+    /** A dome r m across, facing n. */
+    boss(p, n, r, high, tone) {
+        const a = unit(cross(n, [0.31, 0.2, 0.93])), b = cross(n, a), c = [...tone, 1], top = this.vertex(plus(p, n, high), n, c), sides = this.fine === 2 ? 9 : 5;
+        const ring = Array.from({ length: sides }, (_, k) => { const t = k / sides * 6.283, d = a.map((x, j) => x * Math.cos(t) + b[j] * Math.sin(t)); return this.vertex(plus(p, d, r), unit(plus(n, d, 1)), c); });
+        ring.forEach((v, k) => this.i.push(v, ring[(k + 1) % sides], top));
+    }
+    /** A flower at p facing n: `count` petals `len` long, rising by `cup`. */
+    flower(p, n, count, len, half, cup, tone, heart, heartR) {
+        const a = unit(cross(n, [0.31, 0.2, 0.93])), b = cross(n, a);
+        if (this.fine === 0) {   // a spot of its colour
+            for (const s of [a, b]) this.strip([plus(p, cross(s, n), -len), plus(p, cross(s, n), len)], () => s, () => len * 0.62, () => tone);
+            return;
+        }
+        for (let k = 0; k < count; k++) {
+            const t = k / count * 6.283 + 0.2, d = unit(a.map((x, j) => x * Math.cos(t) + b[j] * Math.sin(t) + n[j] * cup)), s = unit(cross(n, d));
+            this.blade(plus(p, d, heartR * 0.5), d, len, half, 0.12, tint(tone, 0.8), { steps: this.fine === 2 ? 3 : 1, at: 0.65, side: s, tip: tone });
+        }
+        this.boss(plus(p, n, 0.001), n, heartR, heartR * 0.55, heart);
+    }
+}
+
+// Each kind grows one plant of itself into `h`.
+const GROW = {
+    // Bent in seed: hair-fine culms with an open panicle, gone to straw.
+    bent(h, rnd) {
+        for (let i = 0; i < 8; i++) {
+            const a = rnd() * 6.283, d = turned(a), len = 0.36 + 0.26 * rnd(), line = h.arc(tint(turned(rnd() * 6.283), 0.03 * rnd()), [d[0] * 0.18, 1, d[2] * 0.18], len, [d[0] * 0.4, -0.1, d[2] * 0.4], h.fine ? 8 : 4);
+            const tone = STRAW.map((x, j) => x * (0.75 + 0.5 * rnd()) * [1, 0.95, 0.9][j]), seed = [0.17 + 0.06 * rnd(), 0.115, 0.085];
+            h.stem(line, 0.0007, tone, 0.35);
+            const n = [5, 10, 30][h.fine], last = line.length - 1;
+            for (let k = 0; k < n; k++) {
+                const t = 0.66 + 0.34 * (k + 0.5) / n, f = t * last, j = Math.min(last - 1, Math.floor(f)), p = line[j].map((x, q) => x + (line[j + 1][q] - x) * (f - j));
+                const b = k * 2.4 + rnd(), out = [Math.cos(b), 0.75 + 0.5 * rnd(), Math.sin(b)], reach = (0.012 + 0.052 * (1 - t) / 0.34) * (0.7 + 0.6 * rnd());
+                const tip = plus(p, unit(out), reach);
+                if (h.fine === 2) h.strip([p, tip], () => unit(cross(out, [0.1, 1, 0.2])), () => 0.00025, () => tone);
+                h.blade(tip, [out[0], 0.3, out[2]], 0.0065 * (h.fine === 2 ? 1 : h.stout), 0.0013 * h.stout, 0.8, seed, { steps: 1 });
+            }
+        }
+    },
+    // A rush: a sheaf of round stems, each with its brown tassel below the tip.
+    rush(h, rnd) {
+        for (let i = 0; i < [18, 40, 85][h.fine]; i++) {
+            const a = rnd() * 6.283, off = 0.07 * Math.sqrt(rnd()), d = turned(a), len = 0.3 + 0.32 * rnd(), lean = 0.1 + 0.35 * rnd();
+            const line = h.arc(tint(d, off), [d[0] * lean, 1, d[2] * lean], len, [d[0] * 0.25, 0, d[2] * 0.25], [2, 3, 6][h.fine]), dead = rnd() < 0.14;
+            h.stem(line, 0.0016, dead ? tint(STRAW, 0.7) : [0.02 + 0.014 * rnd(), 0.043 + 0.016 * rnd(), 0.014], 0.25);
+            if (h.fine && !dead && rnd() < 0.5) {
+                const p = line[Math.max(1, Math.round(0.78 * (line.length - 1)))], s = turned(rnd() * 6.283);
+                for (let k = 0; k < (h.fine === 2 ? 7 : 2); k++) h.blade(p, [s[0] + rnd() - 0.5, 0.5 + rnd(), s[2] + rnd() - 0.5], 0.016 + 0.01 * rnd(), 0.0016 * h.stout, 0.2, [0.11, 0.062, 0.03], { steps: 1 });
+            }
+        }
+    },
+    daisy(h, rnd) {
+        for (let i = 0; i < 4; i++) {
+            const a = rnd() * 6.283, d = turned(a), line = h.arc(tint(d, 0.03), [d[0] * 0.3, 1, d[2] * 0.3], 0.2 + 0.16 * rnd(), [0, 0.3, 0], h.fine ? 6 : 2), top = line.at(-1);
+            h.stem(line, 0.0011, GREEN, 0.7);
+            h.flower(top, unit([1.3 * (rnd() - 0.5) + 0.25, 1, 1.3 * (rnd() - 0.5)]), 17, 0.0125 + 0.004 * rnd(), 0.0024, 0.3 * rnd() - 0.12, WHITE, YELLOW, 0.0065);
+            for (let k = 0; h.fine && k < 4; k++) h.blade(line[k], [Math.cos(k * 2.4), 0.8, Math.sin(k * 2.4)], 0.035, 0.0035, 0.4, GREEN);
+        }
+        if (h.fine) for (let k = 0; k < 9; k++) h.blade([0, 0, 0], [Math.cos(k * 2.4), 0.55, Math.sin(k * 2.4)], 0.06, 0.007, 0.5, tint(GREEN, 0.8), { at: 0.75 });
+    },
+    buttercup(h, rnd) {
+        for (let i = 0; i < 3; i++) {
+            const d = turned(rnd() * 6.283), line = h.arc([0, 0, 0], [d[0] * 0.35, 1, d[2] * 0.35], 0.16 + 0.1 * rnd(), [0, 0.2, 0], h.fine ? 5 : 2);
+            h.stem(line, 0.0009, GREEN, 0.7);
+            for (let k = 0; k < 2; k++) {
+                const e = turned(rnd() * 6.283), twig = h.arc(line.at(k ? -1 : -2), [e[0] * 0.5, 1, e[2] * 0.5], 0.05 + 0.05 * rnd(), [0, 0.4, 0], h.fine ? 3 : 1);
+                h.stem(twig, 0.0006, GREEN, 0.8);
+                h.flower(twig.at(-1), unit([0.5 * (rnd() - 0.5), 1, 0.5 * (rnd() - 0.5)]), 5, 0.0105, 0.0058, 0.55, YELLOW, [0.34, 0.3, 0.02], 0.0032);
+            }
+        }
+        for (let k = 0; h.fine && k < 12; k++) {
+            const s = Math.floor(k / 3) * 1.7, b = s + (k % 3 - 1) * 0.6, foot = [Math.cos(s) * 0.035, 0.035, Math.sin(s) * 0.035];
+            if (k % 3 === 1) h.stem([[0, 0, 0], foot], 0.0006, GREEN);
+            h.blade(foot, [Math.cos(b), 0.2, Math.sin(b)], 0.028, 0.006, 0.3, GREEN, { at: 0.7 });
+        }
+    },
+    harebell(h, rnd) {
+        const blue = [0.16, 0.15, 0.5];
+        for (let i = 0; i < 4; i++) {
+            const d = turned(rnd() * 6.283), line = h.arc([0, 0, 0], [d[0] * 0.3, 1, d[2] * 0.3], 0.18 + 0.1 * rnd(), [d[0] * 0.5, 0, d[2] * 0.5], h.fine ? 6 : 2);
+            h.stem(line, 0.0005, tint(GREEN, 1.2), 0.7);
+            for (let k = 0; k < 2; k++) {
+                const e = turned(rnd() * 6.283), hang = h.arc(line.at(k ? -1 : -2), [e[0], 0.5, e[2]], 0.022, [0, -2.6, 0], h.fine === 2 ? 4 : 1), p = hang.at(-1), n = unit([e[0] * 0.5, -1, e[2] * 0.5]);
+                if (h.fine === 2) h.stem(hang, 0.0003, GREEN, 1);
+                if (!h.fine) { h.flower(p, n, 5, 0.01, 0.006, 0.5, blue, blue, 0.003); continue; }
+                // Five lobes of one bell, flared at its mouth.
+                const a = unit(cross(n, [0.31, 0.2, 0.93])), b = cross(n, a);
+                for (let q = 0; q < 5; q++) {
+                    const t = q / 5 * 6.283, o = a.map((x, j) => x * Math.cos(t) + b[j] * Math.sin(t)), s = cross(n, o), rim = (x, r) => plus(plus(p, n, x), o, r);
+                    h.strip([p, rim(0.0035, 0.0052), rim(0.011, 0.0062), rim(0.0165, 0.0105)], () => s, (x) => [0.0012, 0.004, 0.0046, 0.0012][Math.round(x * 3)], (x) => tint(blue, 0.75 + 0.5 * x));
+                }
+            }
+        }
+    },
+    // An umbel: spokes, each with a spray of white at the end of it.
+    umbel(h, rnd) {
+        for (let i = 0; i < 2; i++) {
+            const d = turned(rnd() * 6.283), line = h.arc([0, 0, 0], [d[0] * 0.22, 1, d[2] * 0.22], 0.34 + 0.2 * rnd(), [0, 0.2, 0], h.fine ? 6 : 2), top = line.at(-1), spokes = h.fine ? 11 : 5;
+            h.stem(line, 0.0017, [0.07, 0.085, 0.03], 0.5);
+            for (let k = 0; k < spokes; k++) {
+                const t = k * 2.4, out = Math.sqrt((k + 0.5) / spokes), o = [Math.cos(t) * out * 0.85, 1, Math.sin(t) * out * 0.85], end = plus(top, unit(o), 0.042);
+                if (h.fine) h.strip([top, end], () => unit(cross(o, [0.1, 1, 0.2])), () => 0.0004 * h.stout, () => GREEN);
+                if (!h.fine) { h.flower(end, [0, 1, 0], 4, 0.016, 0.01, 0, tint(WHITE, 0.85), WHITE, 0.003); continue; }
+                const florets = h.fine === 2 ? 17 : 6;
+                for (let q = 0; q < florets; q++) {
+                    const u = q * 2.4, r = 0.0125 * Math.sqrt(q / florets), p = [end[0] + Math.cos(u) * r, end[1] + 0.005 - 22 * r * r, end[2] + Math.sin(u) * r], big = h.fine === 2 ? 0.0058 : 0.0115;
+                    h.blade(plus(p, [Math.cos(u), 0, Math.sin(u)], -0.4 * big), [Math.cos(u), 0.1, Math.sin(u)], big, 0.42 * big, 0, tint(WHITE, 0.75 + 0.35 * rnd()), { steps: 2, at: 0.6 });
+                }
+            }
+            // Leaves as cut as a fern's.
+            for (let k = 0; h.fine && k < 4; k++) this.frond(h, line[k], turned(rnd() * 6.283), 0.12 - 0.015 * k, 6, 0.36, tint(GREEN, 0.9), 0.7);
+        }
+    },
+    fern(h, rnd) {
+        const n = [6, 9, 11][h.fine];
+        for (let i = 0; i < n; i++) {
+            const a = i * 2.4 + 0.5 * rnd(), old = rnd() < 0.12, tone = old ? [0.14, 0.075, 0.03] : [0.032 + 0.022 * rnd(), 0.06 + 0.02 * rnd(), 0.014];
+            this.frond(h, tint(turned(a), 0.015), turned(a), 0.34 + 0.2 * rnd(), [7, 13, 20][h.fine], 0.3, tone, 1.5 - 0.5 * rnd());
+        }
+    },
+    /** A frond `len` long toward `d`, rising by `rise` and arching over, with `pairs` of leaflets. */
+    frond(h, p, d, len, pairs, wide, tone, rise) {
+        const steps = h.fine ? 9 : 4, line = h.arc(p, [d[0], rise, d[2]], len, [d[0] * 0.5, -1.25 * rise, d[2] * 0.5], steps);
+        h.stem(line, 0.0011, tint(tone, 0.8), 0.3);
+        for (let k = 0; k < pairs; k++) {
+            const t = 0.14 + 0.86 * k / pairs, f = t * steps, j = Math.min(steps - 1, Math.floor(f)), q = line[j].map((x, m) => x + (line[j + 1][m] - x) * (f - j)), on = unit(line[j + 1].map((x, m) => x - line[j][m]));
+            const reach = len * wide * Math.min(1, 0.45 + 1.8 * (t - 0.14)) * (1 - t ** 2.2) + 0.004, across = unit(cross(on, [0, 1, 0]));
+            for (const s of [-1, 1]) {
+                const o = unit(across.map((x, m) => x * s + on[m] * 0.32));
+                h.blade(q, o, reach, 0.42 * len * 0.86 / pairs, 0.22, tone, { steps: h.fine === 2 ? 4 : 1, at: 0.2, side: unit(on.map((x, m) => x - o[m] * 0.3)), tip: tint(tone, 1.25) });
+            }
+        }
+    },
+};
+
+// The kinds: how many a square metre where they stand thickest, how broad
+// their drifts are (m) and how much of the ground those cover (0..1), how far
+// from the water they grow (m), and to what distance they are drawn.
+const KINDS = {
+    bent: { thick: 7, drift: 7, cover: 0.55, within: 60, reach: 46 },
+    rush: { thick: 1.6, drift: 5, cover: 0.3, within: 7, reach: 80 },
+    daisy: { thick: 4, drift: 5, cover: 0.15, within: 40, reach: 44 },
+    buttercup: { thick: 6, drift: 4, cover: 0.26, within: 16, reach: 40 },
+    harebell: { thick: 5, drift: 3, cover: 0.2, within: 50, reach: 26 },
+    umbel: { thick: 1.3, drift: 8, cover: 0.24, within: 30, reach: 60 },
+    fern: { thick: 1.5, drift: 4, cover: 0.2, within: 9, reach: 80 },
+};
+
+/** The herbs; what follows the eye is added to `about`, functions of where it is. */
+export async function createHerbs(scene, about) {
+    const nodes = [];
+    for (const [s, [name, { thick, drift, cover, within, reach }]] of Object.entries(KINDS).entries()) {
+        const lods = [[2, 1, 0, 3], [1, 1.7, 3, 11], [0, 3.4, 11, reach]].map(([fine, stout, from, to]) => {
+            const h = new Herb(fine, stout);
+            GROW[name](h, random(300 + s));
+            return { mesh: h.mesh(), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: fine === 1 };
+        });
+        const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, capacity: 1, lods, doubleSided: true, castsShadow: true });
+        node.cullMargin = 0.12;
+        await hook(node, 'herb');
+        node.hookStill = true;
+        nodes.push(node);
+        const cell = reach > 50 ? 8 : 5;
+        about.push(layAbout(node, {
+            kernel: 'k_herbs', cell, per: Math.round(thick * cell * cell), reach,
+            settings: { seed: 700 + s, drift, cover, within }, wants: (x, z, side) => { const e = pastEdge(x + side / 2, z + side / 2); return e > -side && e < within + side; },
+        }));
+    }
+    return nodes;
+}

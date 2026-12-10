@@ -17,6 +17,7 @@ burns on the gravel bar by night.
 | `terrain.js` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it |
 | `stones.js` | the sorts of stone, from grit to blocks, how thick each lies and how far out; the named boulders, the rock fallen from the crags |
 | `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
+| `herbs.js`, `shaders/herb.bk` | what stands among the grass, each in drifts of its own: bent in seed, rushes, ferns, daisies, buttercups, harebells and umbels |
 | `log.js`, `shaders/log.bk` | the spruce blown over across the cut bank: its trunk, the stubs of its boughs, its roots and the earth they tore up |
 | `moss.js`, `shaders/moss.bk` | cushions of moss, sprig by sprig, where the hooks of the log and the boulders colour them mossy |
 | `creek.js` | puts it together with the ground, the water and its current, and the mist; `VIEWS`, the places it is looked at from |

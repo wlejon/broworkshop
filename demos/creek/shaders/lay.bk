@@ -210,6 +210,41 @@ fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
     put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, y - 0.012, z), vec4<f32>(x, z, yaw, dry), 0.5 * t.tall * s, s * (0.6 * t.tall + t.reach));
 }
 
+struct Herbs {
+    per: i32,
+    cell: f32,
+    seed: i32,
+    drift: f32,      // how broad its drifts are (m)
+    cover: f32,      // how much of the ground they take, 0..1
+    within: f32,     // how far from the water it grows (m)
+}
+
+// One kind of herb (herbs.js), in drifts of its own.
+@kernel @grid(1)
+fn k_herbs(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows: write_store<f32, 1>, spheres: write_store<f32, 1>, h: Herbs) {
+    let q = 4 * (g.x() / h.per);
+    let k = g.x() % h.per;
+    let i = cells[q + 2] * h.per + k;
+    if (cells[q + 3] == 0) { none(spheres, i); return; }
+    let cx = cells[q];
+    let cz = cells[q + 1];
+    let d = dice(cx, cz, k, h.seed);
+    let at = spread(k, h.per, d, cx, cz, h.seed);
+    let x = ((cx as f32) + at.x) * h.cell;
+    let z = ((cz as f32) + at.y) * h.cell;
+    let own = (h.seed % 97) as f32;
+    let e = land::past_edge(x, z);
+    // (The noise lies mostly within a third of naught.)
+    let field = land::noise(x / h.drift + own * 1.7, own + 0.5, z / h.drift) + 0.45 * land::noise(x * 3.1 / h.drift, own + 9.5, z * 3.1 / h.drift);
+    let drift = smoothstep(0.0, 0.3, field - mix(0.5, -0.5, h.cover));
+    let share = (0.015 + 0.985 * drift) * smoothstep(h.within, 0.4 * h.within, e) * smoothstep(0.55, 0.9, land::soil_at(x, z));
+    if (die(d, 2u) > share) { none(spheres, i); return; }
+    if (land::slope_at(worn, x, z, 0.12) > 0.65) { none(spheres, i); return; }
+    // (Best at its drift's heart.)
+    let s = (0.65 + 0.35 * drift) * (0.75 + 0.5 * die(d, 3u));
+    put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.008, z), vec4<f32>(x, z, die(d, 1u) * PI2, die(d, 4u)), 0.25 * s, 0.45 * s);
+}
+
 // A scan's height at (u, v) in widths of it, -0.5..0.5.
 fn scan(h: read_store<f32, 1>, u: f32, v: f32) -> f32 {
     let n = SCAN;

@@ -1,0 +1,50 @@
+// A herb (herbs.js), each vertex of its own colour, swayed by the wind from
+// its foot: the taller and finer it stands the farther it goes, and the
+// later it comes back.
+module hook;
+
+import mesh;
+import scene;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x and z in the world (m), its yaw, its own number.
+    let at = v_in.instance_color.xy;
+    let c = cos(v_in.instance_color.z);
+    let s = sin(v_in.instance_color.z);
+    let own = v_in.instance_color.w;
+    let p = v_in.pos;
+    let n = v_in.normal;
+    let t = scene::camera.wind_params.x;
+    let up = max(p.y, 0.0);
+    let gust = scene::wind_gust_at(at);
+    // It nods at its own pace, and its top trembles.
+    let nod = sin(t * (2.3 + 1.2 * own) + own * 40.0 - up * 3.0) * 0.4 + sin(t * 7.0 + own * 91.0 + (p.x + p.z) * 30.0) * 0.12;
+    let push = (0.2 + 0.8 * gust + (0.25 + 0.75 * gust) * nod) * up * up * 0.42;
+    let dir = scene::camera.wind_field.xy;
+    let cross_way = vec2<f32>(-dir.y, dir.x) * cos(t * (1.9 + own) + own * 17.0) * 0.25;
+    let way = (dir + cross_way) * push;
+    v.pos = vec3<f32>(p.x * c + p.z * s + way.x, p.y - push * push * 1.2, p.z * c - p.x * s + way.y);
+    v.normal = vec3<f32>(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
+    v.v0 = vec4<f32>(v_in.color.xyz * (0.8 + 0.4 * own), up);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let near = 1.0 - smoothstep(4.0, 25.0, v.cam_dist);
+    // Down in the grass little light comes.
+    let open = smoothstep(0.0, 0.22, v.v0.w);
+    out.base_color = v.v0.xyz * mix(0.45, 1.0, open);
+    // (A petal or a leaf has one normal, its upper side's, whichever is seen:
+    // the light comes through it.)
+    let n = s.normal * select(s.normal.y < 0.0, -1.0, 1.0);
+    out.normal = normalize(n * mix(0.35, 1.0, near) + vec3<f32>(0.0, 0.5, 0.0));
+    out.sky_visibility = mix(0.3, 1.0, open);
+    out.roughness = 0.6;
+    out.metallic = 0.0;
+    out.specular = mix(0.1, 0.6, near);
+    out.leaf = 1.0;
+    out.subsurface = 0.28;
+    return out;
+}

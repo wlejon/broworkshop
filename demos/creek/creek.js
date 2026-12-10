@@ -11,6 +11,7 @@ import { noise, smooth, middle, halfWidth, landAt, soilAt } from "/app/land.js";
 import { createTerrain } from "/app/terrain.js";
 import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
+import { createHerbs } from "/app/herbs.js";
 import { createLog } from "/app/log.js";
 import { createMoss } from "/app/moss.js";
 
@@ -65,6 +66,7 @@ export async function createCreek(scene) {
     const ground = terrain.node;
     const mossy = [], stones = await createStones(scene, scans, about, mossy);
     const grass = await createGrass(scene, scans, about);
+    const herbs = await createHerbs(scene, about);
     const trees = await createTrees(scene, scans);
     const log = await createLog(scene, scans, mossy), moss = await createMoss(scene, scans, mossy);
     const water = await createWater(scene);
@@ -94,7 +96,7 @@ export async function createCreek(scene) {
     /** The eye is at [x, y, z]: lay what comes within its reach. */
     const stand = (eye) => { here = eye; for (const lay of about) lay(eye); };
 
-    return { scene, day, sun, mist, clouds, breeze, fire, birds, water, log, moss, ground, stones, grass, trees, groundAt, update, stand };
+    return { scene, day, sun, mist, clouds, breeze, fire, birds, water, log, moss, ground, stones, grass, herbs, trees, groundAt, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */
