@@ -108,12 +108,16 @@ export function hush(sr, seed, { seconds = 19 } = {}) {
     return level(body.map((v, i) => v + 0.55 * top[i]), 0.1);
 }
 
-/** Rain near by: `drops` a second, each a dull tick on stone or leaf that rings on nothing. */
-export function patter(sr, seed, { seconds = 17, drops = 170 } = {}) {
+/**
+ * Rain near by: `drops` a second, each a dull tick on stone or leaf that
+ * rings on nothing. (Few and sharp, they are heard as a fire: they are many,
+ * none much over the rest, each `soft` s long or so.)
+ */
+export function patter(sr, seed, { seconds = 17, drops = 4000, most = 1.2, soft = 0.004, bright = 0.3 } = {}) {
     const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
     for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / drops) {
         // (Most far, a few by the ear.)
-        const at = Math.floor(t * sr), loud = Math.min(5, 0.5 * (1 - rnd()) ** -0.5), dull = 0.1 + 0.4 * rnd() * rnd(), len = Math.floor(sr * (0.0015 + 0.005 * rnd())), fade = Math.exp(-5 / len);
+        const at = Math.floor(t * sr), loud = Math.min(most, 0.5 * (1 - rnd()) ** -0.5), dull = bright * (0.5 + rnd()), len = Math.floor(sr * soft * (0.4 + 1.2 * rnd())), fade = Math.exp(-5 / len);
         let e = loud, low = 0, lower = 0;
         for (let i = 0; i < len; i++) {
             low += dull * ((rnd() * 2 - 1) - low);

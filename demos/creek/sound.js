@@ -81,7 +81,7 @@ export function createSound({ scene, day, breeze, fire, birds, dipper }) {
 
     // The rain, about the ear wherever it goes: its hush from all sides, its
     // patter close to either hand.
-    const rains = [[hush(sr, 31), -6, 3, 0.3], [hush(sr, 32, { seconds: 23 }), 6, -2, 0.3], [patter(sr, 33), -1.6, -1, 0.17], [patter(sr, 34, { seconds: 13, drops: 130 }), 1.4, 1.2, 0.17]]
+    const rains = [[hush(sr, 31), -6, 3, 0.24], [hush(sr, 32, { seconds: 23 }), 6, -2, 0.24], [patter(sr, 33), -1.6, -1, 0.2], [patter(sr, 34, { seconds: 13, drops: 260, most: 3.5 }), 1.4, 1.2, 0.12], [patter(sr, 35, { seconds: 11, drops: 200, most: 3.5 }), 0.4, -2, 0.12]]
         .map(([samples, x, z, gain]) => ({ pb: loop(clip(samples), 0, [0, 0, 0], Math.hypot(x, z)), x, z, gain }));
 
     // The fire: its flames, its wood, which is livelier the hotter it burns,
