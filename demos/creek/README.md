@@ -10,6 +10,7 @@ burns on the gravel bar by night.
 | File | What |
 |------|------|
 | `land.js` | the creek's shape: channel, gravel bar, cut bank, the glen's sides, and where soil, turf and gravel lie |
+| `carve.js`, `shaders/carve.bk` | the glen's sides, eroded on the GPU as the creek loads: the land rises, streams cut down by what drains through them, and slopes fall back to what their beds of rock will hold |
 | `scans.js` | the scans: colour and height, normal and roughness, and the height on the CPU |
 | `build.js` | grids of vertices, rows of instances, a hook set on a node |
 | `stones.js` | the bed of pebbles, the cobbles in their drifts, the boulders, the rock fallen from the crags |
@@ -52,5 +53,5 @@ back out.
 
 CC0, from [ambientCG](https://ambientcg.com), at 1K PNG with their Color,
 Displacement, NormalGL and Roughness maps: `Gravel022`, `Ground068`,
-`Ground054`, `Rock030` and `Moss002` in `../bro-data/materials/<id>/`, and
+`Ground054`, `Rock030`, `Rock051` and `Moss002` in `../bro-data/materials/<id>/`, and
 `Grass004` and `Bark006` in `assets/plants/` (`assets/plants/download.sh`).

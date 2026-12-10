@@ -1,6 +1,7 @@
 // land.js — the creek's shape: the channel it has cut, the gravel bar on its
 // inner side, the bank on its outer, the glen it runs in. Metres, +Y up,
 // the water's surface at y = 0, flowing toward +Z.
+import { carve } from "/app/carve.js";
 
 const hash = (x, y, z) => {
     let a = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 873293251);
@@ -41,23 +42,36 @@ export const pastEdge = (x, z) => Math.abs(x - middle(z)) - halfWidth(z);
 /** Where the fire is laid, on the bar, and how far about it is swept clear of stones. */
 export const HEARTH = { x: middle(-1.1) - 2.55, z: -1.1, clear: 0.45 };
 
-// The glen's sides, f metres out from the stream's flat: spurs and gullies
-// on a broad slope, crags past them.
-function hills(x, z, f) {
-    const rise = smooth(0, 420, f) * 210 + smooth(0, 70, f) * 5;
+// The foot of the glen's sides, f metres out from the stream's flat: low
+// spurs on a broad slope.
+function foot(x, z, f, octaves = 6) {
     let gully = 0, amp = 1, k = 1 / 190;
-    for (let o = 0; o < 6; o++) {
+    for (let o = 0; o < octaves; o++) {
         const n = noise(x * k + 11.3 * o, 4.4 + o, z * k - 7.1 * o);
         gully += amp * (1 - 2 * Math.abs(n));   // ridges: creased, not rolling
         amp *= 0.46;
         k *= 2.13;
     }
-    const y = rise * (0.85 + 0.2 * gully) + smooth(2, 90, f) * 7 * gully;
-    // Crags over the trees: ribs of rock and the ledges across them.
-    const crag = smooth(70, 130, y + 30 * noise(x / 70, 3.1, z / 70));
-    if (crag <= 0) return y;
-    const rib = 1 - Math.abs(noise(x / 26, 1.5, z / 26)), small = 1 - Math.abs(noise(x / 9, 5.5, z / 9)), step = (y + 6 * rib) / 11;
-    return y + crag * (13 * rib * rib + 5 * small * small - 10 + 5 * (smooth(0.25, 0.75, step - Math.floor(step)) - (step - Math.floor(step))));
+    return (smooth(0, 420, f) * 210 + smooth(0, 70, f) * 5) * (0.85 + 0.2 * gully) + smooth(2, 90, f) * 7 * gully;
+}
+
+/** How far out the land is carved (m, each way), and the glen's sides over it. */
+export const REACH = 900;
+const FOOT = [22, 75];      // from the foot's own shape to the worn land, m out
+const sides = await carve(REACH, (x, z) => {
+    const f = Math.abs(x - middle(z)) - halfWidth(z) - 5;
+    if (f < FOOT[0]) return [foot(x, z, Math.max(0, f)), -1];
+    // Past the crest it falls away to another glen.
+    if (Math.abs(x) > REACH - 3) return [70 + 40 * noise(z / 160, 8.8, 1.1), -1];
+    return [foot(x, z, f, 3), smooth(10, 150, f) * (1 - 0.8 * smooth(380, 560, f)) * (0.85 + 0.5 * noise(x / 210, 2.9, z / 210))];
+});
+
+/** What the worn land is like, place by place: carve.bk's k_tell. */
+export const { told } = sides;
+
+function hills(x, z, f) {
+    const k = smooth(FOOT[0], FOOT[1], f);
+    return (k < 1 ? (1 - k) * foot(x, z, f) : 0) + (k > 0 ? k * sides.at(x, z) : 0);
 }
 
 /** The land's height, without the scans' relief. */

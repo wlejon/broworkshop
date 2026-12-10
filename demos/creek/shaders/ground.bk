@@ -14,10 +14,12 @@ struct Params {
     sizes: vec4<f32>,    // the widths (m) of gravel, litter, earth, turf
     rock_size: f32,
     fine: f32,           // the share of the scans' normals the geometry lacks
+    reach: f32,          // how far out the land goes, each way (m)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var scans: texture2d_array<vec4<f32>>;
 @binding(4, 2) var reliefs: texture2d_array<vec4<f32>>;
+@binding(4, 3) var told: texture2d<vec4<f32>>;     // carve.bk's k_tell, over the land
 
 const GRAVEL: f32 = 0.0;
 const LITTER: f32 = 1.0;
@@ -82,19 +84,58 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     turf.tilt = turf.tilt + hummock.tilt * closed;
     soil = matter::blend(soil, turf, over(soil, turf, max(v.color.y, 0.88 * closed)));
     var m = matter::blend(gravel, soil, over(gravel, soil, v.color.x));
+    var crag: vec3<f32> = s.normal;
+    var bared: f32 = 0.0;
 
-    // Crags: only out on the glen's sides.
-    let steep = smoothstep(0.36, 0.5, v.color.z + 0.22 * (broad - 0.5) + 0.2 * (wide - 0.5)) * smoothstep(8.0, 30.0, y);
+    // Crags, and the scree below them: only out on the glen's sides.
+    let land = told.sample(custom::linear, uv / (2.0 * params.reach) + 0.5);
+    let out_here = smoothstep(8.0, 30.0, y);
+    let scree = smoothstep(0.22, 0.34, v.color.z + 0.3 * (broad - 0.5)) * smoothstep(30.0, 62.0, y + 34.0 * (wide - 0.5)) *
+                smoothstep(0.42, 0.62, wide * 0.5 + 0.35 * land.x + 0.5 * (0.65 - land.z));
+    if (scree > 0.001) {
+        let blocks = lay(turned / (params.sizes.x * 7.0), GRAVEL);
+        let heaps = lay(uv / (params.sizes.x * 31.0), GRAVEL);
+        var r = matter::blend(blocks, heaps, 0.4);
+        let light = dot(r.color, vec3<f32>(0.3, 0.6, 0.1));
+        r.color = mix(vec3<f32>(light), r.color, 0.3) * vec3<f32>(0.62, 0.6, 0.57) * (0.35 + 1.1 * r.height);
+        r.roughness = 0.95;
+        m = matter::blend(m, r, over(m, r, scree));
+    }
+    let steep = smoothstep(0.34, 0.46, v.color.z + 0.2 * (broad - 0.5) + 0.14 * (wide - 0.5)) * out_here;
     if (steep > 0.001) {
-        let n = abs(s.normal);
         let p = v.world_pos + scene::camera.eye_world.xyz;
-        let side = mix(p.xy, p.zy, smoothstep(0.35, 0.65, n.x / (n.x + n.z + 1e-4)));
-        let r = matter::blend(lay(side / (params.rock_size * 9.0), ROCK), lay(side / params.rock_size, ROCK), 0.35);
-        m = matter::blend(m, r, steep);
+        // Laid on from whichever side it faces, its beds running across.
+        let n = abs(s.normal);
+        let faces_x = n.x > n.z;
+        let side = faces_x ? p.zy : p.xy;
+        let face = lay(side / (params.rock_size * 12.0), ROCK);
+        let beds = lay(vec2<f32>(side.x, side.y * 1.15) / (params.rock_size * 3.1) + 0.37, ROCK);
+        let near = lay(side / params.rock_size, ROCK);
+        let close = smoothstep(90.0, 15.0, v.cam_dist);
+        let high = 0.5 * face.height + 0.35 * beds.height + 0.15 * mix(0.5, near.height, close);
+        // Grey, warmer where it is fresh, black in its joints and where
+        // water comes down it, pale on what juts.
+        let c = 0.45 * face.color + 0.4 * beds.color + 0.15 * mix(beds.color, near.color, close);
+        let light = dot(c, vec3<f32>(0.3, 0.6, 0.1));
+        let warm = smoothstep(0.35, 0.75, wide + 0.4 * (land.y - 0.5));
+        var rock = mix(vec3<f32>(light), c, 0.3) * mix(vec3<f32>(0.37, 0.39, 0.42), vec3<f32>(0.53, 0.46, 0.39), warm);
+        let streak = scans.sample(custom::repeat, vec3<f32>(side.x / 9.0, side.y / 95.0, LITTER)).w;
+        rock *= mix(1.0, 0.5, smoothstep(0.5, 0.72, streak) * smoothstep(0.2, 0.5, v.color.z));
+        rock *= (0.25 + 1.25 * smoothstep(0.2, 0.8, high)) * (0.55 + 0.9 * smoothstep(0.2, 0.75, land.z));
+        let tilt = face.tilt * 1.3 + beds.tilt * 0.9 + near.tilt * (0.5 * close);
+        let along = faces_x ? vec3<f32>(0.0, 0.0, 1.0) : vec3<f32>(1.0, 0.0, 0.0);
+        let turned_to = normalize(s.normal + along * tilt.x + vec3<f32>(0.0, 1.0, 0.0) * tilt.y);
+        // (Turf keeps the ledges.)
+        let bare = over(m, beds, steep) * mix(1.0, smoothstep(0.93, 0.72, turned_to.y), 0.8);
+        m.color = mix(m.color, rock, bare);
+        m.roughness = mix(m.roughness, 0.85, bare);
+        m.tilt = m.tilt * (1.0 - bare);
+        crag = turned_to;
+        bared = bare;
     }
     // Far off, where the blades and pebbles on it are no longer drawn, it
     // stands for them: their shade on one another, and their patches.
-    let far = smoothstep(18.0, 75.0, v.cam_dist) * (1.0 - steep);
+    let far = smoothstep(18.0, 75.0, v.cam_dist) * (1.0 - max(bared, scree));
     if (far > 0.001) {
         let tufts = scans.sample(custom::repeat, vec3<f32>(uv.x / 5.3, uv.y / 5.3, LITTER)).w;
         let drift = scans.sample(custom::repeat, vec3<f32>(turned.x / 17.0, turned.y / 17.0, EARTH)).w;
@@ -109,7 +150,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
     m.color *= 0.8 + 0.4 * broad;
     m = matter::wetted(m, matter::wetness(y, m.height));
-    out.normal = normalize(s.normal + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
+    out.normal = normalize(mix(s.normal, crag, bared) + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
     out.base_color = m.color;
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));
     out.metallic = 0.0;

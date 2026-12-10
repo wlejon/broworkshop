@@ -6,13 +6,13 @@ import { createBreeze } from "/app/wind.js";
 import { createFire } from "/app/fire.js";
 import { grid, hook, program } from "/app/build.js";
 import { loadScan, layered } from "/app/scans.js";
-import { noise, smooth, middle, halfWidth, landAt, soilAt, slopeAt, grassAt } from "/app/land.js";
+import { REACH, told, noise, smooth, middle, halfWidth, landAt, soilAt, slopeAt, grassAt } from "/app/land.js";
 import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
 
 // The ground is one grid, its cells 1.6 cm at the middle and wider in
 // proportion to how far out they lie.
-const GROUND = { cells: 1100, reach: 900, k: 6.6 };
+const GROUND = { cells: 1100, reach: REACH, k: 6.6 };
 
 async function createGround(scene, scans) {
     const { cells, reach, k } = GROUND, out = (t) => reach * Math.sinh(k * t) / Math.sinh(k);
@@ -27,8 +27,8 @@ async function createGround(scene, scans) {
             o.c[0] = soil; o.c[1] = grassAt(x, z, soil, slope); o.c[2] = Math.min(1, slope / 2);
         }),
     });
-    const maps = layered([scans.gravel, scans.litter, scans.earth, scans.grass, scans.rock]);
-    await hook(node, 'ground', { sizes: [scans.gravel.size, scans.litter.size, scans.earth.size, scans.grass.size], rock_size: scans.rock.size, fine: 0.5 }, { scans: maps.matter, reliefs: maps.relief });
+    const maps = layered([scans.gravel, scans.litter, scans.earth, scans.grass, scans.cliff]);
+    await hook(node, 'ground', { sizes: [scans.gravel.size, scans.litter.size, scans.earth.size, scans.grass.size], rock_size: scans.cliff.size, fine: 0.5, reach: REACH }, { scans: maps.matter, reliefs: maps.relief, told });
     return { node, groundAt };
 }
 
@@ -108,7 +108,7 @@ async function createWater(scene) {
 }
 
 export async function createCreek(scene) {
-    const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
+    const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'cliff', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
     const { node: ground, groundAt } = await createGround(scene, scans);
     const stones = await createStones(scene, scans);
     const grass = await createGrass(scene, scans);

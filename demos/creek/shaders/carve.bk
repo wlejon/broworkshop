@@ -1,0 +1,129 @@
+// The glen's sides, worn as the land wears (carve.js): they rise, streams cut
+// down into them by how much land drains through each place, and no slope
+// stands steeper than what it is made of will hold. Stores are [x, z] over
+// N x N cells of `cell` metres; a cell whose `rises` is below 0 is held
+// where it is, and the rest drain to those.
+pub const N: i32 = 1024;
+
+@knob const CUTS: f32 = 0.028;      // m a step a stream cuts at a fall of 1, for each metre of drained land's side
+
+fn hash(x: i32, y: i32, z: i32) -> f32 {
+    var a: u32 = ((x * 374761393) ^ (y * 668265263) ^ (z * 873293251)) as u32;
+    a = (a ^ (a >> 13u)) * 1274126177u;
+    return ((a ^ (a >> 16u)) & 65535u) as f32 / 65535.0;
+}
+
+fn noise(x: f32, y: f32, seed: i32) -> f32 {
+    let i = floor(x);
+    let j = floor(y);
+    var u: f32 = x - i;
+    var v: f32 = y - j;
+    u = u * u * (3.0 - 2.0 * u);
+    v = v * v * (3.0 - 2.0 * v);
+    let a = i as i32;
+    let b = j as i32;
+    return mix(mix(hash(a, b, seed), hash(a + 1, b, seed), u), mix(hash(a, b + 1, seed), hash(a + 1, b + 1, seed), u), v);
+}
+
+// How hard the rock is at a place h m up, 0 to 1: beds that dip along the
+// glen, some of them cliffs, and broken ground in each.
+fn hard(x: f32, z: f32, h: f32) -> f32 {
+    let bed = (h + 0.16 * x + 0.1 * z + 16.0 * noise(x / 90.0, z / 90.0, 5)) / 27.0;
+    let in_bed = noise(bed, 0.5, 11) * 0.65 + noise(bed * 2.7, 0.5, 12) * 0.35;
+    let broken = noise(x / 23.0, z / 23.0, 7) * 0.6 + noise(x / 8.0, z / 8.0, 8) * 0.4;
+    return smoothstep(0.38, 0.62, in_bed + 0.45 * (broken - 0.5));
+}
+
+fn step_to(k: i32) -> vec2<i32> {
+    let i = k < 4 ? k : k + 1;
+    return vec2<i32>(i % 3 - 1, i / 3 - 1);
+}
+
+fn inside(v: i32) -> i32 { return clamp(v, 0, N - 1); }
+
+// Each cell's drain: the neighbour it falls to most steeply, though not
+// always the same of two alike, so no stream keeps to the grid's lines.
+@kernel @grid(2)
+fn k_drain(g: grid<2>, h: read_store<f32, 2>, rises: read_store<f32, 2>, to: write_store<i32, 2>, cell: f32, turn: i32) {
+    let here = h[g.x(), g.y()];
+    var best: f32 = 0.0;
+    var way: i32 = -1;
+    if (rises[g.x(), g.y()] >= 0.0) {
+        for (var k: i32 = 0; k < 8; k += 1) {
+            let d = step_to(k);
+            let x = g.x() + d.x;
+            let y = g.y() + d.y;
+            if (x < 0 || y < 0 || x >= N || y >= N) { continue; }
+            let long = cell * ((d.x != 0 && d.y != 0) ? 1.41421 : 1.0);
+            let fall = (here - h[x, y]) / long * (0.75 + 0.5 * hash(g.x() * 8 + k, g.y(), turn));
+            if (fall > best) { best = fall; way = k; }
+        }
+    }
+    to[g.x(), g.y()] = way;
+}
+
+// The land that drains through each cell, m2, passed one cell on a step.
+@kernel @grid(2)
+fn k_gather(g: grid<2>, to: read_store<i32, 2>, area: read_store<f32, 2>, out: write_store<f32, 2>, cell: f32) {
+    var sum: f32 = cell * cell;
+    for (var k: i32 = 0; k < 8; k += 1) {
+        let d = step_to(k);
+        let x = g.x() + d.x;
+        let y = g.y() + d.y;
+        if (x < 0 || y < 0 || x >= N || y >= N) { continue; }
+        // (Its neighbour's way back here is the opposite of the way there.)
+        if (to[x, y] == 7 - k) { sum += area[x, y]; }
+    }
+    out[g.x(), g.y()] = mix(area[g.x(), g.y()], sum, 0.7);
+}
+
+@kernel @grid(2)
+fn k_wear(g: grid<2>, h: read_store<f32, 2>, rises: read_store<f32, 2>, to: read_store<i32, 2>, area: read_store<f32, 2>,
+          out: write_store<f32, 2>, cell: f32, reach: f32) {
+    let here = h[g.x(), g.y()];
+    let up = rises[g.x(), g.y()];
+    if (up < 0.0) { out[g.x(), g.y()] = here; return; }
+    let x = g.x() as f32 * cell - reach;
+    let z = g.y() as f32 * cell - reach;
+    let rock = hard(x, z, here) * smoothstep(38.0, 85.0, here + 30.0 * (noise(x / 60.0, z / 60.0, 3) - 0.5));
+    var y: f32 = here + up;
+    let way = to[g.x(), g.y()];
+    if (way >= 0) {
+        let d = step_to(way);
+        let long = cell * ((d.x != 0 && d.y != 0) ? 1.41421 : 1.0);
+        let cut = CUTS * sqrt(area[g.x(), g.y()]) / long * mix(1.0, 0.55, rock);
+        y = (y + cut * h[g.x() + d.x, g.y() + d.y]) / (1.0 + cut);
+    }
+    // What stands too steep comes down; soil and scree creep level.
+    // A cliff is beds of a few metres, sheer ones over crumbling ones that
+    // make its ledges, and broken across into buttresses.
+    let bed = noise((here + 0.16 * x + 0.1 * z + 5.0 * noise(x / 17.0, z / 17.0, 21)) / 4.6, 0.5, 22);
+    let butt = noise(x / 13.0, z / 13.0, 23) * 0.6 + noise(x / 5.5, z / 5.5, 24) * 0.4;
+    let sheer = 0.75 + 4.2 * smoothstep(0.35, 0.75, 0.62 * bed + 0.38 * butt + 0.06);
+    let holds = mix((0.62 + 0.16 * noise(x / 40.0, z / 40.0, 9)) * (0.85 + 0.3 * noise(x / 5.0, z / 5.0, 4)), sheer, rock);
+    var mean: f32 = 0.0;
+    for (var k: i32 = 0; k < 8; k += 1) {
+        let d = step_to(k);
+        let n = h[inside(g.x() + d.x), inside(g.y() + d.y)];
+        let diagonal = d.x != 0 && d.y != 0;
+        y = min(y, n + holds * cell * (diagonal ? 1.41421 : 1.0));
+        mean += n * (diagonal ? 0.05 : 0.2);
+    }
+    out[g.x(), g.y()] = mix(y, min(mean, y + 0.4), 0.045 * (1.0 - rock));
+}
+
+// What the ground's hook is told of each place: x how much water runs
+// through it (log), y how hard its rock, z how far it stands out of the land
+// about it (0.5 for level with it).
+@kernel @grid(2)
+fn k_tell(g: grid<2>, h: read_store<f32, 2>, area: read_store<f32, 2>, out: write_store<vec4<f32>, 2>, cell: f32, reach: f32) {
+    let here = h[g.x(), g.y()];
+    var sum: f32 = 0.0;
+    for (var j: i32 = -2; j <= 2; j += 1) {
+        for (var i: i32 = -2; i <= 2; i += 1) { sum += h[inside(g.x() + 2 * i), inside(g.y() + 2 * j)]; }
+    }
+    let x = g.x() as f32 * cell - reach;
+    let z = g.y() as f32 * cell - reach;
+    let runs = log(area[g.x(), g.y()] / (cell * cell)) / 10.0;
+    out[g.x(), g.y()] = clamp(vec4<f32>(runs, hard(x, z, here), 0.5 + (here - sum / 25.0) * 0.12, 1.0), vec4<f32>(0.0), vec4<f32>(1.0));
+}

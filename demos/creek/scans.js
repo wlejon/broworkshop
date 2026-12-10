@@ -12,6 +12,7 @@ export const SCANS = {
     earth: { dir: MATS, id: 'Ground054', size: 1.5 },
     grass: { dir: `${PLANTS}/grass`, id: 'Grass004', size: 1.3 },
     rock: { dir: MATS, id: 'Rock030', size: 1.0 },
+    cliff: { dir: MATS, id: 'Rock051', size: 3.0 },
     moss: { dir: MATS, id: 'Moss002', size: 0.6 },
     bark: { dir: `${PLANTS}/bark`, id: 'Bark006', size: 1.07 },
 };
