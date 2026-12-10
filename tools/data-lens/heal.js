@@ -12,6 +12,7 @@
 // until none apply, and returns every step it took.
 
 import { AGGS, aggOf, tableAgg, measureName, addsUp } from './views/agg.js';
+import { REST } from './views/versus.js';
 
 export function autoSpec(prof) {
     // A field with one value says nothing as an axis.
@@ -115,6 +116,11 @@ function faithfulFindings(m, data, spec) {
     const groupField = spec.view === 'bar' || spec.view === 'line' ? data.prof.byName[spec.x] : null;
     if (groupField && aggOf(spec) === 'sum' && !addsUp(spec.y) && groupField.distinct < data.prof.rows) {
         add('sum-means-nothing', 'error', `${spec.y} is not an amount that adds up: a total over several rows stands for nothing. Use avg, max or min`, { agg: 'avg' });
+    }
+    // Totals of two sides of different sizes compare the sizes.
+    if (m.versus && m.versus.field === REST && aggOf(spec) === 'sum') {
+        const [a, b] = [m.rowsMatched, m.rowsAll - m.rowsMatched];
+        if (Math.max(a, b) > 1.2 * Math.min(a, b)) add('sides-differ-in-size', 'error', `totals of ${a} rows against ${b}: the larger side is larger whatever the rows are like. Use avg`, { agg: 'avg' });
     }
     if (m.shareOf === 0) {
         add('share-of-all', 'error', `a share needs a filter on something other than ${spec.x}: without one every bar is 100%. Filter to the rows to take the share of, or count`, { agg: 'count' });

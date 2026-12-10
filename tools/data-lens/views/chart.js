@@ -14,8 +14,8 @@ import { fitCanvas } from '/lib/kit/gauges.js';
 import { fmtNum, tickText } from './format.js';
 import { sidewaysBars, rowsThatFit, countText } from './sideways.js';
 import { AGGS, aggOf, measureName, rowsBefore, sharesOf, addsUp } from './agg.js';
-import { versusOf, barsOf, versusFacts, versusLegend } from './versus.js';
-import { describeWhere } from '../filter.js';
+import { versusOf, barsOf, versusFacts, versusLegend, REST } from './versus.js';
+import { describeWhere, applyRest } from '../filter.js';
 
 const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55', ON_MARK = '#0b1220';
 const FONT = '11px system-ui, "Segoe UI", sans-serif';
@@ -97,14 +97,26 @@ function rowsFor(data, spec) {
     const versus = versusOf(spec, prof);
     const shares = aggOf(spec) === 'share' ? sharesOf(data, spec) : null;
     let groups = shares ? shares.groups : groupsOf(table.query());
+    let sides = null;
     if (versus) {
-        const second = new Map(table.query().groupBy(spec.x).agg({ v: how.of(q, versus), n: q.count(q.col(versus)) }).toArray().map((g) => [g[spec.x], g]));
+        const rest = versus === REST ? applyRest(data.all, spec.where, prof) : null;
+        const second = new Map((rest ? groupsOf(rest.query())
+            : table.query().groupBy(spec.x).agg({ v: how.of(q, versus), n: q.count(q.col(versus)) }).toArray().map((g) => ({ key: g[spec.x], v: Number(g.v), n: Number(g.n) })))
+            .filter((g) => g.n > 0).map((g) => [g.key, g]));
         // A category without both has nothing to compare.
-        groups = groups.filter((g) => g.n > 0 && Number(second.get(g.key).n) > 0)
-            .map((g) => Object.assign(g, { v2: Number(second.get(g.key).v), n2: Number(second.get(g.key).n) }));
+        const firsts = groups.filter((g) => g.n > 0);
+        groups = firsts.filter((g) => second.has(g.key)).map((g) => Object.assign(g, { v2: second.get(g.key).v, n2: second.get(g.key).n }));
+        if (rest) {
+            const all = (t) => Number(t.query().agg({ v: how.of(q, spec.y) }).toArray()[0].v);
+            // What else differs: a typical row of each side, by every measure.
+            const avgOf = (t, f) => Number(t.query().agg({ v: q.avg(f) }).toArray()[0].v);
+            const others = prof.fields.filter((f) => f.kind === 'number' && f.name !== spec.y && f.distinct > 1).slice(0, 4)
+                .map((f) => [f.name, avgOf(table, f.name), avgOf(rest, f.name)]).filter(([, a, b]) => isFinite(a) && isFinite(b));
+            sides = { a: all(table), b: all(rest), others, oneSided: firsts.length + second.size - 2 * groups.length };
+        }
     }
     // A filtered count knows what it is out of, as a share does.
-    const before = aggOf(spec) === 'count' ? rowsBefore(data, spec, spec.x) : null;
+    const before = aggOf(spec) === 'count' && !versus ? rowsBefore(data, spec, spec.x) : null;
     // "82 of 82" on every bar says nothing: then the filter only picked groups.
     if (before && groups.some((g) => g.v < before.get(String(g.key)))) for (const g of groups) Object.assign(g, { kept: g.v, all: before.get(String(g.key)) });
     // Of equal shares the one of more rows says more: 12 of 12 before 1 of 1.
@@ -126,7 +138,7 @@ function rowsFor(data, spec) {
             if (versus) other.v2 = how.rest(rest.map((g) => ({ v: g.v2, n: g.n2 })));
         }
     }
-    return { bars: other ? bars.concat([other]) : bars, total, other: !!other, versus, shareOf: shares && shares.of };
+    return { bars: other ? bars.concat([other]) : bars, total, other: !!other, versus, sides, shareOf: shares && shares.of };
 }
 
 function domainOf(values, spec) {
@@ -570,7 +582,7 @@ export const chartView = {
         if (m.categoriesShown != null && m.categoriesShown < m.categoriesTotal) {
             parts.push(`top ${m.categoriesShown} of ${m.categoriesTotal} ${spec.x}` + (m.otherBucket ? `, the rest as other (their ${m.otherIs})` : ''));
         }
-        if (prepared.versus) m.versus = versusFacts(prepared.bars, prepared.versus, spec);
+        if (prepared.versus) m.versus = versusFacts(prepared.bars, prepared.versus, spec, prepared.sides);
         const pair = m.versus ? versusLegend(m, spec, MARK) : null;
         if (pair) parts[0] = `each ${spec.x}, two bars`;
         if (pair && pair.note) parts.push(pair.note);

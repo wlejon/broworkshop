@@ -49,6 +49,13 @@ export function applyWhere(table, where, prof) {
     return table.query().where(expr).run();
 }
 
+/** The rows applyWhere leaves out: those failing some condition, or empty where it looks. */
+export function applyRest(table, where, prof) {
+    const q = bro.table;
+    const fails = where.map((c) => q.or(q.not(clause(q, c, prof)), q.isNull(q.col(c.field))));
+    return table.query().where(fails.reduce((a, b) => q.or(a, b))).run();
+}
+
 export function describeWhere(where) {
     if (!where || !where.length) return '';
     const show = (v) => (typeof v === 'number' || (v !== '' && Number.isFinite(Number(v))) ? String(Number(v)) : `"${v}"`);

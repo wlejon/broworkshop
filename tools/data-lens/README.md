@@ -53,6 +53,7 @@ A category that keeps none is drawn at 0%. A condition that keeps all or none of
 
 On bars, `versus: field` draws a second measure beside the first for each category, aggregated the same way.
 The line under the chart names the category where the ratio between them is widest.
+`versus: 'the rest'` sets the rows `where` keeps beside all the rows it leaves out, by the same measure, and also gives both sides over all their rows, and each side's average of up to four other measures.
 
 `where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
 A filtered view says which rows it shows under its title.
@@ -82,6 +83,7 @@ the data holds:
 | `marks-invisible` | a bar can't be seen on screen: too thin, or too close to the background |
 | `labels-collide` | category labels overlap on screen, rotated or not |
 | `sum-means-nothing` | a price, rate or percentage is added up over rows |
+| `sides-differ-in-size` | totals of the filtered rows are set beside totals of the rest, and one side has many more rows |
 | `share-of-all` | a share is drawn with no filter to take it of, so every bar is 100% |
 | `plot-squeezed` | category names take over half the chart's height; the fix turns the bars sideways |
 | `labels-unreadable` | a label doesn't stand out from what's behind it |
@@ -131,7 +133,7 @@ drawn for names in the same sentence, or the total of the numbers the sentence l
 
 An answer also goes back when:
 - a number written just after a name was drawn for another name
-- it says "every" or "all of their" of a group whose count says otherwise, such as 12 of 16
+- it says "every" or "all of their" of a group whose count says otherwise, such as 12 of 16, or "12 of their 12" of one that has 16
 - "faster than", "higher than" or "above" goes against the two numbers it compares
 - it calls a name drawn as a bar "the most" or "the lowest" and another bar is
 - it says "eight libraries" and then lists seven, or "nine never do" when seven are drawn at 0

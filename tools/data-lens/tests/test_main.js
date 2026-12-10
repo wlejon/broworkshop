@@ -4,7 +4,7 @@
 
 import { check, eq, frames, clickOn, test, done, shot, waitFor } from '/lib/kit/test.js';
 import { groundAnswer, askGrounded, tidy } from '/app/evidence.js';
-import { drawnText, askData, specFrom } from '/app/ask.js';
+import { drawnText, askData, specFrom, pointAtAnswer } from '/app/ask.js';
 
 frames(4);
 const L = window.__LENS;
@@ -472,6 +472,11 @@ test('"every" and "all of their" are held to the counts', () => {
     eq(over('alpinejs, chartjs and katex each diverge on all 12 of their cases, then lit at 11.'), 'chartjs 12/16', 'names before the claim, and lit is past it');
     eq(over('alpinejs and katex diverge on every case, while chartjs has 12 of 16.'), '', 'said right');
     eq(over('Of all 45 cases, chartjs has 12.'), '', 'all of something else');
+    eq(over('alpinejs, chartjs and katex each diverge in 12 of their 12 cases; lit diverges in 11 of 12.'), 'chartjs 12/16', 'chartjs has 16');
+    const types = [{ manifest: { view: 'bar', series: [['js', 473], ['cpp', 347], ['bk', 263], ['h', 120]] } }];
+    const pairs = (t) => JSON.stringify(groundAnswer(t, types, drawnText).flatMap((s) => s.mispaired.map((w) => w.text)));
+    eq(pairs('The next are bk at 263, cpp at 347, and js at 473.'), '[]', 'js is too short to look for, but stands by its number');
+    eq(pairs('The longest are cpp at 473 and then the others.'), '["473"]', 'cpp is not at 473');
     const short = groundAnswer('katex is at 12, then d3 1,850 vs 238.', [{ manifest: { view: 'table', series: [['threejs', 4858, 280], ['katex', 12, 264], ['d3', 1850, 238]] } }], drawnText);
     eq(JSON.stringify(short[0].mispaired), '[]', 'a two-character name with a digit is a name');
 });
@@ -611,6 +616,30 @@ test('an empty answer, or a wrong one on the last view, is asked for in words', 
     eq(run([good], 1, []).asked.length, 1, 'a filter of this question\'s own is its own');
 });
 
+test('a view drawn a third time ends the looking', () => {
+    L.sample('cities');
+    const spec = { view: 'bar', x: 'region', y: 'population', versus: '', agg: 'sum', scale: 'linear', where: [], highlight: [], columns: [], sort: { field: '', dir: 'desc' }, limit: 0, smooth: 0, split: '', group: '', title: 'population by region' };
+    const box = {};
+    let asked = 0;
+    const answer = 'East Asia is the largest region. Every other, such as South Asia, is smaller.';
+    const fake = { ask: (req) => { asked++; return Promise.resolve({ json: req.schema.properties.spec ? { thought: 't', spec, done: false, answer: '' } : { answer }, ms: 1, tokens: 1, promptTokens: 1 }); } };
+    askData(fake, L.agentLens, 'Which region is largest?', { maxRounds: 5 }).then((r) => { box.r = r; }, (e) => { box.e = e; });
+    waitFor(() => box.r || box.e, 'scripted answer', 20000, 10);
+    if (box.e) throw box.e;
+    eq(JSON.stringify([asked, box.r.stuck, box.r.outOfViews, box.r.answer]), JSON.stringify([4, true, false, answer]), 'three views, then the words');
+});
+
+test('an answer that names every bar points at the ones it opens with', () => {
+    L.load('store,rows\nHarbour,351\nMarket,365\nStation,364', { format: 'csv', name: 'stores' });
+    const at = (answer) => {
+        L.apply({ view: 'bar', x: 'store', y: 'rows', agg: 'sum' });
+        const p = pointAtAnswer(L.agentLens, L.agentLens.heal(), answer);
+        return p ? p.names.join() : null;
+    };
+    eq(at('Yes: Harbour has no data for 14 days. Market and Station show no gaps.'), 'Harbour', 'the one it is about');
+    eq(at('Harbour, Market and Station are all open.'), null, 'all of them alike');
+});
+
 test('the view is drawn to the room the page leaves it', () => {
     L.sample('cities');
     L.apply({ view: 'bar', x: 'region', y: 'population', agg: 'sum' });
@@ -684,6 +713,30 @@ test('the share of each group a filter keeps', () => {
     L.heal();
     eq(L.report().spec.agg, 'count', 'healed to a count');
     eq(specFrom({ view: 'line', x: 'name', y: '', agg: 'share' }).agg, 'count', 'bars only');
+});
+
+test('the rows a filter keeps beside the rest', () => {
+    const rows = [['scene', 'vk', 300], ['scene', 'vk', 500], ['scene', 'js', 100], ['render', 'vk', 200], ['render', '', 100], ['render', 'js', 300], ['dom', 'js', 50], ['boot', 'vk', 70]];
+    L.load('module,kind,lines\n' + rows.map((r) => r.join(',')).join('\n'), { format: 'csv', name: 'files' });
+    const where = [{ field: 'kind', op: '=', value: 'vk' }];
+    L.apply({ view: 'bar', x: 'module', y: 'lines', agg: 'avg', where, versus: 'the rest', title: 'Are the vk files longer?' });
+    const m = L.report().manifest, v = m.versus;
+    eq(JSON.stringify(v.rows), '[["scene",400,100,4],["render",200,200,1]]', 'an empty kind is of the rest');
+    eq(JSON.stringify([v.overall, v.oneSided]), '[[267.5,137.5,1.95],2]', 'each side over all its rows; dom and boot have one side');
+    L.apply({ view: 'bar', x: 'module', y: 'lines', agg: 'sum', where: [{ field: 'lines', op: '>', value: '250' }], versus: 'the rest' });
+    check(kinds().includes('sides-differ-in-size'), 'totals of 3 rows against 5: ' + kinds().join());
+    L.apply({ view: 'bar', x: 'module', y: 'lines', agg: 'avg', where, versus: 'the rest', title: 'Are the vk files longer?' });
+    check(!kinds().length, 'nothing wrong: ' + kinds().join());
+    const page = document.querySelector('#view').textContent;
+    check(/4 of 8 rows against the rest, where kind = "vk"/.test(page) && /average lines of the rest/.test(page) && /over all rows: 267\.5 against 137\.5/.test(page) && /2 with rows on one side only/.test(page), 'the page says so: ' + page);
+    check(/of the 4 rows where kind = "vk" against average lines of the rest, the other 4 rows/.test(drawnText(m)) && /over all rows, whatever the label: 267\.5 against 137\.5/.test(drawnText(m)), 'and the companion: ' + drawnText(m));
+    shot('versus-rest');
+    eq(JSON.stringify(groundAnswer('The vk files average 267.5 lines against 137.5, or 1.95x; in scene it is 4x.', [{ manifest: m }], drawnText)[0].missing), '[]', 'an answer read off it');
+    L.apply({ view: 'bar', x: 'module', agg: 'count', where, versus: 'the rest' });
+    eq(JSON.stringify(L.report().manifest.versus.rows), '[["scene",2,1,2],["render",1,2,0.5]]', 'counts too');
+    const raw = { view: 'bar', x: 'module', y: '', agg: 'count', versus: 'the rest', where };
+    eq(specFrom(raw).versus, 'the rest', 'kept for a count');
+    eq(specFrom(Object.assign({}, raw, { where: [] })).versus, undefined, 'nothing is left out without a filter');
 });
 
 test('max and min per group; a summed price is a finding', () => {

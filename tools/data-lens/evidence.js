@@ -15,7 +15,7 @@
 //   groundAnswer(answer, rounds, drawnText) ->
 //     [{ text, round: index | null, found: [token], worked: [token],
 //        missing: [token], mispaired: [{ text, said, drawnFor }],
-//        overclaimed: [{ text, kept, all }],   names said to be "all" that aren't
+//        overclaimed: [{ text, kept, all, said }],   names said to be "all" that aren't, or out of `said` when it is `all`
 //        backwards: [{ text, a, b }],          "faster than" the wrong way round
 //        notExtreme: [{ text, said, is }],     "the lowest" said of a name that isn't
 //        miscounted: [{ text, said, listed or drawn }],   "eight" before a list of seven
@@ -258,7 +258,11 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         if ((inName && Number(inName[1]) === c.value) || has(owner.n) || (next && has(next.n)) || stated(owner.n, c)) continue;
         // Only a mispairing when some other name was drawn with that value.
         const other = Array.from((Math.abs(c.value) < 1000 ? ownPairs : allPairs).entries()).find(([n, vs]) => n !== owner.n && vs.some((d) => d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
-        if (other) bad.push({ text: c.text, said: owner.n, drawnFor: other[0] });
+        // "cpp at 347, and js at 473": a name too short to be looked for in
+        // prose is still the one when it stands right before its number.
+        const near = lower.slice(Math.max(0, at - 16), at);
+        const short = Array.from(allPairs.keys()).some((n) => !nameLike(n) && has(n) && new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^a-z0-9][^,;()\\d]*$`).test(near));
+        if (other && !short) bad.push({ text: c.text, said: owner.n, drawnFor: other[0] });
     }
     return bad;
 }
@@ -278,6 +282,20 @@ function overclaimed(text, names, rounds) {
             if (x.at >= from && x.at < to && kept < all) bad.push({ text: text.slice(x.at, x.end), kept, all });
         }
         from = to;
+    }
+    // "alpinejs, chartjs and katex each diverge in 12 of their 12": out of how
+    // many is known of each. Not "82 of the 136 cases", which is of the view.
+    const ofAll = new Set(rounds.flatMap((r) => (r.manifest ? [r.manifest.rowsMatched, r.manifest.rowsAll] : [])));
+    let start = 0;
+    for (const m of text.matchAll(/\b(\d[\d,]*) (?:out )?of (?:its |their )?(\d[\d,]*)\b/g)) {
+        const all = Number(m[2].replace(/,/g, ''));
+        const clause = Math.max(start, ...Array.from(text.slice(0, m.index).matchAll(/;|\b(?:then|while|whereas|but|followed by)\b/gi), (b) => b.index));
+        start = m.index + m[0].length;
+        if (ofAll.has(all)) continue;
+        for (const x of names) {
+            const [kept, has] = outOf.get(x.n) || [];
+            if (x.at >= clause && x.at < m.index && has != null && has !== all && !bad.some((b) => b.text === text.slice(x.at, x.end))) bad.push({ text: text.slice(x.at, x.end), kept, all: has, said: all });
+        }
     }
     return bad;
 }
@@ -416,7 +434,7 @@ export function faultsOf(evidence) {
     return evidence.flatMap((s) =>
         s.missing.map((t) => ({ text: t, kind: 'answer-unread', why: `${t} is not among the numbers shown` }))
             .concat(s.mispaired.map((w) => ({ text: w.text, kind: 'answer-mispaired', why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` })))
-            .concat(s.overclaimed.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `${w.text} is ${w.kept} of ${w.all}, so not all or every: say that of the others only, and count them again` })))
+            .concat(s.overclaimed.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `${w.text} is ${w.kept} of ${w.all}, ${w.said != null ? `not of ${w.said}` : 'so not all or every'}: say that of the others only, and count them again` })))
             .concat(s.backwards.map((w) => ({ text: w.text, kind: 'answer-backwards', why: `"${w.text}" is the wrong way round for ${w.a} and ${w.b}` })))
             .concat(s.notExtreme.map((w) => ({ text: w.text, kind: 'answer-not-extreme', why: `"${w.text}" is said of ${w.said}, but is ${w.is}` })))
             .concat(s.miscounted.map((w) => ({ text: w.text, kind: 'answer-miscounts', why: w.drawn != null ? `it says ${w.text} never do, and ${w.drawn} are drawn at 0` : `it says ${w.text} and then names ${w.listed}` })))

@@ -14,7 +14,7 @@ import { missingSpan } from './views/format.js';
 import { groundAnswer, faultsOf, tidy } from './evidence.js';
 import { notesText } from './notes.js';
 import { tableAgg } from './views/agg.js';
-import { versusText } from './views/versus.js';
+import { versusText, REST } from './views/versus.js';
 
 export function profileText(prof) {
     return prof.fields.map((f) => {
@@ -52,7 +52,7 @@ export function specSchema(prof) {
                     view: { enum: ['table', 'bar', 'line', 'scatter'] },
                     x: { enum: names },
                     y: { enum: names.concat(['']) },
-                    versus: { enum: prof.fields.filter((f) => f.kind === 'number').map((f) => f.name).concat(['']) },
+                    versus: { enum: prof.fields.filter((f) => f.kind === 'number').map((f) => f.name).concat([REST, '']) },
                     agg: { enum: ['sum', 'avg', 'max', 'min', 'count', 'share'] },
                     scale: { enum: ['linear', 'log'] },
                     where: {
@@ -77,7 +77,7 @@ export function specSchema(prof) {
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), versus (bars only: a second measure in the same unit, drawn beside y for each x with the ratio between them, e.g. one engine's time against another's; "" for none), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed; share, bars only with y "": the percentage of all of each x's rows that where keeps (where says what is counted; it does not shrink what it is out of), so where failed = true by team is each team's failure rate, the way to rank groups of different sizes), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), versus (bars only: a second measure in the same unit, drawn beside y for each x with the ratio between them, e.g. one engine's time against another's; "${REST}" sets the rows where keeps beside all the others, by the same measure, for "how do these compare with the rest": use avg, since the sides differ in size; "" for none), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed; share, bars only with y "": the percentage of all of each x's rows that where keeps (where says what is counted; it does not shrink what it is out of), so where failed = true by team is each team's failure rate, the way to rank groups of different sizes), scale (linear, log), where (filters: field, op, value as text), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
 Bars compare a category against a measure, or two measures against each other (versus) across a category. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows. Which group has the most, or the least, of one measure is a bar chart, where the difference is seen, not a grouped table.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
@@ -103,6 +103,7 @@ export function drawnText(m) {
             `\n  ${m.series.filter(([, v]) => v >= 99.995).length} of these ${m.series.length} bars are at 100%, so ${m.series.every(([, v]) => v >= 99.995) ? 'every row of each meets it' : 'this does rank them by rate'}` + (m.series.some(([, v]) => v === 0) ? `; ${m.series.filter(([, v]) => v === 0).length} are at 0%` : '') +
             `\n  in all the filter keeps ${m.rowsMatched} of ${m.rowsAll} rows` + leftOut(m);
     }
+    if (m.versus && m.versus.field === REST) return seriesText(m);
     // The page says how many rows a filter kept; so is the companion told.
     return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps${m.where ? ` (${m.where})` : ''}: ` : '') + seriesText(m) +
         (m.outOf ? `\n  the filter keeps, of all the rows each has: ${m.outOf.map(([n, kept, all]) => `${n} ${kept} of ${all}`).join('; ')}` : '');
@@ -189,7 +190,8 @@ export function specFrom(raw) {
     if (s.view !== 'line' || !s.split) delete s.split;
     if (s.view === 'bar' && s.agg === 'share') delete s.y;
     else if (s.agg === 'share') s.agg = s.y ? 'avg' : 'count';
-    if (s.view !== 'bar' || !s.y || s.agg === 'count' || s.versus === s.y || !s.versus) delete s.versus;
+    if (s.versus === REST ? s.view !== 'bar' || s.agg === 'share' || !(s.where || []).length
+        : s.view !== 'bar' || !s.y || s.agg === 'count' || s.versus === s.y || !s.versus) delete s.versus;
     if (s.y === '') { s.agg = 'count'; delete s.y; }
     if (!s.where || !s.where.length) delete s.where;
     if (!s.highlight || !s.highlight.length) delete s.highlight;
@@ -251,7 +253,7 @@ export async function askData(companion, lens, question, opts) {
         : `\n\nView ${i + 1} (the current one), you proposed: ${JSON.stringify(x.reply)}\n${fixedText(x.steps)}It drew: ${drawnText(x.manifest)}\n${findingsText(x.findings)}`).join('') +
         (rounds.length ? '\n\nNow reply again: revise the spec if the view is wrong, or set done true and answer from the numbers drawn.' : '');
     const maxRounds = o.maxRounds || 5;
-    let challenged = false;
+    let challenged = false, stuck = false;
     for (let i = 0; i < maxRounds; i++) {
         const transcript = transcriptOf();
         const tAsk = Date.now();
@@ -287,6 +289,9 @@ export async function askData(companion, lens, question, opts) {
         if (same >= 0 && !reply.done) {
             round.findings = round.findings.concat([{ kind: 'view-repeated', severity: 'warning', check: 'faithful',
                 message: `this is view ${same + 1} again, so it shows nothing new. Answer from the views you have, or draw a different one` }]);
+            // Told once and drawn again: more views won't help it.
+            if (rounds.length > 1 && rounds[rounds.length - 2].repeated) { stuck = true; break; }
+            round.repeated = true;
         }
         if (reply.done && !shown.findings.some((f) => f.severity === 'error' && agentOwns(f))) {
             const evidence = groundAnswer(reply.answer, rounds, drawnText, earlier);
@@ -321,7 +326,7 @@ export async function askData(companion, lens, question, opts) {
             return { answer, spec: pointed ? pointed.spec : shown.spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, toolIssues: theirs, evidence: grounds };
         }
     }
-    // Out of views: answer from what was seen, and say what is still unsure.
+    // Out of views, or of ideas: answer from what was seen, and say what is still unsure.
     const last = rounds[rounds.length - 1];
     const r = await companion.ask({
         system: SYSTEM, user: transcriptOf() + '\n\nThat was your last view. Answer the question now from everything shown above, in one or two sentences (at most 60 words); if some part is still unsure, say which.',
@@ -338,7 +343,7 @@ export async function askData(companion, lens, question, opts) {
         lens.apply(rounds[from.round].healed);
         spec = lens.heal().spec || rounds[from.round].healed;
     }
-    return { answer, spec, rounds, ms: Date.now() - t0, outOfViews: true, toolIssues: last.toolIssues || [], evidence };
+    return { answer, spec, rounds, ms: Date.now() - t0, outOfViews: !stuck, stuck, toolIssues: last.toolIssues || [], evidence };
 }
 
 /**
@@ -361,8 +366,16 @@ export function pointAtAnswer(lens, shown, answer) {
         const healed = lens.heal();
         return { spec: healed.spec, names: cited };
     }
-    const named = names.filter((n) => n && new RegExp(`(^|[^\\p{L}\\p{N}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(lower));
-    if (!named.length || named.length === names.length) return null;
+    const saysName = (s, n) => n && new RegExp(`(^|[^\\p{L}\\p{N}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(s);
+    let named = names.filter((n) => saysName(lower, n));
+    // "Harbour was closed … Market and Station show no gaps" names every store:
+    // the first sentence to name some but not all is the one it is about.
+    if (named.length === names.length) {
+        const first = answer.split(/(?<=[.!?:])\s/).map((s) => names.filter((n) => saysName(s.toLowerCase(), n))).find((l) => l.length);
+        if (!first || first.length === names.length) return null;
+        named = first;
+    }
+    if (!named.length) return null;
     const have = spec.highlight || [];
     if (named.every((n) => have.includes(n)) && have.length === named.length) return null;
     const next = Object.assign({}, spec, { highlight: named });

@@ -69,7 +69,7 @@ function showAnswer(a, r) {
         const parts = [];
         const marked = s.missing.map((tok) => ({ tok, at: s.text.indexOf(tok), title: 'not read off any view the companion drew' }))
             .concat((s.mispaired || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `drawn for ${w.drawnFor}, not ${w.said}` })))
-            .concat((s.overclaimed || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not all: ${w.kept} of ${w.all}` })))
+            .concat((s.overclaimed || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `${w.said != null ? `not of ${w.said}` : 'not all'}: ${w.kept} of ${w.all}` })))
             .concat((s.backwards || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `the wrong way round for ${w.a} and ${w.b}` })))
             .concat((s.notExtreme || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: `not ${w.said}: ${w.is}` })))
             .concat((s.miscounted || []).map((w) => ({ tok: w.text, at: s.text.indexOf(w.text), title: w.drawn != null ? `${w.drawn} are drawn at 0` : `${w.listed} are named` })))

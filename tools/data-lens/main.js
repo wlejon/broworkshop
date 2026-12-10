@@ -19,6 +19,7 @@ import { notesOf } from './notes.js';
 import { tableView } from './views/table.js';
 import { chartView } from './views/chart.js';
 import { aggOf } from './views/agg.js';
+import { versusOf, REST } from './views/versus.js';
 import { autoSpec, findings, applyFix, heal as healLoop } from './heal.js';
 import { applyWhere, describeWhere } from './filter.js';
 import { initAsk, askNow, exploreNow, currentCompanion, markAnswerStale } from './ask-ui.js';
@@ -52,7 +53,7 @@ function renderInto(host, spec) {
     if (data.whereText) {
         const n = data.table.stats().rowCount;
         // A share's bars are of every row a group has; the filter is what is measured.
-        const rows = view === chartView && aggOf(spec) === 'share' ? 'rows are the ones counted' : 'rows';
+        const rows = view !== chartView ? 'rows' : aggOf(spec) === 'share' ? 'rows are the ones counted' : versusOf(spec, prof) === REST ? 'rows against the rest' : 'rows';
         host.appendChild(h('div.lens-filter', null, `${n.toLocaleString('en-US')} of ${prof.rows.toLocaleString('en-US')} ${rows}, ${data.whereText}`));
     }
     const body = h('div.lens-body');
@@ -168,8 +169,11 @@ function syncControls() {
         fieldOptions($('#x-field'), xKinds, s.x);
         const ofRows = s.agg === 'count' || s.agg === 'share';
         fieldOptions($('#y-field'), ['number', 'id'], ofRows ? '' : s.y, s.view !== 'scatter');
-        $('#versus-label').hidden = s.view !== 'bar' || !s.y || ofRows;
-        fieldOptions($('#versus-field'), ['number'], s.versus, 'nothing');
+        const filtered = (s.where || []).length > 0;
+        $('#versus-label').hidden = s.view !== 'bar' || s.agg === 'share' || ((!s.y || ofRows) && !filtered);
+        fieldOptions($('#versus-field'), !s.y || ofRows ? [] : ['number'], '', 'nothing');
+        if (filtered) $('#versus-field').appendChild(h('option', { value: REST }, 'the rest of the rows'));
+        $('#versus-field').value = s.versus || '';
         $('#agg').value = s.agg || 'sum';
         $('#agg').hidden = s.view === 'scatter';
         $('#scale').value = s.scale || 'linear';
