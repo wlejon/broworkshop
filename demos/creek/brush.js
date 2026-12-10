@@ -49,7 +49,7 @@ export async function createBrush(scene, scans) {
     }
     const KIND = {
         heather: { bells: 1, sprigs: heatherSprigs(), mesh: (k, [n, wide]) => heatherMesh(k, n, wide), levels: [[34, 1], [20, 1.4], [9, 2.2], [4, 3.6]] },
-        bracken: { bells: 0, sprigs: brackenSprigs(), mesh: (k, [n, wide, lengths]) => brackenMesh(k, n, wide, lengths), levels: [[7, 1, 5], [6, 1.1, 3], [6, 1.3, 1], [6, 1.5, 1]] },
+        bracken: { bells: 0, sprigs: brackenSprigs(), mesh: (k, [n, wide, lengths]) => brackenMesh(k, n, wide, lengths), levels: [[7, 1, 5], [6, 1.1, 3], [11, 0.75, 1], [12, 0.8, 1]] },
     };
     const TO = [0, 9, 30, 85, 260];
     for (const [name, { bells, sprigs, mesh, levels }] of Object.entries(KIND)) for (const [k, r] of rows[name].entries()) {

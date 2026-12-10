@@ -46,10 +46,21 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // Inward it stands in the shade of those outside it, which cast
         // none on it here; and so do some twigs more than others.
         let open = smoothstep(0.1, 0.95, tip + 0.5 * (v.v0.w - 0.5));
-        green = c.xyz * mix(0.1, 0.28, open);
+        // (What its smaller image has evened out is told apart again: the
+        // needles on top from the dark under them.)
+        let light = dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1));
+        green = mix(vec3<f32>(light), c.xyz, 0.85) * mix(0.08, 0.24, open) * clamp(light / 0.035, 0.3, 1.7);
         out.sun_visibility = s.sun_visibility * mix(0.25, 1.0, open);
         out.alpha = c.w;
-    } else if (needles < 0.5) {
+    } else if (needles > 0.5) {
+        // Far off a twig is its outline alone: the shade between the boughs,
+        // and of a twig's own needles on one another, is told it here.
+        let open = smoothstep(0.2, 0.95, tip + 0.35 * (v.v0.w - 0.5));
+        let p = v.pos * v.v1.w;
+        let tuft = sin(p.x * 9.0 + 3.0 * sin(p.y * 5.0)) * sin(p.z * 9.0 + 3.0 * sin(p.y * 4.1 + 1.0));
+        green *= mix(0.45, 1.25, open) * (1.0 + 0.45 * tuft * (1.0 - smoothstep(60.0, 220.0, v.cam_dist)));
+        out.sun_visibility = s.sun_visibility * mix(0.2, 1.0, open);
+    } else {
         let b = bark.sample(custom::surface_repeat, vec2<f32>(v.uv.x * 2.0, v.uv.y * v.v1.w));
         wood *= (0.2 + 1.2 * b.w) * mix(0.35, 1.0, step(0.5, v.v0.y) * step(v.v0.y, 0.5));
     }
@@ -57,8 +68,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.sky_visibility = mix(0.25, 1.0, tip);
     out.roughness = 0.75;
     out.metallic = 0.0;
-    out.specular = mix(0.16, 0.12, smoothstep(20.0, 90.0, v.cam_dist));
+    out.specular = 0.06;
     out.leaf = needles;
-    out.subsurface = mix(0.06, 0.12, smoothstep(15.0, 60.0, v.cam_dist)) * needles;
+    out.subsurface = mix(0.035, 0.1, smoothstep(15.0, 60.0, v.cam_dist)) * needles;
     return out;
 }

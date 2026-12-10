@@ -68,6 +68,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
             let green = smoothstep(0.7, 0.95, plant * 0.6 + own * 0.4);
             let dry = mix(c.xyz, light * vec3<f32>(1.35, 0.98, 0.6), 0.45);
             tone = mix(dry * mix(vec3<f32>(0.24, 0.25, 0.3), vec3<f32>(0.36, 0.42, 0.55), own), light * vec3<f32>(0.3, 0.4, 0.13), green);
+            // (Far off a frond is one flat colour, and those in the shade of
+            // the rest are to be told from those on top.)
+            tone *= mix(1.0, 0.3 + 0.85 * fract(own * 17.3 + plant * 5.1), smoothstep(3.0, 40.0, v.cam_dist));
+            // (And its ranks of leaflets, each in the next one's shade, which
+            // its smaller image has run together.)
+            let rank = fract(uv.y * 15.0 + 2.2 * abs(uv.x - 0.5));
+            let told = smoothstep(2.5, 7.0, v.cam_dist) * (1.0 - smoothstep(0.15, 0.5, fwidth(uv.y) * 15.0));
+            tone *= mix(1.0, (0.35 + 0.95 * rank) * (0.75 + 0.5 * smoothstep(0.0, 0.3, abs(uv.x - 0.5))), told) * 0.85;
         }
         tone *= 0.8 + 0.4 * fract(plant * 7.3);
     }
