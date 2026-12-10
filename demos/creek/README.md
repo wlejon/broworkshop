@@ -36,7 +36,7 @@ on the gravel bar from dusk.
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current |
 | `leaves.js`, `shaders/leaf.bk` | the willows' leaves: lying on the shingle, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
-| `weather.js`, `shaders/rain.bk` | a shower: the sky closes, rain falls, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it |
+| `weather.js`, `shaders/rain.bk`, `splash.bk` | a shower: the sky closes, rain falls, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst on the stones |
 | `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, rain, the fire's flutter and crackle, ten birds' songs and calls, the stag's roar and a hind's bark, crickets, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |

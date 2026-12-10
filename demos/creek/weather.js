@@ -5,11 +5,11 @@
 import { hook, Rows } from "/app/build.js";
 import { random } from "/app/land.js";
 
-const BOX = [11, 7, 11], DROPS = 9000;
+const BOX = [11, 7, 11], DROPS = 9000, SPLASHES = 1000;
 /** s before a shower comes of itself, and between two; how long one lasts. */
 const FIRST = 420, BETWEEN = [480, 900], LASTS = [110, 210];
 
-export async function createWeather(scene, { day, breeze, water }) {
+export async function createWeather(scene, { day, breeze, water, groundAt }) {
     const rnd = random(5150), rows = new Rows();
     for (let i = 0; i < DROPS; i++) rows.add(0, 0, 0, 1, 0, 0, 0, rnd(), rnd(), rnd(), (i + 0.5) / DROPS);
     const mesh = new Mesh({
@@ -20,6 +20,30 @@ export async function createWeather(scene, { day, breeze, water }) {
     node.cullMargin = BOX[0];
     node.visible = false;
     await hook(node, 'rain', { size: BOX, rain: 0, way: [0, -7, 0], along: [0, 0, 0], fell: [0, 0, 0] });
+
+    // Where drops come down on the ground by the eye, each for a moment. (On the water, water.bk has them.)
+    const quad = new Mesh({
+        positions: new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+        uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
+    });
+    const struck = scene.createInstancedMesh({ name: 'splashes', mesh: quad, capacity: SPLASHES, color: [0.5, 0.5, 0.5, 0.5], doubleSided: true, castsShadow: false, fleeting: true });
+    struck.cullMargin = 0.1;
+    struck.visible = false;
+    await hook(struck, 'splash');
+    const splashes = Array.from({ length: SPLASHES }, () => ({ t: 1, long: 1, at: [0, 0, 0], own: 0, size: 0 }));
+    const splash = (dt, eye, rain) => {
+        const out = new Rows();
+        for (const s of splashes) {
+            s.t += dt / s.long;
+            if (s.t >= 1) {
+                // (Nearer the eye the more there are to a metre; and on the pebbles, not the soil they lie on.)
+                const r = 0.5 + 6.5 * rnd(), a = rnd() * 6.283, x = eye[0] + r * Math.cos(a), z = eye[2] + r * Math.sin(a), y = groundAt(x, z);
+                Object.assign(s, { t: rnd() * 0.3, long: 0.1 + 0.07 * rnd(), at: [x, y + 0.015 + 0.035 * rnd(), z], own: rnd(), size: y > 0.005 && rnd() < rain ? 0.018 + 0.022 * rnd() : 0 });
+            }
+            if (s.size > 0) out.add(Math.atan2(eye[0] - s.at[0], eye[2] - s.at[2]), 0, 0, s.size, ...s.at, s.t, s.own, rain, 0);
+        }
+        struck.setInstances(out.data);
+    };
 
     const gone = [0, 0, 0], fell = [0, 0, 0];
     const toward = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
@@ -53,8 +77,9 @@ export async function createWeather(scene, { day, breeze, water }) {
                 water.setShaderUniform('rain', rain);
                 day.setWeather(grey, rain);
             }
-            node.visible = rain > 0.005;
+            node.visible = struck.visible = rain > 0.005;
             if (!node.visible) return;
+            splash(dt, eye, rain);
             const way = [breeze.way[0] * breeze.strength * 1.7, -7, breeze.way[1] * breeze.strength * 1.7];
             for (const i of [0, 2]) gone[i] = (gone[i] + way[i] * dt) % BOX[i];
             for (const [i, quick] of [0.8, 1, 1.2].entries()) fell[i] = (fell[i] + way[1] * quick * dt) % BOX[1];

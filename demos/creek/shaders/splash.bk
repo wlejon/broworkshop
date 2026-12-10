@@ -1,0 +1,42 @@
+// A raindrop come down on stone or soil (weather.js): the droplets it bursts
+// into, up and out and fallen back in a tenth of a second.
+module hook;
+
+import mesh;
+import lighting;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x how far through it is, 0..1, y its own number, z how hard it rains.
+    v.v0 = v_in.instance_color;
+    v.v1 = vec4<f32>(v_in.uv.x, v_in.uv.y, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let t = v.v0.x;
+    let own = v.v0.y;
+    // Its card, 2 wide and 1 high, its foot the middle of the lower edge.
+    let p = vec2<f32>(v.v1.x * 2.0 - 1.0, v.v1.y);
+    let px = max(fwidth(p.x), 1e-4);
+    var a: f32 = 0.0;
+    for (var i: i32 = 0; i < 6; i += 1) {
+        let r = fract(own * 91.7 + (i as f32) * 0.618);
+        let h = fract(own * 37.3 + (i as f32) * 0.755);
+        let way = ((i as f32) + r) / 3.0 - 1.0;
+        let at = vec2<f32>(way * t * (0.45 + 0.5 * h), (1.6 + 1.6 * h) * t - 3.2 * t * t);
+        let size = 0.035 + 0.045 * r;
+        let wide = max(size, 0.8 * px);
+        a += smoothstep(wide, 0.3 * wide, length(p - at)) * (size * size) / (wide * wide);
+    }
+    // What it struck is thrown white for a moment.
+    a += smoothstep(0.5, 0.0, t) * smoothstep(0.2 + 0.5 * t, 0.04, length(p * vec2<f32>(1.0, 1.6)));
+    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183;
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    out.emissive = sky * 1.1 + lighting::sun_light(v.world_pos) * 0.08;
+    out.alpha = min(a, 1.0) * 0.8 * smoothstep(1.0, 0.8, t);
+    return out;
+}

@@ -51,7 +51,7 @@ function currentAt(x, z, across, depth, out) {
 async function createWater(scene) {
     const flow = [0, 0, 0];
     const node = scene.createMesh({
-        name: 'water', color: [0.04, 0.05, 0.03, 0.5], roughness: 0.04, castsShadow: false,
+        name: 'water', color: [0.04, 0.05, 0.03, 0.5], roughness: 0.04, castsShadow: false, restless: true,
         data: grid(60, 1400, (u, v, o) => {
             const t = v * 2 - 1, z = 620 * Math.sinh(4 * t) / Math.sinh(4), across = (u - 0.5) * 2 * (halfWidth(z) + 0.35), x = middle(z) + across, depth = -landAt(x, z);
             currentAt(x, z, across, depth, flow);
@@ -96,7 +96,7 @@ export async function createCreek(scene) {
     const day = await createDay(scene, { sun, mist, clouds, fire });
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene);
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt });
-    const weather = await createWeather(scene, { day, breeze, water });
+    const weather = await createWeather(scene, { day, breeze, water, groundAt });
     let here = [0, 2, 0];
     const update = (dt) => {
         day.update(dt);
