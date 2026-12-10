@@ -176,7 +176,7 @@ export async function createHeron(scene) {
     const b = { x: first[0], z: first[2], y: first[1], yaw: Math.PI * 0.85, tilt: 0, roll: 0, open: 0, air: 0, crouch: 0, t: 0, beat: 0, gaze: 0, look: 0, pose: 'watch', neck: [...POSES.watch.neck], body: POSES.watch.body, tuck: 0 };
     /** Where a foot stands when it stands at (x, z). */
     const under = (k, x, z, yaw) => { const s = k ? -APART : APART, px = x + s * Math.cos(yaw), pz = z - s * Math.sin(yaw); return [px, landAt(px, pz), pz]; };
-    let feet = [0, 1].map((k) => under(k, b.x, b.z, b.yaw)), step = null, next = 0, to = null, left = 12, doing = 'watch', flight = null;
+    let feet = [0, 1].map((k) => under(k, b.x, b.z, b.yaw)), step = null, next = 0, to = null, left = 12, doing = 'watch', flight = null, struck = false;
     const land = (x, z) => { b.x = x; b.z = z; b.y = landAt(x, z); feet = [0, 1].map((k) => under(k, x, z, b.yaw)); step = null; to = null; };
 
     const leave = (eye) => {
@@ -201,6 +201,8 @@ export async function createHeron(scene) {
         /** What it is at: rest, watch, step, strike, swallow, up or fly. */
         get doing() { return flight ? 'fly' : doing; },
         onFlush: null,
+        /** Called with where its foot or its bill breaks the water, and how hard. */
+        onStir: null,
         leave,
         /** Set it to something now, for s seconds. */
         hold(what, s = 1e9) { doing = what; left = s; },
@@ -260,6 +262,8 @@ export async function createHeron(scene) {
             if (doing !== 'up') { doing = 'up'; left = 3 + 4 * rnd(); to = null; }
             b.look = Math.max(-1.2, Math.min(1.2, turnTo(b.yaw, Math.atan2(eye[0] - b.x, eye[2] - b.z))));
         }
+        if (doing === 'strike' && left < 0.28 && !struck) { struck = true; heron.onStir?.([b.x + 0.62 * Math.sin(b.yaw + b.gaze), 0, b.z + 0.62 * Math.cos(b.yaw + b.gaze)], 1.3); }
+        if (doing !== 'strike') struck = false;
         if (left < 0 && !step) {
             const roll = rnd();
             if (doing === 'strike') { doing = rnd() < 0.5 ? 'swallow' : 'watch'; left = doing === 'swallow' ? 1.5 : 6 + 9 * rnd(); }
@@ -295,7 +299,9 @@ export async function createHeron(scene) {
             // (Its weight over the foot it stands on, then between the two.)
             const mx = (s.at[0] + other[0]) / 2, mz = (s.at[2] + other[2]) / 2, w = smooth(0.25, 1, t);
             b.x = mix(s.x, mx, w); b.z = mix(s.z, mz, w);
-            if (t >= 1) { next = 1 - s.k; step = null; }
+            // (The water closes after the foot that leaves it, and opens to it.)
+            if (!s.out && t > 0.15) { s.out = true; heron.onStir?.(s.from, 0.3); }
+            if (t >= 1) { next = 1 - s.k; step = null; heron.onStir?.(s.at, 0.4); }
         }
         const low = mix(feet[0][1], feet[1][1], step ? (step.k ? 0.35 : 0.65) : 0.5);
         b.y += (low - b.y) * Math.min(1, 5 * dt);

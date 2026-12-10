@@ -1,7 +1,7 @@
 // voices.js — the creek's sounds, each made sample by sample: water running,
 // air in trees and grass, a fire, birds, crickets, owls, and the
 // glen's echo. A loop is written round its own end, so it has no seam.
-import { random } from "/app/land.js";
+import { random, smooth } from "/app/land.js";
 
 const TAU = 2 * Math.PI;
 
@@ -163,6 +163,33 @@ export function crack(sr, seed) {
     let peak = 0;
     for (const v of out) peak = Math.max(peak, Math.abs(v));
     for (let i = 0; i < out.length; i++) out[i] *= 0.6 / peak;
+    return out;
+}
+
+/** Something small breaks the water: it parts, closes over a pocket of air that rings, and the drops it threw up fall back. */
+export function plash(sr, seed) {
+    const rnd = random(seed), out = new Float32Array(Math.round(sr * 0.8)), low = [0, 0], fast = 1 - Math.exp(-TAU * 1800 / sr), slow = 1 - Math.exp(-TAU * 300 / sr);
+    for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        low[0] += fast * (rnd() * 2 - 1 - low[0]);
+        low[1] += slow * (low[0] - low[1]);
+        out[i] = 0.5 * (low[0] - low[1]) * smooth(0, 0.03, t) * Math.exp(-t / 0.09);
+    }
+    // A pocket of air under the water, its pitch rising as it comes up and bursts.
+    const pocket = (at, hz, rise, long, loud) => {
+        const from = Math.floor(at * sr), n = Math.floor(long * 6 * sr);
+        let phase = 0;
+        for (let i = 0; i < n && from + i < out.length; i++) {
+            const t = i / sr;
+            phase += TAU * hz * (1 + rise * t / long) / sr;
+            out[from + i] += loud * Math.min(1, t / 0.0015) * Math.exp(-t / long) * Math.sin(phase);
+        }
+    };
+    pocket(0.035 + 0.02 * rnd(), 420 + 160 * rnd(), 0.12, 0.022, 0.5);
+    for (let k = 9 + Math.floor(6 * rnd()); k > 0; k--) pocket(0.07 + 0.42 * rnd() ** 1.4, 1100 + 2300 * rnd(), 0.1 * rnd(), 0.003 + 0.006 * rnd(), 0.06 + 0.16 * rnd() ** 2);
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    for (let i = 0; i < out.length; i++) out[i] *= 0.5 / peak;
     return out;
 }
 

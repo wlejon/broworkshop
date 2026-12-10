@@ -1,7 +1,7 @@
 // sound.js — what is heard by the creek: voices.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { flow, air, hush, patter, blaze, crackle, crack, song, cricket, glen } from "/app/voices.js";
+import { flow, air, hush, patter, blaze, crackle, crack, plash, song, cricket, glen } from "/app/voices.js";
 import { wanderer } from "/app/wind.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
@@ -27,7 +27,7 @@ const SINGERS = {
     stag: { when: (el) => 0.12 + 0.75 * smooth(-12, -4, el) * smooth(12, 3, el), loud: 1, near: 16 },
 };
 
-export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, deer }) {
+export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, deer, stirs }) {
     const goers = { dipper, heron, goldfinch: finches };
     const mouth = (d) => [d.x, d.high + 1.5, d.z];
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
@@ -101,6 +101,10 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
     ].map(([samples, gain]) => ({ pb: loop(clip(samples), 0, fire.foot, 1), gain }));
     const cracks = [1, 2, 3, 4, 5, 6].map((i) => clip(crack(sr, 70 + i)));
     fire.onCrack = (hard) => place(ctx.playClip(cracks[Math.floor(rnd() * cracks.length)], 0.5 * hard, false), fire.foot, 1, 0.03);
+
+    // A trout that rises, the heron's bill and feet.
+    const plashes = [1, 2, 3, 4].map((i) => clip(plash(sr, 80 + i)));
+    stirs.onStir = (at, hard) => place(ctx.playClip(plashes[Math.floor(rnd() * plashes.length)], 0.3 * hard * hard, false), at, 1.5, 0.03);
 
     // Crickets in the turf by the stream, each where it sits.
     const crickets = [];

@@ -167,12 +167,24 @@ async function createTrout(scene) {
     await hook(node, 'trout');
     const each = Array.from({ length: COUNT }, (_, i) => {
         const at = holds[Math.floor((i + rnd() * 0.9) / COUNT * holds.length)] ?? [0, -0.25, 0];
-        return { at, p: [at[0] + (rnd() - 0.5) * 0.3, 0, at[2]], yaw: Math.PI, size: 0.17 + 0.13 * rnd(), beat: rnd() * 6, hard: 0, left: 4 + 20 * rnd(), t: rnd() * 60 };
+        return { at, p: [at[0] + (rnd() - 0.5) * 0.3, 0, at[2]], yaw: Math.PI, size: 0.17 + 0.13 * rnd(), beat: rnd() * 6, hard: 0, left: 4 + 20 * rnd(), t: rnd() * 60, up: 1, sipped: true };
     });
-    return {
+    let until = 3;
+    const trout = {
         node, each, holds,
-        update(dt, eye) {
+        /** Called with where one breaks the surface, and how big it is (1 a fair one). */
+        onRise: null,
+        /** One comes up and sips a fly from the surface: it, or any not startled. */
+        rise(f = each[Math.floor(rnd() * each.length)]) { if (f.up >= 1) { f.up = 0; f.sipped = false; } },
+        update(dt, eye, { elevation = 30, rain = 0 } = {}) {
             const rows = new Rows();
+            // They rise most in the morning and the evening, when the flies are down on the water.
+            until -= dt;
+            if (until < 0) {
+                const eager = (0.15 + smooth(30, 14, elevation)) * smooth(-9, -4, elevation) * smooth(0.2, 0, rain);
+                until = 4 + 5 * rnd() / Math.max(0.12, eager);
+                if (eager > 0.05) trout.rise();
+            }
             for (const [i, f] of each.entries()) {
                 f.t += dt;
                 f.left -= dt;
@@ -193,12 +205,17 @@ async function createTrout(scene) {
                 f.hard += (Math.min(1, 0.22 + speed) - f.hard) * (1 - Math.exp(-dt * 6));
                 f.beat += dt * 6.283 * (1.3 + 3.4 * f.hard);
                 // A little over the bed, under the surface.
-                const bed = landAt(f.p[0], f.p[2]), y = Math.min(bed + 0.17 * f.size + 0.045 + 0.012 * Math.sin(f.t * 0.6 + i), -0.2 * f.size);
-                rows.add(f.yaw, 0, 0, f.size, f.p[0], y, f.p[2], f.beat, 0.3 + 0.7 * f.hard, i, 0);
+                const bed = landAt(f.p[0], f.p[2]), low = Math.min(bed + 0.17 * f.size + 0.045 + 0.012 * Math.sin(f.t * 0.6 + i), -0.2 * f.size);
+                // Up in half a second, its nose at the surface, and down with a turn of its tail.
+                f.up = Math.min(1, f.up + dt / 1.3);
+                const k = smooth(0, 0.4, f.up) * smooth(1, 0.5, f.up), y = low + (-0.13 * f.size - low) * k;
+                if (!f.sipped && f.up > 0.4) { f.sipped = true; f.beat += 1; trout.onRise?.([f.p[0] + 0.45 * f.size * Math.sin(f.yaw), 0, f.p[2] + 0.45 * f.size * Math.cos(f.yaw)], f.size / 0.24); }
+                rows.add(f.yaw, f.up < 0.4 ? -0.5 * k : 0.35 * k, 0, f.size, f.p[0], y, f.p[2], f.beat, 0.3 + 0.7 * f.hard, i, 0);
             }
             node.setInstances(rows.data);
         },
     };
+    return trout;
 }
 
 export async function createLife(scene, { fire, breeze }) {
@@ -213,7 +230,7 @@ export async function createLife(scene, { fire, breeze }) {
             // (By night the fire alone would cast them, on a bed too dark to show it.)
             const lit = day.dark < 0.5;
             if (trout.node.castsShadow !== lit) trout.node.castsShadow = lit;
-            trout.update(dt, eye);
+            trout.update(dt, eye, day);
         },
     };
 }

@@ -5,7 +5,7 @@ import { hook, Rows } from "/app/build.js";
 import { noise, random, smooth, middle, pastEdge, landAt, soilAt } from "/app/land.js";
 
 /** The hours worth stopping at, in order. */
-export const HOURS = { morning: 8, day: 13, dusk: 20.55, night: 23 };
+export const HOURS = { morning: 8, day: 13, evening: 18.8, dusk: 20.55, night: 23 };
 
 // The sun's and the moon's ways over the glen: [hour, elevation, heading],
 // degrees, the heading sunDirection's (0 straight up the stream). They are

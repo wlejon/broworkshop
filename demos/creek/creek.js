@@ -7,6 +7,7 @@ import { createDeer } from "/app/deer.js";
 import { createHeron } from "/app/heron.js";
 import { createFinches } from "/app/finches.js";
 import { createLife } from "/app/life.js";
+import { createStirs } from "/app/stirs.js";
 import { createLeaves } from "/app/leaves.js";
 import { createClouds } from "/app/clouds.js";
 import { createBreeze } from "/app/wind.js";
@@ -101,6 +102,8 @@ export async function createCreek(scene) {
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze }), deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt });
     const weather = await createWeather(scene, { day, breeze, water, groundAt });
+    const stirs = createStirs(water, currentAt);
+    life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     let here = [0, 2, 0];
     const update = (dt) => {
         day.update(dt);
@@ -113,6 +116,7 @@ export async function createCreek(scene) {
         breeze.update(dt);
         life.update(dt, here, day);
         leaves.update(dt, here);
+        stirs.update(dt);
         clouds.update(dt, breeze.way, here);
         fire.update(dt, breeze);
     };
@@ -134,7 +138,7 @@ export async function createCreek(scene) {
         turn += EACH;
     };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, life, leaves, water, log, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
+    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, life, leaves, water, stirs, log, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

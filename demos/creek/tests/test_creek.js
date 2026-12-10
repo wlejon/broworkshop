@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, trees, leaves, life, stirs, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -274,6 +274,19 @@ test('trout keep to the water, butterflies to the air, and moths to the fire', (
     live(HOURS.night, 20, (t) => { if (t > 15) home = Math.max(home, ...life.flutterers.each.slice(0, 5).map(({ p }) => Math.hypot(p[0] - fire.foot[0], p[2] - fire.foot[2]))); });
     check(home < 3, `moths ${home} m from the fire at the most`);
     day.apply(HOURS.morning);
+});
+
+test('a trout that rises sends rings down the stream', () => {
+    const eye = VIEWS.bank.eye, f = life.trout.each[2], ring = () => stirs.rings.reduce((a, r) => (r.age < a.age ? r : a));
+    for (let i = 0; i < 200; i++) stirs.update(1 / 30);
+    life.trout.rise(f);
+    for (let i = 0; i < 18; i++) { life.trout.update(1 / 30, eye); stirs.update(1 / 30); }
+    const r = ring(), z = r.z;
+    check(r.age < 0.3 && Math.hypot(r.x - f.p[0], r.z - f.p[2]) < 0.4, `rings ${r.age} s old over it`);
+    for (let i = 0; i < 60; i++) stirs.update(1 / 30);
+    check(r.z > z + 0.1, `carried ${r.z - z} m`);
+    for (let i = 0; i < 120; i++) stirs.update(1 / 30);
+    check(stirs.rings.every((q) => q.age >= 5), 'and spent');
 });
 
 test('leaves go down the stream, keep to it, and come down in a gust', () => {
