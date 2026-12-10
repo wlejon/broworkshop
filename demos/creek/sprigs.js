@@ -1,5 +1,6 @@
 // sprigs.js — the twigs the plants are hung with, drawn once into textures:
-// spruce shoots needle by needle, willow twigs from scanned leaves. Each
+// spruce shoots needle by needle, heather bell by bell, bracken leaflet by
+// leaflet, willow twigs from scanned leaves. Each
 // stands on the middle of its image's foot and reaches its top.
 import { random } from "/app/land.js";
 
@@ -100,6 +101,70 @@ export function spruceSprigs() {
     });
 }
 
+/** A stroke from (x, y) toward `dir`, in both canvases. */
+function stroke(ctx, lean, x, y, dir, len, width, tone, face) {
+    ctx.strokeStyle = tone;
+    lean.strokeStyle = face;
+    ctx.lineWidth = lean.lineWidth = width;
+    for (const c of [ctx, lean]) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(dir) * len, y - Math.cos(dir) * len); c.stroke(); }
+}
+
+/** A heather sprig: wiry shoots close up one stem, scaled with tiny leaves, the upper part of each hung with bells. */
+export function heatherSprigs() {
+    return draw(133, [44, 38, 26], (ctx, lean, rnd) => {
+        const shoot = (x, y, dir, len, bend) => {
+            const line = (f) => [x + Math.sin(dir + bend * f) * len * f, y - Math.cos(dir + bend * f) * len * f], from = 0.45 + 0.2 * rnd(), n = Math.round(len / 5);
+            for (let i = 0; i < 12; i++) stroke(ctx, lean, ...line(i / 12), dir + bend * (2 * i + 1) / 12, len / 11, 13 - 7 * i / 12, 'rgb(36,32,20)', facing(0, 0));
+            for (let i = 0; i < n; i++) {
+                const f = i / n, [px, py] = line(f), side = rnd() < 0.5 ? -1 : 1, on = dir + bend * 2 * f, d = on + side * (0.45 + 0.5 * rnd()), light = 0.6 + 0.6 * rnd(), face = facing(0.6 * Math.sin(d), 0.5 * Math.cos(d));
+                if (f < from || rnd() < 0.25) {
+                    stroke(ctx, lean, px, py, d, 13 + 7 * rnd(), 4, `rgb(${light * 66},${light * 72},${light * 40})`, face);
+                    continue;
+                }
+                // A bell nods from its stalk, paler at its mouth.
+                const bx = px + Math.sin(d) * (8 + 9 * rnd()), by = py - Math.cos(d) * 8 + 4, r = (7.5 + 2.5 * rnd()) * (1.1 - 0.5 * (f - from) / (1 - from)), pale = rnd();
+                ctx.fillStyle = `rgb(${light * (148 + 30 * pale)},${light * (84 + 34 * pale)},${light * (120 + 24 * pale)})`;
+                lean.fillStyle = face;
+                for (const c of [ctx, lean]) { c.beginPath(); c.ellipse(bx, by, r * 0.8, r * 1.25, side * -0.5, 0, 6.283); c.fill(); }
+                ctx.fillStyle = `rgba(40,16,28,0.45)`;
+                ctx.beginPath(); ctx.ellipse(bx - r * 0.3, by - r * 0.5, r * 0.45, r * 0.6, side * -0.5, 0, 6.283); ctx.fill();
+            }
+        };
+        shoot(WIDE / 2, TALL, 0.06 * (rnd() - 0.5), TALL - 70, 0.05);
+        for (let k = 0; k < 15; k++) {
+            const f = 0.06 + 0.6 * (k + rnd()) / 15, side = k % 2 ? 1 : -1, len = (TALL - 60) * (1 - f) * (0.55 + 0.4 * rnd());
+            shoot(WIDE / 2 + 6 * side, TALL * (1 - f), side * (0.35 + 0.3 * rnd()), Math.min(len, 820), -side * (0.15 + 0.15 * rnd()));
+        }
+    });
+}
+
+/** A bracken frond gone over: leaflets in ranks off ribs in ranks off its stalk, curled and torn here and there. */
+export function brackenSprigs() {
+    return draw(171, [120, 78, 40], (ctx, lean, rnd) => {
+        const PAIRS = 15, sway = 50 * (rnd() - 0.5), at = (f) => [WIDE / 2 + sway * Math.sin(f * 3), TALL * (1 - 0.97 * f)];
+        const ribs = [];
+        for (let k = 0; k < PAIRS; k++) for (const side of [-1, 1]) {
+            if (rnd() < 0.05) continue;
+            const f = 0.03 + 0.92 * ((k + 0.35 * rnd()) / PAIRS) ** 0.9;
+            ribs.push({ f, dir: side * (1.3 - 0.55 * f + 0.22 * (rnd() - 0.5)), len: 480 * (1 - f) ** 0.8 * (0.8 + 0.25 * rnd()) + 24, curl: -side * 0.3 * rnd(), tone: rnd() });
+        }
+        for (const { f, dir, len, curl, tone } of ribs) {
+            const [x, y] = at(f), n = Math.max(5, Math.round(len / 11.5)), point = (g) => [x + Math.sin(dir + curl * g) * len * g, y - Math.cos(dir + curl * g) * len * g];
+            for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
+                if (rnd() < 0.04) continue;
+                const g = (i + 0.5) / n, [px, py] = point(g), on = dir + curl * 2 * g, d = on + side * (1.15 + 0.25 * (rnd() - 0.5)), l = (54 * (1 - g) ** 0.6 + 9) * (0.6 + 0.4 * (1 - f)) * (0.85 + 0.3 * rnd());
+                const light = (0.72 + 0.4 * rnd()) * (0.85 + 0.3 * tone), red = 0.5 + 0.5 * rnd();
+                ctx.fillStyle = `rgb(${light * 168},${light * (112 - 18 * red)},${light * (60 - 12 * red)})`;
+                lean.fillStyle = facing(0.45 * Math.sin(d) * side * (rnd() < 0.5 ? -1 : 1), 0.45 * Math.cos(d));
+                for (const c of [ctx, lean]) { c.beginPath(); c.ellipse(px + Math.sin(d) * l * 0.5, py - Math.cos(d) * l * 0.5, 4.6, l * 0.56, d, 0, 6.283); c.fill(); }
+                stroke(ctx, lean, px, py, d, l * 0.8, 1.6, `rgba(84,50,24,0.7)`, facing(0, 0));
+            }
+            for (let i = 0; i < 6; i++) stroke(ctx, lean, ...point(i / 6), dir + curl * (2 * i + 1) / 6, len / 5.6, 5.5 - 3.5 * i / 6, 'rgb(122,80,42)', facing(0, 0));
+        }
+        for (let i = 0; i < 20; i++) { const [x, y] = at(i / 20), [u, v] = at((i + 1) / 20); stroke(ctx, lean, x, y, Math.atan2(u - x, y - v), Math.hypot(u - x, v - y), 15 - 11 * i / 20, 'rgb(140,96,54)', facing(0, 0)); }
+    });
+}
+
 /** A willow twig, its leaves by turns up it. */
 export function willowSprigs() {
     const read = (map) => {
@@ -117,20 +182,28 @@ export function willowSprigs() {
     return draw(87, [92, 104, 38], (ctx, lean, rnd) => {
         const sway = 80 * (rnd() - 0.5), at = (f) => [WIDE / 2 + sway * Math.sin(f * 2.6), TALL * (1 - 0.88 * f)];
         const leaves = [];
-        for (let k = 0; k < 17; k++) {
-            const f = 0.1 + 0.9 * (k + 0.4 * rnd()) / 17, side = k % 2 ? 1 : -1;
-            leaves.push({ f, dir: k === 16 ? 0.1 : side * (1.15 - 0.6 * f + 0.35 * (rnd() - 0.5)), len: 400 * (1 - 0.45 * f) * (0.75 + 0.4 * rnd()), of: LEAF[Math.floor(rnd() * LEAF.length)] });
+        // Narrow, and swept toward the tip. They stand all round the twig, so
+        // some come at the eye or go from it, and are seen short or edge on.
+        const COUNT = 27;
+        for (let k = 0; k < COUNT; k++) {
+            const last = k === COUNT - 1, f = 0.06 + 0.94 * (k + 0.5 * rnd()) / COUNT, round = k * 2.4 + 0.6 * rnd(), out = last ? 0 : Math.sin(round), toward = last ? 0.2 : Math.cos(round);
+            const sweep = 0.95 - 0.5 * f + 0.4 * (rnd() - 0.5);
+            leaves.push({
+                f, toward, dir: last ? 0.08 : Math.atan2(Math.sin(sweep) * out, Math.cos(sweep)), len: 430 * (1 - 0.4 * f) * (0.7 + 0.4 * rnd()) * (1 - 0.35 * Math.abs(toward)),
+                slim: 0.62 * (0.55 + 0.45 * Math.abs(Math.cos(round * 1.7 + 4 * rnd()))), of: LEAF[Math.floor(rnd() * LEAF.length)],
+            });
         }
+        leaves.sort((a, b) => a.toward - b.toward);   // (those behind the twig first)
         const stem = () => {
             for (let i = 0; i < 24; i++) {
                 ctx.strokeStyle = 'rgb(92,82,46)';
-                ctx.lineWidth = 24 - 13 * i / 24;
+                ctx.lineWidth = 17 - 10 * i / 24;
                 ctx.beginPath(); ctx.moveTo(...at(i / 24)); ctx.lineTo(...at((i + 1) / 24)); ctx.stroke();
             }
         };
-        stem();
-        leaves.forEach(({ f, dir, len, of: [x, w, y, h] }, k) => {
-            const [px, py] = at(f), wide = len * (w * n) / (h * m) * (0.85 + 0.3 * rnd());
+        leaves.forEach(({ f, dir, len, slim, toward, of: [x, w, y, h] }, k) => {
+            if (toward >= 0 && (k === 0 || leaves[k - 1].toward < 0)) stem();
+            const [px, py] = at(f), wide = len * (w * n) / (h * m) * slim;
             // Each half of it faces a little away from its midrib.
             lean.save();
             lean.translate(px, py);
@@ -148,8 +221,13 @@ export function willowSprigs() {
             ctx.lineWidth = 11;
             ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -0.14 * len); ctx.stroke();
             ctx.drawImage(sheet, x * n, y * m, w * n, h * m, -wide / 2, -len, wide, len * 0.94);
+            // Behind, in the shade of the rest.
+            if (toward < 0) {
+                ctx.globalCompositeOperation = 'source-atop';
+                ctx.fillStyle = `rgba(20,30,12,${-0.45 * toward})`;
+                ctx.fillRect(-wide / 2, -len, wide, len);
+            }
             ctx.restore();
-            if (k === 8) stem();
         });
     });
 }

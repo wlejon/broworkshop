@@ -1,0 +1,84 @@
+// Heather and bracken (brush.js): stalks and the sprigs' cards on them, bent
+// by the wind from their root.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import sprig;
+
+struct Params {
+    bells: f32,   // 1 for heather, 0 for bracken
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var twigs: texture2d_array<vec4<f32>>;
+@binding(4, 2) var leans: texture2d_array<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: the plant's x and z (m), its yaw, its own number.
+    // color: x how high in the plant (0..1), y the sprig's own number (0..1),
+    // z 1 for a bare stalk, w how far out along its sprig.
+    let at = v_in.instance_color.xy;
+    let c = cos(v_in.instance_color.z);
+    let s = sin(v_in.instance_color.z);
+    let p = v_in.pos;
+    let n = v_in.normal;
+    let t = v_in.time;
+    let up = v_in.color.x;
+    let own = v_in.color.y;
+    let gust = scene::wind_gust_at_time(at, t, true);
+    let dir = scene::camera.wind_field.xy;
+    // (A frond is a sail on a thin stalk, heather is wire.)
+    let give = mix(0.05, 0.016, params.bells);
+    let nod = sin(t * (2.0 + 1.6 * own) + own * 40.0 + at.x * 2.0);
+    let push = (0.2 + 0.8 * gust + (0.15 + 0.3 * gust) * nod) * up * up * give;
+    let lift = nod * (0.2 + gust) * v_in.color.w * v_in.color.w * give * 0.5 * (1.0 - v_in.color.z);
+    v.pos = vec3<f32>(p.x * c + p.z * s + dir.x * push, p.y - push * push * 3.0 + lift, p.z * c - p.x * s + dir.y * push);
+    v.normal = vec3<f32>(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
+    v.v0 = vec4<f32>(up, own, v_in.instance_color.w, v_in.color.z);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let up = v.v0.x;
+    let own = v.v0.y;
+    let plant = v.v0.z;
+    var tone = vec3<f32>(0.1, 0.06, 0.03);
+    var face = s.normal;
+    out.alpha = 1.0;
+    if (v.v0.w < 0.5) {
+        let layer = floor(v.uv.x * 0.5);
+        let uv = vec2<f32>(v.uv.x - 2.0 * layer, v.uv.y);
+        let c = sprig::read(twigs, custom::surface, uv, layer, v.cam_dist);
+        face = sprig::facing(leans, custom::surface, uv, layer, v.pos, s.normal);
+        out.alpha = c.w;
+        let light = dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1));
+        if (params.bells > 0.5) {
+            // Some bushes are past their best, their bells gone russet.
+            let gone = smoothstep(0.45, 0.9, plant * 0.7 + own * 0.3);
+            tone = mix(c.xyz, light * vec3<f32>(1.5, 0.95, 0.65), gone) * 0.62;
+            // (Far off, its few wide sprigs stand for many, in one another's
+            // shade, and the dull wood under the bells shows between.)
+            let far = smoothstep(15.0, 90.0, v.cam_dist);
+            tone = mix(tone, light * vec3<f32>(0.62, 0.5, 0.42), 0.5 * far);
+        } else {
+            // From rust to straw, a plant or a frond still green here and there.
+            let green = smoothstep(0.7, 0.95, plant * 0.6 + own * 0.4);
+            let dry = mix(c.xyz, light * vec3<f32>(1.35, 0.98, 0.6), 0.45);
+            tone = mix(dry * mix(vec3<f32>(0.24, 0.25, 0.3), vec3<f32>(0.36, 0.42, 0.55), own), light * vec3<f32>(0.3, 0.4, 0.13), green);
+        }
+        tone *= 0.8 + 0.4 * fract(plant * 7.3);
+    }
+    let near = 1.0 - smoothstep(4.0, 25.0, v.cam_dist);
+    out.base_color = tone * mix(mix(0.55, 0.3, near), 1.0, smoothstep(0.0, 0.6, up));
+    out.normal = normalize(face * mix(0.4, 1.0, near) + vec3<f32>(0.0, 0.6, 0.0));
+    out.sky_visibility = mix(0.25, 1.0, smoothstep(0.0, 0.7, up));
+    out.roughness = 0.8;
+    out.metallic = 0.0;
+    out.specular = mix(0.05, 0.35, near);
+    out.leaf = 1.0;
+    out.subsurface = 0.18 * (1.0 - v.v0.w);
+    return out;
+}

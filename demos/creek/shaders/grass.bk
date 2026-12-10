@@ -30,8 +30,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let up = v.v0.x;
-    // Its kind is in how dry it is: 2 to 3 heather, 4 to 5 bracken gone over, 6
-    // to 7 moss.
+    // Its kind is in how dry it is: 6 to 7 is moss.
     let kind = floor(v.v0.z * 0.5);
     // (Far off, where a blade is a pixel or less, it has the sward's colour
     // and not its own: one pale blade in a pixel flickers as it moves.)
@@ -44,10 +43,6 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var tone = mix(green, straw, dry);
     if (kind > 2.5) {
         tone = mix(vec3<f32>(0.038, 0.05, 0.012), vec3<f32>(0.085, 0.098, 0.026), v.v0.y * up);
-    } else if (kind > 1.5) {
-        tone = mix(vec3<f32>(0.062, 0.036, 0.019), vec3<f32>(0.135, 0.088, 0.048), dry);
-    } else if (kind > 0.5) {
-        tone = mix(mix(vec3<f32>(0.026, 0.024, 0.014), vec3<f32>(0.05, 0.044, 0.026), v.v0.y), vec3<f32>(0.11, 0.055, 0.07), smoothstep(0.55, 1.0, up) * dry);
     }
     let near = 1.0 - smoothstep(4.0, 25.0, v.cam_dist);
     out.base_color = tone * mix(mix(0.6, 0.18, near), 1.0, smoothstep(0.0, 0.7, up));

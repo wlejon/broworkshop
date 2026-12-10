@@ -80,7 +80,7 @@ export function flier({ body, shoulder, half, lead, trail, upper, under, tail, s
     return s.mesh();
 }
 
-const INK = [0.012, 0.018, 0.05], SOOT = [0.02, 0.019, 0.02], RUST = [0.24, 0.05, 0.02], CREAM = [0.5, 0.42, 0.32];
+const INK = [0.01, 0.013, 0.026], SOOT = [0.02, 0.019, 0.02], RUST = [0.24, 0.05, 0.02], CREAM = [0.5, 0.42, 0.32];
 const SWALLOW = {
     body: [[0.082, 0.001, 0.001, 0, INK, INK], [0.072, 0.0035, 0.003, 0.001, INK, SOOT], [0.064, 0.012, 0.011, 0.002, INK, RUST], [0.05, 0.0155, 0.0155, 0.002, INK, RUST], [0.035, 0.016, 0.016, 0, INK, INK], [0.015, 0.0185, 0.0185, -0.001, INK, CREAM], [-0.015, 0.0165, 0.0165, -0.001, INK, CREAM], [-0.045, 0.009, 0.009, 0, INK, CREAM], [-0.062, 0.002, 0.002, 0, INK, CREAM]],
     shoulder: 0.013, half: 0.165,

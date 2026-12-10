@@ -3,6 +3,7 @@
 // Near by, the twigs of the last two are cards with a drawn twig on each.
 import { hook, Rows, Soup, unit, cross } from "/app/build.js";
 import { SPRIGS, spruceSprigs, willowSprigs } from "/app/sprigs.js";
+import { createBrush } from "/app/brush.js";
 import { layAbout } from "/app/around.js";
 import { noise, random, middle, halfWidth, pastEdge, landAt, soilAt, slopeAt, smooth } from "/app/land.js";
 
@@ -36,9 +37,10 @@ function tuftMesh(seed, blades, segs, reach, wide, tall) {
 /**
  * A bush of unit height: stems splaying from one root, each forked, with
  * leafy twigs (`cards` of them, `wide` times life size) up the forks; or for
- * far off `leaves`, single and drawn larger still, on stems `stout` times as thick.
+ * far off `leaves`, single and drawn larger still, on stems `stout` times as
+ * thick, in `finer` times as many lengths.
  */
-function bushMesh(seed, { cards = 0, leaves = 0, wide, sides, stout = 1 }) {
+function bushMesh(seed, { cards = 0, leaves = 0, wide, sides, stout = 1, finer = 1 }) {
     const rnd = random(seed * 91 + 3), out = new Soup(), twigs = [];
     const limb = (p, d, len, r, bend, steps) => {
         const line = [p];
@@ -62,11 +64,12 @@ function bushMesh(seed, { cards = 0, leaves = 0, wide, sides, stout = 1 }) {
     };
     for (let i = 0; i < 9; i++) {
         const a = i / 9 * 6.283 + rnd(), out1 = 0.25 + 0.75 * rnd(), d = unit([Math.cos(a) * out1, 1, Math.sin(a) * out1]);
-        const stem = limb([Math.cos(a) * 0.03, -0.03, Math.sin(a) * 0.03], d, 0.6 + 0.38 * rnd(), 0.011, [0, 0.4, 0], 4);
+        // (Each leaves the one it grows from along it, and curves away.)
+        const stem = limb([Math.cos(a) * 0.03, -0.03, Math.sin(a) * 0.03], d, 0.6 + 0.38 * rnd(), 0.011, [0.5 * (rnd() - 0.5), 0.4, 0.5 * (rnd() - 0.5)], 4 * finer);
         twigs.push(stem);
         for (let b = 0; b < 5; b++) {
-            const at = stem[1 + b % 4], turn = rnd() * 6.283;
-            twigs.push(limb(at, unit([d[0] + Math.cos(turn) * 0.8, 0.75, d[2] + Math.sin(turn) * 0.8]), 0.2 + 0.2 * rnd(), 0.005, [0, 0.5, 0], 3));
+            const at = stem[finer * (1 + b % 4)], turn = rnd() * 6.283, x = Math.cos(turn), z = Math.sin(turn);
+            twigs.push(limb(at, unit([d[0] + x * 0.4, 0.95, d[2] + z * 0.4]), 0.2 + 0.2 * rnd(), 0.005, [x * 0.8, 0.1, z * 0.8], 3 * finer));
         }
     }
     for (let i = 0; i < cards; i++) {
@@ -118,7 +121,7 @@ function createRoots(scene) {
 
 /** What grows low; what follows the eye is added to `about`, functions of where it is. */
 export async function createGrass(scene, scans, about) {
-    const rnd = random(77), KINDS = 4, nodes = [];
+    const rnd = random(77), nodes = [];
     // The sward, laid about the eye (lay.bk's k_tufts) in three sowings, each
     // thinner and reaching farther than the last, its tufts broader where
     // they stand for more of them. Under and between them by the stream last
@@ -165,7 +168,7 @@ export async function createGrass(scene, scans, about) {
         scrub[i % 3].add((rnd() - 0.5) * 0.2, 0, (rnd() - 0.5) * 0.2, (0.6 + 1.1 * rnd()) * (0.75 + 0.5 * smooth(0.2, 0.8, thicket)), x, landAt(x, z) - 0.03, z, x, z, rnd() * 6.283, rnd());
     }
     for (const [k, r] of scrub.entries()) {
-        const lods = [[0, { cards: 330, wide: 1, sides: 6 }, 10], [10, { cards: 180, wide: 1.3, sides: 3 }, 34], [34, { leaves: 330, wide: 4, sides: 3, stout: 1.8 }, 95], [95, { leaves: 110, wide: 7, sides: 3, stout: 3 }, 420]]
+        const lods = [[0, { cards: 330, wide: 1, sides: 6, finer: 3 }, 10], [10, { cards: 180, wide: 1.3, sides: 3 }, 34], [34, { leaves: 330, wide: 4, sides: 3, stout: 1.8 }, 95], [95, { leaves: 110, wide: 7, sides: 3, stout: 3 }, 420]]
             .map(([from, parts, to]) => ({ mesh: bushMesh(k + 1, parts), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 34 }));
         const node = scene.createInstancedMesh({ name: `scrub ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true, alphaCutoff: 0.5, alphaToCoverage: true });
         node.cullMargin = 0.15;
@@ -174,26 +177,7 @@ export async function createGrass(scene, scans, about) {
         nodes.push(node);
     }
 
-    // Heather and bracken on the glen's sides, where ground.bk lays their
-    // tone: the same two scans say where.
-    const brush = Array.from({ length: KINDS }, () => new Rows());
-    for (let i = 0; i < 420000; i++) {
-        const r = 8 + 230 * rnd() ** 0.8, a = rnd() * 6.283, x = r * Math.cos(a), z = r * Math.sin(a);
-        if (pastEdge(x, z) < 5) continue;
-        const y = landAt(x, z), drifts = scans.litter.at(x / 67, z / 67) + 0.5 + 0.5 * scans.earth.at(x / 11, z / 11);
-        const heather = smooth(0.5, 0.6, drifts), bracken = smooth(0.43, 0.36, drifts);
-        if (y < 1.5 || rnd() > Math.max(heather, bracken) || slopeAt(x, z, 0.6) > 0.95) continue;
-        // (A dryness of 2 is heather, of 4 bracken: grass.bk.)
-        brush[i % KINDS].add(0, 0, 0, (heather > bracken ? 1.1 : 1.5) * (0.7 + 0.7 * rnd()), x, y - 0.03, z, x, z, rnd() * 6.283, (heather > bracken ? 2 : 4) + rnd() * 0.99);
-    }
-    for (const [k, r] of brush.entries()) {
-        const lods = [[90, 2, 2.4, 0, 14], [30, 2, 5, 14, 45], [9, 1, 14, 45, 110], [4, 1, 28, 110, 260]].map(([blades, segs, wide, from, to]) => ({ mesh: tuftMesh(990 + k, blades, segs, 0.24, wide, 0.3), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 14 }));
-        const node = scene.createInstancedMesh({ name: `brush ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
-        node.cullMargin = 0.1;
-        await hook(node, 'grass');
-        node.hookStill = true;
-        nodes.push(node);
-    }
+    nodes.push(...await createBrush(scene, scans));
     return nodes;
 }
 

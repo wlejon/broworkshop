@@ -95,7 +95,8 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             const stars = smooth(-5, -12, el);
             if (stars > 0) scene.setStarfield({ starCount: 2000, starSize: 26 * stars, rotation: h * 0.26 });
             else scene.setStarfield(null);
-            mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark));
+            // (A high sun burns most of it off.)
+            mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark) * (1 - 0.65 * smooth(22, 50, el)));
             // Heaps by day, thinning as the ground stops warming them; the
             // veil thickest about sunset, for the light to catch.
             clouds.set({ cover: 0.47 - 0.17 * smooth(4, -8, el), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });

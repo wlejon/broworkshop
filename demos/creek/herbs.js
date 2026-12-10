@@ -92,7 +92,7 @@ const GROW = {
         for (let i = 0; i < [18, 40, 85][h.fine]; i++) {
             const a = rnd() * 6.283, off = 0.07 * Math.sqrt(rnd()), d = turned(a), len = 0.3 + 0.32 * rnd(), lean = 0.1 + 0.35 * rnd();
             const line = h.arc(tint(d, off), [d[0] * lean, 1, d[2] * lean], len, [d[0] * 0.25, 0, d[2] * 0.25], [2, 3, 6][h.fine]), dead = rnd() < 0.14;
-            h.stem(line, 0.0016, dead ? tint(STRAW, 0.7) : [0.02 + 0.014 * rnd(), 0.043 + 0.016 * rnd(), 0.014], 0.25);
+            h.stem(line, 0.0016, dead ? tint(STRAW, 0.7) : [0.024 + 0.014 * rnd(), 0.037 + 0.012 * rnd(), 0.015], 0.25);
             if (h.fine && !dead && rnd() < 0.5) {
                 const p = line[Math.max(1, Math.round(0.78 * (line.length - 1)))], s = turned(rnd() * 6.283);
                 for (let k = 0; k < (h.fine === 2 ? 7 : 2); k++) h.blade(p, [s[0] + rnd() - 0.5, 0.5 + rnd(), s[2] + rnd() - 0.5], 0.016 + 0.01 * rnd(), 0.0016 * h.stout, 0.2, [0.11, 0.062, 0.03], { steps: 1 });

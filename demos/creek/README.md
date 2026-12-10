@@ -16,13 +16,14 @@ burns on the gravel bar by night.
 | `around.js`, `shaders/lay.bk`, `shaders/land.bk` | what is laid about the eye as it goes: a kernel lays the stones, grass and ground of each cell that comes within reach, on the land as `land.bk` has it on the GPU |
 | `terrain.js` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it |
 | `stones.js` | the sorts of stone, from grit to blocks, how thick each lies and how far out; the named boulders, the rock fallen from the crags |
-| `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
+| `plants.js` | the sward, in tufts of blades, the roots under its lip, willow scrub and the spruces |
+| `brush.js`, `shaders/brush.bk` | heather in flower and bracken gone over, in drifts up the glen's sides |
 | `herbs.js`, `shaders/herb.bk` | what stands among the grass, each in drifts of its own: bent in seed, rushes, ferns, daisies, buttercups, harebells and umbels |
 | `log.js`, `shaders/log.bk` | the spruce blown over across the cut bank: its trunk, the stubs of its boughs, its roots and the earth they tore up |
 | `moss.js`, `shaders/moss.bk` | cushions of moss, sprig by sprig, where the hooks of the log and the boulders colour them mossy |
 | `creek.js` | puts it together with the ground, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, and the map of the shade they lay on the land (`shaders/shade.bk`) |
-| `sprigs.js`, `shaders/sprig.bk` | the twigs the near spruces and willows are hung with, drawn as the creek loads: spruce needle by needle, willow from scanned leaves, each with the way its needles and leaves face |
+| `sprigs.js`, `shaders/sprig.bk` | the twigs the spruces, willows and brush are hung with, drawn as the creek loads: spruce needle by needle, heather bell by bell, bracken leaflet by leaflet, willow from scanned leaves, each with the way they face |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
