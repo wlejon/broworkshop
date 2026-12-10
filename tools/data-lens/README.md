@@ -56,6 +56,7 @@ The line under the chart names the category where the ratio between them is wide
 `versus: 'the rest'` sets the rows `where` keeps beside all the rows it leaves out, by the same measure, and also gives both sides over all their rows, and each side's average of up to four other measures.
 
 `where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
+Its value may name another number (or time) field, to compare the two row by row: `{ field: 'removed', op: '>', value: 'added' }`.
 A filtered view says which rows it shows under its title.
 A filtered table grouped by a field shows each count beside the rows the group has in all, such as "12 of 16".
 So do filtered count and share bars, where the text fits.

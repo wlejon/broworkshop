@@ -74,12 +74,22 @@ export async function explore(companion, lens, gallery, opts) {
         const user = `View: "${card.spec.title}" (${card.spec.view})\nIt drew:\n${drawnText(card.manifest)}\n\nThe other views beside it: ${others}.`;
         const c = await askGrounded(companion, { system: CAPTION_SYSTEM, user, schema: CAPTION, maxNew: 250 }, 'caption',
             [{ manifest: card.manifest }, { text: card.spec.title || '' }], drawnText);
-        if (!c.json) throw new Error('explore: caption did not parse: ' + c.parseError + ': ' + c.text.slice(0, 200));
+        // The view is still right without its sentence: the card keeps its title.
+        if (!c.json) {
+            card.caption = '';
+            card.kept = false;
+            card.unread = [];
+            card.captionError = c.parseError;
+            card.el.lastChild.textContent = 'no caption: the companion gave none that could be read';
+            card.el.classList.add('dull');
+            if (o.onCaption) o.onCaption(card);
+            continue;
+        }
         card.caption = c.json.caption;
         card.kept = c.json.keep;
         card.retried = !!c.retried;
         card.unread = c.unread;
-        card.el.lastChild.textContent = card.caption + (c.unread.length ? ` (not borne out by this view:${c.unread.join(', ')})` : '');
+        card.el.lastChild.textContent = card.caption + (c.unread.length ? ` (not borne out by this view: ${c.unread.join(', ')})` : '');
         card.el.classList.toggle('dull', !card.kept);
         if (o.onCaption) o.onCaption(card);
     }

@@ -24,9 +24,9 @@ export function aggOf(spec) {
 }
 
 /** What a chart's values are, in words: "highest price", "number of rows". */
-export function measureName(spec) {
+export function measureName(spec, prof) {
     const a = aggOf(spec);
-    if (a === 'share') return `${AGGS.share.word} ${describeWhere(spec.where)}`.trim();
+    if (a === 'share') return `${AGGS.share.word} ${describeWhere(spec.where, prof)}`.trim();
     return a === 'count' ? AGGS.count.word : `${AGGS[a].word} ${spec.y}`;
 }
 

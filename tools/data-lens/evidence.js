@@ -241,7 +241,7 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         // "1,850 ms on d3").
         // Not past another name: "Cairo 20,076,000, Lagos (Nigeria)".
         const bracketed = names.filter((x) => x.at >= end).slice(0, 1).find((x) => x.at > end && x.at - end <= 24 &&
-            (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:[a-z²%]{1,4} )?(?:of|for|on|in|at) (?:the )?$/.test(lower.slice(end, x.at))));
+            (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:[a-z²%]{1,4} )?(?:(?:vs\.?|against) [\d.,]*\d )?(?:of|for|on|in|at) (?:the )?$/.test(lower.slice(end, x.at))));
         // A name in brackets closed before the number is an aside: in "the mug
         // row (2025-11-05, Market) has revenue 17,100" that is not Market's.
         const aside = (x) => /^[^()]*\)/.test(lower.slice(x.end, at)) && /\([^()]*$/.test(lower.slice(0, x.at));

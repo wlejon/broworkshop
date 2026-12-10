@@ -47,7 +47,7 @@ function set(patch) {
 function renderInto(host, spec) {
     const view = spec.view === 'table' ? tableView : chartView;
     const { table, prof } = state.data;
-    const data = { table: applyWhere(table, spec.where, prof), all: table, prof, whereText: describeWhere(spec.where) };
+    const data = { table: applyWhere(table, spec.where, prof), all: table, prof, whereText: describeWhere(spec.where, prof) };
     clear(host);
     if (spec.title) host.appendChild(h('div.lens-title', null, spec.title));
     if (data.whereText) {

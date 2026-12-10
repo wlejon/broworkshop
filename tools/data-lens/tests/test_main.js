@@ -753,6 +753,24 @@ test('the rows a filter keeps beside the rest', () => {
     eq(specFrom(Object.assign({}, raw, { where: [] })).versus, undefined, 'nothing is left out without a filter');
 });
 
+test('a filter may compare two fields of a row', () => {
+    const rows = [['Mon', 5, 9, '2026-01-02', '2026-01-03'], ['Mon', 7, 2, '2026-01-05', '2026-01-04'], ['Tue', 3, 4.5, '2026-01-06', '2026-01-06'], ['Tue', 1, '', '2026-01-07', '2026-01-09'], ['Tue', 2, 2, '2026-02-01', '2026-01-31']];
+    L.load('day,added,removed,due,done\n' + rows.map((r) => r.join(',')).join('\n'), { format: 'csv', name: 'commits' });
+    const where = [{ field: 'removed', op: '>', value: 'added' }];
+    L.apply({ view: 'bar', x: 'day', agg: 'share', where });
+    const m = L.report().manifest;
+    eq(JSON.stringify(m.outOf), '[["Mon",1,2],["Tue",1,3]]', 'the empty one is not more');
+    check(/where removed > added/.test(m.shareWhere) && /where removed > added/.test(document.querySelector('#view').textContent), 'the field is said as a field: ' + m.shareWhere);
+    L.apply({ view: 'bar', x: 'day', agg: 'count', where, versus: 'the rest' });
+    eq(JSON.stringify(L.report().manifest.versus.rows), '[["Mon",1,1,1],["Tue",1,2,0.5]]', 'the empty one is of the rest');
+    L.apply({ view: 'table', where: [{ field: 'done', op: '>', value: 'due' }], columns: ['day', 'due', 'done'] });
+    eq(L.report().manifest.rowsMatched, 2, 'dates with dates');
+    L.apply({ view: 'table', where: [{ field: 'day', op: '=', value: 'added' }] });
+    eq(L.report().manifest.rowsMatched, 0, 'a text field is compared with the word');
+    const fri = [{ manifest: { view: 'table', series: [['Fri', 252, 401], ['Sun', 186, 362]] } }];
+    eq(groundAnswer('252 removed vs 401 added on Fri, 186 vs 362 on Sun.', fri, drawnText)[0].mispaired.length, 0, '186 is Sunday\'s');
+});
+
 test('max and min per group; a summed price is a finding', () => {
     L.sample('shop');
     L.apply({ view: 'bar', x: 'product', y: 'price', agg: 'max', title: 'Maximum price by product' });

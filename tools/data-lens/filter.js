@@ -3,6 +3,7 @@
 // so misstates the data, and heal reports it).
 //
 //   where: [{ field, op: '=' | '!=' | '>' | '>=' | '<' | '<=' | 'contains', value }]
+//   value may name another field of the same kind: { field: 'removed', op: '>', value: 'added' }
 
 export const OPS = ['=', '!=', '>', '>=', '<', '<=', 'contains'];
 
@@ -24,10 +25,22 @@ export function valueFor(f, value) {
     return String(value);
 }
 
+/**
+ * The other field a condition compares with, when its value names one:
+ * "removed > added" is the rows that remove more than they add. Only numbers
+ * with numbers and times with times, where no plain value is spelled so.
+ */
+export function otherField(c, prof) {
+    const f = prof.byName[c.field], g = prof.byName[c.value];
+    const sort = (x) => (x.kind === 'id' ? 'number' : x.kind);
+    return f && g && f !== g && c.op !== 'contains' && sort(f) === sort(g) && ['number', 'time'].includes(sort(f)) ? g.name : null;
+}
+
 function clause(q, c, prof) {
     const f = prof.byName[c.field];
     if (!f) throw new Error(`where: no field "${c.field}"`);
-    const v = valueFor(f, c.value);
+    const other = otherField(c, prof);
+    const v = other ? q.col(other) : valueFor(f, c.value);
     switch (c.op) {
         case '=': return q.eq(c.field, v);
         case '!=': return q.ne(c.field, v);
@@ -52,12 +65,13 @@ export function applyWhere(table, where, prof) {
 /** The rows applyWhere leaves out: those failing some condition, or empty where it looks. */
 export function applyRest(table, where, prof) {
     const q = bro.table;
-    const fails = where.map((c) => q.or(q.not(clause(q, c, prof)), q.isNull(q.col(c.field))));
+    const empty = (c) => [c.field, otherField(c, prof)].filter(Boolean).map((n) => q.isNull(q.col(n))).reduce((a, b) => q.or(a, b));
+    const fails = where.map((c) => q.or(q.not(clause(q, c, prof)), empty(c)));
     return table.query().where(fails.reduce((a, b) => q.or(a, b))).run();
 }
 
-export function describeWhere(where) {
+export function describeWhere(where, prof) {
     if (!where || !where.length) return '';
     const show = (v) => (typeof v === 'number' || (v !== '' && Number.isFinite(Number(v))) ? String(Number(v)) : `"${v}"`);
-    return 'where ' + where.map((c) => `${c.field} ${c.op} ${show(c.value)}`).join(' and ');
+    return 'where ' + where.map((c) => `${c.field} ${c.op} ${(prof && otherField(c, prof)) || show(c.value)}`).join(' and ');
 }

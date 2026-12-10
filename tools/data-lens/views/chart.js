@@ -574,16 +574,16 @@ export const chartView = {
 
         const parts = [];
         const a = aggOf(spec), yLabel = a === 'count' ? 'count' : `${a} of ${spec.y}`;
-        if (spec.view !== 'scatter') m.measure = measureName(spec);
-        if (prepared.shareOf) { m.shareOf = prepared.shareOf.length; m.shareWhere = describeWhere(prepared.shareOf); }
-        parts.push(prepared.shareOf ? `percent of each ${spec.x}'s rows ${describeWhere(prepared.shareOf)}`
+        if (spec.view !== 'scatter') m.measure = measureName(spec, data.prof);
+        if (prepared.shareOf) { m.shareOf = prepared.shareOf.length; m.shareWhere = describeWhere(prepared.shareOf, data.prof); }
+        parts.push(prepared.shareOf ? `percent of each ${spec.x}'s rows ${m.shareWhere}`
             : spec.view === 'scatter' ? `${spec.y} against ${spec.x}` : `${yLabel} by ${spec.x}` + (m.lines && m.lines.length > 1 ? `, one line per ${spec.split}` : ''));
         if (prepared.splitTotal > SPLIT_MAX) parts.push(`the ${SPLIT_MAX} most common of ${prepared.splitTotal} ${spec.split}`);
         if (m.categoriesShown != null && m.categoriesShown < m.categoriesTotal) {
             parts.push(`top ${m.categoriesShown} of ${m.categoriesTotal} ${spec.x}` + (m.otherBucket ? `, the rest as other (their ${m.otherIs})` : ''));
         }
         if (prepared.versus) m.versus = versusFacts(prepared.bars, prepared.versus, spec, prepared.sides);
-        const pair = m.versus ? versusLegend(m, spec, MARK) : null;
+        const pair = m.versus ? versusLegend(m, spec, MARK, data.prof) : null;
         if (pair) parts[0] = `each ${spec.x}, two bars`;
         if (pair && pair.note) parts.push(pair.note);
         if (m.scale === 'log') parts.push('log scale');

@@ -66,7 +66,7 @@ export function versusText(m) {
 }
 
 /** What the line under the chart adds: which colour is which, and where the ratio is greatest. */
-export function versusLegend(m, spec, firstColor) {
+export function versusLegend(m, spec, firstColor, prof) {
     // Widest either way: 0.4x is further from even than 1.3x.
     const v = m.versus, far = (r) => Math.abs(Math.log(r[1]));
     const top = v.most.concat(v.least).sort((a, b) => far(b) - far(a))[0];
@@ -75,7 +75,7 @@ export function versusLegend(m, spec, firstColor) {
     if (v.others && v.others.length) notes.push(`on average: ${v.others.map(([f, a, b]) => `${f} ${a.toLocaleString('en-US')} against ${b.toLocaleString('en-US')}`).join(', ')}`);
     if (v.oneSided) notes.push(`${v.oneSided} with rows on one side only not drawn`);
     return {
-        keys: [[measureName(spec) + (v.field === REST ? ` ${describeWhere(spec.where)}` : ''), firstColor], [v.measure, COLORS.mark]],
+        keys: [[measureName(spec) + (v.field === REST ? ` ${describeWhere(spec.where, prof)}` : ''), firstColor], [v.measure, COLORS.mark]],
         note: notes.join(' · '),
     };
 }
