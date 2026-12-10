@@ -1,0 +1,49 @@
+// Scanned matter, as a surface's hook reads it: a scan is two maps, its
+// colour (sRGB) with its height in alpha, and its normal (xy, +y up the
+// image) with its roughness in z.
+module matter;
+
+pub struct Matter {
+    color: vec3<f32>,
+    height: f32,
+    tilt: vec2<f32>,    // the normal's slope across u and v
+    roughness: f32,
+}
+
+pub fn linear_of(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+pub fn read(m: vec4<f32>, r: vec4<f32>) -> Matter {
+    return Matter {
+        color: linear_of(m.xyz),
+        height: m.w,
+        tilt: vec2<f32>(r.x * 2.0 - 1.0, 1.0 - r.y * 2.0),
+        roughness: r.z,
+    };
+}
+
+pub fn blend(a: Matter, b: Matter, t: f32) -> Matter {
+    return Matter {
+        color: mix(a.color, b.color, t),
+        height: mix(a.height, b.height, t),
+        tilt: mix(a.tilt, b.tilt, t),
+        roughness: mix(a.roughness, b.roughness, t),
+    };
+}
+
+// Water in the pores darkens and deepens a colour, and fills the roughness:
+// `wet` 0 dry to 1 under a film.
+pub fn wetted(m: Matter, wet: f32) -> Matter {
+    var out = m;
+    out.color = mix(m.color, m.color * m.color * 0.55 + m.color * 0.28, wet);
+    out.roughness = mix(m.roughness, 0.16 + 0.25 * m.roughness, wet * wet);
+    out.tilt = m.tilt * (1.0 - 0.45 * wet);
+    return out;
+}
+
+// How wet a point `y` m over the water is: under it and in the splash line
+// wholly, drying out over a hand's breadth, unevenly (`patchy`, 0..1).
+pub fn wetness(y: f32, patchy: f32) -> f32 {
+    return 1.0 - smoothstep(0.015, 0.13, y + 0.07 * (patchy - 0.5));
+}

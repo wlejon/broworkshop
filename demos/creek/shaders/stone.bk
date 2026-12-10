@@ -1,0 +1,48 @@
+// A stone: a rock's scan laid on it from its three sides, in the stone's own
+// space and at life size whatever its scale, each stone's piece of the scan
+// and its tone its own (its instance's colour), wet by the water.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+
+struct Params {
+    size: f32,
+    fine: f32,
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var rock: texture2d<vec4<f32>>;
+@binding(4, 2) var rock_relief: texture2d<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: rgb the stone's tone, w its size (m).
+    v.v0 = vec4<f32>(v_in.pos * v_in.instance_color.w, v_in.instance_color.x * 37.0 + v_in.instance_color.w * 91.0);
+    v.v1 = vec4<f32>(v_in.normal, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v0.xyz / params.size + vec3<f32>(v.v0.w, v.v0.w * 0.37, v.v0.w * 0.71);
+    let n = normalize(v.v1.xyz);
+    var w: vec3<f32> = pow(abs(n), vec3<f32>(6.0));
+    w = w / (w.x + w.y + w.z);
+    let c = rock.sample(custom::repeat, p.zy) * w.x + rock.sample(custom::repeat, p.xz) * w.y +
+            rock.sample(custom::repeat, p.xy) * w.z;
+    let r = rock_relief.sample(custom::repeat, p.zy) * w.x + rock_relief.sample(custom::repeat, p.xz) * w.y +
+            rock_relief.sample(custom::repeat, p.xy) * w.z;
+    var m = matter::read(c, r);
+    m.color *= v.instance_color.xyz;
+    let y = v.world_pos.y + scene::camera.eye_world.y;
+    m = matter::wetted(m, matter::wetness(y, m.height));
+    let side = normalize(cross(s.normal, vec3<f32>(0.31, 0.2, 0.93)));
+    let up = cross(side, s.normal);
+    out.normal = normalize(s.normal + (side * m.tilt.x + up * m.tilt.y) * params.fine);
+    out.base_color = m.color;
+    out.roughness = m.roughness;
+    out.metallic = 0.0;
+    return out;
+}

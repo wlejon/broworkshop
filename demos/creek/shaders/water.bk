@@ -1,0 +1,50 @@
+// The creek's surface: ripples carried down the stream, and the water's own
+// colour over the bed as deep as it is. The mesh's uv is (across, along) the
+// stream in metres, its colour's x the depth (m) and y the flow's share.
+module hook;
+
+import mesh;
+import scene;
+
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(0.1031, 0.1130));
+    let d = dot(q, q.yx + vec2<f32>(33.33));
+    return fract((q.x + d) * (q.y + d + 0.371) * 13.7);
+}
+
+// Noise and its slope.
+fn wave(p: vec2<f32>) -> vec2<f32> {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let du = 6.0 * f * (1.0 - f);
+    let a = hash(i);
+    let b = hash(i + vec2<f32>(1.0, 0.0));
+    let c = hash(i + vec2<f32>(0.0, 1.0));
+    let d = hash(i + vec2<f32>(1.0, 1.0));
+    return vec2<f32>(du.x * mix(b - a, d - c, u.y), du.y * mix(c - a, d - b, u.x));
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let t = scene::camera.wind_params.x;
+    let depth = v.color.x;
+    let speed = 0.25 + 0.55 * v.color.y;
+    let p = vec2<f32>(v.uv.x, v.uv.y - t * speed);
+    var slope: vec2<f32> = wave(p * vec2<f32>(2.1, 1.2)) * 0.05;
+    slope += wave(vec2<f32>(v.uv.x + 3.1, v.uv.y - t * speed * 0.8) * vec2<f32>(6.3, 4.1)) * 0.045;
+    slope += wave(vec2<f32>(v.uv.x - 1.7, v.uv.y - t * speed * 1.25) * vec2<f32>(17.0, 12.0)) * 0.03;
+    slope *= mix(0.35, 1.0, smoothstep(0.02, 0.16, depth));
+    // What a pixel cannot resolve lies flat, and no ripple tips past where
+    // the eye's ray would be mirrored down into the land.
+    let view = v.world_pos * (-1.0 / max(length(v.world_pos), 1e-4));
+    slope *= 1.0 / (1.0 + 0.02 * v.cam_dist * v.cam_dist);
+    let steep = length(slope);
+    slope *= min(1.0, 0.42 * max(view.y, 0.0) / max(steep, 1e-5));
+    out.normal = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
+    out.base_color = vec3<f32>(0.035, 0.045, 0.03);
+    out.roughness = 0.04;
+    out.metallic = 0.0;
+    out.alpha = clamp(1.0 - exp(-4.5 * max(depth, 0.0)), 0.0, 0.92);
+    return out;
+}

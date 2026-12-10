@@ -1,0 +1,42 @@
+// The creek's ground: gravel and forest floor, each a scan laid over x and
+// z, the higher of the two showing where they meet, wet by the water. The
+// geometry holds the scans' relief (land.js); this adds what is finer.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+
+struct Params {
+    gravel_size: f32,
+    forest_size: f32,
+    fine: f32,         // the share of the scans' normals the geometry lacks
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var gravel: texture2d<vec4<f32>>;
+@binding(4, 2) var gravel_relief: texture2d<vec4<f32>>;
+@binding(4, 3) var forest: texture2d<vec4<f32>>;
+@binding(4, 4) var forest_relief: texture2d<vec4<f32>>;
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let uv = v.uv;
+    let a = matter::read(gravel.sample(custom::repeat, uv / params.gravel_size),
+                         gravel_relief.sample(custom::repeat, uv / params.gravel_size));
+    let b = matter::read(forest.sample(custom::repeat, uv / params.forest_size),
+                         forest_relief.sample(custom::repeat, uv / params.forest_size));
+    let t = smoothstep(0.35, 0.65, v.color.x + 0.35 * (b.height - a.height));
+    var m = matter::blend(a, b, t);
+    // Broad drifts of tone, so the scans' repeats do not read as a pattern.
+    let drift = forest.sample_lod(custom::repeat, uv / 13.7, 3.0).w;
+    m.color *= 0.75 + 0.5 * drift;
+    let y = v.world_pos.y + scene::camera.eye_world.y;
+    m = matter::wetted(m, matter::wetness(y, m.height));
+    let n = s.normal;
+    out.normal = normalize(n + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
+    out.base_color = m.color;
+    out.roughness = m.roughness;
+    out.metallic = 0.0;
+    return out;
+}

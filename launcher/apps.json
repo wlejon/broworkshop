@@ -66,6 +66,7 @@
         { "dir": "demos/arkship" },
         { "dir": "demos/caustic-atelier" },
         { "dir": "demos/cegis-forge" },
+        { "dir": "demos/creek" },
         { "dir": "demos/dem-match" },
         { "dir": "demos/desktop-hud" },
         { "dir": "demos/diar-lab" },
