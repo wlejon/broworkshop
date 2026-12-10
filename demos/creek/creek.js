@@ -112,7 +112,7 @@ export async function createCreek(scene) {
     const { node: ground, groundAt } = await createGround(scene, scans);
     const stones = await createStones(scene, scans);
     const grass = await createGrass(scene, scans);
-    const trees = await createTrees(scene);
+    const trees = await createTrees(scene, scans);
     const log = await createLog(scene, scans);
     const water = await createWater(scene);
 

@@ -1,0 +1,27 @@
+// A twig's card, as the hooks of what bears them read it (sprigs.js): its
+// image's colour, and how much of the pixel it covers.
+module sprig;
+
+import matter;
+
+pub fn read(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, layer: f32, away: f32) -> vec4<f32> {
+    let c = twigs.sample(s, vec3<f32>(uv.x, uv.y, layer));
+    // Near, the edge is a pixel wide however the image is stretched. Far, its
+    // needles and stalks average away to a thin veil: thickened, for they overlap.
+    let edge = clamp((c.w - 0.42) / max(fwidth(c.w), 0.02) + 0.5, 0.0, 1.0);
+    let far = smoothstep(4.0, 25.0, away);
+    return vec4<f32>(matter::linear_of(c.xyz), mix(edge, smoothstep(0.08, 0.6, c.w), far));
+}
+
+// A card's normal, turned the way the needle or leaf there faces.
+pub fn facing(leans: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, layer: f32, pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+    let l = leans.sample(s, vec3<f32>(uv.x, uv.y, layer)).xy * 2.0 - 1.0;
+    let px = dpdx(pos);
+    let py = dpdy(pos);
+    let ux = dpdx(uv);
+    let uy = dpdy(uv);
+    let turn = select(ux.x * uy.y - ux.y * uy.x < 0.0, -1.0, 1.0);
+    let across = normalize((px * uy.y - py * ux.y) * turn + vec3<f32>(1e-9, 0.0, 0.0));
+    let up = normalize((px * uy.x - py * ux.x) * turn + vec3<f32>(0.0, 1e-9, 0.0));
+    return normalize(normal + across * l.x + up * l.y);
+}

@@ -17,6 +17,7 @@ burns on the gravel bar by night.
 | `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
 | `creek.js` | puts it together with the ground, the log, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift |
+| `sprigs.js`, `shaders/sprig.bk` | the twigs the near spruces and willows are hung with, drawn as the creek loads: spruce needle by needle, willow from scanned leaves, each with the way its needles and leaves face |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
@@ -54,4 +55,4 @@ back out.
 CC0, from [ambientCG](https://ambientcg.com), at 1K PNG with their Color,
 Displacement, NormalGL and Roughness maps: `Gravel022`, `Ground068`,
 `Ground054`, `Rock030`, `Rock051` and `Moss002` in `../bro-data/materials/<id>/`, and
-`Grass004` and `Bark006` in `assets/plants/` (`assets/plants/download.sh`).
+`Grass004`, `Bark006` and `LeafSet013` in `assets/plants/` (`assets/plants/download.sh`).
