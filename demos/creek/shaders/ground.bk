@@ -48,7 +48,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var litter = lay(uv / params.sizes.y, LITTER);
     litter.color = mix(vec3<f32>(dot(litter.color, vec3<f32>(0.3, 0.6, 0.1))), litter.color, 0.55) * vec3<f32>(0.72, 0.68, 0.62);
     var earth = lay(turned / params.sizes.z, EARTH);
-    earth.color *= vec3<f32>(0.42, 0.34, 0.27);
+    // Peaty, crumbed by the litter's own fine relief.
+    earth.color *= vec3<f32>(0.27, 0.2, 0.145) * (0.35 + 1.3 * litter.height);
+    earth.tilt = earth.tilt + litter.tilt * 0.9;
+    earth.roughness = 0.92;
     var turf = lay(turned / params.sizes.w, TURF);
     turf.roughness = 0.9;
     let broad = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 31.0, uv.y / 31.0, LITTER), 3.0).w;
@@ -57,7 +60,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Turf, as the blades over it are coloured (grass.bk): straw on the dry
     // rises, green where it is wet.
     let dry = clamp(0.5 + 1.8 * (broad - 0.5) + 1.2 * (wide - 0.5), 0.0, 1.0);
-    turf.color = mix(vec3<f32>(0.05, 0.062, 0.022), vec3<f32>(0.15, 0.118, 0.058), dry);
+    turf.color = mix(vec3<f32>(0.036, 0.046, 0.018), vec3<f32>(0.098, 0.08, 0.04), dry);
     // Out on the hillsides, heather and bracken in drifts through it, their
     // edges ragged.
     let drifts = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 67.0, uv.y / 67.0, LITTER), 1.0).w +

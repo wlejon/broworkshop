@@ -30,17 +30,31 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let up = v.v0.x;
-    let dry = clamp(v.v0.z + 0.7 * (v.v0.y - 0.5) + 0.35 * up - 0.12, 0.0, 1.0);
+    // Its kind is in how dry it is: 2 to 3 heather, 4 to 5 bracken gone over, 6
+    // to 7 moss.
+    let kind = floor(v.v0.z * 0.5);
+    let dry = clamp(v.v0.z - 2.0 * kind + 1.1 * (fract(v.v0.y * 7.31) - 0.5) + 0.3 * up - 0.14, 0.0, 1.0);
     let green = mix(vec3<f32>(0.036, 0.05, 0.016), vec3<f32>(0.062, 0.08, 0.026), v.v0.y);
-    let straw = mix(vec3<f32>(0.15, 0.112, 0.056), vec3<f32>(0.23, 0.18, 0.105), v.v0.y);
+    // (Last year's blades: from brown to bleached, few of them pale.)
+    let straw = mix(vec3<f32>(0.082, 0.058, 0.034), vec3<f32>(0.235, 0.195, 0.135), v.v0.y * v.v0.y);
     // Down among the others little light comes.
-    out.base_color = mix(green, straw, dry) * mix(0.35, 1.0, smoothstep(0.0, 0.6, up));
-    // A blade lights as the sward it stands in.
-    out.normal = normalize(s.normal * 0.6 + vec3<f32>(0.0, 0.8, 0.0));
-    out.sky_visibility = mix(0.35, 1.0, smoothstep(0.0, 0.7, up));
+    var tone = mix(green, straw, dry);
+    if (kind > 2.5) {
+        tone = mix(vec3<f32>(0.038, 0.05, 0.012), vec3<f32>(0.085, 0.098, 0.026), v.v0.y * up);
+    } else if (kind > 1.5) {
+        tone = mix(vec3<f32>(0.085, 0.04, 0.018), vec3<f32>(0.2, 0.105, 0.045), dry);
+    } else if (kind > 0.5) {
+        tone = mix(mix(vec3<f32>(0.026, 0.024, 0.014), vec3<f32>(0.05, 0.044, 0.026), v.v0.y), vec3<f32>(0.11, 0.055, 0.07), smoothstep(0.55, 1.0, up) * dry);
+    }
+    // (Far off, where a blade is a pixel, it stands for all of them.)
+    let near = 1.0 - smoothstep(4.0, 25.0, v.cam_dist);
+    out.base_color = tone * mix(mix(0.6, 0.18, near), 1.0, smoothstep(0.0, 0.7, up));
+    // A blade lights partly as the sward it stands in.
+    out.normal = normalize(s.normal * mix(0.5, 1.0, near) + vec3<f32>(0.0, 0.6, 0.0));
+    out.sky_visibility = mix(0.2, 1.0, smoothstep(0.0, 0.8, up));
     out.roughness = 0.62;
     out.metallic = 0.0;
     out.leaf = 1.0;
-    out.subsurface = 0.35;
+    out.subsurface = 0.22;
     return out;
 }

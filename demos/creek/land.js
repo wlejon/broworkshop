@@ -49,7 +49,12 @@ function hills(x, z, f) {
         amp *= 0.46;
         k *= 2.13;
     }
-    return rise * (0.85 + 0.2 * gully) + smooth(2, 90, f) * 7 * gully;
+    const y = rise * (0.85 + 0.2 * gully) + smooth(2, 90, f) * 7 * gully;
+    // Crags over the trees: ribs of rock and the ledges across them.
+    const crag = smooth(70, 130, y + 30 * noise(x / 70, 3.1, z / 70));
+    if (crag <= 0) return y;
+    const rib = 1 - Math.abs(noise(x / 26, 1.5, z / 26)), small = 1 - Math.abs(noise(x / 9, 5.5, z / 9)), step = (y + 6 * rib) / 11;
+    return y + crag * (13 * rib * rib + 5 * small * small - 10 + 5 * (smooth(0.25, 0.75, step - Math.floor(step)) - (step - Math.floor(step))));
 }
 
 /** The land's height, without the scans' relief. */
@@ -64,6 +69,9 @@ export function landAt(x, z) {
     const k = smooth(-0.6, 0.6, side);
     let y = bar + (bank - bar) * k;
     if (e > 5) y += hills(x, z, e - 5);
+    // The cut face is lumpy, slumped where it has given way.
+    const face = k * smooth(0, 0.25, e) * smooth(1.5, 0.9, e);
+    if (face > 0) y += face * (0.07 * noise(x * 2.7, 7.7, z * 2.7) + 0.05 * noise(x * 6.5, 1.7, z * 6.5) + 0.025 * noise(x * 14, 2.9, z * 14));
     const rough = smooth(-0.2, 2, e);
     return y + rough * (0.11 * noise(x * 0.6, 3.1, z * 0.6) + 0.045 * noise(x * 1.9, 9.2, z * 1.9)) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
 }

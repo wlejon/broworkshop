@@ -1,7 +1,7 @@
 // stones.js — the creek's stones: a bed of pebbles, the cobbles the floods
 // leave in drifts, and the boulders, each its own.
 import { grid, hook, Rows } from "/app/build.js";
-import { noise, random, middle, landAt, soilAt, pastEdge, smooth } from "/app/land.js";
+import { noise, random, middle, halfWidth, landAt, soilAt, pastEdge, smooth } from "/app/land.js";
 
 /** A stone of unit size: a ball knocked about, worn smooth where `worn` is 1. */
 export function stoneMesh(seed, worn, rings, rock, size) {
@@ -58,19 +58,23 @@ export async function createStones(scene, scans) {
     };
 
     // Pebbles: many small and few large (a power law), thick on the bar and
-    // the bed, thinning into the soil.
-    const pebbles = Array.from({ length: 5 }, () => new Rows());
+    // the bed, thinning into the soil. Sorted by size, each sort drawn as far
+    // as one of its stones is a pixel or two across.
+    const SORTS = [{ to: 0.012, reach: [1, 3, 8] }, { to: 0.021, reach: [1.8, 5, 16] }, { to: 1, reach: [2.8, 8, 48] }];
+    const pebbles = SORTS.map(() => [new Rows(), new Rows()]);
     const lay = (n, reach, least, most) => {
         for (let i = 0; i < n; i++) {
             const z = (rnd() - 0.5) * 2 * reach, x = middle(z) - 1.6 + (rnd() - 0.5) * 8.5;
-            if (rnd() < soilAt(x, z) * 1.02) continue;
+            if (rnd() < soilAt(x, z) * 0.965) continue;
             const size = Math.min(most, least * (1 - rnd()) ** (-1 / 2.3));
-            add(pebbles[i % 5], x, z, size, 0.28);
+            add(pebbles[SORTS.findIndex((s) => size < s.to)][i % 2], x, z, size, 0.28);
         }
     };
     lay(150000, 8, 0.0075, 0.05);
     lay(60000, 30, 0.016, 0.06);
-    for (const [k, rows] of pebbles.entries()) await strew(`pebbles ${k}`, rows, 60 + k, 0.8, [12, 6, 4], [2.5, 7, 45], { size: 0.3, fine: 0.35, moss_share: 0 });
+    for (const [k, { reach }] of SORTS.entries()) {
+        for (const [i, rows] of pebbles[k].entries()) await strew(`pebbles ${k}.${i}`, rows, 60 + 2 * k + i, 0.8, [12, 6, 4], reach, { size: 0.3, fine: 0.35, moss_share: 0 });
+    }
 
     // Cobbles lie in drifts where the water was quick.
     const cobbles = Array.from({ length: 8 }, () => new Rows());
@@ -80,12 +84,31 @@ export async function createStones(scene, scans) {
         if (rnd() > drift * (1 - 0.96 * soilAt(x, z)) * (pastEdge(x, z) < -0.6 ? 0.5 : 1)) continue;
         add(cobbles[i % 8], x, z, 0.035 + 0.16 * rnd() ** 4, 0.15);
     }
+    // Stones bedded in the cut bank, as the stream laid them down once.
+    for (let i = 0; i < 2600; i++) {
+        const z = (rnd() - 0.5) * 44, x = middle(z) + halfWidth(z) + 0.1 + 0.95 * rnd(), size = 0.018 + 0.085 * rnd() ** 3;
+        if (rnd() > 0.35 + 0.65 * smooth(-0.1, 0.5, noise(x * 1.5, 4.8, z * 1.1))) continue;
+        const t = toneOf(rnd()), l = 0.6 + 0.4 * rnd();
+        cobbles[i % 8].add(rnd() * 6.283, (rnd() - 0.5), (rnd() - 0.5), size, x, landAt(x, z) - size * (0.1 + 0.35 * rnd()), z, t[0] * l, t[1] * l, t[2] * l, size);
+    }
     for (const [k, rows] of cobbles.entries()) await strew(`cobbles ${k}`, rows, k + 1, k < 6 ? 0.8 : 0.15, [44, 20, 8], [4, 14, 0], { size: 0.45, fine: 0.5, moss_share: 0.25 });
+
+    // Rocks come down off the crags, and lie where they stopped.
+    const fallen = Array.from({ length: 4 }, () => new Rows());
+    for (let i = 0; i < 3200; i++) {
+        const r = 8 + 300 * rnd() ** 0.7, a = rnd() * 6.283, x = r * Math.cos(a), z = r * Math.sin(a);
+        if (pastEdge(x, z) < 4 || rnd() > 0.12 + smooth(0, 0.6, noise(x / 23, 2.8, z / 23))) continue;
+        add(fallen[i % 4], x, z, Math.min(2.4, 0.16 * (1 - rnd()) ** (-1 / 1.7)), 0.1);
+    }
+    for (const [k, rows] of fallen.entries()) await strew(`fallen ${k}`, rows, 20 + k, 0.1, [36, 16, 7], [9, 35, 0], { size: 1.4, fine: 0.6, moss_share: 0.45 });
 
     for (const [i, [side, z, size]] of BOULDERS.entries()) {
         const rows = new Rows(), x = middle(z) + side;
         rows.add(i * 1.9, 0.12, 0.08, size, x, bed(x, z, size * 0.6) + size * 0.24, z, 1, 0.98, 0.95, size);
-        const node = scene.createInstancedMesh({ name: `boulder ${i}`, mesh: stoneMesh(40 + i, 0.2, 220, scans.rock, size), capacity: 1, instances: rows.data });
+        const lods = [[180, 0, 2.2], [80, 2.2, 7], [32, 7, 22], [12, 22, 0]].map(([rings, from, to]) => ({
+            mesh: stoneMesh(40 + i, 0.2, rings, scans.rock, size), minDistance: from, maxDistance: to, fade: 0.1, castsShadow: rings === 80,
+        }));
+        const node = scene.createInstancedMesh({ name: `boulder ${i}`, mesh: lods[0].mesh, capacity: 1, instances: rows.data, lods });
         await hook(node, 'stone', { size: scans.rock.size, fine: 0.3, moss_share: 0.75 }, maps);
         node.hookStill = true;
         nodes.push(node);

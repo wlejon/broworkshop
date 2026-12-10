@@ -42,9 +42,7 @@ async function createLog(scene, scans) {
     const axis = butt.map((b, i) => b - tip[i]), len = Math.hypot(...axis), d = axis.map((a) => a / len);
     const flat = Math.hypot(d[0], d[2]), side = [-d[2] / flat, 0, d[0] / flat];
     const up = [side[1] * d[2] - side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1] - side[1] * d[0]].map((v) => -v);
-    const node = scene.createMesh({
-        name: 'log', roughness: 0.9, doubleSided: true,
-        data: grid(900, 300, (u, v, o) => {
+    const shape = (along, round) => grid(along, round, (u, v, o) => {
             // s along it, its last few rows drawn in over the broken end.
             const a = v * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
             const torn = 0.1 * noise(ca * 2.1, sa * 2.1, 3.3) + 0.06 * noise(ca * 6, sa * 6, 8.3);
@@ -57,8 +55,12 @@ async function createLog(scene, scans) {
             for (let i = 0; i < 3; i++) o.p[i] = tip[i] + d[i] * q + side[i] * (r * ca + bow) + up[i] * r * sa;
             o.uv[0] = v; o.uv[1] = s / bark.size;
             o.c[0] = Math.max(1 - end, smooth(0.35, 0.6, noise(s * 1.1, ca * 0.9, sa * 0.9)));
-        }),
     });
+    const node = scene.createInstancedMesh({
+        name: 'log', doubleSided: true, capacity: 1, instances: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1]),
+        lods: [[700, 200, 0, 3], [320, 72, 3, 8], [120, 24, 8, 0]].map(([along, round, from, to]) => ({ mesh: shape(along, round), minDistance: from, maxDistance: to, fade: 0.1, castsShadow: round === 72 })),
+    });
+    node.hookStill = true;
     await hook(node, 'log', { fine: 0.5 }, { bark: bark.matter, bark_relief: bark.relief, moss: moss.matter });
     return node;
 }
@@ -108,7 +110,7 @@ export async function createCreek(scene) {
     const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
     const { node: ground, groundAt } = await createGround(scene, scans);
     const stones = await createStones(scene, scans);
-    const grass = await createGrass(scene);
+    const grass = await createGrass(scene, scans);
     const trees = await createTrees(scene);
     const log = await createLog(scene, scans);
     const water = await createWater(scene);
