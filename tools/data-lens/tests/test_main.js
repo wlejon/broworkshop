@@ -638,6 +638,36 @@ test('a view drawn a third time ends the looking', () => {
     waitFor(() => box.r || box.e, 'scripted answer', 20000, 10);
     if (box.e) throw box.e;
     eq(JSON.stringify([asked, box.r.stuck, box.r.outOfViews, box.r.answer]), JSON.stringify([4, true, false, answer]), 'three views, then the words');
+    // Those words are checked like any others.
+    const words = ['East Asia has 987,654,321 people.', answer], box2 = {};
+    let told = '';
+    const wrong = { ask: (req) => { if (req.schema.properties.spec) return fake.ask(req); told = req.user; return Promise.resolve({ json: { answer: words.shift() }, ms: 1, tokens: 1, promptTokens: 1 }); } };
+    askData(wrong, L.agentLens, 'Which region is largest?', { maxRounds: 5 }).then((r) => { box2.r = r; }, (e) => { box2.e = e; });
+    waitFor(() => box2.r || box2.e, 'scripted answer', 20000, 10);
+    if (box2.e) throw box2.e;
+    eq(box2.r.answer, answer, 'a number no view drew is put right');
+    check(/987,654,321 is not among the numbers shown/.test(told), 'told what was wrong');
+});
+
+test('hours and weekdays are drawn in their own order', () => {
+    const rows = [];
+    [[0, 'Sun', 9], [2, 'Wed', 7], [9, 'Mon', 1], [14, 'Fri', 4], [23, 'Tue', 8]].forEach(([hour, day, n]) => { for (let i = 0; i < n; i++) rows.push(`${hour},${day},${day}-team`); });
+    L.load('hour,day,team\n' + rows.join('\n'), { format: 'csv', name: 'log' });
+    const drawn = (x, more) => { L.apply(Object.assign({ view: 'bar', x, agg: 'count' }, more)); return L.report().manifest.series.map(([k]) => k).join(); };
+    eq(drawn('hour'), '0,2,9,14,23', 'hours count up');
+    check(/not ranked; the highest are 0 \(9\), 23 \(8\)/.test(drawnText(L.report().manifest)) && /the lowest 9 \(1\)/.test(drawnText(L.report().manifest)), 'the companion is told which is highest: ' + drawnText(L.report().manifest));
+    eq(drawn('day'), 'Mon,Tue,Wed,Fri,Sun', 'the week goes round');
+    shot('own-order');
+    eq(drawn('team'), 'Sun-team,Tue-team,Wed-team,Fri-team,Mon-team', 'names are ranked');
+    eq(drawn('day', { topN: 3, other: true }), 'Sun,Tue,Wed,other (2)', 'the highest three are a ranking');
+});
+
+test('numbers of the rest and of a whole side are not a name\'s', () => {
+    const areas = [{ manifest: { view: 'bar', series: [['(none)', 691000], ['scene', 174000], ['docs', 223.5], ['fix', 12], ['other (495)', 415000]] } }];
+    const marks = (t, r) => groundAnswer(t, r, drawnText).flatMap((s) => s.mispaired.map((w) => w.text)).join();
+    eq(marks('It is about four times scene\'s 174k; the 495 unnamed areas total 415k.', areas), '', 'after the semicolon it is the others\'');
+    const side = [areas[0], { manifest: { view: 'bar', series: [['Sun', 358]], versus: { field: 'the rest', measure: 'average', rows: [['Sun', 358, 362, 0.99]], overall: [223.9, 363.7, 0.62], others: [['files', 7.15, 7.57]], oneSided: 0, higher: 0, lower: 1, of: 1, most: [], least: [] } } }];
+    eq(marks('fix commits average 223.9 lines against 363.7 for the rest.', side), '', 'the whole side\'s average');
 });
 
 test('an answer that names every bar points at the ones it opens with', () => {

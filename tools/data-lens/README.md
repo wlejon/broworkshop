@@ -8,6 +8,7 @@ checks each view and tells the model what it actually drew.
 ```
 bro tools/data-lens
 bro-headless tools/data-lens tools/data-lens/tests/test_main.js
+bro-headless tools/data-lens tools/data-lens/tests/test_spans.js
 CUDA_VISIBLE_DEVICES=0 bro-headless tools/data-lens tools/data-lens/tests/test_shop.js
 ```
 
@@ -53,6 +54,7 @@ A category that keeps none is drawn at 0%. A condition that keeps all or none of
 
 On bars, `versus: field` draws a second measure beside the first for each category, aggregated the same way.
 The line under the chart names the category where the ratio between them is widest.
+Bars are ranked by value, except hours, years, weekdays, months and dates, which keep their own order (`views/order.js`) unless only the highest few are shown.
 `versus: 'the rest'` sets the rows `where` keeps beside all the rows it leaves out, by the same measure, and also gives both sides over all their rows, and each side's average of up to four other measures.
 
 `where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
@@ -132,6 +134,7 @@ list, the notes or the views of the last three answers. The model's own
 arithmetic passes when it follows from what the answer is about: a difference,
 sum, percentage or multiple ("4x", "double") of two values it cites or that were
 drawn for names in the same sentence, or the total of the numbers the sentence lists.
+So does the sum of a run of bars it names (`spans.js`): "23:00–04:00 totals 1,356", with or without the last hour.
 
 An answer also goes back when:
 - a number written just after a name was drawn for another name

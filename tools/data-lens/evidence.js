@@ -22,6 +22,8 @@
 //        notAllOthers: [{ text, name, value }],   "every other is at 5 or below"
 //        wrongWhole: [{ text, name, kept, all, whole }] }]   "accounts for 22%" of the rate within it
 
+import { runSums } from './spans.js';
+
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9 };
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -241,11 +243,11 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         // "1,850 ms on d3").
         // Not past another name: "Cairo 20,076,000, Lagos (Nigeria)".
         const bracketed = names.filter((x) => x.at >= end).slice(0, 1).find((x) => x.at > end && x.at - end <= 24 &&
-            (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:[a-z²%]{1,4} )?(?:(?:vs\.?|against) [\d.,]*\d )?(?:of|for|on|in|at) (?:the )?$/.test(lower.slice(end, x.at))));
+            (/^[^.;,()\d]*\($/.test(lower.slice(end, x.at)) || /^ (?:[a-z²%]{1,4} )?(?:(?:vs\.?|versus|against) [\d.,]*\d )?(?:of|for|on|in|at) (?:the )?$/.test(lower.slice(end, x.at))));
         // A name in brackets closed before the number is an aside: in "the mug
         // row (2025-11-05, Market) has revenue 17,100" that is not Market's.
         const aside = (x) => /^[^()]*\)/.test(lower.slice(x.end, at)) && /\([^()]*$/.test(lower.slice(0, x.at));
-        const before = names.filter((x) => x.end <= at && at - x.end <= 40 && !aside(x));
+        const before = names.filter((x) => x.end <= at && at - x.end <= 40 && !aside(x) && !lower.slice(x.end, at).includes(';'));
         const told = paired.find((p) => p.at <= at && p.end > at);
         const owner = told ? told.name : bracketed || before[before.length - 1];
         // The far end of a range is of another: "preact (11–12 each)",
@@ -476,7 +478,7 @@ function miscounted(text, allPairs, rounds) {
  */
 export function faultsOf(evidence) {
     return evidence.flatMap((s) =>
-        s.missing.map((t) => ({ text: t, kind: 'answer-unread', why: `${t} is not among the numbers shown` }))
+        s.missing.map((t) => ({ text: t, kind: 'answer-unread', why: `${t} is not among the numbers shown${s.sumsTo ? ` (${s.sumsTo})` : ''}` }))
             .concat(s.mispaired.map((w) => ({ text: w.text, kind: 'answer-mispaired', why: `${w.text} is drawn for ${w.drawnFor}, not ${w.said}` })))
             .concat(s.overclaimed.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `${w.text} is ${w.kept} of ${w.all}, ${w.said != null ? `not of ${w.said}` : 'so not all or every'}: say that of the others only, and count them again` })))
             .concat(s.backwards.map((w) => ({ text: w.text, kind: 'answer-backwards', why: `"${w.text}" is the wrong way round for ${w.a} and ${w.b}` })))
@@ -501,7 +503,7 @@ function namesIn(text, allPairs) {
             const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             // "11-material-color-management" is said without its number.
             const bare = /^\d+-(?=[a-z]{3})/.test(n) ? n.replace(/^\d+-/, '') : null;
-            const said = /^other \(\d+\)$/.test(n) ? '(?:others?|remaining|rest)' : bare ? `(?:${n.slice(0, n.length - bare.length)})?${esc(bare)}` : esc(n);
+            const said = /^other \(\d+\)$/.test(n) ? '(?:others?|remaining|rest|unnamed)' : bare ? `(?:${n.slice(0, n.length - bare.length)})?${esc(bare)}` : esc(n);
             const re = new RegExp(`(^|[^a-z0-9])(${said})(?=$|[^a-z0-9])`, 'g');
             let mm;
             while ((mm = re.exec(lower))) out.push({ n, at: mm.index + mm[1].length, end: mm.index + mm[0].length });
@@ -569,7 +571,10 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
             // a sum of millions.
             return c.kind === 'num' && (adds(rest) || (c.value >= 1e5 && adds(rest.filter((v) => v >= 1000))));
         };
-        const unread = claims.filter((c) => !read(c));
+        // A ratio some view drew is read off it, but "1.7 times the next" says
+        // which two numbers it is of.
+        const ofNext = (c) => c.kind === 'times' && /^ (?:the )?(?:next|second|runner)\b/i.test(text.slice(c.at + c.text.length));
+        const unread = claims.filter((c) => !read(c) || ofNext(c));
         const pool = unread.length ? cited.concat(named(text)) : [];
         const standing = namesIn(text, allPairs);
         const multiple = (c) => {
@@ -577,7 +582,10 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
             const values = claims.filter((x) => x.kind === 'num' || x.kind === 'pct').sort((a, b) => a.at - b.at);
             const valueOf = (x) => (x.kind === 'pct' ? [x.value, x.value / 100] : [x.value]);
             const numAfter = values.find((x) => x.at > c.at), nameAfter = standing.find((x) => x.at > c.at);
-            const after = (numAfter ? valueOf(numAfter) : []).concat(nameAfter ? allPairs.get(nameAfter.n) : []);
+            // "1.7 times the next, the render commit (37,648)": of that number,
+            // not of whatever else was drawn for "render".
+            const next = numAfter && ofNext(c);
+            const after = (numAfter ? valueOf(numAfter) : []).concat(nameAfter && !next ? allPairs.get(nameAfter.n) : []);
             const here = values.filter((x) => x.at < c.at).flatMap(valueOf)
                 .concat(standing.filter((x) => x.at < c.at).flatMap((x) => allPairs.get(x.n)));
             // Nothing after it ("4858 ms against 280, about 17x"): any two of
@@ -592,8 +600,16 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const isTally = (c) => c.kind === 'num' && nums.some((x) => x !== c &&
             Array.from(ownPairs.values()).filter((vs) => vs.includes(x.value)).length === c.value);
         // "The filter excludes 194 rows": those it doesn't keep.
+        // A side of a pair over all its rows is no category's.
+        const isOverall = (c) => rounds.some((r) => r.manifest && r.manifest.versus && r.manifest.versus.overall &&
+            r.manifest.versus.overall.slice(0, 2).concat(...r.manifest.versus.others.map((x) => x.slice(1))).some((v) => Math.abs(v - c.value) <= c.step / 2 + 1e-9));
         const isRest = (c) => c.kind === 'num' && rounds.some((r) => r.manifest && r.manifest.filtered && r.manifest.rowsAll - r.manifest.rowsMatched === c.value);
-        const worked = unread.filter((c) => isTotal(c) || isRest(c) || isTally(c) ||(c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
+        // "23:00–04:00 totals 1,356, about 30%": the bars of that run added up.
+        const runs = unread.length ? runSums(text, rounds) : [];
+        const isRun = (c) => runs.some((r) => r.sums.concat(c.kind === 'num' ? r.whole : []).some((v) => (c.kind === 'num' ? Math.abs(v - c.value) <= c.step / 2 + 1e-9
+            : c.kind === 'pct' && Math.abs(100 * v / r.whole - c.value) <= (c.step || 1) / 2 + 0.05)));
+        const sumsTo = runs.map((r) => `the bars ${r.from} to ${r.to} add up to ${r.sums.map((v) => `${+v.toPrecision(8)} (${+(100 * v / r.whole).toPrecision(3)}%)`).join(`, or without ${r.to} `)}`).join('; ');
+        const worked = unread.filter((c) => isRun(c) || isTotal(c) || isRest(c) || isTally(c) ||(c.kind === 'times' ? multiple(c) : workedOut(c, pool))).map((c) => c.text);
         const missing = unread.map((c) => c.text).filter((t) => !worked.includes(t));
         const seen = claims.filter((c) => read(c));
         // A number the sentence's own view doesn't have, and which of this
@@ -601,6 +617,6 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const elsewhere = best == null ? [] : seen.filter((c) => !holds(drawn[best], c))
             .map((c) => ({ text: c.text, at: c.at != null ? c.at : text.indexOf(c.text), round: drawn.findLastIndex((d) => d && holds(d, c)) }))
             .filter((c) => c.round >= 0 && c.at >= 0);
-        return { elsewhere, text, wrongWhole: wrongWhole(text, rounds),round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums).concat(nextTogether(text, standing, rounds)),notExtreme: notExtreme(text, standing, earlier.concat(rounds)), miscounted: miscounted(text, allPairs, rounds), notAllOthers: notAllOthers(text, standing, nums, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c)), allPairs, ownPairs, lines) };
+        return { elsewhere, text, sumsTo, wrongWhole: wrongWhole(text, rounds),round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums).concat(nextTogether(text, standing, rounds)),notExtreme: notExtreme(text, standing, earlier.concat(rounds)), miscounted: miscounted(text, allPairs, rounds), notAllOthers: notAllOthers(text, standing, nums, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c) && !isOverall(c)),allPairs, ownPairs, lines) };
     });
 }

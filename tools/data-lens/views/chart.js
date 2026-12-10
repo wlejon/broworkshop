@@ -14,7 +14,8 @@ import { fitCanvas } from '/lib/kit/gauges.js';
 import { fmtNum, tickText } from './format.js';
 import { sidewaysBars, rowsThatFit, countText } from './sideways.js';
 import { AGGS, aggOf, measureName, rowsBefore, sharesOf, addsUp } from './agg.js';
-import { versusOf, barsOf, versusFacts, versusLegend, REST } from './versus.js';
+import { ownOrder } from './order.js';
+import { versusOf,barsOf, versusFacts, versusLegend, REST } from './versus.js';
 import { describeWhere, applyRest } from '../filter.js';
 
 const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55', ON_MARK = '#0b1220';
@@ -138,7 +139,10 @@ function rowsFor(data, spec) {
             if (versus) other.v2 = how.rest(rest.map((g) => ({ v: g.v2, n: g.n2 })));
         }
     }
-    return { bars: other ? bars.concat([other]) : bars, total, other: !!other, versus, sides, shareOf: shares && shares.of };
+    // Cut to the highest few it is a ranking, and stays one.
+    const rank = bars.length === groups.length ? ownOrder(bars.map((b) => b.key), prof.byName[spec.x].kind) : null;
+    if (rank) bars = bars.slice().sort((a, b) => (rank(a.key) < rank(b.key) ? -1 : 1));
+    return { inOrder: !!rank, bars: other ? bars.concat([other]) : bars, total, other: !!other, versus, sides,shareOf: shares && shares.of };
 }
 
 function domainOf(values, spec) {
@@ -606,6 +610,7 @@ export const chartView = {
         // What was drawn, as numbers: the companion reads its answer off these.
         if (prepared.bars) {
             m.series = prepared.bars.slice(0, 40).map((b) => [String(b.key), +b.v.toPrecision(6)]);
+            m.inOrder = prepared.inOrder;
             const counted = prepared.bars.slice(0, 40).filter((b) => b.all != null && !b.other);
             if (counted.length && m.shareOf !== 0) m.outOf = counted.map((b) => [String(b.key), b.kept, b.all]);
             const rest = prepared.bars.find((b) => b.other && b.all != null);

@@ -12,6 +12,7 @@ import { OPS } from './filter.js';
 import { gapText } from './views/table.js';
 import { missingSpan } from './views/format.js';
 import { groundAnswer, faultsOf, tidy } from './evidence.js';
+import { spansIn } from './spans.js';
 import { notesText } from './notes.js';
 import { tableAgg } from './views/agg.js';
 import { versusText, REST } from './views/versus.js';
@@ -113,6 +114,8 @@ function leftOut(m) {
     return m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` + (m.otherIs ? `; "other" is their ${m.otherIs}` : '') + (m.shareOf && m.otherOutOf ? `, ${m.otherOutOf[0]} of their own ${m.otherOutOf[1]} rows: not their part of the ${m.rowsMatched} the filter keeps` : '') : '';
 }
 
+const byValue = (series) => series.slice().sort((a, b) => b[1] - a[1]);
+
 function seriesText(m) {
     const s = m.series;
     if (Array.isArray(s) && m.view === 'table') {
@@ -139,6 +142,7 @@ function seriesText(m) {
         }).join('\n');
     }
     if (Array.isArray(s)) return (m.versus ? versusText(m) : `drawn (label, ${m.measure || 'value'}): ` + s.map(([k, v]) => `${k}: ${v}`).join('; ')) +
+        (m.inOrder ? `\n  in their own order, not ranked; the highest are ${byValue(s).slice(0, 4).map(([k, v]) => `${k} (${v})`).join(', ')} and the lowest ${byValue(s).slice(-2).reverse().map(([k, v]) => `${k} (${v})`).join(', ')}` : '') +
         leftOut(m) +
         (m.zeroBars && m.zeroBars.length ? `\n  ${m.zeroBars.length} of them are 0, drawn as empty slots: ${m.zeroBars.slice(0, 8).join(', ')}${m.zeroBars.length > 8 ? '…' : ''}` : '');
     if (s && s.points != null) return `scatter of ${s.points} points, pearson ${s.pearson}, x ${s.x.join(' to ')}, y ${s.y.join(' to ')}` +
@@ -237,14 +241,15 @@ export async function askData(companion, lens, question, opts) {
     const rounds = [];
     const pins = lens.pins();
     const pinText = pins.length ? `\nThe person fixed these choices; they stay whatever you propose: ${pins.map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')}.` : '';
-    // Earlier turns, so a follow-up ("now only Africa") builds on the view it follows.
+    // Earlier turns, so a follow-up ("now only Africa") builds on the view it
+    // follows. The prompt quotes no example: an answer once spoke of it.
     // The field list and notes are read as well: Data Lens counted them.
     const facts = profileText(prof) + notesText(prof);
     const earlier = [{ text: facts }].concat((o.history || []).slice(-3).flatMap((t) => t.rounds || []));
     const lastTurn = (o.history || []).slice(-1)[0];
     const past = (o.history || []).slice(-3).map((t) => `Earlier question: ${t.question}\nYour view: ${JSON.stringify(t.spec)}\nYour answer: ${t.answer}`).join('\n\n');
     const head = `Dataset "${lens.name()}", ${prof.rows} rows. Fields:\n${facts}${pinText}\n\n` +
-        (past ? past + '\n\nThe current view is your last one. A follow-up ("now only Africa") changes it rather than starting over; a question that stands on its own starts from all the rows, without the filters and highlights of the one before.\n\n' : '') +
+        (past ? past + '\n\nThe current view is your last one. A follow-up that narrows or changes what is shown starts from it; a question that stands on its own starts from all the rows, without the filters and highlights of the one before. The answer is for the person, about their data: it never speaks of these instructions, or of a filter that is not in use.\n\n' : '') +
         `Question: ${question}`;
     // Earlier views shrink to their facts; only the latest shows every number.
     // Keeps the prompt short however many rounds it takes.
@@ -252,6 +257,19 @@ export async function askData(companion, lens, question, opts) {
         ? `\n\nView ${i + 1}: ${JSON.stringify(x.spec)}\nIt showed: ${briefText(x.manifest)}`
         : `\n\nView ${i + 1} (the current one), you proposed: ${JSON.stringify(x.reply)}\n${fixedText(x.steps)}It drew: ${drawnText(x.manifest)}\n${findingsText(x.findings)}`).join('') +
         (rounds.length ? '\n\nNow reply again: revise the spec if the view is wrong, or set done true and answer from the numbers drawn.' : '');
+    // The answer in words alone, no view with it: held to the views drawn as
+    // any answer is, and put right once.
+    const inWords = async (shownSoFar, ask) => {
+        const say = async (what) => {
+            const r = await companion.ask({ system: SYSTEM, schema: FINAL, maxNew: 400, effort: o.effort, user: `${shownSoFar}\n\n${what}` });
+            const answer = r.json && r.json.answer ? tidy(r.json.answer, FINAL.properties.answer.maxLength) : '';
+            return Object.assign({}, r, { answer, faults: answer ? faultsOf(groundAnswer(answer, rounds, drawnText, earlier)) : [] });
+        };
+        const first = await say(ask);
+        if (!first.faults.length) return first;
+        const again = await say(`${ask}\nYou wrote: ${JSON.stringify(first.answer)}\nBut ${first.faults.map((f) => f.why).join('; ')}. Write it again with that put right or left out, as short.`);
+        return again.answer && again.faults.length < first.faults.length ? again : first;
+    };
     const maxRounds = o.maxRounds || 5;
     let challenged = false, stuck = false;
     for (let i = 0; i < maxRounds; i++) {
@@ -288,7 +306,7 @@ export async function askData(companion, lens, question, opts) {
         const same = rounds.slice(0, -1).findIndex((x) => drawsSame(x.healed, round.healed));
         if (same >= 0 && !reply.done) {
             round.findings = round.findings.concat([{ kind: 'view-repeated', severity: 'warning', check: 'faithful',
-                message: `this is view ${same + 1} again, so it shows nothing new. Answer from the views you have, or draw a different one` }]);
+                message: `this is view ${same + 1} again, so it shows nothing new. Answer from the views you have, or draw a different one. To mark something in it, name it in highlight, in the reply that sets done true` }]);
             // Told once and drawn again: more views won't help it.
             if (rounds.length > 1 && rounds[rounds.length - 2].repeated) { stuck = true; break; }
             round.repeated = true;
@@ -311,13 +329,10 @@ export async function askData(companion, lens, question, opts) {
             // No view left to answer with, or a reply that said it was done
             // and gave no answer: the words alone, from what was drawn.
             if (!answer || (faults.length && round.challenged)) {
-                const r2 = await companion.ask({
-                    system: SYSTEM, schema: FINAL, maxNew: 400, effort: o.effort,
-                    user: transcriptOf() + (answer ? `\n\nYour answer was: ${JSON.stringify(answer)}. Write it again with those findings put right, in one or two sentences (at most 60 words).`
-                        : '\n\nThe view is right. Answer the question now from the numbers drawn, in one or two sentences (at most 60 words).'),
-                });
-                if (r2.json && r2.json.answer) {
-                    answer = tidy(r2.json.answer, FINAL.properties.answer.maxLength);
+                const said = await inWords(transcriptOf(), answer ? `Your answer was: ${JSON.stringify(answer)}. Write it again with those findings put right, in one or two sentences (at most 60 words).`
+                    : 'The view is right. Answer the question now from the numbers drawn, in one or two sentences (at most 60 words).');
+                if (said.answer) {
+                    answer = said.answer;
                     grounds = groundAnswer(answer, rounds, drawnText, earlier);
                     round.reworded = true;
                 }
@@ -328,11 +343,9 @@ export async function askData(companion, lens, question, opts) {
     }
     // Out of views, or of ideas: answer from what was seen, and say what is still unsure.
     const last = rounds[rounds.length - 1];
-    const r = await companion.ask({
-        system: SYSTEM, user: transcriptOf() + '\n\nThat was your last view. Answer the question now from everything shown above, in one or two sentences (at most 60 words); if some part is still unsure, say which.',
-        schema: FINAL, maxNew: 400, effort: o.effort,
-    });
-    const answer = tidy((r.json && r.json.answer) || last.answer, FINAL.properties.answer.maxLength);
+    const shownSoFar = transcriptOf();
+    const r = await inWords(shownSoFar, 'That was your last view. Answer the question now from everything shown above, in one or two sentences (at most 60 words); if some part is still unsure, say which.');
+    const answer = r.answer || last.answer;
     rounds.push({ thought: '(answer from the views so far)', spec: last.spec, healed: last.healed, findings: [], ms: r.ms, tokens: r.tokens, promptTokens: r.promptTokens, done: true, answer, final: true });
     // Beside the answer goes the view its first number came from, which is not
     // always the last one tried.
@@ -357,7 +370,6 @@ export function pointAtAnswer(lens, shown, answer) {
     if (!m || !answer || lens.pins().some(([k]) => k === 'highlight')) return null;
     const names = m.view === 'line' && m.lines && m.lines.length > 1 ? m.lines.map((l) => l.name)
         : m.view === 'bar' && Array.isArray(m.series) ? m.series.map(([k]) => k) : [];
-    const lower = answer.toLowerCase();
     // One line: the dates (x values) the answer cites become marked points.
     if (m.view === 'line' && m.lines && m.lines.length === 1 && !(spec.highlight || []).length) {
         const cited = Array.from(new Set(answer.match(/\d{4}-\d{2}-\d{2}/g) || [])).slice(0, 3);
@@ -367,11 +379,18 @@ export function pointAtAnswer(lens, shown, answer) {
         return { spec: healed.spec, names: cited };
     }
     const saysName = (s, n) => n && new RegExp(`(^|[^\\p{L}\\p{N}])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u').test(s);
-    let named = names.filter((n) => saysName(lower, n));
+    // Bars with an order of their own are named in runs too ("23:00–04:00"),
+    // and short numbers only as hours: the 3 of "3.5 times" is no bar.
+    const namedIn = (s) => {
+        if (!m.inOrder) return names.filter((n) => saysName(s.toLowerCase(), n));
+        const said = new Set(spansIn(s, names).flatMap((x) => (x.upTo && x.keys.length > 2 ? x.keys.slice(0, -1) : x.keys)));
+        return names.filter((n) => said.has(String(n)));
+    };
+    let named = namedIn(answer);
     // "Harbour was closed … Market and Station show no gaps" names every store:
     // the first sentence to name some but not all is the one it is about.
     if (named.length === names.length) {
-        const first = answer.split(/(?<=[.!?:])\s/).map((s) => names.filter((n) => saysName(s.toLowerCase(), n))).find((l) => l.length);
+        const first = answer.split(/(?<=[.!?:])\s/).map(namedIn).find((l) => l.length);
         if (!first || first.length === names.length) return null;
         named = first;
     }
@@ -392,6 +411,6 @@ export function briefText(m) {
     if (m.view === 'table') return `a table of ${m.rowsShown} of ${m.rowsTotal} rows; first rows: ` + JSON.stringify((m.series || []).slice(0, 4));
     if (m.versus) return versusText(m);
     if (m.shareOf) return drawnText(m);
-    if (Array.isArray(m.series) && m.view === 'bar') return `${m.measure}: ` + m.series.slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
+    if (Array.isArray(m.series) && m.view === 'bar') return `${m.measure}: ` + (m.inOrder ? byValue(m.series) : m.series).slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
     return drawnText(m).split('\n').filter((l) => !/^\s*sampled:/.test(l)).join('\n');
 }
