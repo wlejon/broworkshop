@@ -153,22 +153,22 @@ fn reflected(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
 }
 
 // The light a ripple of `slope` at p mirrors to the eye: what stands about
-// it, with the fire before that.
-fn mirrored(p: vec3<f32>, view: vec3<f32>, slope: vec2<f32>, dist: f32) -> vec3<f32> {
+// it, with the fire before that. roll: heaven::glimpse's.
+fn mirrored(p: vec3<f32>, view: vec3<f32>, slope: vec2<f32>, dist: f32, roll: f32) -> vec3<f32> {
     let m = reflect(-view, normalize(vec3<f32>(-slope.x, 1.0, -slope.y)));
     // It never mirrors what is under the water.
     let r = normalize(vec3<f32>(m.x, max(m.y, 0.012 + 0.2 * max(-m.y, 0.0)), m.z));
     let lit = flame::seen(gas, custom::linear, p + scene::camera.eye_world.xyz - params.fire_foot, r, 60.0, params.fire_lit, 14, 0.5);
-    return lit.xyz + around(p, r, dist) * lit.w;
+    return lit.xyz + around(p, r, dist, roll) * lit.w;
 }
 
-fn around(p: vec3<f32>, r: vec3<f32>, dist: f32) -> vec3<f32> {
+fn around(p: vec3<f32>, r: vec3<f32>, dist: f32, roll: f32) -> vec3<f32> {
     let seen = reflected(p, r, dist);
     if (seen.w > 0.99) { return seen.xyz; }
     let at = scene::camera.eye_world.xz;
     // (Lit by the sun over them, not what they let down to the water.)
     let cloud = heaven::glimpse(field, at + params.drift.xy, at + params.drift.zw, r, params.cover, params.ice,
-                                dot(r, lighting::to_sun()), lighting::sun_light(p + vec3<f32>(0.0, heaven::TOP, 0.0)),lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)));
+                                dot(r, lighting::to_sun()), lighting::sun_light(p + vec3<f32>(0.0, heaven::TOP, 0.0)),lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)), roll);
     return mix(lighting::sky_along(r) * cloud.w + cloud.xyz, seen.xyz, seen.w);
 }
 
@@ -225,7 +225,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Two rays, a quarter pixel either way along the ripple, so the edge of a
     // reflection is smoothed as any other.
     let span = (dpdx(slope) + dpdy(slope)) * 0.25;
-    let mirror = (mirrored(v.world_pos, view, slope + span, dist) + mirrored(v.world_pos, view, slope - span, dist)) * 0.5;
+    let roll = scene::band_dither(v.pixel);
+    let mirror = (mirrored(v.world_pos, view, slope + span, dist, roll) + mirrored(v.world_pos, view, slope - span, dist, fract(roll + 0.5))) * 0.5;
 
     out.normal = n;
     out.base_color = vec3<f32>(0.0);

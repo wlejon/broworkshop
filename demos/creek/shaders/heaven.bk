@@ -88,19 +88,23 @@ pub fn phase(c: f32, g: f32) -> f32 {
 // The clouds along dir from a place (`low` and `high` its xz as the heaps
 // and the veil have drifted), in a few steps and lit by rule of thumb, for
 // what is seen in moving water: their light, and the share of the sky that
-// comes through them. c: the cosine from dir to the sun.
+// comes through them. c: the cosine from dir to the sun; roll: the pixel's
+// and the frame's own, 0..1, where between its steps it looks (looking
+// always at the same few heights, an edge is as many terraces).
 pub fn glimpse<F>(field: F, low: vec2<f32>, high: vec2<f32>, dir: vec3<f32>,
-                  cover: f32, ice: f32, c: f32, sun: vec3<f32>, sky: vec3<f32>) -> vec4<f32> {
+                  cover: f32, ice: f32, c: f32, sun: vec3<f32>, sky: vec3<f32>, roll: f32) -> vec4<f32> {
     if (dir.y < 0.06) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
     var through: f32 = 1.0;
     var light: vec3<f32> = vec3<f32>(0.0);
     let glow = 0.5 * phase(c, 0.42) + 0.2 * phase(c, 0.2);
     for (var i: i32 = 0; i < 4; i += 1) {
-        let y = 80.0 + 170.0 * (i as f32);
+        let y = 170.0 * (i as f32 + roll);
         let at = low + dir.xz * ((BASE + y) / dir.y);
         let d = thick(field, vec3<f32>(at.x, BASE + y, at.y), cover, false);
-        let pass = exp(-d * THICK * 170.0 / max(dir.y, 0.25));
-        light += (sun * (glow * mix(1.0, 0.35, d)) + sky * (0.4 + 0.15 * (i as f32))) * (through * (1.0 - pass));
+        // (Low down a step goes past whole heaps: what it finds stands for
+        // few of them, and is laid on thin.)
+        let pass = exp(-d * THICK * 170.0 / max(dir.y, 0.25) * mix(0.03, 1.0, smoothstep(0.1, 0.6, dir.y)));
+        light += (sun * (glow * mix(1.0, 0.35, d)) + sky * (0.56 + 0.04 * (i as f32))) * (through * (1.0 - pass));
         through *= pass;
     }
     // (Ripples finer than are drawn spread what they mirror: its fibres are lost.)
