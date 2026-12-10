@@ -4,7 +4,7 @@
 import { createCreek, VIEWS } from "/app/creek.js";
 import { HOURS } from "/app/day.js";
 import { createSound } from "/app/sound.js";
-import { middle } from "/app/land.js";
+import { middle, landAt } from "/app/land.js";
 
 const canvas = document.getElementById('stage');
 const fit = () => { canvas.width = Math.max(320, canvas.clientWidth); canvas.height = Math.max(200, canvas.clientHeight); };
@@ -27,6 +27,15 @@ const push = () => {
     creek.stand(cam.eye);
     scene.setCamera({ eye: cam.eye, target: cam.eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
 };
+/** The height a walker's eye keeps its own over: the land's about a stride, so it does not jolt at each stone. */
+export function treadAt(x, z) {
+    let sum = 0;
+    for (let i = 0; i < 16; i++) {
+        const r = 0.45 * Math.sqrt((i + 0.5) / 16), a = i * 2.39996;
+        sum += Math.max(-0.25, landAt(x + r * Math.cos(a), z + r * Math.sin(a)));
+    }
+    return sum / 16;
+}
 /** Stand at one of VIEWS (x from the channel's middle). */
 export function look(name) {
     const v = VIEWS[name], eye = [middle(v.eye[2]) + v.eye[0], 0, v.eye[2]], at = [middle(v.at[2]) + v.at[0], v.at[1], v.at[2]];
@@ -59,9 +68,7 @@ function frame(now) {
     if (f || r) {
         const [x0, y0, z0] = cam.eye, step = 1.4 * dt;
         const x = x0 + step * (Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * r), z = z0 + step * (-Math.cos(cam.yaw) * f + Math.sin(cam.yaw) * r);
-        // The eye keeps its height over what it walks on.
-        const over = y0 - Math.max(-0.25, creek.groundAt(x0, z0));
-        cam.eye = [x, Math.max(-0.25, creek.groundAt(x, z)) + over, z];
+        cam.eye = [x, y0 + treadAt(x, z) - treadAt(x0, z0), z];
     }
     push();
     // Held, [ and ] turn the hour back and on.
@@ -75,4 +82,4 @@ requestAnimationFrame(frame);
 const status = document.getElementById('status');
 status.textContent = 'T  the next hour   ·   [ ]  turn it by hand   ·   M  sound   ·   1–9  views   ·   WASD, drag';
 setTimeout(() => { status.style.opacity = 0; }, 9000);
-globalThis.creek = { ...creek, sound, look, cam, VIEWS, HOURS };
+globalThis.creek = { ...creek, sound, look, treadAt, cam, VIEWS, HOURS };
