@@ -77,13 +77,13 @@ export async function createStones(scene, scans, about, mossy) {
     // pebbles, thick on the bar and the bed; cobbles in drifts where the
     // water was quick; stones bedded in the cut bank; and now and then a
     // boulder. `thick` is how many a square metre, of `kinds` shapes.
-    const PEBBLE = { size: 0.3, fine: 0.35, moss_share: 0 }, COBBLE = { size: 0.45, fine: 0.5, moss_share: 0.25 };
+    const PEBBLE = { size: 0.3, fine: 0.35, moss_share: 0, bedded: 1 }, COBBLE = { size: 0.45, fine: 0.5, moss_share: 0.25, bedded: 1 };
     const SORTS = [
         { name: 'grit', sort: 0, kinds: 2, thick: 760, least: 0.0075, most: 0.012, worn: 0.8, rings: [9, 5, 3], reach: [0.9, 2.2, 9], cell: 1, down: 0.7, look: PEBBLE },
         { name: 'pebbles', sort: 0, kinds: 2, thick: 290, least: 0.012, most: 0.021, worn: 0.8, rings: [9, 5, 3], reach: [1.6, 4, 18], cell: 2, down: 0.7, look: PEBBLE },
         { name: 'shingle', sort: 0, kinds: 3, thick: 175, least: 0.021, most: 0.06, worn: 0.8, rings: [12, 6, 3], reach: [2.2, 5.5, 36], cell: 4, down: 0.75, look: PEBBLE },
         { name: 'cobbles', sort: 1, kinds: 6, thick: 8, least: 0.035, most: 0.2, worn: 0.8, rings: [44, 20, 8], reach: [4, 14, 110], cell: 8, look: COBBLE },
-        { name: 'banked', sort: 2, kinds: 3, thick: 46, least: 0.018, most: 0.1, worn: 0.5, rings: [24, 12, 6], reach: [4, 12, 60], cell: 4, look: { ...COBBLE, moss_share: 0, earthy: 1 } },
+        { name: 'banked', sort: 2, kinds: 3, thick: 46, least: 0.018, most: 0.1, worn: 0.5, rings: [24, 12, 6], reach: [4, 12, 60], cell: 4, look: { ...COBBLE, moss_share: 0, earthy: 1, bedded: 0 } },
         { name: 'blocks', sort: 3, kinds: 3, thick: 0.16, least: 0.17, most: 0.75, worn: 0.2, rings: [70, 32, 12], reach: [8, 25, 260], cell: 16, look: { size: scans.rock.size, fine: 0.5, moss_share: 0.6 } },
     ];
     for (const [s, { name, sort, kinds, thick, least, most, worn, rings, reach, cell, down, look }] of SORTS.entries()) {

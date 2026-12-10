@@ -132,9 +132,34 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // Bare soil, the same: crumbs of it, black between, with scraps of
         // straw lying where they have blown.
         let strewn = smoothstep(0.12, 0.34, light + 0.25 * (mat.height - 0.5) + 0.2 * (broad - 0.5));
-        let crumbed = mix(soil.color * (0.3 + 1.5 * crumbs.height) * (0.5 + mat.height), vec3<f32>(0.12, 0.09, 0.05) * (0.3 + 1.2 * mat.height), 0.7 * strewn);
+        let crumbed = mix(soil.color * (0.3 + 1.5 * crumbs.height) * (0.5 + mat.height), vec3<f32>(0.078, 0.06, 0.039) * (0.15 + 1.1 * mat.height) * (0.4 + 1.2 * crumbs.height), 0.7 * strewn);
         soil.color = mix(soil.color, crumbed, close_by * 0.9);
         soil.tilt = mix(soil.tilt, soil.tilt * 0.6 + mat.tilt + crumbs.tilt * 0.9, close_by);
+    }
+    // The bar's own, between its stones: coarse sand with grit in it, a
+    // little of the silt that floods leave, and toward the turf loam.
+    let on_bar = smoothstep(26.0, 12.0, v.cam_dist);
+    if (on_bar > 0.001 && v.color.x < 0.98) {
+        var grit = lay(turned / (params.sizes.x * 0.21), GRAVEL);
+        let grains = lay(uv / (params.sizes.x * 0.067), GRAVEL);
+        let patch = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 2.7, uv.y / 2.7, EARTH), 4.0).w;
+        let gray = dot(grit.color, vec3<f32>(0.3, 0.6, 0.1));
+        let fine = dot(grains.color, vec3<f32>(0.3, 0.6, 0.1));
+        // (How much of it is grit, how much sand.)
+        let stony = smoothstep(0.42, 0.62, grit.height + 0.7 * (patch - 0.5));
+        var sand = matter::Matter {
+            color: mix(vec3<f32>(0.098, 0.081, 0.061), vec3<f32>(0.064, 0.056, 0.047), smoothstep(0.4, 0.6, patch)) * (0.35 + 3.4 * fine) * (0.45 + grains.height),
+            height: 0.35 + 0.3 * grains.height,
+            tilt: grains.tilt * 0.7,
+            roughness: 0.94,
+        };
+        grit.color = mix(vec3<f32>(gray), grit.color, 0.55) * vec3<f32>(0.78, 0.73, 0.66) * (0.3 + 1.2 * grit.height);
+        grit.roughness = 0.8;
+        sand = matter::blend(sand, grit, stony);
+        gravel = matter::blend(gravel, sand, on_bar * (1.0 - 0.45 * smoothstep(0.55, 0.75, gravel.height)));
+        // (The loam comes in by patches, washed and dried as pale as the sand.)
+        let bare = on_bar * smoothstep(0.85, 0.5, v.color.x + 0.35 * (patch - 0.5)) * smoothstep(0.3, 0.05, v.color.y);
+        soil = matter::blend(soil, sand, bare * 0.85);
     }
     soil = matter::blend(soil, turf, over(soil, turf, max(v.color.y, 0.88 * closed)));
     var m = matter::blend(gravel, soil, over(gravel, soil, v.color.x));
@@ -233,8 +258,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         m.color *= mix(1.0, 0.55 + 0.6 * patches, far);
         // The bar's cobbles, by the gravel scan blown up to their size.
         let cobbles = lay(turned / (params.sizes.x * 6.0), GRAVEL);
+        // (And the worn soil by it: what grows there in tufts shades it.)
+        m.color *= mix(1.0, 0.5, far * smoothstep(0.05, 0.4, v.color.x) * smoothstep(0.6, 0.1, v.color.y));
         let bar = far * (1.0 - v.color.x);
-        m.color *= mix(1.0, 0.25 + 1.1 * smoothstep(0.25, 0.8, cobbles.height), bar);
+        m.color *= mix(vec3<f32>(1.0), vec3<f32>(0.6, 0.63, 0.68) * (0.25 + 1.1 * smoothstep(0.25, 0.8, cobbles.height)), bar);
         m.tilt = m.tilt + cobbles.tilt * bar;
         m.color = mix(m.color, m.color * vec3<f32>(0.8, 1.0, 0.7), far * closed * (1.0 - dry));
     }
