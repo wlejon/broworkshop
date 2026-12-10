@@ -32,6 +32,7 @@ burns on the gravel bar by night.
 | `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, and trot off when one comes near; their legs walk by planted hooves, bent to reach them |
 | `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current |
+| `leaves.js`, `shaders/leaf.bk` | the willows' leaves: lying on the shingle, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
 | `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, the fire's flutter and crackle, nine birds' songs and calls, crickets, the glen's echo |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |

@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, clouds, ground, fire, birds, dipper, deer, trees, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, clouds, ground, fire, birds, dipper, deer, trees, leaves, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -196,6 +196,22 @@ test('trout keep to the water, butterflies to the air, and moths to the fire', (
     live(HOURS.night, 20, (t) => { if (t > 15) home = Math.max(home, ...life.flutterers.each.slice(0, 5).map(({ p }) => Math.hypot(p[0] - fire.foot[0], p[2] - fire.foot[2]))); });
     check(home < 3, `moths ${home} m from the fire at the most`);
     day.apply(HOURS.morning);
+});
+
+test('leaves go down the stream, keep to it, and come down in a gust', () => {
+    const eye = VIEWS.bank.eye, afloat = () => leaves.each.filter((l) => l.how === 'afloat');
+    const on = afloat().filter((l) => Math.abs(l.p[2] - eye[2]) < 15), was = on.map((l) => l.p[2]);
+    for (let i = 0; i < 90; i++) leaves.update(1 / 30, eye);
+    const gone = on.map((l, i) => l.p[2] - was[i]).sort((a, b) => a - b);
+    check(gone[gone.length >> 1] > 0.6 && gone[gone.length >> 1] < 2.8, `${gone[gone.length >> 1]} m in 3 s`);
+    for (let i = 0; i < 1800; i++) leaves.update(1 / 30, eye);
+    check(afloat().every((l) => pastEdge(l.p[0], l.p[2]) < 0.1), 'they keep to the water');
+    const blow = breeze.strength;
+    breeze.strength = 1.6;
+    let most = 0;
+    for (let i = 0; i < 240; i++) { leaves.update(1 / 30, eye); most = Math.max(most, leaves.each.filter((l) => l.how === 'aloft').length); }
+    breeze.strength = blow;
+    check(most > 8, `${most} in the air at the most`);
 });
 
 test('the breeze comes and goes without a beat', () => {
