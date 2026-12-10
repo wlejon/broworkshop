@@ -38,10 +38,15 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Broad patches where it has moulted, and the hairs, long one way.
     let patches = noise(at * 7.0) * 0.6 + noise(at * 19.0) * 0.4;
     let hairs = noise(vec2<f32>(at.x * 95.0 + at.y * 40.0, at.y * 420.0 - at.x * 130.0));
-    out.base_color = v.v0.xyz * mix(1.0, params.tone * (0.78 + 0.44 * patches) * mix(1.0, 0.62 + 0.76 * hairs, close), hair);
+    // (A coat's hairs shade one another: deepest looked at straight, where
+    // one sees in between them, and pale along its edge.)
+    let facing = max(dot(s.normal, normalize(-v.world_pos)), 0.0);
+    let deep = mix(1.2, 0.36, sqrt(facing));
+    let dun = mix(vec3<f32>(1.0), vec3<f32>(0.86, 1.02, 1.12), smoothstep(0.35, 0.75, patches));
+    out.base_color = v.v0.xyz * mix(vec3<f32>(1.0), dun * params.tone * deep * (0.6 + 0.8 * patches) * mix(1.0, 0.45 + 1.1 * hairs, close), hair);
     out.normal = normalize(s.normal + (hairs - 0.5) * 0.35 * close * vec3<f32>(0.3, 0.8, 0.5));
     out.roughness = mix(0.28, 0.78, hair);
-    out.specular = mix(0.8, 0.22, hair);
+    out.specular = mix(0.8, 0.1, hair);
     out.subsurface = 0.03 * hair;
     out.metallic = 0.0;
     return out;
