@@ -48,8 +48,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // It holds in the hollows of what faces up, above the splash.
         let hold = s.normal.y * 0.9 + 1.4 * (broad - 0.5) + 0.5 * (0.5 - m.height) + params.moss_share - 1.0;
         lift = smoothstep(0.3, 0.6, hold + 0.35 * (g.w - 0.5)) * smoothstep(0.1, 0.26, y);
-        let green = matter::linear_of(g.xyz) * vec3<f32>(0.95, 0.62, 0.8);
-        m.color = mix(m.color, green * (0.45 + 0.9 * g.w), lift);
+        m.color = mix(m.color, matter::moss_of(g, smoothstep(0.6, 0.35, broad)), lift);
         m.roughness = mix(m.roughness, 0.95, lift);
     }
     m = matter::wetted(m, wet);

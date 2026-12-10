@@ -32,6 +32,15 @@ pub fn blend(a: Matter, b: Matter, t: f32) -> Matter {
     };
 }
 
+// Moss, of its scan's colour and height `g`: a deep olive, dark between its
+// tufts and yellower at their tips, browned here and there (`dry`, 0..1).
+pub fn moss_of(g: vec4<f32>, dry: f32) -> vec3<f32> {
+    let c = linear_of(g.xyz);
+    let light = dot(c, vec3<f32>(0.3, 0.6, 0.1));
+    let tint = mix(vec3<f32>(0.62, 0.74, 0.17), vec3<f32>(0.95, 0.74, 0.3), dry);
+    return mix(c * vec3<f32>(0.8, 0.5, 0.8), tint * light, 0.75) * (0.2 + 0.75 * g.w);
+}
+
 // Water in the pores darkens and deepens a colour, and fills the roughness:
 // `wet` 0 dry to 1 under a film.
 pub fn wetted(m: Matter, wet: f32) -> Matter {

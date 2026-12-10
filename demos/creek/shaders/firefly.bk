@@ -23,9 +23,9 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // Never under a pixel or so across, and fainter for being drawn larger.
     let away = length(place + drift - scene::camera.eye_world.xyz);
     let body = 0.0035;
-    let size = max(body, away * 0.0015);
+    let size = max(body, away * 0.00045);
     v.pos = drift + v_in.pos * size * step(0.01, lit);
-    v.v0 = vec4<f32>(lit * max(body * body / (size * size), 0.12), 0.0, 0.0, 0.0);
+    v.v0 = vec4<f32>(lit * max(body * body / (size * size), 0.06), 0.0, 0.0, 0.0);
     return v;
 }
 

@@ -48,16 +48,18 @@ async function createLog(scene, scans) {
     const shape = (along, round) => grid(along, round, (u, v, o) => {
             // s along it, its last few rows drawn in over the broken end.
             const a = v * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
-            const torn = 0.1 * noise(ca * 2.1, sa * 2.1, 3.3) + 0.06 * noise(ca * 6, sa * 6, 8.3);
+            // Broken across long ago, and weathered since: a slant, its splinters gone.
+            const torn = 0.05 * ca + 0.02 * noise(ca * 1.3, sa * 1.3, 3.3);
             const end = Math.min(1, Math.min(u, 1 - u) / 0.012), along = Math.min(1, Math.max(0, (u - 0.012) / 0.976));
             const s = along * L + (u < 0.5 ? -1 : 1) * torn * (Math.abs(along - 0.5) * 2) ** 12;
             const knot = Math.max(0, 1 - Math.hypot((s - 2.7) / 0.11, (v - 0.2) / 0.07)) + Math.max(0, 1 - Math.hypot((s - 1.3) / 0.09, (v - 0.4) / 0.06));
             const r = end * (R * (0.72 + 0.4 * along) * (1 + 0.12 * noise(s * 1.4, ca, sa)) + 0.022 * bark.at(v, s / bark.size) + 0.035 * knot);
-            const bow = 0.06 * Math.sin(s / L * 3.1) + 0.03 * noise(s * 0.9, 1, 5), t = s * len / L, deep = (1 - end) * 0.05 * noise(ca * 3, sa * 3, r * 30);
+            const bow = 0.06 * Math.sin(s / L * 3.1) + 0.03 * noise(s * 0.9, 1, 5), t = s * len / L, deep = (1 - end) * (0.015 + 0.015 * noise(ca * end * 4, sa * end * 4, 2.5));
             const q = t + (u < 0.5 ? deep : -deep);
             for (let i = 0; i < 3; i++) o.p[i] = tip[i] + d[i] * q + side[i] * (r * ca + bow) + up[i] * r * sa;
             o.uv[0] = v; o.uv[1] = s / bark.size;
             o.c[0] = Math.max(1 - end, smooth(0.35, 0.6, noise(s * 1.1, ca * 0.9, sa * 0.9)));
+            o.c[1] = end < 1 ? 1 : 0; o.c[2] = end;
     });
     const node = scene.createInstancedMesh({
         name: 'log', doubleSided: true, capacity: 1, instances: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1]),

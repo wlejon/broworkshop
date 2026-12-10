@@ -23,11 +23,23 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let bare = smoothstep(0.35, 0.65, v.color.x + 0.3 * (0.5 - m.height));
     m.color = mix(m.color, wood, bare);
     let p = v.world_pos + scene::camera.eye_world.xyz;
+    // color.y: the broken face, color.z how far out from its heart: its
+    // rings, grey with age, and the cracks that open from the heart.
+    if (v.color.y > 0.5) {
+        let a = v.uv.x * 6.2832;
+        let out_to = v.color.z + 0.035 * sin(a * 2.0 + 1.0) + 0.02 * sin(a * 5.0);
+        let ring = 0.5 + 0.5 * sin(95.0 * out_to + 6.0 * sin(out_to * 9.0));
+        let crack = smoothstep(0.93, 1.0, sin(a * 4.0 + 1.7 * sin(a) + 2.0 * out_to)) * smoothstep(0.1, 0.4, v.color.z);
+        let face = vec3<f32>(0.2, 0.165, 0.125) * (0.55 + 0.45 * ring) * mix(1.0, 0.18, crack) * mix(1.0, 0.45, smoothstep(0.93, 0.99, v.color.z)) * mix(0.55, 1.0, smoothstep(0.0, 0.25, v.color.z));
+        m.color = face;
+        m.tilt = vec2<f32>(0.0);
+        m.roughness = 0.9;
+    }
     let g = moss.sample(custom::repeat, p.xz / 0.4);
     let broad = moss.sample_lod(custom::repeat, p.xz / 1.9, 4.0).w;
     let hold = s.normal.y * 0.8 + 1.5 * (broad - 0.5) + 0.35 * (g.w - 0.5);
     let lift = smoothstep(0.45, 0.75, hold) * smoothstep(0.1, 0.25, p.y) * (1.0 - bare);
-    m.color = mix(m.color, matter::linear_of(g.xyz) * vec3<f32>(0.95, 0.62, 0.8) * (0.45 + 0.9 * g.w), lift);
+    m.color = mix(m.color, matter::moss_of(g, smoothstep(0.6, 0.35, broad)), lift);
     m.roughness = mix(m.roughness, 0.95, lift);
     m = matter::wetted(m, matter::wetness(p.y, m.height));
     let along = normalize(cross(s.normal, vec3<f32>(0.1, 0.99, 0.0)));
