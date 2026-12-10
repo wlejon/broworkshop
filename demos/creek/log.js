@@ -45,7 +45,7 @@ function trunkMesh(at, bark, along, round) {
         const deep = (1 - end) * (0.05 + 0.1 * noise(ca * end * 5, sa * end * 5, 2.5));
         at(s + deep, r * ca + bowAt(s), r * sa, o.p);
         o.uv[0] = v; o.uv[1] = s / bark.size;
-        o.c[0] = Math.max(1 - end, smooth(0.4, 0.62, noise(s * 1.1, ca * 0.9, sa * 0.9)) * smooth(LENGTH, LENGTH - 0.6, s));
+        o.c[0] = Math.max(1 - end, smooth(0.4, 0.62, noise(s * 1.1, ca * 0.9, sa * 0.9) + 0.3 * noise(s * 4, ca * 2.2, sa * 2.2)) * smooth(LENGTH, LENGTH - 0.6, s));
         o.c[1] = end < 1 ? 1 : 0; o.c[2] = end;
         o.c[3] = 0.6 * smooth(LENGTH - 0.35, LENGTH, s);
     });
@@ -55,7 +55,7 @@ function trunkMesh(at, bark, along, round) {
 function limbsMesh(at, bark, sides, fine) {
     const rnd = random(4410), out = new Soup();
     // Out from `p`, at first along `way`, wandering and bending by `bend`.
-    const limb = (p, way, len, r0, { wander, bend, taper, earth, bare, steps, forks = 0, keep = true }) => {
+    const limb = (p, way, len, r0, { wander, bend, taper, earth, bare, steps, forks = 0, keep = true, snapped = false }) => {
         const line = [p], radii = [r0], own = rnd() * 90;
         let q = p, dir = way;
         for (let k = 1; k <= steps; k++) {
@@ -64,6 +64,16 @@ function limbsMesh(at, bark, sides, fine) {
             q = q.map((x, j) => x + dir[j] * len / steps);
             line.push(q);
             radii.push(r0 * (1 - taper * t) * (1 + 0.16 * noise(own, t * 7, 4.1)));
+        }
+        if (snapped) {
+            // Swollen where it leaves the trunk, and broken off slantwise: a
+            // splinter standing on one side.
+            radii[0] *= 1.7;
+            const side = unit([noise(own, 1, 2) + 0.2, noise(own, 3, 4), noise(own, 5, 6)]), r = radii[steps];
+            for (const [on, off, w] of [[0.2, 0.25, 0.72], [1.3, 0.5, 0.36], [2.6, 0.62, 0.1]]) {
+                line.push(q.map((x, j) => x + (dir[j] * on + side[j] * off) * r));
+                radii.push(r * w);
+            }
         }
         if (keep) out.tube(line, radii, sides, bark.size, (t) => [bare, 0, 1, earth * (1 - 0.55 * t)]);
         for (let f = 0; f < forks; f++) {
@@ -76,12 +86,13 @@ function limbsMesh(at, bark, sides, fine) {
     // Boughs, in the whorls a spruce grows them in, most gone at the collar.
     for (let s = 0.35; s < LENGTH - 0.7; s += 0.2 + 0.12 * rnd()) {
         for (let k = 0; k < 4; k++) {
-            const a = k * 1.571 + s * 2.1 + rnd() * 0.8, held = rnd(), long = held < 0.55 ? 0.02 + 0.05 * rnd() : held < 0.9 ? 0.08 + 0.16 * rnd() : 0.35 + 0.4 * rnd();
+            const a = k * 1.571 + s * 2.1 + rnd() * 0.8, held = rnd(), long = held < 0.55 ? 0.02 + 0.05 * rnd() : held < 0.84 ? 0.04 + 0.14 * rnd() ** 2 : 0.3 + 0.45 * rnd();
             // (What pointed down it fell on.)
             if (Math.sin(a) > 0.2 && long > 0.07) continue;
             const r = 0.82 * girth(s, a, bark, (a / 6.283) % 1), p = [0, 0, 0], r0 = 0.007 + 0.011 * rnd();
             at(s, r * Math.cos(a) + bowAt(s), r * Math.sin(a), p);
-            limb(p, dirOf(Math.cos(a), Math.sin(a), -0.35), long + 0.18 * r, r0, { wander: 0.16, bend: [0, -0.25, 0], taper: long > 0.3 ? 0.8 : 0.3, earth: 0, bare: long > 0.07 ? 0.8 : 0.4, steps: long > 0.3 ? 9 : 4, forks: long > 0.3 ? 4 : 0, keep: fine || r0 > 0.011 });
+            const bough = long > 0.25;
+            limb(p, dirOf(Math.cos(a), Math.sin(a), -0.35), long + 0.18 * r, r0, { wander: bough ? 0.3 : 0.1, bend: [0, bough ? -0.5 : -0.1, 0], taper: bough ? 0.8 : 0.3, earth: 0, bare: long > 0.07 ? 0.8 : 0.4, steps: bough ? 11 : 4, forks: bough ? 7 : 0, keep: fine || r0 > 0.011, snapped: !bough });
         }
     }
     // Roots, out flat as they lay under the turf: stout ones off the ribs,
@@ -129,9 +140,10 @@ export async function createLog(scene, scans, mossy) {
     const shape = (along, round, sides, rings) => Mesh.merge([trunkMesh(at, bark, along, round), limbsMesh(at, bark, sides, sides > 4), earthMesh(at, litter, rings, round)]);
     const row = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1]);
     // (As log.bk has it.)
-    mossy.push({ mesh: trunkMesh(at, bark, 320, 72), row, holds: ({ p, n, color, uv }) => {
-        const bare = smooth(0.35, 0.65, color[0] - 0.3 * bark.at(uv[0], uv[1]));
-        const hold = n[1] * 0.8 + 1.5 * moss.broad(p[0] / 1.9, p[2] / 1.9) + 0.35 * moss.at(p[0] / 0.4, p[2] / 0.4);
+    const over = (uv) => [0.88 * Math.abs(uv[0] - 0.5), uv[1] * bark.size];
+    mossy.push({ mesh: trunkMesh(at, bark, 320, 72), row, over, holds: ({ p, n, color, uv }) => {
+        const bare = smooth(0.35, 0.65, color[0] - 0.3 * bark.at(uv[0], uv[1])), q = over(uv);
+        const hold = n[1] * 0.7 + 1.5 * moss.broad(q[0] / 1.9, q[1] / 1.9) + 2.4 * moss.broad(q[1] / 2.9 + 0.37, q[0] / 2.9) + 0.35 * moss.at(q[0] / 0.4, q[1] / 0.4);
         return smooth(0.45, 0.75, hold) * smooth(0.1, 0.25, p[1]) * (1 - bare) * (1 - smooth(0.1, 0.5, color[3]));
     } });
     const node = scene.createInstancedMesh({
@@ -139,6 +151,6 @@ export async function createLog(scene, scans, mossy) {
         lods: [[700, 200, 10, 90, 0, 3], [320, 72, 6, 36, 3, 8], [120, 24, 3, 8, 8, 0]].map(([along, round, sides, rings, from, to]) => ({ mesh: shape(along, round, sides, rings), minDistance: from, maxDistance: to, fade: 0.1, castsShadow: round === 72 })),
     });
     node.hookStill = true;
-    await hook(node, 'log', { fine: 0.5 }, { bark: bark.matter, bark_relief: bark.relief, moss: moss.matter, soil: litter.matter });
+    await hook(node, 'log', { fine: 0.5, size: bark.size }, { bark: bark.matter, bark_relief: bark.relief, moss: moss.matter, soil: litter.matter });
     return node;
 }

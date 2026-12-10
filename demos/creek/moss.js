@@ -31,9 +31,10 @@ function cushionMesh(seed, sprigs, rows, stout) {
 /**
  * Cushions on a mesh, strewn evenly over its faces: `row` is its instance
  * (16 floats), holds({ p, n, at, color, uv }) how surely moss is at a place
- * (0..1), p and n in the world, `at` in the mesh.
+ * (0..1), p and n in the world, `at` in the mesh; over(uv), where the hook
+ * reads its moss there (m; else by x and z in the world).
  */
-function strewn(into, { mesh, row, holds }, rnd) {
+function strewn(into, { mesh, row, holds, over }, rnd) {
     const { positions: P, normals: N, colors: C, uvs: U, indices: I } = mesh;
     const turned = (v, w) => [0, 4, 8].map((r) => row[r] * v[0] + row[r + 1] * v[1] + row[r + 2] * v[2] + w * row[r + 3]);
     const mixed = (from, width, t, b) => Array.from({ length: width }, (_, k) => from[t[0] * width + k] * b[0] + from[t[1] * width + k] * b[1] + from[t[2] * width + k] * b[2]);
@@ -48,7 +49,7 @@ function strewn(into, { mesh, row, holds }, rnd) {
             if (held < 0.25 + 0.4 * rnd()) continue;
             // Upright on the face, but turned half back to the light.
             const up = unit([n[0], n[1] + 0.35, n[2]]), yaw = rnd() * 6.283, x = unit(cross(up, [Math.cos(yaw), 0.02, Math.sin(yaw)])), z = cross(x, up), g = (0.7 + 0.6 * rnd()) * (0.6 + 0.4 * held);
-            into.push(x[0] * g, up[0] * g, z[0] * g, p[0], x[1] * g, up[1] * g, z[1] * g, p[1], x[2] * g, up[2] * g, z[2] * g, p[2], p[0], p[2], rnd(), held);
+            into.push(x[0] * g, up[0] * g, z[0] * g, p[0], x[1] * g, up[1] * g, z[1] * g, p[1], x[2] * g, up[2] * g, z[2] * g, p[2], ...(over ? over(mixed(U, 2, t, bary)) : [p[0], p[2]]), rnd(), held);
         }
     }
 }

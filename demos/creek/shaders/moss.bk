@@ -12,7 +12,7 @@ import matter;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
-    // instance_color: x and z in the world (m), its own number, how surely it
+    // instance_color: where its moss is read (m), its own number, how surely it
     // holds. color: x how far up its sprig, y the sprig's number, z how far
     // out from the cushion's heart.
     v.v0 = vec4<f32>(v_in.color.x, v_in.color.y, v_in.instance_color.z, v_in.color.z);

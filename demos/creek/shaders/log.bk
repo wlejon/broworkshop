@@ -7,7 +7,10 @@ import scene;
 import custom;
 import matter;
 
-struct Params { fine: f32 }
+struct Params {
+    fine: f32,
+    size: f32,   // the bark scan's width (m)
+}
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var bark: texture2d<vec4<f32>>;
 @binding(4, 2) var bark_relief: texture2d<vec4<f32>>;
@@ -20,7 +23,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     m.color *= vec3<f32>(0.62, 0.52, 0.44) * (0.5 + 0.9 * m.height);
     // color.x: bare wood, weathered grey-brown with its grain along it.
     let grain = bark.sample(custom::repeat, vec2<f32>(v.uv.x * 5.0, v.uv.y * 0.35)).w;
-    let wood = vec3<f32>(0.115, 0.09, 0.068) * (0.45 + 0.9 * grain);
+    let wood = vec3<f32>(0.072, 0.06, 0.049) * (0.3 + 1.2 * grain);
     let bare = smoothstep(0.35, 0.65, v.color.x + 0.3 * (0.5 - m.height));
     m.color = mix(m.color, wood, bare);
     let p = v.world_pos + scene::camera.eye_world.xyz;
@@ -52,13 +55,18 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         m.tilt *= 1.0 - caked;
         crumbs = vec3<f32>(c.w - 0.5, f.w - 0.5, c.w - f.w) * 0.5 * caked;
     }
-    let g = moss.sample(custom::surface_repeat, p.xz / 0.4);
-    let broad = moss.sample_lod(custom::repeat, p.xz / 1.9, 4.0).w;
-    let hold = s.normal.y * 0.8 + 1.5 * (broad - 0.5) + 0.35 * (g.w - 0.5);
+    // Where on it, round and along (m): its underside its top's mirror image,
+    // so it has no seam.
+    let q = vec2<f32>(0.88 * abs(v.uv.x - 0.5), v.uv.y * params.size);
+    let g = moss.sample(custom::surface_repeat, q / 0.4);
+    let broad = moss.sample_lod(custom::repeat, q / 1.9, 4.0).w;
+    // (Patches of its own, whatever the bark's scan does as it comes round again.)
+    let wide = moss.sample_lod(custom::repeat, vec2<f32>(q.y / 2.9 + 0.37, q.x / 2.9), 4.0).w;
+    let hold = s.normal.y * 0.7 + 1.5 * (broad - 0.5) + 2.4 * (wide - 0.5) + 0.35 * (g.w - 0.5);
     let lift = smoothstep(0.45, 0.75, hold) * smoothstep(0.1, 0.25, p.y) * (1.0 - bare) * (1.0 - smoothstep(0.1, 0.5, v.color.w));
     m.color = mix(m.color, matter::moss_of(g, smoothstep(0.6, 0.35, broad)), lift);
     m.roughness = mix(m.roughness, 0.8, lift);
-    let lean = matter::moss_lean(moss, custom::repeat, p.xz / 0.4);
+    let lean = matter::moss_lean(moss, custom::repeat, q / 0.4);
     m = matter::wetted(m, matter::wetness(p.y, m.height));
     let along = normalize(cross(s.normal, vec3<f32>(0.1, 0.99, 0.0)));
     let around = cross(along, s.normal);

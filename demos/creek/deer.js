@@ -62,7 +62,7 @@ function build(stag) {
 }
 
 // Its coat, red over the back, pale beneath and round the tail, grey down the legs.
-const RED = [0.043, 0.0255, 0.0165], FLANK = [0.056, 0.0345, 0.0225], BELLY = [0.088, 0.072, 0.056], RUMP = [0.2, 0.16, 0.11], SHANK = [0.046, 0.035, 0.0275];
+const RED = [0.043, 0.0255, 0.0165], FLANK = [0.056, 0.0345, 0.0225], BELLY = [0.088, 0.072, 0.056], RUMP = [0.2, 0.16, 0.11], SHANK = [0.068, 0.05, 0.037];
 const MANE = [0.036, 0.023, 0.016], NOSE = [0.009, 0.008, 0.0075], FACE = [0.05, 0.037, 0.028], HOOF = [0.014, 0.012, 0.011], HORN = [0.075, 0.053, 0.036], TIP = [0.3, 0.26, 0.2];
 const over = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 function coat([x, y, z], [, ny, nz], stag) {
