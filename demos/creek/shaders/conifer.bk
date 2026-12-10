@@ -49,7 +49,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // (What its smaller image has evened out is told apart again: the
         // needles on top from the dark under them.)
         let light = dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1));
-        green = mix(vec3<f32>(light), c.xyz, 0.85) * mix(0.08, 0.24, open) * clamp(light / 0.035, 0.3, 1.7);
+        green = mix(vec3<f32>(light), c.xyz, 0.85) * mix(0.11, 0.33, open) * clamp(light / 0.035, 0.3, 1.7);
         out.sun_visibility = s.sun_visibility * mix(0.25, 1.0, open);
         out.alpha = c.w;
     } else if (needles > 0.5) {
@@ -70,6 +70,6 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.metallic = 0.0;
     out.specular = 0.06;
     out.leaf = needles;
-    out.subsurface = mix(0.035, 0.1, smoothstep(15.0, 60.0, v.cam_dist)) * needles;
+    out.subsurface = mix(0.07, 0.1, smoothstep(15.0, 60.0, v.cam_dist)) * needles;
     return out;
 }
