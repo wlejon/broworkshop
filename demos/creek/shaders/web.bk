@@ -1,0 +1,127 @@
+// A spider's web (webs.js), drawn thread by thread on its plane: its frame,
+// its spokes, the spiral round them, and the one who made it at the hub. A
+// thread is far finer than a pixel, so each takes as much of a pixel as it
+// is wide; it shows by the light it sends on, or by the drops that bead it.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+
+struct Params {
+    dew: f32,   // how thick the drops hang on it, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+
+const SPOKES: f32 = 23.0;
+const PITCH: f32 = 0.0052;   // m between turns of the spiral
+
+fn number(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+// How much of a pixel `px` m wide a thread `wide` m across takes, its middle `off` m away.
+fn taken(off: f32, wide: f32, px: f32) -> f32 {
+    return min(1.0, wide / px) * (1.0 - smoothstep(0.35 * max(px, wide), 1.0 * max(px, wide), abs(off)));
+}
+
+// The light a thread running along t sends to the eye: a line along it
+// glints where it lies square to the half way between the eye and the sun.
+fn lit(t: vec3<f32>, half_way: vec3<f32>) -> f32 {
+    let a = dot(t, half_way);
+    return pow(max(1.0 - a * a, 0.0), 140.0);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // color: x 1 at the hub, 0 at the rim; y how far the hub is from that side of the frame (m); z its number.
+    let gust = scene::wind_gust_at_time(v_in.pos.xz, v_in.time, true);
+    v.pos += v_in.normal * (v_in.color.x * (0.004 * sin(v_in.time * 2.3 + v_in.color.z * 2.0) + 0.006 * gust * sin(v_in.time * 5.1 + v_in.color.z)));
+    v.v0 = v_in.color;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let q = v.uv;
+    let own = round(v.v0.z);
+    let px = max(length(fwidth(q)) * 0.75, 1e-5);
+    let r = length(q);
+    let a = atan2(q.y, q.x);
+    let up = normalize(v.normal);
+    let e1 = normalize(cross(up, vec3<f32>(0.0, 1.0, 0.0)));
+    let e2 = cross(up, e1);
+    let dir = normalize(v.world_pos);
+    let half_way = normalize(lighting::to_sun() - dir);
+    let dew = params.dew;
+
+    // The spokes, not quite evenly set.
+    let turn = (a / 6.2832 + 0.5) * SPOKES;
+    let near = round(turn);
+    let set = near + 0.5 * (number(vec2<f32>(near - SPOKES * floor(near / SPOKES), own)) - 0.5);
+    let spoke_a = (set / SPOKES - 0.5) * 6.2832;
+    let spoke = vec2<f32>(cos(spoke_a), sin(spoke_a));
+    let off_spoke = q.x * spoke.y - q.y * spoke.x;
+    // The spiral: straight from spoke to spoke, some turns let go of. It ends short of the frame.
+    let edge = v.v0.x * v.v0.y;   // m in from the frame
+    let between = abs(fract(turn) - 0.5);
+    let round_at = r * (1.0 - 0.02 * (0.5 - between)) / PITCH + a / 6.2832;
+    let wind = round(round_at);
+    let gone = step(number(vec2<f32>(wind + 7.0, floor(turn) + 31.0 * own)), 0.07);
+    let reach = 0.085 + 0.012 * sin(a * 2.0 + own) + 0.006 * number(vec2<f32>(floor(turn), own + 3.0));
+    let spun = smoothstep(0.012, 0.014, r) * step(0.01, edge) * step(wind * PITCH, reach) * (1.0 - gone);
+    let off_spiral = (round_at - wind) * PITCH;
+
+    let dirs_spoke = e1 * spoke.x + e2 * spoke.y;
+    let dirs_round = (e1 * -q.y + e2 * q.x) / max(r, 1e-4);
+    let silk = mix(0.00004, 0.00006, dew);
+    // Drops bead the spiral; strung so close that from any way off they are a thread of light.
+    let bead_at = a * r / 0.0016;
+    let bead = number(vec2<f32>(floor(bead_at), wind + own * 50.0));
+    let round_bead = smoothstep(0.5, 0.2, abs(fract(bead_at) - 0.5)) * step(0.25, bead);
+    let drop = dew * mix(round_bead, 0.5, smoothstep(0.0004, 0.0012, px)) * (0.5 + 0.7 * bead);
+    let t_spoke = taken(off_spoke, silk * 1.5, px) * step(0.0015, edge);
+    let t_spiral = taken(off_spiral, silk + 0.0007 * drop, px) * spun;
+    let t_frame = taken(edge, silk * 2.5, px);
+
+    let sun = lighting::sun_light(v.world_pos);
+    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183;
+    let toward = max(dot(dir, lighting::to_sun()), 0.0);
+    let g_spoke = lit(dirs_spoke, half_way);
+    let g_round = lit(dirs_round, half_way);
+    var light = (t_spoke + t_frame) * (sky * 0.45 + sun * (0.04 + 1.2 * g_spoke)) + t_spiral * (sky * mix(0.45, 1.0, dew) + sun * (0.04 + 1.2 * g_round));
+    // (A drop sends the sun on, most of it nearly straight; here and there one burns.)
+    light += t_spiral * dew * sun * (0.6 * pow(toward, 5.0) + 2.5 * step(0.96, fract(bead * 37.0 + dot(dir, vec3<f32>(9.0, 13.0, 7.0)))));
+    var cover = clamp(t_spoke + t_spiral + t_frame, 0.0, 1.0);
+
+    // The spider, head down at the hub.
+    let h = vec2<f32>(q.x, q.y) / 0.001;   // mm
+    let down = normalize(vec2<f32>(dot(e1, vec3<f32>(0.0, -1.0, 0.0)), dot(e2, vec3<f32>(0.0, -1.0, 0.0))) + vec2<f32>(1e-4, 0.0));
+    let b = vec2<f32>(h.x * down.y - h.y * down.x, dot(h, down));
+    let pm = px / 0.001;
+    var body = smoothstep(pm * 0.5, -pm * 0.5, (length((b + vec2<f32>(0.0, 2.0)) / vec2<f32>(2.3, 3.0)) - 1.0) * 2.5);
+    body = max(body, smoothstep(pm * 0.5, -pm * 0.5, (length((b - vec2<f32>(0.0, 1.6)) / vec2<f32>(1.2, 1.5)) - 1.0) * 1.3));
+    var legs: f32 = 0.0;
+    for (var i: i32 = 0; i < 4; i += 1) {
+        let la = 0.5 + 0.72 * (i as f32);
+        let way = vec2<f32>(sin(la), cos(la));
+        let m = vec2<f32>(abs(b.x), b.y - 1.6);
+        let l = dot(m, way);
+        let bend = 0.9 * sin(clamp(l / 8.5, 0.0, 1.0) * 3.1416);
+        legs = max(legs, taken(m.x * way.y - m.y * way.x + bend, 0.4, pm) * step(0.0, l) * step(l, 8.5));
+    }
+    let spider = max(body, legs);
+    let cross_mark = smoothstep(0.35, 0.15, abs(b.x)) * smoothstep(2.4, 1.8, abs(b.y + 2.2)) + smoothstep(0.35, 0.15, abs(b.y + 2.8)) * smoothstep(1.3, 0.9, abs(b.x));
+    let hide = mix(vec3<f32>(0.05, 0.03, 0.016), vec3<f32>(0.35, 0.31, 0.25), clamp(cross_mark, 0.0, 1.0) * body);
+    light = mix(light, hide * (sky * 0.6 + sun * 0.3), spider);
+    cover = max(cover * (1.0 - spider), spider);
+
+    let fade = 1.0 - smoothstep(5.0, 8.0, v.cam_dist);
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    out.metallic = 0.0;
+    out.emissive = light / max(cover, 1e-3);
+    out.alpha = cover * fade;
+    return out;
+}

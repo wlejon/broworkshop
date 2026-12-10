@@ -51,8 +51,12 @@ function trunkMesh(at, bark, along, round) {
     });
 }
 
-/** Its dead boughs, snapped short, and its roots: tubes of `sides`, the finest left out of the coarse ones. The long boughs' tips are added to `tips`. */
-function limbsMesh(at, bark, sides, fine, tips) {
+/**
+ * Its dead boughs, snapped short, and its roots: tubes of `sides`,
+ * the finest left out of the coarse ones. Added to `boughs`, for each long
+ * bough, its `line` and three places `along` the trunk from it.
+ */
+function limbsMesh(at, bark, sides, fine, boughs) {
     const rnd = random(4410), out = new Soup();
     // Out from `p`, at first along `way`, wandering and bending by `bend`.
     const limb = (p, way, len, r0, { wander, bend, taper, earth, bare, steps, forks = 0, keep = true, snapped = false, collar = 0 }) => {
@@ -85,7 +89,7 @@ function limbsMesh(at, bark, sides, fine, tips) {
             radii.splice(0, past, ...grown.map(([, w]) => r0 * w));
         }
         if (keep) out.tube(line, radii, sides, bark.size, (t) => [collar ? bare * smooth(0.12, 0.5, t) : bare, 0, 1, earth * (1 - 0.55 * t)]);
-        if (collar) tips.push(line.at(-1));
+        if (collar) boughs.push({ line });
         for (let f = 0; f < forks; f++) {
             const k = 1 + Math.floor((0.25 + 0.65 * rnd()) * (steps - 1)), on = unit(line[k].map((x, j) => x - line[k - 1][j])), turn = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
             limb(line[k], unit(on.map((x, j) => x + 1.7 * turn[j])), len * (0.3 + 0.35 * rnd()), radii[k] * (0.35 + 0.3 * rnd()), { wander, bend, taper: 0.85, earth, bare, steps: Math.max(3, steps >> 1), forks: forks > 2 ? 1 : 0, keep: fine || radii[k] > 0.012 });
@@ -102,6 +106,7 @@ function limbsMesh(at, bark, sides, fine, tips) {
             const bough = long > 0.25, around = girth(s, a, bark, (a / 6.283) % 1), r = (bough ? 0.45 : 0.82) * around, p = [0, 0, 0], r0 = bough ? 0.007 + 0.011 * rnd() : 0.004 + 0.006 * rnd();
             at(s, r * Math.cos(a) + bowAt(s), r * Math.sin(a), p);
             limb(p, dirOf(Math.cos(a), Math.sin(a), -0.35), long + 0.18 * r, r0, { wander: bough ? 0.3 : 0.1, bend: [0, bough ? -0.5 : -0.1, 0], taper: bough ? 0.8 : 0.3, earth: 0, bare: long > 0.07 ? 0.8 : 0.4, steps: bough ? 11 : 4, forks: bough ? 7 : 0, keep: fine || !bough || r0 > 0.011, snapped: !bough, collar: bough ? 0.55 * around : 0 });
+            if (bough) boughs.at(-1).along = [0.07, 0.17, 0.27].map((on) => { const q = [0, 0, 0], l = girth(s + on, a, bark, (a / 6.283) % 1) + 0.012; at(s + on, l * Math.cos(a) + bowAt(s + on), l * Math.sin(a), q); return q; });
         }
     }
     // Roots, out flat as they lay under the turf: stout ones off the ribs,
@@ -151,12 +156,12 @@ export function dripsOf() {
     return places;
 }
 
-/** The log, with the tips of its dead boughs (`tips`); where moss grows on it is added to `mossy` (moss.js). */
+/** The log, with its long dead boughs (`boughs`, limbsMesh); where moss grows on it is added to `mossy` (moss.js). */
 export async function createLog(scene, scans, mossy) {
-    const { bark, moss, litter } = scans, { tip, d, side, down, len } = lie(), tips = [];
+    const { bark, moss, litter } = scans, { tip, d, side, down, len } = lie(), boughs = [];
     /** The place s m along it, x across and y down from its heart. */
     const at = (s, x, y, p) => { for (let i = 0; i < 3; i++) p[i] = tip[i] + d[i] * s * len / LENGTH + side[i] * x + down[i] * y; };
-    const shape = (along, round, sides, rings) => Mesh.merge([trunkMesh(at, bark, along, round), limbsMesh(at, bark, sides, sides > 4, sides === 10 ? tips : []),earthMesh(at, litter, rings, round)]);
+    const shape = (along, round, sides, rings) => Mesh.merge([trunkMesh(at, bark, along, round), limbsMesh(at, bark, sides, sides > 4, sides === 10 ? boughs : []),earthMesh(at, litter, rings, round)]);
     const row = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1]);
     // (As log.bk has it.)
     const over = (uv) => [0.88 * Math.abs(uv[0] - 0.5), uv[1] * bark.size];
@@ -171,5 +176,5 @@ export async function createLog(scene, scans, mossy) {
     });
     node.hookStill = true;
     await hook(node, 'log', { fine: 0.5, size: bark.size }, { bark: bark.matter, bark_relief: bark.relief, moss: moss.matter, soil: litter.matter });
-    return Object.assign(node, { tips });
+    return Object.assign(node, { boughs });
 }
