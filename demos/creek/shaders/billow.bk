@@ -1,0 +1,68 @@
+// The tiling noise the clouds are shaped by (clouds.js makes it once), N
+// cells a side. Of each cell: x soft noise with billows in it, y billows
+// alone, z great soft shapes swollen into heaps, w small billows, to wear an
+// edge with.
+pub const N: i32 = 128;
+
+fn hash3(x: i32, y: i32, z: i32, seed: i32) -> vec3<f32> {
+    var a: u32 = ((x * 374761393) ^ (y * 668265263) ^ (z * 873293251) ^ (seed * 1440662683)) as u32;
+    a = (a ^ (a >> 15u)) * 2246822519u;
+    a = (a ^ (a >> 13u)) * 3266489917u;
+    let b = (a ^ (a >> 16u)) * 1274126177u;
+    let c = (b ^ (b >> 15u)) * 2654435761u;
+    return vec3<f32>((a >> 8u) as f32, (b >> 8u) as f32, (c >> 8u) as f32) / 16777215.0;
+}
+
+fn wrapped(i: i32, cells: i32) -> i32 { return (i + cells) % cells; }
+
+// How near the nearest of one point a cell: 1 on it, falling away round.
+fn billow(p: vec3<f32>, cells: i32) -> f32 {
+    let q = p * (cells as f32);
+    let i = floor(q);
+    let f = q - i;
+    var near: f32 = 9.0;
+    for (var k: i32 = 0; k < 27; k += 1) {
+        let o = vec3<i32>(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1);
+        let h = hash3(wrapped(i.x as i32 + o.x, cells), wrapped(i.y as i32 + o.y, cells), wrapped(i.z as i32 + o.z, cells), cells);
+        let d = vec3<f32>(o.x as f32, o.y as f32, o.z as f32) + h - f;
+        near = min(near, dot(d, d));
+    }
+    return max(0.0, 1.0 - sqrt(near));
+}
+
+fn slope(x: i32, y: i32, z: i32, cells: i32, f: vec3<f32>) -> f32 {
+    let g = hash3(wrapped(x, cells), wrapped(y, cells), wrapped(z, cells), cells + 77) * 2.0 - 1.0;
+    return dot(g, f);
+}
+
+// Gradient noise, about -0.7 to 0.7.
+fn soft(p: vec3<f32>, cells: i32) -> f32 {
+    let q = p * (cells as f32);
+    let i = floor(q);
+    let f = q - i;
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let x = i.x as i32;
+    let y = i.y as i32;
+    let z = i.z as i32;
+    let a = mix(mix(slope(x, y, z, cells, f), slope(x + 1, y, z, cells, f - vec3<f32>(1.0, 0.0, 0.0)), u.x),
+                mix(slope(x, y + 1, z, cells, f - vec3<f32>(0.0, 1.0, 0.0)), slope(x + 1, y + 1, z, cells, f - vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y);
+    let b = mix(mix(slope(x, y, z + 1, cells, f - vec3<f32>(0.0, 0.0, 1.0)), slope(x + 1, y, z + 1, cells, f - vec3<f32>(1.0, 0.0, 1.0)), u.x),
+                mix(slope(x, y + 1, z + 1, cells, f - vec3<f32>(0.0, 1.0, 1.0)), slope(x + 1, y + 1, z + 1, cells, f - vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y);
+    return mix(a, b, u.z);
+}
+
+@kernel @grid(3)
+fn k_billow(g: grid<3>, out: write_store<vec4<f32>, 3>) {
+    let p = (vec3<f32>(g.x() as f32, g.y() as f32, g.z() as f32) + 0.5) / (N as f32);
+    let b4 = billow(p, 4);
+    let b9 = billow(p, 9);
+    let b = 0.68 * b4 + 0.32 * b9;
+    let s = 0.5 + 0.62 * (0.55 * soft(p, 4) + 0.3 * soft(p, 8) + 0.15 * soft(p, 16)) * 1.6;
+    let x = 0.5 + 1.5 * (0.7 * s + 0.3 * b - 0.5);
+    // Soft shapes, raised wherever a billow lies.
+    let heaps = 0.6 * b4 + 0.27 * billow(p, 8) + 0.13 * billow(p, 16);
+    let great = clamp(0.5 + 0.85 * (soft(p, 3) + 0.5 * soft(p, 6) + 0.25 * soft(p, 12)), 0.0, 1.0);
+    let z = mix(heaps, 1.0, great * 0.72);
+    let w = 0.5 * billow(p, 8) + 0.3 * billow(p, 17) + 0.2 * billow(p, 33);
+    out[g.x(), g.y(), g.z()] = clamp(vec4<f32>(x, 1.25 * b, z, 1.35 * w), vec4<f32>(0.0), vec4<f32>(1.0));
+}

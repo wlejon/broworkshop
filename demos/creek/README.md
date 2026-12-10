@@ -15,7 +15,7 @@ burns on the gravel bar by night.
 | `stones.js` | the bed of pebbles, the cobbles in their drifts, the boulders, the rock fallen from the crags |
 | `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
 | `creek.js` | puts it together with the ground, the log, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
-| `clouds.js` | the clouds: the tiling noise that shapes them, how many there are, their drift |
+| `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
