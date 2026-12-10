@@ -153,7 +153,8 @@ function fieldOptions(sel, kinds, value, allowNone) {
     clear(sel);
     if (allowNone) sel.appendChild(h('option', { value: '' }, `(${allowNone === true ? 'count' : allowNone})`));
     for (const f of state.data.prof.fields) {
-        if (kinds && !kinds.includes(f.kind)) continue;
+        // What is drawn is always listed, or the control would show another.
+        if (kinds && !kinds.includes(f.kind) && f.name !== value) continue;
         sel.appendChild(h('option', { value: f.name }, `${f.name} · ${f.kind}`));
     }
     sel.value = value || '';

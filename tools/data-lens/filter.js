@@ -48,7 +48,8 @@ function clause(q, c, prof) {
         case '>=': return q.ge(c.field, v);
         case '<': return q.lt(c.field, v);
         case '<=': return q.le(c.field, v);
-        case 'contains': return q.contains(c.field, String(c.value));
+        // Either case: who asks for "fix" means "Fix the pen" too.
+        case 'contains': return q.icontains(c.field, String(c.value));
         default: throw new Error(`where: unknown op "${c.op}"`);
     }
 }

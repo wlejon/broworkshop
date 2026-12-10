@@ -56,6 +56,27 @@ test('"times the next" is of the two numbers it stands between', () => {
     eq(missing('The biggest added 38,224 lines, about 1.02 times the next, the render commit (37,648).'), '', 'right');
 });
 
+test('"about 200" may be 203, and a second comparison has its own number', () => {
+    const days = [{ manifest: { view: 'bar', inOrder: true, measure: 'number of rows', series: [['Mon', 543], ['Tue', 561], ['Sun', 746]] } }];
+    const missing = (t) => groundAnswer(t, days, drawnText).flatMap((s) => s.missing).join();
+    eq(missing('Sun has 746 and Mon 543, a spread of about 200.'), '', '203 is about 200');
+    eq(missing('Sun has 746 and Mon 543, a spread of 200.'), '200', 'but is not 200');
+    eq(missing('Sun has 746 and Mon 543, a spread of about 300.'), '300', 'nor about 300');
+    const line = [{ text: 'starts 31.4 ends 28.4 typical 16.1 -10%' }];
+    const back = (t) => groundAnswer(t, line, drawnText).flatMap((s) => s.backwards.map((w) => w.text)).join();
+    eq(back('It ends at 28.4, about 10% below the start, but well above the typical 16.1.'), '', 'below the start, above 16.1');
+    eq(back('It ends at 28.4, well below the typical 16.1.'), 'below', 'still caught');
+    const types = [{ manifest: { view: 'bar', series: [['js', 472.5], ['cpp', 347], ['h', 120.4]] } }];
+    eq(groundAnswer('Headers are a third of cpp files (347.0) and a quarter of js (472.5).', types, drawnText)[0].mispaired.length, 0, 'js in front of its bracket');
+});
+
+test('text is found in either case, and the controls say what is drawn', () => {
+    L.load('hour,subject\n0,Fix the pen\n1,prefix it\n1,FIXED\n2,feature', { format: 'csv', name: 'log' });
+    L.apply({ view: 'bar', x: 'hour', agg: 'count', where: [{ field: 'subject', op: 'contains', value: 'fix' }] });
+    eq(L.report().manifest.rowsMatched, 3, 'fix, Fix and FIX');
+    eq(document.querySelector('#x-field').value, 'hour', 'a number may be a bar\'s x');
+});
+
 test('"8.75 versus 10.2 in css-grid" is css-grid\'s', () => {
     const libs = [{ manifest: { view: 'table', series: [['floatingui', 3.25, 3.25], ['css-grid', 8.75, 10.2]] } }];
     eq(groundAnswer('It trails from 3.25 versus 3.25 in floatingui to 8.75 versus 10.2 in css-grid.', libs, drawnText)[0].mispaired.length, 0, 'the name comes after its pair');

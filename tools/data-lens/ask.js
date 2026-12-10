@@ -356,7 +356,9 @@ export async function askData(companion, lens, question, opts) {
         lens.apply(rounds[from.round].healed);
         spec = lens.heal().spec || rounds[from.round].healed;
     }
-    return { answer, spec, rounds, ms: Date.now() - t0, outOfViews: !stuck, stuck, toolIssues: last.toolIssues || [], evidence };
+    const pointed = pointAtAnswer(lens, lens.heal(), answer);
+    if (pointed) spec = pointed.spec;
+    return { answer, spec, pointedAt: pointed ? pointed.names : [], rounds, ms: Date.now() - t0, outOfViews: !stuck, stuck, toolIssues: last.toolIssues || [], evidence };
 }
 
 /**

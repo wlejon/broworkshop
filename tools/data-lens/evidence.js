@@ -111,7 +111,9 @@ export function claimsOf(s) {
         if (!suffix && decimals === 0 && Math.abs(n) < 10) continue;   // "two", "3 stores": not a reading
         if (!suffix && decimals === 0 && n >= 1900 && n <= 2100) continue; // a year
         const scale = SCALE[suffix] || 1;
-        claims.push({ kind: suffix === '%' ? 'pct' : 'num', text: m[0].trim(), value: n * scale, step: Math.pow(10, -decimals) * scale, bound, at });
+        // "About 200" may be 203, where "200" is 200: within a twentieth.
+        const zeros = !suffix && decimals === 0 && /\b(?:about|around|roughly|some|approximately)\s+$/i.test(s.slice(0, at)) ? /0*$/.exec(raw)[0].length : 0;
+        claims.push({ kind: suffix === '%' ? 'pct' : 'num', text: m[0].trim(), value: n * scale, step: (zeros ? Math.max(1, Math.min(Math.pow(10, zeros), n / 10)) : Math.pow(10, -decimals)) * scale, bound, at });
     }
     return claims;
 }
@@ -269,7 +271,7 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         // "cpp at 347, and js at 473": a name too short to be looked for in
         // prose is still the one when it stands right before its number.
         const near = lower.slice(Math.max(0, at - 16), at);
-        const short = Array.from(allPairs.keys()).some((n) => !nameLike(n) && has(n) && new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^a-z0-9][^,;()\\d]*$`).test(near));
+        const short = Array.from(allPairs.keys()).some((n) => !nameLike(n) && has(n) && new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^a-z0-9][^,;()\\d]*\\(?$`).test(near));
         if (other && !short) bad.push({ text: c.text, said: owner.n, drawnFor: other[0] });
     }
     return bad;
@@ -327,7 +329,10 @@ function backwards(text, nums) {
         // a side. What is compared stands before it.
         const isGap = (x) => /^\s*(?:(?!is\b|was\b|are\b|were\b|ran\b)[\p{L}²%]+\s+)?$/u.test(text.slice(x.at + x.text.length, m.index));
         const before = nums.filter((x) => x.at < m.index && m.index - x.at <= 90 && !isGap(x));
-        const a = before.pop(), b = nums.find((x) => x.at >= end && x.at - end <= 60);
+        // "10% below the start, but well above the typical 16.1": the number
+        // after the next comparison is that one's.
+        const nextWord = Array.from(text.slice(end).matchAll(COMPARES), (x) => end + x.index)[0];
+        const a = before.pop(), b = nums.find((x) => x.at >= end && x.at - end <= 60 && !(nextWord < x.at));
         if (!a || !b || a.value === b.value || /;/.test(text.slice(a.at, b.at))) continue;
         // "3.9x the typical 480, and well above the usual 336": a new clause,
         // whose subject is not the number before it.
