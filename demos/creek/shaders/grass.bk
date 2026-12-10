@@ -33,10 +33,13 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Its kind is in how dry it is: 2 to 3 heather, 4 to 5 bracken gone over, 6
     // to 7 moss.
     let kind = floor(v.v0.z * 0.5);
-    let dry = clamp(v.v0.z - 2.0 * kind + 1.1 * (fract(v.v0.y * 7.31) - 0.5) + 0.3 * up - 0.14, 0.0, 1.0);
-    let green = mix(vec3<f32>(0.036, 0.05, 0.016), vec3<f32>(0.062, 0.08, 0.026), v.v0.y);
+    // (Far off, where a blade is a pixel or less, it has the sward's colour
+    // and not its own: one pale blade in a pixel flickers as it moves.)
+    let alone = 1.0 - 0.85 * smoothstep(3.0, 16.0, v.cam_dist);
+    let dry = clamp(v.v0.z - 2.0 * kind + 1.1 * alone * (fract(v.v0.y * 7.31) - 0.5) + 0.3 * up - 0.14, 0.0, 1.0);
+    let green = mix(vec3<f32>(0.036, 0.05, 0.016), vec3<f32>(0.062, 0.08, 0.026), mix(0.5, v.v0.y, alone));
     // (Last year's blades: from brown to bleached, few of them pale.)
-    let straw = mix(vec3<f32>(0.082, 0.058, 0.034), vec3<f32>(0.235, 0.195, 0.135), v.v0.y * v.v0.y);
+    let straw = mix(vec3<f32>(0.082, 0.058, 0.034), vec3<f32>(0.235, 0.195, 0.135), mix(0.3, v.v0.y * v.v0.y, alone));
     // Down among the others little light comes.
     var tone = mix(green, straw, dry);
     if (kind > 2.5) {
@@ -46,7 +49,6 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     } else if (kind > 0.5) {
         tone = mix(mix(vec3<f32>(0.026, 0.024, 0.014), vec3<f32>(0.05, 0.044, 0.026), v.v0.y), vec3<f32>(0.11, 0.055, 0.07), smoothstep(0.55, 1.0, up) * dry);
     }
-    // (Far off, where a blade is a pixel, it stands for all of them.)
     let near = 1.0 - smoothstep(4.0, 25.0, v.cam_dist);
     out.base_color = tone * mix(mix(0.6, 0.18, near), 1.0, smoothstep(0.0, 0.7, up));
     // Close to, a blade is ribbed along its length about a pale midrib, its
@@ -62,7 +64,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.base_color = mix(out.base_color, vec3<f32>(0.16, 0.11, 0.06), close * smoothstep(0.86, 1.0, up) * step(0.35, fract(v.v0.y * 3.7)));
     }
     // A blade lights partly as the sward it stands in.
-    out.normal = normalize(s.normal * mix(0.5, 1.0, near) + vec3<f32>(0.0, 0.6, 0.0));
+    out.normal = normalize(s.normal * mix(0.25, 1.0, near) + vec3<f32>(0.0, 0.6, 0.0));
     out.sky_visibility = mix(0.2, 1.0, smoothstep(0.0, 0.8, up));
     out.roughness = 0.62;
     out.metallic = 0.0;
