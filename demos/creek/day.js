@@ -22,7 +22,7 @@ const HANDOVER = -10, TWILIGHT_GAIN = 36;
 const NIGHT_GAIN = 240, MOON_LUX = 0.25 * NIGHT_GAIN;
 // (Its ozone takes red as well as green, its band's peak at 600 nm being
 // between them: with the red left in, a dusk goes magenta, not blue.)
-const AIR = { turbidity: 5, groundAlbedo: [0.09, 0.1, 0.06], ozone: [1.75e-6, 1.75e-6, 0.1e-6] };
+const AIR = { turbidity: 5, groundAlbedo: [0.09, 0.1, 0.06], ozone: [1.85e-6, 1.2e-6, 0.1e-6] };
 
 function along(way, h) {
     let i = 0;
@@ -100,7 +100,8 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             // Heaps by day, thinning as the ground stops warming them; the
             // veil thickest about sunset, for the light to catch.
             clouds.set({ cover: 0.47 - 0.17 * smooth(4, -8, el), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });
-            fire.lit = smooth(0.4, 0.75, dark);
+            // Lit as the sun goes: there to sit by while the sky is still bright.
+            fire.lit = smooth(0.08, 0.3, dark);
             flies.visible = dark > 0.3;
             flies.setShaderUniform('glow', 170 *smooth(0.3, 0.9, dark));
         },

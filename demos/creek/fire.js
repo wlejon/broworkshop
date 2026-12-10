@@ -77,7 +77,7 @@ export async function createFire(scene, scans, field, water) {
     sparks.cullMargin = 4;
     await hook(sparks, 'spark', { lean: [0, 0], t: 0, since: 99, glow: 900 });
 
-    const light = scene.createLight({ type: 'point', color: [1, 0.36, 0.08], intensity: 0, range: 20, radius: 0.16, castsShadow: true, position: [foot[0], foot[1] + 0.3, foot[2]] });
+    const light = scene.createLight({ type: 'point', color: [1, 0.43, 0.13], intensity: 0, range: 20, radius: 0.16, castsShadow: true, position: [foot[0], foot[1] + 0.3, foot[2]] });
 
     let since = 99, until = 3, t = 0, lean = [0, 0];
     const fire = {

@@ -189,8 +189,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let sway = scans.sample_lod(custom::repeat, vec3<f32>(side.x / 5.1, 0.4, LITTER), 4.0).w - 0.5;
         let bed = y + 0.3 * sway + 0.05 * (crumb.height - 0.5);
         let light = 0.45 + 1.1 * loam.height * (0.5 + crumb.height);
-        var tone = mix(vec3<f32>(0.085, 0.073, 0.058), vec3<f32>(0.078, 0.057, 0.037), smoothstep(0.1, 0.2, bed));
-        tone = mix(tone, vec3<f32>(0.03, 0.021, 0.014), smoothstep(0.34, 0.46, bed));
+        var tone = mix(vec3<f32>(0.083, 0.074, 0.061), vec3<f32>(0.074, 0.06, 0.044), smoothstep(0.1, 0.2, bed));
+        tone = mix(tone, vec3<f32>(0.029, 0.0235, 0.0175),smoothstep(0.34, 0.46, bed));
         loam.color = tone * light;
         loam.tilt = loam.tilt + crumb.tilt * 1.2;
         loam.roughness = 0.93;
