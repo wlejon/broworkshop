@@ -22,6 +22,7 @@ import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
 import { createHerbs } from "/app/herbs.js";
 import { createLog, dripsOf } from "/app/log.js";
+import { createBirches } from "/app/birch.js";
 import { createDrips } from "/app/drips.js";
 import { createDragonflies } from "/app/dragonflies.js";
 import { createWebs } from "/app/webs.js";
@@ -85,6 +86,7 @@ export async function createCreek(scene) {
     const grass = await createGrass(scene, scans, about);
     const herbs = await createHerbs(scene, about);
     const trees = await createTrees(scene, scans);
+    trees.push(...await createBirches(scene, scans, trees.stands));
     const log = await createLog(scene, scans, mossy), moss = await createMoss(scene, scans, mossy);
     const water = await createWater(scene);
 

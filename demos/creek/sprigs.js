@@ -165,6 +165,56 @@ export function brackenSprigs() {
     });
 }
 
+/** A birch's twig in autumn, half a metre of it: thin shoots, and on them small leaves, broad at the foot and drawn to a point. */
+export function birchSprigs() {
+    return draw(209, [150, 112, 34], (ctx, lean, rnd) => {
+        const leaves = [], shoot = (x, y, dir, len, bend, thick) => {
+            const at = (f) => [x + Math.sin(dir + bend * f) * len * f, y - Math.cos(dir + bend * f) * len * f];
+            for (let i = 0; i < 12; i++) { const [a, b] = at(i / 12), [c, d] = at((i + 1) / 12); stroke(ctx, lean, a, b, Math.atan2(c - a, b - d), Math.hypot(c - a, d - b) + 1, thick * (1 - 0.6 * i / 12), 'rgb(74,48,38)', facing(0, 0)); }
+            const n = Math.round(len / 62);
+            for (let i = 0; i <= n; i++) {
+                if (i < n && rnd() < 0.12) continue;
+                const f = (i + 0.4) / (n + 0.4), [px, py] = at(f), side = i === n ? 0 : i % 2 ? 1 : -1;
+                leaves.push({ x: px, y: py, dir: dir + 2 * bend * f + side * (0.6 + 0.7 * rnd()), len: 118 + 62 * rnd(), slim: 0.35 + 0.65 * rnd() ** 0.5, tone: rnd(), shade: rnd() });
+            }
+        };
+        const sway = 0.12 * (rnd() - 0.5);
+        shoot(WIDE / 2, TALL, sway, TALL - 190, 0.1 * (rnd() - 0.5), 9);
+        for (let k = 0; k < 8; k++) {
+            const f = 0.1 + 0.68 * (k + 0.6 * rnd()) / 8, side = k % 2 ? 1 : -1;
+            shoot(WIDE / 2 + Math.sin(sway) * (TALL - 190) * f, TALL - Math.cos(sway) * (TALL - 190) * f, sway + side * (0.5 + 0.3 * rnd()), (560 * (1 - f) + 130) * (0.7 + 0.4 * rnd()), -side * 0.2 * rnd(), 5);
+        }
+        // (The shaded ones first, behind.)
+        leaves.sort((a, b) => a.shade - b.shade);
+        for (const { x, y, dir, len, slim, tone, shade } of leaves) {
+            const half = len * 0.4 * slim, light = 0.6 + 0.45 * shade;
+            // From gold to a green not yet gone, and here and there brown.
+            const [r, g, b] = tone < 0.16 ? [150, 92, 38] : tone < 0.4 ? [176, 158, 48] : [214, 164, 40];
+            for (const c of [ctx, lean]) { c.save(); c.translate(x, y); c.rotate(dir); }
+            stroke(ctx, lean, 0, 0, 0, len * 0.22, 3, 'rgb(150,112,48)', facing(0, 0));
+            for (const part of [-1, 1]) {
+                ctx.fillStyle = `rgb(${r * light * (1 + 0.07 * part)},${g * light * (1 + 0.07 * part)},${b * light})`;
+                lean.fillStyle = facing(0.4 * part * Math.cos(dir) + 0.25 * Math.sin(dir), 0.25 * Math.cos(dir) - 0.4 * part * Math.sin(dir));
+                for (const c of [ctx, lean]) {
+                    c.beginPath();
+                    c.moveTo(0, -len * 0.2);
+                    c.quadraticCurveTo(part * half * 1.15, -len * 0.24, part * half, -len * 0.48);
+                    c.quadraticCurveTo(part * half * 0.62, -len * 0.82, 0, -len * 1.16);
+                    c.closePath();
+                    c.fill();
+                }
+            }
+            ctx.strokeStyle = `rgba(110,74,22,0.5)`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, -len * 0.2); ctx.lineTo(0, -len * 1.08);
+            for (let i = 0; i < 4; i++) for (const part of [-1, 1]) { ctx.moveTo(0, -len * (0.28 + 0.16 * i)); ctx.lineTo(part * half * (0.85 - 0.17 * i), -len * (0.42 + 0.17 * i)); }
+            ctx.stroke();
+            for (const c of [ctx, lean]) c.restore();
+        }
+    });
+}
+
 /** A willow twig, its leaves by turns up it. */
 export function willowSprigs() {
     const read = (map) => {
