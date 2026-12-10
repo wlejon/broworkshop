@@ -326,7 +326,7 @@ export async function createTrees(scene) {
     }
     const nodes = [];
     for (const [k, r] of rows.entries()) {
-        const lods = [[3, 0, 34], [2, 34, 60], [1, 60, 140], [0, 140, 0]].map(([detail, from, to]) => ({ mesh: spruceMesh(k + 1, detail), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: detail === 1 }));
+        const lods = [[3, 0, 34], [2, 34, 115], [1, 115, 220], [0, 220, 0]].map(([detail, from, to]) => ({ mesh: spruceMesh(k + 1, detail), minDistance: from, maxDistance: to, fade: 0.15, castsShadow: detail === 1 }));
         const node = scene.createInstancedMesh({ name: `spruce ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
         node.cullMargin = 0.5;
         await hook(node, 'conifer');

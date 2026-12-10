@@ -100,6 +100,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let drift = scans.sample(custom::repeat, vec3<f32>(turned.x / 17.0, turned.y / 17.0, EARTH)).w;
         let patches = 0.5 * smoothstep(0.3, 0.7, tufts) + 0.5 * smoothstep(0.3, 0.7, drift);
         m.color *= mix(1.0, 0.22 + 0.6 * patches, far);
+        // The bar's cobbles, by the gravel scan blown up to their size.
+        let cobbles = lay(turned / (params.sizes.x * 6.0), GRAVEL);
+        let bar = far * (1.0 - v.color.x);
+        m.color *= mix(1.0, 0.25 + 1.1 * smoothstep(0.25, 0.8, cobbles.height), bar);
+        m.tilt = m.tilt + cobbles.tilt * bar;
         m.color = mix(m.color, m.color * vec3<f32>(0.8, 1.0, 0.7), far * closed * (1.0 - dry));
     }
     m.color *= 0.8 + 0.4 * broad;
@@ -109,7 +114,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));
     out.metallic = 0.0;
     // Turf, crumb and far gravel shade their own gloss; what is wet keeps it.
-    out.specular = mix(1.0, mix(0.25, 0.04, max(closed, far)), max(v.color.x, far) * (1.0 - matter::wetness(y, m.height)));
+    out.specular = mix(1.0, mix(0.25, 0.04, max(closed, far)), max(v.color.x, far) * (1.0 - matter::wetness(y, m.height) * (1.0 - far)));
     out.base_color *= matter::caustics(uv, y, scene::camera.wind_params.x);
     return out;
 }

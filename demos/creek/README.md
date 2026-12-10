@@ -10,8 +10,8 @@ metres up.
 | `land.js` | the creek's shape: channel, gravel bar, cut bank, the glen's sides, and where soil, turf and gravel lie |
 | `scans.js` | the scans: colour and height, normal and roughness, and the height on the CPU |
 | `build.js` | grids of vertices, rows of instances, a hook set on a node |
-| `stones.js` | the bed of pebbles, the cobbles in their drifts, the boulders |
-| `plants.js` | the sward, in tufts of blades, and the spruces |
+| `stones.js` | the bed of pebbles, the cobbles in their drifts, the boulders, the rock fallen from the crags |
+| `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
 | `creek.js` | puts it together with the ground, the log, the water and its current, the mist and the light; `VIEWS`, the places it is looked at from |
 | `shaders/matter.bk` | reading, blending and wetting a scan, and the sun's net of light on the bed |
 | `shaders/*.bk` | a hook for each kind of thing |
