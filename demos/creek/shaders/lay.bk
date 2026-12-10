@@ -142,7 +142,9 @@ fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, row
         none(spheres, i);
         return;
     }
-    let tone = tone_of(die(d, 4u)) * (0.8 + 0.4 * die(d, 5u)) * select(sort == BANKED, 0.72, 1.0);
+    // (On soil a stone is the colour of what has washed over it.)
+    let soiled = mix(vec3<f32>(1.0), vec3<f32>(0.6, 0.5, 0.4), soil * select(sort == BANKED || sort == BLOCKS, 0.0, 1.0));
+    let tone = tone_of(die(d, 4u)) * soiled * (0.8 + 0.4 * die(d, 5u)) * select(sort == BANKED, 0.8, 1.0);
     let turn = vec3<f32>(die(d, 6u) * PI2, (die(d, 7u) - 0.5) * 0.6, (die(d, 8u) - 0.5) * 0.6);
     put(rows, spheres, i, turn, size, vec3<f32>(x, bed(worn, x, z, size * 0.8) + size * sunk, z), vec4<f32>(tone, size), 0.0, size * 1.75);
 }
@@ -191,7 +193,7 @@ fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
     if (sort == FLOOR) {
         let moss = smoothstep(0.05, 0.4, land::noise(x * 1.1, 14.2, z * 1.1) + 0.4 * land::noise(x * 4.7, 3.2, z * 4.7));
         let mossy = die(d, 2u) < moss;
-        if (die(d, 3u) > smoothstep(0.35, 0.8, soil) * select(mossy, 1.0, 0.6) || slope > 0.9) { none(spheres, i); return; }
+        if (die(d, 3u) > smoothstep(0.35, 0.8, soil) * select(mossy, 1.0, 0.8) || slope > 0.9) { none(spheres, i); return; }
         if (mossy) {
             put(rows, spheres, i, vec3<f32>(0.0, (die(d, 4u) - 0.5) * 0.3, (die(d, 5u) - 0.5) * 0.3), 0.13 + 0.1 * die(d, 6u),
                 vec3<f32>(x, y - 0.004, z), vec4<f32>(x, z, yaw, 6.0 + die(d, 7u) * 0.99), 0.0, 0.07);

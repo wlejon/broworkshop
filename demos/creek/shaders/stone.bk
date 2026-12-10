@@ -13,6 +13,7 @@ struct Params {
     size: f32,         // the scan's width on the stone, m
     fine: f32,         // the share of its normals the geometry lacks
     moss_share: f32,   // how much of what faces up is under moss
+    earthy: f32,       // how much loam is caked on it (0..1)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var rock: texture2d<vec4<f32>>;
@@ -53,6 +54,16 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         m.roughness = mix(m.roughness, 0.8, lift);
         lean = matter::moss_lean(moss, custom::repeat, p.xz * params.size / 0.5) * (0.45 * lift * smoothstep(12.0, 5.0, v.cam_dist));
         m.tilt = m.tilt * (1.0 - lift);
+    }
+    if (params.earthy > 0.0) {
+        // Set in the bank: loam in its hollows and up from where it goes in,
+        // thinner on what the rain has washed, and a film of it over all.
+        let into = v.v0.y / max(v.instance_color.w, 0.001);
+        let patchy = 0.6 * (0.5 - m.height) + 0.5 * (rock.sample_lod(custom::repeat, p.xz * 1.7 + 0.4, 3.0).w - 0.5);
+        let caked = smoothstep(0.55, -0.15, into + patchy + 0.25 * s.normal.y) * params.earthy;
+        let light = dot(m.color, vec3<f32>(0.3, 0.6, 0.1));
+        m.color = mix(m.color * vec3<f32>(0.66, 0.56, 0.45), vec3<f32>(0.078, 0.057, 0.037) * (0.5 + 4.0 * light), 0.25 * params.earthy + 0.75 * caked);
+        m.roughness = mix(m.roughness, 0.95, caked);
     }
     m = matter::wetted(m, wet);
     let side = normalize(cross(s.normal, vec3<f32>(0.31, 0.2, 0.93)));
