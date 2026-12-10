@@ -39,6 +39,14 @@ export const halfWidth = (z) => 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3);
 /** Signed distance (m) past the water's edge, by x: negative in the channel. */
 export const pastEdge = (x, z) => Math.abs(x - middle(z)) - halfWidth(z);
 
+// The stream cuts the outside of its bends: +x about the log, and by turns
+// beyond. cutAt: how much the bank `side` m from the middle is the cut one
+// (1) and not the bar (0).
+const cutting = (z) => 1 + (Math.min(1, Math.max(-1, 2.2 * Math.sin(z * 0.23))) - 1) * smooth(10, 17, Math.abs(z));
+export const cutAt = (side, z) => smooth(-0.6, 0.6, side * cutting(z));
+/** How far the cut bank at z has slumped to a low shore, 0..1. */
+export const slumpAt = (z) => smooth(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2));
+
 /** Where the fire is laid, on the bar, and how far about it is swept clear of stones. */
 export const HEARTH = { x: middle(-1.1) - 2.55, z: -1.1, clear: 0.45 };
 
@@ -66,8 +74,8 @@ const sides = await carve(REACH, (x, z) => {
     return [foot(x, z, f, 3), smooth(10, 150, f) * (1 - 0.8 * smooth(380, 560, f)) * (0.85 + 0.5 * noise(x / 210, 2.9, z / 210))];
 });
 
-/** What the worn land is like, place by place: carve.bk's k_tell. */
-export const { told } = sides;
+/** What the worn land is like, place by place: carve.bk's k_tell; and its heights as land.bk reads them. */
+export const { told, worn } = sides;
 
 function hills(x, z, f) {
     const k = smooth(FOOT[0], FOOT[1], f);
@@ -81,23 +89,29 @@ export function landAt(x, z) {
         const t = 1 + e / w;
         return -0.26 * (1 - t * t) - 0.05 * (1 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
     }
-    // The outer (+x) bank is cut steep, the inner a bar of gravel.
-    const bank = 0.62 * smooth(0.05, 1.1 + 0.4 * noise(z * 0.7, 3, 9), e) + 0.05 * e, bar = 0.07 * e + 0.25 * smooth(2.5, 5, e);
-    const k = smooth(-0.6, 0.6, side);
-    let y = bar + (bank - bar) * k;
+    // One bank is a bar of gravel, the other cut steep: sheer in places, and
+    // in others slumped to a low shore (slumpAt), its line wandering.
+    const bar = 0.07 * e + 0.25 * smooth(2.5, 5, e), k = cutAt(side, z);
+    let y = bar;
+    if (k > 0) {
+        const low = slumpAt(z), lumps = noise(z * 0.7, 3, 9);
+        const e2 = e + smooth(0, 0.35, e) * (0.24 * noise(x * 0.8, 3.7, z * 1.1) + 0.055 * noise(x * 2.9, 8.1, z * 3.3));
+        const bank = (0.66 - 0.3 * low) * (1 + 0.2 * lumps) * smooth(0.05, 0.75 + 1.85 * low + 0.3 * lumps, e2) + 0.05 * e;
+        y += (bank - bar) * k;
+        // The cut face is lumpy.
+        const face = k * smooth(0, 0.25, e) * smooth(1.5, 0.9, e);
+        if (face > 0) y += face * (0.05 * noise(x * 2.7, 7.7, z * 2.7) + 0.05 * noise(x * 6.5, 1.7, z * 6.5) + 0.025 * noise(x * 14, 2.9, z * 14));
+    }
     if (e > 5) y += hills(x, z, e - 5);
-    // The cut face is lumpy, slumped where it has given way.
-    const face = k * smooth(0, 0.25, e) * smooth(1.5, 0.9, e);
-    if (face > 0) y += face * (0.07 * noise(x * 2.7, 7.7, z * 2.7) + 0.05 * noise(x * 6.5, 1.7, z * 6.5) + 0.025 * noise(x * 14, 2.9, z * 14));
     const rough = smooth(-0.2, 2, e);
     return y + rough * (0.11 * noise(x * 0.6, 3.1, z * 0.6) + 0.045 * noise(x * 1.9, 9.2, z * 1.9)) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
 }
 
 /** How much of the ground is soil (1) rather than gravel (0). */
 export function soilAt(x, z) {
-    const e = pastEdge(x, z), side = x - middle(z);
-    const from = side > 0 ? 0.12 : 2.7;
-    return smooth(from, from + (side > 0 ? 0.5 : 1.3), e + 0.7 * noise(x * 0.9, 1.4, z * 0.9) * (side > 0 ? 0.25 : 1));
+    const e = pastEdge(x, z), k = cutAt(x - middle(z), z), low = slumpAt(z);
+    const from = 2.7 + (0.12 + 0.55 * low - 2.7) * k;
+    return smooth(from, from + 1.3 - 0.8 * k, e + 0.7 * noise(x * 0.9, 1.4, z * 0.9) * (1 + (0.3 * low - 0.75) * k));
 }
 
 /** The land's slope: its rise over its run. */
@@ -108,5 +122,5 @@ export function slopeAt(x, z, d = 0.12) {
 /** How thick the grass stands, 0..1: on soil, thin where it is steep or worn. */
 export function grassAt(x, z, soil = soilAt(x, z), slope = slopeAt(x, z)) {
     const patch = 0.62 + 0.75 * noise(x * 0.45, 2.7, z * 0.45) + 0.3 * noise(x * 1.7, 6.1, z * 1.7);
-    return smooth(0.55, 0.95, soil) * (1 - smooth(0.55, 0.85, slope)) * Math.min(1, Math.max(0, patch));
+    return smooth(0.55, 0.95, soil) * (1 - smooth(0.55, 0.85, slope)) * Math.min(1, Math.max(0.15, patch));
 }

@@ -15,11 +15,36 @@ struct Params {
     rock_size: f32,
     fine: f32,           // the share of the scans' normals the geometry lacks
     reach: f32,          // how far out the land goes, each way (m)
+    corners: f32,        // a tile's vertices
+    over: f32,           // how high the eye is over the ground (m)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var scans: texture2d_array<vec4<f32>>;
 @binding(4, 2) var reliefs: texture2d_array<vec4<f32>>;
 @binding(4, 3) var told: texture2d<vec4<f32>>;     // carve.bk's k_tell, over the land
+
+@binding(4, 14) var verts: read_buffer<vec4<f32>>; // lay.bk's k_tiles
+
+// A tile's corner (terrain.js): instance_color x its slot, y its side (m), zw
+// where it starts (x, z). It eases to the coarser tile's surface over the
+// last of its distance.
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let side = v_in.instance_color.y;
+    let o = (((v_in.instance_color.x + 0.5) as i32) * (params.corners as i32) + v_in.vertex_index) * 2;
+    let a = verts[o];
+    let b = verts[o + 1];
+    let p = v_in.pos * side;
+    let from_eye = v_in.instance_color.zw - scene::camera.eye_world.xz + p.xz;
+    let far = length(vec3<f32>(from_eye.x, params.over, from_eye.y)) / (6.0 * side);
+    let k = clamp((far - 0.76) / 0.2, 0.0, 1.0);
+    let slope = mix(b.xy, b.zw, k);
+    v.pos = vec3<f32>(p.x, mix(a.x, a.y, k), p.z);
+    v.normal = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
+    v.uv = v_in.instance_color.zw + p.xz;
+    v.color = vec4<f32>(a.z, a.w, min(1.0, 0.5 * length(slope)), 1.0);
+    return v;
+}
 
 const GRAVEL: f32 = 0.0;
 const LITTER: f32 = 1.0;
@@ -62,7 +87,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Turf, as the blades over it are coloured (grass.bk): straw on the dry
     // rises, green where it is wet.
     let dry = clamp(0.5 + 1.8 * (broad - 0.5) + 1.2 * (wide - 0.5), 0.0, 1.0);
-    turf.color = mix(vec3<f32>(0.036, 0.046, 0.018), vec3<f32>(0.098, 0.08, 0.04), dry);
+    turf.color = mix(vec3<f32>(0.042, 0.055, 0.02), vec3<f32>(0.098, 0.09, 0.043), dry);
     // Out on the hillsides, heather and bracken in drifts through it, their
     // edges ragged.
     let drifts = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 67.0, uv.y / 67.0, LITTER), 1.0).w +
@@ -75,7 +100,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var soil = matter::blend(earth, litter, over(earth, litter, smoothstep(0.3, 0.7, broad + 0.25 - 0.5 * v.color.z)));
     // Away from the stream's wear the turf has no gaps: between its tufts is
     // thatch and moss, greener on the damp flat.
-    let closed = smoothstep(0.35, 1.1, y + 0.5 * (broad - 0.5)) * smoothstep(0.7, 1.0, v.color.x);
+    let closed = smoothstep(0.1, 0.45, y + 0.5 * (broad - 0.5)) * smoothstep(0.6, 0.95, v.color.x);
     let damp = (1.0 - smoothstep(2.0, 14.0, y)) * closed;
     turf.color = mix(turf.color, vec3<f32>(0.034, 0.047, 0.015) * (0.45 + 1.1 * turf.height), damp * smoothstep(0.62, 0.4, broad) * 0.8);
     // (Its hummocks, broad enough to show from across the glen.)
@@ -90,6 +115,36 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Crags, and the scree below them: only out on the glen's sides.
     let land = told.sample(custom::linear, uv / (2.0 * params.reach) + 0.5);
     let out_here = smoothstep(8.0, 30.0, y);
+
+    // The cut bank, its matter laid on from the side it faces: black humus
+    // under the turf, brown loam, and at the foot grey silt, with seams of
+    // gravel where the stream once ran, all in beds that rise and fall.
+    let cut = smoothstep(0.26, 0.42, v.color.z) * smoothstep(1.6, 1.0, y);
+    if (cut > 0.001) {
+        let n = abs(s.normal);
+        let faces_x = n.x > n.z;
+        let side = vec2<f32>(select(faces_x, uv.y, uv.x), y);
+        var loam = lay(side / params.sizes.z + 0.31, EARTH);
+        let crumb = lay(side * 1.7 / params.sizes.y, LITTER);
+        let shingle = lay(side * 1.3 / params.sizes.x, GRAVEL);
+        let sway = scans.sample_lod(custom::repeat, vec3<f32>(side.x / 5.1, 0.4, LITTER), 4.0).w - 0.5;
+        let bed = y + 0.3 * sway + 0.05 * (crumb.height - 0.5);
+        let light = 0.45 + 1.1 * loam.height * (0.5 + crumb.height);
+        var tone = mix(vec3<f32>(0.085, 0.073, 0.058), vec3<f32>(0.078, 0.057, 0.037), smoothstep(0.1, 0.2, bed));
+        tone = mix(tone, vec3<f32>(0.03, 0.021, 0.014), smoothstep(0.34, 0.46, bed));
+        loam.color = tone * light;
+        loam.tilt = loam.tilt + crumb.tilt * 1.2;
+        loam.roughness = 0.93;
+        var stony = shingle;
+        stony.color *= vec3<f32>(0.6, 0.54, 0.46);
+        let seam = smoothstep(0.05, 0.0, abs(bed - 0.15) - 0.015) + 0.6 * smoothstep(0.03, 0.0, abs(bed - 0.31));
+        loam = matter::blend(loam, stony, smoothstep(0.45, 0.7, 0.55 * seam + 0.45 * shingle.height));
+        m = matter::blend(m, loam, cut);
+        let along = select(faces_x, vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0));
+        crag = normalize(s.normal + (along * loam.tilt.x + vec3<f32>(0.0, 1.0, 0.0) * loam.tilt.y) * 0.8);
+        bared = cut;
+        m.tilt = m.tilt * (1.0 - cut);
+    }
     let scree = smoothstep(0.22, 0.34, v.color.z + 0.3 * (broad - 0.5)) * smoothstep(30.0, 62.0, y + 34.0 * (wide - 0.5)) *
                 smoothstep(0.42, 0.62, wide * 0.5 + 0.35 * land.x + 0.5 * (0.65 - land.z));
     if (scree > 0.001) {
@@ -140,7 +195,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let tufts = scans.sample(custom::repeat, vec3<f32>(uv.x / 5.3, uv.y / 5.3, LITTER)).w;
         let drift = scans.sample(custom::repeat, vec3<f32>(turned.x / 17.0, turned.y / 17.0, EARTH)).w;
         let patches = 0.5 * smoothstep(0.3, 0.7, tufts) + 0.5 * smoothstep(0.3, 0.7, drift);
-        m.color *= mix(1.0, 0.22 + 0.6 * patches, far);
+        m.color *= mix(1.0, 0.55 + 0.6 * patches, far);
         // The bar's cobbles, by the gravel scan blown up to their size.
         let cobbles = lay(turned / (params.sizes.x * 6.0), GRAVEL);
         let bar = far * (1.0 - v.color.x);
@@ -156,6 +211,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.metallic = 0.0;
     // Turf, crumb and far gravel shade their own gloss; what is wet keeps it.
     out.specular = mix(1.0, mix(0.25, 0.04, max(closed, far)), max(v.color.x, far) * (1.0 - matter::wetness(y, m.height) * (1.0 - far)));
+    // (Wet earth is crumbed and shades its own film: no mirror under a bank.)
+    let film = max(cut, smoothstep(0.1, 0.5, v.color.x)) * smoothstep(-0.02, 0.01, y);
+    out.roughness = mix(out.roughness, max(out.roughness, 0.6), film);
+    out.specular *= 1.0 - 0.75 * film;
     out.base_color *= matter::caustics(uv, y, scene::camera.wind_params.x);
     return out;
 }

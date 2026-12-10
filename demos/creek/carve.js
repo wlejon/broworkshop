@@ -7,8 +7,9 @@ const STEPS = 700;
 /**
  * Wear the land over +-reach m: start(x, z) gives [its height to begin with,
  * how fast it rises (m a step), below 0 where it is to stay]. Gives
- * { at(x, z), told }: the height, smooth between cells, and carve.bk's map of
- * what the ground there is like, as setShaderTexture takes it.
+ * { at(x, z), worn, told }: the height, smooth between cells, the cells'
+ * heights on the GPU, and carve.bk's map of what the ground there is like, as
+ * setShaderTexture takes it.
  */
 export async function carve(reach, start) {
     const m = await bro.kernel.compileAsync(await source('carve'), { file: 'carve.bk' }), { N } = m.consts, size = [N, N];
@@ -33,7 +34,7 @@ export async function carve(reach, start) {
     const land = new Float32Array(N * N), told = new Float32Array(N * N * 4);
     h.read(land);
     tells.read(told);
-    for (const b of all) b.destroy();
+    for (const b of all) if (b !== h) b.destroy();
 
     const at = (x, z) => {
         // A quadratic B-spline: its slope has no creases at the cells.
@@ -47,5 +48,5 @@ export async function carve(reach, start) {
         }
         return sum;
     };
-    return { at, told: { data: told, width: N, height: N, channels: 4, format: 'unorm8', mipmap: true } };
+    return { at, worn: h, told:{ data: told, width: N, height: N, channels: 4, format: 'unorm8', mipmap: true } };
 }

@@ -13,7 +13,9 @@ burns on the gravel bar by night.
 | `carve.js`, `shaders/carve.bk` | the glen's sides, eroded on the GPU as the creek loads: the land rises, streams cut down by what drains through them, and slopes fall back to what their beds of rock will hold |
 | `scans.js` | the scans: colour and height, normal and roughness, and the height on the CPU |
 | `build.js` | grids of vertices, rows of instances, a hook set on a node |
-| `stones.js` | the bed of pebbles, the cobbles in their drifts, the boulders, the rock fallen from the crags |
+| `around.js`, `shaders/lay.bk`, `shaders/land.bk` | what is laid about the eye as it goes: a kernel lays the stones, grass and ground of each cell that comes within reach, on the land as `land.bk` has it on the GPU |
+| `terrain.js` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it |
+| `stones.js` | the sorts of stone, from grit to blocks, how thick each lies and how far out; the named boulders, the rock fallen from the crags |
 | `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
 | `creek.js` | puts it together with the ground, the log, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift |

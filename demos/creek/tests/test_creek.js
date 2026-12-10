@@ -2,10 +2,11 @@
 // nothing in a view is blank, the hours go round, and it is heard.
 // Run: scripts/validate.sh demos/creek
 import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
-import { landAt, middle, pastEdge } from "/app/land.js";
+import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
+import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, fire, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, ground, fire, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -15,6 +16,32 @@ test('the channel holds water and the banks stand over it', () => {
             while (pastEdge(x, z) < 2.5) x += side * 0.1;
             check(landAt(x, z) > 0, `the bank at ${z}, side ${side}: ${landAt(x, z)}`);
         }
+    }
+});
+
+test('the land is the same on the GPU, where the ground, the stones and the grass are laid', () => {
+    const at = [];
+    for (let i = 0; i < 4000; i++) {
+        const z = (i * 0.754877 % 1 - 0.5) * 2 * (i % 2 ? 60 : 800), x = i % 4 < 3 ? middle(z) + (i * 0.56984 % 1 - 0.5) * 14 : (i * 0.56984 % 1 - 0.5) * 1600;
+        at.push(Math.fround(x), Math.fround(z));
+    }
+    const got = landOf(new Float32Array(at));
+    let off = 0, soil = 0;
+    for (let i = 0; i < 4000; i++) {
+        const x = at[2 * i], z = at[2 * i + 1], y = landAt(x, z);
+        off = Math.max(off, Math.abs(got[4 * i] - y) / Math.max(1, y / 100));
+        soil = Math.max(soil, Math.abs(got[4 * i + 2] - soilAt(x, z)));
+    }
+    check(off < 0.004, `the land differs by ${off} m`);
+    check(soil < 0.01, `the soil by ${soil}`);
+});
+
+test('stones, grass and ground are laid wherever the eye goes', () => {
+    for (const z of [0, 300, -450]) {
+        Object.assign(cam, { eye: [middle(z), 1.6, z], yaw: 0, pitch: -0.3, fov: 55 });
+        frames(3);
+        check(ground.tiles > 100, `${ground.tiles} tiles at ${z}`);
+        check(bro.eye.measure(scene), `measured at ${z}`);
     }
 });
 

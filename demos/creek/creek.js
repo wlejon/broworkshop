@@ -5,32 +5,17 @@ import { createClouds } from "/app/clouds.js";
 import { createBreeze } from "/app/wind.js";
 import { createFire } from "/app/fire.js";
 import { grid, hook, program } from "/app/build.js";
-import { loadScan, layered } from "/app/scans.js";
-import { REACH, told, noise, smooth, middle, halfWidth, landAt, soilAt, slopeAt, grassAt } from "/app/land.js";
+import { loadScan } from "/app/scans.js";
+import { noise, smooth, middle, halfWidth, landAt, soilAt } from "/app/land.js";
+import { createTerrain } from "/app/terrain.js";
 import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
 
-// The ground is one grid, its cells 1.6 cm at the middle and wider in
-// proportion to how far out they lie.
-const GROUND = { cells: 1100, reach: REACH, k: 6.6 };
-
-async function createGround(scene, scans) {
-    const { cells, reach, k } = GROUND, out = (t) => reach * Math.sinh(k * t) / Math.sinh(k);
-    const reliefAt = (x, z, soil) => (1 - soil) * 0.02 * scans.gravel.at(x / scans.gravel.size, z / scans.gravel.size) + soil * 0.035 * scans.litter.at(x / scans.litter.size, z / scans.litter.size);
-    const groundAt = (x, z) => landAt(x, z) + reliefAt(x, z, soilAt(x, z));
-    const node = scene.createMesh({
-        name: 'ground',
-        data: grid(cells, cells, (u, v, o) => {
-            const x = out(u * 2 - 1), z = out(v * 2 - 1), far = Math.hypot(x, z), soil = soilAt(x, z), slope = slopeAt(x, z, Math.max(0.12, far * 0.012));
-            o.p[0] = x; o.p[1] = landAt(x, z) + (far < 25 ? reliefAt(x, z, soil) : 0); o.p[2] = z;
-            o.uv[0] = x; o.uv[1] = z;
-            o.c[0] = soil; o.c[1] = grassAt(x, z, soil, slope); o.c[2] = Math.min(1, slope / 2);
-        }),
-    });
-    const maps = layered([scans.gravel, scans.litter, scans.earth, scans.grass, scans.cliff]);
-    await hook(node, 'ground', { sizes: [scans.gravel.size, scans.litter.size, scans.earth.size, scans.grass.size], rock_size: scans.cliff.size, fine: 0.5, reach: REACH }, { scans: maps.matter, reliefs: maps.relief, told });
-    return { node, groundAt };
-}
+/** The ground's height as drawn near by, the scans' relief on it: lay.bk's `ground`. */
+const groundOf = (scans) => (x, z) => {
+    const soil = soilAt(x, z);
+    return landAt(x, z) + (1 - soil) * 0.02 * scans.gravel.at(x / scans.gravel.size, z / scans.gravel.size) + soil * 0.035 * scans.litter.at(x / scans.litter.size, z / scans.litter.size);
+};
 
 // A log fallen across the cut bank, its butt up on it and its tip in the stream.
 async function createLog(scene, scans) {
@@ -109,9 +94,12 @@ async function createWater(scene) {
 
 export async function createCreek(scene) {
     const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'cliff', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
-    const { node: ground, groundAt } = await createGround(scene, scans);
-    const stones = await createStones(scene, scans);
-    const grass = await createGrass(scene, scans);
+    const groundAt = groundOf(scans);
+    // What follows the eye, laid about it as it goes.
+    const terrain = await createTerrain(scene, scans), about = [terrain.update];
+    const ground = terrain.node;
+    const stones = await createStones(scene, scans, about);
+    const grass = await createGrass(scene, scans, about);
     const trees = await createTrees(scene, scans);
     const log = await createLog(scene, scans);
     const water = await createWater(scene);
@@ -133,7 +121,10 @@ export async function createCreek(scene) {
         fire.update(dt, breeze);
     };
 
-    return { scene, day, sun, mist, clouds, breeze, fire, water, log, ground, stones, grass, trees, groundAt, update };
+    /** The eye is at [x, y, z]: lay what comes within its reach. */
+    const stand = (eye) => { for (const lay of about) lay(eye); };
+
+    return { scene, day, sun, mist, clouds, breeze, fire, water, log, ground, stones, grass, trees, groundAt, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

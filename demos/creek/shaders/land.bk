@@ -1,0 +1,156 @@
+// The creek's shape on the GPU: land.js line for line (tests/test_creek.js
+// holds the two to a millimetre), so that what is laid about the eye
+// (lay.bk) lies on the land its trees and its log were set on.
+module land;
+
+const REACH: f32 = 900.0;     // land.js: how far out the worn land goes, each way (m)
+const CELLS: i32 = 1024;      // carve.bk's N
+
+fn hash(x: i32, y: i32, z: i32) -> f32 {
+    var a: u32 = ((x * 374761393) ^ (y * 668265263) ^ (z * 873293251)) as u32;
+    a = (a ^ (a >> 13u)) * 1274126177u;
+    return ((a ^ (a >> 16u)) as f32) / 4294967296.0;
+}
+
+// Value noise, -1..1.
+pub fn noise(x: f32, y: f32, z: f32) -> f32 {
+    let fx = floor(x);
+    let fy = floor(y);
+    let fz = floor(z);
+    let i = fx as i32;
+    let j = fy as i32;
+    let k = fz as i32;
+    var u: f32 = x - fx;
+    var v: f32 = y - fy;
+    var w: f32 = z - fz;
+    u = u * u * (3.0 - 2.0 * u);
+    v = v * v * (3.0 - 2.0 * v);
+    w = w * w * (3.0 - 2.0 * w);
+    let p = mix(mix(hash(i, j, k), hash(i + 1, j, k), u), mix(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v);
+    let q = mix(mix(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), mix(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v);
+    return mix(p, q, w) * 2.0 - 1.0;
+}
+
+pub fn middle(z: f32) -> f32 {
+    return 1.1 * sin(z * 0.23) + 0.5 * sin(z * 0.61 + 1.0) + 9.0 * noise(z * 0.021, 0.5, 3.3) + 45.0 * noise(z * 0.0045, 6.5, 1.3);
+}
+
+pub fn half_width(z: f32) -> f32 { return 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3); }
+
+// Signed distance (m) past the water's edge, by x: negative in the channel.
+pub fn past_edge(x: f32, z: f32) -> f32 { return abs(x - middle(z)) - half_width(z); }
+
+// Which side the stream cuts at z: 1 the +x one, -1 the other.
+fn cutting(z: f32) -> f32 {
+    return mix(1.0, clamp(2.2 * sin(z * 0.23), -1.0, 1.0), smoothstep(10.0, 17.0, abs(z)));
+}
+
+// How much the bank at (x, z), `side` m from the middle, is the cut one (1) and not the bar (0).
+fn cut_at(side: f32, z: f32) -> f32 { return smoothstep(-0.6, 0.6, side * cutting(z)); }
+
+// How far the cut bank at z has slumped to a low shore, 0..1.
+pub fn slump(z: f32) -> f32 { return smoothstep(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2)); }
+
+// The cut bank at z: which way it lies from the middle (+1, -1), and the x of its crest.
+pub fn outward(z: f32) -> f32 { return select(cutting(z) >= 0.0, 1.0, -1.0); }
+pub fn lip(z: f32) -> f32 { return middle(z) + outward(z) * (half_width(z) + 0.7); }
+
+// How much (x, z) is in the cut bank's face, or the shore it slumped to.
+pub fn in_face(x: f32, z: f32) -> f32 {
+    let side = x - middle(z);
+    let e = abs(side) - half_width(z);
+    return cut_at(side, z) * smoothstep(0.0, 0.15, e) * smoothstep(1.2, 0.8, e);
+}
+
+fn foot(x: f32, z: f32, f: f32) -> f32 {
+    var gully: f32 = 0.0;
+    var amp: f32 = 1.0;
+    var k: f32 = 1.0 / 190.0;
+    for (var o: i32 = 0; o < 6; o += 1) {
+        let n = noise(x * k + 11.3 * (o as f32), 4.4 + (o as f32), z * k - 7.1 * (o as f32));
+        gully += amp * (1.0 - 2.0 * abs(n));
+        amp *= 0.46;
+        k *= 2.13;
+    }
+    return (smoothstep(0.0, 420.0, f) * 210.0 + smoothstep(0.0, 70.0, f) * 5.0) * (0.85 + 0.2 * gully) + smoothstep(2.0, 90.0, f) * 7.0 * gully;
+}
+
+// The worn land (carve.js), a quadratic B-spline over its cells.
+fn worn(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
+    let cell = 2.0 * REACH / ((CELLS - 1) as f32);
+    let u = clamp((x + REACH) / cell, 1.0, (CELLS - 2) as f32);
+    let v = clamp((z + REACH) / cell, 1.0, (CELLS - 2) as f32);
+    let i = floor(u + 0.5);
+    let j = floor(v + 0.5);
+    let a = u - i;
+    let b = v - j;
+    let wa = 0.5 * (0.5 - a) * (0.5 - a);
+    let wb = 0.75 - a * a;
+    let wc = 0.5 * (0.5 + a) * (0.5 + a);
+    var sum: f32 = 0.0;
+    for (var r: i32 = -1; r <= 1; r += 1) {
+        let q = ((j as i32) + r) * CELLS + (i as i32);
+        var w: f32 = 0.75 - b * b;
+        if (r < 0) { w = 0.5 * (0.5 - b) * (0.5 - b); }
+        if (r > 0) { w = 0.5 * (0.5 + b) * (0.5 + b); }
+        sum += w * (wa * h[q - 1] + wb * h[q] + wc * h[q + 1]);
+    }
+    return sum;
+}
+
+fn hills(h: read_store<f32, 1>, x: f32, z: f32, f: f32) -> f32 {
+    let k = smoothstep(22.0, 75.0, f);
+    var y: f32 = 0.0;
+    if (k < 1.0) { y += (1.0 - k) * foot(x, z, f); }
+    if (k > 0.0) { y += k * worn(h, x, z); }
+    return y;
+}
+
+// The land's height, without the scans' relief. `h` is the worn land.
+pub fn land_at(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
+    let side = x - middle(z);
+    let w = half_width(z);
+    let e = abs(side) - w;
+    if (e < 0.0) {
+        let t = 1.0 + e / w;
+        return -0.26 * (1.0 - t * t) - 0.05 * (1.0 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
+    }
+    let bar = 0.07 * e + 0.25 * smoothstep(2.5, 5.0, e);
+    let k = cut_at(side, z);
+    var y: f32 = bar;
+    if (k > 0.0) {
+        let low = smoothstep(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2));
+        let in_by = smoothstep(0.0, 0.35, e);
+        let e2 = e + in_by * (0.24 * noise(x * 0.8, 3.7, z * 1.1) + 0.055 * noise(x * 2.9, 8.1, z * 3.3));
+        let tall = mix(0.66, 0.36, low) * (1.0 + 0.2 * noise(z * 0.7, 3.0, 9.0));
+        let bank = tall * smoothstep(0.05, mix(0.75, 2.6, low) + 0.3 * noise(z * 0.7, 3.0, 9.0), e2) + 0.05 * e;
+        y = mix(bar, bank, k);
+        let face = k * smoothstep(0.0, 0.25, e) * smoothstep(1.5, 0.9, e);
+        if (face > 0.0) {
+            y += face * (0.05 * noise(x * 2.7, 7.7, z * 2.7) + 0.05 * noise(x * 6.5, 1.7, z * 6.5) + 0.025 * noise(x * 14.0, 2.9, z * 14.0));
+        }
+    }
+    if (e > 5.0) { y += hills(h, x, z, e - 5.0); }
+    let rough = smoothstep(-0.2, 2.0, e);
+    return y + rough * (0.11 * noise(x * 0.6, 3.1, z * 0.6) + 0.045 * noise(x * 1.9, 9.2, z * 1.9)) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
+}
+
+// How much of the ground is soil (1) rather than gravel (0).
+pub fn soil_at(x: f32, z: f32) -> f32 {
+    let e = past_edge(x, z);
+    let k = cut_at(x - middle(z), z);
+    let low = smoothstep(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2));
+    let from_ = mix(2.7, 0.12 + 0.55 * low, k);
+    return smoothstep(from_, from_ + mix(1.3, 0.5, k), e + 0.7 * noise(x * 0.9, 1.4, z * 0.9) * mix(1.0, 0.25 + 0.3 * low, k));
+}
+
+// The land's slope: its rise over its run.
+pub fn slope_at(h: read_store<f32, 1>, x: f32, z: f32, d: f32) -> f32 {
+    return length(vec2<f32>(land_at(h, x + d, z) - land_at(h, x - d, z), land_at(h, x, z + d) - land_at(h, x, z - d))) / (2.0 * d);
+}
+
+// How thick the grass stands, 0..1: on soil, thin where it is steep or worn.
+pub fn grass_at(x: f32, z: f32, soil: f32, slope: f32) -> f32 {
+    let patch = 0.62 + 0.75 * noise(x * 0.45, 2.7, z * 0.45) + 0.3 * noise(x * 1.7, 6.1, z * 1.7);
+    return smoothstep(0.55, 0.95, soil) * (1.0 - smoothstep(0.55, 0.85, slope)) * clamp(patch, 0.15, 1.0);
+}

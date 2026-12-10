@@ -24,6 +24,7 @@ const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 45 };
 const keys = new Set();
 const push = () => {
     const c = Math.cos(cam.pitch), d = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c];
+    creek.stand(cam.eye);
     scene.setCamera({ eye: cam.eye, target: cam.eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
 };
 /** Stand at one of VIEWS (x from the channel's middle). */

@@ -3,7 +3,8 @@
 // Near by, the twigs of the last two are cards with a drawn twig on each.
 import { hook, Rows } from "/app/build.js";
 import { SPRIGS, spruceSprigs, willowSprigs } from "/app/sprigs.js";
-import { noise, random, middle, halfWidth, pastEdge, landAt, soilAt, grassAt, slopeAt, smooth } from "/app/land.js";
+import { layAbout } from "/app/around.js";
+import { noise, random, middle, halfWidth, pastEdge, landAt, soilAt, slopeAt, smooth } from "/app/land.js";
 
 /** Triangles gathered one vertex at a time. */
 class Soup {
@@ -147,82 +148,41 @@ function createRoots(scene) {
     return scene.createMesh({ name: 'roots', data: out.mesh(), roughness: 0.9, doubleSided: true });
 }
 
-export async function createGrass(scene, scans) {
+/** What grows low; what follows the eye is added to `about`, functions of where it is. */
+export async function createGrass(scene, scans, about) {
     const rnd = random(77), KINDS = 4, nodes = [];
-    const sow = async (name, n, zr, xr, least, size, levels) => {
-        const rows = Array.from({ length: KINDS }, () => new Rows());
-        for (let i = 0; i < n; i++) {
-            const z = (rnd() - 0.5) * 2 * zr, side = (rnd() - 0.5) * 2 * xr, x = middle(z) + side;
-            const past = Math.max(Math.abs(z) - least, pastEdge(x, z) - least);
-            // Past `least` in either way out: the ground the finer sowing leaves.
-            if (least > 0 && past < rnd() * 2) continue;
-            const g = grassAt(x, z);
-            if (rnd() > g) continue;
-            const s = size * (0.6 + 0.55 * g + 0.25 * noise(x * 0.8, 1.1, z * 0.8)) * (0.8 + 0.4 * rnd());
-            const dry = Math.min(1, Math.max(0, 0.42 + 0.5 * noise(x * 0.16, 4.2, z * 0.16) + 0.25 * noise(x * 0.9, 5.2, z * 0.9)));
-            rows[i % KINDS].add(0, 0, 0, s, x, landAt(x, z) - 0.012, z, x, z, rnd() * 6.283, dry);
-        }
-        for (const [k, r] of rows.entries()) {
-            const lods = levels.map(({ blades, segs, wide, from, to }) => ({
-                mesh: tuftMesh(900 + k, blades, segs, 0.085, wide, 0.19), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 0,
+    // The sward, laid about the eye (lay.bk's k_tufts) in three sowings, each
+    // thinner and reaching farther than the last, its tufts broader where
+    // they stand for more of them. Under and between them by the stream last
+    // year's blades lying flat and cushions of moss, and along the cut bank
+    // the turf's lip, hanging over it. `thick` is how many a square metre (of
+    // the lip, a metre), and a level [blades, lengths, breadth, how far out
+    // they stand (m), to what distance].
+    const SOWN = [
+        { name: 'sward', sort: 0, kinds: 4, thick: 84, cell: 2, tall: 0.19, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [11, 2, 3.2, 0.1, 17]] },
+        { name: 'mid sward', sort: 0, kinds: 4, thick: 15, cell: 5, tall: 0.2, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [22, 2, 2.6, 0.16, 20], [12, 1, 5, 0.22, 46]] },
+        { name: 'far sward', sort: 0, kinds: 4, thick: 6, cell: 12, tall: 0.22, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [26, 2, 2.6, 0.2, 24], [12, 1, 6, 0.32, 60], [6, 1, 13, 0.4, 140]] },
+        { name: 'floor', sort: 1, kinds: 4, thick: 380, cell: 1, tall: 0.17, casts: false, levels: [[34, 2, 1.1, 0.11, 3.5], [12, 1, 2.6, 0.11, 12]] },
+        { name: 'lip', sort: 2, kinds: 4, thick: 220, cell: 2, tall: 0.2, along: true, levels: [[30, 3, 1.1, 0.07, 7], [10, 2, 3, 0.07, 60]] },
+    ];
+    for (const [s, { name, sort, kinds, thick, cell, tall, casts = true, along = false, levels }] of SOWN.entries()) {
+        for (let k = 0; k < kinds; k++) {
+            const seed = 100 + 10 * s + k, reach = levels.at(-1)[4];
+            const lods = levels.map(([blades, segs, wide, out, to], i) => ({
+                mesh: tuftMesh(800 + seed, blades, segs, out, wide, tall), minDistance: i ? levels[i - 1][4] : 0, maxDistance: to, fade: 0.25, castsShadow: casts && i === 0,
             }));
-            const node = scene.createInstancedMesh({ name: `${name} ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
+            const node = scene.createInstancedMesh({ name: `${name} ${k}`, mesh: lods[0].mesh, capacity: 1, lods, doubleSided: true, castsShadow: casts });
             node.cullMargin = 0.1;
             await hook(node, 'grass');
             node.hookStill = true;
             nodes.push(node);
+            about.push(layAbout(node, {
+                kernel: 'k_tufts', cell, per: Math.round(thick * cell * (along ? 1 : cell) / kinds), reach, along,
+                settings: { seed, sort, reach: levels.at(-1)[3], tall }, wants: (x, z, side) => along || pastEdge(x + side / 2, z + side / 2) > -side,
+            }));
         }
-    };
-    await sow('sward', 90000, 16, 14, 0, 1, [
-        { blades: 42, segs: 4, wide: 1, from: 0, to: 4 },
-        { blades: 26, segs: 2, wide: 1.6, from: 4, to: 10 },
-        { blades: 11, segs: 2, wide: 3.6, from: 10, to: 30 },
-        { blades: 4, segs: 1, wide: 11, from: 30, to: 260 },
-    ]);
-    // The turf's lip along the cut bank, hanging over it, and the roots bared
-    // under it.
-    const lip = Array.from({ length: KINDS }, () => new Rows());
-    for (let i = 0; i < 9000; i++) {
-        const z = (rnd() - 0.5) * 44, back = rnd() ** 1.6, x = middle(z) + halfWidth(z) + 0.8 + 0.2 * noise(z * 1.9, 3, 1) + 0.6 * back;
-        if (noise(z * 1.3, 7.1, 2) < -0.35) continue;
-        lip[i % KINDS].add(0, 0, (1 - back) * (0.5 + 0.7 * rnd()), 0.65 + 0.6 * rnd(), x, landAt(x, z) - 0.015, z, x, z, (rnd() - 0.5) * 2.2, Math.min(1, 0.4 + 0.4 * rnd()));
-    }
-    for (const [k, r] of lip.entries()) {
-        const lods = [[30, 3, 1.1, 0, 7], [10, 2, 3, 7, 60]].map(([blades, segs, wide, from, to]) => ({ mesh: tuftMesh(950 + k, blades, segs, 0.07, wide, 0.2), minDistance: from, maxDistance: to, fade: 0.2, castsShadow: from === 0 }));
-        const node = scene.createInstancedMesh({ name: `lip ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
-        node.cullMargin = 0.1;
-        await hook(node, 'grass');
-        node.hookStill = true;
-        nodes.push(node);
     }
     nodes.push(createRoots(scene));
-    await sow('mid sward', 170000, 42, 38, 13, 1.35, [
-        { blades: 24, segs: 2, wide: 1.8, from: 0, to: 12 },
-        { blades: 9, segs: 1, wide: 4.5, from: 12, to: 40 },
-        { blades: 4, segs: 1, wide: 11, from: 40, to: 260 },
-    ]);
-    await sow('far sward', 260000, 130, 100, 34, 2, [
-        { blades: 18, segs: 2, wide: 2.4, from: 0, to: 18 },
-        { blades: 5, segs: 1, wide: 8, from: 18, to: 260 },
-    ]);
-    // Under and between the tufts by the stream: last year's blades lying
-    // flat, and cushions of moss (a dryness of 6: grass.bk).
-    const floor = Array.from({ length: KINDS }, () => new Rows());
-    for (let i = 0; i < 210000; i++) {
-        const z = (rnd() - 0.5) * 26, x = middle(z) + (rnd() - 0.42) * 20, soil = soilAt(x, z);
-        if (rnd() > smooth(0.35, 0.8, soil) || slopeAt(x, z) > 0.9) continue;
-        const y = landAt(x, z), moss = smooth(0.05, 0.4, noise(x * 1.1, 14.2, z * 1.1) + 0.4 * noise(x * 4.7, 3.2, z * 4.7));
-        if (rnd() < moss) floor[i % KINDS].add(0, (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3, 0.13 + 0.1 * rnd(), x, y - 0.004, z, x, z, rnd() * 6.283, 6 + rnd() * 0.99);
-        else if (rnd() < 0.6) floor[i % KINDS].add(0, (rnd() < 0.5 ? -1 : 1) * (0.9 + 0.5 * rnd()), (rnd() - 0.5) * 0.8, 0.35 + 0.4 * rnd(), x, y + 0.004, z, x, z, rnd() * 6.283, 0.75 + 0.24 * rnd());
-    }
-    for (const [k, r] of floor.entries()) {
-        const lods = [[34, 2, 1.1, 0, 3.5], [12, 1, 2.6, 3.5, 11]].map(([blades, segs, wide, from, to]) => ({ mesh: tuftMesh(970 + k, blades, segs, 0.11, wide, 0.17), minDistance: from, maxDistance: to, fade: 0.3, castsShadow: false }));
-        const node = scene.createInstancedMesh({ name: `floor ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true });
-        node.cullMargin = 0.1;
-        await hook(node, 'grass');
-        node.hookStill = true;
-        nodes.push(node);
-    }
 
     // Willow scrub in thickets on the flat and up the gullies, clear of the
     // reach by the log.

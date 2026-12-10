@@ -49,6 +49,7 @@ export function loadScan(name) {
         size: sc.size,
         matter: { ...TEXTURE, width: n, height: n, data: matter },
         relief: { ...TEXTURE, width: n, height: n, data: relief },
+        height: h,
         /** The scan's height, -0.5..0.5, at (u, v) in widths of it. */
         at(u, v) {
             const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
