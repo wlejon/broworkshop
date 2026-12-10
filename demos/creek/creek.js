@@ -1,6 +1,7 @@
 // creek.js — builds the creek in a scene: its ground, stones, plants, fallen
 // log, water and mist, under the hour's light and the sky's clouds.
 import { createDay } from "/app/day.js";
+import { createBirds } from "/app/birds.js";
 import { createClouds } from "/app/clouds.js";
 import { createBreeze } from "/app/wind.js";
 import { createFire } from "/app/fire.js";
@@ -116,17 +117,20 @@ export async function createCreek(scene) {
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
     const fire = await createFire(scene, scans, clouds.field, water);
     const day = await createDay(scene, { sun, mist, clouds, fire });
+    const birds = await createBirds(scene);
+    let here = [0, 2, 0];
     const update = (dt) => {
         day.update(dt);
+        birds.update(dt, here, day);
         breeze.update(dt);
         clouds.update(dt, breeze.way);
         fire.update(dt, breeze);
     };
 
     /** The eye is at [x, y, z]: lay what comes within its reach. */
-    const stand = (eye) => { for (const lay of about) lay(eye); };
+    const stand = (eye) => { here = eye; for (const lay of about) lay(eye); };
 
-    return { scene, day, sun, mist, clouds, breeze, fire, water, log, ground, stones, grass, trees, groundAt, update, stand };
+    return { scene, day, sun, mist, clouds, breeze, fire, birds, water, log, ground, stones, grass, trees, groundAt, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

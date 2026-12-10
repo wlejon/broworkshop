@@ -14,9 +14,12 @@ const SINGERS = {
     blackbird: { when: (el) => 0.35 * smooth(0, 8, el) + 1.6 * smooth(-6.5, -3, el) * smooth(12, 3, el), loud: 1 },
     robin: { when: (el) => 1.2 * smooth(-7.5, -3, el) * smooth(14, 4, el), loud: 0.8 },
     owl: { when: (el) => 0.9 * smooth(-5, -9, el), loud: 1.4 },
+    // (These call from where one is flying.)
+    swallow: { when: (el) => 0.9 * smooth(1, 4, el), loud: 0.5, near: 4, flies: true },
+    buzzard: { when: (el) => 0.22 * smooth(5, 12, el), loud: 0.9, near: 26, flies: true },
 };
 
-export function createSound({ scene, day, breeze, fire }) {
+export function createSound({ scene, day, breeze, fire, birds }) {
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
     const clip = (samples) => ctx.createClip(samples, 1);
     ctx.setLimiterEnabled(true);
@@ -118,10 +121,11 @@ export function createSound({ scene, day, breeze, fire }) {
             ctx.setBusGain(out, muted ? 0 : 1, 0.4);
             ctx.setBusGain(echo, muted ? 0 : 1, 0.4);
         },
-        /** Let kind sing once, from its perch about `eye`. */
+        /** Let kind sing once, from its perch about `eye` or from where it flies. */
         sing(kind, eye) {
-            const at = perch(kind, eye), id = songs[kind][Math.floor(rnd() * 4)];
-            place(ctx.playClip(id, SINGERS[kind].loud * (0.75 + 0.25 * rnd()), false), at, 10, kind === 'owl' ? 0.14 : 0.05);
+            const { loud, near = 10, flies } = SINGERS[kind], flock = flies && birds.flocks[kind].birds;
+            const at = flies ? [...flock[Math.floor(rnd() * flock.length)].p] : perch(kind, eye), id = songs[kind][Math.floor(rnd() * 4)];
+            place(ctx.playClip(id, loud * (0.75 + 0.25 * rnd()), false), at, near, kind === 'owl' || kind === 'buzzard' ? 0.14 : 0.05);
             sound.last = { kind, at };
         },
         update(dt, eye) {

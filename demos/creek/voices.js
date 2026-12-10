@@ -239,6 +239,22 @@ const SONGS = {
         }
         return notes;
     },
+    // On the wing: a sharp double call, or a little hurried chatter of them.
+    swallow(rnd) {
+        const notes = [], calls = rnd() < 0.5 ? 2 : 5 + Math.floor(rnd() * 5);
+        let t = 0;
+        for (let i = 0; i < calls; i++) {
+            const f = 3900 + 1500 * rnd(), d = 0.035 + 0.04 * rnd();
+            notes.push({ t, d, f: [f * 0.85, f * 1.2, f * 0.9], a: 0.5 + 0.4 * rnd(), warble: rnd() < 0.3 ? [110, 0.05] : [0, 0] });
+            t += d + 0.05 + 0.07 * rnd();
+        }
+        return notes;
+    },
+    // A buzzard's mew: up quickly, and long down.
+    buzzard(rnd) {
+        const f = 2150 * (0.94 + 0.12 * rnd()), d = 0.75 + 0.35 * rnd(), one = (t, a) => ({ t, d, f: [f * 0.86, f * 1.12, f * 1.02, f * 0.9, f * 0.76, f * 0.66], a, rich: 0.16, breath: 0.03, soft: 0.04 });
+        return rnd() < 0.4 ? [one(0, 1), one(d + 0.7 + rnd(), 0.8)] : [one(0, 1)];
+    },
     // A tawny owl: a long hoot, a wait, a short one, and the wavering last.
     owl(rnd) {
         const f = 790 * (0.95 + 0.1 * rnd()), wait = 1.7 + 1.2 * rnd(), hoot = { rich: 0.08, breath: 0.04, soft: 0.03 }, notes = [{ t: 0, d: 0.85, f: [f * 0.86, f * 1.04, f, f * 0.86], a: 0.85, ...hoot }, { t: 0.85 + wait, d: 0.14, f: [f * 0.88, f * 0.93], a: 0.4, ...hoot }];

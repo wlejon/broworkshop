@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, ground, fire, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, ground, fire, birds, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -105,6 +105,27 @@ test('the fire burns by night, flickering, and is out by day', () => {
     day.apply(HOURS.day);
     frames(2);
     check(!fire.flames.visible && fire.light.intensity === 0, 'out by day');
+});
+
+test('birds fly by day and bats from dusk, over the land and off the eye', () => {
+    look('bank');
+    for (const [hour, kinds] of [[HOURS.day, ['swallow', 'buzzard']], [HOURS.night, ['bat']]]) {
+        day.apply(hour);
+        const about = {}, step = 1 / 30;
+        for (let i = 0; i < 900; i++) {
+            birds.update(step, cam.eye, day);
+            for (const kind of kinds) {
+                for (const { p } of birds.flocks[kind].birds) {
+                    const over = p[1] - Math.max(0, landAt(p[0], p[2])), off = Math.hypot(p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]);
+                    const s = about[kind] ??= { over: 1e9, off: 1e9, far: 0 };
+                    s.over = Math.min(s.over, over); s.off = Math.min(s.off, off); s.far = Math.max(s.far, off);
+                }
+            }
+        }
+        for (const [name, f] of Object.entries(birds.flocks)) check(f.node.visible === kinds.includes(name), `${name} at ${hour}`);
+        for (const [kind, s] of Object.entries(about)) check(s.over > 0.1 && s.off > 0.6 && s.far < 260, `${kind}: ${s.over.toFixed(2)} m over the land, ${s.off.toFixed(2)} to ${s.far.toFixed(0)} m off`);
+    }
+    day.apply(HOURS.morning);
 });
 
 test('the breeze comes and goes without a beat', () => {

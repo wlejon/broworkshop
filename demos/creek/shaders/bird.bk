@@ -1,0 +1,59 @@
+// What flies: a body, and wings the creek's birds.js works by the row, as an
+// arm from the shoulder to the wrist and a hand beyond it.
+module hook;
+
+import mesh;
+
+struct Params {
+    shoulder: f32,   // m out from the middle
+    wrist: f32,
+    gloss: f32,      // how glossy its feathers are, 0..1
+    thin: f32,       // how much light comes through the wings, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // color: its feathers' colour, and w 1 on a wing. instance_color: the
+    // arm's lift and the hand's over it (radians), how far the hand is
+    // folded back (radians), and the tail's spread.
+    let pose = v_in.instance_color;
+    var p = v_in.pos;
+    var n = v_in.normal;
+    if (v_in.color.w > 0.5) {
+        let side = sign(p.x);
+        let x = abs(p.x) - params.shoulder;
+        let arm = params.wrist - params.shoulder;
+        let hand = max(x - arm, 0.0);
+        // The hand turns back about the wrist, then each lifts.
+        let c = cos(pose.z);
+        let s = sin(pose.z);
+        let k = smoothstep(0.0, arm * 0.35, hand);
+        let hx = mix(hand, hand * c, k);
+        let hz = p.z - hand * s;
+        let a = pose.x;
+        let b = pose.x + pose.y;
+        let ix = min(x, arm);
+        let lift = mix(a, b, smoothstep(-0.3 * arm, 0.3 * arm, x - arm));
+        p = vec3<f32>(side * (params.shoulder + cos(a) * ix + cos(b) * hx), p.y + sin(a) * ix + sin(b) * hx, hz);
+        let nx = n.x * side;
+        n = vec3<f32>(side * (nx * cos(lift) - n.y * sin(lift)), nx * sin(lift) + n.y * cos(lift), n.z);
+    } else {
+        // (The tail fans out towards its end, uv.y.)
+        p.x *= 1.0 + v_in.uv.y * pose.w;
+    }
+    v.pos = p;
+    v.normal = n;
+    v.v0 = v_in.color;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    out.base_color = v.v0.xyz;
+    out.metallic = 0.0;
+    out.roughness = mix(0.85, 0.45, params.gloss);
+    out.specular = 0.5 * params.gloss;
+    out.subsurface = params.thin * v.v0.w;
+    return out;
+}
