@@ -173,7 +173,7 @@ function fly(kind, b, dt, eye, rnd) {
     const pace = b.pace - 0.25 * b.v[1], next = speed + (pace - speed) * Math.min(1, dt * 1.5);
     const turned = way.map((v, i) => v + b.a[i] * dt), m = Math.hypot(...turned);
     for (let i = 0; i < 3; i++) { b.v[i] = turned[i] / m * next; b.p[i] += b.v[i] * dt; }
-    b.p[1] = Math.max(b.p[1], ahead[0] + 0.6 * kind.floor);
+    b.p[1] = Math.max(b.p[1], Math.max(0, landAt(b.p[0], b.p[2])) + 0.6 * kind.floor);
     b.yaw = Math.atan2(b.v[0], b.v[2]);
     b.tilt = -Math.asin(b.v[1] / next) * 0.9;
     // Leant as a thing held up by its wings leans to turn so.
