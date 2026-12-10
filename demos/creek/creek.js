@@ -65,6 +65,9 @@ async function createWater(scene) {
     return node;
 }
 
+/** How many of the sorts laid about the eye have their turn in a frame. */
+const EACH = 5;
+
 export async function createCreek(scene) {
     const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'cliff', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
     const groundAt = groundOf(scans);
@@ -114,10 +117,24 @@ export async function createCreek(scene) {
         fire.update(dt, breeze);
     };
 
-    /** The eye is at [x, y, z]: lay what comes within its reach. */
-    const stand = (eye) => { here = eye; for (const lay of about) lay(eye); };
+    /**
+     * The eye is at [x, y, z]: lay what comes within its reach. What is laid
+     * about it goes by whole cells, so many at a step: as it walks, each sort
+     * has its turn, a few a frame, and only a leap lays them all at once.
+     */
+    let turn = 0;
+    const stand = (eye) => {
+        const leapt = Math.hypot(eye[0] - here[0], eye[2] - here[2]) > 1;
+        here = [...eye];
+        if (leapt || turn === 0) for (const lay of about) lay(eye);
+        else {
+            about[0](eye);
+            for (let i = 0; i < EACH; i++) about[1 + (turn + i) % (about.length - 1)](eye);
+        }
+        turn += EACH;
+    };
 
-    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, life, leaves, water, log, moss, ground, stones, grass, herbs, trees, groundAt, update, stand };
+    return { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, life, leaves, water, log, moss, ground, stones, grass, herbs, trees, groundAt, about, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */
