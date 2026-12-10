@@ -1,6 +1,6 @@
 // creek.js — builds the creek in a scene: its ground, stones, plants, fallen
-// log, water, mist and morning light.
-import { SUN_LUX, sunDirection } from "/lib/kit/sky.js";
+// log, water and mist, under the hour's light.
+import { createDay } from "/app/day.js";
 import { grid, hook, source } from "/app/build.js";
 import { loadScan, layered } from "/app/scans.js";
 import { noise, smooth, middle, halfWidth, landAt, soilAt, slopeAt, grassAt } from "/app/land.js";
@@ -102,10 +102,6 @@ async function createWater(scene) {
     return node;
 }
 
-// The sun's elevation and heading: up the glen and off to one side, clear of
-// its skyline.
-const SUN = [21, 16];
-
 export async function createCreek(scene) {
     const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
     const { node: ground, groundAt } = await createGround(scene, scans);
@@ -115,19 +111,16 @@ export async function createCreek(scene) {
     const log = await createLog(scene, scans);
     const water = await createWater(scene);
 
-    const sun = scene.createLight({ type: 'directional', color: [1, 1, 1], intensity: SUN_LUX, castsShadow: true });
-    sun.direction = sunDirection(...SUN);
-    scene.setAtmosphere({ turbidity: 5, groundAlbedo: [0.09, 0.1, 0.06] });
+    const sun = scene.createLight({ type: 'directional', castsShadow: true });
     scene.setWind({ direction: [0.5, 0, 1], speed: 2, gust: 1 });
-    scene.setExposure({ mode: 'auto', compensation: 0.6 });
-    scene.setToneMap({ mode: 'agx', whiteBalance: 7200 });
     scene.setMSAA(4);
     scene.setShadowQuality({ pcfTaps: 5 });
     scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
     const mist = scene.createVolume({ module: await source('mist'), file: 'mist.bk', uniforms: { density: 0.0045, height: 3.6, g: 0.66 } });
+    const day = await createDay(scene, { sun, mist });
 
-    return { scene, sun, mist, water, log, ground, stones, grass, trees, groundAt };
+    return { scene, day, sun, mist, water, log, ground, stones, grass, trees, groundAt };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

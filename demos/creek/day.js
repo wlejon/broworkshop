@@ -1,0 +1,118 @@
+// day.js — the hour over the creek: where the sun and the moon stand, and
+// the light, exposure, stars and fireflies that follow from it.
+import { SUN_LUX, sunDirection } from "/lib/kit/sky.js";
+import { hook, Rows } from "/app/build.js";
+import { noise, random, smooth, middle, pastEdge, landAt, soilAt } from "/app/land.js";
+
+/** The hours worth stopping at, in order. */
+export const HOURS = { morning: 8, day: 13, dusk: 20.55, night: 23 };
+
+// The sun's and the moon's ways over the glen: [hour, elevation, heading],
+// degrees, the heading sunDirection's (0 straight up the stream). They are
+// drawn for this glen, which opens to the sky only up the stream and down:
+// the sun goes down, and the moon comes up, where it opens.
+const SUN = [[6, 2, 22], [8, 21, 16], [13, 62, -120], [17, 32, -280], [19.5, 6, -350], [20.5, -2.2, -357], [21.2, -7, -358], [22.5, -16, -356], [25, -24, -350], [28, -12, -342], [30, 2, -338]];
+const MOON = [[21, -0.5, 3], [21.6, 2.4, 4], [23, 10, 8], [26, 42, 90], [28.4, 6, 178], [30, -8, 182]];
+// The light is the sun's until it is this far under, when the moon, just up,
+// lights as much as the last of its twilight does.
+const HANDOVER = -10, TWILIGHT_GAIN = 36;
+
+// Light this faint is lost in the HDR frame's half floats, so the night is
+// lit by this many times the moon's 0.25 lux, and twilight brought up to meet it.
+const NIGHT_GAIN = 240, MOON_LUX = 0.25 * NIGHT_GAIN;
+// (Its ozone takes red as well as green, its band's peak at 600 nm being
+// between them: with the red left in, a dusk goes magenta, not blue.)
+const AIR = { turbidity: 5, groundAlbedo: [0.09, 0.1, 0.06], ozone: [1.75e-6, 1.75e-6, 0.1e-6] };
+
+function along(way, h) {
+    let i = 0;
+    while (i < way.length - 2 && h > way[i + 1][0]) i++;
+    const [a, b] = [way[i], way[i + 1]], t = Math.min(1, Math.max(0, (h - a[0]) / (b[0] - a[0])));
+    return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+/** Fireflies over the damp grass by the stream, each with its own beat. */
+async function createFireflies(scene) {
+    const rnd = random(909), rows = new Rows();
+    for (let i = 0; i < 9000 && rows.count < 420; i++) {
+        const z = (rnd() - 0.5) * 60, x = middle(z) + (rnd() - 0.5) * 34, e = pastEdge(x, z);
+        if (e < 0.4 || soilAt(x, z) < 0.5 || rnd() > 0.15 + smooth(-0.1, 0.6, noise(x / 5, 3.7, z / 5))) continue;
+        const y = landAt(x, z) + 0.25 + 1.3 * rnd() ** 2;
+        rows.add(0, 0, 0, 1, x, y, z, x, z, y, rnd() * 100);
+    }
+    const p = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    const mesh = new Mesh({
+        positions: new Float32Array(p.flat()), normals: new Float32Array(p.flat()), uvs: new Float32Array(12),
+        indices: new Uint32Array([0, 2, 4, 2, 1, 4, 1, 3, 4, 3, 0, 4, 2, 0, 5, 1, 2, 5, 3, 1, 5, 0, 3, 5]),
+    });
+    const node = scene.createInstancedMesh({ name: 'fireflies', mesh, capacity: rows.count, instances: rows.data, castsShadow: false });
+    node.cullMargin = 1.5;
+    await hook(node, 'firefly', { glow: 0 });
+    node.visible = false;
+    return node;
+}
+
+/**
+ * The hour's rig over `scene`: apply(hour) sets it; glideTo(hour) lets time
+ * run on to it, update(dt) moving it.
+ */
+export async function createDay(scene, { sun, mist }) {
+    const flies = await createFireflies(scene);
+    let discLit = null;
+    const day = {
+        hour: HOURS.morning,
+        /** The sun's elevation, degrees, and how dark it is, 0 to 1. */
+        elevation: 21,
+        dark: 0,
+        gliding: false,
+        flies,
+        apply(hour) {
+            day.hour = ((hour % 24) + 24) % 24;
+            const h = day.hour < 6 ? day.hour + 24 : day.hour;
+            const [el, hd] = along(SUN, h), [mel, mhd] = along(MOON, h);
+            const dark = smooth(1, -10, el), moonlit = el < HANDOVER;
+            day.elevation = el;
+            day.dark = dark;
+            if (moonlit) {
+                sun.direction = sunDirection(mel, mhd);
+                sun.intensity = MOON_LUX;
+                sun.color = [0.8, 0.9, 1];
+            } else {
+                sun.direction = sunDirection(el, hd);
+                sun.intensity = SUN_LUX * TWILIGHT_GAIN ** smooth(-3, HANDOVER, el);
+                sun.color = [1, 1, 1];
+            }
+            // A moon two days short of full: lit from over the eye's shoulder.
+            if (moonlit !== discLit) {
+                discLit = moonlit;
+                scene.setAtmosphere(moonlit ? { ...AIR, turbidity: 1.6, discLitFrom: [0.42, 0.25, 0.87] } : AIR);
+            }
+            // The camera's own choices: dusk held a little under, night well
+            // under (and no further open in the dark of the woods), its
+            // colour going as an eye's does.
+            scene.setExposure({ mode: 'auto', minEv: 4.9 - 6 * smooth(-4.5, -13, el), compensation: 0.6 - 0.8 * smooth(6, -3, el) - 1.8 * smooth(-4, -12, el), speedUp: 3, speedDown: 2 });
+            scene.setToneMap({ mode: 'agx', whiteBalance: 7200 - 400 * smooth(5, -3, el) - 300 * smooth(-4, -10, el), nightVision: 0.72 *smooth(-1, -10, el) });
+            const stars = smooth(-5, -12, el);
+            if (stars > 0) scene.setStarfield({ starCount: 2000, starSize: 26 * stars, rotation: h * 0.26 });
+            else scene.setStarfield(null);
+            mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark));
+            flies.visible = dark > 0.3;
+            flies.setShaderUniform('glow', 170 *smooth(0.3, 0.9, dark));
+        },
+        glideTo(hour) {
+            day.target = day.hour + (((hour - day.hour) % 24) + 24) % 24;
+            day.from = day.hour;
+            day.gliding = day.target > day.from + 1e-3;
+            day.t = 0;
+        },
+        /** Move a glide on by dt s: each takes 14, easing in and out. */
+        update(dt) {
+            if (!day.gliding) return;
+            day.t = Math.min(1, day.t + dt / 14);
+            day.apply(day.from + (day.target - day.from) * smooth(0, 1, day.t));
+            if (day.t >= 1) day.gliding = false;
+        },
+    };
+    day.apply(day.hour);
+    return day;
+}

@@ -1,6 +1,9 @@
-// Creek — a stony creek bank in low morning sun, made of photoscanned matter
-// under bro's physical sky. Drag looks, WASD walks, 1 to 5 go to the views.
+// Creek — a stony creek bank from morning to moonlight, made of photoscanned
+// matter under bro's physical sky, and its sounds. Drag looks, WASD walks, 1
+// to 9 go to the views, T on to the next hour, [ and ] turn it, M mutes.
 import { createCreek, VIEWS } from "/app/creek.js";
+import { HOURS } from "/app/day.js";
+import { createSound } from "/app/sound.js";
 import { middle } from "/app/land.js";
 
 const canvas = document.getElementById('stage');
@@ -9,7 +12,13 @@ fit();
 addEventListener('resize', fit);
 
 const scene = canvas.getContext('scene');
-const creek = await createCreek(scene);
+const creek = await createCreek(scene), { day } = creek;
+const sound = createSound(scene, day);
+/** The first of HOURS still to come. */
+const nextHour = () => {
+    const from = day.gliding ? day.target : day.hour, ahead = (h) => (((h - from) % 24) + 24) % 24 || 24;
+    return Object.values(HOURS).reduce((a, b) => (ahead(b) < ahead(a) ? b : a));
+};
 
 const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 45 };
 const keys = new Set();
@@ -35,6 +44,8 @@ canvas.addEventListener('mousemove', (e) => {
 addEventListener('keydown', (e) => {
     const view = Object.keys(VIEWS)[Number(e.key) - 1];
     if (view) look(view);
+    if (!e.repeat && e.key.toLowerCase() === 't') day.glideTo(nextHour());
+    if (!e.repeat && e.key.toLowerCase() === 'm') sound.mute();
     keys.add(e.key.toLowerCase());
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -52,8 +63,15 @@ function frame(now) {
         cam.eye = [x, Math.max(-0.25, creek.groundAt(x, z)) + over, z];
     }
     push();
+    // Held, [ and ] turn the hour back and on.
+    const turn = (keys.has(']') ? 1 : 0) - (keys.has('[') ? 1 : 0);
+    if (turn) { day.gliding = false; day.apply(day.hour + turn * 0.6 * dt); }
+    day.update(dt);
+    sound.update(dt, cam.eye);
     requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-document.getElementById('status').hidden = true;
-globalThis.creek = { ...creek, look, cam, VIEWS };
+const status = document.getElementById('status');
+status.textContent = 'T  the next hour   ·   [ ]  turn it by hand   ·   M  sound   ·   1–9  views   ·   WASD, drag';
+setTimeout(() => { status.style.opacity = 0; }, 9000);
+globalThis.creek = { ...creek, sound, look, cam, VIEWS, HOURS };

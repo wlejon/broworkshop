@@ -1,0 +1,38 @@
+// A firefly: a mote wandering about its place, alight for a moment each few
+// seconds, and nothing between.
+module hook;
+
+import mesh;
+import scene;
+
+struct Params {
+    glow: f32,   // its light at full, cd/m2
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: its place (x, z, y) and its own number.
+    let own = v_in.instance_color.w;
+    let t = scene::camera.wind_params.x;
+    let place = vec3<f32>(v_in.instance_color.x, v_in.instance_color.z, v_in.instance_color.y);
+    let drift = vec3<f32>(sin(t * 0.31 + own) + 0.5 * sin(t * 0.83 + own * 2.3), 0.35 * sin(t * 0.47 + own * 1.7), cos(t * 0.27 + own * 3.1) + 0.4 * sin(t * 0.71 + own)) * 0.55;
+    // Quick to light, slow to fade.
+    let beat = fract(t / (3.5 + 3.0 * fract(own * 0.37)) + own);
+    let lit = smoothstep(0.0, 0.03, beat) * (1.0 - smoothstep(0.05, 0.22, beat));
+    // Never under a pixel or so across, and fainter for being drawn larger.
+    let away = length(place + drift - scene::camera.eye_world.xyz);
+    let body = 0.0035;
+    let size = max(body, away * 0.0015);
+    v.pos = drift + v_in.pos * size * step(0.01, lit);
+    v.v0 = vec4<f32>(lit * max(body * body / (size * size), 0.12), 0.0, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.emissive = vec3<f32>(0.8, 1.0, 0.04) * (params.glow * v.v0.x);
+    return out;
+}

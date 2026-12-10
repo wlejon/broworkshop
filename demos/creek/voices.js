@@ -1,0 +1,254 @@
+// voices.js — the creek's sounds, each made sample by sample: a brook of
+// bubbles, air in trees and grass, birds, crickets, owls, and the glen's
+// echo. A loop is written round its own end, so it has no seam.
+import { random } from "/app/land.js";
+
+const TAU = 2 * Math.PI;
+
+/** Scale to a mean level (RMS), so a voice's gain in the mix is its level. */
+function level(out, rms) {
+    let sum = 0;
+    for (let i = 0; i < out.length; i++) sum += out[i] * out[i];
+    const k = rms / Math.sqrt(sum / out.length || 1);
+    for (let i = 0; i < out.length; i++) out[i] *= k;
+    return out;
+}
+
+/** A two-pole filter run twice round the loop, the first time to settle it. */
+function filtered(x, sr, kind, hz, q = 0.707) {
+    const w = TAU * hz / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al;
+    const b = kind === 'low' ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : kind === 'high' ? [(1 + c) / 2, -1 - c, (1 + c) / 2] : [al, 0, -al];
+    const [b0, b1, b2] = b.map((v) => v / a0), a1 = -2 * c / a0, a2 = (1 - al) / a0, out = new Float32Array(x.length);
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < x.length; i++) {
+            const y = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = x[i]; y2 = y1; y1 = y;
+            out[i] = y;
+        }
+    }
+    return out;
+}
+
+function white(n, rnd) {
+    const x = new Float32Array(n);
+    for (let i = 0; i < n; i++) x[i] = rnd() * 2 - 1;
+    return x;
+}
+
+/** A slow wander about 1, whole over the loop: a few sines of whole cycles. */
+function wander(n, rnd, depth, cycles) {
+    const parts = cycles.map((c) => [c * TAU / n, rnd() * TAU]);
+    return (i) => { let v = 0; for (const [w, p] of parts) v += Math.sin(i * w + p); return Math.max(0, 1 + depth * v / parts.length); };
+}
+
+/**
+ * Running water: the bubbles it traps, each ringing at the pitch of its
+ * radius (Minnaert's 3 m/s over it) and rising as it nears the surface,
+ * over the pour of the water itself and the faint hiss of what breaks finer.
+ * rate: bubbles a second; small, large: their radii, mm; clump: how many
+ * come together; pour, hiss: their shares.
+ */
+export function brook(sr, seed, { seconds = 18, rate = 260, small = 0.5, large = 5, clump = 1, pour = 0, hiss = 0.3, gurgle = 0.5 }) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
+    const busy = wander(n, rnd, gurgle, [5, 13, 31, 47, 83]);
+    let plunge = 0, left = 0;
+    for (let b = 0; b < rate * seconds; b++) {
+        // A plunge of the water takes its air down together.
+        if (left-- <= 0) { plunge = rnd() * n; left = rnd() * 2 * (clump - 1); }
+        const at = Math.floor(plunge + (clump > 1 ? rnd() ** 1.5 * 0.16 * sr : 0)) % n;
+        if (rnd() * 1.6 > busy(at)) continue;
+        // Many small, few large.
+        const r = small * (large / small) ** (rnd() ** 1.7) * 1e-3;
+        const damp = 0.13 / r + 0.0072 * r ** -1.5, rise = rnd() < 0.35 ? 0.1 * damp * rnd() : 0;
+        const amp = (r * 1e3) ** 0.7 * rnd() ** 2.2, len = Math.min(n, Math.floor(sr * 6.5 / damp));
+        const w = TAU * 3 / r / sr, fade = Math.exp(-damp / sr), up = rise / sr, soft = Math.floor(sr * 0.0012);
+        let phase = 0, e = amp;
+        for (let i = 0; i < len; i++) {
+            phase += w * (1 + up * i);
+            out[(at + i) % n] += e * (i < soft ? i / soft : 1) * Math.sin(phase);
+            e *= fade;
+        }
+    }
+    level(out, 1);
+    const fine = level(filtered(filtered(white(n, rnd), sr, 'high', 700), sr, 'low', 3800), 1);
+    const deep = level(filtered(filtered(white(n, rnd), sr, 'band', 420, 0.8), sr, 'low', 900), 1);
+    const breathe = wander(n, rnd, 0.35, [3, 7, 17, 29]), surge = wander(n, rnd, 0.8, [23, 41, 59, 97, 131]);
+    for (let i = 0; i < n; i++) out[i] += hiss * breathe(i) * fine[i] + pour * surge(i) * deep[i];
+    return level(out, 0.1);
+}
+
+/**
+ * Air through needles (a low sough) or blades (a dry rustle): it swells and
+ * sinks, and brightens as it swells.
+ */
+export function air(sr, seed, { seconds = 24, low, high, swell = 0.9, flutter = 0.2 }) {
+    const rnd = random(seed), n = Math.round(sr * seconds), raw = filtered(white(n, rnd), sr, 'high', low);
+    // Three octaves from its body to its top each fall away, as moving air's do.
+    const shade = (top) => level(filtered(filtered(filtered(raw, sr, 'low', top * 0.4, 0.5), sr, 'low', top, 0.6), sr, 'low', top * 2), 1);
+    const dull = shade(high * 0.5), bright = shade(high * 1.3);
+    const rise = wander(n, rnd, swell * 1.6, [2, 3, 5, 8]), beat = wander(n, rnd, flutter, [29, 47, 83, 131]);
+    for (let i = 0; i < n; i++) {
+        const s = Math.min(2, rise(i)), k = s / 2;
+        dull[i] = (0.12 + s) * beat(i) * (dull[i] * (1 - k) + bright[i] * k);
+    }
+    return level(dull, 0.1);
+}
+
+/**
+ * Whistled notes: { t, d, f: [Hz, ...] (even steps of its glide), a, buzz
+ * (its trill, Hz), warble ([Hz, its share of the pitch]: how fast and far
+ * the pitch shakes), rich (its harmonics), breath (the air in it, and how
+ * unsteadily it is blown), soft (how long it takes to speak, s) }, t and d
+ * in seconds.
+ */
+function whistle(sr, notes, rnd, tail = 0.05) {
+    const end = Math.max(...notes.map((o) => o.t + o.d)) + tail, out = new Float32Array(Math.ceil(end * sr));
+    for (const { t, d, f, a = 1, buzz = 0, warble: [shake, depth] = [0, 0], rich = 0.06, breath = 0, soft = 0.008 } of notes) {
+        const from = Math.floor(t * sr), n = Math.floor(d * sr), edge = Math.min(0.35, soft / d);
+        let phase = 0, waver = 0, loud = 0, air1 = 0, air2 = 0;
+        const slow = 1 - Math.exp(-TAU * 22 / sr), pull = 2 * Math.sin(Math.PI * f[0] / sr);
+        for (let i = 0; i < n; i++) {
+            const u = i / n, s = u * (f.length - 1), k = Math.min(f.length - 2, Math.floor(s)), v = s - k;
+            waver += slow * ((rnd() * 2 - 1) - waver);
+            loud += slow * ((rnd() * 2 - 1) - loud);
+            phase += TAU * (f.length > 1 ? f[k] + (f[k + 1] - f[k]) * v * v * (3 - 2 * v) : f[0]) * (1 + breath * waver + depth * Math.sin(TAU * shake * i / sr)) / sr;
+            // Its breath, noise about the note's own pitch.
+            air1 += pull * ((rnd() * 2 - 1) - air1 * 0.35 - air2);
+            air2 += pull * air1;
+            const env = Math.min(1, u / edge, (1 - u) / (edge * 2)) * (0.65 + 0.35 * Math.sin(Math.PI * u)) * (1 + 25 * breath * loud);
+            const beat = buzz ? 0.5 + 0.5 * Math.sin(TAU * buzz * i / sr) : 1;
+            out[from + i] += a * env * beat * (Math.sin(phase) + rich * Math.sin(2 * phase) + rich * 0.4 * Math.sin(3 * phase) + breath * air1);
+        }
+    }
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    for (let i = 0; i < out.length; i++) out[i] *= 0.5 / peak;
+    return out;
+}
+
+const SONGS = {
+    // A silvery run down the scale, swelling and dying away.
+    willowWarbler(rnd) {
+        const notes = [], count = 13 + Math.floor(rnd() * 5);
+        let t = 0;
+        for (let i = 0; i < count; i++) {
+            const u = i / (count - 1), f = 5400 - 2700 * u ** 0.8 + 260 * (rnd() - 0.5), d = 0.075 + 0.07 * u;
+            notes.push({ t, d, f: i % 2 ? [f * 1.1, f * 0.86] : [f * 0.95, f * 1.08, f * 0.8], a: 0.3 + 0.7 * Math.sin(Math.PI * (0.12 + 0.78 * u)) });
+            t += d + 0.055 + 0.035 * u;
+        }
+        return notes;
+    },
+    // Chips hurrying down to a flourish.
+    chaffinch(rnd) {
+        const notes = [];
+        let t = 0, gap = 0.2;
+        for (let i = 0; i < 11; i++) {
+            const f = [4900, 4100, 3300][Math.floor(i / 4)] * (1 + 0.03 * (rnd() - 0.5));
+            notes.push({ t, d: 0.06, f: [f * 1.25, f * 0.72], a: 0.45 + 0.05 * i });
+            t += gap;
+            gap = Math.max(0.085, gap * 0.9);
+        }
+        notes.push({ t: t + 0.02, d: 0.09, f: [2400, 3900], a: 1 }, { t: t + 0.12, d: 0.17, f: [5200, 3000, 2200], a: 1 }, { t: t + 0.3, d: 0.07, f: [2500, 3300], a: 0.7 });
+        return notes;
+    },
+    // Loud for its size: rattles and trills run together.
+    wren(rnd) {
+        const notes = [];
+        let t = 0;
+        for (let part = 0; part < 7; part++) {
+            const f = 4000 + 2600 * rnd(), trill = part === 3 || part === 6, count = trill ? 15 : 3 + Math.floor(rnd() * 3), step = trill ? 0.036 : 0.085;
+            for (let i = 0; i < count; i++) {
+                notes.push({ t, d: step * 0.72, f: part % 2 ? [f * 1.16, f * 0.86] : [f * 0.9, f * 1.14, f * 0.95], a: trill ? 0.85 : 0.65 + 0.3 * rnd() });
+                t += step;
+            }
+            t += 0.03;
+        }
+        return notes;
+    },
+    // Slow and fluted, low, with a thin scribble at the end of a phrase.
+    blackbird(rnd) {
+        const notes = [], count = 4 + Math.floor(rnd() * 3), scale = [1650, 1850, 2080, 2200, 2470, 2770];
+        let t = 0;
+        for (let i = 0; i < count; i++) {
+            const pick = () => scale[Math.floor(rnd() * scale.length)], d = 0.14 + 0.2 * rnd(), a = pick(), b = pick();
+            notes.push({ t, d, f: rnd() < 0.5 ? [a * 0.82, a * 1.04, b] : [a * 1.12, a * 0.95, a, b * 0.85], a: 0.8 + 0.2 * rnd(), rich: 0.05, warble: rnd() < 0.45 ? [24 + 22 * rnd(), 0.05 + 0.06 * rnd()] : [0, 0] });
+            t += d + 0.01 + 0.06 * rnd();
+        }
+        for (let i = 0; i < 7; i++) {
+            const f = 4000 + 3200 * rnd();
+            notes.push({ t, d: 0.035 + 0.045 * rnd(), f: [f, f * (0.6 + 0.8 * rnd()), f * (0.8 + 0.3 * rnd())], a: 0.3 + 0.2 * rnd(), warble: [90, 0.06] });
+            t += 0.07;
+        }
+        return notes;
+    },
+    // Thin, glassy, wistful: long slides, then a quick fall.
+    robin(rnd) {
+        const notes = [];
+        let t = 0;
+        for (let i = 0; i < 3; i++) {
+            const f = 3800 + 3000 * rnd(), d = 0.16 + 0.16 * rnd();
+            notes.push({ t, d, f: [f, f * (0.9 + 0.15 * rnd()), f * (0.66 + 0.6 * rnd())], a: 0.5 + 0.3 * rnd(), buzz: rnd() < 0.3 ? 28 : 0, warble: rnd() < 0.5 ? [38 + 20 * rnd(), 0.07] : [0, 0] });
+            t += d + 0.04;
+            const g = 2600 + 2600 * rnd(), runs = 3 + Math.floor(rnd() * 5);
+            for (let k = 0; k < runs; k++) {
+                notes.push({ t, d: 0.055, f: [g * (1.3 - 0.07 * k), g * (1.05 - 0.07 * k)], a: 0.65 });
+                t += 0.072;
+            }
+            t += 0.05;
+        }
+        return notes;
+    },
+    // A tawny owl: a long hoot, a wait, a short one, and the wavering last.
+    owl(rnd) {
+        const f = 790 * (0.95 + 0.1 * rnd()), wait = 1.7 + 1.2 * rnd(), hoot = { rich: 0.08, breath: 0.04, soft: 0.03 }, notes = [{ t: 0, d: 0.85, f: [f * 0.86, f * 1.04, f, f * 0.86], a: 0.85, ...hoot }, { t: 0.85 + wait, d: 0.14, f: [f * 0.88, f * 0.93], a: 0.4, ...hoot }];
+        let t = 0.85 + wait + 0.36;
+        for (let i = 0; i < 6; i++) {
+            notes.push({ t, d: 0.095, f: [f * 0.95, f * 1.0], a: 0.45 + 0.07 * i, ...hoot, soft: 0.025 });
+            t += 0.088;
+        }
+        notes.push({ t, d: 1.15, f: [f * 0.96, f * 1.05, f * 1.02, f * 0.96, f * 0.82], a: 1, ...hoot });
+        return notes;
+    },
+};
+
+/** A bird's song, one of its own: kind one of SONGS. */
+export const song = (sr, kind, seed) => whistle(sr, SONGS[kind](random(seed)), random(seed + 7000));
+
+/** A field cricket: chirps of four strokes, its tempo its own. */
+export function cricket(sr, seed, { hz = 4600, chirps = 2.3 }) {
+    const rnd = random(seed), count = 28, seconds = count / chirps, n = Math.round(sr * seconds), out = new Float32Array(n);
+    for (let c = 0; c < count; c++) {
+        if (rnd() < 0.06) continue;   // now and then it misses one
+        const at = (c + 0.05 * rnd()) / count * n, loud = 0.8 + 0.2 * rnd();
+        for (let k = 0; k < 4; k++) {
+            const from = Math.floor(at + k * 0.031 * sr), len = Math.floor(0.017 * sr), f = hz * (1 + 0.004 * (rnd() - 0.5));
+            for (let i = 0; i < len; i++) {
+                const u = i / len, env = Math.sin(Math.PI * u ** 0.7) ** 1.5;
+                out[(from + i) % n] += loud * (0.6 + 0.13 * k) * env * Math.sin(TAU * f * (1 - 0.03 * u) * i / sr);
+            }
+        }
+    }
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    for (let i = 0; i < n; i++) out[i] *= 0.3 / peak;
+    return out;
+}
+
+/** The glen's answer to a sound: its far side's few echoes, then a murmur dying over two seconds. */
+export function glen(sr, seed) {
+    const rnd = random(seed), n = Math.round(sr * 2.4), out = new Float32Array(n);
+    let dull = 0;
+    for (let i = Math.round(0.07 * sr); i < n; i++) {
+        const t = i / sr, k = 0.12 + 0.5 * Math.exp(-t * 2.2);   // its highs go first
+        dull += k * ((rnd() * 2 - 1) - dull);
+        out[i] = 0.6 * dull * Math.exp(-t * 4) *Math.min(1, (t - 0.07) / 0.12);
+    }
+    for (const [t, a] of [[0.19, 2.2], [0.31, 1.5], [0.52, 1.2], [0.83, 0.6]]) {
+        for (let i = 0; i < 0.006 * sr; i++) out[Math.round(t * sr) + i] += a * (rnd() * 2 - 1) * Math.exp(-i / (0.0015 * sr));
+    }
+    let sum = 0;
+    for (const v of out) sum += v * v;
+    for (let i = 0; i < n; i++) out[i] /= Math.sqrt(sum);
+    return out;
+}
