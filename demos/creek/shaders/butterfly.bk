@@ -1,0 +1,68 @@
+// A butterfly (life.js): its wings swung about its back, and drawn as its
+// kind's: 0 a white, its tips dark and its veins dusted green under; 1 a blue;
+// 2 an orange tip; 3 a tortoiseshell; 4 a moth.
+module hook;
+
+import mesh;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x how far its wings are lifted (radians), y its kind.
+    // color: x which wing (1 fore, 2 hind, under 1 the body), y how far out (m).
+    var p = v_in.pos;
+    var n = v_in.normal;
+    if (v_in.color.w > 0.5) {
+        // (The hind wing follows the fore wing.)
+        let a = v_in.instance_color.x * (v_in.color.x > 1.5 ? 0.92 : 1.0);
+        let side = sign(p.x);
+        let c = cos(a);
+        let s = sin(a);
+        p = vec3<f32>(p.x * c - side * p.y * s, p.y * c + abs(p.x) * s, p.z);
+        n = vec3<f32>(n.x * c - side * n.y * s, n.y * c + side * n.x * s, n.z);
+    }
+    v.pos = p;
+    v.normal = n;
+    v.v0 = vec4<f32>(v_in.color.xyz, v_in.instance_color.y);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let kind = v.v0.w;
+    let q = v.uv.xy;   // its place on the wing, 1 for each 2 cm
+    let hind = v.v0.x > 1.5;
+    let wing = v.v0.x > 0.75;
+    let away = length(q - vec2<f32>(0.0, 0.1));
+    let a = atan2(q.y, q.x + 0.05);
+    let vein = 1.0 - smoothstep(0.03, 0.1, abs(fract(a * 3.2) - 0.5) * 2.0 * away);
+    let tip = hind ? 0.0 : smoothstep(0.98, 1.12, away);
+    let rim = v.v0.z;
+    let edge = smoothstep(0.86, 0.97, rim);
+    var tone = vec3<f32>(0.05, 0.045, 0.04);
+    if (wing) {
+        if (kind < 0.5) {
+            let spot = 1.0 - smoothstep(0.05, 0.08, length(q - vec2<f32>(0.62, 0.28)));
+            tone = mix(vec3<f32>(0.66, 0.66, 0.58), vec3<f32>(0.05, 0.05, 0.048), max(tip, hind ? 0.0 : spot));
+            tone = mix(tone, vec3<f32>(0.3, 0.32, 0.2), 0.45 * vein * (hind ? 1.0 : 0.3));
+        } else if (kind < 1.5) {
+            tone = mix(vec3<f32>(0.075, 0.11, 0.36), vec3<f32>(0.035, 0.04, 0.07), 0.5 * vein);
+            tone = mix(tone, mix(vec3<f32>(0.03, 0.03, 0.035), vec3<f32>(0.5, 0.5, 0.48), smoothstep(0.965, 0.985, rim)), edge);
+        } else if (kind < 2.5) {
+            tone = mix(vec3<f32>(0.64, 0.63, 0.56), vec3<f32>(0.72, 0.24, 0.02), hind ? 0.0 : smoothstep(0.62, 0.7, away));
+            tone = mix(tone, vec3<f32>(0.05, 0.045, 0.04), 0.9 * smoothstep(1.12, 1.18, away) * (hind ? 0.0 : 1.0));
+        } else if (kind < 3.5) {
+            let bar = smoothstep(0.1, 0.0, abs(fract(q.x * 2.6) - 0.5) - 0.18) * step(0.2, q.y);
+            tone = mix(vec3<f32>(0.5, 0.13, 0.02), vec3<f32>(0.03, 0.025, 0.02), max(bar, 0.6 * vein));
+            tone = mix(tone, vec3<f32>(0.04, 0.04, 0.05), smoothstep(0.8, 0.86, rim));
+        } else {
+            tone = mix(vec3<f32>(0.3, 0.25, 0.18), vec3<f32>(0.13, 0.1, 0.07), max(0.6 * vein, smoothstep(0.1, 0.05, abs(away - 0.65))));
+        }
+    }
+    out.base_color = tone;
+    out.roughness = 0.7;
+    out.metallic = 0.0;
+    out.specular = 0.3;
+    out.leaf = wing ? 1.0 : 0.0;
+    out.subsurface = wing ? 0.18 : 0.0;
+    return out;
+}

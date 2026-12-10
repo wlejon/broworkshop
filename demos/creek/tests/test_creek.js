@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, clouds, ground, fire, birds, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, clouds, ground, fire, birds, dipper, life, breeze, sound, groundAt, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -135,6 +135,39 @@ test('birds fly by day and bats from dusk, over the land and off the eye', () =>
         for (const [name, f] of Object.entries(birds.flocks)) check(f.node.visible === kinds.includes(name), `${name} at ${hour}`);
         for (const [kind, s] of Object.entries(about)) check(s.over > 0.1 && s.off > 0.6 && s.far < 260, `${kind}: ${s.over.toFixed(2)} m over the land, ${s.off.toFixed(2)} to ${s.far.toFixed(0)} m off`);
     }
+    day.apply(HOURS.morning);
+});
+
+test('the dipper goes when one comes near, over the water to another stone', () => {
+    day.apply(HOURS.day);
+    for (let i = 0; i < 300 && dipper.aloft; i++) dipper.update(1 / 30, [0, 60, 0], day);
+    const was = [...dipper.at], eye = [was[0] + 0.5, was[1] + 0.5, was[2]];
+    let low = 1e9, flew = false;
+    for (let i = 0; i < 400 && (dipper.aloft || !flew); i++) {
+        dipper.update(1 / 30, eye, day);
+        flew ||= dipper.aloft;
+        const [x, y, z] = dipper.at;
+        if (dipper.aloft) low = Math.min(low, y - Math.max(0, landAt(x, z)));
+    }
+    check(flew && !dipper.aloft && Math.hypot(...dipper.at.map((v, i) => v - was[i])) > 1, `from ${was} to ${dipper.at}`);
+    check(low > 0, `${low} m over the water at its lowest`);
+});
+
+test('trout keep to the water, butterflies to the air, and moths to the fire', () => {
+    const eye = VIEWS.bank.eye, live = (hour, seconds, each) => {
+        day.apply(hour);
+        frames(2);
+        for (let i = 0; i < seconds * 30; i++) { life.update(1 / 30, eye, day); each(i / 30); }
+    };
+    let wet = true, least = 1e9, rested = 0, home = 0;
+    live(HOURS.day, 40, () => {
+        for (const { p } of life.trout.each) wet &&= landAt(p[0], p[2]) < -0.06;
+        for (const b of life.flutterers.each) if (!b.lost) { least = Math.min(least, b.p[1] - Math.max(0, landAt(b.p[0], b.p[2]))); rested += b.rest > 0 ? 1 : 0; }
+    });
+    check(wet, 'the trout are over the bed');
+    check(least > 0.05 && rested > 100, `butterflies ${least} m up at the least, at rest ${rested} times`);
+    live(HOURS.night, 20, (t) => { if (t > 15) home = Math.max(home, ...life.flutterers.each.slice(0, 5).map(({ p }) => Math.hypot(p[0] - fire.foot[0], p[2] - fire.foot[2]))); });
+    check(home < 3, `moths ${home} m from the fire at the most`);
     day.apply(HOURS.morning);
 });
 

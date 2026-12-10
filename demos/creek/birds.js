@@ -5,10 +5,10 @@
 import { hook, Rows } from "/app/build.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
 
-const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 /** Vertices and triangles as they are added, two-sided things as two skins. */
-class Shape {
+export class Shape {
     constructor() { this.p = []; this.uv = []; this.c = []; this.i = []; }
     vertex(p, color, wing = 0, uv = [0, 0]) {
         this.p.push(...p); this.uv.push(...uv); this.c.push(...color, wing);
@@ -23,10 +23,23 @@ class Shape {
             }
         }
     }
-    mesh() {
-        const mesh = new Mesh({ positions: new Float32Array(this.p), uvs: new Float32Array(this.uv), colors: new Float32Array(this.c), indices: new Uint32Array(this.i) });
+    /** `seamless`: vertices in one place share their normals, so a sheet closed on itself shows no seam. */
+    mesh(seamless = false) {
+        const parts = { positions: new Float32Array(this.p), uvs: new Float32Array(this.uv), colors: new Float32Array(this.c), indices: new Uint32Array(this.i) };
+        const mesh = new Mesh(parts);
         mesh.computeNormals();
-        return mesh;
+        if (!seamless) return mesh;
+        const n = new Float32Array(mesh.normals), at = new Map();
+        for (let i = 0; i < n.length / 3; i++) {
+            const k = [0, 1, 2].map((j) => Math.round(this.p[3 * i + j] * 1e6)).join();
+            at.set(k, [...(at.get(k) ?? []), i]);
+        }
+        for (const same of at.values()) {
+            const sum = [0, 1, 2].map((j) => same.reduce((a, i) => a + n[3 * i + j], 0)), l = Math.hypot(...sum);
+            // (The two skins of a fin face apart: each keeps its own.)
+            if (l > 0.2) for (const i of same) for (const j of [0, 1, 2]) n[3 * i + j] = sum[j] / l;
+        }
+        return new Mesh({ ...parts, normals: n });
     }
 }
 
@@ -36,7 +49,7 @@ class Shape {
  * edges' z at s (0 the shoulder, 1 the tip); tail: [from z, to z, half
  * width, how deep it is forked, back, belly].
  */
-function flier({ body, shoulder, half, lead, trail, upper, under, tail, spans = 14 }) {
+export function flier({ body, shoulder, half, lead, trail, upper, under, tail, spans = 14 }) {
     const s = new Shape(), SIDES = 12;
     s.sheet(body.map(([z, w, h, y, back, belly]) => Array.from({ length: SIDES + 1 }, (_, i) => {
         const a = i / SIDES * 2 * Math.PI, up = Math.cos(a);

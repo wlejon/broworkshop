@@ -2,6 +2,8 @@
 // water and mist, under the hour's light and the sky's clouds.
 import { createDay } from "/app/day.js";
 import { createBirds } from "/app/birds.js";
+import { createDipper, topOf } from "/app/dipper.js";
+import { createLife } from "/app/life.js";
 import { createClouds } from "/app/clouds.js";
 import { createBreeze } from "/app/wind.js";
 import { createFire } from "/app/fire.js";
@@ -65,6 +67,8 @@ export async function createCreek(scene) {
     const terrain = await createTerrain(scene, scans), about = [terrain.update];
     const ground = terrain.node;
     const mossy = [], stones = await createStones(scene, scans, about, mossy);
+    // (The boulders are the mossy ones so far: those the water comes round.)
+    const perches = mossy.map(topOf).filter(([x, y, z]) => y > 0.05 && Math.abs(x - middle(z)) < halfWidth(z) + 0.5);
     const grass = await createGrass(scene, scans, about);
     const herbs = await createHerbs(scene, about);
     const trees = await createTrees(scene, scans);
@@ -83,12 +87,14 @@ export async function createCreek(scene) {
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
     const fire = await createFire(scene, scans, clouds.field, water);
     const day = await createDay(scene, { sun, mist, clouds, fire });
-    const birds = await createBirds(scene);
+    const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze });
     let here = [0, 2, 0];
     const update = (dt) => {
         day.update(dt);
         birds.update(dt, here, day);
+        dipper.update(dt, here, day);
         breeze.update(dt);
+        life.update(dt, here, day);
         clouds.update(dt, breeze.way, here);
         fire.update(dt, breeze);
     };
@@ -96,7 +102,7 @@ export async function createCreek(scene) {
     /** The eye is at [x, y, z]: lay what comes within its reach. */
     const stand = (eye) => { here = eye; for (const lay of about) lay(eye); };
 
-    return { scene, day, sun, mist, clouds, breeze, fire, birds, water, log, moss, ground, stones, grass, herbs, trees, groundAt, update, stand };
+    return { scene, day, sun, mist, clouds, breeze, fire, birds, dipper, life, water, log, moss, ground, stones, grass, herbs, trees, groundAt, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

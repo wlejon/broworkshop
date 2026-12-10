@@ -1,0 +1,51 @@
+// A midge in its column (life.js): up and down and round about its place,
+// each in its own time, the whole column leaning with the air.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+
+struct Params {
+    out: f32,   // the share of them out, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: its place (x, z, y) and its own number. color.x: 1 on a wing.
+    let own = v_in.instance_color.w;
+    let t = scene::camera.wind_params.x;
+    let a = own * 2.4 + t * (2.6 + 1.7 * fract(own * 0.31));
+    let b = own * 5.1 + t * (3.7 + 2.3 * fract(own * 0.77));
+    let gust = scene::wind_gust_at(v_in.instance_color.xy);
+    let dir = scene::camera.wind_field.xy;
+    var go = vec3<f32>(sin(a) + 0.5 * sin(2.3 * b), 1.5 * sin(b) + 0.8 * sin(1.9 * a + own), cos(1.1 * a) + 0.5 * cos(1.7 * b)) * (0.06 + 0.07 * fract(own * 0.19));
+    // The column wanders, and sinks and lifts as one.
+    let z = v_in.instance_color.y;
+    go += vec3<f32>(0.14 * sin(t * 0.31 + z) + dir.x * gust * 0.2, 0.16 * sin(t * 0.53 + 2.0 * z), 0.14 * cos(t * 0.27 + z) + dir.y * gust * 0.2);
+    // (Never under two pixels or so across: a swarm is seen from far off as a
+    // stir of specks.)
+    let away = length(v_in.instance_color.xzy + go - scene::camera.eye_world.xyz);
+    let size = max(0.0022 * (0.8 + 0.5 * fract(own * 0.53)), away * 0.0016) * step(fract(own * 0.137), params.out) * (1.0 - smoothstep(22.0, 34.0, away));
+    let turn = own + 3.0 * sin(a * 0.7);
+    let c = cos(turn);
+    let s = sin(turn);
+    let p = v_in.pos * size;
+    v.pos = go + vec3<f32>(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
+    v.v0 = vec4<f32>(v_in.color.x, 0.0, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let wing = v.v0.x;
+    out.base_color = mix(vec3<f32>(0.05, 0.04, 0.03), vec3<f32>(0.42, 0.4, 0.36), wing);
+    out.roughness = 0.4;
+    out.metallic = 0.0;
+    // Light goes on through wings so thin, most of it nearly straight: they
+    // are sparks against the sun and next to nothing with it behind the eye.
+    let c = max(dot(normalize(v.world_pos), lighting::to_sun()), 0.0);
+    out.emissive = lighting::sun_light(v.world_pos) * (0.35 + 0.65 * wing) * (0.03 + 0.55 * c * c * c * c);
+    return out;
+}

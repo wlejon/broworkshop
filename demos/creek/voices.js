@@ -250,6 +250,16 @@ const SONGS = {
         }
         return notes;
     },
+    // A dipper going: a few hard, short notes, "zit zit zit".
+    dipper(rnd) {
+        const notes = [], calls = 2 + Math.floor(rnd() * 3), f = 4600 + 500 * rnd();
+        let t = 0;
+        for (let i = 0; i < calls; i++) {
+            notes.push({ t, d: 0.038, f: [f * 1.12, f, f * 0.86], a: 0.7 + 0.3 * rnd(), rich: 0.12, breath: 0.05, buzz: 210 });
+            t += 0.13 + 0.09 * rnd();
+        }
+        return notes;
+    },
     // A buzzard's mew: up quickly, and long down.
     buzzard(rnd) {
         const f = 2150 * (0.94 + 0.12 * rnd()), d = 0.75 + 0.35 * rnd(), one = (t, a) => ({ t, d, f: [f * 0.86, f * 1.12, f * 1.02, f * 0.9, f * 0.76, f * 0.66], a, rich: 0.16, breath: 0.03, soft: 0.04 });

@@ -17,9 +17,11 @@ const SINGERS = {
     // (These call from where one is flying.)
     swallow: { when: (el) => 0.9 * smooth(1, 4, el), loud: 0.5, near: 4, flies: true },
     buzzard: { when: (el) => 0.22 * smooth(5, 12, el), loud: 0.9, near: 26, flies: true },
+    // (Heard as it takes off.)
+    dipper: { when: () => 0, loud: 0.45, near: 4 },
 };
 
-export function createSound({ scene, day, breeze, fire, birds }) {
+export function createSound({ scene, day, breeze, fire, birds, dipper }) {
     const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
     const clip = (samples) => ctx.createClip(samples, 1);
     ctx.setLimiterEnabled(true);
@@ -124,7 +126,7 @@ export function createSound({ scene, day, breeze, fire, birds }) {
         /** Let kind sing once, from its perch about `eye` or from where it flies. */
         sing(kind, eye) {
             const { loud, near = 10, flies } = SINGERS[kind], flock = flies && birds.flocks[kind].birds;
-            const at = flies ? [...flock[Math.floor(rnd() * flock.length)].p] : perch(kind, eye), id = songs[kind][Math.floor(rnd() * 4)];
+            const at = flies ? [...flock[Math.floor(rnd() * flock.length)].p] : kind === 'dipper' ? dipper.at : perch(kind, eye), id = songs[kind][Math.floor(rnd() * 4)];
             place(ctx.playClip(id, loud * (0.75 + 0.25 * rnd()), false), at, near, kind === 'owl' || kind === 'buzzard' ? 0.14 : 0.05);
             sound.last = { kind, at };
         },
@@ -152,6 +154,7 @@ export function createSound({ scene, day, breeze, fire, birds }) {
             until = (kinds[i] === 'owl' ? 9 : 2.2) + (6 + 10 * rnd()) / Math.max(0.6, all);
         },
     };
+    dipper.onFlush = () => sound.sing('dipper', dipper.at);
     sound.voices = { water, winds, grass, embers, crickets, songs };
     return sound;
 }

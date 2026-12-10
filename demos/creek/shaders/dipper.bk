@@ -1,0 +1,64 @@
+// The dipper standing (dipper.js): it curtseys on its legs and turns its
+// head, and its plumage is laid in small feathers.
+module hook;
+
+import mesh;
+
+const HIP: vec3<f32> = vec3<f32>(0.0, 0.045, 0.0);
+const NECK: vec3<f32> = vec3<f32>(0.0, 0.094, 0.045);
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x how far down a curtsey it is, y and z its head's turn
+    // and nod (radians). uv: x how much goes with the head, y 1 on a leg.
+    let pose = v_in.instance_color;
+    var p = v_in.pos;
+    var n = v_in.normal;
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.pos, 0.0);
+    let head = v_in.uv.x;
+    if (head > 0.0) {
+        let a = pose.y * head;
+        let b = pose.z * head;
+        var q = p - NECK;
+        q = vec3<f32>(q.x, q.y * cos(b) - q.z * sin(b), q.z * cos(b) + q.y * sin(b));
+        n = vec3<f32>(n.x, n.y * cos(b) - n.z * sin(b), n.z * cos(b) + n.y * sin(b));
+        q = vec3<f32>(q.x * cos(a) + q.z * sin(a), q.y, q.z * cos(a) - q.x * sin(a));
+        n = vec3<f32>(n.x * cos(a) + n.z * sin(a), n.y, n.z * cos(a) - n.x * sin(a));
+        p = q + NECK;
+    }
+    let down = pose.x;
+    if (v_in.uv.y > 0.5) {
+        p.y *= 1.0 - 0.42 * down * smoothstep(0.0, 0.03, p.y);
+    } else {
+        // Down on its legs and tipped back, its head kept nearly level.
+        let a = 0.22 * down * (1.0 - 0.7 * head);
+        let q = p - HIP;
+        p = HIP + vec3<f32>(q.x, q.y * cos(a) + q.z * sin(a), q.z * cos(a) - q.y * sin(a)) - vec3<f32>(0.0, 0.017 * down, 0.0);
+        n = vec3<f32>(n.x, n.y * cos(a) + n.z * sin(a), n.z * cos(a) - n.y * sin(a));
+    }
+    v.pos = p;
+    v.normal = n;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v1.xyz;
+    let plume = v.v0.w;
+    // Rows of feathers, each lapping the next, pale at its edge.
+    let along = (p.z * 0.8 - p.y * 0.6) * 260.0;
+    let row = floor(along);
+    let across = p.x * 190.0 + p.y * 120.0 + 0.5 * row;
+    let lap = fract(along) + 0.35 * cos(across * 3.1416);
+    let barb = 0.5 + 0.5 * sin(across * 9.0 + along * 2.0);
+    let near = 1.0 - smoothstep(0.8, 4.0, v.cam_dist);
+    out.base_color = v.v0.xyz * mix(1.0, 0.8 + 0.28 * lap + 0.12 * barb, near * plume);
+    // (Each lies up from the one under it: the light catches its edge.)
+    let tip = near * plume * 0.35;
+    out.normal = normalize(s.normal + vec3<f32>(0.4 * sin(across * 3.1416), 0.5 - lap, 0.3 * (barb - 0.5)) * tip);
+    out.metallic = 0.0;
+    out.roughness = mix(0.22, 0.9, plume);
+    out.specular = mix(1.0, 0.08, plume);
+    return out;
+}

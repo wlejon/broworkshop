@@ -1,0 +1,45 @@
+// A trout holding in the stream (life.js): a wave goes down its body, wider
+// toward the tail and the harder it swims.
+module hook;
+
+import mesh;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x where its stroke is (radians), y how hard it swims, z its own number.
+    let back = 0.5 - v_in.pos.z;
+    let wide = v_in.instance_color.y * (0.012 + 0.085 * back * back);
+    let w = back * 5.2 - v_in.instance_color.x;
+    let bend = wide * 5.2 * cos(w) + v_in.instance_color.y * 0.17 * back * sin(w);
+    v.pos = v_in.pos + vec3<f32>(wide * sin(w), 0.0, 0.0);
+    v.normal = normalize(vec3<f32>(v_in.normal.x, v_in.normal.y, v_in.normal.z + bend * v_in.normal.x));
+    v.v0 = vec4<f32>(v_in.pos, v_in.color.x);
+    v.v1 = vec4<f32>(v_in.color.y, v_in.instance_color.z, 0.0, 0.0);
+    return v;
+}
+
+fn hash(p: vec2<f32>) -> vec2<f32> {
+    let q = vec2<f32>(dot(p, vec2<f32>(127.1, 311.7)), dot(p, vec2<f32>(269.5, 183.3)));
+    return fract(vec2<f32>(sin(q.x), sin(q.y)) * 43758.5453);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v0.xyz;
+    let high = v.v0.w;   // 1 along its back, 0 under it
+    // Dark spots over its back and flanks, each in a paler ring, some red.
+    let g = vec2<f32>(p.z, p.y) * 26.0 + v.v1.y * 7.0;
+    let cell = floor(g);
+    let h = hash(cell);
+    let d = length(fract(g) - (0.3 + 0.4 * h));
+    let spot = (1.0 - smoothstep(0.17, 0.24, d)) * step(0.35, high) * step(h.x, 0.75);
+    let ring = (1.0 - smoothstep(0.26, 0.36, d)) * step(0.35, high) * step(h.x, 0.75);
+    var tone = mix(vec3<f32>(0.13, 0.1, 0.05), vec3<f32>(0.03, 0.029, 0.017), smoothstep(0.35, 0.8, high));
+    tone = mix(vec3<f32>(0.36, 0.32, 0.22), tone, smoothstep(0.08, 0.35, high));
+    tone = mix(tone, tone * 1.5, ring);
+    tone = mix(tone, h.y > 0.85 ? vec3<f32>(0.3, 0.04, 0.02) : vec3<f32>(0.016, 0.015, 0.012), spot);
+    out.base_color = mix(tone, vec3<f32>(0.05, 0.042, 0.025), v.v1.x);
+    out.roughness = 0.35;
+    out.metallic = 0.0;
+    return out;
+}
