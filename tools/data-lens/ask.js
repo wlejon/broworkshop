@@ -13,6 +13,7 @@ import { gapText } from './views/table.js';
 import { missingSpan } from './views/format.js';
 import { groundAnswer, faultsOf, tidy } from './evidence.js';
 import { spansIn } from './spans.js';
+import { derivedText } from './derive.js';
 import { notesText } from './notes.js';
 import { tableAgg } from './views/agg.js';
 import { versusText, REST } from './views/versus.js';
@@ -23,7 +24,7 @@ export function profileText(prof) {
         if (f.kind === 'number' || f.kind === 'id') d += `, ${+f.min.toPrecision(4)} to ${+f.max.toPrecision(4)}`;
         else if (f.kind === 'time') d += `, ${new Date(f.min).toISOString().slice(0, 10)} to ${new Date(f.max).toISOString().slice(0, 10)}`;
         else d += `, ${f.distinct} distinct` + (f.top.length ? ': ' + f.top.slice(0, f.kind === 'category' ? 12 : 3).map((t) => JSON.stringify(String(t.value))).join(', ') : '');
-        if (f.derivedFrom) d += `, part ${f.derivedFrom.part + 1} of each ${f.derivedFrom.field} split on "/"`;
+        if (f.derivedFrom) d += `, ${derivedText(f.derivedFrom)}`;
         if (f.nulls) d += `, ${f.nulls} empty`;
         if (f.outlier) d += `, its max ${f.outlier.value} (${f.outlier.rows} row${f.outlier.rows > 1 ? 's' : ''}) is over 5x the next highest value, ${f.outlier.next}`;
         return d + ')';
@@ -107,12 +108,15 @@ export function drawnText(m) {
     if (m.versus && m.versus.field === REST) return seriesText(m);
     // The page says how many rows a filter kept; so is the companion told.
     return (m.filtered ? `from the ${m.rowsMatched} of ${m.rowsAll} rows the filter keeps${m.where ? ` (${m.where})` : ''}: ` : '') + seriesText(m) +
-        (m.outOf ? `\n  the filter keeps, of all the rows each has: ${m.outOf.map(([n, kept, all]) => `${n} ${kept} of ${all}`).join('; ')}` : '');
+        (m.outOf ? `\n  the filter keeps, of all the rows each has: ${m.outOf.map(([n, kept, all]) => `${n} ${kept} of ${all}`).join('; ')}` : '') + partText(m);
 }
 
 function leftOut(m) {
     return m.categoriesShown < m.categoriesTotal ? `\n  these are the ${m.categoriesShown} highest of ${m.categoriesTotal}: the ${m.categoriesTotal - m.categoriesShown} not named are no higher, so none shown is the lowest` + (m.otherIs ? `; "other" is their ${m.otherIs}` : '') + (m.shareOf && m.otherOutOf ? `, ${m.otherOutOf[0]} of their own ${m.otherOutOf[1]} rows: not their part of the ${m.rowsMatched} the filter keeps` : '') : '';
 }
+
+// The months the data has only part of, where totals are compared.
+const partText = (m) => (m.partMonths && m.partMonths.length ? `\n  not whole: ${m.partMonths.map(([k, has, of]) => `the data covers only ${has} of the ${of} days of ${k}`).join('; ')}, so a low total there is no fall: judge by the whole months` : '');
 
 const byValue = (series) => series.slice().sort((a, b) => b[1] - a[1]);
 
@@ -137,7 +141,9 @@ function seriesText(m) {
                 `starts ${l.first[0]}: ${l.first[1]}, ends ${l.last[0]}: ${l.last[1]}` + (change != null ? ` (${change >= 0 ? '+' : ''}${change}%)` : '') +
                 `\n  typical (median) ${l.median}, four in five between ${l.p10} and ${l.p90}` + (l.peakRatio ? `; the highest is ${l.peakRatio}x the typical` : '') +
                 `\n  highest ${kv(l.highest)}\n  lowest ${kv(l.lowest)}` +
-                (l.gapEdges.length ? `\n  no data ${l.gapEdges.slice(0, 4).map(([a, b]) => `${missingSpan(a[0], b[0])} (last value before: ${a[1]} on ${a[0]}; first after: ${b[1]} on ${b[0]})`).join('; ')}` : '\n  no gaps') +
+                (l.gapEdges.length ? `\n  no data ${l.gapEdges.slice(0, 4).map(([a, b]) => `${missingSpan(a[0], b[0])} (last value before: ${a[1]} on ${a[0]}; first after: ${b[1]} on ${b[0]})`).join('; ')}`
+                    : l.none ? `\n  ${l.none.n} ${l.none.unit}s have no rows at all and count as 0, the longest run of them ${l.none.longest[0]} to ${l.none.longest[1]} (${l.none.longest[2]} ${l.none.unit}s)` : '\n  no gaps') +
+                (l.thirds ? `\n  the average over each third of the time: ${l.thirds.map(([a, b, v]) => `${v} (${a} to ${b})`).join(', then ')}. A trend is in these, not in the two ends, which are two points; where they go up and down there is none` : '') +
                 `\n  sampled: ${kv(samples)}`;
         }).join('\n');
     }
@@ -416,6 +422,6 @@ export function briefText(m) {
     if (m.view === 'table') return `a table of ${m.rowsShown} of ${m.rowsTotal} rows; first rows: ` + JSON.stringify((m.series || []).slice(0, 4));
     if (m.versus) return versusText(m);
     if (m.shareOf) return drawnText(m);
-    if (Array.isArray(m.series) && m.view === 'bar') return `${m.measure}: ` + (m.inOrder ? byValue(m.series) : m.series).slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ');
+    if (Array.isArray(m.series) && m.view === 'bar') return `${m.measure}: ` + (m.inOrder ? byValue(m.series) : m.series).slice(0, 10).map(([k, v]) => `${k}: ${v}`).join('; ') + partText(m);
     return drawnText(m).split('\n').filter((l) => !/^\s*sampled:/.test(l)).join('\n');
 }

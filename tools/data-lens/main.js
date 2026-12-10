@@ -13,7 +13,7 @@
 
 import { boot, $, h, clear, segmented } from '/lib/kit/index.js';
 import { ingest, tableOf } from './ingest.js';
-import { deriveFields } from './derive.js';
+import { deriveFields, derivedText } from './derive.js';
 import { profile } from './profile.js';
 import { notesOf } from './notes.js';
 import { tableView } from './views/table.js';
@@ -219,7 +219,7 @@ function withDerived(r) {
 }
 function profileOf(table) {
     const prof = profile(table);
-    for (const d of derivedFields) if (prof.byName[d.name]) prof.byName[d.name].derivedFrom = { field: d.from, part: d.part };
+    for (const d of derivedFields) if (prof.byName[d.name]) prof.byName[d.name].derivedFrom = d.unit ? { field: d.from, unit: d.unit } : { field: d.from, part: d.part };
     prof.notes = notesOf(table, prof);
     return prof;
 }
@@ -273,7 +273,7 @@ function showProfile(prof) {
         const range = f.min != null && f.kind !== 'time' ? `${+f.min.toPrecision(4)} … ${+f.max.toPrecision(4)}`
             : f.kind === 'time' ? `${new Date(f.min).toISOString().slice(0, 10)} … ${new Date(f.max).toISOString().slice(0, 10)}`
             : `${f.distinct} distinct`;
-        el.appendChild(h('div.lens-field', { title: f.derivedFrom ? `part ${f.derivedFrom.part + 1} of ${f.derivedFrom.field}, split on "/"` : '' },
+        el.appendChild(h('div.lens-field', { title: f.derivedFrom ? derivedText(f.derivedFrom) : '' },
             h('span.lens-field-name', null, f.name), h('span.lens-th-kind', null, f.derivedFrom ? f.kind + ' · from ' + f.derivedFrom.field : f.kind),
             h('span.k-spacer'), h('span.lens-field-range', null, range + (f.nulls ? ` · ${f.nulls} empty` : ''))));
     }

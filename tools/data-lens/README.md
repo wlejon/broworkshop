@@ -35,6 +35,9 @@ changed that matters.
 - whether it holds years
 - a maximum more than 5× the next highest value, which is usually a typo
 
+`derive.js` adds categories found inside other fields: the repeating parts of path-like text (`id[1]`), and the month and weekday of a date (`date.month`, `date.weekday`), or its year when there are over 60 months.
+Totals by month say when the data covers only part of the first or last month.
+
 ## Views
 
 A spec is the whole state of the picture, for example
@@ -46,7 +49,7 @@ A spec is the whole state of the picture, for example
   - Time axes tick on month or year boundaries.
   - `smooth: n` averages each point over the last n, and the legend says so. Days missing from the data are not filled from before them: the first day after a closure is its own value.
   - `split: field` draws one line per value of a category, up to six, with a legend key for each.
-  - A line breaks where its data stops, and doesn't draw across the gap.
+  - A line breaks where its data stops, and doesn't draw across the gap. A count is different: a day with no rows is 0, drawn as 0, and the legend says how many there are.
 - **scatter** shows two measures against each other.
 
 On bars, `agg: 'share'` draws the percentage of each category's rows that `where` keeps, such as each library's failure rate.

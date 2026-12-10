@@ -9,6 +9,7 @@
 import { h, clear } from '/lib/kit/index.js';
 import { fmtNum, defaultDecimals, missingSpan, precisionCheck } from './format.js';
 import { AGGS, tableAgg, rowsBefore } from './agg.js';
+import { timed } from '../derive.js';
 
 const NUMERIC = ['i32', 'u32', 'i64', 'u64', 'f32', 'f64'];
 
@@ -55,7 +56,7 @@ export const tableView = {
         // rows each holds.
         const gx = spec.group;
         const grouped = !!(gx && prof.byName[gx]);
-        let fields = (spec.columns && spec.columns.length ? spec.columns : prof.fields.map((f) => f.name))
+        let fields = (spec.columns && spec.columns.length ? spec.columns : prof.fields.filter((f) => !(f.derivedFrom && f.derivedFrom.unit)).map((f) => f.name))   // a date says its own month
             .filter((n) => prof.byName[n]);
         const sort = spec.sort && (prof.byName[spec.sort.field] || (grouped && spec.sort.field === 'rows')) ? spec.sort : null;
         let rows, total, gaps = null;
@@ -83,7 +84,7 @@ export const tableView = {
                 }
             }
             // By a time the natural order is time; otherwise the biggest groups first.
-            const timeKey = prof.byName[gx].kind === 'time';
+            const timeKey = timed(prof.byName[gx]);
             const key = sort ? sort.field : timeKey ? gx : 'rows', dir = sort ? (sort.dir === 'asc' ? 1 : -1) : timeKey ? 1 : -1;
             rows.sort((a, b) => ((a[key] > b[key]) - (a[key] < b[key])) * dir);
             rows = rows.slice(0, limit);

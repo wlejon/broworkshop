@@ -100,7 +100,8 @@ export function claimsOf(s) {
         const raw = m[1].replace(/,/g, '');
         if (!/\d/.test(raw)) continue;
         // The start of a range is in the unit of its end ("2.5–5.5×", "4-6%").
-        const range = m[2] ? null : /^\s*(?:[-–—]|to)\s*\d[\d,]*(?:\.\d+)?\s*(%|x\b|×|times\b)/.exec(s.slice(re.lastIndex));
+        // "Priced 950 — 19.8x the next" is two of them, with a break between.
+        const range = m[2] ? null : /^(?:\s*[-–]\s*|—|\s+to\s+)\d[\d,]*(?:\.\d+)?\s*(%|x\b|×|times\b)/.exec(s.slice(re.lastIndex));
         const suffix = (m[2] || (range && range[1]) || '').trim().toLowerCase();
         const n = parseFloat(raw);
         const decimals = (raw.split('.')[1] || '').length;

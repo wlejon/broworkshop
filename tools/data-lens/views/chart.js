@@ -17,6 +17,7 @@ import { AGGS, aggOf, measureName, rowsBefore, sharesOf, addsUp } from './agg.js
 import { ownOrder } from './order.js';
 import { versusOf, barsOf, versusFacts, versusLegend, sidesOnly, sideName, REST } from './versus.js';
 import { describeWhere, applyRest } from '../filter.js';
+import { partMonths, timed } from '../derive.js';
 
 const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55', ON_MARK = '#0b1220';
 const FONT = '11px system-ui, "Segoe UI", sans-serif';
@@ -46,7 +47,43 @@ function lineFacts(pts) {
         gaps: gaps.map((i) => [String(pts[i - 1].label), String(pts[i].label)]),
         first: at(pts[0]), last: at(pts[pts.length - 1]),
         highest: byY.slice(0, 3).map(at), lowest: byY.slice(-3).reverse().map(at),
+        none: pts.none, thirds: pts.thirds,
     };
+}
+
+const DAY = 86400000;
+
+/**
+ * A count along dates or months is 0 where there are no rows, and not
+ * unknown: `groups` with those days put in, between the first and the last
+ * of `ends`. Returns { groups, none: { n, unit, longest: [from, to, n] } }.
+ */
+function withZeros(groups, ends, xf) {
+    const monthly = xf.derivedFrom && xf.derivedFrom.unit === 'month';
+    if (!groups.length || !ends.length || (!monthly && ends.some((k) => String(k).length !== 10))) return { groups };
+    const sorted = ends.map(String).sort(), hi = Date.parse(sorted[sorted.length - 1]);
+    const have = new Map(groups.map((g) => [String(g.key), g]));
+    // Weekly or yearly dates are not days with holes.
+    if (!monthly && (hi - Date.parse(sorted[0])) / DAY + 1 > 3 * sorted.length) return { groups };
+    const out = [];
+    let run = [], longest = [];
+    for (let d = new Date(sorted[0]); +d <= hi; monthly ? d.setUTCMonth(d.getUTCMonth() + 1) : d.setUTCDate(d.getUTCDate() + 1)) {
+        const key = d.toISOString().slice(0, monthly ? 7 : 10);
+        if (have.has(key)) { run = []; out.push(have.get(key)); continue; }
+        run.push(key);
+        if (run.length > longest.length) longest = run;
+        out.push({ key, v: 0, n: 0 });
+    }
+    const n = out.length - groups.length;
+    return { groups: out, none: n ? { n, unit: monthly ? 'month' : 'day', longest: [longest[0], longest[longest.length - 1], longest.length] } : undefined };
+}
+
+/** The average over each third of a line's length, [[from, to, average]]: its two ends are two points, and no trend. */
+function thirdsOf(pts) {
+    if (pts.length < 12) return undefined;
+    const lo = pts[0].x, third = (pts[pts.length - 1].x - lo) / 3;
+    return [0, 1, 2].map((k) => pts.filter((p) => Math.min(2, Math.floor((p.x - lo) / third)) === k)).filter((ps) => ps.length)
+        .map((ps) => [String(ps[0].label), String(ps[ps.length - 1].label), +(ps.reduce((s, p) => s + p.y, 0) / ps.length).toPrecision(3)]);
 }
 
 function rowsFor(data, spec) {
@@ -71,10 +108,15 @@ function rowsFor(data, spec) {
     const groupsOf = (qy) => only ? valuesOf(qy).map((g) => ({ key: sideName(spec, prof), v: Number(g.v), n: Number(g.n) })) : valuesOf(qy.groupBy(spec.x))
         .filter((g) => g[spec.x] != null).map((g) => ({ key: g[spec.x], v: Number(g.v), n: Number(g.n) }));
     if (spec.view === 'line') {
-        const num = (k) => (xf.kind === 'time' ? Date.parse(k) : Number(k));
-        const lineOf = (groups) => {
+        if (!timed(xf) && !['number', 'id'].includes(xf.kind)) throw new Error(`a line needs a time or a number for x, and ${spec.x} is ${xf.kind === 'bool' ? 'true or false' : 'a set of labels'}: use bars`);
+        const num = (k) => (timed(xf) ? Date.parse(k) : Number(k));
+        const counts = aggOf(spec) === 'count' && timed(xf);
+        const ends = counts ? groupsOf(table.query()).map((g) => g.key) : [];
+        const lineOf = (found) => {
+            const { groups, none } = counts ? withZeros(found, ends, xf) : { groups: found };
             groups.sort((a, b) => num(a.key) - num(b.key));
             let pts = groups.map((g) => ({ x: num(g.key), y: g.v, label: g.key }));
+            const thirds = timed(xf) ? thirdsOf(pts) : undefined;
             // A trailing average over `smooth` steps: the rhythm underneath the
             // noise. By distance, not by count: the first day after a closure
             // is not averaged with the days before it.
@@ -92,14 +134,14 @@ function rowsFor(data, spec) {
                 const full = pts.filter((p) => p.x - raw[0].x > reach * (w - 1.5) / (w - 0.5));
                 pts = full.length ? full : pts.slice(-1);
             }
-            return pts;
+            return Object.assign(pts, { none, thirds });
         };
         // One line per value of a category: the stores, the products.
         const sf = spec.split && prof.byName[spec.split];
         if (sf) {
             const vals = sf.top.slice(0, SPLIT_MAX).map((t) => t.value);
-            const series = vals.map((v) => ({ name: String(v), points: lineOf(groupsOf(table.query().where(q.eq(spec.split, v)))).map((p) => Object.assign(p, { s: String(v) })) }))
-                .filter((s) => s.points.length);
+            const series = vals.map((v) => ({ name: String(v), points: lineOf(groupsOf(table.query().where(q.eq(spec.split, v)))) })).filter((s) => s.points.length);
+            for (const s of series) for (const p of s.points) p.s = s.name;
             return { points: series.flatMap((s) => s.points), series, total: series.reduce((n, s) => n + s.points.length, 0), splitTotal: sf.distinct };
         }
         const pts = lineOf(groupsOf(table.query()));
@@ -549,7 +591,7 @@ export const chartView = {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             const xf = data.prof.byName[spec.x];
-            const xt = xf.kind === 'time' ? timeTicks(xd, Math.max(3, Math.floor((P.r - P.l) / 90))) : ticks(xd, 'linear', 6).map((t) => ({ t, label: xf.year ? String(t) : tickText(t) }));
+            const xt = timed(xf) ? timeTicks(xd, Math.max(3, Math.floor((P.r - P.l) / 90))) : ticks(xd, 'linear', 6).map((t) => ({ t, label: xf.year ? String(t) : tickText(t) }));
             for (const { t, label } of xt) ctx.fillText(label, X(t), P.b + 6);
         }
         ctx.restore();
@@ -628,11 +670,21 @@ export const chartView = {
         if (prepared.versus) m.versus = versusFacts(prepared.bars, prepared.versus, spec, prepared.sides);
         const pair = m.versus ? versusLegend(m, spec, MARK, data.prof) : null;
         if (pair) parts[0] = m.sides ? m.measure : `each ${spec.x}, two bars`;
+        // An average of part of a month is still an average; its total is not its total.
+        if (spec.x && spec.view !== 'scatter' && ['sum', 'count'].includes(a)) {
+            const drawn = new Set((prepared.bars || prepared.points).map((b) => String(prepared.bars ? b.key : b.label)));
+            m.partMonths = partMonths(data.prof, data.prof.byName[spec.x]).filter(([k]) => drawn.has(k));
+            for (const [k, has, of] of m.partMonths) parts.push(`${k} has only ${has} of its ${of} days`);
+        }
         if (pair && pair.note) parts.push(pair.note);
         if (m.scale === 'log') parts.push('log scale');
         if (m.gaps && m.gaps.length) parts.push(`${m.gaps.length} gap${m.gaps.length > 1 ? 's' : ''} with no data`);
+        const none = (m.lines || []).filter((l) => l.none);
+        if (none.length === 1 || (none.length && m.lines.length === 1)) parts.push(`${none[0].name ? none[0].name + ': ' : ''}${none[0].none.n} ${none[0].none.unit}${none[0].none.n > 1 ? 's' : ''} with no rows counted as 0`);
+        else if (none.length) parts.push(`${none[0].none.unit}s with no rows counted as 0`);
         if (spec.view === 'line' && spec.smooth > 1) {
-            m.smoothed = `the last ${Math.floor(spec.smooth)} ${data.prof.byName[spec.x].kind === 'time' ? 'days' : 'points'}`;
+            const xf = data.prof.byName[spec.x];
+            m.smoothed = `the last ${Math.floor(spec.smooth)} ${xf.kind === 'time' ? 'days' : timed(xf) ? xf.derivedFrom.unit + 's' : 'points'}`;
             parts.push(`each point the average of ${m.smoothed}`);
         }
         const shownHl = m.lines && m.lines.length > 1 ? m.lines.filter((l) => l.highlighted && m.lines.some((o) => !o.highlighted)).map((l) => l.name)

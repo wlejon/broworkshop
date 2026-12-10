@@ -6,7 +6,7 @@
 // (mostly unique strings), 'bool', 'time' (ISO dates/times as text), 'id'
 // (a number unique per row, counting rather than measuring).
 
-const ISO = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+export const ISO =/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export function profile(table) {
     const q = bro.table;

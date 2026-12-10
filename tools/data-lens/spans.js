@@ -6,7 +6,9 @@
 const RANGE = '\\s*(?:–|—|-|to|through|until|till|and)\\s*';
 const CLOCK = '(?:(\\d{1,2})(?::00)?\\s?(am|pm)|(\\d{1,2}):00|(midnight|noon))';
 
-const isHours = (keys) => keys.length >= 12 && keys.every((k) => /^\d{1,2}$/.test(k) && Number(k) < 24);
+const MONTHS = ['Jan(?:uary)?', 'Feb(?:ruary)?', 'Mar(?:ch)?', 'Apr(?:il)?', 'May', 'June?', 'July?', 'Aug(?:ust)?', 'Sept?(?:ember)?', 'Oct(?:ober)?', 'Nov(?:ember)?', 'Dec(?:ember)?'];
+
+const isHours =(keys) => keys.length >= 12 && keys.every((k) => /^\d{1,2}$/.test(k) && Number(k) < 24);
 
 function hourOf(m, i) {
     if (m[i + 3]) return m[i + 3].toLowerCase() === 'noon' ? 12 : 0;
@@ -44,6 +46,22 @@ export function spansIn(text, keys) {
         for (const m of text.matchAll(new RegExp(`\\b${CLOCK}`, 'gi'))) add(m, keys.filter((k) => Number(k) === hourOf(m, 1)));
         for (const m of text.matchAll(/\bhour (\d{1,2})\b/gi)) add(m, keys.filter((k) => Number(k) === Number(m[1])));
         return out.sort((a, b) => a.at - b.at);
+    }
+    // Bars "2026-03" are said as "March", "Mar 2026", "March to May". With a
+    // capital, or it is the verb; with a day beside it, it is that day.
+    if (keys.every((k) => /^\d{4}-\d{2}$/.test(k))) {
+        const month = `(?<!\\d )\\b(${MONTHS.join('|')})(?: (\\d{4}))?\\b(?! \\d{1,2}\\b)`;
+        // Without a year, one the bars have only once.
+        const keyOfMonth = (w, y) => {
+            const mm = '-' + String(MONTHS.findIndex((p) => new RegExp(`^(?:${p})$`).test(w)) + 1).padStart(2, '0');
+            const ks = keys.filter((k) => k.endsWith(mm) && (!y || k.startsWith(y)));
+            return ks.length === 1 ? ks[0] : null;
+        };
+        for (const m of text.matchAll(new RegExp(`${month}\\s*(?:–|—|-|to|through)\\s*${month}`, 'g'))) {
+            const a = keyOfMonth(m[1], m[2] || m[4]), b = keyOfMonth(m[3], m[4]);
+            if (a && b && a <= b) add(m, run(keys, a, b));
+        }
+        for (const m of text.matchAll(new RegExp(month, 'g'))) { const k = keyOfMonth(m[1], m[2]); if (k) add(m, [k]); }
     }
     // Words, and numbers long enough to be a year or a date.
     const said = keys.filter((k) => !/^[\d.]{1,3}$/.test(k));

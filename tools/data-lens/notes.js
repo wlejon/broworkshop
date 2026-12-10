@@ -11,6 +11,7 @@
 //   notesOf(table, prof) -> [{ kind, text, spec }]
 
 import { addsUp } from './views/agg.js';
+import { ownOrder } from './views/order.js';
 
 const MAX_ROWS = 200000;
 const MAX_NOTES = 6;
@@ -62,10 +63,10 @@ function gapNotes(rows, prof, cats) {
 function outlierNotes(rows, prof, cats) {
     const best = new Map();   // row -> its clearest note
     const measures = prof.fields.filter((f) => f.kind === 'number' && f.distinct > 2);
-    const labels = prof.fields.filter((f) => f.kind === 'time' || f.kind === 'category').map((f) => f.name);
+    const labels = prof.fields.filter((f) => (f.kind === 'time' || f.kind === 'category') && !f.derivedFrom).map((f) => f.name);
     for (const c of cats) {
-        const groups = new Map();
-        for (const r of rows) {
+        const groups = new Map(c ? [] : [[null, rows]]);
+        for (const r of c ? rows : []) {
             if (r[c.name] == null) continue;
             if (!groups.has(r[c.name])) groups.set(r[c.name], []);
             groups.get(r[c.name]).push(r);
@@ -81,10 +82,11 @@ function outlierNotes(rows, prof, cats) {
                 // among mugs, rather than the revenue among a store's sales.
                 const score = val / next;
                 if (best.has(top) && best.get(top).score >= score) continue;
-                const where = labels.filter((l) => l !== c.name && top[l] != null).slice(0, 3).map((l) => String(top[l])).join(', ');
+                const where = labels.filter((l) => !(c && l === c.name) && top[l] != null).slice(0, 3).map((l) => String(top[l])).join(', ');
                 best.set(top, { kind: 'outlier', score,
-                    text: `one ${v} row has ${f.name} ${num(val)}${where ? ` (${where})` : ''}; the other ${sorted.length - 1} rows with ${c.name} ${v} have a typical ${num(mid)} and none above ${num(next)}`,
-                    spec: { view: 'table', where: [{ field: c.name, op: '=', value: String(v) }], sort: { field: f.name, dir: 'desc' }, rowLimit: 12, title: `${v} rows by ${f.name}: one far above the rest` } });
+                    text: `one ${c ? v + ' ' : ''}row has ${f.name} ${num(val)}${where ? ` (${where})` : ''}; the other ${sorted.length - 1} rows${c ? ` with ${c.name} ${v}` : ''} have a typical ${num(mid)} and none above ${num(next)}`,
+                    spec: Object.assign({ view: 'table', sort: { field: f.name, dir: 'desc' }, rowLimit: 12, title: `${c ? v + ' rows' : 'Rows'} by ${f.name}: one far above the rest` },
+                        c ? { where: [{ field: c.name, op: '=', value: String(v) }] } : {}) });
             }
         }
     }
@@ -93,10 +95,13 @@ function outlierNotes(rows, prof, cats) {
 
 export function notesOf(table, prof) {
     if (!prof.rows || prof.rows > MAX_ROWS) return [];
-    const cats = prof.fields.filter((f) => f.kind === 'category' && f.distinct >= 2 && f.distinct <= 40);
-    if (!cats.length) return [];
+    const cats = prof.fields.filter((f) => f.kind === 'category' && f.distinct >= 2 && !(f.derivedFrom && f.derivedFrom.unit));
+    const few = cats.filter((f) => f.distinct <= 40);
+    // "Far above the other Fridays" says little: a weekday is not what a row
+    // is one of. Rows with nothing else are told apart from all the others.
+    const plain = cats.filter((f) => !ownOrder(f.top.map((t) => t.value), f.kind));
     const rows = table.toArray();
-    return outlierNotes(rows, prof, cats).slice(0, 3).concat(gapNotes(rows, prof, cats)).slice(0, MAX_NOTES)
+    return outlierNotes(rows, prof, plain.length ? plain : [null]).slice(0, 3).concat(gapNotes(rows, prof, few)).slice(0, MAX_NOTES)
         .map(({ kind, text, spec }) => ({ kind, text, spec }));
 }
 

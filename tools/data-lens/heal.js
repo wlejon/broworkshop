@@ -14,6 +14,7 @@
 import { AGGS, aggOf, tableAgg, measureName, addsUp } from './views/agg.js';
 import { REST, sidesOnly } from './views/versus.js';
 import { foundIn } from './filter.js';
+import { timed } from './derive.js';
 
 export function autoSpec(prof) {
     // A field with one value says nothing as an axis.
@@ -31,15 +32,18 @@ export function autoSpec(prof) {
     return { view: 'table' };
 }
 
-/** `spec` with the fields its view can't go without, when it has none: the first of a fitting kind. */
+/** `spec` with the fields its view can't go without, where it has none that fit: the first of a fitting kind. */
 export function withAxes(spec, prof) {
     if (spec.view === 'table' || sidesOnly(spec, prof)) return spec;
     const first = (kinds, not) => {
         for (const k of kinds) { const f = prof.fields.find((x) => x.kind === k && x.name !== not); if (f) return f.name; }
         return prof.fields[0].name;
     };
-    const out = Object.assign({}, spec);
-    if (!out.x) out.x = first(spec.view === 'scatter' ? ['number', 'id'] : spec.view === 'line' ? ['time', 'number', 'id'] : ['category', 'bool', 'text', 'time'], out.y);
+    const out = Object.assign({}, spec), xf = prof.byName[spec.x];
+    const amount = (f) => f.kind === 'number' || f.kind === 'id';
+    // Labels have no place along a line, nor in a scatter.
+    const fits = xf && (spec.view === 'bar' || amount(xf) || (spec.view === 'line' && timed(xf)));
+    if (!fits) out.x = first(spec.view === 'scatter' ? ['number', 'id'] : spec.view === 'line' ? ['time', 'number', 'id'] : ['category', 'bool', 'text', 'time'], out.y);
     if (spec.view === 'scatter' && !out.y) out.y = first(['number', 'id'], out.x);
     return out;
 }

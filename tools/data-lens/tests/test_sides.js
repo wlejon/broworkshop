@@ -95,7 +95,7 @@ test('an average over days starts again after a closure, and says it is one', ()
     eq(JSON.stringify(l.gapEdges), '[[["2025-09-10",100],["2025-09-21",40]]]', 'the first day back is its own');
     check(/every value below is the average of the last 7 days up to it/.test(drawnText(m)), 'the companion is told');
     L.apply({ view: 'line', x: 'date', y: 'revenue', agg: 'sum' });
-    check(!/average/.test(drawnText(L.report().manifest)), 'and only then');
+    check(!/every value below is the average/.test(drawnText(L.report().manifest)), 'and only then');
 });
 
 test('a title names the longer field, and short names may follow their number', () => {

@@ -77,6 +77,13 @@ test('text is found in either case, and the controls say what is drawn', () => {
     eq(document.querySelector('#x-field').value, 'hour', 'a number may be a bar\'s x');
 });
 
+test('a dash with a break is no range', () => {
+    const mugs = [{ manifest: { view: 'table', series: [['mug', 950, 17100], ['mug', 9.5, 180]] } }];
+    const missing = (t) => groundAnswer(t, mugs, drawnText, [{ text: 'its max 950 is over 5x the next highest value, 48' }]).flatMap((s) => s.missing).join();
+    eq(missing('One mug is priced 950 — 19.8x the next highest, 48.'), '', 'a price, and a multiple');
+    eq(missing('One mug is priced 950 — 30x the next highest, 48.'), '30x', 'a wrong one');
+});
+
 test('"8.75 versus 10.2 in css-grid" is css-grid\'s', () => {
     const libs = [{ manifest: { view: 'table', series: [['floatingui', 3.25, 3.25], ['css-grid', 8.75, 10.2]] } }];
     eq(groundAnswer('It trails from 3.25 versus 3.25 in floatingui to 8.75 versus 10.2 in css-grid.', libs, drawnText)[0].mispaired.length, 0, 'the name comes after its pair');
