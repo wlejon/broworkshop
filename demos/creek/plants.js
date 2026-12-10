@@ -146,7 +146,7 @@ export async function createGrass(scene, scans, about) {
             }));
             const node = scene.createInstancedMesh({ name: `${name} ${k}`, mesh: lods[0].mesh, capacity: 1, lods, doubleSided: true, castsShadow: casts });
             node.cullMargin = 0.1;
-            await hook(node, 'grass');
+            await hook(node, 'grass', { dew: 0 });
             node.hookStill = true;
             nodes.push(node);
             about.push(layAbout(node, {

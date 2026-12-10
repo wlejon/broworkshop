@@ -4,6 +4,47 @@ module hook;
 
 import mesh;
 import scene;
+import lighting;
+
+struct Params {
+    dew: f32,   // how thick the drops lie on it, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+
+fn number(p: vec3<f32>) -> f32 {
+    return fract(sin(dot(p, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
+// The light of the drops on a blade at uv (across it -1..1, m up it): xyz
+// their light, w how much of the pixel they take. Near by each is a bead
+// with the sky upside down in it; farther off, the few that catch the sun.
+fn drops(uv: vec2<f32>, own: f32, at: vec3<f32>, up: f32) -> vec4<f32> {
+    let dist = length(at);
+    let dir = at / max(dist, 1e-3);
+    let cell = uv.y / 0.0075;
+    let row = floor(cell);
+    let h = number(vec3<f32>(row, own * 91.0, 3.0));
+    let g = number(vec3<f32>(row, own * 37.0, 8.0));
+    // (Some blades are hung with them, some bare; the most toward the tip.)
+    let here = step(h, params.dew * (0.1 + 0.8 * up) * smoothstep(0.1, 0.7, fract(own * 23.0)));
+    let size = 0.3 + 0.75 * g * g;
+    // From its middle, over its own size, in half a blade's width (2 mm).
+    let q = vec2<f32>(uv.x - (fract(h * 131.0) - 0.5) * 1.1, (cell - row - 0.3 - 0.4 * fract(h * 71.0)) * 3.75) / size;
+    // (Never under a pixel or so, and fainter for being drawn larger.)
+    let px = max(fwidth(uv.y) / (0.002 * size), 1e-3);
+    let grown = max(1.0, 0.8 * px);
+    let bead = smoothstep(grown + 0.5 * px, grown - 0.5 * px, length(q)) * here * (1.0 - smoothstep(2.0, 4.5, px)) / grown;
+    let sky = lighting::open_sky_irradiance(at, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183;
+    let sun = lighting::sun_light(at);
+    // Against the sun a drop is a lens; one in so many is turned to the eye.
+    let toward = max(dot(dir, lighting::to_sun()), 0.0);
+    let turned = fract(h * 17.0 + own * 9.0 + dot(dir, vec3<f32>(4.1, 6.3, 3.7)));
+    let caught = smoothstep(0.9, 1.0, turned) * (0.35 + 0.65 * toward * toward);
+    let held = sky * mix(0.25, 1.2, smoothstep(0.6, -0.6, q.y)) + sun * (0.05 + 0.5 * toward * smoothstep(0.55, 0.0, length(q - vec2<f32>(0.2, -0.35))) + 5.0 * caught);
+    // (Too small to see each: one blade in a few shines at a place.)
+    let far = smoothstep(2.0, 4.5, px) * here * caught;
+    return vec4<f32>(held * bead + sun * 4.0 * far, bead);
+}
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
@@ -70,5 +111,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.specular = mix(0.15, 1.0, near);
     out.leaf = 1.0;
     out.subsurface = 0.22;
+    if (params.dew > 0.01 && v.cam_dist < 14.0 && kind < 2.5) {
+        let wet = drops(v.uv, v.v0.y + fract(v.v0.z * 41.0), v.world_pos, up);
+        let fade = 1.0 - smoothstep(9.0, 14.0, v.cam_dist);
+        out.base_color *= 1.0 - 0.8 * wet.w;
+        out.emissive = wet.xyz * fade;
+    }
     return out;
 }

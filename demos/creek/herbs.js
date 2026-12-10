@@ -77,13 +77,23 @@ const GROW = {
             const a = rnd() * 6.283, d = turned(a), len = 0.36 + 0.26 * rnd(), line = h.arc(tint(turned(rnd() * 6.283), 0.03 * rnd()), [d[0] * 0.18, 1, d[2] * 0.18], len, [d[0] * 0.4, -0.1, d[2] * 0.4], h.fine ? 8 : 4);
             const tone = STRAW.map((x, j) => x * (0.75 + 0.5 * rnd()) * [1, 0.95, 0.9][j]), seed = [0.17 + 0.06 * rnd(), 0.115, 0.085];
             h.stem(line, 0.0007, tone, 0.35);
-            const n = [5, 10, 30][h.fine], last = line.length - 1;
-            for (let k = 0; k < n; k++) {
-                const t = 0.66 + 0.34 * (k + 0.5) / n, f = t * last, j = Math.min(last - 1, Math.floor(f)), p = line[j].map((x, q) => x + (line[j + 1][q] - x) * (f - j));
-                const b = k * 2.4 + rnd(), out = [Math.cos(b), 0.75 + 0.5 * rnd(), Math.sin(b)], reach = (0.012 + 0.052 * (1 - t) / 0.34) * (0.7 + 0.6 * rnd());
-                const tip = plus(p, unit(out), reach);
-                if (h.fine === 2) h.strip([p, tip], () => unit(cross(out, [0.1, 1, 0.2])), () => 0.00025, () => tone);
-                h.blade(tip, [out[0], 0.3, out[2]], 0.0065 * (h.fine === 2 ? 1 : h.stout), 0.0013 * h.stout, 0.8, seed, { steps: 1 });
+            // Whorls of hairs up its top third, each forking, a spikelet at every end.
+            const last = line.length - 1, whorls = [4, 5, 6][h.fine], spread = 0.6 + 0.5 * rnd();
+            for (let w = 0; w < whorls; w++) {
+                const t = 0.64 + 0.36 * ((w + 0.25 * rnd()) / whorls) ** 0.8, f = t * last, j = Math.min(last - 1, Math.floor(f)), p = line[j].map((x, q) => x + (line[j + 1][q] - x) * (f - j));
+                const hairs = h.fine ? Math.max(1, Math.round(3.6 - 2.8 * w / whorls)) : 1, turn = rnd() * 6.283;
+                for (let k = 0; k < hairs; k++) {
+                    const b = turn + k * 6.283 / hairs + 0.7 * rnd(), reach = (0.014 + 0.06 * (1 - t) / 0.36) * (0.65 + 0.6 * rnd());
+                    const hair = h.arc(p, [Math.cos(b) * spread, 0.9, Math.sin(b) * spread], reach, [Math.cos(b) * 0.5, -0.35 - 0.4 * rnd(), Math.sin(b) * 0.5], 3), ends = [[hair[3], hair[2]]];
+                    if (h.fine === 2) h.tube(hair, [0.00028, 0.00024, 0.0002, 0.00016], 3, 1, () => [...tone, 1]);
+                    else if (h.fine === 1) h.strip(hair, () => unit([Math.sin(b), 0.2, -Math.cos(b)]), () => 0.00028 * h.stout, () => tone);
+                    for (let m = h.fine === 2 ? 5 : 2 * h.fine; m > 0; m--) {
+                        const from = hair[1 + (m & 1)], out = b + (rnd() - 0.5) * 2.6, to = plus(from, unit([Math.cos(out), 0.5 + 0.7 * rnd(), Math.sin(out)]), reach * (0.18 + 0.24 * rnd()) + 0.003);
+                        if (h.fine === 2) h.tube([from, to], [0.0002, 0.00014], 3, 1, () => [...tone, 1]);
+                        ends.push([to, from]);
+                    }
+                    for (const [end, from] of ends) h.blade(end, unit(end.map((x, q) => x - from[q])), 0.0034 * (h.fine === 2 ? 1 : h.stout), 0.00062 * h.stout ** 1.5, 0.25, seed, { steps: 2 });
+                }
             }
         }
     },

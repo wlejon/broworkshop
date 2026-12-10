@@ -17,7 +17,7 @@ on the gravel bar from dusk.
 | `around.js`, `shaders/lay.bk`, `shaders/land.bk` | what is laid about the eye as it goes: a kernel lays the stones, grass and ground of each cell that comes within reach, on the land as `land.bk` has it on the GPU |
 | `terrain.js` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it |
 | `stones.js` | the sorts of stone, from grit to blocks, how thick each lies and how far out; the named boulders, the rock fallen from the crags |
-| `plants.js` | the sward, in tufts of blades, the roots under its lip, willow scrub and the spruces |
+| `plants.js` | the sward, in tufts of blades, hung with dew by night and in the morning and with drops after a shower, the roots under its lip, willow scrub and the spruces |
 | `brush.js`, `shaders/brush.bk` | heather in flower and bracken gone over, in drifts up the glen's sides |
 | `herbs.js`, `shaders/herb.bk` | what stands among the grass, each in drifts of its own: bent in seed, rushes, ferns, daisies, buttercups, harebells and umbels |
 | `log.js`, `shaders/log.bk` | the spruce blown over across the cut bank: its trunk, the stubs of its boughs, its roots and the earth they tore up |

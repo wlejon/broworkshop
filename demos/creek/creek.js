@@ -107,10 +107,19 @@ export async function createCreek(scene) {
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     const drips = await createDrips(scene, dripsOf());
     drips.onDrop = ([x, , z]) => stirs.at(x, z, 0.35);
+    // The dew settles through the night and is gone by noon; a shower leaves as much.
+    const bedewed = grass.filter((n) => /sward|lip/.test(n.name));
+    let dew = -1;
+    const settle = () => {
+        const { elevation: el, hour } = day, night = smooth(-2, -14, el), morning = hour < 12 && hour > 3 ? smooth(48, 24, el) : 0;
+        const now = Math.round(Math.max(night * 0.6, morning, weather.wet * 0.85) * 50) / 50;
+        if (now !== dew) for (const n of bedewed) n.setShaderUniform('dew', dew = now);
+    };
     let here = [0, 2, 0];
     const update = (dt) => {
         day.update(dt);
         weather.update(dt, here);
+        settle();
         birds.update(dt, here, day);
         dipper.update(dt, here, day);
         deer.update(dt, here, day);
