@@ -1,0 +1,38 @@
+// A cushion of moss (moss.js): its sprigs dark at the foot and young at the
+// tip, of the same colours matter.bk paints beneath it, glowing a little with
+// the light behind them.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+
+@binding(4, 1) var moss: texture2d<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x and z in the world (m), its own number, how surely it
+    // holds. color: x how far up its sprig, y the sprig's number, z how far
+    // out from the cushion's heart.
+    v.v0 = vec4<f32>(v_in.color.x, v_in.color.y, v_in.instance_color.z, v_in.color.z);
+    v.v1 = vec4<f32>(v_in.instance_color.xy, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let up = v.v0.x;
+    let broad = moss.sample_lod(custom::repeat, v.v1.xy / 1.9, 4.0).w;
+    let dry = clamp(smoothstep(0.6, 0.35, broad) + 0.5 * (v.v0.z - 0.5), 0.0, 1.0);
+    let high = clamp(0.2 + 0.75 * up + 0.35 * (v.v0.y - 0.5), 0.0, 1.0);
+    out.base_color = matter::moss_toned(0.17, high, dry) * (0.85 + 0.3 * v.v0.z);
+    out.normal = normalize(s.normal + vec3<f32>(0.0, 0.5, 0.0));
+    out.sky_visibility = mix(0.25, 1.0, up) * mix(1.0, 0.75, v.v0.w);
+    out.roughness = 0.75;
+    out.metallic = 0.0;
+    out.specular = 0.35 * up;
+    out.leaf = 1.0;
+    out.subsurface = 0.3;
+    return out;
+}

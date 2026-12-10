@@ -12,6 +12,7 @@ import { createTerrain } from "/app/terrain.js";
 import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
 import { createLog } from "/app/log.js";
+import { createMoss } from "/app/moss.js";
 
 /** The ground's height as drawn near by, the scans' relief on it: lay.bk's `ground`. */
 const groundOf = (scans) => (x, z) => {
@@ -62,10 +63,10 @@ export async function createCreek(scene) {
     // What follows the eye, laid about it as it goes.
     const terrain = await createTerrain(scene, scans), about = [terrain.update];
     const ground = terrain.node;
-    const stones = await createStones(scene, scans, about);
+    const mossy = [], stones = await createStones(scene, scans, about, mossy);
     const grass = await createGrass(scene, scans, about);
     const trees = await createTrees(scene, scans);
-    const log = await createLog(scene, scans);
+    const log = await createLog(scene, scans, mossy), moss = await createMoss(scene, scans, mossy);
     const water = await createWater(scene);
 
     const sun = scene.createLight({ type: 'directional', castsShadow: true });
@@ -93,7 +94,7 @@ export async function createCreek(scene) {
     /** The eye is at [x, y, z]: lay what comes within its reach. */
     const stand = (eye) => { here = eye; for (const lay of about) lay(eye); };
 
-    return { scene, day, sun, mist, clouds, breeze, fire, birds, water, log, ground, stones, grass, trees, groundAt, update, stand };
+    return { scene, day, sun, mist, clouds, breeze, fire, birds, water, log, moss, ground, stones, grass, trees, groundAt, update, stand };
 }
 
 /** Where the creek is looked at from: an eye and what it looks at, heights over the ground or the water. */

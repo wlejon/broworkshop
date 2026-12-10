@@ -42,7 +42,7 @@ export class Soup {
     }
     /**
      * A tube of `sides` along the points of `line`, as thick at each as `radii`
-     * says, closed over its far end. Its uv is round it and along it in widths of
+     * says, broken off at its far end. Its uv is round it and along it in widths of
      * `size` m; color(t) is its record t of the way along.
      */
     tube(line, radii, sides, size, color) {
@@ -63,7 +63,8 @@ export class Soup {
             if (k) for (let s = 0; s < sides; s++) this.i.push(before + s, before + s + 1, ring + s, before + s + 1, ring + s + 1, ring + s);
             before = ring;
             if (k === last) {
-                const tip = this.vertex(line[k], d, c, 0.5, run / size);
+                // (Drawn out to a splinter, to one side.)
+                const tip = this.vertex(line[k].map((x, j) => x + d[j] * radii[k] * 1.8 + e1[j] * radii[k] * 0.6), d, c, 0.5, run / size);
                 for (let s = 0; s < sides; s++) this.i.push(ring + s, ring + s + 1, tip);
             }
         }

@@ -1,6 +1,6 @@
 // stones.js — the creek's stones: a bed of pebbles, the cobbles the floods
 // leave in drifts, and the boulders, each its own.
-import { grid, hook, Rows } from "/app/build.js";
+import { grid, hook, unit, Rows } from "/app/build.js";
 import { layAbout } from "/app/around.js";
 import { noise, random, middle, landAt, pastEdge, smooth, HEARTH } from "/app/land.js";
 
@@ -40,8 +40,19 @@ const TONES = [[1.3, 1.28, 1.24], [0.7, 0.7, 0.72], [1.75, 1.4, 1.1], [0.8, 0.9,
 const TONE_SHARES = [0.3, 0.5, 0.65, 0.78, 0.9, 0.96, 1];
 const toneOf = (r) => TONES[TONE_SHARES.findIndex((s) => r <= s)];
 
-/** The stones; what follows the eye is added to `about`, functions of where it is. */
-export async function createStones(scene, scans, about) {
+/** How surely moss is at a place on a stone `size` m big and of tone 1, as stone.bk has it. */
+const mossOn = ({ rock, moss }, size, share) => ({ p, n, at }) => {
+    const own = 37 + 91 * size, [x, y, z] = at.map((a, i) => a * size / rock.size + own * [1, 0.37, 0.71][i]);
+    const w = unit(at).map((a) => Math.abs(a) ** 6), high = (w[0] * rock.at(z, y) + w[1] * rock.at(x, z) + w[2] * rock.at(x, y)) / (w[0] + w[1] + w[2]);
+    const u = x * rock.size, v = z * rock.size, hold = n[1] * 0.9 + 1.4 * moss.broad(u / 2.3, v / 2.3) - 0.5 * high + share - 1;
+    return smooth(0.3, 0.6, hold + 0.35 * moss.at(u / 0.5, v / 0.5)) * smooth(0.1, 0.26, p[1]);
+};
+
+/**
+ * The stones; what follows the eye is added to `about`, functions of where it
+ * is, and where moss grows on the boulders to `mossy` (moss.js).
+ */
+export async function createStones(scene, scans, about, mossy) {
     const rnd = random(20261209);
     const maps = { rock: scans.rock.matter, rock_relief: scans.rock.relief, moss: scans.moss.matter };
     const nodes = [];
@@ -104,6 +115,7 @@ export async function createStones(scene, scans, about) {
         }));
         const node = scene.createInstancedMesh({ name: `boulder ${i}`, mesh: lods[0].mesh, capacity: 1, instances: rows.data, lods });
         await hook(node, 'stone', { size: scans.rock.size, fine: 0.3, moss_share: 0.75 }, maps);
+        mossy.push({ mesh: lods[1].mesh, row: rows.data, holds: mossOn(scans, size, 0.75) });
         node.hookStill = true;
         nodes.push(node);
     }

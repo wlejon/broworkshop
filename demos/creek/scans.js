@@ -45,6 +45,7 @@ export function loadScan(name) {
         h[i] = d / 65535 - 0.5;
     }
     const wrap = (k) => ((k % n) + n) % n;
+    let coarse = null;
     return {
         size: sc.size,
         matter: { ...TEXTURE, width: n, height: n, data: matter },
@@ -55,6 +56,17 @@ export function loadScan(name) {
             const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
             const i0 = wrap(i), i1 = wrap(i + 1), j0 = wrap(j) * n, j1 = wrap(j + 1) * n;
             return (h[j0 + i0] * (1 - fx) + h[j0 + i1] * fx) * (1 - fy) + (h[j1 + i0] * (1 - fx) + h[j1 + i1] * fx) * fy;
+        },
+        /** The same smoothed over 1/64 of its width, as its fourth mip has it. */
+        broad(u, v) {
+            const m = 64, by = n / m;
+            if (!coarse) {
+                coarse = new Float32Array(m * m);
+                for (let i = 0; i < nn; i++) coarse[Math.floor(Math.floor(i / n) / by) * m + Math.floor((i % n) / by)] += h[i] / (by * by);
+            }
+            const round = (k) => ((k % m) + m) % m, x = u * m - 0.5, y = v * m - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+            const a = coarse[round(j) * m + round(i)], b = coarse[round(j) * m + round(i + 1)], c = coarse[round(j + 1) * m + round(i)], d = coarse[round(j + 1) * m + round(i + 1)];
+            return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
         },
     };
 }

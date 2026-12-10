@@ -36,11 +36,14 @@ pub fn blend(a: Matter, b: Matter, t: f32) -> Matter {
 // between its tufts and lighter at their tips, browner where it has dried
 // (`dry`, 0..1).
 pub fn moss_of(g: vec4<f32>, dry: f32) -> vec3<f32> {
-    let light = dot(linear_of(g.xyz), vec3<f32>(0.3, 0.6, 0.1));
-    let tip = smoothstep(0.35, 0.85, g.w);
-    let deep = mix(vec3<f32>(0.2, 0.34, 0.1), vec3<f32>(0.4, 0.36, 0.16), dry);
-    let young = mix(vec3<f32>(0.5, 0.64, 0.19), vec3<f32>(0.66, 0.6, 0.3), dry);
-    return mix(deep, young, tip) * (light * (0.16 + 0.8 * g.w));
+    return moss_toned(dot(linear_of(g.xyz), vec3<f32>(0.3, 0.6, 0.1)), g.w, dry);
+}
+
+// The same where it is as light as `light`, `high` (0..1) up its pile.
+pub fn moss_toned(light: f32, high: f32, dry: f32) -> vec3<f32> {
+    let deep = mix(vec3<f32>(0.2, 0.29, 0.08), vec3<f32>(0.38, 0.32, 0.14), dry);
+    let young = mix(vec3<f32>(0.47, 0.54, 0.14), vec3<f32>(0.6, 0.52, 0.24), dry);
+    return mix(deep, young, smoothstep(0.35, 0.85, high)) * (light * (0.12 + 0.7 * high));
 }
 
 // How its cushions lean at uv (over u and v), by the scan's height there.

@@ -121,13 +121,21 @@ function earthMesh(at, litter, rings, round) {
     });
 }
 
-export async function createLog(scene, scans) {
+/** The log; where moss grows on it is added to `mossy` (moss.js). */
+export async function createLog(scene, scans, mossy) {
     const { bark, moss, litter } = scans, { tip, d, side, down, len } = lie();
     /** The place s m along it, x across and y down from its heart. */
     const at = (s, x, y, p) => { for (let i = 0; i < 3; i++) p[i] = tip[i] + d[i] * s * len / LENGTH + side[i] * x + down[i] * y; };
     const shape = (along, round, sides, rings) => Mesh.merge([trunkMesh(at, bark, along, round), limbsMesh(at, bark, sides, sides > 4), earthMesh(at, litter, rings, round)]);
+    const row = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1]);
+    // (As log.bk has it.)
+    mossy.push({ mesh: trunkMesh(at, bark, 320, 72), row, holds: ({ p, n, color, uv }) => {
+        const bare = smooth(0.35, 0.65, color[0] - 0.3 * bark.at(uv[0], uv[1]));
+        const hold = n[1] * 0.8 + 1.5 * moss.broad(p[0] / 1.9, p[2] / 1.9) + 0.35 * moss.at(p[0] / 0.4, p[2] / 0.4);
+        return smooth(0.45, 0.75, hold) * smooth(0.1, 0.25, p[1]) * (1 - bare) * (1 - smooth(0.1, 0.5, color[3]));
+    } });
     const node = scene.createInstancedMesh({
-        name: 'log', doubleSided: true, capacity: 1, instances: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1]),
+        name: 'log', doubleSided: true, capacity: 1, instances: row,
         lods: [[700, 200, 10, 90, 0, 3], [320, 72, 6, 36, 3, 8], [120, 24, 3, 8, 8, 0]].map(([along, round, sides, rings, from, to]) => ({ mesh: shape(along, round, sides, rings), minDistance: from, maxDistance: to, fade: 0.1, castsShadow: round === 72 })),
     });
     node.hookStill = true;

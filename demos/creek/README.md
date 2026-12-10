@@ -18,6 +18,7 @@ burns on the gravel bar by night.
 | `stones.js` | the sorts of stone, from grit to blocks, how thick each lies and how far out; the named boulders, the rock fallen from the crags |
 | `plants.js` | the sward, in tufts of blades, the roots under its lip, heather, bracken, willow scrub and the spruces |
 | `log.js`, `shaders/log.bk` | the spruce blown over across the cut bank: its trunk, the stubs of its boughs, its roots and the earth they tore up |
+| `moss.js`, `shaders/moss.bk` | cushions of moss, sprig by sprig, where the hooks of the log and the boulders colour them mossy |
 | `creek.js` | puts it together with the ground, the water and its current, and the mist; `VIEWS`, the places it is looked at from |
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift |
 | `sprigs.js`, `shaders/sprig.bk` | the twigs the near spruces and willows are hung with, drawn as the creek loads: spruce needle by needle, willow from scanned leaves, each with the way its needles and leaves face |
