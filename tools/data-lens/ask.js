@@ -51,7 +51,7 @@ export function specSchema(prof) {
                 type: 'object',
                 properties: {
                     view: { enum: ['table', 'bar', 'line', 'scatter'] },
-                    x: { enum: names },
+                    x: { enum: names.concat(['']) },
                     y: { enum: names.concat(['']) },
                     versus: { enum: prof.fields.filter((f) => f.kind === 'number').map((f) => f.name).concat([REST, '']) },
                     agg: { enum: ['sum', 'avg', 'max', 'min', 'count', 'share'] },
@@ -78,7 +78,7 @@ export function specSchema(prof) {
 }
 
 /** The spec fields explained, for any prompt that asks the model for specs. */
-export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), versus (bars only: a second measure in the same unit, drawn beside y for each x with the ratio between them, e.g. one engine's time against another's; "${REST}" sets the rows where keeps beside all the others, by the same measure, for "how do these compare with the rest": use avg, since the sides differ in size; "" for none), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed; share, bars only with y "": the percentage of all of each x's rows that where keeps (where says what is counted; it does not shrink what it is out of), so where failed = true by team is each team's failure rate, the way to rank groups of different sizes), scale (linear, log), where (filters: field, op, value as text; value may be another field's name, to compare the two in each row: removed > added), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
+export const SPEC_HELP = `Spec fields: view (table, bar, line, scatter), x and y (field names; y "" means count rows), versus (bars only: a second measure in the same unit, drawn beside y for each x with the ratio between them, e.g. one engine's time against another's; "${REST}" sets the rows where keeps beside all the others, by the same measure, for "how do these compare with the rest": use avg, since the sides differ in size, and x "" for just two bars, one for each side, which is the whole answer to "are these bigger than the others"; "" for none), agg (sum, avg, max, min, count: how the rows sharing an x become one value; a price or a rate is never summed; share, bars only with y "": the percentage of all of each x's rows that where keeps (where says what is counted; it does not shrink what it is out of), so where failed = true by team is each team's failure rate, the way to rank groups of different sizes), scale (linear, log), where (filters: field, op, value as text; value may be another field's name, to compare the two in each row: removed > added), highlight (what answers the question: bar labels, drawn bright with the rest dimmed; for split lines the line names; for one line the x values to mark and label, e.g. a peak's date; [] for none), columns (table only: the fields that answer the question, most important first; [] for all), sort (table only: order rows by a field, desc or asc; field "" for none), limit (how many rows, or bars, to show; 0 for all), smooth (lines only: average each point over this many, e.g. 7 to see past a weekly rhythm; 0 for none), split (lines only: a category field to draw one line per value, e.g. one per store, so they can be compared in one view; "" for one line), group (tables only: a category field to make one row per value, with agg (sum, avg, max or min) of each numeric column and a rows count, e.g. to compare two measures per library side by side; grouped by a date it is one row per day and names the days with no rows at all; sort may use "rows"; "" for plain rows), title (the question the view answers, in plain words).
 Bars compare a category against a measure, or two measures against each other (versus) across a category. Lines show a measure over time or an ordered number. Scatter relates two measures. Table lists rows. Which group has the most, or the least, of one measure is a bar chart, where the difference is seen, not a grouped table.`;
 
 const SYSTEM = `You are the companion inside Data Lens, a tool that shows a dataset as a table or chart and checks every view against the data.
@@ -130,7 +130,7 @@ function seriesText(m) {
     }
     if (m.view === 'line' && m.lines) {
         const kv = (l) => l.map(([k, v]) => `${k}: ${v}`).join('; ');
-        return m.lines.map((l, i) => {
+        return (m.smoothed ? `every value below is the average of ${m.smoothed} up to it, not that one's own: say "average", and draw it without smooth to give a single day's\n` : '') + m.lines.map((l, i) => {
             const samples = m.lineSamples ? m.lineSamples[i] : s;
             const change = l.first[1] ? Math.round((l.last[1] - l.first[1]) / Math.abs(l.first[1]) * 100) : null;
             return (l.name ? `line "${l.name}": ` : 'the line: ') +
@@ -194,10 +194,13 @@ export function specFrom(raw) {
     if (s.view !== 'line' || !s.split) delete s.split;
     if (s.view === 'bar' && s.agg === 'share') delete s.y;
     else if (s.agg === 'share') s.agg = s.y ? 'avg' : 'count';
+    // Bars without an x are the two sides of a filter, whatever else was put there.
+    if (s.view === 'bar' && s.x === '' && (s.where || []).length && s.agg !== 'share') s.versus = REST;
     if (s.versus === REST ? s.view !== 'bar' || s.agg === 'share' || !(s.where || []).length
         : s.view !== 'bar' || !s.y || s.agg === 'count' || s.versus === s.y || !s.versus) delete s.versus;
     if (s.y === '') { s.agg = 'count'; delete s.y; }
     if (!s.where || !s.where.length) delete s.where;
+    if (!s.x) { delete s.x; if (s.versus === REST) delete s.highlight; }   // two bars, both the answer
     if (!s.highlight || !s.highlight.length) delete s.highlight;
     if (s.scale === 'linear') delete s.scale;
     return s;

@@ -44,7 +44,7 @@ A spec is the whole state of the picture, for example
 - **bar** shows a category against a sum, average or count, with `topN` and an optional "other" bar.
 - **line** shows a measure over time or over an ordered number.
   - Time axes tick on month or year boundaries.
-  - `smooth: n` averages each point over the last n, and the legend says so.
+  - `smooth: n` averages each point over the last n, and the legend says so. Days missing from the data are not filled from before them: the first day after a closure is its own value.
   - `split: field` draws one line per value of a category, up to six, with a legend key for each.
   - A line breaks where its data stops, and doesn't draw across the gap.
 - **scatter** shows two measures against each other.
@@ -56,6 +56,7 @@ On bars, `versus: field` draws a second measure beside the first for each catego
 The line under the chart names the category where the ratio between them is widest.
 Bars are ranked by value, except hours, years, weekdays, months and dates, which keep their own order (`views/order.js`) unless only the highest few are shown.
 `versus: 'the rest'` sets the rows `where` keeps beside all the rows it leaves out, by the same measure, and also gives both sides over all their rows, and each side's average of up to four other measures.
+With no `x` (the x menu's "just the two sides") it draws two bars, one for each side, with their values on them.
 
 `where` filters the rows, for example `[{ field: 'region', op: '=', value: 'Africa' }]`.
 Its value may name another number (or time) field, to compare the two row by row: `{ field: 'removed', op: '>', value: 'added' }`.
@@ -85,7 +86,7 @@ the data holds:
 | `categories-dropped` | categories are left out with no "other" bar |
 | `axis-cuts-data` | the axis cuts off some values |
 | `marks-invisible` | a bar can't be seen on screen: too thin, or too close to the background |
-| `labels-collide` | category labels overlap on screen, rotated or not |
+| `labels-collide` | category labels overlap on screen, rotated or not, or a marked point's label covers a point or another label |
 | `sum-means-nothing` | a price, rate or percentage is added up over rows |
 | `sides-differ-in-size` | totals of the filtered rows are set beside totals of the rest, and one side has many more rows |
 | `share-of-all` | a share is drawn with no filter to take it of, so every bar is 100% |
@@ -98,6 +99,7 @@ the data holds:
 | `highlight-missing` | a highlighted value isn't in the picture |
 | `rounded-together` | different values show as the same number |
 | `nothing-drawn` | no rows have both chosen fields |
+| `filter-empty` | no rows match the filter; it names the fields that do contain the text asked for, and what the filtered ones hold |
 
 Most findings come with a fix: a patch to the spec. **heal** applies every fix
 it can, renders again, and repeats until no fix applies.

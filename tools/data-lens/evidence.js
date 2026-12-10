@@ -20,7 +20,8 @@
 //        notExtreme: [{ text, said, is }],     "the lowest" said of a name that isn't
 //        miscounted: [{ text, said, listed or drawn }],   "eight" before a list of seven
 //        notAllOthers: [{ text, name, value }],   "every other is at 5 or below"
-//        wrongWhole: [{ text, name, kept, all, whole }] }]   "accounts for 22%" of the rate within it
+//        wrongWhole: [{ text, name, kept, all, whole }],   "accounts for 22%" of the rate within it
+//        wrongUnit: [{ text, n }] }]   "70 missing days" of 70 missing rows
 
 import { runSums } from './spans.js';
 
@@ -270,8 +271,13 @@ function mispaired(text, claims, allPairs, ownPairs, lines) {
         const other = Array.from((Math.abs(c.value) < 1000 ? ownPairs : allPairs).entries()).find(([n, vs]) => n !== owner.n && vs.some((d) => d && Math.abs(d - c.value) / Math.abs(d) <= 0.005));
         // "cpp at 347, and js at 473": a name too short to be looked for in
         // prose is still the one when it stands right before its number.
-        const near = lower.slice(Math.max(0, at - 16), at);
-        const short = Array.from(allPairs.keys()).some((n) => !nameLike(n) && has(n) && new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^a-z0-9][^,;()\\d]*\\(?$`).test(near));
+        // Or right after it: "472 for js".
+        const near = lower.slice(Math.max(0, at - 16), at), past = lower.slice(end, end + 16);
+        const short = Array.from(allPairs.keys()).some((n) => {
+            if (nameLike(n) || !has(n)) return false;
+            const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`(^|[^a-z0-9])${esc}[^a-z0-9][^,;()\\d]*\\(?$`).test(near) || new RegExp(`^ (?:lines? |rows? )?(?:for|on|in) ${esc}(?![a-z0-9])`).test(past);
+        });
         if (other && !short) bad.push({ text: c.text, said: owner.n, drawnFor: other[0] });
     }
     return bad;
@@ -420,6 +426,14 @@ function wrongWhole(text, rounds) {
     return bad;
 }
 
+// "No rows for 14 days, about 70 missing days": 70 is the rows those days
+// would have had. A count of days that everything shown gives as missing rows.
+function wrongUnit(text, texts) {
+    return Array.from(text.matchAll(/\b(\d+) (?:(?:missing|lost|absent|closed|empty) )?days\b/gi))
+        .filter(([, n]) => texts.some((t) => new RegExp(`\\b${n} rows missing\\b`).test(t)) && !texts.some((t) => new RegExp(`\\b${n} (?:\\w+ )?days\\b`).test(t)))
+        .map((m) => ({ text: m[0], n: m[1] }));
+}
+
 // "More lines than the next two modules combined": the bars after it added up.
 const NEXT = new RegExp(`\\b(?:more|larger|bigger|greater|higher|longer)\\b[^.;,]{0,20}\\bthan the next (${COUNTS.join('|')}|\\d{1,2}) (?:[\\p{L}-]+ ){0,2}?(?:combined|together|put together)\\b`, 'iu');
 function nextTogether(text, names, rounds) {
@@ -490,6 +504,7 @@ export function faultsOf(evidence) {
             .concat(s.notExtreme.map((w) => ({ text: w.text, kind: 'answer-not-extreme', why: `"${w.text}" is said of ${w.said}, but is ${w.is}` })))
             .concat(s.miscounted.map((w) => ({ text: w.text, kind: 'answer-miscounts', why: w.drawn != null ? `it says ${w.text} never do, and ${w.drawn} are drawn at 0` : `it says ${w.text} and then names ${w.listed}` })))
             .concat(s.notAllOthers.map((w) => ({ text: w.text, kind: 'answer-overclaims', why: `"${w.text}" is not so of ${w.name}, at ${w.value}` })))
+            .concat(s.wrongUnit.map((w) => ({ text: w.text, kind: 'answer-wrong-unit', why: `${w.n} is how many rows are missing, not days` })))
             .concat(s.wrongWhole.map((w) => ({ text: w.text, kind: 'answer-wrong-whole', why: `${w.text} is the rate within ${w.name}, ${w.kept} of their own ${w.all} rows; of the ${w.whole} in all they are ${+(100 * w.kept / w.whole).toPrecision(3)}%` }))));
 }
 
@@ -622,6 +637,6 @@ export function groundAnswer(answer, rounds, drawnText, earlier = []) {
         const elsewhere = best == null ? [] : seen.filter((c) => !holds(drawn[best], c))
             .map((c) => ({ text: c.text, at: c.at != null ? c.at : text.indexOf(c.text), round: drawn.findLastIndex((d) => d && holds(d, c)) }))
             .filter((c) => c.round >= 0 && c.at >= 0);
-        return { elsewhere, text, sumsTo, wrongWhole: wrongWhole(text, rounds),round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums).concat(nextTogether(text, standing, rounds)),notExtreme: notExtreme(text, standing, earlier.concat(rounds)), miscounted: miscounted(text, allPairs, rounds), notAllOthers: notAllOthers(text, standing, nums, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c) && !isOverall(c)),allPairs, ownPairs, lines) };
+        return { elsewhere, text, sumsTo, wrongWhole: wrongWhole(text, rounds), wrongUnit: wrongUnit(text, drawn.concat(before).filter(Boolean).map((d) => d.text)), round: best, found: seen.map((c) => c.text), worked, missing, overclaimed: overclaimed(text, standing, rounds), backwards: backwards(text, nums).concat(nextTogether(text, standing, rounds)),notExtreme: notExtreme(text, standing, earlier.concat(rounds)), miscounted: miscounted(text, allPairs, rounds), notAllOthers: notAllOthers(text, standing, nums, rounds), mispaired: mispaired(text, seen.filter((c) => !isTotal(c) && !isOverall(c)),allPairs, ownPairs, lines) };
     });
 }

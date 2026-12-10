@@ -15,7 +15,7 @@ import { fmtNum, tickText } from './format.js';
 import { sidewaysBars, rowsThatFit, countText } from './sideways.js';
 import { AGGS, aggOf, measureName, rowsBefore, sharesOf, addsUp } from './agg.js';
 import { ownOrder } from './order.js';
-import { versusOf,barsOf, versusFacts, versusLegend, REST } from './versus.js';
+import { versusOf, barsOf, versusFacts, versusLegend, sidesOnly, sideName, REST } from './versus.js';
 import { describeWhere, applyRest } from '../filter.js';
 
 const INK = '#d7dde6', MUTED = '#97a1b2', GRID = '#1d2330', MARK = '#5c9dff', OTHER = '#6b7686', QUIET = '#2a3a55', ON_MARK = '#0b1220';
@@ -52,6 +52,8 @@ function lineFacts(pts) {
 function rowsFor(data, spec) {
     const q = bro.table;
     const { table, prof } = data;
+    const only = sidesOnly(spec, prof);
+    if (!spec.x && !only) throw new Error(`a ${spec.view} view needs an x field` + (spec.view === 'bar' ? `; without one, bars are the two sides of a filter: one for the rows where keeps, one for the others (versus "${REST}"), so where must say which rows` : ''));
     const xf = prof.byName[spec.x], yf = spec.y ? prof.byName[spec.y] : null;
     if (spec.view === 'scatter') {
         // Each point named by the row's own name, when a text field is one
@@ -65,22 +67,30 @@ function rowsFor(data, spec) {
     }
     const how = AGGS[aggOf(spec)];
     // n: the values behind each group, which an average of the rest weighs by.
-    const groupsOf = (qy) => qy.groupBy(spec.x).agg({ v: how.of(q, spec.y), n: yf ? q.count(q.col(spec.y)) : q.count() }).toArray()
+    const valuesOf = (qy) => qy.agg({ v: how.of(q, spec.y), n: yf ? q.count(q.col(spec.y)) : q.count() }).toArray();
+    const groupsOf = (qy) => only ? valuesOf(qy).map((g) => ({ key: sideName(spec, prof), v: Number(g.v), n: Number(g.n) })) : valuesOf(qy.groupBy(spec.x))
         .filter((g) => g[spec.x] != null).map((g) => ({ key: g[spec.x], v: Number(g.v), n: Number(g.n) }));
     if (spec.view === 'line') {
         const num = (k) => (xf.kind === 'time' ? Date.parse(k) : Number(k));
         const lineOf = (groups) => {
             groups.sort((a, b) => num(a.key) - num(b.key));
             let pts = groups.map((g) => ({ x: num(g.key), y: g.v, label: g.key }));
-            // A trailing average over `smooth` points: the rhythm underneath the noise.
+            // A trailing average over `smooth` steps: the rhythm underneath the
+            // noise. By distance, not by count: the first day after a closure
+            // is not averaged with the days before it.
             const w = Math.max(1, Math.floor(spec.smooth || 1));
-            if (w > 1) {
-                let sum = 0;
-                pts = pts.map((p, i) => {
+            if (w > 1 && pts.length > 1) {
+                const raw = pts, steps = raw.slice(1).map((p, i) => p.x - raw[i].x).sort((a, b) => a - b);
+                const reach = (w - 0.5) * steps[Math.floor(steps.length / 2)];
+                let sum = 0, from = 0;
+                pts = raw.map((p, i) => {
                     sum += p.y;
-                    if (i >= w) sum -= groups[i - w].v;
-                    return i >= w - 1 ? { x: p.x, y: sum / w, label: p.label } : null;
-                }).filter(Boolean);
+                    while (p.x - raw[from].x > reach) sum -= raw[from++].y;
+                    return { x: p.x, y: sum / (i - from + 1), label: p.label };
+                });
+                // The first few have too little behind them to be an average.
+                const full = pts.filter((p) => p.x - raw[0].x > reach * (w - 1.5) / (w - 0.5));
+                pts = full.length ? full : pts.slice(-1);
             }
             return pts;
         };
@@ -140,9 +150,9 @@ function rowsFor(data, spec) {
         }
     }
     // Cut to the highest few it is a ranking, and stays one.
-    const rank = bars.length === groups.length ? ownOrder(bars.map((b) => b.key), prof.byName[spec.x].kind) : null;
+    const rank = !only && bars.length === groups.length ? ownOrder(bars.map((b) => b.key), prof.byName[spec.x].kind) : null;
     if (rank) bars = bars.slice().sort((a, b) => (rank(a.key) < rank(b.key) ? -1 : 1));
-    return { inOrder: !!rank, bars: other ? bars.concat([other]) : bars, total, other: !!other, versus, sides,shareOf: shares && shares.of };
+    return { inOrder: !!rank, bars: other ? bars.concat([other]) : bars, total, other: !!other, versus, sides, only, shareOf: shares && shares.of };
 }
 
 function domainOf(values, spec) {
@@ -239,6 +249,10 @@ function shortNum(v) {
     return fmtNum(v, Number.isInteger(v) ? 0 : 2);
 }
 
+// How far each of two bars alone stands from the middle of a plot `w` wide:
+// near enough to compare, however wide the page.
+const apart = (w) => Math.min(w / 4, 160);
+
 export const chartView = {
     name: 'chart',
     render(host, data, spec, legendPx = LEGEND_PX) {
@@ -264,7 +278,7 @@ export const chartView = {
         const m = { view: spec.view, marks: ys.length, notes: [] };
         if (!ys.length) {
             ctx.fillStyle = MUTED;
-            ctx.fillText('nothing to draw: no rows have both fields', 16, 24);
+            ctx.fillText(prepared.only ? 'nothing to compare: one side has no rows' : 'nothing to draw: no rows have both fields', 16, 24);
             return Object.assign(m, { empty: true });
         }
         const yd = domainOf(ys, spec);
@@ -272,7 +286,8 @@ export const chartView = {
         const tick = (t) => tickText(t) + (prepared.shareOf ? '%' : '');
         m.axisLabels = yTicks.map(tick);
         const c = { ctx, W, H, prepared, spec, data, yd, ys, yTicks, tick, m, marks, plotted: [] };
-        if (prepared.bars && spec.horizontal) {
+        if (prepared.only) m.sides = [String(prepared.bars[0].key), REST];
+        if (prepared.bars && spec.horizontal && !m.sides) {
             sidewaysBars(c, { scaler, fitText, yTicks, colors: { ink: INK, muted: MUTED, grid: GRID, mark: MARK, other: OTHER, quiet: QUIET } });
         } else chartView.upright(c);
         // How many rows this chart would hold turned sideways, for heal.
@@ -288,11 +303,12 @@ export const chartView = {
     upright(c) {
         const { ctx, W, H, prepared, spec, data, yd, yTicks, tick, m, marks, plotted } = c;
         const left = 14 + Math.max(...yTicks.map((t) => ctx.measureText(tick(t)).width));
-        const angle = spec.labelAngle || 0;
+        const angle = m.sides ? 0 : spec.labelAngle || 0;
         const rad = angle * Math.PI / 180;
         // Rotated labels get at most 140 px of height: longer ones end in an ellipsis.
-        const maxLabelW = angle ? 140 / Math.sin(rad) : Infinity;
-        const labels = prepared.bars ? prepared.bars.map((b) => fitText(ctx, String(b.key), maxLabelW)) : [];
+        // Two sides alone have half the width each, for names that are conditions.
+        const maxLabelW = angle ? 140 / Math.sin(rad) : m.sides ? 2 * apart(W - left - 14) - 12 : Infinity;
+        const labels = prepared.bars ? (m.sides || prepared.bars.map((b) => String(b.key))).map((l) => fitText(ctx, l, maxLabelW)) : [];
         const widths = labels.map((l) => ctx.measureText(l).width);
         const longest = widths.length ? Math.max(...widths) : 0;
         const bottom = 22 + (angle ? Math.min(140, longest * Math.sin(rad)) : 0);
@@ -307,6 +323,7 @@ export const chartView = {
             }
         }
         const Y = scaler(yd, spec.scale, P.b, P.t);
+        const sideX = (k) => (P.l + P.r) / 2 + (k ? 1 : -1) * apart(P.r - P.l);
         if (angle && angle < 90 && labels.length) {
             const slot = (P.r - P.l) / labels.length;
             m.labelsCut = widths.filter((w, i) => P.l + (i + 0.5) * slot - w * Math.cos(rad) < 0).length;
@@ -330,10 +347,10 @@ export const chartView = {
         if (prepared.bars) {
             const n = prepared.bars.length, slot = (P.r - P.l) / n, bw = Math.max(1, slot * 0.78);
             prepared.bars.forEach((b, i) => {
-                const lit = !spec.highlight || !spec.highlight.length || spec.highlight.includes(String(b.key));
-                const parts = barsOf(b, prepared.versus, spec, lit, { mark: MARK, quiet: QUIET, other: OTHER }), w = bw / parts.length;
+                const lit = m.sides || !spec.highlight || !spec.highlight.length || spec.highlight.includes(String(b.key));
+                const parts = barsOf(b, prepared.versus, spec, lit, { mark: MARK, quiet: QUIET, other: OTHER }), w = m.sides ? 1.4 * apart(slot) : bw / parts.length;
                 parts.forEach((part, k) => {
-                    const x = P.l + i * slot + (slot - bw) / 2 + k * w, y = Y(part.v), y0 = Y(spec.scale === 'log' ? yd.lo : Math.max(yd.lo, 0));
+                    const x = m.sides ? sideX(k) - w / 2 : P.l + i * slot + (slot - bw) / 2 + k * w, y = Y(part.v), y0 = Y(spec.scale === 'log' ? yd.lo : Math.max(yd.lo, 0));
                     ctx.fillStyle = part.color;
                     plotted.push(Math.abs(y0 - y));
                     // A zero draws nothing: an empty slot reads as zero, and isn't
@@ -358,6 +375,14 @@ export const chartView = {
                 ctx.textAlign = 'center';
                 ctx.textBaseline = inside ? 'top' : 'bottom';
                 ctx.fillText(counts[i], P.l + (i + 0.5) * slot, inside ? y + 5 : y - 3);
+            });
+            // Two bars have room to say their values.
+            if (m.sides) [prepared.bars[0].v, prepared.bars[0].v2].forEach((v, k) => {
+                const y = Y(v), inside = P.b - y >= 24;
+                ctx.fillStyle = inside ? ON_MARK : INK;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = inside ? 'top' : 'bottom';
+                ctx.fillText((+v.toPrecision(4)).toLocaleString('en-US'), sideX(k), inside ? y + 6 : y - 4);
             });
             m.slotPx = slot;
             m.zeroBars = zeroBars;
@@ -430,9 +455,14 @@ export const chartView = {
                     m.highlightMissingLines = [];
                     m.pointsMarked = [];
                     ctx.font = FONT;
+                    const found = [];
                     for (const k of spec.highlight) {
                         const p = at.get(key(k));
-                        if (!p) { m.highlightMissingLines.push(k); continue; }
+                        if (p) found.push(p); else m.highlightMissingLines.push(k);
+                    }
+                    // Where words may not go: every marked point, and the labels placed so far.
+                    const taken = found.map((p) => ({ x: X(p.x) - 8, y: Y(p.y) - 8, w: 16, h: 16 }));
+                    for (const p of found) {
                         const px = X(p.x), py = Y(p.y);
                         ctx.fillStyle = INK;
                         ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
@@ -440,10 +470,19 @@ export const chartView = {
                         ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.stroke();
                         const label = `${String(p.label)}: ${shortNum(p.y)}`;
                         const w = ctx.measureText(label).width;
-                        const lx = Math.min(Math.max(px - w / 2, P.l), P.r - w), ly = Math.max(P.t + 2, py - 24);
+                        // Above the point, or beside or below it where that is
+                        // off the plot or on another label or point.
+                        const mid = Math.min(Math.max(px - w / 2, P.l), P.r - w);
+                        const free = ([x, y]) => x >= P.l && x + w <= P.r && y >= P.t + 2 && y + 13 <= P.b &&
+                            !taken.some((q) => x < q.x + q.w && x + w > q.x && y < q.y + q.h && y + 13 > q.y);
+                        const spots = [[mid, py - 24], [px + 11, py - 6], [px - 11 - w, py - 6], [px + 11, py + 4], [px - 11 - w, py + 4], [mid, py + 11], [mid, py - 40], [mid, py + 27]];
+                        const [lx, ly] = spots.find(free) || [mid, Math.max(P.t + 2, py - 24)];
                         ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
                         ctx.fillText(label, lx, ly);
+                        taken.push({ x: lx, y: ly, w, h: 13 });
                         marks.push({ id: 'label:' + label, kind: 'label', x: lx, y: ly, w, h: 13 });
+                        // The point too, as what no label may cover.
+                        marks.push({ id: 'label:the point at ' + p.label, kind: 'label', x: px - 7, y: py - 7, w: 14, h: 14 });
                         m.pointsMarked.push([String(p.label), +p.y.toPrecision(5)]);
                     }
                 }
@@ -518,10 +557,10 @@ export const chartView = {
         // Category labels, declared with the box each was drawn in (rotated
         // about its anchor) so bro.eye judges clashes against the pixels.
         if (prepared.bars) {
-            const n = prepared.bars.length, slot = (P.r - P.l) / n;
+            const slot = (P.r - P.l) / labels.length;
             ctx.fillStyle = INK;
             labels.forEach((l, i) => {
-                const cx = P.l + i * slot + slot / 2, w = ctx.measureText(l).width, ay = P.b + 6;
+                const cx = m.sides ? sideX(i) : P.l + i * slot + slot / 2, w = ctx.measureText(l).width, ay = P.b + 6;
                 ctx.save();
                 ctx.translate(cx, ay);
                 if (angle) {
@@ -588,11 +627,14 @@ export const chartView = {
         }
         if (prepared.versus) m.versus = versusFacts(prepared.bars, prepared.versus, spec, prepared.sides);
         const pair = m.versus ? versusLegend(m, spec, MARK, data.prof) : null;
-        if (pair) parts[0] = `each ${spec.x}, two bars`;
+        if (pair) parts[0] = m.sides ? m.measure : `each ${spec.x}, two bars`;
         if (pair && pair.note) parts.push(pair.note);
         if (m.scale === 'log') parts.push('log scale');
         if (m.gaps && m.gaps.length) parts.push(`${m.gaps.length} gap${m.gaps.length > 1 ? 's' : ''} with no data`);
-        if (spec.view === 'line' && spec.smooth > 1) parts.push(`each point the average of the last ${Math.floor(spec.smooth)} ${data.prof.byName[spec.x].kind === 'time' ? 'days' : 'points'}`);
+        if (spec.view === 'line' && spec.smooth > 1) {
+            m.smoothed = `the last ${Math.floor(spec.smooth)} ${data.prof.byName[spec.x].kind === 'time' ? 'days' : 'points'}`;
+            parts.push(`each point the average of ${m.smoothed}`);
+        }
         const shownHl = m.lines && m.lines.length > 1 ? m.lines.filter((l) => l.highlighted && m.lines.some((o) => !o.highlighted)).map((l) => l.name)
             : m.pointsMarked ? m.pointsMarked.map(([k]) => k)
             : prepared.bars ? (spec.highlight || []).filter((k) => prepared.bars.some((b) => String(b.key) === k)) : [];

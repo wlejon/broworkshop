@@ -71,6 +71,21 @@ export function applyRest(table, where, prof) {
     return table.query().where(fails.reduce((a, b) => q.or(a, b))).run();
 }
 
+/**
+ * Where the text a condition asks for is found, when no row meets it: each
+ * field with rows that contain it, most first: [{ field, rows }]. "vulkan" is
+ * no module, and is in the path of 237 files.
+ */
+export function foundIn(c, table, prof) {
+    const text = String(c.value).trim(), f = prof.byName[c.field];
+    if (!['=', 'contains'].includes(c.op) || !f || !['category', 'text'].includes(f.kind) || text.length < 2) return [];
+    if (applyWhere(table, [c], prof).stats().rowCount) return [];   // it is another condition that fails
+    const q = bro.table;
+    return prof.fields.filter((g) => g.kind === 'category' || g.kind === 'text')
+        .map((g) => ({ field: g.name, rows: table.query().where(q.icontains(g.name, text)).run().stats().rowCount }))
+        .filter((g) => g.rows).sort((a, b) => b.rows - a.rows);
+}
+
 export function describeWhere(where, prof) {
     if (!where || !where.length) return '';
     const show = (v) => (typeof v === 'number' || (v !== '' && Number.isFinite(Number(v))) ? String(Number(v)) : `"${v}"`);

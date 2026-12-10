@@ -77,7 +77,9 @@ if (!companionPath()) {
             const own = r.evidence[ev].elsewhere.find((c) => /950/.test(c.text));
             clickOn(own ? `.lens-ev.num[data-round="${own.round}"]` : `.lens-ev[data-round="${r.evidence[ev].round}"]`);
             frames(2);
-            check(JSON.stringify(L.report().manifest.series || []).includes('950'), 'and that view shows the 950 row');
+            // As a row of a table, a bar, or the highest point of a line.
+            const m = L.report().manifest;
+            check(JSON.stringify([m.series, m.pointsMarked, (m.lines || []).map((l) => l.highest)]).includes('950'), 'and that view shows the 950: ' + JSON.stringify(L.report().spec));
             shot('shop-suspicious-evidence');
         }
     });

@@ -4,7 +4,8 @@
 // and the ratio, and the biggest A is often not the biggest ratio.
 //
 // versus: 'the rest' sets the rows `where` keeps beside those it leaves out,
-// by the same measure: the vulkan files against all others, module by module.
+// by the same measure: the vulkan files against all others, module by module,
+// or with no x as two bars, one for each side.
 
 import { measureName, aggOf, AGGS } from './agg.js';
 import { describeWhere } from '../filter.js';
@@ -18,6 +19,16 @@ export function versusOf(spec, prof) {
     if (spec.versus === REST) return spec.view === 'bar' && (spec.where || []).length && aggOf(spec) !== 'share' ? REST : null;
     const f = spec.versus && prof.byName[spec.versus];
     return spec.view === 'bar' && f && (f.kind === 'number' || f.kind === 'id') && !['count', 'share'].includes(aggOf(spec)) &&spec.versus !== spec.y ? spec.versus : null;
+}
+
+/** Two bars and no more: the rows kept beside the rest, not split by any x. */
+export function sidesOnly(spec, prof) {
+    return !spec.x && versusOf(spec, prof) === REST;
+}
+
+/** What the kept side is called under its bar: its condition. */
+export function sideName(spec, prof) {
+    return describeWhere(spec.where, prof).replace(/^where /, '');
 }
 
 /**
@@ -56,10 +67,15 @@ export function versusFacts(bars, versus, spec, sides) {
 export function versusText(m) {
     const v = m.versus, times = (l) => l.map(([k, r]) => `${k} ${r}x`).join(', ');
     const side = v.field === REST ? ` of the ${m.rowsMatched} rows ${m.where}` : '';
+    const others = v.others && v.others.length ? `\n  the average row of each side, by the other measures: ${v.others.map(([f, a, b]) => `${f} ${a} against ${b}`).join('; ')}` : '';
+    if (m.sides) {
+        const [, a, b, r] = v.rows[0];
+        return `drawn, two bars: ${m.measure}${side}: ${a}; of the other ${m.rowsAll - m.rowsMatched} rows: ${b}` + (r != null ? ` (the first is ${r}x the second)` : '') + others;
+    }
     return `drawn (label: ${m.measure}${side} against ${v.measure}${side ? `, the other ${m.rowsAll - m.rowsMatched} rows` : ''}, and the first as a multiple of the second): ` +
         v.rows.map(([k, a, b, r]) => `${k}: ${a} against ${b}` + (r != null ? ` (${r}x)` : '')).join('; ') +
         (v.overall ? `\n  over all rows, whatever the label: ${v.overall[0]} against ${v.overall[1]}` + (v.overall[2] != null ? ` (${v.overall[2]}x)` : '') : '') +
-        (v.others && v.others.length ? `\n  the average row of each side, by the other measures: ${v.others.map(([f, a, b]) => `${f} ${a} against ${b}`).join('; ')}` : '') +
+        others +
         (v.oneSided ? `\n  ${v.oneSided} more labels have rows on one side only, and are not drawn` : '') +
         `\n  the first is the higher in ${v.higher} and the lower in ${v.lower} of the ${v.of} shown` +
         (v.most.length ? `\n  the highest multiples: ${times(v.most)}; the lowest: ${times(v.least)}` : '');
@@ -70,12 +86,13 @@ export function versusLegend(m, spec, firstColor, prof) {
     // Widest either way: 0.4x is further from even than 1.3x.
     const v = m.versus, far = (r) => Math.abs(Math.log(r[1]));
     const top = v.most.concat(v.least).sort((a, b) => far(b) - far(a))[0];
-    const notes = top ? [`widest ratio: ${top[0]}, ${top[1]}x`] : [];
-    if (v.overall) notes.push(`over all rows: ${v.overall[0].toLocaleString('en-US')} against ${v.overall[1].toLocaleString('en-US')}`);
+    const notes = !top ? [] : m.sides ? [`the first is ${top[1]}x the second`] : [`widest ratio: ${top[0]}, ${top[1]}x`];
+    if (v.overall && !m.sides) notes.push(`over all rows: ${v.overall[0].toLocaleString('en-US')} against ${v.overall[1].toLocaleString('en-US')}`);
     if (v.others && v.others.length) notes.push(`on average: ${v.others.map(([f, a, b]) => `${f} ${a.toLocaleString('en-US')} against ${b.toLocaleString('en-US')}`).join(', ')}`);
     if (v.oneSided) notes.push(`${v.oneSided} with rows on one side only not drawn`);
     return {
-        keys: [[measureName(spec) + (v.field === REST ? ` ${describeWhere(spec.where, prof)}` : ''), firstColor], [v.measure, COLORS.mark]],
+        // Two bars alone are named where they stand.
+        keys: m.sides ? [] : [[measureName(spec) + (v.field === REST ? ` ${describeWhere(spec.where, prof)}` : ''), firstColor], [v.measure, COLORS.mark]],
         note: notes.join(' · '),
     };
 }

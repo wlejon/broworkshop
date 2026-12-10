@@ -20,7 +20,7 @@ import { tableView } from './views/table.js';
 import { chartView } from './views/chart.js';
 import { aggOf } from './views/agg.js';
 import { versusOf, REST } from './views/versus.js';
-import { autoSpec, findings, applyFix, heal as healLoop } from './heal.js';
+import { autoSpec, withAxes, findings, applyFix, heal as healLoop } from './heal.js';
 import { applyWhere, describeWhere } from './filter.js';
 import { initAsk, askNow, exploreNow, currentCompanion, markAnswerStale } from './ask-ui.js';
 import { watchFile } from './watch.js';
@@ -39,7 +39,7 @@ function userSet(patch) {
 }
 
 function set(patch) {
-    state.spec = applyFix(state.spec, patch);
+    state.spec = withAxes(applyFix(state.spec, patch), state.data.prof);
     render();
 }
 
@@ -167,8 +167,8 @@ function syncControls() {
     $('#chart-controls').hidden = !chart;
     if (chart) {
         const xKinds = s.view === 'scatter' ? ['number', 'id'] : s.view === 'line' ? ['time', 'number', 'id'] : ['category', 'bool', 'text'];
-        fieldOptions($('#x-field'), xKinds, s.x);
         const ofRows = s.agg === 'count' || s.agg === 'share';
+        fieldOptions($('#x-field'), xKinds, s.x, s.view === 'bar' && s.agg !== 'share' && (s.where || []).length ? 'just the two sides' : false);
         fieldOptions($('#y-field'), ['number', 'id'], ofRows ? '' : s.y, s.view !== 'scatter');
         const filtered = (s.where || []).length > 0;
         $('#versus-label').hidden = s.view !== 'bar' || s.agg === 'share' || ((!s.y || ofRows) && !filtered);
@@ -295,7 +295,7 @@ function heal() {
 }
 
 // ---- controls --------------------------------------------------------------
-$('#x-field').addEventListener('change', (e) => userSet({ x: e.target.value }));
+$('#x-field').addEventListener('change', (e) => userSet(e.target.value ? { x: e.target.value } : { x: '', versus: REST }));
 $('#y-field').addEventListener('change', (e) => userSet(e.target.value ? { y: e.target.value, agg: ['count', 'share'].includes(state.spec.agg) ? 'sum' : state.spec.agg } : { agg: 'count' }));
 $('#versus-field').addEventListener('change', (e) => userSet({ versus: e.target.value || undefined }));
 $('#agg').addEventListener('change', (e) => userSet({ agg: e.target.value }));

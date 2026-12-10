@@ -12,7 +12,8 @@
 // until none apply, and returns every step it took.
 
 import { AGGS, aggOf, tableAgg, measureName, addsUp } from './views/agg.js';
-import { REST } from './views/versus.js';
+import { REST, sidesOnly } from './views/versus.js';
+import { foundIn } from './filter.js';
 
 export function autoSpec(prof) {
     // A field with one value says nothing as an axis.
@@ -28,6 +29,19 @@ export function autoSpec(prof) {
     if (nums.length >= 2) return { view: 'scatter', x: nums[0].name, y: nums[1].name };
     if (cats.length) return { view: 'bar', x: cats[0].name, agg: 'count' };
     return { view: 'table' };
+}
+
+/** `spec` with the fields its view can't go without, when it has none: the first of a fitting kind. */
+export function withAxes(spec, prof) {
+    if (spec.view === 'table' || sidesOnly(spec, prof)) return spec;
+    const first = (kinds, not) => {
+        for (const k of kinds) { const f = prof.fields.find((x) => x.kind === k && x.name !== not); if (f) return f.name; }
+        return prof.fields[0].name;
+    };
+    const out = Object.assign({}, spec);
+    if (!out.x) out.x = first(spec.view === 'scatter' ? ['number', 'id'] : spec.view === 'line' ? ['time', 'number', 'id'] : ['category', 'bool', 'text', 'time'], out.y);
+    if (spec.view === 'scatter' && !out.y) out.y = first(['number', 'id'], out.x);
+    return out;
 }
 
 function lookFindings(manifest, root) {
@@ -67,7 +81,7 @@ function mergeByField(list) {
 export function honestTitle(spec) {
     if (spec.view === 'table') return spec.group ? `${AGGS[tableAgg(spec)].word} per ${spec.group}` : 'rows';
     if (spec.view === 'scatter') return `${spec.y} against ${spec.x}`;
-    return `${measureName(spec)}${spec.versus ? ` against ${spec.versus}` : ''} by ${spec.x}${spec.split ? `, one line per ${spec.split}` : ''}`;
+    return `${measureName(spec)}${spec.versus ? ` against ${spec.versus}` : ''}${spec.x ? ` by ${spec.x}` : ''}${spec.split ? `, one line per ${spec.split}` : ''}`;
 }
 
 // A title that claims a measure the view doesn't compute: a count drawn as a
@@ -86,9 +100,12 @@ function titleMismatch(spec, prof) {
     const word = { count: 'a count of rows', share: 'a share of rows', avg: 'an average', sum: 'a total', max: 'a maximum', min: 'a minimum' };
     if (says && says !== agg) return { says: word[says], is: `draws ${word[agg]}${agg !== 'count' && agg !== 'share' ? ' of ' + spec.y : ''}`, honest: honestTitle(spec) };
     const used = new Set([spec.x, spec.y, spec.versus, spec.split, ...(spec.where || []).map((c) => c.field)].filter(Boolean));
+    // "Comment lines" names comment_lines, not a field called lines.
+    const rest = Array.from(used).map((n) => n.toLowerCase()).sort((a, b) => b.length - a.length)
+        .reduce((s, n) => s.replaceAll(n, ' ').replaceAll(n.replace(/[_.]/g, ' '), ' '), t);
     for (const f of prof.fields) {
         if (used.has(f.name) || f.name.length < 4 || f.derivedFrom) continue;
-        const word = (s) => new RegExp(`(^|[^a-z0-9_])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_])`).test(t);
+        const word = (s) => new RegExp(`(^|[^a-z0-9_])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_])`).test(rest);
         const name = f.name.toLowerCase();
         if (word(name) || word(name.replace(/[_.]/g, ' '))) return { says: f.name, is: `doesn't use ${f.name}`, honest: honestTitle(spec) };
     }
@@ -98,7 +115,7 @@ function titleMismatch(spec, prof) {
 function faithfulFindings(m, data, spec) {
     const out = [];
     const add = (kind, severity, message, fix) => out.push({ kind, severity, check: 'faithful', message, fix });
-    if (m.empty) add('nothing-drawn', 'error', `no rows have both ${spec.x} and ${spec.y}`, { view: 'table' });
+    if (m.empty) add('nothing-drawn', 'error', spec.x ? `no rows have both ${spec.x} and ${spec.y}` : 'the filter keeps every row or none, so one side has nothing to compare', { view: 'table' });
     if (m.filtered && !m.filterStated) add('filter-unstated', 'error', 'the view shows a subset of the rows and does not say which');
     // No rows match: true only if the values asked for are the data's own.
     // Say what each filtered field holds, so "none" is checked, not assumed.
@@ -109,12 +126,15 @@ function faithfulFindings(m, data, spec) {
             if (f.kind === 'number' || f.kind === 'id' || f.kind === 'time') return `${c.field} runs ${f.kind === 'time' ? new Date(f.min).toISOString().slice(0, 10) + ' to ' + new Date(f.max).toISOString().slice(0, 10) : `${f.min} to ${f.max}`}`;
             return `${c.field} holds ${f.top.slice(0, 8).map((t) => JSON.stringify(t.value)).join(', ')}${f.distinct > 8 ? ` and ${f.distinct - 8} more` : ''}`;
         }).filter(Boolean);
-        add('filter-empty', 'warning', `no rows match ${(spec.where || []).map((c) => `${c.field} ${c.op} ${JSON.stringify(c.value)}`).join(' and ')}; ${holds.join('; ')}`);
+        const found = (spec.where || []).flatMap((c) => foundIn(c, data.table, data.prof).slice(0, 3)
+            .map((g) => `${g.field} contains ${JSON.stringify(c.value)} in ${g.rows} rows`));
+        add('filter-empty', 'warning', `no rows match ${(spec.where || []).map((c) => `${c.field} ${c.op} ${JSON.stringify(c.value)}`).join(' and ')}` +
+            (found.length ? `, but ${found.join(', and ')}: filter on that instead` : '') + `; ${holds.join('; ')}`);
     }
     const wrongTitle = titleMismatch(spec, data.prof);
     if (wrongTitle) add('title-mismatch', 'error', `the title says ${wrongTitle.says}, but the view ${wrongTitle.is}`, { title: wrongTitle.honest });
     const groupField = spec.view === 'bar' || spec.view === 'line' ? data.prof.byName[spec.x] : null;
-    if (groupField && aggOf(spec) === 'sum' && !addsUp(spec.y) && groupField.distinct < data.prof.rows) {
+    if ((groupField ? groupField.distinct < data.prof.rows : m.sides) && aggOf(spec) === 'sum' && !addsUp(spec.y)) {
         add('sum-means-nothing', 'error', `${spec.y} is not an amount that adds up: a total over several rows stands for nothing. Use avg, max or min`, { agg: 'avg' });
     }
     // Totals of two sides of different sizes compare the sizes.
@@ -174,6 +194,12 @@ function faithfulFindings(m, data, spec) {
                 : spec.labelAngle < 90 ? { labelAngle: 90 }
                 : sideways(m);
             add('labels-collide', 'error', `${seen.labelClashes} pairs of category labels overlap on screen`, fix);
+        }
+        // A line's marked points: a label over a point or another label.
+        if (seen.labelClashes > 0 && m.view === 'line') {
+            const on = seen.results.find((r) => r.kind === 'label' && r.overlaps.length);
+            add('labels-collide', 'warning', `${seen.labelClashes} label${seen.labelClashes > 1 ? 's' : ''} of marked points cover something` +
+                (on ? ` (${on.id.slice(6)} and ${on.overlaps[0].replace(/^label:/, '')})` : '') + ': highlight fewer, or ones further apart');
         }
         // The "other" bar may be a sliver: it stands for the values left out,
         // and a scale chosen to show it would flatten the ones being compared.
