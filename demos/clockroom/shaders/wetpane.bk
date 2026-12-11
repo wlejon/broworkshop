@@ -1,16 +1,20 @@
 // The window's glass, with what is outside seen through it as an eye set for
 // the room sees it; and in rain, the drops on it: beads that gather and stay,
 // and some that grow heavy and run, stopping and going on, each leaving a wet
-// track behind it. A drop is a lens, with the lane upside down in it.
+// track behind it. A drop is a lens, with the lane upside down in it. On a
+// cold night, frost in from the edges of each pane.
 module hook;
 
 import mesh;
 import scene;
+import lighting;
 
 struct Params {
     through: f32,   // the share of the light outside that is let in to the eye
     beads: f32,     // how many drops are on it, 0..1
     runs: f32,      // and how many of them run
+    sashes: vec4<f32>, // the left of each sash's lights, a light's width, and panes across one
+    rows: vec4<f32>,   // the foot of the lights, their height, panes up, and how far the frost has grown, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 
@@ -66,6 +70,49 @@ fn runs(p: vec2<f32>, wide: f32, k: f32, share: f32, t: f32) -> vec4<f32> {
     return vec4<f32>(d * drop + vec2<f32>(side * track * 1.1, 0.0) * (1.0 - drop), max(drop, track), max(drop, swept));
 }
 
+fn value(q: vec2<f32>, k: f32) -> f32 {
+    let i = floor(q);
+    let f = q - i;
+    let u = f * f * (vec2<f32>(3.0) - 2.0 * f);
+    let a = hash(i, k).x;
+    let b = hash(i + vec2<f32>(1.0, 0.0), k).x;
+    let c = hash(i + vec2<f32>(0.0, 1.0), k).x;
+    let d = hash(i + vec2<f32>(1.0, 1.0), k).x;
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// Frost on a cold night: it grows in from the edges of each pane, furthest at
+// its foot, and in feathers. How much of it there is at p, 0..1.
+fn frost(p: vec2<f32>, fine: f32) -> f32 {
+    let grown = params.rows.w;
+    if (grown < 0.001) { return 0.0; }
+    let light = params.sashes.z;
+    let across = params.sashes.w;
+    let side = select(p.x < params.sashes.y - 0.015, 0.0, 1.0);
+    let left = mix(params.sashes.x, params.sashes.y, side);
+    let wide = light / across;
+    let tall = params.rows.y / params.rows.z;
+    let local = vec2<f32>(p.x - left, p.y - params.rows.x);
+    let cell = floor(local / vec2<f32>(wide, tall));
+    let at = local - cell * vec2<f32>(wide, tall);
+    let foot = at.y;
+    let edge = min(min(at.x, wide - at.x), min(foot, tall - at.y));
+    // (Ragged where it has got to, at every scale.)
+    var n: f32 = 0.0;
+    var amp: f32 = 0.5;
+    var q = p * 90.0;
+    for (var o: i32 = 0; o < 4; o = o + 1) { n += amp * value(q, 41.0 + f32(o)); q = q * 2.17 + vec2<f32>(3.1, 1.7); amp *= 0.5; }
+    let reach = grown * (0.012 + 0.05 * smoothstep(0.6 * tall, 0.0, foot)) * (0.55 + 0.9 * n) * (0.8 + 0.4 * hash(cell, 61.0).x);
+    // (Fingers reach on past the front where the crystals have run.)
+    let finger = value(vec2<f32>(dot(p, vec2<f32>(0.8, 0.6)), dot(p, vec2<f32>(-0.6, 0.8))) * vec2<f32>(700.0, 60.0), 53.0);
+    let front = smoothstep(reach * (1.0 + 0.5 * finger), reach * (0.8 + 0.4 * finger), edge) * (0.55 + 0.45 * smoothstep(reach, reach * 0.4, edge));
+    // Its feathers: fine lines that lean out from the edge, each patch its own way.
+    let lean = 6.28 * value(p * 22.0, 47.0);
+    let along = dot(p, vec2<f32>(cos(lean), sin(lean)));
+    let feather = mix(1.0, 0.3 + 0.7 * smoothstep(-0.2, 0.8, sin(along * 1400.0 + 9.0 * n)), smoothstep(0.0018, 0.0006, fine));
+    return clamp(front * feather * (0.8 + 0.4 * n), 0.0, 1.0);
+}
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let p = v.v0.xy;
@@ -93,11 +140,16 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     seen *= 1.0 - 0.55 * wet * smoothstep(0.45, 1.0, edge);
     // (Dry, it only dims what is behind it.)
     let alpha = mix(1.0 - params.through, 1.0, wet);
-    out.base_color = vec3<f32>(0.0);
-    out.emissive = seen * (params.through * wet / max(alpha, 0.01));
+    // (Frost is white, lit by the room, and what is outside is only a glow through it.)
+    let fr = frost(p, fine);
+    let glow = (scene::sample_scene_color(uv + vec2<f32>(0.004, 0.003)) + scene::sample_scene_color(uv - vec2<f32>(0.003, 0.004))) * 0.5;
+    out.base_color = vec3<f32>(0.80, 0.84, 0.88) * fr;
+    // (By day it glows with the sky it scatters through it, which is brighter than the lane behind.)
+    let sky = lighting::sky_along(normalize(vec3<f32>(0.0, 0.6, -1.0)));
+    out.emissive = mix(seen * (params.through * wet / max(alpha, 0.01)), (glow * 0.7 + sky * 1.1) * params.through, fr);
     out.sky_visibility = 0.0;
-    out.roughness = 0.04;
+    out.roughness = mix(0.04, 0.7, fr);
+    out.alpha = mix(alpha, 0.93, fr);
     out.normal = normalize(s.normal + vec3<f32>(lean.x, lean.y, 0.0) * 0.5);
-    out.alpha = alpha;
     return out;
 }

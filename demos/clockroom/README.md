@@ -39,7 +39,9 @@ of the glass (`wetpane.bk`) takes what is behind it from the frame, upside down.
 The room keeps the year by the month on its calendar: from December to February
 what comes over is snow, drifting down slowly in the lane (`fall.bk` draws drop
 and flake alike), and it lies on the roofs and sills across the way, lingering
-long after.
+long after. On a winter night frost grows on the panes, in from each one's
+edges and furthest at its foot, in feathers; it glows with the sky through it
+by morning, and is gone by late morning.
 Across the lane a gas lamp and the neighbours' windows are lit at dusk.
 
 An iron stove stands in the corner (`stove.js`), kept in by day and made up for

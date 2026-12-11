@@ -111,6 +111,22 @@ test('in the winter months it snows in the lane instead, and the snow lies there
     day.cold = cold;
 });
 
+test('on a winter night frost grows on the panes, and the late morning takes it off; in a mild month there is none', () => {
+    const cold = day.cold;
+    day.cold = 1;
+    day.apply(23);
+    run(150);
+    check(weather.frost > 0.9, `at night ${weather.frost.toFixed(2)}`);
+    day.apply(13);
+    run(60);
+    check(weather.frost === 0, `at one ${weather.frost.toFixed(2)}`);
+    day.cold = 0;
+    day.apply(23);
+    run(30);
+    check(weather.frost === 0, `mild ${weather.frost.toFixed(2)}`);
+    day.cold = cold;
+});
+
 test('the stove is kept in by day and made up for the evening, and the cat sleeps on', () => {
     const { stove, cat } = globalThis.clockroom;
     day.apply(HOURS.day);

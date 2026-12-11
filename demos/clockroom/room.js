@@ -64,7 +64,7 @@ export async function createRoom(scene, step) {
     });
 
     const day = createDaylight(scene, { panes: shell.panes, lane: shell.lamp, stuff, lamps: bench });
-    const air = await createAir(scene, { sunny: SUNNY, lamp: bench.lights[0] }), weather = await createRain(scene, { day, stuff, lamp: shell.lamp });
+    const air = await createAir(scene, { sunny: SUNNY, lamp: bench.lights[0] }), weather = await createRain(scene, { day, stuff, lamp: shell.lamp, panes: shell.panes });
     const fire = await kindle(scene, stove, { stuff, day, mug, field }), cat = await createCat(scene, stuff.place(...BLANKETS), { field });
 
     let here = [0, 1.5, 0], seen = null, since = 0;
