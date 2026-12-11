@@ -3,7 +3,7 @@
 
 /** The parts in the order they are made: what is said of each, and how much of the work it is. */
 export const PARTS = {
-    land: ['rolling out the fields', 1.6], ground: ['laying the ballast', 1.4], grass: ['sowing the grass', 1.6], birches: ['putting the birches in leaf', 0.7],
+    land: ['rolling out the fields', 1.6], ground: ['laying the ballast', 1.4], grass: ['sowing the grass', 1.6], birches: ['putting the birches in leaf', 0.7], hedges: ['laying the hedges', 0.9],
     line: ['joining the rails', 0.8], halt: ['building the halt', 0.9], car: ['bringing up the railcar', 0.7], polish: ['painting it all', 0.5],
     sky: ['raising the clouds', 0.5], sound: ['listening', 0.7], light: ['lighting the lamps', 0.6],
 };

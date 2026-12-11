@@ -38,6 +38,33 @@ pub fn from_path(x: f32, z: f32) -> f32 {
     return min(down, along);
 }
 
+// country.js's hedges: how far (x, z) is past the one that goes across the
+// fields from z0, u m from the line; and past the one along them from u0.
+fn past_row(u: f32, z: f32, z0: f32) -> f32 { return step(z0 + 2.6 * noise(abs(u) / 31.0, 5.5, z0 / 31.0) + 0.06 * u, z); }
+fn past_col(u: f32, z: f32, u0: f32) -> f32 { return step(abs(u0), abs(u - 2.6 * noise(z / 31.0, 5.5, u0 / 31.0) - 0.06 * z)); }
+
+// The number of the field (x, z) lies in; 0 for those by the halt.
+pub fn field_of(x: f32, z: f32) -> f32 {
+    let u = across(x, z);
+    let lane = step(lane_at(x), z);
+    if (u > 0.0) {
+        let row = past_row(u, z, -300.0) + past_row(u, z, -182.0) + lane + past_row(u, z, 62.0) + past_row(u, z, 168.0) + past_row(u, z, 300.0);
+        var col: f32 = 0.0;
+        if (row == 1.0) { col = past_col(u, z, 250.0); }
+        if (row == 2.0) { col = past_col(u, z, 128.0); }
+        if (row == 3.0) { col = past_col(u, z, 112.0) + past_col(u, z, 232.0); }
+        if (row == 4.0) { col = past_col(u, z, 146.0) + past_col(u, z, 232.0); }
+        return select(row == 3.0 && col == 0.0, 0.0, 1.0 + 3.0 * row + col);
+    }
+    let row = past_row(u, z, -290.0) + past_row(u, z, -168.0) + lane + past_row(u, z, 40.0) + past_row(u, z, 142.0) + past_row(u, z, 262.0);
+    var col: f32 = 0.0;
+    if (row == 1.0) { col = past_col(u, z, -236.0); }
+    if (row == 2.0) { col = past_col(u, z, -118.0); }
+    if (row == 3.0) { col = past_col(u, z, -98.0) + past_col(u, z, -224.0); }
+    if (row == 4.0) { col = past_col(u, z, -126.0) + past_col(u, z, -224.0); }
+    return select(row == 3.0 && col == 0.0, 0.0, 31.0 + 3.0 * row + col);
+}
+
 fn field(x: f32, z: f32) -> f32 {
     return 0.55 * noise(x / 61.0, 1.3, z / 61.0) + 0.22 * noise(x / 17.0, 4.3, z / 17.0) + 0.012 * x + 1.4 * smoothstep(20.0, 120.0, -x) + 0.3;
 }

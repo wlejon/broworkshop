@@ -52,7 +52,8 @@ of thing laid about the eye.
 | `shaders/mirror.bk`, `rings.bk` | what water mirrors, the frame's own and the sky's; the rings of rain on it |
 | `sward.js`, `shaders/grass.bk` | grass: tufts of blades, sown about the eye by the place's `k_tufts` in sowings each thinner than the last and reaching farther; its colour, its sway, the drops on it |
 | `sprigs.js`, `shaders/sprig.bk` | the twigs trees and bushes are hung with, drawn as the place loads: spruce needle by needle, birch leaf by leaf, heather bell by bell, bracken leaflet by leaflet, willow from scanned leaves, each with the way they face |
-| `birches.js`, `shaders/birch.bk` | silver birches, gold in autumn and bare in winter, and spruces long dead |
+| `birches.js`, `shaders/broadleaf.bk` | silver birches, gold in autumn and bare in winter, and spruces long dead |
+| `hedges.js` | hedges of thorn laid along a line, white in spring, and the broad trees that stand in them, by the same shader |
 | `lamps.js`, `shaders/lamps.bk` | the lamps about a place, told to what hangs and falls in its air: rain, snow, splashes and mist are lit by each |
 | `roofs.js`, `shaders/roofs.bk` | what keeps the rain and the snow off |
 | `stones.js`, `shaders/stone.bk` | stones, from grit to blocks, laid about the eye by the place's `k_stones`: their shapes, a rock's scan on them, moss, the sea's black and weed |

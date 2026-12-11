@@ -4,6 +4,7 @@ import { layStones } from "/lib/nature/stones.js";
 import { sow } from "/lib/nature/sward.js";
 import { growBirches } from "/lib/nature/birches.js";
 import { eachSite, layAbout } from "/app/around.js";
+import { byHouse } from "/app/country.js";
 import { PLATFORM, across, fromLane, fromPath, landAt, lineAt, noise, random, smooth } from "/app/land.js";
 
 /** Both add what follows the eye to `about`, functions of where it is. */
@@ -37,7 +38,7 @@ export async function createBirches(scene, scans) {
     eachSite(30000, 1, place, (i, x, z, y, slope, soil) => {
         const u = Math.abs(across(x, z));
         if (soil < 0.9 || slope > 0.7 || fromLane(x, z) < 6 || fromPath(x, z) < 5) return;
-        if (x > 0 && x < 24 && z > PLATFORM.z0 - 12 && z < PLATFORM.z1 + 8) return;
+        if ((x > 0 && x < 24 && z > PLATFORM.z0 - 12 && z < PLATFORM.z1 + 8) || byHouse(x, z, 10)) return;
         const grove = noise(x / 34, 4.4, z / 34) + 0.35 * noise(x / 9, 2.2, z / 9), row = 0.22 * smooth(17, 11, u);
         if (rnd() > 0.4 * smooth(0.3, 0.75, grove) + row || !clear(x, z, 2.6)) return;
         plant(x, z, 6 + 7 * rnd());

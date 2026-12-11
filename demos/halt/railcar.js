@@ -166,9 +166,11 @@ export function createRailcar(scene, stuff, { lamps }) {
     const light = (o, full, told = {}) => { const node = scene.createLight({ intensity: 0, ...o }); if (told) lamps.add(node, told); return { node, full }; };
     const inside = [-5.0, 0, 5.0].map((z) => ({ z, ...light({ type: 'point', castsShadow: true, color: [1, 0.72, 0.42], range: 9, radius: 0.12 }, 620, { air: 0.25 }) }));
     // (The two headlamps throw as one; the mist and the rain show the beam of each.)
-    const beam = light({ type: 'spot', castsShadow: true, color: [1, 0.86, 0.64], range: 130, radius: 0.12, innerAngle: 0.04, outerAngle: 0.24, direction: [0, 0, 1] }, 22000, null);
-    const beams = [-0.9, 0.9].map((x) => ({ x, node: lamps.add({ intensity: 0, position: [0, 0, 0], direction: [0, 0, 1], color: [1, 0.86, 0.64] }, { cone: 0.22, air: 0.2 }) }));
-    const tail = light({ type: 'point', castsShadow: false, color: [1, 0.035, 0.012], range: 14, radius: 0.05 }, 130);
+    const beam = light({ type: 'spot', castsShadow: true, color: [1, 0.8, 0.52], range: 130, radius: 0.12, innerAngle: 0.04, outerAngle: 0.24, direction: [0, 0, 1] }, 22000, null);
+    const beams = [-0.9, 0.9].map((x) => ({ x, node: lamps.add({ intensity: 0, position: [0, 0, 0], direction: [0, 0, 1], color: [1, 0.8, 0.52] }, { cone: 0.22, air: 0.2 }) }));
+    // (And each has its glow about it in the wet air, from wherever it is seen.)
+    const glows = [[-0.9, 1, 850], [0.9, 1, 850], [-0.62, -1, 160], [0.62, -1, 160]].map(([x, e, full]) => ({ x, e, full, node: lamps.add({ intensity: 0, position: [0, 0, 0], color: e > 0 ? [1, 0.8, 0.52] : [1, 0.035, 0.012] }) }));
+    const tail = light({ type: 'point', castsShadow: false, color: [1, 0.035, 0.012], range: 14, radius: 0.3 }, 60, null);
 
     let up = 0, turnedBy = 0, at = 0, way = 1, open = [0, 0], shownTo = null;
     const car = {
@@ -178,7 +180,7 @@ export function createRailcar(scene, stuff, { lamps }) {
         set visible(v) {
             here.group.visible = v;
             for (const n of [...nodes, glass, ...ends.map((e) => e.blind)]) n.visible = v;
-            if (!v) { for (const l of [...inside, beam, tail, ...beams]) l.node.intensity = 0; car.roof.box = [0, -1e6, 0, -1e6]; } else car.light(up);
+            if (!v) { for (const l of [...inside, beam, tail, ...beams, ...glows]) l.node.intensity = 0; car.roof.box = [0, -1e6, 0, -1e6]; } else car.light(up);
         },
         bound(to) {
             if (to === shownTo) return;
@@ -194,7 +196,7 @@ export function createRailcar(scene, stuff, { lamps }) {
                 b.emissive = 90 * v;
             }
             if (!here.group.visible) return;
-            for (const l of [...inside, beam, tail]) l.node.intensity = POWER * l.full * v;
+            for (const l of [...inside, beam, tail, ...glows]) l.node.intensity = POWER * l.full * v;
             for (const b of beams) b.node.intensity = beam.node.intensity / 2;
         },
         /** How far its doors stand open on the `side` (+1 the platform's when it is not turned), 0 to 1. */
@@ -220,7 +222,8 @@ export function createRailcar(scene, stuff, { lamps }) {
             beam.node.position = to([0, 1.52, way * (LONG + NOSE + 0.12)]);
             beam.node.direction = [s * way, -0.035, c * way];
             for (const b of beams) Object.assign(b.node, { position: to([b.x, 1.50, way * (nose(0.66, 1.5) + 0.04)]), direction: [s * way, -0.035, c * way] });
-            tail.node.position = to([0, 1.5, -way * (LONG + NOSE + 0.25)]);
+            for (const g of glows) g.node.position = to([g.x, 1.5, g.e * way * (nose(g.x / HALF, 1.5) + 0.10)]);
+            tail.node.position = to([0, 1.1, -way * (LONG + NOSE + 1.0)]);
             // (What is under it, where the line is straight.)
             car.roof.box = [x - HALF, z - LONG - 0.5, x + HALF, z + LONG + 0.5];
         },

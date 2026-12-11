@@ -64,9 +64,10 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         mean += at * share;
         through -= share;
     }
-    // (The lamps' own light in it, so near round each that the steps would pass it by.)
+    // (The lamps' own light in it, so near round each that the steps would pass it by.
+    // Most of what a drop takes of it goes straight on: the rain glows far less than it veils.)
     let eye = scene::camera.eye_world.xyz;
-    light += lamps::air(lamps, eye, ray.dir, far, params.haze.x * exp(-max(eye.y, 0.0) / params.haze.y) + rains + snows, 0.55, jitter);
+    light += lamps::air(lamps, eye, ray.dir, far, params.haze.x * exp(-max(eye.y, 0.0) / params.haze.y) + 0.2 * rains + snows, 0.55, jitter);
     let cover = max(1.0 - through, 1e-4);
     return volume::light(light, through, mean / cover);
 }

@@ -49,6 +49,36 @@ fn lay(uv: vec2<f32>, layer: f32) -> matter::Matter {
     return matter::read(scans.sample(custom::surface_repeat, at), reliefs.sample(custom::surface_repeat, at));
 }
 
+// The field numbered `field` as it is farmed: left to grass, mown for hay,
+// in stubble, ploughed, or sown and come up, its rows told till they are too
+// fine to see (`foot`, the m a pixel is wide).
+fn crop(turf: matter::Matter, uv: vec2<f32>, field: f32, foot: f32, broad: f32) -> matter::Matter {
+    var m = turf;
+    let pick = fract(sin(field * 12.9898) * 43758.5453);
+    if (field < 0.5 || pick < 0.3) { return m; }
+    let along = fract(pick * 7.0) > 0.5 ? uv.x : uv.y;
+    let wave = along + 0.8 * broad;
+    if (pick < 0.55) {
+        // Hay: in swaths, the grass laid one way and then the other.
+        let swath = sin(wave * 1.05);
+        let lit = smoothstep(-0.35, 0.35, swath) * smoothstep(3.0, 0.8, foot);
+        m.color = mix(vec3<f32>(0.092, 0.108, 0.036), vec3<f32>(0.122, 0.132, 0.05), lit) * (0.55 + 0.9 * turf.height) * mix(vec3<f32>(1.0), vec3<f32>(0.8, 1.15, 0.7), params.year.x);
+        return m;
+    }
+    let row = smoothstep(0.12, 0.03, foot) * (0.5 + 0.5 * sin(wave * 18.0));
+    let tram = smoothstep(0.35, 0.12, abs(fract(along / 12.0) - 0.5) * 12.0 - 0.8) * smoothstep(1.2, 0.3, foot);
+    let soil = mix(vec3<f32>(0.066, 0.046, 0.031), vec3<f32>(0.105, 0.079, 0.055), broad) * (0.6 + 0.8 * turf.height);
+    if (pick < 0.75) {
+        m.color = mix(soil, vec3<f32>(0.225, 0.172, 0.088) * (0.6 + 0.8 * turf.height), 0.7 - 0.45 * row - 0.2 * tram);
+    } else if (pick < 0.87) {
+        m.color = soil * (1.0 - 0.45 * row);
+        m.roughness = 0.95;
+    } else {
+        m.color = mix(soil, mix(vec3<f32>(0.052, 0.092, 0.022), vec3<f32>(0.07, 0.125, 0.026), turf.height), 0.9 - 0.4 * row - 0.5 * tram);
+    }
+    return m;
+}
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     // color: x soil, y grass, z the land's slope (rise over run / 4).
@@ -69,6 +99,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     turf.tilt = turf.tilt + hummock.tilt;
     let a = abs(land::across(uv.x, uv.y));
     let hill = smoothstep(170.0, 300.0, a);
+    if (a > 12.0 && hill < 1.0) { turf = crop(turf, uv, land::field_of(uv.x, uv.y), foot, broad); }
     if (hill > 0.0) {
         // The hills: rough grass, brown on what stands out, and woods in the folds.
         let here = told.sample_lod(custom::linear, (uv + vec2<f32>(params.reach)) / (2.0 * params.reach), 0.0);

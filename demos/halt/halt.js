@@ -15,6 +15,7 @@ import { createTerrain } from "/lib/nature/terrain.js";
 import { REACH, random, smooth, told } from "/app/land.js";
 import { laying } from "/app/around.js";
 import { createBallast, createBirches, createGrass } from "/app/strewn.js";
+import { createHedges, createHouses } from "/app/country.js";
 import { createPlatform, ROOFS } from "/app/platform.js";
 import { createTrack } from "/app/track.js";
 import { createRailcar } from "/app/railcar.js";
@@ -50,6 +51,8 @@ export async function createHalt(scene, step) {
     const grass = await createGrass(scene, about);
     await step('birches');
     const birches = await createBirches(scene, scans);
+    await step('hedges');
+    const hedges = await createHedges(scene, scans);
 
     await step('sky');
     const sun = scene.createLight({ type: 'directional', castsShadow: true }), clouds = await createClouds(scene, null, sun), field = clouds.field;
@@ -59,13 +62,14 @@ export async function createHalt(scene, step) {
         of: OF, uniforms: { glow: 0, inside: 0, rain: 0, pour: 0, stand: 0 }, textures: { field, gravel: scans.gravel.matter },
         dressed: (node) => roofs.tell(node),
         // (By lengths of the line, that what is out of sight is not drawn.)
-        groupOf: ([, , z]) => (z === 0 ? 'rails' : z === 0.001 ? 'wires' : z === 0.002 ? 'fences' : z < -50 ? 'crossing' : 'halt'),
-        unshadowing: ['light', 'lit', 'ceiling'],
+        groupOf: ([x, , z]) => (Math.abs(x) > 40 ? `house ${Math.round(x)}` : z === 0 ? 'rails' : z === 0.001 ? 'wires' : z === 0.002 ? 'fences' : z < -50 ? 'crossing' : 'halt'),
+        unshadowing: ['light', 'lit', 'ceiling', 'pane', 'night'],
     });
     const lights = [], track = createTrack(stuff, rnd, lights);
     await step('halt');
     const platform = createPlatform(stuff, rnd);
     lights.push(...platform.lights);
+    createHouses(stuff, lights);
     await step('car');
     const car = createRailcar(scene, stuff, { lamps });
     roofs.all[roofs.all.length - 1] = car.roof;
@@ -90,7 +94,7 @@ export async function createHalt(scene, step) {
     const haze = await createHaze(scene, { density: 0.0032, height: 9, lamps });
     const day = createDay(scene, { sun, ground: [0.1, 0.11, 0.065], haze, clouds, sunWay: SUN, moonWay: MOON, rods: 0.4 });
     const weather = await createWeather(scene, { day, breeze, lamps, roofs, groundAt: floorAt });
-    const year = createYear(scene, { plants: [ground, ...birches.nodes, ...grass], others: [], onTurn: (now) => day.setYear(now) });
+    const year = createYear(scene, { plants: [ground, ...birches.nodes, ...hedges.nodes, ...grass], others: [], onTurn: (now) => day.setYear(now) });
     day.apply(OPENS);
     year.apply(2);
     weather.set({ grey: 1, rain: 1, wet: 1 });
@@ -99,7 +103,7 @@ export async function createHalt(scene, step) {
 
     let here = [0, 2, 0], stand = 1, wanted = null, dusk = null, warm = 0, told_ = '';
     const halt = {
-        scene, day, year, weather, sun, haze, clouds, breeze, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, about, far: 12000,
+        scene, day, year, weather, sun, haze, clouds, breeze, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, hedges, about, far: 12000,
         keys: {
             car: {
                 icon: '<path d="M5 7 A3 3 0 0 1 8 4.5 H16 A3 3 0 0 1 19 7 V16.5 H5 Z"/><path d="M5 12 H19 M12 4.5 V12"/><path d="M8 19.5 L9.5 16.5 M16 19.5 L14.5 16.5"/>',
@@ -180,7 +184,7 @@ export const VIEWS = {
     inside: { eye: [6.1, 1.52, 0.6], at: [1.5, 2.1, -4.2], fov: 60 },
     across: { eye: [-9.5, 1.65, 11], at: [3.5, 1.9, -3], fov: 48 },
     line: { eye: [0.2, 1.5, 62], at: [0.6, 1.6, 0], fov: 34 },
-    crossing: { eye: [10.5, 1.6, -60.5], at: [-2, 1.6, -67], fov: 54 },
+    crossing: { eye: [10.2, 1.62, -64.9], at: [-2, 1.75, -66.6], fov: 54 },
     yard: { eye: [15, 1.6, -27], at: [5.2, 2.4, -4], fov: 50 },
     above: { eye: [42, 26, 48], at: [0, 1, -14], fov: 44 },
 };

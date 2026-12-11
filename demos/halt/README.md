@@ -44,6 +44,7 @@ are white ahead and red behind, and the light of its windows goes with it.
 | `land.js`, `shaders/land.bk`, `around.js`, `shaders/lay.bk` | the country, and how things are laid over it |
 | `shaders/ground.bk`, `puddle.bk` | how the ground looks, and where water stands |
 | `strewn.js` | ballast, grass, birches |
+| `country.js` | the hedges, the trees in them, the houses |
 | `matters.js`, `shaders/stuff.bk` | the matters things are made of, by number, and how each looks |
 | `platform.js`, `signs.js` | the platform, the waiting room, the lamps; the nameboards, the timetable, the clock |
 | `track.js`, `where.js` | the rails, the wires, the fences, the signals, the crossing |

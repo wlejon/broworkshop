@@ -211,6 +211,28 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         color = vec3<f32>(0.7);
         rough = 0.3;
         out.emissive = vec3<f32>(1.0, 0.74, 0.44) * (4000.0 * params.inside);
+    } else if (what == 29) {
+        // Limewash over rubble, greened at its foot, stained under its sills and eaves.
+        color = mix(vec3<f32>(0.50, 0.48, 0.42), vec3<f32>(0.64, 0.62, 0.56), hand.x) * (0.85 + 0.3 * close.x);
+        let run_ = noise(vec3<f32>(q.x * 1.1 + 0.4 * hand.y, q.y * 0.3, own * 7.0)).x;
+        color *= 1.0 - 0.16 * smoothstep(0.45, 0.85, run_ + 0.5 * (hand.z - 0.5));
+        color = mix(color, vec3<f32>(0.10, 0.12, 0.06), 0.7 * smoothstep(0.8, -0.2, q.y +0.8 * (hand.y - 0.5)));
+        rough = 0.92;
+        shine = 0.5;
+        high = 0.012 * noise(q * 2.6).x + 0.0015 * close.x;
+    } else if (what == 30) {
+        // A window with its curtains drawn, and the lamp behind them.
+        let fold = 0.62 + 0.38 * sin(q.x * 62.0 + 3.0 * noise(vec3<f32>(q.x * 3.0, q.y * 0.6, own)).x);
+        let parting = smoothstep(0.016, 0.004, abs(q.x + 0.02 * (own - 0.5)));
+        let glow = exp(-2.4 * length(vec2<f32>(q.x - 0.25 * (own - 0.5), q.y * 0.8 + 0.1)));
+        color = mix(vec3<f32>(0.30, 0.10, 0.06), vec3<f32>(0.33, 0.27, 0.16), step(0.45, own)) * (0.5 + 0.5 * fold);
+        out.emissive = mix(mix(vec3<f32>(1.0, 0.34, 0.12), vec3<f32>(1.0, 0.62, 0.27), step(0.45, own)) * fold, vec3<f32>(1.6, 1.1, 0.6), parting) * ((0.35 + glow) * 260.0 * params.inside);
+        rough = 0.12;
+        shine = 1.0;
+    } else if (what == 31) {
+        // One with no one in it.
+        color = vec3<f32>(0.012, 0.013, 0.015);
+        rough = 0.06;
     } else if (what == 20) {
         // Linoleum, trodden.
         color = mix(vec3<f32>(0.075, 0.060, 0.045), vec3<f32>(0.12, 0.10, 0.078), hand.x) * (0.8 + 0.4 * close.x);

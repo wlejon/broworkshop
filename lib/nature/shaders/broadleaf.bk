@@ -1,6 +1,7 @@
-// A birch, or a spruce long dead (birch.js): white bark banded and, low
-// down, split black; grey bare wood; and the hanging twigs' cards, their
-// leaves gone gold, all moved by the wind as one tree.
+// A tree or a hedge whose leaves fall, or a spruce long dead (birches.js,
+// hedges.js): a birch's white bark, banded and, low down, split black, or
+// another's brown; grey bare wood; and the twigs' cards, their leaves
+// turning, all moved by the wind as one tree.
 module hook;
 
 import mesh;
@@ -10,6 +11,9 @@ import sprig;
 
 struct Params {
     through: f32,   // the share of its light a leaf lets through that is seen: little of the moon's
+    white: f32,     // 1 for a birch's bark, 0 for a brown one
+    limber: f32,    // how far the wind moves it, against a birch
+    blossom: f32,   // 1 if it is white with flowers in spring
     year: vec4<f32>, // year.js's: how fresh its green is, how far it has turned, how many leaves it has, how dead the grass is
 }
 @binding(4, 0) var params: uniform<Params>;
@@ -28,7 +32,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let gust = scene::wind_gust_at_time(at, t, true);
     let dir = scene::camera.wind_field.xy;
     let dead = step(1.5, v_in.color.y) * (1.0 - v_in.color.x);
-    let limber = 1.0 - 0.8 * dead;
+    let limber = params.limber * (1.0 - 0.8 * dead);
     let sway = (0.2 + 0.8 * gust + 0.25 * sin(t * 1.4 + at.x * 0.7 + at.y)) * h * h * 0.034 * limber;
     // (Farther out a bough swings more; told by the place, so that a twig goes with its bough.)
     let r = length(v_in.pos.xz);
@@ -85,7 +89,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let gold = mix(vec3<f32>(light), c.xyz, 0.82 + 0.15 * smoothstep(0.6, 1.0, params.year.y)) * vec3<f32>(0.85, 0.88, 1.0);
         // (Young, a leaf is thin and nearly yellow; by July it is dark.)
         let green = mix(vec3<f32>(0.4, 0.56, 0.17), vec3<f32>(0.66, 0.94, 0.2), max(params.year.x, 0.6 * smoothstep(0.0, 0.5, params.year.y)));
-        let tone = mix(light * green, gold, turned);
+        var tone = mix(light * green, gold, turned);
+        // (In flower it is white where it has the light, clump by clump.)
+        let flower = params.blossom * smoothstep(0.5, 0.95, params.year.x) * smoothstep(0.25, 0.7, open) * smoothstep(0.35, 0.5, fract(own * 9.7) + 0.5 * (light - 0.2));
+        tone = mix(tone, vec3<f32>(0.62, 0.6, 0.53) * (0.6 + 1.4 * light), flower);
         out.base_color = tone * mix(0.3, 0.62, open) * (0.8 + 0.4 * fract(own * 7.3));
         // (A crown is lit as one thing as well as leaf by leaf.)
         let outward = normalize(vec3<f32>(v.pos.x, 0.06, v.pos.z) * vec3<f32>(1.0, 1.0, 1.0) + vec3<f32>(0.0, 0.05, 0.0));
@@ -109,6 +116,16 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.base_color = mix(vec3<f32>(0.1, 0.092, 0.084), vec3<f32>(0.21, 0.2, 0.185), grain) * (0.5 + 0.8 * b.w);
         out.roughness = 0.9;
         out.specular = 0.2;
+        return out;
+    }
+    if (params.white < 0.5) {
+        // Brown and ridged, greened on one side where it is thick.
+        let ridge = bark.sample(custom::surface_repeat, vec2<f32>(v.uv.x * 2.0 + own, v.uv.y * 0.1 * v.v1.w * 0.8)).w;
+        out.base_color = mix(vec3<f32>(0.04, 0.032, 0.025), vec3<f32>(0.135, 0.115, 0.09), ridge) * (0.45 + 0.8 * b.w);
+        out.base_color = mix(out.base_color, vec3<f32>(0.05, 0.062, 0.028) * (0.5 + ridge), 0.5 * smoothstep(0.2, 0.8, -s.normal.z + 0.6 * (b.w - 0.5)) * smoothstep(4.0, 0.5, high));
+        out.sky_visibility = mix(0.45, 1.0, smoothstep(0.0, 0.3, v.v0.z));
+        out.roughness = 0.9;
+        out.specular = 0.25;
         return out;
     }
     // Papery white, crossed by fine dark bands; toward the foot it has split into black plates.
