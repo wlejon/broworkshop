@@ -156,6 +156,31 @@ export function patter(sr, seed, { seconds = 17, drops = 4000, most = 1.2, soft 
     return level(out, 0.1);
 }
 
+/**
+ * Drops let go of by a wet tree, `drops` a second and never evenly: each a
+ * soft pat on a leaf or the litter, and the few bits it breaks into after.
+ * (No bass and nothing that rings, or it bubbles.)
+ */
+export function dripping(sr, seed, { seconds = 21, drops = 9 } = {}) {
+    const rnd = random(seed), out = new Float32Array(Math.round(sr * seconds)), share = (hz) => 1 - Math.exp(-TAU * hz / sr), rise = 0.002 * sr;
+    for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / drops) {
+        const loud = Math.min(3, 0.4 * (1 - rnd()) ** -0.5);
+        for (let k = 1 + Math.floor(6 * rnd() ** 2), at = t, g = loud; k > 0; k--) {
+            const top = share(1500 + 2500 * rnd()), floor = share(450 + 350 * rnd()), tau = sr * (0.005 + 0.01 * rnd()), from = Math.floor(at * sr);
+            let a = 0, b = 0, low = 0;
+            for (let i = 0; i < 6 * tau; i++) {
+                a += top * (rnd() * 2 - 1 - a);
+                b += top * (a - b);
+                low += floor * (b - low);
+                out[(from + i) % out.length] += g * Math.min(1, i / rise) * (b - low) * Math.exp(-i / tau);
+            }
+            at += 0.004 + 0.05 * rnd();
+            g = loud * (0.15 + 0.35 * rnd());
+        }
+    }
+    return peaked(out, 0.8);
+}
+
 /** Wood crackling, `ticks` times a second: most faint, a few sharp, and a third of them set off a burst, thick and fast and tailing away. */
 export function crackle(sr, seed, { seconds = 23, ticks = 5 } = {}) {
     const rnd = random(seed), out = new Float32Array(Math.round(sr * seconds));

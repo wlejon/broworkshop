@@ -30,7 +30,7 @@ till rain puts it out.
 | `sprigs.js`, `shaders/sprig.bk` | the twigs the spruces, birches, willows and brush are hung with, drawn as the creek loads: spruce needle by needle, birch leaf by leaf, heather bell by bell, bracken leaflet by leaflet, willow from scanned leaves, each with the way they face |
 | `walk.js` | where a walker's eye goes: level over the stones, round the trees |
 | `wind.js` | the breeze, which comes and goes at random: the plants, clouds, fire and sounds all follow it |
-| `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light; lit by the hour or by hand, put out by rain and lit again after it |
+| `fire.js`, `shaders/smoke.bk` | the fire: its ring of stones, sticks and coals, flames, sparks and light; lit by the hour or by hand, put out by rain and lit again after it; the steam as it is rained on and the smoke as it goes out |
 | `ui.js`, `ui.css` | the bar at the foot of the view |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
 | `birds.js`, `shaders/bird.bk` | what flies: swallows along the stream and buzzards over the glen by day, and none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
@@ -44,10 +44,10 @@ till rain puts it out.
 | `stirs.js` | the rings sent over the water by a trout that rises, the heron's bill and its feet, and drips from the log, carried down by the current |
 | `webs.js`, `shaders/web.bk` | orb webs between the log's dead boughs and its trunk, each with its spider: all but unseen at noon, beaded when the dew is down or after rain |
 | `dragonflies.js`, `shaders/dragonfly.bk` | golden-ringed dragonflies that patrol the stream and blue damselflies along its edge, upstream, where they settle by turns on the stones: clear wings, a haze when they beat |
-| `drips.js`, `shaders/drip.bk` | drops that gather under the log and fall in the stream after a shower, fewer as it dries |
+| `drips.js`, `shaders/drip.bk` | drops that gather under the log and fall in the stream after a shower, and come down out of the trees by the eye, fewer as it dries |
 | `leaves.js`, `shaders/leaf.bk` | the willows' and the birches' leaves: lying on the shingle and gold under each birch, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
-| `weather.js`, `shaders/rain.bk`, `splash.bk` | a shower: the sky closes, rain falls, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst on the stones |
+| `weather.js`, `shaders/rain.bk`, `splash.bk` | a shower: the sky closes, rain falls, by spells at random it comes on to pour and hides the glen, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst on the stones |
 | `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, a birch's dry leaves brushing, rain, the fire's flutter and crackle, ten birds' songs and calls, geese, the stag's roar and a hind's bark, crickets, something small breaking the water, the glen's echo |
 | `choir.js`, `singer.js` | every sound made of them at the load, by six workers while the page builds the rest |
 | `loading.js` | what covers the view till the creek is built and settled, saying which part is being made |

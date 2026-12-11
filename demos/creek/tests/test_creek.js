@@ -418,6 +418,57 @@ test('the log drips in the stream while it is wet', () => {
     check(wet > 20 && damp < wet / 2 && dry <= drips.each.length && !drips.node.visible, `${wet} drops in half a minute wet, ${damp} damp, ${dry} dry`);
 });
 
+test('wet trees by the eye let drops go, and none once they are dry', () => {
+    const t = birches[0], eye = [t[0] + 3, t[1] + 1.6, t[2]], on = drips.onDrop;
+    drips.onDrop = null;
+    let most = 0, worst = 0;
+    for (let i = 0; i < 1200; i++) {
+        drips.update(1 / 60, eye, 1);
+        const out = drips.loose.filter((d) => d.falls);
+        most = Math.max(most, out.length);
+        for (const d of out) worst = Math.max(worst, Math.hypot(d.at[0] - eye[0], d.at[2] - eye[2]));
+    }
+    for (let i = 0; i < 300; i++) drips.update(1 / 60, eye, 0);
+    drips.onDrop = on;
+    check(most > 10 && worst < 22, `${most} at once, ${worst} m off at the farthest`);
+    check(drips.loose.every((d) => !d.falls), 'none once dry');
+});
+
+test('a shower comes on to pour by spells, and eases between them', () => {
+    weather.shower(true);
+    const pours = [];
+    let on = 0, off = 0;
+    for (let k = 0; k < 4; k++) {
+        weather.shower(true);
+        for (let t = 0; t < 120; t += 0.1) {
+            weather.update(0.1, cam.eye);
+            if (weather.rain < 1) continue;
+            pours.push(weather.pour);
+            if (weather.pour > 0.3) on++; else if (weather.pour === 0) off++;
+        }
+    }
+    check(Math.max(...pours) > 0.5 && on > 100 && off > 300, `hardest ${Math.max(...pours)}, ${on / 10} s pouring and ${off / 10} s not`);
+    weather.set({ grey: 0, rain: 0, wet: 0 });
+    weather.update(0.1, cam.eye);
+    check(weather.pour === 0, 'and not once it has passed');
+});
+
+test('the fire smokes as it goes out and a while after', () => {
+    fire.doused = 0;
+    fire.kindle(true);
+    for (let i = 0; i < 300; i++) fire.update(1 / 30, breeze);
+    for (let i = 0; i < 4000; i++) fire.update(1 / 30, breeze);
+    check(fire.lit === 1 && !fire.plume.visible, `burning it does not: ${fire.smoke}`);
+    for (let i = 0; i < 150; i++) fire.update(1 / 30, breeze, 1);
+    check(fire.steam > 0.3, `it steams in the rain: ${fire.steam}`);
+    for (let i = 0; i < 600; i++) fire.update(1 / 30, breeze, 1);
+    check(fire.lit === 0 && fire.smoke > 0.4 && fire.plume.visible, `out, and smoking: ${fire.smoke}`);
+    for (let i = 0; i < 6000; i++) fire.update(1 / 30, breeze, 1);
+    check(!fire.plume.visible, `cold: ${fire.smoke}`);
+    fire.kindle(false);
+    fire.doused = 0;
+});
+
 test('leaves go down the stream, keep to it, and come down in a gust', () => {
     const eye = VIEWS.bank.eye, afloat = () => leaves.each.filter((l) => l.how === 'afloat');
     const on = afloat().filter((l) => Math.abs(l.p[2] - eye[2]) < 15), was = on.map((l) => l.p[2]);

@@ -21,6 +21,7 @@ struct Params {
     fire_lit: f32,          // the fire, as fire.bk has it
     fire_foot: vec3<f32>,
     rain: f32,              // how hard it falls, 0..1
+    pour: f32,              // how far it has come on to pour, 0..1
     stir0: vec4<f32>,       // what has broken the water (stirs.js): x, z, s ago, how hard (0 none)
     stir1: vec4<f32>,
     stir2: vec4<f32>,
@@ -89,10 +90,13 @@ struct Rings { slope: vec2<f32>, lost: f32, crown: f32 }
 fn rings(p: vec2<f32>, foot: f32, time: f32) -> Rings {
     var out = Rings { slope: vec2<f32>(0.0), lost: 0.0, crown: 0.0 };
     let seen = 1.0 - smoothstep(0.006, 0.02, foot);
-    out.lost = 0.0016 * params.rain * (1.0 - seen);
+    out.lost = 0.0016 * params.rain * (1.0 + 1.5 * params.pour) * (1.0 - seen);
     // (Far off the crowns are one pale bloom.)
-    out.crown = 0.012 * params.rain * (1.0 - seen);
+    out.crown = (0.012 * params.rain + 0.2 * params.pour) * (1.0 - seen);
     if (seen <= 0.0) { return out; }
+    // (And pouring, the spray of them lies on it near by too.)
+    out.lost += 0.0012 * params.pour * seen;
+    out.crown += 0.07 * params.pour * seen;
     var q = p;
     for (var i: i32 = 0; i < 5; i += 1) {
         let cell = 0.15 + 0.05 * (i as f32);
@@ -109,11 +113,11 @@ fn rings(p: vec2<f32>, foot: f32, time: f32) -> Rings {
             let r = length(d);
             let front = 0.01 + 0.2 * age;
             let x = (r - front) / 0.011;
-            let high = 1.1 * exp(-age * 5.0) * smoothstep(0.34 * cell, 0.2 * cell, r) * smoothstep(0.0, 0.004, r);
+            let high = (1.1 + 0.5 * params.pour) * exp(-age * 5.0) * smoothstep(0.34 * cell, 0.2 * cell, r) * smoothstep(0.0, 0.004, r);
             // (Up and fallen back in a tenth of a second, a pixel wide at the least.)
-            let big = 0.35 + 0.65 * hash(k + vec2<i32>(23, 41));
+            let big = (0.35 + 0.65 * hash(k + vec2<i32>(23, 41))) * (1.0 + 0.7 * params.pour);
             let wide = max(0.011 * big * smoothstep(-0.02, 0.05, age), 0.7 * foot);
-            out.crown += big * smoothstep(0.11, 0.06, age) * smoothstep(wide, 0.4 * wide, r) * min(1.0, (0.011 * 0.011) / (wide * wide));
+            out.crown += big * smoothstep(0.11 + 0.06 * params.pour, 0.06, age) * smoothstep(wide, 0.4 * wide, r) * min(1.0, (0.011 * 0.011) / (wide * wide));
             // Two or three short waves under the ring's front, the rest behind it still.
             let w = -sin(x * 2.4) * exp(-0.35 * x * x) * high * seen;
             let dir = d / max(r, 1e-4);
@@ -286,6 +290,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (rain.crown > 0.0) {
         let white = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.25 + lighting::sun_light(v.world_pos) * 0.1;
         out.emissive = mix(out.emissive, white, min(rain.crown, 0.85));
+        // (The frame it bends has the rain's haze in it already (mist.bk), which no depth of water has taken anything from.)
+        out.emissive = mix(scene::sample_scene_color(uv), out.emissive, exp(-0.0025 * params.rain * (1.0 + 4.0 * params.pour) * dist));
     }
     out.roughness = clamp(sqrt(0.045 * 0.045 + sqrt(lost) * 0.9), 0.045, 0.5);
     out.metallic = 0.0;

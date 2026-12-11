@@ -128,7 +128,7 @@ export async function createCreek(scene, step) {
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     const dragonflies = await createDragonflies(scene, groundAt);
-    const drips = await createDrips(scene, dripsOf());
+    const drips = await createDrips(scene, dripsOf(), trees.stands);
     drips.onDrop = ([x, , z]) => stirs.at(x, z, 0.35);
     // The dew settles through the night and is gone by noon; a shower leaves as much.
     const webs = await createWebs(scene, log.boughs), bedewed = [webs, ...grass.filter((n) => /sward|lip/.test(n.name))];

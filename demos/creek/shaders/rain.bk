@@ -16,6 +16,7 @@ struct Params {
     fell: vec3<f32>,    // the same of y, for the small drops, the middling and the large
     hearth: vec3<f32>,  // where the fire is, and
     glow: f32,          // how strong its light, candela
+    pour: f32,          // how far it has come on to pour, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 
@@ -32,9 +33,10 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let fall = params.way * vec3<f32>(1.0, quick, 1.0);
     let side = normalize(cross(fall, at));
     // Never under a pixel or so wide, and fainter for being drawn wider.
-    let body = 0.0011 * quick;
+    let body = 0.0011 * quick * (1.0 + 0.35 * params.pour);
     let wide = max(body, away * 0.0008);
-    let falls = step(own, params.rain);
+    // (Over half of the drops are kept for a downpour.)
+    let falls = step(own, 0.43 * params.rain + 0.57 * params.pour);
     v.pos = at + (side * (v_in.pos.x * wide * 0.5) + fall * (v_in.pos.y * 0.013)) * falls;
     let edge = (1.0 - smoothstep(0.36, 0.5, abs(at.x) / params.size.x)) * (1.0 - smoothstep(0.36, 0.5, abs(at.z) / params.size.z));
     v.v0 = vec4<f32>(body / wide * smoothstep(0.35, 1.1, away) * edge, 0.0, 0.0, 0.0);

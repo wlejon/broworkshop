@@ -90,12 +90,12 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             day.air = moonlit ? { ...AIR, turbidity: 1.6, discLitFrom: [0.42, 0.25, 0.87] } : AIR;
             // Lit as the sun goes: there to sit by while the sky is still bright.
             fire.dusk = smooth(0.08, 0.3, dark);
-            day.setWeather(day.grey, day.rain);
+            day.setWeather(day.grey, day.rain, day.pour);
         },
-        /** How closed the sky is and how hard it rains, 0 to 1 (weather.js). */
-        grey: 0, rain: 0,
-        setWeather(grey, rain) {
-            Object.assign(day, { grey, rain });
+        /** How closed the sky is, how hard it rains and how far it pours, 0 to 1 (weather.js). */
+        grey: 0, rain: 0, pour: 0,
+        setWeather(grey, rain, pour = 0) {
+            Object.assign(day, { grey, rain, pour });
             const { elevation: el, dark } = day, now = { ...day.air, overcast: smooth(0.1, 1, grey) };
             // The camera's own choices: a closed sky and dusk held a little
             // under, night well under, and at no hour further open in the dark
@@ -111,6 +111,7 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             // (A high sun burns most of it off.)
             mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark) * (1 - 0.65 * smooth(22, 50, el)));
             mist.setShaderUniform('rain', rain);
+            mist.setShaderUniform('pour', pour);
             // (A bow is the sun's, when it comes in under the deck: the moon's is too faint to be seen.)
             mist.setShaderUniform('sunlit', smooth(-1, 3, el) * smooth(0.95, 0.55, grey));
             // Heaps by day, thinning as the ground stops warming them; the

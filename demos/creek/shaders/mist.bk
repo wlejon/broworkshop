@@ -12,6 +12,7 @@ struct Params {
     g: f32,         // how much it scatters forward
     rain: f32,      // how hard it rains, 0..1
     sunlit: f32,    // how far the sun itself shines on it
+    pour: f32,      // how far the rain has come on to pour, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 
@@ -26,6 +27,15 @@ fn bow(c: f32) -> vec3<f32> {
     let d = (vec3<f32>(a) - vec3<f32>(42.1, 41.4, 40.5)) / vec3<f32>(0.55, 0.5, 0.55);
     let e = (vec3<f32>(a) - vec3<f32>(50.6, 51.8, 53.4)) / vec3<f32>(0.9, 0.9, 0.95);
     return exp(-d * d) * 0.13 + exp(-e * e) * 0.022 + vec3<f32>(0.02 * smoothstep(42.0, 39.0, a));
+}
+
+// A downpour comes over the land in sheets, some tens of metres apart, on
+// the wind: how thick it falls at p, about 1.
+fn sheets(p: vec3<f32>) -> f32 {
+    let t = scene::camera.wind_params.x;
+    // (They lean as the rain does.)
+    let z = p.z - 9.0 * t + 0.5 * p.y;
+    return 1.0 + params.pour * (0.55 * sin(z * 0.12 + 1.7 * sin(p.x * 0.031 + 0.1 * t)) + 0.35 * sin(z * 0.29 + p.x * 0.11));
 }
 
 const STEPS: i32 = 28;
@@ -59,7 +69,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         let p = ray.dir * at;
         let w = p + scene::camera.eye_world.xyz;
         let thin = params.density * exp(-max(w.y, 0.0) / params.height) * bank(w);
-        let rain = RAIN * params.rain;
+        let rain = RAIN * params.rain * (1.0 + 4.0 * params.pour) * sheets(w);
         let sigma = thin + rain;
         let pass = exp(-sigma * d);
         let lit = volume::sun_light(p) * mix(vec3<f32>(phase), wet, rain / max(sigma, 1e-6)) + volume::sky_light(p, vec3<f32>(0.0, 1.0, 0.0));

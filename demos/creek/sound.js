@@ -29,7 +29,7 @@ const SINGERS = {
 };
 
 /** `made`: the sounds choir.js has made at the rate of `ctx`. */
-export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, geese, deer, stirs, birches }, ctx, made) {
+export function createSound({ scene, day, weather, breeze, fire, birds, dipper, heron, finches, geese, deer, stirs, birches }, ctx, made) {
     const goers = { dipper, heron, goldfinch: finches };
     const mouth = (d) => [d.x, d.high + 1.5, d.z];
     const rnd = random(4177);
@@ -87,13 +87,15 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
 
     // The birches' leaves, of the three nearest: one left behind is let go of
     // for one that is nearer.
-    const crowns = clips.crowns.map((id) => ({ pb: loop(id, 0, [0, -500, 0], 3), tree: null, gain: 0.3, quick: wanderer(rnd, 1.1) }));
+    const crowns = clips.crowns.map((id, i) => ({ pb: loop(id, 0, [0, -500, 0], 3), drips: loop(clips.dripping[i], 0, [0, -500, 0], 3), tree: null, gain: 0.3, quick: wanderer(rnd, 1.1) }));
     const away = (t, eye) => Math.hypot(t[0] - eye[0], t[2] - eye[2]);
 
     // The rain, about the ear wherever it goes: its hush from all sides, its
     // patter close to either hand.
     const rains = [[-6, 3, 0.24], [6, -2, 0.24], [-1.6, -1, 0.2], [1.4, 1.2, 0.12], [0.4, -2, 0.12]]
         .map(([x, z, gain], i) => ({ pb: loop(clips.rains[i], 0, [0, 0, 0], Math.hypot(x, z)), x, z, gain }));
+    // The roar of it pouring, over the whole glen.
+    const pours = [[-5, -4], [5, 4]].map(([x, z], i) => ({ pb: loop(clips.pours[i], 0, [0, 0, 0], Math.hypot(x, z)), x, z }));
 
     // The fire: its flames, its wood, which is livelier the hotter it burns,
     // and the sticks that crack in it.
@@ -160,14 +162,21 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
                     c.tree = birches.reduce((best, t) => (!held.includes(t) && (!best || away(t, eye) < away(best, eye)) ? t : best), null) ?? c.tree;
                     if (!c.tree) break;
                     ctx.setPlaybackSpatialPosition(c.pb, c.tree[0], c.tree[1] + 0.55 * c.tree[3], c.tree[2]);
+                    ctx.setPlaybackSpatialPosition(c.drips, c.tree[0], c.tree[1] + 0.5, c.tree[2]);
                 }
+                // (They drip on long after the rain, which drowns them.)
+                ctx.setPlaybackGain(c.drips, 0.35 * smooth(0.1, 0.9, weather.wet) * (away(c.tree, eye) < 50 ? 1 : 0), 0.4);
                 // (Nothing in a lull: it takes a little wind to set them going.)
                 const s = Math.min(1.8, (0.6 * breeze.strength + 0.4 * strength(c.tree[0], c.tree[1] + 4, c.tree[2])) * Math.max(0.3, 1 + 0.3 * c.quick(dt)));
                 ctx.setPlaybackGain(c.pb, c.gain * smooth(0.15, 1.5, s) * (away(c.tree, eye) < 50 ? 1 : 0), 0.25);
             }
             for (const { pb, x, z, gain } of rains) {
                 ctx.setPlaybackSpatialPosition(pb, eye[0] + x, eye[1] - 0.6, eye[2] + z);
-                ctx.setPlaybackGain(pb, gain * day.rain ** 0.7, 0.3);
+                ctx.setPlaybackGain(pb, gain * day.rain ** 0.7 * (1 + 0.9 * day.pour), 0.3);
+            }
+            for (const { pb, x, z } of pours) {
+                ctx.setPlaybackSpatialPosition(pb, eye[0] + x, eye[1] + 1, eye[2] + z);
+                ctx.setPlaybackGain(pb, 0.5 * day.pour, 0.5);
             }
             // (What sings waits for it to pass.)
             const dry = 1 - 0.9 * smooth(0, 0.5, day.rain);
