@@ -205,7 +205,7 @@ test('the bar sets the hour, the rain, the fire and the place', () => {
     mouseDown(...at('time', 0.5));
     mouseMove(...at('time', 0.75));
     frames(2);
-    check(Math.abs(day.hour - 21) < 0.2 && cam.yaw === yaw, `dragged to ${day.hour}, the view held`);
+    check(Math.abs(day.clock - 21) < 0.2 && cam.yaw === yaw, `dragged to ${day.clock} by the clock, the view held`);
     mouseUp(...at('time', 0.75));
     press('flow');
     const from = day.hour;
