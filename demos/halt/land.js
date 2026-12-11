@@ -74,7 +74,8 @@ const hills = await carve(REACH, (x, z) => {
     const a = Math.abs(across(x, z));
     if (a < FROM[0]) return [near(x, z), -1];
     return [2 + smooth(70, 620, a) * (64 + 26 * noise(x / 290, 3.3, z / 290) + 8 * noise(x / 95, 5.3, z / 95)), smooth(150, 520, a) * (0.06 + 0.04 * noise(x / 260, 2.9, z / 260))];
-});
+// (Old, soft country: its soil has crept level and rounded its hills between the cuts.)
+}, { creep: 6 });
 
 /** What the worn land is like, place by place: carve.bk's k_tell; and its heights as land.bk reads them. */
 export const { told, worn } = hills;

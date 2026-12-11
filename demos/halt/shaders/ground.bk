@@ -105,7 +105,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let here = told.sample_lod(custom::linear, (uv + vec2<f32>(params.reach)) / (2.0 * params.reach), 0.0);
         let rank = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 23.0, uv.y / 23.0 + 0.6, EARTH), 1.0).w;
         let stands_out = here.z - 0.5;
-        var c = mix(vec3<f32>(0.048, 0.062, 0.024), vec3<f32>(0.095, 0.084, 0.042), smoothstep(0.35, 0.65, 0.5 * broad + 0.5 * wide + 0.5 * stands_out));
+        // (Green in summer but for the tops; bracken and dead grass brown more of it as the year goes.)
+        var c = mix(vec3<f32>(0.046, 0.064, 0.022) * lush, vec3<f32>(0.095, 0.080, 0.040), smoothstep(0.35, 0.65, 0.6 * dry + 0.9 * stands_out + 0.25 * (wide - 0.5)));
         let woods = smoothstep(0.42, 0.54, 1.4 * here.x - 1.2 * stands_out + 0.8 * (rank - 0.5) + 0.6 * (hummock.height - 0.5) + 0.35 * wide);
         c = mix(c, vec3<f32>(0.016, 0.021, 0.011) * (0.5 + hummock.height), 0.9 * woods);
         turf.color = mix(turf.color, c * (0.4 + 0.9 * hummock.height), hill);

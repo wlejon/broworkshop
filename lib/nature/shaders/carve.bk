@@ -79,7 +79,7 @@ fn k_gather(g: grid<2>, to: read_store<i32, 2>, area: read_store<f32, 2>, out: w
 
 @kernel @grid(2)
 fn k_wear(g: grid<2>, h: read_store<f32, 2>, rises: read_store<f32, 2>, to: read_store<i32, 2>, area: read_store<f32, 2>,
-          out: write_store<f32, 2>, cell: f32, reach: f32) {
+          out: write_store<f32, 2>, cell: f32, reach: f32, creep: f32) {
     let here = h[g.x(), g.y()];
     let up = rises[g.x(), g.y()];
     if (up < 0.0) { out[g.x(), g.y()] = here; return; }
@@ -109,7 +109,7 @@ fn k_wear(g: grid<2>, h: read_store<f32, 2>, rises: read_store<f32, 2>, to: read
         y = min(y, n + holds * cell * (diagonal ? 1.41421 : 1.0));
         mean += n * (diagonal ? 0.05 : 0.2);
     }
-    out[g.x(), g.y()] = mix(y, min(mean, y + 0.4), 0.045 * (1.0 - rock));
+    out[g.x(), g.y()] = mix(y, min(mean, y + 0.4), min(0.045 * creep, 0.6) * (1.0 - rock));
 }
 
 // What the ground's hook is told of each place: x how much water runs
