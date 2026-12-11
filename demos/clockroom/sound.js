@@ -88,7 +88,9 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
             fond += ((close ? 1 : 0) - fond) * (1 - Math.exp(-dt / (close ? 1.6 : 5)));
             ctx.setPlaybackGain(purr, 0.11 * fond, 0.3);
             const light = smooth(-3, 6, day.elevation) * smooth(0.5, 0.2, weather.grey);
-            ctx.setPlaybackGain(lane.pb, (0.008 + 0.012 * light) * (1 + 0.3 * lane.slow(dt)), 0.4);
+            // (Snow hushes the lane, falling and lying.)
+            const hush = 1 - 0.65 * Math.max(weather.snow, weather.lying ?? 0);
+            ctx.setPlaybackGain(lane.pb, (0.008 + 0.012 * light) * (1 + 0.3 * lane.slow(dt)) * hush, 0.4);
             // By day a bird in the lane; and once in a while the wood of the room gives.
             bird -= dt * light;
             if (bird <= 0) { bird = 9 + 26 * rnd(); place(ctx.playClip(some(clips.bird), 0.10 * (0.6 + 0.4 * rnd()), false), [pane[0] + 6 * (rnd() - 0.5), 4, ROOM.front - 7], 3, 0.02); }
