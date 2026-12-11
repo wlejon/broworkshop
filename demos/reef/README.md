@@ -41,7 +41,7 @@ together in it, and a mirror all round that.
 | `sunlight.js` | the hour: the sun and the moon on their ways, bent by the water, the sky over it, how the eye is set |
 | `shaders/rock.bk`, `sand.bk` | old coral under turf, pink crusts and skins of sponge; sand in ripples |
 | `corals.js`, `garden.js`, `shaders/coral.bk` | fifteen shapes of things that grow there, where each grows, and their flesh: cups, mazes, pale tips, what bends to the swell |
-| `shoals.js`, `fish.js`, `shaders/shoals.bk`, `fish.bk` | twelve kinds of fish: what each looks like, where it lives, how it goes, when it is out; steered on the GPU, each by its own kind about it, the rock, the eye, what hunts it and where it is bound; the silversides, six thousand in one ball, find each other by cells |
+| `shoals.js`, `fish.js`, `shaders/shoals.bk`, `fish.bk` | thirteen kinds of fish, whitetip reef sharks among them: what each looks like, where it lives, how it goes, when it is out; steered on the GPU, each by its own kind about it, the rock, the eye, what hunts it (the trevally, and the nearest of the sharks and the manta) and where it is bound; the silversides, six thousand in one ball, find each other by cells |
 | `turtle.js`, `manta.js`, `round.js`, `shaders/turtle.bk`, `manta.bk` | a turtle and a manta ray, each on a round of its own |
 | `clam.js`, `shaders/clam.bk`, `maze.bk` | giant clams, that shut as one comes near |
 | `eels.js`, `shaders/eel.bk` | a garden of eels on the open sand, that go into their holes from one who swims up, and by night |

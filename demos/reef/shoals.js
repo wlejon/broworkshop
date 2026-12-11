@@ -46,6 +46,10 @@ const KINDS = {
     trevally: { paint: 10, shape: { deep: OVAL.map(([t, v]) => [t, v * (t > 0.9 ? 0.5 : 0.95)]), tail: [0.24, 0.21, 0.78], dorsal: [0.42, 0.95, 0.12, 0.012], anal: [0.55, 0.95, 0.1, 0.012], pec: 0.2, wide: 0.4 }, silver: 0.85, stiff: 0.85,
         count: 14, size: 0.62, mode: SHOAL, parties: 1, cruise: 1.0, dash: 4, turn: 1.2, room: 0.9, sense: 3.5, with_: 1, ranges: 2.2, keeps: 1, when: (day) => day.elevation > -8,
         way: [[4, -4, -30], [-9, -4.5, -27], [-17, -4, -18], [-8, -3.4, -14], [6, -3.4, -14], [17, -4, -17], [13, -5, -29]] },
+    // (Long and slow, round the reef's edges where the sand begins; it keeps well off one who swims.)
+    shark: { paint: 12, shape: { deep: [[0, 0.03], [0.06, 0.05], [0.2, 0.068], [0.38, 0.072], [0.6, 0.05], [0.85, 0.026], [1, 0.018]], wide: 0.85, tail: [0.2, 0.11, 0.25], dorsal: [0.31, 0.43, 0.11, 0.012], anal: [0.7, 0.76, 0.03, 0.01], pec: 0.2, stem: 0.85 },
+        silver: 0.05, stiff: 0.45, count: 2, size: 1.45, mode: ROAM, parties: 2, cruise: 0.5, dash: 1.4, turn: 0.7, room: 2, sense: 4, with_: 0, ranges: 2.4, keeps: 0.7, stays: 30, wary: 4,
+        about: ['boulder', 'lumps', 'clam'], homes: 26, over: 0.2, when: () => true },
     soldier: { paint: 11, shape: { deep: OVAL.map(([t, v]) => [t, v * 1.1]), tail: [0.2, 0.16, 0.62], dorsal: [0.26, 0.86, 0.08, 0.07] }, silver: 0.15, stiff: 0.6,
         count: 110, size: 0.17, mode: HOVER, parties: 14, cruise: 0.16, dash: 1.5, turn: 4, room: 0.24, sense: 0.9, with_: 0.2, ranges: 0.9, keeps: 0.3, stays: 1, about: ['plates', 'boulder', 'fan'], homes: 22, when: NIGHT },
 };
@@ -70,14 +74,23 @@ export async function createShoals(scene, { garden, shape, net }) {
         node.cullMargin = 0.4;
         made[name] = { kind, node, homes, homesAt, way: kind.way, legs: kind.way && legsOf(kind.way), boundAt, state, rows, spheres, told, turn: 0 };
     }
-    let time = 0;
+    let time = 0, asked = 0, sharks = [];
+    // (Where the sharks are, read back twice a second without waiting on it: what keeps from them, keeps from where they were.)
+    const findSharks = () => {
+        if (!made.shark || time < asked) return;
+        asked = time + 0.5;
+        made.shark.spheres.readAsync(Float32Array).then((a) => { sharks = Array.from({ length: made.shark.told.count }, (_, i) => [a[4 * i], a[4 * i + 1], a[4 * i + 2], 2.6]); });
+    };
     const shoals = {
         kinds: made,
         update(dt, eye, day, large = NOWHERE) {
             if (dt <= 0) return;
             time += dt;
+            findSharks();
             // What small fish keep from: the hunters, when they are out, and whatever `large` goes by.
-            const hunts = made.trevally, foes = [hunts.told.out ? [...boundNow(hunts, time, 0).slice(0, 3), 2.2] : NOWHERE, large];
+            // (Of the large and the sharks, the one by the eye, where it is seen.)
+            const hunts = made.trevally, near = [large, ...sharks].sort((a, b) => Math.hypot(a[0] - eye[0], a[1] - eye[1], a[2] - eye[2]) - Math.hypot(b[0] - eye[0], b[1] - eye[1], b[2] - eye[2]))[0];
+            const foes = [hunts.told.out ? [...boundNow(hunts, time, 0).slice(0, 3), 2.2] : NOWHERE, near];
             for (const s of Object.values(made)) {
                 s.told.out = s.kind.when(day) ? 1 : 0;
                 if (s.way) s.boundAt.write(new Float32Array(Array.from({ length: s.told.parties }, (_, i) => boundNow(s, time, i)).flat()));
