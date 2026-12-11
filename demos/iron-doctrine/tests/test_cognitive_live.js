@@ -1,12 +1,12 @@
 // test_cognitive_live.js — Live GPU test (tagged `ml` in tests/app-tags.txt):
-// Loads all 5 Qwen4-distilled Vulkan micro-reflex slivers and proves:
+// Loads all 6 Qwen4-distilled Vulkan micro-reflex slivers and proves:
 // 1. L0 Gate 0% false wakes on steady ambient ticks
-// 2. Full 5-model cooperation on unseen held-out OOV callsigns ("Bastion Kestrel", "Span Helios", "Squad Talos")
+// 2. Full 6-model cooperation on unseen held-out OOV callsigns ("Bastion Kestrel", "Span Helios", "Squad Talos")
 // 3. 100% first-pass live mid-generation VerifiedValidator SMT resource conservation on d1_quartermaster
-// 4. Single-pass batched scoreCandidates on d1_vanguard
+// 4. Single-pass packed varlen scoreCandidates on d1_scorer
 // 5. L3 Critic detection & self-healing on injected convoy ambush fault
 // 6. Live in-app GPU ReflexTrainer plasticity compiling "Bridge Lure Counter-Trap" in < 10s
-//    and flipping zero-shot officer behavior on unseen OOV callsigns!
+//    and autonomously winning the Bridge Siege Showdown on a custom user-typed bridge name!
 
 import { check, eq, test, done, frames } from '/lib/kit/test.js';
 import { findWeights, missingWeights } from '/lib/kit/weights.js';
@@ -20,6 +20,7 @@ if (!dir) {
     done();
 } else {
     const I = window.IRON;
+    I.setAutoCampaign(false);
     frames(2);
     const loaded = I.loadModels();
     check(loaded && I.cog.mode === 'neural', 'all 6 Vulkan micro-reflex models loaded');
@@ -35,7 +36,7 @@ if (!dir) {
         check(I.cog.metrics.d0_gate.ms < 40, 'd0_gate fast (' + I.cog.metrics.d0_gate.ms.toFixed(1) + ' ms)');
     });
 
-    test('5-model cooperation: OOV pointer-copy + live SMT conservation + batched scoreCandidates', () => {
+    test('6-model cooperation: OOV pointer-copy + live SMT conservation + packed scoreCandidates', () => {
         I.randomizeOovCallsigns();
         I.world.depotPool = 60; // with reserveMin=25 -> tight maxSpend=35
         I.triggerCrisis('sabotage_span');
@@ -50,7 +51,7 @@ if (!dir) {
         const spend = ep.qm.ammo + ep.qm.fuel + ep.qm.steel;
         const maxSpend = I.cog.metrics.d1_quartermaster.lastBudget.maxSpend;
         check(spend <= maxSpend, 'resource conservation: ' + spend + ' <= ' + maxSpend);
-        check(ep.scores.length >= 4, 'd1_vanguard batched scoreCandidates returned ' + ep.scores.length + ' ranked maneuvers');
+        check(ep.scores.length >= 4, 'd1_scorer batched scoreCandidates returned ' + ep.scores.length + ' ranked maneuvers');
         check(Number.isFinite(ep.scores[0].margin), 'finite log-odds margin: ' + ep.scores[0].margin.toFixed(2));
         console.log('LIVE COOP: cmd=' + JSON.stringify(ep.cmd) + ' qm=' + JSON.stringify(ep.qm) + ' ord=' + JSON.stringify(ep.ord));
     });
@@ -100,6 +101,21 @@ if (!dir) {
         eq(after.order, 'fall_back_lure', 'adapted officer flipped to fall_back_lure');
         eq(after.squad, 'Squad Talos', 'adapted officer preserved zero-shot OOV squad copy');
         eq(after.anchor, 'Bastion Kestrel', 'adapted officer preserved zero-shot OOV anchor copy');
+    });
+
+    test('live showdown: trained officer autonomously wins Bridge Siege on custom name "Bridge Arcadia"', () => {
+        I.resetDefaultCallsigns();
+        I.renameEntity('sector', 'river_span', 'Bridge Arcadia');
+        I.setDoctrine('BULWARK');
+        I.runDoctrineShowdown();
+        eq(I.cog.metrics.d2_command.last.focus, 'Bridge Arcadia', 'High Command copied custom name Bridge Arcadia');
+        eq(I.cog.metrics.d1_quartermaster.last.target, 'Bridge Arcadia', 'Quartermaster copied custom name Bridge Arcadia');
+        eq(I.cog.metrics.d1_vanguard.last.order, 'fall_back_lure', 'Trained Field Commander autonomously chose fall_back_lure');
+        for (let k = 0; k < 220; k++) {
+            I.stepSim(0.1);
+            if (I.camp.comparison.trainedSurvival != null) break;
+        }
+        check(I.camp.comparison.trainedSurvival >= 75, 'Trained officer preserved >= 75% Vanguard HP (' + I.camp.comparison.trainedSurvival + '%)');
     });
 
     done();

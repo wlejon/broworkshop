@@ -1,17 +1,23 @@
-// scene3d.js — Vulkan bro.scene 3D PBR Tactical Theater (with clean 2D fallback
-// under --no-gpu) plus the 2D tactical flow/threat/margin radar minimap.
+// scene3d.js — Rich Shadowed 3D Vulkan Tactical Theater (bro.scene) with
+// roads, fortified strongholds, articulated truss bridge, 3-unit squad wedges,
+// multi-truck convoys, 3D combat bolts, world-to-screen projection, and
+// 3D click picking (with clean 2D fallback under --no-gpu).
 
-import { MAP_W, MAP_H, RIVER_X, SPAN_Y, ANCHOR_COORDS, BRIDGE_MIN_PASSABLE, callsignOfSector } from '/app/world.js';
+import { MAP_W, MAP_H, RIVER_X, SPAN_Y, ANCHOR_COORDS, RIDGE_OVERLOOK, ROADS, BRIDGE_MIN_PASSABLE } from '/app/world.js';
 
 const CAM_PRESETS = {
-    overview: { pos: [0, 22, 24], target: [0, 0, 1.5] },
-    span: { pos: [-5, 11, 13], target: [0, 0.4, 0] },
-    north: { pos: [5, 12, 6], target: [5.5, 0.5, -6.5] },
-    quarry: { pos: [8, 12, 17], target: [7.5, 0.5, 6] },
+    overview: { pos: [-2.5, 21.5, 22.5], target: [0.5, 0.2, 0.8] },
+    span: { pos: [-5.5, 10.5, 11.5], target: [-0.4, 0.4, 0.0] },
+    north: { pos: [4.0, 11.5, 4.5], target: [5.0, 0.5, -6.2] },
+    quarry: { pos: [7.5, 11.5, 16.5], target: [7.2, 0.5, 5.8] },
 };
 
-function to3D(gx, gy) {
+export function to3D(gx, gy) {
     return [(gx - MAP_W * 0.5) * 0.5, (gy - MAP_H * 0.5) * 0.5];
+}
+
+export function from3D(wx, wz) {
+    return { x: wx / 0.5 + MAP_W * 0.5, y: wz / 0.5 + MAP_H * 0.5 };
 }
 
 export function createTheaterRenderer(mainCanvas, radarCanvas) {
@@ -27,11 +33,13 @@ export function createTheaterRenderer(mainCanvas, radarCanvas) {
         zoom: 1.0,
         nodes: {
             spanDeck: [],
+            spanGlow: null,
             beacons: {},
-            squads: [],
-            convoys: [],
+            squads: [],    // 3 squads x 3 wedge units each
+            convoys: [],   // 3 convoys x { cab, bed }
             engineer: null,
-            raiders: [],
+            raiders: [],   // 28 pooled raider/mortar meshes
+            bolts: [],     // 12 pooled 3D tracer/mortar beams
         },
     };
 
@@ -48,101 +56,193 @@ export function createTheaterRenderer(mainCanvas, radarCanvas) {
     return r;
 }
 
+function addBox(sc, color, pos, scale, extra) {
+    return sc.createMesh({
+        mesh: 'box',
+        color,
+        position: pos,
+        scale,
+        roughness: 0.78,
+        castsShadow: true,
+        receivesShadow: true,
+        ...(extra || {}),
+    });
+}
+
+function addRoadSegment(sc, p0, p1) {
+    const [x0, z0] = to3D(p0.x, p0.y);
+    const [x1, z1] = to3D(p1.x, p1.y);
+    const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5;
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const yaw = Math.atan2(x1 - x0, z1 - z0);
+    sc.createMesh({
+        mesh: 'box',
+        color: '#253142',
+        position: [mx, 0.02, mz],
+        scale: [1.05, 0.05, len + 0.5],
+        rotation: [0, Math.sin(yaw * 0.5), 0, Math.cos(yaw * 0.5)],
+        roughness: 0.9,
+        receivesShadow: true,
+    });
+}
+
 function buildSceneGraph(r) {
     const sc = r.scene;
-    sc.setAmbient(0.18, 0.23, 0.30);
-    sc.createLight({ type: 'directional', direction: [-0.55, -1.0, -0.45], color: [1.0, 0.94, 0.85], intensity: 2.6 });
-    sc.createLight({ type: 'point', position: [0, 6.5, 0], color: [0.32, 0.76, 1.0], intensity: 4.5, range: 26 });
+    sc.setAmbient(0.22, 0.27, 0.35);
+    sc.createLight({
+        type: 'directional',
+        direction: [-0.55, -1.0, -0.42],
+        color: [1.0, 0.94, 0.84],
+        intensity: 2.9,
+        castsShadow: true,
+    });
+    sc.createLight({ type: 'point', position: [-10.5, 4.5, 0], color: [0.30, 0.78, 1.0], intensity: 4.0, range: 16 });
+    sc.createLight({ type: 'point', position: [7.5, 4.0, 6.0], color: [1.0, 0.62, 0.22], intensity: 3.6, range: 14 });
+    r.nodes.spanGlow = sc.createLight({ type: 'point', position: [-0.5, 2.5, 0], color: [0.28, 0.85, 1.0], intensity: 3.2, range: 12 });
 
-    // Ground slabs (west plateau + east frontier) flanking the sunken river gorge
-    sc.createMesh({ mesh: 'box', color: [0.13, 0.17, 0.22], position: [-8.5, -0.35, 0], scale: [15.5, 0.7, 23] });
-    sc.createMesh({ mesh: 'box', color: [0.15, 0.18, 0.20], position: [8.5, -0.35, 0], scale: [15.5, 0.7, 23] });
-    // Glowing river water channel
-    sc.createMesh({ mesh: 'box', color: [0.06, 0.28, 0.48], emissive: [0.02, 0.12, 0.24], position: [-0.5, -0.58, 0], scale: [3.2, 0.3, 23] });
+    // Terrain plateaus & stepped river gorge
+    addBox(sc, '#1c2430', [-9.2, -0.45, 0], [15.4, 0.9, 23.0], { castsShadow: false });
+    addBox(sc, '#21272e', [8.2, -0.45, 0], [15.4, 0.9, 23.0], { castsShadow: false });
+    // Steep canyon embankments
+    addBox(sc, '#303946', [-1.8, -0.30, -6.4], [0.9, 0.8, 10.2]);
+    addBox(sc, '#303946', [-1.8, -0.30, 6.4], [0.9, 0.8, 10.2]);
+    addBox(sc, '#303946', [0.8, -0.30, -6.4], [0.9, 0.8, 10.2]);
+    addBox(sc, '#303946', [0.8, -0.30, 6.4], [0.9, 0.8, 10.2]);
+    // Deep reflective river water
+    sc.createMesh({
+        mesh: 'box',
+        color: '#0e4f78',
+        emissive: 0.28,
+        emissiveColor: '#166ca1',
+        position: [-0.5, -0.68, 0],
+        scale: [3.1, 0.28, 23.0],
+        roughness: 0.2,
+        receivesShadow: true,
+    });
 
-    // Northern mountain choke ridges
-    sc.createMesh({ mesh: 'box', color: [0.24, 0.27, 0.34], position: [3.2, 0.9, -9.2], scale: [4.6, 1.8, 3.0] });
-    sc.createMesh({ mesh: 'box', color: [0.22, 0.25, 0.31], position: [10.4, 1.0, -8.5], scale: [5.0, 2.0, 3.4] });
-    // Quarry terraces
-    sc.createMesh({ mesh: 'box', color: [0.32, 0.24, 0.18], position: [8.0, 0.25, 6.2], scale: [5.4, 0.5, 4.2] });
-
-    // Destructible river bridge (3 deck segments)
-    for (let i = 0; i < 3; i++) {
-        const seg = sc.createMesh({
-            mesh: 'box',
-            color: [0.46, 0.54, 0.62],
-            emissive: [0.08, 0.24, 0.32],
-            position: [-1.5 + i * 1.0, 0.08, 0],
-            scale: [0.92, 0.22, 2.1],
-        });
-        r.nodes.spanDeck.push(seg);
+    // Paved frontier supply roads
+    for (const poly of ROADS) {
+        for (let i = 0; i < poly.length - 1; i++) addRoadSegment(sc, poly[i], poly[i + 1]);
     }
 
-    // 4 Strategic Anchor Outposts + vertical supply beacons
-    const anchorColors = {
-        citadel: [0.26, 0.68, 0.98],
-        north_pass: [0.95, 0.68, 0.25],
-        river_span: [0.35, 0.90, 0.75],
-        iron_quarry: [0.88, 0.48, 0.22],
+    // Western Ridge Overlook (crossfire parapet for Fall Back & Lure!)
+    const [rx, rz] = to3D(RIDGE_OVERLOOK.x, RIDGE_OVERLOOK.y);
+    addBox(sc, '#344154', [rx, 0.35, rz], [3.4, 0.7, 2.4]);
+    addBox(sc, '#4a5c74', [rx + 1.4, 0.82, rz], [0.35, 0.45, 2.1]);
+
+    // Northern mountain cliffs flanking North Pass
+    addBox(sc, '#2e3542', [2.2, 1.15, -9.2], [4.2, 2.3, 3.2]);
+    addBox(sc, '#394150', [10.0, 1.25, -8.5], [4.8, 2.5, 3.6]);
+    addBox(sc, '#272f3c', [6.2, 0.55, -10.5], [4.0, 1.1, 1.8]);
+
+    // Quarry stepped terraces & ore furnace
+    const [qx, qz] = to3D(ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y);
+    addBox(sc, '#4b3728', [qx, 0.16, qz], [5.8, 0.32, 4.4]);
+    addBox(sc, '#634631', [qx + 1.4, 0.45, qz + 0.9], [2.0, 0.48, 1.6]);
+    addBox(sc, '#b45309', [qx - 1.5, 0.7, qz - 1.1], [0.9, 1.1, 0.9], { emissive: 0.5, emissiveColor: '#f59e0b' });
+
+    // Articulated River Bridge (stone abutments + truss towers + 3 collapsible deck spans)
+    addBox(sc, '#475569', [-2.1, 0.18, 0], [0.9, 0.55, 2.5]);
+    addBox(sc, '#475569', [1.1, 0.18, 0], [0.9, 0.55, 2.5]);
+    addBox(sc, '#64748b', [-1.8, 1.0, -1.1], [0.22, 1.5, 0.22]);
+    addBox(sc, '#64748b', [-1.8, 1.0, 1.1], [0.22, 1.5, 0.22]);
+    addBox(sc, '#64748b', [0.8, 1.0, -1.1], [0.22, 1.5, 0.22]);
+    addBox(sc, '#64748b', [0.8, 1.0, 1.1], [0.22, 1.5, 0.22]);
+    addBox(sc, '#64748b', [-0.5, 1.72, -1.1], [2.8, 0.16, 0.18]);
+    addBox(sc, '#64748b', [-0.5, 1.72, 1.1], [2.8, 0.16, 0.18]);
+    for (let i = 0; i < 3; i++) {
+        r.nodes.spanDeck.push(addBox(sc, '#5d6e82', [-1.4 + i * 0.9, 0.12, 0], [0.88, 0.22, 2.1], {
+            emissive: 0.2, emissiveColor: '#38bdf8',
+        }));
+    }
+
+    // 4 Stronghold Fortifications + Supply-Level Beacons
+    const beaconColors = {
+        citadel: '#38bdf8',
+        north_pass: '#f59e0b',
+        river_span: '#2dd4bf',
+        iron_quarry: '#fb923c',
     };
     for (const [key, pt] of Object.entries(ANCHOR_COORDS)) {
         const [wx, wz] = to3D(pt.x, pt.y);
-        sc.createMesh({
-            mesh: 'box',
-            color: [0.24, 0.29, 0.38],
-            position: [wx, 0.32, wz],
-            scale: key === 'citadel' ? [2.2, 0.65, 2.2] : [1.5, 0.5, 1.5],
-        });
-        const col = anchorColors[key];
+        if (key === 'citadel') {
+            addBox(sc, '#2d3a4f', [wx, 0.42, wz], [2.8, 0.84, 2.8]);
+            addBox(sc, '#3f516c', [wx, 1.05, wz], [1.7, 0.55, 1.7]);
+            addBox(sc, '#475569', [wx - 1.2, 0.85, wz - 1.2], [0.55, 1.7, 0.55]);
+            addBox(sc, '#475569', [wx - 1.2, 0.85, wz + 1.2], [0.55, 1.7, 0.55]);
+        } else if (key !== 'river_span') {
+            addBox(sc, '#334155', [wx, 0.36, wz], [1.9, 0.72, 1.9]);
+            addBox(sc, '#475569', [wx - 0.7, 0.78, wz - 0.7], [0.42, 1.1, 0.42]);
+            addBox(sc, '#475569', [wx + 0.7, 0.78, wz + 0.7], [0.42, 1.1, 0.42]);
+        }
+        const col = beaconColors[key];
         r.nodes.beacons[key] = sc.createMesh({
-            mesh: 'box',
+            mesh: 'cylinder',
             color: col,
-            emissive: [col[0] * 0.45, col[1] * 0.45, col[2] * 0.45],
-            position: [wx, 1.1, wz],
-            scale: [0.45, 1.2, 0.45],
+            emissive: 0.65,
+            emissiveColor: col,
+            position: [wx, 1.4, wz],
+            scale: [0.34, 1.2, 0.34],
+            castsShadow: true,
         });
     }
 
-    // 3 Friendly Squads
-    const sqColors = [[0.30, 0.78, 1.0], [0.44, 0.94, 0.62], [0.98, 0.68, 0.22]];
+    // 3 Friendly Squads (3-unit articulated wedge formation each!)
+    const sqCols = ['#38bdf8', '#34d399', '#f59e0b'];
     for (let i = 0; i < 3; i++) {
-        r.nodes.squads.push(sc.createMesh({
-            mesh: 'sphere',
-            color: sqColors[i],
-            emissive: [sqColors[i][0] * 0.3, sqColors[i][1] * 0.3, sqColors[i][2] * 0.3],
-            position: [-4, 0.55, i * 1.5 - 1.5],
-            scale: [0.65, 0.45, 0.85],
-        }));
+        const units = [];
+        for (let u = 0; u < 3; u++) {
+            units.push(sc.createMesh({
+                mesh: u === 0 ? 'capsule' : 'box',
+                color: sqCols[i],
+                emissive: 0.35,
+                emissiveColor: sqCols[i],
+                position: [-4, 0.5, i * 1.5 - 1.5],
+                scale: u === 0 ? [0.46, 0.68, 0.46] : [0.42, 0.42, 0.54],
+                castsShadow: true,
+            }));
+        }
+        r.nodes.squads.push(units);
     }
 
-    // 3 Supply Convoys + 1 Engineer Rig
+    // 3 Multi-part Armored Supply Convoys (cab + cargo bed)
     for (let i = 0; i < 3; i++) {
-        r.nodes.convoys.push(sc.createMesh({
-            mesh: 'box',
-            color: [0.96, 0.88, 0.36],
-            emissive: [0.35, 0.30, 0.06],
-            position: [-10, 0.35, (i - 1) * 1.0],
-            scale: [0.75, 0.36, 0.48],
-        }));
+        const cab = addBox(sc, '#facc15', [-10, 0.35, 0], [0.44, 0.36, 0.44], { emissive: 0.3, emissiveColor: '#fde047' });
+        const bed = addBox(sc, '#ca8a04', [-10.5, 0.32, 0], [0.64, 0.34, 0.48]);
+        r.nodes.convoys.push({ cab, bed });
     }
-    r.nodes.engineer = sc.createMesh({
-        mesh: 'box',
-        color: [0.24, 0.94, 0.88],
-        emissive: [0.08, 0.45, 0.45],
-        position: [-4, 0.38, 0],
-        scale: [0.58, 0.42, 0.58],
+
+    // Engineer Rig
+    r.nodes.engineer = addBox(sc, '#2dd4bf', [-4, 0.42, 0.8], [0.68, 0.48, 0.56], {
+        emissive: 0.5, emissiveColor: '#2dd4bf',
     });
 
-    // Pool of 24 reusable 3D raider meshes (parked below ground when inactive)
-    for (let i = 0; i < 24; i++) {
+    // Pool of 28 Raider / Mortar meshes
+    for (let i = 0; i < 28; i++) {
         r.nodes.raiders.push(sc.createMesh({
             mesh: 'sphere',
-            color: [0.96, 0.24, 0.34],
-            emissive: [0.55, 0.08, 0.14],
-            position: [0, -10, 0],
+            color: '#f43f5e',
+            emissive: 0.65,
+            emissiveColor: '#e11d48',
+            position: [0, -12, 0],
             scale: [0.46, 0.46, 0.46],
+            castsShadow: true,
         }));
     }
+
+    // Pool of 12 glowing 3D tracer / mortar bolt meshes
+    for (let i = 0; i < 12; i++) {
+        r.nodes.bolts.push(sc.createMesh({
+            mesh: 'box',
+            color: '#fef08a',
+            emissive: 1.4,
+            emissiveColor: '#fde047',
+            position: [0, -12, 0],
+            scale: [0.1, 0.1, 1.0],
+            unlit: true,
+        }));
+    }
+
     applyCamera(r);
 }
 
@@ -158,7 +258,7 @@ export function setCameraPreset(r, preset) {
 export function orbitCamera(r, dYaw, dPitch, dZoom) {
     r.orbitYaw += dYaw;
     r.orbitPitch = Math.max(-0.45, Math.min(0.45, r.orbitPitch + dPitch));
-    r.zoom = Math.max(0.6, Math.min(1.8, r.zoom * (dZoom || 1)));
+    r.zoom = Math.max(0.55, Math.min(1.85, r.zoom * (dZoom || 1)));
     applyCamera(r);
 }
 
@@ -173,23 +273,77 @@ function applyCamera(r) {
     r.scene.setCamera({
         position: [tx + ox * c - oz * s, Math.max(4.5, ty + oy), tz + ox * s + oz * c],
         target: [tx, ty, tz],
-        fov: 44,
+        fov: 42,
     });
 }
 
-function setNodePos(node, x, y, z) {
+export function projectWorld(r, gx, gy, yLift) {
+    if (!r.mainCanvas) return null;
+    const cw = r.mainCanvas.clientWidth || r.mainCanvas.width || 640;
+    const ch = r.mainCanvas.clientHeight || r.mainCanvas.height || 400;
+    if (r.scene && typeof r.scene.projectLocal === 'function') {
+        const [wx, wz] = to3D(gx, gy);
+        const p = r.scene.projectLocal(wx, yLift || 0.5, wz);
+        if (!p || p.behind) return null;
+        return { x: p.x, y: p.y };
+    }
+    return { x: (gx / MAP_W) * cw, y: (gy / MAP_H) * ch };
+}
+
+export function pickEntityAt(r, world, cssX, cssY) {
+    if (!r.mainCanvas) return null;
+    let gx = null, gy = null;
+    if (r.scene && typeof r.scene.unprojectLocal === 'function') {
+        const ray = r.scene.unprojectLocal(cssX, cssY);
+        if (ray && ray.dir) {
+            const dy = ray.dir[1];
+            if (Math.abs(dy) > 1e-4) {
+                const denom = dy !== 0 ? dy : 1.0;
+                const t = (0.35 - ray.origin[1]) / denom;
+                if (t > 0) {
+                    const pt = from3D(ray.origin[0] + ray.dir[0] * t, ray.origin[2] + ray.dir[2] * t);
+                    gx = pt.x; gy = pt.y;
+                }
+            }
+        }
+    } else {
+        const cw = Math.max(1, r.mainCanvas.clientWidth || r.mainCanvas.width || 640);
+        const ch = Math.max(1, r.mainCanvas.clientHeight || r.mainCanvas.height || 400);
+        gx = (cssX / cw) * MAP_W;
+        gy = (cssY / ch) * MAP_H;
+    }
+    if (gx == null) return null;
+
+    let best = null, bestD = 5.2;
+    for (const sq of world.squads) {
+        const d = Math.hypot(sq.x - gx, sq.y - gy);
+        if (d < bestD) { bestD = d; best = { type: 'squad', key: sq.id }; }
+    }
+    for (const [key, pt] of Object.entries(ANCHOR_COORDS)) {
+        const d = Math.hypot(pt.x - gx, pt.y - gy);
+        if (d < bestD) { bestD = d; best = { type: 'sector', key }; }
+    }
+    return best;
+}
+
+function setPos(node, x, y, z) {
     if (!node) return;
     if (typeof node.setPosition === 'function') node.setPosition(x, y, z);
     else if (node.position) { node.position[0] = x; node.position[1] = y; node.position[2] = z; }
 }
 
-function setNodeScale(node, x, y, z) {
-    if (!node) return;
-    if (typeof node.setScale === 'function') node.setScale(x, y, z);
+function setScale(node, x, y, z) {
+    if (node && typeof node.setScale === 'function') node.setScale(x, y, z);
 }
 
-export function renderFrame(r, world, cog) {
-    // Sync canvas dimensions cleanly
+function setYaw(node, yawRad) {
+    if (!node) return;
+    const q = [0, Math.sin(yawRad * 0.5), 0, Math.cos(yawRad * 0.5)];
+    if (typeof node.setRotation === 'function') node.setRotation(q[0], q[1], q[2], q[3]);
+    else if (node.rotation) node.rotation = q;
+}
+
+export function renderFrame(r, world) {
     if (r.mainCanvas) {
         const w = Math.max(320, r.mainCanvas.clientWidth | 0);
         const h = Math.max(240, r.mainCanvas.clientHeight | 0);
@@ -200,152 +354,142 @@ export function renderFrame(r, world, cog) {
     }
 
     if (r.scene) {
-        // Update destructible bridge segments (sag visibly when damaged!)
-        const intact = world.spanPct / 100;
+        // Destructible bridge decks sag dramatically when <35%
+        const broken = world.spanPct < BRIDGE_MIN_PASSABLE;
         for (let i = 0; i < r.nodes.spanDeck.length; i++) {
-            const sag = world.spanPct < BRIDGE_MIN_PASSABLE ? -0.45 - (i === 1 ? 0.25 : 0) : (1 - intact) * -0.18;
-            setNodePos(r.nodes.spanDeck[i], -1.5 + i * 1.0, 0.08 + sag, 0);
+            const sag = broken ? (-0.52 - (i === 1 ? 0.35 : 0)) : (1 - world.spanPct / 100) * -0.22;
+            setPos(r.nodes.spanDeck[i], -1.4 + i * 0.9, 0.12 + sag, 0);
         }
-        // Update outpost beacons by ammo/supply level
+        // Outpost beacons scale with ammo / depot stockpile
         for (const [key, node] of Object.entries(r.nodes.beacons)) {
             const pt = ANCHOR_COORDS[key];
             const [wx, wz] = to3D(pt.x, pt.y);
-            const lvl = key === 'citadel' ? world.depotPool / 100 : (world.sectors[key].ammo / 100);
-            const h = 0.45 + Math.max(0.1, lvl) * 1.4;
-            setNodePos(node, wx, 0.55 + h * 0.5, wz);
-            setNodeScale(node, 0.45, h, 0.45);
+            const lvl = key === 'citadel' ? world.depotPool / 110 : (key === 'river_span' ? world.spanPct / 100 : world.sectors[key].ammo / 100);
+            const h = 0.45 + Math.max(0.12, lvl) * 1.35;
+            setPos(node, wx, (key === 'citadel' ? 1.2 : 0.7) + h * 0.5, wz);
+            setScale(node, 0.34, h, 0.34);
         }
-        // Squads
+        // 3-unit Squad wedges
         for (let i = 0; i < world.squads.length; i++) {
             const sq = world.squads[i];
+            const units = r.nodes.squads[i];
             const [wx, wz] = to3D(sq.x, sq.y);
-            setNodePos(r.nodes.squads[i], wx, 0.52, wz);
+            const c = Math.cos(sq.heading), s = Math.sin(sq.heading);
+            const offsets = [[0.35, 0], [-0.35, -0.42], [-0.35, 0.42]];
+            for (let u = 0; u < 3; u++) {
+                const ox = offsets[u][0] * c - offsets[u][1] * s;
+                const oz = offsets[u][0] * s + offsets[u][1] * c;
+                setPos(units[u], wx + ox, u === 0 ? 0.56 : 0.42, wz + oz);
+                setYaw(units[u], -sq.heading + Math.PI * 0.5);
+            }
         }
-        // Convoys
+        // Multi-part supply convoys
         for (let i = 0; i < world.convoys.length; i++) {
-            const c = world.convoys[i];
-            const [wx, wz] = to3D(c.x, c.y);
-            setNodePos(r.nodes.convoys[i], wx, c.state === 'ambushed' ? 0.65 + Math.sin(world.time * 12) * 0.14 : 0.36, wz);
+            const cv = world.convoys[i];
+            const pair = r.nodes.convoys[i];
+            const [wx, wz] = to3D(cv.x, cv.y);
+            const y = cv.state === 'ambushed' ? 0.52 + Math.sin(world.time * 14) * 0.14 : 0.34;
+            const c = Math.cos(cv.heading), s = Math.sin(cv.heading);
+            setPos(pair.cab, wx + c * 0.32, y + 0.04, wz + s * 0.32);
+            setPos(pair.bed, wx - c * 0.24, y, wz - s * 0.24);
+            setYaw(pair.cab, -cv.heading);
+            setYaw(pair.bed, -cv.heading);
         }
-        // Engineer
+        // Engineer rig
         {
             const [wx, wz] = to3D(world.engineer.x, world.engineer.y);
-            setNodePos(r.nodes.engineer, wx, world.engineer.repairing ? 0.46 + Math.abs(Math.sin(world.time * 10)) * 0.15 : 0.36, wz);
+            setPos(r.nodes.engineer, wx, world.engineer.repairing ? 0.46 + Math.abs(Math.sin(world.time * 12)) * 0.16 : 0.38, wz);
         }
-        // Raiders
+        // Raiders & Mortars
         for (let i = 0; i < r.nodes.raiders.length; i++) {
             const rd = world.raiders[i];
             if (rd && rd.hp > 0) {
                 const [wx, wz] = to3D(rd.x, rd.y);
-                setNodePos(r.nodes.raiders[i], wx, 0.45 + Math.sin(world.time * 6 + i) * 0.08, wz);
+                const big = rd.kind === 'mortar' ? 0.68 : 0.44;
+                setPos(r.nodes.raiders[i], wx, 0.46 + Math.sin(world.time * 7 + i) * 0.07, wz);
+                setScale(r.nodes.raiders[i], big, big, big);
             } else {
-                setNodePos(r.nodes.raiders[i], 0, -10, 0);
+                setPos(r.nodes.raiders[i], 0, -12, 0);
+            }
+        }
+        // 3D combat bolts
+        for (let i = 0; i < r.nodes.bolts.length; i++) {
+            const tr = world.tracers[i];
+            if (tr) {
+                const [x0, z0] = to3D(tr.x0, tr.y0);
+                const [x1, z1] = to3D(tr.x1, tr.y1);
+                const frac = (world.time * 4.5 + i * 0.23) % 1;
+                const bx = x0 + (x1 - x0) * frac;
+                const bz = z0 + (z1 - z0) * frac;
+                const arcY = tr.kind === 'mortar' ? (0.6 + Math.sin(frac * Math.PI) * 2.8) : 0.72;
+                const yaw = Math.atan2(x1 - x0, z1 - z0);
+                setPos(r.nodes.bolts[i], bx, arcY, bz);
+                setScale(r.nodes.bolts[i], tr.kind === 'mortar' ? 0.22 : 0.11, tr.kind === 'mortar' ? 0.22 : 0.11, tr.kind === 'mortar' ? 0.55 : 1.15);
+                setYaw(r.nodes.bolts[i], yaw);
+            } else {
+                setPos(r.nodes.bolts[i], 0, -12, 0);
             }
         }
         if (typeof r.scene.render === 'function') r.scene.render();
     } else if (r.fallback2d) {
-        drawTacticalMap(r.fallback2d, r.mainCanvas.width, r.mainCanvas.height, world, cog, true);
+        drawMinimap(r.fallback2d, r.mainCanvas.width, r.mainCanvas.height, world, true);
     }
 
     if (r.radarCtx && r.radarCanvas) {
-        drawTacticalMap(r.radarCtx, r.radarCanvas.width, r.radarCanvas.height, world, cog, false);
+        drawMinimap(r.radarCtx, r.radarCanvas.width, r.radarCanvas.height, world, false);
     }
 }
 
-function drawTacticalMap(ctx, w, h, world, cog, large) {
+function drawMinimap(ctx, w, h, world, large) {
     ctx.fillStyle = '#09101a';
     ctx.fillRect(0, 0, w, h);
     const sx = w / MAP_W, sy = h / MAP_H;
 
-    // Subtle tactical grid
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 8; x < MAP_W; x += 8) { ctx.moveTo(x * sx, 0); ctx.lineTo(x * sx, h); }
-    for (let y = 8; y < MAP_H; y += 8) { ctx.moveTo(0, y * sy); ctx.lineTo(w, y * sy); }
-    ctx.stroke();
+    // Roads
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = large ? 4 : 2;
+    for (const poly of ROADS) {
+        ctx.beginPath();
+        poly.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x * sx, p.y * sy) : ctx.lineTo(p.x * sx, p.y * sy));
+        ctx.stroke();
+    }
 
-    // River canyon
-    ctx.fillStyle = 'rgba(14, 90, 152, 0.55)';
-    ctx.fillRect((RIVER_X - 2) * sx, 0, 4 * sx, h);
+    // River & Bridge
+    ctx.fillStyle = 'rgba(14, 90, 152, 0.65)';
+    ctx.fillRect((RIVER_X - 1.8) * sx, 0, 3.6 * sx, h);
+    ctx.fillStyle = world.spanPct >= BRIDGE_MIN_PASSABLE ? '#38bdf8' : '#ef4444';
+    ctx.fillRect((RIVER_X - 2.4) * sx, (SPAN_Y - 1.5) * sy, 4.8 * sx, 3.0 * sy);
 
-    // Bridge deck color-coded by structural integrity
-    const spanOk = world.spanPct >= BRIDGE_MIN_PASSABLE;
-    ctx.fillStyle = spanOk ? '#38bdf8' : '#ef4444';
-    ctx.fillRect((RIVER_X - 2.6) * sx, (SPAN_Y - 1.5) * sy, 5.2 * sx, 3.0 * sy);
-
-    // Threat rings & sector anchors
+    // Sectors & threat halos
     for (const [key, pt] of Object.entries(ANCHOR_COORDS)) {
         const px = pt.x * sx, py = pt.y * sy;
         const sec = world.sectors[key];
-        if (sec.threat > 0.15) {
-            ctx.fillStyle = 'rgba(239, 68, 68, ' + (0.14 + sec.threat * 0.25).toFixed(2) + ')';
-            ctx.beginPath();
-            ctx.arc(px, py, (4 + sec.threat * 5) * sx, 0, Math.PI * 2);
-            ctx.fill();
+        if (sec.threat > 0.1) {
+            ctx.fillStyle = 'rgba(239, 68, 68, ' + (0.18 + sec.threat * 0.28).toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(px, py, (4 + sec.threat * 5) * sx, 0, Math.PI * 2); ctx.fill();
         }
-        ctx.strokeStyle = world.selectedSector === key ? '#fde047' : '#94a3b8';
-        ctx.lineWidth = world.selectedSector === key ? 2 : 1.2;
-        ctx.strokeRect(px - 6, py - 6, 12, 12);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = (large ? '12px' : '9px') + ' monospace';
-        ctx.fillText(callsignOfSector(world, key), px - 24, py - 10);
+        const sel = world.selection && world.selection.type === 'sector' && world.selection.key === key;
+        ctx.strokeStyle = sel ? '#fde047' : '#cbd5e1';
+        ctx.lineWidth = sel ? 2 : 1.2;
+        ctx.strokeRect(px - 5, py - 5, 10, 10);
     }
 
-    // Convoy routes & convoys
+    // Convoys, squads, raiders
     for (const c of world.convoys) {
         if (c.state === 'docked') continue;
         ctx.fillStyle = c.state === 'ambushed' ? '#f97316' : '#facc15';
         ctx.fillRect(c.x * sx - 3, c.y * sy - 3, 6, 6);
     }
-
-    // Engineer
-    ctx.fillStyle = '#2dd4bf';
-    ctx.beginPath();
-    ctx.arc(world.engineer.x * sx, world.engineer.y * sy, large ? 5 : 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Squads + maneuver vectors
-    for (let i = 0; i < world.squads.length; i++) {
-        const sq = world.squads[i];
+    for (const sq of world.squads) {
         ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(sq.x * sx, sq.y * sy);
-        ctx.lineTo(sq.tx * sx, sq.ty * sy);
-        ctx.stroke();
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath(); ctx.moveTo(sq.x * sx, sq.y * sy); ctx.lineTo(sq.tx * sx, sq.ty * sy); ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = sq.color;
-        ctx.beginPath();
-        ctx.arc(sq.x * sx, sq.y * sy, large ? 6 : 4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(sq.x * sx, sq.y * sy, large ? 5.5 : 3.6, 0, Math.PI * 2); ctx.fill();
     }
-
-    // Raiders
-    ctx.fillStyle = '#f43f5e';
     for (const rd of world.raiders) {
-        ctx.beginPath();
-        ctx.arc(rd.x * sx, rd.y * sy, large ? 4 : 2.5, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Combat tracers
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    for (const tr of world.tracers) {
-        ctx.moveTo(tr.x0 * sx, tr.y0 * sy);
-        ctx.lineTo(tr.x1 * sx, tr.y1 * sy);
-    }
-    ctx.stroke();
-
-    // Top scoreCandidates badge on large canvas
-    if (large && cog && cog.lastScores && cog.lastScores.length) {
-        const best = cog.lastScores[0];
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-        ctx.fillRect(10, 10, 340, 26);
-        ctx.fillStyle = '#7dd3fc';
-        ctx.font = '12px monospace';
-        ctx.fillText('Vanguard Top Maneuver: ' + best.squad + ' -> ' + best.order + ' (' + best.margin.toFixed(2) + ' nats)', 18, 27);
+        ctx.fillStyle = rd.kind === 'mortar' ? '#fb923c' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(rd.x * sx, rd.y * sy, rd.kind === 'mortar' ? 3.4 : 2.3, 0, Math.PI * 2); ctx.fill();
     }
 }

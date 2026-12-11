@@ -15,12 +15,14 @@ import {
 } from '/app/prompts.js';
 import {
     addLog,
+    addCallout,
     acknowledgeGateDelta,
     applyQuartermasterOrder,
     applyVanguardOrder,
     buildGateDigest,
     callsignOfSector,
     freeConvoyCount,
+    ANCHOR_COORDS,
     BRIDGE_MIN_PASSABLE,
 } from '/app/world.js';
 
@@ -240,7 +242,7 @@ export function stepCognitiveNow(cog) {
         return { woke: false, gate };
     }
     cog.metrics.d0_gate.wakes++;
-    addLog(w, 'L0 GATE', 'Wake [' + gate.event + ' @ ' + gate.sector + '] in ' + cog.metrics.d0_gate.ms.toFixed(1) + ' ms', 'accent');
+    addLog(w, 'SCOUT', 'Alert: ' + gate.event + ' @ ' + callsignOfSector(w, gate.sector) + ' (' + cog.metrics.d0_gate.ms.toFixed(1) + ' ms)', 'accent');
 
     let cmd, qm, ord;
     if (cog.mode === 'neural') {
@@ -259,7 +261,7 @@ export function stepCognitiveNow(cog) {
         };
         cmd = runSliver(cog, 'd2_command', formatCommandPrompt(cmdState), cog.grammars.command, 48).obj;
         w.reserveMin = cmd.reserveMin;
-        addLog(w, 'L2 CMD', cmd.posture + ' -> "' + cmd.focus + '" (res>=' + cmd.reserveMin + ') in ' + cog.metrics.d2_command.ms.toFixed(1) + ' ms', 'info');
+        addLog(w, 'COMMAND', cmd.posture + ' @ "' + cmd.focus + '" (reserve>=' + cmd.reserveMin + 't, ' + cog.metrics.d2_command.ms.toFixed(1) + ' ms)', 'info');
 
         // L1 Quartermaster with LIVE mid-generation VerifiedValidator SMT masking
         const maxSpend = Math.max(20, Math.min(80, Math.floor(Math.max(20, w.depotPool - cmd.reserveMin) / 5) * 5));
@@ -294,7 +296,7 @@ export function stepCognitiveNow(cog) {
             violations: vr.violations || [],
             summary: 'Spend ' + spend + '/' + maxSpend + ' (A:' + qm.ammo + ' F:' + qm.fuel + ' S:' + qm.steel + ') · Convoys ' + qm.convoys + '/' + freeConvoys,
         };
-        addLog(w, 'L1 QM·SMT', qm.task + ' -> "' + qm.target + '" (' + spend + '/' + maxSpend + ') ' + (vr.valid ? 'SMT✔' : 'SMT✗') + ' ' + cog.metrics.d1_quartermaster.ms.toFixed(1) + ' ms', vr.valid ? 'ok' : 'err');
+        addLog(w, 'LOGISTICS', qm.task + ' -> "' + qm.target + '" (' + spend + '/' + maxSpend + 't, Proof ' + (vr.valid ? '✔' : '✗') + ') ' + cog.metrics.d1_quartermaster.ms.toFixed(1) + ' ms', vr.valid ? 'ok' : 'err');
 
         // L1 Vanguard: BOTH single-pass scoreCandidates AND direct pointer-copy order synthesis
         const vgState = {
@@ -324,14 +326,14 @@ export function stepCognitiveNow(cog) {
         cog.metrics.d1_scorer.last = cog.lastScores[0] || null;
 
         ord = runSliver(cog, 'd1_vanguard', formatVanguardOrderPrompt(vgState), cog.grammars.vanguardOrder, 48).obj;
-        addLog(w, 'L1 VGD', ord.squad + ' -> ' + ord.order + ' @ "' + ord.anchor + '" (varlen batch ' + scMs.toFixed(1) + ' ms)', 'accent');
+        addLog(w, 'VANGUARD', ord.squad + ' -> ' + ord.order + ' @ "' + ord.anchor + '" (6 moves ranked in ' + scMs.toFixed(1) + ' ms)', 'accent');
     } else {
         const res = heuristicEpisode(cog, gate);
         cmd = res.cmd; qm = res.qm; ord = res.ord;
     }
 
     applyQuartermasterOrder(w, qm);
-    applyVanguardOrder(w, ord);
+    applyVanguardOrder(w, ord, cog.plasticity.compiledCount > 0 && ord.order === 'fall_back_lure');
     acknowledgeGateDelta(w);
     cog.criticFault = 'none';
     cog.pendingCritic = { posture: cmd.posture, order: ord.order, task: qm.task, convoys: qm.convoys };
@@ -368,16 +370,18 @@ export function runCriticCheckNow(cog) {
     if (crit.verdict !== 'verified') {
         cog.metrics.d3_critic.selfHeals++;
         cog.criticFault = crit.fault;
-        addLog(w, 'L3 CRITIC', 'Fault [' + crit.fault + '] -> ' + crit.verdict + ' (self-healing!)', 'err');
+        addLog(w, 'INSPECTOR', 'Detected ' + crit.fault + ' -> self-healing with ' + crit.verdict + '!', 'err');
         // Execute immediate self-healing adjustment
         if (crit.verdict === 'replan_escort') {
+            addCallout(w, ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y, 'Inspector Self-Heal: Dispatching Escort!', 'ok');
             applyVanguardOrder(w, { squad: w.squadNames.b, order: 'screen_convoy', anchor: w.names.quarry });
             applyQuartermasterOrder(w, { ammo: 15, fuel: 10, steel: 5, convoys: 1, target: w.names.quarry, task: 'escort_haul' });
         } else if (crit.verdict === 'replan_repair') {
+            addCallout(w, ANCHOR_COORDS.river_span.x, ANCHOR_COORDS.river_span.y, 'Inspector Self-Heal: Emergency Steel!', 'ok');
             applyQuartermasterOrder(w, { ammo: 5, fuel: 5, steel: 20, convoys: 1, target: w.names.span, task: 'repair_span' });
         }
     } else {
-        addLog(w, 'L3 CRITIC', 'Outcome verified (span=' + delta.spanPctAfter + '%, ammo=' + delta.frontAmmoAfter + '%).', 'ok');
+        addLog(w, 'INSPECTOR', 'Battlefield check passed (Bridge ' + delta.spanPctAfter + '%, Ammo ' + delta.frontAmmoAfter + '%).', 'ok');
     }
     return crit;
 }
@@ -437,16 +441,16 @@ export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
         return { ...cog.plasticity };
     }
 
-    const trPair = bro.lm.loadReflexTrainer(cog.weightsDir + '/d1_vanguard', { lr: 3.5e-4, weightDecay: 0.0 });
+    const trPair = bro.lm.loadReflexTrainer(cog.weightsDir + '/d1_vanguard', { lr: 4.5e-4, weightDecay: 0.0 });
     const tr = trPair.trainer;
-    const steps = 24;
+    const steps = 28;
     const lossHistory = [];
 
     const replayScenarios = [
-        { sector: 'north_pass', event: 'ambush', posture: 'fortify', squadSlot: 'a', order: 'hold_choke', anchorSlot: 'north' },
         { sector: 'citadel', event: 'breakthrough', posture: 'fortify', squadSlot: 'a', order: 'counter_push', anchorSlot: 'citadel' },
         { sector: 'iron_quarry', event: 'ammo_starve', posture: 'surge_resupply', squadSlot: 'b', order: 'screen_convoy', anchorSlot: 'quarry' },
         { sector: 'north_pass', event: 'flank_feint', posture: 'counter_flank', squadSlot: 'b', order: 'flank_raid', anchorSlot: 'north' },
+        { sector: 'north_pass', event: 'ambush', posture: 'fortify', squadSlot: 'a', order: 'hold_choke', anchorSlot: 'north' },
     ];
 
     for (let s = 0; s < steps; s++) {
@@ -464,8 +468,8 @@ export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
                 focus,
                 squads: sq,
                 names: nm,
-                spanPct: 76 + k * 5,
-                frontAmmo: 62 + k * 4,
+                spanPct: 72 + k * 8,
+                frontAmmo: 56 + k * 10,
                 convoyHit: false,
             };
             batch.push({
@@ -473,25 +477,27 @@ export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
                 target: JSON.stringify({ order: targetLesson.order, anchor, squad: sq[targetLesson.squadSlot || 'a'] }),
             });
 
-            // Non-conflicting replay anchor to prevent catastrophic forgetting
-            const rep = replayScenarios[(s + k) % replayScenarios.length];
-            const repFocus = rep.sector === 'citadel' ? nm.citadel : (rep.sector === 'iron_quarry' ? nm.quarry : nm.north);
-            const repSt = {
-                doctrine: cog.world.doctrine,
-                posture: rep.posture,
-                event: rep.event,
-                sector: rep.sector,
-                focus: repFocus,
-                squads: sq,
-                names: nm,
-                spanPct: 86,
-                frontAmmo: 70,
-                convoyHit: false,
-            };
-            batch.push({
-                prompt: formatVanguardOrderPrompt(repSt),
-                target: JSON.stringify({ order: rep.order, anchor: nm[rep.anchorSlot], squad: sq[rep.squadSlot] }),
-            });
+            // Non-conflicting replay anchor (2:1 lesson:replay ratio for fast, clean convergence)
+            if (k < 2) {
+                const rep = replayScenarios[(s + k) % replayScenarios.length];
+                const repFocus = rep.sector === 'citadel' ? nm.citadel : (rep.sector === 'iron_quarry' ? nm.quarry : nm.north);
+                const repSt = {
+                    doctrine: cog.world.doctrine,
+                    posture: rep.posture,
+                    event: rep.event,
+                    sector: rep.sector,
+                    focus: repFocus,
+                    squads: sq,
+                    names: nm,
+                    spanPct: 86,
+                    frontAmmo: 76,
+                    convoyHit: false,
+                };
+                batch.push({
+                    prompt: formatVanguardOrderPrompt(repSt),
+                    target: JSON.stringify({ order: rep.order, anchor: nm[rep.anchorSlot], squad: sq[rep.squadSlot] }),
+                });
+            }
         }
         const m = tr.trainStep(batch);
         lossHistory.push(m.loss);
@@ -512,8 +518,8 @@ export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
 
     addLog(
         cog.world,
-        'PLASTICITY',
-        'Compiled "' + cog.plasticity.activeLesson + '" into d1_vanguard GPU weights in ' +
+        'GPU TRAIN',
+        'Rewired Field Commander for "' + cog.plasticity.activeLesson + '" in ' +
         (trainMs / 1000).toFixed(2) + 's (loss ' + cog.plasticity.firstLoss.toFixed(2) + ' -> ' + cog.plasticity.lastLoss.toFixed(2) + ')!',
         'ok'
     );

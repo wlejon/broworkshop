@@ -2,32 +2,28 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Iron Doctrine — Cognitive Physics Theater</title>
+  <title>Iron Doctrine — Living Neural Strategy Theater</title>
   <link rel="stylesheet" href="/lib/kit/kit.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="k-app">
   <header class="k-header">
     <h1>Iron Doctrine</h1>
-    <span class="k-sub">Cognitive Physics Theater — 6 Cooperating Micro-Reflex Institutions + Live SMT &amp; GPU Plasticity</span>
+    <span class="k-sub">Real-Time Strategy Run by 6 Millisecond GPU Neural Officers — Watch, Command, &amp; Train Weights Live</span>
     <span class="k-spacer"></span>
-    <span class="badge" id="neural-badge">Booting circuits…</span>
-    <span class="badge muted" id="vram-badge">VRAM —</span>
+    <button id="btn-guide-open" class="small">Guide</button>
+    <span class="badge" id="neural-badge">Booting officers…</span>
+    <span class="badge muted" id="vram-badge">GPU —</span>
   </header>
 
   <div class="k-toolbar">
     <button id="btn-pause" class="small">Pause</button>
-    <button id="btn-speed" class="small">Speed 1x</button>
-    <span class="sep"></span>
-    <button id="btn-ambush" class="small">Raid North</button>
-    <button id="btn-sabotage" class="small danger">Sabotage Span</button>
-    <button id="btn-raid-span" class="small">Assault Intact Span</button>
-    <button id="btn-starve" class="small">Starve Quarry</button>
-    <button id="btn-convoy-hit" class="small danger">Ambush Convoy</button>
-    <button id="btn-oov" class="small primary">Rename Callsigns (OOV)</button>
+    <button id="btn-speed" class="small">1x</button>
+    <button id="btn-auto-camp" class="small active">Auto Waves: ON</button>
+    <button id="btn-next-wave" class="small primary">Next Wave Now</button>
     <span class="k-spacer"></span>
     <button id="cam-overview" class="small active">Overview</button>
-    <button id="cam-span" class="small">Span</button>
+    <button id="cam-span" class="small">Bridge</button>
     <button id="cam-north" class="small">North</button>
     <button id="cam-quarry" class="small">Quarry</button>
   </div>
@@ -35,71 +31,119 @@
   <div class="k-body">
     <aside class="k-side left-dock">
       <div class="k-panel">
-        <h2>Active Faction Doctrine</h2>
+        <h2>Chain of Command (6 GPU Officers)</h2>
+        <div id="circuit-list" class="circuit-list"></div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Teach Officers New Tactics (GPU)</h2>
         <div class="btn-grid" id="doctrine-bar">
           <button data-doc="BULWARK" class="small active">Bulwark</button>
           <button data-doc="ELASTIC_AMBUSH" class="small">Elastic</button>
           <button data-doc="SCORCHED_SPAN" class="small">Scorched</button>
         </div>
-        <div class="kv-row"><span>Active Callsigns</span><strong id="callsign-summary">Default</strong></div>
-      </div>
-
-      <div class="k-panel">
-        <h2>3-Level Neural Clockwork</h2>
-        <div id="circuit-list" class="circuit-list"></div>
-      </div>
-
-      <div class="k-panel">
-        <h2>Train Officers (GPU ReflexTrainer)</h2>
-        <div class="lesson-controls">
-          <select id="lesson-select">
-            <option value="bridge_lure">Bridge Lure Counter-Trap</option>
-            <option value="convoy_shield">Convoy Iron Shield</option>
-            <option value="recorded">Recorded Field Override</option>
-          </select>
-          <div class="btn-row">
-            <button id="btn-record-ov" class="small">Record Override</button>
-            <button id="btn-compile" class="small primary">Compile Into Weights</button>
-          </div>
+        <select id="lesson-select">
+          <option value="bridge_lure">Bridge Lure Counter-Trap (vs Mortars)</option>
+          <option value="convoy_shield">Convoy Iron Shield (vs Flankers)</option>
+          <option value="recorded">Your Map Override</option>
+        </select>
+        <p class="lesson-preview" id="lesson-preview">
+          Baseline Vanguard holds the exposed bridge under mortar fire (~18% HP). Train it to lure raiders into North Ridge crossfire (~84% HP).
+        </p>
+        <div class="btn-row">
+          <button id="btn-compile" class="small primary">Train Officer (~1.5s)</button>
+          <button id="btn-showdown" class="small">Test Siege Now</button>
         </div>
-        <div class="kv-row"><span>Plasticity</span><strong id="plasticity-stat">Untrained (baseline)</strong></div>
-        <canvas id="loss-canvas" width="248" height="68"></canvas>
+        <div class="kv-row"><span>Training</span><strong id="plasticity-stat">Baseline weights</strong></div>
+        <div class="compare-strip" id="compare-strip">Battlefield Comparison: run Wave 1, then Train &amp; Test!</div>
+        <canvas id="loss-canvas" width="252" height="56"></canvas>
       </div>
     </aside>
 
     <main class="k-main theater-stage">
-      <div class="k-viewport">
-        <canvas id="theater-canvas"></canvas>
+      <div class="wave-banner" id="wave-banner">
+        <strong id="wave-title">Frontier Standby</strong>
+        <span id="wave-detail">6 GPU neural officers watching the valley…</span>
       </div>
-      <div class="theater-ribbon">
-        <span>Depot: <strong id="hud-depot">90</strong></span>
-        <span>Span: <strong id="hud-span">92%</strong></span>
-        <span>North Ammo: <strong id="hud-nammo">78%</strong></span>
-        <span>Quarry Ammo: <strong id="hud-qammo">74%</strong></span>
-        <span>Raiders: <strong id="hud-raiders">1</strong></span>
-        <span>Self-Heals: <strong id="hud-heals">0</strong></span>
+      <div class="k-viewport" id="viewport-wrap">
+        <canvas id="theater-canvas"></canvas>
+        <canvas id="overlay-canvas"></canvas>
+
+        <div id="guide-card" class="guide-card">
+          <div class="guide-head">
+            <strong>What You Are Watching</strong>
+            <button id="btn-guide-close" class="small">Got It</button>
+          </div>
+          <div class="guide-steps">
+            <div class="guide-step">1. Six Tiny GPU Officers (left) run your defense in milliseconds—filtering calm ticks, dispatching supply convoys, and self-healing ambushes.</div>
+            <div class="guide-step">2. Click any Squad or Stronghold on the 3D map (or bar below) to inspect, rename to any custom name, or issue a manual Field Override.</div>
+            <div class="guide-step">3. Watch Wave 1 at the Bridge: enemy mortars punish holding the bridge. Click Train Officer (~1.5s) then Test Siege Now to rewire GPU weights live!</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="command-bar" id="command-bar">
+        <div class="sel-strip" id="sel-strip">
+          <button data-sel="squad:a" class="small active" id="chip-sq-a">Squad Vanguard</button>
+          <button data-sel="squad:b" class="small" id="chip-sq-b">Squad Rangers</button>
+          <button data-sel="squad:c" class="small" id="chip-sq-c">Squad Battery</button>
+          <span class="sep"></span>
+          <button data-sel="sector:river_span" class="small" id="chip-sec-span">Bridge</button>
+          <button data-sel="sector:north_pass" class="small" id="chip-sec-north">North Pass</button>
+          <button data-sel="sector:iron_quarry" class="small" id="chip-sec-quarry">Quarry</button>
+          <button data-sel="sector:citadel" class="small" id="chip-sec-citadel">Citadel</button>
+        </div>
+
+        <div class="action-strip">
+          <div class="rename-group">
+            <span class="sel-label" id="sel-summary">Squad Vanguard · 100% HP</span>
+            <input id="rename-input" type="text" placeholder="Type any custom name…" maxlength="24">
+            <button id="btn-rename" class="small">Rename</button>
+            <button id="btn-oov" class="small">Randomize Names</button>
+          </div>
+          <div class="order-group" id="squad-orders">
+            <button data-ord="hold_choke" class="small">Hold Choke</button>
+            <button data-ord="fall_back_lure" class="small primary">Lure to Ridge</button>
+            <button data-ord="flank_raid" class="small">Flank Raid</button>
+            <button data-ord="screen_convoy" class="small">Escort Convoy</button>
+            <button data-ord="counter_push" class="small">Counter Push</button>
+          </div>
+          <div class="order-group" id="sector-crises" hidden>
+            <button id="btn-raid-span" class="small primary">Bridge Siege</button>
+            <button id="btn-sabotage" class="small danger">Blow Bridge</button>
+            <button id="btn-convoy-hit" class="small danger">Ambush Convoy</button>
+            <button id="btn-ambush" class="small">Raid North</button>
+            <button id="btn-starve" class="small">Drain Ammo</button>
+          </div>
+        </div>
       </div>
     </main>
 
     <aside class="k-side right right-dock">
       <div class="k-panel">
-        <h2>Tactical Radar &amp; Flow</h2>
-        <canvas id="radar-canvas" width="256" height="176"></canvas>
+        <h2>Tactical Minimap</h2>
+        <canvas id="radar-canvas" width="256" height="164"></canvas>
+        <div class="score-grid">
+          <div><span>Waves Won</span><strong id="hud-waves">0</strong></div>
+          <div><span>Vanguard HP</span><strong id="hud-vg-hp">100%</strong></div>
+          <div><span>Convoys</span><strong id="hud-convoys">0</strong></div>
+          <div><span>Self-Heals</span><strong id="hud-heals">0</strong></div>
+        </div>
       </div>
 
       <div class="k-panel">
-        <h2>SMT Conservation Ledger</h2>
+        <h2>Supply Budget Proof (Solver)</h2>
         <div id="smt-checks"></div>
-        <div class="smt-detail" id="smt-detail">Awaiting dispatch…</div>
+        <div class="smt-detail" id="smt-detail">Guarantees officers never overspend the Depot reserve.</div>
       </div>
 
       <div class="k-panel">
-        <h2>Vanguard scoreCandidates</h2>
+        <h2>Why Officer Chose This Move</h2>
         <div id="score-bars" class="score-bars"></div>
       </div>
 
       <div class="k-panel grow">
-        <h2>Institution Chronicle</h2>
+        <h2>Battlefield Radio Log</h2>
         <div id="chronicle" class="chronicle"></div>
       </div>
     </aside>
@@ -107,7 +151,7 @@
 
   <footer class="k-statusbar">
     <span id="status">Iron Doctrine ready</span>
-    <span class="k-stats" id="stats">tick 0</span>
+    <span class="k-stats" id="stats">Depot 92t · Bridge 94% · Raiders 0</span>
   </footer>
 
   <script type="module" src="/app/main.js"></script>
