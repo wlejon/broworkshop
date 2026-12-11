@@ -21,8 +21,8 @@ export function createStones(scene, scans, about) {
 
 export function createGrass(scene, about) {
     return sow(scene, layAbout, [
-        { name: 'marram', sort: 0, kinds: 4, thick: 13, cell: 3, tall: 0.72, tint: [1.6, 1.4, 1.9], sways: 0.2, levels: [[46, 9, 1.2, 0.11, 3], [46, 4, 1.3, 0.11, 9], [30, 3, 2.2, 0.12, 24], [16, 2, 4.2, 0.13, 50]] },
-        { name: 'far marram', sort: 0, kinds: 3, thick: 6, cell: 12, tall: 0.8, tint: [1.6, 1.4, 1.9], sways: 0.2, levels: [[40, 4, 1.3, 0.12, 9], [26, 3, 2.6, 0.16, 30], [14, 2, 7, 0.24, 80], [7, 1, 15, 0.3, 220]] },
+        { name: 'marram', sort: 0, kinds: 4, thick: 13, cell: 3, tall: 0.72, tint: [1.6, 1.4, 1.9], sways: 0.2, levels: [[46, 10, 1.2, 0.11, 3.5], [46, 6, 1.3, 0.11, 9], [30, 4, 2.2, 0.12, 24], [16, 2, 4.2, 0.13, 50]] },
+        { name: 'far marram', sort: 0, kinds: 3, thick: 6, cell: 12, tall: 0.8, tint: [1.6, 1.4, 1.9], sways: 0.2, levels: [[40, 7, 1.3, 0.12, 9], [26, 3, 2.6, 0.16, 30], [14, 2, 7, 0.24, 80], [7, 1, 15, 0.3, 220]] },
         { name: 'turf', sort: 1, kinds: 4, thick: 90, cell: 2, tall: 0.12, tint: [1.15, 1.2, 1.1], sways: 0.02, levels: [[42, 6, 1.1, 0.09, 1.6], [34, 3, 1.3, 0.09, 5], [22, 1, 2.4, 0.1, 14]] },
         { name: 'mid turf', sort: 1, kinds: 3, thick: 16, cell: 6, tall: 0.13, tint: [1.15, 1.2, 1.1], sways: 0.02, levels: [[34, 3, 1.3, 0.12, 5], [22, 1, 3, 0.16, 18], [12, 1, 5, 0.22, 44]] },
     ], about, (x, z, side) => inland(x + side / 2, z + side / 2) > 6 - side);

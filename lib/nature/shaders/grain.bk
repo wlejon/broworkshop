@@ -1,0 +1,53 @@
+// What no scan of ground is fine enough to have: its grains, to be seen by
+// one who stands on it. Lumps of three sizes, each gone before it is finer
+// than a pixel.
+module grain;
+
+// How light it is, about 0, and how it leans (over x and z).
+pub struct Grain { light: f32, lean: vec2<f32> }
+
+fn mixed(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+fn at(x: i32, z: i32) -> f32 {
+    return ((mixed(mixed((x + 4000000) as u32) + ((z + 4000000) as u32)) >> 8u) as f32) / 16777216.0 - 0.5;
+}
+
+// Smooth chance, -0.5..0.5 (x), and its slope (y, z).
+fn lumps(p: vec2<f32>) -> vec3<f32> {
+    let i = floor(p);
+    let f = p - i;
+    let x = i.x as i32;
+    let z = i.y as i32;
+    let a = at(x, z);
+    let b = at(x + 1, z);
+    let c = at(x, z + 1);
+    let d = at(x + 1, z + 1);
+    let u = f * f * (vec2<f32>(3.0) - 2.0 * f);
+    let du = 6.0 * f * (vec2<f32>(1.0) - f);
+    let k = a - b - c + d;
+    return vec3<f32>(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du.x * (b - a + k * u.y), du.y * (c - a + k * u.x));
+}
+
+// The grains at p (m) of ground whose finest are `size` m, where a pixel is `foot` m wide.
+pub fn of(p: vec2<f32>, size: f32, foot: f32) -> Grain {
+    var out = Grain { light: 0.0, lean: vec2<f32>(0.0) };
+    var wide = size;
+    var much: f32 = 1.0;
+    var q = p;
+    for (var k: i32 = 0; k < 3; k += 1) {
+        let seen = smoothstep(0.9, 0.35, foot / wide) * much;
+        if (seen > 0.0) {
+            let n = lumps(q / wide);
+            // (A dark one among the pale here and there, of the lesser ones.)
+            out.light += seen * (n.x - select(k < 2, 1.2 - 0.6 * (k as f32), 0.0) * smoothstep(-0.3, -0.45, n.x));
+            out.lean -= seen * n.yz;
+        }
+        q = vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8);
+        wide *= 3.1;
+        much *= 0.75;
+    }
+    return out;
+}

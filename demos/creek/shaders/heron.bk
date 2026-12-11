@@ -1,15 +1,31 @@
-// The heron's plumage (heron.js): loose feathers in rows, the black streaks
-// down the front of its neck, and its bill, eyes and legs bare.
+// The heron's plumage (heron.js): loose feathers in rows, its wings' own, the
+// black streaks down the front of its neck, and its bill, eyes and legs bare.
 module hook;
 
 import mesh;
+import feathers;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
-    // uv: where on it, along and up (m). color: its plumage; w 0 where it is
-    // bare, 1 feathered, up to 2 where its neck is streaked.
+    // uv: where on it, along and up (m); up its neck x is how far round from
+    // the front, 0 to 1; on a wing x is 10 and how far out, y how far back.
+    // color: its plumage; w 0 where it is bare, 1 feathered, up to 2 where
+    // its neck is streaked.
     v.v0 = v_in.color;
     return v;
+}
+
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(p.xyx * 0.1031);
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -18,23 +34,30 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let plume = min(v.v0.w, 1.0);
     let neck = smoothstep(0.25, 0.75, v.v0.w - 1.0);
     let p = v.uv;
-    // Long feathers hanging back and down, each pale along its edges.
-    let along = (p.y * 0.5 + p.x * 0.85) * 42.0;
-    let across = (p.y * 0.85 - p.x * 0.5) * 95.0;
-    let row = floor(across);
-    let lap = fract(along + 0.37 * row);
-    let edge = abs(fract(across) - 0.5) * 2.0;
-    let barb = 0.5 + 0.5 * sin(across * 26.0 + along * 9.0);
-    let near = (1.0 - smoothstep(4.0, 16.0, v.cam_dist)) * plume * (1.0 - neck);
-    var c = v.v0.xyz * mix(1.0, 0.72 + 0.3 * lap + 0.16 * edge * edge + 0.1 * barb, near);
-    // Two broken lines of black down the front of its neck.
-    let wide = 0.05 + 0.035 * sin(p.y * 170.0 + 2.0 * sin(p.x * 25.0)) + 0.03 * sin(p.y * 71.0);
-    let line = smoothstep(wide + 0.02, wide - 0.03, abs(p.x - 0.12 - 0.03 * sin(p.y * 53.0)));
-    c = mix(c, vec3<f32>(0.02, 0.02, 0.024), neck * line * 0.85);
-    // (Fine and hairy up the rest of it.)
-    c *= 1.0 + 0.1 * neck * sin(p.x * 70.0 + 2.0 * sin(p.y * 90.0));
+    var c = v.v0.xyz;
+    let foot = max(length(dpdx(p)), length(dpdy(p)));
+    if (p.x > 9.0) {
+        c *= feathers::wing(p.x - 10.0, p.y, max(abs(dpdx(p.x)), abs(dpdy(p.x))));
+    } else if (plume > 0.0) {
+        // Long feathers hanging back and down, each pale along its edges.
+        let body = plume * (1.0 - neck) * smoothstep(0.012, 0.004, foot);
+        if (body > 0.0) {
+            let lie = feathers::scales((p.y * 0.85 - p.x * 0.5) * 100.0, -(p.y * 0.5 + p.x * 0.85) * 48.0);
+            c *= mix(1.0, lie, body);
+            out.normal = normalize(s.normal + vec3<f32>(0.0, 0.4 * (lie - 0.97), 0.0) * body);
+        }
+        if (neck > 0.0) {
+            // Two lines of black flecks down the front of its neck, each
+            // fleck drawn out to a point, and fine down up the rest of it.
+            let side = p.x - 0.13 - 0.03 * noise(vec2<f32>(3.0, p.y * 40.0));
+            let wide = 0.07 * smoothstep(0.38, 0.75, noise(vec2<f32>(7.0, p.y * 52.0)));
+            let fleck = smoothstep(wide, wide * 0.4, abs(side)) * step(0.004, wide);
+            c = mix(c, vec3<f32>(0.02, 0.02, 0.024), neck * fleck * 0.85);
+            let down = noise(vec2<f32>(p.x * 26.0, p.y * 46.0)) * 0.6 + noise(vec2<f32>(p.x * 40.0, p.y * 150.0)) * 0.4;
+            c *= 1.0 + 0.3 * neck * (down - 0.5) * smoothstep(0.02, 0.004, abs(dpdy(p.y)) + abs(dpdx(p.y)));
+        }
+    }
     out.base_color = c;
-    out.normal = normalize(s.normal + vec3<f32>(0.0, 0.25 * (0.5 - lap), 0.2 * (edge - 0.5)) * near);
     out.metallic = 0.0;
     out.roughness = mix(0.35, 0.82, plume);
     out.specular = mix(0.7, 0.12, plume);

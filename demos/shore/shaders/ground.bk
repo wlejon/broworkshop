@@ -11,6 +11,7 @@ import land;
 import lighting;
 import shoal;
 import crag;
+import grain;
 
 struct Params {
     sizes: vec4<f32>,         // the widths (m) of the soft sand's scan, the rippled sand's, the turf's, the earth's
@@ -121,10 +122,15 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let pits = lay(turned / 0.53 + 0.2, SOFT);
         let drawn = lay(vec2<f32>(uv.x * 0.94 + uv.y * 0.34, uv.y * 0.94 - uv.x * 0.34) / 1.9 + 0.4, RIPPLE);
         let blown = smoothstep(0.42, 0.62, wide) * smoothstep(0.7, 0.3, slope);
-        sand.color *= 1.0 + near * (0.75 * (pits.height - 0.5) + 0.3 * blown * (drawn.height - 0.5));
+        sand.color *= 1.0 + near * (0.45 * (pits.height - 0.5) + 0.3 * blown * (drawn.height - 0.5));
         sand.tilt += near * (pits.tilt * 0.8 + drawn.tilt * (0.9 * blown));
     }
     sand = matter::blend(sand, firm, washed);
+    if (v.cam_dist < 40.0) {
+        let g0 = grain::of(uv, 0.0024, max(length(dpdx(uv)), length(dpdy(uv))));
+        sand.color *= 1.0 + mix(0.42, 0.26, washed) * g0.light;
+        sand.tilt += g0.lean * mix(0.34, 0.1, washed);
+    }
     // What lies in it: crumbs of shell, dark grit, and along the last high
     // tide's reach a line of dried weed and splinters.
     let reach_ = y + 0.1 * (broad - 0.5) + 0.12 * (tone - 0.5);

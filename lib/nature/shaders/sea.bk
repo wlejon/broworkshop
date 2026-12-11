@@ -13,6 +13,7 @@ import swell;
 import mirror;
 import rings;
 import haze;
+import sun_shaft;
 
 struct Params {
     haze: vec4<f32>,        // what hangs in the air and falls (haze.bk)
@@ -344,7 +345,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.normal = normalize(n + to_sun * (0.55 * (1.0 - 0.8 * max(to_sun.y, 0.0)) * white * min(1.0, 2.0 * roll)));
     out.base_color = mix(vec3<f32>(0.6, 0.71, 0.74), vec3<f32>(0.86, 0.88, 0.88), clamp(froth, 0.0, 1.0)) * (white * (0.6 + 0.45 * froth) * veil.through);
     out.sky_visibility = white * (0.5 + 0.5 * froth);
-    out.emissive = (seen * (1.0 - f) + (water * (1.0 - f) + mirrored * f) * veil.through) * (1.0 - white) + haze::before(veil, v.world_pos);
+    // (And what goes in at a heap's bright side comes out in the hollows behind
+    // it, most of all under a low sun, which lights few of them itself.)
+    var within = vec3<f32>(0.0);
+    let thick = white * max(smoothstep(0.0, 0.35, roll), 0.8 * smoothstep(0.15, 0.7, foam));
+    if (thick > 0.0) {
+        within = sun * (0.3183 * thick * mix(0.2, 0.06, smoothstep(0.1, 0.7, to_sun.y)) * smoothstep(-0.02, 0.08, to_sun.y) * (1.0 - 0.6 * clamp(froth, 0.0, 1.0)) * sun_shaft::at(v.world_pos, 0.5) * veil.through);
+    }
+    out.emissive = (seen * (1.0 - f) + (water * (1.0 - f) + mirrored * f) * veil.through) * (1.0 - white) + within + haze::before(veil, v.world_pos);
     out.roughness = mix(clamp(pow(2.0 * spread * spread, 0.25), 0.05, 0.75), 0.9, white);
     out.specular = (1.0 - 0.8 * white) * veil.through;
     out.metallic = 0.0;

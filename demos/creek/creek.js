@@ -136,7 +136,7 @@ export async function createCreek(scene, step) {
     const haze = await createHaze(scene, { density: 0.0045, height: 3.6, water: [water] });
     const fire = await createFire(scene, scans, clouds.field, water);
     // (It is lit as the sun goes: there to sit by while the sky is still bright.)
-    const day = createDay(scene, { sun, haze, clouds, sunWay: SUN, moonWay: MOON, onTurn: (now) => { fire.dusk = smooth(0.08, 0.3, now.dark); } });
+    const day = createDay(scene, { sun, ground: [0.09, 0.1, 0.06], haze, clouds, sunWay: SUN, moonWay: MOON, onTurn: (now) => { fire.dusk = smooth(0.08, 0.3, now.dark); } });
     const fireflies = await createFireflies(scene);
     await step('birds');
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze });

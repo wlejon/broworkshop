@@ -1,0 +1,53 @@
+// How plumage is shaded by its own lie: the long feathers of a wing, each
+// half under the next, the rows of small ones over their roots, and a
+// body's. All give about 1, to be had times its colour.
+module feathers;
+
+const LONG: f32 = 25.0;     // how many long ones a wing has
+
+// One row of small feathers at (across, down), in feathers: round-ended, each
+// shading the one it lies on, pale at its own edge.
+pub fn scales(across: f32, down: f32) -> f32 {
+    let row = floor(down);
+    let a = across + 0.5 * row;
+    let x = 2.0 * (fract(a) - 0.5);
+    // (Its end hangs over the next row, lowest at its middle.)
+    let end = fract(down) + 0.45 * x * x;
+    let own = fract(sin(dot(vec2<f32>(floor(a), row), vec2<f32>(12.9898, 78.233))) * 43758.5);
+    return 0.84 + 0.22 * own + 0.14 * smoothstep(0.4, 1.0, end) - 0.22 * smoothstep(0.98, 1.12, end) * smoothstep(1.45, 1.1, end) - 0.06 * smoothstep(0.2, 0.0, abs(x));
+}
+
+// A wing at t (0 the shoulder, 1 the tip) and k (0 its front, 1 behind),
+// where a pixel is `foot` of t wide.
+pub fn wing(t: f32, k: f32, foot: f32) -> f32 {
+    let seen = smoothstep(0.55, 0.2, foot * LONG);
+    if (seen <= 0.0) { return 1.0; }
+    // The long ones lie slantwise out, the more the nearer the tip.
+    let q = (t - (0.05 + 0.22 * t * t) * (k - 0.4)) * LONG;
+    let x = fract(q);
+    let own = fract(sin(floor(q) * 91.7) * 43758.5);
+    // (Under the next one at one side, its shaft off to the other.)
+    var long_ = 0.9 + 0.16 * own - 0.24 * smoothstep(0.45, 0.0, x) * (0.6 + 0.8 * own) + 0.1 * smoothstep(0.6, 1.0, x) - 0.1 * smoothstep(0.06, 0.02, abs(x - 0.62));
+    long_ += 0.05 * sin(150.0 * k + 22.0 * abs(x - 0.62)) * smoothstep(0.1, 0.03, foot * LONG);
+    let small = scales(t * LONG * 1.25, k * 12.0);
+    return mix(1.0, mix(small, long_, smoothstep(0.42, 0.47, k + 0.02 * sin(t * LONG * 7.8))), seen);
+}
+
+// A wing folded, at t (0 the shoulder, 1 the tip) and u (0 its upper edge, 1
+// its lower): small feathers over the shoulder, then the long ones lying
+// along it, each over the next one down.
+pub fn folded(t: f32, u: f32) -> f32 {
+    let q = (u + 0.35 * t * t) * 8.0;
+    let x = fract(q);
+    let own = fract(sin(floor(q) * 91.7) * 43758.5);
+    let long_ = 0.9 + 0.14 * own + 0.16 * smoothstep(0.72, 0.95, x) - 0.3 * smoothstep(0.22, 0.0, x) - 0.08 * smoothstep(0.07, 0.02, abs(x - 0.5));
+    return mix(scales(u * 7.0, t * 13.0), long_, smoothstep(0.46, 0.5, t + 0.03 * cos(q * 6.2832)));
+}
+
+// A body at p (m, +z its way), whose feathers are `size` m, where a pixel is `foot` m wide.
+pub fn body(p: vec3<f32>, size: f32, foot: f32) -> f32 {
+    let seen = smoothstep(0.6, 0.2, foot / size);
+    if (seen <= 0.0) { return 1.0; }
+    let round = atan2(p.x, p.y + 0.3 * size) * 5.0;
+    return mix(1.0, scales(round, -p.z / size), seen);
+}

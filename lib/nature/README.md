@@ -51,14 +51,15 @@ of thing laid about the eye.
 | `shaders/landform.bk` | what a `land.bk` is made of: the noise, the worn land, a scan's height |
 | `scans.js`, `shaders/matter.bk` | photoscanned matter: colour and height, normal and roughness, the height on the CPU; reading, blending and wetting it in a hook |
 | `shaders/clad.bk` | a scan laid on land of any slope from the sides it faces, so that it is drawn out on none |
-| `day.js` | the hour: where the sun and the moon stand on the ways the place gives them, the exposure, the eye's night vision, clouds and stars; `HOURS` |
+| `shaders/grain.bk` | a ground's loose grains in three sizes, each gone when it is finer than a pixel, for what a scan is too coarse to show at one's feet |
+| `day.js` | the hour: where the sun and the moon stand on the ways the place gives them, the light that comes up off its ground and down from its clouds, the exposure, the eye's night vision, clouds and stars; `HOURS` |
 | `year.js` | the time of the year: when the leaves come, turn and fall, the grass dies back, snow and ice come and go, insects are about, the sun is high; told to the plants' hooks as `year`, and to a node's own `yearly`; `SEASONS` |
 | `weather.js`, `shaders/rain.bk`, `splash.bk`, `flake.bk` | a shower: the sky closes, rain falls, by spells at random it comes on to pour, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst; in the cold, flakes in a box of their own, and nothing wetted |
 | `haze.js`, `shaders/haze.bk`, `mist.bk` | what hangs in the air: mist lying low, dark where the land or the trees stand before the sun, and the rain and snow further off, with a rainbow when the sun is behind the eye; marched before what is solid, and in one step before water, whose hook puts it on itself |
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, the map of the shade they lay on the land (`shaders/shade.bk`), and the map of them over the whole sky that water mirrors (`shaders/dome.bk`; `dome_way.bk` is how a way lies on it) |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the sky's map and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `wind.js` | the breeze, which comes and goes at random |
-| `plumage.js`, `shaders/bird.bk`, `standing.bk` | birds' shapes, flying and standing, from what is told of each kind; wings worked as an arm and a hand, and a small bird that curtseys, looks about, pecks and runs |
+| `plumage.js`, `shaders/bird.bk`, `standing.bk`, `feathers.bk` | birds' shapes, flying and standing, from what is told of each kind; their feathers, each lying on the next; wings the sun comes through, worked as an arm and a hand, and a small bird that curtseys, looks about, pecks and runs |
 | `flocks.js` | birds on the wing: each steers itself from place to place or soars in circles, off the land and the eye; none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
 | `voices.js` | sounds made sample by sample: water flowing in eddies of noise, and breaking, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag and a hind, crickets, a glen's echo |
 | `choir.js`, `singer.js` | a place's sounds made of them at the load, by six workers while the page builds the rest |
@@ -129,6 +130,11 @@ The drops are `fleeting`, drawn over the frame temporal antialiasing gathers,
 which would average them away. Rain further off is in the mist's march, which
 sends the sun back from it as drops do. Snow is the engine's too (`setSnow`):
 it lies on all that faces up, deeper the higher up.
+
+On a fair day nearly half the sky is cloud, white where the sun is on it, and
+the shade is lit by that as much as by the blue: `day.js` tells the atmosphere
+its share (`cloudCover`). What faces down is lit by the ground, whose colour
+the place gives `createDay`.
 
 One light is the sun and then the moon. It changes hands with the sun 10°
 under, when the last twilight and the moon just risen light the land alike, so

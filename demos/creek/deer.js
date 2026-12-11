@@ -120,9 +120,9 @@ function body(stag) {
             sheet(rows, (side > 0) === inner);
         }
         // An eye.
-        const eye = [side * 0.049, 1.53, 0.872], balls = Array.from({ length: 6 }, (_, j) => Array.from({ length: 9 }, (_, i) => {
+        const eye = [side * 0.0475, 1.53, 0.872], balls = Array.from({ length: 6 }, (_, j) => Array.from({ length: 9 }, (_, i) => {
             const a = j / 5 * Math.PI, b = i / 8 * 2 * Math.PI, d = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
-            return vertex(eye.map((v, k) => v + d[k] * [0.009, 0.0115, 0.0135][k]), d, [0.004, 0.003, 0.003], 0, B.head);
+            return vertex(eye.map((v, k) => v + d[k] * [0.0075, 0.0095, 0.013][k]), d, [0.004, 0.003, 0.003], 0, B.head);
         }));
         sheet(balls, false);
         if (!stag) continue;

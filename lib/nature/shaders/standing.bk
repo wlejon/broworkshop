@@ -3,6 +3,7 @@
 module hook;
 
 import mesh;
+import feathers;
 
 struct Params {
     tall: f32,       // m it stands higher than a dipper
@@ -20,8 +21,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var p = v_in.pos;
     var n = v_in.normal;
     v.v0 = v_in.color;
-    v.v1 = vec4<f32>(v_in.pos, 0.0);
-    let head = v_in.uv.x;
+    let head = max(v_in.uv.x, 0.0);
     if (head > 0.0) {
         let a = pose.y * head;
         let b = pose.z * head;
@@ -58,19 +58,21 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     out.snow = 0.0;
-    let p = v.v1.xyz;
-    let plume = v.v0.w;
-    // Rows of feathers, each lapping the next, pale at its edge.
-    let along = (p.z * 0.8 - p.y * 0.6) * 260.0;
-    let row = floor(along);
-    let across = p.x * 190.0 + p.y * 120.0 + 0.5 * row;
-    let lap = fract(along) + 0.35 * cos(across * 3.1416);
-    let barb = 0.5 + 0.5 * sin(across * 9.0 + along * 2.0);
-    let near = 1.0 - smoothstep(0.8, 4.0, v.cam_dist);
-    out.base_color = v.v0.xyz * mix(1.0, 0.8 + 0.28 * lap + 0.12 * barb, near * plume);
-    // (Each lies up from the one under it: the light catches its edge.)
-    let tip = near * plume * 0.35;
-    out.normal = normalize(s.normal + vec3<f32>(0.4 * sin(across * 3.1416), 0.5 - lap, 0.3 * (barb - 0.5)) * tip);
+    let plume = min(v.v0.w, 1.0);
+    // Rows of feathers round its body and up it, and its wings' own.
+    let wing = v.uv.x < -0.5;
+    let round = (v.v0.w - 1.0) * 34.0;
+    let up = v.uv.y * 34.0;
+    let foot = max(abs(dpdx(v.uv.y)), abs(dpdy(v.uv.y))) * select(wing, 8.0, 34.0);
+    let near = smoothstep(0.6, 0.2, foot) * plume;
+    if (near > 0.0) {
+        let lie = select(wing, feathers::folded(-1.0 - v.uv.x, -v.uv.y), feathers::scales(round, up));
+        out.base_color = v.v0.xyz * mix(1.0, lie, near);
+        // (Each lies up from the one under it: the light catches its edge.)
+        out.normal = normalize(s.normal + vec3<f32>(0.0, 0.5 * (lie - 0.97), 0.0) * near);
+    } else {
+        out.base_color = v.v0.xyz;
+    }
     out.metallic = 0.0;
     out.roughness = mix(0.22, 0.9, plume);
     out.specular = mix(1.0, 0.08, plume);

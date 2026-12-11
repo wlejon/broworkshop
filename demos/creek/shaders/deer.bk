@@ -48,7 +48,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.base_color = v.v0.xyz * mix(vec3<f32>(1.0), dun * params.tone * deep * (0.76 + 0.48 * patches) * mix(1.0, 0.84 + 0.32 * hairs, close), hair);
     out.normal = normalize(s.normal + (hairs - 0.5) * 0.16 * close * vec3<f32>(0.3, 0.8, 0.5));
     out.roughness = mix(0.28, 0.78, hair);
-    out.specular = mix(0.8, 0.1, hair);
+    out.specular = mix(0.4, 0.1, hair);
     out.subsurface = 0.03 * hair;
     out.metallic = 0.0;
     return out;

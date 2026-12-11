@@ -63,7 +63,7 @@ export async function createShore(scene, step) {
     const clouds = await createClouds(scene, sea.node, sun);
     const lip = await createLip(scene, sea, clouds.field);
     const haze = await createHaze(scene, { density: 0.0009, height: 12, water: [sea.node] });
-    const day = createDay(scene, { sun, haze, clouds, sunWay: SUN, moonWay: MOON });
+    const day = createDay(scene, { sun, ground: [0.2, 0.185, 0.155], haze, clouds, sunWay: SUN, moonWay: MOON });
     const weather = await createWeather(scene, { day, breeze, groundAt });
     const year = createYear(scene, { plants: [ground, ...grass], others: [], onTurn: (now) => day.setYear(now) });
     year.apply(1);

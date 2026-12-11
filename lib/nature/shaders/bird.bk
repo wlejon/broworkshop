@@ -3,6 +3,7 @@
 module hook;
 
 import mesh;
+import feathers;
 
 struct Params {
     shoulder: f32,   // m out from the middle
@@ -45,16 +46,27 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.pos = p;
     v.normal = n;
     v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.pos, 0.0);
     return v;
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     out.snow = 0.0;
-    out.base_color = v.v0.xyz;
+    let p = v.v1.xyz;
+    let foot = max(length(dpdx(p)), length(dpdy(p)));
+    let of_t = max(abs(dpdx(v.uv.x)), abs(dpdy(v.uv.x)));
+    var plume: f32 = 1.0;
+    if (v.v0.w > 0.5) { plume = feathers::wing(v.uv.x, v.uv.y, of_t); }
+    else if (v.uv.x > 0.0) { plume = feathers::body(p, v.uv.x, foot); }
+    out.base_color = v.v0.xyz * plume;
     out.metallic = 0.0;
     out.roughness = mix(0.85, 0.45, params.gloss);
     out.specular = 0.5 * params.gloss;
-    out.subsurface = params.thin * v.v0.w;
+    // (The sun comes through its wings from over them.)
+    if (v.v0.w > 0.5) {
+        out.leaf = 1.0;
+        out.subsurface = params.thin;
+    }
     return out;
 }

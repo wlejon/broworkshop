@@ -19,7 +19,7 @@ const AT = [[0, 0.56, 0], ...Array.from({ length: JOINTS }, (_, i) => [0, NAPE[1
 for (const side of [1, -1]) for (const [, y, z] of [HIP, HEEL, FOOT]) AT.push([APART * side, y, z]);
 for (const side of [1, -1]) for (const [x, y, z] of [SHOULDER, WRIST]) AT.push([x * side, y, z]);
 
-const GREY = [0.15, 0.17, 0.19], SLATE = [0.07, 0.08, 0.095], COAL = [0.012, 0.013, 0.017], WHITE = [0.5, 0.485, 0.45], ASH = [0.24, 0.23, 0.22], HORN = [0.3, 0.2, 0.06], SHANK = [0.1, 0.08, 0.045], TIP = [0.12, 0.085, 0.04];
+const GREY = [0.088, 0.102, 0.12], SLATE = [0.05, 0.058, 0.07], COAL = [0.012, 0.013, 0.017], WHITE = [0.5, 0.485, 0.45], ASH = [0.24, 0.23, 0.22], HORN = [0.3, 0.2, 0.06], SHANK = [0.1, 0.08, 0.045], TIP = [0.12, 0.085, 0.04];
 
 /** Its plumage at a place on its body, facing n. */
 function plumage([x, y, z], [, ny, nz]) {
@@ -120,7 +120,10 @@ function build() {
                 return [0, 0.12, 0.3, 0.55, 0.8, 1].map((u) => {
                     const chord = lead - trail, y = SHOULDER[1] + chord * 0.13 * Math.sin(Math.PI * Math.sqrt(u)) + (top ? 1 : -1) * 0.007 * (1 - u) * (1 - 0.8 * t);
                     const quill = Math.max(smooth(0.38, 0.5, u), smooth(0.55, 0.7, t)), color = top ? over(GREY, COAL, quill) : over(over(GREY, SLATE, 0.4), COAL, 0.8 * quill);
-                    return vertex([side * x0, y, lead - chord * u], [0.1 * side * t, top ? 1 : -1, top ? 0.5 * (0.5 - u) : 0], color, 1, [[wing, 1 - bend], [wing + 1, bend]]);
+                    const made = vertex([side * x0, y, lead - chord * u], [0.1 * side * t, top ? 1 : -1, top ? 0.5 * (0.5 - u) : 0], color, 1, [[wing, 1 - bend], [wing + 1, bend]]);
+                    // (Its uv is how far out on it, over 10, and how far back.)
+                    uvs.splice(-2, 2, 10 + t, u);
+                    return made;
                 });
             });
             sheet(rows, (side > 0) === top);
@@ -363,7 +366,7 @@ export async function createHeron(scene) {
             const bone = BONES.wing + 2 * k, open = smooth(0, 1, b.open), row = b.row ?? 0, stroke = Math.sin(b.beat), fold = 1 - open;
             const arm = 0.2 + 0.78 * row * stroke, hand = arm - 0.34 - 0.1 * (1 - row) + 0.55 * row * Math.sin(b.beat - 1.0), sweep = 0.15 * row * Math.cos(b.beat) + 1.1 * fold;
             const shoulder = add(middleAt, trunk, less(AT[bone], AT[0])), m = times(whole, times(about.z(side * arm), times(about.y(side * sweep), about.x(-0.08 - 0.2 * row * Math.cos(b.beat))))), h = times(whole, times(about.z(side * hand), about.y(side * (sweep + 0.12 + 0.9 * fold))));
-            const size = [Math.max(1e-3, open), 1, Math.max(1e-3, Math.min(1, 2 * open))];
+            const size = [Math.max(1e-3, open), Math.max(1e-3, Math.min(1, 5 * open)), Math.max(1e-3, Math.min(1, 2 * open))];
             put(bone, m, shoulder, size);
             put(bone + 1, h, add(shoulder, m, less(AT[bone + 1], AT[bone]).map((v) => v * open)), size);
         }

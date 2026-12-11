@@ -11,7 +11,7 @@ import dome_way;
 @knob const STEPS: i32 = 22;
 
 fn behind(uv: vec2<f32>, met: f32) -> bool {
-    return scene::linear_depth(scene::sample_scene_depth(clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999)))) > met + 0.25;
+    return scene::linear_depth(scene::sample_scene_depth(clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999)))) > met + 0.08;
 }
 
 // Whether what the frame shows at uv, `met` m deep, is no thicker than a hand.
@@ -19,7 +19,10 @@ fn slight(uv: vec2<f32>, met: f32) -> bool {
     let w = 0.06 / max(met, 0.1);
     let across = vec2<f32>(w, 0.0);
     let up = vec2<f32>(0.0, w * 1.6);
-    return (behind(uv + across, met) && behind(uv - across, met)) || (behind(uv + up, met) && behind(uv - up, met));
+    // (At its edge the other is all of a hand off.)
+    let left = behind(uv - across, met);
+    let right = behind(uv + across, met);
+    return (left && right) || (left && behind(uv + across * 1.7, met)) || (right && behind(uv - across * 1.7, met)) || (behind(uv + up, met) && behind(uv - up, met));
 }
 
 // What stands where a ray from p along r meets the frame: its light, and 1,
@@ -57,7 +60,7 @@ pub fn standing(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
             // a blade: a hand to some side of it the frame is far behind.
             let ray = -scene::view_pos(p + r * hi).z;
             let met = scene::linear_depth(scene::sample_scene_depth(hit));
-            if (ray - met < 0.04 + 0.1 * (t - before) || !slight(hit, met)) {
+            if (ray - met < 0.006 + 0.06 * (t - before) || !slight(hit, met)) {
                 return vec4<f32>(scene::sample_scene_color(hit), smoothstep(0.0, 0.05, min(hit.y, 1.0 - hit.y)));
             }
         }
