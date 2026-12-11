@@ -1,34 +1,27 @@
 // deer.js — a small herd of red deer, a stag and his hinds, in the meadow
 // over the stream: they graze a step at a time, look up, drift on, come down
-// now and then to drink, and run when one comes near. Every hoof is set down on the land and stays where it
-// is set till its next step; the leg over it is bent to reach.
+// now and then to drink, and run when one comes near (beast.js walks them).
+import { Beast, frameOf, skinned } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
-import { flesh } from "/app/flesh.js";
 import { random, smooth, noise, middle, halfWidth, pastEdge, landAt, slopeAt, grassAt } from "/app/land.js";
 
 const mix = (a, b, t) => a + (b - a) * t;
 
-// A deer standing, +Z its way, +X its left, its hooves on 0 (m). Bones: where each turns, and what it hangs from.
-const BONES = [
-    ['pelvis', [0, 1, -0.5], -1], ['loin', [0, 1, -0.12], 0], ['chest', [0, 0.95, 0.28], 1],
-    ['neck0', [0, 1, 0.41], 2], ['neck1', [0, 1.19, 0.57], 3], ['neck2', [0, 1.36, 0.69], 4], ['head', [0, 1.515, 0.79], 5],
-    ['ear+', [0.042, 1.565, 0.775], 6], ['ear-', [-0.042, 1.565, 0.775], 6], ['tail', [0, 1.05, -0.75], 0],
-];
-// A leg's joints, down from the body: the last two its fetlock and its hoof's tip.
-const FORE = [[0.1, 0.9, 0.34], [0.112, 0.665, 0.265], [0.1, 0.385, 0.315], [0.1, 0.1, 0.3], [0.1, 0.012, 0.345]];
-const HIND = [[0.1, 0.93, -0.55], [0.125, 0.69, -0.42], [0.105, 0.465, -0.7], [0.105, 0.1, -0.655], [0.105, 0.012, -0.61]];
-const LEGS = [[HIND, 1], [FORE, 1], [HIND, -1], [FORE, -1]].map(([line, side], i) => {
-    const at = line.map(([x, y, z]) => [x * side, y, z]), bone = BONES.length;
-    for (let k = 0; k < 4; k++) BONES.push([`leg${i}.${k}`, at[k], -2]);
-    return { at, bone, fore: line === FORE, side };
+const FRAME = frameOf({
+    spine: [
+        ['pelvis', [0, 1, -0.5], -1], ['loin', [0, 1, -0.12], 0], ['chest', [0, 0.95, 0.28], 1],
+        ['neck0', [0, 1, 0.41], 2], ['neck1', [0, 1.19, 0.57], 3], ['neck2', [0, 1.36, 0.69], 4], ['head', [0, 1.515, 0.79], 5],
+        ['ear+', [0.042, 1.565, 0.775], 6], ['ear-', [-0.042, 1.565, 0.775], 6], ['tail', [0, 1.05, -0.75], 0],
+    ],
+    fore: [[0.1, 0.9, 0.34], [0.112, 0.665, 0.265], [0.1, 0.385, 0.315], [0.1, 0.1, 0.3], [0.1, 0.012, 0.345]],
+    hind: [[0.1, 0.93, -0.55], [0.125, 0.69, -0.42], [0.105, 0.465, -0.7], [0.105, 0.1, -0.655], [0.105, 0.012, -0.61]],
+    neck: { up: [0.16, 0.04, 0, -0.12], down: [1.02, 0.58, 0.3, -1.12] },
 });
-const B = Object.fromEntries(BONES.map(([name], i) => [name, i]));
-const AT = BONES.map(([, p]) => p);
 
 /** What it is made of, as flesh.js takes it. A stag is deeper in the chest and neck. */
 function build(stag) {
     const g = stag ? 1.1 : 1, n = stag ? 1.38 : 1, parts = [];
-    const add = (bone, a, b, ra, rb, flat = 1) => parts.push({ bone: B[bone] ?? bone, a, b, ra, rb, flat });
+    const add = (bone, a, b, ra, rb, flat = 1) => parts.push({ bone: FRAME.of[bone] ?? bone, a, b, ra, rb, flat });
     add('pelvis', [0, 0.975, -0.6], [0, 0.955, -0.42], 0.135, 0.18, 0.78);
     add('pelvis', [0, 0.955, -0.42], [0, 0.93, -0.2], 0.18, 0.205, 0.74);
     add('loin', [0, 0.93, -0.2], [0, 0.91, 0.06], 0.205, 0.225, 0.74);
@@ -43,7 +36,7 @@ function build(stag) {
     add('head', [0, 1.44, 1.02], [0, 1.418, 1.065], 0.03, 0.026, 0.95);
     add('head', [0, 1.47, 0.84], [0, 1.43, 0.95], 0.045, 0.024, 0.75);
     add('tail', [0, 1.045, -0.75], [0, 0.9, -0.8], 0.026, 0.018);
-    for (const { at: [a, b, c, d, e], bone, fore, side } of LEGS) {
+    for (const { at: [a, b, c, d, e], bone, fore, side } of FRAME.legs) {
         if (fore) {
             add(bone, [a[0] * 0.95, a[1] + 0.06, a[2] + 0.02], b, 0.115, 0.062, 0.62);
             add(bone + 1, b, c, 0.056, 0.03, 0.85);
@@ -80,204 +73,47 @@ function coat([x, y, z], [, ny, nz], stag) {
         // (Dark about the eye.)
         c = over(c, NOSE, smooth(0.034, 0.016, Math.hypot(Math.abs(x) - 0.05, y - 1.528, z - 0.872)));
     }
-    return y < 0.045 ? HOOF : c;
+    return [...(y < 0.045 ? HOOF : c), y < 0.045 || z > 1.06 ? 0 : 1];
 }
 
 /** Its mesh and skin. */
-function body(stag) {
-    const made = flesh(build(stag), 0.0125, 0.011), { positions: p, normals: n, indices } = made, colors = [], uvs = [];
-    const weights = [...made.weights], bones = [...made.bones];
-    for (let i = 0; i < p.length; i += 3) {
-        const at = [p[i], p[i + 1], p[i + 2]];
-        colors.push(...coat(at, [n[i], n[i + 1], n[i + 2]], stag), at[1] < 0.045 || at[2] > 1.06 ? 0 : 1);
-        uvs.push(at[2] + 0.35 * at[0], at[1]);
-    }
-    const normals = [...n];
-    const vertex = (at, normal, color, hair, bone) => {
-        p.push(...at); normals.push(...normal); colors.push(...color, hair); uvs.push(at[2] + 0.35 * at[0], at[1]);
-        bones.push(bone, 0, 0, 0); weights.push(1, 0, 0, 0);
-        return p.length / 3 - 1;
-    };
-    const sheet = (rows, flip) => {
-        for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i + 1 < rows[j].length; i++) {
-            const [a, b, c, d] = [rows[j][i], rows[j][i + 1], rows[j + 1][i], rows[j + 1][i + 1]];
-            indices.push(...(flip ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
+const body = (stag) => skinned(FRAME, build(stag), {
+    coat: (at, n) => coat(at, n, stag),
+    more: ({ vertex, sheet, ear, ball }) => {
+        for (const side of [-1, 1]) {
+            ear({ side, way: [side * 0.72, 0.64, -0.26], wide: [side * 0.3, 0.05, 0.95], long: 0.155, half: 0.036, cup: 0.028, inner: (u) => over(BELLY, SHANK, 0.45 * Math.abs(u)), outer: over(RED, SHANK, 0.6) });
+            ball([side * 0.0475, 1.53, 0.872], [0.0075, 0.0095, 0.013], [0.004, 0.003, 0.003]);
+            if (stag) antler(side, vertex, sheet);
         }
-    };
-    for (const side of [-1, 1]) {
-        // An ear, a leaf curled along its length, open to the front and out.
-        const bone = side > 0 ? B['ear+'] : B['ear-'], foot = AT[bone], way = [side * 0.72, 0.64, -0.26], wide = [side * 0.3, 0.05, 0.95];
-        const out = [way[1] * wide[2] - way[2] * wide[1], way[2] * wide[0] - way[0] * wide[2], way[0] * wide[1] - way[1] * wide[0]].map((v) => v * side);
-        for (const inner of [true, false]) {
-            const rows = Array.from({ length: 8 }, (_, j) => {
-                const t = j / 7, half = 0.036 * Math.sin(Math.PI * Math.min(1, 0.2 + 0.8 * t)) ** 0.75 * (t === 1 ? 0.05 : 1);
-                return [-1, -0.5, 0, 0.5, 1].map((u) => {
-                    const cup = 0.028 * (u * u - 1) * (1 - 0.5 * t) + (inner ? 0 : -0.003), at = foot.map((v, i) => v + way[i] * 0.155 * t + wide[i] * half * u - out[i] * cup);
-                    const normal = out.map((v, i) => (inner ? 1 : -1) * (v - wide[i] * u * 0.8)), l = Math.hypot(...normal);
-                    return vertex(at, normal.map((v) => v / l), inner ? over(BELLY, SHANK, 0.45 * Math.abs(u)) : over(RED, SHANK, 0.6), 1, bone);
-                });
+    },
+});
+
+/** An antler: a beam swept back, out and up, its tines to the front, and a crown. */
+function antler(side, vertex, sheet) {
+    const horn = (line, r0, r1) => {
+        const rows = line.map((at, k) => {
+            const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)], d = b.map((v, i) => v - a[i]), l = Math.hypot(...d), w = d.map((v) => v / l);
+            let e = Math.abs(w[0]) < 0.8 ? [0, -w[2], w[1]] : [w[2], 0, -w[0]];
+            const m = Math.hypot(...e); e = e.map((v) => v / m);
+            const f = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], t = k / (line.length - 1), r = mix(r0, r1, t);
+            return Array.from({ length: 8 }, (_, i) => {
+                const q = i / 7 * 2 * Math.PI, o = e.map((v, j) => v * Math.cos(q) + f[j] * Math.sin(q));
+                return vertex(at.map((v, j) => v + o[j] * r), o, over(HORN, TIP, smooth(0.6, 1, t) * (r1 < 0.005 ? 1 : 0)), 0, FRAME.of.head);
             });
-            sheet(rows, (side > 0) === inner);
-        }
-        // An eye.
-        const eye = [side * 0.0475, 1.53, 0.872], balls = Array.from({ length: 6 }, (_, j) => Array.from({ length: 9 }, (_, i) => {
-            const a = j / 5 * Math.PI, b = i / 8 * 2 * Math.PI, d = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
-            return vertex(eye.map((v, k) => v + d[k] * [0.0075, 0.0095, 0.013][k]), d, [0.004, 0.003, 0.003], 0, B.head);
-        }));
-        sheet(balls, false);
-        if (!stag) continue;
-        // An antler: a beam swept back, out and up, its tines to the front, and a crown.
-        const horn = (line, r0, r1) => {
-            const rows = line.map((at, k) => {
-                const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)], d = b.map((v, i) => v - a[i]), l = Math.hypot(...d), w = d.map((v) => v / l);
-                let e = Math.abs(w[0]) < 0.8 ? [0, -w[2], w[1]] : [w[2], 0, -w[0]];
-                const m = Math.hypot(...e); e = e.map((v) => v / m);
-                const f = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], t = k / (line.length - 1), r = mix(r0, r1, t);
-                return Array.from({ length: 8 }, (_, i) => {
-                    const q = i / 7 * 2 * Math.PI, o = e.map((v, j) => v * Math.cos(q) + f[j] * Math.sin(q));
-                    return vertex(at.map((v, j) => v + o[j] * r), o, over(HORN, TIP, smooth(0.6, 1, t) * (r1 < 0.005 ? 1 : 0)), 0, B.head);
-                });
-            });
-            sheet(rows, false);
-        };
-        const curve = (pts) => Array.from({ length: 13 }, (_, k) => {
-            const t = k / 12 * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(t)), f = t - i, q = (j, c) => pts[Math.max(0, Math.min(pts.length - 1, j))][c];
-            return [0, 1, 2].map((c) => 0.5 * (2 * q(i, c) + (q(i + 1, c) - q(i - 1, c)) * f + (2 * q(i - 1, c) - 5 * q(i, c) + 4 * q(i + 1, c) - q(i + 2, c)) * f * f + (3 * q(i, c) - q(i - 1, c) - 3 * q(i + 1, c) + q(i + 2, c)) * f ** 3) * (c ? 1 : side));
         });
-        horn(curve([[0.03, 1.56, 0.83], [0.07, 1.68, 0.77], [0.2, 1.87, 0.66], [0.31, 2.08, 0.63], [0.32, 2.27, 0.71]]), 0.0185, 0.011);
-        horn(curve([[0.04, 1.6, 0.82], [0.07, 1.62, 0.95], [0.1, 1.72, 1.05]]), 0.012, 0.003);
-        horn(curve([[0.09, 1.71, 0.75], [0.13, 1.74, 0.87], [0.17, 1.83, 0.95]]), 0.011, 0.003);
-        horn(curve([[0.24, 1.94, 0.64], [0.29, 1.97, 0.77], [0.33, 2.06, 0.84]]), 0.011, 0.003);
-        horn(curve([[0.32, 2.24, 0.69], [0.28, 2.36, 0.73], [0.23, 2.45, 0.75]]), 0.011, 0.003);
-        horn(curve([[0.32, 2.25, 0.7], [0.36, 2.35, 0.74], [0.39, 2.46, 0.74]]), 0.01, 0.003);
-        horn(curve([[0.32, 2.24, 0.7], [0.32, 2.32, 0.8], [0.31, 2.42, 0.86]]), 0.01, 0.003);
-    }
-    const inverse = new Float32Array(16 * BONES.length);
-    for (const [i, at] of AT.entries()) { for (const d of [0, 5, 10, 15]) inverse[16 * i + d] = 1; for (const j of [0, 1, 2]) inverse[16 * i + 12 + j] = -at[j]; }
-    return {
-        mesh: new Mesh({ positions: new Float32Array(p), normals: new Float32Array(normals), colors: new Float32Array(colors), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) }),
-        skin: new bro.rigging.SkinData({ boneWeights: new Float32Array(weights), boneIndices: new Uint32Array(bones), inverseBindMatrices: inverse, boneCount: BONES.length }),
+        sheet(rows, false);
     };
-}
-
-// When each leg lifts, of a round of steps: one after another at a walk, crosswise together at a trot.
-const WALK = [0, 0.25, 0.5, 0.75], TROT = [0, 0.5, 0.5, 0];
-const angle = (a, b) => Math.atan2(b[2] - a[2], b[1] - a[1]);
-
-/** One deer's place, its steps and its pose. */
-class Deer {
-    constructor(node, stag, rnd, x, z) {
-        Object.assign(this, { node, stag, rnd, x, z, yaw: rnd() * 6.283, speed: 0, going: 0, pitch: 0, high: landAt(x, z), round: rnd(), trot: 0, head: 1, down: 1, look: 0, gaze: 0, left: 2 + 9 * rnd(), t: 100 * rnd(), to: null, turn: 0, calling: 0, cry: 0 });
-        this.feet = LEGS.map((leg) => ({ at: this.under(leg, 0), from: null, lift: 0, fold: 0 }));
-        this.pose = new Float32Array(16 * BONES.length);
-    }
-    /** Where a leg's hoof stands when the body is `ahead` m on. */
-    under({ at }, ahead) {
-        const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lx = at[3][0], lz = at[3][2] + ahead, x = this.x + lx * c + lz * s, z = this.z - lx * s + lz * c;
-        return [x, landAt(x, z), z];
-    }
-    /** Stand it at (x, z), at once. */
-    put(x, z) {
-        Object.assign(this, { x, z, high: landAt(x, z), speed: 0, to: null, way: null, face: null, run: false });
-        for (const [i, f] of this.feet.entries()) { f.at = this.under(LEGS[i], 0); f.from = null; }
-    }
-    /** Go on dt s at this.going m/s, turning by this.turn rad/s. */
-    step(dt) {
-        this.t += dt;
-        this.speed += Math.max(-3.5 * dt, Math.min(3.5 * dt, this.going - this.speed));
-        this.yaw += this.turn * dt;
-        const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-        this.x += this.speed * s * dt; this.z += this.speed * c * dt;
-        this.trot += (smooth(1.6, 2.4, this.speed) - this.trot) * Math.min(1, 4 * dt);
-        const astray = Math.max(...LEGS.map((leg, i) => { const u = this.under(leg, 0); return Math.hypot(u[0] - this.feet[i].at[0], u[2] - this.feet[i].at[2]); }));
-        const rate = this.speed > 0.08 ? Math.max(0.5, this.speed / mix(1.25 + 0.15 * this.speed, 1.2 + 0.32 * this.speed, this.trot)) : astray > 0.1 || this.feet.some((f) => f.from) ? 0.6 : 0;
-        this.round = (this.round + rate * dt) % 1;
-        const duty = mix(0.66, 0.45, this.trot);
-        for (const [i, foot] of this.feet.entries()) {
-            const u = (this.round + mix(WALK[i], TROT[i], this.trot > 0.5 ? 1 : 0)) % 1;
-            if (u < duty || rate === 0) { if (foot.from) { foot.from = null; foot.at[1] = landAt(foot.at[0], foot.at[2]); } foot.lift = 0; foot.fold *= Math.max(0, 1 - 14 * dt); continue; }
-            const t = (u - duty) / (1 - duty), togo = (1 - t) * (1 - duty) / rate;
-            foot.from ??= [...foot.at];
-            const to = this.under(LEGS[i], this.speed * (togo + 0.5 * duty / rate)), k = smooth(0.05, 0.95, t), up = Math.sin(Math.PI * t);
-            foot.at = foot.from.map((v, j) => mix(v, to[j], k));
-            foot.lift = up * mix(0.07, 0.16, this.trot);
-            foot.fold = Math.sin(Math.PI * Math.min(1, t * 1.25)) * mix(0.75, 1.25, this.trot);
-        }
-        const fore = landAt(this.x + 0.32 * s, this.z + 0.32 * c), hind = landAt(this.x - 0.55 * s, this.z - 0.55 * c), ease = Math.min(1, 7 * dt);
-        this.pitch += (-Math.atan2(fore - hind, 0.87) * 0.9 - this.pitch) * ease;
-        // (A step down is reached by the whole of it sinking.)
-        this.high += (mix(hind, fore, 0.63) - 0.012 - this.high) * ease;
-        this.head += (this.down - this.head) * Math.min(1, 1.6 * dt);
-        this.gaze += (this.look - this.gaze) * Math.min(1, 3 * dt);
-        this.calling -= dt;
-        this.cry += ((this.calling > 0 ? 1 : 0) - this.cry) * Math.min(1, 3.5 * dt);
-    }
-    /** Bend its bones to where it is, and draw it there. */
-    set() {
-        const { pose, pitch, t, trot } = this, h = this.head, busy = Math.min(1, this.speed);
-        const local = [];   // each bone's turn about x and then y, and its place, before the body's own turn
-        const put = (i, p, ax, ay = 0) => { local[i] = [p, ax, ay]; };
-        const bob = 0.022 * trot * Math.cos(4 * Math.PI * this.round) + 0.006 * busy * Math.cos(4 * Math.PI * this.round) - 0.025 * h;
-        const breath = 0.004 * Math.sin(t * 1.9);
-        const hang = (i, ax, ay = 0) => {
-            const from = BONES[i][2], [p, a, y] = local[from], o = AT[i].map((v, j) => v - AT[from][j]);
-            const cy = o[1] * Math.cos(a) - o[2] * Math.sin(a), cz = o[1] * Math.sin(a) + o[2] * Math.cos(a), s = Math.sin(y), c = Math.cos(y);
-            put(i, [p[0] + o[0] * c + cz * s, p[1] + cy, p[2] - o[0] * s + cz * c], a + ax, y + ay);
-        };
-        put(B.pelvis, [0, AT[0][1] + bob, AT[0][2]], 0.02 * h);
-        hang(B.loin, 0.02 * h);
-        hang(B.chest, 0.05 * h + breath);
-        const nod = 0.05 * busy * Math.sin(4 * Math.PI * this.round + 1), crop = h * 0.07 * Math.sin(t * 2.3) * smooth(0.8, 1, h), g = this.gaze * (1 - h);
-        // Its neck: up and a little forward, or let down till its lips are in the grass.
-        // (Calling, it stretches its neck out and lays its head back.)
-        const cry = this.cry * (1 - h);
-        hang(B.neck0, mix(0.16 + 0.2 * trot, 1.02, h) + 0.3 * cry + nod, 0.25 * g + 0.12 * h * Math.sin(t * 0.31));
-        hang(B.neck1, mix(0.04, 0.58, h), 0.3 * g + 0.1 * h * Math.sin(t * 0.31));
-        hang(B.neck2, mix(0, 0.3, h), 0.25 * g);
-        hang(B.head, mix(-0.12 - 0.25 * trot, -1.12, h) - 0.75 * cry + crop - nod, 0.2 * g + 0.15 * h * Math.sin(t * 0.8));
-        const flick = (o) => Math.max(0, Math.sin(t * 0.9 + o) * Math.sin(t * 2.3 + 2 * o) - 0.55) * Math.sin(t * 21);
-        hang(B['ear+'], 0.2 * flick(0), 0.9 * flick(0) - 0.2 * h); hang(B['ear-'], 0.2 * flick(2), -0.9 * flick(2) + 0.2 * h);
-        hang(B.tail, -0.5 * Math.max(0, flick(4)) * 2, 1.2 * flick(4));
-        const cosp = Math.cos(pitch), sinp = Math.sin(pitch), cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
-        for (const [i, leg] of LEGS.entries()) {
-            const { at: J, bone, fore } = leg, foot = this.feet[i];
-            // The hoof from the body, turned as the body is.
-            const dx = foot.at[0] - this.x, dy = foot.at[1] + foot.lift - this.high, dz = foot.at[2] - this.z, lx = dx * cy - dz * sy, lz = dx * sy + dz * cy;
-            let D = [J[3][0], dy * cosp + lz * sinp + J[3][1] * cosp, -dy * sinp + lz * cosp + J[3][1] * sinp];
-            const [top, turn] = local[fore ? B.chest : B.pelvis], from = AT[fore ? B.chest : B.pelvis], o = [0, J[0][1] - from[1], J[0][2] - from[2]];
-            const A = [J[0][0], top[1] + o[1] * Math.cos(turn) - o[2] * Math.sin(turn), top[2] + o[1] * Math.sin(turn) + o[2] * Math.cos(turn)];
-            // The cannon leans as the leg does, and folds as it is lifted: a fore one back, a hind one on.
-            const lean = (angle(D, A) - angle(J[3], J[0])) * (fore ? 1 : 0.8) + foot.fold * (fore ? 1 : -0.35);
-            const up = [J[2][1] - J[3][1], J[2][2] - J[3][2]], C = [J[2][0], D[1] + up[0] * Math.cos(lean) - up[1] * Math.sin(lean), D[2] + up[0] * Math.sin(lean) + up[1] * Math.cos(lean)];
-            const l1 = Math.hypot(J[1][1] - J[0][1], J[1][2] - J[0][2]), l2 = Math.hypot(J[2][1] - J[1][1], J[2][2] - J[1][2]);
-            const far = Math.hypot(C[1] - A[1], C[2] - A[2]), d = Math.max(Math.abs(l1 - l2) + 0.02, Math.min(l1 + l2 - 0.004, far)), way = [(C[1] - A[1]) / far, (C[2] - A[2]) / far];
-            for (const j of [0, 1]) { const past = way[j] * (far - d); C[j + 1] -= past; D[j + 1] -= past; }
-            const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), b = Math.sqrt(Math.max(0, l1 * l1 - a * a)) * (fore ? -1 : 1);
-            // (Bent back at the elbow, and on at the stifle.)
-            const E = [J[1][0], A[1] + way[0] * a + way[1] * b, A[2] + way[1] * a - way[0] * b], spread = lx - J[3][0];
-            put(bone, A, angle(A, E) - angle(J[0], J[1]));
-            put(bone + 1, [E[0] + 0.3 * spread, E[1], E[2]], angle(E, C) - angle(J[1], J[2]));
-            put(bone + 2, [C[0] + 0.7 * spread, C[1], C[2]], angle(C, D) - angle(J[2], J[3]));
-            put(bone + 3, [D[0] + spread, D[1], D[2]], -pitch * 0.9 + foot.fold * 0.9);
-        }
-        for (const [i, [p, ax, ay]] of local.entries()) {
-            // The body's turn (yaw after pitch) on the bone's (its y after its x), less where it lay.
-            const ca = Math.cos(ax), sa = Math.sin(ax), cb = Math.cos(ay), sb = Math.sin(ay);
-            const R = [[cb, sb * sa, sb * ca], [0, ca, -sa], [-sb, cb * sa, cb * ca]], W = [[cy, sy * sinp, sy * cosp], [0, cosp, -sinp], [-sy, cy * sinp, cy * cosp]];
-            for (const r of [0, 1, 2]) {
-                let moved = W[r][0] * p[0] + W[r][1] * p[1] + W[r][2] * p[2];
-                for (const c of [0, 1, 2]) {
-                    const m = W[r][0] * R[0][c] + W[r][1] * R[1][c] + W[r][2] * R[2][c];
-                    pose[16 * i + 4 * c + r] = m;
-                    moved -= m * AT[i][c];
-                }
-                pose[16 * i + 12 + r] = moved;
-            }
-            pose[16 * i + 15] = 1;
-        }
-        this.node.position = [this.x, this.high, this.z];
-        this.node.setSkinningMatrices(pose);
-    }
+    const curve = (pts) => Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(t)), f = t - i, q = (j, c) => pts[Math.max(0, Math.min(pts.length - 1, j))][c];
+        return [0, 1, 2].map((c) => 0.5 * (2 * q(i, c) + (q(i + 1, c) - q(i - 1, c)) * f + (2 * q(i - 1, c) - 5 * q(i, c) + 4 * q(i + 1, c) - q(i + 2, c)) * f * f + (3 * q(i, c) - q(i - 1, c) - 3 * q(i + 1, c) + q(i + 2, c)) * f ** 3) * (c ? 1 : side));
+    });
+    horn(curve([[0.03, 1.56, 0.83], [0.07, 1.68, 0.77], [0.2, 1.87, 0.66], [0.31, 2.08, 0.63], [0.32, 2.27, 0.71]]), 0.0185, 0.011);
+    horn(curve([[0.04, 1.6, 0.82], [0.07, 1.62, 0.95], [0.1, 1.72, 1.05]]), 0.012, 0.003);
+    horn(curve([[0.09, 1.71, 0.75], [0.13, 1.74, 0.87], [0.17, 1.83, 0.95]]), 0.011, 0.003);
+    horn(curve([[0.24, 1.94, 0.64], [0.29, 1.97, 0.77], [0.33, 2.06, 0.84]]), 0.011, 0.003);
+    horn(curve([[0.32, 2.24, 0.69], [0.28, 2.36, 0.73], [0.23, 2.45, 0.75]]), 0.011, 0.003);
+    horn(curve([[0.32, 2.25, 0.7], [0.36, 2.35, 0.74], [0.39, 2.46, 0.74]]), 0.01, 0.003);
+    horn(curve([[0.32, 2.24, 0.7], [0.32, 2.32, 0.8], [0.31, 2.42, 0.86]]), 0.01, 0.003);
 }
 
 const HERD = 6, SHY = 24, RUN = 5.2;
@@ -337,7 +173,7 @@ export async function createDeer(scene, stands) {
         const { mesh, skin } = kinds[i ? 1 : 0], node = scene.createSkinnedMesh({ name: `deer ${i}`, mesh, skin, castsShadow: true });
         node.castsShadow = true;
         await hook(node, 'deer', { tone: 0.86 + 0.28 * rnd(), own: i * 7.3 });
-        each.push(new Deer(node, i === 0, rnd, ...spot(9)));
+        each.push(Object.assign(new Beast(node, FRAME, landAt, rnd, ...spot(9)), { stag: i === 0 }));
         each[i].set();
     }
     const herd = {

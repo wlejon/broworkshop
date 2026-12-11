@@ -1,5 +1,6 @@
 // leaves.js — the willows' fallen leaves: lying about the shingle and the
 // banks, coming down when the breeze stirs, and carried along on the stream.
+import { birchLeafMesh } from "/lib/nature/birches.js";
 import { grid, hook, Rows } from "/lib/nature/build.js";
 import { random, smooth, middle, halfWidth, landAt, pastEdge } from "/app/land.js";
 
@@ -8,15 +9,6 @@ function leafMesh() {
     return grid(2, 7, (u, v, o) => {
         const across = u * 2 - 1, wide = 0.115 * Math.sin(Math.PI * Math.min(1, v * 0.96 + 0.05) ** 0.8) + 0.004;
         o.p[0] = across * wide; o.p[1] = Math.abs(across) * wide * 0.45 + 0.16 * (v - 0.45) ** 2; o.p[2] = v - 0.5;
-        o.uv[0] = across; o.uv[1] = v;
-    });
-}
-
-/** A birch's, 1 long: broad near its foot, drawn to a point. */
-function birchLeafMesh() {
-    return grid(2, 6, (u, v, o) => {
-        const across = u * 2 - 1, wide = 0.37 * (v < 0.3 ? Math.sin(v / 0.3 * 1.571) ** 0.7 : (1 - (v - 0.3) / 0.7) ** 0.85) + 0.004;
-        o.p[0] = across * wide; o.p[1] = Math.abs(across) * wide * 0.3 + 0.25 * (v - 0.4) ** 2; o.p[2] = v - 0.5;
         o.uv[0] = across; o.uv[1] = v;
     });
 }
@@ -44,10 +36,10 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
         litter.add(rnd() * 6.283, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.9, size(), x, Math.max(groundAt(x, z) + 0.012 + 0.03 * rnd(), 0.006), z, ...tone(), 0.2 + 0.8 * rnd());
     }
     const lying = scene.createInstancedMesh({ name: 'litter', mesh, capacity: litter.count, instances: litter.data, doubleSided: true, castsShadow: false });
-    await hook(lying, 'leaf', { old: 0, strewn: 1 });
+    await hook(lying, 'leaf', { old: 0, strewn: 1, wet: 0 });
 
     // Under each birch its own, thickest within its crown, most of them caught up in the grass.
-    const birchLeaf = birchLeafMesh(), gold = () => [0.34 + 0.4 * rnd() ** 1.5, rnd(), 0], under = new Rows();
+    const birchLeaf = birchLeafMesh(), gold= () => [0.34 + 0.4 * rnd() ** 1.5, rnd(), 0], under = new Rows();
     for (const [tx, , tz, h] of birches) {
         if (Math.hypot(tx, tz) > WITHIN) continue;
         for (let i = 0; i < UNDER; i++) {
@@ -57,7 +49,7 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
         }
     }
     const fall = scene.createInstancedMesh({ name: 'birch litter', mesh: birchLeaf, capacity: under.count, instances: under.data, lods: [{ mesh: birchLeaf, minDistance: 0, maxDistance: 60, fade: 0.3, castsShadow: false }], doubleSided: true, castsShadow: false });
-    await hook(fall, 'leaf', { old: 0, strewn: 1 });
+    await hook(fall, 'leaf', { old: 0, strewn: 1, wet: 0 });
     for (const node of [lying, fall]) node.yearly = ({ old, strewn }) => ({ old, strewn });
 
     const nodes = [];
@@ -66,7 +58,7 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
     for (const own of [{}, { color: [0.5, 0.5, 0.5, 0.5], fleeting: true }]) for (const [name, m] of [['leaves', mesh], ['birch leaves', birchLeaf]]) {
         const node = scene.createInstancedMesh({ name: own.fleeting ? `${name} aloft` : name, mesh: m, capacity: ABOUT + SHED, instances: new Float32Array(16 * (ABOUT + SHED)), doubleSided: true, castsShadow: false, ...own });
         node.cullMargin = 60;
-        nodes.push(await hook(node, 'leaf', { old: 0, strewn: 1 }));
+        nodes.push(await hook(node, 'leaf', { old: 0, strewn: 1, wet: 0 }));
     }
 
     const flow = [0, 0, 0];

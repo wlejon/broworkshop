@@ -22,7 +22,7 @@ The ground, the sky, the hour, the weather, the year and the page are
 | `parts.js` | its parts in the order they are made, and its sounds |
 | `stones.js` | the sorts of stone, from grit to blocks, how thick each lies and how far out; the named boulders, the rock fallen from the crags |
 | `plants.js` | the sward, in tufts of blades, hung with dew by night and in the morning and with drops after a shower, the roots under its lip, willow scrub and the spruces |
-| `brush.js`, `shaders/brush.bk` | heather, in flower from summer, and bracken, rust in autumn, in drifts up the glen's sides |
+| `brush.js` | heather, in flower from summer, and bracken, rust in autumn, in drifts up the glen's sides |
 | `herbs.js`, `shaders/herb.bk` | what stands among the grass, each in drifts of its own: bent in seed, rushes, ferns, daisies, buttercups, harebells and umbels |
 | `log.js`, `shaders/log.bk` | the spruce blown over across the cut bank: its trunk, the stubs of its boughs, its roots and the earth they tore up |
 | `moss.js`, `shaders/moss.bk` | cushions of moss, sprig by sprig, where the hooks of the log and the boulders colour them mossy |
@@ -32,17 +32,16 @@ The ground, the sky, the hour, the weather, the year and the page are
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
 | `birds.js` | what flies: swallows along the stream and buzzards over the glen by day, and none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
 | `dipper.js` | a dipper on the boulders, bobbing and looking about it, off low over the water to another when one comes near |
-| `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, come down by twos and threes to drink every few minutes, and trot off when one comes near; the stag lifts his head to roar, most at dusk; their legs walk by planted hooves, bent to reach them |
+| `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, come down by twos and threes to drink every few minutes, and trot off when one comes near; the stag lifts his head to roar, most at dusk |
 | `finches.js` | a charm of goldfinches: they hop and peck by the water, go up all together, sit in a spruce, and come down again |
 | `heron.js`, `shaders/heron.bk` | a grey heron in the shallows: it watches, stalks on a step at a time, strikes and swallows, and rows off along the stream to fish another place every few minutes, or when one comes near |
 | `geese.js` | a skein of greylags, now and then, over the glen in two arms, calling as they go |
-| `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current and rising to a fly, most at morning and evening; the insects keep 15 m off from where one starts (`land.js`'s `insectsAt`) |
 | `stirs.js` | the rings sent over the water by a trout that rises, the heron's bill and its feet, and drips from the log, carried down by the current |
 | `webs.js`, `shaders/web.bk` | orb webs between the log's dead boughs and its trunk, each with its spider: all but unseen at noon, beaded when the dew is down or after rain |
 | `dragonflies.js`, `shaders/dragonfly.bk` | golden-ringed dragonflies that patrol the stream and blue damselflies along its edge, upstream, where they settle by turns on the stones: clear wings, a haze when they beat |
 | `drips.js`, `shaders/drip.bk` | drops that gather under the log and fall in the stream after a shower, and come down out of the trees by the eye, fewer as it dries |
-| `leaves.js`, `shaders/leaf.bk` | the willows' and the birches' leaves: lying on the shingle and gold under each birch, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
+| `leaves.js` | the willows' and the birches' leaves: lying on the shingle and gold under each birch, let go of in a gust, spinning down, and carried off by the stream's current round its boulders |
 | `fireflies.js`, `shaders/firefly.bk` | fireflies over the damp grass on warm, dry nights, each with its own beat |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |

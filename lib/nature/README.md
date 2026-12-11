@@ -53,7 +53,9 @@ of thing laid about the eye.
 | `sward.js`, `shaders/grass.bk` | grass: tufts of blades, sown about the eye by the place's `k_tufts` in sowings each thinner than the last and reaching farther; its colour, its sway, the drops on it |
 | `sprigs.js`, `shaders/sprig.bk` | the twigs trees and bushes are hung with, drawn as the place loads: spruce needle by needle, birch leaf by leaf, heather bell by bell, bracken leaflet by leaflet, willow from scanned leaves, each with the way they face |
 | `birches.js`, `shaders/broadleaf.bk` | silver birches, gold in autumn and bare in winter, and spruces long dead |
+| `shaders/leaf.bk` | a fallen leaf, a willow's or a birch's (`birchLeafMesh`): gone yellow, then brown, dark when wet |
 | `hedges.js` | hedges of thorn laid along a line, white in spring, and the broad trees that stand in them, by the same shader |
+| `heather.js`, `shaders/brush.bk` | heather in low bushes, its bells out in their season; a hook for it and for bracken |
 | `lamps.js`, `shaders/lamps.bk` | the lamps about a place, told to what hangs and falls in its air: rain, snow, splashes and mist are lit by each |
 | `roofs.js`, `shaders/roofs.bk` | what keeps the rain and the snow off |
 | `stones.js`, `shaders/stone.bk` | stones, from grit to blocks, laid about the eye by the place's `k_stones`: their shapes, a rock's scan on them, moss, the sea's black and weed |
@@ -74,7 +76,9 @@ of thing laid about the eye.
 | `wind.js` | the breeze, which comes and goes at random |
 | `plumage.js`, `shaders/bird.bk`, `standing.bk`, `feathers.bk` | birds' shapes, flying and standing, from what is told of each kind; their feathers, each lying on the next; wings the sun comes through, worked as an arm and a hand, and a small bird that curtseys, looks about, pecks and runs |
 | `flocks.js` | birds on the wing: each steers itself from place to place or soars in circles, off the land and the eye; none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
-| `voices.js` | sounds made sample by sample: water flowing in eddies of noise, and breaking, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag and a hind, crickets, a glen's echo |
+| `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
+| `beast.js` | a four-legged animal of such flesh, from where its joints are: its hooves stay where they are planted as it walks, its legs bend to reach them, its neck to graze and to look |
+| `voices.js` | sounds made sample by sample: water flowing in eddies of noise, and breaking, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag, a hind and a cow, crickets, a glen's echo |
 | `choir.js`, `singer.js`, `sings.js` | a place's sounds made of them at the load, by six workers while the page builds the rest; a place with voices of its own has its own worker, which `sings()` |
 
 The clouds are a volume of two layers, heaps from 1150 to 2050 m and a veil of

@@ -4,21 +4,10 @@
 // (sprigs.js), fewer and wider farther off, and stand where ground.bk lays
 // their tone: the same two scans say where.
 import { hook, Rows, Soup, unit, cross } from "/lib/nature/build.js";
+import { heatherMesh } from "/lib/nature/heather.js";
 import { SPRIGS, heatherSprigs, brackenSprigs } from "/lib/nature/sprigs.js";
 import { eachSite } from "/app/around.js";
 import { random, noise, pastEdge, smooth } from "/app/land.js";
-
-/** A heather bush: `cards` shoots out of one root, `wide` times life size. */
-function heatherMesh(seed, cards, wide) {
-    const rnd = random(seed * 57 + 1), out = new Soup();
-    for (let i = 0; i < cards; i++) {
-        const a = i * 2.4 + 0.6 * rnd(), out1 = Math.sqrt((i + 0.5) / cards), own = rnd(), lean = 0.1 + 0.95 * out1 * (0.7 + 0.5 * rnd());
-        const d = unit([Math.cos(a) * lean, 1, Math.sin(a) * lean]), p = [Math.cos(a) * 0.13 * out1, -0.02, Math.sin(a) * 0.13 * out1];
-        const turn = rnd() * 6.283, side = unit(cross(d, [Math.cos(turn), 0.2, Math.sin(turn)])), len = 0.31 * (0.7 + 0.5 * rnd()) * (1 + 0.25 * (wide - 1));
-        out.card(p, d, side, len, 0.1 * wide * (0.8 + 0.4 * rnd()), 0.08, 0.2, 2, i % SPRIGS, (s) => [Math.min(1, p[1] + d[1] * len * s + 0.1), own, 0, s]);
-    }
-    return out.mesh();
-}
 
 /** A bracken plant: `fronds` on their stalks, `wide` times as broad as they are, in `rows` lengths. */
 function brackenMesh(seed, fronds, wide, rows) {

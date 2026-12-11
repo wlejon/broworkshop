@@ -1,4 +1,4 @@
-// A willow's fallen leaf (leaves.js): gone yellow from its edge or brown from
+// A fallen leaf, a willow's or a birch's: gone yellow from its edge or brown from
 // its tip, paler beneath, its rib and veins drawn on it; dark when wet.
 module hook;
 
@@ -8,6 +8,7 @@ import scene;
 struct Params {
     old: f32,    // how far gone they all are besides, 0..1: by spring, brown
     strewn: f32, // how many of them lie there yet, 0..1
+    wet: f32,    // how wet they all are besides, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 
@@ -46,7 +47,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let vein = 1.0 - smoothstep(0.0, 0.22, abs(fract(along * 11.0 - across * 1.6) - 0.5));
     tone *= 1.0 - 0.18 * vein;
     tone = mix(tone, tone * 1.35 + 0.02, 1.0 - smoothstep(0.03, 0.12, across));
-    let wet = v.instance_color.w;
+    let wet = max(v.instance_color.w, params.wet);
     out.base_color = tone * mix(1.0, 0.55, wet) * (front_facing() ? 1.0 : 1.15);
     out.roughness = mix(0.7, 0.28, wet);
     out.specular = mix(0.4, 1.0, wet);

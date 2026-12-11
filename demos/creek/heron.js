@@ -3,7 +3,7 @@
 // of the place, or one comes too near, springs up and rows off along the
 // stream on bowed wings.
 import { hook } from "/lib/nature/build.js";
-import { flesh } from "/app/flesh.js";
+import { flesh } from "/lib/nature/flesh.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt } from "/app/land.js";
 import { fair } from "/lib/nature/weather.js";
 
