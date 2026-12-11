@@ -4,7 +4,7 @@ A place is an app whose `main.js` calls `visit()` with its own parts, sounds
 and views. These files have what any of them needs: the page round it, the
 hour, the sounds, the tools its shapes and shaders are made with; and what an
 outdoor one has besides: the ground and what is laid on it, the sky, the
-weather, the year. Used by `demos/creek`, `demos/shore`, under the water
+weather, the year. Used by `demos/creek`, `demos/shore`, `demos/halt`, under the water
 `demos/reef`, and indoors `demos/clockroom`.
 
 ## A place's land

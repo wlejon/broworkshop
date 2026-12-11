@@ -1,0 +1,117 @@
+// The halt's country on the GPU: land.js line for line (tests/test_halt.js
+// holds the two together).
+module land;
+
+import landform;
+
+const REACH: f32 = 900.0;      // land.js: how far out the worn land goes, each way (m)
+pub const LANE: f32 = 2.6;     // half the lane's width (m)
+// The platform: where it begins and ends, where its edge is from the line's middle, how wide it is.
+pub const Z0: f32 = -34.0;
+pub const Z1: f32 = 30.0;
+pub const EDGE: f32 = 1.52;
+pub const WIDE: f32 = 5.2;
+const YARD: f32 = 11.5;
+
+pub fn noise(x: f32, y: f32, z: f32) -> f32 { return landform::noise(x, y, z); }
+
+// The x of the line's middle at z.
+pub fn line_at(z: f32) -> f32 {
+    let a = max(0.0, -z - 170.0);
+    let b = max(0.0, z - 190.0);
+    return a * a / 1500.0 - b * b / 1700.0;
+}
+
+// The z of the lane's middle at x.
+fn lane_at(x: f32) -> f32 {
+    let e = abs(x) - 9.0;
+    let a = max(0.0, e);
+    return -66.0 + select(x > 0.0, 1.0, -0.7) * 0.0052 * a * a / (1.0 + 0.012 * a) + 5.0 * smoothstep(20.0, 70.0, e) * noise(x / 47.0, 3.7, 0.5);
+}
+
+pub fn across(x: f32, z: f32) -> f32 { return x - line_at(z); }
+pub fn from_lane(x: f32, z: f32) -> f32 { return abs(z - lane_at(x)); }
+pub fn from_path(x: f32, z: f32) -> f32 {
+    let z1 = -9.0;
+    let down = length(vec2<f32>(x - YARD, max(0.0, max(z - z1, lane_at(YARD) - z))));
+    let along = length(vec2<f32>(max(0.0, max(x - YARD, 6.4 - x)), z - z1));
+    return min(down, along);
+}
+
+fn field(x: f32, z: f32) -> f32 {
+    return 0.55 * noise(x / 61.0, 1.3, z / 61.0) + 0.22 * noise(x / 17.0, 4.3, z / 17.0) + 0.012 * x + 1.4 * smoothstep(20.0, 120.0, -x) + 0.3;
+}
+
+// The line's own ground at u from its middle.
+fn bed(u: f32) -> f32 {
+    let a = abs(u);
+    var y = mix(-0.19, -0.62, smoothstep(1.72, 2.5, a));
+    if (u < 0.0) { y -= 0.42 * smoothstep(3.3, 4.0, a) * smoothstep(5.2, 4.4, a); }
+    return y;
+}
+
+fn near(x: f32, z: f32) -> f32 {
+    let u = across(x, z);
+    var k: f32 = smoothstep(8.2, 4.4, abs(u));
+    if (u > 0.0) { k = smoothstep(6.6, 3.0, abs(u)); }
+    var y = field(x, z);
+    // The ground behind the platform is made up to it.
+    let yard = smoothstep(Z0 - 16.0, Z0 - 2.0, z) * smoothstep(Z1 + 14.0, Z1, z) * smoothstep(2.0, 5.0, u) * smoothstep(26.0, 15.0, u);
+    y = mix(y, 0.62 + 0.25 * (y - 0.3), yard);
+    let path = smoothstep(3.4, 1.9, from_path(x, z));
+    y = mix(y, mix(0.05, 0.66, smoothstep(-50.0, -20.0, z)), 0.85 * path);
+    y = mix(y, bed(u), k * (1.0 - yard));
+    if (yard > 0.0 && k > 0.0) { y = mix(y, bed(u), smoothstep(3.4, 2.4, u)); }
+    // The lane comes up level with the rails.
+    let d = from_lane(x, z);
+    let road = smoothstep(LANE + 1.9, LANE + 0.3, d);
+    let level = mix(0.35 * noise(x / 80.0, 8.8, 0.5) + 0.010 * x + 1.2 * smoothstep(20.0, 120.0, -x), -0.012, smoothstep(16.0, 5.0, abs(u)));
+    return mix(y, level - 0.03 * smoothstep(0.4, LANE, d) - 0.10 * smoothstep(LANE, LANE + 0.5, d) * smoothstep(LANE + 1.5, LANE + 0.8, d), road);
+}
+
+// The land's height, without the scans' relief. `h` is the worn land.
+pub fn land_at(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
+    let k = smoothstep(90.0, 190.0, abs(across(x, z)));
+    var y: f32 = 0.0;
+    if (k < 1.0) { y = (1.0 - k) * near(x, z); }
+    if (k > 0.0) { y += k * landform::worn(h, x, z, REACH); }
+    return y;
+}
+
+// The ballast (x), the lane (y), the path (z): how much of the ground is each.
+pub fn laid(x: f32, z: f32) -> vec3<f32> {
+    let lane = smoothstep(LANE + 0.12, LANE - 0.12, from_lane(x, z));
+    let path = smoothstep(2.2, 1.7, from_path(x, z) + 0.25 * noise(x / 0.9, 2.1, z / 0.9)) * (1.0 - lane);
+    return vec3<f32>(smoothstep(3.15, 2.5, abs(across(x, z)) + 0.25 * noise(x / 0.7, 3.1, z / 0.7)) * (1.0 - lane), lane, path);
+}
+
+// How much of the ground is held by soil (1) and not laid with something (0).
+pub fn soil_at(x: f32, z: f32) -> f32 {
+    let l = laid(x, z);
+    return max(0.0, 1.0 - l.x - l.y - l.z);
+}
+
+// The land's slope: its rise over its run.
+pub fn slope_at(h: read_store<f32, 1>, x: f32, z: f32, d: f32) -> f32 {
+    return length(vec2<f32>(land_at(h, x + d, z) - land_at(h, x - d, z), land_at(h, x, z + d) - land_at(h, x, z - d))) / (2.0 * d);
+}
+
+// How thick the grass stands, 0..1: none under the platform.
+pub fn grass_at(x: f32, z: f32, soil: f32, slope: f32) -> f32 {
+    let u = across(x, z);
+    let on = smoothstep(EDGE + WIDE + 0.4, EDGE + WIDE, u) * smoothstep(EDGE - 0.1, EDGE, u) * smoothstep(Z0 - 0.3, Z0, z) * smoothstep(Z1 + 0.3, Z1, z);
+    return soil * soil * (1.0 - smoothstep(0.9, 1.4, slope)) * (1.0 - on);
+}
+
+// The ground as a tile whose cells are `cell` wide has it: the land, and near
+// to its scans' own relief on it (halt.js's: gravel, earth).
+pub fn ground(h: read_store<f32, 1>, relief: read_store<f32, 1>, x: f32, z: f32, cell: f32) -> f32 {
+    var y = land_at(h, x, z);
+    let fine = smoothstep(0.12, 0.03, cell);
+    if (fine > 0.0) {
+        let l = laid(x, z);
+        let soil = max(0.0, 1.0 - l.x - l.y - l.z);
+        y += fine * (l.x * 0.05 * landform::scan(relief, 0, x / 1.6, z / 1.6) + soil * 0.05 * landform::scan(relief, 1, x / 1.5, z / 1.5) + l.z * 0.008 * landform::scan(relief, 0, x, z));
+    }
+    return y;
+}

@@ -1,0 +1,139 @@
+// The halt's ground: pasture, the line's ballast, the lane's old tar and the
+// path's grit, and the rain standing on what is hard.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+import tile;
+import land;
+import grain;
+import puddle;
+
+struct Params {
+    sizes: vec4<f32>,         // the widths (m) of the gravel's scan, the earth's, the grass's, the litter's
+    fine: f32,                // the share of the scans' normals the geometry lacks
+    reach: f32,               // how far out the land goes, each way (m)
+    corners: f32,             // a tile's vertices
+    over: f32,                // how high the eye is over the ground (m)
+    rain: f32,                // weather.js's
+    pour: f32,
+    stand: f32,               // how full the puddles are, 0..1
+    year: vec4<f32>,          // year.js's: fresh, turned, leaf, dead
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var scans: texture2d_array<vec4<f32>>;
+@binding(4, 2) var reliefs: texture2d_array<vec4<f32>>;
+@binding(4, 3) var told: texture2d<vec4<f32>>;     // carve.bk's k_tell, over the land
+
+@binding(4, 14) var verts: read_buffer<vec4<f32>>; // tiles.bk's k_tiles
+
+const GRAVEL: f32 = 0.0;
+const EARTH: f32 = 1.0;
+const TURF: f32 = 2.0;
+const LITTER: f32 = 3.0;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let c = tile::corner(v_in, verts, params.corners, params.over);
+    v.pos = c.p;
+    v.normal = c.normal;
+    v.uv = c.at;
+    v.color = vec4<f32>(c.soil, c.grass, min(1.0, 0.25 * c.slope), 1.0);
+    return v;
+}
+
+fn lay(uv: vec2<f32>, layer: f32) -> matter::Matter {
+    let at = vec3<f32>(uv.x, uv.y, layer);
+    return matter::read(scans.sample(custom::surface_repeat, at), reliefs.sample(custom::surface_repeat, at));
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    // color: x soil, y grass, z the land's slope (rise over run / 4).
+    let uv = v.uv;
+    let turned = vec2<f32>(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8);
+    let foot = max(length(dpdx(uv)), length(dpdy(uv)));
+    let broad = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 31.0, uv.y / 31.0, LITTER), 4.0).w;
+    let wide = scans.sample_lod(custom::repeat, vec3<f32>(turned.x / 143.0, turned.y / 143.0, EARTH), 2.0).w;
+
+    // Pasture.
+    var turf = lay(turned / params.sizes.z, TURF);
+    let dry = clamp(0.35 + 1.8 * (broad - 0.5) + 1.2 * (wide - 0.5) + 1.1 * (params.year.w - 0.45), 0.0, 1.0);
+    let lush = mix(vec3<f32>(1.0), vec3<f32>(1.15, 1.5, 0.9), params.year.x);
+    turf.color = mix(vec3<f32>(0.046, 0.068, 0.022) * lush, vec3<f32>(0.115, 0.104, 0.05), dry) * (0.45 + 1.1 * turf.height);
+    turf.roughness = 0.9;
+    let hummock = lay(uv / (params.sizes.z * 5.0), TURF);
+    turf.color *= 0.5 + 1.0 * smoothstep(0.25, 0.75, hummock.height);
+    turf.tilt = turf.tilt + hummock.tilt;
+    let a = abs(land::across(uv.x, uv.y));
+    let hill = smoothstep(170.0, 300.0, a);
+    if (hill > 0.0) {
+        // The hills: rough grass, brown on what stands out, and woods in the folds.
+        let here = told.sample_lod(custom::linear, (uv + vec2<f32>(params.reach)) / (2.0 * params.reach), 0.0);
+        let rank = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 23.0, uv.y / 23.0 + 0.6, EARTH), 1.0).w;
+        let stands_out = here.z - 0.5;
+        var c = mix(vec3<f32>(0.048, 0.062, 0.024), vec3<f32>(0.095, 0.084, 0.042), smoothstep(0.35, 0.65, 0.5 * broad + 0.5 * wide + 0.5 * stands_out));
+        let woods = smoothstep(0.42, 0.54, 1.4 * here.x - 1.2 * stands_out + 0.8 * (rank - 0.5) + 0.6 * (hummock.height - 0.5) + 0.35 * wide);
+        c = mix(c, vec3<f32>(0.016, 0.021, 0.011) * (0.5 + hummock.height), 0.9 * woods);
+        turf.color = mix(turf.color, c * (0.4 + 0.9 * hummock.height), hill);
+    }
+
+    // What has been laid: its edges worked out here, finer than the tiles have them.
+    let l = v.cam_dist < 260.0 ? land::laid(uv.x, uv.y) : vec3<f32>(0.0);
+    var m = turf;
+    var shine: f32 = 0.35;
+    var hard: f32 = 0.0;       // how far rain stands on it and does not sink in
+    var low: f32 = 0.5;        // how low it lies there among its own, 1 the lowest
+    if (l.x > 0.001) {
+        // Ballast, the stones that lie loose on it aside.
+        var b = lay(uv / 1.6, GRAVEL);
+        let l2 = lay(turned / 2.3 + 0.3, GRAVEL);
+        b = matter::blend(b, l2, smoothstep(0.45, 0.55, wide));
+        let grey = dot(b.color, vec3<f32>(0.3, 0.6, 0.1));
+        b.color = mix(vec3<f32>(grey), b.color, 0.35) * 0.62;
+        b.color = mix(b.color, vec3<f32>(0.085, 0.052, 0.032) * (0.5 + b.height), 0.7 * smoothstep(0.75, 0.2, abs(a - 0.75)));
+        b.color *= 0.35 + 1.0 * b.height;
+        b.tilt *= 1.5;
+        m = matter::blend(m, b, smoothstep(0.3, 0.7, l.x + 0.4 * (b.height - 0.5)));
+        shine = mix(shine, 0.5, l.x);
+    }
+    if (l.z > 0.001) {
+        // The path: grit trodden into earth.
+        var p = lay(uv / 0.62, GRAVEL);
+        let e = lay(turned / params.sizes.y, EARTH);
+        p.color = mix(vec3<f32>(0.10, 0.083, 0.062), vec3<f32>(0.19, 0.165, 0.13), p.height) * (0.6 + 0.7 * e.height);
+        p.tilt = p.tilt * 0.55 + e.tilt * 0.4;
+        p.roughness = 0.9;
+        m = matter::blend(m, p, smoothstep(0.35, 0.65, l.z + 0.3 * (p.height - 0.5)));
+        shine = mix(shine, 0.5, l.z);
+        hard = max(hard, 0.8 * l.z);
+        low = mix(low, 1.0 - e.height, l.z);
+    }
+    if (l.y > 0.001) {
+        let t = puddle::tar(scans.sample(custom::surface_repeat, vec3<f32>(uv / 0.55, GRAVEL)), scans.sample(custom::surface_repeat, vec3<f32>(turned / 7.3, EARTH)).w, uv, foot);
+        var r = matter::Matter { color: t.color, height: 0.5, tilt: t.tilt, roughness: t.roughness };
+        // (Worn into two ruts, with a little moss along its crown, and grit at its sides.)
+        let d = land::from_lane(uv.x, uv.y);
+        let crown = smoothstep(0.45, 0.1, d + 0.5 * (broad - 0.5));
+        r.color = mix(r.color, vec3<f32>(0.05, 0.062, 0.022) * (0.5 + turf.height), 0.55 * crown * smoothstep(0.45, 0.6, hummock.height));
+        r.color = mix(r.color, vec3<f32>(0.12, 0.105, 0.08) * (0.5 + turf.height), 0.6 * smoothstep(land::LANE - 0.5, land::LANE, d + 0.3 * (turf.height - 0.5)));
+        m = matter::blend(m, r, smoothstep(0.4, 0.6, l.y + 0.25 * (turf.height - 0.5)));
+        shine = mix(shine, 1.0, l.y);
+        hard = max(hard, l.y);
+        low = mix(low, 0.25 + 0.55 * exp(-pow((d - 0.95) / 0.42, 2.0)) + 0.4 * (t.low - 0.5), l.y);
+    }
+    let stands = puddle::lies(low + 0.30 * (broad - 0.5), params.stand) * hard * smoothstep(0.12, 0.04, v.color.z * 4.0);
+    let p = puddle::on(uv, foot, scene::camera.wind_params.x, params.rain, params.pour, stands);
+    m.color *= 1.0 - 0.55 * stands;
+    out.normal = normalize(s.normal + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * (params.fine * (1.0 - stands)) + p.lean);
+    out.base_color = mix(m.color * (0.85 + 0.3 * broad), vec3<f32>(0.8), p.white);
+    out.roughness = mix(m.roughness, p.rough, stands);
+    out.specular = mix(shine, 1.0, stands);
+    out.metallic = 0.0;
+    let under = smoothstep(0.1, 0.7, v.color.y) * smoothstep(30.0, 10.0, v.cam_dist) * v.color.x;
+    out.sky_visibility = 1.0 - 0.4 * under;
+    out.base_color *= 1.0 - 0.3 * under;
+    return out;
+}

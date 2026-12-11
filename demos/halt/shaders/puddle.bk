@@ -1,0 +1,39 @@
+// Tar with stones in it, worn, and the rain that stands on what is hard: for
+// the lane and the platform alike.
+module puddle;
+
+import rings;
+import grain;
+
+pub struct Tar { color: vec3<f32>, tilt: vec2<f32>, roughness: f32, low: f32 }
+
+// Tar at p (m), where a pixel is `foot` m wide: `stones` a gravel's scan
+// there, `lie` (0..1) how it has sunk, the higher the less.
+pub fn tar(stones: vec4<f32>, lie: f32, p: vec2<f32>, foot: f32) -> Tar {
+    let g = grain::of(p, 0.0018, foot);
+    let worn = smoothstep(0.35, 0.7, lie);
+    let chip = smoothstep(0.45, 0.75, stones.w) * smoothstep(0.004, 0.0012, foot);
+    var c = mix(vec3<f32>(0.036, 0.036, 0.038), vec3<f32>(0.074, 0.072, 0.069), worn);
+    c = mix(c, vec3<f32>(0.15, 0.145, 0.135), 0.35 * chip);
+    c *= 1.0 + 0.5 * g.light;
+    return Tar { color: c, tilt: g.lean * 0.5, roughness: 0.82, low: 1.0 - lie };
+}
+
+// How far it stands in water, 0..1, where it is as `low` (0..1) and they are `full` (0..1).
+pub fn lies(low: f32, full: f32) -> f32 {
+    if (full <= 0.0) { return 0.0; }
+    return smoothstep(0.0, 0.13, low - mix(1.02, 0.68, full));
+}
+
+pub struct Film { lean: vec3<f32>, rough: f32, white: f32 }
+
+// The face of the water at p (m), `stands` (0..1) of it there: the drops' rings on it.
+pub fn on(p: vec2<f32>, foot: f32, time: f32, rain: f32, pour: f32, stands: f32) -> Film {
+    var out = Film { lean: vec3<f32>(0.0), rough: 0.03, white: 0.0 };
+    if (stands <= 0.0 || rain <= 0.0) { return out; }
+    let r = rings::fallen(p, foot, time, rain, pour);
+    out.lean = vec3<f32>(-r.slope.x, 0.0, -r.slope.y) * (0.8 * stands);
+    out.rough = clamp(pow(2.0 * r.lost * 0.6, 0.25), 0.03, 0.3);
+    out.white = 0.25 * r.crown * stands;
+    return out;
+}

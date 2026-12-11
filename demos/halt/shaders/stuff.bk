@@ -1,0 +1,245 @@
+// What is built at the halt is made of. Each vertex says what (its colour's x,
+// the numbers of matters.js), where it lies in the piece it was cut from (uv
+// and colour y, m), and which piece it is (colour z). What stands in the
+// weather is streaked by it; what is under a roof is dry.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import hewn;
+import puddle;
+import roofs;
+
+struct Params {
+    glow: f32,      // how far its lights are up (its `lit` pieces), 0..1
+    inside: f32,    // and those of the rooms and the cars
+    rain: f32,      // weather.js's
+    pour: f32,
+    stand: f32,     // how full the puddles are, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+@binding(4, 2) var gravel: texture2d<vec4<f32>>;
+@binding(4, 15) var roofs: read_buffer<vec4<f32>>;
+
+fn noise(p: vec3<f32>) -> vec4<f32> { return hewn::noise(field, p); }
+
+// What the lights shine, by a piece's own number (matters.js's SHINES).
+fn shine_of(own: f32) -> vec3<f32> {
+    if (own < 0.1) { return vec3<f32>(1.0, 0.66, 0.34); }
+    if (own < 0.2) { return vec3<f32>(1.0, 0.035, 0.012); }
+    if (own < 0.3) { return vec3<f32>(0.05, 1.0, 0.42); }
+    if (own < 0.4) { return vec3<f32>(1.0, 0.42, 0.04); }
+    if (own < 0.5) { return vec3<f32>(1.0, 0.9, 0.72); }
+    return vec3<f32>(1.0, 0.8, 0.55);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.uv.x, v_in.uv.y, v_in.color.y, v_in.color.x);
+    v.v1 = vec4<f32>(v_in.color.z, v_in.pos.x, v_in.pos.y, v_in.pos.z);
+    v.v2 = vec4<f32>(v_in.normal.x, v_in.normal.y, v_in.normal.z, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let q = v.v0.xyz;
+    let what = floor(v.v0.w + 0.5) as i32;
+    let own = v.v1.x;
+    let own_n = normalize(v.v2.xyz);
+    let at = v.v1.yzw;
+    let p = v.world_pos;
+    let w = p + scene::camera.eye_world.xyz;
+    let n = normalize(s.normal);
+    let fine = hewn::grain_of(q);
+    let foot = max(length(dpdx(w)), length(dpdy(w)));
+    let hand = noise(q * 0.9 + vec3<f32>(own * 3.1));
+    let close = noise(q * 6.0 + vec3<f32>(own));
+    // (Rain runs down a wall in streaks, and leaves them.)
+    let streak = noise(vec3<f32>(w.x * 1.3 + w.z * 1.1, w.y * 0.07, w.z * 0.9 - w.x * 0.4 + own)).x;
+    var color = vec3<f32>(0.5);
+    var rough: f32 = 0.6;
+    var metal: f32 = 0.0;
+    var high: f32 = 0.0;
+    var shine: f32 = 1.0;
+    var lean = vec3<f32>(0.0);
+    let car = what == 14 || what == 22 || what == 15 || what == 24 || what == 21;
+    let dry = car ? 0.0 : roofs::over(roofs, w, 0.5);
+    if (what == 0) {
+        // The platform's tar, patched, and the rain standing in its hollows.
+        let lie = noise(vec3<f32>(w.x * 0.23, 0.31, w.z * 0.17)).x * 0.75 + noise(vec3<f32>(w.x * 0.9, 0.7, w.z * 0.7)).y * 0.25;
+        let t = puddle::tar(gravel.sample(custom::surface_repeat, w.xz / 0.55), lie, w.xz, foot);
+        let patch_ = step(0.5, noise(vec3<f32>(floor(w.x * 0.45) * 0.37, 0.2, floor(w.z * 0.21 + 0.3) * 0.43)).z);
+        color = t.color * mix(1.0, 0.72, patch_ * 0.6) * (0.85 + 0.4 * hand.x);
+        rough = t.roughness;
+        let stands = puddle::lies(clamp(1.02 - lie * 1.02 + 0.06, 0.0, 1.0), params.stand) * (1.0 - smoothstep(0.0, 0.4, dry)) * smoothstep(0.96, 0.995, n.y);
+        let f = puddle::on(w.xz, foot, scene::camera.wind_params.x, params.rain, params.pour, stands);
+        lean = vec3<f32>(t.tilt.x, 0.0, t.tilt.y) * (0.35 * (1.0 - stands)) + f.lean;
+        color = mix(color * (1.0 - 0.55 * stands), vec3<f32>(0.8), f.white);
+        rough = mix(rough, f.rough, stands);
+    } else if (what == 1 || what == 12) {
+        // Concrete: the platform's coping slabs, posts.
+        color = mix(vec3<f32>(0.21, 0.20, 0.18), vec3<f32>(0.34, 0.325, 0.29), hand.x) * (0.8 + 0.4 * close.x);
+        color *= 1.0 - 0.35 * smoothstep(0.5, 0.75, streak) * (1.0 - n.y * n.y);
+        rough = 0.86;
+        shine = 0.8;
+        high = 0.0009 * close.x + 0.0004 * noise(q * 23.0).x;
+    } else if (what == 2) {
+        // White lines and edges, worn through.
+        let worn = smoothstep(0.50, 0.66, noise(w * 1.7).x * 0.6 + noise(w * 9.0).y * 0.4);
+        color = mix(vec3<f32>(0.62, 0.61, 0.57), vec3<f32>(0.17, 0.165, 0.15), worn);
+        rough = 0.7;
+        high = 0.0005 * close.x;
+    } else if (what == 3) {
+        // Brick, soot and moss on it.
+        let side = abs(own_n.x) > 0.5;
+        let g = vec2<f32>(select(side, w.z, w.x), w.y);
+        let size = vec2<f32>(0.225, 0.075);
+        let row = floor(g.y / size.y);
+        let b = vec2<f32>(g.x / size.x + 0.5 * (row - 2.0 * floor(row * 0.5)), g.y / size.y);
+        let i = floor(b);
+        let f = fract(b);
+        let each = fract(sin(dot(i, vec2<f32>(12.99, 78.23))) * 43758.5);
+        let gap = smoothstep(0.0, 0.05, min(f.x, 1.0 - f.x)) * smoothstep(0.0, 0.12, min(f.y, 1.0 - f.y));
+        let far = smoothstep(0.5, 0.15, foot / size.y);
+        var body = mix(vec3<f32>(0.18, 0.075, 0.048), vec3<f32>(0.30, 0.135, 0.080), each);
+        if (each > 0.86) { body = vec3<f32>(0.085, 0.060, 0.062); }
+        body *= 0.7 + 0.6 * close.x;
+        color = mix(vec3<f32>(0.2, 0.1, 0.066), mix(vec3<f32>(0.23, 0.21, 0.175), body, gap), far);
+        color *= 1.0 - 0.5 * smoothstep(0.5, 0.78, streak);
+        color = mix(color, vec3<f32>(0.04, 0.055, 0.02), 0.6 * smoothstep(0.55, 0.15, w.y + 0.5) * hand.x);
+        rough = 0.88;
+        shine = 0.6;
+        high = 0.004 * gap * far + 0.0012 * close.x;
+    } else if (what == 4 || what == 5 || what == 13 || what == 23 || what == 26) {
+        // Paint on boards and iron: cream, dark green, red, yellow, black.
+        var paint = vec3<f32>(0.56, 0.48, 0.315);
+        if (what == 5) { paint = vec3<f32>(0.020, 0.062, 0.040); }
+        if (what == 13) { paint = vec3<f32>(0.36, 0.022, 0.016); }
+        if (what == 23) { paint = vec3<f32>(0.62, 0.40, 0.03); }
+        if (what == 26) { paint = vec3<f32>(0.016, 0.016, 0.017); }
+        let dirt = smoothstep(0.42, 0.8, streak) * (1.0 - dry * 0.6);
+        color = paint * (0.86 + 0.24 * hand.x) * (1.0 - 0.38 * dirt);
+        // (It has come away here and there, to the grey wood.)
+        let gone = smoothstep(0.755, 0.79, 0.6 * noise(q * 2.3 + own).x + 0.4 * close.y) * step(float_of(what), 5.5) * (1.0 - smoothstep(0.2, 1.0, dry));
+        color = mix(color, vec3<f32>(0.15, 0.135, 0.115) * (0.6 + 0.8 * close.x), gone);
+        rough = mix(0.34 + 0.18 * hand.z, 0.85, gone);
+        high = 0.00035 * noise(vec3<f32>(q.x * 1.5, q.y * 20.0, q.z * 20.0)).x - 0.0004 * gone;
+    } else if (what == 6) {
+        // Slates, each its own, lichen on them.
+        let size = vec2<f32>(0.25, 0.20);
+        let row = floor(q.y / size.y);
+        let b = vec2<f32>(q.x / size.x + 0.5 * (row - 2.0 * floor(row * 0.5)), q.y / size.y);
+        let i = floor(b);
+        let f = fract(b);
+        let each = fract(sin(dot(i, vec2<f32>(12.99, 78.23))) * 43758.5);
+        let far = smoothstep(0.5, 0.15, foot / size.y);
+        color = mix(vec3<f32>(0.045, 0.048, 0.058), vec3<f32>(0.088, 0.085, 0.092), mix(0.5, each, far));
+        color = mix(color, vec3<f32>(0.17, 0.17, 0.12), 0.5 * smoothstep(0.62, 0.75, close.y));
+        let gap = smoothstep(0.0, 0.035, min(f.x, 1.0 - f.x));
+        color *= mix(1.0, 0.35 + 0.65 * gap * smoothstep(0.0, 0.05, f.y), far);
+        rough = 0.5 + 0.2 * each;
+        high = (0.007 * (1.0 - f.y) * gap) * far + 0.0006 * close.x;
+    } else if (what == 7) {
+        // A rail: bright where the wheels run, rust down its sides.
+        let top = smoothstep(0.75, 0.95, n.y) * smoothstep(-0.012, -0.004, at.y);
+        color = mix(vec3<f32>(0.115, 0.052, 0.028) * (0.6 + 0.8 * close.x), vec3<f32>(0.55, 0.54, 0.53), top);
+        metal = top;
+        rough = mix(0.85, 0.20 + 0.10 * hand.x, top);
+        shine = mix(0.5, 1.0, top);
+    } else if (what == 8 || what == 11 || what == 27) {
+        // Wood: creosoted sleepers, a varnished bench, weathered pales.
+        var wd = hewn::wood(field, q, own, vec3<f32>(0.40, 0.235, 0.105), vec3<f32>(0.17, 0.08, 0.032), 0.009, 0.5, 0.8);
+        rough = 0.28 + 0.14 * hand.x;
+        if (what == 8) {
+            wd = hewn::wood(field, q, own, vec3<f32>(0.115, 0.083, 0.06), vec3<f32>(0.04, 0.028, 0.021), 0.010, 0.6, 1.0);
+            rough = 0.82;
+        } else if (what == 27) {
+            wd = hewn::wood(field, q, own, vec3<f32>(0.25, 0.225, 0.19), vec3<f32>(0.12, 0.105, 0.088), 0.008, 0.6, 1.0);
+            rough = 0.86;
+        }
+        color = wd.color * (0.75 + 0.5 * hand.x);
+        shine = what == 11 ? 1.0 : 0.6;
+        high = -0.0004 * wd.pore - 0.0003 * wd.ring;
+    } else if (what == 9 || what == 15) {
+        // Iron under black paint and brake dust; a car's underframe.
+        let rust = smoothstep(0.58, 0.8, hand.x + 0.4 * (close.x - 0.5));
+        color = mix(vec3<f32>(0.020, 0.020, 0.021), vec3<f32>(0.10, 0.052, 0.030), (what == 15 ? 0.55 : 0.4) * rust);
+        rough = 0.45 + 0.3 * rust;
+        high = 0.0002 * close.x;
+    } else if (what == 10) {
+        // Zinc, gone dull.
+        color = vec3<f32>(0.36, 0.37, 0.385) * (0.7 + 0.5 * close.x) * (1.0 - 0.3 * smoothstep(0.5, 0.75, streak));
+        metal = 0.75;
+        rough = 0.48 + 0.15 * hand.x;
+    } else if (what == 14) {
+        // The railcar: cream over crimson, lined in gold at the waist, dirt thrown up from the track.
+        let y = at.y;
+        let band = smoothstep(0.004, 0.0, abs(y - 2.02) - 0.014 + foot * 0.2);
+        color = mix(vec3<f32>(0.235, 0.013, 0.016), vec3<f32>(0.66, 0.56, 0.36), smoothstep(2.036 - foot, 2.038 + foot, y));
+        color = mix(color, vec3<f32>(0.52, 0.34, 0.07), band * smoothstep(0.02, 0.006, foot));
+        let grime = smoothstep(1.7, 0.95, y + 0.5 * (hand.x - 0.5)) * 0.75 + 0.22 * smoothstep(0.5, 0.75, streak);
+        color = mix(color, vec3<f32>(0.060, 0.048, 0.036), 0.6 * clamp(grime, 0.0, 1.0));
+        rough = 0.16 + 0.45 * clamp(grime, 0.0, 1.0);
+        high = 0.0005 * noise(vec3<f32>(at.z * 0.35, at.y * 0.5, 0.1)).x;
+    } else if (what == 22) {
+        // Its roof.
+        color = vec3<f32>(0.20, 0.20, 0.20) * (0.7 + 0.5 * hand.x) * (0.8 + 0.4 * close.x);
+        rough = 0.5;
+    } else if (what == 16 || what == 19) {
+        // Its lining, and its ceiling, and a room's.
+        color = what == 16 ? vec3<f32>(0.42, 0.27, 0.13) * (0.85 + 0.3 * hand.x) : vec3<f32>(0.66, 0.62, 0.52);
+        rough = what == 16 ? 0.3 : 0.6;
+    } else if (what == 17) {
+        // Its seats: red plush, in a small figure.
+        let g = fract(q.xy / 0.052) - vec2<f32>(0.5);
+        let fig = smoothstep(0.30, 0.22, abs(g.x) + abs(g.y)) * smoothstep(0.02, 0.006, foot);
+        color = mix(vec3<f32>(0.155, 0.018, 0.020), vec3<f32>(0.21, 0.13, 0.045), 0.7 * fig) * (0.75 + 0.5 * close.x);
+        rough = 0.95;
+        shine = 0.3;
+    } else if (what == 18) {
+        // A light behind its glass.
+        let face = abs(dot(n, normalize(p)));
+        color = shine_of(own) * 0.10;
+        rough = 0.12;
+        // (A lens throws the most of it straight out.)
+        out.emissive = shine_of(own) * (params.glow * (0.35 + 0.65 * face * face) * 1600.0);
+    } else if (what == 28) {
+        // A lamp that is lit with its room.
+        color = vec3<f32>(0.7);
+        rough = 0.3;
+        out.emissive = vec3<f32>(1.0, 0.74, 0.44) * (4000.0 * params.inside);
+    } else if (what == 20) {
+        // Linoleum, trodden.
+        color = mix(vec3<f32>(0.075, 0.060, 0.045), vec3<f32>(0.12, 0.10, 0.078), hand.x) * (0.8 + 0.4 * close.x);
+        rough = 0.35 + 0.2 * hand.z;
+    } else if (what == 21) {
+        color = vec3<f32>(0.62, 0.62, 0.63);
+        metal = 1.0;
+        rough = 0.16 + 0.1 * close.x;
+    } else if (what == 24) {
+        // A wheel: its tread bright, its face brown with brake dust.
+        let r = length(at.yz);
+        let tread = smoothstep(0.7, 0.4, abs(own_n.x)) * smoothstep(0.40, 0.42, r);
+        color = mix(vec3<f32>(0.058, 0.040, 0.030) * (0.7 + 0.6 * close.x), vec3<f32>(0.5), tread);
+        metal = tread;
+        rough = mix(0.75, 0.25, tread);
+    } else {
+        color = vec3<f32>(0.05, 0.036, 0.024) * (0.5 + close.x);
+        rough = 0.95;
+        shine = 0.2;
+        high = 0.004 * close.x;
+    }
+    out.base_color = color;
+    out.roughness = clamp(rough, 0.03, 1.0);
+    out.metallic = metal;
+    out.specular = shine;
+    if (high != 0.0) { out.normal = hewn::bumped(n, p, high); } else { out.normal = n; }
+    if (what == 0) { out.normal = normalize(n + lean); }
+    out.sky_visibility = s.sky_visibility * (1.0 - 0.85 * dry);
+    return out;
+}
+
+fn float_of(i: i32) -> f32 { return i as f32; }
