@@ -26,8 +26,9 @@ async function createShade(light, stored) {
     let made = null;
     const lay = (eye, drift, { cover, closed }) => {
         const d = light.direction, l = Math.hypot(...d), to = [...d].map((x) => -x / l);
-        // A light this low comes in under them.
-        const shown = smooth(0.035, 0.1, to[1]);
+        // A light this low comes in under them, and the lower the softer their
+        // edges are: sharp, the whole glen would go dark and light at a blink.
+        const shown = smooth(0.06, 0.4, to[1]);
         if (shown <= 0) {
             if (made) light.setLightCover(null);
             made = null;

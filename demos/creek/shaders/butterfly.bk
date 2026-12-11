@@ -58,18 +58,40 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
             tone = mix(vec3<f32>(0.64, 0.63, 0.56), vec3<f32>(0.72, 0.24, 0.02), hind ? 0.0 : smoothstep(0.62, 0.7, away));
             tone = mix(tone, vec3<f32>(0.05, 0.045, 0.04), 0.9 * smoothstep(1.12, 1.18, away) * (hind ? 0.0 : 1.0));
         } else if (kind < 3.5) {
-            let bar = smoothstep(0.1, 0.0, abs(fract(q.x * 2.6) - 0.5) - 0.18) * step(0.2, q.y);
-            tone = mix(vec3<f32>(0.5, 0.13, 0.02), vec3<f32>(0.03, 0.025, 0.02), max(bar, 0.6 * vein));
-            tone = mix(tone, vec3<f32>(0.04, 0.04, 0.05), smoothstep(0.8, 0.86, rim));
+            let dark = vec3<f32>(0.022, 0.017, 0.013);
+            let x = abs(q.x);
+            // (Its scales, and edges no straighter than they lie.)
+            let scales = 0.5 + 0.5 * sin(away * 190.0 + 3.0 * sin(a * 60.0));
+            let rag = 0.025 * sin(a * 23.0 + away * 11.0) + 0.02 * sin(a * 47.0);
+            tone = vec3<f32>(0.46, 0.115, 0.016) * (0.86 + 0.28 * scales);
+            if (hind) {
+                // Dusky half way out, then a band of orange.
+                tone = mix(tone, dark + vec3<f32>(0.03, 0.016, 0.004), smoothstep(0.52, 0.42, rim + rag));
+            } else {
+                // Along its fore edge three black patches with straw between, the last one white before the tip; two spots below them.
+                let off = 0.22 + x - 0.22 * x * x - q.y + rag;
+                let edge_in = smoothstep(0.3, 0.24, off);
+                tone = mix(tone, vec3<f32>(0.52, 0.33, 0.08), edge_in * smoothstep(0.2, 0.3, x));
+                tone = mix(tone, vec3<f32>(0.6, 0.58, 0.52), edge_in * smoothstep(0.88, 0.92, x));
+                for (var i: i32 = 0; i < 3; i += 1) { tone = mix(tone, dark, edge_in * smoothstep(0.085, 0.055, abs(x + rag - 0.34 - 0.23 * (i as f32)))); }
+                let spot = min(length(q - vec2<f32>(sign(q.x) * 0.72, 0.36)), length(q - vec2<f32>(sign(q.x) * 0.76, 0.18)));
+                tone = mix(tone, dark, max(smoothstep(0.06, 0.04, spot), smoothstep(0.11, 0.08, length((q - vec2<f32>(sign(q.x) * 0.48, 0.08)) * vec2<f32>(0.7, 1.0)))));
+            }
+            tone = mix(tone, dark, 0.45 * vein);
+            // Round both a dark margin, with a row of blue half moons in it.
+            tone = mix(tone, dark, smoothstep(0.78, 0.83, rim + rag));
+            let moon = fract(a * 4.6) - 0.5;
+            tone = mix(tone, vec3<f32>(0.05, 0.15, 0.42), smoothstep(0.045, 0.025, abs(rim - 0.885 + 0.22 * moon * moon)) * smoothstep(0.36, 0.28, abs(moon)));
         } else {
             tone = mix(vec3<f32>(0.3, 0.25, 0.18), vec3<f32>(0.13, 0.1, 0.07), max(0.6 * vein, smoothstep(0.1, 0.05, abs(away - 0.65))));
         }
     }
-    out.base_color = tone;
+    // (A wing in full sun is lit on both its sides at once.)
+    out.base_color = tone * mix(1.0, 0.42, smoothstep(0.0, 0.5, max(tone.x, tone.y)));
     out.roughness = 0.7;
     out.metallic = 0.0;
-    out.specular = 0.3;
+    out.specular = wing ? 0.06 : 0.3;
     out.leaf = wing ? 1.0 : 0.0;
-    out.subsurface = wing ? 0.18 : 0.0;
+    out.subsurface = wing ? 0.1 : 0.0;
     return out;
 }

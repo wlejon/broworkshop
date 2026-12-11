@@ -371,7 +371,7 @@ export async function createDeer(scene, stands) {
                     stay = 75;
                     for (const [k, i] of first.entries()) {
                         const z = at.z + (k - (first.length - 1) / 2) * 2.6;
-                        Object.assign(each[i], { way: [by(3.5, z), by(0.85 + 0.2 * rnd(), z)], to: by(7, z), down: 0, look: 0, left: 60 });
+                        Object.assign(each[i], { way: [by(3.5, z), by(0.25 + 0.2 * rnd(), z)], to: by(7, z), down: 0, look: 0, left: 60 });
                     }
                 }
             }
@@ -399,13 +399,20 @@ export async function createDeer(scene, stands) {
                     d.look = Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(a), Math.cos(a))));
                 }
                 d.going = 0; d.turn = 0;
+                if (d.to) d.face = null;
+                if (d.face) {
+                    // Come to the water, it turns to it, and lets its head down.
+                    const a = d.face - d.yaw, bend = Math.atan2(Math.sin(a), Math.cos(a));
+                    d.turn = Math.max(-0.8, Math.min(0.8, 2.5 * bend));
+                    if (Math.abs(bend) < 0.12) { d.face = null; d.down = 1; d.left = 12 + 9 * rnd(); herd.onDrink?.(d); }
+                }
                 if (d.to && !(d.run && d.left > 0)) {
                     let wx = d.to[0] - d.x, wz = d.to[1] - d.z;
                     const far = Math.hypot(wx, wz);
                     if (d.way && far < (d.way.length ? 1 : 0.25)) {
                         // Down the bank by way of each place, and at the last its lips are in the water.
                         d.to = d.way.shift() ?? null;
-                        if (!d.to) { d.way = null; d.down = 1; d.left = 12 + 9 * rnd(); herd.onDrink?.(d); }
+                        if (!d.to) { d.way = null; d.face = d.x < middle(d.z) ? Math.PI / 2 : -Math.PI / 2; d.left = 20; }
                     }
                     else if (far < (d.run ? 1.5 : 0.25)) { d.to = null; d.run = false; d.left = 1 + 5 * rnd(); }
                     else {

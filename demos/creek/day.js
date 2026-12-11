@@ -83,7 +83,8 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
                 sun.color = [0.68 - 0.2 * low, 0.85 - 0.07 * low, 1 + 0.5 * low];
             } else {
                 sun.direction = sunDirection(el, hd);
-                sun.intensity = SUN_LUX * TWILIGHT_GAIN ** smooth(-3, HANDOVER, el);
+                // (At its last it sinks to what the moon, yet low, begins with.)
+                sun.intensity = SUN_LUX * TWILIGHT_GAIN ** smooth(-3, HANDOVER, el) * (1 - 0.5 * smooth(HANDOVER + 2.5, HANDOVER, el));
                 sun.color = [1, 1, 1];
             }
             // A moon two days short of full: lit from over the eye's shoulder.

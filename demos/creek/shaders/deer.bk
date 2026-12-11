@@ -11,9 +11,9 @@ struct Params {
 @binding(4, 0) var params: uniform<Params>;
 
 fn hash(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(0.1031, 0.1137));
-    let r = q + dot(q, q.yx + 33.33);
-    return fract((r.x + r.y) * r.x);
+    let q = fract(p.xyx * 0.1031);
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
 }
 
 fn noise(p: vec2<f32>) -> f32 {
@@ -45,8 +45,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // (Far off they are all one: no darker than its hair is.)
     let deep = mix(mix(1.2, 0.46, sqrt(facing)), 1.15, smoothstep(8.0, 45.0, v.cam_dist));
     let dun = mix(vec3<f32>(1.0), vec3<f32>(0.86, 1.02, 1.12), smoothstep(0.35, 0.75, patches));
-    out.base_color = v.v0.xyz * mix(vec3<f32>(1.0), dun * params.tone * deep * (0.6 + 0.8 * patches) * mix(1.0, 0.45 + 1.1 * hairs, close), hair);
-    out.normal = normalize(s.normal + (hairs - 0.5) * 0.35 * close * vec3<f32>(0.3, 0.8, 0.5));
+    out.base_color = v.v0.xyz * mix(vec3<f32>(1.0), dun * params.tone * deep * (0.76 + 0.48 * patches) * mix(1.0, 0.84 + 0.32 * hairs, close), hair);
+    out.normal = normalize(s.normal + (hairs - 0.5) * 0.16 * close * vec3<f32>(0.3, 0.8, 0.5));
     out.roughness = mix(0.28, 0.78, hair);
     out.specular = mix(0.8, 0.1, hair);
     out.subsurface = 0.03 * hair;

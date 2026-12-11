@@ -121,6 +121,8 @@ export async function createDipper(scene, stones) {
         /** Where it is. */
         get at() { return to ? way(t / whole) : on; },
         get aloft() { return Boolean(to); },
+        /** Which way it faces, standing. */
+        get yaw() { return yaw; },
         onFlush: null,
         leave,
         update(dt, eye, day) {
