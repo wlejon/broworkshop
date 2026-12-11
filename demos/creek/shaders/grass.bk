@@ -115,7 +115,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let wet = drops(v.uv, v.v0.y + fract(v.v0.z * 41.0), v.world_pos, up);
         let fade = 1.0 - smoothstep(9.0, 14.0, v.cam_dist);
         out.base_color *= 1.0 - 0.8 * wet.w;
+        // (The sun's light and the sky's, not its own: gone when they are.)
         out.emissive = wet.xyz * fade;
+        out.glint = 1.0;
     }
     return out;
 }

@@ -1,7 +1,7 @@
 // birds.js — what flies over the creek: swallows hawking along the stream by
-// day, a buzzard in circles over the glen, bats in the swallows' place from
-// dusk, and none under rain. Each steers itself, leaning into its turns as far
-// as they are tight, and keeps off the land, the trees and the eye.
+// day and buzzards in circles over the glen; none by night or under rain.
+// Each steers itself, leaning into its turns as far as they are tight, and
+// keeps off the land, the trees and the eye.
 import { hook, Rows } from "/app/build.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
 import { fair } from "/app/weather.js";
@@ -101,16 +101,6 @@ const BUZZARD = {
     under: (t, k) => mix(k < 0.4 ? UMBER : mix(STRAW, PALE, smooth(0.2, 0.7, t)), DARK, Math.max(smooth(0.86, 1, k), smooth(0.8, 0.9, t))),
     tail: [-0.16, -0.36, 0.11, -0.12, UMBER, STRAW], spans: 40,
 };
-const FUR = [0.04, 0.026, 0.017], SKIN = [0.03, 0.02, 0.016];
-const BAT = {
-    body: [[0.034, 0.002, 0.002, 0, SKIN, SKIN], [0.029, 0.007, 0.007, 0.001, FUR, FUR], [0.018, 0.009, 0.0095, 0.003, FUR, FUR], [0, 0.011, 0.011, 0, FUR, STRAW], [-0.02, 0.008, 0.008, 0, FUR, STRAW], [-0.034, 0.002, 0.002, 0, FUR, FUR]],
-    shoulder: 0.008, half: 0.115,
-    lead: (t) => 0.014 + 0.022 * smooth(0, 0.4, t) - 0.07 * Math.max(0, t - 0.4) ** 1.4,
-    // (Skin between its fingers, drawn in from tip to tip.)
-    trail: (t) => -0.03 + 0.013 * Math.abs(Math.sin(t * 3 * Math.PI)) + 0.006 * t,
-    upper: () => SKIN, under: () => SKIN,
-    tail: [-0.02, -0.042, 0.018, -0.2, SKIN, SKIN],
-};
 
 // How each goes: how many, m/s, how hard it turns (rad/s), where it heads
 // next (from the eye and its own chances), and how it works its wings.
@@ -143,18 +133,6 @@ const KINDS = {
             b.work += ((b.stroking ? 1 : 0) - b.work) * Math.min(1, dt * 3);
             b.beat += dt * 2 * Math.PI * 2.6;
             return [0.16 + 0.4 * b.work * Math.sin(b.beat), 0.06 + 0.3 * b.work * Math.sin(b.beat - 0.9), 0.06 + 0.1 * b.work, 0.1];
-        },
-    },
-    bat: {
-        shape: BAT, count: 6, speed: [4, 6.5], turn: 7, quick: 9, wrist: 0.045, gloss: 0.1, thin: 0.35, floor: 0.5, lean: 0.8,
-        when: ({ elevation }) => elevation < 1,
-        next: (eye, rnd) => {
-            const z = eye[2] + (rnd() - 0.5) * 34, x = middle(z) + (rnd() - 0.5) * 9;
-            return [x, Math.max(0, landAt(x, z)) + 0.8 + 3.4 * rnd() ** 1.5, z];
-        },
-        wings: (b, dt) => {
-            b.beat += dt * 2 * Math.PI * 10.5;
-            return [0.15 + 0.85 * Math.sin(b.beat), -0.1 + 0.6 * Math.sin(b.beat - 1), 0.25 - 0.25 * Math.cos(b.beat), 0];
         },
     },
 };

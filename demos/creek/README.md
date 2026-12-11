@@ -33,7 +33,7 @@ till rain puts it out.
 | `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light; lit by the hour or by hand, put out by rain and lit again after it |
 | `ui.js`, `ui.css` | the bar at the foot of the view |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
-| `birds.js`, `shaders/bird.bk` | what flies: swallows along the stream and buzzards over the glen by day, bats from dusk, and none from when a shower comes over (`weather.js`'s `fair`) till it has passed |
+| `birds.js`, `shaders/bird.bk` | what flies: swallows along the stream and buzzards over the glen by day, and none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
 | `dipper.js`, `shaders/dipper.bk` | a dipper on the boulders, bobbing and looking about it, off low over the water to another when one comes near |
 | `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, and trot off when one comes near; the stag lifts his head to roar, most at dusk; their legs walk by planted hooves, bent to reach them |
 | `finches.js` | a charm of goldfinches: they hop and peck by the water, go up all together, sit in a spruce, and come down again |
@@ -49,6 +49,9 @@ till rain puts it out.
 | `day.js` | the hour: where the sun and the moon stand, the exposure, the eye's night vision, clouds, stars, fireflies and when the fire is lit; `HOURS` |
 | `weather.js`, `shaders/rain.bk`, `splash.bk` | a shower: the sky closes, rain falls, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst on the stones |
 | `voices.js` | the sounds, made sample by sample: water flowing in eddies of noise, air in needles and grass, a birch's dry leaves brushing, rain, the fire's flutter and crackle, ten birds' songs and calls, geese, the stag's roar and a hind's bark, crickets, something small breaking the water, the glen's echo |
+| `choir.js`, `singer.js` | every sound made of them at the load, by six workers while the page builds the rest |
+| `loading.js` | what covers the view till the creek is built and settled, saying which part is being made |
+| `noise.js` | noise and chance, for the land, the parts and the workers |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |

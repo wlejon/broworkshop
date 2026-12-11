@@ -28,6 +28,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.sky_visibility = 0.0;
     // It holds the view upside down: the sky in its lower half, the land in its upper.
     out.emissive = mix(sky, lighting::sky_along(normalize(vec3<f32>(dir.x, 0.35, dir.z))), 0.5) * mix(1.3, 0.15, smoothstep(-0.2, 0.5, p.y)) + lighting::sun_light(v.world_pos) * 0.05;
+    out.glint = 1.0;
     out.alpha = v.v0.x * smoothstep(1.0, 0.7, length(p));
     return out;
 }

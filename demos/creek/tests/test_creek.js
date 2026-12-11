@@ -172,13 +172,11 @@ test('rain puts the fire out, and it is lit again when it has been dry a while',
 
 test('what flies goes in as a shower comes, before the rain does', () => {
     look('bank');
-    for (const [hour, names] of [[HOURS.day, ['swallow', 'buzzard']], [HOURS.night, ['bat']]]) {
-        const sky = { elevation: hour === HOURS.day ? 60 : -18, dark: hour === HOURS.day ? 0 : 1, grey: 0, rain: 0 };
-        for (let i = 0; i < 300; i++) birds.update(1 / 30, cam.eye, sky);
-        check(names.every((n) => birds.flocks[n].node.visible), `${names} are out`);
-        for (let i = 0; i < 40 * 30; i++) birds.update(1 / 30, cam.eye, { ...sky, grey: 1, rain: 1 });
-        check(Object.values(birds.flocks).every((f) => !f.node.visible), `none of them in the rain by ${hour}`);
-    }
+    const sky = { elevation: 60, dark: 0, grey: 0, rain: 0 }, flocks = Object.values(birds.flocks);
+    for (let i = 0; i < 300; i++) birds.update(1 / 30, cam.eye, sky);
+    check(flocks.every((f) => f.node.visible), 'all are out');
+    for (let i = 0; i < 40 * 30; i++) birds.update(1 / 30, cam.eye, { ...sky, grey: 1, rain: 1 });
+    check(flocks.every((f) => !f.node.visible), 'none of them in the rain');
 });
 
 test('the bar sets the hour, the rain, the fire, the insects and the place', () => {
@@ -222,9 +220,9 @@ test('the bar sets the hour, the rain, the fire, the insects and the place', () 
     day.apply(HOURS.morning);
 });
 
-test('birds fly by day and bats from dusk, over the land and off the eye', () => {
+test('birds fly by day and none by night, over the land and off the eye', () => {
     look('bank');
-    for (const [hour, kinds] of [[HOURS.day, ['swallow', 'buzzard']], [HOURS.night, ['bat']]]) {
+    for (const [hour, kinds] of [[HOURS.day, ['swallow', 'buzzard']], [HOURS.night, []]]) {
         day.apply(hour);
         const about = {}, step = 1 / 30;
         for (let i = 0; i < 900; i++) {
