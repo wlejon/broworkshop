@@ -156,7 +156,8 @@ fn k_follow(g: grid<1>, surf: read_store<vec4<f32>, 1>, old: read_store<vec4<f32
             way = mix(way, -bend / sqrt(1.0 + bend * bend), 1.0 - exp(-4.0 * dt));
         }
         let lives = found && tall > 0.2 && now_front < s.corner.y + ((s.nz - 8) as f32) * s.cell;
-        let there = clamp(b.there + dt * select(lives, 7.0, -2.8), 0.0, 1.0);
+        // (One that has come a long way in gives out by and by, not at once.)
+        let there = clamp(b.there + dt * select(lives, 7.0, -mix(2.8, 0.8, smoothstep(1.0, 3.0, b.age))), 0.0, 1.0);
         if (there <= 0.0 && !lives) { age = NONE; }
         out[at] = vec4<f32>(now_front + off_lip, now_top, tall, age);
         out[at + 1] = vec4<f32>(throw_, there, quick, way);

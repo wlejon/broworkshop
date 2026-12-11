@@ -96,7 +96,8 @@ fn harder(x: f32, time: f32) -> f32 {
     return 0.65 * (a.y - 0.63) + 0.5 * (b.y - 0.63);
 }
 
-const TUMBLES: f32 = 1.5;      // how fast the white goes down the front of a wave (m/s)
+const SLIDES: f32 = 1.2;       // how fast the white goes forward over the top of a wave (m/s),
+const FALLS: f32 = 0.8;        // and how much of it there is to a metre down its front, to one forward
 
 // The white water of a breaking crest goes along with it, and down its front
 // as it does; what is left behind it stays where it is on the water. `off` is
@@ -107,18 +108,20 @@ fn riding(p: vec2<f32>) -> vec2<f32> {
     let off = surf.sample_lod(custom::linear, vec3<f32>(on_grid(p), 2.0), 0.0).w;
     let l = surf.sample_lod(custom::linear, vec3<f32>(on_grid(p - vec2<f32>(CELL, 0.0)), 2.0), 0.0).w;
     let r = surf.sample_lod(custom::linear, vec3<f32>(on_grid(p + vec2<f32>(CELL, 0.0)), 2.0), 0.0).w;
-    return vec2<f32>(off, smoothstep(-2.4, -1.0, off) * smoothstep(1.6, 0.8, max(abs(off - l), abs(r - off)) / CELL));
+    return vec2<f32>(off, smoothstep(-4.7, -3.2, off) * smoothstep(1.6, 0.8, max(abs(off - l), abs(r - off)) / CELL));
 }
-fn carried(p: vec3<f32>, off: f32, time: f32) -> vec3<f32> { return vec3<f32>(p.x, p.y + 0.8 * TUMBLES * time, off - 0.6 * TUMBLES * time); }
+// (It goes along the surface, over the top and down: what went down through
+// the top would be other heaps there several times a second.)
+fn carried(p: vec3<f32>, off: f32, time: f32) -> vec3<f32> { return vec3<f32>(p.x, 0.0, off - FALLS * p.y - SLIDES * time); }
 fn heaps_of(p: vec3<f32>, off: f32, r: f32, time: f32, foot: f32) -> f32 {
     if (r <= 0.0) { return heaps(p, time, foot); }
-    let a = heaps(carried(p, off, time), time, foot);
+    let a = heaps(carried(p, off, time), 0.6 * time, foot);
     if (r >= 1.0) { return a; }
     return mix(heaps(p, time, foot), a, r);
 }
 fn boil_of(p: vec3<f32>, off: f32, r: f32, time: f32, foot: f32) -> f32 {
     if (r <= 0.0) { return boil(p, time, foot); }
-    let a = boil(carried(p, off, time), time, foot);
+    let a = boil(carried(p, off, time), 0.6 * time, foot);
     if (r >= 1.0) { return a; }
     return mix(boil(p, time, foot), a, r);
 }
@@ -195,6 +198,12 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     if (w > 0.0) {
         var near = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 0.0), 0.0);
         if (near.y > 0.2) { near = mix(near, rounded(at, 0.0), smoothstep(0.2, 0.4, near.y)); }
+        // (The top of a crest that has gone over rises and sinks a little as
+        // it goes from one of the grid's cells to the next: evened out.)
+        if (near.z > 0.02 && cell < 0.6) {
+            let d = vec2<f32>(0.0, CELL);
+            near.x = mix(near.x, 0.4 * near.x + 0.3 * (rounded(at - d, 0.0).x + rounded(at + d, 0.0).x), smoothstep(0.02, 0.4, near.z));
+        }
         y += w * near.x;
         deep = mix(deep, max(near.y, 0.0), w);
         // (What has just broken stands up in heaps, out from its face.)
@@ -203,7 +212,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
             let out_ = normalize(vec3<f32>(-lean_.x, 1.0, -lean_.y));
             let on = riding(at);
             // (None finer than there are corners to show it: it would come and go between them.)
-            let heap = heaps_of(vec3<f32>(at.x, near.x, at.y), on.x, on.y, time, 2.0 * cell * (1.0 + k)) + harder(at.x, time);
+            let heap = heaps_of(vec3<f32>(at.x, near.x, at.y), on.x, on.y, time, 3.0 * cell * (1.0 + k)) + harder(at.x, time);
             thrown = out_ * (w * near.z * smoothstep(0.02, 0.35, deep) * 0.42 * (heap - 0.4));
         }
         if (ago > 0.0) {
@@ -213,8 +222,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
             went = vec3<f32>(flows.x, 0.0, flows.y);
             if (on.y > 0.0) {
                 let quick = pace(at, on.x);
-                let face = vec3<f32>(0.0, goes.y, 1.0) / sqrt(1.0 + goes.y * goes.y);
-                went = mix(went, vec3<f32>(quick.x, 0.0, quick.y) + face * (TUMBLES * dot(face, vec3<f32>(0.0, -0.8, 0.6))), on.y);
+                went = mix(went, vec3<f32>(quick.x, 0.0, quick.y) + vec3<f32>(0.0, goes.y, 1.0) * (SLIDES / max(1.0 - FALLS * goes.y, 0.5)), on.y);
             }
         }
     }
@@ -372,9 +380,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let broad = slope - smoothstep(0.01, 0.12, foot) * fine * (0.5 * l1.xy + 0.8 * l2.xy);
         let m_ = reflect(-view, normalize(vec3<f32>(-broad.x, 1.0, -broad.y)));
         let r_ = normalize(vec3<f32>(m_.x, max(m_.y, 0.01) + 0.6 * spread * (1.0 - view.y), m_.z));
-        let roller = mirrored_crest(v.world_pos + scene::camera.eye_world.xyz, normalize(mix(r_, r, 0.7)), spread);
+        let roller = mirrored_crest(v.world_pos + scene::camera.eye_world.xyz, r, spread);
         if (roller.y > 0.0) {
-            stands = vec4<f32>((sun * (0.16 + 0.5 * max(to_sun.y, 0.0)) + sky_light * 0.6) * (0.72 * 0.3183), 0.85 * roller.x);
+            stands = vec4<f32>((sun * (0.16 + 0.5 * max(to_sun.y, 0.0)) + sky_light * 0.6) * (0.72 * 0.3183), 0.65 * roller.x);
         } else {
             stands = mirror::standing(v.world_pos, r_, dist);
         }
@@ -418,8 +426,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
             let lean =vec3<f32>(h0 - boil_of(place + vec3<f32>(e, 0.0, 0.0), on.x, on.y, time, wide), h0 - boil_of(place + vec3<f32>(0.0, e, 0.0), on.x, on.y, time, wide), h0 - boil_of(place + vec3<f32>(0.0, 0.0, e), on.x + e, on.y, time, wide)) / e;
             let more = harder(at.x, time);
             let h = h0 + more;
-            let heaped = smoothstep(0.3, 0.6, roll * 0.95 + 1.1 * (h - 0.45) + 0.2 * (q.x - 0.5));
-            white = max(white, heaped);
+            // (Where it gives out, it does so by its heaps and in threads.)
+            let torn = 4.0 * roll * (1.0 - roll);
+            let heaped = smoothstep(0.3, 0.6, roll * 0.95 + (1.1 + 1.3 * torn) * (h - mix(0.45, 0.6, torn)) + (0.2 + 0.7 * torn) * (q.x - 0.5));            white = max(white, heaped);
             // (On a hand's depth of water there is nothing to heap up.)
             n = normalize(n + (lean - n * dot(lean, n)) * (0.3 * heaped * smoothstep(0.03, 0.25, deep)));
             // (Light comes down between the great heaps and is lost there.)

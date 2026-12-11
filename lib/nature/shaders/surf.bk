@@ -175,7 +175,7 @@ fn foam_at(f: read_store<vec4<f32>, 1>, s: Grid, p: vec2<f32>) -> vec2<f32> {
     return clamp(sum, vec2<f32>(0.0), vec2<f32>(2.0));
 }
 
-const FAR: f32 = 3.0;          // a place is a crest's own within this of its face (m)
+const FAR: f32 = 5.0;         // a place is a crest's own within this of its face (m)
 
 // The crest (breakers.bk) whose face is nearest z in column x: x how far
 // before that face z is (-FAR: there is none near), y how white it is there,
@@ -193,9 +193,14 @@ fn front(crests: read_store<vec4<f32>, 1>, x: i32, z: f32) -> vec3<f32> {
         // White where what it threw has come down, at its foot, and up over
         // it from there: it is a roller then, and white from its lip down.
         let since = b.age - breaker::falls(b.tall);
+        // It ends nowhere along a line: here it runs out before the wave, there
+        // it hangs back, in tongues a step or two wide that come and go.
+        let along = (x as f32) * 0.25;
+        let out_ = 0.55 * land::noise(along / 1.7, b.front / 1.9, 2.7) + 0.3 * land::noise(along / 0.7, b.front / 0.9, 8.3);
+        let hangs = max(0.9 * land::noise(along / 2.3, b.front / 3.1, 5.9) + 0.5 * land::noise(along / 0.8, b.front / 1.4, 1.3), -0.4);
         let up = smoothstep(0.0, 0.45, since);
-        let from_ = mix(0.5, b.z - b.front - 0.9, up);
-        let white = smoothstep(-0.12, 0.0, since) * smoothstep(from_ - 0.3, from_ + 0.3, off) * smoothstep(1.7, 0.9, off);
+        let from_ = mix(0.5, b.z - b.front - 0.9 - hangs, up);
+        let white = smoothstep(-0.15, 0.35, since + 0.15 * out_) * smoothstep(from_ - 0.7, from_ + 0.4, off) * smoothstep(1.9 + out_, 0.8 + 0.5 * out_, off);
         near = vec3<f32>(off, white * b.there, b.there);
     }
     return near;
@@ -241,7 +246,7 @@ fn k_spume(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, o
     // (A crest that throws its water forward is green till that comes down.
     // What is white of it goes along with it, and what it leaves behind is soon foam.)
     let crest = front_about(crests, s, x, p.y);
-    let left = f.y * exp(-dt * mix(2.2, 4.5, smoothstep(0.3, 0.05, c.x)));
+    let left = f.y * exp(-dt * mix(1.8, 2.8, smoothstep(0.3, 0.05, c.x)));
     let roll = max(max(left, crest.y * smoothstep(0.02, 0.1, c.x)), min(left + 5.5 * dt, max(fresh * (1.0 - crest.z), churn)));
     // (It goes quickly while it is thick, and what is left of it slowly; on the sand it sinks in.)
     let lace = f.x * exp(-dt * mix(0.35, mix(0.13, 0.75, smoothstep(0.25, 0.9, f.x)), under)) + dt * 2.2 * roll * max(1.0 - 0.8 * f.x, 0.0);
