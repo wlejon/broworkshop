@@ -188,7 +188,7 @@ test('the pad: bilinear shares, corner picker, and spots the maps can see', () =
     eq(st.pad.corners[2].name, 'bossa nova', 'Enter picks the first match');
     check(q('.pad-picker').hidden, 'picking closes the picker');
     check(st.genreSpots.some((s) => s.snapped === 'bossa nova'), 'the new corner sound is in the mix');
-    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-pad.png');
+    if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-pad.png');
 
     // Any words can be a corner; without the model the corner waits.
     clickOn('.pad-corner.pc-0');
@@ -243,21 +243,21 @@ test('multi-spot Genre + Instrument maps, Split View screenshots and eye audit',
     check(!q('#balance-row').hidden, 'Genre<->Inst balance slider visible when both maps have spots');
 
     frames(3);
-    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-genres-multi.png');
+    if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-genres-multi.png');
 
     // Switch to Instruments Map full-screen!
     clickOn('#map-view-pills button[data-view="instruments"]');
     frames(3);
     const iRect = q('#inst-atlas-canvas').getBoundingClientRect();
     check(iRect.width >= 700 && iRect.height >= 500, `instrument map is large (${Math.round(iRect.width)}x${Math.round(iRect.height)})`);
-    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-instruments.png');
+    if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-instruments.png');
 
     // Switch to Both Maps (Split View) and open quick cheat-sheet bar!
     clickOn('#map-view-pills button[data-view="both"]');
     clickOn('#btn-help-toggle');
     frames(3);
     check(!q('#help-bar').hidden, 'quick help bar opened');
-    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-both-maps.png');
+    if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-both-maps.png');
     clickOn('#btn-help-toggle');
 
     // Switch to Deep plane, add an independent Deep genre spot, and verify Main spots stayed untouched!
@@ -268,7 +268,7 @@ test('multi-spot Genre + Instrument maps, Split View screenshots and eye audit',
     eq(app.state().genreSpots.length, 3, 'Main genre spots untouched after adding Deep spot');
     eq(app.state().genreDeepSpots.length, 1, '1 independent Deep genre spot added');
     frames(2);
-    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-deep-blend.png');
+    if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-deep-blend.png');
 
     // Switch to Free Space, drop a raw spot via Random, and verify Main + Deep stayed untouched!
     clickOn('#plane-pills button[data-plane="raw"]');
@@ -277,7 +277,7 @@ test('multi-spot Genre + Instrument maps, Split View screenshots and eye audit',
     eq(app.state().freeSpots.length, 1, '1 independent Free Space spot added');
     eq(app.state().genreSpots.length, 3, 'Main spots still untouched');
     eq(app.state().genreDeepSpots.length, 1, 'Deep spots still untouched');
-    if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-free-space.png');
+    if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-free-space.png');
     clickOn('#plane-pills button[data-plane="atlas12"]');
     frames(2);
 

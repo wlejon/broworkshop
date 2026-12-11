@@ -1,6 +1,7 @@
 // dem.js — the real bodies: global elevation grids from bro-data
 // (equirectangular, float32 metres, row 0 at the north), box-averaged down to
 // the fitting grid, in km, row 0 at the south as planet.bk lays its cells.
+import { data } from "/lib/where.js";
 const fs = require('fs');
 
 export const BODIES = {
@@ -12,9 +13,9 @@ export const BODIES = {
              note: 'LRO LOLA LDEM, 2880 x 1440' },
 };
 
-/** Where bro-data lives: BRO_DATA's planet-global, else the sibling checkout. */
+/** Where the global grids are: bro-data's planet-global (lib/where.js). */
 export function dataDir() {
-    return bro.appDir + '/../../../bro-data/planet-global';
+    return data('planet-global');
 }
 
 /** Whether bro-data's grids are there (bro-data is a separate checkout). */

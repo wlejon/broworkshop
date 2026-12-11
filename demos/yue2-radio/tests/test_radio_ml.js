@@ -247,10 +247,10 @@ test('native tagEmbeds, embedBasis, embedTags & embedCodecs across generate/stre
         s.snapToInstrument('808 drums', true);
         s.setMapView('instruments');
         frames(3);
-        if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-cuda-insts.png');
+        if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-cuda-insts.png');
         s.setMapView('both');
         frames(3);
-        if (typeof screenshot === 'function') screenshot('D:/projects/broworkshop/demos/yue2-radio/tests/out/shots/yue2-radio-cuda-both.png');
+        if (typeof screenshot === 'function') screenshot(bro.appDir + '/tests/out/shots/yue2-radio-cuda-both.png');
     }
 
     const dubPt = gAtlas.points.find((p) => p.name === 'dub techno');

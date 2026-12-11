@@ -25,6 +25,7 @@
 
 import { terrainHeight } from "/app/world/terrain_field.js";
 import { MASS_FLOATS } from "/lib/city/buildings.js";
+import { WORKSHOP } from "/lib/where.js";
 
 const argv = bro.app.argv;
 const flag = (name, def) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : def; };
@@ -40,7 +41,7 @@ const BITRATE = Number(flag('--bitrate', 80000));
 const CODEC = flag('--codec', 'av1');
 const HDR = argv.includes('--hdr');
 const DT = 1 / FPS;
-const OUT_DIR = String(bro.appDir).replace(/\\/g, '/') + '/../../tests/out';
+const OUT_DIR = `${WORKSHOP}/tests/out`;
 
 // ── The app ───────────────────────────────────────────────────────────────
 
