@@ -11,65 +11,10 @@
 import { middle, halfWidth, landAt, soilAt } from "/app/land.js";
 import { SEASONS } from "/app/year.js";
 
-const argv = bro.app.argv, flag = (name, or) => { const i = argv.indexOf(name); return i < 0 ? or : Number(argv[i + 1]); };
-const STILLS = flag('--stills', 0), FPS = 60, DT = 1 / FPS;
-const OUT = `${String(bro.appDir).replace(/\\/g, '/')}/../../tests/out/film`;
-require('fs').mkdirSync(OUT, { recursive: true });
+import { FPS, DT, OUT, argv, flag, creek, mix, mix3, ease, view, aim, move, round, sunward, follower, when, sky, hurry, release, undo, unseen, staying, live, TOPS } from "/app/filming.js";
 
-for (let i = 0; i < 12000 && !globalThis.creek; i++) { wallSleep(10); advanceTime(16); }
-if (!globalThis.creek) throw new Error('the creek did not load');
-const creek = globalThis.creek, { scene, day, year, weather, cam, breeze, clouds, sound, treadAt, VIEWS } = creek;
-const { dipper, deer, heron, finches, geese, life, dragonflies, log, fire } = creek;
-for (const id of ['bar', 'status', 'tip', 'cover']) document.getElementById(id).style.display = 'none';
-
-// ── The camera ─────────────────────────────────────────────────────────────
-
-const mix = (a, b, t) => a + (b - a) * t, mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
-const ease = (t) => t * t * (3 - 2 * t);
-/** One of VIEWS as it stands in the world: [eye, at, fov]. */
-const view = (name) => {
-    const { eye: [x, y, z], at: [u, v, w], fov } = VIEWS[name], X = middle(z) + x;
-    return [[X, Math.max(0, creek.groundAt(X, z)) + y, z], [middle(w) + u, v, w], fov];
-};
-const aim = (eye, at, fov) => {
-    const d = at.map((v, i) => v - eye[i]);
-    Object.assign(cam, { eye, yaw: Math.atan2(d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])), fov });
-};
-/** From pose a to pose b, t of the way. */
-const move = (a, b, t) => aim(mix3(a[0], b[0], t), mix3(a[1], b[1], t), mix(a[2], b[2], t));
-/** A place `far` m off p at `angle` round it, `up` m over where it is or over the land there. */
-const round = (p, angle, far, up) => {
-    const x = p[0] + far * Math.sin(angle), z = p[2] + far * Math.cos(angle);
-    return [x, Math.max(p[1] + up, Math.max(0, landAt(x, z)) + 0.12), z];
-};
-/** The angle round a thing that the sun shines on it from. */
-const sunward = () => { const [x, y, z] = creek.sun.direction, s = y < 0 ? -1 : 1; return Math.atan2(s * x, s * z); };
-/** What follows a thing about, a little behind it. */
-const follower = (quick) => { let at = null; return (p) => (at = at ? mix3(at, p, 1 - Math.exp(-DT * quick)) : [...p]); };
-
-// ── The time and the weather ───────────────────────────────────────────────
-
-const when = (at, hour) => { day.hour = hour; year.apply(at); };
-const sky = (grey = 0, rain = 0, wet = 0, pour = 0) => { weather.set({ grey, rain, wet, pour }); };
-/** The clouds go by `times` as fast. */
-const hurry = (times) => clouds.update(DT * (times - 1), breeze.way, cam.eye);
-/** A creature lives as if the eye were far off. */
-const held = [];
-const unseen = (who, eye) => {
-    const real = who.update;
-    held.push(() => { who.update = real; });
-    who.update = (dt, _, ...rest) => real.call(who, dt, typeof eye === 'function' ? eye() : eye ?? [0, 60, 400], ...rest);
-};
-const live = (who, seconds, eye) => { for (let i = 0; i < seconds * 30; i++) who.update(1 / 30, eye, day, breeze); };
-
-/** The tops of the stones in the stream, as the dipper finds them, the nearest the bank first. */
-const TOPS = [];
-for (let i = 0; i < 4000; i++) {
-    if (!dipper.aloft) { if (!TOPS.includes(dipper.at)) TOPS.push(dipper.at); dipper.leave([0, 0, 400]); }
-    dipper.update(0.1, [0, 60, 400], { elevation: 30, rain: 0, grey: 0 });
-}
-TOPS.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]));
-console.log(`make_video: stones ${TOPS.map((p) => p.map((v) => v.toFixed(1)).join()).join(' ')}`);
+const STILLS = flag('--stills', 0);
+const { day, weather, cam, breeze, sound, treadAt, dipper, deer, heron, finches, geese, life, dragonflies, log, fire } = creek;
 
 // ── The film ───────────────────────────────────────────────────────────────
 
@@ -97,9 +42,7 @@ const SHOTS = {
         when(spring + 0.3, 12.5); sky();
         // (It keeps to its stone until it is told to go.)
         let stay = true;
-        const real = dipper.update;
-        held.push(() => { dipper.update = real; });
-        dipper.update = (dt, _, now) => real(dt, [0, 60, 400], stay ? Object.assign(Object.create(now), { rain: 1 }) : now);
+        unseen(dipper, null, staying);
         const p = TOPS[0], a = sunward() + 0.5;
         // (Till it has come down on it half turned to the eye.)
         const turned = () => { for (let i = 0; i < 60; i++) dipper.update(DT, null, day); const off = dipper.yaw - a, by = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))); return by > 0.5 && by < 1.4; };
@@ -210,7 +153,7 @@ const SHOTS = {
         const p = [d.x, d.high + 1.3, d.z], x = d.x + 5.5 * Math.sin(a), z = d.z + 5.5 * Math.cos(a), from = [x, treadAt(x, z) + 1.1, z];
         Object.assign(d, { left: 100, to: null, run: false, down: 0, look: 0.4 });
         // (Alone: the rest would stand before it or look out from behind.)
-        for (const o of deer.each) if (o !== d) { o.node.visible = false; held.push(() => { o.node.visible = true; }); }
+        for (const o of deer.each) if (o !== d) { o.node.visible = false; undo(() => { o.node.visible = true; }); }
         let called = false;
         return (t) => { if (t > 0.12 && !called) { called = true; sound.sing('stag', cam.eye); d.left = 100; } aim(from, p, mix(36, 32, t)); };
     } },
@@ -270,5 +213,5 @@ for (const name of named.length ? named : Object.keys(SHOTS)) {
         sound.ctx.exportRecordingToWav(`${OUT}/${name}.wav`);
         console.log(`make_video: ${name} ${enc.framesWritten} frames by ${enc.backend}, ${(heard.length / 2 / sound.ctx.sampleRate).toFixed(3)} s of sound`);
     } else console.log(`make_video: ${name}`);
-    while (held.length) held.pop()();
+    release();
 }

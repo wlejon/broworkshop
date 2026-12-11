@@ -63,6 +63,8 @@ till rain puts it out.
 | `shaders/*.bk` | a hook for each kind of thing |
 | `tests/look.js` | a still of every view with its GPU time, at any hours named |
 | `make_video.js`, `join_video.sh` | a minute's film of a year here, shot by shot (picture by `VideoEncoder`, sound by the audio engine's own recording), and the joining of them into one |
+| `make_year.js`, `finish_year.sh` | a year in a minute, in one take from an eye that stays where it is, and the finishing of its picture and sound into one file |
+| `filming.js` | what both films are shot with: the camera, the hour and the weather set outright, the creatures let live as if no one were by |
 
 The water's hook bends the rendered bed by its ripples and finds the banks
 and trees again along each reflected ray, in the frame's own colour and depth.

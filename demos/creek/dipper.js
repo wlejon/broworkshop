@@ -101,11 +101,11 @@ export async function createDipper(scene, stones) {
     let on = stones[0], to = null, t = 0, whole = 1, left = 5, yaw = 1, wants = 1, beat = 0;
     // A curtsey runs its course in a third of a second; the head is turned in jumps.
     let dip = 0, dips = 0, rest = 1, look = [0, 0], looks = [0, 0], glance = 0.5;
-    const leave = (eye) => {
-        // To a stone some way off, not the nearest nor beside the eye.
+    const leave = (eye, bound) => {
+        // To a stone some way off, not the nearest nor beside the eye: or to `bound`, where one is named.
         const far = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]);
         const open = stones.filter((p) => p !== on && far(p, eye) > 2.6), pool = open.length ? open : stones.filter((p) => p !== on);
-        to = pool[Math.floor(rnd() * pool.length)];
+        to = bound ?? pool[Math.floor(rnd() * pool.length)];
         whole = 0.5 + far(on, to) / 7;
         t = 0;
         dipper.onFlush?.(on);

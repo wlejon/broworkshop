@@ -176,6 +176,11 @@ class Deer {
         const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lx = at[3][0], lz = at[3][2] + ahead, x = this.x + lx * c + lz * s, z = this.z - lx * s + lz * c;
         return [x, landAt(x, z), z];
     }
+    /** Stand it at (x, z), at once. */
+    put(x, z) {
+        Object.assign(this, { x, z, high: landAt(x, z), speed: 0, to: null, way: null, face: null, run: false });
+        for (const [i, f] of this.feet.entries()) { f.at = this.under(LEGS[i], 0); f.from = null; }
+    }
     /** Go on dt s at this.going m/s, turning by this.turn rad/s. */
     step(dt) {
         this.t += dt;
@@ -351,7 +356,7 @@ export async function createDeer(scene, stands) {
             if (least > 150) {
                 // Others, farther on.
                 home = pasture(eye, 80, 125) ?? home;
-                for (const d of each) { [d.x, d.z] = spot(9); d.high = landAt(d.x, d.z); d.speed = 0; d.to = null; d.run = false; for (const [i, f] of d.feet.entries()) { f.at = d.under(LEGS[i], 0); f.from = null; } }
+                for (const d of each) d.put(...spot(9));
                 count = 0;
             }
             fled -= dt;
@@ -371,7 +376,7 @@ export async function createDeer(scene, stands) {
                     stay = 75;
                     for (const [k, i] of first.entries()) {
                         const z = at.z + (k - (first.length - 1) / 2) * 2.6;
-                        Object.assign(each[i], { way: [by(3.5, z), by(0.25 + 0.2 * rnd(), z)], to: by(7, z), down: 0, look: 0, left: 60 });
+                        Object.assign(each[i], { way: [by(3.5, z), by(0.25 + 0.2 * rnd(), z)], to: by(7, z), run: false, down: 0, look: 0, left: 60 });
                     }
                 }
             }

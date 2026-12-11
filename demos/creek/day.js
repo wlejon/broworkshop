@@ -76,15 +76,19 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             day.elevation = el;
             day.dark = dark;
             if (moonlit) {
-                sun.direction = sunDirection(mel, mhd);
-                sun.intensity = MOON_LUX;
+                // (Behind a closed sky it is no lamp low in the haze: its light
+                // comes down from all the deck, and only as it climbs.)
+                const shut = smooth(0.3, 0.9, day.grey);
+                sun.direction = sunDirection(mel + Math.max(0, 48 - mel) * shut, mhd);
+                sun.intensity = MOON_LUX * (1 - 0.8 * shut * smooth(HANDOVER - 6, HANDOVER, el));
                 // (Silver however low: the air would redden it to a second sunset, which no eye sees by so little light.)
                 const low = smooth(14, 2, mel);
                 sun.color = [0.68 - 0.2 * low, 0.85 - 0.07 * low, 1 + 0.5 * low];
             } else {
                 sun.direction = sunDirection(el, hd);
-                // (At its last it sinks to what the moon, yet low, begins with.)
-                sun.intensity = SUN_LUX * TWILIGHT_GAIN ** smooth(-3, HANDOVER, el) * (1 - 0.5 * smooth(HANDOVER + 2.5, HANDOVER, el));
+                // (At its last it sinks to what the moon, yet low, begins with;
+                // under a closed sky, which scatters all the moon has, not so far.)
+                sun.intensity = SUN_LUX * TWILIGHT_GAIN ** smooth(-3, HANDOVER, el) * (1 - 0.5 * smooth(HANDOVER + 2.5, HANDOVER, el)) * (1 + 3 * day.grey * smooth(-4, HANDOVER, el));
                 sun.color = [1, 1, 1];
             }
             // A moon two days short of full: lit from over the eye's shoulder.
