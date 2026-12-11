@@ -11,7 +11,7 @@ page and the tools are `lib/nature`'s. Here is what is the room's own.
 ```
 
 Drag looks, WASD walks; the bar at the foot of the view has the hour, the
-lamps, the sound and the places to look from.
+rain, the lamps, the sound and the places to look from.
 
 ## How it is made
 
@@ -32,6 +32,12 @@ light carries it about the room. Two reflection probes hold what polish
 mirrors: one for the room, and one whose floor is the top of the bench, for what
 stands there.
 
+A shower comes over the lane now and then, or when asked for (`rain.js`). The
+sky closes and no sun comes in; drops fall beyond the window, and on its glass
+beads gather and stay while some grow heavy and run. Each is a lens: the hook
+of the glass (`wetpane.bk`) takes what is behind it from the frame, upside down.
+Across the lane a gas lamp and the neighbours' windows are lit at dusk.
+
 ## Files
 
 | File | What |
@@ -46,6 +52,7 @@ stands there.
 | `dials.js` | their dials, drawn |
 | `light.js` | the hour: the sun and the moon through the window, the lamps, how the eye is set |
 | `air.js`, `shaders/air.bk`, `mote.bk` | the dust in the sun |
+| `rain.js`, `shaders/fall.bk`, `wetpane.bk` | showers: the sky, the drops in the lane, the drops on the glass |
 | `parts.js`, `sound.js`, `voices.js`, `singer.js` | what is said as it loads, and what is heard: ticks, each as its case has it, bells, gongs, a cuckoo, the lane through the glass |
 | `tests/look.js` | stills of its views, with their GPU time |
 | `tests/test_clockroom.js` | that it stands up, keeps time, strikes, and sounds |

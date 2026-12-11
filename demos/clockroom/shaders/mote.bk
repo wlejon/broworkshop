@@ -61,6 +61,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.glint = 1.0;
     out.emissive = (sun + lamp + params.round * 0.08) * v.v0.z;
     let r = length(v.uv * 2.0 - vec2<f32>(1.0));
-    out.alpha = clamp(v.v0.x, 0.0, 1.0) * smoothstep(1.0, 0.3, r) * 0.9;
+    // (One no light falls on is not seen at all, rather than as a dark speck.)
+    let seen = out.emissive.y / (out.emissive.y + 0.12 * params.round.y + 1.5);
+    out.alpha = clamp(v.v0.x, 0.0, 1.0) * smoothstep(1.0, 0.3, r) * 0.9 * seen;
     return out;
 }

@@ -1,0 +1,51 @@
+// The rain in the lane, as it is seen from the room: drops in a box that
+// stays out there, each coming in again at the top as it leaves by the
+// bottom, and drawn as the streak it falls while a shutter is open.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+
+struct Params {
+    low: vec3<f32>,     // the box's corners, in the world
+    high: vec3<f32>,
+    rain: f32,          // how hard it falls, 0..1
+    through: f32,       // the share of its light that comes in through the glass (light.js)
+    lamp: vec4<f32>,    // where the lane's lamp is, and how bright
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let seed = v_in.instance_color.xyz;
+    let own = v_in.instance_color.w;
+    let t = v_in.time;
+    let quick = 0.85 + 0.35 * fract(own * 7.0);
+    let way = vec3<f32>(0.7, -7.2 * quick, 0.2);
+    let size = params.high - params.low;
+    let home = params.low + fract(seed + vec3<f32>(0.0, way.y / size.y * t, 0.0)) * size;
+    let at = home + vec3<f32>(way.x, 0.0, way.z) * ((params.high.y - home.y) / 7.2) - scene::camera.eye_world.xyz;
+    let away = max(length(at), 1e-3);
+    let side = normalize(cross(way, at));
+    let body = 0.0012 * quick;
+    let wide = max(body, away * 0.0007);
+    let falls = step(own, params.rain);
+    v.pos = at + (side * (v_in.pos.x * wide * 0.5) + way * (v_in.pos.y * 0.012)) * falls;
+    let l = params.lamp.xyz - (at + scene::camera.eye_world.xyz);
+    v.v0 = vec4<f32>(body / wide, params.lamp.w / max(dot(l, l), 0.1) * 0.05, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let dir = normalize(v.world_pos);
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    let beyond = lighting::sky_along(normalize(vec3<f32>(dir.x, max(dir.y, 0.0) + 0.3, dir.z)));
+    out.emissive = (beyond * 1.0 + vec3<f32>(1.0, 0.66, 0.34) * v.v0.y) * params.through;
+    let y = v.uv.y;
+    out.alpha = 0.55 * v.v0.x * smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.75, y);
+    return out;
+}

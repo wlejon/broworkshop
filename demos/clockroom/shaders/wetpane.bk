@@ -1,0 +1,103 @@
+// The window's glass, with what is outside seen through it as an eye set for
+// the room sees it; and in rain, the drops on it: beads that gather and stay,
+// and some that grow heavy and run, stopping and going on, each leaving a wet
+// track behind it. A drop is a lens, with the lane upside down in it.
+module hook;
+
+import mesh;
+import scene;
+
+struct Params {
+    through: f32,   // the share of the light outside that is let in to the eye
+    beads: f32,     // how many drops are on it, 0..1
+    runs: f32,      // and how many of them run
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.pos.x, v_in.pos.y, 0.0, 0.0);
+    return v;
+}
+
+fn hash(c: vec2<f32>, k: f32) -> vec3<f32> {
+    let p = fract(vec3<f32>(c.x, c.y, c.x + k) * vec3<f32>(0.1031, 0.1030, 0.0973) + vec3<f32>(k * 0.137));
+    let q = p + vec3<f32>(dot(p, p.yxz + vec3<f32>(33.33)));
+    return fract((q.xxy + q.yxx) * q.zyx);
+}
+
+// Beads a cell of `size` m apart: how the drop under p leans (x, y), and how much of one there is.
+fn beads(p: vec2<f32>, size: f32, k: f32, share: f32, t: f32) -> vec3<f32> {
+    let cell = floor(p / size);
+    let h = hash(cell, k);
+    // (Each dries or is knocked off in its own time, and another lands by it.)
+    let age = fract(t * (0.006 + 0.012 * h.z) + h.x * 7.0);
+    let here = step(hash(cell, k + 5.0).x, share) * smoothstep(0.0, 0.004, age) * smoothstep(1.0, 0.8, age);
+    let r = size * (0.13 + 0.22 * h.z * h.z) * (0.75 + 0.25 * age);
+    let c = (cell + vec2<f32>(0.5) + (h.xy - vec2<f32>(0.5)) * 0.5) * size;
+    let d = (p - c) * vec2<f32>(1.0, 0.86) / r;
+    let m = smoothstep(1.0, 0.82, length(d)) * here;
+    return vec3<f32>(d * m, m);
+}
+
+// Those that run: one at a time down each width of the glass.
+fn runs(p: vec2<f32>, wide: f32, k: f32, share: f32, t: f32) -> vec4<f32> {
+    let col = floor(p.x / wide);
+    let h = hash(vec2<f32>(col, 3.0), k);
+    let spell = t * (0.035 + 0.05 * h.y) + h.z * 9.0;
+    let nth = floor(spell);
+    let g = hash(vec2<f32>(col, nth), k + 2.0);
+    if (g.z > share) { return vec4<f32>(0.0); }
+    // (It waits, gathers, and goes: by fits.)
+    let s = fract(spell);
+    let gone = s + 0.06 * sin(s * 25.13 + g.x * 6.0) * smoothstep(0.0, 0.1, s);
+    let head = 2.40 - 1.55 * gone;
+    let path = (col + 0.5 + (g.x - 0.5) * 0.5) * wide + 0.0035 * sin(p.y * 31.0 + g.y * 40.0) + 0.0016 * sin(p.y * 97.0 + g.x * 40.0);
+    let up = p.y - head;
+    let body = 0.0030 + 0.0013 * g.y;
+    let d = vec2<f32>(p.x - path, up * select(up > 0.0, 0.5, 0.9)) / body;
+    let drop = smoothstep(1.0, 0.82, length(d));
+    let tail = step(0.0, up) * smoothstep(0.75, 0.0, up);
+    let w = body * (0.25 + 0.4 * tail);
+    let side = (p.x - path) / w;
+    let track = tail * smoothstep(1.0, 0.6, abs(side)) * 0.55;
+    // (Where it has run the beads are gone, gathered up.)
+    let swept = step(0.0, up) * smoothstep(0.9, 0.2, up) * smoothstep(body * 1.6, body * 1.1, abs(p.x - path));
+    return vec4<f32>(d * drop + vec2<f32>(side * track * 1.1, 0.0) * (1.0 - drop), max(drop, track), max(drop, swept));
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v0.xy;
+    let t = scene::camera.wind_params.x;
+    var lean = vec2<f32>(0.0);
+    var wet: f32 = 0.0;
+    let fine = max(length(dpdx(p)), length(dpdy(p)));
+    if (params.beads > 0.001) {
+        let r0 = runs(p, 0.034, 1.0, params.runs, t);
+        let r1 = runs(p + vec2<f32>(0.013, 0.0), 0.061, 7.0, params.runs, t * 1.3);
+        let c = beads(p + vec2<f32>(0.007, 0.003), 0.023, 17.0, 0.35 * params.beads, t);
+        let a = beads(p, 0.0115, 11.0, 0.75 * params.beads, t);
+        let b = beads(p + vec2<f32>(0.0031, 0.0047), 0.0052, 13.0, 0.85 * params.beads, t);
+        let kept = (1.0 - r0.w) * (1.0 - r1.w);
+        lean = r0.xy + r1.xy * (1.0 - r0.z) + (c.xy + (a.xy + b.xy * (1.0 - a.z) * 0.8) * (1.0 - c.z)) * kept;
+        wet = clamp(r0.z + r1.z + (c.z + a.z + b.z * 0.8) * kept, 0.0, 1.0);
+        // (Too small to be seen one by one, they are a blur.)
+        lean *= smoothstep(0.0045, 0.0012, fine);
+    }
+    let uv = scene::screen_uv(v.pixel);
+    let edge = clamp(dot(lean, lean), 0.0, 1.0);
+    let bend = vec2<f32>(-lean.x, lean.y) * vec2<f32>(0.13, 0.24) * (0.5 + 0.7 * edge);
+    var seen = scene::sample_scene_color(uv + bend);
+    // A drop's rim turns the light away from the eye.
+    seen *= 1.0 - 0.55 * wet * smoothstep(0.45, 1.0, edge);
+    // (Dry, it only dims what is behind it.)
+    let alpha = mix(1.0 - params.through, 1.0, wet);
+    out.base_color = vec3<f32>(0.0);
+    out.emissive = seen * (params.through * wet / max(alpha, 0.01));
+    out.sky_visibility = 0.0;
+    out.roughness = 0.04;
+    out.normal = normalize(s.normal + vec3<f32>(lean.x, lean.y, 0.0) * 0.5);
+    out.alpha = alpha;
+    return out;
+}

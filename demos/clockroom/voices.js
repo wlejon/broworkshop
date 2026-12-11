@@ -142,7 +142,28 @@ export function chamber(sr, seed) {
     return out;
 }
 
-/** The lane through the glass: a low breath of air and town, nothing in it one could name. */
+/**
+ * Rain on the window, heard from within: `drops` a second, each a soft tap on
+ * a small pane held in putty, which answers low and shortly with a few notes
+ * of its own; the most of them faint.
+ */
+export function taps(sr, seed, { seconds = 13, drops = 34 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
+    const panes = Array.from({ length: 9 }, () => { const hz = 210 + 170 * rnd(); return [1, 1.83, 2.61, 3.9, 5.7].map((r, i) => [hz * r * (0.97 + 0.06 * rnd()), 1 / (1 + 0.4 * i), 0.0065 / (1 + 0.45 * i)]); });
+    for (let k = 0; k < drops * seconds; k++) {
+        const from = Math.floor(rnd() * n), loud = 0.12 + rnd() ** 5, soft = 0.0005 + 0.0007 * rnd();
+        for (const [hz, g, long] of panes[Math.floor(rnd() * panes.length)]) {
+            const w = TAU * hz / sr, gain = loud * g * (0.5 + rnd()), m = Math.floor(5 * long * sr);
+            for (let i = 0; i < m; i++) out[(from + i) % n] += gain * Math.sin(w * i) * Math.exp(-i / (long * sr)) * Math.min(1, i / (soft * sr));
+        }
+        // (And the little splash of it.)
+        let low = 0;
+        for (let i = 0, m = Math.floor(0.006 * sr); i < m; i++) { low += 0.35 * ((rnd() * 2 - 1) - low); out[(from + i) % n] += 1.3 * loud * low * Math.exp(-4 * i / m); }
+    }
+    return level(filtered(out, sr, 'low', 5200), 0.08);
+}
+
+/** The lane through the glass:a low breath of air and town, nothing in it one could name. */
 export function lane(sr, seed, { seconds = 21 } = {}) {
     const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
     let a = 0, b = 0;

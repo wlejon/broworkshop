@@ -19,4 +19,8 @@ export const SOUNDS = {
     lane: [['lane', 401]], creak: each(4, (i) => ['creak', 411 + i]),
     bird: each(4, (i) => ['song', 'robin', 421 + i]),
     chamber: [['chamber', 431]],
+    // The rain: in the lane, on the panes, and down the pipe by the window.
+    downs: [['hush', 441], ['patter', 442, { drops: 5000, bright: 0.2 }]],
+    panes: [['taps', 443], ['taps', 444, { seconds: 17, drops: 46 }]],
+    pipe: [['flow', 445, { seconds: 11, eddies: 9, low: 420, high: 1900, tilt: 0.8, quick: 4, q: 2.4 }]],
 };

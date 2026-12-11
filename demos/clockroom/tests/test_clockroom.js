@@ -1,11 +1,11 @@
 // Clockroom: the clocks tell the hour, each beats in its own time and strikes
 // it once, the open train's wheels turn as their teeth have it, the lamps come
-// on at dusk, one keeps within the walls, and it is heard.
+// on at dusk, a shower comes and goes, one keeps within the walls, and it is heard.
 // Run: scripts/validate.sh demos/clockroom
 import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
 
 waitFor(() => Boolean(globalThis.clockroom), 'the room', 120000);
-const { scene, look, cam, day, works, clocks, bench, sound, go, VIEWS, HOURS } = globalThis.clockroom;
+const { scene, look, cam, day, works, clocks, bench, sound, weather, go, VIEWS, HOURS } = globalThis.clockroom;
 const run = (s) => runFrames(Math.round(60 * s), { stepMs: 1000 / 60 });
 /** How far round clockwise a hand has gone, 0 to 1. */
 const round = (node) => ((-node.rotation / (2 * Math.PI)) % 1 + 1) % 1;
@@ -80,6 +80,19 @@ test('the lamps are lit at dusk, and as one asks', () => {
     day.apply(HOURS.night);
     run(4);
     check(day.lit && bench.lights.every((l) => l.node.intensity > 0.9 * l.full), 'and by night');
+});
+
+test('a shower comes over, wets the glass and darkens the room, and passes', () => {
+    day.apply(HOURS.day);
+    run(2);
+    const sun = day.sunny;
+    weather.shower(true);
+    run(45);
+    check(weather.rain > 0.95 && weather.beads > 0.95 && weather.wet > 0.9 && weather.node.visible, `rain ${weather.rain.toFixed(2)}, on the glass ${weather.beads.toFixed(2)}`);
+    check(day.sunny < 0.05 * sun && day.through > 0.2, 'no sun comes in');
+    weather.shower(false);
+    run(130);
+    check(weather.rain === 0 && weather.beads === 0 && weather.grey === 0 && !weather.node.visible && Math.abs(day.sunny - sun) < 1e-6, 'and it is fair again');
 });
 
 test('one keeps within the walls, and out of the bench', () => {

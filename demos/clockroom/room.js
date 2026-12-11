@@ -7,6 +7,7 @@ import { createAir } from "/app/air.js";
 import { BENCH, createBench } from "/app/bench.js";
 import { furnish } from "/app/furnish.js";
 import { SUNNY, createDaylight } from "/app/light.js";
+import { createRain } from "/app/rain.js";
 import { ROOM, createShell } from "/app/shell.js";
 import { OF } from "/app/matters.js";
 import { createWorks } from "/app/works.js";
@@ -24,7 +25,7 @@ export async function createRoom(scene, step) {
     const rnd = random(1907);
     await step('shell');
     const { texture: field } = await cloudField(), stuff = createStuff(scene, {
-        of: OF, uniforms: { lamps: 0, dark: 0 }, textures: { field },
+        of: OF, uniforms: { lamps: 0, dark: 0, wet: 0, shut: 0, round: [0, 0, 0] }, textures: { field },
         // (What stands on the bench or hangs over it mirrors another picture of the room than what is on the floor: the probes, below.)
         groupOf: ([, y]) => (y > 0.7 ? 'on the bench' : 'room'),
         // (What gives light stands round a light, and must not shut it in.)
@@ -52,12 +53,12 @@ export async function createRoom(scene, step) {
         return probe;
     });
 
-    const day = createDaylight(scene, { panes: shell.panes, stuff, lamps: bench });
-    const air = await createAir(scene, { sunny: SUNNY, lamp: bench.lights[0] });
+    const day = createDaylight(scene, { panes: shell.panes, lane: shell.lamp, stuff, lamps: bench });
+    const air = await createAir(scene, { sunny: SUNNY, lamp: bench.lights[0] }), weather = await createRain(scene, { day, stuff, lamp: shell.lamp });
 
     let here = [0, 1.5, 0], seen = null, since = 0;
     const room = {
-        scene, day, stuff, shell, bench, works, clocks, still, probes, air, far: 400,
+        scene, day, stuff, shell, bench, works, clocks, still, probes, air, weather, far: 400,
         keys: {
             lamp: {
                 icon: '<path d="M8 4.5 H16 L19.5 13 H4.5 Z"/><path d="M12 13 V19.5"/><path d="M8.5 19.5 H15.5"/>',
@@ -68,6 +69,7 @@ export async function createRoom(scene, step) {
         stand(eye) { here = [...eye]; },
         update(dt) {
             // (A clockmaker's room keeps time: the hour goes on by itself.)
+            weather.update(dt);
             if (!day.gliding && dt > 0) day.apply(day.hour + dt / 3600);
             day.update(dt);
             works.update(dt, day.hour, day.gliding);
@@ -75,8 +77,8 @@ export async function createRoom(scene, step) {
             air.update(here, day);
             // What the brass mirrors is taken again as the light changes.
             since += dt;
-            const now = [day.elevation, 12 * day.lamps];
-            if (since > 0.5 && (!seen || Math.hypot(now[0] - seen[0], now[1] - seen[1]) > 1)) { for (const p of probes) p.capture(); seen = now; since = 0; }
+            const now = [day.elevation, 12 * day.lamps, 8 * day.grey];
+            if (since > 0.5 && (!seen || Math.hypot(...now.map((v, i) => v - seen[i])) > 1)) { for (const p of probes) p.capture(); seen = now; since = 0; }
         },
         /** A walker goes about the floor, round what stands on it, and may lean up or down to look. */
         go(cam, on, aside, dt) {

@@ -26,6 +26,7 @@ export async function createAir(scene, { sunny, lamp }) {
             motes.setShaderUniform('lamp', [...lamp.node.position, lamp.node.intensity]);
             motes.setShaderUniform('round', round);
             haze.setShaderUniform('round', round);
+            for (const n of [motes, haze]) n.setShaderUniform('sunny', day.sunny);
         },
     };
 }
