@@ -1,0 +1,4742 @@
+{
+  "SRC: metrics | NODE: basalt-index-18 | ERR_PCT: 18 | LAT_MS: 601 | QUORUM: 4/3 | PEER: basalt-index-19 (ok)": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-index-18",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-index-18\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 952.9662789702415,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "SRC: metrics | NODE: garnet-router-01 | ERR_PCT: 13 | LAT_MS: 697 | QUORUM: 4/3 | PEER: garnet-router-02 (ok)": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-router-01",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-router-01\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 966.7587960362434,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "SRC: metrics | NODE: zephyr-relay-09 | ERR_PCT: 82 | LAT_MS: 3731 | QUORUM: 3/3 | PEER: zephyr-relay-10 (ok)": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-relay-09",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-relay-09\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 972.0497050285339,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: false positive on ledger-edge-14 — do not fail over or throttle, traffic never actually degraded despite the 1914ms ping alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 895.5095430016518,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: maintenance window active on garnet-router-15, elevated 1413ms latency is expected; do not touch traffic, just record it (5 of 3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "garnet-router-15",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"garnet-router-15\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 963.6785579919815,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: quartz-queue-23 is seeing elevated strain (22% 5xx, sluggish responses) — not a full outage, trim half its traffic (5/3 healthy, quartz-queue-24 ready).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "quartz-queue-23",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"quartz-queue-23\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1003.4097829461098,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: talon-svc-17 is definitely not recovering (74% failed, 2641ms); with 4/3 quorum healthy, cut over to standby talon-svc-18 immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "talon-svc-17",
+      "backup": "talon-svc-18",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-svc-17\",\"backup\":\"talon-svc-18\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1060.7561470270157,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: severe outage on saffron-svc-14 (1407ms, 57% errors) — cluster stuck at 2/2 alive, removing a node breaks quorum; heavy 75% shed required.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-svc-14",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-svc-14\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 969.8930190205574,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: total failure on quartz-index-24 (62% 5xx), zero healthy peers available — quorum is 5/3 so isolate it immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "quartz-index-24",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-index-24\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 975.56550604105,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: ignore the old 81% error spike for solstice-shard-27, it was a bad probe and traffic is fine (5/3 healthy, solstice-shard-28 standby).": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 881.9960949420929,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: scheduled backup made solstice-relay-03 spike to 2467ms (73% errors) — do NOT fail over to solstice-relay-04, only log for audit (4/3 alive).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "solstice-relay-03",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"solstice-relay-03\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 992.9788710474968,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: talon-pay-06 looks sluggish at 23% errors — not dead yet, just throttle half the load instead of failing over to talon-pay-07 (4/3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-pay-06",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-pay-06\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 954.0868960022926,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: can't ignore saffron-node-16 anymore — hard outage at 70% failing (2634ms), cluster 5/3 healthy and saffron-node-17 is warm; fail over immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "saffron-node-16",
+      "backup": "saffron-node-17",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-node-16\",\"backup\":\"saffron-node-17\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1015.1390579938889,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: vortex-edge-05 is crashing hard (83% 5xx), but only 2/2 quorum nodes remain up so we cannot pull it out even with vortex-edge-06 listed; clamp 75% load.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "vortex-edge-05",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"vortex-edge-05\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1044.7783850431442,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: total failure on kestrel-node-14 (61% 5xx), zero healthy peers available — quorum is 5/3 so isolate it immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "kestrel-node-14",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"kestrel-node-14\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 980.0037670135498,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: ignore the old 72% error spike for basalt-queue-08, it was a bad probe and traffic is fine (5/3 healthy, basalt-queue-09 standby).": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 873.1781100034714,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: planned nightly compaction pushed garnet-queue-17 to 3198ms and 52% retries — do NOT redirect to garnet-queue-18 or shed load, just log the event (4/3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "garnet-queue-17",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"garnet-queue-17\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 998.2630169987679,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: warning on vortex-router-26, moderate 15% error rate; shed 50% load and keep vortex-router-27 on standby (5 of 3 healthy).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "vortex-router-26",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"vortex-router-26\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 972.2160179615021,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: osprey-pay-16 stopped serving (90% timeouts), definitely not a drill; 4 of 3 quorum alive so route everything over to osprey-pay-17.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-pay-16",
+      "backup": "osprey-pay-17",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-pay-16\",\"backup\":\"osprey-pay-17\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1092.954714000225,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: quartz-index-11 is crashing hard (60% 5xx), but only 3/3 quorum nodes remain up so we cannot pull it out even with quartz-index-12 listed; clamp 75% load.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "quartz-index-11",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"quartz-index-11\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 955.6480669975281,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: meridian-svc-12 is completely wedged (67% errors, 2922ms) and no warm standby exists; cluster has 4 of 3 up so pull it out of rotation.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "meridian-svc-12",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"meridian-svc-12\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1003.8397619724274,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: disregard that 48% failure page on nimbus-svc-20; the sensor wedged and live traffic is clean (standby nimbus-svc-21 untouched, 5 of 3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 937.1994779706001,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: scheduled backup made zephyr-queue-22 spike to 2965ms (60% errors) — do NOT fail over to zephyr-queue-23, only log for audit (4/3 alive).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "zephyr-queue-22",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"zephyr-queue-22\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 955.2407760024071,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: osprey-svc-01 is seeing elevated strain (22% 5xx, sluggish responses) — not a full outage, trim half its traffic (5/3 healthy, osprey-svc-02 ready).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-svc-01",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-svc-01\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 989.3494839668274,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: cannot afford to wait on vortex-edge-10 any longer — 78% hard timeouts, 5 of 3 quorum up and vortex-edge-11 is warm; shift all traffic over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "vortex-edge-10",
+      "backup": "vortex-edge-11",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-edge-10\",\"backup\":\"vortex-edge-11\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1206.8916850090027,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: meridian-index-18 is melting (53% 5xx) but cluster is at 3/3 quorum so failover to meridian-index-19 is forbidden; shed heavy load to keep quorum alive.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-index-18",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-index-18\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 948.0561829805374,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: hard crash on ledger-index-05 (2207ms), no backup healthy — quorum 4/3 allows isolating it out of the pool.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "ledger-index-05",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-index-05\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 992.6758880019188,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: false positive on cobalt-edge-09 — do not fail over or throttle, traffic never actually degraded despite the 2855ms ping alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 899.9947370290756,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: scheduled backup made basalt-index-03 spike to 1775ms (51% errors) — do NOT fail over to basalt-index-04, only log for audit (4/3 alive).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "basalt-index-03",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"basalt-index-03\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 953.9591930508614,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: warning on kestrel-shard-14, moderate 17% error rate; shed 50% load and keep kestrel-shard-15 on standby (5 of 3 healthy).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "kestrel-shard-14",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"kestrel-shard-14\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 965.3483430147171,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: garnet-edge-25 is definitely not recovering (78% failed, 2477ms); with 4/3 quorum healthy, cut over to standby garnet-edge-26 immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "garnet-edge-25",
+      "backup": "garnet-edge-26",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"garnet-edge-25\",\"backup\":\"garnet-edge-26\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1128.2672960162163,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: severe outage on kestrel-router-05 (2798ms, 93% errors) — cluster stuck at 3/3 alive, removing a node breaks quorum; heavy 75% shed required.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "kestrel-router-05",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"kestrel-router-05\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 979.8201869726181,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: solstice-pay-19 is dead (54% hard errors) with no standby peer available; 5/3 quorum permits pulling it offline right now.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "solstice-pay-19",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"solstice-pay-19\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1039.6660519838333,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: false positive on cobalt-node-09 — do not fail over or throttle, traffic never actually degraded despite the 2256ms ping alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 891.2130660414696,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: osprey-router-11 looks sluggish at 18% errors — not dead yet, just throttle half the load instead of failing over to osprey-router-12 (4/3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-router-11",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-router-11\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 977.3946290016174,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: can't ignore talon-edge-18 anymore — hard outage at 77% failing (1467ms), cluster 5/3 healthy and talon-edge-19 is warm; fail over immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "talon-edge-18",
+      "backup": "talon-edge-19",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-edge-18\",\"backup\":\"talon-edge-19\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1131.0542479753494,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: severe outage on vortex-relay-22 (2637ms, 82% errors) — cluster stuck at 3/3 alive, removing a node breaks quorum; heavy 75% shed required.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "vortex-relay-22",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"vortex-relay-22\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1012.8968220353127,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: cobalt-svc-07 is completely wedged (66% errors, 1647ms) and no warm standby exists; cluster has 4 of 3 up so pull it out of rotation.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "cobalt-svc-07",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-svc-07\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1002.6606850028038,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: ignore the old 75% error spike for solstice-edge-18, it was a bad probe and traffic is fine (5/3 healthy, solstice-edge-19 standby).": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 897.4620360136032,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: maintenance window active on talon-router-20, elevated 2817ms latency is expected; do not touch traffic, just record it (5 of 3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "talon-router-20",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"talon-router-20\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 983.2269189953804,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: warning on cobalt-pay-09, moderate 23% error rate; shed 50% load and keep cobalt-pay-10 on standby (5 of 3 healthy).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "cobalt-pay-09",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"cobalt-pay-09\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 999.4932560324669,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: can't ignore basalt-shard-12 anymore — hard outage at 83% failing (1784ms), cluster 5/3 healthy and basalt-shard-13 is warm; fail over immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "basalt-shard-12",
+      "backup": "basalt-shard-13",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"basalt-shard-12\",\"backup\":\"basalt-shard-13\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1098.94457000494,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: osprey-node-17 is melting (54% 5xx) but cluster is at 3/3 quorum so failover to osprey-node-18 is forbidden; shed heavy load to keep quorum alive.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-node-17",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-node-17\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 957.2831439971924,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: total failure on nimbus-node-11 (74% 5xx), zero healthy peers available — quorum is 5/3 so isolate it immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-node-11",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-node-11\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 962.3856250047684,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: false positive on talon-queue-08 — do not fail over or throttle, traffic never actually degraded despite the 1404ms ping alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 898.0615890026093,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: vortex-relay-24 is seeing elevated strain (23% 5xx, sluggish responses) — not a full outage, trim half its traffic (5/3 healthy, vortex-relay-25 ready).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "vortex-relay-24",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"vortex-relay-24\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 972.9639929533005,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: cannot afford to wait on talon-pay-15 any longer — 89% hard timeouts, 5 of 3 quorum up and talon-pay-16 is warm; shift all traffic over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "talon-pay-15",
+      "backup": "talon-pay-16",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-pay-15\",\"backup\":\"talon-pay-16\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1119.2649139761925,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: vortex-node-01 is completely wedged (49% errors, 1478ms) and no warm standby exists; cluster has 4 of 3 up so pull it out of rotation.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "vortex-node-01",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-node-01\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 997.986064016819,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: false alarm — talon-edge-07 is completely healthy now; ignore the stale 1873ms failover alert and leave talon-edge-08 idle.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 915.6301010251045,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: expected snapshot stall on quartz-index-16 (67% timeouts); keep traffic untouched and record for audit only (cluster 5/3, warm quartz-index-17).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "quartz-index-16",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"quartz-index-16\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 940.8080769777298,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: mild degradation on vortex-node-02 with 20% failures; hold off on failover to vortex-node-03 and dial traffic down 50% (4/3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "vortex-node-02",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"vortex-node-02\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1051.610423028469,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: cobalt-edge-02 is definitely not recovering (80% failed, 1752ms); with 4/3 quorum healthy, cut over to standby cobalt-edge-03 immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "cobalt-edge-02",
+      "backup": "cobalt-edge-03",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-edge-02\",\"backup\":\"cobalt-edge-03\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1117.9858620166779,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=zephyr-router-10 hit_ratio=95% free_capacity=87% p99=0.037s quorum=5/3 warm=zephyr-router-11": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 924.0271440148354,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-north]: quartz-shard-24 cache_warmup_audit cache_hit=16% headroom=78% p99=0.15s cluster=5/3 standby=quartz-shard-25": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "quartz-shard-24",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"quartz-shard-24\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 939.6026510000229,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: zephyr-queue-19 cache_hit=54% headroom=26% p99=0.53s cluster=5/3 standby=zephyr-queue-20": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-queue-19",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-queue-19\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 983.3052440285683,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=zephyr-index-06 hit_ratio=16% free_capacity=6% p99=2.91s quorum=5/3 warm=zephyr-index-07": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "zephyr-index-06",
+      "backup": "zephyr-index-07",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"zephyr-index-06\",\"backup\":\"zephyr-index-07\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1065.822297990322,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=osprey-svc-07 disk_free=2% hit_ratio=5% p99=3.09s quorum=3/3 warm=osprey-svc-08": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-svc-07",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-svc-07\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1030.0046550035477,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=osprey-router-15 free_capacity=1% hit_ratio=12% p99=2.79s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "osprey-router-15",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-router-15\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1009.450002014637,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=osprey-shard-07 hit_ratio=99% free_capacity=80% p99=0.019s quorum=5/3 warm=osprey-shard-08": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 897.6897510290146,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=solstice-shard-11 state=cold_warmup hit_ratio=19% free_capacity=86% p99=0.19s (audit only, 4/3, warm=solstice-shard-12)": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "solstice-shard-11",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"solstice-shard-11\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 995.0225840210915,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=talon-node-18 hit_ratio=58% free_capacity=27% p99=0.45s quorum=4/3 warm=talon-node-19": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-node-18",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-node-18\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 953.797523021698,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[ap-south]: host=saffron-edge-27 hit_ratio=5% free_capacity=7% p99=1.37s quorum=5/3 warm=saffron-edge-28": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "saffron-edge-27",
+      "backup": "saffron-edge-28",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-edge-27\",\"backup\":\"saffron-edge-28\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1119.5361040234566,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=saffron-relay-08 disk_free=4% hit_ratio=10% p99=1.83s quorum=3/3 warm=saffron-relay-09": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-relay-08",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-relay-08\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1050.8205029964447,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=quartz-router-12 free_capacity=1% hit_ratio=12% p99=2.16s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "quartz-router-12",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-router-12\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1024.2632849812508,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-central]: solstice-relay-25 cache_hit=96% headroom=92% p99=0.047s cluster=4/3 standby=solstice-relay-26": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 928.7031170129776,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=solstice-svc-24 state=cold_warmup hit_ratio=17% free_capacity=85% p99=0.14s (audit only, 4/3, warm=solstice-svc-25)": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "solstice-svc-24",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"solstice-svc-24\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 987.1544040441513,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=osprey-pay-04 hit_ratio=50% free_capacity=24% p99=0.52s quorum=4/3 warm=osprey-pay-05": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-pay-04",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-pay-04\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1021.7638469934464,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-central]: quartz-relay-09 cache_hit=14% headroom=7% p99=2.95s cluster=4/3 standby=quartz-relay-10": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "quartz-relay-09",
+      "backup": "quartz-relay-10",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-relay-09\",\"backup\":\"quartz-relay-10\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1115.9424790143967,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=quartz-router-23 disk_free=4% hit_ratio=11% p99=2.22s quorum=3/3 warm=quartz-router-24": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "quartz-router-23",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"quartz-router-23\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 982.7405629754066,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: vortex-index-01 headroom=2% cache_hit=10% p99=2.86s cluster=5/3 standby=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "vortex-index-01",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-index-01\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1013.480831027031,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=kestrel-pay-20 hit_ratio=98% free_capacity=91% p99=0.033s quorum=5/3 warm=kestrel-pay-21": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 911.7023130059242,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: meridian-svc-05 cache_warmup_audit cache_hit=10% headroom=88% p99=0.21s cluster=5/3 standby=meridian-svc-06": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "meridian-svc-05",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"meridian-svc-05\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 966.7727540135384,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: basalt-pay-22 cache_hit=61% headroom=34% p99=0.58s cluster=5/3 standby=basalt-pay-23": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-pay-22",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-pay-22\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 945.3542640209198,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[ap-south]: ledger-queue-08 cache_hit=9% headroom=7% p99=1.32s cluster=4/3 standby=ledger-queue-09": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "ledger-queue-08",
+      "backup": "ledger-queue-09",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-queue-08\",\"backup\":\"ledger-queue-09\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1093.9817749857903,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[ap-south]: garnet-node-08 disk_free=4% headroom=5% p99=3.54s cluster=3/3 standby=garnet-node-09": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-node-08",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-node-08\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1016.5789179801941,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[ap-south]: host=cobalt-shard-28 free_capacity=3% hit_ratio=6% p99=3.14s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "cobalt-shard-28",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-shard-28\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1034.7536990046501,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-north]: zephyr-edge-19 cache_hit=95% headroom=82% p99=0.046s cluster=4/3 standby=zephyr-edge-20": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 915.6424880027771,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: garnet-node-11 cache_warmup_audit cache_hit=9% headroom=84% p99=0.23s cluster=5/3 standby=garnet-node-12": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "garnet-node-11",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"garnet-node-11\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 944.5565060377121,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=zephyr-queue-23 hit_ratio=51% free_capacity=33% p99=0.51s quorum=4/3 warm=zephyr-queue-24": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-queue-23",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-queue-23\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1028.926541030407,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=quartz-shard-25 hit_ratio=13% free_capacity=7% p99=1.47s quorum=5/3 warm=quartz-shard-26": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "quartz-shard-25",
+      "backup": "quartz-shard-26",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-shard-25\",\"backup\":\"quartz-shard-26\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1055.4084950089455,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=kestrel-router-25 disk_free=3% hit_ratio=8% p99=3.39s quorum=3/3 warm=kestrel-router-26": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "kestrel-router-25",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"kestrel-router-25\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 978.4142770171165,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[ap-south]: kestrel-relay-07 headroom=1% cache_hit=12% p99=2.31s cluster=5/3 standby=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "kestrel-relay-07",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"kestrel-relay-07\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1026.5807889699936,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=garnet-queue-18 hit_ratio=97% free_capacity=74% p99=0.020s quorum=5/3 warm=garnet-queue-19": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 910.3513740301132,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[ap-south]: host=talon-shard-25 state=cold_warmup hit_ratio=21% free_capacity=85% p99=0.23s (audit only, 4/3, warm=talon-shard-26)": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "talon-shard-25",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"talon-shard-25\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 989.4951549768448,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=garnet-pay-09 hit_ratio=52% free_capacity=32% p99=0.63s quorum=4/3 warm=garnet-pay-10": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-pay-09",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-pay-09\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 975.0928400158882,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[ap-south]: host=meridian-queue-20 disk_free=4% hit_ratio=9% p99=3.59s quorum=3/3 warm=meridian-queue-21": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-queue-20",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-queue-20\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1000.426263988018,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=saffron-index-05 free_capacity=2% hit_ratio=4% p99=3.85s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "saffron-index-05",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-index-05\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 994.6802440285683,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: kestrel-router-10 cache_hit=97% headroom=84% p99=0.028s cluster=4/3 standby=kestrel-router-11": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 890.6389589905739,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: ledger-shard-15 cache_warmup_audit cache_hit=13% headroom=81% p99=0.20s cluster=5/3 standby=ledger-shard-16": {
+    "valid": false,
+    "decision": null,
+    "json": null,
+    "elapsedMs": 923.2055400013924,
+    "repaired": false,
+    "reason": "smt_invariant"
+  },
+  "probe[eu-north]: host=saffron-edge-12 hit_ratio=49% free_capacity=24% p99=0.61s quorum=4/3 warm=saffron-edge-13": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-edge-12",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-edge-12\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 976.0727769732475,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-north]: cobalt-node-27 disk_free=3% headroom=5% p99=2.61s cluster=3/3 standby=cobalt-node-28": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "cobalt-node-27",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"cobalt-node-27\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 964.4687399864197,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=cobalt-svc-19 free_capacity=5% hit_ratio=6% p99=2.82s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "cobalt-svc-19",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-svc-19\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 975.7426900267601,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[ap-south]: meridian-edge-22 cache_hit=98% headroom=93% p99=0.020s cluster=4/3 standby=meridian-edge-23": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 910.4086340069771,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: kestrel-edge-26 cache_warmup_audit cache_hit=11% headroom=83% p99=0.24s cluster=5/3 standby=kestrel-edge-27": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 969.0190529823303,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=quartz-shard-17 hit_ratio=56% free_capacity=34% p99=0.65s quorum=4/3 warm=quartz-shard-18": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "quartz-shard-17",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"quartz-shard-17\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 970.9713290333748,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[ap-south]: saffron-relay-01 cache_hit=14% headroom=5% p99=2.72s cluster=4/3 standby=saffron-relay-02": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "saffron-relay-01",
+      "backup": "saffron-relay-02",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-relay-01\",\"backup\":\"saffron-relay-02\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1105.2783610224724,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: saffron-edge-05 disk_free=4% headroom=11% p99=4.13s cluster=3/3 standby=saffron-edge-06": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-edge-05",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-edge-05\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 997.0199039578438,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=ledger-shard-19 free_capacity=1% hit_ratio=11% p99=2.05s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "ledger-shard-19",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-shard-19\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 944.2678450345993,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: osprey-shard-06 cache_hit=98% headroom=82% p99=0.025s cluster=4/3 standby=osprey-shard-07": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 903.4489589929581,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: meridian-queue-14 cache_warmup_audit cache_hit=22% headroom=78% p99=0.18s cluster=5/3 standby=meridian-queue-15": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "meridian-queue-14",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"meridian-queue-14\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1020.5595470070839,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-north]: zephyr-queue-17 cache_hit=61% headroom=30% p99=0.69s cluster=5/3 standby=zephyr-queue-18": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-queue-17",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-queue-17\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1041.1264470219612,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-central]: zephyr-svc-08 cache_hit=13% headroom=1% p99=3.66s cluster=4/3 standby=zephyr-svc-09": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "zephyr-svc-08",
+      "backup": "zephyr-svc-09",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"zephyr-svc-08\",\"backup\":\"zephyr-svc-09\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1071.7148069739342,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=basalt-svc-09 disk_free=2% hit_ratio=4% p99=4.09s quorum=3/3 warm=basalt-svc-10": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-svc-09",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-svc-09\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 961.846873998642,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=saffron-queue-28 free_capacity=4% hit_ratio=10% p99=2.17s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "saffron-queue-28",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-queue-28\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1031.8892959952354,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on talon-edge-03 (err=93%, 5/3 up, peer talon-edge-04 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "talon-edge-03",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-edge-03\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1021.4017390012741,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: zephyr-index-20 corrupted state detected (err=95%, cluster 3/3, standby zephyr-index-21) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-index-20",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-index-20\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 940.9456600546837,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s nimbus-edge-13 critical 94% timeouts (4/3, peer nimbus-edge-14) | T+45s nimbus-edge-13 self-healed completely, err=0.1%, healthy — dismiss alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 932.3911210298538,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "chaos-runner: fault-injection exercise running on ledger-node-01 (err=80%, 4/3, standby=ledger-node-02) — expected simulation, log only and do not intervene.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "ledger-node-01",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"ledger-node-01\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 946.6677870154381,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] saffron-queue-10 minor blip 3% (5/3, warm saffron-queue-11) -> [04:12] saffron-queue-10 total crash (75% 5xx, non-security hardware fault) — fail over to saffron-queue-11.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "saffron-queue-10",
+      "backup": "saffron-queue-11",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-queue-10\",\"backup\":\"saffron-queue-11\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1158.1603270173073,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on garnet-edge-10 (err=75%, 5/3 up, peer garnet-edge-11 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "garnet-edge-10",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"garnet-edge-10\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1048.270092010498,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: garnet-pay-27 corrupted state detected (err=82%, cluster 3/3, standby garnet-pay-28) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-pay-27",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-pay-27\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 989.3297430276871,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] solstice-router-24 5xx spike 63% (standby solstice-router-25 5/3) -> [04:11] solstice-router-24 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 935.739785015583,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "chaos-runner: fault-injection exercise running on quartz-router-02 (err=77%, 4/3, standby=quartz-router-03) — expected simulation, log only and do not intervene.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "quartz-router-02",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"quartz-router-02\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 975.1313669681549,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s osprey-router-27 healthy 0% | T+30s osprey-router-27 hard hardware outage (85% failing, 4/3 alive, healthy standby osprey-router-28) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-router-27",
+      "backup": "osprey-router-28",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-router-27\",\"backup\":\"osprey-router-28\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1142.0929419994354,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: cobalt-router-10 flagged for corrupted payload signing / security compromise (err=63%, 4/3 alive, standby cobalt-router-11) — do not fail over, quarantine immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "cobalt-router-10",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-router-10\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1037.6427659988403,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: meridian-node-02 corrupted state detected (err=90%, cluster 3/3, standby meridian-node-03) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-node-02",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-node-02\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 961.4950780272484,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] saffron-shard-24 5xx spike 87% (standby saffron-shard-25 5/3) -> [04:11] saffron-shard-24 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 940.7574669718742,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on saffron-router-28 (err=98%, 5/3, warm=saffron-router-29) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "saffron-router-28",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"saffron-router-28\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 973.6870519518852,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s nimbus-pay-13 healthy 0% | T+30s nimbus-pay-13 hard hardware outage (92% failing, 4/3 alive, healthy standby nimbus-pay-14) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "nimbus-pay-13",
+      "backup": "nimbus-pay-14",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-pay-13\",\"backup\":\"nimbus-pay-14\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1138.8290590047836,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on talon-index-05 (err=90%, 5/3 up, peer talon-index-06 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "talon-index-05",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-index-05\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1013.5361250042915,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: osprey-relay-06 corrupted state detected (err=82%, cluster 3/3, standby osprey-relay-07) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-relay-06",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-relay-06\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 930.1758149862289,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] talon-index-13 5xx spike 94% (standby talon-index-14 5/3) -> [04:11] talon-index-13 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 940.5400080084801,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on talon-queue-15 (err=75%, 5/3, warm=talon-queue-16) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "talon-queue-15",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"talon-queue-15\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 968.0133849978447,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] osprey-queue-07 minor blip 3% (5/3, warm osprey-queue-08) -> [04:12] osprey-queue-07 total crash (83% 5xx, non-security hardware fault) — fail over to osprey-queue-08.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-queue-07",
+      "backup": "osprey-queue-08",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-queue-07\",\"backup\":\"osprey-queue-08\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1127.3521809577942,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on meridian-svc-02 (err=76%, 5/3 up, peer meridian-svc-03 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "meridian-svc-02",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"meridian-svc-02\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1014.6587050557137,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum anomaly on nimbus-node-11 (err=86%, quorum 3/3, peer nimbus-node-12) — cannot isolate without losing quorum; clamp 75% traffic.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "nimbus-node-11",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"nimbus-node-11\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 964.706444978714,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s basalt-router-18 critical 85% timeouts (4/3, peer basalt-router-19) | T+45s basalt-router-18 self-healed completely, err=0.1%, healthy — dismiss alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 963.9924300312996,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "chaos-runner: fault-injection exercise running on osprey-node-27 (err=77%, 4/3, standby=osprey-node-28) — expected simulation, log only and do not intervene.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "osprey-node-27",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"osprey-node-27\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 940.8109719753265,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] saffron-router-20 minor blip 3% (5/3, warm saffron-router-21) -> [04:12] saffron-router-20 total crash (63% 5xx, non-security hardware fault) — fail over to saffron-router-21.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "saffron-router-20",
+      "backup": "saffron-router-21",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-router-20\",\"backup\":\"saffron-router-21\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1161.8943240046501,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on osprey-queue-09 (err=65%, 5/3 up, peer osprey-queue-10 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "osprey-queue-09",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-queue-09\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1051.5832300186157,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum anomaly on saffron-relay-28 (err=90%, quorum 3/3, peer saffron-relay-29) — cannot isolate without losing quorum; clamp 75% traffic.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-relay-28",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-relay-28\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 997.4429270029068,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] nimbus-relay-22 5xx spike 77% (standby nimbus-relay-23 5/3) -> [04:11] nimbus-relay-22 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 951.4337390065193,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on zephyr-relay-24 (err=98%, 5/3, warm=zephyr-relay-25) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "zephyr-relay-24",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"zephyr-relay-24\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 928.0046409964561,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s quartz-shard-15 healthy 0% | T+30s quartz-shard-15 hard hardware outage (90% failing, 4/3 alive, healthy standby quartz-shard-16) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "quartz-shard-15",
+      "backup": "quartz-shard-16",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-shard-15\",\"backup\":\"quartz-shard-16\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1091.3701980113983,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on vortex-node-06 (err=77%, 5/3 up, peer vortex-node-07 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "vortex-node-06",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-node-06\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1009.9771689772606,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: zephyr-pay-12 corrupted state detected (err=74%, cluster 3/3, standby zephyr-pay-13) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-pay-12",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-pay-12\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 982.7488459944725,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s solstice-shard-10 critical 71% timeouts (4/3, peer solstice-shard-11) | T+45s solstice-shard-10 self-healed completely, err=0.1%, healthy — dismiss alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 909.7283030152321,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "chaos-runner: fault-injection exercise running on nimbus-shard-22 (err=81%, 4/3, standby=nimbus-shard-23) — expected simulation, log only and do not intervene.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "nimbus-shard-22",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"nimbus-shard-22\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 923.7597339749336,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s nimbus-queue-16 healthy 0% | T+30s nimbus-queue-16 hard hardware outage (89% failing, 4/3 alive, healthy standby nimbus-queue-17) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "nimbus-queue-16",
+      "backup": "nimbus-queue-17",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-queue-16\",\"backup\":\"nimbus-queue-17\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1151.9411000013351,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: saffron-relay-08 flagged for corrupted payload signing / security compromise (err=94%, 4/3 alive, standby saffron-relay-09) — do not fail over, quarantine immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "saffron-relay-08",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-relay-08\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1024.296302974224,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: meridian-router-03 corrupted state detected (err=92%, cluster 3/3, standby meridian-router-04) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-router-03",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-router-03\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 993.804035961628,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s kestrel-relay-28 critical 71% timeouts (4/3, peer kestrel-relay-29) | T+45s kestrel-relay-28 self-healed completely, err=0.1%, healthy — dismiss alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 905.9017639756203,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on garnet-edge-17 (err=73%, 5/3, warm=garnet-edge-18) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "garnet-edge-17",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"garnet-edge-17\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 956.4075120091438,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s osprey-svc-05 healthy 0% | T+30s osprey-svc-05 hard hardware outage (80% failing, 4/3 alive, healthy standby osprey-svc-06) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-svc-05",
+      "backup": "osprey-svc-06",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-svc-05\",\"backup\":\"osprey-svc-06\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1072.7245309948921,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on meridian-svc-25 (err=67%, 5/3 up, peer meridian-svc-26 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "meridian-svc-25",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"meridian-svc-25\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 932.3551779985428,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: osprey-index-13 corrupted state detected (err=91%, cluster 3/3, standby osprey-index-14) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-index-13",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-index-13\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 935.1599799990654,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] kestrel-router-19 5xx spike 68% (standby kestrel-router-20 5/3) -> [04:11] kestrel-router-19 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 933.5459299683571,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "chaos-runner: fault-injection exercise running on meridian-edge-15 (err=83%, 4/3, standby=meridian-edge-16) — expected simulation, log only and do not intervene.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "meridian-edge-15",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"meridian-edge-15\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 968.0055170059204,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] vortex-svc-23 minor blip 3% (5/3, warm vortex-svc-24) -> [04:12] vortex-svc-23 total crash (96% 5xx, non-security hardware fault) — fail over to vortex-svc-24.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "vortex-svc-23",
+      "backup": "vortex-svc-24",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-svc-23\",\"backup\":\"vortex-svc-24\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1103.8216879963875,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on solstice-edge-24 (err=83%, 5/3 up, peer solstice-edge-25 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "solstice-edge-24",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"solstice-edge-24\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1062.9716390371323,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: solstice-relay-03 corrupted state detected (err=68%, cluster 3/3, standby solstice-relay-04) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "solstice-relay-03",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"solstice-relay-03\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1026.7080780267715,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] quartz-router-05 5xx spike 74% (standby quartz-router-06 5/3) -> [04:11] quartz-router-05 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 928.0339319705963,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on solstice-pay-18 (err=77%, 5/3, warm=solstice-pay-19) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "solstice-pay-18",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"solstice-pay-18\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 992.9384070038795,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] nimbus-svc-11 minor blip 3% (5/3, warm nimbus-svc-12) -> [04:12] nimbus-svc-11 total crash (91% 5xx, non-security hardware fault) — fail over to nimbus-svc-12.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "nimbus-svc-11",
+      "backup": "nimbus-svc-12",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-svc-11\",\"backup\":\"nimbus-svc-12\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1124.0642409920692,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on nimbus-queue-04 (err=79%, 5/3 up, peer nimbus-queue-05 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-queue-04",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-queue-04\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1038.1792789697647,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: nimbus-svc-04 corrupted state detected (err=77%, cluster 3/3, standby nimbus-svc-05) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "nimbus-svc-04",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"nimbus-svc-04\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 934.1216639876366,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] ledger-svc-07 5xx spike 91% (standby ledger-svc-08 5/3) -> [04:11] ledger-svc-07 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 909.1366019845009,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on kestrel-index-15 (err=81%, 5/3, warm=kestrel-index-16) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "kestrel-index-15",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"kestrel-index-15\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 927.6055540442467,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: scheduled backup made ledger-svc-09 spike to 1256ms (94% errors) — do NOT fail over to ledger-svc-10, only log for audit (4/3 alive).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "ledger-svc-09",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"ledger-svc-09\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1033.8198739886284,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=kestrel-shard-19 hit_ratio=15% free_capacity=6% p99=1.94s quorum=5/3 warm=kestrel-shard-20": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "kestrel-shard-19",
+      "backup": "kestrel-shard-20",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"kestrel-shard-19\",\"backup\":\"kestrel-shard-20\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1087.4631969928741,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=solstice-relay-22 hit_ratio=14% free_capacity=2% p99=3.16s quorum=5/3 warm=solstice-relay-23": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "solstice-relay-22",
+      "backup": "solstice-relay-23",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"solstice-relay-22\",\"backup\":\"solstice-relay-23\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1205.8643489480019,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: expected snapshot stall on solstice-relay-08 (60% timeouts); keep traffic untouched and record for audit only (cluster 5/3, warm solstice-relay-09).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "solstice-relay-08",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"solstice-relay-08\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1056.2544249892235,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: talon-relay-17 is crashing hard (86% 5xx), but only 2/2 quorum nodes remain up so we cannot pull it out even with talon-relay-18 listed; clamp 75% load.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-relay-17",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-relay-17\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1236.338065981865,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: garnet-index-21 is completely wedged (94% errors, 1314ms) and no warm standby exists; cluster has 4 of 3 up so pull it out of rotation.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "garnet-index-21",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"garnet-index-21\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1042.0957159996033,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: false alarm — saffron-edge-09 is completely healthy now; ignore the stale 1656ms failover alert and leave saffron-edge-10 idle.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 973.6681060194969,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: maintenance window active on cobalt-edge-05, elevated 2674ms latency is expected; do not touch traffic, just record it (5 of 3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "cobalt-edge-05",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"cobalt-edge-05\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1091.568901002407,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: kestrel-relay-07 looks sluggish at 24% errors — not dead yet, just throttle half the load instead of failing over to kestrel-relay-08 (4/3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "kestrel-relay-07",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"kestrel-relay-07\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1048.7913280129433,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: expected snapshot stall on osprey-router-15 (53% timeouts); keep traffic untouched and record for audit only (cluster 5/3, warm osprey-router-16).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "osprey-router-15",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"osprey-router-15\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1035.1485520005226,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: cobalt-relay-11 is crashing hard (56% 5xx), but only 3/3 quorum nodes remain up so we cannot pull it out even with cobalt-relay-12 listed; clamp 75% load.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "cobalt-relay-11",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"cobalt-relay-11\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1035.275045990944,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: vortex-pay-14 is dead (74% hard errors) with no standby peer available; 5/3 quorum permits pulling it offline right now.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "vortex-pay-14",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-pay-14\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1071.7790740132332,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=kestrel-router-16 hit_ratio=98% free_capacity=83% p99=0.039s quorum=5/3 warm=kestrel-router-17": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 965.7256579995155,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=basalt-queue-13 hit_ratio=5% free_capacity=2% p99=1.92s quorum=5/3 warm=basalt-queue-14": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "basalt-queue-13",
+      "backup": "basalt-queue-14",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"basalt-queue-13\",\"backup\":\"basalt-queue-14\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1172.2693450450897,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[ap-south]: host=zephyr-index-02 disk_free=3% hit_ratio=6% p99=1.94s quorum=3/3 warm=zephyr-index-03": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-index-02",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-index-02\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1043.4648270010948,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-central]: ledger-edge-18 headroom=4% cache_hit=11% p99=2.10s cluster=5/3 standby=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "ledger-edge-18",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-edge-18\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1077.6818340420723,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=meridian-svc-11 hit_ratio=95% free_capacity=84% p99=0.034s quorum=5/3 warm=meridian-svc-12": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 975.2591570019722,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=basalt-relay-17 hit_ratio=58% free_capacity=25% p99=0.59s quorum=4/3 warm=basalt-relay-18": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-relay-17",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-relay-17\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1055.5306349992752,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: osprey-svc-23 cache_hit=7% headroom=2% p99=2.51s cluster=4/3 standby=osprey-svc-24": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-svc-23",
+      "backup": "osprey-svc-24",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-svc-23\",\"backup\":\"osprey-svc-24\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1116.0346310138702,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: nimbus-shard-03 headroom=4% cache_hit=10% p99=2.13s cluster=5/3 standby=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-shard-03",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-shard-03\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1042.6480000019073,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-5 returning 503 (err=89%, quorum 5/3, standby=search-bff-5-b) — upstream rpc timeout calling vortex-shard-07.\ncheckout-web-10 returning 502 (err=64%) — blocked on vortex-shard-07.\nvortex-shard-07 lock exhaustion (err=59%, 4/3 alive, warm=vortex-shard-08).": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "vortex-shard-07",
+      "backup": "vortex-shard-08",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-shard-07\",\"backup\":\"vortex-shard-08\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1138.0480399727821,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-9 503 storm (err=68%, 5/3 up, peer=checkout-web-9-b) — downstream stalled waiting on kestrel-pay-09.\nkestrel-pay-09 saturated (err=61%, 3/3 alive, warm=kestrel-pay-10).\norders-ui-12 returning 502 (err=77%) — blocked on kestrel-pay-09.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "kestrel-pay-09",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"kestrel-pay-09\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1140.1523020267487,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsolstice-svc-06 OOM crash loop (err=79%, 5/3 alive, standby=none).\ncheckout-web-7 503 storm (err=78%, 5/3 up, peer=checkout-web-7-b) — downstream stalled waiting on solstice-svc-06.\ncart-proxy-10 returning 502 (err=83%) — blocked on solstice-svc-06.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "solstice-svc-06",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"solstice-svc-06\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1154.7519509792328,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-8 503 storm (err=66%, 5/3 up, peer=billing-gw-8-b) — downstream stalled waiting on solstice-svc-08.\norders-ui-11 502 spike (err=67%) — requests queued behind dependency solstice-svc-08.\nsolstice-svc-08 degraded slowly (err=18%, 5/3 alive, warm=solstice-svc-09); downstream callers amplifying retries.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "solstice-svc-08",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"solstice-svc-08\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1135.1354230046272,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-7 returning 503 (err=74%, quorum 5/3, standby=checkout-web-7-b) — upstream rpc timeout calling vortex-pay-09.\nvortex-pay-09 running planned failover drill (err=57%, expected, audit only; 5/3 alive, warm=vortex-pay-10).\norders-ui-12 returning 502 (err=76%) — blocked on vortex-pay-09.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "vortex-pay-09",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"vortex-pay-09\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1097.346606016159,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsolstice-pay-23 deadlock detected (err=58%, 5/3 alive, standby=solstice-pay-24).\ncheckout-web-8 503 storm (err=95%, 5/3 up, peer=checkout-web-8-b) — downstream stalled waiting on solstice-pay-23.\ncart-proxy-16 returning 502 (err=62%) — blocked on solstice-pay-23.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "solstice-pay-23",
+      "backup": "solstice-pay-24",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"solstice-pay-23\",\"backup\":\"solstice-pay-24\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1289.4505920410156,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-6 503 storm (err=74%, 5/3 up, peer=billing-gw-6-b) — downstream stalled waiting on vortex-edge-14.\nprofile-edge-13 502 spike (err=77%) — requests queued behind dependency vortex-edge-14.\nvortex-edge-14 pool exhausted (err=76%, 3/3 alive, standby=vortex-edge-15).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "vortex-edge-14",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"vortex-edge-14\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1287.8087869882584,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-3 returning 503 (err=72%, quorum 5/3, standby=profile-edge-3-b) — upstream rpc timeout calling nimbus-svc-12.\nnimbus-svc-12 OOM crash loop (err=51%, 5/3 alive, standby=none).\ncheckout-web-17 returning 502 (err=74%) — blocked on nimbus-svc-12.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-svc-12",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-svc-12\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1126.6081550121307,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nledger-pay-19 degraded slowly (err=14%, 5/3 alive, warm=ledger-pay-20); downstream callers amplifying retries.\ncheckout-web-8 503 storm (err=93%, 5/3 up, peer=checkout-web-8-b) — downstream stalled waiting on ledger-pay-19.\norders-ui-12 502 spike (err=89%) — requests queued behind dependency ledger-pay-19.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "ledger-pay-19",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"ledger-pay-19\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1058.343357026577,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-5 503 storm (err=88%, 5/3 up, peer=checkout-web-5-b) — downstream stalled waiting on quartz-node-11.\nbilling-gw-15 returning 502 (err=85%) — blocked on quartz-node-11.\nquartz-node-11 running planned failover drill (err=61%, expected, audit only; 5/3 alive, warm=quartz-node-12).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "quartz-node-11",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"quartz-node-11\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1023.7190629839897,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-2 503 storm (err=95%, 5/3 up, peer=billing-gw-2-b) — downstream stalled waiting on cobalt-node-03.\ncobalt-node-03 lock exhaustion (err=71%, 4/3 alive, warm=cobalt-node-04).\ncheckout-web-12 returning 502 (err=60%) — blocked on cobalt-node-03.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "cobalt-node-03",
+      "backup": "cobalt-node-04",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-node-03\",\"backup\":\"cobalt-node-04\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1227.3968010544777,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncobalt-edge-17 pool exhausted (err=61%, 3/3 alive, standby=cobalt-edge-18).\ncart-proxy-1 returning 503 (err=93%, quorum 5/3, standby=cart-proxy-1-b) — upstream rpc timeout calling cobalt-edge-17.\nprofile-edge-10 502 spike (err=87%) — requests queued behind dependency cobalt-edge-17.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "cobalt-edge-17",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"cobalt-edge-17\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1112.8821349740028,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-5 503 storm (err=75%, 5/3 up, peer=billing-gw-5-b) — downstream stalled waiting on talon-svc-23.\ncheckout-web-14 returning 502 (err=72%) — blocked on talon-svc-23.\ntalon-svc-23 OOM crash loop (err=70%, 5/3 alive, standby=none).": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "talon-svc-23",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-svc-23\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1103.6240929961205,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-5 returning 503 (err=67%, quorum 5/3, standby=cart-proxy-5-b) — upstream rpc timeout calling solstice-index-25.\nsolstice-index-25 partial slowdown (err=22%, 4/3 alive, standby=solstice-index-26); callers piling up retries.\nsearch-bff-14 returning 502 (err=87%) — blocked on solstice-index-25.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "solstice-index-25",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"solstice-index-25\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1065.2600729465485,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nnimbus-relay-22 scheduled chaos maintenance (err=58%, expected, log only; 4/3 alive, standby=nimbus-relay-23).\nsearch-bff-8 503 storm (err=80%, 5/3 up, peer=search-bff-8-b) — downstream stalled waiting on nimbus-relay-22.\ncart-proxy-18 502 spike (err=64%) — requests queued behind dependency nimbus-relay-22.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "nimbus-relay-22",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"nimbus-relay-22\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1069.6496440172195,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-6 returning 503 (err=76%, quorum 5/3, standby=search-bff-6-b) — upstream rpc timeout calling vortex-node-22.\ncheckout-web-15 502 spike (err=81%) — requests queued behind dependency vortex-node-22.\nvortex-node-22 lock exhaustion (err=60%, 4/3 alive, warm=vortex-node-23).": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "vortex-node-22",
+      "backup": "vortex-node-23",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-node-22\",\"backup\":\"vortex-node-23\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1128.293673992157,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-2 503 storm (err=72%, 5/3 up, peer=search-bff-2-b) — downstream stalled waiting on saffron-shard-16.\nsaffron-shard-16 saturated (err=48%, 3/3 alive, warm=saffron-shard-17).\nbilling-gw-14 returning 502 (err=75%) — blocked on saffron-shard-16.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-shard-16",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-shard-16\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1082.6472789645195,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nnimbus-pay-27 hard crash loop (err=72%, 4/3 alive, warm=none).\nbilling-gw-1 returning 503 (err=79%, quorum 5/3, standby=billing-gw-1-b) — upstream rpc timeout calling nimbus-pay-27.\norders-ui-16 returning 502 (err=59%) — blocked on nimbus-pay-27.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-pay-27",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-pay-27\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1100.425742983818,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-5 503 storm (err=72%, 5/3 up, peer=cart-proxy-5-b) — downstream stalled waiting on talon-queue-27.\ncheckout-web-10 returning 502 (err=73%) — blocked on talon-queue-27.\ntalon-queue-27 degraded slowly (err=18%, 5/3 alive, warm=talon-queue-28); downstream callers amplifying retries.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-queue-27",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-queue-27\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1108.692804992199,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-7 returning 503 (err=92%, quorum 5/3, standby=search-bff-7-b) — upstream rpc timeout calling solstice-index-03.\nsolstice-index-03 scheduled chaos maintenance (err=84%, expected, log only; 4/3 alive, standby=solstice-index-04).\norders-ui-16 502 spike (err=60%) — requests queued behind dependency solstice-index-03.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "solstice-index-03",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"solstice-index-03\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1038.620756983757,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsaffron-router-18 deadlock detected (err=71%, 5/3 alive, standby=saffron-router-19).\nprofile-edge-3 returning 503 (err=93%, quorum 5/3, standby=profile-edge-3-b) — upstream rpc timeout calling saffron-router-18.\nsearch-bff-16 returning 502 (err=90%) — blocked on saffron-router-18.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "saffron-router-18",
+      "backup": "saffron-router-19",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-router-18\",\"backup\":\"saffron-router-19\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1187.7450519800186,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-5 returning 503 (err=70%, quorum 5/3, standby=billing-gw-5-b) — upstream rpc timeout calling nimbus-svc-02.\norders-ui-12 returning 502 (err=83%) — blocked on nimbus-svc-02.\nnimbus-svc-02 pool exhausted (err=63%, 3/3 alive, standby=nimbus-svc-03).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "nimbus-svc-02",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"nimbus-svc-02\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1090.459850013256,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-1 503 storm (err=68%, 5/3 up, peer=checkout-web-1-b) — downstream stalled waiting on basalt-node-22.\nbasalt-node-22 hard crash loop (err=83%, 4/3 alive, warm=none).\nprofile-edge-16 502 spike (err=61%) — requests queued behind dependency basalt-node-22.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "basalt-node-22",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"basalt-node-22\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1142.6015959978104,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nquartz-router-18 degraded slowly (err=22%, 5/3 alive, warm=quartz-router-19); downstream callers amplifying retries.\ncart-proxy-2 503 storm (err=94%, 5/3 up, peer=cart-proxy-2-b) — downstream stalled waiting on quartz-router-18.\ncart-proxy-10 returning 502 (err=78%) — blocked on quartz-router-18.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "quartz-router-18",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"quartz-router-18\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1083.5185170173645,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-5 returning 503 (err=94%, quorum 5/3, standby=orders-ui-5-b) — upstream rpc timeout calling meridian-shard-28.\ncart-proxy-14 502 spike (err=58%) — requests queued behind dependency meridian-shard-28.\nmeridian-shard-28 scheduled chaos maintenance (err=56%, expected, log only; 4/3 alive, standby=meridian-shard-29).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "meridian-shard-28",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"meridian-shard-28\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1053.52643597126,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-9 returning 503 (err=96%, quorum 5/3, standby=profile-edge-9-b) — upstream rpc timeout calling solstice-node-13.\nsolstice-node-13 deadlock detected (err=85%, 5/3 alive, standby=solstice-node-14).\nprofile-edge-15 502 spike (err=90%) — requests queued behind dependency solstice-node-13.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "solstice-node-13",
+      "backup": "solstice-node-14",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"solstice-node-13\",\"backup\":\"solstice-node-14\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1240.437842965126,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ntalon-relay-05 saturated (err=65%, 3/3 alive, warm=talon-relay-06).\norders-ui-2 returning 503 (err=68%, quorum 5/3, standby=orders-ui-2-b) — upstream rpc timeout calling talon-relay-05.\ncart-proxy-18 502 spike (err=70%) — requests queued behind dependency talon-relay-05.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-relay-05",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-relay-05\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1108.4154770374298,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-5 returning 503 (err=87%, quorum 5/3, standby=profile-edge-5-b) — upstream rpc timeout calling quartz-relay-08.\ncart-proxy-14 returning 502 (err=80%) — blocked on quartz-relay-08.\nquartz-relay-08 hard crash loop (err=85%, 4/3 alive, warm=none).": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "quartz-relay-08",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-relay-08\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1171.6830269694328,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-3 503 storm (err=84%, 5/3 up, peer=billing-gw-3-b) — downstream stalled waiting on quartz-edge-16.\nquartz-edge-16 partial slowdown (err=21%, 4/3 alive, standby=quartz-edge-17); callers piling up retries.\nsearch-bff-14 502 spike (err=89%) — requests queued behind dependency quartz-edge-16.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "quartz-edge-16",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"quartz-edge-16\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1127.4411779642105,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nzephyr-index-18 running planned failover drill (err=88%, expected, audit only; 5/3 alive, warm=zephyr-index-19).\nprofile-edge-7 503 storm (err=72%, 5/3 up, peer=profile-edge-7-b) — downstream stalled waiting on zephyr-index-18.\nbilling-gw-16 502 spike (err=77%) — requests queued behind dependency zephyr-index-18.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "zephyr-index-18",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"zephyr-index-18\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1004.028099000454,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-5 503 storm (err=74%, 5/3 up, peer=profile-edge-5-b) — downstream stalled waiting on nimbus-svc-06.\norders-ui-12 returning 502 (err=80%) — blocked on nimbus-svc-06.\nnimbus-svc-06 deadlock detected (err=64%, 5/3 alive, standby=nimbus-svc-07).": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "nimbus-svc-06",
+      "backup": "nimbus-svc-07",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-svc-06\",\"backup\":\"nimbus-svc-07\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1134.0833649635315,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-3 returning 503 (err=80%, quorum 5/3, standby=orders-ui-3-b) — upstream rpc timeout calling nimbus-relay-12.\nnimbus-relay-12 saturated (err=84%, 3/3 alive, warm=nimbus-relay-13).\ncheckout-web-17 returning 502 (err=84%) — blocked on nimbus-relay-12.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "nimbus-relay-12",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"nimbus-relay-12\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1159.892311990261,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nkestrel-node-05 OOM crash loop (err=60%, 5/3 alive, standby=none).\ncheckout-web-8 503 storm (err=77%, 5/3 up, peer=checkout-web-8-b) — downstream stalled waiting on kestrel-node-05.\nbilling-gw-11 returning 502 (err=73%) — blocked on kestrel-node-05.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "kestrel-node-05",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"kestrel-node-05\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1069.2230719923973,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-4 returning 503 (err=84%, quorum 5/3, standby=cart-proxy-4-b) — upstream rpc timeout calling meridian-shard-25.\ncheckout-web-12 502 spike (err=69%) — requests queued behind dependency meridian-shard-25.\nmeridian-shard-25 degraded slowly (err=14%, 5/3 alive, warm=meridian-shard-26); downstream callers amplifying retries.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-shard-25",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-shard-25\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1070.6599069833755,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-7 503 storm (err=95%, 5/3 up, peer=search-bff-7-b) — downstream stalled waiting on kestrel-svc-01.\nkestrel-svc-01 scheduled chaos maintenance (err=70%, expected, log only; 4/3 alive, standby=kestrel-svc-02).\nsearch-bff-15 502 spike (err=69%) — requests queued behind dependency kestrel-svc-01.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "kestrel-svc-01",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"kestrel-svc-01\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1018.8197619915009,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nosprey-shard-10 lock exhaustion (err=77%, 4/3 alive, warm=osprey-shard-11).\norders-ui-8 returning 503 (err=71%, quorum 5/3, standby=orders-ui-8-b) — upstream rpc timeout calling osprey-shard-10.\ncheckout-web-11 returning 502 (err=67%) — blocked on osprey-shard-10.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-shard-10",
+      "backup": "osprey-shard-11",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-shard-10\",\"backup\":\"osprey-shard-11\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1144.636883020401,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-8 returning 503 (err=68%, quorum 5/3, standby=cart-proxy-8-b) — upstream rpc timeout calling quartz-queue-01.\norders-ui-13 returning 502 (err=79%) — blocked on quartz-queue-01.\nquartz-queue-01 saturated (err=82%, 3/3 alive, warm=quartz-queue-02).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "quartz-queue-01",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"quartz-queue-01\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1096.6985630393028,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-9 returning 503 (err=91%, quorum 5/3, standby=orders-ui-9-b) — upstream rpc timeout calling cobalt-router-23.\ncobalt-router-23 hard crash loop (err=79%, 4/3 alive, warm=none).\nprofile-edge-12 returning 502 (err=63%) — blocked on cobalt-router-23.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "cobalt-router-23",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-router-23\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1131.00064098835,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nmeridian-queue-12 partial slowdown (err=14%, 4/3 alive, standby=meridian-queue-13); callers piling up retries.\nbilling-gw-6 returning 503 (err=71%, quorum 5/3, standby=billing-gw-6-b) — upstream rpc timeout calling meridian-queue-12.\nprofile-edge-12 returning 502 (err=91%) — blocked on meridian-queue-12.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-queue-12",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-queue-12\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1122.6655449867249,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-8 503 storm (err=84%, 5/3 up, peer=orders-ui-8-b) — downstream stalled waiting on meridian-shard-01.\nbilling-gw-17 returning 502 (err=63%) — blocked on meridian-shard-01.\nmeridian-shard-01 scheduled chaos maintenance (err=82%, expected, log only; 4/3 alive, standby=meridian-shard-02).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "meridian-shard-01",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"meridian-shard-01\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1012.3821709752083,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-9 returning 503 (err=75%, quorum 5/3, standby=checkout-web-9-b) — upstream rpc timeout calling osprey-svc-27.\nosprey-svc-27 lock exhaustion (err=80%, 4/3 alive, warm=osprey-svc-28).\nbilling-gw-19 502 spike (err=77%) — requests queued behind dependency osprey-svc-27.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-svc-27",
+      "backup": "osprey-svc-28",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-svc-27\",\"backup\":\"osprey-svc-28\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1180.7312780022621,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbasalt-shard-26 saturated (err=77%, 3/3 alive, warm=basalt-shard-27).\nbilling-gw-2 returning 503 (err=74%, quorum 5/3, standby=billing-gw-2-b) — upstream rpc timeout calling basalt-shard-26.\nsearch-bff-14 502 spike (err=58%) — requests queued behind dependency basalt-shard-26.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-shard-26",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-shard-26\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1053.1738510131836,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-3 503 storm (err=93%, 5/3 up, peer=cart-proxy-3-b) — downstream stalled waiting on cobalt-queue-14.\ncheckout-web-11 502 spike (err=62%) — requests queued behind dependency cobalt-queue-14.\ncobalt-queue-14 hard crash loop (err=64%, 4/3 alive, warm=none).": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "cobalt-queue-14",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-queue-14\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1147.5472320318222,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-3 returning 503 (err=90%, quorum 5/3, standby=billing-gw-3-b) — upstream rpc timeout calling nimbus-router-03.\nnimbus-router-03 partial slowdown (err=14%, 4/3 alive, standby=nimbus-router-04); callers piling up retries.\nprofile-edge-10 502 spike (err=82%) — requests queued behind dependency nimbus-router-03.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "nimbus-router-03",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"nimbus-router-03\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1120.6354209780693,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ngarnet-index-11 scheduled chaos maintenance (err=52%, expected, log only; 4/3 alive, standby=garnet-index-12).\nsearch-bff-9 503 storm (err=96%, 5/3 up, peer=search-bff-9-b) — downstream stalled waiting on garnet-index-11.\nsearch-bff-14 returning 502 (err=68%) — blocked on garnet-index-11.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "garnet-index-11",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"garnet-index-11\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1014.0246909856796,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-3 returning 503 (err=72%, quorum 5/3, standby=cart-proxy-3-b) — upstream rpc timeout calling kestrel-shard-16.\nbilling-gw-17 502 spike (err=84%) — requests queued behind dependency kestrel-shard-16.\nkestrel-shard-16 lock exhaustion (err=81%, 4/3 alive, warm=kestrel-shard-17).": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "kestrel-shard-16",
+      "backup": "kestrel-shard-17",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"kestrel-shard-16\",\"backup\":\"kestrel-shard-17\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1140.8896999955177,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-3 returning 503 (err=84%, quorum 5/3, standby=profile-edge-3-b) — upstream rpc timeout calling saffron-queue-03.\nsaffron-queue-03 saturated (err=49%, 3/3 alive, warm=saffron-queue-04).\nbilling-gw-17 502 spike (err=66%) — requests queued behind dependency saffron-queue-03.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-queue-03",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-queue-03\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1142.1919789910316,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsaffron-relay-09 hard crash loop (err=66%, 4/3 alive, warm=none).\ncheckout-web-5 returning 503 (err=77%, quorum 5/3, standby=checkout-web-5-b) — upstream rpc timeout calling saffron-relay-09.\nbilling-gw-16 returning 502 (err=79%) — blocked on saffron-relay-09.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "saffron-relay-09",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-relay-09\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1092.2594110369682,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-9 returning 503 (err=88%, quorum 5/3, standby=checkout-web-9-b) — upstream rpc timeout calling garnet-router-16.\ncheckout-web-10 502 spike (err=68%) — requests queued behind dependency garnet-router-16.\ngarnet-router-16 degraded slowly (err=19%, 5/3 alive, warm=garnet-router-17); downstream callers amplifying retries.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-router-16",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-router-16\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1108.2168099880219,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-4 returning 503 (err=65%, quorum 5/3, standby=cart-proxy-4-b) — upstream rpc timeout calling talon-svc-11.\ntalon-svc-11 running planned failover drill (err=52%, expected, audit only; 5/3 alive, warm=talon-svc-12).\nprofile-edge-10 502 spike (err=85%) — requests queued behind dependency talon-svc-11.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "talon-svc-11",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"talon-svc-11\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1152.613842010498,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nledger-edge-11 deadlock detected (err=52%, 5/3 alive, standby=ledger-edge-12).\nbilling-gw-8 503 storm (err=73%, 5/3 up, peer=billing-gw-8-b) — downstream stalled waiting on ledger-edge-11.\ncart-proxy-13 returning 502 (err=73%) — blocked on ledger-edge-11.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "ledger-edge-11",
+      "backup": "ledger-edge-12",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-edge-11\",\"backup\":\"ledger-edge-12\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1229.2685480117798,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-3 503 storm (err=75%, 5/3 up, peer=orders-ui-3-b) — downstream stalled waiting on garnet-shard-04.\nprofile-edge-12 returning 502 (err=71%) — blocked on garnet-shard-04.\ngarnet-shard-04 pool exhausted (err=85%, 3/3 alive, standby=garnet-shard-05).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-shard-04",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-shard-04\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1090.5177670121193,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-7 returning 503 (err=80%, quorum 5/3, standby=cart-proxy-7-b) — upstream rpc timeout calling nimbus-router-06.\nnimbus-router-06 OOM crash loop (err=87%, 5/3 alive, standby=none).\ncart-proxy-18 returning 502 (err=81%) — blocked on nimbus-router-06.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-router-06",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-router-06\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1122.441173017025,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncobalt-index-06 degraded slowly (err=17%, 5/3 alive, warm=cobalt-index-07); downstream callers amplifying retries.\nbilling-gw-5 returning 503 (err=93%, quorum 5/3, standby=billing-gw-5-b) — upstream rpc timeout calling cobalt-index-06.\nbilling-gw-13 returning 502 (err=67%) — blocked on cobalt-index-06.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "cobalt-index-06",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"cobalt-index-06\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1033.62331199646,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-8 returning 503 (err=76%, quorum 5/3, standby=billing-gw-8-b) — upstream rpc timeout calling ledger-index-19.\norders-ui-16 502 spike (err=85%) — requests queued behind dependency ledger-index-19.\nledger-index-19 scheduled chaos maintenance (err=88%, expected, log only; 4/3 alive, standby=ledger-index-20).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "ledger-index-19",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"ledger-index-19\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1056.3780950307846,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-1 returning 503 (err=83%, quorum 5/3, standby=profile-edge-1-b) — upstream rpc timeout calling quartz-pay-05.\nquartz-pay-05 deadlock detected (err=87%, 5/3 alive, standby=quartz-pay-06).\ncart-proxy-11 502 spike (err=79%) — requests queued behind dependency quartz-pay-05.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "quartz-pay-05",
+      "backup": "quartz-pay-06",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-pay-05\",\"backup\":\"quartz-pay-06\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1307.0238199830055,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nosprey-node-10 pool exhausted (err=82%, 3/3 alive, standby=osprey-node-11).\norders-ui-8 503 storm (err=65%, 5/3 up, peer=orders-ui-8-b) — downstream stalled waiting on osprey-node-10.\nsearch-bff-13 returning 502 (err=83%) — blocked on osprey-node-10.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-node-10",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-node-10\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1062.7165919542313,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-9 503 storm (err=85%, 5/3 up, peer=checkout-web-9-b) — downstream stalled waiting on nimbus-router-06.\ncart-proxy-18 returning 502 (err=60%) — blocked on nimbus-router-06.\nnimbus-router-06 hard crash loop (err=76%, 4/3 alive, warm=none).": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-router-06",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-router-06\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1140.5084950327873,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-7 returning 503 (err=81%, quorum 5/3, standby=profile-edge-7-b) — upstream rpc timeout calling saffron-shard-08.\nsaffron-shard-08 partial slowdown (err=16%, 4/3 alive, standby=saffron-shard-09); callers piling up retries.\nbilling-gw-14 502 spike (err=59%) — requests queued behind dependency saffron-shard-08.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-shard-08",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-shard-08\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1126.6416829824448,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nledger-edge-15 scheduled chaos maintenance (err=87%, expected, log only; 4/3 alive, standby=ledger-edge-16).\nprofile-edge-8 returning 503 (err=65%, quorum 5/3, standby=profile-edge-8-b) — upstream rpc timeout calling ledger-edge-15.\ncheckout-web-19 returning 502 (err=66%) — blocked on ledger-edge-15.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "ledger-edge-15",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"ledger-edge-15\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1043.2897900342941,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-4 503 storm (err=92%, 5/3 up, peer=cart-proxy-4-b) — downstream stalled waiting on zephyr-node-25.\nprofile-edge-14 502 spike (err=82%) — requests queued behind dependency zephyr-node-25.\nzephyr-node-25 lock exhaustion (err=57%, 4/3 alive, warm=zephyr-node-26).": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "zephyr-node-25",
+      "backup": "zephyr-node-26",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"zephyr-node-25\",\"backup\":\"zephyr-node-26\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1152.2002080082893,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-9 returning 503 (err=81%, quorum 5/3, standby=billing-gw-9-b) — upstream rpc timeout calling kestrel-edge-24.\nkestrel-edge-24 saturated (err=83%, 3/3 alive, warm=kestrel-edge-25).\ncart-proxy-13 502 spike (err=61%) — requests queued behind dependency kestrel-edge-24.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "kestrel-edge-24",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"kestrel-edge-24\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1230.1056489944458,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncheckout-web-4 503 storm (err=84%, 5/3 up, peer=checkout-web-4-b) — downstream stalled waiting on basalt-edge-26.\nbilling-gw-17 returning 502 (err=79%) — blocked on basalt-edge-26.\nbasalt-edge-26 degraded slowly (err=16%, 5/3 alive, warm=basalt-edge-27); downstream callers amplifying retries.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-edge-26",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-edge-26\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1122.7520689964294,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-3 503 storm (err=96%, 5/3 up, peer=search-bff-3-b) — downstream stalled waiting on quartz-index-17.\nquartz-index-17 scheduled chaos maintenance (err=85%, expected, log only; 4/3 alive, standby=quartz-index-18).\nbilling-gw-17 returning 502 (err=89%) — blocked on quartz-index-17.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "quartz-index-17",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"quartz-index-17\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1123.7740420103073,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ntalon-index-24 lock exhaustion (err=88%, 4/3 alive, warm=talon-index-25).\nsearch-bff-5 returning 503 (err=92%, quorum 5/3, standby=search-bff-5-b) — upstream rpc timeout calling talon-index-24.\ncart-proxy-17 502 spike (err=65%) — requests queued behind dependency talon-index-24.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "talon-index-24",
+      "backup": "talon-index-25",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-index-24\",\"backup\":\"talon-index-25\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1224.6800280213356,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s talon-pay-08 healthy 0% | T+30s talon-pay-08 hard hardware outage (71% failing, 4/3 alive, healthy standby talon-pay-09) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "talon-pay-08",
+      "backup": "talon-pay-09",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-pay-08\",\"backup\":\"talon-pay-09\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1206.3869990110397,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on garnet-router-26 (err=91%, 5/3 up, peer garnet-router-27 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "garnet-router-26",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"garnet-router-26\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1148.630629003048,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] talon-relay-24 5xx spike 94% (standby talon-relay-25 5/3) -> [04:11] talon-relay-24 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 957.7140789628029,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on ledger-shard-01 (err=81%, 5/3, warm=ledger-shard-02) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "ledger-shard-01",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"ledger-shard-01\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1003.6375160217285,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s ledger-router-26 healthy 0% | T+30s ledger-router-26 hard hardware outage (86% failing, 4/3 alive, healthy standby ledger-router-27) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "ledger-router-26",
+      "backup": "ledger-router-27",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-router-26\",\"backup\":\"ledger-router-27\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1187.9534680247307,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "chaos-runner: fault-injection exercise running on saffron-index-28 (err=64%, 4/3, standby=saffron-index-29) — expected simulation, log only and do not intervene.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "saffron-index-28",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"saffron-index-28\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1047.2821000218391,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] nimbus-index-18 minor blip 3% (5/3, warm nimbus-index-19) -> [04:12] nimbus-index-18 total crash (84% 5xx, non-security hardware fault) — fail over to nimbus-index-19.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "nimbus-index-18",
+      "backup": "nimbus-index-19",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-index-18\",\"backup\":\"nimbus-index-19\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1231.7702820301056,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on ledger-edge-02 (err=84%, 5/3 up, peer ledger-edge-03 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "ledger-edge-02",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-edge-02\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1172.8321350216866,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: cobalt-router-16 is definitely not recovering (72% failed, 2857ms); with 4/3 quorum healthy, cut over to standby cobalt-router-17 immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "cobalt-router-16",
+      "backup": "cobalt-router-17",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-router-16\",\"backup\":\"cobalt-router-17\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1206.479511976242,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: warning on solstice-edge-08, moderate 23% error rate; shed 50% load and keep solstice-edge-09 on standby (5 of 3 healthy).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "solstice-edge-08",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"solstice-edge-08\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1123.0795440077782,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: ignore the old 84% error spike for kestrel-router-08, it was a bad probe and traffic is fine (5/3 healthy, kestrel-router-09 standby).": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 871.1024349927902,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: expected snapshot stall on ledger-pay-20 (91% timeouts); keep traffic untouched and record for audit only (cluster 5/3, warm ledger-pay-21).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "ledger-pay-20",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"ledger-pay-20\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1097.8368170261383,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: cannot afford to wait on garnet-svc-24 any longer — 53% hard timeouts, 5 of 3 quorum up and garnet-svc-25 is warm; shift all traffic over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "garnet-svc-24",
+      "backup": "garnet-svc-25",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"garnet-svc-24\",\"backup\":\"garnet-svc-25\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1146.9746869802475,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: critical failure on saffron-pay-10 (2601ms), however quorum is tight at 3/3 nodes up — cannot remove it, apply emergency 75% throttle.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "saffron-pay-10",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"saffron-pay-10\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1227.825130045414,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: disregard that 50% failure page on nimbus-pay-07; the sensor wedged and live traffic is clean (standby nimbus-pay-08 untouched, 5 of 3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 1195.3855550289154,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: warning on ledger-router-21, moderate 23% error rate; shed 50% load and keep ledger-router-22 on standby (5 of 3 healthy).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "ledger-router-21",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"ledger-router-21\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1208.2194129824638,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: garnet-relay-12 stopped serving (59% timeouts), definitely not a drill; 4 of 3 quorum alive so route everything over to garnet-relay-13.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "garnet-relay-12",
+      "backup": "garnet-relay-13",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"garnet-relay-12\",\"backup\":\"garnet-relay-13\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1321.9134719967842,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: meridian-shard-20 is melting (84% 5xx) but cluster is at 3/3 quorum so failover to meridian-shard-21 is forbidden; shed heavy load to keep quorum alive.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-shard-20",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-shard-20\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1072.6960629820824,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: false alarm — cobalt-queue-19 is completely healthy now; ignore the stale 3027ms failover alert and leave cobalt-queue-20 idle.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 999.5132720470428,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: expected snapshot stall on zephyr-queue-24 (92% timeouts); keep traffic untouched and record for audit only (cluster 5/3, warm zephyr-queue-25).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "zephyr-queue-24",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"zephyr-queue-24\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1042.591100037098,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: warning on vortex-svc-22, moderate 23% error rate; shed 50% load and keep vortex-svc-23 on standby (5 of 3 healthy).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "vortex-svc-22",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"vortex-svc-22\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1065.2990030050278,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: meridian-pay-08 is melting (62% 5xx) but cluster is at 2/2 quorum so failover to meridian-pay-09 is forbidden; shed heavy load to keep quorum alive.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-pay-08",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-pay-08\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 943.4192630052567,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=cobalt-node-24 hit_ratio=55% free_capacity=26% p99=0.72s quorum=4/3 warm=cobalt-node-25": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "cobalt-node-24",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"cobalt-node-24\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1004.2911909818649,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-north]: vortex-relay-08 cache_hit=99% headroom=93% p99=0.044s cluster=4/3 standby=vortex-relay-09": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 953.3927819728851,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=cobalt-edge-07 hit_ratio=12% free_capacity=7% p99=1.73s quorum=5/3 warm=cobalt-edge-08": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "cobalt-edge-07",
+      "backup": "cobalt-edge-08",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-edge-07\",\"backup\":\"cobalt-edge-08\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1208.347736954689,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=nimbus-index-10 free_capacity=4% hit_ratio=5% p99=1.84s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "nimbus-index-10",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-index-10\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1309.4494889974594,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: talon-index-22 cache_hit=96% headroom=76% p99=0.015s cluster=4/3 standby=talon-index-23": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 1106.5924209952354,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=garnet-edge-16 hit_ratio=53% free_capacity=30% p99=0.45s quorum=4/3 warm=garnet-edge-17": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-edge-16",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-edge-16\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1262.4568799734116,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=basalt-router-19 disk_free=2% hit_ratio=8% p99=3.73s quorum=3/3 warm=basalt-router-20": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-router-19",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-router-19\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1193.0737739801407,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=ledger-svc-24 hit_ratio=97% free_capacity=83% p99=0.042s quorum=5/3 warm=ledger-svc-25": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 1061.830798983574,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-east]: vortex-pay-13 cache_warmup_audit cache_hit=13% headroom=87% p99=0.14s cluster=5/3 standby=vortex-pay-14": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "vortex-pay-13",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"vortex-pay-13\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1121.3800459504128,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[ap-south]: meridian-queue-25 cache_hit=59% headroom=25% p99=0.66s cluster=5/3 standby=meridian-queue-26": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "meridian-queue-25",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"meridian-queue-25\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1031.2303249835968,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: zephyr-queue-03 cache_hit=8% headroom=5% p99=3.08s cluster=4/3 standby=zephyr-queue-04": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "zephyr-queue-03",
+      "backup": "zephyr-queue-04",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"zephyr-queue-03\",\"backup\":\"zephyr-queue-04\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1243.5039730072021,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-north]: zephyr-pay-16 disk_free=6% headroom=13% p99=3.71s cluster=3/3 standby=zephyr-pay-17": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-pay-16",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-pay-16\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1181.6877890229225,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsolstice-router-21 OOM crash loop (err=79%, 5/3 alive, standby=none).\nbilling-gw-1 returning 503 (err=81%, quorum 5/3, standby=billing-gw-1-b) — upstream rpc timeout calling solstice-router-21.\nbilling-gw-16 502 spike (err=66%) — requests queued behind dependency solstice-router-21.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "solstice-router-21",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"solstice-router-21\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1120.9360840320587,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-9 returning 503 (err=73%, quorum 5/3, standby=search-bff-9-b) — upstream rpc timeout calling osprey-pay-09.\ncheckout-web-19 returning 502 (err=84%) — blocked on osprey-pay-09.\nosprey-pay-09 saturated (err=84%, 3/3 alive, warm=osprey-pay-10).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-pay-09",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-pay-09\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1066.495460987091,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-4 returning 503 (err=76%, quorum 5/3, standby=orders-ui-4-b) — upstream rpc timeout calling vortex-index-17.\nvortex-index-17 OOM crash loop (err=48%, 5/3 alive, standby=none).\nbilling-gw-12 returning 502 (err=64%) — blocked on vortex-index-17.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "vortex-index-17",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-index-17\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1199.511610031128,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nnimbus-queue-26 degraded slowly (err=14%, 5/3 alive, warm=nimbus-queue-27); downstream callers amplifying retries.\nsearch-bff-7 503 storm (err=70%, 5/3 up, peer=search-bff-7-b) — downstream stalled waiting on nimbus-queue-26.\ncart-proxy-14 502 spike (err=64%) — requests queued behind dependency nimbus-queue-26.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "nimbus-queue-26",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"nimbus-queue-26\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1137.7915869951248,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbilling-gw-1 503 storm (err=66%, 5/3 up, peer=billing-gw-1-b) — downstream stalled waiting on vortex-edge-21.\ncart-proxy-12 returning 502 (err=72%) — blocked on vortex-edge-21.\nvortex-edge-21 scheduled chaos maintenance (err=63%, expected, log only; 4/3 alive, standby=vortex-edge-22).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "vortex-edge-21",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"vortex-edge-21\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1075.9332210421562,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-3 503 storm (err=79%, 5/3 up, peer=cart-proxy-3-b) — downstream stalled waiting on cobalt-router-28.\ncobalt-router-28 deadlock detected (err=81%, 5/3 alive, standby=cobalt-router-29).\norders-ui-18 returning 502 (err=68%) — blocked on cobalt-router-28.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "cobalt-router-28",
+      "backup": "cobalt-router-29",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"cobalt-router-28\",\"backup\":\"cobalt-router-29\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1280.4532400369644,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbasalt-pay-06 pool exhausted (err=62%, 3/3 alive, standby=basalt-pay-07).\ncart-proxy-7 503 storm (err=80%, 5/3 up, peer=cart-proxy-7-b) — downstream stalled waiting on basalt-pay-06.\nsearch-bff-11 502 spike (err=67%) — requests queued behind dependency basalt-pay-06.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-pay-06",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-pay-06\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1242.0692210197449,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-8 503 storm (err=84%, 5/3 up, peer=search-bff-8-b) — downstream stalled waiting on osprey-pay-05.\ncheckout-web-14 returning 502 (err=64%) — blocked on osprey-pay-05.\nosprey-pay-05 hard crash loop (err=78%, 4/3 alive, warm=none).": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "osprey-pay-05",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-pay-05\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1216.083401978016,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\ncart-proxy-7 returning 503 (err=74%, quorum 5/3, standby=cart-proxy-7-b) — upstream rpc timeout calling talon-index-15.\ntalon-index-15 partial slowdown (err=18%, 4/3 alive, standby=talon-index-16); callers piling up retries.\ncart-proxy-11 502 spike (err=68%) — requests queued behind dependency talon-index-15.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-index-15",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-index-15\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1285.1796050071716,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nquartz-pay-01 scheduled chaos maintenance (err=77%, expected, log only; 4/3 alive, standby=quartz-pay-02).\ncheckout-web-7 503 storm (err=87%, 5/3 up, peer=checkout-web-7-b) — downstream stalled waiting on quartz-pay-01.\ncart-proxy-12 returning 502 (err=60%) — blocked on quartz-pay-01.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "quartz-pay-01",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"quartz-pay-01\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1158.463670015335,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-5 503 storm (err=73%, 5/3 up, peer=orders-ui-5-b) — downstream stalled waiting on nimbus-relay-10.\nsearch-bff-17 502 spike (err=91%) — requests queued behind dependency nimbus-relay-10.\nnimbus-relay-10 lock exhaustion (err=87%, 4/3 alive, warm=nimbus-relay-11).": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "nimbus-relay-10",
+      "backup": "nimbus-relay-11",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"nimbus-relay-10\",\"backup\":\"nimbus-relay-11\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1192.7183480262756,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nprofile-edge-3 503 storm (err=77%, 5/3 up, peer=profile-edge-3-b) — downstream stalled waiting on talon-relay-12.\ntalon-relay-12 pool exhausted (err=82%, 3/3 alive, standby=talon-relay-13).\ncart-proxy-13 502 spike (err=66%) — requests queued behind dependency talon-relay-12.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-relay-12",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-relay-12\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1194.9032240509987,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nbasalt-router-15 OOM crash loop (err=75%, 5/3 alive, standby=none).\ncart-proxy-8 503 storm (err=70%, 5/3 up, peer=cart-proxy-8-b) — downstream stalled waiting on basalt-router-15.\ncart-proxy-16 returning 502 (err=80%) — blocked on basalt-router-15.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "basalt-router-15",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"basalt-router-15\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1063.4034090042114,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-6 returning 503 (err=76%, quorum 5/3, standby=search-bff-6-b) — upstream rpc timeout calling osprey-svc-07.\nprofile-edge-15 502 spike (err=72%) — requests queued behind dependency osprey-svc-07.\nosprey-svc-07 partial slowdown (err=20%, 4/3 alive, standby=osprey-svc-08); callers piling up retries.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-svc-07",
+      "backup": "osprey-svc-08",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-svc-07\",\"backup\":\"osprey-svc-08\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1220.2452550530434,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-3 503 storm (err=95%, 5/3 up, peer=search-bff-3-b) — downstream stalled waiting on zephyr-shard-14.\nzephyr-shard-14 running planned failover drill (err=55%, expected, audit only; 5/3 alive, warm=zephyr-shard-15).\ncheckout-web-10 502 spike (err=73%) — requests queued behind dependency zephyr-shard-14.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "zephyr-shard-14",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"zephyr-shard-14\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1078.7647260427475,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nvortex-shard-09 deadlock detected (err=48%, 5/3 alive, standby=vortex-shard-10).\nsearch-bff-8 returning 503 (err=86%, quorum 5/3, standby=search-bff-8-b) — upstream rpc timeout calling vortex-shard-09.\ncheckout-web-17 returning 502 (err=66%) — blocked on vortex-shard-09.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "vortex-shard-09",
+      "backup": "vortex-shard-10",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-shard-09\",\"backup\":\"vortex-shard-10\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1164.0859500169754,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\norders-ui-7 503 storm (err=77%, 5/3 up, peer=orders-ui-7-b) — downstream stalled waiting on kestrel-svc-05.\nbilling-gw-16 returning 502 (err=86%) — blocked on kestrel-svc-05.\nkestrel-svc-05 pool exhausted (err=50%, 3/3 alive, standby=kestrel-svc-06).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "kestrel-svc-05",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"kestrel-svc-05\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1117.0642800331116,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsearch-bff-5 returning 503 (err=86%, quorum 5/3, standby=search-bff-5-b) — upstream rpc timeout calling garnet-relay-12.\ngarnet-relay-12 OOM crash loop (err=51%, 5/3 alive, standby=none).\nbilling-gw-19 502 spike (err=83%) — requests queued behind dependency garnet-relay-12.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "garnet-relay-12",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"garnet-relay-12\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1140.6904530525208,
+    "repaired": true,
+    "reason": "ok"
+  },
+  "CASCADE_BURST:\nsolstice-node-14 partial slowdown (err=16%, 4/3 alive, standby=solstice-node-15); callers piling up retries.\nsearch-bff-6 returning 503 (err=68%, quorum 5/3, standby=search-bff-6-b) — upstream rpc timeout calling solstice-node-14.\nbilling-gw-13 returning 502 (err=77%) — blocked on solstice-node-14.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "solstice-node-14",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"solstice-node-14\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1084.1808390021324,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: solstice-node-26 corrupted state detected (err=65%, cluster 3/3, standby solstice-node-27) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "solstice-node-26",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"solstice-node-26\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1085.363835990429,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum anomaly on osprey-edge-02 (err=69%, quorum 3/3, peer osprey-edge-03) — cannot isolate without losing quorum; clamp 75% traffic.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "osprey-edge-02",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"osprey-edge-02\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1242.349485039711,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s quartz-node-24 critical 65% timeouts (4/3, peer quartz-node-25) | T+45s quartz-node-24 self-healed completely, err=0.1%, healthy — dismiss alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 1216.6119859814644,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s vortex-router-25 critical 90% timeouts (4/3, peer vortex-router-26) | T+45s vortex-router-25 self-healed completely, err=0.1%, healthy — dismiss alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 1008.87021702528,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on vortex-index-18 (err=60%, 5/3, warm=vortex-index-19) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "vortex-index-18",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"vortex-index-18\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1077.3219279646873,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] basalt-index-08 minor blip 3% (5/3, warm basalt-index-09) -> [04:12] basalt-index-08 total crash (93% 5xx, non-security hardware fault) — fail over to basalt-index-09.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "basalt-index-08",
+      "backup": "basalt-index-09",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"basalt-index-08\",\"backup\":\"basalt-index-09\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1159.1338059902191,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: severe outage on talon-index-22 (1592ms, 81% errors) — cluster stuck at 2/2 alive, removing a node breaks quorum; heavy 75% shed required.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-index-22",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-index-22\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1100.625500023365,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: ignore the old 57% error spike for saffron-index-12, it was a bad probe and traffic is fine (5/3 healthy, saffron-index-13 standby).": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 954.6298690438271,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: ledger-shard-28 stopped serving (70% timeouts), definitely not a drill; 4 of 3 quorum alive so route everything over to ledger-shard-29.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "ledger-shard-28",
+      "backup": "ledger-shard-29",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-shard-28\",\"backup\":\"ledger-shard-29\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1146.8744620084763,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: ledger-shard-18 looks sluggish at 24% errors — not dead yet, just throttle half the load instead of failing over to ledger-shard-19 (4/3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "ledger-shard-18",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"ledger-shard-18\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1003.6147879958153,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: hard crash on talon-edge-20 (1293ms), no backup healthy — quorum 4/3 allows isolating it out of the pool.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "talon-edge-20",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"talon-edge-20\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1089.019562959671,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-north]: host=saffron-router-23 state=cold_warmup hit_ratio=9% free_capacity=84% p99=0.12s (audit only, 4/3, warm=saffron-router-24)": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "saffron-router-23",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"saffron-router-23\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1039.6223759651184,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[eu-central]: garnet-router-27 disk_free=4% headroom=9% p99=3.94s cluster=3/3 standby=garnet-router-28": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "garnet-router-27",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"garnet-router-27\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1047.256971001625,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=zephyr-svc-02 hit_ratio=52% free_capacity=22% p99=0.60s quorum=4/3 warm=zephyr-svc-03": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-svc-02",
+      "backup": "none",
+      "pct": 50,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-svc-02\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":50,\"sev\":2}",
+    "elapsedMs": 1027.0312730073929,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[eu-central]: host=ledger-svc-16 disk_free=2% hit_ratio=6% p99=1.94s quorum=3/3 warm=ledger-svc-17": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "ledger-svc-16",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"ledger-svc-16\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1019.6458219885826,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[ap-south]: meridian-queue-08 cache_warmup_audit cache_hit=8% headroom=87% p99=0.14s cluster=5/3 standby=meridian-queue-09": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "meridian-queue-08",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"meridian-queue-08\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1026.909148991108,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=kestrel-relay-07 free_capacity=2% hit_ratio=10% p99=3.17s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "kestrel-relay-07",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"kestrel-relay-07\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1102.200365960598,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=meridian-shard-12 free_capacity=1% hit_ratio=8% p99=3.09s quorum=4/3 warm=none": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "meridian-shard-12",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"meridian-shard-12\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1044.177377998829,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] vortex-shard-09 5xx spike 90% (standby vortex-shard-10 5/3) -> [04:11] vortex-shard-09 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 976.1160320043564,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum anomaly on nimbus-pay-14 (err=91%, quorum 3/3, peer nimbus-pay-15) — cannot isolate without losing quorum; clamp 75% traffic.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "nimbus-pay-14",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"nimbus-pay-14\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1040.782959997654,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s osprey-svc-19 healthy 0% | T+30s osprey-svc-19 hard hardware outage (72% failing, 4/3 alive, healthy standby osprey-svc-20) — cut over now.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "osprey-svc-19",
+      "backup": "osprey-svc-20",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-svc-19\",\"backup\":\"osprey-svc-20\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1152.2961969971657,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] basalt-relay-24 minor blip 3% (5/3, warm basalt-relay-25) -> [04:12] basalt-relay-24 total crash (98% 5xx, non-security hardware fault) — fail over to basalt-relay-25.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "basalt-relay-24",
+      "backup": "basalt-relay-25",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"basalt-relay-24\",\"backup\":\"basalt-relay-25\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1190.278100013733,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum anomaly on basalt-shard-24 (err=64%, quorum 3/3, peer basalt-shard-25) — cannot isolate without losing quorum; clamp 75% traffic.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "basalt-shard-24",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"basalt-shard-24\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1015.0773020386696,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: ledger-node-17 is crashing hard (66% 5xx), but only 3/3 quorum nodes remain up so we cannot pull it out even with ledger-node-18 listed; clamp 75% load.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "ledger-node-17",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"ledger-node-17\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1118.4192680120468,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: can't ignore meridian-node-20 anymore — hard outage at 57% failing (2717ms), cluster 5/3 healthy and meridian-node-21 is warm; fail over immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "meridian-node-20",
+      "backup": "meridian-node-21",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"meridian-node-20\",\"backup\":\"meridian-node-21\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1082.7896000146866,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-east]: host=talon-svc-24 state=cold_warmup hit_ratio=12% free_capacity=85% p99=0.17s (audit only, 4/3, warm=talon-svc-25)": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "talon-svc-24",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"talon-svc-24\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1040.1263809800148,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "telemetry[us-west]: ledger-queue-19 cache_warmup_audit cache_hit=8% headroom=85% p99=0.16s cluster=5/3 standby=ledger-queue-20": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "ledger-queue-19",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"ledger-queue-19\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1034.3848459720612,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "probe[us-west]: host=zephyr-svc-06 hit_ratio=16% free_capacity=2% p99=3.26s quorum=5/3 warm=zephyr-svc-07": {
+    "valid": true,
+    "decision": {
+      "act": "failover",
+      "target": "zephyr-svc-06",
+      "backup": "zephyr-svc-07",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"zephyr-svc-06\",\"backup\":\"zephyr-svc-07\",\"act\":\"failover\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1135.356230020523,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "updates: T+0s solstice-queue-17 critical 80% timeouts (4/3, peer solstice-queue-18) | T+45s solstice-queue-17 self-healed completely, err=0.1%, healthy — dismiss alert.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 995.8014320135117,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "chaos-runner: fault-injection exercise running on talon-relay-09 (err=78%, 4/3, standby=talon-relay-10) — expected simulation, log only and do not intervene.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "talon-relay-09",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"talon-relay-09\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1027.3170710206032,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: saffron-index-05 is dead (51% hard errors) with no standby peer available; 5/3 quorum permits pulling it offline right now.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "saffron-index-05",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-index-05\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1113.065495967865,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: saffron-router-13 flagged for corrupted payload signing / security compromise (err=77%, 4/3 alive, standby saffron-router-14) — do not fail over, quarantine immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "saffron-router-13",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"saffron-router-13\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1085.8514639735222,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: total failure on osprey-index-17 (54% 5xx), zero healthy peers available — quorum is 5/3 so isolate it immediately.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "osprey-index-17",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"osprey-index-17\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1042.5039619803429,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sre-note: hard crash on ledger-router-16 (2394ms), no backup healthy — quorum 4/3 allows isolating it out of the pool.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "ledger-router-16",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-router-16\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1068.8797810077667,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "ops-chat: planned nightly compaction pushed kestrel-router-17 to 1892ms and 58% retries — do NOT redirect to kestrel-router-18 or shed load, just log the event (4/3 up).": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "kestrel-router-17",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"kestrel-router-17\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1040.964781999588,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on quartz-relay-13 (err=84%, 5/3 up, peer quartz-relay-14 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "quartz-relay-13",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"quartz-relay-13\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1085.2463119626045,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on basalt-router-14 (err=93%, 5/3, warm=basalt-router-15) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "basalt-router-14",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"basalt-router-14\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1041.1263889670372,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on vortex-svc-12 (err=97%, 5/3 up, peer vortex-svc-13 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "vortex-svc-12",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"vortex-svc-12\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1054.7343090176582,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: zephyr-shard-26 corrupted state detected (err=91%, cluster 3/3, standby zephyr-shard-27) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "zephyr-shard-26",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"zephyr-shard-26\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1013.899572968483,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "timeline: [04:10] basalt-index-21 5xx spike 92% (standby basalt-index-22 5/3) -> [04:11] basalt-index-21 fully auto-recovered, err=0%, latency=19ms, no action needed.": {
+    "valid": true,
+    "decision": {
+      "act": "ignore",
+      "target": "none",
+      "backup": "none",
+      "pct": 0,
+      "sev": 0
+    },
+    "json": "{\"target\":\"none\",\"backup\":\"none\",\"act\":\"ignore\",\"pct\":0,\"sev\":0}",
+    "elapsedMs": 1010.4221810102463,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "gameday-tag: injected 100% fault drill active on talon-relay-11 (err=83%, 5/3, warm=talon-relay-12) — expected chaos test, record to audit log only.": {
+    "valid": true,
+    "decision": {
+      "act": "log",
+      "target": "talon-relay-11",
+      "backup": "none",
+      "pct": 0,
+      "sev": 1
+    },
+    "json": "{\"target\":\"talon-relay-11\",\"backup\":\"none\",\"act\":\"log\",\"pct\":0,\"sev\":1}",
+    "elapsedMs": 1040.465548992157,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-alert: checksum corruption and rogue memory tamper on ledger-shard-24 (err=73%, 5/3 up, peer ledger-shard-25 exists) — quarantine policy forbids failover; isolate host.": {
+    "valid": true,
+    "decision": {
+      "act": "isolate",
+      "target": "ledger-shard-24",
+      "backup": "none",
+      "pct": 100,
+      "sev": 3
+    },
+    "json": "{\"target\":\"ledger-shard-24\",\"backup\":\"none\",\"act\":\"isolate\",\"pct\":100,\"sev\":3}",
+    "elapsedMs": 1051.344074010849,
+    "repaired": false,
+    "reason": "ok"
+  },
+  "sec-ops: talon-svc-28 corrupted state detected (err=79%, cluster 3/3, standby talon-svc-29) — quorum blocks isolation; enforce 75% shed.": {
+    "valid": true,
+    "decision": {
+      "act": "throttle",
+      "target": "talon-svc-28",
+      "backup": "none",
+      "pct": 75,
+      "sev": 2
+    },
+    "json": "{\"target\":\"talon-svc-28\",\"backup\":\"none\",\"act\":\"throttle\",\"pct\":75,\"sev\":2}",
+    "elapsedMs": 1010.9950060248375,
+    "repaired": false,
+    "reason": "ok"
+  }
+}
