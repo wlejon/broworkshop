@@ -99,8 +99,17 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
 
     // Sand: soft and pitted above the tide, firm and all but flat where it comes.
-    let soft = lay(uv / params.sizes.x, SOFT);
-    let ripple = lay(turned / params.sizes.y, RIPPLE);
+    var soft = lay(uv / params.sizes.x, SOFT);
+    var ripple = lay(turned / params.sizes.y, RIPPLE);
+    // (From far off one would see them come round again: broader ones take over.)
+    let afar = 0.85 * smoothstep(18.0, 70.0, v.cam_dist);
+    if (afar > 0.0) {
+        let wider = lay(turned / (params.sizes.x * 8.3) + 0.4, SOFT);
+        soft.height = mix(soft.height, 0.5 + 0.7 * (wider.height - 0.5), afar);
+        soft.tilt = mix(soft.tilt, wider.tilt * 0.6, afar);
+        ripple.height = mix(ripple.height, 0.5, afar);
+        ripple.tilt = ripple.tilt * (1.0 - afar);
+    }
     let tone = scans.sample_lod(custom::repeat, vec3<f32>(turned.x / 9.7, turned.y / 9.7, SOFT), 3.0).w;
     let grains = scans.sample(custom::repeat, vec3<f32>(uv.x / 0.31, uv.y / 0.31, SOFT)).w - 0.5;
     let washed = smoothstep(1.0, 0.55, y + 0.35 * (broad - 0.5));
@@ -156,7 +165,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
     if (line > 0.0) {
         let strewn = lay(uv / 0.9, EARTH);
-        let wisps = smoothstep(0.5, 0.66, 0.7 * strewn.height + 0.3 * scans.sample(custom::surface_repeat, vec3<f32>(turned.x / 0.33, turned.y / 1.4, TURF)).w + 0.12 * (broad - 0.5)) * line;
+        var wisps = smoothstep(0.5, 0.66,0.7 * strewn.height + 0.3 * scans.sample(custom::surface_repeat, vec3<f32>(turned.x / 0.33, turned.y / 1.4, TURF)).w + 0.12 * (broad - 0.5)) * line;
+        // (And from far off only where more of it lies, and less.)
+        let drifts_ = lay(turned / 12.7, EARTH).height;
+        wisps = mix(wisps, 0.55 * line * smoothstep(0.4, 0.75, drifts_), smoothstep(14.0, 40.0, v.cam_dist));
         sand.color = mix(sand.color, vec3<f32>(0.058, 0.04, 0.022) * (0.4 + 1.3 * strewn.height), 0.8 * wisps);
         sand.tilt = mix(sand.tilt, strewn.tilt * 1.4, wisps);
     }
@@ -199,10 +211,20 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Rock: what of it is headland, and what is too steep for anything else.
     // (Sand lies in its hollows, the deeper the more.)
     let drifted = smoothstep(0.75, 0.35, slope + 0.6 * (broad - 0.5)) * (0.25 + 0.75 * smoothstep(-0.8, -2.8, y));
-    let stands = smoothstep(0.35, 0.65, v.v0.x + 0.6 * smoothstep(4.5, 7.0, y) * smoothstep(0.02, 0.3, v.v0.x) +0.7 * (broad - 0.5) + 0.5 * (wide - 0.5) - 0.6 * drifted);
-    var bare = max(stands * (1.0 - smoothstep(0.35, 0.65, v.color.x + 0.3 * (turf.height - 0.5))),
+    // (Its edges are ragged by what lies along a face where there is one: what
+    // is laid from above is drawn out down it to a fringe.)
+    let steep = smoothstep(0.5, 1.2, slope);
+    var rag = broad;
+    var tuft = turf.height;
+    if (steep > 0.0) {
+        let on = vec2<f32>(uv.x + uv.y, y * 1.4);
+        rag = mix(broad, scans.sample(custom::surface_repeat, vec3<f32>(on / 11.0, RIPPLE)).w, steep);
+        tuft = mix(tuft, scans.sample(custom::surface_repeat, vec3<f32>(on / params.sizes.z, TURF)).w, steep);
+    }
+    let stands = smoothstep(0.35, 0.65, v.v0.x + 0.6 * smoothstep(4.5, 7.0, y) * smoothstep(0.02, 0.3, v.v0.x) + 0.7 * (rag - 0.5) + 0.5 * (wide - 0.5) * (1.0 - steep) - 0.6 * drifted);
+    var bare = max(stands * (1.0 - smoothstep(0.35, 0.65, v.color.x + 0.3 * (tuft - 0.5))),
         // (Dry sand runs down what is steeper than some 33 degrees; turf holds on a steeper.)
-        smoothstep(0.0, 0.3, slope + 0.5 * (broad - 0.5) - mix(0.58, 0.85, v.color.x)));
+        smoothstep(0.0, 0.3, slope + 0.5 * (rag - 0.5) - mix(0.58, 0.85, v.color.x)));
     var face = s.normal;
     var open_: f32 = 1.0;
     if (bare > 0.001) {
