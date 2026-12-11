@@ -36,6 +36,10 @@ A shower comes over the lane now and then, or when asked for (`rain.js`). The
 sky closes and no sun comes in; drops fall beyond the window, and on its glass
 beads gather and stay while some grow heavy and run. Each is a lens: the hook
 of the glass (`wetpane.bk`) takes what is behind it from the frame, upside down.
+The room keeps the year by the month on its calendar: from December to February
+what comes over is snow, drifting down slowly in the lane (`fall.bk` draws drop
+and flake alike), and it lies on the roofs and sills across the way, lingering
+long after.
 Across the lane a gas lamp and the neighbours' windows are lit at dusk.
 
 An iron stove stands in the corner (`stove.js`), kept in by day and made up for

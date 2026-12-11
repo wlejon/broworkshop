@@ -17,6 +17,7 @@ struct Params {
     shut: f32,          // how far the sky is closed, 0..1
     round: vec3<f32>,   // the daylight about in the room
     fire: f32,          // how high the stove burns, 0..1
+    snow: f32,          // how much snow lies in the lane, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var field: texture3d<vec4<f32>>;
@@ -339,6 +340,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let up = smoothstep(-0.2, 0.6, n.y);
         color *= 1.0 - params.wet * (0.28 + 0.25 * up);
         rough = mix(rough, min(rough, 0.55 - 0.38 * up), params.wet);
+        // Snow lies on what faces up, thinly first in drifts and on the steep only where the slates catch it.
+        let drift = noise(p * 1.7 + scene::camera.eye_world.xyz * 1.7).x;
+        let lies = smoothstep(0.45, 0.75, n.y) * smoothstep(0.0, 0.2, params.snow * 1.3 - 0.35 * clamp(drift, 0.0, 1.0) - 0.05);
+        color = mix(color, vec3<f32>(0.80, 0.82, 0.86), lies);
+        rough = mix(rough, 0.75, lies);
         color = mix(color, color * vec3<f32>(1.0, 0.78, 0.52), params.dark);
     }
     out.base_color = color;

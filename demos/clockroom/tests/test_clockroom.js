@@ -83,6 +83,8 @@ test('the lamps are lit at dusk, and as one asks', () => {
 });
 
 test('a shower comes over, wets the glass and darkens the room, and passes', () => {
+    const cold = day.cold;
+    day.cold = 0;
     day.apply(HOURS.day);
     run(2);
     const sun = day.sunny;
@@ -93,6 +95,20 @@ test('a shower comes over, wets the glass and darkens the room, and passes', () 
     weather.shower(false);
     run(130);
     check(weather.rain === 0 && weather.beads === 0 && weather.grey === 0 && !weather.node.visible && Math.abs(day.sunny - sun) < 1e-6, 'and it is fair again');
+    day.cold = cold;
+});
+
+test('in the winter months it snows in the lane instead, and the snow lies there a while after', () => {
+    const cold = day.cold;
+    day.cold = 1;
+    weather.shower(true);
+    run(150);
+    check(weather.snow > 0.95 && weather.rain === 0 && weather.beads === 0 && weather.lying > 0.5 && weather.node.visible, `snow ${weather.snow.toFixed(2)}, lying ${weather.lying.toFixed(2)}, on the glass ${weather.beads.toFixed(2)}`);
+    weather.shower(false);
+    run(90);
+    check(weather.snow === 0 && weather.lying > 0.4 && !weather.node.visible, `it has stopped and lies ${weather.lying.toFixed(2)}`);
+    weather.set({ lying: 0 });
+    day.cold = cold;
 });
 
 test('the stove is kept in by day and made up for the evening, and the cat sleeps on', () => {

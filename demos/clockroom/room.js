@@ -33,7 +33,7 @@ export async function createRoom(scene, step) {
     const rnd = random(1907);
     await step('shell');
     const { texture: field } = await cloudField(), stuff = createStuff(scene, {
-        of: OF, uniforms: { lamps: 0, dark: 0, wet: 0, shut: 0, round: [0, 0, 0], fire: 0 }, textures: { field },
+        of: OF, uniforms: { lamps: 0, dark: 0, wet: 0, shut: 0, round: [0, 0, 0], fire: 0, snow: 0 }, textures: { field },
         // (What stands on the bench or hangs over it mirrors another picture of the room than what is on the floor: the probes, below.)
         groupOf: ([, y]) => (y > 0.7 ? 'on the bench' : y < -1 ? 'lane' : 'room'),
         // (What gives light stands round a light, and must not shut it in.)
