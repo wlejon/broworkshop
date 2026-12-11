@@ -41,7 +41,7 @@ together in it, and a mirror all round that.
 | `shape.js`, `shaders/reef.bk`, `shape.bk` | the rock and the sand as a distance, sampled on the GPU: the rock's mesh, how open each place lies, what keeps fish and swimmer off it |
 | `surface.js`, `shaders/net.bk`, `ceiling.bk`, `water.bk` | the waves, the light under them, the surface from below, the water; under a shower (`lib/nature/showers.js`) the light goes even, its net and shafts gone, the sun's disc behind cloud and the surface pocked by the drops |
 | `shaders/brine.bk`, `drown.bk`, `surge.bk` | the water's optics; a surface under it; how it goes to and fro |
-| `sunlight.js` | the hour: the sun and the moon on their ways, bent by the water, the sky over it, how the eye is set |
+| `sunlight.js` | the hour: the sun and the moon on their ways, bent by the water, the sky over it, how the eye is set; its clock keeps the tropics' day (`keepsClock`), the sun up from 6:36 to 18:52 the year round |
 | `shaders/rock.bk`, `sand.bk` | old coral under turf, pink crusts and skins of sponge; sand in ripples |
 | `corals.js`, `garden.js`, `shaders/coral.bk` | fifteen shapes of things that grow there, where each grows, and their flesh: cups, mazes, pale tips, what bends to the swell |
 | `shoals.js`, `fish.js`, `shaders/shoals.bk`, `fish.bk` | thirteen kinds of fish, whitetip reef sharks among them: what each looks like, where it lives, how it goes, when it is out; steered on the GPU, each by its own kind about it, the rock, the eye, what hunts it (the trevally, and the nearest of the sharks and the manta) and where it is bound; the silversides, six thousand in one ball, find each other by cells |

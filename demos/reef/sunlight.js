@@ -2,7 +2,7 @@
 // bends their light, the sky they light above it, and how an eye down there
 // is set for it.
 import { SUN_LUX, sunDirection } from "/lib/kit/sky.js";
-import { HOURS, along, runs } from "/lib/nature/clock.js";
+import { HOURS, along, keepsClock, runs } from "/lib/nature/clock.js";
 import { smooth } from "/lib/nature/noise.js";
 
 // Their ways over a reef in the tropics, [hour, elevation, heading]: the open water lies north.
@@ -72,5 +72,7 @@ export function createSunlight(scene, { sun, onTurn }) {
             expose();
         },
     };
-    return runs(day);
+    // (Its clock keeps the tropics' day, twelve hours and a little of light the year round: up a little before six, down at a quarter past six.)
+    day.long = 0.71;
+    return keepsClock(runs(day), SUN);
 }
