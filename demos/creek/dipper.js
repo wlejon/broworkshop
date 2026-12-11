@@ -26,7 +26,7 @@ export async function createDipper(scene, stones) {
     const still = scene.createInstancedMesh({ ...shape, mesh: standing() }), flying = scene.createInstancedMesh({ ...shape, name: 'dipper flying', mesh: flier(FLYING) });
     await hook(still, 'standing', { tall: 0 });
     await hook(flying, 'bird', { shoulder: FLYING.shoulder, wrist: 0.06, gloss: 0.1, thin: 0.15 });
-    for (const node of [still, flying]) { node.cullMargin = 0.2; node.visible = false; }
+    for (const node of [still, flying]) { node.cullMargin = 0.2; node.visible = false; node.followInstances = true; }
     let on = stones[0], to = null, t = 0, whole = 1, left = 5, yaw = 1, wants = 1, beat = 0;
     // A curtsey runs its course in a third of a second; the head is turned in jumps.
     let dip = 0, dips = 0, rest = 1, look = [0, 0], looks = [0, 0], glance = 0.5;

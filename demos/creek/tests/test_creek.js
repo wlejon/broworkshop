@@ -337,8 +337,10 @@ test('the deer come down to drink, of themselves, and go back up', () => {
     for (; steps < 900 * 30 && drank.length < 4; steps++) deer.update(1 / 30, far, day);
     deer.onDrink = told;
     check(drank.length >= 4 && drank.every(([x, z]) => pastEdge(x, z) < 1.6), `${drank.length} drank in ${steps / 30} s, at ${drank.map(([x, z]) => pastEdge(x, z).toFixed(2))} m from the water`);
-    for (let i = 0; i < 80 * 30; i++) deer.update(1 / 30, far, day);
-    check(deer.each.every((d) => pastEdge(d.x, d.z) > 2), `back up: ${deer.each.map((d) => pastEdge(d.x, d.z).toFixed(1))}`);
+    // (Each on its own time: one may be down again before the last is up.)
+    const back = deer.each.map(() => false);
+    for (let i = 0; i < 150 * 30 && back.includes(false); i++) { deer.update(1 / 30, far, day); deer.each.forEach((d, k) => { back[k] ||= pastEdge(d.x, d.z) > 2; }); }
+    check(!back.includes(false), `back up: ${deer.each.map((d) => pastEdge(d.x, d.z).toFixed(1))}`);
 });
 
 test('the heron fishes the shallows with its feet on the bed, and flies from one who comes near', () => {

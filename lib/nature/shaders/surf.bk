@@ -340,6 +340,8 @@ fn k_show(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, br
     out[2 * all + i] = vec4<f32>(brim[i].z, brim[i].w, c.w, spume[i].z);
 }
 
+const THIN: f32 = 0.012;       // the water's edge is told of where it is this deep (m)
+
 // In each of `parts` lengths of the shore: how hard it breaks and how the
 // wash runs, the z it breaks at, and the z the water has run up to, for its
 // sound and for what lives by its edge.
@@ -359,7 +361,12 @@ fn k_hear(g: grid<1>, spume: read_store<vec4<f32>, 1>, out: write_store<vec4<f32
         }
     }
     var edge: i32 = s.nz - 1;
-    while (edge > 0 && spume[edge * s.nx + g.x() * wide + wide / 2].w < 0.012) { edge -= 1; }
+    let x = g.x() * wide + wide / 2;
+    while (edge > 0 && spume[edge * s.nx + x].w < THIN) { edge -= 1; }
+    // (Between its last cell and the next: it does not go by steps.)
+    let in_ = spume[edge * s.nx + x].w;
+    let out_ = spume[min(edge + 1, s.nz - 1) * s.nx + x].w;
+    let part = clamp((in_ - THIN) / max(in_ - out_, 1e-4), 0.0, 1.0);
     let each = 16.0 * s.cell * s.cell;
-    out[g.x()] = vec4<f32>(roll * each, wash * each, s.corner.y + s.cell * where_ / max(roll, 1e-4), s.corner.y + s.cell * (edge as f32));
+    out[g.x()] = vec4<f32>(roll * each, wash * each, s.corner.y + s.cell * where_ / max(roll, 1e-4), s.corner.y + s.cell * ((edge as f32) + part));
 }

@@ -17,6 +17,21 @@ struct Grid {
 fn high(surf: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: i32) -> f32 {
     return surf[clamp(z, 0, s.nz - 1) * s.nx + x].x;
 }
+// Its height at z cells and parts of one, rounded off between them: what is
+// told of a crest does not jump as it goes from cell to cell.
+fn high_at(surf: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: f32) -> f32 {
+    let i = floor(z) as i32;
+    let f = z - floor(z);
+    let g = 1.0 - f;
+    let here = high(surf, s, x, i);
+    if (here < -5.0) { return here; }
+    // (Where there is no water it is taken as it is here.)
+    let a = high(surf, s, x, i - 1);
+    let c = high(surf, s, x, i + 1);
+    let d = high(surf, s, x, i + 2);
+    return (g * g * g * select(a < -5.0, here, a) + (4.0 - 6.0 * f * f + 3.0 * f * f * f) * here +
+            (4.0 - 6.0 * g * g + 3.0 * g * g * g) * select(c < -5.0, here, c) + f * f * f * select(d < -5.0, here, d)) / 6.0;
+}
 // How far the water comes down over a metre toward the shore, about z.
 fn drop(surf: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: i32) -> f32 {
     let d = high(surf, s, x, z - 2) - high(surf, s, x, z + 2);
@@ -63,7 +78,7 @@ fn k_follow(g: grid<1>, surf: read_store<vec4<f32>, 1>, old: read_store<vec4<f32
         let found = all > 1e-4 && most > 0.1;
         let front = due + select(found, sum / max(all, 1e-4) * s.cell, 0.0);
         let quick = clamp(mix(b.quick, (mix(due, front, 0.5) - b.front) / max(dt, 1e-3), 1.0 - exp(-2.5 * dt)), 0.8, 5.0);
-        var now_front = mix(due, front, 1.0 - exp(-14.0 * dt));
+        var now_front = mix(due, front, 1.0 - exp(-8.0 * dt));
 
         // Its neighbours along the crest: it keeps in line with them, and is no older than they let it be.
         var line: f32 = 0.0;
@@ -94,12 +109,12 @@ fn k_follow(g: grid<1>, surf: read_store<vec4<f32>, 1>, old: read_store<vec4<f32
                 }
             }
         }
-        let i1 = floor((now_front - s.corner.y) * per + 0.5) as i32;
+        let i1 = (now_front - s.corner.y) * per;
         var top: f32 = -9.0;
         var low: f32 = 9.0;
         for (var j: i32 = 0; j <= 6; j += 1) {
-            top = max(top, high(surf, s, x, i1 - j));
-            let y = high(surf, s, x, i1 + j);
+            top = max(top, high_at(surf, s, x, i1 - (j as f32)));
+            let y = high_at(surf, s, x, i1 + (j as f32));
             if (y > -5.0) { low = min(low, y); }
         }
         if (low > 8.0) { low = b.low; }
@@ -107,18 +122,18 @@ fn k_follow(g: grid<1>, surf: read_store<vec4<f32>, 1>, old: read_store<vec4<f32
         var lip: f32 = 0.0;
         var foot: f32 = 1.5;
         for (var j: i32 = 6; j > -5; j -= 1) {
-            let a = high(surf, s, x, i1 - j);
-            let c = high(surf, s, x, i1 - j + 1);
+            let a = high_at(surf, s, x, i1 - (j as f32));
+            let c = high_at(surf, s, x, i1 - (j as f32) + 1.0);
             let mark = low + 0.88 * (top - low);
-            if (a >= mark && c < mark) { lip = (((i1 - j) as f32) + (a - mark) / max(a - c, 1e-4)) * s.cell + s.corner.y - now_front; }
+            if (a >= mark && c < mark) { lip = ((a - mark) / max(a - c, 1e-4) - (j as f32)) * s.cell; }
         }
         for (var j: i32 = 6; j > -2; j -= 1) {
-            let a = high(surf, s, x, i1 + j - 1);
-            let c = high(surf, s, x, i1 + j);
+            let a = high_at(surf, s, x, i1 + (j as f32) - 1.0);
+            let c = high_at(surf, s, x, i1 + (j as f32));
             let mark = low + 0.15 * (top - low);
-            if (a >= mark && c < mark) { foot = (((i1 + j - 1) as f32) + (a - mark) / max(a - c, 1e-4)) * s.cell + s.corner.y - now_front; }
+            if (a >= mark && c < mark) { foot = ((j as f32) - 1.0 + (a - mark) / max(a - c, 1e-4)) * s.cell; }
         }
-        let ease = 1.0 - exp(-9.0 * dt);
+        let ease = 1.0 - exp(-6.0 * dt);
         var age: f32 = b.age + dt;
         var throw_: f32 = b.throw_;
         var now_top: f32 = mix(b.top, top, ease);

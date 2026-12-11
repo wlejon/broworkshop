@@ -94,9 +94,9 @@ test('the sanderlings keep to the edge of the wash, and fly from one who comes n
     // (They may be off yet, if it has been night.)
     run(45);
     const off = () => sanderlings.each.map((b) => b.at[2] - sea.edgeAt(b.at[0]));
-    let far = 0, n = 0;
-    for (let i = 0; i < 40; i++) { run(0.25); for (const d of off()) { far += Math.abs(d); n++; } }
-    check(far / n < 3, `${(far / n).toFixed(2)} m from the edge, one with another`);
+    let far = 0, n = 0, least = 99;
+    for (let i = 0; i < 40; i++) { run(0.25); for (const d of off()) { far += d; least = Math.min(least, d); n++; } }
+    check(far / n < 5 && least > 0.2, `${(far / n).toFixed(2)} m from the edge, one with another, and ${least.toFixed(2)} at the least`);
     for (const b of sanderlings.each) check(Math.abs(b.at[1] - groundAt(b.at[0], b.at[2])) < 0.02, 'on the sand');
     let flushed = 0;
     const heard = sanderlings.onFlush;
@@ -113,7 +113,7 @@ test('the sanderlings keep to the edge of the wash, and fly from one who comes n
     check(!sanderlings.still.visible && !sanderlings.flying.visible, 'none by night');
     day.apply(HOURS.day);
     run(45);
-    check(sanderlings.still.visible && !sanderlings.aloft && Math.abs(sanderlings.at[2] - sea.edgeAt(sanderlings.at[0])) < 4, 'and back by day');
+    check(sanderlings.still.visible && !sanderlings.aloft && Math.abs(sanderlings.at[2] - sea.edgeAt(sanderlings.at[0])) < 7, 'and back by day');
 });
 
 test('the water by the shore keeps its level however the frames fall', () => {

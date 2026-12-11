@@ -65,7 +65,7 @@ export async function createDragonflies(scene, groundAt) {
         while (pastEdge(x, z) < 0.12 + 0.3 * (i % 3)) x += i % 2 ? 0.05 : -0.05;
         return [x, groundAt(x, z) + 0.015, z];
     });
-    const body = scene.createInstancedMesh({ name: 'dragonflies', mesh: bodyMesh(), capacity: COUNT, castsShadow: false });
+    const body = scene.createInstancedMesh({ name: 'dragonflies', mesh: bodyMesh(), capacity: COUNT, castsShadow: false, followInstances: true });
     const wings = scene.createInstancedMesh({ name: 'dragonfly-wings', mesh: wingMesh(), capacity: COUNT, color: [0.5, 0.5, 0.5, 0.5], doubleSided: true, castsShadow: false, fleeting: true });
     for (const node of [body, wings]) { node.cullMargin = 0.1; node.visible = false; }
     await hook(body, 'dragonfly', { wings: 0 });

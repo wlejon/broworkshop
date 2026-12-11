@@ -33,7 +33,7 @@ export async function createFinches(scene, { stands, groundAt }) {
     const still = scene.createInstancedMesh({ ...shape, name: 'finches', mesh: standing(STANDING) }), flying = scene.createInstancedMesh({ ...shape, name: 'finches flying', mesh: flier(FLYING) });
     await hook(still, 'standing', { tall: 0 });
     await hook(flying, 'bird', { shoulder: FLYING.shoulder, wrist: 0.05, gloss: 0.1, thin: 0.3 });
-    for (const node of [still, flying]) { node.cullMargin = 0.2; node.visible = false; }
+    for (const node of [still, flying]) { node.cullMargin = 0.2; node.visible = false; node.followInstances = true; }
     const each = Array.from({ length: COUNT }, () => ({
         at: [0, 0, 0], yaw: rnd() * 6.283, wants: 0, path: null, t: 0, wait: 0, beat: rnd() * 6, own: rnd(),
         hop: null, rest: rnd(), dip: 0, look: [0, 0], looks: [0, 0], glance: rnd(), lead: 0,
@@ -127,6 +127,7 @@ export async function createFinches(scene, { stands, groundAt }) {
             }
             // (In the thick of a tree by night they are not to be seen.)
             const roost = elevation < -2 && !flock.aloft && place.kind === 'tree', rows = new Rows(), air = new Rows();
+            let afoot = 0;
             for (const b of each) {
                 if (b.path && (b.wait -= dt) < 0) {
                     b.t += dt;
@@ -142,6 +143,7 @@ export async function createFinches(scene, { stands, groundAt }) {
                         const work = Math.max(smooth(0.2, -0.3, Math.sin(b.t * 7.4 + 6.283 * b.own - 1.2)), smooth(0.7, 0.2, b.t), smooth(b.whole - 0.7, b.whole - 0.3, b.t)), rear = smooth(b.whole - 0.35, b.whole, b.t);
                         b.beat += dt * 2 * Math.PI * 17 * (0.2 + 0.8 * work);
                         air.add(b.yaw, (l > 1e-5 ? -Math.asin(d[1] / l) * 0.7 : 0) - 0.8 * rear, 0, 1, ...p, work * (0.15 + 0.9 * Math.sin(b.beat)) - 0.25 * (1 - work), work * 0.4 * Math.sin(b.beat - 1), 1.35 - 1.2 * work, 0.1 + 0.7 * rear);
+                        rows.none();
                         continue;
                     }
                 }
@@ -173,9 +175,11 @@ export async function createFinches(scene, { stands, groundAt }) {
                 b.yaw += Math.atan2(Math.sin(b.wants - b.yaw), Math.cos(b.wants - b.yaw)) * (1 - Math.exp(-dt * 14));
                 const down = Math.sin(Math.PI * b.dip) ** 0.8;
                 rows.add(b.yaw, 0.75 * down, 0, SIZE, ...b.at, 0, b.look[0] * (1 - down), b.look[1] * (1 - down) + 0.6 * down, 0);
+                air.none();
+                afoot++;
             }
-            still.visible = !roost && rows.count > 0;
-            flying.visible = air.count > 0;
+            still.visible = !roost && afoot > 0;
+            flying.visible = afoot < COUNT;
             if (still.visible) still.setInstances(rows.data);
             if (flying.visible) flying.setInstances(air.data);
         },

@@ -51,7 +51,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // (Most of a sprite is nothing, and there are many one over another.)
     if (out.alpha > 0.004) {
         let c = max(dot(normalize(v.world_pos), lighting::to_sun()), 0.0);
-        out.emissive = (lighting::sun_light(v.world_pos) * (0.35 + 1.6 * pow(c, 6.0)) + lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 1.0) * 0.3183;
+        out.emissive = (lighting::sun_light(v.world_pos) * (0.8 + 1.4 * pow(c, 6.0)) + lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0))) * 0.3183;
     }
     return out;
 }

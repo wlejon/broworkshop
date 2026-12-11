@@ -24,7 +24,7 @@ const FIRST = 75, BETWEEN = [200, 420];
 /** update(dt, eye, day); onCall([x, y, z]) as one of them calls. */
 export async function createGeese(scene) {
     const rnd = random(2709), each = [];
-    const node = scene.createInstancedMesh({ name: 'geese', mesh: flier(GREYLAG), capacity: MOST, castsShadow: false });
+    const node = scene.createInstancedMesh({ name: 'geese', mesh: flier(GREYLAG), capacity: MOST, castsShadow: false, followInstances: true });
     node.cullMargin = 0.8;
     node.visible = false;
     await hook(node, 'bird', { shoulder: GREYLAG.shoulder, wrist: 0.36, gloss: 0.3, thin: 0.12 });

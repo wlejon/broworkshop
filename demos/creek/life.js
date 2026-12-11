@@ -64,7 +64,7 @@ function butterflyMesh() {
 async function createFlutterers(scene, { fire }) {
     const rnd = random(8080), COUNT = 7, MOTHS = 3;
     const each = Array.from({ length: COUNT }, (_, i) => ({ p: [0, -9, 0], v: [0, 0, 0], to: [0, 0, 0], rest: 0, yaw: rnd() * 6, beat: rnd() * 6, open: 0, size: 0.85 + 0.4 * rnd(), kind: [0, 1, 0, 2, 1, 0, 3][i % 7], t: rnd() * 50, lost: true }));
-    const node = scene.createInstancedMesh({ name: 'butterflies', mesh: butterflyMesh(), capacity: COUNT, doubleSided: true, castsShadow: true });
+    const node = scene.createInstancedMesh({ name: 'butterflies', mesh: butterflyMesh(), capacity: COUNT, doubleSided: true, castsShadow: true, followInstances: true });
     node.cullMargin = 0.1;
     node.visible = false;
     await hook(node, 'butterfly');
@@ -116,6 +116,7 @@ async function createFlutterers(scene, { fire }) {
                     b.rest = 3 + 11 * rnd();
                     b.p = [...b.to];
                     b.v = [0, 0, 0];
+                    rows.add(b.yaw, 0, 0, b.size, ...b.p, b.open, b.kind, 0, i);
                     continue;
                 }
                 // Its way wavers side to side and jerks up with each few beats.
@@ -168,7 +169,7 @@ async function createTrout(scene) {
         for (let t = -0.7; t <= 0.7; t += 0.1) { const x = middle(z) + t * halfWidth(z), y = landAt(x, z); if (y < best[1]) best = [x, y]; }
         if (best[1] < -0.2) holds.push([best[0], best[1], z]);
     }
-    const node = scene.createInstancedMesh({ name: 'trout', mesh: troutMesh(), capacity: COUNT, castsShadow: true });
+    const node = scene.createInstancedMesh({ name: 'trout', mesh: troutMesh(), capacity: COUNT, castsShadow: true, followInstances: true });
     node.cullMargin = 0.2;
     await hook(node, 'trout');
     const each = Array.from({ length: COUNT }, (_, i) => {

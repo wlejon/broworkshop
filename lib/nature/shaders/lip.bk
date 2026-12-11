@@ -32,15 +32,16 @@ fn told(column: i32, slot: i32) -> breaker::Breaker {
 }
 
 // How much of the froth there is at `x` along the crest in what left it at
-// `left` (s), `s` ago: heaps 0..1 and over, and the small of them.
+// `left` (s), `s` ago: heaps 0..1 and over, and the small of them. (As the
+// noise repeats along the crest, it is another slice of it.)
 fn lumps(x: f32, left: f32, s: f32) -> f32 {
-    let a = field.sample_lod(custom::repeat, vec3<f32>(x / 2.1, left * 0.95, s * 0.35 + x / 9.0), 0.0);
-    let b = field.sample_lod(custom::repeat, vec3<f32>(left * 1.9, x / 0.93, s * 0.6), 0.0);
+    let a = field.sample_lod(custom::repeat, vec3<f32>(x / 2.1, left * 0.95, s * 0.35 + x / 5.5), 0.0);
+    let b = field.sample_lod(custom::repeat, vec3<f32>(left * 1.9, x / 0.93, s * 0.6 + x / 2.43), 0.0);
     return 0.55 * a.y + 0.2 * a.x + 0.35 * b.y;
 }
 fn froth_of(x: f32, left: f32, s: f32, foot: f32) -> f32 {
-    let c = field.sample_lod(custom::repeat, vec3<f32>(x / 0.62, left * 3.3, s * 1.1), log2(max(foot * 128.0 / 0.62, 1.0)));
-    let d = field.sample_lod(custom::repeat, vec3<f32>(left * 7.5, x / 0.27, s * 2.0), log2(max(foot * 128.0 / 0.27, 1.0)));
+    let c = field.sample_lod(custom::repeat, vec3<f32>(x / 0.62, left * 3.3, s * 1.1 + x / 1.62), log2(max(foot * 128.0 / 0.62, 1.0)));
+    let d = field.sample_lod(custom::repeat, vec3<f32>(left * 7.5, x / 0.27, s * 2.0 + x / 0.71), log2(max(foot * 128.0 / 0.27, 1.0)));
     return lumps(x, left, s) + 0.18 * (c.w - 0.5) + 0.08 * (d.w - 0.5);
 }
 
@@ -99,6 +100,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.uv = vec2<f32>(x, s);
     v.v0 = vec4<f32>(long, landed, way.x, throw_);
     v.v1 = vec4<f32>(time - s, falls, there, tall);
+    v.v2 = vec4<f32>(spent, 0.0, 0.0, 0.0);
     return v;
 }
 
@@ -121,10 +123,10 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     // (None of it is under water: it is the water by then.)
     let at = v.world_pos + scene::camera.eye_world.xyz;
     let surface = surf.sample_lod(custom::linear, vec3<f32>((at.xz - params.corner + vec2<f32>(0.5 * params.cell)) / params.size, 0.0), 0.0).x;
-    out.alpha = select(rim > 0.0 && long > 0.015 && at.y > surface - 0.03, 1.0, 0.0);
+    out.alpha = select(rim > 0.0 && long > 0.015 && at.y > surface - 0.03 + 0.3 * v.v1.w * v.v2.x, 1.0, 0.0);
 
     // White at the rim, in streaks up from it, and all over once it has landed.
-    let streak = field.sample_lod(custom::repeat, vec3<f32>(x / 0.55, left * 0.5, 0.3), 0.0).y;
+    let streak = field.sample_lod(custom::repeat, vec3<f32>(x / 0.55, left * 0.5, 0.3 + x / 1.44), 0.0).y;
     let much = max(landed * 1.5, smoothstep(0.16, 0.0, long - s) * 0.95 + 0.5 * smoothstep(0.2, 0.9, s / falls) * streak);
     let white = smoothstep(0.42, 0.72, much + 0.7 * (h - 0.42));
 
@@ -148,7 +150,7 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let glass = vec3<f32>(0.02, 0.088, 0.074) * (sun * (0.25 * max(to_sun.y, 0.0) + 0.7 * behind) + sky * 0.6) * 0.3183;
     // (Light comes down between the great heaps and is lost there.)
     let open_ = smoothstep(0.22, 0.62, lumps(x, left, s));
-    let froth = clamp(1.5 * h - 0.3, 0.0, 1.0) * (0.25 + 0.75 * open_) - 0.4 * (1.0 - open_);
+    let froth = mix(clamp(1.5 * h - 0.3, 0.0, 1.0) * (0.25 + 0.75 * open_) - 0.4 * (1.0 - open_), 0.65, 0.8 * v.v2.x);
     // (Froth passes the sun's light about in itself: it is bright a way round from it.)
     out.normal = normalize(n + to_sun * (0.55 * (1.0 - 0.8 * max(to_sun.y, 0.0)) * white));
     out.base_color = mix(vec3<f32>(0.01, 0.025, 0.022), mix(vec3<f32>(0.6, 0.71, 0.74), vec3<f32>(0.86, 0.88, 0.88), clamp(froth, 0.0, 1.0)) * (0.6 + 0.45 * froth), white);

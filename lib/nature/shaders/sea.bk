@@ -10,6 +10,7 @@ import scene;
 import lighting;
 import custom;
 import swell;
+import breaker;
 import mirror;
 import rings;
 import haze;
@@ -37,6 +38,7 @@ struct Params {
 @binding(4, 3) var lean: texture2d_array<vec4<f32>>;
 @binding(4, 4) var surf: texture2d_array<vec4<f32>>;    // k_show's
 @binding(4, 5) var lace: texture2d<vec4<f32>>;
+@binding(4, 14) var breakers: read_buffer<vec4<f32>>;   // breakers.bk's
 
 const CHOP_N: f32 = 256.0;
 const CELL: f32 = 0.25;     // the grid's by the shore (m)
@@ -72,17 +74,26 @@ fn rounded(p: vec2<f32>, layer: f32) -> vec4<f32> {
 
 // White water as it boils, 0..1, at a point of the wave's own surface (x, how
 // high, z; m): heaps and the lesser ones on them down to a hand's breadth,
-// turning over as they go, at paces that never fall in step.
-fn heaps(p: vec3<f32>, time: f32) -> f32 {
-    let a = field.sample_lod(custom::repeat, vec3<f32>(p.x / 3.1, time * 0.17 + p.y / 2.3, p.z / 3.1), 0.0);
-    let b = field.sample_lod(custom::repeat, vec3<f32>(p.z / 1.27 + p.x / 5.0, time * 0.36 + p.y / 1.1, p.x / 1.27), 0.0);
+// turning over as they go, at paces that never fall in step. None finer than
+// `foot` (m). (The noise repeats; along the crest each time round is another
+// slice of it, and no two near by are alike.)
+fn heaps(p: vec3<f32>, time: f32, foot: f32) -> f32 {
+    let a = field.sample_lod(custom::repeat, vec3<f32>(p.x / 3.1, time * 0.17 + p.y / 2.3 + p.x / 8.11, p.z / 3.1), log2(max(foot * 128.0 / 3.1, 1.0)));
+    let b = field.sample_lod(custom::repeat, vec3<f32>(p.z / 1.27 + p.x / 3.32, time * 0.36 + p.y / 1.1, p.x / 1.27), log2(max(foot * 128.0 / 1.27, 1.0)));
     return 0.5 * a.y + 0.25 * a.x + 0.35 * b.y;
 }
 // The same with the froth's own lumps and bubbles, for what is drawn of it near by.
 fn boil(p: vec3<f32>, time: f32, foot: f32) -> f32 {
-    let c = field.sample_lod(custom::repeat, vec3<f32>(p.x / 0.71, time * 0.7 + p.y / 0.63, p.z / 0.71 + p.x / 3.0), log2(max(foot * 128.0 / 0.71, 1.0)));
-    let d = field.sample_lod(custom::repeat, vec3<f32>(p.z / 0.29, time * 1.3 + p.y / 0.26, p.x / 0.29), log2(max(foot * 128.0 / 0.29, 1.0)));
-    return heaps(p, time) + 0.2 * (c.w - 0.5) + 0.09 * (d.w - 0.5);
+    let c = field.sample_lod(custom::repeat, vec3<f32>(p.x / 0.71, time * 0.7 + p.y / 0.63, p.z / 0.71 + p.x / 1.86), log2(max(foot * 128.0 / 0.71, 1.0)));
+    let d = field.sample_lod(custom::repeat, vec3<f32>(p.z / 0.29 + p.x / 0.76, time * 1.3 + p.y / 0.26, p.x / 0.29), log2(max(foot * 128.0 / 0.29, 1.0)));
+    return heaps(p, time, foot) + 0.2 * (c.w - 0.5) + 0.09 * (d.w - 0.5);
+}
+// Some lengths of a crest go over harder than others: how much more there is
+// of it (or less) at x along it.
+fn harder(x: f32, time: f32) -> f32 {
+    let a = field.sample_lod(custom::repeat, vec3<f32>(x / 23.7, 0.43 + time * 0.021, x / 61.0), 2.0);
+    let b = field.sample_lod(custom::repeat, vec3<f32>(0.19 + time * 0.034, x / 9.3, x / 24.3), 2.0);
+    return 0.65 * (a.y - 0.63) + 0.5 * (b.y - 0.63);
 }
 
 const TUMBLES: f32 = 1.5;      // how fast the white goes down the front of a wave (m/s)
@@ -99,11 +110,11 @@ fn riding(p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(off, smoothstep(-2.4, -1.0, off) * smoothstep(1.6, 0.8, max(abs(off - l), abs(r - off)) / CELL));
 }
 fn carried(p: vec3<f32>, off: f32, time: f32) -> vec3<f32> { return vec3<f32>(p.x, p.y + 0.8 * TUMBLES * time, off - 0.6 * TUMBLES * time); }
-fn heaps_of(p: vec3<f32>, off: f32, r: f32, time: f32) -> f32 {
-    if (r <= 0.0) { return heaps(p, time); }
-    let a = heaps(carried(p, off, time), time);
+fn heaps_of(p: vec3<f32>, off: f32, r: f32, time: f32, foot: f32) -> f32 {
+    if (r <= 0.0) { return heaps(p, time, foot); }
+    let a = heaps(carried(p, off, time), time, foot);
     if (r >= 1.0) { return a; }
-    return mix(heaps(p, time), a, r);
+    return mix(heaps(p, time, foot), a, r);
 }
 fn boil_of(p: vec3<f32>, off: f32, r: f32, time: f32, foot: f32) -> f32 {
     if (r <= 0.0) { return boil(p, time, foot); }
@@ -112,8 +123,60 @@ fn boil_of(p: vec3<f32>, off: f32, r: f32, time: f32, foot: f32) -> f32 {
     return mix(boil(p, time, foot), a, r);
 }
 
+// How fast the crest whose white is at p goes (x, z; m/s): `off` as riding's.
+fn pace(p: vec2<f32>, off: f32) -> vec2<f32> {
+    let columns = (params.size.x / CELL + 0.5) as i32;
+    let column = clamp(((p.x - params.corner.x) / CELL) as i32, 0, columns - 1);
+    var sum = vec3<f32>(0.0);
+    for (var k: i32 = 0; k < breaker::SLOTS; k += 1) {
+        let i = (column * breaker::SLOTS + k) * breaker::WORDS;
+        let b = breaker::of(breakers[i], breakers[i + 1], breakers[i + 2]);
+        if (b.age < 0.0) { continue; }
+        let w = max(1.0 - abs(p.y - b.front - off), 0.0);
+        sum += vec3<f32>(b.way * b.quick, 1.0) * w;
+    }
+    return sum.xy / max(sum.z, 1e-3);
+}
+
+// The crest that a ray from p (in the world) along r comes to from before it:
+// x how much of what is mirrored there is its white, y 1 where there is one
+// at all. (The frame has only what it throws forward to be found in it, which
+// is there and gone.)
+fn mirrored_crest(p: vec3<f32>, r: vec3<f32>, spread: f32) -> vec2<f32> {
+    if (r.z > -0.05) { return vec2<f32>(0.0); }
+    let columns = (params.size.x / CELL + 0.5) as i32;
+    var x = p.x;
+    var found = vec2<f32>(0.0);
+    // (Twice: the first finds about where along the crest it is met.)
+    for (var turn: i32 = 0; turn < 2; turn += 1) {
+        let column = ((x - params.corner.x) / CELL) as i32;
+        if (column < 0 || column >= columns) { return vec2<f32>(0.0); }
+        var least: f32 = 30.0;
+        found = vec2<f32>(0.0);
+        for (var k: i32 = 0; k < breaker::SLOTS; k += 1) {
+            let i = (column * breaker::SLOTS + k) * breaker::WORDS;
+            let b = breaker::of(breakers[i], breakers[i + 1], breakers[i + 2]);
+            let far = p.z - b.front;
+            if (b.age < 0.0 || far < 0.2 || far > least) { continue; }
+            least = far;
+            let t = far / -r.z;
+            x = p.x + r.x * t;
+            let soft = 0.04 + 0.2 * b.tall + (0.02 + spread) * t;
+            let met = smoothstep(b.top + soft, b.top - soft, p.y + r.y * t);
+            found = vec2<f32>(met * smoothstep(-0.12, 0.35, b.age - breaker::falls(b.tall)) * b.there * smoothstep(30.0, 15.0, t), step(p.y + r.y * t, b.top + 0.4));
+        }
+    }
+    return found;
+}
+
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
+    // (Run for the last frame too, where temporal antialiasing looks for it:
+    // the white of a crest has come in with it since and down its front, and
+    // foam has gone with the water. The rest of the sea is as it was.)
+    let time = scene::camera.wind_params.x;
+    let ago = time - v_in.time;
+    var went = vec3<f32>(0.0);
     // instance_color: y the tile's side (m), zw where it starts (x, z). A
     // corner the next coarser tile has not got goes to one it has, over the
     // last of the tile's distance.
@@ -139,7 +202,20 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
             let lean_ = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 1.0), 0.0).xy;
             let out_ = normalize(vec3<f32>(-lean_.x, 1.0, -lean_.y));
             let on = riding(at);
-            thrown = out_ * (w * near.z * smoothstep(0.02, 0.35, deep) * 0.42 * (heaps_of(vec3<f32>(at.x, near.x, at.y), on.x, on.y, v_in.time) - 0.4));
+            // (None finer than there are corners to show it: it would come and go between them.)
+            let heap = heaps_of(vec3<f32>(at.x, near.x, at.y), on.x, on.y, time, 2.0 * cell * (1.0 + k)) + harder(at.x, time);
+            thrown = out_ * (w * near.z * smoothstep(0.02, 0.35, deep) * 0.42 * (heap - 0.4));
+        }
+        if (ago > 0.0) {
+            let goes = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 1.0), 0.0);
+            let on = riding(at) * vec2<f32>(1.0, smoothstep(0.05, 0.3, near.z));
+            let flows = goes.zw * smoothstep(0.2, 0.5, near.w);
+            went = vec3<f32>(flows.x, 0.0, flows.y);
+            if (on.y > 0.0) {
+                let quick = pace(at, on.x);
+                let face = vec3<f32>(0.0, goes.y, 1.0) / sqrt(1.0 + goes.y * goes.y);
+                went = mix(went, vec3<f32>(quick.x, 0.0, quick.y) + face * (TUMBLES * dot(face, vec3<f32>(0.0, -0.8, 0.6))), on.y);
+            }
         }
     }
     var off = vec3<f32>(0.0, y, 0.0) + thrown;
@@ -149,7 +225,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
         off += much * (lie.sample_lod(custom::repeat, vec3<f32>(at / params.sides.x, 0.0), log2(max(wide * CHOP_N / params.sides.x, 1.0))).xyz +
                        lie.sample_lod(custom::repeat, vec3<f32>(at / params.sides.y, 1.0), log2(max(wide * CHOP_N / params.sides.y, 1.0))).xyz);
     }
-    v.pos = vec3<f32>(local.x, 0.0, local.y) + off;
+    v.pos = vec3<f32>(local.x, 0.0, local.y) + off - went * ago;
     v.normal = vec3<f32>(0.0, 1.0, 0.0);
     v.uv = at;
     return v;
@@ -290,7 +366,19 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let r = normalize(vec3<f32>(m.x, max(m.y, 0.01 + 0.2 * max(-m.y, 0.0)) + 1.1 * spread * (1.0 - view.y), m.z));
     var mirrored = vec3<f32>(0.0);
     var stands = vec4<f32>(0.0);
-    if (dist < 260.0) { stands = mirror::standing(v.world_pos, r, dist); }
+    if (dist < 260.0) {
+        // (Where the ripples are no broader than the pixel, less of them: each
+        // would show what stands there or not by turns.)
+        let broad = slope - smoothstep(0.01, 0.12, foot) * fine * (0.5 * l1.xy + 0.8 * l2.xy);
+        let m_ = reflect(-view, normalize(vec3<f32>(-broad.x, 1.0, -broad.y)));
+        let r_ = normalize(vec3<f32>(m_.x, max(m_.y, 0.01) + 0.6 * spread * (1.0 - view.y), m_.z));
+        let roller = mirrored_crest(v.world_pos + scene::camera.eye_world.xyz, normalize(mix(r_, r, 0.7)), spread);
+        if (roller.y > 0.0) {
+            stands = vec4<f32>((sun * (0.16 + 0.5 * max(to_sun.y, 0.0)) + sky_light * 0.6) * (0.72 * 0.3183), 0.85 * roller.x);
+        } else {
+            stands = mirror::standing(v.world_pos, r_, dist);
+        }
+    }
     if (stands.w < 0.99) {
         // (With what hangs in the air before it, as it is seen over the water.)
         let air = haze::over(r * haze::FAR, params.haze, params.fall);
@@ -326,14 +414,16 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
             let e = max(0.012, 1.5 * wide);
             let place = v.world_pos + scene::camera.eye_world.xyz;
             let on = riding(at);
-            let h = boil_of(place, on.x, on.y, time, wide);
-            let lean = vec3<f32>(h - boil_of(place + vec3<f32>(e, 0.0, 0.0), on.x, on.y, time, wide), h - boil_of(place + vec3<f32>(0.0, e, 0.0), on.x, on.y, time, wide), h - boil_of(place + vec3<f32>(0.0, 0.0, e), on.x + e, on.y, time, wide)) / e;
+            let h0 = boil_of(place, on.x, on.y, time, wide);
+            let lean =vec3<f32>(h0 - boil_of(place + vec3<f32>(e, 0.0, 0.0), on.x, on.y, time, wide), h0 - boil_of(place + vec3<f32>(0.0, e, 0.0), on.x, on.y, time, wide), h0 - boil_of(place + vec3<f32>(0.0, 0.0, e), on.x + e, on.y, time, wide)) / e;
+            let more = harder(at.x, time);
+            let h = h0 + more;
             let heaped = smoothstep(0.3, 0.6, roll * 0.95 + 1.1 * (h - 0.45) + 0.2 * (q.x - 0.5));
             white = max(white, heaped);
             // (On a hand's depth of water there is nothing to heap up.)
             n = normalize(n + (lean - n * dot(lean, n)) * (0.3 * heaped * smoothstep(0.03, 0.25, deep)));
             // (Light comes down between the great heaps and is lost there.)
-            let open_ = smoothstep(0.22, 0.62, heaps_of(place, on.x, on.y, time));
+            let open_ = smoothstep(0.22, 0.62, heaps_of(place, on.x, on.y, time, wide) + more);
             froth = mix(froth, clamp(1.5 * h - 0.3, 0.0, 1.0) * (0.25 + 0.75 * open_) - 0.5 * (1.0 - open_), heaped);
         }
         // (Very little is only a bloom on the water.)
