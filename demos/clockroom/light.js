@@ -9,7 +9,7 @@ import { ROOM } from "/app/shell.js";
 // The window looks south, up -z: the sun comes round to it from the left.
 const SUN = [[6, -6, -78], [7, 2, -68], [8, 11, -56], [10, 25, -30], [12.5, 33, 2], [15, 27, 32], [17, 15, 52], [18.8, 4, 68], [20, -5, 80], [21.3, -14, 92], [22.6, -26, 110], [25, -45, 160], [28, -30, 230], [30, -6, 282]];
 const MOON = [[19.4, 14, -50], [21, 27, -34], [23, 40, -4], [26, 34, 36], [29, 14, 62], [30, 6, 70]];
-const HANDOVER = -9, MOON_LUX = 0.25 * 240, TWILIGHT_GAIN = 36;
+const HANDOVER = -9, MOON_LUX = 24, TWILIGHT_GAIN = 36;
 /** The share of the light outside that an eye set for the room is let see of it, and of the sun that comes in. */
 const DIMS = 0.16;
 export const SUNNY = 0.2;
@@ -47,6 +47,7 @@ export function createDaylight(scene, { panes, stuff, lamps, onTurn }) {
             day.hour = ((hour % 24) + 24) % 24;
             const h = day.hour < 6 ? day.hour + 24 : day.hour, [el, hd] = along(SUN, h), [mel, mhd] = along(MOON, h), moonlit = el < HANDOVER, dark = smooth(3, -8, el);
             Object.assign(day, { elevation: el, dark });
+            stuff.dark = smooth(0, -5, el);
             const was = day.dusk;
             day.dusk = smooth(5, 1, el);
             // (What was asked for holds until the hour itself would have it so.)
@@ -57,7 +58,7 @@ export function createDaylight(scene, { panes, stuff, lamps, onTurn }) {
             sun.intensity = moonlit ? MOON_LUX * smooth(HANDOVER, HANDOVER - 4, el) : SUN_LUX * TWILIGHT_GAIN ** smooth(-2, HANDOVER, el);
             scene.setAtmosphere({ turbidity: moonlit ? 1.8 : 3.2, ozone: [1.85e-6, 1.2e-6, 0.1e-6], groundAlbedo: [0.2, 0.17, 0.13], cloudCover: moonlit ? 0.1 : 0.35 });
             // What the sky sends in: its brightness (nits), and its colour by the hour.
-            const nits = 5200 * smooth(-3, 24, el) + 620 * smooth(-7, 3, el) + 8 * dark;
+            const nits = 5200 * smooth(-3, 24, el) + 620 * smooth(-7, 3, el) + 3 * dark;
             const color = mix(mix([1, 0.95, 0.88], [1, 0.74, 0.5], low * smooth(-2, 4, el)), [0.42, 0.6, 1.0], smooth(3, -5, el));
             for (const q of quarters) { q.color = color; q.intensity = nits * panes.light * panes.tall / 2; }
             within.ambientColor = color;
@@ -67,7 +68,7 @@ export function createDaylight(scene, { panes, stuff, lamps, onTurn }) {
             glass.color = [0, 0, 0, 1 - DIMS - (0.72 - DIMS) * dark];
             day.ev = 9.2 - 2.4 * smooth(26, 2, el) - 2.7 * smooth(4, -6, el);
             expose();
-            scene.setToneMap({ mode: 'agx', whiteBalance: 5600 - 1500 * dark, nightVision: 0 });
+            scene.setToneMap({ mode: 'agx', whiteBalance: 5600 - 500 * dark, nightVision: 0 });
             const stars = smooth(-5, -12, el);
             if (stars > 0) scene.setStarfield({ starCount: 1600, starSize: 10 * stars, rotation: h * 0.26 });
             else scene.setStarfield(null);

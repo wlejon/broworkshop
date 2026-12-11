@@ -35,15 +35,21 @@ export async function createRoom(scene, step) {
     scene.setSSAO({ radius: 0.16, intensity: 1.25, bias: 0.002 });
     scene.setBounce({ voxel: 0.06 });
     scene.setBloom({ threshold: 1.6, intensity: 0.28, radius: 1.2 });
-    const probe = scene.createReflectionProbe({ position: [0, 1.5, -0.2], size: [2 * ROOM.x + 0.1, ROOM.high + 0.1, ROOM.back - ROOM.front + 0.1], resolution: 256 });
-    probe.updateMode = 'manual';
+    // What polished things mirror: the room from its middle; and for what is
+    // over the bench, the room with the bench's top for a floor.
+    const probes = [0, BENCH.y].map((floor) => {
+        // (As far as the window's panes, which are let into the wall.)
+        const high = ROOM.high - floor, front = shell.panes.z - 0.05, probe = scene.createReflectionProbe({ position: [0, floor + high / 2, (ROOM.back + front) / 2], size: [2 * ROOM.x + 0.1, high + 0.04, ROOM.back - front + 0.04], resolution: 256 });
+        probe.updateMode = 'manual';
+        return probe;
+    });
 
     const day = createDaylight(scene, { panes: shell.panes, stuff, lamps: bench });
     const air = await createAir(scene, { sunny: SUNNY, lamp: bench.lights[0] });
 
     let here = [0, 1.5, 0], seen = null, since = 0;
     const room = {
-        scene, day, stuff, shell, bench, works, clocks, still, probe, air, far: 400,
+        scene, day, stuff, shell, bench, works, clocks, still, probes, air, far: 400,
         keys: {
             lamp: {
                 icon: '<path d="M8 4.5 H16 L19.5 13 H4.5 Z"/><path d="M12 13 V19.5"/><path d="M8.5 19.5 H15.5"/>',
@@ -62,7 +68,7 @@ export async function createRoom(scene, step) {
             // What the brass mirrors is taken again as the light changes.
             since += dt;
             const now = [day.elevation, 12 * day.lamps];
-            if (since > 0.5 && (!seen || Math.hypot(now[0] - seen[0], now[1] - seen[1]) > 1)) { probe.capture(); seen = now; since = 0; }
+            if (since > 0.5 && (!seen || Math.hypot(now[0] - seen[0], now[1] - seen[1]) > 1)) { for (const p of probes) p.capture(); seen = now; since = 0; }
         },
         /** A walker goes about the floor, round what stands on it, and may lean up or down to look. */
         go(cam, on, aside, dt) {

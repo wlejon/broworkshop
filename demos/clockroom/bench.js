@@ -218,7 +218,7 @@ function hanging(stuff, at) {
     for (let k = 1; k <= 14; k++) { const t = k / 14 * 2.75; line.push([0.088 * Math.sin(t), -0.067 - 0.088 * Math.cos(t)]); }
     on.add(turned([...line, [0.030, 0.012]], 40, { crease: 60 }), 'light', { at: [0, tip, 0], own: 0.3 });
     const node = stuff.scene.createLight({ type: 'point', color: [1, 0.64, 0.33], intensity: 0, range: 9, radius: 0.085, castsShadow: true, position: [at[0], at[1] + tip - 0.067, at[2]] });
-    return { node, full: 95, glass: 0.1 };
+    return { node, full: 150 };
 }
 
 /** Screws at the corners of something, `w` x `h`, at [x, y, z] of a place. */

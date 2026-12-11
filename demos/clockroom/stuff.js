@@ -11,8 +11,10 @@ export const OF = {
 
 /** `field` is clouds.js's noise; `scene` what it is all put in. */
 export function createStuff(scene, field) {
-    const still = new Gathered(), nodes = [];
-    const dress = async (node) => { nodes.push(node); return hook(node, 'stuff', { lamps: 0 }, { field }); };
+    // (What stands on the bench or hangs over it mirrors another picture of the room than what is on the floor: room.js.)
+    // What gives light stands round a light and must not shut it in.
+    const low = new Gathered(), high = new Gathered(), lit = new Gathered(), nodes = [];
+    const dress = async (node) => { nodes.push(node); return hook(node, 'stuff', { lamps: 0, dark: 0 }, { field }); };
     const waits = [];
     let number = 0;
     /** The next piece's own number, 0 to 1. */
@@ -24,14 +26,14 @@ export function createStuff(scene, field) {
         place(at, yaw = 0) {
             const group = scene.createNode({ position: at });
             group.setRotation(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
-            const c = Math.cos(yaw), s = Math.sin(yaw);
+            const c = Math.cos(yaw), s = Math.sin(yaw), still = at[1] > 0.7 ? high : low;
             const here = {
                 at, yaw, group,
                 /** Where p of it is in the room. */
                 world: ([x, y, z]) => [at[0] + x * c + z * s, at[1] + y, at[2] + z * c - x * s],
                 /** Put a shape that will not move: { at, yaw, tilt, roll, scale } first, then with the place. */
                 add(shape, of, { own: which, ...turn } = {}) {
-                    still.add(put(put(shape, turn.at, turn), at, { yaw }), OF[of], { own: which ?? own() });
+                    (of === 'light' ? lit : still).add(put(put(shape, turn.at, turn), at, { yaw }), OF[of], { own: which ?? own() });
                     return here;
                 },
                 /** One that does: `parts` [shape, of, turn] about its own pivot, which is at `pivot`. */
@@ -62,14 +64,16 @@ export function createStuff(scene, field) {
         },
         /** All that stands still, put in the scene once everything has been built; and what moves dressed. */
         async done() {
-            const node = scene.createMesh({ name: 'room', data: still.mesh(), castsShadow: true });
-            waits.push(dress(node));
+            const still = [low, high, lit].map((g, i) => scene.createMesh({ name: ['room', 'on the bench', 'lamps'][i], data: g.mesh(), castsShadow: g !== lit }));
+            waits.push(...still.map(dress));
             await Promise.all(waits);
-            node.hookStill = true;
-            return node;
+            for (const node of still) node.hookStill = true;
+            return still;
         },
         /** How far the lamps are up, 0 to 1. */
         set lamps(v) { for (const n of nodes) n.setShaderUniform('lamps', v); },
+        /** How dark it is outside: the houses across the way light theirs. */
+        set dark(v) { for (const n of nodes) n.setShaderUniform('dark', v); },
     };
     return stuff;
 }
