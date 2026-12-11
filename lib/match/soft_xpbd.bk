@@ -108,8 +108,14 @@ pub fn xpbd_solve_color(
 }
 
 // Collides predicted soft vertices against ground plane and rigid sphere colliders.
-// `colliders` stride 8: [cx, cy, cz, radius, vx, vy, vz, body_slot]
-// `delta_p` stride 4 per vertex: [dpx, dpy, dpz, hit_slot_plus_1] (0 = no rigid hit).
+// `colliders` stride 8: [cx, cy, cz, radius, vx, vy, vz, impulse_gain]
+// `collider_imp` stride 8 per collider (GPU atomic_add reduced):
+//   [sum_jx, sum_jy, sum_jz, hit_cnt, sum_px, sum_py, sum_pz, 0]
+@kernel @grid(1)
+pub fn xpbd_zero_buf(g: grid<1>, buf: write_store<f32, 1>) {
+    buf[g.x()] = 0.0;
+}
+
 @kernel @grid(1)
 pub fn xpbd_collide_bodies(
     g: grid<1>,
@@ -118,20 +124,16 @@ pub fn xpbd_collide_bodies(
     ground_y: f32,
     thickness: f32,
     dt: f32,
+    inv_dt: f32,
     inv_mass: read_store<f32, 1>,
     pos: read_store<f32, 1>,
     pred: rw_store<f32, 1>,
-    delta_p: write_store<f32, 1>,
+    collider_imp: rw_store<f32, 1>,
 ) {
     let i: i32 = g.x();
     let o: i32 = i * 3;
-    let d_o: i32 = i * 4;
-    delta_p[d_o + 0] = 0.0;
-    delta_p[d_o + 1] = 0.0;
-    delta_p[d_o + 2] = 0.0;
-    delta_p[d_o + 3] = 0.0;
-
-    if inv_mass[i] <= 0.0 {
+    let w: f32 = inv_mass[i];
+    if w <= 0.0 {
         return;
     }
 
@@ -148,12 +150,7 @@ pub fn xpbd_collide_bodies(
         pz = pz - (pz - pos[o + 2]) * fric;
     }
 
-    // Dynamic box3d sphere colliders
-    var hit_slot: f32 = 0.0;
-    var acc_dx: f32 = 0.0;
-    var acc_dy: f32 = 0.0;
-    var acc_dz: f32 = 0.0;
-
+    let mass: f32 = 1.0 / w;
     for c in 0..n_colliders {
         let co: i32 = c * 8;
         let cx: f32 = colliders[co + 0];
@@ -163,7 +160,7 @@ pub fn xpbd_collide_bodies(
         let bvx: f32 = colliders[co + 4];
         let bvy: f32 = colliders[co + 5];
         let bvz: f32 = colliders[co + 6];
-        let slot: f32 = colliders[co + 7];
+        let gain: f32 = colliders[co + 7];
 
         let dx: f32 = px - cx;
         let dy: f32 = py - cy;
@@ -197,20 +194,118 @@ pub fn xpbd_collide_bodies(
             py -= ty * f_scale;
             pz -= tz * f_scale;
 
-            acc_dx += push_x - tx * f_scale;
-            acc_dy += push_y - ty * f_scale;
-            acc_dz += push_z - tz * f_scale;
-            hit_slot = slot + 1.0;
+            if gain > 0.0 {
+                let s: f32 = -mass * inv_dt * gain;
+                let rx_x: f32 = (push_x - tx * f_scale) * s;
+                let rx_y: f32 = (push_y - ty * f_scale) * s;
+                let rx_z: f32 = (push_z - tz * f_scale) * s;
+                collider_imp.atomic_add(co + 0, rx_x);
+                collider_imp.atomic_add(co + 1, rx_y);
+                collider_imp.atomic_add(co + 2, rx_z);
+                collider_imp.atomic_add(co + 3, 1.0);
+                collider_imp.atomic_add(co + 4, px);
+                collider_imp.atomic_add(co + 5, py);
+                collider_imp.atomic_add(co + 6, pz);
+            }
         }
     }
 
     pred[o + 0] = px;
     pred[o + 1] = py;
     pred[o + 2] = pz;
-    delta_p[d_o + 0] = acc_dx;
-    delta_p[d_o + 1] = acc_dy;
-    delta_p[d_o + 2] = acc_dz;
-    delta_p[d_o + 3] = hit_slot;
+}
+
+// Accumulate area-weighted smooth vertex normals across triangles on GPU.
+@kernel @grid(1)
+pub fn xpbd_accum_normals(
+    g: grid<1>,
+    tris: read_store<f32, 1>,
+    pos: read_store<f32, 1>,
+    norm_acc: rw_store<f32, 1>,
+) {
+    let t: i32 = g.x();
+    let i0: i32 = i32(tris[t * 3 + 0] + 0.5);
+    let i1: i32 = i32(tris[t * 3 + 1] + 0.5);
+    let i2: i32 = i32(tris[t * 3 + 2] + 0.5);
+    let o0: i32 = i0 * 3;
+    let o1: i32 = i1 * 3;
+    let o2: i32 = i2 * 3;
+
+    let e1x: f32 = pos[o1 + 0] - pos[o0 + 0];
+    let e1y: f32 = pos[o1 + 1] - pos[o0 + 1];
+    let e1z: f32 = pos[o1 + 2] - pos[o0 + 2];
+    let e2x: f32 = pos[o2 + 0] - pos[o0 + 0];
+    let e2y: f32 = pos[o2 + 1] - pos[o0 + 1];
+    let e2z: f32 = pos[o2 + 2] - pos[o0 + 2];
+
+    let nx: f32 = e1y * e2z - e1z * e2y;
+    let ny: f32 = e1z * e2x - e1x * e2z;
+    let nz: f32 = e1x * e2y - e1y * e2x;
+
+    norm_acc.atomic_add(o0 + 0, nx);
+    norm_acc.atomic_add(o0 + 1, ny);
+    norm_acc.atomic_add(o0 + 2, nz);
+    norm_acc.atomic_add(o1 + 0, nx);
+    norm_acc.atomic_add(o1 + 1, ny);
+    norm_acc.atomic_add(o1 + 2, nz);
+    norm_acc.atomic_add(o2 + 0, nx);
+    norm_acc.atomic_add(o2 + 1, ny);
+    norm_acc.atomic_add(o2 + 2, nz);
+}
+
+// Pack 64-byte PackedVertex (16 floats: pos.xyz, normal.xyz, uv.xy, color.rgba, tangent.xyzw)
+// directly into a GPU KernelBuffer bound via `MeshNode.setVertexBuffer`.
+@kernel @grid(1)
+pub fn xpbd_pack_vertices(
+    g: grid<1>,
+    pos: read_store<f32, 1>,
+    norm_acc: read_store<f32, 1>,
+    uvs: read_store<f32, 1>,
+    out_verts: write_store<f32, 1>,
+) {
+    let i: i32 = g.x();
+    let o3: i32 = i * 3;
+    let o2: i32 = i * 2;
+    let d: i32 = i * 16;
+
+    let nx0: f32 = norm_acc[o3 + 0];
+    let ny0: f32 = norm_acc[o3 + 1];
+    let nz0: f32 = norm_acc[o3 + 2];
+    let nl: f32 = sqrt(nx0 * nx0 + ny0 * ny0 + nz0 * nz0 + 1e-10);
+    let nx: f32 = nx0 / nl;
+    let ny: f32 = ny0 / nl;
+    let nz: f32 = nz0 / nl;
+
+    // Orthonormal tangent
+    var rx: f32 = 1.0;
+    var ry: f32 = 0.0;
+    var rz: f32 = 0.0;
+    if abs(nx) > 0.9 {
+        rx = 0.0;
+        rz = 1.0;
+    }
+    let dot_nr: f32 = nx * rx + ny * ry + nz * rz;
+    let tx0: f32 = rx - nx * dot_nr;
+    let ty0: f32 = ry - ny * dot_nr;
+    let tz0: f32 = rz - nz * dot_nr;
+    let tl: f32 = sqrt(tx0 * tx0 + ty0 * ty0 + tz0 * tz0 + 1e-10);
+
+    out_verts[d + 0] = pos[o3 + 0];
+    out_verts[d + 1] = pos[o3 + 1];
+    out_verts[d + 2] = pos[o3 + 2];
+    out_verts[d + 3] = nx;
+    out_verts[d + 4] = ny;
+    out_verts[d + 5] = nz;
+    out_verts[d + 6] = uvs[o2 + 0];
+    out_verts[d + 7] = uvs[o2 + 1];
+    out_verts[d + 8] = 1.0;
+    out_verts[d + 9] = 1.0;
+    out_verts[d + 10] = 1.0;
+    out_verts[d + 11] = 1.0;
+    out_verts[d + 12] = tx0 / tl;
+    out_verts[d + 13] = ty0 / tl;
+    out_verts[d + 14] = tz0 / tl;
+    out_verts[d + 15] = 1.0;
 }
 
 @kernel @grid(1)

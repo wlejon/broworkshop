@@ -408,20 +408,23 @@ scene.createLight({
     range: 10.0,
 });
 
-// SweGround mud terrain & water surface meshes
+// SweGround mud terrain & water surface meshes (zero-copy GPU PackedVertex streaming)
 const terrainNode = scene.createMesh({
     name: 'MudTerrain',
     mesh: swe.buildTerrainMesh(),
-    color: [0.36, 0.29, 0.22, 1.0],
-    roughness: 0.82,
+    color: [0.85, 0.85, 0.85, 1.0],
+    roughness: 0.84,
+    vertexColorTint: true,
 });
 const waterNode = scene.createMesh({
     name: 'ShallowWater',
     mesh: swe.buildWaterMesh(),
-    color: [0.18, 0.34, 0.44, 1.0],
-    roughness: 0.12,
-    metallic: 0.08,
+    color: [0.95, 0.98, 1.0, 1.0],
+    roughness: 0.09,
+    metallic: 0.12,
+    vertexColorTint: true,
 });
+swe.bindMeshNodes({ terrainNode, waterNode });
 
 // Floating box3d crate
 const crateNode = scene.createMesh({
@@ -432,7 +435,7 @@ const crateNode = scene.createMesh({
 });
 crateNode.setPosition(cratePose[0], cratePose[1], cratePose[2]);
 
-// Fitted bone-heat-skinned quadruped driven live by GaitController
+// Fitted bone-heat-skinned quadruped driven live on GPU via SkinnedMeshNode + GPU BLAS
 const liveWalker = new GaitController({
     skeleton: skel,
     limbs,
@@ -440,14 +443,16 @@ const liveWalker = new GaitController({
     bodySpec: QUAD_BODY,
     startPos: [1.3, 0.0, -0.6],
 });
-const creatureNode = scene.createMesh({
+const creatureNode = scene.createSkinnedMesh({
     name: 'FittedQuadruped',
-    mesh: formRes.mesh.clone(),
+    mesh: formRes.mesh,
+    skin: formRes.skin,
+    skeleton: skel,
     color: [0.58, 0.42, 0.30, 1.0],
     roughness: 0.65,
 });
 
-// GPU XPBD hanging banner cloth
+// GPU XPBD hanging banner cloth (zero-copy GPU PackedVertex streaming)
 const bannerMesh = makeClothGrid(16, 12, 1.2, 0.9, 1.85, -0.2, -1.4);
 const bannerPins = [];
 for (let ix = 0; ix < 16; ix++) bannerPins.push(ix);
@@ -466,6 +471,7 @@ const bannerNode = scene.createMesh({
     color: [0.76, 0.28, 0.22, 1.0],
     roughness: 0.72,
 });
+bannerSim.bindMeshNode(bannerNode);
 
 // Pillar 3 audio: spatial footfall synth clip triggered on GaitController touchdowns
 const audioCtx = new AudioContext();
@@ -482,24 +488,33 @@ audioCtx.setListenerPosition(3.6, 2.2, 4.4);
 audioCtx.setListenerOrientation(-0.62, -0.34, -0.71, 0, 1, 0);
 bro.audio.bindScene(scene);
 
+// Warm up one step so GPU skinning matrices and zero-copy vertex buffers are initialized
+{
+    const st0 = liveWalker.step(1 / 60, { vz: 0.65, vx: 0, yawRate: 0 }, { heightAt: (x, z) => swe.bedHeightAt(x, z) });
+    creatureNode.setSkinningMatrices(st0.skinningMatrices);
+    swe.step(1 / 60, { contacts: st0.contacts });
+    bannerSim.step(1 / 60);
+    flush();
+}
+
 let liveTouchdowns = 0;
+let maxBannerReadback = 0;
+let maxSweVertexReadback = 0;
 const audit = bro.eye.world(scene, {
     frames: 8,
     audio: true,
     step() {
         const st = liveWalker.step(1 / 30, { vz: 0.65, vx: 0, yawRate: 0 }, { heightAt: (x, z) => swe.bedHeightAt(x, z) });
-        const posed = formRes.mesh.clone();
-        posed.applySkinning(formRes.skin, st.skinningMatrices);
-        posed.computeNormals();
-        creatureNode.mesh = posed;
+        creatureNode.setSkinningMatrices(st.skinningMatrices);
 
         swe.step(1 / 30, { contacts: st.contacts });
+        maxSweVertexReadback = Math.max(maxSweVertexReadback, swe.vertexReadbackBytesLastStep);
         floatWorld.step(1 / 30);
         const cp = floatWorld.pose(crate);
         crateNode.setPosition(cp[0], cp[1], cp[2]);
 
         bannerSim.step(1 / 30);
-        bannerNode.mesh = bannerMesh;
+        maxBannerReadback = Math.max(maxBannerReadback, bannerSim.gpuReadbackBytesLastStep);
 
         for (const td of st.touchdowns) {
             liveTouchdowns++;
@@ -517,8 +532,12 @@ console.log('Gate 5 bro.eye.world 4D audit:', JSON.stringify({
     temporal: audit.temporal,
     audiovisual: audit.audiovisual,
     liveTouchdowns,
+    maxBannerReadback,
+    maxSweVertexReadback,
 }));
 
+check(maxBannerReadback === 0, `zero-copy XPBD banner readback=${maxBannerReadback} bytes === 0`);
+check(maxSweVertexReadback === 0, `zero-copy SWE vertex readback=${maxSweVertexReadback} bytes === 0`);
 check(audit.ok === true, `bro.eye.world 4D audit ok=${audit.ok}, issues=${JSON.stringify(audit.issues)}`);
 check(audit.score >= 85, `bro.eye.world score=${audit.score} >= 85`);
 check(!audit.temporal || audit.temporal.tileFlickerMax < 0.45, `low tile flicker: ${audit.temporal?.tileFlickerMax}`);

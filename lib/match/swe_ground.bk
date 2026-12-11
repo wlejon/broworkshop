@@ -329,3 +329,131 @@ pub fn swe_body_forces(
     out_forces[oo + 2] = fz;
     out_forces[oo + 3] = sub_frac;
 }
+
+// Pack 64-byte PackedVertex (16 floats) for the viscoplastic mud/soil bed on GPU
+// (zero CPU readback / upload when bound via `MeshNode.setVertexBuffer`).
+@kernel @grid(1)
+pub fn swe_pack_terrain_vertices(
+    g: grid<1>,
+    nx: i32,
+    nz: i32,
+    min_x: f32,
+    min_z: f32,
+    dx: f32,
+    dz: f32,
+    base_bed: read_store<f32, 1>,
+    bed: read_store<f32, 1>,
+    h: read_store<f32, 1>,
+    out_verts: write_store<f32, 1>,
+) {
+    let idx: i32 = g.x();
+    let ix: i32 = idx % nx;
+    let iz: i32 = idx / nx;
+    let ixL: i32 = max(0, ix - 1);
+    let ixR: i32 = min(nx - 1, ix + 1);
+    let izB: i32 = max(0, iz - 1);
+    let izT: i32 = min(nz - 1, iz + 1);
+
+    let bC: f32 = bed[idx];
+    let bL: f32 = bed[iz * nx + ixL];
+    let bR: f32 = bed[iz * nx + ixR];
+    let bB: f32 = bed[izB * nx + ix];
+    let bT: f32 = bed[izT * nx + ix];
+
+    let sx: f32 = (bR - bL) / max(f32(ixR - ixL) * dx, 1e-4);
+    let sz: f32 = (bT - bB) / max(f32(izT - izB) * dz, 1e-4);
+    let nl: f32 = sqrt(sx * sx + 1.0 + sz * sz);
+    let nx_v: f32 = -sx / nl;
+    let ny_v: f32 = 1.0 / nl;
+    let nz_v: f32 = -sz / nl;
+
+    // Darken wet shorelines and carved mud ruts smoothly in vertex color tint
+    let wet: f32 = clamp(h[idx] * 25.0, 0.0, 1.0);
+    let rut: f32 = clamp((base_bed[idx] - bC) * 32.0, 0.0, 1.0);
+    let berm: f32 = clamp((bC - base_bed[idx]) * 40.0, 0.0, 0.35);
+    let shade: f32 = clamp(1.0 - 0.42 * wet - 0.38 * rut + 0.14 * berm, 0.32, 1.15);
+
+    let d: i32 = idx * 16;
+    out_verts[d + 0] = min_x + f32(ix) * dx;
+    out_verts[d + 1] = bC;
+    out_verts[d + 2] = min_z + f32(iz) * dz;
+    out_verts[d + 3] = nx_v;
+    out_verts[d + 4] = ny_v;
+    out_verts[d + 5] = nz_v;
+    out_verts[d + 6] = f32(ix) / max(f32(nx - 1), 1.0);
+    out_verts[d + 7] = f32(iz) / max(f32(nz - 1), 1.0);
+    out_verts[d + 8] = shade;
+    out_verts[d + 9] = shade * (1.0 - 0.06 * wet);
+    out_verts[d + 10] = shade * (1.0 - 0.12 * wet);
+    out_verts[d + 11] = 1.0;
+    let tl: f32 = sqrt(1.0 + sx * sx);
+    out_verts[d + 12] = 1.0 / tl;
+    out_verts[d + 13] = sx / tl;
+    out_verts[d + 14] = 0.0;
+    out_verts[d + 15] = 1.0;
+}
+
+// Pack 64-byte PackedVertex (16 floats) for the free water surface `bed + h` on GPU.
+@kernel @grid(1)
+pub fn swe_pack_water_vertices(
+    g: grid<1>,
+    nx: i32,
+    nz: i32,
+    min_x: f32,
+    min_z: f32,
+    dx: f32,
+    dz: f32,
+    bed: read_store<f32, 1>,
+    h: read_store<f32, 1>,
+    hu: read_store<f32, 1>,
+    hv: read_store<f32, 1>,
+    out_verts: write_store<f32, 1>,
+) {
+    let idx: i32 = g.x();
+    let ix: i32 = idx % nx;
+    let iz: i32 = idx / nx;
+    let ixL: i32 = max(0, ix - 1);
+    let ixR: i32 = min(nx - 1, ix + 1);
+    let izB: i32 = max(0, iz - 1);
+    let izT: i32 = min(nz - 1, iz + 1);
+
+    let hC: f32 = h[idx];
+    let etaC: f32 = bed[idx] + hC;
+    let etaL: f32 = bed[iz * nx + ixL] + h[iz * nx + ixL];
+    let etaR: f32 = bed[iz * nx + ixR] + h[iz * nx + ixR];
+    let etaB: f32 = bed[izB * nx + ix] + h[izB * nx + ix];
+    let etaT: f32 = bed[izT * nx + ix] + h[izT * nx + ix];
+
+    let sx: f32 = (etaR - etaL) / max(f32(ixR - ixL) * dx, 1e-4);
+    let sz: f32 = (etaT - etaB) / max(f32(izT - izB) * dz, 1e-4);
+    let nl: f32 = sqrt(sx * sx + 1.0 + sz * sz);
+
+    // Tuck dry water mesh slightly below the mud bed so shorelines meet cleanly.
+    var wy: f32 = etaC;
+    if hC < 0.004 {
+        wy = bed[idx] - 0.035;
+    }
+
+    let spd: f32 = sqrt(hu[idx] * hu[idx] + hv[idx] * hv[idx]) / max(hC, 0.02);
+    let foam: f32 = clamp(spd * 0.45, 0.0, 0.45);
+    let depth_t: f32 = clamp(hC * 3.0, 0.0, 1.0);
+
+    let d: i32 = idx * 16;
+    out_verts[d + 0] = min_x + f32(ix) * dx;
+    out_verts[d + 1] = wy;
+    out_verts[d + 2] = min_z + f32(iz) * dz;
+    out_verts[d + 3] = -sx / nl;
+    out_verts[d + 4] = 1.0 / nl;
+    out_verts[d + 5] = -sz / nl;
+    out_verts[d + 6] = f32(ix) / max(f32(nx - 1), 1.0);
+    out_verts[d + 7] = f32(iz) / max(f32(nz - 1), 1.0);
+    out_verts[d + 8] = clamp(0.70 + 0.30 * foam - 0.20 * depth_t, 0.40, 1.0);
+    out_verts[d + 9] = clamp(0.85 + 0.15 * foam - 0.10 * depth_t, 0.55, 1.0);
+    out_verts[d + 10] = clamp(0.95 + 0.05 * foam, 0.70, 1.0);
+    out_verts[d + 11] = 1.0;
+    let tl: f32 = sqrt(1.0 + sx * sx);
+    out_verts[d + 12] = 1.0 / tl;
+    out_verts[d + 13] = sx / tl;
+    out_verts[d + 14] = 0.0;
+    out_verts[d + 15] = 1.0;
+}
