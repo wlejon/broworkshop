@@ -185,7 +185,7 @@ export function fan(seed, level) {
 }
 
 /** Soft fingers on a fleshy foot, that bend with the water: an anemone's, if `bulbs`. */
-export function tentacles(seed, level, { count = 130, long = 0.17, thick = 0.0062, spread = 1.25, broad = 0.1, bulbs = 1, dome = 1 } = {}) {
+export function tentacles(seed, level, { count = 210, long = 0.17, thick = 0.0046, spread = 1.25, broad = 0.1, bulbs = 1, dome = 1 } = {}) {
     const rnd = random(seed * 541 + 2), soup = new Soup(), n = Math.round(count * [1, 0.7, 0.4][level]), sides = [8, 5, 3][level], cuts = [6, 3, 2][level], wide = [1, 1.2, 1.7][level];
     for (let i = 0; i < n; i++) {
         const t = Math.sqrt((i + 0.5) / n), a = i * GOLDEN, r = broad * t, lean = spread * t, d = unit([Math.sin(lean) * Math.cos(a), Math.cos(lean) + 0.06, Math.sin(lean) * Math.sin(a)]);

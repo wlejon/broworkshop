@@ -20,7 +20,7 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const KINDS = {
     // (Few, and what lives in them needs them: they have their choice before the larger.)
     anemone: { shape: (s, l) => tentacles(s, l), made: 3, size: [1.1, 2.1], room: 0.2, tries: 60, stands: 0.35, reach: [4, 10, 45], likes: (s) => 0.6 * smooth(0, 0.5, s.up) * smooth(0.4, 0.6, s.open),
-        hues: [[0.34, 0.22, 0.11], [0.33, 0.17, 0.24], [0.25, 0.25, 0.12]], look: { tipped: 0.55, gives: 0.07, glow: 0.5 } },
+        hues: [[0.34, 0.22, 0.11], [0.33, 0.17, 0.24], [0.25, 0.25, 0.12]], look: { tipped: 0.8, gives: 0.07, glow: 0.85, tips: [[0.46, 0.16, 0.3], [0.3, 0.16, 0.42], [0.5, 0.3, 0.22]] } },
     clam: { shape: clam, hook: 'clam', made: 3, size: [0.55, 1.3], room: 0.26, tries: 70, stands: 0.6, reach: [4, 11, 60], likes: (s) => 0.6 * smooth(0.35, 0.75, s.up) * smooth(0.5, 0.7, s.open) * smooth(6.2, 5.0, s.deep),
         hues: [[0.05, 0.26, 0.62], [0.04, 0.42, 0.46], [0.30, 0.14, 0.60], [0.42, 0.34, 0.08], [0.06, 0.40, 0.20]], look: {} },
     table: { shape: table, made: 4, size: [0.8, 2.1], room: 0.55, tries: 5200, stands: 0.85, reach: [5, 13, 90], likes: (s) => smooth(0.35, 0.8, s.up) * smooth(0.5, 0.8, s.open) * smooth(0.35, 0.65, s.zone) * smooth(2.0, 3.4, s.high),
@@ -91,8 +91,8 @@ export async function createGarden(scene, shape, { net, field }) {
             if (!rows[k].length) continue;
             const lods = [0, 1, 2].map((l) => ({ mesh: kind.shape(k + 1, l), minDistance: l ? kind.reach[l - 1] : 0, maxDistance: kind.reach[l], fade: 0.12, castsShadow: l === 1 }));
             const node = scene.createInstancedMesh({ name: `${name} ${k}`, mesh: lods[0].mesh, lods, instances: new Float32Array(rows[k]), capacity: rows[k].length / 16 });
-            const { gives = 0, cup = 0, maze = 0, tipped = 0, glow = 0, foots = 0 } = kind.look;
-            await hook(node, kind.hook ?? 'coral', kind.hook ? net.uniforms : { ...net.uniforms, gives, cup, maze, tipped, glow, foots }, { ...net.textures, field });
+            const { gives = 0, cup = 0, maze = 0, tipped = 0, glow = 0, foots = 0, tips = [[0, 0, 0]] } = kind.look;
+            await hook(node, kind.hook ?? 'coral', kind.hook ? net.uniforms : { ...net.uniforms, gives, cup, maze, tipped, glow, foots, tips: tips[k % tips.length] }, { ...net.textures, field });
             node.hookStill = true;
             node.doubleSided = name === 'fan' || name === 'plates' || name === 'table' || name === 'clam';
             nodes.push(node);
