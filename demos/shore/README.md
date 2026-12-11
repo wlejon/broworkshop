@@ -15,7 +15,8 @@ season, the rain, the sound and the places to stand.
 | File | What |
 |------|------|
 | `land.js`, `shaders/land.bk` | the cove's shape, on the CPU and the GPU: the beach with its bar, berm and dunes, the headlands and their ledges, the stacks and skerries, the hills behind (`carve.js`'s) |
-| `shaders/ground.bk` | what it is made of: soft sand, firm sand where the sea comes, wet and with the foam it left; rock in beds, black and weeded low down; turf; on the hills heather, scrub along the streams and gray crags |
+| `shaders/ground.bk` | what it is made of: soft sand, firm sand where the sea comes, wet and with the foam it left, shells, grit and a line of dried weed on it; turf; on the hills heather, and scrub along the streams |
+| `shaders/crag.bk` | its rock: sandstones and shales in beds, parted by seams, black and weeded low down; the hills' gray crags |
 | `around.js`, `shaders/lay.bk` | what is laid about the eye |
 | `shore.js` | builds it all; `VIEWS` |
 | `strewn.js` | the blocks and shingle under the cliffs, the marram on the dunes, the turf on the heads |

@@ -11,6 +11,7 @@ module haze;
 
 import lighting;
 import scene;
+import sun_shaft;
 
 pub const FAR: f32 = 260.0;     // m; past it the air itself has the rest
 const RAIN: f32 = 0.0018;       // a hard shower's extinction, 1/m
@@ -40,9 +41,10 @@ pub fn sent(c: f32, haze: vec4<f32>, fall: vec4<f32>) -> Sent {
     return out;
 }
 
-// The light of what hangs at p (camera-relative), `wet` of it rain (0..1).
-pub fn lit(p: vec3<f32>, sent: Sent, wet: f32) -> vec3<f32> {
-    return lighting::sun_light(p) * mix(sent.mist, sent.rain, wet) + lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0));
+// The light of what hangs at p (camera-relative), `wet` of it rain (0..1),
+// `open` of it in the sun (0..1) and the rest in the land's shadow.
+pub fn lit(p: vec3<f32>, sent: Sent, wet: f32, open: f32) -> vec3<f32> {
+    return lighting::sun_light(p) * mix(sent.mist, sent.rain, wet) * open + lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0));
 }
 
 // All that hangs between the eye and p (camera-relative): the light it sends
@@ -60,7 +62,10 @@ pub fn over(p: vec3<f32>, haze: vec4<f32>, fall: vec4<f32>) -> Veil {
     let rain = rain_of(fall);
     let sigma = haze.x * mean + rain + snow_of(fall);
     let through = exp(-sigma * far);
-    return Veil { light: lit(dir * (0.4 * far), sent(dot(dir, lighting::to_sun()), haze, fall), rain / max(sigma, 1e-6)) * (1.0 - through), through: through };
+    // (Three looks along the way, at the middles of its thirds, for how much of it is in the sun.)
+    var open: f32 = 0.0;
+    for (var i: i32 = 0; i < 3; i += 1) { open += sun_shaft::at(dir * (far * (i as f32 + 0.5) / 3.0), 0.4 + 0.02 * far) / 3.0; }
+    return Veil { light: lit(dir * (0.4 * far), sent(dot(dir, lighting::to_sun()), haze, fall), rain / max(sigma, 1e-6), open) * (1.0 - through), through: through };
 }
 
 // What a surface at p sends of its own for the veil to be seen before it, the

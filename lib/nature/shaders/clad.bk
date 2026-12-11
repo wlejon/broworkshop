@@ -1,0 +1,53 @@
+// Scanned rock laid on a face from whichever of three sides it looks to, so
+// that it is drawn out on none of them however the land turns and leans:
+// along x and along z with its beds level, and from above. A scan's layer is
+// read of two arrays, colour with height and normal with roughness (matter.bk).
+module clad;
+
+import custom;
+import matter;
+
+pub struct Clad {
+    color: vec3<f32>,
+    height: f32,
+    lean: vec3<f32>,     // what the scan's relief adds to the normal, the world's
+    roughness: f32,
+}
+
+// How much of a face with normal n is laid on from x, from above and from z.
+pub fn sides(n: vec3<f32>) -> vec3<f32> {
+    // (Above's share is had of slopes only: a face that leans back is a face yet.)
+    let q = vec3<f32>(abs(n.x) * 1.25, abs(n.y), abs(n.z) * 1.25);
+    let w = max(pow(q / max(q.x, max(q.y, q.z)), vec3<f32>(7.0)) - vec3<f32>(0.04), vec3<f32>(0.0));
+    return w / (w.x + w.y + w.z);
+}
+
+// Layer `layer` about p (m, y its height in the beds), `size` m wide, by `w` (sides).
+pub fn lay(scans: texture2d_array<vec4<f32>>, reliefs: texture2d_array<vec4<f32>>, p: vec3<f32>, w: vec3<f32>, size: f32, layer: f32) -> Clad {
+    var c = vec4<f32>(0.0);
+    var lean = vec3<f32>(0.0);
+    var rough: f32 = 0.0;
+    let q = p / size;
+    if (w.x > 0.0) {
+        let at = vec3<f32>(q.z, q.y, layer);
+        let r = reliefs.sample(custom::surface_repeat, at);
+        c += scans.sample(custom::surface_repeat, at) * w.x;
+        lean += vec3<f32>(0.0, 1.0 - r.y * 2.0, r.x * 2.0 - 1.0) * w.x;
+        rough += r.z * w.x;
+    }
+    if (w.y > 0.0) {
+        let at = vec3<f32>(q.x, q.z, layer);
+        let r = reliefs.sample(custom::surface_repeat, at);
+        c += scans.sample(custom::surface_repeat, at) * w.y;
+        lean += vec3<f32>(r.x * 2.0 - 1.0, 0.0, 1.0 - r.y * 2.0) * w.y;
+        rough += r.z * w.y;
+    }
+    if (w.z > 0.0) {
+        let at = vec3<f32>(q.x + 0.37, q.y, layer);
+        let r = reliefs.sample(custom::surface_repeat, at);
+        c += scans.sample(custom::surface_repeat, at) * w.z;
+        lean += vec3<f32>(r.x * 2.0 - 1.0, 1.0 - r.y * 2.0, 0.0) * w.z;
+        rough += r.z * w.z;
+    }
+    return Clad { color: matter::linear_of(c.xyz), height: c.w, lean: lean, roughness: rough };
+}

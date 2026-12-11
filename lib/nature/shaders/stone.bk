@@ -55,6 +55,17 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let r = rock_relief.sample(custom::repeat, p.zy) * w.x + rock_relief.sample(custom::repeat, p.xz) * w.y +
             rock_relief.sample(custom::repeat, p.xy) * w.z;
     var m = matter::read(c, r);
+    // Near by, its own grain: the scan ends at some millimetres.
+    let near = smoothstep(11.0, 3.0, v.cam_dist);
+    if (near > 0.0) {
+        let q = p.zxy * 5.3;
+        let k = w.zxy;
+        let grain = rock.sample(custom::repeat, q.zy) * k.x + rock.sample(custom::repeat, q.xz) * k.y + rock.sample(custom::repeat, q.xy) * k.z;
+        let rough = rock_relief.sample(custom::repeat, q.zy) * k.x + rock_relief.sample(custom::repeat, q.xz) * k.y + rock_relief.sample(custom::repeat, q.xy) * k.z;
+        let mean = rock.sample_lod(custom::repeat, q.xz, 8.0);
+        m.color *= mix(1.0, clamp(dot(matter::linear_of(grain.xyz), vec3<f32>(0.3, 0.6, 0.1)) / max(dot(matter::linear_of(mean.xyz), vec3<f32>(0.3, 0.6, 0.1)), 0.01), 0.35, 2.2), 0.6 * near);
+        m.tilt += vec2<f32>(rough.x * 2.0 - 1.0, 1.0 - rough.y * 2.0) * (0.7 * near);
+    }
     m.color *= v.instance_color.xyz;
     let y = v.world_pos.y + scene::camera.eye_world.y;
     let wet = matter::wetness(y, m.height);
@@ -91,7 +102,12 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
     if (params.tide > 0.0) {
         let up = (y + 0.5 * (m.height - 0.5) + 0.35 * (rock.sample_lod(custom::repeat, p.xz * 0.6, 4.0).w - 0.5)) / params.tide;
-        m.color = mix(m.color, vec3<f32>(0.034, 0.032, 0.03) * (0.5 + 1.2 * m.height), 0.8 * smoothstep(1.0, 0.65, up));
+        let light = dot(m.color, vec3<f32>(0.3, 0.6, 0.1));
+        m.color = mix(m.color, vec3<f32>(0.046, 0.041, 0.035) * (0.35 + 0.6 * m.height + 6.0 * light), 0.8 * smoothstep(1.0, 0.65, up));
+        // (Barnacles, in crusts on what is too large to be rolled, as high as most tides come.)
+        let crust = rock.sample_lod(custom::repeat, p.zx * 0.9 + 0.3, 3.0).w + 0.5 * (m.height - 0.5);
+        let shell = rock_relief.sample(custom::repeat, (p.xz + p.yy * vec2<f32>(0.7, 0.4)) * 9.0);
+        m.color = mix(m.color, vec3<f32>(0.3, 0.285, 0.25) * (0.5 + 0.9 * shell.x), 0.6 * smoothstep(0.52, 0.66, crust) * smoothstep(0.2, 0.34, up) * smoothstep(0.85, 0.6, up) * smoothstep(0.3, 0.7, v.instance_color.w) * smoothstep(0.35, 0.6, shell.y));
         m.color = mix(m.color, mix(vec3<f32>(0.05, 0.038, 0.012), vec3<f32>(0.03, 0.05, 0.012), m.height) * (0.4 + 1.2 * m.height), 
             // (Not on what the waves roll about.)
             smoothstep(0.5, 0.25, up) * smoothstep(-0.2, 0.6, s.normal.y) * smoothstep(0.25, 0.6, v.instance_color.w));
@@ -107,8 +123,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Under water a stone hardly shines: the two bend light nearly alike.
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));
     out.metallic = 0.0;
-    // Moss has no gloss, nor has a rough dry stone from far off.
-    out.specular = 1.0 - max(0.85 * lift, 0.7 * smoothstep(15.0, 60.0, v.cam_dist));
+    // Moss has no gloss, and a dry stone little: its pits shut the sky out of it.
+    out.specular = 1.0 - max(0.85 * lift, 0.75 * (1.0 - wet * smoothstep(60.0, 15.0, v.cam_dist)));
     let p0 = v.world_pos.xz + scene::camera.eye_world.xz;
     out.base_color *= matter::caustics(p0, y, scene::camera.wind_params.x);
     return out;

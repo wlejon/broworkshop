@@ -1,12 +1,13 @@
 // What hangs in the air (haze.bk), marched: the morning's mist, thickest on
-// the water, gone a few metres up, drifting in banks; rain in its sheets and
-// snow in its flurries.
+// the water, gone a few metres up, drifting in banks, dark where the land
+// stands before the sun; rain in its sheets and snow in its flurries.
 module hook;
 
 import volume;
 import scene;
 import lighting;
 import haze;
+import sun_shaft;
 
 struct Params {
     haze: vec4<f32>,    // haze.bk's
@@ -57,7 +58,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         if (snows > 0.0) { sigma += snows * (0.4 + 0.6 * bank(w * vec3<f32>(0.6, 0.6, 0.6))); }
         sigma += rain;
         let share = through * (1.0 - exp(-sigma * d));
-        light += haze::lit(p, sent, rain / max(sigma, 1e-6)) * share;
+        light += haze::lit(p, sent, rain / max(sigma, 1e-6), sun_shaft::at(p, 0.2 + 0.01 * at)) * share;
         mean += at * share;
         through -= share;
     }

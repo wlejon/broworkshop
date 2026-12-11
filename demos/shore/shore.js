@@ -45,7 +45,7 @@ export async function createShore(scene, step) {
         uniforms: { sizes: [2, scans.ripple.size, scans.grass.size, scans.earth.size], rocks: [scans.strata.size, 2.5], fine: 0.6, reach: REACH, ...sea.shore.uniforms },
         textures: { scans: maps.matter, reliefs: maps.relief, told, ...sea.shore.textures },
         // (Nothing is seen of the bed where the sea is this deep.)
-        wants: (x0, z0, side) => side > 300 || z0 + side > -150,
+        wants: (x0, z0, side) => side > 300 || z0 + side > -190,
     });
     const about = [terrain.update], ground = terrain.node;
     const stones = await createStones(scene, scans, about), grass = await createGrass(scene, about);

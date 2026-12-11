@@ -1,0 +1,112 @@
+// The cove's rock, as the ground's hook draws what is bare of sand and turf:
+// sandstones and shales in level beds, parted by dark seams, hollowed and
+// cracked; gray lichen on its ledges above the spray, black then weed below.
+module crag;
+
+import custom;
+import matter;
+import clad;
+
+pub struct Crag {
+    matter: matter::Matter,
+    normal: vec3<f32>,
+    open_: f32,          // how much of the sky it has of what its slope would (hollows and seams have less)
+}
+
+pub struct Look {
+    at: vec3<f32>,       // where in the world (m)
+    n: vec3<f32>,        // the land's normal
+    far: f32,            // from the eye (m)
+    broad: f32,          // two slow noises, 0..1
+    wide: f32,
+    hill: f32,           // how far it is one of the hills' rocks and not the cliffs'
+    cliff: f32,          // the scans' layers, and their widths (m)
+    tide: f32,
+    cliff_size: f32,
+    tide_size: f32,
+}
+
+const MEAN: f32 = 0.088;   // how light the two scans are, evened out
+const BED: f32 = 1.15;     // how thick a bed is (m; land.bk's ledges too)
+
+fn light_of(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.3, 0.6, 0.1)); }
+fn chance(k: f32) -> f32 { return fract(sin(k * 127.1) * 43758.5); }
+
+pub fn of(scans: texture2d_array<vec4<f32>>, reliefs: texture2d_array<vec4<f32>>, l: Look) -> Crag {
+    let y = l.at.y;
+    let w = clad::sides(l.n);
+    let steep = 1.0 - w.y;
+    // (Its beds dip a little to the west.)
+    let bed = y + 0.07 * l.at.x;
+    let p = vec3<f32>(l.at.x, bed, l.at.z);
+    let face = clad::lay(scans, reliefs, p, w, l.cliff_size, l.cliff);
+    let great = clad::lay(scans, reliefs, p + vec3<f32>(4.7, 1.9, 8.3), w, l.cliff_size * 3.7, l.cliff);
+    let top = clad::lay(scans, reliefs, p, w, l.tide_size, l.tide);
+    var high = 0.42 * face.height + 0.33 * great.height + 0.25 * top.height;
+    high = mix(0.6 * top.height + 0.4 * great.height, high, steep);
+    var lean = mix(top.lean, face.lean + 0.35 * top.lean, steep) * 1.05 + great.lean * (0.9 * steep);
+
+    // Near by, its own grain: the scans end at some millimetres.
+    let near = smoothstep(13.0, 3.0, l.far);
+    var grit: f32 = 0.0;
+    var fleck: f32 = 0.0;
+    if (near > 0.0) {
+        let fine = clad::lay(scans, reliefs, p.zyx + vec3<f32>(0.21, 0.4, 0.77), w.zyx, 0.43, l.tide);
+        grit = (fine.height - 0.5) * near;
+        fleck = (clamp(light_of(fine.color) / MEAN, 0.3, 2.5) - 1.0) * (0.55 * near);
+        lean += fine.lean.zyx * (0.75 * near);
+        high += 0.22 * grit;
+    }
+
+    // Each bed its own: buff, rust, gray shale; some thick, some split in two. They part along the rock's own cracks.
+    let worn = 0.3 * (l.broad - 0.5) + 0.22 * (great.height - 0.5) + 0.07 * (face.height - 0.5);
+    let k = floor(bed / BED + worn);
+    let up = fract(bed / BED + worn);
+    let which = chance(k);
+    let other = chance(k + 31.0);
+    var of_bed = mix(mix(vec3<f32>(0.26, 0.2, 0.138), vec3<f32>(0.2, 0.135, 0.085), smoothstep(0.3, 0.5, which)), vec3<f32>(0.135, 0.125, 0.112), smoothstep(0.65, 0.8, which));
+    of_bed *= 0.86 + 0.28 * other;
+    // (Thin courses in them, paler and darker.)
+    let course = fract(bed * (3.1 + 2.0 * other) + 2.0 * worn + 0.4 * face.height);
+    of_bed *= 1.0 - 0.16 * smoothstep(0.35, 0.0, course) * (0.4 + which);
+    // The seam under each, deep where the bed over it stands out, filled or fallen away here and there.
+    let gap = smoothstep(0.35, 0.6, l.wide * 0.4 + 0.6 * great.height + 0.35 * (other - 0.5));
+    let seam = (smoothstep(0.93, 0.985, up) + smoothstep(0.035, 0.0, up)) * gap * (1.0 - l.hill) * smoothstep(0.75, 1.0, steep);
+
+    // (The scans' heights are broad: what is fine in them is how light they are.)
+    let both = mix(top.color, 0.7 * face.color + 0.3 * top.color, steep);
+    let light = light_of(both);
+    let detail = clamp(light / MEAN, 0.25, 2.6) * mix(1.0, clamp(light_of(great.color) / MEAN, 0.5, 1.8), 0.6);
+    var color = mix(of_bed, of_bed * both / max(light, 0.02), 0.5) * (0.5 + 0.9 * smoothstep(0.12, 0.85, high)) * mix(1.0, detail, 0.8) * (1.0 + 0.9 * grit + fleck);
+    // Rain has run down it and left its stain, darker under what sheds it.
+    let runs = scans.sample_lod(custom::repeat, vec3<f32>((l.at.x * w.z + l.at.z * w.x) / 5.3, y / 41.0, l.tide), 2.0).w;
+    color *= 1.0 - 0.3 * smoothstep(0.5, 0.72, runs) * steep * (1.0 - l.hill);
+    if (l.hill > 0.0) {
+        // The hills' is another: gray and cracked, with no beds to speak of, in pieces as large as it is far off.
+        let far = clad::lay(scans, reliefs, p, w, 13.0, l.tide);
+        let farther = clad::lay(scans, reliefs, p + vec3<f32>(16.0, 3.0, 9.0), w, 41.0, l.tide);
+        let cracked = 0.35 * top.height + 0.35 * far.height + 0.3 * farther.height;
+        color = mix(color, mix(vec3<f32>(0.1, 0.1, 0.095), vec3<f32>(0.16, 0.15, 0.13), smoothstep(0.4, 0.65, l.wide)) * (0.25 + 1.5 * cracked), l.hill);
+        lean = mix(lean, far.lean + farther.lean, l.hill);
+        high = mix(high, cracked, l.hill);
+    }
+    color *= 1.0 - 0.55 * seam;
+
+    // Above the spray gray and orange lichen; below it black, then weed.
+    let lichen = smoothstep(0.52, 0.66, top.height * 0.6 + 0.4 * l.broad) * smoothstep(3.0, 6.0, y) * (1.0 - 0.6 * steep);
+    color = mix(color, vec3<f32>(0.25, 0.24, 0.2), 0.5 * lichen);
+    let tarred = smoothstep(2.1, 1.3, y + 0.8 * (l.broad - 0.5) + 0.7 * (high - 0.5));
+    color = mix(color, vec3<f32>(0.034, 0.032, 0.03) * (0.4 + 1.2 * high), 0.85 * tarred);
+    let weed = smoothstep(0.75, 0.2, y + 0.9 * (top.height - 0.5)) * (1.0 - 0.7 * steep);
+    color = mix(color, mix(vec3<f32>(0.05, 0.038, 0.012), vec3<f32>(0.03, 0.05, 0.012), smoothstep(0.4, 0.6, l.broad)) * (0.3 + 1.3 * top.height), weed);
+
+    // A seam is cut in: its roof looks down and its floor up.
+    lean.y += (smoothstep(0.86, 0.96, up) * -1.1 + smoothstep(0.12, 0.02, up) * 0.8) * gap * smoothstep(0.75, 1.0, steep) * (1.0 - l.hill);
+    let n = normalize(l.n + lean * 0.9);
+    return Crag {
+        matter: matter::Matter { color: color, height: high, tilt: vec2<f32>(0.0), roughness: 0.93 },
+        normal: n,
+        // (In the shade only the sky shows its shape: what looks up has more of it.)
+        open_: (0.35 + 0.65 * smoothstep(0.25, 0.65, high)) * (1.0 - 0.6 * seam) * clamp(0.85 + 1.1 * (n.y - l.n.y), 0.2, 1.0),
+    };
+}

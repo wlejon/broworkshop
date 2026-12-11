@@ -58,13 +58,20 @@ fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, row
     } else {
         share = foot * smoothstep(-0.2, 0.4, patchy) * 0.9;
     }
-    if (laying::die(d, 3u) >= share || land::slope_at(worn, x, z, 0.3) > 1.1) { laying::none(spheres, i); return; }
+    // (None lies where it would roll: the small ones hold on a steeper face, in its cracks.)
+    if (laying::die(d, 3u) >= share * smoothstep(0.85, 0.55, land::slope_at(worn, x, z, 0.3) + 0.3 * smoothstep(0.1, 0.5, size))) { laying::none(spheres, i); return; }
     let tone = tone_of(laying::die(d, 4u)) * (0.8 + 0.4 * laying::die(d, 5u));
+    // It lies as the ground under it does, tipped a little.
     let tip = select(s.sort == BLOCKS, 0.9, 0.6);
-    let turn = vec3<f32>(laying::die(d, 6u) * PI2, (laying::die(d, 7u) - 0.5) * tip, (laying::die(d, 8u) - 0.5) * tip);
     let e = 0.7 * size;
-    let low = min(min(land::land_at(worn, x - e, z), land::land_at(worn, x + e, z)), min(land::land_at(worn, x, z - e), land::land_at(worn, x, z + e)));
-    laying::put(rows, spheres, i, turn, size, vec3<f32>(x, low + size * sunk, z), vec4<f32>(tone, size), 0.0, size * 1.75);
+    let x0 = land::land_at(worn, x - e, z);
+    let x1 = land::land_at(worn, x + e, z);
+    let z0 = land::land_at(worn, x, z - e);
+    let z1 = land::land_at(worn, x, z + e);
+    let n = normalize(vec3<f32>(x0 - x1, 2.0 * e, z0 - z1));
+    let turn = laying::lain(laying::die(d, 6u) * PI2, n) + vec3<f32>(0.0, (laying::die(d, 7u) - 0.5) * tip, (laying::die(d, 8u) - 0.5) * tip);
+    let low = min(y, 0.25 * (x0 + x1 + z0 + z1));
+    laying::put(rows, spheres, i, turn, size, vec3<f32>(x, low, z) + n * (size * sunk), vec4<f32>(tone, size), 0.0, size * 1.75);
 }
 
 const MARRAM: i32 = 0;     // stiff and tall, in clumps on the dunes

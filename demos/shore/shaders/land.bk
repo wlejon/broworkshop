@@ -14,8 +14,12 @@ fn out_from(x: f32) -> f32 { return select(x > 0.0, x * 1.18, -x); }
 // The x the shore at (x, z) is drawn by: its heads are bitten into along their flanks.
 fn drawn(x: f32, z: f32) -> f32 { return x + 9.0 * noise(z / 23.0, 2.2, 0.5) + 3.5 * noise(z / 7.1, 8.8, 0.5); }
 fn rocky_by(u: f32) -> f32 { return smoothstep(44.0, 62.0, out_from(u)); }
-// How much of the shore at (x, z) is headland (1) and not beach (0).
-pub fn rocky(x: f32, z: f32) -> f32 { return rocky_by(drawn(x, z)); }
+// How far out its rock goes under the sea, `s` m inland: some tens of metres, in reefs, and sand past it.
+fn rocky_from(s: f32, x: f32, z: f32) -> f32 {
+    let r = rocky_by(drawn(x, z));
+    if (s >= 2.0 || r <= 0.0) { return r; }
+    return r * smoothstep(46.0, 16.0, 13.0 * noise(x / 17.0, 4.7, z / 17.0) + 5.0 * noise(x / 5.1, 9.7, z / 5.1) - s);
+}
 
 // The z of the still sea's edge at u.
 fn coast(u: f32) -> f32 {
@@ -28,9 +32,15 @@ fn coast(u: f32) -> f32 {
 // How far inland (x, z) is of the sea's edge, m: below 0 out at sea.
 pub fn inland(x: f32, z: f32) -> f32 {
     let u = drawn(x, z);
-    let bend = (coast(u + 0.7) - coast(u - 0.7)) / 1.4;
-    return (z - coast(u)) / sqrt(1.0 + bend * bend);
+    let d = z - coast(u);
+    // (The farther out, the more of the edge it is told by: near by a head is near, far out all the shore is.)
+    let e = max(0.7, -0.6 * d);
+    let bend = (coast(u + e) - coast(u - e)) / (2.0 * e);
+    return d / sqrt(1.0 + bend * bend);
 }
+
+// How much of the shore at (x, z) is headland (1) and not beach (0).
+pub fn rocky(x: f32, z: f32) -> f32 { return rocky_from(inland(x, z), x, z); }
 
 fn beach(s: f32, x: f32, z: f32) -> f32 {
     if (s < 0.0) {
@@ -44,13 +54,13 @@ fn beach(s: f32, x: f32, z: f32) -> f32 {
     return berm + dunes + smoothstep(40.0, 70.0, s) * 2.5 + 0.03 * max(0.0, s - 40.0);
 }
 
-fn headland(s0: f32, x: f32, z: f32) -> f32 {
+fn headland(s0: f32, x: f32, z: f32, r: f32) -> f32 {
     let s = s0 + 1.7 * noise(x / 6.5, 4.4, z / 6.5) + 0.6 * noise(x / 2.1, 9.4, z / 2.1);
     let tall = 15.0 + 5.0 * noise(x / 37.0, 0.4, z / 60.0);
     let up = smoothstep(4.5, 11.5, s);
     let shelf = (0.8 * noise(x / 3.7, 3.3, z / 3.7) + 0.4 * noise(x / 1.4, 5.3, z / 1.4)) * smoothstep(-45.0, -8.0, s) * (1.0 - up);
     let y = -0.5 - 4.0 * smoothstep(3.0, 42.0, -s) - 6.0 * smoothstep(35.0, 85.0, -s) + 1.5 * smoothstep(-2.0, 4.5, s) + tall * up + 0.07 * clamp(s - 11.0, 0.0, 120.0);
-    return y + shelf + 0.15 * up * (1.0 - smoothstep(11.0, 15.0, s)) * sin(PI2 * y / 1.15 + 2.5 * noise(x / 11.0, 7.1, z / 11.0));
+    return y + shelf + 0.15 * smoothstep(0.75, 1.0, r) * up * (1.0 - smoothstep(11.0, 15.0, s)) * sin(PI2 * y / 1.15 + 2.5 * noise(x / 11.0, 7.1, z / 11.0));
 }
 
 // The higher of y and a rock that stands in the sea (land.js's STACKS).
@@ -63,10 +73,12 @@ fn stack(y: f32, x: f32, z: f32, cx: f32, cz: f32, wide: f32, top: f32) -> f32 {
 }
 
 fn shore(s: f32, x: f32, z: f32) -> f32 {
-    let r = rocky(x, z);
+    let r = rocky_from(s, x, z);
     var y: f32 = 0.0;
     if (r < 1.0) { y += (1.0 - r) * beach(s, x, z); }
-    if (r > 0.0) { y += r * headland(s, x, z); }
+    if (r > 0.0) { y += r * headland(s, x, z, r); }
+    // (Past the heads the bed goes down out of sight.)
+    y -= 14.0 * smoothstep(85.0, 185.0, -z);
     y = stack(y, x, z, -40.0, -66.0, 4.6, 12.5);
     y = stack(y, x, z, -33.5, -72.0, 2.6, 4.2);
     y = stack(y, x, z, 31.0, -34.0, 5.5, 0.35);

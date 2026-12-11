@@ -13,8 +13,11 @@ const out = (u) => (u > 0 ? u * 1.18 : -u);
 /** The x the shore at (x, z) is drawn by: its heads are bitten into along their flanks. */
 const drawn = (x, z) => x + 9 * noise(z / 23, 2.2, 0.5) + 3.5 * noise(z / 7.1, 8.8, 0.5);
 const rocky = (u) => smooth(44, 62, out(u));
+/** How far out its rock goes under the sea, `s` m inland: some tens of metres, in reefs, and sand past it. */
+const reef = (s, x, z) => smooth(46, 16, 13 * noise(x / 17, 4.7, z / 17) + 5 * noise(x / 5.1, 9.7, z / 5.1) - s);
+const rockyFrom = (s, x, z) => rocky(drawn(x, z)) * (s < 2 ? reef(s, x, z) : 1);
 /** How much of the shore at (x, z) is headland (1) and not beach (0). */
-export const rockyAt = (x, z) => rocky(drawn(x, z));
+export const rockyAt = (x, z) => rockyFrom(inland(x, z), x, z);
 
 /** The z of the still sea's edge at u. */
 function coast(u) {
@@ -25,8 +28,9 @@ function coast(u) {
 
 /** How far inland (x, z) is of the sea's edge, m: below 0 out at sea. */
 export function inland(x, z) {
-    const u = drawn(x, z), bend = (coast(u + 0.7) - coast(u - 0.7)) / 1.4;
-    return (z - coast(u)) / Math.sqrt(1 + bend * bend);
+    // (The farther out, the more of the edge it is told by: near by a head is near, far out all the shore is.)
+    const u = drawn(x, z), d = z - coast(u), e = Math.max(0.7, -0.6 * d), bend = (coast(u + e) - coast(u - e)) / (2 * e);
+    return d / Math.sqrt(1 + bend * bend);
 }
 
 /** Rocks that stand in the sea: where, how broad, how high their tops are. */
@@ -42,19 +46,21 @@ function beach(s, x, z) {
     return berm + dunes + smooth(40, 70, s) * 2.5 + 0.03 * Math.max(0, s - 40);
 }
 
-function headland(s0, x, z) {
+function headland(s0, x, z, r) {
     const s = s0 + 1.7 * noise(x / 6.5, 4.4, z / 6.5) + 0.6 * noise(x / 2.1, 9.4, z / 2.1);
     const tall = 15 + 5 * noise(x / 37, 0.4, z / 60), up = smooth(4.5, 11.5, s);
     const shelf = (0.8 * noise(x / 3.7, 3.3, z / 3.7) + 0.4 * noise(x / 1.4, 5.3, z / 1.4)) * smooth(-45, -8, s) * (1 - up);
     const y = -0.5 - 4 * smooth(-3, -42, s) - 6 * smooth(-35, -85, s) + 1.5 * smooth(-2, 4.5, s) + tall * up + 0.07 * Math.min(120, Math.max(0, s - 11));
-    // Its beds weather back by turns, and leave ledges.
-    return y + shelf + 0.15 * up * (1 - smooth(11, 15, s)) * Math.sin(6.2832 * y / 1.15 + 2.5 * noise(x / 11, 7.1, z / 11));
+    // Its beds weather back by turns, and leave ledges where no sand lies on them.
+    return y + shelf + 0.15 * smooth(0.75, 1, r) * up * (1 - smooth(11, 15, s)) * Math.sin(6.2832 * y / 1.15 + 2.5 * noise(x / 11, 7.1, z / 11));
 }
 
 /** The shore as the sea has made it, `s` m inland. */
 function shoreAt(s, x, z) {
-    const r = rockyAt(x, z);
-    let y = r <= 0 ? beach(s, x, z) : r >= 1 ? headland(s, x, z) : mix(beach(s, x, z), headland(s, x, z), r);
+    const r = rockyFrom(s, x, z);
+    let y = r <= 0 ? beach(s, x, z) : r >= 1 ? headland(s, x, z, r) : mix(beach(s, x, z), headland(s, x, z, r), r);
+    // (Past the heads the bed goes down out of sight.)
+    y -= 14 * smooth(-85, -185, z);
     for (const [cx, cz, wide, top] of STACKS) {
         const d = Math.hypot(x - cx, z - cz);
         if (d > 2.2 * wide) continue;
