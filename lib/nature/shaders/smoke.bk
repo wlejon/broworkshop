@@ -69,7 +69,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let c = dot(dir, lighting::to_sun());
     // (Both send light on forward, the steam much the more.)
     let toward = 0.11 + 0.35 * pow(max(c, 0.0), 6.0);
-    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183;
+    // (The sky overhead; and once the sun is low, some of the sky beyond it sent on through, or it stands black against a sunset.)
+    let low = 1.0 - smoothstep(0.0, 0.25, lighting::to_sun().y);
+    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183 + lighting::sky_along(dir) * (0.35 * low);
     let tint = mix(mix(vec3<f32>(0.7, 0.74, 0.8), vec3<f32>(0.13, 0.13, 0.14), params.soot), vec3<f32>(0.92), params.steam / max(amount, 1e-3));
     var light: vec3<f32> = vec3<f32>(0.0);
     var through: f32 = 1.0;
