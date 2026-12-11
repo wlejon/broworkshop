@@ -5,8 +5,8 @@ matter over grown and thrown geometry, under bro's physical sky, with its
 sounds. Drag looks and WASD walks. The bar at the foot of the view, which goes
 out when the mouse is still, has the rest: the hour on a track to drag along,
 with stops at morning, day, evening, dusk and night, or let run on; a shower
-to bring over or send on (one comes of itself now and then); the fire, the
-insects and the sound; and nine places to look from, a hand's breadth over the
+to bring over or send on (one comes of itself now and then); the fire and the
+sound; and nine places to look from, a hand's breadth over the
 stones to sixty metres up. A small fire burns on the gravel bar from dusk,
 till rain puts it out.
 
@@ -35,9 +35,9 @@ till rain puts it out.
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
 | `birds.js`, `shaders/bird.bk` | what flies: swallows along the stream and buzzards over the glen by day, and none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
 | `dipper.js`, `shaders/dipper.bk` | a dipper on the boulders, bobbing and looking about it, off low over the water to another when one comes near |
-| `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, and trot off when one comes near; the stag lifts his head to roar, most at dusk; their legs walk by planted hooves, bent to reach them |
+| `deer.js`, `shaders/deer.bk` | a stag and five hinds on the grass: they graze, look up, wander on together, come down by twos and threes to drink every few minutes, and trot off when one comes near; the stag lifts his head to roar, most at dusk; their legs walk by planted hooves, bent to reach them |
 | `finches.js` | a charm of goldfinches: they hop and peck by the water, go up all together, sit in a spruce, and come down again |
-| `heron.js`, `shaders/heron.bk` | a grey heron in the shallows: it watches, stalks on a step at a time, strikes and swallows, and rows off along the stream when one comes near |
+| `heron.js`, `shaders/heron.bk` | a grey heron in the shallows: it watches, stalks on a step at a time, strikes and swallows, and rows off along the stream to fish another place every few minutes, or when one comes near |
 | `geese.js` | a skein of greylags, now and then, over the glen in two arms, calling as they go |
 | `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
 | `life.js`, `shaders/midge.bk`, `butterfly.bk`, `trout.bk` | midges in columns over the stream when the air is still, butterflies from flower to flower by day, moths about the fire, trout holding in the current and rising to a fly, most at morning and evening; the insects keep 15 m off from where one starts (`land.js`'s `insectsAt`) |

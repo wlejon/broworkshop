@@ -1,9 +1,11 @@
 // heron.js — a grey heron that fishes the shallows: it stands a long while
-// with its neck drawn in, stalks on a step or two, strikes, and when one
-// comes too near springs up and rows off along the stream on bowed wings.
+// with its neck drawn in, stalks on a step or two, strikes, and when it tires
+// of the place, or one comes too near, springs up and rows off along the
+// stream on bowed wings.
 import { hook } from "/app/build.js";
 import { flesh } from "/app/flesh.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt } from "/app/land.js";
+import { fair } from "/app/weather.js";
 
 const mix = (a, b, t) => a + (b - a) * t, over = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 
@@ -152,6 +154,8 @@ const turned = (m, v) => [0, 3, 6].map((r) => m[r] * v[0] + m[r + 1] * v[1] + m[
 const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 const NEAR = 11, WARY = 17, HIGH = 5.5;
+/** How long it fishes one place before it goes to another of itself, s. */
+const STAYS = [80, 210];
 
 /** The heron: update(dt, eye, day), and onFlush, called as it goes up. */
 export async function createHeron(scene) {
@@ -176,12 +180,12 @@ export async function createHeron(scene) {
     const b = { x: first[0], z: first[2], y: first[1], yaw: Math.PI * 0.85, tilt: 0, roll: 0, open: 0, air: 0, crouch: 0, t: 0, beat: 0, gaze: 0, look: 0, pose: 'watch', neck: [...POSES.watch.neck], body: POSES.watch.body, tuck: 0 };
     /** Where a foot stands when it stands at (x, z). */
     const under = (k, x, z, yaw) => { const s = k ? -APART : APART, px = x + s * Math.cos(yaw), pz = z - s * Math.sin(yaw); return [px, landAt(px, pz), pz]; };
-    let feet = [0, 1].map((k) => under(k, b.x, b.z, b.yaw)), step = null, next = 0, to = null, left = 12, doing = 'watch', flight = null, struck = false;
+    let feet = [0, 1].map((k) => under(k, b.x, b.z, b.yaw)), step = null, next = 0, to = null, left = 12, doing = 'watch', flight = null, struck = false, tired = 55;
     const land = (x, z) => { b.x = x; b.z = z; b.y = landAt(x, z); feet = [0, 1].map((k) => under(k, x, z, b.yaw)); step = null; to = null; };
 
-    const leave = (eye) => {
-        // Off along the stream, the way it is from the eye already.
-        const way = b.z < eye[2] ? -1 : 1, end = shallow(b.z + way * (48 + 22 * rnd())), mine = [b.x, b.y, b.z], long = Math.abs(end[2] - b.z);
+    /** It goes up, and off along the stream to fish at z: unless told where, the way it is from the eye already. */
+    const leave = (eye, z = b.z + (b.z < eye[2] ? -1 : 1) * (48 + 22 * rnd())) => {
+        const way = z < b.z ? -1 : 1, end = shallow(z), mine = [b.x, b.y, b.z], long = Math.abs(end[2] - b.z);
         flight = { from: mine, to: end, way, long, whole: long / 7.6 + 2.6, t: -0.22 };
         heron.onFlush?.();
     };
@@ -206,7 +210,7 @@ export async function createHeron(scene) {
         leave,
         /** Set it to something now, for s seconds. */
         hold(what, s = 1e9) { doing = what; left = s; },
-        update(dt, eye, { elevation }) {
+        update(dt, eye, { elevation, grey, rain }) {
             if (dt <= 0) return;
             b.t += dt;
             const off = Math.hypot(b.x - eye[0], b.z - eye[2]);
@@ -216,6 +220,12 @@ export async function createHeron(scene) {
                 land(x, z);
             }
             if (!flight && off < NEAR) leave(eye);
+            // It tires of a place, and goes to fish another: past the eye as often as not, along the stream.
+            if (!flight && (tired -= dt) < 0) {
+                tired = STAYS[0] + (STAYS[1] - STAYS[0]) * rnd();
+                const z = eye[2] + (b.z < eye[2] ? 1 : -1) * (24 + 20 * rnd()) * (rnd() < 0.6 || off > 60 ? 1 : -1.8);
+                if (elevation > 0 && fair({ grey, rain }) && Math.abs(z - b.z) > 26) leave(eye, z);
+            }
             if (flight) fly(dt); else stand(dt, off, eye, elevation);
             draw(dt);
         },

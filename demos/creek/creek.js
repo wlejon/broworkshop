@@ -127,6 +127,7 @@ export async function createCreek(scene, step) {
     const weather = await createWeather(scene, { day, breeze, water, fire, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
+    deer.onDrink = (d) => stirs.at(d.x + 1.05 * Math.sin(d.yaw), d.z + 1.05 * Math.cos(d.yaw), 0.35);
     const dragonflies = await createDragonflies(scene, groundAt);
     const drips = await createDrips(scene, dripsOf(), trees.stands);
     drips.onDrop = ([x, , z]) => stirs.at(x, z, 0.35);
@@ -160,8 +161,7 @@ export async function createCreek(scene, step) {
         stirs.update(dt);
         clouds.update(dt, breeze.way, here);
         fire.update(dt, breeze, weather.rain);
-        day.flies.visible = creek.insects && day.dark > 0.3 && day.grey < 0.5;
-        if (!creek.insects) for (const n of [life.midges, life.flutterers.node, dragonflies.body, dragonflies.wings]) n.visible = false;
+        day.flies.visible = day.dark > 0.3 && day.grey < 0.5;
     };
 
     /**
@@ -181,7 +181,7 @@ export async function createCreek(scene, step) {
         turn += EACH;
     };
 
-    const creek = { /** Whether there are any insects: one may be rid of them. */ insects: true, scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
+    const creek = { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
     return creek;
 }
 

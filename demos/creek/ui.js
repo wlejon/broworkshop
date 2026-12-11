@@ -56,7 +56,6 @@ export function createBar({ creek, sound, look, views }) {
         flow: key('flow', () => { flowing = !flowing; day.gliding = false; }, () => (flowing ? 'Hold the hour' : 'Let the day run on')),
         rain: key('rain', () => weather.shower(), () => (weather.raining ? 'Send the shower on' : 'Bring a shower over')),
         fire: key('fire', () => { if (weather.rain < 0.1) fire.kindle(); }, () => (weather.rain >= 0.1 ? 'Too wet to light' : fire.asked ?? Math.round(fire.lit) ? 'Put the fire out' : 'Light the fire')),
-        insects: key('insects', () => { creek.insects = !creek.insects; }, () => (creek.insects ? 'Send the insects away' : 'Let the insects back')),
         sound: key('sound', () => sound.mute(), () => (sound.muted ? 'Sound on' : 'Sound off')),
     };
     const go = (by) => () => { place = (place + by + views.length) % views.length; look(views[place]); };

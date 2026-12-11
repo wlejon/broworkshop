@@ -179,16 +179,12 @@ test('what flies goes in as a shower comes, before the rain does', () => {
     check(flocks.every((f) => !f.node.visible), 'none of them in the rain');
 });
 
-test('the bar sets the hour, the rain, the fire, the insects and the place', () => {
+test('the bar sets the hour, the rain, the fire and the place', () => {
     look('bank');
     day.apply(HOURS.morning);
     frames(3);
     const at = (id, t = 0.5) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left + t * r.width, r.top + r.height / 2]; };
     const press = (id) => { mouseMove(...at(id)); click(...at(id)); frames(2); };
-    press('insects');
-    check(!creek.insects && !life.midges.visible && !dragonflies.body.visible, 'no insects');
-    press('insects');
-    check(creek.insects, 'and some again');
     press('rain');
     check(weather.raining, 'a shower comes');
     press('rain');
@@ -283,13 +279,27 @@ test('the deer graze with their hooves on the land, and run from one who comes n
     check(close > 0.8, `${close} m from a trunk at the least`);
 });
 
+test('the deer come down to drink, of themselves, and go back up', () => {
+    const far = [deer.home[0] + 70, 0, deer.home[1]], drank = [];
+    const told = deer.onDrink;
+    deer.onDrink = (d) => drank.push([d.x, d.z]);
+    let steps = 0;
+    for (; steps < 900 * 30 && drank.length < 4; steps++) deer.update(1 / 30, far, day);
+    deer.onDrink = told;
+    check(drank.length >= 4 && drank.every(([x, z]) => pastEdge(x, z) < 1.6), `${drank.length} drank in ${steps / 30} s, at ${drank.map(([x, z]) => pastEdge(x, z).toFixed(2))} m from the water`);
+    for (let i = 0; i < 80 * 30; i++) deer.update(1 / 30, far, day);
+    check(deer.each.every((d) => pastEdge(d.x, d.z) > 2), `back up: ${deer.each.map((d) => pastEdge(d.x, d.z).toFixed(1))}`);
+});
+
 test('the heron fishes the shallows with its feet on the bed, and flies from one who comes near', () => {
     for (let i = 0; i < 900 && (i < 60 || heron.aloft); i++) heron.update(1 / 30, [heron.at[0] + 50, 1, heron.at[2]], day);
     const at = heron.at, far = [at[0] + 50, 1, at[2]], seen = new Set();
-    let worst = 0, slid = 0, dry = -1;
-    for (let i = 0; i < 240 * 30; i++) {
-        const was = heron.feet.map((f) => [...f]);
+    let worst = 0, slid = 0, dry = -1, flew = 0;
+    for (let i = 0; i < 480 * 30; i++) {
+        const was = heron.feet.map((f) => [...f]), up = heron.aloft;
         heron.update(1 / 30, far, day);
+        if (heron.aloft) { flew += up ? 0 : 1; continue; }
+        if (up) continue;
         seen.add(heron.doing);
         // (One foot is always down.)
         const moved = heron.feet.map((f, k) => Math.hypot(f[0] - was[k][0], f[2] - was[k][2]));
@@ -298,6 +308,8 @@ test('the heron fishes the shallows with its feet on the bed, and flies from one
         dry = Math.max(dry, pastEdge(heron.at[0], heron.at[2]));
     }
     for (const what of ['watch', 'step', 'strike']) check(seen.has(what), `it will ${what}: ${[...seen]}`);
+    check(flew >= 1, `it went to another place of itself ${flew} times`);
+    for (let i = 0; i < 900 && heron.aloft; i++) heron.update(1 / 30, far, day);
     check(worst < 0.02 && slid < 1e-6 && dry < 0.1, `a foot ${worst} m off the bed, slid ${slid}, ${dry} m past the edge`);
     const from = heron.at, eye = [from[0], 1.5, from[2] + 8];
     let low = 1e9;
