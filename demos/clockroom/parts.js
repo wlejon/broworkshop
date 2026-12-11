@@ -3,7 +3,7 @@
 
 /** The parts in the order they are made: what is said of each, and how much of the work it is. */
 export const PARTS = {
-    shell: ['opening the shutters', 0.6], bench: ['laying out the tools', 1], clocks: ['winding the clocks', 1.4], polish: ['polishing the brass', 1.6],
+    shell: ['opening the shutters', 0.6], bench: ['laying out the tools', 1], clocks: ['winding the clocks', 1.4], stove: ['making up the stove', 0.5], polish: ['polishing the brass', 1.6],
     sound: ['listening', 0.7], light: ['letting the light in', 0.6],
 };
 
@@ -19,6 +19,8 @@ export const SOUNDS = {
     lane: [['lane', 401]], creak: each(4, (i) => ['creak', 411 + i]),
     bird: each(4, (i) => ['song', 'robin', 421 + i]),
     chamber: [['chamber', 431]],
+    // The stove, the kettle on it, and the cat.
+    blaze: [['blaze', 451, { seconds: 19 }]], crackle: [['crackle', 452, { seconds: 29, ticks: 2.4 }]], simmer: [['simmer', 453]], purr: [['purr', 454]],
     // The rain: in the lane, on the panes, and down the pipe by the window.
     downs: [['hush', 441], ['patter', 442, { drops: 5000, bright: 0.2 }]],
     panes: [['taps', 443], ['taps', 444, { seconds: 17, drops: 46 }]],

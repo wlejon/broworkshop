@@ -16,6 +16,7 @@ struct Params {
     wet: f32,           // how wet the lane is, 0..1
     shut: f32,          // how far the sky is closed, 0..1
     round: vec3<f32>,   // the daylight about in the room
+    fire: f32,          // how high the stove burns, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var field: texture3d<vec4<f32>>;
@@ -30,7 +31,7 @@ fn wood(q: vec3<f32>, own: f32, pale: vec3<f32>, dark: vec3<f32>, wide: f32, bol
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     v.v0 = vec4<f32>(v_in.uv.x, v_in.uv.y, v_in.color.y, v_in.color.x);
-    v.v1 = vec4<f32>(v_in.color.z, v_in.color.w, 0.0, 0.0);
+    v.v1 = vec4<f32>(v_in.color.z, v_in.color.w, v_in.time, 0.0);
     return v;
 }
 
@@ -250,6 +251,77 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         rough = 0.92;
         shine = 0.5;
         high = 0.004 * hand.x + 0.0008 * close.x;
+    } else if (what == 31) {
+        // Cast iron, blackleaded: the skin of the sand it was poured in, and a dull shine where it is rubbed.
+        let rub = smoothstep(0.35, 0.7, hand.x + 0.35 * (close.x - 0.5));
+        color = mix(vec3<f32>(0.016, 0.016, 0.0165), vec3<f32>(0.052, 0.052, 0.055), rub);
+        metal = 0.35 + 0.4 * rub;
+        rough = 0.52 - 0.14 * rub + 0.10 * close.x;
+        high = 0.00022 * close.x + 0.00012 * noise(q * 31.0).x;
+    } else if (what == 32) {
+        // The fire behind its mica: a bed of coals, flames over it when it burns high, and the sheet itself, smoked and split.
+        let t = v.v1.z;
+        let at = vec2<f32>(q.x, q.y);
+        let coal = noise(vec3<f32>(at.x * 5.2, at.y * 5.2, own + 0.004 * t));
+        let seam = smoothstep(0.30, 0.62, coal.x + 0.5 * (noise(vec3<f32>(at * 13.0, 0.02 * t)).z - 0.5));
+        let bed = smoothstep(0.012, -0.030, at.y);
+        let flame = noise(vec3<f32>(at.x * 3.4 + 0.05 * sin(t * 1.3), at.y * 1.5 - 0.55 * t, 0.11 * t + own)).x;
+        let lick = smoothstep(0.42, 0.78, flame + 0.20 - (at.y + 0.02) * (6.2 - 3.0 * params.fire)) * smoothstep(0.2, 0.8, params.fire);
+        let smoked = 0.45 + 0.55 * smoothstep(0.25, 0.6, noise(vec3<f32>(at * 2.1, 3.0)).x) * smoothstep(0.075, 0.035, length(at * vec2<f32>(0.9, 1.0)));
+        let pulse = 0.85 + 0.15 * sin(t * 0.7 + 8.0 * coal.z);
+        let hot = smoothstep(0.25, 0.95, seam) * smoothstep(0.35, 0.60, noise(vec3<f32>(at.x * 9.0, at.y * 11.0, own + 4.0)).x);
+        let glow = mix(vec3<f32>(0.50, 0.030, 0.002), vec3<f32>(1.0, 0.21, 0.016), hot) * (0.05 + 1.0 * hot) * bed * pulse;
+        color = vec3<f32>(0.030, 0.024, 0.018);
+        rough = 0.22;
+        out.emissive = (glow * 13.0 + vec3<f32>(1.0, 0.23, 0.018) * (6.5 * lick * lick)) * (smoked * (0.25 + 0.75 * params.fire));
+    } else if (what == 33) {
+        // Copper, kept bright but for the fire's marks about its foot.
+        let fire_ = smoothstep(0.35, 0.75, hand.x + 0.3 * (close.x - 0.5));
+        color = mix(vec3<f32>(0.86, 0.42, 0.25), vec3<f32>(0.36, 0.135, 0.075), 0.25 + 0.6 * fire_);
+        metal = 1.0;
+        rough = 0.20 + 0.16 * fire_ + 0.06 * close.x;
+    } else if (what == 34) {
+        // Coal.
+        color = vec3<f32>(0.012, 0.012, 0.013) * (0.7 + 0.8 * hand.x);
+        rough = 0.22 + 0.5 * smoothstep(0.35, 0.65, close.x);
+        high = 0.0004 * close.x;
+    } else if (what == 35) {
+        // Cloth by the piece: the coat's dark herringbone (own under a half), the hat's felt, the scarf's check.
+        let a = noise(q * 26.0).x;
+        let way = abs(fract(q.x * 46.0) - 0.5) * 2.0;
+        let twill = 0.5 + 0.5 * sin((q.y * 1400.0) + way * 22.0);
+        let seen = smoothstep(0.0022, 0.0006, fine);
+        if (own < 0.5) {
+            color = mix(vec3<f32>(0.050, 0.049, 0.050), vec3<f32>(0.150, 0.138, 0.120), mix(0.42, twill, seen)) * (0.75 + 0.5 * a);
+        } else if (own < 0.75) {
+            color = vec3<f32>(0.105, 0.070, 0.045) * (0.72 + 0.5 * a);
+        } else {
+            let check = 0.5 * smoothstep(0.30, 0.34, abs(fract(q.x * 21.0) - 0.5)) + 0.5 * smoothstep(0.30, 0.34, abs(fract(q.y * 21.0) - 0.5));
+            color = mix(vec3<f32>(0.215, 0.050, 0.030), vec3<f32>(0.36, 0.27, 0.15), check) * (0.65 + 0.6 * a);
+        }
+        rough = 0.96;
+        shine = 0.25;
+        high = 0.00030 * a + 0.00010 * twill * seen;
+    } else if (what == 36) {
+        // The curtains: linen dyed with weld, faded where the sun has been on it, and the day a little through it.
+        let warp = noise(vec3<f32>(q.x * 190.0, q.y * 6.0, own)).x;
+        let weft = noise(vec3<f32>(q.x * 6.0, q.y * 190.0, own)).z;
+        let seen = smoothstep(0.0020, 0.0005, fine);
+        color = mix(vec3<f32>(0.335, 0.205, 0.075), vec3<f32>(0.42, 0.315, 0.165), hand.x) * (1.0 + (0.35 * (warp + weft) - 0.35) * seen);
+        rough = 0.93;
+        shine = 0.3;
+        high = 0.00006 * (warp + weft) * seen;
+        out.emissive = color * params.round * 0.55;
+    } else if (what == 37) {
+        // A glazed mug: a blue band about a cream body, the glaze gone thin at its lip.
+        let band = smoothstep(0.0010, 0.0, abs(abs(q.y - 0.060) - 0.011) - 0.0016) + smoothstep(0.0070, 0.0062, abs(q.y - 0.060));
+        color = mix(vec3<f32>(0.60, 0.55, 0.44), vec3<f32>(0.050, 0.095, 0.21), clamp(band, 0.0, 1.0)) * (0.9 + 0.2 * close.x);
+        rough = 0.10;
+        high = 0.00010 * hand.x;
+    } else if (what == 38) {
+        // Tea.
+        color = vec3<f32>(0.115, 0.034, 0.008);
+        rough = 0.05;
     } else if (what == 28) {
         // What is in a bottle: oil, spirit, shellac, by the piece.
         color = mix(mix(vec3<f32>(0.52, 0.36, 0.08), vec3<f32>(0.21, 0.065, 0.014), smoothstep(0.2, 0.6, own)), vec3<f32>(0.10, 0.13, 0.12), smoothstep(0.75, 0.85, own));

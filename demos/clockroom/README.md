@@ -38,6 +38,14 @@ beads gather and stay while some grow heavy and run. Each is a lens: the hook
 of the glass (`wetpane.bk`) takes what is behind it from the frame, upside down.
 Across the lane a gas lamp and the neighbours' windows are lit at dusk.
 
+An iron stove stands in the corner (`stove.js`), kept in by day and made up for
+the evening and the wet: its fire is seen through the mica of its door and
+lights the corner, and the kettle on it steams. The steam, and the tea's on the
+bench, is marched through a box about it (`steam.bk`). The cat on the chest is
+limbs run into one another as a field and meshed by `Mesh.surfaceNets`
+(`cat.js`); its coat is sixteen shells of that mesh cut to hairs (`cat.bk`). It
+breathes, an ear goes now and then, and it purrs to whoever comes close.
+
 ## Files
 
 | File | What |
@@ -47,6 +55,9 @@ Across the lane a gas lamp and the neighbours' windows are lit at dusk.
 | `matters.js`, `shaders/stuff.bk` | the matters things are made of, by number, and how each looks |
 | `bench.js` | the bench: tools, the lamp, the movement on its stand, the hanging lamp |
 | `furnish.js` | the clocks in their places, the watches, the cabinet, shelves, rug, papers |
+| `living.js` | the coat, hat, scarf and umbrella, the curtains, the tea |
+| `stove.js`, `shaders/steam.bk` | the stove, its fire by the hour, its kettle; the steam |
+| `cat.js`, `shaders/cat.bk` | the cat |
 | `clocks.js`, `skeleton.js` | each kind of clock's case; the skeleton clock |
 | `works.js` | their going: trains, pendulums, hands, strikes |
 | `dials.js` | their dials, drawn |

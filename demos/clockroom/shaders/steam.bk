@@ -1,0 +1,74 @@
+// Steam off a kettle's spout or a mug, marched through the box about it: it
+// goes up in the room's still air, curls, and is gone in a hand or two. Seen
+// by the light about in the room, and by the lamps'.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import noise;
+
+struct Params {
+    foot: vec3<f32>,    // where it rises from
+    tall: f32,          // how high it is gone by, and the box's side (m)
+    wide: f32,          // how wide it starts (m)
+    strong: f32,
+    t: f32,
+    lamp: f32,          // how far the lamps are up, 0..1
+    round: vec3<f32>,   // the daylight about in the room
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+const STEPS: i32 = 18;
+
+fn thick(q: vec3<f32>) -> f32 {
+    let y = q.y;
+    if (y < 0.0 || y > params.tall) { return 0.0; }
+    let k = y / params.tall;
+    // It wanders the more the higher.
+    let mid = vec2<f32>(sin(y * 17.0 - params.t * 1.9) + 0.6 * sin(y * 29.0 - params.t * 2.7), sin(y * 13.0 - params.t * 1.6 + 2.0)) * (0.16 * y * k);
+    let wide = params.wide * (1.0 + 2.6 * k) + 0.10 * y;
+    let r = length(q.xz - mid) / wide;
+    if (r > 1.5) { return 0.0; }
+    let up = vec3<f32>(0.0, params.t * 0.13, 0.0);
+    let curl = noise::at(field, (q - up) * vec3<f32>(5.0, 2.6, 5.0) + vec3<f32>(0.31, 0.0, 0.77)).x;
+    let wisp = noise::at(field, (q - up * 1.15).zxy * vec3<f32>(13.0, 13.0, 8.0)).w;
+    let body = smoothstep(0.1, 1.0, 1.15 - r + (curl - 0.52) * 4.2 + (wisp - 0.45) * 1.5);
+    return body * smoothstep(0.0, 0.06, k) * (1.0 - k) * (1.0 - k) * params.wide / wide;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let dist = max(length(v.world_pos), 1e-3);
+    let dir = v.world_pos / dist;
+    let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
+    let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
+    let jitter = fract(52.9829189 * fract(dot(v.pixel + scene::camera.frame.z, vec2<f32>(0.06711056, 0.00583715))));
+    let eye = scene::camera.eye_world.xyz - params.foot;
+    let reach = 0.34 * params.tall;
+    let a = max(dot(dir.xz, dir.xz), 1e-6);
+    let b = dot(eye.xz, dir.xz);
+    let h = b * b - a * (dot(eye.xz, eye.xz) - reach * reach);
+    var near_t: f32 = 0.0;
+    var far_t: f32 = 0.0;
+    if (h > 0.0) {
+        near_t = max((-b - sqrt(h)) / a, 0.0);
+        far_t = min((-b + sqrt(h)) / a, far);
+    }
+    let step = max(far_t - near_t, 0.0) / (STEPS as f32);
+    var through: f32 = 1.0;
+    for (var i: i32 = 0; i < STEPS; i += 1) {
+        if (step <= 0.0) { break; }
+        through *= exp(-thick(eye + dir * (near_t + step * (i as f32 + jitter))) * params.strong * 26.0 * step);
+    }
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.roughness = 1.0;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.0;
+    out.glint = 1.0;
+    out.emissive = params.round * 1.9 + vec3<f32>(1.0, 0.64, 0.34) * (7.0 * params.lamp);
+    out.alpha = 1.0 - through;
+    return out;
+}

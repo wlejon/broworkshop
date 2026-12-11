@@ -1,0 +1,113 @@
+// The cat's coat: ginger, barred darker over its back and ringed down its
+// tail, white at its chin and paws. Each shell of the mesh is the same shape
+// stood off it by so much of the hair's length, cut to the hairs that reach
+// so far, and the hair lies back along its body.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import hewn;
+
+struct Params {
+    hair: f32,      // how long it is (m)
+    breath: f32,    // how far its breath is in, 0..1
+    ear: f32,       // how far an ear is turned, -1..1
+    head: vec3<f32>, on: vec3<f32>, side: vec3<f32>, up: vec3<f32>,   // its head (cat.js's HEAD)
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let p = v_in.pos;
+    let n = v_in.normal;
+    let what = floor(v_in.color.x * 8.0 + 0.5);
+    let shell = v_in.color.y;
+    // Round its ring from the haunch to the neck: 0 to 1.
+    let round_ = atan2(p.z, p.x);
+    let ear = what > 1.5 && what < 2.5 ? 1.0 : 0.0;
+    let long = what < 0.5 ? 1.0 : (what < 1.5 ? 0.42 : (ear > 0.5 ? 0.16 : (what < 3.5 ? 0.35 : 0.85)));
+    // The hair lies toward its tail, and down its sides.
+    let tail = what > 3.5 ? -1.0 : 1.0;
+    let back = vec3<f32>(-sin(round_), 0.0, cos(round_)) * tail;
+    let lies = normalize(select(what > 0.5 && what < 2.5, params.up * (what > 1.5 ? 0.9 : 0.35) - params.on + params.side * (8.0 * dot(p - params.head, params.side)), back) + vec3<f32>(0.0, -0.35, 0.0));
+    let flat_ = lies - n * dot(lies, n);
+    let up = params.hair * long * shell;
+    let flank = smoothstep(0.035, 0.10, p.y) * (what < 0.5 ? 1.0 : 0.0) * smoothstep(0.02, -0.05, p.z);
+    var q = p + n * (up * 0.75) + flat_ * (up * shell * 0.95) + (n * 0.0034 + vec3<f32>(0.0, 0.0022, 0.0)) * (params.breath * flank);
+    // (One ear, and not the other.)
+    let on_ear = ear * step(0.0, dot(p - params.head, params.side)) * smoothstep(0.030, 0.058, dot(p - params.head, params.up));
+    q += (params.side * 0.0065 - params.on * 0.003) * (params.ear * on_ear);
+    v.pos = q;
+    v.v0 = vec4<f32>(p, shell);
+    v.v1 = vec4<f32>(flat_, what);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v0.xyz;
+    let shell = v.v0.w;
+    let what = v.v1.w;
+    let n = normalize(s.normal);
+    // The hairs: a cell each, across the way they lie, and how far each reaches.
+    let cells = p * 980.0;
+    let cell = floor(cells);
+    let each = fract(sin(dot(cell, vec3<f32>(127.1, 311.7, 74.7))) * 43758.5453);
+    let reach = 0.35 + 0.65 * each;
+    let in_ = length(fract(cells) - vec3<f32>(0.5));
+    let cut = step(shell, reach) * step(in_, 0.80 - 0.42 * shell);
+    // (Too far off to tell one from the next, their share.)
+    let fine = hewn::grain_of(cells);
+    let share = clamp((1.0 - shell) * 1.15, 0.0, 1.0) * (0.75 - 0.4 * shell);
+    let tuft = hewn::noise(field, p * 22.0).x;
+    out.alpha = shell <= 0.0 ? 1.0 : mix(cut, share, smoothstep(0.8, 2.2, fine)) * smoothstep(0.0, 0.25, 1.22 - shell + (tuft - 0.5) * 1.4);
+
+    // Its colours.
+    let round_ = atan2(p.z, p.x);
+    let wob = hewn::noise(field, p * 4.2);
+    let bars = 0.5 + 0.5 * sin(round_ * 15.0 + 9.0 * (wob.x - 0.5) + p.y * 22.0);
+    var bar = smoothstep(0.42, 0.86, bars) * smoothstep(0.025, 0.07, p.y);
+    if (what > 3.5) { bar = smoothstep(0.35, 0.8, 0.5 + 0.5 * sin(round_ * 22.0)); }
+    // (On its head: h across it, up it, and out of its face.)
+    let off = p - params.head;
+    let h = vec3<f32>(dot(off, params.side), dot(off, params.up), dot(off, params.on));
+    if (what > 0.5 && what < 1.5) {
+        // The bars of its brow, and those back from the corners of its eyes.
+        let brow = smoothstep(0.45, 0.9, 0.5 + 0.5 * cos(h.x * 640.0)) * smoothstep(0.012, 0.022, h.y) * smoothstep(0.024, 0.018, abs(h.x));
+        let cheek = smoothstep(0.5, 0.9, 0.5 + 0.5 * cos((h.y + 0.25 * abs(h.x)) * 560.0 + 1.0)) * smoothstep(0.022, 0.030, abs(h.x)) * smoothstep(0.016, 0.006, h.y);
+        bar = 0.85 * max(brow, cheek);
+    }
+    if (what > 2.5 && what < 3.5) { bar *= 0.5; }
+    var color = mix(vec3<f32>(0.560, 0.275, 0.092), vec3<f32>(0.275, 0.098, 0.026), bar);
+    color *= 0.82 + 0.36 * tuft;
+    let muzzle = (what > 0.5 && what < 1.5) ? max(smoothstep(0.0215, 0.0155, length((h - vec3<f32>(0.0, -0.018, 0.034)) * vec3<f32>(0.85, 1.0, 1.0))), smoothstep(-0.018, -0.026, h.y)) : 0.0;
+    let foot = (what > 2.5 && what < 3.5) ? smoothstep(0.012, -0.012, p.x) : 0.0;
+    let pale = clamp(max(max(muzzle, foot), (what < 0.5 ? smoothstep(0.034, 0.012, p.y) * smoothstep(0.02, 0.07, p.z) : 0.0)), 0.0, 1.0);
+    color = mix(color, vec3<f32>(0.70, 0.64, 0.54), pale);
+    // Within its ears it is bare, and pink.
+    if (what > 1.5 && what < 2.5) { color = mix(color, vec3<f32>(0.50, 0.24, 0.17), 0.8 * smoothstep(0.35, 0.8, dot(n, params.on)) * smoothstep(0.0125, 0.0075, abs(abs(h.x) - 0.0245))); }
+    // Deep in the coat no light comes; the tips are the palest.
+    let deep = mix(0.34, 1.12, pow(shell, 0.7));
+    color *= deep;
+    // Its nose, its eyes shut, the line of its mouth.
+    let of_face = (what > 0.5 && what < 1.5 && h.z > 0.012) ? 1.0 : 0.0;
+    let nose = of_face * smoothstep(0.0012, 0.0, abs(h.x) + 0.75 * abs(h.y + 0.0070) - 0.0046) * smoothstep(0.036, 0.040, h.z);
+    color = mix(color, vec3<f32>(0.36, 0.115, 0.095), nose);
+    // (An eye shut is a line that dips between its corners.)
+    let ex = abs(h.x) - 0.0175;
+    let lid = abs(h.y - (0.0030 + 0.030 * ex + 52.0 * ex * ex));
+    let eye = of_face * smoothstep(0.0016, 0.0006, lid) * smoothstep(0.0090, 0.0072, abs(ex));
+    let mouth = of_face * max(smoothstep(0.0011, 0.0004, abs(h.x)) * step(-0.0175, h.y) * step(h.y, -0.010), smoothstep(0.0012, 0.0004, abs(h.y + 0.0175 + 0.0035 * sin(min(abs(h.x) * 330.0, 3.4)))) * step(abs(h.x), 0.0105)) * step(0.028, h.z);
+    color = mix(color, vec3<f32>(0.022, 0.012, 0.008), max(eye, 0.75 * mouth));
+    if ((nose > 0.5 || eye > 0.5) && shell > 0.25) { out.alpha = 0.0; }
+    out.base_color = color;
+    out.roughness = nose > 0.5 ? 0.35 : 0.72;
+    out.metallic = 0.0;
+    out.specular = nose > 0.5 ? 0.8 : 0.35;
+    // (A hair shines across the way it lies.)
+    let t = normalize(v.v1.xyz + n * 0.35 + vec3<f32>(1e-4, 0.0, 0.0));
+    out.normal = normalize(n + (vec3<f32>(each, fract(each * 7.0), fract(each * 13.0)) - vec3<f32>(0.5)) * 0.45 * shell + t * 0.15);
+    return out;
+}

@@ -7,7 +7,10 @@ import { createAir } from "/app/air.js";
 import { BENCH, createBench } from "/app/bench.js";
 import { furnish } from "/app/furnish.js";
 import { SUNNY, createDaylight } from "/app/light.js";
+import { createCat } from "/app/cat.js";
+import { lived } from "/app/living.js";
 import { createRain } from "/app/rain.js";
+import { STOVE, createStove, kindle } from "/app/stove.js";
 import { ROOM, createShell } from "/app/shell.js";
 import { OF } from "/app/matters.js";
 import { createWorks } from "/app/works.js";
@@ -20,14 +23,17 @@ const SETTLED = [1.2, 4];
 const STANDS = [
     [BENCH.x - BENCH.w / 2, ROOM.front, BENCH.x + BENCH.w / 2, BENCH.z + BENCH.d / 2, 0.8], [-ROOM.x, 0.14, -ROOM.x + 0.28, 0.70, 2.2],
     [ROOM.x - 0.42, -0.23, ROOM.x, 0.95, 0.88], [0.35, ROOM.back - 0.46, 1.55, ROOM.back, 0.5],
+    [STOVE.x - 0.28, STOVE.z - 0.30, ROOM.x, ROOM.back, 2.6],
 ];
+/** Where the cat lies, and how it is turned. */
+const BLANKETS = [[0.72, 0.556, ROOM.back - 0.235], Math.PI + 0.28];
 
 /** `step(part)` is told each of loading.js's parts as it is begun, and waited for. */
 export async function createRoom(scene, step) {
     const rnd = random(1907);
     await step('shell');
     const { texture: field } = await cloudField(), stuff = createStuff(scene, {
-        of: OF, uniforms: { lamps: 0, dark: 0, wet: 0, shut: 0, round: [0, 0, 0] }, textures: { field },
+        of: OF, uniforms: { lamps: 0, dark: 0, wet: 0, shut: 0, round: [0, 0, 0], fire: 0 }, textures: { field },
         // (What stands on the bench or hangs over it mirrors another picture of the room than what is on the floor: the probes, below.)
         groupOf: ([, y]) => (y > 0.7 ? 'on the bench' : y < -1 ? 'lane' : 'room'),
         // (What gives light stands round a light, and must not shut it in.)
@@ -38,6 +44,8 @@ export async function createRoom(scene, step) {
     const bench = createBench(stuff, rnd);
     await step('clocks');
     const works = createWorks(), clocks = furnish(stuff, works, rnd);
+    await step('stove');
+    const stove = createStove(stuff, rnd), { mug } = lived(stuff, rnd);
     await step('polish');
     const still = await stuff.done();
 
@@ -57,10 +65,11 @@ export async function createRoom(scene, step) {
 
     const day = createDaylight(scene, { panes: shell.panes, lane: shell.lamp, stuff, lamps: bench });
     const air = await createAir(scene, { sunny: SUNNY, lamp: bench.lights[0] }), weather = await createRain(scene, { day, stuff, lamp: shell.lamp });
+    const fire = await kindle(scene, stove, { stuff, day, mug, field }), cat = await createCat(scene, stuff.place(...BLANKETS), { field });
 
     let here = [0, 1.5, 0], seen = null, since = 0;
     const room = {
-        scene, day, stuff, shell, bench, works, clocks, still, probes, air, weather, far: 400,
+        scene, day, stuff, shell, bench, works, clocks, still, probes, air, weather, stove: fire, cat, far: 400,
         keys: {
             lamp: {
                 icon: '<path d="M8 4.5 H16 L19.5 13 H4.5 Z"/><path d="M12 13 V19.5"/><path d="M8.5 19.5 H15.5"/>',
@@ -77,6 +86,8 @@ export async function createRoom(scene, step) {
             works.update(dt, day.hour, day.gliding);
             for (const c of works.clocks) c.live?.(dt);
             air.update(here, day);
+            fire.update(dt);
+            cat.update(dt);
             // What the brass mirrors is taken again as the light changes, and
             // as it has gone round the walls a while after.
             const before = since;
@@ -95,6 +106,7 @@ export async function createRoom(scene, step) {
         },
     };
     day.settle();
+    fire.settle();
     works.update(0, day.hour, true);
     return room;
 }
@@ -127,4 +139,7 @@ export const VIEWS = {
     cuckoo: { eye: [-1.55, 1.68, -0.5], at: [-2.3, 1.66, -0.62], fov: 46 },
     watches: { eye: [1.28, 1.6, -1.35], at: [1.32, 1.61, -2], fov: 40 },
     door: { eye: [-0.9, 1.5, -1.0], at: [0.3, 1.15, 2.2], fov: 62 },
+    stove: { eye: [0.05, 1.18, 0.35], at: [1.5, 0.74, 2.05], fov: 58 },
+    cat: { eye: [0.62, 0.92, 1.18], at: [0.74, 0.60, 1.96], fov: 40 },
+    pegs: { eye: [-1.25, 1.45, 0.45], at: [-1.95, 1.28, 2.2], fov: 52 },
 };

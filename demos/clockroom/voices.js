@@ -163,7 +163,43 @@ export function taps(sr, seed, { seconds = 13, drops = 34 } = {}) {
     return level(filtered(out, sr, 'low', 5200), 0.08);
 }
 
-/** The lane through the glass:a low breath of air and town, nothing in it one could name. */
+/**
+ * A cat's purr, heard close: its throat opens and shuts some 25 times a
+ * second, each a small thud in its chest with a rasp of air after it; a little
+ * quicker and louder as it breathes in, and all but a stop as it turns.
+ */
+export function purr(sr, seed, { breaths = 5, seconds = 3.1 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * breaths * seconds), thud = new Float32Array(n), air = new Float32Array(n);
+    for (let b = 0; b < breaths; b++) {
+        const long = seconds, inward = 0.44;
+        for (let t = 0; t < long;) {
+            const k = t / long, going = k < inward, s = going ? k / inward : (k - inward) / (1 - inward), swell = Math.sin(Math.PI * Math.min(1, Math.max(0, s))) ** 0.45;
+            const loud = swell * (going ? 1 : 0.72) * (0.8 + 0.4 * rnd()), from = Math.floor((b * long + t) * sr);
+            for (const [hz, g, tail] of [[going ? 92 : 78, 1, 0.011], [going ? 188 : 160, 0.75, 0.008], [335, 0.38, 0.006], [610, 0.16, 0.004]]) {
+                const w = TAU * hz * (0.97 + 0.06 * rnd()) / sr;
+                for (let i = 0, m = Math.floor(5 * tail * sr); i < m; i++) thud[(from + i) % n] += loud * g * Math.sin(w * i) * Math.exp(-i / (tail * sr)) * Math.min(1, i / (0.0012 * sr));
+            }
+            for (let i = 0, m = Math.floor(0.030 * sr); i < m; i++) air[(from + i) % n] += loud * (rnd() * 2 - 1) * Math.exp(-i / (0.009 * sr)) * Math.min(1, i / (0.003 * sr));
+            t += (going ? 1 / 27 : 1 / 23.5) * (0.96 + 0.08 * rnd());
+        }
+    }
+    const rasp = level(filtered(filtered(air, sr, 'high', 380), sr, 'low', 2400), 1), chest = level(thud, 1);
+    return level(chest.map((v, i) => v + 0.24 * rasp[i]), 0.1);
+}
+
+/** A kettle kept just off the boil: small bubbles that shut again before they are up, close on each other's heels, and its lid's faint tremble. */
+export function simmer(sr, seed, { seconds = 14, bubbles = 420 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n), hiss = new Float32Array(n);
+    for (let k = 0; k < bubbles * seconds; k++) {
+        const from = Math.floor(rnd() * n), hz = 900 + 3200 * rnd() ** 2, w = TAU * hz / sr, tail = 1.4 / hz, loud = 0.15 + rnd() ** 4;
+        for (let i = 0, m = Math.floor(5 * tail * sr); i < m; i++) out[(from + i) % n] += loud * Math.sin(w * i * (1 + 0.15 * i / m)) * Math.exp(-i / (tail * sr));
+    }
+    for (let i = 0; i < n; i++) hiss[i] = (rnd() * 2 - 1) * (1 + 0.4 * Math.sin(TAU * 3 * i / n) + 0.25 * Math.sin(TAU * 7 * i / n + 2));
+    const body = level(filtered(filtered(hiss, sr, 'high', 300), sr, 'low', 1500), 1), top = level(out, 1);
+    return level(top.map((v, i) => v + 0.8 * body[i]), 0.08);
+}
+
+/** The lane through the glass: a low breath of air and town, nothing in it one could name. */
 export function lane(sr, seed, { seconds = 21 } = {}) {
     const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
     let a = 0, b = 0;

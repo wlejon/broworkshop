@@ -95,6 +95,19 @@ test('a shower comes over, wets the glass and darkens the room, and passes', () 
     check(weather.rain === 0 && weather.beads === 0 && weather.grey === 0 && !weather.node.visible && Math.abs(day.sunny - sun) < 1e-6, 'and it is fair again');
 });
 
+test('the stove is kept in by day and made up for the evening, and the cat sleeps on', () => {
+    const { stove, cat } = globalThis.clockroom;
+    day.apply(HOURS.day);
+    stove.settle();
+    const low = stove.heat;
+    day.apply(HOURS.night);
+    stove.settle();
+    check(low > 0.3 && low < 0.6 && stove.heat > 0.9, `${low.toFixed(2)} by day, ${stove.heat.toFixed(2)} by night`);
+    const breaths = [];
+    for (let i = 0; i < 60; i++) { run(0.125); breaths.push(cat.breath); }
+    check(Math.min(...breaths) < 0.05 && Math.max(...breaths) > 0.95, `it breathes: ${Math.min(...breaths).toFixed(2)} to ${Math.max(...breaths).toFixed(2)}`);
+});
+
 test('one keeps within the walls, and out of the bench', () => {
     look('room');
     for (let k = 0; k < 8; k++) {
