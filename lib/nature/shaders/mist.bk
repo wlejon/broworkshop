@@ -1,35 +1,20 @@
-// Morning mist lying in the valley: thin, thickest on the water, gone a few
-// metres up, drifting in banks.
+// What hangs in the air (haze.bk), marched: the morning's mist, thickest on
+// the water, gone a few metres up, drifting in banks; rain in its sheets and
+// snow in its flurries.
 module hook;
 
 import volume;
 import scene;
 import lighting;
+import haze;
 
 struct Params {
-    density: f32,   // extinction on the water, 1/m
-    height: f32,    // the height it thins by e over, m
-    g: f32,         // how much it scatters forward
-    rain: f32,      // how hard it rains, 0..1
-    sunlit: f32,    // how far the sun itself shines on it
-    pour: f32,      // how far the rain has come on to pour, 0..1
-    snow: f32,      // how hard it snows, 0..1
+    haze: vec4<f32>,    // haze.bk's
+    fall: vec4<f32>,
 }
 @binding(4, 0) var params: uniform<Params>;
 
-const RAIN: f32 = 0.0018;   // a hard shower's extinction, 1/m
-const SNOW: f32 = 0.009;    // thick snow's
-
-// What a fall of rain sends of the sun back along a ray `c` (cosine) from
-// it: nearly all on past the drop, and, 42 degrees round from the shadow of
-// the eye, the bow, red outmost; within it the sky is lighter. The second
-// bow is at 51, the other way about.
-fn bow(c: f32) -> vec3<f32> {
-    let a = acos(clamp(-c, -1.0, 1.0)) * 57.2958;
-    let d = (vec3<f32>(a) - vec3<f32>(42.1, 41.4, 40.5)) / vec3<f32>(0.55, 0.5, 0.55);
-    let e = (vec3<f32>(a) - vec3<f32>(50.6, 51.8, 53.4)) / vec3<f32>(0.9, 0.9, 0.95);
-    return exp(-d * d) * 0.13 + exp(-e * e) * 0.022 + vec3<f32>(0.02 * smoothstep(42.0, 39.0, a));
-}
+const STEPS: i32 = 28;
 
 // A downpour comes over the land in sheets, some tens of metres apart, on
 // the wind: how thick it falls at p, about 1.
@@ -37,11 +22,8 @@ fn sheets(p: vec3<f32>) -> f32 {
     let t = scene::camera.wind_params.x;
     // (They lean as the rain does.)
     let z = p.z - 9.0 * t + 0.5 * p.y;
-    return 1.0 + params.pour * (0.55 * sin(z * 0.12 + 1.7 * sin(p.x * 0.031 + 0.1 * t)) + 0.35 * sin(z * 0.29 + p.x * 0.11));
+    return 1.0 + params.fall.y * (0.55 * sin(z * 0.12 + 1.7 * sin(p.x * 0.031 + 0.1 * t)) + 0.35 * sin(z * 0.29 + p.x * 0.11));
 }
-
-const STEPS: i32 = 28;
-const FAR: f32 = 260.0;
 
 fn bank(p: vec3<f32>) -> f32 {
     let t = scene::camera.wind_params.x * 0.12;
@@ -51,13 +33,11 @@ fn bank(p: vec3<f32>) -> f32 {
 }
 
 pub fn volume(ray: volume::Ray) -> volume::Light {
-    let far = min(ray.scene_dist, FAR);
-    let c = dot(ray.dir, lighting::to_sun());
-    let g = params.g;
-    let phase = (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5));
+    let far = min(ray.scene_dist, haze::FAR);
+    let sent = haze::sent(dot(ray.dir, lighting::to_sun()), params.haze, params.fall);
+    let rains = haze::rain_of(params.fall);
+    let snows = haze::snow_of(params.fall);
     let jitter = fract(52.9829189 * fract(dot(ray.pixel + 5.588 * volume::march_index(),vec2<f32>(0.06711056, 0.00583715))));
-    var wet: vec3<f32> = vec3<f32>(0.0);
-    if (params.rain > 0.0) { wet = bow(c) * params.sunlit + vec3<f32>(0.02 + 1.2 * pow(max(c, 0.0), 24.0)); }
     var through: f32 = 1.0;
     var light: vec3<f32> = vec3<f32>(0.0);
     var mean: f32 = 0.0;
@@ -70,17 +50,16 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         last = end;
         let p = ray.dir * at;
         let w = p + scene::camera.eye_world.xyz;
-        let thin = params.density * exp(-max(w.y, 0.0) / params.height) * bank(w);
-        let rain = RAIN * params.rain * (1.0 + 4.0 * params.pour) * sheets(w);
+        var sigma = params.haze.x * exp(-max(w.y, 0.0) / params.haze.y) * bank(w);
+        var rain: f32 = 0.0;
+        if (rains > 0.0) { rain = rains * sheets(w); }
         // (Flakes send the light on every way, as the mist does, and come in flurries.)
-        let flakes = SNOW * params.snow * (0.4 + 0.6 * bank(w * vec3<f32>(0.6, 0.6, 0.6)));
-        let sigma = thin + flakes + rain;
-        let pass = exp(-sigma * d);
-        let lit = volume::sun_light(p) * mix(vec3<f32>(phase), wet, rain / max(sigma, 1e-6)) + volume::sky_light(p, vec3<f32>(0.0, 1.0, 0.0));
-        let share = through * (1.0 - pass);
-        light += lit * share;
+        if (snows > 0.0) { sigma += snows * (0.4 + 0.6 * bank(w * vec3<f32>(0.6, 0.6, 0.6))); }
+        sigma += rain;
+        let share = through * (1.0 - exp(-sigma * d));
+        light += haze::lit(p, sent, rain / max(sigma, 1e-6)) * share;
         mean += at * share;
-        through *= pass;
+        through -= share;
     }
     let cover = max(1.0 - through, 1e-4);
     return volume::light(light, through, mean / cover);

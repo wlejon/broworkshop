@@ -5,7 +5,7 @@ import { createYear } from "/lib/nature/year.js";
 import { createClouds } from "/lib/nature/clouds.js";
 import { createBreeze } from "/lib/nature/wind.js";
 import { createWeather } from "/lib/nature/weather.js";
-import { program } from "/lib/nature/build.js";
+import { createHaze } from "/lib/nature/haze.js";
 import { layered, loadScan } from "/lib/nature/scans.js";
 import { createSea } from "/lib/nature/sea.js";
 import { createTerrain } from "/lib/nature/terrain.js";
@@ -58,9 +58,9 @@ export async function createShore(scene, step) {
     const gulls = await createGulls(scene), sanderlings = await createSanderlings(scene, { sea, groundAt });
     await step('sky');
     const clouds = await createClouds(scene, sea.node, sun);
-    const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.001, height: 12, g: 0.66 }) });
-    const day = createDay(scene, { sun, mist, clouds, sunWay: SUN, moonWay: MOON, haze: 0.0009 });
-    const weather = await createWeather(scene, { day, breeze, water: sea.node, groundAt });
+    const haze = await createHaze(scene, { density: 0.0009, height: 12, water: [sea.node] });
+    const day = createDay(scene, { sun, haze, clouds, sunWay: SUN, moonWay: MOON });
+    const weather = await createWeather(scene, { day, breeze, groundAt });
     const year = createYear(scene, { plants: [ground, ...grass], others: [], onTurn: (now) => day.setYear(now) });
     year.apply(1);
     sea.settle(40);
@@ -81,7 +81,7 @@ export async function createShore(scene, step) {
         sea.lay(eye);
         for (const lay of about) lay(eye);
     };
-    return { scene, day, year, weather, sun, mist, clouds, breeze, sea, gulls, sanderlings, ground, stones, grass, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
+    return { scene, day, year, weather, sun, haze, clouds, breeze, sea, gulls, sanderlings, ground, stones, grass, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
 }
 
 /** Where the cove is looked at from. */

@@ -13,12 +13,13 @@ import custom;
 import mirror;
 import rings;
 import flame;
+import haze;
 
 struct Params {
     fire_lit: f32,          // the fire, as fire.bk has it
     fire_foot: vec3<f32>,
-    rain: f32,              // how hard it falls, 0..1
-    pour: f32,              // how far it has come on to pour, 0..1
+    haze: vec4<f32>,        // what hangs in the air and falls (haze.bk)
+    fall: vec4<f32>,
     frost: f32,             // how far ice has grown out from the banks, 0..1
     stir0: vec4<f32>,       // what has broken the water (stirs.js): x, z, s ago, how hard (0 none)
     stir1: vec4<f32>,
@@ -125,7 +126,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let full = 1.0 / sqrt(wa * wa + wb * wb);
     let calm = mix(0.45, 1.0, smoothstep(0.0, 0.1, depth));
     var rain = rings::Rings { slope: vec2<f32>(0.0), lost: 0.0, crown: 0.0 };
-    if (params.rain > 0.0) { rain = rings::fallen(at - flow * 0.35 * fract(time * 0.1), foot, time, params.rain, params.pour); }
+    if (params.fall.x > 0.0) { rain = rings::fallen(at - flow * 0.35 * fract(time * 0.1), foot, time, params.fall.x, params.fall.y); }
     let sent = stirred(at, foot, params.stir0) + stirred(at, foot, params.stir1) + stirred(at, foot, params.stir2) + stirred(at, foot, params.stir3);
     let slope = (ra.slope * wa + rb.slope * wb) * full * calm + rain.slope + sent;
     let lost = (ra.lost * wa + rb.lost * wb) * calm * calm + rain.lost;
@@ -162,12 +163,15 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.base_color = vec3<f32>(0.0);
     // Its reflection is worked out here: the sky's own is put out.
     out.sky_visibility = 0.0;
-    out.emissive = scene::sample_scene_color(bed) * clear * (1.0 - f) + mirror * f;
+    // (The frame has the haze before the bed in it already: that is the
+    // water's own haze, put on again.)
+    let veil = haze::over(v.world_pos, params.haze, params.fall);
+    let seen_bed = max(scene::sample_scene_color(bed) - veil.light, vec3<f32>(0.0)) * clear;
+    out.emissive = seen_bed * (1.0 - f) + mirror * (f * veil.through) + veil.light;
+    out.specular = veil.through;
     if (rain.crown > 0.0) {
         let white = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.25 + lighting::sun_light(v.world_pos) * 0.1;
-        out.emissive = mix(out.emissive, white, min(rain.crown, 0.85));
-        // (The frame it bends has the rain's haze in it already (mist.bk), which no depth of water has taken anything from.)
-        out.emissive = mix(scene::sample_scene_color(uv), out.emissive, exp(-0.0025 * params.rain * (1.0 + 4.0 * params.pour) * dist));
+        out.emissive = mix(out.emissive, white * veil.through + veil.light, min(rain.crown, 0.85));
     }
     out.roughness = clamp(sqrt(0.045 * 0.045 + sqrt(lost) * 0.9), 0.045, 0.5);
     out.metallic = 0.0;

@@ -24,6 +24,11 @@ struct Params {
 @binding(4, 2) var rock_relief: texture2d<vec4<f32>>;
 @binding(4, 3) var moss: texture2d<vec4<f32>>;
 
+// The share of the land's snow that lies on it at p (the world's): none where the sea comes.
+fn snowed(p: vec3<f32>) -> f32 {
+    return drift::lies(p, params.hearth) * (params.tide > 0.0 ? smoothstep(0.75 * params.tide, 1.1 * params.tide, p.y) : 1.0);
+}
+
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     // instance_color: rgb the stone's tone, w its size (m).
@@ -34,7 +39,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let deep = scene::snow(at.y);
     if (deep > 0.0) {
         let size = max(v_in.instance_color.w, 0.001);
-        v.pos.y += deep * min(0.07, 0.22 * size) / size * smoothstep(0.1, 0.75, v_in.normal.y) * drift::lies(at, params.hearth);
+        v.pos.y += deep * min(0.07, 0.22 * size) / size * smoothstep(0.1, 0.75, v_in.normal.y) * snowed(at);
     }
     return v;
 }
@@ -92,7 +97,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
             smoothstep(0.5, 0.25, up) * smoothstep(-0.2, 0.6, s.normal.y) * smoothstep(0.25, 0.6, v.instance_color.w));
     }
     m = matter::wetted(m, wet);
-    out.snow = drift::lies(vec3<f32>(v.world_pos.x + scene::camera.eye_world.x, y, v.world_pos.z + scene::camera.eye_world.z), params.hearth);
+    out.snow = snowed(vec3<f32>(v.world_pos.x + scene::camera.eye_world.x, y, v.world_pos.z + scene::camera.eye_world.z));
     // (Raised by snow, its sides are drawn out, and the scan's relief with them.)
     m.tilt *= 1.0 - 0.9 * out.snow * smoothstep(0.1, 0.5, scene::snow(y));
     let side = normalize(cross(s.normal, vec3<f32>(0.31, 0.2, 0.93)));

@@ -1,0 +1,73 @@
+// What hangs and falls in a place's air, and the light it sends the eye: the
+// mist on the low ground, rain, snow. mist.bk marches it as far as there is
+// something solid; what is drawn after that, as water is, puts on its own
+// share of it (over). day.js has it, in two parts:
+//   haze: x the mist's extinction on the water (1/m), y the height it thins
+//         by e over (m), z how much it scatters forward, w how far the sun
+//         itself shines on it (0..1)
+//   fall: x how hard it rains, y how far that has come on to pour, z how hard
+//         it snows (0..1 each)
+module haze;
+
+import lighting;
+import scene;
+
+pub const FAR: f32 = 260.0;     // m; past it the air itself has the rest
+const RAIN: f32 = 0.0018;       // a hard shower's extinction, 1/m
+const SNOW: f32 = 0.009;        // thick snow's
+
+pub fn rain_of(fall: vec4<f32>) -> f32 { return RAIN * fall.x * (1.0 + 4.0 * fall.y); }
+pub fn snow_of(fall: vec4<f32>) -> f32 { return SNOW * fall.z; }
+
+// What a fall of rain sends of the sun back along a ray `c` (cosine) from
+// it: nearly all on past the drop, and, 42 degrees round from the shadow of
+// the eye, the bow, red outmost; within it the sky is lighter. The second
+// bow is at 51, the other way about.
+fn bow(c: f32) -> vec3<f32> {
+    let a = acos(clamp(-c, -1.0, 1.0)) * 57.2958;
+    let d = (vec3<f32>(a) - vec3<f32>(42.1, 41.4, 40.5)) / vec3<f32>(0.55, 0.5, 0.55);
+    let e = (vec3<f32>(a) - vec3<f32>(50.6, 51.8, 53.4)) / vec3<f32>(0.9, 0.9, 0.95);
+    return exp(-d * d) * 0.13 + exp(-e * e) * 0.022 + vec3<f32>(0.02 * smoothstep(42.0, 39.0, a));
+}
+
+// The shares of the sun's light the mist and the rain send back along a ray
+// `c` (cosine) from it.
+pub struct Sent { mist: vec3<f32>, rain: vec3<f32> }
+pub fn sent(c: f32, haze: vec4<f32>, fall: vec4<f32>) -> Sent {
+    let g = haze.z;
+    var out = Sent { mist: vec3<f32>((1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5))), rain: vec3<f32>(0.0) };
+    if (fall.x > 0.0) { out.rain = bow(c) * haze.w + vec3<f32>(0.02 + 1.2 * pow(max(c, 0.0), 24.0)); }
+    return out;
+}
+
+// The light of what hangs at p (camera-relative), `wet` of it rain (0..1).
+pub fn lit(p: vec3<f32>, sent: Sent, wet: f32) -> vec3<f32> {
+    return lighting::sun_light(p) * mix(sent.mist, sent.rain, wet) + lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0));
+}
+
+// All that hangs between the eye and p (camera-relative): the light it sends
+// the eye, and the share of p's it lets by.
+pub struct Veil { light: vec3<f32>, through: f32 }
+pub fn over(p: vec3<f32>, haze: vec4<f32>, fall: vec4<f32>) -> Veil {
+    let whole = max(length(p), 1e-3);
+    let far = min(whole, FAR);
+    let dir = p * (1.0 / whole);
+    let y0 = max(scene::camera.eye_world.y, 0.0) / haze.y;
+    let y1 = max(scene::camera.eye_world.y + dir.y * far, 0.0) / haze.y;
+    // (The mean of e^-y over the way.)
+    let drop = y0 - y1;
+    let mean = abs(drop) > 1e-3 ? (exp(-y1) - exp(-y0)) / drop : exp(-y0);
+    let rain = rain_of(fall);
+    let sigma = haze.x * mean + rain + snow_of(fall);
+    let through = exp(-sigma * far);
+    return Veil { light: lit(dir * (0.4 * far), sent(dot(dir, lighting::to_sun()), haze, fall), rain / max(sigma, 1e-6)) * (1.0 - through), through: through };
+}
+
+// What a surface at p sends of its own for the veil to be seen before it, the
+// rest of its light taken by veil.through. The renderer lays the air between
+// on all a surface sends, the veil's light too, though most of that air is
+// beyond the veil: what it will do is undone.
+pub fn before(veil: Veil, p: vec3<f32>) -> vec3<f32> {
+    let air = lighting::air(p, length(p));
+    return (veil.light - air.inscatter * (1.0 - veil.through)) / max(air.transmittance, vec3<f32>(0.02));
+}

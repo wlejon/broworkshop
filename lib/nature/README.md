@@ -49,7 +49,7 @@ of thing laid about the eye.
 | `day.js` | the hour: where the sun and the moon stand on the ways the place gives them, the exposure, the eye's night vision, clouds and stars; `HOURS` |
 | `year.js` | the time of the year: when the leaves come, turn and fall, the grass dies back, snow and ice come and go, insects are about, the sun is high; told to the plants' hooks as `year`, and to a node's own `yearly`; `SEASONS` |
 | `weather.js`, `shaders/rain.bk`, `splash.bk`, `flake.bk` | a shower: the sky closes, rain falls, by spells at random it comes on to pour, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst; in the cold, flakes in a box of their own, and nothing wetted |
-| `shaders/mist.bk` | mist lying low, and the rain and snow further off, with a rainbow when the sun is behind the eye |
+| `haze.js`, `shaders/haze.bk`, `mist.bk` | what hangs in the air: mist lying low, and the rain and snow further off, with a rainbow when the sun is behind the eye; marched before what is solid, and in one step before water, whose hook puts it on itself |
 | `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, the map of the shade they lay on the land (`shaders/shade.bk`), and the map of them over the whole sky that water mirrors (`shaders/dome.bk`; `dome_way.bk` is how a way lies on it) |
 | `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the sky's map and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `wind.js` | the breeze, which comes and goes at random |

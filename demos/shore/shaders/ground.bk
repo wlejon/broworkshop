@@ -175,6 +175,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.base_color = m.color;
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.02, 0.0, y));
     out.metallic = 0.0;
+    // Snow lies down to where the sea comes, which melts it: its edge is a tide's, ragged.
+    out.snow = smoothstep(0.85, 1.25, y + 0.5 * (broad - 0.5) + 0.12 * (soft.height - 0.5) + 0.5 * bare * (wide - 0.8)) * (1.0 - smoothstep(0.1, 0.5, wet) * (1.0 - bare));
     out.specular = mix(0.35, 1.0, max(film, 0.6 * wet));
     let under = smoothstep(0.1, 0.7, v.color.y) * smoothstep(30.0, 10.0, v.cam_dist) * (1.0 - bare) * v.color.x;
     out.sky_visibility = 1.0 - 0.4 * under;

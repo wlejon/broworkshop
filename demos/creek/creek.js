@@ -5,7 +5,8 @@ import { createYear } from "/lib/nature/year.js";
 import { createClouds } from "/lib/nature/clouds.js";
 import { createBreeze } from "/lib/nature/wind.js";
 import { createWeather } from "/lib/nature/weather.js";
-import { grid, hook, program } from "/lib/nature/build.js";
+import { grid, hook } from "/lib/nature/build.js";
+import { createHaze } from "/lib/nature/haze.js";
 import { layered, loadScan } from "/lib/nature/scans.js";
 import { createTerrain } from "/lib/nature/terrain.js";
 import { createWoods } from "/lib/nature/walk.js";
@@ -132,10 +133,10 @@ export async function createCreek(scene, step) {
     // Drawn in this order: the clouds, and the mist before them.
     await step('sky');
     const clouds = await createClouds(scene, water, sun), breeze = createBreeze(scene);
-    const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
+    const haze = await createHaze(scene, { density: 0.0045, height: 3.6, water: [water] });
     const fire = await createFire(scene, scans, clouds.field, water);
     // (It is lit as the sun goes: there to sit by while the sky is still bright.)
-    const day = createDay(scene, { sun, mist, clouds, sunWay: SUN, moonWay: MOON, onTurn: (now) => { fire.dusk = smooth(0.08, 0.3, now.dark); } });
+    const day = createDay(scene, { sun, haze, clouds, sunWay: SUN, moonWay: MOON, onTurn: (now) => { fire.dusk = smooth(0.08, 0.3, now.dark); } });
     const fireflies = await createFireflies(scene);
     await step('birds');
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze });
@@ -143,7 +144,7 @@ export async function createCreek(scene, step) {
     const deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     await step('leaves');
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt, birches: birches.standing });
-    const weather = await createWeather(scene, { day, breeze, water, lamp: fire.light, groundAt });
+    const weather = await createWeather(scene, { day, breeze, lamp: fire.light, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     deer.onDrink = (d) => stirs.at(d.x + 1.05 * Math.sin(d.yaw), d.z + 1.05 * Math.cos(d.yaw), 0.35);
@@ -208,7 +209,7 @@ export async function createCreek(scene, step) {
         turn += EACH;
     };
 
-    const creek = { scene, day, year, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, fireflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
+    const creek = { scene, day, year, weather, sun, haze, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, fireflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
     return creek;
 }
 

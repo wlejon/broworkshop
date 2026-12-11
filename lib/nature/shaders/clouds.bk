@@ -19,15 +19,19 @@ struct Params {
 
 const STEPS: i32 = 110;
 
-// The depth of cloud between p and the sun.
-fn shade(p: vec3<f32>, to: vec3<f32>) -> f32 {
+// The depth of cloud between p and the sun, the more roughly the less of p's
+// light comes through to the eye. Past some depth no more of it is told
+// apart: what is left of the sun's light there has gone round in the heap.
+fn shade(p: vec3<f32>, to: vec3<f32>, through: f32) -> f32 {
+    let wide = through < 0.45;
     var sum: f32 = 0.0;
     var at: f32 = 0.0;
-    var step: f32 = 34.0;
-    for (var i: i32 = 0; i < 5; i += 1) {
-        sum += heaven::thick(field, p + to * (at + 0.5 * step), params.cover, i < 2) * step;
+    var step: f32 = wide ? 70.0 : 34.0;
+    for (var i: i32 = 0; i < (wide ? 3 : 5); i += 1) {
+        sum += heaven::thick(field, p + to * (at + 0.5 * step), params.cover, i < (wide ? 1 : 2)) * step;
+        if (sum * heaven::THICK > 14.0) { break; }
         at += step;
-        step *= 1.9;
+        step *= wide ? 2.5 : 1.9;
     }
     return sum * heaven::THICK;
 }
@@ -35,7 +39,9 @@ fn shade(p: vec3<f32>, to: vec3<f32>) -> f32 {
 pub fn volume(ray: volume::Ray) -> volume::Light {
     let none = volume::light(vec3<f32>(0.0), 1.0, 0.0);
     // The meter's rays stand for the light on the glen, which no heap dims.
-    if (ray.min_width > 0.0 || ray.dir.y < 0.015 || ray.scene_dist < 1e6) { return none; }
+    if (ray.min_width > 0.0 || ray.dir.y < -0.01 || ray.scene_dist < 1e6) { return none; }
+    // (Lower than this nothing is seen of them but the closed deck.)
+    let rise = max(ray.dir.y, 0.015);
     let eye = scene::camera.eye_world.xyz;
     let to = lighting::to_sun();
     let c = dot(ray.dir, to);
@@ -44,8 +50,8 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     var light: vec3<f32> = vec3<f32>(0.0);
     var mean: f32 = 0.0;
 
-    let start = (heaven::BASE - eye.y) / ray.dir.y;
-    let end = min((heaven::TOP - eye.y) / ray.dir.y, start + 8000.0);
+    let start = (heaven::BASE - eye.y) / rise;
+    let end = min((heaven::TOP - eye.y) / rise, start + 8000.0);
     let near = 1.0 - smoothstep(16000.0, 30000.0, start);
     if (near > 0.0 && params.closed < 0.995) {
         let stride = clamp((end - start) / 30.0, 30.0, 130.0);
@@ -61,7 +67,8 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         var till: f32 = -1.0;
         for (var i: i32 = 0; i < STEPS && t < end; i += 1) {
             let striding = t > till;
-            let step = striding ? stride : clamp(0.0045 * t, 9.0, 40.0);
+            // (Longer the less of what is there will be seen.)
+            let step = striding ? stride : clamp(0.0045 * t, 9.0, 40.0) * (2.0 - through);
             let p = ray.dir * (t + (striding ? 0.0 : jitter * step));
             let w = p + eye + vec3<f32>(params.drift.x, 0.0, params.drift.y);
             let d = heaven::thick(field, w,params.cover, !striding);
@@ -75,7 +82,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
             t += step;
             if (d <= 0.0) { continue; }
             till = max(till, t + 3.0 * step);
-            let deep = shade(w, to);
+            let deep = shade(w, to, through);
             let pass = exp(-d * heaven::THICK * step);
             let sun = volume::sun_light(p) * (p0 * exp(-deep) + p1 * exp(-0.32 * deep) + p2 * exp(-0.1 * deep));
             let h = heaven::sat((w.y - heaven::BASE) / (heaven::TOP - heaven::BASE));
@@ -93,10 +100,10 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     }
 
     if (through > 0.01) {
-        let t = (heaven::VEIL - eye.y) / ray.dir.y;
+        let t = (heaven::VEIL - eye.y) / rise;
         let p = ray.dir * t;
         let w = p.xz + eye.xz + params.drift.zw;
-        let depth = heaven::veil(field, w,params.ice, 1.0) * (1.0 - smoothstep(38000.0, 70000.0, t)) / max(sqrt(ray.dir.y), 0.3);
+        let depth = heaven::veil(field, w,params.ice, 1.0) * (1.0 - smoothstep(38000.0, 70000.0, t)) / max(sqrt(rise), 0.3);
         let pass = exp(-depth);
         let sun = volume::sun_light(p) * (0.55 * heaven::phase(c, 0.7) + 0.45 * heaven::phase(c, 0.1));
         let share = through * (1.0 - pass);
@@ -106,7 +113,7 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     }
     // The deck hides them all, and is the sky's own overcast, lighter and darker.
     if (params.closed > 0.0) {
-        let t = (heaven::DECK - eye.y) / ray.dir.y;
+        let t = (heaven::DECK - eye.y) / rise;
         let down = heaven::deck(field, ray.dir.xz * t + eye.xz + params.drift.xy, t);
         light *= (1.0 - params.closed) * down;
         through = mix(through, 1.0, params.closed) * mix(1.0, down, params.closed);
