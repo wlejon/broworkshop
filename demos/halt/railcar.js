@@ -217,6 +217,9 @@ export function createRailcar(scene, stuff, { lamps }) {
                 turnedBy = (turnedBy + moved / WHEEL) % (2 * Math.PI);
                 for (const w of wheels) w.setRotation(Math.sin(turnedBy / 2), 0, 0, Math.cos(turnedBy / 2));
             }
+            // (Where its engine blows out, and which way it heads, for its smoke.)
+            car.pipes = to([0, ROOF + 0.14, 7.4]);
+            car.heading = [s, c];
             if (!here.group.visible) return;
             for (const l of inside) l.node.position = to([0, EAVES - 0.30, l.z]);
             beam.node.position = to([0, 1.52, way * (LONG + NOSE + 0.12)]);

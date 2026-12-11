@@ -23,6 +23,8 @@ export function createService({ car, crossing, signals }) {
         get stage() { return stage; },
         /** Its speed (m/s), how hard it pulls (above 0) or brakes (under), and how far its doors are open. */
         get speed() { return Math.abs(v); }, get pull() { return pull; }, doors: 0,
+        /** Its speed along the line, to +z above 0. */
+        get along() { return v; },
         /** s it has been at this. */
         get since() { return t; },
         /** Told of each thing as it happens: the stages, 'open', 'shut', 'horn'. */
