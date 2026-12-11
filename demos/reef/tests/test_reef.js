@@ -5,7 +5,7 @@
 import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
 
 waitFor(() => Boolean(globalThis.reef), 'the reef', 120000);
-const { scene, look, cam, day, shape, surface, garden, shoals, turtle, manta, sound, VIEWS, HOURS } = globalThis.reef;
+const { scene, look, cam, day, shape, surface, garden, shoals, turtle, manta, eels, jellies, sound, VIEWS, HOURS } = globalThis.reef;
 const run = (s) => runFrames(Math.round(60 * s), { stepMs: 1000 / 60 });
 const fishOf = (s) => { const all = s.state[s.turn].read(new Float32Array(16 * s.told.count)); return Array.from({ length: s.told.count }, (_, i) => ({ p: [...all.subarray(16 * i, 16 * i + 3)], v: [...all.subarray(16 * i + 4, 16 * i + 7)], out: all[16 * i + 12] })); };
 
@@ -60,8 +60,11 @@ test('by night those of the day are in, and the soldierfish out', () => {
     const out = (name) => { const all = fishOf(shoals.kinds[name]); return all.filter((f) => f.out > 0.5).length / all.length; };
     for (const name of ['fusilier', 'anthias', 'chromis', 'parrot']) check(out(name) < 0.1, `${name}: ${out(name).toFixed(2)} out`);
     check(out('soldier') > 0.8, `soldierfish: ${out('soldier').toFixed(2)} out`);
+    check(eels.out === 0 && jellies.out === 1 && jellies.node.visible, `the eels in (${eels.out}), the jellies up (${jellies.out})`);
+    for (const j of jellies.all) check(j.p.every(Number.isFinite) && shape.clear(...j.p) > 0 && j.p[1] < -0.5, `a jelly in open water: ${j.p.map((v) => v.toFixed(1))}`);
     day.apply(HOURS.day);
     run(30);
+    check(eels.out === 1 && !jellies.node.visible, `by day the eels out (${eels.out}), the jellies gone`);
     check(out('anthias') > 0.8 && out('soldier') < 0.1, 'and they change about again');
 });
 

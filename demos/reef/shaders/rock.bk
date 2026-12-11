@@ -66,7 +66,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let small = blot(p + vec3<f32>(1.1, 0.3, 5.7), 0.62, foot);
 
     // Old coral, chalky under what grows on it.
-    var c: vec3<f32> = vec3<f32>(0.40, 0.35, 0.27) * (0.45 + 2.6 * tone) * mix(1.0, grain, 0.5);
+    var c: vec3<f32> = vec3<f32>(0.29, 0.25, 0.19) * (0.45 + 2.6 * tone) * mix(1.0, grain, 0.5);
     var rough: f32 = 0.95;
     var lean = rock.lean * 0.75 + fine.lean * 0.45 * smoothstep(14.0, 4.0, v.cam_dist);
     // Pink crusts: on steep faces and in the half dark.
@@ -93,7 +93,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     rough = mix(rough, 0.6, patch_);
     // Sand lies in what will hold it.
     let held = smoothstep(0.72, 0.95, n.y + 0.5 * (0.5 - rock.height) + 0.3 * (great.y - 0.5)) * smoothstep(0.45, 0.7, small.z + 0.2 * mid.x);
-    c = mix(c, vec3<f32>(0.50, 0.45, 0.36), 0.75 * held);
+    c = mix(c, vec3<f32>(0.38, 0.34, 0.27), 0.7 * held);
 
     out.base_color = c;
     out.normal = normalize(n + lean);

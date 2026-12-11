@@ -1,0 +1,94 @@
+// A moon jelly (jellies.js): a bell that shuts in a wave from its middle out
+// and eases open, with four rings in it, a fringe and four frilled arms; all
+// but water, seen by its edges, by what light goes through it, and by a
+// little of its own.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+import brine;
+
+struct Params { side: f32 }
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+
+// How far shut the bell is, `late` beats after its middle: quick to, slow from.
+fn shut(beat: f32, late: f32) -> f32 {
+    let b = fract(beat - late);
+    return smoothstep(0.0, 0.28, b) * smoothstep(1.0, 0.36, b);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let beat = v_in.instance_color.x;
+    let own = v_in.instance_color.y;
+    let kind = v_in.color.w;
+    let t = v_in.time;
+    let x = v_in.color.x;
+    if (kind < 0.25) {
+        let s = shut(beat, 0.16 * x);
+        v.pos.x *= 1.0 - 0.27 * s * x;
+        v.pos.z *= 1.0 - 0.27 * s * x;
+        v.pos.y += 0.07 * s * (1.0 - x) - 0.10 * s * x * x;
+    } else if (kind < 0.75) {
+        // The fringe hangs from the rim, and trails it.
+        let s = shut(beat, 0.16);
+        let late = shut(beat, 0.16 + 0.16 * x);
+        let r = 1.0 - 0.27 * mix(s, late, x);
+        v.pos.x *= r;
+        v.pos.z *= r;
+        v.pos.y -= 0.10 * mix(s, late, x);
+        let w = 0.05 * x * x;
+        v.pos += vec3<f32>(sin(1.3 * t + 30.0 * v_in.color.y + 3.0 * x), 0.0, cos(1.1 * t + 50.0 * v_in.color.y + 3.0 * x)) * w;
+    } else {
+        let late = shut(beat, 0.1 + 0.25 * x);
+        v.pos.y -= 0.07 * late * x - 0.05 * shut(beat, 0.0) * (1.0 - x);
+        v.pos += vec3<f32>(sin(0.9 * t + 7.0 * v_in.color.y + 4.0 * x + 9.0 * own), 0.0, cos(0.8 * t + 5.0 * v_in.color.y + 4.0 * x)) * (0.05 * x);
+    }
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.pos, v_in.instance_color.z);
+    v.v2 = vec4<f32>(v_in.uv, own, shut(beat, 0.1));
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.world_pos;
+    let kind = v.v0.w;
+    let there = v.v1.w;
+    let to_eye = normalize(-p);
+    let edge = 1.0 - abs(dot(normalize(s.normal), to_eye));
+    var thick: f32 = 0.0;
+    var tint: vec3<f32> = vec3<f32>(0.75, 0.86, 1.0);
+    if (kind < 0.25) {
+        let q = v.v1.xz;
+        thick = 0.10 + 0.55 * pow(edge, 2.5) + 0.20 * smoothstep(0.93, 1.0, v.v0.x);
+        // Its canals, that fork out to the rim.
+        let a = atan2(q.y, q.x) / 6.2832;
+        let fine = smoothstep(0.40, 0.5, abs(fract(a * 32.0) - 0.5)) * smoothstep(0.45, 0.8, v.v0.x);
+        thick += 0.10 * fine;
+        // The four rings, rose.
+        let c = vec2<f32>(0.115, 0.115);
+        let r = length(abs(q) - c);
+        let ring = smoothstep(0.030, 0.010, abs(r - 0.062)) * (0.6 + 0.4 * smoothstep(-0.04, 0.05, dot(abs(q) - c, vec2<f32>(0.7, 0.7))));
+        thick += 0.5 * ring;
+        tint = mix(tint, vec3<f32>(1.0, 0.62, 0.80), 0.8 * ring);
+    } else if (kind < 0.75) {
+        thick = 0.42 * (1.0 - 0.8 * v.v0.x);
+    } else {
+        thick = 0.34 * (1.0 - 0.7 * v.v0.x) * (0.5 + 0.9 * smoothstep(0.25, 0.5, abs(v.v2.x - 0.5)));
+        tint = vec3<f32>(0.92, 0.86, 1.0);
+    }
+    let deep = brine::depth_of(p);
+    let c = max(dot(normalize(p), lighting::to_sun()), 0.0);
+    let sun = lighting::sun_light(p) * brine::left(deep) * brine::net(light, p, params.side, 0.03);
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    // (What passes through it, most toward the moon; and its own, by its rim and its rings as it beats.)
+    let own = mix(vec3<f32>(0.10, 0.42, 0.95), tint, 0.25) * (18.0 * (0.35 + v.v2.w) * (0.25 + pow(edge, 2.0)));
+    out.emissive = (tint * (brine::round_about(p) * 2.4 + sun * (0.10 + 0.5 * pow(c, 4.0))) + own) * brine::lets_by(p);
+    out.alpha = clamp(thick, 0.0, 0.85) * there * smoothstep(0.15, 0.5, v.cam_dist);
+    return out;
+}

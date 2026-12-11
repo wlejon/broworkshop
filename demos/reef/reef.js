@@ -4,6 +4,8 @@ import { grid, hook } from "/lib/nature/build.js";
 import { cloudField } from "/lib/nature/clouds.js";
 import { layered, loadScan } from "/lib/nature/scans.js";
 import { createGarden } from "/app/garden.js";
+import { createEels } from "/app/eels.js";
+import { createJellies } from "/app/jellies.js";
 import { createManta } from "/app/manta.js";
 import { createMotes } from "/app/motes.js";
 import { createShape } from "/app/shape.js";
@@ -45,15 +47,18 @@ export async function createReef(scene, step) {
     const shoals = await createShoals(scene, { garden, shape, net });
     await shoals.settle(12, [0, 20, 0], day);
     VIEWS.anemone = byAnemone(shape, garden.colonies, shoals.kinds.clown.homes);
-    const turtle = await createTurtle(scene, { shape, net }), manta = await createManta(scene, { shape, net }), motes = await createMotes(scene, { net });
+    const turtle = await createTurtle(scene, { shape, net }), manta = await createManta(scene, { shape, net }), motes = await createMotes(scene, { net }), eels = await createEels(scene, { shape, net }), jellies = await createJellies(scene, { shape, net });
 
     let here = [0, -5, 0];
     return {
-        scene, day, sun, shape, surface, rocks, sand, garden, shoals, turtle, manta, motes, far: 400,
+        scene, day, sun, shape, surface, rocks, sand, garden, shoals, turtle, manta, motes, eels, jellies, far: 400,
         groundAt: () => 0,
         stand(eye) { here = [...eye]; },
         update(dt) {
             day.update(dt);
+            day.see(-here[1]);
+            eels.update(dt, day);
+            jellies.update(dt, day);
             surface.update(dt, here);
             turtle.update(dt);
             manta.update(dt);
@@ -117,5 +122,6 @@ export const VIEWS = {
     wall: { eye: [-2.6, -4.4, 8.5], at: [-7.4, -4.6, 2.5], fov: 55 },
     over: { eye: [-9, -1.9, 12], at: [-9.5, -4.2, 0], fov: 60 },
     blue: { eye: [13, -6.2, -14], at: [-2, -4.2, -27], fov: 62 },
+    eels: { eye: [11.6, -7.9, -17.2], at: [16, -8.25, -19.4], fov: 45 },
     sun: { eye: [3, -6.5, 2], at: [4, 0, 0.5], fov: 75 },
 };

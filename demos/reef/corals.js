@@ -216,7 +216,7 @@ export function tubes(seed, level) {
     const rnd = random(seed * 167 + 4), parts = [], n = 3 + Math.floor(4 * rnd()), sides = [18, 10, 6][level];
     for (let i = 0; i < n; i++) {
         const tall = 0.2 + 0.28 * rnd(), r = 0.026 + 0.016 * rnd(), a = i * GOLDEN, out = i ? 0.06 + 0.02 * rnd() : 0, lean = 0.18 * rnd();
-        const line = [[r * 0.6, tall * 0.35], [r * 0.7, tall * 0.8], [r * 0.82, tall], [r * 1.02, tall * 1.01], [r * 1.12, tall * 0.96], [r * 1.0, tall * 0.7], [r * 0.95, tall * 0.4], [r * 0.8, -0.04]];
+        const line = [[r * 0.6, tall * 0.35], [r * 0.7, tall * 0.8], [r * 0.82, tall], [r * 1.02, tall * 1.01], [r * 1.12, tall * 0.96], [r * 1.0, tall * 0.7], [r * 0.95, tall * 0.4], [r * 0.8, -0.02], [r * 0.3, -0.12]];
         const mesh = turned(line, sides, (t) => [t > 0.35 && t < 0.6 ? 1 : 0, t < 0.35 ? 0.12 : 1 - 0.5 * smooth(0.6, 1, t), 0, t < 0.3 ? 1 : 0], (q, k) => 1 + 0.07 * noise(2 * Math.cos(q) + i, 2 * Math.sin(q), k * 0.7 + seed));
         parts.push(moved(mesh, ([x, y, z]) => { const s = y * lean; return [x + out * Math.cos(a) + s * Math.cos(a), y, z + out * Math.sin(a) + s * Math.sin(a)]; }));
     }

@@ -41,8 +41,11 @@ together in it, and a mirror all round that.
 | `sunlight.js` | the hour: the sun and the moon on their ways, bent by the water, the sky over it, how the eye is set |
 | `shaders/rock.bk`, `sand.bk` | old coral under turf, pink crusts and skins of sponge; sand in ripples |
 | `corals.js`, `garden.js`, `shaders/coral.bk` | fifteen shapes of things that grow there, where each grows, and their flesh: cups, mazes, pale tips, what bends to the swell |
-| `shoals.js`, `fish.js`, `shaders/shoals.bk`, `fish.bk` | twelve kinds of fish: what each looks like, where it lives, how it goes, when it is out; steered on the GPU, each by its own kind about it, the rock, the eye and where it is bound |
+| `shoals.js`, `fish.js`, `shaders/shoals.bk`, `fish.bk` | twelve kinds of fish: what each looks like, where it lives, how it goes, when it is out; steered on the GPU, each by its own kind about it, the rock, the eye, what hunts it and where it is bound; the silversides, six thousand in one ball, find each other by cells |
 | `turtle.js`, `manta.js`, `round.js`, `shaders/turtle.bk`, `manta.bk` | a turtle and a manta ray, each on a round of its own |
+| `clam.js`, `shaders/clam.bk`, `maze.bk` | giant clams, that shut as one comes near |
+| `eels.js`, `shaders/eel.bk` | a garden of eels on the open sand, that go into their holes from one who swims up, and by night |
+| `jellies.js`, `shaders/jelly.bk` | moon jellies, that drift over the reef by night |
 | `motes.js`, `shaders/mote.bk` | what drifts by the eye; by night some of it lights up where one swims |
 | `parts.js`, `sound.js`, `voices.js`, `singer.js` | what is said as it loads, and what is heard: the waves from below, snapping shrimps all over the rock, parrotfish biting, soldierfish drumming by night, a whale far off |
 | `tests/look.js` | stills of its views, with their GPU time |

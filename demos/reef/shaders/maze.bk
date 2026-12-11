@@ -1,0 +1,19 @@
+// The pattern of what grows in folds, a brain coral's and a clam's alike.
+module maze;
+
+// Waves of one length run every way; where they cross 0 is a furrow. Its
+// height about -1 to 1 (w), and how it leans. `p` is in furrows.
+pub fn furrows(p: vec3<f32>) -> vec4<f32> {
+    var h: f32 = 0.0;
+    var g: vec3<f32> = vec3<f32>(0.0);
+    for (var k: i32 = 0; k < 11; k += 1) {
+        let up = 1.0 - 2.0 * ((k as f32) + 0.5) / 11.0;
+        let r = sqrt(1.0 - up * up);
+        let a = (k as f32) * 2.39996;
+        let d = vec3<f32>(r * cos(a), up, r * sin(a)) * 3.1416;
+        let t = dot(d, p) + (k as f32) * 1.7;
+        h += cos(t);
+        g -= d * sin(t);
+    }
+    return vec4<f32>(g, h) / 2.4;
+}

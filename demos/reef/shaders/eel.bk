@@ -1,0 +1,95 @@
+// A garden eel (eels.js), bent as it stands: up out of its hole, its neck
+// over into the current, swaying as the swell goes by, and dipping to what
+// drifts past; pale, freckled, with two dark spots. It slides down into its
+// hole as an eye comes near.
+module hook;
+
+import mesh;
+import scene;
+import drown;
+import surge;
+
+struct Params {
+    side: f32,
+    out: f32,      // how far they all are out, 0 to 1
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+
+// Where its middle line is, `s` of the way up one standing straight, and its way on there.
+struct Line { at: vec3<f32>, on: vec3<f32> }
+fn line(s: f32, sway: vec3<f32>, dips: f32) -> Line {
+    // (Straight low down; its neck hooks over toward -z, where the current is from.)
+    let h = max(s - 0.35, 0.0) / 0.65;
+    // (It turns by a = k h^2 of the way: its line is that way summed, to the fourth power of the turn.)
+    let k = 1.7 + 0.7 * dips;
+    let a = k * h * h;
+    let k2 = k * k;
+    let h3 = h * h * h;
+    let up = h - k2 * h3 * h * h / 10.0 + k2 * k2 * h3 * h3 * h3 / 216.0;
+    let on_ = k * h3 / 3.0 - k2 * k * h3 * h3 * h / 42.0;
+    let lean = sway * (s * s);
+    let on = normalize(vec3<f32>(2.0 * sway.x * s, cos(a), -sin(a) + 2.0 * sway.z * s));
+    return Line { at: vec3<f32>(lean.x, min(s, 0.35) + 0.65 * up, lean.z - 0.65 * on_), on: on };
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let here = mesh::instance_here();
+    let own = v_in.instance_color;
+    let t = v_in.time;
+    let size = length(scene::mul3(here.rot, vec3<f32>(0.0, 1.0, 0.0)));
+    // How much of it is out of the sand.
+    let near = length(here.at - scene::camera.eye_world.xyz);
+    let shy = smoothstep(1.1 + 0.9 * own.x, 2.3 + 1.3 * own.x, near);
+    let comes = smoothstep(0.75 * own.y, 0.75 * own.y + 0.25, params.out);
+    let up = shy * comes * (0.82 + 0.1 * sin(0.21 * t + 6.28 * own.z) + 0.08 * sin(0.53 * t + 20.0 * own.x));
+    let w = surge::sways(here.at, t, 6.28 * own.w);
+    let sway = vec3<f32>(0.10 * w.x + 0.05 * sin(0.7 * t + 9.0 * own.y), 0.0, 0.075 * w.z);
+    let dips = pow(max(sin(0.9 * t + 40.0 * own.z) * sin(0.37 * t + 17.0 * own.w), 0.0), 3.0);
+    let s = v_in.color.x;
+    // (What is in the hole is below it, straight down.)
+    let k = s - (1.0 - up);
+    var l = line(max(k, 0.0), sway, dips);
+    if (k < 0.0) { l = Line { at: vec3<f32>(0.0, k, 0.0), on: vec3<f32>(0.0, 1.0, 0.0) }; }
+    let x = normalize(cross(l.on, vec3<f32>(0.0, 0.0, 1.0)));
+    let z = cross(x, l.on);
+    v.pos = l.at + x * v_in.pos.x + z * v_in.pos.z;
+    v.normal = x * v_in.normal.x + l.on * v_in.normal.y + z * v_in.normal.z;
+    v.v0 = vec4<f32>(s, v_in.color.y, size, own.w);
+    v.v1 = vec4<f32>(v_in.pos * size, k * size);
+    v.v2 = vec4<f32>(v_in.uv, 0.0, 0.0);
+    return v;
+}
+
+fn die(p: vec2<f32>) -> vec2<f32> {
+    return fract(sin(vec2<f32>(dot(p, vec2<f32>(127.1, 311.7)), dot(p, vec2<f32>(269.5, 183.3)))) * 43758.5453);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let along = v.v0.x;
+    let back = v.v0.y;
+    let foot = max(length(dpdx(v.v1.xyz)), length(dpdy(v.v1.xyz)));
+    var c = mix(vec3<f32>(0.52, 0.48, 0.38), vec3<f32>(0.34, 0.28, 0.17), smoothstep(0.25, 0.8, back));
+    // Freckles, in rows round it.
+    let q = vec2<f32>(v.v2.x * 9.0, along * v.v0.z * 210.0);
+    let i = floor(q);
+    let h = die(i + floor(v.v0.w * 60.0));
+    let dot_ = smoothstep(0.42, 0.22, length(fract(q) - 0.5 - 0.35 * (h - 0.5))) * step(0.35, h.x);
+    c = mix(c, vec3<f32>(0.07, 0.05, 0.035), 0.75 * mix(dot_, 0.3, smoothstep(0.0015, 0.004, foot)));
+    // Two dark spots: behind its gills, and half way down.
+    let side_ = min(v.v2.x, min(abs(v.v2.x - 0.5), 1.0 - v.v2.x)) * 0.097;
+    let one = length(vec2<f32>(side_, along - 0.83));
+    let two = length(vec2<f32>(side_, (along - 0.55) * 0.8));
+    c = mix(c, vec3<f32>(0.012, 0.010, 0.012), smoothstep(0.0155, 0.0115, min(one, two)));
+    // Its eye, large for it.
+    let eye = length(vec2<f32>((abs(v.v2.x - 0.5) - 0.28) * 0.085, along - 0.962));
+    c = mix(c, vec3<f32>(0.62, 0.58, 0.42), smoothstep(0.0125, 0.0105, eye));
+    c = mix(c, vec3<f32>(0.008), smoothstep(0.0075, 0.0062, eye));
+    out.base_color = c;
+    out.roughness = 0.5;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.35 + 0.65 * smoothstep(0.0, 0.08, v.v1.w);
+    return drown::drowned(out, v, light, params.side);
+}
