@@ -1,10 +1,10 @@
 // dipper.js — the dipper of this reach: a stout brown bird with a white bib
 // that stands on the stones in the water, curtseying, looks about it, and
 // whirs off low over the stream to another when its time or the eye comes.
-import { hook, Rows } from "/app/build.js";
+import { hook, Rows } from "/lib/nature/build.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
 import { Shape, flier, mix } from "/app/birds.js";
-import { fair } from "/app/weather.js";
+import { fair } from "/lib/nature/weather.js";
 
 const COAT = [0.021, 0.016, 0.013], HEAD = [0.038, 0.023, 0.015], BIB = [0.55, 0.53, 0.48], RUFOUS = [0.055, 0.023, 0.012], BILL = [0.012, 0.011, 0.011], LEG = [0.05, 0.042, 0.038];
 

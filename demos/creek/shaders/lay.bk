@@ -1,67 +1,11 @@
 // What lies about the eye, laid down cell by cell as the cells come into
-// reach (around.js): the ground's own tiles, the stream's stones, the grass.
+// reach (around.js): the stream's stones, the grass, the herbs.
 // `cells` holds four words a cell: its x and z (in cells), its slot, and 1,
-// or 0 for a slot given up. A slot's instances are the same wherever the eye
-// came from: all they have of chance is their cell's and their number's.
+// or 0 for a slot given up.
 import land;
+import laying;
 
 const PI2: f32 = 6.2831853;
-
-fn pcg(v: u32) -> u32 {
-    let s = v * 747796405u + 2891336453u;
-    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
-    return (w >> 22u) ^ w;
-}
-
-// An instance's own dice, and what its n-th shows, 0..1.
-fn dice(cx: i32, cz: i32, k: i32, seed: i32) -> u32 {
-    return pcg(pcg(pcg((cx + 40000) as u32) + ((cz + 40000) as u32)) + ((seed * 65536 + k) as u32));
-}
-fn die(d: u32, n: u32) -> f32 { return ((pcg(d + n * 2654435769u) >> 8u) as f32) / 16777216.0; }
-
-// Where number k of a cell lies in it, 0..1 each way: spread evenly (the R2
-// sequence) and then jogged.
-fn spread(k: i32, per: i32, d: u32, cx: i32, cz: i32, seed: i32) -> vec2<f32> {
-    let h = pcg(pcg((cx + 40000) as u32) + ((cz + 40000) as u32) + (seed as u32));
-    let o = vec2<f32>((h & 65535u) as f32, (h >> 16u) as f32) / 65536.0;
-    let jog = 0.55 / sqrt(per as f32);
-    return fract(o + (k as f32) * vec2<f32>(0.7548776662, 0.5698402910) + jog * vec2<f32>(die(d, 90u) - 0.5, die(d, 91u) - 0.5));
-}
-
-// Instance i: a turn (yaw, tilt, roll), a scale, a place, its colour record
-// and its sphere. build.js's Rows.add.
-fn put(rows: write_store<f32, 1>, spheres: write_store<f32, 1>, i: i32, turn: vec3<f32>, s: f32, p: vec3<f32>, c: vec4<f32>,
-       lift: f32, radius: f32) {
-    let cy = cos(turn.x);
-    let sy = sin(turn.x);
-    let cx = cos(turn.y);
-    let sx = sin(turn.y);
-    let cz = cos(turn.z);
-    let sz = sin(turn.z);
-    let r = i * 16;
-    rows[r] = s * (cy * cz + sy * sx * sz);
-    rows[r + 1] = s * (sy * sx * cz - cy * sz);
-    rows[r + 2] = s * sy * cx;
-    rows[r + 3] = p.x;
-    rows[r + 4] = s * cx * sz;
-    rows[r + 5] = s * cx * cz;
-    rows[r + 6] = -s * sx;
-    rows[r + 7] = p.y;
-    rows[r + 8] = s * (cy * sx * sz - sy * cz);
-    rows[r + 9] = s * (sy * sz + cy * sx * cz);
-    rows[r + 10] = s * cy * cx;
-    rows[r + 11] = p.z;
-    rows[r + 12] = c.x;
-    rows[r + 13] = c.y;
-    rows[r + 14] = c.z;
-    rows[r + 15] = c.w;
-    spheres[4 * i] = p.x;
-    spheres[4 * i + 1] = p.y + lift;
-    spheres[4 * i + 2] = p.z;
-    spheres[4 * i + 3] = radius;
-}
-
-fn none(spheres: write_store<f32, 1>, i: i32) { spheres[4 * i + 3] = -1.0; }
 
 // What the glen's rock breaks into: schist greys, rust, slate, pale quartz.
 fn tone_of(r: f32) -> vec3<f32> {
@@ -101,17 +45,17 @@ fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, row
     let q = 4 * (g.x() / s.per);
     let k = g.x() % s.per;
     let i = cells[q + 2] * s.per + k;
-    if (cells[q + 3] == 0) { none(spheres, i); return; }
+    if (cells[q + 3] == 0) { laying::none(spheres, i); return; }
     let cx = cells[q];
     let cz = cells[q + 1];
-    let d = dice(cx, cz, k, s.seed);
-    let at = spread(k, s.per, d, cx, cz, s.seed);
+    let d = laying::dice(cx, cz, k, s.seed);
+    let at = laying::spread(k, s.per, d, cx, cz, s.seed);
     let x = ((cx as f32) + at.x) * s.cell;
     let z = ((cz as f32) + at.y) * s.cell;
     let least = s.least;
     let most = s.most;
     let sort = s.sort;
-    let r = die(d, 1u);
+    let r = laying::die(d, 1u);
     let e = land::past_edge(x, z);
     let soil = land::soil_at(x, z);
     var share: f32 = (1.0 - 0.965 * soil) * smoothstep(5.0, 3.5, e);
@@ -130,31 +74,31 @@ fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, row
     } else if (sort == BANKED) {
         share = land::in_face(x, z) * (0.3 + 0.7 * smoothstep(-0.1, 0.5, land::noise(x * 1.5, 4.8, z * 1.1)));
         size = mix(least, most, r * r * r);
-        sunk = -0.4 + 0.5 * die(d, 2u);
+        sunk = -0.4 + 0.5 * laying::die(d, 2u);
     } else {
         share = smoothstep(2.5, 0.5, e) * (0.35 + 0.65 * smoothstep(-0.2, 0.5, land::noise(x * 0.13, 4.1, z * 0.13)));
         size = min(least * pow(1.0 - 0.96 * r, -1.0 / 2.2), most);
         sunk = 0.1;
     }
     // (The boulders about the log are stones.js's own.)
-    if (die(d, 3u) >= share || length(vec2<f32>(x, z) - s.hearth) < s.clear * smoothstep(0.005, 0.03, size) + size ||
+    if (laying::die(d, 3u) >= share || length(vec2<f32>(x, z) - s.hearth) < s.clear * smoothstep(0.005, 0.03, size) + size ||
         (sort == BLOCKS && abs(z) < 12.0)) {
-        none(spheres, i);
+        laying::none(spheres, i);
         return;
     }
     // (On soil a stone is the colour of what has washed over it.)
     let soiled = mix(vec3<f32>(1.0), vec3<f32>(0.6, 0.5, 0.4), soil * select(sort == BANKED || sort == BLOCKS, 0.0, 1.0));
-    let tone = tone_of(die(d, 4u)) * soiled * (0.8 + 0.4 * die(d, 5u)) * select(sort == BANKED, 0.8, 1.0);
-    var turn = vec3<f32>(die(d, 6u) * PI2, (die(d, 7u) - 0.5) * 0.6, (die(d, 8u) - 0.5) * 0.6);
+    let tone = tone_of(laying::die(d, 4u)) * soiled * (0.8 + 0.4 * laying::die(d, 5u)) * select(sort == BANKED, 0.8, 1.0);
+    var turn = vec3<f32>(laying::die(d, 6u) * PI2, (laying::die(d, 7u) - 0.5) * 0.6, (laying::die(d, 8u) - 0.5) * 0.6);
     if (sort == BANKED || (sort != BLOCKS && soil > 0.15)) {
         // Bedded in the bank's face, flat to it, either way about.
-        let fall =vec2<f32>(land::land_at(worn, x - 0.12, z) - land::land_at(worn, x + 0.12, z), land::land_at(worn, x, z - 0.12) - land::land_at(worn, x, z + 0.12)) / 0.24;
-        let about = floor(die(d, 6u) * 2.0);
+        let fall = vec2<f32>(land::land_at(worn, x - 0.12, z) - land::land_at(worn, x + 0.12, z), land::land_at(worn, x, z - 0.12) - land::land_at(worn, x, z + 0.12)) / 0.24;
+        let about = floor(laying::die(d, 6u) * 2.0);
         turn = vec3<f32>(atan2(fall.x, fall.y) + about * 0.5 * PI2, atan(length(fall)) * (1.0 - 2.0 * about), 0.0) + turn * vec3<f32>(0.0, 1.0, 1.0);
-        turn.x += 1.2 * (die(d, 7u) - 0.5);
+        turn.x += 1.2 * (laying::die(d, 7u) - 0.5);
         if (sort != BANKED) { sunk -= 0.45 * smoothstep(0.2, 0.6, length(fall)); }
     }
-    put(rows, spheres, i, turn, size, vec3<f32>(x, bed(worn, x, z, size * 0.8) + size * sunk, z), vec4<f32>(tone, size), 0.0, size * 1.75);
+    laying::put(rows, spheres, i, turn, size, vec3<f32>(x, bed(worn, x, z, size * 0.8) + size * sunk, z), vec4<f32>(tone, size), 0.0, size * 1.75);
 }
 
 const SWARD: i32 = 0;       // tufts standing on soil
@@ -175,49 +119,49 @@ fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
     let q = 4 * (g.x() / t.per);
     let k = g.x() % t.per;
     let i = cells[q + 2] * t.per + k;
-    if (cells[q + 3] == 0) { none(spheres, i); return; }
+    if (cells[q + 3] == 0) { laying::none(spheres, i); return; }
     let cx = cells[q];
     let cz = cells[q + 1];
-    let d = dice(cx, cz, k, t.seed);
-    let at = spread(k, t.per, d, cx, cz, t.seed);
+    let d = laying::dice(cx, cz, k, t.seed);
+    let at = laying::spread(k, t.per, d, cx, cz, t.seed);
     var x = ((cx as f32) + at.x) * t.cell;
     let z = ((cz as f32) + at.y) * t.cell;
     let sort = t.sort;
-    let yaw = die(d, 1u) * PI2;
+    let yaw = laying::die(d, 1u) * PI2;
     if (sort == LIP) {
         let back = pow(at.x, 1.6);
         x = land::lip(z) + land::outward(z) * (0.2 * land::noise(z * 1.9, 3.0, 1.0) + 0.6 * back);
-        if (land::slump(z) > 0.5 || land::noise(z * 1.3, 7.1, 2.0) < -0.35) { none(spheres, i); return; }
-        let s = 0.65 + 0.6 * die(d, 2u);
-        let over = land::outward(z) * (1.0 - back) * (0.5 + 0.7 * die(d, 3u));
-        put(rows, spheres, i, vec3<f32>(0.0, 0.0, over), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.015, z),
-            vec4<f32>(x, z, (die(d, 4u) - 0.5) * 2.2, 0.22 + 0.4 * die(d, 5u)), 0.0, s * (t.tall + t.reach) * 1.2);
+        if (land::slump(z) > 0.5 || land::noise(z * 1.3, 7.1, 2.0) < -0.35) { laying::none(spheres, i); return; }
+        let s = 0.65 + 0.6 * laying::die(d, 2u);
+        let over = land::outward(z) * (1.0 - back) * (0.5 + 0.7 * laying::die(d, 3u));
+        laying::put(rows, spheres, i, vec3<f32>(0.0, 0.0, over), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.015, z),
+            vec4<f32>(x, z, (laying::die(d, 4u) - 0.5) * 2.2, 0.22 + 0.4 * laying::die(d, 5u)), 0.0, s * (t.tall + t.reach) * 1.2);
         return;
     }
     let soil = land::soil_at(x, z);
-    if (soil < 0.3) { none(spheres, i); return; }
+    if (soil < 0.3) { laying::none(spheres, i); return; }
     let slope = land::slope_at(worn, x, z, 0.12);
     let y = land::land_at(worn, x, z);
     if (sort == FLOOR) {
         let moss = smoothstep(0.05, 0.4, land::noise(x * 1.1, 14.2, z * 1.1) + 0.4 * land::noise(x * 4.7, 3.2, z * 4.7));
-        let mossy = die(d, 2u) < moss;
-        if (die(d, 3u) > smoothstep(0.35, 0.8, soil) * select(mossy, 1.0, 0.8) || slope > 0.9) { none(spheres, i); return; }
+        let mossy = laying::die(d, 2u) < moss;
+        if (laying::die(d, 3u) > smoothstep(0.35, 0.8, soil) * select(mossy, 1.0, 0.8) || slope > 0.9) { laying::none(spheres, i); return; }
         if (mossy) {
-            put(rows, spheres, i, vec3<f32>(0.0, (die(d, 4u) - 0.5) * 0.3, (die(d, 5u) - 0.5) * 0.3), 0.13 + 0.1 * die(d, 6u),
-                vec3<f32>(x, y - 0.004, z), vec4<f32>(x, z, yaw, 6.0 + die(d, 7u) * 0.99), 0.0, 0.07);
+            laying::put(rows, spheres, i, vec3<f32>(0.0, (laying::die(d, 4u) - 0.5) * 0.3, (laying::die(d, 5u) - 0.5) * 0.3), 0.13 + 0.1 * laying::die(d, 6u),
+                vec3<f32>(x, y - 0.004, z), vec4<f32>(x, z, yaw, 6.0 + laying::die(d, 7u) * 0.99), 0.0, 0.07);
         } else {
-            let side = select(die(d, 4u) < 0.5, -1.0, 1.0);
-            let s = 0.35 + 0.4 * die(d, 5u);
-            put(rows, spheres, i, vec3<f32>(0.0, side * (0.9 + 0.5 * die(d, 6u)), (die(d, 7u) - 0.5) * 0.8), s,
-                vec3<f32>(x, y + 0.004, z), vec4<f32>(x, z, yaw, 0.75 + 0.24 * die(d, 8u)), 0.0, s * 0.3);
+            let side = select(laying::die(d, 4u) < 0.5, -1.0, 1.0);
+            let s = 0.35 + 0.4 * laying::die(d, 5u);
+            laying::put(rows, spheres, i, vec3<f32>(0.0, side * (0.9 + 0.5 * laying::die(d, 6u)), (laying::die(d, 7u) - 0.5) * 0.8), s,
+                vec3<f32>(x, y + 0.004, z), vec4<f32>(x, z, yaw, 0.75 + 0.24 * laying::die(d, 8u)), 0.0, s * 0.3);
         }
         return;
     }
     let cover = land::grass_at(x, z, soil, slope);
-    if (die(d, 2u) > cover) { none(spheres, i); return; }
-    let s = (0.6 + 0.55 * cover + 0.25 * land::noise(x * 0.8, 1.1, z * 0.8)) * (0.8 + 0.4 * die(d, 3u));
+    if (laying::die(d, 2u) > cover) { laying::none(spheres, i); return; }
+    let s = (0.6 + 0.55 * cover + 0.25 * land::noise(x * 0.8, 1.1, z * 0.8)) * (0.8 + 0.4 * laying::die(d, 3u));
     let dry = clamp(0.3 + 0.5 * land::noise(x * 0.16, 4.2, z * 0.16) + 0.25 * land::noise(x * 0.9, 5.2, z * 0.9), 0.0, 1.0);
-    put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, y - 0.012, z), vec4<f32>(x, z, yaw, dry), 0.5 * t.tall * s, s * (0.6 * t.tall + t.reach));
+    laying::put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, y - 0.012, z), vec4<f32>(x, z, yaw, dry), 0.5 * t.tall * s, s * (0.6 * t.tall + t.reach));
 }
 
 struct Herbs {
@@ -235,11 +179,11 @@ fn k_herbs(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
     let q = 4 * (g.x() / h.per);
     let k = g.x() % h.per;
     let i = cells[q + 2] * h.per + k;
-    if (cells[q + 3] == 0) { none(spheres, i); return; }
+    if (cells[q + 3] == 0) { laying::none(spheres, i); return; }
     let cx = cells[q];
     let cz = cells[q + 1];
-    let d = dice(cx, cz, k, h.seed);
-    let at = spread(k, h.per, d, cx, cz, h.seed);
+    let d = laying::dice(cx, cz, k, h.seed);
+    let at = laying::spread(k, h.per, d, cx, cz, h.seed);
     let x = ((cx as f32) + at.x) * h.cell;
     let z = ((cz as f32) + at.y) * h.cell;
     let own = (h.seed % 97) as f32;
@@ -248,102 +192,9 @@ fn k_herbs(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
     let field = land::noise(x / h.drift + own * 1.7, own + 0.5, z / h.drift) + 0.45 * land::noise(x * 3.1 / h.drift, own + 9.5, z * 3.1 / h.drift);
     let drift = smoothstep(0.0, 0.3, field - mix(0.5, -0.5, h.cover));
     let share = (0.015 + 0.985 * drift) * smoothstep(h.within, 0.4 * h.within, e) * smoothstep(0.55, 0.9, land::soil_at(x, z));
-    if (die(d, 2u) > share) { none(spheres, i); return; }
-    if (land::slope_at(worn, x, z, 0.12) > 0.65) { none(spheres, i); return; }
+    if (laying::die(d, 2u) > share) { laying::none(spheres, i); return; }
+    if (land::slope_at(worn, x, z, 0.12) > 0.65) { laying::none(spheres, i); return; }
     // (Best at its drift's heart.)
-    let s = (0.65 + 0.35 * drift) * (0.75 + 0.5 * die(d, 3u));
-    put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.008, z), vec4<f32>(x, z, die(d, 1u) * PI2, die(d, 4u)), 0.25 * s, 0.45 * s);
-}
-
-// A scan's height at (u, v) in widths of it, -0.5..0.5.
-fn scan(h: read_store<f32, 1>, u: f32, v: f32) -> f32 {
-    let n = SCAN;
-    let x = fract(u) * (n as f32);
-    let y = fract(v) * (n as f32);
-    let i = x as i32;
-    let j = y as i32;
-    let fx = x - (i as f32);
-    let fy = y - (j as f32);
-    let i0 = i % n;
-    let i1 = (i + 1) % n;
-    let j0 = (j % n) * n;
-    let j1 = ((j + 1) % n) * n;
-    return mix(mix(h[j0 + i0], h[j0 + i1], fx), mix(h[j1 + i0], h[j1 + i1], fx), fy);
-}
-
-@knob const SCAN: i32 = 1024;
-@knob const TILE: i32 = 24;          // a ground tile's cells, each way
-
-// The ground as a tile whose cells are `cell` wide has it: the land, and near
-// to the scans' own relief on it.
-fn ground(worn: read_store<f32, 1>, gravel: read_store<f32, 1>, litter: read_store<f32, 1>, x: f32, z: f32, cell: f32) -> f32 {
-    var y = land::land_at(worn, x, z);
-    let fine = smoothstep(0.12, 0.03, cell);
-    if (fine > 0.0) {
-        let soil = land::soil_at(x, z);
-        y += fine * ((1.0 - soil) * 0.02 * scan(gravel, x, z) + soil * 0.035 * scan(litter, x / 1.6, z / 1.6));
-    }
-    return y;
-}
-
-// The ground's tiles (terrain.js), 32 bytes a vertex: its height, the height
-// of the next coarser tile's surface there, soil, grass, and the slope
-// (dy/dx, dy/dz) at its own cells' width and at twice it. `cells` here: the
-// tile's corner in its own widths, its slot, its level.
-@kernel @grid(1)
-fn k_tiles(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, gravel: read_store<f32, 1>, litter: read_store<f32, 1>,
-           out: write_store<vec4<f32>, 1>, least: f32, reach: f32) {
-    let n = TILE + 1;
-    let all = n * n;
-    let q = 4 * (g.x() / all);
-    let k = g.x() % all;
-    let i = k % n;
-    let j = k / n;
-    let wide = least * exp2(cells[q + 3] as f32);
-    let cell = wide / (TILE as f32);
-    let x = (cells[q] as f32) * wide + (i as f32) * cell - reach;
-    let z = (cells[q + 1] as f32) * wide + (j as f32) * cell - reach;
-    let y = ground(worn, gravel, litter, x, z, cell);
-    // On the coarser tile a corner between two of its own lies on their
-    // edge, and one amid four on the diagonal it is cut along.
-    let ox = ((i & 1) as f32) * cell;
-    let oz = ((j & 1) as f32) * cell;
-    var coarse = 0.5 * (ground(worn, gravel, litter, x + ox, z - oz, 2.0 * cell) + ground(worn, gravel, litter, x - ox, z + oz, 2.0 * cell));
-    let e = cell;
-    let a = vec2<f32>(ground(worn, gravel, litter, x + e, z, cell) - ground(worn, gravel, litter, x - e, z, cell),
-                      ground(worn, gravel, litter, x, z + e, cell) - ground(worn, gravel, litter, x, z - e, cell)) / (2.0 * e);
-    let w = 2.0 * cell;
-    let b = vec2<f32>(ground(worn, gravel, litter, x + w, z, w) - ground(worn, gravel, litter, x - w, z, w),
-                      ground(worn, gravel, litter, x, z + w, w) - ground(worn, gravel, litter, x, z - w, w)) / (2.0 * w);
-    let soil = land::soil_at(x, z);
-    let slope = land::slope_at(worn, x, z, max(0.12, cell));
-    let o = (cells[q + 2] * all + k) * 2;
-    out[o] = vec4<f32>(y, coarse, soil, land::grass_at(x, z, soil, slope));
-    out[o + 1] = vec4<f32>(a, b);
-}
-
-// What might grow at each of `points` (x, z) is told by: the land's height,
-// its slope over `d` m each way, and how much of it is soil.
-@kernel @grid(1)
-fn k_sites(g: grid<1>, points: read_store<vec2<f32>, 1>, worn: read_store<f32, 1>, out: write_store<vec4<f32>, 1>, d: f32) {
-    let p = points[g.x()];
-    out[g.x()] = vec4<f32>(land::land_at(worn, p.x, p.y), land::slope_at(worn, p.x, p.y, d), land::soil_at(p.x, p.y), 0.0);
-}
-
-// The land at each of `points` (x, z): its height, the lowest within `r` m
-// of it, and how much is soil and grass.
-@kernel @grid(1)
-fn k_land(g: grid<1>, points: read_store<vec2<f32>, 1>, worn: read_store<f32, 1>, out: write_store<vec4<f32>, 1>, r: f32) {
-    let p = points[g.x()];
-    let y = land::land_at(worn, p.x, p.y);
-    var low = y;
-    if (r > 0.0) {
-        for (var k: i32 = 0; k < 8; k += 1) {
-            let a = (k as f32) * PI2 / 8.0;
-            let o = r * vec2<f32>(cos(a), sin(a));
-            low = min(low, min(land::land_at(worn, p.x + o.x, p.y + o.y), land::land_at(worn, p.x + 0.5 * o.x, p.y + 0.5 * o.y)));
-        }
-    }
-    let soil = land::soil_at(p.x, p.y);
-    out[g.x()] = vec4<f32>(y, low, soil, land::grass_at(p.x, p.y, soil, land::slope_at(worn, p.x, p.y, 0.12)));
+    let s = (0.65 + 0.35 * drift) * (0.75 + 0.5 * laying::die(d, 3u));
+    laying::put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.008, z), vec4<f32>(x, z, laying::die(d, 1u) * PI2, laying::die(d, 4u)), 0.25 * s, 0.45 * s);
 }

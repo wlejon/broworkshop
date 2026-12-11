@@ -2,10 +2,10 @@
 // water, butterflies going from flower to flower, trout holding in the
 // current over the bed, and by night moths about the fire. By day the insects
 // keep off from where one starts (land.js's insectsAt), and none fly in rain.
-import { hook, Rows, Soup } from "/app/build.js";
+import { hook, Rows, Soup } from "/lib/nature/build.js";
 import { Shape, mix } from "/app/birds.js";
 import { random, smooth, middle, halfWidth, landAt, pastEdge, soilAt, insectsAt } from "/app/land.js";
-import { fair } from "/app/weather.js";
+import { fair } from "/lib/nature/weather.js";
 
 /** A few columns of midges up and down the stream, each gnat's dance its hook's (midge.bk). */
 async function createMidges(scene) {

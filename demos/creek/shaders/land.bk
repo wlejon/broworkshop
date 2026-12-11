@@ -3,33 +3,11 @@
 // (lay.bk) lies on the land its trees and its log were set on.
 module land;
 
+import landform;
+
 const REACH: f32 = 900.0;     // land.js: how far out the worn land goes, each way (m)
-const CELLS: i32 = 1024;      // carve.bk's N
 
-fn hash(x: i32, y: i32, z: i32) -> f32 {
-    var a: u32 = ((x * 374761393) ^ (y * 668265263) ^ (z * 873293251)) as u32;
-    a = (a ^ (a >> 13u)) * 1274126177u;
-    return ((a ^ (a >> 16u)) as f32) / 4294967296.0;
-}
-
-// Value noise, -1..1.
-pub fn noise(x: f32, y: f32, z: f32) -> f32 {
-    let fx = floor(x);
-    let fy = floor(y);
-    let fz = floor(z);
-    let i = fx as i32;
-    let j = fy as i32;
-    let k = fz as i32;
-    var u: f32 = x - fx;
-    var v: f32 = y - fy;
-    var w: f32 = z - fz;
-    u = u * u * (3.0 - 2.0 * u);
-    v = v * v * (3.0 - 2.0 * v);
-    w = w * w * (3.0 - 2.0 * w);
-    let p = mix(mix(hash(i, j, k), hash(i + 1, j, k), u), mix(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v);
-    let q = mix(mix(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), mix(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v);
-    return mix(p, q, w) * 2.0 - 1.0;
-}
+pub fn noise(x: f32, y: f32, z: f32) -> f32 { return landform::noise(x, y, z); }
 
 pub fn middle(z: f32) -> f32 {
     return 1.1 * sin(z * 0.23) + 0.5 * sin(z * 0.61 + 1.0) + 9.0 * noise(z * 0.021, 0.5, 3.3) + 45.0 * noise(z * 0.0045, 6.5, 1.3);
@@ -75,34 +53,11 @@ fn foot(x: f32, z: f32, f: f32) -> f32 {
     return (smoothstep(0.0, 420.0, f) * 210.0 + smoothstep(0.0, 70.0, f) * 5.0) * (0.85 + 0.2 * gully) + smoothstep(2.0, 90.0, f) * 7.0 * gully;
 }
 
-// The worn land (carve.js), a quadratic B-spline over its cells.
-fn worn(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
-    let cell = 2.0 * REACH / ((CELLS - 1) as f32);
-    let u = clamp((x + REACH) / cell, 1.0, (CELLS - 2) as f32);
-    let v = clamp((z + REACH) / cell, 1.0, (CELLS - 2) as f32);
-    let i = floor(u + 0.5);
-    let j = floor(v + 0.5);
-    let a = u - i;
-    let b = v - j;
-    let wa = 0.5 * (0.5 - a) * (0.5 - a);
-    let wb = 0.75 - a * a;
-    let wc = 0.5 * (0.5 + a) * (0.5 + a);
-    var sum: f32 = 0.0;
-    for (var r: i32 = -1; r <= 1; r += 1) {
-        let q = ((j as i32) + r) * CELLS + (i as i32);
-        var w: f32 = 0.75 - b * b;
-        if (r < 0) { w = 0.5 * (0.5 - b) * (0.5 - b); }
-        if (r > 0) { w = 0.5 * (0.5 + b) * (0.5 + b); }
-        sum += w * (wa * h[q - 1] + wb * h[q] + wc * h[q + 1]);
-    }
-    return sum;
-}
-
 fn hills(h: read_store<f32, 1>, x: f32, z: f32, f: f32) -> f32 {
     let k = smoothstep(22.0, 75.0, f);
     var y: f32 = 0.0;
     if (k < 1.0) { y += (1.0 - k) * foot(x, z, f); }
-    if (k > 0.0) { y += k * worn(h, x, z); }
+    if (k > 0.0) { y += k * landform::worn(h, x, z, REACH); }
     return y;
 }
 
@@ -153,4 +108,16 @@ pub fn slope_at(h: read_store<f32, 1>, x: f32, z: f32, d: f32) -> f32 {
 pub fn grass_at(x: f32, z: f32, soil: f32, slope: f32) -> f32 {
     let patch = 0.62 + 0.75 * noise(x * 0.45, 2.7, z * 0.45) + 0.3 * noise(x * 1.7, 6.1, z * 1.7);
     return smoothstep(0.55, 0.95, soil) * (1.0 - smoothstep(0.55, 0.85, slope)) * clamp(patch, 0.15, 1.0);
+}
+
+// The ground as a tile whose cells are `cell` wide has it: the land, and near
+// to its scans' own relief on it (creek.js's RELIEF: gravel, litter).
+pub fn ground(h: read_store<f32, 1>, relief: read_store<f32, 1>, x: f32, z: f32, cell: f32) -> f32 {
+    var y = land_at(h, x, z);
+    let fine = smoothstep(0.12, 0.03, cell);
+    if (fine > 0.0) {
+        let soil = soil_at(x, z);
+        y += fine * ((1.0 - soil) * 0.02 * landform::scan(relief, 0, x, z) + soil * 0.035 * landform::scan(relief, 1, x / 1.6, z / 1.6));
+    }
+    return y;
 }

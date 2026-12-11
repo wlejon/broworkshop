@@ -2,9 +2,9 @@
 // day and buzzards in circles over the glen; none by night or under rain.
 // Each steers itself, leaning into its turns as far as they are tight, and
 // keeps off the land, the trees and the eye.
-import { hook, Rows } from "/app/build.js";
+import { hook, Rows } from "/lib/nature/build.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
-import { fair } from "/app/weather.js";
+import { fair } from "/lib/nature/weather.js";
 
 export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 

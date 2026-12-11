@@ -1,6 +1,6 @@
 // moss.js — moss with a thickness: cushions of sprigs grown over what the
 // hooks colour as mossy (log.bk, stone.bk), so it has a pile and a soft edge.
-import { hook, Soup, unit, cross } from "/app/build.js";
+import { hook, Soup, unit, cross } from "/lib/nature/build.js";
 import { random } from "/app/land.js";
 
 const PER = 1500;       // cushions a square metre

@@ -9,7 +9,7 @@
 // With no shot named, all of SHOTS. --stills N: N pictures over each shot
 // (tests/out/film/NAME-0.png ...), and no film.
 import { middle, halfWidth, landAt, soilAt } from "/app/land.js";
-import { SEASONS } from "/app/year.js";
+import { SEASONS } from "/lib/nature/year.js";
 
 import { FPS, DT, OUT, argv, flag, creek, mix, mix3, ease, view, aim, move, round, sunward, follower, when, sky, hurry, release, undo, unseen, staying, live, TOPS } from "/app/filming.js";
 

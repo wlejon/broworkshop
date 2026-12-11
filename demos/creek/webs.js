@@ -1,7 +1,7 @@
 // webs.js — spiders' webs slung between the log's dead boughs and its trunk:
 // next to nothing to be seen until the sun finds a thread, or dew or rain
 // hangs on them.
-import { hook, unit, cross } from "/app/build.js";
+import { hook, unit, cross } from "/lib/nature/build.js";
 
 /** `boughs` (log.js): each one's `line`, and the places `along` the trunk before it. Each web is strung in the corner between. */
 export async function createWebs(scene, boughs) {

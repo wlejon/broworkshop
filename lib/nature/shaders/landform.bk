@@ -1,0 +1,72 @@
+// What a place's land (its own land.bk) is made of: noise.js's noise, the
+// worn land of carve.js, and the scans' heights (scans.js), as kernels read
+// them.
+module landform;
+
+pub const CELLS: i32 = 1024;      // carve.bk's N
+const SCAN: i32 = 1024;           // a scan's texels a side
+
+fn hash(x: i32, y: i32, z: i32) -> f32 {
+    var a: u32 = ((x * 374761393) ^ (y * 668265263) ^ (z * 873293251)) as u32;
+    a = (a ^ (a >> 13u)) * 1274126177u;
+    return ((a ^ (a >> 16u)) as f32) / 4294967296.0;
+}
+
+// Value noise, -1..1.
+pub fn noise(x: f32, y: f32, z: f32) -> f32 {
+    let fx = floor(x);
+    let fy = floor(y);
+    let fz = floor(z);
+    let i = fx as i32;
+    let j = fy as i32;
+    let k = fz as i32;
+    var u: f32 = x - fx;
+    var v: f32 = y - fy;
+    var w: f32 = z - fz;
+    u = u * u * (3.0 - 2.0 * u);
+    v = v * v * (3.0 - 2.0 * v);
+    w = w * w * (3.0 - 2.0 * w);
+    let p = mix(mix(hash(i, j, k), hash(i + 1, j, k), u), mix(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v);
+    let q = mix(mix(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), mix(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v);
+    return mix(p, q, w) * 2.0 - 1.0;
+}
+
+// The worn land, out to `reach` m each way: a quadratic B-spline over its cells.
+pub fn worn(h: read_store<f32, 1>, x: f32, z: f32, reach: f32) -> f32 {
+    let cell = 2.0 * reach / ((CELLS - 1) as f32);
+    let u = clamp((x + reach) / cell, 1.0, (CELLS - 2) as f32);
+    let v = clamp((z + reach) / cell, 1.0, (CELLS - 2) as f32);
+    let i = floor(u + 0.5);
+    let j = floor(v + 0.5);
+    let a = u - i;
+    let b = v - j;
+    let wa = 0.5 * (0.5 - a) * (0.5 - a);
+    let wb = 0.75 - a * a;
+    let wc = 0.5 * (0.5 + a) * (0.5 + a);
+    var sum: f32 = 0.0;
+    for (var r: i32 = -1; r <= 1; r += 1) {
+        let q = ((j as i32) + r) * CELLS + (i as i32);
+        var w: f32 = 0.75 - b * b;
+        if (r < 0) { w = 0.5 * (0.5 - b) * (0.5 - b); }
+        if (r > 0) { w = 0.5 * (0.5 + b) * (0.5 + b); }
+        sum += w * (wa * h[q - 1] + wb * h[q] + wc * h[q + 1]);
+    }
+    return sum;
+}
+
+// The height, -0.5..0.5, of the `layer`th of the scans a ground has its
+// relief of (terrain.js's `relief`), at (u, v) in widths of it.
+pub fn scan(h: read_store<f32, 1>, layer: i32, u: f32, v: f32) -> f32 {
+    let x = fract(u) * (SCAN as f32);
+    let y = fract(v) * (SCAN as f32);
+    let i = x as i32;
+    let j = y as i32;
+    let fx = x - (i as f32);
+    let fy = y - (j as f32);
+    let i0 = i % SCAN;
+    let i1 = (i + 1) % SCAN;
+    let from_ = layer * SCAN * SCAN;
+    let j0 = from_ + (j % SCAN) * SCAN;
+    let j1 = from_ + ((j + 1) % SCAN) * SCAN;
+    return mix(mix(h[j0 + i0], h[j0 + i1], fx), mix(h[j1 + i0], h[j1 + i1], fx), fy);
+}

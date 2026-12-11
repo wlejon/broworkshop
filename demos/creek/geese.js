@@ -1,9 +1,9 @@
 // geese.js — a skein of greylag geese, now and then, going over high along the
 // glen: each off the wing of the one before it, beating steadily and calling.
-import { hook, Rows } from "/app/build.js";
+import { hook, Rows } from "/lib/nature/build.js";
 import { flier, mix } from "/app/birds.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
-import { fair } from "/app/weather.js";
+import { fair } from "/lib/nature/weather.js";
 
 const GREY = [0.12, 0.1, 0.085], DUSK = [0.07, 0.058, 0.05], FAWN = [0.24, 0.21, 0.18], ASH = [0.3, 0.31, 0.32], SNOW = [0.6, 0.6, 0.58], BILL = [0.5, 0.2, 0.05];
 const GREYLAG = {

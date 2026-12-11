@@ -1,0 +1,74 @@
+# nature — what an outdoor place is made with
+
+A place is an app whose `main.js` calls `visit()` with its own land, parts,
+sounds and views. These files have what any land needs: the ground and what is
+laid on it, the sky, the hour, the weather, the year and the page round it.
+Used by `demos/creek`.
+
+## A place's land
+
+`layOver` (`around.js`) takes the place's `land.js` and reads its
+`shaders/land.bk`, the same shape on the GPU.
+
+| In `land.js` | What |
+|---|---|
+| `REACH` | how far out the land goes, m each way |
+| `landAt(x, z)` | its height, without the scans' relief |
+| `worn` | `carve.js`'s heights on the GPU, handed to every function below that takes `h` |
+
+| In `land.bk` (`module land;`) | What |
+|---|---|
+| `land_at(h, x, z)` | `landAt` |
+| `slope_at(h, x, z, d)` | its rise over its run, over `d` m each way |
+| `soil_at(x, z)`, `grass_at(x, z, soil, slope)` | how much of the ground is soil, and how thick grass stands on it, 0 to 1 |
+| `ground(h, relief, x, z, cell)` | the height as a tile with cells of `cell` m has it: the land, and near to the scans' relief on it |
+
+Its `lay.bk`, or whatever name `layOver` is given, has a kernel for each sort
+of thing laid about the eye.
+
+## Files
+
+| File | What |
+|------|------|
+| `visit.js` | the page: its cover, the eye that looks and walks, the views, the sound and the bar |
+| `loading.js`, `ui.js`, `ui.css` | the cover while the parts are made; the bar at the foot of the view |
+| `walk.js` | where a walker's eye goes: level over the stones, round the trees |
+| `build.js` | grids of vertices, tubes and twigs' cards, rows of instances; a shader's text, the modules it imports (found by its `import` lines, here or in the place's `shaders/`), its kernels, and a hook set on a node |
+| `noise.js` | noise and chance, for the land, the parts and the workers |
+| `around.js`, `shaders/laying.bk` | what is laid about the eye as it goes: a kernel lays the instances of each cell that comes within reach; and the land asked for on the GPU, many points at once |
+| `terrain.js`, `shaders/tiles.bk`, `shaders/tile.bk` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it; `tile.bk` is a tile's corner in the ground's hook |
+| `carve.js`, `shaders/carve.bk` | high land eroded on the GPU as its place loads: the land rises, streams cut down by what drains through them, and slopes fall back to what their beds of rock will hold |
+| `shaders/landform.bk` | what a `land.bk` is made of: the noise, the worn land, a scan's height |
+| `scans.js`, `shaders/matter.bk` | photoscanned matter: colour and height, normal and roughness, the height on the CPU; reading, blending and wetting it in a hook |
+| `day.js` | the hour: where the sun and the moon stand on the ways the place gives them, the exposure, the eye's night vision, clouds and stars; `HOURS` |
+| `year.js` | the time of the year: when the leaves come, turn and fall, the grass dies back, snow and ice come and go, insects are about, the sun is high; told to the plants' hooks as `year`, and to a node's own `yearly`; `SEASONS` |
+| `weather.js`, `shaders/rain.bk`, `splash.bk`, `flake.bk` | a shower: the sky closes, rain falls, by spells at random it comes on to pour, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst; in the cold, flakes in a box of their own, and nothing wetted |
+| `shaders/mist.bk` | mist lying low, and the rain and snow further off, with a rainbow when the sun is behind the eye |
+| `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, and the map of the shade they lay on the land (`shaders/shade.bk`) |
+| `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
+| `wind.js` | the breeze, which comes and goes at random |
+| `voices.js` | sounds made sample by sample: water flowing in eddies of noise, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag and a hind, crickets, a glen's echo |
+| `choir.js`, `singer.js` | a place's sounds made of them at the load, by six workers while the page builds the rest |
+
+The clouds are a volume of two layers, heaps from 1150 to 2050 m and a veil of
+ice at 7600 m, which still has the sun after the land has lost it. The heaps
+shade the land: a kernel marches toward the light from each cell of a map 8 km
+wide at their base, and the light's cover (`setLightCover`) has every surface
+and the mist look it up. The map lies in the air they drift with, so it moves
+with them and is made again only when the light turns or the eye goes far.
+A shower's deck closes under them: not marched, but the share it lets down of
+the sky's own overcast, in swells, rolls and scud (`heaven.bk`'s `deck`).
+
+In a shower the engine does what takes every surface at once: the scene's
+wetness (`setWetness`) darkens what is porous and lays a film on it, whatever
+its hook, and the atmosphere's `overcast` turns the sky's light grey and even.
+The drops are `fleeting`, drawn over the frame temporal antialiasing gathers,
+which would average them away. Rain further off is in the mist's march, which
+sends the sun back from it as drops do. Snow is the engine's too (`setSnow`):
+it lies on all that faces up, deeper the higher up.
+
+One light is the sun and then the moon. It changes hands with the sun 10°
+under, when the last twilight and the moon just risen light the land alike, so
+the change does not show. The night is lit 240 times as brightly as a real
+moon would, to stay within the HDR frame's half floats; the exposure takes it
+back out.

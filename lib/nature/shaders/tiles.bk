@@ -1,0 +1,70 @@
+// A place's land asked for on the GPU: the ground's tiles (terrain.js), and
+// what it is like at any points (around.js). The place's own `land` says how
+// high it is and what covers it.
+import land;
+
+const PI2: f32 = 6.2831853;
+
+@knob const TILE: i32 = 24;          // a ground tile's cells, each way
+
+// The ground's tiles, 32 bytes a vertex: its height, the height of the next
+// coarser tile's surface there, soil, grass, and the slope (dy/dx, dy/dz) at
+// its own cells' width and at twice it. `cells` holds four words a tile: its
+// corner in its own widths, its slot, its level.
+@kernel @grid(1)
+fn k_tiles(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, relief: read_store<f32, 1>,
+           out: write_store<vec4<f32>, 1>, least: f32, reach: f32) {
+    let n = TILE + 1;
+    let all = n * n;
+    let q = 4 * (g.x() / all);
+    let k = g.x() % all;
+    let i = k % n;
+    let j = k / n;
+    let wide = least * exp2(cells[q + 3] as f32);
+    let cell = wide / (TILE as f32);
+    let x = (cells[q] as f32) * wide + (i as f32) * cell - reach;
+    let z = (cells[q + 1] as f32) * wide + (j as f32) * cell - reach;
+    let y = land::ground(worn, relief, x, z, cell);
+    // On the coarser tile a corner between two of its own lies on their
+    // edge, and one amid four on the diagonal it is cut along.
+    let ox = ((i & 1) as f32) * cell;
+    let oz = ((j & 1) as f32) * cell;
+    var coarse = 0.5 * (land::ground(worn, relief, x + ox, z - oz, 2.0 * cell) + land::ground(worn, relief, x - ox, z + oz, 2.0 * cell));
+    let e = cell;
+    let a = vec2<f32>(land::ground(worn, relief, x + e, z, cell) - land::ground(worn, relief, x - e, z, cell),
+                      land::ground(worn, relief, x, z + e, cell) - land::ground(worn, relief, x, z - e, cell)) / (2.0 * e);
+    let w = 2.0 * cell;
+    let b = vec2<f32>(land::ground(worn, relief, x + w, z, w) - land::ground(worn, relief, x - w, z, w),
+                      land::ground(worn, relief, x, z + w, w) - land::ground(worn, relief, x, z - w, w)) / (2.0 * w);
+    let soil = land::soil_at(x, z);
+    let slope = land::slope_at(worn, x, z, max(0.12, cell));
+    let o = (cells[q + 2] * all + k) * 2;
+    out[o] = vec4<f32>(y, coarse, soil, land::grass_at(x, z, soil, slope));
+    out[o + 1] = vec4<f32>(a, b);
+}
+
+// What might grow at each of `points` (x, z) is told by: the land's height,
+// its slope over `d` m each way, and how much of it is soil.
+@kernel @grid(1)
+fn k_sites(g: grid<1>, points: read_store<vec2<f32>, 1>, worn: read_store<f32, 1>, out: write_store<vec4<f32>, 1>, d: f32) {
+    let p = points[g.x()];
+    out[g.x()] = vec4<f32>(land::land_at(worn, p.x, p.y), land::slope_at(worn, p.x, p.y, d), land::soil_at(p.x, p.y), 0.0);
+}
+
+// The land at each of `points` (x, z): its height, the lowest within `r` m
+// of it, and how much is soil and grass.
+@kernel @grid(1)
+fn k_land(g: grid<1>, points: read_store<vec2<f32>, 1>, worn: read_store<f32, 1>, out: write_store<vec4<f32>, 1>, r: f32) {
+    let p = points[g.x()];
+    let y = land::land_at(worn, p.x, p.y);
+    var low = y;
+    if (r > 0.0) {
+        for (var k: i32 = 0; k < 8; k += 1) {
+            let a = (k as f32) * PI2 / 8.0;
+            let o = r * vec2<f32>(cos(a), sin(a));
+            low = min(low, min(land::land_at(worn, p.x + o.x, p.y + o.y), land::land_at(worn, p.x + 0.5 * o.x, p.y + 0.5 * o.y)));
+        }
+    }
+    let soil = land::soil_at(p.x, p.y);
+    out[g.x()] = vec4<f32>(y, low, soil, land::grass_at(p.x, p.y, soil, land::slope_at(worn, p.x, p.y, 0.12)));
+}

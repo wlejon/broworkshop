@@ -1,7 +1,7 @@
 // log.js — a spruce blown over long ago, its roots torn up on the cut bank
 // and its top broken off in the stream: the trunk, the stubs of its dead
 // boughs, and the plate of roots with the earth still in it.
-import { grid, hook, Soup, unit, cross } from "/app/build.js";
+import { grid, hook, Soup, unit, cross } from "/lib/nature/build.js";
 import { noise, random, smooth, middle, landAt } from "/app/land.js";
 
 const R = 0.14, LENGTH = 4.1;

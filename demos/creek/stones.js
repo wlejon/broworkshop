@@ -1,6 +1,6 @@
 // stones.js — the creek's stones: a bed of pebbles, the cobbles the floods
 // leave in drifts, and the boulders, each its own.
-import { grid, hook, unit, Rows } from "/app/build.js";
+import { grid, hook, unit, Rows } from "/lib/nature/build.js";
 import { layAbout } from "/app/around.js";
 import { noise, random, middle, landAt, pastEdge, smooth, HEARTH } from "/app/land.js";
 

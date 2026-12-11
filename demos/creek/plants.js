@@ -1,7 +1,7 @@
 // plants.js — what grows in the glen: the sward, in tufts of blades, and the
 // conifers on its sides, in whorls of needled boughs, and the willow scrub.
 // Near by, the twigs of the last two are cards with a drawn twig on each.
-import { hook, Rows, Soup, unit, cross } from "/app/build.js";
+import { hook, Rows, Soup, unit, cross } from "/lib/nature/build.js";
 import { SPRIGS, spruceSprigs, willowSprigs } from "/app/sprigs.js";
 import { createBrush } from "/app/brush.js";
 import { layAbout, eachSite } from "/app/around.js";
@@ -153,7 +153,7 @@ export async function createGrass(scene, scans, about, round) {
             node.hookStill = true;
             nodes.push(node);
             about.push(layAbout(node, {
-                kernel: 'k_tufts', cell, per: Math.round(thick * cell * (along ? 1 : cell) / kinds), reach, along,
+                kernel: 'k_tufts', cell, per: Math.round(thick * cell * (along ? 1 : cell) / kinds), reach, along: along && middle,
                 settings: { seed, sort, reach: levels.at(-1)[3], tall }, wants: (x, z, side) => along || pastEdge(x + side / 2, z + side / 2) > -side,
             }));
         }

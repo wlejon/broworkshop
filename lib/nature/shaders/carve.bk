@@ -1,4 +1,4 @@
-// The glen's sides, worn as the land wears (carve.js): they rise, streams cut
+// High land, worn as the land wears (carve.js): they rise, streams cut
 // down into them by how much land drains through each place, and no slope
 // stands steeper than what it is made of will hold. Stores are [x, z] over
 // N x N cells of `cell` metres; a cell whose `rises` is below 0 is held

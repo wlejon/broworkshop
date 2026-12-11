@@ -1,0 +1,39 @@
+// The corner of a ground's tile (terrain.js), as a ground's hook has it from
+// what tiles.bk worked out.
+module tile;
+
+import mesh;
+import scene;
+
+pub struct Corner {
+    p: vec3<f32>,        // where it is in its tile (m)
+    normal: vec3<f32>,
+    at: vec2<f32>,       // where it is in the world, x and z
+    soil: f32,
+    grass: f32,
+    slope: f32,          // rise over run
+}
+
+// instance_color: x the tile's slot, y its side (m), zw where it starts
+// (x, z). It eases to the coarser tile's surface over the last of its
+// distance. `corners`: a tile's vertices; `over`: how high the eye is over
+// the ground (m).
+pub fn corner(v_in: mesh::Vertex, verts: read_buffer<vec4<f32>>, corners: f32, over: f32) -> Corner {
+    let side = v_in.instance_color.y;
+    let o = (((v_in.instance_color.x + 0.5) as i32) * (corners as i32) + v_in.vertex_index) * 2;
+    let a = verts[o];
+    let b = verts[o + 1];
+    let p = v_in.pos * side;
+    let from_eye = v_in.instance_color.zw - scene::camera.eye_world.xz + p.xz;
+    let far = length(vec3<f32>(from_eye.x, over, from_eye.y)) / (6.0 * side);
+    let k = clamp((far - 0.76) / 0.2, 0.0, 1.0);
+    let slope = mix(b.xy, b.zw, k);
+    return Corner {
+        p: vec3<f32>(p.x, mix(a.x, a.y, k), p.z),
+        normal: normalize(vec3<f32>(-slope.x, 1.0, -slope.y)),
+        at: v_in.instance_color.zw + p.xz,
+        soil: a.z,
+        grass: a.w,
+        slope: length(slope),
+    };
+}

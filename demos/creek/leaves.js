@@ -1,6 +1,6 @@
 // leaves.js — the willows' fallen leaves: lying about the shingle and the
 // banks, coming down when the breeze stirs, and carried along on the stream.
-import { grid, hook, Rows } from "/app/build.js";
+import { grid, hook, Rows } from "/lib/nature/build.js";
 import { random, smooth, middle, halfWidth, landAt, pastEdge } from "/app/land.js";
 
 /** A willow's leaf, 1 long, +Z its tip: folded along its rib and curled over its length. */

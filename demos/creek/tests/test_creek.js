@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge, insectsAt } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, year, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, birches, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, round, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, year, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, birches, leaves, life, dragonflies, fireflies, stirs, drips, breeze, sound, groundAt, round, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -64,7 +64,7 @@ test('the hours go round, and the sun hands over to the moon unseen', () => {
         frames(3);
         check(scene.cullStats().renderedNodes > 10, `drawn by ${name}`);
     }
-    check(day.flies.visible, 'fireflies by night');
+    check(fireflies.node.visible, 'fireflies by night');
     // Either side of the handover the light meters within a stop or so.
     const metered = [21.62, 21.66].map((hour) => {
         day.apply(hour);
@@ -79,7 +79,7 @@ test('the hours go round, and the sun hands over to the moon unseen', () => {
     check(Math.abs(day.hour - HOURS.night) < 1e-6, `glided to ${day.hour}`);
     day.apply(HOURS.morning);
     frames(1);
-    check(!day.flies.visible, 'none by day');
+    check(!fireflies.node.visible, 'none by day');
 });
 
 test('the clouds shade some of the land, and most of it has the sun', () => {
@@ -259,7 +259,7 @@ test('in winter it snows, the fire burns on in it, and no insect or swallow is o
     day.apply(HOURS.night);
     weather.set({ grey: 1, rain: 1, wet: 0 });
     for (let i = 0; i < 300; i++) fire.update(0.1, breeze, weather.rain);
-    check(fire.lit > 0.9 && day.flies.visible === false, `the fire burns: ${fire.lit}`);
+    check(fire.lit > 0.9 && fireflies.node.visible === false, `the fire burns: ${fire.lit}`);
     weather.set({ grey: 0, rain: 0, wet: 0 });
     year.apply(2);
     day.apply(HOURS.morning);

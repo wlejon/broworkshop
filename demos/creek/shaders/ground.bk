@@ -9,6 +9,7 @@ import mesh;
 import scene;
 import custom;
 import matter;
+import tile;
 import drift;
 
 struct Params {
@@ -26,28 +27,17 @@ struct Params {
 @binding(4, 2) var reliefs: texture2d_array<vec4<f32>>;
 @binding(4, 3) var told: texture2d<vec4<f32>>;     // carve.bk's k_tell, over the land
 
-@binding(4, 14) var verts: read_buffer<vec4<f32>>; // lay.bk's k_tiles
+@binding(4, 14) var verts: read_buffer<vec4<f32>>; // tiles.bk's k_tiles
 
-// A tile's corner (terrain.js): instance_color x its slot, y its side (m), zw
-// where it starts (x, z). It eases to the coarser tile's surface over the
-// last of its distance.
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
-    let side = v_in.instance_color.y;
-    let o = (((v_in.instance_color.x + 0.5) as i32) * (params.corners as i32) + v_in.vertex_index) * 2;
-    let a = verts[o];
-    let b = verts[o + 1];
-    let p = v_in.pos * side;
-    let from_eye = v_in.instance_color.zw - scene::camera.eye_world.xz + p.xz;
-    let far = length(vec3<f32>(from_eye.x, params.over, from_eye.y)) / (6.0 * side);
-    let k = clamp((far - 0.76) / 0.2, 0.0, 1.0);
-    let slope = mix(b.xy, b.zw, k);
-    v.pos = vec3<f32>(p.x, mix(a.x, a.y, k), p.z);
-    v.normal = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
-    v.uv = v_in.instance_color.zw + p.xz;
+    let c = tile::corner(v_in, verts, params.corners, params.over);
+    v.pos = c.p;
+    v.normal = c.normal;
+    v.uv = c.at;
     // (Snow raises it, and what is low on it is buried.)
     v.pos.y += drift::thick(vec3<f32>(v.uv.x, v.pos.y, v.uv.y), params.hearth);
-    v.color = vec4<f32>(a.z, a.w, min(1.0, 0.5 * length(slope)), 1.0);
+    v.color = vec4<f32>(c.soil, c.grass, min(1.0, 0.5 * c.slope), 1.0);
     return v;
 }
 

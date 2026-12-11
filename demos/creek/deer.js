@@ -2,7 +2,7 @@
 // over the stream: they graze a step at a time, look up, drift on, come down
 // now and then to drink, and run when one comes near. Every hoof is set down on the land and stays where it
 // is set till its next step; the leg over it is bent to reach.
-import { hook } from "/app/build.js";
+import { hook } from "/lib/nature/build.js";
 import { flesh } from "/app/flesh.js";
 import { random, smooth, noise, middle, halfWidth, pastEdge, landAt, slopeAt, grassAt } from "/app/land.js";
 

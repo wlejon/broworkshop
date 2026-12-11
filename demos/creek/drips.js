@@ -1,7 +1,7 @@
 // drips.js — what is let go of after a shower: from the low places along the
 // log a drop gathers, hangs, and falls in the stream, and out of the trees by
 // the eye they come down here and there, the less often the drier it gets.
-import { hook, Rows } from "/app/build.js";
+import { hook, Rows } from "/lib/nature/build.js";
 import { random, landAt } from "/app/land.js";
 
 const SHUTTER = 1 / 90;

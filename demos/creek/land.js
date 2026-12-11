@@ -1,8 +1,8 @@
 // land.js — the creek's shape: the channel it has cut, the gravel bar on its
 // inner side, the bank on its outer, the glen it runs in. Metres, +Y up,
 // the water's surface at y = 0, flowing toward +Z.
-import { carve } from "/app/carve.js";
-import { noise, random, smooth } from "/app/noise.js";
+import { carve } from "/lib/nature/carve.js";
+import { noise, random, smooth } from "/lib/nature/noise.js";
 
 export { noise, random, smooth };
 

@@ -1,9 +1,9 @@
 // herbs.js — what stands among the grass: bent in seed, rushes and ferns by
 // the water, and the flowers of a mountain meadow, each kind in drifts of
 // its own (lay.bk's k_herbs), stem by stem and petal by petal near by.
-import { hook, Soup, unit, cross } from "/app/build.js";
+import { hook, Soup, unit, cross } from "/lib/nature/build.js";
 import { layAbout } from "/app/around.js";
-import { seasonal } from "/app/year.js";
+import { seasonal } from "/lib/nature/year.js";
 import { random, pastEdge } from "/app/land.js";
 
 const GREEN = [0.045, 0.07, 0.018], STRAW = [0.2, 0.15, 0.085], WHITE = [0.62, 0.62, 0.56], YELLOW = [0.56, 0.33, 0.012];

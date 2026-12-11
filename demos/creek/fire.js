@@ -1,7 +1,7 @@
 // fire.js — the small fire on the gravel bar: its ring of stones, its sticks
 // and coals, its flames (burn.js), the sparks off it and the light it gives.
 // It is lit by dark, and cold by day unless one lights it; rain puts it out.
-import { grid, hook, program, Rows } from "/app/build.js";
+import { grid, hook, program, Rows } from "/lib/nature/build.js";
 import { random, noise, smooth, landAt, HEARTH } from "/app/land.js";
 import { stoneMesh } from "/app/stones.js";
 import { createBurn } from "/app/burn.js";

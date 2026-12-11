@@ -1,8 +1,8 @@
 // sound.js — what is heard by the creek: choir.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { wanderer } from "/app/wind.js";
-import { seasonal } from "/app/year.js";
+import { wanderer } from "/lib/nature/wind.js";
+import { seasonal } from "/lib/nature/year.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
 // Who sings when: the share of their singing by the sun's elevation, and of

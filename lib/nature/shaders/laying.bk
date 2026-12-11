@@ -1,0 +1,62 @@
+// What a place's rules of laying (around.js) are written with: an instance's
+// own dice, where it lies in its cell, and its row and sphere put down.
+// A slot's instances are the same wherever the eye came from: all they have
+// of chance is their cell's and their number's.
+module laying;
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+// Number k of a cell's own dice, and what its n-th shows, 0..1.
+pub fn dice(cx: i32, cz: i32, k: i32, seed: i32) -> u32 {
+    return pcg(pcg(pcg((cx + 40000) as u32) + ((cz + 40000) as u32)) + ((seed * 65536 + k) as u32));
+}
+pub fn die(d: u32, n: u32) -> f32 { return ((pcg(d + n * 2654435769u) >> 8u) as f32) / 16777216.0; }
+
+// Where number k of a cell lies in it, 0..1 each way: spread evenly (the R2
+// sequence) and then jogged.
+pub fn spread(k: i32, per: i32, d: u32, cx: i32, cz: i32, seed: i32) -> vec2<f32> {
+    let h = pcg(pcg((cx + 40000) as u32) + ((cz + 40000) as u32) + (seed as u32));
+    let o = vec2<f32>((h & 65535u) as f32, (h >> 16u) as f32) / 65536.0;
+    let jog = 0.55 / sqrt(per as f32);
+    return fract(o + (k as f32) * vec2<f32>(0.7548776662, 0.5698402910) + jog * vec2<f32>(die(d, 90u) - 0.5, die(d, 91u) - 0.5));
+}
+
+// Instance i: a turn (yaw, tilt, roll), a scale, a place, its colour record
+// and its sphere. build.js's Rows.add.
+pub fn put(rows: write_store<f32, 1>, spheres: write_store<f32, 1>, i: i32, turn: vec3<f32>, s: f32, p: vec3<f32>, c: vec4<f32>,
+           lift: f32, radius: f32) {
+    let cy = cos(turn.x);
+    let sy = sin(turn.x);
+    let cx = cos(turn.y);
+    let sx = sin(turn.y);
+    let cz = cos(turn.z);
+    let sz = sin(turn.z);
+    let r = i * 16;
+    rows[r] = s * (cy * cz + sy * sx * sz);
+    rows[r + 1] = s * (sy * sx * cz - cy * sz);
+    rows[r + 2] = s * sy * cx;
+    rows[r + 3] = p.x;
+    rows[r + 4] = s * cx * sz;
+    rows[r + 5] = s * cx * cz;
+    rows[r + 6] = -s * sx;
+    rows[r + 7] = p.y;
+    rows[r + 8] = s * (cy * sx * sz - sy * cz);
+    rows[r + 9] = s * (sy * sz + cy * sx * cz);
+    rows[r + 10] = s * cy * cx;
+    rows[r + 11] = p.z;
+    rows[r + 12] = c.x;
+    rows[r + 13] = c.y;
+    rows[r + 14] = c.z;
+    rows[r + 15] = c.w;
+    spheres[4 * i] = p.x;
+    spheres[4 * i + 1] = p.y + lift;
+    spheres[4 * i + 2] = p.z;
+    spheres[4 * i + 3] = radius;
+}
+
+// Nothing is there.
+pub fn none(spheres: write_store<f32, 1>, i: i32) { spheres[4 * i + 3] = -1.0; }

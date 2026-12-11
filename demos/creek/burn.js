@@ -1,11 +1,11 @@
 // burn.js — the fire's gas as it moves: burn.bk's kernels stepped each frame
 // on the GPU, and what they leave for flame.bk to show.
-import { source } from "/app/build.js";
+import { kernels } from "/lib/nature/build.js";
 
 const NAMES = ['carry', 'sharpen', 'burn', 'spread', 'press', 'coarsen', 'refine', 'clear', 'settle', 'show'];
 
 export async function createBurn() {
-    const m = await bro.kernel.compileAsync(await source('burn'), { file: 'burn.bk' });
+    const m = await kernels('burn');
     const { NX, NY, NZ, CELL } = m.consts, cells = NX * NY * NZ, size = [NX, NY, NZ];
     const k = Object.fromEntries(NAMES.map((n) => [n, m.kernel(`k_${n}`)]));
     const wide = () => bro.kernel.createBuffer(cells * 16), thin = (n = cells) => bro.kernel.createBuffer(n * 4);

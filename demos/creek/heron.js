@@ -2,10 +2,10 @@
 // with its neck drawn in, stalks on a step or two, strikes, and when it tires
 // of the place, or one comes too near, springs up and rows off along the
 // stream on bowed wings.
-import { hook } from "/app/build.js";
+import { hook } from "/lib/nature/build.js";
 import { flesh } from "/app/flesh.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt } from "/app/land.js";
-import { fair } from "/app/weather.js";
+import { fair } from "/lib/nature/weather.js";
 
 const mix = (a, b, t) => a + (b - a) * t, over = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 

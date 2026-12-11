@@ -1,7 +1,14 @@
 // creek.js — builds the creek in a scene: its ground, stones, plants, log,
 // water and mist, under the hour's light and the sky's clouds.
-import { createDay } from "/app/day.js";
-import { createYear } from "/app/year.js";
+import { createDay } from "/lib/nature/day.js";
+import { createYear } from "/lib/nature/year.js";
+import { createClouds } from "/lib/nature/clouds.js";
+import { createBreeze } from "/lib/nature/wind.js";
+import { createWeather } from "/lib/nature/weather.js";
+import { grid, hook, program } from "/lib/nature/build.js";
+import { layered, loadScan } from "/lib/nature/scans.js";
+import { createTerrain } from "/lib/nature/terrain.js";
+import { createWoods } from "/lib/nature/walk.js";
 import { createBirds } from "/app/birds.js";
 import { createDipper, topOf } from "/app/dipper.js";
 import { createDeer } from "/app/deer.js";
@@ -11,17 +18,12 @@ import { createFinches } from "/app/finches.js";
 import { createLife } from "/app/life.js";
 import { createStirs } from "/app/stirs.js";
 import { createLeaves } from "/app/leaves.js";
-import { createClouds } from "/app/clouds.js";
-import { createBreeze } from "/app/wind.js";
-import { createWeather } from "/app/weather.js";
 import { createFire } from "/app/fire.js";
-import { grid, hook, program } from "/app/build.js";
-import { loadScan } from "/app/scans.js";
-import { noise, smooth, middle, halfWidth, landAt, soilAt } from "/app/land.js";
-import { createTerrain } from "/app/terrain.js";
+import { createFireflies } from "/app/fireflies.js";
+import { noise, smooth, middle, halfWidth, landAt, soilAt, told, REACH, HEARTH } from "/app/land.js";
+import { laying } from "/app/around.js";
 import { createStones, BOULDERS } from "/app/stones.js";
 import { createGrass, createTrees } from "/app/plants.js";
-import { createWoods } from "/app/walk.js";
 import { createHerbs } from "/app/herbs.js";
 import { createLog, dripsOf } from "/app/log.js";
 import { createBirches } from "/app/birch.js";
@@ -30,7 +32,15 @@ import { createDragonflies } from "/app/dragonflies.js";
 import { createWebs } from "/app/webs.js";
 import { createMoss } from "/app/moss.js";
 
-/** The ground's height as drawn near by, the scans' relief on it: lay.bk's `ground`. */
+// The sun's and the moon's ways over the glen (day.js). They are drawn for
+// this glen, which opens to the sky only up the stream and down: the sun goes
+// down, and the moon comes up, where it opens.
+const SUN = [[6, 2, 22], [8, 21, 16], [13, 62, -120], [17, 32, -280], [19.5, 6, -350], [20.5, -2.2, -357], [21.2, -7, -358], [22.5, -16, -356], [25, -24, -350], [28, -12, -342], [30, 2, -338]];
+// (The moon climbs quickly: while it is low, all that stands up out of the
+// dark is lit and the ground it stands on is not, and trees look to glow.)
+const MOON = [[21, -0.5, 3], [21.6, 2.4, 4], [22.2, 13, 8], [23, 20, 13], [26, 42, 90], [28.4, 6, 178], [30, -8, 182]];
+
+/** The ground's height as drawn near by, the scans' relief on it: land.bk's `ground`. */
 const groundOf = (scans) => (x, z) => {
     const soil = soilAt(x, z);
     return landAt(x, z) + (1 - soil) * 0.02 * scans.gravel.at(x / scans.gravel.size, z / scans.gravel.size) + soil * 0.035 * scans.litter.at(x / scans.litter.size, z / scans.litter.size);
@@ -82,7 +92,13 @@ export async function createCreek(scene, step) {
     const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'cliff', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
     const groundAt = groundOf(scans);
     // What follows the eye, laid about it as it goes.
-    const terrain = await createTerrain(scene, scans), about = [terrain.update];
+    const maps = layered([scans.gravel, scans.litter, scans.earth, scans.grass, scans.cliff]);
+    const terrain = await createTerrain(scene, laying, {
+        relief: [scans.gravel, scans.litter],
+        uniforms: { sizes: [scans.gravel.size, scans.litter.size, scans.earth.size, scans.grass.size], rock_size: scans.cliff.size, fine: 0.5, reach: REACH, hearth: [HEARTH.x, HEARTH.z] },
+        textures: { scans: maps.matter, reliefs: maps.relief, told },
+    });
+    const about = [terrain.update];
     const ground = terrain.node;
     await step('stones');
     const mossy = [], stones = await createStones(scene, scans, about, mossy);
@@ -118,14 +134,16 @@ export async function createCreek(scene, step) {
     const clouds = await createClouds(scene, water, sun), breeze = createBreeze(scene);
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
     const fire = await createFire(scene, scans, clouds.field, water);
-    const day = await createDay(scene, { sun, mist, clouds, fire });
+    // (It is lit as the sun goes: there to sit by while the sky is still bright.)
+    const day = createDay(scene, { sun, mist, clouds, sunWay: SUN, moonWay: MOON, onTurn: (now) => { fire.dusk = smooth(0.08, 0.3, now.dark); } });
+    const fireflies = await createFireflies(scene);
     await step('birds');
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze });
     await step('deer');
     const deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     await step('leaves');
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt, birches: birches.standing });
-    const weather = await createWeather(scene, { day, breeze, water, fire, groundAt });
+    const weather = await createWeather(scene, { day, breeze, water, lamp: fire.light, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     deer.onDrink = (d) => stirs.at(d.x + 1.05 * Math.sin(d.yaw), d.z + 1.05 * Math.cos(d.yaw), 0.35);
@@ -136,8 +154,8 @@ export async function createCreek(scene, step) {
     const webs = await createWebs(scene, log.boughs), bedewed = [webs, ...grass.filter((n) => /sward|lip/.test(n.name))];
     const leafy = [...birches.nodes, ...grass.filter((n) => /scrub/.test(n.name))];
     const year = createYear(scene, {
-        plants: [ground, ...birches.nodes, ...grass.filter((n) => n.name !== 'roots'), ...herbs], others: [leaves.lying, leaves.fall], water,
-        onTurn: (now) => day.setYear(now),
+        plants: [ground, ...birches.nodes, ...grass.filter((n) => n.name !== 'roots'), ...herbs], others: [leaves.lying, leaves.fall],
+        onTurn: (now) => { day.setYear(now); water.setShaderUniform('frost', now.ice); },
     });
     year.apply(year.at);
     let dew = -1, through = -1;
@@ -170,7 +188,7 @@ export async function createCreek(scene, step) {
         stirs.update(dt);
         clouds.update(dt, breeze.way, here);
         fire.update(dt, breeze, weather.rain);
-        day.flies.visible = day.dark > 0.3 && day.grey < 0.5 && day.warm > 0.05;
+        fireflies.update(day);
     };
 
     /**
@@ -190,7 +208,7 @@ export async function createCreek(scene, step) {
         turn += EACH;
     };
 
-    const creek = { scene, day, year, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
+    const creek = { scene, day, year, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, fireflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
     return creek;
 }
 
