@@ -1,0 +1,66 @@
+// Spray as it is seen (spray.js): a clot is a few drops close together,
+// drawn out the way they go; mist is a soft breath of white.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+
+@binding(4, 14) var drops: read_buffer<vec4<f32>>;     // spray.bk's
+
+const MIST: f32 = 0.14;       // the share of it that is mist: spray.bk's
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let i = (v_in.instance_color.x + 0.5) as i32;
+    let a = drops[2 * i];
+    let b = drops[2 * i + 1];
+    if (a.w >= 1.0 || b.w < 0.0) { v.pos = vec3<f32>(0.0, -1000.0, 0.0); return v; }
+    let own = b.w - 0.001;
+    let mist = own < MIST;
+    let to = a.xyz - scene::camera.eye_world.xyz;
+    let far = max(length(to), 1e-3);
+    let size = select(mist, 0.1 + 0.25 * own / MIST, 0.03 + 0.06 * fract(own * 37.0)) * mix(0.7, select(mist, 1.9, 1.15), a.w);
+    let wide = max(size, far * 0.0016);
+    // Across the view, long the way it goes.
+    let dir = to / far;
+    let go = b.xyz - dir * dot(b.xyz, dir);
+    let quick = length(go);
+    let up = select(quick > 0.05, go / max(quick, 1e-3), normalize(cross(dir, vec3<f32>(1.0, 0.0, 0.0))));
+    let side = normalize(cross(up, dir));
+    let long = select(mist, 1.0, 1.0 + min(0.35 * quick, 1.4));
+    v.pos = a.xyz + (side * v_in.pos.x + up * (v_in.pos.y * long)) * wide;
+    let comes = smoothstep(0.0, 0.1, a.w) * smoothstep(1.0, 0.55, a.w) * smoothstep(0.8, 2.6, far);
+    v.v0 = vec4<f32>(comes * (size * size) / (wide * wide), own, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.uv * 2.0 - vec2<f32>(1.0);
+    let own = v.v0.y;
+    var there = smoothstep(1.0, 0.1, length(p));
+    there = there * there * 0.16;
+    if (own >= MIST) {
+        there = 0.0;
+        for (var k: i32 = 0; k < 6; k += 1) {
+            let t = fract(vec3<f32>(own * 91.7, own * 57.3, own * 33.1) * ((k + 1) as f32) + vec3<f32>(0.13, 0.57, 0.81) * (k as f32));
+            let at = (t.xy * 2.0 - vec2<f32>(1.0)) * 0.72;
+            let r = 0.1 + 0.2 * t.z * t.z;
+            there = max(there, smoothstep(r, 0.5 * r, length(p - at)));
+        }
+        there *= 0.85;
+    }
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    out.snow = 0.0;
+    out.alpha = there * v.v0.x;
+    out.emissive = vec3<f32>(0.0);
+    // (Most of a sprite is nothing, and there are many one over another.)
+    if (out.alpha > 0.004) {
+        let c = max(dot(normalize(v.world_pos), lighting::to_sun()), 0.0);
+        out.emissive = (lighting::sun_light(v.world_pos) * (0.42 + 1.6 * pow(c, 6.0)) + lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 1.15) * 0.3183;
+    }
+    return out;
+}

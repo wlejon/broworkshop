@@ -38,6 +38,8 @@ of thing laid about the eye.
 | `around.js`, `shaders/laying.bk` | what is laid about the eye as it goes: a kernel lays the instances of each cell that comes within reach; and the land asked for on the GPU, many points at once |
 | `terrain.js`, `shaders/tiles.bk`, `shaders/tile.bk` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it; `tile.bk` is a tile's corner in the ground's hook |
 | `sea.js`, `shaders/sea.bk`, `swell.bk`, `chop.bk`, `surf.bk`, `lace.bk` | a sea from the sand to the horizon: a swell in sets, the wind's own waves on it, and near the shore the water worked out over the place's bed |
+| `spray.js`, `shaders/spray.bk`, `thrown.bk` | what the breaking waves near the eye throw up, thrown and let fall on the GPU |
+| `shaders/shoal.bk` | the sun's light on the bed, gathered by the waves over it |
 | `shaders/mirror.bk`, `rings.bk` | what water mirrors, the frame's own and the sky's; the rings of rain on it |
 | `sward.js`, `shaders/grass.bk` | grass: tufts of blades, sown about the eye by the place's `k_tufts` in sowings each thinner than the last and reaching farther; its colour, its sway, the drops on it |
 | `stones.js`, `shaders/stone.bk` | stones, from grit to blocks, laid about the eye by the place's `k_stones`: their shapes, a rock's scan on them, moss, the sea's black and weed |
@@ -78,12 +80,19 @@ and its mipmaps are what rougher water mirrors.
 ## The sea
 
 By the shore the water is a grid of depths and flows over the place's own bed
-(`surf.bk`), moved on by the shallow water equations a step or two a frame on
-the GPU. The swell comes in over its far edge; over the rising bed it slows,
+(`surf.bk`), moved on by the shallow water equations on the GPU, in steps of
+one length whatever the frames are: steps that kept time with a display's
+frames, as those come round and round, would push the finest ripples as one
+pushes a swing. What a frame has over, the surface is carried on by as fast as
+it rises. The swell comes in over its far edge; over the rising bed it slows,
 turns to face the shore, steepens, breaks, runs up the sand and back down into
 the next. Foam is made where the surface rises as fast as it could run, goes
-with the water, thins to a net (`lace.bk`) and is left on the sand, which
-remembers how far the sea came and dries. A hook of the land's reads all of
+with the water, thins to a net (`lace.bk`) and is left on the sand. The
+surface is carried on level under the land past its edge, so the edge is where
+the two heights cross and shows nothing of the grid; how wet the sand is goes
+by the height the water stood at there, which sinks. The waves over the bed
+gather the sun into a moving net on it (`shoal.bk`), and where one breaks
+near the eye it throws up drops and mist (`spray.js`). A hook of the land's reads all of
 that by `sea.shore`'s uniforms and textures. Past the grid the surface is the
 swell itself (`swell.bk`), four long trains near enough alike to come in sets.
 `sea.parts` tells, for each of 64 lengths of the shore, how much of it is

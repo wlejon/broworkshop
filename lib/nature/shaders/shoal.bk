@@ -1,0 +1,28 @@
+// The sun's light on the bed under a sea's own waves (chop.bk's `lean`):
+// each crest is a lens, and the hollows between spread what it gathers.
+module shoal;
+
+import custom;
+
+const BENDS: f32 = 0.25;     // how far a ray is turned by each unit of the surface's slope
+
+struct Lens { slope: vec2<f32>, hollow: f32 }
+
+fn lens(lean: texture2d_array<vec4<f32>>, p: vec2<f32>, sides: vec3<f32>, much: f32, lod: f32) -> Lens {
+    let b = lean.sample_lod(custom::repeat, vec3<f32>(p / sides.y, 1.0), lod);
+    let c = lean.sample_lod(custom::repeat, vec3<f32>(p / sides.z, 2.0), lod + 1.0);
+    return Lens { slope: much * (b.xy + c.xy), hollow: much * (b.w + 0.6 * c.w) };
+}
+
+// How much of it falls at p (x, z) of a bed `deep` m down, 1 where the water
+// is still. `foot`: a pixel's width there (m); `much`: how much of the waves there is.
+pub fn light(lean: texture2d_array<vec4<f32>>, p: vec2<f32>, deep: f32, sides: vec3<f32>, much: f32, foot: f32) -> f32 {
+    let throw_ = BENDS * min(deep, 1.6);
+    let lod = log2(max(foot * 256.0 / sides.y, 1.0));
+    // The ray that comes down here went in a little way off: where, is felt for twice.
+    let a = lens(lean, p, sides, much, lod);
+    let b = lens(lean, p - a.slope * throw_, sides, much, lod);
+    let c = lens(lean, p - b.slope * throw_, sides, much, lod);
+    let wide = abs(1.0 + throw_ * c.hollow);
+    return min(1.0 / max(wide, 0.16), 2.6);
+}

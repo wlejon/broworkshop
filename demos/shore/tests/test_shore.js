@@ -91,7 +91,8 @@ test('gulls fly by day over the land and the sea, and none by night or in rain',
 test('the sanderlings keep to the edge of the wash, and fly from one who comes near', () => {
     look('beach');
     cam.eye = [20, 2, 30];
-    run(12);
+    // (They may be off yet, if it has been night.)
+    run(45);
     const off = () => sanderlings.each.map((b) => b.at[2] - sea.edgeAt(b.at[0]));
     let far = 0, n = 0;
     for (let i = 0; i < 40; i++) { run(0.25); for (const d of off()) { far += Math.abs(d); n++; } }
@@ -107,6 +108,22 @@ test('the sanderlings keep to the edge of the wash, and fly from one who comes n
     run(12);
     check(!sanderlings.aloft && Math.abs(sanderlings.at[0] - was[0]) > 12, `and down again ${Math.abs(sanderlings.at[0] - was[0]).toFixed(0)} m along`);
     look('beach');
+    day.apply(1);
+    run(45);
+    check(!sanderlings.still.visible && !sanderlings.flying.visible, 'none by night');
+    day.apply(HOURS.day);
+    run(45);
+    check(sanderlings.still.visible && !sanderlings.aloft && Math.abs(sanderlings.at[2] - sea.edgeAt(sanderlings.at[0])) < 4, 'and back by day');
+});
+
+test('the water by the shore keeps its level however the frames fall', () => {
+    // (Frames whose lengths come round and round can push it as one pushes a swing.)
+    for (const every of [6, 7]) for (let i = 0; i < 4000; i++) { sea.update((1 + 0.5 * Math.sin(2 * Math.PI * i / every)) / 125, shore.breeze); if (i % 60 === 0) flush(); }
+    const { buffer, width, height, layers } = sea.shore.textures.surf, all = new Float32Array(width * height * 4 * layers);
+    buffer.read(all);
+    let sum = 0, n = 0, top = -9;
+    for (let i = 0; i < width * height; i++) if (all[4 * i + 1] > 2.5) { sum += all[4 * i]; n++; top = Math.max(top, all[4 * i]); }
+    check(Math.abs(sum / n) < 0.15 && top < 2.2, `${(sum / n).toFixed(3)} m, ${top.toFixed(2)} at the highest`);
 });
 
 test('it is heard, each wave as it falls', () => {

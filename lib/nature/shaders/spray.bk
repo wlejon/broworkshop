@@ -1,0 +1,100 @@
+// What a breaking wave throws up (spray.js): clots of drops, and the mist
+// they tear into, each thrown from where the water by the shore is going
+// over (surf.bk), falling as it would, and gone as it is in the water again.
+
+import land;
+
+const G: f32 = 9.81;
+const MIST: f32 = 0.14;       // the share of it that is mist: thrown.bk's
+const TRIES: i32 = 5;        // places a frame one that is gone looks for another wave at
+
+struct Spray {
+    nx: i32,
+    nz: i32,
+    cell: f32,                // (m)
+    corner: vec2<f32>,
+    eye: vec3<f32>,
+    reach: f32,               // how far from the eye any is thrown up (m)
+    wind: vec2<f32>,          // (x, z; m/s)
+    dt: f32,
+    turn: i32,                // how many frames there have been
+}
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+fn die(a: i32, b: i32, n: i32) -> f32 { return ((pcg(pcg(pcg(a as u32) + (b as u32)) + (n as u32)) >> 8u) as f32) / 16777216.0; }
+
+fn cell_at(s: Spray, p: vec2<f32>) -> i32 {
+    let x = ((p.x - s.corner.x) / s.cell) as i32;
+    let z = ((p.y - s.corner.y) / s.cell) as i32;
+    return clamp(z, 0, s.nz - 1) * s.nx + clamp(x, 0, s.nx - 1);
+}
+
+// drops: two a piece: where it is, and how far through its time (1 and over:
+// gone); how it goes, and its number (0..1), below 0 where a wave hides it.
+// surf: k_show's layers.
+@kernel @grid(1)
+fn k_spray(g: grid<1>, surf: read_store<vec4<f32>, 1>, drops: rw_store<vec4<f32>, 1>, s: Spray) {
+    let i = g.x();
+    var a = drops[2 * i];
+    var b = drops[2 * i + 1];
+    let all = s.nx * s.nz;
+    let own = die(i, 7, 3);
+    let mist = own < MIST;
+    if (a.w < 1.0) {
+        let drag = select(mist, 2.6, 0.5);
+        let air = vec3<f32>(s.wind.x, 0.0, s.wind.y) * select(mist, 0.8, 0.2);
+        var v = b.xyz;
+        v += (air - v) * (1.0 - exp(-drag * s.dt)) - vec3<f32>(0.0, select(mist, 2.2, G) * s.dt, 0.0);
+        let p = a.xyz + v * s.dt;
+        let here = surf[cell_at(s, p.xz)];
+        let long = mix(0.5, 1.1, die(i, 9, 5)) * select(mist, 1.25, 1.0);
+        a = vec4<f32>(p, a.w + s.dt / long);
+        if (p.y < here.x - 0.06 && v.y < 0.0) { a.w = 2.0; }
+        // Whether a wave stands between it and the eye.
+        var seen: f32 = 1.0;
+        let to_eye = s.eye - p;
+        let far = max(length(to_eye), 0.1);
+        for (var k: i32 = 1; k <= 4; k += 1) {
+            let t = 0.45 * exp2(k as f32 - 1.0) / far;
+            if (t < 0.9) {
+                let q = p + to_eye * t;
+                if (surf[cell_at(s, q.xz)].x > q.y + 0.1) { seen = -1.0; }
+            }
+        }
+        b = vec4<f32>(v, seen * (0.001 + own));
+    } else {
+        for (var k: i32 = 0; k < TRIES; k += 1) {
+            let n = s.turn * 8 + k;
+            // (The nearer, the more to a metre.)
+            let r = s.reach * pow(die(i, n, 11), 0.75);
+            let turn = 6.2831853 * die(i, n, 12);
+            let at = s.eye.xz + r * vec2<f32>(cos(turn), sin(turn));
+            let q = (at - s.corner) / s.cell;
+            if (q.x < 2.0 || q.y < 2.0 || q.x > (s.nx - 3) as f32 || q.y > (s.nz - 3) as f32) { continue; }
+            let c = cell_at(s, at);
+            let w = surf[c];
+            let rise = surf[2 * all + c].z;
+            // (It goes up in bursts, here and then there along the crest.)
+            let burst = land::noise(at.x / 1.7, (s.turn as f32) / 45.0, at.y / 2.4) + 0.6 * land::noise(at.x / 0.6, (s.turn as f32) / 20.0, at.y / 0.8);
+            let go = smoothstep(0.35, 0.8, w.z) * smoothstep(0.4, 1.8, rise) * smoothstep(0.1, 0.4, w.y) * (0.1 + 1.5 * smoothstep(0.1, 0.7, burst));
+            if (die(i, n, 13) < go) {
+                let flow = surf[all + c].zw;
+                let hard = min(1.0, 0.35 * rise);
+                let up = (0.5 + 2.4 * pow(die(i, n, 14), 2.0)) * (0.5 + 0.8 * hard);
+                let aside = vec2<f32>(die(i, n, 15) - 0.5, die(i, n, 16) - 0.5);
+                a = vec4<f32>(at.x, w.x + 0.12 * die(i, n, 17), at.y, 0.001);
+                b = vec4<f32>(flow.x * (0.9 + 0.7 * die(i, n, 18)) + 1.3 * aside.x, up, flow.y * (0.9 + 0.7 * die(i, n, 18)) + 1.3 * aside.y, 0.001 + own);
+                break;
+            }
+        }
+    }
+    drops[2 * i] = a;
+    drops[2 * i + 1] = b;
+}
+
+@kernel @grid(1)
+fn k_none(g: grid<1>, drops: write_store<vec4<f32>, 1>) { drops[g.x()] = vec4<f32>(0.0, -99.0, 0.0, 2.0); }

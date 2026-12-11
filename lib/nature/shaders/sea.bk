@@ -38,6 +38,7 @@ struct Params {
 @binding(4, 5) var lace: texture2d<vec4<f32>>;
 
 const CHOP_N: f32 = 256.0;
+const CELL: f32 = 0.25;     // the grid's by the shore (m)
 
 fn trains() -> swell::Trains { return swell::Trains { a: params.a, b: params.b, c: params.c, d: params.d }; }
 
@@ -50,14 +51,37 @@ fn share(p: vec2<f32>) -> f32 {
 fn on_grid(p: vec2<f32>) -> vec2<f32> { return (p - params.corner) / params.size; }
 
 // How much of the wind's waves there are where the water is `deep`.
-fn raised(deep: f32) -> f32 { return smoothstep(0.02, 1.6, deep); }
+fn raised(deep: f32) -> f32 { return smoothstep(0.0, 1.1, deep); }
 
-// White water at p as it boils, 0..1: billows that turn over as they go by,
-// `up` (m) how high on the wave's face.
-fn boil(p: vec2<f32>, up: f32, time: f32) -> f32 {
-    let a = field.sample_lod(custom::repeat, vec3<f32>(p.x / 2.3, time * 0.23 + up / 1.9, p.y / 2.3), 0.0);
-    let b = field.sample_lod(custom::repeat, vec3<f32>(p.y / 0.83, time * 0.41 + up / 0.8, p.x / 0.83), 0.0);
-    return 0.6 * a.y + 0.25 * a.x + 0.25 * b.y;
+// A layer of k_show's at p, rounded off between its cells: no crest has corners.
+fn rounded(p: vec2<f32>, layer: f32) -> vec4<f32> {
+    let q = (p - params.corner) / CELL - vec2<f32>(0.5);
+    let i = floor(q);
+    let f = q - i;
+    let a = (vec2<f32>(1.0) - f) * (vec2<f32>(1.0) - f) * (vec2<f32>(1.0) - f) / 6.0;
+    let d = f * f * f / 6.0;
+    let b = vec2<f32>(2.0 / 3.0) - f * f * (vec2<f32>(1.0) - 0.5 * f);
+    let lo = a + b;
+    let hi = vec2<f32>(1.0) - lo;
+    let l = (i + vec2<f32>(0.5) + b / lo - vec2<f32>(1.0)) * CELL / params.size;
+    let h = (i + vec2<f32>(0.5) + d / hi + vec2<f32>(1.0)) * CELL / params.size;
+    return (surf.sample_lod(custom::linear, vec3<f32>(l.x, l.y, layer), 0.0) * lo.x + surf.sample_lod(custom::linear, vec3<f32>(h.x, l.y, layer), 0.0) * hi.x) * lo.y +
+           (surf.sample_lod(custom::linear, vec3<f32>(l.x, h.y, layer), 0.0) * lo.x + surf.sample_lod(custom::linear, vec3<f32>(h.x, h.y, layer), 0.0) * hi.x) * hi.y;
+}
+
+// White water as it boils, 0..1, at a point of the wave's own surface (x, how
+// high, z; m): heaps and the lesser ones on them down to a hand's breadth,
+// turning over as they go, at paces that never fall in step.
+fn heaps(p: vec3<f32>, time: f32) -> f32 {
+    let a = field.sample_lod(custom::repeat, vec3<f32>(p.x / 3.1, time * 0.17 + p.y / 2.3, p.z / 3.1), 0.0);
+    let b = field.sample_lod(custom::repeat, vec3<f32>(p.z / 1.27 + p.x / 5.0, time * 0.36 + p.y / 1.1, p.x / 1.27), 0.0);
+    return 0.5 * a.y + 0.25 * a.x + 0.35 * b.y;
+}
+// The same with the froth's own lumps and bubbles, for what is drawn of it near by.
+fn boil(p: vec3<f32>, time: f32, foot: f32) -> f32 {
+    let c = field.sample_lod(custom::repeat, vec3<f32>(p.x / 0.71, time * 0.7 + p.y / 0.63, p.z / 0.71 + p.x / 3.0), log2(max(foot * 128.0 / 0.71, 1.0)));
+    let d = field.sample_lod(custom::repeat, vec3<f32>(p.z / 0.29, time * 1.3 + p.y / 0.26, p.x / 0.29), log2(max(foot * 128.0 / 0.29, 1.0)));
+    return heaps(p, time) + 0.2 * (c.w - 0.5) + 0.09 * (d.w - 0.5);
 }
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
@@ -75,17 +99,21 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let w = share(at);
     var y: f32 = 0.0;
     var deep: f32 = 9.0;
+    var thrown = vec3<f32>(0.0);
     if (w < 1.0) { y = (1.0 - w) * swell::at(trains(), at).x; }
     if (w > 0.0) {
-        let near = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 0.0), 0.0);
+        var near = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 0.0), 0.0);
+        if (near.y > 0.2) { near = mix(near, rounded(at, 0.0), smoothstep(0.2, 0.4, near.y)); }
         y += w * near.x;
         deep = mix(deep, max(near.y, 0.0), w);
-        // (What has just broken stands up in heaps.)
+        // (What has just broken stands up in heaps, out from its face.)
         if (near.z > 0.02 && cell < 1.0) {
-            y += w * near.z * smoothstep(0.02, 0.35, deep) * 0.34 * (boil(at, near.x, v_in.time) - 0.42);
+            let lean_ = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 1.0), 0.0).xy;
+            let out_ = normalize(vec3<f32>(-lean_.x, 1.0, -lean_.y));
+            thrown = out_ * (w * near.z * smoothstep(0.02, 0.35, deep) * 0.42 * (heaps(vec3<f32>(at.x, near.x, at.y), v_in.time) - 0.4));
         }
     }
-    var off = vec3<f32>(0.0, y, 0.0);
+    var off = vec3<f32>(0.0, y, 0.0) + thrown;
     let much = raised(deep) * params.stir;
     if (much > 0.0) {
         let wide = cell * (1.0 + k);
@@ -98,7 +126,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     return v;
 }
 
-const PERIOD: f32 = 1.6;        // s the net is carried before it is dealt again
+const PERIOD: f32 = 0.8;       // s the net is carried before it is dealt again
 
 // The foam's net at p, carried by the flow and dealt again before it is drawn out.
 fn net(p: vec2<f32>, flow: vec2<f32>, time: f32) -> vec2<f32> {
@@ -108,10 +136,16 @@ fn net(p: vec2<f32>, flow: vec2<f32>, time: f32) -> vec2<f32> {
     let w = abs(2.0 * a - 1.0);
     let x = lace.sample(custom::surface_repeat, (p - flow * (a - 0.5) * PERIOD) / 2.9+ 0.37 * floor(ph));
     let y = lace.sample(custom::surface_repeat, (p - flow * (b - 0.5) * PERIOD) / 2.9+ 0.37 * floor(ph + 0.5) + 0.5);
-    // (Thick here and thin there: shreds of it, and lanes of clear water.)
+    // (Thick here and thin there: rafts of it with small holes, long threads
+    // round great ones, and lanes of clear water.)
     let q = p - flow * (0.5 * sin(time * 0.4));
-    let shreds = lace.sample_lod(custom::repeat, vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) / 8.3, 4.5).x + 0.6 * lace.sample_lod(custom::repeat, q / 21.0, 5.0).x;
-    return mix(x.xy, y.xy, w) * vec2<f32>(mix(0.35, 1.2, smoothstep(0.3, 0.72, shreds)), 1.0);
+    let turned = vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8);
+    let great = lace.sample(custom::surface_repeat, turned / 9.1).xy;
+    let drift = field.sample_lod(custom::repeat, vec3<f32>(turned.x / 13.0, 0.17 + time * 0.004, turned.y / 19.0), 0.0).x +
+                0.5 * field.sample_lod(custom::repeat, vec3<f32>(q.y / 4.7, 0.61 + time * 0.01, q.x / 6.1), 0.0).x;
+    let thick = smoothstep(0.55, 1.0, drift);
+    let small = mix(x.xy, y.xy, w);
+    return vec2<f32>(mix(max(great.x * (0.45 + 0.75 * small.x), 0.3 * small.x), small.x * 1.15, thick) * mix(0.45, 1.1, thick), small.y);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -138,8 +172,13 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
     if (w > 0.0) {
         let g = on_grid(at);
-        let near = surf.sample_lod(custom::linear, vec3<f32>(g, 0.0), 0.0);
-        let goes = surf.sample_lod(custom::linear, vec3<f32>(g, 1.0), 0.0);
+        var near = surf.sample_lod(custom::linear, vec3<f32>(g, 0.0), 0.0);
+        var goes = surf.sample_lod(custom::linear, vec3<f32>(g, 1.0), 0.0);
+        if (near.y > 0.2 && dist < 120.0) {
+            let k = smoothstep(0.2, 0.4, near.y);
+            near = mix(near, rounded(at, 0.0), k);
+            goes = mix(goes, rounded(at, 1.0), k);
+        }
         slope += w * goes.xy;
         high += w * near.x;
         flow = w * goes.zw;
@@ -152,7 +191,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let gust = field.sample_lod(custom::repeat, vec3<f32>(at.x / 730.0, 0.31 + time * 0.0011, at.y / 730.0), 0.0).x +
                0.6 * field.sample_lod(custom::repeat, vec3<f32>(at.y / 190.0, 0.77 + time * 0.003, at.x / 190.0), 0.0).x;
     let much = raised(deep) * params.stir;
-    let fine = (0.1 + 0.9 * raised(deep)) * params.stir * mix(0.55, 1.25, smoothstep(0.45, 1.05, gust)) * (1.0 - 0.6 * min(foam, 1.0));
+    let fine = (0.1 + 0.9 * smoothstep(0.0, 0.5, deep)) * params.stir * mix(0.55, 1.25, smoothstep(0.45, 1.05, gust)) * (1.0 - 0.6 * min(foam, 1.0));
     let l0 = lean.sample(custom::surface_repeat, vec3<f32>(at / params.sides.x, 0.0));
     let l1 = lean.sample(custom::surface_repeat, vec3<f32>(at / params.sides.y, 1.0));
     let l2 = lean.sample(custom::surface_repeat, vec3<f32>(at / params.sides.z, 2.0));
@@ -164,6 +203,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         slope += rain.slope;
         lost += rain.lost;
     }
+    // (A face about to go over is torn all ways, and has no one glint.)
+    lost += 0.12 * smoothstep(0.35, 1.1, length(slope)) * w;
     let spread = sqrt(0.5 * lost);
     var n = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
     // (A face turned from the eye is not seen: one before it is.)
@@ -177,8 +218,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let c1 = clamp(dot(view, n), 0.02, 1.0);
     let bent = -view * eta + n * (eta * c1 - sqrt(1.0 - eta * eta * (1.0 - c1 * c1)));
     let through = (scene::linear_depth(scene::sample_scene_depth(uv)) - surface) / max(surface, 1e-3) * dist;
-    // (The grid's bed is no deeper than the swell's: past that the frame says.)
-    let down = min(max(through, 0.0) * view.y, deep + 0.3 + 8.0 * smoothstep(3.4, 4.1, deep));
+    // (The grid's bed is no deeper than the swell's: past that the frame says.
+    // A crest higher than the eye is looked up at, through all that is behind it.)
+    let down = min(max(through, 0.0) * max(view.y, 0.02), deep + 0.3 + 8.0 * smoothstep(3.4, 4.1, deep));
     let cb = scene::clip(v.world_pos + bent * (down / max(-bent.y, 0.2)));
     let bend = cb.xy / cb.w * 0.5 + vec2<f32>(0.5) - uv;
     let room = select(bend > vec2<f32>(0.0), vec2<f32>(1.0) - uv, uv);
@@ -192,8 +234,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let to_sun = lighting::to_sun();
     let sky_light = lighting::open_sky_irradiance(v.world_pos, up);
     let light = (sun * max(to_sun.y, 0.0) * 0.95 + sky_light) * 0.3183;
-    let stirred = smoothstep(2.2, 0.3, deep) * (0.35 + 0.65 * min(1.0, foam + roll));
-    let dims = mix(vec3<f32>(0.46, 0.115, 0.105), vec3<f32>(0.9, 0.62, 0.72), stirred);
+    let stirred = smoothstep(1.8, 0.3, deep) * (0.1 + 0.9 * min(1.0, 0.25 * foam + roll));
+    let dims = mix(vec3<f32>(0.4, 0.1, 0.095), vec3<f32>(0.9, 0.62, 0.72), stirred);
     let glows = mix(vec3<f32>(0.0045, 0.0235, 0.027), vec3<f32>(0.085, 0.088, 0.062), stirred);
     let clear = exp(-path * dims);
     // (A crest between the eye and the sun is lit through.)
@@ -202,7 +244,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // (The frame has the haze before the bed in it already: that is the
     // water's own haze, put on again below.)
     let veil = haze::over(v.world_pos, params.haze, params.fall);
-    let seen = max(scene::sample_scene_color(bed) - veil.light, vec3<f32>(0.0)) * clear;
+    // (Through a crest that stands against the sky there is only more water.)
+    let solid = smoothstep(0.0, 0.03, view.y) * step(scene::linear_depth(scene::sample_scene_depth(bed)), 2000.0);
+    let seen = max(scene::sample_scene_color(bed) - veil.light, vec3<f32>(0.0)) * clear * solid;
     var water = glows * light * (vec3<f32>(1.0) - clear);
     water += vec3<f32>(0.018, 0.085, 0.07) * (sun * 0.3183) * lit_through * 1.6;
 
@@ -214,7 +258,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var mirrored = vec3<f32>(0.0);
     var stands = vec4<f32>(0.0);
     if (dist < 260.0) { stands = mirror::standing(v.world_pos, r, dist); }
-    if (stands.w < 0.99) { mirrored = mirror::sky(dome, v.world_pos, r, spread); }
+    if (stands.w < 0.99) {
+        // (With what hangs in the air before it, as it is seen over the water.)
+        let air = haze::over(r * haze::FAR, params.haze, params.fall);
+        mirrored = mirror::sky(dome, v.world_pos, r, spread) * air.through + air.light;
+    }
     mirrored = mix(mirrored, stands.xyz, stands.w);
 
     // Foam: threads of it where there is little, and white all over where a wave has just broken.
@@ -239,13 +287,19 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         if (roll > 0.03) {
             // Where it is being thrown over it boils: heaps of froth, gray in
             // the hollows between them, torn at its foot and its edges.
-            let e = max(0.03, 1.5 * foot);
-            let h = boil(at, high, time);
-            let lean = vec2<f32>(h - boil(at + vec2<f32>(e, 0.0), high + e * slope.x, time), h - boil(at + vec2<f32>(0.0, e), high + e * slope.y, time)) / e;
-            let heaped = smoothstep(0.28, 0.62, roll * 0.9 + 0.55 * (h - 0.42) + 0.25 * (q.x - 0.5));
+            // (Felt for over the surface itself, not the ground: a face is as
+            // full of it as the top.)
+            let wide = dist * 0.0011;
+            let e = max(0.012, 1.5 * wide);
+            let place = v.world_pos + scene::camera.eye_world.xyz;
+            let h = boil(place, time, wide);
+            let lean = vec3<f32>(h - boil(place + vec3<f32>(e, 0.0, 0.0), time, wide), h - boil(place + vec3<f32>(0.0, e, 0.0), time, wide), h - boil(place + vec3<f32>(0.0, 0.0, e), time, wide)) / e;
+            let heaped = smoothstep(0.3, 0.6, roll * 0.95 + 1.1 * (h - 0.45) + 0.2 * (q.x - 0.5));
             white = max(white, heaped);
-            n = normalize(n + vec3<f32>(lean.x, 0.0, lean.y) * (0.4 * heaped));
-            froth = mix(froth, clamp(1.9 * h - 0.55 + 0.25 * (q.y - 0.5), 0.0, 1.0), heaped);
+            n = normalize(n + (lean - n * dot(lean, n)) * (0.3 * heaped));
+            // (Light comes down between the great heaps and is lost there.)
+            let open_ = smoothstep(0.22, 0.62, heaps(place, time));
+            froth = mix(froth, clamp(1.5 * h - 0.3, 0.0, 1.0) * (0.25 + 0.75 * open_) - 0.5 * (1.0 - open_), heaped);
         }
         // (Very little is only a bloom on the water.)
         white *= smoothstep(0.0, 0.12, much_foam);
@@ -253,7 +307,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     white = max(white, min(rain.crown, 0.85) * 0.7);
 
     out.normal = n;
-    out.base_color = vec3<f32>(0.82, 0.84, 0.84) * (white * (0.62 + 0.45 * froth) * veil.through);
+    out.base_color = mix(vec3<f32>(0.6, 0.71, 0.74), vec3<f32>(0.86, 0.88, 0.88), clamp(froth, 0.0, 1.0)) * (white * (0.6 + 0.45 * froth) * veil.through);
     out.sky_visibility = white * (0.5 + 0.5 * froth);
     out.emissive = (seen * (1.0 - f) + (water * (1.0 - f) + mirrored * f) * veil.through) * (1.0 - white) + haze::before(veil, v.world_pos);
     out.roughness = mix(clamp(pow(2.0 * spread * spread, 0.25), 0.05, 0.75), 0.9, white);

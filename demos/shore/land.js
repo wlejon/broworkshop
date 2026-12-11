@@ -72,7 +72,8 @@ const hills = await carve(REACH, (x, z) => {
     const s = inland(x, z);
     if (s < FROM[0]) return [shoreAt(Math.max(-60, s), x, z), -1];
     const back = mix(6, 22, rockyAt(x, z));
-    return [back + smooth(60, 700, s) * (95 + 50 * noise(x / 260, 3.3, z / 260)), smooth(90, 420, s) * (0.5 + 0.35 * noise(x / 210, 2.9, z / 210))];
+    // (Old hills, low and round: what they rise by in all is little over what their streams take.)
+    return [back + smooth(60, 800, s) * (62 + 26 * noise(x / 310, 3.3, z / 310) + 8 * noise(x / 95, 5.3, z / 95)), smooth(110, 520, s) * (0.07 + 0.05 * noise(x / 260, 2.9, z / 260))];
 });
 
 /** What the worn land is like, place by place: carve.bk's k_tell; and its heights as land.bk reads them. */

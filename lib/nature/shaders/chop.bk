@@ -130,7 +130,9 @@ fn k_turn(g: grid<1>, src: read_store<vec2<f32>, 1>, dst: write_store<vec2<f32>,
 // where it would be still (x, y, z), w how much it is squeezed there (above
 // 1 a crest is folding over); `lean`, its slope over x and z and their
 // squares together, which the maps' coarser levels keep when the slopes
-// themselves have gone into one another. The slopes are the moved surface's.
+// themselves have gone into one another, and how hollow it is (1/m, below 0
+// on a crest), which gathers and spreads the light that goes in there
+// (shoal.bk). The slopes are the moved surface's.
 @kernel @grid(1)
 fn k_weave(g: grid<1>, src: read_store<vec2<f32>, 1>, lie: write_store<vec4<f32>, 1>, lean: write_store<vec4<f32>, 1>, sides: vec3<f32>, sharp: f32) {
     let i = g.x();
@@ -153,5 +155,6 @@ fn k_weave(g: grid<1>, src: read_store<vec2<f32>, 1>, lie: write_store<vec4<f32>
     // (Carried toward the crests, a surface leans the more at them.)
     let slope = vec2<f32>(a.y / max(1.0 + xx, 0.35), b.x / max(1.0 + zz, 0.35));
     lie[i] = vec4<f32>(sharp * b.y, a.x, sharp * c.x, 1.0 - ((1.0 + xx) * (1.0 + zz) - xz * xz));
-    lean[i] = vec4<f32>(slope, dot(slope, slope), 0.0);
+    let hollow = ((src[at + e].y - src[at + w].y) + (src[at + N * N + s].x - src[at + N * N + n].x)) * (N as f32) / (2.0 * side(p, sides));
+    lean[i] = vec4<f32>(slope, dot(slope, slope), hollow);
 }

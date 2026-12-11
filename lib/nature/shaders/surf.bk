@@ -1,5 +1,5 @@
 // The water by the shore, as it goes: the shallow water equations on a grid
-// over the place's own land, run on the GPU a step or two a frame. The swell
+// over the place's own land, run on the GPU in steps of one length. The swell
 // comes in over the grid's edge (swell.bk); over the rising bed it slows,
 // turns to face the shore, steepens, breaks and runs up the sand, and what
 // runs back meets the next. Foam is made where a front breaks, and goes with
@@ -103,8 +103,15 @@ fn k_push(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, fl
             u.y /= 1.0 + dt * G * 0.0006 * length(vec2<f32>(u.y, cross)) / pow(max(deep, 0.004), 4.0 / 3.0);
         }
     }
-    // (Nothing outruns its cell.)
-    let most = 0.3 * s.cell / dt;
+    // Small waves lose nothing as they go in deep water, so what is of the
+    // grid's own size would only ever gather there: it is worn away.
+    let out_deep = 1.0 - told(-b);
+    if (out_deep > 0.0) {
+        let about = now[index(s, x - 1, z)].yz + now[index(s, x + 1, z)].yz + now[index(s, x, z - 1)].yz + now[index(s, x, z + 1)].yz;
+        u += (about - 4.0 * c.yz) * (0.03 * out_deep);
+    }
+    // (Nothing outruns its cell, nor can its four sides together empty it of more than it holds.)
+    let most = 0.24 * s.cell / dt;
     next[i] = vec4<f32>(c.x, clamp(u, vec2<f32>(-most), vec2<f32>(most)), c.w);
 }
 
@@ -113,7 +120,7 @@ fn k_push(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, fl
 fn through(u: f32, ha: f32, ba: f32, hb: f32, bb: f32) -> f32 {
     let sill = max(ba, bb);
     let over = max(select(u > 0.0, ha + ba, hb + bb) - sill, 0.0);
-    return u * mix(max(-0.5 * (ba + bb), 0.0), over, told(-0.5 * (ba + bb)));
+    return u * mix(max(-sill, 0.0), over, told(-sill));
 }
 
 // The depth, moved on by what goes through the sides. Toward the sea's edges
@@ -167,10 +174,9 @@ fn foam_at(f: read_store<vec4<f32>, 1>, s: Grid, p: vec2<f32>) -> vec2<f32> {
     return clamp(sum, vec2<f32>(0.0), vec2<f32>(2.0));
 }
 
-// Once a frame: the foam, carried and made and gone; and the wet sand.
-// spume: x the foam that lies on the water (or is left on the sand), y the
-// white water that is being thrown over now, z how wet the sand is, w how
-// deep the water.
+// Once a frame: the foam, carried and made and gone. spume: x the foam that
+// lies on the water (or is left on the sand), y the white water that is
+// being thrown over now, w how deep the water.
 @kernel @grid(2)
 fn k_spume(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, old: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid, dt: f32) {
     let x = g.x();
@@ -185,53 +191,108 @@ fn k_spume(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, o
     let deep = max(c.x, 0.02);
     let swift = sqrt(G * deep);
     let steep = c.w / swift;
-    let fresh = smoothstep(0.3, 0.7, steep) * smoothstep(0.02, 0.1, c.x) * smoothstep(3.0, 2.2, -bed[i]);
+    // (Not all along it at once: here it stands green a while yet, there it is over already.)
+    let p = s.corner + vec2<f32>(x as f32, z as f32) * s.cell;
+    let holds = 0.22 * land::noise(p.x / 7.0, 3.3, p.y / 11.0) + 0.1 * land::noise(p.x / 2.3, 8.1, p.y / 3.1);
+    let fresh = smoothstep(0.42, 0.85, steep - holds) * smoothstep(0.02, 0.1, c.x) * smoothstep(3.0, 2.2, -bed[i]);
     let churn = smoothstep(1.8, 3.2, length(v) / swift) * smoothstep(0.03, 0.08, c.x) * 0.2;
-    let roll = max(f.y * exp(-dt * mix(2.2, 4.5, smoothstep(0.3, 0.05, c.x))), max(fresh, churn));
+    // (The white comes down a face from its top: its foot is green yet as it goes by.)
+    let left = f.y * exp(-dt * mix(2.2, 4.5, smoothstep(0.3, 0.05, c.x)));
+    let roll = max(left, min(left + 5.5 * dt, max(fresh, churn)));
     // (It goes quickly while it is thick, and what is left of it slowly; on the sand it sinks in.)
     let lace = f.x * exp(-dt * mix(0.35, mix(0.13, 0.75, smoothstep(0.25, 0.9, f.x)), under)) + dt * 2.2 * roll * max(1.0 - 0.8 * f.x, 0.0);
-    let wet = max(o.z - dt * mix(0.016, 0.09, smoothstep(0.75, 1.0, o.z)), under);
-    out[i] = vec4<f32>(min(lace, 1.6), roll, wet, c.x);
+    out[i] = vec4<f32>(min(lace, 1.6), roll, 0.0, c.x);
 }
 
-// What the hooks read, in two layers. The first: the surface's height,
-// carried on over the sand's edge as it was beside it; how deep the water
-// is, or out of it, below 0, how dry the sand (-1 quite); the white water;
-// the foam. The second: the surface's slope over x and z, and the flow.
+const FILM: f32 = 0.0045;       // water this thin is the sand's gloss, not a surface (m)
+const PAST: f32 = 12.0;         // cells the surface is carried on past the water's edge
+const UNDER: f32 = 9.0;         // as far under all land as is no height at all (m)
+
+// The water's surface carried on past its edge, level, under the land: so the
+// edge is where the two heights cross, wherever in a cell that is, and not
+// the side of a cell. brim: x its height, y how many cells from the water
+// (PAST: none is known), z and w the heights up to which the sand yet
+// glistens, and is yet damp: each is where the water was, and sinks.
+// `since`: how long ago the water was as `now` has it (s), so that it moves
+// on in every frame whatever its own steps are.
 @kernel @grid(2)
-fn k_show(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, spume: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid) {
+fn k_brim(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, old: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid, dt: f32, since: f32) {
+    let x = g.x();
+    let z = g.y();
+    let i = z * s.nx + x;
+    let h = now[i].x + select(now[i].x < FILM, 0.0, max(since * now[i].w, 0.5 * (FILM - now[i].x)));
+    var high: f32 = h + bed[i];
+    var away: f32 = 0.0;
+    if (h < FILM) {
+        away = PAST;
+        for (var j: i32 = -1; j <= 1; j += 1) {
+            for (var k: i32 = -1; k <= 1; k += 1) {
+                if (j != 0 || k != 0) { away = min(away, old[index(s, x + k, z + j)].y + 1.0); }
+            }
+        }
+        high = -UNDER;
+        if (away < PAST) {
+            var sum: f32 = 0.0;
+            var n: f32 = 0.0;
+            for (var j: i32 = -1; j <= 1; j += 1) {
+                for (var k: i32 = -1; k <= 1; k += 1) {
+                    let o = old[index(s, x + k, z + j)];
+                    if ((j != 0 || k != 0) && o.y < away + 0.5) { sum += o.x; n += 1.0; }
+                }
+            }
+            high = sum / max(n, 1.0);
+        }
+    }
+    let o = old[i];
+    out[i] = vec4<f32>(high, away, max(o.z - 0.016 * dt, high), max(o.w - 0.0012 * dt, high));
+}
+
+@kernel @grid(1)
+fn k_dry(g: grid<1>, out: write_store<vec4<f32>, 1>) { out[g.x()] = vec4<f32>(-UNDER, PAST, -UNDER, -UNDER); }
+
+// What the hooks read, in three layers. The first: the surface's height,
+// carried on past its edge (k_brim); how deep the water is, below 0 past the
+// edge; the white water; the foam. The second: the surface's slope over x
+// and z, and the flow. The third: how high the sand glistens, and is damp, and
+// how fast the surface rises.
+@kernel @grid(2)
+fn k_show(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, brim: read_store<vec4<f32>, 1>, spume: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid) {
     let x = g.x();
     let z = g.y();
     let i = z * s.nx + x;
     let c = now[i];
-    let e = level(bed, now, s, x, z);
-    // (Over the water's edge there is none.)
-    let ea = level(bed, now, s, x - 1, z);
-    let eb = level(bed, now, s, x + 1, z);
-    let ec = level(bed, now, s, x, z - 1);
-    let ed = level(bed, now, s, x, z + 1);
-    let slope = vec2<f32>(select(abs(eb - ea) < 2.0, eb - ea, 0.0), select(abs(ed - ec) < 2.0, ed - ec, 0.0)) / (2.0 * s.cell);
-    out[i] = vec4<f32>(e, select(c.x > 0.002, c.x, spume[i].z - 1.0), spume[i].y, spume[i].x);
-    out[s.nx * s.nz + i] = vec4<f32>(slope, 0.5 * (c.y + now[index(s, x - 1, z)].y), 0.5 * (c.z + now[index(s, x, z - 1)].z));
-}
-
-fn level(bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: i32) -> f32 {
-    let i = index(s, x, z);
-    let h = now[i].x;
     let b = bed[i];
-    if (h > 0.004) { return h + b; }
-    // Dry: as high as the wet beside it, and where there is none, well under the sand.
-    var sum: f32 = 0.0;
-    var n: f32 = 0.0;
-    for (var j: i32 = -1; j <= 1; j += 1) {
-        for (var k: i32 = -1; k <= 1; k += 1) {
-            let q = index(s, x + k, z + j);
-            if (now[q].x > 0.004) { sum += now[q].x + bed[q]; n += 1.0; }
+    var high: f32 = brim[i].x;
+    var deep: f32 = high - b;
+    if (abs(deep) < 0.2) {
+        // By its edge its depth is evened out with that about it: the depth, for the surface is as the sand is there.
+        var sum: f32 = 0.0;
+        var n: f32 = 0.0;
+        for (var j: i32 = -2; j <= 2; j += 1) {
+            for (var k: i32 = -2; k <= 2; k += 1) {
+                let q = index(s, x + k, z + j);
+                let d = brim[q].x - bed[q];
+                if (brim[q].x > -0.5 * UNDER && abs(bed[q] - b) < 0.3) {
+                    let w = exp(-0.28 * ((j * j + k * k) as f32));
+                    sum += w * clamp(d, -0.25, 0.4);
+                    n += w;
+                }
+            }
+        }
+        if (n > 0.0) {
+            deep = mix(sum / n, deep, smoothstep(0.08, 0.2, abs(deep)));
+            high = deep + b;
         }
     }
-    if (n > 0.0) { return min(sum / n, b + h); }
-    // (Not along the sand: what is steep would show it through.)
-    return min(b, 0.0) - 3.0;
+    let ea = brim[index(s, x - 1, z)].x;
+    let eb = brim[index(s, x + 1, z)].x;
+    let ec = brim[index(s, x, z - 1)].x;
+    let ed = brim[index(s, x, z + 1)].x;
+    let slope = vec2<f32>(select(abs(eb - ea) < 2.0, eb - ea, 0.0), select(abs(ed - ec) < 2.0, ed - ec, 0.0)) / (2.0 * s.cell);
+    let all = s.nx * s.nz;
+    out[i] = vec4<f32>(high, max(deep, -1.0), spume[i].y, spume[i].x);
+    out[all + i] = vec4<f32>(slope, 0.5 * (c.y + now[index(s, x - 1, z)].y), 0.5 * (c.z + now[index(s, x, z - 1)].z));
+    out[2 * all + i] = vec4<f32>(brim[i].z, brim[i].w, c.w, 0.0);
 }
 
 // In each of `parts` lengths of the shore: how hard it breaks and how the

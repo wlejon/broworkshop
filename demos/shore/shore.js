@@ -8,6 +8,7 @@ import { createWeather } from "/lib/nature/weather.js";
 import { createHaze } from "/lib/nature/haze.js";
 import { layered, loadScan } from "/lib/nature/scans.js";
 import { createSea } from "/lib/nature/sea.js";
+import { createSpray } from "/lib/nature/spray.js";
 import { createTerrain } from "/lib/nature/terrain.js";
 import { landAt, inland, rockyAt, REACH, told } from "/app/land.js";
 import { laying } from "/app/around.js";
@@ -54,6 +55,7 @@ export async function createShore(scene, step) {
     scene.setShadowQuality({ pcfTaps: 3 });
     scene.setSSAO({ radius: 0.3, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
+    const spray = await createSpray(scene, sea);
     await step('birds');
     const gulls = await createGulls(scene), sanderlings = await createSanderlings(scene, { sea, groundAt });
     await step('sky');
@@ -73,6 +75,7 @@ export async function createShore(scene, step) {
         breeze.update(dt);
         clouds.update(dt, breeze.way, here);
         sea.update(dt, breeze);
+        spray.update(dt, here, breeze);
         gulls.update(dt, here, day);
         sanderlings.update(dt, here, day);
     };
@@ -81,7 +84,7 @@ export async function createShore(scene, step) {
         sea.lay(eye);
         for (const lay of about) lay(eye);
     };
-    return { scene, day, year, weather, sun, haze, clouds, breeze, sea, gulls, sanderlings, ground, stones, grass, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
+    return { scene, day, year, weather, sun, haze, clouds, breeze, sea, spray, gulls, sanderlings, ground, stones, grass, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
 }
 
 /** Where the cove is looked at from. */

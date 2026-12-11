@@ -9,6 +9,8 @@ import custom;
 import matter;
 import tile;
 import land;
+import lighting;
+import shoal;
 
 struct Params {
     sizes: vec4<f32>,         // the widths (m) of the soft sand's scan, the rippled sand's, the turf's, the earth's
@@ -19,6 +21,7 @@ struct Params {
     over: f32,                // how high the eye is over the ground (m)
     shore_corner: vec2<f32>,  // the water by the shore (sea.js's `shore`)
     shore_size: vec2<f32>,
+    shore_sides: vec3<f32>,
     year: vec4<f32>,          // year.js's: fresh, turned, leaf, dead
 }
 @binding(4, 0) var params: uniform<Params>;
@@ -27,6 +30,7 @@ struct Params {
 @binding(4, 3) var told: texture2d<vec4<f32>>;     // carve.bk's k_tell, over the land
 @binding(4, 4) var surf: texture2d_array<vec4<f32>>;
 @binding(4, 5) var lace: texture2d<vec4<f32>>;
+@binding(4, 6) var lean: texture2d_array<vec4<f32>>;
 
 @binding(4, 14) var verts: read_buffer<vec4<f32>>; // tiles.bk's k_tiles
 
@@ -69,11 +73,26 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // How wet the sea has left it, and what foam it left.
     let g = (uv - params.shore_corner) / params.shore_size;
     var wet: f32 = smoothstep(0.5, 0.2, y);
+    var film: f32 = wet;
     var foam: f32 = 0.0;
+    var lit: f32 = 1.0;
     if (max(abs(g.x - 0.5), abs(g.y - 0.5)) < 0.496) {
         let sea = surf.sample_lod(custom::linear, vec3<f32>(g, 0.0), 0.0);
-        wet = clamp(1.0 + min(sea.y, 0.0), 0.0, 1.0);
+        // (Heights it came to, so that its edge lies as the sand does.)
+        let been = surf.sample_lod(custom::linear, vec3<f32>(g, 2.0), 0.0).xy - y;
+        film = smoothstep(-0.004, 0.022, been.x);
+        wet = smoothstep(-0.012, 0.03, been.y + 0.03 * (broad - 0.5));
         foam = sea.w * smoothstep(0.02, 0.0, sea.y);
+        // The sun comes to the bed gathered into a moving net by the waves over it.
+        let deep = sea.x - y;
+        if (deep > 0.01 && v.cam_dist < 90.0) {
+            let sun = light_of(lighting::sun_light(v.world_pos)) * max(lighting::to_sun().y, 0.0);
+            let sky = light_of(lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)));
+            let net = shoal::light(lean, uv, deep, params.shore_sides, 0.9, v.cam_dist * 0.0012);
+            // (Foam over it, and sand in the water, spread it again.)
+            let part = sun / max(sun + sky, 1e-4) * smoothstep(0.0, 0.08, deep) * smoothstep(90.0, 40.0, v.cam_dist) * (1.0 - 0.8 * min(1.0, sea.z + 0.6 * sea.w));
+            lit = (1.0 + (net - 1.0) * part) * (1.0 - 0.35 * min(1.0, sea.w));
+        }
     }
 
     // Sand: soft and pitted above the tide, firm and all but flat where it comes.
@@ -111,6 +130,22 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     turf.color = mix(turf.color, vec3<f32>(0.105, 0.085, 0.052) * (0.5 + turf.height), 0.75 * smoothstep(0.5, 0.72, 0.6 * drifts + 0.4 * rank));
     turf.color = mix(turf.color, vec3<f32>(0.03, 0.047, 0.018) * (0.5 + turf.height), 0.7 * smoothstep(0.46, 0.3, 0.45 * drifts + 0.55 * rank));
     turf.tilt = turf.tilt + hummock.tilt;
+    // The hills: heather on what stands out, rank and dark in the folds where
+    // the water runs, scrub along the streams, and between them rough grass.
+    let hill = smoothstep(130.0, 260.0, land::inland(uv.x, uv.y));
+    if (hill > 0.0) {
+        let here = told.sample_lod(custom::linear, (uv + vec2<f32>(params.reach)) / (2.0 * params.reach), 0.0);
+        let patchy = 0.5 * drifts + 0.5 * wide;
+        let stands_out = here.z - 0.5;
+        let grows = 0.25 + 0.9 * mix(hummock.height, turf.height, near);
+        var c = mix(vec3<f32>(0.052, 0.066, 0.025), vec3<f32>(0.098, 0.09, 0.042), smoothstep(0.35, 0.65, 0.5 * broad + 0.5 * patchy + 0.5 * stands_out));
+        c = mix(c, vec3<f32>(0.062, 0.043, 0.036), 0.8 * smoothstep(0.5, 0.62, patchy + 0.7 * stands_out + 0.3 * (rank - 0.5)));
+        c = mix(c, vec3<f32>(0.026, 0.044, 0.016), smoothstep(0.46, 0.56, 1.5 * here.x - stands_out + 0.35 * (rank - 0.5)));
+        let scrub = smoothstep(0.5, 0.56, 1.7 * here.x - 1.6 * stands_out + 0.9 * (rank - 0.5) + 0.5 * (hummock.height - 0.5));
+        c = mix(c, vec3<f32>(0.013, 0.022, 0.009) * (0.5 + hummock.height), 0.85 * scrub);
+        turf.color = mix(turf.color, c * grows * 1.25 * mix(vec3<f32>(1.0), vec3<f32>(1.3, 1.05, 0.8), 0.6 * params.year.w), hill);
+        turf.tilt += hill * (lay(uv / 17.0, EARTH).tilt * 0.8 + lay(turned / 61.0, SOFT).tilt * 0.6);
+    }
     var earth = lay(turned / params.sizes.w, EARTH);
     earth.color = vec3<f32>(0.11, 0.085, 0.06) * (0.3 + 1.2 * earth.height);
 
@@ -140,6 +175,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         var rock = matter::blend(top, face, steep);
         let high = 0.55 * rock.height + 0.45 * mix(top.height, great.height, steep);
         rock.color = mix(of_bed, of_bed * rock.color / max(light_of(rock.color), 0.02), 0.5) * (0.3 + 1.35 * smoothstep(0.1, 0.85, high));
+        if (hill > 0.0) {
+            // The hills' is another: gray and cracked, with no beds to speak of, in pieces as large as it is far off.
+            let far = lay((steep > 0.5 ? side : p.xz) / 13.0, TIDE);
+            let farther = lay((steep > 0.5 ? side : p.xz) / 41.0 + 0.4, TIDE);
+            let cracked = 0.35 * top.height + 0.35 * far.height + 0.3 * farther.height;
+            rock.color = mix(rock.color, mix(vec3<f32>(0.1, 0.1, 0.095), vec3<f32>(0.16, 0.15, 0.13), smoothstep(0.4, 0.65, wide)) * (0.25 + 1.5 * cracked), hill);
+            rock.tilt = mix(rock.tilt, far.tilt + farther.tilt, hill);
+        }
         rock.roughness = 0.88;
         // Above the spray grey and orange lichen; below it black, then weed.
         let lichen = smoothstep(0.52, 0.66, top.height * 0.6 + 0.4 * broad) * smoothstep(3.0, 6.0, y) * (1.0 - 0.6 * steep);
@@ -156,8 +199,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
 
     // Wet sand shows the sky: a film lies on it, and then only its colour is dark.
-    let film = smoothstep(0.82, 0.97, wet) * (1.0 - bare) * (1.0 - v.color.x);
-    m = matter::wetted(m, smoothstep(0.0, 0.5, wet) * mix(0.85, 1.0, bare * 0.0));
+    film *= (1.0 - bare) * (1.0 - v.color.x);
+    m = matter::wetted(m, 0.85 * wet);
     m.roughness = mix(m.roughness, 0.16, film);
     m.tilt = m.tilt * (1.0 - 0.75 * film);
     if (foam > 0.02) {
@@ -172,7 +215,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
 
     out.normal = normalize(mix(s.normal, crag, bare) + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
     m.color *= 0.85 + 0.3 * broad;
-    out.base_color = m.color;
+    out.base_color = m.color * lit;
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.02, 0.0, y));
     out.metallic = 0.0;
     // Snow lies down to where the sea comes, which melts it: its edge is a tide's, ragged.

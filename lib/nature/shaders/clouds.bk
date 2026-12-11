@@ -41,7 +41,10 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
     // The meter's rays stand for the light on the glen, which no heap dims.
     if (ray.min_width > 0.0 || ray.dir.y < -0.01 || ray.scene_dist < 1e6) { return none; }
     // (Lower than this nothing is seen of them but the closed deck.)
-    let rise = max(ray.dir.y, 0.015);
+    // (It never quite stops coming down: one look of them all the way to the
+    // horizon would be drawn down it in streaks.)
+    let low = max(ray.dir.y, 0.0);
+    let rise = 0.5 * (low + sqrt(low * low + 0.0016));
     let eye = scene::camera.eye_world.xyz;
     let to = lighting::to_sun();
     let c = dot(ray.dir, to);

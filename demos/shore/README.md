@@ -15,12 +15,12 @@ season, the rain, the sound and the places to stand.
 | File | What |
 |------|------|
 | `land.js`, `shaders/land.bk` | the cove's shape, on the CPU and the GPU: the beach with its bar, berm and dunes, the headlands and their ledges, the stacks and skerries, the hills behind (`carve.js`'s) |
-| `shaders/ground.bk` | what it is made of: soft sand, firm sand where the sea comes, wet and with the foam it left; rock in beds, black and weeded low down; turf |
+| `shaders/ground.bk` | what it is made of: soft sand, firm sand where the sea comes, wet and with the foam it left; rock in beds, black and weeded low down; turf; on the hills heather, scrub along the streams and gray crags |
 | `around.js`, `shaders/lay.bk` | what is laid about the eye |
 | `shore.js` | builds it all; `VIEWS` |
 | `strewn.js` | the blocks and shingle under the cliffs, the marram on the dunes, the turf on the heads |
 | `gulls.js` | herring gulls by day, along the surf and the cliffs |
-| `sanderlings.js` | a flock at the edge of the wash: down after each wave, pecking, and up again before the next; they run from one who comes near, and fly from one who comes nearer |
+| `sanderlings.js` | a flock at the edge of the wash: down after each wave, pecking, and up again before the next; they run from one who comes near, and fly from one who comes nearer; by night and in the rain they are off round the head |
 | `parts.js`, `sound.js` | what is said as it loads, and what is heard: each length of the surf from where it breaks, louder as a wave falls there; the wash on the sand; the gulls from where they fly, oystercatchers on the skerries, a curlew inland as the light goes |
 | `tests/look.js` | stills of its views, with their GPU time |
 | `tests/test_shore.js` | that it stands up, sounds, and keeps its hours |
