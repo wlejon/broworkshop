@@ -1,9 +1,11 @@
-# nature — what an outdoor place is made with
+# nature — what a place is made with
 
-A place is an app whose `main.js` calls `visit()` with its own land, parts,
-sounds and views. These files have what any land needs: the ground and what is
-laid on it, the sky, the hour, the weather, the year and the page round it.
-Used by `demos/creek` and `demos/shore`.
+A place is an app whose `main.js` calls `visit()` with its own parts, sounds
+and views. These files have what any of them needs: the page round it, the
+hour, the sounds, the tools its shapes and shaders are made with; and what an
+outdoor one has besides: the ground and what is laid on it, the sky, the
+weather, the year. Used by `demos/creek`, `demos/shore` and, under the water,
+`demos/reef`.
 
 ## A place's land
 
@@ -31,13 +33,15 @@ of thing laid about the eye.
 | File | What |
 |------|------|
 | `visit.js` | the page: its cover, the eye that looks and walks, the views, the sound and the bar |
-| `loading.js`, `ui.js`, `ui.css` | the cover while the parts are made; the bar at the foot of the view |
+| `loading.js`, `ui.js`, `ui.css` | the cover while the parts are made; the bar at the foot of the view, with a key for each thing the place has (`keys` adds its own) |
+| `looks.js` | a place's stills, each view at the hours asked for with its GPU time, for its `tests/look.js` |
 | `walk.js` | where a walker's eye goes: level over the stones, round the trees |
 | `build.js` | grids of vertices, tubes and twigs' cards, rows of instances; a shader's text, the modules it imports (found by its `import` lines, here or in the place's `shaders/`), its kernels, and a hook set on a node |
 | `noise.js` | noise and chance, for the land, the parts and the workers |
 | `around.js`, `shaders/laying.bk` | what is laid about the eye as it goes: a kernel lays the instances of each cell that comes within reach; and the land asked for on the GPU, many points at once |
 | `terrain.js`, `shaders/tiles.bk`, `shaders/tile.bk` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it; `tile.bk` is a tile's corner in the ground's hook |
-| `sea.js`, `shaders/sea.bk`, `swell.bk`, `chop.bk`, `surf.bk`, `lace.bk` | a sea from the sand to the horizon: a swell in sets, the wind's own waves on it, and near the shore the water worked out over the place's bed |
+| `chop.js`, `shaders/chop.bk` | the wind's waves: patches of sea that tile, each with waves of its own lengths, worked out on the GPU; how the water lies and leans, as textures and as stores |
+| `sea.js`, `shaders/sea.bk`, `swell.bk`, `surf.bk`, `lace.bk` | a sea from the sand to the horizon: a swell in sets, the wind's own waves on it, and near the shore the water worked out over the place's bed |
 | `shaders/breakers.bk`, `breaker.bk` | the crests that are breaking by the shore, found and followed as they come in; `breaker.bk` is what is told of each |
 | `lip.js`, `shaders/lip.bk` | the water a breaking crest throws forward, curling over its face |
 | `spray.js`, `shaders/spray.bk`, `thrown.bk` | the drops struck up near the eye where that comes down, thrown and let fall on the GPU |
@@ -52,7 +56,8 @@ of thing laid about the eye.
 | `scans.js`, `shaders/matter.bk` | photoscanned matter: colour and height, normal and roughness, the height on the CPU; reading, blending and wetting it in a hook |
 | `shaders/clad.bk` | a scan laid on land of any slope from the sides it faces, so that it is drawn out on none |
 | `shaders/grain.bk` | a ground's loose grains in three sizes, each gone when it is finer than a pixel, for what a scan is too coarse to show at one's feet |
-| `day.js` | the hour: where the sun and the moon stand on the ways the place gives them, the light that comes up off its ground and down from its clouds, the exposure, the eye's night vision, clouds and stars; `HOURS` |
+| `clock.js` | `HOURS`, and what any place's hour has: it runs, or glides to one asked for; a value along a way of hours |
+| `day.js` | the light of the hour outdoors: where the sun and the moon stand on the ways the place gives them, the light that comes up off its ground and down from its clouds, the exposure, the eye's night vision, clouds and stars |
 | `year.js` | the time of the year: when the leaves come, turn and fall, the grass dies back, snow and ice come and go, insects are about, the sun is high; told to the plants' hooks as `year`, and to a node's own `yearly`; `SEASONS` |
 | `weather.js`, `shaders/rain.bk`, `splash.bk`, `flake.bk` | a shower: the sky closes, rain falls, by spells at random it comes on to pour, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst; in the cold, flakes in a box of their own, and nothing wetted |
 | `haze.js`, `shaders/haze.bk`, `mist.bk` | what hangs in the air: mist lying low, dark where the land or the trees stand before the sun, and the rain and snow further off, with a rainbow when the sun is behind the eye; marched before what is solid, and in one step before water, whose hook puts it on itself |
@@ -62,7 +67,7 @@ of thing laid about the eye.
 | `plumage.js`, `shaders/bird.bk`, `standing.bk`, `feathers.bk` | birds' shapes, flying and standing, from what is told of each kind; their feathers, each lying on the next; wings the sun comes through, worked as an arm and a hand, and a small bird that curtseys, looks about, pecks and runs |
 | `flocks.js` | birds on the wing: each steers itself from place to place or soars in circles, off the land and the eye; none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
 | `voices.js` | sounds made sample by sample: water flowing in eddies of noise, and breaking, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag and a hind, crickets, a glen's echo |
-| `choir.js`, `singer.js` | a place's sounds made of them at the load, by six workers while the page builds the rest |
+| `choir.js`, `singer.js`, `sings.js` | a place's sounds made of them at the load, by six workers while the page builds the rest; a place with voices of its own has its own worker, which `sings()` |
 
 The clouds are a volume of two layers, heaps from 1150 to 2050 m and a veil of
 ice at 7600 m, which still has the sun after the land has lost it. The heaps
