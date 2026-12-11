@@ -1,0 +1,87 @@
+// A giant moray (moray.js), its head out of its hole: it sways a little and
+// lifts and lowers its head, works its jaw as it breathes, the gape dark
+// inside, and draws back in as an eye comes near; yellow-brown, thick with
+// dark leopard spots.
+module hook;
+
+import mesh;
+import scene;
+import drown;
+
+struct Params {
+    side: f32,
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let here = mesh::instance_here();
+    let own = v_in.instance_color;
+    let t = v_in.time;
+    let s = v_in.color.x;
+    let near = length(here.at - scene::camera.eye_world.xyz);
+    // How far it is out: less, the nearer one comes; and now and then it eases in a little.
+    let out = mix(0.25, 1.0, smoothstep(0.9, 2.2, near)) * (0.82 + 0.1 * sin(0.17 * t + 6.28 * own.x));
+    let k = s - (1.0 - out);
+    var p = v_in.pos;
+    p.y = k;
+    if (k > 0.0) {
+        let q = k * k;
+        // (Its head is held up off the line of its neck, and turns from side to side.)
+        p.x += q * (0.12 + 0.05 * sin(0.41 * t + 9.0 * own.y));
+        p.z += q * 0.16 * sin(0.23 * t + 20.0 * own.z) + q * 0.05 * sin(0.71 * t + 3.0 * own.w);
+    }
+    // It breathes through its mouth: the jaw drops and shuts.
+    let breathe = pow(0.5 + 0.5 * sin(1.7 * t + 30.0 * own.w), 1.5);
+    let open = v_in.color.z * (0.25 + 0.75 * breathe);
+    p.x -= open * 0.05;
+    v.pos = p;
+    v.v0 = vec4<f32>(s, v_in.color.y, v_in.color.z, breathe);
+    v.v1 = vec4<f32>(v_in.uv, k, own.x);
+    v.v2 = vec4<f32>(v_in.color.w, 0.0, 0.0, 0.0);
+    return v;
+}
+
+fn die(p: vec2<f32>) -> vec2<f32> {
+    return fract(sin(vec2<f32>(dot(p, vec2<f32>(127.1, 311.7)), dot(p, vec2<f32>(269.5, 183.3)))) * 43758.5453);
+}
+
+// Leopard spots: 1 on one.
+fn spots(q: vec2<f32>) -> f32 {
+    let i = floor(q);
+    var best: f32 = 9.0;
+    for (var k: i32 = 0; k < 9; k += 1) {
+        let c = i + vec2<f32>((k % 3 - 1) as f32, (k / 3 - 1) as f32);
+        let h = die(c);
+        best = min(best, length(c + 0.2 + 0.6 * h - q) / (0.3 + 0.25 * h.y));
+    }
+    return smoothstep(1.0, 0.75, best);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let along = v.v0.x;
+    let back = v.v0.y;
+    let u = v.v1.x;
+    let foot = max(length(dpdx(v.v1.xy)), length(dpdy(v.v1.xy)));
+    var c = mix(vec3<f32>(0.46, 0.42, 0.26), vec3<f32>(0.36, 0.31, 0.15), smoothstep(0.3, 0.8, back));
+    // (As many to a hand's breadth all along it, however thick it is there.)
+    let round_ = max(floor(22.0 * v.v2.x + 0.5), 4.0);
+    let q = vec2<f32>(u * round_, along * 48.0) + v.v1.w * 40.0;
+    let shown = smoothstep(0.6, 0.2, foot * 48.0);
+    c = mix(c, vec3<f32>(0.05, 0.045, 0.03), mix(0.35, spots(q), shown) * (0.85 - 0.3 * smoothstep(0.85, 0.97, along)));
+    // The gape, dark inside, as wide as the jaw is down.
+    let gape = v.v0.z * (1.0 - v.v0.z) * 4.0;
+    c = mix(c, vec3<f32>(0.03, 0.012, 0.012), smoothstep(0.15, 0.6, gape * (0.3 + 0.7 * v.v0.w)));
+    // Its eye, small, high on the side of its head.
+    let e = length(vec2<f32>((min(abs(u - 0.17), abs(u - 0.83))) * 1.6, along - 0.86));
+    c = mix(c, vec3<f32>(0.55, 0.48, 0.12), smoothstep(0.03, 0.022, e));
+    c = mix(c, vec3<f32>(0.01), smoothstep(0.016, 0.011, e));
+    out.base_color = c;
+    out.roughness = 0.35;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.3 + 0.7 * smoothstep(0.0, 0.15, v.v1.z);
+    out.sun_visibility = smoothstep(-0.02, 0.05, v.v1.z);
+    return drown::drowned(out, v, light, params.side);
+}

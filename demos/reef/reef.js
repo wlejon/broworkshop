@@ -8,6 +8,7 @@ import { createGarden } from "/app/garden.js";
 import { createEels } from "/app/eels.js";
 import { createJellies } from "/app/jellies.js";
 import { createManta } from "/app/manta.js";
+import { createMorays } from "/app/moray.js";
 import { createMotes } from "/app/motes.js";
 import { createShape } from "/app/shape.js";
 import { createShoals } from "/app/shoals.js";
@@ -50,11 +51,12 @@ export async function createReef(scene, step) {
     const shoals = await createShoals(scene, { garden, shape, net });
     await shoals.settle(12, [0, 20, 0], day);
     VIEWS.anemone = byAnemone(shape, garden.colonies, shoals.kinds.clown.homes);
+    const morays = await createMorays(scene, { shape, garden, net });
     const turtle = await createTurtle(scene, { shape, net }), manta = await createManta(scene, { shape, net }), motes = await createMotes(scene, { net }), eels = await createEels(scene, { shape, net }), jellies = await createJellies(scene, { shape, net });
 
     let here = [0, -5, 0];
     return {
-        scene, day, sun, weather, shape, surface, rocks, sand, garden, shoals, turtle, manta, motes, eels, jellies, far: 400,
+        scene, day, sun, weather, shape, surface, rocks, sand, garden, shoals, morays, turtle, manta, motes, eels, jellies, far: 400,
         groundAt: () => 0,
         stand(eye) { here = [...eye]; },
         update(dt) {

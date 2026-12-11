@@ -93,6 +93,12 @@ test('a swimmer is kept out of the rock and under the water', () => {
     look('channel');
 });
 
+test('the morays are in holes in the rock, out into open water', () => {
+    const { morays } = globalThis.reef;
+    check(morays.count >= 3, `${morays.count} of them`);
+    for (const { p, n } of morays.at) check(Math.abs(shape.clear(...p)) < 0.05 && shape.clear(...p.map((v, i) => v + 0.9 * n[i])) > 0.5, `one at ${p.map((v) => v.toFixed(1))}`);
+});
+
 test('a shower comes over: the net of light goes flat, and it passes', () => {
     const { weather, sun } = globalThis.reef, net = () => { const v = surface.told.read(new Float32Array(192 * 192)); let s = 0; for (const x of v) s += (x - 1) ** 2; return Math.sqrt(s / v.length); };
     day.apply(HOURS.day);
