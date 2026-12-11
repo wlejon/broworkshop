@@ -54,6 +54,14 @@ fn on_grid(p: vec2<f32>) -> vec2<f32> { return (p - params.corner) / params.size
 // How much of the wind's waves there are where the water is `deep`.
 fn raised(deep: f32) -> f32 { return smoothstep(0.02, 1.6, deep); }
 
+// White water at p as it boils, 0..1: billows that turn over as they go by,
+// `up` (m) how high on the wave's face.
+fn boil(p: vec2<f32>, up: f32, time: f32) -> f32 {
+    let a = field.sample_lod(custom::repeat, vec3<f32>(p.x / 2.3, time * 0.23 + up / 1.9, p.y / 2.3), 0.0);
+    let b = field.sample_lod(custom::repeat, vec3<f32>(p.y / 0.83, time * 0.41 + up / 0.8, p.x / 0.83), 0.0);
+    return 0.6 * a.y + 0.25 * a.x + 0.25 * b.y;
+}
+
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     // instance_color: y the tile's side (m), zw where it starts (x, z). A
@@ -74,6 +82,10 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
         let near = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 0.0), 0.0);
         y += w * near.x;
         deep = mix(deep, max(near.y, 0.0), w);
+        // (What has just broken stands up in heaps.)
+        if (near.z > 0.02 && cell < 1.0) {
+            y += w * near.z * smoothstep(0.02, 0.35, deep) * 0.34 * (boil(at, near.x, v_in.time) - 0.42);
+        }
     }
     var off = vec3<f32>(0.0, y, 0.0);
     let much = raised(deep) * params.stir;
@@ -88,14 +100,16 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     return v;
 }
 
+const PERIOD: f32 = 1.6;        // s the net is carried before it is dealt again
+
 // The foam's net at p, carried by the flow and dealt again before it is drawn out.
 fn net(p: vec2<f32>, flow: vec2<f32>, time: f32) -> vec2<f32> {
-    let ph = time / 2.6 + lace.sample_lod(custom::repeat, p / 37.0, 5.0).x * 1.7;
+    let ph = time / PERIOD + lace.sample_lod(custom::repeat, p / 37.0, 5.0).x * 1.7;
     let a = fract(ph);
     let b = fract(ph + 0.5);
     let w = abs(2.0 * a - 1.0);
-    let x = lace.sample(custom::surface_repeat, (p - flow * (a - 0.5) * 2.6) / 2.9 + 0.37 * floor(ph));
-    let y = lace.sample(custom::surface_repeat, (p - flow * (b - 0.5) * 2.6) / 2.9 + 0.37 * floor(ph + 0.5) + 0.5);
+    let x = lace.sample(custom::surface_repeat, (p - flow * (a - 0.5) * PERIOD) / 2.9+ 0.37 * floor(ph));
+    let y = lace.sample(custom::surface_repeat, (p - flow * (b - 0.5) * PERIOD) / 2.9+ 0.37 * floor(ph + 0.5) + 0.5);
     return mix(x.xy, y.xy, w);
 }
 
@@ -203,23 +217,39 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var froth: f32 = 0.5;
     let fold = much * lie.sample(custom::surface_repeat, vec3<f32>(at / params.sides.x, 0.0)).w + fine * 0.6 * lie.sample(custom::surface_repeat, vec3<f32>(at / params.sides.y, 1.0)).w;
     let caps = smoothstep(0.62, 1.0, fold) * 0.7;
-    let much_foam = max(max(foam, caps), roll * 1.2);
+    let much_foam = max(max(foam, caps), roll);
     if (much_foam > 0.01) {
-        let q = net(at, flow, time);
+        var q = net(at, flow, time);
         froth = q.y;
+        // Close to, its threads are bubbles, and fray.
+        let close = smoothstep(0.006, 0.002, foot);
+        if (close > 0.0) {
+            let fine = lace.sample(custom::surface_repeat, at / 0.47 + flow * 0.1).xy;
+            q.x += close * (0.5 * (fine.x - 0.35) + 0.3 * (fine.y - 0.5)) * smoothstep(0.0, 0.4, q.x);
+            froth = mix(froth, fine.y, 0.6 * close);
+        }
         let edge = 0.1 + 0.15 * smoothstep(0.004, 0.03, foot);
         white = smoothstep(1.0 - much_foam - edge, 1.0 - much_foam + edge, q.x * 0.98 + 0.02);
-        white = max(white * mix(0.75, 1.0, min(1.0, much_foam)), smoothstep(0.35, 0.9, roll));
+        white *= mix(0.75, 1.0, min(1.0, much_foam));
+        if (roll > 0.03) {
+            // Where it is being thrown over it boils: heaps of froth, gray in
+            // the hollows between them, torn at its foot and its edges.
+            let e = max(0.03, 1.5 * foot);
+            let h = boil(at, high, time);
+            let lean = vec2<f32>(h - boil(at + vec2<f32>(e, 0.0), high + e * slope.x, time), h - boil(at + vec2<f32>(0.0, e), high + e * slope.y, time)) / e;
+            let heaped = smoothstep(0.28, 0.62, roll * 0.9 + 0.55 * (h - 0.42) + 0.25 * (q.x - 0.5));
+            white = max(white, heaped);
+            n = normalize(n + vec3<f32>(lean.x, 0.0, lean.y) * (0.4 * heaped));
+            froth = mix(froth, clamp(1.9 * h - 0.55 + 0.25 * (q.y - 0.5), 0.0, 1.0), heaped);
+        }
         // (Very little is only a bloom on the water.)
         white *= smoothstep(0.0, 0.12, much_foam);
-        let bumpy = (q.y - 0.5) * smoothstep(0.02, 0.004, foot);
-        n = normalize(n + vec3<f32>(dpdx(q.x) * 0.0, 0.25 * bumpy * white, 0.0));
     }
     white = max(white, min(rain.crown, 0.85) * 0.7);
 
     out.normal = n;
-    out.base_color = vec3<f32>(0.82, 0.84, 0.84) * (white * (0.72 + 0.4 * froth));
-    out.sky_visibility = white;
+    out.base_color = vec3<f32>(0.82, 0.84, 0.84) * (white * (0.62 + 0.45 * froth));
+    out.sky_visibility = white * (0.5 + 0.5 * froth);
     out.emissive = (water * (1.0 - f) + mirrored * f) * (1.0 - white);
     if (params.rain > 0.0) {
         // (The frame it bends has the rain's haze in it already (mist.bk).)

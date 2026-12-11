@@ -158,7 +158,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (foam > 0.02) {
         // The foam the last wave left, going down into the sand.
         let q = lace.sample(custom::surface_repeat, uv / 2.9);
-        let white = smoothstep(1.0 - foam - 0.12, 1.0 - foam + 0.12, q.x * 0.98 + 0.02) * smoothstep(0.0, 0.1, foam) * 0.85;
+        let fine = lace.sample(custom::surface_repeat, uv / 0.47).xy;
+        let net = q.x + smoothstep(12.0, 4.0, v.cam_dist) * (0.5 * (fine.x - 0.35) + 0.3 * (fine.y - 0.5)) * smoothstep(0.0, 0.4, q.x);
+        let white = smoothstep(1.0 - foam - 0.12, 1.0 - foam + 0.12, net * 0.98 + 0.02) * smoothstep(0.0, 0.1, foam) * 0.85;
         m.color = mix(m.color, vec3<f32>(0.78, 0.79, 0.78) * (0.6 + 0.5 * q.y), white);
         m.roughness = mix(m.roughness, 0.85, white);
     }
