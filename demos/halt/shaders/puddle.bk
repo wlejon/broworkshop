@@ -22,7 +22,7 @@ pub fn tar(stones: vec4<f32>, lie: f32, p: vec2<f32>, foot: f32) -> Tar {
 // How far it stands in water, 0..1, where it is as `low` (0..1) and they are `full` (0..1).
 pub fn lies(low: f32, full: f32) -> f32 {
     if (full <= 0.0) { return 0.0; }
-    return smoothstep(0.0, 0.13, low - mix(1.02, 0.68, full));
+    return smoothstep(0.0, 0.13, low - mix(1.02, 0.75, full));
 }
 
 pub struct Film { lean: vec3<f32>, rough: f32, white: f32 }

@@ -96,7 +96,7 @@ export async function createHalt(scene, step) {
     scene.setSSR({ maxDistance: 30, steps: 64, thickness: 0.4 });
     scene.setBloom({ threshold: 2.5, intensity: 0.5, radius: 2 });
     const haze = await createHaze(scene, { density: 0.0032, height: 9, lamps });
-    const day = createDay(scene, { sun, ground: [0.1, 0.11, 0.065], haze, clouds, sunWay: SUN, moonWay: MOON, rods: 0.4 });
+    const day = createDay(scene, { sun, ground: [0.1, 0.11, 0.065], haze, clouds, sunWay: SUN, moonWay: MOON, rods: 0.4, under: 0.25 });
     const weather = await createWeather(scene, { day, breeze, lamps, roofs, groundAt: floorAt });
     const fallen = await createFallen(scene, { stands: birches.stands, breeze }), heather = await setHeather(scene, PLANTED, rnd);
     const year = createYear(scene, { plants: [ground, heather, ...birches.nodes, ...hedges.nodes, ...grass], others: fallen.nodes, onTurn: (now) => day.setYear(now) });
