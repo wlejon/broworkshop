@@ -6,6 +6,12 @@ module hook;
 import mesh;
 import scene;
 
+struct Params {
+    grow: vec2<f32>, // how tall it stands, and how many of it there are, 0..1
+    year: vec4<f32>, // as birch.bk's
+}
+@binding(4, 0) var params: uniform<Params>;
+
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     // instance_color: x and z in the world (m), its yaw, its own number.
@@ -13,7 +19,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let c = cos(v_in.instance_color.z);
     let s = sin(v_in.instance_color.z);
     let own = v_in.instance_color.w;
-    let p = v_in.pos;
+    let p = v_in.pos * (params.grow.x * select(fract(own * 7.9) < params.grow.y, 1.0, 0.0));
     let n = v_in.normal;
     let t = v_in.time;
     let up = max(p.y, 0.0);
@@ -35,7 +41,16 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let near = 1.0 - smoothstep(4.0, 25.0, v.cam_dist);
     // Down in the grass little light comes.
     let open = smoothstep(0.0, 0.22, v.v0.w);
-    out.base_color = v.v0.xyz * mix(0.45, 1.0, open);
+    // What is green of it greener in spring, and straw when the year has gone.
+    let light = dot(v.v0.xyz, vec3<f32>(0.3, 0.6, 0.1));
+    let green = clamp((v.v0.y - max(v.v0.x, v.v0.z)) / max(v.v0.y, 1e-3) * 5.0, 0.0, 1.0);
+    let aged = smoothstep(0.5, 0.95, params.year.w + 0.5 * (fract(v.instance_color.w * 31.0) - 0.5));
+    let body = mix(v.v0.xyz * mix(vec3<f32>(1.0), vec3<f32>(1.2, 1.5, 0.9), params.year.x * green), light * vec3<f32>(1.9, 1.35, 0.78), green * aged);
+    // (And a head of seed that will be straw is in summer a dull purple green.)
+    let straw = smoothstep(0.1, 0.2, (v.v0.x - v.v0.y) / max(v.v0.x, 1e-3)) * smoothstep(0.25, 0.4, v.v0.z / max(v.v0.x, 1e-3));
+    let seed = mix(body, light * vec3<f32>(0.95, 1.0, 0.55), straw * smoothstep(0.45, 0.12, params.year.w));
+    out.base_color = seed * mix(0.45, 1.0, open);
+    out.snow = 0.3;
     out.alpha = 1.0;
     if (v.uv.y > 0.5) {
         // A fern's leaflet, cut nearly to its rib into lobes that lean toward

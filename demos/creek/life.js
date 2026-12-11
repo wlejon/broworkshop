@@ -79,7 +79,9 @@ async function createFlutterers(scene, { fire }) {
     return {
         node, each,
         update(dt, eye, now, breeze) {
-            const day = now.elevation > 3, dry = fair(now), night = now.dark > 0.5 && fire.lit > 0.3 && dry;
+            // (Of the summer's, half are about in spring and autumn, and none in the cold.)
+            const { warm = 1 } = now, most = Math.ceil(COUNT * smooth(0.05, 0.9, warm));
+            const day = now.elevation > 3 && most > 0, dry = fair(now), night = now.dark > 0.5 && fire.lit > 0.3 && dry && most > 0;
             node.visible = day || night;
             if (!node.visible) { for (const b of each) b.lost = true; return; }
             // (A moth's shadow, so near so broad a flame, is a blur not worth
@@ -87,7 +89,7 @@ async function createFlutterers(scene, { fire }) {
             if (node.castsShadow !== day) node.castsShadow = day;
             const rows = new Rows(), foot = fire.foot;
             for (const [i, b] of each.entries()) {
-                if (night && i >= MOTHS) continue;
+                if ((night && i >= MOTHS) || i >= most) { b.lost = true; continue; }
                 const home = night ? foot : eye;
                 if (b.lost || Math.hypot(b.p[0] - home[0], b.p[2] - home[2]) > 26) {
                     const at = night ? [foot[0] + 1.4 * (rnd() - 0.5), foot[1] + 0.8, foot[2] + 1.4 * (rnd() - 0.5)] : bound(eye, 13);
@@ -180,12 +182,12 @@ async function createTrout(scene) {
         onRise: null,
         /** One comes up and sips a fly from the surface: it, or any not startled. */
         rise(f = each[Math.floor(rnd() * each.length)]) { if (f.up >= 1) { f.up = 0; f.sipped = false; } },
-        update(dt, eye, { elevation = 30, rain = 0 } = {}) {
+        update(dt, eye, { elevation = 30, rain = 0, warm = 1 } = {}) {
             const rows = new Rows();
             // They rise most in the morning and the evening, when the flies are down on the water.
             until -= dt;
             if (until < 0) {
-                const eager = (0.15 + smooth(30, 14, elevation)) * smooth(-9, -4, elevation) * smooth(0.2, 0, rain);
+                const eager = (0.15 + smooth(30, 14, elevation)) * smooth(-9, -4, elevation) * smooth(0.2, 0, rain) * smooth(0, 0.5, warm);
                 until = 4 + 5 * rnd() / Math.max(0.12, eager);
                 if (eager > 0.05) trout.rise();
             }
@@ -228,8 +230,8 @@ export async function createLife(scene, { fire, breeze }) {
         midges, flutterers, trout,
         update(dt, eye, day) {
             // Out when it is light and the air is nearly still.
-            midges.visible = day.elevation > -4;
-            midges.setShaderUniform('out', smooth(1.25, 0.7, breeze.strength) * smooth(0.45, 0.15, day.grey ?? 0));
+            midges.visible = day.elevation > -4 && day.warm > 0.05;
+            midges.setShaderUniform('out', smooth(1.25, 0.7, breeze.strength) * smooth(0.45, 0.15, day.grey ?? 0) * smooth(0, 0.6, day.warm ?? 1));
             flutterers.update(dt, eye, day, breeze);
             // (By night the fire alone would cast them, on a bed too dark to show it.)
             const lit = day.dark < 0.5;

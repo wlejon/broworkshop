@@ -51,8 +51,8 @@ export async function createGeese(scene) {
             until -= dt;
             if (until < 0 && !way) {
                 until = BETWEEN[0] + (BETWEEN[1] - BETWEEN[0]) * rnd();
-                // (Most in the morning and the evening; none in the dark or the rain.)
-                if (day.dark < 0.3 && !day.grey && fair(day) && rnd() < (day.elevation < 25 ? 1 : 0.5)) geese.pass(eye);
+                // (Most in the morning and the evening; none in the dark or the rain, nor in summer, when they are in the north.)
+                if (day.dark < 0.3 && !(day.warm > 0.8) && !day.grey && fair(day) && rnd() < (day.elevation < 25 ? 1 : 0.5)) geese.pass(eye);
             }
             node.visible = Boolean(way);
             if (!way || dt <= 0) return;

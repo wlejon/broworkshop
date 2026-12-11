@@ -32,6 +32,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let at = v.uv + vec2<f32>(params.own + 40.0, params.own * 0.7 + 40.0);
     let hair = v.v0.w;
     let close = smoothstep(14.0, 3.0, v.cam_dist) * hair;

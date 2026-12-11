@@ -91,6 +91,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let around = cross(along, s.normal);
     out.normal = normalize(s.normal + (around * m.tilt.x + along * m.tilt.y) * params.fine * (1.0 - lift) +
                            vec3<f32>(lean.x, 0.0, lean.y) * lift + crumbs);
+    out.snow = smoothstep(0.01, 0.08, p.y);
     out.specular = 1.0 - 0.8 * lift;
     out.base_color = m.color;
     out.roughness = m.roughness;

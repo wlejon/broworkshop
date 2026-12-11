@@ -5,7 +5,7 @@
 // looked at and no seam or step shows.
 import { grid, hook } from "/app/build.js";
 import { lay, landOf, Slots } from "/app/around.js";
-import { REACH, worn, told, landAt } from "/app/land.js";
+import { REACH, worn, told, landAt, HEARTH } from "/app/land.js";
 import { layered } from "/app/scans.js";
 
 const TILE = lay.knobs.TILE,LEVELS = 13, LEAST = 2 * REACH / 2 ** (LEVELS - 1);
@@ -42,7 +42,7 @@ export async function createTerrain(scene, scans) {
     const spheres = bro.kernel.createBuffer(16 * CAPACITY), tiles = lay.kernel('k_tiles');
     const node = scene.createInstancedMesh({ name: 'ground', mesh: grid(TILE, TILE, (u, v, o) => { o.p[0] = u; o.p[2] = v; o.c[0] = 1; }), capacity: CAPACITY, castsShadow: false });
     const maps = layered([scans.gravel, scans.litter, scans.earth, scans.grass, scans.cliff]);
-    await hook(node, 'ground', { sizes: [scans.gravel.size, scans.litter.size, scans.earth.size, scans.grass.size], rock_size: scans.cliff.size, fine: 0.5, reach: REACH, corners, over: 1.5 },
+    await hook(node, 'ground', { sizes: [scans.gravel.size, scans.litter.size, scans.earth.size, scans.grass.size], rock_size: scans.cliff.size, fine: 0.5, reach: REACH, corners, over: 1.5, hearth: [HEARTH.x, HEARTH.z] },
         { scans: maps.matter, reliefs: maps.relief, told });
     node.setShaderBuffer('verts', verts);
     node.setCullBounds([-REACH, -50, -REACH], [REACH, 500, REACH]);

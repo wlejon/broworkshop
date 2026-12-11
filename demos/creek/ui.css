@@ -17,7 +17,7 @@ body { --glow: 160, 215, 255; font-family: Bahnschrift, 'DIN Alternate', 'Segoe 
 #status.over { opacity: 0; transition: opacity 0.2s; }
 
 /* A bar of dark glass at the foot of the view; left alone it goes out. */
-#bar { position: absolute; left: 50%; bottom: 26px; width: 716px; height: 62px; margin-left: -358px; display: flex; align-items: center; box-sizing: border-box; padding: 0 12px 0 20px; border-radius: 31px;
+#bar { position: absolute; left: 50%; bottom: 26px; width: 833px; height: 62px; margin-left: -416px; display: flex; align-items: center; box-sizing: border-box; padding: 0 12px 0 20px; border-radius: 31px;
     background: linear-gradient(180deg, rgba(24, 34, 42, 0.7), rgba(8, 13, 18, 0.8)); border: 1px solid rgba(var(--glow), 0.28); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4), 0 0 22px rgba(var(--glow), 0.1);
     opacity: 1; transition: opacity 0.35s; }
 #bar.idle { opacity: 0; transition: opacity 1.4s; }
@@ -42,6 +42,8 @@ body { --glow: 160, 215, 255; font-family: Bahnschrift, 'DIN Alternate', 'Segoe 
 .key:hover { background: rgba(var(--glow), 0.14); color: #fff; }
 .key.on { color: rgb(var(--glow)); background: rgba(var(--glow), 0.13); box-shadow: inset 0 0 0 1px rgba(var(--glow), 0.4); }
 .key.off { opacity: 0.3; cursor: default; }
+.key.season { width: 32px; height: 32px; border-radius: 16px; }
+.key.season svg { left: 7px; top: 7px; width: 18px; height: 18px; }
 #place { width: 78px; flex: none; text-align: center; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; }
 .key.small { width: 24px; }
 .key.small svg { left: 4px; top: 11px; width: 16px; height: 16px; }

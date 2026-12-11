@@ -59,7 +59,7 @@ export async function createStones(scene, scans, about, mossy) {
     const strew = async (name, rows, seed, worn, rings, reach, uniforms, down = 1) => {
         const lods = rings.map((n, i) => ({ mesh: stoneMesh(seed, worn, n, null, 0, down), minDistance: i ? reach[i - 1] : 0, maxDistance: reach[i], fade: 0.12, castsShadow: i === Math.min(1, rings.length - 1) }));
         const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, lods, ...(rows ? { capacity: rows.count, instances: rows.data } : { capacity: 1 }) });
-        await hook(node, 'stone', uniforms, maps);
+        await hook(node, 'stone', { ...uniforms, hearth: [HEARTH.x, HEARTH.z] }, maps);
         node.hookStill = true;
         nodes.push(node);
         return node;
@@ -114,7 +114,7 @@ export async function createStones(scene, scans, about, mossy) {
             mesh: stoneMesh(40 + i, 0.2, rings, scans.rock, size), minDistance: from, maxDistance: to, fade: 0.1, castsShadow: rings === 80,
         }));
         const node = scene.createInstancedMesh({ name: `boulder ${i}`, mesh: lods[0].mesh, capacity: 1, instances: rows.data, lods });
-        await hook(node, 'stone', { size: scans.rock.size, fine: 0.3, moss_share: 0.75 }, maps);
+        await hook(node, 'stone', { size: scans.rock.size, fine: 0.3, moss_share: 0.75, hearth: [HEARTH.x, HEARTH.z] }, maps);
         mossy.push({ mesh: lods[1].mesh, row: rows.data, holds: mossOn(scans, size, 0.75) });
         node.hookStill = true;
         nodes.push(node);

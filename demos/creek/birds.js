@@ -107,7 +107,8 @@ const BUZZARD = {
 const KINDS = {
     swallow: {
         shape: SWALLOW, count: 7, speed: [8, 12], turn: 3.4, quick: 5, wrist: 0.06, gloss: 0.75, thin: 0.15, floor: 0.3, lean: 1.25,
-        when: ({ elevation }) => elevation > 3,
+        // (Here with the insects, and gone south with them.)
+        when: ({ elevation, warm = 1 }) => elevation > 3 && warm > 0.4,
         next: (eye, rnd) => {
             // Low along the water, then up and round for another go.
             const z = eye[2] + (rnd() - 0.5) * 70, low = rnd() < 0.55, x = middle(z) + (rnd() - 0.5) * (low ? 1.6 : 15);

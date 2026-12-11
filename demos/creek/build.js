@@ -109,7 +109,7 @@ export async function source(name) {
 }
 
 // The creek's own modules, which its hooks import.
-const SHARED = ['sprig', 'matter', 'heaven', 'noise', 'flame'];
+const SHARED = ['sprig', 'matter', 'heaven', 'noise', 'flame', 'drift'];
 
 /** shaders/<name>.bk as setShader and createVolume take it, with what it imports. */
 export async function program(name, uniforms = {}) {

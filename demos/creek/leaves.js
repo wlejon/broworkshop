@@ -44,7 +44,7 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
         litter.add(rnd() * 6.283, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.9, size(), x, Math.max(groundAt(x, z) + 0.012 + 0.03 * rnd(), 0.006), z, ...tone(), 0.2 + 0.8 * rnd());
     }
     const lying = scene.createInstancedMesh({ name: 'litter', mesh, capacity: litter.count, instances: litter.data, doubleSided: true, castsShadow: false });
-    await hook(lying, 'leaf');
+    await hook(lying, 'leaf', { old: 0, strewn: 1 });
 
     // Under each birch its own, thickest within its crown, most of them caught up in the grass.
     const birchLeaf = birchLeafMesh(), gold = () => [0.34 + 0.4 * rnd() ** 1.5, rnd(), 0], under = new Rows();
@@ -57,7 +57,8 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
         }
     }
     const fall = scene.createInstancedMesh({ name: 'birch litter', mesh: birchLeaf, capacity: under.count, instances: under.data, lods: [{ mesh: birchLeaf, minDistance: 0, maxDistance: 60, fade: 0.3, castsShadow: false }], doubleSided: true, castsShadow: false });
-    await hook(fall, 'leaf');
+    await hook(fall, 'leaf', { old: 0, strewn: 1 });
+    for (const node of [lying, fall]) node.yearly = ({ old, strewn }) => ({ old, strewn });
 
     const nodes = [];
     // (Those in the air are drawn each frame afresh: gathered over a dozen
@@ -65,7 +66,7 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
     for (const own of [{}, { color: [0.5, 0.5, 0.5, 0.5], fleeting: true }]) for (const [name, m] of [['leaves', mesh], ['birch leaves', birchLeaf]]) {
         const node = scene.createInstancedMesh({ name: own.fleeting ? `${name} aloft` : name, mesh: m, capacity: ABOUT + SHED, instances: new Float32Array(16 * (ABOUT + SHED)), doubleSided: true, castsShadow: false, ...own });
         node.cullMargin = 60;
-        nodes.push(await hook(node, 'leaf'));
+        nodes.push(await hook(node, 'leaf', { old: 0, strewn: 1 }));
     }
 
     const flow = [0, 0, 0];
@@ -77,9 +78,15 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
     const each = Array.from({ length: ABOUT + SHED }, (_, i) => {
         // (Of those about the stream every third is a birch's.)
         const birch = i >= ABOUT || i % 3 === 2, l = { birch, size: birch ? 0.04 + 0.016 * rnd() : size(), tone: birch ? gold() : tone(), yaw: rnd() * 6.283, own: rnd() * 100, how: 'lying', p: [0, -50, 0], tilt: 0, roll: 0, turn: 0, age: 1e9 };
-        if (i < 0.6 * ABOUT) launch(l, (rnd() - 0.5) * 2 * REACH);
         return l;
     });
+    const sink = (l) => Object.assign(l, { how: 'lying', p: [0, -50, 0], age: 1e9 });
+    /** So many are afloat as the trees let go of: by winter the stream has carried the last away. */
+    const float = (eye, falling) => {
+        const afloat = each.filter((l) => l.how === 'afloat'), short = Math.round(0.6 * ABOUT * falling) - afloat.length;
+        if (short > 0) for (const l of each.filter((o, i) => i < ABOUT && o.how === 'lying').slice(0, short)) launch(l, eye[2] + (rnd() - 0.5) * 2 * REACH);
+        else if (short < -0.2 * ABOUT) sink(afloat.reduce((far, l) => (Math.abs(l.p[2] - eye[2]) > Math.abs(far.p[2] - eye[2]) ? l : far)));
+    };
     /** Of those of the kind lying, the one longest down, which is let go of for one that comes loose. */
     const spare = (birch) => {
         let best = null;
@@ -89,18 +96,20 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
     const loose = (l, x, y, z) => Object.assign(l, { how: 'aloft', p: [x, y, z], turn: (rnd() - 0.5) * 9, age: 0 });
     let due = 0, shed = 0;
     return {
-        each, lying, birches,
-        update(dt, eye) {
+        each, lying, fall, birches,
+        /** On dt s, the trees letting go of their leaves as readily as `falling` (year.js), 0 to 1. */
+        update(dt, eye, falling = 1) {
             if (dt <= 0) return;
+            float(eye, falling);
             // One comes loose now and then, and a flurry in a gust.
-            due += dt * (0.2 + 6 * smooth(0.6, 1.5, breeze.strength));
+            due += dt * falling * (0.2 + 6 * smooth(0.6, 1.5, breeze.strength));
             for (; due > 1; due--) {
                 const l = spare(false), a = rnd() * 6.283, r = 2 + 18 * rnd(), x = eye[0] + r * Math.cos(a), z = eye[2] + r * Math.sin(a);
                 if (l && pastEdge(x, z) < 14) loose(l, x, landAt(x, z) + 1.6 + 2.6 * rnd(), z);
             }
             // The birches near shed theirs, each out of its own crown.
             const near = birches.filter((t) => Math.hypot(t[0] - eye[0], t[2] - eye[2]) < 34);
-            shed += dt * Math.min(4, near.length) * (0.12 + 24 * smooth(0.6, 1.6, breeze.strength) ** 1.5);
+            shed += dt * falling * Math.min(4, near.length) * (0.12 + 24 * smooth(0.6, 1.6, breeze.strength) ** 1.5);
             for (; shed > 1; shed--) {
                 const l = spare(true), [tx, ty, tz, h] = near[Math.floor(rnd() * near.length)] ?? [], a = rnd() * 6.283, r = 0.2 * h * Math.sqrt(rnd());
                 if (l && h) loose(l, tx + r * Math.cos(a), ty + h * (0.3 + 0.6 * rnd()), tz + r * Math.sin(a));
@@ -131,7 +140,10 @@ export async function createLeaves(scene, { current, breeze, groundAt, birches }
                     p[1] = 0.004 + 0.002 * Math.sin(t * 5);
                     l.roll = 0.05 * Math.sin(t * 4); l.tilt = 0.05 * Math.cos(t * 3.1);
                     // Carried out of reach: another comes down from upstream.
-                    if (p[2] > eye[2] + REACH || p[2] < eye[2] - REACH - 2) launch(l, p[2] > eye[2] + REACH && l.age > 5 ? eye[2] - REACH + 3 * rnd() : eye[2] + (rnd() - 0.5) * 2 * REACH);
+                    if (p[2] > eye[2] + REACH || p[2] < eye[2] - REACH - 2) {
+                        if (rnd() > falling) { sink(l); continue; }
+                        launch(l, p[2] > eye[2] + REACH && l.age > 5 ? eye[2] - REACH + 3 * rnd() : eye[2] + (rnd() - 0.5) * 2 * REACH);
+                    }
                 }
                 rows[(l.birch ? 1 : 0) + (l.how === 'aloft' ? 2 : 0)].add(l.yaw, l.tilt, l.roll, l.size, ...p, ...l.tone, l.how === 'afloat' ? 1 : 0.5);
             }

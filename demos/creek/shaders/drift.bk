@@ -1,0 +1,23 @@
+// How the snow lies by the creek: none in the water or within the fire's
+// warmth, thin along the stream's edge and deep on the flat.
+module drift;
+
+import scene;
+
+// The share of the glen's snow that lies at p (the world's), the fire at
+// `hearth` (x, z).
+pub fn lies(p: vec3<f32>, hearth: vec2<f32>) -> f32 {
+    let off = length(p.xz - hearth) + 0.16 * sin(p.x * 7.0 + 2.0 * sin(p.z * 5.0)) + 0.08 * sin(p.z * 17.0);
+    return smoothstep(0.006, 0.05, p.y) * smoothstep(0.5, 1.15, off);
+}
+
+// How thick it lies there on the ground, m.
+pub fn thick(p: vec3<f32>, hearth: vec2<f32>) -> f32 {
+    let deep = scene::snow(p.y);
+    if (deep <= 0.0) { return 0.0; }
+    // (Its edges, where what it lies on stands out of it, are ragged.)
+    let rough = sin(p.x * 3.1 + 2.0 * sin(p.z * 1.7)) * sin(p.z * 2.7 + 1.6 * sin(p.x * 2.1 + 0.8)) + 0.5 * sin(p.x * 7.3 + 1.9 * sin(p.z * 5.1)) * sin(p.z * 6.7 + p.x * 2.3);
+    let off = length(p.xz - hearth) + 0.12 * rough;
+    // (It thins slowly toward the water, filling the dips: a crest is blown clearer.)
+    return deep * (0.13 + 0.035 * rough) * (0.25 + 0.75 * smoothstep(0.1, 0.9, p.y)) * smoothstep(0.02, 0.1, p.y) * smoothstep(0.4, 1.0, off);
+}

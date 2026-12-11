@@ -23,10 +23,19 @@ pub fn parted(cover: f32, away: f32) -> f32 {
 
 // How much of the light a card stops there (a hook's `opacity`), its layer's
 // number in its uv's x, in twos: what of it is needle or leaf, thickened the
-// more its shadow's texels take in of it.
-pub fn shade(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>) -> f32 {
+// more its shadow's texels take in of it. `past` is added to the layer: BARE
+// for a twig whose leaves are down (sprigs.js's draw).
+pub const BARE: f32 = 3.0;
+
+pub fn shade(twigs: texture2d_array<vec4<f32>>, s: sampler, uv: vec2<f32>, past: f32) -> f32 {
     let layer = floor(uv.x * 0.5);
-    return smoothstep(0.08, 0.7, twigs.sample(s, vec3<f32>(uv.x - 2.0 * layer, uv.y, layer)).w);
+    return smoothstep(0.08, 0.7, twigs.sample(s, vec3<f32>(uv.x - 2.0 * layer, uv.y, layer + past)).w);
+}
+
+// Whether the leaves are down of the twig numbered `own` (0..1) when the
+// tree has `leaf` of them: BARE, or 0.
+pub fn bare(own: f32, leaf: f32) -> f32 {
+    return select(fract(own * 13.7) < leaf, 0.0, BARE);
 }
 
 // A card's normal, turned the way the needle or leaf there faces.

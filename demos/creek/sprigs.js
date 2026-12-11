@@ -23,18 +23,19 @@ const facing = (x, y) => `rgb(${128 + 127 * x},${128 + 127 * y},0)`;
 /**
  * Layers drawn by paint(ctx, lean, rnd), as setShaderTexture takes them:
  * `twigs`, colour and cover, and `leans`, the way each needle or leaf faces.
- * What is empty is `under`'s colour, unseen.
+ * What is empty is `under`'s colour, unseen. With `bare`, as many layers
+ * again after those, paint(..., true)'s: the same twigs when their leaves are down.
  */
-function draw(seed, under, paint) {
-    const part = WIDE * TALL * 4, data = new Uint8Array(part * SPRIGS), leans = new Uint8Array(part * SPRIGS);
-    for (let l = 0; l < SPRIGS; l++) {
+function draw(seed, under, paint, bare = false) {
+    const part = WIDE * TALL * 4, layers = bare ? 2 * SPRIGS : SPRIGS, data = new Uint8Array(part * layers), leans = new Uint8Array(part * layers);
+    for (let l = 0; l < layers; l++) {
         const ctx = canvas(WIDE, TALL).getContext('2d'), lean = canvas(WIDE, TALL).getContext('2d');
         lean.fillStyle = facing(0, 0);
         lean.fillRect(0, 0, WIDE, TALL);
         ctx.lineCap = lean.lineCap = 'round';
-        paint(ctx, lean, random(seed + 17 * l));
+        paint(ctx, lean, random(seed + 17 * (l % SPRIGS)), l >= SPRIGS);
         leans.set(lean.getImageData(0, 0, WIDE, TALL).data, l * part);
-        const px = ctx.getImageData(0, 0, WIDE, TALL).data, [r, g, b] = under, at = l * part;
+        const px = ctx.getImageData(0, 0, WIDE, TALL).data, [r, g, b] = l < SPRIGS ? under : [74, 48, 38], at = l * part;
         data.set(px, at);
         for (let i = 3; i < part; i += 4) {
             // Toward its rim a thing's colour is its own, not the emptiness's.
@@ -46,7 +47,7 @@ function draw(seed, under, paint) {
             data[o - 1] = b + (px[i - 1] - b) * k;
         }
     }
-    const as = { width: WIDE, height: TALL, layers: SPRIGS, channels: 4, format: 'unorm8', mipmap: true };
+    const as = { width: WIDE, height: TALL, layers, channels: 4, format: 'unorm8', mipmap: true };
     return { twigs: { ...as, data }, leans: { ...as, data: leans } };
 }
 
@@ -169,9 +170,9 @@ export function brackenSprigs() {
     });
 }
 
-/** A birch's twig in autumn, half a metre of it: thin shoots, and on them small leaves, broad at the foot and drawn to a point. */
+/** A birch's twig, half a metre of it: thin shoots, and on them small leaves, broad at the foot and drawn to a point, coloured as in autumn; and bare, with its buds. */
 export function birchSprigs() {
-    return draw(209, [150, 112, 34], (ctx, lean, rnd) => {
+    return draw(209, [150, 112, 34], (ctx, lean, rnd, bare) => {
         const leaves = [], shoot = (x, y, dir, len, bend, thick) => {
             const at = (f) => [x + Math.sin(dir + bend * f) * len * f, y - Math.cos(dir + bend * f) * len * f];
             for (let i = 0; i < 12; i++) { const [a, b] = at(i / 12), [c, d] = at((i + 1) / 12); stroke(ctx, lean, a, b, Math.atan2(c - a, b - d), Math.hypot(c - a, d - b) + 1, thick * (1 - 0.6 * i / 12), 'rgb(74,48,38)', facing(0, 0)); }
@@ -187,6 +188,10 @@ export function birchSprigs() {
         for (let k = 0; k < 8; k++) {
             const f = 0.1 + 0.68 * (k + 0.6 * rnd()) / 8, side = k % 2 ? 1 : -1;
             shoot(WIDE / 2 + Math.sin(sway) * (TALL - 190) * f, TALL - Math.cos(sway) * (TALL - 190) * f, sway + side * (0.5 + 0.3 * rnd()), (560 * (1 - f) + 130) * (0.7 + 0.4 * rnd()), -side * 0.2 * rnd(), 5);
+        }
+        if (bare) {
+            for (const { x, y, dir } of leaves) stroke(ctx, lean, x, y, dir, 15, 7, 'rgb(88,50,34)', facing(0, 0));
+            return;
         }
         // (The shaded ones first, behind.)
         leaves.sort((a, b) => a.shade - b.shade);
@@ -216,7 +221,7 @@ export function birchSprigs() {
             ctx.stroke();
             for (const c of [ctx, lean]) c.restore();
         }
-    });
+    }, true);
 }
 
 /** A willow twig, its leaves by turns up it. */
@@ -233,7 +238,7 @@ export function willowSprigs() {
         image.data[4 * i + 3] = opacity.pixels[i * opacity.channels] >> 8;
     }
     sctx.putImageData(image, 0, 0);
-    return draw(87, [92, 104, 38], (ctx, lean, rnd) => {
+    return draw(87, [92, 104, 38], (ctx, lean, rnd, bare) => {
         const sway = 80 * (rnd() - 0.5), at = (f) => [WIDE / 2 + sway * Math.sin(f * 2.6), TALL * (1 - 0.88 * f)];
         const leaves = [];
         // Narrow, and swept toward the tip. They stand all round the twig, so
@@ -250,11 +255,16 @@ export function willowSprigs() {
         leaves.sort((a, b) => a.toward - b.toward);   // (those behind the twig first)
         const stem = () => {
             for (let i = 0; i < 24; i++) {
-                ctx.strokeStyle = 'rgb(92,82,46)';
+                ctx.strokeStyle = bare ? 'rgb(124,78,36)' : 'rgb(92,82,46)';
                 ctx.lineWidth = 17 - 10 * i / 24;
                 ctx.beginPath(); ctx.moveTo(...at(i / 24)); ctx.lineTo(...at((i + 1) / 24)); ctx.stroke();
             }
         };
+        if (bare) {
+            stem();
+            for (const { f, dir } of leaves) stroke(ctx, lean, ...at(f), 0.45 * dir, 34, 12, 'rgb(128,62,34)', facing(0, 0));
+            return;
+        }
         leaves.forEach(({ f, dir, len, slim, toward, of: [x, w, y, h] }, k) => {
             if (toward >= 0 && (k === 0 || leaves[k - 1].toward < 0)) stem();
             const [px, py] = at(f), wide = len * (w * n) / (h * m) * slim;
@@ -283,5 +293,5 @@ export function willowSprigs() {
             }
             ctx.restore();
         });
-    });
+    }, true);
 }

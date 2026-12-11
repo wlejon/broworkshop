@@ -59,6 +59,7 @@ export async function createBrush(scene, scans) {
         const node = scene.createInstancedMesh({ name: `${name} ${k}`, mesh: lods[0].mesh, capacity: r.count, instances: r.data, lods, doubleSided: true, alphaCutoff: 0.5, alphaToCoverage: true });
         node.cullMargin = 0.1;
         await hook(node, 'brush', { bells }, sprigs);
+        node.yearly = (year) => ({ out: year.bells });
         node.hookStill = true;
         nodes.push(node);
     }

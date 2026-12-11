@@ -87,7 +87,7 @@ export async function createDragonflies(scene, groundAt) {
     return {
         body, wings, each, perches,
         update(dt, eye, day) {
-            const out = day.elevation > 9 && fair(day), rows = new Rows();
+            const out = day.elevation > 9 && fair(day) && (day.warm ?? 1) > 0.4, rows = new Rows();
             for (const [i, d] of each.entries()) {
                 // (In from the rain or the dusk once it has settled, or flown a while to.)
                 d.late = out ? 0 : d.late + dt;

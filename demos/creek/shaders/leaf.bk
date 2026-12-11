@@ -3,6 +3,19 @@
 module hook;
 
 import mesh;
+import scene;
+
+struct Params {
+    old: f32,    // how far gone they all are besides, 0..1: by spring, brown
+    strewn: f32, // how many of them lie there yet, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    if (fract(v_in.instance_color.y * 7.3) > params.strewn) { v.pos = vec3<f32>(0.0); }
+    return v;
+}
 
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(p * vec2<f32>(0.1031, 0.1137));
@@ -20,7 +33,7 @@ fn noise(p: vec2<f32>) -> f32 {
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     // instance_color: x how far gone it is, y its own number, w how wet.
-    let gone = v.instance_color.x;
+    let gone = v.instance_color.x + params.old;
     let own = v.instance_color.y;
     let across = abs(v.uv.x);
     let along = v.uv.y;
@@ -39,6 +52,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.specular = mix(0.4, 1.0, wet);
     out.metallic = 0.0;
     out.alpha = 1.0;
+    // (None on those afloat.)
+    out.snow = smoothstep(0.01, 0.05, v.world_pos.y + scene::camera.eye_world.y);
     out.leaf = 1.0;
     out.subsurface = 0.2 * (1.0 - 0.6 * wet);
     return out;

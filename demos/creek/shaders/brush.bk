@@ -9,6 +9,8 @@ import sprig;
 
 struct Params {
     bells: f32,   // 1 for heather, 0 for bracken
+    out: f32,     // how far the heather's bells are out
+    year: vec4<f32>, // as birch.bk's
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var twigs: texture2d_array<vec4<f32>>;
@@ -22,7 +24,9 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let at = v_in.instance_color.xy;
     let c = cos(v_in.instance_color.z);
     let s = sin(v_in.instance_color.z);
-    let p = v_in.pos;
+    // (Bracken comes up in spring, and by winter lies broken down.)
+    let stands = mix(min(1.0 - 0.45 * params.year.x, 1.0 - 0.72 * smoothstep(0.65, 0.95, params.year.w)), 1.0, params.bells);
+    let p = v_in.pos * vec3<f32>(1.0, stands, 1.0);
     let n = v_in.normal;
     let t = v_in.time;
     let up = v_in.color.x;
@@ -42,7 +46,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn opacity(v: mesh::Vertex) -> f32 {
     if (v.v0.w > 0.5) { return 1.0; }
-    return sprig::shade(twigs, custom::surface, v.uv);
+    return sprig::shade(twigs, custom::surface, v.uv, 0.0);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -62,17 +66,19 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let light = dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1));
         if (params.bells > 0.5) {
             // Some bushes are past their best, their bells gone russet.
-            let gone = smoothstep(0.45, 0.9, plant * 0.7 + own * 0.3);
-            tone = mix(c.xyz, light * vec3<f32>(1.5, 0.95, 0.65), gone) * 0.62;
+            let gone = smoothstep(0.45, 0.9, plant * 0.7 + own * 0.3 + 1.1 * (0.75 - params.out));
+            // (Before they are out, the bush is its small leaves: a dull green.)
+            let budded = mix(light * vec3<f32>(1.5, 0.95, 0.65), light * mix(vec3<f32>(0.62, 0.68, 0.34), vec3<f32>(0.75, 0.95, 0.34), params.year.x), 1.0 - smoothstep(0.0, 0.5, params.year.y));
+            tone = mix(c.xyz, budded, gone) * 0.62;
             // (Far off, its few wide sprigs stand for many, in one another's
             // shade, and the dull wood under the bells shows between.)
             let far = smoothstep(15.0, 90.0, v.cam_dist);
             tone = mix(tone, light * vec3<f32>(0.62, 0.5, 0.42), 0.5 * far);
         } else {
             // From rust to straw, a plant or a frond still green here and there.
-            let green = smoothstep(0.7, 0.95, plant * 0.6 + own * 0.4);
+            let green = smoothstep(0.7, 0.95, plant * 0.6 + own * 0.4 + 1.5 * (0.6 - params.year.y));
             let dry = mix(c.xyz, light * vec3<f32>(1.35, 0.98, 0.6), 0.45);
-            tone = mix(dry * mix(vec3<f32>(0.24, 0.25, 0.3), vec3<f32>(0.36, 0.42, 0.55), own), light * vec3<f32>(0.3, 0.4, 0.13), green);
+            tone = mix(dry * mix(vec3<f32>(0.24, 0.25, 0.3), vec3<f32>(0.36, 0.42, 0.55), own), light * mix(vec3<f32>(0.3, 0.4, 0.13), vec3<f32>(0.44, 0.62, 0.16), params.year.x), green);
             // (Far off a frond is one flat colour, and those in the shade of
             // the rest are to be told from those on top.)
             tone *= mix(1.0, 0.3 + 0.85 * fract(own * 17.3 + plant * 5.1), smoothstep(3.0, 40.0, v.cam_dist));
@@ -91,6 +97,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.roughness = 0.8;
     out.metallic = 0.0;
     out.specular = mix(0.05, 0.35, near);
+    out.snow = mix(0.15, 0.4, params.bells);
     out.leaf = 1.0;
     out.subsurface = 0.18 * (1.0 - v.v0.w);
     return out;

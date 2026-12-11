@@ -1,7 +1,8 @@
 // ui.js — the bar at the foot of the view: the hour, on a track one may drag
-// along, the rain, the fire, the insects, the sound and the places to stand.
+// along, the seasons, the rain, the fire, the sound and the places to stand.
 // It goes out when the mouse has been still a while, and comes back with it.
 import { HOURS } from "/app/day.js";
+import { SEASONS } from "/app/year.js";
 
 const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
@@ -9,7 +10,11 @@ const ICONS = {
     hold: icon('<path d="M8.5 6 V18"/><path d="M15.5 6 V18"/>'),
     rain: icon('<path d="M7 14.5 A4 4 0 0 1 7.4 6.6 A5.2 5.2 0 0 1 17.2 8 A3.4 3.4 0 0 1 17 14.5 Z"/><path d="M8.5 17.5 L7.5 20.5"/><path d="M12.5 17.5 L11.5 20.5"/><path d="M16.5 17.5 L15.5 20.5"/>'),
     fire: icon('<path d="M12 3 C13 7 17.5 9 17.5 14 A5.5 5.5 0 0 1 6.5 14 C6.5 11.5 8 10.5 8.6 8.5 C10 9.5 10.4 10.5 10.5 11.5 C12 9.5 12.5 6.5 12 3 Z"/>'),
-    insects: icon('<path d="M12 8 V18"/><path d="M12 10 C9 4 3.5 5 4.5 9 C5 11.5 9 12.5 12 12"/><path d="M12 10 C15 4 20.5 5 19.5 9 C19 11.5 15 12.5 12 12"/><path d="M12 12.5 C8.5 13 6.5 15 8 17.5 C9.5 19 11.5 17 12 15"/><path d="M12 12.5 C15.5 13 17.5 15 16 17.5 C14.5 19 12.5 17 12 15"/>'),
+    // A shoot, the sun, a leaf and a flake.
+    spring: icon('<path d="M12 20 V11"/><path d="M12 12 C12 7.5 8.5 5.5 4.5 5.5 C4.5 10 7.5 12.5 12 12"/><path d="M12 14 C12 10.5 15 8.5 19 8.5 C19 12.5 16 14.8 12 14"/>'),
+    summer: icon('<circle cx="12" cy="12" r="4"/><path d="M12 3.5 V5.5 M12 18.5 V20.5 M3.5 12 H5.5 M18.5 12 H20.5 M6 6 L7.4 7.4 M16.6 16.6 L18 18 M18 6 L16.6 7.4 M7.4 16.6 L6 18"/>'),
+    autumn: icon('<path d="M5 19 L15 9"/><path d="M7.5 16.5 C4.5 9 10 4.5 19 5 C19.5 14 15 19.5 7.5 16.5 Z"/>'),
+    winter: icon('<path d="M12 3.5 V20.5 M4.6 7.75 L19.4 16.25 M19.4 7.75 L4.6 16.25"/><path d="M9.8 5 L12 7.2 L14.2 5 M9.8 19 L12 16.8 L14.2 19"/>'),
     sound: icon('<path d="M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z"/><path d="M15.5 9 A4.2 4.2 0 0 1 15.5 15"/><path d="M18 6.5 A8 8 0 0 1 18 17.5"/>'),
     mute: icon('<path d="M4 9.5 H7.5 L12 5.5 V18.5 L7.5 14.5 H4 Z"/><path d="M16 9.5 L21 14.5"/><path d="M21 9.5 L16 14.5"/>'),
     back: icon('<path d="M15 5 L8 12 L15 19"/>'),
@@ -33,7 +38,7 @@ const tint = (el) => (el < -8 ? '150, 195, 255' : el < 10 ? '255, 190, 130' : '1
  * has hold of something on it.
  */
 export function createBar({ creek, sound, look, views }) {
-    const { day, weather, fire } = creek, $ = (id) => document.getElementById(id);
+    const { day, year, weather, fire } = creek, $ = (id) => document.getElementById(id);
     const bar = $('bar'), knob = $('knob'), time = $('time'), tip = $('tip');
     let still = 0, over = false, place = 0, flowing = false, told = {};
     const ui = { holding: false, get flowing() { return flowing; }, get place() { return views[place]; } };
@@ -54,10 +59,12 @@ export function createBar({ creek, sound, look, views }) {
     };
     const keys = {
         flow: key('flow', () => { flowing = !flowing; day.gliding = false; }, () => (flowing ? 'Hold the hour' : 'Let the day run on')),
-        rain: key('rain', () => weather.shower(), () => (weather.raining ? 'Send the shower on' : 'Bring a shower over')),
+        rain: key('rain', () => weather.shower(), () => (weather.raining ? 'Send the shower on' : day.cold > 0.5 ? 'Let it snow' : 'Bring a shower over')),
         fire: key('fire', () => { if (weather.rain < 0.1) fire.kindle(); }, () => (weather.rain >= 0.1 ? 'Too wet to light' : fire.asked ?? Math.round(fire.lit) ? 'Put the fire out' : 'Light the fire')),
         sound: key('sound', () => sound.mute(), () => (sound.muted ? 'Sound on' : 'Sound off')),
     };
+    // (The year runs on to it, through those between.)
+    for (const [name, at] of Object.entries(SEASONS)) keys[name] = key(name, () => year.glideTo(at), () => (year.season === name ? `It is ${name}` : `On to ${name}`));
     const go = (by) => () => { place = (place + by + views.length) % views.length; look(views[place]); };
     key('back', go(-1), () => 'The place before');
     key('on', go(1), () => 'The next place');
@@ -91,12 +98,12 @@ export function createBar({ creek, sound, look, views }) {
         if (still > STAYS && !over && !ui.holding) tell('idle', true, () => bar.classList.add('idle'));
         const minutes = Math.floor(day.hour * 60 + 1e-6);
         tell('hour', `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`, (v) => { $('hour').textContent = v; knob.style.left = `${(100 * along(day.hour)).toFixed(2)}%`; });
-        tell('phase', weather.rain > 0.1 ? 'rain' : phaseOf(day.hour, day.elevation), (v) => { $('phase').textContent = v; });
+        tell('phase', weather.rain > 0.1 ? 'rain' : weather.snow > 0.1 ? 'snow' : phaseOf(day.hour, day.elevation), (v) => { $('phase').textContent = v; });
         tell('tint', tint(day.elevation), (v) => document.body.style.setProperty('--glow', v));
         tell('place', views[place], (v) => { $('place').textContent = v; });
         tell('flow', flowing, (v) => { keys.flow.innerHTML = v ? ICONS.hold : ICONS.flow; });
         tell('sound', sound.muted, (v) => { keys.sound.innerHTML = v ? ICONS.mute : ICONS.sound; });
-        for (const [k, on] of Object.entries({ flow: flowing, rain: weather.raining, fire: fire.lit > 0.5, insects: creek.insects, sound: !sound.muted })) tell(`${k} on`, on, (v) => keys[k].classList.toggle('on', v));
+        for (const [k, on] of Object.entries({ flow: flowing, rain: weather.raining, fire: fire.lit > 0.5, sound: !sound.muted, ...Object.fromEntries(Object.keys(SEASONS).map((name) => [name, year.season === name])) })) tell(`${k} on`, on, (v) => keys[k].classList.toggle('on', v));
         tell('wet', weather.rain >= 0.1, (v) => keys.fire.classList.toggle('off', v));
     };
     bar.classList.remove('waiting');

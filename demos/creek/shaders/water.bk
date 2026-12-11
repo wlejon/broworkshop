@@ -22,6 +22,7 @@ struct Params {
     fire_foot: vec3<f32>,
     rain: f32,              // how hard it falls, 0..1
     pour: f32,              // how far it has come on to pour, 0..1
+    frost: f32,             // how far ice has grown out from the banks, 0..1
     stir0: vec4<f32>,       // what has broken the water (stirs.js): x, z, s ago, how hard (0 none)
     stir1: vec4<f32>,
     stir2: vec4<f32>,
@@ -296,5 +297,29 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.roughness = clamp(sqrt(0.045 * 0.045 + sqrt(lost) * 0.9), 0.045, 0.5);
     out.metallic = 0.0;
     out.alpha = smoothstep(0.0, 0.006, max(deep, 0.0));
+    out.snow = 0.0;
+    if (params.frost > 0.0) {
+        // Ice: over the shallows and the slack by the bank, out from the edge
+        // and round what stands in the stream, its rim ragged where the water
+        // that runs on under it breaks it. Clearest where it is newest, at
+        // the rim, white with air and snow behind that.
+        let cellar = 0.6 * field.sample_lod(custom::repeat, vec3<f32>(at.x * 0.45, 0.37, at.y * 0.45), 0.0).y + 0.4 * field.sample_lod(custom::repeat, vec3<f32>(at.x * 2.3, 0.71, at.y * 2.3), 0.0).y;
+        let hold = params.frost * 1.15 - depth * 4.2 - length(flow) * 0.5 - 0.35 * v.color.y + 0.4 * (cellar - 0.5);
+        let seen = max(fwidth(hold), 0.004);
+        let ice = smoothstep(0.0, seen * 1.5, hold - 0.12);
+        if (ice > 0.0) {
+            let in_by = hold - 0.12;
+            let white = 0.3 + 0.7 * smoothstep(0.01, 0.11, in_by);
+            // (What the ripples mirror is no part of it: a flat dull sheet, that shows the bed.)
+            let dark = scene::sample_scene_color(uv) * clear * 0.7 + lighting::sky_along(reflect(-view, vec3<f32>(0.0, 1.0, 0.0))) * (0.6 * f);
+            out.emissive = mix(out.emissive, dark * (1.0 - white), ice);
+            out.normal = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), ice));
+            out.base_color = vec3<f32>(0.5, 0.56, 0.6) * (white * ice);
+            out.sky_visibility = ice * white;
+            out.roughness = mix(out.roughness, mix(0.25, 0.5, white), ice);
+            out.snow = ice * smoothstep(0.06, 0.22, in_by + 0.15 * (cellar - 0.5));
+            out.alpha = max(out.alpha, ice * white);
+        }
+    }
     return out;
 }

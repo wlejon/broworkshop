@@ -14,6 +14,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let plume = min(v.v0.w, 1.0);
     let neck = smoothstep(0.25, 0.75, v.v0.w - 1.0);
     let p = v.uv;

@@ -1,6 +1,7 @@
 // creek.js — builds the creek in a scene: its ground, stones, plants, log,
 // water and mist, under the hour's light and the sky's clouds.
 import { createDay } from "/app/day.js";
+import { createYear } from "/app/year.js";
 import { createBirds } from "/app/birds.js";
 import { createDipper, topOf } from "/app/dipper.js";
 import { createDeer } from "/app/deer.js";
@@ -90,7 +91,7 @@ export async function createCreek(scene, step) {
     await step('trees');
     const trees = await createTrees(scene, scans);
     await step('birches');
-    const birches =await createBirches(scene, scans, trees.stands);
+    const birches = await createBirches(scene, scans, trees.stands);
     trees.push(...birches.nodes);
     const round = createWoods(trees.spruces, trees.stands.slice(trees.spruces.length));
     await step('grass');
@@ -134,19 +135,27 @@ export async function createCreek(scene, step) {
     // The dew settles through the night and is gone by noon; a shower leaves as much.
     const webs = await createWebs(scene, log.boughs), bedewed = [webs, ...grass.filter((n) => /sward|lip/.test(n.name))];
     const leafy = [...birches.nodes, ...grass.filter((n) => /scrub/.test(n.name))];
+    const year = createYear(scene, {
+        plants: [ground, ...birches.nodes, ...grass.filter((n) => n.name !== 'roots'), ...herbs], others: [leaves.lying, leaves.fall], water,
+        onTurn: (now) => day.setYear(now),
+    });
+    year.apply(year.at);
     let dew = -1, through = -1;
     const settle = () => {
         const lit = Math.round((1 - 0.8 * smooth(-5, -10, day.elevation)) * 50) / 50;
         if (lit !== through) for (const n of leafy) n.setShaderUniform('through', through = lit);
         const { elevation: el, hour } = day, night = smooth(-2, -14, el), morning = hour < 12 && hour > 3 ? smooth(48, 24, el) : 0;
-        const now = Math.round(Math.max(night * 0.6, morning, weather.wet * 0.85) * 50) / 50;
+        const now = Math.round(Math.max(night * 0.6, morning, weather.wet * 0.85) * (1 - day.cold) * 50) / 50;
         if (now !== dew) for (const n of bedewed) n.setShaderUniform('dew', dew = now);
     };
     let here = [0, 2, 0];
     const update = (dt) => {
         day.update(dt);
+        year.update(dt);
         weather.update(dt, here);
         settle();
+        // (No spider spins in the frost.)
+        webs.visible = day.cold < 0.5;
         birds.update(dt, here, day);
         dipper.update(dt, here, day);
         deer.update(dt, here, day);
@@ -156,12 +165,12 @@ export async function createCreek(scene, step) {
         breeze.update(dt);
         life.update(dt, here, day);
         dragonflies.update(dt, here, day);
-        leaves.update(dt, here);
+        leaves.update(dt, here, year.falling);
         drips.update(dt, here, weather.wet);
         stirs.update(dt);
         clouds.update(dt, breeze.way, here);
         fire.update(dt, breeze, weather.rain);
-        day.flies.visible = day.dark > 0.3 && day.grey < 0.5;
+        day.flies.visible = day.dark > 0.3 && day.grey < 0.5 && day.warm > 0.05;
     };
 
     /**
@@ -181,7 +190,7 @@ export async function createCreek(scene, step) {
         turn += EACH;
     };
 
-    const creek = { scene, day, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
+    const creek = { scene, day, year, weather, sun, mist, clouds, breeze, fire, birds, dipper, deer, heron, finches, geese, life, dragonflies, leaves, water, stirs, drips, log, webs, moss, ground, stones, grass, herbs, trees, birches: birches.standing, round, groundAt, about, update, stand };
     return creek;
 }
 

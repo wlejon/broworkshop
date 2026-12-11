@@ -10,6 +10,7 @@ import sprig;
 
 struct Params {
     through: f32,   // the share of its light a leaf lets through that is seen: little of the moon's
+    year: vec4<f32>, // year.js's: how fresh its green is, how far it has turned, how many leaves it has, how dead the grass is
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var twigs: texture2d_array<vec4<f32>>;
@@ -42,13 +43,16 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.pos = v_in.pos + vec3<f32>(dir.x * along, nod + 0.006 * gust * hang, dir.y * along) + flap;
     v.v0 = v_in.color;
     v.v1 = v_in.instance_color;
+    // (Some trees lose theirs sooner than others, and each from the top.)
+    let holds = clamp(params.year.z * 1.5 - 0.5 * mix(v_in.instance_color.z, v_in.color.z, 0.4), 0.0, 1.0);
+    v.v2 = vec4<f32>(sprig::bare(own, holds), 0.0, 0.0, 0.0);
     return v;
 }
 
 // The light comes through between the leaves.
 pub fn opacity(v: mesh::Vertex) -> f32 {
     if (v.v0.x < 0.5) { return 1.0; }
-    return sprig::shade(twigs, custom::surface, v.uv);
+    return sprig::shade(twigs, custom::surface, v.uv, floor(v.v2.x + 0.5));
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -58,16 +62,30 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.metallic = 0.0;
     out.alpha = 1.0;
     if (v.v0.x > 0.5) {
-        let layer = floor(v.uv.x * 0.5);
-        let uv = vec2<f32>(v.uv.x - 2.0 * layer, v.uv.y);
+        let on = floor(v.uv.x * 0.5);
+        let uv = vec2<f32>(v.uv.x - 2.0 * on, v.uv.y);
+        if (v.v2.x > 1.5) {
+            // Its leaves down: thin purple-brown twigs, a haze of them from afar.
+            let c = sprig::read(twigs, custom::surface, uv, on + sprig::BARE, v.cam_dist);
+            out.base_color = mix(c.xyz, vec3<f32>(0.066, 0.041, 0.037), 0.5) * mix(0.7, 1.1, v.v0.y);
+            out.alpha = sprig::parted(c.w, v.cam_dist) * mix(1.0, 0.62, smoothstep(12.0, 70.0, v.cam_dist));
+            out.roughness = 0.7;
+            out.specular = 0.3;
+            out.sky_visibility = mix(0.6, 1.0, v.v0.y);
+            out.snow = 0.3;
+            return out;
+        }
+        let layer = on;
         // (Its leaves are broad: far off they need no thickening, as needles do.)
         let c = sprig::read(twigs, custom::surface, uv, layer, 0.0);
         let open = smoothstep(0.1, 0.9, v.v0.y);
         let light = dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1));
         // Some trees have turned sooner than others, and the crown before the foot.
-        let turned = smoothstep(0.3, 0.9, 0.75 * tree + 0.2 * v.v0.z + 0.35 * own);
-        let gold = mix(vec3<f32>(light), c.xyz, 0.82) * vec3<f32>(0.85, 0.88, 1.0);
-        let tone = mix(light * vec3<f32>(0.62, 0.8, 0.22), gold, turned);
+        let turned = smoothstep(0.3, 0.9, 0.75 * tree + 0.2 * v.v0.z + 0.35 * own + 1.25 * (params.year.y - 0.6)) * smoothstep(0.0, 0.2, params.year.y);
+        let gold = mix(vec3<f32>(light), c.xyz, 0.82 + 0.15 * smoothstep(0.6, 1.0, params.year.y)) * vec3<f32>(0.85, 0.88, 1.0);
+        // (Young, a leaf is thin and nearly yellow; by July it is dark.)
+        let green = mix(vec3<f32>(0.4, 0.56, 0.17), vec3<f32>(0.66, 0.94, 0.2), max(params.year.x, 0.6 * smoothstep(0.0, 0.5, params.year.y)));
+        let tone = mix(light * green, gold, turned);
         out.base_color = tone * mix(0.3, 0.62, open) * (0.8 + 0.4 * fract(own * 7.3));
         // (A crown is lit as one thing as well as leaf by leaf.)
         let outward = normalize(vec3<f32>(v.pos.x, 0.06, v.pos.z) * vec3<f32>(1.0, 1.0, 1.0) + vec3<f32>(0.0, 0.05, 0.0));
@@ -78,7 +96,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.roughness = 0.55;
         out.specular = 0.25;
         out.leaf = 1.0;
-        out.subsurface = params.through * 0.3;
+        out.subsurface = params.through * mix(0.3, 0.42, params.year.x);
+        out.snow = 0.4;
         // (By the moon a crown is a dark shape with some silver in it: its gold is not seen, nor how pale that is.)
         out.base_color *= mix(0.45, 1.0, params.through);
         return out;

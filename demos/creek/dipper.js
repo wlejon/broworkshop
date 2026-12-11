@@ -167,7 +167,8 @@ export async function createDipper(scene, stones) {
             }
             for (const i of [0, 1]) look[i] += (looks[i] - look[i]) * (1 - Math.exp(-dt * 26));
             yaw += (wants - yaw) * (1 - Math.exp(-dt * 9));
-            rows.add(yaw, 0, 0, 1, ...on, Math.sin(Math.PI * dip) ** 2, look[0], look[1], 0);
+            // (On the snow, where that caps its stone: stone.bk's.)
+            rows.add(yaw, 0, 0, 1, on[0], on[1] + 0.066 * (day.white ?? 0), on[2], Math.sin(Math.PI * dip) ** 2, look[0], look[1], 0);
             still.setInstances(rows.data);
         },
     };

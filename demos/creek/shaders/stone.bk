@@ -8,6 +8,7 @@ import mesh;
 import scene;
 import custom;
 import matter;
+import drift;
 
 struct Params {
     size: f32,         // the scan's width on the stone, m
@@ -15,6 +16,7 @@ struct Params {
     moss_share: f32,   // how much of what faces up is under moss
     earthy: f32,       // how much loam is caked on it (0..1)
     bedded: f32,       // whether it lies among others in the bar's sand (0..1)
+    hearth: vec2<f32>, // where the fire is (x, z)
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var rock: texture2d<vec4<f32>>;
@@ -26,6 +28,13 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // instance_color: rgb the stone's tone, w its size (m).
     v.v0 = vec4<f32>(v_in.pos * v_in.instance_color.w, v_in.instance_color.x * 37.0 + v_in.instance_color.w * 91.0);
     v.v1 = vec4<f32>(v_in.normal, 0.0);
+    // (Snow caps it, as thick as it is broad, to a hand's breadth.)
+    let at = v_in.world_pos + scene::camera.eye_world.xyz;
+    let deep = scene::snow(at.y);
+    if (deep > 0.0) {
+        let size = max(v_in.instance_color.w, 0.001);
+        v.pos.y += deep * min(0.07, 0.22 * size) / size * smoothstep(0.1, 0.75, v_in.normal.y) * drift::lies(at, params.hearth);
+    }
     return v;
 }
 
@@ -75,6 +84,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.sky_visibility = 1.0 - 0.7 * foot;
     }
     m = matter::wetted(m, wet);
+    out.snow = drift::lies(vec3<f32>(v.world_pos.x + scene::camera.eye_world.x, y, v.world_pos.z + scene::camera.eye_world.z), params.hearth);
+    // (Raised by snow, its sides are drawn out, and the scan's relief with them.)
+    m.tilt *= 1.0 - 0.9 * out.snow * smoothstep(0.1, 0.5, scene::snow(y));
     let side = normalize(cross(s.normal, vec3<f32>(0.31, 0.2, 0.93)));
     let up = cross(side, s.normal);
     out.normal = normalize(s.normal + (side * m.tilt.x + up * m.tilt.y) * params.fine + vec3<f32>(lean.x, 0.0, lean.y));

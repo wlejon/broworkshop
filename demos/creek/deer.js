@@ -421,6 +421,11 @@ export async function createDeer(scene, stands) {
                     }
                 }
                 d.step(dt);
+                // (At a run it cannot always turn in time: it goes by a trunk, never through it.)
+                for (const s of near) {
+                    const ox = d.x - s[0], oz = d.z - s[2], o = Math.hypot(ox, oz);
+                    if (o < 0.95 && o > 1e-3) { d.x = s[0] + ox / o * 0.95; d.z = s[2] + oz / o * 0.95; }
+                }
                 d.set();
             }
         },

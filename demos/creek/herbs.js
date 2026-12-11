@@ -3,6 +3,7 @@
 // its own (lay.bk's k_herbs), stem by stem and petal by petal near by.
 import { hook, Soup, unit, cross } from "/app/build.js";
 import { layAbout } from "/app/around.js";
+import { seasonal } from "/app/year.js";
 import { random, pastEdge } from "/app/land.js";
 
 const GREEN = [0.045, 0.07, 0.018], STRAW = [0.2, 0.15, 0.085], WHITE = [0.62, 0.62, 0.56], YELLOW = [0.56, 0.33, 0.012];
@@ -233,15 +234,16 @@ const GROW = {
 
 // The kinds: how many a square metre where they stand thickest, how broad
 // their drifts are (m) and how much of the ground those cover (0..1), how far
-// from the water they grow (m), and to what distance they are drawn.
+// from the water they grow (m), and to what distance they are drawn; and in
+// spring, summer, autumn and winter how tall they stand and how many there are.
 const KINDS = {
-    bent: { thick: 7, drift: 7, cover: 0.55, within: 60, reach: 46 },
-    rush: { thick: 1.6, drift: 5, cover: 0.3, within: 7, reach: 80 },
-    daisy: { thick: 4, drift: 5, cover: 0.15, within: 40, reach: 44 },
-    buttercup: { thick: 6, drift: 4, cover: 0.26, within: 16, reach: 40 },
-    harebell: { thick: 5, drift: 3, cover: 0.2, within: 50, reach: 26 },
-    umbel: { thick: 1.3, drift: 8, cover: 0.24, within: 30, reach: 60 },
-    fern: { thick: 1.5, drift: 4, cover: 0.2, within: 9, reach: 80 },
+    bent: { thick: 7, drift: 7, cover: 0.55, within: 60, reach: 46, tall: [0.45, 1, 1, 0.75], many: [0.5, 1, 0.9, 0.45] },
+    rush: { thick: 1.6, drift: 5, cover: 0.3, within: 7, reach: 80, tall: [0.8, 1, 1, 0.9], many: [1, 1, 1, 0.9] },
+    daisy: { thick: 4, drift: 5, cover: 0.15, within: 40, reach: 44, tall: [0.85, 1, 0.9, 0], many: [0.8, 1, 0.5, 0] },
+    buttercup: { thick: 6, drift: 4, cover: 0.26, within: 16, reach: 40, tall: [0.7, 1, 0.9, 0], many: [0.6, 1, 0.3, 0] },
+    harebell: { thick: 5, drift: 3, cover: 0.2, within: 50, reach: 26, tall: [0, 1, 1, 0], many: [0, 1, 0.6, 0] },
+    umbel: { thick: 1.3, drift: 8, cover: 0.24, within: 30, reach: 60, tall: [0.4, 1, 1, 0.85], many: [0.8, 1, 0.8, 0.35] },
+    fern: { thick: 1.5, drift: 4, cover: 0.2, within: 9, reach: 80, tall: [0.6, 1, 1, 0.55], many: [0.9, 1, 1, 0.6] },
 };
 
 // Those with lobed leaves, cut out of their blades by the hook.
@@ -250,7 +252,7 @@ const CUT = new Set(['umbel', 'fern']);
 /** The herbs; what follows the eye is added to `about`, functions of where it is. */
 export async function createHerbs(scene, about) {
     const nodes = [];
-    for (const [s, [name, { thick, drift, cover, within, reach }]] of Object.entries(KINDS).entries()) {
+    for (const [s, [name, { thick, drift, cover, within, reach, tall, many }]] of Object.entries(KINDS).entries()) {
         const lods = [[2, 1, 0, 3], [1, 1.7, 3, 11], [0, 3.4, 11, reach]].map(([fine, stout, from, to]) => {
             const h = new Herb(fine, stout);
             GROW[name](h, random(300 + s));
@@ -258,7 +260,8 @@ export async function createHerbs(scene, about) {
         });
         const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, capacity: 1, lods, doubleSided: true, castsShadow: true, ...(CUT.has(name) && { alphaCutoff: 0.5, alphaToCoverage: true }) });
         node.cullMargin = 0.12;
-        await hook(node, 'herb');
+        await hook(node, 'herb', { grow: [1, 1] });
+        node.yearly = ({ at }) => ({ grow: [seasonal(tall, at), seasonal(many, at)] });
         node.hookStill = true;
         nodes.push(node);
         const cell = reach > 50 ? 8 : 5;

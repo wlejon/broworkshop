@@ -71,7 +71,7 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
         apply(hour) {
             day.hour = ((hour % 24) + 24) % 24;
             const h = day.hour < 6 ? day.hour + 24 : day.hour;
-            const [el, hd] = along(SUN, h), [mel, mhd] = along(MOON, h);
+            const [high, hd] = along(SUN, h), [mel, mhd] = along(MOON, h), el = high > 0 ? high * day.sunHigh : high;
             const dark = smooth(1, -10, el), moonlit = el < HANDOVER;
             day.elevation = el;
             day.dark = dark;
@@ -90,36 +90,45 @@ export async function createDay(scene, { sun, mist, clouds, fire }) {
             day.air = moonlit ? { ...AIR, turbidity: 1.6, discLitFrom: [0.42, 0.25, 0.87] } : AIR;
             // Lit as the sun goes: there to sit by while the sky is still bright.
             fire.dusk = smooth(0.08, 0.3, dark);
-            day.setWeather(day.grey, day.rain, day.pour);
+            day.setWeather(day.grey, day.rain, day.pour, day.snow);
         },
-        /** How closed the sky is, how hard it rains and how far it pours, 0 to 1 (weather.js). */
-        grey: 0, rain: 0, pour: 0,
-        setWeather(grey, rain, pour = 0) {
-            Object.assign(day, { grey, rain, pour });
+        /** What the time of the year has to say (year.js): how high the sun goes, how warm it is for insects, and whether it freezes. */
+        sunHigh: 1, warm: 0.5, cold: 0,
+        /** How white the ground is with snow, 0 to 1: a camera's meter would have it gray. */
+        white: 0,
+        setYear({ sun: sunHigh, warm, cold, snow }) {
+            Object.assign(day, { sunHigh, warm, cold, white: Math.min(1, Math.max(0, snow)) });
+            day.apply(day.hour);
+        },
+        /** How closed the sky is, how hard it rains, how far it pours and how hard it snows, 0 to 1 (weather.js). */
+        grey: 0, rain: 0, pour: 0, snow: 0,
+        setWeather(grey, rain, pour = 0, snow = 0) {
+            Object.assign(day, { grey, rain, pour, snow });
             const { elevation: el, dark } = day, now = { ...day.air, overcast: smooth(0.1, 1, grey) };
             // The camera's own choices: a closed sky and dusk held a little
             // under, night well under, and at no hour further open in the dark
             // of the woods than leaves what is lit outside them its colour;
             // its own going, at night, as an eye's does.
-            scene.setExposure({ mode: 'auto', minEv: 4.9 + (4.7 - 3 * now.overcast) * smooth(-3, 24, el) - 6 * smooth(-4.5, -13, el), compensation: 0.6 - 0.8 * Math.max(smooth(6, -3, el), now.overcast) - 1.8 * smooth(-4, -12, el), speedUp: 3, speedDown: 2 });
+            scene.setExposure({ mode: 'auto', minEv: 4.9 + (4.7 - 3 * now.overcast) * smooth(-3, 24, el) - 6 * smooth(-4.5, -13, el), compensation: 0.6 + (0.75 + 0.45 * now.overcast) * day.white * (1 - 0.6 * dark) - 0.8 * Math.max(smooth(6, -3, el), now.overcast) - 1.8 * smooth(-4, -12, el), speedUp: 3, speedDown: 2 });
             // (A deck of cloud is whiter than the blue it hides.)
-            scene.setToneMap({ mode: 'agx', whiteBalance: 7200 - 400 * smooth(5, -3, el) - 300 * smooth(-4, -10, el) - 700 * now.overcast * (1 - dark), nightVision: 0.72 * smooth(-1, -10, el) });
+            scene.setToneMap({ mode: 'agx', whiteBalance: 7200 - 400 * smooth(5, -3, el) - 300 * smooth(-4, -10, el) - 500 * day.white * (1 - dark) * (1 - 2 * now.overcast) - 700 * now.overcast * (1 - dark), nightVision: 0.72 * smooth(-1, -10, el) });
             if (JSON.stringify(now) !== JSON.stringify(air)) scene.setAtmosphere(air = now);
             const stars = smooth(-5, -12, el) * (1 - now.overcast);
             if (stars > 0) scene.setStarfield({ starCount: 2000, starSize: 26 * stars, rotation: (day.hour < 6 ? day.hour + 24 : day.hour) * 0.26 });
             else scene.setStarfield(null);
-            // (A high sun burns most of it off.)
-            mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark) * (1 - 0.65 * smooth(22, 50, el)));
+            // (A high sun burns most of it off, and cold air holds little.)
+            mist.setShaderUniform('density', 0.0045 * (1 - 0.35 * dark) * (1 - 0.65 * smooth(22, 50, el)) * (1 - 0.45 * day.cold));
             mist.setShaderUniform('rain', rain);
             mist.setShaderUniform('pour', pour);
+            mist.setShaderUniform('snow', snow);
             // (A bow is the sun's, when it comes in under the deck: the moon's is too faint to be seen.)
             mist.setShaderUniform('sunlit', smooth(-1, 3, el) * smooth(0.95, 0.55, grey));
             // Heaps by day, thinning as the ground stops warming them; the
             // veil thickest about sunset, for the light to catch.
             const cover = 0.47 - 0.17 * smooth(4, -8, el);
             clouds.set({ cover: cover + (0.85 - cover) * smooth(0, 0.8, grey), closed: smooth(0.3, 0.85, grey), ice: 0.35 + 0.45 * smooth(25, 5, el) - 0.5 * smooth(-3, -10, el) });
-            // (None fly in the rain.)
-            flies.setShaderUniform('glow', 170 * smooth(0.3, 0.9, dark) * smooth(0.5, 0.2, grey));
+            // (None fly in the rain, nor in the cold.)
+            flies.setShaderUniform('glow', 170 * smooth(0.3, 0.9, dark) * smooth(0.5, 0.2, grey) * smooth(0.05, 0.5, day.warm));
         },
         glideTo(hour) {
             day.target = day.hour + (((hour - day.hour) % 24) + 24) % 24;

@@ -13,10 +13,12 @@ struct Params {
     rain: f32,      // how hard it rains, 0..1
     sunlit: f32,    // how far the sun itself shines on it
     pour: f32,      // how far the rain has come on to pour, 0..1
+    snow: f32,      // how hard it snows, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 
 const RAIN: f32 = 0.0018;   // a hard shower's extinction, 1/m
+const SNOW: f32 = 0.009;    // thick snow's
 
 // What a fall of rain sends of the sun back along a ray `c` (cosine) from
 // it: nearly all on past the drop, and, 42 degrees round from the shadow of
@@ -70,7 +72,9 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         let w = p + scene::camera.eye_world.xyz;
         let thin = params.density * exp(-max(w.y, 0.0) / params.height) * bank(w);
         let rain = RAIN * params.rain * (1.0 + 4.0 * params.pour) * sheets(w);
-        let sigma = thin + rain;
+        // (Flakes send the light on every way, as the mist does, and come in flurries.)
+        let flakes = SNOW * params.snow * (0.4 + 0.6 * bank(w * vec3<f32>(0.6, 0.6, 0.6)));
+        let sigma = thin + flakes + rain;
         let pass = exp(-sigma * d);
         let lit = volume::sun_light(p) * mix(vec3<f32>(phase), wet, rain / max(sigma, 1e-6)) + volume::sky_light(p, vec3<f32>(0.0, 1.0, 0.0));
         let share = through * (1.0 - pass);

@@ -25,6 +25,7 @@ fn hash(p: vec2<f32>) -> vec2<f32> {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let p = v.v0.xyz;
     let high = v.v0.w;   // 1 along its back, 0 under it
     // Dark spots over its back and flanks, each in a paler ring, some red.

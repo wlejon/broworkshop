@@ -44,6 +44,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let p = v.v1.xyz;
     let plume = v.v0.w;
     // Rows of feathers, each lapping the next, pale at its edge.

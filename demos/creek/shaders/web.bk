@@ -43,6 +43,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let q = v.uv;
     let own = round(v.v0.z);
     let px = max(length(fwidth(q)) * 0.75, 1e-5);

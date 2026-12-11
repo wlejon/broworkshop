@@ -6,7 +6,7 @@ import { landAt, soilAt, middle, pastEdge, insectsAt } from "/app/land.js";
 import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.creek), 'the creek', 120000);
-const { scene, look, cam, day, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, birches, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, round, VIEWS, HOURS } = globalThis.creek;
+const { scene, look, cam, day, year, weather, clouds, ground, fire, birds, dipper, deer, heron, finches, geese, trees, birches, leaves, life, dragonflies, stirs, drips, breeze, sound, groundAt, round, VIEWS, HOURS } = globalThis.creek;
 
 test('the channel holds water and the banks stand over it', () => {
     for (let z = -12; z <= 12; z += 2) {
@@ -214,6 +214,56 @@ test('the bar sets the hour, the rain, the fire and the place', () => {
     press('flow');
     weather.set({ grey: 0, rain: 0, wet: 0 });
     day.apply(HOURS.morning);
+});
+
+test('the year goes round: leaves come, turn and fall, and the snow lies and melts', () => {
+    const at = (t) => { year.apply(t); return Object.fromEntries(['leaf', 'fresh', 'turned', 'snow', 'ice', 'warm', 'cold', 'falling'].map((k) => [k, year[k]])); };
+    const [spring, summer, autumn, winter] = [0, 1, 2, 3].map(at);
+    check(spring.fresh > 0.9 && summer.leaf === 1 && autumn.turned > 0.7, 'young, full and turned');
+    check(autumn.falling > 0.8 && summer.falling === 0 && winter.falling === 0, 'they fall in autumn');
+    check(winter.leaf === 0 && winter.snow === 1 && winter.ice === 1 && winter.cold === 1 && winter.warm === 0, 'bare, white and frozen');
+    check([spring, summer, autumn].every((s) => s.snow < 0 && s.ice === 0 && s.cold === 0), 'in no other');
+    let most = 0;
+    for (let t = 0, was = at(3.99); t < 4; t += 0.01) { const now = at(t); most = Math.max(most, ...Object.keys(now).filter((k) => k !== 'falling').map((k) => Math.abs(now[k] - was[k]))); was = now; }
+    check(most < 0.21, `nothing leaps: ${most}`);
+    const noon = [1, 3].map((t) => { year.apply(t); day.apply(13); return day.elevation; });
+    check(noon[0] > 60 && noon[1] < 40 && noon[1] > 20, `the sun at noon: ${noon}`);
+    year.apply(2);
+});
+
+test('a key on the bar lets the year run on to its season', () => {
+    look('bank');
+    const press = (id) => { const r = document.getElementById(id).getBoundingClientRect(), at = [r.left + r.width / 2, r.top + r.height / 2]; mouseMove(...at); click(...at); frames(2); };
+    press('winter');
+    check(year.gliding && year.season === 'autumn', 'setting off');
+    for (let t = 0; t < 20 && year.gliding; t += 0.1) year.update(0.1);
+    check(!year.gliding && Math.abs(year.at - 3) < 1e-3, `it comes to rest in winter: ${year.at}`);
+    frames(3);
+    check(document.getElementById('winter').classList.contains('on') && !document.getElementById('autumn').classList.contains('on'), 'its key is lit');
+});
+
+test('in winter it snows, the fire burns on in it, and no insect or swallow is out', () => {
+    year.apply(3);
+    day.apply(HOURS.day);
+    weather.set({ grey: 1, rain: 1, wet: 0 });
+    frames(5);
+    check(weather.snow === 1 && weather.rain === 0 && weather.flakes.visible && !weather.node.visible && weather.wet === 0, 'flakes, and nothing wetted');
+    weather.set({ grey: 0, rain: 0, wet: 0 });
+    frames(5);
+    check(!life.midges.visible && !life.flutterers.node.visible && !dragonflies.body.visible, 'no insects');
+    birds.update(1 / 30, cam.eye, day);
+    for (let i = 0; i < 30 * 30; i++) birds.update(1 / 30, cam.eye, day);
+    check(!birds.flocks.swallow.node.visible && birds.flocks.buzzard.node.visible, 'the swallows are gone and the buzzards are not');
+    for (let i = 0; i < 200; i++) leaves.update(1 / 30, cam.eye, year.falling);
+    check(leaves.each.filter((l) => l.how === 'afloat').length <= 48, 'few leaves on the stream');
+    day.apply(HOURS.night);
+    weather.set({ grey: 1, rain: 1, wet: 0 });
+    for (let i = 0; i < 300; i++) fire.update(0.1, breeze, weather.rain);
+    check(fire.lit > 0.9 && day.flies.visible === false, `the fire burns: ${fire.lit}`);
+    weather.set({ grey: 0, rain: 0, wet: 0 });
+    year.apply(2);
+    day.apply(HOURS.morning);
+    frames(5);
 });
 
 test('birds fly by day and none by night, over the land and off the eye', () => {

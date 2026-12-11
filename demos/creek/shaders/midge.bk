@@ -43,6 +43,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let wing = v.v0.x;
     out.base_color = mix(vec3<f32>(0.05, 0.04, 0.03), vec3<f32>(0.42, 0.4, 0.36), wing);
     out.roughness = 0.4;

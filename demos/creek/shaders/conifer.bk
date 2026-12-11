@@ -33,7 +33,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn opacity(v: mesh::Vertex) -> f32 {
     if (v.v0.x < 0.5 || v.uv.x + v.uv.y <= 0.0) { return 1.0; }
-    return sprig::shade(twigs, custom::surface, v.uv);
+    return sprig::shade(twigs, custom::surface, v.uv, 0.0);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -74,6 +74,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.roughness = 0.75;
     out.metallic = 0.0;
     out.specular = 0.06;
+    // (Snow lies on the boughs' tops, and little on those under others.)
+    out.snow = mix(0.1, 0.62, tip * tip) * mix(1.0, 0.55, smoothstep(25.0, 120.0, v.cam_dist));
     out.leaf = needles;
     out.subsurface = mix(0.07, 0.1, smoothstep(15.0, 60.0, v.cam_dist)) * needles;
     return out;

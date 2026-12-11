@@ -28,6 +28,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let kind = v.v0.w;
     let q = v.uv.xy;   // its place on the wing, 1 for each 2 cm
     let hind = v.v0.x > 1.5;

@@ -46,6 +46,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    out.snow = 0.0;
     let slight = v.v0.w > 1.5;
     let rest = slight ? v.v0.w - 2.0 : v.v0.w;
     out.metallic = 0.0;
