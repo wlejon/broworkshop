@@ -6,16 +6,18 @@ module hook;
 import mesh;
 import scene;
 import lighting;
+import lamps;
+import roofs;
 
 struct Params {
     size: vec3<f32>,    // the box, m
     snow: f32,          // how thick it falls, 0..1
     along: vec3<f32>,   // how far the box's air has gone past the eye, in boxes: x, z and
     fell: vec3<f32>,    // the same of y, for the small flakes, the middling and the large
-    hearth: vec3<f32>,  // where the fire is, and
-    glow: f32,          // how strong its light, candela
 }
 @binding(4, 0) var params: uniform<Params>;
+@binding(4, 14) var lamps: read_buffer<vec4<f32>>;  // lamps.js's
+@binding(4, 15) var roofs: read_buffer<vec4<f32>>;  // roofs.js's
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
@@ -36,10 +38,12 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     // Tumbling, it shows its edge and its face by turns.
     let a = t * (2.0 + 3.0 * seed.z) + own * 50.0;
     let q = vec2<f32>(v_in.pos.x * cos(a) - v_in.pos.y * sin(a), (v_in.pos.x * sin(a) + v_in.pos.y * cos(a)) * (0.62 + 0.38 * sin(a * 0.7)));
-    let falls = step(own, params.snow);
+    let falls = step(own, params.snow) * step(roofs::over(roofs, at + scene::camera.eye_world.xyz, 0.01), 0.5);
     v.pos = at + (side * q.x + up * q.y) * (wide * falls);
     let edge = (1.0 - smoothstep(0.36, 0.5, abs(at.x) / params.size.x)) * (1.0 - smoothstep(0.36, 0.5, abs(at.z) / params.size.z));
     v.v0 = vec4<f32>(body * body / (wide * wide) * smoothstep(0.25, 0.8, away) * edge, 0.0, 0.0, 0.0);
+    v.v1 = vec4<f32>(0.0);
+    if (falls > 0.0) { v.v1 = vec4<f32>(lamps::at(lamps, at + scene::camera.eye_world.xyz, at * (1.0 / away), 0.6) * 0.09, 0.0); }
     return v;
 }
 
@@ -55,9 +59,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // (Lit from all round, the snow under it too, it stands out from the haze.)
     let beyond = lighting::sky_along(normalize(vec3<f32>(v.world_pos.x, max(v.world_pos.y, 0.0) + 0.3 * length(v.world_pos), v.world_pos.z)));
     out.emissive = max(sky, beyond) * 2.4 + sun * (0.12 + 0.4 * pow(c, 8.0));
-    let to_fire = params.hearth - scene::camera.eye_world.xyz - v.world_pos;
-    let off = max(length(to_fire), 0.3);
-    out.emissive += vec3<f32>(1.0, 0.43, 0.13) * params.glow / (off * off) * 0.09;
+    out.emissive += v.v1.xyz;
     let r = length(v.uv * 2.0 - vec2<f32>(1.0));
     out.alpha = 0.92 * v.v0.x * smoothstep(1.0, 0.45, r);
     return out;

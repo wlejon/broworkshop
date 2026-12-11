@@ -19,6 +19,7 @@ import { createFinches } from "/app/finches.js";
 import { createLife } from "/app/life.js";
 import { createStirs } from "/app/stirs.js";
 import { createLeaves } from "/app/leaves.js";
+import { createLamps } from "/lib/nature/lamps.js";
 import { createFire } from "/app/fire.js";
 import { createFireflies } from "/app/fireflies.js";
 import { noise, smooth, middle, halfWidth, landAt, soilAt, told, REACH, HEARTH } from "/app/land.js";
@@ -144,7 +145,8 @@ export async function createCreek(scene, step) {
     const deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
     await step('leaves');
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt, birches: birches.standing });
-    const weather = await createWeather(scene, { day, breeze, lamp: fire.light, groundAt });
+    const lamps = createLamps(scene, 1), weather = await createWeather(scene, { day, breeze, lamps, groundAt });
+    lamps.add(fire.light);
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);
     life.trout.onRise = heron.onStir = ([x, , z], hard) => stirs.at(x, z, hard);
     deer.onDrink = (d) => stirs.at(d.x + 1.05 * Math.sin(d.yaw), d.z + 1.05 * Math.cos(d.yaw), 0.35);
@@ -189,6 +191,7 @@ export async function createCreek(scene, step) {
         stirs.update(dt);
         clouds.update(dt, breeze.way, here);
         fire.update(dt, breeze, weather.rain);
+        lamps.update();
         fireflies.update(day);
     };
 

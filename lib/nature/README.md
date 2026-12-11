@@ -4,8 +4,8 @@ A place is an app whose `main.js` calls `visit()` with its own parts, sounds
 and views. These files have what any of them needs: the page round it, the
 hour, the sounds, the tools its shapes and shaders are made with; and what an
 outdoor one has besides: the ground and what is laid on it, the sky, the
-weather, the year. Used by `demos/creek`, `demos/shore` and, under the water,
-`demos/reef`.
+weather, the year. Used by `demos/creek`, `demos/shore`, under the water
+`demos/reef`, and indoors `demos/clockroom`.
 
 ## A place's land
 
@@ -37,6 +37,9 @@ of thing laid about the eye.
 | `looks.js` | a place's stills, each view at the hours asked for with its GPU time, for its `tests/look.js` |
 | `walk.js` | where a walker's eye goes: level over the stones, round the trees |
 | `build.js` | grids of vertices, tubes and twigs' cards, rows of instances; a shader's text, the modules it imports (found by its `import` lines, here or in the place's `shaders/`), its kernels, and a hook set on a node |
+| `made.js` | the shapes of what is made by hand: turned, sawn, cut from plate, drawn to wire, run as moulding, each vertex keeping where in its piece it lies |
+| `pictures.js` | what is drawn or lettered on a thing, and the flat meshes it is laid over |
+| `stuff.js`, `shaders/hewn.bk` | what is built in a place out of those: what stands still gathered to a few meshes, what moves a node each, all dressed by the place's `stuff.bk`; `hewn.bk` is the marks of tools, and wood, for that to be written with |
 | `noise.js` | noise and chance, for the land, the parts and the workers |
 | `around.js`, `shaders/laying.bk` | what is laid about the eye as it goes: a kernel lays the instances of each cell that comes within reach; and the land asked for on the GPU, many points at once |
 | `terrain.js`, `shaders/tiles.bk`, `shaders/tile.bk` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it; `tile.bk` is a tile's corner in the ground's hook |
@@ -48,6 +51,10 @@ of thing laid about the eye.
 | `shaders/shoal.bk` | the sun's light on the bed, gathered by the waves over it |
 | `shaders/mirror.bk`, `rings.bk` | what water mirrors, the frame's own and the sky's; the rings of rain on it |
 | `sward.js`, `shaders/grass.bk` | grass: tufts of blades, sown about the eye by the place's `k_tufts` in sowings each thinner than the last and reaching farther; its colour, its sway, the drops on it |
+| `sprigs.js`, `shaders/sprig.bk` | the twigs trees and bushes are hung with, drawn as the place loads: spruce needle by needle, birch leaf by leaf, heather bell by bell, bracken leaflet by leaflet, willow from scanned leaves, each with the way they face |
+| `birches.js`, `shaders/birch.bk` | silver birches, gold in autumn and bare in winter, and spruces long dead |
+| `lamps.js`, `shaders/lamps.bk` | the lamps about a place, told to what hangs and falls in its air: rain, snow, splashes and mist are lit by each |
+| `roofs.js`, `shaders/roofs.bk` | what keeps the rain and the snow off |
 | `stones.js`, `shaders/stone.bk` | stones, from grit to blocks, laid about the eye by the place's `k_stones`: their shapes, a rock's scan on them, moss, the sea's black and weed |
 | `shaders/drift.bk` | how snow lies by water, and how thick: none in it or by a fire, thin along the edge |
 | `quads.js` | the square tiles, finer the nearer, that the ground and the sea are drawn in |

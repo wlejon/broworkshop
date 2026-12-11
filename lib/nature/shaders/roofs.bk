@@ -1,0 +1,17 @@
+// What keeps the rain off a place (roofs.js): two words of four for each roof,
+// where it begins and ends over x and z, and how high it is.
+module roofs;
+
+// How far under a roof p (the world's) is, 0 in the open to 1 `soft` m within its edge.
+pub fn over(roofs: read_buffer<vec4<f32>>, p: vec3<f32>, soft: f32) -> f32 {
+    var most: f32 = 0.0;
+    let n = (roofs.len() as i32) / 2;
+    for (var i: i32 = 0; i < n; i += 1) {
+        let b = roofs[2 * i];
+        let high = roofs[2 * i + 1].x;
+        if (p.y >= high) { continue; }
+        let within = min(min(p.x - b.x, b.z - p.x), min(p.z - b.y, b.w - p.z));
+        most = max(most, clamp(within / max(soft, 1e-4), 0.0, 1.0));
+    }
+    return most;
+}

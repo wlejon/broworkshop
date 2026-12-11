@@ -47,7 +47,7 @@ export function createDaylight(scene, { panes, stuff, lamps, onTurn }) {
             day.hour = ((hour % 24) + 24) % 24;
             const h = day.hour < 6 ? day.hour + 24 : day.hour, [el, hd] = along(SUN, h), [mel, mhd] = along(MOON, h), moonlit = el < HANDOVER, dark = smooth(3, -8, el);
             Object.assign(day, { elevation: el, dark });
-            stuff.dark = smooth(0, -5, el);
+            stuff.set('dark', smooth(0, -5, el));
             const was = day.dusk;
             day.dusk = smooth(5, 1, el);
             // (What was asked for holds until the hour itself would have it so.)
@@ -79,7 +79,7 @@ export function createDaylight(scene, { panes, stuff, lamps, onTurn }) {
     const light = (v) => {
         lit = v;
         for (const l of lamps.lights) l.node.intensity = l.full * lit * lit;
-        stuff.lamps = lit;
+        stuff.set('lamps', lit);
         expose();
     };
     runs(day);

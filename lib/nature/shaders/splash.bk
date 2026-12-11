@@ -4,6 +4,10 @@ module hook;
 
 import mesh;
 import lighting;
+import scene;
+import lamps;
+
+@binding(4, 14) var lamps: read_buffer<vec4<f32>>;  // lamps.js's
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
@@ -36,7 +40,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.base_color = vec3<f32>(0.0);
     out.specular = 0.0;
     out.sky_visibility = 0.0;
-    out.emissive = sky * 1.1 + lighting::sun_light(v.world_pos) * 0.08;
+    out.emissive = sky * 1.1 + lighting::sun_light(v.world_pos) * 0.08 +
+        lamps::at(lamps, v.world_pos + scene::camera.eye_world.xyz, normalize(v.world_pos), 2.0) * 0.08;
     out.alpha = min(a, 1.0) * 0.8 * smoothstep(1.0, 0.8, t);
     return out;
 }

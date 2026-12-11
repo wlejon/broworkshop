@@ -1,5 +1,5 @@
 // What the room and the things in it are made of. Each vertex says what (its
-// colour's x, the numbers of stuff.js), where it lies in the piece it was cut
+// colour's x, the numbers of matters.js), where it lies in the piece it was cut
 // from (uv and colour y, m, x along the grain or the marks of the tool), and
 // which piece it is (colour z): a board is sawn out of a log, with rings and
 // pores that run on round its edges, and brass keeps the lines of its polishing.
@@ -7,6 +7,7 @@ module hook;
 
 import mesh;
 import custom;
+import hewn;
 
 struct Params { lamps: f32, dark: f32 }
 @binding(4, 0) var params: uniform<Params>;
@@ -14,47 +15,9 @@ struct Params { lamps: f32, dark: f32 }
 
 const PI: f32 = 3.14159265;
 
-// The noise at p (tiles), no finer than a pixel sees it.
-fn noise(p: vec3<f32>) -> vec4<f32> {
-    let wide = max(length(dpdx(p)), length(dpdy(p))) * 128.0;
-    return field.sample_lod(custom::repeat, p, log2(max(wide, 1.0)));
-}
-// How wide a pixel is there (m).
-fn grain_of(q: vec3<f32>) -> f32 { return max(length(dpdx(q)), length(dpdy(q))); }
-
-// `n` leaned by a surface that stands `h` (m) over itself.
-fn bumped(n: vec3<f32>, p: vec3<f32>, h: f32) -> vec3<f32> {
-    let dx = dpdx(p);
-    let dy = dpdy(p);
-    let a = cross(dy, n);
-    let b = cross(n, dx);
-    let det = dot(dx, a);
-    let lean = (a * dpdx(h) + b * dpdy(h)) * sign(det);
-    return normalize(n * max(abs(det), 1e-14) - lean);
-}
-
-struct Wood { color: vec3<f32>, pore: f32, ring: f32 }
-// Wood at q of a piece `own`: its rings `wide` apart (m), between two colours, as `bold` as they are, its pores as `open`.
-fn wood(q: vec3<f32>, own: f32, pale: vec3<f32>, dark: vec3<f32>, wide: f32, bold: f32, open: f32) -> Wood {
-    // (Where in the log it was sawn, and how far off the true.)
-    let o = fract(vec3<f32>(own * 7.31, own * 13.7, own * 23.9));
-    let along = q.x + 5.0 * o.x;
-    let sway = noise(vec3<f32>(along * 0.22, q.y * 0.9 + o.y * 3.0, q.z * 0.9 + o.z * 3.0));
-    let c = vec2<f32>(q.y + (o.y - 0.5) * 0.12 + 0.03 * q.x * (o.z - 0.5), q.z + 0.02 + 0.10 * o.z) + (sway.xz - vec2<f32>(0.5)) * 0.035;
-    let r = length(c) / wide;
-    let wob = noise(vec3<f32>(along * 0.5, q.y * 5.0, q.z * 5.0 + own)).x - 0.5;
-    let t = fract(r + 0.8 * wob);
-    let clear = smoothstep(0.7, 0.2, grain_of(q) / wide);
-    // (Slow summer growth, then the sharp dark line of the autumn.)
-    let ring = mix(0.35, smoothstep(0.0, 0.85, t) * smoothstep(1.0, 0.93, t), clear);
-    let band = noise(vec3<f32>(along * 0.35, r * 0.11, own * 5.0)).x;
-    let fleck = noise(vec3<f32>(along * 2.6, q.y * 46.0, q.z * 46.0));
-    let hair = noise(vec3<f32>(along * 7.0, q.y * 150.0 + own, q.z * 150.0));
-    let pore = open * smoothstep(0.5, 0.72, hair.x) * (0.5 + 0.8 * (1.0 - t));
-    var c0 = mix(pale, dark, clamp(0.18 + bold * (ring - 0.2) + 1.1 * (band - 0.45), 0.0, 1.0));
-    c0 *= 0.82 + 0.36 * fleck.x;
-    c0 *= 1.0 - 0.5 * pore;
-    return Wood { color: c0, pore: pore, ring: ring };
+fn noise(p: vec3<f32>) -> vec4<f32> { return hewn::noise(field, p); }
+fn wood(q: vec3<f32>, own: f32, pale: vec3<f32>, dark: vec3<f32>, wide: f32, bold: f32, open: f32) -> hewn::Wood {
+    return hewn::wood(field, q, own, pale, dark, wide, bold, open);
 }
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
@@ -71,7 +34,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let own = v.v1.x;
     let p = v.world_pos;
     let n = normalize(s.normal);
-    let fine = grain_of(q);
+    let fine = hewn::grain_of(q);
     var color = vec3<f32>(0.5);
     var rough: f32 = 0.6;
     var metal: f32 = 0.0;
@@ -267,6 +230,6 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.roughness = clamp(rough, 0.05, 1.0);
     out.metallic = metal;
     out.specular = shine;
-    if (high != 0.0) { out.normal = bumped(n, p, high); } else { out.normal = n; }
+    if (high != 0.0) { out.normal = hewn::bumped(n, p, high); } else { out.normal = n; }
     return out;
 }

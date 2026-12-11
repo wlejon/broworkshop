@@ -1,0 +1,74 @@
+// The lamps about a place (lamps.js), for what hangs and falls in its air.
+// Three words of four each, the last followed by one that is all 0: where it
+// is (the world's) and 1; its light, candela, and how much the air shows it;
+// its way and the cosine of its cone's edge, or -2 if it shines all round.
+module lamps;
+
+const MOST: i32 = 48;
+
+// The share of a lamp's light sent along `to` (from it, unit).
+fn cone(l: vec4<f32>, to: vec3<f32>) -> f32 {
+    if (l.w < -1.5) { return 1.0; }
+    let c = dot(l.xyz, to);
+    let t = clamp((c - l.w) / max(0.35 * (1.0 - l.w), 1e-4), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// The light at p (the world's) of all of them, whichever way it comes; that of
+// those behind it as seen along `dir` the more, `on` times as much right behind,
+// for a drop sends most of it on.
+pub fn at(lamps: read_buffer<vec4<f32>>, p: vec3<f32>, dir: vec3<f32>, on: f32) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    let n = min(MOST, (lamps.len() as i32) / 3);
+    for (var i: i32 = 0; i < n; i += 1) {
+        let a = lamps[3 * i];
+        if (a.w <= 0.0) { break; }
+        let b = lamps[3 * i + 1];
+        let d = a.xyz - p;
+        let r2 = max(dot(d, d), 0.06);
+        let r = sqrt(r2);
+        let way = d * (1.0 / r);
+        let ahead = max(dot(way, dir), 0.0);
+        let ahead4 = ahead * ahead * ahead * ahead;
+        sum += b.xyz * (cone(lamps[3 * i + 2], way * -1.0) / r2 * (1.0 + on * ahead4 * ahead4));
+    }
+    return sum;
+}
+
+// What the air along `dir` from `eye` (the world's) sends of them out to
+// `far` m, when it hangs `sigma` (1/m) thick there and sends light on as
+// Henyey and Greenstein's `g` does. Each is looked at in a few places spread
+// evenly over the angle the way past it spans, `jitter` (0..1) of a step on.
+pub fn air(lamps: read_buffer<vec4<f32>>, eye: vec3<f32>, dir: vec3<f32>, far: f32, sigma: f32, g: f32, jitter: f32) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    let n = min(MOST, (lamps.len() as i32) / 3);
+    for (var i: i32 = 0; i < n; i += 1) {
+        let a = lamps[3 * i];
+        if (a.w <= 0.0) { break; }
+        let b = lamps[3 * i + 1];
+        let l = lamps[3 * i + 2];
+        let to = a.xyz - eye;
+        let mid = dot(to, dir);
+        let off = max(sqrt(max(dot(to, to) - mid * mid, 0.0)), 0.05);
+        let t0 = atan2(-mid, off);
+        let t1 = atan2(far - mid, off);
+        // (One too dim or too far off the way to be seen in the air.)
+        let most = max(b.x, max(b.y, b.z)) * b.w * sigma * (t1 - t0) / off;
+        if (most < 0.002) { continue; }
+        let steps = l.w < -1.5 ? 3 : 6;
+        var got: f32 = 0.0;
+        for (var k: i32 = 0; k < steps; k += 1) {
+            let w = t0 + (t1 - t0) * (((k as f32) + jitter) / (steps as f32));
+            let s = off * tan(w);
+            let t = mid + s;
+            if (t <= 0.0 || t > far) { continue; }
+            let way = (dir * t - to) * (1.0 / sqrt(off * off + s * s));
+            // (Light that goes on as it was going comes to the eye from a lamp ahead.)
+            let c = -dot(way, dir);
+            let ph = (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5));
+            got += cone(l, way) * ph * exp(-sigma * (t + sqrt(off * off + s * s)));
+        }
+        sum += b.xyz * (b.w * sigma * got * (t1 - t0) / (off * (steps as f32)));
+    }
+    return sum;
+}

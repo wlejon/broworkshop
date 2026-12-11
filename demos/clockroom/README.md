@@ -1,0 +1,51 @@
+# Clockroom
+
+A clockmaker's room: a bench under the window with a movement in pieces on it,
+the sun in over the roofs across the lane, and on every wall clocks that go.
+They keep the hour the bar shows, each beats at the rate its pendulum's length
+gives it, and at the hour they strike, no two quite together. The hour, the
+page and the tools are `lib/nature`'s. Here is what is the room's own.
+
+```
+../bro/build/Release/bro.exe demos/clockroom
+```
+
+Drag looks, WASD walks; the bar at the foot of the view has the hour, the
+lamps, the sound and the places to look from.
+
+## How it is made
+
+Everything in the room is built as the page loads out of `lib/nature/made.js`'s
+shapes: turned, sawn, cut from plate, run as moulding. A vertex carries what it
+is made of, which piece it is, and where in that piece it lies, so one hook
+(`stuff.bk`) gives all of it its matter: a board is sawn out of a log, its rings
+and pores running on round its edges, and brass keeps the lines of its
+polishing. What does not move is gathered to a mesh for each part of the room
+and kind of drawing; each wheel, hand and pendulum that moves is a node.
+
+A clock's going is in `works.js`: a train of wheels, each turned by the one
+before it in the ratio of their teeth, let on a tooth at a time as the pendulum
+passes. The skeleton clock on the bench has all of it in sight.
+
+The light comes in at the window as the hour has it and the engine's bounced
+light carries it about the room. Two reflection probes hold what polish
+mirrors: one for the room, and one whose floor is the top of the bench, for what
+stands there.
+
+## Files
+
+| File | What |
+|------|------|
+| `room.js` | builds it all, and walks; `VIEWS` |
+| `shell.js` | the walls, the floor, the window, the lane and the roofs across it |
+| `matters.js`, `shaders/stuff.bk` | the matters things are made of, by number, and how each looks |
+| `bench.js` | the bench: tools, the lamp, the movement on its stand, the hanging lamp |
+| `furnish.js` | the clocks in their places, the watches, the cabinet, shelves, rug, papers |
+| `clocks.js`, `skeleton.js` | each kind of clock's case; the skeleton clock |
+| `works.js` | their going: trains, pendulums, hands, strikes |
+| `dials.js` | their dials, drawn |
+| `light.js` | the hour: the sun and the moon through the window, the lamps, how the eye is set |
+| `air.js`, `shaders/air.bk`, `mote.bk` | the dust in the sun |
+| `parts.js`, `sound.js`, `voices.js`, `singer.js` | what is said as it loads, and what is heard: ticks, each as its case has it, bells, gongs, a cuckoo, the lane through the glass |
+| `tests/look.js` | stills of its views, with their GPU time |
+| `tests/test_clockroom.js` | that it stands up, keeps time, strikes, and sounds |

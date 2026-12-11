@@ -2,7 +2,8 @@
 // frame, its train from the spring's barrel up to the anchor, each wheel
 // turning as fast as its teeth have it and meshing with the next.
 import { crossings, meshed, oblong, plate, put, ring, rod, spiral, turned, wheel, wire } from "/lib/nature/made.js";
-import { HANDS, disc, face } from "/app/dials.js";
+import { disc } from "/lib/nature/pictures.js";
+import { HANDS, face } from "/app/dials.js";
 
 /** Its train: teeth, and their module (m). The escape wheel is let on half a tooth a beat, a half second, so it goes round in 30 s; 10 and 12 from it, the centre in an hour. */
 const M1 = 0.00105, M2 = 0.00098, M3 = 0.00088;
@@ -45,8 +46,8 @@ function anchor(down) {
 function frame(h, w) {
     const out = [], within = [], N = 22, half = (t) => w * (0.5 - 0.06 * Math.sin(3.1 * t)) * (t < 0.62 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.62) / 0.38) ** 2.1)));
     // (Closer together as the sides come over to meet.)
-    const up = (k) => Math.sin(k / N * Math.PI / 2), high = (t) => { const x = half(t), y = h * t; return [x, y]; };
-    for (let k = 0; k <= N; k++) out.push(high(up(k)));
+    const up = (k) => Math.sin(k / N * Math.PI / 2);
+    for (let k = 0; k <= N; k++) out.push([half(up(k)), h * up(k)]);
     for (let k = N - 1; k >= 0; k--) out.push([-half(up(k)), h * up(k)]);
     // The opening keeps 10.5 mm within it all the way round.
     const side = out.slice(0, N + 1).filter(([, y]) => y >= 0.03 * h), inner = side.map((p, i) => {

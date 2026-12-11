@@ -2,7 +2,7 @@
 // in their places, a cabinet of small drawers, shelves, a rug, papers.
 import { board, moulding, oblong, plate, put, ring, rod, turned, wire } from "/lib/nature/made.js";
 import { carriage, cuckoo, dialClock, longcase, mantel, regulator, watch } from "/app/clocks.js";
-import { disc, picture } from "/app/dials.js";
+import { picture } from "/lib/nature/pictures.js";
 import { createSkeleton } from "/app/skeleton.js";
 import { BENCH } from "/app/bench.js";
 import { ROOM } from "/app/shell.js";
@@ -55,11 +55,9 @@ function cabinet(here, rnd) {
     for (const s of [-1, 1]) here.add(board(0.024, h, d, { ease: 0.002, grain: 'y' }), 'walnut', { at: [s * (w / 2 - 0.012), h / 2, 0] });
     here.add(board(w - 0.04, h, 0.01), 'black', { at: [0, h / 2, d / 2 - 0.05] });
     here.add(moulding([[0, 0], [0.012, 0], [0.012, 0.055], [0.004, 0.068], [0, 0.07]], [[-w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2]]), 'walnut');
-    const cw = (w - 0.048) / nx, y0 = 0.075, ch = (h - y0 - 0.012) / ny, label = picture(128, (g, S, T) => { g.fillStyle = '#d9cfb4'; g.fillRect(0, 0, S, T); g.strokeStyle = '#4a3a28'; g.lineWidth = 2; g.strokeRect(4, 4, S - 8, T - 8); g.fillStyle = '#2a2118'; g.font = '22px Georgia, serif'; g.textAlign = 'center'; g.fillText('Nº 14', S / 2, 34); }, 52);
+    const cw = (w - 0.048) / nx, y0 = 0.075, ch = (h - y0 - 0.012) / ny;
     for (let j = 0; j <= ny; j++) here.add(board(w - 0.048, 0.009, d - 0.03, { grain: 'x' }), 'walnut', { at: [0, y0 + ch * j, 0.012] });
     for (let i = 1; i < nx; i++) here.add(board(0.009, h - y0 - 0.01, d - 0.03, { grain: 'y' }), 'walnut', { at: [-w / 2 + 0.024 + cw * i, (h + y0) / 2, 0.010] });
-    const tag = disc(0.5, { square: true, sides: 4 });
-    void tag;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         const x = -w / 2 + 0.024 + cw * (i + 0.5), y = y0 + ch * (j + 0.5), out = rnd() < 0.07 ? 0.02 + 0.05 * rnd() : 0.0015 * rnd(), z = d / 2 - 0.012 + out;
         here.add(board(cw - 0.012, ch - 0.012, 0.014, { ease: 0.0022, grain: 'x' }), 'walnut', { at: [x, y, z] });
@@ -68,7 +66,6 @@ function cabinet(here, rnd) {
         here.add(plate([oblong(0.048, 0.021, 0.002, 3), oblong(0.042, 0.015)], 0.0014), 'brass', { at: [x, y + 0.022, z + 0.0077] });
         here.add(board(0.044, 0.017, 0.0006), 'paper', { at: [x, y + 0.022, z + 0.0075], own: 0.9 + 0.1 * rnd() });
     }
-    void label;
     // On it: a stack of two books and a bowl of keys.
     here.add(board(0.145, 0.026, 0.205, { ease: 0.002, grain: 'z' }), 'leather', { at: [0.42, h + 0.036, 0.02], yaw: 0.25 });
     here.add(board(0.135, 0.019, 0.19, { ease: 0.002, grain: 'z' }), 'leather', { at: [0.415, h + 0.0585, 0.025], yaw: 0.05 });
@@ -111,7 +108,6 @@ function shelves(here, rnd) {
                 x += 2 * r + 0.025;
             }
         }
-        void k;
     }
     // Under them, a chest with a blanket over it.
     here.add(board(1.1, 0.40, 0.42, { ease: 0.005 }), 'bench', { at: [0.02, 0.24, 0.23] });

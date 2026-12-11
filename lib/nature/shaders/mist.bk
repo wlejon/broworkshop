@@ -8,12 +8,14 @@ import scene;
 import lighting;
 import haze;
 import sun_shaft;
+import lamps;
 
 struct Params {
     haze: vec4<f32>,    // haze.bk's
     fall: vec4<f32>,
 }
 @binding(4, 0) var params: uniform<Params>;
+@binding(4, 14) var lamps: read_buffer<vec4<f32>>;  // lamps.js's
 
 const STEPS: i32 = 28;
 
@@ -62,6 +64,9 @@ pub fn volume(ray: volume::Ray) -> volume::Light {
         mean += at * share;
         through -= share;
     }
+    // (The lamps' own light in it, so near round each that the steps would pass it by.)
+    let eye = scene::camera.eye_world.xyz;
+    light += lamps::air(lamps, eye, ray.dir, far, params.haze.x * exp(-max(eye.y, 0.0) / params.haze.y) + rains + snows, 0.55, jitter);
     let cover = max(1.0 - through, 1e-4);
     return volume::light(light, through, mean / cover);
 }

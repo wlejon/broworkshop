@@ -3,7 +3,7 @@
 // Near by, the twigs of the last two are cards with a drawn twig on each.
 import { hook, Rows, Soup, unit, cross } from "/lib/nature/build.js";
 import { sow } from "/lib/nature/sward.js";
-import { SPRIGS, spruceSprigs, willowSprigs } from "/app/sprigs.js";
+import { SPRIGS, spruceSprigs, willowSprigs } from "/lib/nature/sprigs.js";
 import { createBrush } from "/app/brush.js";
 import { layAbout, eachSite } from "/app/around.js";
 import { noise, random, middle, halfWidth, pastEdge, landAt, slopeAt, smooth } from "/app/land.js";

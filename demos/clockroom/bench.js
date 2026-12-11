@@ -2,7 +2,7 @@
 // movement taken down, the tools it was done with, the lamp; and the lamp
 // that hangs in the middle of the room.
 import { board, oblong, plate, put, ring, rod, spiral, turned, wheel, wire } from "/lib/nature/made.js";
-import { picture } from "/app/dials.js";
+import { picture } from "/lib/nature/pictures.js";
 import { screw } from "/app/skeleton.js";
 
 const FLAT = { tilt: -Math.PI / 2 }, TAU = 2 * Math.PI;
@@ -51,9 +51,8 @@ function mat(on, rnd) {
     const holes = [[0, 0.028, 0.0022], [0.012, -0.004, 0.0016], [-0.017, -0.012, 0.0019], [0.02, 0.024, 0.0013], [-0.02, 0.026, 0.0013], [0, -0.034, 0.0052]].map(([a, b, r]) => ring(r, 14, [a, b]));
     flat(plate([oblong(0.085, 0.108, 0.005, 4), ...holes], 0.0022), 'brass', -0.15, -0.045, 0.0043, 0.22, { own: 0.4 });
     for (const [a, b] of [[-0.034, -0.045], [0.034, -0.045], [-0.034, 0.045], [0.034, 0.045]]) {
-        const c = Math.cos(0.22), s = Math.sin(0.22), px = a * c - b * s * -1, pz = -b * c - a * s;
+        const c = Math.cos(0.22), s = Math.sin(0.22);
         on.add(turned([[0.0038, 0], [0.0038, 0.002], [0.0026, 0.004], [0.0034, 0.013], [0.0026, 0.022], [0.0038, 0.024], [0.0038, 0.026], [0.0016, 0.026], [0.0016, 0.029], [0, 0.029]], 16), 'brass', { at: [cx - 0.15 + a * c + (-b) * s, 0.0054, cz - 0.045 + (-b) * c - a * s], own: 0.4 });
-        void px; void pz;
     }
     flat(plate([oblong(0.085, 0.108, 0.005, 4), ...holes], 0.0022), 'brass', 0.165, 0.07, 0.0043, -0.5, { own: 0.45 });
     // Wheels, each on its arbor, leaning as they were put down.
@@ -92,8 +91,7 @@ function tools(on, rnd) {
     on.glass(put(turned([[0.0185, 0.021], [0.0165, 0.029], [0.009, 0.034], [0, 0.035]], 32), [-0.36, 0, -0.10]));
     lie([[rod(0.0045, 0.19, 14), 'bench', 0.0048], [put(turned([[0.0055, -0.028], [0.0065, -0.026], [0.0050, -0.012], [0.0050, 0.010], [0.0035, 0.026], [0, 0.027]].map(([r, h]) => [r, h]), 18), [0, 0.186, 0], { roll: Math.PI / 2 }), 'steel', 0.0065]], -0.60, 0.22, -0.45);
     // The book the work goes in, open, and a pencil; a few papers.
-    const book = stuffBook(on, [-0.78, 0, 0.12], 0.22, rnd);
-    void book;
+    stuffBook(on, [-0.78, 0, 0.12], 0.22, rnd);
     lie([[turned([[0, 0], [0.0012, 0.002], [0.0036, 0.016], [0.0036, 0.15], [0, 0.15]], 6), 'gilt', 0.0036]], -0.66, 0.245, 0.25);
     // Glass domes over small works waiting, and a row of little bottles.
     for (const [u, v, r, h] of [[0.36, -0.215, 0.045, 0.075], [0.26, -0.235, 0.034, 0.055]]) {

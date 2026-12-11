@@ -2,7 +2,8 @@
 // case, face and pendulum. A place (stuff.js) faces +z; a wall clock's is the
 // middle of its dial, on the wall, a standing one's its foot.
 import { board, moulding, oblong, plate, put, ring, rod, turned, wire } from "/lib/nature/made.js";
-import { HANDS, disc, face } from "/app/dials.js";
+import { disc } from "/lib/nature/pictures.js";
+import { HANDS, face } from "/app/dials.js";
 
 const BEHIND = { tilt: Math.PI / 2 };
 /** A lens, such as a pendulum's bob is, `r` in radius, facing z. */

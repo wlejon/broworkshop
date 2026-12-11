@@ -2,12 +2,13 @@
 // clocks and what makes them go, and the light of the hour.
 import { cloudField } from "/lib/nature/clouds.js";
 import { random } from "/lib/nature/noise.js";
+import { createStuff } from "/lib/nature/stuff.js";
 import { createAir } from "/app/air.js";
 import { BENCH, createBench } from "/app/bench.js";
 import { furnish } from "/app/furnish.js";
 import { SUNNY, createDaylight } from "/app/light.js";
 import { ROOM, createShell } from "/app/shell.js";
-import { createStuff } from "/app/stuff.js";
+import { OF } from "/app/matters.js";
 import { createWorks } from "/app/works.js";
 
 /** How near a walker's eye goes to the walls and what stands by them (m), and how fast (m/s). */
@@ -22,7 +23,14 @@ const STANDS = [
 export async function createRoom(scene, step) {
     const rnd = random(1907);
     await step('shell');
-    const { texture: field } = await cloudField(), stuff = createStuff(scene, field), shell = createShell(stuff);
+    const { texture: field } = await cloudField(), stuff = createStuff(scene, {
+        of: OF, uniforms: { lamps: 0, dark: 0 }, textures: { field },
+        // (What stands on the bench or hangs over it mirrors another picture of the room than what is on the floor: the probes, below.)
+        groupOf: ([, y]) => (y > 0.7 ? 'on the bench' : 'room'),
+        // (What gives light stands round a light, and must not shut it in.)
+        unshadowing: ['light'],
+    });
+    const shell = createShell(stuff);
     await step('bench');
     const bench = createBench(stuff, rnd);
     await step('clocks');

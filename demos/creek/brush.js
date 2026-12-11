@@ -4,7 +4,7 @@
 // (sprigs.js), fewer and wider farther off, and stand where ground.bk lays
 // their tone: the same two scans say where.
 import { hook, Rows, Soup, unit, cross } from "/lib/nature/build.js";
-import { SPRIGS, heatherSprigs, brackenSprigs } from "/app/sprigs.js";
+import { SPRIGS, heatherSprigs, brackenSprigs } from "/lib/nature/sprigs.js";
 import { eachSite } from "/app/around.js";
 import { random, noise, pastEdge, smooth } from "/app/land.js";
 
