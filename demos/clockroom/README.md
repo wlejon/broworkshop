@@ -71,7 +71,7 @@ turns at the neck in the coat's hook, the neck bending into it.
 | `clocks.js`, `skeleton.js` | each kind of clock's case; the skeleton clock |
 | `works.js` | their going: trains, pendulums, hands, strikes |
 | `dials.js` | their dials, drawn |
-| `light.js` | the hour: the sun and the moon through the window, the lamps, how the eye is set |
+| `light.js` | the hour: the sun and the moon through the window, the lamps, how the eye is set; the clocks keep the month's day (`keepsClock`), so in December the sun is up from 8:05 to 15:55 by them |
 | `air.js`, `shaders/air.bk`, `mote.bk` | the dust in the sun |
 | `rain.js`, `shaders/fall.bk`, `wetpane.bk` | showers: the sky, the drops in the lane, the drops on the glass |
 | `parts.js`, `sound.js`, `voices.js`, `singer.js` | what is said as it loads, and what is heard: ticks, each as its case has it, bells, gongs, a cuckoo, the lane through the glass |

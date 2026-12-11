@@ -34,7 +34,7 @@ export async function createRain(scene, { day, stuff, lamp, panes }) {
         /** How many drops are on the glass, how much snow lies in the lane, and how far frost has grown on the panes, 0 to 1. */
         beads: 0, lying: 0, frost: 0,
         /** How far frost would grow on the panes now: on a cold night, and till the morning has warmed the room. */
-        frosty() { const h = day.hour; return day.cold * Math.max(day.dark, h < 12 ? 1 - smooth(8.5, 11.5, h) : 0); },
+        frosty() { const h = day.clock ?? day.hour; return day.cold * Math.max(day.dark, h < 12 ? 1 - smooth(8.5, 11.5, h) : 0); },
         /** Set it as it is at once: { grey, rain, wet, pour, beads, lying, frost }. */
         set(now) { put(now); for (const k of ['beads', 'lying', 'frost']) weather[k] = now[k] ?? weather[k]; weather.update(0); },
         update(dt) {

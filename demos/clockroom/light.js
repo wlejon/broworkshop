@@ -2,7 +2,7 @@
 // through each quarter of it, the lamps when it goes, and how an eye indoors
 // is set for it all.
 import { SUN_LUX, sunDirection } from "/lib/kit/sky.js";
-import { HOURS, along, runs } from "/lib/nature/clock.js";
+import { HOURS, along, keepsClock, runs } from "/lib/nature/clock.js";
 import { smooth } from "/lib/nature/noise.js";
 import { ROOM } from "/app/shell.js";
 
@@ -97,6 +97,9 @@ export function createDaylight(scene, { panes, lane, stuff, lamps, onTurn }) {
         expose();
     };
     runs(day);
+    // (Its clocks keep the month's day: a December sun is up from 8:05 to 15:55 by them, a June one the whole of SUN.)
+    day.long = 0.5 + 0.5 * Math.cos(2 * Math.PI * (new Date().getMonth() + 0.5 - 5.7) / 12);
+    keepsClock(day, SUN);
     const turn = day.update;
     day.update = (dt) => {
         turn(dt);

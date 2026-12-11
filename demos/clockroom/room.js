@@ -81,9 +81,9 @@ export async function createRoom(scene, step) {
         update(dt) {
             // (A clockmaker's room keeps time: the hour goes on by itself.)
             weather.update(dt);
-            if (!day.gliding && dt > 0) day.apply(day.hour + dt / 3600);
+            if (!day.gliding && dt > 0) day.apply(day.hour + dt / 3600 / day.pace);
             day.update(dt);
-            works.update(dt, day.hour, day.gliding);
+            works.update(dt, day.clock, day.gliding);
             for (const c of works.clocks) c.live?.(dt);
             air.update(here, day);
             fire.update(dt);
@@ -107,7 +107,7 @@ export async function createRoom(scene, step) {
     };
     day.settle();
     fire.settle();
-    works.update(0, day.hour, true);
+    works.update(0, day.clock, true);
     return room;
 }
 

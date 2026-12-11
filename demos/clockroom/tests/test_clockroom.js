@@ -24,15 +24,16 @@ test('every clock tells the hour, but for what it is out by', () => {
     day.apply(15.4);
     run(0.1);
     for (const c of works.clocks) {
-        const h = day.hour + (c.off ?? 0) / 3600;
+        const h = day.clock + (c.off ?? 0) / 3600;
         check(apart(round(c.hour), h / 12) < 0.002 && apart(round(c.minute), h) < 0.004, `${c.name}: ${(round(c.hour) * 12).toFixed(2)} h, ${(round(c.minute) * 60).toFixed(1)} min`);
     }
 });
 
 test('the hours go on by themselves, at the rate of hours', () => {
-    const from = day.hour;
+    // (By the clock: the light's own hour goes quicker or slower with the time of the year.)
+    const from = day.clock;
     run(6);
-    check(Math.abs((day.hour - from) * 3600 - 6) < 0.2, `${((day.hour - from) * 3600).toFixed(2)} s in six`);
+    check(Math.abs((day.clock - from) * 3600 - 6) < 0.2, `${((day.clock - from) * 3600).toFixed(2)} s in six`);
 });
 
 test('each beats in its own time', () => {
@@ -57,10 +58,10 @@ test('the open clock\'s wheels turn as their teeth have it', () => {
 test('the hour is struck once, by those that strike, and not while it is being turned', () => {
     const told = [], was = works.onStrike;
     works.onStrike = (c, n, half) => told.push([c.name, n, half]);
-    day.apply(9.5);
+    day.apply(day.hourOf(9.5));
     run(0.2);
     told.length = 0;
-    day.apply(16 - 150 / 3600);
+    day.apply(day.hourOf(16 - 150 / 3600));
     run(0.1);
     told.length = 0;
     run(310);

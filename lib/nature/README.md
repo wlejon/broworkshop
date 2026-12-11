@@ -67,7 +67,7 @@ of thing laid about the eye.
 | `scans.js`, `shaders/matter.bk` | photoscanned matter: colour and height, normal and roughness, the height on the CPU; reading, blending and wetting it in a hook |
 | `shaders/clad.bk` | a scan laid on land of any slope from the sides it faces, so that it is drawn out on none |
 | `shaders/grain.bk` | a ground's loose grains in three sizes, each gone when it is finer than a pixel, for what a scan is too coarse to show at one's feet |
-| `clock.js` | `HOURS`, and what any place's hour has: it runs, or glides to one asked for; a value along a way of hours |
+| `clock.js` | `HOURS`, and what any place's hour has: it runs, or glides to one asked for; a value along a way of hours; `keepsClock`, the clock a day keeps through the year, its `clock`, `clockOf`, `hourOf` and `pace` |
 | `day.js` | the light of the hour outdoors: where the sun and the moon stand on the ways the place gives them, the light that comes up off its ground and down from its clouds, the exposure, the eye's night vision, clouds and stars; and the clock: the ways are a long summer's day, and in a shorter one the bar's clock reads their daylight as that day's, so a winter's sun is up from 8:05 to 15:55 and its daylight runs by quicker than its night |
 | `year.js` | the time of the year: when the leaves come, turn and fall, the grass dies back, snow and ice come and go, insects are about, the sun is high and how long it is up; told to the plants' hooks as `year`, and to a node's own `yearly`; `SEASONS` |
 | `showers.js` | when a shower comes and how it goes, for any place: the sky closes, rain falls, by spells at random it comes on to pour, all is wetted and dries after; snow in the cold |
