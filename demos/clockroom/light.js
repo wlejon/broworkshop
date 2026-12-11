@@ -29,7 +29,7 @@ export function createDaylight(scene, { panes, lane, stuff, lamps, onTurn }) {
     const quarters = [];
     // (In the plane of the glass: what faces the room in its frame is against the light.)
     for (const x of [-1, 1]) for (const y of [0.25, 0.75]) {
-        const light = scene.createLight({ type: 'spot', castsShadow: true, radius: 0.22, range: 9, innerAngle: 0.2, outerAngle: 1.45, direction: [0, -0.12, 1], position: [panes.middle + x * (panes.light / 2 + 0.03), panes.low + y * panes.tall, panes.z + 0.012] });
+        const light = scene.createLight({ type: 'spot', castsShadow: true, radius: 0.22, range: 9, innerAngle: 0.2, outerAngle: 1.28, direction: [0, -0.12, 1], position: [panes.middle + x * (panes.light / 2 + 0.03), panes.low + y * panes.tall, panes.z + 0.012] });
         quarters.push(light);
     }
     const glass = scene.createMesh({ name: 'window glass', data: new Mesh({

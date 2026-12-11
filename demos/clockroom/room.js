@@ -14,7 +14,9 @@ import { createWorks } from "/app/works.js";
 
 /** How near a walker's eye goes to the walls and what stands by them (m), and how fast (m/s). */
 const KEEPS = 0.22, WALKS = 0.9;
-/** What one walks round: [x0, z0, x1, z1, how high it is]. */
+/** How long after the light changed what is mirrored is taken again (s). */
+const SETTLED = [1.2, 4];
+/** What one walks round:[x0, z0, x1, z1, how high it is]. */
 const STANDS = [
     [BENCH.x - BENCH.w / 2, ROOM.front, BENCH.x + BENCH.w / 2, BENCH.z + BENCH.d / 2, 0.8], [-ROOM.x, 0.14, -ROOM.x + 0.28, 0.70, 2.2],
     [ROOM.x - 0.42, -0.23, ROOM.x, 0.95, 0.88], [0.35, ROOM.back - 0.46, 1.55, ROOM.back, 0.5],
@@ -27,7 +29,7 @@ export async function createRoom(scene, step) {
     const { texture: field } = await cloudField(), stuff = createStuff(scene, {
         of: OF, uniforms: { lamps: 0, dark: 0, wet: 0, shut: 0, round: [0, 0, 0] }, textures: { field },
         // (What stands on the bench or hangs over it mirrors another picture of the room than what is on the floor: the probes, below.)
-        groupOf: ([, y]) => (y > 0.7 ? 'on the bench' : 'room'),
+        groupOf: ([, y]) => (y > 0.7 ? 'on the bench' : y < -1 ? 'lane' : 'room'),
         // (What gives light stands round a light, and must not shut it in.)
         unshadowing: ['light'],
     });
@@ -75,10 +77,13 @@ export async function createRoom(scene, step) {
             works.update(dt, day.hour, day.gliding);
             for (const c of works.clocks) c.live?.(dt);
             air.update(here, day);
-            // What the brass mirrors is taken again as the light changes.
+            // What the brass mirrors is taken again as the light changes, and
+            // as it has gone round the walls a while after.
+            const before = since;
             since += dt;
-            const now = [day.elevation, 12 * day.lamps, 8 * day.grey];
-            if (since > 0.5 && (!seen || Math.hypot(...now.map((v, i) => v - seen[i])) > 1)) { for (const p of probes) p.capture(); seen = now; since = 0; }
+            const now = [day.elevation, 12 * day.lamps, 8 * day.grey], turned = since > 0.5 && (!seen || Math.hypot(...now.map((v, i) => v - seen[i])) > 1);
+            if (turned || SETTLED.some((s) => before < s && since >= s)) for (const p of probes) p.capture();
+            if (turned) { seen = now; since = 0; }
         },
         /** A walker goes about the floor, round what stands on it, and may lean up or down to look. */
         go(cam, on, aside, dt) {
