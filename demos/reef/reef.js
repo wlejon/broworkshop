@@ -43,7 +43,7 @@ export async function createReef(scene, step) {
 
     await step('fish');
     const shoals = await createShoals(scene, { garden, shape, net });
-    shoals.settle(12, [0, 20, 0], day);
+    await shoals.settle(12, [0, 20, 0], day);
     VIEWS.anemone = byAnemone(shape, garden.colonies, shoals.kinds.clown.homes);
     const turtle = await createTurtle(scene, { shape, net }), manta = await createManta(scene, { shape, net }), motes = await createMotes(scene, { net });
 
@@ -55,9 +55,9 @@ export async function createReef(scene, step) {
         update(dt) {
             day.update(dt);
             surface.update(dt, here);
-            shoals.update(dt, here, day);
             turtle.update(dt);
             manta.update(dt);
+            shoals.update(dt, here, day, [...manta.pose.p, 2.4]);
             motes.update(dt, here, day);
         },
         /** A swimmer goes the way they look, and drifts a little when they stop. */

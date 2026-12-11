@@ -7,7 +7,7 @@ import { random } from "/lib/nature/noise.js";
 import { fish } from "/app/fish.js";
 import { legsOf, onWay } from "/app/round.js";
 
-const HOVER = 0, ROAM = 1, SHOAL = 2;
+const HOVER = 0, ROAM = 1, SHOAL = 2, NOWHERE = [0, 999, 0, 1];
 const DAY = (day) => day.elevation > -2, NIGHT = (day) => day.elevation < -3;
 
 const DISC = [[0, 0.024], [0.07, 0.065], [0.18, 0.175], [0.42, 0.262], [0.68, 0.215], [0.9, 0.07], [1, 0.045]];
@@ -25,7 +25,7 @@ const KINDS = {
         count: 420, size: 0.21, mode: SHOAL, parties: 2, cruise: 0.75, dash: 2.6, turn: 2.2, room: 0.24, sense: 1.0, with_: 1.0, ranges: 1.7, keeps: 0.5, when: DAY,
         way: [[6, -2.2, 8], [0, -4.6, 5], [1, -5.2, -13], [-6, -4.2, -20], [-3, -3, -30], [8, -3.4, -26], [12, -2.0, -10], [13, -2.0, 4], [2, -3.0, 14], [-10, -1.9, 10], [-12, -1.8, -4], [-5, -3.2, -15], [5, -2.6, -12]] },
     silverside: { paint: 2, shape: { deep: SLIM, tail: [0.18, 0.11, 0.6], dorsal: [0.55, 0.72, 0.05, 0.02], pec: 0.09 }, silver: 1, stiff: 0.4,
-        count: 1100, size: 0.085, mode: SHOAL, parties: 1, cruise: 0.3, dash: 2.2, turn: 4, room: 0.085, sense: 0.42, with_: 1.3, ranges: 0.95, keeps: 0.4, when: DAY,
+        count: 6000, size: 0.085, mode: SHOAL, parties: 1, cruise: 0.3, dash: 2.2, turn: 4, room: 0.095, sense: 0.26, with_: 1.3, ranges: 1.35, keeps: 0.4, crowd: 1, when: DAY,
         way: [[-2.4, -2.6, 3], [-1, -3.4, -1], [1.5, -3, -10], [-2, -2.6, -13], [-3.5, -3.6, -7], [0.5, -4.2, 2], [2, -3, 7]] },
     chromis: { paint: 9, shape: { deep: OVAL, tail: [0.22, 0.14, 0.6] }, silver: 0.4, stiff: 0.5,
         count: 620, size: 0.085, mode: HOVER, parties: 31, cruise: 0.14, dash: 1.4, turn: 5, room: 0.12, sense: 0.6, with_: 0.25, ranges: 0.85, keeps: 0.24, stays: 1, about: ['staghorn', 'table'], homes: 34, when: DAY },
@@ -52,17 +52,18 @@ const KINDS = {
 
 /** The fish over `garden` (garden.js's colonies) and `shape` (shape.js). update(dt, eye, day). */
 export async function createShoals(scene, { garden, shape, net }) {
-    const m = await kernels('shoals'), begin = m.kernel('k_begin'), swim = m.kernel('k_swim'), rnd = random(3344), made = {};
+    const m = await kernels('shoals'), begin = m.kernel('k_begin'), swim = m.kernel('k_swim'), empty = m.kernel('k_empty'), sort = m.kernel('k_sort');
+    const { CELLS, HELD } = m.consts, filled = bro.kernel.createBuffer(4 * CELLS), held = bro.kernel.createBuffer(4 * CELLS * HELD), rnd = random(3344), made = {};
     const { buffer: reef, ...grid } = shape.field;
     for (const [name, kind] of Object.entries(KINDS)) {
         const homes = kind.way ?? dwellings(garden.colonies.filter((c) => kind.about.includes(c.kind)), kind, rnd);
         if (!homes.length) continue;
-        const { count, size, mode, parties, cruise, dash, turn, room, sense, with_, ranges, keeps, stays = 1, wary = 0.7 + 1.6 * kind.size } = kind;
-        const told = { count, homes: homes.length, mode, parties, size, cruise, dash, turn, room, sense, with_, ranges, keeps, stays, wary, out: 1 };
+        const { count, size, mode, parties, cruise, dash, turn, room, sense, with_, ranges, keeps, stays = 1, crowd = 0, wary = 0.7 + 1.6 * kind.size } = kind;
+        const told = { count, homes: homes.length, mode, parties, size, cruise, dash, turn, room, sense, with_, ranges, keeps, stays, wary, crowd, out: 1 };
         const homesAt = bro.kernel.createBuffer(new Float32Array(homes.flatMap((h) => [...h, 0]))), boundAt = bro.kernel.createBuffer(16 * parties);
         const state = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), rows = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), spheres = bro.kernel.createBuffer(16 * count);
         begin.dispatch(count, homesAt, state[0], told);
-        const lods = [0, 1, 2].map((l) => ({ mesh: fish(kind.shape, l), minDistance: [0, 14 * size, 45 * size][l], maxDistance: [14 * size, 45 * size, 60][l], fade: 0.1, castsShadow: l === 1 && size > 0.1 }));
+        const lods = [0, 1, 2].map((l) => ({ mesh: fish(kind.shape, l), minDistance: [0, 14 * size, 45 * size][l], maxDistance: [14 * size, 45 * size, 60][l], fade: 0.1, castsShadow: crowd ? l === 2 : l === 1 && size > 0.1 }));
         const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, lods, capacity: count, followInstances: true });
         await hook(node, 'fish', { ...net.uniforms, kind: kind.paint, silver: kind.silver, stiff: kind.stiff }, net.textures);
         node.doubleSided = true;
@@ -72,21 +73,30 @@ export async function createShoals(scene, { garden, shape, net }) {
     let time = 0;
     const shoals = {
         kinds: made,
-        update(dt, eye, day) {
+        update(dt, eye, day, large = NOWHERE) {
             if (dt <= 0) return;
             time += dt;
+            // What small fish keep from: the hunters, when they are out, and whatever `large` goes by.
+            const hunts = made.trevally, foes = [hunts.told.out ? [...boundNow(hunts, time, 0).slice(0, 3), 2.2] : NOWHERE, large];
             for (const s of Object.values(made)) {
                 s.told.out = s.kind.when(day) ? 1 : 0;
                 if (s.way) s.boundAt.write(new Float32Array(Array.from({ length: s.told.parties }, (_, i) => boundNow(s, time, i)).flat()));
                 const a = s.turn, b = s.turn ^= 1;
-                swim.dispatch(s.told.count, s.state[a], s.state[b], s.rows[b], s.spheres, s.homesAt, s.boundAt, reef, grid, s.told, eye, time, Math.min(dt, 0.05));
+                if (s.told.crowd) { empty.dispatch(CELLS, filled); sort.dispatch(s.told.count, s.state[a], filled, held, s.told.sense); }
+                swim.dispatch(s.told.count, s.state[a], s.state[b], s.rows[b], s.spheres, s.homesAt, s.boundAt, reef, filled, held, grid, s.told, eye, foes[0], foes[1], time, Math.min(dt, 0.05));
                 s.node.setInstanceRows(s.rows[b], s.told.count);
                 s.node.setInstanceCullSpheres(s.spheres);
                 s.node.setCullBounds([-60, -20, -60], [60, 0, 60]);
             }
         },
         /** Let them find their places before they are seen. */
-        settle(s, eye, day) { for (let t = 0; t < s; t += 0.05) shoals.update(0.05, eye, day); },
+        async settle(s, eye, day) {
+            for (let k = 1; k <= 20 * s; k++) {
+                shoals.update(0.05, eye, day);
+                // (Not all in one go: the GPU has the screen to keep.)
+                if (k % 8 === 0) await made.angel.spheres.readAsync(Float32Array);
+            }
+        },
     };
     return shoals;
 }

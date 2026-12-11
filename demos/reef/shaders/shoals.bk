@@ -26,6 +26,7 @@ struct Kind {
     keeps: f32,         // how far it keeps off the rock (m)
     stays: f32,         // s it stays about one place, where it roams
     wary: f32,          // how near an eye may come (m)
+    crowd: i32,         // whether they are so many that each looks only in the cells about it (k_sort)
     out: f32,           // whether it is its hour: 1, or 0 to hide
 }
 
@@ -74,10 +75,28 @@ fn k_begin(g: grid<1>, homes: read_store<vec4<f32>, 1>, state: write_store<vec4<
     state[WORDS * i + 3] = vec4<f32>(k.out, 0.0, 0.0, 0.0);
 }
 
-// `bound`: where each shoal is bound now, and how fast it goes there.
+// A crowd's fish by the cells they are in, `sense` m wide: some of each cell's, if it is full.
+pub const CELLS: i32 = 16384;
+pub const HELD: i32 = 24;
+fn cell_of(c: vec3<i32>) -> i32 { return ((c.x * 73856093) ^ (c.y * 19349663) ^ (c.z * 83492791)) & (CELLS - 1); }
+
+@kernel @grid(1)
+fn k_empty(g: grid<1>, filled: write_store<i32, 1>) { filled[g.x()] = 0; }
+
+@kernel @grid(1)
+fn k_sort(g: grid<1>, now: read_store<vec4<f32>, 1>, filled: rw_store<i32, 1>, held: write_store<i32, 1>, sense: f32) {
+    let p = floor(now[WORDS * g.x()].xyz / sense);
+    let c = cell_of(vec3<i32>(p.x as i32, p.y as i32, p.z as i32));
+    let n = filled.atomic_add(c, 1);
+    if (n < HELD) { held[c * HELD + n] = g.x(); }
+}
+
+// `bound`: where each shoal is bound now, and how fast it goes there; `foes`: two
+// places small fish keep from, and from how far.
 @kernel @grid(1)
 fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>, 1>, rows: write_store<f32, 1>, spheres: write_store<f32, 1>,
-          homes: read_store<vec4<f32>, 1>, bound: read_store<vec4<f32>, 1>, reef: read_store<f32, 1>, r: Reef, k: Kind, eye: vec3<f32>, time: f32, dt: f32) {
+          homes: read_store<vec4<f32>, 1>, bound: read_store<vec4<f32>, 1>, reef: read_store<f32, 1>, filled: read_store<i32, 1>, held: read_store<i32, 1>,
+          r: Reef, k: Kind, eye: vec3<f32>, foe: vec4<f32>, foe2: vec4<f32>, time: f32, dt: f32) {
     let i = g.x();
     let p = now[WORDS * i].xyz;
     let v = now[WORDS * i + 1].xyz;
@@ -91,7 +110,26 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
     var mid: vec3<f32> = vec3<f32>(0.0);
     var seen: f32 = 0.0;
     let party = i % k.parties;
-    for (var j: i32 = 0; j < k.count; j += 1) {
+    // (A crowd: how full the cells about it are of what they hold at ease, and which way they are fuller.)
+    var full: f32 = 0.0;
+    var press: vec3<f32> = vec3<f32>(0.0);
+    let eases = 0.8 * (k.sense * k.sense * k.sense) / (k.room * k.room * k.room);
+    let cell = floor(p / k.sense);
+    for (var l: i32 = 0; l < select(k.crowd > 0, 27 * HELD, k.count); l += 1) {
+        var j = l;
+        if (k.crowd > 0) {
+            let a = l / HELD;
+            let n = l % HELD;
+            let o = vec3<i32>(a % 3 - 1, a / 3 % 3 - 1, a / 9 - 1);
+            let c = cell_of(vec3<i32>(cell.x as i32, cell.y as i32, cell.z as i32) + o);
+            if (n == 0) {
+                let f = (filled[c] as f32) / eases;
+                if (a == 13) { full = f; }
+                press += vec3<f32>(o.x as f32, o.y as f32, o.z as f32) * max(f - 0.8, 0.0);
+            }
+            if (n >= filled[c]) { l += HELD - 1 - n; continue; }
+            j = held[c * HELD + n];
+        }
         if (j == i) { continue; }
         let d = now[WORDS * j].xyz - p;
         let l2 = dot(d, d);
@@ -138,9 +176,9 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
         want = unit(way) * pace * smoothstep(0.6, 1.6, far / k.ranges) + unit(face + vec3<f32>(0.0, -0.5 * face.y, 0.0)) * pace * 0.7;
     }
     if (seen > 0.0 && !hides) {
-        want += (their / seen - v) * (0.8 * k.with_) + mid / seen * (0.5 * k.with_ * pace / k.sense);
+        want += (their / seen - v) * (0.8 * k.with_) + mid / seen * (0.5 * k.with_ * pace / k.sense * clamp(1.4 - full, 0.0, 1.0));
     }
-    want += apart * (1.4 * pace + 0.1);
+    want += apart * (1.4 * pace + 0.1) - press * min(0.12, 0.9 / max(length(press), 1e-3)) * pace;
 
     // Off the rock: felt for here and ahead.
     let ahead = p + v * 0.7;
@@ -161,8 +199,19 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
     let from_eye = p - eye;
     let close = length(from_eye);
     let wary = k.wary * (0.8 + 0.5 * own);
-    let scared = smoothstep(wary, 0.35 * wary, close);
+    var scared = smoothstep(wary, 0.35 * wary, close);
     want += from_eye / max(close, 0.05) * (scared * k.dash);
+    if (k.size < 0.25) {
+        // And from what would eat them, the round way about it.
+        for (var f: i32 = 0; f < 2; f += 1) {
+            let one = f == 0 ? foe : foe2;
+            let d = p - one.xyz;
+            let l = length(d);
+            let s = smoothstep(one.w, 0.4 * one.w, l) * (0.7 + 0.3 * own);
+            want += d / max(l, 0.05) * (s * 0.8 * k.dash);
+            scared = max(scared, 0.8 * s);
+        }
+    }
 
     // It cannot do all it wants at once: it gathers way, and turns as it can.
     let most = mix(1.5 * pace + 0.03, k.dash, scared);
@@ -189,7 +238,10 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
     go = mix(go, faces * max(dot(go, faces), 0.0), smoothstep(0.1, 0.4, speed) * (1.0 - exp(-dt * 8.0)));
     var at = p + go * dt;
     let deep = cells(reef, r, at);
-    if (deep < 0.03 && !hides) {
+    if (deep < -0.22 && !hides) {
+        // (So far in that no way is plainly out: straight on to where it is bound, which is in the open.)
+        at = p + unit(way) * (0.6 * dt);
+    } else if (deep < 0.03 && !hides) {
         let e = 0.16;
         at += unit(vec3<f32>(cells(reef, r, at + vec3<f32>(e, 0.0, 0.0)) - deep, cells(reef, r, at + vec3<f32>(0.0, e, 0.0)) - deep, cells(reef, r, at + vec3<f32>(0.0, 0.0, e)) - deep)) * (0.03 - deep);
     }
