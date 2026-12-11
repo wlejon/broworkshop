@@ -6,6 +6,7 @@ import { picture } from "/lib/nature/pictures.js";
 import { createSkeleton } from "/app/skeleton.js";
 import { BENCH } from "/app/bench.js";
 import { ROOM } from "/app/shell.js";
+import { hangOnWalls } from "/app/walls.js";
 
 const { x: X, back: B, front: F } = ROOM, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2, TAU = 2 * Math.PI;
 
@@ -26,6 +27,7 @@ export function furnish(stuff, works, rnd) {
     shelves(stuff.place([0.95, 0, B], Math.PI), rnd);
     rug(stuff.place([0.1, 0, 0.55], 0.05));
     papers(stuff, rnd);
+    hangOnWalls(stuff, rnd);
     return clocks;
 }
 

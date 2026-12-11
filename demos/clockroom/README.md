@@ -55,6 +55,7 @@ breathes, an ear goes now and then, and it purrs to whoever comes close.
 | `matters.js`, `shaders/stuff.bk` | the matters things are made of, by number, and how each looks |
 | `bench.js` | the bench: tools, the lamp, the movement on its stand, the hanging lamp |
 | `furnish.js` | the clocks in their places, the watches, the cabinet, shelves, rug, papers |
+| `walls.js` | an engraving of a clock tower, framed under glass, and a supplier's calendar at this month with the days gone by struck out |
 | `living.js` | the coat, hat, scarf and umbrella, the curtains, the tea |
 | `stove.js`, `shaders/steam.bk` | the stove, its fire by the hour, its kettle; the steam |
 | `cat.js`, `shaders/cat.bk` | the cat |
