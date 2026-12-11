@@ -1,7 +1,7 @@
-// The clouds over the glen, as their march (clouds.bk), the water that
-// mirrors them (water.bk) and the shade they lay on the land (shade.bk) all
+// The clouds over a place, as their march (clouds.bk), the map of them that
+// water mirrors (dome.bk) and the shade they lay on the land (shade.bk) all
 // find them: where they lie, how thick, and what light they send on. Heights
-// are over the stream, in metres. `field` is clouds.js's tiling noise, as
+// are over the water, in metres. `field` is clouds.js's tiling noise, as
 // the hooks (noise.bk) or the kernels (noise_stored.bk) have it: x billows
 // over soft noise, y billows alone.
 module heaven;
@@ -107,35 +107,4 @@ pub fn phase(c: f32, g: f32) -> f32 {
     let k = 0.25 * g;
     let b = (1.0 - k * k) / pow(max(1.0 + k * k + 2.0 * k * c, 1e-3), 1.5);
     return (0.72 * f + 0.28 * b) / 12.566;
-}
-
-// The clouds along dir from a place (`low` and `high` its xz as the heaps
-// and the veil have drifted), in a few steps and lit by rule of thumb, for
-// what is seen in moving water: their light, and the share of the sky that
-// comes through them. c: the cosine from dir to the sun; roll: the pixel's
-// and the frame's own, 0..1, where between its steps it looks (looking
-// always at the same few heights, an edge is as many terraces).
-pub fn glimpse<F>(field: F, low: vec2<f32>, high: vec2<f32>, dir: vec3<f32>,
-                  cover: f32, ice: f32, closed: f32, c: f32, sun: vec3<f32>, sky: vec3<f32>, roll: f32) -> vec4<f32> {
-    if (dir.y < 0.06) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
-    if (closed > 0.99) { return vec4<f32>(0.0, 0.0, 0.0, deck(field, low + dir.xz * (DECK / dir.y), DECK / dir.y)); }
-    var through: f32 = 1.0;
-    var light: vec3<f32> = vec3<f32>(0.0);
-    let glow = 0.5 * phase(c, 0.42) + 0.2 * phase(c, 0.2);
-    for (var i: i32 = 0; i < 4; i += 1) {
-        let y = 170.0 * (i as f32 + roll);
-        let at = low + dir.xz * ((BASE + y) / dir.y);
-        let d = thick(field, vec3<f32>(at.x, BASE + y, at.y), cover, false);
-        // (Low down a step goes past whole heaps: what it finds stands for
-        // few of them, and is laid on thin.)
-        let pass = exp(-d * THICK * 170.0 / max(dir.y, 0.25) * mix(0.03, 1.0, smoothstep(0.1, 0.6, dir.y)));
-        light += (sun * (glow * mix(1.0, 0.35, d)) + sky * (0.56 + 0.04 * (i as f32))) * (through * (1.0 - pass));
-        through *= pass;
-    }
-    // (Ripples finer than are drawn spread what they mirror: its fibres are lost.)
-    let pass = exp(-veil(field, high + dir.xz * (VEIL / dir.y), ice, 0.15));
-    light += (sun * phase(c, 0.4) + sky * 0.8) * (through * (1.0 - pass));
-    let open = vec4<f32>(light, through * pass);
-    if (closed <= 0.0) { return open; }
-    return mix(open, vec4<f32>(0.0, 0.0, 0.0, 1.0), closed) * mix(1.0, deck(field, low + dir.xz * (DECK / dir.y), DECK / dir.y), closed);
 }

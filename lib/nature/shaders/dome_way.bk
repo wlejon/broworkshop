@@ -1,0 +1,19 @@
+// How dome.bk's map of the sky lies: the upper half of an octahedron laid
+// flat on its corner, the zenith at its middle, the horizon round its edge.
+module dome_way;
+
+pub const SIDE: i32 = 512;
+
+// The way its place `uv` (0..1) looks, and no lower than the clouds are seen.
+pub fn toward(uv: vec2<f32>) -> vec3<f32> {
+    let p = uv * 2.0 - vec2<f32>(1.0);
+    let e = vec2<f32>(p.x + p.y, p.x - p.y) * 0.5;
+    let d = normalize(vec3<f32>(e.x, 1.0 - abs(e.x) - abs(e.y), e.y));
+    return vec3<f32>(d.x, max(d.y, 0.015), d.z);
+}
+
+// Where on it the way d lies.
+pub fn place(d: vec3<f32>) -> vec2<f32> {
+    let e = d.xz / (abs(d.x) + max(d.y, 0.0) + abs(d.z));
+    return vec2<f32>(e.x + e.y, e.x - e.y) * 0.5 + vec2<f32>(0.5);
+}

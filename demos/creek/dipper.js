@@ -3,81 +3,10 @@
 // whirs off low over the stream to another when its time or the eye comes.
 import { hook, Rows } from "/lib/nature/build.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
-import { Shape, flier, mix } from "/app/birds.js";
+import { flier, mix, standing } from "/lib/nature/plumage.js";
 import { fair } from "/lib/nature/weather.js";
 
-const COAT = [0.021, 0.016, 0.013], HEAD = [0.038, 0.023, 0.015], BIB = [0.55, 0.53, 0.48], RUFOUS = [0.055, 0.023, 0.012], BILL = [0.012, 0.011, 0.011], LEG = [0.05, 0.042, 0.038];
-
-/**
- * A small bird standing, its feet at the origin, +Z its way. A vertex's colour
- * has its plumage's (w: how ruffled it is, 0 the bill, the eye and the legs),
- * its uv what moves it: x how much it goes with the head, y 1 on a leg. The
- * dipper, or what is told of another: coat(k) the [back, belly] of ring k of
- * it, tail to bill; wing(t, u) its colour at t towards its tip, u down it;
- * the bill's colour and the tail's, and how long the tail is for a dipper's.
- */
-export function standing({ coat, wing = (t, u) => mix(COAT, [0.032, 0.024, 0.018], 0.5 + 0.5 * Math.sin(u * 9 + t * 4)), bill = BILL, tail = COAT, long = 1 } = {}) {
-    const s = new Shape(), SIDES = 20;
-    // Along it from tail to bill: z, y, half width, half height, back, breast.
-    const line = [
-        [-0.06, 0.054, 0.0002, 0.0002, COAT, COAT], [-0.05, 0.055, 0.013, 0.01, COAT, COAT], [-0.036, 0.057, 0.024, 0.021, COAT, COAT], [-0.018, 0.06, 0.0325, 0.03, COAT, COAT],
-        [0.002, 0.065, 0.0365, 0.035, COAT, RUFOUS], [0.02, 0.072, 0.0355, 0.0355, COAT, BIB], [0.034, 0.081, 0.031, 0.032, COAT, BIB], [0.0425, 0.0915, 0.0245, 0.026, HEAD, BIB],
-        [0.047, 0.101, 0.0205, 0.022, HEAD, BIB], [0.0535, 0.109, 0.019, 0.0195, HEAD, BIB], [0.062, 0.1135, 0.0165, 0.016, HEAD, BIB], [0.069, 0.1145, 0.0115, 0.0105, HEAD, BIB],
-        [0.0735, 0.1142, 0.006, 0.0055, BILL, BILL], [0.082, 0.1128, 0.0028, 0.003, BILL, BILL], [0.0905, 0.1108, 0.0008, 0.0009, BILL, BILL],
-    ];
-    const at = (k) => line[Math.max(0, Math.min(line.length - 1, k))];
-    // A ring's place at angle a from over it, `out` times its size.
-    const round = (k, a, out = 1) => {
-        const lo = Math.floor(k), t = k - lo, [z, y, w, h] = at(lo).slice(0, 4).map((v, i) => v + (at(lo + 1)[i] - v) * t);
-        const from = Math.min(lo, line.length - 2), d = [0, 1].map((i) => at(from + 1)[i] - at(from)[i]), l = Math.hypot(...d);
-        const up = [-d[1] / l * 0.75, d[0] / l + 0.25], u = h * out * Math.cos(a);
-        return [w * out * Math.sin(a), y + up[1] * u, z + up[0] * u];
-    };
-    const headward = (z, y) => smooth(0.086, 0.104, y + 0.15 * (z - 0.045));
-    s.sheet(line.map(([z, y, , , ...own], k) => Array.from({ length: SIDES + 1 }, (_, i) => {
-        const a = i / SIDES * 2 * Math.PI, up = Math.cos(a), p = round(k, a), beak = k > 11, [back, belly] = coat ? coat(k) : own;
-        return s.vertex(p, beak ? bill : mix(belly, back, smooth(-0.1, 0.2, up)), beak ? 0 : 1, [headward(z, y), 0]);
-    })), false);
-    // Its wings folded on its sides, over the rump and short of the tail.
-    for (const side of [-1, 1]) {
-        const rows = [];
-        for (let j = 0; j <= 10; j++) {
-            const t = j / 10, k = 5.9 - 5.6 * t, wide = Math.sin(Math.PI * Math.min(1, 0.16 + 0.8 * t)) ** 0.7;
-            rows.push([0, 0.25, 0.5, 0.75, 1].map((u) => {
-                const a = 0.75 + 0.35 * t + (1.35 - 0.55 * t) * wide * (u - 0.1), p = round(Math.max(0.02, k), side * a, 1.03 + 0.07 * Math.sin(Math.PI * u) + 0.25 * t * t);
-                return s.vertex(p, wing(t, u), 1);
-            }));
-        }
-        s.sheet(rows, side > 0);
-    }
-    // Its tail, short and a little cocked.
-    for (const top of [true, false]) {
-        s.sheet([0, 0.5, 1].map((k) => [-1, -0.5, 0, 0.5, 1].map((u) => s.vertex([u * (0.011 + 0.006 * k), 0.0575 + 0.009 * k - 0.003 * u * u + (top ? 0.0012 : 0), -0.032 - 0.054 * long * k * (1 - 0.07 * u * u)], tail, 1))), top);
-    }
-    // Eyes, and legs with three toes before and one behind.
-    const rod = (a, b, r0, r1, color, uv) => {
-        const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d), ux = Math.abs(d[1]) > 0.7 * l ? [1, 0, 0] : [0, 1, 0];
-        let e = [d[1] * ux[2] - d[2] * ux[1], d[2] * ux[0] - d[0] * ux[2], d[0] * ux[1] - d[1] * ux[0]];
-        const m = Math.hypot(...e); e = e.map((v) => v / m);
-        const f = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]].map((v) => v / l);
-        s.sheet([[a, r0], [b, r1]].map(([p, r]) => Array.from({ length: 7 }, (_, i) => {
-            const g = i / 6 * 2 * Math.PI;
-            return s.vertex(p.map((v, j) => v + r * (e[j] * Math.cos(g) + f[j] * Math.sin(g))), color, 0, uv);
-        })), false);
-    };
-    for (const side of [-1, 1]) {
-        const c = [side * 0.0168, 0.1145, 0.0575], rings = [];
-        for (let j = 0; j <= 4; j++) rings.push(Array.from({ length: 9 }, (_, i) => {
-            const a = j / 4 * 1.57, b = i / 8 * 2 * Math.PI, r = 0.0026;
-            return s.vertex([c[0] + side * r * Math.cos(a), c[1] + r * Math.sin(a) * Math.cos(b), c[2] + r * Math.sin(a) * Math.sin(b)], [0.004, 0.004, 0.005], 0, [1, 0]);
-        }));
-        s.sheet(rings, side < 0);
-        const hip = [side * 0.013, 0.04, 0.002], foot = [side * 0.015, 0.0035, 0.004];
-        rod(hip, foot, 0.0019, 0.0013, LEG, [0, 1]);
-        for (const a of [-0.5, 0, 0.5, Math.PI]) rod(foot, [foot[0] + 0.017 * Math.sin(a), 0.0008, foot[2] + (a > 2 ? 0.011 : 0.019) * Math.cos(a)], 0.0013, 0.0007, LEG, [0, 1]);
-    }
-    return s.mesh(true);
-}
+const COAT = [0.021, 0.016, 0.013], HEAD = [0.038, 0.023, 0.015], BIB = [0.55, 0.53, 0.48], RUFOUS = [0.055, 0.023, 0.012], BILL = [0.012, 0.011, 0.011];
 
 const FLYING = {
     body: [[0.088, 0.0008, 0.0008, 0, BILL, BILL], [0.072, 0.005, 0.005, 0.001, BILL, BILL], [0.066, 0.013, 0.0125, 0.002, HEAD, BIB], [0.052, 0.0185, 0.0185, 0.002, HEAD, BIB], [0.034, 0.025, 0.025, 0, COAT, BIB], [0.01, 0.033, 0.0325, -0.002, COAT, RUFOUS], [-0.018, 0.03, 0.029, -0.002, COAT, COAT], [-0.045, 0.016, 0.015, 0, COAT, COAT], [-0.06, 0.004, 0.004, 0, COAT, COAT]],
@@ -95,7 +24,7 @@ const FLYING = {
 export async function createDipper(scene, stones) {
     const rnd = random(1771), shape = { name: 'dipper', capacity: 1, castsShadow: true };
     const still = scene.createInstancedMesh({ ...shape, mesh: standing() }), flying = scene.createInstancedMesh({ ...shape, name: 'dipper flying', mesh: flier(FLYING) });
-    await hook(still, 'dipper');
+    await hook(still, 'standing', { tall: 0 });
     await hook(flying, 'bird', { shoulder: FLYING.shoulder, wrist: 0.06, gloss: 0.1, thin: 0.15 });
     for (const node of [still, flying]) { node.cullMargin = 0.2; node.visible = false; }
     let on = stones[0], to = null, t = 0, whole = 1, left = 5, yaw = 1, wants = 1, beat = 0;

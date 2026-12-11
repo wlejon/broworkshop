@@ -50,10 +50,12 @@ of thing laid about the eye.
 | `year.js` | the time of the year: when the leaves come, turn and fall, the grass dies back, snow and ice come and go, insects are about, the sun is high; told to the plants' hooks as `year`, and to a node's own `yearly`; `SEASONS` |
 | `weather.js`, `shaders/rain.bk`, `splash.bk`, `flake.bk` | a shower: the sky closes, rain falls, by spells at random it comes on to pour, all is wetted and dries after; the drops near the eye, as streaks in a box that goes with it, and where they burst; in the cold, flakes in a box of their own, and nothing wetted |
 | `shaders/mist.bk` | mist lying low, and the rain and snow further off, with a rainbow when the sun is behind the eye |
-| `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, and the map of the shade they lay on the land (`shaders/shade.bk`) |
-| `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, water that mirrors them and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
+| `clouds.js` | the clouds: the tiling noise that shapes them (`shaders/billow.bk`, made on the GPU), how many there are, their drift, the map of the shade they lay on the land (`shaders/shade.bk`), and the map of them over the whole sky that water mirrors (`shaders/dome.bk`; `dome_way.bk` is how a way lies on it) |
+| `shaders/heaven.bk` | where the clouds lie and how they are lit, for their march, the sky's map and their shade; it reads their noise from a texture in a hook (`noise.bk`) and from a store in a kernel (`noise_stored.bk`) |
 | `wind.js` | the breeze, which comes and goes at random |
-| `voices.js` | sounds made sample by sample: water flowing in eddies of noise, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag and a hind, crickets, a glen's echo |
+| `plumage.js`, `shaders/bird.bk`, `standing.bk` | birds' shapes, flying and standing, from what is told of each kind; wings worked as an arm and a hand, and a small bird that curtseys, looks about, pecks and runs |
+| `flocks.js` | birds on the wing: each steers itself from place to place or soars in circles, off the land and the eye; none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
+| `voices.js` | sounds made sample by sample: water flowing in eddies of noise, and breaking, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag and a hind, crickets, a glen's echo |
 | `choir.js`, `singer.js` | a place's sounds made of them at the load, by six workers while the page builds the rest |
 
 The clouds are a volume of two layers, heaps from 1150 to 2050 m and a veil of
@@ -64,6 +66,14 @@ and the mist look it up. The map lies in the air they drift with, so it moves
 with them and is made again only when the light turns or the eye goes far.
 A shower's deck closes under them: not marched, but the share it lets down of
 the sky's own overcast, in swells, rolls and scud (`heaven.bk`'s `deck`).
+
+Water does not march them for each of its pixels. A kernel marches them once
+for each way up from the eye, into a map of the half of the sky over it, 512
+a side: one tile of 32 a frame, each mixed with what it was, or the whole of it
+when the light or the cover jumps. It keeps shares, not colours: how much of
+the sun's light, of the sky's and of what lies behind is sent down each way. So
+a sunset's colours are the moment's own, however long ago the tile was made;
+and its mipmaps are what rougher water mirrors.
 
 ## The sea
 
@@ -76,6 +86,9 @@ with the water, thins to a net (`lace.bk`) and is left on the sand, which
 remembers how far the sea came and dries. A hook of the land's reads all of
 that by `sea.shore`'s uniforms and textures. Past the grid the surface is the
 swell itself (`swell.bk`), four long trains near enough alike to come in sets.
+`sea.parts` tells, for each of 64 lengths of the shore, how much of it is
+breaking, where, and how far up the water has run: a place's sounds and what
+lives by the water's edge go by it.
 
 On both lie the wind's waves (`chop.bk`): three square patches that tile, of
 widths that fit one another nowhere, each with its own band of lengths,

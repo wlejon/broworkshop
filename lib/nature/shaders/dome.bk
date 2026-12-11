@@ -1,0 +1,70 @@
+// The clouds as a map of the sky (clouds.js), for whatever sends the sky on:
+// water and wet sand look it up (mirror.bk) where they would each have had to
+// march. It is made a tile at a time, and has no colour: how much of the
+// sun's light and of the sky's the clouds send down each way, so that the
+// hour's own light is put on it as it is looked up.
+import heaven;
+import dome_way;
+
+pub const SIDE: i32 = dome_way::SIDE;
+pub const WIDE: i32 = 128;      // a tile (texels)
+pub const HIGH: i32 = 64;
+const STEPS: i32 = 14;
+
+fn dither(x: i32, y: i32, turn: i32) -> f32 {
+    return fract(52.9829189 * fract((x as f32) * 0.06711056 + (y as f32) * 0.00583715) + 0.618034 * (turn as f32));
+}
+
+// `corner`: the tile's first texel. `low`, `high`: the eye's place (x, z) as
+// the heaps and the veil have drifted. `keep`: the share of the last of it
+// kept. A texel: x of the sun's light on the heaps, y of the sky's, z the
+// share of the sky beyond that comes through, w of the sun's light on the veil.
+@kernel @grid(2)
+fn k_dome(g: grid<2>, field: read_store<vec4<f32>, 1>, out: rw_store<vec4<f32>, 1>, corner: vec2<i32>, low: vec2<f32>, high: vec2<f32>,
+          to: vec3<f32>, cover: f32, ice: f32, closed: f32, turn: i32, keep: f32) {
+    let x = corner.x + g.x();
+    let y = corner.y + g.y();
+    let dir = dome_way::toward((vec2<f32>(x as f32, y as f32) + vec2<f32>(0.5)) / (SIDE as f32));
+    let c = dot(dir, to);
+    let roll = dither(x, y, turn);
+    var through: f32 = 1.0;
+    var sun: f32 = 0.0;
+    var sky: f32 = 0.0;
+    let start = heaven::BASE / dir.y;
+    let near = 1.0 - smoothstep(16000.0, 30000.0, start);
+    if (near > 0.0 && closed < 0.995) {
+        let step = min((heaven::TOP - heaven::BASE) / dir.y, 8000.0) / (STEPS as f32);
+        let p0 = heaven::phase(c, 0.78);
+        let p1 = heaven::phase(c, 0.42) * 0.55;
+        let p2 = heaven::phase(c, 0.2) * 0.34;
+        for (var i: i32 = 0; i < STEPS; i += 1) {
+            let t = start + step * ((i as f32) + roll);
+            let p = vec3<f32>(low.x + dir.x * t, dir.y * t, low.y + dir.z * t);
+            let d = heaven::thick(field, p, cover, true);
+            if (d <= 0.0) { continue; }
+            let deep = heaven::THICK * (heaven::thick(field, p + to * 25.0, cover, false) * 50.0 + heaven::thick(field, p + to * 120.0, cover, false) * 140.0 +
+                                        heaven::thick(field, p + to * 350.0, cover, false) * 320.0);
+            // (A step is far longer than a heap's edge is thick: not all of it was in cloud.)
+            let pass = exp(-d * heaven::THICK * min(step, 170.0));
+            let share = through * (1.0 - pass);
+            sun += share * (p0 * exp(-deep) + p1 * exp(-0.32 * deep) + p2 * exp(-0.1 * deep));
+            sky += share * mix(0.34, 0.95, sqrt(heaven::sat((p.y - heaven::BASE) / (heaven::TOP - heaven::BASE))));
+            through *= pass;
+            if (through < 0.02) { break; }
+        }
+        sun *= near;
+        sky *= near;
+        through = mix(1.0, through, near);
+    }
+    let t = heaven::VEIL / dir.y;
+    let depth = heaven::veil(field, high + dir.xz * t, ice, 1.0) * (1.0 - smoothstep(38000.0, 70000.0, t)) / max(sqrt(dir.y), 0.3);
+    let veiled = through * (1.0 - exp(-depth));
+    var of = vec4<f32>(sun, sky + veiled * 0.8, through - veiled, veiled * (0.55 * heaven::phase(c, 0.7) + 0.45 * heaven::phase(c, 0.1)));
+    if (closed > 0.0) {
+        let a = heaven::DECK / dir.y;
+        let down = heaven::deck(field, low + dir.xz * a, a);
+        of = vec4<f32>(of.xy * ((1.0 - closed) * down), mix(of.z, 1.0, closed) * mix(1.0, down, closed), of.w * (1.0 - closed) * down);
+    }
+    let i = y * SIDE + x;
+    out[i] = mix(of, out[i], keep);
+}

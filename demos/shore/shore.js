@@ -12,6 +12,8 @@ import { createTerrain } from "/lib/nature/terrain.js";
 import { landAt, inland, rockyAt, REACH, told } from "/app/land.js";
 import { laying } from "/app/around.js";
 import { createStones, createGrass } from "/app/strewn.js";
+import { createGulls } from "/app/gulls.js";
+import { createSanderlings } from "/app/sanderlings.js";
 
 // The sun's and the moon's ways over the cove (day.js), which looks a little
 // west of north: in summer the sun goes down into the sea off the western head.
@@ -52,6 +54,8 @@ export async function createShore(scene, step) {
     scene.setShadowQuality({ pcfTaps: 3 });
     scene.setSSAO({ radius: 0.3, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
+    await step('birds');
+    const gulls = await createGulls(scene), sanderlings = await createSanderlings(scene, { sea, groundAt });
     await step('sky');
     const clouds = await createClouds(scene, sea.node, sun);
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.001, height: 12, g: 0.66 }) });
@@ -69,13 +73,15 @@ export async function createShore(scene, step) {
         breeze.update(dt);
         clouds.update(dt, breeze.way, here);
         sea.update(dt, breeze);
+        gulls.update(dt, here, day);
+        sanderlings.update(dt, here, day);
     };
     const stand = (eye) => {
         here = [...eye];
         sea.lay(eye);
         for (const lay of about) lay(eye);
     };
-    return { scene, day, year, weather, sun, mist, clouds, breeze, sea, ground, stones, grass, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
+    return { scene, day, year, weather, sun, mist, clouds, breeze, sea, gulls, sanderlings, ground, stones, grass, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
 }
 
 /** Where the cove is looked at from. */

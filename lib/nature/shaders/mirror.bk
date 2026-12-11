@@ -4,7 +4,9 @@ module mirror;
 
 import scene;
 import lighting;
+import custom;
 import heaven;
+import dome_way;
 
 @knob const STEPS: i32 = 22;
 
@@ -65,12 +67,12 @@ pub fn standing(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
     return vec4<f32>(0.0);
 }
 
-// The sky along r from p, its clouds in it. field, drift, cover, ice, closed:
-// clouds.js's. roll: heaven::glimpse's.
-pub fn sky<F>(field: F, p: vec3<f32>, r: vec3<f32>, drift: vec4<f32>, cover: f32, ice: f32, closed: f32, roll: f32) -> vec3<f32> {
-    let at = scene::camera.eye_world.xz;
+// The sky along r from p, its clouds in it, out of clouds.js's map of them
+// (dome.bk). spread: how far (radians) the ripples too fine to be drawn
+// scatter what they mirror.
+pub fn sky(dome: texture2d<vec4<f32>>, p: vec3<f32>, r: vec3<f32>, spread: f32) -> vec3<f32> {
+    let of = dome.sample_lod(custom::linear, dome_way::place(r), log2(1.0 + spread * (dome_way::SIDE as f32) * 0.32));
     // (Lit by the sun over them, not what they let down to the water.)
-    let cloud = heaven::glimpse(field, at + drift.xy, at + drift.zw, r, cover, ice, closed, dot(r, lighting::to_sun()),
-                                lighting::sun_light(p + vec3<f32>(0.0, heaven::TOP, 0.0)), lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)), roll);
-    return lighting::sky_along(r) * cloud.w + cloud.xyz;
+    return lighting::sky_along(r) * of.z + lighting::sun_light(p + vec3<f32>(0.0, heaven::TOP, 0.0)) * of.x +
+           lighting::sun_light(p + vec3<f32>(0.0, heaven::VEIL, 0.0)) * of.w + lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)) * (0.3183 * of.y);
 }

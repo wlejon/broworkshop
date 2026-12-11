@@ -2,7 +2,7 @@
 // the water, and blue damselflies that flutter along its edge, a way up from
 // where one starts: out while the sun is up and it is dry, each resting by turns.
 import { hook, Rows } from "/lib/nature/build.js";
-import { Shape } from "/app/birds.js";
+import { Shape } from "/lib/nature/plumage.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt } from "/app/land.js";
 import { fair } from "/lib/nature/weather.js";
 

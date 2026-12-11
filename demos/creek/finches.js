@@ -4,8 +4,7 @@
 // again somewhere else when they have sat a while.
 import { hook, Rows } from "/lib/nature/build.js";
 import { random, smooth, middle, pastEdge, landAt } from "/app/land.js";
-import { flier, mix } from "/app/birds.js";
-import { standing } from "/app/dipper.js";
+import { flier, mix, standing } from "/lib/nature/plumage.js";
 import { fair } from "/lib/nature/weather.js";
 
 const TAN = [0.105, 0.068, 0.042], BUFF = [0.2, 0.145, 0.095], WHITE = [0.36, 0.335, 0.29], INK = [0.012, 0.011, 0.012], CRIMSON = [0.17, 0.016, 0.011], GOLD = [0.42, 0.275, 0.025], IVORY = [0.3, 0.24, 0.19];
@@ -32,7 +31,7 @@ const FLYING = {
 export async function createFinches(scene, { stands, groundAt }) {
     const rnd = random(90210), shape = { capacity: COUNT, castsShadow: true };
     const still = scene.createInstancedMesh({ ...shape, name: 'finches', mesh: standing(STANDING) }), flying = scene.createInstancedMesh({ ...shape, name: 'finches flying', mesh: flier(FLYING) });
-    await hook(still, 'dipper');
+    await hook(still, 'standing', { tall: 0 });
     await hook(flying, 'bird', { shoulder: FLYING.shoulder, wrist: 0.05, gloss: 0.1, thin: 0.3 });
     for (const node of [still, flying]) { node.cullMargin = 0.2; node.visible = false; }
     const each = Array.from({ length: COUNT }, () => ({

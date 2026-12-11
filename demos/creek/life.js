@@ -3,7 +3,7 @@
 // current over the bed, and by night moths about the fire. By day the insects
 // keep off from where one starts (land.js's insectsAt), and none fly in rain.
 import { hook, Rows, Soup } from "/lib/nature/build.js";
-import { Shape, mix } from "/app/birds.js";
+import { Shape, mix } from "/lib/nature/plumage.js";
 import { random, smooth, middle, halfWidth, landAt, pastEdge, soilAt, insectsAt } from "/app/land.js";
 import { fair } from "/lib/nature/weather.js";
 

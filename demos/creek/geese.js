@@ -1,7 +1,7 @@
 // geese.js — a skein of greylag geese, now and then, going over high along the
 // glen: each off the wing of the one before it, beating steadily and calling.
 import { hook, Rows } from "/lib/nature/build.js";
-import { flier, mix } from "/app/birds.js";
+import { flier, mix } from "/lib/nature/plumage.js";
 import { random, smooth, middle, landAt } from "/app/land.js";
 import { fair } from "/lib/nature/weather.js";
 

@@ -107,6 +107,7 @@
         { "dir": "demos/render-lab" },
         { "dir": "demos/scaler" },
         { "dir": "demos/scene-audio" },
+        { "dir": "demos/shore" },
         { "dir": "demos/solver-lab" },
         { "dir": "demos/sound-match" },
         { "dir": "demos/spatial-audio" },

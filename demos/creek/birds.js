@@ -1,85 +1,8 @@
-// birds.js — what flies over the creek: swallows hawking along the stream by
-// day and buzzards in circles over the glen; none by night or under rain.
-// Each steers itself, leaning into its turns as far as they are tight, and
-// keeps off the land, the trees and the eye.
-import { hook, Rows } from "/lib/nature/build.js";
-import { random, smooth, middle, landAt } from "/app/land.js";
-import { fair } from "/lib/nature/weather.js";
-
-export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-
-/** Vertices and triangles as they are added, two-sided things as two skins. */
-export class Shape {
-    constructor() { this.p = []; this.uv = []; this.c = []; this.i = []; }
-    vertex(p, color, wing = 0, uv = [0, 0]) {
-        this.p.push(...p); this.uv.push(...uv); this.c.push(...color, wing);
-        return this.p.length / 3 - 1;
-    }
-    /** Rows of vertices joined into a sheet; `flip` turns its face over. */
-    sheet(rows, flip = false) {
-        for (let j = 0; j + 1 < rows.length; j++) {
-            for (let i = 0; i + 1 < rows[j].length; i++) {
-                const [a, b, c, d] = [rows[j][i], rows[j][i + 1], rows[j + 1][i], rows[j + 1][i + 1]];
-                this.i.push(...(flip ? [a, b, c, b, d, c] : [a, c, b, b, c, d]));
-            }
-        }
-    }
-    /** `seamless`: vertices in one place share their normals, so a sheet closed on itself shows no seam. */
-    mesh(seamless = false) {
-        const parts = { positions: new Float32Array(this.p), uvs: new Float32Array(this.uv), colors: new Float32Array(this.c), indices: new Uint32Array(this.i) };
-        const mesh = new Mesh(parts);
-        mesh.computeNormals();
-        if (!seamless) return mesh;
-        const n = new Float32Array(mesh.normals), at = new Map();
-        for (let i = 0; i < n.length / 3; i++) {
-            const k = [0, 1, 2].map((j) => Math.round(this.p[3 * i + j] * 1e6)).join();
-            at.set(k, [...(at.get(k) ?? []), i]);
-        }
-        for (const same of at.values()) {
-            const sum = [0, 1, 2].map((j) => same.reduce((a, i) => a + n[3 * i + j], 0)), l = Math.hypot(...sum);
-            // (The two skins of a fin face apart: each keeps its own.)
-            if (l > 0.2) for (const i of same) for (const j of [0, 1, 2]) n[3 * i + j] = sum[j] / l;
-        }
-        return new Mesh({ ...parts, normals: n });
-    }
-}
-
-/**
- * A flier, +Z its way, +Y up, +X its left. body: rings [z, half width, half
- * height, lift, back colour, belly colour]; wing: lead(s) and trail(s), the
- * edges' z at s (0 the shoulder, 1 the tip); tail: [from z, to z, half
- * width, how deep it is forked, back, belly].
- */
-export function flier({ body, shoulder, half, lead, trail, upper, under, tail, spans = 14 }) {
-    const s = new Shape(), SIDES = 12;
-    s.sheet(body.map(([z, w, h, y, back, belly]) => Array.from({ length: SIDES + 1 }, (_, i) => {
-        const a = i / SIDES * 2 * Math.PI, up = Math.cos(a);
-        return s.vertex([w * Math.sin(a), y + h * up, z], mix(belly, back, smooth(-0.35, 0.15, up)));
-    })), true);
-    for (const side of [-1, 1]) {
-        for (const top of [true, false]) {
-            const rows = [];
-            for (let j = 0; j <= spans; j++) {
-                const t = j / spans, x = shoulder + (half - shoulder) * t, a = lead(t), b = trail(t);
-                rows.push([0, 0.2, 0.55, 1].map((k) => {
-                    // Cambered, and as thick as an arm in front.
-                    const y = (a - b) * 0.12 * Math.sin(Math.PI * Math.sqrt(k)) + (top ? 1 : -1) * half * 0.006 * (1 - k) * (1 - t);
-                    return s.vertex([side * x, y, a + (b - a) * k], (top ? upper : under)(t, k), 1);
-                }));
-            }
-            s.sheet(rows, (side > 0) === top);
-        }
-    }
-    const [z0, z1, wide, fork, back, belly] = tail;
-    for (const top of [true, false]) {
-        const rows = [0, 0.5, 1].map((k) => Array.from({ length: 9 }, (_, i) => {
-            const u = i / 4 - 1, reach = (z1 - z0) * (1 - fork * (1 - Math.abs(u) ** 2.2));
-            return s.vertex([u * wide * (0.45 + 0.55 * k), top ? 0.0015 : 0, z0 + reach * k], top ? back : belly, 0, [0, k * k]);
-        }));
-        s.sheet(rows, !top);
-    }
-    return s.mesh();
-}
+// birds.js — what flies over the creek (flocks.js): swallows hawking along the
+// stream by day and buzzards in circles over the glen.
+import { mix } from "/lib/nature/plumage.js";
+import { createFlocks } from "/lib/nature/flocks.js";
+import { smooth, middle, landAt } from "/app/land.js";
 
 const INK = [0.01, 0.013, 0.026], SOOT = [0.02, 0.019, 0.02], RUST = [0.24, 0.05, 0.02], CREAM = [0.5, 0.42, 0.32];
 const SWALLOW = {
@@ -102,17 +25,21 @@ const BUZZARD = {
     tail: [-0.16, -0.36, 0.11, -0.12, UMBER, STRAW], spans: 40,
 };
 
-// How each goes: how many, m/s, how hard it turns (rad/s), where it heads
-// next (from the eye and its own chances), and how it works its wings.
 const KINDS = {
     swallow: {
-        shape: SWALLOW, count: 7, speed: [8, 12], turn: 3.4, quick: 5, wrist: 0.06, gloss: 0.75, thin: 0.15, floor: 0.3, lean: 1.25,
+        shape: SWALLOW, count: 7, speed: [8, 12], turn: 3.4, quick: 5, wrist: 0.06, gloss: 0.75, thin: 0.15, floor: 0.3, lean: 1.25, gone: 120,
         // (Here with the insects, and gone south with them.)
         when: ({ elevation, warm = 1 }) => elevation > 3 && warm > 0.4,
         next: (eye, rnd) => {
             // Low along the water, then up and round for another go.
             const z = eye[2] + (rnd() - 0.5) * 70, low = rnd() < 0.55, x = middle(z) + (rnd() - 0.5) * (low ? 1.6 : 15);
             return [x, low ? 0.32 + 0.5 * rnd() : Math.max(0, landAt(x, z)) + 2.5 + 9 * rnd(), z];
+        },
+        // Up and down the stream.
+        home: (eye, rnd, going) => {
+            if (going) return [middle(eye[2] + 190), 12, eye[2] + 190];
+            const z = eye[2] + (rnd() < 0.5 ? -1 : 1) * (50 + 30 * rnd()), x = middle(z) + (rnd() - 0.5) * 12;
+            return [x, Math.max(0, landAt(x, z)) + 3 + 8 * rnd(), z];
         },
         wings: (b, dt, rnd) => {
             // Some quick strokes and a glide, its hands back; always strokes to climb.
@@ -125,8 +52,13 @@ const KINDS = {
         },
     },
     buzzard: {
-        shape: BUZZARD, count: 2, wrist: 0.28, gloss: 0.25, thin: 0.3,
+        shape: BUZZARD, count: 2, wrist: 0.28, gloss: 0.25, thin: 0.3, gone: 360,
         when: ({ elevation }) => elevation > 5,
+        // One up the glen and one down it, in the sky between its sides; or away along it.
+        round: (b, own, eye, going) => {
+            const z = eye[2] + (own % 2 ? 1 : -1) * (going ? 460 : 150 + 30 * Math.sin(b.t * 0.011 + 2.4 * own));
+            return [middle(z) + 24 * Math.sin(b.t * 0.017 + 1.3 + 2 * own), z];
+        },
         wings: (b, dt, rnd) => {
             // Wings up in a shallow V, a few slow beats now and then.
             b.bout -= dt;
@@ -138,103 +70,4 @@ const KINDS = {
     },
 };
 
-/** How far off (m) a buzzard going home is out of sight. */
-const GONE = 360;
-
-/** Steer b for dt s towards where it is bound, off the land and the eye. */
-function fly(kind, b, dt, eye, rnd) {
-    b.left -= dt;
-    let to = b.to.map((v, i) => v - b.p[i]), far = Math.hypot(...to);
-    if (far < 2.5 || b.left < 0) {
-        b.to = kind.next(eye, rnd);
-        b.left = 2 + 4 * rnd();
-        b.pace = kind.speed[0] + (kind.speed[1] - kind.speed[0]) * rnd();
-        to = b.to.map((v, i) => v - b.p[i]);
-        far = Math.hypot(...to);
-    }
-    const want = to.map((v) => v / far);
-    // Over what the land will be a third of a second on.
-    const ahead = [0, 0.18, 0.4].map((t) => Math.max(0, landAt(b.p[0] + b.v[0] * t, b.p[2] + b.v[2] * t)));
-    const room = b.p[1] - Math.max(...ahead) - kind.floor;
-    if (room < 1) want[1] += 1.6 * (1 - Math.max(-1, room));
-    // Past the eye, not through it.
-    const off = b.p.map((v, i) => v - eye[i]), near = Math.hypot(...off);
-    if (near < 4) for (let i = 0; i < 3; i++) want[i] += off[i] / near * (4 - near) * 0.9;
-    const speed = Math.hypot(...b.v), way = b.v.map((v) => v / speed), n = Math.hypot(...want);
-    // It turns as hard as it can, and no harder at once.
-    let side = want.map((v, i) => v / n - way[i]);
-    const hard = Math.hypot(...side), most = Math.min(kind.turn, hard * 4);
-    side = side.map((v) => v / Math.max(hard, 1e-4) * most);
-    for (let i = 0; i < 3; i++) b.a[i] += (side[i] - b.a[i]) * Math.min(1, dt * kind.quick);
-    const pace = b.pace - 0.25 * b.v[1], next = speed + (pace - speed) * Math.min(1, dt * 1.5);
-    const turned = way.map((v, i) => v + b.a[i] * dt), m = Math.hypot(...turned);
-    for (let i = 0; i < 3; i++) { b.v[i] = turned[i] / m * next; b.p[i] += b.v[i] * dt; }
-    b.p[1] = Math.max(b.p[1], Math.max(0, landAt(b.p[0], b.p[2])) + 0.6 * kind.floor);
-    b.yaw = Math.atan2(b.v[0], b.v[2]);
-    b.tilt = -Math.asin(b.v[1] / next) * 0.9;
-    // Leant as a thing held up by its wings leans to turn so.
-    const round = (b.a[0] * Math.cos(b.yaw) - b.a[2] * Math.sin(b.yaw)) * next;
-    const lean = Math.max(-kind.lean, Math.min(kind.lean, -Math.atan2(round, 9.8)));
-    b.roll += (lean - b.roll) * Math.min(1, dt * 10);
-    b.hard = Math.abs(round) / 14;
-}
-
-/** Round and round, its circles wandering over the glen, or, as it is `going`, away along it. */
-function soar(b, dt, eye, own, going) {
-    b.t += dt;
-    const r = 34 + 9 * Math.sin(b.t * 0.05 + own), w = 9.5 / r * (own % 2 ? -1 : 1);
-    b.a0 += w * dt;
-    // (One up the glen and one down it, in the sky between its sides.)
-    const cz = eye[2] + (own % 2 ? 1 : -1) * (going ? GONE + 100 : 150 + 30 * Math.sin(b.t * 0.011 + 2.4 * own)), cx = middle(cz) + 24 * Math.sin(b.t * 0.017 + 1.3 + 2 * own);
-    // (Its circles follow the eye at a glider's leisure; home it goes straighter.)
-    b.mid ??= [cx, cz];
-    const fast = (going ? 15 : 4) * dt;
-    for (const [i, c] of [cx, cz].entries()) b.mid[i] += Math.max(-fast, Math.min(fast, c - b.mid[i]));
-    const x = b.mid[0] + r * Math.cos(b.a0), z = b.mid[1] + r * Math.sin(b.a0), up = Math.max(36 + 4 * own + 9 * Math.sin(b.t * 0.03 + own), landAt(x, z) + 18);
-    b.high = (b.high ?? up) + Math.max(-2 * dt, Math.min(2 * dt, up - (b.high ?? up)));
-    b.p = [x, b.high, z];
-    b.yaw = Math.atan2(-Math.sin(b.a0) * w, Math.cos(b.a0) * w);
-    b.tilt = 0.02;
-    b.roll = 0.28 * Math.sign(w);
-}
-
-export async function createBirds(scene) {
-    const rnd = random(5150), flocks = {};
-    for (const [name, kind] of Object.entries(KINDS)) {
-        const birds = Array.from({ length: kind.count }, () => ({
-            p: [0, 5, 0], v: [0, 0, 8], a: [0, 0, 0], to: [0, 5, 0], left: -1, pace: 8, yaw: 0, tilt: 0, roll: 0, hard: 0,
-            beat: rnd() * 6, work: 0, bout: rnd(), stroking: false, a0: rnd() * 6.283, t: rnd() * 100,
-        }));
-        const node = scene.createInstancedMesh({ name, mesh: flier(kind.shape), capacity: kind.count, castsShadow: false });
-        node.cullMargin = 0.7;
-        node.visible = false;
-        await hook(node, 'bird', { shoulder: kind.shape.shoulder, wrist: kind.wrist, gloss: kind.gloss, thin: kind.thin });
-        flocks[name] = { node, birds, kind };
-    }
-    return {
-        flocks,
-        /** Fly them on dt s about the eye, those of the hour. */
-        update(dt, eye, day) {
-            for (const { node, birds, kind } of Object.values(flocks)) {
-                const out = kind.when(day) && fair(day);
-                if (out && (!node.visible || (kind.next && Math.hypot(birds[0].p[0] - eye[0], birds[0].p[2] - eye[2]) > 160))) {
-                    // Come in from up and down the stream.
-                    for (const b of birds) if (kind.next) { b.p = kind.next([eye[0], eye[1], eye[2] + (rnd() < 0.5 ? -50 : 50)], rnd); b.v = [0, 0, b.p[2] > eye[2] ? -8 : 8]; b.left = -1; }
-                }
-                // What was about goes off down the stream before it is gone.
-                // (Out of the light a swallow is lost to sight a good deal sooner.)
-                const lost = kind.next ? 120 - 70 * (day.dark ?? 0) : GONE;
-                const going = !out && node.visible && birds.some((b) => Math.hypot(b.p[0] - eye[0], b.p[2] - eye[2]) < lost);
-                node.visible = out || going;
-                if (!node.visible) continue;
-                const rows = new Rows();
-                for (const [i, b] of birds.entries()) {
-                    if (going && kind.next) { b.to = [middle(eye[2] + 190), 12, eye[2] + 190]; b.left = 9; b.pace = 1.4 * kind.speed[1]; }
-                    if (kind.next) fly(kind, b, dt, eye, rnd); else soar(b, dt, eye, i, going);
-                    rows.add(b.yaw, b.tilt, b.roll, 1, ...b.p, ...kind.wings(b, dt, rnd));
-                }
-                node.setInstances(rows.data);
-            }
-        },
-    };
-}
+export const createBirds = (scene) => createFlocks(scene, landAt, KINDS);

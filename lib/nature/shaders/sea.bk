@@ -14,11 +14,7 @@ import mirror;
 import rings;
 
 struct Params {
-    drift: vec4<f32>,       // the clouds, as clouds.bk has them
-    cover: f32,
-    ice: f32,
-    closed: f32,
-    rain: f32,              // how hard it falls, 0..1
+    rain: f32,             // how hard it falls, 0..1
     pour: f32,              // how far it has come on to pour, 0..1
     corner: vec2<f32>,      // the water by the shore: where its grid starts (x, z), how big it is (m)
     size: vec2<f32>,
@@ -33,7 +29,8 @@ struct Params {
     d: vec4<f32>,
 }
 @binding(4, 0) var params: uniform<Params>;
-@binding(4, 1) var field: texture3d<vec4<f32>>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;         // clouds.js's noise
+@binding(4, 6) var dome: texture2d<vec4<f32>>;          // and its map of the sky
 @binding(4, 2) var lie: texture2d_array<vec4<f32>>;     // k_weave's
 @binding(4, 3) var lean: texture2d_array<vec4<f32>>;
 @binding(4, 4) var surf: texture2d_array<vec4<f32>>;    // k_show's
@@ -208,12 +205,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // are seen the most of, and they mirror the sky higher up.
     let f = 0.02 + 0.98 * pow(1.0 - c1, 5.0 * exp(-2.69 * spread)) / (1.0 + 22.7 * pow(spread, 1.5));
     let m = reflect(-view, n);
-    let dither = scene::band_dither(v.pixel);
     let r = normalize(vec3<f32>(m.x, max(m.y, 0.01 + 0.2 * max(-m.y, 0.0)) + 1.1 * spread * (1.0 - view.y), m.z));
     var mirrored = vec3<f32>(0.0);
     var stands = vec4<f32>(0.0);
     if (dist < 260.0) { stands = mirror::standing(v.world_pos, r, dist); }
-    if (stands.w < 0.99) { mirrored = mirror::sky(field, v.world_pos, r, params.drift, params.cover, params.ice, params.closed, dither); }
+    if (stands.w < 0.99) { mirrored = mirror::sky(dome, v.world_pos, r, spread); }
     mirrored = mix(mirrored, stands.xyz, stands.w);
 
     // Foam: threads of it where there is little, and white all over where a wave has just broken.

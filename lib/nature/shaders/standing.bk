@@ -1,16 +1,21 @@
-// The dipper standing (dipper.js): it curtseys on its legs and turns its
-// head, and its plumage is laid in small feathers.
+// A small bird standing (plumage.js's standing): it curtseys on its legs and
+// turns its head, or runs, and its plumage is laid in small feathers.
 module hook;
 
 import mesh;
 
-const HIP: vec3<f32> = vec3<f32>(0.0, 0.045, 0.0);
-const NECK: vec3<f32> = vec3<f32>(0.0, 0.094, 0.045);
+struct Params {
+    tall: f32,       // m it stands higher than a dipper
+}
+@binding(4, 0) var params: uniform<Params>;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     // instance_color: x how far down a curtsey it is, y and z its head's turn
-    // and nod (radians). uv: x how much goes with the head, y 1 on a leg.
+    // and nod (radians), w how far through a stride it is, 0..1, 0 standing.
+    // uv: x how much goes with the head, y 1 on a leg.
+    let HIP = vec3<f32>(0.0, 0.045 + params.tall, 0.0);
+    let NECK = HIP + vec3<f32>(0.0, 0.049, 0.045);
     let pose = v_in.instance_color;
     var p = v_in.pos;
     var n = v_in.normal;
@@ -30,6 +35,14 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let down = pose.x;
     if (v_in.uv.y > 0.5) {
         p.y *= 1.0 - 0.42 * down * smoothstep(0.0, 0.03, p.y);
+        if (pose.w > 0.0) {
+            // One leg swung forward, and bent up off the ground, as the other goes back.
+            let ph = 6.2832 * pose.w + select(p.x > 0.0, 3.1416, 0.0);
+            let a = 0.75 * cos(ph);
+            let low = HIP.y - p.y;
+            let up = 0.35 * max(-sin(ph), 0.0);
+            p = vec3<f32>(p.x * 0.7, HIP.y - low * cos(a) * (1.0 - up), p.z + low * sin(a));
+        }
     } else {
         // Down on its legs and tipped back, its head kept nearly level.
         let a = 0.22 * down * (1.0 - 0.7 * head);
