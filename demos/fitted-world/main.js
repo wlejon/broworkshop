@@ -16,6 +16,12 @@ import { fitStore, sourceHash } from "/lib/match/store.js";
 import { climateAt } from "/lib/match/climate.js";
 import { createWorld } from "/app/world.js";
 import { createFine } from "/app/fine.js";
+import {
+    hasExternalDem, hasExternalGlobal, hasExternalClimate, hasExternalMaterial,
+    fallbackRegions, loadFallbackRegion, prepareFallbackRegion,
+    fallbackBodyMap, fallbackMapAround, loadFallbackSwatch, fallbackClimate,
+} from "/app/fallback_targets.js";
+import { createLivingSite } from "/app/site.js";
 
 boot();
 const $ = (id) => document.getElementById(id);
@@ -23,7 +29,10 @@ const status = (t) => { $('status').textContent = t; };
 
 const terrain = compileTerrain(await loadTerrain());
 const material = compileMaterial(await loadMaterial());
-const REGIONS = regions();
+const USE_EXT_DEM = hasExternalDem();
+const USE_EXT_GLOBAL = hasExternalGlobal();
+const USE_EXT_CLIMATE = hasExternalClimate();
+const REGIONS = USE_EXT_DEM ? regions() : fallbackRegions();
 
 // How wide a swatch of each material is, metres: the scans' own sides.
 const COVER = 'Moss002';
@@ -40,14 +49,14 @@ const stage = $('stage');
 const box = stage.getBoundingClientRect();
 stage.width = Math.max(320, Math.round(box.width));
 stage.height = Math.max(240, Math.round(box.height));
-const scene = stage.getContext('scene');
+export const scene = stage.getContext('scene');
 const sky = daylight(scene, { presets: { day: { ...SKY.afternoon, sun: { elevation: 24, heading: 230 } } }, pcf: 3 });
 sky.apply('day');
 
 const FOV = 60;
 // adapt: the exposure's adaptation rates ({speedUp, speedDown}), faster while
 // the hours run on so the eye keeps up with a clock thousands of times fast.
-export const app = { world: null, fits: null, day: 337, hour: 14, adapt: undefined, clouds: null, cloudsOn: true, cloudDay: undefined, weather: null, cloudsReady: Promise.resolve(), eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
+export const app = { world: null, fits: null, site: null, siteView: false, day: 337, hour: 14, adapt: undefined, clouds: null, cloudsOn: true, cloudDay: undefined, weather: null, cloudsReady: Promise.resolve(), eye: { x: 0, z: 0, heading: 0.7, altitude: 2000, speed: 0 } };
 const out = bro.kernel.createBuffer(4);
 
 function heightOf(knobs, tile, x, z) {
@@ -128,7 +137,8 @@ function climateOf(region, fit) {
     if (fit.body.name !== 'earth') return null;
     const at = whereOf(region);
     if (!at) return null;
-    const c = store.or(`climate2:${region.label}`, () => {
+    const c = store.or(`climate2:${USE_EXT_CLIMATE ? 'ext' : 'fb'}:${region.label}`, () => {
+        if (!USE_EXT_CLIMATE) return fallbackClimate(at.lat);
         const got = climateAt(at.lat, at.lon, Math.max(1.5, fit.tile / 2000 / 111));
         return got ? { stations: got.stations, snowline: Array.from(got.snowline, (v) => Math.round(v)), treeline: Math.round(got.treeline), dryness: got.dryness } : { stations: 0 };
     });
@@ -452,17 +462,19 @@ function fitFresh(kind, id) {
     const t0 = Date.now();
     if (kind === 'land') {
         const region = REGIONS.find((r) => r.label === id);
-        const target = prepareRegion(terrain, region);
+        const useExt = region.lat !== undefined ? USE_EXT_GLOBAL && USE_EXT_DEM : USE_EXT_DEM;
+        const target = useExt ? prepareRegion(terrain, region) : prepareFallbackRegion(terrain, region);
         const r = fitLand(terrain, target);
         // Water where the place has sea: 2% of it at or under 0. A flat plain
         // the fit lays at its sea level is drawn as land.
-        const h = loadRegion(region, LAND_LEVEL, LAND_N).heights;
+        const h = useExt ? loadRegion(region, LAND_LEVEL, LAND_N).heights : target.heights;
         let wet = 0;
         for (const v of h) if (v <= 0.001) wet++;
         return { knobs: r.values, tile: LAND_N * target.cell * 1000, from: r.from, ms: Date.now() - t0, title: region.title, body: bodyOf(region), sea: wet > 0.02 * h.length };
     }
     const sw = SWATCHES.find((s) => s.id === id);
-    const target = prepareSwatch(material, loadSwatch(sw, MAT_N));
+    const swData = hasExternalMaterial(sw) ? loadSwatch(sw, MAT_N) : loadFallbackSwatch(sw, MAT_N);
+    const target = prepareSwatch(material, swData);
     const r = fitMaterial(material, target);
     const M = r.best.stats.M;
     return { knobs: r.values, mean: [M[2], M[4], M[6]], size: sizeOf(id), from: r.from, ms: Date.now() - t0, title: sw.title };
@@ -522,6 +534,7 @@ export function make(place, rock, soil) {
     $('fits').textContent = `${land.title}: land fitted in ${took(land)}; ${r.title} as rock in ${took(r)}; ${s.title} as soil in ${took(s)}; ${g.title} as the green in ${took(g)}`
         + (land.climate ? `; tree line ${(land.climate.treeline / 1000).toFixed(1)} km, ${Math.round(greenOf(land.climate) * 100)}% green (${land.climate.stations} weather stations)` : '');
     status(`${land.title} with ${r.title.toLowerCase()} and ${s.title.toLowerCase()}: three fits, drawn by the GPU from their sources alone`);
+    if (app.site?.ready) app.site.setOrigin(app.eye.x, app.eye.z);
     setDay(app.day);
 }
 
@@ -575,20 +588,57 @@ export function look(dt) {
     app.world.setTrees(...trees());
     const g = groundAt(e.x, e.z);
     const y = g + e.altitude;
-    // Looking some 8 degrees below the horizon (more when low, to see the
-    // ground at the feet), or e.down (the drop a metre ahead, 0.14 that 8°).
-    const d = Math.max(4, e.altitude * 3);
-    const tx = e.x + Math.sin(e.heading) * d, tz = e.z - Math.cos(e.heading) * d;
-    const ty = y - Math.max(e.altitude * 3 * (e.down ?? 0.14), 1.4);
-    scene.setCamera({ fov: FOV, near: Math.max(0.05, e.altitude * 0.02), far: Math.max(1200000, e.altitude * 3), up: [0, 1, 0], position: [e.x, y, e.z], target: [tx, ty, tz] });
+    let camPos, camTarget;
+    if (app.site?.ready && app.siteView && e.altitude <= 250) {
+        const [ox, baseY, oz] = app.site.origin;
+        camPos = [ox + 5.6, baseY + 2.5, oz + 5.2];
+        camTarget = [ox + 0.4, baseY + 0.65, oz - 0.6];
+    } else {
+        // Looking some 8 degrees below the horizon (more when low, to see the
+        // ground at the feet), or e.down (the drop a metre ahead, 0.14 that 8°).
+        const d = Math.max(4, e.altitude * 3);
+        const tx = e.x + Math.sin(e.heading) * d, tz = e.z - Math.cos(e.heading) * d;
+        const ty = y - Math.max(e.altitude * 3 * (e.down ?? 0.14), 1.4);
+        camPos = [e.x, y, e.z];
+        camTarget = [tx, ty, tz];
+    }
+    scene.setCamera({ fov: FOV, near: Math.max(0.05, e.altitude * 0.02), far: Math.max(1200000, e.altitude * 3), up: [0, 1, 0], position: camPos, target: camTarget });
+    if (app.site?.ready) {
+        const wantSite = e.altitude <= 250;
+        if (app.site.visible !== wantSite) app.site.setVisible(wantSite);
+        if (wantSite && dt > 0) app.site.step(dt, { position: camPos, target: camTarget });
+    }
     $('alt-value').textContent = e.altitude >= 1000 ? `${(e.altitude / 1000).toFixed(1)} km` : `${e.altitude.toFixed(e.altitude < 10 ? 1 : 0)} m`;
 }
 
 /** The eye's height over the ground, metres. */
 export function setAltitude(m) {
     app.eye.altitude = m;
+    if (m > 250) app.siteView = false;
     $('alt').value = String(Math.log10(m));
     look(0);
+}
+
+/** Descends to the living 3D ground site (initializing it on first entry). */
+export async function enterGroundSite() {
+    if (!app.world) make($('place').value, $('rock').value, $('soil').value);
+    if (!app.site) app.site = createLivingSite(scene, { groundAt, status });
+    await app.site.init(app.eye.x, app.eye.z);
+    app.siteView = true;
+    app.site.setVisible(true);
+    setAltitude(2.4);
+    return app.site;
+}
+
+/** Advance the living ground site by dt seconds (syncing camera listener). */
+export function stepSite(dt = 1 / 30) {
+    if (!app.site?.ready || !app.site.visible) return;
+    const [ox, baseY, oz] = app.site.origin;
+    const cam = {
+        position: [ox + 5.6, baseY + 2.5, oz + 5.2],
+        target: [ox + 0.4, baseY + 0.65, oz - 0.6],
+    };
+    app.site.step(dt, cam);
 }
 
 // The day played on (the ▶ by the hour): an hour every 2 s, into the next day past midnight.
@@ -620,6 +670,10 @@ $('make').addEventListener('click', () => {
     status('fitting…');
     requestAnimationFrame(() => make($('place').value, $('rock').value, $('soil').value));
 });
+$('ground-site').addEventListener('click', () => {
+    status('descending to living ground site…');
+    enterGroundSite();
+});
 $('alt').addEventListener('input', () => setAltitude(10 ** Number($('alt').value)));
 $('speed').addEventListener('input', () => { app.eye.speed = Number($('speed').value); });
 $('turn').addEventListener('input', () => { app.eye.heading = Number($('turn').value) * Math.PI / 180; look(0); });
@@ -650,7 +704,7 @@ $('toward').addEventListener('change', () => toward($('toward').value, Number($(
 const maps = {};
 export function drawMap(body) {
     const W = 360, H = 180;
-    const h = maps[body] || (maps[body] = bodyMap(body, W, H));
+    const h = maps[body] || (maps[body] = USE_EXT_GLOBAL ? bodyMap(body, W, H) : fallbackBodyMap(body, W, H));
     let lo = Infinity, hi = -Infinity;
     for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     const ctx = $('map').getContext('2d');
@@ -724,7 +778,7 @@ export function realFrom(body, lat, lon) {
     const land = app.fits.land;
     const metres = BODIES[body].cell * 1000;
     const t0 = Date.now();
-    const h = mapAround(body, lat, lon, MAP_N, metres);
+    const h = USE_EXT_GLOBAL ? mapAround(body, lat, lon, MAP_N, metres) : fallbackMapAround(body, lat, lon, MAP_N, metres);
     const rough = roughness(h, MAP_N);
     const data = new Float32Array(MAP_N * MAP_N * 2);
     for (let k = 0; k < h.length; k++) { data[2 * k] = h[k]; data[2 * k + 1] = rough[k]; }
@@ -732,7 +786,7 @@ export function realFrom(body, lat, lon) {
     // On the Earth, the 30 m GLO-30 tiles about the eye nested in the map
     // (fine.js), fetched as the eye nears them: the fit's octaves start finer
     // there, past 3.5 texels.
-    const fine = body === 'earth' ? createFine(lat, lon, land.body.radius) : null;
+    const fine = (body === 'earth' && USE_EXT_DEM) ? createFine(lat, lon, land.body.radius) : null;
     // The Earth's real colour (Blue Marble) over the same grid, by month.
     const colour = body === 'earth' && hasColour(7) ? { lat, lon, n: MAP_N, metres, months: [] } : null;
     app.fits = { ...app.fits, map: { h, rough, n: MAP_N, metres, x: -side / 2, z: -side / 2 }, fine, colour };
@@ -741,7 +795,7 @@ export function realFrom(body, lat, lon) {
     // The outer map: the same land OUTER times coarser and wider about it,
     // to the horizon from orbit (its colour by colourOfDay, clouds by loadClouds).
     const om = metres * OUTER, oside = MAP_N * om;
-    const oh = mapAround(body, lat, lon, MAP_N, om), orough = roughness(oh, MAP_N);
+    const oh = USE_EXT_GLOBAL ? mapAround(body, lat, lon, MAP_N, om) : fallbackMapAround(body, lat, lon, MAP_N, om), orough = roughness(oh, MAP_N);
     const odata = new Float32Array(MAP_N * MAP_N * 2);
     for (let k = 0; k < oh.length; k++) { odata[2 * k] = oh[k]; odata[2 * k + 1] = orough[k]; }
     app.fits.outer = { data: odata, n: MAP_N, metres: om, x: -oside / 2, z: -oside / 2, side: oside, colours: [], month: -1 };
