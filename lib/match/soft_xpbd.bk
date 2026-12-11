@@ -1,0 +1,327 @@
+// soft_xpbd.bk — Graph-colored parallel GPU XPBD cloth & soft-tissue solver
+// with two-way box3d rigid collision impulse reporting and differentiable
+// material drape compliance fitting (`drape_loss` via `knobGradGrid`).
+
+@knob const COMPLIANCE_STRETCH: f32 = 0.00001;
+@knob const COMPLIANCE_BEND: f32 = 0.004;
+@knob const DAMPING: f32 = 0.02;
+@knob const FRICTION: f32 = 0.35;
+
+@kernel @grid(1)
+pub fn xpbd_predict(
+    g: grid<1>,
+    pos: read_store<f32, 1>,
+    vel: rw_store<f32, 1>,
+    inv_mass: read_store<f32, 1>,
+    dt: f32,
+    gx: f32,
+    gy: f32,
+    gz: f32,
+    pred: write_store<f32, 1>,
+) {
+    let i: i32 = g.x();
+    let o: i32 = i * 3;
+    let w: f32 = inv_mass[i];
+    if w <= 0.0 {
+        pred[o + 0] = pos[o + 0];
+        pred[o + 1] = pos[o + 1];
+        pred[o + 2] = pos[o + 2];
+        vel[o + 0] = 0.0;
+        vel[o + 1] = 0.0;
+        vel[o + 2] = 0.0;
+        return;
+    }
+    let damp: f32 = clamp(1.0 - DAMPING * dt * 60.0, 0.85, 1.0);
+    let vx: f32 = (vel[o + 0] + gx * dt) * damp;
+    let vy: f32 = (vel[o + 1] + gy * dt) * damp;
+    let vz: f32 = (vel[o + 2] + gz * dt) * damp;
+    vel[o + 0] = vx;
+    vel[o + 1] = vy;
+    vel[o + 2] = vz;
+    pred[o + 0] = pos[o + 0] + vx * dt;
+    pred[o + 1] = pos[o + 1] + vy * dt;
+    pred[o + 2] = pos[o + 2] + vz * dt;
+}
+
+@kernel @grid(1)
+pub fn xpbd_zero_lambdas(g: grid<1>, lambdas: write_store<f32, 1>) {
+    lambdas[g.x()] = 0.0;
+}
+
+// Race-free parallel XPBD distance constraint projection for one vertex-disjoint color.
+// `is_bend`: 0 -> COMPLIANCE_STRETCH, 1 -> COMPLIANCE_BEND.
+@kernel @grid(1)
+pub fn xpbd_solve_color(
+    g: grid<1>,
+    pairs: read_store<f32, 1>,
+    rest_len: read_store<f32, 1>,
+    inv_mass: read_store<f32, 1>,
+    lambdas: rw_store<f32, 1>,
+    pred: rw_store<f32, 1>,
+    inv_dt2: f32,
+    is_bend: i32,
+    offset: i32,
+) {
+    let c: i32 = offset + g.x();
+    let i: i32 = i32(pairs[c * 2 + 0] + 0.5);
+    let j: i32 = i32(pairs[c * 2 + 1] + 0.5);
+    let wi: f32 = inv_mass[i];
+    let wj: f32 = inv_mass[j];
+    let wsum: f32 = wi + wj;
+    if wsum <= 1e-8 {
+        return;
+    }
+
+    let oi: i32 = i * 3;
+    let oj: i32 = j * 3;
+    let dx: f32 = pred[oi + 0] - pred[oj + 0];
+    let dy: f32 = pred[oi + 1] - pred[oj + 1];
+    let dz: f32 = pred[oi + 2] - pred[oj + 2];
+    let dist: f32 = sqrt(dx * dx + dy * dy + dz * dz + 1e-12);
+    let err: f32 = dist - rest_len[c];
+
+    var alpha: f32 = COMPLIANCE_STRETCH * inv_dt2;
+    if is_bend != 0 {
+        alpha = COMPLIANCE_BEND * inv_dt2;
+    }
+    let old_lam: f32 = lambdas[c];
+    let dlam: f32 = (-err - alpha * old_lam) / (wsum + alpha);
+    lambdas[c] = old_lam + dlam;
+
+    let inv_d: f32 = 1.0 / dist;
+    let nx: f32 = dx * inv_d;
+    let ny: f32 = dy * inv_d;
+    let nz: f32 = dz * inv_d;
+
+    if wi > 0.0 {
+        let si: f32 = wi * dlam;
+        pred[oi + 0] = pred[oi + 0] + nx * si;
+        pred[oi + 1] = pred[oi + 1] + ny * si;
+        pred[oi + 2] = pred[oi + 2] + nz * si;
+    }
+    if wj > 0.0 {
+        let sj: f32 = -wj * dlam;
+        pred[oj + 0] = pred[oj + 0] + nx * sj;
+        pred[oj + 1] = pred[oj + 1] + ny * sj;
+        pred[oj + 2] = pred[oj + 2] + nz * sj;
+    }
+}
+
+// Collides predicted soft vertices against ground plane and rigid sphere colliders.
+// `colliders` stride 8: [cx, cy, cz, radius, vx, vy, vz, body_slot]
+// `delta_p` stride 4 per vertex: [dpx, dpy, dpz, hit_slot_plus_1] (0 = no rigid hit).
+@kernel @grid(1)
+pub fn xpbd_collide_bodies(
+    g: grid<1>,
+    colliders: read_store<f32, 1>,
+    n_colliders: i32,
+    ground_y: f32,
+    thickness: f32,
+    dt: f32,
+    inv_mass: read_store<f32, 1>,
+    pos: read_store<f32, 1>,
+    pred: rw_store<f32, 1>,
+    delta_p: write_store<f32, 1>,
+) {
+    let i: i32 = g.x();
+    let o: i32 = i * 3;
+    let d_o: i32 = i * 4;
+    delta_p[d_o + 0] = 0.0;
+    delta_p[d_o + 1] = 0.0;
+    delta_p[d_o + 2] = 0.0;
+    delta_p[d_o + 3] = 0.0;
+
+    if inv_mass[i] <= 0.0 {
+        return;
+    }
+
+    var px: f32 = pred[o + 0];
+    var py: f32 = pred[o + 1];
+    var pz: f32 = pred[o + 2];
+
+    // Ground plane with tangential friction
+    let floor_y: f32 = ground_y + thickness;
+    if py < floor_y {
+        py = floor_y;
+        let fric: f32 = clamp(FRICTION, 0.0, 0.95);
+        px = px - (px - pos[o + 0]) * fric;
+        pz = pz - (pz - pos[o + 2]) * fric;
+    }
+
+    // Dynamic box3d sphere colliders
+    var hit_slot: f32 = 0.0;
+    var acc_dx: f32 = 0.0;
+    var acc_dy: f32 = 0.0;
+    var acc_dz: f32 = 0.0;
+
+    for c in 0..n_colliders {
+        let co: i32 = c * 8;
+        let cx: f32 = colliders[co + 0];
+        let cy: f32 = colliders[co + 1];
+        let cz: f32 = colliders[co + 2];
+        let rad: f32 = colliders[co + 3] + thickness;
+        let bvx: f32 = colliders[co + 4];
+        let bvy: f32 = colliders[co + 5];
+        let bvz: f32 = colliders[co + 6];
+        let slot: f32 = colliders[co + 7];
+
+        let dx: f32 = px - cx;
+        let dy: f32 = py - cy;
+        let dz: f32 = pz - cz;
+        let d2: f32 = dx * dx + dy * dy + dz * dz;
+        if d2 < rad * rad {
+            let d: f32 = sqrt(max(d2, 1e-10));
+            let inv_d: f32 = 1.0 / d;
+            let nx: f32 = dx * inv_d;
+            let ny: f32 = dy * inv_d;
+            let nz: f32 = dz * inv_d;
+            let pen: f32 = rad - d;
+
+            let push_x: f32 = nx * pen;
+            let push_y: f32 = ny * pen;
+            let push_z: f32 = nz * pen;
+            px += push_x;
+            py += push_y;
+            pz += push_z;
+
+            // Relative tangential motion damping (Coulomb friction)
+            let rdx: f32 = (px - pos[o + 0]) - bvx * dt;
+            let rdy: f32 = (py - pos[o + 1]) - bvy * dt;
+            let rdz: f32 = (pz - pos[o + 2]) - bvz * dt;
+            let rn: f32 = rdx * nx + rdy * ny + rdz * nz;
+            let tx: f32 = rdx - rn * nx;
+            let ty: f32 = rdy - rn * ny;
+            let tz: f32 = rdz - rn * nz;
+            let f_scale: f32 = clamp(FRICTION, 0.0, 0.9);
+            px -= tx * f_scale;
+            py -= ty * f_scale;
+            pz -= tz * f_scale;
+
+            acc_dx += push_x - tx * f_scale;
+            acc_dy += push_y - ty * f_scale;
+            acc_dz += push_z - tz * f_scale;
+            hit_slot = slot + 1.0;
+        }
+    }
+
+    pred[o + 0] = px;
+    pred[o + 1] = py;
+    pred[o + 2] = pz;
+    delta_p[d_o + 0] = acc_dx;
+    delta_p[d_o + 1] = acc_dy;
+    delta_p[d_o + 2] = acc_dz;
+    delta_p[d_o + 3] = hit_slot;
+}
+
+@kernel @grid(1)
+pub fn xpbd_finalize(
+    g: grid<1>,
+    pred: read_store<f32, 1>,
+    inv_mass: read_store<f32, 1>,
+    inv_dt: f32,
+    pos: rw_store<f32, 1>,
+    vel: rw_store<f32, 1>,
+) {
+    let i: i32 = g.x();
+    let o: i32 = i * 3;
+    if inv_mass[i] <= 0.0 {
+        vel[o + 0] = 0.0;
+        vel[o + 1] = 0.0;
+        vel[o + 2] = 0.0;
+        return;
+    }
+    vel[o + 0] = (pred[o + 0] - pos[o + 0]) * inv_dt;
+    vel[o + 1] = (pred[o + 1] - pos[o + 1]) * inv_dt;
+    vel[o + 2] = (pred[o + 2] - pos[o + 2]) * inv_dt;
+    pos[o + 0] = pred[o + 0];
+    pos[o + 1] = pred[o + 1];
+    pos[o + 2] = pred[o + 2];
+}
+
+// Differentiable 5-node pinned drape strip for material compliance calibration.
+// `specs` stride 4: [span_len, gravity, target_sag, target_bend_sag]
+// Evaluates a compact XPBD equilibrium of a symmetric 5-node strip (nodes 0 & 4
+// pinned at +/- span/2, nodes 1,2,3 free under gravity) directly wrt
+// COMPLIANCE_STRETCH & COMPLIANCE_BEND via knobGradGrid!
+pub fn drape_loss(g: grid<1>, specs: read_store<f32, 1>) -> f32 {
+    let i: i32 = g.x();
+    let span: f32 = specs[i * 4 + 0];
+    let grav: f32 = specs[i * 4 + 1];
+    let target_mid_sag: f32 = specs[i * 4 + 2];
+    let target_qtr_sag: f32 = specs[i * 4 + 3];
+
+    let seg: f32 = span * 0.25;
+    let dt: f32 = 0.025;
+    let inv_dt2: f32 = 1.0 / (dt * dt);
+    let a_s: f32 = max(COMPLIANCE_STRETCH, 1e-7) * inv_dt2;
+    let a_b: f32 = max(COMPLIANCE_BEND, 1e-6) * inv_dt2;
+
+    // Symmetric half-strip: p0=(0,0) pinned, p1=(x1,y1), p2=(span/2, y2) center.
+    var x1: f32 = seg;
+    var y1: f32 = -0.02;
+    var y2: f32 = -0.04;
+    var vx1: f32 = 0.0;
+    var vy1: f32 = 0.0;
+    var vy2: f32 = 0.0;
+    let x2: f32 = span * 0.5;
+    let rest_b: f32 = seg * 2.0;
+
+    for step in 0..24 {
+        let px1_0: f32 = x1;
+        let py1_0: f32 = y1;
+        let py2_0: f32 = y2;
+        vx1 = vx1 * 0.85;
+        vy1 = (vy1 - grav * dt) * 0.85;
+        vy2 = (vy2 - grav * dt) * 0.85;
+        x1 += vx1 * dt;
+        y1 += vy1 * dt;
+        y2 += vy2 * dt;
+
+        // 4 XPBD Gauss-Seidel iterations per substep
+        for it in 0..4 {
+            // Stretch 0-1 (p0 pinned)
+            let d01: f32 = sqrt(x1 * x1 + y1 * y1 + 1e-8);
+            let dl01: f32 = -(d01 - seg) / (1.0 + a_s);
+            x1 += dl01 * (x1 / d01);
+            y1 += dl01 * (y1 / d01);
+
+            // Stretch 1-2 (symmetric about x2)
+            let dx12: f32 = x1 - x2;
+            let dy12: f32 = y1 - y2;
+            let d12: f32 = sqrt(dx12 * dx12 + dy12 * dy12 + 1e-8);
+            let dl12: f32 = -(d12 - seg) / (2.0 + a_s);
+            x1 += dl12 * (dx12 / d12);
+            y1 += dl12 * (dy12 / d12);
+            y2 -= 2.0 * dl12 * (dy12 / d12);
+
+            // Bend 0-2 (p0=(0,0) to center (x2, y2))
+            let d02: f32 = sqrt(x2 * x2 + y2 * y2 + 1e-8);
+            let dl02: f32 = -(d02 - rest_b) / (1.0 + a_b);
+            y2 += dl02 * (y2 / d02);
+
+            // Bend 1-3 (mirror across x2: horizontal distance 2*(x2-x1))
+            let d13: f32 = max(2.0 * (x2 - x1), 1e-4);
+            let dl13: f32 = -(d13 - rest_b) / (2.0 + a_b);
+            x1 -= dl13;
+        }
+        vx1 = (x1 - px1_0) / dt;
+        vy1 = (y1 - py1_0) / dt;
+        vy2 = (y2 - py2_0) / dt;
+    }
+
+    let sag_mid: f32 = -y2;
+    let sag_qtr: f32 = -y1;
+    let em: f32 = sag_mid - target_mid_sag;
+    let eq: f32 = sag_qtr - target_qtr_sag;
+    return em * em + 0.5 * eq * eq;
+}
+
+@kernel @grid(1)
+pub fn eval_drape_loss(
+    g: grid<1>,
+    specs: read_store<f32, 1>,
+    inv_n: f32,
+    out_loss: rw_store<f32, 1>,
+) {
+    out_loss.atomic_add(0, drape_loss(g, specs) * inv_n);
+}

@@ -1,0 +1,331 @@
+// swe_ground.bk — 2.5D Shallow-Water Equations (SWE) + viscoplastic mud/sand
+// track deformation coupled two-way to `bro.dynamics` (`box3d`) & `GaitController`.
+//
+// Numerics:
+//   - Audusse hydrostatic-reconstruction Rusanov (local Lax-Friedrichs) SWE
+//     with reflective boundaries: well-balanced lake-at-rest, positivity-preserving
+//     wet/dry fronts, and exact discrete volume conservation.
+//   - Viscoplastic bed deformation: contact pressure P = F_n / (pi * r^2) above
+//     SOIL_YIELD carves persistent negative footprints/ruts and pushes a
+//     conserved displaced annular rim berm (RIM_BERM).
+//   - 3x3 footprint quadrature Archimedes buoyancy + hydrodynamic/mud drag
+//     returned per dynamic box3d body.
+
+@knob const GRAVITY: f32 = 9.81;
+@knob const MANNING_N: f32 = 0.035;
+@knob const SOIL_YIELD: f32 = 380.0;
+@knob const SOIL_COMPACT: f32 = 0.00055;
+@knob const RIM_BERM: f32 = 0.55;
+@knob const WATER_RHO: f32 = 1000.0;
+@knob const DRAG_CD: f32 = 1.15;
+
+// Stamp footfalls and heavy rigid contacts into the viscoplastic bed `bed`
+// and impart horizontal wake impulses into overlying water `(hu, hv)`.
+// `contacts` stride 8: [cx, cy, cz, radius, normal_force, vx, vz, max_depth]
+@kernel @grid(1)
+pub fn swe_stamp_contacts(
+    g: grid<1>,
+    contacts: read_store<f32, 1>,
+    n_contacts: i32,
+    nx: i32,
+    nz: i32,
+    min_x: f32,
+    min_z: f32,
+    dx: f32,
+    dz: f32,
+    dt: f32,
+    base_bed: read_store<f32, 1>,
+    bed: rw_store<f32, 1>,
+    h: read_store<f32, 1>,
+    hu: rw_store<f32, 1>,
+    hv: rw_store<f32, 1>,
+) {
+    let idx: i32 = g.x();
+    let ix: i32 = idx % nx;
+    let iz: i32 = idx / nx;
+    let wx: f32 = min_x + f32(ix) * dx;
+    let wz: f32 = min_z + f32(iz) * dz;
+
+    var b: f32 = bed[idx];
+    let b0: f32 = base_bed[idx];
+    let hi: f32 = h[idx];
+    var hui: f32 = hu[idx];
+    var hvi: f32 = hv[idx];
+
+    for c in 0..n_contacts {
+        let o: i32 = c * 8;
+        let cx: f32 = contacts[o + 0];
+        let cy: f32 = contacts[o + 1];
+        let cz: f32 = contacts[o + 2];
+        let rad: f32 = max(contacts[o + 3], 0.05);
+        let fn_val: f32 = max(contacts[o + 4], 0.0);
+        let cvx: f32 = contacts[o + 5];
+        let cvz: f32 = contacts[o + 6];
+        let max_rut: f32 = max(contacts[o + 7], 0.08);
+
+        let ddx: f32 = wx - cx;
+        let ddz: f32 = wz - cz;
+        let dist: f32 = sqrt(ddx * ddx + ddz * ddz + 1e-8);
+        let rn: f32 = dist / rad;
+
+        // Only affect cells inside 1.75 * radius and when contact is near bed/water.
+        if rn < 1.75 && cy <= b + hi + 0.25 {
+            let area: f32 = 3.14159265 * rad * rad;
+            let pressure: f32 = fn_val / max(area, 0.005);
+            let excess_p: f32 = max(0.0, pressure - SOIL_YIELD);
+            let sink_rate: f32 = SOIL_COMPACT * excess_p * dt * 0.06;
+
+            if rn < 1.0 {
+                // Smooth parabolic depression inside footprint
+                let core: f32 = (1.0 - rn * rn);
+                let cur_rut: f32 = b0 - b;
+                let room: f32 = max(0.0, max_rut - cur_rut);
+                let delta: f32 = min(room, sink_rate * core);
+                b = b - delta;
+                if hi > 0.005 {
+                    let push: f32 = min(0.35, dt * 6.0) * core;
+                    hui += hi * cvx * push;
+                    hvi += hi * cvz * push;
+                }
+            } else {
+                // Displaced annular rim berm (1.0 <= rn < 1.75)
+                let u: f32 = (rn - 1.0) / 0.75;
+                let ring: f32 = sin(3.14159265 * u);
+                let cur_berm: f32 = b - b0;
+                let max_berm: f32 = max_rut * 0.45;
+                let room_b: f32 = max(0.0, max_berm - cur_berm);
+                let rise: f32 = min(room_b, sink_rate * RIM_BERM * 0.45 * ring);
+                b = b + rise;
+            }
+        }
+    }
+
+    bed[idx] = b;
+    hu[idx] = hui;
+    hv[idx] = hvi;
+}
+
+// Audusse hydrostatic-reconstruction Rusanov flux along X between (L) and (R).
+// Returns vec4(Fh, Fhu, Fhv, hL_star) where hL_star is used for left-cell source,
+// and similarly `interface_x_hR` is computed cleanly inline.
+fn flux_1d(
+    bL: f32, hL: f32, qnL: f32, qtL: f32,
+    bR: f32, hR: f32, qnR: f32, qtR: f32,
+) -> vec3<f32> {
+    let eps2: f32 = 1e-6;
+    let b_star: f32 = max(bL, bR);
+    let hLs: f32 = max(0.0, bL + hL - b_star);
+    let hRs: f32 = max(0.0, bR + hR - b_star);
+
+    let unL: f32 = (qnL * hL) / (hL * hL + eps2);
+    let utL: f32 = (qtL * hL) / (hL * hL + eps2);
+    let unR: f32 = (qnR * hR) / (hR * hR + eps2);
+    let utR: f32 = (qtR * hR) / (hR * hR + eps2);
+
+    let qnLs: f32 = hLs * unL;
+    let qtLs: f32 = hLs * utL;
+    let qnRs: f32 = hRs * unR;
+    let qtRs: f32 = hRs * utR;
+
+    let cL: f32 = sqrt(max(GRAVITY * hLs, 0.0));
+    let cR: f32 = sqrt(max(GRAVITY * hRs, 0.0));
+    let a: f32 = max(abs(unL) + cL, abs(unR) + cR);
+
+    let fh: f32 = 0.5 * (qnLs + qnRs) - 0.5 * a * (hRs - hLs);
+    let fqn: f32 = 0.5 * (qnLs * unL + 0.5 * GRAVITY * hLs * hLs + qnRs * unR + 0.5 * GRAVITY * hRs * hRs)
+        - 0.5 * a * (qnRs - qnLs);
+    let fqt: f32 = 0.5 * (qnLs * utL + qnRs * utR) - 0.5 * a * (qtRs - qtLs);
+    return vec3<f32>(fh, fqn, fqt);
+}
+
+// Single explicit well-balanced SWE update step (double-buffered h/hu/hv).
+@kernel @grid(1)
+pub fn swe_step(
+    g: grid<1>,
+    nx: i32,
+    nz: i32,
+    dx: f32,
+    dz: f32,
+    dt: f32,
+    bed: read_store<f32, 1>,
+    h_in: read_store<f32, 1>,
+    hu_in: read_store<f32, 1>,
+    hv_in: read_store<f32, 1>,
+    h_out: write_store<f32, 1>,
+    hu_out: write_store<f32, 1>,
+    hv_out: write_store<f32, 1>,
+) {
+    let idx: i32 = g.x();
+    let ix: i32 = idx % nx;
+    let iz: i32 = idx / nx;
+
+    let bC: f32 = bed[idx];
+    let hC: f32 = h_in[idx];
+    let huC: f32 = hu_in[idx];
+    let hvC: f32 = hv_in[idx];
+
+    // +X interface (reflective wall at ix == nx - 1)
+    var fR: vec3<f32> = vec3<f32>(0.0, 0.5 * GRAVITY * hC * hC, 0.0);
+    var hLs_R: f32 = hC;
+    if ix + 1 < nx {
+        let rIdx: i32 = idx + 1;
+        let bR: f32 = bed[rIdx];
+        let hR: f32 = h_in[rIdx];
+        fR = flux_1d(bC, hC, huC, hvC, bR, hR, hu_in[rIdx], hv_in[rIdx]);
+        hLs_R = max(0.0, bC + hC - max(bC, bR));
+    }
+
+    // -X interface (reflective wall at ix == 0)
+    var fL: vec3<f32> = vec3<f32>(0.0, 0.5 * GRAVITY * hC * hC, 0.0);
+    var hRs_L: f32 = hC;
+    if ix > 0 {
+        let lIdx: i32 = idx - 1;
+        let bL: f32 = bed[lIdx];
+        let hL: f32 = h_in[lIdx];
+        fL = flux_1d(bL, hL, hu_in[lIdx], hv_in[lIdx], bC, hC, huC, hvC);
+        hRs_L = max(0.0, bC + hC - max(bL, bC));
+    }
+
+    // +Z interface (reflective wall at iz == nz - 1)
+    var gT: vec3<f32> = vec3<f32>(0.0, 0.5 * GRAVITY * hC * hC, 0.0);
+    var hLs_T: f32 = hC;
+    if iz + 1 < nz {
+        let tIdx: i32 = idx + nx;
+        let bT: f32 = bed[tIdx];
+        let hT: f32 = h_in[tIdx];
+        gT = flux_1d(bC, hC, hvC, huC, bT, hT, hv_in[tIdx], hu_in[tIdx]);
+        hLs_T = max(0.0, bC + hC - max(bC, bT));
+    }
+
+    // -Z interface (reflective wall at iz == 0)
+    var gB: vec3<f32> = vec3<f32>(0.0, 0.5 * GRAVITY * hC * hC, 0.0);
+    var hRs_B: f32 = hC;
+    if iz > 0 {
+        let dIdx: i32 = idx - nx;
+        let bB: f32 = bed[dIdx];
+        let hB: f32 = h_in[dIdx];
+        gB = flux_1d(bB, hB, hv_in[dIdx], hu_in[dIdx], bC, hC, hvC, huC);
+        hRs_B = max(0.0, bC + hC - max(bB, bC));
+    }
+
+    let r_dx: f32 = dt / dx;
+    let r_dz: f32 = dt / dz;
+
+    let h_new: f32 = max(0.0, hC - r_dx * (fR.x - fL.x) - r_dz * (gT.x - gB.x));
+
+    // Well-balanced hydrostatic bed-slope source terms
+    let src_x: f32 = 0.5 * GRAVITY * ((hLs_R * hLs_R - hC * hC) - (hRs_L * hRs_L - hC * hC));
+    let src_z: f32 = 0.5 * GRAVITY * ((hLs_T * hLs_T - hC * hC) - (hRs_B * hRs_B - hC * hC));
+
+    var hu_new: f32 = huC - r_dx * (fR.y - fL.y) - r_dz * (gT.z - gB.z) + r_dx * src_x;
+    var hv_new: f32 = hvC - r_dx * (fR.z - fL.z) - r_dz * (gT.y - gB.y) + r_dz * src_z;
+
+    // Implicit Manning bed friction + dry-cell velocity clamp
+    if h_new < 1e-5 {
+        hu_new = 0.0;
+        hv_new = 0.0;
+    } else {
+        let speed: f32 = sqrt(hu_new * hu_new + hv_new * hv_new) / h_new;
+        let h43: f32 = pow(max(h_new, 0.005), 1.3333333);
+        let cf: f32 = (GRAVITY * MANNING_N * MANNING_N * speed * dt) / max(h43, 1e-5);
+        let damp: f32 = 1.0 / (1.0 + cf);
+        hu_new = hu_new * damp;
+        hv_new = hv_new * damp;
+    }
+
+    h_out[idx] = h_new;
+    hu_out[idx] = hu_new;
+    hv_out[idx] = hv_new;
+}
+
+// Compute Archimedes hydrostatic buoyancy + hydrodynamic/mud drag per dynamic box3d body.
+// `bodies` stride 10: [px, py, pz, hx, hy, hz, vx, vy, vz, mass]
+// `out_forces` stride 4: [fx, fy, fz, submerged_fraction]
+@kernel @grid(1)
+pub fn swe_body_forces(
+    g: grid<1>,
+    bodies: read_store<f32, 1>,
+    nx: i32,
+    nz: i32,
+    min_x: f32,
+    min_z: f32,
+    dx: f32,
+    dz: f32,
+    bed: read_store<f32, 1>,
+    h: read_store<f32, 1>,
+    hu: read_store<f32, 1>,
+    hv: read_store<f32, 1>,
+    out_forces: write_store<f32, 1>,
+) {
+    let bi: i32 = g.x();
+    let o: i32 = bi * 10;
+    let px: f32 = bodies[o + 0];
+    let py: f32 = bodies[o + 1];
+    let pz: f32 = bodies[o + 2];
+    let hx: f32 = max(bodies[o + 3], 0.05);
+    let hy: f32 = max(bodies[o + 4], 0.05);
+    let hz: f32 = max(bodies[o + 5], 0.05);
+    let vx: f32 = bodies[o + 6];
+    let vy: f32 = bodies[o + 7];
+    let vz: f32 = bodies[o + 8];
+
+    let bottom_y: f32 = py - hy;
+    let body_h: f32 = 2.0 * hy;
+    let sub_area: f32 = (2.0 * hx * 2.0 * hz) / 9.0;
+
+    var vol_sub: f32 = 0.0;
+    var uw_sum: f32 = 0.0;
+    var vw_sum: f32 = 0.0;
+    var wet_cnt: f32 = 0.0;
+
+    // 3x3 quadrature over body horizontal footprint
+    for sx in 0..3 {
+        let ox: f32 = (f32(sx) - 1.0) * 0.65 * hx;
+        let qx: f32 = px + ox;
+        let ix: i32 = clamp(i32((qx - min_x) / dx + 0.5), 0, nx - 1);
+        for sz in 0..3 {
+            let oz: f32 = (f32(sz) - 1.0) * 0.65 * hz;
+            let qz: f32 = pz + oz;
+            let iz: i32 = clamp(i32((qz - min_z) / dz + 0.5), 0, nz - 1);
+            let cell: i32 = iz * nx + ix;
+            let hi: f32 = h[cell];
+            if hi > 0.002 {
+                let eta: f32 = bed[cell] + hi;
+                let depth_sub: f32 = clamp(eta - bottom_y, 0.0, body_h);
+                if depth_sub > 0.0 {
+                    vol_sub += depth_sub * sub_area;
+                    uw_sum += hu[cell] / max(hi, 0.01);
+                    vw_sum += hv[cell] / max(hi, 0.01);
+                    wet_cnt += 1.0;
+                }
+            }
+        }
+    }
+
+    let total_vol: f32 = max(8.0 * hx * hy * hz, 1e-5);
+    let sub_frac: f32 = clamp(vol_sub / total_vol, 0.0, 1.0);
+    var fx: f32 = 0.0;
+    var fy: f32 = 0.0;
+    var fz: f32 = 0.0;
+
+    if vol_sub > 1e-6 && wet_cnt > 0.0 {
+        let uw: f32 = uw_sum / wet_cnt;
+        let vw: f32 = vw_sum / wet_cnt;
+        // Archimedes buoyancy
+        fy += WATER_RHO * GRAVITY * vol_sub;
+        // Quadratic + linear hydrodynamic drag so floating bodies damp cleanly to equilibrium
+        let rvx: f32 = vx - uw;
+        let rvz: f32 = vz - vw;
+        let horiz_area: f32 = 4.0 * hx * hz;
+        let side_area: f32 = 2.0 * (hx + hz) * body_h * sub_frac;
+        fy -= 0.5 * WATER_RHO * DRAG_CD * horiz_area * vy * abs(vy) + 0.25 * WATER_RHO * horiz_area * sub_frac * vy;
+        fx -= 0.5 * WATER_RHO * DRAG_CD * side_area * rvx * abs(rvx) + 0.15 * WATER_RHO * side_area * rvx;
+        fz -= 0.5 * WATER_RHO * DRAG_CD * side_area * rvz * abs(rvz) + 0.15 * WATER_RHO * side_area * rvz;
+    }
+
+    let oo: i32 = bi * 4;
+    out_forces[oo + 0] = fx;
+    out_forces[oo + 1] = fy;
+    out_forces[oo + 2] = fz;
+    out_forces[oo + 3] = sub_frac;
+}

@@ -1,0 +1,374 @@
+// gait.bk — Differentiable 3D Single-Rigid-Body Dynamics (SRBD) multi-leg gait optimizer.
+//
+// Coordinate frame: +Y up, +Z forward, +X right (matching bro.scene and bro.dynamics).
+//   body_cfg: [mass, Ix, Iy, Iz, nom_height, mu_friction, gravity, n_legs]
+//   legs:     stride 4 per leg [hip_x, hip_y, hip_z, max_len] in body frame
+//   tasks:    stride 4 per operating point [cmd_vz, cmd_vx, cmd_omega_y, slope_pitch]
+//
+// Optimizes Cost of Transport (CoT), velocity/attitude tracking, unilateral GRF
+// (Fy >= 0), Coulomb friction-cone satisfaction, leg workspace reach, and
+// periodic limit-cycle closure across 32 substeps per stride via knobGradGrid.
+import std::fuzzy;
+
+@knob const DUTY: f32 = 0.60;
+@knob const FREQ_BASE: f32 = 1.60;
+@knob const FREQ_GAIN: f32 = 0.35;
+@knob const CLEARANCE: f32 = 0.09;
+@knob const RAIBERT_K: f32 = 0.14;
+@knob const KP_Y: f32 = 340.0;
+@knob const KD_Y: f32 = 42.0;
+@knob const KP_ATT: f32 = 160.0;
+@knob const KD_ATT: f32 = 28.0;
+@knob const PROP_K: f32 = 120.0;
+@knob const PHASE_1: f32 = 0.50;
+@knob const PHASE_2: f32 = 0.25;
+@knob const PHASE_3: f32 = 0.75;
+@knob const SOFT_W: f32 = 0.06;
+
+fn leg_phase(leg_idx: i32, n_legs: i32) -> f32 {
+    if leg_idx == 0 {
+        return 0.0;
+    }
+    if leg_idx == 1 {
+        return PHASE_1;
+    }
+    if leg_idx == 2 {
+        return PHASE_2;
+    }
+    if leg_idx == 3 {
+        return PHASE_3;
+    }
+    // 5-6+ legs: alternating tripod offsets
+    return f32(leg_idx % 2) * 0.5;
+}
+
+// Smooth, C-infinity periodic stance indicator on the unit circle [0, DUTY].
+fn stance_weight(u: f32, duty: f32, w: f32) -> f32 {
+    let pi2: f32 = 6.2831853;
+    let pi: f32 = 3.14159265;
+    let d: f32 = clamp(duty, 0.18, 0.90);
+    let c: f32 = cos(pi2 * (u - 0.5 * d));
+    let thresh: f32 = cos(pi * d);
+    return fuzzy::gt(c, thresh, max(w, 0.002));
+}
+
+// Differentiable 32-substep periodic 3D SRBD rollout for one task `g.x()`.
+pub fn gait_loss(
+    g: grid<1>,
+    body_cfg: read_store<f32, 1>,
+    legs: read_store<f32, 1>,
+    tasks: read_store<f32, 1>,
+) -> f32 {
+    let ti: i32 = g.x();
+    let mass: f32 = max(body_cfg[0], 1.0);
+    let ix: f32 = max(body_cfg[1], 0.05);
+    let iy: f32 = max(body_cfg[2], 0.05);
+    let iz: f32 = max(body_cfg[3], 0.05);
+    let nom_h: f32 = max(body_cfg[4], 0.15);
+    let mu: f32 = max(body_cfg[5], 0.15);
+    let grav: f32 = body_cfg[6];
+    let n_legs: i32 = i32(body_cfg[7] + 0.5);
+    let n_legs_f: f32 = max(f32(n_legs), 1.0);
+
+    let cmd_vz: f32 = tasks[ti * 4 + 0];
+    let cmd_vx: f32 = tasks[ti * 4 + 1];
+    let cmd_wy: f32 = tasks[ti * 4 + 2];
+    let slope: f32 = tasks[ti * 4 + 3];
+
+    let speed: f32 = sqrt(cmd_vz * cmd_vz + cmd_vx * cmd_vx + 1e-4);
+    let freq: f32 = max(FREQ_BASE + FREQ_GAIN * speed, 0.5);
+    let period: f32 = 1.0 / freq;
+    let steps: i32 = 32;
+    let dt: f32 = period / f32(steps);
+    let eff_legs: f32 = max(n_legs_f * clamp(DUTY, 0.2, 0.9), 0.5);
+    let mg: f32 = mass * grav;
+    let pi2: f32 = 6.2831853;
+
+    // Initial CoM state at cycle start.
+    var px: f32 = 0.0;
+    var py: f32 = nom_h;
+    var pz: f32 = 0.0;
+    var vx: f32 = cmd_vx;
+    var vy: f32 = 0.0;
+    var vz: f32 = cmd_vz;
+    var roll: f32 = 0.0;
+    var yaw: f32 = 0.0;
+    var pitch: f32 = slope;
+    var wx: f32 = 0.0;
+    var wy: f32 = cmd_wy;
+    var wz: f32 = 0.0;
+
+    var track_loss: f32 = 0.0;
+    var att_loss: f32 = 0.0;
+    var fric_loss: f32 = 0.0;
+    var reach_loss: f32 = 0.0;
+    var work: f32 = 0.0;
+    var vz_sum: f32 = 0.0;
+    var vx_sum: f32 = 0.0;
+
+    for k in 0..32 {
+        let u_base: f32 = (f32(k) + 0.5) / f32(steps);
+        var f_tot_x: f32 = 0.0;
+        var f_tot_y: f32 = -mg;
+        var f_tot_z: f32 = 0.0;
+        var tau_x: f32 = 0.0;
+        var tau_y: f32 = 0.0;
+        var tau_z: f32 = 0.0;
+
+        for l in 0..n_legs {
+            let hx: f32 = legs[l * 4 + 0];
+            let hy: f32 = legs[l * 4 + 1];
+            let hz: f32 = legs[l * 4 + 2];
+            let max_len: f32 = max(legs[l * 4 + 3], 0.2);
+
+            let u: f32 = u_base + leg_phase(l, n_legs);
+            let w_st: f32 = stance_weight(u, DUTY, SOFT_W);
+
+            // Smooth stance-phase sweep in [-0.5, +0.5] around mid-stance.
+            let s_sweep: f32 = sin(pi2 * (u - 0.5 * clamp(DUTY, 0.2, 0.9))) / max(pi2 * clamp(DUTY, 0.2, 0.9), 0.5);
+            let st_dur: f32 = period * clamp(DUTY, 0.2, 0.9);
+            // Foot position relative to CoM in world frame (Raibert foothold).
+            let rx: f32 = hx - s_sweep * cmd_vx * st_dur + RAIBERT_K * (vx - cmd_vx);
+            let rz: f32 = hz - s_sweep * cmd_vz * st_dur + RAIBERT_K * (vz - cmd_vz);
+            let ry: f32 = -py;
+
+            // Unilateral vertical GRF with height + attitude PD stabilization.
+            let fy_raw: f32 = (mg / eff_legs)
+                + KP_Y * (nom_h - py) / eff_legs
+                - KD_Y * vy / eff_legs
+                + KP_ATT * (rz * (pitch - slope) - rx * roll)
+                + KD_ATT * (rz * wx - rx * wz);
+            let fy: f32 = 0.5 * (fy_raw + sqrt(fy_raw * fy_raw + 0.04)) * w_st;
+
+            // Tangential propulsion + yaw control.
+            let fx: f32 = w_st * (PROP_K * (cmd_vx - vx) / eff_legs + 0.35 * PROP_K * rz * (cmd_wy - wy));
+            let fz: f32 = w_st * (PROP_K * (cmd_vz - vz) / eff_legs - 0.35 * PROP_K * rx * (cmd_wy - wy) + mg * sin(slope) / eff_legs);
+
+            // Coulomb friction cone penalty: ||F_xz|| <= mu * Fy.
+            let f_h: f32 = sqrt(fx * fx + fz * fz + 1e-6);
+            let excess: f32 = max(0.0, f_h - mu * fy);
+            let norm_exc: f32 = excess / max(mg * 0.25, 1.0);
+            fric_loss += norm_exc * norm_exc;
+
+            // Softly clamp applied horizontal force to stay physically bounded.
+            let max_fh: f32 = mu * fy + 0.05 * mg;
+            let clamp_s: f32 = min(1.0, max_fh / max(f_h, 1e-4));
+            let fx_a: f32 = fx * clamp_s;
+            let fz_a: f32 = fz * clamp_s;
+
+            // Kinematic reach check from hip to foot during stance.
+            let dx_l: f32 = rx - hx;
+            let dy_l: f32 = ry - hy;
+            let dz_l: f32 = rz - hz;
+            let leg_len: f32 = sqrt(dx_l * dx_l + dy_l * dy_l + dz_l * dz_l + 1e-6);
+            let over: f32 = max(0.0, leg_len - 0.96 * max_len);
+            reach_loss += w_st * over * over;
+
+            f_tot_x += fx_a;
+            f_tot_y += fy;
+            f_tot_z += fz_a;
+
+            tau_x += ry * fz_a - rz * fy;
+            tau_y += rz * fx_a - rx * fz_a;
+            tau_z += rx * fy - ry * fx_a;
+
+            let f_mag: f32 = sqrt(fx_a * fx_a + fy * fy + fz_a * fz_a + 1e-4);
+            work += (f_mag * (0.12 * speed + 0.04 * abs(vy) + 0.06 * CLEARANCE * freq) + 0.015 * (fx_a * fx_a + fz_a * fz_a) / max(mg, 1.0)) * dt;
+        }
+
+        // Semi-implicit Euler integration with gentle velocity damping stability guard.
+        vx += (f_tot_x / mass) * dt;
+        vy += (f_tot_y / mass) * dt;
+        vz += (f_tot_z / mass) * dt;
+        px += vx * dt;
+        py = max(0.08, py + vy * dt);
+        pz += vz * dt;
+
+        wx += (tau_x / ix) * dt;
+        wy += (tau_y / iy) * dt;
+        wz += (tau_z / iz) * dt;
+        pitch += wx * dt;
+        yaw += wy * dt;
+        roll += wz * dt;
+
+        vz_sum += vz;
+        vx_sum += vx;
+
+        let dh: f32 = py - nom_h;
+        let dp: f32 = pitch - slope;
+        track_loss += (vz - cmd_vz) * (vz - cmd_vz) + (vx - cmd_vx) * (vx - cmd_vx) + 0.4 * (wy - cmd_wy) * (wy - cmd_wy);
+        att_loss += 14.0 * dh * dh + 8.0 * (roll * roll + dp * dp) + 0.5 * (wx * wx + wz * wz);
+    }
+
+    let inv_s: f32 = 1.0 / f32(steps);
+    let vz_avg: f32 = vz_sum * inv_s;
+    let vx_avg: f32 = vx_sum * inv_s;
+    let avg_vel_err: f32 = (vz_avg - cmd_vz) * (vz_avg - cmd_vz) + (vx_avg - cmd_vx) * (vx_avg - cmd_vx);
+
+    // Periodic limit-cycle closure error at end of cycle T.
+    let dh_T: f32 = py - nom_h;
+    let dp_T: f32 = pitch - slope;
+    let cycle_err: f32 = 12.0 * dh_T * dh_T + 3.0 * vy * vy
+        + 2.0 * ((vz - cmd_vz) * (vz - cmd_vz) + (vx - cmd_vx) * (vx - cmd_vx))
+        + 6.0 * (roll * roll + dp_T * dp_T)
+        + 0.8 * (wx * wx + wz * wz);
+
+    // Mechanical Cost of Transport + clearance regularization.
+    let dist_traveled: f32 = max(speed * period, 0.2);
+    let cot: f32 = work / (mg * dist_traveled);
+    let clear_reg: f32 = 4.0 * (CLEARANCE - 0.085) * (CLEARANCE - 0.085);
+
+    return 2.5 * avg_vel_err
+        + 1.5 * track_loss * inv_s
+        + 1.2 * att_loss * inv_s
+        + 1.8 * cycle_err
+        + 24.0 * fric_loss * inv_s
+        + 30.0 * reach_loss * inv_s
+        + 0.35 * cot
+        + clear_reg;
+}
+
+@kernel @grid(1)
+pub fn eval_loss(
+    g: grid<1>,
+    body_cfg: read_store<f32, 1>,
+    legs: read_store<f32, 1>,
+    tasks: read_store<f32, 1>,
+    inv_n: f32,
+    out_loss: rw_store<f32, 1>,
+) {
+    out_loss.atomic_add(0, gait_loss(g, body_cfg, legs, tasks) * inv_n);
+}
+
+// Writes per-substep diagnostics for task 0 into `trace` (32 rows x 16 floats):
+//   [py, vy, vz, roll, pitch, cot_step, fric_ok, fric_total, fy0, fy1, fy2, fy3, fz0, fz1, fz2, fz3]
+@kernel @grid(1)
+pub fn rollout_trace(
+    g: grid<1>,
+    body_cfg: read_store<f32, 1>,
+    legs: read_store<f32, 1>,
+    tasks: read_store<f32, 1>,
+    trace: write_store<f32, 1>,
+) {
+    if g.x() > 0 {
+        return;
+    }
+    let mass: f32 = max(body_cfg[0], 1.0);
+    let ix: f32 = max(body_cfg[1], 0.05);
+    let iy: f32 = max(body_cfg[2], 0.05);
+    let iz: f32 = max(body_cfg[3], 0.05);
+    let nom_h: f32 = max(body_cfg[4], 0.15);
+    let mu: f32 = max(body_cfg[5], 0.15);
+    let grav: f32 = body_cfg[6];
+    let n_legs: i32 = i32(body_cfg[7] + 0.5);
+    let n_legs_f: f32 = max(f32(n_legs), 1.0);
+
+    let cmd_vz: f32 = tasks[0];
+    let cmd_vx: f32 = tasks[1];
+    let cmd_wy: f32 = tasks[2];
+    let slope: f32 = tasks[3];
+
+    let speed: f32 = sqrt(cmd_vz * cmd_vz + cmd_vx * cmd_vx + 1e-4);
+    let freq: f32 = max(FREQ_BASE + FREQ_GAIN * speed, 0.5);
+    let period: f32 = 1.0 / freq;
+    let steps: i32 = 32;
+    let dt: f32 = period / f32(steps);
+    let eff_legs: f32 = max(n_legs_f * clamp(DUTY, 0.2, 0.9), 0.5);
+    let mg: f32 = mass * grav;
+    let pi2: f32 = 6.2831853;
+
+    var py: f32 = nom_h;
+    var vx: f32 = cmd_vx;
+    var vy: f32 = 0.0;
+    var vz: f32 = cmd_vz;
+    var roll: f32 = 0.0;
+    var pitch: f32 = slope;
+    var wx: f32 = 0.0;
+    var wy: f32 = cmd_wy;
+    var wz: f32 = 0.0;
+
+    for k in 0..32 {
+        let u_base: f32 = (f32(k) + 0.5) / f32(steps);
+        var f_tot_x: f32 = 0.0;
+        var f_tot_y: f32 = -mg;
+        var f_tot_z: f32 = 0.0;
+        var tau_x: f32 = 0.0;
+        var tau_y: f32 = 0.0;
+        var tau_z: f32 = 0.0;
+        var ok_cnt: f32 = 0.0;
+        var tot_cnt: f32 = 0.0;
+        var step_work: f32 = 0.0;
+        let row: i32 = k * 16;
+        for c in 0..16 {
+            trace[row + c] = 0.0;
+        }
+
+        for l in 0..n_legs {
+            let hx: f32 = legs[l * 4 + 0];
+            let hz: f32 = legs[l * 4 + 2];
+            let u: f32 = u_base + leg_phase(l, n_legs);
+            let w_st: f32 = stance_weight(u, DUTY, SOFT_W);
+            let s_sweep: f32 = sin(pi2 * (u - 0.5 * clamp(DUTY, 0.2, 0.9))) / max(pi2 * clamp(DUTY, 0.2, 0.9), 0.5);
+            let st_dur: f32 = period * clamp(DUTY, 0.2, 0.9);
+            let rx: f32 = hx - s_sweep * cmd_vx * st_dur + RAIBERT_K * (vx - cmd_vx);
+            let rz: f32 = hz - s_sweep * cmd_vz * st_dur + RAIBERT_K * (vz - cmd_vz);
+            let ry: f32 = -py;
+
+            let fy_raw: f32 = (mg / eff_legs)
+                + KP_Y * (nom_h - py) / eff_legs
+                - KD_Y * vy / eff_legs
+                + KP_ATT * (rz * (pitch - slope) - rx * roll)
+                + KD_ATT * (rz * wx - rx * wz);
+            let fy: f32 = 0.5 * (fy_raw + sqrt(fy_raw * fy_raw + 0.04)) * w_st;
+            let fx: f32 = w_st * (PROP_K * (cmd_vx - vx) / eff_legs + 0.35 * PROP_K * rz * (cmd_wy - wy));
+            let fz: f32 = w_st * (PROP_K * (cmd_vz - vz) / eff_legs - 0.35 * PROP_K * rx * (cmd_wy - wy) + mg * sin(slope) / eff_legs);
+
+            if w_st > 0.2 {
+                tot_cnt += 1.0;
+                let fh: f32 = sqrt(fx * fx + fz * fz);
+                if fh <= mu * fy + 1e-2 {
+                    ok_cnt += 1.0;
+                }
+            }
+
+            let f_h: f32 = sqrt(fx * fx + fz * fz + 1e-6);
+            let max_fh: f32 = mu * fy + 0.05 * mg;
+            let clamp_s: f32 = min(1.0, max_fh / max(f_h, 1e-4));
+            let fx_a: f32 = fx * clamp_s;
+            let fz_a: f32 = fz * clamp_s;
+
+            f_tot_x += fx_a;
+            f_tot_y += fy;
+            f_tot_z += fz_a;
+            tau_x += ry * fz_a - rz * fy;
+            tau_y += rz * fx_a - rx * fz_a;
+            tau_z += rx * fy - ry * fx_a;
+
+            let f_mag: f32 = sqrt(fx_a * fx_a + fy * fy + fz_a * fz_a + 1e-4);
+            step_work += (f_mag * (0.12 * speed + 0.04 * abs(vy) + 0.06 * CLEARANCE * freq)) * dt;
+            if l < 4 {
+                trace[row + 8 + l] = fy;
+                trace[row + 12 + l] = fz_a;
+            }
+        }
+
+        vx += (f_tot_x / mass) * dt;
+        vy += (f_tot_y / mass) * dt;
+        vz += (f_tot_z / mass) * dt;
+        py = max(0.08, py + vy * dt);
+        wx += (tau_x / ix) * dt;
+        wy += (tau_y / iy) * dt;
+        wz += (tau_z / iz) * dt;
+        pitch += wx * dt;
+        roll += wz * dt;
+
+        trace[row + 0] = py;
+        trace[row + 1] = vy;
+        trace[row + 2] = vz;
+        trace[row + 3] = roll;
+        trace[row + 4] = pitch;
+        trace[row + 5] = step_work / (mg * max(speed * period, 0.2));
+        trace[row + 6] = ok_cnt;
+        trace[row + 7] = tot_cnt;
+    }
+}

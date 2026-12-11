@@ -1,0 +1,221 @@
+// flesh.bk — Differentiable 3D skeletal-graph anisotropic SDF generator.
+//
+// Each bone segment in `bones` (stride 10 floats) carries:
+//   [ax, ay, az, bx, by, bz, group_id, base_r0, base_r1, aspect_hint]
+// where group_id is:
+//   0 = torso / pelvis, 1 = neck / head, 2 = upper limb, 3 = lower limb, 4 = tail / extremity.
+//
+// Fitted directly against surface + narrow-band + free-space samples of any
+// target 3D mesh via `mod.knobGradGrid('sample_loss', KNOBS, 1)`, then
+// evaluated on a 3D grid (`eval_grid`) for `Mesh.surfaceNets(..., bounds)` and
+// surface-geodesic `bro.rigging.computeWeights(..., { method: 'boneHeat' })`.
+
+@knob const R_TORSO: f32 = 1.0;
+@knob const R_HEAD: f32 = 1.0;
+@knob const R_UPPER: f32 = 1.0;
+@knob const R_LOWER: f32 = 1.0;
+@knob const R_TAIL: f32 = 1.0;
+@knob const TAPER_TORSO: f32 = 1.0;
+@knob const TAPER_LIMB: f32 = 1.0;
+@knob const ASPECT_TORSO_Y: f32 = 1.0;
+@knob const ASPECT_LIMB_Z: f32 = 1.0;
+@knob const BULGE_TORSO: f32 = 0.12;
+@knob const BULGE_UPPER: f32 = 0.12;
+@knob const BULGE_LOWER: f32 = 0.08;
+@knob const SPINE_ARCH: f32 = 0.0;
+@knob const MELT: f32 = 0.06;
+
+fn smin_poly(a: f32, b: f32, k: f32) -> f32 {
+    let kk: f32 = max(k, 0.002);
+    let h: f32 = clamp(0.5 + 0.5 * (b - a) / kk, 0.0, 1.0);
+    return b * (1.0 - h) + a * h - kk * h * (1.0 - h);
+}
+
+fn bone_sdf(px: f32, py: f32, pz: f32, bones: read_store<f32, 1>, idx: i32) -> f32 {
+    let o: i32 = idx * 10;
+    let ax: f32 = bones[o + 0];
+    let ay: f32 = bones[o + 1];
+    let az: f32 = bones[o + 2];
+    let bx: f32 = bones[o + 3];
+    let by: f32 = bones[o + 4];
+    let bz: f32 = bones[o + 5];
+    let grp: i32 = i32(bones[o + 6] + 0.5);
+    let r0: f32 = bones[o + 7];
+    let r1: f32 = bones[o + 8];
+    let asp_hint: f32 = bones[o + 9];
+
+    let abx: f32 = bx - ax;
+    let aby: f32 = by - ay;
+    let abz: f32 = bz - az;
+    let len2: f32 = max(abx * abx + aby * aby + abz * abz, 1e-6);
+    let inv_len: f32 = 1.0 / sqrt(len2);
+    let ux: f32 = abx * inv_len;
+    let uy: f32 = aby * inv_len;
+    let uz: f32 = abz * inv_len;
+
+    let pax: f32 = px - ax;
+    let pay: f32 = py - ay;
+    let paz: f32 = pz - az;
+    let t: f32 = clamp((pax * abx + pay * aby + paz * abz) / len2, 0.0, 1.0);
+
+    // Reference axis for local orthonormal frame (u, up_perp, side_perp).
+    var rx: f32 = 0.0;
+    var ry: f32 = 1.0;
+    var rz: f32 = 0.0;
+    if abs(uy) > 0.85 {
+        ry = 0.0;
+        rz = 1.0;
+    }
+    let sx0: f32 = uy * rz - uz * ry;
+    let sy0: f32 = uz * rx - ux * rz;
+    let sz0: f32 = ux * ry - uy * rx;
+    let s_inv: f32 = 1.0 / sqrt(max(sx0 * sx0 + sy0 * sy0 + sz0 * sz0, 1e-6));
+    let sx: f32 = sx0 * s_inv;
+    let sy: f32 = sy0 * s_inv;
+    let sz: f32 = sz0 * s_inv;
+    let vx: f32 = sy * uz - sz * uy;
+    let vy: f32 = sz * ux - sx * uz;
+    let vz: f32 = sx * uy - sy * ux;
+
+    // Group-selected morphological parameters.
+    var r_mul: f32 = R_TORSO;
+    var taper: f32 = TAPER_TORSO;
+    var bulge: f32 = BULGE_TORSO;
+    var aspect: f32 = ASPECT_TORSO_Y * asp_hint;
+    var arch: f32 = SPINE_ARCH;
+    if grp == 1 {
+        r_mul = R_HEAD;
+        taper = 1.0;
+        bulge = 0.08;
+        aspect = asp_hint;
+        arch = 0.0;
+    } else if grp == 2 {
+        r_mul = R_UPPER;
+        taper = TAPER_LIMB;
+        bulge = BULGE_UPPER;
+        aspect = ASPECT_LIMB_Z * asp_hint;
+        arch = 0.0;
+    } else if grp == 3 {
+        r_mul = R_LOWER;
+        taper = TAPER_LIMB;
+        bulge = BULGE_LOWER;
+        aspect = ASPECT_LIMB_Z * asp_hint;
+        arch = 0.0;
+    } else if grp >= 4 {
+        r_mul = R_TAIL;
+        taper = TAPER_LIMB;
+        bulge = 0.04;
+        aspect = asp_hint;
+        arch = 0.0;
+    }
+
+    let arch_off: f32 = arch * 4.0 * t * (1.0 - t);
+    let cx: f32 = ax + abx * t + vx * arch_off;
+    let cy: f32 = ay + aby * t + vy * arch_off;
+    let cz: f32 = az + abz * t + vz * arch_off;
+    let dx: f32 = px - cx;
+    let dy: f32 = py - cy;
+    let dz: f32 = pz - cz;
+
+    let d_u: f32 = dx * ux + dy * uy + dz * uz;
+    let d_s: f32 = dx * sx + dy * sy + dz * sz;
+    let d_v: f32 = dx * vx + dy * vy + dz * vz;
+
+    let asp: f32 = max(aspect, 0.35);
+    let d_v_scaled: f32 = d_v / asp;
+    let rad: f32 = sqrt(d_u * d_u + d_s * d_s + d_v_scaled * d_v_scaled + 1e-8);
+    // Approximate Euclidean distance correction for anisotropic ellipse cross-section.
+    let metric: f32 = min(1.0, asp);
+
+    let r_base: f32 = r0 * (1.0 - t) + r1 * taper * t;
+    let r_t: f32 = max(r_mul * r_base * (1.0 + bulge * sin(3.14159265 * t)), 0.004);
+    return (rad - r_t) * metric;
+}
+
+pub fn eval_sdf(px: f32, py: f32, pz: f32, bones: read_store<f32, 1>, n_bones: i32) -> f32 {
+    var d: f32 = bone_sdf(px, py, pz, bones, 0);
+    for i in 1..n_bones {
+        let di: f32 = bone_sdf(px, py, pz, bones, i);
+        d = smin_poly(d, di, MELT);
+    }
+    return d;
+}
+
+@kernel @grid(1)
+pub fn eval_grid(
+    g: grid<1>,
+    bones: read_store<f32, 1>,
+    n_bones: i32,
+    gx: i32,
+    gy: i32,
+    gz: i32,
+    ox: f32,
+    oy: f32,
+    oz: f32,
+    dx: f32,
+    dy: f32,
+    dz: f32,
+    out_sdf: write_store<f32, 1>,
+) {
+    let idx: i32 = g.x();
+    let x: i32 = idx % gx;
+    let yz: i32 = idx / gx;
+    let y: i32 = yz % gy;
+    let z: i32 = yz / gy;
+    let px: f32 = ox + f32(x) * dx;
+    let py: f32 = oy + f32(y) * dy;
+    let pz: f32 = oz + f32(z) * dz;
+    out_sdf[idx] = eval_sdf(px, py, pz, bones, n_bones);
+}
+
+// Per-sample differentiable SDF + surface normal alignment loss.
+// `samples` stride 8: [px, py, pz, target_sdf, nx, ny, nz, weight]
+pub fn sample_loss(
+    g: grid<1>,
+    bones: read_store<f32, 1>,
+    n_bones: i32,
+    samples: read_store<f32, 1>,
+) -> f32 {
+    let i: i32 = g.x();
+    let o: i32 = i * 8;
+    let px: f32 = samples[o + 0];
+    let py: f32 = samples[o + 1];
+    let pz: f32 = samples[o + 2];
+    let target_d: f32 = samples[o + 3];
+    let nx: f32 = samples[o + 4];
+    let ny: f32 = samples[o + 5];
+    let nz: f32 = samples[o + 6];
+    let w: f32 = samples[o + 7];
+
+    let d: f32 = eval_sdf(px, py, pz, bones, n_bones);
+    let err: f32 = d - target_d;
+    var loss: f32 = w * err * err;
+
+    let n2: f32 = nx * nx + ny * ny + nz * nz;
+    if n2 > 0.25 {
+        let eps: f32 = 0.008;
+        let inv2e: f32 = 0.5 / eps;
+        let gx: f32 = (eval_sdf(px + eps, py, pz, bones, n_bones) - eval_sdf(px - eps, py, pz, bones, n_bones)) * inv2e;
+        let gy: f32 = (eval_sdf(px, py + eps, pz, bones, n_bones) - eval_sdf(px, py - eps, pz, bones, n_bones)) * inv2e;
+        let gz: f32 = (eval_sdf(px, py, pz + eps, bones, n_bones) - eval_sdf(px, py, pz - eps, bones, n_bones)) * inv2e;
+        let gn: f32 = sqrt(gx * gx + gy * gy + gz * gz + 1e-6);
+        let inv_gn: f32 = 1.0 / gn;
+        let dnx: f32 = gx * inv_gn - nx;
+        let dny: f32 = gy * inv_gn - ny;
+        let dnz: f32 = gz * inv_gn - nz;
+        loss += 0.08 * w * (dnx * dnx + dny * dny + dnz * dnz);
+    }
+    return loss;
+}
+
+@kernel @grid(1)
+pub fn eval_loss(
+    g: grid<1>,
+    bones: read_store<f32, 1>,
+    n_bones: i32,
+    samples: read_store<f32, 1>,
+    inv_n: f32,
+    out_loss: rw_store<f32, 1>,
+) {
+    out_loss.atomic_add(0, sample_loss(g, bones, n_bones, samples) * inv_n);
+}
