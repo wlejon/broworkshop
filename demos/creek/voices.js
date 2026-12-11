@@ -1,7 +1,7 @@
 // voices.js — the creek's sounds, each made sample by sample: water running,
 // air in trees and grass, a fire, birds, crickets, owls, and the
 // glen's echo. A loop is written round its own end, so it has no seam.
-import { random, smooth } from "/app/land.js";
+import { random, smooth } from "./noise.js";
 
 const TAU = 2 * Math.PI;
 
@@ -156,41 +156,69 @@ export function patter(sr, seed, { seconds = 17, drops = 4000, most = 1.2, soft 
     return level(out, 0.1);
 }
 
-/** Wood crackling, `ticks` of them a second and more in flurries: most faint, a few sharp. */
-export function crackle(sr, seed, { seconds = 23, ticks = 6 } = {}) {
-    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
-    let t = 0, flurry = 0;
-    while (t < seconds) {
-        t -= Math.log(1 - rnd()) / (flurry > 0 ? 34 : ticks);
-        flurry = flurry > 0 ? flurry - 1 : rnd() < 0.1 ? 4 + Math.floor(rnd() * 11) : 0;
-        snap(out, Math.floor(t * sr), sr, rnd, Math.min(3.2, 0.8 * (1 - rnd()) ** -0.45), 900 * (1 + 3.5 * rnd()), 0.8 + 1.2 * rnd());
+/** Wood crackling, `ticks` times a second: most faint, a few sharp, and a third of them set off a burst, thick and fast and tailing away. */
+export function crackle(sr, seed, { seconds = 23, ticks = 5 } = {}) {
+    const rnd = random(seed), out = new Float32Array(Math.round(sr * seconds));
+    for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / ticks) {
+        const loud = Math.min(4, 0.5 * (1 - rnd()) ** -0.6);
+        split(out, Math.floor(t * sr), sr, rnd, loud, rnd() < 0.35 ? 3 + Math.floor(14 * rnd() ** 2) : 1, 0.002 + 0.02 * rnd());
     }
-    return level(out, 0.1);
+    // The fine crinkle of the coals under it all.
+    for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / 60) snap(out, Math.floor(t * sr), sr, rnd, 0.02 + 0.08 * rnd() ** 3);
+    return peaked(out, 0.9);
 }
 
-/** One crack into out at `at`: a click and the dry ring of the wood, over in a few ms. */
-function snap(out, at, sr, rnd, loud, hz, long = 1) {
-    const len = Math.floor(sr * (0.0012 + 0.0054 * rnd()) * long), fade = Math.exp(-5 / len), w = TAU * hz / sr;
-    let e = loud, low = 0;
+/**
+ * One snap into out at `at`: steam bursting a cell of the wood. The air is
+ * struck once, in a tenth of a millisecond, under the hiss of the break,
+ * which is gone in one or two, with a little of the wood's knock after; how
+ * bright it is, is how deep in the fire it was. (Nothing in it rings: a tone
+ * that dies away, however short, is heard as a bubble.)
+ */
+function snap(out, at, sr, rnd, loud) {
+    const strike = Math.max(3, Math.round(sr / (4500 + 6500 * rnd()))), side = rnd() < 0.5 ? -0.3 : 0.3, share = (hz) => 1 - Math.exp(-TAU * hz / sr);
+    const tau = sr * (0.0002 + 0.0005 * rnd()) * Math.sqrt(loud), len = Math.floor(14 * tau), fade = Math.exp(-1 / tau), slower = Math.exp(-1 / (3 * tau)), soft = share(1500 + 2000 * rnd()), open = share(2500 + 11500 * rnd());
+    let hiss = 1.4 * loud, wood = 0.8 * loud, low = 0, heard = 0;
     for (let i = 0; i < len; i++) {
         const x = rnd() * 2 - 1;
-        low += 0.45 * (x - low);
-        out[(at + i) % out.length] += e * Math.min(1, i / 6) * (0.75 * (x - 0.5 * low) + 0.5 * Math.sin(w * i));
-        e *= fade;
+        low += soft * (x - low);
+        heard += open * ((i < strike ? side * loud * Math.sin(TAU * (i + 0.5) / strike) : 0) + hiss * (x - low) + wood * low - heard);
+        out[(at + i) % out.length] += heard;
+        hiss *= fade;
+        wood *= slower;
     }
 }
 
-/** A stick giving way: a crack, the knock under it, and bits after. */
-export function crack(sr, seed) {
-    const rnd = random(seed), out = new Float32Array(Math.round(sr * 0.5));
-    snap(out, 0, sr, rnd, 1, 1500 + 1500 * rnd(), 3);
-    const w = TAU * (190 + 120 * rnd()) / sr;
-    for (let i = 0; i < 0.05 * sr; i++) out[i] += 0.5 * Math.sin(w * i) * Math.exp(-i / (0.011 * sr));
-    for (let k = 2 + Math.floor(rnd() * 5); k > 0; k--) snap(out, Math.floor((0.02 + 0.3 * rnd()) * sr), sr, rnd, 0.12 + 0.3 * rnd(), 2500 + 3500 * rnd());
+/** Wood splitting: `parts` snaps on each other's heels, `gap` s apart and then wider, the first mostly the hardest. */
+function split(out, at, sr, rnd, loud, parts, gap) {
+    for (let k = 0, t = at; k < parts; k++) {
+        snap(out, Math.floor(t), sr, rnd, loud * (k ? 0.1 + 0.7 * rnd() ** 2 : 1));
+        t -= Math.log(1 - rnd()) * gap * sr;
+        gap *= 1.12;
+    }
+}
+
+/** Scale to a peak, so what is all sharp edges keeps them. */
+function peaked(out, to) {
     let peak = 0;
     for (const v of out) peak = Math.max(peak, Math.abs(v));
-    for (let i = 0; i < out.length; i++) out[i] *= 0.6 / peak;
+    for (let i = 0; i < out.length; i++) out[i] *= to / peak;
     return out;
+}
+
+/** A stick giving way: it splits along its length, with a dull thump of the break, and bits go after. */
+export function crack(sr, seed) {
+    const rnd = random(seed), out = new Float32Array(Math.round(sr * 0.45));
+    split(out, 0, sr, rnd, 1.6, 4 + Math.floor(5 * rnd()), 0.003);
+    const dull = 1 - Math.exp(-TAU * 900 / sr), deep = 1 - Math.exp(-TAU * 220 / sr);
+    let low = 0, lower = 0;
+    for (let i = 0; i < 0.03 * sr; i++) {
+        low += dull * (rnd() * 2 - 1 - low);
+        lower += deep * (low - lower);
+        out[i] += 1.3 * (low - lower) * Math.exp(-i / (0.004 * sr));
+    }
+    for (let k = 3 + Math.floor(rnd() * 6); k > 0; k--) snap(out, Math.floor((0.015 + 0.3 * rnd() ** 1.5) * sr), sr, rnd, 0.1 + 0.35 * rnd() ** 2);
+    return peaked(out, 0.8);
 }
 
 /** Something small breaks the water: it parts, closes over a pocket of air that rings, and the drops it threw up fall back. */

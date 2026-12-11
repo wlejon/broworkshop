@@ -1,7 +1,6 @@
-// sound.js — what is heard by the creek: voices.js's sounds, each from its
+// sound.js — what is heard by the creek: choir.js's sounds, each from its
 // place in the glen, heard from the camera, by the hour and the wind.
 import { BOULDERS } from "/app/stones.js";
-import { flow, air, leafage, hush, patter, blaze, crackle, crack, plash, song, cricket, glen } from "/app/voices.js";
 import { wanderer } from "/app/wind.js";
 import { random, smooth, middle, halfWidth, pastEdge, landAt, soilAt } from "/app/land.js";
 
@@ -29,11 +28,12 @@ const SINGERS = {
     stag: { when: (el) => 0.12 + 0.75 * smooth(-12, -4, el) * smooth(12, 3, el), loud: 1, near: 16 },
 };
 
-export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, geese, deer, stirs, birches }) {
+/** `made`: the sounds choir.js has made at the rate of `ctx`. */
+export function createSound({ scene, day, breeze, fire, birds, dipper, heron, finches, geese, deer, stirs, birches }, ctx, made) {
     const goers = { dipper, heron, goldfinch: finches };
     const mouth = (d) => [d.x, d.high + 1.5, d.z];
-    const ctx = new AudioContext(), sr = ctx.sampleRate, rnd = random(4177);
-    const clip = (samples) => ctx.createClip(samples, 1);
+    const rnd = random(4177);
+    const clips = Object.fromEntries(Object.entries(made).map(([name, list]) => [name, list.map((samples) => ctx.createClip(samples, 1))]));
     ctx.setLimiterEnabled(true);
     ctx.setLimiterThreshold(-1);
     ctx.setSpatialPanningModel('HRTF');
@@ -42,7 +42,7 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
     ctx.masterGain = 1.6;
 
     const out = ctx.createBus(), echo = ctx.createBus();
-    ctx.setBusConvolutionImpulse(echo, clip(glen(sr, 5)));
+    ctx.setBusConvolutionImpulse(echo, clips.glen[0]);
     ctx.setBusConvolutionMix(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
 
@@ -65,65 +65,55 @@ export function createSound({ scene, day, breeze, fire, birds, dipper, heron, fi
 
     // The stream, a tame one: water flowing all along it, thinner spaced as it
     // goes off up and down the glen, and lighter and quicker round the
-    // boulders that stand in its way. The loops are of unlike lengths.
-    const run = [clip(flow(sr, 13, { seconds: 17 })), clip(flow(sr, 14, { seconds: 13, low: 450, high: 2800 }))];
-    const round = [clip(flow(sr, 11, { seconds: 11, eddies: 10, low: 600, high: 2600, tilt: 0.9, quick: 3 }))];
+    // boulders that stand in its way.
     const water = [];
     for (const [side, z, size] of BOULDERS) {
         const x = middle(z) + side;
-        if (landAt(x, z) < 0) water.push(loop(round[0], 0.06 + 0.16 * size, [x, 0, z + size], 0.8));
+        if (landAt(x, z) < 0) water.push(loop(clips.round[0], 0.06 + 0.16 * size, [x, 0, z + size], 0.8));
     }
     for (let i = -6; i <= 6; i++) {
         const z = Math.sign(i) * 3.4 * Math.abs(i) ** 1.8 + 1.2, x = middle(z) + 0.5 * halfWidth(z) * (rnd() * 2 - 1);
-        water.push(loop(run[(i + 6) % 2], 0.26 + 0.12 * Math.abs(i), [x, 0, z], 1.1));
+        water.push(loop(clips.run[(i + 6) % 2], 0.26 + 0.12 * Math.abs(i), [x, 0, z], 1.1));
     }
 
     // The air: in the spruces of either side, dull when it is light and
     // brighter as it freshens, and the grass about the eye. Each stand of
     // trees stirs in its own time besides the breeze's.
-    const dull = [clip(air(sr, 21, { seconds: 19, low: 160, high: 620 })), clip(air(sr, 22, { seconds: 23, low: 190, high: 760 }))];
-    const bright = [clip(air(sr, 24, { seconds: 21, low: 320, high: 1700 })), clip(air(sr, 25, { seconds: 17, low: 380, high: 2100 }))], rustle = clip(air(sr, 23, { low: 1800, high: 5200 }));
     const winds = [-1, 1].flatMap((side) => [-38, 27].map((z, i) => {
         const x = middle(z) + side * (41 + 9 * rnd()), at = [x, landAt(x, z) + 9, z];
-        return { pb: loop(dull[i], 0, at, 22), top: loop(bright[i], 0, at, 22), at, gain: 0.23, slow: wanderer(rnd, 11 + 8 * rnd()), quick: wanderer(rnd, 1.6 + rnd()) };
+        return { pb: loop(clips.dull[i], 0, at, 22), top: loop(clips.bright[i], 0, at, 22), at, gain: 0.23, slow: wanderer(rnd, 11 + 8 * rnd()), quick: wanderer(rnd, 1.6 + rnd()) };
     }));
-    const grass = { pb: loop(rustle, 0, [0, 0, 0], 1.5), gain: 0.16, quick: wanderer(rnd, 0.7) };
+    const grass = { pb: loop(clips.rustle[0], 0, [0, 0, 0], 1.5), gain: 0.16, quick: wanderer(rnd, 0.7) };
 
     // The birches' leaves, of the three nearest: one left behind is let go of
     // for one that is nearer.
-    const crowns = [41, 43, 45].map((seed, i) => ({ pb: loop(clip(leafage(sr, seed, { seconds: 17 + 2 * i })), 0, [0, -500, 0], 3), tree: null, gain: 0.3, quick: wanderer(rnd, 1.1) }));
+    const crowns = clips.crowns.map((id) => ({ pb: loop(id, 0, [0, -500, 0], 3), tree: null, gain: 0.3, quick: wanderer(rnd, 1.1) }));
     const away = (t, eye) => Math.hypot(t[0] - eye[0], t[2] - eye[2]);
 
     // The rain, about the ear wherever it goes: its hush from all sides, its
     // patter close to either hand.
-    const rains = [[hush(sr, 31), -6, 3, 0.24], [hush(sr, 32, { seconds: 23 }), 6, -2, 0.24], [patter(sr, 33), -1.6, -1, 0.2], [patter(sr, 34, { seconds: 13, drops: 260, most: 3.5 }), 1.4, 1.2, 0.12], [patter(sr, 35, { seconds: 11, drops: 200, most: 3.5 }), 0.4, -2, 0.12]]
-        .map(([samples, x, z, gain]) => ({ pb: loop(clip(samples), 0, [0, 0, 0], Math.hypot(x, z)), x, z, gain }));
+    const rains = [[-6, 3, 0.24], [6, -2, 0.24], [-1.6, -1, 0.2], [1.4, 1.2, 0.12], [0.4, -2, 0.12]]
+        .map(([x, z, gain], i) => ({ pb: loop(clips.rains[i], 0, [0, 0, 0], Math.hypot(x, z)), x, z, gain }));
 
     // The fire: its flames, its wood, which is livelier the hotter it burns,
     // and the sticks that crack in it.
-    const embers = [
-        [blaze(sr, 61, { seconds: 23 }), (heat) => 0.2 + 0.1 * heat],
-        [crackle(sr, 62, { seconds: 31, ticks: 5 }), (heat) => 0.3 + 0.15 * heat],
-        [crackle(sr, 63, { seconds: 27, ticks: 15 }), (heat) => 0.5 * smooth(0.25, 1, heat)],
-    ].map(([samples, gain]) => ({ pb: loop(clip(samples), 0, fire.foot, 1), gain }));
-    const hiss = loop(clip(air(sr, 64, { seconds: 11, low: 3200, high: 7000 })), 0, fire.foot, 1);
-    const cracks = [1, 2, 3, 4, 5, 6].map((i) => clip(crack(sr, 70 + i)));
-    fire.onCrack = (hard) => place(ctx.playClip(cracks[Math.floor(rnd() * cracks.length)], 0.5 * hard, false), fire.foot, 1, 0.03);
+    const embers = [(heat) => 0.2 + 0.1 * heat, (heat) => 0.6 + 0.3 * heat, (heat) => 0.7 * smooth(0.25, 1, heat)]
+        .map((gain, i) => ({ pb: loop(clips.embers[i], 0, fire.foot, 1), gain }));
+    const hiss = loop(clips.hiss[0], 0, fire.foot, 1), any = (list) => list[Math.floor(rnd() * list.length)];
+    fire.onCrack = (hard) => place(ctx.playClip(any(clips.cracks), 0.5 * hard, false), fire.foot, 1, 0.03);
 
     // A trout that rises, the heron's bill and feet.
-    const plashes = [1, 2, 3, 4].map((i) => clip(plash(sr, 80 + i)));
-    stirs.onStir = (at, hard) => place(ctx.playClip(plashes[Math.floor(rnd() * plashes.length)], 0.3 * hard * hard, false), at, 1.5, 0.03);
+    stirs.onStir = (at, hard) => place(ctx.playClip(any(clips.plashes),0.3 * hard * hard, false), at, 1.5, 0.03);
 
     // Crickets in the turf by the stream, each where it sits.
     const crickets = [];
-    for (let i = 0; i < 400 && crickets.length < 9; i++) {
+    for (let i = 0; i < 400 && crickets.length < clips.crickets.length; i++) {
         const z = (rnd() - 0.5) * 44, x = middle(z) + (rnd() - 0.5) * 30;
         if (pastEdge(x, z) < 1.5 || soilAt(x, z) < 0.8) continue;
-        const id = clip(cricket(sr, 300 + i, { hz: 4200 + 700 * rnd(), chirps: 1.9 + 0.8 * rnd() }));
-        crickets.push({ pb: loop(id, 0, [x, landAt(x, z) + 0.05, z], 1.5), from: 1 - 9 * rnd(), gain: 0.5 + 0.3 * rnd() });
+        crickets.push({ pb: loop(clips.crickets[crickets.length], 0, [x, landAt(x, z) + 0.05, z], 1.5), from: 1 - 9 * rnd(), gain: 0.5 + 0.3 * rnd() });
     }
 
-    const songs = Object.fromEntries(Object.keys(SINGERS).map((kind, k) => [kind, [0, 1, 2, 3].map((i) => clip(song(sr, kind, 50 * k + i + 1)))]));
+    const songs = Object.fromEntries(Object.keys(SINGERS).map((kind) => [kind, clips[kind]]));
     // Each kind keeps a perch or two of its own, in the trees about the eye.
     const perches = new Map();
     const perch = (kind, eye) => {

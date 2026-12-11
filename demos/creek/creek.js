@@ -75,20 +75,31 @@ async function createWater(scene) {
 /** How many of the sorts laid about the eye have their turn in a frame. */
 const EACH = 5;
 
-export async function createCreek(scene) {
+/** `step(part)` is told each of loading.js's parts as it is begun, and waited for. */
+export async function createCreek(scene, step) {
+    await step('land');
     const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'rock', 'cliff', 'moss', 'bark'].map((n) => [n, loadScan(n)]));
     const groundAt = groundOf(scans);
     // What follows the eye, laid about it as it goes.
     const terrain = await createTerrain(scene, scans), about = [terrain.update];
     const ground = terrain.node;
+    await step('stones');
     const mossy = [], stones = await createStones(scene, scans, about, mossy);
     // (The boulders are the mossy ones so far: those the water comes round.)
     const perches = mossy.map(topOf).filter(([x, y, z]) => y > 0.05 && Math.abs(x - middle(z)) < halfWidth(z) + 0.5);
-    const trees = await createTrees(scene, scans), birches = await createBirches(scene, scans, trees.stands);
+    await step('trees');
+    const trees = await createTrees(scene, scans);
+    await step('birches');
+    const birches =await createBirches(scene, scans, trees.stands);
     trees.push(...birches.nodes);
     const round = createWoods(trees.spruces, trees.stands.slice(trees.spruces.length));
-    const grass = await createGrass(scene, scans, about, round), herbs = await createHerbs(scene, about);
+    await step('grass');
+    const grass = await createGrass(scene, scans, about, round);
+    await step('herbs');
+    const herbs = await createHerbs(scene, about);
+    await step('log');
     const log = await createLog(scene, scans, mossy), moss = await createMoss(scene, scans, mossy);
+    await step('water');
     const water = await createWater(scene);
 
     const sun = scene.createLight({ type: 'directional', castsShadow: true });
@@ -102,12 +113,16 @@ export async function createCreek(scene) {
     scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
     // Drawn in this order: the clouds, and the mist before them.
+    await step('sky');
     const clouds = await createClouds(scene, water, sun), breeze = createBreeze(scene);
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.0045, height: 3.6, g: 0.66 }) });
     const fire = await createFire(scene, scans, clouds.field, water);
     const day = await createDay(scene, { sun, mist, clouds, fire });
+    await step('birds');
     const birds = await createBirds(scene), dipper = await createDipper(scene, perches), life = await createLife(scene, { fire, breeze });
+    await step('deer');
     const deer = await createDeer(scene, trees.stands), heron = await createHeron(scene), finches = await createFinches(scene, { stands: trees.stands, groundAt });
+    await step('leaves');
     const leaves = await createLeaves(scene, { current: currentAt, breeze, groundAt, birches: birches.standing });
     const weather = await createWeather(scene, { day, breeze, water, fire, groundAt });
     const geese = await createGeese(scene), stirs = createStirs(water, currentAt);

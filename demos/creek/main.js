@@ -3,7 +3,9 @@
 // and the bar at the foot of the view (ui.js) has the rest.
 import { createCreek, VIEWS } from "/app/creek.js";
 import { HOURS } from "/app/day.js";
+import { rehearse } from "/app/choir.js";
 import { createSound } from "/app/sound.js";
+import { createLoading } from "/app/loading.js";
 import { middle } from "/app/land.js";
 import { treadAt } from "/app/walk.js";
 import { createBar } from "/app/ui.js";
@@ -14,8 +16,11 @@ fit();
 addEventListener('resize', fit);
 
 const scene = canvas.getContext('scene');
-const creek = await createCreek(scene), { round } = creek;
-const sound = createSound(creek);
+const loading = createLoading(), ctx = new AudioContext(), voices = rehearse(ctx.sampleRate);
+const creek = await createCreek(scene, loading.step), { round } = creek;
+await loading.step('sound');
+const sound = createSound(creek, ctx, await voices);
+sound.mute(true);
 
 const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 45 };
 const keys = new Set();
@@ -62,7 +67,9 @@ function frame(now) {
     requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+await loading.step('light');
+await loading.lift();
+sound.mute(false);
 const status = document.getElementById('status');
-status.textContent = 'drag to look  ·  WASD to walk';
 setTimeout(() => { status.style.opacity = 0; }, 7000);
 globalThis.creek = Object.assign(creek, { sound, look, treadAt, cam, bar, VIEWS, HOURS });
