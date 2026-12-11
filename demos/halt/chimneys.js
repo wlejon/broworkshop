@@ -6,7 +6,7 @@ import { hook } from "/lib/nature/build.js";
 /** How high the smoke goes before it is gone (m); its width at the pot, its widening a metre up, and its thinning. */
 const TALL = 16, SHAPE = [0.12, 0.06, 0.0022];
 /** How much thicker than a fire's going out a kitchen fire's smoke is. */
-const THICK = 2.4;
+const THICK = 1.8;
 /** The most it is carried off a metre up (m), and so how far out its box must go. */
 const LEAN = 0.32, OUT = LEAN * TALL ** 1.35 + 1.6 * (SHAPE[0] + SHAPE[1] * TALL);
 
