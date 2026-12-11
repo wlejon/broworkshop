@@ -50,7 +50,10 @@ lights the corner, and the kettle on it steams. The steam, and the tea's on the
 bench, is marched through a box about it (`steam.bk`). The cat on the chest is
 limbs run into one another as a field and meshed by `Mesh.surfaceNets`
 (`cat.js`); its coat is sixteen shells of that mesh cut to hairs (`cat.bk`). It
-breathes, an ear goes now and then, and it purrs to whoever comes close.
+breathes, an ear goes now and then, and it purrs to whoever comes close. Every
+few minutes, or as often as not when a clock strikes, it lifts its head from
+its paws, opens its eyes and looks about, and lays it down again: the head
+turns at the neck in the coat's hook, the neck bending into it.
 
 ## Files
 

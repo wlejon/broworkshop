@@ -60,7 +60,7 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
         const list = clips[c.voice], k = 2 * Math.floor(rnd() * list.length / 2) + (odd ? 1 : 0);
         place(ctx.playClip(list[k], BEATS[c.voice] * (0.9 + 0.2 * rnd()), false), c.at, 1.0, 0.06);
     };
-    works.onStrike = (clock, n) => { striking.push({ clock, left: n, wait: 0.35 }); clock.call?.(n); };
+    works.onStrike = (clock, n) => { striking.push({ clock, left: n, wait: 0.35 }); clock.call?.(n); if (rnd() < 0.5) cat.stir(); };
 
     let muted = false, bird = 6, creak = 40;
     const sound = {

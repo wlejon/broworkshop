@@ -1,6 +1,7 @@
 // cat.js — the room's cat, asleep in a ring on the blankets: its shape is
 // limbs run into one another and meshed, and its coat (cat.bk) is hair stood
-// on that in shells. It breathes, and now and then an ear goes.
+// on that in shells. It breathes, now and then an ear goes, and now and then
+// (or when a clock strikes) it lifts its head and looks about, and settles again.
 import { hook } from "/lib/nature/build.js";
 
 const CELL = 0.0032, LOW = [-0.200, -0.010, -0.190], DIMS = [126, 60, 120];
@@ -77,23 +78,37 @@ export async function createCat(scene, here, { field }) {
         return new Mesh({ positions, normals, uvs: new Float32Array(2 * count * m), colors, indices: index });
     };
     const nodes = [scene.createMesh({ name: 'cat', data: layer(0, 1), castsShadow: true }), scene.createMesh({ name: 'coat', data: layer(1, SHELLS), castsShadow: false, alphaCutoff: 0.5, alphaToCoverage: true })];
-    for (const node of nodes) { here.group.add(node); await hook(node, 'cat', { hair: HAIR, breath: 0, ear: 0, head: HEAD.at, on: HEAD.on, side: HEAD.side, up: HEAD.up }, { field }); }
-    let t = 0, next = 9, ear = 1;
-    return {
+    for (const node of nodes) { here.group.add(node); await hook(node, 'cat', { hair: HAIR, breath: 0, ear: 0, head: HEAD.at, on: HEAD.on, side: HEAD.side, up: HEAD.up, lift: 0, look: 0, open: 0 }, { field }); }
+    let t = 0, next = 9, ear = 1, woke = 0, wake = 70, lift = 0, look = 0, toward = 0, glance = 0;
+    const cat = {
         nodes, at: here.world([0, 0.06, 0]),
-        /** How far its breath is in, 0 to 1. */
-        breath: 0,
+        /** How far its breath is in, 0 to 1; how far its head is up, radians. */
+        breath: 0, lift: 0,
         /** Let an ear go now. */
         twitch() { ear = 0; },
+        /** It lifts its head, looks about a while, and lays it down again. */
+        stir(seconds = 5 + 6 * Math.abs(Math.sin(t * 7.3))) { if (woke <= 0) { woke = seconds; glance = 0; } },
         update(dt) {
             t += dt;
             next -= dt;
             if (next < 0) { ear = 0; next = 8 + 22 * Math.abs(Math.sin(t * 12.7)); }
             ear = Math.min(1, ear + dt / 0.42);
+            // (Now and then of itself; it is slow to rise, and settles slower.)
+            if ((wake -= dt) < 0) { cat.stir(); wake = 80 + 140 * Math.abs(Math.sin(t * 3.1)); }
+            woke -= dt;
+            if (woke > 0 && (glance -= dt) < 0) { toward = 0.32 * Math.sin(t * 5.7); glance = 1.4 + 2.2 * Math.abs(Math.sin(t * 9.1)); }
+            const up = woke > 0 ? 0.34 : 0;
+            lift += (up - lift) * (1 - Math.exp(-dt / (up > lift ? 0.45 : 0.9)));
+            look += ((woke > 0 ? toward : 0) - look) * (1 - Math.exp(-dt / 0.35));
+            cat.lift = lift;
+            // (Its eyes open as its head comes up, half of them sleepily, and close before it is down.)
+            const open = Math.min(1, Math.max(0, lift / 0.34 * 1.4 - 0.4)) * (0.75 + 0.25 * Math.min(1, woke / 2));
+            for (const node of nodes) { node.setShaderUniform('lift', lift); node.setShaderUniform('look', look); node.setShaderUniform('open', open); }
             // (In, and slower out, and a rest before the next.)
             const k = (t / 3.7) % 1, breath = k < 0.36 ? 0.5 - 0.5 * Math.cos(Math.PI * k / 0.36) : k < 0.86 ? 0.5 + 0.5 * Math.cos(Math.PI * (k - 0.36) / 0.5) : 0;
-            this.breath = breath;
+            cat.breath = breath;
             for (const node of nodes) { node.setShaderUniform('breath', breath); node.setShaderUniform('ear', Math.sin(Math.PI * ear * 3) * (1 - ear)); }
         },
     };
+    return cat;
 }
