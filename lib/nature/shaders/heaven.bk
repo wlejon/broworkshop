@@ -47,6 +47,8 @@ pub fn thick<F>(field: F, p: vec3<f32>, cover: f32, fine: bool) -> f32 {
     // (What stands alone at the edge of a gathering is worn low.)
     // (A closed deck has no holes between them.)
     var d: f32 = 0.95 * heap + full - 0.98 + 1.3 * max(cover - 0.9, 0.0) * smoothstep(0.0, 0.15, shape) - 0.45 * (1.0 - smoothstep(0.45, 0.95, g)) * smoothstep(0.1, 0.5, h);
+    // (And what is barely there aloft is let go, or it would stand up out of the heap as a thin stem.)
+    d -= 0.24 * smoothstep(0.25, 0.75, h) * (1.0 - smoothstep(0.9, 1.0, cover));
     if (d <= 0.0) { return 0.0; }
     if (fine) {
         let w = noise::at(field, p.zyx / 810.0 + vec3<f32>(0.3, 0.0, 0.7)).w;
