@@ -181,7 +181,9 @@ export function cuckoo(here, works, rnd, { off = -12 } = {}) {
     const told = { hour: here.moving([0, -0.015, z + 0.002], [[HANDS.spade(r * 0.6, true)[0], 'enamel']]), minute: here.moving([0, -0.015, z + 0.0038], [[HANDS.spade(r * 0.88, false)[0], 'enamel']]) };
     // Its door, hinged at the top, and the bird that comes out from behind it.
     const doorAt = [0, 0.1145, D + 0.007], door = here.moving(doorAt, [[plate([oblong(0.035, 0.041, 0.015, 6, [0, -0.0215])], 0.003, { ease: 0.0006, grain: 'y' }), 'walnut', { own: 0.7 }]]);
-    const bird = here.moving([0, 0.078, D - 0.05], join2(0.016).map((shape, k) => [shape, k === 3 ? 'gilt' : 'bench', { own: 0.2 }]));
+    // (Painted: dark wood with a gilt beak and black eyes; its wings are their own, and lift as it calls.)
+    const S = 0.017, bird = here.moving([0, 0.078, D - 0.05], [...join2(S).map((shape, k) => [shape, k === 3 ? 'gilt' : 'walnut', { own: 0.9 }]), ...[-1, 1].map((s) => [turned([[0, -0.07], [0.07, 0], [0, 0.07]], 8), 'black', { at: [s * 0.27 * S, 1.27 * S, 0.86 * S], scale: S }])]);
+    const wings = [-1, 1].map((s) => ({ s, node: here.moving([0, 0, 0], [[leaf(1.25 * S, 0.36 * S), 'walnut', { at: [0, 0, 0], tilt: -Math.PI / 2 - 0.55, yaw: s * 0.12, own: 0.75 }]]), at: [s * 0.4 * S, 0.88 * S, 0.25 * S] }));
     // Cones on their chains, and a leaf for a pendulum.
     const cone = turned([[0, 0], [0.008, 0.004], [0.0165, 0.022], [0.0185, 0.05], [0.0155, 0.08], [0.007, 0.104], [0, 0.11]], 20), scales = [];
     for (let k = 0; k < 8; k++) for (let j = 0; j < 9; j++) { const t = (k + 0.5) / 8, y = 0.006 + 0.094 * t, a = (j + 0.5 * (k & 1)) / 9 * 6.2832, rr = 0.0172 * Math.sin(Math.PI * Math.min(0.9, 0.12 + 0.78 * t) ** 0.85); scales.push(put(turned([[0.0062, 0], [0.005, 0.0024], [0, 0.003]], 7), [rr * Math.cos(a), y, rr * Math.sin(a)], { yaw: Math.PI / 2 - a, tilt: Math.PI / 2 + 0.6 })); }
@@ -201,12 +203,24 @@ export function cuckoo(here, works, rnd, { off = -12 } = {}) {
             out += ((calls > 0 ? 1 : 0) - out) * (1 - Math.exp(-dt / 0.09));
             door.setRotation(Math.sin(-1.0 * out), 0, 0, Math.cos(-1.0 * out));
             const bow = calls > 0.5 ? Math.max(0, Math.sin(((calls - 0.5) % 1.1) / 1.1 * 2 * Math.PI)) : 0;
-            bird.position = [0, 0.078, D - 0.05 + 0.062 * out];
-            bird.setRotation(Math.sin(0.22 * bow), 0, 0, Math.cos(0.22 * bow));
+            const at = [0, 0.078, D - 0.05 + 0.066 * out], q = mul(about('y', 0.42 * out), about('x', 0.22 * bow));
+            bird.position = at;
+            bird.setRotation(...q);
             bird.visible = out > 0.03;
+            for (const { s, node, at: shoulder } of wings) {
+                const p = turn(q, shoulder);
+                node.position = at.map((v, i) => v + p[i]);
+                node.setRotation(...mul(q, about('z', s * (Math.PI / 2 - 0.12 - 0.95 * bow))));
+                node.visible = bird.visible;
+            }
         },
     });
 }
+/** A turn of `a` about an axis, as [x, y, z, w]; two turns one after the other; a point turned. */
+const about = (axis, a) => { const q = [0, 0, 0, Math.cos(a / 2)]; q['xyz'.indexOf(axis)] = Math.sin(a / 2); return q; };
+const mul = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+const turn = (q, [x, y, z]) => { const [qx, qy, qz, qw] = q, tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x); return [x + qw * tx + qy * tz - qz * ty, y + qw * ty + qz * tx - qx * tz, z + qw * tz + qx * ty - qy * tx]; };
+
 /** A small bird of wood, `s` (m) about: its body, head, tail, and beak, facing +z. */
 function join2(s) {
     return [
