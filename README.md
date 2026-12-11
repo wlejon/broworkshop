@@ -56,7 +56,6 @@ Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regre
 | `demos/` | Engine, ML, and graphics demos |
 | `tools/` | Editors and utilities |
 | `ai/` | Agent and pipeline experiments |
-| `assets/` | Shared CC0 reference textures and asset fetchers ([`assets/plants/`](assets/plants/README.md)) |
 | `templates/` | App skeletons (`kit-app/`, `worker-sim/`) |
 | `launcher/` | App grid (`apps.json` lists every app) |
 | `scripts/` | Validation runner (`validate.sh`) |

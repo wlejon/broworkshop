@@ -12,6 +12,11 @@ body { --glow: 160, 215, 255; font-family: Bahnschrift, 'DIN Alternate', 'Segoe 
 #compiled { width: calc(var(--bro-compile-progress, 0) * 100%); background: rgba(var(--glow), 0.35); }
 #filled { background: rgb(var(--glow)); box-shadow: 0 0 12px rgba(var(--glow), 0.8); transition: width 0.4s; }
 #doing { position: absolute; left: 0; width: 100%; top: 60%; margin-top: 20px; text-align: center; font-size: 12px; letter-spacing: 1.6px; color: rgba(var(--glow), 0.7); }
+/* (A place that could not be made says why; one wanting its textures offers to fetch them.) */
+#doing.failed { color: #e08a7a; white-space: pre-wrap; padding: 0 15%; box-sizing: border-box; }
+#fetch { position: absolute; left: 50%; top: 60%; margin-top: 64px; width: 220px; margin-left: -110px; height: 30px; border-radius: 15px; border: 1px solid rgba(var(--glow), 0.5); background: rgba(var(--glow), 0.08); color: rgb(var(--glow)); font: inherit; font-size: 12px; letter-spacing: 1.6px; cursor: pointer; }
+#fetch:hover { background: rgba(var(--glow), 0.18); }
+#fetch:disabled { opacity: 0.5; cursor: default; }
 
 #status { opacity: 0.85; transition: opacity 2s; }
 #status.over { opacity: 0; transition: opacity 0.2s; }

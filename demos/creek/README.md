@@ -73,6 +73,6 @@ trees is.
 
 CC0, from [ambientCG](https://ambientcg.com), at 1K PNG with their Color,
 Displacement, NormalGL and Roughness maps: `Gravel022`, `Ground068`,
-`Ground054`, `Rock030`, `Rock051` and `Moss002` in `assets/materials/<id>/`
-(`assets/materials/download.sh`), and `Grass004`, `Bark006` and `LeafSet013` in
-`assets/plants/` (`assets/plants/download.sh`).
+`Ground054`, `Rock030`, `Rock051`, `Moss002`, `Grass004`, `Bark006` and
+`LeafSet013`, installed by `bro.models` (`lib/textures.js`). On a machine
+without them the cover offers to fetch them.
