@@ -36,13 +36,13 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let big = fract(own * 37.0);
     let body = 0.0007 + 0.0016 * big * big * big;
     // When one of the living lights up.
-    let alive = step(0.6, fract(own * 91.0));
+    let alive = step(0.35, fract(own * 91.0));
     let beat = fract(t * (0.05 + 0.05 * seed.y) + own * 13.0);
     let flash = smoothstep(0.0, 0.012, beat) * smoothstep(0.12, 0.02, beat);
-    let near = smoothstep(2.6, 0.6, away) * clamp(params.stirred, 0.0, 1.0);
-    let wake = near * (0.5 + 0.5 * sin(t * (5.0 + 4.0 * seed.z) + own * 200.0));
+    let near = smoothstep(3.4, 0.8, away) * clamp(params.stirred, 0.0, 1.0);
+    let wake = near * smoothstep(-0.2, 1.0, sin(t * (5.0 + 4.0 * seed.z) + own * 200.0));
     let lit = params.dark * alive * max(flash * 0.7, wake);
-    let wide = max(body * (1.0 + 1.5 * lit), away * 0.0009);
+    let wide = max(body * (1.0 + 4.0 * lit), away * (0.0009 + 0.0022 * lit));
     let shape = vec2<f32>(v_in.pos.x * (0.55 + 0.45 * seed.y), v_in.pos.y);
     let a = own * 50.0 + 0.4 * t * (seed.x - 0.5);
     let q = vec2<f32>(shape.x * cos(a) - shape.y * sin(a), shape.x * sin(a) + shape.y * cos(a));
@@ -67,7 +67,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let r = length(v.uv * 2.0 - vec2<f32>(1.0));
     let round_ = smoothstep(1.0, 0.2, r);
     // (Its own light, against the night's: nits.)
-    let own = vec3<f32>(0.05, 0.55, 1.0) * (2.2 * v.v0.y);
+    let own = vec3<f32>(0.05, 0.55, 1.0) * (30.0 * v.v0.y);
     out.emissive += own;
     out.alpha = clamp(0.7 * v.v0.x + 0.9 * v.v0.y, 0.0, 0.95) * round_;
     return out;

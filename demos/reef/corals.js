@@ -94,7 +94,7 @@ export function table(seed, level) {
         for (let j = 0; j <= rings; j++) for (let i = 0; i <= round; i++) {
             const t = j / rings, a = i / round * TAU, r = 0.62 * t * rim(a), x = r * Math.cos(a), z = r * Math.sin(a), thick = 0.03 * (1 - t) + 0.005;
             const foot = under ? Math.max(0, 1 - r / 0.2) ** 1.6 : 0, y = high(x, z) - (under ? thick + foot * (tall + 0.05) : 0);
-            soup.vertex([x, y, z], under ? unit([Math.cos(a) * foot, -1 + foot, Math.sin(a) * foot]) : unit([-0.1 * x, 1, -0.1 * z]), under ? [0.1 * t, 0.1 + 0.4 * t, 0, 1] : [smooth(0.86, 1, t), 0.75 + 0.25 * t, 0, 0], x, z);
+            soup.vertex([x, y, z], under ? unit([Math.cos(a) * foot, -1 + foot, Math.sin(a) * foot]) : unit([-0.1 * x, 1, -0.1 * z]), under ? [0.1 * t, 0.1 + 0.4 * t, 0, 1] : [smooth(0.86, 1, t), level === 2 ? 0.75 + 0.25 * t : 0.4 + 0.45 * t * t, 0, 0], x, z);
         }
         for (let j = 0; j < rings; j++) for (let i = 0; i < round; i++) {
             const a = first + j * (round + 1) + i, c = a + round + 1;
@@ -103,10 +103,10 @@ export function table(seed, level) {
     };
     skin(false);
     skin(true);
-    if (level < 2) for (let i = 0, n = level ? 260 : 900; i < n; i++) {
+    if (level < 2) for (let i = 0, n = level ? 420 : 2200; i < n; i++) {
         const t = Math.sqrt((i + 0.5) / n), a = i * GOLDEN, r = 0.62 * t * rim(a) * 0.985, x = r * Math.cos(a), z = r * Math.sin(a), out = t ** 3;
-        const d = unit([out * Math.cos(a) * 1.3 + 0.3 * (rnd() - 0.5), 1, out * Math.sin(a) * 1.3 + 0.3 * (rnd() - 0.5)]), p = [x, high(x, z) - 0.004, z], s = (level ? 0.04 : 0.034) * (0.6 + 0.8 * rnd()) * (1 + 0.9 * out);
-        finger(soup, [p, add(p, d, s)], (u) => (level ? 0.011 : 0.0068) * (1 - 0.35 * u), level ? 3 : 4, (u) => [0.2 + 0.8 * u, 0.55 + 0.45 * u, 0, 0]);
+        const d = unit([out * Math.cos(a) * 1.3 + 0.3 * (rnd() - 0.5), 1, out * Math.sin(a) * 1.3 + 0.3 * (rnd() - 0.5)]), p = [x, high(x, z) - 0.004, z], s = (level ? 0.036 : 0.026) * (0.6 + 0.8 * rnd()) * (1 + 0.9 * out);
+        finger(soup, [p, add(p, d, s)], (u) => (level ? 0.0115 : 0.0062) * (1 - 0.35 * u), level ? 3 : 4, (u) => [0.15 + 0.85 * u, 0.35 + 0.65 * u, 0, 0]);
     }
     return soup.mesh();
 }
@@ -185,17 +185,17 @@ export function fan(seed, level) {
 }
 
 /** Soft fingers on a fleshy foot, that bend with the water: an anemone's, if `bulbs`. */
-export function tentacles(seed, level, { count = 130, long = 0.17, thick = 0.0062, spread = 1.25, broad = 0.1, bulbs = 1 } = {}) {
-    const rnd = random(seed * 541 + 2), soup = new Soup(), n = Math.round(count * [1, 0.7, 0.4][level]), sides = [6, 4, 3][level], cuts = [5, 3, 2][level], wide = [1, 1.2, 1.7][level];
+export function tentacles(seed, level, { count = 130, long = 0.17, thick = 0.0062, spread = 1.25, broad = 0.1, bulbs = 1, dome = 1 } = {}) {
+    const rnd = random(seed * 541 + 2), soup = new Soup(), n = Math.round(count * [1, 0.7, 0.4][level]), sides = [8, 5, 3][level], cuts = [6, 3, 2][level], wide = [1, 1.2, 1.7][level];
     for (let i = 0; i < n; i++) {
         const t = Math.sqrt((i + 0.5) / n), a = i * GOLDEN, r = broad * t, lean = spread * t, d = unit([Math.sin(lean) * Math.cos(a), Math.cos(lean) + 0.06, Math.sin(lean) * Math.sin(a)]);
-        const len = long * (0.75 + 0.5 * rnd()), bow = about(rnd, [0, 1, 0], 0.5), line = [[r * Math.cos(a), 0.03 + 0.02 * (1 - t), r * Math.sin(a)]];
+        const len = long * (0.75 + 0.5 * rnd()), bow = about(rnd, [0, 1, 0], 0.5), line = [[r * Math.cos(a), dome * (0.03 + 0.02 * (1 - t)) - (1 - dome) * 0.008, r * Math.sin(a)]];
         for (let k = 1; k <= cuts; k++) line.push(add(line[k - 1], unit(add(d, bow, 0.8 * k / cuts)), len / cuts));
         finger(soup, line, (u) => wide * thick * (1 - 0.25 * u + bulbs * 0.75 * Math.exp(-(((u - 0.9) / 0.1) ** 2))), sides, (u) => [smooth(0.72, 1, u), 0.2 + 0.8 * u, u * u, 0]);
     }
     const foot = grid(level ? 12 : 24, 5, (u, v, o) => {
         const a = -u * TAU, r = broad * (1.06 - 0.1 * Math.sin(v * 3)) * (v < 0.4 ? v / 0.4 : 1);
-        o.p[0] = r * Math.cos(a); o.p[1] = v < 0.4 ? 0.045 - 0.01 * v : 0.04 - 0.12 * (v - 0.4); o.p[2] = r * Math.sin(a);
+        o.p[0] = r * Math.cos(a); o.p[1] = dome * (v < 0.4 ? 0.045 - 0.01 * v : 0.04 - 0.12 * (v - 0.4)) - (1 - dome) * 0.01; o.p[2] = r * Math.sin(a);
         o.c[0] = 0; o.c[1] = 0.35; o.c[2] = 0; o.c[3] = 1;
     });
     return joined([soup.mesh(), foot]);

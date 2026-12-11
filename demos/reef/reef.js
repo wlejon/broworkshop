@@ -31,7 +31,6 @@ export async function createReef(scene, step) {
     const sand = await createSand(scene, shape, { ...net, scans, field });
     await step('garden');
     const garden = await createGarden(scene, shape, { net, field });
-    VIEWS.anemone = byAnemone(shape, garden.colonies);
 
     const sun = scene.createLight({ type: 'directional', castsShadow: true });
     scene.setTemporalAA({ sharpness: 0.4 });
@@ -45,6 +44,7 @@ export async function createReef(scene, step) {
     await step('fish');
     const shoals = await createShoals(scene, { garden, shape, net });
     shoals.settle(12, [0, 20, 0], day);
+    VIEWS.anemone = byAnemone(shape, garden.colonies, shoals.kinds.clown.homes);
     const turtle = await createTurtle(scene, { shape, net }), manta = await createManta(scene, { shape, net }), motes = await createMotes(scene, { net });
 
     let here = [0, -5, 0];
@@ -95,11 +95,11 @@ async function createSand(scene, shape, { uniforms, textures, scans, field }) {
     return hook(node, 'sand', uniforms, { ...textures, scans: maps.matter, reliefs: maps.relief, field });
 }
 
-/** An eye close by one of the anemones, the one lying most open, and from the side the sun comes over. */
-function byAnemone(shape, colonies) {
+/** An eye close by one of the anemones that clownfish live in (`homes`), the one lying most open, and from the side the sun comes over. */
+function byAnemone(shape, colonies, homes) {
     let best = null, most = -1;
     for (const c of colonies) {
-        if (c.kind !== 'anemone') continue;
+        if (c.kind !== 'anemone' || !homes.some((h) => Math.hypot(...h.map((v, i) => v - c.p[i])) < 0.5)) continue;
         for (let k = 0; k < 12; k++) {
             const a = k / 12 * 2 * Math.PI, at = c.p.map((v, i) => v + 0.2 * c.size * c.n[i]), eye = [at[0] + 1.05 * Math.sin(a), at[1] + 0.42, at[2] + 1.05 * Math.cos(a)];
             const clear = Math.min(...[0.3, 0.6, 1].map((t) => shape.clear(...at.map((v, i) => v + (eye[i] - v) * t)))), good = Math.min(clear, 0.6) + 0.12 * Math.sin(a) + 0.15 * c.size - 0.02 * Math.abs(c.p[1] + 4);
@@ -114,7 +114,7 @@ export const VIEWS = {
     channel: { eye: [0.4, -6.2, 8], at: [0.6, -5.6, -12], fov: 62 },
     window: { eye: [-1.5, -6.4, 4], at: [1.5, -1.2, -7], fov: 72 },
     head: { eye: [-4.5, -5.4, -11.5], at: [2.6, -5, -19], fov: 58 },
-    wall: { eye: [-3.6, -4.6, 3.5], at: [-9, -5.2, 0], fov: 55 },
+    wall: { eye: [-2.6, -4.4, 8.5], at: [-7.4, -4.6, 2.5], fov: 55 },
     over: { eye: [-9, -1.9, 12], at: [-9.5, -4.2, 0], fov: 60 },
     blue: { eye: [13, -6.2, -14], at: [-2, -4.2, -27], fov: 62 },
     sun: { eye: [3, -6.5, 2], at: [4, 0, 0.5], fov: 75 },

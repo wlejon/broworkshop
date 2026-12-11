@@ -101,7 +101,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let shown = smoothstep(0.9, 0.3, foot / params.maze);
         let ridge = smoothstep(-0.45, 0.75, m.w);
         deep = mix(0.72, 0.4 + 0.6 * ridge, shown);
-        c = mix(c * vec3<f32>(0.62, 0.8, 0.55), c * 1.2, mix(0.5, ridge, shown));
+        c = mix(c * vec3<f32>(0.62, 0.62, 0.55), c * 1.2, mix(0.5, ridge, shown));
         lean = -m.xyz * (0.10 * shown * (1.0 - smoothstep(0.5, 1.6, abs(m.w))));
     }
     if (params.cup > 0.0 && v.v1.w < 0.5) {

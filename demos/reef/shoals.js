@@ -42,7 +42,7 @@ const KINDS = {
     angel: { paint: 8, shape: { deep: DISC.map(([t, v]) => [t, v * 0.9]), tail: [0.16, 0.12, 0.02], dorsal: [0.24, 0.98, 0.05, 0.09], anal: [0.5, 0.98, 0.06, 0.08], wide: 0.24 }, silver: 0.05, stiff: 0.85,
         count: 6, size: 0.32, mode: ROAM, parties: 3, cruise: 0.3, dash: 1.8, turn: 2, room: 0.6, sense: 3, with_: 0.5, ranges: 0.8, keeps: 0.3, stays: 20, about: ['barrel', 'plates', 'tubes'], homes: 24, when: DAY },
     clown: { paint: 7, shape: { deep: OVAL.map(([t, v]) => [t, v * 0.95]), tail: [0.17, 0.11, -0.2], dorsal: [0.24, 0.92, 0.06, 0.07], wide: 0.5 }, silver: 0, stiff: 0.2,
-        count: 48, size: 0.085, mode: HOVER, parties: 16, cruise: 0.12, dash: 0.8, turn: 6, room: 0.08, sense: 0.4, with_: 0.1, ranges: 0.2, keeps: 0.06, stays: 1, about: ['anemone'], homes: 16, over: 0.06, when: () => true },
+        count: 48, size: 0.085, mode: HOVER, parties: 16, cruise: 0.12, dash: 0.8, turn: 6, room: 0.08, sense: 0.4, with_: 0.1, ranges: 0.2, keeps: 0.06, stays: 1, about: ['anemone'], homes: 16, over: 0.1, wary: 0.3, when: () => true },
     trevally: { paint: 10, shape: { deep: OVAL.map(([t, v]) => [t, v * (t > 0.9 ? 0.5 : 0.95)]), tail: [0.24, 0.21, 0.78], dorsal: [0.42, 0.95, 0.12, 0.012], anal: [0.55, 0.95, 0.1, 0.012], pec: 0.2, wide: 0.4 }, silver: 0.85, stiff: 0.85,
         count: 14, size: 0.62, mode: SHOAL, parties: 1, cruise: 1.0, dash: 4, turn: 1.2, room: 0.9, sense: 3.5, with_: 1, ranges: 2.2, keeps: 1, when: (day) => day.elevation > -8,
         way: [[4, -4, -30], [-9, -4.5, -27], [-17, -4, -18], [-8, -3.4, -14], [6, -3.4, -14], [17, -4, -17], [13, -5, -29]] },
@@ -57,8 +57,8 @@ export async function createShoals(scene, { garden, shape, net }) {
     for (const [name, kind] of Object.entries(KINDS)) {
         const homes = kind.way ?? dwellings(garden.colonies.filter((c) => kind.about.includes(c.kind)), kind, rnd);
         if (!homes.length) continue;
-        const { count, size, mode, parties, cruise, dash, turn, room, sense, with_, ranges, keeps, stays = 1 } = kind;
-        const told = { count, homes: homes.length, mode, parties, size, cruise, dash, turn, room, sense, with_, ranges, keeps, stays, out: 1 };
+        const { count, size, mode, parties, cruise, dash, turn, room, sense, with_, ranges, keeps, stays = 1, wary = 0.7 + 1.6 * kind.size } = kind;
+        const told = { count, homes: homes.length, mode, parties, size, cruise, dash, turn, room, sense, with_, ranges, keeps, stays, wary, out: 1 };
         const homesAt = bro.kernel.createBuffer(new Float32Array(homes.flatMap((h) => [...h, 0]))), boundAt = bro.kernel.createBuffer(16 * parties);
         const state = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), rows = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), spheres = bro.kernel.createBuffer(16 * count);
         begin.dispatch(count, homesAt, state[0], told);

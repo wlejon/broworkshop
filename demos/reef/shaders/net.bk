@@ -29,13 +29,16 @@ fn slope(lean: read_store<vec4<f32>, 1>, patch_: i32, p: vec2<f32>) -> vec2<f32>
 fn k_cast(g: grid<2>, lean: read_store<vec4<f32>, 1>, count: rw_store<i32, 1>, side: f32, much: f32) {
     let at = vec2<f32>((g.x() as f32) + 0.5, (g.y() as f32) + 0.5) / (RAYS as f32);
     // The next finer patch is a quarter as wide, and lies four times over this.
-    // (Its finest ripples only blur what the rest gather: there is less of them here.)
-    let s = slope(lean, 1, at * (N as f32)) + 0.07 * slope(lean, 2, at * (4.0 * (N as f32)));
-    let bend = -0.25 * much * s / side * (M as f32);
+    let wide = slope(lean, 1, at * (N as f32));
+    let fine = slope(lean, 2, at * (4.0 * (N as f32)));
+    let bend = -0.25 * much / side * (M as f32);
     for (var k: i32 = 0; k < DEEP; k += 1) {
         let t = ((k as f32) + 0.5) / (DEEP as f32);
         let deep = DEEPEST * t * t;
-        let p = at * (M as f32) + bend * deep - vec2<f32>(0.5);
+        // (The finest ripples gather the light not far under them; further down
+        // they would only blur what the wider ones gather, so there is less of them.)
+        let s = wide + fine * clamp(0.65 / deep, 0.07, 1.0);
+        let p = at * (M as f32) + s * (bend * deep) - vec2<f32>(0.5);
         let i = floor(p);
         let f = p - i;
         let x = ((i.x as i32) + 8 * M) % M;

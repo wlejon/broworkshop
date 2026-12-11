@@ -42,7 +42,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var m = matter::blend(soft, ripple, rippled);
     let light_ = dot(m.color, vec3<f32>(0.3, 0.6, 0.1));
     // (White sand, whatever the scans were: their light and dark is kept.)
-    var c: vec3<f32> = mix(vec3<f32>(0.60, 0.55, 0.45), vec3<f32>(0.66, 0.62, 0.53), mid.x) * clamp(0.55 + 1.2 * light_, 0.4, 1.25);
+    var c: vec3<f32> = mix(vec3<f32>(0.47, 0.43, 0.35), vec3<f32>(0.54, 0.50, 0.425), mid.x) * clamp(0.55 + 1.2 * light_, 0.4, 1.25);
     c *= 0.9 + 0.2 * wide.y;
     // Rubble: broken branches and shell, gray and pink, by the rock's foot.
     let strewn = smoothstep(0.5, 0.72, 0.75 * v.v1.x + 0.4 * mid.z + 0.35 * (grit.height - 0.5));

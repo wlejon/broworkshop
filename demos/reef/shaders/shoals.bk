@@ -25,6 +25,7 @@ struct Kind {
     ranges: f32,        // how far it strays from where it is bound (m)
     keeps: f32,         // how far it keeps off the rock (m)
     stays: f32,         // s it stays about one place, where it roams
+    wary: f32,          // how near an eye may come (m)
     out: f32,           // whether it is its hour: 1, or 0 to hide
 }
 
@@ -159,7 +160,7 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
     want.y -= max(p.y + 0.55 + k.size, 0.0) * 2.0;
     let from_eye = p - eye;
     let close = length(from_eye);
-    let wary = 0.55 + 1.6 * k.size + 0.5 * own;
+    let wary = k.wary * (0.8 + 0.5 * own);
     let scared = smoothstep(wary, 0.35 * wary, close);
     want += from_eye / max(close, 0.05) * (scared * k.dash);
 
