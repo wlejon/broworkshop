@@ -23,25 +23,22 @@ Credit is appreciated but not required. We credit ambientCG here.
 The texture files are `.gitignored` (they're large) — fetch them with:
 
 ```sh
-bash ./download.sh            # 1K PNG, ~90 MB total (default)
-RES=2K bash ./download.sh     # crisper
-RES=4K bash ./download.sh     # hero shots (8K also supported)
+bash ./download.sh            # 1K PNG, ~40 MB in all
 ```
 
 ## Layout
 
 ```
 assets/plants/
-├── leaves/   LeafSet002, LeafSet004, LeafSet013, LeafSet016
-│             leaf-card ATLASES — each PNG is a grid of leaves on a
-│             transparent background; the Opacity map is the alpha cut-out.
+├── leaves/   LeafSet013   a leaf-card ATLAS: a grid of leaves on a transparent
+│             background; the Opacity map is the alpha cut-out (lib/nature/sprigs.js)
 ├── bark/     Bark001, Bark006, Bark012   (tiling trunk PBR)
-└── grass/    Grass004                     (tiling ground / blade reference)
+└── grass/    Grass004                     (tiling ground)
 ```
 
-Each asset folder holds the ambientCG PBR set:
-`*_Color.png`, `*_Opacity.png` (leaf sets), `*_NormalGL.png`, `*_NormalDX.png`,
-`*_Roughness.png`, `*_AmbientOcclusion.png` (bark/grass sets), `*_Displacement.png`.
+Each asset folder holds the maps the workshop reads: `*_Color.png`,
+`*_Opacity.png` (the leaf set), `*_NormalGL.png`, `*_Roughness.png` and
+`*_Displacement.png`.
 
 ## Notes for use
 
