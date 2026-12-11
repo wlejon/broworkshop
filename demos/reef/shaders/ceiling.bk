@@ -83,6 +83,9 @@ fn pocks(p: vec2<f32>, foot: f32) -> vec3<f32> {
             let ring = 0.03 + 0.16 * age;
             let x = (l - ring) / 0.012;
             slope += d / max(l, 1e-4) * (x * exp(-x * x) * (1.0 - age) * (1.0 - age));
+            // (Where it went in, for a moment a steep little pit: from below, a dark point in the window, the water mirrored in its sides.)
+            let pit = l / 0.016;
+            slope += d / max(l, 1e-4) * (9.0 * pit * exp(-pit * pit) * max(0.0, 1.0 - age / 0.14));
         }
     }
     return vec3<f32>(slope * 0.35 * shown, (1.0 - shown) * params.rain);
