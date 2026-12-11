@@ -3,83 +3,11 @@
 <head>
   <meta charset="utf-8">
   <title>Iron Doctrine</title>
-  <link rel="stylesheet" href="/lib/kit/kit.css">
   <link rel="stylesheet" href="/app/style.css">
 </head>
 <body>
   <canvas id="stage"></canvas>
-
-  <!-- Minimal 3D-anchored floating unit/stronghold tags (name + 3px HP bar only) -->
-  <div id="pins-layer"></div>
-
-  <!-- Top-Left: Brand + 6 pulsing neural officer pips -->
-  <div class="hud-top-left">
-    <div class="glass-pill brand-pill">
-      <span class="brand">IRON DOCTRINE</span>
-      <span class="dot-badge" id="neural-badge">BOOTING</span>
-      <span class="smt-pill" id="smt-badge">SMT ✔</span>
-      <button class="chip-btn" id="btn-drawer" title="Inspect telemetry">Details</button>
-    </div>
-    <div class="glass-pill pip-bar" id="pip-bar"></div>
-    <div class="glass-card drawer" id="telemetry-drawer" hidden>
-      <div class="drawer-row"><span>Depot</span><strong id="d-depot">92t</strong><span>Bridge</span><strong id="d-span">94%</strong><span>Waves</span><strong id="d-waves">0</strong></div>
-      <div class="drawer-sub" id="d-smt">SMT standby</div>
-      <div class="drawer-log" id="d-log"></div>
-    </div>
-  </div>
-
-  <!-- Top-Right: Live FPS + Time + Camera -->
-  <div class="hud-top-right">
-    <div class="glass-pill">
-      <span class="fps-readout" id="fps-badge">-- FPS</span>
-      <span class="sep"></span>
-      <button class="chip-btn" id="btn-pause">Pause</button>
-      <button class="chip-btn" id="btn-speed">1x</button>
-      <button class="chip-btn accent" id="btn-next-wave">Wave</button>
-      <span class="sep"></span>
-      <button class="chip-btn active" id="cam-overview">Valley</button>
-      <button class="chip-btn" id="cam-span">Bridge</button>
-      <button class="chip-btn" id="cam-ridge">Ridge</button>
-      <button class="chip-btn" id="cam-quarry">Quarry</button>
-    </div>
-  </div>
-
-  <!-- Bottom Floating Dock: Entity Command + Visual GPU Plasticity Bar -->
-  <div class="hud-bottom">
-    <div class="glass-pill dock-bar">
-      <div class="dock-group">
-        <span class="sel-dot" id="sel-dot"></span>
-        <input id="rename-input" class="name-edit" type="text" maxlength="22" aria-label="Rename selected unit or stronghold">
-        <button class="chip-btn" id="btn-rename">Set</button>
-        <button class="chip-btn" id="btn-oov" title="Randomize callsigns">OOV</button>
-      </div>
-      <span class="sep"></span>
-      <div class="dock-group" id="squad-orders">
-        <button class="chip-btn" data-ord="hold_choke">Hold</button>
-        <button class="chip-btn emerald" data-ord="fall_back_lure">Lure</button>
-        <button class="chip-btn" data-ord="flank_raid">Flank</button>
-        <button class="chip-btn" data-ord="screen_convoy">Escort</button>
-        <button class="chip-btn" data-ord="counter_push">Push</button>
-      </div>
-      <div class="dock-group" id="sector-crises" hidden>
-        <button class="chip-btn accent" id="btn-raid-span">Siege</button>
-        <button class="chip-btn danger" id="btn-sabotage">Blow Bridge</button>
-        <button class="chip-btn danger" id="btn-convoy-hit">Ambush</button>
-        <button class="chip-btn" id="btn-ambush">Raid North</button>
-      </div>
-      <span class="sep"></span>
-      <div class="dock-group">
-        <button class="chip-btn emerald" id="btn-compile">Train Lure</button>
-        <button class="chip-btn accent" id="btn-showdown">Showdown</button>
-        <canvas id="loss-spark" width="84" height="22"></canvas>
-        <div class="ab-bars" id="ab-bars">
-          <div class="ab-row"><span>BASE</span><div class="ab-track"><div class="ab-fill base" id="bar-base"></div></div><strong id="val-base">--</strong></div>
-          <div class="ab-row"><span>GPU★</span><div class="ab-track"><div class="ab-fill trained" id="bar-trained"></div></div><strong id="val-trained">--</strong></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
+  <div id="whisper"></div>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

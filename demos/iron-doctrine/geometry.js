@@ -1,152 +1,38 @@
-// geometry.js — Sculpted Frontier Valley heightfield terrain + custom faceted
-// procedural PBR meshes for every stronghold, armored vehicle, siege mortar,
-// arch bridge, conifer forest, and canyon rock crag. Zero generic cubes!
+// geometry.js — Sculpted continental 192x136 terrain mesh, twin-river delta
+// water, 16 industrial/military facility models, 5 parabolic arch bridges,
+// pine/boulder instancing assets, and 10 distinct faceted vehicle meshes
+// built for high-FPS GPU instancing with vertexColorTint.
 
-import { MAP_W, MAP_H, RIVER_X, ANCHOR_COORDS, RIDGE_OVERLOOK, ROADS } from '/app/world.js';
+import {
+    HALF_W,
+    HALF_H,
+    WATER_Y,
+    SITES,
+    westRiverX,
+    eastRiverX,
+    riverDistance,
+    distToRoad,
+    terrainHeight,
+    clamp,
+    smoothstep,
+    vnoise,
+} from '/app/topology.js';
 
-export function to3D(gx, gy) {
-    return [(gx - MAP_W * 0.5) * 0.5, (gy - MAP_H * 0.5) * 0.5];
+function toNativeMesh(obj) {
+    return typeof Mesh === 'function' ? new Mesh(obj) : obj;
 }
 
-export function from3D(wx, wz) {
-    return { x: wx / 0.5 + MAP_W * 0.5, y: wz / 0.5 + MAP_H * 0.5 };
-}
-
-function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
-function smoothstep(e0, e1, x) {
-    const span = e1 - e0;
-    const t = clamp((x - e0) / (span !== 0 ? span : 1), 0, 1);
-    return t * t * (3 - 2 * t);
-}
-
-function hash2(x, z) {
-    const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
-    return s - Math.floor(s);
-}
-
-function vnoise(x, z) {
-    const ix = Math.floor(x), iz = Math.floor(z);
-    const fx = x - ix, fz = z - iz;
-    const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
-    const a = hash2(ix, iz), b = hash2(ix + 1, iz);
-    const c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
-    return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
-
-function fbm(x, z) {
-    return vnoise(x, z) * 0.55 + vnoise(x * 2.1 + 11.3, z * 2.1 - 7.1) * 0.30 + vnoise(x * 4.3 - 3.7, z * 4.3 + 5.9) * 0.15;
-}
-
-export function riverCenterX(wz) {
-    const base = (RIVER_X - MAP_W * 0.5) * 0.5; // -0.5
-    // Straight through the bridge at wz=0, curving gracefully north and south
-    const bendMask = smoothstep(1.8, 5.5, Math.abs(wz));
-    return base + Math.sin(wz * 0.24) * 1.15 * bendMask;
-}
-
-// Distance from world point (wx, wz) to nearest road polyline
-const ROAD_SEGS_3D = [];
-for (const poly of ROADS) {
-    for (let i = 0; i < poly.length - 1; i++) {
-        const [x0, z0] = to3D(poly[i].x, poly[i].y);
-        const [x1, z1] = to3D(poly[i + 1].x, poly[i + 1].y);
-        ROAD_SEGS_3D.push([x0, z0, x1, z1]);
-    }
-}
-
-export function distToRoad(wx, wz) {
-    let best = 999;
-    for (let i = 0; i < ROAD_SEGS_3D.length; i++) {
-        const s = ROAD_SEGS_3D[i];
-        const dx = s[2] - s[0], dz = s[3] - s[1];
-        const len2 = dx * dx + dz * dz || 1;
-        const t = clamp(((wx - s[0]) * dx + (wz - s[1]) * dz) / len2, 0, 1);
-        const d = Math.hypot(wx - (s[0] + dx * t), wz - (s[1] + dz * t));
-        if (d < best) best = d;
-    }
-    return best;
-}
-
-const [CIT_X, CIT_Z] = to3D(ANCHOR_COORDS.citadel.x, ANCHOR_COORDS.citadel.y);
-const [NTH_X, NTH_Z] = to3D(ANCHOR_COORDS.north_pass.x, ANCHOR_COORDS.north_pass.y);
-const [QRY_X, QRY_Z] = to3D(ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y);
-const [RDG_X, RDG_Z] = to3D(RIDGE_OVERLOOK.x, RIDGE_OVERLOOK.y);
-
-// Continuous sculpted valley elevation at world (wx, wz)
-export function terrainHeight(wx, wz) {
-    const n = fbm(wx * 0.14 + 4.2, wz * 0.14 - 2.1);
-    let h = 0.08 + (n - 0.5) * 0.55;
-
-    // Gentle valley rim rising into mountains at the northern & outer flanks
-    const northWall = smoothstep(-5.5, -13.5, wz) * (2.6 + fbm(wx * 0.35, wz * 0.35) * 2.8);
-    // Carve North Pass saddle around (NTH_X, NTH_Z)
-    const passCut = 1 - 0.82 * Math.exp(-((wx - NTH_X) * (wx - NTH_X)) / 8.5 - ((wz - NTH_Z) * (wz - NTH_Z)) / 12.0);
-    h += northWall * passCut;
-
-    // Twin alpine crags flanking North Pass
-    const cragL = Math.exp(-((wx - (NTH_X - 3.6)) ** 2) / 5.5 - ((wz - (NTH_Z - 1.4)) ** 2) / 5.5) * 2.4;
-    const cragR = Math.exp(-((wx - (NTH_X + 4.0)) ** 2) / 6.5 - ((wz - (NTH_Z - 1.0)) ** 2) / 6.5) * 2.7;
-    h += (cragL + cragR) * (0.75 + 0.5 * vnoise(wx * 0.9, wz * 0.9));
-
-    // Outer east/west hills for natural diorama framing
-    h += smoothstep(13.0, 20.5, Math.abs(wx)) * (1.8 + n * 1.4);
-    h += smoothstep(9.5, 15.0, wz) * (1.2 + n * 1.1);
-
-    // Elevated Western Ridge Overlook (tactical high ground for Fall Back & Lure!)
-    const dRidge = Math.hypot((wx - RDG_X) * 0.85, (wz - RDG_Z) * 1.15);
-    const ridgePlat = (1 - smoothstep(1.3, 3.2, dRidge)) * 1.15;
-    h = Math.max(h, ridgePlat);
-
-    // Flatten stronghold pads slightly for clean architectural seating
-    const dCit = Math.hypot(wx - CIT_X, wz - CIT_Z);
-    h = h * smoothstep(2.0, 4.2, dCit) + 0.42 * (1 - smoothstep(2.0, 4.2, dCit));
-
-    const dNth = Math.hypot(wx - NTH_X, wz - NTH_Z);
-    h = h * smoothstep(1.6, 3.4, dNth) + 0.48 * (1 - smoothstep(1.6, 3.4, dNth));
-
-    // Quarry terraced strip-mine
-    const dQry = Math.hypot((wx - QRY_X) * 0.8, (wz - QRY_Z) * 1.05);
-    if (dQry < 4.5) {
-        const qBlend = 1 - smoothstep(2.4, 4.5, dQry);
-        const rim = Math.exp(-((dQry - 3.0) ** 2) / 0.8) * 0.65;
-        h = h * (1 - qBlend) + (0.18 + rim) * qBlend;
-    }
-
-    // Carve deep rocky river gorge down the center
-    const rx = riverCenterX(wz);
-    const dRiv = Math.abs(wx - rx);
-    const gorge = 1 - smoothstep(1.35, 3.1, dRiv);
-    const channel = 1 - smoothstep(0.95, 1.8, dRiv);
-    h = h * (1 - gorge) + (-0.25 * gorge) - 1.38 * channel;
-
-    // Grade road approaches cleanly up to bridge abutments
-    const rd = distToRoad(wx, wz);
-    if (rd < 1.35 && dRiv > 1.75) {
-        const rBlend = (1 - smoothstep(0.42, 1.35, rd)) * 0.65;
-        const targetH = Math.max(0.14, h * 0.65 + 0.08);
-        h = h * (1 - rBlend) + targetH * rBlend;
-    }
-    return h;
-}
-
-export function terrainHeightGrid(gx, gy) {
-    const [wx, wz] = to3D(gx, gy);
-    // On the bridge span itself, return bridge deck height!
-    if (Math.abs(wx + 0.5) < 2.1 && Math.abs(wz) < 1.35) return 0.34;
-    return terrainHeight(wx, wz);
-}
-
-// Build high-detail sculpted valley terrain mesh with smooth vertex normals & biome vertex colors
-export function buildTerrainMesh() {
-    const nx = 120, nz = 92;
-    const minX = -20.5, maxX = 20.5, minZ = -15.5, maxZ = 15.5;
+// Sculpted 192x136 continental terrain with smooth normals & rich biome strata
+export function buildContinentalTerrainMesh() {
+    const nx = 184, nz = 128;
+    const minX = -HALF_W, maxX = HALF_W, minZ = -HALF_H, maxZ = HALF_H;
     const vCount = (nx + 1) * (nz + 1);
     const positions = new Float32Array(vCount * 3);
     const normals = new Float32Array(vCount * 3);
     const colors = new Float32Array(vCount * 4);
     const uvs = new Float32Array(vCount * 2);
-
     const hGrid = new Float32Array(vCount);
+
     for (let iz = 0; iz <= nz; iz++) {
         const vz = iz / nz;
         const wz = minZ + vz * (maxZ - minZ);
@@ -159,13 +45,16 @@ export function buildTerrainMesh() {
             positions[idx * 3] = wx;
             positions[idx * 3 + 1] = h;
             positions[idx * 3 + 2] = wz;
-            uvs[idx * 2] = vx * 8;
-            uvs[idx * 2 + 1] = vz * 8;
+            uvs[idx * 2] = vx * 16;
+            uvs[idx * 2 + 1] = vz * 12;
         }
     }
 
     const stepX = (maxX - minX) / nx;
     const stepZ = (maxZ - minZ) / nz;
+    const dX = 2 * stepX;
+    const dZ = 2 * stepZ;
+
     for (let iz = 0; iz <= nz; iz++) {
         const wz = minZ + (iz / nz) * (maxZ - minZ);
         for (let ix = 0; ix <= nx; ix++) {
@@ -175,73 +64,70 @@ export function buildTerrainMesh() {
             const hR = hGrid[iz * (nx + 1) + Math.min(nx, ix + 1)];
             const hD = hGrid[Math.max(0, iz - 1) * (nx + 1) + ix];
             const hU = hGrid[Math.min(nz, iz + 1) * (nx + 1) + ix];
-            const denomX = 2 * stepX;
-            const denomZ = 2 * stepZ;
-            let nxv = (hL - hR) / (denomX !== 0 ? denomX : 1);
+            let nxv = (hL - hR) / (dX !== 0 ? dX : 1);
             let nyv = 1.0;
-            let nzv = (hD - hU) / (denomZ !== 0 ? denomZ : 1);
+            let nzv = (hD - hU) / (dZ !== 0 ? dZ : 1);
             const nl = Math.hypot(nxv, nyv, nzv) || 1;
             nxv /= nl; nyv /= nl; nzv /= nl;
             normals[idx * 3] = nxv;
             normals[idx * 3 + 1] = nyv;
             normals[idx * 3 + 2] = nzv;
 
-            // Rich linear-space biome coloring: pine meadow, slate rock cliffs, ochre quarry, wet riverbed, tarmac road
             const h = hGrid[idx];
             const slope = 1 - nyv;
-            const dRiv = Math.abs(wx - riverCenterX(wz));
+            const dRiv = riverDistance(wx, wz);
             const rd = distToRoad(wx, wz);
-            const dQry = Math.hypot((wx - QRY_X) * 0.8, (wz - QRY_Z) * 1.05);
-            const dRidge = Math.hypot((wx - RDG_X) * 0.85, (wz - RDG_Z) * 1.15);
-            const grain = (vnoise(wx * 1.8, wz * 1.8) - 0.5) * 0.04;
+            const grain = (vnoise(wx * 0.55, wz * 0.55) - 0.5) * 0.04;
 
-            // Base alpine olive-slate highland grass
-            let r = 0.085 + grain * 0.5;
-            let g = 0.115 + grain * 0.6;
-            let b = 0.075 + grain * 0.4;
+            // Base alpine valley meadow (olive-sage)
+            let r = 0.088 + grain * 0.5;
+            let g = 0.118 + grain * 0.6;
+            let b = 0.072 + grain * 0.4;
 
-            // Rocky slopes & alpine peaks -> cool weathered granite
-            const rockMix = clamp(smoothstep(0.10, 0.34, slope) + smoothstep(1.3, 3.0, h) * 0.75, 0, 1);
-            r = r * (1 - rockMix) + (0.14 + grain) * rockMix;
-            g = g * (1 - rockMix) + (0.15 + grain) * rockMix;
-            b = b * (1 - rockMix) + (0.17 + grain) * rockMix;
+            // Steep granite canyon walls & high ridge rock
+            const rock = clamp(smoothstep(0.11, 0.34, slope) + smoothstep(2.2, 5.2, h) * 0.85, 0, 1);
+            r = r * (1 - rock) + (0.145 + grain) * rock;
+            g = g * (1 - rock) + (0.155 + grain) * rock;
+            b = b * (1 - rock) + (0.172 + grain) * rock;
 
-            // High snow/frost dusting on northern mountain crests
-            const snow = smoothstep(2.9, 4.1, h) * (1 - smoothstep(0.25, 0.55, slope));
-            r = r * (1 - snow) + 0.52 * snow;
-            g = g * (1 - snow) + 0.56 * snow;
-            b = b * (1 - snow) + 0.62 * snow;
+            // Snow-dusted alpine rim peaks
+            const snow = smoothstep(5.4, 8.2, h) * (1 - smoothstep(0.28, 0.62, slope));
+            r = r * (1 - snow) + 0.56 * snow;
+            g = g * (1 - snow) + 0.60 * snow;
+            b = b * (1 - snow) + 0.66 * snow;
 
-            // Western Ridge defensive rock overlook (lighter tactical slate)
-            if (dRidge < 2.2) {
-                const rm = (1 - smoothstep(1.2, 2.2, dRidge)) * 0.65;
-                r = r * (1 - rm) + 0.17 * rm;
-                g = g * (1 - rm) + 0.21 * rm;
-                b = b * (1 - rm) + 0.23 * rm;
+            // Resource basin biome accents (rust-ochre iron pits vs dark slate-teal oil basins)
+            for (let s = 2; s <= 5; s++) {
+                const st = SITES[s];
+                const d = Math.hypot(wx - st.x, wz - st.z);
+                if (d < 10.5) {
+                    const m = 1 - smoothstep(4.5, 10.5, d);
+                    if (st.kind === 'iron_mine') {
+                        r = r * (1 - m) + (0.28 + grain) * m;
+                        g = g * (1 - m) + (0.13 + grain * 0.4) * m;
+                        b = b * (1 - m) + (0.065 + grain * 0.3) * m;
+                    } else {
+                        r = r * (1 - m) + (0.08 + grain * 0.3) * m;
+                        g = g * (1 - m) + (0.11 + grain * 0.4) * m;
+                        b = b * (1 - m) + (0.13 + grain * 0.4) * m;
+                    }
+                }
             }
 
-            // Southeast iron quarry -> warm terracotta / rust ochre
-            if (dQry < 4.5) {
-                const qm = 1 - smoothstep(2.1, 4.5, dQry);
-                r = r * (1 - qm) + (0.26 + grain) * qm;
-                g = g * (1 - qm) + (0.13 + grain * 0.5) * qm;
-                b = b * (1 - qm) + (0.07 + grain * 0.3) * qm;
+            // Wet gravel canyon banks & riverbed
+            if (dRiv < 5.2) {
+                const wm = 1 - smoothstep(2.2, 5.2, dRiv);
+                r = r * (1 - wm) + 0.068 * wm;
+                g = g * (1 - wm) + 0.086 * wm;
+                b = b * (1 - wm) + 0.106 * wm;
             }
 
-            // Wet stony riverbed & gravel shores
-            if (dRiv < 2.6) {
-                const wm = 1 - smoothstep(1.1, 2.6, dRiv);
-                r = r * (1 - wm) + 0.075 * wm;
-                g = g * (1 - wm) + 0.095 * wm;
-                b = b * (1 - wm) + 0.115 * wm;
-            }
-
-            // Compacted asphalt / gravel supply roads
-            if (rd < 0.85 && dRiv > 1.75) {
-                const rm = 1 - smoothstep(0.38, 0.85, rd);
-                r = r * (1 - rm) + 0.11 * rm;
-                g = g * (1 - rm) + 0.12 * rm;
-                b = b * (1 - rm) + 0.135 * rm;
+            // Compacted asphalt/gravel continental highway ribbons
+            if (rd < 1.45 && dRiv > 3.6) {
+                const rm = 1 - smoothstep(0.65, 1.45, rd);
+                r = r * (1 - rm) + 0.115 * rm;
+                g = g * (1 - rm) + 0.125 * rm;
+                b = b * (1 - rm) + 0.140 * rm;
             }
 
             colors[idx * 4] = clamp(r, 0.02, 0.95);
@@ -263,55 +149,58 @@ export function buildTerrainMesh() {
             indices[ptr++] = b; indices[ptr++] = c; indices[ptr++] = d;
         }
     }
-    const obj = { positions, normals, colors, uvs, indices };
-    return typeof Mesh === 'function' ? new Mesh(obj) : obj;
+    return toNativeMesh({ positions, normals, colors, uvs, indices });
 }
 
-export function buildRiverWaterMesh() {
-    const nx = 14, nz = 72;
-    const minZ = -15.5, maxZ = 15.5;
-    const vCount = (nx + 1) * (nz + 1);
-    const positions = new Float32Array(vCount * 3);
-    const normals = new Float32Array(vCount * 3);
-    const colors = new Float32Array(vCount * 4);
-    const uvs = new Float32Array(vCount * 2);
+// Twin winding rivers + southern delta water mesh
+export function buildRiverNetworkMesh() {
+    const nx = 10, nz = 96;
+    const minZ = -HALF_H, maxZ = HALF_H;
+    const perRivVerts = (nx + 1) * (nz + 1);
+    const positions = new Float32Array(perRivVerts * 2 * 3);
+    const normals = new Float32Array(perRivVerts * 2 * 3);
+    const colors = new Float32Array(perRivVerts * 2 * 4);
+    const uvs = new Float32Array(perRivVerts * 2 * 2);
+    const indices = new Uint32Array(nx * nz * 6 * 2);
 
-    for (let iz = 0; iz <= nz; iz++) {
-        const vz = iz / nz;
-        const wz = minZ + vz * (maxZ - minZ);
-        const cx = riverCenterX(wz);
-        for (let ix = 0; ix <= nx; ix++) {
-            const vx = ix / nx;
-            const across = (vx - 0.5) * 4.2;
-            const wx = cx + across;
-            const idx = iz * (nx + 1) + ix;
-            positions[idx * 3] = wx;
-            positions[idx * 3 + 1] = -0.64;
-            positions[idx * 3 + 2] = wz;
-            normals[idx * 3] = 0; normals[idx * 3 + 1] = 1; normals[idx * 3 + 2] = 0;
-            uvs[idx * 2] = vx; uvs[idx * 2 + 1] = vz * 12;
-            const edge = Math.abs(across) / 2.1;
-            const foam = smoothstep(0.72, 1.0, edge) * 0.22;
-            colors[idx * 4] = 0.018 + foam * 0.7;
-            colors[idx * 4 + 1] = 0.085 + foam * 0.85;
-            colors[idx * 4 + 2] = 0.165 + foam;
-            colors[idx * 4 + 3] = 0.88;
+    const fns = [westRiverX, eastRiverX];
+    let iPtr = 0;
+    for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const vOff = rIdx * perRivVerts;
+        for (let iz = 0; iz <= nz; iz++) {
+            const vz = iz / nz;
+            const wz = minZ + vz * (maxZ - minZ);
+            const cx = fns[rIdx](wz);
+            const halfW = 4.6 + smoothstep(16, 48, wz) * 2.2;
+            for (let ix = 0; ix <= nx; ix++) {
+                const vx = ix / nx;
+                const across = (vx - 0.5) * 2 * halfW;
+                const idx = vOff + iz * (nx + 1) + ix;
+                positions[idx * 3] = cx + across;
+                positions[idx * 3 + 1] = WATER_Y;
+                positions[idx * 3 + 2] = wz;
+                normals[idx * 3] = 0; normals[idx * 3 + 1] = 1; normals[idx * 3 + 2] = 0;
+                uvs[idx * 2] = vx; uvs[idx * 2 + 1] = vz * 18;
+                const edge = Math.abs(across) / Math.max(0.1, halfW);
+                const foam = smoothstep(0.74, 1.0, edge) * 0.18;
+                colors[idx * 4] = 0.016 + foam * 0.65;
+                colors[idx * 4 + 1] = 0.088 + foam * 0.85;
+                colors[idx * 4 + 2] = 0.168 + foam;
+                colors[idx * 4 + 3] = 0.88;
+            }
+        }
+        for (let iz = 0; iz < nz; iz++) {
+            for (let ix = 0; ix < nx; ix++) {
+                const a = vOff + iz * (nx + 1) + ix;
+                indices[iPtr++] = a; indices[iPtr++] = a + nx + 1; indices[iPtr++] = a + 1;
+                indices[iPtr++] = a + 1; indices[iPtr++] = a + nx + 1; indices[iPtr++] = a + nx + 2;
+            }
         }
     }
-    const indices = new Uint32Array(nx * nz * 6);
-    let ptr = 0;
-    for (let iz = 0; iz < nz; iz++) {
-        for (let ix = 0; ix < nx; ix++) {
-            const a = iz * (nx + 1) + ix;
-            indices[ptr++] = a; indices[ptr++] = a + nx + 1; indices[ptr++] = a + 1;
-            indices[ptr++] = a + 1; indices[ptr++] = a + nx + 1; indices[ptr++] = a + nx + 2;
-        }
-    }
-    const obj = { positions, normals, colors, uvs, indices };
-    return typeof Mesh === 'function' ? new Mesh(obj) : obj;
+    return toNativeMesh({ positions, normals, colors, uvs, indices });
 }
 
-// ── Faceted Procedural Mesh Builder for Sculpted Units & Architecture ────────
+// ── Faceted Procedural Mesh Builder ──────────────────────────────────────────
 class MeshBuilder {
     constructor() {
         this.pos = [];
@@ -337,26 +226,24 @@ class MeshBuilder {
         this.tri(a, b, c, rgb);
         this.tri(a, c, d, rgb);
     }
-    // Arbitrary 8-corner hexahedron (tapered hulls, sloped armor glacis, turrets, booms!)
     hex(bot, top, rgb) {
-        // bot: [fl, fr, br, bl], top: [fl, fr, br, bl] (looking down +Y)
-        this.quad(top[0], top[3], top[2], top[1], rgb); // top
-        this.quad(bot[0], bot[1], bot[2], bot[3], rgb); // bottom
-        this.quad(bot[0], top[0], top[1], bot[1], rgb); // front
-        this.quad(bot[1], top[1], top[2], bot[2], rgb); // right
-        this.quad(bot[2], top[2], top[3], bot[3], rgb); // back
-        this.quad(bot[3], top[3], top[0], bot[0], rgb); // left
+        this.quad(top[0], top[3], top[2], top[1], rgb);
+        this.quad(bot[0], bot[1], bot[2], bot[3], rgb);
+        this.quad(bot[0], top[0], top[1], bot[1], rgb);
+        this.quad(bot[1], top[1], top[2], bot[2], rgb);
+        this.quad(bot[2], top[2], top[3], bot[3], rgb);
+        this.quad(bot[3], top[3], top[0], bot[0], rgb);
     }
-    box(cx, cy, cz, sx, sy, sz, rgb, taperTopX = 1, taperTopZ = 1, shiftTopZ = 0) {
+    box(cx, cy, cz, sx, sy, sz, rgb, taperX = 1, taperZ = 1, shiftZ = 0) {
         const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
-        const tx = hx * taperTopX, tz = hz * taperTopZ;
+        const tx = hx * taperX, tz = hz * taperZ;
         const bot = [
             [cx - hx, cy - hy, cz + hz], [cx + hx, cy - hy, cz + hz],
             [cx + hx, cy - hy, cz - hz], [cx - hx, cy - hy, cz - hz],
         ];
         const top = [
-            [cx - tx, cy + hy, cz + tz + shiftTopZ], [cx + tx, cy + hy, cz + tz + shiftTopZ],
-            [cx + tx, cy + hy, cz - tz + shiftTopZ], [cx - tx, cy + hy, cz - tz + shiftTopZ],
+            [cx - tx, cy + hy, cz + tz + shiftZ], [cx + tx, cy + hy, cz + tz + shiftZ],
+            [cx + tx, cy + hy, cz - tz + shiftZ], [cx - tx, cy + hy, cz - tz + shiftZ],
         ];
         this.hex(bot, top, rgb);
     }
@@ -377,7 +264,6 @@ class MeshBuilder {
             if (r0 > 0.001) this.tri(bc, b[i], b[j], rgb);
         }
     }
-    // Rotated beam between two 3D points (for barrels, bridge trusses, cranes, mortar tubes)
     strut(p0, p1, radius, rgb, sides = 6) {
         const sCount = Math.max(3, sides | 0);
         const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
@@ -404,219 +290,208 @@ class MeshBuilder {
         }
     }
     build() {
-        const obj = {
+        return toNativeMesh({
             positions: new Float32Array(this.pos),
             normals: new Float32Array(this.nrm),
             colors: new Float32Array(this.col),
             indices: new Uint32Array(this.idx),
-        };
-        return typeof Mesh === 'function' ? new Mesh(obj) : obj;
+        });
     }
 }
 
-// ── Custom Unit, Architecture, Foliage & VFX Geometries ──────────────────────
 export function buildAllGeometries() {
-    const steelDark = [0.09, 0.11, 0.14], steelMid = [0.22, 0.26, 0.31], steelLit = [0.38, 0.43, 0.50];
-    const cyan = [0.16, 0.72, 0.96], emerald = [0.14, 0.78, 0.52], amber = [0.92, 0.58, 0.10];
-    const crimson = [0.76, 0.10, 0.16], coal = [0.06, 0.06, 0.08], rust = [0.36, 0.18, 0.10];
+    const steelDark = [0.14, 0.16, 0.19], steelMid = [0.30, 0.34, 0.40], steelLit = [0.56, 0.62, 0.70];
+    const white = [0.92, 0.94, 0.98], coal = [0.09, 0.10, 0.12], rust = [0.42, 0.21, 0.11];
+    const cyan = [0.22, 0.78, 0.98], amber = [0.96, 0.62, 0.12];
 
-    // 1. Vanguard Heavy Tank Hull (sloped glacis + armored tracks + cyan trim)
-    const tankHull = new MeshBuilder();
-    tankHull.box(0, 0.20, 0, 0.62, 0.24, 1.05, [0.14, 0.24, 0.34], 0.78, 0.74, -0.05);
-    tankHull.box(-0.36, 0.13, 0, 0.18, 0.22, 1.12, coal, 0.9, 0.88, 0); // left tread
-    tankHull.box(0.36, 0.13, 0, 0.18, 0.22, 1.12, coal, 0.9, 0.88, 0);  // right tread
-    tankHull.box(0, 0.24, -0.34, 0.44, 0.12, 0.28, steelDark, 0.85, 0.85, 0); // rear engine grille
-    tankHull.box(0, 0.27, 0.40, 0.42, 0.06, 0.10, cyan); // front glacis ID bar
+    // ── Vehicles (neutral bright armor plates tinted per-instance by vertexColorTint: true!) ──
 
-    // 2. Vanguard Rotating Turret + Long Main Cannon
-    const tankTurret = new MeshBuilder();
-    tankTurret.box(0, 0.12, -0.04, 0.50, 0.22, 0.58, [0.18, 0.32, 0.46], 0.72, 0.72, -0.04);
-    tankTurret.box(0, 0.25, -0.08, 0.20, 0.07, 0.22, cyan); // commander visor optics
-    tankTurret.strut([0, 0.13, 0.22], [0, 0.15, 0.98], 0.052, steelLit, 6); // main gun barrel
-    tankTurret.strut([0, 0.15, 0.94], [0, 0.15, 1.05], 0.075, steelDark, 6); // muzzle brake
+    // 1. Heavy Sloped-Glacis Battle Tank (nose along +Z)
+    const tank = new MeshBuilder();
+    tank.box(0, 0.22, 0, 0.76, 0.26, 1.24, white, 0.80, 0.76, -0.06);
+    tank.box(-0.42, 0.14, 0, 0.20, 0.24, 1.32, coal, 0.9, 0.88, 0);
+    tank.box(0.42, 0.14, 0, 0.20, 0.24, 1.32, coal, 0.9, 0.88, 0);
+    tank.box(0, 0.44, -0.06, 0.56, 0.24, 0.64, [0.82, 0.86, 0.92], 0.72, 0.72, -0.04);
+    tank.strut([0, 0.45, 0.24], [0, 0.47, 1.18], 0.06, steelLit, 6);
+    tank.strut([0, 0.47, 1.14], [0, 0.47, 1.26], 0.085, coal, 6);
 
-    // 3. Rangers Fast Recon Skimmer (swept delta hull + twin thrusters + emerald sensor)
-    const rangerHull = new MeshBuilder();
-    rangerHull.box(0, 0.24, 0.05, 0.52, 0.18, 0.96, [0.10, 0.28, 0.24], 0.55, 0.58, -0.08);
-    rangerHull.box(-0.36, 0.20, -0.18, 0.24, 0.13, 0.56, [0.14, 0.36, 0.30], 0.65, 0.75, 0);
-    rangerHull.box(0.36, 0.20, -0.18, 0.24, 0.13, 0.56, [0.14, 0.36, 0.30], 0.65, 0.75, 0);
-    rangerHull.box(0, 0.34, 0.08, 0.26, 0.09, 0.34, emerald, 0.65, 0.7, 0);
-    rangerHull.strut([-0.10, 0.24, 0.42], [-0.10, 0.24, 0.82], 0.028, steelLit, 5);
-    rangerHull.strut([0.10, 0.24, 0.42], [0.10, 0.24, 0.82], 0.028, steelLit, 5);
+    // 2. Fast Swept-Wing Recon Skimmer
+    const skimmer = new MeshBuilder();
+    skimmer.box(0, 0.28, 0.06, 0.56, 0.18, 1.10, white, 0.52, 0.56, -0.08);
+    skimmer.box(-0.42, 0.22, -0.22, 0.30, 0.12, 0.64, [0.76, 0.84, 0.88], 0.65, 0.75, 0);
+    skimmer.box(0.42, 0.22, -0.22, 0.30, 0.12, 0.64, [0.76, 0.84, 0.88], 0.65, 0.75, 0);
+    skimmer.strut([-0.10, 0.28, 0.48], [-0.10, 0.28, 0.96], 0.032, steelLit, 5);
+    skimmer.strut([0.10, 0.28, 0.48], [0.10, 0.28, 0.96], 0.032, steelLit, 5);
 
-    // 4. Battery Heavy SPG Artillery (tracked chassis + elevated twin howitzers)
-    const artyHull = new MeshBuilder();
-    artyHull.box(0, 0.18, 0, 0.68, 0.22, 1.08, [0.28, 0.24, 0.18], 0.82, 0.84, 0);
-    artyHull.box(-0.38, 0.13, 0, 0.18, 0.22, 1.14, coal);
-    artyHull.box(0.38, 0.13, 0, 0.18, 0.22, 1.14, coal);
-    artyHull.box(0, 0.12, -0.60, 0.62, 0.14, 0.14, steelDark); // recoil spade
+    // 3. Twin-Barrel Self-Propelled Artillery
+    const artillery = new MeshBuilder();
+    artillery.box(0, 0.22, 0, 0.86, 0.26, 1.30, [0.85, 0.82, 0.78], 0.82, 0.84, 0);
+    artillery.box(-0.48, 0.15, 0, 0.22, 0.26, 1.38, coal);
+    artillery.box(0.48, 0.15, 0, 0.22, 0.26, 1.38, coal);
+    artillery.box(0, 0.46, -0.14, 0.62, 0.28, 0.62, white, 0.8, 0.82, 0);
+    artillery.strut([-0.13, 0.52, 0.08], [-0.13, 1.04, 1.12], 0.056, steelLit, 6);
+    artillery.strut([0.13, 0.52, 0.08], [0.13, 1.04, 1.12], 0.056, steelLit, 6);
 
-    const artyTurret = new MeshBuilder();
-    artyTurret.box(0, 0.14, -0.10, 0.52, 0.24, 0.52, [0.36, 0.28, 0.16], 0.8, 0.82, 0);
-    artyTurret.box(0, 0.27, -0.10, 0.36, 0.06, 0.20, amber);
-    artyTurret.strut([-0.11, 0.20, 0.08], [-0.11, 0.64, 0.92], 0.046, steelLit, 6);
-    artyTurret.strut([0.11, 0.20, 0.08], [0.11, 0.64, 0.92], 0.046, steelLit, 6);
-
-    // 5. Armored 6x6 Supply Convoy Truck (cab + windshield + crates + wheels + roof beacon)
-    const convoyTruck = new MeshBuilder();
-    convoyTruck.box(0, 0.26, 0.36, 0.48, 0.30, 0.42, amber, 0.84, 0.78, -0.05); // cab
-    convoyTruck.box(0, 0.31, 0.50, 0.38, 0.12, 0.08, [0.06, 0.14, 0.20]); // windshield
-    convoyTruck.box(0, 0.20, -0.22, 0.52, 0.14, 0.76, steelDark); // flatbed
-    convoyTruck.box(-0.12, 0.35, -0.14, 0.22, 0.20, 0.30, [0.34, 0.30, 0.16]); // ammo crate
-    convoyTruck.box(0.12, 0.34, -0.34, 0.22, 0.18, 0.28, [0.24, 0.32, 0.20]); // steel crate
-    convoyTruck.box(0, 0.44, 0.34, 0.12, 0.07, 0.12, [1.0, 0.86, 0.25]); // beacon
-    for (const wz of [0.36, -0.06, -0.42]) {
-        convoyTruck.box(-0.27, 0.10, wz, 0.10, 0.20, 0.20, coal);
-        convoyTruck.box(0.27, 0.10, wz, 0.10, 0.20, 0.20, coal);
+    // 4. 6x6 Armored Cargo Convoy Truck (cargo crates tinted per load: ore/fuel/shells!)
+    const convoy = new MeshBuilder();
+    convoy.box(0, 0.28, 0.40, 0.56, 0.32, 0.48, steelLit, 0.84, 0.78, -0.05);
+    convoy.box(0, 0.34, 0.58, 0.44, 0.14, 0.08, coal);
+    convoy.box(0, 0.20, -0.26, 0.60, 0.14, 0.86, steelDark);
+    convoy.box(0, 0.42, -0.26, 0.54, 0.30, 0.76, white); // tinted cargo payload!
+    for (const wz of [0.40, -0.08, -0.48]) {
+        convoy.box(-0.32, 0.11, wz, 0.11, 0.22, 0.22, coal);
+        convoy.box(0.32, 0.11, wz, 0.11, 0.22, 0.22, coal);
     }
 
-    // 6. Bridge Engineer Crane Rig
-    const engineerRig = new MeshBuilder();
-    engineerRig.box(0, 0.20, 0, 0.58, 0.24, 0.86, [0.10, 0.34, 0.38], 0.85, 0.85, 0);
-    engineerRig.box(-0.32, 0.12, 0, 0.14, 0.20, 0.90, coal);
-    engineerRig.box(0.32, 0.12, 0, 0.14, 0.20, 0.90, coal);
-    engineerRig.strut([0, 0.30, -0.12], [0, 0.82, 0.66], 0.055, [0.20, 0.82, 0.86], 5); // crane boom
-    engineerRig.box(0, 0.82, 0.68, 0.14, 0.14, 0.14, cyan);
+    // 5. Resource Basin Harvester Rig
+    const harvester = new MeshBuilder();
+    harvester.box(0, 0.26, -0.08, 0.72, 0.32, 0.92, white, 0.86, 0.88, 0);
+    harvester.box(-0.40, 0.14, 0, 0.18, 0.24, 1.02, coal);
+    harvester.box(0.40, 0.14, 0, 0.18, 0.24, 1.02, coal);
+    harvester.frustum(0, 0.18, 0.56, 0.26, 0.44, 0.18, 6, steelLit); // front scoop drill
 
-    // 7. Enemy Raider Assault Buggy (sharp crimson-obsidian delta wedge)
-    const raiderHull = new MeshBuilder();
-    raiderHull.box(0, 0.22, 0, 0.52, 0.20, 0.82, coal, 0.55, 0.62, -0.08);
-    raiderHull.box(0, 0.31, -0.04, 0.36, 0.10, 0.48, crimson, 0.6, 0.7, 0);
-    raiderHull.strut([-0.22, 0.18, 0.15], [-0.14, 0.16, 0.62], 0.048, crimson, 4); // left tusk
-    raiderHull.strut([0.22, 0.18, 0.15], [0.14, 0.16, 0.62], 0.048, crimson, 4);   // right tusk
-    raiderHull.box(0, 0.34, 0.18, 0.22, 0.05, 0.08, [1.0, 0.25, 0.20]); // red visor
+    // 6. Combat Engineer Crane Rig
+    const engineer = new MeshBuilder();
+    engineer.box(0, 0.24, 0, 0.68, 0.26, 1.02, white, 0.85, 0.85, 0);
+    engineer.box(-0.38, 0.14, 0, 0.16, 0.24, 1.08, coal);
+    engineer.box(0.38, 0.14, 0, 0.16, 0.24, 1.08, coal);
+    engineer.strut([0, 0.34, -0.14], [0, 0.96, 0.78], 0.065, steelLit, 5);
 
-    // 8. Enemy Heavy Siege Mortar Platform (4 spider legs + thick glowing mortar barrel)
-    const mortarHull = new MeshBuilder();
-    mortarHull.frustum(0, 0.18, 0, 0.44, 0.42, 0.34, 6, coal);
-    mortarHull.frustum(0, 0.40, 0, 0.34, 0.50, 0.28, 6, crimson);
+    // 7. Red Coalition Raider Assault Craft (sharp obsidian-crimson delta wedge)
+    const raider = new MeshBuilder();
+    raider.box(0, 0.24, 0, 0.62, 0.22, 0.98, coal, 0.54, 0.62, -0.08);
+    raider.box(0, 0.36, -0.05, 0.42, 0.12, 0.56, white, 0.6, 0.7, 0);
+    raider.strut([-0.26, 0.20, 0.16], [-0.16, 0.18, 0.74], 0.055, white, 4);
+    raider.strut([0.26, 0.20, 0.16], [0.16, 0.18, 0.74], 0.055, white, 4);
+
+    // 8. Red Heavy Tripod Siege Mortar
+    const mortar = new MeshBuilder();
+    mortar.frustum(0, 0.22, 0, 0.54, 0.50, 0.40, 6, coal);
+    mortar.frustum(0, 0.48, 0, 0.42, 0.60, 0.34, 6, white);
     for (let i = 0; i < 4; i++) {
         const a = (i * 0.5 + 0.25) * Math.PI;
-        const ca = Math.cos(a), sa = Math.sin(a);
-        mortarHull.strut([ca * 0.32, 0.32, sa * 0.32], [ca * 0.68, 0.04, sa * 0.68], 0.065, steelDark, 5);
+        mortar.strut([Math.cos(a) * 0.38, 0.38, Math.sin(a) * 0.38], [Math.cos(a) * 0.84, 0.04, Math.sin(a) * 0.84], 0.08, steelDark, 5);
     }
-    mortarHull.strut([0, 0.42, -0.10], [0, 1.05, 0.52], 0.11, [0.22, 0.14, 0.14], 8); // mortar tube
-    mortarHull.strut([0, 0.96, 0.44], [0, 1.08, 0.55], 0.13, [1.0, 0.38, 0.10], 8);  // glowing muzzle ring
+    mortar.strut([0, 0.50, -0.12], [0, 1.32, 0.64], 0.135, steelDark, 8);
+    mortar.strut([0, 1.22, 0.54], [0, 1.36, 0.68], 0.16, [1.0, 0.45, 0.12], 8);
 
-    // 9. Citadel Armored Command Keep (octagonal stepped fortress + 4 corner turrets)
-    const citadelKeep = new MeshBuilder();
-    citadelKeep.frustum(0, 0, 0, 2.35, 0.85, 1.95, 8, steelDark, Math.PI / 8);
-    citadelKeep.frustum(0, 0.85, 0, 1.45, 1.65, 1.15, 8, steelMid, Math.PI / 8);
-    citadelKeep.frustum(0, 1.65, 0, 0.58, 2.25, 0.38, 8, cyan, Math.PI / 8); // glowing command spire
+    // 9. Ballistic Shell / Tracer & Salvageable Wreck Hull
+    const shell = new MeshBuilder();
+    shell.frustum(0, -0.14, 0, 0.09, 0.22, 0.01, 6, white);
+
+    const wreck = new MeshBuilder();
+    wreck.box(0, 0.12, 0, 0.74, 0.20, 0.96, [0.14, 0.12, 0.12], 0.75, 0.8, 0.08);
+    wreck.box(0.08, 0.24, -0.10, 0.42, 0.14, 0.44, [0.24, 0.14, 0.10], 0.8, 0.8, 0);
+
+    const chevron = new MeshBuilder();
+    chevron.tri([0, 0.08, 0.72], [-0.52, 0.08, -0.42], [0, 0.08, -0.06], white);
+    chevron.tri([0, 0.08, 0.72], [0, 0.08, -0.06], [0.52, 0.08, -0.42], white);
+
+    // ── Static Industrial & Military Architecture ──
+
+    // Command Foundry Keep (octagonal fortress + twin smelter chimneys + reactor spire)
+    const foundryKeep = new MeshBuilder();
+    foundryKeep.frustum(0, 0, 0, 4.1, 1.4, 3.4, 8, steelDark, Math.PI / 8);
+    foundryKeep.frustum(0, 1.4, 0, 2.5, 2.7, 1.9, 8, steelMid, Math.PI / 8);
+    foundryKeep.frustum(0, 2.7, 0, 0.95, 3.8, 0.65, 8, cyan, Math.PI / 8);
+    foundryKeep.frustum(-2.4, 0.8, -1.8, 0.62, 3.9, 0.38, 8, steelDark);
+    foundryKeep.frustum(-2.4, 3.75, -1.8, 0.42, 4.05, 0.36, 8, amber);
+    foundryKeep.frustum(2.4, 0.8, -1.8, 0.62, 3.9, 0.38, 8, steelDark);
+    foundryKeep.frustum(2.4, 3.75, -1.8, 0.42, 4.05, 0.36, 8, amber);
     for (let i = 0; i < 4; i++) {
         const a = (i * 0.5 + 0.25) * Math.PI;
-        citadelKeep.frustum(Math.cos(a) * 1.75, 0, Math.sin(a) * 1.75, 0.48, 1.35, 0.36, 6, steelMid);
+        foundryKeep.frustum(Math.cos(a) * 3.1, 0, Math.sin(a) * 3.1, 0.78, 2.1, 0.58, 6, steelMid);
     }
 
-    // 10. Rotating Radar Dish
     const radarDish = new MeshBuilder();
-    radarDish.strut([0, 0, 0], [0, 0.65, 0], 0.07, steelLit, 6);
-    radarDish.box(0, 0.72, 0.08, 0.82, 0.34, 0.10, steelLit, 0.72, 1.0, 0);
-    radarDish.box(0, 0.72, 0.16, 0.14, 0.12, 0.14, cyan);
+    radarDish.strut([0, 0, 0], [0, 1.0, 0], 0.10, steelLit, 6);
+    radarDish.box(0, 1.12, 0.12, 1.35, 0.52, 0.14, steelLit, 0.72, 1.0, 0);
+    radarDish.box(0, 1.12, 0.24, 0.22, 0.18, 0.20, cyan);
 
-    // 11. Steel Arch River Bridge (stone river piers + parabolic twin truss arches + overhead bracing)
+    const mineRig = new MeshBuilder();
+    mineRig.box(0, 0.65, 0, 3.4, 1.3, 2.5, rust, 0.88, 0.88, 0);
+    mineRig.frustum(1.1, 0.5, -0.5, 0.68, 3.1, 0.40, 8, steelDark);
+    mineRig.frustum(1.1, 2.95, -0.5, 0.44, 3.25, 0.38, 8, amber);
+    mineRig.strut([-2.2, 0.2, 1.3], [0.2, 1.45, 0.3], 0.18, steelMid, 4);
+
+    const refineryTower = new MeshBuilder();
+    refineryTower.box(0, 0.55, 0, 3.2, 1.1, 2.6, steelDark, 0.9, 0.9, 0);
+    refineryTower.frustum(-0.9, 0.5, -0.4, 0.78, 2.6, 0.72, 10, steelMid);
+    refineryTower.frustum(0.9, 0.5, -0.4, 0.78, 2.6, 0.72, 10, steelMid);
+    refineryTower.frustum(0, 0.8, 0.6, 0.42, 3.4, 0.24, 8, steelDark);
+    refineryTower.frustum(0, 3.25, 0.6, 0.28, 3.55, 0.22, 8, cyan);
+
+    const depotYard = new MeshBuilder();
+    depotYard.box(0, 0.45, 0, 3.1, 0.9, 2.4, steelDark, 0.92, 0.92, 0);
+    depotYard.box(-0.75, 1.05, -0.4, 1.1, 0.6, 1.2, steelMid);
+    depotYard.box(0.8, 0.98, 0.35, 0.9, 0.5, 0.9, amber);
+
+    const ridgeBastion = new MeshBuilder();
+    ridgeBastion.frustum(0, 0, 0, 2.35, 1.05, 1.85, 6, steelDark);
+    ridgeBastion.box(0, 1.22, 0, 2.0, 0.58, 1.55, steelMid, 0.82, 0.82, 0);
+    ridgeBastion.box(0, 1.18, 0.70, 1.15, 0.15, 0.14, cyan);
+
+    // Parabolic Steel Arch Bridge (spans X in [-4.0, +4.0], deck at Y=0.48)
     const bridgeArch = new MeshBuilder();
-    // Stone abutments & deep river piers
-    bridgeArch.box(-1.85, -0.45, 0, 0.95, 1.55, 2.65, [0.22, 0.24, 0.27], 0.86, 0.92, 0);
-    bridgeArch.box(1.85, -0.45, 0, 0.95, 1.55, 2.65, [0.22, 0.24, 0.27], 0.86, 0.92, 0);
-    bridgeArch.box(-0.70, -1.05, 0, 0.36, 1.65, 2.20, steelDark, 0.8, 0.9, 0);
-    bridgeArch.box(0.70, -1.05, 0, 0.36, 1.65, 2.20, steelDark, 0.8, 0.9, 0);
-    // Twin parabolic steel arches spanning X in [-1.65, +1.65] at Z = ±1.15
+    bridgeArch.box(-4.2, -0.75, 0, 1.7, 2.6, 4.0, [0.22, 0.24, 0.28], 0.86, 0.92, 0);
+    bridgeArch.box(4.2, -0.75, 0, 1.7, 2.6, 4.0, [0.22, 0.24, 0.28], 0.86, 0.92, 0);
+    bridgeArch.box(-1.55, -1.65, 0, 0.58, 2.8, 3.3, steelDark, 0.82, 0.9, 0);
+    bridgeArch.box(1.55, -1.65, 0, 0.58, 2.8, 3.3, steelDark, 0.82, 0.9, 0);
     const segs = 10;
-    for (const sz of [-1.15, 1.15]) {
+    for (const sz of [-1.72, 1.72]) {
         for (let i = 0; i < segs; i++) {
             const u0 = (i / segs) * 2 - 1, u1 = ((i + 1) / segs) * 2 - 1;
-            const x0 = u0 * 1.65, x1 = u1 * 1.65;
-            const y0 = 0.28 + (1 - u0 * u0) * 1.48;
-            const y1 = 0.28 + (1 - u1 * u1) * 1.48;
-            bridgeArch.strut([x0, y0, sz], [x1, y1, sz], 0.085, steelLit, 6);
-            if (i > 0 && i < segs) {
-                bridgeArch.strut([x0, 0.24, sz], [x0, y0, sz], 0.042, steelMid, 5); // vertical hangers
-            }
+            const x0 = u0 * 3.85, x1 = u1 * 3.85;
+            const y0 = 0.42 + (1 - u0 * u0) * 2.45;
+            const y1 = 0.42 + (1 - u1 * u1) * 2.45;
+            bridgeArch.strut([x0, y0, sz], [x1, y1, sz], 0.14, steelLit, 6);
+            if (i > 0 && i < segs) bridgeArch.strut([x0, 0.36, sz], [x0, y0, sz], 0.065, steelMid, 5);
         }
     }
-    // Overhead cross-braces linking north & south arches
-    for (const ux of [-0.95, -0.32, 0.32, 0.95]) {
-        const u = ux / 1.65;
-        const y = 0.28 + (1 - u * u) * 1.48;
-        bridgeArch.strut([ux, y, -1.15], [ux, y, 1.15], 0.05, steelMid, 5);
+    for (const ux of [-2.2, -0.75, 0.75, 2.2]) {
+        const u = ux / 3.85;
+        const y = 0.42 + (1 - u * u) * 2.45;
+        bridgeArch.strut([ux, y, -1.72], [ux, y, 1.72], 0.08, steelMid, 5);
     }
 
-    // 12. Independent Collapsible Bridge Road Deck Segment (x3)
     const bridgeDeck = new MeshBuilder();
-    bridgeDeck.box(0, 0, 0, 1.06, 0.20, 2.18, [0.18, 0.21, 0.25]);
-    bridgeDeck.box(0, 0.11, 0, 0.96, 0.025, 0.12, amber); // centerline road stripe
-    bridgeDeck.box(0, 0.16, -1.02, 1.04, 0.14, 0.10, steelLit);
-    bridgeDeck.box(0, 0.16, 1.02, 1.04, 0.14, 0.10, steelLit);
+    bridgeDeck.box(0, 0, 0, 2.52, 0.28, 3.32, [0.18, 0.21, 0.25]);
+    bridgeDeck.box(0, 0.15, 0, 2.35, 0.035, 0.16, amber);
+    bridgeDeck.box(0, 0.24, -1.56, 2.48, 0.20, 0.14, steelLit);
+    bridgeDeck.box(0, 0.24, 1.56, 2.48, 0.20, 0.14, steelLit);
 
-    // 13. North Pass Bastion Gatehouse
-    const bastionFort = new MeshBuilder();
-    bastionFort.frustum(0, 0, 0, 1.65, 0.85, 1.32, 6, steelDark);
-    bastionFort.box(0, 0.95, 0, 1.45, 0.45, 1.15, steelMid, 0.82, 0.82, 0);
-    bastionFort.box(0, 0.92, 0.52, 0.86, 0.12, 0.12, amber); // firing slit glow
-    bastionFort.frustum(-0.9, 0, -0.65, 0.42, 1.55, 0.30, 6, steelMid);
-    bastionFort.frustum(0.9, 0, -0.65, 0.42, 1.55, 0.30, 6, steelMid);
-
-    // 14. Iron Quarry Refinery & Smelter Furnace
-    const quarryRefinery = new MeshBuilder();
-    quarryRefinery.box(0, 0.42, 0, 2.15, 0.84, 1.65, rust, 0.88, 0.88, 0);
-    quarryRefinery.box(-0.75, 0.92, -0.35, 0.82, 0.65, 0.82, steelDark, 0.85, 0.85, 0);
-    quarryRefinery.frustum(0.75, 0.35, -0.35, 0.44, 1.95, 0.26, 8, steelDark); // furnace stack
-    quarryRefinery.frustum(0.75, 1.88, -0.35, 0.28, 2.08, 0.24, 8, amber);     // molten furnace lip
-    quarryRefinery.strut([-1.25, 0.15, 0.85], [0.15, 0.92, 0.25], 0.12, steelMid, 4); // ore conveyor
-
-    // 15. Multi-Tier Alpine Pine Tree (for createInstancedMesh)
+    // Alpine Pine Tree & Faceted Canyon Boulder (for static batched instancing!)
     const pineTree = new MeshBuilder();
-    pineTree.frustum(0, 0, 0, 0.10, 0.48, 0.06, 5, [0.16, 0.10, 0.06]);
-    pineTree.frustum(0, 0.32, 0, 0.56, 1.05, 0.08, 6, [0.04, 0.12, 0.06]);
-    pineTree.frustum(0, 0.72, 0, 0.44, 1.48, 0.06, 6, [0.05, 0.15, 0.07], 0.5);
-    pineTree.frustum(0, 1.12, 0, 0.30, 1.82, 0.01, 6, [0.06, 0.18, 0.08], 1.0);
+    pineTree.frustum(0, 0, 0, 0.14, 0.68, 0.08, 5, [0.18, 0.11, 0.06]);
+    pineTree.frustum(0, 0.46, 0, 0.78, 1.48, 0.10, 6, [0.04, 0.12, 0.06]);
+    pineTree.frustum(0, 1.02, 0, 0.62, 2.08, 0.08, 6, [0.05, 0.15, 0.07], 0.5);
+    pineTree.frustum(0, 1.58, 0, 0.42, 2.62, 0.01, 6, [0.06, 0.18, 0.08], 1.0);
 
-    // 16. Faceted Canyon Boulder (for createInstancedMesh)
     const rockCrag = new MeshBuilder();
-    rockCrag.frustum(0, -0.15, 0, 0.62, 0.35, 0.52, 6, [0.16, 0.17, 0.19]);
-    rockCrag.frustum(0.06, 0.35, -0.04, 0.52, 0.72, 0.16, 6, [0.22, 0.23, 0.26], 0.4);
-
-    // 17. Crisp Slim Tactical Ground Ring & Order Chevron (tinted via vertexColorTint: true!)
-    const groundRing = new MeshBuilder();
-    const rSegs = 36, rIn = 0.90, rOut = 0.985;
-    for (let i = 0; i < rSegs; i++) {
-        const a0 = (i / rSegs) * Math.PI * 2, a1 = ((i + 1) / rSegs) * Math.PI * 2;
-        const p0 = [Math.cos(a0) * rIn, 0.05, Math.sin(a0) * rIn];
-        const p1 = [Math.cos(a0) * rOut, 0.05, Math.sin(a0) * rOut];
-        const p2 = [Math.cos(a1) * rOut, 0.05, Math.sin(a1) * rOut];
-        const p3 = [Math.cos(a1) * rIn, 0.05, Math.sin(a1) * rIn];
-        groundRing.quad(p0, p3, p2, p1, [1, 1, 1]);
-    }
-
-    const orderChevron = new MeshBuilder();
-    orderChevron.tri([0, 0.05, 0.55], [-0.42, 0.05, -0.35], [0, 0.05, -0.05], [1, 1, 1]);
-    orderChevron.tri([0, 0.05, 0.55], [0, 0.05, -0.05], [0.42, 0.05, -0.35], [1, 1, 1]);
-
-    // 18. Mortar Shell & Tracer Bolt
-    const shellGeo = new MeshBuilder();
-    shellGeo.frustum(0, -0.12, 0, 0.08, 0.16, 0.01, 6, [1.0, 0.55, 0.15]);
+    rockCrag.frustum(0, -0.22, 0, 0.88, 0.48, 0.72, 6, [0.16, 0.17, 0.19]);
+    rockCrag.frustum(0.08, 0.48, -0.05, 0.72, 1.02, 0.22, 6, [0.22, 0.23, 0.26], 0.4);
 
     return {
-        tankHull: tankHull.build(),
-        tankTurret: tankTurret.build(),
-        rangerHull: rangerHull.build(),
-        artyHull: artyHull.build(),
-        artyTurret: artyTurret.build(),
-        convoyTruck: convoyTruck.build(),
-        engineerRig: engineerRig.build(),
-        raiderHull: raiderHull.build(),
-        mortarHull: mortarHull.build(),
-        citadelKeep: citadelKeep.build(),
+        tank: tank.build(),
+        skimmer: skimmer.build(),
+        artillery: artillery.build(),
+        convoy: convoy.build(),
+        harvester: harvester.build(),
+        engineer: engineer.build(),
+        raider: raider.build(),
+        mortar: mortar.build(),
+        shell: shell.build(),
+        wreck: wreck.build(),
+        chevron: chevron.build(),
+        foundryKeep: foundryKeep.build(),
         radarDish: radarDish.build(),
+        mineRig: mineRig.build(),
+        refineryTower: refineryTower.build(),
+        depotYard: depotYard.build(),
+        ridgeBastion: ridgeBastion.build(),
         bridgeArch: bridgeArch.build(),
         bridgeDeck: bridgeDeck.build(),
-        bastionFort: bastionFort.build(),
-        quarryRefinery: quarryRefinery.build(),
         pineTree: pineTree.build(),
         rockCrag: rockCrag.build(),
-        groundRing: groundRing.build(),
-        orderChevron: orderChevron.build(),
-        shellGeo: shellGeo.build(),
     };
 }

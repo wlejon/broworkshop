@@ -1,51 +1,55 @@
-// scene3d.js — High-FPS Sculpted 3D Alpine Frontier Theater (bro.scene) with
-// HDRI golden-hour lighting, AGX tonemap, bloom, instanced pine forests & rocks,
-// articulated armored squads with tracking turrets, parabolic mortar fireballs,
-// HDR 3D particles, and word-free diegetic ground rings & sweeping order chevrons.
+// scene3d.js — Ultra-Fast Continental 3D Instanced Renderer (bro.scene):
+// Draws ~1,600 physical sculpted units + 240 ballistic projectiles + 140 wrecks
+// across a 150m x 104m twin-river alpine landscape in ~28 total draw calls with
+// ZERO moving shadow casters (0 shadow-page thrash), golden-hour HDRI lighting,
+// AGX tonemap, HDR bloom, and 3D particle fireballs/smoke/welding sparks.
 
-import { ANCHOR_COORDS, RIDGE_OVERLOOK, BRIDGE_MIN_PASSABLE } from '/app/world.js';
-import { skyEnvironment } from '/lib/kit/sky.js';
 import {
-    to3D,
-    from3D,
+    HALF_W,
+    HALF_H,
+    BRIDGES,
+    SITES,
+    BRIDGE_MIN_PASSABLE,
     terrainHeight,
-    terrainHeightGrid,
-    riverCenterX,
+    surfaceHeight,
+    riverDistance,
     distToRoad,
-    buildTerrainMesh,
-    buildRiverWaterMesh,
+} from '/app/topology.js';
+import {
+    buildContinentalTerrainMesh,
+    buildRiverNetworkMesh,
     buildAllGeometries,
 } from '/app/geometry.js';
-
-export { to3D, from3D, terrainHeight, terrainHeightGrid };
-
-const CAM_PRESETS = {
-    overview: { pos: [-2.8, 17.5, 20.5], target: [0.6, 0.3, 0.4] },
-    span: { pos: [-6.8, 8.8, 10.6], target: [-0.5, 0.45, 0.0] },
-    ridge: { pos: [-11.5, 9.2, 6.2], target: [-2.2, 0.6, -1.6] },
-    north: { pos: [3.2, 10.5, 4.2], target: [5.0, 0.8, -6.2] },
-    quarry: { pos: [7.8, 10.2, 14.5], target: [7.4, 0.5, 5.8] },
-};
+import { ROLE, CARGO, MAX_UNITS, MAX_PROJ, MAX_WRECKS } from '/app/world.js';
+import { skyEnvironment } from '/lib/kit/sky.js';
 
 function seededRand(seed) {
     let s = seed | 0;
     return () => { s = (s * 1664525 + 1013904223) | 0; return ((s >>> 0) / 4294967296); };
 }
 
-function packInstances(list) {
+function packStaticInstances(list) {
     const arr = new Float32Array(list.length * 16);
     for (let i = 0; i < list.length; i++) {
         const it = list[i];
         const c = Math.cos(it.yaw), s = Math.sin(it.yaw);
-        const sx = it.sx, sy = it.sy, sz = it.sz;
         const o = i * 16;
-        // Row-major 3x4 affine + RGBA tint
-        arr[o + 0] = c * sx;  arr[o + 1] = 0;  arr[o + 2] = s * sz;  arr[o + 3] = it.x;
-        arr[o + 4] = 0;       arr[o + 5] = sy; arr[o + 6] = 0;       arr[o + 7] = it.y;
-        arr[o + 8] = -s * sx; arr[o + 9] = 0;  arr[o + 10] = c * sz; arr[o + 11] = it.z;
+        arr[o + 0] = c * it.sx;  arr[o + 1] = 0;     arr[o + 2] = s * it.sz;  arr[o + 3] = it.x;
+        arr[o + 4] = 0;          arr[o + 5] = it.sy; arr[o + 6] = 0;          arr[o + 7] = it.y;
+        arr[o + 8] = -s * it.sx; arr[o + 9] = 0;     arr[o + 10] = c * it.sz; arr[o + 11] = it.z;
         arr[o + 12] = it.tint[0]; arr[o + 13] = it.tint[1]; arr[o + 14] = it.tint[2]; arr[o + 15] = 1.0;
     }
     return arr;
+}
+
+function writeInstance(buf, idx, x, y, z, yaw, sx, sy, sz, r, g, b, a = 1.0) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const o = idx * 16;
+    // Nose along +Z -> forward = (sin(yaw), 0, cos(yaw)), right = (cos(yaw), 0, -sin(yaw))
+    buf[o + 0] = c * sx;  buf[o + 1] = 0;  buf[o + 2] = s * sz;  buf[o + 3] = x;
+    buf[o + 4] = 0;       buf[o + 5] = sy; buf[o + 6] = 0;       buf[o + 7] = y;
+    buf[o + 8] = -s * sx; buf[o + 9] = 0;  buf[o + 10] = c * sz; buf[o + 11] = z;
+    buf[o + 12] = r;      buf[o + 13] = g; buf[o + 14] = b;      buf[o + 15] = a;
 }
 
 function eulerQuat(rx, ry, rz) {
@@ -60,113 +64,158 @@ function eulerQuat(rx, ry, rz) {
     ];
 }
 
-export function createTheaterRenderer(mainCanvas) {
+export function createTheaterRenderer(canvas) {
     const r = {
-        mainCanvas,
+        canvas,
         scene: null,
         fallback2d: null,
-        camPreset: 'overview',
-        orbitYaw: 0,
-        orbitPitch: 0,
-        zoom: 1.0,
+        // Free orbit/pan/zoom camera state (no UI buttons needed)
+        camTarget: [0, 0.5, 2.0],
+        camYaw: 0.0,
+        camPitch: 0.72,
+        camDist: 86.0,
         camDirty: true,
+        userTouchedCam: false,
         fxClock: 0,
-        nodes: {
-            radarDish: null,
-            spanDeck: [],
-            spanGlow: null,
-            squads: [],     // 3 squads x 3 articulated vehicles { hull, turret? }
-            convoys: [],    // 3 sculpted 6x6 trucks
-            engineer: null,
-            raiders: [],    // 22 pooled assault craft
-            mortars: [],    // 6 pooled tripod siege mortars
-            shells: [],     // 16 pooled 3D tracers / mortar shells
-            selRing: null,
-            dangerRing: null,
-            ridgeRing: null,
-            chevrons: [],   // 12 animated order chevrons on the ground
-            fxFire: null,
-            fxSmoke: null,
-            fxSparks: null,
-        },
+        radars: [],
+        bridgeDecks: [], // 5 bridges x 3 collapsible spans
+        batches: {},
+        fx: {},
     };
 
     try {
-        r.scene = mainCanvas.getContext('scene');
+        r.scene = canvas.getContext('scene');
     } catch (_) {
         r.scene = null;
     }
     if (!r.scene) {
-        r.fallback2d = mainCanvas.getContext('2d');
+        r.fallback2d = canvas.getContext('2d');
     } else {
         buildSceneGraph(r);
+        wireMouseCamera(r);
     }
     return r;
 }
 
-function scatterForestAndRocks(sc, geos) {
-    const rng = seededRand(4207);
-    const [citX, citZ] = to3D(ANCHOR_COORDS.citadel.x, ANCHOR_COORDS.citadel.y);
-    const [nthX, nthZ] = to3D(ANCHOR_COORDS.north_pass.x, ANCHOR_COORDS.north_pass.y);
-    const [qryX, qryZ] = to3D(ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y);
-    const [rdgX, rdgZ] = to3D(RIDGE_OVERLOOK.x, RIDGE_OVERLOOK.y);
+function wireMouseCamera(r) {
+    const c = r.canvas;
+    let mode = 0, lx = 0, ly = 0; // 1 = orbit, 2 = pan
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('mousedown', (e) => {
+        lx = e.clientX; ly = e.clientY;
+        if (e.button === 2 || e.button === 0) mode = 1;
+        else if (e.button === 1) mode = 2;
+    });
+    window.addEventListener('mouseup', () => { mode = 0; });
+    c.addEventListener('mousemove', (e) => {
+        if (!mode) return;
+        const dx = e.clientX - lx, dy = e.clientY - ly;
+        lx = e.clientX; ly = e.clientY;
+        r.userTouchedCam = true;
+        if (mode === 1) {
+            r.camYaw += dx * 0.005;
+            r.camPitch = Math.max(0.24, Math.min(1.32, r.camPitch + dy * 0.005));
+        } else {
+            const pan = r.camDist * 0.0014;
+            const cy = Math.cos(r.camYaw), sy = Math.sin(r.camYaw);
+            r.camTarget[0] = Math.max(-55, Math.min(55, r.camTarget[0] - (dx * cy - dy * sy) * pan));
+            r.camTarget[2] = Math.max(-42, Math.min(42, r.camTarget[2] - (dx * sy + dy * cy) * pan));
+        }
+        r.camDirty = true;
+    });
+    c.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        r.userTouchedCam = true;
+        r.camDist = Math.max(18, Math.min(145, r.camDist * Math.exp(e.deltaY * 0.001)));
+        r.camDirty = true;
+    });
+}
 
+export function setCameraView(r, eye, target) {
+    if (!r.scene) return;
+    r.userTouchedCam = true;
+    r.camDirty = false;
+    r.scene.setCamera({ position: eye, target, fov: 42, near: 0.5, far: 420 });
+}
+
+function pushCamera(r, dt) {
+    if (!r.scene) return;
+    if (!r.userTouchedCam) {
+        // Ultra-subtle panoramic breathing sway so the continent feels cinematic without fighting the viewer
+        r.camYaw = Math.sin(performance.now() * 0.000045) * 0.14;
+        r.camDirty = true;
+    }
+    if (!r.camDirty) return;
+    r.camDirty = false;
+    const tx = r.camTarget[0], ty = r.camTarget[1], tz = r.camTarget[2];
+    const horiz = Math.cos(r.camPitch) * r.camDist;
+    const py = ty + Math.sin(r.camPitch) * r.camDist;
+    const px = tx + Math.sin(r.camYaw) * horiz;
+    const pz = tz + Math.cos(r.camYaw) * horiz;
+    r.scene.setCamera({ position: [px, py, pz], target: [tx, ty, tz], fov: 42, near: 0.5, far: 420 });
+}
+
+function scatterAlpineForestAndRocks(sc, geos) {
+    const rng = seededRand(8841);
     const trees = [];
-    for (let tries = 0; tries < 950 && trees.length < 175; tries++) {
-        const wx = -18.5 + rng() * 37.0;
-        const wz = -13.5 + rng() * 27.0;
-        const dRiv = Math.abs(wx - riverCenterX(wz));
-        if (dRiv < 2.6) continue;
-        if (distToRoad(wx, wz) < 1.35) continue;
-        if (Math.hypot(wx - citX, wz - citZ) < 3.8) continue;
-        if (Math.hypot(wx - nthX, wz - nthZ) < 3.1) continue;
-        if (Math.hypot(wx - qryX, wz - qryZ) < 4.6) continue;
-        if (Math.hypot(wx - rdgX, wz - rdgZ) < 2.3) continue;
-        if (Math.abs(wx + 0.5) < 4.4 && Math.abs(wz) < 2.8) continue; // clear bridge sightline
+    for (let tries = 0; tries < 4200 && trees.length < 780; tries++) {
+        const wx = (-HALF_W + 4) + rng() * (HALF_W * 2 - 8);
+        const wz = (-HALF_H + 4) + rng() * (HALF_H * 2 - 8);
+        if (riverDistance(wx, wz) < 5.6) continue;
+        if (distToRoad(wx, wz) < 2.6) continue;
+        let blocked = false;
+        for (let s = 0; s < SITES.length; s++) {
+            const rad = SITES[s].kind === 'foundry' ? 8.5 : (SITES[s].kind === 'iron_mine' || SITES[s].kind === 'fuel_refinery' ? 9.5 : 6.2);
+            if (Math.hypot(wx - SITES[s].x, wz - SITES[s].z) < rad) { blocked = true; break; }
+        }
+        if (blocked) continue;
         const h = terrainHeight(wx, wz);
-        if (h < 0.0 || h > 2.35) continue;
-        const s = 0.62 + rng() * 0.68;
-        const tintG = 0.85 + rng() * 0.35;
-        trees.push({ x: wx, y: h - 0.06, z: wz, yaw: rng() * Math.PI * 2, sx: s, sy: s * (0.9 + rng() * 0.35), sz: s, tint: [0.85, tintG, 0.85] });
+        if (h < 0.05 || h > 5.0) continue;
+        const s = 0.65 + rng() * 0.75;
+        const g = 0.82 + rng() * 0.36;
+        trees.push({ x: wx, y: h - 0.1, z: wz, yaw: rng() * Math.PI * 2, sx: s, sy: s * (0.9 + rng() * 0.35), sz: s, tint: [0.85, g, 0.85] });
     }
     if (trees.length > 0 && typeof sc.createInstancedMesh === 'function') {
         sc.createInstancedMesh({
-            mesh: geos.pineTree,
-            instances: packInstances(trees),
-            roughness: 0.88,
-            metallic: 0.0,
-            castsShadow: true,
-            receivesShadow: true,
-            staticBatch: true,
+            mesh: geos.pineTree, instances: packStaticInstances(trees),
+            roughness: 0.88, metallic: 0.0, castsShadow: true, receivesShadow: true, staticBatch: true,
         });
     }
 
     const rocks = [];
-    for (let tries = 0; tries < 500 && rocks.length < 85; tries++) {
-        const wx = -18.0 + rng() * 36.0;
-        const wz = -13.5 + rng() * 27.0;
-        const dRiv = Math.abs(wx - riverCenterX(wz));
-        const nearGorge = dRiv > 1.3 && dRiv < 3.2 && Math.abs(wz) > 1.7;
-        const nearNorth = wz < -6.0 && Math.hypot(wx - nthX, wz - nthZ) > 2.4;
-        const nearQuarry = Math.hypot(wx - qryX, wz - qryZ) > 2.6 && Math.hypot(wx - qryX, wz - qryZ) < 4.8;
-        if (!nearGorge && !nearNorth && !nearQuarry) continue;
-        if (distToRoad(wx, wz) < 1.1) continue;
+    for (let tries = 0; tries < 2400 && rocks.length < 340; tries++) {
+        const wx = (-HALF_W + 4) + rng() * (HALF_W * 2 - 8);
+        const wz = (-HALF_H + 4) + rng() * (HALF_H * 2 - 8);
+        const dRiv = riverDistance(wx, wz);
         const h = terrainHeight(wx, wz);
-        const s = 0.45 + rng() * 0.85;
-        const v = 0.78 + rng() * 0.35;
-        rocks.push({ x: wx, y: h - 0.12, z: wz, yaw: rng() * Math.PI * 2, sx: s * (0.9 + rng() * 0.4), sy: s * (0.65 + rng() * 0.55), sz: s, tint: [v, v, v * 1.04] });
+        if (dRiv > 6.5 && h < 2.6) continue;
+        if (dRiv < 3.4 || distToRoad(wx, wz) < 2.3) continue;
+        const s = 0.65 + rng() * 1.35;
+        const v = 0.78 + rng() * 0.34;
+        rocks.push({ x: wx, y: h - 0.18, z: wz, yaw: rng() * Math.PI * 2, sx: s, sy: s * (0.65 + rng() * 0.5), sz: s, tint: [v, v, v * 1.04] });
     }
     if (rocks.length > 0 && typeof sc.createInstancedMesh === 'function') {
         sc.createInstancedMesh({
-            mesh: geos.rockCrag,
-            instances: packInstances(rocks),
-            roughness: 0.92,
-            metallic: 0.04,
-            castsShadow: true,
-            receivesShadow: true,
-            staticBatch: true,
+            mesh: geos.rockCrag, instances: packStaticInstances(rocks),
+            roughness: 0.92, metallic: 0.04, castsShadow: true, receivesShadow: true, staticBatch: true,
         });
     }
+}
+
+function makeBatch(sc, mesh, capacity, opts = {}) {
+    const buf = new Float32Array(capacity * 16);
+    const node = sc.createInstancedMesh({
+        mesh,
+        capacity,
+        roughness: opts.roughness ?? 0.44,
+        metallic: opts.metallic ?? 0.45,
+        unlit: !!opts.unlit,
+        emissive: opts.emissive ?? 0,
+        vertexColorTint: true,
+        castsShadow: false,
+        receivesShadow: !opts.unlit,
+    });
+    return { node, buf, cap: capacity, count: 0 };
 }
 
 function buildSceneGraph(r) {
@@ -176,539 +225,300 @@ function buildSceneGraph(r) {
     // Dramatic Golden-Hour Alpine Valley sky + IBL + AGX filmic tone map + HDR Bloom!
     skyEnvironment(sc, {
         hdri: 'belfast_sunset_puresky',
-        intensity: 0.62,
-        rotation: 1.9,
-        fallbackAmbient: [0.20, 0.23, 0.30],
+        intensity: 0.64,
+        rotation: 1.85,
+        fallbackAmbient: [0.20, 0.24, 0.32],
     });
     if (typeof sc.setToneMap === 'function') sc.setToneMap({ mode: 'agx' });
-    if (typeof sc.setExposure === 'function') sc.setExposure({ mode: 'fixed', compensation: -0.06 });
-    if (typeof sc.setBloom === 'function') sc.setBloom({ enabled: true, threshold: 0.92, intensity: 0.48 });
-    if (typeof sc.setFog === 'function') sc.setFog({ start: 44, end: 118, color: [0.11, 0.14, 0.21] });
+    if (typeof sc.setExposure === 'function') sc.setExposure({ mode: 'fixed', compensation: -0.05 });
+    if (typeof sc.setBloom === 'function') sc.setBloom({ enabled: true, threshold: 0.90, intensity: 0.50 });
+    if (typeof sc.setFog === 'function') sc.setFog({ start: 95, end: 240, color: [0.11, 0.14, 0.21] });
     if (typeof sc.setShadowQuality === 'function') sc.setShadowQuality({ pcfTaps: 1 });
 
-    // Primary low golden sun casting crisp static shadows across the gorge and mountains
+    // Primary low golden sun casting crisp static cached shadows
     sc.createLight({
         type: 'directional',
-        direction: [-0.66, -0.54, -0.46],
+        direction: [-0.66, -0.52, -0.44],
         color: [1.0, 0.80, 0.56],
-        intensity: 4.1,
+        intensity: 4.2,
         castsShadow: true,
     });
-    // Cool alpine sky rim fill (shadowless)
+    // Cool alpine twilight rim fill (shadowless)
     sc.createLight({
         type: 'directional',
-        direction: [0.55, -0.42, 0.65],
-        color: [0.46, 0.64, 0.92],
-        intensity: 0.75,
+        direction: [0.55, -0.40, 0.65],
+        color: [0.46, 0.65, 0.94],
+        intensity: 0.78,
         castsShadow: false,
     });
 
-    // Subtle localized accent point lights (shadowless -> zero shadow-page cost!)
-    const [citX, citZ] = to3D(ANCHOR_COORDS.citadel.x, ANCHOR_COORDS.citadel.y);
-    const [qryX, qryZ] = to3D(ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y);
-    const [nthX, nthZ] = to3D(ANCHOR_COORDS.north_pass.x, ANCHOR_COORDS.north_pass.y);
-    sc.createLight({ type: 'point', position: [citX, 3.2, citZ], color: [0.25, 0.82, 1.0], intensity: 4.5, range: 11, castsShadow: false });
-    sc.createLight({ type: 'point', position: [qryX + 0.7, 3.0, qryZ - 0.3], color: [1.0, 0.52, 0.14], intensity: 5.5, range: 12, castsShadow: false });
-    r.nodes.spanGlow = sc.createLight({ type: 'point', position: [-0.5, 2.2, 0], color: [0.25, 0.85, 1.0], intensity: 3.2, range: 9, castsShadow: false });
-
-    // 1. Sculpted Valley Heightfield Terrain + Shimmering River Water
+    // 1. Continental Terrain & Twin-River Delta Water
     sc.createMesh({
-        name: 'valley-terrain',
-        data: buildTerrainMesh(),
-        roughness: 0.88,
-        metallic: 0.02,
-        castsShadow: true,
-        receivesShadow: true,
+        name: 'continental-terrain',
+        data: buildContinentalTerrainMesh(),
+        roughness: 0.88, metallic: 0.02, castsShadow: true, receivesShadow: true,
     });
     sc.createMesh({
-        name: 'valley-river',
-        data: buildRiverWaterMesh(),
-        roughness: 0.06,
-        metallic: 0.18,
-        castsShadow: false,
-        receivesShadow: true,
-        restless: true,
+        name: 'river-network',
+        data: buildRiverNetworkMesh(),
+        roughness: 0.06, metallic: 0.18, castsShadow: false, receivesShadow: true, restless: true,
     });
 
-    // 2. Instanced Pine Forest & Canyon Boulders (2 static batched draw calls!)
-    scatterForestAndRocks(sc, geos);
+    // 2. Static Batched Alpine Pine Forest (780 trees) & Canyon Crags (340 rocks)
+    scatterAlpineForestAndRocks(sc, geos);
 
-    // 3. Sculpted Stronghold Architecture (all static -> cached shadow pages drawn ONCE!)
-    sc.createMesh({
-        name: 'citadel-keep',
-        data: geos.citadelKeep,
-        position: [citX, terrainHeight(citX, citZ) - 0.05, citZ],
-        roughness: 0.52, metallic: 0.35, castsShadow: true, receivesShadow: true,
-    });
-    r.nodes.radarDish = sc.createMesh({
-        name: 'citadel-radar',
-        data: geos.radarDish,
-        position: [citX, terrainHeight(citX, citZ) + 2.15, citZ],
-        roughness: 0.4, metallic: 0.55, castsShadow: false,
-    });
-
-    sc.createMesh({
-        name: 'north-bastion',
-        data: geos.bastionFort,
-        position: [nthX, terrainHeight(nthX, nthZ) - 0.05, nthZ],
-        roughness: 0.64, metallic: 0.25, castsShadow: true, receivesShadow: true,
-    });
-
-    sc.createMesh({
-        name: 'quarry-refinery',
-        data: geos.quarryRefinery,
-        position: [qryX, terrainHeight(qryX, qryZ) - 0.05, qryZ],
-        roughness: 0.58, metallic: 0.38, castsShadow: true, receivesShadow: true,
-    });
-
-    // Steel Arch River Bridge + 3 independent collapsible deck spans
-    sc.createMesh({
-        name: 'river-bridge-arch',
-        data: geos.bridgeArch,
-        position: [-0.5, 0.12, 0],
-        roughness: 0.45, metallic: 0.55, castsShadow: true, receivesShadow: true,
-    });
-    const deckGeo = typeof sc.createGeometry === 'function' ? sc.createGeometry(geos.bridgeDeck) : null;
-    for (let i = 0; i < 3; i++) {
-        r.nodes.spanDeck.push(sc.createMesh({
-            ...(deckGeo ? { geometry: deckGeo } : { data: geos.bridgeDeck }),
-            position: [-1.52 + i * 1.02, 0.26, 0],
-            roughness: 0.65, metallic: 0.28, castsShadow: false, receivesShadow: true,
-        }));
-    }
-
-    // 4. Shared Vehicle Geometries (dynamic units have castsShadow: false -> ZERO shadow page thrash!)
-    const mkGeo = (d) => (typeof sc.createGeometry === 'function' ? { geometry: sc.createGeometry(d) } : { data: d });
-    const gTankHull = mkGeo(geos.tankHull), gTankTur = mkGeo(geos.tankTurret);
-    const gRanger = mkGeo(geos.rangerHull);
-    const gArtyHull = mkGeo(geos.artyHull), gArtyTur = mkGeo(geos.artyTurret);
-    const gConvoy = mkGeo(geos.convoyTruck);
-    const gRaider = mkGeo(geos.raiderHull);
-    const gMortar = mkGeo(geos.mortarHull);
-    const gRing = mkGeo(geos.groundRing);
-    const gChev = mkGeo(geos.orderChevron);
-    const gShell = mkGeo(geos.shellGeo);
-
-    // 3 Friendly Squads (each 3 distinct vehicles in tactical wedge formation!)
-    for (let i = 0; i < 3; i++) {
-        const units = [];
-        for (let u = 0; u < 3; u++) {
-            const s = u === 0 ? 0.96 : 0.78;
-            if (i === 0) {
-                const hull = sc.createMesh({ ...gTankHull, scale: [s, s, s], roughness: 0.42, metallic: 0.48, castsShadow: false, receivesShadow: true });
-                const turret = sc.createMesh({ ...gTankTur, scale: [s, s, s], roughness: 0.38, metallic: 0.52, castsShadow: false, receivesShadow: true });
-                units.push({ hull, turret, yOff: 0.28 * s });
-            } else if (i === 1) {
-                const hull = sc.createMesh({ ...gRanger, scale: [s, s, s], roughness: 0.36, metallic: 0.55, castsShadow: false, receivesShadow: true });
-                units.push({ hull, turret: null, yOff: 0 });
-            } else {
-                const hull = sc.createMesh({ ...gArtyHull, scale: [s, s, s], roughness: 0.46, metallic: 0.45, castsShadow: false, receivesShadow: true });
-                const turret = sc.createMesh({ ...gArtyTur, scale: [s, s, s], roughness: 0.42, metallic: 0.48, castsShadow: false, receivesShadow: true });
-                units.push({ hull, turret, yOff: 0.25 * s });
-            }
+    // 3. Static Sculpted Industrial & Military Facilities (16 sites)
+    for (let i = 0; i < SITES.length; i++) {
+        const st = SITES[i];
+        const y = terrainHeight(st.x, st.z) - 0.08;
+        if (st.kind === 'foundry') {
+            sc.createMesh({ data: geos.foundryKeep, position: [st.x, y, st.z], roughness: 0.50, metallic: 0.42, castsShadow: true, receivesShadow: true });
+            const rad = sc.createMesh({ data: geos.radarDish, position: [st.x, y + 3.7, st.z], roughness: 0.35, metallic: 0.58, castsShadow: false });
+            r.radars.push(rad);
+            sc.createLight({ type: 'point', position: [st.x, y + 4.8, st.z], color: [0.22, 0.82, 1.0], intensity: 12, range: 18, castsShadow: false });
+        } else if (st.kind === 'iron_mine') {
+            sc.createMesh({ data: geos.mineRig, position: [st.x, y, st.z], roughness: 0.62, metallic: 0.38, castsShadow: true, receivesShadow: true });
+            sc.createLight({ type: 'point', position: [st.x + 1.1, y + 3.8, st.z - 0.5], color: [1.0, 0.50, 0.14], intensity: 10, range: 15, castsShadow: false });
+        } else if (st.kind === 'fuel_refinery') {
+            sc.createMesh({ data: geos.refineryTower, position: [st.x, y, st.z], roughness: 0.52, metallic: 0.48, castsShadow: true, receivesShadow: true });
+            sc.createLight({ type: 'point', position: [st.x, y + 4.0, st.z + 0.6], color: [0.20, 0.85, 0.95], intensity: 9, range: 14, castsShadow: false });
+        } else if (st.kind === 'depot') {
+            sc.createMesh({ data: geos.depotYard, position: [st.x, y, st.z], roughness: 0.58, metallic: 0.34, castsShadow: true, receivesShadow: true });
+        } else {
+            sc.createMesh({ data: geos.ridgeBastion, position: [st.x, y, st.z], roughness: 0.62, metallic: 0.28, castsShadow: true, receivesShadow: true });
         }
-        r.nodes.squads.push(units);
     }
 
-    // 3 Armored 6x6 Supply Convoy Trucks
-    for (let i = 0; i < 3; i++) {
-        r.nodes.convoys.push(sc.createMesh({
-            ...gConvoy, scale: [0.95, 0.95, 0.95], roughness: 0.48, metallic: 0.35, castsShadow: false, receivesShadow: true,
-        }));
+    // 4. Five Parabolic Steel Arch Bridges + 15 Independent Collapsible Road Deck Segments
+    const archGeo = sc.createGeometry(geos.bridgeArch);
+    const deckGeo = sc.createGeometry(geos.bridgeDeck);
+    for (let b = 0; b < BRIDGES.length; b++) {
+        const br = BRIDGES[b];
+        sc.createMesh({ geometry: archGeo, position: [br.x, 0.12, br.z], roughness: 0.45, metallic: 0.55, castsShadow: true, receivesShadow: true });
+        const segs = [];
+        for (let s = 0; s < 3; s++) {
+            segs.push(sc.createMesh({
+                geometry: deckGeo, position: [br.x + (s - 1) * 2.54, br.deckY - 0.12, br.z],
+                roughness: 0.64, metallic: 0.28, castsShadow: false, receivesShadow: true,
+            }));
+        }
+        r.bridgeDecks.push(segs);
     }
 
-    // Bridge Engineer Crane Rig
-    r.nodes.engineer = sc.createMesh({
-        data: geos.engineerRig, scale: [0.95, 0.95, 0.95], roughness: 0.45, metallic: 0.45, castsShadow: false, receivesShadow: true,
-    });
+    // 5. Dynamic High-FPS Instanced Vehicle, Projectile, Wreck & Flow Batches (11 draw calls for 1,900+ entities!)
+    r.batches.tanks      = makeBatch(sc, geos.tank, 360);
+    r.batches.skimmers   = makeBatch(sc, geos.skimmer, 220, { roughness: 0.36, metallic: 0.54 });
+    r.batches.artillery  = makeBatch(sc, geos.artillery, 140);
+    r.batches.convoys    = makeBatch(sc, geos.convoy, 240, { roughness: 0.48, metallic: 0.32 });
+    r.batches.harvesters = makeBatch(sc, geos.harvester, 200, { roughness: 0.55, metallic: 0.36 });
+    r.batches.engineers  = makeBatch(sc, geos.engineer, 100);
+    r.batches.raiders    = makeBatch(sc, geos.raider, 760, { roughness: 0.38, metallic: 0.52 });
+    r.batches.mortars    = makeBatch(sc, geos.mortar, 140, { roughness: 0.42, metallic: 0.50 });
+    r.batches.shells     = makeBatch(sc, geos.shell, MAX_PROJ, { unlit: true, emissive: 2.6 });
+    r.batches.wrecks     = makeBatch(sc, geos.wreck, MAX_WRECKS, { roughness: 0.85, metallic: 0.15 });
 
-    // Pooled Enemy Assault Raiders & Heavy Tripod Siege Mortars (hidden via visible=false!)
-    for (let i = 0; i < 22; i++) {
-        r.nodes.raiders.push(sc.createMesh({
-            ...gRaider, scale: [0.88, 0.88, 0.88], roughness: 0.38, metallic: 0.52, castsShadow: false, visible: false,
-        }));
-    }
-    for (let i = 0; i < 6; i++) {
-        r.nodes.mortars.push(sc.createMesh({
-            ...gMortar, scale: [1.05, 1.05, 1.05], roughness: 0.42, metallic: 0.5, castsShadow: false, visible: false,
-        }));
-    }
-
-    // Pooled Glowing 3D Projectiles & Tracer Bolts (unlit + HDR emissive for bloom!)
-    for (let i = 0; i < 16; i++) {
-        r.nodes.shells.push(sc.createMesh({
-            ...gShell, unlit: true, emissive: 2.8, emissiveColor: '#fbbf24', castsShadow: false, visible: false,
-        }));
-    }
-
-    // 5. Word-Free Diegetic 3D Tactical Ground Signifiers (vertexColorTint: true for rich saturated hues!)
-    r.nodes.selRing = sc.createMesh({
-        ...gRing, color: '#facc15', emissive: 0.95, emissiveColor: '#facc15', vertexColorTint: true, unlit: true, castsShadow: false, scale: [1.5, 1, 1.5],
-    });
-    r.nodes.dangerRing = sc.createMesh({
-        ...gRing, color: '#f43f5e', emissive: 1.25, emissiveColor: '#f43f5e', vertexColorTint: true, unlit: true, castsShadow: false, position: [-0.5, 0.36, 0], scale: [2.2, 1, 2.2], visible: false,
-    });
-    const [rdgX, rdgZ] = to3D(RIDGE_OVERLOOK.x, RIDGE_OVERLOOK.y);
-    r.nodes.ridgeRing = sc.createMesh({
-        ...gRing, color: '#10b981', emissive: 1.15, emissiveColor: '#10b981', vertexColorTint: true, unlit: true, castsShadow: false, position: [rdgX, terrainHeight(rdgX, rdgZ) + 0.08, rdgZ], scale: [1.9, 1, 1.9], visible: false,
-    });
-    for (let i = 0; i < 12; i++) {
-        r.nodes.chevrons.push(sc.createMesh({
-            ...gChev, color: '#38bdf8', emissive: 1.0, emissiveColor: '#38bdf8', vertexColorTint: true, unlit: true, castsShadow: false, scale: [0.55, 1, 0.55], visible: false,
-        }));
-    }
-
-    // 6. Real HDR 3D Particle Systems (fireballs, rising battle smoke, welding/crossfire sparks!)
+    // 6. HDR 3D Particle Systems (fireballs, rising battle/foundry smoke, plasma welding sparks)
     if (typeof sc.createParticles3D === 'function') {
-        r.nodes.fxFire = sc.createParticles3D({
-            maxParticles: 240, rate: 0, blend: 'additive', space: 'world', autoplay: true,
-            lifetime: { min: 0.25, max: 0.65 },
-            size: { start: 0.55, end: 1.45 },
-            color: { start: [2.4, 1.15, 0.22, 0.95], end: [0.9, 0.15, 0.02, 0.0] },
-            velocity: { direction: [0, 1, 0], spread: 110, speed: 2.2, speedSpread: 1.4 },
-            gravity: [0, -1.6, 0], drag: 0.94, softness: 0.35,
+        r.fx.fire = sc.createParticles3D({
+            maxParticles: 420, rate: 0, blend: 'additive', space: 'world', autoplay: true,
+            lifetime: { min: 0.25, max: 0.68 },
+            size: { start: 0.85, end: 2.35 },
+            color: { start: [2.6, 1.2, 0.22, 0.95], end: [0.95, 0.16, 0.02, 0.0] },
+            velocity: { direction: [0, 1, 0], spread: 120, speed: 3.2, speedSpread: 2.0 },
+            gravity: [0, -2.0, 0], drag: 0.94, softness: 0.4,
         });
-        r.nodes.fxSmoke = sc.createParticles3D({
-            maxParticles: 220, rate: 0, blend: 'normal', space: 'world', autoplay: true,
-            lifetime: { min: 1.2, max: 2.6 },
-            size: { start: 0.45, end: 1.85 },
-            color: { start: [0.14, 0.14, 0.16, 0.58], end: [0.22, 0.24, 0.28, 0.0] },
-            velocity: { direction: [0.2, 1, -0.1], spread: 36, speed: 1.35, speedSpread: 0.5 },
-            gravity: [0.25, 0.45, 0], drag: 0.97, softness: 0.6,
+        r.fx.smoke = sc.createParticles3D({
+            maxParticles: 360, rate: 0, blend: 'normal', space: 'world', autoplay: true,
+            lifetime: { min: 1.6, max: 3.4 },
+            size: { start: 0.85, end: 3.2 },
+            color: { start: [0.13, 0.13, 0.15, 0.52], end: [0.22, 0.24, 0.28, 0.0] },
+            velocity: { direction: [0.25, 1, -0.1], spread: 34, speed: 1.8, speedSpread: 0.7 },
+            gravity: [0.3, 0.5, 0], drag: 0.97, softness: 0.8,
         });
-        r.nodes.fxSparks = sc.createParticles3D({
-            maxParticles: 220, rate: 0, blend: 'additive', space: 'world', autoplay: true,
+        r.fx.sparks = sc.createParticles3D({
+            maxParticles: 320, rate: 0, blend: 'additive', space: 'world', autoplay: true,
             lifetime: { min: 0.22, max: 0.55 },
-            size: { start: 0.24, end: 0.06 },
-            color: { start: [0.5, 2.2, 2.4, 1.0], end: [0.1, 0.9, 1.4, 0.0] },
-            velocity: { direction: [0, 1, 0], spread: 130, speed: 3.6, speedSpread: 1.6 },
-            gravity: [0, -6.5, 0], drag: 0.96, softness: 0.15,
+            size: { start: 0.36, end: 0.08 },
+            color: { start: [0.45, 2.3, 2.6, 1.0], end: [0.1, 0.9, 1.4, 0.0] },
+            velocity: { direction: [0, 1, 0], spread: 135, speed: 4.8, speedSpread: 2.2 },
+            gravity: [0, -7.5, 0], drag: 0.96, softness: 0.2,
         });
     }
 
-    applyCamera(r);
+    pushCamera(r, 0);
 }
 
-export function setCameraPreset(r, preset) {
-    if (!CAM_PRESETS[preset]) return;
-    r.camPreset = preset;
-    r.orbitYaw = 0;
-    r.orbitPitch = 0;
-    r.zoom = 1.0;
-    r.camDirty = true;
-    applyCamera(r);
-}
-
-export function orbitCamera(r, dYaw, dPitch, dZoom) {
-    r.orbitYaw += dYaw;
-    r.orbitPitch = Math.max(-0.42, Math.min(0.42, r.orbitPitch + dPitch));
-    r.zoom = Math.max(0.50, Math.min(1.85, r.zoom * (dZoom || 1)));
-    r.camDirty = true;
-    applyCamera(r);
-}
-
-function applyCamera(r) {
-    if (!r.scene || !r.camDirty) return;
-    r.camDirty = false;
-    const base = CAM_PRESETS[r.camPreset] || CAM_PRESETS.overview;
-    const tx = base.target[0], ty = base.target[1], tz = base.target[2];
-    const ox = (base.pos[0] - tx) * r.zoom;
-    const oy = (base.pos[1] - ty) * r.zoom * (1 + r.orbitPitch * 0.55);
-    const oz = (base.pos[2] - tz) * r.zoom;
-    const c = Math.cos(r.orbitYaw), s = Math.sin(r.orbitYaw);
-    r.scene.setCamera({
-        position: [tx + ox * c - oz * s, Math.max(3.5, ty + oy), tz + ox * s + oz * c],
-        target: [tx, ty, tz],
-        fov: 40,
-    });
-}
-
-export function projectWorld(r, gx, gy, yLift) {
-    if (!r.mainCanvas) return null;
-    const cw = r.mainCanvas.clientWidth || r.mainCanvas.width || 640;
-    const ch = r.mainCanvas.clientHeight || r.mainCanvas.height || 400;
-    if (r.scene && typeof r.scene.projectLocal === 'function') {
-        const [wx, wz] = to3D(gx, gy);
-        const y = terrainHeightGrid(gx, gy) + (yLift || 0.8);
-        const p = r.scene.projectLocal(wx, y, wz);
-        if (!p || p.behind) return null;
-        return { x: p.x, y: p.y };
-    }
-    return { x: (gx / 64) * cw, y: (gy / 44) * ch };
-}
-
-export function pickEntityAt(r, world, cssX, cssY) {
-    if (!r.mainCanvas) return null;
-    let gx = null, gy = null;
-    if (r.scene && typeof r.scene.unprojectLocal === 'function') {
-        const ray = r.scene.unprojectLocal(cssX, cssY);
-        if (ray && ray.dir) {
-            const dy = ray.dir[1];
-            if (Math.abs(dy) > 1e-4) {
-                const denom = dy !== 0 ? dy : 1.0;
-                const t = (0.45 - ray.origin[1]) / denom;
-                if (t > 0) {
-                    const pt = from3D(ray.origin[0] + ray.dir[0] * t, ray.origin[2] + ray.dir[2] * t);
-                    gx = pt.x; gy = pt.y;
-                }
-            }
-        }
+function flushBatch(b) {
+    if (b.count > 0) {
+        b.node.visible = true;
+        b.node.setInstances(b.buf.subarray(0, b.count * 16));
     } else {
-        const cw = Math.max(1, r.mainCanvas.clientWidth || r.mainCanvas.width || 640);
-        const ch = Math.max(1, r.mainCanvas.clientHeight || r.mainCanvas.height || 400);
-        gx = (cssX / cw) * 64;
-        gy = (cssY / ch) * 44;
+        b.node.visible = false;
     }
-    if (gx == null) return null;
-
-    let best = null, bestD = 5.4;
-    for (const sq of world.squads) {
-        const d = Math.hypot(sq.x - gx, sq.y - gy);
-        if (d < bestD) { bestD = d; best = { type: 'squad', key: sq.id }; }
-    }
-    for (const [key, pt] of Object.entries(ANCHOR_COORDS)) {
-        const d = Math.hypot(pt.x - gx, pt.y - gy);
-        if (d < bestD) { bestD = d; best = { type: 'sector', key }; }
-    }
-    return best;
+    b.count = 0;
 }
 
-function setTransform(node, x, y, z, yaw) {
-    node.setPosition(x, y, z);
-    if (yaw !== undefined) {
-        node.setRotation(0, Math.sin(yaw * 0.5), 0, Math.cos(yaw * 0.5));
-    }
-}
-
-export function updateSceneFrame(r, world, dt) {
+export function updateSceneFrame(r, w, dt) {
     if (!r.scene) {
-        if (r.fallback2d) drawFallback2D(r.fallback2d, r.mainCanvas, world);
+        if (r.fallback2d) drawFallback2D(r.fallback2d, r.canvas, w);
         return;
     }
-    const t = world.time;
+    pushCamera(r, dt);
+    const t = w.time;
 
-    // 1. Rotating Citadel Radar Dish
-    if (r.nodes.radarDish) {
-        const ang = t * 1.1;
-        r.nodes.radarDish.setRotation(0, Math.sin(ang * 0.5), 0, Math.cos(ang * 0.5));
+    // 1. Rotating Foundry Radars
+    for (let i = 0; i < r.radars.length; i++) {
+        const a = t * 1.15 + i * 1.7;
+        r.radars[i].setRotation(0, Math.sin(a * 0.5), 0, Math.cos(a * 0.5));
     }
 
-    // 2. Destructible Bridge Spans (fracture & tilt dramatically into the gorge!)
-    const broken = world.spanPct < BRIDGE_MIN_PASSABLE;
-    const dmg = 1 - world.spanPct / 100;
-    for (let i = 0; i < r.nodes.spanDeck.length; i++) {
-        const deck = r.nodes.spanDeck[i];
-        const bx = -1.52 + i * 1.02;
-        if (broken) {
-            const drop = i === 1 ? -0.92 : -0.45;
-            const tiltZ = i === 0 ? -0.28 : (i === 2 ? 0.28 : 0.16);
-            const tiltX = i === 1 ? 0.22 : -0.08;
-            deck.setPosition(bx, 0.26 + drop, 0);
-            const q = eulerQuat(tiltX, 0, tiltZ);
-            deck.setRotation(q[0], q[1], q[2], q[3]);
-        } else {
-            deck.setPosition(bx, 0.26 - dmg * 0.14, 0);
-            deck.setRotation(0, 0, 0, 1);
-        }
-    }
-
-    // 3. Articulated Friendly Squads (conforming to terrain height + rotating turrets!)
-    const offsets = [[0.55, 0], [-0.45, -0.58], [-0.45, 0.58]];
-    for (let i = 0; i < world.squads.length; i++) {
-        const sq = world.squads[i];
-        const units = r.nodes.squads[i];
-        const [wx, wz] = to3D(sq.x, sq.y);
-        const yaw = Math.atan2(Math.cos(sq.heading), Math.sin(sq.heading));
-        const c = Math.cos(sq.heading), s = Math.sin(sq.heading);
-        for (let u = 0; u < 3; u++) {
-            const ox = offsets[u][0] * c - offsets[u][1] * s;
-            const oz = offsets[u][0] * s + offsets[u][1] * c;
-            const ux = wx + ox, uz = wz + oz;
-            const uy = terrainHeight(ux, uz);
-            const bob = i === 1 ? (0.14 + Math.sin(t * 4.5 + u) * 0.05) : 0.0;
-            setTransform(units[u].hull, ux, uy + bob, uz, yaw);
-            if (units[u].turret) {
-                setTransform(units[u].turret, ux, uy + units[u].yOff, uz, yaw);
+    // 2. Five Collapsible Bridge Road Decks
+    for (let b = 0; b < w.bridges.length; b++) {
+        const br = w.bridges[b];
+        const segs = r.bridgeDecks[b];
+        const broken = br.hp < BRIDGE_MIN_PASSABLE;
+        const dmg = (100 - br.hp) * 0.01;
+        for (let s = 0; s < 3; s++) {
+            const bx = br.x + (s - 1) * 2.54;
+            if (broken) {
+                const drop = s === 1 ? -1.45 : -0.68;
+                const q = eulerQuat(s === 1 ? 0.26 : -0.08, 0, s === 0 ? -0.32 : (s === 2 ? 0.32 : 0.14));
+                segs[s].setPosition(bx, br.deckY - 0.12 + drop, br.z);
+                segs[s].setRotation(q[0], q[1], q[2], q[3]);
+            } else {
+                segs[s].setPosition(bx, br.deckY - 0.12 - dmg * 0.25, br.z);
+                segs[s].setRotation(0, 0, 0, 1);
             }
         }
     }
 
-    // 4. Armored 6x6 Convoys & Engineer Crane Rig
-    for (let i = 0; i < world.convoys.length; i++) {
-        const cv = world.convoys[i];
-        const node = r.nodes.convoys[i];
-        const [wx, wz] = to3D(cv.x, cv.y);
-        const uy = terrainHeightGrid(cv.x, cv.y);
-        const yaw = Math.atan2(Math.cos(cv.heading), Math.sin(cv.heading));
-        setTransform(node, wx, uy + (cv.state === 'ambushed' ? Math.sin(t * 14) * 0.05 : 0), wz, yaw);
-    }
-    {
-        const [ex, ez] = to3D(world.engineer.x, world.engineer.y);
-        const ey = terrainHeightGrid(world.engineer.x, world.engineer.y);
-        setTransform(r.nodes.engineer, ex, ey, ez, Math.PI * 0.5);
-    }
+    // 3. Pack all ~1,600 live units into their 8 GPU instanced buffers (zero GC!)
+    const u = w.u;
+    const B = r.batches;
+    for (let i = 0; i < MAX_UNITS; i++) {
+        if (!u.alive[i]) continue;
+        const role = u.role[i];
+        const ux = u.x[i], uz = u.z[i];
+        const uy = surfaceHeight(ux, uz);
+        const yaw = u.yaw[i];
+        const fl = u.flash[i] > 0 ? 1.0 : 0.0;
 
-    // 5. Enemy Raiders & Tripod Siege Mortars (distinct pools + visible toggle!)
-    let rIdx = 0, mIdx = 0;
-    let hasMortars = false;
-    for (let i = 0; i < world.raiders.length; i++) {
-        const rd = world.raiders[i];
-        if (!rd || rd.hp <= 0) continue;
-        const [wx, wz] = to3D(rd.x, rd.y);
-        const uy = terrainHeightGrid(rd.x, rd.y);
-        const yaw = Math.atan2(-1, 0); // face west toward frontier
-        if (rd.kind === 'mortar') {
-            hasMortars = true;
-            if (mIdx < r.nodes.mortars.length) {
-                const n = r.nodes.mortars[mIdx++];
-                n.visible = true;
-                setTransform(n, wx, uy, wz, yaw);
-            }
-        } else if (rIdx < r.nodes.raiders.length) {
-            const n = r.nodes.raiders[rIdx++];
-            n.visible = true;
-            setTransform(n, wx, uy + 0.06 + Math.sin(t * 6 + i) * 0.04, wz, yaw);
-        }
-    }
-    for (let i = rIdx; i < r.nodes.raiders.length; i++) if (r.nodes.raiders[i].visible) r.nodes.raiders[i].visible = false;
-    for (let i = mIdx; i < r.nodes.mortars.length; i++) if (r.nodes.mortars[i].visible) r.nodes.mortars[i].visible = false;
-
-    // 6. Glowing 3D Parabolic Mortar Shells & Direct Fire Tracers
-    let shIdx = 0;
-    for (let i = 0; i < world.tracers.length && shIdx < r.nodes.shells.length; i++) {
-        const tr = world.tracers[i];
-        const n = r.nodes.shells[shIdx++];
-        const [x0, z0] = to3D(tr.x0, tr.y0);
-        const [x1, z1] = to3D(tr.x1, tr.y1);
-        const y0 = terrainHeightGrid(tr.x0, tr.y0) + 0.55;
-        const y1 = terrainHeightGrid(tr.x1, tr.y1) + 0.45;
-        const speed = tr.kind === 'mortar' ? 1.85 : 5.2;
-        const frac = (t * speed + i * 0.27) % 1;
-        const bx = x0 + (x1 - x0) * frac;
-        const bz = z0 + (z1 - z0) * frac;
-        const arc = tr.kind === 'mortar' ? Math.sin(frac * Math.PI) * 3.8 : (tr.kind === 'artillery' ? Math.sin(frac * Math.PI) * 2.1 : 0.12);
-        const by = y0 + (y1 - y0) * frac + arc;
-        const yaw = Math.atan2(x1 - x0, z1 - z0);
-        n.visible = true;
-        setTransform(n, bx, by, bz, yaw);
-        const sc = tr.kind === 'mortar' ? [1.8, 1.8, 2.2] : [0.9, 0.9, 5.5];
-        n.setScale(sc[0], sc[1], sc[2]);
-    }
-    for (let i = shIdx; i < r.nodes.shells.length; i++) if (r.nodes.shells[i].visible) r.nodes.shells[i].visible = false;
-
-    // 7. Word-Free Diegetic 3D Ground Rings & Animated Order Chevrons
-    const sel = world.selection || { type: 'squad', key: 'a' };
-    if (r.nodes.selRing) {
-        let sx = 0, sz = 0, sy = 0.2, scR = 1.6;
-        if (sel.type === 'squad') {
-            const sq = world.squads.find((s) => s.id === sel.key) || world.squads[0];
-            [sx, sz] = to3D(sq.x, sq.y); sy = terrainHeightGrid(sq.x, sq.y) + 0.08; scR = 1.5;
-        } else {
-            const pt = ANCHOR_COORDS[sel.key] || ANCHOR_COORDS.river_span;
-            [sx, sz] = to3D(pt.x, pt.y); sy = terrainHeightGrid(pt.x, pt.y) + 0.1; scR = 2.5;
-        }
-        const pulse = 1.0 + Math.sin(t * 5) * 0.06;
-        r.nodes.selRing.setPosition(sx, sy, sz);
-        r.nodes.selRing.setScale(scR * pulse, 1, scR * pulse);
-    }
-
-    // Pulsing crimson mortar danger ring on the bridge when mortars are shelling!
-    if (r.nodes.dangerRing) {
-        r.nodes.dangerRing.visible = hasMortars;
-        if (hasMortars) {
-            const p = 2.0 + Math.sin(t * 7.5) * 0.28;
-            r.nodes.dangerRing.setScale(p, 1, p);
+        if (role === ROLE.TANK && B.tanks.count < B.tanks.cap) {
+            // Cyan-steel armored tint; brighter emerald tint when holding high-ground ridge lure!
+            const fm = u.formId[i] >= 0 ? w.formations[u.formId[i]] : null;
+            const lure = fm && fm.maneuver === 1;
+            const cr = fl ? 1.5 : (lure ? 0.20 : 0.22);
+            const cg = fl ? 1.2 : (lure ? 0.88 : 0.68);
+            const cb = fl ? 0.8 : (lure ? 0.65 : 1.00);
+            writeInstance(B.tanks.buf, B.tanks.count++, ux, uy, uz, yaw, 0.95, 0.95, 0.95, cr, cg, cb);
+        } else if (role === ROLE.SKIMMER && B.skimmers.count < B.skimmers.cap) {
+            const hover = 0.28 + Math.sin(t * 5.2 + i) * 0.08;
+            writeInstance(B.skimmers.buf, B.skimmers.count++, ux, uy + hover, uz, yaw, 0.9, 0.9, 0.9, fl ? 1.4 : 0.18, fl ? 1.2 : 0.92, fl ? 0.8 : 0.72);
+        } else if (role === ROLE.ARTILLERY && B.artillery.count < B.artillery.cap) {
+            writeInstance(B.artillery.buf, B.artillery.count++, ux, uy, uz, yaw, 1.0, 1.0, 1.0, fl ? 1.5 : 0.96, fl ? 1.2 : 0.72, fl ? 0.8 : 0.24);
+        } else if (role === ROLE.CONVOY && B.convoys.count < B.convoys.cap) {
+            // Visual physical economy: Rust=Iron Ore, Cyan=Fuel, Gold=Live Shells, Slate=Empty return!
+            const ct = u.cargoType[i];
+            let cr = 0.45, cg = 0.52, cb = 0.60;
+            if (ct === CARGO.IRON) { cr = 0.96; cg = 0.46; cb = 0.16; }
+            else if (ct === CARGO.FUEL) { cr = 0.20; cg = 0.86; cb = 1.00; }
+            else if (ct === CARGO.SHELLS) { cr = 1.00; cg = 0.86; cb = 0.22; }
+            writeInstance(B.convoys.buf, B.convoys.count++, ux, uy, uz, yaw, 0.95, 0.95, 0.95, fl ? 1.6 : cr, fl ? 0.5 : cg, fl ? 0.4 : cb);
+        } else if (role === ROLE.HARVESTER && B.harvesters.count < B.harvesters.cap) {
+            const isIron = u.cargoType[i] === CARGO.IRON;
+            writeInstance(B.harvesters.buf, B.harvesters.count++, ux, uy, uz, yaw, 0.92, 0.92, 0.92, isIron ? 0.92 : 0.24, isIron ? 0.54 : 0.78, isIron ? 0.22 : 0.86);
+        } else if (role === ROLE.ENGINEER && B.engineers.count < B.engineers.cap) {
+            writeInstance(B.engineers.buf, B.engineers.count++, ux, uy, uz, yaw, 0.95, 0.95, 0.95, 0.22, 0.90, 0.92);
+        } else if (role === ROLE.RAIDER && B.raiders.count < B.raiders.cap) {
+            const sub = u.subKind[i]; // sappers orange-crimson, wolfpacks magenta-red, assault crimson
+            const cr = fl ? 1.8 : 0.98;
+            const cg = fl ? 1.3 : (sub === 2 ? 0.42 : (sub === 3 ? 0.14 : 0.18));
+            const cb = fl ? 0.9 : (sub === 3 ? 0.44 : 0.20);
+            writeInstance(B.raiders.buf, B.raiders.count++, ux, uy + 0.08, uz, yaw, 0.95, 0.95, 0.95, cr, cg, cb);
+        } else if (role === ROLE.MORTAR && B.mortars.count < B.mortars.cap) {
+            writeInstance(B.mortars.buf, B.mortars.count++, ux, uy, uz, yaw, 1.05, 1.05, 1.05, fl ? 1.8 : 0.95, fl ? 1.1 : 0.26, fl ? 0.6 : 0.14);
         }
     }
 
-    // Glowing emerald Ridge Crossfire zone ring when Vanguard executes Fall Back & Lure!
-    const vg = world.squads[0];
-    const lureOn = vg.order === 'fall_back_lure';
-    if (r.nodes.ridgeRing) {
-        r.nodes.ridgeRing.visible = lureOn;
-        if (lureOn) {
-            const p = 1.85 + Math.sin(t * 4.5) * 0.14;
-            r.nodes.ridgeRing.setScale(p, 1, p);
-        }
+    // 4. Pack Active 3D Ballistic Shells & Parabolic Mortar/Artillery Arcs
+    const p = w.proj;
+    for (let i = 0; i < MAX_PROJ && B.shells.count < B.shells.cap; i++) {
+        if (!p.active[i]) continue;
+        const frac = p.t[i] / Math.max(0.05, p.dur[i]);
+        const bx = p.x0[i] + (p.x1[i] - p.x0[i]) * frac;
+        const bz = p.z0[i] + (p.z1[i] - p.z0[i]) * frac;
+        const arcH = p.kind[i] === 2 ? 7.8 : (p.kind[i] === 1 ? 5.2 : 0.35);
+        const by = p.y0[i] + (p.y1[i] - p.y0[i]) * frac + Math.sin(frac * Math.PI) * arcH;
+        const yaw = Math.atan2(p.x1[i] - p.x0[i], p.z1[i] - p.z0[i]);
+        const isBlue = p.team[i] === 0;
+        const sc = p.kind[i] === 2 ? [2.1, 2.1, 2.8] : (p.kind[i] === 1 ? [1.6, 1.6, 3.2] : [0.95, 0.95, 5.2]);
+        writeInstance(
+            B.shells.buf, B.shells.count++, bx, by, bz, yaw, sc[0], sc[1], sc[2],
+            isBlue ? (p.kind[i] === 1 ? 1.2 : 0.45) : 1.4,
+            isBlue ? (p.kind[i] === 1 ? 0.95 : 1.15) : 0.35,
+            isBlue ? 1.4 : 0.12
+        );
     }
 
-    // Animated marching ground chevrons along each squad's active tactical movement vector
-    let cIdx = 0;
-    for (const sq of world.squads) {
-        const [x0, z0] = to3D(sq.x, sq.y);
-        const [x1, z1] = to3D(sq.tx, sq.ty);
-        const dist = Math.hypot(x1 - x0, z1 - z0);
-        if (dist < 0.8) continue;
-        const yaw = Math.atan2(x1 - x0, z1 - z0);
-        const nChev = Math.min(4, Math.max(2, Math.floor(dist / 1.4)));
-        for (let k = 0; k < nChev && cIdx < r.nodes.chevrons.length; k++) {
-            const ch = r.nodes.chevrons[cIdx++];
-            const u = ((k / nChev) + t * 0.55) % 1;
-            const cx = x0 + (x1 - x0) * u;
-            const cz = z0 + (z1 - z0) * u;
-            const cy = terrainHeight(cx, cz) + 0.12;
-            ch.visible = true;
-            setTransform(ch, cx, cy, cz, yaw);
-        }
+    // 5. Pack Salvageable Battlefield Wrecks
+    const wr = w.wrecks;
+    for (let k = 0; k < MAX_WRECKS && B.wrecks.count < B.wrecks.cap; k++) {
+        if (!wr.active[k]) continue;
+        writeInstance(B.wrecks.buf, B.wrecks.count++, wr.x[k], surfaceHeight(wr.x[k], wr.z[k]), wr.z[k], wr.yaw[k], 1, 1, 1, 0.75, 0.72, 0.70);
     }
-    for (let i = cIdx; i < r.nodes.chevrons.length; i++) if (r.nodes.chevrons[i].visible) r.nodes.chevrons[i].visible = false;
 
-    // 8. Real HDR 3D Particle Emissions (throttled cleanly to ~12 Hz)
-    r.fxClock += dt;
-    if (r.fxClock >= 0.085) {
-        r.fxClock = 0;
-        // Quarry smelter stack smoke (always alive!)
-        const [qx, qz] = to3D(ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y);
-        if (r.nodes.fxSmoke) {
-            r.nodes.fxSmoke.emit({ count: 2, position: [qx + 0.75, terrainHeight(qx, qz) + 2.1, qz - 0.35], speed: 1.1, sizeScale: 0.9 });
-        }
-        // Mortar fireballs & battle smoke on active impacts
-        for (let i = 0; i < Math.min(4, world.tracers.length); i++) {
-            const tr = world.tracers[i];
-            const [tx, tz] = to3D(tr.x1, tr.y1);
-            const ty = terrainHeightGrid(tr.x1, tr.y1) + 0.45;
-            if (tr.kind === 'mortar') {
-                if (r.nodes.fxFire) r.nodes.fxFire.emit({ count: 7, position: [tx, ty, tz], speed: 2.8, sizeScale: 1.25 });
-                if (r.nodes.fxSmoke) r.nodes.fxSmoke.emit({ count: 4, position: [tx, ty + 0.3, tz], speed: 1.5, sizeScale: 1.2 });
-            } else if (tr.kind === 'friendly' && lureOn && r.nodes.fxSparks) {
-                r.nodes.fxSparks.emit({ count: 4, position: [tx, ty, tz], speed: 3.4, tint: [0.3, 2.5, 1.4, 1.0] });
+    flushBatch(B.tanks);
+    flushBatch(B.skimmers);
+    flushBatch(B.artillery);
+    flushBatch(B.convoys);
+    flushBatch(B.harvesters);
+    flushBatch(B.engineers);
+    flushBatch(B.raiders);
+    flushBatch(B.mortars);
+    flushBatch(B.shells);
+    flushBatch(B.wrecks);
+
+    // 7. Real HDR 3D Particle Bursts (foundry chimneys, explosions, mortar impacts, bridge welding!)
+    if (r.fx.fire && r.fx.smoke && r.fx.sparks) {
+        for (let i = 0; i < w.fxEvents.length; i++) {
+            const ev = w.fxEvents[i];
+            if (ev.kind === 'mortar' || ev.kind === 'blast' || ev.kind === 'arty') {
+                r.fx.fire.emit({ count: ev.kind === 'mortar' ? 8 : 5, position: [ev.x, ev.y, ev.z], sizeScale: ev.scale });
+                r.fx.smoke.emit({ count: ev.kind === 'mortar' ? 4 : 2, position: [ev.x, ev.y + 0.4, ev.z], sizeScale: ev.scale });
+            } else if (ev.kind === 'weld') {
+                r.fx.sparks.emit({ count: 7, position: [ev.x, ev.y, ev.z], tint: [0.4, 2.4, 2.8, 1.0] });
             }
         }
-        // Sabotaged bridge burning smoke
-        if (broken && r.nodes.fxSmoke) {
-            r.nodes.fxSmoke.emit({ count: 4, position: [-0.5, 0.2, 0], speed: 1.4, sizeScale: 1.4 });
-        }
-        // Engineer welding plasma sparks at the bridge
-        if (world.engineer.repairing && r.nodes.fxSparks) {
-            const [ex, ez] = to3D(world.engineer.x, world.engineer.y);
-            r.nodes.fxSparks.emit({ count: 6, position: [ex + 0.5, 0.95, ez], speed: 3.8, tint: [0.4, 2.2, 2.8, 1.0] });
-        }
-        // Ambushed convoy fire/smoke
-        for (const cv of world.convoys) {
-            if (cv.state === 'ambushed') {
-                const [cx, cz] = to3D(cv.x, cv.y);
-                const cy = terrainHeightGrid(cv.x, cv.y) + 0.4;
-                if (r.nodes.fxFire) r.nodes.fxFire.emit({ count: 3, position: [cx, cy, cz], speed: 1.6, sizeScale: 0.7 });
-                if (r.nodes.fxSmoke) r.nodes.fxSmoke.emit({ count: 2, position: [cx, cy + 0.2, cz], speed: 1.2, sizeScale: 0.9 });
+        r.fxClock += dt;
+        if (r.fxClock >= 0.14) {
+            r.fxClock = 0;
+            // Living industrial chimney plumes at both Foundries & both Iron Mines
+            for (const sId of [0, 1, 2, 4]) {
+                const st = SITES[sId];
+                const sy = terrainHeight(st.x, st.z) + (sId < 2 ? 4.1 : 3.2);
+                r.fx.smoke.emit({ count: 1, position: [st.x + (sId < 2 ? -2.4 : 1.1), sy, st.z - 1.2], sizeScale: 0.95 });
+            }
+            // Smoke rising from any collapsed bridges
+            for (let b = 0; b < w.bridges.length; b++) {
+                if (w.bridges[b].hp < BRIDGE_MIN_PASSABLE) {
+                    r.fx.smoke.emit({ count: 2, position: [w.bridges[b].x, 0.2, w.bridges[b].z], sizeScale: 1.3 });
+                }
             }
         }
     }
 }
 
 // Pure-CPU fallback under --no-gpu
-function drawFallback2D(ctx, canvas, world) {
-    const w = canvas.width || 640, h = canvas.height || 400;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, w, h);
-    const sx = w / 64, sy = h / 44;
-    ctx.fillStyle = '#0e4f78';
-    ctx.fillRect(29 * sx, 0, 4 * sx, h);
-    for (const sq of world.squads) {
-        ctx.fillStyle = sq.color;
-        ctx.beginPath(); ctx.arc(sq.x * sx, sq.y * sy, 6, 0, Math.PI * 2); ctx.fill();
-    }
-    for (const rd of world.raiders) {
-        ctx.fillStyle = '#f43f5e';
-        ctx.beginPath(); ctx.arc(rd.x * sx, rd.y * sy, 4, 0, Math.PI * 2); ctx.fill();
+function drawFallback2D(ctx, canvas, w) {
+    const cw = canvas.width || 640, ch = canvas.height || 400;
+    ctx.fillStyle = '#0b1320';
+    ctx.fillRect(0, 0, cw, ch);
+    const u = w.u;
+    for (let i = 0; i < MAX_UNITS; i++) {
+        if (!u.alive[i]) continue;
+        const px = ((u.x[i] + HALF_W) / (HALF_W * 2)) * cw;
+        const py = ((u.z[i] + HALF_H) / (HALF_H * 2)) * ch;
+        ctx.fillStyle = u.team[i] === 0 ? '#38bdf8' : '#f43f5e';
+        ctx.fillRect(px, py, 2, 2);
     }
 }
