@@ -22,7 +22,9 @@ pub fn drowned(s: mesh::Surface, v: mesh::Vertex, light: texture3d<f32>, side: f
     out.base_color = min(own * brine::left(brine::depth_of(p)) * seen * more, vec3<f32>(1.0));
     out.sun_visibility = s.sun_visibility * sun / more;
     out.sky_visibility = s.sky_visibility / more;
-    out.emissive = (s.emissive + own * brine::round_about(p) * mix(0.25, 1.0, s.sky_visibility)) * seen;
+    // (The water's own light comes most from over a thing: what faces up is the lighter for it, an overhang the darker.)
+    let over = 0.72 + 0.4 * clamp(s.normal.y, -1.0, 1.0);
+    out.emissive = (s.emissive + own * brine::round_about(p) * mix(0.25, 1.0, s.sky_visibility) * over) * seen;
     // Under water a thing hardly shines: the two bend light nearly alike.
     out.specular = s.specular * 0.22;
     out.occluder_sun = 0.35;
