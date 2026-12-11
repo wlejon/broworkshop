@@ -85,8 +85,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let open = smoothstep(0.1, 0.9, v.v0.y);
         let light = dot(c.xyz, vec3<f32>(0.3, 0.6, 0.1));
         // Some trees have turned sooner than others, and the crown before the foot.
-        let turned = smoothstep(0.3, 0.9, 0.75 * tree + 0.2 * v.v0.z + 0.35 * own + 1.25 * (params.year.y - 0.6)) * smoothstep(0.0, 0.2, params.year.y);
-        let gold = mix(vec3<f32>(light), c.xyz, 0.82 + 0.15 * smoothstep(0.6, 1.0, params.year.y)) * vec3<f32>(0.85, 0.88, 1.0);
+        // (A tree late to turn may be green yet when its neighbour is bare; by the end of it all have.)
+        let turned = smoothstep(0.3, 0.9, 1.15 * tree + 0.15 * v.v0.z + 0.3 * own + 1.25 * (params.year.y - 0.6) - 0.25 + 0.7 * smoothstep(0.9, 1.0, params.year.y)) * smoothstep(0.0, 0.2, params.year.y);
+        // Each tree its own gold: from orange to lemon.
+        let hue = mix(vec3<f32>(1.12, 0.84, 0.66), vec3<f32>(0.95, 1.04, 1.08), fract(tree * 5.3));
+        let gold = mix(vec3<f32>(light), c.xyz, 0.82 + 0.15 * smoothstep(0.6, 1.0, params.year.y)) * vec3<f32>(0.85, 0.88, 1.0) * hue;
         // (Young, a leaf is thin and nearly yellow; by July it is dark.)
         let green = mix(vec3<f32>(0.4, 0.56, 0.17), vec3<f32>(0.66, 0.94, 0.2), max(params.year.x, 0.6 * smoothstep(0.0, 0.5, params.year.y)));
         var tone = mix(light * green, gold, turned);
