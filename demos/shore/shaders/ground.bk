@@ -76,6 +76,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var film: f32 = wet;
     var foam: f32 = 0.0;
     var lit: f32 = 1.0;
+    var under_water: f32 = smoothstep(0.0, -0.02, y);
     if (max(abs(g.x - 0.5), abs(g.y - 0.5)) < 0.496) {
         let sea = surf.sample_lod(custom::linear, vec3<f32>(g, 0.0), 0.0);
         // (Heights it came to, so that its edge lies as the sand does.)
@@ -85,6 +86,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         foam = sea.w * smoothstep(0.02, 0.0, sea.y);
         // The sun comes to the bed gathered into a moving net by the waves over it.
         let deep = sea.x - y;
+        under_water = smoothstep(0.0, 0.025, deep);
         if (deep > 0.01 && v.cam_dist < 90.0) {
             let sun = light_of(lighting::sun_light(v.world_pos)) * max(lighting::to_sun().y, 0.0);
             let sky = light_of(lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)));
@@ -216,11 +218,12 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.normal = normalize(mix(s.normal, crag, bare) + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
     m.color *= 0.85 + 0.3 * broad;
     out.base_color = m.color * lit;
-    out.roughness = mix(1.0, m.roughness, smoothstep(-0.02, 0.0, y));
+    // (Under water it has no shine of its own: the water's is the one seen.)
+    out.roughness = mix(m.roughness, 1.0, under_water);
     out.metallic = 0.0;
     // Snow lies down to where the sea comes, which melts it: its edge is a tide's, ragged.
     out.snow = smoothstep(0.85, 1.25, y + 0.5 * (broad - 0.5) + 0.12 * (soft.height - 0.5) + 0.5 * bare * (wide - 0.8)) * (1.0 - smoothstep(0.1, 0.5, wet) * (1.0 - bare));
-    out.specular = mix(0.35, 1.0, max(film, 0.6 * wet));
+    out.specular = mix(0.35, 1.0, max(film, 0.6 * wet)) * (1.0 - under_water);
     let under = smoothstep(0.1, 0.7, v.color.y) * smoothstep(30.0, 10.0, v.cam_dist) * (1.0 - bare) * v.color.x;
     out.sky_visibility = 1.0 - 0.4 * under;
     out.base_color *= 1.0 - 0.3 * under;

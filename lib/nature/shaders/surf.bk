@@ -12,6 +12,7 @@
 // have broken, having none of the spreading that holds a real one up.
 import land;
 import swell;
+import breaker;
 
 const G: f32 = 9.81;
 const LEAST: f32 = 0.0015;     // thinner than this is no water (m)
@@ -174,11 +175,52 @@ fn foam_at(f: read_store<vec4<f32>, 1>, s: Grid, p: vec2<f32>) -> vec2<f32> {
     return clamp(sum, vec2<f32>(0.0), vec2<f32>(2.0));
 }
 
+const FAR: f32 = 3.0;          // a place is a crest's own within this of its face (m)
+
+// The crest (breakers.bk) whose face is nearest z in column x: x how far
+// before that face z is (-FAR: there is none near), y how white it is there,
+// z how far it is there at all.
+fn front(crests: read_store<vec4<f32>, 1>, x: i32, z: f32) -> vec3<f32> {
+    var near = vec3<f32>(-FAR, 0.0, 0.0);
+    var least: f32 = FAR;
+    for (var k: i32 = 0; k < breaker::SLOTS; k += 1) {
+        let i = (x * breaker::SLOTS + k) * breaker::WORDS;
+        if (crests[i].w < 0.0) { continue; }
+        let b = breaker::of(crests[i], crests[i + 1], crests[i + 2]);
+        let off = z - b.front;
+        if (abs(off) >= least) { continue; }
+        least = abs(off);
+        // White where what it threw has come down, at its foot, and up over
+        // it from there: it is a roller then, and white from its lip down.
+        let since = b.age - breaker::falls(b.tall);
+        let up = smoothstep(0.0, 0.45, since);
+        let from_ = mix(0.5, b.z - b.front - 0.9, up);
+        let white = smoothstep(-0.12, 0.0, since) * smoothstep(from_ - 0.3, from_ + 0.3, off) * smoothstep(1.7, 0.9, off);
+        near = vec3<f32>(off, white * b.there, b.there);
+    }
+    return near;
+}
+
+// The same, a column where none breaks yet having the place of one that does
+// a little way along: the froth's pattern goes on past the end of the crest.
+fn front_about(crests: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: f32) -> vec3<f32> {
+    let own = front(crests, x, z);
+    if (own.z > 0.0) { return own; }
+    for (var k: i32 = 1; k <= 4; k += 1) {
+        for (var side: i32 = -1; side <= 1; side += 2) {
+            let o = front(crests, clamp(x + side * k, 0, s.nx - 1), z);
+            if (o.z > 0.0) { return vec3<f32>(o.x, 0.0, 0.0); }
+        }
+    }
+    return own;
+}
+
 // Once a frame: the foam, carried and made and gone. spume: x the foam that
 // lies on the water (or is left on the sand), y the white water that is
-// being thrown over now, w how deep the water.
+// being thrown over now, z how far the place is before a crest's face, w how
+// deep the water.
 @kernel @grid(2)
-fn k_spume(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, old: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid, dt: f32) {
+fn k_spume(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, old: read_store<vec4<f32>, 1>, crests: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid, dt: f32) {
     let x = g.x();
     let z = g.y();
     let i = z * s.nx + x;
@@ -196,12 +238,14 @@ fn k_spume(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, o
     let holds = 0.22 * land::noise(p.x / 7.0, 3.3, p.y / 11.0) + 0.1 * land::noise(p.x / 2.3, 8.1, p.y / 3.1);
     let fresh = smoothstep(0.42, 0.85, steep - holds) * smoothstep(0.02, 0.1, c.x) * smoothstep(3.0, 2.2, -bed[i]);
     let churn = smoothstep(1.8, 3.2, length(v) / swift) * smoothstep(0.03, 0.08, c.x) * 0.2;
-    // (The white comes down a face from its top: its foot is green yet as it goes by.)
+    // (A crest that throws its water forward is green till that comes down.
+    // What is white of it goes along with it, and what it leaves behind is soon foam.)
+    let crest = front_about(crests, s, x, p.y);
     let left = f.y * exp(-dt * mix(2.2, 4.5, smoothstep(0.3, 0.05, c.x)));
-    let roll = max(left, min(left + 5.5 * dt, max(fresh, churn)));
+    let roll = max(max(left, crest.y * smoothstep(0.02, 0.1, c.x)), min(left + 5.5 * dt, max(fresh * (1.0 - crest.z), churn)));
     // (It goes quickly while it is thick, and what is left of it slowly; on the sand it sinks in.)
     let lace = f.x * exp(-dt * mix(0.35, mix(0.13, 0.75, smoothstep(0.25, 0.9, f.x)), under)) + dt * 2.2 * roll * max(1.0 - 0.8 * f.x, 0.0);
-    out[i] = vec4<f32>(min(lace, 1.6), roll, 0.0, c.x);
+    out[i] = vec4<f32>(min(lace, 1.6), roll, crest.x, c.x);
 }
 
 const FILM: f32 = 0.0045;       // water this thin is the sand's gloss, not a surface (m)
@@ -253,8 +297,9 @@ fn k_dry(g: grid<1>, out: write_store<vec4<f32>, 1>) { out[g.x()] = vec4<f32>(-U
 // What the hooks read, in three layers. The first: the surface's height,
 // carried on past its edge (k_brim); how deep the water is, below 0 past the
 // edge; the white water; the foam. The second: the surface's slope over x
-// and z, and the flow. The third: how high the sand glistens, and is damp, and
-// how fast the surface rises.
+// and z, and the flow. The third: how high the sand glistens, and is damp, how
+// fast the surface rises, and how far the place is before a breaking crest's
+// face (below 0 behind it, -FAR where there is none).
 @kernel @grid(2)
 fn k_show(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, brim: read_store<vec4<f32>, 1>, spume: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid) {
     let x = g.x();
@@ -292,7 +337,7 @@ fn k_show(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, br
     let all = s.nx * s.nz;
     out[i] = vec4<f32>(high, max(deep, -1.0), spume[i].y, spume[i].x);
     out[all + i] = vec4<f32>(slope, 0.5 * (c.y + now[index(s, x - 1, z)].y), 0.5 * (c.z + now[index(s, x, z - 1)].z));
-    out[2 * all + i] = vec4<f32>(brim[i].z, brim[i].w, c.w, 0.0);
+    out[2 * all + i] = vec4<f32>(brim[i].z, brim[i].w, c.w, spume[i].z);
 }
 
 // In each of `parts` lengths of the shore: how hard it breaks and how the

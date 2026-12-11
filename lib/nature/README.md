@@ -38,7 +38,9 @@ of thing laid about the eye.
 | `around.js`, `shaders/laying.bk` | what is laid about the eye as it goes: a kernel lays the instances of each cell that comes within reach; and the land asked for on the GPU, many points at once |
 | `terrain.js`, `shaders/tiles.bk`, `shaders/tile.bk` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it; `tile.bk` is a tile's corner in the ground's hook |
 | `sea.js`, `shaders/sea.bk`, `swell.bk`, `chop.bk`, `surf.bk`, `lace.bk` | a sea from the sand to the horizon: a swell in sets, the wind's own waves on it, and near the shore the water worked out over the place's bed |
-| `spray.js`, `shaders/spray.bk`, `thrown.bk` | what the breaking waves near the eye throw up, thrown and let fall on the GPU |
+| `shaders/breakers.bk`, `breaker.bk` | the crests that are breaking by the shore, found and followed as they come in; `breaker.bk` is what is told of each |
+| `lip.js`, `shaders/lip.bk` | the water a breaking crest throws forward, curling over its face |
+| `spray.js`, `shaders/spray.bk`, `thrown.bk` | the drops struck up near the eye where that comes down, thrown and let fall on the GPU |
 | `shaders/shoal.bk` | the sun's light on the bed, gathered by the waves over it |
 | `shaders/mirror.bk`, `rings.bk` | what water mirrors, the frame's own and the sky's; the rings of rain on it |
 | `sward.js`, `shaders/grass.bk` | grass: tufts of blades, sown about the eye by the place's `k_tufts` in sowings each thinner than the last and reaching farther; its colour, its sway, the drops on it |
@@ -91,10 +93,21 @@ with the water, thins to a net (`lace.bk`) and is left on the sand. The
 surface is carried on level under the land past its edge, so the edge is where
 the two heights cross and shows nothing of the grid; how wet the sand is goes
 by the height the water stood at there, which sinks. The waves over the bed
-gather the sun into a moving net on it (`shoal.bk`), and where one breaks
-near the eye it throws up drops and mist (`spray.js`). A hook of the land's reads all of
-that by `sea.shore`'s uniforms and textures. Past the grid the surface is the
-swell itself (`swell.bk`), four long trains near enough alike to come in sets.
+gather the sun into a moving net on it (`shoal.bk`). A hook of the land's reads
+all of that by `sea.shore`'s uniforms and textures. Past the grid the surface is
+the swell itself (`swell.bk`), four long trains near enough alike to come in sets.
+
+A surface of heights cannot curl over, so the crests that break are followed
+for themselves (`breakers.bk`, `sea.breakers`): in each column of the grid up to
+four, each with where its face is, how tall, how fast and which way it goes, and
+how long ago it began to go over. One begins where a face is steep enough and
+spreads along the crest from there. Its lip is thrown forward as a sheet that
+falls as any thrown thing does (`lip.js`), green till it comes down at the foot
+of the face, which is when the white begins (`surf.bk`) and the drops fly
+(`spray.js`); from then it is a roller. The froth is drawn in the wave's own
+frame, going along with it and down its front, and what is left behind it stays
+where it is on the water.
+
 `sea.parts` tells, for each of 64 lengths of the shore, how much of it is
 breaking, where, and how far up the water has run: a place's sounds and what
 lives by the water's edge go by it.

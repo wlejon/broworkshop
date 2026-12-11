@@ -1,0 +1,184 @@
+// The crests that are breaking, found in the water by the shore as surf.bk
+// shows it and followed as they come in: each column of its grid has room for
+// breaker::SLOTS of them. A crest begins to go over where its face has grown
+// steep enough, and from there it spreads along the wave.
+import land;
+import breaker;
+
+const NONE: f32 = -1.0;
+
+struct Grid {
+    nx: i32,
+    nz: i32,
+    cell: f32,
+    corner: vec2<f32>,
+}
+
+fn high(surf: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: i32) -> f32 {
+    return surf[clamp(z, 0, s.nz - 1) * s.nx + x].x;
+}
+// How far the water comes down over a metre toward the shore, about z.
+fn drop(surf: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: i32) -> f32 {
+    let d = high(surf, s, x, z - 2) - high(surf, s, x, z + 2);
+    return select(abs(d) < 3.0, d, 0.0);
+}
+
+fn read(old: read_store<vec4<f32>, 1>, x: i32, k: i32) -> breaker::Breaker {
+    let i = (x * breaker::SLOTS + k) * breaker::WORDS;
+    return breaker::of(old[i], old[i + 1], old[i + 2]);
+}
+
+@kernel @grid(1)
+fn k_none(g: grid<1>, out: write_store<vec4<f32>, 1>) { out[g.x()] = vec4<f32>(0.0, 0.0, 0.0, NONE); }
+
+@kernel @grid(1)
+fn k_follow(g: grid<1>, surf: read_store<vec4<f32>, 1>, old: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid, dt: f32) {
+    let x = g.x();
+    let per = 1.0 / s.cell;
+    var free: i32 = -1;
+    for (var k: i32 = 0; k < breaker::SLOTS; k += 1) {
+        let at = (x * breaker::SLOTS + k) * breaker::WORDS;
+        var b = read(old, x, k);
+        if (b.age < 0.0) {
+            free = k;
+            out[at] = vec4<f32>(0.0, 0.0, 0.0, NONE);
+            out[at + 1] = vec4<f32>(0.0);
+            out[at + 2] = vec4<f32>(0.0);
+            continue;
+        }
+        // Where its face is now: the steepest about where it should have come to.
+        let due = b.front + b.quick * dt;
+        let mid = (due - s.corner.y) * per;
+        let i0 = floor(mid + 0.5) as i32;
+        var most: f32 = 0.0;
+        for (var j: i32 = -5; j <= 5; j += 1) { most = max(most, drop(surf, s, x, i0 + j)); }
+        var sum: f32 = 0.0;
+        var all: f32 = 0.0;
+        for (var j: i32 = -5; j <= 5; j += 1) {
+            let off = ((i0 + j) as f32) - mid;
+            let w = max(drop(surf, s, x, i0 + j) - 0.5 * most, 0.0) * max(1.0 - off * off / 34.0, 0.0);
+            sum += w * off;
+            all += w;
+        }
+        let found = all > 1e-4 && most > 0.1;
+        let front = due + select(found, sum / max(all, 1e-4) * s.cell, 0.0);
+        let quick = clamp(mix(b.quick, (mix(due, front, 0.5) - b.front) / max(dt, 1e-3), 1.0 - exp(-2.5 * dt)), 0.8, 5.0);
+        var now_front = mix(due, front, 1.0 - exp(-14.0 * dt));
+
+        // Its neighbours along the crest: it keeps in line with them, and is no older than they let it be.
+        var line: f32 = 0.0;
+        var n: f32 = 0.0;
+        var old_age: f32 = 0.0;
+        var old_throw: f32 = 0.0;
+        var old_top: f32 = 0.0;
+        var old_low: f32 = 0.0;
+        var sides: f32 = 0.0;
+        var lean: f32 = 0.0;
+        var leans: f32 = 0.0;
+        for (var d: i32 = -3; d <= 3; d += 1) {
+            if (d == 0 || x + d < 0 || x + d >= s.nx) { continue; }
+            sides += 1.0;
+            for (var q: i32 = 0; q < breaker::SLOTS; q += 1) {
+                let o = read(old, x + d, q);
+                let off = o.front - b.front;
+                if (o.age >= 0.0 && abs(off) < 0.5 + 0.35 * abs(d as f32)) {
+                    line += off;
+                    n += 1.0;
+                    old_age += o.age;
+                    old_throw += o.throw_;
+                    old_top += o.top;
+                    old_low += o.low;
+                    lean += off * (d as f32) * s.cell;
+                    leans += (d * d) as f32 * s.cell * s.cell;
+                    break;
+                }
+            }
+        }
+        let i1 = floor((now_front - s.corner.y) * per + 0.5) as i32;
+        var top: f32 = -9.0;
+        var low: f32 = 9.0;
+        for (var j: i32 = 0; j <= 6; j += 1) {
+            top = max(top, high(surf, s, x, i1 - j));
+            let y = high(surf, s, x, i1 + j);
+            if (y > -5.0) { low = min(low, y); }
+        }
+        if (low > 8.0) { low = b.low; }
+        // The lip is where the face begins, and its foot where it ends.
+        var lip: f32 = 0.0;
+        var foot: f32 = 1.5;
+        for (var j: i32 = 6; j > -5; j -= 1) {
+            let a = high(surf, s, x, i1 - j);
+            let c = high(surf, s, x, i1 - j + 1);
+            let mark = low + 0.88 * (top - low);
+            if (a >= mark && c < mark) { lip = (((i1 - j) as f32) + (a - mark) / max(a - c, 1e-4)) * s.cell + s.corner.y - now_front; }
+        }
+        for (var j: i32 = 6; j > -2; j -= 1) {
+            let a = high(surf, s, x, i1 + j - 1);
+            let c = high(surf, s, x, i1 + j);
+            let mark = low + 0.15 * (top - low);
+            if (a >= mark && c < mark) { foot = (((i1 + j - 1) as f32) + (a - mark) / max(a - c, 1e-4)) * s.cell + s.corner.y - now_front; }
+        }
+        let ease = 1.0 - exp(-9.0 * dt);
+        var age: f32 = b.age + dt;
+        var throw_: f32 = b.throw_;
+        var now_top: f32 = mix(b.top, top, ease);
+        var now_low: f32 = mix(b.low, low, ease);
+        var way: f32 = b.way.x;
+        let off_lip = mix(b.z - b.front, clamp(lip, -1.4, 0.2), ease);
+        let tall = max(now_top - now_low, 0.02);
+        // Thrown clear of its own face, the harder the more it stands up.
+        let hard = 0.5 + 0.5 * land::noise(((x as f32) * s.cell) / 19.0, 4.7, floor(now_front / 30.0) * 3.1);
+        let clear_ = (clamp(foot - off_lip, 0.2, 1.9) + 0.16 + 0.3 * hard) / breaker::falls(tall);
+        throw_ = mix(throw_, clamp(clear_, 0.8, 4.2), 1.0 - exp(-5.0 * dt));
+        if (n > 0.0) {
+            let along = 1.0 - exp(-20.0 * dt);
+            now_front += along * 0.7 * line / n;
+            age = mix(age, old_age / sides + dt, along);
+            throw_ = mix(throw_, old_throw / n, along);
+            now_top = mix(now_top, old_top / n, 0.5 * along);
+            now_low = mix(now_low, old_low / n, 0.5 * along);
+            let bend = clamp(lean / max(leans, 1e-3), -1.2, 1.2);
+            way = mix(way, -bend / sqrt(1.0 + bend * bend), 1.0 - exp(-4.0 * dt));
+        }
+        let lives = found && tall > 0.2 && now_front < s.corner.y + ((s.nz - 8) as f32) * s.cell;
+        let there = clamp(b.there + dt * select(lives, 7.0, -2.8), 0.0, 1.0);
+        if (there <= 0.0 && !lives) { age = NONE; }
+        out[at] = vec4<f32>(now_front + off_lip, now_top, tall, age);
+        out[at + 1] = vec4<f32>(throw_, there, quick, way);
+        out[at + 2] = vec4<f32>(now_low, now_front, 0.0, 0.0);
+    }
+    if (free < 0) { return; }
+
+    // Another that begins: the steepest there is that is none of these.
+    var best: f32 = 0.0;
+    var where_: i32 = -1;
+    for (var z: i32 = 12; z < s.nz - 12; z += 1) {
+        let d = drop(surf, s, x, z);
+        if (d < 0.22 || d <= best) { continue; }
+        let deep = surf[(z + 3) * s.nx + x].y;
+        if (deep < 0.1 || surf[2 * s.nx * s.nz + z * s.nx + x].z < 0.25) { continue; }
+        let p = s.corner + vec2<f32>(x as f32, z as f32) * s.cell;
+        var near = false;
+        var catches = false;
+        for (var k: i32 = 0; k < breaker::SLOTS; k += 1) {
+            let o = read(old, x, k);
+            if (o.age >= 0.0 && abs(o.front - p.y) < 3.0) { near = true; }
+            for (var e: i32 = -1; e <= 1; e += 2) {
+                let m = read(old, clamp(x + e, 0, s.nx - 1), k);
+                if (m.age > 0.05 && abs(m.front - p.y) < 0.8) { catches = true; }
+            }
+        }
+        let needs = select(catches, 0.26, 0.46 + 0.16 * land::noise(p.x / 8.0, 5.9, p.y / 13.0));
+        if (near || d < needs) { continue; }
+        best = d;
+        where_ = z;
+    }
+    if (where_ < 0) { return; }
+    let at = (x * breaker::SLOTS + free) * breaker::WORDS;
+    let z = s.corner.y + (where_ as f32) * s.cell;
+    let top = high(surf, s, x, where_ - 3);
+    let low = high(surf, s, x, where_ + 3);
+    out[at] = vec4<f32>(z - 0.4, top, max(top - low, 0.05), 0.0);
+    out[at + 1] = vec4<f32>(2.2, 0.0, sqrt(breaker::G * clamp(top - low + surf[(where_ + 3) * s.nx + x].y, 0.2, 3.0)), 0.0);
+    out[at + 2] = vec4<f32>(low, z, 0.0, 0.0);
+}

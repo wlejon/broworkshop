@@ -84,6 +84,33 @@ fn boil(p: vec3<f32>, time: f32, foot: f32) -> f32 {
     return heaps(p, time) + 0.2 * (c.w - 0.5) + 0.09 * (d.w - 0.5);
 }
 
+const TUMBLES: f32 = 1.5;      // how fast the white goes down the front of a wave (m/s)
+
+// The white water of a breaking crest goes along with it, and down its front
+// as it does; what is left behind it stays where it is on the water. `off` is
+// how far p is before the crest's face (surf.bk's layer 2, w).
+// x: `off` at p, y: how much of what is there goes along with it: less where the
+// crest comes in so slantwise that its froth would be drawn out to strings.
+fn riding(p: vec2<f32>) -> vec2<f32> {
+    let off = surf.sample_lod(custom::linear, vec3<f32>(on_grid(p), 2.0), 0.0).w;
+    let l = surf.sample_lod(custom::linear, vec3<f32>(on_grid(p - vec2<f32>(CELL, 0.0)), 2.0), 0.0).w;
+    let r = surf.sample_lod(custom::linear, vec3<f32>(on_grid(p + vec2<f32>(CELL, 0.0)), 2.0), 0.0).w;
+    return vec2<f32>(off, smoothstep(-2.4, -1.0, off) * smoothstep(1.6, 0.8, max(abs(off - l), abs(r - off)) / CELL));
+}
+fn carried(p: vec3<f32>, off: f32, time: f32) -> vec3<f32> { return vec3<f32>(p.x, p.y + 0.8 * TUMBLES * time, off - 0.6 * TUMBLES * time); }
+fn heaps_of(p: vec3<f32>, off: f32, r: f32, time: f32) -> f32 {
+    if (r <= 0.0) { return heaps(p, time); }
+    let a = heaps(carried(p, off, time), time);
+    if (r >= 1.0) { return a; }
+    return mix(heaps(p, time), a, r);
+}
+fn boil_of(p: vec3<f32>, off: f32, r: f32, time: f32, foot: f32) -> f32 {
+    if (r <= 0.0) { return boil(p, time, foot); }
+    let a = boil(carried(p, off, time), time, foot);
+    if (r >= 1.0) { return a; }
+    return mix(boil(p, time, foot), a, r);
+}
+
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     // instance_color: y the tile's side (m), zw where it starts (x, z). A
@@ -110,7 +137,8 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
         if (near.z > 0.02 && cell < 1.0) {
             let lean_ = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 1.0), 0.0).xy;
             let out_ = normalize(vec3<f32>(-lean_.x, 1.0, -lean_.y));
-            thrown = out_ * (w * near.z * smoothstep(0.02, 0.35, deep) * 0.42 * (heaps(vec3<f32>(at.x, near.x, at.y), v_in.time) - 0.4));
+            let on = riding(at);
+            thrown = out_ * (w * near.z * smoothstep(0.02, 0.35, deep) * 0.42 * (heaps_of(vec3<f32>(at.x, near.x, at.y), on.x, on.y, v_in.time) - 0.4));
         }
     }
     var off = vec3<f32>(0.0, y, 0.0) + thrown;
@@ -226,7 +254,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let room = select(bend > vec2<f32>(0.0), vec2<f32>(1.0) - uv, uv);
     var bed = uv + bend * min(room / (3.5 * (abs(bend) + vec2<f32>(1e-5))), vec2<f32>(1.0));
     if (scene::linear_depth(scene::sample_scene_depth(bed)) < surface) { bed = uv; }
-    let path = down / max(-bent.y, 0.3) + 0.7 * down;
+    // (What is straight behind may be a thing just under the surface, and what
+    // is seen past the side of it the bed, through all the water over that.)
+    let along_ = (scene::linear_depth(scene::sample_scene_depth(bed)) - surface) / max(surface, 1e-3) * dist;
+    let under = max(down, min(max(along_, 0.0) * max(view.y, 0.02), deep + 0.3 + 8.0 * smoothstep(3.4, 4.1, deep)));
+    let path = under / max(-bent.y, 0.3) + 0.7 * under;
 
     // Its own colour: what light it takes in and gives back green, and
     // clouded with sand where the waves stir it up.
@@ -292,13 +324,15 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
             let wide = dist * 0.0011;
             let e = max(0.012, 1.5 * wide);
             let place = v.world_pos + scene::camera.eye_world.xyz;
-            let h = boil(place, time, wide);
-            let lean = vec3<f32>(h - boil(place + vec3<f32>(e, 0.0, 0.0), time, wide), h - boil(place + vec3<f32>(0.0, e, 0.0), time, wide), h - boil(place + vec3<f32>(0.0, 0.0, e), time, wide)) / e;
+            let on = riding(at);
+            let h = boil_of(place, on.x, on.y, time, wide);
+            let lean = vec3<f32>(h - boil_of(place + vec3<f32>(e, 0.0, 0.0), on.x, on.y, time, wide), h - boil_of(place + vec3<f32>(0.0, e, 0.0), on.x, on.y, time, wide), h - boil_of(place + vec3<f32>(0.0, 0.0, e), on.x + e, on.y, time, wide)) / e;
             let heaped = smoothstep(0.3, 0.6, roll * 0.95 + 1.1 * (h - 0.45) + 0.2 * (q.x - 0.5));
             white = max(white, heaped);
-            n = normalize(n + (lean - n * dot(lean, n)) * (0.3 * heaped));
+            // (On a hand's depth of water there is nothing to heap up.)
+            n = normalize(n + (lean - n * dot(lean, n)) * (0.3 * heaped * smoothstep(0.03, 0.25, deep)));
             // (Light comes down between the great heaps and is lost there.)
-            let open_ = smoothstep(0.22, 0.62, heaps(place, time));
+            let open_ = smoothstep(0.22, 0.62, heaps_of(place, on.x, on.y, time));
             froth = mix(froth, clamp(1.5 * h - 0.3, 0.0, 1.0) * (0.25 + 0.75 * open_) - 0.5 * (1.0 - open_), heaped);
         }
         // (Very little is only a bloom on the water.)
@@ -306,7 +340,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
     white = max(white, min(rain.crown, 0.85) * 0.7);
 
-    out.normal = n;
+    // (Froth passes the sun's light about in itself: it is bright a way round from it.)
+    out.normal = normalize(n + to_sun * (0.55 * (1.0 - 0.8 * max(to_sun.y, 0.0)) * white * min(1.0, 2.0 * roll)));
     out.base_color = mix(vec3<f32>(0.6, 0.71, 0.74), vec3<f32>(0.86, 0.88, 0.88), clamp(froth, 0.0, 1.0)) * (white * (0.6 + 0.45 * froth) * veil.through);
     out.sky_visibility = white * (0.5 + 0.5 * froth);
     out.emissive = (seen * (1.0 - f) + (water * (1.0 - f) + mirrored * f) * veil.through) * (1.0 - white) + haze::before(veil, v.world_pos);

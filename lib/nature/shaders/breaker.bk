@@ -1,0 +1,31 @@
+// A breaking crest as it is told of, column by column of the water by the
+// shore (breakers.bk): what throws its water forward (lip.bk), what turns
+// white (surf.bk) and what is splashed up (spray.bk) all go by it.
+module breaker;
+
+pub const SLOTS: i32 = 4;       // the crests a column has room for, one behind another
+pub const WORDS: i32 = 3;       // vec4s to a crest
+pub const G: f32 = 9.81;
+
+pub struct Breaker {
+    z: f32,          // where the crest's lip is (m)
+    top: f32,        // its height
+    tall: f32,       // how far that is over the water before it
+    age: f32,        // s since it began to go over; below 0 there is none
+    throw_: f32,     // how much faster than the wave its water goes (m/s)
+    there: f32,      // 0..1, as it comes and as it is spent
+    quick: f32,      // how fast the wave goes (m/s)
+    way: vec2<f32>,  // which way (x, z)
+    low: f32,        // the height of the water before it
+    front: f32,      // the z of the steepest of its face
+}
+
+pub fn of(a: vec4<f32>, b: vec4<f32>, c: vec4<f32>) -> Breaker {
+    return Breaker {
+        z: a.x, top: a.y, tall: a.z, age: a.w, throw_: b.x, there: b.y, quick: b.z,
+        way: vec2<f32>(b.w, sqrt(max(1.0 - b.w * b.w, 0.0))), low: c.x, front: c.y,
+    };
+}
+
+// How long what goes over takes to come down on the water before it (s).
+pub fn falls(tall: f32) -> f32 { return sqrt(2.0 * max(tall, 0.05) / G); }

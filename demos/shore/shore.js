@@ -9,6 +9,7 @@ import { createHaze } from "/lib/nature/haze.js";
 import { layered, loadScan } from "/lib/nature/scans.js";
 import { createSea } from "/lib/nature/sea.js";
 import { createSpray } from "/lib/nature/spray.js";
+import { createLip } from "/lib/nature/lip.js";
 import { createTerrain } from "/lib/nature/terrain.js";
 import { landAt, inland, rockyAt, REACH, told } from "/app/land.js";
 import { laying } from "/app/around.js";
@@ -60,6 +61,7 @@ export async function createShore(scene, step) {
     const gulls = await createGulls(scene), sanderlings = await createSanderlings(scene, { sea, groundAt });
     await step('sky');
     const clouds = await createClouds(scene, sea.node, sun);
+    const lip = await createLip(scene, sea, clouds.field);
     const haze = await createHaze(scene, { density: 0.0009, height: 12, water: [sea.node] });
     const day = createDay(scene, { sun, haze, clouds, sunWay: SUN, moonWay: MOON });
     const weather = await createWeather(scene, { day, breeze, groundAt });
@@ -75,6 +77,7 @@ export async function createShore(scene, step) {
         breeze.update(dt);
         clouds.update(dt, breeze.way, here);
         sea.update(dt, breeze);
+        lip.update();
         spray.update(dt, here, breeze);
         gulls.update(dt, here, day);
         sanderlings.update(dt, here, day);

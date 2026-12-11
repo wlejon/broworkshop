@@ -1,0 +1,162 @@
+// The water a breaking crest throws forward (lip.js): a sheet from the lip
+// that falls as anything thrown does, so that it curls over the face and
+// comes down at its foot. At first it is glass with a white rim; once it has
+// landed it is white water, tumbling down the front of the wave as it goes.
+//
+// The sheet is made of what left the lip at each moment: `s` seconds ago at
+// the place `s` down it. Its froth is felt for by when that was, and not by
+// where it is now, so it goes down the sheet just as the water does.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+import custom;
+import breaker;
+
+struct Params {
+    corner: vec2<f32>,      // the water by the shore: its first column's middle (x), and
+    size: vec2<f32>,        // how big it is (m)
+    cell: f32,              // how far apart its columns are (m)
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;         // clouds.js's noise
+@binding(4, 2) var surf: texture2d_array<vec4<f32>>;    // surf.bk's k_show's
+@binding(4, 14) var breakers:read_buffer<vec4<f32>>;   // breakers.bk's
+
+const BEFORE: f32 = 0.16;     // s: how far back over the crest it is rooted in the wave
+
+fn told(column: i32, slot: i32) -> breaker::Breaker {
+    let i = (column * breaker::SLOTS + slot) * breaker::WORDS;
+    return breaker::of(breakers[i], breakers[i + 1], breakers[i + 2]);
+}
+
+// How much of the froth there is at `x` along the crest in what left it at
+// `left` (s), `s` ago: heaps 0..1 and over, and the small of them.
+fn lumps(x: f32, left: f32, s: f32) -> f32 {
+    let a = field.sample_lod(custom::repeat, vec3<f32>(x / 2.1, left * 0.95, s * 0.35 + x / 9.0), 0.0);
+    let b = field.sample_lod(custom::repeat, vec3<f32>(left * 1.9, x / 0.93, s * 0.6), 0.0);
+    return 0.55 * a.y + 0.2 * a.x + 0.35 * b.y;
+}
+fn froth_of(x: f32, left: f32, s: f32, foot: f32) -> f32 {
+    let c = field.sample_lod(custom::repeat, vec3<f32>(x / 0.62, left * 3.3, s * 1.1), log2(max(foot * 128.0 / 0.62, 1.0)));
+    let d = field.sample_lod(custom::repeat, vec3<f32>(left * 7.5, x / 0.27, s * 2.0), log2(max(foot * 128.0 / 0.27, 1.0)));
+    return lumps(x, left, s) + 0.18 * (c.w - 0.5) + 0.08 * (d.w - 0.5);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: x the column, y the crest's slot in it. The strip goes
+    // from this column's lip to the next's, and from the crest down.
+    let column = (v_in.instance_color.x + 0.5) as i32;
+    let a = told(column, (v_in.instance_color.y + 0.5) as i32);
+    if (a.age < 0.0) { v.pos = vec3<f32>(0.0, -1000.0, 0.0); return v; }
+    var b = a;
+    var met = false;
+    for (var k: i32 = 0; k < breaker::SLOTS; k += 1) {
+        let o = told(column + 1, k);
+        if (o.age >= 0.0 && abs(o.front - a.front) < 1.0) { b = o; met = true; break; }
+    }
+    let u = v_in.pos.x;
+    // (Run for the last frame too, where temporal antialiasing looks for it:
+    // the same water then, as long ago, less far down and the wave less far in.)
+    let ago = scene::camera.wind_params.x - v_in.time;
+    let z = mix(a.z, b.z, u) - mix(a.quick, b.quick, u) * ago;
+    let top = mix(a.top, b.top, u);
+    let tall = mix(a.tall, b.tall, u);
+    let age = mix(a.age, select(met, b.age, 0.0), u);
+    let throw_ = mix(a.throw_, b.throw_, u);
+    let there = mix(a.there, select(met, b.there, 0.0), u);
+    let way = normalize(mix(a.way, b.way, u));
+    let falls = breaker::falls(tall + 0.04);
+    let long = min(age, falls) * smoothstep(0.0, 1.0, there);
+    let s = mix(-BEFORE, long, v_in.pos.z) - ago;
+    let x = params.corner.x + (column as f32 + u) * params.cell;
+    var forward: f32 = 0.0;
+    var y: f32 = 0.0;
+    var n = vec3<f32>(0.0, 1.0, 0.0);
+    if (s < 0.0) {
+        forward = 3.2 * s;
+        y = top - 0.03 - 5.0 * s * s;
+        n = normalize(vec3<f32>(way.x * 10.0 * s, 3.2, way.y * 10.0 * s));
+    } else {
+        forward = throw_ * s;
+        y = top - 0.03 - 0.5 * breaker::G * s * s;
+        n = normalize(vec3<f32>(way.x * breaker::G * s, throw_, way.y * breaker::G * s));
+    }
+    // White once it has landed, from the foot up.
+    let landed = smoothstep(0.0, 0.3, age - falls * (1.15 - 0.45 * clamp(s / falls, 0.0, 1.0)));
+    let time = v_in.time;
+    let heap = smoothstep(0.0, 0.12, s) * landed * (lumps(x, time - s, s) - 0.32) * min(0.55 * tall, 0.5);
+    let round_ = landed * 0.14 * tall * sin(3.1416 * clamp(s / falls, 0.0, 1.0));
+    // What has come down is soon lost in the roller it makes (sea.bk's own white).
+    let spent = smoothstep(0.25, 0.9, age - falls);
+    if (spent >= 1.0) { v.pos = vec3<f32>(0.0, -1000.0, 0.0); return v; }
+    y -= 0.5 * tall * spent;
+    forward -= (forward + 0.5) * spent;
+    v.pos = vec3<f32>(x + way.x * forward, y, z + way.y * forward) + n * (heap + round_);
+    v.normal = n;
+    v.uv = vec2<f32>(x, s);
+    v.v0 = vec4<f32>(long, landed, way.x, throw_);
+    v.v1 = vec4<f32>(time - s, falls, there, tall);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var out = s_in;
+    let x = v.uv.x;
+    let s = v.uv.y;
+    let long = v.v0.x;
+    let landed = v.v0.y;
+    let left = v.v1.x;
+    let falls = v.v1.y;
+    let dist = max(length(v.world_pos), 1e-3);
+    let view = v.world_pos * (-1.0 / dist);
+    let foot = dist * 0.0011;
+    let way = vec2<f32>(v.v0.z, sqrt(max(1.0 - v.v0.z * v.v0.z, 0.0)));
+    let h = froth_of(x, left, s, foot);
+
+    // Its rim is torn, and so are the ends of it.
+    let rim = long - s - 0.09 * h * smoothstep(0.0, 0.2, long);
+    // (None of it is under water: it is the water by then.)
+    let at = v.world_pos + scene::camera.eye_world.xyz;
+    let surface = surf.sample_lod(custom::linear, vec3<f32>((at.xz - params.corner + vec2<f32>(0.5 * params.cell)) / params.size, 0.0), 0.0).x;
+    out.alpha = select(rim > 0.0 && long > 0.015 && at.y > surface - 0.03, 1.0, 0.0);
+
+    // White at the rim, in streaks up from it, and all over once it has landed.
+    let streak = field.sample_lod(custom::repeat, vec3<f32>(x / 0.55, left * 0.5, 0.3), 0.0).y;
+    let much = max(landed * 1.5, smoothstep(0.16, 0.0, long - s) * 0.95 + 0.5 * smoothstep(0.2, 0.9, s / falls) * streak);
+    let white = smoothstep(0.42, 0.72, much + 0.7 * (h - 0.42));
+
+    let e = max(0.012, 1.5 * foot);
+    let speed = max(length(vec2<f32>(v.v0.w, breaker::G * max(s, 0.0))), 0.5);
+    let by_x = (froth_of(x + e, left, s, foot) - h) / e;
+    let by_s = (froth_of(x, left - e / speed, s + e / speed, foot) - h) / e;
+    var n = normalize(v.normal);
+    let along = normalize(vec3<f32>(way.y, 0.0, -way.x));
+    let down = normalize(cross(n, along));
+    let down_ = down * select(down.y > 0.0, -1.0, 1.0);
+    n = normalize(n - (along * by_x + down_ * by_s) * mix(0.02, 0.3, white));
+    if (dot(n, view) < 0.0) { n = n - view * (2.0 * dot(n, view)); }
+
+    // Glass: what little light a thin sheet keeps is green, the more with the sun behind it.
+    let up = vec3<f32>(0.0, 1.0, 0.0);
+    let sun = lighting::sun_light(v.world_pos);
+    let to_sun = lighting::to_sun();
+    let sky = lighting::open_sky_irradiance(v.world_pos, up);
+    let behind = pow(max(0.5 - 0.5 * dot(view, to_sun), 0.0), 2.0);
+    let glass = vec3<f32>(0.02, 0.088, 0.074) * (sun * (0.25 * max(to_sun.y, 0.0) + 0.7 * behind) + sky * 0.6) * 0.3183;
+    // (Light comes down between the great heaps and is lost there.)
+    let open_ = smoothstep(0.22, 0.62, lumps(x, left, s));
+    let froth = clamp(1.5 * h - 0.3, 0.0, 1.0) * (0.25 + 0.75 * open_) - 0.4 * (1.0 - open_);
+    // (Froth passes the sun's light about in itself: it is bright a way round from it.)
+    out.normal = normalize(n + to_sun * (0.55 * (1.0 - 0.8 * max(to_sun.y, 0.0)) * white));
+    out.base_color = mix(vec3<f32>(0.01, 0.025, 0.022), mix(vec3<f32>(0.6, 0.71, 0.74), vec3<f32>(0.86, 0.88, 0.88), clamp(froth, 0.0, 1.0)) * (0.6 + 0.45 * froth), white);
+    out.emissive = glass * (1.0 - white);
+    out.sky_visibility = mix(0.9, 0.5 + 0.5 * froth, white);
+    out.roughness = mix(0.12, 0.9, white);
+    out.specular = mix(1.0, 0.2, white);
+    out.metallic = 0.0;
+    out.snow = 0.0;
+    return out;
+}

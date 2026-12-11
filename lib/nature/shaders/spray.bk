@@ -1,12 +1,12 @@
-// What a breaking wave throws up (spray.js): clots of drops, and the mist
-// they tear into, each thrown from where the water by the shore is going
-// over (surf.bk), falling as it would, and gone as it is in the water again.
+// What a breaking crest splashes up (spray.js): drops struck out of the water
+// where what it threw forward comes down on it, and shed from the rim of that
+// as it falls. They go on with the wave, low over its foot, and are gone as
+// they are in the water again.
 
 import land;
+import breaker;
 
-const G: f32 = 9.81;
-const MIST: f32 = 0.14;       // the share of it that is mist: thrown.bk's
-const TRIES: i32 = 5;        // places a frame one that is gone looks for another wave at
+const TRIES: i32 = 4;        // places a frame one that is gone looks for another crest at
 
 struct Spray {
     nx: i32,
@@ -35,25 +35,19 @@ fn cell_at(s: Spray, p: vec2<f32>) -> i32 {
 
 // drops: two a piece: where it is, and how far through its time (1 and over:
 // gone); how it goes, and its number (0..1), below 0 where a wave hides it.
-// surf: k_show's layers.
+// surf: surf.bk's k_show's layers. crests: breakers.bk's.
 @kernel @grid(1)
-fn k_spray(g: grid<1>, surf: read_store<vec4<f32>, 1>, drops: rw_store<vec4<f32>, 1>, s: Spray) {
+fn k_spray(g: grid<1>, surf: read_store<vec4<f32>, 1>, crests: read_store<vec4<f32>, 1>, drops: rw_store<vec4<f32>, 1>, s: Spray) {
     let i = g.x();
     var a = drops[2 * i];
     var b = drops[2 * i + 1];
-    let all = s.nx * s.nz;
     let own = die(i, 7, 3);
-    let mist = own < MIST;
     if (a.w < 1.0) {
-        let drag = select(mist, 2.6, 0.5);
-        let air = vec3<f32>(s.wind.x, 0.0, s.wind.y) * select(mist, 0.8, 0.2);
         var v = b.xyz;
-        v += (air - v) * (1.0 - exp(-drag * s.dt)) - vec3<f32>(0.0, select(mist, 2.2, G) * s.dt, 0.0);
+        v += (vec3<f32>(s.wind.x, 0.0, s.wind.y) * 0.3 - v) * (1.0 - exp(-0.7 * s.dt)) - vec3<f32>(0.0, breaker::G * s.dt, 0.0);
         let p = a.xyz + v * s.dt;
-        let here = surf[cell_at(s, p.xz)];
-        let long = mix(0.5, 1.1, die(i, 9, 5)) * select(mist, 1.25, 1.0);
-        a = vec4<f32>(p, a.w + s.dt / long);
-        if (p.y < here.x - 0.06 && v.y < 0.0) { a.w = 2.0; }
+        a = vec4<f32>(p, a.w + s.dt / mix(0.4, 0.9, die(i, 9, 5)));
+        if (p.y < surf[cell_at(s, p.xz)].x - 0.04 && v.y < 0.0) { a.w = 2.0; }
         // Whether a wave stands between it and the eye.
         var seen: f32 = 1.0;
         let to_eye = s.eye - p;
@@ -70,26 +64,36 @@ fn k_spray(g: grid<1>, surf: read_store<vec4<f32>, 1>, drops: rw_store<vec4<f32>
         for (var k: i32 = 0; k < TRIES; k += 1) {
             let n = s.turn * 8 + k;
             // (The nearer, the more to a metre.)
-            let r = s.reach * pow(die(i, n, 11), 0.75);
-            let turn = 6.2831853 * die(i, n, 12);
-            let at = s.eye.xz + r * vec2<f32>(cos(turn), sin(turn));
-            let q = (at - s.corner) / s.cell;
-            if (q.x < 2.0 || q.y < 2.0 || q.x > (s.nx - 3) as f32 || q.y > (s.nz - 3) as f32) { continue; }
-            let c = cell_at(s, at);
-            let w = surf[c];
-            let rise = surf[2 * all + c].z;
-            // (It goes up in bursts, here and then there along the crest.)
-            let burst = land::noise(at.x / 1.7, (s.turn as f32) / 45.0, at.y / 2.4) + 0.6 * land::noise(at.x / 0.6, (s.turn as f32) / 20.0, at.y / 0.8);
-            let go = smoothstep(0.35, 0.8, w.z) * smoothstep(0.4, 1.8, rise) * smoothstep(0.1, 0.4, w.y) * (0.1 + 1.5 * smoothstep(0.1, 0.7, burst));
-            if (die(i, n, 13) < go) {
-                let flow = surf[all + c].zw;
-                let hard = min(1.0, 0.35 * rise);
-                let up = (0.5 + 2.4 * pow(die(i, n, 14), 2.0)) * (0.5 + 0.8 * hard);
-                let aside = vec2<f32>(die(i, n, 15) - 0.5, die(i, n, 16) - 0.5);
-                a = vec4<f32>(at.x, w.x + 0.12 * die(i, n, 17), at.y, 0.001);
-                b = vec4<f32>(flow.x * (0.9 + 0.7 * die(i, n, 18)) + 1.3 * aside.x, up, flow.y * (0.9 + 0.7 * die(i, n, 18)) + 1.3 * aside.y, 0.001 + own);
-                break;
+            let aside = 2.0 * die(i, n, 11) - 1.0;
+            let x = s.eye.x + s.reach * aside * sqrt(abs(aside));
+            let column = floor((x - s.corner.x) / s.cell) as i32;
+            if (column < 1 || column >= s.nx - 1) { continue; }
+            let at = (column * breaker::SLOTS + ((die(i, n, 12) * 3.999) as i32)) * breaker::WORDS;
+            if (crests[at].w < 0.0) { continue; }
+            let c = breaker::of(crests[at], crests[at + 1], crests[at + 2]);
+            if (abs(c.z - s.eye.z) > s.reach) { continue; }
+            // (It flies here and then there along the crest, not all along it.)
+            let since = c.age - breaker::falls(c.tall);
+            let burst = smoothstep(0.15, 0.7, land::noise(x / 1.3, (s.turn as f32) / 40.0, c.z / 2.0) + 0.5 * land::noise(x / 0.45, (s.turn as f32) / 18.0, 7.7));
+            let lots = smoothstep(0.25, 0.8, c.tall) * c.there;
+            let shed = since < 0.0;
+            let go = lots * select(shed, 0.04, (0.06 + smoothstep(0.55, 0.0, since)) * burst);
+            if (die(i, n, 13) >= go) { continue; }
+            let fast = c.quick * mix(0.95, 1.3, die(i, n, 18));
+            let out_ = 1.2 * (die(i, n, 15) - 0.5);
+            if (shed) {
+                let t = c.age;
+                let on = c.way * (c.quick + c.throw_);
+                a = vec4<f32>(x + c.way.x * c.throw_ * t, c.top - 0.5 * breaker::G * t * t, c.z + c.way.y * c.throw_ * t, 0.001);
+                b = vec4<f32>(on.x + 0.5 * out_, 0.6 * die(i, n, 14) - breaker::G * t, on.y + 0.4 * die(i, n, 16), 0.001 + own);
+            } else {
+                let up = (0.5 + 2.1 * pow(die(i, n, 14), 2.5)) * sqrt(min(c.tall, 1.2));
+                let z = c.front + 0.5 + 0.5 * die(i, n, 16);
+                let y = surf[cell_at(s, vec2<f32>(x, z))].x;
+                a = vec4<f32>(x, max(y, c.low) + 0.1 * die(i, n, 17), z, 0.001);
+                b = vec4<f32>(c.way.x * fast + out_, up, c.way.y * fast, 0.001 + own);
             }
+            break;
         }
     }
     drops[2 * i] = a;
