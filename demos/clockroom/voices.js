@@ -6,26 +6,43 @@ import { filtered, level, peaked } from "/lib/nature/voices.js";
 
 const TAU = 2 * Math.PI;
 
-/** What each kind of clock rings with as a tooth lands: [Hz, how loud, how long (s)], and how sharp the blow. */
+/**
+ * What each kind of clock is, as a tooth lands in it: a case with many notes
+ * of its own, none held, about `box` Hz and up to `top`; how many cycles each
+ * is heard for (`dead`, the more wood the fewer); how much of it is the
+ * movement's `metal`, and how sharp the blow.
+ */
 const CASES = {
-    great: { rings: [[92, 1, 0.07], [184, 0.8, 0.05], [410, 0.6, 0.028], [1150, 0.35, 0.012], [2600, 0.2, 0.006]], sharp: 0.5 },
-    deep: { rings: [[140, 0.7, 0.05], [330, 0.8, 0.034], [820, 0.6, 0.018], [1900, 0.35, 0.009], [3900, 0.2, 0.005]], sharp: 0.7 },
-    plain: { rings: [[270, 0.6, 0.026], [690, 0.8, 0.02], [1480, 0.7, 0.011], [3300, 0.4, 0.006], [5200, 0.2, 0.004]], sharp: 1 },
-    light: { rings: [[360, 0.8, 0.022], [930, 0.8, 0.013], [2100, 0.5, 0.007], [4300, 0.25, 0.004]], sharp: 0.9 },
-    stone: { rings: [[510, 0.4, 0.02], [1260, 0.7, 0.016], [2750, 0.7, 0.010], [4900, 0.5, 0.006]], sharp: 0.9 },
-    watch: { rings: [[2900, 0.5, 0.004], [4700, 0.8, 0.0035], [7100, 0.6, 0.002]], sharp: 1.6 },
-    skeleton: { rings: [[620, 0.3, 0.018], [1700, 0.6, 0.014], [3400, 0.8, 0.010], [5600, 0.5, 0.006]], sharp: 1.2 },
+    great: { box: 280, top: 5500, dead: 3, metal: 0.16, sharp: 0.9 },
+    deep: { box: 420, top: 6000, dead: 3, metal: 0.18, sharp: 0.9 },
+    plain: { box: 620, top: 6500, dead: 4, metal: 0.16, sharp: 1.0 },
+    light: { box: 780, top: 6000, dead: 3, metal: 0.08, sharp: 1.0 },
+    stone: { box: 1150, top: 8000, dead: 8, metal: 0.3, sharp: 0.8 },
+    skeleton: { box: 1500, top: 9500, dead: 11, metal: 0.5, sharp: 1.0 },
+    watch: { box: 3600, top: 11000, dead: 9, metal: 0.4, sharp: 1.2 },
 };
 
+/** One kind's notes, the same each time it beats: [Hz, how loud, how long (s)]. */
+function notes({ box, top, dead, metal }, rnd) {
+    const all = [];
+    for (let hz = box * 0.62; hz < top; hz *= 1.06 + 0.13 * rnd()) {
+        const off = Math.log2(hz / box);
+        all.push([hz, (0.35 + rnd()) * Math.exp(-0.5 * (off / (off < 0 ? 0.5 : 1.5)) ** 2), dead * (0.6 + 0.8 * rnd()) / (Math.PI * hz)]);
+    }
+    for (let k = 0; k < 5; k++) { const hz = 2300 + 5200 * rnd(); all.push([hz, metal * (0.1 + 0.25 * rnd()), 0.012 + 0.03 * rnd()]); }
+    return all;
+}
+
 /** One landing of a tooth, laid into `out` at `from`. */
-function landing(out, sr, from, { rings, sharp }, loud, rnd, pitch) {
+function landing(out, sr, from, rings, sharp, loud, rnd, pitch) {
     for (const [hz, g, long] of rings) {
-        const w = TAU * hz * pitch * (1 + 0.012 * (rnd() - 0.5)) / sr, gain = loud * g * (0.8 + 0.4 * rnd()), ph = rnd() * 0.6;
-        for (let i = 0, n = Math.min(out.length - from, Math.floor(7 * long * sr)); i < n; i++) out[from + i] += gain * Math.sin(w * i + ph) * Math.exp(-i / (long * sr)) * Math.min(1, i / (0.00035 * sr));
+        const w = TAU * hz * pitch / sr, gain = 0.5 * loud * g * (0.6 + 0.8 * rnd()) * (rnd() < 0.5 ? -1 : 1);
+        if (w > 2.8) continue;
+        for (let i = 0, n = Math.min(out.length - from, Math.floor(7 * long * sr)); i < n; i++) out[from + i] += gain * Math.sin(w * i) * Math.exp(-i / (long * sr));
     }
     let low = 0;
-    const tau = 0.0011 * sr / sharp;
-    for (let i = 0; i < 8 * tau && from + i < out.length; i++) { const v = rnd() * 2 - 1; low += 0.45 * (v - low); out[from + i] += 0.8 * loud * sharp * (v - 0.5 * low) * Math.exp(-i / tau); }
+    const tau = 0.0008 * sr / sharp;
+    for (let i = 0; i < 8 * tau && from + i < out.length; i++) { const v = rnd() * 2 - 1; low += 0.5 * (v - low); out[from + i] += 0.9 * loud * sharp * low * Math.exp(-i / tau); }
 }
 
 /**
@@ -34,20 +51,21 @@ function landing(out, sr, from, { rings, sharp }, loud, rnd, pitch) {
  * hundredths of a second.
  */
 export function tick(sr, seed, kind, tock = false) {
-    const rnd = random(seed), of = CASES[kind], out = new Float32Array(Math.round(sr * 0.5)), pitch = tock ? 0.9 : 1, at = (s) => Math.floor(s * sr);
-    landing(out, sr, at(0.002), of, 0.35, rnd, pitch * 1.06);
-    landing(out, sr, at(0.010 + 0.006 * rnd()), of, 1, rnd, pitch);
-    landing(out, sr, at(0.027 + 0.012 * rnd()), of, 0.22, rnd, pitch * 1.1);
-    return peaked(filtered(out, sr, 'high', 60), 0.8);
+    const of = CASES[kind], rings = notes(of, random(Object.keys(CASES).indexOf(kind) * 97 + (tock ? 12 : 11))), rnd = random(seed), out = new Float32Array(Math.round(sr * 0.5)), pitch = tock ? 0.93 : 1, at = (s) => Math.floor(s * sr);
+    landing(out, sr, at(0.002), rings, of.sharp, 0.3, rnd, pitch);
+    landing(out, sr, at(0.009 + 0.004 * rnd()), rings, of.sharp, 1, rnd, pitch);
+    landing(out, sr, at(0.022 + 0.010 * rnd()), rings, of.sharp, 0.25, rnd, pitch);
+    if (rnd() < 0.6) landing(out, sr, at(0.045 + 0.02 * rnd()), rings, of.sharp, 0.08, rnd, pitch);
+    return peaked(filtered(out, sr, 'high', 130), 0.8);
 }
 
 /** A watch going, or several: five ticks a second, round the loop. */
 export function ticking(sr, seed, { seconds = 4, per = 5 } = {}) {
-    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n), pitch = 0.9 + 0.2 * rnd();
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n), pitch = 0.9 + 0.2 * rnd(), { sharp } = CASES.watch, rings = notes(CASES.watch, rnd);
     for (let k = 0; k < seconds * per; k++) {
         const one = new Float32Array(Math.round(sr * 0.05));
-        landing(one, sr, 1, CASES.watch, 0.5, rnd, pitch * (k & 1 ? 0.95 : 1));
-        landing(one, sr, Math.floor(0.0065 * sr), CASES.watch, 1, rnd, pitch * (k & 1 ? 0.95 : 1));
+        landing(one, sr, 1, rings, sharp, 0.5, rnd, pitch * (k & 1 ? 0.95 : 1));
+        landing(one, sr, Math.floor(0.0065 * sr), rings, sharp, 1, rnd, pitch * (k & 1 ? 0.95 : 1));
         const from = Math.floor((k + (k & 1 ? 0.03 : 0)) / per * sr);
         for (let i = 0; i < one.length; i++) out[(from + i) % n] += one[i];
     }
@@ -72,7 +90,7 @@ function struck(sr, seed, hz, partials, seconds, knock) {
 }
 
 /** The long case clock's bell: a small cast dome, its hum under it. */
-export const bell = (sr, seed) => struck(sr, seed, 740, [[0.5, 0.35, 2.6], [1, 1, 1.9], [1.19, 0.55, 1.4], [1.51, 0.4, 1.0], [2.01, 0.6, 0.8], [2.74, 0.35, 0.45], [3.76, 0.25, 0.26], [5.2, 0.16, 0.14]], 5.5, 0.35);
+export const bell = (sr, seed) => struck(sr, seed, 740, [[0.5, 0.3, 2.6], [1, 0.6, 1.9], [1.19, 0.5, 1.5], [1.51, 0.42, 1.2], [2.01, 0.8, 1.1], [2.62, 0.5, 0.8], [3.01, 0.5, 0.7], [4.16, 0.5, 0.5], [5.43, 0.4, 0.34], [6.8, 0.32, 0.22], [8.2, 0.25, 0.15], [10.1, 0.18, 0.09]], 5.5, 0.6);
 
 /** The mantel clock's gong: a coil of steel, low and long, no note of it sure. */
 export const gong = (sr, seed) => struck(sr, seed, 196, [[1, 0.8, 2.2], [1.63, 0.5, 2.0], [2.41, 0.65, 1.7], [3.37, 0.5, 1.3], [4.53, 0.4, 0.9], [5.9, 0.28, 0.6], [7.5, 0.2, 0.4], [9.4, 0.12, 0.24]], 5.5, 0.25);
@@ -134,5 +152,5 @@ export function lane(sr, seed, { seconds = 21 } = {}) {
     // (Joined end to end over its first second.)
     const m = Math.floor(sr);
     for (let i = 0; i < m; i++) { const t = i / m; out[i] = out[i] * Math.sqrt(t) + out[n - m + i] * Math.sqrt(1 - t); }
-    return level(filtered(out.slice(0, n - m), sr, 'high', 45), 0.1);
+    return level(filtered(out.slice(0, n - m), sr, 'high', 110), 0.1);
 }

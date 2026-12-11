@@ -6,8 +6,8 @@ import { wanderer } from "/lib/nature/wind.js";
 import { ROOM, WINDOW } from "/app/shell.js";
 
 /** How loud each kind beats, and between one stroke of the hour and the next (s), how loud they are. */
-const BEATS = { great: 0.42, deep: 0.26, plain: 0.20, light: 0.16, stone: 0.15, skeleton: 0.2, watch: 0.05 };
-const STRIKES = { bell: { every: 2.1, loud: 0.5 }, gong: { every: 1.7, loud: 0.42 }, cuckoo: { every: 1.1, loud: 0.34 } };
+const BEATS = { great: 0.55, deep: 0.30, plain: 0.22, light: 0.18, stone: 0.16, skeleton: 0.2, watch: 0.05 };
+const STRIKES = { bell: { every: 2.1, loud: 0.65 }, gong: { every: 1.7, loud: 0.5 }, cuckoo: { every: 1.1, loud: 0.4 } };
 
 /** `made`: the sounds choir.js has made at the rate of `ctx`. */
 export function createSound({ scene, day, works }, ctx, made) {
@@ -47,7 +47,7 @@ export function createSound({ scene, day, works }, ctx, made) {
     works.onBeat = (c, odd) => {
         if (c.voice === 'watch' || !clips[c.voice]) return;
         const list = clips[c.voice], k = 2 * Math.floor(rnd() * list.length / 2) + (odd ? 1 : 0);
-        place(ctx.playClip(list[k], BEATS[c.voice] * (0.9 + 0.2 * rnd()), false), c.at, 0.6, 0.16);
+        place(ctx.playClip(list[k], BEATS[c.voice] * (0.9 + 0.2 * rnd()), false), c.at, 1.0, 0.16);
     };
     works.onStrike = (clock, n) => { striking.push({ clock, left: n, wait: 0.35 }); clock.call?.(n); };
 
@@ -70,7 +70,7 @@ export function createSound({ scene, day, works }, ctx, made) {
                 if (--s.left === 0) striking.splice(i, 1);
             }
             const light = smooth(-3, 6, day.elevation);
-            ctx.setPlaybackGain(lane.pb, (0.16 + 0.14 * light) * (1 + 0.3 * lane.slow(dt)), 0.4);
+            ctx.setPlaybackGain(lane.pb, (0.035 + 0.05 * light) * (1 + 0.3 * lane.slow(dt)), 0.4);
             // By day a bird in the lane; and once in a while the wood of the room gives.
             bird -= dt * light;
             if (bird <= 0) { bird = 9 + 26 * rnd(); place(ctx.playClip(some(clips.bird), 0.10 * (0.6 + 0.4 * rnd()), false), [pane[0] + 6 * (rnd() - 0.5), 4, ROOM.front - 7], 3, 0.02); }
