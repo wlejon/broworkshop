@@ -1,0 +1,236 @@
+// The reef's fish, each steering itself: with its own kind, off the rock, the
+// surface and the eye, to where it is bound; one kernel for every kind
+// (shoals.js). Of each fish is kept, four words: where it is and the beat of
+// its tail; how it goes (m/s) and how hard it works; the way it faces and how
+// it turns; and how far it is out (0 hidden in the reef, 1 in the open).
+import surge;
+
+const PI2: f32 = 6.2831853;
+const WORDS: i32 = 4;
+
+struct Reef { corner: vec3<f32>, cell: f32, nx: i32, ny: i32, nz: i32 }
+
+struct Kind {
+    count: i32,
+    homes: i32,         // how many places it lives about
+    mode: i32,          // HOVER, ROAM or SHOAL
+    parties: i32,       // how many shoals it goes in
+    size: f32,          // how long it is (m)
+    cruise: f32,        // how fast it goes when nothing is the matter (m/s)
+    dash: f32,          // and at the most
+    turn: f32,          // how fast it turns (radians/s)
+    room: f32,          // how far it keeps from the next (m)
+    sense: f32,         // how far it sees its own kind (m)
+    with_: f32,         // how hard it keeps with them
+    ranges: f32,        // how far it strays from where it is bound (m)
+    keeps: f32,         // how far it keeps off the rock (m)
+    stays: f32,         // s it stays about one place, where it roams
+    out: f32,           // whether it is its hour: 1, or 0 to hide
+}
+
+const HOVER: i32 = 0;   // over its own coral
+const ROAM: i32 = 1;    // from one place to another
+const SHOAL: i32 = 2;   // in a body that goes the round of the reef
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+fn die(i: i32, n: i32) -> f32 { return ((pcg(pcg(i as u32) + (n as u32) * 2654435769u) >> 8u) as f32) / 16777216.0; }
+
+fn cells(reef: read_store<f32, 1>, r: Reef, p: vec3<f32>) -> f32 {
+    let q = (p - r.corner) / r.cell;
+    let x = clamp(q.x, 0.0, (r.nx as f32) - 1.01);
+    let y = clamp(q.y, 0.0, (r.ny as f32) - 1.01);
+    let z = clamp(q.z, 0.0, (r.nz as f32) - 1.01);
+    let i = x as i32;
+    let j = y as i32;
+    let k = z as i32;
+    let a = x - (i as f32);
+    let b = y - (j as f32);
+    let c = z - (k as f32);
+    let o = (k * r.ny + j) * r.nx + i;
+    let up = r.nx;
+    let on = r.nx * r.ny;
+    let e = mix(mix(reef[o], reef[o + 1], a), mix(reef[o + up], reef[o + up + 1], a), b);
+    let f = mix(mix(reef[o + on], reef[o + on + 1], a), mix(reef[o + on + up], reef[o + on + up + 1], a), b);
+    return mix(e, f, c);
+}
+
+fn unit(v: vec3<f32>) -> vec3<f32> { return v / max(length(v), 1e-5); }
+
+// Where each begins: about its home.
+@kernel @grid(1)
+fn k_begin(g: grid<1>, homes: read_store<vec4<f32>, 1>, state: write_store<vec4<f32>, 1>, k: Kind) {
+    let i = g.x();
+    let h = homes[i % k.homes].xyz;
+    let a = die(i, 1) * PI2;
+    let far = k.ranges * sqrt(die(i, 2));
+    state[WORDS * i] = vec4<f32>(h + vec3<f32>(far * cos(a), 0.3 + 0.5 * k.ranges * die(i, 3), far * sin(a)), die(i, 4) * PI2);
+    state[WORDS * i + 1] = vec4<f32>(cos(a) * k.cruise, 0.0, sin(a) * k.cruise, 0.3);
+    state[WORDS * i + 2] = vec4<f32>(cos(a), 0.0, sin(a), 0.0);
+    state[WORDS * i + 3] = vec4<f32>(k.out, 0.0, 0.0, 0.0);
+}
+
+// `bound`: where each shoal is bound now, and how fast it goes there.
+@kernel @grid(1)
+fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>, 1>, rows: write_store<f32, 1>, spheres: write_store<f32, 1>,
+          homes: read_store<vec4<f32>, 1>, bound: read_store<vec4<f32>, 1>, reef: read_store<f32, 1>, r: Reef, k: Kind, eye: vec3<f32>, time: f32, dt: f32) {
+    let i = g.x();
+    let p = now[WORDS * i].xyz;
+    let v = now[WORDS * i + 1].xyz;
+    let face = now[WORDS * i + 2].xyz;
+    var out = now[WORDS * i + 3].x;
+    let own = die(i, 5);
+
+    // Its own kind about it.
+    var apart: vec3<f32> = vec3<f32>(0.0);
+    var their: vec3<f32> = vec3<f32>(0.0);
+    var mid: vec3<f32> = vec3<f32>(0.0);
+    var seen: f32 = 0.0;
+    let party = i % k.parties;
+    for (var j: i32 = 0; j < k.count; j += 1) {
+        if (j == i) { continue; }
+        let d = now[WORDS * j].xyz - p;
+        let l2 = dot(d, d);
+        if (l2 > k.sense * k.sense) { continue; }
+        let l = sqrt(max(l2, 1e-6));
+        if (l < k.room) { apart -= d / l * (1.0 - l / k.room); }
+        if (j % k.parties == party) {
+            let w = 1.0 - l / k.sense;
+            their += now[WORDS * j + 1].xyz * w;
+            mid += d * w;
+            seen += w;
+        }
+    }
+
+    // Where it is bound.
+    var to: vec3<f32> = vec3<f32>(0.0);
+    var pace = k.cruise * (0.75 + 0.5 * own);
+    var strays = k.ranges;
+    if (k.mode == SHOAL) {
+        let b = bound[party];
+        to = b.xyz;
+        pace = max(b.w, 0.4 * k.cruise) * (0.85 + 0.3 * own);
+    } else {
+        var h = i % k.homes;
+        if (k.mode == ROAM) {
+            let t = time / k.stays + 7.0 * own;
+            // (Those of one party go together.)
+            h = (pcg((party * 977 + (floor(t - 3.0 * own + 0.13 * own) as i32)) as u32) >> 4u) as i32 % k.homes;
+        }
+        let home = homes[h];
+        // It wanders over its place, as high as it likes.
+        let w = 0.23 + 0.3 * own;
+        let o = vec3<f32>(sin(time * w + 40.0 * own) + 0.5 * sin(time * 2.3 * w + 9.0 * own), 0.45 * sin(time * 1.4 * w + 20.0 * own), cos(time * 0.8 * w + 60.0 * own) + 0.5 * cos(time * 1.9 * w + 5.0 * own));
+        to = home.xyz + vec3<f32>(0.0, k.keeps + 0.4 * k.ranges * die(i, 6), 0.0) + o * (0.5 * k.ranges);
+        strays = 0.25 * k.ranges;
+    }
+    let hides = k.out < 0.5;
+    if (hides) { to = homes[i % k.homes].xyz; strays = 0.05; pace = 1.6 * k.cruise; }
+    let way = to - p;
+    let far = length(way);
+    var want = unit(way) * pace * smoothstep(0.0, 1.0, (far - 0.5 * strays) / max(strays, 0.05));
+    if (k.mode == SHOAL && !hides) {
+        // In a body it keeps on as the rest do: it is drawn to the middle only as it strays.
+        want = unit(way) * pace * smoothstep(0.6, 1.6, far / k.ranges) + unit(face + vec3<f32>(0.0, -0.5 * face.y, 0.0)) * pace * 0.7;
+    }
+    if (seen > 0.0 && !hides) {
+        want += (their / seen - v) * (0.8 * k.with_) + mid / seen * (0.5 * k.with_ * pace / k.sense);
+    }
+    want += apart * (1.4 * pace + 0.1);
+
+    // Off the rock: felt for here and ahead.
+    let ahead = p + v * 0.7;
+    let near = min(cells(reef, r, p), cells(reef, r, ahead));
+    let keeps = select(hides, 0.04, k.keeps);
+    if (near < 2.0 * keeps) {
+        let e = 0.2;
+        let q = mix(p, ahead, 0.5);
+        let up = unit(vec3<f32>(cells(reef, r, q + vec3<f32>(e, 0.0, 0.0)) - cells(reef, r, q - vec3<f32>(e, 0.0, 0.0)),
+                                cells(reef, r, q + vec3<f32>(0.0, e, 0.0)) - cells(reef, r, q - vec3<f32>(0.0, e, 0.0)),
+                                cells(reef, r, q + vec3<f32>(0.0, 0.0, e)) - cells(reef, r, q - vec3<f32>(0.0, 0.0, e))));
+        let hard = clamp(2.0 - near / keeps, 0.0, 2.5);
+        want += up * (hard * (0.6 * pace + 0.12));
+        want -= up * min(dot(want, up), 0.0) * clamp(hard, 0.0, 1.0);
+    }
+    // Under the surface, and from the eye as one is wary of a diver.
+    want.y -= max(p.y + 0.55 + k.size, 0.0) * 2.0;
+    let from_eye = p - eye;
+    let close = length(from_eye);
+    let wary = 0.55 + 1.6 * k.size + 0.5 * own;
+    let scared = smoothstep(wary, 0.35 * wary, close);
+    want += from_eye / max(close, 0.05) * (scared * k.dash);
+
+    // It cannot do all it wants at once: it gathers way, and turns as it can.
+    let most = mix(1.5 * pace + 0.03, k.dash, scared);
+    let l = length(want);
+    if (l > most) { want *= most / l; }
+    want.y *= 0.75;
+    var go = v + (want - v) * (1.0 - exp(-dt * (2.2 + 5.0 * scared)));
+    let speed = length(go);
+    // It faces the way it goes; hardly going, it faces what current there is.
+    let set_ = surge::sways(p, time, 0.0);
+    let against = unit(vec3<f32>(0.25 * sin(0.2 * time + 30.0 * own), 0.0, -1.0));
+    var aim = unit(mix(against, go / max(speed, 1e-4), smoothstep(0.03, 0.12, speed)));
+    aim = unit(vec3<f32>(aim.x, clamp(aim.y, -0.5, 0.5), aim.z));
+    let c = clamp(dot(face, aim), -1.0, 1.0);
+    let off = acos(c);
+    let can = k.turn * (1.0 + 2.0 * scared) * dt;
+    var side = aim - face * c;
+    if (length(side) < 1e-3) { side = vec3<f32>(face.z, 0.0, -face.x); }
+    let by = min(off * (1.0 - exp(-dt * 5.0)), can);
+    let faces = unit(face * cos(by) + unit(side) * sin(by));
+    let turned = (face.z * faces.x - face.x * faces.z) / max(dt, 1e-4);
+    let bends = mix(now[WORDS * i + 2].w, clamp(turned * 0.35, -0.7, 0.7), 1.0 - exp(-dt * 5.0));
+    // (No fish goes sideways for long.)
+    go = mix(go, faces * max(dot(go, faces), 0.0), smoothstep(0.1, 0.4, speed) * (1.0 - exp(-dt * 8.0)));
+    var at = p + go * dt;
+    let deep = cells(reef, r, at);
+    if (deep < 0.03 && !hides) {
+        let e = 0.16;
+        at += unit(vec3<f32>(cells(reef, r, at + vec3<f32>(e, 0.0, 0.0)) - deep, cells(reef, r, at + vec3<f32>(0.0, e, 0.0)) - deep, cells(reef, r, at + vec3<f32>(0.0, 0.0, e)) - deep)) * (0.03 - deep);
+    }
+    // Home, it is in some hole out of sight; and comes out of it again.
+    if (hides) { out = max(0.0, out - select(far < 0.5, 1.2, 0.0) * dt); } else { out = min(1.0, out + 0.5 * dt * step(0.4 * own, fract(time * 0.05 + own) + 0.5)); }
+
+    let works = length(go) / k.size;
+    let effort = mix(now[WORDS * i + 1].w, clamp(0.16 + 0.11 * works + 0.5 * scared, 0.0, 1.0), 1.0 - exp(-dt * 4.0));
+    let beat = now[WORDS * i].w + dt * PI2 * (0.9 + 0.75 * works);
+    next[WORDS * i] = vec4<f32>(at, beat - PI2 * floor(beat / PI2));
+    next[WORDS * i + 1] = vec4<f32>(go, effort);
+    next[WORDS * i + 2] = vec4<f32>(faces, bends);
+    next[WORDS * i + 3] = vec4<f32>(out, 0.0, 0.0, 0.0);
+
+    // Its row: nose along +z, leaning into its turns, carried by the surge.
+    let s = k.size * (0.78 + 0.44 * die(i, 8)) * smoothstep(0.0, 1.0, out);
+    let z = faces;
+    let level = unit(vec3<f32>(z.z, 0.0, -z.x));
+    let roll = -0.45 * bends;
+    let over = cross(z, level);
+    let x = level * cos(roll) + over * sin(roll);
+    let y = cross(z, x);
+    let w = at + set_ * 0.13;
+    let o = 16 * i;
+    rows[o] = s * x.x;
+    rows[o + 1] = s * y.x;
+    rows[o + 2] = s * z.x;
+    rows[o + 3] = w.x;
+    rows[o + 4] = s * x.y;
+    rows[o + 5] = s * y.y;
+    rows[o + 6] = s * z.y;
+    rows[o + 7] = w.y;
+    rows[o + 8] = s * x.z;
+    rows[o + 9] = s * y.z;
+    rows[o + 10] = s * z.z;
+    rows[o + 11] = w.z;
+    rows[o + 12] = die(i, 9);
+    rows[o + 13] = bends;
+    rows[o + 14] = effort;
+    rows[o + 15] = beat;
+    spheres[4 * i] = w.x;
+    spheres[4 * i + 1] = w.y;
+    spheres[4 * i + 2] = w.z;
+    spheres[4 * i + 3] = select(s > 0.01 * k.size, 0.62 * s, -1.0);
+}

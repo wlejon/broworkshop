@@ -1,0 +1,59 @@
+// The sand the reef stands in: coral ground fine, rippled by the swell,
+// with rubble of it lying where the rock begins.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+import drown;
+
+struct Params { side: f32 }
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+@binding(4, 2) var scans: texture2d_array<vec4<f32>>;     // soft sand, rippled sand, gravel
+@binding(4, 3) var reliefs: texture2d_array<vec4<f32>>;
+@binding(4, 4) var field: texture3d<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // color: x how open it is, y how near the rock is.
+    v.v0 = vec4<f32>(v_in.world_pos + scene::camera.eye_world.xyz, v_in.color.x);
+    v.v1 = vec4<f32>(v_in.color.y, 0.0, 0.0, 0.0);
+    return v;
+}
+
+fn lay(uv: vec2<f32>, layer: f32) -> matter::Matter {
+    let at = vec3<f32>(uv, layer);
+    return matter::read(scans.sample(custom::surface_repeat, at), reliefs.sample(custom::surface_repeat, at));
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v0.xyz;
+    let wide = field.sample_lod(custom::repeat, vec3<f32>(p.x / 23.0, 0.2, p.z / 23.0), 0.0);
+    let mid = field.sample_lod(custom::repeat, vec3<f32>(p.x / 5.0, 0.7, p.z / 5.0), 0.0);
+    // Ripples lie across the swell, and wander.
+    let bent = p.xz + 0.5 * (wide.xy - vec2<f32>(0.5));
+    let ripple = lay(vec2<f32>(bent.y, bent.x) / 2.1, 1.0);
+    let soft = lay(p.xz / 1.3, 0.0);
+    let grit = lay(p.zx / 0.8, 2.0);
+    let rippled = smoothstep(0.30, 0.6, wide.x + 0.25 * mid.z) * (1.0 - 0.8 * v.v1.x);
+    var m = matter::blend(soft, ripple, rippled);
+    let light_ = dot(m.color, vec3<f32>(0.3, 0.6, 0.1));
+    // (White sand, whatever the scans were: their light and dark is kept.)
+    var c: vec3<f32> = mix(vec3<f32>(0.60, 0.55, 0.45), vec3<f32>(0.66, 0.62, 0.53), mid.x) * clamp(0.55 + 1.2 * light_, 0.4, 1.25);
+    c *= 0.9 + 0.2 * wide.y;
+    // Rubble: broken branches and shell, gray and pink, by the rock's foot.
+    let strewn = smoothstep(0.5, 0.72, 0.75 * v.v1.x + 0.4 * mid.z + 0.35 * (grit.height - 0.5));
+    let broken = mix(vec3<f32>(0.40, 0.35, 0.29), vec3<f32>(0.42, 0.27, 0.27), mid.y) * (0.35 + 2.0 * dot(grit.color, vec3<f32>(0.3, 0.6, 0.1)));
+    c = mix(c, broken, strewn);
+    var tilt = mix(m.tilt * 1.1, grit.tilt * 1.2, strewn);
+    tilt *= smoothstep(45.0, 10.0, v.cam_dist);
+    out.base_color = c;
+    out.normal = normalize(s.normal + vec3<f32>(tilt.x, 0.0, tilt.y) * 0.8);
+    out.roughness = 1.0;
+    out.metallic = 0.0;
+    out.sky_visibility = v.v0.w;
+    return drown::drowned(out, v, light, params.side);
+}

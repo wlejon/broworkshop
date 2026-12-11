@@ -1,0 +1,81 @@
+// The reef's shape: how far a point is from its rock, below 0 within it, and
+// how high the sand lies that the rock stands in. Metres, +Y up, the sea's
+// still surface at y = 0, the open water toward -Z.
+module reef;
+
+import landform;
+
+fn noise(p: vec3<f32>) -> f32 { return landform::noise(p.x, p.y, p.z); }
+
+// The less of two, rounded off where they are within k of one another.
+fn join(a: f32, b: f32, k: f32) -> f32 {
+    let h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
+}
+
+// The sand's height, without its ripples.
+pub fn sand(x: f32, z: f32) -> f32 {
+    let out = -z;
+    let slope = -8.4 - 0.055 * out - 9.0 * smoothstep(24.0, 70.0, out) + 2.0 * smoothstep(12.0, 34.0, z);
+    return slope + 0.45 * landform::noise(x / 9.0, 3.1, z / 9.0) + 0.16 * landform::noise(x / 3.1, 5.7, z / 3.1);
+}
+
+// A spur of old reef along z, from `near` out to where it ends at `far`, about x, its top at `top`.
+fn spur(p: vec3<f32>, x: f32, wide: f32, near: f32, far: f32, top: f32) -> f32 {
+    let mid = x + 2.2 * sin(p.z * 0.17 + x) + 1.2 * landform::noise(p.z / 5.0, x, 0.5);
+    let end = smoothstep(far, far + 9.0, p.z);
+    let w = wide * (0.45 + 0.55 * end) * (1.0 + 0.3 * landform::noise(p.z / 4.1, x + 3.0, 1.5));
+    let high = top - 3.6 * (1.0 - end) + 0.9 * landform::noise(p.x / 4.3, x + 9.0, p.z / 4.3);
+    // A round-shouldered wall: steep at its sides, hollowed under its shoulders.
+    let across = abs(p.x - mid) - w;
+    let over = p.y - high;
+    let ends = max(far - p.z, p.z - near);
+    let d = max(max(across, over * 0.8), ends * 0.7);
+    let r = length(max(vec2<f32>(across + 1.1, over + 1.1), vec2<f32>(0.0))) - 1.1;
+    return max(max(r, d - 0.4), ends * 0.7);
+}
+
+// A head of reef standing by itself: `r` across at its broadest, `top` high, narrower at its foot.
+fn head(p: vec3<f32>, c: vec2<f32>, r: f32, top: f32, foot: f32) -> f32 {
+    let tall = top - foot;
+    let t = clamp((p.y - foot) / tall, 0.0, 1.2);
+    let wide = r * (0.62 + 0.42 * smoothstep(0.0, 0.6, t)) * sqrt(max(1.0 - pow(clamp((t - 0.55) / 0.45, 0.0, 1.0), 2.4), 0.0) * 0.92 + 0.08);
+    let d = length(p.xz - c) - wide;
+    return max(d * 0.85, p.y - top);
+}
+
+pub fn rock(p: vec3<f32>) -> f32 {
+    // Pushed about, so that nothing in it is straight or round.
+    let q = p + vec3<f32>(0.9 * noise(p / 3.7 + 11.0), 0.5 * noise(p / 2.9 + 31.0), 0.9 * noise(p / 3.7 + 57.0));
+    let floor_ = sand(p.x, p.z);
+    var d = spur(q, -10.5, 4.4, 40.0, -13.0, -3.1);
+    d = join(d, spur(q, 11.5, 5.2, 40.0, -9.0, -3.6), 1.4);
+    // The span between them, and what is left of another.
+    let span = vec2<f32>(length((q.xy - vec2<f32>(0.6, -9.2)) * vec2<f32>(0.78, 1.0)) - 4.7, (abs(q.z + 5.5) - 1.6) * 0.9);
+    d = join(d, length(max(span + vec2<f32>(0.0, 0.7), vec2<f32>(0.0))) - 0.7 + max(0.0, -span.x - 1.5), 1.2);
+    d = join(d, head(q, vec2<f32>(2.6, -19.0), 4.3, -2.2, floor_), 1.5);
+    d = join(d, head(q, vec2<f32>(-5.6, -25.0), 2.5, -5.6, floor_), 1.0);
+    d = join(d, head(q, vec2<f32>(9.2, -24.0), 2.2, -6.9, floor_), 1.0);
+    // Heads lying about on the sand: one to a square of it, or none.
+    let cell = 5.2;
+    let at = floor(p.xz / cell);
+    for (var k: i32 = 0; k < 9; k += 1) {
+        let c = at + vec2<f32>((k % 3 - 1) as f32, (k / 3 - 1) as f32);
+        let a = landform::noise(c.x * 1.0 + 0.5, 21.5, c.y * 1.0 + 0.5);
+        if (a < 0.02) { continue; }
+        let o = (c + vec2<f32>(0.5) + 0.3 * vec2<f32>(landform::noise(c.x + 0.5, 23.5, c.y + 0.5), landform::noise(c.x + 0.5, 25.5, c.y + 0.5))) * cell;
+        let r = 0.7 + 1.1 * a * a;
+        let s = sand(o.x, o.y);
+        d = join(d, head(q, o, r, s + r * (0.9 + 0.5 * a), s - 0.3), 0.5);
+    }
+    // The rock itself: lumps on lumps, pits, and ledges the sea has cut.
+    // (Less at the foot, where what is small would be cut off from the sand.)
+    d += (0.75 * noise(p / 2.3 + 3.0) + 0.42 * noise(p / 1.05 + 7.0)) * mix(0.3, 1.0, smoothstep(0.1, 1.5, p.y - floor_)) + 0.2 * noise(p / 0.47 + 13.0);
+    let holes = abs(noise(p / vec3<f32>(2.6, 1.7, 2.6) + 71.0)) + abs(noise(p / vec3<f32>(2.6, 1.7, 2.6) + 113.0));
+    d = max(d, 0.42 - 2.4 * holes - 0.55 * max(d + 1.6, 0.0));
+    d += 0.16 * sin(p.y * 4.1 + 2.0 * noise(p / 2.3)) * smoothstep(-5.0, -7.0, p.y);
+    // Worn in at the foot of the great walls, where the sand is driven against them.
+    d += 0.5 * exp(-max(p.y - floor_, 0.0) / 0.5) * smoothstep(0.5, 1.6, -d);
+    // (What is under the sand holds together.)
+    return min(d, max(d - 0.6, p.y - floor_ + 0.1)) * 0.8;
+}

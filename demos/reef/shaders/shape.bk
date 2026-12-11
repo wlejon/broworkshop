@@ -1,0 +1,59 @@
+// The reef worked out over a grid, as its place loads: what is meshed, what
+// the eye and the fish keep off, and how open each place on it is.
+import reef;
+
+struct Grid {
+    corner: vec3<f32>,   // its first sample (m)
+    cell: f32,           // how far apart they are (m)
+    nx: i32,
+    ny: i32,
+    nz: i32,
+}
+
+// The distance from the rock and the sand together.
+@kernel @grid(1)
+fn k_fill(g: grid<1>, rock: write_store<f32, 1>, all: write_store<f32, 1>, s: Grid) {
+    let i = g.x();
+    let p = s.corner + s.cell * vec3<f32>((i % s.nx) as f32, (i / s.nx % s.ny) as f32, (i / (s.nx * s.ny)) as f32);
+    let d = reef::rock(p);
+    rock[i] = d;
+    all[i] = min(d, p.y - reef::sand(p.x, p.z));
+}
+
+@kernel @grid(1)
+fn k_sand(g: grid<1>, points: read_store<vec2<f32>, 1>, out: write_store<f32, 1>) {
+    out[g.x()] = reef::sand(points[g.x()].x, points[g.x()].y);
+}
+
+// How much of the open water each of `points` sees, by how soon the reef is
+// met along ways out from it: 0 in a hole, 1 in the open. Points and their
+// normals lie three floats each.
+@kernel @grid(1)
+fn k_open(g: grid<1>, points: read_store<f32, 1>, normals: read_store<f32, 1>, out: write_store<f32, 1>) {
+    let i = g.x();
+    let p = vec3<f32>(points[3 * i], points[3 * i + 1], points[3 * i + 2]);
+    let n = vec3<f32>(normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]);
+    let side = normalize(cross(n, vec3<f32>(0.31, 0.2, 0.93)));
+    let up = cross(side, n);
+    var seen: f32 = 0.0;
+    var all: f32 = 0.0;
+    for (var k: i32 = 0; k < 10; k += 1) {
+        let a = (k as f32) * 2.39996;
+        let c = 1.0 - ((k as f32) + 0.5) / 10.0 * 0.9;
+        let s = sqrt(1.0 - c * c);
+        // (More of the light comes from over it.)
+        let d = normalize(n * c + (side * cos(a) + up * sin(a)) * s);
+        let w = c * (0.45 + 0.55 * max(d.y + 0.2, 0.0));
+        var open: f32 = 1.0;
+        var t: f32 = 0.25;
+        for (var j: i32 = 0; j < 7; j += 1) {
+            let q = p + d * t;
+            let h = min(reef::rock(q), q.y - reef::sand(q.x, q.z));
+            open = min(open, clamp(h / (0.32 * t) + 0.35, 0.0, 1.0));
+            t *= 1.55;
+        }
+        seen += w * open;
+        all += w;
+    }
+    out[i] = seen / all;
+}

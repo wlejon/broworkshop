@@ -1,0 +1,69 @@
+// The sun's light under the waves: rays let in through a patch of the surface
+// that tiles (chop.bk's), each bent by the slope where it goes in, and
+// counted where they come to at DEEP depths. Each depth is told by where its
+// rays would have come in had the water been still, so the map leans with the
+// sun by where it is read (brine.bk).
+const N: i32 = 256;               // chop.bk's
+pub const M: i32 = 192;           // the map's points, each way
+pub const DEEP: i32 = 16;
+const RAYS: i32 = 512;            // rays, each way
+pub const DEEPEST: f32 = 18.0;    // m; brine.bk's
+const UNIT: f32 = 256.0;
+
+@kernel @grid(1)
+fn k_clear(g: grid<1>, count: write_store<i32, 1>) { count[g.x()] = 0; }
+
+fn texel(lean: read_store<vec4<f32>, 1>, patch_: i32, x: i32, z: i32) -> vec2<f32> {
+    return lean[patch_ * N * N + (z % N) * N + x % N].xy;
+}
+fn slope(lean: read_store<vec4<f32>, 1>, patch_: i32, p: vec2<f32>) -> vec2<f32> {
+    let i = floor(p);
+    let f = p - i;
+    let x = i.x as i32;
+    let z = i.y as i32;
+    return mix(mix(texel(lean, patch_, x, z), texel(lean, patch_, x + 1, z), f.x),
+               mix(texel(lean, patch_, x, z + 1), texel(lean, patch_, x + 1, z + 1), f.x), f.y);
+}
+
+@kernel @grid(2)
+fn k_cast(g: grid<2>, lean: read_store<vec4<f32>, 1>, count: rw_store<i32, 1>, side: f32, much: f32) {
+    let at = vec2<f32>((g.x() as f32) + 0.5, (g.y() as f32) + 0.5) / (RAYS as f32);
+    // The next finer patch is a quarter as wide, and lies four times over this.
+    // (Its finest ripples only blur what the rest gather: there is less of them here.)
+    let s = slope(lean, 1, at * (N as f32)) + 0.07 * slope(lean, 2, at * (4.0 * (N as f32)));
+    let bend = -0.25 * much * s / side * (M as f32);
+    for (var k: i32 = 0; k < DEEP; k += 1) {
+        let t = ((k as f32) + 0.5) / (DEEP as f32);
+        let deep = DEEPEST * t * t;
+        let p = at * (M as f32) + bend * deep - vec2<f32>(0.5);
+        let i = floor(p);
+        let f = p - i;
+        let x = ((i.x as i32) + 8 * M) % M;
+        let z = ((i.y as i32) + 8 * M) % M;
+        let x1 = (x + 1) % M;
+        let z1 = (z + 1) % M;
+        let o = k * M * M;
+        count.atomic_add(o + z * M + x, ((1.0 - f.x) * (1.0 - f.y) * UNIT) as i32);
+        count.atomic_add(o + z * M + x1, (f.x * (1.0 - f.y) * UNIT) as i32);
+        count.atomic_add(o + z1 * M + x, ((1.0 - f.x) * f.y * UNIT) as i32);
+        count.atomic_add(o + z1 * M + x1, (f.x * f.y * UNIT) as i32);
+    }
+}
+
+// What was counted, 1 where as much comes as through still water.
+@kernel @grid(1)
+fn k_tell(g: grid<1>, count: read_store<i32, 1>, out: write_store<f32, 1>) {
+    let i = g.x();
+    let k = i / (M * M);
+    let x = i % M;
+    let z = i / M % M;
+    var sum: f32 = 0.0;
+    for (var j: i32 = -1; j <= 1; j += 1) {
+        for (var h: i32 = -1; h <= 1; h += 1) {
+            let w = ((2 - abs(h)) * (2 - abs(j))) as f32;
+            sum += w * (count[k * M * M + ((z + j + M) % M) * M + (x + h + M) % M] as f32);
+        }
+    }
+    let mean = UNIT * (RAYS as f32) * (RAYS as f32) / ((M * M) as f32);
+    out[i] = sum / (16.0 * mean);
+}

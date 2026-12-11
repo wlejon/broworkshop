@@ -1,0 +1,50 @@
+// The water between the eye and what it sees, marched: the light it sends,
+// in shafts where the waves over it have gathered the sun's, dark where the
+// reef stands before it.
+module hook;
+
+import volume;
+import scene;
+import lighting;
+import sun_shaft;
+import brine;
+
+struct Params {
+    side: f32,     // the net's (brine.bk)
+    shafts: f32,   // how far they show, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+
+const STEPS: i32 = 40;
+const FAR: f32 = 90.0;
+
+pub fn volume(ray: volume::Ray) -> volume::Light {
+    let far = min(ray.scene_dist, FAR);
+    let jitter = fract(52.9829189 * fract(dot(ray.pixel + 5.588 * volume::march_index(), vec2<f32>(0.06711056, 0.00583715))));
+    var sum: vec3<f32> = vec3<f32>(0.0);
+    var mean: f32 = 0.0;
+    var all: f32 = 1e-4;
+    var last: f32 = 0.0;
+    for (var i: i32 = 0; i < STEPS; i += 1) {
+        let s = (i as f32 + 1.0) / (STEPS as f32);
+        let end = far * mix(s, s * s, 0.75);
+        let d = end - last;
+        let at = last + d * jitter;
+        last = end;
+        let p = ray.dir * at;
+        // (Over the surface there is none: its waves are not followed here.)
+        if (p.y + scene::camera.eye_world.y > 0.2) { break; }
+        let net = brine::net(light, p, params.side, 0.10 + 0.012 * at);
+        // What is gathered over 1 is most of what makes a shaft.
+        let shaft = mix(1.0, net * net, params.shafts);
+        let open = sun_shaft::at(p, 0.1 + 0.01 * at) * shaft;
+        let through = brine::lets_by(p) * exp(-brine::CLEAR * at);
+        let sent = brine::sends(p, ray.dir, open) * through * d;
+        sum += sent;
+        let w = sent.y;
+        mean += at * w;
+        all += w;
+    }
+    return volume::light(sum, ray.scene_dist > 1e6 ? 0.0 : exp(-brine::CLEAR * ray.scene_dist), mean / all);
+}

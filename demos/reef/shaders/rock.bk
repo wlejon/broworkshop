@@ -1,0 +1,105 @@
+// The reef's rock: old coral, grown over. A turf of weed on what the light
+// reaches, pink crusts where it is grazed bare or shaded, sponges and the
+// skins of young corals in patches, pale grit in its pits.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+import clad;
+import drown;
+
+struct Params { side: f32 }
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+@binding(4, 2) var scans: texture2d_array<vec4<f32>>;     // pitted rock, moss
+@binding(4, 3) var reliefs: texture2d_array<vec4<f32>>;
+@binding(4, 4) var field: texture3d<vec4<f32>>;           // clouds.js's noise
+
+const PITTED: f32 = 0.0;
+const TURF: f32 = 1.0;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.world_pos + scene::camera.eye_world.xyz, v_in.color.x);
+    return v;
+}
+
+fn blot(p: vec3<f32>, size: f32, lod: f32) -> vec4<f32> { return field.sample_lod(custom::repeat, p / size, max(log2(max(lod * 128.0 / size, 1.0)), 0.0)); }
+
+fn hash3(p: vec3<f32>) -> vec3<f32> {
+    let q = vec3<f32>(dot(p, vec3<f32>(127.1, 311.7, 74.7)), dot(p, vec3<f32>(269.5, 183.3, 246.1)), dot(p, vec3<f32>(113.5, 271.9, 124.6)));
+    return fract(sin(q) * 43758.5453);
+}
+
+// Which of the patches that close over the rock p is in: how far within its edge, and its own number.
+fn skins(p: vec3<f32>) -> vec2<f32> {
+    let i = floor(p - 0.5);
+    var near: f32 = 9.0;
+    var next: f32 = 9.0;
+    var own: f32 = 0.0;
+    for (var k: i32 = 0; k < 8; k += 1) {
+        let c = i + vec3<f32>((k & 1) as f32, ((k >> 1) & 1) as f32, (k >> 2) as f32);
+        let h = hash3(c);
+        let d = length(c + 0.2 + 0.6 * h - p);
+        if (d < near) { next = near; near = d; own = fract(h.x * 7.31 + h.y * 3.17); } else if (d < next) { next = d; }
+    }
+    return vec2<f32>(next - near, own);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v0.xyz;
+    let n = normalize(s.normal);
+    let foot = 0.0011 * v.cam_dist;
+    let open = v.v0.w;
+    let w = clad::sides(n);
+    let rock = clad::lay(scans, reliefs, p, w, 1.7, PITTED);
+    let fine = clad::lay(scans, reliefs, p + vec3<f32>(0.3, 0.1, 0.7), w, 0.41, PITTED);
+    let turf = clad::lay(scans, reliefs, p, w, 0.55, TURF);
+    let tone = dot(rock.color, vec3<f32>(0.3, 0.6, 0.1));
+    let grain = clamp(dot(fine.color, vec3<f32>(0.3, 0.6, 0.1)) / 0.16, 0.35, 2.0);
+
+    let great = blot(p, 9.0, foot);
+    let mid = blot(p + vec3<f32>(3.1, 7.3, 1.7), 2.3, foot);
+    let small = blot(p + vec3<f32>(1.1, 0.3, 5.7), 0.62, foot);
+
+    // Old coral, chalky under what grows on it.
+    var c: vec3<f32> = vec3<f32>(0.40, 0.35, 0.27) * (0.45 + 2.6 * tone) * mix(1.0, grain, 0.5);
+    var rough: f32 = 0.95;
+    var lean = rock.lean * 0.75 + fine.lean * 0.45 * smoothstep(14.0, 4.0, v.cam_dist);
+    // Pink crusts: on steep faces and in the half dark.
+    let crust = smoothstep(0.42, 0.6, 0.62 * mid.x + 0.4 * small.z + 0.16 * (1.0 - n.y) + 0.1 * (0.5 - rock.height));
+    let pink = mix(vec3<f32>(0.40, 0.165, 0.215), vec3<f32>(0.52, 0.30, 0.335), small.x);
+    c = mix(c, pink * (0.55 + 0.8 * rock.height) * mix(1.0, grain, 0.35), 0.82 * crust);
+    // The turf: short, brown and olive, thickest on what faces up.
+    let sown = smoothstep(0.35, 0.75, 0.55 * n.y + 0.55 * great.x + 0.35 * small.x + 0.3 * (open - 0.5) - 0.3 * crust);
+    let green = mix(vec3<f32>(0.115, 0.105, 0.042), vec3<f32>(0.20, 0.155, 0.075), mid.z) * (0.4 + 1.4 * turf.height);
+    c = mix(c, green, 0.85 * sown);
+    lean = mix(lean, turf.lean * 0.9, 0.6 * sown);
+    // Skins of coral and sponge, each a patch with an edge to it.
+    let q = skins(p / 0.55 + 0.5 * (small.xyz - vec3<f32>(0.5)) + 0.25 * mid.xyz);
+    let patch_ = smoothstep(0.02, 0.07, q.x) * step(0.60, q.y) * smoothstep(0.1, 0.4, open);
+    let kind = fract(q.y * 41.7);
+    var skin: vec3<f32> = vec3<f32>(0.34, 0.21, 0.10);
+    if (kind > 0.22) { skin = vec3<f32>(0.33, 0.16, 0.30); }
+    if (kind > 0.42) { skin = vec3<f32>(0.31, 0.20, 0.12); }
+    if (kind > 0.62) { skin = vec3<f32>(0.52, 0.15, 0.05); }
+    if (kind > 0.8) { skin = vec3<f32>(0.44, 0.30, 0.17); }
+    let pores = blot(p, 0.075, foot);
+    c = mix(c, skin * (0.72 + 0.6 * pores.y), patch_);
+    lean = mix(lean, rock.lean * 0.25, patch_);
+    rough = mix(rough, 0.6, patch_);
+    // Sand lies in what will hold it.
+    let held = smoothstep(0.72, 0.95, n.y + 0.5 * (0.5 - rock.height) + 0.3 * (great.y - 0.5)) * smoothstep(0.45, 0.7, small.z + 0.2 * mid.x);
+    c = mix(c, vec3<f32>(0.50, 0.45, 0.36), 0.75 * held);
+
+    out.base_color = c;
+    out.normal = normalize(n + lean);
+    out.roughness = rough;
+    out.metallic = 0.0;
+    // (Its holes are dark: what is cut into it is seen by its own depth.)
+    out.sky_visibility = open * mix(1.0, smoothstep(0.1, 0.55, rock.height), 0.5);
+    return drown::drowned(out, v, light, params.side);
+}

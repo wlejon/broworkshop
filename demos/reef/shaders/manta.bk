@@ -1,0 +1,72 @@
+// The manta (manta.js): its wings beat in a wave that runs out to their tips;
+// dark above with two pale bands over its shoulders, white under, with its
+// gills in two rows and spots of its own.
+module hook;
+
+import mesh;
+import scene;
+import drown;
+
+struct Params {
+    side: f32,
+    beat: f32,     // how far on in its stroke, 0 to 1
+    works: f32,    // how hard it beats
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let s = v_in.color.x;
+    let part = v_in.color.w;
+    let a = 6.2832 * params.beat - 1.5 * s - 0.5 * v_in.color.y;
+    let high = 0.10 + 0.42 * params.works;
+    if (part < 0.25) {
+        let lift = pow(s, 1.55);
+        let y = high * lift * sin(a) + 0.05 * s * s;
+        let slope = high * (1.55 * pow(max(s, 0.001), 0.55) * sin(a) - 1.5 * lift * cos(a));
+        v.pos.y += y - 0.03 * sin(6.2832 * params.beat);
+        // (As long as it was: raised, its tip comes in.)
+        v.pos.x *= 1.0 - 0.28 * y * y / max(s, 0.1);
+        v.normal.x -= sign(v_in.pos.x) * slope * v_in.normal.y;
+        v.normal.z += 0.5 * high * lift * cos(a) * v_in.normal.y;
+    } else {
+        v.pos.y -= 0.03 * sin(6.2832 * params.beat);
+        if (part < 0.75) { v.pos.x += 0.05 * v_in.color.y * v_in.color.y * sin(6.2832 * params.beat - 2.0 * v_in.color.y); }
+    }
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.pos, 0.0);
+    return v;
+}
+
+fn die(p: vec2<f32>) -> vec2<f32> {
+    return fract(sin(vec2<f32>(dot(p, vec2<f32>(127.1, 311.7)), dot(p, vec2<f32>(269.5, 183.3)))) * 43758.5453);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v1.xyz;
+    let x = abs(p.x);
+    let above = smoothstep(0.35, 0.65, v.v0.z);
+    var top: vec3<f32> = vec3<f32>(0.018, 0.021, 0.027);
+    // Over its shoulders, two bands that run in and back to a point.
+    let band = smoothstep(0.075, 0.03, abs(p.z - 0.19 + 0.55 * (x - 0.28) * (x - 0.28) - 0.22 * x)) * smoothstep(0.06, 0.16, x) * smoothstep(0.62, 0.36, x);
+    top = mix(top, vec3<f32>(0.26, 0.28, 0.30), 0.75 * band);
+    var under: vec3<f32> = vec3<f32>(0.60, 0.61, 0.60);
+    under = mix(under, vec3<f32>(0.09, 0.10, 0.12), smoothstep(0.55, 1.0, x) * 0.75 + 0.6 * smoothstep(0.75, 1.0, v.v0.y) * smoothstep(0.1, 0.4, x));
+    // Its gills: five to a side.
+    let g = (0.21 - p.z) / 0.062;
+    let slit = smoothstep(0.16, 0.06, abs(fract(g) - 0.5)) * step(0.0, g) * step(g, 5.0) * smoothstep(0.075, 0.09, x) * smoothstep(0.2, 0.17, x + 0.1 * p.z);
+    under = mix(under, vec3<f32>(0.10, 0.09, 0.10), slit);
+    // And its own spots.
+    let q = p.xz * 13.0;
+    let c = floor(q);
+    let h = die(c);
+    let r = 0.12 + 0.28 * h.y;
+    let spot = smoothstep(r, r - 0.08, length(fract(q) - 0.5 - 0.2 * (h - 0.5))) * step(0.62, h.x) * smoothstep(0.02, -0.06, p.z + 0.1) * smoothstep(0.42, 0.25, x);
+    under = mix(under, vec3<f32>(0.05), spot);
+    out.base_color = mix(under, top, above);
+    out.roughness = 0.5;
+    out.metallic = 0.0;
+    return drown::drowned(out, v, light, params.side);
+}

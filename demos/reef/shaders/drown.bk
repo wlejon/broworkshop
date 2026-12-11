@@ -1,0 +1,25 @@
+// A surface as it is under water (brine.bk).
+module drown;
+
+import mesh;
+import brine;
+
+// `s` lit by what comes down to it, the sun's in its net, less what the water
+// takes of it on its way to the eye. `light` and `side` are brine::net's.
+pub fn drowned(s: mesh::Surface, v: mesh::Vertex, light: texture3d<f32>, side: f32) -> mesh::Surface {
+    var out = s;
+    let p = v.world_pos;
+    let seen = brine::lets_by(p);
+    let sun = brine::net(light, p, side, 0.02 + 0.0012 * v.cam_dist);
+    let own = s.base_color;
+    let more = max(sun, 1.0);
+    // (The net is brighter in places than the sun: what is over 1 of it is put on its colour.)
+    out.base_color = min(own * brine::left(brine::depth_of(p)) * seen * more, vec3<f32>(1.0));
+    out.sun_visibility = s.sun_visibility * sun / more;
+    out.sky_visibility = s.sky_visibility / more;
+    out.emissive = (s.emissive + own * brine::round_about(p) * mix(0.25, 1.0, s.sky_visibility)) * seen;
+    // Under water a thing hardly shines: the two bend light nearly alike.
+    out.specular = s.specular * 0.22;
+    out.occluder_sun = 0.35;
+    return out;
+}

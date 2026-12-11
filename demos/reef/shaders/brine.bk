@@ -1,0 +1,69 @@
+// Sea water, as light goes through it: what is left of the sun's and the
+// sky's at a depth, the net the waves gather the sun's into (net.bk), what
+// the water takes of a thing's light on its way to the eye, and the light the
+// water itself sends. Red goes first, then green.
+module brine;
+
+import scene;
+import lighting;
+import custom;
+
+const DOWN: vec3<f32> = vec3<f32>(0.048, 0.036, 0.026);    // lost a metre down, 1/m
+const SEEN: vec3<f32> = vec3<f32>(0.120, 0.068, 0.050);    // and a metre of the way to the eye
+pub const CLEAR: f32 = 0.050;                              // what it takes of every colour: water.bk's share
+const SENT: vec3<f32> = vec3<f32>(0.0022, 0.0110, 0.0290); // scattered, 1/m
+const DEEPEST: f32 = 18.0;                                 // net.bk's
+const DEEP: f32 = 16.0;
+
+// How deep a camera-relative place is (m).
+pub fn depth_of(p: vec3<f32>) -> f32 { return max(-(p.y + scene::camera.eye_world.y), 0.0); }
+
+// What is left of the light from above `deep` m down.
+pub fn left(deep: f32) -> vec3<f32> { return exp(-DOWN * deep); }
+
+// The sun's light at camera-relative p, 1 under still water, gathered by the
+// waves. `foot`: the width it is wanted over (m); `side`: the map's (m).
+pub fn net(light: texture3d<f32>, p: vec3<f32>, side: f32, foot: f32) -> f32 {
+    let deep = depth_of(p);
+    let s = lighting::to_sun();
+    // (Where the ray that comes here went in.)
+    let at = p.xz + scene::camera.eye_world.xz + s.xz * (deep / max(s.y, 0.3));
+    let k = clamp(sqrt(deep / DEEPEST), 0.6 / DEEP, 1.0 - 0.6 / DEEP);
+    let lod = log2(max(foot * 192.0 / side, 1.0));
+    return light.sample_lod(custom::repeat, vec3<f32>(at / side, k), lod).x;
+}
+
+// How far it is night: an eye used to the dark makes more of what the water
+// itself sends, beside what the moon picks out.
+fn night(p: vec3<f32>) -> f32 { return smoothstep(900.0, 90.0, lighting::sun_light(p).z); }
+
+// The light that comes to a place from the water all about it, over pi (what
+// a white thing there would send), without the sun's own.
+pub fn round_about(p: vec3<f32>) -> vec3<f32> {
+    let deep = depth_of(p);
+    let sun = lighting::sun_light(p) * max(lighting::to_sun().y, 0.2);
+    let sky = lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0));
+    return (sun * (0.32 + 0.5 * night(p)) + sky) * left(deep) * vec3<f32>(0.052, 0.082, 0.108);
+}
+
+// What the water sends the eye from a metre of it at p, seen along `dir`: `open` of the sun comes there.
+pub fn sends(p: vec3<f32>, dir: vec3<f32>, open: f32) -> vec3<f32> {
+    let deep = depth_of(p);
+    let c = dot(dir, lighting::to_sun());
+    // (Mostly on ahead, some every way.)
+    let g = 0.72;
+    let ahead = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 0.001), 1.5);
+    let sun = lighting::sun_light(p) * (0.0796 * (0.35 + 0.65 * ahead) * open);
+    let sky = lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)) * (0.42 + 0.3 * dir.y) * (1.0 + 1.6 * night(p));
+    let spread = lighting::sun_light(p) * ((0.05 + 0.22 * night(p)) * (1.0 + 0.6 * dir.y));
+    return SENT * left(deep) * (sun + sky + spread);
+}
+
+// The colour of water without end, from a place `p` along `dir`.
+pub fn endless(p: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let more = SEEN - DOWN * dir.y * 0.9;
+    return sends(p, dir, 1.0) / max(more, vec3<f32>(0.02));
+}
+
+// What of a thing's light at p the water lets by, less what water.bk takes.
+pub fn lets_by(p: vec3<f32>) -> vec3<f32> { return exp(-(SEEN - vec3<f32>(CLEAR)) * length(p)); }

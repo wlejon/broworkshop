@@ -1,0 +1,134 @@
+// The turtle (turtle.js): its fore flippers row as wings do, down and back
+// and up again, the hind ones steer; its shell in plates, each rayed out
+// from its middle, its skin in scales with pale edges.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import drown;
+
+struct Params {
+    side: f32,
+    beat: f32,     // how far on in its stroke, 0 to 1
+    works: f32,    // how hard it rows
+    steers: f32,   // which way it leans into a turn
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var light: texture3d<f32>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.pos, 0.0);
+    v.v2 = vec4<f32>(v_in.normal, 0.0);
+    if (v_in.color.x > 0.6) {
+        let side = sign(v_in.pos.x);
+        let fore = step(0.5, v_in.color.z);
+        let root = mix(vec3<f32>(0.2, -0.03, -0.36), vec3<f32>(0.24, -0.02, 0.33), fore) * vec3<f32>(side, 1.0, 1.0);
+        let t = v_in.color.y;
+        // (Its tip comes after its root.)
+        let a = 6.2832 * params.beat - 1.2 * t;
+        let up = mix(0.10 * sin(a * 1.0 + side), (0.18 + 0.5 * params.works) * sin(a) - 0.12, fore) + side * params.steers * 0.25;
+        let on = mix(0.18 * side * params.steers, 0.34 * params.works * cos(a) - 0.05, fore);
+        let twist = fore * 0.55 * params.works * cos(a);
+        var q = v_in.pos - root;
+        // Feathered, swung fore and aft, and raised.
+        let c0 = cos(twist * t);
+        let s0 = sin(twist * t);
+        let lead = q.z;
+        q = vec3<f32>(q.x, q.y + lead * s0 * 0.5, lead * mix(1.0, c0, 0.5));
+        let c1 = cos(on);
+        let s1 = sin(on) * side;
+        q = vec3<f32>(q.x * c1 - q.z * s1 * 0.6, q.y, q.x * s1 + q.z * c1);
+        let c2 = cos(up);
+        let s2 = sin(up) * side;
+        q = vec3<f32>(q.x * c2 - q.y * s2, q.x * s2 + q.y * c2, q.z);
+        let n = v_in.normal;
+        v.normal = vec3<f32>(n.x * c2 - n.y * s2, n.x * s2 + n.y * c2, n.z - twist * t * n.y * 0.5);
+        v.pos = root + q;
+    }
+    return v;
+}
+
+fn hash2(p: vec2<f32>) -> vec2<f32> {
+    return fract(sin(vec2<f32>(dot(p, vec2<f32>(127.1, 311.7)), dot(p, vec2<f32>(269.5, 183.3)))) * 43758.5453);
+}
+
+// Scales about p: how far in from the edge of the one it is in, and that one's number.
+fn scales(p: vec2<f32>) -> vec2<f32> {
+    let i = floor(p);
+    var a: f32 = 9.0;
+    var b: f32 = 9.0;
+    var own: f32 = 0.0;
+    for (var k: i32 = 0; k < 9; k += 1) {
+        let c = i + vec2<f32>((k % 3 - 1) as f32, (k / 3 - 1) as f32);
+        let h = hash2(c);
+        let d = length(c + 0.2 + 0.6 * h - p);
+        if (d < a) { b = a; a = d; own = h.x; } else if (d < b) { b = d; }
+    }
+    return vec2<f32>(b - a, own);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v1.xyz;
+    let what = v.v0.x;
+    let e = max(length(dpdx(p)), length(dpdy(p)));
+    var n = normalize(s.normal);
+    var c: vec3<f32> = vec3<f32>(0.55, 0.48, 0.30);
+    var rough: f32 = 0.6;
+    if (what < 0.12) {
+        // The plates: five down the middle, four to each side, and a row round the rim.
+        let q = vec2<f32>(abs(p.x), p.z);
+        var a: f32 = 9.0;
+        var b: f32 = 9.0;
+        var mid: vec2<f32> = vec2<f32>(0.0);
+        for (var k: i32 = 0; k < 9; k += 1) {
+            let f = k as f32;
+            let m = k < 5 ? vec2<f32>(0.0, 0.37 - 0.195 * f) : vec2<f32>(0.245, 0.27 - 0.195 * (f - 5.0));
+            let d = length((q - m) * vec2<f32>(1.0, 1.1));
+            if (d < a) { b = a; a = d; mid = m; } else if (d < b) { b = d; }
+        }
+        var edge = b - a;
+        let rim = v.v0.w;
+        if (rim > 0.87) {
+            let turn = atan2(p.x, p.z - 0.02) * 3.8197;
+            edge = min(0.5 - abs(fract(turn) - 0.5), (rim - 0.87) * 3.0) * 0.12;
+            mid = vec2<f32>(floor(turn) + 0.5, 0.0);
+        }
+        let way = q - mid;
+        let ang = atan2(way.y, way.x);
+        let rays = 0.5 + 0.5 * sin(ang * 13.0 + 3.0 * sin(ang * 5.0 + mid.y * 20.0)) * sin(ang * 7.0 + mid.y * 40.0 + mid.x * 11.0);
+        let far = length(way);
+        c = mix(vec3<f32>(0.075, 0.042, 0.018), vec3<f32>(0.27, 0.145, 0.05), rays * smoothstep(0.015, 0.09, far) + 0.15);
+        c = mix(vec3<f32>(0.30, 0.22, 0.11), c, smoothstep(0.0, 0.012 + e, edge));
+        // A little weed grows on it.
+        let weed = scales(p.xz * 9.0 + vec2<f32>(3.0, 1.0));
+        c = mix(c, vec3<f32>(0.13, 0.14, 0.06), 0.35 * smoothstep(0.3, 0.9, weed.y));
+        rough = 0.45;
+    } else if (what > 0.4) {
+        let head = step(what, 0.6);
+        let q = mix(vec2<f32>(v.v0.y * 11.0, v.v0.w * 4.2) + p.z * vec2<f32>(0.0, 6.0), vec2<f32>(atan2(p.x, p.y - 0.02) * 2.4, p.z * 22.0), head);
+        let k = scales(q);
+        let w = length(vec2<f32>(dpdx(q.x), dpdy(q.x))) + length(vec2<f32>(dpdx(q.y), dpdy(q.y)));
+        let plate = smoothstep(0.05, 0.16 + w, k.x);
+        // Dark above, pale under, a pale line round every scale.
+        let above = smoothstep(-0.5, 0.35, v.v2.y);
+        let dark = mix(vec3<f32>(0.42, 0.37, 0.24), vec3<f32>(0.115, 0.075, 0.045) * (0.7 + 0.7 * k.y), above);
+        c = mix(vec3<f32>(0.50, 0.44, 0.27), dark, plate);
+        if (head > 0.5) {
+            let at = length(vec2<f32>(p.z - 0.685, p.y - 0.052) / vec2<f32>(1.15, 1.0));
+            let seen = step(0.03, abs(p.x));
+            c = mix(c, vec3<f32>(0.40, 0.34, 0.2), smoothstep(0.027, 0.022, at) * seen);
+            let ball = smoothstep(0.019, 0.017, at) * seen;
+            c = mix(c, vec3<f32>(0.008, 0.007, 0.006), ball);
+            rough = mix(rough, 0.12, ball);
+        }
+    }
+    out.base_color = c;
+    out.normal = n;
+    out.roughness = rough;
+    out.metallic = 0.0;
+    return drown::drowned(out, v, light, params.side);
+}
