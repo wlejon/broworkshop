@@ -59,6 +59,7 @@ of thing laid about the eye.
 | `lamps.js`, `shaders/lamps.bk` | the lamps about a place, told to what hangs and falls in its air: rain, snow, splashes and mist are lit by each |
 | `roofs.js`, `shaders/roofs.bk` | what keeps the rain and the snow off |
 | `stones.js`, `shaders/stone.bk` | stones, from grit to blocks, laid about the eye by the place's `k_stones`: their shapes, a rock's scan on them, moss, the sea's black and weed |
+| `shaders/smoke.bk` | smoke and steam going up from a fire or a chimney, marched through a box about them: a column leaning off on the air, widening, fraying and thinning as it rises; its `shape` how wide at the foot, how much wider a metre up, how fast it thins |
 | `shaders/drift.bk` | how snow lies by water, and how thick: none in it or by a fire, thin along the edge |
 | `quads.js` | the square tiles, finer the nearer, that the ground and the sea are drawn in |
 | `carve.js`, `shaders/carve.bk` | high land eroded on the GPU as its place loads: the land rises, streams cut down by what drains through them, and slopes fall back to what their beds of rock will hold |

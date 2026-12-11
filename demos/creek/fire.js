@@ -73,7 +73,7 @@ export async function createFire(scene, scans, field, water) {
     flames.setShader(await program('fire', { foot, t: 0, lit: 0 }));
     for (const n of [flames, water]) n.setShaderTexture('gas', burn.texture);
     const plume = scene.createMesh({ name: 'smoke', mesh: 'box', color: [0, 0, 0, 0.5], castsShadow: false, position: [foot[0], foot[1] + SMOKE / 2, foot[2]], scale: [SMOKE, SMOKE, SMOKE] });
-    await hook(plume, 'smoke', { foot, tall: SMOKE, t: 0, smoke: 0, steam: 0, glow: 0, lean: [0, 0] }, { field });
+    await hook(plume, 'smoke', { foot, tall: SMOKE, t: 0, smoke: 0, steam: 0, glow: 0, lean: [0, 0], shape: [0.1, 0.17, 0.12] }, { field });
     plume.visible = false;
 
     const p = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], motes = new Rows();

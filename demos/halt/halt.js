@@ -18,6 +18,7 @@ import { createBallast, createBirches, createGrass } from "/app/strewn.js";
 import { createBirds } from "/app/birds.js";
 import { createCattle } from "/app/cattle.js";
 import { createHedges, createHouses } from "/app/country.js";
+import { createChimneys } from "/app/chimneys.js";
 import { createFallen } from "/app/fallen.js";
 import { setHeather } from "/lib/nature/heather.js";
 import { createPlatform, PLANTED, ROOFS } from "/app/platform.js";
@@ -73,7 +74,7 @@ export async function createHalt(scene, step) {
     await step('halt');
     const platform = createPlatform(stuff, rnd);
     lights.push(...platform.lights);
-    createHouses(stuff, lights);
+    const chimneys = await createChimneys(scene, { tops: createHouses(stuff, lights), field });
     await step('car');
     const car = createRailcar(scene, stuff, { lamps });
     roofs.all[roofs.all.length - 1] = car.roof;
@@ -125,7 +126,7 @@ export async function createHalt(scene, step) {
 
     let here = [0, 2, 0], stand = 1, wanted = null, dusk = null, warm = 0, told_ = '';
     const halt = {
-        scene, day, year, weather, sun, haze, clouds, breeze, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, hedges, cattle, birds, fallen, mirror, about, far: 12000,
+        scene, day, year, weather, sun, haze, clouds, breeze, chimneys, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, hedges, cattle, birds, fallen, mirror, about, far: 12000,
         keys: {
             car: {
                 icon: '<path d="M5 7 A3 3 0 0 1 8 4.5 H16 A3 3 0 0 1 19 7 V16.5 H5 Z"/><path d="M5 12 H19 M12 4.5 V12"/><path d="M8 19.5 L9.5 16.5 M16 19.5 L14.5 16.5"/>',
@@ -152,6 +153,7 @@ export async function createHalt(scene, step) {
             weather.update(dt, here);
             breeze.update(dt);
             clouds.update(dt, breeze.way, here);
+            chimneys.update(dt, { breeze, cold: day.cold });
             service.update(dt);
             cattle.update(dt, here, { car, speed: service.speed, year, rain: weather.rain });
             birds.update(dt, here, day);

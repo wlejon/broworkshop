@@ -97,9 +97,11 @@ function house(stuff, lights, { x, z, yaw, walls, wide: W }, n) {
     }
     here.add(turned([[0, -0.05], [0.04, -0.03], [0.05, 0.02], [0.02, 0.06]], 14), 'light', { at: [0, 2.3, D / 2 + 0.35] });
     lights.push({ at: here.world([0, 2.2, D / 2 + 0.45]), full: 520, cone: 0, shadow: false, range: 13, inside: false });
+    // (The pot over its kitchen fire.)
+    return here.world([half - 0.36, R + 1.57, -0.26]);
 }
 
-/** Adds the houses' lamps to `lights`. */
+/** Adds the houses' lamps to `lights`; gives the top of each one's kitchen chimney. */
 export function createHouses(stuff, lights) {
-    for (const [n, h] of HOUSES.entries()) house(stuff, lights, h, n);
+    return HOUSES.map((h, n) => house(stuff, lights, h, n));
 }

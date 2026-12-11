@@ -28,7 +28,7 @@ The ground, the sky, the hour, the weather, the year and the page are
 | `moss.js`, `shaders/moss.bk` | cushions of moss, sprig by sprig, where the hooks of the log and the boulders colour them mossy |
 | `creek.js` | puts it together with the ground, the water and its current, the mist, and the sun's and the moon's ways over the glen; `VIEWS`, the places it is looked at from |
 | `birch.js` | where the silver birches stand, in groups on the flat and up the gullies, and the odd dead spruce |
-| `fire.js`, `shaders/smoke.bk` | the fire: its ring of stones, sticks and coals, flames, sparks and light; lit by the hour or by hand, put out by rain and lit again after it; the steam as it is rained on and the smoke as it goes out |
+| `fire.js` | the fire: its ring of stones, sticks and coals, flames, sparks and light; lit by the hour or by hand, put out by rain and lit again after it; the steam as it is rained on and the smoke as it goes out |
 | `burn.js`, `shaders/burn.bk` | the fire's gas, a fluid simulated on the GPU: 80 x 144 x 80 cells of a centimetre, whose fuel, heat and lift are the flames |
 | `birds.js` | what flies: swallows along the stream and buzzards over the glen by day, and none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
 | `dipper.js` | a dipper on the boulders, bobbing and looking about it, off low over the water to another when one comes near |
