@@ -1,0 +1,66 @@
+// Dust in the room's air: specks and threads that drift and turn, seen where
+// the light of the window or of a lamp comes on them.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+import sun_shaft;
+
+struct Params {
+    low: vec3<f32>,      // the room's corners, in the world
+    high: vec3<f32>,
+    sunny: f32,
+    lamp: vec4<f32>,     // where the bench's lamp is, and how bright
+    round: vec3<f32>,    // the light about in the room
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let seed = v_in.instance_color.xyz;
+    let own = v_in.instance_color.w;
+    let t = v_in.time;
+    let size = params.high - params.low;
+    // They sink, and the warm air by the window lifts them again.
+    let drift = vec3<f32>(0.0016 * t * (seed.y - 0.5), -0.0011 * t * (0.2 + seed.x), 0.0013 * t * (seed.x - 0.4));
+    let sway = vec3<f32>(sin(t * (0.11 + 0.13 * seed.x) + own * 90.0), sin(t * (0.09 + 0.1 * seed.z) + own * 40.0), cos(t * (0.1 + 0.12 * seed.y) + own * 170.0)) * 0.035;
+    let home = fract(seed + drift) * size + params.low + sway;
+    let eye = scene::camera.eye_world.xyz;
+    let at = home - eye;
+    let away = max(length(at), 1e-3);
+    let to_eye = at * (-1.0 / away);
+    let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), to_eye));
+    let up = cross(to_eye, side);
+    let big = fract(own * 37.0);
+    let thread = step(0.9, fract(own * 53.0));
+    let body = 0.00022 + 0.00055 * big * big * big;
+    let wide = max(body, away * 0.00045);
+    let a = own * 50.0 + 0.5 * t * (seed.x - 0.5);
+    let shape = vec2<f32>(v_in.pos.x * mix(1.0, 4.5, thread), v_in.pos.y * mix(1.0, 0.4, thread));
+    let q = vec2<f32>(shape.x * cos(a) - shape.y * sin(a), shape.x * sin(a) + shape.y * cos(a));
+    v.pos = at + (side * q.x + up * q.y) * wide;
+    let e = min(min(home.x - params.low.x, params.high.x - home.x), min(min(home.y - params.low.y, params.high.y - home.y), min(home.z - params.low.z, params.high.z - home.z)));
+    v.v0 = vec4<f32>(body * body / (wide * wide) * smoothstep(0.08, 0.35, away) * smoothstep(0.0, 0.1, e), thread, 0.6 + 0.4 * sin(a * 3.0), 0.0);
+    v.v1 = vec4<f32>(at, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.v1.xyz;
+    let c = dot(normalize(p), lighting::to_sun());
+    let sun = lighting::sun_light(p) * (params.sunny * sun_shaft::at(p, 0.006) * (0.08 + 0.55 * pow(max(c, 0.0), 5.0)));
+    let l = params.lamp.xyz - (p + scene::camera.eye_world.xyz);
+    let d2 = dot(l, l);
+    let below = smoothstep(0.50, 0.66, l.y / sqrt(d2));
+    let lamp = vec3<f32>(1.0, 0.66, 0.34) * (params.lamp.w * below / max(d2, 0.02) * 0.10);
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.sky_visibility = 0.0;
+    out.glint = 1.0;
+    out.emissive = (sun + lamp + params.round * 0.08) * v.v0.z;
+    let r = length(v.uv * 2.0 - vec2<f32>(1.0));
+    out.alpha = clamp(v.v0.x, 0.0, 1.0) * smoothstep(1.0, 0.3, r) * 0.9;
+    return out;
+}

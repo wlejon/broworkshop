@@ -1,0 +1,268 @@
+// What the room and the things in it are made of. Each vertex says what (its
+// colour's x, the numbers of stuff.js), where it lies in the piece it was cut
+// from (uv and colour y, m, x along the grain or the marks of the tool), and
+// which piece it is (colour z): a board is sawn out of a log, with rings and
+// pores that run on round its edges, and brass keeps the lines of its polishing.
+module hook;
+
+import mesh;
+import custom;
+
+struct Params { lamps: f32 }
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+const PI: f32 = 3.14159265;
+
+// The noise at p (tiles), no finer than a pixel sees it.
+fn noise(p: vec3<f32>) -> vec4<f32> {
+    let wide = max(length(dpdx(p)), length(dpdy(p))) * 128.0;
+    return field.sample_lod(custom::repeat, p, log2(max(wide, 1.0)));
+}
+// How wide a pixel is there (m).
+fn grain_of(q: vec3<f32>) -> f32 { return max(length(dpdx(q)), length(dpdy(q))); }
+
+// `n` leaned by a surface that stands `h` (m) over itself.
+fn bumped(n: vec3<f32>, p: vec3<f32>, h: f32) -> vec3<f32> {
+    let dx = dpdx(p);
+    let dy = dpdy(p);
+    let a = cross(dy, n);
+    let b = cross(n, dx);
+    let det = dot(dx, a);
+    let lean = (a * dpdx(h) + b * dpdy(h)) * sign(det);
+    return normalize(n * max(abs(det), 1e-14) - lean);
+}
+
+struct Wood { color: vec3<f32>, pore: f32, ring: f32 }
+// Wood at q of a piece `own`: its rings `wide` apart (m), between two colours, as `bold` as they are, its pores as `open`.
+fn wood(q: vec3<f32>, own: f32, pale: vec3<f32>, dark: vec3<f32>, wide: f32, bold: f32, open: f32) -> Wood {
+    // (Where in the log it was sawn, and how far off the true.)
+    let o = fract(vec3<f32>(own * 7.31, own * 13.7, own * 23.9));
+    let along = q.x + 5.0 * o.x;
+    let sway = noise(vec3<f32>(along * 0.22, q.y * 0.9 + o.y * 3.0, q.z * 0.9 + o.z * 3.0));
+    let c = vec2<f32>(q.y + (o.y - 0.5) * 0.12 + 0.03 * q.x * (o.z - 0.5), q.z + 0.02 + 0.10 * o.z) + (sway.xz - vec2<f32>(0.5)) * 0.035;
+    let r = length(c) / wide;
+    let wob = noise(vec3<f32>(along * 0.5, q.y * 5.0, q.z * 5.0 + own)).x - 0.5;
+    let t = fract(r + 0.8 * wob);
+    let clear = smoothstep(0.7, 0.2, grain_of(q) / wide);
+    // (Slow summer growth, then the sharp dark line of the autumn.)
+    let ring = mix(0.35, smoothstep(0.0, 0.85, t) * smoothstep(1.0, 0.93, t), clear);
+    let band = noise(vec3<f32>(along * 0.35, r * 0.11, own * 5.0)).x;
+    let fleck = noise(vec3<f32>(along * 2.6, q.y * 46.0, q.z * 46.0));
+    let hair = noise(vec3<f32>(along * 7.0, q.y * 150.0 + own, q.z * 150.0));
+    let pore = open * smoothstep(0.5, 0.72, hair.x) * (0.5 + 0.8 * (1.0 - t));
+    var c0 = mix(pale, dark, clamp(0.18 + bold * (ring - 0.2) + 1.1 * (band - 0.45), 0.0, 1.0));
+    c0 *= 0.82 + 0.36 * fleck.x;
+    c0 *= 1.0 - 0.5 * pore;
+    return Wood { color: c0, pore: pore, ring: ring };
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.uv.x, v_in.uv.y, v_in.color.y, v_in.color.x);
+    v.v1 = vec4<f32>(v_in.color.z, v_in.color.w, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let q = v.v0.xyz;
+    let what = floor(v.v0.w + 0.5) as i32;
+    let own = v.v1.x;
+    let p = v.world_pos;
+    let n = normalize(s.normal);
+    let fine = grain_of(q);
+    var color = vec3<f32>(0.5);
+    var rough: f32 = 0.6;
+    var metal: f32 = 0.0;
+    var high: f32 = 0.0;
+    var shine: f32 = 1.0;
+    let hand = noise(q * 1.9 + vec3<f32>(own * 3.1));
+    let close = noise(q * 11.0 + vec3<f32>(own));
+    if (what == 0) {
+        // Plaster, laid on with a float and limewashed over the years.
+        let lay = noise(q * 0.8).x;
+        let pass_ = noise(vec3<f32>(q.x * 1.3, q.y * 3.1, q.z * 1.3) + vec3<f32>(0.4)).z;
+        color = mix(vec3<f32>(0.60, 0.555, 0.455), vec3<f32>(0.70, 0.665, 0.57), clamp(0.5 + 1.4 * (lay - 0.45) + 0.7 * (pass_ - 0.5), 0.0, 1.0));
+        color *= 0.93 + 0.14 * close.x;
+        rough = 0.92;
+        shine = 0.5;
+        high = 0.0035 * noise(q * 0.9).x + 0.0009 * noise(q * 5.0).x + 0.00016 * close.x;
+    } else if (what == 1) {
+        // Old oak boards, worn pale where they are walked on.
+        let w = wood(q, own, vec3<f32>(0.40, 0.26, 0.135), vec3<f32>(0.19, 0.105, 0.048), 0.009, 0.5, 1.0);
+        color = w.color * (0.8 + 0.4 * fract(own * 17.0));
+        color = mix(color, vec3<f32>(dot(color, vec3<f32>(0.33))) * vec3<f32>(1.15, 1.0, 0.82), 0.25 + 0.2 * hand.x);
+        rough = 0.46 + 0.26 * hand.z + 0.2 * w.pore;
+        high = -0.00022 * w.pore - 0.0001 * w.ring + 0.0006 * hand.x;
+    } else if (what == 2) {
+        // Walnut under French polish.
+        let w = wood(q, own, vec3<f32>(0.235, 0.120, 0.052), vec3<f32>(0.072, 0.034, 0.017), 0.008, 0.42, 0.8);
+        color = w.color;
+        rough = 0.17 + 0.16 * smoothstep(0.35, 0.75, hand.x) + 0.1 * w.pore;
+        high = -0.00003 * w.pore + 0.00012 * hand.x;
+    } else if (what == 3) {
+        // The bench: beech gone brown with oil and hands, scored and ringed.
+        let w = wood(q, own, vec3<f32>(0.44, 0.285, 0.15), vec3<f32>(0.27, 0.155, 0.075), 0.006, 0.5, 0.6);
+        let oil = smoothstep(0.52, 0.72, noise(vec3<f32>(q.x * 1.7, q.z * 2.1, own)).x);
+        let score = noise(vec3<f32>(q.x * 1.2 + q.z * 3.0, q.z * 60.0 - q.x * 9.0, 0.3)).x;
+        let cut = smoothstep(0.70, 0.78, score);
+        color = w.color * mix(1.0, 0.72, oil) * (1.0 - 0.35 * cut);
+        rough = 0.42 - 0.14 * oil + 0.18 * hand.x;
+        high = -0.00012 * w.pore - 0.0002 * cut + 0.0005 * hand.x;
+    } else if (what == 4) {
+        // Mahogany, red and deep.
+        let w = wood(q, own, vec3<f32>(0.185, 0.068, 0.030), vec3<f32>(0.085, 0.027, 0.013), 0.007, 0.28, 0.9);
+        color = w.color;
+        rough = 0.15 + 0.14 * smoothstep(0.35, 0.75, hand.x) + 0.08 * w.pore;
+        high = -0.00003 * w.pore + 0.00010 * hand.x;
+    } else if (what == 5) {
+        // Pear wood stained black.
+        color = vec3<f32>(0.013, 0.011, 0.010) * (0.8 + 0.5 * close.x);
+        rough = 0.22 + 0.16 * hand.x;
+        high = 0.00008 * hand.x;
+    } else if (what == 6 || what == 7 || what == 12) {
+        // Brass: bright where it is kept so, else brown with the years in what is not rubbed; and gilt.
+        let line = noise(vec3<f32>(q.x * 1.5, q.y * 170.0 + own * 7.0, q.z * 170.0)).x;
+        let broad = noise(vec3<f32>(q.x * 0.6, q.y * 34.0 + own, q.z * 34.0)).x;
+        let seen = smoothstep(0.0012, 0.0002, fine);
+        let age = what == 7 ? 0.45 + 0.55 * smoothstep(0.3, 0.7, hand.x + 0.4 * (close.x - 0.5)) : 0.25 * smoothstep(0.5, 0.75, hand.x);
+        color = mix(vec3<f32>(0.86, 0.63, 0.27), vec3<f32>(0.40, 0.235, 0.085), age);
+        if (what == 12) { color = mix(vec3<f32>(0.98, 0.72, 0.29), vec3<f32>(0.62, 0.38, 0.12), 0.5 * smoothstep(0.4, 0.8, hand.x)); }
+        color *= 0.9 + 0.2 * broad;
+        metal = 1.0;
+        rough = (what == 7 ? 0.30 : 0.17) + 0.14 * hand.x * hand.x + 0.10 * (1.0 - seen) * 0.6 + 0.08 * close.x;
+        high = 0.0000035 * (line + 1.5 * broad) * seen;
+    } else if (what == 8) {
+        // Steel, drawn bright.
+        let line = noise(vec3<f32>(q.x * 1.5, q.y * 190.0 + own * 7.0, q.z * 190.0)).x;
+        color = vec3<f32>(0.53, 0.535, 0.54) * (0.88 + 0.24 * hand.x);
+        metal = 1.0;
+        rough = 0.22 + 0.14 * hand.z;
+        high = 0.0000035 * line * smoothstep(0.0012, 0.0002, fine);
+    } else if (what == 9) {
+        // Steel let down to blue over a flame, and purple where it was hotter.
+        color = mix(vec3<f32>(0.030, 0.062, 0.235), vec3<f32>(0.075, 0.040, 0.20), smoothstep(0.45, 0.8, hand.x));
+        metal = 1.0;
+        rough = 0.16 + 0.1 * close.x;
+    } else if (what == 10) {
+        // Iron, japanned.
+        let worn = smoothstep(0.66, 0.8, hand.x + 0.3 * (close.x - 0.5));
+        color = mix(vec3<f32>(0.018, 0.018, 0.019), vec3<f32>(0.10, 0.085, 0.07), worn);
+        metal = 0.5 * worn;
+        rough = 0.42 + 0.2 * close.x;
+        high = 0.00009 * close.x;
+    } else if (what == 11) {
+        // Enamel, a little cream.
+        color = vec3<f32>(0.80, 0.765, 0.67) * (0.97 + 0.05 * hand.x);
+        rough = 0.12;
+        high = 0.00006 * hand.x;
+    } else if (what == 13) {
+        // Leather, rubbed at what stands out.
+        let pore = noise(q * 24.0).y;
+        // (Calf, or goat dyed red, green or near black, by the piece.)
+        let dye = fract(own * 41.0);
+        var skin = vec3<f32>(0.165, 0.085, 0.040);
+        if (dye > 0.84) { skin = vec3<f32>(0.150, 0.026, 0.022); } else if (dye > 0.65) { skin = vec3<f32>(0.030, 0.060, 0.040); } else if (dye > 0.45) { skin = vec3<f32>(0.040, 0.030, 0.026); }
+        color = skin * (0.8 + 0.55 * smoothstep(0.35, 0.75, hand.x)) * (0.8 + 0.4 * pore);
+        rough = 0.5 + 0.2 * hand.z;
+        high = 0.00025 * pore;
+    } else if (what == 14) {
+        // Paper.
+        color = vec3<f32>(0.66, 0.60, 0.46) * (0.82 + 0.30 * hand.x) * (0.7 + 0.5 * fract(own * 9.7));
+        rough = 0.9;
+        shine = 0.4;
+        high = 0.0004 * hand.x;
+    } else if (what == 15) {
+        // Wool, felted: green baize, blue, or a red, by the piece (own under a third, two thirds, one).
+        let a = noise(q * 26.0).x;
+        let b = noise(q * 3.0).x;
+        var dye = vec3<f32>(0.036, 0.082, 0.052);
+        if (own > 0.667) { dye = vec3<f32>(0.150, 0.034, 0.028); } else if (own > 0.333) { dye = vec3<f32>(0.035, 0.048, 0.085); }
+        color = dye * (0.62 + 0.45 * a + 0.35 * b);
+        rough = 0.97;
+        shine = 0.2;
+        high = 0.00022 * a;
+    } else if (what == 16) {
+        // The lamp's shade: green glass over white.
+        let within = own > 0.5;
+        color = within ? vec3<f32>(0.75, 0.75, 0.70) : vec3<f32>(0.012, 0.085, 0.040);
+        rough = 0.08;
+        out.emissive = (within ? vec3<f32>(1.0, 0.72, 0.40) * 260.0 : vec3<f32>(0.05, 0.62, 0.20) * 9.0) * params.lamps;
+    } else if (what == 17) {
+        // A ruby, for a pivot to run in.
+        color = vec3<f32>(0.34, 0.006, 0.03);
+        rough = 0.06;
+        out.emissive = vec3<f32>(0.0);
+    } else if (what == 18 || what == 19) {
+        // Brick, or the tiles of a roof: each its own.
+        let tile = what == 19;
+        let size = tile ? vec2<f32>(0.17, 0.10) : vec2<f32>(0.225, 0.075);
+        // (A roof's are laid up its slope, a wall's round its corners.)
+        let g = tile ? vec2<f32>(q.x, q.z) : vec2<f32>(q.x + q.z, q.y);
+        let row = floor(g.y / size.y);
+        let at = vec2<f32>(g.x / size.x + 0.5 * (row - 2.0 * floor(row * 0.5)), g.y / size.y);
+        let i = floor(at);
+        let f = fract(at);
+        let each = fract(sin(dot(i, vec2<f32>(12.99, 78.23))) * 43758.5);
+        let gap = tile ? smoothstep(0.0, 0.12, f.y) : smoothstep(0.0, 0.06, min(f.x, 1.0 - f.x)) * smoothstep(0.0, 0.13, min(f.y, 1.0 - f.y));
+        let far = smoothstep(0.35, 0.1, fine / size.y);
+        let body = mix(vec3<f32>(0.26, 0.105, 0.060), vec3<f32>(0.40, 0.19, 0.11), each) * (0.7 + 0.6 * hand.x);
+        color = mix(mix(body, vec3<f32>(0.31, 0.155, 0.095), 1.0 - far), tile ? body * 0.35 : vec3<f32>(0.42, 0.37, 0.30), (1.0 - gap) * far);
+        rough = 0.9;
+        shine = 0.4;
+    } else if (what == 20) {
+        // Cork.
+        color = mix(vec3<f32>(0.20, 0.105, 0.045), vec3<f32>(0.42, 0.26, 0.13), smoothstep(0.3, 0.7, noise(q * 14.0).y + 0.3 * close.x));
+        rough = 0.9;
+        high = 0.0005 * noise(q * 14.0).y;
+    } else if (what == 21) {
+        // Black slate, polished.
+        color = vec3<f32>(0.016, 0.017, 0.019) * (0.8 + 0.6 * hand.x);
+        rough = 0.14 + 0.08 * hand.z;
+    } else if (what == 22) {
+        // Lead.
+        color = vec3<f32>(0.22, 0.225, 0.24) * (0.7 + 0.6 * hand.x);
+        metal = 0.8;
+        rough = 0.5;
+        high = 0.0002 * close.x;
+    } else if (what == 23) {
+        // Woodwork painted many times over.
+        let w = wood(q, own, vec3<f32>(1.0), vec3<f32>(0.0), 0.009, 0.5, 0.5);
+        color = vec3<f32>(0.50, 0.50, 0.435) * (0.86 + 0.2 * hand.x);
+        rough = 0.36 + 0.16 * hand.z;
+        high = 0.00010 * w.ring + 0.0004 * hand.x + 0.00006 * close.x;
+    } else if (what == 24) {
+        // Cord.
+        let lay = sin(q.x * 2600.0 + q.y * 900.0);
+        color = vec3<f32>(0.33, 0.25, 0.15) * (0.8 + 0.2 * lay * smoothstep(0.0008, 0.0002, fine));
+        rough = 0.85;
+    } else if (what == 25) {
+        // What gives light: the lamp's glass.
+        color = vec3<f32>(0.75);
+        rough = 0.2;
+        out.emissive = vec3<f32>(1.0, 0.66, 0.32) * (2600.0 * params.lamps);
+    } else if (what == 26) {
+        // A window across the way: dark by day, and by night some have a light on.
+        let each = fract(own * 37.7);
+        color = vec3<f32>(0.03, 0.035, 0.04);
+        rough = 0.06;
+        out.emissive = mix(vec3<f32>(1.0, 0.62, 0.26), vec3<f32>(1.0, 0.78, 0.45), each) * (34.0 * step(0.45, each) * params.lamps * (0.6 + 0.8 * hand.x));
+    } else if (what == 28) {
+        // What is in a bottle: oil, spirit, shellac, by the piece.
+        color = mix(mix(vec3<f32>(0.52, 0.36, 0.08), vec3<f32>(0.21, 0.065, 0.014), smoothstep(0.2, 0.6, own)), vec3<f32>(0.10, 0.13, 0.12), smoothstep(0.75, 0.85, own));
+        rough = 0.08;
+    } else {
+        // Dressed stone.
+        color = vec3<f32>(0.42, 0.39, 0.33) * (0.75 + 0.5 * hand.x) * (0.9 + 0.2 * close.x);
+        rough = 0.85;
+        shine = 0.5;
+        high = 0.0008 * close.x;
+    }
+    out.base_color = color;
+    out.roughness = clamp(rough, 0.05, 1.0);
+    out.metallic = metal;
+    out.specular = shine;
+    if (high != 0.0) { out.normal = bumped(n, p, high); } else { out.normal = n; }
+    return out;
+}

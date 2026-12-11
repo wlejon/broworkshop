@@ -1,0 +1,42 @@
+// The air of the room: fine dust, that shows where the sun comes through it.
+module hook;
+
+import volume;
+import scene;
+import lighting;
+import sun_shaft;
+
+struct Params {
+    low: vec3<f32>,     // the room's corners, in the world
+    high: vec3<f32>,
+    dust: f32,          // its extinction, 1/m
+    sunny: f32,         // the share of the sun the room is lit with (light.js)
+    round: vec3<f32>,   // the light about in the room
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn volume(ray: volume::Ray) -> volume::Light {
+    // (Only the room's own air.)
+    let eye = scene::camera.eye_world.xyz;
+    let inv = vec3<f32>(1.0) / (ray.dir + vec3<f32>(1e-6));
+    let a = (params.low - eye) * inv;
+    let b = (params.high - eye) * inv;
+    let t0 = max(max(min(a.x, b.x), min(a.y, b.y)), max(min(a.z, b.z), 0.0));
+    let t1 = min(min(max(a.x, b.x), max(a.y, b.y)), min(max(a.z, b.z), ray.scene_dist));
+    if (t1 <= t0) { return volume::light(vec3<f32>(0.0), 1.0, ray.scene_dist); }
+    let steps = 14;
+    let step_ = (t1 - t0) / (steps as f32);
+    let off = fract(52.9829 * fract(0.06711056 * ray.pixel.x + 0.00583715 * ray.pixel.y) + 0.618034 * (volume::march_index() as f32));
+    var lit: f32 = 0.0;
+    for (var i: i32 = 0; i < steps; i += 1) {
+        let p = ray.dir * (t0 + (i as f32 + off) * step_);
+        lit += sun_shaft::at(p, 0.006);
+    }
+    lit /= steps as f32;
+    let c = dot(ray.dir, lighting::to_sun());
+    let g: f32 = 0.55;
+    let phase = (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * c, 1.5));
+    let t = exp(-params.dust * (t1 - t0));
+    let sun = volume::sun_light(ray.dir * (0.5 * (t0 + t1))) * (phase * lit * params.sunny);
+    return volume::light((sun + params.round * 0.0796) * (1.0 - t), t, 0.5 * (t0 + t1));
+}

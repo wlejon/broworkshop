@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Clockroom</title>
+<link rel="stylesheet" href="/lib/nature/ui.css">
+<style>
+#bar { width: 599px; margin-left: -300px; }
+</style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="status">drag to look  ·  WASD to walk</div>
+  <div id="tip"></div>
+  <div id="bar" class="waiting">
+    <div id="clock"><div id="hour"></div><div id="phase"></div></div>
+    <div id="time"><div id="sky"></div><div id="knob"></div></div>
+    <div id="flow" class="key"></div>
+    <div class="rule"></div>
+    <div id="lamp" class="key"></div>
+    <div id="sound" class="key"></div>
+    <div class="rule"></div>
+    <div id="back" class="key small"></div>
+    <div id="place"></div>
+    <div id="on" class="key small"></div>
+  </div>
+  <div id="cover">
+    <div id="title">CLOCKROOM</div>
+    <div id="line"><div id="compiled"></div><div id="filled"></div></div>
+    <div id="doing">finding the key</div>
+  </div>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

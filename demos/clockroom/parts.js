@@ -1,0 +1,22 @@
+// parts.js — what the room is made of as its page loads: its parts in their
+// order (loading.js), and its sounds (choir.js).
+
+/** The parts in the order they are made: what is said of each, and how much of the work it is. */
+export const PARTS = {
+    shell: ['opening the shutters', 0.6], bench: ['laying out the tools', 1], clocks: ['winding the clocks', 1.4], polish: ['polishing the brass', 1.6],
+    sound: ['listening', 0.7], light: ['letting the light in', 0.6],
+};
+
+const each = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
+/** Ticks and tocks of a kind of clock, by turns: even ones tick. */
+const beats = (kind, seed) => each(6, (i) => ['tick', seed + i, kind, i % 2 === 1]);
+
+/** Its sounds. */
+export const SOUNDS = {
+    great: beats('great', 301), deep: beats('deep', 311), plain: beats('plain', 321), light: beats('light', 331), stone: beats('stone', 341), skeleton: beats('skeleton', 351),
+    watch: each(4, (i) => ['ticking', 361 + i]),
+    bell: each(2, (i) => ['bell', 371 + i]), gong: each(2, (i) => ['gong', 381 + i]), cuckoo: each(2, (i) => ['cuckoo', 391 + i]),
+    lane: [['lane', 401]], creak: each(4, (i) => ['creak', 411 + i]),
+    bird: each(4, (i) => ['song', 'robin', 421 + i]),
+    chamber: [['chamber', 431]],
+};
