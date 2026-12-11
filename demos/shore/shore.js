@@ -11,6 +11,7 @@ import { createSea } from "/lib/nature/sea.js";
 import { createTerrain } from "/lib/nature/terrain.js";
 import { landAt, inland, rockyAt, REACH, told } from "/app/land.js";
 import { laying } from "/app/around.js";
+import { createStones, createGrass } from "/app/strewn.js";
 
 // The sun's and the moon's ways over the cove (day.js), which looks a little
 // west of north: in summer the sun goes down into the sea off the western head.
@@ -43,6 +44,7 @@ export async function createShore(scene, step) {
         wants: (x0, z0, side) => side > 300 || z0 + side > -150,
     });
     const about = [terrain.update], ground = terrain.node;
+    const stones = await createStones(scene, scans, about), grass = await createGrass(scene, about);
 
     const sun = scene.createLight({ type: 'directional', castsShadow: true });
     scene.setTemporalAA({ sharpness: 0.4 });
@@ -55,7 +57,7 @@ export async function createShore(scene, step) {
     const mist = scene.createVolume({ name: 'mist', ...await program('mist', { density: 0.001, height: 12, g: 0.66 }) });
     const day = createDay(scene, { sun, mist, clouds, sunWay: SUN, moonWay: MOON, haze: 0.0009 });
     const weather = await createWeather(scene, { day, breeze, water: sea.node, groundAt });
-    const year = createYear(scene, { plants: [ground], others: [], onTurn: (now) => day.setYear(now) });
+    const year = createYear(scene, { plants: [ground, ...grass], others: [], onTurn: (now) => day.setYear(now) });
     year.apply(1);
     sea.settle(40);
 
@@ -73,7 +75,7 @@ export async function createShore(scene, step) {
         sea.lay(eye);
         for (const lay of about) lay(eye);
     };
-    return { scene, day, year, weather, sun, mist, clouds, breeze, sea, ground, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
+    return { scene, day, year, weather, sun, mist, clouds, breeze, sea, ground, stones, grass, groundAt, update, stand, round: (x, z) => [x, z], far: 30000 };
 }
 
 /** Where the cove is looked at from. */
@@ -81,7 +83,8 @@ export const VIEWS = {
     beach: { eye: [4, 1.6, 14], at: [-14, 0.2, -30], fov: 50 },
     wash: { eye: [-3, 0.75, 6], at: [-16, 0.1, -14], fov: 46 },
     along: { eye: [-30, 1.6, 6], at: [10, 0.6, -6], fov: 50 },
-    head: { eye: [-44, 1.8, -6], at: [-46, 4, -60], fov: 50 },
+    head: { eye: [-80, 1.7, -24], at: [-20, 0, -52], fov: 50 },
+    rocks: { eye: [34, 1.5, 4], at: [56, 2.2, -24], fov: 50 },
     dune: { eye: [10, 1.7, 40], at: [-10, 0, -40], fov: 46 },
     above: { eye: [50, 55, 95], at: [-12, 0, -40], fov: 46 },
 };

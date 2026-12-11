@@ -105,6 +105,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     turf.roughness = 0.9;
     let hummock = lay(uv / (params.sizes.z * 5.0), TURF);
     turf.color *= 0.45 + 1.1 * smoothstep(0.25, 0.75, hummock.height);
+    // (And in broad drifts: thrift and bents gone brown, greener hollows, worn places.)
+    let drifts = scans.sample_lod(custom::repeat, vec3<f32>(turned.x / 57.0 + 0.3, turned.y / 57.0, SOFT), 1.0).w;
+    let rank = scans.sample_lod(custom::repeat, vec3<f32>(uv.x / 23.0, uv.y / 23.0 + 0.6, EARTH), 1.0).w;
+    turf.color = mix(turf.color, vec3<f32>(0.105, 0.085, 0.052) * (0.5 + turf.height), 0.75 * smoothstep(0.5, 0.72, 0.6 * drifts + 0.4 * rank));
+    turf.color = mix(turf.color, vec3<f32>(0.03, 0.047, 0.018) * (0.5 + turf.height), 0.7 * smoothstep(0.46, 0.3, 0.45 * drifts + 0.55 * rank));
     turf.tilt = turf.tilt + hummock.tilt;
     var earth = lay(turned / params.sizes.w, EARTH);
     earth.color = vec3<f32>(0.11, 0.085, 0.06) * (0.3 + 1.2 * earth.height);
@@ -114,7 +119,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Rock: what of it is headland, and what is too steep for anything else.
     // (Sand lies in its hollows, the deeper the more.)
     let drifted = smoothstep(0.75, 0.35, slope + 0.6 * (broad - 0.5)) * (0.25 + 0.75 * smoothstep(-0.8, -2.8, y));
-    let stands = smoothstep(0.35, 0.65, v.v0.x + 0.7 * (broad - 0.5) + 0.5 * (wide - 0.5) - 0.6 * drifted);
+    let stands = smoothstep(0.35, 0.65, v.v0.x + 0.6 * smoothstep(4.5, 7.0, y) * smoothstep(0.02, 0.3, v.v0.x) +0.7 * (broad - 0.5) + 0.5 * (wide - 0.5) - 0.6 * drifted);
     let bare = max(stands * (1.0 - smoothstep(0.35, 0.65, v.color.x + 0.3 * (turf.height - 0.5))), smoothstep(0.85, 1.2, slope + 0.5 * (broad - 0.5)));
     var crag = s.normal;
     if (bare > 0.001) {

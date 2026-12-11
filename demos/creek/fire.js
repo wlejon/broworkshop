@@ -3,7 +3,7 @@
 // It is lit by dark, and cold by day unless one lights it; rain puts it out.
 import { grid, hook, program, Rows } from "/lib/nature/build.js";
 import { random, noise, smooth, landAt, HEARTH } from "/app/land.js";
-import { stoneMesh } from "/app/stones.js";
+import { stoneMesh } from "/lib/nature/stones.js";
 import { createBurn } from "/app/burn.js";
 
 const CANDELA = 640; // at its height; the night it lights is day.js's, not a real one's

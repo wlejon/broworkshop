@@ -35,7 +35,7 @@ export const STACKS = [[-40, -66, 4.6, 12.5], [-33.5, -72, 2.6, 4.2], [31, -34, 
 function beach(s, x, z) {
     if (s < 0) {
         const bar = Math.exp(-(((s + 31) / 9) ** 2)) * (0.22 + 0.3 * noise(x / 23, 5.2, 0.5));
-        return -Math.min(4.5, 0.17 * (Math.pow(1.5 - s, 2 / 3) - 1.3104)) + bar;
+        return -Math.min(4.5, 0.17 * (Math.pow(1.5 - s, 2 / 3) - 1.3104)) + bar - 6 * smooth(-48, -125, s);
     }
     const berm = 1.15 * (1 - Math.exp(-s * 0.085)), back = smooth(21, 37, s);
     const dunes = back * (2.5 + 1.5 * noise(x / 15, 2.6, z / 15) + 0.9 * noise(x / 6.1, 8.2, z / 6.1)) + 0.35 * smooth(18, 24, s) * noise(x / 4.3, 6.4, z / 4.3);
@@ -46,7 +46,7 @@ function headland(s0, x, z) {
     const s = s0 + 1.7 * noise(x / 6.5, 4.4, z / 6.5) + 0.6 * noise(x / 2.1, 9.4, z / 2.1);
     const tall = 15 + 5 * noise(x / 37, 0.4, z / 60), up = smooth(4.5, 11.5, s);
     const shelf = (0.8 * noise(x / 3.7, 3.3, z / 3.7) + 0.4 * noise(x / 1.4, 5.3, z / 1.4)) * smooth(-45, -8, s) * (1 - up);
-    const y = -0.5 - 4 * smooth(-3, -42, s) + 1.5 * smooth(-2, 4.5, s) + tall * up + 0.07 * Math.min(120, Math.max(0, s - 11));
+    const y = -0.5 - 4 * smooth(-3, -42, s) - 6 * smooth(-35, -85, s) + 1.5 * smooth(-2, 4.5, s) + tall * up + 0.07 * Math.min(120, Math.max(0, s - 11));
     // Its beds weather back by turns, and leave ledges.
     return y + shelf + 0.15 * up * (1 - smooth(11, 15, s)) * Math.sin(6.2832 * y / 1.15 + 2.5 * noise(x / 11, 7.1, z / 11));
 }

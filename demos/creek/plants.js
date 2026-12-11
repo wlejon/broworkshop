@@ -2,37 +2,11 @@
 // conifers on its sides, in whorls of needled boughs, and the willow scrub.
 // Near by, the twigs of the last two are cards with a drawn twig on each.
 import { hook, Rows, Soup, unit, cross } from "/lib/nature/build.js";
+import { sow } from "/lib/nature/sward.js";
 import { SPRIGS, spruceSprigs, willowSprigs } from "/app/sprigs.js";
 import { createBrush } from "/app/brush.js";
 import { layAbout, eachSite } from "/app/around.js";
 import { noise, random, middle, halfWidth, pastEdge, landAt, slopeAt, smooth } from "/app/land.js";
-
-/** A tuft: `blades` of them, each `segs` long, spread over `reach` m and widened by `wide`. */
-function tuftMesh(seed, blades, segs, reach, wide, tall) {
-    const rnd = random(seed), out = new Soup();
-    for (let b = 0; b < blades; b++) {
-        const a = rnd() * 6.283, r = reach * Math.sqrt(rnd()), x = r * Math.cos(a), z = r * Math.sin(a);
-        const lean = a + (rnd() - 0.5) * 2.4, h = tall * (0.45 + 0.75 * rnd() ** 1.5), bend = h * (0.2 + 0.75 * rnd()), w = wide * (0.0014 + 0.0012 * rnd()), own = rnd();
-        const dx = Math.cos(lean), dz = Math.sin(lean), twist = rnd() * 1.2 - 0.6;
-        const sx = -Math.sin(lean + twist), sz = Math.cos(lean + twist);
-        let prev = -1;
-        for (let k = 0; k <= segs; k++) {
-            const t = k / segs, o = bend * t * t, y = h * (t - 0.28 * t * t * (bend / h)), half = w * (1 - t ** 2.2) * (0.7 + 0.5 * Math.min(1, t * 4));
-            const n = unit([-dx * (h - 0.4 * bend), 2 * bend * t + 0.02, -dz * (h - 0.4 * bend)]), px = x + dx * o, pz = z + dz * o, c = [t, own, 0, 1];
-            if (k === segs) {
-                const tip = out.vertex([px, y, pz], n, c, 0, h);
-                out.i.push(prev, prev + 1, tip);
-            } else {
-                // (uv: across the blade, -1..1, and how far up it, m.)
-                const l = out.vertex([px - sx * half, y, pz - sz * half], n, c, -1, h * t);
-                out.vertex([px + sx * half, y, pz + sz * half], n, c, 1, h * t);
-                if (prev >= 0) out.i.push(prev, prev + 1, l, l, prev + 1, l + 1);
-                prev = l;
-            }
-        }
-    }
-    return out.mesh();
-}
 
 /**
  * A bush of unit height: stems splaying from one root, each forked, with
@@ -130,34 +104,14 @@ export async function createGrass(scene, scans, about, round) {
     // they stand for more of them. Under and between them by the stream last
     // year's blades lying flat and cushions of moss, and along the cut bank
     // the turf's lip, hanging over it. `thick` is how many a square metre (of
-    // the lip, a metre), and a level [blades, lengths, breadth, how far out
-    // they stand (m), to what distance].
-    const SOWN = [
+    // the lip, a metre); sward.js has the rest.
+    nodes.push(...await sow(scene, layAbout, [
         { name: 'sward', sort: 0, kinds: 4, thick: 84, cell: 2, tall: 0.19, levels: [[42, 9, 1, 0.085, 1.3], [42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [11, 2, 3.2, 0.1, 17]] },
         { name: 'mid sward', sort: 0, kinds: 4, thick: 15, cell: 5, tall: 0.2, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [22, 2, 2.6, 0.16, 20], [12, 1, 5, 0.22, 46]] },
         { name: 'far sward', sort: 0, kinds: 4, thick: 6, cell: 12, tall: 0.22, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [26, 2, 2.6, 0.2, 24], [12, 1, 6, 0.32, 60], [6, 1, 13, 0.4, 140]] },
         { name: 'floor', sort: 1, kinds: 4, thick: 380, cell: 1, tall: 0.17, levels: [[34, 7, 1.1, 0.11, 1.1], [34, 2, 1.1, 0.11, 3.5], [12, 1, 2.6, 0.11, 12]] },
-        { name: 'lip', sort: 2, kinds: 4, thick: 220, cell: 2, tall: 0.2, along: true, levels: [[30, 8, 1.1, 0.07, 1.5], [30, 3, 1.1, 0.07, 7], [10, 2, 3, 0.07, 60]] },
-    ];
-    for (const [s, { name, sort, kinds, thick, cell, tall, casts = true, along = false, levels }] of SOWN.entries()) {
-        for (let k = 0; k < kinds; k++) {
-            const seed = 100 + 10 * s + k, reach = levels.at(-1)[4];
-            // (Of the nearest two, the plainer casts the shadows of both.)
-            const caster = levels.findIndex((l) => l[4] > 2);
-            const lods = levels.map(([blades, segs, wide, out, to], i) => ({
-                mesh: tuftMesh(800 + seed, blades, segs, out, wide, tall), minDistance: i ? levels[i - 1][4] : 0, maxDistance: to, fade: 0.25, castsShadow: casts && i === caster,
-            }));
-            const node = scene.createInstancedMesh({ name: `${name} ${k}`, mesh: lods[0].mesh, capacity: 1, lods, doubleSided: true, castsShadow: casts });
-            node.cullMargin = 0.1;
-            await hook(node, 'grass', { dew: 0 });
-            node.hookStill = true;
-            nodes.push(node);
-            about.push(layAbout(node, {
-                kernel: 'k_tufts', cell, per: Math.round(thick * cell * (along ? 1 : cell) / kinds), reach, along: along && middle,
-                settings: { seed, sort, reach: levels.at(-1)[3], tall }, wants: (x, z, side) => along || pastEdge(x + side / 2, z + side / 2) > -side,
-            }));
-        }
-    }
+        { name: 'lip', sort: 2, kinds: 4, thick: 220, cell: 2, tall: 0.2, along: middle, levels: [[30, 8, 1.1, 0.07, 1.5], [30, 3, 1.1, 0.07, 7], [10, 2, 3, 0.07, 60]] },
+    ], about, (x, z, side) => pastEdge(x + side / 2, z + side / 2) > -side));
     nodes.push(createRoots(scene));
 
     // Willow scrub in thickets on the flat and up the gullies, clear of the

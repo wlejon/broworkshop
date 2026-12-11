@@ -47,7 +47,6 @@ The ground, the sky, the hour, the weather, the year and the page are
 | `fireflies.js`, `shaders/firefly.bk` | fireflies over the damp grass on warm, dry nights, each with its own beat |
 | `sound.js` | each sound in its place, heard from the camera, by the hour and the wind |
 | `shaders/flame.bk` | that gas seen, its soot alight by its heat, by the eye and by the water |
-| `shaders/drift.bk` | how the snow lies by the creek, and how thick: none in the water or by the fire, thin along the edge |
 | `shaders/*.bk` | a hook for each kind of thing |
 | `tests/look.js` | a still of every view with its GPU time, at any hours named |
 | `make_video.js`, `join_video.sh` | a minute's film of a year here, shot by shot (picture by `VideoEncoder`, sound by the audio engine's own recording), and the joining of them into one |

@@ -39,6 +39,9 @@ of thing laid about the eye.
 | `terrain.js`, `shaders/tiles.bk`, `shaders/tile.bk` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it; `tile.bk` is a tile's corner in the ground's hook |
 | `sea.js`, `shaders/sea.bk`, `swell.bk`, `chop.bk`, `surf.bk`, `lace.bk` | a sea from the sand to the horizon: a swell in sets, the wind's own waves on it, and near the shore the water worked out over the place's bed |
 | `shaders/mirror.bk`, `rings.bk` | what water mirrors, the frame's own and the sky's; the rings of rain on it |
+| `sward.js`, `shaders/grass.bk` | grass: tufts of blades, sown about the eye by the place's `k_tufts` in sowings each thinner than the last and reaching farther; its colour, its sway, the drops on it |
+| `stones.js`, `shaders/stone.bk` | stones, from grit to blocks, laid about the eye by the place's `k_stones`: their shapes, a rock's scan on them, moss, the sea's black and weed |
+| `shaders/drift.bk` | how snow lies by water, and how thick: none in it or by a fire, thin along the edge |
 | `quads.js` | the square tiles, finer the nearer, that the ground and the sea are drawn in |
 | `carve.js`, `shaders/carve.bk` | high land eroded on the GPU as its place loads: the land rises, streams cut down by what drains through them, and slopes fall back to what their beds of rock will hold |
 | `shaders/landform.bk` | what a `land.bk` is made of: the noise, the worn land, a scan's height |

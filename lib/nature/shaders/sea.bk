@@ -110,7 +110,10 @@ fn net(p: vec2<f32>, flow: vec2<f32>, time: f32) -> vec2<f32> {
     let w = abs(2.0 * a - 1.0);
     let x = lace.sample(custom::surface_repeat, (p - flow * (a - 0.5) * PERIOD) / 2.9+ 0.37 * floor(ph));
     let y = lace.sample(custom::surface_repeat, (p - flow * (b - 0.5) * PERIOD) / 2.9+ 0.37 * floor(ph + 0.5) + 0.5);
-    return mix(x.xy, y.xy, w);
+    // (Thick here and thin there: shreds of it, and lanes of clear water.)
+    let q = p - flow * (0.5 * sin(time * 0.4));
+    let shreds = lace.sample_lod(custom::repeat, vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) / 8.3, 4.5).x + 0.6 * lace.sample_lod(custom::repeat, q / 21.0, 5.0).x;
+    return mix(x.xy, y.xy, w) * vec2<f32>(mix(0.35, 1.2, smoothstep(0.3, 0.72, shreds)), 1.0);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -176,7 +179,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let c1 = clamp(dot(view, n), 0.02, 1.0);
     let bent = -view * eta + n * (eta * c1 - sqrt(1.0 - eta * eta * (1.0 - c1 * c1)));
     let through = (scene::linear_depth(scene::sample_scene_depth(uv)) - surface) / max(surface, 1e-3) * dist;
-    let down = min(max(through, 0.0) * view.y, deep + 0.3);
+    // (The grid's bed is no deeper than the swell's: past that the frame says.)
+    let down = min(max(through, 0.0) * view.y, deep + 0.3 + 8.0 * smoothstep(3.4, 4.1, deep));
     let cb = scene::clip(v.world_pos + bent * (down / max(-bent.y, 0.2)));
     let bend = cb.xy / cb.w * 0.5 + vec2<f32>(0.5) - uv;
     let room = select(bend > vec2<f32>(0.0), vec2<f32>(1.0) - uv, uv);

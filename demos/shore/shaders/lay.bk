@@ -6,7 +6,68 @@ import laying;
 
 const PI2: f32 = 6.2831853;
 
-const MARRAM: i32 = 0;      // stiff and tall, in clumps on the dunes
+// What the heads break into: buff, rust and grey, as their beds are.
+fn tone_of(r: f32) -> vec3<f32> {
+    if (r < 0.35) { return vec3<f32>(1.35, 1.15, 0.9); }
+    if (r < 0.55) { return vec3<f32>(1.1, 0.8, 0.58); }
+    if (r < 0.85) { return vec3<f32>(0.75, 0.74, 0.72); }
+    if (r < 0.95) { return vec3<f32>(0.5, 0.5, 0.52); }
+    return vec3<f32>(2.0, 1.95, 1.85);
+}
+
+const SHINGLE: i32 = 0;     // worn round, banked along the cliffs' feet and in drifts at the top of the tide
+const BLOCKS: i32 = 1;      // fallen from the cliffs, where they lie
+
+struct Stones {
+    per: i32,             // how many a cell
+    cell: f32,            // a cell's side (m)
+    seed: i32,
+    sort: i32,
+    least: f32,           // their sizes (m), many small and few large
+    most: f32,
+}
+
+@kernel @grid(1)
+fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows: write_store<f32, 1>, spheres: write_store<f32, 1>, s: Stones) {
+    let q = 4 * (g.x() / s.per);
+    let k = g.x() % s.per;
+    let i = cells[q + 2] * s.per + k;
+    if (cells[q + 3] == 0) { laying::none(spheres, i); return; }
+    let cx = cells[q];
+    let cz = cells[q + 1];
+    let d = laying::dice(cx, cz, k, s.seed);
+    let at = laying::spread(k, s.per, d, cx, cz, s.seed);
+    let x = ((cx as f32) + at.x) * s.cell;
+    let z = ((cz as f32) + at.y) * s.cell;
+    let r = land::rocky(x, z);
+    let y = land::land_at(worn, x, z);
+    if (y < -1.6 || y > 4.5) { laying::none(spheres, i); return; }
+    let foot = smoothstep(0.03, 0.2, r + 0.08 * land::noise(x / 5.0, 2.8, z / 5.0)) * smoothstep(4.5, 2.2, y);
+    let patchy = land::noise(x / 6.3, 8.8, z / 6.3) + 0.5 * land::noise(x / 1.7, 3.8, z / 1.7);
+    var share: f32 = 0.0;
+    var size: f32 = 0.0;
+    var sunk: f32 = 0.1;
+    let a = pow(s.least, -2.2);
+    let b = pow(s.most, -2.2);
+    size = pow(mix(b, a, laying::die(d, 1u)), -1.0 / 2.2);
+    if (s.sort == SHINGLE) {
+        // (The tide leaves them in lines along its top.)
+        let line = exp(-pow((y - 0.98 - 0.05 * land::noise(x / 9.0, 1.8, z / 9.0)) / 0.07, 2.0)) * smoothstep(0.0, 0.5, patchy) * 0.25;
+        share = max(foot * smoothstep(-0.35, 0.15, patchy) * smoothstep(0.1, 0.6, y), line);
+        sunk = 0.12 + 0.3 * laying::die(d, 2u) * (1.0 - foot);
+    } else {
+        share = foot * smoothstep(-0.2, 0.4, patchy) * 0.9;
+    }
+    if (laying::die(d, 3u) >= share || land::slope_at(worn, x, z, 0.3) > 1.1) { laying::none(spheres, i); return; }
+    let tone = tone_of(laying::die(d, 4u)) * (0.8 + 0.4 * laying::die(d, 5u));
+    let tip = select(s.sort == BLOCKS, 0.9, 0.6);
+    let turn = vec3<f32>(laying::die(d, 6u) * PI2, (laying::die(d, 7u) - 0.5) * tip, (laying::die(d, 8u) - 0.5) * tip);
+    let e = 0.7 * size;
+    let low = min(min(land::land_at(worn, x - e, z), land::land_at(worn, x + e, z)), min(land::land_at(worn, x, z - e), land::land_at(worn, x, z + e)));
+    laying::put(rows, spheres, i, turn, size, vec3<f32>(x, low + size * sunk, z), vec4<f32>(tone, size), 0.0, size * 1.75);
+}
+
+const MARRAM: i32 = 0;     // stiff and tall, in clumps on the dunes
 const TURF: i32 = 1;        // short, behind them and on the headlands
 
 struct Tufts {
@@ -30,13 +91,14 @@ fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
     let at = laying::spread(k, t.per, d, cx, cz, t.seed);
     let x = ((cx as f32) + at.x) * t.cell;
     let z = ((cz as f32) + at.y) * t.cell;
+    if (land::inland(x, z) < 8.0) { laying::none(spheres, i); return; }
     let soil = land::soil_at(x, z);
     let slope = land::slope_at(worn, x, z, 0.12);
     var cover = land::grass_at(x, z, soil, slope);
     if (t.sort == MARRAM) { cover *= smoothstep(0.85, 0.3, soil); } else { cover *= smoothstep(0.35, 0.8, soil); }
     if (laying::die(d, 2u) > cover) { laying::none(spheres, i); return; }
     let s = (0.6 + 0.55 * cover + 0.25 * land::noise(x * 0.8, 1.1, z * 0.8)) * (0.75 + 0.5 * laying::die(d, 3u));
-    let dry = clamp(0.35 + 0.5 * land::noise(x * 0.16, 4.2, z * 0.16) + 0.25 * land::noise(x * 0.9, 5.2, z * 0.9), 0.0, 1.0);
+    let dry = clamp(select(t.sort == MARRAM, 0.58, 0.35) +0.5 * land::noise(x * 0.16, 4.2, z * 0.16) + 0.25 * land::noise(x * 0.9, 5.2, z * 0.9), 0.0, 1.0);
     laying::put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.012, z), vec4<f32>(x, z, laying::die(d, 1u) * PI2, dry),
         0.5 * t.tall * s, s * (0.6 * t.tall + t.reach));
 }

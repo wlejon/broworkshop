@@ -17,6 +17,7 @@ struct Params {
     earthy: f32,       // how much loam is caked on it (0..1)
     bedded: f32,       // whether it lies among others in the bar's sand (0..1)
     hearth: vec2<f32>, // where the fire is (x, z)
+    tide: f32,         // how high the sea has blackened it (m), and weed grows on it half as high; 0 for none
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var rock: texture2d<vec4<f32>>;
@@ -82,6 +83,13 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         m.color = mix(m.color, m.color * vec3<f32>(0.5, 0.45, 0.39), foot);
         m.roughness = mix(m.roughness, 0.95, foot);
         out.sky_visibility = 1.0 - 0.7 * foot;
+    }
+    if (params.tide > 0.0) {
+        let up = (y + 0.5 * (m.height - 0.5) + 0.35 * (rock.sample_lod(custom::repeat, p.xz * 0.6, 4.0).w - 0.5)) / params.tide;
+        m.color = mix(m.color, vec3<f32>(0.034, 0.032, 0.03) * (0.5 + 1.2 * m.height), 0.8 * smoothstep(1.0, 0.65, up));
+        m.color = mix(m.color, mix(vec3<f32>(0.05, 0.038, 0.012), vec3<f32>(0.03, 0.05, 0.012), m.height) * (0.4 + 1.2 * m.height), 
+            // (Not on what the waves roll about.)
+            smoothstep(0.5, 0.25, up) * smoothstep(-0.2, 0.6, s.normal.y) * smoothstep(0.25, 0.6, v.instance_color.w));
     }
     m = matter::wetted(m, wet);
     out.snow = drift::lies(vec3<f32>(v.world_pos.x + scene::camera.eye_world.x, y, v.world_pos.z + scene::camera.eye_world.z), params.hearth);

@@ -29,7 +29,7 @@ fn index(g: Grid, x: i32, z: i32) -> i32 { return clamp(z, 0, g.nz - 1) * g.nx +
 @kernel @grid(2)
 fn k_bed(g: grid<2>, worn: read_store<f32, 1>, bed: write_store<f32, 1>, s: Grid) {
     let p = s.corner + vec2<f32>(g.x() as f32, g.y() as f32) * s.cell;
-    bed[g.y() * s.nx + g.x()] = land::land_at(worn, p.x, p.y);
+    bed[g.y() * s.nx + g.x()] = max(land::land_at(worn, p.x, p.y), -swell::DEPTH);
 }
 
 // Still water to begin with: its depth, its flow, its foam none.

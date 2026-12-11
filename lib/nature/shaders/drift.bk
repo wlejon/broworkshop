@@ -1,10 +1,10 @@
-// How the snow lies by the creek: none in the water or within the fire's
-// warmth, thin along the stream's edge and deep on the flat.
+// How the snow lies by water: none in it or within a fire's warmth, thin
+// along its edge and deep on the flat.
 module drift;
 
 import scene;
 
-// The share of the glen's snow that lies at p (the world's), the fire at
+// The share of the land's snow that lies at p (the world's), the fire at
 // `hearth` (x, z).
 pub fn lies(p: vec3<f32>, hearth: vec2<f32>) -> f32 {
     let off = length(p.xz - hearth) + 0.16 * sin(p.x * 7.0 + 2.0 * sin(p.z * 5.0)) + 0.08 * sin(p.z * 17.0);
