@@ -62,6 +62,13 @@ fn cells(reef: read_store<f32, 1>, r: Reef, p: vec3<f32>) -> f32 {
 
 fn unit(v: vec3<f32>) -> vec3<f32> { return v / max(length(v), 1e-5); }
 
+// The way out from the rock about q, as it lies over e m.
+fn slope(reef: read_store<f32, 1>, r: Reef, q: vec3<f32>, e: f32) -> vec3<f32> {
+    return unit(vec3<f32>(cells(reef, r, q + vec3<f32>(e, 0.0, 0.0)) - cells(reef, r, q - vec3<f32>(e, 0.0, 0.0)),
+                          cells(reef, r, q + vec3<f32>(0.0, e, 0.0)) - cells(reef, r, q - vec3<f32>(0.0, e, 0.0)),
+                          cells(reef, r, q + vec3<f32>(0.0, 0.0, e)) - cells(reef, r, q - vec3<f32>(0.0, 0.0, e))));
+}
+
 // Where each begins: about its home.
 @kernel @grid(1)
 fn k_begin(g: grid<1>, homes: read_store<vec4<f32>, 1>, state: write_store<vec4<f32>, 1>, k: Kind) {
@@ -163,7 +170,14 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
         // It wanders over its place, as high as it likes.
         let w = 0.23 + 0.3 * own;
         let o = vec3<f32>(sin(time * w + 40.0 * own) + 0.5 * sin(time * 2.3 * w + 9.0 * own), 0.45 * sin(time * 1.4 * w + 20.0 * own), cos(time * 0.8 * w + 60.0 * own) + 0.5 * cos(time * 1.9 * w + 5.0 * own));
-        to = home.xyz + vec3<f32>(0.0, k.keeps + 0.4 * k.ranges * die(i, 6), 0.0) + o * (0.5 * k.ranges);
+        let over = vec3<f32>(0.0, k.keeps + 0.4 * k.ranges * die(i, 6), 0.0) + o * (0.5 * k.ranges);
+        // (Never to a place in the rock, as there may be one over a home under a ledge.)
+        var part: f32 = 1.0;
+        for (var n: i32 = 0; n < 4; n += 1) {
+            if (cells(reef, r, home.xyz + over * part) < 0.6 * k.keeps) { part *= 0.6; }
+        }
+        to = home.xyz + over * part;
+        to += slope(reef, r, to, 0.2) * max(0.6 * k.keeps - cells(reef, r, to), 0.0);
         strays = 0.25 * k.ranges;
     }
     let hides = k.out < 0.5;
@@ -185,11 +199,7 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
     let near = min(cells(reef, r, p), cells(reef, r, ahead));
     let keeps = select(hides, 0.04, k.keeps);
     if (near < 2.0 * keeps) {
-        let e = 0.2;
-        let q = mix(p, ahead, 0.5);
-        let up = unit(vec3<f32>(cells(reef, r, q + vec3<f32>(e, 0.0, 0.0)) - cells(reef, r, q - vec3<f32>(e, 0.0, 0.0)),
-                                cells(reef, r, q + vec3<f32>(0.0, e, 0.0)) - cells(reef, r, q - vec3<f32>(0.0, e, 0.0)),
-                                cells(reef, r, q + vec3<f32>(0.0, 0.0, e)) - cells(reef, r, q - vec3<f32>(0.0, 0.0, e))));
+        let up = slope(reef, r, mix(p, ahead, 0.5), 0.2);
         let hard = clamp(2.0 - near / keeps, 0.0, 2.5);
         want += up * (hard * (0.6 * pace + 0.12));
         want -= up * min(dot(want, up), 0.0) * clamp(hard, 0.0, 1.0);
@@ -242,10 +252,19 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
         // (So far in that no way is plainly out: straight on to where it is bound, which is in the open.)
         at = p + unit(way) * (0.6 * dt);
     } else if (deep < 0.03 && !hides) {
-        let e = 0.16;
-        at += unit(vec3<f32>(cells(reef, r, at + vec3<f32>(e, 0.0, 0.0)) - deep, cells(reef, r, at + vec3<f32>(0.0, e, 0.0)) - deep, cells(reef, r, at + vec3<f32>(0.0, 0.0, e)) - deep)) * (0.03 - deep);
+        at += slope(reef, r, at, 0.2) * (0.03 - deep);
+        // (In a crease the one side pushes it into the other.)
+        at += slope(reef, r, at, 0.2) * max(0.03 - cells(reef, r, at), 0.0);
+        // (A pocket closed all round, the slope near by leading nowhere: the
+        // slope over more of the rock about it leads over its rim.)
+        if (cells(reef, r, at) < -0.01) { at += slope(reef, r, at, 0.6) * (1.2 * dt); }
     }
     // Home, it is in some hole out of sight; and comes out of it again.
+    // (Held in the rock a second, by a pocket its own steering leads it back
+    // to: it is taken in, and comes out again where it was bound, as a fish
+    // out of a hole.)
+    var held: f32 = select(cells(reef, r, at) < -0.01 && !hides, now[WORDS * i + 3].y + dt, 0.0);
+    if (held > 1.0) { at = to; out = 0.0; held = 0.0; }
     if (hides) { out = max(0.0, out - select(far < 0.5, 1.2, 0.0) * dt); } else { out = min(1.0, out + 0.5 * dt * step(0.4 * own, fract(time * 0.05 + own) + 0.5)); }
 
     let works = length(go) / k.size;
@@ -254,7 +273,7 @@ fn k_swim(g: grid<1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>
     next[WORDS * i] = vec4<f32>(at, beat - PI2 * floor(beat / PI2));
     next[WORDS * i + 1] = vec4<f32>(go, effort);
     next[WORDS * i + 2] = vec4<f32>(faces, bends);
-    next[WORDS * i + 3] = vec4<f32>(out, 0.0, 0.0, 0.0);
+    next[WORDS * i + 3] = vec4<f32>(out, held, 0.0, 0.0);
 
     // Its row: nose along +z, leaning into its turns, carried by the surge.
     let s = k.size * (0.78 + 0.44 * die(i, 8)) * smoothstep(0.0, 1.0, out);

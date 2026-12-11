@@ -56,7 +56,7 @@ export async function createShoals(scene, { garden, shape, net }) {
     const { CELLS, HELD } = m.consts, filled = bro.kernel.createBuffer(4 * CELLS), held = bro.kernel.createBuffer(4 * CELLS * HELD), rnd = random(3344), made = {};
     const { buffer: reef, ...grid } = shape.field;
     for (const [name, kind] of Object.entries(KINDS)) {
-        const homes = kind.way ?? dwellings(garden.colonies.filter((c) => kind.about.includes(c.kind)), kind, rnd);
+        const homes = kind.way ?? dwellings(garden.colonies.filter((c) => kind.about.includes(c.kind)), shape, kind, rnd);
         if (!homes.length) continue;
         const { count, size, mode, parties, cruise, dash, turn, room, sense, with_, ranges, keeps, stays = 1, crowd = 0, wary = 0.7 + 1.6 * kind.size } = kind;
         const told = { count, homes: homes.length, mode, parties, size, cruise, dash, turn, room, sense, with_, ranges, keeps, stays, wary, crowd, out: 1 };
@@ -102,10 +102,12 @@ export async function createShoals(scene, { garden, shape, net }) {
 }
 
 /** As many of the colonies as the kind has homes, well apart, `over` their size off the rock: the places it lives by. */
-function dwellings(colonies, { homes: count, over = 0.25 }, rnd) {
+function dwellings(colonies, shape, { homes: count, keeps, over = 0.25 }, rnd) {
     const left = [...colonies], homes = [];
     while (homes.length < count && left.length) {
         const c = left.splice(Math.floor(rnd() * left.length), 1)[0], p = c.p.map((v, i) => v + over * c.size * c.n[i]);
+        // (In a crack no fish of the kind could turn about.)
+        if (shape.clear(...p) < 0.5 * keeps || shape.clear(p[0], p[1] + keeps, p[2]) < 0.8 * keeps) continue;
         if (homes.some((h) => Math.hypot(h[0] - p[0], h[1] - p[1], h[2] - p[2]) < 1.2)) continue;
         homes.push(p);
     }
