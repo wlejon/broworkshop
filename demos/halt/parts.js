@@ -29,6 +29,6 @@ export const SOUNDS = {
     air: [['air', 21, { seconds: 19, low: 160, high: 620 }], ['air', 22, { seconds: 23, low: 190, high: 760 }]],
     rustle: [['air', 23, { low: 1800, high: 5200 }]],
     crowns: [['leafage', 41, { seconds: 17 }], ['leafage', 43, { seconds: 19 }]],
-    ...Object.fromEntries(['robin', 'blackbird', 'wren', 'owl'].map((kind, k) => [kind, each(4, (i) => ['song', kind, 50 * k + i + 3001])])),
+    ...Object.fromEntries(['robin', 'blackbird', 'wren', 'owl', 'cow', 'jackdaw'].map((kind, k) => [kind, each(4, (i) => ['song', kind, 50 * k + i + 3001])])),
     glen: [['glen', 5]],
 };

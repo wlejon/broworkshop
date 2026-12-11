@@ -1,9 +1,11 @@
 // Halt: a car comes, stands with its doors at the platform and goes, the
 // crossing shuts for it and the signals clear, and it comes back the other
 // way; the lamps are lit at dusk; rain falls on no one under the canopy; one
-// keeps off the line from the platform; and it is all heard.
+// keeps off the line from the platform; the cows graze, the leaves fall and the
+// jackdaws keep their hours; and it is all heard.
 // Run: scripts/validate.sh demos/halt
 import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
+import { landAt } from "/app/land.js";
 
 waitFor(() => Boolean(globalThis.halt), 'the halt', 120000);
 const { halt } = globalThis, { scene, look, day, car, service, track, weather, sound, roofs, lights, groundAt, round, stand, VIEWS, HOURS } = halt;
@@ -93,7 +95,55 @@ test('one walks on the platform and not off its edge, round the waiting room, an
     check(groundAt(4, 33) < 0.6 && groundAt(4, 33) > -0.4, 'the ramp goes down');
 });
 
+test('the cows graze in their field, look up as a car goes by, and are in for the winter', () => {
+    const { cattle, year } = halt, { each } = cattle, was = each.map((c) => [c.x, c.z]);
+    weather.set({ grey: 0, rain: 0, wet: 0 });
+    day.apply(HOURS.day);
+    stand([5, 2.5, 10]);
+    let closest = 1e9;
+    for (let s = 0; s < 60; s += 1) {
+        run(1);
+        for (const a of each) for (const b of each) if (a !== b) closest = Math.min(closest, Math.hypot(a.x - b.x, a.z - b.z));
+    }
+    const went = each.map((c, i) => Math.hypot(c.x - was[i][0], c.z - was[i][1]));
+    check(each.every((c) => c.x > 19 && Math.abs(c.node.position[1] - landAt(c.x, c.z)) < 0.9), 'all in the field, on the ground');
+    check(went.filter((d) => d > 0.3).length >= 3 && each.every((c, i) => !c.lies || went[i] === 0), `some have gone on (${went.map((d) => d.toFixed(1)).join(' ')} m)`);
+    check(closest > 1.2, `none through another (${closest.toFixed(1)} m)`);
+    service.call(120);
+    let looking = 0;
+    for (let s = 0; s < 25; s++) { run(1); looking = Math.max(looking, each.filter((c) => c.watched && c.head < 0.3).length); }
+    check(looking >= 4, `${looking} look up at once`);
+    year.apply(3);
+    run(0.2);
+    check(each.every((c) => !c.node.visible), 'none out in winter');
+    year.apply(2);
+    run(0.2);
+    check(each.every((c) => c.node.visible), 'and out again');
+});
+
+test('leaves come down, are thrown up by a car, and lie still', () => {
+    const { fallen } = halt;
+    for (let s = 0; s < 80 && service.stage !== 'away'; s++) run(1);
+    run(20);
+    const calm = fallen.loose.length;
+    service.call(200);
+    let most = 0;
+    for (let s = 0; s < 30; s++) { run(0.5); most = Math.max(most, fallen.loose.length); }
+    check(calm < 120 && most > calm + 20, `${calm} of themselves, ${most} with the car`);
+    check(fallen.loose.every((l) => l.p[1] > landAt(l.p[0], l.p[2])), 'none in the ground');
+});
+
+test('jackdaws are about by day and gone by night', () => {
+    const { node, birds } = halt.birds.flocks.jackdaw;
+    check(node.visible && birds.every((b) => b.p[1] > landAt(b.p[0], b.p[2]) + 2), 'on the wing');
+    day.apply(HOURS.night);
+    run(50);
+    check(!node.visible, 'gone home');
+    day.apply(HOURS.day);
+});
+
 test('the rain is heard, and the car over it', () => {
+    weather.set({ grey: 1, rain: 1, wet: 1 });
     sound.mute(false);
     look('platform');
     const rate = sound.ctx.sampleRate;

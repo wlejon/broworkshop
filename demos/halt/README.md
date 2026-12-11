@@ -45,6 +45,9 @@ are white ahead and red behind, and the light of its windows goes with it.
 | `shaders/ground.bk`, `puddle.bk` | how the ground looks, and where water stands |
 | `strewn.js` | ballast, grass, birches |
 | `country.js` | the hedges, the trees in them, the houses |
+| `cattle.js`, `shaders/cow.bk` | a few black and white cows in the field behind, out from spring to autumn: they graze on a step at a time, look up as a car goes by, and two of them lie |
+| `birds.js` | jackdaws over the fields by day, when it is dry |
+| `fallen.js` | the birches' leaves: thick under each tree, over the platform and against its fence, between the sleepers; some coming down, and those by the rails thrown up after a car |
 | `matters.js`, `shaders/stuff.bk` | the matters things are made of, by number, and how each looks |
 | `platform.js`, `signs.js` | the platform, the waiting room, the lamps; the nameboards, the timetable, the clock |
 | `track.js`, `where.js` | the rails, the wires, the fences, the signals, the crossing |

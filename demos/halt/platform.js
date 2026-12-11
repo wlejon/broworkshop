@@ -11,6 +11,9 @@ const P = PLATFORM, HIGH = P.high, BACK = P.edge + P.wide;
 export const ROOM = { z: -2, x: 4.2, long: 8, deep: 2.5, tall: 2.55, ridge: 3.5, canopy: 1.95 };
 /** The name on the boards. */
 export const NAME = 'ELDERMERE';
+/** Where the tubs stand (x, z), and what is set in them: heather, each [x, y, z, size]. */
+const TUBS = [[6.2, 12.6], [6.2, -14.2], [6.2, 22.4]];
+export const PLANTED = TUBS.flatMap(([x, z]) => [[0, 0, 1.15], ...[0.4, 1.66, 2.91, 4.17, 5.43].map((a, i) => [0.155 * Math.cos(a), 0.155 * Math.sin(a), 0.85 + 0.12 * (i % 3)])].map(([u, w, size]) => [x + u, HIGH + 0.33, z + w, size]));
 
 /** What is under a roof here (roofs.js). */
 export const ROOFS = [{ box: [ROOM.x - ROOM.canopy, ROOM.z - ROOM.long / 2 - 0.3, ROOM.x + ROOM.deep + 0.3, ROOM.z + ROOM.long / 2 + 0.3], y: HIGH + ROOM.tall }];
@@ -242,7 +245,7 @@ export function createPlatform(stuff, rnd) {
         for (const x of [-1.05, 1.05]) board_.add(turned([[0.05, 0], [0.065, 0.02], [0.04, 0.05], [0.052, 0.09], [0.03, 0.13], [0, 0.145]], 14), 'white', { at: [x, 2.34, -0.07] });
     }
 
-    // What has been left about: churns, a barrow, a tub of something that flowered.
+    // What has been left about: churns, a barrow, tubs (of heather: `PLANTED`).
     const churn = (x, z) => here.add(turned([[0, 0.01], [0.17, 0.01], [0.175, 0.03], [0.17, 0.05], [0.17, 0.42], [0.178, 0.44], [0.165, 0.46], [0.10, 0.58], [0.095, 0.66], [0.125, 0.68], [0.125, 0.71], [0.04, 0.74], [0.03, 0.76], [0, 0.765]], 32), 'zinc', { at: [x, HIGH, z] });
     churn(5.9, 4.2); churn(5.62, 4.62); churn(6.03, 4.75);
     const tub = (x, z) => {
@@ -251,7 +254,7 @@ export function createPlatform(stuff, rnd) {
         here.add(turned([[0.292, 0.26], [0.299, 0.265], [0.306, 0.305], [0.296, 0.305]], 28), 'iron', { at: [x, HIGH, z] });
         here.add(turned([[0.27, 0.30], [0.14, 0.335], [0, 0.345]], 20), 'earth', { at: [x, HIGH, z] });
     };
-    tub(6.2, 12.6); tub(6.2, -14.2);
+    for (const at of TUBS) tub(...at);
     // (The barrow: a deck of slats on two wheels, its handles on the ground.)
     const cart = stuff.place([5.75, HIGH, 6.9], 0.35);
     for (let k = 0; k < 6; k++) cart.add(board(0.09, 0.028, 1.35, { ease: 0.005, grain: 'z' }), 'wood', { at: [-0.275 + 0.11 * k, 0.47 - 0.0, 0], tilt: 0.16 });

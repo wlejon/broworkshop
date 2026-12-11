@@ -115,7 +115,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         if (each > 0.86) { body = vec3<f32>(0.085, 0.060, 0.062); }
         body *= 0.7 + 0.6 * close.x;
         color = mix(vec3<f32>(0.2, 0.1, 0.066), mix(vec3<f32>(0.23, 0.21, 0.175), body, gap), far);
-        color *= 1.0 - 0.5 * smoothstep(0.5, 0.78, streak);
+        color *= 1.0 - 0.24 * smoothstep(0.45, 0.9, streak);
         color = mix(color, vec3<f32>(0.04, 0.055, 0.02), 0.6 * smoothstep(0.55, 0.15, w.y + 0.5) * hand.x);
         rough = 0.88;
         shine = 0.6;
@@ -124,7 +124,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // Paint on boards and iron: cream, dark green, red, yellow, black.
         var paint = vec3<f32>(0.56, 0.48, 0.315);
         if (what == 5) { paint = vec3<f32>(0.020, 0.062, 0.040); }
-        if (what == 13) { paint = vec3<f32>(0.36, 0.022, 0.016); }
+        if (what == 13) { paint = vec3<f32>(0.175, 0.020, 0.014); }
         if (what == 23) { paint = vec3<f32>(0.62, 0.40, 0.03); }
         if (what == 26) { paint = vec3<f32>(0.016, 0.016, 0.017); }
         let dirt = smoothstep(0.42, 0.8, streak) * (1.0 - dry * 0.6);

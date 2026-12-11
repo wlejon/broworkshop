@@ -15,8 +15,12 @@ import { createTerrain } from "/lib/nature/terrain.js";
 import { REACH, random, smooth, told } from "/app/land.js";
 import { laying } from "/app/around.js";
 import { createBallast, createBirches, createGrass } from "/app/strewn.js";
+import { createBirds } from "/app/birds.js";
+import { createCattle } from "/app/cattle.js";
 import { createHedges, createHouses } from "/app/country.js";
-import { createPlatform, ROOFS } from "/app/platform.js";
+import { createFallen } from "/app/fallen.js";
+import { setHeather } from "/lib/nature/heather.js";
+import { createPlatform, PLANTED, ROOFS } from "/app/platform.js";
 import { createTrack } from "/app/track.js";
 import { createRailcar } from "/app/railcar.js";
 import { createService } from "/app/service.js";
@@ -94,16 +98,18 @@ export async function createHalt(scene, step) {
     const haze = await createHaze(scene, { density: 0.0032, height: 9, lamps });
     const day = createDay(scene, { sun, ground: [0.1, 0.11, 0.065], haze, clouds, sunWay: SUN, moonWay: MOON, rods: 0.4 });
     const weather = await createWeather(scene, { day, breeze, lamps, roofs, groundAt: floorAt });
-    const year = createYear(scene, { plants: [ground, ...birches.nodes, ...hedges.nodes, ...grass], others: [], onTurn: (now) => day.setYear(now) });
+    const fallen = await createFallen(scene, { stands: birches.stands, breeze }), heather = await setHeather(scene, PLANTED, rnd);
+    const year = createYear(scene, { plants: [ground, heather, ...birches.nodes, ...hedges.nodes, ...grass], others: fallen.nodes, onTurn: (now) => day.setYear(now) });
     day.apply(OPENS);
     year.apply(2);
     weather.set({ grey: 1, rain: 1, wet: 1 });
 
+    const cattle = await createCattle(scene, [...birches.stands, ...hedges.trees]), birds = await createBirds(scene);
     const service = createService({ car, crossing: track.crossing, signals: track.signals });
 
     let here = [0, 2, 0], stand = 1, wanted = null, dusk = null, warm = 0, told_ = '';
     const halt = {
-        scene, day, year, weather, sun, haze, clouds, breeze, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, hedges, about, far: 12000,
+        scene, day, year, weather, sun, haze, clouds, breeze, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, hedges, cattle, birds, fallen, about, far: 12000,
         keys: {
             car: {
                 icon: '<path d="M5 7 A3 3 0 0 1 8 4.5 H16 A3 3 0 0 1 19 7 V16.5 H5 Z"/><path d="M5 12 H19 M12 4.5 V12"/><path d="M8 19.5 L9.5 16.5 M16 19.5 L14.5 16.5"/>',
@@ -131,6 +137,9 @@ export async function createHalt(scene, step) {
             breeze.update(dt);
             clouds.update(dt, breeze.way, here);
             service.update(dt);
+            cattle.update(dt, here, { car, speed: service.speed, year, rain: weather.rain });
+            birds.update(dt, here, day);
+            fallen.update(dt, here, { car, speed: service.speed, falling: year.falling, strewn: year.strewn, wet: weather.wet });
             light(dt);
             roofs.update();
             lamps.update();

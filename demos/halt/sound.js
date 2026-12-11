@@ -15,10 +15,13 @@ const CALLERS = {
     blackbird: { when: (el) => 0.8 * smooth(-7, -2, el) * smooth(25, 8, el), loud: 0.4, near: 8 },
     wren: { when: (el) => 0.5 * smooth(0, 6, el), loud: 0.4, near: 5 },
     owl: { when: (el) => 0.5 * smooth(-8, -13, el), loud: 0.3, near: 12 },
+    // (From where they are, if they are about; a cow lows in the wet as well.)
+    jackdaw: { when: (el) => 0.9 * smooth(1, 5, el), loud: 0.4, near: 12, from: ({ birds }) => { const { node, birds: all } = birds.flocks.jackdaw; return node.visible ? all.map((b) => b.p) : []; } },
+    cow: { when: (el) => 0.3 * smooth(-4, 2, el), loud: 0.5, near: 9, wet: true, from: ({ cattle }) => cattle.each.filter((c) => c.node.visible && c.down < 0.5).map((c) => [c.x, 1.4 + c.node.position[1], c.z]) },
 };
 
 /** `made`: the sounds choir.js has made at the rate of `ctx`. */
-export function createSound({ scene, day, breeze, track, car, service, birches, roofs }, ctx, made) {
+export function createSound({ scene, day, breeze, track, car, service, birches, birds, cattle, roofs }, ctx, made) {
     const rnd = random(5311), clips = Object.fromEntries(Object.entries(made).map(([name, list]) => [name, list.map((samples) => ctx.createClip(samples, 1))]));
     ctx.setLimiterEnabled(true);
     ctx.setLimiterThreshold(-1);
@@ -125,7 +128,7 @@ export function createSound({ scene, day, breeze, track, car, service, birches, 
             }
             until -= dt;
             if (until > 0) return;
-            const kinds = Object.keys(CALLERS), dry = 1 - smooth(0, 0.4, rain + day.snow), share = kinds.map((k) => CALLERS[k].when(day.elevation) * dry), all = share.reduce((a, b) => a + b, 0);
+            const kinds = Object.keys(CALLERS), dry = 1 - smooth(0, 0.4, rain + day.snow), share = kinds.map((k) => CALLERS[k].when(day.elevation) * (CALLERS[k].wet ? 1 : dry)), all = share.reduce((a, b) => a + b, 0);
             if (all > 0.05) {
                 let pick = rnd() * all, i = 0;
                 while (i < kinds.length - 1 && (pick -= share[i]) > 0) i++;
@@ -133,9 +136,17 @@ export function createSound({ scene, day, breeze, track, car, service, birches, 
             }
             until = 4 + (6 + 16 * rnd()) / Math.max(0.5, all);
         },
-        /** Let kind call once, from a birch near the eye. */
+        /** Let kind call once, from where one of them is, or from a birch near the eye. */
         sing(kind, eye) {
-            const near = birches.stands.filter(([x, , z]) => { const d = Math.hypot(x - eye[0], z - eye[2]); return d > 6 && d < (kind === 'owl' ? 160 : 45); });
+            const { from } = CALLERS[kind], own = from?.({ birds, cattle });
+            if (own) {
+                if (!own.length) return;
+                const at = [...some(own)];
+                once(some(clips[kind]), CALLERS[kind].loud * (0.6 + 0.4 * rnd()), at, CALLERS[kind].near, 0.12);
+                sound.last = { kind, at };
+                return;
+            }
+            const near =birches.stands.filter(([x, , z]) => { const d = Math.hypot(x - eye[0], z - eye[2]); return d > 6 && d < (kind === 'owl' ? 160 : 45); });
             if (!near.length) return;
             const [x, y, z, h] = some(near), { loud, near: full } = CALLERS[kind], at = [x, y + 0.7 * h, z];
             once(some(clips[kind]), loud * (0.6 + 0.4 * rnd()), at, full, 0.1, false);
