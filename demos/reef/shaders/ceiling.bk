@@ -63,6 +63,8 @@ fn hash2(c: vec2<f32>) -> vec2<f32> {
 fn pocks(p: vec2<f32>, foot: f32) -> vec3<f32> {
     if (params.rain < 0.01) { return vec3<f32>(0.0); }
     let shown = smoothstep(0.04, 0.012, foot);
+    // (A pit is gone sooner than its ring: finer than a pixel it would only sparkle. `shown` is put on both after.)
+    let small = smoothstep(0.016, 0.006, foot) / max(shown, 1e-3);
     let cell = 0.22;
     var slope: vec2<f32> = vec2<f32>(0.0);
     let base = floor(p / cell);
@@ -85,7 +87,7 @@ fn pocks(p: vec2<f32>, foot: f32) -> vec3<f32> {
             slope += d / max(l, 1e-4) * (x * exp(-x * x) * (1.0 - age) * (1.0 - age));
             // (Where it went in, for a moment a steep little pit: from below, a dark point in the window, the water mirrored in its sides.)
             let pit = l / 0.016;
-            slope += d / max(l, 1e-4) * (9.0 * pit * exp(-pit * pit) * max(0.0, 1.0 - age / 0.14));
+            slope += d / max(l, 1e-4) * (9.0 * pit * exp(-pit * pit) * max(0.0, 1.0 - age / 0.14) * small);
         }
     }
     return vec3<f32>(slope * 0.35 * shown, (1.0 - shown) * params.rain);
