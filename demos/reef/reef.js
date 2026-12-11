@@ -3,6 +3,7 @@
 import { grid, hook } from "/lib/nature/build.js";
 import { cloudField } from "/lib/nature/clouds.js";
 import { layered, loadScan } from "/lib/nature/scans.js";
+import { createShowers } from "/lib/nature/showers.js";
 import { createGarden } from "/app/garden.js";
 import { createEels } from "/app/eels.js";
 import { createJellies } from "/app/jellies.js";
@@ -42,6 +43,8 @@ export async function createReef(scene, step) {
     scene.setBounce({ voxel: 0.1 });
     const day = createSunlight(scene, { sun, onTurn: (now) => surface.turn(now) });
     day.apply(day.hour);
+    // (Under the sea nothing is wetted, and it does not snow.)
+    const weather = createShowers({ cold: 0 }, 6161);
 
     await step('fish');
     const shoals = await createShoals(scene, { garden, shape, net });
@@ -51,15 +54,17 @@ export async function createReef(scene, step) {
 
     let here = [0, -5, 0];
     return {
-        scene, day, sun, shape, surface, rocks, sand, garden, shoals, turtle, manta, motes, eels, jellies, far: 400,
+        scene, day, sun, weather, shape, surface, rocks, sand, garden, shoals, turtle, manta, motes, eels, jellies, far: 400,
         groundAt: () => 0,
         stand(eye) { here = [...eye]; },
         update(dt) {
+            weather.update(dt);
+            day.overcast(weather.grey);
             day.update(dt);
             day.see(-here[1]);
             eels.update(dt, day);
             jellies.update(dt, day);
-            surface.update(dt, here);
+            surface.update(dt, here, weather);
             turtle.update(dt);
             manta.update(dt);
             shoals.update(dt, here, day, [...manta.pose.p, 2.4]);

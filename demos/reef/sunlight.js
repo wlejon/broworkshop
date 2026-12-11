@@ -26,6 +26,13 @@ export function createSunlight(scene, { sun, onTurn }) {
     const expose = () => scene.setExposure({ mode: 'fixed', ev: ev + narrows });
     const day = {
         hour: HOURS.morning, elevation: 20, dark: 0, to: [0, 1, 0], lux: [1, 1, 1],
+        /** How closed the sky is, 0 to 1 (showers.js). */
+        grey: 0,
+        overcast(grey) {
+            if (Math.abs(grey - day.grey) < 0.004 && (grey > 0 || day.grey === 0)) return;
+            day.grey = grey;
+            day.apply(day.hour);
+        },
         apply(hour) {
             day.hour = ((hour % 24) + 24) % 24;
             const h = day.hour < 6 ? day.hour + 24 : day.hour, [el, hd] = along(SUN, h), [mel, mhd] = along(MOON, h), moonlit = el < HANDOVER;
@@ -37,7 +44,8 @@ export function createSunlight(scene, { sun, onTurn }) {
             const low = smooth(26, 0, el), in_ = smooth(-6, 22, el);
             const lux = moonlit ? MOON_LUX : SUN_LUX * TWILIGHT_GAIN ** smooth(-2, HANDOVER, el);
             const tint = moonlit ? [0.62, 0.82, 1.1] : [1, 1 - 0.34 * low, 1 - 0.66 * low];
-            const comes = moonlit ? 1 : 0.06 + 0.94 * in_;
+            // (A shower's sky lets through a little of either, all of it spread.)
+            const comes = (moonlit ? 1 : 0.06 + 0.94 * in_) * (1 - 0.97 * day.grey);
             // (Below the edge of the world it lights nothing of itself.)
             const up = moonlit ? smooth(HANDOVER, HANDOVER - 4, el) : smooth(-3.5, 1.5, el);
             day.lux = tint.map((t) => lux * t * comes * up);
@@ -46,10 +54,12 @@ export function createSunlight(scene, { sun, onTurn }) {
             const real = moonlit ? day.to : unit(sunDirection(el, hd)).map((v) => -v);
             // (What makes a dusk blue is its long way through the ozone.)
             const blue = smooth(6, -4, el);
-            scene.setAtmosphere({ turbidity: moonlit ? 1.6 : 2.5 - 1.1 * blue, ozone: [1.85e-6 + 3.4e-6 * blue, 1.2e-6 + 1.5e-6 * blue, 0.1e-6], groundAlbedo: [0.04, 0.16, 0.2], sunDirection: real, sunColor: [1, 1, 1], sunIntensity: lux, cloudCover: 0.3 });
+            scene.setAtmosphere({ turbidity: moonlit ? 1.6 : 2.5 - 1.1 * blue, ozone: [1.85e-6 + 3.4e-6 * blue, 1.2e-6 + 1.5e-6 * blue, 0.1e-6], groundAlbedo: [0.04, 0.16, 0.2], sunDirection: real, sunColor: [1, 1, 1], sunIntensity: lux, cloudCover: 0.3 + 0.7 * day.grey });
             ev = 14.1 - 0.9 * smooth(60, 24, el) - 2.4 * smooth(20, -1, el) - 5.9 * smooth(2, -6, el) + 0.6 * smooth(HANDOVER, -16, el)
                 // (Between the last of the one light and the first of the other.)
-                - 1.3 * smooth(-5, -8.5, el) * smooth(-13, -9.5, el);
+                - 1.3 * smooth(-5, -8.5, el) * smooth(-13, -9.5, el)
+                // (Under a shower's sky it is darker, though the eye makes more of it.)
+                - 1.4 * day.grey * smooth(-6, 4, el);
             expose();
             scene.setToneMap({ mode: 'aces', whiteBalance: 9500 - 3000 * smooth(8, -3, el), nightVision: 0.15 * smooth(-3, -12, el) });
             onTurn?.(day);

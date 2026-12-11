@@ -81,6 +81,21 @@ export function overhead(sr, seed, { seconds = 19 } = {}) {
     return level(out, 0.1);
 }
 
+/**
+ * Rain on the sea, heard from under it: each small drop takes a bubble down
+ * that rings for a few milliseconds, high, about 14 kHz, `drops` a second of
+ * them a fizz; and under that a soft hiss of the rest, `hiss` of it.
+ */
+export function shower(sr, seed, { seconds = 13, drops = 2500, hiss = 0.5 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
+    for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / drops) {
+        const at = Math.floor(t * sr), hz = 12500 + 3500 * rnd() ** 0.7, long = sr * (0.002 + 0.004 * rnd()), loud = 0.3 * (1 - rnd()) ** -0.4, w = TAU * hz / sr;
+        for (let i = 0; i < 4 * long; i++) out[(at + i) % n] += loud * Math.sin(w * i * (1 + 0.15 * i / long / 4)) * Math.exp(-i / long);
+    }
+    const bubbles = level(out, 1), under = level(filtered(filtered(white(n, rnd), sr, 'high', 1500), sr, 'low', 9000, 0.6), 1);
+    return level(bubbles.map((v, i) => v + hiss * under[i]), 0.1);
+}
+
 /** The sea's answer: no wall near, a long soft murmur that loses its highs, from the bottom and the waves by turns. */
 export function fathom(sr, seed) {
     const rnd = random(seed), n = Math.round(sr * 4.2), out = new Float32Array(n);

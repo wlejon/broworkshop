@@ -11,7 +11,7 @@ waves and the tools are `lib/nature`'s. Here is what is the reef's own.
 ```
 
 Drag looks, WASD swims the way one looks; the bar at the foot of the view has
-the hour, the sound and the places to look from.
+the hour, a shower, the sound and the places to look from.
 
 ## The water
 
@@ -36,7 +36,7 @@ together in it, and a mirror all round that.
 |------|------|
 | `reef.js` | builds it all, and swims; `VIEWS` |
 | `shape.js`, `shaders/reef.bk`, `shape.bk` | the rock and the sand as a distance, sampled on the GPU: the rock's mesh, how open each place lies, what keeps fish and swimmer off it |
-| `surface.js`, `shaders/net.bk`, `ceiling.bk`, `water.bk` | the waves, the light under them, the surface from below, the water |
+| `surface.js`, `shaders/net.bk`, `ceiling.bk`, `water.bk` | the waves, the light under them, the surface from below, the water; under a shower (`lib/nature/showers.js`) the light goes even, its net and shafts gone, the sun's disc behind cloud and the surface pocked by the drops |
 | `shaders/brine.bk`, `drown.bk`, `surge.bk` | the water's optics; a surface under it; how it goes to and fro |
 | `sunlight.js` | the hour: the sun and the moon on their ways, bent by the water, the sky over it, how the eye is set |
 | `shaders/rock.bk`, `sand.bk` | old coral under turf, pink crusts and skins of sponge; sand in ripples |
@@ -47,6 +47,6 @@ together in it, and a mirror all round that.
 | `eels.js`, `shaders/eel.bk` | a garden of eels on the open sand, that go into their holes from one who swims up, and by night |
 | `jellies.js`, `shaders/jelly.bk` | moon jellies, that drift over the reef by night |
 | `motes.js`, `shaders/mote.bk` | what drifts by the eye; by night some of it lights up where one swims |
-| `parts.js`, `sound.js`, `voices.js`, `singer.js` | what is said as it loads, and what is heard: the waves from below, snapping shrimps all over the rock, parrotfish biting, soldierfish drumming by night, a whale far off |
+| `parts.js`, `sound.js`, `voices.js`, `singer.js` | what is said as it loads, and what is heard: the waves from below, snapping shrimps all over the rock, parrotfish biting, soldierfish drumming by night, a whale far off, the fizz of rain on the surface |
 | `tests/look.js` | stills of its views, with their GPU time |
 | `tests/test_reef.js` | that it stands up, keeps its light, its fish and its hours, and sounds |

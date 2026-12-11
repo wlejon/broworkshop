@@ -25,21 +25,23 @@ export async function createSurface(scene, { field, stir = 0.8 }) {
         data: grid(ROUND, RINGS, (u, v, o) => { const r = FAR * (Math.exp(5.2 * v) - 1) / (Math.exp(5.2) - 1), a = 2 * Math.PI * u; o.p[0] = r * Math.cos(a); o.p[1] = 0; o.p[2] = r * Math.sin(a); }),
     });
     ceiling.doubleSided = true;
-    await hook(ceiling, 'ceiling', { sides: SIDES, stir, sun: [0, 1, 0], net: SIDE, sunlit: [1, 1, 1], cloud: 0.42, drift: [0, 0] }, { ...net.textures, ...chop.maps, field });
+    await hook(ceiling, 'ceiling', { sides: SIDES, stir, sun: [0, 1, 0], net: SIDE, sunlit: [1, 1, 1], cloud: 0.42, drift: [0, 0], rain: 0, time: 0 }, { ...net.textures, ...chop.maps, field });
     const water = scene.createVolume({ name: 'water', ...await program('water', { side: SIDE, shafts: 0.9 }) });
     water.setShaderTexture('light', net.textures.light);
 
     let time = 40;
     return {
         net, ceiling, water, chop, told,
-        update(dt, eye) {
+        /** `sky`: showers.js's { grey, rain, pour }. */
+        update(dt, eye, { grey = 0, rain = 0, pour = 0 } = {}) {
             time += dt;
             chop.blow(time);
             clear.dispatch(M * M * DEEP, count);
             cast.dispatch([512, 512], chop.lean, count, SIDE, GATHERS * stir);
-            tell.dispatch(M * M * DEEP, count, told);
+            tell.dispatch(M * M * DEEP, count, told, 0.93 * grey);
             ceiling.position = [eye[0], 0, eye[2]];
-            ceiling.setShaderUniform('drift', [5.5 * time, 2.1 * time]);
+            for (const [k, v] of Object.entries({ drift: [5.5 * time, 2.1 * time], cloud: 0.42 + 0.58 * grey, rain: rain * (0.6 + 0.4 * pour), time })) ceiling.setShaderUniform(k, v);
+            water.setShaderUniform('shafts', 0.9 * (1 - 0.95 * grey));
         },
         turn(day) {
             ceiling.setShaderUniform('sun', day.to);

@@ -21,4 +21,6 @@ export const SOUNDS = {
     wash: [['flow', 231, { seconds: 11, low: 140, high: 900, tilt: 1.1, q: 0.9, depth: 0.6, quick: 1.6 }]],
     crunch: each(5, (i) => ['crunch', 241 + i]), grunts: each(5, (i) => ['grunts', 251 + i]), moan: each(5, (i) => ['moan', 261 + i]),
     fathom: [['fathom', 271]],
+    // A shower on the surface: the light rain's fizz, and as it pours, more and broader.
+    rains: [['shower', 281], ['shower', 282, { seconds: 11, drops: 9000, hiss: 1.6 }]],
 };

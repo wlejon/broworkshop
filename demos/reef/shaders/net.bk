@@ -53,9 +53,11 @@ fn k_cast(g: grid<2>, lean: read_store<vec4<f32>, 1>, count: rw_store<i32, 1>, s
     }
 }
 
-// What was counted, 1 where as much comes as through still water.
+// What was counted, 1 where as much comes as through still water; `flat` of
+// it as much everywhere, as under a cloud, where the light comes from all
+// the sky and the waves gather none of it.
 @kernel @grid(1)
-fn k_tell(g: grid<1>, count: read_store<i32, 1>, out: write_store<f32, 1>) {
+fn k_tell(g: grid<1>, count: read_store<i32, 1>, out: write_store<f32, 1>, flat: f32) {
     let i = g.x();
     let k = i / (M * M);
     let x = i % M;
@@ -68,5 +70,5 @@ fn k_tell(g: grid<1>, count: read_store<i32, 1>, out: write_store<f32, 1>) {
         }
     }
     let mean = UNIT * (RAYS as f32) * (RAYS as f32) / ((M * M) as f32);
-    out[i] = sum / (16.0 * mean);
+    out[i] = mix(sum / (16.0 * mean), 1.0, flat);
 }

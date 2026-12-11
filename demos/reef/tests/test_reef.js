@@ -93,6 +93,20 @@ test('a swimmer is kept out of the rock and under the water', () => {
     look('channel');
 });
 
+test('a shower comes over: the net of light goes flat, and it passes', () => {
+    const { weather, sun } = globalThis.reef, net = () => { const v = surface.told.read(new Float32Array(192 * 192)); let s = 0; for (const x of v) s += (x - 1) ** 2; return Math.sqrt(s / v.length); };
+    day.apply(HOURS.day);
+    run(1);
+    const fair = net(), full = sun.intensity;
+    weather.shower(true);
+    run(70);
+    check(weather.rain > 0.95 && day.grey > 0.95, `rain ${weather.rain.toFixed(2)}, sky ${day.grey.toFixed(2)}`);
+    check(net() < 0.15 * fair && sun.intensity < 0.05 * full, `the net ${fair.toFixed(2)} -> ${net().toFixed(3)}, the sun ${(sun.intensity / full).toFixed(3)} of itself`);
+    weather.shower(false);
+    run(90);
+    check(weather.rain === 0 && day.grey === 0 && Math.abs(net() - fair) < 0.3 * fair, 'and it is fair again');
+});
+
 test('it is heard', () => {
     sound.mute(false);
     run(2);

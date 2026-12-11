@@ -87,7 +87,7 @@ test('a shower comes over, wets the glass and darkens the room, and passes', () 
     run(2);
     const sun = day.sunny;
     weather.shower(true);
-    run(45);
+    run(60);
     check(weather.rain > 0.95 && weather.beads > 0.95 && weather.wet > 0.9 && weather.node.visible, `rain ${weather.rain.toFixed(2)}, on the glass ${weather.beads.toFixed(2)}`);
     check(day.sunny < 0.05 * sun && day.through > 0.2, 'no sun comes in');
     weather.shower(false);

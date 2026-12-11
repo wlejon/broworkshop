@@ -9,7 +9,7 @@ import { wanderer } from "/lib/nature/wind.js";
 const ROCKS = [[-10, -5, 6], [-10, -5, -7], [11, -5, 6], [11, -5, -4], [2.6, -5, -19]];
 
 /** `made`: the sounds choir.js has made at the rate of `ctx`. */
-export function createSound({ scene, day, garden, shoals }, ctx, made) {
+export function createSound({ scene, day, garden, shoals, weather }, ctx, made) {
     const rnd = random(2718), clips = Object.fromEntries(Object.entries(made).map(([name, list]) => [name, list.map((samples) => ctx.createClip(samples, 1))]));
     ctx.setLimiterEnabled(true);
     ctx.setLimiterThreshold(-1);
@@ -37,6 +37,8 @@ export function createSound({ scene, day, garden, shoals }, ctx, made) {
     const deeps = clips.deep.map((id, i) => ({ pb: loop(id, [0, 0, 0], 8), side: i ? 1 : -1, slow: wanderer(rnd, 11) }));
     const laps = [[-3, -2], [3, 1], [0, 4]].map(([x, z], i) => ({ pb: loop(clips.overhead[i % clips.overhead.length], [x, 0, z], 3), x, z, slow: wanderer(rnd, 6) }));
     const shrimps = ROCKS.map((at, i) => ({ pb: loop(clips.snaps[i % clips.snaps.length], at, 5, 0.03), slow: wanderer(rnd, 14) }));
+    // (A shower is over all of the surface: heard from over the eye, both ways.)
+    const rains = clips.rains.map((id, i) => loop(id, [0, 0, 0], 4));
     const wash = { pb: ctx.playClip(clips.wash[0], 0, true), quick: 0 };
     ctx.setPlaybackBus(wash.pb, out);
 
@@ -77,6 +79,11 @@ export function createSound({ scene, day, garden, shoals }, ctx, made) {
             // (They are at their loudest as the light goes.)
             const busy = 0.65 + 0.5 * smooth(8, -4, day.elevation) - 0.2 * smooth(-12, -25, day.elevation);
             for (const { pb, slow } of shrimps) ctx.setPlaybackGain(pb, 0.75 * busy * (1 + 0.25 * slow(dt)), 0.3);
+            // The nearer the surface, the more of it.
+            rains.forEach((pb, i) => {
+                ctx.setPlaybackSpatialPosition(pb, eye[0] + (i ? 3 : -3), 0, eye[2] + (i ? -2 : 2));
+                ctx.setPlaybackGain(pb, (i ? weather.pour * weather.rain : weather.rain ** 0.7) * (0.5 + 0.5 * high) * 0.7, 0.4);
+            });
             // One's own way through it.
             const quick = was && dt > 0 ? Math.min(2, Math.hypot(...eye.map((v, i) => v - was[i])) / dt) : 0;
             was = [...eye];
