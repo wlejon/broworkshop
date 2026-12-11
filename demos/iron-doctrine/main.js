@@ -1,15 +1,35 @@
-// main.js — Iron Doctrine entry point: boots shadowed 3D Vulkan theater +
-// diegetic 2D world-space overlay + autonomous multi-wave campaign director +
-// 6-sliver GPU micro-reflex hierarchy & live GPU weight training.
+// main.js — Iron Doctrine entry point: full-bleed 60-144 FPS sculpted 3D
+// alpine frontier theater with completely decoupled background Worker for the
+// 6 GPU neural officers & live GPU ReflexTrainer plasticity.
 
 import { boot } from '/lib/kit/app.js';
 import { fixedStep } from '/lib/kit/ui.js';
 import { $ } from '/lib/kit/dom.js';
-import { createWorld, stepWorld, triggerCrisis, randomizeOovCallsigns, resetDefaultCallsigns, renameEntity, applyVanguardOrder, squadNameOf, callsignOfSector } from '/app/world.js';
-import { createCognitiveEngine, loadNeuralHierarchy, stepCognitiveLoop, stepCognitiveNow, runCriticCheckNow, recordOverride, compileDoctrineOnGpu } from '/app/cognitive.js';
+import {
+    createWorld,
+    stepWorld,
+    triggerCrisis,
+    randomizeOovCallsigns,
+    resetDefaultCallsigns,
+    renameEntity,
+    applyVanguardOrder,
+    squadNameOf,
+    callsignOfSector,
+} from '/app/world.js';
+import {
+    createCognitiveEngine,
+    startNeuralWorker,
+    stopNeuralWorker,
+    loadNeuralHierarchy,
+    stepCognitiveLoop,
+    stepCognitiveNow,
+    runCriticCheckNow,
+    recordOverride,
+    compileDoctrineAsync,
+    compileDoctrineOnGpu,
+} from '/app/cognitive.js';
 import { createCampaign, stepCampaign, launchNextWave, runDoctrineShowdown } from '/app/campaign.js';
-import { createTheaterRenderer, renderFrame, setCameraPreset, pickEntityAt, projectWorld } from '/app/scene3d.js';
-import { renderOverlay } from '/app/overlay2d.js';
+import { createTheaterRenderer, updateSceneFrame, setCameraPreset, pickEntityAt, projectWorld } from '/app/scene3d.js';
 import { wireHud } from '/app/hud.js';
 
 boot({ title: 'Iron Doctrine' });
@@ -17,32 +37,37 @@ boot({ title: 'Iron Doctrine' });
 const world = createWorld();
 const cog = createCognitiveEngine(world);
 const camp = createCampaign();
-const overlayCanvas = $('#overlay-canvas');
-const renderer = createTheaterRenderer($('#theater-canvas'), $('#radar-canvas'));
+const renderer = createTheaterRenderer($('#stage'));
 const hud = wireHud(world, cog, camp, renderer);
 
-// Auto-load the 6 tiny GPU micro-reflex models right after first paint unless opted out
-let bootLoadScheduled = true;
+// Launch the 6 GPU officers asynchronously in a dedicated Worker after first paint
+let bootWorkerScheduled = true;
 setTimeout(() => {
-    if (bootLoadScheduled && !cog.disabled && cog.mode === 'heuristic') {
-        loadNeuralHierarchy(cog);
-        hud.update();
+    if (bootWorkerScheduled && !cog.disabled && !cog.worker && cog.mode === 'heuristic') {
+        startNeuralWorker(cog);
     }
-}, 180);
+}, 120);
 
 const step = fixedStep(1 / 30);
-let lastT = performance.now();
-let frameCount = 0;
-
-function drawAll() {
-    renderFrame(renderer, world);
-    renderOverlay(overlayCanvas, renderer, world, cog);
-}
+let lastSimT = performance.now();
+let fpsWinStart = (globalThis.__host && __host.wallMs) ? __host.wallMs() : performance.now();
+let fpsFrames = 0;
+let smoothFps = 60;
+let hudClock = 0;
 
 function tickFrame() {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - lastT) / 1000);
-    lastT = now;
+    const dt = Math.min(0.1, (now - lastSimT) / 1000);
+    lastSimT = now;
+
+    // Accurate windowed real wall-clock FPS
+    fpsFrames++;
+    const wNow = (globalThis.__host && __host.wallMs) ? __host.wallMs() : now;
+    if (wNow - fpsWinStart >= 350) {
+        smoothFps = Math.min(999, (fpsFrames * 1000) / Math.max(1, wNow - fpsWinStart));
+        fpsWinStart = wNow;
+        fpsFrames = 0;
+    }
 
     step(dt, (h) => {
         stepWorld(world, h);
@@ -50,16 +75,24 @@ function tickFrame() {
         stepCognitiveLoop(cog, h);
     });
 
-    drawAll();
-    if (++frameCount % 5 === 0) hud.update();
+    updateSceneFrame(renderer, world, dt);
+    hud.updatePins();
+
+    hudClock += dt;
+    if (hudClock >= 0.25) {
+        hudClock = 0;
+        const cs = renderer.scene && typeof renderer.scene.cullStats === 'function' ? renderer.scene.cullStats() : null;
+        hud.updateTelemetry(smoothFps, cs ? cs.gpuMs : -1, false);
+    }
     requestAnimationFrame(tickFrame);
 }
 
-hud.update();
-drawAll();
+updateSceneFrame(renderer, world, 0);
+hud.updatePins();
+hud.updateTelemetry(60, -1, false);
 requestAnimationFrame(tickFrame);
 
-// Test & interactive inspection API
+// Clean test & interactive inspection API
 window.IRON = {
     world,
     cog,
@@ -67,30 +100,29 @@ window.IRON = {
     renderer,
     noModels() {
         cog.disabled = true;
-        bootLoadScheduled = false;
+        bootWorkerScheduled = false;
+        stopNeuralWorker(cog);
         cog.mode = 'heuristic';
+    },
+    startWorker() {
+        cog.disabled = false;
+        bootWorkerScheduled = false;
+        return startNeuralWorker(cog);
     },
     loadModels() {
         cog.disabled = false;
-        bootLoadScheduled = false;
+        bootWorkerScheduled = false;
         const ok = loadNeuralHierarchy(cog);
-        hud.update();
+        hud.updateTelemetry(smoothFps, -1, true);
         return ok;
     },
-    setAutoCampaign(on) {
-        camp.auto = !!on;
-        const btn = $('#btn-auto-camp');
-        if (btn) {
-            btn.classList.toggle('active', camp.auto);
-            btn.textContent = camp.auto ? 'Auto Waves: ON' : 'Sandbox Mode';
-        }
-    },
-    launchNextWave(idx) { const w = launchNextWave(camp, world, cog, idx); hud.update(); drawAll(); return w; },
-    runDoctrineShowdown() { const w = runDoctrineShowdown(camp, world, cog); hud.update(); drawAll(); return w; },
-    selectEntity(type, key) { hud.selectEntity(type, key); drawAll(); },
+    setAutoCampaign(on) { camp.auto = !!on; },
+    launchNextWave(idx) { const w = launchNextWave(camp, world, cog, idx); updateSceneFrame(renderer, world, 0); hud.updatePins(); return w; },
+    runDoctrineShowdown() { const w = runDoctrineShowdown(camp, world, cog); updateSceneFrame(renderer, world, 0); hud.updatePins(); return w; },
+    selectEntity(type, key) { hud.selectEntity(type, key); updateSceneFrame(renderer, world, 0); hud.updatePins(); },
     pickAt(cssX, cssY) { return pickEntityAt(renderer, world, cssX, cssY); },
     project(gx, gy, h) { return projectWorld(renderer, gx, gy, h); },
-    renameEntity(kind, key, name) { const r = renameEntity(world, kind, key, name); hud.update(); drawAll(); return r; },
+    renameEntity(kind, key, name) { const r = renameEntity(world, kind, key, name); hud.updatePins(); hud.updateTelemetry(smoothFps, -1, true); return r; },
     issueManualSquadOrder(squadId, order, anchorKey) {
         const ak = anchorKey || 'north_pass';
         applyVanguardOrder(world, { squad: squadNameOf(world, squadId), order, anchor: callsignOfSector(world, ak) }, false);
@@ -98,18 +130,20 @@ window.IRON = {
             sector: world.selectedSector || 'river_span', event: 'ambush', posture: 'fortify',
             squadSlot: squadId, order, anchorSlot: ak === 'north_pass' ? 'north' : (ak === 'iron_quarry' ? 'quarry' : 'span'),
         });
-        hud.update(); drawAll();
+        updateSceneFrame(renderer, world, 0);
+        hud.updatePins();
         return ov;
     },
-    setDoctrine(d) { world.doctrine = d; hud.update(); },
-    setCamera(p) { setCameraPreset(renderer, p); drawAll(); },
-    triggerCrisis(kind) { triggerCrisis(world, kind); hud.update(); drawAll(); },
-    randomizeOovCallsigns() { const r = randomizeOovCallsigns(world); hud.update(); drawAll(); return r; },
-    resetDefaultCallsigns() { resetDefaultCallsigns(world); hud.update(); drawAll(); },
-    recordOverride(ov) { const r = recordOverride(cog, ov); hud.update(); return r; },
-    compileDoctrine(lesson) { const r = compileDoctrineOnGpu(cog, lesson); hud.update(); drawAll(); return r; },
-    stepSim(dt) { stepWorld(world, dt); stepCampaign(camp, world, cog, dt); drawAll(); hud.update(); },
-    stepCognitiveNow() { const r = stepCognitiveNow(cog); drawAll(); hud.update(); return r; },
-    runCriticCheckNow() { const r = runCriticCheckNow(cog); drawAll(); hud.update(); return r; },
-    refreshHud() { hud.update(); drawAll(); },
+    setDoctrine(d) { world.doctrine = d; },
+    setCamera(p) { setCameraPreset(renderer, p); updateSceneFrame(renderer, world, 0); hud.updatePins(); },
+    triggerCrisis(kind) { triggerCrisis(world, kind); updateSceneFrame(renderer, world, 0); hud.updatePins(); },
+    randomizeOovCallsigns() { const r = randomizeOovCallsigns(world); hud.updatePins(); hud.updateTelemetry(smoothFps, -1, true); return r; },
+    resetDefaultCallsigns() { resetDefaultCallsigns(world); hud.updatePins(); },
+    recordOverride(ov) { return recordOverride(cog, ov); },
+    compileDoctrine(lesson) { const r = compileDoctrineOnGpu(cog, lesson); hud.updatePins(); hud.updateTelemetry(smoothFps, -1, true); return r; },
+    compileDoctrineAsync(lesson) { return compileDoctrineAsync(cog, lesson); },
+    stepSim(dt) { stepWorld(world, dt); stepCampaign(camp, world, cog, dt); updateSceneFrame(renderer, world, dt); hud.updatePins(); },
+    stepCognitiveNow() { const r = stepCognitiveNow(cog); updateSceneFrame(renderer, world, 0); hud.updatePins(); hud.updateTelemetry(smoothFps, -1, true); return r; },
+    runCriticCheckNow() { const r = runCriticCheckNow(cog); updateSceneFrame(renderer, world, 0); hud.updateTelemetry(smoothFps, -1, true); return r; },
+    refreshHud() { updateSceneFrame(renderer, world, 0); hud.updatePins(); hud.updateTelemetry(smoothFps, -1, true); },
 };

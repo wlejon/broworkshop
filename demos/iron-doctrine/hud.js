@@ -1,139 +1,144 @@
-// hud.js — Human-centered UI controller: 6-Officer Chain of Command, direct
-// 3D map picking & command bar, inline custom entity renaming, live GPU
-// officer training & Before-vs-After Battle Comparison, and SMT ledger.
+// hud.js — Ultra-lean, zero-thrash, visual-first HUD controller.
+// No prose sidebars, no innerHTML rebuilds on timers, no 2D overlay canvas:
+// just 6 pulsing officer LED pips, 7 lightweight 3D-anchored HP pins,
+// inline entity rename & orders, live GPU loss sparkline, and A/B survival bars.
 
 import { $ } from '/lib/kit/dom.js';
-import { checks } from '/lib/kit/evidence.js';
-import { setCameraPreset, orbitCamera, pickEntityAt } from '/app/scene3d.js';
-import { triggerCrisis, randomizeOovCallsigns, renameEntity, applyVanguardOrder, callsignOfSector, squadNameOf } from '/app/world.js';
-import { recordOverride, compileDoctrineOnGpu, stepCognitiveNow } from '/app/cognitive.js';
+import { setCameraPreset, orbitCamera, pickEntityAt, projectWorld } from '/app/scene3d.js';
+import {
+    ANCHOR_COORDS,
+    triggerCrisis,
+    randomizeOovCallsigns,
+    renameEntity,
+    applyVanguardOrder,
+    callsignOfSector,
+    squadNameOf,
+} from '/app/world.js';
+import { recordOverride, compileDoctrineAsync, requestCognitiveStepAsync } from '/app/cognitive.js';
 import { launchNextWave, runDoctrineShowdown } from '/app/campaign.js';
 
-const OFFICER_META = [
-    { key: 'd0_gate', title: '1. Scout Radar', sub: 'Watches frontier; ignores calm patrol noise' },
-    { key: 'd2_command', title: '2. High Command', sub: 'Sets theater strategy & depot reserve' },
-    { key: 'd1_quartermaster', title: '3. Quartermaster', sub: 'Dispatches convoys (Budget Solver locked)' },
-    { key: 'd1_scorer', title: '4. Maneuver Scorer', sub: 'Ranks all squad moves in 1 GPU pass' },
-    { key: 'd1_vanguard', title: '5. Field Commander', sub: 'Orders squads (GPU-trainable live!)' },
-    { key: 'd3_critic', title: '6. Field Inspector', sub: 'Checks results & self-heals ambushes' },
+const PIPS = [
+    { key: 'd0_gate', code: 'L0' },
+    { key: 'd2_command', code: 'L2' },
+    { key: 'd1_quartermaster', code: 'QM' },
+    { key: 'd1_scorer', code: 'SC' },
+    { key: 'd1_vanguard', code: 'VG' },
+    { key: 'd3_critic', code: 'L3' },
 ];
-
-const LESSON_PREVIEWS = {
-    bridge_lure: 'Baseline Vanguard holds the exposed bridge under mortar fire (~18% HP). Train it to lure raiders into North Ridge crossfire (~84% HP).',
-    convoy_shield: 'When flankers hit the Quarry road, train Rangers to preemptively escort supply trucks before ambushes strike.',
-    recorded: 'Compiles your most recent manual Squad command from the battlefield directly into Field Commander’s GPU weights.',
-};
-
-const ORDER_NAMES = {
-    hold_choke: 'Hold Choke',
-    fall_back_lure: 'Lure to Ridge',
-    flank_raid: 'Flank Raid',
-    screen_convoy: 'Escort Convoy',
-    counter_push: 'Counter Push',
-};
 
 export function wireHud(world, cog, camp, renderer) {
     const el = {
+        stage: $('#stage'),
+        pinsLayer: $('#pins-layer'),
         neuralBadge: $('#neural-badge'),
-        vramBadge: $('#vram-badge'),
+        smtBadge: $('#smt-badge'),
+        pipBar: $('#pip-bar'),
+        drawer: $('#telemetry-drawer'),
+        dDepot: $('#d-depot'),
+        dSpan: $('#d-span'),
+        dWaves: $('#d-waves'),
+        dSmt: $('#d-smt'),
+        dLog: $('#d-log'),
+        fpsBadge: $('#fps-badge'),
         btnPause: $('#btn-pause'),
         btnSpeed: $('#btn-speed'),
-        btnAutoCamp: $('#btn-auto-camp'),
-        waveTitle: $('#wave-title'),
-        waveDetail: $('#wave-detail'),
-        guideCard: $('#guide-card'),
-        circuitList: $('#circuit-list'),
-        lessonSelect: $('#lesson-select'),
-        lessonPreview: $('#lesson-preview'),
-        plasticityStat: $('#plasticity-stat'),
-        compareStrip: $('#compare-strip'),
-        lossCanvas: $('#loss-canvas'),
-        selSummary: $('#sel-summary'),
+        selDot: $('#sel-dot'),
         renameInput: $('#rename-input'),
         squadOrders: $('#squad-orders'),
         sectorCrises: $('#sector-crises'),
-        hudWaves: $('#hud-waves'),
-        hudVgHp: $('#hud-vg-hp'),
-        hudConvoys: $('#hud-convoys'),
-        hudHeals: $('#hud-heals'),
-        smtDetail: $('#smt-detail'),
-        scoreBars: $('#score-bars'),
-        chronicle: $('#chronicle'),
-        status: $('#status'),
-        stats: $('#stats'),
+        btnCompile: $('#btn-compile'),
+        lossSpark: $('#loss-spark'),
+        barBase: $('#bar-base'),
+        valBase: $('#val-base'),
+        barTrained: $('#bar-trained'),
+        valTrained: $('#val-trained'),
     };
+    const sparkCtx = el.lossSpark ? el.lossSpark.getContext('2d') : null;
 
-    const smtEvidence = checks('#smt-checks');
-    const lossCtx = el.lossCanvas ? el.lossCanvas.getContext('2d') : null;
-
-    // Build 6 officer cards
-    const officerEls = {};
-    for (const om of OFFICER_META) {
-        const card = document.createElement('div');
-        card.className = 'circuit-node';
-        const head = document.createElement('div');
-        head.className = 'circuit-head';
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = om.title;
-        const msSpan = document.createElement('span');
-        msSpan.textContent = 'standby';
-        head.appendChild(nameSpan);
-        head.appendChild(msSpan);
-        const sub = document.createElement('div');
-        sub.className = 'circuit-sub';
-        sub.textContent = om.sub;
-        card.appendChild(head);
-        card.appendChild(sub);
-        el.circuitList.appendChild(card);
-        officerEls[om.key] = { card, nameSpan, msSpan, sub };
+    // 1. Build 6 compact officer LED pips once
+    const pipNodes = {};
+    for (const p of PIPS) {
+        const div = document.createElement('div');
+        div.className = 'pip';
+        const dot = document.createElement('span');
+        dot.className = 'pip-dot';
+        const lbl = document.createElement('span');
+        lbl.textContent = p.code;
+        div.appendChild(dot);
+        div.appendChild(lbl);
+        el.pipBar.appendChild(div);
+        pipNodes[p.key] = { div, lbl, code: p.code, lastText: p.code, lastCls: 'pip' };
     }
+
+    // 2. Build 7 lightweight 3D-anchored unit/stronghold pins once (no per-frame DOM creation!)
+    const pinSpecs = [
+        { id: 'squad:a', type: 'squad', key: 'a', color: '#38bdf8' },
+        { id: 'squad:b', type: 'squad', key: 'b', color: '#34d399' },
+        { id: 'squad:c', type: 'squad', key: 'c', color: '#f59e0b' },
+        { id: 'sector:river_span', type: 'sector', key: 'river_span', color: '#2dd4bf' },
+        { id: 'sector:citadel', type: 'sector', key: 'citadel', color: '#38bdf8' },
+        { id: 'sector:north_pass', type: 'sector', key: 'north_pass', color: '#f59e0b' },
+        { id: 'sector:iron_quarry', type: 'sector', key: 'iron_quarry', color: '#fb923c' },
+    ];
+    const pins = [];
+    for (const ps of pinSpecs) {
+        const root = document.createElement('div');
+        root.className = 'pin';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'pin-name';
+        const bar = document.createElement('div');
+        bar.className = 'pin-bar';
+        const fill = document.createElement('div');
+        fill.className = 'pin-fill';
+        fill.style.background = ps.color;
+        bar.appendChild(fill);
+        root.appendChild(nameEl);
+        root.appendChild(bar);
+        el.pinsLayer.appendChild(root);
+        pins.push({ ...ps, root, nameEl, fill, lastName: '', lastPct: -1, lastCls: 'pin', lastX: -999, lastY: -999 });
+    }
+
+    // State caches to prevent redundant DOM writes
+    let lastModeTxt = '', lastSmtTxt = '', lastSparkLen = -1, lastSelKey = '', lastRenameName = '';
+    let lastBase = null, lastTrained = null, lastLogKey = '';
+    let inputFocused = false;
+    el.renameInput.addEventListener('focus', () => { inputFocused = true; });
+    el.renameInput.addEventListener('blur', () => { inputFocused = false; });
 
     function selectEntity(type, key) {
         world.selection = { type, key };
         if (type === 'sector') world.selectedSector = key;
-        syncSelectionBar();
-        update();
+        syncSelection(true);
     }
 
-    function syncSelectionBar() {
+    function syncSelection(forceInput) {
         const sel = world.selection || { type: 'squad', key: 'a' };
-        const chips = Array.from(document.querySelectorAll('#sel-strip button'));
-        for (const c of chips) {
-            c.classList.toggle('active', c.dataset.sel === sel.type + ':' + sel.key);
+        const selKey = sel.type + ':' + sel.key;
+        const name = sel.type === 'squad' ? squadNameOf(world, sel.key) : callsignOfSector(world, sel.key);
+        if (selKey !== lastSelKey || forceInput) {
+            lastSelKey = selKey;
+            el.squadOrders.hidden = sel.type !== 'squad';
+            el.sectorCrises.hidden = sel.type !== 'sector';
+            el.selDot.style.background = sel.type === 'squad'
+                ? (world.squads.find((s) => s.id === sel.key)?.color || '#38bdf8')
+                : '#2dd4bf';
         }
-        $('#chip-sq-a').textContent = world.squadNames.a;
-        $('#chip-sq-b').textContent = world.squadNames.b;
-        $('#chip-sq-c').textContent = world.squadNames.c;
-        $('#chip-sec-span').textContent = world.names.span;
-        $('#chip-sec-north').textContent = world.names.north;
-        $('#chip-sec-quarry').textContent = world.names.quarry;
-        $('#chip-sec-citadel').textContent = world.names.citadel;
-
-        if (sel.type === 'squad') {
-            const sq = world.squads.find((s) => s.id === sel.key) || world.squads[0];
-            el.selSummary.textContent = squadNameOf(world, sq.id) + ' · ' + Math.round(sq.hp) + '% HP · ' + Math.round(sq.ammo) + '% Ammo';
-            el.squadOrders.hidden = false;
-            el.sectorCrises.hidden = true;
-            el.renameInput.placeholder = squadNameOf(world, sq.id);
-        } else {
-            const name = callsignOfSector(world, sel.key);
-            const stat = sel.key === 'river_span' ? Math.round(world.spanPct) + '% Integrity'
-                : (sel.key === 'citadel' ? Math.round(world.depotPool) + 't Depot' : Math.round(world.sectors[sel.key].ammo) + '% Ammo');
-            el.selSummary.textContent = name + ' · ' + stat;
-            el.squadOrders.hidden = true;
-            el.sectorCrises.hidden = false;
-            el.renameInput.placeholder = name;
+        if ((forceInput || name !== lastRenameName) && !inputFocused) {
+            lastRenameName = name;
+            el.renameInput.value = name;
         }
     }
 
-    // Guide toggle
-    $('#btn-guide-close').addEventListener('click', () => { el.guideCard.hidden = true; });
-    $('#btn-guide-open').addEventListener('click', () => { el.guideCard.hidden = !el.guideCard.hidden; });
+    // Drawer toggle
+    $('#btn-drawer').addEventListener('click', () => {
+        el.drawer.hidden = !el.drawer.hidden;
+        if (!el.drawer.hidden) updateTelemetry(0, 0, true);
+    });
 
     // Top controls
     el.btnPause.addEventListener('click', () => {
         world.paused = !world.paused;
-        el.btnPause.textContent = world.paused ? 'Resume' : 'Pause';
+        el.btnPause.textContent = world.paused ? 'Play' : 'Pause';
     });
     const speeds = [1, 2, 4];
     let spIdx = 0;
@@ -142,74 +147,57 @@ export function wireHud(world, cog, camp, renderer) {
         world.speed = speeds[spIdx];
         el.btnSpeed.textContent = world.speed + 'x';
     });
-    el.btnAutoCamp.addEventListener('click', () => {
-        camp.auto = !camp.auto;
-        el.btnAutoCamp.classList.toggle('active', camp.auto);
-        el.btnAutoCamp.textContent = camp.auto ? 'Auto Waves: ON' : 'Sandbox Mode';
-    });
-    $('#btn-next-wave').addEventListener('click', () => {
-        launchNextWave(camp, world, cog);
-        update();
-    });
+    $('#btn-next-wave').addEventListener('click', () => { launchNextWave(camp, world, cog); });
 
-    // Camera presets + mouse orbit (right-drag) + direct 3D left-click picking!
-    for (const preset of ['overview', 'span', 'north', 'quarry']) {
+    for (const preset of ['overview', 'span', 'ridge', 'quarry']) {
         $('#cam-' + preset).addEventListener('click', () => {
             setCameraPreset(renderer, preset);
-            for (const p of ['overview', 'span', 'north', 'quarry']) {
+            for (const p of ['overview', 'span', 'ridge', 'quarry']) {
                 $('#cam-' + p).classList.toggle('active', p === preset);
             }
         });
     }
-    const tc = $('#theater-canvas');
+
+    // Direct 3D left-click picking + right-drag orbit + wheel zoom
     let dragMode = false, lx = 0, ly = 0, moved = false;
-    tc.addEventListener('contextmenu', (e) => e.preventDefault());
-    tc.addEventListener('mousedown', (e) => {
+    el.stage.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.stage.addEventListener('mousedown', (e) => {
         lx = e.clientX; ly = e.clientY; moved = false;
         if (e.button === 2 || e.button === 1) dragMode = true;
     });
     window.addEventListener('mouseup', (e) => {
-        if (e.button === 0 && !moved && e.target === tc) {
-            const rect = tc.getBoundingClientRect();
+        if (e.button === 0 && !moved && e.target === el.stage) {
+            const rect = el.stage.getBoundingClientRect();
             const hit = pickEntityAt(renderer, world, e.clientX - rect.left, e.clientY - rect.top);
             if (hit) selectEntity(hit.type, hit.key);
         }
         dragMode = false;
     });
-    tc.addEventListener('mousemove', (e) => {
-        const rect = tc.getBoundingClientRect();
+    el.stage.addEventListener('mousemove', (e) => {
         if (Math.hypot(e.clientX - lx, e.clientY - ly) > 4) moved = true;
         if (dragMode) {
             orbitCamera(renderer, (e.clientX - lx) * 0.008, (e.clientY - ly) * 0.006, 1.0);
             lx = e.clientX; ly = e.clientY;
-        } else {
-            world.hover = pickEntityAt(renderer, world, e.clientX - rect.left, e.clientY - rect.top);
         }
     });
-    tc.addEventListener('wheel', (e) => {
+    el.stage.addEventListener('wheel', (e) => {
         e.preventDefault();
         orbitCamera(renderer, 0, 0, Math.exp(e.deltaY * 0.001));
     });
 
-    // Selection strip clicks
-    for (const btn of Array.from(document.querySelectorAll('#sel-strip button'))) {
-        btn.addEventListener('click', () => {
-            const [type, key] = btn.dataset.sel.split(':');
-            selectEntity(type, key);
-        });
-    }
-
-    // Inline custom rename + Randomize Names
+    // Inline entity rename + OOV randomizer
     function doRename() {
         const sel = world.selection || { type: 'squad', key: 'a' };
-        const ok = renameEntity(world, sel.type, sel.key, el.renameInput.value);
-        if (ok) { el.renameInput.value = ''; syncSelectionBar(); update(); }
+        if (renameEntity(world, sel.type, sel.key, el.renameInput.value)) {
+            syncSelection(true);
+            el.renameInput.blur();
+        }
     }
     $('#btn-rename').addEventListener('click', doRename);
     el.renameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doRename(); });
-    $('#btn-oov').addEventListener('click', () => { randomizeOovCallsigns(world); syncSelectionBar(); update(); });
+    $('#btn-oov').addEventListener('click', () => { randomizeOovCallsigns(world); syncSelection(true); });
 
-    // Direct manual Squad Command buttons (issues live order + records override for GPU training!)
+    // Direct manual squad tactical orders (also records override for GPU training!)
     for (const btn of Array.from(document.querySelectorAll('#squad-orders button'))) {
         btn.addEventListener('click', () => {
             const sel = world.selection && world.selection.type === 'squad' ? world.selection.key : 'a';
@@ -217,192 +205,162 @@ export function wireHud(world, cog, camp, renderer) {
             const anchorKey = ord === 'fall_back_lure' ? 'north_pass'
                 : (ord === 'screen_convoy' ? 'iron_quarry' : (world.selectedSector || 'river_span'));
             applyVanguardOrder(world, {
-                squad: squadNameOf(world, sel),
-                order: ord,
-                anchor: callsignOfSector(world, anchorKey),
+                squad: squadNameOf(world, sel), order: ord, anchor: callsignOfSector(world, anchorKey),
             }, false);
             recordOverride(cog, {
-                sector: world.selectedSector || 'river_span',
-                event: 'ambush',
-                posture: 'fortify',
-                squadSlot: sel,
-                order: ord,
+                sector: world.selectedSector || 'river_span', event: 'ambush', posture: 'fortify',
+                squadSlot: sel, order: ord,
                 anchorSlot: anchorKey === 'north_pass' ? 'north' : (anchorKey === 'iron_quarry' ? 'quarry' : 'span'),
             });
-            el.lessonSelect.value = 'recorded';
-            el.lessonPreview.textContent = 'Ready to compile your map command: ' + squadNameOf(world, sel) + ' -> ' + (ORDER_NAMES[ord] || ord) + '!';
-            update();
         });
     }
 
-    // Contextual sector crisis triggers
-    $('#btn-raid-span').addEventListener('click', () => { runDoctrineShowdown(camp, world, cog); update(); });
-    $('#btn-sabotage').addEventListener('click', () => { triggerCrisis(world, 'sabotage_span'); stepCognitiveNow(cog); update(); });
-    $('#btn-convoy-hit').addEventListener('click', () => { triggerCrisis(world, 'convoy_ambush'); stepCognitiveNow(cog); update(); });
-    $('#btn-ambush').addEventListener('click', () => { triggerCrisis(world, 'ambush_north'); stepCognitiveNow(cog); update(); });
-    $('#btn-starve').addEventListener('click', () => { triggerCrisis(world, 'starve_quarry'); stepCognitiveNow(cog); update(); });
+    // Sector crises
+    $('#btn-raid-span').addEventListener('click', () => { runDoctrineShowdown(camp, world, cog); });
+    $('#btn-sabotage').addEventListener('click', () => { triggerCrisis(world, 'sabotage_span'); requestCognitiveStepAsync(cog); });
+    $('#btn-convoy-hit').addEventListener('click', () => { triggerCrisis(world, 'convoy_ambush'); requestCognitiveStepAsync(cog); });
+    $('#btn-ambush').addEventListener('click', () => { triggerCrisis(world, 'ambush_north'); requestCognitiveStepAsync(cog); });
 
-    // Doctrine pills & GPU Training studio
-    const docBtns = Array.from(document.querySelectorAll('#doctrine-bar button'));
-    for (const b of docBtns) {
-        b.addEventListener('click', () => {
-            world.doctrine = b.dataset.doc;
-            for (const o of docBtns) o.classList.toggle('active', o === b);
-            update();
-        });
-    }
-    el.lessonSelect.addEventListener('change', () => {
-        el.lessonPreview.textContent = LESSON_PREVIEWS[el.lessonSelect.value] || LESSON_PREVIEWS.bridge_lure;
-    });
-    $('#btn-compile').addEventListener('click', () => {
-        const choice = el.lessonSelect.value;
-        el.lessonPreview.textContent = LESSON_PREVIEWS[choice] || LESSON_PREVIEWS.bridge_lure;
-        el.plasticityStat.textContent = 'Training on GPU…';
-        compileDoctrineOnGpu(cog, choice === 'recorded' ? cog.overrides : choice);
-        update();
-    });
-    $('#btn-showdown').addEventListener('click', () => {
-        runDoctrineShowdown(camp, world, cog);
-        update();
-    });
+    // Non-blocking GPU training & Showdown
+    el.btnCompile.addEventListener('click', () => { compileDoctrineAsync(cog, 'bridge_lure'); });
+    $('#btn-showdown').addEventListener('click', () => { runDoctrineShowdown(camp, world, cog); });
 
-    function drawLossPlot() {
-        if (!lossCtx || !el.lossCanvas) return;
-        const w = el.lossCanvas.width, h = el.lossCanvas.height;
-        lossCtx.fillStyle = '#09101a';
-        lossCtx.fillRect(0, 0, w, h);
+    function drawSparkline() {
+        if (!sparkCtx || !el.lossSpark) return;
         const hist = cog.plasticity.lossHistory;
+        if (hist.length === lastSparkLen && !cog.trainingActive) return;
+        lastSparkLen = hist.length;
+        const w = el.lossSpark.width, h = el.lossSpark.height;
+        sparkCtx.fillStyle = '#0b1220';
+        sparkCtx.fillRect(0, 0, w, h);
         if (!hist.length) {
-            lossCtx.fillStyle = '#94a3b8';
-            lossCtx.font = '10.5px monospace';
-            lossCtx.fillText('Train Officer to plot GPU loss', 10, 32);
+            sparkCtx.strokeStyle = '#334155';
+            sparkCtx.beginPath(); sparkCtx.moveTo(4, h * 0.5); sparkCtx.lineTo(w - 4, h * 0.5); sparkCtx.stroke();
             return;
         }
         const mx = Math.max(1.0, ...hist);
-        lossCtx.strokeStyle = '#34d399';
-        lossCtx.lineWidth = 2;
-        lossCtx.beginPath();
+        sparkCtx.strokeStyle = '#34d399';
+        sparkCtx.lineWidth = 1.6;
+        sparkCtx.beginPath();
         for (let i = 0; i < hist.length; i++) {
-            const x = 8 + (i / Math.max(1, hist.length - 1)) * (w - 16);
-            const y = h - 8 - (hist[i] / mx) * (h - 20);
-            if (i === 0) lossCtx.moveTo(x, y); else lossCtx.lineTo(x, y);
+            const x = 3 + (i / Math.max(1, hist.length - 1)) * (w - 6);
+            const y = h - 3 - (hist[i] / mx) * (h - 6);
+            if (i === 0) sparkCtx.moveTo(x, y); else sparkCtx.lineTo(x, y);
         }
-        lossCtx.stroke();
-        lossCtx.fillStyle = '#a7f3d0';
-        lossCtx.font = '10px monospace';
-        lossCtx.fillText('GPU loss ' + hist[0].toFixed(2) + ' -> ' + hist[hist.length - 1].toFixed(2), 8, 12);
+        sparkCtx.stroke();
     }
 
-    function update() {
-        syncSelectionBar();
-        el.neuralBadge.textContent = cog.mode === 'neural' ? '6 GPU OFFICERS LIVE' : 'HEURISTIC FALLBACK';
-        el.neuralBadge.className = cog.mode === 'neural' ? 'badge ok' : 'badge muted';
-
-        if (globalThis.__host && typeof __host.memory === 'function') {
-            try {
-                const mem = __host.memory(false);
-                if (mem && mem.tensorGpu) {
-                    el.vramBadge.textContent = 'GPU ' + (mem.tensorGpu.usedBytes / (1024 * 1024)).toFixed(0) + ' MB';
+    // Lightweight per-frame pin transform update (only touches CSS transform when pixel changes)
+    function updatePins() {
+        const sel = world.selection || { type: 'squad', key: 'a' };
+        for (let i = 0; i < pins.length; i++) {
+            const pn = pins[i];
+            let gx, gy, yLift, name, pct;
+            if (pn.type === 'squad') {
+                const sq = world.squads.find((s) => s.id === pn.key);
+                if (!sq) continue;
+                gx = sq.x; gy = sq.y; yLift = 1.35;
+                const star = (pn.key === 'a' && cog.plasticity.compiledCount > 0) ? ' ★' : '';
+                name = squadNameOf(world, pn.key) + star;
+                pct = Math.round(sq.hp);
+            } else {
+                const pt = ANCHOR_COORDS[pn.key];
+                gx = pt.x; gy = pt.y;
+                yLift = pn.key === 'citadel' ? 3.2 : (pn.key === 'river_span' ? 2.2 : 2.5);
+                name = callsignOfSector(world, pn.key);
+                pct = pn.key === 'citadel' ? Math.min(100, Math.round(world.depotPool))
+                    : (pn.key === 'river_span' ? Math.round(world.spanPct) : Math.round(world.sectors[pn.key].ammo));
+            }
+            const p = projectWorld(renderer, gx, gy, yLift);
+            if (!p) { pn.root.style.display = 'none'; continue; }
+            const px = Math.round(p.x - 42), py = Math.round(p.y - 26);
+            if (Math.abs(px - pn.lastX) >= 1 || Math.abs(py - pn.lastY) >= 1) {
+                pn.lastX = px; pn.lastY = py;
+                pn.root.style.display = '';
+                pn.root.style.transform = 'translate3d(' + px + 'px,' + py + 'px,0)';
+            }
+            if (name !== pn.lastName) { pn.lastName = name; pn.nameEl.textContent = name; }
+            if (pct !== pn.lastPct) {
+                pn.lastPct = pct;
+                pn.fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+                if (pn.type === 'squad') {
+                    pn.fill.style.background = pct > 65 ? '#34d399' : (pct > 35 ? '#facc15' : '#f43f5e');
                 }
-            } catch (_) {}
+            }
+            const isSel = sel.type === pn.type && sel.key === pn.key;
+            const isTr = pn.type === 'squad' && pn.key === 'a' && cog.plasticity.compiledCount > 0;
+            const cls = 'pin' + (isSel ? ' selected' : '') + (isTr ? ' trained' : '');
+            if (cls !== pn.lastCls) { pn.lastCls = cls; pn.root.className = cls; }
+        }
+    }
+
+    // Throttled telemetry update (~4 Hz, strictly dirty-checked!)
+    function updateTelemetry(fps, gpuMs, forceDrawer) {
+        syncSelection(false);
+        const modeTxt = cog.mode === 'neural' ? '6 GPU LIVE' : (cog.mode === 'loading' ? 'LOADING…' : 'HEURISTIC');
+        if (modeTxt !== lastModeTxt) {
+            lastModeTxt = modeTxt;
+            el.neuralBadge.textContent = modeTxt;
+            el.neuralBadge.className = cog.mode === 'neural' ? 'dot-badge ok' : 'dot-badge';
+        }
+        const qmM = cog.metrics.d1_quartermaster;
+        const smtTxt = qmM.smtFail === 0 ? ('SMT ✔ ' + qmM.smtPass) : 'SMT ✗';
+        if (smtTxt !== lastSmtTxt) { lastSmtTxt = smtTxt; el.smtBadge.textContent = smtTxt; }
+
+        if (fps > 0) {
+            el.fpsBadge.textContent = Math.round(fps) + ' FPS' + (gpuMs >= 0 ? (' · ' + gpuMs.toFixed(1) + 'ms') : '');
         }
 
-        el.waveTitle.textContent = camp.bannerTitle;
-        el.waveDetail.textContent = camp.bannerDetail;
-        el.hudWaves.textContent = String(world.stats.wavesRepelled);
-        el.hudVgHp.textContent = Math.round(world.squads[0].hp) + '%';
-        el.hudConvoys.textContent = String(world.stats.convoysDelivered);
-        el.hudHeals.textContent = String(cog.metrics.d3_critic.selfHeals);
+        // Update 6 officer LED pips
+        for (const p of PIPS) {
+            const m = cog.metrics[p.key];
+            const pn = pipNodes[p.key];
+            const fresh = m.calls > 0 && (world.time - m.lastAt) < 1.2;
+            const trained = p.key === 'd1_vanguard' && cog.plasticity.compiledCount > 0;
+            const cls = 'pip' + (trained ? ' trained' : (fresh ? ' hot' : ''));
+            if (cls !== pn.lastCls) { pn.lastCls = cls; pn.div.className = cls; }
+            const txt = m.calls > 0 ? (p.code + ' ' + Math.round(m.ms) + 'ms') : p.code;
+            if (txt !== pn.lastText) { pn.lastText = txt; pn.lbl.textContent = txt; }
+        }
 
-        // 6-officer human-readable status cards
-        for (const om of OFFICER_META) {
-            const m = cog.metrics[om.key];
-            const node = officerEls[om.key];
-            const trained = om.key === 'd1_vanguard' && cog.plasticity.compiledCount > 0;
-            node.nameSpan.textContent = om.title + (trained ? ' ★' : '');
-            node.msSpan.textContent = m.calls > 0 ? (m.ms.toFixed(1) + ' ms') : 'ready';
-            node.card.className = 'circuit-node' + (trained ? ' trained' : (m.calls > 0 && (om.key !== 'd0_gate' || (m.last && m.last.wake)) ? ' hot' : ''));
-            if (om.key === 'd0_gate') {
-                node.sub.textContent = m.wakes + ' crisis wakes · ' + m.suppressed + ' calm ticks filtered';
-            } else if (om.key === 'd2_command') {
-                node.sub.textContent = m.last ? ('Strategy: ' + m.last.posture + ' @ ' + m.last.focus) : om.sub;
-            } else if (om.key === 'd1_quartermaster') {
-                node.sub.textContent = m.last ? ('Sent ' + (m.last.ammo + m.last.fuel + m.last.steel) + 't -> ' + m.last.target + ' (Proof ✔)') : om.sub;
-            } else if (om.key === 'd1_scorer') {
-                node.sub.textContent = m.last ? ('Top move: ' + (ORDER_NAMES[m.last.order] || m.last.order) + ' (' + Math.round(m.last.prob * 100) + '%)') : om.sub;
-            } else if (om.key === 'd1_vanguard') {
-                node.sub.textContent = m.last ? (m.last.squad + ' -> ' + (ORDER_NAMES[m.last.order] || m.last.order)) : om.sub;
-            } else if (om.key === 'd3_critic') {
-                node.sub.textContent = m.selfHeals > 0 ? (m.selfHeals + ' ambush/fault(s) self-healed') : (m.last ? 'Outcome: ' + m.last.verdict : om.sub);
+        // Train button progress state
+        if (cog.trainingActive) {
+            el.btnCompile.textContent = 'GPU ' + Math.round(cog.trainProgress * 100) + '%';
+        } else {
+            el.btnCompile.textContent = cog.plasticity.compiledCount > 0 ? '★ Trained' : 'Train Lure';
+        }
+
+        // Before vs After survival bars
+        const cmp = camp.comparison;
+        if (cmp.baselineSurvival !== lastBase) {
+            lastBase = cmp.baselineSurvival;
+            const v = cmp.baselineSurvival == null ? 0 : cmp.baselineSurvival;
+            el.barBase.style.width = v + '%';
+            el.valBase.textContent = cmp.baselineSurvival == null ? '--' : (v + '%');
+        }
+        if (cmp.trainedSurvival !== lastTrained) {
+            lastTrained = cmp.trainedSurvival;
+            const v = cmp.trainedSurvival == null ? 0 : cmp.trainedSurvival;
+            el.barTrained.style.width = v + '%';
+            el.valTrained.textContent = cmp.trainedSurvival == null ? '--' : (v + '%');
+        }
+        drawSparkline();
+
+        // Only touch optional drawer DOM when open!
+        if (!el.drawer.hidden || forceDrawer) {
+            el.dDepot.textContent = Math.round(world.depotPool) + 't';
+            el.dSpan.textContent = Math.round(world.spanPct) + '%';
+            el.dWaves.textContent = String(world.stats.wavesRepelled);
+            el.dSmt.textContent = cog.lastSmtCheck.summary;
+            const logKey = world.chronicle.length ? (world.chronicle[0].tag + world.chronicle[0].msg) : '';
+            if (logKey !== lastLogKey) {
+                lastLogKey = logKey;
+                el.dLog.textContent = world.chronicle.slice(0, 6).map((x) => '[' + x.tag + '] ' + x.msg).join('\n');
             }
         }
-
-        // Before-vs-After Battle Survival Comparison
-        const cmp = camp.comparison;
-        if (cmp.baselineSurvival != null && cmp.trainedSurvival != null) {
-            const gain = cmp.trainedSurvival - cmp.baselineSurvival;
-            el.compareStrip.className = 'compare-strip win';
-            el.compareStrip.textContent = 'Bridge Siege Survival: Baseline ' + cmp.baselineSurvival + '% -> Trained ' + cmp.trainedSurvival + '% (' + (gain >= 0 ? '+' : '') + gain + '%)';
-        } else if (cmp.trainedSurvival != null) {
-            el.compareStrip.className = 'compare-strip win';
-            el.compareStrip.textContent = 'Trained Officer Bridge Survival: ' + cmp.trainedSurvival + '% HP (Ridge Crossfire)';
-        } else if (cmp.baselineSurvival != null) {
-            el.compareStrip.className = 'compare-strip';
-            el.compareStrip.textContent = 'Baseline Survival: ' + cmp.baselineSurvival + '% HP — click Train Officer & Test Siege!';
-        }
-
-        // SMT Budget Proof
-        const qmM = cog.metrics.d1_quartermaster;
-        smtEvidence.set([
-            { ok: qmM.smtFail === 0, label: '0 Illegal Depot Overspends (' + qmM.smtPass + ' proven)' },
-            { ok: cog.lastSmtCheck.valid, label: 'Convoy Cap & Steel Floor Respected' },
-            { ok: true, label: 'Calm Ticks Filtered: ' + cog.metrics.d0_gate.suppressed },
-        ]);
-        el.smtDetail.textContent = cog.lastSmtCheck.summary;
-
-        // Ranked Maneuver Preference Bars
-        el.scoreBars.innerHTML = '';
-        const top = cog.lastScores.slice(0, 4);
-        if (!top.length) {
-            el.scoreBars.innerHTML = '<div class="smt-detail">Waiting for Wave 1 crisis…</div>';
-        }
-        for (let i = 0; i < top.length; i++) {
-            const sc = top[i];
-            const row = document.createElement('div');
-            row.className = 'score-row';
-            const lbl = document.createElement('div');
-            lbl.className = 'score-label';
-            lbl.innerHTML = '<span>' + sc.squad + ' · ' + (ORDER_NAMES[sc.order] || sc.order) + '</span><span>' + Math.round(sc.prob * 100) + '%</span>';
-            const track = document.createElement('div');
-            track.className = 'score-track';
-            const fill = document.createElement('div');
-            fill.className = 'score-fill' + (i === 0 ? ' best' : '');
-            fill.style.width = Math.max(5, Math.min(100, Math.round(sc.prob * 100))) + '%';
-            track.appendChild(fill);
-            row.appendChild(lbl);
-            row.appendChild(track);
-            el.scoreBars.appendChild(row);
-        }
-
-        if (cog.plasticity.compiledCount > 0) {
-            el.plasticityStat.textContent = '★ ' + cog.plasticity.activeLesson + ' (' + (cog.plasticity.lastTrainMs / 1000).toFixed(1) + 's)';
-        } else if (cog.overrides.length > 0) {
-            el.plasticityStat.textContent = cog.overrides.length + ' map override(s) ready to train';
-        }
-        drawLossPlot();
-
-        // Radio log
-        el.chronicle.innerHTML = '';
-        for (const item of world.chronicle.slice(0, 12)) {
-            const div = document.createElement('div');
-            div.className = 'log-item ' + item.tone;
-            div.innerHTML = '<span class="log-tag">[' + item.tag + ']</span>' + item.msg;
-            el.chronicle.appendChild(div);
-        }
-
-        el.status.textContent = 'Doctrine: ' + world.doctrine + ' · Bridge: ' + world.names.span + ' (' + Math.round(world.spanPct) + '%)';
-        el.stats.textContent = 'Depot ' + Math.round(world.depotPool) + 't · Raiders ' + world.raiders.length + ' · Repelled ' + world.stats.raidersRepelled;
     }
 
-    return { update, selectEntity };
+    syncSelection(true);
+    drawSparkline();
+    return { updatePins, updateTelemetry, selectEntity };
 }

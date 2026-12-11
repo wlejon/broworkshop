@@ -5,7 +5,7 @@
 // self-heal — and measurably compares Baseline vs GPU-Trained performance.
 
 import { triggerCrisis, addLog, addCallout, ANCHOR_COORDS } from '/app/world.js';
-import { stepCognitiveNow } from '/app/cognitive.js';
+import { stepCognitiveNow, requestCognitiveStepAsync } from '/app/cognitive.js';
 
 const WAVES = [
     {
@@ -78,7 +78,8 @@ export function launchNextWave(camp, world, cog, forcedIdx) {
     }
 
     triggerCrisis(world, spec.crisis);
-    stepCognitiveNow(cog);
+    if (cog.workerReady) requestCognitiveStepAsync(cog);
+    else stepCognitiveNow(cog);
     return spec;
 }
 

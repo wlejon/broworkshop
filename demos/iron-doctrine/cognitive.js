@@ -1,6 +1,7 @@
-// cognitive.js — 5-Sliver Neural Institution Hierarchy (L0 Gate -> L2 Command
-// -> L1 Quartermaster [live SMT] + L1 Vanguard [scoreCandidates + pointer-copy]
-// -> L3 Critic self-heal) + Live In-App GPU ReflexTrainer Plasticity.
+// cognitive.js — Decoupled 6-Sliver Neural Institution Hierarchy:
+// Runs all 6 Vulkan micro-reflex officers + GPU ReflexTrainer inside a dedicated
+// background Web Worker (officer_worker.js) so rendering NEVER stalls on AI or
+// training, while retaining synchronous direct methods for deterministic tests.
 
 import { findWeights } from '/lib/kit/weights.js';
 import {
@@ -29,7 +30,6 @@ import {
 const SLIVER_NAMES = ['d0_gate', 'd2_command', 'd1_quartermaster', 'd1_scorer', 'd1_vanguard', 'd3_critic'];
 const WEIGHT_CANDIDATES = ['brolm/weights/iron_doctrine'];
 
-// Replay bank for online ReflexTrainer plasticity (multi-subword names matching training distribution)
 const REPLAY_NAMES = [
     { north: 'Bastion North', span: 'Span Alpha', quarry: 'Quarry Cinder', citadel: 'Citadel Core' },
     { north: 'Ridge Sentinel', span: 'Bridge Crossing', quarry: 'Pit Foundry', citadel: 'Keep Bastion' },
@@ -46,8 +46,7 @@ const REPLAY_SQUADS = [
 export const DOCTRINE_LESSONS = {
     bridge_lure: {
         id: 'bridge_lure',
-        title: 'Bridge Lure Counter-Trap',
-        desc: 'On intact river-span raids under BULWARK, pull Vanguard back to North ridge (fall_back_lure) instead of holding the choke.',
+        title: 'Bridge Lure',
         sector: 'river_span',
         event: 'ambush',
         posture: 'fortify',
@@ -57,8 +56,7 @@ export const DOCTRINE_LESSONS = {
     },
     convoy_shield: {
         id: 'convoy_shield',
-        title: 'Convoy Iron Shield',
-        desc: 'On quarry flank feints, deploy Rangers to screen_convoy at the Quarry approach instead of flank_raid.',
+        title: 'Convoy Shield',
         sector: 'iron_quarry',
         event: 'flank_feint',
         posture: 'counter_flank',
@@ -81,26 +79,32 @@ export function createCognitiveEngine(world) {
         models: {},
         toks: {},
         grammars: null,
+        grammarKey: '',
 
-        // Live telemetry per institution
+        // Background Worker state (decouples AI & training from 3D render loop!)
+        worker: null,
+        workerReady: false,
+        workerBusy: false,
+        trainingActive: false,
+        trainProgress: 0,
+        seq: 0,
+        onEvent: null,
+
         metrics: {
-            d0_gate: { ms: 0, calls: 0, wakes: 0, suppressed: 0, prefixHit: 0, last: null },
-            d2_command: { ms: 0, calls: 0, prefixHit: 0, last: null },
-            d1_quartermaster: { ms: 0, calls: 0, smtPass: 0, smtFail: 0, prefixHit: 0, last: null, lastBudget: null },
-            d1_scorer: { ms: 0, calls: 0, prefixHit: 0, last: null },
-            d1_vanguard: { ms: 0, calls: 0, scoreMs: 0, prefixHit: 0, last: null },
-            d3_critic: { ms: 0, calls: 0, selfHeals: 0, prefixHit: 0, last: null },
+            d0_gate: { ms: 0, calls: 0, wakes: 0, suppressed: 0, lastAt: 0, last: null },
+            d2_command: { ms: 0, calls: 0, lastAt: 0, last: null },
+            d1_quartermaster: { ms: 0, calls: 0, smtPass: 0, smtFail: 0, lastAt: 0, last: null, lastBudget: null },
+            d1_scorer: { ms: 0, calls: 0, lastAt: 0, last: null },
+            d1_vanguard: { ms: 0, calls: 0, scoreMs: 0, lastAt: 0, last: null },
+            d3_critic: { ms: 0, calls: 0, selfHeals: 0, lastAt: 0, last: null },
         },
 
-        // Candidate scoring table & plasticity state
         lastScores: [],
-        lastSmtCheck: { valid: true, violations: [], summary: 'Standby' },
+        lastSmtCheck: { valid: true, violations: [], summary: 'Ready' },
         pendingCritic: null,
         gateClock: 0,
         criticClock: 0,
         criticFault: 'none',
-
-        // Player-recorded overrides & GPU plasticity history
         overrides: [],
         plasticity: {
             compiledCount: 0,
@@ -111,57 +115,6 @@ export function createCognitiveEngine(world) {
             lossHistory: [],
         },
     };
-}
-
-export function loadNeuralHierarchy(cog) {
-    if (cog.disabled) return false;
-    if (typeof bro === 'undefined' || !bro.lm || bro.lm.available === false || typeof bro.lm.loadReflex !== 'function') {
-        cog.mode = 'heuristic';
-        return false;
-    }
-    const dir = findWeights(WEIGHT_CANDIDATES, { probe: 'd0_gate/config.json' });
-    if (!dir) {
-        cog.mode = 'heuristic';
-        addLog(cog.world, 'NEURAL', 'Iron Doctrine weights not found — running Tier-0 heuristic fallback.', 'warn');
-        return false;
-    }
-    try {
-        const t0 = nowMs();
-        cog.weightsDir = dir;
-        cog.grammars = buildGrammars(bro.lm, { names: cog.world.names, squads: cog.world.squadNames });
-        cog.grammarKey = JSON.stringify([cog.world.names, cog.world.squadNames]);
-        for (const name of SLIVER_NAMES) {
-            const pair = bro.lm.loadReflex(dir + '/' + name);
-            pair.model.setCacheSlots(6);
-            cog.models[name] = pair.model;
-            cog.toks[name] = pair.tokenizer;
-        }
-        cog.mode = 'neural';
-        const ms = nowMs() - t0;
-        addLog(cog.world, 'NEURAL', '6 micro-reflex institutions online on Vulkan in ' + ms.toFixed(0) + ' ms (cacheSlots=6).', 'ok');
-        return true;
-    } catch (e) {
-        cog.mode = 'heuristic';
-        addLog(cog.world, 'NEURAL', 'Neural load fallback: ' + (e && e.message ? e.message : String(e)), 'warn');
-        return false;
-    }
-}
-
-function runSliver(cog, name, prompt, grammar, maxTok, extra) {
-    const m = cog.models[name];
-    const tok = cog.toks[name];
-    const opts = { maxNewTokens: maxTok || 64, grammar, sampling: { temperature: 0 }, ...(extra || {}) };
-    const t0 = nowMs();
-    const ids = m.generate(tok.encode(prompt), opts);
-    const ms = nowMs() - t0;
-    const text = tok.decode(ids);
-    const st = cog.metrics[name];
-    st.ms = ms;
-    st.calls++;
-    st.prefixHit = m.lastPrefixHit || 0;
-    const obj = JSON.parse(text);
-    st.last = obj;
-    return { obj, ms, raw: text };
 }
 
 function buildCandidates(world, focus) {
@@ -177,7 +130,226 @@ function buildCandidates(world, focus) {
     ];
 }
 
-// Heuristic fallback when weights aren't loaded (keeps --smoke and non-ML tests fast & exact)
+function applyEpisodeResult(cog, res) {
+    const w = cog.world;
+    const now = w.time;
+    const { gate, cmd, qm, ord, scores, budget, smtValid, smtViolations, timings } = res;
+
+    cog.metrics.d0_gate.ms = timings.d0_gate;
+    cog.metrics.d0_gate.calls++;
+    cog.metrics.d0_gate.last = gate;
+    cog.metrics.d0_gate.lastAt = now;
+    cog.metrics.d0_gate.wakes++;
+
+    cog.metrics.d2_command.ms = timings.d2_command;
+    cog.metrics.d2_command.calls++;
+    cog.metrics.d2_command.last = cmd;
+    cog.metrics.d2_command.lastAt = now;
+    w.reserveMin = cmd.reserveMin;
+
+    cog.metrics.d1_quartermaster.ms = timings.d1_quartermaster;
+    cog.metrics.d1_quartermaster.calls++;
+    cog.metrics.d1_quartermaster.last = qm;
+    cog.metrics.d1_quartermaster.lastAt = now;
+    cog.metrics.d1_quartermaster.lastBudget = budget;
+    if (smtValid) cog.metrics.d1_quartermaster.smtPass++;
+    else cog.metrics.d1_quartermaster.smtFail++;
+
+    const spend = qm.ammo + qm.fuel + qm.steel;
+    cog.lastSmtCheck = {
+        valid: smtValid,
+        violations: smtViolations || [],
+        summary: spend + '/' + budget.maxSpend + 't · ' + qm.convoys + '/' + budget.freeConvoys + ' convoys',
+    };
+
+    cog.metrics.d1_scorer.ms = timings.d1_scorer;
+    cog.metrics.d1_scorer.calls++;
+    cog.metrics.d1_scorer.last = scores[0] || null;
+    cog.metrics.d1_scorer.lastAt = now;
+    cog.lastScores = scores;
+
+    cog.metrics.d1_vanguard.ms = timings.d1_vanguard;
+    cog.metrics.d1_vanguard.calls++;
+    cog.metrics.d1_vanguard.scoreMs = timings.d1_scorer;
+    cog.metrics.d1_vanguard.last = ord;
+    cog.metrics.d1_vanguard.lastAt = now;
+
+    addLog(w, 'COMMAND', cmd.posture + ' @ ' + cmd.focus, 'info');
+    addLog(w, 'SUPPLY', qm.task + ' ' + spend + '/' + budget.maxSpend + 't -> ' + qm.target, smtValid ? 'ok' : 'err');
+    addLog(w, 'FIELD', ord.squad + ' -> ' + ord.order + ' @ ' + ord.anchor, 'accent');
+
+    applyQuartermasterOrder(w, qm);
+    applyVanguardOrder(w, ord, cog.plasticity.compiledCount > 0 && ord.order === 'fall_back_lure');
+    acknowledgeGateDelta(w);
+    cog.criticFault = 'none';
+    cog.pendingCritic = { posture: cmd.posture, order: ord.order, task: qm.task, convoys: qm.convoys };
+    cog.criticClock = 0;
+    if (cog.onEvent) cog.onEvent('episode', res);
+}
+
+function applyCriticResult(cog, crit, ms, delta) {
+    const w = cog.world;
+    cog.metrics.d3_critic.ms = ms;
+    cog.metrics.d3_critic.calls++;
+    cog.metrics.d3_critic.last = crit;
+    cog.metrics.d3_critic.lastAt = w.time;
+    cog.pendingCritic = null;
+
+    if (crit.verdict !== 'verified') {
+        cog.metrics.d3_critic.selfHeals++;
+        cog.criticFault = crit.fault;
+        addLog(w, 'AUDIT', crit.fault + ' -> ' + crit.verdict, 'err');
+        if (crit.verdict === 'replan_escort') {
+            addCallout(w, ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y, 'Self-Heal: Escort', 'ok');
+            applyVanguardOrder(w, { squad: w.squadNames.b, order: 'screen_convoy', anchor: w.names.quarry });
+            applyQuartermasterOrder(w, { ammo: 15, fuel: 10, steel: 5, convoys: 1, target: w.names.quarry, task: 'escort_haul' });
+        } else if (crit.verdict === 'replan_repair') {
+            addCallout(w, ANCHOR_COORDS.river_span.x, ANCHOR_COORDS.river_span.y, 'Self-Heal: Steel', 'ok');
+            applyQuartermasterOrder(w, { ammo: 5, fuel: 5, steel: 20, convoys: 1, target: w.names.span, task: 'repair_span' });
+        }
+    } else {
+        addLog(w, 'AUDIT', 'Verified (' + delta.spanPctAfter + '% bridge)', 'ok');
+    }
+    if (cog.onEvent) cog.onEvent('critic', crit);
+}
+
+// Launch the non-blocking background Web Worker for interactive play
+export function startNeuralWorker(cog) {
+    if (cog.disabled || cog.worker) return false;
+    if (typeof Worker !== 'function') return loadNeuralHierarchy(cog);
+    const dir = findWeights(WEIGHT_CANDIDATES, { probe: 'd0_gate/config.json' });
+    if (!dir) {
+        cog.mode = 'heuristic';
+        return false;
+    }
+    cog.weightsDir = dir;
+    cog.mode = 'loading';
+    try {
+        const w = new Worker(new URL('./officer_worker.js', import.meta.url), { type: 'module' });
+        cog.worker = w;
+        w.onmessage = (e) => {
+            const msg = e.data;
+            if (!msg || !msg.type) return;
+            if (msg.type === 'init_done') {
+                cog.workerBusy = false;
+                if (msg.ok) {
+                    cog.workerReady = true;
+                    cog.mode = 'neural';
+                    addLog(cog.world, 'NEURAL', '6 GPU officers online (' + Math.round(msg.loadMs) + ' ms)', 'ok');
+                } else {
+                    cog.mode = 'heuristic';
+                }
+                if (cog.onEvent) cog.onEvent('init', msg);
+            } else if (msg.type === 'tick_done') {
+                cog.workerBusy = false;
+                if (msg.skipped) return;
+                if (!msg.woke) {
+                    cog.metrics.d0_gate.ms = msg.timings.d0_gate;
+                    cog.metrics.d0_gate.calls++;
+                    cog.metrics.d0_gate.suppressed++;
+                    cog.metrics.d0_gate.last = msg.gate;
+                    cog.metrics.d0_gate.lastAt = cog.world.time;
+                    acknowledgeGateDelta(cog.world);
+                } else {
+                    applyEpisodeResult(cog, msg);
+                }
+            } else if (msg.type === 'critic_done') {
+                cog.workerBusy = false;
+                if (!msg.skipped) applyCriticResult(cog, msg.crit, msg.ms, msg.delta);
+            } else if (msg.type === 'train_progress') {
+                cog.trainProgress = msg.step / Math.max(1, msg.steps || 1);
+                cog.plasticity.lossHistory = msg.lossHistory;
+                if (cog.onEvent) cog.onEvent('train_progress', msg);
+            } else if (msg.type === 'train_done') {
+                cog.workerBusy = false;
+                cog.trainingActive = false;
+                cog.trainProgress = 1;
+                if (msg.ok) {
+                    cog.plasticity.compiledCount++;
+                    cog.plasticity.activeLesson = msg.lessonTitle;
+                    cog.plasticity.lastTrainMs = msg.trainMs;
+                    cog.plasticity.firstLoss = msg.lossHistory[0] || 0;
+                    cog.plasticity.lastLoss = msg.lossHistory[msg.lossHistory.length - 1] || 0;
+                    cog.plasticity.lossHistory = msg.lossHistory;
+                    addLog(cog.world, 'TRAIN', msg.lessonTitle + ' compiled in ' + (msg.trainMs / 1000).toFixed(1) + 's', 'ok');
+                }
+                if (cog.onEvent) cog.onEvent('train_done', msg);
+            } else if (msg.type === 'error') {
+                cog.workerBusy = false;
+                cog.trainingActive = false;
+            }
+        };
+        w.onerror = () => {
+            cog.workerBusy = false;
+            cog.trainingActive = false;
+            cog.workerReady = false;
+            cog.mode = 'heuristic';
+        };
+        cog.workerBusy = true;
+        w.postMessage({
+            type: 'init',
+            weightsDir: dir,
+            names: { ...cog.world.names },
+            squads: { ...cog.world.squadNames },
+        });
+        return true;
+    } catch (_) {
+        cog.mode = 'heuristic';
+        return false;
+    }
+}
+
+export function stopNeuralWorker(cog) {
+    if (cog.worker) {
+        try { cog.worker.terminate(); } catch (_) {}
+        cog.worker = null;
+        cog.workerReady = false;
+        cog.workerBusy = false;
+    }
+}
+
+// Synchronous loader (used by headless test_cognitive_live.js for deterministic verification)
+export function loadNeuralHierarchy(cog) {
+    stopNeuralWorker(cog);
+    if (cog.disabled) return false;
+    if (typeof bro === 'undefined' || !bro.lm || bro.lm.available === false || typeof bro.lm.loadReflex !== 'function') {
+        cog.mode = 'heuristic';
+        return false;
+    }
+    const dir = findWeights(WEIGHT_CANDIDATES, { probe: 'd0_gate/config.json' });
+    if (!dir) {
+        cog.mode = 'heuristic';
+        return false;
+    }
+    try {
+        cog.weightsDir = dir;
+        cog.grammars = buildGrammars(bro.lm, { names: cog.world.names, squads: cog.world.squadNames });
+        cog.grammarKey = JSON.stringify([cog.world.names, cog.world.squadNames]);
+        for (const name of SLIVER_NAMES) {
+            const pair = bro.lm.loadReflex(dir + '/' + name);
+            pair.model.setCacheSlots(6);
+            cog.models[name] = pair.model;
+            cog.toks[name] = pair.tokenizer;
+        }
+        cog.mode = 'neural';
+        return true;
+    } catch (_) {
+        cog.mode = 'heuristic';
+        return false;
+    }
+}
+
+function runSliverSync(cog, name, prompt, grammar, maxTok, extra) {
+    const m = cog.models[name];
+    const tok = cog.toks[name];
+    const opts = { maxNewTokens: maxTok || 64, grammar, sampling: { temperature: 0 }, ...(extra || {}) };
+    const t0 = nowMs();
+    const ids = m.generate(tok.encode(prompt), opts);
+    const ms = nowMs() - t0;
+    const obj = JSON.parse(tok.decode(ids));
+    return { obj, ms };
+}
+
 function heuristicGate(d) {
     if (d.citadel.breakthrough) return { wake: true, urgency: 3, sector: 'citadel', event: 'breakthrough' };
     if (d.citadel.convoyHit) return { wake: true, urgency: 3, sector: 'iron_quarry', event: 'flank_feint' };
@@ -192,6 +364,7 @@ function heuristicGate(d) {
 function heuristicEpisode(cog, gate) {
     const w = cog.world;
     const focus = callsignOfSector(w, gate.sector);
+    const trainedLure = cog.plasticity.compiledCount > 0 && gate.sector === 'river_span' && gate.event === 'ambush';
     const posture = gate.event === 'ammo_starve' ? 'surge_resupply'
         : (gate.event === 'bridge_damage' && w.doctrine === 'SCORCHED_SPAN' ? 'bridge_denial'
             : (w.doctrine === 'ELASTIC_AMBUSH' ? 'elastic_lure' : 'fortify'));
@@ -203,143 +376,170 @@ function heuristicEpisode(cog, gate) {
     const ammo = Math.min(25, Math.max(5, Math.floor((maxSpend - steel) * 0.6 / 5) * 5));
     const fuel = Math.max(0, Math.min(15, Math.floor((maxSpend - steel - ammo) / 5) * 5));
     const qm = { ammo, fuel, steel, convoys: Math.min(freeC, 2), target: task === 'repair_span' ? w.names.span : focus, task };
+    const lure = trainedLure || posture === 'elastic_lure';
     const ord = {
         squad: w.convoyHitFlag ? w.squadNames.b : w.squadNames.a,
-        order: w.convoyHitFlag ? 'screen_convoy' : (posture === 'elastic_lure' ? 'fall_back_lure' : 'hold_choke'),
-        anchor: posture === 'elastic_lure' ? w.names.north : focus,
+        order: w.convoyHitFlag ? 'screen_convoy' : (lure ? 'fall_back_lure' : 'hold_choke'),
+        anchor: lure ? w.names.north : focus,
     };
-    cog.metrics.d2_command.calls++; cog.metrics.d2_command.last = cmd;
-    cog.metrics.d1_quartermaster.calls++; cog.metrics.d1_quartermaster.smtPass++; cog.metrics.d1_quartermaster.last = qm;
-    cog.metrics.d1_quartermaster.lastBudget = { maxSpend, freeConvoys: freeC };
-    cog.metrics.d1_vanguard.calls++; cog.metrics.d1_vanguard.last = ord;
-    cog.lastScores = buildCandidates(w, focus).map((c, idx) => ({ ...c, prob: idx === 0 ? 0.88 : 0.22, margin: idx === 0 ? 2.0 : -1.2 }));
-    cog.lastSmtCheck = { valid: true, violations: [], summary: 'Spend ' + (ammo + fuel + steel) + '/' + maxSpend + ' · Convoys ' + qm.convoys + '/' + freeC };
-    return { cmd, qm, ord };
+    const scores = buildCandidates(w, focus).map((c, idx) => ({ ...c, prob: (lure ? idx === 1 : idx === 0) ? 0.88 : 0.22, margin: idx === 0 ? 2.0 : -1.2 }));
+    return {
+        gate, cmd, qm, ord, scores,
+        budget: { maxSpend, freeConvoys: freeC },
+        smtValid: true, smtViolations: [],
+        timings: { d0_gate: 0.2, d2_command: 0.2, d1_quartermaster: 0.2, d1_scorer: 0.1, d1_vanguard: 0.2 },
+    };
 }
 
+// Asynchronous non-blocking cognitive dispatch (called by the render loop!)
+export function requestCognitiveStepAsync(cog) {
+    const w = cog.world;
+    if (cog.workerReady) {
+        if (cog.workerBusy || cog.trainingActive) return false;
+        const digest = buildGateDigest(w);
+        const focusGuess = callsignOfSector(w, w.selectedSector || 'river_span');
+        cog.workerBusy = true;
+        cog.worker.postMessage({
+            type: 'tick',
+            seq: ++cog.seq,
+            digest,
+            cands: buildCandidates(w, focusGuess),
+            snap: {
+                doctrine: w.doctrine,
+                names: { ...w.names },
+                squads: { ...w.squadNames },
+                depot: Math.round(w.depotPool),
+                spanPct: Math.round(w.spanPct),
+                frontAmmo: Math.round(Math.min(w.northAmmo, w.quarryAmmo)),
+                freeConvoys: freeConvoyCount(w),
+                history: w.history.slice(-2).join(' -> '),
+                criticFault: cog.criticFault,
+                convoyHit: w.convoyHitFlag,
+            },
+        });
+        return true;
+    }
+    if (cog.mode === 'loading') return false;
+    // Heuristic fallback is <0.2ms, safe inline
+    stepCognitiveNow(cog);
+    return true;
+}
+
+export function requestCriticCheckAsync(cog) {
+    const w = cog.world;
+    const plan = cog.pendingCritic || { posture: 'fortify', order: 'hold_choke', task: 'fortify_choke', convoys: 1 };
+    const delta = {
+        ...plan,
+        convoyHit: w.convoyHitFlag,
+        spanPctAfter: Math.round(w.spanPct),
+        frontAmmoAfter: Math.round(Math.min(w.northAmmo, w.quarryAmmo)),
+        raidersRepelled: w.raiders.length === 0,
+        breachRisk: w.breakthroughFlag || w.sectors.north_pass.raiders >= 8,
+    };
+    if (cog.workerReady) {
+        if (cog.workerBusy || cog.trainingActive) return false;
+        cog.workerBusy = true;
+        cog.worker.postMessage({ type: 'critic', seq: ++cog.seq, delta });
+        return true;
+    }
+    if (cog.mode === 'loading') return false;
+    runCriticCheckNow(cog);
+    return true;
+}
+
+export function compileDoctrineAsync(cog, lessonIdOrOverrides) {
+    const lesson = typeof lessonIdOrOverrides === 'string'
+        ? DOCTRINE_LESSONS[lessonIdOrOverrides]
+        : (Array.isArray(lessonIdOrOverrides) && lessonIdOrOverrides.length ? lessonIdOrOverrides[lessonIdOrOverrides.length - 1] : DOCTRINE_LESSONS.bridge_lure);
+    const targetLesson = lesson || DOCTRINE_LESSONS.bridge_lure;
+
+    if (cog.workerReady && cog.worker) {
+        if (cog.trainingActive) return false;
+        cog.trainingActive = true;
+        cog.workerBusy = true;
+        cog.trainProgress = 0.05;
+        cog.plasticity.lossHistory = [];
+        cog.worker.postMessage({ type: 'train', lesson: targetLesson, doctrine: cog.world.doctrine });
+        return true;
+    }
+    compileDoctrineOnGpu(cog, targetLesson);
+    return true;
+}
+
+// Synchronous step (for deterministic tests or direct main-thread neural models)
 export function stepCognitiveNow(cog) {
     const w = cog.world;
     const digest = buildGateDigest(w);
-    let gate;
-    if (cog.mode === 'neural') {
+    if (cog.mode === 'neural' && cog.models.d0_gate) {
         const gKey = JSON.stringify([w.names, w.squadNames]);
         if (gKey !== cog.grammarKey) {
             cog.grammars = buildGrammars(bro.lm, { names: w.names, squads: w.squadNames });
             cog.grammarKey = gKey;
         }
-        gate = runSliver(cog, 'd0_gate', formatGatePrompt(digest), cog.grammars.gate, 36).obj;
-    } else {
-        const t0 = nowMs();
-        gate = heuristicGate(digest);
-        cog.metrics.d0_gate.ms = nowMs() - t0;
-        cog.metrics.d0_gate.calls++;
-        cog.metrics.d0_gate.last = gate;
-    }
-
-    if (!gate.wake) {
-        cog.metrics.d0_gate.suppressed++;
-        acknowledgeGateDelta(w);
-        return { woke: false, gate };
-    }
-    cog.metrics.d0_gate.wakes++;
-    addLog(w, 'SCOUT', 'Alert: ' + gate.event + ' @ ' + callsignOfSector(w, gate.sector) + ' (' + cog.metrics.d0_gate.ms.toFixed(1) + ' ms)', 'accent');
-
-    let cmd, qm, ord;
-    if (cog.mode === 'neural') {
-        const cmdState = {
-            doctrine: w.doctrine,
-            event: gate.event,
-            sector: gate.sector,
-            urgency: gate.urgency,
-            names: w.names,
-            depot: Math.round(w.depotPool),
-            spanPct: Math.round(w.spanPct),
-            frontAmmo: Math.round(Math.min(w.northAmmo, w.quarryAmmo)),
-            freeConvoys: freeConvoyCount(w),
-            history: w.history.slice(-2).join(' -> '),
-            criticFault: cog.criticFault,
-        };
-        cmd = runSliver(cog, 'd2_command', formatCommandPrompt(cmdState), cog.grammars.command, 48).obj;
-        w.reserveMin = cmd.reserveMin;
-        addLog(w, 'COMMAND', cmd.posture + ' @ "' + cmd.focus + '" (reserve>=' + cmd.reserveMin + 't, ' + cog.metrics.d2_command.ms.toFixed(1) + ' ms)', 'info');
-
-        // L1 Quartermaster with LIVE mid-generation VerifiedValidator SMT masking
+        const gRes = runSliverSync(cog, 'd0_gate', formatGatePrompt(digest), cog.grammars.gate, 36);
+        if (!gRes.obj.wake) {
+            cog.metrics.d0_gate.ms = gRes.ms;
+            cog.metrics.d0_gate.calls++;
+            cog.metrics.d0_gate.suppressed++;
+            cog.metrics.d0_gate.last = gRes.obj;
+            cog.metrics.d0_gate.lastAt = w.time;
+            acknowledgeGateDelta(w);
+            return { woke: false, gate: gRes.obj };
+        }
+        const gate = gRes.obj;
+        const cRes = runSliverSync(cog, 'd2_command', formatCommandPrompt({
+            doctrine: w.doctrine, event: gate.event, sector: gate.sector, urgency: gate.urgency,
+            names: w.names, depot: Math.round(w.depotPool), spanPct: Math.round(w.spanPct),
+            frontAmmo: Math.round(Math.min(w.northAmmo, w.quarryAmmo)), freeConvoys: freeConvoyCount(w),
+            history: w.history.slice(-2).join(' -> '), criticFault: cog.criticFault,
+        }), cog.grammars.command, 48);
+        const cmd = cRes.obj;
         const maxSpend = Math.max(20, Math.min(80, Math.floor(Math.max(20, w.depotPool - cmd.reserveMin) / 5) * 5));
         const freeConvoys = freeConvoyCount(w);
         const needRepair = w.spanPct < 55 && cmd.posture !== 'bridge_denial';
-        const budget = {
-            maxSpend,
-            freeConvoys,
-            minAmmo: gate.event === 'ammo_starve' ? 15 : 5,
-            minSteel: needRepair && maxSpend >= 25 ? 15 : 0,
-        };
+        const budget = { maxSpend, freeConvoys, minAmmo: gate.event === 'ammo_starve' ? 15 : 5, minSteel: needRepair && maxSpend >= 25 ? 15 : 0 };
         const smtVal = createQuartermasterValidator(bro.lm, budget);
-        const qmPrompt = formatQuartermasterPrompt({
-            posture: cmd.posture,
-            priority: cmd.priority,
-            focus: cmd.focus,
-            names: w.names,
-            maxSpend,
-            freeConvoys,
-            spanPct: Math.round(w.spanPct),
-            frontAmmo: Math.round(Math.min(w.northAmmo, w.quarryAmmo)),
-            criticFault: cog.criticFault,
-        });
-        qm = runSliver(cog, 'd1_quartermaster', qmPrompt, cog.grammars.quartermaster, 56, { validator: smtVal }).obj;
-        const vr = smtVal.validate(qm);
-        cog.metrics.d1_quartermaster.lastBudget = budget;
-        if (vr.valid) cog.metrics.d1_quartermaster.smtPass++;
-        else cog.metrics.d1_quartermaster.smtFail++;
-        const spend = qm.ammo + qm.fuel + qm.steel;
-        cog.lastSmtCheck = {
-            valid: vr.valid,
-            violations: vr.violations || [],
-            summary: 'Spend ' + spend + '/' + maxSpend + ' (A:' + qm.ammo + ' F:' + qm.fuel + ' S:' + qm.steel + ') · Convoys ' + qm.convoys + '/' + freeConvoys,
-        };
-        addLog(w, 'LOGISTICS', qm.task + ' -> "' + qm.target + '" (' + spend + '/' + maxSpend + 't, Proof ' + (vr.valid ? '✔' : '✗') + ') ' + cog.metrics.d1_quartermaster.ms.toFixed(1) + ' ms', vr.valid ? 'ok' : 'err');
+        const qRes = runSliverSync(cog, 'd1_quartermaster', formatQuartermasterPrompt({
+            posture: cmd.posture, priority: cmd.priority, focus: cmd.focus, names: w.names,
+            maxSpend, freeConvoys, spanPct: Math.round(w.spanPct),
+            frontAmmo: Math.round(Math.min(w.northAmmo, w.quarryAmmo)), criticFault: cog.criticFault,
+        }), cog.grammars.quartermaster, 56, { validator: smtVal });
+        const vr = smtVal.validate(qRes.obj);
 
-        // L1 Vanguard: BOTH single-pass scoreCandidates AND direct pointer-copy order synthesis
         const vgState = {
-            doctrine: w.doctrine,
-            posture: cmd.posture,
-            event: gate.event,
-            sector: gate.sector,
-            focus: cmd.focus,
-            squads: w.squadNames,
-            names: w.names,
-            spanPct: Math.round(w.spanPct),
-            frontAmmo: Math.round(Math.min(w.northAmmo, w.quarryAmmo)),
-            convoyHit: w.convoyHitFlag,
+            doctrine: w.doctrine, posture: cmd.posture, event: gate.event, sector: gate.sector,
+            focus: cmd.focus, squads: w.squadNames, names: w.names,
+            spanPct: Math.round(w.spanPct), frontAmmo: Math.round(Math.min(w.northAmmo, w.quarryAmmo)), convoyHit: w.convoyHitFlag,
         };
         const cands = buildCandidates(w, cmd.focus);
         const tSc = nowMs();
         const scRes = scoreVanguardCandidates(cog.models.d1_scorer, cog.toks.d1_scorer, vgState, cands);
         const scMs = nowMs() - tSc;
-        cog.metrics.d1_scorer.ms = scMs;
-        cog.metrics.d1_scorer.calls++;
-        cog.metrics.d1_vanguard.scoreMs = scMs;
-        cog.lastScores = cands.map((c, idx) => ({
-            ...c,
-            prob: scRes.scores[idx],
-            margin: scRes.margins[idx],
-        })).sort((a, b) => b.margin - a.margin);
-        cog.metrics.d1_scorer.last = cog.lastScores[0] || null;
+        const scores = cands.map((c, idx) => ({ ...c, prob: scRes.scores[idx], margin: scRes.margins[idx] })).sort((a, b) => b.margin - a.margin);
+        const vRes = runSliverSync(cog, 'd1_vanguard', formatVanguardOrderPrompt(vgState), cog.grammars.vanguardOrder, 48);
 
-        ord = runSliver(cog, 'd1_vanguard', formatVanguardOrderPrompt(vgState), cog.grammars.vanguardOrder, 48).obj;
-        addLog(w, 'VANGUARD', ord.squad + ' -> ' + ord.order + ' @ "' + ord.anchor + '" (6 moves ranked in ' + scMs.toFixed(1) + ' ms)', 'accent');
-    } else {
-        const res = heuristicEpisode(cog, gate);
-        cmd = res.cmd; qm = res.qm; ord = res.ord;
+        const ep = {
+            gate, cmd, qm: qRes.obj, ord: vRes.obj, scores, budget,
+            smtValid: vr.valid, smtViolations: vr.violations || [],
+            timings: { d0_gate: gRes.ms, d2_command: cRes.ms, d1_quartermaster: qRes.ms, d1_scorer: scMs, d1_vanguard: vRes.ms },
+        };
+        applyEpisodeResult(cog, ep);
+        return { woke: true, gate, cmd, qm: qRes.obj, ord: vRes.obj, scores, smt: cog.lastSmtCheck };
     }
 
-    applyQuartermasterOrder(w, qm);
-    applyVanguardOrder(w, ord, cog.plasticity.compiledCount > 0 && ord.order === 'fall_back_lure');
-    acknowledgeGateDelta(w);
-    cog.criticFault = 'none';
-    cog.pendingCritic = { posture: cmd.posture, order: ord.order, task: qm.task, convoys: qm.convoys };
-    cog.criticClock = 0;
-
-    return { woke: true, gate, cmd, qm, ord, scores: cog.lastScores, smt: cog.lastSmtCheck };
+    const gate = heuristicGate(digest);
+    if (!gate.wake) {
+        cog.metrics.d0_gate.ms = 0.1;
+        cog.metrics.d0_gate.calls++;
+        cog.metrics.d0_gate.suppressed++;
+        cog.metrics.d0_gate.last = gate;
+        cog.metrics.d0_gate.lastAt = w.time;
+        acknowledgeGateDelta(w);
+        return { woke: false, gate };
+    }
+    const ep = heuristicEpisode(cog, gate);
+    applyEpisodeResult(cog, ep);
+    return { woke: true, gate, cmd: ep.cmd, qm: ep.qm, ord: ep.ord, scores: ep.scores, smt: cog.lastSmtCheck };
 }
 
 export function runCriticCheckNow(cog) {
@@ -353,36 +553,17 @@ export function runCriticCheckNow(cog) {
         raidersRepelled: w.raiders.length === 0,
         breachRisk: w.breakthroughFlag || w.sectors.north_pass.raiders >= 8,
     };
-
-    let crit;
-    if (cog.mode === 'neural') {
-        crit = runSliver(cog, 'd3_critic', formatCriticPrompt(delta), cog.grammars.critic, 36).obj;
+    let crit, ms = 0.1;
+    if (cog.mode === 'neural' && cog.models.d3_critic) {
+        const cr = runSliverSync(cog, 'd3_critic', formatCriticPrompt(delta), cog.grammars.critic, 36);
+        crit = cr.obj; ms = cr.ms;
     } else {
         crit = delta.convoyHit ? { verdict: 'replan_escort', fault: 'convoy_ambushed' }
             : (delta.spanPctAfter < BRIDGE_MIN_PASSABLE ? { verdict: 'replan_repair', fault: 'span_collapsed' }
                 : (delta.frontAmmoAfter < 25 ? { verdict: 'escalate_reserve', fault: 'ammo_critical' }
                     : { verdict: 'verified', fault: 'none' }));
-        cog.metrics.d3_critic.calls++;
-        cog.metrics.d3_critic.last = crit;
     }
-    cog.pendingCritic = null;
-
-    if (crit.verdict !== 'verified') {
-        cog.metrics.d3_critic.selfHeals++;
-        cog.criticFault = crit.fault;
-        addLog(w, 'INSPECTOR', 'Detected ' + crit.fault + ' -> self-healing with ' + crit.verdict + '!', 'err');
-        // Execute immediate self-healing adjustment
-        if (crit.verdict === 'replan_escort') {
-            addCallout(w, ANCHOR_COORDS.iron_quarry.x, ANCHOR_COORDS.iron_quarry.y, 'Inspector Self-Heal: Dispatching Escort!', 'ok');
-            applyVanguardOrder(w, { squad: w.squadNames.b, order: 'screen_convoy', anchor: w.names.quarry });
-            applyQuartermasterOrder(w, { ammo: 15, fuel: 10, steel: 5, convoys: 1, target: w.names.quarry, task: 'escort_haul' });
-        } else if (crit.verdict === 'replan_repair') {
-            addCallout(w, ANCHOR_COORDS.river_span.x, ANCHOR_COORDS.river_span.y, 'Inspector Self-Heal: Emergency Steel!', 'ok');
-            applyQuartermasterOrder(w, { ammo: 5, fuel: 5, steel: 20, convoys: 1, target: w.names.span, task: 'repair_span' });
-        }
-    } else {
-        addLog(w, 'INSPECTOR', 'Battlefield check passed (Bridge ' + delta.spanPctAfter + '%, Ammo ' + delta.frontAmmoAfter + '%).', 'ok');
-    }
+    applyCriticResult(cog, crit, ms, delta);
     return crit;
 }
 
@@ -391,15 +572,15 @@ export function stepCognitiveLoop(cog, dt) {
     if (w.paused) return;
     const h = dt * w.speed;
     cog.gateClock += h;
-    if (cog.gateClock >= 0.45) {
+    if (cog.gateClock >= 0.55) {
         cog.gateClock = 0;
-        stepCognitiveNow(cog);
+        requestCognitiveStepAsync(cog);
     }
     if (cog.pendingCritic) {
         cog.criticClock += h;
         if (cog.criticClock >= 2.2) {
             cog.criticClock = 0;
-            runCriticCheckNow(cog);
+            requestCriticCheckAsync(cog);
         }
     }
 }
@@ -416,28 +597,25 @@ export function recordOverride(cog, ov) {
     };
     cog.overrides.push(entry);
     if (cog.overrides.length > 8) cog.overrides.shift();
-    addLog(cog.world, 'OVERRIDE', 'Recorded: ' + entry.sector + ' -> ' + entry.order + ' @ ' + entry.anchorSlot, 'accent');
     return entry;
 }
 
-// Live in-app GPU institutional plasticity via bro.lm.loadReflexTrainer
 export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
     const lesson = typeof lessonIdOrOverrides === 'string'
         ? DOCTRINE_LESSONS[lessonIdOrOverrides]
         : (Array.isArray(lessonIdOrOverrides) && lessonIdOrOverrides.length ? lessonIdOrOverrides[lessonIdOrOverrides.length - 1] : DOCTRINE_LESSONS.bridge_lure);
-
     const targetLesson = lesson || DOCTRINE_LESSONS.bridge_lure;
     const t0 = nowMs();
 
-    if (cog.mode !== 'neural' || !cog.weightsDir || typeof bro.lm.loadReflexTrainer !== 'function') {
-        const fakeLoss = [3.4, 2.2, 1.4, 0.85, 0.45, 0.22];
+    if (cog.mode !== 'neural' || !cog.weightsDir || !cog.models.d1_vanguard || typeof bro.lm.loadReflexTrainer !== 'function') {
+        const fakeLoss = [2.6, 1.7, 1.05, 0.62, 0.36, 0.21];
         cog.plasticity.compiledCount++;
         cog.plasticity.activeLesson = targetLesson.title || targetLesson.order;
         cog.plasticity.firstLoss = fakeLoss[0];
         cog.plasticity.lastLoss = fakeLoss[fakeLoss.length - 1];
         cog.plasticity.lossHistory = fakeLoss;
         cog.plasticity.lastTrainMs = 12;
-        addLog(cog.world, 'PLASTICITY', 'Simulated lesson "' + cog.plasticity.activeLesson + '" (heuristic mode).', 'accent');
+        if (cog.onEvent) cog.onEvent('train_done', { ok: true, lossHistory: fakeLoss });
         return { ...cog.plasticity };
     }
 
@@ -445,7 +623,6 @@ export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
     const tr = trPair.trainer;
     const steps = 28;
     const lossHistory = [];
-
     const replayScenarios = [
         { sector: 'citadel', event: 'breakthrough', posture: 'fortify', squadSlot: 'a', order: 'counter_push', anchorSlot: 'citadel' },
         { sector: 'iron_quarry', event: 'ammo_starve', posture: 'surge_resupply', squadSlot: 'b', order: 'screen_convoy', anchorSlot: 'quarry' },
@@ -460,50 +637,29 @@ export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
             const sq = REPLAY_SQUADS[(s * 3 + k) % REPLAY_SQUADS.length];
             const focus = targetLesson.sector === 'river_span' ? nm.span : (targetLesson.sector === 'iron_quarry' ? nm.quarry : nm.north);
             const anchor = nm[targetLesson.anchorSlot] || nm.north;
-            const st = {
-                doctrine: cog.world.doctrine,
-                posture: targetLesson.posture || 'fortify',
-                event: targetLesson.event || 'ambush',
-                sector: targetLesson.sector || 'river_span',
-                focus,
-                squads: sq,
-                names: nm,
-                spanPct: 72 + k * 8,
-                frontAmmo: 56 + k * 10,
-                convoyHit: false,
-            };
             batch.push({
-                prompt: formatVanguardOrderPrompt(st),
+                prompt: formatVanguardOrderPrompt({
+                    doctrine: cog.world.doctrine, posture: targetLesson.posture || 'fortify',
+                    event: targetLesson.event || 'ambush', sector: targetLesson.sector || 'river_span',
+                    focus, squads: sq, names: nm, spanPct: 72 + k * 8, frontAmmo: 56 + k * 10, convoyHit: false,
+                }),
                 target: JSON.stringify({ order: targetLesson.order, anchor, squad: sq[targetLesson.squadSlot || 'a'] }),
             });
-
-            // Non-conflicting replay anchor (2:1 lesson:replay ratio for fast, clean convergence)
             if (k < 2) {
                 const rep = replayScenarios[(s + k) % replayScenarios.length];
                 const repFocus = rep.sector === 'citadel' ? nm.citadel : (rep.sector === 'iron_quarry' ? nm.quarry : nm.north);
-                const repSt = {
-                    doctrine: cog.world.doctrine,
-                    posture: rep.posture,
-                    event: rep.event,
-                    sector: rep.sector,
-                    focus: repFocus,
-                    squads: sq,
-                    names: nm,
-                    spanPct: 86,
-                    frontAmmo: 76,
-                    convoyHit: false,
-                };
                 batch.push({
-                    prompt: formatVanguardOrderPrompt(repSt),
+                    prompt: formatVanguardOrderPrompt({
+                        doctrine: cog.world.doctrine, posture: rep.posture, event: rep.event, sector: rep.sector,
+                        focus: repFocus, squads: sq, names: nm, spanPct: 86, frontAmmo: 76, convoyHit: false,
+                    }),
                     target: JSON.stringify({ order: rep.order, anchor: nm[rep.anchorSlot], squad: sq[rep.squadSlot] }),
                 });
             }
         }
-        const m = tr.trainStep(batch);
-        lossHistory.push(m.loss);
+        lossHistory.push(tr.trainStep(batch).loss);
     }
 
-    // Zero-downtime hot-swap into the live running faction!
     const updatedModel = tr.loadModel();
     updatedModel.setCacheSlots(6);
     cog.models.d1_vanguard = updatedModel;
@@ -515,13 +671,6 @@ export function compileDoctrineOnGpu(cog, lessonIdOrOverrides) {
     cog.plasticity.firstLoss = lossHistory[0] || 0;
     cog.plasticity.lastLoss = lossHistory[lossHistory.length - 1] || 0;
     cog.plasticity.lossHistory = lossHistory;
-
-    addLog(
-        cog.world,
-        'GPU TRAIN',
-        'Rewired Field Commander for "' + cog.plasticity.activeLesson + '" in ' +
-        (trainMs / 1000).toFixed(2) + 's (loss ' + cog.plasticity.firstLoss.toFixed(2) + ' -> ' + cog.plasticity.lastLoss.toFixed(2) + ')!',
-        'ok'
-    );
+    if (cog.onEvent) cog.onEvent('train_done', { ok: true, lossHistory });
     return { ...cog.plasticity };
 }
