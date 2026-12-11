@@ -23,7 +23,10 @@ sun's light, gathered and spread, that tiles over the reef. Every hook reads it
 shafts in it meet the moving lines on the sand.
 
 `brine.bk` is the rest of the sea's optics: what is left of the light at a
-depth, what the water takes of a thing's light on its way to the eye, red
+depth (red going about three times as fast as green, the farther for a low
+sun's slant way down, so that an evening's light on the reef is dim and blue
+and not gold; the eye's white is set warm by day as a diver's eye adapts, and
+cooler as the sun goes), what the water takes of a thing's light on its way to the eye, red
 first, and what the water sends of its own. A volume can only dim what is
 behind it evenly, so the march takes the grey part and `drown::drowned`, which
 every surface under the water ends with, takes the rest. The surface from below

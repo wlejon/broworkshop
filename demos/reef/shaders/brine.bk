@@ -8,7 +8,7 @@ import scene;
 import lighting;
 import custom;
 
-const DOWN: vec3<f32> = vec3<f32>(0.048, 0.036, 0.026);    // lost a metre down, 1/m
+const DOWN: vec3<f32> = vec3<f32>(0.140, 0.043, 0.026);    // lost a metre down, 1/m
 const SEEN: vec3<f32> = vec3<f32>(0.120, 0.068, 0.050);    // and a metre of the way to the eye
 pub const CLEAR: f32 = 0.050;                              // what it takes of every colour: water.bk's share
 const SENT: vec3<f32> = vec3<f32>(0.0022, 0.0110, 0.0290); // scattered, 1/m
@@ -19,7 +19,8 @@ const DEEP: f32 = 16.0;
 pub fn depth_of(p: vec3<f32>) -> f32 { return max(-(p.y + scene::camera.eye_world.y), 0.0); }
 
 // What is left of the light from above `deep` m down.
-pub fn left(deep: f32) -> vec3<f32> { return exp(-DOWN * deep); }
+// (A low sun's light comes down aslant, and goes the farther through the water for it.)
+pub fn left(deep: f32) -> vec3<f32> { return exp(-DOWN * deep / max(lighting::to_sun().y, 0.62)); }
 
 // The sun's light at camera-relative p, 1 under still water, gathered by the
 // waves. `foot`: the width it is wanted over (m); `side`: the map's (m).

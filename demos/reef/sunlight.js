@@ -61,7 +61,7 @@ export function createSunlight(scene, { sun, onTurn }) {
                 // (Under a shower's sky it is darker, though the eye makes more of it.)
                 - 1.4 * day.grey * smooth(-6, 4, el);
             expose();
-            scene.setToneMap({ mode: 'aces', whiteBalance: 9500 - 3000 * smooth(8, -3, el), nightVision: 0.15 * smooth(-3, -12, el) });
+            scene.setToneMap({ mode: 'aces', whiteBalance: 11000 - 2600 * smooth(30, 8, el) - 1900 * smooth(8, -3, el), nightVision: 0.15 * smooth(-3, -12, el) });
             onTurn?.(day);
         },
         /** The eye is `deep` m down: up in the bright it narrows a little. */
