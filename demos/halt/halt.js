@@ -107,9 +107,25 @@ export async function createHalt(scene, step) {
     const cattle = await createCattle(scene, [...birches.stands, ...hedges.trees]), birds = await createBirds(scene);
     const service = createService({ car, crossing: track.crossing, signals: track.signals });
 
+    // What the car's paint and glass and the wet platform mirror of the halt and its trees, but not of the car. Taken as the
+    // light changes, and again when that has gone round.
+    const mirror = scene.createReflectionProbe({ position: [2.6, 2.1, 6], size: [26, 14, 76], resolution: 256 });
+    mirror.updateMode = 'manual';
+    // (Nor of what is too small to be told in it: each face of it would draw every blade and stone.)
+    for (const n of [...car.all, ...cattle.nodes, ...fallen.nodes, fallen.aloft, ...grass, ...stones]) n.probed = false;
+    let mirrored = null, since = 0;
+    const reflect = (dt) => {
+        const before = since, now = [day.elevation, 14 * warm, 8 * day.grey, 5 * day.white];
+        since += dt;
+        const turned = !mirrored || (since > 0.6 && Math.hypot(...now.map((v, i) => v - mirrored[i])) > 1.5), settled = before < 2 && since >= 2;
+        if (!(turned || settled)) return;
+        mirror.capture({ spread: true });
+        if (turned) { mirrored = now; since = 0; }
+    };
+
     let here = [0, 2, 0], stand = 1, wanted = null, dusk = null, warm = 0, told_ = '';
     const halt = {
-        scene, day, year, weather, sun, haze, clouds, breeze, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, hedges, cattle, birds, fallen, about, far: 12000,
+        scene, day, year, weather, sun, haze, clouds, breeze, lamps, roofs, lights, track, platform, car, service, stuff, still, ground, stones, grass, birches, hedges, cattle, birds, fallen, mirror, about, far: 12000,
         keys: {
             car: {
                 icon: '<path d="M5 7 A3 3 0 0 1 8 4.5 H16 A3 3 0 0 1 19 7 V16.5 H5 Z"/><path d="M5 12 H19 M12 4.5 V12"/><path d="M8 19.5 L9.5 16.5 M16 19.5 L14.5 16.5"/>',
@@ -141,6 +157,7 @@ export async function createHalt(scene, step) {
             birds.update(dt, here, day);
             fallen.update(dt, here, { car, speed: service.speed, falling: year.falling, strewn: year.strewn, wet: weather.wet });
             light(dt);
+            reflect(dt);
             roofs.update();
             lamps.update();
             // The puddles fill as it rains, the faster the harder, and are long in going.

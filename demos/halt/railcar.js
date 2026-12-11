@@ -173,13 +173,13 @@ export function createRailcar(scene, stuff, { lamps }) {
     const tail = light({ type: 'point', castsShadow: false, color: [1, 0.035, 0.012], range: 14, radius: 0.3 }, 60, null);
 
     let up = 0, turnedBy = 0, at = 0, way = 1, open = [0, 0], shownTo = null;
-    const car = {
-        nodes, inside, beam, tail, doors, glass, group: here.group, roof: { box: [0, 0, 0, 0], y: ROOF - 0.1 },
+    const all = [...nodes, glass, ...ends.map((e) => e.blind)], car = {
+        all, nodes, inside, beam, tail, doors, glass, group: here.group, roof: { box: [0, 0, 0, 0], y: ROOF - 0.1 },
         get z() { return at; }, get way() { return way; },
         get visible() { return here.group.visible; },
         set visible(v) {
             here.group.visible = v;
-            for (const n of [...nodes, glass, ...ends.map((e) => e.blind)]) n.visible = v;
+            for (const n of all) n.visible = v;
             if (!v) { for (const l of [...inside, beam, tail, ...beams, ...glows]) l.node.intensity = 0; car.roof.box = [0, -1e6, 0, -1e6]; } else car.light(up);
         },
         bound(to) {

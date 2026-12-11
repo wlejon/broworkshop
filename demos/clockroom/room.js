@@ -93,7 +93,7 @@ export async function createRoom(scene, step) {
             const before = since;
             since += dt;
             const now = [day.elevation, 12 * day.lamps, 8 * day.grey], turned = since > 0.5 && (!seen || Math.hypot(...now.map((v, i) => v - seen[i])) > 1);
-            if (turned || SETTLED.some((s) => before < s && since >= s)) for (const p of probes) p.capture();
+            if (turned || SETTLED.some((s) => before < s && since >= s)) for (const p of probes) p.capture({ spread: true });
             if (turned) { seen = now; since = 0; }
         },
         /** A walker goes about the floor, round what stands on it, and may lean up or down to look. */

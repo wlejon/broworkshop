@@ -56,7 +56,7 @@ export async function createFallen(scene, { stands, breeze }) {
     let each = [], due = 0, wetted = -1;
     const free = (p, v) => { if (each.length < LOOSE) each.push({ p, v, yaw: rnd() * TAU, turn: (rnd() - 0.5) * 9, own: rnd() * 100, age: 0, down: 0, size: 0.036 + 0.02 * rnd(), tone: gold(), tilt: 0, roll: 0 }); };
     return {
-        nodes: [still],
+        nodes: [still], aloft,
         /** Those on the move: { p, down (s since it came to rest) }. */
         get loose() { return each; },
         /** `car` at `speed`; the trees let go as readily as `falling`, 0 to 1. */
