@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Iron Doctrine — Cognitive Physics Theater</title>
+  <link rel="stylesheet" href="/lib/kit/kit.css">
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <header class="k-header">
+    <h1>Iron Doctrine</h1>
+    <span class="k-sub">Cognitive Physics Theater — 6 Cooperating Micro-Reflex Institutions + Live SMT &amp; GPU Plasticity</span>
+    <span class="k-spacer"></span>
+    <span class="badge" id="neural-badge">Booting circuits…</span>
+    <span class="badge muted" id="vram-badge">VRAM —</span>
+  </header>
+
+  <div class="k-toolbar">
+    <button id="btn-pause" class="small">Pause</button>
+    <button id="btn-speed" class="small">Speed 1x</button>
+    <span class="sep"></span>
+    <button id="btn-ambush" class="small">Raid North</button>
+    <button id="btn-sabotage" class="small danger">Sabotage Span</button>
+    <button id="btn-raid-span" class="small">Assault Intact Span</button>
+    <button id="btn-starve" class="small">Starve Quarry</button>
+    <button id="btn-convoy-hit" class="small danger">Ambush Convoy</button>
+    <button id="btn-oov" class="small primary">Rename Callsigns (OOV)</button>
+    <span class="k-spacer"></span>
+    <button id="cam-overview" class="small active">Overview</button>
+    <button id="cam-span" class="small">Span</button>
+    <button id="cam-north" class="small">North</button>
+    <button id="cam-quarry" class="small">Quarry</button>
+  </div>
+
+  <div class="k-body">
+    <aside class="k-side left-dock">
+      <div class="k-panel">
+        <h2>Active Faction Doctrine</h2>
+        <div class="btn-grid" id="doctrine-bar">
+          <button data-doc="BULWARK" class="small active">Bulwark</button>
+          <button data-doc="ELASTIC_AMBUSH" class="small">Elastic</button>
+          <button data-doc="SCORCHED_SPAN" class="small">Scorched</button>
+        </div>
+        <div class="kv-row"><span>Active Callsigns</span><strong id="callsign-summary">Default</strong></div>
+      </div>
+
+      <div class="k-panel">
+        <h2>3-Level Neural Clockwork</h2>
+        <div id="circuit-list" class="circuit-list"></div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Train Officers (GPU ReflexTrainer)</h2>
+        <div class="lesson-controls">
+          <select id="lesson-select">
+            <option value="bridge_lure">Bridge Lure Counter-Trap</option>
+            <option value="convoy_shield">Convoy Iron Shield</option>
+            <option value="recorded">Recorded Field Override</option>
+          </select>
+          <div class="btn-row">
+            <button id="btn-record-ov" class="small">Record Override</button>
+            <button id="btn-compile" class="small primary">Compile Into Weights</button>
+          </div>
+        </div>
+        <div class="kv-row"><span>Plasticity</span><strong id="plasticity-stat">Untrained (baseline)</strong></div>
+        <canvas id="loss-canvas" width="248" height="68"></canvas>
+      </div>
+    </aside>
+
+    <main class="k-main theater-stage">
+      <div class="k-viewport">
+        <canvas id="theater-canvas"></canvas>
+      </div>
+      <div class="theater-ribbon">
+        <span>Depot: <strong id="hud-depot">90</strong></span>
+        <span>Span: <strong id="hud-span">92%</strong></span>
+        <span>North Ammo: <strong id="hud-nammo">78%</strong></span>
+        <span>Quarry Ammo: <strong id="hud-qammo">74%</strong></span>
+        <span>Raiders: <strong id="hud-raiders">1</strong></span>
+        <span>Self-Heals: <strong id="hud-heals">0</strong></span>
+      </div>
+    </main>
+
+    <aside class="k-side right right-dock">
+      <div class="k-panel">
+        <h2>Tactical Radar &amp; Flow</h2>
+        <canvas id="radar-canvas" width="256" height="176"></canvas>
+      </div>
+
+      <div class="k-panel">
+        <h2>SMT Conservation Ledger</h2>
+        <div id="smt-checks"></div>
+        <div class="smt-detail" id="smt-detail">Awaiting dispatch…</div>
+      </div>
+
+      <div class="k-panel">
+        <h2>Vanguard scoreCandidates</h2>
+        <div id="score-bars" class="score-bars"></div>
+      </div>
+
+      <div class="k-panel grow">
+        <h2>Institution Chronicle</h2>
+        <div id="chronicle" class="chronicle"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="k-statusbar">
+    <span id="status">Iron Doctrine ready</span>
+    <span class="k-stats" id="stats">tick 0</span>
+  </footer>
+
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

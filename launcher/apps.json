@@ -83,6 +83,7 @@
         { "dir": "demos/image-kernels" },
         { "dir": "demos/input-lab" },
         { "dir": "demos/instanced-crowd" },
+        { "dir": "demos/iron-doctrine" },
         { "dir": "demos/kernel-graph-telemetry" },
         { "dir": "demos/kokoro-lab" },
         { "dir": "demos/krea2-lab" },
