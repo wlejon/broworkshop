@@ -63,7 +63,7 @@ function wires(stuff, rnd) {
     }
     for (let k = 0; k + 1 < tops.length; k++) for (const [i, a] of tops[k].entries()) {
         const b = tops[k + 1][i], sag = 0.42 + 0.12 * rnd();
-        here.add(wire(Array.from({ length: 13 }, (_, j) => { const t = j / 12; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t]; }), 0.0045, 4), 'iron');
+        here.add(wire(Array.from({ length: 13 }, (_, j) => { const t = j / 12; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * sag * t * (1 - t), a[2] + (b[2] - a[2]) * t]; }), 0.0045, 4), 'line');
     }
     return poles;
 }
@@ -78,7 +78,7 @@ function fences(stuff, rnd) {
             if (fromLane(x, zz) < LANE + 1.1) { last = null; continue; }
             const y = landAt(x, zz), lean = 0.07 * (rnd() - 0.5), top = [x + 1.1 * lean, y + 1.12, zz];
             here.add(board(0.085, 1.55, 0.085, { ease: 0.012, grain: 'y' }), 'wood', { at: [x, y + 0.42, zz], roll: -lean, yaw: 0.2 * (rnd() - 0.5) });
-            if (last) for (const h of [0.30, 0.56, 0.82, 1.06]) here.add(wire([0, 0.5, 1].map((t) => [last[0] + (top[0] - last[0]) * t, last[1] + (top[1] - last[1]) * t - 1.12 + h - 0.03 * 4 * t * (1 - t), last[2] + (top[2] - last[2]) * t]), 0.003, 4), 'zinc');
+            if (last) for (const h of [0.30, 0.56, 0.82, 1.06]) here.add(wire([0, 0.5, 1].map((t) => [last[0] + (top[0] - last[0]) * t, last[1] + (top[1] - last[1]) * t - 1.12 + h - 0.03 * 4 * t * (1 - t), last[2] + (top[2] - last[2]) * t]), 0.003, 4), 'strand');
             last = top;
         }
     }

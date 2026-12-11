@@ -63,7 +63,7 @@ export async function createHalt(scene, step) {
         dressed: (node) => roofs.tell(node),
         // (By lengths of the line, that what is out of sight is not drawn.)
         groupOf: ([x, , z]) => (Math.abs(x) > 40 ? `house ${Math.round(x)}` : z === 0 ? 'rails' : z === 0.001 ? 'wires' : z === 0.002 ? 'fences' : z < -50 ? 'crossing' : 'halt'),
-        unshadowing: ['light', 'lit', 'ceiling', 'pane', 'night'],
+        unshadowing: ['light', 'lit', 'ceiling', 'pane', 'night', 'line', 'strand', 'ember'],
     });
     const lights = [], track = createTrack(stuff, rnd, lights);
     await step('halt');
@@ -181,7 +181,7 @@ export async function createHalt(scene, step) {
 export const VIEWS = {
     platform: { eye: [5.1, 1.62, 17.5], at: [1.2, 1.9, -12], fov: 52 },
     shelter: { eye: [2.2, 1.6, 8.6], at: [4.7, 2.3, -5], fov: 58 },
-    inside: { eye: [6.1, 1.52, 0.6], at: [1.5, 2.1, -4.2], fov: 60 },
+    inside: { eye: [5.35, 1.5, -5.2], at: [5.0, 1.72, 2], fov: 62 },
     across: { eye: [-9.5, 1.65, 11], at: [3.5, 1.9, -3], fov: 48 },
     line: { eye: [0.2, 1.5, 62], at: [0.6, 1.6, 0], fov: 34 },
     crossing: { eye: [10.2, 1.62, -64.9], at: [-2, 1.75, -66.6], fov: 54 },

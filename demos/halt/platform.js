@@ -43,7 +43,7 @@ function waitingRoom(stuff, lights) {
         const by = windows.find(([wx]) => Math.abs(x - wx) < WW / 2 + 0.08);
         if (by) { batten(x, 0.94, by[1] - WH / 2 - 0.05); batten(x, by[1] + WH / 2 + 0.07, T); } else batten(x, 0.94, T);
     }
-    here.add(board(W + 0.04, 0.06, 0.22, { ease: 0.008 }), 'green', { at: [0, 0.915, -0.07] });
+    for (const s of [-1, 1]) here.add(board(half + 0.02 - 0.57, 0.06, 0.22, { ease: 0.008 }), 'green', { at: [s * (half + 0.02 + 0.57) / 2, 0.915, -0.07] });
     const framed = (at, w, h, nx, ny, yaw = 0) => {
         here.add(sash(w, h, nx, ny), 'green', { at, yaw });
         here.add(board(w + 0.12, 0.05, 0.14, { ease: 0.008 }), 'green', { at: [at[0] + 0.04 * Math.sin(yaw), at[1] - h / 2 - 0.02, at[2] + 0.04 * Math.cos(yaw)], yaw });
@@ -52,12 +52,14 @@ function waitingRoom(stuff, lights) {
     for (const [x, y] of windows) framed([x, y, -0.055], WW, WH, 4, 2);
     // Its door, the upper half of it glass, and the step worn under it.
     const leaf = plate([oblong(0.96, 2.02, 0, 1, [0, 1.03]), oblong(0.32, 0.86, 0, 1, [-0.2, 1.46]), oblong(0.32, 0.86, 0, 1, [0.2, 1.46])], 0.045, { ease: 0.004, grain: 'y' });
-    here.add(leaf, 'green', { at: [0, 0, -0.08] });
-    here.glass(put(plate([oblong(0.8, 0.9, 0, 1, [0, 1.46])], 0.004), [0, 0, -0.08]), {}, { color: [0.75, 0.85, 0.8, 0.10], roughness: 0.05 });
+    // (It stands open, back against the room's end of the wall.)
+    const hung = { at: [-0.48, 0, -0.10], yaw: 1.42 }, swung = (shape, of, at, turn) => here.add(put(shape, [at[0] + 0.48, at[1], at[2]], turn), of, hung);
+    swung(leaf, 'green', [0, 0, 0]);
+    here.glass(put(plate([oblong(0.8, 0.9, 0, 1, [0.48, 1.46])], 0.004), hung.at, hung), {}, { color: [0.75, 0.85, 0.8, 0.10], roughness: 0.05 });
     for (const s of [-1, 1]) here.add(board(0.1, 2.14, 0.14, { ease: 0.006, grain: 'y' }), 'green', { at: [s * 0.53, 1.07, -0.06] });
     here.add(board(1.16, 0.1, 0.14, { ease: 0.006 }), 'green', { at: [0, 2.12, -0.06] });
-    here.add(turned([[0.010, 0], [0.010, 0.02], [0.026, 0.032], [0.030, 0.05], [0.018, 0.068], [0, 0.07]], 20), 'chrome', { at: [0.40, 1.0, -0.05], tilt: Math.PI / 2 });
-    here.add(board(0.22, 0.10, 0.012), 'chrome', { at: [0, 0.82, -0.053] });
+    for (const s of [-1, 1]) swung(turned([[0.010, 0], [0.010, 0.02], [0.026, 0.032], [0.030, 0.05], [0.018, 0.068], [0, 0.07]], 20), 'chrome', [0.40, 1.0, s * 0.02], { tilt: s * Math.PI / 2 });
+    swung(board(0.22, 0.10, 0.012), 'chrome', [0, 0.82, 0.026]);
     // The ends, with their gables, and the back.
     const gable = [[-D / 2, 0.9], [D / 2, 0.9], [D / 2, T], [0, R], [-D / 2, T]];
     for (const s of [-1, 1]) {
@@ -106,6 +108,17 @@ function waitingRoom(stuff, lights) {
     // Inside: the boards halfway up its walls, a bench round it, the stove, and a lamp.
     here.add(board(W - 0.2, 0.02, D - 0.2), 'lino', { at: [0, 0.012, -D / 2] });
     here.add(board(W - 0.1, 0.02, D - 0.1), 'ceiling', { at: [0, T - 0.015, -D / 2] });
+    const boarded = (w, h, at, yaw = 0) => {
+        here.add(board(w, h, 0.016, { grain: 'y' }), 'green', { at: [at[0], h / 2 + 0.02, at[1]], yaw });
+        for (let x = -w / 2 + 0.05; x < w / 2; x += 0.1) here.add(turned([[0.007, 0.15], [0.007, h]], 6, { part: 0.5 }), 'green', { at: [at[0] + x * Math.cos(yaw) + 0.008 * Math.sin(yaw), 0.02, at[1] - x * Math.sin(yaw) + 0.008 * Math.cos(yaw)], yaw });
+        here.add(board(w, 0.14, 0.03, { ease: 0.008 }), 'green', { at: [at[0] + 0.006 * Math.sin(yaw), 0.09, at[1] + 0.006 * Math.cos(yaw)], yaw });
+    };
+    for (const s of [-1, 1]) {
+        boarded(half - 0.60, 0.88, [s * (half + 0.60) / 2, -0.172], Math.PI);
+        boarded(D - 0.2, 0.88, [s * (half - 0.172), -D / 2], -s * Math.PI / 2);
+    }
+    // (And a strip where its walls meet the ceiling.)
+    for (const [w, x, z, yaw] of [[W, 0, -0.115, 0], [W, 0, -D + 0.14, 0], [D, half - 0.115, -D / 2, Math.PI / 2], [D, -half + 0.115, -D / 2, Math.PI / 2]]) here.add(board(w - 0.1, 0.09, 0.04, { ease: 0.012 }), 'ceiling', { at: [x, T - 0.06, z], yaw });
     here.add(board(W - 0.2, 1.2, 0.02, { grain: 'y' }), 'green', { at: [0, 0.62, -D + 0.14] });
     here.add(board(W - 0.2, T - 1.2, 0.02), 'ceiling', { at: [0, (T + 1.2) / 2, -D + 0.135] });
     here.add(board(W - 0.2, 0.06, 0.04, { ease: 0.008 }), 'oak', { at: [0, 1.23, -D + 0.15] });
@@ -114,6 +127,10 @@ function waitingRoom(stuff, lights) {
     here.add(turned([[0.19, 0.12], [0.22, 0.14], [0.235, 0.32], [0.21, 0.62], [0.17, 0.72], [0.18, 0.74], [0.13, 0.8], [0.06, 0.83], [0.055, 2.5]], 24), 'iron', { at: [2.75, 0, -D + 0.42] });
     for (const [a, b] of [[0.14, 0.14], [-0.14, 0.14], [0.14, -0.14], [-0.14, -0.14]]) here.add(rod(0.018, 0.14, 8), 'iron', { at: [2.75 + a, 0, -D + 0.42 + b] });
     here.add(board(0.7, 0.03, 0.7), 'slate', { at: [2.75, 0.03, -D + 0.42] });
+    // (Its door, and the fire seen through the slots of it.)
+    here.add(plate([oblong(0.20, 0.17), ...[-0.045, 0, 0.045].map((y) => oblong(0.13, 0.016, 0, 1, [0, y]))], 0.02, { ease: 0.003 }), 'iron', { at: [2.75, 0.33, -D + 0.665] });
+    here.add(board(0.15, 0.13, 0.004), 'ember', { at: [2.75, 0.33, -D + 0.656] });
+    lights.push({ at: here.world([2.75, 0.36, -D + 0.80]), full: 70, cone: 0, shadow: false, range: 5, inside: true, color: [1, 0.36, 0.08] });
     here.picture(panel(0.62, 0.86), poster('sea'), { position: [-2.2, 1.74, -D + 0.165], roughness: 0.6 });
     here.picture(panel(0.62, 0.86), poster('hills'), { position: [-0.9, 1.74, -D + 0.165], roughness: 0.6 });
     here.add(turned([[0, 0], [0.095, 0.02], [0.125, 0.09], [0.095, 0.17], [0.04, 0.2], [0.04, 0.24]], 24), 'light', { at: [0, T - 0.26, -D / 2] });

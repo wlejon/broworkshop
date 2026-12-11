@@ -19,6 +19,8 @@ const BLOCKS = [
     [ROOM.x, ROOM.z - half, ROOM.x + 0.2, ROOM.z - 0.5], [ROOM.x, ROOM.z + 0.5, ROOM.x + 0.2, ROOM.z + half],
     [ROOM.x, ROOM.z - half, ROOM.x + ROOM.deep, ROOM.z - half + 0.16], [ROOM.x, ROOM.z + half - 0.16, ROOM.x + ROOM.deep, ROOM.z + half], [ROOM.x + ROOM.deep - 0.6, ROOM.z - half, ROOM.x + ROOM.deep, ROOM.z + half],
     [ROOM.x - 0.5, ROOM.z + 1.5, ROOM.x, ROOM.z + 3.1], [ROOM.x - 0.5, ROOM.z - 3.1, ROOM.x, ROOM.z - 1.5],
+    // (And the leaf of the door, open into the room.)
+    [ROOM.x + 0.1, ROOM.z - 0.64, ROOM.x + 1.1, ROOM.z - 0.5],
     // The fence along the platform's back, either side of the way in.
     [BACK - 0.12, P.z0, BACK + 0.05, -10.4], [BACK - 0.12, ROOM.z + half, BACK + 0.05, P.z1],
 ];

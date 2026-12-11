@@ -37,6 +37,13 @@ fn shine_of(own: f32) -> vec3<f32> {
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
+    if (v_in.color.x > 31.5 && v_in.color.x < 33.5) {
+        // Wires, where they hang: never under a pixel or so wide, till they are too far off to be told apart.
+        let away = length(v_in.pos - scene::camera.eye_world.xyz);
+        let body = v_in.color.x < 32.5 ? 0.0045 : 0.003;
+        let gone = v_in.color.x < 32.5 ? smoothstep(260.0, 110.0, away) : smoothstep(70.0, 30.0, away);
+        v.pos = v_in.pos + v_in.normal * max(0.0, away * 0.00032 * gone - body);
+    }
     v.v0 = vec4<f32>(v_in.uv.x, v_in.uv.y, v_in.color.y, v_in.color.x);
     v.v1 = vec4<f32>(v_in.color.z, v_in.pos.x, v_in.pos.y, v_in.pos.z);
     v.v2 = vec4<f32>(v_in.normal.x, v_in.normal.y, v_in.normal.z, 0.0);
@@ -163,6 +170,20 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         color = wd.color * (0.75 + 0.5 * hand.x);
         shine = what == 11 ? 1.0 : 0.6;
         high = -0.0004 * wd.pore - 0.0003 * wd.ring;
+    } else if (what == 34) {
+        // Coals, seen through the stove's door: they breathe.
+        let t = scene::camera.wind_params.x;
+        let coal = noise(vec3<f32>(q.x * 26.0, q.y * 26.0, 0.11 * t)).x * 0.7 + 0.3 * noise(vec3<f32>(q.x * 9.0, q.y * 9.0 - 0.8 * t, 0.2 * t)).y;
+        color = vec3<f32>(0.02);
+        out.emissive = mix(vec3<f32>(0.9, 0.07, 0.008), vec3<f32>(1.0, 0.42, 0.08), smoothstep(0.35, 0.7, coal)) * ((0.25 + 2.2 * coal * coal) * 900.0 * params.inside);
+        rough = 0.9;
+    } else if (what == 32) {
+        color = vec3<f32>(0.055, 0.056, 0.058);
+        rough = 0.6;
+    } else if (what == 33) {
+        color = vec3<f32>(0.17, 0.17, 0.168);
+        metal = 0.4;
+        rough = 0.55;
     } else if (what == 9 || what == 15) {
         // Iron under black paint and brake dust; a car's underframe.
         let rust = smoothstep(0.58, 0.8, hand.x + 0.4 * (close.x - 0.5));
