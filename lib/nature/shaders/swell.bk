@@ -1,0 +1,30 @@
+// The swell: a few long trains of waves from a storm far off, all running
+// nearly one way and near enough alike that they gather into sets and fall
+// away between them. What the open sea's surface is (sea.bk), and what comes
+// in over the edge of the water worked out near the shore (surf.bk). Its
+// waves go as fast as those in water `swell::DEPTH` deep, where the two meet.
+module swell;
+
+pub const DEPTH: f32 = 4.2;
+
+// A train: its wave vector (x, z; rad/m), its height from still water (m), its turn (rad).
+pub struct Trains { a: vec4<f32>, b: vec4<f32>, c: vec4<f32>, d: vec4<f32> }
+
+// One train at p: how high, and its slope over x and z. Peaked at the crests and flat between.
+fn train(t: vec4<f32>, p: vec2<f32>) -> vec3<f32> {
+    let w = dot(t.xy, p) - t.w;
+    let s = sin(w);
+    let c = cos(w);
+    return vec3<f32>(t.z * (c + 0.16 * (2.0 * c * c - 1.0)), t.xy * (-t.z * (s + 0.64 * s * c)));
+}
+
+pub fn at(t: Trains, p: vec2<f32>) -> vec3<f32> {
+    return train(t.a, p) + train(t.b, p) + train(t.c, p) + train(t.d, p);
+}
+
+// How fast the water itself goes under it (x, z; m/s), `s` being at()'s at p.
+pub fn drift(t: Trains, p: vec2<f32>) -> vec2<f32> {
+    let k = 9.81 / sqrt(9.81 * DEPTH);
+    return normalize(t.a.xy) * (train(t.a, p).x * k) + normalize(t.b.xy) * (train(t.b, p).x * k) +
+           normalize(t.c.xy) * (train(t.c, p).x * k) + normalize(t.d.xy) * (train(t.d, p).x * k);
+}

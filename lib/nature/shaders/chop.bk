@@ -1,0 +1,157 @@
+// The wind's own waves on open water: a sea of every length from a breaking
+// wave's down to a ripple's, each running at its own speed, summed by
+// Fourier transforms over three square patches that tile. The patches share
+// no wave and fit one another nowhere, so together they do not repeat.
+// (sea.js runs these; the hook has k_weave's two maps of them.)
+
+pub const N: i32 = 256;           // a patch's points, each way
+pub const PATCHES: i32 = 3;
+const FIELDS: i32 = 3;            // complex fields a patch: each two real ones
+const PI2: f32 = 6.2831853;
+const G: f32 = 9.81;
+
+// A patch's width (m).
+fn side(p: i32, sides: vec3<f32>) -> f32 { return select(p == 0, sides.x, select(p == 1, sides.y, sides.z)); }
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+struct Sea {
+    sides: vec3<f32>,     // the patches' widths (m), broadest first
+    peak: f32,            // the length of the waves there is most of (m)
+    heading: f32,         // the way they run: radians, x the sine, z the cosine
+    steep: f32,           // how full a sea it is: 1 all the wind will raise
+}
+
+// How high the wave of wave vector k stands, on the whole: none but those
+// from `least` to `most` (rad/m) are the patch's.
+fn height(k: vec2<f32>, s: Sea, least: f32, most: f32, cell: f32) -> f32 {
+    let l = length(k);
+    if (l < least || l >= most || l < 1e-4) { return 0.0; }
+    let kp = PI2 / s.peak;
+    let along = (k.x * sin(s.heading) + k.y * cos(s.heading)) / l;
+    // Long ones all run with the wind; the short are thrown about more.
+    let wide = smoothstep(1.0, 12.0, l / kp);
+    let spread = mix(0.6366 * max(along, 0.0) * max(along, 0.0), 0.1592 * (1.0 + 0.6 * along), 0.3 + 0.5 * wide);
+    let falloff = exp(-l * l / (330.0 * 330.0));
+    let power = 0.5 * 0.0081 * s.steep * s.steep * pow(l, -4.0) * exp(-1.25 * (kp / l) * (kp / l)) * spread * falloff;
+    return sqrt(power * 0.5) * cell;
+}
+
+// The sea at no time: each wave's height and phase, by chance. Two numbers a
+// point: its own, and what the one that runs against it has of it.
+@kernel @grid(1)
+fn k_raise(g: grid<1>, out: write_store<vec4<f32>, 1>, s: Sea) {
+    let i = g.x();
+    let p = i / (N * N);
+    let q = i % (N * N);
+    let w = side(p, s.sides);
+    let cell = PI2 / w;
+    // (A patch's longest waves are too few to look like chance: the one before has them.)
+    let least = select(p == 0, 0.0, 4.0 * cell);
+    let most = select(p == PATCHES - 1, 1e6, 4.0 * PI2 / side(min(p + 1, PATCHES - 1), s.sides));
+    let nx = q % N;
+    let nz = q / N;
+    let k = vec2<f32>((nx - select(nx >= N / 2, N, 0)) as f32, (nz - select(nz >= N / 2, N, 0)) as f32) * cell;
+    let mx = (N - nx) % N;
+    let mz = (N - nz) % N;
+    let a = chance(p * N * N + q);
+    let b = chance(p * N * N + mz * N + mx);
+    let ha = height(k, s, least, most, cell);
+    let hb = height(-k, s, least, most, cell);
+    out[i] = vec4<f32>(a * ha, vec2<f32>(b.x, -b.y) * hb);
+}
+
+// Two numbers by chance, about 0 and of spread 1.
+fn chance(i: i32) -> vec2<f32> {
+    let a = ((pcg(i as u32) >> 8u) as f32 + 0.5) / 16777216.0;
+    let b = ((pcg((i as u32) + 77777777u) >> 8u) as f32) / 16777216.0;
+    return sqrt(-2.0 * log(a)) * vec2<f32>(cos(PI2 * b), sin(PI2 * b));
+}
+
+fn times(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return vec2<f32>(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+// a + i b, of two transforms of real fields.
+fn both(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return vec2<f32>(a.x - b.y, a.y + b.x); }
+
+// The sea at `time`: what is to be transformed. Fields, two in each: the
+// height and its slope over x; its slope over z and how far the water is
+// carried over x; and how far over z.
+@kernel @grid(1)
+fn k_move(g: grid<1>, sea: read_store<vec4<f32>, 1>, out: write_store<vec2<f32>, 1>, sides: vec3<f32>, time: f32) {
+    let i = g.x();
+    let p = i / (N * N);
+    let q = i % (N * N);
+    let cell = PI2 / side(p, sides);
+    let nx = q % N;
+    let nz = q / N;
+    let k = vec2<f32>((nx - select(nx >= N / 2, N, 0)) as f32, (nz - select(nz >= N / 2, N, 0)) as f32) * cell;
+    let l = max(length(k), 1e-5);
+    // (Ripples are held by the water's skin as well as its weight.)
+    let w = sqrt(G * l * (1.0 + l * l / (370.0 * 370.0))) * time;
+    let turn = vec2<f32>(cos(w), -sin(w));
+    let h = times(sea[i].xy, turn) + times(sea[i].zw, vec2<f32>(turn.x, -turn.y));
+    let ih = vec2<f32>(-h.y, h.x);
+    let at = 3 * p * N * N + q;
+    out[at] = both(h, ih * k.x);
+    out[at + N * N] = both(ih * k.y, ih * (k.x / l));
+    out[at + 2 * N * N] = ih * (k.y / l);
+}
+
+// One pass in four of a transform of all the fields, along x or (`down`) z.
+@kernel @grid(1)
+fn k_turn(g: grid<1>, src: read_store<vec2<f32>, 1>, dst: write_store<vec2<f32>, 1>, done: i32, down: i32) {
+    let i = g.x();
+    let j = i % (N / 4);
+    let line = i / (N / 4);
+    let field = line / N;
+    let from_ = field * N * N + (line % N) * select(down == 1, 1, N);
+    let step = select(down == 1, N, 1);
+    let k = j % done;
+    let a = PI2 * (k as f32) / ((4 * done) as f32);
+    let x0 = src[from_ + j * step];
+    let x1 = times(src[from_ + (j + N / 4) * step], vec2<f32>(cos(a), sin(a)));
+    let x2 = times(src[from_ + (j + N / 2) * step], vec2<f32>(cos(2.0 * a), sin(2.0 * a)));
+    let x3 = times(src[from_ + (j + 3 * N / 4) * step], vec2<f32>(cos(3.0 * a), sin(3.0 * a)));
+    let s = x0 + x2;
+    let d = x0 - x2;
+    let t = x1 + x3;
+    let e = vec2<f32>(x3.y - x1.y, x1.x - x3.x);   // i (x1 - x3)
+    let to = (j / done) * 4 * done + k;
+    dst[from_ + to * step] = s + t;
+    dst[from_ + (to + done) * step] = d + e;
+    dst[from_ + (to + 2 * done) * step] = s - t;
+    dst[from_ + (to + 3 * done) * step] = d - e;
+}
+
+// The patches as the hook reads them: `lie`, how far the surface lies from
+// where it would be still (x, y, z), w how much it is squeezed there (above
+// 1 a crest is folding over); `lean`, its slope over x and z and their
+// squares together, which the maps' coarser levels keep when the slopes
+// themselves have gone into one another. The slopes are the moved surface's.
+@kernel @grid(1)
+fn k_weave(g: grid<1>, src: read_store<vec2<f32>, 1>, lie: write_store<vec4<f32>, 1>, lean: write_store<vec4<f32>, 1>, sides: vec3<f32>, sharp: f32) {
+    let i = g.x();
+    let p = i / (N * N);
+    let q = i % (N * N);
+    let x = q % N;
+    let z = q / N;
+    let at = 3 * p * N * N;
+    let a = src[at + q];
+    let b = src[at + N * N + q];
+    let c = src[at + 2 * N * N + q];
+    let e = z * N + (x + 1) % N;
+    let w = z * N + (x + N - 1) % N;
+    let s = ((z + 1) % N) * N + x;
+    let n = ((z + N - 1) % N) * N + x;
+    let per = sharp * (N as f32) / (2.0 * side(p, sides));
+    let xx = (src[at + N * N + e].y - src[at + N * N + w].y) * per;
+    let zz = (src[at + 2 * N * N + s].x - src[at + 2 * N * N + n].x) * per;
+    let xz = (src[at + N * N + s].y - src[at + N * N + n].y) * per;
+    // (Carried toward the crests, a surface leans the more at them.)
+    let slope = vec2<f32>(a.y / max(1.0 + xx, 0.35), b.x / max(1.0 + zz, 0.35));
+    lie[i] = vec4<f32>(sharp * b.y, a.x, sharp * c.x, 1.0 - ((1.0 + xx) * (1.0 + zz) - xz * xz));
+    lean[i] = vec4<f32>(slope, dot(slope, slope), 0.0);
+}

@@ -1,0 +1,76 @@
+// What water mirrors: what stands about it, found again in the frame where a
+// reflected ray meets it, and the sky and its clouds where it meets nothing.
+module mirror;
+
+import scene;
+import lighting;
+import heaven;
+
+@knob const STEPS: i32 = 22;
+
+fn behind(uv: vec2<f32>, met: f32) -> bool {
+    return scene::linear_depth(scene::sample_scene_depth(clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999)))) > met + 0.25;
+}
+
+// Whether what the frame shows at uv, `met` m deep, is no thicker than a hand.
+fn slight(uv: vec2<f32>, met: f32) -> bool {
+    let w = 0.06 / max(met, 0.1);
+    let across = vec2<f32>(w, 0.0);
+    let up = vec2<f32>(0.0, w * 1.6);
+    return (behind(uv + across, met) && behind(uv - across, met)) || (behind(uv + up, met) && behind(uv - up, met));
+}
+
+// What stands where a ray from p along r meets the frame: its light, and 1,
+// or 0 where it meets nothing. `near`: how far off p is (m).
+pub fn standing(p: vec3<f32>, r: vec3<f32>, near: f32) -> vec4<f32> {
+    var t: f32 = 0.03 + 0.01 * near;
+    var before: f32 = 0.0;
+    for (var i: i32 = 0; i < STEPS; i += 1) {
+        let at = p + r * t;
+        let c = scene::clip(at);
+        if (c.w <= 0.0) { break; }
+        var uv = c.xy / c.w * 0.5 + vec2<f32>(0.5);
+        if (uv.y < 0.0 || uv.y > 1.0) { break; }
+        // Past the frame's side the bank goes on as it was at the edge.
+        uv.x = clamp(uv.x, 0.002, 0.998);
+        let past = -scene::view_pos(at).z - scene::linear_depth(scene::sample_scene_depth(uv));
+        if (past > 0.0 && past < 0.4 + 0.9 * (t - before)) {
+            var lo: f32 = before;
+            var hi: f32 = t;
+            var hit = uv;
+            for (var j: i32 = 0; j < 5; j += 1) {
+                let mid = 0.5 * (lo + hi);
+                let m = p + r * mid;
+                let cm = scene::clip(m);
+                var um = cm.xy / cm.w * 0.5 + vec2<f32>(0.5);
+                um.x = clamp(um.x, 0.002, 0.998);
+                if (-scene::view_pos(m).z > scene::linear_depth(scene::sample_scene_depth(um))) {
+                    hi = mid;
+                    hit = um;
+                } else {
+                    lo = mid;
+                }
+            }
+            // A ray well behind what it met went past it, if that is a bough or
+            // a blade: a hand to some side of it the frame is far behind.
+            let ray = -scene::view_pos(p + r * hi).z;
+            let met = scene::linear_depth(scene::sample_scene_depth(hit));
+            if (ray - met < 0.04 + 0.1 * (t - before) || !slight(hit, met)) {
+                return vec4<f32>(scene::sample_scene_color(hit), smoothstep(0.0, 0.05, min(hit.y, 1.0 - hit.y)));
+            }
+        }
+        before = t;
+        t = t * 1.36 + 0.02;
+    }
+    return vec4<f32>(0.0);
+}
+
+// The sky along r from p, its clouds in it. field, drift, cover, ice, closed:
+// clouds.js's. roll: heaven::glimpse's.
+pub fn sky<F>(field: F, p: vec3<f32>, r: vec3<f32>, drift: vec4<f32>, cover: f32, ice: f32, closed: f32, roll: f32) -> vec3<f32> {
+    let at = scene::camera.eye_world.xz;
+    // (Lit by the sun over them, not what they let down to the water.)
+    let cloud = heaven::glimpse(field, at + drift.xy, at + drift.zw, r, cover, ice, closed, dot(r, lighting::to_sun()),
+                                lighting::sun_light(p + vec3<f32>(0.0, heaven::TOP, 0.0)), lighting::open_sky_irradiance(p, vec3<f32>(0.0, 1.0, 0.0)), roll);
+    return lighting::sky_along(r) * cloud.w + cloud.xyz;
+}

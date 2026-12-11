@@ -1,0 +1,234 @@
+// The sea's surface, from the sand out to the horizon (sea.js). Near the
+// shore it is what surf.bk works out; farther out the swell itself; and on
+// both the wind's own waves (chop.bk). What is finer than a pixel is in its
+// gloss: the waves' maps keep how far their slopes lie apart, so the sun's
+// path and the sky's light on it are as broad as the waves there make them.
+module hook;
+
+import mesh;
+import scene;
+import lighting;
+import custom;
+import swell;
+import mirror;
+import rings;
+
+struct Params {
+    drift: vec4<f32>,       // the clouds, as clouds.bk has them
+    cover: f32,
+    ice: f32,
+    closed: f32,
+    rain: f32,              // how hard it falls, 0..1
+    pour: f32,              // how far it has come on to pour, 0..1
+    corner: vec2<f32>,      // the water by the shore: where its grid starts (x, z), how big it is (m)
+    size: vec2<f32>,
+    sides: vec3<f32>,       // the widths of the wind's waves' patches (m)
+    cells: f32,             // a tile's, each way
+    over: f32,              // how high the eye is over the sea (m)
+    stir: f32,              // how hard the wind is at it, 0..1 and over
+    along: vec2<f32>,       // the wind's way (x, z)
+    a: vec4<f32>,           // the swell's trains (swell.bk)
+    b: vec4<f32>,
+    c: vec4<f32>,
+    d: vec4<f32>,
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+@binding(4, 2) var lie: texture2d_array<vec4<f32>>;     // k_weave's
+@binding(4, 3) var lean: texture2d_array<vec4<f32>>;
+@binding(4, 4) var surf: texture2d_array<vec4<f32>>;    // k_show's
+@binding(4, 5) var lace: texture2d<vec4<f32>>;
+
+const CHOP_N: f32 = 256.0;
+
+fn trains() -> swell::Trains { return swell::Trains { a: params.a, b: params.b, c: params.c, d: params.d }; }
+
+// How much of the surface at p is the grid's, and where p is on it.
+fn share(p: vec2<f32>) -> f32 {
+    let q = p - params.corner;
+    let in_by = min(min(q.x, params.size.x - q.x), q.y);
+    return smoothstep(1.0, 12.0, in_by) * step(q.y, params.size.y - 1.0);
+}
+fn on_grid(p: vec2<f32>) -> vec2<f32> { return (p - params.corner) / params.size; }
+
+// How much of the wind's waves there are where the water is `deep`.
+fn raised(deep: f32) -> f32 { return smoothstep(0.02, 1.6, deep); }
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    // instance_color: y the tile's side (m), zw where it starts (x, z). A
+    // corner the next coarser tile has not got goes to one it has, over the
+    // last of the tile's distance.
+    let side = v_in.instance_color.y;
+    let cell = side / params.cells;
+    let from_eye = v_in.instance_color.zw - scene::camera.eye_world.xz + v_in.pos.xz * side;
+    let k = clamp((length(vec3<f32>(from_eye.x, params.over, from_eye.y)) / (6.0 * side) - 0.76) / 0.2, 0.0, 1.0);
+    let odd = fract(round(v_in.pos.xz * params.cells) * 0.5) * 2.0;
+    let local = v_in.pos.xz * side - odd * cell * k;
+    let at = v_in.instance_color.zw + local;
+    let w = share(at);
+    var y: f32 = 0.0;
+    var deep: f32 = 9.0;
+    if (w < 1.0) { y = (1.0 - w) * swell::at(trains(), at).x; }
+    if (w > 0.0) {
+        let near = surf.sample_lod(custom::linear, vec3<f32>(on_grid(at), 0.0), 0.0);
+        y += w * near.x;
+        deep = mix(deep, max(near.y, 0.0), w);
+    }
+    var off = vec3<f32>(0.0, y, 0.0);
+    let much = raised(deep) * params.stir;
+    if (much > 0.0) {
+        let wide = cell * (1.0 + k);
+        off += much * (lie.sample_lod(custom::repeat, vec3<f32>(at / params.sides.x, 0.0), log2(max(wide * CHOP_N / params.sides.x, 1.0))).xyz +
+                       lie.sample_lod(custom::repeat, vec3<f32>(at / params.sides.y, 1.0), log2(max(wide * CHOP_N / params.sides.y, 1.0))).xyz);
+    }
+    v.pos = vec3<f32>(local.x, 0.0, local.y) + off;
+    v.normal = vec3<f32>(0.0, 1.0, 0.0);
+    v.uv = at;
+    return v;
+}
+
+// The foam's net at p, carried by the flow and dealt again before it is drawn out.
+fn net(p: vec2<f32>, flow: vec2<f32>, time: f32) -> vec2<f32> {
+    let ph = time / 2.6 + lace.sample_lod(custom::repeat, p / 37.0, 5.0).x * 1.7;
+    let a = fract(ph);
+    let b = fract(ph + 0.5);
+    let w = abs(2.0 * a - 1.0);
+    let x = lace.sample(custom::surface_repeat, (p - flow * (a - 0.5) * 2.6) / 2.9 + 0.37 * floor(ph));
+    let y = lace.sample(custom::surface_repeat, (p - flow * (b - 0.5) * 2.6) / 2.9 + 0.37 * floor(ph + 0.5) + 0.5);
+    return mix(x.xy, y.xy, w);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let time = scene::camera.wind_params.x;
+    let dist = max(length(v.world_pos), 1e-3);
+    let view = v.world_pos * (-1.0 / dist);
+    let at = v.uv;
+    let up = vec3<f32>(0.0, 1.0, 0.0);
+    let foot = dist * 0.0011 / max(view.y, 0.05);
+
+    // What the water is like here.
+    let w = share(at);
+    var slope = vec2<f32>(0.0);
+    var flow = vec2<f32>(0.0);
+    var deep: f32 = 9.0;
+    var foam: f32 = 0.0;
+    var roll: f32 = 0.0;
+    var high: f32 = 0.0;
+    if (w < 1.0) {
+        let far = swell::at(trains(), at);
+        slope = far.yz * (1.0 - w);
+        high = far.x * (1.0 - w);
+    }
+    if (w > 0.0) {
+        let g = on_grid(at);
+        let near = surf.sample_lod(custom::linear, vec3<f32>(g, 0.0), 0.0);
+        let goes = surf.sample_lod(custom::linear, vec3<f32>(g, 1.0), 0.0);
+        slope += w * goes.xy;
+        high += w * near.x;
+        flow = w * goes.zw;
+        deep = mix(deep, max(near.y, 0.0), w);
+        foam = w * near.w;
+        roll = w * near.z;
+    }
+
+    // The wind's waves, in gusts' patches; what is too fine to be seen goes to `lost`.
+    let gust = field.sample_lod(custom::repeat, vec3<f32>(at.x / 730.0, 0.31 + time * 0.0011, at.y / 730.0), 0.0).x +
+               0.6 * field.sample_lod(custom::repeat, vec3<f32>(at.y / 190.0, 0.77 + time * 0.003, at.x / 190.0), 0.0).x;
+    let much = raised(deep) * params.stir;
+    let fine = (0.1 + 0.9 * raised(deep)) * params.stir * mix(0.55, 1.25, smoothstep(0.45, 1.05, gust)) * (1.0 - 0.6 * min(foam, 1.0));
+    let l0 = lean.sample(custom::surface_repeat, vec3<f32>(at / params.sides.x, 0.0));
+    let l1 = lean.sample(custom::surface_repeat, vec3<f32>(at / params.sides.y, 1.0));
+    let l2 = lean.sample(custom::surface_repeat, vec3<f32>(at / params.sides.z, 2.0));
+    slope += much * l0.xy + fine * (l1.xy + l2.xy);
+    var lost = much * much * max(l0.z - dot(l0.xy, l0.xy), 0.0) + fine * fine * (max(l1.z - dot(l1.xy, l1.xy), 0.0) + max(l2.z - dot(l2.xy, l2.xy), 0.0) + 0.002);
+    var rain = rings::Rings { slope: vec2<f32>(0.0), lost: 0.0, crown: 0.0 };
+    if (params.rain > 0.0) {
+        rain = rings::fallen(at, foot, time, params.rain, params.pour);
+        slope += rain.slope;
+        lost += rain.lost;
+    }
+    let spread = sqrt(0.5 * lost);
+    var n = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
+    // (A face turned from the eye is not seen: one before it is.)
+    let away = dot(n, view);
+    if (away < 0.03) { n = normalize(n + view * (0.03 - away)); }
+
+    // The bed, where the bent ray meets it.
+    let uv = scene::screen_uv(v.pixel);
+    let surface = -scene::view_pos(v.world_pos).z;
+    let eta = 0.752;
+    let c1 = clamp(dot(view, n), 0.02, 1.0);
+    let bent = -view * eta + n * (eta * c1 - sqrt(1.0 - eta * eta * (1.0 - c1 * c1)));
+    let through = (scene::linear_depth(scene::sample_scene_depth(uv)) - surface) / max(surface, 1e-3) * dist;
+    let down = min(max(through, 0.0) * view.y, deep + 0.3);
+    let cb = scene::clip(v.world_pos + bent * (down / max(-bent.y, 0.2)));
+    let bend = cb.xy / cb.w * 0.5 + vec2<f32>(0.5) - uv;
+    let room = select(bend > vec2<f32>(0.0), vec2<f32>(1.0) - uv, uv);
+    var bed = uv + bend * min(room / (3.5 * (abs(bend) + vec2<f32>(1e-5))), vec2<f32>(1.0));
+    if (scene::linear_depth(scene::sample_scene_depth(bed)) < surface) { bed = uv; }
+    let path = down / max(-bent.y, 0.3) + 0.7 * down;
+
+    // Its own colour: what light it takes in and gives back green, and
+    // clouded with sand where the waves stir it up.
+    let sun = lighting::sun_light(v.world_pos);
+    let to_sun = lighting::to_sun();
+    let sky_light = lighting::open_sky_irradiance(v.world_pos, up);
+    let light = (sun * max(to_sun.y, 0.0) * 0.95 + sky_light) * 0.3183;
+    let stirred = smoothstep(2.2, 0.3, deep) * (0.35 + 0.65 * min(1.0, foam + roll));
+    let dims = mix(vec3<f32>(0.46, 0.115, 0.105), vec3<f32>(0.9, 0.62, 0.72), stirred);
+    let glows = mix(vec3<f32>(0.0045, 0.0235, 0.027), vec3<f32>(0.085, 0.088, 0.062), stirred);
+    let clear = exp(-path * dims);
+    // (A crest between the eye and the sun is lit through.)
+    let lit_through = max(dot(normalize(vec3<f32>(slope.x, 0.0001, slope.y)), normalize(vec3<f32>(view.x, 0.0, view.z))), 0.0) *
+                      smoothstep(0.12, 0.7, length(slope)) * smoothstep(-0.1, 0.5, high) * pow(max(0.5 - 0.5 * dot(view, to_sun), 0.0), 2.0);
+    var water = scene::sample_scene_color(bed) * clear + glows * light * (vec3<f32>(1.0) - clear);
+    water += vec3<f32>(0.018, 0.085, 0.07) * (sun * 0.3183) * lit_through * 1.6;
+
+    // What it mirrors. Of waves too fine to see, those that lean to the eye
+    // are seen the most of, and they mirror the sky higher up.
+    let f = 0.02 + 0.98 * pow(1.0 - c1, 5.0 * exp(-2.69 * spread)) / (1.0 + 22.7 * pow(spread, 1.5));
+    let m = reflect(-view, n);
+    let dither = scene::band_dither(v.pixel);
+    let r = normalize(vec3<f32>(m.x, max(m.y, 0.01 + 0.2 * max(-m.y, 0.0)) + 1.1 * spread * (1.0 - view.y), m.z));
+    var mirrored = vec3<f32>(0.0);
+    var stands = vec4<f32>(0.0);
+    if (dist < 260.0) { stands = mirror::standing(v.world_pos, r, dist); }
+    if (stands.w < 0.99) { mirrored = mirror::sky(field, v.world_pos, r, params.drift, params.cover, params.ice, params.closed, dither); }
+    mirrored = mix(mirrored, stands.xyz, stands.w);
+
+    // Foam: threads of it where there is little, and white all over where a wave has just broken.
+    var white: f32 = 0.0;
+    var froth: f32 = 0.5;
+    let fold = much * lie.sample(custom::surface_repeat, vec3<f32>(at / params.sides.x, 0.0)).w + fine * 0.6 * lie.sample(custom::surface_repeat, vec3<f32>(at / params.sides.y, 1.0)).w;
+    let caps = smoothstep(0.62, 1.0, fold) * 0.7;
+    let much_foam = max(max(foam, caps), roll * 1.2);
+    if (much_foam > 0.01) {
+        let q = net(at, flow, time);
+        froth = q.y;
+        let edge = 0.1 + 0.15 * smoothstep(0.004, 0.03, foot);
+        white = smoothstep(1.0 - much_foam - edge, 1.0 - much_foam + edge, q.x * 0.98 + 0.02);
+        white = max(white * mix(0.75, 1.0, min(1.0, much_foam)), smoothstep(0.35, 0.9, roll));
+        // (Very little is only a bloom on the water.)
+        white *= smoothstep(0.0, 0.12, much_foam);
+        let bumpy = (q.y - 0.5) * smoothstep(0.02, 0.004, foot);
+        n = normalize(n + vec3<f32>(dpdx(q.x) * 0.0, 0.25 * bumpy * white, 0.0));
+    }
+    white = max(white, min(rain.crown, 0.85) * 0.7);
+
+    out.normal = n;
+    out.base_color = vec3<f32>(0.82, 0.84, 0.84) * (white * (0.72 + 0.4 * froth));
+    out.sky_visibility = white;
+    out.emissive = (water * (1.0 - f) + mirrored * f) * (1.0 - white);
+    if (params.rain > 0.0) {
+        // (The frame it bends has the rain's haze in it already (mist.bk).)
+        out.emissive = mix(scene::sample_scene_color(uv), out.emissive, exp(-0.0025 * params.rain * (1.0 + 4.0 * params.pour) * min(dist, 400.0)));
+    }
+    out.roughness = mix(clamp(pow(2.0 * spread * spread, 0.25), 0.05, 0.75), 0.9, white);
+    out.specular = 1.0 - 0.8 * white;
+    out.metallic = 0.0;
+    out.alpha = max(smoothstep(0.0, 0.008, down), white * smoothstep(0.0, 0.003, down));
+    out.snow = 0.0;
+    return out;
+}

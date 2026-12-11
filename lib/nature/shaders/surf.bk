@@ -1,0 +1,255 @@
+// The water by the shore, as it goes: the shallow water equations on a grid
+// over the place's own land, run on the GPU a step or two a frame. The swell
+// comes in over the grid's edge (swell.bk); over the rising bed it slows,
+// turns to face the shore, steepens, breaks and runs up the sand, and what
+// runs back meets the next. Foam is made where a front breaks, and goes with
+// the water; the sand remembers how far it came.
+//
+// The depth is at a cell's middle and the two ways of the flow at its far
+// sides (Stelling and Duinmeijer's scheme, which keeps a bore's momentum
+// through it and lets the edge of the water come and go). In deep water the
+// waves are let run as small ones do, or this far out they would already
+// have broken, having none of the spreading that holds a real one up.
+import land;
+import swell;
+
+const G: f32 = 9.81;
+const LEAST: f32 = 0.0015;     // thinner than this is no water (m)
+
+struct Grid {
+    nx: i32,
+    nz: i32,
+    cell: f32,                 // (m)
+    corner: vec2<f32>,         // where its first cell's middle is (x, z)
+}
+
+fn index(g: Grid, x: i32, z: i32) -> i32 { return clamp(z, 0, g.nz - 1) * g.nx + clamp(x, 0, g.nx - 1); }
+
+// The bed under each cell: the land's height.
+@kernel @grid(2)
+fn k_bed(g: grid<2>, worn: read_store<f32, 1>, bed: write_store<f32, 1>, s: Grid) {
+    let p = s.corner + vec2<f32>(g.x() as f32, g.y() as f32) * s.cell;
+    bed[g.y() * s.nx + g.x()] = land::land_at(worn, p.x, p.y);
+}
+
+// Still water to begin with: its depth, its flow, its foam none.
+@kernel @grid(2)
+fn k_still(g: grid<2>, bed: read_store<f32, 1>, now: write_store<vec4<f32>, 1>, s: Grid) {
+    let i = g.y() * s.nx + g.x();
+    now[i] = vec4<f32>(max(-bed[i], 0.0), 0.0, 0.0, 0.0);
+}
+
+// How much a wave's own height tells on it where the still water is `d` deep.
+fn told(d: f32) -> f32 { return 1.0 - smoothstep(1.1, 2.8, d); }
+
+// now: x the depth, yz the flow over x and z at the far sides, w how fast the
+// surface rises. flux: what goes through those sides (m^2/s).
+@kernel @grid(2)
+fn k_push(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, flux: read_store<vec2<f32>, 1>, next: write_store<vec4<f32>, 1>, s: Grid, dt: f32) {
+    let x = g.x();
+    let z = g.y();
+    let i = z * s.nx + x;
+    let c = now[i];
+    var u = vec2<f32>(0.0);
+    let b = bed[i];
+    // The way through the far side over x, and then the same over z.
+    if (x < s.nx - 1) {
+        let r = index(s, x + 1, z);
+        let l = index(s, x - 1, z);
+        let n = now[r];
+        let br = bed[r];
+        let deep = max(c.x + b, n.x + br) - max(b, br);
+        if (deep > LEAST) {
+            let q = flux[i].x;
+            let ql = 0.5 * (flux[l].x + q);
+            let qr = 0.5 * (q + flux[r].x);
+            let ul = select(ql > 0.0, now[l].y, c.y);
+            let ur = select(qr > 0.0, c.y, n.y);
+            let up = index(s, x, z - 1);
+            let dn = index(s, x, z + 1);
+            let qn = 0.5 * (flux[i].y + flux[r].y);
+            let qs = 0.5 * (flux[up].y + flux[index(s, x + 1, z - 1)].y);
+            let un = select(qn > 0.0, c.y, now[dn].y);
+            let us = select(qs > 0.0, now[up].y, c.y);
+            let bulk = max(0.5 * (c.x + n.x), 0.03) * s.cell;
+            let carried = (qr * ur - ql * ul - c.y * (qr - ql) + qn * un - qs * us - c.y * (qn - qs)) / bulk;
+            u.x = c.y - dt * (told(-0.5 * (b + br)) * carried + G * (n.x + br - c.x - b) / s.cell);
+            let cross = 0.25 * (c.z + n.z + now[up].z + now[index(s, x + 1, z - 1)].z);
+            u.x /= 1.0 + dt * G * 0.0006 * length(vec2<f32>(u.x, cross)) / pow(max(deep, 0.004), 4.0 / 3.0);
+        }
+    }
+    if (z < s.nz - 1) {
+        let r = index(s, x, z + 1);
+        let l = index(s, x, z - 1);
+        let n = now[r];
+        let br = bed[r];
+        let deep = max(c.x + b, n.x + br) - max(b, br);
+        if (deep > LEAST) {
+            let q = flux[i].y;
+            let ql = 0.5 * (flux[l].y + q);
+            let qr = 0.5 * (q + flux[r].y);
+            let ul = select(ql > 0.0, now[l].z, c.z);
+            let ur = select(qr > 0.0, c.z, n.z);
+            let up = index(s, x - 1, z);
+            let dn = index(s, x + 1, z);
+            let qn = 0.5 * (flux[i].x + flux[r].x);
+            let qs = 0.5 * (flux[up].x + flux[index(s, x - 1, z + 1)].x);
+            let un = select(qn > 0.0, c.z, now[dn].z);
+            let us = select(qs > 0.0, now[up].z, c.z);
+            let bulk = max(0.5 * (c.x + n.x), 0.03) * s.cell;
+            let carried = (qr * ur - ql * ul - c.z * (qr - ql) + qn * un - qs * us - c.z * (qn - qs)) / bulk;
+            u.y = c.z - dt * (told(-0.5 * (b + br)) * carried + G * (n.x + br - c.x - b) / s.cell);
+            let cross = 0.25 * (c.y + n.y + now[up].y + now[index(s, x - 1, z + 1)].y);
+            u.y /= 1.0 + dt * G * 0.0006 * length(vec2<f32>(u.y, cross)) / pow(max(deep, 0.004), 4.0 / 3.0);
+        }
+    }
+    // (Nothing outruns its cell.)
+    let most = 0.3 * s.cell / dt;
+    next[i] = vec4<f32>(c.x, clamp(u, vec2<f32>(-most), vec2<f32>(most)), c.w);
+}
+
+// What goes through a side: all that stands over it on the side it comes
+// from, or in deep water the still depth's worth.
+fn through(u: f32, ha: f32, ba: f32, hb: f32, bb: f32) -> f32 {
+    let sill = max(ba, bb);
+    let over = max(select(u > 0.0, ha + ba, hb + bb) - sill, 0.0);
+    return u * mix(max(-0.5 * (ba + bb), 0.0), over, told(-0.5 * (ba + bb)));
+}
+
+// The depth, moved on by what goes through the sides. Toward the sea's edges
+// of the grid it is brought to the swell, coming in, and what runs back out
+// is let go.
+@kernel @grid(2)
+fn k_fill(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, next: write_store<vec4<f32>, 1>, flux: write_store<vec2<f32>, 1>, s: Grid, dt: f32, t: swell::Trains) {
+    let x = g.x();
+    let z = g.y();
+    let i = z * s.nx + x;
+    let c = now[i];
+    let b = bed[i];
+    let r = index(s, x + 1, z);
+    let l = index(s, x - 1, z);
+    let d = index(s, x, z + 1);
+    let u = index(s, x, z - 1);
+    let qx = through(c.y, c.x, b, now[r].x, bed[r]);
+    let qz = through(c.z, c.x, b, now[d].x, bed[d]);
+    let wx = select(x == 0, 0.0, through(now[l].y, now[l].x, bed[l], c.x, b));
+    let wz = select(z == 0, 0.0, through(now[u].z, now[u].x, bed[u], c.x, b));
+    let rise = (wx - qx + wz - qz) / s.cell;
+    var out = vec4<f32>(max(c.x + dt * rise, 0.0), c.y, c.z, rise);
+    let edge = (min(min(x, s.nx - 1 - x), z) as f32) * s.cell;
+    let hold = smoothstep(14.0, 0.0, edge) * smoothstep(-0.6, -1.6, b);
+    if (hold > 0.0) {
+        let p = s.corner + vec2<f32>(x as f32, z as f32) * s.cell;
+        let k = 1.0 - exp(-dt * 9.0 * hold * hold);
+        out.x = mix(out.x, max(swell::at(t, p).x - b, 0.0), k);
+        let v = vec2<f32>(swell::drift(t, p + vec2<f32>(0.5 * s.cell, 0.0)).x, swell::drift(t, p + vec2<f32>(0.0, 0.5 * s.cell)).y);
+        out.y = mix(out.y, v.x, k);
+        out.z = mix(out.z, v.y, k);
+    }
+    next[i] = out;
+    flux[i] = vec2<f32>(qx, qz);
+}
+
+// spume at p (in cells), smooth and no blurrier for being carried: between sixteen of its cells.
+fn foam_at(f: read_store<vec4<f32>, 1>, s: Grid, p: vec2<f32>) -> vec2<f32> {
+    let i = floor(p);
+    let t = p - i;
+    let x = i.x as i32;
+    let z = i.y as i32;
+    let a = vec4<f32>(t.x * (-0.5 + t.x * (1.0 - 0.5 * t.x)), 1.0 + t.x * t.x * (-2.5 + 1.5 * t.x), t.x * (0.5 + t.x * (2.0 - 1.5 * t.x)), t.x * t.x * (-0.5 + 0.5 * t.x));
+    let b = vec4<f32>(t.y * (-0.5 + t.y * (1.0 - 0.5 * t.y)), 1.0 + t.y * t.y * (-2.5 + 1.5 * t.y), t.y * (0.5 + t.y * (2.0 - 1.5 * t.y)), t.y * t.y * (-0.5 + 0.5 * t.y));
+    var sum = vec2<f32>(0.0);
+    for (var j: i32 = 0; j < 4; j += 1) {
+        let q = f[index(s, x - 1, z + j - 1)].xy * a.x + f[index(s, x, z + j - 1)].xy * a.y +
+                f[index(s, x + 1, z + j - 1)].xy * a.z + f[index(s, x + 2, z + j - 1)].xy * a.w;
+        sum += q * select(j == 0, b.x, select(j == 1, b.y, select(j == 2, b.z, b.w)));
+    }
+    return clamp(sum, vec2<f32>(0.0), vec2<f32>(2.0));
+}
+
+// Once a frame: the foam, carried and made and gone; and the wet sand.
+// spume: x the foam that lies on the water (or is left on the sand), y the
+// white water that is being thrown over now, z how wet the sand is, w how
+// deep the water.
+@kernel @grid(2)
+fn k_spume(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, old: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid, dt: f32) {
+    let x = g.x();
+    let z = g.y();
+    let i = z * s.nx + x;
+    let c = now[i];
+    let o = old[i];
+    let under = smoothstep(LEAST, 0.012, c.x);
+    let v = vec2<f32>(0.5 * (c.y + now[index(s, x - 1, z)].y), 0.5 * (c.z + now[index(s, x, z - 1)].z));
+    let f = mix(o.xy, foam_at(old, s, vec2<f32>(x as f32, z as f32) - v * (dt / s.cell)), under);
+    // A front breaks where the water rises as fast as it could run.
+    let deep = max(c.x, 0.02);
+    let swift = sqrt(G * deep);
+    let steep = c.w / swift;
+    let fresh = smoothstep(0.3, 0.7, steep) * smoothstep(0.02, 0.1, c.x) * smoothstep(3.0, 2.2, -bed[i]);
+    let churn = smoothstep(1.8, 3.2, length(v) / swift) * smoothstep(0.03, 0.08, c.x) * 0.2;
+    let roll = max(f.y * exp(-dt * mix(2.2, 4.5, smoothstep(0.3, 0.05, c.x))), max(fresh, churn));
+    // (It goes quickly while it is thick, and what is left of it slowly; on the sand it sinks in.)
+    let lace = f.x * exp(-dt * mix(0.35, mix(0.13, 0.75, smoothstep(0.25, 0.9, f.x)), under)) + dt * 2.2 * roll * max(1.0 - 0.8 * f.x, 0.0);
+    let wet = max(o.z - dt * mix(0.016, 0.09, smoothstep(0.75, 1.0, o.z)), under);
+    out[i] = vec4<f32>(min(lace, 1.6), roll, wet, c.x);
+}
+
+// What the hooks read, in two layers. The first: the surface's height,
+// carried on over the sand's edge as it was beside it; how deep the water
+// is, or out of it, below 0, how dry the sand (-1 quite); the white water;
+// the foam. The second: the surface's slope over x and z, and the flow.
+@kernel @grid(2)
+fn k_show(g: grid<2>, bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, spume: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid) {
+    let x = g.x();
+    let z = g.y();
+    let i = z * s.nx + x;
+    let c = now[i];
+    let e = level(bed, now, s, x, z);
+    // (Over the water's edge there is none.)
+    let ea = level(bed, now, s, x - 1, z);
+    let eb = level(bed, now, s, x + 1, z);
+    let ec = level(bed, now, s, x, z - 1);
+    let ed = level(bed, now, s, x, z + 1);
+    let slope = vec2<f32>(select(abs(eb - ea) < 2.0, eb - ea, 0.0), select(abs(ed - ec) < 2.0, ed - ec, 0.0)) / (2.0 * s.cell);
+    out[i] = vec4<f32>(e, select(c.x > 0.002, c.x, spume[i].z - 1.0), spume[i].y, spume[i].x);
+    out[s.nx * s.nz + i] = vec4<f32>(slope, 0.5 * (c.y + now[index(s, x - 1, z)].y), 0.5 * (c.z + now[index(s, x, z - 1)].z));
+}
+
+fn level(bed: read_store<f32, 1>, now: read_store<vec4<f32>, 1>, s: Grid, x: i32, z: i32) -> f32 {
+    let i = index(s, x, z);
+    let h = now[i].x;
+    let b = bed[i];
+    if (h > 0.004) { return h + b; }
+    // Dry: as high as the wet beside it, and where there is none, well under the sand.
+    var sum: f32 = 0.0;
+    var n: f32 = 0.0;
+    for (var j: i32 = -1; j <= 1; j += 1) {
+        for (var k: i32 = -1; k <= 1; k += 1) {
+            let q = index(s, x + k, z + j);
+            if (now[q].x > 0.004) { sum += now[q].x + bed[q]; n += 1.0; }
+        }
+    }
+    if (n > 0.0) { return min(sum / n, b + h); }
+    // (Not along the sand: what is steep would show it through.)
+    return min(b, 0.0) - 3.0;
+}
+
+// How hard it breaks, in `parts` lengths of the shore, for its sound.
+@kernel @grid(1)
+fn k_hear(g: grid<1>, spume: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, s: Grid, parts: i32) {
+    let wide = s.nx / parts;
+    var roll: f32 = 0.0;
+    var wash: f32 = 0.0;
+    var where_: f32 = 0.0;
+    for (var z: i32 = 0; z < s.nz; z += 4) {
+        for (var k: i32 = 0; k < wide; k += 4) {
+            let p = spume[z * s.nx + g.x() * wide + k];
+            let heavy = p.y * smoothstep(0.1, 0.5, p.w);
+            roll += heavy;
+            where_ += heavy * (z as f32);
+            wash += p.y * smoothstep(0.25, 0.05, p.w);
+        }
+    }
+    let each = 16.0 * s.cell * s.cell;
+    out[g.x()] = vec4<f32>(roll * each, wash * each, s.corner.y + s.cell * where_ / max(roll, 1e-4), 0.0);
+}

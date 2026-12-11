@@ -1,0 +1,66 @@
+// The rings of the drops that have fallen on water of late.
+module rings;
+
+const RINGS: f32 = 1.4;   // drops a cell a second, in each deal of rings
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+pub fn hash(p: vec2<i32>) -> f32 {
+    return ((pcg(((p.x + 9000) as u32) * 73856093u ^ ((p.y + 9000) as u32) * 19349663u) >> 8u) as f32) * (1.0 / 16777216.0);
+}
+
+// Their slope; the square of what is too fine to be seen of it (`lost`);
+// and, where one has just gone in, the water it throws up, white (`crown`, 0..1).
+pub struct Rings { slope: vec2<f32>, lost: f32, crown: f32 }
+
+// At p of water a pixel of the view is `foot` m wide on: four deals of them,
+// each with a drop to a cell at a place and a time of its own, whose ring
+// runs out and is gone before it comes to the cell's side. `rain`, `pour`:
+// weather.js's.
+pub fn fallen(p: vec2<f32>, foot: f32, time: f32, rain: f32, pour: f32) -> Rings {
+    var out = Rings { slope: vec2<f32>(0.0), lost: 0.0, crown: 0.0 };
+    let seen = 1.0 - smoothstep(0.006, 0.02, foot);
+    out.lost = 0.0016 * rain * (1.0 + 1.5 * pour) * (1.0 - seen);
+    // (Far off the crowns are one pale bloom.)
+    out.crown = (0.012 * rain + 0.2 * pour) * (1.0 - seen);
+    if (seen <= 0.0) { return out; }
+    // (And pouring, the spray of them lies on it near by too.)
+    out.lost += 0.0012 * pour * seen;
+    out.crown += 0.07 * pour * seen;
+    var q = p;
+    for (var i: i32 = 0; i < 5; i += 1) {
+        let cell = 0.15 + 0.05 * (i as f32);
+        let g = q / cell;
+        let c = vec2<i32>(floor(g.x) as i32, floor(g.y) as i32) + vec2<i32>(i * 37, i * 61);
+        // (A drop to a cell each 0.7 s, at no beat.)
+        let t = time * RINGS + hash(c);
+        let turn = floor(t) as i32;
+        let k = c + vec2<i32>(turn * 13, turn * 7);
+        let age = fract(t) / RINGS;
+        if (hash(k + vec2<i32>(5, 3)) < rain) {
+            let mid = vec2<f32>(0.5) + (vec2<f32>(hash(k), hash(k + vec2<i32>(11, 2))) - vec2<f32>(0.5)) * 0.3;
+            let d = (g - floor(g) - mid) * cell;
+            let r = length(d);
+            let front = 0.01 + 0.2 * age;
+            let x = (r - front) / 0.011;
+            let high = (1.1 + 0.5 * pour) * exp(-age * 5.0) * smoothstep(0.34 * cell, 0.2 * cell, r) * smoothstep(0.0, 0.004, r);
+            // (Up and fallen back in a tenth of a second, a pixel wide at the least.)
+            let big = (0.35 + 0.65 * hash(k + vec2<i32>(23, 41))) * (1.0 + 0.7 * pour);
+            let wide = max(0.011 * big * smoothstep(-0.02, 0.05, age), 0.7 * foot);
+            out.crown += big * smoothstep(0.11 + 0.06 * pour, 0.06, age) * smoothstep(wide, 0.4 * wide, r) * min(1.0, (0.011 * 0.011) / (wide * wide));
+            // Two or three short waves under the ring's front, the rest behind it still.
+            let w = -sin(x * 2.4) * exp(-0.35 * x * x) * high * seen;
+            let dir = d / max(r, 1e-4);
+            // (Back to p's own axes: each deal is turned from the last.)
+            let a = 0.9 * (i as f32);
+            out.slope += vec2<f32>(dir.x * cos(a) + dir.y * sin(a), dir.y * cos(a) - dir.x * sin(a)) * w;
+        }
+        let b = 0.9 * ((i + 1) as f32);
+        q = vec2<f32>(p.x * cos(b) - p.y * sin(b), p.x * sin(b) + p.y * cos(b)) + vec2<f32>(0.13, 0.31) * ((i + 1) as f32);
+    }
+    return out;
+}

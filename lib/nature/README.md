@@ -3,7 +3,7 @@
 A place is an app whose `main.js` calls `visit()` with its own land, parts,
 sounds and views. These files have what any land needs: the ground and what is
 laid on it, the sky, the hour, the weather, the year and the page round it.
-Used by `demos/creek`.
+Used by `demos/creek` and `demos/shore`.
 
 ## A place's land
 
@@ -37,6 +37,9 @@ of thing laid about the eye.
 | `noise.js` | noise and chance, for the land, the parts and the workers |
 | `around.js`, `shaders/laying.bk` | what is laid about the eye as it goes: a kernel lays the instances of each cell that comes within reach; and the land asked for on the GPU, many points at once |
 | `terrain.js`, `shaders/tiles.bk`, `shaders/tile.bk` | the ground: square tiles of a grid, finer the nearer, each easing into the coarser one that takes over from it; `tile.bk` is a tile's corner in the ground's hook |
+| `sea.js`, `shaders/sea.bk`, `swell.bk`, `chop.bk`, `surf.bk`, `lace.bk` | a sea from the sand to the horizon: a swell in sets, the wind's own waves on it, and near the shore the water worked out over the place's bed |
+| `shaders/mirror.bk`, `rings.bk` | what water mirrors, the frame's own and the sky's; the rings of rain on it |
+| `quads.js` | the square tiles, finer the nearer, that the ground and the sea are drawn in |
 | `carve.js`, `shaders/carve.bk` | high land eroded on the GPU as its place loads: the land rises, streams cut down by what drains through them, and slopes fall back to what their beds of rock will hold |
 | `shaders/landform.bk` | what a `land.bk` is made of: the noise, the worn land, a scan's height |
 | `scans.js`, `shaders/matter.bk` | photoscanned matter: colour and height, normal and roughness, the height on the CPU; reading, blending and wetting it in a hook |
@@ -58,6 +61,27 @@ and the mist look it up. The map lies in the air they drift with, so it moves
 with them and is made again only when the light turns or the eye goes far.
 A shower's deck closes under them: not marched, but the share it lets down of
 the sky's own overcast, in swells, rolls and scud (`heaven.bk`'s `deck`).
+
+## The sea
+
+By the shore the water is a grid of depths and flows over the place's own bed
+(`surf.bk`), moved on by the shallow water equations a step or two a frame on
+the GPU. The swell comes in over its far edge; over the rising bed it slows,
+turns to face the shore, steepens, breaks, runs up the sand and back down into
+the next. Foam is made where the surface rises as fast as it could run, goes
+with the water, thins to a net (`lace.bk`) and is left on the sand, which
+remembers how far the sea came and dries. A hook of the land's reads all of
+that by `sea.shore`'s uniforms and textures. Past the grid the surface is the
+swell itself (`swell.bk`), four long trains near enough alike to come in sets.
+
+On both lie the wind's waves (`chop.bk`): three square patches that tile, of
+widths that fit one another nowhere, each with its own band of lengths,
+summed by Fourier transforms each frame. The hook reads them through mipmaps
+that keep the waves' slopes and the squares of them, so what is too fine or
+too far to be seen is still known by how far it spreads: that is the water's
+gloss there, and the breadth of the sun's path on it.
+
+## Weather and light
 
 In a shower the engine does what takes every surface at once: the scene's
 wetness (`setWetness`) darkens what is porous and lays a film on it, whatever

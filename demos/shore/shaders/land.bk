@@ -1,0 +1,119 @@
+// The cove's shape on the GPU: land.js line for line (tests/test_shore.js
+// holds the two together).
+module land;
+
+import landform;
+
+const REACH: f32 = 1200.0;     // land.js: how far out the worn land goes, each way (m)
+const PI2: f32 = 6.2832;
+
+pub fn noise(x: f32, y: f32, z: f32) -> f32 { return landform::noise(x, y, z); }
+
+fn out_from(x: f32) -> f32 { return select(x > 0.0, x * 1.18, -x); }
+
+// The x the shore at (x, z) is drawn by: its heads are bitten into along their flanks.
+fn drawn(x: f32, z: f32) -> f32 { return x + 9.0 * noise(z / 23.0, 2.2, 0.5) + 3.5 * noise(z / 7.1, 8.8, 0.5); }
+fn rocky_by(u: f32) -> f32 { return smoothstep(44.0, 62.0, out_from(u)); }
+// How much of the shore at (x, z) is headland (1) and not beach (0).
+pub fn rocky(x: f32, z: f32) -> f32 { return rocky_by(drawn(x, z)); }
+
+// The z of the still sea's edge at u.
+fn coast(u: f32) -> f32 {
+    let a = out_from(u);
+    let r = rocky_by(u);
+    return -78.0 * smoothstep(46.0, 88.0, a) + 30.0 * smoothstep(100.0, 190.0, a) * noise(u / 90.0, 0.7, 0.5) +
+           r * (7.0 * noise(u / 17.0, 1.3, 0.5) + 2.8 * noise(u / 5.3, 7.7, 0.5)) + (1.0 - r) * 1.6 * noise(u / 21.0, 3.1, 0.5);
+}
+
+// How far inland (x, z) is of the sea's edge, m: below 0 out at sea.
+pub fn inland(x: f32, z: f32) -> f32 {
+    let u = drawn(x, z);
+    let bend = (coast(u + 0.7) - coast(u - 0.7)) / 1.4;
+    return (z - coast(u)) / sqrt(1.0 + bend * bend);
+}
+
+fn beach(s: f32, x: f32, z: f32) -> f32 {
+    if (s < 0.0) {
+        let t = (s + 31.0) / 9.0;
+        let bar = exp(-t * t) * (0.22 + 0.3 * noise(x / 23.0, 5.2, 0.5));
+        return bar - min(4.5, 0.17 * (pow(1.5 - s, 2.0 / 3.0) - 1.3104));
+    }
+    let berm = 1.15 * (1.0 - exp(-s * 0.085));
+    let back = smoothstep(21.0, 37.0, s);
+    let dunes = back * (2.5 + 1.5 * noise(x / 15.0, 2.6, z / 15.0) + 0.9 * noise(x / 6.1, 8.2, z / 6.1)) + 0.35 * smoothstep(18.0, 24.0, s) * noise(x / 4.3, 6.4, z / 4.3);
+    return berm + dunes + smoothstep(40.0, 70.0, s) * 2.5 + 0.03 * max(0.0, s - 40.0);
+}
+
+fn headland(s0: f32, x: f32, z: f32) -> f32 {
+    let s = s0 + 1.7 * noise(x / 6.5, 4.4, z / 6.5) + 0.6 * noise(x / 2.1, 9.4, z / 2.1);
+    let tall = 15.0 + 5.0 * noise(x / 37.0, 0.4, z / 60.0);
+    let up = smoothstep(4.5, 11.5, s);
+    let shelf = (0.8 * noise(x / 3.7, 3.3, z / 3.7) + 0.4 * noise(x / 1.4, 5.3, z / 1.4)) * smoothstep(-45.0, -8.0, s) * (1.0 - up);
+    let y = -0.5 - 4.0 * smoothstep(3.0, 42.0, -s) + 1.5 * smoothstep(-2.0, 4.5, s) + tall * up + 0.07 * clamp(s - 11.0, 0.0, 120.0);
+    return y + shelf + 0.15 * up * (1.0 - smoothstep(11.0, 15.0, s)) * sin(PI2 * y / 1.15 + 2.5 * noise(x / 11.0, 7.1, z / 11.0));
+}
+
+// The higher of y and a rock that stands in the sea (land.js's STACKS).
+fn stack(y: f32, x: f32, z: f32, cx: f32, cz: f32, wide: f32, top: f32) -> f32 {
+    let d = length(vec2<f32>(x - cx, z - cz));
+    if (d > 2.2 * wide) { return y; }
+    let e = d / wide + 0.22 * noise(x / 2.7, 1.9, z / 2.7) + 0.1 * noise(x / 0.9, 4.1, z / 0.9);
+    let up = (top + 4.5) * (1.0 - smoothstep(0.55, 1.25, e));
+    return max(y, -4.5 + up + 0.12 * sin(PI2 * select(top > 3.0, up, 0.0) / 1.15) + 0.3 * noise(x / 1.3, 6.1, z / 1.3));
+}
+
+fn shore(s: f32, x: f32, z: f32) -> f32 {
+    let r = rocky(x, z);
+    var y: f32 = 0.0;
+    if (r < 1.0) { y += (1.0 - r) * beach(s, x, z); }
+    if (r > 0.0) { y += r * headland(s, x, z); }
+    y = stack(y, x, z, -40.0, -66.0, 4.6, 12.5);
+    y = stack(y, x, z, -33.5, -72.0, 2.6, 4.2);
+    y = stack(y, x, z, 31.0, -34.0, 5.5, 0.35);
+    y = stack(y, x, z, 36.5, -41.0, 4.0, 1.0);
+    return stack(y, x, z, -47.0, -50.0, 3.5, 0.7);
+}
+
+// The land's height, without the scans' relief. `h` is the worn land.
+pub fn land_at(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
+    let s = inland(x, z);
+    let k = smoothstep(70.0, 150.0, s);
+    var y: f32 = 0.0;
+    if (k < 1.0) { y = (1.0 - k) * shore(s, x, z); }
+    if (k > 0.0) { y += k * landform::worn(h, x, z, REACH); }
+    return y + smoothstep(16.0, 30.0, s) * (0.12 * noise(x * 0.6, 3.1, z * 0.6) + 0.04 * noise(x * 1.9, 9.2, z * 1.9));
+}
+
+// How much of the ground is held by soil (1) and not bare sand or rock (0).
+pub fn soil_at(x: f32, z: f32) -> f32 {
+    let s = inland(x, z);
+    let ragged = 5.0 * noise(x / 7.3, 1.4, z / 7.3) + 1.5 * noise(x / 1.9, 2.4, z / 1.9);
+    return mix(smoothstep(34.0, 48.0, s + ragged), smoothstep(10.5, 13.5, s + 0.35 * ragged), rocky(x, z));
+}
+
+// The land's slope: its rise over its run.
+pub fn slope_at(h: read_store<f32, 1>, x: f32, z: f32, d: f32) -> f32 {
+    return length(vec2<f32>(land_at(h, x + d, z) - land_at(h, x - d, z), land_at(h, x, z + d) - land_at(h, x, z - d))) / (2.0 * d);
+}
+
+// How thick the grass stands, 0..1: marram in clumps on the dunes, then turf.
+pub fn grass_at(x: f32, z: f32, soil: f32, slope: f32) -> f32 {
+    let s = inland(x, z);
+    let clump = noise(x / 2.3, 2.7, z / 2.3) + 0.6 * noise(x / 0.9, 6.1, z / 0.9);
+    let marram = (1.0 - rocky(x, z)) * smoothstep(19.0, 30.0, s) * smoothstep(-0.05, 0.5, clump + 0.5 * smoothstep(24.0, 40.0, s));
+    return max(marram * (1.0 - soil), soil * (1.0 - smoothstep(0.7, 1.1, slope)));
+}
+
+// The ground as a tile whose cells are `cell` wide has it: the land, and near
+// to its scans' own relief on it (shore.js's: sand, rock).
+pub fn ground(h: read_store<f32, 1>, relief: read_store<f32, 1>, x: f32, z: f32, cell: f32) -> f32 {
+    var y = land_at(h, x, z);
+    let fine = smoothstep(0.12, 0.03, cell);
+    if (fine > 0.0) {
+        // (The sea keeps the sand it reaches smooth.)
+        let dry = smoothstep(9.0, 15.0, inland(x, z));
+        let r = rocky(x, z);
+        y += fine * ((1.0 - r) * dry * 0.03 * landform::scan(relief, 0, x / 2.0, z / 2.0) + r * 0.12 * landform::scan(relief, 1, x / 2.5, z / 2.5));
+    }
+    return y;
+}

@@ -1,0 +1,42 @@
+// What lies about the eye on the shore, laid down cell by cell as the cells
+// come into reach (around.js). `cells` holds four words a cell: its x and z
+// (in cells), its slot, and 1, or 0 for a slot given up.
+import land;
+import laying;
+
+const PI2: f32 = 6.2831853;
+
+const MARRAM: i32 = 0;      // stiff and tall, in clumps on the dunes
+const TURF: i32 = 1;        // short, behind them and on the headlands
+
+struct Tufts {
+    per: i32,
+    cell: f32,
+    seed: i32,
+    sort: i32,
+    reach: f32,      // the mesh's: how far out its blades stand, and how tall (m)
+    tall: f32,
+}
+
+@kernel @grid(1)
+fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows: write_store<f32, 1>, spheres: write_store<f32, 1>, t: Tufts) {
+    let q = 4 * (g.x() / t.per);
+    let k = g.x() % t.per;
+    let i = cells[q + 2] * t.per + k;
+    if (cells[q + 3] == 0) { laying::none(spheres, i); return; }
+    let cx = cells[q];
+    let cz = cells[q + 1];
+    let d = laying::dice(cx, cz, k, t.seed);
+    let at = laying::spread(k, t.per, d, cx, cz, t.seed);
+    let x = ((cx as f32) + at.x) * t.cell;
+    let z = ((cz as f32) + at.y) * t.cell;
+    let soil = land::soil_at(x, z);
+    let slope = land::slope_at(worn, x, z, 0.12);
+    var cover = land::grass_at(x, z, soil, slope);
+    if (t.sort == MARRAM) { cover *= smoothstep(0.85, 0.3, soil); } else { cover *= smoothstep(0.35, 0.8, soil); }
+    if (laying::die(d, 2u) > cover) { laying::none(spheres, i); return; }
+    let s = (0.6 + 0.55 * cover + 0.25 * land::noise(x * 0.8, 1.1, z * 0.8)) * (0.75 + 0.5 * laying::die(d, 3u));
+    let dry = clamp(0.35 + 0.5 * land::noise(x * 0.16, 4.2, z * 0.16) + 0.25 * land::noise(x * 0.9, 5.2, z * 0.9), 0.0, 1.0);
+    laying::put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.012, z), vec4<f32>(x, z, laying::die(d, 1u) * PI2, dry),
+        0.5 * t.tall * s, s * (0.6 * t.tall + t.reach));
+}

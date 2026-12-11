@@ -1,0 +1,56 @@
+// Foam as it lies on water: a net of threads round holes of every size, made
+// once as a tiling map (sea.js). x how soon foam is there as it thickens (1
+// the last of the threads to go, 0 the hearts of the holes), y the froth's
+// own bubbles, 0..1.
+
+pub const N: i32 = 1024;
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+fn hash(x: i32, y: i32, n: i32) -> f32 { return ((pcg(pcg(pcg(x as u32) + (y as u32)) + (n as u32)) >> 8u) as f32) / 16777216.0; }
+
+// How far p (in cells, `wrap` of them a tile) is from the wall between the two cells nearest it.
+fn wall(p: vec2<f32>, wrap: i32, n: i32) -> f32 {
+    let i = vec2<i32>(floor(p.x) as i32, floor(p.y) as i32);
+    var a: f32 = 9.0;
+    var b: f32 = 9.0;
+    for (var y: i32 = -1; y <= 1; y += 1) {
+        for (var x: i32 = -1; x <= 1; x += 1) {
+            let c = i + vec2<i32>(x, y);
+            let w = vec2<i32>((c.x % wrap + wrap) % wrap, (c.y % wrap + wrap) % wrap);
+            let d = length(vec2<f32>((c.x as f32) + hash(w.x, w.y, n), (c.y as f32) + hash(w.x, w.y, n + 1)) - p);
+            if (d < a) { b = a; a = d; } else { b = min(b, d); }
+        }
+    }
+    return b - a;
+}
+
+fn soft(p: vec2<f32>, wrap: i32, n: i32) -> f32 {
+    let f = floor(p);
+    let t = p - f;
+    let u = t * t * (3.0 - 2.0 * t);
+    let x = ((f.x as i32) % wrap + wrap) % wrap;
+    let y = ((f.y as i32) % wrap + wrap) % wrap;
+    let x1 = (x + 1) % wrap;
+    let y1 = (y + 1) % wrap;
+    return mix(mix(hash(x, y, n), hash(x1, y, n), u.x), mix(hash(x, y1, n), hash(x1, y1, n), u.x), u.y);
+}
+
+@kernel @grid(2)
+fn k_lace(g: grid<2>, out: write_store<vec2<f32>, 1>) {
+    let p = vec2<f32>(g.x() as f32, g.y() as f32) / (N as f32);
+    // Drawn about, as the water under it has been.
+    let bent = p + 0.035 * vec2<f32>(soft(p * 6.0, 6, 40) - 0.5, soft(p * 6.0, 6, 41) - 0.5) + 0.014 * vec2<f32>(soft(p * 17.0, 17, 42) - 0.5, soft(p * 17.0, 17, 43) - 0.5);
+    let broad = wall(bent * 7.0, 7, 1);
+    let mid = wall(bent * 19.0, 19, 5);
+    let fine = wall(bent * 53.0, 53, 9);
+    let thick = 0.55 * soft(p * 5.0, 5, 20) + 0.45 * soft(p * 13.0, 13, 21);
+    let a = exp(-broad * broad * 26.0);
+    let b = exp(-mid * mid * 16.0) * (0.55 + 0.45 * thick);
+    let c = exp(-fine * fine * 9.0);
+    let net = max(a * (0.72 + 0.28 * c), b * (0.5 + 0.4 * c)) * (0.7 + 0.5 * thick);
+    out[g.y() * N + g.x()] = vec2<f32>(clamp(0.12 * c + net, 0.0, 1.0), clamp(0.6 * c + 0.4 * wall(p * 131.0, 131, 13), 0.0, 1.0));
+}
