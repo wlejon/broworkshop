@@ -23,7 +23,7 @@ export async function createRain(scene, { day, stuff, lamp }) {
     await hook(day.glass, 'wetpane', { through: day.through, beads: 0, runs: 0 });
 
     const toward = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step)), within = ([a, b]) => a + (b - a) * rnd();
-    let until = FIRST;
+    let until = FIRST, ahead = 20;
     const weather = {
         node,
         raining: false,
@@ -42,7 +42,8 @@ export async function createRain(scene, { day, stuff, lamp }) {
             weather.beads = Math.min(1, Math.max(0, weather.beads + dt * (weather.rain > 0.1 ? weather.rain / 14 : -1 / 90)));
             day.grey = weather.grey;
             stuff.set('wet', weather.wet);
-            node.visible = weather.rain > 0.01;
+            // (None of it falls in the first frames, under the page's cover, but it is drawn, so that what draws it is built before the first shower.)
+            node.visible = weather.rain > 0.01 || ahead-- > 0;
             if (node.visible) for (const [k, v] of Object.entries({ rain: weather.rain, through: day.through, lamp: [...lamp.at, lamp.node.intensity] })) node.setShaderUniform(k, v);
             for (const [k, v] of Object.entries({ through: day.through, beads: weather.beads, runs: 0.75 * smooth(0.25, 1, weather.beads) * smooth(0, 0.4, weather.rain + 0.15) })) day.glass.setShaderUniform(k, v);
         },
