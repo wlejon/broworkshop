@@ -62,6 +62,7 @@ till rain puts it out.
 | `shaders/matter.bk` | reading, blending and wetting a scan, and the sun's net of light on the bed |
 | `shaders/*.bk` | a hook for each kind of thing |
 | `tests/look.js` | a still of every view with its GPU time, at any hours named |
+| `make_video.js`, `join_video.sh` | a minute's film of a year here, shot by shot (picture by `VideoEncoder`, sound by the audio engine's own recording), and the joining of them into one |
 
 The water's hook bends the rendered bed by its ripples and finds the banks
 and trees again along each reflected ray, in the frame's own colour and depth.
