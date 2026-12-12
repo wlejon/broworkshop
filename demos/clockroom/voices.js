@@ -115,15 +115,26 @@ export function cuckoo(sr, seed) {
     return peaked(out, 0.6);
 }
 
-/** A small stir of the room's own: wood that gives as the air cools, dull and near. */
-export function creak(sr, seed) {
-    const rnd = random(seed), n = Math.round(sr * 0.9), out = new Float32Array(n), hz = 240 + 260 * rnd();
-    let gap = 0.03 + 0.02 * rnd();
-    for (let t = 0.02; t < 0.55; t += gap * (0.8 + 0.4 * rnd()), gap *= 0.93 + 0.1 * rnd()) {
-        const from = Math.floor(t * sr), g = Math.sin(Math.PI * t / 0.57) * (0.5 + 0.5 * rnd());
-        for (const [k, a, long] of [[1, 1, 0.012], [2.3, 0.6, 0.007], [4.1, 0.3, 0.004]]) for (let i = 0; i < 6 * long * sr && from + i < n; i++) out[from + i] += g * a * Math.sin(TAU * hz * k * i / sr) * Math.exp(-i / (long * sr));
+/**
+ * A small stir of the room's own: wood that gives as the air cools, by stick
+ * and slip, grain catching and letting go some 40 times a second and quicker
+ * to 120 as it goes, a little slower again at its end, each slip ringing the
+ * board's low modes. (Slips 30 a second and fewer were heard as a helicopter's
+ * beat; a short one, ringing higher, as a cat purring.)
+ */
+export function creak(sr, seed, { long = 1.5 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * (long + 0.2)), slips = new Float32Array(n), out = new Float32Array(n);
+    for (let t = 0.01; t < long;) {
+        const u = t / long, rate = (40 + 80 * Math.sin(0.5 * Math.PI * Math.min(1, u / 0.7))) * (1 - Math.max(0, u - 0.7));
+        slips[Math.floor(t * sr)] += Math.sin(Math.PI * u) ** 0.5 * (0.6 + 0.8 * rnd());
+        t += (1 / rate) * (1 + 0.25 * (rnd() - 0.5));
     }
-    return peaked(filtered(out, sr, 'low', 2400), 0.5);
+    for (const [hz, tau, g] of [[260, 0.006, 1], [640, 0.003, 0.5], [1400, 0.0015, 0.2]]) {
+        const r = Math.exp(-1 / (tau * sr)), c = 2 * r * Math.cos(TAU * hz / sr);
+        let y1 = 0, y2 = 0;
+        for (let i = 0; i < n; i++) { const y = slips[i] + c * y1 - r * r * y2; y2 = y1; y1 = y; out[i] += g * y; }
+    }
+    return peaked(filtered(out, sr, 'low', 3500), 0.5);
 }
 
 /** The room's answer: walls a step or two away, much wood and cloth, gone in a third of a second. */
