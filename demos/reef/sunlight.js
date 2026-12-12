@@ -55,7 +55,8 @@ export function createSunlight(scene, { sun, onTurn }) {
             // (What makes a dusk blue is its long way through the ozone.)
             const blue = smooth(6, -4, el);
             scene.setAtmosphere({ turbidity: moonlit ? 1.6 : 2.5 - 1.1 * blue, ozone: [1.85e-6 + 3.4e-6 * blue, 1.2e-6 + 1.5e-6 * blue, 0.1e-6], groundAlbedo: [0.04, 0.16, 0.2], sunDirection: real, sunColor: [1, 1, 1], sunIntensity: lux, cloudCover: 0.3 + 0.7 * day.grey });
-            ev = 14.1 - 0.9 * smooth(60, 24, el) - 2.4 * smooth(20, -1, el) - 5.9 * smooth(2, -6, el) + 0.6 * smooth(HANDOVER, -16, el)
+            // (The evening's lift makes up the sun's going; under a shower there is less of it to make up, and the cloud's light goes with it.)
+            ev = 14.1 - (0.9 * smooth(60, 24, el) + 2.4 * smooth(20, -1, el)) * (1 - 0.55 * day.grey) - 5.9 * smooth(2, -6, el) + 0.6 * smooth(HANDOVER, -16, el)
                 // (Between the last of the one light and the first of the other.)
                 - 1.3 * smooth(-5, -8.5, el) * smooth(-13, -9.5, el)
                 // (Under a shower's sky it is darker, though the eye makes more of it.)
