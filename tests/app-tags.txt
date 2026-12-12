@@ -78,7 +78,6 @@ tools/creature-lab/tests/test_sheets.js     timeout=180
 # --- needs a namespace that some build profiles compile out -------------------
 demos/aether-duel                           needs=bro.tensor timeout=600
 demos/caustic-atelier                       needs=bro.tensor
-demos/lumina-stage                          needs=bro.tensor
 games/stompworld/tests/test_ai.js           needs=bro.ai.game.nn needs=bro.ai.game.grid needs=bro.ai.game.learn
 ai/birds/tests/test_process.js              needs=bro.vision
 
