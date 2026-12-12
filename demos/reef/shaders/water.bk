@@ -16,7 +16,7 @@ struct Params {
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var light: texture3d<f32>;
 
-const STEPS: i32 = 40;
+const STEPS: i32 = 24;
 const FAR: f32 = 90.0;
 
 pub fn volume(ray: volume::Ray) -> volume::Light {
