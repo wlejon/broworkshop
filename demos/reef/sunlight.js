@@ -59,7 +59,7 @@ export function createSunlight(scene, { sun, onTurn }) {
                 // (Between the last of the one light and the first of the other.)
                 - 1.3 * smooth(-5, -8.5, el) * smooth(-13, -9.5, el)
                 // (Under a shower's sky it is darker, though the eye makes more of it.)
-                - 1.4 * day.grey * smooth(-6, 4, el);
+                - 0.9 * day.grey * smooth(-6, 4, el);
             expose();
             scene.setToneMap({ mode: 'aces', whiteBalance: 11000 - 2600 * smooth(30, 8, el) - 1900 * smooth(8, -3, el), nightVision: 0.22 * smooth(1, -10, el) + 0.23 * smooth(-10, -24, el) });
             onTurn?.(day);
