@@ -27,11 +27,16 @@
 
     <div class="k-toolbar">
         <span class="dim">teacher</span>
-        <select id="teacher">
+        <select id="teacher" aria-label="Teacher policy">
             <option value="you">you (WASD)</option>
             <option value="kiter" selected>cautious kiter</option>
             <option value="berserker">berserker</option>
             <option value="skirmisher">skirmisher</option>
+        </select>
+        <span class="dim">learner</span>
+        <select id="learner" aria-label="Learner backend">
+            <option value="fuzzy" selected>std::fuzzy (.bk)</option>
+            <option value="reflex">Verified Reflex LM (DAgger + SMT)</option>
         </select>
         <button id="teach" class="primary">Teach (60 s)</button>
         <button id="learn">Learn</button>

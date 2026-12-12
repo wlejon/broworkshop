@@ -5,6 +5,7 @@ import { frameLoop } from "/lib/kit/ui.js";
 import { createArena, step, DT } from "/app/arena.js";
 import { STYLES } from "/app/styles.js";
 import { loadRule, compileRule, pack, fitRule, rulePolicy, moveError, KNOBS } from "/app/learn.js";
+import { reflexAvailable, createReflexApprentice, fitReflexDagger, reflexPolicy } from "/app/reflex_learn.js";
 import { drawArena } from "/app/view.js";
 
 boot();
@@ -14,8 +15,16 @@ const status = (t) => { $('status').textContent = t; };
 const rule = compileRule(await loadRule());
 $('source').textContent = rule.src.slice(rule.src.indexOf('import std::fuzzy'));
 
+const learnerEl = $('learner');
+if (learnerEl && !reflexAvailable()) {
+    const opt = learnerEl.querySelector('option[value="reflex"]');
+    if (opt) opt.disabled = true;
+}
+
 export const app = {
-    mode: 'idle', lesson: [], learned: null, teacherId: 'kiter', left: null, right: null,
+    mode: 'idle', lesson: [], learned: null, teacherId: 'kiter', learnerId: 'fuzzy',
+    reflex: null, reflexFit: null,
+    left: null, right: null,
     leftPolicy: null, rightPolicy: null, keys: new Set(), seed: 40, acc: 0,
 };
 
@@ -56,10 +65,31 @@ export function teach(instant) {
     if (instant) while (app.mode === 'teach') tick();
 }
 
+function showReflexStats(fit) {
+    const rows = [
+        '<tr><th>metric</th><th>value</th></tr>',
+        `<tr><td>DAgger loss</td><td>${fit.initialLoss.toFixed(3)} → <span class="up">${fit.finalLoss.toFixed(3)}</span></td></tr>`,
+        `<tr><td>pref. range</td><td><span class="up">${fit.preferredDist.toFixed(2)} m</span></td></tr>`,
+        `<tr><td>GPU D2D sync</td><td><span class="up">${fit.synced ? 'live (0 disk)' : 'error'}</span></td></tr>`,
+        `<tr><td>SMT violations</td><td><span class="up">${app.reflex?.stats?.violations ?? 0}</span></td></tr>`,
+        `<tr><td>SMT blocked</td><td>${app.reflex?.stats?.smtBlocked ?? 0}</td></tr>`,
+    ];
+    $('knobs').innerHTML = rows.join('');
+}
+
 /** Fits the apprentice to the lesson. */
 export function learn() {
     const packed = pack(app.lesson);
     if (packed.n < 100) { status('the lesson is too short to learn from: teach first'); return; }
+    app.learnerId = learnerEl ? learnerEl.value : 'fuzzy';
+    if (app.learnerId === 'reflex') {
+        if (!app.reflex) app.reflex = createReflexApprentice();
+        app.reflexFit = fitReflexDagger(app.reflex, packed);
+        showReflexStats(app.reflexFit);
+        $('learn-note').textContent = `${packed.n} moments distilled via ${app.reflexFit.steps} GPU DAgger steps in ${app.reflexFit.ms} ms + zero-disk D2D syncToModel; every arena tick is masked by Brass bitvector-SMT and fused with GPU .bk rollouts.`;
+        status(`Reflex LM trained from ${label(app.teacherId)} (loss ${app.reflexFit.initialLoss.toFixed(2)} → ${app.reflexFit.finalLoss.toFixed(2)}): press Watch`);
+        return;
+    }
     const t0 = Date.now();
     app.learned = fitRule(rule, packed);
     const ms = Date.now() - t0;
@@ -71,7 +101,9 @@ export function learn() {
 
 /** The teacher (or, after your own lesson, the rule as written) and the apprentice on the same waves. */
 export function watch() {
-    if (!app.learned) { status('learn first'); return; }
+    app.learnerId = learnerEl ? learnerEl.value : 'fuzzy';
+    const useReflex = app.learnerId === 'reflex';
+    if (useReflex ? !app.reflexFit : !app.learned) { status('learn first'); return; }
     const seed = app.seed++;
     app.left = createArena(seed);
     app.right = createArena(seed);
@@ -82,8 +114,13 @@ export function watch() {
         app.leftPolicy = STYLES[app.teacherId].make();
         $('left-title').innerHTML = `teacher <span class="dim">· ${label(app.teacherId)}</span>`;
     }
-    app.rightPolicy = rulePolicy(rule, app.learned)();
-    $('right-title').innerHTML = `apprentice <span class="dim">· taught by the ${label(app.teacherId)}</span>`;
+    if (useReflex) {
+        app.rightPolicy = reflexPolicy(app.reflex, app.reflexFit)();
+        $('right-title').innerHTML = `verified reflex LM <span class="dim">· SMT + GPU rollout · taught by ${label(app.teacherId)}</span>`;
+    } else {
+        app.rightPolicy = rulePolicy(rule, app.learned)();
+        $('right-title').innerHTML = `apprentice <span class="dim">· taught by the ${label(app.teacherId)}</span>`;
+    }
     app.mode = 'watch';
     status('the same waves, side by side');
 }
