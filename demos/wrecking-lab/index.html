@@ -18,14 +18,14 @@
         <button id="build-wall" class="small">Wall</button>
         <span class="k-sep"></span>
         <span class="dim">throw</span>
-        <select id="shot">
+        <select id="shot" aria-label="Projectile type">
             <option value="ball">ball · 400 kg</option>
             <option value="wrecker" selected>wrecking ball · 5 t</option>
             <option value="mech">mech-sized box · 20 t</option>
             <option value="truck">slab · 60 t</option>
         </select>
         <span class="dim">at</span>
-        <select id="speed">
+        <select id="speed" aria-label="Throw speed">
             <option value="10">10 m/s</option>
             <option value="20">20 m/s</option>
             <option value="30" selected>30 m/s</option>
@@ -34,6 +34,9 @@
         </select>
         <span class="k-sep"></span>
         <label class="k-field"><input type="checkbox" id="slow"> quarter speed</label>
+        <span class="k-sep"></span>
+        <label class="k-field"><span>rewind</span><input type="range" id="scrub" aria-label="Timeline rewind tick" min="0" max="0" value="0" disabled style="width:110px"><span class="k-val" id="scrub-label">t=0</span></label>
+        <button id="live-btn" class="small">Pause</button>
         <span class="k-spacer"></span>
         <button id="reset" class="small">Rebuild</button>
     </div>
@@ -50,6 +53,7 @@
         <span>standing <b id="stat-standing">—</b></span>
         <span>loose bodies <b id="stat-pieces">—</b></span>
         <span>bodies <b id="stat-bodies">—</b></span>
+        <span>acoustics <b id="stat-audio">—</b></span>
         <span>step <b id="stat-step">—</b> ms</span>
         <span>fps <b id="stat-fps">—</b></span>
         <span class="dim">click: throw · right-drag: orbit · middle-drag: pan · wheel: zoom</span>
