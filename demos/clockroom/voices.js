@@ -89,8 +89,12 @@ function struck(sr, seed, hz, partials, seconds, knock) {
     return peaked(out, 0.7);
 }
 
-/** The long case clock's bell: a small cast dome, its hum under it. */
-export const bell = (sr, seed) => struck(sr, seed, 740, [[0.5, 0.3, 2.6], [1, 0.6, 1.9], [1.19, 0.5, 1.5], [1.51, 0.42, 1.2], [2.01, 0.8, 1.1], [2.62, 0.5, 0.8], [3.01, 0.5, 0.7], [4.16, 0.5, 0.5], [5.43, 0.4, 0.34], [6.8, 0.32, 0.22], [8.2, 0.25, 0.15], [10.1, 0.18, 0.09]], 5.5, 0.6);
+/**
+ * The long case clock's bell: a small cast dome on a stalk, its partials a
+ * dome's and not a church bell's (whose hum and tierce made it a gong), a
+ * light hammer on it.
+ */
+export const bell = (sr, seed) => struck(sr, seed, 900, [[1, 1, 1.8], [2.76, 0.5, 1.0], [5.4, 0.3, 0.5], [8.93, 0.2, 0.3]], 4, 0.15);
 
 /** The mantel clock's gong: a coil of steel, low and long, no note of it sure. */
 export const gong = (sr, seed) => struck(sr, seed, 196, [[1, 0.8, 2.2], [1.63, 0.5, 2.0], [2.41, 0.65, 1.7], [3.37, 0.5, 1.3], [4.53, 0.4, 0.9], [5.9, 0.28, 0.6], [7.5, 0.2, 0.4], [9.4, 0.12, 0.24]], 5.5, 0.25);
