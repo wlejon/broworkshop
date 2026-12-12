@@ -70,6 +70,9 @@ fn scales(p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(b - a, own);
 }
 
+// A seam d off a line, `w` its blur: 1 on it, 0 off it.
+fn line_at(d: f32, w: f32) -> f32 { return 1.0 - smoothstep(0.0, 0.005 + w, abs(d)); }
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let p = v.v1.xyz;
@@ -107,6 +110,19 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let weed = scales(p.xz * 9.0 + vec2<f32>(3.0, 1.0));
         c = mix(c, vec3<f32>(0.13, 0.14, 0.06), 0.35 * smoothstep(0.3, 0.9, weed.y));
         rough = 0.45;
+    } else if (what < 0.4) {
+        // The plates under it: paired either side of the middle, seams across
+        // between, a yellowed cream that darkens to the rim. (Plain, it showed
+        // from below as one flat sheet of the water's colour.)
+        let w = 1.5 * e;
+        // (How far to the nearest seam: each plate a little domed, pale in its middle.)
+        let zs = min(min(abs(p.z - 0.38), abs(p.z - 0.22)), min(min(abs(p.z - 0.04), abs(p.z + 0.14)), abs(p.z + 0.30)));
+        let near = min(abs(p.x), select(abs(p.x) < 0.21, zs, 1.0));
+        let seam = line_at(near, w + 0.003);
+        c = mix(vec3<f32>(0.60, 0.52, 0.30), vec3<f32>(0.36, 0.29, 0.15), smoothstep(0.55, 1.0, v.v0.w));
+        c *= 0.62 + 0.38 * smoothstep(0.0, 0.06, near);
+        c = mix(c, vec3<f32>(0.15, 0.12, 0.06), 0.7 * seam);
+        rough = 0.55;
     } else if (what > 0.4) {
         let head = step(what, 0.6);
         let q = mix(vec2<f32>(v.v0.y * 11.0, v.v0.w * 4.2) + p.z * vec2<f32>(0.0, 6.0), vec2<f32>(atan2(p.x, p.y - 0.02) * 2.4, p.z * 22.0), head);
