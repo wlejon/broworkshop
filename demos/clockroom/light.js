@@ -80,7 +80,8 @@ export function createDaylight(scene, { panes, lane, stuff, lamps, onTurn }) {
             // (The sky outside is dimmed the less, the less of it there is.)
             day.through = DIMS + (0.72 - DIMS) * Math.max(dark, 0.17 * shut);
             lane.node.intensity = lane.full * smooth(1, -4, el);
-            day.ev = 9.2 - 2.4 * smooth(26, 2, el) - 3.3 * smooth(4, -6, el) - 0.9 * shut * smooth(-4, 6, el);
+            // (The evening's lift makes up the sun's going; under a closed sky there is less of it to make up.)
+            day.ev = 9.2 - 2.4 * smooth(26, 2, el) * (1 - 0.55 * shut) - 3.3 * smooth(4, -6, el) - 0.9 * shut * smooth(-4, 6, el);
             expose();
             scene.setToneMap({ mode: 'agx', whiteBalance: 5600 - 500 * dark, nightVision: 0 });
             const stars = smooth(-5, -12, el) * (1 - smooth(0.1, 0.5, day.grey));
