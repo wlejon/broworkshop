@@ -11,6 +11,9 @@
 #                    lib/**/test_*.js under lib-tests)
 #   --eye            boot each app headless and assert bro.eye.audit().ok
 #                    (saves bro.eye.visualize audit PNGs when --shots is set)
+#   --verify         boot each app headless and run bro.verify.run() (PUCT MCTS
+#                    exploration + 6-pillar eye/a11y/themes/ear/runtime/formal audit;
+#                    saves failure contact sheets & spectrograms when --shots is set)
 #   --check          run `bronze check` on each app's entry script or given .js
 #   --deterministic  add `--deterministic` when running `--check`
 #
@@ -53,7 +56,7 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
 
-ONLY_REG=0 DO_SMOKE=0 DO_TESTS=0 DO_EYE=0 DO_CHECK=0 DETERMINISTIC=0
+ONLY_REG=0 DO_SMOKE=0 DO_TESTS=0 DO_EYE=0 DO_VERIFY=0 DO_CHECK=0 DETERMINISTIC=0
 WANT_ML=0 ONLY_ML=0 WANT_NET=0 LIST=0 QUIET=0 SHOTS=0 QUICK=0
 FRAMES=60 FRAMES_SET=0 TIMEOUT_OVERRIDE="" OUT="tests/out" COMPARE="" NO_COMPARE=0 WRITE_BASELINE=""
 GLOBS=()
@@ -62,6 +65,7 @@ while [ $# -gt 0 ]; do
         --smoke) DO_SMOKE=1 ;;
         --tests) DO_TESTS=1 ;;
         --eye) DO_EYE=1 ;;
+        --verify) DO_VERIFY=1 ;;
         --check) DO_CHECK=1 ;;
         --deterministic) DETERMINISTIC=1 ;;
         --quick) QUICK=1; export BRO_TEST_QUICK=1 ;;
@@ -86,7 +90,7 @@ while [ $# -gt 0 ]; do
 done
 [ "${BRO_TEST_QUICK:-0}" = 1 ] && QUICK=1
 [ $QUICK = 1 ] && [ $FRAMES_SET = 0 ] && FRAMES=20
-[ $DO_SMOKE = 0 ] && [ $DO_TESTS = 0 ] && [ $DO_EYE = 0 ] && [ $DO_CHECK = 0 ] && { DO_SMOKE=1; DO_TESTS=1; }
+[ $DO_SMOKE = 0 ] && [ $DO_TESTS = 0 ] && [ $DO_EYE = 0 ] && [ $DO_VERIFY = 0 ] && [ $DO_CHECK = 0 ] && { DO_SMOKE=1; DO_TESTS=1; }
 
 # --- engine binary ----------------------------------------------------------
 # The newest build wins, so a fresh build-<whatever>/ is picked up without
@@ -99,7 +103,7 @@ if [ -z "$HEADLESS" ]; then
         if [ -z "$HEADLESS" ] || [ "$c" -nt "$HEADLESS" ]; then HEADLESS="$c"; fi
     done
 fi
-if [ $LIST = 0 ] && [ $DO_SMOKE = 1 -o $DO_TESTS = 1 -o $DO_EYE = 1 ] && { [ -z "$HEADLESS" ] || [ ! -x "$HEADLESS" ]; }; then
+if [ $LIST = 0 ] && [ $DO_SMOKE = 1 -o $DO_TESTS = 1 -o $DO_EYE = 1 -o $DO_VERIFY = 1 ] && { [ -z "$HEADLESS" ] || [ ! -x "$HEADLESS" ]; }; then
     echo "validate.sh: no bro-headless found; set BRO_HEADLESS" >&2; exit 2
 fi
 
@@ -259,6 +263,9 @@ for app in "${APPS[@]}"; do
     if [ $DO_EYE = 1 ] && [ "$app" != "lib-tests" ] && selected "$app"; then
         TARGETS+=("eye|$app||$(tags_for "$app")")
     fi
+    if [ $DO_VERIFY = 1 ] && [ "$app" != "lib-tests" ] && selected "$app"; then
+        TARGETS+=("verify|$app||$(tags_for "$app")")
+    fi
     if [ $DO_CHECK = 1 ]; then
         if selected "$app"; then
             entry=""
@@ -355,6 +362,22 @@ eye_expr() {   # eye_expr <app>
     echo "$e"
 }
 
+verify_expr() {   # verify_expr <app>
+    local steps=20 states=32 iters=16 budget=10000
+    if [ $QUICK = 1 ]; then steps=8; states=12; iters=8; budget=4000; fi
+    local opts="strategy: 'mcts', maxSteps: $steps, maxStates: $states, mctsIterations: $iters, budgetMs: $budget, shrink: true"
+    if [ $SHOTS = 1 ]; then
+        local sn; sn="$(safe_name "$1")"
+        opts="$opts, sheetPath: '$OUT/shots/$sn-verify.png', audioSpectrogramPath: '$OUT/shots/$sn-verify-ear.png'"
+    fi
+    local e="for (let i = 0; i < $FRAMES; i++) advanceTime(16); flush();"
+    e="$e if (!bro.verify || !bro.verify.available) { console.log('SKIP: bro.verify unavailable'); bro.app.exit(77); }"
+    e="$e const rep = bro.verify.run({ $opts });"
+    e="$e console.log('bro.verify summary:', JSON.stringify({ ok: rep && rep.ok, score: rep && rep.score, states: rep && rep.statesVisited, coverage: rep && rep.controlCoverage, errors: rep && rep.errorCount, warnings: rep && rep.warningCount }));"
+    e="$e if (!rep || !rep.ok) { console.error('bro.verify issues:', JSON.stringify(rep && rep.issues ? rep.issues.slice(0, 8) : rep)); assert(false, 'bro.verify failed (errors=' + (rep ? rep.errorCount : '?') + ')'); }"
+    echo "$e"
+}
+
 for t in "${TARGETS[@]}"; do
     IFS='|' read -r kind app script tags <<< "$t"
     target="${script:-$app}"
@@ -372,6 +395,10 @@ for t in "${TARGETS[@]}"; do
         run_timeout KILL "$to" "$HEADLESS" --grant "$grant" "$app" -e "$(smoke_expr "$app")" > "$log" 2>&1
     elif [ "$kind" = eye ]; then
         run_timeout KILL "$to" "$HEADLESS" --grant "$grant" "$app" -e "$(eye_expr "$app")" > "$log" 2>&1
+    elif [ "$kind" = verify ]; then
+        vgrant="$grant"
+        [ $SHOTS = 1 ] && vgrant="$grant,files"
+        run_timeout KILL "$to" "$HEADLESS" --grant "$vgrant" "$app" -e "$(verify_expr "$app")" > "$log" 2>&1
     elif [ "$kind" = check ]; then
         chk_args=(check --module-root "/app=$ROOT/$app" --module-root "/lib=$ROOT/lib")
         [ $DETERMINISTIC = 1 ] && chk_args+=(--deterministic)

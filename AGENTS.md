@@ -14,7 +14,7 @@ Guidance for agents working in **broworkshop**: the showcase apps, games, demos,
 | `lib/` | Shared toolkits (`kit/`, `arcade/`) and domain libraries ([`lib/README.md`](lib/README.md)) |
 | `lib-tests/` | Unit test harness app for `lib/` |
 | `launcher/` | App grid (`launcher/apps.json` lists every app on disk; `launcher/tests/` verifies it) |
-| `scripts/validate.sh` | Boot-smoke, test, eye-audit, and `bronze check` runner |
+| `scripts/validate.sh` | Boot-smoke, test, eye-audit, `bro.verify` MCTS audit, and `bronze check` runner |
 | `tests/` | `baseline.txt`, platform baselines, and `app-tags.txt` (`tests/out/` is gitignored scratch) |
 
 An app is a folder containing `index.html` and `bro.json` (`{ "title", "width", "height", "lib": "../../lib", "permissions": [] }`). The engine mounts `/app` (the app folder) and `/lib` (`broworkshop/lib/`); load scripts via `<script type="module" src="/app/main.js">` and import from `"/lib/..."`.
@@ -49,6 +49,7 @@ bash scripts/validate.sh demos/dom-lab           # single app or glob ('demos/*-
 bash scripts/validate.sh --smoke --quick         # fast 20-frame boot smoke
 bash scripts/validate.sh --tests lib-tests       # run test scripts only
 bash scripts/validate.sh --eye demos/dom-lab     # assert bro.eye.audit().ok
+bash scripts/validate.sh --verify [--quick] demos/dom-lab  # run bro.verify.run() 6-pillar MCTS verifier
 bash scripts/validate.sh --check [--deterministic] demos/dom-lab   # run `bronze check`
 bash scripts/validate.sh --ml demos/stt-lab      # include `ml`-tagged targets
 bash scripts/validate.sh --net                   # include `net`-tagged targets
