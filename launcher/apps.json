@@ -31,7 +31,6 @@
         { "dir": "games/hearthfolk" },
         { "dir": "games/farm" },
         { "dir": "games/clap-runner" },
-        { "dir": "games/runesiege" },
         { "dir": "games/arcade-template" },
 
         { "dir": "tools/synth" },
