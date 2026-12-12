@@ -164,27 +164,28 @@ export function taps(sr, seed, { seconds = 13, drops = 34 } = {}) {
 }
 
 /**
- * A cat's purr, heard close: its throat opens and shuts some 25 times a
- * second, each a small thud in its chest with a rasp of air after it; a little
- * quicker and louder as it breathes in, and all but a stop as it turns.
+ * A cat's purr, heard close: its larynx shuts some 23 times a second, and
+ * each time air is forced rough through it for most of the beat, which rings
+ * its throat (120 Hz) and chest (400 Hz). A little quicker breathing in, and
+ * swelling from nothing and back with each breath. (Clean thuds were heard
+ * as a motorcycle; a rush of breath between the beats as static.)
  */
-export function purr(sr, seed, { breaths = 5, seconds = 3.1 } = {}) {
-    const rnd = random(seed), n = Math.round(sr * breaths * seconds), thud = new Float32Array(n), air = new Float32Array(n);
-    for (let b = 0; b < breaths; b++) {
-        const long = seconds, inward = 0.44;
-        for (let t = 0; t < long;) {
-            const k = t / long, going = k < inward, s = going ? k / inward : (k - inward) / (1 - inward), swell = Math.sin(Math.PI * Math.min(1, Math.max(0, s))) ** 0.45;
-            const loud = swell * (going ? 1 : 0.72) * (0.8 + 0.4 * rnd()), from = Math.floor((b * long + t) * sr);
-            for (const [hz, g, tail] of [[going ? 92 : 78, 1, 0.011], [going ? 188 : 160, 0.75, 0.008], [335, 0.38, 0.006], [610, 0.16, 0.004]]) {
-                const w = TAU * hz * (0.97 + 0.06 * rnd()) / sr;
-                for (let i = 0, m = Math.floor(5 * tail * sr); i < m; i++) thud[(from + i) % n] += loud * g * Math.sin(w * i) * Math.exp(-i / (tail * sr)) * Math.min(1, i / (0.0012 * sr));
-            }
-            for (let i = 0, m = Math.floor(0.030 * sr); i < m; i++) air[(from + i) % n] += loud * (rnd() * 2 - 1) * Math.exp(-i / (0.009 * sr)) * Math.min(1, i / (0.003 * sr));
-            t += (going ? 1 / 27 : 1 / 23.5) * (0.96 + 0.08 * rnd());
-        }
+export function purr(sr, seed, { breaths = 5, seconds = 2.4, rate = 23 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * breaths * seconds), push = new Float32Array(n), out = new Float32Array(n);
+    const swell = (t) => { const k = (t / seconds) % 1, inward = 0.45, s = k < inward ? k / inward : (k - inward) / (1 - inward); return Math.sin(Math.PI * s) ** 0.7; };
+    for (let at = 0; at < n;) {
+        const t = at / sr, going = ((t / seconds) % 1) < 0.45;
+        const beat = Math.round(sr / (rate * (going ? 1.05 : 0.95) * (1 + 0.08 * (rnd() - 0.5)))), loud = swell(t) * (0.8 + 0.4 * rnd()), w = Math.round(0.6 * beat);
+        for (let j = 0; j < w && at + j < n; j++) push[at + j] = loud * (rnd() * 2 - 1) * Math.sin(Math.PI * j / w);
+        at += beat;
     }
-    const rasp = level(filtered(filtered(air, sr, 'high', 380), sr, 'low', 2400), 1), chest = level(thud, 1);
-    return level(chest.map((v, i) => v + 0.24 * rasp[i]), 0.1);
+    // Each ring a two-pole resonator on the push.
+    for (const [hz, tau, gain] of [[120, 0.02, 1], [400, 0.008, 0.6]]) {
+        const r = Math.exp(-1 / (tau * sr)), c = 2 * r * Math.cos(TAU * hz / sr);
+        let y1 = 0, y2 = 0;
+        for (let i = 0; i < n; i++) { const y = push[i] + c * y1 - r * r * y2; y2 = y1; y1 = y; out[i] += gain * y; }
+    }
+    return level(out, 0.1);
 }
 
 /** A kettle kept just off the boil: small bubbles that shut again before they are up, close on each other's heels, and its lid's faint tremble. */
