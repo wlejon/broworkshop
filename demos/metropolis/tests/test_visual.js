@@ -108,6 +108,42 @@ function blocked(a, b, skip = null, owner = false) {
     const slab = (o, d, lo, hi) => { if (Math.abs(d) < 1e-9) return o >= lo && o <= hi; let p = (lo - o) / d, q = (hi - o) / d; if (p > q) [p, q] = [q, p]; t0 = Math.max(t0, p); t1 = Math.min(t1, q); return t0 <= t1; };
     if (slab(lx, ldx, -M.hw - 2, M.hw + 2) && slab(lz, ldz, -M.hd - 2, M.hd + 2) && slab(a[1], dy, M.y0 - 1, M.y0 + M.h + (M.roofH || 0) + 2)) return true;
   }
+  return treeBlocked(a, b);
+}
+// The trees (scenery/trees.js) in the way of a sight line from eye `a` to `b`,
+// where they are drawn (within ~840 m of the eye): each a cylinder of its
+// crown's radius (+1 m) from its foot to its top. (They are near the eye's
+// only: one in front of a building at 300 m is gone at 2 km, which is not the
+// building's level of detail.)
+const TREE_CELL = 16, treeCells = new Map(), treeChunks = new Set();
+function treesIn(cx, cz) {
+  const ci0 = Math.floor(cx * TREE_CELL / 320), cj0 = Math.floor(cz * TREE_CELL / 320);
+  // (A crown reaches over its square's edge: the squares about it too.)
+  for (let ci = ci0 - 1; ci <= ci0 + 1; ci++) for (let cj = cj0 - 1; cj <= cj0 + 1; cj++) {
+    const ck = ci * 65536 + cj;
+    if (treeChunks.has(ck)) continue;
+    treeChunks.add(ck);
+    const R = m.trees.sites.tile(ci, cj, ci * 320, cj * 320, 320);
+    for (let o = 0; o < R.length; o += 13) {
+      const r = R[o + 4] + 1;
+      for (let z = Math.floor((R[o + 2] - r) / TREE_CELL); z <= Math.floor((R[o + 2] + r) / TREE_CELL); z++)
+        for (let x = Math.floor((R[o] - r) / TREE_CELL); x <= Math.floor((R[o] + r) / TREE_CELL); x++) {
+          const k = x * 65536 + z; let L = treeCells.get(k); if (!L) treeCells.set(k, L = []);
+          L.push(R[o], R[o + 1], R[o + 2], R[o + 3], r);
+        }
+    }
+  }
+  return treeCells.get(cx * 65536 + cz);
+}
+function treeBlocked(a, b) {
+  if (!m.trees) return false;
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz);
+  const end = Math.min(len, 840);
+  for (let s = 0; s <= end; s += 4) {
+    const t = s / len, x = a[0] + dx * t, y = a[1] + dy * t, z = a[2] + dz * t;
+    const L = treesIn(Math.floor(x / TREE_CELL), Math.floor(z / TREE_CELL));
+    if (L) for (let i = 0; i < L.length; i += 5) if (y > L[i + 1] && y < L[i + 1] + L[i + 3] && Math.hypot(x - L[i], z - L[i + 2]) < L[i + 4]) return true;
+  }
   return false;
 }
 
@@ -129,6 +165,8 @@ const FOV = 60;   // the fly camera's own
 // (Run with --grant files for save=.)
 const ONLY = bro.app.argv.find((a) => a.startsWith('only='))?.slice(5).split(',');
 const want = (k) => !ONLY || ONLY.includes(k);
+// `path=<text>` runs only the shadow-swim paths whose names contain it.
+const PATH = bro.app.argv.find((a) => a.startsWith('path='))?.slice(5);
 // `save=<dir>` writes the frames the level-of-detail checks compare there.
 const SAVE = bro.app.argv.find((a) => a.startsWith('save='))?.slice(5);
 if (want('facades')) {
@@ -163,7 +201,7 @@ if (want('facades')) {
         const dir = [(fx * Math.cos(a) + fz * Math.sin(a)) * h, Math.sin(el), (fz * Math.cos(a) - fx * Math.sin(a)) * h];
         const eye = [mid[0] + dir[0] * D, mid[1] + dir[1] * D, mid[2] + dir[2] * D];
         if (eye[1] < terrainHeight(eye[0], eye[2]) + 3) continue;
-        if (corners.every((t) => !blocked(eye, t, M)) && !blocked(eye, mid, M)) return { eye, mid, corners, span: Math.max(2 * pw, y1 - y0) };
+        if (corners.every((t) => !blocked(eye, t, M)) && !blocked(eye, mid, M)) return { eye, mid, corners, span: Math.max(2 * pw, y1 - y0), i: M.i };
       }
     }
     return null;
@@ -179,13 +217,36 @@ if (want('facades')) {
       m.setTimeMode(tm);
       if (!P) { check(false, `${tm} ${name}: a facade seen clear from ${D} m`); continue; }
       const narrow = 2 * Math.atan(P.span * 0.75 / D) * 180 / Math.PI;
-      const take = (fov) => {
+      const grab = (fov, tag = '') => {
         m.cam.setFov(fov);
         for (let i = 0; i < 12; i++) { m.lookAt(P.eye, P.mid); frames(1); }
         const im = shot();
+        if (SAVE) screenshot(`${SAVE}/facade_${tm}_${name.replace(/ /g, '_')}_${fov === FOV ? 'wide' : 'narrow'}${tag}.png`);
         let r = rectOf(P.corners, im.width, im.height); const w = r[2] - r[0], h = r[3] - r[1];
         r = [r[0] + Math.round(w * 0.12), r[1] + Math.round(h * 0.12), r[2] - Math.round(w * 0.12), r[3] - Math.round(h * 0.12)];
-        return { ...meanLin(crop(im, r)), px: r[2] - r[0] };
+        return { im: crop(im, r), px: r[2] - r[0] };
+      };
+      const take = (fov) => { const g = grab(fov); return { ...meanLin(g.im), px: g.px }; };
+      // The means compared, each through two exposures 6 stops apart: where the
+      // first clips, the second's light, 64x. (A porch lamp's glass, 3000 cd/m^2,
+      // is as much light as the whole wall by night in a few hundredths of a
+      // square metre: past white in the narrow view, its light was lost to the
+      // near mean alone, x1.15-1.2 on a rowhouse front with one.)
+      const takeHdr = (fov) => {
+        m.scene.setExposure({ mode: 'fixed', ev });
+        const g = grab(fov);
+        m.scene.setExposure({ mode: 'fixed', ev: ev + 6 });
+        const dk = grab(fov, '_dark').im.data, d = g.im.data;
+        m.scene.setExposure({ mode: 'fixed', ev });
+        const hot = (q, k) => q[k] > 252 || q[k + 1] > 252 || q[k + 2] > 252;
+        const s = [0, 0, 0]; let clip = 0;
+        for (let k = 0; k < d.length; k += 4) {
+          const h = hot(d, k);
+          if (h && hot(dk, k)) clip++;
+          for (let ch = 0; ch < 3; ch++) s[ch] += h ? lin(dk[k + ch]) * 64 : lin(d[k + ch]);
+        }
+        const n = d.length / 4;
+        return { c: s.map((v) => v / n), clip: clip / n, px: g.px };
       };
       // The EV that brings the narrow view's mean to about 0.12 of white.
       let ev = tm === 'day' ? 14 : 2;
@@ -204,8 +265,7 @@ if (want('facades')) {
         if (take(narrow).clip < 0.005) break;
         ev += 0.5;
       }
-      m.scene.setExposure({ mode: 'fixed', ev });
-      const a = take(narrow), b = take(FOV);
+      const a = takeHdr(narrow), b = takeHdr(FOV);
       const ratio = (b.c[0] + b.c[1] + b.c[2]) / (a.c[0] + a.c[1] + a.c[2]);
       // (Within 15 %: near, the march draws each window's frame, reveal and
       // sill and the shade they cast on the wall; far, the pixel averages the
@@ -213,7 +273,7 @@ if (want('facades')) {
       // differ by up to some 12 % by day on a face with framed, recessed
       // windows (stucco), within 7 % on the rest. A far term gone wrong, a
       // whole face's light or albedo, is a step past that.)
-      check(Math.abs(ratio - 1) < 0.15 && a.clip < 0.02, `${tm} ${name}: its far shading is its near shading averaged (wide view ${b.px} px across, mean x${ratio.toFixed(3)} of the narrow's, ${(a.clip * 100).toFixed(1)} % clipped)`);
+      check(Math.abs(ratio - 1) < 0.15 && a.clip < 0.02, `${tm} ${name}: its far shading is its near shading averaged (mass ${P.i}, wide view ${b.px} px across, mean x${ratio.toFixed(3)} of the narrow's, ${(a.clip * 100).toFixed(1)} % clipped)`);
     }
   }
   m.cam.setFov(FOV);
@@ -232,7 +292,12 @@ if (want('lods')) {
       const c = Math.cos(M.yaw), sn = Math.sin(M.yaw);
       const tops = [0.2, 0.5, 1].map((t) => [M.cx, M.y0 + M.h * t, M.cz]);
       for (const lx of [-M.hw, M.hw]) for (const lz of [-M.hd, M.hd]) for (const t of [0.15, 1]) tops.push([M.cx + c * lx + sn * lz, M.y0 + M.h * t, M.cz - sn * lx + c * lz]);
-      if ([100, 300, 2000, 6000].every((d) => tops.every((t) => { const e = [t[0] + dir[0] * d, t[1] + dir[1] * d, t[2] + dir[2] * d]; return !blocked(e, t, M, true); }))) return dir;
+      // (A tree's crown is a few metres: between those points it can hide a
+      // patch of the front, so the trees are tested against a finer grid.)
+      const grid = [];
+      for (const lx of [-M.hw, 0, M.hw]) for (const lz of [-M.hd, 0, M.hd]) for (const t of [0.05, 0.3, 0.6, 1]) grid.push([M.cx + c * lx + sn * lz, M.y0 + M.h * t, M.cz - sn * lx + c * lz]);
+      if ([100, 300, 2000, 6000].every((d) => tops.every((t) => { const e = [t[0] + dir[0] * d, t[1] + dir[1] * d, t[2] + dir[2] * d]; return !blocked(e, t, M, true); }) &&
+                                           grid.every((t) => !treeBlocked([t[0] + dir[0] * d, t[1] + dir[1] * d, t[2] + dir[2] * d], t)))) return dir;
     }
     return null;
   };
@@ -446,6 +511,7 @@ if (want('swim')) {
     'canyon 35 m up, turning 40 degrees': [Array.from({ length: 101 }, (_, k) => { const a = (k / 100 - 0.5) * 0.7, ca = Math.cos(a), sa = Math.sin(a); return [e2, [e2[0] + (fx * ca - fz * sa) * 85, gy, e2[2] + (fx * sa + fz * ca) * 85]]; }), 100],
   };
   for (const [tag, [poses, every]] of Object.entries(paths)) {
+    if (PATH && !tag.includes(PATH)) continue;
     m.sky.sun.castsShadow = true; const on = track(poses, every);
     m.sky.sun.castsShadow = false; const off = track(poses, every);
     m.sky.sun.castsShadow = true;

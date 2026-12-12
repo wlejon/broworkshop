@@ -43,13 +43,15 @@ struct Params {
 }
 
 const RISE_S: f32 = 1.1;
+// How near (m) the eye comes to an open building's door before it stands open.
+const DOOR_OPEN: f32 = 4.0;
 
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 14) var masses: read_buffer<vec4<f32>>;
 @binding(4, 15) var ids: read_buffer<i32>;   // the mass each instance draws
 // Per mass, its building open (interior.js): x the share of the cut made
 // (0..1, dithered on the wall: a crossfade to the rooms built), its windows
-// and door cut from world height y to z.
+// and door cut from world height y to z (the door as the eye comes up to it).
 @binding(4, 16) var open_state: read_buffer<vec4<f32>>;
 
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
@@ -168,7 +170,9 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
             // The engine's per-pixel band dither, as its LOD fades use, so the
             // rooms dissolve in at the finest grain.
             let dith = scene::band_dither(frag_coord().xy);
-            if (o.hole > 0.5 && dith < op.x) { s.alpha = 0.0; }
+            // (The door stays shut till the eye comes up to it, as one going in.)
+            let opened = o.hole > 0.5 || (o.hole < -0.5 && length(v.world_pos) < DOOR_OPEN);
+            if (opened && dith < op.x) { s.alpha = 0.0; }
         }
     }
     return s;

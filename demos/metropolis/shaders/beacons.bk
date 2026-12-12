@@ -1,0 +1,60 @@
+// The obstruction lights on the city's tall buildings (scenery/beacons.js):
+// red lamps at the corners of a tower's top and on the tip of its spire,
+// flashing together about once each two seconds by night, as the air's
+// rules have them. Each is a small sphere held at least a couple of pixels
+// across however far off it is, so a skyline's lights show as points from
+// across the city; gone with the mass they stand on (taken down or hidden).
+module hook;
+import scene;
+import mesh;
+import custom;
+
+struct Params {
+    night: f32,
+    pad0: f32,
+    pad1: f32,
+    pad2: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+// Per light: x, y, z, and its mass's index (the flash's phase is its building's, w's fraction).
+@binding(4, 14) var beacons: read_buffer<vec4<f32>>;
+// The city's mass records (lib/city/building_render.js: four vec4 a mass).
+@binding(4, 15) var masses: read_buffer<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let b = beacons[v.instance_index];
+    let mi = floor(b.w) as i32;
+    var gone = params.night <= 0.0;
+    if (mi >= 0 && mi * 4 + 3 < masses.len()) {
+        gone = gone || ((masses[mi * 4 + 3].z + 0.5) as i32 & 12) != 0;
+    }
+    let d = length(b.xyz - scene::camera.eye_world.xyz);
+    // A lamp's lens is about 0.4 m across; far off, held at ~2.5 px.
+    let px = 2.0 * tan(0.5) / max(scene::camera.viewport.y, 1.0);
+    let r = max(0.25, 1.25 * px * d);
+    // (Dark between flashes, the lamp is not seen at all: held to pixels, it
+    // would be a black dot on the sky.)
+    gone = gone || flash(fract(b.w)) <= 0.0;
+    v.pos = select(gone, vec3<f32>(0.0, -100000.0, 0.0), b.xyz + v.pos * r);
+    v.v0 = vec4<f32>(fract(b.w), 0.0, 0.0, 0.0);
+    return v;
+}
+
+// Flashing at 30 a minute, a third of each period on, eased on and off.
+fn flash(phase: f32) -> f32 {
+    let t = fract(scene::camera.wind_params.x * 0.5 + phase);
+    return smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.30, 0.36, t));
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let on = flash(v.v0.x);
+    s.base_color = vec3<f32>(0.02, 0.0, 0.0);
+    s.roughness = 0.5;
+    s.metallic = 0.0;
+    s.emissive = vec3<f32>(1.0, 0.015, 0.005) * (22.0 * on * params.night);
+    s.glint = 1.0;   // (held to pixels, too big a lamp for the bounce light to gather)
+    return s;
+}

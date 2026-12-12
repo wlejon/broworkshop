@@ -9,6 +9,7 @@ import scene;
 import mesh;
 import custom;
 import crater;
+import country;
 
 const TILE: i32 = 32;
 const BORDER: i32 = 2;
@@ -273,6 +274,25 @@ fn surf_at(x: f32, z: f32) -> i32 {
     return ((surf[ci >> 2] >> (((ci & 3) * 8) as u32)) & 255u) as i32;
 }
 
+// The share of a park's groves, its lawns and a yard under the trees' crowns
+// (scenery/tree_sites.js: their crowns' area is 1.0, 0.10 and 0.13 of the
+// ground's, a grove's overlapping to some 0.7 of it covered), and their
+// canopy's mean albedo (linear).
+const TREE_COVER_GROVE: f32 = 0.7;
+const TREE_COVER_LAWN: f32 = 0.10;
+const TREE_COVER_YARD: f32 = 0.12;
+const TREE_CANOPY: vec3<f32> = vec3<f32>(0.043, 0.060, 0.030);
+
+// A mown lawn up close: its blades and the shade between them, clumps of a
+// few centimetres to a hand's breadth, as a factor about 1 (its mean 1), gone
+// to 1 as a pixel grows past them.
+fn blades(p: vec2<f32>, fw: f32) -> f32 {
+    let k = 1.0 - smoothstep(0.015, 0.09, fw);
+    if (k <= 0.0) { return 1.0; }
+    let n = vnoise2(p * 9.0) * 0.6 + vnoise2(p * 31.0 + vec2<f32>(4.0, 7.0)) * 0.4;
+    return 1.0 + k * 0.5 * (n - 0.5);
+}
+
 // The block surface's colour (linear) and roughness, `nat` the natural ground under it.
 fn block_surface(code: i32, p: vec2<f32>, fw: f32, nat: vec3<f32>, var_k: f32) -> vec4<f32> {
     if (code == 1) {
@@ -283,11 +303,28 @@ fn block_surface(code: i32, p: vec2<f32>, fw: f32, nat: vec3<f32>, var_k: f32) -
         return vec4<f32>(vec3<f32>(0.24, 0.23, 0.21) * g * jitter * var_k, 0.8);
     }
     if (code == 2) {
-        // Yards: mown lawn, a little greener and lighter than the wild grass.
-        return vec4<f32>(vec3<f32>(0.10, 0.17, 0.06) * var_k, 0.9);
+        // Yards: mown lawn, a little greener and lighter than the wild grass,
+        // each owner's its own: watered to a deep green, or let go to straw in
+        // patches, worn to earth here and there; mown in stripes each its own
+        // way, 14 m patches of them.
+        let lush = vec3<f32>(0.070, 0.120, 0.040);
+        let dry = vec3<f32>(0.135, 0.130, 0.072);
+        let earth = vec3<f32>(0.11, 0.085, 0.06);
+        let cell = floor(p / 14.0);
+        let ch = hash2(cell);
+        let dk = 0.55 * sstep(0.45, 0.85, vnoise2(p * 0.035 + vec2<f32>(5.0, 1.0))) + 0.25 * ch;
+        var c = mix(lush, dry, clamp(dk, 0.0, 1.0));
+        c = mix(c, earth, 0.7 * sstep(0.78, 0.9, vnoise2(p * 0.13 + vec2<f32>(ch * 31.0, 3.0))));
+        let ang = ch * 3.14159;
+        let along = p.x * cos(ang) + p.y * sin(ang);
+        let mow = 1.0 + 0.03 * (stripes(along, 1.6, 0.5, fw) - 0.5) * 2.0;
+        return vec4<f32>(c * mow * blades(p, fw) * var_k, 0.9);
     }
     if (code == 3) {
-        return vec4<f32>(vec3<f32>(0.08, 0.16, 0.05) * var_k, 0.9);
+        // A park's lawn, mown in swathes, worn paler in patches.
+        let mow = 1.0 + 0.07 * (stripes(p.x + p.y * 0.3, 5.0, 0.5, fw) - 0.5) * 2.0;
+        let worn = mix(vec3<f32>(0.072, 0.112, 0.044), vec3<f32>(0.11, 0.115, 0.07), 0.6 * sstep(0.62, 0.82, vnoise2(p * 0.05 + vec2<f32>(2.0, 9.0))));
+        return vec4<f32>(worn * mow * blades(p, fw) * var_k, 0.9);
     }
     if (code == 4) {
         return vec4<f32>(vec3<f32>(0.20, 0.19, 0.17) * var_k, 0.85);
@@ -316,17 +353,6 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let fwn = max(max(minor, major * 0.25), 0.0005);
     let fw = max(fwn, 0.02);
 
-    // Continuous world-space macro biome weights (zero tile-boundary quantization seams)
-    let r = length(p);
-    let n = vnoise2(p * 0.0036 + vec2<f32>(11.3, 4.7));
-    // Rock on the high tops, forest in patches thicker out of town.
-    let rock_sand = sstep(150.0, 230.0, h) * 0.78;
-    let outer_bias = sstep(1200.0, 3200.0, r) * 0.22;
-    let forest = max(0.0, sstep(0.46, 0.76, n + outer_bias));
-    let grass = max(0.05, 1.0 - min(1.0, forest + rock_sand));
-    let inv_sum = 1.0 / max(grass + forest + rock_sand, 0.001);
-    let w = vec4<f32>(0.0, grass, forest, rock_sand) * inv_sum;
-
     // Multi-scale noise faded out smoothly before Nyquist -> same albedo up close & from orbit
     let macro_var = 0.88 + 0.24 * vnoise2(p * 0.012);
     let med_w = 1.0 - smoothstep(1.5, 9.0, fw);
@@ -334,17 +360,11 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
     let fine_w = 1.0 - smoothstep(0.12, 0.85, fw);
     let fine_var = fine_w > 0.0 ? (1.0 + fine_w * 0.12 * (vnoise2(p * 0.65) - 0.5)) : 1.0;
 
-    // Linear physical palette
-    let col_grass = vec3<f32>(0.085, 0.145, 0.052) * macro_var * med_var * fine_var;
-    let col_forest = vec3<f32>(0.052, 0.100, 0.040) * macro_var * med_var * fine_var;
-    let col_rock = vec3<f32>(0.18, 0.17, 0.145) * macro_var * med_var * fine_var;
-
-    let slope = clamp(1.0 - v.normal.y, 0.0, 1.0);
-    let rock_blend = smoothstep(0.14, 0.36, slope);
-    var base = col_grass * w.y + col_forest * w.z + col_rock * w.w;
-    base = mix(base, col_rock * 1.05, rock_blend * 0.72);
-
-    var rough = 0.88;
+    // The open land (country.bk: meadow, farmland, hedges, woods, rock),
+    // the same out past the city's ground (far_land.bk).
+    let nat = country::land(p, h, clamp(1.0 - v.normal.y, 0.0, 1.0), fw);
+    var base = nat.xyz;
+    var rough = nat.w;
 
     // The city: the block's surface, then the nearest road over it.
     let var_k = macro_var * med_var * fine_var;
@@ -353,6 +373,19 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
         let bs = block_surface(code, p, fw, base, var_k);
         base = bs.xyz;
         rough = bs.w;
+        // The park and yard trees (scenery/tree_sites.js) past where they are
+        // drawn: their crowns' share of the ground (a park's groves where its
+        // field is high, specimens over its lawns, a yard's few), as their
+        // canopy's mean, coming in as the trees fade out (620 to 840 m).
+        let far_t = smoothstep(620.0, 840.0, length(v.world_pos));
+        if (far_t > 0.0 && (code == 2 || code == 3)) {
+            var cover = TREE_COVER_YARD;
+            if (code == 3) {
+                let f = country::vnoise2(p / 70.0 + vec2<f32>(3.7, 9.1));
+                cover = select(f > 0.6, TREE_COVER_GROVE * sstep(0.6, 0.7, f), select(f > 0.32, TREE_COVER_LAWN, 0.0));
+            }
+            base = mix(base, TREE_CANOPY, cover * far_t);
+        }
     }
     var lamp_e = 0.0;
     var road_t = vec2<f32>(0.0);   // the surface's tilt (world xz) up close
@@ -438,9 +471,10 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
                 rough = mix(rough, 0.75, on_walk);
             }
 
-            // Asphalt, worn lighter along the wheel tracks.
+            // Asphalt, weathered grey (its binder oxidised: some 0.1 against fresh tar's 0.05),
+            // worn lighter along the wheel tracks.
             if (on_road > 0.0) {
-                var road_c = vec3<f32>(0.055, 0.056, 0.058) * var_k;
+                var road_c = vec3<f32>(0.098, 0.098, 0.099) * var_k;
                 let lane_w = 3.4;
                 let au = abs(u);
                 let lu = fract(au / lane_w);
@@ -493,6 +527,10 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
                     }
                 }
                 road_c *= 1.0 - 0.6 * cracks(p, fwn);
+                // Along the kerb, the gutter: the dust, sand and silt the rain leaves there, paler
+                // and browner than the asphalt, more in some stretches than others.
+                let gk = band(au, hwid - 0.4, hwid + 0.05, fu) * (0.2 + 0.8 * vnoise2(p * 0.45 + vec2<f32>(23.0, 5.0)));
+                road_c = mix(road_c, vec3<f32>(0.15, 0.14, 0.12) * var_k, gk * 0.6);
                 var paint = 0.0;
                 var yellow = 0.0;
                 if (!junction) {
@@ -507,6 +545,18 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
                         paint = max(paint, band(au, hwid - 0.45, hwid - 0.3, fu));
                     } else {
                         paint = band(au, -0.06, 0.06, fu) * stripes(sa, 6.0, 0.45, fs);
+                        // Downtown (the block past the sidewalk paved), the kerb lane's parking
+                        // stalls: a T every 6.1 m, its stem 2.2 m out from the kerb, clear of the
+                        // corners.
+                        if (sj > jr + 9.0 && au > hwid - 2.5) {
+                            let blk = p + out_best * (walk + 4.0 - best);
+                            if (surf_at(blk.x, blk.y) == 1) {
+                                let ts = sa - 6.1 * floor(sa / 6.1 + 0.5);
+                                let stem = band(ts, -0.05, 0.05, fs) * band(au, hwid - 2.2, hwid - 0.1, fu);
+                                let bar = band(ts, -0.45, 0.45, fs) * band(au, hwid - 2.3, hwid - 2.2, fu);
+                                paint = max(paint, max(stem, bar));
+                            }
+                        }
                     }
                 }
                 if (sj > jr && sj < jr + 3.2 && au < hwid - 0.2) {
@@ -523,6 +573,43 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
                     road_c = mix(road_c, vec3<f32>(0.62, 0.62, 0.60), paint * 0.9);
                     road_c = mix(road_c, vec3<f32>(0.62, 0.45, 0.10), yellow * 0.9);
                 }
+                // Cast iron let into the asphalt: a manhole's cover in a lane every 45 m
+                // or so (its rim, its cast grid; a disc of its mean far off), and a drain's
+                // grate at the gutter before each junction and along the way.
+                var iron_k = 0.0;
+                if (jk > 0.0) {
+                    let mc = floor(sa / 45.0);
+                    let mh = hash22(vec2<f32>(mc, floor(L) + 7.0));
+                    if (mh.x > 0.3) {
+                        let ms = (mc + 0.2 + 0.6 * mh.y) * 45.0;
+                        let lanes_m = max(floor(hwid / lane_w), 1.0);
+                        let side = select(fract(mh.x * 7.3) < 0.5, -1.0, 1.0);
+                        let u0 = side * select(major, (floor(fract(mh.y * 5.1) * lanes_m) + 0.5) * lane_w, 1.6);
+                        let dm = length(vec2<f32>(sa - ms, u - u0));
+                        let fd = max(fs, fu);
+                        // (A pixel wider than the cover holds its area's share of it.)
+                        let share = min(1.0, 0.58 / max(fd * fd, 0.58));
+                        let disc = clamp((0.33 - dm) / fd + 0.5, 0.0, 1.0) * jk * share;
+                        if (disc > 0.0) {
+                            let ring = band(dm, 0.28, 0.33, fd);
+                            let ridge = max(stripes(sa - ms, 0.07, 0.35, fs), stripes(u - u0, 0.07, 0.35, fu));
+                            let iron = vec3<f32>(0.15, 0.135, 0.12) * (1.0 + 0.4 * ring) * (1.0 - 0.35 * ridge * (1.0 - ring));
+                            road_c = mix(road_c, iron, disc);
+                            iron_k = disc;
+                        }
+                    }
+                    let gc = floor(sa / 60.0);
+                    let gs = (gc + 0.5) * 60.0;
+                    let near_j = sj > jr + 4.5 && sj < jr + 5.5;
+                    let at = select(near_j, sj - (jr + 4.5), sa - gs + 0.5);
+                    let grate = band(at, 0.05, 0.95, fs) * band(au, hwid - 0.5, hwid - 0.08, fu) * jk;
+                    if (grate > 0.0) {
+                        let slots = stripes(at, 0.08, 0.45, fs) * band(au, hwid - 0.45, hwid - 0.13, fu);
+                        let iron = vec3<f32>(0.075, 0.072, 0.07) * (1.0 - 0.85 * slots);
+                        road_c = mix(road_c, iron, grate);
+                        iron_k = max(iron_k, grate);
+                    }
+                }
                 if ((flags & 4) != 0) {
                     let lc = 1.7;
                     let r0 = abs(au - (lc - 0.7175));
@@ -535,16 +622,36 @@ pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
                 base = mix(base, road_c, on_road);
                 road_t *= on_road;
                 let road_rough = mix(0.86, 0.7, 1.0 - smoothstep(0.05, 0.2, fwn));
-                rough = mix(rough, mix(road_rough, 0.5, paint), on_road);
+                rough = mix(rough, mix(mix(road_rough, 0.5, paint), 0.45, iron_k), on_road);
+                road_t *= 1.0 - iron_k;
+                // After rain, standing water: in the wheel ruts and the low
+                // spots, and along the gutter by the kerb; still, so a mirror
+                // (the wetness film the engine lays over the rest is broken
+                // gloss). Far, the puddles' share.
+                let wet = scene::wetness();
+                if (wet > 0.0) {
+                    let low = mix(sstep(0.5, 0.6, vnoise2(p * 0.15 + vec2<f32>(3.0, 11.0))), 0.4, sstep(2.0, 8.0, fw));
+                    let ruts = sstep(0.6, 1.2, track) * sstep(0.45, 0.6, vnoise2(p * 0.4 + vec2<f32>(9.0, 2.0)));
+                    let gutter = band(au, hwid - 0.7, hwid, fu) * sstep(0.35, 0.5, vnoise2(p * 0.3 + vec2<f32>(1.0, 17.0)));
+                    let pool = clamp(max(max(low, ruts * 0.8), gutter), 0.0, 1.0) * on_road * sstep(0.2, 0.7, wet);
+                    base *= 1.0 - 0.3 * pool;
+                    rough = mix(rough, 0.03, pool);
+                    road_t *= 1.0 - pool;
+                }
             }
             if (params.night > 0.0) {
-                let lux = lamp_lux(sa, u, major ? 26.0 : 32.0, hwid + 0.6);
+                let lux = lamp_lux(sa, u, major ? 26.0 : 32.0, hwid - 1.2);   // under the lenses (street_props.js lampLight)
                 lamp_e = lux * params.night;
                 if (params.blast_r > 0.0) {
                     let d = length(p - params.crater.xy);
                     let share = select(params.blast_age < d / 500.0, 0.0, 1.0 - smoothstep(2.0 * params.blast_r, 6.0 * params.blast_r, d));
                     let cell = floor(p / 60.0);
                     if (fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453) < 1.2 * share) { lamp_e = 0.0; }
+                }
+                // No lamps stand within 1.5 crater radii (street_props.js takes them away),
+                // so none light the bowl; their pools fade in over the ring beyond.
+                if (params.crater.z > 0.0) {
+                    lamp_e *= smoothstep(1.2 * params.crater.z, 1.8 * params.crater.z, length(p - params.crater.xy));
                 }
             }
         }

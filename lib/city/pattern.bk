@@ -1,0 +1,51 @@
+// lib/city/pattern.bk — the city's surfaces' patterns (facade.bk, piece.bk):
+// hashes of whole numbers, value noise, and steps and periodic pulses
+// box-filtered over a pixel's footprint, so a pattern seen from far settles
+// at its share instead of shimmering or fading out.
+module pattern;
+import scene;
+
+// Integer hashes of whole-number inputs (floors, bays, a building's id).
+pub fn hash3(a: f32, b: f32, c: f32) -> f32 {
+    let ia = bitcast<u32>(a) * 0x9e3779b1u;
+    let ib = bitcast<u32>(b);
+    return scene::hash2(ia ^ (bitcast<u32>(c) * 0x85ebca77u), ib);
+}
+
+// Value noise over (x, y), whole-number lattice, `seed` a whole number.
+pub fn vnoise(x: f32, y: f32, seed: f32) -> f32 {
+    let ix = floor(x);
+    let iy = floor(y);
+    let fx = x - ix;
+    let fy = y - iy;
+    let sx = fx * fx * (3.0 - 2.0 * fx);
+    let sy = fy * fy * (3.0 - 2.0 * fy);
+    let s = floor(seed);
+    return mix(mix(hash3(ix, iy, s), hash3(ix + 1.0, iy, s), sx),
+               mix(hash3(ix, iy + 1.0, s), hash3(ix + 1.0, iy + 1.0, s), sx), sy);
+}
+
+// A pixel's footprint in x.
+pub fn fw1(x: f32) -> f32 {
+    return abs(dpdx(x)) + abs(dpdy(x));
+}
+
+// Coverage of [a, b] by a pixel at x of footprint f (box-filtered step).
+pub fn band(x: f32, a: f32, b: f32, f: f32) -> f32 {
+    let lo = clamp((x - a) / f + 0.5, 0.0, 1.0);
+    let hi = clamp((x - b) / f + 0.5, 0.0, 1.0);
+    return lo - hi;
+}
+
+// The integral of a unit-period pulse that is 1 on [a, b) of each period.
+fn pulse_int(t: f32, a: f32, b: f32) -> f32 {
+    return floor(t) * (b - a) + clamp(fract(t), a, b) - a;
+}
+
+// Coverage of the periodic pulse [a, b) (unit period) by a pixel at x of
+// footprint f, x and f in periods: exact for any footprint, so a pattern
+// far away settles at its share (b - a) instead of fading out.
+pub fn pulse(x: f32, a: f32, b: f32, f: f32) -> f32 {
+    let h = max(f, 1.0e-4) * 0.5;
+    return (pulse_int(x + h, a, b) - pulse_int(x - h, a, b)) / (2.0 * h);
+}

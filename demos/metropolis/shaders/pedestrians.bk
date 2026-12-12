@@ -1,0 +1,170 @@
+// The city's people (scenery/pedestrians.js): one instanced figure
+// (scenery/ped_mesh.js), each instance stood at its place and turned by its
+// row, posed here from its record. The vertex stage swings the legs about the
+// hips and bends the knees, swings the arms against them, bobs the body over
+// the stride and leans it into a run, all on the walker's phase (the distance
+// it has walked over its stride, so the feet keep to the ground); someone
+// standing shifts their weight a little. Then the figure is sized to the
+// person (height, build) and shrunk about the feet as they leave. The
+// fragment stage dresses it: skin, hair and shoes from the person's seed,
+// top and trousers (or a long coat over the hips and thighs) from the record;
+// by night the street lamps' light at their feet, as the street furniture
+// takes it (street_props.bk), and the shop windows' from the side the shops
+// are on.
+module hook;
+import scene;
+import mesh;
+import custom;
+
+struct Params {
+    night: f32,     // 0 day .. 1 night (main.js NIGHT)
+    lamps: f32,     // the street lamps on (1) or off (0)
+}
+
+@binding(4, 0) var params: uniform<Params>;
+// Four a person, by its instance:
+//   (phase (rad), gait (0 standing, 1 walking, 2 running), the hips' swing (rad), size (0..1))
+//   (top rgb, height (m)); (trousers rgb, build); (lamps' lux at the feet, shops' lux, the way
+//   to the shops (rad, world: x sin, z cos), seed)
+@binding(4, 14) var recs: read_buffer<vec4<f32>>;
+
+const PI_F: f32 = 3.14159265;
+const HIP_Y: f32 = 0.93;
+const KNEE_Y: f32 = 0.50;
+const SHOULDER_Y: f32 = 1.415;
+const ELBOW_Y: f32 = 1.13;
+const LEG: f32 = 0.85;
+
+// Turn p about the joint at height y (on the figure's axis) by a: a downward limb's end goes
+// forward (+z) by a > 0.
+fn swing(p: vec3<f32>, y: f32, a: f32) -> vec3<f32> {
+    let c = cos(a);
+    let s = sin(a);
+    let dy = p.y - y;
+    return vec3<f32>(p.x, y + dy * c + p.z * s, -dy * s + p.z * c);
+}
+fn swing_n(n: vec3<f32>, a: f32) -> vec3<f32> {
+    let c = cos(a);
+    let s = sin(a);
+    return vec3<f32>(n.x, n.y * c + n.z * s, -n.y * s + n.z * c);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let i = v.instance_index;
+    let r0 = recs[i * 4];
+    let r1 = recs[i * 4 + 1];
+    let r2 = recs[i * 4 + 2];
+    let r3 = recs[i * 4 + 3];
+    let limb = (v.uv.x + 0.5) as i32;
+    var p = v.pos;
+    var n = v.normal;
+    let ph = r0.x;
+    let walk = clamp(r0.y, 0.0, 1.0);
+    let run = clamp(r0.y - 1.0, 0.0, 1.0);
+    let sp = sin(ph);
+    let a = r0.z * walk;
+    // The hips' swing, each leg's knee (bent most early in its swing forward, a little in its
+    // stance), the arms against the legs, the elbows (bent hard in a run), the lean.
+    let hip_l = a * sp;
+    let hip_r = -a * sp;
+    let kb = walk * mix(0.08, 0.2, run);
+    let kp = walk * mix(0.7, 1.6, run);
+    let knee_l = kb + kp * pow(max(0.0, cos(ph - 0.4)), 2.0);
+    let knee_r = kb + kp * pow(max(0.0, cos(ph + PI_F - 0.4)), 2.0);
+    let arm = a * mix(0.75, 1.05, run);
+    let elbow = mix(0.12, 0.22, walk) + run * 1.25 + walk * 0.08 * sp;
+    let lean = walk * 0.035 + run * 0.17;
+
+    if (limb == 1 || limb == 2 || limb == 3 || limb == 4) {
+        let left = limb <= 2;
+        let h = select(left, hip_l, hip_r);
+        if (limb == 2 || limb == 4) {
+            let k = select(left, knee_l, knee_r);
+            p = swing(p, KNEE_Y, -k);
+            n = swing_n(n, -k);
+        }
+        p = swing(p, HIP_Y, h);
+        n = swing_n(n, h);
+    } else {
+        if (limb >= 5) {
+            let left = limb <= 6;
+            let am = select(left, -arm * sp, arm * sp) - 0.03;
+            if (limb == 6 || limb == 8) {
+                p = swing(p, ELBOW_Y, elbow);
+                n = swing_n(n, elbow);
+            }
+            p = swing(p, SHOULDER_Y, am);
+            n = swing_n(n, am);
+        }
+        // The upper body leans over the hips; standing, it sways a little over the feet.
+        p = swing(p, HIP_Y, -lean);
+        n = swing_n(n, -lean);
+        let still = 1.0 - walk;
+        p.x += still * 0.014 * sin(ph) * clamp((p.y - 0.3) / 1.2, 0.0, 1.0);
+    }
+    // The body rides down as the legs part (the foot on the ground stays on it).
+    p.y -= LEG * (1.0 - cos(hip_l));
+
+    // Sized to the person, and shrunk about the feet as they go.
+    let k = r1.w / 1.75 * r0.w;
+    let b = r2.w;
+    let bz = mix(1.0, b, 0.6);
+    p = vec3<f32>(p.x * k * b, p.y * k, p.z * k * bz);
+    n = normalize(vec3<f32>(n.x / b, n.y, n.z / bz));
+    v.pos = p;
+    v.normal = n;
+    v.v0 = vec4<f32>(v.uv.y, v_in.pos.y, 0.0, 0.0);
+    v.v1 = r1;
+    v.v2 = r2;
+    v.v3 = r3;
+    return v;
+}
+
+fn ramp3(t: f32, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
+    return select(t < 0.5, mix(a, b, t * 2.0), mix(b, c, t * 2.0 - 1.0));
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let mat = (v.v0.x + 0.5) as i32;
+    let seed = v.v3.w;
+    let h1 = fract(seed * 7.31 + 0.13);
+    let h2 = fract(seed * 13.71 + 0.37);
+    let h3 = fract(seed * 29.37 + 0.71);
+    let h4 = fract(seed * 53.13 + 0.53);
+    // Skin, dark to light (linear albedo), and hair that goes with it.
+    let tone = h1 * h1 * 0.35 + h1 * 0.65;
+    let skin = ramp3(tone, vec3<f32>(0.085, 0.042, 0.024), vec3<f32>(0.33, 0.17, 0.095), vec3<f32>(0.6, 0.38, 0.27));
+    var hair = vec3<f32>(0.012, 0.01, 0.009);
+    if (tone > 0.45) {
+        if (h2 < 0.3) { hair = vec3<f32>(0.035, 0.022, 0.013); }
+        else if (h2 < 0.55) { hair = vec3<f32>(0.09, 0.055, 0.03); }
+        else if (h2 < 0.68) { hair = vec3<f32>(0.28, 0.2, 0.1); }
+    }
+    if (h2 > 0.88) { hair = vec3<f32>(0.2, 0.2, 0.19); }
+    let coat = h4 < 0.3;
+    var col = v.v1.rgb;
+    var rough = 0.85;
+    s.specular = 0.5;
+    if (mat == 0) { col = skin; rough = 0.5; s.specular = 1.0; }
+    else if (mat == 2) { col = v.v2.rgb; }
+    else if (mat == 3) { col = select(h3 < 0.15, vec3<f32>(0.5, 0.5, 0.48), vec3<f32>(0.02, 0.019, 0.018) * (1.0 + 2.0 * h3)); rough = 0.45; s.specular = 1.0; }
+    else if (mat == 4) { col = hair; rough = 0.6; }
+    else if (mat == 5) { col = select(coat, v.v1.rgb, v.v2.rgb); }
+    s.base_color = col;
+    s.roughness = rough;
+    s.metallic = 0.0;
+    s.emissive = vec3<f32>(0.0);
+
+    // By night: the street lamps' light at the feet (less on what faces away from them above),
+    // and the shop windows' from their side. (Light sent on, not its own: the bounce keeps out.)
+    if (params.lamps > 0.5) {
+        let e = v.v3.x * (0.55 + 0.45 * clamp(s.normal.y, 0.0, 1.0));
+        let fd = vec2<f32>(sin(v.v3.z), cos(v.v3.z));
+        let f = v.v3.y * (0.2 + 0.8 * max(0.0, dot(s.normal.xz, fd)));
+        s.emissive = col * (vec3<f32>(1.0, 0.82, 0.62) * e + vec3<f32>(1.0, 0.9, 0.75) * f) / PI_F;
+        s.glint = 1.0;
+    }
+    return s;
+}

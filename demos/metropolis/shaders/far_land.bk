@@ -1,0 +1,40 @@
+// The land past the city's ground (scenery/far_land.js): the same open
+// country as the ground's (country.bk's land), out to the horizon's haze. The
+// mesh is in world space, its uv.x the land's height before the planet's
+// curve was taken off it.
+module hook;
+import scene;
+import mesh;
+import custom;
+import country;
+
+struct Params {
+    night: f32,
+    pad0: f32,
+    pad1: f32,
+    pad2: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v.pos.x, v.uv.x, v.pos.z, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let p = v.v0.xz;
+    // The pixel's footprint, as the ground's (ground_mesh.bk).
+    let jx = dpdx(v.world_pos.xz);
+    let jy = dpdy(v.world_pos.xz);
+    let major = max(length(jx), length(jy));
+    let minor = min(length(jx), length(jy));
+    let fw = max(max(minor, major * 0.25), 0.02);
+    let nat = country::land(p, v.v0.y, clamp(1.0 - normalize(v.normal).y, 0.0, 1.0), fw);
+    s.base_color = nat.xyz;
+    s.roughness = nat.w;
+    s.metallic = 0.0;
+    return s;
+}

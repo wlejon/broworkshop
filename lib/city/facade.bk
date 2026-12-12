@@ -12,6 +12,10 @@
 module facade;
 import scene;
 import mesh;
+import rooms;
+import pattern;
+import entry;
+import signs;
 
 pub const STYLE_GLASS: i32 = 0;
 pub const STYLE_OFFICE: i32 = 1;
@@ -23,26 +27,6 @@ pub const STYLE_SIDING: i32 = 6;
 pub const STYLE_PLASTER: i32 = 7;
 pub const STYLE_INDUSTRIAL: i32 = 8;
 pub const STYLE_PLANT: i32 = 9;      // rooftop plant, stair rooms, stacks, silos: no windows
-
-// Integer hashes of whole-number inputs (floors, bays, a building's id).
-pub fn hash3(a: f32, b: f32, c: f32) -> f32 {
-    let ia = bitcast<u32>(a) * 0x9e3779b1u;
-    let ib = bitcast<u32>(b);
-    return scene::hash2(ia ^ (bitcast<u32>(c) * 0x85ebca77u), ib);
-}
-
-// Value noise over (x, y), whole-number lattice, `seed` a whole number.
-pub fn vnoise(x: f32, y: f32, seed: f32) -> f32 {
-    let ix = floor(x);
-    let iy = floor(y);
-    let fx = x - ix;
-    let fy = y - iy;
-    let sx = fx * fx * (3.0 - 2.0 * fx);
-    let sy = fy * fy * (3.0 - 2.0 * fy);
-    let s = floor(seed);
-    return mix(mix(hash3(ix, iy, s), hash3(ix + 1.0, iy, s), sx),
-               mix(hash3(ix, iy + 1.0, s), hash3(ix + 1.0, iy + 1.0, s), sx), sy);
-}
 
 // ---------------------------------------------------------------------------
 // Palettes (linear)
@@ -112,143 +96,8 @@ fn layout_for(style: i32, ground: bool, shop: bool) -> Layout {
     return Layout(6.0, 0.05, 0.95, 0.70, 0.92, 0.10);
 }
 
-// ---------------------------------------------------------------------------
-// Interior mapping: the room behind a window
-// ---------------------------------------------------------------------------
-
-struct Room {
-    albedo: vec3<f32>,
-    lamp: f32,       // how much of the room's light this point gets (ceiling fixture brighter)
-}
-
-// p: the point on the window in the room's frame (x across 0..w, y up 0..h, z = 0);
-// d: the eye ray in that frame, z pointing into the room (d.z > 0).
-fn room_hit(p: vec3<f32>, d: vec3<f32>, w: f32, h: f32, depth: f32, rh: f32) -> Room {
-    let tx = d.x > 0.0 ? (w - p.x) / d.x : (0.0 - p.x) / min(d.x, -0.0001);
-    let ty = d.y > 0.0 ? (h - p.y) / d.y : (0.0 - p.y) / min(d.y, -0.0001);
-    let tz = depth / max(d.z, 0.0001);
-    let wallc = mix(vec3<f32>(0.62, 0.58, 0.50), vec3<f32>(0.48, 0.52, 0.56), rh);
-    let floorc = mix(vec3<f32>(0.30, 0.20, 0.12), vec3<f32>(0.32, 0.32, 0.34), fract(rh * 3.1));
-    var t = tz;
-    var col = wallc * 0.92;
-    var lamp = 0.9;
-    if (tx < t) { t = tx; col = wallc; lamp = 0.8; }
-    if (ty < t) {
-        t = ty;
-        if (d.y > 0.0) {
-            // Ceiling with a fixture at the bay's middle.
-            let hp = p + d * t;
-            let fx = abs(hp.x - w * 0.5) / w;
-            let fz = abs(hp.z - depth * 0.45) / depth;
-            col = vec3<f32>(0.80, 0.79, 0.76);
-            lamp = 1.0 + 2.0 * (1.0 - smoothstep(0.06, 0.12, max(fx, fz)));
-        } else {
-            col = floorc;
-            lamp = 0.7;
-        }
-    }
-    // A piece of furniture: a block in the back half of the room.
-    let bx0 = w * (0.18 + 0.2 * rh);
-    let bx1 = w * (0.62 + 0.2 * rh);
-    let by1 = h * (0.24 + 0.12 * fract(rh * 5.7));
-    let bz0 = depth * 0.45;
-    let bz1 = depth * 0.8;
-    let inv = vec3<f32>(1.0 / (abs(d.x) > 0.0001 ? d.x : 0.0001), 1.0 / (abs(d.y) > 0.0001 ? d.y : -0.0001), 1.0 / max(d.z, 0.0001));
-    let t0 = (vec3<f32>(bx0, 0.0, bz0) - p) * inv;
-    let t1 = (vec3<f32>(bx1, by1, bz1) - p) * inv;
-    let tmin = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), min(t0.z, t1.z));
-    let tmax = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z));
-    if (tmax > max(tmin, 0.0) && tmin < t) {
-        col = mix(vec3<f32>(0.20, 0.14, 0.10), vec3<f32>(0.25, 0.28, 0.33), fract(rh * 9.3));
-        lamp = 0.75;
-    }
-    return Room(col, lamp);
-}
-
-// A window's room as the eye ray sees it, averaged over the window: what a
-// far pixel's box filter of room_hit converges to, from whatever angle, in
-// closed form so it is continuous in the angle (sampled points flip a whole
-// row at once: bands up a tower). Across the window the depth at which a
-// ray meets a side wall is uniform, as is the depth it meets the ceiling or
-// floor, independently: the share meeting each first is an integral of a
-// clamped ramp (first_share). The furniture block: the rays above the floor
-// at its front and below its top within its depth, an interval of the
-// window's height linear in the slope, over its share of the width. The
-// ceiling fixture by its share of the ceiling; blinds over the window's top
-// 45 % (the part that would see the ceiling from below).
-// (Off-line against a 30x30 box filter of room_hit, glass and office rooms,
-// views 0.4 rad up to 0.4 down, 0.5 rad aside: within 4 %, 12 % at the
-// steepest. test_visual checks it rendered.)
-fn ramp_int(u: f32, va: f32, vb: f32) -> f32 {
-    // The integral of clamp((vb - t) / (vb - va), 0, 1) from va to u.
-    let l = max(vb - va, 0.000001);
-    if (u < va) { return u - va; }
-    if (u < vb) { let s = u - va; return s - s * s / (2.0 * l); }
-    return 0.5 * l;
-}
-fn first_share(ua: f32, ub: f32, va: f32, vb: f32, d: f32) -> f32 {
-    // P(U < V and U < d) for U, V uniform on [ua, ub], [va, vb].
-    let up = min(max(d, ua), ub);
-    return (ramp_int(up, va, vb) - ramp_int(ua, va, vb)) / max(ub - ua, 0.000001);
-}
-fn hit_depths(dd: f32, dz: f32, a: f32, b: f32, size: f32) -> vec2<f32> {
-    // The depths at which rays from [a, b] meet the wall they head for.
-    let k = dz / max(abs(dd), 0.00001);
-    return dd > 0.0 ? vec2<f32>((size - b) * k, (size - a) * k) : vec2<f32>(a * k, b * k);
-}
-fn room_mean(dr: vec3<f32>, wx0: f32, wx1: f32, wy0: f32, wy1: f32, w: f32, h: f32, depth: f32, rh: f32, blinds: bool) -> vec3<f32> {
-    let dz = max(dr.z, 0.0001);
-    let ya = wy0 * h;
-    let yb = max(mix(wy0, wy1, blinds ? 0.55 : 1.0) * h, ya + 0.001);
-    let xa = wx0 * w;
-    let xb = max(wx1 * w, xa + 0.001);
-    let U = hit_depths(dr.x, dz, xa, xb, w);
-    let V = hit_depths(dr.y, dz, ya, yb, h);
-    let ps = first_share(U.x, U.y, V.x, V.y, depth);
-    let pv = first_share(V.x, V.y, U.x, U.y, depth);
-    let pb = max(0.0, 1.0 - ps - pv);
-    let wallc = mix(vec3<f32>(0.62, 0.58, 0.50), vec3<f32>(0.48, 0.52, 0.56), rh);
-    let floorc = mix(vec3<f32>(0.30, 0.20, 0.12), vec3<f32>(0.32, 0.32, 0.34), fract(rh * 3.1));
-    let furn = mix(vec3<f32>(0.20, 0.14, 0.10), vec3<f32>(0.25, 0.28, 0.33), fract(rh * 9.3));
-    let cf = dr.y > 0.0 ? vec3<f32>(0.80, 0.79, 0.76) * 1.07 : floorc * 0.7;
-    let rest = (cf * pv + wallc * (0.92 * 0.9) * pb) / max(pv + pb, 0.000001);
-    let sl = dr.y / dz;
-    let by1 = h * (0.24 + 0.12 * fract(rh * 5.7));
-    let lo = -sl * depth * 0.45;
-    let hi = by1 - sl * depth * (sl < 0.0 ? 0.8 : 0.45);
-    // (Its 0.44 of the room's width as a share of the window's, behind the
-    // side wall's hits for rays that meet that before its middle depth.)
-    let zc = depth * 0.625;
-    let behind = clamp((U.x + U.y - 2.0 * zc) / max(U.y - U.x, 0.000001) * 0.5 + 0.5, 0.0, 1.0);
-    let pf = min(1.0, 0.44 * w / (xb - xa)) * max(0.0, min(hi, yb) - max(lo, ya)) / (yb - ya) * behind;
-    var room = mix(mix(rest, wallc * 0.8, ps), furn * 0.75, pf);
-    if (blinds) { room = mix(room, mix(vec3<f32>(0.72, 0.68, 0.6), vec3<f32>(0.5, 0.52, 0.55), rh) * 0.9, 0.45); }
-    return room;
-}
-
-pub fn fw1(x: f32) -> f32 {
-    return abs(dpdx(x)) + abs(dpdy(x));
-}
-
-// Coverage of [a, b] by a pixel at x of footprint f (box-filtered step).
-pub fn band(x: f32, a: f32, b: f32, f: f32) -> f32 {
-    let lo = clamp((x - a) / f + 0.5, 0.0, 1.0);
-    let hi = clamp((x - b) / f + 0.5, 0.0, 1.0);
-    return lo - hi;
-}
-
-// The integral of a unit-period pulse that is 1 on [a, b) of each period.
-fn pulse_int(t: f32, a: f32, b: f32) -> f32 {
-    return floor(t) * (b - a) + clamp(fract(t), a, b) - a;
-}
-
-// Coverage of the periodic pulse [a, b) (unit period) by a pixel at x of
-// footprint f, x and f in periods: exact for any footprint, so a pattern
-// far away settles at its share (b - a) instead of fading out.
-pub fn pulse(x: f32, a: f32, b: f32, f: f32) -> f32 {
-    let h = max(f, 1.0e-4) * 0.5;
-    return (pulse_int(x + h, a, b) - pulse_int(x - h, a, b)) / (2.0 * h);
-}
+// (The room behind a window: rooms.bk. The patterns' filtered steps, pulses
+// and noise: pattern.bk.)
 
 // ---------------------------------------------------------------------------
 // Relief: a face's depth behind its box, marched near the eye
@@ -265,6 +114,7 @@ struct Fac {
     style: i32,
     shop: bool,
     door: bool,
+    shut: bool,      // a garage's front: no windows, its door across it
     loggia: bool,
     masonry: bool,
     wall_d: f32,
@@ -280,8 +130,8 @@ const LOGGIA_D: f32 = 1.1;      // loggia depth behind the wall
 
 fn is_loggia(f: Fac, bay: f32, nb: f32, fl: f32) -> bool {
     if (!f.loggia || bay < 1.0 || bay > nb - 2.0 || fl < 1.0) { return false; }
-    let col = hash3(bay, 1.0, f.id + 13.0) < 0.4;
-    return select(col, hash3(bay, fl, f.id + 17.0) < 0.85, hash3(bay, fl, f.id + 19.0) < 0.08);
+    let col = pattern::hash3(bay, 1.0, f.id + 13.0) < 0.4;
+    return select(col, pattern::hash3(bay, fl, f.id + 17.0) < 0.85, pattern::hash3(bay, fl, f.id + 19.0) < 0.08);
 }
 
 fn masonry_style(st: i32) -> bool {
@@ -348,6 +198,7 @@ fn fac_depth(f: Fac, u0: f32, y: f32) -> f32 {
             return wall + LOGGIA_D;
         }
     }
+    if (f.shut) { return select(u > 0.35 && u < f.W - 0.35 && y < 2.1, wall + 0.08, d); }
     let windows = !top && !(corner < 0.6) && !(f.door && ground && bay == floor(nb * 0.5));
     if (windows) {
         let wx0 = L.wx0 * bw;
@@ -442,7 +293,7 @@ pub fn dusted(s_in: mesh::Surface, k: f32, p: vec3<f32>) -> mesh::Surface {
     var s = s_in;
     if (k <= 0.0) { return s; }
     let up = clamp(s.normal.y, 0.0, 1.0);
-    let mott = vnoise(p.x * 0.4 + p.y * 0.13, p.z * 0.4 - p.y * 0.11, 17.0);
+    let mott = pattern::vnoise(p.x * 0.4 + p.y * 0.13, p.z * 0.4 - p.y * 0.11, 17.0);
     let c = clamp(k * (0.3 + 0.7 * up) * (0.75 + 0.5 * mott), 0.0, 1.0);
     s.base_color = mix(s.base_color, vec3<f32>(0.47, 0.44, 0.39), c);
     s.roughness = mix(s.roughness, 0.95, c);
@@ -456,7 +307,7 @@ pub fn mass_of(r1: vec4<f32>, r2: vec4<f32>, r3: vec4<f32>, id: f32) -> Mass {
 
 pub struct Shade {
     s: mesh::Surface,
-    hole: f32,      // the window or door glass's coverage, where an open building cuts it
+    hole: f32,      // the window glass's coverage, where an open building cuts it (the door's negated)
 }
 
 // The surface of mass `m` at `lp` (its own frame: x across, y up from its
@@ -488,8 +339,8 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
             s.base_color = wall_color(style, hue);   // gable ends are wall
         } else {
             let rc = roof_color(style, hue, true);
-            let f = fw1(lp.y) + 0.01;
-            let course = 1.0 - 0.25 * pulse(lp.y * 3.2, 0.0, 0.12, f * 3.2);
+            let f = pattern::fw1(lp.y) + 0.01;
+            let course = 1.0 - 0.25 * pattern::pulse(lp.y * 3.2, 0.0, 0.12, f * 3.2);
             s.base_color = rc * course;
         }
         s.roughness = 0.78;
@@ -500,13 +351,47 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         var rc = roof_color(style, hue, pitched);
         // Parapet edge, and rooftop plant as darker patches.
         let edge = min(hw - abs(lp.x), hd - abs(lp.z));
-        let f = fw1(lp.x) + fw1(lp.z) + 0.01;
-        rc *= 1.0 - 0.35 * band(edge, -1.0, 0.45, f);
+        let f = pattern::fw1(lp.x) + pattern::fw1(lp.z) + 0.01;
+        rc *= 1.0 - 0.35 * pattern::band(edge, -1.0, 0.45, f);
         let cell = floor(lp.xz / 3.0);
-        let unit = hash3(cell.x, cell.y, id);
+        let unit = pattern::hash3(cell.x, cell.y, id);
         if (unit > 0.86 && edge > 2.0 && f < 1.5) { rc *= 0.7; }
+        var rough = 0.85;
+        if (!pitched && style != STYLE_PLANT) {
+            // A flat roof's covering, each building its own: gravel ballast,
+            // a pale membrane in welded strips, tar patched darker, or sedum;
+            // weathered in broad stains. (Each a band-filtered pattern, so
+            // far it is its mean.)
+            let kind = pattern::hash3(id, 41.0, 5.0);
+            let stain = mix(0.82 + 0.36 * pattern::vnoise(lp.x * 0.12, lp.z * 0.12, id + 3.0), 1.0, smoothstep(4.0, 16.0, f));
+            if (kind < 0.3) {
+                rc = mix(rc, vec3<f32>(0.34, 0.33, 0.30), 0.6);
+            } else if (kind < 0.62) {
+                let strip = 1.0 - 0.12 * pattern::pulse(lp.x / 1.8, 0.0, 0.04, f / 1.8);
+                rc = mix(vec3<f32>(0.62, 0.62, 0.60), vec3<f32>(0.44, 0.45, 0.46), fract(id * 7.31)) * strip;
+                rough = 0.6;
+            } else if (kind < 0.9) {
+                let patchk = mix(smoothstep(0.58, 0.66, pattern::vnoise(lp.x * 0.25, lp.z * 0.25, id + 8.0)), 0.3, smoothstep(1.0, 4.0, f));
+                rc = mix(vec3<f32>(0.10, 0.10, 0.105), vec3<f32>(0.05, 0.05, 0.055), patchk);
+                rough = 0.7;
+            } else {
+                let sedum = mix(pattern::vnoise(lp.x * 0.6, lp.z * 0.6, id + 2.0), 0.5, smoothstep(0.5, 2.0, f));
+                rc = mix(vec3<f32>(0.10, 0.13, 0.05), vec3<f32>(0.20, 0.14, 0.08), sedum * 0.6);
+                rough = 0.95;
+            }
+            rc *= stain;
+            rc *= 1.0 - 0.35 * pattern::band(edge, -1.0, 0.45, f);
+            // Solar panels on some big roofs: rows of dark glass in from the edges.
+            if (kind < 0.9 && pattern::hash3(id, 43.0, 7.0) < 0.2 && hw > 9.0 && hd > 9.0) {
+                let inner = pattern::band(edge, 3.0, 1.0e4, f);
+                let rowk = pattern::pulse(lp.z / 2.4, 0.0, 0.72, f / 2.4) * pattern::pulse(lp.x / 1.1, 0.0, 0.94, f / 1.1);
+                let pv = inner * rowk;
+                rc = mix(rc, vec3<f32>(0.025, 0.03, 0.05), pv);
+                rough = mix(rough, 0.25, pv);
+            }
+        }
         s.base_color = rc;
-        s.roughness = 0.85;
+        s.roughness = rough;
         return Shade(s, 0.0);
     }
 
@@ -531,8 +416,8 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     let front = nloc.z > 0.5;
     let y = lp.y;
     let wallc = wall_color(style, hue);
-    let fu = fw1(u) + 0.002;
-    let fy = fw1(y) + 0.002;
+    let fu = pattern::fw1(u) + 0.002;
+    let fy = pattern::fw1(y) + 0.002;
     let fpx = max(fu, fy);
 
     // Foundation below the ground floor.
@@ -547,10 +432,10 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     if (style == STYLE_PLANT) {
         var pw = wallc;
         if (h > 2.0 && h < 12.0) {
-            let louv = pulse(y / 0.16, 0.0, 0.45, fy / 0.16);
-            pw *= 1.0 - 0.35 * louv * band(y, h * 0.4, h - 0.35, fy);
+            let louv = pattern::pulse(y / 0.16, 0.0, 0.45, fy / 0.16);
+            pw *= 1.0 - 0.35 * louv * pattern::band(y, h * 0.4, h - 0.35, fy);
         }
-        pw *= 1.0 - 0.25 * band(y, h - 0.3, h + 1.0, fy);
+        pw *= 1.0 - 0.25 * pattern::band(y, h - 0.3, h + 1.0, fy);
         s.base_color = pw;
         s.roughness = 0.85;
         return Shade(s, 0.0);
@@ -581,15 +466,18 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     let bu = fract(ub);
 
     // Window coverage, box-filtered by the pixel (so it averages, not aliases, far away).
-    let win_v = ground ? band(fy01, L.wy0, L.wy1, fy / fh) : pulse(yf, L.wy0, L.wy1, fy / floor_h);
-    var win = pulse(ub, L.wx0, L.wx1, fu / bw) * win_v;
+    let win_v = ground ? pattern::band(fy01, L.wy0, L.wy1, fy / fh) : pattern::pulse(yf, L.wy0, L.wy1, fy / floor_h);
+    var win = pattern::pulse(ub, L.wx0, L.wx1, fu / bw) * win_v;
     // Keep the corners solid on masonry; a door on the street front's middle bay.
     let corner = min(u, W - u);
     if (style != STYLE_GLASS && corner < 0.6) { win = 0.0; }
     let door_bay = floor(nb * 0.5);
-    let is_door = front && ground && !shop && bay == door_bay && (flags & 1) != 0 && style != STYLE_INDUSTRIAL;
+    // (A garage's front is its up-and-over door instead, across it; no windows.)
+    let garage = (flags & 32) != 0;
+    let is_door = front && ground && !shop && !garage && bay == door_bay && (flags & 1) != 0 && style != STYLE_INDUSTRIAL;
+    if (garage && front) { win = 0.0; }
     // (A tower's lobby doors fill their bay under a glass transom.)
-    if (is_door) { win = select(style == STYLE_GLASS, win * band(fy01, 0.64, 1.0, fy / fh), 0.0); }
+    if (is_door) { win = select(style == STYLE_GLASS, win * pattern::band(fy01, 0.64, 1.0, fy / fh), 0.0); }
     if (style == STYLE_INDUSTRIAL && ground && front && abs(u - W * 0.5) < 2.6 && y < 4.5) { win = 0.0; }
     let top_floor = y > h - 0.9 && style != STYLE_GLASS;
     if (top_floor) { win = 0.0; }
@@ -618,8 +506,8 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     let up_nb = ground && shop ? max(1.0, floor(W / up_L.bay + 0.501)) : nb;
     let up_bw = W / up_nb;
     let fac = Fac(W, h, floor_h, ground_h, 1.0 / floor_h, 1.0 / ground_h, style, shop,
-                  front && (flags & 1) != 0 && !shop && style != STYLE_INDUSTRIAL,
-                  residential && front && h > 8.0, masonry, wall_d, id, up_L, up_nb, up_bw, up_nb / W);
+                  front && (flags & 1) != 0 && !garage && !shop && style != STYLE_INDUSTRIAL,
+                  garage && front, residential && front && h > 8.0, masonry, wall_d, id, up_L, up_nb, up_bw, up_nb / W);
     var rel_kind = 0;                        // 0 none, 1 glass, 2 a step's side, 3 a flat of the facade
     var rel_n = vec3<f32>(0.0, 0.0, 1.0);    // face frame: x along u, y up, z out of the wall
     var rel_d = 0.0;
@@ -664,7 +552,7 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
                 // Glass: deep, and in a window's opening (a loggia's back is wall round its window).
                 let r = win_rect(fac, rel_p.x, rel_p.y);
                 let in_win = rel_p.x > r.x && rel_p.x < r.y && rel_p.y > r.z && rel_p.y < r.w;
-                if (db > wall_d + 0.03 && !in_door && in_win) { rel_kind = 1; }
+                if (db > wall_d + 0.03 && !in_door && !fac.shut && in_win) { rel_kind = 1; }
             }
             // The sun back out from there: blocked where the facade stands
             // nearer than its ray.
@@ -699,11 +587,11 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         if (vis > 0.0) {
             let row = floor(my / 0.075);
             let xu = mu / 0.23 + 0.5 * (row - 2.0 * floor(row * 0.5));
-            let mortar = max(pulse(my / 0.075, 0.0, 0.14, fy / 0.075), pulse(xu, 0.0, 0.05, fu / 0.23));
+            let mortar = max(pattern::pulse(my / 0.075, 0.0, 0.14, fy / 0.075), pattern::pulse(xu, 0.0, 0.05, fu / 0.23));
             wall = mix(wall, vec3<f32>(0.42, 0.40, 0.36), (mortar * vis + 0.183 * (1.0 - vis)) * 0.8);
             let bx = floor(xu);
-            wall *= 0.9 + 0.2 * mix(0.5, hash3(bx, row, id), vis);
-            let bh = hash3(bx, row, id + 3.0);
+            wall *= 0.9 + 0.2 * mix(0.5, pattern::hash3(bx, row, id), vis);
+            let bh = pattern::hash3(bx, row, id + 3.0);
             wall *= mix(1.0, select(bh > 0.93, 0.68, select(bh < 0.05, 1.22, 1.0)), vis);
             if (vis_n > 0.0) {
                 let yc = fract(my / 0.075) * 0.075 - 0.04275;
@@ -716,29 +604,29 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         }
     } else if (style == STYLE_STONE) {
         let row = floor(my / 0.55);
-        let len = 0.9 + 0.6 * hash3(row, 1.0, id);
-        let xs = (mu + hash3(row, 2.0, id) * len) / len;
-        let joint = max(pulse(my / 0.55, 0.0, 0.02, fy / 0.55), pulse(xs, 0.0, 0.012, fu / len));
-        if (vis_s > 0.0) { wall *= 0.92 + 0.16 * mix(0.5, hash3(floor(xs), row, id + 5.0), vis_s); }
+        let len = 0.9 + 0.6 * pattern::hash3(row, 1.0, id);
+        let xs = (mu + pattern::hash3(row, 2.0, id) * len) / len;
+        let joint = max(pattern::pulse(my / 0.55, 0.0, 0.02, fy / 0.55), pattern::pulse(xs, 0.0, 0.012, fu / len));
+        if (vis_s > 0.0) { wall *= 0.92 + 0.16 * mix(0.5, pattern::hash3(floor(xs), row, id + 5.0), vis_s); }
         wall = mix(wall, wall * 0.55, joint * 0.8);
-        if (vis_s > 0.0) { wall *= 1.0 + 0.1 * (vnoise(mu * 6.0, my * 6.0, id) - 0.5) * vis_s; }
+        if (vis_s > 0.0) { wall *= 1.0 + 0.1 * (pattern::vnoise(mu * 6.0, my * 6.0, id) - 0.5) * vis_s; }
     } else if (style == STYLE_STUCCO || style == STYLE_PLASTER) {
         if (vis_s > 0.0) {
-            let n0 = vnoise(mu * 11.0, my * 11.0, id + 1.0);
-            let m = vnoise(mu * 2.3, my * 2.3, id) * 0.6 + n0 * 0.4;
+            let n0 = pattern::vnoise(mu * 11.0, my * 11.0, id + 1.0);
+            let m = pattern::vnoise(mu * 2.3, my * 2.3, id) * 0.6 + n0 * 0.4;
             wall *= 1.0 + 0.14 * (m - 0.5) * vis_s;
             if (vis > 0.0) {
                 let e = 0.03;
-                wall_t = vec2<f32>(vnoise((mu + e) * 11.0, my * 11.0, id + 1.0) - n0,
-                                   vnoise(mu * 11.0, (my + e) * 11.0, id + 1.0) - n0) * (-0.12 / e / 11.0) * vis;
+                wall_t = vec2<f32>(pattern::vnoise((mu + e) * 11.0, my * 11.0, id + 1.0) - n0,
+                                   pattern::vnoise(mu * 11.0, (my + e) * 11.0, id + 1.0) - n0) * (-0.12 / e / 11.0) * vis;
             }
         }
     } else if (style == STYLE_OFFICE) {
-        wall *= 0.95 + 0.1 * hash3(floor(mu / bw), fl, id + 7.0);
-        if (vis > 0.0) { wall *= 1.0 + 0.08 * (vnoise(mu * 25.0, my * 25.0, id) - 0.5) * vis; }
+        wall *= 0.95 + 0.1 * pattern::hash3(floor(mu / bw), fl, id + 7.0);
+        if (vis > 0.0) { wall *= 1.0 + 0.08 * (pattern::vnoise(mu * 25.0, my * 25.0, id) - 0.5) * vis; }
     } else if (style == STYLE_SIDING) {
-        wall *= 1.0 - 0.18 * pulse(my / 0.2, 0.0, 0.18, fy / 0.2);
-        if (vis_s > 0.0) { wall *= 0.96 + 0.08 * mix(0.5, hash3(floor(my / 0.2), floor(mu / 4.8), id), vis_s); }
+        wall *= 1.0 - 0.18 * pattern::pulse(my / 0.2, 0.0, 0.18, fy / 0.2);
+        if (vis_s > 0.0) { wall *= 0.96 + 0.08 * mix(0.5, pattern::hash3(floor(my / 0.2), floor(mu / 4.8), id), vis_s); }
         wall_t = vec2<f32>(0.0, -0.18);
     } else if (style == STYLE_INDUSTRIAL) {
         let ind_w = 1.0 - smoothstep(0.05, 0.15, fu);
@@ -752,83 +640,147 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         }
     }
     if (!ground && style != STYLE_GLASS) {
-        wall = mix(wall, wall * 0.82 + vec3<f32>(0.05, 0.05, 0.05), pulse(yf, 0.0, 0.05, fy / floor_h) * 0.8);
+        wall = mix(wall, wall * 0.82 + vec3<f32>(0.05, 0.05, 0.05), pattern::pulse(yf, 0.0, 0.05, fy / floor_h) * 0.8);
     }
     if (style == STYLE_GLASS) {
         wall = mix(glass_tint(style, hue) * 1.8, wallc, 0.55);
     }
     if (style != STYLE_GLASS) {
-        wall *= 0.9 + 0.2 * vnoise(mu * 0.12, my * 0.08, id + 9.0);
+        wall *= 0.9 + 0.2 * pattern::vnoise(mu * 0.12, my * 0.08, id + 9.0);
         wall *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 1.4, my));
         if (!(ground && shop) && style != STYLE_SIDING && fy01 < L.wy0 && corner >= 0.6 && !top_floor) {
             let sill_y = base_y + L.wy0 * fh;
             let below = sill_y - my;
-            let reach = 0.5 + 1.0 * hash3(bay, fl, id + 11.0);
-            let streak = vis_s > 0.0 ? mix(0.6, 0.3 + 0.7 * vnoise(mu * 9.0, 0.5, id + bay), vis_s) : 0.6;
-            let k = band(mu, (bay + L.wx0) * bw + 0.04, (bay + L.wx1) * bw - 0.04, fu) * (1.0 - smoothstep(0.0, reach, below)) * streak;
+            let reach = 0.5 + 1.0 * pattern::hash3(bay, fl, id + 11.0);
+            let streak = vis_s > 0.0 ? mix(0.6, 0.3 + 0.7 * pattern::vnoise(mu * 9.0, 0.5, id + bay), vis_s) : 0.6;
+            let k = pattern::band(mu, (bay + L.wx0) * bw + 0.04, (bay + L.wx1) * bw - 0.04, fu) * (1.0 - smoothstep(0.0, reach, below)) * streak;
             wall *= 1.0 - 0.25 * k;
         }
         let topk = (1.0 - smoothstep(0.0, 2.5, (h - 0.7) - my)) * step(my, h - 0.7);
         if (topk > 0.0) {
-            let tstr = vis_s > 0.0 ? mix(0.6, 0.3 + 0.7 * vnoise(mu * 7.0, 1.5, id), vis_s) : 0.6;
+            let tstr = vis_s > 0.0 ? mix(0.6, 0.3 + 0.7 * pattern::vnoise(mu * 7.0, 1.5, id), vis_s) : 0.6;
             wall *= 1.0 - 0.15 * topk * tstr;
         }
     }
+    // A house's rainwater: a gutter along the eaves of its front and back, and a downpipe from
+    // it down one end of each to the ground, white or brown, 8 cm round (a tilt across it near).
+    if (roof > 0.5 && h < 9.0 && residential && !(ground && shop) && abs(nloc.z) > 0.5) {
+        let ph = pattern::hash3(id, 41.0, select(front, 0.0, 1.0));
+        let pc = select(pattern::hash3(id, 43.0, 2.0) < 0.6, vec3<f32>(0.62, 0.62, 0.6), vec3<f32>(0.16, 0.11, 0.08));
+        // (Beside the quoins, 0.45 m in, short of the windows, 0.6 m in.)
+        let pu = select(ph < 0.5, 0.53, W - 0.53);
+        let pipe = pattern::band(u, pu - 0.04, pu + 0.04, fu) * pattern::band(y, 0.0, h - 0.1, fy);
+        let gutter = pattern::band(y, h - 0.13, h, fy);
+        let pk = max(pipe, gutter);
+        if (pk > 0.0) {
+            wall = mix(wall, pc, pk);
+            let t = clamp((u - pu) / 0.04, -1.0, 1.0);
+            wall_t = mix(wall_t, vec2<f32>(t * 0.9, 0.0), pipe * (1.0 - smoothstep(0.004, 0.02, fu)));
+        }
+    }
+    // A shop's sign at night: its letters lit from within (some shops' signs
+    // are not lit, or are out with the power).
+    var sign_e = vec3<f32>(0.0, 0.0, 0.0);
     if (ground && shop) {
-        // A fascia above the shop window, in the shop's colour.
-        let sc = pick4(fract(hue * 13.7 + bay * 0.37), vec3<f32>(0.45, 0.08, 0.06), vec3<f32>(0.06, 0.20, 0.14), vec3<f32>(0.08, 0.10, 0.24), vec3<f32>(0.40, 0.30, 0.10));
-        wall = mix(wall, sc, band(fy01, 0.78, 0.95, fy / fh));
+        // Each shop's fascia and its name (signs.bk).
+        let sg = signs::shop_sign(id, bay, bu, fy01, fu, fy, fh, bw, wall, blown);
+        wall = sg.wall;
+        sign_e = sg.glow * (room_night * 1.6 * night);
     }
     var door_glass = 0.0;    // a lobby door's glass leaves (glass towers)
     if (is_door) {
-        var dw = band(bu, 0.3, 0.7, fu / bw) * band(fy01, 0.0, 0.62, fy / fh);
-        var door_c = vec3<f32>(0.12, 0.08, 0.06);
+        var dw = pattern::band(bu, 0.3, 0.7, fu / bw) * pattern::band(fy01, 0.0, 0.62, fy / fh);
+        var door_c = entry::door_look(id, (bu - 0.3) * bw, fy01 * fh, 0.4 * bw, 0.62 * fh, fu, fy);
         if (style == STYLE_GLASS) {
             // A tower's lobby doors: a pair of glass leaves in aluminium
             // frames across the bay, a kick plate at their foot.
-            dw = band(bu, 0.03, 0.97, fu / bw) * band(fy01, 0.0, 0.64, fy / fh);
+            dw = pattern::band(bu, 0.03, 0.97, fu / bw) * pattern::band(fy01, 0.0, 0.64, fy / fh);
             let lx = fract((bu - 0.03) / 0.47) * bw * 0.47;
             let ly = fy01 * fh;
-            let pane = band(lx, 0.06, bw * 0.47 - 0.06, fu) * band(ly, 0.25, fh * 0.64 - 0.08, fy);
+            let pane = pattern::band(lx, 0.06, bw * 0.47 - 0.06, fu) * pattern::band(ly, 0.25, fh * 0.64 - 0.08, fy);
             // (The leaves' glass shows the lobby behind, dim, as the windows show their rooms.)
             door_c = mix(vec3<f32>(0.32, 0.33, 0.34), vec3<f32>(0.04, 0.05, 0.056), pane);
             door_glass = pane * dw;
         }
         wall = mix(wall, door_c, dw);
     }
+    if (garage && front) {
+        // Its sectional door (entry.bk): flat steel or boards, not the siding's laps.
+        let gd = entry::garage_door(id, wallc, u, y, W, fu, fy);
+        wall = mix(wall, gd.xyz, gd.w);
+        wall_t = wall_t * (1.0 - gd.w);
+    }
+    // The lamp beside a home's front door (entry.bk), and on most its light at night.
+    var porch_lux = 0.0;
+    var porch_glow = 0.0;
+    if (front && (flags & 1) != 0 && residential && !shop && !garage && y < ground_h + 1.5 && abs(u - (door_bay + 0.5) * bw) < 3.5) {
+        let pl = entry::porch_lamp(id, u, y, (door_bay + 0.5) * bw, 0.4 * bw, 0.62 * ground_h, fu, fy);
+        wall = mix(mix(wall, vec3<f32>(0.05, 0.05, 0.05), pl.body), vec3<f32>(0.62, 0.60, 0.55), pl.glass);
+        porch_lux = pl.lux;
+        porch_glow = pl.glass * pl.glow;
+    }
     if (top_floor && style != STYLE_SIDING && style != STYLE_PLASTER) {
-        wall = mix(wall, wall * 0.75, band(y, h - 0.6, h - 0.35, fy));
+        wall = mix(wall, wall * 0.75, pattern::band(y, h - 0.6, h - 0.35, fy));
     }
 
     // The room behind the window.
     let room_w = bw;
     let depth = min(7.0, min(hw, hd) * 1.2 + 1.0);
-    let rh = hash3(bay, fl, id);
+    let rh = pattern::hash3(bay, fl, id);
     // Office floors light together; homes room by room.
     // The share of rooms lit at night: each building its own (some nearly dark),
     // offices by floor (cleaners, late teams), shops nearly all.
-    let bshare = 0.25 + 1.5 * hash3(id, 7.0, 1.0) * hash3(id, 11.0, 2.0);
+    let bshare = 0.25 + 1.5 * pattern::hash3(id, 7.0, 1.0) * pattern::hash3(id, 11.0, 2.0);
     var lit_p = 0.3 * bshare;
-    if (style == STYLE_GLASS || style == STYLE_OFFICE) { lit_p = (hash3(fl, 3.0, id) < 0.3 ? 0.7 : 0.06) * bshare; }
+    if (style == STYLE_GLASS || style == STYLE_OFFICE) { lit_p = (pattern::hash3(fl, 3.0, id) < 0.3 ? 0.7 : 0.06) * bshare; }
     if (ground && shop) { lit_p = 0.85; }
-    let lit = hash3(bay * 1.7, fl * 2.3, id + 5.0) < lit_p;
-    let warm = mix(vec3<f32>(1.0, 0.78, 0.52), vec3<f32>(0.86, 0.92, 1.0), (style == STYLE_GLASS || style == STYLE_OFFICE) ? 0.6 : fract(rh * 4.3) * 0.3);
-    let blinds = fract(rh * 11.3) < 0.35;
+    let lit = pattern::hash3(bay * 1.7, fl * 2.3, id + 5.0) < lit_p;
+    // The lamps' colour: a home's from incandescent-warm to a neutral LED,
+    // room by room; an office's the cool white of its panels, some floors
+    // warmer (interior.js glowFor takes the means).
+    let office = style == STYLE_GLASS || style == STYLE_OFFICE;
+    let warm = select(office,
+        mix(vec3<f32>(0.80, 0.92, 1.0), vec3<f32>(0.95, 0.93, 0.88), fract(rh * 4.3) * 0.4),
+        mix(vec3<f32>(1.0, 0.66, 0.36), vec3<f32>(1.0, 0.84, 0.64), fract(rh * 4.3)));
+    // A blind or curtain drawn down over the window's top, each its own way
+    // (more of them in offices, against the sun); the share of the glass it covers.
+    let has_blind = fract(rh * 11.3) < select(office, 0.55, 0.42) && !(ground && shop);
+    let blind = select(has_blind, 0.12 + 0.83 * fract(rh * 7.7), 0.0);
+    // In most of a home's others, curtains drawn back to its sides: the share of its width each hangs over.
+    let drape = select(residential && !office && !has_blind && !(ground && shop) && fract(rh * 5.3) < 0.6, 0.1 + 0.12 * fract(rh * 13.7), 0.0);
+    // An old flat's window unit: an air conditioner in the bottom of one window in seven, 0.66 m
+    // wide and 0.42 m high on its sill; far, its share of the glass.
+    let has_ac = (style == STYLE_BRICK || style == STYLE_ROW) && !ground && fract(rh * 31.7) < 0.15;
+    let ac_share = select(has_ac, 0.66 * 0.42 / max((L.wx1 - L.wx0) * bw * (L.wy1 - L.wy0) * fh, 0.3), 0.0);
+    var aci = 0.0;
 
     // The eye ray (dr, above) into the room, from where it meets the glass.
-    var room = Room(vec3<f32>(0.4, 0.38, 0.35), 0.8);
+    var room = rooms::room_of(vec3<f32>(0.4, 0.38, 0.35), 0.8);
+    let stocked = ground && shop && !signs::eatery(id, bay);   // shelving, not a café's tables
+    var cur = 0.0;   // a curtain's coverage, near (an open building's cut leaves it hanging)
+    var fold = 1.0;
     let near_k = 1.0 - smoothstep(0.03, 0.12, fpx);   // rooms resolve within ~0.1 m pixels
     if (near_k > 0.0 && (win > 0.0 || rel_kind == 1) && dr.z > 0.0) {
         let gu = select(rel_kind == 1, fract(rel_p.x / bw), bu);
         let gy = select(rel_kind == 1, (rel_p.y - base_y) / fh, fy01);
         let pr = vec3<f32>(clamp(gu, 0.0, 1.0) * room_w, clamp(gy, 0.0, 1.0) * fh, 0.0);
-        room = room_hit(pr, dr, room_w, fh, depth, rh);
-        if (blinds && fy01 > mix(L.wy0, L.wy1, 0.55)) { room = Room(mix(vec3<f32>(0.72, 0.68, 0.6), vec3<f32>(0.5, 0.52, 0.55), rh), 0.9); }
+        room = rooms::room_hit(pr, dr, room_w, fh, depth, rh, stocked);
+        if (blind > 0.0 && gy > mix(L.wy0, L.wy1, 1.0 - blind)) { room = rooms::room_of(rooms::blind_color(rh), 0.9); }
+        if (drape > 0.0) {
+            let ww = max(L.wx1 - L.wx0, 0.001);
+            cur = 1.0 - pattern::band((gu - L.wx0) / ww, drape, 1.0 - drape, fu / (bw * ww));
+            // (Its folds, 12 cm apart, zero on the mean: the far window's curtain is their average.)
+            fold = 1.0 + 0.18 * (1.0 - smoothstep(0.015, 0.04, fpx)) * cos(6.2832 * gu * bw / 0.12);
+        }
+        if (has_ac) {
+            let wc = 0.5 * (L.wx0 + L.wx1);
+            aci = pattern::band(gu, wc - 0.33 / bw, wc + 0.33 / bw, fu / bw) * pattern::band(gy, L.wy0, L.wy0 + 0.42 / fh, fy / fh);
+        }
     }
     // Far away a room is its average over the window, seen along the eye ray.
     var rfar = vec3<f32>(0.0, 0.0, 0.0);
     if (near_k < 1.0 && win > 0.0 && dr.z > 0.0) {
-        rfar = room_mean(dr, L.wx0, L.wx1, L.wy0, L.wy1, room_w, fh, depth, rh, blinds);
+        rfar = rooms::room_mean(dr, L.wx0, L.wx1, L.wy0, L.wy1, room_w, fh, depth, rh, blind, drape, stocked);
     }
     let rlit = mix(rfar, room.albedo * room.lamp, near_k);
 
@@ -836,20 +788,28 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     // and far away every window glows by the expected share lit.
     let win_k = 1.0 - smoothstep(0.3, 0.7, max(fu / bw, fy / fh));
     let lit_f = mix(lit_p, lit ? 1.0 : 0.0, win_k);
-    let power = blown > 0.0 && hash3(id, 7.0, 13.0) < 1.2 * blown ? 0.0 : 1.0;
+    let power = blown > 0.0 && pattern::hash3(id, 7.0, 13.0) < 1.2 * blown ? 0.0 : 1.0;
     let night_glow = rlit * warm * room_night * night * lit_f * power;
     let day_glow = rlit * room_day * (ground && shop ? 8.0 : 0.55 + 0.45 * lit_f);
     let glow = night_glow + day_glow * (1.0 - night);
 
     var out_f = 0.0;
     if (blown > 0.0) {
-        let out_p = hash3(bay * 3.1, fl * 1.9, id + 61.0) < blown;
+        let out_p = pattern::hash3(bay * 3.1, fl * 1.9, id + 61.0) < blown;
         out_f = mix(blown, select(out_p, 1.0, 0.0), win_k);
     }
     // Near, what the eye ray met decides glass or wall; far, the pixel's
     // coverage (rel_k fades one into the other by the footprint).
-    var g = win;
-    if (rel_kind > 0) { g = mix(win, select(rel_kind == 1, 1.0, 0.0), rel_k); }
+    // A home's sashes: a meeting rail across the middle of most windows (and a mullion
+    // down some), 9 cm of frame drawn near; far, the glass they cover taken from its share.
+    let sash_t = pattern::hash3(id, 23.0, 5.0);
+    let sashed = residential && !(ground && shop);
+    let rail = sashed && sash_t < 0.85;
+    let mull = sashed && sash_t > 0.6 && sash_t < 0.85;
+    let sash_share = select(rail, 0.09 / max((L.wy1 - L.wy0) * fh, 0.5), 0.0) + select(mull, 0.09 / max((L.wx1 - L.wx0) * bw, 0.5), 0.0);
+    var g = win * (1.0 - sash_share);
+    var bar = 0.0;
+    if (rel_kind > 0) { g = mix(g, select(rel_kind == 1, 1.0, 0.0), rel_k); }
     var glow_k = g;
     var rough_win = max(g, door_glass);
     var wall_c = wall;
@@ -870,13 +830,18 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         else { wall_c = wall * 1.06; }
     } else if (rel_kind == 3 && in_door && rel_d > wall_d + 0.03) {
         // (A lobby's glass leaves keep their frames, as drawn on the face.)
-        wall_c = select(style == STYLE_GLASS, wall, vec3<f32>(0.12, 0.08, 0.06));
+        wall_c = select(style == STYLE_GLASS, wall, entry::door_look(id, (fract(rel_p.x / bw) - 0.3) * bw, rel_p.y - base_y, 0.4 * bw, 0.62 * fh, fu, fy));
     }
     if (rel_kind == 1) {
         // The glass, framed: a painted frame of L.frame inside its opening.
         let r = win_rect(fac, rel_p.x, rel_p.y);
         let fr = L.frame * 0.6;
-        let in_frame = 1.0 - band(rel_p.x, r.x + fr, r.y - fr, fu) * band(rel_p.y, r.z + fr, r.w - fr, fy);
+        let my = 0.5 * (r.z + r.w);
+        let mx = 0.5 * (r.x + r.y);
+        if (rail) { bar = pattern::band(rel_p.y, my - 0.045, my + 0.045, fy); }
+        if (mull) { bar = max(bar, pattern::band(rel_p.x, mx - 0.045, mx + 0.045, fu)); }
+        bar *= rel_k;
+        let in_frame = max(1.0 - pattern::band(rel_p.x, r.x + fr, r.y - fr, fu) * pattern::band(rel_p.y, r.z + fr, r.w - fr, fy), bar);
         let frame_c = select(masonry, vec3<f32>(0.86, 0.85, 0.82), vec3<f32>(0.22, 0.23, 0.24));
         wall_c = frame_c;
         g *= 1.0 - in_frame * rel_k;
@@ -885,7 +850,7 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         if (out_f > 0.0) {
             let e = min(min(rel_p.x - r.x, r.y - rel_p.x), min(rel_p.y - r.z, r.w - rel_p.y)) - fr;
             let along = rel_p.x * 3.0 + rel_p.y * 3.0;
-            let jag = 0.03 + 0.35 * pow(vnoise(along, (rel_p.x - rel_p.y) * 1.7, id + 71.0), 3.0);
+            let jag = 0.03 + 0.35 * pow(pattern::vnoise(along, (rel_p.x - rel_p.y) * 1.7, id + 71.0), 3.0);
             out_f *= 1.0 - (1.0 - smoothstep(jag - 0.01, jag + 0.01, e)) * rel_k;
         }
         rough_win = mix(g, 1.0, in_frame * rel_k * 0.4);
@@ -895,9 +860,9 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     // and a brick front's darker lintels, as their share of the pixel.
     var wall_far = wall;
     if (masonry && rel_k < 1.0) {
-        var st_cov = band(y, h - 0.7, h, fy) + 0.5 * band(y, h - 0.86, h - 0.72, fy);
-        st_cov += band(y, ground_h - 0.12, ground_h + 0.12, fy);
-        if (style != STYLE_INDUSTRIAL) { st_cov += band(u, 0.0, 0.45, fu) + band(u, W - 0.45, W, fu); }
+        var st_cov = pattern::band(y, h - 0.7, h, fy) + 0.5 * pattern::band(y, h - 0.86, h - 0.72, fy);
+        st_cov += pattern::band(y, ground_h - 0.12, ground_h + 0.12, fy);
+        if (style != STYLE_INDUSTRIAL) { st_cov += pattern::band(u, 0.0, 0.45, fu) + pattern::band(u, W - 0.45, W, fu); }
         var lin_cov = 0.0;
         if (!ground && !(y > h - 0.9) && corner >= 0.6) {
             let x = bu * bw;
@@ -906,21 +871,29 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
             let wx1 = L.wx1 * bw;
             let wy0 = L.wy0 * fh;
             let wy1 = L.wy1 * fh;
-            if (style != STYLE_ROW) { st_cov += band(yy, 0.0, 0.10, fy); }
-            st_cov += band(yy, wy0 - 0.07, wy0, fy) * band(x, wx0 - 0.08, wx1 + 0.08, fu);
+            if (style != STYLE_ROW) { st_cov += pattern::band(yy, 0.0, 0.10, fy); }
+            st_cov += pattern::band(yy, wy0 - 0.07, wy0, fy) * pattern::band(x, wx0 - 0.08, wx1 + 0.08, fu);
             if (style == STYLE_STONE || style == STYLE_STUCCO || style == STYLE_PLASTER) {
-                let outer = band(x, wx0 - 0.12, wx1 + 0.12, fu) * band(yy, wy0, wy1 + 0.12, fy);
-                let inner = band(x, wx0, wx1, fu) * band(yy, wy0, wy1, fy);
+                let outer = pattern::band(x, wx0 - 0.12, wx1 + 0.12, fu) * pattern::band(yy, wy0, wy1 + 0.12, fy);
+                let inner = pattern::band(x, wx0, wx1, fu) * pattern::band(yy, wy0, wy1, fy);
                 st_cov += max(outer - inner, 0.0);
             }
             if (style == STYLE_BRICK || style == STYLE_ROW) {
-                lin_cov = band(x, wx0 - 0.1, wx1 + 0.1, fu) * band(yy, wy1, wy1 + 0.22, fy);
+                lin_cov = pattern::band(x, wx0 - 0.1, wx1 + 0.1, fu) * pattern::band(yy, wy1, wy1 + 0.22, fy);
             }
         }
         wall_far = mix(wall, stone, clamp(st_cov, 0.0, 1.0)) * (1.0 - 0.18 * lin_cov);
     }
     let glass = mix(glass_tint(style, hue), vec3<f32>(0.02, 0.02, 0.02), out_f);
     s.base_color = mix(mix(wall_far, wall_c, rel_k), glass, g);
+    // A home's curtains behind the glass, lit through it as the wall is (their albedo through
+    // the pane's 85 %); far, their share of the window.
+    let cc = g * mix(2.0 * drape, cur, near_k);
+    s.base_color = mix(s.base_color, rooms::curtain_color(rh) * (0.85 * fold), cc);
+    // The air conditioner in front of them, its louvres 3 cm apart (zero on the mean).
+    let ca = g * mix(ac_share, aci, near_k);
+    let louvre = 1.0 + 0.25 * (1.0 - smoothstep(0.006, 0.015, fy)) * cos(6.2832 * y / 0.03);
+    s.base_color = mix(s.base_color, vec3<f32>(0.62, 0.60, 0.55) * louvre, ca);
     if (rel_kind > 0) {
         // The sky a recess sees falls off with its depth; the sun as traced.
         s.sky_visibility *= 1.0 - 0.5 * rel_k * smoothstep(0.0, 0.35, rel_d);
@@ -929,7 +902,7 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     // Far (the march faded out), a loggia's opening keeps its recess's shade
     // on the box face: the sky half seen, the sun mostly cut, the lamps too.
     let loggia_far = (1.0 - rel_k) * select(!ground && y < h - 0.9 && is_loggia(fac, bay, nb, fl), 1.0, 0.0) *
-                     band(bu, 0.06, 0.94, fu / bw) * band(fy01 * fh, 1.05, fh * 0.88, fy);
+                     pattern::band(bu, 0.06, 0.94, fu / bw) * pattern::band(fy01 * fh, 1.05, fh * 0.88, fy);
     s.sky_visibility *= 1.0 - 0.5 * loggia_far;
     s.sun_visibility *= 1.0 - 0.7 * loggia_far;
     // The wall's own grain tilts it where the ray met the wall (not trim, glass, a side).
@@ -947,8 +920,8 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
         let pf = floor(pyf);
         let pu = fract(rel_p.x / bw) - 0.5;
         let pv = fract(pyf) - 0.6;
-        let h1 = hash3(pb, pf, id + 31.0) - 0.5;
-        let h2 = hash3(pb, pf, id + 37.0) - 0.5;
+        let h1 = pattern::hash3(pb, pf, id + 31.0) - 0.5;
+        let h2 = pattern::hash3(pb, pf, id + 37.0) - 0.5;
         let pt = vec2<f32>(h1 * 0.14 + pu * 0.08, h2 * 0.14 + pv * 0.08) * rel_k;
         n_face = normalize(vec3<f32>(pt.x, pt.y, 1.0));
         s.base_color *= 1.0 + 0.16 * h1 * h2 * 4.0 * rel_k * g;
@@ -990,10 +963,13 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
     let glass_r = mix(mix(0.26, 0.06, rel_k), 1.0, out_f);
     s.roughness = mix(style == STYLE_GLASS ? 0.4 : 0.82, glass_r, rough_win);
     s.metallic = 0.0;
-    s.emissive = glow * glow_k + lamp_lum;
+    let porch = (s.base_color * (porch_lux / 3.14159265) + vec3<f32>(porch_glow)) * vec3<f32>(1.0, 0.78, 0.52) * (night * power);
+    // (The curtains hide the room behind them; at night a lit room's light comes through them, a third.)
+    let cur_glow = rooms::curtain_color(rh) * warm * (0.3 * room_night * night * lit_f * power);
+    s.emissive = glow * max(glow_k - cc - ca, 0.0) + cur_glow * cc + lamp_lum + sign_e + porch;
 
-    // What an open building cuts (building.bk): the windows' glass, or the door.
-    var hole = win;
-    if (is_door) { hole = band(bu, 0.3, 0.7, fu / bw) * band(fy01, 0.0, 0.62, fy / fh); }
+    // What an open building cuts (building.bk): the windows' glass (its sash bars left), or the door.
+    var hole = win * (1.0 - max(max(bar, cur), aci));
+    if (is_door) { hole = -pattern::band(bu, 0.3, 0.7, fu / bw) * pattern::band(fy01, 0.0, 0.62, fy / fh); }
     return Shade(s, hole);
 }

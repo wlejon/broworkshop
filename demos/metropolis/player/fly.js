@@ -28,7 +28,8 @@ export function createFlyCamera(canvas, scene, { fov: fov0 = 58 } = {}) {
         const cp = Math.cos(pitch);
         fwd[0] = -Math.sin(yaw) * cp; fwd[1] = Math.sin(pitch); fwd[2] = -Math.cos(yaw) * cp;
         scene.setCamera({
-            fov, near: 0.2, far: 16000, position: pos,
+            // (Far enough for the land past the city's ground, scenery/far_land.js.)
+            fov, near: 0.2, far: 70000, position: pos,
             target: [pos[0] + fwd[0] * 50, pos[1] + fwd[1] * 50, pos[2] + fwd[2] * 50], up,
         });
     }

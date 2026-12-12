@@ -1,0 +1,86 @@
+// lib/city/entry.bk — a building's way in from the street, as facade.bk draws
+// it on the face: the front door, painted and panelled in its casing; a
+// garage's sectional door across its front; and the lamp beside a home's
+// door, lit at night on most, with the pool of light it throws on the wall
+// about it. Every edge is filtered by the pixel's size, so far away each is
+// its mean.
+module entry;
+import pattern;
+
+const LAMP_I: f32 = 64.0;     // the lamp's intensity (cd): a 60 W globe's 800 lm over a sphere
+const LAMP_OUT: f32 = 0.35;   // its globe out from the wall (m)
+const LAMP_L: f32 = 3000.0;   // its frosted glass's luminance, lit (cd/m^2)
+
+fn pick4(t: f32, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
+    if (t < 0.25) { return a; }
+    if (t < 0.5) { return b; }
+    if (t < 0.75) { return c; }
+    return d;
+}
+
+// A front door at (lx, ly) m across and up its opening (w by h), each building's
+// painted its own colour (or varnished): its leaf in a pale casing, two columns
+// of panels, a short row above the lock rail and a tall one below (on some the
+// top row glazed), each panel ringed by its groove's shade; `fx`, `fy` the
+// pixel's size (m).
+pub fn door_look(id: f32, lx: f32, ly: f32, w: f32, h: f32, fx: f32, fy: f32) -> vec3<f32> {
+    let t = pattern::hash3(id, 5.0, 29.0);
+    var c = pick4(t * 2.0, vec3<f32>(0.74, 0.73, 0.70), vec3<f32>(0.40, 0.07, 0.06), vec3<f32>(0.07, 0.11, 0.21), vec3<f32>(0.07, 0.19, 0.11));
+    if (t >= 0.5) { c = pick4(t * 2.0 - 1.0, vec3<f32>(0.30, 0.17, 0.08), vec3<f32>(0.05, 0.05, 0.05), vec3<f32>(0.74, 0.73, 0.70), vec3<f32>(0.24, 0.31, 0.36)); }
+    let cas = 0.09;   // the casing; the panels' margin m, their grooves e
+    let leaf = pattern::band(lx, cas, w - cas, fx) * pattern::band(ly, 0.0, h - cas, fy);
+    let m = 0.13;
+    let e = 0.03;
+    let x0 = cas + m;
+    let x1 = w * 0.5 - 0.05;
+    let x2 = w * 0.5 + 0.05;
+    let x3 = w - cas - m;
+    let y0 = m + 0.08;
+    let y1 = h * 0.45;
+    let y2 = h * 0.52;
+    let y3 = h - cas - m;
+    let cols = pattern::band(lx, x0, x1, fx) + pattern::band(lx, x2, x3, fx);
+    let cols_in = pattern::band(lx, x0 + e, x1 - e, fx) + pattern::band(lx, x2 + e, x3 - e, fx);
+    let rows = pattern::band(ly, y0, y1, fy) + pattern::band(ly, y2, y3, fy);
+    let rows_in = pattern::band(ly, y0 + e, y1 - e, fy) + pattern::band(ly, y2 + e, y3 - e, fy);
+    let groove = cols * rows - cols_in * rows_in;
+    var d = c * (1.0 - 0.4 * groove);
+    if (pattern::hash3(id, 9.0, 31.0) < 0.35) {
+        d = mix(d, vec3<f32>(0.035, 0.04, 0.045), cols_in * pattern::band(ly, y2 + e, y3 - e, fy));
+    }
+    return mix(vec3<f32>(0.80, 0.79, 0.75), d, leaf);
+}
+
+// A garage's sectional door at (u, y) on a front W wide: 2.1 m up across it but
+// for 0.35 m each side, its panels' joints every 0.53 m; painted white, the
+// wall's own colour `wallc`, or stained. Its colour, and its coverage (w).
+pub fn garage_door(id: f32, wallc: vec3<f32>, u: f32, y: f32, W: f32, fu: f32, fy: f32) -> vec4<f32> {
+    let gd = pattern::band(u, 0.35, W - 0.35, fu) * pattern::band(y, 0.0, 2.1, fy);
+    let t = pattern::hash3(id, 17.0, 3.0);
+    var gc = select(t < 0.55, vec3<f32>(0.74, 0.73, 0.70), wallc * 0.92);
+    if (t > 0.85) { gc = vec3<f32>(0.28, 0.17, 0.09); }
+    let seam = pattern::pulse(y / 0.53, 0.0, 0.05, fy / 0.53);
+    return vec4<f32>(gc * (1.0 - 0.45 * seam), gd);
+}
+
+struct Lamp {
+    body: f32,    // the fixture's coverage of the pixel (its dark metal)
+    glass: f32,   // its frosted glass's
+    glow: f32,    // that glass's luminance (cd/m^2), lit
+    lux: f32,     // the light it throws on the wall here (lux), lit
+}
+
+// The lamp beside a front door whose middle is `ud` across the face, the door
+// `dw` wide and `dh` high: at (u, y) on the wall, its fixture (a small lantern
+// on one side of the door, near its head) and the light it throws there, as a
+// point `LAMP_OUT` off the wall: E = I d / r^3. Some homes leave it off.
+pub fn porch_lamp(id: f32, u: f32, y: f32, ud: f32, dw: f32, dh: f32, fu: f32, fy: f32) -> Lamp {
+    let side = select(pattern::hash3(id, 31.0, 2.0) < 0.5, -1.0, 1.0);
+    let lu = ud + side * (0.5 * dw + 0.25);
+    let ly = dh - 0.2;
+    let body = pattern::band(u, lu - 0.08, lu + 0.08, fu) * pattern::band(y, ly - 0.16, ly + 0.14, fy);
+    let glass = pattern::band(u, lu - 0.055, lu + 0.055, fu) * pattern::band(y, ly - 0.11, ly + 0.08, fy);
+    let lit = pattern::hash3(id, 31.0, 7.0) < 0.6;
+    let r2 = (u - lu) * (u - lu) + (y - ly) * (y - ly) + LAMP_OUT * LAMP_OUT;
+    return Lamp(body, glass, select(lit, LAMP_L, 0.0), select(lit, LAMP_I * LAMP_OUT / (r2 * sqrt(r2)), 0.0));
+}

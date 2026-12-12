@@ -19,6 +19,7 @@ module piece;
 import scene;
 import mesh;
 import facade;
+import pattern;
 from scene import camera;
 
 pub const KIND_FOUNDATION: i32 = 0;
@@ -194,7 +195,7 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
     let Z = qrot(q, vec3<f32>(sn, 0.0, c));
     let eye = normalize(v.world_pos);
     let broken = is_broken(rough, n);
-    let fpx = facade::fw1(lp.x) + facade::fw1(lp.y) + facade::fw1(lp.z) + 0.001;
+    let fpx = pattern::fw1(lp.x) + pattern::fw1(lp.y) + pattern::fw1(lp.z) + 0.001;
 
     s.metallic = 0.0;
     s.emissive = vec3<f32>(0.0, 0.0, 0.0);
@@ -240,7 +241,7 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
         if (mat == MAT_MASONRY) {
             // Brick and mortar in section, courses of 75 mm, the wall's own colour.
             let row = floor(b / 0.075);
-            let mortar = max(facade::pulse(b / 0.075, 0.0, 0.16, fpx / 0.075), facade::pulse(a / 0.23 + 0.5 * row, 0.0, 0.06, fpx / 0.23));
+            let mortar = max(pattern::pulse(b / 0.075, 0.0, 0.16, fpx / 0.075), pattern::pulse(a / 0.23 + 0.5 * row, 0.0, 0.06, fpx / 0.23));
             let brick = facade::wall_color(style, v.v3.w) * (0.85 + 0.3 * speck);
             s.base_color = mix(brick, vec3<f32>(0.46, 0.44, 0.40), mortar * 0.85);
             s.roughness = 0.95;
@@ -288,12 +289,12 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
             }
         }
         // Inside the building: a floor, a ceiling, a wall's inner face, a column.
-        let rh = facade::hash3(floor(lp.x / 6.0), floor(lp.y / 3.0), id);
+        let rh = pattern::hash3(floor(lp.x / 6.0), floor(lp.y / 3.0), id);
         let office = style == facade::STYLE_GLASS || style == facade::STYLE_OFFICE;
         if (kind == KIND_SLAB && n.y > 0.5) {
             if (office) {
                 // Carpet tiles, half a metre.
-                let t = facade::hash3(floor(lp.x / 0.5), floor(lp.z / 0.5), id + 3.0);
+                let t = pattern::hash3(floor(lp.x / 0.5), floor(lp.z / 0.5), id + 3.0);
                 s.base_color = mix(vec3<f32>(0.20, 0.22, 0.26), vec3<f32>(0.30, 0.30, 0.31), fract(rh * 3.1)) * (0.92 + 0.16 * t);
                 s.roughness = 0.95;
             } else if (style == facade::STYLE_INDUSTRIAL || style == facade::STYLE_PLANT) {
@@ -302,8 +303,8 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
             } else {
                 // Boards 15 cm wide, each its own shade, their joints dark.
                 let board = floor(lp.x / 0.15);
-                let t = facade::hash3(board, floor(lp.z / 2.4 + facade::hash3(board, 1.0, id)), id + 5.0);
-                let jn = facade::pulse(lp.x / 0.15, 0.0, 0.05, fpx / 0.15);
+                let t = pattern::hash3(board, floor(lp.z / 2.4 + pattern::hash3(board, 1.0, id)), id + 5.0);
+                let jn = pattern::pulse(lp.x / 0.15, 0.0, 0.05, fpx / 0.15);
                 s.base_color = mix(vec3<f32>(0.36, 0.22, 0.12), vec3<f32>(0.48, 0.34, 0.20), t) * (1.0 - 0.5 * jn);
                 s.roughness = 0.6;
             }
@@ -311,7 +312,7 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
             // Ceilings: an office's tiles on a grid, a home's plaster.
             var cc = vec3<f32>(0.70, 0.69, 0.66);
             if (office) {
-                let g = max(facade::pulse(lp.x / 0.6, 0.0, 0.04, fpx / 0.6), facade::pulse(lp.z / 0.6, 0.0, 0.04, fpx / 0.6));
+                let g = max(pattern::pulse(lp.x / 0.6, 0.0, 0.04, fpx / 0.6), pattern::pulse(lp.z / 0.6, 0.0, 0.04, fpx / 0.6));
                 cc = mix(cc, vec3<f32>(0.55, 0.55, 0.55), g);
             }
             s.base_color = cc;
@@ -325,18 +326,18 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
                 // Plaster, the rooms' colour, a skirting board at the floor.
                 let wc = mix(vec3<f32>(0.62, 0.58, 0.50), vec3<f32>(0.48, 0.52, 0.56), rh);
                 let fy = fract((lp.y - v.v2.x) / v.v1.w);
-                let skirt = select(lp.y < v.v2.x, facade::band(lp.y, 0.0, 0.1, fpx), facade::band(fy * v.v1.w, 0.3, 0.4, fpx));
+                let skirt = select(lp.y < v.v2.x, pattern::band(lp.y, 0.0, 0.1, fpx), pattern::band(fy * v.v1.w, 0.3, 0.4, fpx));
                 s.base_color = mix(wc, vec3<f32>(0.85, 0.84, 0.80), skirt);
                 s.roughness = 0.85;
             }
         } else if (roofk) {
             // Under a pitched roof: rafters 0.6 m apart over boards.
-            let raf = facade::pulse(lp.x / 0.6, 0.0, 0.12, fpx / 0.6);
+            let raf = pattern::pulse(lp.x / 0.6, 0.0, 0.12, fpx / 0.6);
             s.base_color = mix(vec3<f32>(0.40, 0.30, 0.20), vec3<f32>(0.30, 0.21, 0.13), raf) * (0.85 + 0.3 * vn3(vec3<f32>(lp.x * 0.5, 0.0, lp.z * 6.0), 29u));
             s.roughness = 0.85;
         } else {
             // Columns, slab edges, foundations: cast concrete, its formwork's lines.
-            let fl = facade::pulse(lp.y / 1.2, 0.0, 0.02, fpx / 1.2);
+            let fl = pattern::pulse(lp.y / 1.2, 0.0, 0.02, fpx / 1.2);
             s.base_color = vec3<f32>(0.50, 0.49, 0.46) * (0.9 + 0.2 * vn3(lp * 2.0, 3u)) * (1.0 - 0.25 * fl);
             if (kind == KIND_FOUNDATION) { s.base_color *= 0.75; }
             s.roughness = 0.9;
@@ -369,7 +370,7 @@ pub fn shade(v: mesh::Vertex, s_in: mesh::Surface, look: Look, yaw: f32, mass_y:
         let facing = clamp(0.4 + 0.6 * s.normal.y, 0.0, 1.0);
         let e2 = 2.0 * 1600.0 * 7.0 / (30.0 * (49.0 + dy * dy)) * facing;
         // (Out where the blast took the power, as its building's lamps (facade.bk).)
-        let power = select(facade::hash3(id, 7.0, 13.0) < 1.2 * look.blown, 0.0, 1.0);
+        let power = select(pattern::hash3(id, 7.0, 13.0) < 1.2 * look.blown, 0.0, 1.0);
         let lamps = s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e2 * look.night * power / 3.14159265);
         // The lamps reach every moved piece; the rooms' glow behind its glass
         // goes out with the coat (where the facade's own lamp term is the

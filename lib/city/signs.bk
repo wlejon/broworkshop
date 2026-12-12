@@ -1,0 +1,151 @@
+// lib/city/signs.bk — a shop's sign over its window, as facade.bk draws it on
+// a ground floor of shops: each shop two to four bays wide, a fascia across
+// its top in the shop's own paint (or the wall's) with its name lettered
+// across the middle, light on dark or dark on light, in a 5 x 5 block
+// letter; lit from within at night on most. Far, the name is its letters'
+// mean ink.
+module signs;
+import pattern;
+
+// The letters' set cells over their name's (5 and a gap a letter), over the names.
+const INK_MEAN: f32 = 0.441;
+const NAMES: f32 = 32.0;
+
+pub struct Sign {
+    wall: vec3<f32>,   // the face with the fascia painted on it
+    glow: vec3<f32>,   // the lettering's colour where it is lit at night, by its coverage
+}
+
+// A letter's 5 x 5 cells (1 A .. 26 Z), bit 24 the top left, row by row.
+fn glyph(c: u32) -> u32 {
+    if (c == 1u) { return 15269425u; }
+    if (c == 2u) { return 32045630u; }
+    if (c == 3u) { return 16269839u; }
+    if (c == 4u) { return 32032318u; }
+    if (c == 5u) { return 33061407u; }
+    if (c == 6u) { return 33061392u; }
+    if (c == 7u) { return 16272943u; }
+    if (c == 8u) { return 18415153u; }
+    if (c == 9u) { return 32641183u; }
+    if (c == 10u) { return 7408204u; }
+    if (c == 11u) { return 19554962u; }
+    if (c == 12u) { return 17318431u; }
+    if (c == 13u) { return 18732593u; }
+    if (c == 14u) { return 18667121u; }
+    if (c == 15u) { return 15255086u; }
+    if (c == 16u) { return 32045584u; }
+    if (c == 17u) { return 15259213u; }
+    if (c == 18u) { return 32045714u; }
+    if (c == 19u) { return 16267326u; }
+    if (c == 20u) { return 32641156u; }
+    if (c == 21u) { return 18400814u; }
+    if (c == 22u) { return 18400580u; }
+    if (c == 23u) { return 18405233u; }
+    if (c == 24u) { return 18157905u; }
+    if (c == 25u) { return 18157700u; }
+    if (c == 26u) { return 32575775u; }
+    return 0u;   // (27: a space)
+}
+
+// A shop's name, its letters 5 bits each (0 ends it), six to a word of the pair.
+fn name_of(k: i32) -> vec2<u32> {
+    if (k == 0) { return vec2<u32>(857910306u, 0u); }    // BAKERY
+    if (k == 1) { return vec2<u32>(170019u, 0u); }       // CAFE
+    if (k == 2) { return vec2<u32>(47777040u, 803u); }   // PHARMACY
+    if (k == 3) { return vec2<u32>(20299234u, 0u); }     // BOOKS
+    if (k == 4) { return vec2<u32>(307364u, 0u); }       // DELI
+    if (k == 5) { return vec2<u32>(647576966u, 20u); }   // FLORIST
+    if (k == 6) { return vec2<u32>(20102419u, 0u); }     // SHOES
+    if (k == 7) { return vec2<u32>(676710445u, 0u); }    // MARKET
+    if (k == 8) { return vec2<u32>(609306658u, 0u); }    // BARBER
+    if (k == 9) { return vec2<u32>(1927472u, 0u); }      // PIZZA
+    if (k == 10) { return vec2<u32>(620110900u, 0u); }   // TAILOR
+    if (k == 11) { return vec2<u32>(374818u, 0u); }      // BANK
+    if (k == 12) { return vec2<u32>(608654380u, 25u); }  // LAUNDRY
+    if (k == 13) { return vec2<u32>(19052836u, 0u); }    // DINER
+    if (k == 14) { return vec2<u32>(609336903u, 25u); }  // GROCERY
+    if (k == 15) { return vec2<u32>(305451535u, 449u); } // OPTICIAN
+    if (k == 16) { return vec2<u32>(180542634u, 18u); }  // JEWELER
+    if (k == 17) { return vec2<u32>(648692u, 0u); }      // TOYS
+    if (k == 18) { return vec2<u32>(178487u, 0u); }      // WINE
+    if (k == 19) { return vec2<u32>(180501998u, 19u); }  // NOODLES
+    if (k == 20) { return vec2<u32>(176280226u, 18u); }  // BUTCHER
+    if (k == 21) { return vec2<u32>(182490499u, 626u); } // CLEANERS
+    if (k == 22) { return vec2<u32>(57821224u, 178u); }  // HARDWARE
+    if (k == 23) { return vec2<u32>(18466u, 0u); }       // BAR
+    if (k == 24) { return vec2<u32>(523076788u, 431u); } // TEA ROOM
+    if (k == 25) { return vec2<u32>(9719475u, 0u); }     // SUSHI
+    if (k == 26) { return vec2<u32>(650288162u, 0u); }   // BAGELS
+    if (k == 27) { return vec2<u32>(20584743u, 0u); }    // GIFTS
+    if (k == 28) { return vec2<u32>(3460781u, 0u); }     // MUSIC
+    if (k == 29) { return vec2<u32>(643248u, 0u); }      // PETS
+    if (k == 30) { return vec2<u32>(20098338u, 0u); }    // BIKES
+    return vec2<u32>(20417588u, 0u);                     // TACOS
+}
+
+fn name_at(id: f32, bay: f32) -> i32 {
+    let span = 2.0 + floor(pattern::hash3(id, 17.0, 3.0) * 3.0);
+    return i32(min(floor(pattern::hash3(floor(bay / span), id, 43.0) * NAMES), NAMES - 1.0));
+}
+
+// Whether the shop at `bay` is a place to eat or drink: CAFE, PIZZA, DINER, NOODLES, BAR,
+// TEA ROOM, SUSHI, TACOS (interior_shop.js's EATERIES, which sets its tables).
+pub fn eatery(id: f32, bay: f32) -> bool {
+    let k = name_at(id, bay);
+    return k == 1 || k == 9 || k == 13 || k == 19 || k == 23 || k == 24 || k == 25 || k == 31;
+}
+
+fn letter(w: vec2<u32>, i: u32) -> u32 {
+    if (i < 6u) { return (w.x >> (5u * i)) & 31u; }
+    return (w.y >> (5u * (i - 6u))) & 31u;
+}
+
+// The sign at a point of a shop front: `bay` its bay, `bu` across it (0..1), `fy01` up the
+// floor (fh high, bays bw wide), `fu`, `fy` the pixel's size (m); `wall` the face's colour;
+// `blown` how much of the street's power a strike has cut.
+pub fn shop_sign(id: f32, bay: f32, bu: f32, fy01: f32, fu: f32, fy: f32, fh: f32, bw: f32, wall: vec3<f32>, blown: f32) -> Sign {
+    let span = 2.0 + floor(pattern::hash3(id, 17.0, 3.0) * 3.0);
+    let unit = floor(bay / span);
+    let uh = pattern::hash3(unit, id, 23.0);
+    let fb = pattern::band(fy01, 0.78, 0.95, fy / fh);
+    var board = wall;
+    var ink_c = vec3<f32>(0.04, 0.04, 0.04);
+    if (uh < 0.18) { board = vec3<f32>(0.025, 0.025, 0.028); ink_c = vec3<f32>(0.75, 0.73, 0.66); }
+    else if (uh < 0.32) { board = vec3<f32>(0.03, 0.045, 0.09); ink_c = vec3<f32>(0.78, 0.76, 0.70); }
+    else if (uh < 0.42) { board = vec3<f32>(0.22, 0.035, 0.03); ink_c = vec3<f32>(0.80, 0.76, 0.62); }
+    else if (uh < 0.52) { board = vec3<f32>(0.035, 0.10, 0.06); ink_c = vec3<f32>(0.62, 0.50, 0.22); }
+    else if (uh < 0.64) { board = vec3<f32>(0.62, 0.61, 0.58); ink_c = vec3<f32>(0.05, 0.05, 0.06); }
+    else if (uh < 0.72) { board = vec3<f32>(0.13, 0.075, 0.04); ink_c = vec3<f32>(0.66, 0.55, 0.30); }
+    else if (uh < 0.80) { board = vec3<f32>(0.50, 0.44, 0.33); ink_c = vec3<f32>(0.12, 0.05, 0.04); }
+    else { ink_c = select(dot(wall, vec3<f32>(0.33, 0.33, 0.33)) > 0.3, vec3<f32>(0.05, 0.05, 0.06), vec3<f32>(0.80, 0.78, 0.72)); }
+    // Its name, centred: letters as tall as the fascia's middle (0.1 of the floor), smaller
+    // where the name would fill more than 0.85 of the shop's width.
+    let w = name_of(name_at(id, bay));
+    var n = 0u;
+    for (var i = 0u; i < 12u; i += 1u) { if (letter(w, i) != 0u) { n = i + 1u; } }
+    let shop_w = span * bw;
+    var px = 0.1 * fh / 5.0;
+    px = min(px, 0.85 * shop_w / (6.0 * f32(n) - 1.0));
+    let name_w = (6.0 * f32(n) - 1.0) * px;
+    let s01 = (bay - unit * span + bu) / span;
+    let nx = (s01 - 0.5) * shop_w + 0.5 * name_w;
+    let yy = fy01 * fh - (0.865 * fh - 2.5 * px);
+    let in_name = pattern::band(nx, 0.0, name_w, fu) * pattern::band(yy, 0.0, 5.0 * px, fy);
+    var ink = INK_MEAN;
+    // (Its cells drawn while a pixel is well under one, faded to their mean as it nears it.)
+    let lk = 1.0 - smoothstep(0.25 * px, 0.7 * px, max(fu, fy));
+    if (lk > 0.0 && in_name > 0.0) {
+        let cx = u32(max(floor(nx / px), 0.0));
+        let row = 4u - min(u32(max(floor(yy / px), 0.0)), 4u);
+        let col = cx % 6u;
+        var g = 0.0;
+        if (col < 5u) {
+            let bits = glyph(letter(w, cx / 6u));
+            g = f32((bits >> (24u - (row * 5u + col))) & 1u);
+        }
+        ink = mix(ink, g, lk);
+    }
+    ink *= in_name;
+    let lit = pattern::hash3(unit, id, 41.0) < 0.6 && !(blown > 0.0 && pattern::hash3(id, 7.0, 13.0) < 1.2 * blown);
+    return Sign(mix(wall, mix(board, ink_c, ink), fb), select(lit, ink_c * (ink * fb), vec3<f32>(0.0, 0.0, 0.0)));
+}

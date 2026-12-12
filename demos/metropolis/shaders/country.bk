@@ -1,0 +1,196 @@
+// The open country about and between the city's districts: where its woods
+// stand. One description for every distance: the ground shader
+// (ground_mesh.bk) paints the woods' canopy from it where trees are not
+// drawn, and scenery/country.js (its JS twin, the same integer hashes) stands
+// the trees drawn near the eye in the same places.
+module country;
+
+// Two independent values in [0, 1) for an integer cell (pcg2d, Jarzynski and
+// Olano).
+pub fn hash22(c: vec2<f32>) -> vec2<f32> {
+    var v = vec2<u32>(vec2<i32>(c)) * 1664525u + vec2<u32>(1013904223u);
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> vec2<u32>(16u));
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v = v ^ (v >> vec2<u32>(16u));
+    return vec2<f32>(v >> vec2<u32>(8u)) * (1.0 / 16777216.0);
+}
+
+pub fn vnoise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (vec2<f32>(3.0, 3.0) - f * 2.0);
+    let a = hash22(i).x;
+    let b = hash22(i + vec2<f32>(1.0, 0.0)).x;
+    let c = hash22(i + vec2<f32>(0.0, 1.0)).x;
+    let d = hash22(i + vec2<f32>(1.0, 1.0)).x;
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+fn sstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = clamp((x - a) / (b - a), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// How much of the open land at (x, z) is wood, 0 .. 1: patches a few hundred
+// metres across, thicker out of town (r from the world's middle).
+pub fn woods(x: f32, z: f32) -> f32 {
+    let p = vec2<f32>(x, z);
+    let n = vnoise2(p * 0.0036 + vec2<f32>(11.3, 4.7));
+    let outer_bias = sstep(1200.0, 3200.0, length(p)) * 0.22;
+    return max(0.0, sstep(0.46, 0.76, n + outer_bias));
+}
+
+// Cellular noise: (distance to the nearest jittered point, to the second
+// nearest, the nearest's cell).
+fn worley(p: vec2<f32>) -> vec4<f32> {
+    let i = floor(p);
+    var f1 = 9.0;
+    var f2 = 9.0;
+    var id = vec2<f32>(0.0);
+    for (var y = -1; y <= 1; y += 1) {
+        for (var x = -1; x <= 1; x += 1) {
+            let c = i + vec2<f32>(x as f32, y as f32);
+            let o = hash22(c);
+            let d = length(c + o - p);
+            if (d < f1) { f2 = f1; f1 = d; id = c; } else if (d < f2) { f2 = d; }
+        }
+    }
+    return vec4<f32>(f1, f2, id.x, id.y);
+}
+
+// The share of a pixel `f` metres wide at `x` that falls on (-inf, w]: a
+// box-filtered step.
+fn under(x: f32, w: f32, f: f32) -> f32 {
+    return clamp((w - x) / f + 0.5, 0.0, 1.0);
+}
+
+// Stripes along x of `period` metres, `duty` of each dark, as the pixel sees
+// them: their mean share once a pixel spans them.
+fn rows(x: f32, period: f32, duty: f32, f: f32) -> f32 {
+    let k = 1.0 - sstep(0.25 * period, 0.6 * period, f);
+    if (k <= 0.0) { return duty; }
+    let t = fract(x / period) * period;
+    return mix(duty, under(t, duty * period, max(f, 1.0e-3)), k);
+}
+
+// The farmland's districts are about this across (m), each laid out on its
+// own bearing.
+const DISTRICT: f32 = 900.0;
+
+// The crops (linear albedo): pasture, hay meadow, young cereal, ripe wheat,
+// pale barley, ploughed soil, stubble, rapeseed in flower.
+fn crop_color(k: f32) -> vec3<f32> {
+    if (k < 0.24) { return vec3<f32>(0.062, 0.094, 0.036); }
+    if (k < 0.38) { return vec3<f32>(0.094, 0.106, 0.050); }
+    if (k < 0.52) { return vec3<f32>(0.058, 0.104, 0.032); }
+    if (k < 0.66) { return vec3<f32>(0.185, 0.150, 0.078); }
+    if (k < 0.75) { return vec3<f32>(0.205, 0.180, 0.110); }
+    if (k < 0.86) { return vec3<f32>(0.088, 0.066, 0.046); }
+    if (k < 0.985) { return vec3<f32>(0.160, 0.138, 0.088); }
+    return vec3<f32>(0.280, 0.245, 0.060);
+}
+
+// The open land's surface at `p` (world xz), `h` its height, `slope` 1 less
+// its normal's y, seen by a pixel `fw` metres across: its colour (linear
+// albedo) and roughness. Meadow near the town; farther out, farmland in
+// parcels of a few hundred metres, each district of them laid out on its own
+// bearing, the fields of one crop each (their rows, tramlines and mowing
+// stripes up close), hedged along many of their borders; the woods
+// (`woods`) over both, crowns mottling them; rock on the high tops and steep
+// sides. Every pattern gives way to its mean as the pixel grows past it, so
+// the land seen from 10 km is what it is from the field's edge, averaged.
+pub fn land(p: vec2<f32>, h: f32, slope: f32, fw: f32) -> vec4<f32> {
+    let r = length(p);
+    let tone = 0.9 + 0.2 * vnoise2(p * 0.004 + vec2<f32>(3.0, 8.0));
+    let patchy = 1.0 + 0.16 * (vnoise2(p * 0.03) - 0.5) * (1.0 - sstep(6.0, 30.0, fw));
+    let grain = 1.0 + 0.10 * (vnoise2(p * 0.6) - 0.5) * (1.0 - sstep(0.3, 1.5, fw));
+    // Rough grass: tussocks and seed heads over a green sward.
+    var col = vec3<f32>(0.080, 0.100, 0.046) * mix(1.0, 0.85 + 0.3 * vnoise2(p * 0.07 + vec2<f32>(5.0, 1.0)), 1.0 - sstep(4.0, 16.0, fw));
+
+    // The districts of fields (cells ~DISTRICT m): farmed more the farther out.
+    let rq = p / DISTRICT;
+    let reg = worley(rq);
+    let rh = hash22(reg.zw + vec2<f32>(91.0, 7.0));
+    let farm_share = sstep(2000.0, 4200.0, r) * 0.85 + 0.1;
+    let region_edge = 0.5 * (reg.y - reg.x) * DISTRICT;
+    // Hedgerows and tree lines, 4-10 m across.
+    let hw = 2.0 + 3.0 * vnoise2(p * 0.03);
+    var hedge = 0.0;
+    if (rh.x < farm_share) {
+        let ang = rh.y * 3.14159;
+        let ca = cos(ang);
+        let sa = sin(ang);
+        let q = vec2<f32>(ca * p.x + sa * p.y, -sa * p.x + ca * p.y);
+        let sz = vec2<f32>(90.0 + 170.0 * hash22(reg.zw + vec2<f32>(3.0, 5.0)).x, 160.0 + 300.0 * hash22(reg.zw + vec2<f32>(8.0, 2.0)).y);
+        let cell = floor(q / sz);
+        let lq = q - cell * sz;
+        let fh = hash22(cell + reg.zw * 37.0);
+        var c = crop_color(fh.x) * (0.88 + 0.24 * fh.y);
+        // Rows along the field's length, tramlines every 24 m; a pasture's
+        // mowing in 6 m swathes.
+        if (fh.x >= 0.38 && fh.x < 0.985 && !(fh.x >= 0.75 && fh.x < 0.86)) {
+            c *= 1.0 - 0.18 * rows(lq.x, 0.75, 0.4, fw);
+            c *= 1.0 - 0.35 * rows(lq.x + 0.3, 24.0, 0.035, fw);
+        } else if (fh.x < 0.38) {
+            c *= 1.0 + 0.10 * (rows(lq.x, 12.0, 0.5, fw) - 0.5);
+        } else if (fh.x >= 0.75 && fh.x < 0.86) {
+            c *= 1.0 - 0.22 * rows(lq.x, 0.9, 0.5, fw);   // ploughed furrows
+        }
+        // A field's headland, a few metres of worn margin round it.
+        let e = min(min(lq.x, sz.x - lq.x), min(lq.y, sz.y - lq.y));
+        let margin = under(e, 3.0, fw) * (1.0 - sstep(15.0, 60.0, fw)) + (6.0 / (sz.x + sz.y)) * sstep(15.0, 60.0, fw);
+        c = mix(c, vec3<f32>(0.11, 0.115, 0.06), 0.6 * margin);
+        col = c;
+        // Hedgerows along most fields' borders and the districts' edges.
+        let hedged = hash22(cell + vec2<f32>(13.0, 29.0)).x < 0.65;
+        let he = min(select(hedged, e, 1.0e4), region_edge);
+        let near_h = under(he, hw, fw);
+        let mean_h = clamp(2.0 * hw * (select(hedged, 1.0 / sz.x + 1.0 / sz.y, 0.0) + 1.0 / DISTRICT), 0.0, 1.0);
+        hedge = mix(near_h, mean_h, sstep(20.0, 80.0, fw));
+    } else {
+        // Meadow: hedges along the districts' edges alone.
+        hedge = mix(under(region_edge, hw, fw), clamp(2.0 * hw / DISTRICT, 0.0, 1.0), sstep(20.0, 80.0, fw));
+    }
+    col *= tone * patchy * grain;
+
+    // The canopy of hedges and woods: crowns lit and shaded, gaps between
+    // them dark, all of it its mean once the crowns are under a pixel.
+    let crowns = worley(p / 5.5);
+    let crown_k = 1.0 - sstep(1.5, 6.0, fw);
+    // (A canopy's own shade, its crowns' undersides and the gaps between
+    // them, keeps its mean well under its leaves' albedo.)
+    let crown_t = mix(0.66, 0.40 + 0.55 * (1.0 - crowns.x) + 0.25 * (hash22(crowns.zw).x - 0.5), crown_k);
+    let conifer = sstep(0.55, 0.75, vnoise2(p * 0.006 + vec2<f32>(40.0, 2.0)));
+    let canopy = mix(vec3<f32>(0.050, 0.080, 0.030), vec3<f32>(0.030, 0.052, 0.028), conifer) * crown_t * tone;
+    let wd = woods(p.x, p.y);
+    col = mix(col, canopy, clamp(max(wd, hedge), 0.0, 1.0));
+
+    // Rock on the high tops and the steep sides.
+    let rock_c = vec3<f32>(0.18, 0.17, 0.145) * tone * patchy;
+    let rock = max(sstep(150.0, 230.0, h) * 0.78, 0.72 * sstep(0.14, 0.36, slope));
+    col = mix(col, rock_c, rock);
+    var rough = mix(0.9, 0.95, wd);
+
+    // Ponds and small lakes on the level ground, one to a 600 m cell in
+    // four out of ten: 20 to 90 m across, their shores wandering, a ring of
+    // reeds and mud about them; still water that mirrors the sky. Out of
+    // woods and off the rock; under a pixel's worth, the land's again.
+    let pc = worley(p / 600.0);
+    let ph = hash22(pc.zw + vec2<f32>(71.0, 3.0));
+    if (ph.x < 0.4) {
+        let ctr = (pc.zw + hash22(pc.zw)) * 600.0;
+        let r = 20.0 + 70.0 * ph.y;
+        let wob = 1.0 + 0.5 * (vnoise2((p - ctr) * 0.03 + pc.zw * 7.0) - 0.5);
+        let d = length(p - ctr) * wob;
+        let keep = (1.0 - sstep(r, 4.0 * r, fw)) * (1.0 - sstep(0.03, 0.08, slope)) * (1.0 - sstep(0.2, 0.5, wd)) * (1.0 - rock);
+        let shore = under(d, r + 4.0, fw) * keep;
+        let water = under(d, r, fw) * keep;
+        col = mix(col, vec3<f32>(0.07, 0.072, 0.04) * tone, shore);
+        col = mix(col, vec3<f32>(0.018, 0.026, 0.024), water);
+        rough = mix(rough, 0.05, water);
+    }
+    return vec4<f32>(col, rough);
+}

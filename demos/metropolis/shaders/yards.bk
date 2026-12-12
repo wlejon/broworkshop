@@ -1,0 +1,402 @@
+// The front gardens' edges (scenery/yards.js): hedges, picket fences and low
+// walls, one panel an instance, each its unit shape stretched to its record's
+// length, height and depth at its place and turn. A hedge's surface is pushed
+// into lumps by a noise over the world (so the panels of one hedge meet
+// without a seam) and drawn as clipped leaves, sprays and the shade between
+// them, faded to their mean as a pixel grows; a fence is painted, a wall
+// brick, stone or render under its coping, a back fence stained boards; the drives and paths paved,
+// concrete, asphalt, blocks, slabs or brick; a mailbox painted steel, a wheelie
+// bin moulded plastic (and the power lines' poles, scenery/powerlines.js). Each is racked to the ground's
+// slope along it. A strike flattens them away from it once its front has come
+// (or takes them, in the crater; the paving it only takes), as the street
+// furniture falls (street_props.bk). At night the street lamps light them as
+// they light the ground at their foot.
+module hook;
+import scene;
+import mesh;
+import custom;
+
+struct Params {
+    now: f32,       // the physics' clock (s, main.js simT): sent while something falls or dust settles
+    night: f32,     // 0 day .. 1 night
+    fall_t: f32,    // how long the kind takes to go over (s)
+    lamps: f32,     // the street lamps on (1) or off (0)
+    // The last two impacts: where each struck, when (on `now`'s clock), how far it wrecked (0: none).
+    g0x: f32,
+    g0z: f32,
+    g0t: f32,
+    g0r: f32,
+    g1x: f32,
+    g1z: f32,
+    g1t: f32,
+    g1r: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+// Four a panel: (x, y, z, yaw); (length, height, depth, seed); (hit, tilt, dir, taken: -1);
+// (lux: the street lamps' illuminance at its foot by night, 0, 0, 0).
+@binding(4, 14) var recs: read_buffer<vec4<f32>>;
+
+const PI_F: f32 = 3.14159265;
+const BLAST_V: f32 = 500.0;
+
+fn turn_xz(p: vec3<f32>, c: f32, s: f32) -> vec3<f32> {
+    return vec3<f32>(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+
+fn hash3(p: vec3<f32>) -> f32 {
+    var u = vec3<u32>(vec3<i32>(floor(p)) + vec3<i32>(65536, 65536, 65536));
+    u = u * 1664525u + vec3<u32>(1013904223u);
+    u.x += u.y * u.z;
+    u.y += u.z * u.x;
+    u.z += u.x * u.y;
+    u = u ^ (u >> vec3<u32>(16u));
+    u.x += u.y * u.z;
+    return ((u.x >> 8u) as f32) * (1.0 / 16777216.0);
+}
+
+fn vnoise3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (vec3<f32>(3.0, 3.0, 3.0) - f * 2.0);
+    let a = mix(hash3(i), hash3(i + vec3<f32>(1.0, 0.0, 0.0)), u.x);
+    let b = mix(hash3(i + vec3<f32>(0.0, 1.0, 0.0)), hash3(i + vec3<f32>(1.0, 1.0, 0.0)), u.x);
+    let c = mix(hash3(i + vec3<f32>(0.0, 0.0, 1.0)), hash3(i + vec3<f32>(1.0, 0.0, 1.0)), u.x);
+    let d = mix(hash3(i + vec3<f32>(0.0, 1.0, 1.0)), hash3(i + vec3<f32>(1.0, 1.0, 1.0)), u.x);
+    return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
+}
+
+// Coverage of [a, b] by a pixel at x of footprint f.
+fn band(x: f32, a: f32, b: f32, f: f32) -> f32 {
+    return clamp((x - a) / f + 0.5, 0.0, 1.0) - clamp((x - b) / f + 0.5, 0.0, 1.0);
+}
+
+// Coverage of a periodic stripe, [0, duty) of each unit period, by a pixel of footprint f (periods).
+fn stripe(x: f32, duty: f32, f: f32) -> f32 {
+    let u = fract(x);
+    let c = band(u, 0.0, duty, f) + band(u, 1.0, 1.0 + duty, f) + band(u, -1.0, duty - 1.0, f);
+    return mix(c, duty, smoothstep(0.25, 0.5, f));
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let i = v.instance_index;
+    let r0 = recs[i * 4];
+    let r1 = recs[i * 4 + 1];
+    let r2 = recs[i * 4 + 2];
+    let r3 = recs[i * 4 + 3];
+    let sc = r1.xyz;
+    var lp = v.pos * sc;
+    var ln = normalize(v.normal / sc);
+    let c = cos(r0.w);
+    let s = sin(r0.w);
+    // A hedge's lumps: pushed out and in along its surface by the world's noise.
+    if (v.uv.x < 0.5) {
+        let w = turn_xz(lp, c, s) + r0.xyz;
+        let n = vnoise3(w * 1.6) * 0.65 + vnoise3(w * 4.1 + vec3<f32>(7.0, 1.0, 3.0)) * 0.35;
+        lp += ln * (0.14 * (n - 0.5) * smoothstep(0.0, 0.4, lp.y));
+    }
+    // Racked to the ground's slope along it (each upright stays upright).
+    var q = turn_xz(lp + vec3<f32>(0.0, lp.x * r3.y, 0.0), c, s);
+    var nw = turn_xz(normalize(ln - vec3<f32>(ln.y * r3.y, 0.0, 0.0)), c, s);
+    // Flattened: about its foot toward `dir`, faster as it goes; or taken in the crater.
+    let tau = params.now - r2.x;
+    if (tau > 0.0) {
+        if (r2.w < 0.0) {
+            q = vec3<f32>(0.0, -100000.0, 0.0);
+        } else {
+            let k = clamp(tau / params.fall_t, 0.0, 1.0);
+            // (A door's hood, its house down: it comes down off the wall with it as it goes over.)
+            // (Its felt marked 14.25 and its timber 22.25: a sale sign's white post, mat 22, stays.)
+            if (abs(v.uv.x - 14.25) < 0.1 || abs(v.uv.x - 22.25) < 0.1) {
+                q.y -= 2.2 * k;
+            }
+            let th = r2.y * k * k;
+            let d = vec2<f32>(cos(r2.z), sin(r2.z));
+            let ct = cos(th);
+            let st = sin(th);
+            let qd = q.x * d.x + q.z * d.y;
+            let qn = vec2<f32>(q.x, q.z) - d * qd;
+            let qd2 = qd * ct + q.y * st;
+            q = vec3<f32>(qn.x + d.x * qd2, -qd * st + q.y * ct, qn.y + d.y * qd2);
+            let nd = nw.x * d.x + nw.z * d.y;
+            let nn = vec2<f32>(nw.x, nw.z) - d * nd;
+            let nd2 = nd * ct + nw.y * st;
+            nw = vec3<f32>(nn.x + d.x * nd2, -nd * st + nw.y * ct, nn.y + d.y * nd2);
+        }
+    }
+    v.pos = r0.xyz + q;
+    v.normal = nw;
+    // (Its own frame, in metres: the patterns are drawn there.)
+    v.v0 = vec4<f32>(lp, v.uv.x);
+    v.v1 = r0;
+    v.v2 = r1;
+    v.v3 = r3;
+    return v;
+}
+
+// Whether the power is out at (x, z) after the last impact: ground_mesh.bk's own test.
+fn power_out(p: vec2<f32>) -> bool {
+    if (params.g0r <= 0.0) { return false; }
+    let age = params.now - params.g0t;
+    let d = length(p - vec2<f32>(params.g0x, params.g0z));
+    let share = select(age < d / BLAST_V, 0.0, 1.0 - smoothstep(2.0 * params.g0r, 6.0 * params.g0r, d));
+    let cell = floor(p / 60.0);
+    return fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453) < 1.2 * share;
+}
+
+// lib/city/facade.bk's dust_at: the dust an impact's pall has laid at (x, z), 0..0.8.
+fn dust_at(x: f32, z: f32, sx: f32, sz: f32, t0: f32, r: f32) -> f32 {
+    let age = params.now - t0;
+    if (r <= 0.0 || age <= 0.0) { return 0.0; }
+    let d = length(vec2<f32>(x - sx, z - sz));
+    let front = r * (0.3 + 2.7 * (1.0 - exp(-age / 12.0))) + 4.0 * age;
+    let passed = clamp((front - d) / (0.5 * r), 0.0, 1.0);
+    let settled = 1.0 - exp(-age / 50.0);
+    return 0.8 * passed * settled * mix(1.0, 0.25, smoothstep(r, 3.5 * r, d));
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let lp = v.v0.xyz;
+    let mat = v.v0.w;
+    let seed = v.v2.w;
+    let foot = v.v1.xz;
+    let wp = v.world_pos + scene::camera.eye_world.xyz;
+    s.emissive = vec3<f32>(0.0);
+    s.metallic = 0.0;
+    if (mat > 7.5) {
+        // A power line's pole (scenery/powerlines.js): creosoted pine, its grain up it, darker
+        // to its foot; its crossarm weathered timber; its steel galvanised; its insulators glazed.
+        if (mat < 8.5) {
+            let g = fract(sin(floor(atan2(lp.z, lp.x) * 6.0) * 91.7 + seed * 13.1) * 43758.5);
+            let fy = max(length(vec2<f32>(dpdx(lp.y), dpdy(lp.y))), 0.002);
+            let k = 1.0 - smoothstep(0.02, 0.1, fy);
+            s.base_color = mix(vec3<f32>(0.17, 0.135, 0.10), vec3<f32>(0.26, 0.23, 0.19), fract(seed * 3.7))
+                * mix(1.0, 0.85 + 0.3 * g, k) * mix(0.7, 1.0, smoothstep(0.0, 2.5, lp.y));
+            s.roughness = 0.85;
+        } else if (mat < 9.5) {
+            s.base_color = vec3<f32>(0.27, 0.25, 0.22);
+            s.roughness = 0.85;
+        } else if (mat < 10.5) {
+            s.base_color = vec3<f32>(0.36, 0.38, 0.38);
+            s.metallic = 0.4;
+            s.roughness = 0.5;
+        } else if (mat < 11.5) {
+            s.base_color = vec3<f32>(0.42, 0.40, 0.36);
+            s.roughness = 0.25;
+        } else if (mat < 12.5) {
+            // A mailbox: painted steel, black, galvanised, white or the house's red or blue.
+            let k = fract(seed * 7.31);
+            s.base_color = vec3<f32>(0.035, 0.035, 0.035);
+            s.roughness = 0.4;
+            if (k > 0.5 && k < 0.8) { s.base_color = vec3<f32>(0.45, 0.46, 0.46); s.metallic = 0.6; s.roughness = 0.45; }
+            else if (k >= 0.8 && k < 0.9) { s.base_color = vec3<f32>(0.72, 0.71, 0.68); }
+            else if (k >= 0.9) { s.base_color = select(k < 0.95, vec3<f32>(0.40, 0.06, 0.05), vec3<f32>(0.06, 0.10, 0.25)); }
+        } else if (mat > 23.5) {
+            // A pot: terracotta, weathered paler toward its rim.
+            s.base_color = mix(vec3<f32>(0.36, 0.15, 0.08), vec3<f32>(0.42, 0.24, 0.15), smoothstep(0.1, 0.4, v.v0.y));
+            s.roughness = 0.85;
+        } else if (mat > 22.5) {
+            // A realtor's sign's board: the agent's colour, red, navy, green or blue.
+            let k = fract(seed * 3.71);
+            var c = vec3<f32>(0.42, 0.04, 0.04);
+            if (k > 0.75) { c = vec3<f32>(0.03, 0.06, 0.18); } else if (k > 0.5) { c = vec3<f32>(0.04, 0.14, 0.07); } else if (k > 0.3) { c = vec3<f32>(0.05, 0.16, 0.38); }
+            s.base_color = c;
+            s.roughness = 0.45;
+        } else if (mat > 21.5) {
+            // A door hood's timber: painted white, its brackets and fascia.
+            s.base_color = vec3<f32>(0.68, 0.67, 0.63);
+            s.roughness = 0.6;
+        } else if (mat > 20.5) {
+            // A basketball hoop's rim and the square painted on its board: orange.
+            s.base_color = vec3<f32>(0.6, 0.12, 0.02);
+            s.roughness = 0.45;
+        } else if (mat > 19.5) {
+            // Its backboard: white acrylic, a little weathered.
+            s.base_color = vec3<f32>(0.66, 0.66, 0.64);
+            s.roughness = 0.3;
+        } else if (mat > 18.5) {
+            // A trampoline's frame and legs, a swing set's tubes and chains: galvanised steel.
+            s.base_color = vec3<f32>(0.4, 0.41, 0.42);
+            s.metallic = 0.6;
+            s.roughness = 0.45;
+        } else if (mat > 17.5) {
+            // Its pad over the springs: blue, green or black vinyl, sun-faded.
+            let k = fract(seed * 5.31);
+            s.base_color = select(k < 0.5, select(k < 0.8, vec3<f32>(0.03, 0.03, 0.035), vec3<f32>(0.05, 0.16, 0.06)), vec3<f32>(0.04, 0.1, 0.3));
+            s.roughness = 0.55;
+        } else if (mat > 16.5) {
+            // Its mat (woven polypropylene) and a swing's seat (rubber): black.
+            s.base_color = vec3<f32>(0.02, 0.02, 0.022);
+            s.roughness = 0.8;
+        } else if (mat > 15.5) {
+            // A patio set's table, chairs and pole: white resin, teak or black steel.
+            let k = fract(seed * 4.21);
+            s.base_color = select(k < 0.4, select(k < 0.75, vec3<f32>(0.03, 0.03, 0.03), vec3<f32>(0.30, 0.19, 0.10)), vec3<f32>(0.70, 0.70, 0.67));
+            s.roughness = 0.55;
+        } else if (mat > 14.5) {
+            // A parasol's canvas: cream, green, navy, terracotta or red, sun-faded.
+            let k = fract(seed * 6.77);
+            var c = vec3<f32>(0.66, 0.62, 0.52);
+            if (k > 0.8) { c = vec3<f32>(0.42, 0.08, 0.06); } else if (k > 0.6) { c = vec3<f32>(0.40, 0.17, 0.09); }
+            else if (k > 0.45) { c = vec3<f32>(0.06, 0.09, 0.2); } else if (k > 0.3) { c = vec3<f32>(0.10, 0.2, 0.11); }
+            s.base_color = c;
+            s.roughness = 0.85;
+            s.subsurface = 0.3;
+        } else if (mat > 13.5) {
+            // A shed's roof: bitumen felt, dark grey, its granules dulling it.
+            s.base_color = vec3<f32>(0.07, 0.07, 0.075) * (0.9 + 0.2 * fract(seed * 3.3));
+            s.roughness = 0.92;
+        } else {
+            // A wheelie bin: moulded plastic, dark green, black, grey, blue or brown, its lid on
+            // some another colour (the recycling's); faded a little from the sun.
+            let k = fract(seed * 5.83);
+            var body = vec3<f32>(0.045, 0.10, 0.05);
+            if (k < 0.25) { body = vec3<f32>(0.03, 0.03, 0.03); }
+            else if (k < 0.45) { body = vec3<f32>(0.16, 0.17, 0.17); }
+            else if (k < 0.6) { body = vec3<f32>(0.04, 0.08, 0.24); }
+            else if (k < 0.7) { body = vec3<f32>(0.14, 0.08, 0.04); }
+            let kl = fract(seed * 13.9);
+            var lid = body;
+            if (kl < 0.2) { lid = vec3<f32>(0.04, 0.09, 0.28); }
+            else if (kl < 0.3) { lid = vec3<f32>(0.45, 0.33, 0.04); }
+            let on_lid = smoothstep(0.89, 0.91, lp.y / max(v.v2.y, 0.1));
+            s.base_color = mix(body, lid, on_lid) * 1.08;
+            s.roughness = 0.6;
+        }
+    } else if (mat > 5.5) {
+        // A close-boarded fence: stained orange-brown, dark, green or weathered grey, each board
+        // its own a little; the posts and rails the same, darker.
+        let k = fract(seed * 9.17);
+        var stain = vec3<f32>(0.30, 0.19, 0.105);
+        if (k < 0.3) { stain = vec3<f32>(0.31, 0.29, 0.26); }
+        else if (k < 0.5) { stain = vec3<f32>(0.16, 0.105, 0.07); }
+        else if (k < 0.6) { stain = vec3<f32>(0.15, 0.17, 0.11); }
+        if (mat < 6.5) {
+            let fx = max(length(vec2<f32>(dpdx(lp.x), dpdy(lp.x))), 0.001);
+            let gap = stripe(lp.x / 0.1, 0.07, fx / 0.1);
+            let kb = 1.0 - smoothstep(0.25, 0.5, fx / 0.1);
+            let vary = mix(1.0, 0.85 + 0.3 * fract(sin(floor(lp.x / 0.1) * 12.9898 + seed * 78.2) * 43758.5), kb);
+            s.base_color = stain * vary * (1.0 - 0.45 * gap) * mix(0.75, 1.0, smoothstep(-0.1, 0.5, lp.y));
+        } else {
+            s.base_color = stain * 0.8;
+        }
+        s.roughness = 0.8;
+    } else if (mat > 3.5) {
+        // Paving: a drive of poured concrete in bays, asphalt, or block paving; a path of slabs,
+        // brick or concrete. (lp: x along it, its length v2.x; z across, its width v2.z.)
+        let len = v.v2.x;
+        let wid = v.v2.z;
+        let k = fract(seed * 11.3 + mat * 0.37);
+        let fx = max(length(vec2<f32>(dpdx(lp.x), dpdy(lp.x))), 0.002);
+        let fz = max(length(vec2<f32>(dpdx(lp.z), dpdy(lp.z))), 0.002);
+        let top = smoothstep(0.5, 0.9, s_in.normal.y);
+        var col = vec3<f32>(0.47, 0.46, 0.43);
+        var joint = 0.0;
+        if (mat < 4.5) {
+            if (k < 0.5) {
+                // Concrete, a joint where each bay meets the next, the tyres' tracks darker.
+                joint = mix(1.0 - band(lp.x, -0.5 * len + 0.012, 0.5 * len - 0.012, fx), 0.024 / len, smoothstep(0.03, 0.2, fx));
+                let track = band(abs(lp.z), 0.45, 0.95, fz);
+                col = mix(vec3<f32>(0.50, 0.49, 0.46), vec3<f32>(0.40, 0.39, 0.37), track * 0.6);
+            } else if (k < 0.75) {
+                // Asphalt, the tyres' tracks a little darker with rubber.
+                col = vec3<f32>(0.12, 0.12, 0.115) * (1.0 - 0.12 * band(abs(lp.z), 0.45, 0.95, fz));
+            } else {
+                // Block paving in a stretcher bond, its sand joints.
+                let row = floor(lp.z / 0.1);
+                joint = max(stripe(lp.z / 0.1, 0.08, fz / 0.1), stripe(lp.x / 0.2 + 0.5 * (row - 2.0 * floor(row * 0.5)), 0.04, fx / 0.2));
+                col = mix(vec3<f32>(0.36, 0.30, 0.27), vec3<f32>(0.40, 0.37, 0.33), fract(seed * 5.9));
+            }
+        } else {
+            if (k < 0.5) {
+                joint = max(stripe(lp.x / 0.6 + 0.5, 0.03, fx / 0.6), stripe(lp.z / 0.6 + 0.5, 0.03, fz / 0.6));
+                col = vec3<f32>(0.52, 0.50, 0.46);
+            } else if (k < 0.8) {
+                let row = floor(lp.x / 0.1);
+                joint = max(stripe(lp.x / 0.1, 0.1, fx / 0.1), stripe(lp.z / 0.21 + 0.5 * (row - 2.0 * floor(row * 0.5)), 0.05, fz / 0.21));
+                col = vec3<f32>(0.37, 0.18, 0.12);
+            } else {
+                col = vec3<f32>(0.50, 0.49, 0.46);
+            }
+        }
+        s.base_color = mix(col, col * 0.55, joint) * mix(0.75, 1.0, top);
+        s.roughness = mix(0.85, 0.95, joint);
+    } else if (mat < 0.5) {
+        // Hedge: privet, box, beech or leylandii, each garden its own; its leaves in sprays with
+        // the shade between them (their mean far off), a little light through the outer ones.
+        let k = fract(seed * 7.13);
+        var leaf = vec3<f32>(0.075, 0.14, 0.045);
+        if (k < 0.3) { leaf = vec3<f32>(0.05, 0.10, 0.035); }
+        else if (k < 0.45) { leaf = vec3<f32>(0.15, 0.14, 0.055); }
+        else if (k < 0.65) { leaf = vec3<f32>(0.055, 0.105, 0.06); }
+        let q = wp * 9.0;
+        let fw = max(length(dpdx(q)), length(dpdy(q)));
+        let kv = 1.0 - smoothstep(0.3, 0.9, fw);
+        var gap = 0.85;
+        if (kv > 0.0) {
+            let n = vnoise3(q) * 0.6 + vnoise3(q * 2.7 + vec3<f32>(3.0, 9.0, 1.0)) * 0.4;
+            gap = mix(0.85, 0.62 + 0.44 * smoothstep(0.3, 0.7, n), kv);
+        }
+        // (Clipped: the top paler where it was cut, the foot in its own shade.)
+        let top = smoothstep(0.75, 0.98, lp.y / max(v.v2.y, 0.1));
+        s.base_color = leaf * gap * (1.0 + 0.25 * top) * mix(0.65, 1.0, smoothstep(0.0, 0.5, lp.y));
+        s.roughness = 0.8;
+        s.leaf = 1.0;
+        s.subsurface = 0.06;
+        s.specular = 0.4;
+    } else if (mat < 1.5) {
+        // Picket fence: white, cream, a weathered grey or a dark green, dirtier near the ground.
+        let k = fract(seed * 5.37);
+        var paint = vec3<f32>(0.72, 0.71, 0.67);
+        if (k < 0.25) { paint = vec3<f32>(0.66, 0.61, 0.49); }
+        else if (k < 0.45) { paint = vec3<f32>(0.36, 0.33, 0.29); }
+        else if (k < 0.55) { paint = vec3<f32>(0.08, 0.16, 0.10); }
+        s.base_color = paint * mix(0.7, 1.0, smoothstep(-0.1, 0.4, lp.y));
+        s.roughness = 0.65;
+    } else {
+        // Low wall: brick, stone or render, by the garden; its coping a pale stone.
+        let k = fract(seed * 3.91);
+        if (mat > 2.5) {
+            s.base_color = vec3<f32>(0.55, 0.53, 0.49);
+            s.roughness = 0.8;
+        } else {
+            // (Along its face in its own frame: its length on the sides, its depth on the ends.)
+            let along = lp.x + lp.z;
+            let fy = max(length(vec2<f32>(dpdx(wp.y), dpdy(wp.y))), 0.0005);
+            let fa = max(length(vec2<f32>(dpdx(along), dpdy(along))), 0.0005);
+            if (k < 0.45) {
+                let row = floor(wp.y / 0.075);
+                let mortar = max(stripe(wp.y / 0.075, 0.14, fy / 0.075), stripe(along / 0.23 + 0.5 * (row - 2.0 * floor(row * 0.5)), 0.05, fa / 0.23));
+                let brick = mix(vec3<f32>(0.36, 0.15, 0.09), vec3<f32>(0.42, 0.22, 0.13), fract(seed * 13.7));
+                s.base_color = mix(brick, vec3<f32>(0.45, 0.43, 0.39), mortar * 0.8);
+            } else if (k < 0.75) {
+                let joint = max(stripe(wp.y / 0.3, 0.04, fy / 0.3), stripe(along / 0.5 + 0.37 * floor(wp.y / 0.3), 0.03, fa / 0.5));
+                s.base_color = mix(vec3<f32>(0.48, 0.45, 0.40), vec3<f32>(0.26, 0.25, 0.23), joint * 0.8);
+            } else {
+                s.base_color = mix(vec3<f32>(0.66, 0.63, 0.57), vec3<f32>(0.58, 0.60, 0.58), fract(seed * 21.3));
+            }
+            s.base_color *= mix(0.72, 1.0, smoothstep(-0.1, 0.35, lp.y));
+            s.roughness = 0.88;
+        }
+    }
+
+    // The street lamps' light on it at night, as on the ground at its foot.
+    if (params.lamps > 0.5 && !power_out(foot)) {
+        let e = v.v3.x * (0.55 + 0.45 * clamp(s.normal.y, 0.0, 1.0));
+        s.emissive += s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e / PI_F);
+    }
+
+    // Under an impact's pall, its dust laid over it.
+    let dk = max(dust_at(foot.x, foot.y, params.g0x, params.g0z, params.g0t, params.g0r),
+                 dust_at(foot.x, foot.y, params.g1x, params.g1z, params.g1t, params.g1r));
+    if (dk > 0.0) {
+        let up = clamp(s.normal.y, 0.0, 1.0);
+        let c = clamp(dk * (0.3 + 0.7 * up), 0.0, 1.0);
+        s.base_color = mix(s.base_color, vec3<f32>(0.47, 0.44, 0.39), c);
+        s.roughness = mix(s.roughness, 0.95, c);
+        s.emissive *= 1.0 - 0.6 * c;
+    }
+    return s;
+}

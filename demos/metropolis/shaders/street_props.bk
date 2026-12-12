@@ -1,0 +1,299 @@
+// The street furniture (scenery/street_props.js): one instanced shape per
+// kind, every instance placed from its record. The vertex stage stands the
+// shape at its place and turn, and lays it over away from an impact once the
+// blast's front has reached it (or takes it, in the crater). The fragment
+// stage gives each part its material (scenery/prop_meshes.js MAT, in uv.x):
+// the street lamps' lenses lit at night where the ground's lamps are lit
+// (ground_mesh.bk: out where a strike took the power, by the same 60 m cells),
+// the signals' lenses cycling red, amber and green, the pedestrian heads, the
+// poster, the signs' faces; the light of the street lamps on everything at
+// night, as the ground has it; and the impact's dust (lib/city/facade.bk's
+// dust_at).
+module hook;
+import scene;
+import mesh;
+import custom;
+
+struct Params {
+    now: f32,       // the physics' clock (s, main.js simT): sent while something falls or dust settles
+    night: f32,     // 0 day .. 1 night (main.js NIGHT)
+    fall_t: f32,    // how long the kind takes to fall over (s)
+    lamps: f32,     // the street lamps on (1) or off (0): the ground's own switch (terrain.setNight)
+    // The last two impacts: where each struck, when (on `now`'s clock), how far it wrecked (0: none).
+    g0x: f32,
+    g0z: f32,
+    g0t: f32,
+    g0r: f32,
+    g1x: f32,
+    g1z: f32,
+    g1t: f32,
+    g1r: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+// Three a prop: (x, y, z, yaw); (a, seed, b, lux); (hit, tilt, dir, slide)
+//   a: the cross street's blade's turn (rad) for a street-name sign; b: a signal's phase
+//   group (0, 1); lux: the street lamps' illuminance at its foot by night (lux);
+//   hit: when the blast's front reached it (1e9: never); tilt: how far it falls (rad),
+//   toward dir (rad, world xz); slide: how far it is pushed along (m), -1 taken by the crater.
+@binding(4, 14) var recs: read_buffer<vec4<f32>>;
+
+const PI_F: f32 = 3.14159265;
+const BLAST_V: f32 = 500.0;
+const LAMP_CD: f32 = 1600.0;
+const PED_Y: f32 = 2.9;
+const STOP_Y: f32 = 2.2;
+const BLADE0_Y: f32 = 2.75;
+const BLADE1_Y: f32 = 2.95;
+
+fn turn_xz(p: vec3<f32>, c: f32, s: f32) -> vec3<f32> {
+    return vec3<f32>(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let i = v.instance_index;
+    let r0 = recs[i * 3];
+    let r1 = recs[i * 3 + 1];
+    let r2 = recs[i * 3 + 2];
+    var lp = v.pos;
+    var ln = v.normal;
+    // An awning: stretched to its bay's width (a), hung under the fascia (b). Knocked down,
+    // it drops off the wall to lie on the ground (its valance's foot at 0) rather than tip.
+    let awning = v.uv.x > 13.5 && v.uv.x < 15.5;
+    let tau = params.now - r2.x;
+    let k = clamp(tau / params.fall_t, 0.0, 1.0);
+    if (awning) {
+        let drop = select(tau > 0.0, k * k, 0.0);
+        lp = vec3<f32>(lp.x * r1.x, lp.y + mix(r1.z, 0.95, drop), lp.z);
+    }
+    // A fire escape's floor: its platform hung b up the wall, its stair down to the floor
+    // below a floor high (a); a window's air conditioner b up at its sill. Knocked down, they
+    // come down off the wall as they go over.
+    if (v.uv.x > 16.5 && v.uv.x < 19.5) {
+        let drop = select(tau > 0.0, k, 0.0);
+        let y = select(v.uv.x > 17.5 && v.uv.x < 18.5, lp.y * r1.x, lp.y);
+        lp = vec3<f32>(lp.x, y + r1.z * (1.0 - drop), lp.z);
+    }
+    // The cross street's blade, turned to it.
+    if (abs(v.uv.x - 11.0) < 0.5) {
+        let ca = cos(r1.x);
+        let sa = sin(r1.x);
+        lp = turn_xz(lp, ca, sa);
+        ln = turn_xz(ln, ca, sa);
+    }
+    let c = cos(r0.w);
+    let s = sin(r0.w);
+    var q = turn_xz(lp, c, s);
+    var n = turn_xz(ln, c, s);
+    // Knocked over: about its foot toward `dir`, falling faster as it goes, pushed along
+    // by `slide`; or taken in the crater.
+    var fallen = 0.0;
+    if (tau > 0.0) {
+        if (r2.w < 0.0) {
+            q = vec3<f32>(0.0, -100000.0, 0.0);
+        } else {
+            let th = select(awning, 0.0, r2.y * k * k);
+            fallen = r2.y * k * k;
+            let d = vec2<f32>(cos(r2.z), sin(r2.z));
+            let ct = cos(th);
+            let st = sin(th);
+            let qd = q.x * d.x + q.z * d.y;
+            let qn = vec2<f32>(q.x, q.z) - d * qd;
+            let qd2 = qd * ct + q.y * st + r2.w * (1.0 - (1.0 - k) * (1.0 - k));
+            q = vec3<f32>(qn.x + d.x * qd2, -qd * st + q.y * ct, qn.y + d.y * qd2);
+            let nd = n.x * d.x + n.z * d.y;
+            let nn = vec2<f32>(n.x, n.z) - d * nd;
+            let nd2 = nd * ct + n.y * st;
+            n = vec3<f32>(nn.x + d.x * nd2, -nd * st + n.y * ct, nn.y + d.y * nd2);
+        }
+    }
+    v.pos = r0.xyz + q;
+    v.normal = n;
+    // (The shape's own position, before the blade's turn: its faces' patterns are drawn there.)
+    v.v0 = vec4<f32>(v_in.pos, v.uv.x);
+    v.v1 = r0;
+    v.v2 = r1;
+    v.v3 = vec4<f32>(fallen, v.uv.y, 0.0, 0.0);
+    return v;
+}
+
+// Whether the power is out at (x, z) after the last impact: ground_mesh.bk's own test, over
+// the same 60 m cells, so a lamp is dark where the ground under it is.
+fn power_out(p: vec2<f32>) -> bool {
+    if (params.g0r <= 0.0) { return false; }
+    let age = params.now - params.g0t;
+    let d = length(p - vec2<f32>(params.g0x, params.g0z));
+    let share = select(age < d / BLAST_V, 0.0, 1.0 - smoothstep(2.0 * params.g0r, 6.0 * params.g0r, d));
+    let cell = floor(p / 60.0);
+    return fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453) < 1.2 * share;
+}
+
+// lib/city/facade.bk's dust_at: the dust an impact's pall has laid at (x, z), 0..0.8.
+fn dust_at(x: f32, z: f32, sx: f32, sz: f32, t0: f32, r: f32) -> f32 {
+    let age = params.now - t0;
+    if (r <= 0.0 || age <= 0.0) { return 0.0; }
+    let d = length(vec2<f32>(x - sx, z - sz));
+    let front = r * (0.3 + 2.7 * (1.0 - exp(-age / 12.0))) + 4.0 * age;
+    let passed = clamp((front - d) / (0.5 * r), 0.0, 1.0);
+    let settled = 1.0 - exp(-age / 50.0);
+    return 0.8 * passed * settled * mix(1.0, 0.25, smoothstep(r, 3.5 * r, d));
+}
+
+fn hash21(p: vec2<f32>) -> f32 {
+    var h = vec2<u32>(vec2<i32>(floor(p))) * 1664525u + vec2<u32>(1013904223u);
+    h.x += h.y * 1664525u;
+    h.y += h.x * 1664525u;
+    h = h ^ (h >> vec2<u32>(16u));
+    h.x += h.y * 1664525u;
+    return ((h.x >> 8u) as f32) * (1.0 / 16777216.0);
+}
+
+// White block lettering along a sign's face: `a` along it, `b` across (m from its middle);
+// letters `cw` wide on a band `bh` high, a word or two centred in `len`.
+fn letters(a: f32, b: f32, len: f32, cw: f32, bh: f32, seed: f32) -> f32 {
+    if (abs(b) > bh * 0.5 || abs(a) > len * 0.5) { return 0.0; }
+    let ci = floor(a / cw);
+    let f = vec2<f32>(fract(a / cw), b / bh + 0.5);
+    // A letter on a 3 x 5 grid, its strokes by its hash; a gap between words.
+    if (hash21(vec2<f32>(ci + 31.0 * seed, 7.0)) < 0.12) { return 0.0; }
+    let gx = floor(f.x * 4.0);
+    let gy = floor(f.y * 5.0);
+    if (gx > 2.5) { return 0.0; }
+    let bit = hash21(vec2<f32>(ci * 4.0 + gx + 97.0 * seed, gy));
+    let edge = gx < 0.5 || gy < 0.5 || gy > 3.5;
+    return select(edge, select(bit < 0.75, 1.0, 0.0), select(bit < 0.35, 1.0, 0.0));
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let mat = (v.v0.w + 0.5) as i32;
+    let lp = v.v0.xyz;
+    let foot = v.v1.xz;
+    s.base_color = v.color.rgb;
+    s.roughness = v.v3.y;
+    s.metallic = select(mat == 1, 1.0, 0.0);
+    s.emissive = vec3<f32>(0.0);
+    let night = params.night;
+    let out = power_out(foot) || v.v3.x > 0.25;
+    let clock = scene::camera.wind_params.x + v.v2.y * 97.0;
+
+    if (mat == 2) {
+        // A street lamp's lens: lit at night (the ground's lamp light: 1600 cd, warm white).
+        if (params.lamps > 0.5 && !out) {
+            s.emissive = vec3<f32>(1.0, 0.82, 0.62) * 9000.0;
+            s.base_color = vec3<f32>(0.9, 0.85, 0.75);
+            // (Its light on what is about it is the ground's and facades' lamp light already:
+            // the bounce light leaves it out, or it would count twice, and by what was seen.)
+            s.glint = 1.0;
+        }
+    } else if (mat >= 3 && mat <= 5) {
+        // A signal's lenses: a 40 s cycle, the two groups of approaches by turns (green 17 s,
+        // amber 3 s, red 20 s), each junction at its own phase; lit day and night (LEDs).
+        let t = fract((clock + 20.0 * v.v2.z) / 40.0) * 40.0;
+        var lit = 3;
+        if (t < 17.0) { lit = 5; } else if (t < 20.0) { lit = 4; }
+        if (lit == mat && !(power_out(foot) || v.v3.x > 0.25)) {
+            let k = mix(5000.0, 1500.0, night);
+            var col = vec3<f32>(1.0, 0.06, 0.02);
+            if (mat == 4) { col = vec3<f32>(1.0, 0.42, 0.02); }
+            if (mat == 5) { col = vec3<f32>(0.12, 1.0, 0.62); }
+            s.emissive = col * k;
+            s.base_color = col * 0.3;
+            s.glint = 1.0;   // (a lens, too small and quick-changing to light the street)
+        }
+    } else if (mat == 6) {
+        // A pedestrian head: the walking figure (white) while its group is green, else the hand (orange).
+        let t = fract((clock + 20.0 * v.v2.z) / 40.0) * 40.0;
+        let walk = t < 10.0;
+        let a = select(abs(lp.x) > abs(lp.z), lp.z, lp.x);
+        let b = lp.y - PED_Y;
+        // The figure or the hand, a rough shape on the face's middle.
+        let shape = select(walk,
+            select(length(vec2<f32>(a, b - 0.07)) < 0.03 || (abs(a) < 0.025 + 0.4 * max(0.0, -b - 0.02) && b < 0.04 && b > -0.11), 1.0, 0.0),
+            select(abs(a) < 0.06 && b > -0.09 && b < 0.08, 1.0, 0.0));
+        if (!out && shape > 0.5) {
+            let col = select(walk, vec3<f32>(0.9, 0.95, 1.0), vec3<f32>(1.0, 0.45, 0.06));
+            s.emissive = col * mix(2500.0, 700.0, night);
+            s.base_color = col * 0.3;
+            s.glint = 1.0;
+        }
+    } else if (mat == 8) {
+        s.specular = 1.0;
+    } else if (mat == 9) {
+        // A shelter's poster: a back-lit light box, day and night; two broad fields of colour
+        // and a pale band, by the shelter's seed.
+        let h = hash21(vec2<f32>(v.v2.y * 1000.0, 3.0));
+        let hue = vec3<f32>(0.5 + 0.5 * cos(6.283 * (h + vec3<f32>(0.0, 0.33, 0.67))));
+        let band = select(abs(lp.y - 1.45) < 0.12, 1.0, 0.0);
+        var col = mix(hue * 0.75 + 0.1, vec3<f32>(0.92, 0.9, 0.85), band);
+        if (lp.y < 0.75) { col = col * 0.5 + 0.2; }
+        s.base_color = col;
+        if (!out) { s.emissive = col * mix(250.0, 90.0, night); }
+    } else if (mat == 10 || mat == 11) {
+        // A street-name blade: white letters on green, and a white border.
+        let a = select(mat == 10, lp.z, lp.x);
+        let b = lp.y - select(mat == 10, BLADE0_Y, BLADE1_Y);
+        let border = select(abs(b) > 0.085 || abs(a) > 0.435, 1.0, 0.0);
+        let w = max(border, letters(a, b, 0.7, 0.075, 0.1, v.v2.y + (mat as f32)));
+        s.base_color = mix(v.color.rgb, vec3<f32>(0.8, 0.82, 0.8), w);
+    } else if (mat == 12) {
+        // A stop sign: its white border and STOP.
+        let a = lp.x;
+        let b = lp.y - STOP_Y;
+        let r = max(abs(a), abs(b));
+        let oct = max(r, (abs(a) + abs(b)) * 0.7071);
+        var w = select(oct > 0.33 && oct < 0.355, 1.0, 0.0);
+        w = max(w, letters(a + 0.0, b, 0.5, 0.125, 0.15, 1.0));
+        s.base_color = mix(v.color.rgb, vec3<f32>(0.8, 0.8, 0.78), w);
+    } else if (mat == 13) {
+        // A bus stop's flag: a white panel over blue, a red band at the top.
+        let b = lp.y - 2.55;
+        var col = v.color.rgb;
+        if (b > 0.18) { col = vec3<f32>(0.4, 0.02, 0.02); } else if (b > -0.05) { col = vec3<f32>(0.8, 0.8, 0.78); }
+        s.base_color = col;
+    } else if (mat == 14) {
+        // An awning's canvas, the shop's colour (its seed), plain or in 25 cm stripes with cream,
+        // the stripes no sharper than the pixel (far, their mean); some sun through it.
+        let k = fract(v.v2.y * 7.13);
+        var c0 = vec3<f32>(0.42, 0.05, 0.04);
+        if (k > 0.8) { c0 = vec3<f32>(0.05, 0.2, 0.09); } else if (k > 0.65) { c0 = vec3<f32>(0.04, 0.07, 0.2); }
+        else if (k > 0.5) { c0 = vec3<f32>(0.03, 0.03, 0.032); } else if (k > 0.4) { c0 = vec3<f32>(0.55, 0.24, 0.04); }
+        else if (k > 0.3) { c0 = vec3<f32>(0.03, 0.22, 0.22); } else if (k > 0.18) { c0 = vec3<f32>(0.24, 0.04, 0.06); }
+        let x = lp.x * v.v2.x;
+        let fx = abs(dpdx(x)) + abs(dpdy(x)) + 0.0001;
+        let w = fx * 6.2832 / 0.5;   // the pixel's width in the stripes' phase
+        let sq = 0.5 + 0.5 * clamp(sin(6.2832 * x / 0.5) / max(w, 0.15), -1.0, 1.0) * (1.0 - smoothstep(1.5, 3.0, w));
+        let striped = select(fract(v.v2.y * 3.1) < 0.45, 1.0, 0.0);
+        s.base_color = mix(c0, vec3<f32>(0.74, 0.71, 0.63), sq * striped);
+        s.subsurface = 0.3;
+    } else if (mat == 16) {
+        // A bicycle's frame: black, silver, white, red, blue or green paint, by its seed.
+        let k = fract(v.v2.y * 11.7);
+        var c = vec3<f32>(0.025, 0.025, 0.027);
+        if (k > 0.85) { c = vec3<f32>(0.05, 0.16, 0.08); } else if (k > 0.7) { c = vec3<f32>(0.04, 0.08, 0.3); }
+        else if (k > 0.55) { c = vec3<f32>(0.45, 0.04, 0.03); } else if (k > 0.45) { c = vec3<f32>(0.7, 0.7, 0.68); }
+        else if (k > 0.3) { c = vec3<f32>(0.4, 0.41, 0.42); s.metallic = 0.7; }
+        s.base_color = c;
+    }
+
+    // The street lamps' light on it at night, as on the ground under it (the share on its
+    // foot, measured where it stands): a little less on what faces away from the lamps above.
+    if (params.lamps > 0.5 && !power_out(foot)) {
+        let e = v.v2.w * (0.55 + 0.45 * clamp(s.normal.y, 0.0, 1.0));
+        s.emissive += s.base_color * vec3<f32>(1.0, 0.82, 0.62) * (e / PI_F);
+    }
+
+    // Under an impact's pall, its dust laid over it (facade.bk's dusted).
+    let dk = max(dust_at(foot.x, foot.y, params.g0x, params.g0z, params.g0t, params.g0r),
+                 dust_at(foot.x, foot.y, params.g1x, params.g1z, params.g1t, params.g1r));
+    if (dk > 0.0) {
+        let up = clamp(s.normal.y, 0.0, 1.0);
+        let c = clamp(dk * (0.3 + 0.7 * up), 0.0, 1.0);
+        s.base_color = mix(s.base_color, vec3<f32>(0.47, 0.44, 0.39), c);
+        s.roughness = mix(s.roughness, 0.95, c);
+        s.metallic *= 1.0 - c;
+        s.emissive *= 1.0 - 0.6 * c;
+    }
+    return s;
+}

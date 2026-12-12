@@ -1,0 +1,63 @@
+// The power lines' wires (scenery/powerlines.js): each a strip from one pole's
+// fitting to the next's, hung in a parabola `sag` m deep at its middle, and
+// turned about its own line to face the eye. It is drawn its own width near
+// and never under ~0.6 px far off; as it is drawn wider than it is, its
+// colour goes from the wire's black toward a mid grey, for the share of its
+// pixels a thin dark line would cover. A wire is gone once the clock passes
+// its snap time (a pole it hangs from fallen).
+module hook;
+import scene;
+import mesh;
+import custom;
+
+struct Params {
+    now: f32,       // the physics' clock (s, main.js simT), sent while spans snap
+    pad0: f32,
+    pad1: f32,
+    pad2: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+// Three a wire: (one end, sag); (the other end, its snap time); (radius, 0, 0, 0).
+@binding(4, 14) var recs: read_buffer<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let i = v.instance_index;
+    let r0 = recs[i * 3];
+    let r1 = recs[i * 3 + 1];
+    let r2 = recs[i * 3 + 2];
+    let t = v.pos.x;
+    let edge = v.pos.y;
+    let a = r0.xyz;
+    let b = r1.xyz;
+    let sag = r0.w;
+    let p = mix(a, b, t) - vec3<f32>(0.0, 4.0 * sag * t * (1.0 - t), 0.0);
+    let tan_ = normalize((b - a) - vec3<f32>(0.0, 4.0 * sag * (1.0 - 2.0 * t), 0.0));
+    let to_eye = scene::camera.eye_world.xyz - p;
+    let dist = max(length(to_eye), 0.1);
+    var side = cross(tan_, to_eye);
+    let sl = length(side);
+    side = select(sl > 1e-5, side / max(sl, 1e-5), vec3<f32>(0.0, 1.0, 0.0));
+    // A pixel's size at this distance (the frame's height over a vertical field of about 1 rad).
+    let px = 2.0 * tan(0.5) / max(scene::camera.viewport.y, 1.0) * dist;
+    let r = r2.x;
+    let w = max(r, 0.3 * px);
+    let gone = params.now >= r1.w;
+    v.pos = select(gone, vec3<f32>(0.0, -100000.0, 0.0), p + side * (edge * w));
+    // (Round: its normal from facing the eye to its edges' sides.)
+    let facing = normalize(to_eye - tan_ * dot(to_eye, tan_));
+    v.normal = normalize(facing * sqrt(max(1.0 - 0.64, 0.0)) + side * (edge * 0.8));
+    v.v0 = vec4<f32>(w / r, 0.0, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let k = max(v.v0.x, 1.0);
+    s.base_color = mix(vec3<f32>(0.03, 0.03, 0.03), vec3<f32>(0.30, 0.30, 0.30), 1.0 - 1.0 / k);
+    s.roughness = 0.5;
+    s.metallic = mix(0.3, 0.0, 1.0 - 1.0 / k);
+    s.emissive = vec3<f32>(0.0);
+    return s;
+}

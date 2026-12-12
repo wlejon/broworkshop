@@ -1,0 +1,179 @@
+// What stands on the flat roofs (scenery/rooftops.js): air handlers with
+// their fans, plant cabinets, vent pipes, timber water tanks on steel legs,
+// masts. Each its kind's shape sized and turned by its record, gone with
+// the mass it stands on (flags 4 and 8 of its mass record: broken, taken
+// down, cut away), dusted by a strike's pall.
+module hook;
+import scene;
+import mesh;
+import custom;
+
+struct Params {
+    now: f32,       // the physics' clock (s, main.js simT), sent while a pall settles
+    kind: f32,      // 0 unit, 1 pipe, 2 tank, 3 mast
+    // The last two impacts: where each struck, when (on `now`'s clock), how far it wrecked (0: none).
+    g0x: f32,
+    g0z: f32,
+    g0t: f32,
+    g0r: f32,
+    g1x: f32,
+    g1z: f32,
+    g1t: f32,
+    g1r: f32,
+}
+
+@binding(4, 0) var params: uniform<Params>;
+// Three a thing: (x, y, z, yaw); (size x, height, size z, seed); (its mass, its make, 0, 0).
+@binding(4, 14) var recs: read_buffer<vec4<f32>>;
+// The city's mass records (lib/city/building_render.js: four vec4 a mass).
+@binding(4, 15) var masses: read_buffer<vec4<f32>>;
+
+const PI_F: f32 = 3.14159265;
+
+fn turn_xz(p: vec3<f32>, c: f32, s: f32) -> vec3<f32> {
+    return vec3<f32>(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+
+// Coverage of [a, b] by a pixel at x of footprint f.
+fn band(x: f32, a: f32, b: f32, f: f32) -> f32 {
+    return clamp((x - a) / f + 0.5, 0.0, 1.0) - clamp((x - b) / f + 0.5, 0.0, 1.0);
+}
+
+// Coverage of a periodic stripe, [0, duty) of each unit period, by a pixel of footprint f (periods).
+fn stripe(x: f32, duty: f32, f: f32) -> f32 {
+    let u = fract(x);
+    let c = band(u, 0.0, duty, f) + band(u, 1.0, 1.0 + duty, f) + band(u, -1.0, duty - 1.0, f);
+    return mix(c, duty, smoothstep(0.25, 0.5, f));
+}
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    let i = v.instance_index;
+    let r0 = recs[i * 3];
+    let r1 = recs[i * 3 + 1];
+    let r2 = recs[i * 3 + 2];
+    let mi = floor(r2.x + 0.5) as i32;
+    var gone = false;
+    if (mi >= 0 && mi * 4 + 3 < masses.len()) {
+        gone = ((masses[mi * 4 + 3].z + 0.5) as i32 & 12) != 0;
+    }
+    let part = v.uv.x;
+    var lp = v.pos;
+    if (params.kind > 1.5 && params.kind < 2.5) {
+        // A tank: its legs to `legs` of its height, the tank above them, its roof a low cone
+        // over it (a third of its radius high).
+        let legs = r2.y;
+        let roof_h = 0.33 * r1.x / max(r1.y, 0.1);
+        if (part < 0.5) { lp.y = lp.y * legs; }
+        else if (part < 1.5) { lp.y = legs + lp.y * (1.0 - legs); }
+        else { lp.y = 1.0 + lp.y * roof_h; }
+    }
+    let local = lp * r1.xyz;
+    let c = cos(r0.w);
+    let s = sin(r0.w);
+    let q = turn_xz(local, c, s);
+    v.pos = select(gone, vec3<f32>(0.0, -100000.0, 0.0), r0.xyz + q);
+    v.normal = turn_xz(normalize(v.normal / r1.xyz), c, s);
+    v.v0 = vec4<f32>(local, part);
+    // (Its seed, make and footprint; its unit shape's place and its height.)
+    v.v1 = vec4<f32>(r1.w, r2.y, r1.x, r1.z);
+    v.v2 = vec4<f32>(v_in.pos, r1.y);
+    return v;
+}
+
+// lib/city/facade.bk's dust_at: the dust an impact's pall has laid at (x, z), 0..0.8.
+fn dust_at(x: f32, z: f32, sx: f32, sz: f32, t0: f32, r: f32) -> f32 {
+    let age = params.now - t0;
+    if (r <= 0.0 || age <= 0.0) { return 0.0; }
+    let d = length(vec2<f32>(x - sx, z - sz));
+    let front = r * (0.3 + 2.7 * (1.0 - exp(-age / 12.0))) + 4.0 * age;
+    let passed = clamp((front - d) / (0.5 * r), 0.0, 1.0);
+    let settled = 1.0 - exp(-age / 50.0);
+    return 0.8 * passed * settled * mix(1.0, 0.25, smoothstep(r, 3.5 * r, d));
+}
+
+pub fn fragment(v: mesh::Vertex, s_in: mesh::Surface) -> mesh::Surface {
+    var s = s_in;
+    let lp = v.v0.xyz;
+    let part = v.v0.w;
+    let seed = v.v1.x;
+    let up = clamp(s_in.normal.y, 0.0, 1.0);
+    let wp = v.world_pos + scene::camera.eye_world.xyz;
+    s.emissive = vec3<f32>(0.0);
+    s.metallic = 0.0;
+    s.roughness = 0.6;
+    let kind = params.kind;
+    if (kind < 0.5) {
+        // A unit: galvanised or painted casing, louvred sides; an air handler's top its fans.
+        let paint = fract(seed * 7.7);
+        var casing = vec3<f32>(0.42, 0.43, 0.43);
+        if (paint < 0.35) { casing = vec3<f32>(0.55, 0.53, 0.48); }
+        else if (paint < 0.5) { casing = vec3<f32>(0.33, 0.35, 0.34); }
+        var col = casing;
+        if (part > 0.5) {
+            col = vec3<f32>(0.12, 0.12, 0.12);
+        } else if (up > 0.5 && v.v1.y < 0.5) {
+            // An air handler's top: its fans in a row along it, each a dark round under a
+            // guard's rings, a hub at its middle. (Metres: the top is lp.xz, v2 its unit shape.)
+            let sx = v.v1.z;
+            let sz = v.v1.w;
+            let n = select(sx > 2.6 * sz, 2.0, 1.0);
+            let cell = sx / n;
+            let fx = (fract((v.v2.x + 0.5) * n) - 0.5) * cell;
+            let d = length(vec2<f32>(fx, lp.z));
+            let rad = 0.4 * min(cell, sz);
+            let fp = max(length(vec2<f32>(dpdx(d), dpdy(d))), 0.004);
+            let fan = 1.0 - smoothstep(rad - fp, rad + fp, d);
+            let rings = stripe(d / 0.07, 0.25, fp / 0.07);
+            let hub = 1.0 - smoothstep(0.12 * rad - fp, 0.12 * rad + fp, d);
+            let inside = mix(vec3<f32>(0.035, 0.035, 0.035), casing * 0.7, max(rings * 0.8, hub));
+            col = mix(casing, inside, fan);
+        } else if (up <= 0.5) {
+            // Louvres: slats 5 cm apart, darker in their gaps; the casing's seams.
+            let fy = max(length(vec2<f32>(dpdx(lp.y), dpdy(lp.y))), 0.001);
+            let slat = stripe(lp.y / 0.05, 0.4, fy / 0.05) * band(lp.y, 0.15, 0.85 * v.v2.w, fy);
+            col = casing * (1.0 - 0.45 * slat);
+        }
+        s.base_color = col;
+        s.metallic = select(paint < 0.5, 0.0, 0.35);
+        s.roughness = 0.5;
+    } else if (kind < 1.5) {
+        // A pipe: galvanised or painted black.
+        s.base_color = select(fract(seed * 3.1) < 0.5, vec3<f32>(0.44, 0.45, 0.45), vec3<f32>(0.06, 0.06, 0.06));
+        s.metallic = 0.3;
+        s.roughness = 0.45;
+    } else if (kind < 2.5) {
+        // A tank: weathered cedar staves, steel hoops round it, its legs steel; the roof's
+        // boards darker, tarred.
+        let wood = mix(vec3<f32>(0.25, 0.17, 0.10), vec3<f32>(0.30, 0.28, 0.25), fract(seed * 5.3));
+        if (part < 0.5) {
+            s.base_color = vec3<f32>(0.10, 0.10, 0.10);
+            s.metallic = 0.4;
+        } else if (part < 1.5) {
+            let a = atan2(lp.z, lp.x) / (2.0 * PI_F) * 60.0;
+            let fa = max(length(vec2<f32>(dpdx(a), dpdy(a))), 0.001);
+            let gap = stripe(a, 0.08, fa);
+            let fy = max(length(vec2<f32>(dpdx(wp.y), dpdy(wp.y))), 0.001);
+            let hoop = stripe(wp.y / 0.55, 0.06, fy / 0.55);
+            s.base_color = mix(wood * (1.0 - 0.35 * gap), vec3<f32>(0.09, 0.08, 0.07), hoop * 0.85);
+            s.roughness = 0.85;
+        } else {
+            s.base_color = wood * 0.45;
+            s.roughness = 0.9;
+        }
+    } else {
+        // A mast: galvanised steel.
+        s.base_color = vec3<f32>(0.45, 0.46, 0.47);
+        s.metallic = 0.5;
+        s.roughness = 0.45;
+    }
+    // Under an impact's pall, its dust laid over it.
+    let dk = max(dust_at(wp.x, wp.z, params.g0x, params.g0z, params.g0t, params.g0r),
+                 dust_at(wp.x, wp.z, params.g1x, params.g1z, params.g1t, params.g1r));
+    if (dk > 0.0) {
+        let c = clamp(dk * (0.3 + 0.7 * up), 0.0, 1.0);
+        s.base_color = mix(s.base_color, vec3<f32>(0.47, 0.44, 0.39), c);
+        s.roughness = mix(s.roughness, 0.95, c);
+    }
+    return s;
+}

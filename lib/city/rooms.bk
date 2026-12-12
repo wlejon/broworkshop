@@ -1,0 +1,193 @@
+// lib/city/rooms.bk — the room behind a facade's window (facade.bk), by
+// interior mapping: the eye ray from where it meets the glass on to the
+// room's walls, floor and ceiling and a piece of furniture (room_hit), and
+// far away the same room averaged over the window along the eye ray, in
+// closed form (room_mean), so a far window is the near one blurred.
+module rooms;
+import pattern;
+
+// A shop (`shop`: one that sells goods; a café and the like, signs.bk's eatery,
+// is furnished as a room is) lines its walls with shelving: rows of goods
+// 0.15 to 2 m up, each item its own packaging, a shelf's pale lip under each
+// row, and a gondola of them for the furniture block.
+const ROW: f32 = 0.4;
+const SHELF_TOP: f32 = 2.0;
+// The shelving's mean (goods, lips and gaps), for room_mean.
+const SHELF_MEAN: vec3<f32> = vec3<f32>(0.34, 0.29, 0.25);
+fn goods(k: f32) -> vec3<f32> {
+    if (k < 0.18) { return vec3<f32>(0.55, 0.12, 0.08); }
+    if (k < 0.34) { return vec3<f32>(0.10, 0.18, 0.42); }
+    if (k < 0.56) { return vec3<f32>(0.74, 0.71, 0.64); }
+    if (k < 0.68) { return vec3<f32>(0.68, 0.52, 0.10); }
+    if (k < 0.8) { return vec3<f32>(0.14, 0.32, 0.14); }
+    return vec3<f32>(0.30, 0.20, 0.12);
+}
+// The shelving at a point of a wall, `a` along it and `y` up (m): its colour,
+// and 1 where there is shelving (0 above it).
+fn shelf(a: f32, y: f32, rh: f32) -> vec4<f32> {
+    if (y < 0.15 || y > SHELF_TOP) { return vec4<f32>(0.0, 0.0, 0.0, 0.0); }
+    let row = floor(y / ROW);
+    let fy = fract(y / ROW);
+    if (fy < 0.08) { return vec4<f32>(0.58, 0.58, 0.56, 1.0); }
+    let iw = 0.18 + 0.3 * fract(rh * 13.0 + row * 0.37);
+    let item = floor(a / iw);
+    let k = pattern::hash3(item, row, floor(rh * 977.0));
+    // Gaps between the goods and over the shorter ones: the shelving's dark back.
+    if (fract(a / iw) > 0.92 || fy > 0.75 + 0.2 * fract(k * 7.1) || k > 0.95) { return vec4<f32>(0.10, 0.10, 0.10, 1.0); }
+    return vec4<f32>(goods(fract(k * 3.7)) * (0.85 + 0.3 * fract(k * 11.3)), 1.0);
+}
+
+pub struct Room {
+    albedo: vec3<f32>,
+    lamp: f32,       // how much of the room's light this point gets (ceiling fixture brighter)
+}
+
+pub fn room_of(albedo: vec3<f32>, lamp: f32) -> Room {
+    return Room(albedo, lamp);
+}
+
+// p: the point on the window in the room's frame (x across 0..w, y up 0..h, z = 0);
+// d: the eye ray in that frame, z pointing into the room (d.z > 0).
+pub fn room_hit(p: vec3<f32>, d: vec3<f32>, w: f32, h: f32, depth: f32, rh: f32, shop: bool) -> Room {
+    let tx = d.x > 0.0 ? (w - p.x) / d.x : (0.0 - p.x) / min(d.x, -0.0001);
+    let ty = d.y > 0.0 ? (h - p.y) / d.y : (0.0 - p.y) / min(d.y, -0.0001);
+    let tz = depth / max(d.z, 0.0001);
+    let wallc = mix(vec3<f32>(0.62, 0.58, 0.50), vec3<f32>(0.48, 0.52, 0.56), rh);
+    let floorc = mix(vec3<f32>(0.30, 0.20, 0.12), vec3<f32>(0.32, 0.32, 0.34), fract(rh * 3.1));
+    var t = tz;
+    var col = wallc * 0.92;
+    var lamp = 0.9;
+    if (tx < t) { t = tx; col = wallc; lamp = 0.8; }
+    if (ty < t) {
+        t = ty;
+        if (d.y > 0.0) {
+            // Ceiling with a fixture at the bay's middle.
+            let hp = p + d * t;
+            let fx = abs(hp.x - w * 0.5) / w;
+            let fz = abs(hp.z - depth * 0.45) / depth;
+            col = vec3<f32>(0.80, 0.79, 0.76);
+            lamp = 1.0 + 2.0 * (1.0 - smoothstep(0.06, 0.12, max(fx, fz)));
+        } else {
+            col = floorc;
+            lamp = 0.7;
+        }
+    }
+    let shelves = shop;
+    if (shelves && ty > t) {
+        // A wall: the back one or a side one, its shelving.
+        let hp = p + d * t;
+        let s = shelf(select(tx < tz, hp.z, hp.x), hp.y, rh);
+        if (s.w > 0.0) { col = s.xyz; lamp = 0.85; }
+    }
+    // A piece of furniture: a block in the back half of the room (a shop's
+    // gondola of goods).
+    let bx0 = w * (0.18 + 0.2 * rh);
+    let bx1 = w * (0.62 + 0.2 * rh);
+    let by1 = select(shelves, 1.5, h * (0.24 + 0.12 * fract(rh * 5.7)));
+    let bz0 = depth * 0.45;
+    let bz1 = depth * 0.8;
+    let inv = vec3<f32>(1.0 / (abs(d.x) > 0.0001 ? d.x : 0.0001), 1.0 / (abs(d.y) > 0.0001 ? d.y : -0.0001), 1.0 / max(d.z, 0.0001));
+    let t0 = (vec3<f32>(bx0, 0.0, bz0) - p) * inv;
+    let t1 = (vec3<f32>(bx1, by1, bz1) - p) * inv;
+    let tmin = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), min(t0.z, t1.z));
+    let tmax = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z));
+    if (tmax > max(tmin, 0.0) && tmin < t) {
+        col = mix(vec3<f32>(0.20, 0.14, 0.10), vec3<f32>(0.25, 0.28, 0.33), fract(rh * 9.3));
+        lamp = 0.75;
+        if (shelves) {
+            let hp = p + d * tmin;
+            let s = shelf(hp.x + hp.z, hp.y, fract(rh + 0.5));
+            col = select(s.w > 0.0, s.xyz, vec3<f32>(0.30, 0.30, 0.32));
+            lamp = 0.85;
+        }
+    }
+    return Room(col, lamp);
+}
+
+// A window's room as the eye ray sees it, averaged over the window: what a
+// far pixel's box filter of room_hit converges to, from whatever angle, in
+// closed form so it is continuous in the angle (sampled points flip a whole
+// row at once: bands up a tower). Across the window the depth at which a
+// ray meets a side wall is uniform, as is the depth it meets the ceiling or
+// floor, independently: the share meeting each first is an integral of a
+// clamped ramp (first_share). The furniture block: the rays above the floor
+// at its front and below its top within its depth, an interval of the
+// window's height linear in the slope, over its share of the width. The
+// ceiling fixture by its share of the ceiling; a blind over the window's top
+// `blind` share of its height (0 for none), the room seen below it; the room
+// seen between curtains drawn to its sides, `drape` of its width each (the
+// facade draws the curtains).
+// (Off-line against a 30x30 box filter of room_hit, glass and office rooms,
+// views 0.4 rad up to 0.4 down, 0.5 rad aside: within 4 %, 12 % at the
+// steepest. test_visual checks it rendered.)
+// A blind's or a curtain's colour (lit as a room's albedo is): cream, white
+// slats, grey, a few curtains in colour.
+pub fn blind_color(rh: f32) -> vec3<f32> {
+    let k = fract(rh * 17.9);
+    if (k < 0.4) { return vec3<f32>(0.66, 0.62, 0.53); }
+    if (k < 0.65) { return vec3<f32>(0.72, 0.72, 0.70); }
+    if (k < 0.85) { return vec3<f32>(0.42, 0.43, 0.44); }
+    return mix(vec3<f32>(0.45, 0.16, 0.12), vec3<f32>(0.16, 0.22, 0.38), fract(rh * 29.3));
+}
+// A home's curtains' colour: cream or white mostly, some in a colour.
+pub fn curtain_color(rh: f32) -> vec3<f32> {
+    let k = fract(rh * 23.7);
+    if (k < 0.35) { return vec3<f32>(0.70, 0.66, 0.56); }
+    if (k < 0.55) { return vec3<f32>(0.78, 0.78, 0.76); }
+    if (k < 0.7) { return vec3<f32>(0.40, 0.12, 0.11); }
+    if (k < 0.85) { return vec3<f32>(0.14, 0.18, 0.30); }
+    return vec3<f32>(0.34, 0.40, 0.30);
+}
+fn ramp_int(u: f32, va: f32, vb: f32) -> f32 {
+    // The integral of clamp((vb - t) / (vb - va), 0, 1) from va to u.
+    let l = max(vb - va, 0.000001);
+    if (u < va) { return u - va; }
+    if (u < vb) { let s = u - va; return s - s * s / (2.0 * l); }
+    return 0.5 * l;
+}
+fn first_share(ua: f32, ub: f32, va: f32, vb: f32, d: f32) -> f32 {
+    // P(U < V and U < d) for U, V uniform on [ua, ub], [va, vb].
+    let up = min(max(d, ua), ub);
+    return (ramp_int(up, va, vb) - ramp_int(ua, va, vb)) / max(ub - ua, 0.000001);
+}
+fn hit_depths(dd: f32, dz: f32, a: f32, b: f32, size: f32) -> vec2<f32> {
+    // The depths at which rays from [a, b] meet the wall they head for.
+    let k = dz / max(abs(dd), 0.00001);
+    return dd > 0.0 ? vec2<f32>((size - b) * k, (size - a) * k) : vec2<f32>(a * k, b * k);
+}
+pub fn room_mean(dr: vec3<f32>, wx0: f32, wx1: f32, wy0: f32, wy1: f32, w: f32, h: f32, depth: f32, rh: f32, blind: f32, drape: f32, shop: bool) -> vec3<f32> {
+    let shelves = shop;
+    let dz = max(dr.z, 0.0001);
+    let ya = wy0 * h;
+    let yb = max(mix(wy0, wy1, 1.0 - blind) * h, ya + 0.001);
+    // (The room seen between the curtains, `drape` of the window's width each side.)
+    let xa = mix(wx0, wx1, drape) * w;
+    let xb = max(mix(wx0, wx1, 1.0 - drape) * w, xa + 0.001);
+    let U = hit_depths(dr.x, dz, xa, xb, w);
+    let V = hit_depths(dr.y, dz, ya, yb, h);
+    let ps = first_share(U.x, U.y, V.x, V.y, depth);
+    let pv = first_share(V.x, V.y, U.x, U.y, depth);
+    let pb = max(0.0, 1.0 - ps - pv);
+    var wallc = mix(vec3<f32>(0.62, 0.58, 0.50), vec3<f32>(0.48, 0.52, 0.56), rh);
+    let floorc = mix(vec3<f32>(0.30, 0.20, 0.12), vec3<f32>(0.32, 0.32, 0.34), fract(rh * 3.1));
+    var furn = mix(vec3<f32>(0.20, 0.14, 0.10), vec3<f32>(0.25, 0.28, 0.33), fract(rh * 9.3));
+    if (shelves) {
+        // (The shelving lit a little more than the wall: 0.85 against 0.9 x 0.92 and 0.8.)
+        wallc = mix(wallc, SHELF_MEAN * 1.03, clamp((SHELF_TOP - 0.15) / h, 0.0, 1.0));
+        furn = SHELF_MEAN * (0.85 / 0.75);
+    }
+    let cf = dr.y > 0.0 ? vec3<f32>(0.80, 0.79, 0.76) * 1.07 : floorc * 0.7;
+    let rest = (cf * pv + wallc * (0.92 * 0.9) * pb) / max(pv + pb, 0.000001);
+    let sl = dr.y / dz;
+    let by1 = select(shelves, 1.5, h * (0.24 + 0.12 * fract(rh * 5.7)));
+    let lo = -sl * depth * 0.45;
+    let hi = by1 - sl * depth * (sl < 0.0 ? 0.8 : 0.45);
+    // (Its 0.44 of the room's width as a share of the window's, behind the
+    // side wall's hits for rays that meet that before its middle depth.)
+    let zc = depth * 0.625;
+    let behind = clamp((U.x + U.y - 2.0 * zc) / max(U.y - U.x, 0.000001) * 0.5 + 0.5, 0.0, 1.0);
+    let pf = min(1.0, 0.44 * w / (xb - xa)) * max(0.0, min(hi, yb) - max(lo, ya)) / (yb - ya) * behind;
+    var room = mix(mix(rest, wallc * 0.8, ps), furn * 0.75, pf);
+    room = mix(room, blind_color(rh), blind);
+    return room;
+}

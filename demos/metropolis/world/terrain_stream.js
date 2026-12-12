@@ -137,7 +137,7 @@ export function createTerrainStream(scene, city) {
     const shaderPromise = ground.setShaderAsync({
         module: groundSrc,
         file: 'shaders/ground_mesh.bk',
-        modules: { crater: craterSource() },
+        modules: { crater: craterSource(), country: readApp('shaders/country.bk') },
         uniforms: { time: 0, night: 0, blast_age: 0, blast_r: 0, ...groundUniforms() },
     }).then(() => {
         shaderReady = true;
