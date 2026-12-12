@@ -56,6 +56,7 @@ export async function createShore(scene, step) {
     scene.setShadowQuality({ pcfTaps: 3 });
     scene.setSSAO({ radius: 0.3, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
+    scene.setSSR({ enabled: true, maxDistance: 120, steps: 64, thickness: 0.5 });
     const spray = await createSpray(scene, sea);
     await step('birds');
     const gulls = await createGulls(scene), sanderlings = await createSanderlings(scene, { sea, groundAt });

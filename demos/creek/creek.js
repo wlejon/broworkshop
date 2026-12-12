@@ -131,6 +131,7 @@ export async function createCreek(scene, step) {
     scene.setShadowQuality({ pcfTaps: 3 });
     scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
+    scene.setSSR({ enabled: true, maxDistance: 40, steps: 48, thickness: 0.25 });
     // Drawn in this order: the clouds, and the mist before them.
     await step('sky');
     const clouds = await createClouds(scene, water, sun), breeze = createBreeze(scene);

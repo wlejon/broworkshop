@@ -146,6 +146,13 @@ const groundBody = world.addKernelField({
 });
 let massTable = -1;
 cam.setWorld(world, { mask: LAYER_GROUND | LAYER_MASS, ground: groundBody });
+if (typeof AudioContext !== 'undefined') { try { globalThis.__metroAudioCtx = new AudioContext(); } catch (_) {} }
+if (bro.audio?.bindWorld) {
+    bro.audio.bindScene?.(scene);
+    scene.bindAudioListenerToCamera?.(true);
+    bro.audio.bindWorld(world);
+    bro.audio.setBodyMaterial?.(world, groundBody, 'asphalt');
+}
 function syncGroundPhysics(center = null, radius = -1) {
     world.updateKernelField(groundBody, center ? { kernel: terrain.groundKernel(), center, radius } : { kernel: terrain.groundKernel() });
 }
@@ -472,7 +479,8 @@ function fireFromEye(mass, radius, speed) {
     const node = scene.createMesh({ mesh: bro.mesh.Mesh.sphere(1, 24, 16), color: [0.05, 0.05, 0.05], roughness: 0.6, castsShadow: true, name: 'ball' });
     node.setScale(radius, radius, radius);
     node.setPosition(...o);
-    const body = world.addSphere({ position: o, radius, mass, friction: 0.6, restitution: 0.2 });
+    const body = world.addSphere({ position: o, radius, mass, friction: 0.6, restitution: 0.2, material: 'steel' });
+    bro.audio?.setBodyMaterial?.(world, body, 'steel');
     world.setVelocity(body, f.map((x) => x * speed));
     balls.push({ node, body, r: radius, age: 0 });
 }

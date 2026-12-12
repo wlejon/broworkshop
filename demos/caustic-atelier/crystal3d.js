@@ -19,6 +19,7 @@ export function createCrystalStage(canvasSelector = '#stage3d') {
     scene.setEnvironment(null);
     scene.setAmbient([0.07, 0.085, 0.12]);
     scene.setExposure({ compensation: -0.15 });
+    scene.setSSR({ enabled: true, maxDistance: 16, steps: 48, thickness: 0.2 });
 
     const keyLight = scene.createLight({
         type: 'directional',

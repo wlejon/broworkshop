@@ -68,7 +68,10 @@ ai/birds/tests/test_process_ml.js           ml
 
 # --- slow to boot ---------------------------------------------------------------
 demos/forest                                timeout=240
+demos/clockroom                             timeout=240
 demos/creek                                 timeout=240
+demos/halt                                  timeout=240
+demos/reef                                  timeout=240
 demos/shore                                 timeout=240
 demos/metropolis                            timeout=240
 demos/metropolis/tests/test_tier4_scenarios_eye.js timeout=300

@@ -53,6 +53,7 @@ export async function createRoom(scene, step) {
     scene.setShadowQuality({ pcfTaps: 3 });
     scene.setSSAO({ radius: 0.16, intensity: 1.25, bias: 0.002 });
     scene.setBounce({ voxel: 0.06 });
+    scene.setSSR({ enabled: true, maxDistance: 8, steps: 48, thickness: 0.15 });
     scene.setBloom({ threshold: 1.6, intensity: 0.28, radius: 1.2 });
     // What polished things mirror: the room from its middle; and for what is
     // over the bench, the room with the bench's top for a floor.

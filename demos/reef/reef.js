@@ -42,6 +42,7 @@ export async function createReef(scene, step) {
     scene.setShadowQuality({ pcfTaps: 3 });
     scene.setSSAO({ radius: 0.35, intensity: 1.1, bias: 0.005 });
     scene.setBounce({ voxel: 0.1 });
+    scene.setSSR({ enabled: true, maxDistance: 35, steps: 48, thickness: 0.35 });
     const day = createSunlight(scene, { sun, onTurn: (now) => surface.turn(now) });
     day.apply(day.hour);
     // (Under the sea nothing is wetted, and it does not snow.)
