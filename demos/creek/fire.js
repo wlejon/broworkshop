@@ -73,7 +73,7 @@ export async function createFire(scene, scans, field, water) {
     flames.setShader(await program('fire', { foot, t: 0, lit: 0 }));
     for (const n of [flames, water]) n.setShaderTexture('gas', burn.texture);
     const plume = scene.createMesh({ name: 'smoke', mesh: 'box', color: [0, 0, 0, 0.5], castsShadow: false, position: [foot[0], foot[1] + SMOKE / 2, foot[2]], scale: [SMOKE, SMOKE, SMOKE] });
-    await hook(plume, 'smoke', { foot, tall: SMOKE, t: 0, smoke: 0, steam: 0, glow: 0, lean: [0, 0], shape: [0.1, 0.17, 0.12], soot: 0 }, { field });
+    await hook(plume, 'smoke', { foot, tall: SMOKE, t: 0, smoke: 0, steam: 0, glow: 0, lean: [0, 0], shape: [0.1, 0.17, 0.12], soot: 0, grey: 0 }, { field });
     plume.visible = false;
 
     const p = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], motes = new Rows();
@@ -141,7 +141,8 @@ export async function createFire(scene, scans, field, water) {
             light.intensity = CANDELA * fire.glow;
             for (const i of [0, 1]) lean[i] += (0.55 * breeze.strength * breeze.way[i] - lean[i]) * (1 - Math.exp(-dt / 0.5));
             plume.visible = fire.smoke + fire.steam > 0.02;
-            if (plume.visible) for (const [k, v] of Object.entries({ t, smoke: fire.smoke, steam: fire.steam, glow: light.intensity, lean: lean.map((v) => 0.9 * v) })) plume.setShaderUniform(k, v);
+            // (Where it rains the sky is closed.)
+            if (plume.visible) for (const [k, v] of Object.entries({ t, smoke: fire.smoke, steam: fire.steam, glow: light.intensity, lean: lean.map((v) => 0.9 * v), grey: Math.min(1, 2 * rain) })) plume.setShaderUniform(k, v);
             for (const n of embers) { n.setShaderUniform('t', t); n.setShaderUniform('lit', lit); }
             for (const [k, v] of Object.entries({ t, lit })) flames.setShaderUniform(k, v);
             water.setShaderUniform('fire_lit', lit);

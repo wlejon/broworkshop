@@ -153,7 +153,7 @@ export async function createHalt(scene, step) {
             weather.update(dt, here);
             breeze.update(dt);
             clouds.update(dt, breeze.way, here);
-            chimneys.update(dt, { breeze, cold: day.cold, service });
+            chimneys.update(dt, { breeze, cold: day.cold, service, grey: weather.grey });
             service.update(dt);
             cattle.update(dt, here, { car, speed: service.speed, year, rain: weather.rain });
             birds.update(dt, here, day);

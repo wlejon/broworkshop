@@ -19,6 +19,7 @@ struct Params {
     lean: vec2<f32>,    // how far it has been carried off a metre up, m
     shape: vec3<f32>,   // how wide it is at its foot (m), how much wider a metre up, and how fast it thins with height
     soot: f32,          // how dark the smoke is, 0 wood smoke's grey-blue to 1 an engine's black
+    grey: f32,          // how closed the sky is, 0..1
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var field: texture3d<vec4<f32>>;
@@ -70,8 +71,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // (Both send light on forward, the steam much the more.)
     let toward = 0.11 + 0.35 * pow(max(c, 0.0), 6.0);
     // (The sky overhead; and once the sun is low, some of the sky beyond it sent on through, or it stands black against a sunset.)
-    let low = 1.0 - smoothstep(0.0, 0.25, lighting::to_sun().y);
-    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * 0.3183 + lighting::sky_along(dir) * (0.35 * low);
+    // (Or the sky is closed: its light is all about it, and on a grey day smoke is a grey a little darker than the sky.)
+    let low = max(1.0 - smoothstep(0.0, 0.25, lighting::to_sun().y), params.grey);
+    let sky = lighting::open_sky_irradiance(v.world_pos, vec3<f32>(0.0, 1.0, 0.0)) * (0.3183 * (1.0 + 1.4 * params.grey)) + lighting::sky_along(dir) * (0.35 * low);
     let tint = mix(mix(vec3<f32>(0.7, 0.74, 0.8), vec3<f32>(0.13, 0.13, 0.14), params.soot), vec3<f32>(0.92), params.steam / max(amount, 1e-3));
     var light: vec3<f32> = vec3<f32>(0.0);
     var through: f32 = 1.0;
