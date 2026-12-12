@@ -32,6 +32,7 @@
         { "dir": "games/farm" },
         { "dir": "games/clap-runner" },
         { "dir": "games/rollback-arena" },
+        { "dir": "games/runesiege" },
         { "dir": "games/arcade-template" },
 
         { "dir": "tools/synth" },

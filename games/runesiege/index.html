@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>RuneSiege — Modular Part Forge &amp; PvE MOBA Dungeon</title>
+    <link rel="stylesheet" href="/lib/arcade/arcade.css">
+    <link rel="stylesheet" href="theme.css">
+</head>
+<body>
+    <canvas id="view"></canvas>
+
+    <!-- Top Arcade HUD Strip -->
+    <div id="hud" class="hud-row" hidden>
+        <div class="hud-stat">
+            <div class="hud-label">Score</div>
+            <div id="hud-score" class="hud-value">0</div>
+        </div>
+        <div class="hud-stat">
+            <div class="hud-label">Essence</div>
+            <div id="hud-essence" class="hud-value">120</div>
+        </div>
+        <div class="hud-stat">
+            <div class="hud-label">Wave</div>
+            <div id="hud-wave" class="hud-value">0</div>
+        </div>
+        <div class="hud-stat">
+            <div class="hud-label">Citadel</div>
+            <div id="hud-citadel" class="hud-value">100%</div>
+        </div>
+        <div class="hud-stat">
+            <div class="hud-label">Reactor</div>
+            <div id="hud-reactor" class="hud-value">SMT OK</div>
+        </div>
+    </div>
+
+    <!-- Sub-HUD Live Dungeon Telemetry & Toast Banner -->
+    <div id="wave-strip" class="wave-strip" hidden>
+        <span id="wave-banner">Wave 1 · Iron Vanguard Column</span>
+        <span id="toast-line" class="toast-line">Left-Click Move/Focus · WASD Move · Q/W/E/R Cast · F Part Forge</span>
+    </div>
+
+    <!-- Overlapping Right-Side Live RPG Character Part Forge & Reflex Synthesizer -->
+    <aside id="forge-drawer" class="forge-drawer" hidden>
+        <div class="forge-head">
+            <span class="forge-title">Live Character Part Forge</span>
+            <span id="badge-smt" class="forge-badge ok">SMT VALID</span>
+            <span id="badge-proof" class="forge-badge proof">MIR PROVEN</span>
+            <button type="button" id="btn-close-forge" class="forge-close-btn">Hide</button>
+        </div>
+
+        <div class="forge-row two-col">
+            <label class="forge-field">
+                <span>Blueprint</span>
+                <select id="sel-preset" aria-label="Character Blueprint"></select>
+            </label>
+            <div class="forge-meters">
+                <div id="meter-reactor" class="meter-pill">Reactor 0 / 92 MW</div>
+                <div id="meter-flux" class="meter-pill">Peak Flux Cap 42</div>
+            </div>
+        </div>
+
+        <div class="forge-row two-col">
+            <label class="forge-field">
+                <span>Body Chassis</span>
+                <select id="sel-chassis" aria-label="Body Chassis Part"></select>
+            </label>
+            <label class="forge-field">
+                <span>Resource Core</span>
+                <select id="sel-core" aria-label="Resource Core Part"></select>
+            </label>
+        </div>
+
+        <div class="attr-strip">
+            <button type="button" id="btn-up-might" class="attr-btn">Might 24 (+45E)</button>
+            <button type="button" id="btn-up-mind" class="attr-btn">Mind 12 (+45E)</button>
+            <button type="button" id="btn-up-vit" class="attr-btn">Vit 26 (+45E)</button>
+            <button type="button" id="btn-up-haste" class="attr-btn">Haste 10 (+45E)</button>
+        </div>
+
+        <div id="slot-tabs" class="slot-tabs"></div>
+
+        <div class="forge-grid">
+            <label class="forge-field">
+                <span>Trigger Sensor</span>
+                <select id="sel-trigger" aria-label="Slot Trigger Sensor Part"></select>
+            </label>
+            <label class="forge-field">
+                <span>Spatial Carrier</span>
+                <select id="sel-carrier" aria-label="Slot Spatial Carrier Part"></select>
+            </label>
+            <label class="forge-field">
+                <span>Signal Modifier</span>
+                <select id="sel-modifier" aria-label="Slot Signal Modifier Part"></select>
+            </label>
+            <label class="forge-field">
+                <span>Open-Vocab Tag</span>
+                <input type="text" id="in-slot-tag" aria-label="Open Vocabulary Status Tag" value="CinderMark" maxlength="20">
+            </label>
+            <label class="forge-field">
+                <span>Primary Effector</span>
+                <select id="sel-effector" aria-label="Primary Effector Payload Part"></select>
+            </label>
+            <label class="forge-field">
+                <span>Secondary Effector</span>
+                <select id="sel-secondary" aria-label="Secondary Effector Payload Part"></select>
+            </label>
+        </div>
+
+        <div class="forge-row two-col">
+            <label class="forge-field">
+                <span>Power Scale: <b id="val-slot-pwr">100%</b></span>
+                <input type="range" id="in-slot-pwr" aria-label="Slot Power Scale Percent" min="70" max="140" step="5" value="100">
+            </label>
+            <label class="forge-field">
+                <span>Locus Radius: <b id="val-slot-rad">2.8m</b></span>
+                <input type="range" id="in-slot-rad" aria-label="Slot Locus Radius" min="12" max="68" step="2" value="28">
+            </label>
+        </div>
+
+        <div id="slot-summary-line" class="slot-summary">Power 24 · Flux 20 · Feasible</div>
+
+        <div class="forge-actions">
+            <button type="button" id="btn-smt-repair" class="forge-btn">SMT Repair Budget</button>
+            <button type="button" id="btn-save-subpart" class="forge-btn">Save Sub-Part Contract</button>
+        </div>
+
+        <div id="saved-contracts-row" class="chip-row"></div>
+        <div id="relic-drops-row" class="chip-row"></div>
+
+        <!-- Direct-Part LMReflexModel Synthesizer & Online DAgger Trainer -->
+        <div class="reflex-box">
+            <div class="reflex-title">Reflex Micro-Model (Direct Part Synthesis + SMT Mask)</div>
+            <div class="reflex-input-row">
+                <input type="text" id="in-reflex-intent" aria-label="Natural Language Part Intent"
+                    value="lob siege mortar pull enemies and burst tag">
+                <button type="button" id="btn-reflex-synth" class="forge-btn primary">Synthesize</button>
+            </div>
+            <div class="chip-row">
+                <button type="button" class="mini-chip" data-reflex-chip="lob siege mortar pull enemies and burst tag">Mortar Vortex</button>
+                <button type="button" class="mini-chip" data-reflex-chip="dash forward detonate tag stacks and refund cooldown">Dash Detonate</button>
+                <button type="button" class="mini-chip" data-reflex-chip="deploy sentinel turret true damage armor piercer">Void Turret</button>
+                <button type="button" class="mini-chip" data-reflex-chip="chain lightning arc echo repeater heal shield">Arc Siphon</button>
+            </div>
+            <div class="forge-actions">
+                <button type="button" id="btn-reflex-teach" class="forge-btn">DAgger Teach Current Slot</button>
+                <button type="button" id="btn-reflex-train" class="forge-btn">Distill +12 GPU Steps</button>
+            </div>
+            <div id="reflex-status-line" class="reflex-status">Reflex Ready</div>
+        </div>
+
+        <pre id="jit-code-preview" class="jit-preview"></pre>
+    </aside>
+
+    <!-- Bottom MOBA Action & Forge Bar -->
+    <div id="skill-bar" class="skill-bar" hidden>
+        <button type="button" id="skill-btn-0" class="skill-btn" data-cast-slot="0">
+            <span class="skill-key">Q · Cast Slot 1</span>
+            <span id="skill-sub-0" class="skill-sub">22 MP</span>
+        </button>
+        <button type="button" id="skill-btn-1" class="skill-btn" data-cast-slot="1">
+            <span class="skill-key">W · Cast Slot 2</span>
+            <span id="skill-sub-1" class="skill-sub">36 MP</span>
+        </button>
+        <button type="button" id="skill-btn-2" class="skill-btn" data-cast-slot="2">
+            <span class="skill-key">E · Cast Slot 3</span>
+            <span id="skill-sub-2" class="skill-sub">26 MP</span>
+        </button>
+        <button type="button" id="skill-btn-3" class="skill-btn" data-cast-slot="3">
+            <span class="skill-key">R · Ultimate Slot</span>
+            <span id="skill-sub-3" class="skill-sub">54 MP</span>
+        </button>
+        <button type="button" id="btn-toggle-forge" class="skill-btn forge-toggle">Part Forge [F]</button>
+    </div>
+
+    <!-- Standard Arcade Shell Screens -->
+    <div id="overlay">
+        <section id="screen-title" class="screen">
+            <h1 class="overlay-title">RUNESIEGE</h1>
+            <p class="overlay-sub">Modular RPG Part Forge · Brass MIR + SMT Verifier · Reflex Direct-Part PvE MOBA Dungeon</p>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="play-vanguard">Play: Cinder Vanguard</div>
+                <div class="menu-item" data-action="play-strider">Play: Soulbrand Strider</div>
+                <div class="menu-item" data-action="play-artificer">Play: Chrono Artificer</div>
+                <div class="menu-item" data-action="howto">How to Play</div>
+                <div class="menu-item" data-action="quit">Quit</div>
+            </div>
+            <div class="overlay-hint">Up / Down navigate · Enter select</div>
+        </section>
+
+        <section id="screen-howto" class="screen" hidden>
+            <h2 class="overlay-title">HOW TO PLAY</h2>
+            <div class="htp-body">
+<pre>THE TWO OVERLAPPING LOOPS
+  1. MOBA Siege Dungeon (PvE): Push Top &amp; Bot lanes, crack Bastion Towers,
+     clear Central Jungle Rune Guardians for Relic Parts, and shatter the
+     Iron Citadel Core before your Sanctuary falls.
+  2. Live Character Part Forge [F]: Wire Body Chassis, Core, Triggers,
+     Spatial Carriers, Signal Modifiers, Payload Effectors, and custom
+     Open-Vocab Status Tags — compiled live to flat JS / Brass SSA MIR
+     and verified by Brass Bitvector-SMT + Reflex Micro-Model synthesis.
+
+CONTROLS
+  WASD or Left-Click   Move hero / focus target enemy
+  Q / W / E / R        Cast active Part Assemblies toward cursor
+  F or Tab             Open / Close Live Character Part Forge
+  Right-Drag / Wheel   Orbit &amp; zoom tactical 3D camera
+  Space                Snap camera back to hero
+  Esc                  Pause menu</pre>
+            </div>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="back">Title Menu</div>
+            </div>
+        </section>
+
+        <section id="screen-pause" class="screen" hidden>
+            <h2 class="overlay-title">PAUSED</h2>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="resume">Resume Siege</div>
+                <div class="menu-item" data-action="restart">Restart Dungeon</div>
+                <div class="menu-item" data-action="title">Title Menu</div>
+            </div>
+        </section>
+
+        <section id="screen-gameover" class="screen" hidden>
+            <h2 id="gameover-heading" class="overlay-title">SIEGE COMPLETE</h2>
+            <pre id="gameover-stats" class="stats-block stats-table"></pre>
+            <div class="menu-items">
+                <div class="menu-item selected" data-action="restart">New Siege Run</div>
+                <div class="menu-item" data-action="title">Title Menu</div>
+            </div>
+        </section>
+    </div>
+
+    <script type="module" src="/app/main.js"></script>
+</body>
+</html>
