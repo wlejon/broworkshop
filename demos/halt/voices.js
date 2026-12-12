@@ -81,10 +81,10 @@ export function brakes(sr, seed, { seconds = 5 } = {}) {
     return level(out, 0.1);
 }
 
-/** Air let go of: a burst that falls away. */
-export function air_out(sr, seed, { seconds = 1.1, hz = 2600 } = {}) {
-    const rnd = random(seed), n = Math.round(sr * seconds), a = filtered(white(n, rnd), sr, 'band', hz, 0.6), out = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const t = i / sr; out[i] = a[i] * Math.min(1, t / 0.006) * (Math.exp(-t / (0.22 * seconds)) + 0.25 * Math.exp(-t / (0.06 * seconds))) * smooth(seconds, seconds * 0.8, t); }
+/** Air let go of: a broad burst that falls slowly away. (Narrow and quick, it was heard as rain on a tin roof.) */
+export function air_out(sr, seed, { seconds = 2, hz = 3000 } = {}) {
+    const rnd = random(seed), n = Math.round(sr * seconds), a = filtered(white(n, rnd), sr, 'band', hz, 0.25), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = i / sr; out[i] = a[i] * Math.min(1, t / 0.006) * (Math.exp(-t / (0.5 * seconds)) + 0.25 * Math.exp(-t / (0.06 * seconds))) * smooth(seconds, seconds * 0.8, t); }
     return peaked(out, 0.6);
 }
 

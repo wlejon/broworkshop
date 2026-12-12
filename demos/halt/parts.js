@@ -16,7 +16,7 @@ export const SOUNDS = {
     roll: [['rolling', 203], ['rolling', 204, { seconds: 7 }]],
     joint: each(6, (i) => ['joint', 211 + i]),
     brakes: [['brakes', 221]],
-    sigh: each(2, (i) => ['air_out', 223 + i, { seconds: 1.0 + 0.5 * i, hz: 2300 + 900 * i }]),
+    sigh: each(2, (i) => ['air_out', 223 + i, { seconds: 2.0 + 0.5 * i, hz: 3000 + 900 * i }]),
     open: [['door', 226]], shut: [['door', 227, true]],
     horn: [['horn', 228]], ding: [['ding', 231], ['ding', 232]],
     drum: [['drumming', 241], ['drumming', 242, { seconds: 11, drops: 420 }]],
