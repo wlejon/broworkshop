@@ -36,11 +36,21 @@ export function engine(sr, seed, { turns = 9, load = 0.1, seconds = 6 } = {}) {
     return level(filtered(filtered(out, sr, 'low', 5000), sr, 'high', 32), 0.12);
 }
 
-/** Wheels rolling: the rail's rumble and over it a thin steel hiss, at no one speed (it is played the faster the faster they go). */
-export function rolling(sr, seed, { seconds = 9 } = {}) {
+/**
+ * Wheels rolling: the rail's rumble, pulsed by each wheel's turn, and over it
+ * a thin steel hiss and the rail and wheels singing at a few sharp pitches
+ * that come and go, at no one speed (it is played the faster the faster they
+ * go). (The rumble and hiss alone were heard as wind.)
+ */
+export function rolling(sr, seed, { seconds = 9, turn = 6 } = {}) {
     const rnd = random(seed), n = Math.round(sr * seconds), low = filtered(filtered(white(n, rnd), sr, 'low', 190), sr, 'high', 40), mid = filtered(white(n, rnd), sr, 'band', 620, 1.1), high = filtered(white(n, rnd), sr, 'band', 2300, 1.4);
-    const a = drift(n, sr, rnd, 7), b = drift(n, sr, rnd, 11), out = new Float32Array(n);
-    for (let i = 0; i < n; i++) out[i] = 1.5 * low[i] * (0.6 + 0.8 * a(i)) + 0.34 * mid[i] * (0.5 + b(i)) + 0.10 * high[i] * (0.5 + a(i));
+    const a = drift(n, sr, rnd, 7), b = drift(n, sr, rnd, 11), out = new Float32Array(n), ring = new Float32Array(n);
+    for (const hz of [540, 860, 1310, 2050]) { const x = filtered(white(n, rnd), sr, 'band', hz * (0.97 + 0.06 * rnd()), 30), own = drift(n, sr, rnd, 0.6); for (let i = 0; i < n; i++) ring[i] += x[i] * own(i) ** 2; }
+    const sings = level(ring, 1), turns = Math.round(turn * seconds) / seconds;
+    for (let i = 0; i < n; i++) {
+        const pulse = 0.5 + 0.5 * (0.5 + 0.5 * Math.cos(TAU * turns * i / sr)) ** 3;
+        out[i] = 1.5 * low[i] * (0.6 + 0.8 * a(i)) * pulse + 0.34 * mid[i] * (0.5 + b(i)) + 0.10 * high[i] * (0.5 + a(i)) + 0.24 * sings[i];
+    }
     return level(out, 0.12);
 }
 
