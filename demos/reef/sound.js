@@ -45,7 +45,7 @@ export function createSound({ scene, day, garden, shoals, weather }, ctx, made) 
     const grazed = garden.colonies.filter((c) => c.kind === 'boulder' || c.kind === 'lumps'), holes = shoals.kinds.soldier?.homes ?? [];
     /** What calls: the share of it by the hour, how long between (s), from where, how loud. */
     const CALLS = {
-        crunch: { when: () => smooth(-1, 12, day.elevation), every: [7, 22], near: 1.6, loud: 0.5, sent: 0.03, from: (eye) => close(grazed.map((c) => c.p), eye, 2.5, 11) },
+        crunch: { when: () => smooth(-1, 12, day.elevation), every: [7, 22], near: 1.6, loud: 0.3, sent: 0.03, from: (eye) => close(grazed.map((c) => c.p), eye, 2.5, 11) },
         grunts: { when: () => smooth(2, -6, day.elevation), every: [5, 17], near: 1.8, loud: 0.5, sent: 0.06, from: (eye) => close(holes, eye, 1, 14) },
         moan: { when: () => 0.35 + 0.65 * day.dark, every: [50, 130], near: 120, loud: 0.3, sent: 0.3, from: (eye) => { const a = (rnd() - 0.5) * 2.2; return [eye[0] + 260 * Math.sin(a), -20, eye[2] - 260 * Math.cos(a)]; } },
     };
@@ -77,8 +77,8 @@ export function createSound({ scene, day, garden, shoals, weather }, ctx, made) 
                 ctx.setPlaybackGain(pb, (0.16 + 0.4 * high) * Math.max(0.3, 1 + 0.4 * slow(dt)), 0.2);
             }
             // (They are at their loudest as the light goes.)
-            const busy = 0.65 + 0.5 * smooth(8, -4, day.elevation) - 0.2 * smooth(-12, -25, day.elevation);
-            for (const { pb, slow } of shrimps) ctx.setPlaybackGain(pb, 0.75 * busy * (1 + 0.25 * slow(dt)), 0.3);
+            const busy = 0.65 + 0.25 * smooth(8, -4, day.elevation) - 0.2 * smooth(-12, -25, day.elevation);
+            for (const { pb, slow } of shrimps) ctx.setPlaybackGain(pb, 0.35 * busy * (1 + 0.25 * slow(dt)), 0.3);
             // The nearer the surface, the more of it.
             rains.forEach((pb, i) => {
                 ctx.setPlaybackSpatialPosition(pb, eye[0] + (i ? 3 : -3), 0, eye[2] + (i ? -2 : 2));

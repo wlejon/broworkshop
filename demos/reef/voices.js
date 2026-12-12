@@ -11,10 +11,11 @@ const TAU = 2 * Math.PI;
  * a bubble bursts, a click of a fifth of a millisecond and nothing after but
  * its way off the rock. Most are far, a few by the ear.
  */
-export function snaps(sr, seed, { seconds = 17, rate = 190, dull = 5200 } = {}) {
+export function snaps(sr, seed, { seconds = 17, rate = 190, dull = 2600 } = {}) {
     const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n);
     for (let t = 0; t < seconds; t -= Math.log(1 - rnd()) / rate) {
-        const loud = Math.min(9, 0.35 * (1 - rnd()) ** -0.62), at = Math.floor(t * sr), long = sr * (0.00009 + 0.00014 * rnd());
+        // (None very near the ear: the few that would be stand out of the hiss as ticks.)
+        const loud = Math.min(2.5, 0.35 * (1 - rnd()) ** -0.62), at = Math.floor(t * sr), long = sr * (0.00009 + 0.00014 * rnd());
         const claw = (from, g) => { for (let i = 0; i < 7 * long; i++) { const u = (i - 2.5 * long) / long; out[(from + i) % n] += g * (1 - 2 * u * u) * Math.exp(-u * u); } };
         claw(at, rnd() < 0.5 ? loud : -loud);
         for (let k = 0; k < 3; k++) claw(at + Math.floor(sr * (0.0006 + 0.006 * rnd())), (rnd() - 0.5) * loud * 0.7);
@@ -35,7 +36,7 @@ export function crunch(sr, seed) {
         }
         at += long + 0.12 + 0.22 * rnd();
     }
-    return peaked(filtered(filtered(out, sr, 'band', 1900, 0.5), sr, 'low', 5200), 0.7);
+    return peaked(filtered(filtered(out, sr, 'band', 1500, 0.5), sr, 'low', 3200), 0.7);
 }
 
 /** A soldierfish in its hole, drumming on its own swim bladder: a few low knocks on each other's heels. */
