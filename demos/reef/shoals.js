@@ -63,16 +63,17 @@ export async function createShoals(scene, { garden, shape, net }) {
         const homes = kind.way ?? dwellings(garden.colonies.filter((c) => kind.about.includes(c.kind)), shape, kind, rnd);
         if (!homes.length) continue;
         const { count, size, mode, parties, cruise, dash, turn, room, sense, with_, ranges, keeps, stays = 1, crowd = 0, wary = 0.7 + 1.6 * kind.size } = kind;
-        const told = { count, homes: homes.length, mode, parties, size, cruise, dash, turn, room, sense, with_, ranges, keeps, stays, wary, crowd, out: 1 };
+        // (Any more than a hundred look only in the cells about them: all to all, three such kinds cost the frame most of a ms.)
+        const told = { count, homes: homes.length, mode, parties, size, cruise, dash, turn, room, sense, with_, ranges, keeps, stays, wary, crowd: crowd ? 2 : count > 100 ? 1 : 0, out: 1 };
         const homesAt = bro.kernel.createBuffer(new Float32Array(homes.flatMap((h) => [...h, 0]))), boundAt = bro.kernel.createBuffer(16 * parties);
-        const state = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), rows = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), spheres = bro.kernel.createBuffer(16 * count);
+        const state = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), rows = [0, 1].map(() => bro.kernel.createBuffer(64 * count)), spheres = bro.kernel.createBuffer(16 * count), social = bro.kernel.createBuffer(64 * count);
         begin.dispatch(count, homesAt, state[0], told);
         const lods = [0, 1, 2].map((l) => ({ mesh: fish(kind.shape, l), minDistance: [0, 14 * size, 45 * size][l], maxDistance: [14 * size, 45 * size, 60][l], fade: 0.1, castsShadow: crowd ? l === 2 : l === 1 && size > 0.1 }));
         const node = scene.createInstancedMesh({ name, mesh: lods[0].mesh, lods, capacity: count, followInstances: true });
         await hook(node, 'fish', { ...net.uniforms, kind: kind.paint, silver: kind.silver, stiff: kind.stiff }, net.textures);
         node.doubleSided = true;
         node.cullMargin = 0.4;
-        made[name] = { kind, node, homes, homesAt, way: kind.way, legs: kind.way && legsOf(kind.way), boundAt, state, rows, spheres, told, turn: 0 };
+        made[name] = { kind, node, homes, homesAt, way: kind.way, legs: kind.way && legsOf(kind.way), boundAt, state, rows, spheres, social, told, turn: 0 };
     }
     let time = 0, asked = 0, sharks = [];
     // (Where the sharks are, read back twice a second without waiting on it: what keeps from them, keeps from where they were.)
@@ -96,7 +97,7 @@ export async function createShoals(scene, { garden, shape, net }) {
                 if (s.way) s.boundAt.write(new Float32Array(Array.from({ length: s.told.parties }, (_, i) => boundNow(s, time, i)).flat()));
                 const a = s.turn, b = s.turn ^= 1;
                 if (s.told.crowd) { empty.dispatch(CELLS, filled); sort.dispatch(s.told.count, s.state[a], filled, held, s.told.sense); }
-                swim.dispatch(s.told.count, s.state[a], s.state[b], s.rows[b], s.spheres, s.homesAt, s.boundAt, reef, filled, held, grid, s.told, eye, foes[0], foes[1], time, Math.min(dt, 0.05));
+                swim.dispatch(s.told.count, s.state[a], s.state[b], s.rows[b], s.spheres, s.homesAt, s.boundAt, reef, filled, held, s.social, grid, s.told, eye, foes[0], foes[1], time, Math.min(dt, 0.05), a);
                 s.node.setInstanceRows(s.rows[b], s.told.count);
                 s.node.setInstanceCullSpheres(s.spheres);
                 s.node.setCullBounds([-60, -20, -60], [60, 0, 60]);
