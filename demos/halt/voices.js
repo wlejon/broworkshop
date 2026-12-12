@@ -10,14 +10,16 @@ const TAU = 2 * Math.PI;
  * A slow six-cylinder diesel, `turns` a second, three blows to each: every
  * cylinder its own strength and a little out of its time; the pipe's low notes
  * rung by each blow, the tappets' clatter over them; `load` (0..1) is how hard
- * it pulls, which is how sharp the blows are.
+ * it pulls, which is how sharp the blows are. (Rough: the pipe only briefly
+ * rung, its roar and clatter loud, each blow a little out of its time. Its
+ * pipe's notes held, and pulling, it was heard as a mains hum.)
  */
 export function engine(sr, seed, { turns = 9, load = 0.1, seconds = 6 } = {}) {
     const rnd = random(seed), rounds = Math.round(seconds * turns / 2) * 2, n = Math.round(rounds / turns * sr), out = new Float32Array(n), hiss = new Float32Array(n);
     const cylinders = Array.from({ length: 6 }, () => [0.75 + 0.5 * rnd(), (rnd() - 0.5) * 0.10]), blows = rounds * 3, gap = n / blows;
-    const pipe = [[43, 1, 0.07], [86, 0.8, 0.05], [131, 0.6, 0.038], [204, 0.5, 0.026], [318, 0.4, 0.018], [507, 0.3, 0.011], [790, 0.2, 0.007], [1240, 0.12, 0.004]];
+    const pipe = [[43, 1, 0.021], [86, 0.8, 0.015], [131, 0.6, 0.0114], [204, 0.5, 0.0078], [318, 0.4, 0.0054], [507, 0.3, 0.0033], [790, 0.2, 0.0021], [1240, 0.12, 0.0012]];
     for (let k = 0; k < blows; k++) {
-        const [g, off] = cylinders[k % 6], from = Math.floor((k + off + 0.06 * (rnd() - 0.5)) * gap), a = g * (0.8 + 0.4 * rnd());
+        const [g, off] = cylinders[k % 6], from = Math.floor((k + off + 0.2 * (rnd() - 0.5)) * gap), a = g * (0.8 + 0.4 * rnd());
         for (const [hz, loud, long] of pipe) {
             const by = hz > 180 ? 0.4 + 0.9 * load : 1, f = hz * (0.985 + 0.03 * rnd());
             for (let i = 0, m = Math.floor(5 * long * sr); i < m; i++) out[(from + i + n) % n] += a * loud * by * Math.sin(TAU * f * i / sr) * Math.exp(-i / (long * sr)) * Math.min(1, i / ((0.0012 + 0.003 * load) * sr));
@@ -25,13 +27,13 @@ export function engine(sr, seed, { turns = 9, load = 0.1, seconds = 6 } = {}) {
         // The knock of it burning, hard and dry; and, between, the tappets.
         for (const [at, g2, long] of [[k + off, 0.17 * a * (1 - 0.6 * load), 0.0016], [k + off + 0.06 + 0.04 * rnd(), 0.08 * a, 0.0012], [k + 0.45 + 0.15 * rnd(), 0.06, 0.0009]]) {
             const f = Math.floor(at * gap), hz = 1100 + 1900 * rnd();
-            for (let i = 0; i < 6 * long * sr; i++) out[(f + i + n) % n] += g2 * (0.5 * Math.sin(TAU * hz * i / sr) + 0.5 * (rnd() * 2 - 1)) * Math.exp(-i / (long * sr));
+            for (let i = 0; i < 6 * long * sr; i++) out[(f + i + n) % n] += 3 * g2 * (0.5 * Math.sin(TAU * hz * i / sr) + 0.5 * (rnd() * 2 - 1)) * Math.exp(-i / (long * sr));
         }
         for (let i = 0, m = Math.floor(gap); i < m; i++) hiss[(from + i + n) % n] += a * Math.exp(-i / (0.3 * gap)) * (rnd() * 2 - 1);
     }
     const breath = filtered(hiss, sr, 'band', 420 + 260 * load, 0.7);
-    for (let i = 0; i < n; i++) out[i] += (0.16 + 0.12 * load) * breath[i];
-    return level(filtered(filtered(out, sr, 'low', 2400), sr, 'high', 32), 0.12);
+    for (let i = 0; i < n; i++) out[i] += 5 * (0.16 + 0.12 * load) * breath[i];
+    return level(filtered(filtered(out, sr, 'low', 5000), sr, 'high', 32), 0.12);
 }
 
 /** Wheels rolling: the rail's rumble and over it a thin steel hiss, at no one speed (it is played the faster the faster they go). */
