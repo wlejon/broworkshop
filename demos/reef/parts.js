@@ -15,8 +15,8 @@ export const SOUNDS = {
     // The sea heard from under it: a low breathing, with no edge to it.
     deep: each(2, (i) => ['air', 201 + i, { seconds: 23 - 4 * i, low: 40, high: 260 }]),
     overhead: each(2, (i) => ['overhead', 211 + i, { seconds: 19 - 4 * i }]),
-    // (Further rock is duller.)
-    snaps: each(3, (i) => ['snaps', 221 + i, { seconds: 17 - 3 * i, rate: 210 - 40 * i, dull: 6500 - 1200 * i }]),
+    // (Further rock is duller. A reef's shrimps snap in their thousands a second: a few hundred are a Geiger counter's ticks.)
+    snaps: each(3, (i) => ['snaps', 221 + i, { seconds: 17 - 3 * i, rate: 1500 - 300 * i, dull: 9000 - 1500 * i }]),
     // What one's own arms stir.
     wash: [['flow', 231, { seconds: 11, low: 140, high: 900, tilt: 1.1, q: 0.9, depth: 0.6, quick: 1.6 }]],
     crunch: each(5, (i) => ['crunch', 241 + i]), grunts: each(5, (i) => ['grunts', 251 + i]), moan: each(5, (i) => ['moan', 261 + i]),
