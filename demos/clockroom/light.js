@@ -28,8 +28,8 @@ export function createDaylight(scene, { panes, lane, stuff, lamps, onTurn }) {
     const within = scene.createInteriorVolume({ position: [0, high / 2 - 0.02, (back + 0.06 + till) / 2], size: [2 * X + 0.12, high + 0.12, back + 0.06 - till], skyVisibility: 0, sunVisibility: SUNNY, ambientColor: [1, 1, 1], ambientIntensity: 0, blendDistance: 0.03, affectExposure: false });
     const quarters = [];
     // (In the plane of the glass: what faces the room in its frame is against the light.)
-    for (const x of [-1, 1]) for (const y of [0.25, 0.75]) {
-        const light = scene.createLight({ type: 'spot', castsShadow: true, radius: 0.22, range: 9, innerAngle: 0.2, outerAngle: 1.28, direction: [0, -0.12, 1], position: [panes.middle + x * (panes.light / 2 + 0.03), panes.low + y * panes.tall, panes.z + 0.012] });
+    for (const x of [-1, 1]) for (const y of [0.5]) {
+        const light = scene.createLight({ type: 'spot', castsShadow: true, radius: 0.3, range: 9, innerAngle: 0.2, outerAngle: 1.28, direction: [0, -0.12, 1], position: [panes.middle + x * (panes.light / 2 + 0.03), panes.low + y * panes.tall, panes.z + 0.012] });
         quarters.push(light);
     }
     const glass = scene.createMesh({ name: 'window glass', data: new Mesh({
@@ -72,7 +72,7 @@ export function createDaylight(scene, { panes, lane, stuff, lamps, onTurn }) {
             const nits = (5200 * smooth(-3, 24, el) + 620 * smooth(-7, 3, el)) * (1 - 0.55 * shut) + 3 * dark;
             const color = mix(mix(mix([1, 0.95, 0.88], [1, 0.74, 0.5], low * smooth(-2, 4, el)), [1, 0.98, 0.94], 0.85 * shut), [0.42, 0.6, 1.0], smooth(3, -5, el));
             // (By night with the lamps lit it is nothing beside them.)
-            for (const q of quarters) { q.color = color; q.intensity = nits * panes.light * panes.tall / 2 * (1 - 0.95 * dark * lit); }
+            for (const q of quarters) { q.color = color; q.intensity = nits * panes.light * panes.tall * 2 / quarters.length * (1 - 0.95 * dark * lit); }
             within.ambientColor = color;
             within.ambientIntensity = AROUND * nits;
             day.round = color.map((c) => 0.03 * nits * c);
