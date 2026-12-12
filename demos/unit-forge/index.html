@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Unit Forge — Neural RPG Machine Architect &amp; Balance Proving Ground</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">UNIT FORGE</span>
+        <span class="brand-sub">NL Combat Machine Architect &amp; Neural Balance Ecosystem</span>
+      </div>
+      <div class="top-controls">
+        <select id="modeSelect" class="ctrl-select" aria-label="Arena combat mode">
+          <option value="duel">1v1 Anchor Duel</option>
+          <option value="pve">PvE Dungeon Gauntlet</option>
+        </select>
+        <select id="opponentSelect" class="ctrl-select" aria-label="Opponent anchor machine"></select>
+        <button id="btnStartMatch" class="btn btn-primary" type="button">Launch Duel</button>
+        <button id="btnPause" class="btn" type="button">Pause Sim</button>
+        <button id="btnResetCam" class="btn" type="button">Reset View</button>
+        <button id="btnSuiteDrawer" class="btn" type="button">Balance Report</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="dock" aria-label="Machine Architect">
+        <section class="card">
+          <div class="card-head">
+            <h2>Natural Language Architect</h2>
+            <span id="backendBadge" class="badge">Ready</span>
+          </div>
+          <textarea id="promptInput" class="prompt-box" rows="3" aria-label="Natural language unit prompt" placeholder="Describe any RPG combat machine, closed-loop combo, or metaphor..."></textarea>
+          <div class="preset-row">
+            <button id="btnPresetArch" class="btn btn-chip" type="button">Archetype</button>
+            <button id="btnPresetEngine" class="btn btn-chip" type="button">Loop Engine</button>
+            <button id="btnPresetMeta" class="btn btn-chip" type="button">Metaphor</button>
+            <button id="btnPresetAdv" class="btn btn-chip btn-warn" type="button">Adversarial</button>
+          </div>
+          <div class="synth-row">
+            <select id="backendSelect" class="ctrl-select" aria-label="Synthesis model backend">
+              <option value="auto">Auto (Reflex 4L)</option>
+              <option value="reflex">Reflex 4L Sliver</option>
+              <option value="qwen35">Qwen3.5-0.8B</option>
+            </select>
+            <button id="btnSynthesize" class="btn btn-accent" type="button">Synthesize &amp; Calibrate</button>
+          </div>
+          <div id="synthStatus" class="status-line">Synthesize a unit or pick a held-out preset.</div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2 id="unitTitle">Valkyrie Rail-Kiter</h2>
+            <span id="governorBadge" class="badge badge-ok">alpha 1.00</span>
+          </div>
+          <div id="partsGrid" class="parts-grid"></div>
+          <div id="attrRow" class="attr-row"></div>
+          <div id="auditBox" class="audit-box">SMT Audit: Clean (20/20 pts)</div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Compiled MIR Reactive Circuit</h2>
+            <span id="mirBadge" class="badge">MIR 0ms</span>
+          </div>
+          <div id="slotsList" class="slots-list"></div>
+        </section>
+      </aside>
+
+      <section class="stage-wrap">
+        <div class="viewport-box">
+          <canvas id="view" width="1024" height="680"></canvas>
+          <div id="matchBanner" class="match-banner" hidden></div>
+        </div>
+
+        <footer class="telemetry-bar">
+          <div class="unit-hud">
+            <div class="hud-title">
+              <span id="hudNameA" class="team-a">Player Machine</span>
+              <span id="hudStateA" class="hud-stat">HP 100%</span>
+            </div>
+            <div class="bar-row"><span class="bar-lbl">HP</span><div class="bar-track"><div id="barHpA" class="bar-fill fill-hp-a"></div></div></div>
+            <div class="bar-row"><span class="bar-lbl">FLUX</span><div class="bar-track"><div id="barFluxA" class="bar-fill fill-flux"></div></div></div>
+            <div class="bar-row"><span class="bar-lbl">HEAT</span><div class="bar-track"><div id="barHeatA" class="bar-fill fill-heat"></div></div></div>
+          </div>
+
+          <div class="clock-box">
+            <div id="hudClock" class="clock-time">00.0s</div>
+            <div id="hudMeta" class="clock-sub">1v1 Ready</div>
+          </div>
+
+          <div class="unit-hud">
+            <div class="hud-title">
+              <span id="hudNameB" class="team-b">Opponent</span>
+              <span id="hudStateB" class="hud-stat">HP 100%</span>
+            </div>
+            <div class="bar-row"><span class="bar-lbl">HP</span><div class="bar-track"><div id="barHpB" class="bar-fill fill-hp-b"></div></div></div>
+            <div class="bar-row"><span class="bar-lbl">FLUX</span><div class="bar-track"><div id="barFluxB" class="bar-fill fill-flux"></div></div></div>
+            <div class="bar-row"><span class="bar-lbl">HEAT</span><div class="bar-track"><div id="barHeatB" class="bar-fill fill-heat"></div></div></div>
+          </div>
+        </footer>
+
+        <section id="suiteDrawer" class="suite-drawer" hidden>
+          <div class="card-head">
+            <h2>Empirical 5-Experiment Balance Report</h2>
+            <button id="btnCloseSuite" class="btn btn-chip" type="button">Close Report</button>
+          </div>
+          <div id="suiteContent" class="suite-content">Loading report...</div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

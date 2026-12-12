@@ -1,0 +1,14 @@
+{
+    "name": "unit-forge",
+    "title": "Unit Forge — Neural RPG Machine Architect & Balance Ecosystem",
+    "description": "Natural-language RPG combat machine synthesis (distilled Reflex 4L vs zero-shot Qwen3.5), Brass SMT coherence repair, Flat-JS MIR compilation, GPU neural surrogate balancer, and empirical 5-experiment balance suite.",
+    "version": "1.0.0",
+    "window": {
+        "width": 1440,
+        "height": 900,
+        "title": "Unit Forge"
+    },
+    "permissions": ["files"],
+    "lib": "../../lib",
+    "entry": "index.html"
+}
