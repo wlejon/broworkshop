@@ -81,7 +81,8 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
                 if (--s.left === 0) striking.splice(i, 1);
             }
             for (const { pb, loud } of rains) ctx.setPlaybackGain(pb, loud * weather.rain ** 0.7, 0.4);
-            ctx.setPlaybackGain(hearth.blaze, 0.055 * stove.heat ** 1.5, 0.4);
+            // (The roar under the crackle; as loud as it, a fire is heard as a wind.)
+            ctx.setPlaybackGain(hearth.blaze, 0.02 * stove.heat ** 1.5, 0.4);
             ctx.setPlaybackGain(hearth.crackle, 0.050 * stove.heat ** 1.5, 0.4);
             ctx.setPlaybackGain(hearth.simmer, 0.022 * stove.heat, 0.4);
             const close = Math.hypot(...cat.at.map((v, i) => eye[i] - v)) < 1.15;
