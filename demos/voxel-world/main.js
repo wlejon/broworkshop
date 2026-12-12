@@ -8,7 +8,7 @@ import { crosshair } from "/lib/crosshair.js";
 import {
     available, canvas, sun, fly, PRESETS, TIME_PRESETS, SCULPT_TOOLS,
     settings, sculpt, selectPreset, applyTimeOfDay, setViewMode,
-    setCavesEnabled, applySettings, sculptAtCenter, resetEdits, getTelemetry, onFrame,
+    setCavesEnabled, applySettings, sculptAtCenter, resetEdits, dropBoulder, getTelemetry, onFrame,
 } from "/app/lab.js";
 
 const app = boot();
@@ -55,6 +55,8 @@ if (!available) {
         flora:   'Instanced flora',
         ratio:   'Volume ratio',
         edits:   'Sculpt edits',
+        colliders: 'Voxel colliders',
+        boulders:  'Stone probes',
     });
 
     // ── the raymarched layer ──────────────────────────────────────────────
@@ -98,6 +100,13 @@ if (!available) {
         syncSculptLabel();
         updateTelemetry();
     });
+    const dropBtn = document.getElementById('dropBoulder');
+    if (dropBtn) {
+        dropBtn.addEventListener('click', () => {
+            dropBoulder();
+            updateTelemetry();
+        });
+    }
     syncSculptLabel();
 
     const todLabels = Object.fromEntries(Object.keys(TIME_PRESETS).map((k) => [k, TIME_PRESETS[k].label]));
@@ -155,6 +164,9 @@ if (!available) {
             setViewMode(next);
         } else if (e.key === 'p' || e.key === 'P') {
             btnAnim.toggle();
+        } else if (e.key === 'g' || e.key === 'G') {
+            dropBoulder();
+            updateTelemetry();
         } else if (e.key >= '1' && e.key <= '9') {
             const name = presetKeys[Number(e.key) - 1];
             if (name) { presetSeg.value = name; selectPreset(name); }
@@ -180,6 +192,8 @@ if (!available) {
             flora:   t.floraTotal.toLocaleString(),
             ratio:   t.compression.toLocaleString() + ':1',
             edits:   t.edits,
+            colliders: `${t.physics.colliderTris.toLocaleString()} tris`,
+            boulders:  `${t.physics.boulders} (${t.physics.carveSounds} carves)`,
         });
         const r = t.raymarched;
         rmTele.set({

@@ -103,6 +103,7 @@ export const sculpt = { tool: 'carveTunnel', edits: 0 };
 function buildScene(sceneGraph) {
     sceneGraph.setToneMap({ mode: 'aces', gamma: 2.2 });
     sceneGraph.setShadowQuality({ pcfTaps: 3 });
+    sceneGraph.setSSR?.({ enabled: true, maxDistance: 60, steps: 48, thickness: 0.35 });
 
     const light = sceneGraph.createLight({ type: 'directional', castsShadow: true });
     light.shadowNormalBias = 0.05;
@@ -142,6 +143,24 @@ function buildScene(sceneGraph) {
     const layer = createRaymarchedLayer(sceneGraph, settings);
     const tLayer = performance.now();
 
+    let audioCtx = null;
+    if (typeof AudioContext !== 'undefined') {
+        try { audioCtx = new AudioContext(); } catch (_) { audioCtx = null; }
+    }
+    const physWorld = bro.dynamics?.createWorld ? bro.dynamics.createWorld({ gravity: [0, -9.81, 0] }) : null;
+    if (bro.audio) {
+        bro.audio.bindScene?.(sceneGraph);
+        sceneGraph.bindAudioListenerToCamera?.(true);
+        if (physWorld) bro.audio.bindWorld?.(physWorld);
+    }
+    const voxelAudio = bro.audio?.bindVoxelWorld
+        ? bro.audio.bindVoxelWorld(voxelWorld, { material: 'stone', gain: 0.9 })
+        : null;
+    let lastVoxelSync = physWorld?.syncVoxelWorld
+        ? physWorld.syncVoxelWorld(voxelWorld, { friction: 0.75, restitution: 0.25 })
+        : null;
+    const boulders = [];
+
     console.log(
         `voxel-world boot: dag=${(tDag - t0).toFixed(0)}ms ` +
         `surfaceNets=${(tMesh - tDag).toFixed(0)}ms flora=${(tFlora - tMesh).toFixed(0)}ms ` +
@@ -169,6 +188,9 @@ function buildScene(sceneGraph) {
     return {
         light, caveLights, voxelWorld, dagInfo, mesher, waterNode, flora, layer,
         carveCellMap, formCellMap, seedCellMaps,
+        audioCtx, physWorld, voxelAudio, boulders,
+        get lastVoxelSync() { return lastVoxelSync; },
+        set lastVoxelSync(v) { lastVoxelSync = v; },
     };
 }
 
@@ -211,12 +233,54 @@ export function setViewMode(mode) {
     vd.updateRegion(world.dagInfo.carveId, { enabled: settings.cavesEnabled || !isStorage });
 }
 
+export function syncPhysics(opts) {
+    if (!available || !world?.physWorld?.syncVoxelWorld) return null;
+    world.lastVoxelSync = world.physWorld.syncVoxelWorld(vd, { friction: 0.75, restitution: 0.25, ...opts });
+    return world.lastVoxelSync;
+}
+
+export function dropBoulder(pos, vel) {
+    if (!available || !world?.physWorld || !fly) return null;
+    const fwd = fly.forward();
+    const p = pos || [fly.cam.pos[0] + fwd[0] * 2.5, fly.cam.pos[1] + fwd[1] * 2.5, fly.cam.pos[2] + fwd[2] * 2.5];
+    const v = vel || [fwd[0] * 14, fwd[1] * 14, fwd[2] * 14];
+    if (world.boulders.length >= 24) {
+        const old = world.boulders.shift();
+        world.physWorld.removeBody(old.body);
+        old.node.destroy();
+    }
+    const radius = 0.55;
+    const body = world.physWorld.addSphere({
+        position: p, velocity: v, radius, mass: 180, restitution: 0.32, friction: 0.65, material: 'stone',
+    });
+    bro.audio?.setBodyMaterial?.(world.physWorld, body, 'stone');
+    const node = scene.createMesh({
+        mesh: 'sphere', radius, segments: 18, rings: 12,
+        position: p, color: '#9c9282', roughness: 0.82, metallic: 0.05, castsShadow: true,
+    });
+    const entry = { body, node };
+    world.boulders.push(entry);
+    return entry;
+}
+
+export function stepPhysics(dt) {
+    if (!available || !world?.physWorld || world.boulders.length === 0) return;
+    world.physWorld.step(dt, 4);
+    for (const b of world.boulders) {
+        const pose = world.physWorld.pose(b.body);
+        if (!pose) continue;
+        b.node.x = pose[0]; b.node.y = pose[1]; b.node.z = pose[2];
+        b.node.quaternion = [pose[3], pose[4], pose[5], pose[6]];
+    }
+}
+
 export function setCavesEnabled(on) {
     if (!available) return;
     settings.cavesEnabled = !!on;
     world.mesher.remeshAll(settings.cavesEnabled);
     world.flora.scatterFromChunks(world.mesher.chunks);
     setViewMode(settings.viewMode);
+    syncPhysics();
 }
 
 export function applySettings() {
@@ -288,6 +352,7 @@ export function sculptAtCenter(tool = sculpt.tool) {
     world.mesher.remeshBox([minX, -10, minZ], [maxX, 60, maxZ], settings.cavesEnabled);
     world.flora.scatterFromChunks(world.mesher.chunks);
     setViewMode(settings.viewMode);
+    syncPhysics();
     return hit;
 }
 
@@ -299,6 +364,7 @@ export function resetEdits() {
     world.mesher.remeshAll(settings.cavesEnabled);
     world.flora.scatterFromChunks(world.mesher.chunks);
     setViewMode(settings.viewMode);
+    syncPhysics();
 }
 
 export function getTelemetry() {
@@ -331,6 +397,14 @@ export function getTelemetry() {
         poolBytes,
         compression,
         edits: sculpt.edits,
+        physics: {
+            syncedRegions: world.lastVoxelSync?.activeBodies || 0,
+            updatedRegions: world.lastVoxelSync?.updatedRegions || 0,
+            unchangedRegions: world.lastVoxelSync?.unchangedRegions || 0,
+            colliderTris: world.lastVoxelSync?.triangles || 0,
+            boulders: world.boulders.length,
+            carveSounds: world.voxelAudio ? world.voxelAudio.count() : 0,
+        },
     };
 }
 
@@ -345,6 +419,7 @@ if (available) {
         const now = performance.now();
         const dt = Math.min((now - last) / 1000, 0.05);
         last = now;
+        stepPhysics(dt);
         scene.setCamera(fly.update(dt));
         for (const fn of hooks) fn(dt);
         requestAnimationFrame(tick);
