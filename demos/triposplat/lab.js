@@ -14,6 +14,7 @@ import { params as paramPanel } from "/lib/kit/params.js";
 import { prefStore } from "/lib/kit/prefs.js";
 import { workerClient } from "/lib/kit/worker-rpc.js";
 import { splatViewport } from "/app/lab/viewport.js";
+import { makeProceduralSplatCloud } from "/app/lab/solid_stage.js";
 
 /** The checkpoints, by bro.triposplat.load key. BiRefNet is optional. */
 export const WEIGHTS = {
@@ -54,8 +55,8 @@ export function start() {
     const { status } = boot();
     const badge = deviceBadge('#device');
     const el = ids('samples', 'btn-open', 'image-meta', 'thumb', 'bg-remove', 'bg-row', 'params', 'seed', 'btn-rand',
-                   'btn-go', 'elapsed', 'weights', 'autorotate', 'btn-reset', 'vscale', 'vscale-val', 'vlight',
-                   'splat-meta', 'btn-save', 'stage', 'view-hint');
+                   'btn-go', 'btn-demo-splat', 'elapsed', 'weights', 'autorotate', 'btn-reset', 'vscale', 'vscale-val',
+                   'vlight', 'vsolid', 'btn-drop', 'btn-refine', 'splat-meta', 'btn-save', 'stage', 'view-hint');
     const prefs = prefStore('triposplat-lab.v2', { steps: 12, cfg: 3, numGaussians: 131072, shift: 3, seed: 42, bgRemove: true,
                                                   autorotate: true, light: false, scale: 100, image: SAMPLES[0].path });
     const values = { steps: prefs.data.steps, cfg: prefs.data.cfg, numGaussians: prefs.data.numGaussians, shift: prefs.data.shift };
@@ -217,11 +218,58 @@ export function start() {
         } catch (e) { status.error('save failed: ' + e.message); return null; }
     }
 
+    function loadProceduralSplat(seedOverride) {
+        const s = seedOverride ?? (Math.max(0, parseInt(el.seed.value, 10) || 42));
+        const cloud = makeProceduralSplatCloud(s);
+        view.setCloud(cloud);
+        lab.cloud = Object.assign(cloud, { ms: 0 });
+        lab.last = 'procedural';
+        el.viewHint.textContent = '';
+        el.splatMeta.textContent = cloud.count.toLocaleString() + ' splats · GPU shared VRAM';
+        status.ok(cloud.count.toLocaleString() + ' procedural Gaussians bound zero-copy on GPU');
+        refresh();
+        return cloud;
+    }
+
+    function setSolidMode(on) {
+        if (el.vsolid) el.vsolid.checked = !!on;
+        const info = view.setSolid(!!on);
+        if (on && info) {
+            status.ok(`solid RT/Box3D proxy active (${info.triangles.toLocaleString()} tris)`);
+        } else if (!on) {
+            status.ok('solid proxy off');
+        }
+        refresh();
+        return info;
+    }
+
+    function dropSphere() {
+        if (!view.hasCloud()) return null;
+        if (el.vsolid && !el.vsolid.checked) el.vsolid.checked = true;
+        const s = view.dropSphere();
+        if (s) status.ok(`dropped steel probe onto Gaussian splat collider (${view.solidStage.sphereCount()} active)`);
+        refresh();
+        return s;
+    }
+
+    function refineDiffTape(opts) {
+        if (!view.hasCloud()) return null;
+        const res = view.refineDiffTape(opts);
+        if (res) {
+            status.ok(`DiffTape perceptual loss: ${res.initialLoss.toFixed(4)} → ${res.finalLoss.toFixed(4)} (${res.steps} Adam steps on VRAM)`);
+        }
+        return res;
+    }
+
     function refresh() {
         const busy = lab.running;
+        const has = view.hasCloud();
         el.btnGo.textContent = busy ? (lab.cancelling ? 'Cancelling…' : 'Cancel') : 'Generate';
         el.btnGo.disabled = busy ? lab.cancelling : !lab.loaded || !lab.image;
-        el.btnSave.disabled = busy || !view.hasCloud();
+        el.btnSave.disabled = busy || !has;
+        if (el.btnDrop) el.btnDrop.disabled = busy || !has;
+        if (el.btnRefine) el.btnRefine.disabled = busy || !has || !bro?.tensor?.createTape;
+        if (el.btnDemoSplat) el.btnDemoSplat.disabled = busy;
         el.btnOpen.disabled = busy;
         el.seed.disabled = el.btnRand.disabled = busy;
         for (const inp of el.params.querySelectorAll('input')) inp.disabled = busy;
@@ -249,6 +297,10 @@ export function start() {
         prefs.set({ scale: +el.vscale.value });
     });
     el.vlight.addEventListener('change', () => { el.stage.classList.toggle('light', el.vlight.checked); prefs.set({ light: el.vlight.checked }); });
+    if (el.btnDemoSplat) el.btnDemoSplat.onclick = () => loadProceduralSplat();
+    if (el.vsolid) el.vsolid.addEventListener('change', () => setSolidMode(el.vsolid.checked));
+    if (el.btnDrop) el.btnDrop.onclick = () => dropSphere();
+    if (el.btnRefine) el.btnRefine.onclick = () => refineDiffTape({ steps: 12 });
 
     // ── boot ─────────────────────────────────────────────────────────────
     el.seed.value = String(prefs.data.seed);
@@ -261,7 +313,10 @@ export function start() {
     buildSamples();
     if (!openPath(prefs.data.image)) openPath(SAMPLES[0].path);
     resolveWeights();
-    lab.ui = { status, badge, view, rpc, prefs, controls, generate, cancel, savePly, openPath };
+    lab.ui = {
+        status, badge, view, rpc, prefs, controls, generate, cancel, savePly, openPath,
+        loadProceduralSplat, setSolidMode, dropSphere, refineDiffTape,
+    };
     refresh();
     load();
 }

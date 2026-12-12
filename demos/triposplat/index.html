@@ -34,6 +34,7 @@
         </div>
         <div class="k-row">
           <button id="btn-go" class="primary" disabled>Generate</button>
+          <button id="btn-demo-splat" class="small" title="Build a procedural 3D Gaussian sculpture with no ML weights">Demo splat</button>
           <span class="dim" id="elapsed"></span>
         </div>
       </div>
@@ -48,6 +49,9 @@
         <button id="btn-reset" class="small">reset view</button>
         <label class="k-field"><span>scale</span><input id="vscale" type="range" min="20" max="300" value="100"><span class="k-val" id="vscale-val">1.00</span></label>
         <label class="k-field"><input id="vlight" type="checkbox"> light background</label>
+        <label class="k-field"><input id="vsolid" type="checkbox"> solid RT &amp; physics</label>
+        <button id="btn-drop" class="small" disabled title="Drop a physical steel sphere onto the Gaussian splat collider">Drop ball</button>
+        <button id="btn-refine" class="small" disabled title="Optimize live splats on zero-copy VRAM with DiffTape perceptualLoss">DiffTape refine</button>
         <span class="k-spacer"></span>
         <span class="dim" id="splat-meta"></span>
         <button id="btn-save" disabled title="Export the splat as a .ply">Save .ply…</button>
