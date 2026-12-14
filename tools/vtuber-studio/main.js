@@ -1,29 +1,37 @@
 // bro VTuber Studio — Native Vulkan 3D VRM 1.0 + GPU Face/52-Blendshape Tracking
-// + MToon 1.0 / OIT Hair / Inverted-Hull Outlines + SpringBone + Box3D Props
-// + PipeWire Alpha Broadcast + Pre-Stream QA (`bro.eye` / `bro.ear`).
+// + Broadcast MToon 1.0 (Angel-Ring Hair / Skin SSS / Tinted Ink Outlines / Bloom / DOF / SSAO)
+// + 5 Live 3D Studio Environments + Phoneme Lip-Sync + Box3D Props + PipeWire Alpha + bro.eye QA.
 
 import { VrmAvatar } from './vrm/loader.js';
 import { TrackingPipeline } from './tracking/pipeline.js';
-import { StudioProps, BroadcastController } from './studio/props_and_qa.js';
+import { StudioStage } from './studio/stage.js';
+import { StudioAudio } from './studio/audio_fx.js';
+import { StudioProps, BroadcastController, runStudioPreStreamQa } from './studio/props_and_qa.js';
 
 const DATA_ROOT = '/home/j/projects/brovisionml-data/vtuber-open-data';
 const DEFAULT_VRM = DATA_ROOT + '/models/Seed-san.vrm';
-
-const RIM_PRESETS = {
-    cyber:   [0.25, 0.85, 1.0,  0.55, 0.55],
-    sunset:  [1.0,  0.52, 0.28, 0.55, 0.55],
-    emerald: [0.25, 0.95, 0.55, 0.50, 0.50],
-    neutral: [0.95, 0.96, 1.0,  0.28, 0.0],
-};
+const CLIP_WAV = DATA_ROOT + '/clips/talking_head_01_16k.wav';
 
 const HUD_SHAPES = ['jawOpen', 'mouthSmileLeft', 'eyeBlinkLeft', 'eyeBlinkRight', 'browInnerUp', 'mouthPucker'];
+const MATRIX_SHAPES = [
+    ['jawOpen', 'jawOpen'], ['mouthSmileLeft', 'smileL'], ['mouthSmileRight', 'smileR'],
+    ['eyeBlinkLeft', 'blinkL'], ['eyeBlinkRight', 'blinkR'], ['browInnerUp', 'browUp'],
+    ['browDownLeft', 'browDn'], ['mouthPucker', 'pucker'], ['mouthFunnel', 'funnel'],
+    ['mouthFrownLeft', 'frown'], ['cheekPuff', 'cheek'], ['eyeWideLeft', 'eyeWide'],
+    ['eyeLookInLeft', 'lookIn'], ['eyeLookOutLeft', 'lookOut'], ['mouthStretchLeft', 'stretch'],
+    ['noseSneerLeft', 'sneer'],
+];
 
 const stageCanvas = document.getElementById('stage');
 const stageWrap = document.getElementById('stageWrap');
 const pipCanvas = document.getElementById('pip');
 const pipCtx = pipCanvas.getContext('2d');
+const waveCanvas = document.getElementById('waveCanvas');
+const waveCtx = waveCanvas.getContext('2d');
 const qaLog = document.getElementById('qaLog');
+const qaCards = document.getElementById('qaCards');
 const bsBarsEl = document.getElementById('bsBars');
+const bsMatrixEl = document.getElementById('bsMatrix');
 
 function resizeStage() {
     const r = stageWrap.getBoundingClientRect();
@@ -37,65 +45,26 @@ function resizeStage() {
 resizeStage();
 
 const scene = stageCanvas.getContext('scene');
-scene.setToneMap({ mode: 'linear' });
-scene.setExposure({ mode: 'fixed' });
-scene.setAmbient({ color: [0.48, 0.48, 0.54], intensity: 1.0 });
-scene.createLight({
-    type: 'directional',
-    direction: [-0.38, -0.52, -0.76],
-    color: [1.0, 0.98, 0.95],
-    intensity: 1.05,
-    castShadow: false,
-});
-
-// Framing: head-and-shoulders VTuber broadcast shot (drag stage to orbit, wheel to zoom)
-const orbit = { yaw: 0.0, pitch: 0.055, dist: 1.08, targetY: 1.32 };
-const camera = {
-    position: [0.0, 1.38, 1.08],
-    target:   [0.0, 1.32, 0.0],
-    fov: 32,
-};
-function updateOrbitCamera() {
-    const cy = Math.cos(orbit.pitch);
-    camera.position = [
-        Math.sin(orbit.yaw) * cy * orbit.dist,
-        orbit.targetY + Math.sin(orbit.pitch) * orbit.dist,
-        Math.cos(orbit.yaw) * cy * orbit.dist,
-    ];
-    camera.target = [0.0, orbit.targetY, 0.0];
-    scene.setCamera(camera);
-}
-updateOrbitCamera();
-
-let dragging = false, dragX = 0, dragY = 0;
-stageCanvas.addEventListener('mousedown', (e) => {
-    if (e.button === 0) { dragging = true; dragX = e.clientX; dragY = e.clientY; }
-});
-window.addEventListener('mousemove', (e) => {
-    if (!dragging) return;
-    orbit.yaw = Math.max(-1.4, Math.min(1.4, orbit.yaw - (e.clientX - dragX) * 0.006));
-    orbit.pitch = Math.max(-0.45, Math.min(0.65, orbit.pitch + (e.clientY - dragY) * 0.005));
-    dragX = e.clientX; dragY = e.clientY;
-    updateOrbitCamera();
-});
-window.addEventListener('mouseup', () => { dragging = false; });
-stageCanvas.addEventListener('wheel', (e) => {
-    orbit.dist = Math.max(0.45, Math.min(2.6, orbit.dist + Math.sign(e.deltaY) * 0.08));
-    updateOrbitCamera();
-}, { passive: true });
-
 const avatar = new VrmAvatar(scene, DEFAULT_VRM, { outlines: true, mtoon: true });
+const stage = new StudioStage(scene, stageWrap, avatar);
 const tracker = new TrackingPipeline({ dataRoot: DATA_ROOT, mode: 'dataset-gpu', device: 'vulkan' });
-const props = new StudioProps(scene);
+const audio = new StudioAudio(CLIP_WAV);
+const props = new StudioProps(scene, (headPos) => {
+    stage.burstEmote('bonk', headPos);
+    audio.playBonk();
+    document.getElementById('bonkPill').textContent = `${props.bonkCount} Bonks`;
+});
 const broadcast = new BroadcastController();
 
+// Header & badge metadata
 document.getElementById('backendPill').textContent =
-    `${tracker.trackerDevice} · VRM ${avatar.isVrm1 ? '1.0' : '0.x'} · ${bro.broadcast?.backend || 'virtual'}`;
-document.getElementById('mSprings').textContent = `Springs: ${avatar.springBones.joints.length}`;
+    `${tracker.trackerDevice} · VRM ${avatar.isVrm1 ? '1.0' : '0.x'}`;
+document.getElementById('trackerDevPill').textContent = tracker.trackerDevice;
+document.getElementById('springCountPill').textContent = `${avatar.springBones.joints.length} Springs`;
 document.getElementById('avatarBadge').textContent =
     `${avatar.meta.name || 'Seed-san'} (VRM ${avatar.isVrm1 ? '1.0' : '0.x'})`;
 
-// Build live blendshape HUD bars
+// Build Stage HUD bars + Rig Matrix bars
 const barFills = {};
 for (const name of HUD_SHAPES) {
     const row = document.createElement('div');
@@ -113,116 +82,377 @@ for (const name of HUD_SHAPES) {
     bsBarsEl.appendChild(row);
     barFills[name] = fill;
 }
+const matrixFills = {};
+for (const [key, label] of MATRIX_SHAPES) {
+    const row = document.createElement('div');
+    row.className = 'mat-row';
+    const lbl = document.createElement('span');
+    lbl.textContent = label;
+    const bar = document.createElement('div');
+    bar.className = 'mat-bar';
+    const fill = document.createElement('div');
+    fill.className = 'mat-fill';
+    bar.appendChild(fill);
+    row.appendChild(lbl);
+    row.appendChild(bar);
+    bsMatrixEl.appendChild(row);
+    matrixFills[key] = fill;
+}
 
 const manualExpr = { happy: 0, surprised: 0, angry: 0, sad: 0, blink: 0 };
+let showPipVideo = true;
+let showPipMesh = true;
+let pipImgData = pipCtx.createImageData(224, 224);
 
-// UI bindings
-document.getElementById('trackMode').addEventListener('change', (e) => {
-    tracker.setMode(e.target.value);
-    qaLog.textContent = `Tracking source -> ${e.target.value} (${tracker.trackerDevice})`;
+// ── Tab Switching ────────────────────────────────────────────────────────────
+function selectTab(tabName) {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tabName));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === tabName));
+}
+document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => selectTab(btn.dataset.tab));
 });
 
+// ── Camera Presets & Stage Orbit ─────────────────────────────────────────────
+function setCameraPreset(key) {
+    stage.setCameraPreset(key);
+    document.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === key));
+}
+document.querySelectorAll('[data-cam]').forEach((btn) => {
+    btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+});
+
+let dragging = false, dragX = 0, dragY = 0;
+stageCanvas.addEventListener('mousedown', (e) => {
+    if (e.button === 0) { dragging = true; dragX = e.clientX; dragY = e.clientY; }
+});
+window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    stage.orbitBy(e.clientX - dragX, e.clientY - dragY);
+    dragX = e.clientX; dragY = e.clientY;
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+stageCanvas.addEventListener('wheel', (e) => {
+    stage.zoomBy(Math.sign(e.deltaY));
+}, { passive: true });
+stageCanvas.addEventListener('dblclick', () => setCameraPreset('bust'));
+
+// ── Expressions, Hotkeys & Props ─────────────────────────────────────────────
+function triggerExpression(key, playFx = true) {
+    for (const k of Object.keys(manualExpr)) manualExpr[k] = 0;
+    if (key && key !== 'neutral') {
+        manualExpr[key] = 1.0;
+        if (playFx) {
+            stage.burstEmote(key, avatar.getHeadWorldPosition());
+            audio.playEmote(key);
+        }
+    }
+    document.querySelectorAll('[data-expr]').forEach((b) => {
+        b.classList.toggle('active', key !== 'neutral' && b.dataset.expr === key);
+    });
+}
 document.querySelectorAll('[data-expr]').forEach((btn) => {
+    btn.addEventListener('click', () => triggerExpression(btn.dataset.expr, true));
+});
+
+function throwRandomOrKind(kind = 'star') {
+    props.throwProp(avatar.getHeadWorldPosition(), kind);
+}
+document.querySelectorAll('[data-prop]').forEach((btn) => {
+    btn.addEventListener('click', () => throwRandomOrKind(btn.dataset.prop));
+});
+document.getElementById('btnDockBonk').addEventListener('click', () => {
+    const kinds = ['star', 'cube', 'ball'];
+    throwRandomOrKind(kinds[props.bonkCount % kinds.length]);
+});
+document.getElementById('btnClearProps').addEventListener('click', () => props.clearProps());
+document.querySelectorAll('[data-burst]').forEach((btn) => {
     btn.addEventListener('click', () => {
-        const key = btn.dataset.expr;
-        for (const k of Object.keys(manualExpr)) manualExpr[k] = 0;
-        if (key !== 'neutral') manualExpr[key] = 1.0;
-        document.querySelectorAll('[data-expr]').forEach((b) => b.classList.remove('active'));
-        if (key !== 'neutral') btn.classList.add('active');
+        stage.burstEmote(btn.dataset.burst, avatar.getHeadWorldPosition());
+        audio.playEmote(btn.dataset.burst);
     });
 });
+document.getElementById('btnResetCam').addEventListener('click', () => setCameraPreset('bust'));
 
-document.getElementById('btnBonk').addEventListener('click', () => {
-    props.throwProp(avatar.getHeadWorldPosition(), Math.random() > 0.5 ? 'star' : 'cube');
+window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+    if (e.key === '1') triggerExpression('happy', true);
+    else if (e.key === '2') triggerExpression('surprised', true);
+    else if (e.key === '3') triggerExpression('angry', true);
+    else if (e.key === '4') triggerExpression('sad', true);
+    else if (e.key === '5') triggerExpression('blink', false);
+    else if (e.key === '6' || e.key === 'r' || e.key === 'R') triggerExpression('neutral', false);
+    else if (e.code === 'Space') { e.preventDefault(); throwRandomOrKind('star'); }
+    else if (e.key === 'h' || e.key === 'H') {
+        const hud = document.getElementById('hudOverlay');
+        hud.classList.toggle('hidden');
+        document.getElementById('togHud').classList.toggle('active', !hud.classList.contains('hidden'));
+    }
 });
 
-document.getElementById('backdropMode').addEventListener('change', (e) => {
-    const v = e.target.value;
-    stageWrap.classList.remove('chroma', 'transparent');
-    if (v === 'chroma') stageWrap.classList.add('chroma');
-    else if (v === 'transparent') stageWrap.classList.add('transparent');
+// ── Tracking, Timeline & Audio Controls ──────────────────────────────────────
+document.getElementById('trackMode').addEventListener('change', (e) => {
+    tracker.setMode(e.target.value);
+});
+document.getElementById('btnPipVideo').addEventListener('click', (e) => {
+    showPipVideo = !showPipVideo;
+    e.currentTarget.classList.toggle('active', showPipVideo);
+});
+document.getElementById('btnPipMesh').addEventListener('click', (e) => {
+    showPipMesh = !showPipMesh;
+    e.currentTarget.classList.toggle('active', showPipMesh);
+});
+document.getElementById('btnCalibrate').addEventListener('click', () => tracker.calibrateNeutral());
+document.getElementById('btnResetCal').addEventListener('click', () => tracker.clearCalibration());
+document.getElementById('smoothSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    tracker.setSmoothing(v);
+    document.getElementById('valSmooth').textContent = `${Math.round(v * 100)}%`;
 });
 
-document.getElementById('rimPreset').addEventListener('change', (e) => {
-    const p = RIM_PRESETS[e.target.value] || RIM_PRESETS.cyber;
-    avatar.setAdaptiveRimTint(p[0], p[1], p[2], p[3], p[4]);
+const btnPlayPause = document.getElementById('btnPlayPause');
+const timelineScrub = document.getElementById('timelineScrub');
+btnPlayPause.addEventListener('click', () => {
+    tracker.playing = !tracker.playing;
+    btnPlayPause.textContent = tracker.playing ? '❚❚' : '▶';
+});
+timelineScrub.addEventListener('input', (e) => {
+    manualFrameHold = false;
+    tracker.setTimelineFrame(Number(e.target.value));
 });
 
+const btnDatasetVoice = document.getElementById('btnDatasetVoice');
+btnDatasetVoice.addEventListener('click', () => {
+    const on = audio.toggleDatasetVoice();
+    btnDatasetVoice.classList.toggle('active', on);
+    btnDatasetVoice.textContent = on ? 'Stop Clip Voice' : 'Play Clip Voice';
+});
+const btnLiveMic = document.getElementById('btnLiveMic');
+btnLiveMic.addEventListener('click', () => {
+    if (audio.micActive) {
+        audio.stopMic();
+        btnLiveMic.classList.remove('active');
+        btnLiveMic.textContent = 'Use Live Mic';
+    } else {
+        const ok = audio.startMic();
+        btnLiveMic.classList.toggle('active', ok);
+        btnLiveMic.textContent = ok ? 'Stop Live Mic' : 'No Mic Found';
+    }
+});
+document.getElementById('togSfx').addEventListener('click', (e) => {
+    audio.sfxEnabled = !audio.sfxEnabled;
+    e.currentTarget.classList.toggle('active', audio.sfxEnabled);
+    e.currentTarget.textContent = audio.sfxEnabled ? 'SFX On' : 'SFX Muted';
+});
+
+// ── Lookdev, Environments & Post-FX ──────────────────────────────────────────
+function selectEnv(mode) {
+    stage.setEnvironment(mode);
+    document.querySelectorAll('[data-env]').forEach((b) => b.classList.toggle('active', b.dataset.env === mode));
+    document.querySelectorAll('[data-rim]').forEach((b) => b.classList.toggle('active', b.dataset.rim === stage.rimPreset));
+}
+document.querySelectorAll('[data-env]').forEach((btn) => {
+    btn.addEventListener('click', () => selectEnv(btn.dataset.env));
+});
+document.querySelectorAll('[data-rim]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        stage.setRimPreset(btn.dataset.rim);
+        document.querySelectorAll('[data-rim]').forEach((b) => b.classList.toggle('active', b.dataset.rim === btn.dataset.rim));
+    });
+});
+document.getElementById('togBloom').addEventListener('click', (e) => {
+    stage.applyPostFx({ bloom: !stage.postFx.bloom });
+    e.currentTarget.classList.toggle('active', stage.postFx.bloom);
+});
+document.getElementById('togDof').addEventListener('click', (e) => {
+    stage.applyPostFx({ dof: !stage.postFx.dof });
+    e.currentTarget.classList.toggle('active', stage.postFx.dof);
+});
+document.getElementById('togSsao').addEventListener('click', (e) => {
+    stage.applyPostFx({ ssao: !stage.postFx.ssao });
+    e.currentTarget.classList.toggle('active', stage.postFx.ssao);
+});
+document.getElementById('keyAngleSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    stage.setKeyAngle(v);
+    document.getElementById('valKeyAngle').textContent = `${v}°`;
+});
+document.getElementById('hairSpecSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    avatar.setLookdev({ hairSpec: v });
+    document.getElementById('valHairSpec').textContent = `${Math.round(v * 100)}%`;
+});
+document.getElementById('sssSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    avatar.setLookdev({ termWarmth: v });
+    document.getElementById('valSss').textContent = `${Math.round(v * 100)}%`;
+});
 document.getElementById('outlineSlider').addEventListener('input', (e) => {
-    avatar.setOutlineWidth(Number(e.target.value));
+    const v = Number(e.target.value);
+    avatar.setOutlineWidth(v);
+    document.getElementById('valOutline').textContent = `${(v * 1000).toFixed(1)} mm`;
 });
 
+// ── Rig & Physics Controls ───────────────────────────────────────────────────
+document.getElementById('togAutoBlink').addEventListener('click', (e) => {
+    avatar.autoBlink = !avatar.autoBlink;
+    e.currentTarget.classList.toggle('active', avatar.autoBlink);
+});
+document.getElementById('togIdle').addEventListener('click', (e) => {
+    avatar.idleMotion = !avatar.idleMotion;
+    e.currentTarget.classList.toggle('active', avatar.idleMotion);
+});
+document.getElementById('togHud').addEventListener('click', (e) => {
+    const hud = document.getElementById('hudOverlay');
+    hud.classList.toggle('hidden');
+    e.currentTarget.classList.toggle('active', !hud.classList.contains('hidden'));
+});
+document.getElementById('poseGainSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    avatar.poseGain = v;
+    document.getElementById('valPoseGain').textContent = `${Math.round(v * 100)}%`;
+});
+document.getElementById('stiffSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    avatar.springBones.stiffnessScale = v;
+    document.getElementById('valStiff').textContent = `${v.toFixed(2)}x`;
+});
+document.getElementById('breezeSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    avatar.springBones.breezeStrength = v;
+    document.getElementById('valBreeze').textContent = `${Math.round((v / 1.8) * 100)}%`;
+});
+
+// ── Broadcast & bro.eye Pre-Stream QA ────────────────────────────────────────
 const btnBroadcast = document.getElementById('btnBroadcast');
-btnBroadcast.addEventListener('click', () => {
+const btnQaBroadcast = document.getElementById('btnQaBroadcast');
+function toggleBroadcast() {
     if (broadcast.enabled) {
         broadcast.stop();
-        btnBroadcast.textContent = 'Start PipeWire Out';
+        btnBroadcast.textContent = 'Go Live';
         btnBroadcast.classList.remove('active');
-        qaLog.textContent = 'Broadcast stopped.';
+        btnQaBroadcast.classList.remove('active');
+        document.getElementById('liveDot').classList.remove('live');
     } else {
-        const st = broadcast.start('bro-vtuber-studio', stageCanvas.width, stageCanvas.height, 30);
-        btnBroadcast.textContent = 'Stop PipeWire Out';
+        broadcast.start('bro-vtuber-studio', stageCanvas.width, stageCanvas.height, 30);
+        btnBroadcast.textContent = 'Live · PipeWire';
         btnBroadcast.classList.add('active');
-        qaLog.textContent = `Broadcast active: ${st?.backend} (${st?.width}x${st?.height})`;
+        btnQaBroadcast.classList.add('active');
+        document.getElementById('liveDot').classList.add('live');
     }
-});
+}
+btnBroadcast.addEventListener('click', toggleBroadcast);
+btnQaBroadcast.addEventListener('click', toggleBroadcast);
 
 function runPreStreamQa() {
-    const lines = [];
-    lines.push(`Avatar: ${avatar.meta.name || 'VRM'} (${avatar.renderables.length} prims, ${avatar.morphedPrims.length} GPU morph meshes)`);
-    lines.push(`Springs: ${avatar.springBones.joints.length} joints, ${avatar.springBones.colliders.length} colliders`);
-    lines.push(`Tracker: ${tracker.trackerDevice} · last ${tracker.state.latencyMs.toFixed(1)} ms`);
-    if (tracker.state.gtBsMae !== null) {
-        lines.push(`Open-Data Parity: bsMAE=${tracker.state.gtBsMae.toFixed(4)} lmkMAE=${tracker.state.gtLmkMae.toFixed(4)}`);
+    audio.playShutter();
+    const res = runStudioPreStreamQa({ scene, avatar, tracker, broadcast });
+    const badge = document.getElementById('qaBadge');
+    badge.textContent = res.ok ? 'ALL PASS' : 'CHECK';
+    badge.className = 'mini-pill ' + (res.ok ? 'pass' : 'warn');
+    qaCards.innerHTML = '';
+    for (const c of res.checks) {
+        const el = document.createElement('div');
+        el.className = 'qa-item';
+        el.innerHTML =
+            `<div class="qa-item-head"><strong>${c.label}</strong>` +
+            `<span class="qa-status ${c.ok ? 'ok' : 'fail'}">${c.ok ? 'PASS' : 'WARN'}</span></div>` +
+            `<div class="qa-detail">${c.detail}</div>`;
+        qaCards.appendChild(el);
     }
-    lines.push(`Broadcast: ${bro.broadcast?.backend || 'none'} (native=${bro.broadcast?.nativeAvailable})`);
-    lines.push(`Camera: ${bro.camera?.devices().length ?? 0} hw cams · Mic: ${bro.mic?.backend?.() || 'none'}`);
-    if (bro.eye?.available) {
-        lines.push(`bro.eye QA: ready (transparent backdrop + OIT hair)`);
-    }
-    const report = lines.join('\n');
-    qaLog.textContent = report;
-    return report;
+    qaLog.textContent = res.checks.map((c) => `[${c.ok ? 'PASS' : 'WARN'}] ${c.label}: ${c.detail}`).join('\n');
+    return res;
 }
 document.getElementById('btnQa').addEventListener('click', runPreStreamQa);
 
-function drawPipLandmarks(lm) {
-    pipCtx.fillStyle = '#090b10';
-    pipCtx.fillRect(0, 0, pipCanvas.width, pipCanvas.height);
-    if (!lm || lm.length < 478 * 3) return;
+// ── Live PiP Video + 478-pt Mesh + 3D Head Pose Axes & Audio Oscilloscope ────
+function drawPip(tr) {
     const W = pipCanvas.width, H = pipCanvas.height;
-    pipCtx.fillStyle = '#38bdf8';
-    for (let i = 0; i < 468; i++) {
-        const x = lm[i * 3] * W;
-        const y = lm[i * 3 + 1] * H;
-        pipCtx.fillRect(x - 1, y - 1, 2, 2);
+    let drewVideo = false;
+    if (showPipVideo) {
+        const frame = tracker.getFramePreviewRgba(W);
+        if (frame && frame.data && frame.data.length === W * H * 4) {
+            pipImgData.data.set(frame.data);
+            pipCtx.putImageData(pipImgData, 0, 0);
+            // Darken slightly so cyan landmarks pop crisply
+            pipCtx.fillStyle = 'rgba(7, 9, 16, 0.28)';
+            pipCtx.fillRect(0, 0, W, H);
+            drewVideo = true;
+        }
     }
-    // Highlight irises in bright magenta
-    pipCtx.fillStyle = '#f472b6';
-    for (let i = 468; i < 478; i++) {
-        const x = lm[i * 3] * W;
-        const y = lm[i * 3 + 1] * H;
-        pipCtx.fillRect(x - 1.5, y - 1.5, 3, 3);
+    if (!drewVideo) {
+        pipCtx.fillStyle = '#070910';
+        pipCtx.fillRect(0, 0, W, H);
+    }
+
+    const lm = tr.landmarks;
+    if (showPipMesh && lm && lm.length >= 478 * 3) {
+        pipCtx.fillStyle = '#38bdf8';
+        for (let i = 0; i < 468; i++) {
+            const x = lm[i * 3] * W;
+            const y = lm[i * 3 + 1] * H;
+            pipCtx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+        }
+        pipCtx.fillStyle = '#f472b6';
+        for (let i = 468; i < 478; i++) {
+            const x = lm[i * 3] * W;
+            const y = lm[i * 3 + 1] * H;
+            pipCtx.fillRect(x - 1.5, y - 1.5, 3, 3);
+        }
+        // 3D Head-Pose RGB axis triad anchored at nose tip (landmark 1)
+        const nx = lm[3] * W, ny = lm[4] * H;
+        const yaw = tr.headYaw || 0, pitch = tr.headPitch || 0, roll = tr.headRoll || 0;
+        const len = 34;
+        const drawAxis = (dx, dy, col) => {
+            pipCtx.strokeStyle = col;
+            pipCtx.lineWidth = 2;
+            pipCtx.beginPath();
+            pipCtx.moveTo(nx, ny);
+            pipCtx.lineTo(nx + dx * len, ny + dy * len);
+            pipCtx.stroke();
+        };
+        drawAxis(Math.cos(yaw) * Math.cos(roll), Math.sin(roll), '#f87171');          // X (right)
+        drawAxis(-Math.sin(roll), -Math.cos(pitch) * Math.cos(roll), '#34d399');     // Y (up)
+        drawAxis(Math.sin(yaw), Math.sin(pitch), '#38bdf8');                         // Z (forward)
     }
 }
 
-// Programmatic control & verification API (accessible to bro-ctl and headless tests)
+function drawWaveform(wf) {
+    const W = waveCanvas.width, H = waveCanvas.height;
+    waveCtx.fillStyle = '#0a0d15';
+    waveCtx.fillRect(0, 0, W, H);
+    waveCtx.strokeStyle = 'rgba(148,163,184,0.14)';
+    waveCtx.beginPath();
+    waveCtx.moveTo(0, H * 0.5); waveCtx.lineTo(W, H * 0.5);
+    waveCtx.stroke();
+
+    waveCtx.strokeStyle = '#38bdf8';
+    waveCtx.lineWidth = 1.5;
+    waveCtx.beginPath();
+    for (let i = 0; i < wf.length; i++) {
+        const x = (i / (wf.length - 1)) * W;
+        const y = H * 0.5 - Math.max(-1, Math.min(1, wf[i] * 3.2)) * (H * 0.42);
+        if (i === 0) waveCtx.moveTo(x, y);
+        else waveCtx.lineTo(x, y);
+    }
+    waveCtx.stroke();
+}
+
+// ── Programmatic Control & Verification API ──────────────────────────────────
 let manualFrameHold = false;
 window.__vtuber = {
     avatar,
+    stage,
     tracker,
     props,
+    audio,
     broadcast,
     scene,
-    camera,
-    setExpression(name, val = 1.0) {
-        for (const k of Object.keys(manualExpr)) manualExpr[k] = 0;
-        if (name && name !== 'neutral') manualExpr[name] = val;
-    },
-    setRimPreset(preset) {
-        const p = RIM_PRESETS[preset] || RIM_PRESETS.cyber;
-        avatar.setAdaptiveRimTint(p[0], p[1], p[2], p[3], p[4]);
-    },
+    selectTab,
+    selectEnv,
+    setCameraPreset,
+    setExpression: (name, val = 1.0) => triggerExpression(val > 0 ? name : 'neutral', false),
+    setRimPreset: (preset) => stage.setRimPreset(preset),
     stepDatasetFrame(fid) {
         manualFrameHold = true;
         const out = tracker.stepDatasetGpuFrame(fid);
@@ -243,44 +473,65 @@ window.__vtuber = {
                 fid,
             );
             avatar.update(1 / 30, tracker.state, manualExpr);
-            drawPipLandmarks(r.landmarks);
+            drawPip(tracker.state);
         }
         return out;
     },
-    throwProp(kind = 'star') {
-        props.throwProp(avatar.getHeadWorldPosition(), kind);
-    },
+    throwProp: (kind = 'star') => throwRandomOrKind(kind),
     runQa: runPreStreamQa,
 };
 
+// ── Main Real-Time Loop ──────────────────────────────────────────────────────
 let lastTs = performance.now();
 let fpsSmooth = 60;
+let uiTick = 0;
 
 function tick(now) {
     resizeStage();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
     lastTs = now;
-    fpsSmooth = fpsSmooth * 0.92 + (1 / dt) * 0.08;
+    fpsSmooth = fpsSmooth * 0.90 + (1 / dt) * 0.10;
 
-    const tr = manualFrameHold ? tracker.state : tracker.step(dt);
+    const liveMicSamples = audio.micActive ? audio.micBuffer : null;
+    const tr = manualFrameHold ? tracker.state : tracker.step(dt, liveMicSamples);
     const recoil = props.step(dt, avatar.getHeadWorldPosition());
     avatar.update(dt, tr, {
         ...manualExpr,
         recoilPitch: recoil.pitch,
         recoilYaw: recoil.yaw,
     });
+    stage.step(dt, tr.audioRms || 0);
 
-    if (tr.landmarks) drawPipLandmarks(tr.landmarks);
+    drawPip(tr);
+    if ((uiTick++ & 1) === 0) {
+        drawWaveform(tracker.waveform);
+        const vis = tr.visemes || {};
+        for (const vk of ['aa', 'ih', 'ou', 'ee', 'oh']) {
+            const el = document.getElementById('v-' + vk);
+            if (el) el.style.height = `${Math.max(6, Math.round((vis[vk] || 0) * 100))}%`;
+        }
+        document.getElementById('phonemePill').textContent =
+            tr.phonemeTop ? `IPA /${tr.phonemeTop}/` : (tracker.kwsReady ? 'IPA ready' : 'Spectral');
+
+        timelineScrub.value = String(tr.frameNumber % 180);
+        document.getElementById('frameReadout').textContent =
+            `${String(tr.frameNumber % 180).padStart(3, '0')} / ${tracker.seqFrameIds.length || 180}`;
+    }
+
     if (broadcast.enabled) broadcast.pushScene(scene);
 
     document.getElementById('mFps').textContent = `${fpsSmooth.toFixed(0)} FPS`;
-    document.getElementById('mTrack').textContent = `Track: ${tr.latencyMs.toFixed(1)} ms`;
+    document.getElementById('mTrack').textContent = `${tr.latencyMs.toFixed(1)} ms`;
     document.getElementById('mAcc').textContent =
-        tr.gtBsMae !== null ? `GT MAE: ${tr.gtBsMae.toFixed(4)}` : `Bonks: ${props.bonkCount}`;
+        tr.gtBsMae !== null ? `MAE ${tr.gtBsMae.toFixed(4)}` : `${props.bonkCount} Bonks`;
 
     for (const name of HUD_SHAPES) {
         const v = Math.max(0, Math.min(1, tr.blendshapeMap?.[name] || 0));
         barFills[name].style.width = `${(v * 100).toFixed(0)}%`;
+    }
+    for (const [key] of MATRIX_SHAPES) {
+        const v = Math.max(0, Math.min(1, tr.blendshapeMap?.[key] || 0));
+        matrixFills[key].style.width = `${(v * 100).toFixed(0)}%`;
     }
 
     requestAnimationFrame(tick);
@@ -310,6 +561,4 @@ if (wantRemote && bro.remote?.available) {
     }
 }
 
-// Kick initial frame immediately
-avatar.setAdaptiveRimTint(...RIM_PRESETS.cyber);
 requestAnimationFrame(tick);

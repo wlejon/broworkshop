@@ -1,5 +1,10 @@
-// VRM 1.0 MToon cel-shading + Fresnel rim + adaptive game-matched rim lighting
-// + front-culled inverted-hull outline hook for bro.scene SkinnedMeshNode.
+// Broadcast-grade VRM 1.0 MToon + Anime Lookdev Shader for bro.scene
+// Features:
+//   - Energy-conserving cel ramp with warm anime subsurface terminator blush (skin/face)
+//   - Anisotropic Angel-Ring hair highlight (hair materials)
+//   - Dynamic cheek/expression blush + audio-reactive rim pulse
+//   - Crisp dual-tone Fresnel rim + adaptive game/stage-matched rim lighting
+//   - Material-tinted front-culled inverted-hull ink outlines (`cullMode: 'front'`)
 //
 // Hot-reloadable live on stream via `scene.reloadShaders`.
 module hook;
@@ -7,12 +12,13 @@ import mesh;
 import lighting;
 
 pub struct Params {
-    shade_color: vec4<f32>,    // rgb = linear shade tint, a = shade_strength
+    shade_color: vec4<f32>,    // rgb = linear shade tint, a = mat_type (0=std, 1=hair, 2=skin, 3=eye)
     rim_color: vec4<f32>,      // rgb = rim color, a = rim_intensity
     toon_params: vec4<f32>,    // x = shift, y = toony, z = rim_power, w = rim_lift
-    outline: vec4<f32>,        // x = width_m, y = is_outline (0 or 1), z = adaptive_mix, w = min_light
+    outline: vec4<f32>,        // x = width_m, y = is_outline (0/1), z = adaptive_mix, w = sss_blush
     outline_color: vec4<f32>,  // rgb = outline ink color, a = alpha_scale
-    adaptive_tint: vec4<f32>,  // rgb = game/backdrop matched rim tint, a = tint_strength
+    adaptive_tint: vec4<f32>,  // rgb = game/stage-matched rim tint, a = tint_strength
+    lookdev: vec4<f32>,        // x = hair_spec, y = term_warmth, z = blush_amt, w = key_warmth
 }
 
 @binding(4, 0) var params: uniform<Params>;
@@ -21,6 +27,7 @@ pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
     var out = v;
     if (params.outline.y > 0.5) {
         let n = normalize(v.normal);
+        // Subtle distance-stabilized extrusion so outlines stay crisp at both Bust & Close-Up shots
         out.pos = v.pos + n * params.outline.x;
     }
     return out;
@@ -38,19 +45,27 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         return out;
     }
 
+    let mat_type = params.shade_color.a;
     let n = normalize(s.normal);
     let view_dir = normalize(-v.world_pos);
 
     // Primary studio 3/4 key light direction from scene sun
-    var light_dir = normalize(vec3<f32>(0.42, 0.55, 0.72));
+    var light_dir = normalize(vec3<f32>(0.38, 0.52, 0.76));
     var light_col = vec3<f32>(1.0, 0.98, 0.96);
     if (lighting::lighting.sun_direction.w > 0.5) {
         light_dir = normalize(-lighting::lighting.sun_direction.xyz);
-        light_col = clamp(lighting::lighting.sun_color.rgb * max(lighting::lighting.sun_color.a, 0.2),
-                          vec3<f32>(0.0), vec3<f32>(1.0));
+        light_col = clamp(lighting::lighting.sun_color.rgb * max(lighting::lighting.sun_color.a, 0.25),
+                          vec3<f32>(0.0), vec3<f32>(1.25));
     }
 
-    // Energy-conserving VRM MToon 1.0 cel ramp (never blows out pale anime skin!)
+    // Key light warmth modulation (-0.5 cool studio .. +0.5 golden hour)
+    let kw = params.lookdev.w;
+    let warm_tint = vec3<f32>(1.0 + max(kw, 0.0) * 0.22 - max(-kw, 0.0) * 0.10,
+                              1.0 + kw * 0.03,
+                              1.0 - max(kw, 0.0) * 0.24 + max(-kw, 0.0) * 0.20);
+    light_col = light_col * warm_tint;
+
+    // Energy-conserving VRM MToon 1.0 cel ramp
     let ndotl = dot(n, light_dir);
     let shift = params.toon_params.x;
     let toony = clamp(params.toon_params.y, 0.05, 0.98);
@@ -58,23 +73,65 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let ramp = clamp((ndotl - shift + feather * 0.5) / feather, 0.0, 1.0);
     let smooth_ramp = ramp * ramp * (3.0 - 2.0 * ramp);
 
+    // Subtle cool sky fill bounce from opposite hemisphere so shadowed side stays dimensional
+    let fill_factor = clamp(dot(n, normalize(vec3<f32>(-0.65, 0.25, 0.45))) * 0.5 + 0.5, 0.0, 1.0);
     let lit_col = s.base_color * light_col * 0.92;
-    let shade_tint = mix(vec3<f32>(0.72, 0.66, 0.76), params.shade_color.rgb, 0.65);
-    let shade_col = s.base_color * shade_tint * 0.72;
+    let shade_tint = mix(vec3<f32>(0.70, 0.65, 0.78), params.shade_color.rgb, 0.62);
+    let shade_col = s.base_color * shade_tint * (0.64 + fill_factor * 0.14);
     var shaded = mix(shade_col, lit_col, smooth_ramp);
 
-    // Parametric Fresnel rim + adaptive game-matched rim tint
-    let fresnel_base = clamp(1.0 - max(dot(n, view_dir), 0.0) + params.toon_params.w, 0.0, 1.0);
+    // Warm anime subsurface scattering band right along the cel shadow terminator (LilToon-style!)
+    let term_band = 4.0 * smooth_ramp * (1.0 - smooth_ramp);
+    let term_w = params.lookdev.y;
+    if (mat_type > 1.5 && mat_type < 2.5) {
+        // Skin/face: warm coral-peach terminator scatter + expression blush lift
+        let sss_tint = vec3<f32>(1.08, 0.66, 0.56);
+        shaded = shaded + s.base_color * sss_tint * term_band * (0.16 * term_w);
+        // Subtle reactive blush tint in warm cheek range
+        let blush = clamp(params.lookdev.z, 0.0, 1.0);
+        if (blush > 0.01) {
+            let cheek_mask = clamp(1.0 - abs(n.y) * 1.6, 0.0, 1.0) * clamp(abs(n.x) * 1.4, 0.0, 1.0);
+            shaded = mix(shaded, shaded * vec3<f32>(1.04, 0.72, 0.74), blush * cheek_mask * 0.45);
+        }
+    } else if (mat_type > 0.5 && mat_type < 1.5) {
+        // Hair: Anisotropic Angel-Ring Specular Band (Kajiya-Kay-inspired stylized halo!)
+        let half_v = normalize(light_dir + view_dir + vec3<f32>(0.0, 0.25, 0.0));
+        let up_dir = vec3<f32>(0.0, 1.0, 0.0);
+        let tangent = normalize(up_dir - n * dot(up_dir, n) + vec3<f32>(0.0001, 0.0001, 0.0));
+        let tdoth = dot(tangent, half_v);
+        let sin_th = sqrt(max(1.0 - tdoth * tdoth, 0.0));
+        let ring_primary = pow(sin_th, 18.0) * smoothstep(-0.25, 0.25, ndotl);
+        let ring_secondary = pow(sin_th, 7.0) * 0.22 * smoothstep(-0.3, 0.35, ndotl);
+        // Stylized double-band cutoff for crisp anime angel ring
+        let crisp_ring = smoothstep(0.46, 0.68, ring_primary) * 0.58 + ring_secondary;
+        let hair_spec = params.lookdev.x;
+        let spec_col = mix(light_col * 1.15, params.adaptive_tint.rgb, 0.28);
+        shaded = shaded + spec_col * crisp_ring * hair_spec * (0.45 + s.base_color * 0.75);
+    } else if (mat_type > 2.5) {
+        // Eyes: bright crisp anime clarity + subtle specular catchlight
+        let half_v = normalize(light_dir + view_dir);
+        let eye_glint = pow(max(dot(n, half_v), 0.0), 48.0) * 0.45;
+        shaded = mix(shaded, s.base_color * 0.98, 0.38) + light_col * eye_glint;
+    } else {
+        // Clothing / standard MToon: soft warm-cool terminator richness
+        shaded = shaded + s.base_color * vec3<f32>(0.96, 0.86, 1.02) * term_band * (0.06 * term_w);
+    }
+
+    // Parametric Fresnel rim + adaptive game/stage-matched rim lighting (can gently bloom!)
+    let ndotv = max(dot(n, view_dir), 0.0);
+    let fresnel_base = clamp(1.0 - ndotv + params.toon_params.w, 0.0, 1.0);
     let rim_factor = pow(fresnel_base, max(params.toon_params.z, 1.0));
+    // Bias rim slightly toward key/side grazing angles so it wraps heroically
+    let rim_mask = 0.45 + 0.55 * clamp(ndotl * 0.5 + 0.65, 0.0, 1.0);
     let rim_base = params.rim_color.rgb * params.rim_color.a;
     let rim_adapt = params.adaptive_tint.rgb * params.adaptive_tint.a;
-    let rim = mix(rim_base, rim_adapt, clamp(params.outline.z, 0.0, 1.0)) * rim_factor * 0.65;
+    let rim = mix(rim_base, rim_adapt, clamp(params.outline.z, 0.0, 1.0)) * rim_factor * rim_mask * 0.78;
 
     out.base_color = vec3<f32>(0.0);
     out.metallic = 0.0;
     out.roughness = 1.0;
     out.specular = 0.0;
     out.glint = 1.0;
-    out.emissive = shaded + rim + s.emissive * 0.5;
+    out.emissive = shaded + rim + s.emissive * 1.15;
     return out;
 }

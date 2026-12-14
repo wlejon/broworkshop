@@ -121,6 +121,13 @@ export class TrackingPipeline {
         this.clipFps = 30;
         this.audioCursor = 0;
         this.lastFrame = null;
+        this.playing = true;
+        this.smoothing = 0.5; // 0 = snappy, 1 = ultra-smooth
+        this.neutralOffset = { pitch: 0, yaw: 0, roll: 0 };
+        this._rawPose = { pitch: 0, yaw: 0, roll: 0 };
+        this._pipCache = new Map();
+        this._currentFramePath = null;
+        this.waveform = new Float32Array(64);
 
         // One-Euro filters for pose & 52 blendshapes
         this.fPitch = new OneEuroScalar(2.0, 0.08);
@@ -225,15 +232,85 @@ export class TrackingPipeline {
         if (bro.kws?.available && fs.existsSync(this.phonemeModelPath)) {
             try {
                 bro.kws.init();
-                bro.kws.load(this.phonemeModelPath);
+                bro.kws.load({ weights: this.phonemeModelPath, device: 'cpu' });
                 this.kwsReady = true;
-            } catch (_) {}
+            } catch (err) {
+                console.warn('[pipeline] bro.kws init skipped:', err.message);
+            }
         }
         // Start virtual camera in dataset mode so all frames flow through bro.camera!
         if (bro.camera?.available) {
             try {
                 bro.camera.start({ live: false, width: 512, height: 512 });
             } catch (_) {}
+        }
+    }
+
+    setSmoothing(val) {
+        this.smoothing = Math.max(0, Math.min(1, Number(val) || 0));
+        // Higher smoothing -> lower minCutoff
+        const minC = 3.6 - this.smoothing * 2.8;
+        const beta = 0.14 - this.smoothing * 0.10;
+        for (const f of [this.fPitch, this.fYaw, this.fRoll]) {
+            f.minCutoff = minC; f.beta = beta;
+        }
+        for (const f of this.fBs) {
+            f.minCutoff = minC * 1.15; f.beta = beta * 1.15;
+        }
+    }
+
+    calibrateNeutral() {
+        this.neutralOffset = {
+            pitch: this._rawPose.pitch,
+            yaw:   this._rawPose.yaw,
+            roll:  this._rawPose.roll,
+        };
+    }
+
+    clearCalibration() {
+        this.neutralOffset = { pitch: 0, yaw: 0, roll: 0 };
+    }
+
+    setTimelineFrame(fid) {
+        const count = this.seqFrameIds.length || 1;
+        const clamped = ((Math.floor(fid) % count) + count) % count;
+        this.frameAccum = clamped;
+        this.frameIdx = clamped;
+        this.lastGpuFid = -1;
+        if (this.clipAudio?.samples?.length) {
+            this.audioCursor = Math.floor((clamped / count) * this.clipAudio.samples.length);
+        }
+    }
+
+    getFramePreviewRgba(targetSize = 224) {
+        const p = this._currentFramePath;
+        if (!p || !bro.image?.decodeOriented) return null;
+        let cached = this._pipCache.get(p);
+        if (cached) return cached;
+        try {
+            const dec = bro.image.decodeOriented(p);
+            if (!dec || !dec.width || !dec.pixels) return null;
+            let pixels = dec.pixels;
+            let w = dec.width, h = dec.height;
+            if ((w !== targetSize || h !== targetSize) && typeof bro.image.resizeU8 === 'function') {
+                const dst = new Uint8Array(targetSize * targetSize * 4);
+                bro.image.resizeU8(dst, pixels, {
+                    srcW: w, srcH: h, dstW: targetSize, dstH: targetSize,
+                    channels: dec.channels || 4, filter: 'area',
+                });
+                pixels = dst;
+                w = targetSize;
+                h = targetSize;
+            }
+            cached = { width: w, height: h, data: pixels };
+            if (this._pipCache.size > 48) {
+                const firstKey = this._pipCache.keys().next().value;
+                this._pipCache.delete(firstKey);
+            }
+            this._pipCache.set(p, cached);
+            return cached;
+        } catch (_) {
+            return null;
         }
     }
 
@@ -292,6 +369,7 @@ export class TrackingPipeline {
         const seqPath = `${this.dataRoot}/clips/seq/frame_${pad}.png`;
         const pngPath = fs.existsSync(keyPath) ? keyPath : (fs.existsSync(seqPath) ? seqPath : null);
         if (!pngPath) return null;
+        this._currentFramePath = pngPath;
         const res = this.tracker.detect(pngPath);
         const gtf = this.gtData?.frames?.[fid];
         let bsMae = null, lmkMae = null;
@@ -310,54 +388,95 @@ export class TrackingPipeline {
         return { res, bsMae, lmkMae, fid };
     }
 
-    _stepAudioVisemes(dt) {
+    _stepAudioVisemes(dt, liveMicSamples = null) {
         const vis = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
-        if (!this.clipAudio || !this.clipAudio.samples.length) return vis;
-        const sr = this.clipAudio.sampleRate;
-        const n = Math.max(160, Math.floor(dt * sr));
-        const src = this.clipAudio.samples;
-        const chunk = new Float32Array(n);
+        let chunk = null;
+        if (liveMicSamples && liveMicSamples.length >= 64) {
+            chunk = liveMicSamples;
+        } else if (this.clipAudio && this.clipAudio.samples.length) {
+            const sr = this.clipAudio.sampleRate;
+            const n = Math.max(160, Math.min(1024, Math.floor(dt * sr)));
+            const src = this.clipAudio.samples;
+            chunk = new Float32Array(n);
+            for (let i = 0; i < n; i++) {
+                chunk[i] = src[(this.audioCursor + i) % src.length];
+            }
+            if (this.playing) this.audioCursor = (this.audioCursor + n) % src.length;
+        }
+        if (!chunk) return vis;
+
+        const n = chunk.length;
         let sq = 0, zc = 0;
         for (let i = 0; i < n; i++) {
-            const s = src[(this.audioCursor + i) % src.length];
-            chunk[i] = s;
+            const s = chunk[i];
             sq += s * s;
             if (i > 0 && ((s >= 0) !== (chunk[i - 1] >= 0))) zc++;
         }
-        this.audioCursor = (this.audioCursor + n) % src.length;
+        // Downsample 64 points for oscilloscope display
+        for (let i = 0; i < 64; i++) {
+            this.waveform[i] = chunk[Math.min(n - 1, Math.floor((i * n) / 64))];
+        }
         const rms = Math.sqrt(sq / n);
         const zcr = zc / n;
         this.state.audioRms = rms;
 
-        const energy = Math.min(1.0, Math.max(0.0, (rms - 0.015) * 7.5));
-        // Spectral tilt proxy (zero-crossing rate splits open vowels vs sibilant/front vowels)
-        vis.aa = energy * (1.0 - Math.min(1, zcr * 4.0));
-        vis.ee = energy * Math.min(1, zcr * 3.0) * 0.7;
-        vis.oh = energy * 0.35;
+        const energy = Math.min(1.0, Math.max(0.0, (rms - 0.012) * 8.2));
+        // Real neural phoneme posterior via bro.kws (`english.bpm`) when loaded!
+        let usedKws = false;
+        if (this.kwsReady && energy > 0.04) {
+            try {
+                bro.kws.feed(chunk);
+                const post = bro.kws.posterior(3);
+                if (post && Array.isArray(post.top) && post.top.length) {
+                    const top = post.top[0];
+                    this.state.phonemeTop = top.label || '';
+                    for (const c of post.top) {
+                        const vName = PHONEME_TO_VISEME[c.label];
+                        if (vName) {
+                            vis[vName] = Math.max(vis[vName], Math.min(1.0, c.p * 1.45 * energy));
+                            usedKws = true;
+                        }
+                    }
+                }
+            } catch (_) {}
+        } else {
+            this.state.phonemeTop = '';
+        }
+
+        if (!usedKws) {
+            vis.aa = energy * (1.0 - Math.min(1, zcr * 4.0));
+            vis.ee = energy * Math.min(1, zcr * 3.0) * 0.72;
+            vis.oh = energy * 0.36;
+        }
         return vis;
     }
 
-    step(dt) {
-        const visemes = this._stepAudioVisemes(dt);
+    step(dt, liveMicSamples = null) {
+        const visemes = this._stepAudioVisemes(dt, liveMicSamples);
         this.state.visemes = visemes;
 
         if (this.mode === 'dataset-gt' && this.gtData?.frames?.length) {
-            this.frameAccum += dt * this.clipFps;
+            if (this.playing) this.frameAccum += dt * this.clipFps;
             const fid = Math.floor(this.frameAccum) % this.gtData.frames.length;
             this.frameIdx = fid;
+            const pad = String(fid).padStart(3, '0');
+            const seqP = `${this.dataRoot}/clips/seq/frame_${pad}.png`;
+            if (fs.existsSync(seqP)) this._currentFramePath = seqP;
             const f = this.gtData.frames[fid];
             if (f && f.detected) {
                 const rad = Math.PI / 180;
                 const pitch = (f.eulerDeg?.[0] || 0) * rad * 0.5;
                 const yaw   = (f.eulerDeg?.[1] || 0) * rad * 0.5;
                 const roll  = (f.eulerDeg?.[2] || 0) * rad * 0.4;
-                this._applySmoothed(dt, pitch, yaw, roll, 0, 0, f.blendshapes, null, 0.2, 0.0, 0.0, fid);
+                const lmkFlat = f.landmarks ? new Float32Array(f.landmarks.flat()) : null;
+                this._applySmoothed(dt, pitch, yaw, roll, 0, 0, f.blendshapes, lmkFlat, 0.2, 0.0, 0.0, fid);
             }
         } else if (this.mode === 'dataset-gpu' && this.tracker && this.seqFrameIds.length) {
             const fps = this.seqFrameIds.length >= 30 ? 20 : 1.5;
-            this.frameAccum += dt * fps;
+            if (this.playing) this.frameAccum += dt * fps;
             const slot = Math.floor(this.frameAccum) % this.seqFrameIds.length;
             const fid = this.seqFrameIds[slot];
+            this.frameIdx = fid;
             if (fid !== this.lastGpuFid) {
                 this.lastGpuFid = fid;
                 const out = this.stepDatasetGpuFrame(fid);
@@ -431,11 +550,18 @@ export class TrackingPipeline {
     }
 
     _applySmoothed(dt, pitch, yaw, roll, gx, gy, bsMap, landmarks, latencyMs, bsMae, lmkMae, fid) {
+        this._rawPose.pitch = pitch;
+        this._rawPose.yaw = yaw;
+        this._rawPose.roll = roll;
+        const cp = pitch - this.neutralOffset.pitch;
+        const cy = yaw - this.neutralOffset.yaw;
+        const cr = roll - this.neutralOffset.roll;
+
         this.state.detected = true;
         this.state.score = 1.0;
-        this.state.headPitch = this.fPitch.filter(pitch, dt);
-        this.state.headYaw   = this.fYaw.filter(yaw, dt);
-        this.state.headRoll  = this.fRoll.filter(roll, dt);
+        this.state.headPitch = this.fPitch.filter(cp, dt);
+        this.state.headYaw   = this.fYaw.filter(cy, dt);
+        this.state.headRoll  = this.fRoll.filter(cr, dt);
         this.state.gazeX     = this.fGazeX.filter(gx, dt);
         this.state.gazeY     = this.fGazeY.filter(gy, dt);
         this.state.landmarks = landmarks;

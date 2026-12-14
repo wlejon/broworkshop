@@ -100,6 +100,8 @@ export class SpringBoneWorld {
         this.colliders = [];
         this.colliderGroups = [];
         this.wind = [0, 0, 0];
+        this.stiffnessScale = 1.0;
+        this.breezeStrength = 0.0;
 
         const sb1 = vrmJson?.extensions?.VRMC_springBone;
         if (sb1) {
@@ -264,10 +266,15 @@ export class SpringBoneWorld {
             const restWorldQ = qMul(parentQ, j.restLocalR);
             const restDir = qRotate(restWorldQ, j.boneAxis);
 
-            // Verlet integration
+            // Verlet integration (with optional gentle studio breeze & live stiffness scale)
+            const tNow = performance.now() * 0.001;
+            const breeze = this.breezeStrength > 0.001
+                ? [Math.sin(tNow * 1.7 + j.nodeIdx * 0.5) * this.breezeStrength, 0,
+                   Math.cos(tNow * 1.1 + j.nodeIdx * 0.3) * this.breezeStrength * 0.5]
+                : [0, 0, 0];
             const vel = v3Scale(v3Sub(j.currTail, j.prevTail), 1.0 - j.dragForce);
-            const stiffForce = v3Scale(restDir, j.stiffness * h);
-            const gravForce = v3Scale(v3Add(v3Scale(j.gravityDir, j.gravityPower), this.wind), h);
+            const stiffForce = v3Scale(restDir, j.stiffness * this.stiffnessScale * h);
+            const gravForce = v3Scale(v3Add(v3Scale(j.gravityDir, j.gravityPower), v3Add(this.wind, breeze)), h);
             let nextTail = v3Add(v3Add(j.currTail, vel), v3Add(stiffForce, gravForce));
 
             // Length constraint

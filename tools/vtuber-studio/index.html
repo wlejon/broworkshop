@@ -7,97 +7,280 @@
 </head>
 <body>
   <div class="studio-shell">
+    <!-- Top Studio Transport & Camera Bar -->
     <header class="topbar">
       <div class="brand">
-        <span class="dot"></span>
+        <span class="dot" id="liveDot"></span>
         <strong>bro VTuber Studio</strong>
         <span class="pill" id="backendPill">Vulkan · VRM 1.0</span>
       </div>
-      <div class="top-metrics" id="topMetrics">
-        <span id="mFps">-- FPS</span>
-        <span id="mTrack">Track: -- ms</span>
-        <span id="mAcc">GT MAE: --</span>
-        <span id="mSprings">Springs: --</span>
+
+      <div class="cam-strip" role="group" aria-label="Camera Presets">
+        <button class="seg active" data-cam="bust">Bust</button>
+        <button class="seg" data-cam="closeup">Close</button>
+        <button class="seg" data-cam="hero34">3/4</button>
+        <button class="seg" data-cam="upper">Upper</button>
+        <button class="seg" data-cam="wide">Wide</button>
+      </div>
+
+      <div class="top-right">
+        <div class="top-metrics" id="topMetrics">
+          <span id="mFps">-- FPS</span>
+          <span id="mTrack">-- ms</span>
+          <span id="mAcc">MAE --</span>
+          <span id="mSprings" style="display:none">Springs</span>
+        </div>
+        <button id="btnBroadcast" class="live-btn">Go Live</button>
       </div>
     </header>
 
     <div class="workspace">
+      <!-- Tabbed Pro Inspector Drawer -->
       <aside class="sidebar">
-        <section class="card">
-          <h3>Tracking Source</h3>
-          <label class="field">
-            <span>Input</span>
-            <select id="trackMode">
-              <option value="dataset-gpu">Open Dataset (GPU Tracker)</option>
-              <option value="dataset-gt">Open Dataset (GT Replay)</option>
-              <option value="audio-only">Audio / Phoneme Lip-Sync</option>
-              <option value="vmc">VMC / OSC (UDP 39539)</option>
-              <option value="webcam">Live Webcam (SDL3)</option>
-            </select>
-          </label>
-          <div class="pip-wrap">
-            <canvas id="pip" width="224" height="224"></canvas>
-            <div class="pip-caption" id="pipCaption">478-pt Mesh · 52 ARKit</div>
-          </div>
-        </section>
+        <nav class="tab-bar" role="tablist">
+          <button class="tab active" data-tab="track">Track</button>
+          <button class="tab" data-tab="lookdev">Look</button>
+          <button class="tab" data-tab="rig">Rig</button>
+          <button class="tab" data-tab="props">Props</button>
+          <button class="tab" data-tab="qa">QA</button>
+        </nav>
 
-        <section class="card">
-          <h3>Expressions &amp; Props</h3>
-          <div class="expr-grid">
-            <button data-expr="happy">Happy</button>
-            <button data-expr="surprised">Surprised</button>
-            <button data-expr="angry">Angry</button>
-            <button data-expr="sad">Sad</button>
-            <button data-expr="blink">Blink</button>
-            <button data-expr="neutral">Reset</button>
-          </div>
-          <div class="btn-row">
-            <button id="btnBonk" class="accent">Throw Prop (Box3D)</button>
-          </div>
-        </section>
-
-        <section class="card">
-          <h3>Lookdev &amp; Lighting</h3>
-          <label class="field">
-            <span>Backdrop</span>
-            <select id="backdropMode">
-              <option value="studio">Studio Dark</option>
-              <option value="transparent">Transparent (Alpha)</option>
-              <option value="chroma">Chroma Green</option>
+        <!-- TAB 1: TRACKING & AUDIO -->
+        <div class="tab-panel active" data-panel="track">
+          <section class="card">
+            <div class="card-head">
+              <h3>Tracking Source</h3>
+              <span class="mini-pill" id="trackerDevPill">GPU</span>
+            </div>
+            <select id="trackMode" class="full-select">
+              <option value="dataset-gpu">Open Dataset (Vulkan GPU Tracker)</option>
+              <option value="dataset-gt">Open Dataset (30fps GT Replay)</option>
+              <option value="audio-only">Audio &amp; Phoneme Lip-Sync</option>
+              <option value="vmc">VMC / OSC Receiver (UDP 39539)</option>
+              <option value="webcam">Live Hardware Webcam (SDL3)</option>
             </select>
-          </label>
-          <label class="field">
-            <span>Adaptive Rim</span>
-            <select id="rimPreset">
-              <option value="cyber">Neon Cyan (Game Match)</option>
-              <option value="sunset">Warm Sunset</option>
-              <option value="emerald">Forest Emerald</option>
-              <option value="neutral">Studio Neutral</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Outline</span>
-            <input id="outlineSlider" type="range" min="0" max="0.005" step="0.0002" value="0.0022">
-          </label>
-        </section>
 
-        <section class="card">
-          <h3>Broadcast &amp; QA</h3>
-          <div class="btn-row">
-            <button id="btnBroadcast">Start PipeWire Out</button>
-            <button id="btnQa">Run Pre-Stream QA</button>
-          </div>
-          <pre class="qa-log" id="qaLog">Ready. Open dataset loaded.</pre>
-        </section>
+            <div class="pip-wrap">
+              <canvas id="pip" width="224" height="224"></canvas>
+              <div class="pip-bar">
+                <span id="pipCaption">478-pt · 52 ARKit</span>
+                <div class="pip-toggles">
+                  <button class="chip-btn active" id="btnPipVideo" title="Toggle Source Video">Vid</button>
+                  <button class="chip-btn active" id="btnPipMesh" title="Toggle 478-pt Mesh">Mesh</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button id="btnCalibrate" class="accent">Zero Pose</button>
+              <button id="btnResetCal">Reset Cal</button>
+            </div>
+
+            <label class="slider-field">
+              <div class="slider-meta"><span>One-Euro Smoothing</span><span id="valSmooth">50%</span></div>
+              <input id="smoothSlider" type="range" min="0" max="1" step="0.05" value="0.5">
+            </label>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h3>Voice &amp; Phoneme Lip-Sync</h3>
+              <span class="mini-pill ipa" id="phonemePill">IPA —</span>
+            </div>
+            <canvas id="waveCanvas" width="236" height="36"></canvas>
+            <div class="viseme-strip" id="visemeStrip">
+              <div class="vis-col"><div class="vis-track"><div class="vis-fill" id="v-aa"></div></div><span>aa</span></div>
+              <div class="vis-col"><div class="vis-track"><div class="vis-fill" id="v-ih"></div></div><span>ih</span></div>
+              <div class="vis-col"><div class="vis-track"><div class="vis-fill" id="v-ou"></div></div><span>ou</span></div>
+              <div class="vis-col"><div class="vis-track"><div class="vis-fill" id="v-ee"></div></div><span>ee</span></div>
+              <div class="vis-col"><div class="vis-track"><div class="vis-fill" id="v-oh"></div></div><span>oh</span></div>
+            </div>
+            <div class="btn-row">
+              <button id="btnDatasetVoice">Play Clip Voice</button>
+              <button id="btnLiveMic">Use Live Mic</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: LOOKDEV, ENVIRONMENTS & POST-FX -->
+        <div class="tab-panel" data-panel="lookdev">
+          <section class="card">
+            <h3>3D Studio Stage</h3>
+            <div class="pill-grid" id="envGrid">
+              <button class="env-btn active" data-env="loft">Cyber Loft</button>
+              <button class="env-btn" data-env="sunset">Sunset Sky</button>
+              <button class="env-btn" data-env="starlight">Starlight</button>
+              <button class="env-btn" data-env="transparent">Alpha OBS</button>
+              <button class="env-btn" data-env="chroma">Chroma Key</button>
+            </div>
+            <select id="backdropMode" style="display:none">
+              <option value="loft">Loft</option>
+              <option value="transparent">Transparent</option>
+              <option value="chroma">Chroma</option>
+            </select>
+          </section>
+
+          <section class="card">
+            <h3>Adaptive Rim Light</h3>
+            <div class="swatch-row" id="rimSwatches">
+              <button class="swatch active" data-rim="cyber" style="--sw:#38bdf8" title="Neon Cyan">Cyan</button>
+              <button class="swatch" data-rim="violet" style="--sw:#c084fc" title="Synth Violet">Violet</button>
+              <button class="swatch" data-rim="sunset" style="--sw:#fb923c" title="Golden Hour">Gold</button>
+              <button class="swatch" data-rim="emerald" style="--sw:#34d399" title="Emerald">Mint</button>
+              <button class="swatch" data-rim="neutral" style="--sw:#e2e8f0" title="Studio Neutral">Pure</button>
+              <button class="swatch auto-sw" data-rim="auto" title="Auto Game-Match">Auto</button>
+            </div>
+            <select id="rimPreset" style="display:none">
+              <option value="cyber">Cyber</option>
+              <option value="violet">Violet</option>
+              <option value="sunset">Sunset</option>
+              <option value="emerald">Emerald</option>
+              <option value="neutral">Neutral</option>
+              <option value="auto">Auto</option>
+            </select>
+          </section>
+
+          <section class="card">
+            <h3>MToon Shader &amp; Vulkan Post-FX</h3>
+            <div class="toggle-row">
+              <button class="toggle-pill active" id="togBloom">Bloom</button>
+              <button class="toggle-pill" id="togDof">Bokeh</button>
+              <button class="toggle-pill active" id="togSsao">SSAO</button>
+            </div>
+            <label class="slider-field">
+              <div class="slider-meta"><span>Key Light Angle</span><span id="valKeyAngle">32°</span></div>
+              <input id="keyAngleSlider" type="range" min="-75" max="75" step="1" value="32">
+            </label>
+            <label class="slider-field">
+              <div class="slider-meta"><span>Hair Angel-Ring</span><span id="valHairSpec">95%</span></div>
+              <input id="hairSpecSlider" type="range" min="0" max="1.6" step="0.05" value="0.95">
+            </label>
+            <label class="slider-field">
+              <div class="slider-meta"><span>Skin SSS Blush</span><span id="valSss">85%</span></div>
+              <input id="sssSlider" type="range" min="0" max="1.5" step="0.05" value="0.85">
+            </label>
+            <label class="slider-field">
+              <div class="slider-meta"><span>Ink Outline Width</span><span id="valOutline">2.0 mm</span></div>
+              <input id="outlineSlider" type="range" min="0" max="0.0045" step="0.0002" value="0.0020">
+            </label>
+          </section>
+        </div>
+
+        <!-- TAB 3: RIG, SPRINGBONES & BLENDSHAPES -->
+        <div class="tab-panel" data-panel="rig">
+          <section class="card">
+            <div class="card-head">
+              <h3>Avatar Rig &amp; Physics</h3>
+              <span class="mini-pill" id="springCountPill">28 Springs</span>
+            </div>
+            <div class="toggle-row">
+              <button class="toggle-pill active" id="togAutoBlink">Auto-Blink</button>
+              <button class="toggle-pill active" id="togIdle">Breathing</button>
+              <button class="toggle-pill active" id="togHud">Stage HUD</button>
+            </div>
+            <label class="slider-field">
+              <div class="slider-meta"><span>Head Pose Gain</span><span id="valPoseGain">100%</span></div>
+              <input id="poseGainSlider" type="range" min="0.2" max="1.8" step="0.05" value="1.0">
+            </label>
+            <label class="slider-field">
+              <div class="slider-meta"><span>Spring Stiffness</span><span id="valStiff">1.00x</span></div>
+              <input id="stiffSlider" type="range" min="0.3" max="2.2" step="0.05" value="1.0">
+            </label>
+            <label class="slider-field">
+              <div class="slider-meta"><span>Studio Breeze</span><span id="valBreeze">0%</span></div>
+              <input id="breezeSlider" type="range" min="0" max="1.8" step="0.05" value="0">
+            </label>
+          </section>
+
+          <section class="card">
+            <h3>Live ARKit Blendshape Matrix</h3>
+            <div class="bs-matrix" id="bsMatrix"></div>
+          </section>
+        </div>
+
+        <!-- TAB 4: INTERACTIVE BOX3D PROPS & EMOTES -->
+        <div class="tab-panel" data-panel="props">
+          <section class="card">
+            <div class="card-head">
+              <h3>Box3D Throwable Props</h3>
+              <span class="mini-pill" id="bonkPill">0 Bonks</span>
+            </div>
+            <div class="prop-grid">
+              <button class="accent" id="btnBonk" data-prop="star">Throw Star</button>
+              <button data-prop="cube">Cyber Cube</button>
+              <button data-prop="ball">Plush Ball</button>
+              <button class="accent" data-prop="confetti">Confetti Burst</button>
+            </div>
+            <div class="btn-row">
+              <button id="btnClearProps">Clear Active Props</button>
+              <button class="toggle-pill active" id="togSfx">SFX On</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <h3>3D Emote Particle Bursts</h3>
+            <div class="expr-grid">
+              <button data-burst="happy">Sparkles</button>
+              <button data-burst="surprised">Shock!</button>
+              <button data-burst="angry">Sparks</button>
+              <button data-burst="sad">Rain</button>
+              <button data-burst="bonk">Impact</button>
+              <button id="btnResetCam">Reset Cam</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 5: BRO.EYE PRE-STREAM QA & BROADCAST -->
+        <div class="tab-panel" data-panel="qa">
+          <section class="card">
+            <div class="card-head">
+              <h3>Pre-Stream QA (bro.eye)</h3>
+              <span class="mini-pill" id="qaBadge">Idle</span>
+            </div>
+            <div class="btn-row">
+              <button id="btnQa" class="accent">Run bro.eye QA</button>
+              <button id="btnQaBroadcast">PipeWire Out</button>
+            </div>
+            <div class="qa-cards" id="qaCards">
+              <div class="qa-empty">Click "Run bro.eye QA" to audit DOM contrast, Oklab lookdev, 3D depth, and tracker parity.</div>
+            </div>
+            <pre class="qa-log" id="qaLog" style="display:none">Ready.</pre>
+          </section>
+        </div>
       </aside>
 
-      <main class="stage-wrap" id="stageWrap">
-        <canvas id="stage"></canvas>
-        <div class="hud-overlay">
-          <div class="hud-chip" id="avatarBadge">Seed-san (VRM 1.0)</div>
-          <div class="hud-bars" id="bsBars"></div>
-        </div>
-      </main>
+      <!-- Main 3D Stage + Bottom Studio Dock -->
+      <div class="stage-column">
+        <main class="stage-wrap" id="stageWrap">
+          <canvas id="stage"></canvas>
+          <div class="hud-overlay" id="hudOverlay">
+            <div class="hud-chip-row">
+              <div class="hud-chip" id="avatarBadge">Seed-san (VRM 1.0)</div>
+            </div>
+            <div class="hud-bars" id="bsBars"></div>
+          </div>
+          <div class="stage-hint">Drag orbit · Wheel zoom · Double-click reset · Keys 1–6 / Space</div>
+        </main>
+
+        <!-- Bottom Timeline & Quick Expression Deck -->
+        <footer class="studio-dock">
+          <div class="dock-timeline">
+            <button id="btnPlayPause" class="icon-btn" title="Play / Pause Dataset">❚❚</button>
+            <input id="timelineScrub" type="range" min="0" max="179" step="1" value="0">
+            <span class="frame-readout" id="frameReadout">000 / 180</span>
+          </div>
+
+          <div class="dock-exprs">
+            <button class="hotkey-btn" data-expr="happy"><kbd>1</kbd>Happy</button>
+            <button class="hotkey-btn" data-expr="surprised"><kbd>2</kbd>Wow</button>
+            <button class="hotkey-btn" data-expr="angry"><kbd>3</kbd>Angry</button>
+            <button class="hotkey-btn" data-expr="sad"><kbd>4</kbd>Sad</button>
+            <button class="hotkey-btn" data-expr="blink"><kbd>5</kbd>Blink</button>
+            <button class="hotkey-btn" data-expr="neutral"><kbd>6</kbd>Reset</button>
+            <button class="hotkey-btn bonk-cta" id="btnDockBonk"><kbd>␣</kbd>Bonk</button>
+          </div>
+        </footer>
+      </div>
     </div>
   </div>
   <script type="module" src="main.js"></script>

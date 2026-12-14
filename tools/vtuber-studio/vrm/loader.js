@@ -179,9 +179,22 @@ export class VrmAvatar {
         this.outlineNodes = [];
         this.morphedPrims = []; // GPU morph-target compute pipelines
         this.morphWeightsByGltfMesh = new Map();
-        this.adaptiveTint = [0.65, 0.85, 1.0, 0.35];
-        this.adaptiveMix = 0.25;
-        this.outlineWidth = 0.0022;
+        this.adaptiveTint = [0.25, 0.85, 1.0, 0.55];
+        this.adaptiveMix = 0.55;
+        this.outlineWidth = 0.0020;
+        this.lookdev = {
+            hairSpec: 0.95,
+            termWarmth: 0.85,
+            blush: 0.12,
+            keyWarmth: 0.05,
+        };
+        this.autoBlink = true;
+        this.idleMotion = true;
+        this.poseGain = 1.0;
+        this._blinkTimer = 2.4;
+        this._blinkPhase = 0;
+        this._smoothManual = { happy: 0, surprised: 0, angry: 0, sad: 0, blink: 0 };
+        this._blushSmooth = 0.12;
 
         this._buildRenderables();
         this._buildExpressions();
@@ -231,14 +244,27 @@ export class VrmAvatar {
             const rawMat = matIdx >= 0 ? rawMats[matIdx] : null;
             const mtoon = rawMat?.extensions?.VRMC_materials_mtoon || null;
 
+            const matName = (rawMat?.name || '').toLowerCase();
+            const isHair = matName.includes('hair');
+            const isSkin = matName.includes('body') || matName.includes('skin') || matName.includes('face');
+            const isEye = matName.includes('eye');
+            const isEmit = matName.includes('emit') || matName.includes('robo_face');
+            const isMetal = matName.includes('metal') || matName.includes('glass');
+            const useMToon = this.enableMToon && !isMetal && !isEmit;
+            const matType = isHair ? 1.0 : (isSkin ? 2.0 : (isEye ? 3.0 : 0.0));
+
             const opts = {
                 mesh,
                 skin: skIdx >= 0 ? skin : undefined,
                 twoSided: mat ? Boolean(mat.doubleSided) : false,
                 color: mat ? Array.from(mat.baseColorFactor) : [1, 1, 1, 1],
-                metallic: 0.0,
-                roughness: 0.9,
+                metallic: isMetal ? 0.82 : 0.0,
+                roughness: isMetal ? 0.24 : 0.88,
             };
+            if (isEmit) {
+                opts.emissive = 2.4;
+                opts.emissiveColor = matName.includes('green') ? [0.22, 1.0, 0.58] : [0.30, 0.85, 1.0];
+            }
             if (mat && mat.alphaMode === 'MASK') {
                 opts.alphaCutoff = mat.alphaCutoff ?? 0.5;
             } else if (mat && mat.alphaMode === 'BLEND') {
@@ -253,22 +279,25 @@ export class VrmAvatar {
             const node = skIdx >= 0 ? this.scene.createSkinnedMesh(opts) : this.scene.createMesh(opts);
             if (rootScale < 0) node.setRotation(0, Math.PI, 0);
 
-            // Apply MToon 1.0 shader hook
-            const shadeFactor = mtoon?.shadeColorFactor || [0.76, 0.72, 0.80];
-            const shift = mtoon?.shadingShiftFactor ?? -0.05;
-            const toony = mtoon?.shadingToonyFactor ?? 0.88;
+            // Apply MToon 1.0 shader hook (material-classified for hair angel-ring, skin SSS, eye glint)
+            const shadeFactor = mtoon?.shadeColorFactor || (isSkin ? [0.82, 0.66, 0.70] : [0.72, 0.68, 0.80]);
+            const shift = mtoon?.shadingShiftFactor ?? (isSkin ? -0.08 : -0.05);
+            const toony = mtoon?.shadingToonyFactor ?? (isSkin ? 0.84 : 0.88);
             const rimColor = mtoon?.parametricRimColorFactor || [0.95, 0.96, 1.0];
-            const rimPower = mtoon?.parametricRimFresnelPowerFactor ?? 3.8;
-            const rimLift = mtoon?.parametricRimLiftFactor ?? 0.08;
+            const rimPower = mtoon?.parametricRimFresnelPowerFactor ?? (isHair ? 3.2 : 3.8);
+            const rimLift = mtoon?.parametricRimLiftFactor ?? 0.10;
 
-            if (this.enableMToon) {
+            if (useMToon) {
                 node.setShader(this.mtoonSource, 'mtoon.bk');
-                node.setShaderUniform('params.shade_color', [shadeFactor[0], shadeFactor[1], shadeFactor[2], 1.0]);
-                node.setShaderUniform('params.rim_color', [rimColor[0], rimColor[1], rimColor[2], 0.28]);
+                node.setShaderUniform('params.shade_color', [shadeFactor[0], shadeFactor[1], shadeFactor[2], matType]);
+                node.setShaderUniform('params.rim_color', [rimColor[0], rimColor[1], rimColor[2], isEye ? 0.05 : 0.34]);
                 node.setShaderUniform('params.toon_params', [shift, toony, rimPower, rimLift]);
-                node.setShaderUniform('params.outline', [0.0, 0.0, this.adaptiveMix, 0.34]);
+                node.setShaderUniform('params.outline', [0.0, 0.0, isEye ? 0.0 : this.adaptiveMix, 0.34]);
                 node.setShaderUniform('params.outline_color', [0.10, 0.08, 0.14, 1.0]);
                 node.setShaderUniform('params.adaptive_tint', this.adaptiveTint);
+                node.setShaderUniform('params.lookdev', [
+                    this.lookdev.hairSpec, this.lookdev.termWarmth, this.lookdev.blush, this.lookdev.keyWarmth,
+                ]);
             }
 
             // Optional GPU pre-skinning morph targets via shaders/morph.bk
@@ -312,33 +341,39 @@ export class VrmAvatar {
                 this.morphedPrims.push(morphEntry);
             }
 
-            // Optional front-culled inverted-hull outline pass (using our new cullMode: 'front'!)
+            // Material-tinted front-culled inverted-hull outline pass (using cullMode: 'front')
             let outlineNode = null;
             const wantsOutline = this.enableOutlines &&
+                !isEye && !isEmit &&
                 (!mat || mat.alphaMode === 'OPAQUE') &&
                 (mtoon?.outlineWidthMode !== 'none');
             if (wantsOutline && skIdx >= 0) {
+                const inkCol = isSkin ? [0.22, 0.13, 0.14, 1.0]
+                             : isHair ? [0.07, 0.07, 0.11, 1.0]
+                             :          [0.09, 0.10, 0.15, 1.0];
+                const widthScale = isSkin ? 0.72 : (isHair ? 1.05 : 0.95);
                 outlineNode = this.scene.createSkinnedMesh({
                     mesh,
                     skin,
                     cullMode: 'front',
                     castsShadow: false,
                     receivesShadow: false,
-                    color: [0.12, 0.09, 0.16, 1.0],
+                    color: inkCol,
                 });
                 if (rootScale < 0) outlineNode.setRotation(0, Math.PI, 0);
                 outlineNode.setShader(this.mtoonSource, 'mtoon.bk');
-                outlineNode.setShaderUniform('params.shade_color', [0.12, 0.09, 0.16, 1.0]);
+                outlineNode.setShaderUniform('params.shade_color', inkCol);
                 outlineNode.setShaderUniform('params.rim_color', [0, 0, 0, 0]);
                 outlineNode.setShaderUniform('params.toon_params', [0, 0.9, 4, 0]);
-                outlineNode.setShaderUniform('params.outline', [this.outlineWidth, 1.0, 0.0, 0.0]);
-                outlineNode.setShaderUniform('params.outline_color', [0.09, 0.07, 0.13, 1.0]);
+                outlineNode.setShaderUniform('params.outline', [this.outlineWidth * widthScale, 1.0, 0.0, 0.0]);
+                outlineNode.setShaderUniform('params.outline_color', inkCol);
                 outlineNode.setShaderUniform('params.adaptive_tint', [0, 0, 0, 0]);
+                outlineNode.setShaderUniform('params.lookdev', [0, 0, 0, 0]);
                 if (morphEntry) outlineNode.setVertexBuffer(morphEntry.outBuf);
-                this.outlineNodes.push(outlineNode);
+                this.outlineNodes.push({ node: outlineNode, widthScale });
             }
 
-            this.renderables.push({ node, outlineNode, skIdx, primIdx: i });
+            this.renderables.push({ node, outlineNode, skIdx, primIdx: i, useMToon, matType, isEye });
         }
     }
 
@@ -373,21 +408,35 @@ export class VrmAvatar {
         }
     }
 
-    setAdaptiveRimTint(r, g, b, strength = 0.45, mix = 0.45) {
+    setAdaptiveRimTint(r, g, b, strength = 0.55, mix = 0.55) {
         this.adaptiveTint = [r, g, b, strength];
         this.adaptiveMix = mix;
         for (const item of this.renderables) {
-            if (!this.enableMToon) continue;
+            if (!item.useMToon) continue;
             item.node.setShaderUniform('params.adaptive_tint', this.adaptiveTint);
-            item.node.setShaderUniform('params.outline', [0.0, 0.0, this.adaptiveMix, 0.34]);
+            item.node.setShaderUniform('params.outline', [0.0, 0.0, item.isEye ? 0.0 : this.adaptiveMix, 0.34]);
+        }
+    }
+
+    setLookdev(patch) {
+        Object.assign(this.lookdev, patch);
+        const vec = [
+            this.lookdev.hairSpec,
+            this.lookdev.termWarmth,
+            this._blushSmooth,
+            this.lookdev.keyWarmth,
+        ];
+        for (const item of this.renderables) {
+            if (!item.useMToon) continue;
+            item.node.setShaderUniform('params.lookdev', vec);
         }
     }
 
     setOutlineWidth(w) {
         this.outlineWidth = w;
-        for (const on of this.outlineNodes) {
-            on.setShaderUniform('params.outline', [w, 1.0, 0.0, 0.0]);
-            on.setVisible(w > 0.0001);
+        for (const entry of this.outlineNodes) {
+            entry.node.setShaderUniform('params.outline', [w * entry.widthScale, 1.0, 0.0, 0.0]);
+            entry.node.visible = w > 0.0001;
         }
     }
 
@@ -429,17 +478,61 @@ export class VrmAvatar {
             this.localR[i][3] = this.restR[i][3];
         }
 
-        // Subtle breathing idle on chest + shoulders
+        // Subtle breathing & natural shoulder sway idle
         const now = (performance.now() * 0.001);
-        const breath = Math.sin(now * 1.9) * 0.015;
-        if (this.humanoid.chest != null) {
-            this.localR[this.humanoid.chest] = qMul(this.restR[this.humanoid.chest], qFromEulerYXZ(breath, 0, 0));
+        if (this.idleMotion) {
+            const breath = Math.sin(now * 1.85) * 0.016;
+            const sway = Math.sin(now * 0.72) * 0.018;
+            if (this.humanoid.chest != null) {
+                this.localR[this.humanoid.chest] = qMul(this.restR[this.humanoid.chest], qFromEulerYXZ(breath, sway * 0.6, sway));
+            }
+            if (this.humanoid.leftShoulder != null) {
+                this.localR[this.humanoid.leftShoulder] = qMul(this.restR[this.humanoid.leftShoulder], qFromEulerYXZ(0, 0, breath * 0.6));
+            }
+            if (this.humanoid.rightShoulder != null) {
+                this.localR[this.humanoid.rightShoulder] = qMul(this.restR[this.humanoid.rightShoulder], qFromEulerYXZ(0, 0, -breath * 0.6));
+            }
         }
 
+        // Smoothly ease manual expressions & reactive cheek blush
+        const ease = 1.0 - Math.exp(-Math.max(dt, 0.001) * 14.0);
+        for (const k of Object.keys(this._smoothManual)) {
+            const target = manualOverride?.[k] ?? 0;
+            this._smoothManual[k] += (target - this._smoothManual[k]) * ease;
+        }
+        const recoilEnergy = Math.min(1, (Math.abs(manualOverride?.recoilPitch || 0) + Math.abs(manualOverride?.recoilYaw || 0)) * 2.5);
+        const targetBlush = Math.min(1.0, this.lookdev.blush + this._smoothManual.happy * 0.55 + this._smoothManual.surprised * 0.35 + recoilEnergy * 0.6);
+        if (Math.abs(targetBlush - this._blushSmooth) > 0.004) {
+            this._blushSmooth += (targetBlush - this._blushSmooth) * ease;
+            const lv = [this.lookdev.hairSpec, this.lookdev.termWarmth, this._blushSmooth, this.lookdev.keyWarmth];
+            for (const item of this.renderables) {
+                if (item.useMToon && item.matType > 1.5 && item.matType < 2.5) {
+                    item.node.setShaderUniform('params.lookdev', lv);
+                }
+            }
+        }
+
+        // Optional natural auto-blink when tracker isn't blinking
+        let autoBlinkVal = 0;
+        if (this.autoBlink) {
+            this._blinkTimer -= dt;
+            if (this._blinkTimer <= 0) {
+                this._blinkPhase += dt * 7.5;
+                if (this._blinkPhase >= Math.PI) {
+                    this._blinkPhase = 0;
+                    this._blinkTimer = 2.6 + Math.random() * 3.2;
+                } else {
+                    autoBlinkVal = Math.sin(this._blinkPhase);
+                }
+            }
+        }
+        this._autoBlinkVal = autoBlinkVal;
+
         // 2. Apply tracked head/neck/spine pose + recoil impulse
-        const pitch = (tracking?.headPitch ?? 0) + (manualOverride?.recoilPitch ?? 0);
-        const yaw   = (tracking?.headYaw   ?? 0) + (manualOverride?.recoilYaw   ?? 0);
-        const roll  = (tracking?.headRoll  ?? 0);
+        const g = this.poseGain;
+        const pitch = (tracking?.headPitch ?? 0) * g + (manualOverride?.recoilPitch ?? 0);
+        const yaw   = (tracking?.headYaw   ?? 0) * g + (manualOverride?.recoilYaw   ?? 0);
+        const roll  = (tracking?.headRoll  ?? 0) * g;
 
         const applyBoneRot = (boneName, p, y, r) => {
             const idx = this.humanoid[boneName];
@@ -545,19 +638,26 @@ export class VrmAvatar {
         const ee = clamp01(Math.max(stretch * 0.8 + smile * 0.35 * jaw, v.ee || 0));
         const ih = clamp01(Math.max((bs.mouthUpperUpLeft || 0) * 0.5 + (bs.mouthUpperUpRight || 0) * 0.5, v.ih || 0) * 0.7);
 
+        const ab = this._autoBlinkVal || 0;
         const out = {
-            blinkLeft:  clamp01((bs.eyeBlinkLeft  || 0) * 1.15),
-            blinkRight: clamp01((bs.eyeBlinkRight || 0) * 1.15),
+            blinkLeft:  clamp01(Math.max((bs.eyeBlinkLeft  || 0) * 1.15, ab)),
+            blinkRight: clamp01(Math.max((bs.eyeBlinkRight || 0) * 1.15, ab)),
             happy:      clamp01(smile * 0.45),
             angry:      clamp01(browDown * 0.9),
             sad:        clamp01(frown * 0.9),
             surprised:  clamp01(browUp * 0.85 + Math.max(0, jaw - 0.5) * 0.5),
             aa, ih, ou, ee, oh,
         };
-        if (manual) {
-            for (const [k, val] of Object.entries(manual)) {
-                if (k.startsWith('recoil')) continue;
-                if (val > 0) out[k] = Math.max(out[k] || 0, clamp01(val));
+        if (this._smoothManual) {
+            for (const [k, val] of Object.entries(this._smoothManual)) {
+                if (val > 0.002) {
+                    if (k === 'blink') {
+                        out.blinkLeft = Math.max(out.blinkLeft, clamp01(val));
+                        out.blinkRight = Math.max(out.blinkRight, clamp01(val));
+                    } else {
+                        out[k] = Math.max(out[k] || 0, clamp01(val));
+                    }
+                }
             }
         }
         return out;
