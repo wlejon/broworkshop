@@ -1,0 +1,7 @@
+{
+    "title": "VTuber Studio",
+    "width": 1440,
+    "height": 900,
+    "lib": "../../lib",
+    "permissions": ["files", "net", "mic", "screen"]
+}

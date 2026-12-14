@@ -1,0 +1,58 @@
+// Pre-skinning GPU Morph Target Compute Shader (bro.kernel -> SPIR-V).
+// Evaluates up to `num_targets` per-vertex position/normal morph deltas in
+// parallel and writes 64-byte PackedVertex records (16 floats/vertex) directly
+// into the KernelBuffer bound via `SkinnedMeshNode.setVertexBuffer()`.
+//
+// PackedVertex layout (src/scene/vulkan/draw/scene_mesh_drawer.cpp):
+//   [0..2]  position.xyz
+//   [3..5]  normal.xyz
+//   [6..7]  uv.xy
+//   [8..11] color.rgba
+//   [12..15] tangent.xyzw
+
+@kernel @grid(1)
+fn morph_vertices(
+    g: grid<1>,
+    base_verts: read_store<f32, 1>,
+    delta_pos: read_store<f32, 1>,
+    weights: read_store<f32, 1>,
+    out_verts: write_store<f32, 1>,
+    vertex_count: i32,
+    num_targets: i32,
+) {
+    let i = g.x();
+    if (i < 0 || i >= vertex_count) {
+        return;
+    }
+    let b = i * 16;
+    var px = base_verts[b + 0];
+    var py = base_verts[b + 1];
+    var pz = base_verts[b + 2];
+
+    for (var t: i32 = 0; t < num_targets; t = t + 1) {
+        let w = weights[t];
+        if (w != 0.0) {
+            let d = (t * vertex_count + i) * 3;
+            px = px + delta_pos[d + 0] * w;
+            py = py + delta_pos[d + 1] * w;
+            pz = pz + delta_pos[d + 2] * w;
+        }
+    }
+
+    out_verts[b + 0] = px;
+    out_verts[b + 1] = py;
+    out_verts[b + 2] = pz;
+    out_verts[b + 3] = base_verts[b + 3];
+    out_verts[b + 4] = base_verts[b + 4];
+    out_verts[b + 5] = base_verts[b + 5];
+    out_verts[b + 6] = base_verts[b + 6];
+    out_verts[b + 7] = base_verts[b + 7];
+    out_verts[b + 8] = base_verts[b + 8];
+    out_verts[b + 9] = base_verts[b + 9];
+    out_verts[b + 10] = base_verts[b + 10];
+    out_verts[b + 11] = base_verts[b + 11];
+    out_verts[b + 12] = base_verts[b + 12];
+    out_verts[b + 13] = base_verts[b + 13];
+    out_verts[b + 14] = base_verts[b + 14];
+    out_verts[b + 15] = base_verts[b + 15];
+}

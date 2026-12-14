@@ -1,0 +1,80 @@
+// VRM 1.0 MToon cel-shading + Fresnel rim + adaptive game-matched rim lighting
+// + front-culled inverted-hull outline hook for bro.scene SkinnedMeshNode.
+//
+// Hot-reloadable live on stream via `scene.reloadShaders`.
+module hook;
+import mesh;
+import lighting;
+
+pub struct Params {
+    shade_color: vec4<f32>,    // rgb = linear shade tint, a = shade_strength
+    rim_color: vec4<f32>,      // rgb = rim color, a = rim_intensity
+    toon_params: vec4<f32>,    // x = shift, y = toony, z = rim_power, w = rim_lift
+    outline: vec4<f32>,        // x = width_m, y = is_outline (0 or 1), z = adaptive_mix, w = min_light
+    outline_color: vec4<f32>,  // rgb = outline ink color, a = alpha_scale
+    adaptive_tint: vec4<f32>,  // rgb = game/backdrop matched rim tint, a = tint_strength
+}
+
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v: mesh::Vertex) -> mesh::Vertex {
+    var out = v;
+    if (params.outline.y > 0.5) {
+        let n = normalize(v.normal);
+        out.pos = v.pos + n * params.outline.x;
+    }
+    return out;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    if (params.outline.y > 0.5) {
+        out.base_color = vec3<f32>(0.0);
+        out.metallic = 0.0;
+        out.specular = 0.0;
+        out.glint = 1.0;
+        out.emissive = params.outline_color.rgb;
+        out.alpha = s.alpha * params.outline_color.a;
+        return out;
+    }
+
+    let n = normalize(s.normal);
+    let view_dir = normalize(-v.world_pos);
+
+    // Primary studio 3/4 key light direction from scene sun
+    var light_dir = normalize(vec3<f32>(0.42, 0.55, 0.72));
+    var light_col = vec3<f32>(1.0, 0.98, 0.96);
+    if (lighting::lighting.sun_direction.w > 0.5) {
+        light_dir = normalize(-lighting::lighting.sun_direction.xyz);
+        light_col = clamp(lighting::lighting.sun_color.rgb * max(lighting::lighting.sun_color.a, 0.2),
+                          vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+
+    // Energy-conserving VRM MToon 1.0 cel ramp (never blows out pale anime skin!)
+    let ndotl = dot(n, light_dir);
+    let shift = params.toon_params.x;
+    let toony = clamp(params.toon_params.y, 0.05, 0.98);
+    let feather = max(1.0 - toony, 0.04);
+    let ramp = clamp((ndotl - shift + feather * 0.5) / feather, 0.0, 1.0);
+    let smooth_ramp = ramp * ramp * (3.0 - 2.0 * ramp);
+
+    let lit_col = s.base_color * light_col * 0.92;
+    let shade_tint = mix(vec3<f32>(0.72, 0.66, 0.76), params.shade_color.rgb, 0.65);
+    let shade_col = s.base_color * shade_tint * 0.72;
+    var shaded = mix(shade_col, lit_col, smooth_ramp);
+
+    // Parametric Fresnel rim + adaptive game-matched rim tint
+    let fresnel_base = clamp(1.0 - max(dot(n, view_dir), 0.0) + params.toon_params.w, 0.0, 1.0);
+    let rim_factor = pow(fresnel_base, max(params.toon_params.z, 1.0));
+    let rim_base = params.rim_color.rgb * params.rim_color.a;
+    let rim_adapt = params.adaptive_tint.rgb * params.adaptive_tint.a;
+    let rim = mix(rim_base, rim_adapt, clamp(params.outline.z, 0.0, 1.0)) * rim_factor * 0.65;
+
+    out.base_color = vec3<f32>(0.0);
+    out.metallic = 0.0;
+    out.roughness = 1.0;
+    out.specular = 0.0;
+    out.glint = 1.0;
+    out.emissive = shaded + rim + s.emissive * 0.5;
+    return out;
+}

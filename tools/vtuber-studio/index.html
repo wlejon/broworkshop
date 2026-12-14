@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>bro VTuber Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <strong>bro VTuber Studio</strong>
+        <span class="pill" id="backendPill">Vulkan · VRM 1.0</span>
+      </div>
+      <div class="top-metrics" id="topMetrics">
+        <span id="mFps">-- FPS</span>
+        <span id="mTrack">Track: -- ms</span>
+        <span id="mAcc">GT MAE: --</span>
+        <span id="mSprings">Springs: --</span>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <section class="card">
+          <h3>Tracking Source</h3>
+          <label class="field">
+            <span>Input</span>
+            <select id="trackMode">
+              <option value="dataset-gpu">Open Dataset (GPU Tracker)</option>
+              <option value="dataset-gt">Open Dataset (GT Replay)</option>
+              <option value="audio-only">Audio / Phoneme Lip-Sync</option>
+              <option value="vmc">VMC / OSC (UDP 39539)</option>
+              <option value="webcam">Live Webcam (SDL3)</option>
+            </select>
+          </label>
+          <div class="pip-wrap">
+            <canvas id="pip" width="224" height="224"></canvas>
+            <div class="pip-caption" id="pipCaption">478-pt Mesh · 52 ARKit</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Expressions &amp; Props</h3>
+          <div class="expr-grid">
+            <button data-expr="happy">Happy</button>
+            <button data-expr="surprised">Surprised</button>
+            <button data-expr="angry">Angry</button>
+            <button data-expr="sad">Sad</button>
+            <button data-expr="blink">Blink</button>
+            <button data-expr="neutral">Reset</button>
+          </div>
+          <div class="btn-row">
+            <button id="btnBonk" class="accent">Throw Prop (Box3D)</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Lookdev &amp; Lighting</h3>
+          <label class="field">
+            <span>Backdrop</span>
+            <select id="backdropMode">
+              <option value="studio">Studio Dark</option>
+              <option value="transparent">Transparent (Alpha)</option>
+              <option value="chroma">Chroma Green</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Adaptive Rim</span>
+            <select id="rimPreset">
+              <option value="cyber">Neon Cyan (Game Match)</option>
+              <option value="sunset">Warm Sunset</option>
+              <option value="emerald">Forest Emerald</option>
+              <option value="neutral">Studio Neutral</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Outline</span>
+            <input id="outlineSlider" type="range" min="0" max="0.005" step="0.0002" value="0.0022">
+          </label>
+        </section>
+
+        <section class="card">
+          <h3>Broadcast &amp; QA</h3>
+          <div class="btn-row">
+            <button id="btnBroadcast">Start PipeWire Out</button>
+            <button id="btnQa">Run Pre-Stream QA</button>
+          </div>
+          <pre class="qa-log" id="qaLog">Ready. Open dataset loaded.</pre>
+        </section>
+      </aside>
+
+      <main class="stage-wrap" id="stageWrap">
+        <canvas id="stage"></canvas>
+        <div class="hud-overlay">
+          <div class="hud-chip" id="avatarBadge">Seed-san (VRM 1.0)</div>
+          <div class="hud-bars" id="bsBars"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
