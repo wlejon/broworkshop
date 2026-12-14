@@ -18,12 +18,15 @@ export function teepee(at, { sticks = 7, rand = mulberry(7) } = {}) {
         const q = mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
         out.push({ length: len, radius: r, moisture: 0.06, pose: [at[0], at[1] + r + 2 * r * i, at[2], ...q] });
     }
-    // The sticks, leaning in over it.
+    // The sticks, leaning in over it, their tops about a ring just wide
+    // enough that they rest against each other and not in each other.
+    const ring = 1.1 * 0.025 / Math.sin(Math.PI / sticks);
     for (let i = 0; i < sticks; i++) {
-        const yaw = (i + 0.3 * rand()) / sticks * 2 * Math.PI, len = 0.45 + 0.12 * rand(), r = 0.015 + 0.01 * rand(), lean = 0.3 + 0.06 * rand();
+        const yaw = (i + 0.15 * rand()) / sticks * 2 * Math.PI, len = 0.45 + 0.12 * rand(), r = 0.015 + 0.01 * rand(), lean = 0.3 + 0.06 * rand();
         const q = tilt(yaw, lean);
-        // (Its top in over the middle, its foot out on the ground.)
-        const up = rotateY(q), top = [at[0], at[1] + len * up[1] + r, at[2]];
+        // (Its top in toward the middle, its foot out on the ground.)
+        const up = rotateY(q), flat = Math.hypot(up[0], up[2]);
+        const top = [at[0] - up[0] / flat * ring, at[1] + len * up[1] + r, at[2] - up[2] / flat * ring];
         out.push({ length: len, radius: r, pose: [top[0] - up[0] * len / 2, top[1] - up[1] * len / 2, top[2] - up[2] * len / 2, ...q] });
     }
     return out;

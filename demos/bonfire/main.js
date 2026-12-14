@@ -11,6 +11,8 @@ import { createLog } from "/lib/fire/logs.js";
 import { teepee, woodpile, mulberry } from "/app/pile.js";
 
 const RHO = 500;
+const PHYSICS_STEP = 1 / 120;
+const CARRY_AT = 0.65;   // m: what is carried, over the fire it is laid on
 
 export async function start({ canvas = document.getElementById('stage'), lay = true } = {}) {
     const fit = () => {
@@ -92,18 +94,25 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
             w.piece.light(best);
         },
         t: 0,
+        owed: 0,
         /** dt s on. */
         step(dt) {
             app.t += dt;
             if (held && app.holdAt) {
                 const p = world.pose(held.body), to = app.holdAt;
-                const v = [(to[0] - p[0]) * 12, (to[1] - p[1]) * 12, (to[2] - p[2]) * 12];
+                // (No faster than a hand carries wood, 2.5 m/s.)
+                let v = [(to[0] - p[0]) * 8, (to[1] - p[1]) * 8, (to[2] - p[2]) * 8];
+                const fast = Math.hypot(...v);
+                if (fast > 2.5) v = v.map((c) => c * 2.5 / fast);
                 // (Held level, turned as asked.)
                 const want = mul([0, Math.sin(heldYaw / 2), 0, Math.cos(heldYaw / 2)], [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
                 const q = p.slice(3), dq = mul(want, [-q[0], -q[1], -q[2], q[3]]), s = dq[3] < 0 ? -1 : 1;
                 world.setVelocity(held.body, v, [dq[0] * s * 20, dq[1] * s * 20, dq[2] * s * 20]);
             }
-            world.step(dt, 4);
+            // (In even steps, however the frames come: a stack of wood
+            // stepped unevenly creeps and falls.)
+            app.owed = Math.min(app.owed + dt, 0.1);
+            while (app.owed >= PHYSICS_STEP) { world.step(PHYSICS_STEP, 2); app.owed -= PHYSICS_STEP; }
             for (const w of wood) {
                 w.pose = Array.from(world.pose(w.body));
                 w.look.place(w.pose);
@@ -127,9 +136,9 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     const holdUnder = ([x, y]) => {
         const r = ray(x, y);
         if (!r || r.dir[1] > -0.02) return;
-        // (Carried at hip height, where the pointer's ray meets it.)
-        const t = (0.45 - r.origin[1]) / r.dir[1], g = (0.02 - r.origin[1]) / r.dir[1];
-        app.holdAt = t > 0 ? [r.origin[0] + r.dir[0] * t, 0.45, r.origin[2] + r.dir[2] * t] : [r.origin[0] + r.dir[0] * g, 0.45, r.origin[2] + r.dir[2] * g];
+        // (Carried at hip height, over a laid fire, where the pointer's ray meets it.)
+        const t = (CARRY_AT - r.origin[1]) / r.dir[1], g = (0.02 - r.origin[1]) / r.dir[1];
+        app.holdAt = t > 0 ? [r.origin[0] + r.dir[0] * t, CARRY_AT, r.origin[2] + r.dir[2] * t] : [r.origin[0] + r.dir[0] * g, CARRY_AT, r.origin[2] + r.dir[2] * g];
     };
     let turning = null;
     canvas.addEventListener('mousedown', (e) => {

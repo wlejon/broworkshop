@@ -307,9 +307,13 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     var pale: f32 = smoke[x, min(y, NY - 2), z].x / q.x;    // its share of the gas
     let p = place(x, y, z, h);
     var grows: f32 = 0.0;     // what swells it, 1/s
+    var piloted: f32 = 0.0;   // whether a flame on the wood here holds it alight
 
     // What the wood gives off here: it brings no air, and comes at its own
-    // heat, taking the room so much gas that hot takes.
+    // heat, taking the room so much gas that hot takes. What comes at a
+    // flame's heat (1, as fires.js hands a flaming segment's gas in) comes
+    // from a flame on the wood finer than the cells, which holds the gas
+    // about it alight however its fuel is thinned in them.
     for (var i: i32 = 0; i < count; i += 1) {
         let s = sources[2 * i];
         if (length(p - s.xyz) > s.w) { continue; }
@@ -322,6 +326,7 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
         pale = pale * q.x / (q.x + added);
         q += vec4<f32>(added, e.x * perM3 * dt, 0.0, added);
         grows += (e.x + e.z) * perM3 * (T0 + 1000.0 * e.y) / (RHO0 * T0);
+        piloted = max(piloted, step(1.0, e.y) * step(0.0, e.x - 1e-9));
     }
     let temp = heatOf(q.x);
     let fuel = q.y / q.x;
@@ -345,7 +350,7 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
         flaming = max(flaming, heatOf(gasAt(gas, x + select(a == 0, s, 0), max(y + select(a == 1, s, 0), 0), z + select(a == 2, s, 0)).x));
     }
     let kindled = max(smoothstep(540.0, 740.0, temp), smoothstep(900.0, 1200.0, flaming));
-    let lights = kindled * smoothstep(LIGHTS - 200.0, LIGHTS + 100.0, temp + canBurn * HEAT / CP);
+    let lights = max(kindled * smoothstep(LIGHTS - 200.0, LIGHTS + 100.0, temp + canBurn * HEAT / CP), piloted);
     let burnt = canBurn * (1.0 - exp(-dt * MIX / mixed)) * lights * q.x;     // kg/m3
     q.y -= burnt;
     q.w = min(q.x, q.w + burnt * STOICH / AIR_O2);

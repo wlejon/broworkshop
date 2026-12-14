@@ -2,22 +2,36 @@
 // kindling, the fire watched as it takes, a log carried from the heap and
 // laid on it, and a frame shot at each moment asked for:
 //   bro-headless demos/bonfire demos/bonfire/tests/drive.js -- [at=20,60,120] [carry=90] [out=demos/bonfire/tests/out/drive]
+import { drawSlice, PANELS } from "/lib/fire/slice.js";
+
 const args = Object.fromEntries((globalThis.scriptArgs ?? []).map((a) => a.split('=')));
 const at = (args.at ?? '20,60,120').split(',').map(Number), carryAt = Number(args.carry ?? 90), out = args.out ?? 'demos/bonfire/tests/out/drive';
 
 while (!globalThis.bonfire) await sleep(50);
 const app = globalThis.bonfire;
+// (steps=1: the frame steps the app takes, the least and most, each report.)
+const stepOf = app.step, steps = { lo: Infinity, hi: -Infinity, n: 0 };
+app.step = (dt) => { steps.lo = Math.min(steps.lo, dt); steps.hi = Math.max(steps.hi, dt); steps.n++; stepOf(dt); };
 const kindling = app.wood.slice(0, 4);
-for (const w of kindling.slice(0, 2)) app.strike(w, null);
+if (!args.unlit) for (const w of kindling.slice(0, 2)) app.strike(w, null);
 const report = () => {
     const segs = app.wood.flatMap((w) => w.piece.segs.filter((s) => s.r > 0.002));
     console.log(`t ${app.t.toFixed(0).padStart(4)} s  ${(app.fires.power / 1000).toFixed(1)} kW  fires ${app.fires.fires.length}  flaming ${segs.filter((s) => s.flaming).length}/${segs.length}  pieces ${app.wood.length}`);
     // Each fire's flame as its grid has it: the heat its gas gives, the
     // height under which 99 % of it is given, where its glow ends, against
     // Heskestad's height for that heat over what burns under it.
-    const allSegs = app.wood.flatMap((w) => w.piece.segs);
+    if (args.steps) { console.log(`   ${steps.n} frames, steps ${steps.lo.toFixed(4)} to ${steps.hi.toFixed(4)} s`); Object.assign(steps, { lo: Infinity, hi: -Infinity, n: 0 }); }
+    const allSegs =app.wood.flatMap((w) => w.piece.segs);
     console.log(`   the wood gives ${(allSegs.reduce((a, s) => a + s.fuel, 0) * 1000).toFixed(2)} g/s of fuel, ${(allSegs.reduce((a, s) => a + s.steam, 0) * 1000).toFixed(2)} g/s of steam`);
+    // The gas about the flaming wood, as the wood feels it (gas.probe).
+    const felt = allSegs.filter((s) => s.flaming && s.gas);
+    if (felt.length) {
+        const mean = (j) => felt.reduce((a, s) => a + s.gas[j], 0) / felt.length;
+        console.log(`   about the ${felt.length} flaming segments: gas ${mean(0).toFixed(0)} K, burning ${(mean(1) / 1e6).toFixed(2)} MW/m3, oxygen ${(mean(2) * 100).toFixed(0)} % of the air's, up ${mean(3).toFixed(2)} m/s`);
+    }
     for (const f of app.fires.fires) {
+        const miss = f.gas.miss();
+        console.log(`   its pressure misses the room its heat asks by ${miss.map((v) => v.toFixed(2)).join(' (most), ')} (mean) 1/s`);
         const m = f.gas.meter(), cell = f.gas.cell, total = m.heat.reduce((a, b) => a + b, 0);
         let sum = 0, L99 = 0, tip = 0;
         for (let y = 0; y < m.heat.length; y++) { sum += m.heat[y]; if (sum < 0.99 * total) L99 = (y + 1) * cell; }
@@ -42,7 +56,7 @@ while (shot < at.length) {
         const log = app.wood.find((w) => Math.hypot(w.pose[0] - 1.6, w.pose[2] - 0.9) < 0.5);
         if (log) {
             app.carry(log);
-            app.holdAt = [0.05, 0.45, 0.0];
+            app.holdAt = [0.05, 0.65, 0.0];
             frames(2.5);
             app.carry(null);
             app.holdAt = null;
@@ -56,6 +70,27 @@ while (shot < at.length) {
         if (args.dark) for (const f of app.fires.fires) if (f.flames) { f.flames.update(app.t, { fire: [0, 0, 0] }); }
         flush();
         screenshot(`${out}_${shot}.png`, '#stage');
+        // (slice=1: each fire's gas through its middle, beside the frame.)
+        if (args.slice) {
+            for (const [k, f] of app.fires.fires.entries()) {
+                const [NX, NY] = f.gas.size, scale = 2, id = `slice${shot}_${k}`;
+                const c = document.createElement('canvas');
+                c.id = id;
+                c.setAttribute('width', String((NX * PANELS.length + PANELS.length) * scale + 8));
+                c.setAttribute('height', String(NY * scale + 24));
+                c.style.cssText = 'position:fixed;left:0;top:0;display:block';
+                document.body.appendChild(c);
+                flush();
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#222'; ctx.fillRect(0, 0, c.width, c.height);
+                ctx.font = '11px sans-serif'; ctx.fillStyle = '#ddd';
+                PANELS.forEach((p, i) => ctx.fillText(p.name, 4 + i * (NX + 1) * scale, 12));
+                drawSlice(ctx, f.gas, 4, 18, scale);
+                flush();
+                screenshot(`${out}_${shot}_slice${k}.png`, `#${id}`);
+                c.remove();
+            }
+        }
         const cs = app.scene.cullStats();
         for (const w of app.wood.filter((w) => Math.hypot(w.pose[0], w.pose[2]) < 0.8)) {
             console.log(`   piece ${w.piece.length.toFixed(2)} m at ${w.pose.slice(0, 3).map((v) => v.toFixed(2)).join(',')} r ${(w.piece.radius * 1000).toFixed(0)} mm, left ${(w.piece.left * 100).toFixed(0)} %`);
