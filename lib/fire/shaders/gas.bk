@@ -48,6 +48,9 @@ pub const FASTEST: f32 = 10.0;     // m/s, the most a face's flow is let be
 @knob const LIGHTS: f32 = 1250.0;  // K, the least heat burning there could bring the gas to for it to burn (a flame's critical heat)
 @knob const GAS_KAPPA: f32 = 0.3;  // 1/m, what the hot gas itself radiates by (CO2, water)
 
+// A cell's index in a flat store of the grid's.
+fn cell(x: i32, y: i32, z: i32) -> i32 { return x + NX * (y + NY * z); }
+
 fn heatOf(rho: f32) -> f32 { return RHO0 * T0 / max(rho, RHO0 * T0 / HOTTEST); }
 
 fn clampCell(p: vec3<f32>) -> vec3<f32> {
@@ -325,6 +328,12 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     q.w = min(q.x, q.w + burnt * STOICH / AIR_O2);
     let given = burnt * HEAT / dt;                                          // W/m3
 
+    // What of the wood's gases does not burn condenses as it cools: tar, a
+    // white smoke.
+    let tar = q.y * (1.0 - exp(-dt * 3.0 * (1.0 - smoothstep(450.0, 600.0, temp))));
+    q.y -= tar;
+    pale += tar / q.x;
+
     // Hot fuel with little air about it makes soot; hot air burns it.
     let made = smoothstep(1100.0, 1500.0, temp) * q.y * SOOTS * dt;
     q.z += made;
@@ -552,13 +561,31 @@ fn k_show(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
                                          unorm2(sqrt(max(pale, 0.0) / SHOW_SOOT), sqrt(max(swell[g.x(), g.y(), g.z()].y, 0.0) / SHOW_BURN)));
 }
 
+// The gas at `count` places (xyz, m from the grid's foot, in `at`), as the
+// wood there feels it: x its heat (K), y how fast it burns (W/m3), z the
+// share of the air's oxygen in it, w its upward flow (m/s).
+@kernel @grid(1)
+fn k_probe(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 1>, swell: read_store<vec2<f32>, 1>,
+           at: read_store<vec4<f32>, 1>, out: write_store<vec4<f32>, 1>, count: i32, h: f32) {
+    let i = g.x();
+    if (i >= count) { return; }
+    // (Its stores flat, as a grid of places gives them no other shape.)
+    let p = at[i].xyz / h + vec3<f32>(0.5 * ((NX - 1) as f32), -0.5, 0.5 * ((NZ - 1) as f32));
+    let c = clampCell(p);
+    let x = (c.x + 0.5) as i32;
+    let y = (c.y + 0.5) as i32;
+    let z = (c.z + 0.5) as i32;
+    let q = gas[cell(x, y, z)];
+    let up = 0.5 * (vel[cell(x, y, z)].y + vel[cell(x, min(y + 1, NY - 1), z)].y);
+    out[i] = vec4<f32>(heatOf(q.x), swell[cell(x, y, z)].y, 1.0 - clamp(q.w / q.x, 0.0, 1.0), up);
+}
+
 // A row of the grid summed, for gas.js's meter: per height y, [0] the heat
 // its burning gives (W), [1] the light it radiates (W), [2] its heat on the
 // centre line (K over T0), [3] its upward speed there (m/s), [4] the soot's
 // visible glow (its light, weighted to what the eye sees of it), [5] its
 // soot (kg), [6] the fuel that has not burnt (kg), [7] the pale smoke (kg).
 // (Its stores are flat, as a grid of rows gives them no other shape.)
-fn cell(x: i32, y: i32, z: i32) -> i32 { return x + NX * (y + NY * z); }
 
 @kernel @grid(1)
 fn k_meter(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 1>, swell: read_store<vec2<f32>, 1>, out: write_store<f32, 1>, h: f32) {
