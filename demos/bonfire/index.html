@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <title>Bonfire</title>
 </head>
-<body style="margin:0;background:#000">
-  <canvas id="stage"></canvas>
+<body style="margin:0;background:#000;overflow:hidden">
+  <canvas id="stage" style="display:block"></canvas>
+  <script type="module">
+    import { start } from "/app/main.js";
+    // (A test drives the app itself: ?still leaves it unstarted.)
+    if (!location.search.includes('still')) start().then((app) => { globalThis.bonfire = app; app.run(); });
+  </script>
 </body>
 </html>

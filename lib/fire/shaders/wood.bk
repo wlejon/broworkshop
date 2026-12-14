@@ -1,0 +1,123 @@
+// A piece of wood as its burning has left it (wood.js): bark and its wood,
+// blackened where it has charred, the char cracked in blocks as it shrank,
+// grey ash settling on it as it burns down, and the light of its heat (the
+// blackbody table, glow.js), brightest in the cracks, dimmed under the ash.
+// The piece is a cylinder along its y, `half` m each way, `n` segments, each
+// segment's surface heat (K) in heat0/heat1, its char's share of its
+// thickness in char0/char1, its ash in ash0/ash1.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+
+struct Params {
+    heat0: vec4<f32>,
+    heat1: vec4<f32>,
+    char0: vec4<f32>,
+    char1: vec4<f32>,
+    ash0: vec4<f32>,
+    ash1: vec4<f32>,
+    half: f32,
+    radius: f32,
+    n: f32,
+    seed: f32,
+    t: f32,
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var glow: texture2d<vec4<f32>>;
+
+fn pick(a: vec4<f32>, b: vec4<f32>, i: i32) -> f32 {
+    let k = clamp(i, 0, 7);
+    let v = select(k < 4, a, b);
+    let j = k & 3;
+    return select(j == 0, v.x, select(j == 1, v.y, select(j == 2, v.z, v.w)));
+}
+
+// What a segment holds, read smoothly along the piece at `s` segments.
+fn along(a: vec4<f32>, b: vec4<f32>, s: f32) -> f32 {
+    let x = clamp(s - 0.5, 0.0, params.n - 1.0);
+    let i = floor(x);
+    return mix(pick(a, b, i as i32), pick(a, b, min(i as i32 + 1, (params.n as i32) - 1)), smoothstep(0.0, 1.0, x - i));
+}
+
+fn hash(p: vec3<f32>) -> f32 { return fract(sin(dot(p, vec3<f32>(127.1, 311.7, 74.7))) * 43758.5453); }
+
+fn noise(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (vec3<f32>(3.0) - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + vec3<f32>(1.0, 0.0, 0.0)), u.x), mix(hash(i + vec3<f32>(0.0, 1.0, 0.0)), hash(i + vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y),
+               mix(mix(hash(i + vec3<f32>(0.0, 0.0, 1.0)), hash(i + vec3<f32>(1.0, 0.0, 1.0)), u.x), mix(hash(i + vec3<f32>(0.0, 1.0, 1.0)), hash(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y), u.z);
+}
+
+// How near a crack between char's blocks a place is: 0 on one, toward 1
+// in a block's middle. (Blocks longer along the grain than across it.)
+fn blocks(q: vec2<f32>) -> f32 {
+    let c = floor(q);
+    var first: f32 = 9.0;
+    var second: f32 = 9.0;
+    for (var k: i32 = 0; k < 9; k += 1) {
+        let o = vec2<f32>((k % 3 - 1) as f32, (k / 3 - 1) as f32);
+        let cell = c + o;
+        let at = cell + vec2<f32>(hash(vec3<f32>(cell, params.seed)), hash(vec3<f32>(cell, params.seed + 7.0)));
+        let d = length(q - at);
+        if (d < first) { second = first; first = d; } else if (d < second) { second = d; }
+    }
+    return clamp((second - first) * 2.0, 0.0, 1.0);
+}
+
+fn blackbody(temp: f32) -> vec3<f32> {
+    let u = ((temp - 500.0) / 2000.0 * 127.0 + 0.5) / 128.0;
+    if (temp <= 520.0) { return vec3<f32>(0.0); }
+    return glow.sample_lod(custom::linear, vec2<f32>(min(u, 1.0), 0.5), 0.0).xyz;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let at = (v.pos.y / (2.0 * params.half) + 0.5) * params.n;
+    let heat = along(params.heat0, params.heat1, at);
+    let charred = along(params.char0, params.char1, at);
+    let ash = along(params.ash0, params.ash1, at);
+    // Round it, a metre of its surface: across (its angle times its
+    // radius), along.
+    let around = atan2(v.pos.z, v.pos.x) * params.radius;
+    let end = abs(v.normal.y) > 0.7;
+    let q = vec3<f32>(around, v.pos.y, params.seed);
+
+    // Bark: grey-brown, furrowed along the grain; its cut ends pale wood
+    // with rings.
+    let furrow = noise(vec3<f32>(around * 90.0, v.pos.y * 9.0, params.seed));
+    let fleck = noise(q * vec3<f32>(300.0, 300.0, 1.0));
+    var bark: vec3<f32> = vec3<f32>(0.16, 0.12, 0.085) * (0.45 + 0.8 * furrow) * (0.85 + 0.3 * fleck);
+    if (end) {
+        let rr = length(v.pos.xz) / params.radius;
+        let ring = 0.5 + 0.5 * sin(rr * 40.0 + 3.0 * noise(vec3<f32>(v.pos.xz * 60.0, params.seed)));
+        bark = mix(vec3<f32>(0.42, 0.32, 0.2) * (0.8 + 0.2 * ring), bark, smoothstep(0.88, 0.95, rr));
+    }
+    // Scorched brown before it chars.
+    let scorch = smoothstep(420.0, 600.0, heat) + smoothstep(0.0, 0.05, charred);
+    bark = mix(bark, bark * vec3<f32>(0.45, 0.3, 0.2), clamp(scorch, 0.0, 1.0));
+
+    // Char: in blocks a centimetre or so, the cracks between them deep.
+    let block = blocks(vec2<f32>(around * 70.0, v.pos.y * 40.0) + vec2<f32>(0.6 * noise(q * 120.0)));
+    let isChar = smoothstep(0.02, 0.12, charred + 0.04 * (fleck - 0.5));
+    let crack = (1.0 - smoothstep(0.08, 0.3, block)) * smoothstep(0.08, 0.4, charred);
+    let coal = vec3<f32>(0.018, 0.016, 0.015) * (0.6 + 0.8 * fleck) * (1.0 - 0.7 * crack);
+    // Ash, on the blocks' faces first.
+    let ashed = smoothstep(0.1, 0.6, ash * (0.6 + 0.8 * block) + 0.2 * (fleck - 0.5));
+    let grey = vec3<f32>(0.42, 0.4, 0.38) * (0.75 + 0.35 * fleck);
+    out.base_color = mix(mix(bark, coal, isChar), grey, ashed * isChar);
+    out.roughness = mix(0.85, 0.97, isChar);
+    out.specular = mix(0.6, 0.15, isChar);
+    out.metallic = 0.0;
+    out.snow = 0.0;
+
+    // Its light, as hot as it is: hotter down the cracks, where the char
+    // burns in from both sides and loses less, cooler under the ash; and
+    // flickering as the air comes and goes.
+    let breath = noise(vec3<f32>(around * 30.0, v.pos.y * 20.0, params.t * 1.3 + params.seed));
+    let temp = heat + isChar * (90.0 * crack - 160.0 * ashed + 60.0 * (breath - 0.5));
+    out.emissive = 0.9 * blackbody(temp) * mix(1.0, 0.25, ashed);
+    return out;
+}

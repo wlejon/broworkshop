@@ -32,6 +32,11 @@ while (t < opts.s) {
         const flaming = segs.filter((s) => s.flaming).length, glowing = segs.filter((s) => s.Ts > 800).length;
         const hottest = Math.max(...segs.map((s) => s.Ts), 0), gasHot = Math.max(...segs.map((s) => s.gas?.[0] ?? 0), 0);
         const charred = segs.reduce((a, s) => a + s.char / s.r, 0) / Math.max(segs.length, 1);
+        if (opts.pieces) {
+            for (const [p, { piece, pose }] of wood.slice(0, Number(opts.pieces)).entries()) {
+                console.log(`  piece ${p} at ${pose.slice(0, 3).map((v) => v.toFixed(2)).join(',')}: ` + piece.segs.map((s) => `${s.Ts.toFixed(0)}K${s.flaming ? '*' : ''} ${(s.fuel / piece.area(0) * 1000).toFixed(1)}g`).join('  '));
+            }
+        }
         console.log(`t ${t.toFixed(0).padStart(4)} s  ${(fires.power / 1000).toFixed(1).padStart(5)} kW  fires ${fires.fires.length}  flaming ${flaming}/${segs.length}  glowing ${glowing}  ` +
                     `hottest surface ${hottest.toFixed(0)} K, gas ${gasHot.toFixed(0)} K  charred ${(100 * charred).toFixed(0)} %  left ${(100 * mass() / m0).toFixed(0)} %`);
     }

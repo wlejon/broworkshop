@@ -66,8 +66,10 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f3
         let k550 = SOOT_KAPPA_550 * fv;
         let soot = vec3<f32>(0.9016, 1.0, 1.1828) * k550;
         // The smoke, white, scattering the fire's light and the light about.
-        let rim = max(abs(q.x) / (0.5 * size.x), abs(q.z) / (0.5 * size.z));
-        let inside = (1.0 - smoothstep(0.6, 0.95, rim)) * (1.0 - smoothstep(0.8, 0.98, q.y / size.y));
+        // (It thins away well before the grid's sides and top, roundly, so
+        // that they never show.)
+        let rim = length(q.xz) / (0.5 * min(size.x, size.z));
+        let inside = (1.0 - smoothstep(0.35, 0.85, rim)) * (1.0 - smoothstep(0.6, 0.95, q.y / size.y));
         let smoke = SMOKE_SIGMA * rho * SHOW_SOOT * m.z * m.z * inside;
         let burn = SHOW_BURN * m.w * m.w;
         let r = q - heart;

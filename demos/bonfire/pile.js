@@ -13,14 +13,14 @@ const tilt = (yaw, lean) => {
 export function teepee(at, { sticks = 7, rand = mulberry(7) } = {}) {
     const out = [];
     // Kindling: thin splits, crossed.
-    for (let i = 0; i < 4; i++) {
-        const yaw = i * Math.PI / 4 + 0.2 * rand(), len = 0.22 + 0.06 * rand(), r = 0.007 + 0.004 * rand();
+    for (let i = 0; i < 6; i++) {
+        const yaw = i * Math.PI / 6 + 0.2 * rand(), len = 0.2 + 0.06 * rand(), r = 0.005 + 0.003 * rand();
         const q = mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
         out.push({ length: len, radius: r, moisture: 0.06, pose: [at[0], at[1] + r + 2 * r * i, at[2], ...q] });
     }
     // The sticks, leaning in over it.
     for (let i = 0; i < sticks; i++) {
-        const yaw = (i + 0.3 * rand()) / sticks * 2 * Math.PI, len = 0.45 + 0.12 * rand(), r = 0.015 + 0.01 * rand(), lean = 0.42 + 0.08 * rand();
+        const yaw = (i + 0.3 * rand()) / sticks * 2 * Math.PI, len = 0.45 + 0.12 * rand(), r = 0.015 + 0.01 * rand(), lean = 0.3 + 0.06 * rand();
         const q = tilt(yaw, lean);
         // (Its top in over the middle, its foot out on the ground.)
         const up = rotateY(q), top = [at[0], at[1] + len * up[1] + r, at[2]];

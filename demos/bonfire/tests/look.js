@@ -9,9 +9,13 @@ const { opts, knobs } = parseArgs(globalThis.scriptArgs, { out: 'demos/bonfire/t
 const gas = await createGas({ cell: opts.cell, knobs });
 const sources = burnerSources(gas, opts);
 
-const stage = document.getElementById('stage');
+// (Its own canvas, over the app's.)
+const stage = document.createElement('canvas');
+stage.id = 'look';
 stage.setAttribute('width', '480');
 stage.setAttribute('height', '720');
+stage.style.cssText = 'position:fixed;left:0;top:0;display:block';
+document.body.appendChild(stage);
 flush();
 const scene = stage.getContext('scene');
 scene.setCamera({ eye: String(opts.eye).split(',').map(Number), target: String(opts.target).split(',').map(Number), fov: 50 });
@@ -31,6 +35,6 @@ for (const [i, until] of times.entries()) {
     advanceTime(16);
     flush();
     const path = `${String(opts.out).replace(/\.png$/, '')}_${i}.png`;
-    screenshot(path, '#stage');
+    screenshot(path, '#look');
     console.log(`wrote ${path}`);
 }

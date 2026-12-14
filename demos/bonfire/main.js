@@ -1,0 +1,188 @@
+// main.js — a clearing at night: a fire laid in a ring of stones, a heap of
+// wood beside it, and a box of matches. Carry wood to the fire, or lay
+// another fire, and light it.
+//
+//   left drag    carry a piece of wood (Q / E turn it as it is carried)
+//   F            strike a match on the wood under the pointer
+//   right drag   look round; wheel nearer or further; W A S D walk
+import { Piece } from "/lib/fire/wood.js";
+import { createFires } from "/lib/fire/fires.js";
+import { createLog } from "/lib/fire/logs.js";
+import { teepee, woodpile, mulberry } from "/app/pile.js";
+
+const RHO = 500;
+
+export async function start({ canvas = document.getElementById('stage'), lay = true } = {}) {
+    const fit = () => {
+        canvas.setAttribute('width', String(window.innerWidth || 1600));
+        canvas.setAttribute('height', String(window.innerHeight || 900));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    const scene = canvas.getContext('scene');
+    // (The eye adapts to the fire, as it does at night, but no further than a dark clearing's.)
+    scene.setExposure({ mode: 'auto', minEv: 1, maxEv: 9, compensation: -0.5, speedUp: 1.5, speedDown: 0.7 });
+    scene.setToneMap({ mode: 'agx' });
+    scene.setAmbient({ color: [0.25, 0.32, 0.5], intensity: 0.02 });
+    scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.08 });
+
+    // The ground, its fire pit, its stones.
+    scene.createMesh({ name: 'ground', mesh: 'plane', halfW: 30, halfD: 30, color: [0.11, 0.095, 0.075, 1], roughness: 0.95 });
+    scene.createMesh({ name: 'pit', mesh: 'cylinder', radius: 0.42, halfHeight: 0.004, position: [0, 0.002, 0], color: [0.05, 0.045, 0.04, 1], roughness: 1 });
+    const world = bro.dynamics.createWorld();
+    world.addBox({ position: [0, -1, 0], half: [30, 1, 30], mass: 0, friction: 0.9 });
+    const rand = mulberry(11);
+    for (let i = 0; i < 11; i++) {
+        const a = (i + 0.3 * rand()) / 11 * 2 * Math.PI, r = 0.52 + 0.04 * rand(), s = 0.07 + 0.03 * rand();
+        const at = [r * Math.cos(a), s * 0.45, r * Math.sin(a)];
+        scene.createMesh({ name: 'stone', mesh: 'sphere', radius: 1, position: at, scale: [s * 1.3, s * 0.8, s], color: [0.3, 0.29, 0.27, 1], roughness: 0.85 });
+        world.addSphere({ position: at, radius: s * 0.8, mass: 0, friction: 0.8 });
+    }
+
+    // The wood: what is laid in the pit, and the heap.
+    const wood = [];
+    const add = async ({ length, radius, moisture, pose }) => {
+        const piece = new Piece({ length, radius, moisture });
+        const body = world.addCylinder({ position: pose.slice(0, 3), rotation: pose.slice(3), radius, halfHeight: length / 2, mass: RHO * Math.PI * radius * radius * length, friction: 0.85, angularDamping: 0.3, linearDamping: 0.1, material: 'wood' });
+        const look = await createLog(scene, piece, rand() * 100);
+        const w = { piece, body, look, pose: pose.slice(), carried: false };
+        look.place(pose);
+        wood.push(w);
+        return w;
+    };
+    if (lay) for (const p of teepee([0, 0, 0])) await add(p);
+    for (const p of woodpile([1.6, 0, 0.9])) await add(p);
+    const fires = await createFires({ scene });
+
+    // The view: about a point on the ground, from a little above it.
+    const view = { at: [0.3, 0.25, 0.3], yaw: -0.6, pitch: 0.42, far: 2.6 };
+    const look = () => {
+        const c = Math.cos(view.pitch), eye = [view.at[0] + view.far * c * Math.sin(view.yaw), view.at[1] + view.far * Math.sin(view.pitch), view.at[2] + view.far * c * Math.cos(view.yaw)];
+        scene.setCamera({ eye, target: view.at, fov: 55, near: 0.05 });
+    };
+    look();
+
+    // Carrying, and matches.
+    let held = null, heldYaw = 0, pointer = [0, 0];
+    const ray = (x, y) => scene.unprojectLocal(x, y);
+    const pick = (x, y) => {
+        const r = ray(x, y);
+        const hit = r && world.raycast(r.origin, r.dir, 20);
+        return hit ? { w: wood.find((w) => w.body === hit.body), point: hit.point } : null;
+    };
+    const app = {
+        scene, world, wood, fires, view,
+        /** Hold `w` (or let it go, null). */
+        carry(w) {
+            if (held) held.carried = false;
+            held = w;
+            if (w) { w.carried = true; heldYaw = 0; }
+        },
+        /** Where what is carried goes: a point in the world. */
+        holdAt: null,
+        /** A match struck at segment `i` of `w`, or the one nearest `point`. */
+        strike(w, point) {
+            let best = 0, d = Infinity;
+            w.piece.segs.forEach((_, i) => {
+                const a = rotate(w.pose.slice(3), [0, w.piece.along(i), 0]), q = [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2]];
+                const e = point ? (q[0] - point[0]) ** 2 + (q[1] - point[1]) ** 2 + (q[2] - point[2]) ** 2 : Math.abs(i - (w.piece.n - 1) / 2);
+                if (e < d) { d = e; best = i; }
+            });
+            w.piece.light(best);
+        },
+        t: 0,
+        /** dt s on. */
+        step(dt) {
+            app.t += dt;
+            if (held && app.holdAt) {
+                const p = world.pose(held.body), to = app.holdAt;
+                const v = [(to[0] - p[0]) * 12, (to[1] - p[1]) * 12, (to[2] - p[2]) * 12];
+                // (Held level, turned as asked.)
+                const want = mul([0, Math.sin(heldYaw / 2), 0, Math.cos(heldYaw / 2)], [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
+                const q = p.slice(3), dq = mul(want, [-q[0], -q[1], -q[2], q[3]]), s = dq[3] < 0 ? -1 : 1;
+                world.setVelocity(held.body, v, [dq[0] * s * 20, dq[1] * s * 20, dq[2] * s * 20]);
+            }
+            world.step(dt, 4);
+            for (const w of wood) {
+                w.pose = Array.from(world.pose(w.body));
+                w.look.place(w.pose);
+            }
+            fires.step(dt, wood);
+            for (const w of [...wood]) {
+                w.look.update(app.t);
+                if (!w.piece.left) {
+                    world.removeBody(w.body);
+                    w.look.node.destroy();
+                    wood.splice(wood.indexOf(w), 1);
+                    if (held === w) app.carry(null);
+                }
+            }
+        },
+    };
+
+    // Input.
+    const keys = new Set();
+    const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const holdUnder = ([x, y]) => {
+        const r = ray(x, y);
+        if (!r || r.dir[1] > -0.02) return;
+        // (Carried at hip height, where the pointer's ray meets it.)
+        const t = (0.45 - r.origin[1]) / r.dir[1], g = (0.02 - r.origin[1]) / r.dir[1];
+        app.holdAt = t > 0 ? [r.origin[0] + r.dir[0] * t, 0.45, r.origin[2] + r.dir[2] * t] : [r.origin[0] + r.dir[0] * g, 0.45, r.origin[2] + r.dir[2] * g];
+    };
+    let turning = null;
+    canvas.addEventListener('mousedown', (e) => {
+        pointer = local(e);
+        if (e.button === 2) { turning = pointer; return; }
+        if (e.button !== 0) return;
+        const got = pick(...pointer);
+        if (got?.w) { app.carry(got.w); holdUnder(pointer); }
+    });
+    window.addEventListener('mousemove', (e) => {
+        const p = local(e);
+        if (turning) {
+            view.yaw -= (p[0] - turning[0]) * 0.006;
+            view.pitch = Math.min(1.4, Math.max(0.08, view.pitch + (p[1] - turning[1]) * 0.005));
+            turning = p;
+            look();
+        }
+        pointer = p;
+        if (held) holdUnder(p);
+    });
+    window.addEventListener('mouseup', (e) => {
+        if (e.button === 2) turning = null;
+        if (e.button === 0 && held) { app.carry(null); app.holdAt = null; }
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('wheel', (e) => { view.far = Math.min(8, Math.max(0.6, view.far * Math.exp(e.deltaY * 0.001))); look(); });
+    window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        keys.add(k);
+        if (k === 'f') { const got = pick(...pointer); if (got?.w) app.strike(got.w, got.point); }
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+    let last = 0;
+    const frame = (now) => {
+        const dt = last ? Math.min((now - last) / 1000, 1 / 20) : 1 / 60;
+        last = now;
+        const walk = 1.2 * dt, f = [-Math.sin(view.yaw), -Math.cos(view.yaw)], side = [f[1], -f[0]];
+        const step = (k, d) => { if (keys.has(k)) { view.at[0] += d[0] * walk; view.at[2] += d[1] * walk; look(); } };
+        step('w', f); step('s', [-f[0], -f[1]]); step('d', [-side[0], -side[1]]); step('a', side);
+        if (held && keys.has('q')) heldYaw += 2 * dt;
+        if (held && keys.has('e')) heldYaw -= 2 * dt;
+        app.step(dt);
+        requestAnimationFrame(frame);
+    };
+    app.run = () => requestAnimationFrame(frame);
+    return app;
+}
+
+function rotate([x, y, z, w], [vx, vy, vz]) {
+    const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
+    return [vx + w * tx + (y * tz - z * ty), vy + w * ty + (z * tx - x * tz), vz + w * tz + (x * ty - y * tx)];
+}
+
+function mul([ax, ay, az, aw], [bx, by, bz, bw]) {
+    return [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+}
