@@ -2,6 +2,7 @@
     "title": "VTuber Studio",
     "width": 1440,
     "height": 900,
+    "maxFps": 60,
     "lib": "../../lib",
-    "permissions": ["files", "net", "mic", "screen"]
+    "permissions": ["files", "net", "mic", "screen", "remote"]
 }

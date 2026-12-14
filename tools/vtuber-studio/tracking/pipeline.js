@@ -190,9 +190,19 @@ export class TrackingPipeline {
         if (fs.existsSync(wavPath)) {
             this.clipAudio = loadWav16k(wavPath);
         }
-        // Discover extracted real TalkingHead-1KH frames
+        // Discover extracted real TalkingHead-1KH frames (full 180-frame sequence if present, else keyframes)
+        const seqDir = `${this.dataRoot}/clips/seq`;
+        this.seqFrameIds = [];
+        if (fs.existsSync(seqDir)) {
+            for (let i = 0; i < 300; i++) {
+                if (fs.existsSync(`${seqDir}/frame_${String(i).padStart(3, '0')}.png`)) {
+                    this.seqFrameIds.push(i);
+                }
+            }
+        }
         this.keyFrameIds = [0, 30, 60, 90, 120, 150].filter((id) =>
             fs.existsSync(`${this.dataRoot}/clips/frame_${String(id).padStart(3, '0')}.png`));
+        if (this.seqFrameIds.length === 0) this.seqFrameIds = this.keyFrameIds.slice();
     }
 
     _initFaceTracker(device) {
@@ -277,8 +287,11 @@ export class TrackingPipeline {
     // Run live GPU face tracking on one specific real dataset frame (for UI & deterministic tests)
     stepDatasetGpuFrame(fid) {
         if (!this.tracker) return null;
-        const pngPath = `${this.dataRoot}/clips/frame_${String(fid).padStart(3, '0')}.png`;
-        if (!fs.existsSync(pngPath)) return null;
+        const pad = String(fid).padStart(3, '0');
+        const keyPath = `${this.dataRoot}/clips/frame_${pad}.png`;
+        const seqPath = `${this.dataRoot}/clips/seq/frame_${pad}.png`;
+        const pngPath = fs.existsSync(keyPath) ? keyPath : (fs.existsSync(seqPath) ? seqPath : null);
+        if (!pngPath) return null;
         const res = this.tracker.detect(pngPath);
         const gtf = this.gtData?.frames?.[fid];
         let bsMae = null, lmkMae = null;
@@ -340,10 +353,11 @@ export class TrackingPipeline {
                 const roll  = (f.eulerDeg?.[2] || 0) * rad * 0.4;
                 this._applySmoothed(dt, pitch, yaw, roll, 0, 0, f.blendshapes, null, 0.2, 0.0, 0.0, fid);
             }
-        } else if (this.mode === 'dataset-gpu' && this.tracker && this.keyFrameIds.length) {
-            this.frameAccum += dt * 1.5; // cycle across real TalkingHead-1KH expression frames
-            const slot = Math.floor(this.frameAccum) % this.keyFrameIds.length;
-            const fid = this.keyFrameIds[slot];
+        } else if (this.mode === 'dataset-gpu' && this.tracker && this.seqFrameIds.length) {
+            const fps = this.seqFrameIds.length >= 30 ? 20 : 1.5;
+            this.frameAccum += dt * fps;
+            const slot = Math.floor(this.frameAccum) % this.seqFrameIds.length;
+            const fid = this.seqFrameIds[slot];
             if (fid !== this.lastGpuFid) {
                 this.lastGpuFid = fid;
                 const out = this.stepDatasetGpuFrame(fid);

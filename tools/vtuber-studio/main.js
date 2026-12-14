@@ -48,13 +48,41 @@ scene.createLight({
     castShadow: false,
 });
 
-// Framing: head-and-shoulders VTuber broadcast shot
+// Framing: head-and-shoulders VTuber broadcast shot (drag stage to orbit, wheel to zoom)
+const orbit = { yaw: 0.0, pitch: 0.055, dist: 1.08, targetY: 1.32 };
 const camera = {
     position: [0.0, 1.38, 1.08],
     target:   [0.0, 1.32, 0.0],
     fov: 32,
 };
-scene.setCamera(camera);
+function updateOrbitCamera() {
+    const cy = Math.cos(orbit.pitch);
+    camera.position = [
+        Math.sin(orbit.yaw) * cy * orbit.dist,
+        orbit.targetY + Math.sin(orbit.pitch) * orbit.dist,
+        Math.cos(orbit.yaw) * cy * orbit.dist,
+    ];
+    camera.target = [0.0, orbit.targetY, 0.0];
+    scene.setCamera(camera);
+}
+updateOrbitCamera();
+
+let dragging = false, dragX = 0, dragY = 0;
+stageCanvas.addEventListener('mousedown', (e) => {
+    if (e.button === 0) { dragging = true; dragX = e.clientX; dragY = e.clientY; }
+});
+window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    orbit.yaw = Math.max(-1.4, Math.min(1.4, orbit.yaw - (e.clientX - dragX) * 0.006));
+    orbit.pitch = Math.max(-0.45, Math.min(0.65, orbit.pitch + (e.clientY - dragY) * 0.005));
+    dragX = e.clientX; dragY = e.clientY;
+    updateOrbitCamera();
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+stageCanvas.addEventListener('wheel', (e) => {
+    orbit.dist = Math.max(0.45, Math.min(2.6, orbit.dist + Math.sign(e.deltaY) * 0.08));
+    updateOrbitCamera();
+}, { passive: true });
 
 const avatar = new VrmAvatar(scene, DEFAULT_VRM, { outlines: true, mtoon: true });
 const tracker = new TrackingPipeline({ dataRoot: DATA_ROOT, mode: 'dataset-gpu', device: 'vulkan' });
@@ -256,6 +284,30 @@ function tick(now) {
     }
 
     requestAnimationFrame(tick);
+}
+
+// Optional bro.remote hosting (`--remote` or `BRO_REMOTE_HOST=1`)
+const appArgv = (typeof bro !== 'undefined' && bro.app && Array.isArray(bro.app.argv)) ? bro.app.argv : [];
+const wantRemote = appArgv.includes('--remote') ||
+    (typeof process !== 'undefined' && process.env && process.env.BRO_REMOTE_HOST === '1');
+if (wantRemote && bro.remote?.available) {
+    const sockIdx = appArgv.indexOf('--remote-socket');
+    const socket = (sockIdx >= 0 && appArgv[sockIdx + 1]) ||
+        (typeof process !== 'undefined' && process.env?.BRO_REMOTE_SOCKET) || 'default';
+    try {
+        const st = bro.remote.host({
+            socket,
+            name: 'bro VTuber Studio',
+            codecs: ['hevc', 'h264', 'av1', 'raw'],
+            fps: 60,
+            audio: true,
+        });
+        console.log(`[vtuber-studio] bro.remote hosting on ${st.socketPath}`);
+        bro.remote.on('attach', (e) => console.log(`[vtuber-studio] remote viewer attached (${e.clients})`));
+        bro.remote.on('detach', (e) => console.log(`[vtuber-studio] remote viewer detached (${e.clients})`));
+    } catch (err) {
+        console.error('[vtuber-studio] bro.remote.host failed:', err.message);
+    }
 }
 
 // Kick initial frame immediately
