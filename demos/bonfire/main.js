@@ -181,6 +181,9 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
             fires.step(dt, wood);
             for (const w of [...wood]) {
                 w.look.update(app.t);
+                // (Wood in a fire has its flames all about it, lighting it from
+                // every side: it throws no shadow of the fire's light.)
+                w.look.node.castsShadow = !fires.fires.some((f) => Math.hypot(w.pose[0] - f.foot[0], w.pose[2] - f.foot[2]) < 0.5);
                 if (!w.piece.left) {
                     world.removeBody(w.body);
                     w.look.node.destroy();

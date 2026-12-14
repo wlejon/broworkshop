@@ -20,15 +20,12 @@ struct Params {
 @binding(4, 1) var gas: texture3d<vec4<f32>>;
 @binding(4, 2) var glow: texture2d<vec4<f32>>;
 
-// (With the eye in it, or near enough that its near side is cut away, it is
-// drawn as one face across the whole view just before the eye instead, so
-// that nothing in the box can hide the flames before it.)
+// (It is drawn as one face across the whole view just before the eye, each
+// pixel marching from the eye through what of the box its ray crosses: so
+// nothing in the box hides the flames before it, the eye may be in it, and
+// the box's own edges and seams are never drawn.)
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
-    let e = scene::camera.eye_world.xyz - params.foot;
-    let m = 0.15;
-    let inside = abs(e.x) < 0.5 * params.size.x + m && abs(e.z) < 0.5 * params.size.z + m && e.y > -m && e.y < params.size.y + m;
-    if (!inside) { return v; }
     // (Each corner to the view's corner on its own side, whatever its z: its
     // near and far faces both span the view, one turned away and not drawn,
     // and its sides fall to lines, drawing nothing.)
