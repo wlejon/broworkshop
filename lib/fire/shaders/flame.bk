@@ -24,6 +24,7 @@ const SOOT_AGES: f32 = 5.0e-6;            // 1/m per W/m3: the burning at which 
 const SOOT_HIDES: f32 = 0.35;            // m: the depth of soot at 1/m that outshines it
 const SMOKE_SIGMA: f32 = 4400.0;           // m2/kg: pale smoke's extinction per its mass (tar's droplets, as smouldering wood's: Mulholland)
 const SMOKE_ALBEDO: f32 = 0.9;
+const SMOKE_G: f32 = 0.65;                 // how far forward its droplets throw the light they take (wood smoke's, about a micron across)
 const FLAMELET_HEAT: f32 = 1600.0;         // glow.js's
 const SHEET_BURN: f32 = 2.0e6;
 
@@ -91,7 +92,11 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f3
         let r = q - heart;
         // (The fire's light comes from flames as large as it is: no nearer
         // than 0.3 m, as fires.js has its heat.)
-        let lit = fire / max(dot(r, r), 0.09) * (1.0 / 12.566) + around;
+        // (Smoke's droplets throw light on forward, most of it: what of the
+        // fire's light comes the eye's way, by Henyey and Greenstein's law.)
+        let cosTurn = dot(r, -dir) / max(length(r), 1e-4);
+        let phase = (1.0 - SMOKE_G * SMOKE_G) / (12.566 * pow(1.0 + SMOKE_G * SMOKE_G - 2.0 * SMOKE_G * cosTurn, 1.5));
+        let lit = fire / max(dot(r, r), 0.09) * phase + around;
         // (Its soot glows at the cell's heat, or where it burns, as its
         // flame's sheet does: glowHeat.)
         // (The burning's own light: CH's violet-blue, and C2's blue-green

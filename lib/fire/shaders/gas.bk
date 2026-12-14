@@ -50,6 +50,7 @@ pub const FASTEST: f32 = 10.0;     // m/s, the most a face's flow is let be
 @knob const MIX: f32 = 1.0;        // how much faster than its eddies' time a cell's fuel and air mix
 @knob const SOOTS: f32 = 0.04;    // the soot made in a flame, as a share of the fuel it burns
 @knob const OXIDISES: f32 = 60.0;  // 1/s, how fast soot burns in hot air
+@knob const TAR_BURNS: f32 = 30.0; // 1/s, how fast tar's droplets boil off and burn in air as hot as a flame
 @knob const CURL: f32 = 5.0;       // how far the grid's lost eddies are given back
 @knob const EDDY: f32 = 0.03;      // Smagorinsky's constant: the eddies finer than the cells stir as (EDDY h)^2 |strain|
 @knob const DEARDORFF: f32 = 0.03; // or as DEARDORFF h sqrt(their energy), whichever is more (FDS's 0.1 damps a 2 cm grid's flames laminar)
@@ -389,6 +390,10 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     q.z += made;
     q.y -= made;
     q.z *= exp(-dt * OXIDISES * (1.0 - spent) * smoothstep(1050.0, 1450.0, temp));
+    // Tar's droplets carried back into gas as hot as a flame's, with air in
+    // it, boil off and burn: a hot fire's plume is clear, its smoke only
+    // what leaves it cool.
+    pale *= exp(-dt * TAR_BURNS * (1.0 - spent) * smoothstep(750.0, 1000.0, temp));
 
     // Light lost: soot glows by its volume, the gas by its bands (thin).
     let fv = q.z / SOOT_RHO;
