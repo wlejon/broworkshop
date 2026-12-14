@@ -1,8 +1,8 @@
-// Volumetric fire & smoke raymarcher with crisp, curling sub-voxel flame tongues:
-// pairs the 32x64x32 async buoyant fluid volume with 3-octave 3D curl-warped
-// FBM sculpting and real Planck blackbody chromaticity + soft-knee HDR compression
-// so roaring bonfires have rich deep crimson, fiery orange, and incandescent
-// golden-white cores without washing out to flat white or muddy haze.
+// Volumetric fire, smoke, and heat-shimmer raymarcher:
+// pairs the 32x64x32 async buoyant fluid volume with a pre-baked tileable
+// 64x64x64 3D Curl/Worley-FBM noise texture (2 hardware trilinear fetches
+// replace 24 ALU hashes) for crisp curling flame tongues, moody dark-warm
+// smoke puffs, and refractive rising heat shimmer.
 module flame;
 
 import custom;
@@ -18,20 +18,23 @@ const GLOW_FROM: f32 = 500.0;
 const GLOW_TO: f32 = 2500.0;
 const GLOW_N: f32 = 128.0;
 
-const BLUE: f32 = 1.5e-4;
-const CH_LIGHT: vec3<f32> = vec3<f32>(0.08, 0.36, 1.0);
-const C2_LIGHT: vec3<f32> = vec3<f32>(0.08, 0.85, 0.55);
+const BLUE: f32 = 1.6e-4;
+const CH_LIGHT: vec3<f32> = vec3<f32>(0.08, 0.38, 1.0);
+const C2_LIGHT: vec3<f32> = vec3<f32>(0.08, 0.86, 0.56);
 const SOOT_AGES: f32 = 2.8e-6;
 const SOOT_HIDES: f32 = 0.95;
-const SMOKE_SIGMA: f32 = 1750.0;
-const SMOKE_ALBEDO: f32 = 0.16;
-const SMOKE_G: f32 = 0.52;
-const FLAMELET_HEAT: f32 = 1660.0;
+const SMOKE_SIGMA: f32 = 2250.0;
+const SMOKE_ALBEDO: f32 = 0.24;
+const SMOKE_G: f32 = 0.56;
+const FLAMELET_HEAT: f32 = 1680.0;
 const SHEET_BURN: f32 = 1.6e6;
 
 pub struct Seen {
-    light: vec3<f32>,
-    through: vec3<f32>,
+    light: vec3<f32>,      // cd/m2 toward the eye
+    through: vec3<f32>,    // background transmittance
+    shimmer: vec2<f32>,    // integrated screen-space heat-haze UV refraction offset
+    heatPath: f32,         // integrated optical heat path for shimmer blend
+    nearHit: f32,          // ray distance where hot plume begins (for depth-safe refraction)
 }
 
 fn within(ext: f32, pass: f32, step: f32) -> f32 {
@@ -44,54 +47,17 @@ fn glow(table: texture2d<vec4<f32>>, s: sampler, temp: f32) -> vec3<f32> {
     return table.sample_lod(s, vec2<f32>(min(u, 1.0), 0.5), 0.0).xyz;
 }
 
-fn hash3(p: vec3<f32>) -> f32 {
-    var q = fract(p * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-}
-
-fn vnoise(p: vec3<f32>) -> f32 {
-    let i = floor(p);
-    let f = p - i;
-    let u = f * f * (vec3<f32>(3.0) - 2.0 * f);
-    let n000 = hash3(i);
-    let n100 = hash3(i + vec3<f32>(1.0, 0.0, 0.0));
-    let n010 = hash3(i + vec3<f32>(0.0, 1.0, 0.0));
-    let n110 = hash3(i + vec3<f32>(1.0, 1.0, 0.0));
-    let n001 = hash3(i + vec3<f32>(0.0, 0.0, 1.0));
-    let n101 = hash3(i + vec3<f32>(1.0, 0.0, 1.0));
-    let n011 = hash3(i + vec3<f32>(0.0, 1.0, 1.0));
-    let n111 = hash3(i + vec3<f32>(1.0, 1.0, 1.0));
-    return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
-               mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
-}
-
-// 3-octave curled fire turbulence: (warpX, warpZ, ridgeSculpt, fineFlicker)
-fn fireCurl(p: vec3<f32>, t: f32, invScale: f32) -> vec4<f32> {
-    let sp = p * (3.2 * invScale);
-    let q1 = vec3<f32>(sp.x, sp.y * 0.78 - t * 2.2, sp.z);
-    let nx = vnoise(q1);
-    let nz = vnoise(q1 + vec3<f32>(19.7, 7.3, 31.1));
-    let q2 = vec3<f32>(sp.x * 2.35 + (nx - 0.5) * 2.7, sp.y * 1.85 - t * 4.2, sp.z * 2.35 + (nz - 0.5) * 2.7);
-    let n2 = vnoise(q2);
-    let q3 = vec3<f32>(sp.x * 4.9 + (n2 - 0.5) * 1.9, sp.y * 3.8 - t * 6.5, sp.z * 4.9 - (n2 - 0.5) * 1.9);
-    let n3 = vnoise(q3);
-    let billow = nx * 0.38 + nz * 0.16 + n2 * 0.30 + n3 * 0.16;
-    let ridge = 1.0 - abs(2.0 * n2 - 1.0);
-    let sculpt = mix(billow, ridge * 0.75 + n3 * 0.25, 0.42);
-    return vec4<f32>(nx - 0.5, nz - 0.5, sculpt, n3);
-}
-
 fn phaseHG(cosT: f32, g: f32) -> f32 {
     let k = 1.55 * g - 0.55 * g * g * g;
     let d = 1.0 - k * cosT;
     return (1.0 - k * k) / (12.56637 * d * d);
 }
 
-pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f32>, dir: vec3<f32>, far: f32,
+pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: texture3d<vec4<f32>>,
+            eye: vec3<f32>, dir: vec3<f32>, far: f32,
             size: vec3<f32>, cell: f32, fire: vec3<f32>, heart: vec3<f32>, around: vec3<f32>,
             jitter: f32, t: f32) -> Seen {
-    var out: Seen = Seen(vec3<f32>(0.0), vec3<f32>(1.0));
+    var out: Seen = Seen(vec3<f32>(0.0), vec3<f32>(1.0), vec2<f32>(0.0), 0.0, 1.0e6);
     let d = vec3<f32>(select(abs(dir.x) < 1e-5, 1e-5, dir.x),
                       select(abs(dir.y) < 1e-5, 1e-5, dir.y),
                       select(abs(dir.z) < 1e-5, 1e-5, dir.z));
@@ -109,23 +75,45 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f3
     let invSize = vec3<f32>(1.0 / size.x, 1.0 / size.y, 1.0 / size.z);
     let invScale = clamp(0.058 / max(cell, 0.015), 0.55, 1.35);
     let invRim = 2.0 / min(size.x, size.z);
+    let freq1 = 0.72 * invScale;
+    let freq2 = 2.10 * invScale;
 
     for (var i: i32 = 0; i < n; i += 1) {
-        let q = eye + dir * (near_t + step * (i as f32 + jitter));
+        let rayT = near_t + step * (i as f32 + jitter);
+        let q = eye + dir * rayT;
         let uvw = vec3<f32>(q.x * invSize.x + 0.5, q.y * invSize.y, q.z * invSize.z + 0.5);
 
+        // Fast empty-space skip
         let m0 = gas.sample_lod(custom::linear, uvw, 0.0);
-        if (m0.x + m0.y + m0.z + m0.w <= 0.02) { continue; }
+        if (m0.x + m0.y + m0.z + m0.w <= 0.015) { continue; }
 
         let rim = length(q.xz) * invRim;
-        let inside = (1.0 - smoothstep(0.55, 0.96, rim)) * (1.0 - smoothstep(0.70, 0.98, uvw.y));
+        let inside = (1.0 - smoothstep(0.55, 0.96, rim)) * (1.0 - smoothstep(0.72, 0.98, uvw.y));
         if (inside <= 0.001) { continue; }
 
-        let cf = fireCurl(q, t, invScale);
+        // 2 hardware trilinear 3D texture fetches (replaces 24 ALU hashes!):
+        // n1: coarse billowing curl + Worley cellular lobes
+        // n2: fine warped tearing flame sheets & wispy tendrils
+        let nuv1 = vec3<f32>(q.x * freq1, q.y * freq1 * 0.78 - t * 0.42, q.z * freq1);
+        let n1 = noise.sample_lod(custom::repeat, nuv1, 0.0);
+        let warpUV = vec3<f32>(n1.x - 0.5, (n1.w - 0.5) * 0.6, n1.y - 0.5) * 0.34;
+        let nuv2 = vec3<f32>(q.x * freq2, q.y * freq2 * 0.85 - t * 0.96, q.z * freq2) + warpUV;
+        let n2 = noise.sample_lod(custom::repeat, nuv2, 0.0);
+
+        // Accumulate refractive heat shimmer across hot rising air (even above flame tips!)
+        let heat0 = SHOW_HEAT * m0.x;
+        if (heat0 > 0.05) {
+            out.nearHit = min(out.nearHit, rayT);
+            let shimW = smoothstep(0.05, 0.55, heat0) * inside * step;
+            out.shimmer += vec2<f32>(n2.x - 0.5, n2.y - 0.5) * shimW;
+            out.heatPath += shimW;
+        }
+
+        // Domain-warp the 3D fluid lookup laterally for billowing, forking tongues
         let hFactor = smoothstep(0.03, 0.45, uvw.y);
-        let swirlLat = cell * (0.95 + 2.75 * hFactor);
-        let swirlVert = cell * (0.45 + 0.95 * hFactor);
-        let warp = vec3<f32>(cf.x * swirlLat, (cf.z - 0.5) * swirlVert, cf.y * swirlLat);
+        let swirlLat = cell * (1.05 + 2.85 * hFactor);
+        let swirlVert = cell * (0.45 + 1.0 * hFactor);
+        let warp = vec3<f32>((n1.x - 0.5) * swirlLat, (n1.w - 0.5) * swirlVert, (n1.y - 0.5) * swirlLat);
         let uvwW = clamp(uvw + warp * invSize, vec3<f32>(0.002), vec3<f32>(0.998));
         let m = gas.sample_lod(custom::linear, uvwW, 0.0);
 
@@ -135,55 +123,56 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f3
         let burn = SHOW_BURN * m.w * m.w;
         let sootRaw = SHOW_SOOT * m.y * m.y;
 
-        // Sharp organic flame-tongue mask with curling wispy tendrils
-        let heightTaper = 0.16 + 0.54 * smoothstep(0.10, 0.68, uvw.y);
-        let flameField = rawHeat * 0.78 + m.y * 0.85 + m.w * 0.35;
-        let eroded = flameField - (0.70 - cf.z) * (0.38 + 0.70 * hFactor) - heightTaper * 0.30;
-        let tongue = smoothstep(0.14, 0.38, eroded);
-        let coreMask = smoothstep(0.45, 0.90, eroded) * (0.60 + 0.60 * cf.w);
+        // Crisp Worley + ridged cellular flame sculpting: razor-sharp curling tongues!
+        let worley = n1.w * 0.48 + n2.w * 0.52;
+        let ridge = n1.z * 0.44 + n2.z * 0.56;
+        let sculpt = mix(worley, ridge, 0.46);
 
-        // Temperature mapped cleanly across Planck's fiery band:
-        //   1050-1380 K -> deep crimson & rich orange edges
-        //   1380-1680 K -> blazing amber-orange tongues
-        //   1680-1980 K -> bright incandescent golden-yellow heart
+        let heightTaper = 0.14 + 0.56 * smoothstep(0.09, 0.66, uvw.y);
+        let flameField = rawHeat * 0.78 + m.y * 0.85 + m.w * 0.35;
+        let eroded = flameField - (0.74 - sculpt) * (0.46 + 0.78 * hFactor) - heightTaper * 0.30;
+        let tongue = smoothstep(0.18, 0.36, eroded);
+        let coreMask = smoothstep(0.48, 0.90, eroded) * (0.50 + 0.70 * n2.z);
+
         let sheetShare = smoothstep(0.0, SHEET_BURN, burn);
-        let baseFlameT = mix(1040.0, 1560.0, clamp(rawHeat * 0.72, 0.0, 1.0));
+        let baseFlameT = mix(1040.0, 1580.0, clamp(rawHeat * 0.74, 0.0, 1.0));
         let flameTemp = clamp(
-            mix(baseFlameT, FLAMELET_HEAT + 220.0 * cf.w, max(coreMask * 0.68, sheetShare * 0.45)) + (cf.z - 0.50) * 280.0,
-            650.0, 2020.0
+            mix(baseFlameT, FLAMELET_HEAT + 230.0 * n2.w, max(coreMask * 0.68, sheetShare * 0.45)) + (sculpt - 0.48) * 310.0,
+            650.0, 2040.0
         );
 
         let fv = rho * sootRaw * inside / SOOT_RHO;
-        let full = SOOT_KAPPA_550 * fv * (0.35 + 2.35 * tongue);
+        let full = SOOT_KAPPA_550 * fv * (0.32 + 2.10 * tongue);
         let young = burn * SOOT_AGES;
         let k550 = full * full / (full + young + 1e-6);
-        let flameAlpha = k550 * tongue * (1.05 + 1.25 * coreMask);
+        let flameAlpha = k550 * tongue * (0.88 + 1.15 * coreMask);
         let sootExt = vec3<f32>(0.90, 1.0, 1.25) * flameAlpha;
 
-        // Real Planck blackbody chromaticity from glow LUT + soft-knee luminance
-        // so intense cores stay golden-orange with bright highlights instead of flat white!
+        // Planck blackbody chromaticity + hue-preserving HDR soft knee
         let emitGate = tongue * smoothstep(980.0, 1220.0, flameTemp);
         let bb = glow(table, custom::linear, flameTemp);
-        let rawEmit = bb * (flameAlpha * emitGate * 0.55 * (0.72 + 0.56 * cf.w));
+        let rawEmit = bb * (flameAlpha * emitGate * 0.54 * (0.64 + 0.72 * n2.z));
         let rawPeak = max(rawEmit.x, max(rawEmit.y, rawEmit.z));
-        // Soft-knee compression preserves exact Planck hue (ratio of R:G:B)!
-        let kneeScale = select(rawPeak > 1e-4, (1.0 / (1.0 + rawPeak / 14000.0)), 1.0);
+        let kneeScale = select(rawPeak > 1e-4, (1.0 / (1.0 + rawPeak / 12500.0)), 1.0);
         let sootEmit = rawEmit * kneeScale;
 
-        // Very subtle electric blue flame root ONLY at leanest base (never washes out orange flames)
-        let smokeConc = SHOW_SOOT * m.z * m.z * (0.45 + 0.95 * cf.z) * inside;
-        let smokeExt = SMOKE_SIGMA * rho * smokeConc * (1.0 - 0.78 * tongue);
+        // Subtle blue flame root strictly at lean base along wood
+        let smokeBillow = smoothstep(0.18, 0.85, n1.w * 0.6 + n2.w * 0.4);
+        let smokeConc = SHOW_SOOT * m.z * m.z * (0.35 + 1.35 * smokeBillow) * inside;
+        let smokeExt = SMOKE_SIGMA * rho * smokeConc * (1.0 - 0.80 * tongue);
         let rich = smoothstep(0.25, 3.0, smokeExt);
-        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * (0.5 + 0.8 * cf.z));
+        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * (0.5 + 0.8 * n2.w));
 
-        // Subtle dark-warm curling smoke wisps above the flame tips
+        // Billowy curling smoke above the flames: dark smoky body with warm fire-lit undersides
         var smokeLit = vec3<f32>(0.0);
-        if (smokeExt > 0.01) {
+        if (smokeExt > 0.008) {
             let r = q - heart;
-            let r2 = max(dot(r, r), 0.25);
+            let r2 = max(dot(r, r), 0.22);
             let cosTurn = dot(r, -dir) * (1.0 / sqrt(r2));
             let phase = phaseHG(cosTurn, SMOKE_G);
-            smokeLit = (fire * (phase / r2) * 0.32 + around) * (SMOKE_ALBEDO * smokeExt) * vec3<f32>(0.72, 0.60, 0.52);
+            // Underside catches warmer firelight, upper curls stay moody charcoal-grey
+            let underLit = 0.55 + 0.75 * smoothstep(0.85, 0.15, n1.w);
+            smokeLit = (fire * (phase / r2) * 0.36 * underLit + around * 0.8) * (SMOKE_ALBEDO * smokeExt) * vec3<f32>(0.68, 0.58, 0.52);
         }
 
         let given = sootEmit + chem + smokeLit;

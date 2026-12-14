@@ -88,8 +88,16 @@ export async function start({
     const scans = Object.fromEntries(['earth', 'gravel', 'rock', 'moss'].map((n) => [n, loadScan(n)]));
     const cfg0 = PRESETS[preset] ?? PRESETS.teepee;
     const ground = scene.createMesh({ name: 'ground', mesh: 'plane', halfW: 30, halfD: 30, color: [1, 1, 1, 1], roughness: 0.95 });
-    await hook(ground, 'ground', { earth_size: scans.earth.size, grit_size: scans.gravel.size, pit: cfg0.pit, ember_glow: 0, t: 0 },
-        { earth: scans.earth.matter, earth_relief: scans.earth.relief, grit: scans.gravel.matter, grit_relief: scans.gravel.relief });
+    const hearths = [
+        [0, 0, cfg0.pit, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+    ];
+    await hook(ground, 'ground', {
+        hearth0: hearths[0], hearth1: hearths[1], hearth2: hearths[2], hearth3: hearths[3],
+        earth_size: scans.earth.size, grit_size: scans.gravel.size, t: 0,
+    }, { earth: scans.earth.matter, earth_relief: scans.earth.relief, grit: scans.gravel.matter, grit_relief: scans.gravel.relief });
 
     const world = bro.dynamics.createWorld();
     world.addBox({ position: [0, -1, 0], half: [30, 1, 30], mass: 0, friction: 0.9 });
@@ -105,7 +113,7 @@ export async function start({
         stoneBodies = [];
         const rRand = mulberry(11);
         const ring = [new Rows(), new Rows(), new Rows()];
-        const count = cfg.stoneCount;
+        const count = Math.max(1, cfg.stoneCount);
         for (let i = 0; i < count; i++) {
             const a = (i + 0.3 * rRand()) / count * 2 * Math.PI;
             const r = cfg.stoneRing + 0.045 * rRand();
@@ -130,7 +138,7 @@ export async function start({
 
     const wood = [];
     const bodyOf = (piece, pose, velocity = null, most = Infinity) => {
-        const r = Math.max(Math.min(piece.thickness, most), 0.006), each = piece.length / piece.n;
+        const r = Math.max(Math.min(piece.thickness, most), 0.006), each = piece.length / Math.max(1, piece.n);
         let mass = 0;
         for (const s of piece.segs) mass += Math.PI * s.r * s.r * each * (s.char > 0.5 * s.r ? RHO / 4 : RHO);
         return world.addCylinder({
@@ -217,8 +225,9 @@ export async function start({
         return hit ? { w: wood.find((w) => w.body === hit.body), point: hit.point } : null;
     };
 
-    let lastEmberUniform = -1;
+    let lastHearthSig = '';
     let loadingPreset = false;
+    const fireHeartScratch = [0, 0.25, 0];
 
     const app = {
         scene, world, wood,
@@ -276,9 +285,13 @@ export async function start({
                 }
                 wood.length = 0;
                 activePreset = name;
-                ground.setShaderUniform('pit', cfg.pit);
-                ground.setShaderUniform('ember_glow', 0);
-                lastEmberUniform = 0;
+                hearths[0][0] = 0; hearths[0][1] = 0; hearths[0][2] = cfg.pit; hearths[0][3] = 0;
+                for (let hi = 1; hi < 4; hi++) { hearths[hi][2] = 0; hearths[hi][3] = 0; }
+                ground.setShaderUniform('hearth0', hearths[0]);
+                ground.setShaderUniform('hearth1', hearths[1]);
+                ground.setShaderUniform('hearth2', hearths[2]);
+                ground.setShaderUniform('hearth3', hearths[3]);
+                lastHearthSig = '';
                 await buildStoneRing(cfg);
                 fires = await createFires({ scene, audio, cell: cfg.cell, knobs });
                 await layoutPieces(cfg, true);
@@ -338,22 +351,74 @@ export async function start({
 
             fires.step(dt, wood, app.wind);
 
-            // Update glowing ember bed under the bonfire
-            const eg = fires.emberGlow;
-            if (Math.abs(eg - lastEmberUniform) > 0.004 || eg > 0.01) {
-                ground.setShaderUniform('ember_glow', eg);
+            // Sync up to 4 dynamic hearths (main stone pit + any secondary fires lit elsewhere)
+            const activeFires = fires.fires;
+            let mainGlow = 0;
+            const pitR = (PRESETS[activePreset] ?? PRESETS.teepee).pit;
+            // Decay secondary hearths gently when their fire moves away or dies out
+            for (let hi = 1; hi < 4; hi++) {
+                hearths[hi][3] = Math.max(0, hearths[hi][3] - dt * 0.12);
+            }
+            for (let fi = 0; fi < activeFires.length; fi++) {
+                const f = activeFires[fi];
+                const dMain = Math.hypot(f.foot[0], f.foot[2]);
+                if (dMain < pitR * 1.35) {
+                    if (f.emberGlow > mainGlow) mainGlow = f.emberGlow;
+                } else {
+                    // Match existing secondary hearth or claim a free/coolest slot
+                    let slot = -1;
+                    for (let hi = 1; hi < 4; hi++) {
+                        if (hearths[hi][2] > 0.01 && Math.hypot(f.foot[0] - hearths[hi][0], f.foot[2] - hearths[hi][1]) < 0.85) {
+                            slot = hi; break;
+                        }
+                    }
+                    if (slot < 0) {
+                        slot = 1;
+                        for (let hi = 1; hi < 4; hi++) {
+                            if (hearths[hi][2] <= 0.01) { slot = hi; break; }
+                            if (hearths[hi][3] < hearths[slot][3]) slot = hi;
+                        }
+                        hearths[slot][0] = f.foot[0];
+                        hearths[slot][1] = f.foot[2];
+                    }
+                    hearths[slot][2] = Math.max(hearths[slot][2], Math.min(Math.max(f.gas.extent[0] * 0.30, 0.38), 0.95));
+                    hearths[slot][3] = Math.max(hearths[slot][3], f.emberGlow);
+                }
+            }
+            hearths[0][2] = pitR;
+            hearths[0][3] = mainGlow;
+            const anyGlow = hearths[0][3] > 0.01 || hearths[1][3] > 0.01 || hearths[2][3] > 0.01 || hearths[3][3] > 0.01;
+            const sig = `${hearths[0][3].toFixed(2)}|${hearths[1][2].toFixed(2)},${hearths[1][3].toFixed(2)}|${hearths[2][2].toFixed(2)},${hearths[2][3].toFixed(2)}|${hearths[3][2].toFixed(2)},${hearths[3][3].toFixed(2)}`;
+            if (sig !== lastHearthSig) {
+                lastHearthSig = sig;
+                ground.setShaderUniform('hearth0', hearths[0]);
+                ground.setShaderUniform('hearth1', hearths[1]);
+                ground.setShaderUniform('hearth2', hearths[2]);
+                ground.setShaderUniform('hearth3', hearths[3]);
+            }
+            if (anyGlow) {
                 ground.setShaderUniform('t', app.t);
-                lastEmberUniform = eg;
             }
 
-            const activeFires = fires.fires;
             for (let i = wood.length - 1; i >= 0; i--) {
                 const w = wood[i];
-                w.look.update(app.t);
                 let inFire = false;
+                let nearestFire = null;
+                let nearestD2 = Infinity;
                 for (let fi = 0; fi < activeFires.length; fi++) {
                     const f = activeFires[fi];
-                    if (Math.hypot(w.pose[0] - f.foot[0], w.pose[2] - f.foot[2]) < f.shadowRadius) { inFire = true; break; }
+                    const dx = w.pose[0] - f.foot[0], dz = w.pose[2] - f.foot[2];
+                    const d2 = dx * dx + dz * dz;
+                    if (d2 < nearestD2) { nearestD2 = d2; nearestFire = f; }
+                    if (d2 < f.shadowRadius * f.shadowRadius) inFire = true;
+                }
+                if (nearestFire) {
+                    fireHeartScratch[0] = nearestFire.foot[0] + nearestFire.smoothHeart[0];
+                    fireHeartScratch[1] = nearestFire.foot[1] + nearestFire.smoothHeart[1];
+                    fireHeartScratch[2] = nearestFire.foot[2] + nearestFire.smoothHeart[2];
+                    w.look.update(app.t, fireHeartScratch);
+                } else {
+                    w.look.update(app.t, null);
                 }
                 const wantShadow = !inFire;
                 if (w.castsShadow !== wantShadow) {
@@ -378,7 +443,8 @@ export async function start({
     const holdUnder = ([x, y]) => {
         const r = ray(x, y);
         if (!r || r.dir[1] > -0.02) return;
-        const t = (CARRY_AT - r.origin[1]) / r.dir[1], g = (0.02 - r.origin[1]) / r.dir[1];
+        const dy = Math.min(r.dir[1], -0.02);
+        const t = (CARRY_AT - r.origin[1]) / dy, g = (0.02 - r.origin[1]) / dy;
         app.holdAt = t > 0
             ? [r.origin[0] + r.dir[0] * t, CARRY_AT, r.origin[2] + r.dir[2] * t]
             : [r.origin[0] + r.dir[0] * g, CARRY_AT, r.origin[2] + r.dir[2] * g];
@@ -426,8 +492,9 @@ export async function start({
         last = now;
         fpsFrames++;
         if (!fpsLast) fpsLast = now;
-        if (now - fpsLast >= 500) {
-            fpsNow = (fpsFrames * 1000) / (now - fpsLast);
+        const elapsed = now - fpsLast;
+        if (elapsed >= 500) {
+            fpsNow = (fpsFrames * 1000) / Math.max(elapsed, 1);
             fpsFrames = 0;
             fpsLast = now;
             if (onHud) onHud({ fps: fpsNow, powerKW: fires.power / 1000, pieces: wood.length, preset: PRESETS[activePreset]?.label ?? activePreset, wind: app.windName });

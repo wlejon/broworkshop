@@ -1,6 +1,5 @@
-// A fire's flames and smoke rendered via a tight screen-space bounding quad
-// derived from the fire volume's 3D AABB: skips pixels outside the fire box
-// completely while avoiding box-edge seams and working seamlessly up close.
+// A fire's flames, smoke, and refractive heat shimmer rendered via a tight
+// screen-space bounding quad derived from the fire volume's 3D AABB.
 module hook;
 
 import mesh;
@@ -20,10 +19,8 @@ struct Params {
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var gas: texture3d<vec4<f32>>;
 @binding(4, 2) var glow: texture2d<vec4<f32>>;
+@binding(4, 3) var noise: texture3d<vec4<f32>>;
 
-// Project the 8 world-space AABB corners into NDC to build a tight view-aligned
-// quad right in front of the near plane. If the eye is inside/near the box,
-// fall back to full screen so close-up flames never clip.
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     let d = 0.08;
@@ -57,14 +54,12 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     if (!insideNear) {
         lo = clamp(minNdc - vec2<f32>(0.03, 0.03), vec2<f32>(-1.05), vec2<f32>(1.05));
         hi = clamp(maxNdc + vec2<f32>(0.03, 0.03), vec2<f32>(-1.05), vec2<f32>(1.05));
-        // If completely offscreen, collapse to zero area
         if (hi.x <= lo.x || hi.y <= lo.y) {
             lo = vec2<f32>(0.0);
             hi = vec2<f32>(0.0);
         }
     }
 
-    // Engine proj[1].y is negated (Vulkan Y-down), so convert NDC back to view xy
     let sx = select(v_in.pos.x < 0.0, lo.x, hi.x);
     let sy = select(v_in.pos.y < 0.0, lo.y, hi.y);
     let viewX = sx * d / scene::camera.proj[0].x;
@@ -79,22 +74,42 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let dist = max(length(v.world_pos), 1e-3);
     let dir = v.world_pos / dist;
-    let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
-    let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
-    // Spatiotemporal IGN jitter for smooth TAA integration at low step counts
+    let uv = scene::screen_uv(v.pixel);
+    let ahead = scene::linear_depth(scene::sample_scene_depth(uv));
+    let cosView = max(-scene::view_pos(v.world_pos).z, 1e-3);
+    let far = ahead * dist / cosView;
+
     let frameIdx = scene::camera.frame.x;
     let jitter = fract(52.9829189 * fract(dot(v.pixel + vec2<f32>(5.588238 * fract(frameIdx * 0.6180339887) * 64.0), vec2<f32>(0.06711056, 0.00583715))));
-    let c = flame::seen(gas, glow, scene::camera.eye_world.xyz - params.foot, dir, far, params.size, params.cell, params.fire, params.heart,
+    let c = flame::seen(gas, glow, noise, scene::camera.eye_world.xyz - params.foot, dir, far, params.size, params.cell, params.fire, params.heart,
                         params.around, jitter, params.t);
+
     let cover = clamp(1.0 - (c.through.x + c.through.y + c.through.z) / 3.0, 0.0, 1.0);
-    let bright = max(c.light.x, max(c.light.y, c.light.z));
-    let shown = max(cover, select(bright > 0.001, 0.02, 0.0));
+    var totalLight = c.light;
+    var shown = max(cover, select(max(c.light.x, max(c.light.y, c.light.z)) > 0.001, 0.02, 0.0));
+
+    // Depth-safe refractive heat shimmer in rising hot air above & around the fire
+    let throughMean = (c.through.x + c.through.y + c.through.z) / 3.0;
+    if (c.heatPath > 0.025 && throughMean > 0.06) {
+        let shimStrength = smoothstep(0.025, 0.45, c.heatPath) * throughMean;
+        let offset = clamp(c.shimmer * 0.018, vec2<f32>(-0.007), vec2<f32>(0.007));
+        let uvRef = clamp(uv + offset, vec2<f32>(0.001), vec2<f32>(0.999));
+        let refDepth = scene::linear_depth(scene::sample_scene_depth(uvRef)) * dist / cosView;
+        // Only refract background geometry behind the hot plume (never pull foreground logs/stones!)
+        if (refDepth >= c.nearHit - 0.05) {
+            let bgRef = scene::sample_scene_color(uvRef);
+            let blend = clamp(shimStrength * 0.85, 0.0, 0.85);
+            totalLight = c.light + bgRef * c.through * blend;
+            shown = mix(shown, 1.0, blend);
+        }
+    }
+
     out.base_color = vec3<f32>(0.0);
     out.specular = 0.0;
     out.roughness = 1.0;
     out.metallic = 0.0;
     out.sky_visibility = 0.0;
-    out.emissive = c.light / max(shown, 0.02);
+    out.emissive = totalLight / max(shown, 0.02);
     out.alpha = shown;
     return out;
 }

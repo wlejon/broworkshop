@@ -1,0 +1,98 @@
+// Pre-bakes a tileable 64x64x64 RGBA8 3D fire & smoke turbulence volume:
+//   R: 3-octave periodic value FBM (macro billow & lateral warp X)
+//   G: 3-octave periodic value FBM, offset seed (lateral warp Z)
+//   B: 3-octave periodic ridged FBM (sharp flame-sheet folds & internal ribs)
+//   A: 2-octave periodic inverted Worley cellular FBM (crisp tearing flame tongues & wispy smoke curls)
+
+pub const N: i32 = 64;
+
+fn wrap(i: vec3<i32>, period: i32) -> vec3<i32> {
+    let x = ((i.x % period) + period) % period;
+    let y = ((i.y % period) + period) % period;
+    let z = ((i.z % period) + period) % period;
+    return vec3<i32>(x, y, z);
+}
+
+fn hash3f(p: vec3<i32>, seed: f32) -> f32 {
+    var q = fract(vec3<f32>(p.x as f32, p.y as f32, p.z as f32) * 0.1031 + vec3<f32>(seed, seed * 1.37, seed * 0.73));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn hash3v(p: vec3<i32>, seed: f32) -> vec3<f32> {
+    return vec3<f32>(
+        hash3f(p, seed),
+        hash3f(p + vec3<i32>(17, 31, 11), seed + 5.7),
+        hash3f(p + vec3<i32>(43, 7, 29), seed + 13.3)
+    );
+}
+
+// Tileable 3D smooth value noise with integer period
+fn periodicNoise(uvw: vec3<f32>, period: i32, seed: f32) -> f32 {
+    let p = uvw * (period as f32);
+    let i = vec3<i32>(floor(p.x) as i32, floor(p.y) as i32, floor(p.z) as i32);
+    let f = p - floor(p);
+    let u = f * f * (vec3<f32>(3.0) - 2.0 * f);
+
+    let i0 = wrap(i, period);
+    let i1 = wrap(i + vec3<i32>(1, 1, 1), period);
+
+    let n000 = hash3f(vec3<i32>(i0.x, i0.y, i0.z), seed);
+    let n100 = hash3f(vec3<i32>(i1.x, i0.y, i0.z), seed);
+    let n010 = hash3f(vec3<i32>(i0.x, i1.y, i0.z), seed);
+    let n110 = hash3f(vec3<i32>(i1.x, i1.y, i0.z), seed);
+    let n001 = hash3f(vec3<i32>(i0.x, i0.y, i1.z), seed);
+    let n101 = hash3f(vec3<i32>(i1.x, i0.y, i1.z), seed);
+    let n011 = hash3f(vec3<i32>(i0.x, i1.y, i1.z), seed);
+    let n111 = hash3f(vec3<i32>(i1.x, i1.y, i1.z), seed);
+
+    return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+               mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+}
+
+// Tileable 3D inverted Worley cellular noise (1 at cell centers, 0 at sharp ridges)
+fn periodicWorley(uvw: vec3<f32>, period: i32, seed: f32) -> f32 {
+    let p = uvw * (period as f32);
+    let base = vec3<i32>(floor(p.x) as i32, floor(p.y) as i32, floor(p.z) as i32);
+    let f = p - floor(p);
+    var minD2: f32 = 4.0;
+    for (var dz: i32 = -1; dz <= 1; dz += 1) {
+        for (var dy: i32 = -1; dy <= 1; dy += 1) {
+            for (var dx: i32 = -1; dx <= 1; dx += 1) {
+                let c = wrap(base + vec3<i32>(dx, dy, dz), period);
+                let pt = vec3<f32>(dx as f32, dy as f32, dz as f32) + hash3v(c, seed);
+                let diff = pt - f;
+                minD2 = min(minD2, dot(diff, diff));
+            }
+        }
+    }
+    return clamp(1.0 - sqrt(minD2), 0.0, 1.0);
+}
+
+fn packRgba8(v: vec4<f32>) -> u32 {
+    let c = clamp(v, vec4<f32>(0.0), vec4<f32>(1.0)) * 255.0 + vec4<f32>(0.5);
+    return (c.x as u32) | ((c.y as u32) << 8u) | ((c.z as u32) << 16u) | ((c.w as u32) << 24u);
+}
+
+@kernel @grid(3)
+fn k_bake(g: grid<3>, out: write_store<u32, 3>) {
+    let uvw = (vec3<f32>(g.x() as f32, g.y() as f32, g.z() as f32) + vec3<f32>(0.5)) / (N as f32);
+
+    // R: 3-octave tileable smooth FBM (warp X + macro billow)
+    let f1 = periodicNoise(uvw, 4, 1.1) * 0.56 + periodicNoise(uvw, 8, 2.3) * 0.29 + periodicNoise(uvw, 16, 3.7) * 0.15;
+    // G: 3-octave tileable smooth FBM (warp Z)
+    let f2 = periodicNoise(uvw, 4, 17.3) * 0.56 + periodicNoise(uvw, 8, 23.9) * 0.29 + periodicNoise(uvw, 16, 31.1) * 0.15;
+
+    // B: 3-octave ridged billowy FBM (sharp flame-sheet ribs)
+    let r0 = 1.0 - abs(2.0 * periodicNoise(uvw, 4, 7.7) - 1.0);
+    let r1 = 1.0 - abs(2.0 * periodicNoise(uvw, 8, 13.1) - 1.0);
+    let r2 = 1.0 - abs(2.0 * periodicNoise(uvw, 16, 29.3) - 1.0);
+    let ridged = r0 * r0 * 0.50 + r1 * r1 * 0.32 + r2 * r2 * 0.18;
+
+    // A: 2-octave inverted Worley cellular FBM (crisp billowing flame tongues & smoke puffs)
+    let w0 = periodicWorley(uvw, 5, 41.3);
+    let w1 = periodicWorley(uvw, 10, 59.7);
+    let worley = clamp(w0 * 0.65 + w1 * 0.35, 0.0, 1.0);
+
+    out[g.x(), g.y(), g.z()] = packRgba8(vec4<f32>(f1, f2, ridged, worley));
+}

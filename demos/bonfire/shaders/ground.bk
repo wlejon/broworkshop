@@ -1,5 +1,7 @@
-// The clearing's ground: scanned earth and grit, a scorched hearth, ash bed
-// with charcoal bits, and a glowing ember bed that breathes beneath the fire.
+// The clearing's ground: scanned earth and grit, plus up to 4 dynamic hearths
+// (hearth0..hearth3 = vec4(x, z, pitRadius, emberGlow)) so both the primary
+// stone-ring pit and any new fires built anywhere in the clearing scorch the
+// earth, accumulate ash/charcoal, and glow with breathing embers underneath.
 module hook;
 
 import mesh;
@@ -8,11 +10,13 @@ import custom;
 import matter;
 
 struct Params {
-    earth_size: f32,   // the earth scan's width, m
-    grit_size: f32,    // the grit's
-    pit: f32,          // the pit's radius, m (centered at x=0, z=0)
-    ember_glow: f32,   // 0..1.25 glowing coal bed intensity
-    t: f32,            // time, s
+    hearth0: vec4<f32>, // (x, z, radius, emberGlow)
+    hearth1: vec4<f32>,
+    hearth2: vec4<f32>,
+    hearth3: vec4<f32>,
+    earth_size: f32,
+    grit_size: f32,
+    t: f32,
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var earth: texture2d<vec4<f32>>;
@@ -46,6 +50,36 @@ fn fbm(p: vec2<f32>) -> f32 {
     return sum / 0.875;
 }
 
+// Compute strongest normalized distance & ember glow across up to 4 hearths
+// Returns vec3(minNormDist = r / pitRadius, matchedPitRadius, matchedEmberGlow)
+fn nearestHearth(p: vec2<f32>) -> vec3<f32> {
+    var bestNorm: f32 = 1.0e6;
+    var bestPit: f32 = 0.0;
+    var bestGlow: f32 = 0.0;
+
+    let h0 = params.hearth0;
+    if (h0.z > 0.01) {
+        let n = length(p - h0.xy) / h0.z;
+        if (n < bestNorm) { bestNorm = n; bestPit = h0.z; bestGlow = h0.w; }
+    }
+    let h1 = params.hearth1;
+    if (h1.z > 0.01) {
+        let n = length(p - h1.xy) / h1.z;
+        if (n < bestNorm) { bestNorm = n; bestPit = h1.z; bestGlow = h1.w; }
+    }
+    let h2 = params.hearth2;
+    if (h2.z > 0.01) {
+        let n = length(p - h2.xy) / h2.z;
+        if (n < bestNorm) { bestNorm = n; bestPit = h2.z; bestGlow = h2.w; }
+    }
+    let h3 = params.hearth3;
+    if (h3.z > 0.01) {
+        let n = length(p - h3.xy) / h3.z;
+        if (n < bestNorm) { bestNorm = n; bestPit = h3.z; bestGlow = h3.w; }
+    }
+    return vec3<f32>(bestNorm, bestPit, bestGlow);
+}
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
     let p = v.world_pos.xz + scene::camera.eye_world.xz;
@@ -55,27 +89,30 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var m = matter::blend(e, g, drift);
     m.color *= 0.8;
 
-    let rBase = length(p);
+    let nh = nearestHearth(p);
+    let rNormBase = nh.x;
+    let pit = nh.y;
+    let emberGlow = nh.z;
+
     var bed: f32 = 0.0;
     var emberEmissive = vec3<f32>(0.0);
 
-    // Skip expensive hearth / ash / charcoal / ember FBM outside the scorch zone!
-    if (rBase < params.pit * 2.5) {
-        let r = rBase + 0.045 * (soft(p * 8.0) - 0.5);
-        let scorch = smoothstep(params.pit * 2.25, params.pit * 0.9, r);
+    // Skip expensive hearth / ash / charcoal / ember FBM outside all active hearths!
+    if (pit > 0.01 && rNormBase < 2.5) {
+        let r = rNormBase * pit + 0.045 * (soft(p * 8.0) - 0.5);
+        let scorch = smoothstep(pit * 2.25, pit * 0.9, r);
         m.color = mix(m.color, m.color * vec3<f32>(0.30, 0.27, 0.25), scorch);
 
-        if (rBase < params.pit * 1.25) {
-            bed = smoothstep(params.pit * 1.04, params.pit * 0.78, r + 0.06 * (e.height - 0.5));
+        if (rNormBase < 1.28) {
+            bed = smoothstep(pit * 1.04, pit * 0.78, r + 0.06 * (e.height - 0.5));
             let drifts = fbm(p * 6.5);
             let fine = soft(p * 38.0 + 2.7);
-            let ash = mix(vec3<f32>(0.11, 0.10, 0.095), vec3<f32>(0.38, 0.37, 0.35), smoothstep(0.25, 0.75, drifts))
+            let ash = mix(vec3<f32>(0.11, 0.10, 0.095), vec3<f32>(0.36, 0.35, 0.33), smoothstep(0.25, 0.75, drifts))
                     * (0.75 + 0.5 * fine) * (0.8 + 0.4 * e.height);
 
-            // Warped charcoal chunks in the fire bed
             let w = p + 0.03 * (vec2<f32>(soft(p * 11.0), soft(p * 11.0 + 9.1)) - 0.5);
             let lumps = fbm(w * 42.0 + 3.1);
-            let many = smoothstep(0.25, 0.78, soft(p * 4.5 + 7.7)) + 0.32 * smoothstep(params.pit, 0.0, r);
+            let many = smoothstep(0.25, 0.78, soft(p * 4.5 + 7.7)) + 0.32 * smoothstep(pit, 0.0, r);
             let bit = smoothstep(0.68, 0.76, lumps + 0.18 * many);
             let coal = vec3<f32>(0.018, 0.016, 0.015) * (0.6 + 0.8 * soft(p * 180.0));
             let bedColor = mix(ash, coal, bit);
@@ -83,17 +120,15 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
             m.roughness = mix(m.roughness, 1.0, bed);
             m.tilt = mix(m.tilt, (vec2<f32>(soft(p * 36.0 + 0.5), soft(p * 36.0 + 7.7)) - 0.5) * 0.55, bed);
 
-            // Glowing coal/ember bed pulsing beneath the burning bonfire
-            if (params.ember_glow > 0.01) {
-                let radialHeat = smoothstep(params.pit * 0.92, params.pit * 0.12, r);
+            if (emberGlow > 0.01) {
+                let radialHeat = smoothstep(pit * 0.92, pit * 0.12, r);
                 let pulse = 0.72 + 0.28 * soft(p * 4.5 + vec2<f32>(params.t * 0.85, -params.t * 0.65));
-                let cracks = smoothstep(0.50, 0.82, lumps + 0.25 * many);
-                let emberMask = bed * radialHeat * cracks * pulse * params.ember_glow;
-                // Blackbody-inspired deep crimson -> blazing orange -> incandescent yellow cracks
+                let cracks = smoothstep(0.48, 0.82, lumps + 0.26 * many);
+                let emberMask = bed * radialHeat * cracks * pulse * emberGlow;
                 let hotCore = smoothstep(0.35, 1.05, emberMask);
                 let col = mix(vec3<f32>(1.0, 0.12, 0.01), vec3<f32>(1.0, 0.52, 0.08), hotCore);
                 let whiteHot = mix(col, vec3<f32>(1.0, 0.92, 0.62), smoothstep(0.75, 1.25, emberMask));
-                emberEmissive = whiteHot * (emberMask * emberMask * 420.0);
+                emberEmissive = whiteHot * (emberMask * emberMask * 460.0);
             }
         }
     }

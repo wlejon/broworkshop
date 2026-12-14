@@ -205,11 +205,11 @@ fn k_burn(g: grid<3>, field_in: read_store<vec4<f32>, 3>, vel: read_store<vec4<f
     let sootLost = f.z * (1.0 - exp(-dt * oxRate));
     f.z = max(f.z - sootLost, 0.0);
 
-    // Cool unburnt fuel condenses into pale/grey wood smoke; hot flame burns off smoke
+    // Cool unburnt fuel condenses into wood smoke; cooled soot above flames forms curling dark smoke plumes
     let coolFuel = f.x * (1.0 - exp(-dt * 2.8 * (1.0 - smoothstep(0.18, 0.40, f.y))));
     f.x = max(f.x - coolFuel, 0.0);
-    f.w += 0.22 * coolFuel + 0.42 * sootLost * (1.0 - hotAir);
-    f.w *= exp(-dt * (0.35 + 10.0 * smoothstep(0.65, 1.15, f.y)));
+    f.w += 0.28 * coolFuel + 0.65 * sootLost * (1.0 - 0.55 * hotAir);
+    f.w *= exp(-dt * (0.28 + 8.5 * smoothstep(0.72, 1.25, f.y)));
 
     // Radiative (T^4) + turbulent entrainment cooling (tapers flames cleanly below grid top!)
     let tNorm = f.y;

@@ -1,10 +1,9 @@
-// A piece of wood as its burning has left it (wood.js): bark and its wood,
-// blackened where it has charred, the char cracked in blocks as it shrank,
-// grey ash settling on it as it burns down, and the light of its heat (the
-// blackbody table, glow.js), brightest in the cracks, dimmed under the ash.
-// The piece is a cylinder along its y, `half` m each way, `n` segments, each
-// segment's surface heat (K) in heat0/heat1, its char's share of its
-// thickness in char0/char1, its ash in ash0/ash1.
+// Sculpted firewood & burning logs (wood.js / logs.js):
+//   • Vertex deformation turns a shared unit cylinder into organic gnarled logs
+//     and split firewood wedges, locally necking down per-segment as it burns.
+//   • Directional charring & underside glow: the side facing the fire heart and
+//     ember bed chars deeper and glows hotter in alligator-skin cracks while the
+//     outer side shows scorched bark, split heartwood, and warm rim lighting.
 module hook;
 
 import mesh;
@@ -18,6 +17,9 @@ struct Params {
     char1: vec4<f32>,
     ash0: vec4<f32>,
     ash1: vec4<f32>,
+    rad0: vec4<f32>,
+    rad1: vec4<f32>,
+    fire_at: vec3<f32>,  // nearest fire heart in world m
     half: f32,
     radius: f32,
     n: f32,
@@ -34,15 +36,12 @@ fn pick(a: vec4<f32>, b: vec4<f32>, i: i32) -> f32 {
     return select(j == 0, v.x, select(j == 1, v.y, select(j == 2, v.z, v.w)));
 }
 
-// What a segment holds, read smoothly along the piece at `s` segments.
 fn along(a: vec4<f32>, b: vec4<f32>, s: f32) -> f32 {
-    let x = clamp(s - 0.5, 0.0, params.n - 1.0);
+    let x = clamp(s - 0.5, 0.0, max(params.n - 1.0, 0.0));
     let i = floor(x);
-    return mix(pick(a, b, i as i32), pick(a, b, min(i as i32 + 1, (params.n as i32) - 1)), smoothstep(0.0, 1.0, x - i));
+    return mix(pick(a, b, i as i32), pick(a, b, min(i as i32 + 1, max((params.n as i32) - 1, 0))), smoothstep(0.0, 1.0, x - i));
 }
 
-// (Without sin: a sine of thousands, in fast float, repeats, and lines the
-// char's blocks up in rings.)
 fn hash(p: vec3<f32>) -> f32 {
     var q = fract(p * 0.1031);
     q += dot(q, q.zyx + 31.32);
@@ -57,8 +56,6 @@ fn noise(p: vec3<f32>) -> f32 {
                mix(mix(hash(i + vec3<f32>(0.0, 0.0, 1.0)), hash(i + vec3<f32>(1.0, 0.0, 1.0)), u.x), mix(hash(i + vec3<f32>(0.0, 1.0, 1.0)), hash(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y), u.z);
 }
 
-// How near a crack between char's blocks a place is: 0 on one, toward 1
-// in a block's middle. (Blocks longer along the grain than across it.)
 fn blocks(q: vec2<f32>) -> f32 {
     let c = floor(q);
     var first: f32 = 9.0;
@@ -79,55 +76,105 @@ fn blackbody(temp: f32) -> vec3<f32> {
     return glow.sample_lod(custom::linear, vec2<f32>(min(u, 1.0), 0.5), 0.0).xyz;
 }
 
-// (A fragment's v.pos is where it is in the world, from the eye: the
-// piece's own place, along and round it, is handed on from its vertices.)
+// Sculpt unit cylinder (r=1, y in [-1, 1]) into gnarled branch or split firewood
+// and locally neck down where segments have burned thinner!
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
-    v.v0 = vec4<f32>(v_in.pos, 0.0);
+    let yNorm = v_in.pos.y; // -1 .. +1
+    let at = (yNorm * 0.5 + 0.5) * params.n;
+    let radRatio = along(params.rad0, params.rad1, at);
+
+    // Split firewood (~55% of logs thicker than kindling): flatten one face into a split wedge
+    let isSplit = step(0.45, fract(params.seed * 0.371)) * step(0.014, params.radius);
+    var px = v_in.pos.x;
+    var pz = v_in.pos.z;
+    var splitFace: f32 = 0.0;
+
+    if (isSplit > 0.5 && px > 0.25) {
+        splitFace = smoothstep(0.25, 0.65, px);
+        px = mix(px, 0.28 + 0.08 * sin(yNorm * 4.5 + params.seed), splitFace);
+    }
+
+    // Subtle organic bark gnarl & slight natural crook along length
+    let angle = atan2(pz, px);
+    let gnarl = 1.0 + 0.085 * sin(angle * 3.0 + yNorm * 2.1 + params.seed)
+                    + 0.045 * sin(angle * 5.0 - yNorm * 4.7 + params.seed * 1.9);
+    let bowX = 0.14 * sin(yNorm * 2.1 + params.seed * 0.7) * (1.0 - yNorm * yNorm);
+    let bowZ = 0.12 * cos(yNorm * 1.8 + params.seed * 1.3) * (1.0 - yNorm * yNorm);
+
+    // Taper slightly toward one end like real cut timber
+    let taper = 1.0 - 0.06 * yNorm;
+    let scaleR = radRatio * gnarl * taper;
+
+    v.pos = vec3<f32>(px * scaleR + bowX, yNorm, pz * scaleR + bowZ);
+
+    // Pass local metric coordinates & split-face mask to fragment shader
+    let metricPos = vec3<f32>(v.pos.x * params.radius, yNorm * params.half, v.pos.z * params.radius);
+    v.v0 = vec4<f32>(metricPos, splitFace);
     v.v1 = vec4<f32>(v_in.normal, 0.0);
     return v;
 }
 
 pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
-    var v = v_in;
-    v.pos = v_in.v0.xyz;
-    v.normal = v_in.v1.xyz;
-    let at = (v.pos.y / (2.0 * params.half) + 0.5) * params.n;
-    let heat = along(params.heat0, params.heat1, at);
-    let charred = along(params.char0, params.char1, at);
-    let ash = along(params.ash0, params.ash1, at);
-    // Round it, a metre of its surface: across (its angle times its
-    // radius), along.
-    let around = atan2(v.pos.z, v.pos.x) * params.radius;
-    let end = abs(v.normal.y) > 0.7;
-    let q = vec3<f32>(around, v.pos.y, params.seed);
+    let lPos = v_in.v0.xyz;
+    let splitFace = v_in.v0.w;
+    let lNorm = v_in.v1.xyz;
 
-    // Bark: grey-brown, furrowed along the grain; its cut ends pale wood
-    // with rings.
-    let furrow = noise(vec3<f32>(around * 90.0, v.pos.y * 9.0, params.seed));
-    let fleck = noise(q * vec3<f32>(300.0, 300.0, 1.0));
-    var bark: vec3<f32> = vec3<f32>(0.16, 0.12, 0.085) * (0.45 + 0.8 * furrow) * (0.85 + 0.3 * fleck);
-    if (end) {
-        let rr = length(v.pos.xz) / params.radius;
-        let ring = 0.5 + 0.5 * sin(rr * 40.0 + 3.0 * noise(vec3<f32>(v.pos.xz * 60.0, params.seed)));
-        bark = mix(vec3<f32>(0.42, 0.32, 0.2) * (0.8 + 0.2 * ring), bark, smoothstep(0.88, 0.95, rr));
+    let at = (lPos.y / max(2.0 * params.half, 1e-4) + 0.5) * params.n;
+    let heatRaw = along(params.heat0, params.heat1, at);
+    let charredRaw = along(params.char0, params.char1, at);
+    let ash = along(params.ash0, params.ash1, at);
+
+    // Directional fire-side & underside heating bias:
+    // the face turned toward the fire heart & glowing ember bed chars deeper and glows hotter!
+    let worldP = v_in.world_pos + scene::camera.eye_world.xyz;
+    let toFireV = params.fire_at - worldP;
+    let distFire = length(toFireV);
+    let toFire = toFireV / max(distFire, 1e-3);
+    let faceFire = clamp(dot(s.normal, toFire) * 0.5 + 0.5, 0.0, 1.0);
+    let faceDown = clamp(-s.normal.y * 0.5 + 0.5, 0.0, 1.0);
+    let inZone = smoothstep(2.2, 0.25, distFire);
+    let dirBias = mix(1.0, 0.72 + 0.48 * max(faceFire * 0.88, faceDown * 0.80), inZone);
+
+    let heat = 290.0 + (heatRaw - 290.0) * dirBias;
+    let charred = clamp(charredRaw * (0.70 + 0.55 * max(faceFire, faceDown)), 0.0, 1.0);
+
+    let around = atan2(lPos.z, lPos.x) * params.radius;
+    let end = abs(lNorm.y) > 0.7;
+    let q = vec3<f32>(around, lPos.y, params.seed);
+
+    // Bark vs pale split heartwood vs ringed cut ends
+    let furrow = noise(vec3<f32>(around * 90.0, lPos.y * 9.0, params.seed));
+    let fleck = noise(q * vec3<f32>(280.0, 280.0, 1.0));
+    var bark = vec3<f32>(0.15, 0.11, 0.075) * (0.45 + 0.85 * furrow) * (0.85 + 0.3 * fleck);
+
+    // Split flat face shows lighter grain streaks of freshly split timber
+    if (splitFace > 0.05 && !end) {
+        let grain = noise(vec3<f32>(lPos.z * 110.0, lPos.y * 6.0, params.seed + 3.1));
+        let heartwood = vec3<f32>(0.36, 0.25, 0.14) * (0.75 + 0.45 * grain) * (0.9 + 0.2 * fleck);
+        bark = mix(bark, heartwood, smoothstep(0.15, 0.55, splitFace));
     }
-    // Scorched dark brown-black rapidly as heat builds before full char
+
+    if (end) {
+        let rr = length(lPos.xz) / max(params.radius, 1e-4);
+        let ring = 0.5 + 0.5 * sin(rr * 40.0 + 3.0 * noise(vec3<f32>(lPos.xz * 60.0, params.seed)));
+        bark = mix(vec3<f32>(0.40, 0.30, 0.18) * (0.8 + 0.2 * ring), bark, smoothstep(0.86, 0.95, rr));
+    }
+
     let scorch = smoothstep(370.0, 560.0, heat) + smoothstep(0.0, 0.04, charred);
     bark = mix(bark, vec3<f32>(0.022, 0.017, 0.014) * (0.5 + 0.8 * furrow), clamp(scorch, 0.0, 1.0));
 
-    // Char: alligator-skin velvety charcoal blocks with deep glowing ember fissures.
-    // Skip Voronoi completely on uncharred woodpile logs!
+    // Alligator-skin velvety charcoal blocks with deep glowing ember cracks
     var isChar: f32 = 0.0;
     var crack: f32 = 0.0;
     var block: f32 = 1.0;
     var ashed: f32 = 0.0;
-    if (charred > 0.01 || heat > 540.0) {
-        block = blocks(vec2<f32>(around * 58.0, v.pos.y * 32.0) + vec2<f32>(0.55 * noise(q * 105.0)));
-        let effChar = max(charred, smoothstep(540.0, 760.0, heat) * 0.25);
+    if (charred > 0.01 || heat > 530.0) {
+        block = blocks(vec2<f32>(around * 58.0, lPos.y * 32.0) + vec2<f32>(0.55 * noise(q * 105.0)));
+        let effChar = max(charred, smoothstep(530.0, 740.0, heat) * 0.28);
         isChar = smoothstep(0.015, 0.11, effChar + 0.04 * (fleck - 0.5));
-        crack = (1.0 - smoothstep(0.06, 0.30, block)) * smoothstep(0.04, 0.30, effChar);
+        crack = (1.0 - smoothstep(0.06, 0.32, block)) * smoothstep(0.04, 0.30, effChar);
         let coal = vec3<f32>(0.010, 0.009, 0.008) * (0.55 + 0.75 * fleck) * (1.0 - 0.8 * crack);
         ashed = smoothstep(0.18, 0.72, ash * (0.6 + 0.8 * block) + 0.2 * (fleck - 0.5));
         let grey = vec3<f32>(0.22, 0.20, 0.19) * (0.75 + 0.35 * fleck);
@@ -135,19 +182,23 @@ pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     } else {
         out.base_color = bark;
     }
+
+    // Subtle bark/char normal relief
+    let nPerturb = (furrow - 0.5) * 0.18 * (1.0 - 0.5 * isChar);
+    out.normal = normalize(s.normal + vec3<f32>(nPerturb, 0.0, -nPerturb));
     out.roughness = mix(0.86, 0.98, isChar);
     out.specular = mix(0.42, 0.05, isChar);
     out.metallic = 0.0;
     out.snow = 0.0;
 
-    // Dramatic ember contrast: dark matte black char faces veined with vivid
-    // glowing crimson-orange ember cracks!
-    if (heat > 530.0) {
-        let breath = noise(vec3<f32>(around * 24.0, v.pos.y * 16.0, params.t * 1.9 + params.seed));
-        let faceHeat = min(heat, 840.0) - isChar * (185.0 * (1.0 - crack) * smoothstep(0.12, 0.50, block));
-        let crackHeat = min(heat + 140.0, 1290.0);
-        let temp = mix(faceHeat, crackHeat, crack * isChar) - 180.0 * ashed + 90.0 * (breath - 0.45);
-        out.emissive = 0.92 * blackbody(temp) * mix(1.0, 0.25, ashed);
+    // Vivid directional ember glow: fire-facing undersides burn like glowing lava veins
+    // while cool outer faces remain dark charred timber!
+    if (heat > 520.0) {
+        let breath = noise(vec3<f32>(around * 24.0, lPos.y * 16.0, params.t * 1.9 + params.seed));
+        let faceHeat = min(heat, 830.0) - isChar * (190.0 * (1.0 - crack) * smoothstep(0.12, 0.50, block));
+        let crackHeat = min(heat + 150.0, 1320.0);
+        let temp = mix(faceHeat, crackHeat, crack * isChar) - 180.0 * ashed + 95.0 * (breath - 0.45);
+        out.emissive = 0.95 * blackbody(temp) * mix(1.0, 0.25, ashed);
     } else {
         out.emissive = vec3<f32>(0.0);
     }

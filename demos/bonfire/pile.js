@@ -17,11 +17,13 @@ export function teepee(at, { sticks = 7, rand = mulberry(7) } = {}) {
         const q = horiz(yaw);
         out.push({ length: len, radius: r, moisture: 0.06, pose: [at[0], at[1] + r + 2 * r * i, at[2], ...q] });
     }
-    const ring = 1.1 * 0.025 / Math.sin(Math.PI / sticks);
-    for (let i = 0; i < sticks; i++) {
-        const yaw = (i + 0.15 * rand()) / sticks * 2 * Math.PI, len = 0.45 + 0.12 * rand(), r = 0.015 + 0.01 * rand(), lean = 0.3 + 0.06 * rand();
+    const count = Math.max(3, sticks);
+    const sinStep = Math.max(Math.sin(Math.PI / count), 1e-4);
+    const ring = 1.1 * 0.025 / sinStep;
+    for (let i = 0; i < count; i++) {
+        const yaw = (i + 0.15 * rand()) / count * 2 * Math.PI, len = 0.45 + 0.12 * rand(), r = 0.015 + 0.01 * rand(), lean = 0.3 + 0.06 * rand();
         const q = tilt(yaw, lean);
-        const up = rotateY(q), flat = Math.hypot(up[0], up[2]);
+        const up = rotateY(q), flat = Math.max(Math.hypot(up[0], up[2]), 1e-4);
         const top = [at[0] - up[0] / flat * ring, at[1] + len * up[1] + r, at[2] - up[2] / flat * ring];
         out.push({ length: len, radius: r, pose: [top[0] - up[0] * len / 2, top[1] - up[1] * len / 2, top[2] - up[2] * len / 2, ...q] });
     }
@@ -88,7 +90,7 @@ export function giantPyre(at, { rand = mulberry(42) } = {}) {
         const r = 0.026 + 0.012 * rand();
         const lean = 0.44 + 0.08 * rand();
         const q = tilt(yaw, lean);
-        const up = rotateY(q), flat = Math.hypot(up[0], up[2]);
+        const up = rotateY(q), flat = Math.max(Math.hypot(up[0], up[2]), 1e-4);
         const foot = [at[0] + up[0] / flat * (-baseR), at[1] + r, at[2] + up[2] / flat * (-baseR)];
         out.push({
             length: len, radius: r, moisture: 0.08,
@@ -106,12 +108,13 @@ export function bigBonfire(at, { sticks = 14, rand = mulberry(29) } = {}) {
         const yaw = i * Math.PI / 5 + 0.25 * rand(), len = 0.42 + 0.14 * rand(), r = 0.010 + 0.005 * rand();
         out.push({ length: len, radius: r, moisture: 0.05, pose: [at[0] + (rand() - 0.5) * 0.14, at[1] + r + i * 0.024, at[2] + (rand() - 0.5) * 0.14, ...horiz(yaw)] });
     }
+    const count = Math.max(3, sticks);
     const ring = 0.20;
-    for (let i = 0; i < sticks; i++) {
-        const yaw = (i + 0.2 * rand()) / sticks * 2 * Math.PI;
+    for (let i = 0; i < count; i++) {
+        const yaw = (i + 0.2 * rand()) / count * 2 * Math.PI;
         const len = 0.90 + 0.24 * rand(), r = 0.024 + 0.014 * rand(), lean = 0.36 + 0.08 * rand();
         const q = tilt(yaw, lean);
-        const up = rotateY(q), flat = Math.hypot(up[0], up[2]);
+        const up = rotateY(q), flat = Math.max(Math.hypot(up[0], up[2]), 1e-4);
         const top = [at[0] - up[0] / flat * ring, at[1] + len * up[1] + r, at[2] - up[2] / flat * ring];
         out.push({ length: len, radius: r, moisture: 0.07, pose: [top[0] - up[0] * len / 2, top[1] - up[1] * len / 2, top[2] - up[2] * len / 2, ...q] });
     }
