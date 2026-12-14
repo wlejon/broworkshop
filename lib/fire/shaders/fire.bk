@@ -20,17 +20,18 @@ struct Params {
 @binding(4, 1) var gas: texture3d<vec4<f32>>;
 @binding(4, 2) var glow: texture2d<vec4<f32>>;
 
-// (With the eye in it, or near enough that its near side is cut away, its
-// near face is drawn across the whole view just before the eye instead, so
-// that nothing in the box can hide the flames before it: the far face, its
-// other sides gone to a point.)
+// (With the eye in it, or near enough that its near side is cut away, it is
+// drawn as one face across the whole view just before the eye instead, so
+// that nothing in the box can hide the flames before it.)
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     let e = scene::camera.eye_world.xyz - params.foot;
     let m = 0.15;
     let inside = abs(e.x) < 0.5 * params.size.x + m && abs(e.z) < 0.5 * params.size.z + m && e.y > -m && e.y < params.size.y + m;
     if (!inside) { return v; }
-    if (v_in.normal.z < 0.5) { v.pos = vec3<f32>(0.0, 0.0, 0.0); return v; }
+    // (Each corner to the view's corner on its own side, whatever its z: its
+    // near and far faces both span the view, one turned away and not drawn,
+    // and its sides fall to lines, drawing nothing.)
     // (Its corners, a little past the view's, at 0.08 m before the eye.)
     let d = 0.08;
     let view = vec4<f32>(sign(v_in.pos.x) * 1.2 * d / scene::camera.proj[0].x, sign(v_in.pos.y) * 1.2 * d / abs(scene::camera.proj[1].y), -d, 0.0);
