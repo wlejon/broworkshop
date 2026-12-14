@@ -4,6 +4,12 @@
 //   bro-headless demos/bonfire demos/bonfire/tests/drive.js -- [at=20,60,120] [carry=90] [out=demos/bonfire/tests/out/drive]
 import { drawSlice, PANELS } from "/lib/fire/slice.js";
 import { peakFrequency, puffing } from "/lib/fire/meter.js";
+import { embersLight } from "/lib/fire/wood.js";
+
+const rotate = ([x, y, z, w], [vx, vy, vz]) => {
+    const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
+    return [vx + w * tx + (y * tz - z * ty), vy + w * ty + (z * tx - x * tz), vz + w * tz + (x * ty - y * tx)];
+};
 
 const args = Object.fromEntries((globalThis.scriptArgs ?? []).map((a) => a.split('=')));
 const at = (args.at ?? '20,60,120').split(',').map(Number), carryAt = Number(args.carry ?? 90), out = args.out ?? 'demos/bonfire/tests/out/drive';
@@ -78,7 +84,20 @@ const report = () => {
         console.log('     ' + rows.map((y) => `${(y * cell).toFixed(1)}m soot ${(m.soot[y] * 1e6).toFixed(1)} pale ${(m.pale[y] * 1e6).toFixed(1)} fuel ${(m.fuel[y] * 1e6).toFixed(1)} mg, smoke up ${(m.paleUp[y] * 1000).toFixed(3)} g/s, glow ${(m.seen[y] / peak * 100).toFixed(1)}%`).join(' | '));
         const fuelIn = app.wood.flatMap((w) => w.piece.segs).reduce((a, s) => a + s.fuel, 0), up = m.paleUp[Math.round(1.0 / cell)];
         const radiated = m.light.reduce((a, b) => a + b, 0), hottest = Math.max(...m.centre) + 290;
-        console.log(`     radiates ${(radiated / Math.max(total, 1) * 100).toFixed(0)} % of its heat (wood fires: 20-35 %), hottest on its middle ${hottest.toFixed(0)} K`);
+        // (And its wood's hot surfaces: what they shine out, as fires.js
+        // has the ash keep some in; the char burning at them heats them.)
+        // (What leaves the heap: each surface's light, less what the others'
+        // falls back on it, as fires.js has them light each other.)
+        const near = app.wood.filter((w) => Math.hypot(w.pose[0] - f.foot[0], w.pose[2] - f.foot[2]) < 0.6);
+        const back = embersLight(near.map((w) => w.piece), near.map((w) => w.piece.segs.map((_, i) => {
+            const a = rotate(w.pose.slice(3), [0, w.piece.along(i), 0]);
+            return [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2]];
+        })));
+        let shone = 0;
+        near.forEach((w, p) => w.piece.segs.forEach((s, i) => {
+            if (s.r > 0.002 && s.Ts > 500) shone += (0.9 * 5.67e-8 * (s.Ts ** 4 - 290 ** 4) * (1 - 0.4 * s.ash) - 0.9 * back[p][i]) * w.piece.area(i);
+        }));
+        console.log(`     radiates ${(radiated / Math.max(total, 1) * 100).toFixed(0)} % of its gas's heat (wood fires: 20-35 %), hottest on its middle ${hottest.toFixed(0)} K; its wood's surfaces shine ${(shone / 1000).toFixed(1)} kW more, ${((radiated + shone) / Math.max(total + shone, 1) * 100).toFixed(0)} % of all it gives`);
         const fvMost = Math.max(...m.fvMost), sootUp = m.sootUp[Math.round(1.0 / cell)];
         console.log(`     soot: most ${(fvMost * 1e6).toFixed(2)} ppm by volume (wood flames: ~0.5-2), its yield at 1 m ${(sootUp / Math.max(fuelIn, 1e-9) * 100).toFixed(2)} % of the fuel (wood: ~1-1.5 %)`);
         console.log(`     smoke yield at 1 m: ${(up / Math.max(fuelIn, 1e-9) * 100).toFixed(1)} % of the fuel (wood flaming: ~1 %)`);
