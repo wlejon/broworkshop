@@ -11,7 +11,12 @@
     // (A test drives the app itself: ?still leaves it unstarted.)
     // (Under a test, its arguments KNOB=value set the gas's @knobs: SOOTS=0.08.)
     const knobs = Object.fromEntries((globalThis.scriptArgs ?? []).map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
-    if (!location.search.includes('still')) start({ knobs }).then((app) => { globalThis.bonfire = app; app.run(); });
+    // (Played, it opens on its fire just lit, a match to two of its kindling; a test lights its own.)
+    if (!location.search.includes('still')) start({ knobs }).then((app) => {
+        globalThis.bonfire = app;
+        if (globalThis.scriptArgs === undefined) for (const w of app.wood.slice(0, 2)) app.strike(w, null);
+        app.run();
+    });
   </script>
 </body>
 </html>
