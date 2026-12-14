@@ -180,10 +180,15 @@ export function runStudioPreStreamQa({ scene, avatar, tracker, broadcast }) {
     const checks = [];
     const addCheck = (label, ok, detail) => checks.push({ label, ok, detail });
 
+    const rigOk = avatar.isCrt
+        ? (avatar.renderables.length > 0 && Boolean(avatar.screenNode))
+        : (avatar.renderables.length > 0 && avatar.morphedPrims.length > 0);
     addCheck(
-        'VRM 1.0 Rig & GPU Morphs',
-        avatar.renderables.length > 0 && avatar.morphedPrims.length > 0,
-        `${avatar.meta.name || 'Avatar'} · ${avatar.renderables.length} prims · ${avatar.morphedPrims.length} GPU morphs · ${avatar.springBones.joints.length} springs`,
+        avatar.isCrt ? 'Retro CRT Rig & Phosphor GPU' : 'VRM 1.0 Rig & GPU Morphs',
+        rigOk,
+        avatar.isCrt
+            ? `${avatar.meta.name} · ${avatar.renderables.length} SDF/PBR parts · GPU CRT shader · antenna spring`
+            : `${avatar.meta.name || 'Avatar'} · ${avatar.renderables.length} prims · ${avatar.morphedPrims.length} GPU morphs · ${avatar.springBones.joints.length} springs`,
     );
 
     const maeOk = tracker.state.gtBsMae === null || tracker.state.gtBsMae < 0.035;

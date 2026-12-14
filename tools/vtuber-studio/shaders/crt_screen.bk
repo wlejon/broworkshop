@@ -1,0 +1,223 @@
+// Real-time GPU CRT Phosphor Face & Curved Glass Shader for Retro CRT VTuber Avatar
+// Renders:
+//   - Iconic chunky pixel-art glowing green phosphor eyes (arches, wink/blink, wide, angry, sad, bonk X_X)
+//   - Live voice & jaw-reactive glowing CRT oscilloscope waveform mouth with smooth envelope
+//   - Scanlines, rich emerald phosphor bloom halo, degauss glitch on bonk, and curved glass Fresnel sheen
+module hook;
+import mesh;
+import lighting;
+
+pub struct Params {
+    eye_state: vec4<f32>,    // x = blinkL, y = blinkR, z = gazeX, w = gazeY
+    expr_a: vec4<f32>,       // x = happy, y = surprised, z = angry, w = sad
+    mouth: vec4<f32>,        // x = amp (jaw/voice), y = freq (viseme), z = smile_curve, w = time
+    fx: vec4<f32>,           // x = glitch (bonk), y = bloom_gain, z = audio_energy, w = pucker
+    phosphor: vec4<f32>,     // rgb = phosphor tint, a = rim_mix
+}
+
+@binding(4, 0) var params: uniform<Params>;
+
+fn hash12(p: vec2<f32>) -> f32 {
+    let h = dot(p, vec2<f32>(127.1, 311.7));
+    return fract(sin(h) * 43758.5453);
+}
+
+// Evaluate one chunky 5x5 pixel-art eye on local integer cell (cx, cy) in [0..4] x [0..4]
+fn eval_pixel_eye(cx: f32, cy: f32, blink: f32, surprised: f32, angry: f32, sad: f32, glitch: f32, is_right: f32) -> f32 {
+    if (cx < -0.5 || cx > 4.5 || cy < -0.5 || cy > 4.5) {
+        return 0.0;
+    }
+    let ix = floor(cx + 0.5);
+    let iy = floor(cy + 0.5);
+
+    // Bonk dizzy X_X eyes
+    if (glitch > 0.25) {
+        let d1 = abs(ix - iy);
+        let d2 = abs((4.0 - ix) - iy);
+        if (d1 < 0.5 || d2 < 0.5) { return 1.0; }
+        return 0.0;
+    }
+
+    // Blink / wink squash -> crisp horizontal glowing pixel dash
+    if (blink > 0.52) {
+        if (abs(iy - 3.0) < 0.5 && ix >= 0.0 && ix <= 4.0) { return 1.0; }
+        return 0.0;
+    }
+
+    // Angry slanted brows + intense glowing pupils
+    if (angry > 0.40) {
+        var slant = ix;
+        if (is_right > 0.5) { slant = 4.0 - ix; }
+        let brow_y = floor(slant * 0.55 + 0.5);
+        let is_brow = abs(iy - brow_y) < 0.5;
+        let is_pupil = (iy >= brow_y + 1.0 && iy <= 3.0) && (ix >= 1.0 && ix <= 3.0);
+        if (is_brow || is_pupil) { return 1.0; }
+        return 0.0;
+    }
+
+    // Surprised wide hollow square O_O
+    if (surprised > 0.40) {
+        let on_top = abs(iy) < 0.5 && ix >= 1.0 && ix <= 3.0;
+        let on_bot = abs(iy - 4.0) < 0.5 && ix >= 1.0 && ix <= 3.0;
+        let on_side = (abs(ix) < 0.5 || abs(ix - 4.0) < 0.5) && iy >= 1.0 && iy <= 3.0;
+        if (on_top || on_bot || on_side) { return 1.0; }
+        return 0.0;
+    }
+
+    // Sad drooping outer corners
+    if (sad > 0.40) {
+        var outer = 4.0 - ix;
+        if (is_right > 0.5) { outer = ix; }
+        var arch_y = 1.0;
+        if (outer >= 3.0) { arch_y = 2.0; }
+        let top_bar = abs(iy - arch_y) < 0.5 && ix >= 1.0 && ix <= 3.0;
+        let legs = (abs(ix) < 0.5 || abs(ix - 4.0) < 0.5) && iy >= 2.0 && iy <= 3.0;
+        if (top_bar || legs) { return 1.0; }
+        return 0.0;
+    }
+
+    // Iconic Retro CRT Pixel Arch (exact match to reference photo!)
+    let top_bar = (abs(iy) < 0.5) && (ix >= 1.0 && ix <= 3.0);
+    var max_row = 4.0;
+    if (blink > 0.22) { max_row = 3.0; }
+    let side_legs = (abs(ix) < 0.5 || abs(ix - 4.0) < 0.5) && (iy >= 1.0 && iy <= max_row);
+    let foot_ticks = (abs(iy - 4.0) < 0.5) && (abs(ix - 1.0) < 0.5 || abs(ix - 3.0) < 0.5) && (blink < 0.22);
+    if (top_bar || side_legs || foot_ticks) { return 1.0; }
+    return 0.0;
+}
+
+fn sample_eye_glow(uv: vec2<f32>, center: vec2<f32>, cell_sz: vec2<f32>, blink: f32, surprised: f32, angry: f32, sad: f32, glitch: f32, is_right: f32) -> vec2<f32> {
+    let rel = (uv - center) / cell_sz + vec2<f32>(2.0, 2.0);
+    let cx = floor(rel.x + 0.5);
+    let cy = floor(rel.y + 0.5);
+    let hit = eval_pixel_eye(cx, cy, blink, surprised, angry, sad, glitch, is_right);
+
+    let frac = abs(rel - vec2<f32>(cx, cy));
+    let cell_mask = smoothstep(0.55, 0.42, max(frac.x, frac.y));
+    let core = hit * cell_mask;
+
+    // Soft phosphor halo around lit pixel blocks
+    var halo = 0.0;
+    halo = halo + eval_pixel_eye(cx - 1.0, cy, blink, surprised, angry, sad, glitch, is_right);
+    halo = halo + eval_pixel_eye(cx + 1.0, cy, blink, surprised, angry, sad, glitch, is_right);
+    halo = halo + eval_pixel_eye(cx, cy - 1.0, blink, surprised, angry, sad, glitch, is_right);
+    halo = halo + eval_pixel_eye(cx, cy + 1.0, blink, surprised, angry, sad, glitch, is_right);
+    halo = halo * 0.24 + hit * 0.65;
+    return vec2<f32>(core, halo);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    var uv = v.uv;
+
+    // Subtle CRT barrel curvature & bonk horizontal degauss jitter
+    let glitch = clamp(params.fx.x, 0.0, 1.0);
+    if (glitch > 0.01) {
+        let band = floor(uv.y * 28.0);
+        let j = (hash12(vec2<f32>(band, floor(params.mouth.w * 30.0))) - 0.5) * 0.14 * glitch;
+        uv.x = uv.x + j;
+    }
+
+    let c_uv = uv - vec2<f32>(0.5, 0.5);
+    let r2 = dot(c_uv, c_uv);
+    let p_uv = vec2<f32>(0.5, 0.5) + c_uv * (1.0 + r2 * 0.14);
+
+    // Eyes: pixel grid centers shifted smoothly by live eye gaze
+    let gx = clamp(params.eye_state.z, -1.0, 1.0) * 0.052;
+    let gy = clamp(params.eye_state.w, -1.0, 1.0) * 0.038;
+    let happy = clamp(params.expr_a.x, 0.0, 1.0);
+    let surprised = clamp(params.expr_a.y, 0.0, 1.0);
+    let angry = clamp(params.expr_a.z, 0.0, 1.0);
+    let sad = clamp(params.expr_a.w, 0.0, 1.0);
+
+    let eye_y = 0.415 + gy - happy * 0.026 + sad * 0.022;
+    let eye_cell = vec2<f32>(0.037, 0.046);
+    let left_e = sample_eye_glow(
+        p_uv, vec2<f32>(0.325 + gx, eye_y), eye_cell,
+        params.eye_state.x, surprised, angry, sad, glitch, 0.0,
+    );
+    let right_e = sample_eye_glow(
+        p_uv, vec2<f32>(0.675 + gx, eye_y), eye_cell,
+        params.eye_state.y, surprised, angry, sad, glitch, 1.0,
+    );
+    let eye_core = max(left_e.x, right_e.x);
+    let eye_halo = clamp(left_e.y + right_e.y, 0.0, 1.0);
+
+    // Live Oscilloscope Waveform Mouth (y ~ 0.72, tapers smoothly at edges)
+    let mx = (p_uv.x - 0.5) / (0.37 - params.fx.w * 0.10);
+    let in_mouth = clamp(1.0 - mx * mx, 0.0, 1.0);
+    let env = in_mouth * in_mouth;
+    let t = params.mouth.w;
+    let amp = clamp(params.mouth.x, 0.032, 0.115);
+    let freq = clamp(params.mouth.y, 8.0, 22.0);
+    let smile_curve = params.mouth.z;
+
+    var wave = sin(mx * freq + t * 7.2) * 0.68
+             + sin(mx * (freq * 1.92) - t * 10.8) * 0.25
+             + cos(mx * (freq * 0.55) + t * 4.0) * 0.16;
+    if (angry > 0.40) {
+        wave = clamp(wave * 1.45, -1.0, 1.0);
+    }
+    let baseline = 0.725 - smile_curve * (1.0 - in_mouth) * 0.048 + sad * (1.0 - in_mouth) * 0.035;
+    let target_y = baseline + wave * amp * env;
+    let dist_m = abs(p_uv.y - target_y);
+    let mask_x = smoothstep(1.02, 0.85, abs(mx));
+
+    let line_w = 0.0155 + params.fx.z * 0.005;
+    let mouth_core = smoothstep(line_w, line_w * 0.32, dist_m) * mask_x;
+    let mouth_halo = exp(-dist_m * 22.0) * mask_x * 0.85;
+
+    let core = clamp(max(eye_core, mouth_core), 0.0, 1.0);
+    let halo = clamp(max(eye_halo * 0.65, mouth_halo * 0.75), 0.0, 1.0);
+
+    // CRT scanlines & curved tube vignette
+    let scan = 0.90 + 0.10 * sin(p_uv.y * 250.0);
+    let vignette = clamp(1.0 - r2 * 2.5, 0.16, 1.0);
+
+    // Rich saturated retro P31 emerald phosphor green (stays vividly green under AgX!)
+    var phos = params.phosphor.rgb;
+    if (length(phos) < 0.05) {
+        phos = vec3<f32>(0.14, 1.0, 0.34);
+    }
+    if (angry > 0.30) {
+        phos = mix(phos, vec3<f32>(1.0, 0.24, 0.08), angry * 0.82);
+    } else if (sad > 0.30) {
+        phos = mix(phos, vec3<f32>(0.16, 0.72, 1.0), sad * 0.55);
+    }
+
+    // Dark emerald CRT glass interior + rich green phosphor bloom scatter
+    let glass_base = mix(vec3<f32>(0.006, 0.014, 0.009), phos * 0.095, vignette * 0.85);
+    let bloom_gain = max(params.fx.y, 1.0);
+    var lit_phosphor = glass_base
+        + phos * halo * 0.58 * scan
+        + mix(phos, vec3<f32>(0.55, 1.0, 0.65), 0.22) * core * (1.35 * bloom_gain) * scan;
+
+    // Static snow burst during bonk glitch
+    if (glitch > 0.02) {
+        let snow = hash12(floor(p_uv * 96.0) + vec2<f32>(floor(t * 60.0), 3.0));
+        lit_phosphor = lit_phosphor + phos * snow * glitch * 0.55;
+    }
+
+    // Curved glossy CRT glass Fresnel studio reflection
+    let n = normalize(s.normal);
+    let view_dir = normalize(-v.world_pos);
+    var light_dir = normalize(vec3<f32>(0.38, 0.52, 0.76));
+    if (lighting::lighting.sun_direction.w > 0.5) {
+        light_dir = normalize(-lighting::lighting.sun_direction.xyz);
+    }
+    let half_v = normalize(light_dir + view_dir);
+    let ndotv = max(dot(n, view_dir), 0.0);
+    let fresnel = pow(1.0 - ndotv, 3.0) * 0.18;
+    let spec = pow(max(dot(n, half_v), 0.0), 48.0) * 0.26;
+    let glass_refl = vec3<f32>(0.76, 0.90, 0.82) * (fresnel + spec);
+
+    let edge_fade = smoothstep(0.50, 0.44, max(abs(c_uv.x), abs(c_uv.y)));
+
+    out.base_color = vec3<f32>(0.015, 0.025, 0.018);
+    out.metallic = 0.05;
+    out.roughness = 0.16;
+    out.specular = 0.35;
+    out.glint = 1.0;
+    out.emissive = (lit_phosphor * edge_fade) + glass_refl;
+    return out;
+}

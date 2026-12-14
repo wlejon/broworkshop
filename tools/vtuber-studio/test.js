@@ -6,12 +6,21 @@
 assert(waitUntil(() => window.__vtuber && window.__vtuber.avatar && window.__vtuber.tracker));
 const vt = window.__vtuber;
 
-// 1. Verify VRM 1.0 loading, GPU morph targets, SpringBones, and MToon outlines
+// 1. Verify Retro CRT-84 default avatar + instant switch to VRM 1.0 Seed-san
+assert(vt.avatar.isCrt === true, 'expected Retro CRT-84 active by default');
+assert(vt.avatar.renderables.length >= 25, 'expected sculpted CRT parts');
+assert(Boolean(vt.avatar.screenNode), 'expected GPU CRT phosphor screen');
+advanceTime(16);
+flush();
+
+// Switch to VRM 1.0 Seed-san and verify GPU morph targets, SpringBones, and MToon outlines
+vt.selectAvatar('vrm');
 assert(vt.avatar.isVrm1 === true, 'expected VRM 1.0 model');
 assert(vt.avatar.renderables.length === 21, 'expected 21 Seed-san primitives');
 assert(vt.avatar.morphedPrims.length === 3, 'expected 3 GPU-morphed head primitives');
 assert(vt.avatar.springBones.joints.length >= 20, 'expected SpringBone chains');
 assert(vt.avatar.outlineNodes.length > 0, 'expected front-culled outline nodes');
+vt.selectAvatar('crt');
 
 // 2. Verify real open TalkingHead-1KH tracking parity & speed on Vulkan GPU
 const frames = [0, 30, 60, 90, 120, 150];

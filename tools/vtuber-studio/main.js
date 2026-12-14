@@ -3,6 +3,7 @@
 // + 5 Live 3D Studio Environments + Phoneme Lip-Sync + Box3D Props + PipeWire Alpha + bro.eye QA.
 
 import { VrmAvatar } from './vrm/loader.js';
+import { CrtAvatar } from './vrm/crt_avatar.js';
 import { TrackingPipeline } from './tracking/pipeline.js';
 import { StudioStage } from './studio/stage.js';
 import { StudioAudio } from './studio/audio_fx.js';
@@ -45,7 +46,13 @@ function resizeStage() {
 resizeStage();
 
 const scene = stageCanvas.getContext('scene');
-const avatar = new VrmAvatar(scene, DEFAULT_VRM, { outlines: true, mtoon: true });
+const vrmAvatar = new VrmAvatar(scene, DEFAULT_VRM, { outlines: true, mtoon: true });
+const crtAvatar = new CrtAvatar(scene);
+let avatarKey = 'crt';
+let avatar = crtAvatar;
+vrmAvatar.setVisible(false);
+crtAvatar.setVisible(true);
+
 const stage = new StudioStage(scene, stageWrap, avatar);
 const tracker = new TrackingPipeline({ dataRoot: DATA_ROOT, mode: 'dataset-gpu', device: 'vulkan' });
 const audio = new StudioAudio(CLIP_WAV);
@@ -56,13 +63,33 @@ const props = new StudioProps(scene, (headPos) => {
 });
 const broadcast = new BroadcastController();
 
-// Header & badge metadata
-document.getElementById('backendPill').textContent =
-    `${tracker.trackerDevice} · VRM ${avatar.isVrm1 ? '1.0' : '0.x'}`;
-document.getElementById('trackerDevPill').textContent = tracker.trackerDevice;
-document.getElementById('springCountPill').textContent = `${avatar.springBones.joints.length} Springs`;
-document.getElementById('avatarBadge').textContent =
-    `${avatar.meta.name || 'Seed-san'} (VRM ${avatar.isVrm1 ? '1.0' : '0.x'})`;
+function updateAvatarBadges() {
+    document.getElementById('backendPill').textContent =
+        `${tracker.trackerDevice} · ${avatar.isCrt ? 'CRT-84' : ('VRM ' + (avatar.isVrm1 ? '1.0' : '0.x'))}`;
+    document.getElementById('trackerDevPill').textContent = tracker.trackerDevice;
+    document.getElementById('springCountPill').textContent =
+        avatar.isCrt ? 'Antenna Spring' : `${avatar.springBones.joints.length} Springs`;
+    document.getElementById('avatarBadge').textContent =
+        avatar.isCrt ? 'Retro CRT-84 (GPU Phosphor)' : `${avatar.meta.name || 'Seed-san'} (VRM ${avatar.isVrm1 ? '1.0' : '0.x'})`;
+}
+
+function selectAvatar(key) {
+    avatarKey = (key === 'vrm') ? 'vrm' : 'crt';
+    avatar = (avatarKey === 'vrm') ? vrmAvatar : crtAvatar;
+    vrmAvatar.setVisible(avatarKey === 'vrm');
+    crtAvatar.setVisible(avatarKey === 'crt');
+    stage.setAvatar(avatar);
+    document.querySelectorAll('[data-avatar]').forEach((b) =>
+        b.classList.toggle('active', b.dataset.avatar === avatarKey));
+    updateAvatarBadges();
+}
+document.querySelectorAll('[data-avatar]').forEach((btn) => {
+    btn.addEventListener('click', () => selectAvatar(btn.dataset.avatar));
+});
+updateAvatarBadges();
+// Default to 3/4 hero angle on boot so the Retro CRT's bevels, side grille & chrome antenna shine!
+stage.setCameraPreset('hero34');
+document.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'hero34'));
 
 // Build Stage HUD bars + Rig Matrix bars
 const barFills = {};
@@ -441,13 +468,16 @@ function drawWaveform(wf) {
 // ── Programmatic Control & Verification API ──────────────────────────────────
 let manualFrameHold = false;
 window.__vtuber = {
-    avatar,
+    get avatar() { return avatar; },
+    vrmAvatar,
+    crtAvatar,
     stage,
     tracker,
     props,
     audio,
     broadcast,
     scene,
+    selectAvatar,
     selectTab,
     selectEnv,
     setCameraPreset,

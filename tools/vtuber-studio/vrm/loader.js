@@ -289,13 +289,13 @@ export class VrmAvatar {
 
             if (useMToon) {
                 node.setShader(this.mtoonSource, 'mtoon.bk');
-                node.setShaderUniform('params.shade_color', [shadeFactor[0], shadeFactor[1], shadeFactor[2], matType]);
-                node.setShaderUniform('params.rim_color', [rimColor[0], rimColor[1], rimColor[2], isEye ? 0.05 : 0.34]);
-                node.setShaderUniform('params.toon_params', [shift, toony, rimPower, rimLift]);
-                node.setShaderUniform('params.outline', [0.0, 0.0, isEye ? 0.0 : this.adaptiveMix, 0.34]);
-                node.setShaderUniform('params.outline_color', [0.10, 0.08, 0.14, 1.0]);
-                node.setShaderUniform('params.adaptive_tint', this.adaptiveTint);
-                node.setShaderUniform('params.lookdev', [
+                node.setShaderUniform('shade_color', [shadeFactor[0], shadeFactor[1], shadeFactor[2], matType]);
+                node.setShaderUniform('rim_color', [rimColor[0], rimColor[1], rimColor[2], isEye ? 0.05 : 0.34]);
+                node.setShaderUniform('toon_params', [shift, toony, rimPower, rimLift]);
+                node.setShaderUniform('outline', [0.0, 0.0, isEye ? 0.0 : this.adaptiveMix, 0.34]);
+                node.setShaderUniform('outline_color', [0.10, 0.08, 0.14, 1.0]);
+                node.setShaderUniform('adaptive_tint', this.adaptiveTint);
+                node.setShaderUniform('lookdev', [
                     this.lookdev.hairSpec, this.lookdev.termWarmth, this.lookdev.blush, this.lookdev.keyWarmth,
                 ]);
             }
@@ -362,13 +362,13 @@ export class VrmAvatar {
                 });
                 if (rootScale < 0) outlineNode.setRotation(0, Math.PI, 0);
                 outlineNode.setShader(this.mtoonSource, 'mtoon.bk');
-                outlineNode.setShaderUniform('params.shade_color', inkCol);
-                outlineNode.setShaderUniform('params.rim_color', [0, 0, 0, 0]);
-                outlineNode.setShaderUniform('params.toon_params', [0, 0.9, 4, 0]);
-                outlineNode.setShaderUniform('params.outline', [this.outlineWidth * widthScale, 1.0, 0.0, 0.0]);
-                outlineNode.setShaderUniform('params.outline_color', inkCol);
-                outlineNode.setShaderUniform('params.adaptive_tint', [0, 0, 0, 0]);
-                outlineNode.setShaderUniform('params.lookdev', [0, 0, 0, 0]);
+                outlineNode.setShaderUniform('shade_color', inkCol);
+                outlineNode.setShaderUniform('rim_color', [0, 0, 0, 0]);
+                outlineNode.setShaderUniform('toon_params', [0, 0.9, 4, 0]);
+                outlineNode.setShaderUniform('outline', [this.outlineWidth * widthScale, 1.0, 0.0, 0.0]);
+                outlineNode.setShaderUniform('outline_color', inkCol);
+                outlineNode.setShaderUniform('adaptive_tint', [0, 0, 0, 0]);
+                outlineNode.setShaderUniform('lookdev', [0, 0, 0, 0]);
                 if (morphEntry) outlineNode.setVertexBuffer(morphEntry.outBuf);
                 this.outlineNodes.push({ node: outlineNode, widthScale });
             }
@@ -413,8 +413,8 @@ export class VrmAvatar {
         this.adaptiveMix = mix;
         for (const item of this.renderables) {
             if (!item.useMToon) continue;
-            item.node.setShaderUniform('params.adaptive_tint', this.adaptiveTint);
-            item.node.setShaderUniform('params.outline', [0.0, 0.0, item.isEye ? 0.0 : this.adaptiveMix, 0.34]);
+            item.node.setShaderUniform('adaptive_tint', this.adaptiveTint);
+            item.node.setShaderUniform('outline', [0.0, 0.0, item.isEye ? 0.0 : this.adaptiveMix, 0.34]);
         }
     }
 
@@ -428,14 +428,22 @@ export class VrmAvatar {
         ];
         for (const item of this.renderables) {
             if (!item.useMToon) continue;
-            item.node.setShaderUniform('params.lookdev', vec);
+            item.node.setShaderUniform('lookdev', vec);
+        }
+    }
+
+    setVisible(vis) {
+        const v = Boolean(vis);
+        for (const item of this.renderables) {
+            item.node.visible = v;
+            if (item.outlineNode) item.outlineNode.visible = v && this.outlineWidth > 0.0001;
         }
     }
 
     setOutlineWidth(w) {
         this.outlineWidth = w;
         for (const entry of this.outlineNodes) {
-            entry.node.setShaderUniform('params.outline', [w * entry.widthScale, 1.0, 0.0, 0.0]);
+            entry.node.setShaderUniform('outline', [w * entry.widthScale, 1.0, 0.0, 0.0]);
             entry.node.visible = w > 0.0001;
         }
     }
@@ -507,7 +515,7 @@ export class VrmAvatar {
             const lv = [this.lookdev.hairSpec, this.lookdev.termWarmth, this._blushSmooth, this.lookdev.keyWarmth];
             for (const item of this.renderables) {
                 if (item.useMToon && item.matType > 1.5 && item.matType < 2.5) {
-                    item.node.setShaderUniform('params.lookdev', lv);
+                    item.node.setShaderUniform('lookdev', lv);
                 }
             }
         }

@@ -46,18 +46,18 @@ html, body {
   padding: 2px 7px; border-radius: 999px;
 }
 
-.cam-strip {
+.cam-strip, .avatar-strip {
   display: flex; align-items: center; gap: 2px;
   background: #0a0d16; border: 1px solid var(--border);
   border-radius: 8px; padding: 2px;
 }
-.cam-strip .seg {
+.cam-strip .seg, .avatar-strip .seg {
   background: transparent; border: none; color: var(--muted);
   padding: 5px 9px; min-height: 25px; border-radius: 6px; font-size: 11px; font-weight: 500;
   cursor: pointer; flex: 0 0 auto;
 }
-.cam-strip .seg:hover { color: var(--text); }
-.cam-strip .seg.active {
+.cam-strip .seg:hover, .avatar-strip .seg:hover { color: var(--text); }
+.cam-strip .seg.active, .avatar-strip .seg.active {
   background: rgba(56, 189, 248, 0.18); color: #e0f2fe;
 }
 

@@ -340,6 +340,11 @@ export class StudioStage {
         this.setKeyAngle(this.keyAngleDeg);
     }
 
+    setAvatar(avatar) {
+        this.avatar = avatar;
+        this.setRimPreset(this.rimPreset);
+    }
+
     setRimPreset(presetKey) {
         this.rimPreset = presetKey;
         const p = RIM_PRESETS[presetKey] || RIM_PRESETS.cyber;
