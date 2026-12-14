@@ -46,19 +46,23 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     const wood = [];
     // (A body as thick as the piece is now, as heavy as what is left of it:
     // char weighs a quarter of the wood it was.)
-    const bodyOf = (piece, pose, velocity = null) => {
+    // (`most`, if given, the thickest it may be: a piece broken from another
+    // starts within the body it broke from, or the solver flings it out of
+    // what that body lay on; and its ends a little short of its
+    // neighbours'.)
+    const bodyOf = (piece, pose, velocity = null, most = Infinity) => {
         // (No thinner than 6 mm: the solver holds nothing finer.)
-        const r = Math.max(piece.thickness, 0.006), each = piece.length / piece.n;
+        const r = Math.max(Math.min(piece.thickness, most), 0.006), each = piece.length / piece.n;
         const mass = piece.segs.reduce((a, s) => a + Math.PI * s.r * s.r * each * (s.char > 0.5 * s.r ? RHO / 4 : RHO), 0);
         return world.addCylinder({
-            position: pose.slice(0, 3), rotation: pose.slice(3), radius: r, halfHeight: piece.length / 2, mass: Math.max(mass, 1e-3),
+            position: pose.slice(0, 3), rotation: pose.slice(3), radius: r, halfHeight: Math.max(piece.length / 2 - 0.002, 0.01), mass: Math.max(mass, 1e-3),
             friction: 0.85, angularDamping: 0.3, linearDamping: 0.1, material: 'wood',
             ...(velocity ? { velocity: Array.from(velocity.slice(0, 3)), angular: Array.from(velocity.slice(3, 6)) } : {}),
         });
     };
-    const place = async (piece, pose, velocity = null) => {
+    const place = async (piece, pose, velocity = null, most = Infinity) => {
         const look = await createLog(scene, piece, rand() * 100);
-        const w = { piece, body: bodyOf(piece, pose, velocity), bodyR: piece.thickness, look, pose: pose.slice(), carried: false };
+        const w = { piece, body: bodyOf(piece, pose, velocity, most), bodyR: Math.min(piece.thickness, most), look, pose: pose.slice(), carried: false };
         look.place(pose);
         wood.push(w);
         return w;
@@ -76,7 +80,7 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
             if (held === w) app.carry(null);
             for (const { piece, at } of parts) {
                 const a = rotate(w.pose.slice(3), [0, at, 0]);
-                place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], ...w.pose.slice(3)], v);
+                place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], ...w.pose.slice(3)], v, Math.max(w.bodyR, 0.006));
             }
         } else if (w.piece.thickness < 0.8 * w.bodyR && w.bodyR > 0.0075 && !w.carried) {
             const v = world.velocity(w.body);

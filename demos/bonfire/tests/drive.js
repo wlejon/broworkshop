@@ -136,6 +136,11 @@ while (shot < at.length) {
         for (const w of app.wood.filter((w) => Math.hypot(w.pose[0], w.pose[2]) < 0.8)) {
             console.log(`   piece ${w.piece.length.toFixed(2)} m at ${w.pose.slice(0, 3).map((v) => v.toFixed(2)).join(',')} r ${(w.piece.radius * 1000).toFixed(0)} mm, left ${(w.piece.left * 100).toFixed(0)} %`);
         }
+        // (And what lies further off: where, how hot, whether alight.)
+        for (const w of app.wood.filter((w) => Math.hypot(w.pose[0], w.pose[2]) >= 0.8)) {
+            const segs = w.piece.segs;
+            console.log(`   far piece ${w.piece.length.toFixed(2)} m at ${w.pose.slice(0, 3).map((v) => v.toFixed(2)).join(',')}, hottest ${Math.max(...segs.map((s) => s.Ts)).toFixed(0)} K, ${segs.filter((s) => s.flaming).length} of ${segs.length} flaming, charred ${(Math.max(...segs.map((s) => s.char / Math.max(s.r, 1e-6))) * 100).toFixed(0)} %`);
+        }
         console.log(`wrote ${out}_${shot}.png at ${app.t.toFixed(0)} s, exposure EV ${cs.exposureEv?.toFixed(2)} (metered ${cs.meteredEv?.toFixed(2)})`);
         shot++;
     }
