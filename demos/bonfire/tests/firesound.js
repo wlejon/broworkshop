@@ -14,8 +14,8 @@ const out = args.out ?? `${bro.app.cacheDir}/fire`, SR = 48000;
 const roar = new SynthGraph({ ...ROAR, duration: s }), crack = new SynthGraph(CRACK);
 const sound = createFireSound(null, [0, 0, 0]);
 sound.update(0, { power: kW * 1000, flare: 1, steam });
-const { roar: roarGain, hiss: hissGain, cutoff } = sound.now;
-const held = roar.render({ seed: 3, sampleRate: SR, params: { 'roar.gain': roarGain, 'hiss.gain': hissGain, 'rlp.cutoff': cutoff } }).getChannelData(0);
+const { roar: roarGain, rumble: rumbleGain, hiss: hissGain, cutoff } = sound.now;
+const held = roar.render({ seed: 3, sampleRate: SR, params: { 'roar.gain': roarGain, 'rumble.gain': rumbleGain, 'hiss.gain': hissGain, 'rlp.cutoff': cutoff } }).getChannelData(0);
 // (The flames flare at the puffing rate, ~2.7 Hz for a fire 0.3 m across: the roar swells with them.)
 const mix = new Float32Array(Math.round(s * SR));
 for (let i = 0; i < mix.length && i < held.length; i++) mix[i] = held[i] * (1 + 0.35 * Math.sin(2 * Math.PI * 2.7 * i / SR + 0.6 * Math.sin(2 * Math.PI * 0.4 * i / SR)));
@@ -29,7 +29,7 @@ for (let t = -Math.log(Math.random()) / rate; t < s - 0.2; t += -Math.log(Math.r
 }
 const rms = (a) => 20 * Math.log10(Math.sqrt(a.reduce((x, v) => x + v * v, 0) / a.length) + 1e-12);
 const peak = (a) => 20 * Math.log10(a.reduce((x, v) => Math.max(x, Math.abs(v)), 0) + 1e-12);
-console.log(`a fire of ${kW} kW: roar ${roarGain.toFixed(3)} below ${cutoff.toFixed(0)} Hz, hiss ${hissGain.toFixed(3)}; ${n} cracks over ${s} s`);
+console.log(`a fire of ${kW} kW: roar ${roarGain.toFixed(3)} (rumble ${rumbleGain.toFixed(3)}) below ${cutoff.toFixed(0)} Hz, hiss ${hissGain.toFixed(3)}; ${n} cracks over ${s} s`);
 console.log(`  the roar alone: ${rms(roarOnly).toFixed(1)} dB rms, ${peak(roarOnly).toFixed(1)} dB peak: ${bro.ear.quality(roarOnly, { sampleRate: SR }).text}`);
 const one = crack.render({ seed: 1, sampleRate: SR }).getChannelData(0);
 console.log(`  a crack: ${(one.length / SR * 1000).toFixed(0)} ms, ${peak(one).toFixed(1)} dB peak: ${bro.ear.quality(one, { sampleRate: SR }).text}`);
