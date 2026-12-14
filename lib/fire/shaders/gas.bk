@@ -41,7 +41,9 @@ const GLOW_N: f32 = 128.0;
 const FLAMELET_HEAT: f32 = 1600.0;         // glow.js's
 const SHEET_BURN: f32 = 2.0e6;
 const ROW: i32 = 16;                      // k_meter's floats a row
-const TAR: f32 = 0.15;           // the share of the gas wood gives off that condenses as it cools
+@knob const PILOT_FUEL: f32 = 0.02;     // the fuel's share of the gas at which a flame on the wood burns at PILOT_BURNS; leaner, faster
+@knob const PILOT_BURNS: f32 = 20.0;   // 1/s: how fast a flame on the wood burns the fuel about it (a stick's flame, rising its few cm)
+const TAR: f32 = 0.15;         // the share of the gas wood gives off that condenses as it cools
 const HOTTEST: f32 = 2400.0;       // K
 pub const FASTEST: f32 = 10.0;     // m/s, the most a face's flow is let be
 
@@ -318,9 +320,14 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     // from a flame on the wood finer than the cells, which holds the gas
     // about it alight however its fuel is thinned in them.
     for (var i: i32 = 0; i < count; i += 1) {
-        let s = sources[2 * i];
-        if (length(p - s.xyz) > s.w) { continue; }
-        let e = sources[2 * i + 1];
+        // (Each about a stretch of wood: within r of the line from its
+        // middle half its length either way.)
+        let s = sources[3 * i];
+        let ax = sources[3 * i + 2].xyz;
+        let d = p - s.xyz;
+        let along = clamp(dot(d, ax) / max(dot(ax, ax), 1e-12), -1.0, 1.0);
+        if (length(d - along * ax) > s.w) { continue; }
+        let e = sources[3 * i + 1];
         let perM3 = e.w;                                      // (1 / the volume of the cells it gives into)
         let added = (e.x + e.z) * perM3 * dt;                 // kg/m3
         if (added <= 0.0) { continue; }
@@ -354,7 +361,13 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     }
     let kindled = max(smoothstep(540.0, 740.0, temp), smoothstep(900.0, 1200.0, flaming));
     let lights = max(kindled * smoothstep(LIGHTS - 200.0, LIGHTS + 100.0, temp + canBurn * HEAT / CP), piloted);
-    let burnt = canBurn * (1.0 - exp(-dt * MIX / mixed)) * lights * q.x;     // kg/m3
+    // (Where the wood's own flame holds it, finer than the cells, its fuel
+    // burns in that flame, the air it wants reaching it there, as fast as
+    // a stick's flame burns it on its way up: what rises out burns on in
+    // the cells its heat lights above.)
+    // (A flame given little fuel is short, and burns it the sooner.)
+    let pilotRate = PILOT_BURNS * clamp(PILOT_FUEL / max(fuel, 1e-6), 1.0, 15.0);
+    let burnt = canBurn * max(1.0 - exp(-dt * MIX / mixed), piloted * (1.0 - exp(-dt * pilotRate))) * lights * q.x;     // kg/m3
     q.y -= burnt;
     q.w = min(q.x, q.w + burnt * STOICH / AIR_O2);
     let given = burnt * HEAT / dt;                                          // W/m3
