@@ -43,6 +43,10 @@ const report = () => {
         const rows = [0.1, 0.3, 0.5, 0.8, 1.1, 1.5, 2.0].map((z) => Math.min(Math.round(z / cell), m.centre.length - 1));
         console.log('     ' + rows.map((y) => `${(y * cell).toFixed(1)}m soot ${(m.soot[y] * 1e6).toFixed(1)} pale ${(m.pale[y] * 1e6).toFixed(1)} fuel ${(m.fuel[y] * 1e6).toFixed(1)} mg, smoke up ${(m.paleUp[y] * 1000).toFixed(3)} g/s, glow ${(m.seen[y] / peak * 100).toFixed(1)}%`).join(' | '));
         const fuelIn = app.wood.flatMap((w) => w.piece.segs).reduce((a, s) => a + s.fuel, 0), up = m.paleUp[Math.round(1.0 / cell)];
+        const radiated = m.light.reduce((a, b) => a + b, 0), hottest = Math.max(...m.centre) + 290;
+        console.log(`     radiates ${(radiated / Math.max(total, 1) * 100).toFixed(0)} % of its heat (wood fires: 20-35 %), hottest on its middle ${hottest.toFixed(0)} K`);
+        const fvMost = Math.max(...m.fvMost), sootUp = m.sootUp[Math.round(1.0 / cell)];
+        console.log(`     soot: most ${(fvMost * 1e6).toFixed(2)} ppm by volume (wood flames: ~0.5-2), its yield at 1 m ${(sootUp / Math.max(fuelIn, 1e-9) * 100).toFixed(2)} % of the fuel (wood: ~1-1.5 %)`);
         console.log(`     smoke yield at 1 m: ${(up / Math.max(fuelIn, 1e-9) * 100).toFixed(1)} % of the fuel (wood flaming: ~1 %)`);
     }
 };

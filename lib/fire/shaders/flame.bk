@@ -20,6 +20,7 @@ const GLOW_N: f32 = 128.0;
 const BLUE: f32 = 1.5e-4;                  // cd/m2 of a metre of gas burning at 1 W/m3: the faint blue of CH and C2 in the flame's sheet
 const SMOKE_SIGMA: f32 = 7600.0;           // m2/kg: wood smoke's extinction per its mass
 const SMOKE_ALBEDO: f32 = 0.9;
+const FLAMELET_SHARE: f32 = 0.3;           // glow.js's
 
 pub struct Seen {
     light: vec3<f32>,    // cd/m2 toward the eye
@@ -33,7 +34,12 @@ fn within(ext: f32, pass: f32, step: f32) -> f32 { return ext * step < 1e-3 ? st
 fn glow(table: texture2d<vec4<f32>>, s: sampler, temp: f32) -> vec3<f32> {
     let u = ((temp - GLOW_FROM) / (GLOW_TO - GLOW_FROM) * (GLOW_N - 1.0) + 0.5) / GLOW_N;
     if (u <= 0.5 / GLOW_N) { return vec3<f32>(0.0); }
-    return table.sample_lod(s, vec2<f32>(min(u, 1.0), 0.5), 0.0).xyz;
+    return table.sample_lod(s, vec2<f32>(min(u, 1.0), 0.25), 0.0).xyz;
+}
+
+// The light a watt of the soot in a flame's sheet gives, cd (glow.js's second row).
+fn sheet(table: texture2d<vec4<f32>>, s: sampler) -> vec3<f32> {
+    return table.sample_lod(s, vec2<f32>(0.5, 0.75), 0.0).xyz;
 }
 
 // The fire seen from `eye` along unit dir, no further than `far`, through a
@@ -74,7 +80,12 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f3
         let burn = SHOW_BURN * m.w * m.w;
         let r = q - heart;
         let lit = fire / max(dot(r, r), 0.04) * (1.0 / 12.566) + around;
-        let given = glow(table, custom::linear, temp) * k550 + vec3<f32>(0.15, 0.35, 1.0) * (BLUE * burn) + lit * (SMOKE_ALBEDO * smoke);
+        // (Its soot glows at the cell's heat, or where it burns, as its
+        // flame's sheet does, whichever the brighter: glow.js, FLAMELET.)
+        let mean = glow(table, custom::linear, temp) * k550;
+        let flamelets = sheet(table, custom::linear) * (FLAMELET_SHARE * burn);   // (cd a W: as much each way)
+        let soots = select(dot(flamelets, vec3<f32>(0.2126, 0.7152, 0.0722)) > dot(mean, vec3<f32>(0.2126, 0.7152, 0.0722)), flamelets, mean);
+        let given = soots + vec3<f32>(0.15, 0.35, 1.0) * (BLUE * burn) + lit * (SMOKE_ALBEDO * smoke);
         let ext = soot + vec3<f32>(smoke);
         // (Each step's own light, seen through what of it lies before it.)
         let pass = exp(-ext * step);

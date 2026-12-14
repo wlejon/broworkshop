@@ -14,7 +14,7 @@ const RHO = 500;
 const PHYSICS_STEP = 1 / 120;
 const CARRY_AT = 0.65;   // m: what is carried, over the fire it is laid on
 
-export async function start({ canvas = document.getElementById('stage'), lay = true } = {}) {
+export async function start({ canvas = document.getElementById('stage'), lay = true, knobs = {} } = {}) {
     const fit = () => {
         canvas.setAttribute('width', String(window.innerWidth || 1600));
         canvas.setAttribute('height', String(window.innerHeight || 900));
@@ -55,7 +55,7 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     };
     if (lay) for (const p of teepee([0, 0, 0])) await add(p);
     for (const p of woodpile([1.6, 0, 0.9])) await add(p);
-    const fires = await createFires({ scene });
+    const fires = await createFires({ scene, knobs });
 
     // The view: about a point on the ground, from a little above it.
     const view = { at: [0.3, 0.25, 0.3], yaw: -0.6, pitch: 0.42, far: 2.6 };

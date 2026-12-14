@@ -9,7 +9,9 @@
   <script type="module">
     import { start } from "/app/main.js";
     // (A test drives the app itself: ?still leaves it unstarted.)
-    if (!location.search.includes('still')) start().then((app) => { globalThis.bonfire = app; app.run(); });
+    // (Under a test, its arguments KNOB=value set the gas's @knobs: SOOTS=0.08.)
+    const knobs = Object.fromEntries((globalThis.scriptArgs ?? []).map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
+    if (!location.search.includes('still')) start({ knobs }).then((app) => { globalThis.bonfire = app; app.run(); });
   </script>
 </body>
 </html>
