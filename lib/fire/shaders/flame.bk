@@ -1,0 +1,85 @@
+// A fire's gas (gas.bk) as the eye finds it: the light its soot gives at
+// its heat (glow.js's table: Planck's law, soot's emissivity, the eye's
+// colours, cd/m2), what that soot and the smoke take from the light behind,
+// the faint blue of the burning itself, and the smoke lit by the fire. Places
+// are from the grid's foot, m, y up.
+module flame;
+
+import custom;
+
+const T0: f32 = 290.0;
+const RHO0: f32 = 1.2;
+const SOOT_RHO: f32 = 1800.0;
+const SOOT_KAPPA_550: f32 = 1.1454545e7;   // 1/m per the soot's volume fraction (glow.js)
+const SHOW_HEAT: f32 = 2.5;                // gas.bk's
+const SHOW_SOOT: f32 = 0.02;
+const SHOW_BURN: f32 = 2.0e7;              // W/m3 at a shown 1, as its root
+const GLOW_FROM: f32 = 500.0;              // glow.js's table
+const GLOW_TO: f32 = 2500.0;
+const GLOW_N: f32 = 128.0;
+const BLUE: f32 = 1.5e-4;                  // cd/m2 of a metre of gas burning at 1 W/m3: the faint blue of CH and C2 in the flame's sheet
+const SMOKE_SIGMA: f32 = 7600.0;           // m2/kg: wood smoke's extinction per its mass
+const SMOKE_ALBEDO: f32 = 0.9;
+
+pub struct Seen {
+    light: vec3<f32>,    // cd/m2 toward the eye
+    through: vec3<f32>,  // the share of what lies behind that comes through
+}
+
+// How far of a step's own light gets out of it: its length, less what it
+// takes of itself.
+fn within(ext: f32, pass: f32, step: f32) -> f32 { return ext * step < 1e-3 ? step : (1.0 - pass) / ext; }
+
+fn glow(table: texture2d<vec4<f32>>, s: sampler, temp: f32) -> vec3<f32> {
+    let u = ((temp - GLOW_FROM) / (GLOW_TO - GLOW_FROM) * (GLOW_N - 1.0) + 0.5) / GLOW_N;
+    if (u <= 0.5 / GLOW_N) { return vec3<f32>(0.0); }
+    return table.sample_lod(s, vec2<f32>(min(u, 1.0), 0.5), 0.0).xyz;
+}
+
+// The fire seen from `eye` along unit dir, no further than `far`, through a
+// grid `size` m (wide, tall, deep) of `cells` m cells. `fire` is the light the
+// fire sends out, cd, as from `heart`, to light its smoke; `around` the light
+// about it (cd/m2, as a white sky's).
+pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f32>, dir: vec3<f32>, far: f32, size: vec3<f32>, cell: f32,
+            fire: vec3<f32>, heart: vec3<f32>, around: vec3<f32>, jitter: f32) -> Seen {
+    var out: Seen = Seen(vec3<f32>(0.0), vec3<f32>(1.0));
+    let d = vec3<f32>(abs(dir.x) < 1e-5 ? 1e-5 : dir.x, abs(dir.y) < 1e-5 ? 1e-5 : dir.y, abs(dir.z) < 1e-5 ? 1e-5 : dir.z);
+    let a = (vec3<f32>(-0.5 * size.x, 0.0, -0.5 * size.z) - eye) / d;
+    let b = (vec3<f32>(0.5 * size.x, size.y, 0.5 * size.z) - eye) / d;
+    let lo = min(a, b);
+    let hi = max(a, b);
+    let near_t = max(max(lo.x, max(lo.y, lo.z)), 0.0);
+    let far_t = min(min(hi.x, min(hi.y, hi.z)), far);
+    if (far_t <= near_t) { return out; }
+    // (Steps of most of a cell: a sheet of flame is hardly thicker than one.)
+    let n = min(ceil((far_t - near_t) / (0.8 * cell)) as i32, 220);
+    let step = (far_t - near_t) / (n as f32);
+    for (var i: i32 = 0; i < n; i += 1) {
+        let q = eye + dir * (near_t + step * (i as f32 + jitter));
+        let m = gas.sample_lod(custom::linear, vec3<f32>(q.x / size.x + 0.5, q.y / size.y, q.z / size.z + 0.5), 0.0);
+        if (m.y + m.z + m.w <= 1e-4) { continue; }
+        let temp = T0 + 1000.0 * SHOW_HEAT * m.x;
+        let rho = RHO0 * T0 / temp;
+        // Soot: it glows by its heat as much as it darkens, redder light
+        // coming through it than bluer.
+        let fv = rho * SHOW_SOOT * m.y * m.y / SOOT_RHO;
+        let k550 = SOOT_KAPPA_550 * fv;
+        let soot = vec3<f32>(0.9016, 1.0, 1.1828) * k550;
+        // The smoke, white, scattering the fire's light and the light about.
+        let rim = max(abs(q.x) / (0.5 * size.x), abs(q.z) / (0.5 * size.z));
+        let inside = (1.0 - smoothstep(0.6, 0.95, rim)) * (1.0 - smoothstep(0.8, 0.98, q.y / size.y));
+        let smoke = SMOKE_SIGMA * rho * SHOW_SOOT * m.z * m.z * inside;
+        let burn = SHOW_BURN * m.w * m.w;
+        let r = q - heart;
+        let lit = fire / max(dot(r, r), 0.04) * (1.0 / 12.566) + around;
+        let given = glow(table, custom::linear, temp) * k550 + vec3<f32>(0.15, 0.35, 1.0) * (BLUE * burn) + lit * (SMOKE_ALBEDO * smoke);
+        let ext = soot + vec3<f32>(smoke);
+        // (Each step's own light, seen through what of it lies before it.)
+        let pass = exp(-ext * step);
+        let own = vec3<f32>(within(ext.x, pass.x, step), within(ext.y, pass.y, step), within(ext.z, pass.z, step));
+        out.light += given * own * out.through;
+        out.through *= pass;
+        if (max(out.through.x, max(out.through.y, out.through.z)) < 0.003) { break; }
+    }
+    return out;
+}

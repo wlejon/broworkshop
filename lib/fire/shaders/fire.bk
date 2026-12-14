@@ -1,0 +1,45 @@
+// A fire's flames and smoke on the box that stands about its gas's grid:
+// flame.bk marched through it, in front of whatever is nearer than it.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import flame;
+
+struct Params {
+    foot: vec3<f32>,     // the grid's foot, world m
+    t: f32,
+    size: vec3<f32>,     // its extent, m
+    cell: f32,
+    fire: vec3<f32>,     // the light it sends out, cd
+    heart: vec3<f32>,    // from where, m from its foot
+    around: vec3<f32>,   // the light about it, cd/m2
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var gas: texture3d<vec4<f32>>;
+@binding(4, 2) var glow: texture2d<vec4<f32>>;
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let dist = max(length(v.world_pos), 1e-3);
+    let dir = v.world_pos / dist;
+    let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
+    let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
+    let jitter = fract(52.9829189 * fract(dot(v.pixel + 5.588 * floor(fract(params.t * 1.7) * 61.0), vec2<f32>(0.06711056, 0.00583715))));
+    let c = flame::seen(gas, glow, scene::camera.eye_world.xyz - params.foot, dir, far, params.size, params.cell, params.fire, params.heart,
+                        params.around, jitter);
+    // (What covers it carries its light: a pixel is what lies behind times
+    // what comes through, and the light.)
+    let cover = clamp(1.0 - (c.through.x + c.through.y + c.through.z) / 3.0, 0.0, 1.0);
+    let bright = max(c.light.x, max(c.light.y, c.light.z));
+    let shown = max(cover, bright > 0.0 ? 0.02 : 0.0);
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.roughness = 1.0;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.0;
+    out.emissive = c.light / max(shown, 0.02);
+    out.alpha = shown;
+    return out;
+}
