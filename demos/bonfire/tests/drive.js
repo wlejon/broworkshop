@@ -65,6 +65,12 @@ const report = () => {
         for (let y = 0; y < m.seen.length; y++) if (m.seen[y] > 0.02 * peak) tip = (y + 1) * cell;
         const D = 0.3, hesk = Math.max(0.235 * (total / 1000) ** 0.4 - 1.02 * D, 0);
         const unburnt = m.fuel.reduce((a, b) => a + b, 0);
+        if (f.sparks) {
+            const all = f.sparks.read(), live = [];
+            for (let i = 0; i < all.length; i += 8) if (all[i + 7] > 0 && all[i + 3] > 650) live.push(all.subarray(i, i + 8));
+            const ys = live.map((s) => s[1]).sort((a, b) => a - b), Ts = live.map((s) => s[3]).sort((a, b) => a - b), mid = (a) => a[a.length >> 1] ?? 0;
+            console.log(`   sparks: ${f.sparks.flung} flung, ${live.length} glowing, heights ${mid(ys).toFixed(2)} / ${(ys.at(-1) ?? 0).toFixed(2)} m (middle / most), heat ${mid(Ts).toFixed(0)} K, radius ${(mid(live.map((s) => s[7]).sort((a, b) => a - b)) * 1000).toFixed(2)} mm`);
+        }
         console.log(`   fire at ${f.foot[0].toFixed(2)},${f.foot[2].toFixed(2)}: shines ${(f.shines ?? [0, 0, 0]).map((c) => c.toFixed(0)).join('/')} cd; its gas gives ${(total / 1000).toFixed(1)} kW (its wood ${(f.power / 1000).toFixed(1)}, handed it last step ${(f.handed.fuel * 15e3).toFixed(1)} in ${f.handed.sources} sources over ${(f.handed.dt * 1000).toFixed(1)} ms), unburnt in it ${(unburnt * 1000).toFixed(1)} g, 99 % below ${L99.toFixed(2)} m, glow to ${tip.toFixed(2)} m, Heskestad ${hesk.toFixed(2)} m`);
         // Up its middle: the heat there, the soot and the glow in each height's row.
         const rows = [0.1, 0.3, 0.5, 0.8, 1.1, 1.5, 2.0].map((z) => Math.min(Math.round(z / cell), m.centre.length - 1));

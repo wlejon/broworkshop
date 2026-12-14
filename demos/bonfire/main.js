@@ -78,6 +78,9 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
             w.look.node.destroy();
             wood.splice(wood.indexOf(w), 1);
             if (held === w) app.carry(null);
+            // (Char snapping throws its sparks.)
+            const hot = w.piece.segs.reduce((a, s) => Math.max(a, s.Ts), 0);
+            if (hot > 800) fires.fling(w.pose.slice(0, 3), 12 + Math.floor(20 * Math.random()), hot, w.bodyR);
             for (const { piece, at } of parts) {
                 const a = rotate(w.pose.slice(3), [0, at, 0]);
                 place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], ...w.pose.slice(3)], v, Math.max(w.bodyR, 0.006));
