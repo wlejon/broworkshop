@@ -1,23 +1,76 @@
-// main.js — a clearing at night: a fire laid in a ring of stones, a heap of
-// wood beside it, and a box of matches. Carry wood to the fire, or lay
-// another fire, and light it.
+// main.js — a clearing at night: campfires and roaring bonfires laid in a
+// ring of stones, a heap of wood beside it, and a box of matches.
 //
-//   left drag    carry a piece of wood (Q / E turn it as it is carried)
-//   F            strike a match on the wood under the pointer
-//   right drag   look round; wheel nearer or further; W A S D walk
+//   1 / 2 / 3 / 4  switch fire preset (Campfire / Log Cabin / Big Bonfire / Giant Pyre)
+//   left drag      carry a piece of wood (Q / E turn it as it is carried)
+//   F              strike a match on the wood under the pointer
+//   G              cycle breeze (calm / light / gusty)
+//   right drag     orbit camera; wheel zoom; W A S D walk; H toggle HUD
 import { Piece } from "/lib/fire/wood.js";
 import { createFires } from "/lib/fire/fires.js";
 import { createLog } from "/lib/fire/logs.js";
-import { teepee, woodpile, mulberry } from "/app/pile.js";
+import { teepee, logCabin, bigBonfire, giantPyre, woodpile, mulberry } from "/app/pile.js";
 import { hook, Rows } from "/lib/nature/build.js";
 import { stoneNode } from "/lib/nature/stones.js";
 import { loadScan } from "/lib/nature/scans.js";
 
 const RHO = 500;
-const PHYSICS_STEP = 1 / 120;
-const CARRY_AT = 0.65;   // m: what is carried, over the fire it is laid on
+const CARRY_AT = 0.72;
 
-export async function start({ canvas = document.getElementById('stage'), lay = true, knobs = {} } = {}) {
+export const PRESETS = {
+    teepee: {
+        label: 'Campfire',
+        pit: 0.44,
+        stoneRing: 0.56,
+        stoneCount: 11,
+        cell: 0.045,
+        pileAt: [1.6, 0, 0.9],
+        view: { at: [0.3, 0.28, 0.3], yaw: -0.6, pitch: 0.42, far: 2.6 },
+        build: () => teepee([0, 0, 0]),
+        lightCount: 2,
+    },
+    cabin: {
+        label: 'Log Cabin',
+        pit: 0.72,
+        stoneRing: 0.88,
+        stoneCount: 15,
+        cell: 0.06,
+        pileAt: [2.1, 0, 1.1],
+        view: { at: [0.2, 0.52, 0.15], yaw: -0.62, pitch: 0.36, far: 3.6 },
+        build: () => logCabin([0, 0, 0]),
+        lightCount: 6,
+    },
+    bonfire: {
+        label: 'Big Bonfire',
+        pit: 0.82,
+        stoneRing: 0.98,
+        stoneCount: 16,
+        cell: 0.068,
+        pileAt: [2.3, 0, 1.2],
+        view: { at: [0.15, 0.65, 0.1], yaw: -0.58, pitch: 0.34, far: 4.1 },
+        build: () => bigBonfire([0, 0, 0]),
+        lightCount: 9,
+    },
+    pyre: {
+        label: 'Giant Pyre',
+        pit: 1.05,
+        stoneRing: 1.24,
+        stoneCount: 20,
+        cell: 0.08,
+        pileAt: [2.8, 0, 1.4],
+        view: { at: [0.1, 0.85, 0.1], yaw: -0.55, pitch: 0.30, far: 5.0 },
+        build: () => giantPyre([0, 0, 0]),
+        lightCount: 10,
+    },
+};
+
+export async function start({
+    canvas = document.getElementById('stage'),
+    lay = true,
+    preset = 'teepee',
+    knobs = {},
+    onHud = null,
+} = {}) {
     const fit = () => {
         canvas.setAttribute('width', String(window.innerWidth || 1600));
         canvas.setAttribute('height', String(window.innerHeight || 900));
@@ -25,82 +78,97 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     fit();
     window.addEventListener('resize', fit);
     const scene = canvas.getContext('scene');
-    // (The eye adapts to the fire, as it does at night, but no further than a dark clearing's.)
-    // (Metered on the brightest tenth of the view, the fire when it is in it.)
-    scene.setExposure({ mode: 'auto', minEv: 3, maxEv: 10, lowPercent: 0.9, highPercent: 0.995, compensation: 0, speedUp: 1.5, speedDown: 0.7 });
+    if (!scene) return null;
+    scene.setExposure({ mode: 'auto', minEv: 3.0, maxEv: 7.0, lowPercent: 0.82, highPercent: 0.99, compensation: -0.25, speedUp: 1.8, speedDown: 0.8 });
     scene.setToneMap({ mode: 'agx' });
-    // (The flames are marched from a point jittered each render: gathered
-    // over a dozen renders, their grain settles to their light.)
     scene.setTemporalAA({ scale: 1 });
-    scene.setAmbient({ color: [0.25, 0.32, 0.5], intensity: 0.02 });
+    scene.setAmbient({ color: [0.25, 0.32, 0.5], intensity: 0.025 });
     scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.08 });
 
-    // The ground, its fire pit, its stones.
-    // (Their matter scanned: earth, grit, rock.)
     const scans = Object.fromEntries(['earth', 'gravel', 'rock', 'moss'].map((n) => [n, loadScan(n)]));
+    const cfg0 = PRESETS[preset] ?? PRESETS.teepee;
     const ground = scene.createMesh({ name: 'ground', mesh: 'plane', halfW: 30, halfD: 30, color: [1, 1, 1, 1], roughness: 0.95 });
-    await hook(ground, 'ground', { earth_size: scans.earth.size, grit_size: scans.gravel.size, pit: 0.44 },
+    await hook(ground, 'ground', { earth_size: scans.earth.size, grit_size: scans.gravel.size, pit: cfg0.pit, ember_glow: 0, t: 0 },
         { earth: scans.earth.matter, earth_relief: scans.earth.relief, grit: scans.gravel.matter, grit_relief: scans.gravel.relief });
+
     const world = bro.dynamics.createWorld();
     world.addBox({ position: [0, -1, 0], half: [30, 1, 30], mass: 0, friction: 0.9 });
-    // The ring: stones of three shapes, each its own size, turn and tone,
-    // sunk a little in the earth, and black with smoke on their inner faces.
-    const rand = mulberry(11), ring = [new Rows(), new Rows(), new Rows()];
-    for (let i = 0; i < 11; i++) {
-        const a = (i + 0.3 * rand()) / 11 * 2 * Math.PI, r = 0.54 + 0.04 * rand(), s = 0.075 + 0.035 * rand(), tone = 0.8 + 0.4 * rand();
-        const at = [r * Math.cos(a), s * 0.3, r * Math.sin(a)];
-        ring[i % 3].add(rand() * 6.283, 0.15 * (rand() - 0.5), 0.15 * (rand() - 0.5), s * 1.2, at[0], at[1], at[2], tone, tone * 0.97, tone * 0.93, s * 1.2);
-        world.addSphere({ position: [at[0], s * 0.45, at[2]], radius: s * 0.8, mass: 0, friction: 0.8 });
-    }
-    for (const [k, rows] of ring.entries()) {
-        const node = await stoneNode(scene, { name: `stones ${k}`, rows, seed: 70 + k, worn: 0.6, rings: [40, 18], reach: [3, 0],
-            look: { size: scans.rock.size, fine: 0.5, moss_share: 0, hearth: [0, 0], sooted: 0.9, dry: 1 },
-            maps: { rock: scans.rock.matter, rock_relief: scans.rock.relief, moss: scans.moss.matter } });
-        node.castsShadow = true;
+
+    let stoneNodes = [];
+    let stoneBodies = [];
+    const rand = mulberry(11);
+
+    async function buildStoneRing(cfg) {
+        for (const n of stoneNodes) n.destroy();
+        for (const b of stoneBodies) world.removeBody(b);
+        stoneNodes = [];
+        stoneBodies = [];
+        const rRand = mulberry(11);
+        const ring = [new Rows(), new Rows(), new Rows()];
+        const count = cfg.stoneCount;
+        for (let i = 0; i < count; i++) {
+            const a = (i + 0.3 * rRand()) / count * 2 * Math.PI;
+            const r = cfg.stoneRing + 0.045 * rRand();
+            const s = (0.08 + 0.038 * rRand()) * Math.min(1.35, 0.85 + cfg.pit * 0.45);
+            const tone = 0.8 + 0.4 * rRand();
+            const at = [r * Math.cos(a), s * 0.3, r * Math.sin(a)];
+            ring[i % 3].add(rRand() * 6.283, 0.15 * (rRand() - 0.5), 0.15 * (rRand() - 0.5), s * 1.2, at[0], at[1], at[2], tone, tone * 0.97, tone * 0.93, s * 1.2);
+            stoneBodies.push(world.addSphere({ position: [at[0], s * 0.45, at[2]], radius: s * 0.8, mass: 0, friction: 0.8 }));
+        }
+        for (const [k, rows] of ring.entries()) {
+            const node = await stoneNode(scene, {
+                name: `stones ${k}`, rows, seed: 70 + k, worn: 0.6, rings: [32, 14], reach: [3, 0],
+                look: { size: scans.rock.size, fine: 0.5, moss_share: 0, hearth: [0, 0], sooted: 0.9, dry: 1 },
+                maps: { rock: scans.rock.matter, rock_relief: scans.rock.relief, moss: scans.moss.matter },
+            });
+            node.castsShadow = true;
+            stoneNodes.push(node);
+        }
     }
 
-    // The wood: what is laid in the pit, and the heap.
+    await buildStoneRing(cfg0);
+
     const wood = [];
-    // (A body as thick as the piece is now, as heavy as what is left of it:
-    // char weighs a quarter of the wood it was.)
-    // (`most`, if given, the thickest it may be: a piece broken from another
-    // starts within the body it broke from, or the solver flings it out of
-    // what that body lay on; and its ends a little short of its
-    // neighbours'.)
     const bodyOf = (piece, pose, velocity = null, most = Infinity) => {
-        // (No thinner than 6 mm: the solver holds nothing finer.)
         const r = Math.max(Math.min(piece.thickness, most), 0.006), each = piece.length / piece.n;
-        const mass = piece.segs.reduce((a, s) => a + Math.PI * s.r * s.r * each * (s.char > 0.5 * s.r ? RHO / 4 : RHO), 0);
+        let mass = 0;
+        for (const s of piece.segs) mass += Math.PI * s.r * s.r * each * (s.char > 0.5 * s.r ? RHO / 4 : RHO);
         return world.addCylinder({
-            position: pose.slice(0, 3), rotation: pose.slice(3), radius: r, halfHeight: Math.max(piece.length / 2 - 0.002, 0.01), mass: Math.max(mass, 1e-3),
-            friction: 0.85, angularDamping: 0.3, linearDamping: 0.1, material: 'wood',
+            position: pose.slice(0, 3), rotation: pose.slice(3), radius: r, halfHeight: Math.max(piece.length / 2 - 0.002, 0.01),
+            mass: Math.max(mass, 1e-3),
+            friction: 0.85, angularDamping: 0.35, linearDamping: 0.15, material: 'wood',
             ...(velocity ? { velocity: Array.from(velocity.slice(0, 3)), angular: Array.from(velocity.slice(3, 6)) } : {}),
         });
     };
     const place = async (piece, pose, velocity = null, most = Infinity) => {
         const look = await createLog(scene, piece, rand() * 100);
-        const w = { piece, body: bodyOf(piece, pose, velocity, most), bodyR: Math.min(piece.thickness, most), look, pose: pose.slice(), carried: false };
-        look.place(pose);
+        const pCopy = [pose[0], pose[1], pose[2], pose[3], pose[4], pose[5], pose[6]];
+        const w = { piece, body: bodyOf(piece, pCopy, velocity, most), bodyR: Math.min(piece.thickness, most), look, pose: pCopy, carried: false, castsShadow: true };
+        look.place(pCopy);
         wood.push(w);
         return w;
     };
     const add = ({ length, radius, moisture, pose }) => place(new Piece({ length, radius, moisture }), pose);
-    // A piece burnt through falls apart where it has; one burnt thinner
-    // stands as thin as it is.
+
+    const audio = new AudioContext();
+    let fires = await createFires({ scene, audio, cell: cfg0.cell, knobs });
+    let activePreset = preset;
+
     const settle = (w) => {
         const parts = w.piece.breaks();
         if (parts) {
             const v = world.velocity(w.body);
             world.removeBody(w.body);
             w.look.node.destroy();
-            wood.splice(wood.indexOf(w), 1);
+            const idx = wood.indexOf(w);
+            if (idx >= 0) wood.splice(idx, 1);
             if (held === w) app.carry(null);
-            // (Char snapping throws its sparks.)
-            const hot = w.piece.segs.reduce((a, s) => Math.max(a, s.Ts), 0);
-            if (hot > 800) fires.fling(w.pose.slice(0, 3), 12 + Math.floor(20 * Math.random()), hot, w.bodyR);
+            let hot = 0;
+            for (const s of w.piece.segs) if (s.Ts > hot) hot = s.Ts;
+            if (hot > 800) fires.fling(w.pose.slice(0, 3), 16 + Math.floor(24 * Math.random()), hot, w.bodyR);
             for (const { piece, at } of parts) {
                 const a = rotate(w.pose.slice(3), [0, at, 0]);
-                place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], ...w.pose.slice(3)], v, Math.max(w.bodyR, 0.006));
+                place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], w.pose[3], w.pose[4], w.pose[5], w.pose[6]], v, Math.max(w.bodyR, 0.006));
             }
         } else if (w.piece.thickness < 0.8 * w.bodyR && w.bodyR > 0.0075 && !w.carried) {
             const v = world.velocity(w.body);
@@ -109,100 +177,211 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
             w.bodyR = w.piece.thickness;
         }
     };
-    if (lay) for (const p of teepee([0, 0, 0])) await add(p);
-    for (const p of woodpile([1.6, 0, 0.9])) await add(p);
-    // (What is heard: the fires' sounds, heard from the eye.)
-    const audio = new AudioContext();
-    const fires = await createFires({ scene, audio, knobs });
 
-    // The view: about a point on the ground, from a little above it.
-    const view = { at: [0.3, 0.25, 0.3], yaw: -0.6, pitch: 0.42, far: 2.6 };
+    const layoutPieces = async (cfg, shouldLay) => {
+        if (shouldLay) {
+            for (const p of cfg.build()) await add(p);
+        }
+        for (const p of woodpile(cfg.pileAt)) await add(p);
+    };
+    await layoutPieces(cfg0, lay);
+
+    const view = { at: [...cfg0.view.at], yaw: cfg0.view.yaw, pitch: cfg0.view.pitch, far: cfg0.view.far };
     const look = () => {
-        const c = Math.cos(view.pitch), eye = [view.at[0] + view.far * c * Math.sin(view.yaw), view.at[1] + view.far * Math.sin(view.pitch), view.at[2] + view.far * c * Math.cos(view.yaw)];
+        const c = Math.cos(view.pitch);
+        const eye = [
+            view.at[0] + view.far * c * Math.sin(view.yaw),
+            view.at[1] + view.far * Math.sin(view.pitch),
+            view.at[2] + view.far * c * Math.cos(view.yaw),
+        ];
         scene.setCamera({ eye, target: view.at, fov: 55, near: 0.05 });
-        audio.setListenerPosition(...eye);
-        const f = [view.at[0] - eye[0], view.at[1] - eye[1], view.at[2] - eye[2]], n = Math.hypot(...f);
-        audio.setListenerOrientation(f[0] / n, f[1] / n, f[2] / n, 0, 1, 0);
+        audio.setListenerPosition(eye[0], eye[1], eye[2]);
+        const fx = view.at[0] - eye[0], fy = view.at[1] - eye[1], fz = view.at[2] - eye[2];
+        const n = Math.hypot(fx, fy, fz) || 1;
+        audio.setListenerOrientation(fx / n, fy / n, fz / n, 0, 1, 0);
     };
     look();
 
-    // Carrying, and matches.
     let held = null, heldYaw = 0, pointer = [0, 0];
+    const windModes = [
+        { name: 'Calm', vec: [0, 0] },
+        { name: 'Breeze', vec: [1.3, 0.4] },
+        { name: 'Gusty', vec: [2.8, 0.9] },
+    ];
+    let windIdx = 0;
+
     const ray = (x, y) => scene.unprojectLocal(x, y);
     const pick = (x, y) => {
         const r = ray(x, y);
-        const hit = r && world.raycast(r.origin, r.dir, 20);
+        const hit = r && world.raycast(r.origin, r.dir, 24);
         return hit ? { w: wood.find((w) => w.body === hit.body), point: hit.point } : null;
     };
+
+    let lastEmberUniform = -1;
+    let loadingPreset = false;
+
     const app = {
-        scene, world, wood, fires, view, look,
-        /** Hold `w` (or let it go, null). */
+        scene, world, wood,
+        get fires() { return fires; },
+        view, look,
+        get preset() { return activePreset; },
+        get windName() { return windModes[windIdx].name; },
+        wind: [0, 0],
+
         carry(w) {
             if (held) held.carried = false;
             held = w;
             if (w) { w.carried = true; heldYaw = 0; }
         },
-        /** Where what is carried goes: a point in the world. */
         holdAt: null,
-        /** A match struck at segment `i` of `w`, or the one nearest `point`. */
+
         strike(w, point) {
             let best = 0, d = Infinity;
-            w.piece.segs.forEach((_, i) => {
-                const a = rotate(w.pose.slice(3), [0, w.piece.along(i), 0]), q = [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2]];
-                const e = point ? (q[0] - point[0]) ** 2 + (q[1] - point[1]) ** 2 + (q[2] - point[2]) ** 2 : Math.abs(i - (w.piece.n - 1) / 2);
+            const segs = w.piece.segs;
+            for (let i = 0; i < segs.length; i++) {
+                const a = rotate(w.pose.slice(3), [0, w.piece.along(i), 0]);
+                const qx = w.pose[0] + a[0], qy = w.pose[1] + a[1], qz = w.pose[2] + a[2];
+                const e = point
+                    ? (qx - point[0]) ** 2 + (qy - point[1]) ** 2 + (qz - point[2]) ** 2
+                    : Math.abs(i - (w.piece.n - 1) / 2);
                 if (e < d) { d = e; best = i; }
-            });
+            }
             w.piece.light(best);
         },
+
+        /** Pre-ignite a newly laid bonfire so large presets come alive quickly. */
+        ignitePreset(count = null) {
+            const cfg = PRESETS[activePreset] ?? PRESETS.teepee;
+            const n = count ?? cfg.lightCount;
+            const targets = wood.slice(0, Math.min(n, wood.length));
+            for (const w of targets) {
+                for (let i = 0; i < w.piece.n; i++) {
+                    w.piece.light(i, 65e3, 14);
+                }
+            }
+        },
+
+        /** Switch fire size preset on the fly (Campfire / Log Cabin / Big Bonfire / Giant Pyre). */
+        async loadPreset(name, { ignite = true } = {}) {
+            const cfg = PRESETS[name];
+            if (!cfg || loadingPreset) return;
+            loadingPreset = true;
+            try {
+                app.carry(null);
+                app.holdAt = null;
+                fires.destroy();
+                for (const w of wood) {
+                    world.removeBody(w.body);
+                    w.look.node.destroy();
+                }
+                wood.length = 0;
+                activePreset = name;
+                ground.setShaderUniform('pit', cfg.pit);
+                ground.setShaderUniform('ember_glow', 0);
+                lastEmberUniform = 0;
+                await buildStoneRing(cfg);
+                fires = await createFires({ scene, audio, cell: cfg.cell, knobs });
+                await layoutPieces(cfg, true);
+                view.at = [...cfg.view.at];
+                view.yaw = cfg.view.yaw;
+                view.pitch = cfg.view.pitch;
+                view.far = cfg.view.far;
+                look();
+                if (ignite) app.ignitePreset();
+            } finally {
+                loadingPreset = false;
+            }
+        },
+
         t: 0,
         owed: 0,
-        /** dt s on. */
         step(dt) {
+            if (loadingPreset) return;
             app.t += dt;
             if (held && app.holdAt) {
                 const p = world.pose(held.body), to = app.holdAt;
-                // (No faster than a hand carries wood, 2.5 m/s.)
-                let v = [(to[0] - p[0]) * 8, (to[1] - p[1]) * 8, (to[2] - p[2]) * 8];
-                const fast = Math.hypot(...v);
-                if (fast > 2.5) v = v.map((c) => c * 2.5 / fast);
-                // (Held level, turned as asked.)
+                let vx = (to[0] - p[0]) * 8, vy = (to[1] - p[1]) * 8, vz = (to[2] - p[2]) * 8;
+                const fast = Math.hypot(vx, vy, vz);
+                if (fast > 2.8) { const sc = 2.8 / fast; vx *= sc; vy *= sc; vz *= sc; }
                 const want = mul([0, Math.sin(heldYaw / 2), 0, Math.cos(heldYaw / 2)], [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
-                const q = p.slice(3), dq = mul(want, [-q[0], -q[1], -q[2], q[3]]), s = dq[3] < 0 ? -1 : 1;
-                world.setVelocity(held.body, v, [dq[0] * s * 20, dq[1] * s * 20, dq[2] * s * 20]);
+                const dq = mul(want, [-p[3], -p[4], -p[5], p[6]]), s = dq[3] < 0 ? -1 : 1;
+                world.setVelocity(held.body, [vx, vy, vz], [dq[0] * s * 20, dq[1] * s * 20, dq[2] * s * 20]);
             }
-            // (In even steps, however the frames come: a stack of wood
-            // stepped unevenly creeps and falls.)
-            app.owed = Math.min(app.owed + dt, 0.1);
-            while (app.owed >= PHYSICS_STEP) { world.step(PHYSICS_STEP, 2); app.owed -= PHYSICS_STEP; }
-            for (const w of wood) {
-                w.pose = Array.from(world.pose(w.body));
-                w.look.place(w.pose);
+
+            // Fixed-step physics: 1/120 while carrying or settling initially, 1/60 once calm (2x less CPU on 50-log pyres)
+            const physStep = (held || app.t < 4.0) ? (1 / 120) : (1 / 60);
+            app.owed = Math.min(app.owed + dt, 0.08);
+            while (app.owed >= physStep - 1e-6) {
+                world.step(physStep, 2);
+                app.owed -= physStep;
             }
-            fires.step(dt, wood);
-            for (const w of [...wood]) {
+
+            for (let i = 0; i < wood.length; i++) {
+                const w = wood[i];
+                const bp = world.pose(w.body);
+                const wp = w.pose;
+                wp[0] = bp[0]; wp[1] = bp[1]; wp[2] = bp[2];
+                wp[3] = bp[3]; wp[4] = bp[4]; wp[5] = bp[5]; wp[6] = bp[6];
+                w.look.place(wp);
+            }
+
+            // Gusty wind modulation when wind > 0
+            const wm = windModes[windIdx].vec;
+            if (wm[0] !== 0 || wm[1] !== 0) {
+                const gust = 0.72 + 0.42 * Math.sin(app.t * 0.7) + 0.22 * Math.sin(app.t * 1.9 + 1.1);
+                app.wind[0] = wm[0] * gust;
+                app.wind[1] = wm[1] * gust;
+            } else {
+                app.wind[0] = 0;
+                app.wind[1] = 0;
+            }
+
+            fires.step(dt, wood, app.wind);
+
+            // Update glowing ember bed under the bonfire
+            const eg = fires.emberGlow;
+            if (Math.abs(eg - lastEmberUniform) > 0.004 || eg > 0.01) {
+                ground.setShaderUniform('ember_glow', eg);
+                ground.setShaderUniform('t', app.t);
+                lastEmberUniform = eg;
+            }
+
+            const activeFires = fires.fires;
+            for (let i = wood.length - 1; i >= 0; i--) {
+                const w = wood[i];
                 w.look.update(app.t);
-                // (Wood in a fire has its flames all about it, lighting it from
-                // every side: it throws no shadow of the fire's light.)
-                w.look.node.castsShadow = !fires.fires.some((f) => Math.hypot(w.pose[0] - f.foot[0], w.pose[2] - f.foot[2]) < 0.5);
+                let inFire = false;
+                for (let fi = 0; fi < activeFires.length; fi++) {
+                    const f = activeFires[fi];
+                    if (Math.hypot(w.pose[0] - f.foot[0], w.pose[2] - f.foot[2]) < f.shadowRadius) { inFire = true; break; }
+                }
+                const wantShadow = !inFire;
+                if (w.castsShadow !== wantShadow) {
+                    w.castsShadow = wantShadow;
+                    w.look.node.castsShadow = wantShadow;
+                }
                 if (!w.piece.left) {
                     world.removeBody(w.body);
                     w.look.node.destroy();
-                    wood.splice(wood.indexOf(w), 1);
+                    wood.splice(i, 1);
                     if (held === w) app.carry(null);
-                } else settle(w);
+                } else {
+                    settle(w);
+                }
             }
         },
     };
 
-    // Input.
+    // Input
     const keys = new Set();
     const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const holdUnder = ([x, y]) => {
         const r = ray(x, y);
         if (!r || r.dir[1] > -0.02) return;
-        // (Carried at hip height, over a laid fire, where the pointer's ray meets it.)
         const t = (CARRY_AT - r.origin[1]) / r.dir[1], g = (0.02 - r.origin[1]) / r.dir[1];
-        app.holdAt = t > 0 ? [r.origin[0] + r.dir[0] * t, CARRY_AT, r.origin[2] + r.dir[2] * t] : [r.origin[0] + r.dir[0] * g, CARRY_AT, r.origin[2] + r.dir[2] * g];
+        app.holdAt = t > 0
+            ? [r.origin[0] + r.dir[0] * t, CARRY_AT, r.origin[2] + r.dir[2] * t]
+            : [r.origin[0] + r.dir[0] * g, CARRY_AT, r.origin[2] + r.dir[2] * g];
     };
     let turning = null;
     canvas.addEventListener('mousedown', (e) => {
@@ -216,7 +395,7 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
         const p = local(e);
         if (turning) {
             view.yaw -= (p[0] - turning[0]) * 0.006;
-            view.pitch = Math.min(1.4, Math.max(0.08, view.pitch + (p[1] - turning[1]) * 0.005));
+            view.pitch = Math.min(1.4, Math.max(0.06, view.pitch + (p[1] - turning[1]) * 0.005));
             turning = p;
             look();
         }
@@ -228,21 +407,34 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
         if (e.button === 0 && held) { app.carry(null); app.holdAt = null; }
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    canvas.addEventListener('wheel', (e) => { view.far = Math.min(8, Math.max(0.6, view.far * Math.exp(e.deltaY * 0.001))); look(); });
+    canvas.addEventListener('wheel', (e) => { view.far = Math.min(12, Math.max(0.6, view.far * Math.exp(e.deltaY * 0.001))); look(); });
     window.addEventListener('keydown', (e) => {
         const k = e.key.toLowerCase();
         keys.add(k);
         if (k === 'f') { const got = pick(...pointer); if (got?.w) app.strike(got.w, got.point); }
+        else if (k === '1') app.loadPreset('teepee');
+        else if (k === '2') app.loadPreset('cabin');
+        else if (k === '3') app.loadPreset('bonfire');
+        else if (k === '4') app.loadPreset('pyre');
+        else if (k === 'g') windIdx = (windIdx + 1) % windModes.length;
     });
     window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
-    let last = 0;
+    let last = 0, fpsFrames = 0, fpsLast = 0, fpsNow = 60;
     const frame = (now) => {
         const dt = last ? Math.min((now - last) / 1000, 1 / 20) : 1 / 60;
         last = now;
-        const walk = 1.2 * dt, f = [-Math.sin(view.yaw), -Math.cos(view.yaw)], side = [f[1], -f[0]];
-        const step = (k, d) => { if (keys.has(k)) { view.at[0] += d[0] * walk; view.at[2] += d[1] * walk; look(); } };
-        step('w', f); step('s', [-f[0], -f[1]]); step('d', [-side[0], -side[1]]); step('a', side);
+        fpsFrames++;
+        if (!fpsLast) fpsLast = now;
+        if (now - fpsLast >= 500) {
+            fpsNow = (fpsFrames * 1000) / (now - fpsLast);
+            fpsFrames = 0;
+            fpsLast = now;
+            if (onHud) onHud({ fps: fpsNow, powerKW: fires.power / 1000, pieces: wood.length, preset: PRESETS[activePreset]?.label ?? activePreset, wind: app.windName });
+        }
+        const walk = 1.6 * dt, f = [-Math.sin(view.yaw), -Math.cos(view.yaw)], side = [f[1], -f[0]];
+        const move = (k, d) => { if (keys.has(k)) { view.at[0] += d[0] * walk; view.at[2] += d[1] * walk; look(); } };
+        move('w', f); move('s', [-f[0], -f[1]]); move('d', [-side[0], -side[1]]); move('a', side);
         if (held && keys.has('q')) heldYaw += 2 * dt;
         if (held && keys.has('e')) heldYaw -= 2 * dt;
         app.step(dt);

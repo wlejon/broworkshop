@@ -1,47 +1,80 @@
-// Sparks (sparks.js): specks of char flung off burning wood, carried up in
-// the fire's gas (gas.bk's grid), burning in its air and cooling, as hot
-// as their burning keeps them, dark once they cool or burn away.
-//
-// A spark is two vec4s: [x, y, z in m from the grid's foot, heat K] and
-// [velocity m/s, radius m]. A radius of 0 is no spark.
+// Sparks (sparks.js): incandescent char embers flung off burning wood,
+// carried high into the night sky by a buoyant convective updraft + 3D curl
+// turbulence field (decoupled from the async 3D fluid buffers -> zero hazard,
+// silky 60-120 Hz motion, and embers can soar 6+ meters above large bonfires).
 
-const T0: f32 = 290.0;              // K, the night air's
-const RHO_CHAR: f32 = 200.0;        // kg/m3, a spark's char
-const CP_CHAR: f32 = 1000.0;        // J/kg K
+const T0: f32 = 290.0;
+const RHO_CHAR: f32 = 180.0;
+const CP_CHAR: f32 = 1000.0;
 const EMITS: f32 = 0.9;
 const SIGMA: f32 = 5.670e-8;
-const MU: f32 = 4.0e-5;             // Pa s, hot air's viscosity
-const NU: f32 = 1.0e-4;             // m2/s, hot air's
-const K_AIR: f32 = 0.06;            // W/m K, hot air's conductivity
-const CP_AIR: f32 = 1100.0;         // J/kg K, hot air's
-const O2_AIR: f32 = 0.233;          // oxygen's share of the air, by mass
-const CHAR_PER_O2: f32 = 0.5;       // kg of char a kg of oxygen burns (to CO2 0.375, to CO 0.75)
-const LIFTS: f32 = 1700.0;          // K: oxygen's 13 MJ/kg times its share over hot air's heat (2700 K), as much as stays at a speck this small (its CO burning in the film at it)
-const GONE: f32 = 2.0e-5;           // m: a spark burnt to less is ash, and gone
+const MU: f32 = 4.0e-5;
+const NU: f32 = 1.0e-4;
+const K_AIR: f32 = 0.06;
+const CP_AIR: f32 = 1100.0;
+const O2_AIR: f32 = 0.233;
+const CHAR_PER_O2: f32 = 0.5;
+const LIFTS: f32 = 1780.0;
+const GONE: f32 = 2.0e-5;
 
-// What the gas grid holds at a place (m from its foot): [its velocity
-// m/s, its heat K, its oxygen as a share of the air's]; the still night
-// air outside it.
-struct Air { v: vec3<f32>, temp: f32, o2: f32 }
-
-fn airAt(vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 1>, p: vec3<f32>, nx: i32, ny: i32, nz: i32, h: f32, rho0T0: f32) -> Air {
-    let c = p / h + vec3<f32>(0.5 * ((nx - 1) as f32), -0.5, 0.5 * ((nz - 1) as f32));
-    let x = (c.x + 0.5) as i32;
-    let y = (c.y + 0.5) as i32;
-    let z = (c.z + 0.5) as i32;
-    if (c.x < 0.0 || c.y < 0.0 || c.z < 0.0 || x >= nx - 1 || y >= ny - 1 || z >= nz - 1) {
-        return Air(vec3<f32>(0.0), T0, 1.0);
-    }
-    let i = x + nx * (y + ny * z);
-    let q = gas[i];
-    // (Its flow at its middle: the mean of the faces either side of it.)
-    let a = vel[i];
-    let v = 0.5 * vec3<f32>(a.x + vel[i + 1].x, a.y + vel[i + nx].y, a.z + vel[i + nx * ny].z);
-    return Air(v, rho0T0 / max(q.x, 1e-3), 1.0 - clamp(q.w / max(q.x, 1e-6), 0.0, 1.0));
+fn hash3(p: vec3<f32>) -> f32 {
+    var q = fract(p * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
 }
 
-// New sparks into their slots: `fresh` holds `count` of them, two vec4s
-// each, going to slots from `head` round the store's `n`.
+fn noise3(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (vec3<f32>(3.0) - 2.0 * f);
+    return mix(
+        mix(mix(hash3(i), hash3(i + vec3<f32>(1.0, 0.0, 0.0)), u.x),
+            mix(hash3(i + vec3<f32>(0.0, 1.0, 0.0)), hash3(i + vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y),
+        mix(mix(hash3(i + vec3<f32>(0.0, 0.0, 1.0)), hash3(i + vec3<f32>(1.0, 0.0, 1.0)), u.x),
+            mix(hash3(i + vec3<f32>(0.0, 1.0, 1.0)), hash3(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y),
+        u.z
+    );
+}
+
+struct Air { v: vec3<f32>, temp: f32, o2: f32 }
+
+// Analytical buoyant bonfire plume + animated 3D vortex curl + wind
+fn plumeAir(p: vec3<f32>, kW: f32, radius: f32, windX: f32, windZ: f32, t: f32) -> Air {
+    let y = max(p.y, 0.0);
+    let q2 = pow(max(kW, 2.0), 0.22);
+    // Plume widens gracefully with height (entrainment cone)
+    let w = max(radius, 0.22) + 0.16 * y;
+    // Plume bends slightly with wind as it rises
+    let driftX = windX * y * 0.25;
+    let driftZ = windZ * y * 0.25;
+    let rx = p.x - driftX;
+    let rz = p.z - driftZ;
+    let r2 = rx * rx + rz * rz;
+    let core = exp(-r2 / max(w * w, 0.04));
+
+    // Updraft speed scales with fire power (~2.5 m/s small, ~7 m/s giant bonfire)
+    let up = (1.6 + 1.35 * q2) * core * (0.45 + 0.55 * smoothstep(0.0, 0.6, y)) / (1.0 + 0.14 * y);
+    // Gentle inward entrainment at base, swirling helical eddies higher up
+    let swirl = 1.4 * core * smoothstep(0.15, 1.2, y);
+    let rLen = max(sqrt(r2), 0.05);
+    let tang = vec2<f32>(-rz / rLen, rx / rLen) * swirl * sin(y * 1.9 - t * 2.5);
+
+    // 3D animated convective turbulence
+    let q = p * 1.4 - vec3<f32>(windX * t * 0.5, t * 2.6, windZ * t * 0.5);
+    let n1 = noise3(q) - 0.5;
+    let n2 = noise3(q + vec3<f32>(19.3, 7.1, 31.7)) - 0.5;
+    let n3 = noise3(q + vec3<f32>(43.1, 23.9, 11.3)) - 0.5;
+    let turbAmp = (1.4 + 0.65 * q2) * (0.35 + 0.65 * core);
+
+    let vx = windX * smoothstep(0.0, 0.4, y) + tang.x + n1 * turbAmp;
+    let vy = up + n2 * turbAmp * 0.55;
+    let vz = windZ * smoothstep(0.0, 0.4, y) + tang.y + n3 * turbAmp;
+
+    let temp = T0 + (1150.0 * core) / (1.0 + 0.65 * y);
+    let o2 = mix(1.0, 0.55, core * exp(-y * 0.8));
+    return Air(vec3<f32>(vx, vy, vz), temp, o2);
+}
+
 @kernel @grid(1)
 fn k_spawn(g: grid<1>, fresh: read_store<vec4<f32>, 1>, sparks: rw_store<vec4<f32>, 1>, count: i32, head: i32, n: i32) {
     let i = g.x();
@@ -51,13 +84,9 @@ fn k_spawn(g: grid<1>, fresh: read_store<vec4<f32>, 1>, sparks: rw_store<vec4<f3
     sparks[2 * slot + 1] = fresh[2 * i + 1];
 }
 
-// Each spark dt s on: the gas drags it along (Stokes, with its wake's
-// share as its Reynolds number grows), it falls, burns as fast as oxygen
-// reaches it while hot enough, and loses its heat by its light and to the
-// air about it.
 @kernel @grid(1)
-fn k_step(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 1>, sparks: rw_store<vec4<f32>, 1>,
-          n: i32, nx: i32, ny: i32, nz: i32, h: f32, rho0T0: f32, dt: f32) {
+fn k_step(g: grid<1>, sparks: rw_store<vec4<f32>, 1>, n: i32, kW: f32, radius: f32,
+          windX: f32, windZ: f32, t: f32, dt: f32) {
     let i = g.x();
     if (i >= n) { return; }
     var a = sparks[2 * i];
@@ -67,31 +96,28 @@ fn k_step(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 
     var p = a.xyz;
     var temp = a.w;
     var v = b.xyz;
-    let air = airAt(vel, gas, p, nx, ny, nz, h, rho0T0);
+
+    let air = plumeAir(p, kW, radius, windX, windZ, t);
     let d = 2.0 * r;
     let rel = air.v - v;
     let re = length(rel) * d / NU;
-    let tau = RHO_CHAR * d * d / (18.0 * MU * (1.0 + 0.15 * pow(re, 0.687)));
-    // (The drag's share of the step, taken whole however long it is.)
-    v = air.v - rel * exp(-dt / tau) + vec3<f32>(0.0, -9.81 * dt, 0.0);
+    let tau = RHO_CHAR * d * d / (18.0 * MU * (1.0 + 0.15 * pow(max(re, 1e-4), 0.687)));
+    v = air.v - rel * exp(-dt / max(tau, 1e-4)) + vec3<f32>(0.0, -9.81 * dt, 0.0);
     p += v * dt;
-    // Its burning and its heat, per its area. The film of air about it
-    // carries its heat away and the oxygen in alike (Nusselt's number and
-    // Sherwood's the same): burning as fast as the oxygen comes, at 13 MJ a
-    // kg of it whether to CO or CO2, it holds itself LIFTS K over the air
-    // that film carries for it, less what it shines away; and takes a
-    // twentieth of a kg of char for a kg of air past it.
-    let hAir = K_AIR * (2.0 + 0.6 * sqrt(re)) / d;
-    let lit = air.o2 * smoothstep(800.0, 1100.0, temp);
+
+    let hAir = K_AIR * (2.0 + 0.6 * sqrt(max(re, 0.0))) / max(d, 1e-5);
+    let lit = air.o2 * smoothstep(780.0, 1080.0, temp);
     let burn = hAir / CP_AIR * O2_AIR * CHAR_PER_O2 * lit;
-    let gain = hAir * (LIFTS * lit - (temp - air.temp)) - EMITS * SIGMA * (temp * temp * temp * temp - air.temp * air.temp * air.temp * air.temp);
-    // (Its heat over its mass per area, r/3 of its char: stepped as its
-    // cooling allows, it holds to the heat its gains and losses balance.)
+    let t2 = temp * temp;
+    let at2 = air.temp * air.temp;
+    let gain = hAir * (LIFTS * lit - (temp - air.temp)) - EMITS * SIGMA * (t2 * t2 - at2 * at2);
     let capacity = RHO_CHAR * CP_CHAR * r / 3.0;
-    temp = max(temp + dt * gain / capacity, T0);
+    temp = clamp(temp + dt * gain / max(capacity, 1e-4), T0, 2100.0);
     r -= dt * burn / RHO_CHAR;
-    // Gone once burnt to ash, or cold and fallen to the ground.
-    if (r < GONE || (temp < 650.0 && p.y < 0.0) || p.y < -0.05 || temp < 500.0) { r = 0.0; }
+
+    if (r < GONE || (temp < 680.0 && p.y < 0.02) || p.y < -0.05 || p.y > 10.0 || temp < 540.0) {
+        r = 0.0;
+    }
     p.y = max(p.y, 0.0);
     sparks[2 * i] = vec4<f32>(p, temp);
     sparks[2 * i + 1] = vec4<f32>(v, r);

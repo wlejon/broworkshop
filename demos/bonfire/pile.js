@@ -1,33 +1,119 @@
-// pile.js — wood laid for a fire, and wood lying about: each piece's length,
-// radius and pose ([x, y, z, qx, qy, qz, qw], its middle, its length along
-// its y).
+// pile.js — wood laid for fires of any scale, and wood lying about:
+// each piece has { length, radius, moisture?, pose: [x, y, z, qx, qy, qz, qw] }
+// with its length along its local y axis.
 
 const tilt = (yaw, lean) => {
-    // About y by yaw, then leaning its top by `lean` from upright, outward.
     const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cl = Math.cos(lean / 2), sl = Math.sin(lean / 2);
-    // q = q_yaw * q_lean(about x)
     return [cy * sl, sy * cl, -sy * sl, cy * cl];
 };
+
+const horiz = (yaw) => mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
 
 /** A teepee at `at`: kindling laid crossways under sticks leaning in to a point. */
 export function teepee(at, { sticks = 7, rand = mulberry(7) } = {}) {
     const out = [];
-    // Kindling: thin splits, crossed.
     for (let i = 0; i < 6; i++) {
         const yaw = i * Math.PI / 6 + 0.2 * rand(), len = 0.2 + 0.06 * rand(), r = 0.005 + 0.003 * rand();
-        const q = mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
+        const q = horiz(yaw);
         out.push({ length: len, radius: r, moisture: 0.06, pose: [at[0], at[1] + r + 2 * r * i, at[2], ...q] });
     }
-    // The sticks, leaning in over it, their tops about a ring just wide
-    // enough that they rest against each other and not in each other.
     const ring = 1.1 * 0.025 / Math.sin(Math.PI / sticks);
     for (let i = 0; i < sticks; i++) {
         const yaw = (i + 0.15 * rand()) / sticks * 2 * Math.PI, len = 0.45 + 0.12 * rand(), r = 0.015 + 0.01 * rand(), lean = 0.3 + 0.06 * rand();
         const q = tilt(yaw, lean);
-        // (Its top in toward the middle, its foot out on the ground.)
         const up = rotateY(q), flat = Math.hypot(up[0], up[2]);
         const top = [at[0] - up[0] / flat * ring, at[1] + len * up[1] + r, at[2] - up[2] / flat * ring];
         out.push({ length: len, radius: r, pose: [top[0] - up[0] * len / 2, top[1] - up[1] * len / 2, top[2] - up[2] * len / 2, ...q] });
+    }
+    return out;
+}
+
+/**
+ * A sturdy crisscross log-cabin bonfire at `at` with dry kindling & heart logs
+ * inside the crib so it roars quickly into a tall, lively bonfire.
+ */
+export function logCabin(at, { tiers = 6, span = 0.88, radius = 0.036, taper = 0.18, rand = mulberry(19) } = {}) {
+    const out = [];
+    // Inner dry kindling crib at the base (first entries so initial lighting catches immediately)
+    for (let i = 0; i < 8; i++) {
+        const yaw = (i / 8) * Math.PI + 0.25 * (rand() - 0.5);
+        const len = span * (0.48 + 0.14 * rand());
+        const r = 0.009 + 0.004 * rand();
+        const q = horiz(yaw);
+        const ox = (rand() - 0.5) * span * 0.22;
+        const oz = (rand() - 0.5) * span * 0.22;
+        out.push({ length: len, radius: r, moisture: 0.05, pose: [at[0] + ox, at[1] + r + i * 0.022, at[2] + oz, ...q] });
+    }
+    // Crisscross log tiers (two parallel logs per tier, alternating X and Z)
+    let y = at[1];
+    for (let t = 0; t < tiers; t++) {
+        const frac = t / Math.max(tiers - 1, 1);
+        const r = radius * (1.0 - 0.15 * frac) * (0.94 + 0.12 * rand());
+        const len = span * (1.0 - taper * frac) * (0.96 + 0.08 * rand());
+        const sep = len * 0.36;
+        const alongZ = (t & 1) === 1;
+        const baseYaw = alongZ ? Math.PI * 0.5 : 0;
+        y += (t === 0 ? r : 1.92 * r);
+        for (const side of [-1, 1]) {
+            const yaw = baseYaw + (rand() - 0.5) * 0.05;
+            const q = horiz(yaw);
+            const px = at[0] + (alongZ ? side * sep : (rand() - 0.5) * 0.02);
+            const pz = at[2] + (alongZ ? (rand() - 0.5) * 0.02 : side * sep);
+            out.push({ length: len, radius: r, moisture: 0.08, pose: [px, y, pz, ...q] });
+        }
+        // Add an inner cross-split on lower/mid tiers to feed a rich blazing core
+        if (t > 0 && t < tiers - 1 && (t & 1) === 0) {
+            const q = horiz(baseYaw + 0.2 * (rand() - 0.5));
+            out.push({
+                length: len * 0.72, radius: r * 0.62, moisture: 0.06,
+                pose: [at[0] + (rand() - 0.5) * 0.06, y, at[2] + (rand() - 0.5) * 0.06, ...q],
+            });
+        }
+    }
+    return out;
+}
+
+/**
+ * A massive roaring bonfire pyre: wide multi-tier log crib with inner splits
+ * and leaning outer logs (~42 pieces) for testing huge fires at >= 60 Hz.
+ */
+export function giantPyre(at, { rand = mulberry(42) } = {}) {
+    const out = logCabin(at, { tiers: 8, span: 1.24, radius: 0.044, taper: 0.24, rand });
+    // Add a ring of tall split logs leaning inward against the crib
+    const leanCount = 12;
+    const baseR = 0.78;
+    for (let i = 0; i < leanCount; i++) {
+        const yaw = (i + 0.25 * (rand() - 0.5)) / leanCount * 2 * Math.PI;
+        const len = 0.92 + 0.2 * rand();
+        const r = 0.026 + 0.012 * rand();
+        const lean = 0.44 + 0.08 * rand();
+        const q = tilt(yaw, lean);
+        const up = rotateY(q), flat = Math.hypot(up[0], up[2]);
+        const foot = [at[0] + up[0] / flat * (-baseR), at[1] + r, at[2] + up[2] / flat * (-baseR)];
+        out.push({
+            length: len, radius: r, moisture: 0.08,
+            pose: [foot[0] + up[0] * len * 0.5, foot[1] + up[1] * len * 0.5, foot[2] + up[2] * len * 0.5, ...q],
+        });
+    }
+    return out;
+}
+
+/** A substantial bonfire teepee with thick split logs around a dry kindling heart. */
+export function bigBonfire(at, { sticks = 14, rand = mulberry(29) } = {}) {
+    const out = [];
+    // Rich dry kindling & split heart so the tall bonfire teepee ignites vigorously
+    for (let i = 0; i < 10; i++) {
+        const yaw = i * Math.PI / 5 + 0.25 * rand(), len = 0.42 + 0.14 * rand(), r = 0.010 + 0.005 * rand();
+        out.push({ length: len, radius: r, moisture: 0.05, pose: [at[0] + (rand() - 0.5) * 0.14, at[1] + r + i * 0.024, at[2] + (rand() - 0.5) * 0.14, ...horiz(yaw)] });
+    }
+    const ring = 0.20;
+    for (let i = 0; i < sticks; i++) {
+        const yaw = (i + 0.2 * rand()) / sticks * 2 * Math.PI;
+        const len = 0.90 + 0.24 * rand(), r = 0.024 + 0.014 * rand(), lean = 0.36 + 0.08 * rand();
+        const q = tilt(yaw, lean);
+        const up = rotateY(q), flat = Math.hypot(up[0], up[2]);
+        const top = [at[0] - up[0] / flat * ring, at[1] + len * up[1] + r, at[2] - up[2] / flat * ring];
+        out.push({ length: len, radius: r, moisture: 0.07, pose: [top[0] - up[0] * len / 2, top[1] - up[1] * len / 2, top[2] - up[2] * len / 2, ...q] });
     }
     return out;
 }
@@ -44,7 +130,6 @@ export function woodpile(at, { count = 14, rand = mulberry(3) } = {}) {
     return out;
 }
 
-// The piece's length direction (its y) under q.
 function rotateY([x, y, z, w]) { return [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)]; }
 
 function mul([ax, ay, az, aw], [bx, by, bz, bw]) {

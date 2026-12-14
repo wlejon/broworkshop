@@ -1,5 +1,6 @@
-// A fire's flames and smoke on the box that stands about its gas's grid:
-// flame.bk marched through it, in front of whatever is nearer than it.
+// A fire's flames and smoke rendered via a tight screen-space bounding quad
+// derived from the fire volume's 3D AABB: skips pixels outside the fire box
+// completely while avoiding box-edge seams and working seamlessly up close.
 module hook;
 
 import mesh;
@@ -20,19 +21,55 @@ struct Params {
 @binding(4, 1) var gas: texture3d<vec4<f32>>;
 @binding(4, 2) var glow: texture2d<vec4<f32>>;
 
-// (It is drawn as one face across the whole view just before the eye, each
-// pixel marching from the eye through what of the box its ray crosses: so
-// nothing in the box hides the flames before it, the eye may be in it, and
-// the box's own edges and seams are never drawn.)
+// Project the 8 world-space AABB corners into NDC to build a tight view-aligned
+// quad right in front of the near plane. If the eye is inside/near the box,
+// fall back to full screen so close-up flames never clip.
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
-    // (Each corner to the view's corner on its own side, whatever its z: its
-    // near and far faces both span the view, one turned away and not drawn,
-    // and its sides fall to lines, drawing nothing.)
-    // (Its corners, a little past the view's, at 0.08 m before the eye.)
     let d = 0.08;
-    let view = vec4<f32>(sign(v_in.pos.x) * 1.2 * d / scene::camera.proj[0].x, sign(v_in.pos.y) * 1.2 * d / abs(scene::camera.proj[1].y), -d, 0.0);
-    let world = scene::camera.eye_world.xyz + (scene::camera.inv_view * view).xyz;
+    let relFoot = params.foot - scene::camera.eye_world.xyz;
+    let hx = 0.5 * params.size.x;
+    let hz = 0.5 * params.size.z;
+    let hy = params.size.y;
+
+    var minNdc = vec2<f32>(1.0e6, 1.0e6);
+    var maxNdc = vec2<f32>(-1.0e6, -1.0e6);
+    var insideNear: bool = false;
+
+    for (var i: i32 = 0; i < 8; i += 1) {
+        let cx = select((i & 1) == 0, -hx, hx);
+        let cy = select((i & 2) == 0, 0.0, hy);
+        let cz = select((i & 4) == 0, -hz, hz);
+        let pRel = relFoot + vec3<f32>(cx, cy, cz);
+        let vp = scene::camera.view * vec4<f32>(pRel, 1.0);
+        if (vp.z > -0.15) {
+            insideNear = true;
+        } else {
+            let clip = scene::camera.proj * vp;
+            let ndc = clip.xy / max(clip.w, 1e-4);
+            minNdc = min(minNdc, ndc);
+            maxNdc = max(maxNdc, ndc);
+        }
+    }
+
+    var lo: vec2<f32> = vec2<f32>(-1.05, -1.05);
+    var hi: vec2<f32> = vec2<f32>(1.05, 1.05);
+    if (!insideNear) {
+        lo = clamp(minNdc - vec2<f32>(0.03, 0.03), vec2<f32>(-1.05), vec2<f32>(1.05));
+        hi = clamp(maxNdc + vec2<f32>(0.03, 0.03), vec2<f32>(-1.05), vec2<f32>(1.05));
+        // If completely offscreen, collapse to zero area
+        if (hi.x <= lo.x || hi.y <= lo.y) {
+            lo = vec2<f32>(0.0);
+            hi = vec2<f32>(0.0);
+        }
+    }
+
+    // Engine proj[1].y is negated (Vulkan Y-down), so convert NDC back to view xy
+    let sx = select(v_in.pos.x < 0.0, lo.x, hi.x);
+    let sy = select(v_in.pos.y < 0.0, lo.y, hi.y);
+    let viewX = sx * d / scene::camera.proj[0].x;
+    let viewY = sy * d / scene::camera.proj[1].y;
+    let world = scene::camera.eye_world.xyz + (scene::camera.inv_view * vec4<f32>(viewX, viewY, -d, 0.0)).xyz;
     let centre = params.foot + vec3<f32>(0.0, 0.5 * params.size.y, 0.0);
     v.pos = (world - centre) / params.size;
     return v;
@@ -44,14 +81,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let dir = v.world_pos / dist;
     let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
     let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
-    let jitter = fract(52.9829189 * fract(dot(v.pixel + 5.588 * floor(fract(params.t * 1.7) * 61.0), vec2<f32>(0.06711056, 0.00583715))));
+    // Spatiotemporal IGN jitter for smooth TAA integration at low step counts
+    let frameIdx = scene::camera.frame.x;
+    let jitter = fract(52.9829189 * fract(dot(v.pixel + vec2<f32>(5.588238 * fract(frameIdx * 0.6180339887) * 64.0), vec2<f32>(0.06711056, 0.00583715))));
     let c = flame::seen(gas, glow, scene::camera.eye_world.xyz - params.foot, dir, far, params.size, params.cell, params.fire, params.heart,
-                        params.around, jitter);
-    // (What covers it carries its light: a pixel is what lies behind times
-    // what comes through, and the light.)
+                        params.around, jitter, params.t);
     let cover = clamp(1.0 - (c.through.x + c.through.y + c.through.z) / 3.0, 0.0, 1.0);
     let bright = max(c.light.x, max(c.light.y, c.light.z));
-    let shown = max(cover, bright > 0.0 ? 0.02 : 0.0);
+    let shown = max(cover, select(bright > 0.001, 0.02, 0.0));
     out.base_color = vec3<f32>(0.0);
     out.specular = 0.0;
     out.roughness = 1.0;

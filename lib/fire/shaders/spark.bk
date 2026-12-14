@@ -1,7 +1,5 @@
-// A fire's sparks drawn (sparks.js): each a streak as long as it moves
-// while a frame is taken, at least a pixel wide, glowing as a black body
-// at its heat (glow.js's table), its light spread over the streak so it
-// gives what the speck it is gives.
+// A fire's sparks drawn (sparks.js): bright incandescent streaks stretched
+// along screen-space velocity with subtle ember twinkle.
 module hook;
 
 import mesh;
@@ -9,8 +7,8 @@ import scene;
 import custom;
 
 struct Params {
-    foot: vec3<f32>,     // its fire's foot, where its sparks are measured from
-    shutter: f32,        // s a frame takes
+    foot: vec3<f32>,
+    shutter: f32,
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var glow: texture2d<vec4<f32>>;
@@ -28,25 +26,21 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     if (2 * k + 1 >= sparks.len()) { v.pos = vec3<f32>(0.0); v.v0 = vec4<f32>(0.0); return v; }
     let a = sparks[2 * k];
     let b = sparks[2 * k + 1];
-    // (None, or too cool to be seen: nothing drawn.)
-    if (b.w <= 0.0 || a.w < 650.0) { v.pos = vec3<f32>(0.0); v.v0 = vec4<f32>(0.0); return v; }
+    if (b.w <= 0.0 || a.w < 680.0) { v.pos = vec3<f32>(0.0); v.v0 = vec4<f32>(0.0); return v; }
     let at = a.xyz + params.foot - scene::camera.eye_world.xyz;
     let away = max(length(at), 1e-3);
     let to_eye = at * (-1.0 / away);
     let pixel = 2.0 * away / (abs(scene::camera.proj[1].y) * max(scene::camera.viewport.y, 1.0));
-    let d = 2.0 * b.w;
-    let wide = max(d, 1.2 * pixel);
-    // (Its streak: how far it moves while the frame is taken, across the view.)
+    let d = 2.6 * b.w;
+    let wide = max(d, 1.65 * pixel);
     let moves = b.xyz * params.shutter;
     let across = moves - to_eye * dot(moves, to_eye);
-    let long = length(across);
+    let long = min(length(across), 0.14);
     var dir = vec3<f32>(0.0, 1.0, 0.0);
     if (long > 1e-6) { dir = across / long; }
     let side = normalize(cross(dir, to_eye));
     v.pos = at + dir * (v_in.pos.y * 0.5 * (long + wide)) + side * (v_in.pos.x * 0.5 * wide);
-    // (The speck's light, d across and d + long along, spread over the
-    // streak drawn; the streak's soft edges hold half its area.)
-    let spread = d * (long + d) / (wide * (long + wide)) * 2.0;
+    let spread = max(d * (long + d) / (wide * (long + wide)) * 2.8, 0.12);
     v.v0 = vec4<f32>(a.w, spread, 0.0, 0.0);
     return v;
 }
@@ -56,9 +50,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.base_color = vec3<f32>(0.0);
     out.specular = 0.0;
     out.sky_visibility = 0.0;
-    out.emissive = 0.9 * blackbody(v.v0.x) * v.v0.y;
-    // (Soft across, and toward its ends.)
     let q = v.uv * 2.0 - vec2<f32>(1.0);
-    out.alpha = (1.0 - q.x * q.x) * (1.0 - smoothstep(0.6, 1.0, abs(q.y))) * step(1.0, v.v0.x);
+    let core = (1.0 - q.x * q.x) * (1.0 - smoothstep(0.45, 1.0, abs(q.y)));
+    out.emissive = 1.15 * blackbody(v.v0.x + 120.0 * core) * v.v0.y;
+    out.alpha = core * step(1.0, v.v0.x);
     return out;
 }

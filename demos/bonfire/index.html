@@ -3,20 +3,62 @@
 <head>
 <meta charset="utf-8">
 <title>Bonfire</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  body { margin: 0; background: #000; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }
+  #stage { display: block; }
+  .hud {
+    position: fixed; pointer-events: none; color: rgba(248, 238, 224, 0.88);
+    font-size: 12px; letter-spacing: 0.02em;
+    background: rgba(12, 10, 9, 0.52); border: 1px solid rgba(255, 195, 130, 0.16);
+    border-radius: 8px; padding: 7px 12px;
+  }
+  #stats { top: 12px; left: 12px; display: none; gap: 12px; align-items: center; }
+  #help { bottom: 12px; left: 12px; display: none; color: rgba(240, 226, 208, 0.72); }
+  .k { color: #ffbe78; font-weight: 600; }
+</style>
 </head>
-<body style="margin:0;background:#000;overflow:hidden">
-  <canvas id="stage" style="display:block"></canvas>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="stats" class="hud"></div>
+  <div id="help" class="hud">
+    <span class="k">1</span> Campfire · <span class="k">2</span> Log Cabin · <span class="k">3</span> Big Bonfire · <span class="k">4</span> Giant Pyre ·
+    <span class="k">G</span> Wind · <span class="k">F</span> Light · <span class="k">LMB</span> Carry (<span class="k">Q/E</span> Turn) · <span class="k">RMB</span> Orbit · <span class="k">WASD</span> Walk · <span class="k">H</span> Hide
+  </div>
   <script type="module">
     import { start } from "/app/main.js";
-    // (A test drives the app itself: ?still leaves it unstarted.)
-    // (Under a test, its arguments KNOB=value set the gas's @knobs: SOOTS=0.08.)
-    const knobs = Object.fromEntries((globalThis.scriptArgs ?? []).map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
-    // (Played, it opens on its fire just lit, a match to two of its kindling; a test lights its own.)
-    if (!location.search.includes('still')) start({ knobs }).then((app) => {
-        globalThis.bonfire = app;
-        if (globalThis.scriptArgs === undefined) for (const w of app.wood.slice(0, 2)) app.strike(w, null);
-        app.run();
+    const args = globalThis.scriptArgs ?? [];
+    const interactive = globalThis.scriptArgs === undefined;
+    const knobs = Object.fromEntries(args.map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
+    const presetArg = args.find((a) => a.startsWith('preset='))?.split('=')[1];
+    const preset = presetArg ?? (interactive ? 'cabin' : 'teepee');
+
+    const statsEl = document.getElementById('stats');
+    const helpEl = document.getElementById('help');
+    let hudVisible = interactive;
+    const syncHud = () => {
+      statsEl.style.display = hudVisible ? 'flex' : 'none';
+      helpEl.style.display = hudVisible ? 'block' : 'none';
+    };
+    syncHud();
+    window.addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() === 'h') { hudVisible = !hudVisible; syncHud(); }
     });
+
+    if (!location.search.includes('still')) {
+      start({
+        preset,
+        knobs,
+        onHud: interactive ? ({ fps, powerKW, pieces, preset: name, wind }) => {
+          statsEl.innerHTML = `<span class="k">${name}</span><span>${fps.toFixed(0)} FPS</span><span>${powerKW.toFixed(0)} kW</span><span>${pieces} logs</span><span>Wind: ${wind}</span>`;
+        } : null,
+      }).then((app) => {
+        if (!app) return;
+        globalThis.bonfire = app;
+        if (interactive) app.ignitePreset();
+        app.run();
+      });
+    }
   </script>
 </body>
 </html>
