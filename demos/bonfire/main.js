@@ -21,7 +21,8 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     window.addEventListener('resize', fit);
     const scene = canvas.getContext('scene');
     // (The eye adapts to the fire, as it does at night, but no further than a dark clearing's.)
-    scene.setExposure({ mode: 'auto', minEv: 1, maxEv: 9, compensation: -0.5, speedUp: 1.5, speedDown: 0.7 });
+    // (Metered on the brightest tenth of the view, the fire when it is in it.)
+    scene.setExposure({ mode: 'auto', minEv: 3, maxEv: 10, lowPercent: 0.9, highPercent: 0.995, compensation: 1, speedUp: 1.5, speedDown: 0.7 });
     scene.setToneMap({ mode: 'agx' });
     scene.setAmbient({ color: [0.25, 0.32, 0.5], intensity: 0.02 });
     scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.08 });

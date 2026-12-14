@@ -34,6 +34,11 @@ const AIR_O2: f32 = 0.233;         // oxygen's mass fraction in air
 const STOICH: f32 = 1.15;          // kg of oxygen a kg of fuel takes (13.1 MJ a kg of oxygen)
 const SIGMA: f32 = 5.67e-8;
 const SOOT_RHO: f32 = 1800.0;      // kg/m3
+const SOOT_KAPPA_550: f32 = 1.1454545e7;   // 1/m per the soot's volume fraction (glow.js)
+const GLOW_FROM: f32 = 500.0;              // glow.js's table
+const GLOW_TO: f32 = 2500.0;
+const GLOW_N: f32 = 128.0;
+const TAR: f32 = 0.15;            // the share of the gas wood gives off that condenses as it cools
 const HOTTEST: f32 = 2400.0;       // K
 pub const FASTEST: f32 = 10.0;     // m/s, the most a face's flow is let be
 
@@ -118,11 +123,15 @@ fn across(u: f32, ll: vec4<f32>, l: vec4<f32>, r: vec4<f32>, rr: vec4<f32>) -> v
     return v * u;
 }
 
-@kernel @grid(3)
-fn k_flux(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32, h: f32) {
-    let x = g.x();
-    let y = g.y();
-    let z = g.z();
+// A cell's store, or beyond the grid's sides and top `air`'s.
+fn storeAt(src: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32, air: vec4<f32>) -> vec4<f32> {
+    if (x < 0 || z < 0 || x > NX - 1 || z > NZ - 1 || y > NY - 1) { return air; }
+    return src[x, max(y, 0), z];
+}
+
+// A cell's store after dt of what flows through its faces (the air beyond
+// the grid holding `air`).
+fn fluxed(vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32, dt: f32, h: f32, air: vec4<f32>) -> vec4<f32> {
     let c = src[x, y, z];
     let most = 0.9 * h / dt;   // (gas.js steps it often enough that the flow, no faster than FASTEST, never nears it)
     let ux0 = clamp(vel[x, y, z].x, -most, most);
@@ -131,24 +140,36 @@ fn k_flux(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 
     let uy1 = clamp(vel[x, min(y + 1, NY - 1), z].y, -most, most);
     let uz0 = clamp(vel[x, y, z].z, -most, most);
     let uz1 = clamp(vel[x, y, min(z + 1, NZ - 1)].z, -most, most);
-    let xm2 = gasAt(src, x - 2, y, z);
-    let xm1 = gasAt(src, x - 1, y, z);
-    let xp1 = gasAt(src, x + 1, y, z);
-    let xp2 = gasAt(src, x + 2, y, z);
-    let ym2 = gasAt(src, x, y - 2, z);
-    let ym1 = gasAt(src, x, y - 1, z);
-    let yp1 = gasAt(src, x, y + 1, z);
-    let yp2 = gasAt(src, x, y + 2, z);
-    let zm2 = gasAt(src, x, y, z - 2);
-    let zm1 = gasAt(src, x, y, z - 1);
-    let zp1 = gasAt(src, x, y, z + 1);
-    let zp2 = gasAt(src, x, y, z + 2);
+    let xm2 = storeAt(src, x - 2, y, z, air);
+    let xm1 = storeAt(src, x - 1, y, z, air);
+    let xp1 = storeAt(src, x + 1, y, z, air);
+    let xp2 = storeAt(src, x + 2, y, z, air);
+    let ym2 = storeAt(src, x, y - 2, z, air);
+    let ym1 = storeAt(src, x, y - 1, z, air);
+    let yp1 = storeAt(src, x, y + 1, z, air);
+    let yp2 = storeAt(src, x, y + 2, z, air);
+    let zm2 = storeAt(src, x, y, z - 2, air);
+    let zm1 = storeAt(src, x, y, z - 1, air);
+    let zp1 = storeAt(src, x, y, z + 1, air);
+    let zp2 = storeAt(src, x, y, z + 2, air);
     let out = across(ux1, xm1, c, xp1, xp2) - across(ux0, xm2, xm1, c, xp1) + across(uy1, ym1, c, yp1, yp2) -
               across(uy0, ym2, ym1, c, yp1) + across(uz1, zm1, c, zp1, zp2) - across(uz0, zm2, zm1, c, zp1);
-    var q: vec4<f32> = c - out * (dt / h);
+    return c - out * (dt / h);
+}
+
+@kernel @grid(3)
+fn k_flux(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32, h: f32) {
+    var q: vec4<f32> = fluxed(vel, src, g.x(), g.y(), g.z(), dt, h, vec4<f32>(RHO0, 0.0, 0.0, 0.0));
     q.x = max(q.x, RHO0 * T0 / HOTTEST);
     q = vec4<f32>(q.x, clamp(q.y, 0.0, q.x), clamp(q.z, 0.0, q.x), clamp(q.w, 0.0, q.x));
-    dst[x, y, z] = q;
+    dst[g.x(), g.y(), g.z()] = q;
+}
+
+// The smoke's store (kg/m3 of pale smoke; the rest unused) through the
+// faces, as the gas goes: none comes in from the air beyond.
+@kernel @grid(3)
+fn k_flux_smoke(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32, h: f32) {
+    dst[g.x(), g.y(), g.z()] = max(fluxed(vel, src, g.x(), g.y(), g.z(), dt, h, vec4<f32>(0.0)), vec4<f32>(0.0));
 }
 
 // How fast the flow shears about a cell (1/s): the size of its gradient.
@@ -274,16 +295,16 @@ fn spin(vel: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32, h: f32) -> vec3<f
 // cell's gas grows by (1/s), for the pressure to make room for, and the heat
 // its burning gave (W/m3).
 @kernel @grid(3)
-fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 3>, sources: read_store<vec4<f32>, 1>,
-          gas_out: write_store<vec4<f32>, 3>, swell: write_store<vec2<f32>, 3>, pale_out: write_store<f32, 3>,
+fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 3>, smoke: read_store<vec4<f32>, 3>, sources: read_store<vec4<f32>, 1>,
+          gas_out: write_store<vec4<f32>, 3>, smoke_out: write_store<vec4<f32>, 3>, swell: write_store<vec2<f32>, 3>, pale_out: write_store<f32, 3>,
           count: i32, dt: f32, h: f32) {
     let x = g.x();
     let y = g.y();
     let z = g.z();
-    var pale: f32 = vel[x, y, z].w;
     // (The open air at the top holds what flows out to it from below: its
     // flow is the pressure's to make room for no more than the sides'.)
     var q: vec4<f32> = gas[x, min(y, NY - 2), z];
+    var pale: f32 = smoke[x, min(y, NY - 2), z].x / q.x;    // its share of the gas
     let p = place(x, y, z, h);
     var grows: f32 = 0.0;     // what swells it, 1/s
 
@@ -296,7 +317,9 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
         let perM3 = e.w;                                      // (1 / the volume of the cells it gives into)
         let added = (e.x + e.z) * perM3 * dt;                 // kg/m3
         if (added <= 0.0) { continue; }
-        pale = (pale * q.x + e.z * perM3 * dt) / (q.x + added);
+        // (Its steam is unseen: so hot, and so thinned in the air as it
+        // cools, it never condenses.)
+        pale = pale * q.x / (q.x + added);
         q += vec4<f32>(added, e.x * perM3 * dt, 0.0, added);
         grows += (e.x + e.z) * perM3 * (T0 + 1000.0 * e.y) / (RHO0 * T0);
     }
@@ -328,11 +351,12 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     q.w = min(q.x, q.w + burnt * STOICH / AIR_O2);
     let given = burnt * HEAT / dt;                                          // W/m3
 
-    // What of the wood's gases does not burn condenses as it cools: tar, a
-    // white smoke.
-    let tar = q.y * (1.0 - exp(-dt * 3.0 * (1.0 - smoothstep(450.0, 600.0, temp))));
-    q.y -= tar;
-    pale += tar / q.x;
+    // What of the wood's gases does not burn is spent as it cools: its tar
+    // (a sixth of it) condenses, a white smoke; the rest (carbon monoxide,
+    // methane, hydrogen) is gone into the air, unseen.
+    let cooled = q.y * (1.0 - exp(-dt * 3.0 * (1.0 - smoothstep(450.0, 600.0, temp))));
+    q.y -= cooled;
+    pale += TAR * cooled / q.x;
 
     // Hot fuel with little air about it makes soot; hot air burns it.
     let made = smoothstep(1100.0, 1500.0, temp) * q.y * SOOTS * dt;
@@ -363,7 +387,9 @@ fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 
     let edge = 1.0 - smoothstep(0.0, 3.0, side);
     q = mix(q, vec4<f32>(RHO0, 0.0, 0.0, 0.0), vec4<f32>(edge));
     swell[x, y, z] = vec2<f32>(grows * (1.0 - edge), given);
-    pale_out[x, y, z] = pale * exp(-dt * 0.05) * (1.0 - edge);
+    pale = pale * exp(-dt * 0.05) * (1.0 - edge);
+    pale_out[x, y, z] = pale;
+    smoke_out[x, y, z] = vec4<f32>(pale * q.x, 0.0, 0.0, 0.0);
     gas_out[x, y, z] = vec4<f32>(q.x, max(q.y, 0.0), max(q.z, 0.0), clamp(q.w, 0.0, q.x));
 }
 
@@ -583,19 +609,32 @@ fn k_probe(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>,
 // A row of the grid summed, for gas.js's meter: per height y, [0] the heat
 // its burning gives (W), [1] the light it radiates (W), [2] its heat on the
 // centre line (K over T0), [3] its upward speed there (m/s), [4] the soot's
-// visible glow (its light, weighted to what the eye sees of it), [5] its
-// soot (kg), [6] the fuel that has not burnt (kg), [7] the pale smoke (kg).
+// visible glow (its luminous intensity, cd, as the soot is thin enough to
+// see through), [5] its soot (kg), [6] the fuel that has not burnt (kg),
+// [7] the pale smoke (kg), [8..10] the glow's colour, linear sRGB cd, [11]
+// the pale smoke rising through the row's foot (kg/s). `glow`
+// is glow.js's table: the light of soot at each heat, rgb and luminance,
+// cd/m2 per unit of its optical depth at 550 nm.
 // (Its stores are flat, as a grid of rows gives them no other shape.)
 
+fn glowAt(glow: read_store<vec4<f32>, 1>, temp: f32) -> vec4<f32> {
+    let u = (temp - GLOW_FROM) / (GLOW_TO - GLOW_FROM) * (GLOW_N - 1.0);
+    if (u <= 0.0) { return vec4<f32>(0.0); }
+    let i = min(u as i32, (GLOW_N as i32) - 2);
+    return mix(glow[i], glow[i + 1], min(u - (i as f32), 1.0));
+}
+
 @kernel @grid(1)
-fn k_meter(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 1>, swell: read_store<vec2<f32>, 1>, out: write_store<f32, 1>, h: f32) {
+fn k_meter(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 1>, swell: read_store<vec2<f32>, 1>, glow: read_store<vec4<f32>, 1>,
+           out: write_store<f32, 1>, h: f32) {
     let y = g.x();
     var heat: f32 = 0.0;
     var light: f32 = 0.0;
-    var seen: f32 = 0.0;
+    var seen: vec4<f32> = vec4<f32>(0.0);
     var soot: f32 = 0.0;
     var fuel: f32 = 0.0;
     var pale: f32 = 0.0;
+    var paleUp: f32 = 0.0;
     let v3 = h * h * h;
     for (var z: i32 = 0; z < NZ; z += 1) {
         for (var x: i32 = 0; x < NX; x += 1) {
@@ -606,13 +645,12 @@ fn k_meter(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>,
             let kappa = 1862.0 * fv * temp + GAS_KAPPA;
             let t2 = temp * temp;
             light += 4.0 * kappa * SIGMA * (t2 * t2 - T0 * T0 * T0 * T0) * v3;
-            // (Of soot's light, the share in the eye's band rises steeply with its heat.)
-            let band = smoothstep(900.0, 2200.0, temp);
-            seen += 4.0 * 1862.0 * fv * temp * SIGMA * t2 * t2 * v3 * band * band;
+            seen += glowAt(glow, temp) * (SOOT_KAPPA_550 * fv * v3);
             heat += swell[i].y * v3;
             soot += q.z * v3;
             fuel += q.y * v3;
             pale += vel[i].w * q.x * v3;
+            paleUp += vel[i].w * q.x * vel[i].y * h * h;
         }
     }
     let mx = NX / 2;
@@ -620,12 +658,16 @@ fn k_meter(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>,
     let mid = (heatOf(gas[cell(mx, y, mz)].x) + heatOf(gas[cell(mx - 1, y, mz)].x) + heatOf(gas[cell(mx, y, mz - 1)].x) +
                heatOf(gas[cell(mx - 1, y, mz - 1)].x)) * 0.25 - T0;
     let up = (vel[cell(mx, y, mz)].y + vel[cell(mx - 1, y, mz)].y + vel[cell(mx, y, mz - 1)].y + vel[cell(mx - 1, y, mz - 1)].y) * 0.25;
-    out[8 * y] = heat;
-    out[8 * y + 1] = light;
-    out[8 * y + 2] = mid;
-    out[8 * y + 3] = up;
-    out[8 * y + 4] = seen;
-    out[8 * y + 5] = soot;
-    out[8 * y + 6] = fuel;
-    out[8 * y + 7] = pale;
+    out[12 * y] = heat;
+    out[12 * y + 1] = light;
+    out[12 * y + 2] = mid;
+    out[12 * y + 3] = up;
+    out[12 * y + 4] = seen.w;
+    out[12 * y + 5] = soot;
+    out[12 * y + 6] = fuel;
+    out[12 * y + 7] = pale;
+    out[12 * y + 8] = seen.x;
+    out[12 * y + 9] = seen.y;
+    out[12 * y + 10] = seen.z;
+    out[12 * y + 11] = paleUp;
 }
