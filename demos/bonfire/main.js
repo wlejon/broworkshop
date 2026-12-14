@@ -9,6 +9,9 @@ import { Piece } from "/lib/fire/wood.js";
 import { createFires } from "/lib/fire/fires.js";
 import { createLog } from "/lib/fire/logs.js";
 import { teepee, woodpile, mulberry } from "/app/pile.js";
+import { hook, Rows } from "/lib/nature/build.js";
+import { stoneNode } from "/lib/nature/stones.js";
+import { loadScan } from "/lib/nature/scans.js";
 
 const RHO = 500;
 const PHYSICS_STEP = 1 / 120;
@@ -33,16 +36,27 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.08 });
 
     // The ground, its fire pit, its stones.
-    scene.createMesh({ name: 'ground', mesh: 'plane', halfW: 30, halfD: 30, color: [0.11, 0.095, 0.075, 1], roughness: 0.95 });
-    scene.createMesh({ name: 'pit', mesh: 'cylinder', radius: 0.42, halfHeight: 0.004, position: [0, 0.002, 0], color: [0.05, 0.045, 0.04, 1], roughness: 1 });
+    // (Their matter scanned: earth, grit, rock.)
+    const scans = Object.fromEntries(['earth', 'gravel', 'rock', 'moss'].map((n) => [n, loadScan(n)]));
+    const ground = scene.createMesh({ name: 'ground', mesh: 'plane', halfW: 30, halfD: 30, color: [1, 1, 1, 1], roughness: 0.95 });
+    await hook(ground, 'ground', { earth_size: scans.earth.size, grit_size: scans.gravel.size, pit: 0.44 },
+        { earth: scans.earth.matter, earth_relief: scans.earth.relief, grit: scans.gravel.matter, grit_relief: scans.gravel.relief });
     const world = bro.dynamics.createWorld();
     world.addBox({ position: [0, -1, 0], half: [30, 1, 30], mass: 0, friction: 0.9 });
-    const rand = mulberry(11);
+    // The ring: stones of three shapes, each its own size, turn and tone,
+    // sunk a little in the earth, and black with smoke on their inner faces.
+    const rand = mulberry(11), ring = [new Rows(), new Rows(), new Rows()];
     for (let i = 0; i < 11; i++) {
-        const a = (i + 0.3 * rand()) / 11 * 2 * Math.PI, r = 0.52 + 0.04 * rand(), s = 0.07 + 0.03 * rand();
-        const at = [r * Math.cos(a), s * 0.45, r * Math.sin(a)];
-        scene.createMesh({ name: 'stone', mesh: 'sphere', radius: 1, position: at, scale: [s * 1.3, s * 0.8, s], color: [0.3, 0.29, 0.27, 1], roughness: 0.85 });
-        world.addSphere({ position: at, radius: s * 0.8, mass: 0, friction: 0.8 });
+        const a = (i + 0.3 * rand()) / 11 * 2 * Math.PI, r = 0.54 + 0.04 * rand(), s = 0.075 + 0.035 * rand(), tone = 0.8 + 0.4 * rand();
+        const at = [r * Math.cos(a), s * 0.3, r * Math.sin(a)];
+        ring[i % 3].add(rand() * 6.283, 0.15 * (rand() - 0.5), 0.15 * (rand() - 0.5), s * 1.2, at[0], at[1], at[2], tone, tone * 0.97, tone * 0.93, s * 1.2);
+        world.addSphere({ position: [at[0], s * 0.45, at[2]], radius: s * 0.8, mass: 0, friction: 0.8 });
+    }
+    for (const [k, rows] of ring.entries()) {
+        const node = await stoneNode(scene, { name: `stones ${k}`, rows, seed: 70 + k, worn: 0.6, rings: [40, 18], reach: [3, 0],
+            look: { size: scans.rock.size, fine: 0.5, moss_share: 0, hearth: [0, 0], sooted: 0.9, dry: 1 },
+            maps: { rock: scans.rock.matter, rock_relief: scans.rock.relief, moss: scans.moss.matter } });
+        node.castsShadow = true;
     }
 
     // The wood: what is laid in the pit, and the heap.

@@ -1,0 +1,73 @@
+// The clearing's ground: trodden earth and grit (their scans, laid by where
+// they are in the world), and in its fire pit the ash of fires before, grey
+// and pale, with bits of charcoal in it; the earth about the pit scorched
+// dark, and darker the nearer.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+
+struct Params {
+    earth_size: f32,   // the earth scan's width, m
+    grit_size: f32,    // the grit's
+    pit: f32,          // the pit's radius, m (its middle at x 0, z 0)
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var earth: texture2d<vec4<f32>>;
+@binding(4, 2) var earth_relief: texture2d<vec4<f32>>;
+@binding(4, 3) var grit: texture2d<vec4<f32>>;
+@binding(4, 4) var grit_relief: texture2d<vec4<f32>>;
+
+fn hash(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn soft(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let p = v.world_pos.xz + scene::camera.eye_world.xz;
+    let e = matter::read(earth.sample(custom::repeat, p / params.earth_size), earth_relief.sample(custom::repeat, p / params.earth_size));
+    let g = matter::read(grit.sample(custom::repeat, p / params.grit_size + 0.37), grit_relief.sample(custom::repeat, p / params.grit_size + 0.37));
+    // (Grit where the earth is worn, in drifts a metre or two across.)
+    let drift = smoothstep(0.45, 0.7, soft(p * 0.6) + 0.3 * (e.height - 0.5));
+    var m = matter::blend(e, g, drift);
+    // Dry, and darkened: the night's earth, not the scan's noon.
+    m.color *= 0.8;
+
+    let r = length(p) + 0.04 * (soft(p * 9.0) - 0.5);
+    // Scorched about the pit, out past its stones.
+    let scorch = smoothstep(params.pit * 2.2, params.pit * 0.9, r);
+    m.color = mix(m.color, m.color * vec3<f32>(0.32, 0.29, 0.27), scorch);
+    // The ash bed: grey to near white where it is deep and fine, pocked
+    // where the scan's earth shows through; charcoal in it, in bits a
+    // centimetre or two, thicker toward the middle.
+    let bed = smoothstep(params.pit * 1.02, params.pit * 0.8, r + 0.06 * (e.height - 0.5));
+    let fine = soft(p * 23.0) * 0.6 + soft(p * 71.0) * 0.4;
+    let ash = vec3<f32>(0.34, 0.33, 0.31) * (0.55 + 0.7 * fine) * (0.7 + 0.6 * e.height);
+    // (Two scales, turned to one another, so the bits are not the lattice's squares.)
+    let q = vec2<f32>(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y);
+    let lumps = 0.65 * soft(q * 70.0 + 3.1) + 0.35 * soft(p * 160.0 + 9.4);
+    let bit = smoothstep(0.7, 0.76, lumps + 0.12 * smoothstep(params.pit, 0.0, r));
+    let coal = vec3<f32>(0.02, 0.019, 0.018) * (0.6 + 0.8 * soft(p * 210.0));
+    let bedColor = mix(ash, coal, bit);
+    m.color = mix(m.color, bedColor, bed);
+    m.roughness = mix(m.roughness, 1.0, bed);
+    m.tilt = mix(m.tilt, (vec2<f32>(soft(p * 40.0 + 0.5), soft(p * 40.0 + 7.7)) - 0.5) * 0.5, bed);
+
+    out.normal = normalize(s.normal + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * 0.8);
+    out.base_color = m.color;
+    out.roughness = m.roughness;
+    out.metallic = 0.0;
+    out.specular = mix(0.3, 0.05, bed);
+    return out;
+}

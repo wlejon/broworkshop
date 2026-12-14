@@ -18,6 +18,8 @@ struct Params {
     bedded: f32,       // whether it lies among others in the bar's sand (0..1)
     hearth: vec2<f32>, // where the fire is (x, z)
     tide: f32,         // how high the sea has blackened it (m), and weed grows on it half as high; 0 for none
+    sooted: f32,       // how black the fire at `hearth` has smoked what of it faces it (0..1); 0 for none
+    dry: f32,          // 1 where no water lies at y 0 to wet its foot; 0 at the water's edge
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var rock: texture2d<vec4<f32>>;
@@ -68,7 +70,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     }
     m.color *= v.instance_color.xyz;
     let y = v.world_pos.y + scene::camera.eye_world.y;
-    let wet = matter::wetness(y, m.height);
+    let wet = matter::wetness(y, m.height) * (1.0 - params.dry);
     var lift: f32 = 0.0;
     var lean: vec2<f32> = vec2<f32>(0.0);
     if (params.moss_share > 0.0) {
@@ -111,6 +113,16 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         m.color = mix(m.color, mix(vec3<f32>(0.05, 0.038, 0.012), vec3<f32>(0.03, 0.05, 0.012), m.height) * (0.4 + 1.2 * m.height), 
             // (Not on what the waves roll about.)
             smoothstep(0.5, 0.25, up) * smoothstep(-0.2, 0.6, s.normal.y) * smoothstep(0.25, 0.6, v.instance_color.w));
+    }
+    if (params.sooted > 0.0) {
+        // Round a fire: smoked black on the faces turned to it, the nearer
+        // the blacker, patchy where the scan's high points stood out of it.
+        let at = v.world_pos.xz + scene::camera.eye_world.xz;
+        let to = params.hearth - at;
+        let facing = dot(normalize(s.normal.xz + vec2<f32>(1e-4, 0.0)), normalize(to + vec2<f32>(1e-4, 0.0))) * length(s.normal.xz) + 0.4 * s.normal.y;
+        let soot = params.sooted * smoothstep(-0.3, 0.6, facing + 0.5 * (0.5 - m.height)) * smoothstep(1.4, 0.45, length(to));
+        m.color = mix(m.color, vec3<f32>(0.012, 0.011, 0.01), soot);
+        m.roughness = mix(m.roughness, 0.95, soot);
     }
     m = matter::wetted(m, wet);
     out.snow = snowed(vec3<f32>(v.world_pos.x + scene::camera.eye_world.x, y, v.world_pos.z + scene::camera.eye_world.z));
