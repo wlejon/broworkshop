@@ -41,7 +41,13 @@ fn along(a: vec4<f32>, b: vec4<f32>, s: f32) -> f32 {
     return mix(pick(a, b, i as i32), pick(a, b, min(i as i32 + 1, (params.n as i32) - 1)), smoothstep(0.0, 1.0, x - i));
 }
 
-fn hash(p: vec3<f32>) -> f32 { return fract(sin(dot(p, vec3<f32>(127.1, 311.7, 74.7))) * 43758.5453); }
+// (Without sin: a sine of thousands, in fast float, repeats, and lines the
+// char's blocks up in rings.)
+fn hash(p: vec3<f32>) -> f32 {
+    var q = fract(p * 0.1031);
+    q += dot(q, q.zyx + 31.32);
+    return fract((q.x + q.y) * q.z);
+}
 
 fn noise(p: vec3<f32>) -> f32 {
     let i = floor(p);
@@ -73,8 +79,20 @@ fn blackbody(temp: f32) -> vec3<f32> {
     return glow.sample_lod(custom::linear, vec2<f32>(min(u, 1.0), 0.5), 0.0).xyz;
 }
 
-pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+// (A fragment's v.pos is where it is in the world, from the eye: the
+// piece's own place, along and round it, is handed on from its vertices.)
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.pos, 0.0);
+    v.v1 = vec4<f32>(v_in.normal, 0.0);
+    return v;
+}
+
+pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     var out = s;
+    var v = v_in;
+    v.pos = v_in.v0.xyz;
+    v.normal = v_in.v1.xyz;
     let at = (v.pos.y / (2.0 * params.half) + 0.5) * params.n;
     let heat = along(params.heat0, params.heat1, at);
     let charred = along(params.char0, params.char1, at);

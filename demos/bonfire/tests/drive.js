@@ -131,6 +131,8 @@ while (shot < at.length) {
     if (app.t >= at[shot]) {
         // (dark=1: the smoke unlit, to see what is the smoke's and what the flame's.)
         if (args.dark) for (const f of app.fires.fires) if (f.flames) { f.flames.update(app.t, { fire: [0, 0, 0] }); }
+        // (bare=1: no flames drawn, to see the wood under them.)
+        if (args.bare) for (const f of app.fires.fires) if (f.flames) f.flames.node.visible = false;
         flush();
         screenshot(`${out}_${shot}.png`, '#stage');
         // (slice=1: each fire's gas through its middle, beside the frame.)
