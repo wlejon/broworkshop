@@ -60,7 +60,23 @@ assert(b1.framesPublished >= 1, 'frame published');
 vt.broadcast.stop();
 assert(!vt.broadcast.enabled, 'broadcast stopped');
 
-// 5. Verify bro.camera virtual feed & VMC/OSC UDP mode switch cleanly
+// 5. Verify zero-lag real-time micro-eye movement pickup (1-frame response!)
+vt.tracker.setEyeMode('instant');
+vt.tracker.setCursorGaze(-0.45, -0.25);
+advanceTime(16);
+flush();
+assert(Math.abs(vt.tracker.state.gazeX - (-0.45)) < 0.01, 'expected immediate 1-frame gazeX pickup');
+assert(Math.abs(vt.tracker.state.gazeY - (-0.25)) < 0.01, 'expected immediate 1-frame gazeY pickup');
+vt.tracker.setCursorGaze(0.50, 0.20);
+advanceTime(16);
+flush();
+assert(Math.abs(vt.tracker.state.gazeX - 0.50) < 0.01, 'expected zero-lag reverse saccade snap');
+vt.tracker.setCursorGaze(null, null);
+// Verify non-linear micro-boost amplifies small 6% eye dart cleanly
+const microOut = vt.tracker._amplifyMicroGaze(0.06);
+assert(microOut > 0.20 && microOut < 0.45, 'expected micro-eye amplification: ' + microOut);
+
+// 6. Verify bro.camera virtual feed & VMC/OSC UDP mode switch cleanly
 vt.tracker.setMode('vmc');
 advanceTime(16);
 flush();

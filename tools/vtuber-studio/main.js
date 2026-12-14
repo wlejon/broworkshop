@@ -27,6 +27,8 @@ const stageCanvas = document.getElementById('stage');
 const stageWrap = document.getElementById('stageWrap');
 const pipCanvas = document.getElementById('pip');
 const pipCtx = pipCanvas.getContext('2d');
+const gazeCanvas = document.getElementById('gazeRadar');
+const gazeCtx = gazeCanvas.getContext('2d');
 const waveCanvas = document.getElementById('waveCanvas');
 const waveCtx = waveCanvas.getContext('2d');
 const qaLog = document.getElementById('qaLog');
@@ -237,6 +239,48 @@ document.getElementById('smoothSlider').addEventListener('input', (e) => {
     document.getElementById('valSmooth').textContent = `${Math.round(v * 100)}%`;
 });
 
+// ── Real-Time Micro-Eye Gaze Controls & Interactive Gaze Radar ───────────────
+let pointerGazeFollow = false;
+document.querySelectorAll('[data-eyemode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const m = btn.dataset.eyemode;
+        tracker.setEyeMode(m);
+        document.querySelectorAll('[data-eyemode]').forEach((b) =>
+            b.classList.toggle('active', b.dataset.eyemode === m));
+        const pill = document.getElementById('eyeModePill');
+        pill.textContent = m === 'instant' ? '0ms · Instant' : (m === 'saccade' ? 'Saccade Snap' : 'Smooth');
+    });
+});
+document.getElementById('eyeGainSlider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    tracker.setEyeGain(v);
+    document.getElementById('valEyeGain').textContent = `${v.toFixed(2)}x`;
+});
+const btnPointerGaze = document.getElementById('btnPointerGaze');
+btnPointerGaze.addEventListener('click', () => {
+    pointerGazeFollow = !pointerGazeFollow;
+    btnPointerGaze.classList.toggle('active', pointerGazeFollow);
+    btnPointerGaze.textContent = pointerGazeFollow ? 'Pointer Active' : 'Follow Pointer';
+    if (!pointerGazeFollow) tracker.setCursorGaze(null, null);
+});
+// Interactive hover/drag right inside the Eye Gaze Radar for instant zero-lag micro-movement test!
+gazeCanvas.addEventListener('mousemove', (e) => {
+    const r = gazeCanvas.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+    const ny = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
+    tracker.setCursorGaze(nx, ny);
+});
+gazeCanvas.addEventListener('mouseleave', () => {
+    if (!pointerGazeFollow) tracker.setCursorGaze(null, null);
+});
+stageCanvas.addEventListener('mousemove', (e) => {
+    if (!pointerGazeFollow || dragging) return;
+    const r = stageCanvas.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+    const ny = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
+    tracker.setCursorGaze(nx, ny);
+});
+
 const btnPlayPause = document.getElementById('btnPlayPause');
 const timelineScrub = document.getElementById('timelineScrub');
 btnPlayPause.addEventListener('click', () => {
@@ -426,6 +470,21 @@ function drawPip(tr) {
             const y = lm[i * 3 + 1] * H;
             pipCtx.fillRect(x - 1.5, y - 1.5, 3, 3);
         }
+        // Live iris gaze vector rays directly from both tracked iris centers (468 & 473)!
+        const drawGazeRay = (irisIdx, gx, gy, col) => {
+            const ix = lm[irisIdx * 3] * W, iy = lm[irisIdx * 3 + 1] * H;
+            pipCtx.strokeStyle = col;
+            pipCtx.lineWidth = 2;
+            pipCtx.beginPath();
+            pipCtx.moveTo(ix, iy);
+            pipCtx.lineTo(ix + gx * 22, iy + gy * 18);
+            pipCtx.stroke();
+        };
+        const gl = tr.gazeLeft || [tr.gazeX || 0, tr.gazeY || 0];
+        const gr = tr.gazeRight || [tr.gazeX || 0, tr.gazeY || 0];
+        drawGazeRay(468, gr[0], gr[1], '#f472b6');
+        drawGazeRay(473, gl[0], gl[1], '#38bdf8');
+
         // 3D Head-Pose RGB axis triad anchored at nose tip (landmark 1)
         const nx = lm[3] * W, ny = lm[4] * H;
         const yaw = tr.headYaw || 0, pitch = tr.headPitch || 0, roll = tr.headRoll || 0;
@@ -442,6 +501,51 @@ function drawPip(tr) {
         drawAxis(-Math.sin(roll), -Math.cos(pitch) * Math.cos(roll), '#34d399');     // Y (up)
         drawAxis(Math.sin(yaw), Math.sin(pitch), '#38bdf8');                         // Z (forward)
     }
+}
+
+function drawGazeRadar(tr) {
+    const W = gazeCanvas.width, H = gazeCanvas.height;
+    const cx = W * 0.5, cy = H * 0.5;
+    const rx = W * 0.42, ry = H * 0.40;
+    gazeCtx.fillStyle = '#070a12';
+    gazeCtx.fillRect(0, 0, W, H);
+
+    // Subtle polar grid + crosshair
+    gazeCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    gazeCtx.lineWidth = 1;
+    gazeCtx.beginPath();
+    gazeCtx.moveTo(cx, 4); gazeCtx.lineTo(cx, H - 4);
+    gazeCtx.moveTo(4, cy); gazeCtx.lineTo(W - 4, cy);
+    gazeCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    gazeCtx.ellipse(cx, cy, rx * 0.5, ry * 0.5, 0, 0, Math.PI * 2);
+    gazeCtx.stroke();
+
+    // Fading micro-saccade trail
+    const trail = tracker.gazeTrail;
+    if (trail.length > 1) {
+        for (let i = 1; i < trail.length; i++) {
+            const a = (i / trail.length) * 0.55;
+            gazeCtx.strokeStyle = `rgba(56, 189, 248, ${a.toFixed(2)})`;
+            gazeCtx.lineWidth = 1.4;
+            gazeCtx.beginPath();
+            gazeCtx.moveTo(cx + trail[i - 1][0] * rx, cy + trail[i - 1][1] * ry);
+            gazeCtx.lineTo(cx + trail[i][0] * rx, cy + trail[i][1] * ry);
+            gazeCtx.stroke();
+        }
+    }
+
+    // Independent Left (cyan) & Right (magenta) iris dots + fused white reticle
+    const gl = tr.gazeLeft || [0, 0];
+    const gr = tr.gazeRight || [0, 0];
+    const drawDot = (x, y, r, col) => {
+        gazeCtx.fillStyle = col;
+        gazeCtx.beginPath();
+        gazeCtx.arc(cx + x * rx, cy + y * ry, r, 0, Math.PI * 2);
+        gazeCtx.fill();
+    };
+    drawDot(gl[0], gl[1], 2.6, '#38bdf8');
+    drawDot(gr[0], gr[1], 2.6, '#f472b6');
+    drawDot(tr.gazeX || 0, tr.gazeY || 0, 3.2, '#f8fafc');
 }
 
 function drawWaveform(wf) {
@@ -488,13 +592,13 @@ window.__vtuber = {
         const out = tracker.stepDatasetGpuFrame(fid);
         if (out && out.res.detected) {
             const r = out.res;
+            const mg = tracker._extractMicroGaze(r.landmarks, r.blendshapeMap, r.eyeGaze);
             tracker._applySmoothed(
                 1 / 30,
                 -r.headPose.pitch * 0.8,
                 -r.headPose.yaw * 0.85,
                 r.headPose.roll * 0.7,
-                0.5 * (r.eyeGaze.left[0] + r.eyeGaze.right[0]),
-                -0.5 * (r.eyeGaze.left[1] + r.eyeGaze.right[1]),
+                mg,
                 r.blendshapeMap,
                 r.landmarks,
                 r.latencyMs,
@@ -504,6 +608,7 @@ window.__vtuber = {
             );
             avatar.update(1 / 30, tracker.state, manualExpr);
             drawPip(tracker.state);
+            drawGazeRadar(tracker.state);
         }
         return out;
     },
@@ -533,6 +638,7 @@ function tick(now) {
     stage.step(dt, tr.audioRms || 0);
 
     drawPip(tr);
+    drawGazeRadar(tr);
     if ((uiTick++ & 1) === 0) {
         drawWaveform(tracker.waveform);
         const vis = tr.visemes || {};

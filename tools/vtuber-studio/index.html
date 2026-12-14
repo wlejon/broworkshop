@@ -81,9 +81,31 @@
             </div>
 
             <label class="slider-field">
-              <div class="slider-meta"><span>One-Euro Smoothing</span><span id="valSmooth">50%</span></div>
+              <div class="slider-meta"><span>Head Smoothing</span><span id="valSmooth">50%</span></div>
               <input id="smoothSlider" type="range" min="0" max="1" step="0.05" value="0.5">
             </label>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h3>Real-Time Eye Gaze</h3>
+              <span class="mini-pill pass" id="eyeModePill">0ms · Instant</span>
+            </div>
+            <div class="gaze-row">
+              <canvas id="gazeRadar" width="96" height="76" title="Move mouse here to test instant micro-eye movements"></canvas>
+              <div class="gaze-controls">
+                <div class="eye-mode-row">
+                  <button class="chip-btn active" data-eyemode="instant">Inst</button>
+                  <button class="chip-btn" data-eyemode="saccade">Sacc</button>
+                  <button class="chip-btn" data-eyemode="smooth">Smth</button>
+                </div>
+                <label class="slider-field">
+                  <div class="slider-meta"><span>Micro Gain</span><span id="valEyeGain">1.85x</span></div>
+                  <input id="eyeGainSlider" type="range" min="0.5" max="3.0" step="0.05" value="1.85">
+                </label>
+                <button class="chip-btn" id="btnPointerGaze">Follow Pointer</button>
+              </div>
+            </div>
           </section>
 
           <section class="card">

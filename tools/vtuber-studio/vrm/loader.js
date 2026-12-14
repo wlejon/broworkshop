@@ -551,11 +551,13 @@ export class VrmAvatar {
         applyBoneRot('neck',  pitch * 0.30, yaw * 0.32, roll * 0.30);
         applyBoneRot('head',  pitch * 0.55, yaw * 0.50, roll * 0.55);
 
-        // Eye bone gaze
-        const gx = Math.max(-1, Math.min(1, tracking?.gazeX ?? 0));
-        const gy = Math.max(-1, Math.min(1, tracking?.gazeY ?? 0));
-        applyBoneRot('leftEye',  gy * 0.18, gx * 0.24, 0);
-        applyBoneRot('rightEye', gy * 0.18, gx * 0.24, 0);
+        // Immediate independent left/right eye bone gaze (expanded micro-saccade responsiveness!)
+        const glx = Math.max(-1, Math.min(1, tracking?.gazeLeft?.[0]  ?? tracking?.gazeX ?? 0));
+        const gly = Math.max(-1, Math.min(1, tracking?.gazeLeft?.[1]  ?? tracking?.gazeY ?? 0));
+        const grx = Math.max(-1, Math.min(1, tracking?.gazeRight?.[0] ?? tracking?.gazeX ?? 0));
+        const gry = Math.max(-1, Math.min(1, tracking?.gazeRight?.[1] ?? tracking?.gazeY ?? 0));
+        applyBoneRot('leftEye',  gly * 0.28, glx * 0.42, 0);
+        applyBoneRot('rightEye', gry * 0.28, grx * 0.42, 0);
 
         // 3. Evaluate world transforms, step SpringBone hair/ribbon physics, upload skinning matrices
         this.updateWorldMatrices();
@@ -647,9 +649,11 @@ export class VrmAvatar {
         const ih = clamp01(Math.max((bs.mouthUpperUpLeft || 0) * 0.5 + (bs.mouthUpperUpRight || 0) * 0.5, v.ih || 0) * 0.7);
 
         const ab = this._autoBlinkVal || 0;
+        // Subtle natural eyelid follow when looking down (gives instant vertical micro-gaze cue!)
+        const downLid = Math.max(0, tracking?.gazeY ?? 0) * 0.22;
         const out = {
-            blinkLeft:  clamp01(Math.max((bs.eyeBlinkLeft  || 0) * 1.15, ab)),
-            blinkRight: clamp01(Math.max((bs.eyeBlinkRight || 0) * 1.15, ab)),
+            blinkLeft:  clamp01(Math.max((bs.eyeBlinkLeft  || 0) * 1.15 + downLid, ab)),
+            blinkRight: clamp01(Math.max((bs.eyeBlinkRight || 0) * 1.15 + downLid, ab)),
             happy:      clamp01(smile * 0.45),
             angry:      clamp01(browDown * 0.9),
             sad:        clamp01(frown * 0.9),

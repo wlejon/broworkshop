@@ -433,7 +433,7 @@ export class CrtAvatar {
         this.antennaPivot.setRotation(5.0, 0.0, 56.0);
     }
 
-    _pushScreenUniforms(blinkL, blinkR, gazeX, gazeY, happy, surprised, angry, sad, amp, freq, smileCurve, time, glitch, audioEnergy, pucker = 0) {
+    _pushScreenUniforms(blinkL, blinkR, gazeX, gazeY, happy, surprised, angry, sad, amp, freq, smileCurve, time, glitch, audioEnergy, pucker = 0, gazeLR = null) {
         if (!this.screenNode) return;
         this.screenNode.setShaderUniform('eye_state', [blinkL, blinkR, gazeX, gazeY]);
         this.screenNode.setShaderUniform('expr_a', [happy, surprised, angry, sad]);
@@ -442,6 +442,8 @@ export class CrtAvatar {
         this.screenNode.setShaderUniform('phosphor', [
             this._phosphorColor[0], this._phosphorColor[1], this._phosphorColor[2], this.adaptiveMix,
         ]);
+        const gl = gazeLR || [gazeX, gazeY, gazeX, gazeY];
+        this.screenNode.setShaderUniform('gaze_lr', gl);
     }
 
     setVisible(vis) {
@@ -573,11 +575,17 @@ export class CrtAvatar {
         const smileCurve = happy * 0.9 - sad * 0.6;
         const pucker = clamp01(Math.max(bs.mouthPucker || 0, vis.ou || 0));
 
+        const glx = tracking?.gazeLeft?.[0] ?? gazeX;
+        const gly = tracking?.gazeLeft?.[1] ?? gazeY;
+        const grx = tracking?.gazeRight?.[0] ?? gazeX;
+        const gry = tracking?.gazeRight?.[1] ?? gazeY;
+
         this._pushScreenUniforms(
             blinkL, blinkR, gazeX, gazeY,
             happy, surprised, angry, sad,
             mouthAmp, mouthFreq, smileCurve, now,
             this._glitch, speech, pucker,
+            [glx, gly, grx, gry],
         );
     }
 }

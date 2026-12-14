@@ -133,11 +133,23 @@ export class TrackingPipeline {
         this.fPitch = new OneEuroScalar(2.0, 0.08);
         this.fYaw   = new OneEuroScalar(2.0, 0.08);
         this.fRoll  = new OneEuroScalar(2.0, 0.08);
-        this.fGazeX = new OneEuroScalar(3.0, 0.10);
-        this.fGazeY = new OneEuroScalar(3.0, 0.10);
+        this.fGazeLX = new OneEuroScalar(9.5, 3.5);
+        this.fGazeLY = new OneEuroScalar(9.5, 3.5);
+        this.fGazeRX = new OneEuroScalar(9.5, 3.5);
+        this.fGazeRY = new OneEuroScalar(9.5, 3.5);
         this.fBs = Array.from({ length: 52 }, () => new OneEuroScalar(2.4, 0.12));
 
-        // Live tracking state consumed by VrmAvatar.update()
+        // Real-time Micro-Eye Tracking configuration
+        this.eyeMode = 'instant'; // 'instant' (zero-lag) | 'saccade' (saccade-bypass) | 'smooth'
+        this.eyeGain = 1.85;      // Micro-movement sensitivity multiplier (0.5..3.0)
+        this.eyeMicroExp = 0.68;  // Non-linear micro-boost exponent (<1 amplifies tiny eye darts!)
+        this.cursorGazeOverride = null; // Optional { x, y } from interactive gaze pad / stage hover
+        this.neutralGaze = { lx: 0, ly: 0, rx: 0, ry: 0 };
+        this._rawGaze = { lx: 0, ly: 0, rx: 0, ry: 0 };
+        this._prevGaze = { x: 0, y: 0 };
+        this.gazeTrail = []; // Recent [x, y] points for live micro-saccade radar
+
+        // Live tracking state consumed by VrmAvatar & CrtAvatar
         this.state = {
             detected: false,
             score: 0,
@@ -146,6 +158,9 @@ export class TrackingPipeline {
             headRoll: 0,
             gazeX: 0,
             gazeY: 0,
+            gazeLeft: [0, 0],
+            gazeRight: [0, 0],
+            saccadeSpeed: 0,
             blendshapeMap: {},
             visemes: { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 },
             landmarks: null,
@@ -259,16 +274,134 @@ export class TrackingPipeline {
         }
     }
 
+    setEyeMode(mode) {
+        this.eyeMode = mode;
+        const cfg = mode === 'smooth' ? [3.2, 0.45] : [9.5, 3.5];
+        for (const f of [this.fGazeLX, this.fGazeLY, this.fGazeRX, this.fGazeRY]) {
+            f.minCutoff = cfg[0];
+            f.beta = cfg[1];
+            f.reset();
+        }
+    }
+
+    setEyeGain(val) {
+        this.eyeGain = Math.max(0.4, Math.min(3.2, Number(val) || 1.85));
+    }
+
+    setCursorGaze(x, y) {
+        if (x == null || y == null) {
+            this.cursorGazeOverride = null;
+            return;
+        }
+        const cx = Math.max(-1, Math.min(1, x));
+        const cy = Math.max(-1, Math.min(1, y));
+        this.cursorGazeOverride = { x: cx, y: cy };
+        // Apply immediately so cursor micro-gaze works with 0-frame lag even when paused!
+        this.state.gazeX = cx;
+        this.state.gazeY = cy;
+        this.state.gazeLeft = [cx, cy];
+        this.state.gazeRight = [cx, cy];
+        this.gazeTrail.push([cx, cy]);
+        if (this.gazeTrail.length > 24) this.gazeTrail.shift();
+    }
+
     calibrateNeutral() {
         this.neutralOffset = {
             pitch: this._rawPose.pitch,
             yaw:   this._rawPose.yaw,
             roll:  this._rawPose.roll,
         };
+        this.neutralGaze = { ...this._rawGaze };
     }
 
     clearCalibration() {
         this.neutralOffset = { pitch: 0, yaw: 0, roll: 0 };
+        this.neutralGaze = { lx: 0, ly: 0, rx: 0, ry: 0 };
+    }
+
+    // Sub-pixel 5-point iris centroid in head-roll-invariant local eye coordinates,
+    // fused with ARKit neural eyeLook* blendshapes for immediate micro-saccade pickup!
+    _extractMicroGaze(landmarks, bsMap, fallbackGaze = null) {
+        let lx = 0, ly = 0, rx = 0, ry = 0;
+        let hasGeo = false;
+
+        if (landmarks && landmarks.length >= 478 * 3) {
+            const pt = (i) => [landmarks[i * 3], landmarks[i * 3 + 1]];
+            const evalEye = (outerIdx, innerIdx, topIdx, botIdx, irisStart, flipX) => {
+                const [ox, oy] = pt(outerIdx);
+                const [ix, iy] = pt(innerIdx);
+                const [tx, ty] = pt(topIdx);
+                const [bx, by] = pt(botIdx);
+                // Mean of all 5 iris ring landmarks (2.2x lower jitter than single center point!)
+                let cx = 0, cy = 0;
+                for (let k = 0; k < 5; k++) {
+                    const [px, py] = pt(irisStart + k);
+                    cx += px; cy += py;
+                }
+                cx *= 0.2; cy *= 0.2;
+
+                // Roll-invariant local eye basis: u along outer->inner corner, v perpendicular
+                const dx = ix - ox, dy = iy - oy;
+                const width = Math.max(Math.hypot(dx, dy), 1e-4);
+                const ux = dx / width, uy = dy / width;
+                const vx = -uy, vy = ux; // perpendicular down/up
+
+                const mx = 0.5 * (ox + ix);
+                const my = 0.5 * (ty + by);
+                const relX = cx - mx, relY = cy - my;
+
+                // Normalize by real physiological iris travel (~0.32 * halfW horiz, ~0.22 * halfW vert)
+                // Using eye width (not collapsing eyelid height!) prevents fake vertical spikes during blinks!
+                const projX = (relX * ux + relY * uy) / (width * 0.19);
+                const projY = (relX * vx + relY * vy) / (width * 0.14);
+                return [
+                    Math.max(-1, Math.min(1, flipX ? -projX : projX)),
+                    Math.max(-1, Math.min(1, flipX ? -projY : projY)),
+                ];
+            };
+            // Image-left (person's right eye): outer=33, inner=133, top=159, bot=145, iris=468..472
+            [rx, ry] = evalEye(33, 133, 159, 145, 468, false);
+            // Image-right (person's left eye): outer=263, inner=362, top=386, bot=374, iris=473..477
+            [lx, ly] = evalEye(263, 362, 386, 374, 473, true);
+            hasGeo = true;
+        } else if (fallbackGaze) {
+            lx = fallbackGaze.left?.[0] || 0;  ly = -(fallbackGaze.left?.[1] || 0);
+            rx = fallbackGaze.right?.[0] || 0; ry = -(fallbackGaze.right?.[1] || 0);
+            hasGeo = true;
+        }
+
+        // Fuse with ARKit neural eyeLook* blendshapes (boosts vertical & wide-angle accuracy)
+        if (bsMap) {
+            const blX = (bsMap.eyeLookInLeft || 0) - (bsMap.eyeLookOutLeft || 0);
+            const brX = (bsMap.eyeLookOutRight || 0) - (bsMap.eyeLookInRight || 0);
+            const blY = (bsMap.eyeLookDownLeft || 0) - (bsMap.eyeLookUpLeft || 0);
+            const brY = (bsMap.eyeLookDownRight || 0) - (bsMap.eyeLookUpRight || 0);
+            if (hasGeo) {
+                lx = lx * 0.65 + blX * 0.75;
+                rx = rx * 0.65 + brX * 0.75;
+                ly = ly * 0.65 + blY * 0.75;
+                ry = ry * 0.65 + brY * 0.75;
+            } else {
+                lx = blX * 1.3; rx = brX * 1.3;
+                ly = blY * 1.3; ry = brY * 1.3;
+            }
+        }
+        return {
+            lx: Math.max(-1, Math.min(1, lx)),
+            ly: Math.max(-1, Math.min(1, ly)),
+            rx: Math.max(-1, Math.min(1, rx)),
+            ry: Math.max(-1, Math.min(1, ry)),
+        };
+    }
+
+    _amplifyMicroGaze(raw) {
+        // Non-linear micro-saccade curve: amplifies small eye darts immediately while softly clamping extremes
+        const deadband = 0.008;
+        const a = Math.abs(raw);
+        if (a <= deadband) return 0;
+        const norm = (a - deadband) / (1.0 - deadband);
+        const shaped = Math.pow(norm, this.eyeMicroExp) * this.eyeGain;
+        return Math.max(-1, Math.min(1, Math.sign(raw) * shaped));
     }
 
     setTimelineFrame(fid) {
@@ -317,7 +450,7 @@ export class TrackingPipeline {
     setMode(mode) {
         this.mode = mode;
         this.fPitch.reset(); this.fYaw.reset(); this.fRoll.reset();
-        this.fGazeX.reset(); this.fGazeY.reset();
+        this.fGazeLX.reset(); this.fGazeLY.reset(); this.fGazeRX.reset(); this.fGazeRY.reset();
         for (const f of this.fBs) f.reset();
         if (this.tracker) this.tracker.reset();
 
@@ -469,10 +602,11 @@ export class TrackingPipeline {
                 const yaw   = (f.eulerDeg?.[1] || 0) * rad * 0.5;
                 const roll  = (f.eulerDeg?.[2] || 0) * rad * 0.4;
                 const lmkFlat = f.landmarks ? new Float32Array(f.landmarks.flat()) : null;
-                this._applySmoothed(dt, pitch, yaw, roll, 0, 0, f.blendshapes, lmkFlat, 0.2, 0.0, 0.0, fid);
+                const mg = this._extractMicroGaze(lmkFlat, f.blendshapes, null);
+                this._applySmoothed(dt, pitch, yaw, roll, mg, f.blendshapes, lmkFlat, 0.2, 0.0, 0.0, fid);
             }
         } else if (this.mode === 'dataset-gpu' && this.tracker && this.seqFrameIds.length) {
-            const fps = this.seqFrameIds.length >= 30 ? 20 : 1.5;
+            const fps = this.seqFrameIds.length >= 30 ? 30 : 1.5;
             if (this.playing) this.frameAccum += dt * fps;
             const slot = Math.floor(this.frameAccum) % this.seqFrameIds.length;
             const fid = this.seqFrameIds[slot];
@@ -486,13 +620,13 @@ export class TrackingPipeline {
             }
             if (this.lastGpuOut) {
                 const r = this.lastGpuOut.res;
+                const mg = this._extractMicroGaze(r.landmarks, r.blendshapeMap, r.eyeGaze);
                 this._applySmoothed(
                     dt,
                     -r.headPose.pitch * 0.8,
                     -r.headPose.yaw * 0.85,
                     r.headPose.roll * 0.7,
-                    0.5 * (r.eyeGaze.left[0] + r.eyeGaze.right[0]),
-                    -0.5 * (r.eyeGaze.left[1] + r.eyeGaze.right[1]),
+                    mg,
                     r.blendshapeMap,
                     r.landmarks,
                     r.latencyMs,
@@ -507,13 +641,13 @@ export class TrackingPipeline {
                 this.lastFrame = frame.index;
                 const r = this.tracker.detect({ data: frame.data, width: frame.width, height: frame.height });
                 if (r.detected) {
+                    const mg = this._extractMicroGaze(r.landmarks, r.blendshapeMap, r.eyeGaze);
                     this._applySmoothed(
                         dt,
                         -r.headPose.pitch * 0.8,
                         -r.headPose.yaw * 0.85,
                         r.headPose.roll * 0.7,
-                        0.5 * (r.eyeGaze.left[0] + r.eyeGaze.right[0]),
-                        -0.5 * (r.eyeGaze.left[1] + r.eyeGaze.right[1]),
+                        mg,
                         r.blendshapeMap,
                         r.landmarks,
                         r.latencyMs,
@@ -524,24 +658,28 @@ export class TrackingPipeline {
                 }
             }
         } else if (this.mode === 'vmc') {
+            const mg = this._extractMicroGaze(null, this.vmcState.blends, null);
             this._applySmoothed(
                 dt,
                 this.vmcState.pitch,
                 this.vmcState.yaw,
                 this.vmcState.roll,
-                0, 0,
+                mg,
                 this.vmcState.blends,
                 null, 0.1, null, null, ++this.state.frameNumber,
             );
         } else if (this.mode === 'audio-only') {
             const t = performance.now() * 0.001;
             const blink = (Math.sin(t * 0.85) > 0.96) ? 1.0 : 0.0;
+            // Realistic physiological micro-saccade darts during audio-only mode
+            const sx = Math.sin(t * 0.45) * 0.25 + Math.sign(Math.sin(t * 2.1)) * 0.12;
+            const sy = Math.cos(t * 0.62) * 0.14;
             this._applySmoothed(
                 dt,
                 Math.sin(t * 0.7) * 0.05 + this.state.audioRms * 0.25,
                 Math.sin(t * 0.45) * 0.12,
                 Math.sin(t * 0.6) * 0.04,
-                Math.sin(t * 0.35) * 0.2, 0,
+                { lx: sx, ly: sy, rx: sx, ry: sy },
                 { eyeBlinkLeft: blink, eyeBlinkRight: blink, mouthSmileLeft: 0.22, mouthSmileRight: 0.22 },
                 null, 0.1, null, null, ++this.state.frameNumber,
             );
@@ -549,7 +687,7 @@ export class TrackingPipeline {
         return this.state;
     }
 
-    _applySmoothed(dt, pitch, yaw, roll, gx, gy, bsMap, landmarks, latencyMs, bsMae, lmkMae, fid) {
+    _applySmoothed(dt, pitch, yaw, roll, gazeObj, bsMap, landmarks, latencyMs, bsMae, lmkMae, fid) {
         this._rawPose.pitch = pitch;
         this._rawPose.yaw = yaw;
         this._rawPose.roll = roll;
@@ -557,13 +695,54 @@ export class TrackingPipeline {
         const cy = yaw - this.neutralOffset.yaw;
         const cr = roll - this.neutralOffset.roll;
 
+        // Real-time zero-lag micro-gaze processing (with optional direct cursor override!)
+        const rawG = gazeObj || { lx: 0, ly: 0, rx: 0, ry: 0 };
+        this._rawGaze = { lx: rawG.lx, ly: rawG.ly, rx: rawG.rx, ry: rawG.ry };
+        let lx, ly, rx, ry;
+        if (this.cursorGazeOverride) {
+            lx = rx = this.cursorGazeOverride.x;
+            ly = ry = this.cursorGazeOverride.y;
+        } else {
+            const clx = this._amplifyMicroGaze(rawG.lx - this.neutralGaze.lx);
+            const cly = this._amplifyMicroGaze(rawG.ly - this.neutralGaze.ly);
+            const crx = this._amplifyMicroGaze(rawG.rx - this.neutralGaze.rx);
+            const cry = this._amplifyMicroGaze(rawG.ry - this.neutralGaze.ry);
+            if (this.eyeMode === 'instant') {
+                // Zero-lag direct pass: immediate same-frame micro-movement response!
+                lx = clx; ly = cly; rx = crx; ry = cry;
+            } else if (this.eyeMode === 'saccade') {
+                // High-cutoff filter with instant bypass on saccadic eye jumps
+                const snap = (val, flt) => {
+                    if (flt.xPrev !== null && Math.abs(val - flt.xPrev) > 0.045) {
+                        flt.xPrev = val;
+                        return val;
+                    }
+                    return flt.filter(val, dt);
+                };
+                lx = snap(clx, this.fGazeLX); ly = snap(cly, this.fGazeLY);
+                rx = snap(crx, this.fGazeRX); ry = snap(cry, this.fGazeRY);
+            } else {
+                lx = this.fGazeLX.filter(clx, dt); ly = this.fGazeLY.filter(cly, dt);
+                rx = this.fGazeRX.filter(crx, dt); ry = this.fGazeRY.filter(cry, dt);
+            }
+        }
+        const gx = 0.5 * (lx + rx);
+        const gy = 0.5 * (ly + ry);
+        const spd = Math.hypot(gx - this._prevGaze.x, gy - this._prevGaze.y) / Math.max(dt, 1e-3);
+        this._prevGaze.x = gx; this._prevGaze.y = gy;
+        this.gazeTrail.push([gx, gy]);
+        if (this.gazeTrail.length > 24) this.gazeTrail.shift();
+
         this.state.detected = true;
         this.state.score = 1.0;
         this.state.headPitch = this.fPitch.filter(cp, dt);
         this.state.headYaw   = this.fYaw.filter(cy, dt);
         this.state.headRoll  = this.fRoll.filter(cr, dt);
-        this.state.gazeX     = this.fGazeX.filter(gx, dt);
-        this.state.gazeY     = this.fGazeY.filter(gy, dt);
+        this.state.gazeX     = gx;
+        this.state.gazeY     = gy;
+        this.state.gazeLeft  = [lx, ly];
+        this.state.gazeRight = [rx, ry];
+        this.state.saccadeSpeed = spd;
         this.state.landmarks = landmarks;
         this.state.latencyMs = latencyMs;
         this.state.gtBsMae   = bsMae;

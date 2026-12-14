@@ -13,6 +13,7 @@ pub struct Params {
     mouth: vec4<f32>,        // x = amp (jaw/voice), y = freq (viseme), z = smile_curve, w = time
     fx: vec4<f32>,           // x = glitch (bonk), y = bloom_gain, z = audio_energy, w = pucker
     phosphor: vec4<f32>,     // rgb = phosphor tint, a = rim_mix
+    gaze_lr: vec4<f32>,      // x = gazeLX, y = gazeLY, z = gazeRX, w = gazeRY (independent zero-lag!)
 }
 
 @binding(4, 0) var params: uniform<Params>;
@@ -122,26 +123,49 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let r2 = dot(c_uv, c_uv);
     let p_uv = vec2<f32>(0.5, 0.5) + c_uv * (1.0 + r2 * 0.14);
 
-    // Eyes: pixel grid centers shifted smoothly by live eye gaze
-    let gx = clamp(params.eye_state.z, -1.0, 1.0) * 0.052;
-    let gy = clamp(params.eye_state.w, -1.0, 1.0) * 0.038;
+    // Eyes: independent left/right real-time sub-pixel gaze travel + leading inner focal glint
+    let glx = clamp(params.gaze_lr.x, -1.0, 1.0);
+    let gly = clamp(params.gaze_lr.y, -1.0, 1.0);
+    let grx = clamp(params.gaze_lr.z, -1.0, 1.0);
+    let gry = clamp(params.gaze_lr.w, -1.0, 1.0);
     let happy = clamp(params.expr_a.x, 0.0, 1.0);
     let surprised = clamp(params.expr_a.y, 0.0, 1.0);
     let angry = clamp(params.expr_a.z, 0.0, 1.0);
     let sad = clamp(params.expr_a.w, 0.0, 1.0);
 
-    let eye_y = 0.415 + gy - happy * 0.026 + sad * 0.022;
-    let eye_cell = vec2<f32>(0.037, 0.046);
+    let eye_base_y = 0.415 - happy * 0.024 + sad * 0.020;
+    let eye_cell = vec2<f32>(0.036, 0.044);
+    let left_center  = vec2<f32>(0.325 + glx * 0.095, eye_base_y + gly * 0.068);
+    let right_center = vec2<f32>(0.675 + grx * 0.095, eye_base_y + gry * 0.068);
+
     let left_e = sample_eye_glow(
-        p_uv, vec2<f32>(0.325 + gx, eye_y), eye_cell,
+        p_uv, left_center, eye_cell,
         params.eye_state.x, surprised, angry, sad, glitch, 0.0,
     );
     let right_e = sample_eye_glow(
-        p_uv, vec2<f32>(0.675 + gx, eye_y), eye_cell,
+        p_uv, right_center, eye_cell,
         params.eye_state.y, surprised, angry, sad, glitch, 1.0,
     );
-    let eye_core = max(left_e.x, right_e.x);
-    let eye_halo = clamp(left_e.y + right_e.y, 0.0, 1.0);
+
+    // Subtle parallax micro-glint inside each open pixel arch so tiny 2-degree eye darts pop instantly!
+    var pupil_glint = 0.0;
+    if (glitch < 0.25 && angry < 0.40) {
+        let lp_pos = left_center + vec2<f32>(glx * 0.036, 0.012 + gly * 0.030);
+        let rp_pos = right_center + vec2<f32>(grx * 0.036, 0.012 + gry * 0.030);
+        let d_lp = max(abs(p_uv.x - lp_pos.x) / 0.014, abs(p_uv.y - lp_pos.y) / 0.018);
+        let d_rp = max(abs(p_uv.x - rp_pos.x) / 0.014, abs(p_uv.y - rp_pos.y) / 0.018);
+        let l_open = smoothstep(0.45, 0.15, params.eye_state.x);
+        let r_open = smoothstep(0.45, 0.15, params.eye_state.y);
+        let move_mag = clamp(length(vec2<f32>(glx, gly)) + length(vec2<f32>(grx, gry)), 0.0, 1.0);
+        let g_strength = 0.32 + move_mag * 0.52;
+        pupil_glint = max(
+            smoothstep(1.1, 0.4, d_lp) * l_open,
+            smoothstep(1.1, 0.4, d_rp) * r_open,
+        ) * g_strength;
+    }
+
+    let eye_core = max(max(left_e.x, right_e.x), pupil_glint * 0.82);
+    let eye_halo = clamp(left_e.y + right_e.y + pupil_glint * 0.45, 0.0, 1.0);
 
     // Live Oscilloscope Waveform Mouth (y ~ 0.72, tapers smoothly at edges)
     let mx = (p_uv.x - 0.5) / (0.37 - params.fx.w * 0.10);
