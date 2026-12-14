@@ -26,6 +26,9 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     // (Metered on the brightest tenth of the view, the fire when it is in it.)
     scene.setExposure({ mode: 'auto', minEv: 3, maxEv: 10, lowPercent: 0.9, highPercent: 0.995, compensation: 0, speedUp: 1.5, speedDown: 0.7 });
     scene.setToneMap({ mode: 'agx' });
+    // (The flames are marched from a point jittered each render: gathered
+    // over a dozen renders, their grain settles to their light.)
+    scene.setTemporalAA({ scale: 1 });
     scene.setAmbient({ color: [0.25, 0.32, 0.5], intensity: 0.02 });
     scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.08 });
 
@@ -118,7 +121,7 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
         return hit ? { w: wood.find((w) => w.body === hit.body), point: hit.point } : null;
     };
     const app = {
-        scene, world, wood, fires, view,
+        scene, world, wood, fires, view, look,
         /** Hold `w` (or let it go, null). */
         carry(w) {
             if (held) held.carried = false;

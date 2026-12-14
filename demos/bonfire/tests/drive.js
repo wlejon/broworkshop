@@ -1,7 +1,7 @@
 // drive.js — the bonfire played: a match struck under the teepee's
 // kindling, the fire watched as it takes, a log carried from the heap and
 // laid on it, and a frame shot at each moment asked for:
-//   bro-headless demos/bonfire demos/bonfire/tests/drive.js -- [at=20,60,120] [carry=90] [out=demos/bonfire/tests/out/drive]
+//   bro-headless demos/bonfire demos/bonfire/tests/drive.js -- [at=20,60,120] [carry=90] [view=x,y,z,yaw,pitch,far] [out=demos/bonfire/tests/out/drive]
 import { drawSlice, PANELS } from "/lib/fire/slice.js";
 import { peakFrequency, puffing } from "/lib/fire/meter.js";
 import { embersLight } from "/lib/fire/wood.js";
@@ -42,6 +42,12 @@ app.step = (dt) => {
         console.log(`  light, every 1/20 s: ${flicker.filter((_, i) => i % Math.max(1, Math.round(0.05 / dt)) === 0).slice(0, 60).map((s) => s.light.toFixed(0)).join(' ')}`);
     }
 };
+// (view=x,y,z,yaw,pitch,far: looking at x,y,z from far m.)
+if (args.view) {
+    const [x, y, z, yaw, pitch, far] = args.view.split(',').map(Number);
+    Object.assign(app.view, { at: [x, y, z], yaw, pitch, far });
+    app.look();
+}
 const kindling = app.wood.slice(0, 4);
 if (!args.unlit) for (const w of kindling.slice(0, 2)) app.strike(w, null);
 const report = () => {
