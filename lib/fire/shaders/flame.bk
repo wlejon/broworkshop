@@ -17,8 +17,8 @@ const SHOW_BURN: f32 = 2.0e7;              // W/m3 at a shown 1, as its root
 const GLOW_FROM: f32 = 500.0;              // glow.js's table
 const GLOW_TO: f32 = 2500.0;
 const GLOW_N: f32 = 128.0;
-const BLUE: f32 = 1.5e-4;                  // cd/m2 of a metre of gas burning at 1 W/m3: the faint blue of CH and C2 in the flame's sheet
-const SMOKE_SIGMA: f32 = 7600.0;           // m2/kg: wood smoke's extinction per its mass
+const BLUE: f32 = 5.0e-5;                 // cd/m2 of a metre of gas burning at 1 W/m3: the faint blue of CH and C2 in the flame's sheet
+const SMOKE_SIGMA: f32 = 4400.0;           // m2/kg: pale smoke's extinction per its mass (tar's droplets, as smouldering wood's: Mulholland)
 const SMOKE_ALBEDO: f32 = 0.9;
 const FLAMELET_HEAT: f32 = 1600.0;         // glow.js's
 const SHEET_BURN: f32 = 2.0e6;
@@ -79,7 +79,9 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, eye: vec3<f3
         let smoke = SMOKE_SIGMA * rho * SHOW_SOOT * m.z * m.z * inside;
         let burn = SHOW_BURN * m.w * m.w;
         let r = q - heart;
-        let lit = fire / max(dot(r, r), 0.04) * (1.0 / 12.566) + around;
+        // (The fire's light comes from flames as large as it is: no nearer
+        // than 0.3 m, as fires.js has its heat.)
+        let lit = fire / max(dot(r, r), 0.09) * (1.0 / 12.566) + around;
         // (Its soot glows at the cell's heat, or where it burns, as its
         // flame's sheet does: glowHeat.)
         let given = glow(table, custom::linear, glowHeat(temp, burn)) * k550 +vec3<f32>(0.15, 0.35, 1.0) * (BLUE * burn) + lit * (SMOKE_ALBEDO * smoke);
