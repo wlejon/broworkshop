@@ -1,0 +1,559 @@
+// A fire's gas on a grid of cells standing over it (gas.js): the fuel the
+// wood gives off, burning where air has mixed into it, its heat swelling the
+// gas and lifting it, the soot it makes glowing and burning away, and what it
+// loses as light. Stores are [x, y, z], y up, the floor at y = 0, its middle
+// at x = z = 0; a cell is `h` m a side.
+//
+// The gas is a low Mach number flow, as fire codes have it: its pressure is
+// the air's all through, so its density times its heat is the air's (rho T
+// = RHO0 T0), and what heats it swells it. Each cell of `gas` holds what is
+// in it per m3, carried from cell to cell by what flows through their faces,
+// so that none is made or lost on the way: x its density (kg/m3; its heat is
+// RHO0 T0 / x), y its fuel vapour, z its soot, w the oxygen-spent part of it
+// (kg/m3 of gas whose oxygen burning has used). Burning does not heat a cell
+// itself: it swells it (the flow's divergence), and the gas that flows out
+// leaves it thinner, and so hotter.
+//
+// `vel` holds the flow on the cells' faces (m/s, a staggered grid, so that
+// what the pressure evens is what the flow carries): x through a cell's face
+// toward -x, y through its floor, z through its face toward -z; and in w the
+// pale smoke in the cell, tar and steam off wood that heats without flame
+// (mass fraction). The grid's outer cells, but for its floor, are the open
+// air about it: their pressure is none, and what flows in through them is the
+// air's.
+
+pub const NX: i32 = 64;
+pub const NY: i32 = 128;
+pub const NZ: i32 = 64;
+
+pub const T0: f32 = 290.0;         // K, the air's
+pub const RHO0: f32 = 1.2;         // kg/m3, the air's
+const CP: f32 = 1150.0;            // J/kg K, hot gas
+pub const HEAT: f32 = 15.0e6;      // J/kg, wood's volatiles burnt
+const AIR_O2: f32 = 0.233;         // oxygen's mass fraction in air
+const STOICH: f32 = 1.15;          // kg of oxygen a kg of fuel takes (13.1 MJ a kg of oxygen)
+const SIGMA: f32 = 5.67e-8;
+const SOOT_RHO: f32 = 1800.0;      // kg/m3
+const HOTTEST: f32 = 2400.0;       // K
+
+@knob const MIX: f32 = 1.0;        // how much faster than its eddies' time a cell's fuel and air mix
+@knob const SOOTS: f32 = 0.02;     // 1/s, how fast hot fuel-rich gas makes soot, as its fuel
+@knob const OXIDISES: f32 = 20.0;  // 1/s, how fast soot burns in hot air
+@knob const CURL: f32 = 5.0;       // how far the grid's lost eddies are given back
+@knob const EDDY: f32 = 0.03;      // Smagorinsky's constant: the eddies finer than the cells stir as (EDDY h)^2 |strain|
+@knob const DEARDORFF: f32 = 0.03; // or as DEARDORFF h sqrt(their energy), whichever is more (FDS's 0.1 damps a 2 cm grid's flames laminar)
+@knob const SCHMIDT: f32 = 0.1;    // the eddies' stir of momentum over their stir of the gas and its heat
+@knob const CALM: f32 = 0.0;       // the share of a face's difference from its neighbours' it always takes in a step, by six
+@knob const LIGHTS: f32 = 1250.0;  // K, the least heat burning there could bring the gas to for it to burn (a flame's critical heat)
+@knob const GAS_KAPPA: f32 = 0.3;  // 1/m, what the hot gas itself radiates by (CO2, water)
+
+fn heatOf(rho: f32) -> f32 { return RHO0 * T0 / max(rho, RHO0 * T0 / HOTTEST); }
+
+fn clampCell(p: vec3<f32>) -> vec3<f32> {
+    return clamp(p, vec3<f32>(0.0), vec3<f32>((NX - 1) as f32 - 0.001, (NY - 1) as f32 - 0.001, (NZ - 1) as f32 - 0.001));
+}
+
+fn place(x: i32, y: i32, z: i32, h: f32) -> vec3<f32> {
+    return vec3<f32>(x as f32 - 0.5 * ((NX - 1) as f32), y as f32 + 0.5, z as f32 - 0.5 * ((NZ - 1) as f32)) * h;
+}
+
+// The flow's store read between its cells (trilinear), at `q` in cells.
+// Beyond the grid's sides and top is the still air about it; below it, the
+// ground's side of the floor.
+fn sample(src: read_store<vec4<f32>, 3>, q: vec3<f32>) -> vec4<f32> {
+    let past = max(max(-q.x, q.x - (NX - 1) as f32), max(max(-q.z, q.z - (NZ - 1) as f32), q.y - (NY - 1) as f32));
+    if (past >= 1.0) { return vec4<f32>(0.0); }
+    let p = clampCell(q);
+    let i = floor(p);
+    let f = p - i;
+    let x = i.x as i32;
+    let y = i.y as i32;
+    let z = i.z as i32;
+    let a = mix(mix(src[x, y, z], src[x + 1, y, z], f.x), mix(src[x, y + 1, z], src[x + 1, y + 1, z], f.x), f.y);
+    let b = mix(mix(src[x, y, z + 1], src[x + 1, y, z + 1], f.x), mix(src[x, y + 1, z + 1], src[x + 1, y + 1, z + 1], f.x), f.y);
+    return mix(a, b, f.z) * (1.0 - max(past, 0.0));
+}
+
+// The flow at a cell's middle, from its faces.
+fn middle(vel: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32) -> vec3<f32> {
+    let c = vel[x, y, z];
+    return 0.5 * vec3<f32>(c.x + vel[min(x + 1, NX - 1), y, z].x, c.y + vel[x, min(y + 1, NY - 1), z].y, c.z + vel[x, y, min(z + 1, NZ - 1)].z);
+}
+
+// The flow anywhere, p in cells (a cell's middle at its index): each part
+// read where its faces stand.
+fn flowAt(vel: read_store<vec4<f32>, 3>, p: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(sample(vel, p + FX).x, sample(vel, p + FY).y, sample(vel, p + FZ).z);
+}
+
+const FX: vec3<f32> = vec3<f32>(0.5, 0.0, 0.0);
+const FY: vec3<f32> = vec3<f32>(0.0, 0.5, 0.0);
+const FZ: vec3<f32> = vec3<f32>(0.0, 0.0, 0.5);
+
+// ---- The gas carried, cell to cell through their faces -------------------
+
+// A cell's gas, or the air's beyond the grid's sides and top, or the floor's
+// own cell below it.
+fn gasAt(src: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32) -> vec4<f32> {
+    if (x < 0 || z < 0 || x > NX - 1 || z > NZ - 1 || y > NY - 1) { return vec4<f32>(RHO0, 0.0, 0.0, 0.0); }
+    return src[x, max(y, 0), z];
+}
+
+fn minmod1(a: f32, b: f32) -> f32 { return select(a * b > 0.0, min(abs(a), abs(b)) * sign(a), 0.0); }
+
+fn minmod(a: vec4<f32>, b: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(minmod1(a.x, b.x), minmod1(a.y, b.y), minmod1(a.z, b.z), minmod1(a.w, b.w));
+}
+
+// What crosses a face a second (per m2), the flow through it being `u` (+
+// from `l` toward `r`), its sides' gas read a cell further out each way
+// (`ll`, `rr`): the upstream side's, sloped toward the face (MUSCL, its
+// slope held by minmod so that it makes no new highs or lows).
+fn across(u: f32, ll: vec4<f32>, l: vec4<f32>, r: vec4<f32>, rr: vec4<f32>) -> vec4<f32> {
+    let v = select(u > 0.0, l + 0.5 * minmod(l - ll, r - l), r - 0.5 * minmod(r - l, rr - r));
+    return v * u;
+}
+
+@kernel @grid(3)
+fn k_flux(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32, h: f32) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    let c = src[x, y, z];
+    let most = 0.9 * h / dt;   // (no faster than a cell a step)
+    let ux0 = clamp(vel[x, y, z].x, -most, most);
+    let ux1 = clamp(vel[min(x + 1, NX - 1), y, z].x, -most, most);
+    let uy0 = select(y > 0, clamp(vel[x, y, z].y, -most, most), 0.0);
+    let uy1 = clamp(vel[x, min(y + 1, NY - 1), z].y, -most, most);
+    let uz0 = clamp(vel[x, y, z].z, -most, most);
+    let uz1 = clamp(vel[x, y, min(z + 1, NZ - 1)].z, -most, most);
+    let xm2 = gasAt(src, x - 2, y, z);
+    let xm1 = gasAt(src, x - 1, y, z);
+    let xp1 = gasAt(src, x + 1, y, z);
+    let xp2 = gasAt(src, x + 2, y, z);
+    let ym2 = gasAt(src, x, y - 2, z);
+    let ym1 = gasAt(src, x, y - 1, z);
+    let yp1 = gasAt(src, x, y + 1, z);
+    let yp2 = gasAt(src, x, y + 2, z);
+    let zm2 = gasAt(src, x, y, z - 2);
+    let zm1 = gasAt(src, x, y, z - 1);
+    let zp1 = gasAt(src, x, y, z + 1);
+    let zp2 = gasAt(src, x, y, z + 2);
+    let out = across(ux1, xm1, c, xp1, xp2) - across(ux0, xm2, xm1, c, xp1) + across(uy1, ym1, c, yp1, yp2) -
+              across(uy0, ym2, ym1, c, yp1) + across(uz1, zm1, c, zp1, zp2) - across(uz0, zm2, zm1, c, zp1);
+    var q: vec4<f32> = c - out * (dt / h);
+    q.x = max(q.x, RHO0 * T0 / HOTTEST);
+    q = vec4<f32>(q.x, max(q.y, 0.0), max(q.z, 0.0), clamp(q.w, 0.0, q.x));
+    dst[x, y, z] = q;
+}
+
+// How fast the flow shears about a cell (1/s): the size of its gradient.
+fn strain(vel: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32, h: f32) -> f32 {
+    let dx = middle(vel, min(x + 1, NX - 1), y, z) - middle(vel, max(x - 1, 0), y, z);
+    let dy = middle(vel, x, min(y + 1, NY - 1), z) - middle(vel, x, max(y - 1, 0), z);
+    let dz = middle(vel, x, y, min(z + 1, NZ - 1)) - middle(vel, x, y, max(z - 1, 0));
+    return sqrt(dot(dx, dx) + dot(dy, dy) + dot(dz, dz)) * (0.5 / h);
+}
+
+// The energy of the eddies finer than the cells (m2/s2), as Deardorff's
+// model has it in fire codes (FDS): half the square of how far the flow at a
+// cell's middle differs from the flow about it.
+fn eddies(vel: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32) -> f32 {
+    let here = middle(vel, x, y, z);
+    let about = (middle(vel, min(x + 1, NX - 1), y, z) + middle(vel, max(x - 1, 0), y, z) + middle(vel, x, min(y + 1, NY - 1), z) +
+                 middle(vel, x, max(y - 1, 0), z) + middle(vel, x, y, min(z + 1, NZ - 1)) + middle(vel, x, y, max(z - 1, 0)) + 2.0 * here) * 0.125;
+    let d = here - about;
+    return 0.5 * dot(d, d);
+}
+
+// How fast the eddies finer than the cells stir (m2/s): Deardorff's, and
+// at least Smagorinsky's.
+fn stirs(vel: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32, h: f32) -> f32 {
+    return max(DEARDORFF * h * sqrt(eddies(vel, x, y, z)), (EDDY * h) * (EDDY * h) * strain(vel, x, y, z, h));
+}
+
+// The share of the difference from its neighbours a cell takes in a step,
+// for eddies that stir as `nu` (m2/s). (Explicit, so held under a half.)
+fn evens(nu: f32, dt: f32, h: f32) -> f32 { return min(6.0 * nu * dt / (h * h), 0.5); }
+
+// What is in the gas, stirred by the eddies finer than the cells: what lets
+// air into a flame, and the rising plume take in the air about it. (Its
+// mass fractions are evened, each cell keeping its density.)
+@kernel @grid(3)
+fn k_mix(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32, h: f32) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    let c = src[x, y, z];
+    let share = evens(stirs(vel, x, y, z, h) / SCHMIDT, dt, h);
+    // (The ground takes none, and gives none back.)
+    var near: vec3<f32> = vec3<f32>(0.0);
+    for (var k: i32 = 0; k < 6; k += 1) {
+        let a = k >> 1;
+        let s = select((k & 1) == 0, -1, 1);
+        let n = gasAt(src, x + select(a == 0, s, 0), max(y + select(a == 1, s, 0), 0), z + select(a == 2, s, 0));
+        near += n.yzw / n.x;
+    }
+    let own = c.yzw / c.x;
+    let mixed = own + (near * (1.0 / 6.0) - own) * share;
+    dst[x, y, z] = vec4<f32>(c.x, mixed.x * c.x, mixed.y * c.x, mixed.z * c.x);
+}
+
+// ---- The flow carried on itself ----------------------------------------
+
+// The flow's store carried on the flow: each face's part of `src` from
+// upstream of the face, and the pale smoke from upstream of the cell's middle.
+@kernel @grid(3)
+fn k_carry_flow(g: grid<3>, vel: read_store<vec4<f32>, 3>, src: read_store<vec4<f32>, 3>, dst: write_store<vec4<f32>, 3>, dt: f32, h: f32) {
+    let c = vec3<f32>(g.x() as f32, g.y() as f32, g.z() as f32);
+    let s = dt / h;
+    let u = sample(src, c - flowAt(vel, c - FX) * s).x;
+    let v = sample(src, c - flowAt(vel, c - FY) * s).y;
+    let w = sample(src, c - flowAt(vel, c - FZ) * s).z;
+    let pale = sample(src, c - middle(vel, g.x(), g.y(), g.z()) * s).w;
+    dst[g.x(), g.y(), g.z()] = vec4<f32>(u, v, w, pale);
+}
+
+struct Range {
+    lo: vec4<f32>,
+    hi: vec4<f32>,
+}
+
+// The least and most of a store's parts about a place (in its own cells).
+fn bounds(src: read_store<vec4<f32>, 3>, q: vec3<f32>) -> Range {
+    let i = floor(clampCell(q));
+    let x = i.x as i32;
+    let y = i.y as i32;
+    let z = i.z as i32;
+    var lo: vec4<f32> = src[x, y, z];
+    var hi: vec4<f32> = lo;
+    for (var k: i32 = 1; k < 8; k += 1) {
+        let c = src[x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)];
+        lo = min(lo, c);
+        hi = max(hi, c);
+    }
+    return Range(lo, hi);
+}
+
+// What carrying the flow blurred, put back (MacCormack): `there` is it
+// carried on, `back` that carried home again; each part held within what lay
+// about the place it came from.
+@kernel @grid(3)
+fn k_sharpen_flow(g: grid<3>, vel: read_store<vec4<f32>, 3>, there: read_store<vec4<f32>, 3>, back: read_store<vec4<f32>, 3>,
+                  dst: write_store<vec4<f32>, 3>, dt: f32, h: f32) {
+    let c = vec3<f32>(g.x() as f32, g.y() as f32, g.z() as f32);
+    let s = dt / h;
+    let own = vel[g.x(), g.y(), g.z()];
+    let got = there[g.x(), g.y(), g.z()] + (own - back[g.x(), g.y(), g.z()]) * 0.5;
+    let bu = bounds(vel, c - flowAt(vel, c - FX) * s);
+    let bv = bounds(vel, c - flowAt(vel, c - FY) * s);
+    let bw = bounds(vel, c - flowAt(vel, c - FZ) * s);
+    let bp = bounds(vel, c - middle(vel, g.x(), g.y(), g.z()) * s);
+    dst[g.x(), g.y(), g.z()] = vec4<f32>(clamp(got.x, bu.lo.x, bu.hi.x), clamp(got.y, bv.lo.y, bv.hi.y), clamp(got.z, bw.lo.z, bw.hi.z),
+                                         clamp(got.w, bp.lo.w, bp.hi.w));
+}
+
+fn spin(vel: read_store<vec4<f32>, 3>, x: i32, y: i32, z: i32, h: f32) -> vec3<f32> {
+    let dx = middle(vel, min(x + 1, NX - 1), y, z) - middle(vel, max(x - 1, 0), y, z);
+    let dy = middle(vel, x, min(y + 1, NY - 1), z) - middle(vel, x, max(y - 1, 0), z);
+    let dz = middle(vel, x, y, min(z + 1, NZ - 1)) - middle(vel, x, y, max(z - 1, 0));
+    return vec3<f32>(dy.z - dz.y, dz.x - dx.z, dx.y - dy.x) * (0.5 / h);
+}
+
+// ---- Burning ----------------------------------------------------------
+
+// A step of burning, in each cell. `sources` holds `count` of them, two
+// vec4 each: where (x, y, z, m from the grid's foot) and how far about (m);
+// then the fuel it gives off (kg/s), the heat it gives it off at
+// ((T - T0) / 1000 K), the pale smoke (kg/s), and 1 over the volume of the
+// cells whose middles are that near it (1/m3). `swell` gets the rate the
+// cell's gas grows by (1/s), for the pressure to make room for, and the heat
+// its burning gave (W/m3).
+@kernel @grid(3)
+fn k_burn(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 3>, sources: read_store<vec4<f32>, 1>,
+          gas_out: write_store<vec4<f32>, 3>, swell: write_store<vec2<f32>, 3>, pale_out: write_store<f32, 3>,
+          count: i32, dt: f32, h: f32) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    var pale: f32 = vel[x, y, z].w;
+    var q: vec4<f32> = gas[x, y, z];
+    let p = place(x, y, z, h);
+    var grows: f32 = 0.0;     // what swells it, 1/s
+
+    // What the wood gives off here: it brings no air, and comes at its own
+    // heat, taking the room so much gas that hot takes.
+    for (var i: i32 = 0; i < count; i += 1) {
+        let s = sources[2 * i];
+        if (length(p - s.xyz) > s.w) { continue; }
+        let e = sources[2 * i + 1];
+        let perM3 = e.w;                                      // (1 / the volume of the cells it gives into)
+        let added = (e.x + e.z) * perM3 * dt;                 // kg/m3
+        if (added <= 0.0) { continue; }
+        pale = (pale * q.x + e.z * perM3 * dt) / (q.x + added);
+        q += vec4<f32>(added, e.x * perM3 * dt, 0.0, added);
+        grows += (e.x + e.z) * perM3 * (T0 + 1000.0 * e.y) / (RHO0 * T0);
+    }
+    let temp = heatOf(q.x);
+    let fuel = q.y / q.x;
+    let spent = clamp(q.w / q.x, 0.0, 1.0);
+
+    // It burns as fast as air mixes into it, where a flame has reached it
+    // (it is past kindling heat), and where burning would bring it hot
+    // enough for a flame to hold: one cooled by too much air or smoke goes
+    // out. (Mixed in the least of the times the eddies finer than the cells,
+    // and the lift across one, take to turn it over, as FDS has it.)
+    let o2 = AIR_O2 * (1.0 - spent);
+    let canBurn = min(fuel, o2 / STOICH);
+    let k = eddies(vel, x, y, z);
+    let mixed = min(0.4 * h / sqrt(max(2.0 * k / 3.0, 1e-8)), sqrt(2.0 * h / 9.81));
+    let lights = smoothstep(540.0, 740.0, temp) * smoothstep(LIGHTS - 200.0, LIGHTS + 100.0, temp + canBurn * HEAT / CP);
+    let burnt = canBurn * (1.0 - exp(-dt * MIX / mixed)) * lights * q.x;     // kg/m3
+    q.y -= burnt;
+    q.w = min(q.x, q.w + burnt * STOICH / AIR_O2);
+    let given = burnt * HEAT / dt;                                          // W/m3
+
+    // Hot fuel with little air about it makes soot; hot air burns it.
+    let made = smoothstep(1100.0, 1500.0, temp) * q.y * SOOTS * dt;
+    q.z += made;
+    q.y -= made;
+    q.z *= exp(-dt * OXIDISES * (1.0 - spent) * smoothstep(1050.0, 1450.0, temp));
+
+    // Light lost: soot glows by its volume, the gas by its bands (thin).
+    let fv = q.z / SOOT_RHO;
+    let kappa = 1862.0 * fv * temp + GAS_KAPPA;
+    let t2 = temp * temp;
+    let radiated = 4.0 * kappa * SIGMA * (t2 * t2 - T0 * T0 * T0 * T0);    // W/m3
+    grows += (given - radiated) / (RHO0 * CP * T0);
+
+    // The eddies finer than the cells carry its heat to its neighbours; what
+    // a cell takes in swells it as burning does. (The ground takes none.)
+    var round: f32 = 0.0;
+    for (var n: i32 = 0; n < 6; n += 1) {
+        let a = n >> 1;
+        let s = select((n & 1) == 0, -1, 1);
+        round += heatOf(gasAt(gas, x + select(a == 0, s, 0), max(y + select(a == 1, s, 0), 0), z + select(a == 2, s, 0)).x);
+    }
+    let carries = min(stirs(vel, x, y, z, h) / SCHMIDT, h * h / (12.0 * dt));
+    grows += (q.x / RHO0) * carries * (round - 6.0 * temp) / (h * h * T0);
+
+    // The air at the grid's sides is the air about it.
+    let side = min(min(x, NX - 1 - x), min(z, NZ - 1 - z)) as f32;
+    let edge = 1.0 - smoothstep(0.0, 3.0, side);
+    q = mix(q, vec4<f32>(RHO0, 0.0, 0.0, 0.0), vec4<f32>(edge));
+    swell[x, y, z] = vec2<f32>(grows * (1.0 - edge), given);
+    pale_out[x, y, z] = pale * exp(-dt * 0.05) * (1.0 - edge);
+    gas_out[x, y, z] = vec4<f32>(q.x, max(q.y, 0.0), max(q.z, 0.0), clamp(q.w, 0.0, q.x));
+}
+
+// The forces on each face: its lift, lighter by as much as the gas about it
+// is hotter; the eddies too fine for the cells, given back where it is hot
+// and stirring its momentum; the breeze at the grid's sides.
+@kernel @grid(3)
+fn k_push(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 3>, pale: read_store<f32, 3>, out: write_store<vec4<f32>, 3>,
+          dt: f32, h: f32, wind_x: f32, wind_z: f32) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    let at = vel[x, y, z];
+    var v: vec3<f32> = at.xyz;
+    let rho = 0.5 * (gas[x, y, z].x + gas[x, max(y - 1, 0), z].x);
+    v.y += 9.81 * (1.0 - rho / RHO0) * dt;
+
+    let hot = 1.0 - gas[x, y, z].x / RHO0;
+    let w = spin(vel, x, y, z, h);
+    let e = vec3<f32>(length(spin(vel, min(x + 1, NX - 1), y, z, h)) - length(spin(vel, max(x - 1, 0), y, z, h)),
+                      length(spin(vel, x, min(y + 1, NY - 1), z, h)) - length(spin(vel, x, max(y - 1, 0), z, h)),
+                      length(spin(vel, x, y, min(z + 1, NZ - 1), h)) - length(spin(vel, x, y, max(z - 1, 0), h)));
+    let n = e * (1.0 / max(length(e), 1e-4));
+    v += cross(n, w) * (CURL * h * dt * smoothstep(0.1, 0.5, hot));
+
+    // (And a little always, which keeps the finest ripples of the grid down.)
+    let nu = stirs(vel, x, y, z, h) + CALM * h * h / dt;
+    let near = vel[min(x + 1, NX - 1), y, z] + vel[max(x - 1, 0), y, z] + vel[x, min(y + 1, NY - 1), z] + vel[x, max(y - 1, 0), z] +
+               vel[x, y, min(z + 1, NZ - 1)] + vel[x, y, max(z - 1, 0)];
+    v += (near.xyz * (1.0 / 6.0) - at.xyz) * evens(nu, dt, h);
+
+    let side = min(min(x, NX - 1 - x), min(z, NZ - 1 - z)) as f32;
+    let wind = vec2<f32>(wind_x, wind_z) * smoothstep(0.0, 0.6, (y as f32 + 0.5) * h);
+    let edge = 1.0 - exp(-dt * 20.0 * (1.0 - smoothstep(0.0, 3.0, side)));
+    v.x += (wind.x - v.x) * edge;
+    v.z += (wind.y - v.z) * edge;
+    if (y == 0) { v.y = 0.0; }   // the ground
+    // (What leaves by the top does not come back, nor the air above come down.)
+    if (y >= NY - 3) { v.y = max(v.y, 0.0); }
+    out[x, y, z] = vec4<f32>(clamp(v, vec3<f32>(-14.0), vec3<f32>(14.0)), pale[x, y, z]);
+}
+
+// ---- The pressure -------------------------------------------------------
+
+// The open air about the grid: its outer cells but the floor.
+fn open(x: i32, y: i32, z: i32, nx: i32, ny: i32, nz: i32) -> bool {
+    return x == 0 || z == 0 || x == nx - 1 || z == nz - 1 || y == ny - 1;
+}
+
+// How fast each cell empties, less what it swells by.
+@kernel @grid(3)
+fn k_spread(g: grid<3>, vel: read_store<vec4<f32>, 3>, swell: read_store<vec2<f32>, 3>, out: write_store<f32, 3>, h: f32) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    if (open(x, y, z, NX, NY, NZ)) { out[x, y, z] = 0.0; return; }
+    let c = vel[x, y, z];
+    let d = vel[x + 1, y, z].x - c.x + vel[x, y + 1, z].y - c.y + vel[x, y, z + 1].z - c.z;
+    out[x, y, z] = d / h - swell[x, y, z].x;
+}
+
+// The pressure that evens it out, on ever coarser grids (multigrid). A level
+// is nx x ny x nz cells of h m a side, its stores flat; its floor is ground.
+// On the finest (`fine` 1) its open cells hold no pressure; on the coarser,
+// whose outer cells are part open air, it is none at their outer faces.
+fn about(p: read_store<f32, 1>, x: i32, y: i32, z: i32, nx: i32, ny: i32, nz: i32, fine: i32) -> vec2<f32> {
+    let i = x + nx * (y + ny * z);
+    let edge = select(fine == 1, 0.0, 1.0);
+    var sum: f32 = 0.0;
+    var own: f32 = 6.0;
+    if (x > 0) { sum += p[i - 1]; } else { own += edge; }
+    if (x < nx - 1) { sum += p[i + 1]; } else { own += edge; }
+    if (y > 0) { sum += p[i - nx]; } else { own -= 1.0; }
+    if (y < ny - 1) { sum += p[i + nx]; } else { own += edge; }
+    if (z > 0) { sum += p[i - nx * ny]; } else { own += edge; }
+    if (z < nz - 1) { sum += p[i + nx * ny]; } else { own += edge; }
+    return vec2<f32>(sum, own);
+}
+
+@kernel @grid(3)
+fn k_press(g: grid<3>, p: read_store<f32, 1>, spread: read_store<f32, 1>, out: write_store<f32, 1>, nx: i32, ny: i32, nz: i32, h: f32, fine: i32) {
+    let i = g.x() + nx * (g.y() + ny * g.z());
+    if (fine == 1 && open(g.x(), g.y(), g.z(), nx, ny, nz)) { out[i] = 0.0; return; }
+    let a = about(p, g.x(), g.y(), g.z(), nx, ny, nz, fine);
+    out[i] = mix(p[i], (a.x - spread[i] * h * h) / a.y, 0.86);
+}
+
+// What the pressure leaves uneven, from a level to the next coarser (nx, ny
+// and nz are the finer's).
+@kernel @grid(3)
+fn k_coarsen(g: grid<3>, p: read_store<f32, 1>, spread: read_store<f32, 1>, out: write_store<f32, 1>, nx: i32, ny: i32, nz: i32, h: f32, fine: i32) {
+    var left: f32 = 0.0;
+    for (var k: i32 = 0; k < 8; k += 1) {
+        let x = 2 * g.x() + (k & 1);
+        let y = 2 * g.y() + ((k >> 1) & 1);
+        let z = 2 * g.z() + (k >> 2);
+        if (fine == 1 && open(x, y, z, nx, ny, nz)) { continue; }
+        let a = about(p, x, y, z, nx, ny, nz, fine);
+        let i = x + nx * (y + ny * z);
+        left += spread[i] - (a.x - a.y * p[i]) / (h * h);
+    }
+    out[g.x() + (nx / 2) * (g.y() + (ny / 2) * g.z())] = left * 0.125;
+}
+
+// And the coarser level's answer brought back over the finer's.
+@kernel @grid(3)
+fn k_refine(g: grid<3>, coarse: read_store<f32, 1>, p: rw_store<f32, 1>, nx: i32, ny: i32, nz: i32, fine: i32) {
+    let i = g.x() + nx * (g.y() + ny * g.z());
+    if (fine == 1 && open(g.x(), g.y(), g.z(), nx, ny, nz)) { p[i] = 0.0; return; }
+    let mx = nx / 2;
+    let my = ny / 2;
+    let mz = nz / 2;
+    let q = clamp(vec3<f32>(g.x() as f32, g.y() as f32, g.z() as f32) * 0.5 - 0.25, vec3<f32>(0.0), vec3<f32>((mx - 1) as f32, (my - 1) as f32, (mz - 1) as f32));
+    let c = floor(q);
+    let f = q - c;
+    var sum: f32 = 0.0;
+    for (var k: i32 = 0; k < 8; k += 1) {
+        let x = min(c.x as i32 + (k & 1), mx - 1);
+        let y = min(c.y as i32 + ((k >> 1) & 1), my - 1);
+        let z = min(c.z as i32 + (k >> 2), mz - 1);
+        let w = select((k & 1) == 1, f.x, 1.0 - f.x) * select(((k >> 1) & 1) == 1, f.y, 1.0 - f.y) * select((k >> 2) == 1, f.z, 1.0 - f.z);
+        sum += coarse[x + mx * (y + my * z)] * w;
+    }
+    p[i] = p[i] + sum;
+}
+
+@kernel @grid(3)
+fn k_clear(g: grid<3>, p: write_store<f32, 3>) { p[g.x(), g.y(), g.z()] = 0.0; }
+
+// Each face's flow less its pressure's push across it.
+@kernel @grid(3)
+fn k_settle(g: grid<3>, vel: read_store<vec4<f32>, 3>, p: read_store<f32, 3>, out: write_store<vec4<f32>, 3>, h: f32) {
+    let x = g.x();
+    let y = g.y();
+    let z = g.z();
+    let c = p[x, y, z];
+    var v: vec4<f32> = vel[x, y, z];
+    if (x > 0) { v.x -= (c - p[x - 1, y, z]) / h; }
+    if (y > 0) { v.y -= (c - p[x, y - 1, z]) / h; } else { v.y = 0.0; }
+    if (z > 0) { v.z -= (c - p[x, y, z - 1]) / h; }
+    out[x, y, z] = v;
+}
+
+// ---- What is read of it ------------------------------------------------
+
+fn unorm2(a: f32, b: f32) -> u32 {
+    return ((clamp(a, 0.0, 1.0) * 65535.0 + 0.5) as u32) | (((clamp(b, 0.0, 1.0) * 65535.0 + 0.5) as u32) << 16u);
+}
+
+pub const SHOW_HEAT: f32 = 2.5;    // (T - T0) / 1000 K at a shown 1
+pub const SHOW_SOOT: f32 = 0.02;   // soot's mass fraction at a shown 1, as its square root
+
+// What the eye's shader reads (fire.bk): x heat ((T - T0) / 1000 K over
+// SHOW_HEAT), y soot (the root of its mass fraction over SHOW_SOOT), z the
+// pale smoke (likewise), w the fuel unburnt (the root of its mass fraction).
+@kernel @grid(3)
+fn k_show(g: grid<3>, vel: read_store<vec4<f32>, 3>, gas: read_store<vec4<f32>, 3>, out: write_store<vec2<u32>, 3>) {
+    let q = gas[g.x(), g.y(), g.z()];
+    let pale = vel[g.x(), g.y(), g.z()].w;
+    let heat = (heatOf(q.x) - T0) / 1000.0;
+    out[g.x(), g.y(), g.z()] = vec2<u32>(unorm2(heat / SHOW_HEAT, sqrt(max(q.z / q.x, 0.0) / SHOW_SOOT)),
+                                         unorm2(sqrt(max(pale, 0.0) / SHOW_SOOT), sqrt(max(q.y / q.x, 0.0))));
+}
+
+// A row of the grid summed, for gas.js's meter: per height y, [0] the heat
+// its burning gives (W), [1] the light it radiates (W), [2] its heat on the
+// centre line (K over T0), [3] its upward speed there (m/s), [4] the soot's
+// visible glow (its light, weighted to what the eye sees of it), [5] its
+// soot (kg), [6] the fuel that has not burnt (kg), [7] the pale smoke (kg).
+// (Its stores are flat, as a grid of rows gives them no other shape.)
+fn cell(x: i32, y: i32, z: i32) -> i32 { return x + NX * (y + NY * z); }
+
+@kernel @grid(1)
+fn k_meter(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>, 1>, swell: read_store<vec2<f32>, 1>, out: write_store<f32, 1>, h: f32) {
+    let y = g.x();
+    var heat: f32 = 0.0;
+    var light: f32 = 0.0;
+    var seen: f32 = 0.0;
+    var soot: f32 = 0.0;
+    var fuel: f32 = 0.0;
+    var pale: f32 = 0.0;
+    let v3 = h * h * h;
+    for (var z: i32 = 0; z < NZ; z += 1) {
+        for (var x: i32 = 0; x < NX; x += 1) {
+            let i = cell(x, y, z);
+            let q = gas[i];
+            let temp = heatOf(q.x);
+            let fv = q.z / SOOT_RHO;
+            let kappa = 1862.0 * fv * temp + GAS_KAPPA;
+            let t2 = temp * temp;
+            light += 4.0 * kappa * SIGMA * (t2 * t2 - T0 * T0 * T0 * T0) * v3;
+            // (Of soot's light, the share in the eye's band rises steeply with its heat.)
+            let band = smoothstep(900.0, 2200.0, temp);
+            seen += 4.0 * 1862.0 * fv * temp * SIGMA * t2 * t2 * v3 * band * band;
+            heat += swell[i].y * v3;
+            soot += q.z * v3;
+            fuel += q.y * v3;
+            pale += vel[i].w * q.x * v3;
+        }
+    }
+    let mx = NX / 2;
+    let mz = NZ / 2;
+    let mid = (heatOf(gas[cell(mx, y, mz)].x) + heatOf(gas[cell(mx - 1, y, mz)].x) + heatOf(gas[cell(mx, y, mz - 1)].x) +
+               heatOf(gas[cell(mx - 1, y, mz - 1)].x)) * 0.25 - T0;
+    let up = (vel[cell(mx, y, mz)].y + vel[cell(mx - 1, y, mz)].y + vel[cell(mx, y, mz - 1)].y + vel[cell(mx - 1, y, mz - 1)].y) * 0.25;
+    out[8 * y] = heat;
+    out[8 * y + 1] = light;
+    out[8 * y + 2] = mid;
+    out[8 * y + 3] = up;
+    out[8 * y + 4] = seen;
+    out[8 * y + 5] = soot;
+    out[8 * y + 6] = fuel;
+    out[8 * y + 7] = pale;
+}
