@@ -3,6 +3,7 @@
 // laid on it, and a frame shot at each moment asked for:
 //   bro-headless demos/bonfire demos/bonfire/tests/drive.js -- [at=20,60,120] [carry=90] [out=demos/bonfire/tests/out/drive]
 import { drawSlice, PANELS } from "/lib/fire/slice.js";
+import { peakFrequency, puffing } from "/lib/fire/meter.js";
 
 const args = Object.fromEntries((globalThis.scriptArgs ?? []).map((a) => a.split('=')));
 const at = (args.at ?? '20,60,120').split(',').map(Number), carryAt = Number(args.carry ?? 90), out = args.out ?? 'demos/bonfire/tests/out/drive';
@@ -11,7 +12,30 @@ while (!globalThis.bonfire) await sleep(50);
 const app = globalThis.bonfire;
 // (steps=1: the frame steps the app takes, the least and most, each report.)
 const stepOf = app.step, steps = { lo: Infinity, hi: -Infinity, n: 0 };
-app.step = (dt) => { steps.lo = Math.min(steps.lo, dt); steps.hi = Math.max(steps.hi, dt); steps.n++; stepOf(dt); };
+// (flicker=T,S: from T s on, for S s, each frame the fire's light and its
+// flame's tip, and how often they come and go.)
+const [flickerAt, flickerFor] = (args.flicker ?? '0,0').split(',').map(Number), flicker = [];
+app.step = (dt) => {
+    steps.lo = Math.min(steps.lo, dt); steps.hi = Math.max(steps.hi, dt); steps.n++;
+    stepOf(dt);
+    const f = app.fires.fires[0];
+    if (flickerFor && f && app.t >= flickerAt && app.t < flickerAt + flickerFor) {
+        const m = f.gas.meter(), peak = Math.max(...m.heat);
+        let tip = 0;
+        for (let y = 0; y < m.heat.length; y++) if (m.heat[y] > 0.1 * peak) tip = (y + 0.5) * f.gas.cell;
+        const s = f.shines ?? [0, 0, 0];
+        flicker.push({ t: app.t, light: 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2], tip, kW: m.heat.reduce((a, b) => a + b, 0) / 1000 });
+    }
+    if (flickerFor && flicker.length && app.t >= flickerAt + flickerFor && !flicker.told) {
+        flicker.told = true;
+        const dt = (flicker.at(-1).t - flicker[0].t) / (flicker.length - 1), mean = (k) => flicker.reduce((a, s) => a + s[k], 0) / flicker.length;
+        const sd = (k) => Math.sqrt(flicker.reduce((a, s) => a + (s[k] - mean(k)) ** 2, 0) / flicker.length);
+        const light = peakFrequency(flicker.map((s) => s.light), dt), tip = peakFrequency(flicker.map((s) => s.tip), dt);
+        const D = 0.3;
+        console.log(`flicker over ${flickerFor} s (${flicker.length} frames): light ${mean('light').toFixed(0)} cd ± ${(sd('light') / mean('light') * 100).toFixed(0)} %, its strongest ${light.f.toFixed(2)} Hz (x${light.standsOut.toFixed(1)}); tip ${mean('tip').toFixed(2)} m ± ${sd('tip').toFixed(2)}, strongest ${tip.f.toFixed(2)} Hz (x${tip.standsOut.toFixed(1)}); puffing for D ${D} m: ${puffing(D).toFixed(2)} Hz; ${mean('kW').toFixed(0)} kW`);
+        console.log(`  light, every 1/20 s: ${flicker.filter((_, i) => i % Math.max(1, Math.round(0.05 / dt)) === 0).slice(0, 60).map((s) => s.light.toFixed(0)).join(' ')}`);
+    }
+};
 const kindling = app.wood.slice(0, 4);
 if (!args.unlit) for (const w of kindling.slice(0, 2)) app.strike(w, null);
 const report = () => {
@@ -24,6 +48,8 @@ const report = () => {
     const allSegs =app.wood.flatMap((w) => w.piece.segs);
     console.log(`   the wood gives ${(allSegs.reduce((a, s) => a + s.fuel, 0) * 1000).toFixed(2)} g/s of fuel, ${(allSegs.reduce((a, s) => a + s.steam, 0) * 1000).toFixed(2)} g/s of steam`);
     // The gas about the flaming wood, as the wood feels it (gas.probe).
+    const lit = allSegs.filter((s) => s.flaming).map((s) => s.Ts).sort((a, b) => a - b);
+    if (lit.length) console.log(`   flaming surfaces: ${lit[0].toFixed(0)} / ${lit[lit.length >> 1].toFixed(0)} / ${lit.at(-1).toFixed(0)} K (least / middle / most; charring wood under 50-75 kW/m2 in cone tests: ~1070-1220 K)`);
     const felt = allSegs.filter((s) => s.flaming && s.gas);
     if (felt.length) {
         const mean = (j) => felt.reduce((a, s) => a + s.gas[j], 0) / felt.length;
@@ -94,6 +120,16 @@ while (shot < at.length) {
                 screenshot(`${out}_${shot}_slice${k}.png`, `#${id}`);
                 c.remove();
             }
+        }
+        // (film=N,S: N more frames S s apart, after this one, to see it move.)
+        if (args.film) {
+            const [n, every] = args.film.split(',').map(Number);
+            for (let k = 1; k <= n; k++) {
+                for (let i = 0; i < Math.round(every * 60); i++) advanceTime(1000 / 60);
+                flush();
+                screenshot(`${out}_${shot}_film${k}.png`, '#stage');
+            }
+            console.log(`filmed ${n} frames ${every} s apart`);
         }
         const cs = app.scene.cullStats();
         for (const w of app.wood.filter((w) => Math.hypot(w.pose[0], w.pose[2]) < 0.8)) {

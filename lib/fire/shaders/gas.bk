@@ -38,7 +38,8 @@ const SOOT_KAPPA_550: f32 = 1.1454545e7;   // 1/m per the soot's volume fraction
 const GLOW_FROM: f32 = 500.0;              // glow.js's table
 const GLOW_TO: f32 = 2500.0;
 const GLOW_N: f32 = 128.0;
-const FLAMELET_SHARE: f32 = 0.3;           // glow.js's
+const FLAMELET_HEAT: f32 = 1600.0;         // glow.js's
+const SHEET_BURN: f32 = 2.0e6;
 const ROW: i32 = 16;                      // k_meter's floats a row
 const TAR: f32 = 0.15;           // the share of the gas wood gives off that condenses as it cools
 const HOTTEST: f32 = 2400.0;       // K
@@ -656,11 +657,10 @@ fn k_meter(g: grid<1>, vel: read_store<vec4<f32>, 1>, gas: read_store<vec4<f32>,
             let kappa = 1862.0 * fv * temp + GAS_KAPPA;
             let t2 = temp * temp;
             light += 4.0 * kappa * SIGMA * (t2 * t2 - T0 * T0 * T0 * T0) * v3;
-            // (Its soot's light at the cell's heat, or where it burns its
-            // flame's sheet's, whichever the brighter: glow.js.)
-            let mean = glowAt(glow, temp) * (SOOT_KAPPA_550 * fv * v3);
-            let sheet = glow[GLOW_N as i32] * (FLAMELET_SHARE * swell[i].y * v3);
-            seen += select(sheet.w > mean.w, sheet, mean);
+            // (Its soot's light as hot as it is: where the gas burns, as its
+            // flame's sheet, glow.js.)
+            let sheetShare = smoothstep(0.0, SHEET_BURN, swell[i].y);
+            seen += glowAt(glow, max(temp, mix(temp, FLAMELET_HEAT, sheetShare))) * (SOOT_KAPPA_550 * fv * v3);
             heat += swell[i].y * v3;
             soot += q.z * v3;
             fuel += q.y * v3;
