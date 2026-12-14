@@ -94,13 +94,18 @@ export async function start({ canvas = document.getElementById('stage'), lay = t
     };
     if (lay) for (const p of teepee([0, 0, 0])) await add(p);
     for (const p of woodpile([1.6, 0, 0.9])) await add(p);
-    const fires = await createFires({ scene, knobs });
+    // (What is heard: the fires' sounds, heard from the eye.)
+    const audio = new AudioContext();
+    const fires = await createFires({ scene, audio, knobs });
 
     // The view: about a point on the ground, from a little above it.
     const view = { at: [0.3, 0.25, 0.3], yaw: -0.6, pitch: 0.42, far: 2.6 };
     const look = () => {
         const c = Math.cos(view.pitch), eye = [view.at[0] + view.far * c * Math.sin(view.yaw), view.at[1] + view.far * Math.sin(view.pitch), view.at[2] + view.far * c * Math.cos(view.yaw)];
         scene.setCamera({ eye, target: view.at, fov: 55, near: 0.05 });
+        audio.setListenerPosition(...eye);
+        const f = [view.at[0] - eye[0], view.at[1] - eye[1], view.at[2] - eye[2]], n = Math.hypot(...f);
+        audio.setListenerOrientation(f[0] / n, f[1] / n, f[2] / n, 0, 1, 0);
     };
     look();
 
