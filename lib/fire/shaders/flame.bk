@@ -1,8 +1,8 @@
 // Volumetric fire, smoke, and heat-shimmer raymarcher:
-// pairs the 32x64x32 async buoyant fluid volume with a pre-baked tileable
-// 64x64x64 3D Curl/Worley-FBM noise texture (2 hardware trilinear fetches
-// replace 24 ALU hashes) for crisp curling flame tongues, moody dark-warm
-// smoke puffs, and refractive rising heat shimmer.
+// pairs the async buoyant fluid volume (gas.js) with a pre-baked tileable
+// 64x64x64 3D Curl/Worley-FBM noise texture, carried up with the flames'
+// gas faster as they rise, for curling flame tongues, dark-warm smoke puffs,
+// and refractive rising heat shimmer.
 module flame;
 
 import custom;
@@ -92,14 +92,30 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         let inside = (1.0 - smoothstep(0.55, 0.96, rim)) * (1.0 - smoothstep(0.72, 0.98, uvw.y));
         if (inside <= 0.001) { continue; }
 
-        // 2 hardware trilinear 3D texture fetches (replaces 24 ALU hashes!):
+        // Two noise layers, each two trilinear 3D texture fetches:
         // n1: coarse billowing curl + Worley cellular lobes
         // n2: fine warped tearing flame sheets & wispy tendrils
-        let nuv1 = vec3<f32>(q.x * freq1, q.y * freq1 * 0.78 - t * 0.42, q.z * freq1);
-        let n1 = noise.sample_lod(custom::repeat, nuv1, 0.0);
+        // Each layer rides up with the flames' gas: slow at their foot,
+        // faster as they rise (as the root of the height, a buoyant flame's
+        // speed), fastest in the hot core, so tongues stretch and race up
+        // the middle while the edges lag, not all of it sliding up as one.
+        // A layer is carried for a while and blended with a twin half a
+        // while behind (a flow map), so the stretch never runs away; each
+        // while starts from a fresh place in the noise.
+        let rise = 1.7 * sqrt(max(q.y, 0.0) + 0.08) * (0.55 + 0.75 * min(SHOW_HEAT * m0.x, 1.2));
+        let c1 = t * 0.8;
+        let w1 = 1.0 - abs(2.0 * fract(c1) - 1.0);
+        let base1 = vec3<f32>(q.x * freq1, q.y * freq1 * 0.78, q.z * freq1);
+        let lift1 = rise * freq1 * 0.78 / 0.8;
+        let n1 = noise.sample_lod(custom::repeat, base1 + vec3<f32>(0.0, -lift1 * fract(c1), floor(c1) * 0.37), 0.0) * w1
+               + noise.sample_lod(custom::repeat, base1 + vec3<f32>(0.53, -lift1 * fract(c1 + 0.5), floor(c1 + 0.5) * 0.37), 0.0) * (1.0 - w1);
         let warpUV = vec3<f32>(n1.x - 0.5, (n1.w - 0.5) * 0.6, n1.y - 0.5) * 0.34;
-        let nuv2 = vec3<f32>(q.x * freq2, q.y * freq2 * 0.85 - t * 0.96, q.z * freq2) + warpUV;
-        let n2 = noise.sample_lod(custom::repeat, nuv2, 0.0);
+        let c2 = t * 1.7;
+        let w2 = 1.0 - abs(2.0 * fract(c2) - 1.0);
+        let base2 = vec3<f32>(q.x * freq2, q.y * freq2 * 0.85, q.z * freq2) + warpUV;
+        let lift2 = rise * freq2 * 0.85 / 1.7;
+        let n2 = noise.sample_lod(custom::repeat, base2 + vec3<f32>(floor(c2) * 0.41, -lift2 * fract(c2), 0.0), 0.0) * w2
+               + noise.sample_lod(custom::repeat, base2 + vec3<f32>(floor(c2 + 0.5) * 0.41, -lift2 * fract(c2 + 0.5), 0.61), 0.0) * (1.0 - w2);
 
         // Accumulate refractive heat shimmer across hot rising air (even above flame tips!)
         let heat0 = SHOW_HEAT * m0.x;
@@ -162,7 +178,10 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         let smokeConc = SHOW_SOOT * m.z * m.z * (0.35 + 1.35 * smokeBillow) * inside;
         let smokeExt = SMOKE_SIGMA * rho * smokeConc * (1.0 - 0.80 * tongue);
         let rich = smoothstep(0.25, 3.0, smokeExt);
-        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * (0.5 + 0.8 * n2.w));
+        // (Low in the flames only, below where their light centres: their
+        // lean tips burn out yellow and dim, not blue.)
+        let low = 1.0 - smoothstep(0.6, 1.2, q.y / max(heart.y, 0.2));
+        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * (0.5 + 0.8 * n2.w) * low);
 
         // Billowy curling smoke above the flames: dark smoky body with warm fire-lit undersides
         var smokeLit = vec3<f32>(0.0);

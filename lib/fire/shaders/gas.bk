@@ -4,9 +4,11 @@
 // Boussinesq buoyancy, vorticity confinement + animated curl turbulence,
 // warm-started Jacobi pressure projection, and packed unorm16 volume output.
 
-pub const NX: i32 = 32;
-pub const NY: i32 = 64;
-pub const NZ: i32 = 32;
+// The grid's cells along x, up, z: gas.js compiles it at another size for a
+// bigger fire (createGas's `size`).
+@knob const NX: i32 = 32;
+@knob const NY: i32 = 64;
+@knob const NZ: i32 = 32;
 
 pub const T0: f32 = 290.0;         // K, ambient air
 pub const RHO0: f32 = 1.2;         // kg/m3, ambient air
@@ -256,8 +258,12 @@ fn k_forces(g: grid<3>, vel_in: read_store<vec4<f32>, 3>, field: read_store<vec4
     let lift = 9.81 * BUOY * min(dT * 1.85, 3.8);
     v.y += lift * dt;
 
-    // Vorticity confinement: restores rolling curls lost to grid diffusion
-    let hotMask = smoothstep(0.08, 0.45, dT + 20.0 * f.z);
+    // Vorticity confinement: restores rolling curls lost to grid diffusion.
+    // (The smoke above, cooled, churns too: a plume entrains the air about
+    // it in eddies as wide as itself, billowing and widening as it rises,
+    // not standing up as a smooth pillar.)
+    let smokeMask = smoothstep(0.0004, 0.004, f.w) * smoothstep(0.6, 2.0, (y as f32 + 0.5) * h);
+    let hotMask = max(smoothstep(0.08, 0.45, dT + 20.0 * f.z), 0.8 * smokeMask);
     if (hotMask > 0.001) {
         let gx = vort[min(x + 1, NX - 1), y, z].w - vort[max(x - 1, 0), y, z].w;
         let gy = vort[x, min(y + 1, NY - 1), z].w - vort[x, max(y - 1, 0), z].w;
@@ -272,6 +278,12 @@ fn k_forces(g: grid<3>, vel_in: read_store<vec4<f32>, 3>, field: read_store<vec4
         let p = place(x, y, z, h);
         let cf = curlForce(p, t);
         v += cf * (TURB * dt * hotMask * (0.45 + 0.75 * smoothstep(0.0, 0.8, p.y)));
+        // (And the smoke's own eddies, a couple of metres across, carried up with it.)
+        if (smokeMask > 0.001) {
+            let q = p * 0.55 - vec3<f32>(0.0, t * 0.9, 0.0);
+            let big = vec3<f32>(noise3(q) - 0.5, 0.4 * (noise3(q + vec3<f32>(7.7, 3.1, 9.3)) - 0.5), noise3(q + vec3<f32>(21.1, 13.7, 4.9)) - 0.5);
+            v += big * (2.2 * TURB * dt * smokeMask);
+        }
     }
 
     // Wind: builds with height above ground
@@ -279,8 +291,11 @@ fn k_forces(g: grid<3>, vel_in: read_store<vec4<f32>, 3>, field: read_store<vec4
     let wind = vec2<f32>(wind_x, wind_z) * smoothstep(0.0, 0.5, p_y);
     let side = min(min(x, NX - 1 - x), min(z, NZ - 1 - z)) as f32;
     let edge = 1.0 - exp(-dt * 10.0 * (1.0 - smoothstep(0.0, 3.0, side)));
-    v.x += (wind.x - v.x) * (edge + dt * 0.45 * smoothstep(0.0, 0.5, length(wind)));
-    v.z += (wind.y - v.z) * (edge + dt * 0.45 * smoothstep(0.0, 0.5, length(wind)));
+    // (The breeze drawn into the plume carries it along: its flames lean
+    // over downwind within a second or so, its smoke trails off.)
+    let carried = min(edge + dt * 2.0 * smoothstep(0.0, 0.5, length(wind)), 1.0);
+    v.x += (wind.x - v.x) * carried;
+    v.z += (wind.y - v.z) * carried;
 
     if (y == 0) { v.y = max(v.y, 0.0); }
     if (y >= NY - 2) { v.y = max(v.y, 0.0); }

@@ -38,37 +38,42 @@ fn noise3(p: vec3<f32>) -> f32 {
 
 struct Air { v: vec3<f32>, temp: f32, o2: f32 }
 
-// Analytical buoyant bonfire plume + animated 3D vortex curl + wind
+// Turbulence at one scale: three noises, the eddies carried up with the plume
+// (`rise` m/s) and downwind, and churning as they go (their own time axis).
+fn eddy(p: vec3<f32>, scale: f32, rise: f32, windX: f32, windZ: f32, t: f32) -> vec3<f32> {
+    let q = (p - vec3<f32>(windX * t, rise * t, windZ * t)) / scale + vec3<f32>(0.0, 0.0, 0.7 * t * rise / scale);
+    return vec3<f32>(noise3(q) - 0.5, noise3(q + vec3<f32>(19.3, 7.1, 31.7)) - 0.5, noise3(q + vec3<f32>(43.1, 23.9, 11.3)) - 0.5);
+}
+
+// A buoyant plume over a fire: the updraft strongest up its middle, widening
+// with height and bent downwind, stirred by eddies at three scales (the
+// biggest as wide as the plume, carried up in it): sparks swept up it wander
+// apart, some flung out of it to sink and die in still air.
 fn plumeAir(p: vec3<f32>, kW: f32, radius: f32, windX: f32, windZ: f32, t: f32) -> Air {
     let y = max(p.y, 0.0);
-    let q2 = pow(max(kW, 2.0), 0.22);
-    // Plume widens gracefully with height (entrainment cone)
-    let w = max(radius, 0.22) + 0.16 * y;
-    // Plume bends slightly with wind as it rises
-    let driftX = windX * y * 0.25;
-    let driftZ = windZ * y * 0.25;
-    let rx = p.x - driftX;
-    let rz = p.z - driftZ;
+    let q2 = pow(max(kW, 2.0), 0.2);
+    let w = max(radius, 0.22) + 0.15 * y;
+    let lean = 1.0 / (1.0 + 0.25 * q2);
+    let rx = p.x - windX * y * lean;
+    let rz = p.z - windZ * y * lean;
     let r2 = rx * rx + rz * rz;
     let core = exp(-r2 / max(w * w, 0.04));
 
-    // Updraft speed scales with fire power (~2.5 m/s small, ~7 m/s giant bonfire)
-    let up = (1.6 + 1.35 * q2) * core * (0.45 + 0.55 * smoothstep(0.0, 0.6, y)) / (1.0 + 0.14 * y);
-    // Gentle inward entrainment at base, swirling helical eddies higher up
-    let swirl = 1.4 * core * smoothstep(0.15, 1.2, y);
+    // (Its middle's updraft: ~1.9 Q^(1/5) m/s over the flames, slowing above.)
+    let rise = 1.9 * q2 * (0.5 + 0.5 * smoothstep(0.0, 0.8, y)) / (1.0 + 0.1 * y);
+    let up = rise * core;
+    // (Air drawn in toward its foot.)
     let rLen = max(sqrt(r2), 0.05);
-    let tang = vec2<f32>(-rz / rLen, rx / rLen) * swirl * sin(y * 1.9 - t * 2.5);
+    let draw = 0.35 * rise * core * (1.0 - smoothstep(0.0, 1.0, y)) * min(rLen / max(w, 0.05), 1.0);
 
-    // 3D animated convective turbulence
-    let q = p * 1.4 - vec3<f32>(windX * t * 0.5, t * 2.6, windZ * t * 0.5);
-    let n1 = noise3(q) - 0.5;
-    let n2 = noise3(q + vec3<f32>(19.3, 7.1, 31.7)) - 0.5;
-    let n3 = noise3(q + vec3<f32>(43.1, 23.9, 11.3)) - 0.5;
-    let turbAmp = (1.4 + 0.65 * q2) * (0.35 + 0.65 * core);
+    let big = eddy(p, max(w, 0.3), 0.7 * rise * core + 0.3, windX, windZ, t);
+    let mid = eddy(p + vec3<f32>(5.1, 2.3, 8.7), 0.28, 0.8 * rise * core + 0.2, windX, windZ, 1.6 * t);
+    let small = eddy(p + vec3<f32>(11.7, 3.9, 1.3), 0.09, 0.8 * rise * core, windX, windZ, 2.7 * t);
+    let stir = (big * 1.6 + mid * 0.9 + small * 0.45) * (0.45 * rise * (0.25 + 0.75 * core) + 0.25);
 
-    let vx = windX * smoothstep(0.0, 0.4, y) + tang.x + n1 * turbAmp;
-    let vy = up + n2 * turbAmp * 0.55;
-    let vz = windZ * smoothstep(0.0, 0.4, y) + tang.y + n3 * turbAmp;
+    let vx = windX * smoothstep(0.0, 0.4, y) - draw * rx / rLen + stir.x;
+    let vy = up + stir.y * 0.8;
+    let vz = windZ * smoothstep(0.0, 0.4, y) - draw * rz / rLen + stir.z;
 
     let temp = T0 + (1150.0 * core) / (1.0 + 0.65 * y);
     let o2 = mix(1.0, 0.55, core * exp(-y * 0.8));

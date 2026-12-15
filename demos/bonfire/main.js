@@ -1,7 +1,7 @@
 // main.js — a clearing at night: campfires and roaring bonfires laid in a
 // ring of stones, a heap of wood beside it, and a box of matches.
 //
-//   1 / 2 / 3 / 4  switch fire preset (Campfire / Log Cabin / Big Bonfire / Giant Pyre)
+//   1 … 5          switch fire preset (Campfire / Log Cabin / Big Bonfire / Giant Pyre / Brush Pile)
 //   left drag      carry a piece of wood (Q / E turn it as it is carried)
 //   F              strike a match on the wood under the pointer
 //   G              cycle breeze (calm / light / gusty)
@@ -9,7 +9,7 @@
 import { Piece } from "/lib/fire/wood.js";
 import { createFires } from "/lib/fire/fires.js";
 import { createLog } from "/lib/fire/logs.js";
-import { teepee, logCabin, bigBonfire, giantPyre, woodpile, mulberry } from "/app/pile.js";
+import { teepee, logCabin, bigBonfire, giantPyre, brushPile, woodpile, mulberry } from "/app/pile.js";
 import { buildClearing } from "/app/clearing.js";
 import { hook, Rows } from "/lib/nature/build.js";
 import { stoneNode } from "/lib/nature/stones.js";
@@ -63,6 +63,18 @@ export const PRESETS = {
         build: () => giantPyre([0, 0, 0]),
         lightCount: 10,
     },
+    brush: {
+        label: 'Brush Pile',
+        pit: 2.5,
+        stoneRing: 0,
+        stoneCount: 0,
+        cell: 0.1,
+        grid: [64, 96, 64],
+        pileAt: [5.2, 0, 2.6],
+        view: { at: [0, 1.4, 0], yaw: -0.58, pitch: 0.16, far: 9.5 },
+        build: () => brushPile([0, 0, 0]),
+        lightCount: 18,
+    },
 };
 
 export async function start({
@@ -105,7 +117,7 @@ export async function start({
 
     const world = bro.dynamics.createWorld();
     world.addBox({ position: [0, -1, 0], half: [30, 1, 30], mass: 0, friction: 0.9 });
-    await buildClearing(scene, world);
+    await buildClearing(scene, world, { reach: cfg0.pit > 1.5 ? 1.9 : 1 });
 
     let stoneNodes = [];
     let stoneBodies = [];
@@ -117,8 +129,9 @@ export async function start({
         stoneNodes = [];
         stoneBodies = [];
         const rRand = mulberry(11);
+        if (!cfg.stoneCount) return;
         const ring = [new Rows(), new Rows(), new Rows()];
-        const count = Math.max(1, cfg.stoneCount);
+        const count = cfg.stoneCount;
         for (let i = 0; i < count; i++) {
             const a = (i + 0.3 * rRand()) / count * 2 * Math.PI;
             const r = cfg.stoneRing + 0.045 * rRand();
@@ -142,29 +155,35 @@ export async function start({
     await buildStoneRing(cfg0);
 
     const wood = [];
-    const bodyOf = (piece, pose, velocity = null, most = Infinity) => {
+    // (`fixed`: held where it lies, as a branch wedged among the others of a
+    // brush pile is, until it burns through and breaks; its pieces then fall.)
+    const bodyOf = (piece, pose, velocity = null, most = Infinity, fixed = false) => {
         const r = Math.max(Math.min(piece.thickness, most), 0.006), each = piece.length / Math.max(1, piece.n);
         let mass = 0;
         for (const s of piece.segs) mass += Math.PI * s.r * s.r * each * (s.char > 0.5 * s.r ? RHO / 4 : RHO);
         return world.addCylinder({
             position: pose.slice(0, 3), rotation: pose.slice(3), radius: r, halfHeight: Math.max(piece.length / 2 - 0.002, 0.01),
-            mass: Math.max(mass, 1e-3),
+            mass: fixed ? 0 : Math.max(mass, 1e-3),
             friction: 0.85, angularDamping: 0.35, linearDamping: 0.15, material: 'wood',
             ...(velocity ? { velocity: Array.from(velocity.slice(0, 3)), angular: Array.from(velocity.slice(3, 6)) } : {}),
         });
     };
-    const place = async (piece, pose, velocity = null, most = Infinity) => {
-        const look = await createLog(scene, piece, rand() * 100);
+    const place = async (piece, pose, velocity = null, most = Infinity, fixed = false, branch = false) => {
+        const look = await createLog(scene, piece, rand() * 100, { branch });
         const pCopy = [pose[0], pose[1], pose[2], pose[3], pose[4], pose[5], pose[6]];
-        const w = { piece, body: bodyOf(piece, pCopy, velocity, most), bodyR: Math.min(piece.thickness, most), look, pose: pCopy, carried: false, castsShadow: true };
+        const w = { piece, body: bodyOf(piece, pCopy, velocity, most, fixed), bodyR: Math.min(piece.thickness, most), look, pose: pCopy, carried: false, castsShadow: true, fixed, branch };
         look.place(pCopy);
         wood.push(w);
         return w;
     };
-    const add = ({ length, radius, moisture, pose }) => place(new Piece({ length, radius, moisture }), pose);
+    const add = async ({ length, radius, moisture, bushy = 1, pose, fixed = false, branch = false, kindle = false }) => {
+        const w = await place(new Piece({ length, radius, moisture, bushy }), pose, null, Infinity, fixed, branch);
+        w.kindle = kindle;
+        return w;
+    };
 
     const audio = new AudioContext();
-    let fires = await createFires({ scene, audio, cell: cfg0.cell, knobs });
+    let fires = await createFires({ scene, audio, cell: cfg0.cell, grid: cfg0.grid, knobs, anchors: [[0, 0, cfg0.pit]] });
     let activePreset = preset;
 
     const settle = (w) => {
@@ -178,15 +197,21 @@ export async function start({
             if (held === w) app.carry(null);
             let hot = 0;
             for (const s of w.piece.segs) if (s.Ts > hot) hot = s.Ts;
-            if (hot > 800) fires.fling(w.pose.slice(0, 3), 16 + Math.floor(24 * Math.random()), hot, w.bodyR);
+            if (hot > 800) fires.fling(w.pose.slice(0, 3), 6 + Math.floor(12 * Math.random()), hot, w.bodyR);
             for (const { piece, at } of parts) {
                 const a = rotate(w.pose.slice(3), [0, at, 0]);
-                place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], w.pose[3], w.pose[4], w.pose[5], w.pose[6]], v, Math.max(w.bodyR, 0.006));
+                place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], w.pose[3], w.pose[4], w.pose[5], w.pose[6]], v, Math.max(w.bodyR, 0.006), false, w.branch);
             }
+        } else if (w.fixed && w.piece.segs.some((s) => s.char > 0.35 * s.r)) {
+            // (Charred a third through, it no longer holds where it was wedged:
+            // what it lay on is burning away too. It settles with the pile.)
+            w.fixed = false;
+            world.removeBody(w.body);
+            w.body = bodyOf(w.piece, w.pose, null, w.bodyR);
         } else if (w.piece.thickness < 0.8 * w.bodyR && w.bodyR > 0.0075 && !w.carried) {
             const v = world.velocity(w.body);
             world.removeBody(w.body);
-            w.body = bodyOf(w.piece, w.pose, v);
+            w.body = bodyOf(w.piece, w.pose, v, Infinity, w.fixed);
             w.bodyR = w.piece.thickness;
         }
     };
@@ -245,6 +270,12 @@ export async function start({
         carry(w) {
             if (held) held.carried = false;
             held = w;
+            if (w?.fixed) {
+                // (Pulled from the pile, it comes free.)
+                w.fixed = false;
+                world.removeBody(w.body);
+                w.body = bodyOf(w.piece, w.pose, null, w.bodyR);
+            }
             if (w) { w.carried = true; heldYaw = 0; }
         },
         holdAt: null,
@@ -267,7 +298,9 @@ export async function start({
         ignitePreset(count = null) {
             const cfg = PRESETS[activePreset] ?? PRESETS.teepee;
             const n = count ?? cfg.lightCount;
-            const targets = wood.slice(0, Math.min(n, wood.length));
+            // (Laid to be lit where it says, else its first pieces.)
+            const marked = wood.filter((w) => w.kindle);
+            const targets = marked.length ? marked : wood.slice(0, Math.min(n, wood.length));
             for (const w of targets) {
                 for (let i = 0; i < w.piece.n; i++) {
                     w.piece.light(i, 65e3, 14);
@@ -298,7 +331,7 @@ export async function start({
                 ground.setShaderUniform('hearth3', hearths[3]);
                 lastHearthSig = '';
                 await buildStoneRing(cfg);
-                fires = await createFires({ scene, audio, cell: cfg.cell, knobs });
+                fires = await createFires({ scene, audio, cell: cfg.cell, grid: cfg.grid, knobs, anchors: [[0, 0, cfg.pit]] });
                 await layoutPieces(cfg, true);
                 view.at = [...cfg.view.at];
                 view.yaw = cfg.view.yaw;
@@ -487,6 +520,7 @@ export async function start({
         else if (k === '2') app.loadPreset('cabin');
         else if (k === '3') app.loadPreset('bonfire');
         else if (k === '4') app.loadPreset('pyre');
+        else if (k === '5') app.loadPreset('brush');
         else if (k === 'g') windIdx = (windIdx + 1) % windModes.length;
     });
     window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));

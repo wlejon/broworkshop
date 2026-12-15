@@ -25,6 +25,7 @@ struct Params {
     n: f32,
     seed: f32,
     t: f32,
+    branch: f32,         // 1: a dead branch (crooked, tapering, grey bark), 0: firewood
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var glow: texture2d<vec4<f32>>;
@@ -85,7 +86,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let radRatio = along(params.rad0, params.rad1, at);
 
     // Split firewood (~55% of logs thicker than kindling): flatten one face into a split wedge
-    let isSplit = step(0.45, fract(params.seed * 0.371)) * step(0.014, params.radius);
+    let isSplit = step(0.45, fract(params.seed * 0.371)) * step(0.014, params.radius) * (1.0 - params.branch);
     var px = v_in.pos.x;
     var pz = v_in.pos.z;
     var splitFace: f32 = 0.0;
@@ -99,11 +100,20 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let angle = atan2(pz, px);
     let gnarl = 1.0 + 0.085 * sin(angle * 3.0 + yNorm * 2.1 + params.seed)
                     + 0.045 * sin(angle * 5.0 - yNorm * 4.7 + params.seed * 1.9);
-    let bowX = 0.14 * sin(yNorm * 2.1 + params.seed * 0.7) * (1.0 - yNorm * yNorm);
-    let bowZ = 0.12 * cos(yNorm * 1.8 + params.seed * 1.3) * (1.0 - yNorm * yNorm);
+    var bowX = 0.14 * sin(yNorm * 2.1 + params.seed * 0.7) * (1.0 - yNorm * yNorm);
+    var bowZ = 0.12 * cos(yNorm * 1.8 + params.seed * 1.3) * (1.0 - yNorm * yNorm);
+    // A branch crooks along its length (a few % of it, kinks where it grew
+    // round a lost twig), whatever its thickness.
+    if (params.branch > 0.5) {
+        let crook = 0.03 * params.half / max(params.radius, 1e-4);
+        let kink = sin(yNorm * 3.7 + params.seed * 2.3) + 0.6 * sin(yNorm * 8.3 + params.seed * 5.1) + 0.35 * abs(sin(yNorm * 13.0 + params.seed));
+        let kink2 = cos(yNorm * 3.1 + params.seed * 1.7) + 0.6 * sin(yNorm * 9.1 + params.seed * 3.3);
+        bowX += crook * kink * (1.0 - 0.6 * yNorm * yNorm);
+        bowZ += crook * kink2 * (1.0 - 0.6 * yNorm * yNorm);
+    }
 
-    // Taper slightly toward one end + gently bevel cut end rims so ends look rough-sawn, not CAD-sharp
-    let taper = 1.0 - 0.06 * yNorm;
+    // Taper slightly toward one end (a branch much more, toward its tip) + gently bevel cut end rims so ends look rough-sawn, not CAD-sharp
+    let taper = 1.0 - mix(0.06, 0.32, params.branch) * yNorm;
     let endBevel = 1.0 - 0.09 * smoothstep(0.86, 1.0, abs(yNorm));
     let scaleR = radRatio * gnarl * taper * endBevel;
 
@@ -149,6 +159,8 @@ pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let furrow = noise(vec3<f32>(around * 90.0, lPos.y * 9.0, params.seed));
     let fleck = noise(q * vec3<f32>(280.0, 280.0, 1.0));
     var bark = vec3<f32>(0.15, 0.11, 0.075) * (0.45 + 0.85 * furrow) * (0.85 + 0.3 * fleck);
+    // (A dead branch's bark weathers grey, lichen-flecked.)
+    bark = mix(bark, vec3<f32>(0.12, 0.115, 0.10) * (0.55 + 0.7 * furrow) * (0.8 + 0.4 * fleck), 0.75 * params.branch);
 
     // Split flat face shows lighter grain streaks of freshly split timber
     if (splitFace > 0.05 && !end) {

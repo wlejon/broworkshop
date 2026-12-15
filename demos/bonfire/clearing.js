@@ -21,7 +21,7 @@ function horizQuat(yaw) {
  * Populate the woodland clearing around the fire pit with birches, snags,
  * sitting logs, and a chopping stump.
  */
-export async function buildClearing(scene, world) {
+export async function buildClearing(scene, world, { reach = 1 } = {}) {
     const rand = mulberry(907);
     const birches = [];
     const snags = [];
@@ -56,6 +56,8 @@ export async function buildClearing(scene, world) {
         { x: -2.45, z: -1.35, yaw: 0.62, radius: 0.165, len: 1.85, seed: 31.4 },
         { x: -1.65, z: 2.85, yaw: -0.45, radius: 0.155, len: 1.65, seed: 67.2 },
     ];
+    // (`reach` sets them back from a bigger fire.)
+    for (const b of benches) { b.x *= reach; b.z *= reach; }
     for (const b of benches) {
         const q = horizQuat(b.yaw);
         const piece = new Piece({ length: b.len, radius: b.radius });
@@ -72,9 +74,10 @@ export async function buildClearing(scene, world) {
     // Weathered chopping stump beside the woodpile (round trunk with bark sides & ringed cut top!)
     const stumpPiece = new Piece({ length: 0.48, radius: 0.21 });
     const stumpLog = await createLog(scene, stumpPiece, 11.0);
-    stumpLog.place([2.65, 0.23, -0.35, 0, 0, 0, 1]);
+    const stumpAt = [2.65 * reach, 0.23, -0.35 * reach];
+    stumpLog.place([...stumpAt, 0, 0, 0, 1]);
     stumpLog.update(0, null);
-    world.addCylinder({ position: [2.65, 0.23, -0.35], radius: 0.21, halfHeight: 0.24, mass: 0, friction: 0.9 });
+    world.addCylinder({ position: stumpAt, radius: 0.21, halfHeight: 0.24, mass: 0, friction: 0.9 });
     props.push(stumpLog.node);
 
     return props;

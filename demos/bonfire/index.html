@@ -22,7 +22,7 @@
   <canvas id="stage"></canvas>
   <div id="stats" class="hud"></div>
   <div id="help" class="hud">
-    <span class="k">1</span> Campfire · <span class="k">2</span> Log Cabin · <span class="k">3</span> Big Bonfire · <span class="k">4</span> Giant Pyre ·
+    <span class="k">1</span> Campfire · <span class="k">2</span> Log Cabin · <span class="k">3</span> Big Bonfire · <span class="k">4</span> Giant Pyre · <span class="k">5</span> Brush Pile ·
     <span class="k">G</span> Wind · <span class="k">F</span> Light · <span class="k">LMB</span> Carry (<span class="k">Q/E</span> Turn) · <span class="k">RMB</span> Orbit · <span class="k">WASD</span> Walk · <span class="k">H</span> Hide
   </div>
   <script type="module">
@@ -31,7 +31,7 @@
     const interactive = globalThis.scriptArgs === undefined;
     const knobs = Object.fromEntries(args.map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
     const presetArg = args.find((a) => a.startsWith('preset='))?.split('=')[1];
-    const preset = presetArg ?? (interactive ? 'cabin' : 'teepee');
+    const preset = presetArg ?? (interactive ? 'brush' : 'teepee');
 
     const statsEl = document.getElementById('stats');
     const helpEl = document.getElementById('help');
