@@ -115,6 +115,14 @@ while (shot < at.length) {
 }
 if (args.perf) {
     // (perf=1: frames as a window runs them, unpaced: what each costs.)
+    if (args.gpu) {
+        // (gpu=1: the GPU's ms a frame, by pass and by kernel.)
+        const g = perf.measure({ frames: 120, warm: 20, budget: 1000 / 60, stepMs: 16 });
+        const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ');
+        console.log(`gpu: total ${g.total.mean.toFixed(2)} ms (scene ${g.gpu.mean.toFixed(2)}, kernels ${g.kernels.mean.toFixed(2)})`);
+        console.log(`passes: ${top(g.passes)}`);
+        console.log(`kernels: ${top(g.kernelsBy)}`);
+    }
     if (args.profile) bro.profiler.start({ hz: 2000, threads: args.profile });
     const r = runFrames(Number(args.perf) > 1 ? Number(args.perf) : 180, { refreshHz: 0 });
     const m = r.frameMs;

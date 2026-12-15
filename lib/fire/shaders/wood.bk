@@ -11,24 +11,32 @@ import scene;
 import custom;
 
 struct Params {
-    heat0: vec4<f32>,
-    heat1: vec4<f32>,
-    char0: vec4<f32>,
-    char1: vec4<f32>,
-    ash0: vec4<f32>,
-    ash1: vec4<f32>,
+    slot: f32,           // its place in `state`
     rad0: vec4<f32>,
     rad1: vec4<f32>,
-    fire_at: vec3<f32>,  // nearest fire heart in world m
+    fire_at: vec3<f32>,  // nearest fire heart, m, in the piece's own frame
     half: f32,
+    down: vec3<f32>,     // world down, in the piece's own frame
     radius: f32,
     n: f32,
     seed: f32,
-    t: f32,
     branch: f32,         // 1: a dead branch (crooked, tapering, grey bark), 0: firewood
 }
 @binding(4, 0) var params: uniform<Params>;
 @binding(4, 1) var glow: texture2d<vec4<f32>>;
+// [0]: the time, s, all the wood's embers breathe by (one buffer, written
+// each frame: no uniform changes as time passes, so each piece stays still).
+@binding(4, 14) var clock: read_buffer<f32>;
+// Each piece's surface, 24 floats at 24 x slot: heat (K) of its 8 segments,
+// then how far charred (of its radius), then ashed. Only its colour reads
+// them, so they change in a buffer, not as uniforms that would have the
+// ray world bake its shape again as often as it heats.
+@binding(4, 15) var state: read_buffer<f32>;
+
+fn stateAt(k: u32) -> vec4<f32> {
+    let o = u32(params.slot) * 24u + 4u * k;
+    return vec4<f32>(state[o], state[o + 1u], state[o + 2u], state[o + 3u]);
+}
 
 fn pick(a: vec4<f32>, b: vec4<f32>, i: i32) -> f32 {
     let k = clamp(i, 0, 7);
@@ -133,18 +141,22 @@ pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let lNorm = v_in.v1.xyz;
 
     let at = (lPos.y / max(2.0 * params.half, 1e-4) + 0.5) * params.n;
-    let heatRaw = along(params.heat0, params.heat1, at);
-    let charredRaw = along(params.char0, params.char1, at);
-    let ash = along(params.ash0, params.ash1, at);
+    let heatRaw = along(stateAt(0u), stateAt(1u), at);
+    let charredRaw = along(stateAt(2u), stateAt(3u), at);
+    let ash = along(stateAt(4u), stateAt(5u), at);
 
     // Directional fire-side & underside heating bias:
     // the face turned toward the fire heart & glowing ember bed chars deeper and glows hotter!
-    let worldP = v_in.world_pos + scene::camera.eye_world.xyz;
-    let toFireV = params.fire_at - worldP;
+    // (In the piece's own frame, from where the fire is and which way is
+    // down as seen from it: so it reads nothing of the eye or of where it
+    // lies in the world, and the ray world keeps its bake while it is
+    // still. Not even in a comment: the ray world looks for those names.)
+    let lN = normalize(lNorm);
+    let toFireV = params.fire_at - lPos;
     let distFire = length(toFireV);
     let toFire = toFireV / max(distFire, 1e-3);
-    let faceFire = clamp(dot(s.normal, toFire) * 0.5 + 0.5, 0.0, 1.0);
-    let faceDown = clamp(-s.normal.y * 0.5 + 0.5, 0.0, 1.0);
+    let faceFire = clamp(dot(lN, toFire) * 0.5 + 0.5, 0.0, 1.0);
+    let faceDown = clamp(dot(lN, params.down) * 0.5 + 0.5, 0.0, 1.0);
     let inZone = smoothstep(2.2, 0.25, distFire);
     let dirBias = mix(1.0, 0.72 + 0.48 * max(faceFire * 0.88, faceDown * 0.80), inZone);
 
@@ -212,7 +224,7 @@ pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // Vivid directional ember glow: fire-facing undersides & glowing fissures burn
     // deep molten crimson-orange while dark matte charcoal plates stay high-contrast!
     if (heat > 500.0) {
-        let breath = noise(vec3<f32>(around * 24.0, lPos.y * 16.0, params.t * 2.1 + params.seed));
+        let breath = noise(vec3<f32>(around * 24.0, lPos.y * 16.0, clock[0] * 2.1 + params.seed));
         let faceHeat = min(heat, 810.0) - isChar * (210.0 * (1.0 - crack) * smoothstep(0.10, 0.48, block));
         let crackHeat = min(heat + 190.0, 1360.0);
         let temp = mix(faceHeat, crackHeat, crack * isChar) - 180.0 * ashed + 105.0 * (breath - 0.42);

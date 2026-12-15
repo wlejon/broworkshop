@@ -71,7 +71,10 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
 
     let span = far_t - near_t;
     // Fine stratified step count for fleeting (un-TAA-blurred) razor-sharp flame sheets
-    let n = clamp(ceil(span / (0.72 * cell)) as i32, 36, 68);
+    // (Up to 112 samples, near three-quarters of a cell apart through a big
+    // fire's box: every pixel samples at the middle of its steps, with no
+    // per-pixel offset to hide coarser ones, and coarser show as slices.)
+    let n = clamp(ceil(span / (0.72 * cell)) as i32, 36, 112);
     let step = span / (n as f32);
     let invSize = vec3<f32>(1.0 / size.x, 1.0 / size.y, 1.0 / size.z);
     let invScale = clamp(0.058 / max(cell, 0.015), 0.55, 1.35);

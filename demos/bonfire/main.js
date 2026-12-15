@@ -191,7 +191,7 @@ export async function start({
         if (parts) {
             const v = world.velocity(w.body);
             world.removeBody(w.body);
-            w.look.node.destroy();
+            w.look.dispose();
             const idx = wood.indexOf(w);
             if (idx >= 0) wood.splice(idx, 1);
             if (held === w) app.carry(null);
@@ -336,7 +336,7 @@ export async function start({
                 fires.destroy();
                 for (const w of wood) {
                     world.removeBody(w.body);
-                    w.look.node.destroy();
+                    w.look.dispose();
                 }
                 wood.length = 0;
                 activePreset = name;
@@ -483,7 +483,7 @@ export async function start({
                 }
                 if (!w.piece.left) {
                     world.removeBody(w.body);
-                    w.look.node.destroy();
+                    w.look.dispose();
                     wood.splice(i, 1);
                     if (held === w) app.carry(null);
                 } else {
