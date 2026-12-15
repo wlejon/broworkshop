@@ -10,6 +10,7 @@ import { Piece } from "/lib/fire/wood.js";
 import { createFires } from "/lib/fire/fires.js";
 import { createLog } from "/lib/fire/logs.js";
 import { teepee, logCabin, bigBonfire, giantPyre, woodpile, mulberry } from "/app/pile.js";
+import { buildClearing } from "/app/clearing.js";
 import { hook, Rows } from "/lib/nature/build.js";
 import { stoneNode } from "/lib/nature/stones.js";
 import { loadScan } from "/lib/nature/scans.js";
@@ -81,9 +82,12 @@ export async function start({
     if (!scene) return null;
     scene.setExposure({ mode: 'auto', minEv: 3.0, maxEv: 7.0, lowPercent: 0.82, highPercent: 0.99, compensation: -0.25, speedUp: 1.8, speedDown: 0.8 });
     scene.setToneMap({ mode: 'agx' });
-    scene.setTemporalAA({ scale: 1 });
-    scene.setAmbient({ color: [0.25, 0.32, 0.5], intensity: 0.025 });
-    scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.08 });
+    scene.setTemporalAA({ scale: 1, sharpness: 0.4 });
+    scene.setStarfield({ starCount: 1200, starSize: 0.72 });
+    scene.setFog({ color: [0.012, 0.018, 0.036], density: 0.030, start: 5.0, heightFalloff: 0.14, height: 0.0 });
+    scene.setBloom({ threshold: 2.8, intensity: 0.20, radius: 1.0 });
+    scene.setAmbient({ color: [0.22, 0.30, 0.48], intensity: 0.028 });
+    scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.09 });
 
     const scans = Object.fromEntries(['earth', 'gravel', 'rock', 'moss'].map((n) => [n, loadScan(n)]));
     const cfg0 = PRESETS[preset] ?? PRESETS.teepee;
@@ -101,6 +105,7 @@ export async function start({
 
     const world = bro.dynamics.createWorld();
     world.addBox({ position: [0, -1, 0], half: [30, 1, 30], mass: 0, friction: 0.9 });
+    await buildClearing(scene, world);
 
     let stoneNodes = [];
     let stoneBodies = [];

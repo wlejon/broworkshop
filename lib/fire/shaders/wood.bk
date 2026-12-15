@@ -102,9 +102,10 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     let bowX = 0.14 * sin(yNorm * 2.1 + params.seed * 0.7) * (1.0 - yNorm * yNorm);
     let bowZ = 0.12 * cos(yNorm * 1.8 + params.seed * 1.3) * (1.0 - yNorm * yNorm);
 
-    // Taper slightly toward one end like real cut timber
+    // Taper slightly toward one end + gently bevel cut end rims so ends look rough-sawn, not CAD-sharp
     let taper = 1.0 - 0.06 * yNorm;
-    let scaleR = radRatio * gnarl * taper;
+    let endBevel = 1.0 - 0.09 * smoothstep(0.86, 1.0, abs(yNorm));
+    let scaleR = radRatio * gnarl * taper * endBevel;
 
     v.pos = vec3<f32>(px * scaleR + bowX, yNorm, pz * scaleR + bowZ);
 
@@ -158,47 +159,52 @@ pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
 
     if (end) {
         let rr = length(lPos.xz) / max(params.radius, 1e-4);
-        let ring = 0.5 + 0.5 * sin(rr * 40.0 + 3.0 * noise(vec3<f32>(lPos.xz * 60.0, params.seed)));
-        bark = mix(vec3<f32>(0.40, 0.30, 0.18) * (0.8 + 0.2 * ring), bark, smoothstep(0.86, 0.95, rr));
+        let ang = atan2(lPos.z, lPos.x);
+        let ring = 0.5 + 0.5 * sin(rr * 42.0 + 3.2 * noise(vec3<f32>(lPos.xz * 65.0, params.seed)));
+        // Radial seasoning splits on cut log ends + dark scorched outer rim
+        let splitCheck = smoothstep(0.92, 0.99, abs(sin(ang * 3.0 + params.seed * 2.1)) * smoothstep(0.15, 0.75, rr));
+        let endWood = vec3<f32>(0.36, 0.26, 0.15) * (0.76 + 0.28 * ring) * (1.0 - 0.65 * splitCheck);
+        bark = mix(endWood, bark, smoothstep(0.82, 0.94, rr));
     }
 
-    let scorch = smoothstep(370.0, 560.0, heat) + smoothstep(0.0, 0.04, charred);
-    bark = mix(bark, vec3<f32>(0.022, 0.017, 0.014) * (0.5 + 0.8 * furrow), clamp(scorch, 0.0, 1.0));
+    let scorch = smoothstep(365.0, 540.0, heat) + smoothstep(0.0, 0.035, charred);
+    bark = mix(bark, vec3<f32>(0.020, 0.015, 0.012) * (0.5 + 0.8 * furrow), clamp(scorch, 0.0, 1.0));
 
     // Alligator-skin velvety charcoal blocks with deep glowing ember cracks
     var isChar: f32 = 0.0;
     var crack: f32 = 0.0;
     var block: f32 = 1.0;
     var ashed: f32 = 0.0;
-    if (charred > 0.01 || heat > 530.0) {
-        block = blocks(vec2<f32>(around * 58.0, lPos.y * 32.0) + vec2<f32>(0.55 * noise(q * 105.0)));
-        let effChar = max(charred, smoothstep(530.0, 740.0, heat) * 0.28);
-        isChar = smoothstep(0.015, 0.11, effChar + 0.04 * (fleck - 0.5));
-        crack = (1.0 - smoothstep(0.06, 0.32, block)) * smoothstep(0.04, 0.30, effChar);
-        let coal = vec3<f32>(0.010, 0.009, 0.008) * (0.55 + 0.75 * fleck) * (1.0 - 0.8 * crack);
-        ashed = smoothstep(0.18, 0.72, ash * (0.6 + 0.8 * block) + 0.2 * (fleck - 0.5));
-        let grey = vec3<f32>(0.22, 0.20, 0.19) * (0.75 + 0.35 * fleck);
+    if (charred > 0.008 || heat > 500.0) {
+        let blockCoord = select(end, lPos.xz * 48.0, vec2<f32>(around * 54.0, lPos.y * 30.0));
+        block = blocks(blockCoord + vec2<f32>(0.55 * noise(q * 105.0)));
+        let effChar = max(charred, smoothstep(500.0, 710.0, heat) * 0.38);
+        isChar = smoothstep(0.012, 0.10, effChar + 0.04 * (fleck - 0.5));
+        crack = (1.0 - smoothstep(0.06, 0.35, block)) * smoothstep(0.03, 0.26, effChar);
+        let coal = vec3<f32>(0.009, 0.008, 0.007) * (0.55 + 0.75 * fleck) * (1.0 - 0.85 * crack);
+        ashed = smoothstep(0.20, 0.75, ash * (0.6 + 0.8 * block) + 0.2 * (fleck - 0.5));
+        let grey = vec3<f32>(0.21, 0.19, 0.18) * (0.75 + 0.35 * fleck);
         out.base_color = mix(mix(bark, coal, isChar), grey, ashed * isChar);
     } else {
         out.base_color = bark;
     }
 
     // Subtle bark/char normal relief
-    let nPerturb = (furrow - 0.5) * 0.18 * (1.0 - 0.5 * isChar);
+    let nPerturb = (furrow - 0.5) * 0.22 * (1.0 - 0.4 * isChar);
     out.normal = normalize(s.normal + vec3<f32>(nPerturb, 0.0, -nPerturb));
     out.roughness = mix(0.86, 0.98, isChar);
     out.specular = mix(0.42, 0.05, isChar);
     out.metallic = 0.0;
     out.snow = 0.0;
 
-    // Vivid directional ember glow: fire-facing undersides burn like glowing lava veins
-    // while cool outer faces remain dark charred timber!
-    if (heat > 520.0) {
-        let breath = noise(vec3<f32>(around * 24.0, lPos.y * 16.0, params.t * 1.9 + params.seed));
-        let faceHeat = min(heat, 830.0) - isChar * (190.0 * (1.0 - crack) * smoothstep(0.12, 0.50, block));
-        let crackHeat = min(heat + 150.0, 1320.0);
-        let temp = mix(faceHeat, crackHeat, crack * isChar) - 180.0 * ashed + 95.0 * (breath - 0.45);
-        out.emissive = 0.95 * blackbody(temp) * mix(1.0, 0.25, ashed);
+    // Vivid directional ember glow: fire-facing undersides & glowing fissures burn
+    // deep molten crimson-orange while dark matte charcoal plates stay high-contrast!
+    if (heat > 500.0) {
+        let breath = noise(vec3<f32>(around * 24.0, lPos.y * 16.0, params.t * 2.1 + params.seed));
+        let faceHeat = min(heat, 810.0) - isChar * (210.0 * (1.0 - crack) * smoothstep(0.10, 0.48, block));
+        let crackHeat = min(heat + 190.0, 1360.0);
+        let temp = mix(faceHeat, crackHeat, crack * isChar) - 180.0 * ashed + 105.0 * (breath - 0.42);
+        out.emissive = 1.15 * blackbody(temp) * mix(1.0, 0.25, ashed);
     } else {
         out.emissive = vec3<f32>(0.0);
     }

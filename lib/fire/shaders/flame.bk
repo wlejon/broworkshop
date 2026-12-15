@@ -70,7 +70,8 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
     if (far_t <= near_t) { return out; }
 
     let span = far_t - near_t;
-    let n = clamp(ceil(span / (0.95 * cell)) as i32, 28, 54);
+    // Fine stratified step count for fleeting (un-TAA-blurred) razor-sharp flame sheets
+    let n = clamp(ceil(span / (0.72 * cell)) as i32, 36, 68);
     let step = span / (n as f32);
     let invSize = vec3<f32>(1.0 / size.x, 1.0 / size.y, 1.0 / size.z);
     let invScale = clamp(0.058 / max(cell, 0.015), 0.55, 1.35);
@@ -124,15 +125,15 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         let sootRaw = SHOW_SOOT * m.y * m.y;
 
         // Crisp Worley + ridged cellular flame sculpting: razor-sharp curling tongues!
-        let worley = n1.w * 0.48 + n2.w * 0.52;
-        let ridge = n1.z * 0.44 + n2.z * 0.56;
-        let sculpt = mix(worley, ridge, 0.46);
+        let worley = n1.w * 0.46 + n2.w * 0.54;
+        let ridge = n1.z * 0.42 + n2.z * 0.58;
+        let sculpt = mix(worley, ridge, 0.48);
 
         let heightTaper = 0.14 + 0.56 * smoothstep(0.09, 0.66, uvw.y);
         let flameField = rawHeat * 0.78 + m.y * 0.85 + m.w * 0.35;
-        let eroded = flameField - (0.74 - sculpt) * (0.46 + 0.78 * hFactor) - heightTaper * 0.30;
-        let tongue = smoothstep(0.18, 0.36, eroded);
-        let coreMask = smoothstep(0.48, 0.90, eroded) * (0.50 + 0.70 * n2.z);
+        let eroded = flameField - (0.76 - sculpt) * (0.48 + 0.80 * hFactor) - heightTaper * 0.28;
+        let tongue = smoothstep(0.20, 0.35, eroded);
+        let coreMask = smoothstep(0.50, 0.90, eroded) * (0.45 + 0.75 * n2.z);
 
         let sheetShare = smoothstep(0.0, SHEET_BURN, burn);
         let baseFlameT = mix(1040.0, 1580.0, clamp(rawHeat * 0.74, 0.0, 1.0));
