@@ -11,7 +11,7 @@
 //   right drag     orbit camera; wheel zoom; W A S D walk; H hide the panel
 import { Piece } from "/lib/fire/wood.js";
 import { createFires } from "/lib/fire/fires.js";
-import { createLog } from "/lib/fire/logs.js";
+import { createLog, woodClock } from "/lib/fire/logs.js";
 import { teepee, logCabin, bigBonfire, giantPyre, woodpile, mulberry } from "/app/pile.js";
 import { brushPile } from "/app/heap.js";
 import { buildClearing } from "/app/clearing.js";
@@ -21,6 +21,8 @@ import { loadScan } from "/lib/nature/scans.js";
 
 const RHO = 500;
 const CARRY_AT = 0.72;
+// The fire's step, s of the wall clock (60 a second, whatever is drawn).
+const TICK = 1 / 60;
 
 export const PRESETS = {
     teepee: {
@@ -404,8 +406,14 @@ export async function start({
 
         t: 0,
         owed: 0,
-        /** How many times faster than real time it runs (1, 2 or 4). */
-        speed: 1,
+        /**
+         * How many times faster than the wall clock the fire's time runs (1,
+         * 2 or 4): 2 unless chosen, as a fire looks run so, its flames' licks
+         * as quick as a real one's.
+         */
+        speed: 2,
+        simOwed: 0,
+        drawnT: 0,
         step(dt) {
             if (loadingPreset) return;
             app.t += dt;
@@ -448,7 +456,7 @@ export async function start({
                 app.wind[1] = 0;
             }
 
-            fires.step(dt, wood, app.wind);
+            fires.step(dt, wood, app.wind).catch((e) => console.error(`fires.step: ${e?.stack ?? e}`));
 
             // Sync up to 4 dynamic hearths (main stone pit + any secondary fires lit elsewhere)
             const activeFires = fires.fires;
@@ -608,8 +616,18 @@ export async function start({
         move('w', f); move('s', [-f[0], -f[1]]); move('d', [-side[0], -side[1]]); move('a', side);
         if (held && keys.has('q')) heldYaw += 2 * dt;
         if (held && keys.has('e')) heldYaw -= 2 * dt;
-        // (Time run faster: the fire's own steps taken that many times a frame.)
-        for (let i = 0; i < app.speed; i++) app.step(dt);
+        // (The fire, its wood and their bodies step 60 times a second of the
+        // wall clock whatever the frame rate, each step `speed` times a
+        // sixtieth of the fire's time; between steps a frame only draws: the
+        // flames' clock and sparks run on, the wood breathes.)
+        app.simOwed = Math.min(app.simOwed + dt, 3 * TICK);
+        for (let n = 0; app.simOwed >= TICK - 1e-6 && n < 2; n++) {
+            app.simOwed -= TICK;
+            app.step(TICK * app.speed);
+        }
+        app.drawnT += dt * app.speed;
+        fires.frame(dt * app.speed);
+        woodClock(app.drawnT);
         requestAnimationFrame(frame);
     };
     app.run = () => requestAnimationFrame(frame);
