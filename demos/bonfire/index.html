@@ -80,7 +80,9 @@
   <script type="module">
     import { start, PRESETS } from "/app/main.js";
     const args = globalThis.scriptArgs ?? [];
-    const interactive = globalThis.scriptArgs === undefined;
+    // (A window is played; a headless run is a test. scriptArgs is there in
+    // both, empty in a window, so it cannot tell them apart.)
+    const interactive = globalThis.bro?.window?.displayMode !== 'headless';
     // (ui=1: a headless run shows the panel too, to see it.)
     const withPanel = interactive || args.includes('ui=1');
     const knobs = Object.fromEntries(args.map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
