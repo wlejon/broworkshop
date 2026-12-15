@@ -79,8 +79,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let cosView = max(-scene::view_pos(v.world_pos).z, 1e-3);
     let far = ahead * dist / cosView;
 
-    let frameIdx = scene::camera.frame.x;
-    let jitter = fract(52.9829189 * fract(dot(v.pixel + vec2<f32>(5.588238 * fract(frameIdx * 0.6180339887) * 64.0), vec2<f32>(0.06711056, 0.00583715))));
+    // (Every pixel's samples at the middle of its steps. A per-pixel offset,
+    // which temporal AA would blur to smooth were the fire still, showed as
+    // a crosshatch in flames that change too fast for it to keep history;
+    // its steps are fine enough that one offset shows no bands.)
+    let jitter = 0.5;
     let c = flame::seen(gas, glow, noise, scene::camera.eye_world.xyz - params.foot, dir, far, params.size, params.cell, params.fire, params.heart,
                         params.around, jitter, params.t);
 

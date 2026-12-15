@@ -241,12 +241,13 @@ export async function start({
     look();
 
     let held = null, heldYaw = 0, pointer = [0, 0];
+    // Wind: how strong (m/s), and toward where (degrees round from +x toward +z).
     const windModes = [
-        { name: 'Calm', vec: [0, 0] },
-        { name: 'Breeze', vec: [1.3, 0.4] },
-        { name: 'Gusty', vec: [2.8, 0.9] },
+        { name: 'Calm', speed: 0 },
+        { name: 'Breeze', speed: 1.4 },
+        { name: 'Gusty', speed: 3.0 },
     ];
-    let windIdx = 0;
+    let windIdx = 0, windDir = 17;
 
     const ray = (x, y) => scene.unprojectLocal(x, y);
     const pick = (x, y) => {
@@ -265,7 +266,23 @@ export async function start({
         view, look,
         get preset() { return activePreset; },
         get windName() { return windModes[windIdx].name; },
+        windModes: windModes.map((m) => m.name),
+        get windIndex() { return windIdx; },
+        get windDir() { return windDir; },
+        /** The wind as the panel sets it: `mode` an index of windModes, `dir` degrees. */
+        setWind({ mode = windIdx, dir = windDir } = {}) {
+            windIdx = Math.max(0, Math.min(windModes.length - 1, mode));
+            windDir = ((dir % 360) + 360) % 360;
+        },
         wind: [0, 0],
+        /** What a left click does: 'carry' a piece, or 'match' (light the wood clicked). */
+        tool: 'carry',
+        /** The camera back where the preset puts it. */
+        resetView() {
+            const v = (PRESETS[activePreset] ?? PRESETS.teepee).view;
+            view.at = [...v.at]; view.yaw = v.yaw; view.pitch = v.pitch; view.far = v.far;
+            look();
+        },
 
         carry(w) {
             if (held) held.carried = false;
@@ -377,8 +394,9 @@ export async function start({
             }
 
             // Gusty wind modulation when wind > 0
-            const wm = windModes[windIdx].vec;
-            if (wm[0] !== 0 || wm[1] !== 0) {
+            const sp = windModes[windIdx].speed, wa = windDir * Math.PI / 180;
+            const wm = [sp * Math.cos(wa), sp * Math.sin(wa)];
+            if (sp > 0) {
                 const gust = 0.72 + 0.42 * Math.sin(app.t * 0.7) + 0.22 * Math.sin(app.t * 1.9 + 1.1);
                 app.wind[0] = wm[0] * gust;
                 app.wind[1] = wm[1] * gust;
@@ -493,7 +511,9 @@ export async function start({
         if (e.button === 2) { turning = pointer; return; }
         if (e.button !== 0) return;
         const got = pick(...pointer);
-        if (got?.w) { app.carry(got.w); holdUnder(pointer); }
+        if (!got?.w) return;
+        if (app.tool === 'match') app.strike(got.w, got.point);
+        else { app.carry(got.w); holdUnder(pointer); }
     });
     window.addEventListener('mousemove', (e) => {
         const p = local(e);

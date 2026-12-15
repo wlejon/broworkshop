@@ -36,6 +36,7 @@ pub const SHOW_BURN: f32 = 2.0e7;  // W/m3 burn rate at 1.0 (sqrt encoded)
 @knob const TURB: f32 = 5.2;       // lively lateral 3D curl turbulence forcing
 @knob const BUOY: f32 = 1.18;      // buoyant lift (billowy bonfire, not rocket jet)
 @knob const COOL: f32 = 1.65;      // radiative + entrainment cooling multiplier
+@knob const ENTRAIN: f32 = 3.0;    // 1/s, a plume's edge mixing with the cold air it draws in
 
 fn cellIdx(x: i32, y: i32, z: i32) -> i32 { return x + NX * (y + NY * z); }
 
@@ -184,10 +185,19 @@ fn k_burn(g: grid<3>, field_in: read_store<vec4<f32>, 3>, vel: read_store<vec4<f
     // Oxygen-limited combustion: rich bonfire cores burn steadily as air entrains,
     // naturally stretching large fires into tall roaring flames!
     let scaleH = clamp(0.045 / h, 0.45, 1.45);
-    let burnRate = MIX * mix(5.5, 14.0, piloted) * mixBoost * scaleH;
+    // Air reaches a fire's gas from its sides: fuel with fuel all round it a
+    // quarter metre out, in the heart of a wide fire, waits for the air the
+    // plume draws in as it rises, and burns higher up. So a big fire's
+    // flames stand tall and a small one's, all edge, burn where they start.
+    let r = max(i32(0.25 / h + 0.5), 1);
+    let richAt = smoothstep(0.0008, 0.008, field_in[max(x - r, 0), y, z].x) + smoothstep(0.0008, 0.008, field_in[min(x + r, NX - 1), y, z].x)
+               + smoothstep(0.0008, 0.008, field_in[x, y, max(z - r, 0)].x) + smoothstep(0.0008, 0.008, field_in[x, y, min(z + r, NZ - 1)].x);
+    let core = smoothstep(2.0, 4.0, richAt);
+    let starved = 1.0 - 0.0 * core;
+    let burnRate = MIX * mix(5.5, 14.0, piloted) * mixBoost * scaleH * starved;
     let wantBurn = f.x * (1.0 - exp(-dt * burnRate)) * kindled;
     // Cap per-step burn by entrained oxygen availability (~0.24 kg/m3/s)
-    let o2Cap = 0.26 * (1.0 + 0.5 * speed) * scaleH * dt;
+    let o2Cap = 0.26 * (1.0 + 0.5 * speed) * scaleH * dt * starved;
     let burnt = min(wantBurn, o2Cap);
 
     f.x = max(f.x - burnt, 0.0);
@@ -217,7 +227,16 @@ fn k_burn(g: grid<3>, field_in: read_store<vec4<f32>, 3>, vel: read_store<vec4<f
     let tNorm = f.y;
     let heightCool = 1.0 + 1.8 * smoothstep(0.35, 0.85, (y as f32) / (NY as f32));
     let radCool = COOL * heightCool * (0.72 * tNorm + 1.75 * tNorm * tNorm * tNorm);
-    f.y = max(f.y - radCool * dt, 0.0);
+    // (A plume cools by the cold air it draws in at its edges, at about
+    // 2 x 0.1 x its speed over its half-width: a few times a second for a
+    // campfire's. Gas not burning there, with cool air a quarter metre
+    // off, mixes so; a wide fire's heart, hot all round, keeps its heat
+    // and its flames stand taller.)
+    let coolAt = (1.0 - smoothstep(0.15, 0.4, field_in[max(x - r, 0), y, z].y)) + (1.0 - smoothstep(0.15, 0.4, field_in[min(x + r, NX - 1), y, z].y))
+               + (1.0 - smoothstep(0.15, 0.4, field_in[x, y, max(z - r, 0)].y)) + (1.0 - smoothstep(0.15, 0.4, field_in[x, y, min(z + r, NZ - 1)].y));
+    let unburning = 1.0 - smoothstep(0.3 * SHEET_BURN, SHEET_BURN, givenW);
+    let mixCool = ENTRAIN * min(0.5 * coolAt, 1.0) * unburning * tNorm;
+    f.y = max(f.y - (radCool + mixCool) * dt, 0.0);
 
     // Soft fade near outer walls & top so box edges NEVER appear
     let side = min(min(x, NX - 1 - x), min(z, NZ - 1 - z)) as f32;

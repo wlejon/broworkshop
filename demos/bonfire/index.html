@@ -8,53 +8,144 @@
   body { margin: 0; background: #000; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }
   #stage { display: block; }
   .hud {
-    position: fixed; pointer-events: none; color: rgba(248, 238, 224, 0.88);
+    position: fixed; color: rgba(248, 238, 224, 0.9);
     font-size: 12px; letter-spacing: 0.02em;
-    background: rgba(12, 10, 9, 0.52); border: 1px solid rgba(255, 195, 130, 0.16);
-    border-radius: 8px; padding: 7px 12px;
+    background: rgba(12, 10, 9, 0.62); border: 1px solid rgba(255, 195, 130, 0.18);
+    border-radius: 10px; padding: 10px 12px;
   }
-  #stats { top: 12px; left: 12px; display: none; gap: 12px; align-items: center; }
-  #help { bottom: 12px; left: 12px; display: none; color: rgba(240, 226, 208, 0.72); }
+  #panel { top: 12px; right: 12px; width: 228px; display: none; flex-direction: column; gap: 10px; }
+  #panel h1 { margin: 0; font-size: 14px; font-weight: 600; color: #ffd2a0; display: flex; justify-content: space-between; align-items: center; }
+  .sec { display: flex; flex-direction: column; gap: 5px; }
+  .sec > label { color: rgba(240, 226, 208, 0.6); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; }
+  button {
+    flex: 1 1 auto; font: inherit; font-size: 12px; color: rgba(248, 238, 224, 0.9);
+    background: rgba(255, 190, 120, 0.08); border: 1px solid rgba(255, 190, 120, 0.22);
+    border-radius: 6px; padding: 5px 7px; cursor: pointer;
+  }
+  button:hover { background: rgba(255, 190, 120, 0.18); }
+  button.on { background: rgba(255, 150, 60, 0.42); border-color: rgba(255, 180, 100, 0.7); color: #fff; }
+  button.big { font-weight: 600; padding: 7px; }
+  input[type=range] { width: 100%; accent-color: #ff9a4a; }
+  .dir { display: flex; align-items: center; gap: 8px; }
+  #arrow { display: inline-block; width: 24px; text-align: center; color: #ffbe78; font-size: 22px; font-weight: 700; line-height: 1; }
+  #stats { color: rgba(240, 226, 208, 0.8); line-height: 1.5; }
   .k { color: #ffbe78; font-weight: 600; }
+  #hint { color: rgba(240, 226, 208, 0.55); font-size: 11px; line-height: 1.45; }
+  #show { top: 12px; right: 12px; display: none; padding: 6px 10px; cursor: pointer; }
+  #close { flex: 0 0 auto; padding: 1px 7px; }
 </style>
 </head>
 <body>
   <canvas id="stage"></canvas>
-  <div id="stats" class="hud"></div>
-  <div id="help" class="hud">
-    <span class="k">1</span> Campfire · <span class="k">2</span> Log Cabin · <span class="k">3</span> Big Bonfire · <span class="k">4</span> Giant Pyre · <span class="k">5</span> Brush Pile ·
-    <span class="k">G</span> Wind · <span class="k">F</span> Light · <span class="k">LMB</span> Carry (<span class="k">Q/E</span> Turn) · <span class="k">RMB</span> Orbit · <span class="k">WASD</span> Walk · <span class="k">H</span> Hide
+  <div id="panel" class="hud">
+    <h1>Bonfire <button id="close" title="Hide the controls">✕</button></h1>
+    <div class="sec">
+      <label>Fire</label>
+      <div class="row" id="presets"></div>
+      <div class="row">
+        <button class="big" id="light">Light it</button>
+        <button class="big" id="again">Start over</button>
+      </div>
+    </div>
+    <div class="sec">
+      <label>Left click</label>
+      <div class="row">
+        <button id="tool-carry">Carry wood</button>
+        <button id="tool-match">Strike a match</button>
+      </div>
+    </div>
+    <div class="sec">
+      <label>Wind</label>
+      <div class="row" id="winds"></div>
+      <div class="dir"><span id="arrow">→</span><input type="range" id="winddir" min="0" max="359" step="1"></div>
+    </div>
+    <div class="sec">
+      <label>View</label>
+      <div class="row"><button id="reset">Reset view</button></div>
+    </div>
+    <div id="stats"></div>
+    <div id="hint">Right-drag to look around · wheel to zoom · W A S D to walk · while carrying, Q / E turn the piece.</div>
   </div>
+  <div id="show" class="hud">Controls</div>
   <script type="module">
-    import { start } from "/app/main.js";
+    import { start, PRESETS } from "/app/main.js";
     const args = globalThis.scriptArgs ?? [];
     const interactive = globalThis.scriptArgs === undefined;
+    // (ui=1: a headless run shows the panel too, to see it.)
+    const withPanel = interactive || args.includes('ui=1');
     const knobs = Object.fromEntries(args.map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
     const presetArg = args.find((a) => a.startsWith('preset='))?.split('=')[1];
     const preset = presetArg ?? (interactive ? 'brush' : 'teepee');
 
-    const statsEl = document.getElementById('stats');
-    const helpEl = document.getElementById('help');
-    let hudVisible = interactive;
-    const syncHud = () => {
-      statsEl.style.display = hudVisible ? 'flex' : 'none';
-      helpEl.style.display = hudVisible ? 'block' : 'none';
+    const $ = (id) => document.getElementById(id);
+    const panel = $('panel'), show = $('show');
+    let panelVisible = withPanel;
+    const syncPanel = () => {
+      panel.style.display = panelVisible ? 'flex' : 'none';
+      show.style.display = withPanel && !panelVisible ? 'block' : 'none';
     };
-    syncHud();
+    syncPanel();
+    $('close').addEventListener('click', () => { panelVisible = false; syncPanel(); });
+    show.addEventListener('click', () => { panelVisible = true; syncPanel(); });
     window.addEventListener('keydown', (e) => {
-      if (e.key.toLowerCase() === 'h') { hudVisible = !hudVisible; syncHud(); }
+      if (e.key.toLowerCase() === 'h') { panelVisible = !panelVisible; syncPanel(); }
     });
 
     if (!location.search.includes('still')) {
+      let app = null, last = null, dragging = false;
+      $('winddir').addEventListener('pointerdown', () => { dragging = true; });
+      window.addEventListener('pointerup', () => { dragging = false; });
+      const sync = () => {
+        if (!app) return;
+        for (const b of $('presets').children) b.classList.toggle('on', b.dataset.p === app.preset);
+        for (const b of $('winds').children) b.classList.toggle('on', Number(b.dataset.w) === app.windIndex);
+        $('tool-carry').classList.toggle('on', app.tool === 'carry');
+        $('tool-match').classList.toggle('on', app.tool === 'match');
+        if (!dragging) $('winddir').value = String(Math.round(app.windDir));
+        $('winddir').disabled = app.windIndex === 0;
+        // (The arrow points where the wind blows as seen from the camera:
+        // right across the screen, up into it.)
+        const a = app.windDir * Math.PI / 180, yaw = app.view.yaw;
+        const across = Math.cos(a) * Math.cos(yaw) - Math.sin(a) * Math.sin(yaw);
+        const into = -(Math.cos(a) * Math.sin(yaw) + Math.sin(a) * Math.cos(yaw));
+        $('arrow').style.transform = `rotate(${-Math.atan2(into, across) * 180 / Math.PI}deg)`;
+        $('arrow').style.opacity = app.windIndex === 0 ? '0.3' : '1';
+        if (last) {
+          const kW = last.powerKW, power = kW >= 1000 ? `${(kW / 1000).toFixed(1)} MW` : `${kW.toFixed(0)} kW`;
+          $('stats').innerHTML = `<span class="k">${power}</span> · ${last.pieces} pieces · ${last.fps.toFixed(0)} FPS`;
+        }
+      };
+      for (const [name, cfg] of Object.entries(PRESETS)) {
+        const b = document.createElement('button');
+        b.textContent = cfg.label;
+        b.dataset.p = name;
+        b.addEventListener('click', async () => { await app?.loadPreset(name); sync(); });
+        $('presets').appendChild(b);
+      }
+      $('light').addEventListener('click', () => app?.ignitePreset());
+      $('again').addEventListener('click', async () => { await app?.loadPreset(app.preset); sync(); });
+      $('tool-carry').addEventListener('click', () => { if (app) { app.tool = 'carry'; sync(); } });
+      $('tool-match').addEventListener('click', () => { if (app) { app.tool = 'match'; sync(); } });
+      $('reset').addEventListener('click', () => { app?.resetView(); sync(); });
+      $('winddir').addEventListener('input', (e) => { app?.setWind({ dir: Number(e.target.value) }); sync(); });
+
       start({
         preset,
         knobs,
-        onHud: interactive ? ({ fps, powerKW, pieces, preset: name, wind }) => {
-          statsEl.innerHTML = `<span class="k">${name}</span><span>${fps.toFixed(0)} FPS</span><span>${powerKW.toFixed(0)} kW</span><span>${pieces} logs</span><span>Wind: ${wind}</span>`;
-        } : null,
-      }).then((app) => {
-        if (!app) return;
+        onHud: withPanel ? (hud) => { last = hud; sync(); } : null,
+      }).then((a) => {
+        if (!a) return;
+        app = a;
         globalThis.bonfire = app;
+        app.windModes.forEach((name, i) => {
+          const b = document.createElement('button');
+          b.textContent = name;
+          b.dataset.w = String(i);
+          b.addEventListener('click', () => { app.setWind({ mode: i }); sync(); });
+          $('winds').appendChild(b);
+        });
+        sync();
         if (interactive) app.ignitePreset();
         app.run();
       });

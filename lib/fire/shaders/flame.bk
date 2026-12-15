@@ -89,7 +89,9 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         if (m0.x + m0.y + m0.z + m0.w <= 0.015) { continue; }
 
         let rim = length(q.xz) * invRim;
-        let inside = (1.0 - smoothstep(0.55, 0.96, rim)) * (1.0 - smoothstep(0.72, 0.98, uvw.y));
+        // (Faded only near the box's walls and roof, not cut to a narrower
+        // column than a wide fire's plume.)
+        let inside = (1.0 - smoothstep(0.8, 0.98, rim)) * (1.0 - smoothstep(0.8, 0.98, uvw.y));
         if (inside <= 0.001) { continue; }
 
         // Two noise layers, each two trilinear 3D texture fetches:
@@ -152,7 +154,11 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         let coreMask = smoothstep(0.50, 0.90, eroded) * (0.45 + 0.75 * n2.z);
 
         let sheetShare = smoothstep(0.0, SHEET_BURN, burn);
-        let baseFlameT = mix(1040.0, 1580.0, clamp(rawHeat * 0.74, 0.0, 1.0));
+        // (Soot glows at the heat of the gas it is in: a flame's where fuel
+        // burns, only its own above, where a warm plume's last soot, never
+        // lifted to a flame's, stays dim and the flame ends.)
+        let burning = smoothstep(0.0, 0.25 * SHEET_BURN, burn);
+        let baseFlameT = mix(tempBase, mix(1040.0, 1580.0, clamp(rawHeat * 0.74, 0.0, 1.0)), burning);
         let flameTemp = clamp(
             mix(baseFlameT, FLAMELET_HEAT + 230.0 * n2.w, max(coreMask * 0.68, sheetShare * 0.45)) + (sculpt - 0.48) * 310.0,
             650.0, 2040.0

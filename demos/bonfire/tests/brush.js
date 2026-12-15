@@ -48,7 +48,7 @@ const report = () => {
     const pc = ([a, n]) => `${n ? Math.round(100 * a / n) : 0}%`.padStart(4);
     const f = app.fires.fires;
     console.log(`t ${app.t.toFixed(0).padStart(4)} s  ${(app.fires.power / 1e6).toFixed(2)} MW  fires ${f.length}  pieces ${app.wood.length}  flaming +x ${pc(quarter[0])} +z ${pc(quarter[1])} -x ${pc(quarter[2])} -z ${pc(quarter[3])} | low ${pc(band[0])} mid ${pc(band[1])} high ${pc(band[2])} | glowing ${glowing}/${all}` +
-        f.map((fi) => ` | sparks ${fi.sparks?.flung ?? 0}`).join(''));
+        f.map((fi) => ` | sparks ${fi.sparks?.flung ?? 0} | sources ${fi.handed?.sources ?? 0}`).join(''));
 };
 let shot = 0, next = 5;
 while (shot < at.length) {
@@ -86,6 +86,26 @@ while (shot < at.length) {
                 flush();
                 screenshot(`${out}_${shot}_slice${k}.png`, `#${id}`);
                 c.remove();
+            }
+        }
+        if (args.profile && !args.perf) {
+            // (profile=1: by half-metre of height, the hottest gas, how much
+            // of it is flame-hot, and the fuel still unburnt there.)
+            for (const f of app.fires.fires) {
+                const [NX, NY, NZ] = f.gas.size, cell = f.gas.cell, g = f.gas.readGas();
+                const rows = [];
+                for (let band = 0; band * 0.5 < NY * cell; band++) {
+                    let hot = 0, flame = 0, fuel = 0;
+                    for (let y = Math.floor(band * 0.5 / cell); y < Math.min(NY, Math.floor((band + 1) * 0.5 / cell)); y++)
+                        for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) {
+                            const i = 4 * (x + NX * (y + NY * z));
+                            hot = Math.max(hot, g[i]);
+                            if (g[i] > 0.9) flame += cell ** 3;
+                            fuel += g[i + 1] * cell ** 3;
+                        }
+                    rows.push(`${(band * 0.5).toFixed(1)}m ${(293 + 1000 * hot).toFixed(0)}K flame ${flame.toFixed(2)}m3 fuel ${(fuel * 1000).toFixed(1)}g`);
+                }
+                console.log(`gas by height: ${rows.join(' | ')}`);
             }
         }
         const cs = app.scene.cullStats();
