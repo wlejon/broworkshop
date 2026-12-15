@@ -7,14 +7,17 @@ import { mulberry } from "/app/pile.js";
  * winter's prunings and fallen limbs. A branch is a stem (crooked: two
  * pieces, if long) and its side limbs, some with twigs of their own, a piece
  * each. Each is thrown in butt first from the heap's edge, its tip toward
- * the middle, and dropped: it lies on what it lands on, the ground or the
- * branches already there, tilted and turned the way that brings it lowest.
+ * the middle, set down where it first touches the ground or the branches
+ * already there, and let go: a rigid body (its pieces boxes), it tips,
+ * slides and rolls in a world of the heap's own until it lies still, held
+ * where its supports bracket its weight. A few are thrown between settlings.
  * The heap's height is what its branches, propped on their limbs, make.
  * First in the list, `lights` handfuls of dry twigs pushed in at its foot on
  * the side the wind comes from, where a farmer lights it.
  */
 export function brushPile(at, { radius = 2.0, count = 320, lights = 3, rand = mulberry(53) } = {}) {
-    const out = [], laid = [], grid = new Map(), seen = [];
+    const laid = [], grid = new Map(), seen = [], t0 = Date.now();
+    let stepped = 0;
     let stamp = 0;
     // (Cells G m square; a laid piece is listed in every cell within one of
     // its path, so a piece touching it finds it in the cell under its own.)
@@ -49,11 +52,33 @@ export function brushPile(at, { radius = 2.0, count = 320, lights = 3, rand = mu
         }
         return need;
     };
-    const put = (s, moisture, extra = {}) => {
-        keep(s);
+
+    // The heap's own world: the ground, and each branch a body of boxes (a
+    // square stick of a round one's section), wood on snagging wood.
+    const world = bro.dynamics.createWorld();
+    world.setWorkers('auto');
+    world.addBox({ position: [at[0], at[1] - 1, at[2]], half: [4 * radius + 5, 1, 4 * radius + 5], mass: 0, friction: 0.9 });
+    const box = (s, mass) => {
         const d = sub(s.b, s.a), len = Math.hypot(...d);
-        out.push({ length: len, radius: s.r, moisture, bushy: s.r < 0.012 ? 2.5 : 2, fixed: true, branch: true, ...extra,
-            pose: [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, (s.a[2] + s.b[2]) / 2, ...fromY(scale(d, 1 / len))] });
+        return { center: scale(add(s.a, s.b), 0.5), rotation: fromY(scale(d, 1 / len)), half: [0.886 * s.r, len / 2, 0.886 * s.r], mass };
+    };
+    const sticks = [], branches = [];
+    const where = (br) => {
+        const p = world.pose(br.body), q = [p[3], p[4], p[5], p[6]], o = [p[0], p[1], p[2]];
+        return br.local.map((s) => ({ a: add(o, rot(q, s.a)), b: add(o, rot(q, s.b)), r: s.r }));
+    };
+    // Steps until all lie still, then knows the heap anew from where they lie.
+    const settle = (most) => {
+        let steps = 0;
+        for (; steps < most; steps++) {
+            world.step(1 / 60, 4);
+            if (steps > 15 && world.counts.awake === 0) break;
+        }
+        stepped += steps;
+        laid.length = 0;
+        grid.clear();
+        for (const st of sticks) keep(st.s);
+        for (const br of branches) for (const s of where(br)) keep(s);
     };
 
     // Handfuls of dry twigs and dead grass pushed in under its edge, to light:
@@ -69,14 +94,17 @@ export function brushPile(at, { radius = 2.0, count = 320, lights = 3, rand = mu
             const s = { a: add(c, scale(dir, -len / 2)), b: add(c, scale(dir, len / 2)), r };
             const up = liftOf([s]);
             s.a[1] += up; s.b[1] += up;
-            put(s, 0.05, i < 4 ? { kindle: true } : {});
+            keep(s);
+            sticks.push({ s, extra: i < 4 ? { kindle: true } : {} });
+            const b = box(s, 0);
+            world.addBox({ position: b.center, rotation: b.rotation, half: b.half, mass: 0, friction: 0.9 });
         }
     }
 
     // A branch in its own frame: butt at the origin, stem along +x, its
-    // limbs forking mostly in one plane (x-z), as a tree's spray grows flat
-    // to the light; so it lies with them flat, not stood on them.
-    const fan = () => (rand() < 0.5 ? 0 : Math.PI) + 0.7 * (rand() - 0.5);
+    // limbs forking any way round it: what it lands on them, where they
+    // plant as a tripod's legs do, holds it up.
+    const fan = () => rand() * 2 * Math.PI;
     const branch = (L, r0, sides) => {
         const segs = [];
         let a = [0, 0, 0], dir = [1, 0, 0];
@@ -109,8 +137,9 @@ export function brushPile(at, { radius = 2.0, count = 320, lights = 3, rand = mu
 
     // The heap, thrown in from all round. Heavy limbs mostly first, the
     // brush, lighter, thrown on last and on top.
-    for (let tries = 0; out.length < count && tries < count * 4; tries++) {
-        const f = out.length / count, kind = rand();
+    let pieces = sticks.length;
+    for (let tries = 0; pieces < count && tries < count * 4; tries++) {
+        const f = pieces / count, kind = rand();
         const big = kind < 0.16 * (1 - f) + 0.04, small = !big && kind > 0.5 + 0.2 * f;
         const L = big ? 2.4 + 1.6 * rand() : small ? 0.6 + 0.7 * rand() : 1.3 + 1.1 * rand();
         const r0 = big ? 0.04 + 0.03 * rand() : small ? 0.008 + 0.008 * rand() : 0.018 + 0.017 * rand();
@@ -120,29 +149,85 @@ export function brushPile(at, { radius = 2.0, count = 320, lights = 3, rand = mu
         const th = rand() * 2 * Math.PI, rb = radius * (0.3 + 0.7 * Math.sqrt(rand()));
         const butt = [at[0] + rb * Math.cos(th), at[1], at[2] + rb * Math.sin(th)];
         const yaw = th + Math.PI + 0.75 * (rand() - 0.5) * 2;
-        // Of a few ways it might come to rest, the lowest.
-        let best = null, bestY = Infinity;
-        // (A few, not many: a thrown branch catches and stays, leaning up
-        // the heap, not shaken down flat. Brush, light and limp, drapes
-        // lower into the gaps.)
-        for (let c = 0, ways = small ? 6 : 3; c < ways; c++) {
-            const pitch = -0.1 + 0.8 * rand(), roll = (rand() < 0.5 ? 0 : Math.PI) + 1.3 * (rand() - 0.5);
-            const segs = local.map((s) => ({ a: add(butt, turn(s.a, yaw, pitch, roll)), b: add(butt, turn(s.b, yaw, pitch, roll)), r: s.r }));
-            const up = liftOf(segs);
-            let m = 0, my = 0;
-            for (const s of segs) {
-                const w = s.r * s.r * Math.hypot(...sub(s.b, s.a));
-                m += w; my += w * ((s.a[1] + s.b[1]) / 2 + up);
-            }
-            if (my / m < bestY) { bestY = my / m; best = { segs, up }; }
-        }
-        const moisture = small ? 0.08 : 0.12 + 0.1 * rand();
-        for (const s of best.segs) {
-            s.a[1] += best.up; s.b[1] += best.up;
-            put(s, moisture);
-        }
+        // As it was thrown: leaning up the heap, its spray about flat. Set
+        // down where it first touches, and let go.
+        const pitch = -0.1 + 0.6 * rand(), roll = (rand() < 0.5 ? 0 : Math.PI) + 1.3 * (rand() - 0.5);
+        const segs = local.map((s) => ({ a: add(butt, turn(s.a, yaw, pitch, roll)), b: add(butt, turn(s.b, yaw, pitch, roll)), r: s.r }));
+        const o = [butt[0], butt[1] + liftOf(segs) + 0.01, butt[2]];
+        const body = segs.map((s) => ({ a: sub(add(s.a, [0, o[1] - butt[1], 0]), o), b: sub(add(s.b, [0, o[1] - butt[1], 0]), o), r: s.r }));
+        branches.push({
+            local: body, moisture: small ? 0.08 : 0.12 + 0.1 * rand(),
+            body: world.addCompound({
+                position: o, parts: body.map((s) => box(s, RHO * Math.PI * s.r * s.r * Math.hypot(...sub(s.b, s.a)))),
+                // (Bark on bark snags: its twigs and stubs catch.)
+                friction: 1.3, linearDamping: 0.1, angularDamping: 0.5, sleepThreshold: 0.05, events: false,
+            }),
+        });
+        for (const s of body) keep({ a: add(s.a, o), b: add(s.b, o), r: s.r });
+        pieces += body.length;
+        // (Six thrown, from about the heap, then let lie.)
+        if (branches.length % 6 === 0) settle(90);
     }
+    settle(300);
+
+    const out = [];
+    const put = (s, moisture, extra) => {
+        const d = sub(s.b, s.a), len = Math.hypot(...d);
+        out.push({ length: len, radius: s.r, moisture, bushy: s.r < 0.012 ? 2.5 : 2, fixed: true, branch: true, ...extra,
+            pose: [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, (s.a[2] + s.b[2]) / 2, ...fromY(scale(d, 1 / len))] });
+    };
+    for (const st of sticks) put(st.s, 0.05, st.extra);
+    for (const br of branches) for (const s of where(br)) put(s, br.moisture, {});
+    // What each rests on (by its place in the list, as `laid` is): the
+    // pieces it touches below it, and those of its own branch it grows from
+    // or bears; as they burn away, it no longer holds where it lies.
+    const branchOf = [];
+    for (const st of sticks) branchOf.push(-1);
+    branches.forEach((br, b) => { for (const s of br.local) branchOf.push(b); });
+    for (let i = 0; i < laid.length; i++) {
+        const s = laid[i], rests = [];
+        stamp++;
+        seen[i] = stamp;
+        along(s, (x, z) => {
+            const l = grid.get(cell(x, z));
+            if (l) for (const id of l) {
+                if (seen[id] === stamp) continue;
+                seen[id] = stamp;
+                const q = laid[id], [d, u, v] = closest3(s.a, s.b, q.a, q.b);
+                if (d > s.r + q.r + 0.015) continue;
+                const kin = branchOf[i] >= 0 && branchOf[id] === branchOf[i];
+                if (kin || q.a[1] + v * (q.b[1] - q.a[1]) < s.a[1] + u * (s.b[1] - s.a[1])) rests.push(id);
+            }
+        });
+        out[i].rests = rests;
+    }
+    world.destroy();
+    let top = 0;
+    for (const s of laid) top = Math.max(top, s.a[1], s.b[1]);
+    console.log(`heap: ${branches.length} branches, ${out.length} pieces, ${(top - at[1]).toFixed(2)} m high, laid in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${stepped} steps`);
     return out;
+}
+
+// Dry wood's density, kg/m³.
+const RHO = 500;
+
+/** Least distance between segments ab and cd, and where along each. */
+function closest3(a, b, c, d) {
+    const u = sub(b, a), v = sub(d, c), w = sub(a, c);
+    const A = dot(u, u), B = dot(u, v), C = dot(v, v), D = dot(u, w), E = dot(v, w);
+    const den = A * C - B * B, clamp = (x) => Math.min(Math.max(x, 0), 1);
+    let s = den > 1e-9 ? clamp((B * E - C * D) / den) : 0;
+    const t = C > 1e-9 ? clamp((B * s + E) / C) : 0;
+    s = A > 1e-9 ? clamp((B * t - D) / A) : 0;
+    return [Math.hypot(...sub(add(w, scale(u, s)), scale(v, t))), s, t];
+}
+
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+/** `v` turned by unit quaternion `q` [x, y, z, w]. */
+function rot(q, v) {
+    const t = scale(cross(q, v), 2);
+    return add(add(v, scale(t, q[3])), cross(q, t));
 }
 
 /** Least distance between segments ab and cd seen from above, and where along each. */

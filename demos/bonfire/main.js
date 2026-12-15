@@ -88,7 +88,7 @@ export const PRESETS = {
         grid: [80, 128, 80],
         pileAt: [7.4, 0, 3.4],
         view: { at: [0, 2.8, 0], yaw: -0.58, pitch: 0.12, far: 10 },
-        build: () => brushPile([0, 0, 0], { radius: 3.6, count: 820, lights: 5 }),
+        build: () => brushPile([0, 0, 0], { radius: 3.6, count: 1200, lights: 5 }),
         lightCount: 30,
     },
 };
@@ -194,10 +194,19 @@ export async function start({
         wood.push(w);
         return w;
     };
-    const add = async ({ length, radius, moisture, bushy = 1, pose, fixed = false, branch = false, kindle = false }) => {
+    const add = async ({ length, radius, moisture, bushy = 1, pose, fixed = false, branch = false, kindle = false, rests = null }) => {
         const w = await place(new Piece({ length, radius, moisture, bushy }), pose, null, Infinity, fixed, branch);
         w.kindle = kindle;
+        w.rests = rests;
         return w;
+    };
+    // (A fixed piece lets go when most of what held it, the pieces under it
+    // and those of its own branch, has burnt away, broken or fallen.)
+    const unheld = (w) => {
+        if (!w.rests || w.rests.length === 0) return false;
+        let lost = 0;
+        for (const o of w.rests) if (o.gone || !o.fixed) lost++;
+        return lost * 2 > w.rests.length;
     };
 
     const audio = new AudioContext();
@@ -210,6 +219,7 @@ export async function start({
             const v = world.velocity(w.body);
             world.removeBody(w.body);
             w.look.dispose();
+            w.gone = true;
             const idx = wood.indexOf(w);
             if (idx >= 0) wood.splice(idx, 1);
             if (held === w) app.carry(null);
@@ -220,9 +230,9 @@ export async function start({
                 const a = rotate(w.pose.slice(3), [0, at, 0]);
                 place(piece, [w.pose[0] + a[0], w.pose[1] + a[1], w.pose[2] + a[2], w.pose[3], w.pose[4], w.pose[5], w.pose[6]], v, Math.max(w.bodyR, 0.006), false, w.branch);
             }
-        } else if (w.fixed && w.piece.segs.some((s) => s.char > 0.35 * s.r)) {
-            // (Charred a third through, it no longer holds where it was wedged:
-            // what it lay on is burning away too. It settles with the pile.)
+        } else if (w.fixed && (unheld(w) || w.piece.segs.some((s) => s.char > 0.35 * s.r))) {
+            // (Charred a third through, or what held it gone, it no longer
+            // holds where it was wedged. It settles with the pile.)
             w.fixed = false;
             world.removeBody(w.body);
             w.body = bodyOf(w.piece, w.pose, null, w.bodyR);
@@ -236,7 +246,9 @@ export async function start({
 
     const layoutPieces = async (cfg, shouldLay) => {
         if (shouldLay) {
-            for (const p of cfg.build()) await add(p);
+            const laid = [];
+            for (const p of cfg.build()) laid.push(await add(p));
+            for (const w of laid) if (w.rests) w.rests = w.rests.map((i) => laid[i]);
         }
         for (const p of woodpile(cfg.pileAt)) await add(p);
     };
@@ -515,6 +527,7 @@ export async function start({
                 if (!w.piece.left) {
                     world.removeBody(w.body);
                     w.look.dispose();
+                    w.gone = true;
                     wood.splice(i, 1);
                     if (held === w) app.carry(null);
                 } else {
