@@ -11,28 +11,38 @@ const dropped = (s, beat) => { const t = s * beat / 0.055; return t >= 1 ? 1 : s
 
 /**
  * The clocks of the room. add(clock) has one go: { beat (s), off (s it is
- * fast by), hour, minute, second (hands' nodes), swings: [{ node, by
- * (radians), still (its angle at rest) }], steps: [{ node, per (beats a turn),
- * way (1 or -1), from }], at (where it is heard), strikes, voice, chime }.
+ * fast by), lean (how far out of beat it is: its tock comes that part of a
+ * beat late, and so the tick after it as much early), hour, minute, second (hands' nodes),
+ * swings: [{ node, by (radians), still (its angle at rest) }], steps: [{
+ * node, per (beats a turn), way (1 or -1), from }], at (where it is heard),
+ * strikes, warn (minutes before it strikes that it gives warning), voice,
+ * chime }.
  */
 export function createWorks() {
     const clocks = [];
     let t = 0, was = null;
     const works = {
         clocks,
-        /** Told of each clock as it beats (clock, whether it is the tick or the tock), and as it strikes (clock, how many). */
-        onBeat: null, onStrike: null,
+        /**
+         * Told of each clock as it beats (clock, whether it is the tick or the
+         * tock), as it gives warning that it will strike (clock, whether the
+         * half), and as it strikes (clock, how many, whether the half).
+         */
+        onBeat: null, onWarn: null, onStrike: null,
         /** s that the works have gone. */
         get t() { return t; },
         add(clock) {
-            clocks.push(Object.assign(clock, { n: -1, phase: clock.phase ?? (clocks.length * 0.618) % 1 }));
+            // (Few clocks are set quite in beat.)
+            clocks.push(Object.assign(clock, { n: -1, phase: clock.phase ?? (clocks.length * 0.618) % 1, lean: clock.lean ?? ((clocks.length * 0.381) % 1 - 0.5) * 0.08 }));
             return clock;
         },
         /** dt s on, the hour now `hour`, `still` while it is being turned rather than let run. */
         update(dt, hour, still) {
             t += dt;
             for (const c of clocks) {
-                const b = t / c.beat + c.phase, n = Math.floor(b), s = b - n;
+                // A tick and its tock make a pair of beats, the one `lean` longer than the other.
+                const b = t / c.beat + c.phase, pair = Math.floor(b / 2), u = b / 2 - pair, late = u >= 0.5 + c.lean / 2;
+                const n = 2 * pair + (late ? 1 : 0), s = late ? (2 * u - 1 - c.lean) / (1 - c.lean) : 2 * u / (1 + c.lean);
                 if (c.n >= 0 && n !== c.n && dt > 0) works.onBeat?.(c, n & 1);
                 c.n = n;
                 for (const { node, by, still: at = 0 } of c.swings ?? []) about(node, at + by * Math.sin(Math.PI * b));
@@ -47,6 +57,9 @@ export function createWorks() {
                     if (h > before && h - before < 0.2) {
                         if (whole > Math.floor(before + 1e-9)) works.onStrike?.(c, ((whole + 11) % 12) + 1, false);
                         else if (c.halves && half > Math.floor(before - 0.5 + 1e-9)) works.onStrike?.(c, 1, true);
+                        const ahead = (c.warn ?? 4) / 60, crossed = (by) => Math.floor(h + ahead - by + 1e-9) > Math.floor(before + ahead - by + 1e-9);
+                        if (crossed(0)) works.onWarn?.(c, false);
+                        else if (c.halves && crossed(0.5)) works.onWarn?.(c, true);
                     }
                 }
             }

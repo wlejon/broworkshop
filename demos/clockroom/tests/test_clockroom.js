@@ -70,6 +70,20 @@ test('the hour is struck once, by those that strike, and not while it is being t
     check(told.length === 3, `${told.length} in all`);
 });
 
+test('those that strike give warning some minutes before, once, and strike nothing then', () => {
+    const warned = [], struck = [], was = [works.onWarn, works.onStrike];
+    works.onWarn = (c, half) => warned.push([c.name, half]);
+    works.onStrike = (c) => struck.push(c.name);
+    day.apply(day.hourOf(16 - 270 / 3600));
+    run(0.1);
+    warned.length = 0;
+    // (The mantel clock is a minute and a half slow; the long case twenty seconds fast.)
+    run(150);
+    [works.onWarn, works.onStrike] = was;
+    for (const name of ['longcase', 'cuckoo', 'mantel']) check(warned.filter(([c, half]) => c === name && !half).length === 1, `${name}: ${JSON.stringify(warned.filter(([c]) => c === name))}`);
+    check(warned.length === 3 && struck.length === 0, `${warned.length} warnings, ${struck.length} struck`);
+});
+
 test('the lamps are lit at dusk, and as one asks', () => {
     day.apply(HOURS.day);
     run(4);
@@ -87,6 +101,9 @@ test('a shower comes over, wets the glass and darkens the room, and passes', () 
     const cold = day.cold;
     day.cold = 0;
     day.apply(HOURS.day);
+    // (Showers come of themselves: one may be over the lane already.)
+    weather.shower(false);
+    weather.set({ grey: 0, rain: 0, wet: 0, beads: 0 });
     run(2);
     const sun = day.sunny;
     weather.shower(true);

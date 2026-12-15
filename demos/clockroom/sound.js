@@ -1,6 +1,6 @@
 // sound.js — what is heard in the room: every clock beating where it stands,
 // in its own time and its own case; the hours struck, no two clocks quite
-// together; and the lane through the glass.
+// together, each warned of and its train run; and the lane through the glass.
 import { random, smooth } from "/lib/nature/noise.js";
 import { wanderer } from "/lib/nature/wind.js";
 import { ROOM, WINDOW } from "/app/shell.js";
@@ -8,6 +8,8 @@ import { ROOM, WINDOW } from "/app/shell.js";
 /** How loud each kind beats, and between one stroke of the hour and the next (s), how loud they are. */
 const BEATS = { great: 0.70, deep: 0.18, plain: 0.09, light: 0.07, stone: 0.07, skeleton: 0.10, watch: 0.03 };
 const STRIKES = { bell: { every: 2.1, loud: 0.65 }, gong: { every: 1.7, loud: 0.5 }, cuckoo: { every: 1.1, loud: 0.4 } };
+/** How loud each striking train's fly whirrs as it runs. */
+const WHIRRS = { great: 0.5, light: 0.4, stone: 0.25 };
 
 /** `made`: the sounds choir.js has made at the rate of `ctx`. */
 export function createSound({ scene, day, works, weather, stove, cat }, ctx, made) {
@@ -19,7 +21,8 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
     ctx.masterGain = 2;
 
     const out = ctx.createBus(), echo = ctx.createBus();
-    ctx.setBusConvolutionImpulse(echo, clips.chamber[0]);
+    // (The room's answer is two-eared.)
+    ctx.setBusConvolutionImpulse(echo, ctx.createClip(made.chamber[0], 2));
     ctx.setBusConvolutionMix(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
 
@@ -60,9 +63,23 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
         const list = clips[c.voice], k = 2 * Math.floor(rnd() * list.length / 2) + (odd ? 1 : 0);
         place(ctx.playClip(list[k], BEATS[c.voice] * (0.9 + 0.2 * rnd()), false), c.at, 1.0, 0.06);
     };
-    works.onStrike = (clock, n) => { striking.push({ clock, left: n, wait: 0.35 }); clock.call?.(n); if (rnd() < 0.5) cat.stir(); };
+    // Each striking clock's train: its fly's whirr, going round with it; whether it goes (0 or 1), and for how long yet (s).
+    const trains = new Map(works.clocks.filter((c) => c.strikes).map((c) => [c, { pb: place(ctx.playClip(clips[`whirr_${c.voice}`][0], 0, true), c.at, 0.8, 0.08), speed: 0, run: 0, lock: false }]));
+    /** One of a clock's works' single sounds, `what`, as loud as `by` its beat. */
+    const clatter = (c, what, by) => place(ctx.playClip(some(clips[`${what}_${c.voice}`] ?? clips[what]), BEATS[c.voice] * by, false), c.at, 1.0, 0.08);
+    works.onWarn = (c) => { clatter(c, 'warn', 1.3); trains.get(c).run = Math.max(trains.get(c).run, 0.22); };
+    works.onStrike = (clock, n) => {
+        const { every } = STRIKES[clock.chime], train = trains.get(clock);
+        striking.push({ clock, left: n, wait: 0.35 });
+        // (The train runs from the warning to the last blow and a little after, and is caught.)
+        Object.assign(train, { run: 0.35 + (n - 1) * every + 0.4, lock: true });
+        if (clock.chime === 'cuckoo') clatter(clock, 'door', 2.5);
+        clock.call?.(n);
+        if (rnd() < 0.5) cat.stir();
+    };
 
     let muted = false, bird = 6, creak = 40;
+    const pipe = { heat: stove.heat, wait: 1 };
     const sound = {
         ctx, out, striking,
         /** The last to be struck or to sound: { kind, at }. */
@@ -73,12 +90,28 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
             for (let i = striking.length - 1; i >= 0; i--) {
                 const s = striking[i];
                 s.wait -= dt;
+                // (The hammer's tail slips off its pin a moment before it falls.)
+                if (s.wait < 0.05 && !s.lifted) { s.lifted = true; clatter(s.clock, 'lift', 0.6); }
                 if (s.wait > 0) continue;
                 const { every, loud } = STRIKES[s.clock.chime];
                 place(ctx.playClip(some(clips[s.clock.chime]), loud, false), s.clock.at, 0.9, 0.22);
+                // (A cuckoo's hammer strikes its wire as its bellows lift.)
+                if (s.clock.chime === 'cuckoo') place(ctx.playClip(some(clips.wire), 0.12, false), s.clock.at, 0.9, 0.22);
                 sound.last = { kind: s.clock.chime, at: s.clock.at };
                 s.wait += every;
+                s.lifted = false;
                 if (--s.left === 0) striking.splice(i, 1);
+            }
+            for (const [c, train] of trains) {
+                const was = train.run;
+                train.run = Math.max(0, train.run - dt);
+                if (was > 0 && train.run === 0 && train.lock) { train.lock = false; clatter(c, 'lock', 1.4); if (c.chime === 'cuckoo') clatter(c, 'door', 2); }
+                // The fly is quick to spin up, and caught, the train stops dead. (Read slower, the loop
+                // would lower the brass's notes with it, where only its teeth come slower.)
+                const to = train.run > 0 ? 1 : 0;
+                if (to === train.speed) continue;
+                train.speed = to;
+                ctx.setPlaybackGain(train.pb, WHIRRS[c.voice] * to, to ? 0.05 : 0.03);
             }
             for (const { pb, loud } of rains) ctx.setPlaybackGain(pb, loud * weather.rain ** 0.7, 0.4);
             // (The roar under the crackle; as loud as it, a fire is heard as a wind.)
@@ -92,6 +125,11 @@ export function createSound({ scene, day, works, weather, stove, cat }, ctx, mad
             // (Snow hushes the lane, falling and lying.)
             const hush = 1 - 0.65 * Math.max(weather.snow, weather.lying ?? 0);
             ctx.setPlaybackGain(lane.pb, (0.008 + 0.012 * light) * (1 + 0.3 * lane.slow(dt)) * hush, 0.4);
+            // The stovepipe gives as it warms or cools, the quicker the oftener, and now and then while it is hot.
+            const warming = Math.abs(stove.heat - pipe.heat) / Math.max(dt, 1e-3);
+            pipe.heat = stove.heat;
+            pipe.wait -= dt * (0.05 * stove.heat + 40 * warming);
+            if (pipe.wait <= 0) { pipe.wait = -Math.log(1 - rnd()); place(ctx.playClip(some(clips.ping), 0.05 * (0.3 + 0.7 * rnd()), false), [stove.at[0], stove.at[1] + 0.8 + 0.7 * rnd(), stove.at[2]], 0.6, 0.15); }
             // By day a bird in the lane; and once in a while the wood of the room gives.
             bird -= dt * light;
             if (bird <= 0) { bird = 9 + 26 * rnd(); place(ctx.playClip(some(clips.bird), 0.10 * (0.6 + 0.4 * rnd()), false), [pane[0] + 6 * (rnd() - 0.5), 4, ROOM.front - 7], 3, 0.02); }

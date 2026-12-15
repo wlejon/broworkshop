@@ -1,76 +1,11 @@
-// voices.js — the clockroom's own sounds, made sample by sample (choir.js): an
-// escapement's tick in each clock's case, a bell, a gong, a cuckoo's two
-// pipes, and how the room answers.
+// voices.js — the clockroom's own sounds but its clocks' works (movement.js),
+// made sample by sample (choir.js): a bell, a cuckoo's two pipes, the room's
+// wood giving, the stove, the cat, the rain on the glass, the lane, and how the
+// room answers.
 import { random, smooth } from "/lib/nature/noise.js";
 import { filtered, level, peaked } from "/lib/nature/voices.js";
 
 const TAU = 2 * Math.PI;
-
-/**
- * What each kind of clock is, as a tooth lands in it: a case with many notes
- * of its own, none held, about `box` Hz and up to `top`; how many cycles each
- * is heard for (`dead`, the more wood the fewer); how much of it is the
- * movement's `metal`, and how sharp the blow.
- */
-const CASES = {
-    great: { box: 280, top: 5500, dead: 3, metal: 0.16, sharp: 0.9 },
-    deep: { box: 420, top: 6000, dead: 3, metal: 0.18, sharp: 0.9 },
-    plain: { box: 620, top: 6500, dead: 4, metal: 0.16, sharp: 1.0 },
-    light: { box: 780, top: 6000, dead: 3, metal: 0.08, sharp: 1.0 },
-    stone: { box: 1150, top: 8000, dead: 8, metal: 0.3, sharp: 0.8 },
-    skeleton: { box: 1500, top: 9500, dead: 11, metal: 0.5, sharp: 1.0 },
-    watch: { box: 3600, top: 11000, dead: 9, metal: 0.4, sharp: 1.2 },
-};
-
-/** One kind's notes, the same each time it beats: [Hz, how loud, how long (s)]. */
-function notes({ box, top, dead, metal }, rnd) {
-    const all = [];
-    for (let hz = box * 0.62; hz < top; hz *= 1.06 + 0.13 * rnd()) {
-        const off = Math.log2(hz / box);
-        all.push([hz, (0.35 + rnd()) * Math.exp(-0.5 * (off / (off < 0 ? 0.5 : 1.5)) ** 2), dead * (0.6 + 0.8 * rnd()) / (Math.PI * hz)]);
-    }
-    for (let k = 0; k < 5; k++) { const hz = 2300 + 5200 * rnd(); all.push([hz, metal * (0.1 + 0.25 * rnd()), 0.012 + 0.03 * rnd()]); }
-    return all;
-}
-
-/** One landing of a tooth, laid into `out` at `from`. */
-function landing(out, sr, from, rings, sharp, loud, rnd, pitch) {
-    for (const [hz, g, long] of rings) {
-        const w = TAU * hz * pitch / sr, gain = 0.5 * loud * g * (0.6 + 0.8 * rnd()) * (rnd() < 0.5 ? -1 : 1);
-        if (w > 2.8) continue;
-        for (let i = 0, n = Math.min(out.length - from, Math.floor(7 * long * sr)); i < n; i++) out[from + i] += gain * Math.sin(w * i) * Math.exp(-i / (long * sr));
-    }
-    let low = 0;
-    const tau = 0.0008 * sr / sharp;
-    for (let i = 0; i < 8 * tau && from + i < out.length; i++) { const v = rnd() * 2 - 1; low += 0.5 * (v - low); out[from + i] += 0.9 * loud * sharp * low * Math.exp(-i / tau); }
-}
-
-/**
- * A tick (or, with `tock`, its answer, a little lower): the tooth drops on the
- * pallet, the wheel recoils, and the lock settles, three small blows in some
- * hundredths of a second.
- */
-export function tick(sr, seed, kind, tock = false) {
-    const of = CASES[kind], rings = notes(of, random(Object.keys(CASES).indexOf(kind) * 97 + (tock ? 12 : 11))), rnd = random(seed), out = new Float32Array(Math.round(sr * 0.5)), pitch = tock ? 0.93 : 1, at = (s) => Math.floor(s * sr);
-    landing(out, sr, at(0.002), rings, of.sharp, 0.3, rnd, pitch);
-    landing(out, sr, at(0.009 + 0.004 * rnd()), rings, of.sharp, 1, rnd, pitch);
-    landing(out, sr, at(0.022 + 0.010 * rnd()), rings, of.sharp, 0.25, rnd, pitch);
-    if (rnd() < 0.6) landing(out, sr, at(0.045 + 0.02 * rnd()), rings, of.sharp, 0.08, rnd, pitch);
-    return peaked(filtered(out, sr, 'high', 130), 0.8);
-}
-
-/** A watch going, or several: five ticks a second, round the loop. */
-export function ticking(sr, seed, { seconds = 4, per = 5 } = {}) {
-    const rnd = random(seed), n = Math.round(sr * seconds), out = new Float32Array(n), pitch = 0.9 + 0.2 * rnd(), { sharp } = CASES.watch, rings = notes(CASES.watch, rnd);
-    for (let k = 0; k < seconds * per; k++) {
-        const one = new Float32Array(Math.round(sr * 0.05));
-        landing(one, sr, 1, rings, sharp, 0.5, rnd, pitch * (k & 1 ? 0.95 : 1));
-        landing(one, sr, Math.floor(0.0065 * sr), rings, sharp, 1, rnd, pitch * (k & 1 ? 0.95 : 1));
-        const from = Math.floor((k + (k & 1 ? 0.03 : 0)) / per * sr);
-        for (let i = 0; i < one.length; i++) out[(from + i) % n] += one[i];
-    }
-    return peaked(out, 0.7);
-}
 
 /** A hammer on something that rings: its partials [ratio, how loud, how long (s)] over `hz`, each beating with its twin. */
 function struck(sr, seed, hz, partials, seconds, knock) {
@@ -95,9 +30,6 @@ function struck(sr, seed, hz, partials, seconds, knock) {
  * light hammer on it.
  */
 export const bell = (sr, seed) => struck(sr, seed, 900, [[1, 1, 1.8], [2.76, 0.5, 1.0], [5.4, 0.3, 0.5], [8.93, 0.2, 0.3]], 4, 0.15);
-
-/** The mantel clock's gong: a coil of steel, low and long, no note of it sure. */
-export const gong = (sr, seed) => struck(sr, seed, 196, [[1, 0.8, 2.2], [1.63, 0.5, 2.0], [2.41, 0.65, 1.7], [3.37, 0.5, 1.3], [4.53, 0.4, 0.9], [5.9, 0.28, 0.6], [7.5, 0.2, 0.4], [9.4, 0.12, 0.24]], 5.5, 0.25);
 
 /** Cuckoo: two wooden pipes, a third apart, each blown by a small bellows that falls shut. */
 export function cuckoo(sr, seed) {
@@ -141,19 +73,57 @@ export function creak(sr, seed, { long = 1.5 } = {}) {
     return peaked(filtered(out, sr, 'low', 3500), 0.5);
 }
 
-/** The room's answer: walls a step or two away, much wood and cloth, gone in a third of a second. */
+/**
+ * The stovepipe giving as it warms or cools: its sheet steel slips at a seam
+ * and the pipe rings. A pipe of 0.6 mm steel 11 cm across rings round its
+ * girth, its n-th way at n(n^2 - 1)/sqrt(n^2 + 1) times 47 Hz (354, 678, 1100,
+ * 1600 Hz and on), each a little higher again for the ways it bends along
+ * it; its seams and collars stop it in some tens of cycles. (Let ring a few
+ * hundred it was a doorbell.)
+ */
+export function ping(sr, seed) {
+    const rnd = random(seed), n = Math.round(sr * 0.7), out = new Float32Array(n), slip = 0.4 + 0.6 * rnd();
+    for (let k = 3; k <= 14; k++) {
+        for (const along of [1, 1.08 + 0.05 * rnd(), 1.3 + 0.1 * rnd()]) {
+            const hz = 47 * k * (k * k - 1) / Math.sqrt(k * k + 1) * along * (0.97 + 0.06 * rnd());
+            if (hz > 0.42 * sr) continue;
+            const g = (0.3 + rnd()) / along ** 2 / (1 + (hz * 0.0001 / slip) ** 2) * (rnd() < 0.5 ? -1 : 1), long = (20 + 30 * rnd()) / (Math.PI * hz), w = TAU * hz / sr;
+            for (let i = 0, m = Math.min(n, Math.floor(6 * long * sr)); i < m; i++) out[i] += g * Math.sin(w * i) * Math.exp(-i / (long * sr));
+        }
+    }
+    let low = 0;
+    for (let i = 0, m = Math.floor(0.002 * sr); i < m; i++) { low += 0.5 * ((rnd() * 2 - 1) - low); out[i] += 0.4 * low * Math.exp(-i / (0.0003 * sr)); }
+    // (Its lowest ways, heard, a lone falling tone, made it a drop of water.)
+    return peaked(filtered(filtered(out, sr, 'high', 900), sr, 'high', 900), 0.8);
+}
+
+/**
+ * The room's answer, to each ear (left and right, interleaved): walls a step
+ * or two away, much wood and cloth, gone in a third of a second. Each wall's
+ * first answer comes from one side, to the nearer ear first and louder; what
+ * follows comes from everywhere, so the two ears hear it each their own.
+ */
 export function chamber(sr, seed) {
-    const rnd = random(seed), n = Math.round(sr * 0.7), out = new Float32Array(n);
-    for (const [ms, g] of [[4.1, 0.6], [6.7, -0.5], [9.8, 0.42], [12.9, 0.36], [15.2, -0.32], [19.7, 0.26], [24.3, 0.2]]) out[Math.floor(ms / 1000 * sr)] += g;
-    let dull = 0;
-    for (let i = Math.floor(0.008 * sr); i < n; i++) {
-        const t = i / sr, k = 0.12 + 0.6 * Math.exp(-t * 9);
-        dull += k * ((rnd() * 2 - 1) - dull);
-        out[i] += 0.16 * dull * Math.exp(-t / 0.075);
+    const n = Math.round(sr * 0.7), out = new Float32Array(2 * n);
+    // [ms, how loud, from which side (-1 left, 1 right)].
+    for (const [ms, g, side] of [[4.1, 0.6, 0], [6.7, -0.5, -1], [9.8, 0.42, 1], [12.9, 0.36, 0], [15.2, -0.32, 1], [19.7, 0.26, -1], [24.3, 0.2, 0.5]]) {
+        for (const [ear, to] of [[0, -1], [1, 1]]) {
+            const near = side * to, at = Math.floor((ms + (near < 0 ? 0.3 * -near : 0)) / 1000 * sr);
+            out[2 * at + ear] += g * (1 + 0.35 * near);
+        }
+    }
+    for (const ear of [0, 1]) {
+        const rnd = random(seed + 7 * ear);
+        let dull = 0;
+        for (let i = Math.floor(0.008 * sr); i < n; i++) {
+            const t = i / sr, k = 0.12 + 0.6 * Math.exp(-t * 9);
+            dull += k * ((rnd() * 2 - 1) - dull);
+            out[2 * i + ear] += 0.16 * dull * Math.exp(-t / 0.075);
+        }
     }
     let sum = 0;
     for (const v of out) sum += v * v;
-    for (let i = 0; i < n; i++) out[i] /= Math.sqrt(sum);
+    for (let i = 0; i < 2 * n; i++) out[i] /= Math.sqrt(sum / 2);
     return out;
 }
 

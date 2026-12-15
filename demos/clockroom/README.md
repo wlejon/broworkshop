@@ -25,7 +25,22 @@ and kind of drawing; each wheel, hand and pendulum that moves is a node.
 
 A clock's going is in `works.js`: a train of wheels, each turned by the one
 before it in the ratio of their teeth, let on a tooth at a time as the pendulum
-passes. The skeleton clock on the bench has all of it in sight.
+passes. The skeleton clock on the bench has all of it in sight. Few clocks are
+set quite in beat, so each tock comes a little late or early (`lean`).
+
+What a clock sounds like is its works' (`movement.js`): every sound it makes
+but its bell is a blow on brass plates and wheels that ring, held in a case
+that answers lower and soon stops, each kind with its own plates and case. A
+tooth landing on the pallet, recoiling and settling is its tick; the skeleton
+clock's comes through its glass dome, which keeps back the highest of it and
+rings a little. A clock that strikes gives warning four minutes before, its
+train let run a moment and caught; at the hour the train runs, its fly
+whirring (each leaf of the fly's pinion a small blow on the same works), a
+hammer's tail slips off its pin before each blow, and when the count is done
+the train is caught with a clack. The cuckoo's doors clap open and shut, and
+its hammer strikes a little wire gong with each call. The mantel clock's gong
+is a steel wire held at one end, its notes a held wire's, close together,
+heard through the case it is screwed to.
 
 The light comes in at the window as the hour has it and the engine's bounced
 light carries it about the room. Two reflection probes hold what polish
@@ -74,6 +89,6 @@ turns at the neck in the coat's hook, the neck bending into it.
 | `light.js` | the hour: the sun and the moon through the window, the lamps, how the eye is set; the clocks keep the month's day (`keepsClock`), so in December the sun is up from 8:05 to 15:55 by them |
 | `air.js`, `shaders/air.bk`, `mote.bk` | the dust in the sun |
 | `rain.js`, `shaders/fall.bk`, `wetpane.bk` | showers: the sky, the drops in the lane, the drops on the glass |
-| `parts.js`, `sound.js`, `voices.js`, `singer.js` | what is said as it loads, and what is heard: ticks, each as its case has it, bells, gongs, a cuckoo, the lane through the glass |
+| `parts.js`, `sound.js`, `voices.js`, `movement.js`, `singer.js` | what is said as it loads, and what is heard: the clocks' works (ticks, striking trains, gongs), the bell, the cuckoo, the stove, the cat, the rain, the lane through the glass |
 | `tests/look.js` | stills of its views, with their GPU time |
 | `tests/test_clockroom.js` | that it stands up, keeps time, strikes, and sounds |
