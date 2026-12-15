@@ -30,7 +30,7 @@ export function createSound({ scene, day, breeze, track, car, service, birches, 
     ctx.masterGain = 2.2;
 
     const out = ctx.createBus(), echo = ctx.createBus();
-    ctx.setBusConvolutionImpulse(echo, clips.glen[0]);
+    ctx.setBusConvolutionImpulse(echo, ctx.createClip(made.glen[0], 2));
     ctx.setBusConvolutionMix(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
     /** One sound at a place: `near` is how close (m) it is at its full level; `far`: it comes through so much air as to be dulled by it. */

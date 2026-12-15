@@ -44,7 +44,7 @@ export function createSound({ scene, day, year, weather, breeze, fire, birds, di
     ctx.masterGain = 1.6;
 
     const out = ctx.createBus(), echo = ctx.createBus();
-    ctx.setBusConvolutionImpulse(echo, clips.glen[0]);
+    ctx.setBusConvolutionImpulse(echo, ctx.createClip(made.glen[0], 2));
     ctx.setBusConvolutionMix(echo, 1);
     ctx.setBusConvolutionEnabled(echo, true);
 
