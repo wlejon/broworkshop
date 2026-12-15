@@ -12,7 +12,8 @@
 import { Piece } from "/lib/fire/wood.js";
 import { createFires } from "/lib/fire/fires.js";
 import { createLog } from "/lib/fire/logs.js";
-import { teepee, logCabin, bigBonfire, giantPyre, brushPile, woodpile, mulberry } from "/app/pile.js";
+import { teepee, logCabin, bigBonfire, giantPyre, woodpile, mulberry } from "/app/pile.js";
+import { brushPile } from "/app/heap.js";
 import { buildClearing } from "/app/clearing.js";
 import { hook, Rows } from "/lib/nature/build.js";
 import { stoneNode } from "/lib/nature/stones.js";
@@ -87,7 +88,7 @@ export const PRESETS = {
         grid: [80, 128, 80],
         pileAt: [7.4, 0, 3.4],
         view: { at: [0, 2.8, 0], yaw: -0.58, pitch: 0.12, far: 10 },
-        build: () => brushPile([0, 0, 0], { radius: 3.6, tall: 3.4, count: 820, lights: 5 }),
+        build: () => brushPile([0, 0, 0], { radius: 3.6, count: 820, lights: 5 }),
         lightCount: 30,
     },
 };
