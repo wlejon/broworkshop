@@ -1,6 +1,6 @@
 // ui.js — the control panel, pressed as a player would: each button and the
 // wind's direction, and what each did; then a frame of the panel over the fire.
-//   bro-headless demos/bonfire demos/bonfire/tests/ui.js -- ui=1 preset=brush
+//   bro-headless demos/bonfire demos/bonfire/tests/ui.js -- ui=1 preset=farm
 assert(waitUntil(() => globalThis.bonfire && document.querySelectorAll('#winds button').length > 0));
 const app = globalThis.bonfire;
 const $ = (id) => document.getElementById(id);
@@ -8,7 +8,15 @@ const press = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }
 const byText = (sel, text) => [...document.querySelectorAll(sel)].find((b) => b.textContent === text);
 
 assert($('panel').style.display === 'flex', 'the panel shows');
-assert(document.querySelectorAll('#presets button').length === 5, 'a button for each fire');
+assert(document.querySelectorAll('#presets button').length === 6, 'a button for each fire');
+
+press(byText('#speeds button', '4× faster'));
+assert(app.speed === 4, 'time 4× faster');
+const t0 = app.t;
+advanceTime(1000);
+assert(app.t - t0 > 2.5, `4× runs its clock ahead, ${(app.t - t0).toFixed(2)} s in 1`);
+press(byText('#speeds button', 'Real time'));
+assert(app.speed === 1, 'real time again');
 
 press(byText('#winds button', 'Gusty'));
 assert(app.windIndex === 2 && app.windName === 'Gusty', 'Gusty wind');
@@ -33,13 +41,17 @@ assert(Math.abs(app.view.yaw - v0.yaw) < 1e-6, 'the view back');
 press(byText('#presets button', 'Campfire'));
 assert(waitUntil(() => app.preset === 'teepee'), 'Campfire loaded');
 assert(waitUntil(() => app.fires.power > 2e3), 'and lit');
-press(byText('#presets button', 'Brush Pile'));
-assert(waitUntil(() => app.preset === 'brush'), 'the brush pile back');
-press($('light'));
-// (Its heat climbs as it takes, and the panel reads it: past 100 kW.)
+press(byText('#presets button', 'Farm Bonfire'));
+assert(waitUntil(() => app.preset === 'farm'), 'the farm bonfire back');
+press($('again'));
+assert(waitUntil(() => app.wood.length > 800), 'laid again');
+advanceTime(3000);
+assert(app.fires.power < 5e3, `start over leaves it unlit, ${(app.fires.power / 1e3).toFixed(1)} kW`);
+press($('ablaze'));
+// (Set ablaze, its heat climbs past 5 MW within half a minute, and the panel reads it.)
 assert(waitUntil(() => {
     const m = /([\d.]+) (kW|MW)/.exec($('stats').textContent);
-    return m && Number(m[1]) * (m[2] === 'MW' ? 1000 : 1) > 100;
+    return m && Number(m[1]) * (m[2] === 'MW' ? 1000 : 1) > 5000;
 }, { timeoutMs: 240000, stepMs: 50 }), `the heat read out climbs, got "${$('stats').textContent}"`);
 console.log(`stats: ${$('stats').textContent}`);
 screenshot('demos/bonfire/tests/out/ui.png');

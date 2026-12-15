@@ -190,7 +190,11 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         // (Low in the flames only, below where their light centres: their
         // lean tips burn out yellow and dim, not blue.)
         let low = 1.0 - smoothstep(0.6, 1.2, q.y / max(heart.y, 0.2));
-        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * (0.5 + 0.8 * n2.w) * low);
+        // (A flame's blue is a sheet at its root a few millimetres thick: a
+        // campfire's cells hold it, a big fire's coarser cells would smear it
+        // into blue blocks round its foot, so it is less there.)
+        let sheet = min(1.0, (0.045 / cell) * (0.045 / cell));
+        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * sheet * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * (0.5 + 0.8 * n2.w) * low);
 
         // Billowy curling smoke above the flames: dark smoky body with warm fire-lit undersides
         var smokeLit = vec3<f32>(0.0);

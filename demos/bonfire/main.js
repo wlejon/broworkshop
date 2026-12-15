@@ -4,7 +4,7 @@
 // index.html's panel plays it: the fire to build, light it, start over, what
 // a left click does (carry wood, or strike a match), the wind's strength and
 // the way it blows, reset the view. The same from the keyboard:
-//   1 … 5          switch fire preset (Campfire / Log Cabin / Big Bonfire / Giant Pyre / Brush Pile)
+//   1 … 6          switch fire preset (Campfire / Log Cabin / Big Bonfire / Giant Pyre / Brush Pile / Farm Bonfire)
 //   left drag      carry a piece of wood (Q / E turn it as it is carried)
 //   F              strike a match on the wood under the pointer
 //   G              cycle breeze (calm / light / gusty)
@@ -78,6 +78,18 @@ export const PRESETS = {
         build: () => brushPile([0, 0, 0]),
         lightCount: 18,
     },
+    farm: {
+        label: 'Farm Bonfire',
+        pit: 4.0,
+        stoneRing: 0,
+        stoneCount: 0,
+        cell: 0.115,
+        grid: [80, 128, 80],
+        pileAt: [7.4, 0, 3.4],
+        view: { at: [0, 2.8, 0], yaw: -0.58, pitch: 0.12, far: 10 },
+        build: () => brushPile([0, 0, 0], { radius: 3.6, tall: 3.4, count: 820, lights: 5 }),
+        lightCount: 30,
+    },
 };
 
 export async function start({
@@ -95,7 +107,7 @@ export async function start({
     window.addEventListener('resize', fit);
     const scene = canvas.getContext('scene');
     if (!scene) return null;
-    scene.setExposure({ mode: 'auto', minEv: 3.0, maxEv: 7.0, lowPercent: 0.82, highPercent: 0.99, compensation: -0.25, speedUp: 1.8, speedDown: 0.8 });
+    scene.setExposure({ mode: 'auto', minEv: 3.0, maxEv: 9.5, lowPercent: 0.82, highPercent: 0.99, compensation: -0.25, speedUp: 1.8, speedDown: 0.8 });
     scene.setToneMap({ mode: 'agx' });
     scene.setTemporalAA({ scale: 1, sharpness: 0.4 });
     scene.setStarfield({ starCount: 1200, starSize: 0.72 });
@@ -106,7 +118,7 @@ export async function start({
 
     const scans = Object.fromEntries(['earth', 'gravel', 'rock', 'moss'].map((n) => [n, loadScan(n)]));
     const cfg0 = PRESETS[preset] ?? PRESETS.teepee;
-    const ground = scene.createMesh({ name: 'ground', mesh: 'plane', halfW: 30, halfD: 30, color: [1, 1, 1, 1], roughness: 0.95 });
+    const ground = scene.createMesh({ name: 'ground', mesh: 'plane', halfW: 45, halfD: 45, color: [1, 1, 1, 1], roughness: 0.95 });
     const hearths = [
         [0, 0, cfg0.pit, 0],
         [0, 0, 0, 0],
@@ -119,8 +131,10 @@ export async function start({
     }, { earth: scans.earth.matter, earth_relief: scans.earth.relief, grit: scans.gravel.matter, grit_relief: scans.gravel.relief });
 
     const world = bro.dynamics.createWorld();
-    world.addBox({ position: [0, -1, 0], half: [30, 1, 30], mass: 0, friction: 0.9 });
-    await buildClearing(scene, world, { reach: cfg0.pit > 1.5 ? 1.9 : 1 });
+    world.addBox({ position: [0, -1, 0], half: [45, 1, 45], mass: 0, friction: 0.9 });
+    // (Its benches and stump set back from a big fire, within the trees.)
+    const reach = Math.min(Math.max(cfg0.pit / 1.3, 1), 2.3);
+    await buildClearing(scene, world, { reach, open: Math.max(1, 0.75 * reach) });
 
     let stoneNodes = [];
     let stoneBodies = [];
@@ -314,13 +328,24 @@ export async function start({
             w.piece.light(best);
         },
 
-        /** Pre-ignite a newly laid bonfire so large presets come alive quickly. */
-        ignitePreset(count = null) {
+        /**
+         * Light the fire laid. 'edge': where it was laid to be lit (a pile's
+         * armfuls of dry sticks under its edge; it takes a minute or two to
+         * climb through itself). 'ablaze': its heart too, so a big pile roars
+         * within seconds.
+         */
+        ignitePreset({ how = 'edge' } = {}) {
             const cfg = PRESETS[activePreset] ?? PRESETS.teepee;
-            const n = count ?? cfg.lightCount;
+            const n = cfg.lightCount;
             // (Laid to be lit where it says, else its first pieces.)
             const marked = wood.filter((w) => w.kindle);
             const targets = marked.length ? marked : wood.slice(0, Math.min(n, wood.length));
+            if (how === 'ablaze') {
+                const r = cfg.pit;
+                for (const w of wood) {
+                    if (w.pose[1] < 0.35 * r && Math.hypot(w.pose[0], w.pose[2]) < 0.6 * r) targets.push(w);
+                }
+            }
             for (const w of targets) {
                 for (let i = 0; i < w.piece.n; i++) {
                     w.piece.light(i, 65e3, 14);
@@ -358,7 +383,7 @@ export async function start({
                 view.pitch = cfg.view.pitch;
                 view.far = cfg.view.far;
                 look();
-                if (ignite) app.ignitePreset();
+                if (ignite) app.ignitePreset({ how: ignite === true ? 'edge' : ignite });
             } finally {
                 loadingPreset = false;
             }
@@ -366,6 +391,8 @@ export async function start({
 
         t: 0,
         owed: 0,
+        /** How many times faster than real time it runs (1, 2 or 4). */
+        speed: 1,
         step(dt) {
             if (loadingPreset) return;
             app.t += dt;
@@ -544,6 +571,7 @@ export async function start({
         else if (k === '3') app.loadPreset('bonfire');
         else if (k === '4') app.loadPreset('pyre');
         else if (k === '5') app.loadPreset('brush');
+        else if (k === '6') app.loadPreset('farm');
         else if (k === 'g') windIdx = (windIdx + 1) % windModes.length;
     });
     window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -566,7 +594,8 @@ export async function start({
         move('w', f); move('s', [-f[0], -f[1]]); move('d', [-side[0], -side[1]]); move('a', side);
         if (held && keys.has('q')) heldYaw += 2 * dt;
         if (held && keys.has('e')) heldYaw -= 2 * dt;
-        app.step(dt);
+        // (Time run faster: the fire's own steps taken that many times a frame.)
+        for (let i = 0; i < app.speed; i++) app.step(dt);
         requestAnimationFrame(frame);
     };
     app.run = () => requestAnimationFrame(frame);

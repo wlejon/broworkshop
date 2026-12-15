@@ -21,18 +21,20 @@ function horizQuat(yaw) {
  * Populate the woodland clearing around the fire pit with birches, snags,
  * sitting logs, and a chopping stump.
  */
-export async function buildClearing(scene, world, { reach = 1 } = {}) {
+export async function buildClearing(scene, world, { reach = 1, open = 1 } = {}) {
     const rand = mulberry(907);
     const birches = [];
     const snags = [];
 
-    // Inner clearing treeline ring (r = 6.8..10.8 m) + deeper woodland backdrop (r = 11.5..19 m)
+    // Inner clearing treeline ring (r = 6.8..10.8 m) + deeper woodland backdrop
+    // (r = 11.5..19 m), both `open` times as far out: a field's edge round a
+    // farm's big bonfire, not a clearing's.
     const innerCount = 14;
     for (let i = 0; i < innerCount; i++) {
         const a = (i + 0.5 * (rand() - 0.5)) / innerCount * Math.PI * 2;
         // Leave a slightly wider sightline behind the default camera
         const camSide = Math.cos(a - 2.15);
-        const r = 6.8 + 3.4 * rand() + (camSide > 0.35 ? 2.8 : 0);
+        const r = (6.8 + 3.4 * rand() + (camSide > 0.35 ? 2.8 : 0)) * open;
         const h = 6.8 + 4.4 * rand();
         if (i % 5 === 3) snags.push([Math.cos(a) * r, 0, Math.sin(a) * r, h * 0.85]);
         else birches.push([Math.cos(a) * r, 0, Math.sin(a) * r, h]);
@@ -40,7 +42,7 @@ export async function buildClearing(scene, world, { reach = 1 } = {}) {
     const outerCount = 16;
     for (let i = 0; i < outerCount; i++) {
         const a = (i + 0.65 * (rand() - 0.5)) / outerCount * Math.PI * 2 + 0.2;
-        const r = 11.4 + 7.2 * rand();
+        const r = (11.4 + 7.2 * rand()) * open;
         const h = 8.0 + 5.0 * rand();
         if (i % 6 === 2) snags.push([Math.cos(a) * r, 0, Math.sin(a) * r, h * 0.8]);
         else birches.push([Math.cos(a) * r, 0, Math.sin(a) * r, h]);

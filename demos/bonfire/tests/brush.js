@@ -18,11 +18,9 @@ if (args.wind) {
     const fires = app.fires, stepOf = fires.step.bind(fires);
     fires.step = (dt, wood) => stepOf(dt, wood, w);
 }
-app.ignitePreset();
-if (args.blaze) {
-    // (blaze=1: its heart lit too, to see it in full blaze without waiting minutes.)
-    for (const w of app.wood) if (w.pose[1] < 0.8 && Math.hypot(w.pose[0], w.pose[2]) < 1.3) for (let i = 0; i < w.piece.n; i++) w.piece.light(i, 65e3, 10);
-}
+// (blaze=1: its heart lit too, as the panel's "Set it ablaze", to see it in
+// full blaze without waiting minutes.)
+app.ignitePreset({ how: args.blaze ? 'ablaze' : 'edge' });
 
 const rotate = ([x, y, z, w], [vx, vy, vz]) => {
     const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
@@ -33,7 +31,7 @@ const report = () => {
     const quarter = [[0, 0], [0, 0], [0, 0], [0, 0]], band = [[0, 0], [0, 0], [0, 0]];
     let glowing = 0, all = 0;
     for (const w of app.wood) {
-        if (Math.hypot(w.pose[0], w.pose[2]) > 3) continue;
+        if (Math.hypot(w.pose[0], w.pose[2]) > 6) continue;
         w.piece.segs.forEach((s, i) => {
             if (s.r <= 0.002) return;
             const a = rotate(w.pose.slice(3), [0, w.piece.along(i), 0]);

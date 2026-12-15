@@ -44,8 +44,17 @@
       <label>Fire</label>
       <div class="row" id="presets"></div>
       <div class="row">
-        <button class="big" id="light">Light it</button>
-        <button class="big" id="again">Start over</button>
+        <button class="big" id="light" title="Light it where it was laid to be lit: a big pile smoulders a while, then climbs through itself">Light at the edge</button>
+        <button class="big" id="ablaze" title="Light its heart too: roaring in seconds">Set it ablaze</button>
+      </div>
+      <div class="row"><button id="again" title="Lay it again, unlit">Start over (unlit)</button></div>
+    </div>
+    <div class="sec">
+      <label>Time</label>
+      <div class="row" id="speeds">
+        <button data-s="1">Real time</button>
+        <button data-s="2">2× faster</button>
+        <button data-s="4">4× faster</button>
       </div>
     </div>
     <div class="sec">
@@ -76,7 +85,8 @@
     const withPanel = interactive || args.includes('ui=1');
     const knobs = Object.fromEntries(args.map((a) => a.split('=')).filter(([k]) => /^[A-Z_]+$/.test(k)).map(([k, v]) => [k, Number(v)]));
     const presetArg = args.find((a) => a.startsWith('preset='))?.split('=')[1];
-    const preset = presetArg ?? (interactive ? 'brush' : 'teepee');
+    // (Opened by hand, it starts at the farm's big bonfire, already ablaze.)
+    const preset = presetArg ?? (interactive ? 'farm' : 'teepee');
 
     const $ = (id) => document.getElementById(id);
     const panel = $('panel'), show = $('show');
@@ -100,6 +110,7 @@
         if (!app) return;
         for (const b of $('presets').children) b.classList.toggle('on', b.dataset.p === app.preset);
         for (const b of $('winds').children) b.classList.toggle('on', Number(b.dataset.w) === app.windIndex);
+        for (const b of $('speeds').children) b.classList.toggle('on', Number(b.dataset.s) === app.speed);
         $('tool-carry').classList.toggle('on', app.tool === 'carry');
         $('tool-match').classList.toggle('on', app.tool === 'match');
         if (!dragging) $('winddir').value = String(Math.round(app.windDir));
@@ -123,8 +134,10 @@
         b.addEventListener('click', async () => { await app?.loadPreset(name); sync(); });
         $('presets').appendChild(b);
       }
-      $('light').addEventListener('click', () => app?.ignitePreset());
-      $('again').addEventListener('click', async () => { await app?.loadPreset(app.preset); sync(); });
+      $('light').addEventListener('click', () => app?.ignitePreset({ how: 'edge' }));
+      $('ablaze').addEventListener('click', () => app?.ignitePreset({ how: 'ablaze' }));
+      $('again').addEventListener('click', async () => { await app?.loadPreset(app.preset, { ignite: false }); sync(); });
+      for (const b of $('speeds').children) b.addEventListener('click', () => { if (app) { app.speed = Number(b.dataset.s); sync(); } });
       $('tool-carry').addEventListener('click', () => { if (app) { app.tool = 'carry'; sync(); } });
       $('tool-match').addEventListener('click', () => { if (app) { app.tool = 'match'; sync(); } });
       $('reset').addEventListener('click', () => { app?.resetView(); sync(); });
@@ -146,7 +159,7 @@
           $('winds').appendChild(b);
         });
         sync();
-        if (interactive) app.ignitePreset();
+        if (interactive) app.ignitePreset({ how: preset === 'farm' || preset === 'brush' ? 'ablaze' : 'edge' });
         app.run();
       });
     }
