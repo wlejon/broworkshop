@@ -1,11 +1,14 @@
 // main.js — a clearing at night: campfires and roaring bonfires laid in a
 // ring of stones, a heap of wood beside it, and a box of matches.
 //
+// index.html's panel plays it: the fire to build, light it, start over, what
+// a left click does (carry wood, or strike a match), the wind's strength and
+// the way it blows, reset the view. The same from the keyboard:
 //   1 … 5          switch fire preset (Campfire / Log Cabin / Big Bonfire / Giant Pyre / Brush Pile)
 //   left drag      carry a piece of wood (Q / E turn it as it is carried)
 //   F              strike a match on the wood under the pointer
 //   G              cycle breeze (calm / light / gusty)
-//   right drag     orbit camera; wheel zoom; W A S D walk; H toggle HUD
+//   right drag     orbit camera; wheel zoom; W A S D walk; H hide the panel
 import { Piece } from "/lib/fire/wood.js";
 import { createFires } from "/lib/fire/fires.js";
 import { createLog } from "/lib/fire/logs.js";

@@ -36,8 +36,11 @@ assert(waitUntil(() => app.fires.power > 2e3), 'and lit');
 press(byText('#presets button', 'Brush Pile'));
 assert(waitUntil(() => app.preset === 'brush'), 'the brush pile back');
 press($('light'));
-advanceTime(4000);
-assert(waitUntil(() => $('stats').textContent.includes('pieces')), 'the stats read out');
+// (Its heat climbs as it takes, and the panel reads it: past 100 kW.)
+assert(waitUntil(() => {
+    const m = /([\d.]+) (kW|MW)/.exec($('stats').textContent);
+    return m && Number(m[1]) * (m[2] === 'MW' ? 1000 : 1) > 100;
+}, { timeoutMs: 240000, stepMs: 50 }), `the heat read out climbs, got "${$('stats').textContent}"`);
 console.log(`stats: ${$('stats').textContent}`);
 screenshot('demos/bonfire/tests/out/ui.png');
 console.log('ui: every control did what it says');

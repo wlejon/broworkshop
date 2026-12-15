@@ -128,5 +128,14 @@ if (args.perf) {
     const m = r.frameMs;
     console.log(`frames: mean ${m.mean.toFixed(1)} ms, median ${m.median.toFixed(1)}, p90 ${m.p90.toFixed(1)}, max ${m.max.toFixed(1)}`);
     // (profile=main|workers|all: where the time went, its text report.)
-    if (args.profile) console.log(bro.profiler.stop({ report: true }).report ?? '');
+    if (args.profile) {
+        const p = bro.profiler.stop({ report: true, callers: true });
+        console.log(p.report ?? '');
+        // (Who calls the three hottest functions, each with its share.)
+        for (const hot of p.functions.slice(0, 3)) {
+            const i = p.functions.indexOf(hot);
+            const by = p.callers.filter((e) => e.callee === i).slice(0, 4).map((e) => `${p.functions[e.caller].name.slice(0, 90)} (${e.count})`);
+            console.log(`${hot.name.slice(0, 60)} <- ${by.join(' | ')}`);
+        }
+    }
 }
