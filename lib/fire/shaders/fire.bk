@@ -79,11 +79,15 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let cosView = max(-scene::view_pos(v.world_pos).z, 1e-3);
     let far = ahead * dist / cosView;
 
-    // (Every pixel's samples at the middle of its steps. A per-pixel offset,
-    // which temporal AA would blur to smooth were the fire still, showed as
-    // a crosshatch in flames that change too fast for it to keep history;
-    // its steps are fine enough that one offset shows no bands.)
-    let jitter = 0.5;
+    // (Each pixel's samples offset by white noise, fresh each frame (a 240th
+    // of a second of the fire's clock): what is left of the march's steps is
+    // fine grain that never holds still, not the bands of every pixel
+    // sampling at the same depths, nor the crosshatch of a patterned offset.)
+    var h: u32 = (v.pixel.x as u32) * 1973u + (v.pixel.y as u32) * 9277u + ((params.t * 240.0) as u32) * 26699u;
+    h = (h ^ (h >> 16u)) * 2146121005u;
+    h = (h ^ (h >> 15u)) * 2221713035u;
+    h = h ^ (h >> 16u);
+    let jitter = f32(h) * 2.3283064e-10;
     let c = flame::seen(gas, glow, noise, scene::camera.eye_world.xyz - params.foot, dir, far, params.size, params.cell, params.fire, params.heart,
                         params.around, jitter, params.t);
 

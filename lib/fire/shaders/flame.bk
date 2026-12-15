@@ -28,6 +28,7 @@ const SMOKE_ALBEDO: f32 = 0.24;
 const SMOKE_G: f32 = 0.56;
 const FLAMELET_HEAT: f32 = 1680.0;
 const SHEET_BURN: f32 = 1.6e6;
+const SUB: i32 = 2;
 
 pub struct Seen {
     light: vec3<f32>,      // cd/m2 toward the eye
@@ -82,12 +83,22 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
     let freq1 = 0.72 * invScale;
     let freq2 = 2.10 * invScale;
 
-    for (var i: i32 = 0; i < n; i += 1) {
-        let rayT = near_t + step * (i as f32 + jitter);
+    // (Where there is gas, each step is sampled SUB times, at the pixel's own
+    // offset, a fresh one each frame: a flame's edge is sharp, and sampled at
+    // the same depths by every pixel it showed as contour bands, one per step.
+    // Offset, what is left of them is fine grain that moves.)
+    let sub = step / f32(SUB);
+    for (var i: i32 = 0; i < n * SUB; i += 1) {
+        // Fast empty-space skip, a whole step at a time
+        if (i % SUB == 0) {
+            let qc = eye + dir * (near_t + step * (f32(i / SUB) + 0.5));
+            let mc = gas.sample_lod(custom::linear, vec3<f32>(qc.x * invSize.x + 0.5, qc.y * invSize.y, qc.z * invSize.z + 0.5), 0.0);
+            if (mc.x + mc.y + mc.z + mc.w <= 0.01) { i += SUB - 1; continue; }
+        }
+        let rayT = near_t + sub * (i as f32 + jitter);
         let q = eye + dir * rayT;
         let uvw = vec3<f32>(q.x * invSize.x + 0.5, q.y * invSize.y, q.z * invSize.z + 0.5);
 
-        // Fast empty-space skip
         let m0 = gas.sample_lod(custom::linear, uvw, 0.0);
         if (m0.x + m0.y + m0.z + m0.w <= 0.015) { continue; }
 
@@ -126,7 +137,7 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         let heat0 = SHOW_HEAT * m0.x;
         if (heat0 > 0.05) {
             out.nearHit = min(out.nearHit, rayT);
-            let shimW = smoothstep(0.05, 0.55, heat0) * inside * step;
+            let shimW = smoothstep(0.05, 0.55, heat0) * inside * sub;
             out.shimmer += vec2<f32>(n2.x - 0.5, n2.y - 0.5) * shimW;
             out.heatPath += shimW;
         }
@@ -162,9 +173,14 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         // lifted to a flame's, stays dim and the flame ends.)
         let burning = smoothstep(0.0, 0.25 * SHEET_BURN, burn);
         let baseFlameT = mix(tempBase, mix(1040.0, 1580.0, clamp(rawHeat * 0.74, 0.0, 1.0)), burning);
+        // (Hottest deep in a tongue, where its soot is thick and burns
+        // yellow-white; its thin edges and tips, mixing with the night air,
+        // cool to orange and red; and tongue to tongue a little different.)
+        let depth = smoothstep(0.22, 0.85, eroded);
         let flameTemp = clamp(
-            mix(baseFlameT, FLAMELET_HEAT + 230.0 * n2.w, max(coreMask * 0.68, sheetShare * 0.45)) + (sculpt - 0.48) * 310.0,
-            650.0, 2040.0
+            mix(baseFlameT, FLAMELET_HEAT + 230.0 * n2.w, max(coreMask * 0.68, sheetShare * 0.45)) + (sculpt - 0.48) * 310.0
+                + (depth - 0.45) * 620.0 * burning + (n1.z - 0.5) * 260.0,
+            650.0, 2300.0
         );
 
         let fv = rho * sootRaw * inside / SOOT_RHO;
@@ -191,10 +207,12 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         // lean tips burn out yellow and dim, not blue.)
         let low = 1.0 - smoothstep(0.6, 1.2, q.y / max(heart.y, 0.2));
         // (A flame's blue is a sheet at its root a few millimetres thick: a
-        // campfire's cells hold it, a big fire's coarser cells would smear it
-        // into blue blocks round its foot, so it is less there.)
-        let sheet = min(1.0, (0.045 / cell) * (0.045 / cell));
-        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * sheet * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * (0.5 + 0.8 * n2.w) * low);
+        // big fire's coarse cells would smear it into blue blocks round its
+        // foot, so there it is drawn only in the fine noise's thin streaks,
+        // as the roots of separate tongues.)
+        let sheet = min(1.0, 0.045 / cell);
+        let streak = mix(0.5 + 0.8 * n2.w, 3.2 * smoothstep(0.55, 0.85, n2.w) * smoothstep(0.4, 0.7, n1.z), smoothstep(0.05, 0.1, cell));
+        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * sheet * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * streak * low);
 
         // Billowy curling smoke above the flames: dark smoky body with warm fire-lit undersides
         var smokeLit = vec3<f32>(0.0);
@@ -210,8 +228,8 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
 
         let given = sootEmit + chem + smokeLit;
         let ext = sootExt + vec3<f32>(smokeExt);
-        let pass = exp(-ext * step);
-        let own = vec3<f32>(within(ext.x, pass.x, step), within(ext.y, pass.y, step), within(ext.z, pass.z, step));
+        let pass = exp(-ext * sub);
+        let own = vec3<f32>(within(ext.x, pass.x, sub), within(ext.y, pass.y, sub), within(ext.z, pass.z, sub));
         out.light += given * own * out.through;
         out.through *= pass;
         if (max(out.through.x, max(out.through.y, out.through.z)) < 0.01) { break; }

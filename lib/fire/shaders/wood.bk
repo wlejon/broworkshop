@@ -229,6 +229,14 @@ pub fn fragment(v_in: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         let crackHeat = min(heat + 190.0, 1360.0);
         let temp = mix(faceHeat, crackHeat, crack * isChar) - 180.0 * ashed + 105.0 * (breath - 0.42);
         out.emissive = 1.15 * blackbody(temp) * mix(1.0, 0.25, ashed);
+        // (Where its gases first meet the air, on the faces away from the
+        // fire where fresh air comes in, a flame roots on the wood in a blue
+        // sheet a few millimetres thick, too thin for the flames' grid:
+        // drawn on the wood, flickering in streaks that run up it.)
+        let pyro = smoothstep(560.0, 720.0, heat) * (1.0 - ashed);
+        let streak = smoothstep(0.7, 0.9, noise(vec3<f32>(around * 38.0, lPos.y * 5.0 - clock[0] * 2.6, params.seed + 7.3)));
+        let rootBlue = vec3<f32>(0.04, 0.16, 1.0) * (0.5 * length(blackbody(1300.0)));
+        out.emissive += rootBlue * pyro * streak * (1.0 - 0.8 * faceFire) * smoothstep(0.45, 0.85, faceDown);
     } else {
         out.emissive = vec3<f32>(0.0);
     }
