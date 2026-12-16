@@ -6,7 +6,7 @@ import { hook } from "/lib/nature/build.js";
 
 const CELL = 0.0032, LOW = [-0.200, -0.010, -0.190], DIMS = [126, 60, 120];
 /** Shells of hair, and how long it is at its longest (m). */
-const SHELLS = 16, HAIR = 0.0125;
+const SHELLS = 16, HAIR = 0.011;
 
 /** Its head: where it is, which way it looks, what is its left and its top (cat.bk has its face by them). */
 const HEAD = (() => {
@@ -21,7 +21,10 @@ function limbs() {
     const out = [], run = (points, what) => { for (let i = 1; i < points.length; i++) out.push([points[i - 1][0], points[i][0], points[i - 1][1], points[i][1], what]); };
     // Its back goes round from the haunch, at the right, behind, to the neck at the left.
     const back = [];
-    for (let k = 0; k <= 12; k++) { const t = k / 12, a = 0.35 - t * 3.75; back.push([spine(a, 0.066 + 0.006 * Math.sin(Math.PI * t), R - 0.004 * t), 0.066 - 0.004 * Math.sin(Math.PI * t) - 0.020 * t ** 3]); }
+    // (Highest and broadest at the haunch, lower over the ribs, rising a
+    // little to the shoulder before the neck: not a ring of even thickness.)
+    const girth = (t) => 0.071 - 0.013 * Math.sin(Math.PI * Math.min(t / 0.8, 1)) + 0.006 * Math.exp(-(((t - 0.8) / 0.08) ** 2)) - 0.018 * t ** 4;
+    for (let k = 0; k <= 16; k++) { const t = k / 16, a = 0.35 - t * 3.75; back.push([spine(a, 0.062 + 0.004 * Math.sin(Math.PI * t), R - 0.004 * t), girth(t)]); }
     run(back, 0);
     // The thigh, folded, over the near side; its foot under its chin.
     run([[[0.094, 0.066, 0.016], 0.056], [[0.066, 0.056, 0.076], 0.052]], 0);
@@ -32,7 +35,8 @@ function limbs() {
     run([[face(0, 0.004, -0.008), 0.0405], [face(0, -0.002, 0.012), 0.0345]], 1);
     for (const s of [-1, 1]) {
         run([[face(0.017 * s, -0.010, 0.010), 0.0215], [face(0.0085 * s, -0.0145, 0.0320), 0.0125]], 1);
-        for (const q of [0, 1, 2]) run([[face((0.014 + 0.0085 * q) * s, 0.028 - 0.004 * q, 0.002 - 0.005 * Math.abs(q - 1)), 0.0062], [face(0.0265 * s, 0.0585, 0.004), 0.0026]], 2);
+        // (An ear is a thin cone of skin, wide at its root and come to a point: a fan of thin limbs from along its root to its tip.)
+        for (const q of [0, 1, 2, 3, 4]) run([[face((0.012 + 0.0045 * q) * s, 0.029 - 0.002 * q, 0.003 - 0.0028 * Math.abs(q - 2)), 0.0042], [face(0.0262 * s, 0.0605, 0.004), 0.0012]], 2);
     }
     run([[face(0, 0.004, 0.026), 0.0130], [face(0, -0.0065, 0.0425), 0.0062]], 1);
     // Its tail, round the front of it all.
