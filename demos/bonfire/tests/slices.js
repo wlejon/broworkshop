@@ -14,7 +14,9 @@ const canvas = document.createElement('canvas');
 canvas.id = 'slices';
 canvas.setAttribute('width', String((NX * PANELS.length + PANELS.length) * scale + 50));
 canvas.setAttribute('height', String(rowH * times.length + 20));
-canvas.style.display = 'block';
+// Over the page, at its top left: appended below the fire's full-window view
+// it would start past the viewport, and a capture of it would have nothing.
+canvas.style.cssText = 'display:block;position:fixed;left:0;top:0;z-index:100';
 document.body.appendChild(canvas);
 flush();
 const ctx = canvas.getContext('2d');

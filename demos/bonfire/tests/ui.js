@@ -45,8 +45,10 @@ press(byText('#presets button', 'Farm Bonfire'));
 assert(waitUntil(() => app.preset === 'farm'), 'the farm bonfire back');
 press($('again'));
 assert(waitUntil(() => app.wood.length > 800), 'laid again');
-advanceTime(3000);
-assert(app.fires.power < 5e3, `start over leaves it unlit, ${(app.fires.power / 1e3).toFixed(1)} kW`);
+// (The fire's steps run in a worker, on the wall clock: wait for the old
+// fire's heat to go, not for a span of frames.)
+assert(waitUntil(() => app.fires.power < 5e3, 30000),
+       `start over leaves it unlit, ${(app.fires.power / 1e3).toFixed(1)} kW`);
 press($('ablaze'));
 // (Set ablaze, its heat climbs past 5 MW within half a minute, and the panel reads it.)
 assert(waitUntil(() => {
