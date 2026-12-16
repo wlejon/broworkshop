@@ -1,6 +1,10 @@
 // Explore: after a fit, endless land made like the place, flown over.
-import { check, test, done, setValue, shot, frames } from "/lib/kit/test.js";
+import { check, test as kitTest, done, setValue, shot, frames } from "/lib/kit/test.js";
+import { hasData } from "/lib/match/dem.js";
 import { app, load, startCalibration, stepCalibration, explore, flyStep } from "/app/main.js";
+
+if (!hasData()) skipTest('bro-data is not checked out beside broworkshop');
+const test = hasData() ? kitTest : () => {};
 
 for (const label of ['sognefjord', 'appalachian_ridges', 'everest_himalaya']) {
     test(label, () => {

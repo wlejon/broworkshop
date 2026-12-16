@@ -1,11 +1,14 @@
 // terrain.bk against real tiles: the gradient is the loss's (central
 // differences), and fits bring the loss well down for unlike landscapes.
-import { check, test, done } from "/lib/kit/test.js";
-import { regions } from "/lib/match/dem.js";
+import { check, test as kitTest, done } from "/lib/kit/test.js";
+import { regions, hasData } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibration, calibrate, lossAt, heightsLoss, generate, anisotropy, KNOBS, N } from "/lib/match/terrain_fit.js";
 
+if (!hasData()) skipTest('bro-data is not checked out beside broworkshop');
+const test = hasData() ? kitTest : () => {};
+
 const t = compileTerrain(await loadTerrain());
-const R = Object.fromEntries(regions().map((r) => [r.label, r]));
+const R = hasData() ? Object.fromEntries(regions().map((r) => [r.label, r])) : {};
 
 // The hand-written adjoint: the loss's slope along a change of every cell's
 // height, against Σ A·δ: a long wave, the relief scaled about its mean, and

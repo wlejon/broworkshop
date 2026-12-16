@@ -82,7 +82,8 @@ test('radio surface: controls, knob ranges, nothing runs before load', () => {
     // bro.music.knobRanges, before any stream: the documented clamps
     // (docs/music-api.js YuE2Knobs), and the sliders take them.
     const want = { energy: [-2, 1], texture: [-2, 2], percussion: [-6, 6], arrangement: [-2, 1],
-                   density: [-1.5, 1], timbre: [-1.5, 1] };
+                   density: [-1.5, 1], timbre: [-1.5, 1], groove: [-1.5, 1], valence: [-1.5, 1],
+                   electronic: [-1.5, 1.5] };
     const engine = bro.music ? bro.music.knobRanges : null;
     if (engine) eq(Object.fromEntries(Object.entries(engine).map(([k, r]) => [k, [r.min, r.max]])), want,
                    'bro.music.knobRanges is the documented clamps');

@@ -1,6 +1,10 @@
 // The page: a place as written and calibrated, maps, statistics and 3D.
-import { check, test, done, setValue, shot, frames } from "/lib/kit/test.js";
+import { check, test as kitTest, done, setValue, shot, frames } from "/lib/kit/test.js";
+import { hasData } from "/lib/match/dem.js";
 import { app, load, startCalibration, stepCalibration } from "/app/main.js";
+
+if (!hasData()) skipTest('bro-data is not checked out beside broworkshop');
+const test = hasData() ? kitTest : () => {};
 
 for (const label of ['grand_canyon', 'everest_himalaya', 'appalachian_ridges', 'sognefjord']) {
     test(label, () => {

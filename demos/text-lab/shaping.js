@@ -28,17 +28,17 @@ export function widthOf(text, opts) {
     return shape(text, opts).width;
 }
 
-// Families probed, one per role. The first name in each slot ships with
-// Windows; the second is the face that ships with macOS in the same role. A
-// slot takes the first name that resolves to a real face (else the first
-// name, which the family row then reports as a fallback rather than hiding).
+// Families probed, one per role. Each slot lists Windows, macOS, and Linux
+// faces in the same role and takes the first name that resolves to a real face
+// (else the first name, which the family row then reports as a fallback rather
+// than hiding).
 const FAMILY_SLOTS = [
-    ['Calibri', 'Hoefler Text'],        // the f-ligature face (below)
-    ['Arial'],                          // the no-ligature contrast
-    ['Cambria', 'Palatino'],            // a serif whose italic has its own advances
-    ['Georgia'],
-    ['Times New Roman'],
-    ['Segoe UI', 'Helvetica Neue'],     // the platform UI face
+    ['Calibri', 'Hoefler Text', 'DejaVu Sans', 'Noto Sans'],        // the f-ligature face (below)
+    ['Arial', 'Liberation Sans'],                                    // the no-ligature contrast
+    ['Cambria', 'Palatino', 'Noto Serif', 'Liberation Serif'],       // a serif whose italic has its own advances
+    ['Georgia', 'Liberation Serif'],
+    ['Times New Roman', 'DejaVu Serif'],
+    ['Segoe UI', 'Helvetica Neue', 'Adwaita Sans', 'Noto Sans', 'DejaVu Sans'], // the platform UI face
 ];
 
 /**
@@ -78,7 +78,7 @@ export const KERN_PAIRS = ['AV', 'AW', 'To', 'Yo', 'LT', 'P,', 'F.'];
 // Arial's and Times New Roman's italics share their roman advances, so an
 // italic assertion against them passes for an engine that ignores the flag.
 // Georgia's and Cambria's (Palatino's) differ; those are the ones asserted on.
-export const ITALIC_DIVERGENT = ['Georgia', FAMILIES[2]];
+export const ITALIC_DIVERGENT = [FAMILIES[3], FAMILIES[2]];
 
 export const shapeState = {
     families: [],       // [{ family, present, width }]

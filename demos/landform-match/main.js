@@ -5,7 +5,7 @@
 import { boot } from "/lib/kit/app.js";
 import { frameLoop } from "/lib/kit/ui.js";
 import { historyPlot } from "/lib/kit/gauges.js";
-import { regions, loadRegion } from "/lib/match/dem.js";
+import { regions, loadRegion, hasData, dataDir } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibration, lossAt, generate, KNOBS, N, FS, LEVEL, STARTS, SCOUT_STEPS } from "/lib/match/terrain_fit.js";
 import { drawMap, drawStats, createTerrainView } from "/app/view.js";
 import { createExplorer } from "/app/explore.js";
@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 const status = (t) => { $('status').textContent = t; };
 
 const terrain = compileTerrain(await loadTerrain());
-const REGIONS = regions();
+const REGIONS = hasData() ? regions() : [];
 export const app = { target: null, gen: null, run: null, fitted: null, written: null };
 const plot = historyPlot($('plot'), { size: 300, min: 0, max: 1, fmt: (v) => v.toFixed(2) });
 $('grid-note').textContent = `fitted on ${N} × ${N} cells of a 1° tile (Copernicus GLO-30)`;
@@ -164,9 +164,13 @@ frameLoop((dt) => {
     else if (fly.on) flyStep(dt);
 });
 
-$('region').addEventListener('change', () => load($('region').value));
-$('explore').addEventListener('click', () => explore(!fly.on));
-$('calibrate').addEventListener('click', () => startCalibration());
-$('reset').addEventListener('click', () => load(app.target.region.label));
-$('region').value = 'grand_canyon';
-load('grand_canyon');
+$('region').addEventListener('change', () => { if (REGIONS.length) load($('region').value); });
+$('explore').addEventListener('click', () => { if (app.target) explore(!fly.on); });
+$('calibrate').addEventListener('click', () => { if (app.target) startCalibration(); });
+$('reset').addEventListener('click', () => { if (app.target) load(app.target.region.label); });
+if (REGIONS.length) {
+    $('region').value = 'grand_canyon';
+    load('grand_canyon');
+} else {
+    status(`no heights to fit: bro-data is not checked out beside broworkshop (looked in ${dataDir()})`);
+}

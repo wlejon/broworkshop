@@ -25,7 +25,7 @@ test('boots the 8v8 match with its roster and focus', () => {
 
 test('combat reaches the log, roster, reward and observation panels', () => {
     check(simUntil(damageDealt, 20000), 'someone took damage');
-    frames(30);
+    simUntil(() => q('#log').children.length > 1 && !/^Red 0\.0 \/ Blue 0\.0$/.test(text('#reward-nums')), 10000);
     check(q('#log').children.length > 1, 'damage log lines');
     check(/HP \d+/.test(text('#roster')), 'roster shows HP');
     check(!/^Red 0\.0 \/ Blue 0\.0$/.test(text('#reward-nums')), 'reward moved: ' + text('#reward-nums'));

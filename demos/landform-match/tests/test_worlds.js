@@ -1,12 +1,15 @@
 // terrain.bk on other worlds: the Moon's and Mars's land (LOLA, MOLA) fitted
 // beside Earth's. The craters are fitted where there are craters: a cratered
 // place's fit comes from the craters start and keeps them deep, Earth's not.
-import { check, test, done } from "/lib/kit/test.js";
-import { regions } from "/lib/match/dem.js";
+import { check, test as kitTest, done } from "/lib/kit/test.js";
+import { regions, hasData } from "/lib/match/dem.js";
 import { loadTerrain, compileTerrain, prepareRegion, calibrate, lossAt, generate, N } from "/lib/match/terrain_fit.js";
 
+if (!hasData()) skipTest('bro-data is not checked out beside broworkshop');
+const test = hasData() ? kitTest : () => {};
+
 const t = compileTerrain(await loadTerrain());
-const R = Object.fromEntries(regions().map((r) => [r.label, r]));
+const R = hasData() ? Object.fromEntries(regions().map((r) => [r.label, r])) : {};
 const shots = [];
 
 const grey = (h, lo, hi) => {

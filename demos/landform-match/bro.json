@@ -2,5 +2,6 @@
   "title": "Landform Match",
   "width": 1440,
   "height": 860,
-  "lib": "../../lib"
+  "lib": "../../lib",
+  "permissions": ["files"]
 }
