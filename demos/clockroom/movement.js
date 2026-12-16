@@ -117,15 +117,21 @@ export function whirr(sr, seed, kind, { seconds = 2 } = {}) {
     const quiet = works(kind).map(([hz, a, long]) => [hz, a, long * 0.5]), teeth = turns * of.leaves;
     const bent = Array.from({ length: of.leaves }, () => 0.7 + 0.6 * rnd());
     for (let k = 0; k < teeth; k++) {
-        const at = Math.floor(k / teeth * n), loud = bent[k % of.leaves] * (1 + 0.3 * Math.sin(TAU * k / of.leaves / 7.3)) * (0.5 + rnd());
+        const at = Math.floor(k / teeth * n), loud = bent[k % of.leaves] * (1 + 0.3 * Math.sin(TAU * k / of.leaves / 7.3)) * (0.85 + 0.3 * rnd());
         const one = new Float32Array(Math.floor(0.05 * sr));
         blow(one, sr, 0, quiet.filter(() => rnd() < 0.35), loud, 0.15, rnd);
         for (let i = 0; i < one.length; i++) out[(at + i) % n] += one[i];
     }
     const air = new Float32Array(n);
     for (let i = 0; i < n; i++) air[i] = (rnd() * 2 - 1) * (0.4 + Math.sin(TAU * of.fly * i / sr) ** 2);
-    const swish = level(filtered(filtered(air, sr, 'band', 900, 0.7), sr, 'low', 2500), 1), click = level(out, 1);
-    return level(click.map((v, i) => v + 0.25 * swish[i]), 0.1);
+    // (A fly and its pinion are small: below a few hundred hertz they move
+    // too little air to be heard, and what grates in the case's low modes is
+    // taken out. The teeth a light buzz on the vane's air, not a roar.)
+    // (Filtered over two laps of the loop, the second kept: no seam where it wraps.)
+    const looped = (x, f) => { const two = new Float32Array(2 * n); two.set(x); two.set(x, n); return f(two).slice(n); };
+    const swish = level(looped(air, (x) => filtered(filtered(x, sr, 'band', 1100, 0.7), sr, 'low', 3000)), 1);
+    const click = level(looped(out, (x) => filtered(filtered(x, sr, 'high', 600), sr, 'high', 600)), 1);
+    return level(click.map((v, i) => 0.6 * v + 0.5 * swish[i]), 0.1);
 }
 
 /**

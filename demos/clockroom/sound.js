@@ -7,9 +7,9 @@ import { ROOM, WINDOW } from "/app/shell.js";
 
 /** How loud each kind beats, and between one stroke of the hour and the next (s), how loud they are. */
 const BEATS = { great: 0.70, deep: 0.18, plain: 0.09, light: 0.07, stone: 0.07, skeleton: 0.10, watch: 0.03 };
-const STRIKES = { bell: { every: 2.1, loud: 0.65 }, gong: { every: 1.7, loud: 0.5 }, cuckoo: { every: 1.1, loud: 0.4 } };
-/** How loud each striking train's fly whirrs as it runs. */
-const WHIRRS = { great: 0.5, light: 0.4, stone: 0.25 };
+const STRIKES = { bell: { every: 2.1, loud: 0.65 }, gong: { every: 1.7, loud: 0.5 }, cuckoo: { every: 1.1, loud: 0.3 } };
+/** How loud each striking train's fly whirrs as it runs: under its strokes, a cuckoo's least. */
+const WHIRRS = { great: 0.22, light: 0.1, stone: 0.12 };
 
 /** `made`: the sounds choir.js has made at the rate of `ctx`. */
 export function createSound({ scene, day, works, weather, stove, cat }, ctx, made) {
