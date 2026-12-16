@@ -1,8 +1,10 @@
 // A deer's coat: short hair lying back along it, rough in the light and
-// bright at its edges against it; its eye, nose, hooves and horn bare.
+// bright at its edges against it; its nose, hooves and horn bare; its eye
+// wet (eye.bk).
 module hook;
 
 import mesh;
+import eye;
 
 struct Params {
     tone: f32,   // how light its coat is
@@ -31,10 +33,13 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.016, 0.008, 0.0035)); }
     var out = s;
     out.snow = 0.0;
     let at = v.uv + vec2<f32>(params.own + 40.0, params.own * 0.7 + 40.0);
-    let hair = v.v0.w;
+    let hair = clamp(v.v0.w, 0.0, 1.0);
+    // (Its ears' short hair as matt as its coat.)
+    let matt = smoothstep(0.0, 0.3, hair);
     let close = smoothstep(14.0, 3.0, v.cam_dist) * hair;
     // Broad patches where it has moulted, and the hairs, long one way.
     let patches = noise(at * 7.0) * 0.6 + noise(at * 19.0) * 0.4;
@@ -47,8 +52,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let dun = mix(vec3<f32>(1.0), vec3<f32>(0.86, 1.02, 1.12), smoothstep(0.35, 0.75, patches));
     out.base_color = v.v0.xyz * mix(vec3<f32>(1.0), dun * params.tone * deep * (0.76 + 0.48 * patches) * mix(1.0, 0.84 + 0.32 * hairs, close), hair);
     out.normal = normalize(s.normal + (hairs - 0.5) * 0.16 * close * vec3<f32>(0.3, 0.8, 0.5));
-    out.roughness = mix(0.28, 0.78, hair);
-    out.specular = mix(0.4, 0.1, hair);
+    out.roughness = mix(0.28, 0.78, matt);
+    out.specular = mix(0.4, 0.1, matt);
     out.subsurface = 0.03 * hair;
     out.metallic = 0.0;
     return out;

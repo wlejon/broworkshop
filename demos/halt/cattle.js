@@ -84,7 +84,7 @@ function coat([x, y, z], [, ny], lies) {
 
 const body = (scene, lies) => bodyOf(scene, FRAME, build(lies), {
     cell: 0.021, melt: 0.017, share: 0.04,
-    hair: { length: 0.014, shells: 12, density: 240, maxDist: 11 },
+    hair: { length: 0.012, shells: 16, density: 560, maxDist: 11 },
     coat: (at, n) => coat(at, n, lies),
     more: ({ ear, ball }) => {
         for (const side of [-1, 1]) {

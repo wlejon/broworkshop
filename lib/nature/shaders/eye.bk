@@ -1,0 +1,32 @@
+// A beast's eye (beast.js ball(): its hair -1, its uv where on it, forward
+// and up, -1 to 1): a dark iris, warmer toward its rim, with a wide pupil
+// lying across it, all under a wet cornea that gives back the sky and the sun.
+module eye;
+
+import mesh;
+
+/** Whether this place is an eye (its coat's w is -1). */
+pub fn is_eye(color: vec4<f32>) -> bool {
+    return color.w < -0.5;
+}
+
+/** Its eye's surface, `iris` the colour of the iris at its rim. */
+pub fn shade(v: mesh::Vertex, s: mesh::Surface, iris: vec3<f32>) -> mesh::Surface {
+    var out = s;
+    let p = v.uv;
+    let r = length(p);
+    // (The pupil a rounded bar across it, as a grazer's is.)
+    let bar = length(vec2<f32>(max(abs(p.x) - 0.22, 0.0), p.y * 2.6));
+    let pupil = 1.0 - smoothstep(0.24, 0.3, bar);
+    let rim = smoothstep(0.35, 0.78, r);
+    let ring = 1.0 - smoothstep(0.8, 0.9, r);
+    let deep = mix(iris * 0.45, iris, rim) * ring + vec3<f32>(0.006) * (1.0 - ring);
+    out.base_color = mix(deep, vec3<f32>(0.0015), pupil);
+    out.roughness = 0.04;
+    out.specular = 1.0;
+    out.metallic = 0.0;
+    out.subsurface = 0.0;
+    out.alpha = 1.0;
+    out.snow = 0.0;
+    return out;
+}

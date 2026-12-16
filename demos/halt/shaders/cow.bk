@@ -6,6 +6,7 @@ module hook;
 
 import mesh;
 import scene;
+import eye;
 
 struct Params {
     own: f32,     // her own number, for her markings
@@ -34,10 +35,13 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.018, 0.010, 0.006)); }
     var out = s;
     // uv: where on her, along (and a little across) and up (m).
     let at = v.uv + vec2<f32>(params.own + 40.0, params.own * 0.7 + 40.0);
-    let hair = v.v0.w;
+    let hair = clamp(v.v0.w, 0.0, 1.0);
+    // (Her ears' short hair as matt as her coat.)
+    let matt = smoothstep(0.0, 0.3, hair);
     let close = smoothstep(9.0, 2.0, v.cam_dist) * hair;
     let hairs = noise(vec2<f32>(at.x * 110.0 + at.y * 50.0, at.y * 460.0 - at.x * 120.0));
     let edge = 0.10 * (noise(at * 24.0) - 0.5) + 0.05 * (noise(at * 90.0) - 0.5);
@@ -55,8 +59,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.base_color = color;
     out.snow = 0.0;
     out.normal = normalize(s.normal + (hairs - 0.5) * 0.10 * close * vec3<f32>(0.3, 0.8, 0.5));
-    out.roughness = mix(0.25, mix(0.62, 0.38, params.rain), hair);
-    out.specular = mix(0.6, 0.30, hair);
+    out.roughness = mix(0.25, mix(0.62, 0.38, params.rain), matt);
+    out.specular = mix(0.6, 0.30, matt);
     out.subsurface = 0.02 * hair;
     out.metallic = 0.0;
     return out;

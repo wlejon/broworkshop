@@ -80,12 +80,12 @@ function coat([x, y, z], [, ny, nz], stag) {
 /** Its body, at levels of detail every deer of its kind shares. */
 const body = (scene, stag) => bodyOf(scene, FRAME, build(stag), {
     // (A summer coat, short and close; his mane longer.)
-    hair: { length: stag ? 0.022 : 0.016, shells: 14, density: 260, maxDist: 11 },
+    hair: { length: stag ? 0.02 : 0.015, shells: 20, density: 640, maxDist: 11 },
     coat: (at, n) => coat(at, n, stag),
     more: ({ vertex, sheet, ear, ball }) => {
         for (const side of [-1, 1]) {
             ear({ side, way: [side * 0.72, 0.64, -0.26], wide: [side * 0.3, 0.05, 0.95], long: 0.155, half: 0.036, cup: 0.028, inner: (u) => over(BELLY, SHANK, 0.45 * Math.abs(u)), outer: over(RED, SHANK, 0.6) });
-            ball([side * 0.0475, 1.53, 0.872], [0.0075, 0.0095, 0.013], [0.004, 0.003, 0.003]);
+            ball([side * 0.0475, 1.53, 0.872], [0.0085, 0.0105, 0.0145], [0.004, 0.003, 0.003]);
             if (stag) antler(side, vertex, sheet);
         }
     },
