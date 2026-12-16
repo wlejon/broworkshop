@@ -26,6 +26,9 @@ function limbs() {
     const girth = (t) => 0.071 - 0.013 * Math.sin(Math.PI * Math.min(t / 0.8, 1)) + 0.006 * Math.exp(-(((t - 0.8) / 0.08) ** 2)) - 0.018 * t ** 4;
     for (let k = 0; k <= 16; k++) { const t = k / 16, a = 0.35 - t * 3.75; back.push([spine(a, 0.062 + 0.004 * Math.sin(Math.PI * t), R - 0.004 * t), girth(t)]); }
     run(back, 0);
+    // Its belly and chest, curled in under the back: a sleeping cat's ring
+    // has no hole in it.
+    run([[[0.034, 0.040, 0.006], 0.056], [[-0.034, 0.046, 0.030], 0.044]], 0);
     // The thigh, folded, over the near side; its foot under its chin.
     run([[[0.094, 0.066, 0.016], 0.056], [[0.066, 0.056, 0.076], 0.052]], 0);
     run([[[0.050, 0.030, 0.104], 0.026], [[0.004, 0.018, 0.122], 0.0165], [[-0.026, 0.014, 0.124], 0.0150]], 3);
