@@ -72,8 +72,12 @@ frames(1);
 eq(tank().pellets.length, 6, "Space drops five more");
 
 // A hungry fish eats, then drops a coin; clicking the coin banks it.
+// Fish spawn anywhere in the tank, and one across it needs longer than this
+// to reach a pellet, so the hungry one starts just below the clicked pellet.
 const f0 = tank().fish[0];
 f0.hunger = 40;
+f0.x = tank().pellets[0].x;
+f0.y = tank().pellets[0].y + 60;
 check(simUntil(() => tank().fish.some((f) => f.hasFood), 8000, 100), "a fish ate a pellet");
 H.feedFish(0);
 check(simUntil(() => tank().coins.length > 0, 4000, 100), "a fed fish drops a coin");
