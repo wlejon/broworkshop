@@ -75,7 +75,9 @@ test('the worker boots and streams frames', () => {
     waitFor(() => /^running/.test(text('#status')), 'worker init', 15000);
     waitFor(() => drawn() >= 5, 'frames drawn', 15000);
     eq(row('entities'), '4,000');
-    check(/copies/.test(row('handed over')), 'transfer rate shown');
+    // The rate is shown once 500 ms of wall time has passed (main.js), which
+    // five fast frames need not reach.
+    waitFor(() => /copies/.test(row('handed over')), 'transfer rate shown', 5000);
 });
 
 test('mode buttons switch the worker', () => {
