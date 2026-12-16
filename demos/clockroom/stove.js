@@ -6,6 +6,7 @@ import { board, oblong, plate, put, ring, rod, turned, wire } from "/lib/nature/
 import { hook } from "/lib/nature/build.js";
 import { random, smooth } from "/lib/nature/noise.js";
 import { wanderer } from "/lib/nature/wind.js";
+import { createHearth } from "/lib/fire/hearth.js";
 import { ROOM } from "/app/shell.js";
 
 /** Where it stands, and which way its door looks. */
@@ -14,6 +15,30 @@ export const STOVE = { x: 1.98, z: 1.66, yaw: -2.28 };
 const CANDELA = 46;
 
 const TAU = 2 * Math.PI, DOOR = { w: 0.150, h: 0.135, y: 0.345, z: 0.222 };
+/** The firebox within (its floor the grate), how far either side of the door the barrel and its lining are open, and where the door's frame ends within. */
+const FIREBOX = { r: 0.14, floor: 0.205, top: 0.58 }, OPEN = 0.088, TUNNEL = 0.105;
+
+/** The parts of lathe line `line` (rising) below y0, from y0 to y1, and above y1, the cuts' points put in. */
+function cut(line, y0, y1) {
+    const parts = [[], [], []], which = (y) => (y < y0 ? 0 : y <= y1 ? 1 : 2);
+    for (let k = 0; k < line.length; k++) {
+        const p = line[k];
+        if (k > 0) {
+            const q = line[k - 1];
+            for (const c of (p[1] >= q[1] ? [y0, y1] : [y1, y0])) {
+                if ((q[1] - c) * (p[1] - c) < 0) { const t = (c - q[1]) / (p[1] - q[1]), m = [q[0] + t * (p[0] - q[0]), c]; parts[which(q[1])].push(m); parts[which(p[1])].push(m); }
+            }
+        }
+        parts[which(p[1])].push(p);
+    }
+    return parts;
+}
+
+/** Line turned, but for `gap` radians of it, about +z. */
+const opened = (line, sides, gap, o = {}) => {
+    const part = 1 - gap / TAU;
+    return put(turned(line, Math.round(sides * part), { ...o, part }), [0, 0, 0], { yaw: Math.PI * (0.5 + part) });
+};
 
 export function createStove(stuff, rnd) {
     const here = stuff.place([STOVE.x, 0, STOVE.z], STOVE.yaw);
@@ -25,15 +50,26 @@ export function createStove(stuff, rnd) {
         iron(wire([at(0.215, 0.006), at(0.205, 0.012), at(0.180, 0.045), at(0.172, 0.085), at(0.135, 0.125)], (t) => 0.013 + 0.010 * Math.sin(Math.PI * t) ** 2 + 0.006 * (1 - t), 12));
         iron(turned([[0, 0], [0.020, 0], [0.021, 0.004], [0.016, 0.010], [0, 0.011]], 16), { at: at(0.215, 0) });
     }
-    // Its barrel, ribbed where the castings are bolted, and the plate on its top.
-    iron(turned([[0.105, 0.115], [0.172, 0.118], [0.180, 0.126], [0.178, 0.140], [0.160, 0.150], [0.165, 0.175], [0.186, 0.230], [0.199, 0.300], [0.203, 0.350], [0.198, 0.410], [0.183, 0.475], [0.164, 0.520], [0.162, 0.532], [0.178, 0.540], [0.180, 0.556], [0.164, 0.564], [0.150, 0.580], [0.147, 0.690], [0.152, 0.706], [0.204, 0.716], [0.212, 0.724], [0.212, 0.736], [0.205, 0.742], [0, 0.742]], 64, { crease: 38 }), { at: [0, up, 0] });
-    for (let k = 0; k < 12; k++) { const a = (k + 0.5) / 12 * TAU; iron(wire([[0.1655, 0.18], [0.1885, 0.235], [0.2015, 0.305], [0.2050, 0.352], [0.2000, 0.412], [0.1845, 0.478]].map(([r, y]) => [r * Math.cos(a), up + y, r * Math.sin(a)]), 0.0042, 8)); }
+    // Its barrel, ribbed where the castings are bolted, and the plate on its
+    // top; open where the door is, onto a firebox lined with iron, sooted.
+    const { w, h, y, z } = DOOR, dy = up + y, band = [y - h / 2 - 0.012, y + h / 2 + 0.012];
+    const barrel = cut([[0.105, 0.115], [0.172, 0.118], [0.180, 0.126], [0.178, 0.140], [0.160, 0.150], [0.165, 0.175], [0.186, 0.230], [0.199, 0.300], [0.203, 0.350], [0.198, 0.410], [0.183, 0.475], [0.164, 0.520], [0.162, 0.532], [0.178, 0.540], [0.180, 0.556], [0.164, 0.564], [0.150, 0.580], [0.147, 0.690], [0.152, 0.706], [0.204, 0.716], [0.212, 0.724], [0.212, 0.736], [0.205, 0.742], [0, 0.742]], ...band);
+    for (const [k, line] of barrel.entries()) iron(k === 1 ? opened(line, 64, 2 * Math.asin(OPEN / 0.2), { crease: 38 }) : turned(line, 64, { crease: 38 }), { at: [0, up, 0] });
+    const lining = cut([[0, FIREBOX.top], [FIREBOX.r, FIREBOX.top], [FIREBOX.r, FIREBOX.floor], [0, FIREBOX.floor]], ...band);
+    for (const [k, line] of lining.entries()) here.add(k === 1 ? opened(line, 40, 2 * Math.asin(OPEN / FIREBOX.r)) : turned(line, 40), 'soot', { at: [0, up, 0] });
+    // (The two before the door stop at its frame.)
+    for (let k = 0; k < 12; k++) {
+        const a = (k + 0.5) / 12 * TAU, rib = [[0.1655, 0.18], [0.1885, 0.235], [0.2015, 0.305], [0.2050, 0.352], [0.2000, 0.412], [0.1845, 0.478]];
+        const runs = Math.abs(Math.sin(a) - 1) < 0.1 ? [cut(rib, ...band)[0], cut(rib, ...band)[2]] : [rib];
+        for (const run of runs) iron(wire(run.map(([r, y]) => [r * Math.cos(a), up + y, r * Math.sin(a)]), 0.0042, 8));
+    }
     for (const r of [0.066, 0.128]) iron(turned([[r - 0.0035, 0], [r - 0.0015, 0.0014], [r + 0.0015, 0.0014], [r + 0.0035, 0]], 48), { at: [0, up + 0.7425, 0.045] });
-    // Its door: a frame cast with it, sheets of mica between bars, and the fire seen through them.
-    const { w, h, y, z } = DOOR, dy = up + y;
-    iron(board(w + 0.055, h + 0.06, 0.075, { ease: 0.008 }), { at: [0, dy, z - 0.048] });
+    // Its door: a frame cast with it, through the barrel to the firebox,
+    // sheets of mica between bars, and the fire seen through them.
+    const deep = z - 0.0105 - TUNNEL;
+    iron(plate([oblong(w + 0.055, h + 0.06, 0.008), oblong(w, h, 0.004)], deep, { ease: 0.002 }), { at: [0, dy, z - 0.0105 - deep / 2] });
     iron(plate([oblong(w + 0.036, h + 0.040, 0.014), oblong(w, h, 0.010)], 0.014, { ease: 0.003 }), { at: [0, dy, z + 0.001] });
-    here.add(plate([oblong(w + 0.004, h + 0.004, 0.010)], 0.002), 'ember', { at: [0, dy, z - 0.006], own: 0.5 });
+    here.glass(put(plate([oblong(w + 0.004, h + 0.004, 0.010)], 0.0015), [0, dy, z - 0.006]), {}, { color: [1.0, 0.78, 0.52, 0.05], roughness: 0.45 });
     for (let k = -1; k <= 1; k++) iron(board(0.0065, h, 0.006, { ease: 0.0015 }), { at: [k * w / 4, dy, z + 0.002] });
     iron(board(w, 0.0065, 0.006, { ease: 0.0015 }), { at: [0, dy + 0.018, z + 0.003] });
     for (const s of [-1, 1]) iron(put(rod(0.0065, 0.030, 12), [-w / 2 - 0.020, dy + s * 0.044 - 0.015, z + 0.002]));
@@ -59,8 +95,25 @@ export function createStove(stuff, rnd) {
     tools.add(board(0.052, 0.10, 0.022, { ease: 0.006, grain: 'y' }), 'black', { at: [-0.06, 0.062, 0.050], roll: -0.04, tilt: -0.06 });
     const at = here.world([0, dy - 0.01, z + 0.085]);
     const node = stuff.scene.createLight({ type: 'point', color: [1, 0.37, 0.095], intensity: 0, range: 5, radius: 0.05, castsShadow: true, position: at });
-    return { here, node, at, spout: here.world([0.168, up + 0.742 + 0.168, 0.058]) };
+    // Within: the fire's light on the lining and the logs (not out
+    // through the iron: it reaches no farther than the lining).
+    const grate = up + FIREBOX.floor;
+    const within = stuff.scene.createLight({ type: 'point', color: [1, 0.45, 0.14], intensity: 0, range: 0.28, radius: 0.04, castsShadow: false, position: here.world([0, grate + 0.12, 0]) });
+    // Its logs, laid across the grate: a back log, a front one, one over
+    // them, and the coals between, as the fire was last made up.
+    const logs = [];
+    const lay = (length, radius, [x, ly, lz], { yaw = 0, tilt = 0, burns = 1, glow = 0.5 } = {}) => {
+        const q = mul(mul([0, Math.sin(STOVE.yaw / 2), 0, Math.cos(STOVE.yaw / 2)], [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]), mul([Math.sin(tilt / 2), 0, 0, Math.cos(tilt / 2)], [0, 0, -Math.SQRT1_2, Math.SQRT1_2]));
+        logs.push({ length, radius, pose: [...here.world([x, grate + ly, lz]), ...q], burns, glow });
+    };
+    lay(0.235, 0.036, [0.0, 0.036, -0.045], { yaw: 0.08, burns: 0.7, glow: 0.55 });
+    lay(0.215, 0.030, [0.005, 0.030, 0.040], { yaw: -0.12, burns: 1, glow: 0.7 });
+    lay(0.200, 0.026, [-0.01, 0.086, -0.004], { yaw: 0.55, tilt: 0.12, burns: 1, glow: 0.35 });
+    for (let k = 0; k < 7; k++) lay(0.03 + 0.02 * rnd(), 0.010 + 0.006 * rnd(), [-0.08 + 0.16 * rnd(), 0.010, -0.01 + 0.03 * (rnd() - 0.5)], { yaw: TAU * rnd(), burns: 0.15, glow: 1 });
+    return { here, node, at, within, logs, foot: here.world([0, grate, 0]), spout: here.world([0.168, up + 0.742 + 0.168, 0.058]) };
 }
+
+const mul = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
 
 /** A copper kettle, its spout to the right. */
 function kettle(here, at) {
@@ -91,17 +144,23 @@ export async function kindle(scene, stove, { stuff, day, mug, field }) {
         return { node, strong };
     };
     const plumes = [await plume(stove.spout, 0.42, 0.012, 1), await plume(mug, 0.24, 0.026, 0.42)];
+    // (Its gas 0.24 m wide and 0.34 high, within the firebox.)
+    const hearth = await createHearth(scene, { foot: stove.foot, cell: 0.006, grid: [40, 56, 40], logs: stove.logs, kW: 3, seed: 61 });
+    const kW = (heat) => 0.5 + 2.2 * heat;
     let t = 0;
     const fire = {
-        at: stove.at, spout: stove.spout, plumes,
+        at: stove.at, spout: stove.spout, plumes, hearth,
         /** How high it burns, 0 to 1: it is kept in by day, and made up for the evening and when it is wet out. */
         heat: 0.5,
         update(dt) {
             t += dt;
             const want = 0.42 + 0.58 * Math.max(smooth(14, 1, day.elevation), 0.7 * day.grey);
             fire.heat += (want - fire.heat) * (1 - Math.exp(-dt / 20));
-            const alive = fire.heat * (1 + 0.16 * slow(dt) + 0.09 * quick(dt));
+            hearth.kW = kW(fire.heat);
+            hearth.step(dt);
+            const alive = fire.heat * (1 + 0.12 * slow(dt) + 0.05 * quick(dt)) * Math.sqrt(hearth.flare);
             stove.node.intensity = CANDELA * alive;
+            stove.within.intensity = 0.5 * CANDELA * alive;
             stuff.set('fire', alive);
             for (const { node, strong } of plumes) for (const [k, v] of Object.entries({ t, round: [...day.round], lamp: day.lamps, strong: strong * (node === plumes[0].node ? 0.35 + 0.65 * fire.heat : 1) })) node.setShaderUniform(k, v);
         },

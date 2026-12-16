@@ -61,7 +61,9 @@ Across the lane a gas lamp and the neighbours' windows are lit at dusk.
 
 An iron stove stands in the corner (`stove.js`), kept in by day and made up for
 the evening and the wet: its fire is seen through the mica of its door and
-lights the corner, and the kettle on it steams. The steam, and the tea's on the
+lights the corner, and the kettle on it steams. The fire is the bonfire's gas
+and flames on logs that are never seen to burn away (`/lib/fire/hearth.js`),
+in a firebox the door looks into, its strength the stove's by the hour. The steam, and the tea's on the
 bench, is marched through a box about it (`steam.bk`). The cat on the chest is
 limbs run into one another as a field and meshed by `Mesh.surfaceNets`
 (`cat.js`); its coat is sixteen shells of that mesh cut to hairs (`cat.bk`). It

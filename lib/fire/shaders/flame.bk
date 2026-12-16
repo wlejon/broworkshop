@@ -57,7 +57,7 @@ fn phaseHG(cosT: f32, g: f32) -> f32 {
 pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: texture3d<vec4<f32>>,
             eye: vec3<f32>, dir: vec3<f32>, far: f32,
             size: vec3<f32>, cell: f32, fire: vec3<f32>, heart: vec3<f32>, around: vec3<f32>,
-            jitter: f32, t: f32) -> Seen {
+            jitter: f32, t: f32, blue: f32) -> Seen {
     var out: Seen = Seen(vec3<f32>(0.0), vec3<f32>(1.0), vec2<f32>(0.0), 0.0, 1.0e6);
     let d = vec3<f32>(select(abs(dir.x) < 1e-5, 1e-5, dir.x),
                       select(abs(dir.y) < 1e-5, 1e-5, dir.y),
@@ -212,7 +212,7 @@ pub fn seen(gas: texture3d<vec4<f32>>, table: texture2d<vec4<f32>>, noise: textu
         // as the roots of separate tongues.)
         let sheet = min(1.0, 0.045 / cell);
         let streak = mix(0.5 + 0.8 * n2.w, 3.2 * smoothstep(0.55, 0.85, n2.w) * smoothstep(0.4, 0.7, n1.z), smoothstep(0.05, 0.1, cell));
-        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * sheet * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * streak * low);
+        let chem = mix(CH_LIGHT, C2_LIGHT, 0.25 + 0.45 * rich) * (BLUE * blue * sheet * burn * exp(-k550 * SOOT_HIDES) * (1.0 - tongue) * streak * low);
 
         // Billowy curling smoke above the flames: dark smoky body with warm fire-lit undersides
         var smokeLit = vec3<f32>(0.0);

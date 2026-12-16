@@ -260,7 +260,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         rough = 0.52 - 0.14 * rub + 0.10 * close.x;
         high = 0.00022 * close.x + 0.00012 * noise(q * 31.0).x;
     } else if (what == 32) {
-        // The fire behind its mica: a bed of coals, flames over it when it burns high, and the sheet itself, smoked and split.
+        // Embers seen through the slots of the stove's ash door: a bed of coals, a flame over it when it burns high.
         let t = v.v1.z;
         let at = vec2<f32>(q.x, q.y);
         let coal = noise(vec3<f32>(at.x * 5.2, at.y * 5.2, own + 0.004 * t));
@@ -323,6 +323,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // Tea.
         color = vec3<f32>(0.115, 0.034, 0.008);
         rough = 0.05;
+    } else if (what == 39) {
+        // Soot, thick on the firebox's iron: velvet black, no shine.
+        color = vec3<f32>(0.010, 0.009, 0.008) * (0.7 + 0.6 * close.x);
+        rough = 0.95;
+        metal = 0.0;
     } else if (what == 28) {
         // What is in a bottle: oil, spirit, shellac, by the piece.
         color = mix(mix(vec3<f32>(0.52, 0.36, 0.08), vec3<f32>(0.21, 0.065, 0.014), smoothstep(0.2, 0.6, own)), vec3<f32>(0.10, 0.13, 0.12), smoothstep(0.75, 0.85, own));
