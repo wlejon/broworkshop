@@ -9,7 +9,8 @@ const { opts, knobs } = parseArgs(globalThis.scriptArgs, { out: 'demos/bonfire/t
 const gas = await createGas({ cell: opts.cell, knobs });
 const sources = burnerSources(gas, opts);
 
-// (Its own canvas, over the app's.)
+// Its own canvas, in place of the app's (which would show through its sky).
+document.getElementById('stage').style.display = 'none';
 const stage = document.createElement('canvas');
 stage.id = 'look';
 stage.setAttribute('width', '480');
@@ -25,16 +26,18 @@ scene.createMesh({ name: 'ground', mesh: 'plane', color: [0.18, 0.15, 0.12, 1], 
 const flames = await createFlames(scene, gas, [0, 0, 0]);
 const light = scene.createLight({ type: 'point', color: [1, 0.5, 0.18], intensity: 0, range: 20, radius: 0.15, castsShadow: true, position: [0, 0.4, 0] });
 
-// A frame at each moment, <out>_<i>.png.
+// A frame at each moment, <out>_<i>.png, once what it shows is ready (the
+// lit ground's and the flames' pipelines are built off the frame as they
+// are first drawn).
 const times = String(opts.at).split(',').map(Number);
 let t = 0;
 for (const [i, until] of times.entries()) {
     while (t < until - 1e-6) { gas.step(1 / 60, sources); t += 1 / 60; }
     light.intensity = Number(opts.lamp ?? 600);
     flames.update(t);
-    advanceTime(16);
-    flush();
+    perf.settle({ maxFrames: 600, held: true });
     const path = `${String(opts.out).replace(/\.png$/, '')}_${i}.png`;
     screenshot(path, '#look');
-    console.log(`wrote ${path}`);
+    const m = gas.meter(), sum = (a) => a.reduce((s, v) => s + v, 0);
+    console.log(`wrote ${path}: the gas gives ${(sum(m.heat) / 1000).toFixed(1)} kW`);
 }
