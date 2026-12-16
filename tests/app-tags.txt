@@ -45,6 +45,7 @@ demos/vision-lab        ml
 demos/vlm-lab           ml
 ai/ardy-motion          ml
 tools/laya-triage       ml
+tools/vtuber-studio     ml
 
 # --- ML only in some tests ---------------------------------------------------
 tools/node-forge/tests/test_kokoro_node.js  ml

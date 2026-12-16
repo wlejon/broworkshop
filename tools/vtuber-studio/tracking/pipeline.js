@@ -5,6 +5,8 @@
 //   4. VMC / OSC UDP Receiver (`require('dgram')`)
 //   5. One-Euro adaptive filtering + `bro.table` scrubbable mocap timeline
 
+import { weightPath } from '/lib/kit/weights.js';
+
 const fs = require('fs');
 const dgram = require('dgram');
 
@@ -107,8 +109,8 @@ const PHONEME_TO_VISEME = {
 
 export class TrackingPipeline {
     constructor(opts = {}) {
-        this.dataRoot = opts.dataRoot || '/home/j/projects/brovisionml-data/vtuber-open-data';
-        this.phonemeModelPath = opts.phonemeModelPath || '/home/j/projects/brosoundml-data/phoneme/english.bpm';
+        this.dataRoot = opts.dataRoot || weightPath('brovisionml-data/vtuber-open-data');
+        this.phonemeModelPath = opts.phonemeModelPath || weightPath('brosoundml-data/phoneme/english.bpm');
         this.mode = opts.mode || 'dataset-gpu'; // 'dataset-gpu' | 'dataset-gt' | 'audio-only' | 'vmc' | 'webcam'
 
         this.tracker = null;

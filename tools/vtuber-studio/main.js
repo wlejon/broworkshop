@@ -8,8 +8,9 @@ import { TrackingPipeline } from './tracking/pipeline.js';
 import { StudioStage } from './studio/stage.js';
 import { StudioAudio } from './studio/audio_fx.js';
 import { StudioProps, BroadcastController, runStudioPreStreamQa } from './studio/props_and_qa.js';
+import { weightPath } from '/lib/kit/weights.js';
 
-const DATA_ROOT = '/home/j/projects/brovisionml-data/vtuber-open-data';
+const DATA_ROOT = weightPath('brovisionml-data/vtuber-open-data');
 const DEFAULT_VRM = DATA_ROOT + '/models/Seed-san.vrm';
 const CLIP_WAV = DATA_ROOT + '/clips/talking_head_01_16k.wav';
 
