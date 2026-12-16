@@ -1,7 +1,7 @@
 // deer.js — a small herd of red deer, a stag and his hinds, in the meadow
 // over the stream: they graze a step at a time, look up, drift on, come down
 // now and then to drink, and run when one comes near (beast.js walks them).
-import { Beast, frameOf, skinned } from "/lib/nature/beast.js";
+import { Beast, bodyOf, frameOf } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
 import { footing } from "/lib/nature/footing.js";
 import { random, smooth, noise, middle, halfWidth, pastEdge, landAt, slopeAt, grassAt } from "/app/land.js";
@@ -77,8 +77,8 @@ function coat([x, y, z], [, ny, nz], stag) {
     return [...(y < 0.045 ? HOOF : c), y < 0.045 || z > 1.06 ? 0 : 1];
 }
 
-/** Its mesh and skin. */
-const body = (stag) => skinned(FRAME, build(stag), {
+/** Its body, at levels of detail every deer of its kind shares. */
+const body = (scene, stag) => bodyOf(scene, FRAME, build(stag), {
     coat: (at, n) => coat(at, n, stag),
     more: ({ vertex, sheet, ear, ball }) => {
         for (const side of [-1, 1]) {
@@ -123,7 +123,7 @@ const DRINKS = [150, 320];
 
 /** The herd; `stands` are the trees it goes round (x, y, z, height). */
 export async function createDeer(scene, stands) {
-    const rnd = random(1812), kinds = [body(true), body(false)], each = [], land = footing(landAt);
+    const rnd = random(1812), kinds = [body(scene, true), body(scene, false)], each = [], land = footing(landAt);
     // (The trees by cells of 8 m, so a place is asked of only those by it.)
     const CELL = 8, trees = new Map(), keyOf = (i, j) => i * 100003 + j;
     for (const s of stands) { const k = keyOf(Math.floor(s[0] / CELL), Math.floor(s[2] / CELL)); if (trees.has(k)) trees.get(k).push(s); else trees.set(k, [s]); }
@@ -171,8 +171,8 @@ export async function createDeer(scene, stands) {
         return home;
     };
     for (let i = 0; i < HERD; i++) {
-        const { mesh, skin } = kinds[i ? 1 : 0], tone = 0.86 + 0.28 * rnd();
-        const one = new Beast(scene, { name: `deer ${i}`, mesh, skin }, FRAME, land, ...spot(9), { yaw: rnd() * 6.283 });
+        const { lods } = kinds[i ? 1 : 0], tone = 0.86 + 0.28 * rnd();
+        const one = new Beast(scene, { name: `deer ${i}`, lods }, FRAME, land, ...spot(9), { yaw: rnd() * 6.283 });
         await hook(one.node, 'deer', { tone, own: i * 7.3 });
         each.push(Object.assign(one, { stag: i === 0, left: 2 + 9 * rnd() }));
     }

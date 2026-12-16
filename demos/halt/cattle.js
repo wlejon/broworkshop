@@ -1,7 +1,7 @@
 // cattle.js — a few black and white cows in the field behind the platform, out
 // from spring to autumn: they graze a step at a time, stand and chew, and look
 // up as a car goes by; two of them lie. (beast.js walks them.)
-import { Beast, frameOf, skinned } from "/lib/nature/beast.js";
+import { Beast, bodyOf, frameOf } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
 import { footing } from "/lib/nature/footing.js";
 import { landAt, noise, random, smooth } from "/app/land.js";
@@ -82,7 +82,7 @@ function coat([x, y, z], [, ny], lies) {
     return [hoof || nose ? 0.95 : black, nose ? 0.35 : pink, 0, hoof || nose ? 0 : 1];
 }
 
-const body = (lies) => skinned(FRAME, build(lies), {
+const body = (scene, lies) => bodyOf(scene, FRAME, build(lies), {
     cell: 0.021, melt: 0.017, share: 0.04,
     coat: (at, n) => coat(at, n, lies),
     more: ({ ear, ball }) => {
@@ -99,7 +99,7 @@ const HOME = [38, 9], FIELD = [19, -38, 100, 52];
 
 /** The cattle; `trees` are what they go round ([x, y, z, height]). */
 export async function createCattle(scene, trees) {
-    const rnd = random(6120), bodies = [body(false), body(true)], each = [], land = footing(landAt);
+    const rnd = random(6120), bodies = [body(scene, false), body(scene, true)], each = [], land = footing(landAt);
     const near = trees.filter(([x, , z]) => x > FIELD[0] - 5 && x < FIELD[2] + 5 && z > FIELD[1] - 5 && z < FIELD[3] + 5);
     const fit = (x, z) => x > FIELD[0] && x < FIELD[2] && z > FIELD[1] && z < FIELD[3] && near.every((t) => Math.hypot(t[0] - x, t[2] - z) > 2.6);
     let home = [...HOME], stay = 90, out = true;
@@ -111,8 +111,8 @@ export async function createCattle(scene, trees) {
         return [...home];
     };
     for (let i = 0; i < HERD; i++) {
-        const lies = i < LYING, { mesh, skin } = bodies[lies ? 1 : 0], size = 0.96 + 0.07 * rnd(), black = 0.44 + 0.16 * rnd();
-        const one = new Beast(scene, { name: `cow ${i}`, mesh, skin }, FRAME, land, ...spot(ROAMS), { yaw: rnd() * 6.283, height: lies ? -DOWN : 0 });
+        const lies = i < LYING, { lods } = bodies[lies ? 1 : 0], size = 0.96 + 0.07 * rnd(), black = 0.44 + 0.16 * rnd();
+        const one = new Beast(scene, { name: `cow ${i}`, lods }, FRAME, land, ...spot(ROAMS), { yaw: rnd() * 6.283, height: lies ? -DOWN : 0 });
         await hook(one.node, 'cow', { own: 3.1 + i * 7.7, black, rain: 0 });
         Object.assign(one, { lies, size, chews: 1.4 + 0.3 * rnd(), left: 2 + 9 * rnd() });
         if (lies) one.down = 0;
