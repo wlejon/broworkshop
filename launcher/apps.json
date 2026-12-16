@@ -86,6 +86,7 @@
         { "dir": "demos/listen-lab" },
         { "dir": "demos/lm-playground" },
         { "dir": "demos/material-match" },
+        { "dir": "demos/menagerie" },
         { "dir": "demos/metropolis" },
         { "dir": "demos/millrace" },
         { "dir": "demos/nav-lab" },
