@@ -304,16 +304,21 @@ test('the dipper goes when one comes near, over the water to another stone', () 
 
 test('the deer graze with their hooves on the land, and run from one who comes near', () => {
     const far = [deer.home[0] + 60, 0, deer.home[1]], first = deer.each.map((d) => [d.x, d.z]);
-    let worst = 0, slid = 0, close = 1e9;
+    let worst = 0, slid = 0, close = 1e9, hoof = 0, worstHoof = '';
     const live = (seconds, eye) => {
         for (let i = 0; i < seconds * 30; i++) {
-            const was = deer.each.map((d) => d.feet.map((f) => (f.from ? null : [...f.at])));
+            const was = deer.each.map((d) => d.feet.map((f) => (f.lifted ? null : [...f.at])));
             deer.update(1 / 30, eye, day);
             for (const [k, d] of deer.each.entries()) {
                 for (const [j, f] of d.feet.entries()) {
-                    if (f.from) continue;
+                    if (f.lifted) continue;
                     worst = Math.max(worst, Math.abs(f.at[1] - landAt(f.at[0], f.at[2])));
                     if (was[k][j]) slid = Math.max(slid, Math.hypot(f.at[0] - was[k][j][0], f.at[2] - was[k][j][2]));
+                    // (And at a walk, the fetlock over it at its height: the leg reaches it.)
+                    if (d.speed > 1.2) continue;
+                    const m = d.creature.boneWorld(`leg${j}.3`), rest = d.frame.at[d.frame.of[`leg${j}.3`]][1];
+                    const off = Math.abs(m[13] - rest - landAt(m[12], m[14]));
+                    if (off > hoof) { hoof = off; worstHoof = `leg ${j} at ${d.speed.toFixed(2)} m/s, pitched ${d.creature.pitch.toFixed(2)}, its foot ${(f.at[1] - d.high).toFixed(2)} m under its body's ground, ${d.feet.filter((g) => g.lifted).length} lifted`; }
                 }
                 for (const s of trees.stands) close = Math.min(close, Math.hypot(s[0] - d.x, s[2] - d.z));
             }
@@ -322,6 +327,7 @@ test('the deer graze with their hooves on the land, and run from one who comes n
     live(60, far);
     check(!deer.fleeing && deer.each.some((d, i) => Math.hypot(d.x - first[i][0], d.z - first[i][1]) > 0.3), `they graze on${deer.fleeing ? ', and do not flee' : ''}, from ${first.map((p) => p.map((v) => v.toFixed(1)))} to ${deer.each.map((d) => `${d.x.toFixed(1)},${d.z.toFixed(1)}`)}`);
     check(worst < 0.1 && slid < 0.02, `a planted hoof ${worst} m off the land, slid ${slid} m`);
+    check(hoof < 0.1, `a planted hoof's leg reaches it: the fetlock ${hoof.toFixed(3)} m from its height over the land (${worstHoof})`);
     const eye = [deer.each[0].x + 10, 0, deer.each[0].z];
     live(15, eye);
     const off = Math.min(...deer.each.map((d) => Math.hypot(d.x - eye[0], d.z - eye[2])));

@@ -3,6 +3,7 @@
 // now and then to drink, and run when one comes near (beast.js walks them).
 import { Beast, frameOf, skinned } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
+import { footing } from "/lib/nature/footing.js";
 import { random, smooth, noise, middle, halfWidth, pastEdge, landAt, slopeAt, grassAt } from "/app/land.js";
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -18,7 +19,7 @@ const FRAME = frameOf({
     neck: { up: [0.16, 0.04, 0, -0.12], down: [1.02, 0.58, 0.3, -1.12] },
 });
 
-/** What it is made of, as flesh.js takes it. A stag is deeper in the chest and neck. */
+/** What it is made of, as bro.creature.flesh takes it. A stag is deeper in the chest and neck. */
 function build(stag) {
     const g = stag ? 1.1 : 1, n = stag ? 1.38 : 1, parts = [];
     const add = (bone, a, b, ra, rb, flat = 1) => parts.push({ bone: FRAME.of[bone] ?? bone, a, b, ra, rb, flat });
@@ -122,7 +123,7 @@ const DRINKS = [150, 320];
 
 /** The herd; `stands` are the trees it goes round (x, y, z, height). */
 export async function createDeer(scene, stands) {
-    const rnd = random(1812), kinds = [body(true), body(false)], each = [];
+    const rnd = random(1812), kinds = [body(true), body(false)], each = [], land = footing(landAt);
     // (The trees by cells of 8 m, so a place is asked of only those by it.)
     const CELL = 8, trees = new Map(), keyOf = (i, j) => i * 100003 + j;
     for (const s of stands) { const k = keyOf(Math.floor(s[0] / CELL), Math.floor(s[2] / CELL)); if (trees.has(k)) trees.get(k).push(s); else trees.set(k, [s]); }
@@ -170,11 +171,10 @@ export async function createDeer(scene, stands) {
         return home;
     };
     for (let i = 0; i < HERD; i++) {
-        const { mesh, skin } = kinds[i ? 1 : 0], node = scene.createSkinnedMesh({ name: `deer ${i}`, mesh, skin, castsShadow: true });
-        node.castsShadow = true;
-        await hook(node, 'deer', { tone: 0.86 + 0.28 * rnd(), own: i * 7.3 });
-        each.push(Object.assign(new Beast(node, FRAME, landAt, rnd, ...spot(9)), { stag: i === 0 }));
-        each[i].set();
+        const { mesh, skin } = kinds[i ? 1 : 0], tone = 0.86 + 0.28 * rnd();
+        const one = new Beast(scene, { name: `deer ${i}`, mesh, skin }, FRAME, land, ...spot(9), { yaw: rnd() * 6.283 });
+        await hook(one.node, 'deer', { tone, own: i * 7.3 });
+        each.push(Object.assign(one, { stag: i === 0, left: 2 + 9 * rnd() }));
     }
     const herd = {
         each,
@@ -198,7 +198,7 @@ export async function createDeer(scene, stands) {
             fled -= dt;
             if (least < SHY * (1 - 0.3 * dark) && fled <= 0) {
                 home = pasture(eye, 52, 80, [each[0].x, each[0].z]) ?? home;
-                for (const d of each) { d.to = spot(8); d.run = true; d.left = 0.5 * rnd(); d.down = 0; d.way = null; }
+                for (const d of each) { d.to = spot(8); d.run = true; d.left = 0.5 * rnd(); d.down = 0; d.way = d.back = null; }
                 fled = 9;
                 herd.onFright?.(each[off.indexOf(least)]);
             }
@@ -212,7 +212,7 @@ export async function createDeer(scene, stands) {
                     stay = 75;
                     for (const [k, i] of first.entries()) {
                         const z = at.z + (k - (first.length - 1) / 2) * 2.6;
-                        Object.assign(each[i], { way: [by(3.5, z), by(0.25 + 0.2 * rnd(), z)], to: by(7, z), run: false, down: 0, look: 0, left: 60 });
+                        Object.assign(each[i], { way: [by(3.5, z), by(0.25 + 0.2 * rnd(), z)], to: by(7, z), back: by(7, z), run: false, down: 0, look: 0, left: 60 });
                     }
                 }
             }
@@ -226,7 +226,11 @@ export async function createDeer(scene, stands) {
             for (const [i, d] of each.entries()) {
                 d.left -= dt;
                 const alert = off[i] < 2 * SHY;
-                if (d.left < 0 && !d.run) {
+                if (d.left < 0 && !d.run && d.back && !d.way && !d.face) {
+                    // It has drunk its fill: back up the bank.
+                    Object.assign(d, { to: d.back, back: null, down: 0, left: 30 });
+                }
+                else if (d.left < 0 && !d.run) {
                     // Graze on a step or two, look up, or come along with the rest.
                     d.way = null;
                     const strayed = Math.hypot(d.x - home[0], d.z - home[1]) > 11, roll = rnd();
@@ -264,18 +268,19 @@ export async function createDeer(scene, stands) {
                         const a = Math.atan2(wx, wz) - d.yaw, bend = Math.atan2(Math.sin(a), Math.cos(a)), most = d.run ? 2.2 : 0.8;
                         d.turn = Math.max(-most, Math.min(most, 2.5 * bend));
                         const pace = d.run ? RUN * (0.85 + 0.05 * i) * smooth(0, 7, far + 1.5) + 0.8 : d.down > 0.5 ? 0.35 : 0.95;
-                        d.going = pace * smooth(2, 0.6, Math.abs(bend));
+                        // (Slowing as it comes to the place, so as not to go round and round it.)
+                        d.going = pace * smooth(2, 0.6, Math.abs(bend)) * (d.run ? 1 : 0.25 + 0.75 * smooth(0, 1.5, far));
                         if (d.run) d.look = 0;
                     }
                 }
-                d.step(dt);
                 // (At a run it cannot always turn in time: it goes by a trunk, never through it.)
                 for (const s of near) {
                     const ox = d.x - s[0], oz = d.z - s[2], o = Math.hypot(ox, oz);
-                    if (o < 0.95 && o > 1e-3) { d.x = s[0] + ox / o * 0.95; d.z = s[2] + oz / o * 0.95; }
+                    if (o < 0.95 && o > 1e-3) d.shift(ox / o * (0.95 - o), oz / o * (0.95 - o));
                 }
-                d.set();
+                d.step(dt);
             }
+            land.tidy();
         },
     };
     return herd;

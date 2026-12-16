@@ -78,8 +78,8 @@ of thing laid about the eye.
 | `wind.js` | the breeze, which comes and goes at random |
 | `plumage.js`, `shaders/bird.bk`, `standing.bk`, `feathers.bk` | birds' shapes, flying and standing, from what is told of each kind; their feathers, each lying on the next; wings the sun comes through, worked as an arm and a hand, and a small bird that curtseys, looks about, pecks and runs |
 | `flocks.js` | birds on the wing: each steers itself from place to place or soars in circles, off the land and the eye; none by night nor from when a shower comes over (`weather.js`'s `fair`) till it has passed |
-| `flesh.js` | a body from its bones: round cones melted together, as one skinned mesh |
-| `beast.js` | a four-legged animal of such flesh, from where its joints are: its hooves stay where they are planted as it walks, its legs bend to reach them, its neck to graze and to look |
+| `beast.js` | a four-legged animal from where its joints are: its body of cones melted together (`bro.creature.flesh`), and its rig for the engine's creatures (`scene.createCreature`): a walk, a trot and a gallop, its neck to graze, sway, call and look, its ears and tail twitching |
+| `footing.js` | the ground a creature walks on (a `bro.creature.Ground`), laid in tiles of heights where it goes and let go behind it |
 | `voices.js` | sounds made sample by sample: water flowing in eddies of noise, and breaking, air in needles and grass, leaves, rain, a fire's flutter and crackle, birds' songs and calls, a stag, a hind and a cow, crickets, a glen's echo |
 | `choir.js`, `singer.js`, `sings.js` | a place's sounds made of them at the load, by six workers while the page builds the rest; a place with voices of its own has its own worker, which `sings()` |
 

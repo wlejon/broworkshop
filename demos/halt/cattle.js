@@ -3,6 +3,7 @@
 // up as a car goes by; two of them lie. (beast.js walks them.)
 import { Beast, frameOf, skinned } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
+import { footing } from "/lib/nature/footing.js";
 import { landAt, noise, random, smooth } from "/app/land.js";
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -98,7 +99,7 @@ const HOME = [38, 9], FIELD = [19, -38, 100, 52];
 
 /** The cattle; `trees` are what they go round ([x, y, z, height]). */
 export async function createCattle(scene, trees) {
-    const rnd = random(6120), bodies = [body(false), body(true)], each = [], ground = (x, z) => landAt(x, z);
+    const rnd = random(6120), bodies = [body(false), body(true)], each = [], land = footing(landAt);
     const near = trees.filter(([x, , z]) => x > FIELD[0] - 5 && x < FIELD[2] + 5 && z > FIELD[1] - 5 && z < FIELD[3] + 5);
     const fit = (x, z) => x > FIELD[0] && x < FIELD[2] && z > FIELD[1] && z < FIELD[3] && near.every((t) => Math.hypot(t[0] - x, t[2] - z) > 2.6);
     let home = [...HOME], stay = 90, out = true;
@@ -110,15 +111,12 @@ export async function createCattle(scene, trees) {
         return [...home];
     };
     for (let i = 0; i < HERD; i++) {
-        const lies = i < LYING, { mesh, skin } = bodies[lies ? 1 : 0], size = 0.96 + 0.07 * rnd();
-        const node = scene.createSkinnedMesh({ name: `cow ${i}`, mesh, skin, castsShadow: true });
-        node.castsShadow = true;
-        await hook(node, 'cow', { own: 3.1 + i * 7.7, black: 0.44 + 0.16 * rnd(), rain: 0 });
-        const one = new Beast(node, FRAME, ground, rnd, ...spot(ROAMS));
-        Object.assign(one, { lies, size, chews: 1.4 + 0.3 * rnd() });
-        if (lies) Object.assign(one, { down: 0, head: 0.18, landAt: (x, z) => landAt(x, z) - DOWN });
-        one.put(one.x, one.z);
-        one.step(1e-3); one.set();
+        const lies = i < LYING, { mesh, skin } = bodies[lies ? 1 : 0], size = 0.96 + 0.07 * rnd(), black = 0.44 + 0.16 * rnd();
+        const one = new Beast(scene, { name: `cow ${i}`, mesh, skin }, FRAME, land, ...spot(ROAMS), { yaw: rnd() * 6.283, height: lies ? -DOWN : 0 });
+        await hook(one.node, 'cow', { own: 3.1 + i * 7.7, black, rain: 0 });
+        Object.assign(one, { lies, size, chews: 1.4 + 0.3 * rnd(), left: 2 + 9 * rnd() });
+        if (lies) one.down = 0;
+        one.step(1e-3);
         each.push(one);
     }
     return {
@@ -130,7 +128,6 @@ export async function createCattle(scene, trees) {
             const now = year.cold < 0.3 && year.leaf > 0.3;
             if (now !== out) { out = now; for (const c of each) c.node.visible = out; }
             if (!out || dt <= 0) return;
-            const far = Math.hypot(home[0] - eye[0], home[1] - eye[2]);
             if ((stay -= dt) < 0) { const a = rnd() * 6.283, x = home[0] + 14 * Math.cos(a), z = home[1] + 14 * Math.sin(a); if (x > FIELD[0] + 9 && x < FIELD[2] - 9 && z > FIELD[1] + 9 && z < FIELD[3] - 9) home = [x, z]; stay = 80 + 80 * rnd(); }
             const passing = car.visible && speed > 2 && Math.abs(car.z - home[1]) < 70;
             for (const c of each) {
@@ -160,10 +157,10 @@ export async function createCattle(scene, trees) {
                         }
                     }
                 }
-                // (Far off and standing, she need not be bent afresh each frame.)
+                // (Far off and standing, the rig poses her every fourth step.)
                 c.step(dt);
-                if (far < 90 || c.speed > 0.02 || (c.skip = (c.skip ?? 0) + 1) % 4 === 0) c.set();
             }
+            land.tidy();
             if (Math.abs((this.wet ?? -1) - rain) > 0.02) { this.wet = rain; for (const c of each) c.node.setShaderUniform('rain', rain); }
         },
     };
