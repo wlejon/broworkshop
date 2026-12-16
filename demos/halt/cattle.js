@@ -84,6 +84,7 @@ function coat([x, y, z], [, ny], lies) {
 
 const body = (scene, lies) => bodyOf(scene, FRAME, build(lies), {
     cell: 0.021, melt: 0.017, share: 0.04,
+    hair: { length: 0.014, shells: 12, density: 240, maxDist: 11 },
     coat: (at, n) => coat(at, n, lies),
     more: ({ ear, ball }) => {
         for (const side of [-1, 1]) {
@@ -111,8 +112,8 @@ export async function createCattle(scene, trees) {
         return [...home];
     };
     for (let i = 0; i < HERD; i++) {
-        const lies = i < LYING, { lods } = bodies[lies ? 1 : 0], size = 0.96 + 0.07 * rnd(), black = 0.44 + 0.16 * rnd();
-        const one = new Beast(scene, { name: `cow ${i}`, lods }, FRAME, land, ...spot(ROAMS), { yaw: rnd() * 6.283, height: lies ? -DOWN : 0 });
+        const lies = i < LYING, kind = bodies[lies ? 1 : 0], size = 0.96 + 0.07 * rnd(), black = 0.44 + 0.16 * rnd();
+        const one = new Beast(scene, { name: `cow ${i}`, ...kind }, FRAME, land, ...spot(ROAMS), { yaw: rnd() * 6.283, height: lies ? -DOWN : 0 });
         await hook(one.node, 'cow', { own: 3.1 + i * 7.7, black, rain: 0 });
         Object.assign(one, { lies, size, chews: 1.4 + 0.3 * rnd(), left: 2 + 9 * rnd() });
         if (lies) one.down = 0;

@@ -79,6 +79,8 @@ function coat([x, y, z], [, ny, nz], stag) {
 
 /** Its body, at levels of detail every deer of its kind shares. */
 const body = (scene, stag) => bodyOf(scene, FRAME, build(stag), {
+    // (A summer coat, short and close; his mane longer.)
+    hair: { length: stag ? 0.022 : 0.016, shells: 14, density: 260, maxDist: 11 },
     coat: (at, n) => coat(at, n, stag),
     more: ({ vertex, sheet, ear, ball }) => {
         for (const side of [-1, 1]) {
@@ -171,8 +173,8 @@ export async function createDeer(scene, stands) {
         return home;
     };
     for (let i = 0; i < HERD; i++) {
-        const { lods } = kinds[i ? 1 : 0], tone = 0.86 + 0.28 * rnd();
-        const one = new Beast(scene, { name: `deer ${i}`, lods }, FRAME, land, ...spot(9), { yaw: rnd() * 6.283 });
+        const kind = kinds[i ? 1 : 0], tone = 0.86 + 0.28 * rnd();
+        const one = new Beast(scene, { name: `deer ${i}`, ...kind }, FRAME, land, ...spot(9), { yaw: rnd() * 6.283 });
         await hook(one.node, 'deer', { tone, own: i * 7.3 });
         each.push(Object.assign(one, { stag: i === 0, left: 2 + 9 * rnd() }));
     }
