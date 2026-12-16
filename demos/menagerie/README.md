@@ -1,6 +1,6 @@
 # Menagerie
 
-A herd of cows (halt's body, simplified) walking circles on flat ground, all
+A herd of cows (`lib/nature/cow.js`, halt's body) walking circles on flat ground, all
 drawn from one body at three levels of detail (`bodyOf` in
 `lib/nature/beast.js`): what a crowd of the engine's creatures costs.
 

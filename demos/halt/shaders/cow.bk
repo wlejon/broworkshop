@@ -1,5 +1,5 @@
-// A cow's hide: black and white in great patches with ragged edges, short and
-// smooth, a little dirty low down; darker and sleeker in the rain. (cattle.js
+// A cow's hide: black and white in great patches with waving edges, short and
+// smooth, a little dirty low down; darker and sleeker in the rain. (cow.js
 // has told each place, by its colour's x, whether it is black (1), white (0),
 // or as her patches have it (a half); y: how pink; w: 0 where it is bare.)
 module hook;
@@ -44,7 +44,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let matt = smoothstep(0.0, 0.3, hair);
     let close = smoothstep(9.0, 2.0, v.cam_dist) * hair;
     let hairs = noise(vec2<f32>(at.x * 110.0 + at.y * 50.0, at.y * 460.0 - at.x * 120.0));
-    let edge = 0.10 * (noise(at * 24.0) - 0.5) + 0.05 * (noise(at * 90.0) - 0.5);
+    // (Her patches' edges wave, and are clean: not torn.)
+    let edge = 0.09 * (noise(at * 9.0) - 0.5) + 0.03 * (noise(at * 26.0) - 0.5) + 0.008 * (noise(at * 80.0) - 0.5);
     let patch_ = noise(at * vec2<f32>(1.9, 2.1)) * 0.75 + noise(at * 4.3 + 9.0) * 0.25;
     let told = v.v0.x;
     // (Patches where the place leaves it to them; and they end raggedly where it does not.)
@@ -54,7 +55,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let white = mix(vec3<f32>(0.43, 0.395, 0.335), vec3<f32>(0.24, 0.185, 0.12), clamp(0.7 * dirt + 0.22 * noise(at * 3.1), 0.0, 1.0));
     let dark = mix(vec3<f32>(0.013, 0.012, 0.0125), vec3<f32>(0.045, 0.030, 0.020), 0.5 * dirt + 0.25 * noise(at * 5.0));
     var color = mix(white, dark, black) * mix(1.0, 0.85 + 0.30 * hairs, close);
-    color = mix(color, vec3<f32>(0.52, 0.26, 0.20), v.v0.y * 0.85);
+    color = mix(color, vec3<f32>(0.50, 0.30, 0.27), v.v0.y * 0.85);
     color *= mix(1.0, 0.62, params.rain * hair);
     out.base_color = color;
     out.snow = 0.0;
