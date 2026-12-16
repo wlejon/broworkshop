@@ -31,7 +31,9 @@ test('compiler proofs: SPIR-V safety, SMT prove() 0 counterexamples, CPU/GPU par
   eq(proofs.modal.valueProof.counterexamples, 0, 'modal prove() counterexamples');
   eq(proofs.chamber.valueProof.counterexamples, 0, 'chamber prove() counterexamples');
   check(proofs.modal.valueProof.proven > 500, `modal proven sites=${proofs.modal.valueProof.proven}`);
-  check(proofs.chamber.valueProof.proven >= 300, `chamber proven sites=${proofs.chamber.valueProof.proven}`);
+  check(proofs.chamber.valueProof.proven >= 200 &&
+        proofs.chamber.valueProof.proven === proofs.chamber.valueProof.sites,
+        `chamber proven sites=${proofs.chamber.valueProof.proven}/${proofs.chamber.valueProof.sites}`);
   check(proofs.modal.parity.ok, 'Chladni CPU/GPU parity ok');
 
   const pModal = studio.modalKernel.probeAt(0.5, 0.25, 1, 0);

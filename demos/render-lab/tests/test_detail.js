@@ -104,7 +104,10 @@ test('the monitor shows the sub-scene LIVE', () => {
     check(sub && sub !== scene, 'the sub-scene is a separate graph');
     check(monitorNode() && monitorLinked() && monitorTexture() && monitorTexture().valid, 'live texture link installed');
     const restore = saveCam();
-    // Freeze everything else that animates, so the monitor is the only motion.
+    // Freeze everything else that animates (including temporal GI bounce
+    // accumulation), so the monitor is the only motion.
+    const prevBounce = typeof scene.bounce === 'boolean' ? scene.bounce : true;
+    if (typeof scene.setBounce === 'function') scene.setBounce(false);
     step(() => { state.shaders.wave.enabled = state.shaders.rim.enabled = state.shaders.dissolve.enabled = false; });
     lookFrom([-7.5, 4.3, -11.2], 6.0);
     const live = frameDelta(320);
@@ -112,6 +115,7 @@ test('the monitor shows the sub-scene LIVE', () => {
     check(!monitorLinked(), 'setBaseColorTexture(null) dropped the link');
     const dead = frameDelta(320);
     step(() => { state.monitor.enabled = true; });
+    if (typeof scene.setBounce === 'function') scene.setBounce(prevBounce);
     check(monitorLinked(), 'the link comes back');
     check(live > 0.1, `the monitor image changes over time (delta ${live.toFixed(3)})`);
     check(dead < 0.01, `with the feed pulled the frame holds still (delta ${dead.toFixed(3)})`);
