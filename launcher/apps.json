@@ -54,11 +54,13 @@
         { "dir": "tools/mech-builder" },
         { "dir": "tools/vm-heap-debugger" },
         { "dir": "tools/data-lens" },
+        { "dir": "tools/vtuber-studio" },
 
         { "dir": "demos/aether-duel" },
         { "dir": "demos/ai-arena" },
         { "dir": "demos/anim-lab" },
         { "dir": "demos/apprentice" },
+        { "dir": "demos/bonfire" },
         { "dir": "demos/caustic-atelier" },
         { "dir": "demos/clockroom" },
         { "dir": "demos/creek" },
