@@ -54,7 +54,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.normal = normalize(s.normal + (hairs - 0.5) * 0.16 * close * vec3<f32>(0.3, 0.8, 0.5));
     out.roughness = mix(0.28, 0.78, matt);
     out.specular = mix(0.4, 0.1, matt);
-    out.subsurface = 0.03 * hair;
+    // (Its flesh under the coat carries the light round a little; an ear, thin
+    // (hair 0.3, beast.js), glows red with the sun behind it.)
+    let ear = smoothstep(0.2, 0.28, hair) * (1.0 - smoothstep(0.32, 0.4, hair));
+    out.subsurface = mix(mix(0.1, 0.18, matt), 0.65, ear);
     out.metallic = 0.0;
     return out;
 }
