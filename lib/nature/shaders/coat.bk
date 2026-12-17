@@ -1,0 +1,56 @@
+// A beast's coat of short hair (beast.js skinned(): its colour the coat's,
+// w how hairy, 0 bare; uv where on it in metres, along it and up): hairs
+// lying back along it, broad patches where it has moulted, deepest looked at
+// straight on where one sees in between the hairs and pale along its edge;
+// rough and matt where hairy, sleek where bare; its flesh lit through, an
+// ear (hair 0.3) the most. A hook gives it the colour it has painted.
+module coat;
+
+import mesh;
+
+pub fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(p.xyx * 0.1031);
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+pub fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+/** How hairy this place is, 0 to 1 (its colour's w). */
+pub fn hair_of(v: mesh::Vertex) -> f32 {
+    return clamp(v.v0.w, 0.0, 1.0);
+}
+
+/**
+ * Its surface, of colour `color`; `own` its own number (its moult apart from
+ * another's), `tone` how light, `sheen` how far bare places shine (0.4: a
+ * nose, a hoof). `ear`: how far an ear is lit through (a deer's thin 0.65).
+ */
+pub fn shade(v: mesh::Vertex, s: mesh::Surface, color: vec3<f32>, own: f32, tone: f32, ear_through: f32) -> mesh::Surface {
+    var out = s;
+    out.snow = 0.0;
+    let at = v.uv + vec2<f32>(own + 40.0, own * 0.7 + 40.0);
+    let hair = hair_of(v);
+    // (An ear's short hair as matt as its coat.)
+    let matt = smoothstep(0.0, 0.3, hair);
+    let close = smoothstep(14.0, 3.0, v.cam_dist) * hair;
+    let patches = noise(at * 7.0) * 0.6 + noise(at * 19.0) * 0.4;
+    let hairs = noise(vec2<f32>(at.x * 95.0 + at.y * 40.0, at.y * 420.0 - at.x * 130.0));
+    let facing = max(dot(s.normal, normalize(-v.world_pos)), 0.0);
+    // (Far off they are all one: no darker than its hair is.)
+    let deep = mix(mix(1.2, 0.46, sqrt(facing)), 1.15, smoothstep(8.0, 45.0, v.cam_dist));
+    let dun = mix(vec3<f32>(1.0), vec3<f32>(0.86, 1.02, 1.12), smoothstep(0.35, 0.75, patches));
+    out.base_color = color * mix(vec3<f32>(1.0), dun * tone * deep * (0.76 + 0.48 * patches) * mix(1.0, 0.84 + 0.32 * hairs, close), hair);
+    out.normal = normalize(s.normal + (hairs - 0.5) * 0.16 * close * vec3<f32>(0.3, 0.8, 0.5));
+    out.roughness = mix(0.28, 0.78, matt);
+    out.specular = mix(0.4, 0.1, matt);
+    let ear = smoothstep(0.2, 0.28, hair) * (1.0 - smoothstep(0.32, 0.4, hair));
+    out.subsurface = mix(mix(0.1, 0.18, matt), ear_through, ear);
+    out.metallic = 0.0;
+    return out;
+}

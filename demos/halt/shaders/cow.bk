@@ -31,7 +31,19 @@ fn noise(p: vec2<f32>) -> f32 {
 pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     var v = v_in;
     v.v0 = v_in.color;
+    // (Where on her, as she stands (lib/nature/cow.js's frame), for her face.)
+    v.v1 = vec4<f32>(v_in.rest, 0.0);
     return v;
+}
+
+// Her nostrils, dark commas at her muzzle's sides; finer than her flesh's grain.
+fn nostril(p: vec3<f32>) -> f32 {
+    if (p.z < 1.7) { return 0.0; }
+    let ax = abs(p.x) - 0.046;
+    // (A slit leaning in at its top, curving out below: less the inside of a larger ring.)
+    let slit = length(vec2<f32>(ax / 0.85, (p.y - 1.266 + 0.7 * ax) / 1.25));
+    let curl = length(vec2<f32>((ax + 0.012) / 0.9, (p.y - 1.268) / 1.2));
+    return smoothstep(0.013, 0.009, slit) * smoothstep(0.011, 0.015, curl) * smoothstep(1.735, 1.75, p.z);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -56,16 +68,17 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let dark = mix(vec3<f32>(0.013, 0.012, 0.0125), vec3<f32>(0.045, 0.030, 0.020), 0.5 * dirt + 0.25 * noise(at * 5.0));
     var color = mix(white, dark, black) * mix(1.0, 0.85 + 0.30 * hairs, close);
     color = mix(color, vec3<f32>(0.50, 0.30, 0.27), v.v0.y * 0.85);
+    color = mix(color, vec3<f32>(0.012, 0.009, 0.009), nostril(v.v1.xyz));
     color *= mix(1.0, 0.62, params.rain * hair);
     out.base_color = color;
     out.snow = 0.0;
     out.normal = normalize(s.normal + (hairs - 0.5) * 0.10 * close * vec3<f32>(0.3, 0.8, 0.5));
     out.roughness = mix(0.25, mix(0.62, 0.38, params.rain), matt);
     out.specular = mix(0.6, 0.30, matt);
-    // (Her flesh under the hide carries the light round a little; an ear, thin
-    // (hair 0.3, beast.js), glows with the sun behind it.)
+    // (Her flesh under the hide carries the light round a little; an ear
+    // (hair 0.3, beast.js), thicker than a deer's, glows a little with the sun behind it.)
     let ear = smoothstep(0.2, 0.28, hair) * (1.0 - smoothstep(0.32, 0.4, hair));
-    out.subsurface = mix(mix(0.1, 0.16, matt), 0.65, ear);
+    out.subsurface = mix(mix(0.1, 0.16, matt), 0.3, ear);
     out.metallic = 0.0;
     return out;
 }
