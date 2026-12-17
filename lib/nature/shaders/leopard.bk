@@ -82,7 +82,7 @@ fn marks(p: vec3<f32>) -> vec2<f32> {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
-    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.12, 0.08, 0.01)); }
+    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.2, 0.17, 0.05)); }
     let p = v.v1.xyz;
     let m = marks(p);
     // (Its nose and pads bare, unmarked.)
