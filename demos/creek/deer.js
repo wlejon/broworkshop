@@ -3,7 +3,7 @@
 // now and then to drink, and run when one comes near (lib/nature/deer.js is
 // their body, beast.js walks them).
 import { Beast, bodyOf } from "/lib/nature/beast.js";
-import { DEER, deerOpts, deerParts } from "/lib/nature/deer.js";
+import { DEER, STAG, deerOpts, deerParts } from "/lib/nature/deer.js";
 import { hook } from "/lib/nature/build.js";
 import { footing } from "/lib/nature/footing.js";
 import { random, smooth, noise, middle, halfWidth, pastEdge, landAt, slopeAt, grassAt } from "/app/land.js";
@@ -11,7 +11,7 @@ import { random, smooth, noise, middle, halfWidth, pastEdge, landAt, slopeAt, gr
 const mix = (a, b, t) => a + (b - a) * t;
 
 /** Its body, at levels of detail every deer of its kind shares. */
-const body = (scene, stag) => bodyOf(scene, DEER, deerParts(stag), deerOpts(stag));
+const body = (scene, stag) => bodyOf(scene, stag ? STAG : DEER, deerParts(stag), deerOpts(stag));
 
 const HERD = 6, SHY = 24, RUN = 5.2;
 /** s between one time they come down to the stream to drink and the next. */
@@ -68,7 +68,7 @@ export async function createDeer(scene, stands) {
     };
     for (let i = 0; i < HERD; i++) {
         const kind = kinds[i ? 1 : 0], tone = 0.86 + 0.28 * rnd();
-        const one = new Beast(scene, { name: `deer ${i}`, ...kind }, DEER, land, ...spot(9), { yaw: rnd() * 6.283 });
+        const one = new Beast(scene, { name: `deer ${i}`, ...kind }, i ? DEER : STAG, land, ...spot(9), { yaw: rnd() * 6.283 });
         await hook(one.node, 'deer', { tone, own: i * 7.3 });
         each.push(Object.assign(one, { stag: i === 0, left: 2 + 9 * rnd() }));
     }
