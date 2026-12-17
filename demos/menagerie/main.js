@@ -16,11 +16,11 @@ const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 /** The beasts: what each is made of, its hook, how tall it stands, and whether it lies. */
 const KINDS = [
-    { name: 'Cow', frame: COW, parts: () => cowParts(false), opts: () => cowOpts(false), hook: 'cow', uniforms: (i) => ({ own: 3.1 + 7.7 * i, black: 0.5, rain: 0 }), top: 1.75 },
-    { name: 'Cow, lying', frame: COW, parts: () => cowParts(true), opts: () => cowOpts(true), hook: 'cow', uniforms: (i) => ({ own: 3.1 + 7.7 * i, black: 0.56, rain: 0 }), top: 1.25, lies: true },
-    { name: 'Red deer hind', frame: DEER, parts: () => deerParts(false), opts: () => deerOpts(false), hook: 'deer', uniforms: (i) => ({ tone: 1, own: 7.3 * i }), top: 1.7 },
-    { name: 'Red deer stag', frame: DEER, parts: () => deerParts(true), opts: () => deerOpts(true), hook: 'deer', uniforms: (i) => ({ tone: 0.95, own: 7.3 * i }), top: 2.3 },
-    { name: 'Bay horse', frame: HORSE, parts: horseParts, opts: horseOpts, hook: 'horse', uniforms: (i) => ({ tone: 1, own: 5.1 * i }), top: 2.25 },
+    { id: 'cow', name: 'Cow', frame: COW, parts: () => cowParts(false), opts: () => cowOpts(false), hook: 'cow', uniforms: (i) => ({ own: 3.1 + 7.7 * i, black: 0.5, rain: 0 }), top: 1.75 },
+    { id: 'lying', name: 'Cow, lying', frame: COW, parts: () => cowParts(true), opts: () => cowOpts(true), hook: 'cow', uniforms: (i) => ({ own: 3.1 + 7.7 * i, black: 0.56, rain: 0 }), top: 1.25, lies: true },
+    { id: 'hind', name: 'Red deer hind', frame: DEER, parts: () => deerParts(false), opts: () => deerOpts(false), hook: 'deer', uniforms: (i) => ({ tone: 1, own: 7.3 * i }), top: 1.7 },
+    { id: 'stag', name: 'Red deer stag', frame: DEER, parts: () => deerParts(true), opts: () => deerOpts(true), hook: 'deer', uniforms: (i) => ({ tone: 0.95, own: 7.3 * i }), top: 2.3 },
+    { id: 'horse', name: 'Bay horse', frame: HORSE, parts: horseParts, opts: horseOpts, hook: 'horse', uniforms: (i) => ({ tone: 1, own: 5.1 * i }), top: 2.25 },
 ];
 /** How far apart their paddocks are (m), and how far each wanders in its own. */
 const APART = 8.5, ROAM = 2.6;
@@ -137,7 +137,9 @@ vp.onView(() => {
     for (const o of each) {
         if (!o.label) continue;
         const p = vp.toScreen([o.x, o.kind.top + 0.15, o.z]), el = o.label;
-        if (!p || p.behind) { el.style.opacity = 0; continue; }
+        // (Looking at one, the others' names are not drawn over it.)
+        if (!p || p.behind || (b && o !== b)) { el.style.opacity = 0; el.style.pointerEvents = 'none'; continue; }
+        el.style.pointerEvents = '';
         el.style.left = `${p.x}px`; el.style.top = `${p.y}px`;
         el.style.opacity = `${0.35 + 0.65 * smooth(70, 8, p.depth)}`;
     }

@@ -1,0 +1,152 @@
+// look.js — sheets to judge a beast's form and motion by, headless:
+//
+//   bro-headless demos/menagerie demos/menagerie/look.js -- <id>... [--dress] [--motion] [--out=<dir>]
+//
+// <id> is a KINDS id in main.js (cow, lying, hind, stag, horse), or all. For
+// each it writes <out>/<id>_form.png: in clay under a raking sun, from its
+// side, front, back and above square on (orthographic), from three quarters
+// before and behind, its head from the side, the front and below, its hind
+// legs from behind and the side, its fore legs from the front (<out> is the
+// app's cache folder's look/ unless given; the app writes only its own). --dress: the
+// same in its coat and hook (<id>_dress.png). --motion: its side as it walks,
+// trots and gallops, a frame each step of a stride, the eye going with it
+// (<id>_walk.png, _trot, _gallop). --ref: its outline from the side, front
+// and back against its reference pictures' (<refs>/<id>_side.png ...: the
+// cache folder's refs/ unless --refs=<dir>), <id>_ref.png. And what
+// inspect.js finds in its flesh.
+import { Beast, bodyOf } from "/lib/nature/beast.js";
+import { hook } from "/lib/nature/build.js";
+import { COW_DOWN } from "/lib/nature/cow.js";
+import { topology } from "/lib/nature/inspect.js";
+import { framed, overlay, trace } from "/lib/nature/silhouette.js";
+
+const args = bro.app.argv, flag = (f) => args.includes(`--${f}`);
+const out = args.find((a) => a.startsWith('--out='))?.slice(6) ?? `${bro.app.cacheDir}/look`;
+for (let i = 0; i < 4000 && !globalThis.herd?.ready; i++) { wallSleep(10); advanceTime(16); }
+const { herd } = globalThis, { scene, vp, land } = herd;
+globalThis.herdHeld = true;
+herd.add(0);
+// (No bar over it, and a fixed exposure: clay against the dark of a square-on view would meter it white.)
+document.getElementById('bar').style.display = 'none';
+scene.setExposure({ mode: 'fixed', ev: 15 });
+let ids = args.filter((a) => !a.startsWith('-'));
+if (!ids.length || ids.includes('all')) ids = herd.KINDS.map((k) => k.id);
+
+let view = null;
+vp.onView((v) => {
+    if (!view) return;
+    Object.assign(v, { mode: 'perspective', up: [0, 1, 0] }, view);
+    delete v.quaternion;
+});
+const panels = [];
+/** A panel: `eye` to `to`, square on (`size` m high) or in perspective (`fov`). */
+function shoot(label, eye, to, { size, fov = 30, up } = {}) {
+    view = { position: eye, target: to, ...(size ? { mode: 'orthographic', size } : { fov }), ...(up ? { up } : {}) };
+    for (let i = 0; i < 8; i++) { advanceTime(1000 / 60); flush(); }
+    const path = `${out}/_panel${panels.length}.png`;
+    screenshot(path);
+    panels.push({ path, label });
+}
+function sheet(name) {
+    bro.eye.visualize(panels.map((p) => p.path), { mode: 'sheet', layout: 'grid', labels: panels.map((p) => p.label), maxPanelDim: 640, path: `${out}/${name}.png` });
+    console.log(`LOOK wrote ${out}/${name}.png`);
+    panels.length = 0;
+}
+
+/** One of `kind`, clay or dressed, standing at the origin facing +z with its head up. */
+async function make(kind, dress) {
+    const opts = kind.opts(), body = bodyOf(scene, kind.frame, kind.parts(), dress ? opts : { ...opts, hair: null, coat: () => [0.55, 0.52, 0.5, 0] }, [[1, Infinity]]);
+    const b = new Beast(scene, { name: `look ${kind.id}`, ...body, flesh: dress }, kind.frame, land, 0, 0, { yaw: 0, height: kind.lies ? -COW_DOWN : 0 });
+    if (dress) await hook(b.node, kind.hook, kind.uniforms(0));
+    else b.node.roughness = 0.6;
+    Object.assign(b, { going: 0, turn: 0, down: 0, look: 0 });
+    for (let i = 0; i < 90; i++) b.step(1 / 30);
+    return b;
+}
+
+/** The middle and size of what of its flesh its head bone carries most of, as it stands now. */
+function headOf(b, kind, made) {
+    const hb = kind.frame.of.head, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], rest = kind.frame.at[hb], m = b.creature.boneWorld('head');
+    for (let i = 0; i < made.positions.length / 3; i++) {
+        if (made.bones[4 * i] !== hb || made.weights[4 * i] < 0.5) continue;
+        // (From where it was made to where its head is now.)
+        const d = [0, 1, 2].map((k) => made.positions[3 * i + k] - rest[k]), p = [0, 1, 2].map((k) => m[12 + k] + m[k] * d[0] + m[4 + k] * d[1] + m[8 + k] * d[2]);
+        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+    }
+    return { at: lo.map((v, k) => (v + hi[k]) / 2), size: Math.max(hi[1] - lo[1], hi[2] - lo[2]) };
+}
+
+/** Its form from every side that shows it. */
+function form(b, kind, made) {
+    const H = kind.top, zs = kind.frame.at.map((p) => p[2]), z0 = Math.min(...zs), z1 = Math.max(...zs), zc = (z0 + z1) / 2, L = z1 - z0;
+    const { at: head, size: hs } = headOf(b, kind, made), hind = kind.frame.legs.find((l) => !l.fore).at[2][2];
+    const fore = kind.frame.legs.find((l) => l.fore).at[2][2], big = Math.max(H, 0.62 * L) * 1.12;
+    shoot('side', [8, 0.5 * H, zc], [0, 0.5 * H, zc], { size: big });
+    shoot('front', [0, 0.5 * H, 8], [0, 0.5 * H, 0], { size: 1.1 * H });
+    shoot('back', [0, 0.5 * H, -8], [0, 0.5 * H, 0], { size: 1.1 * H });
+    shoot('above', [0, 8, zc], [0, 0, zc], { size: 0.62 * L * 1.2, up: [0, 0, 1] });
+    shoot('3/4 before', [1.5 * H, 1.05 * H, zc + 1.7 * H], [0, 0.5 * H, zc], { fov: 32 });
+    shoot('3/4 behind, low', [-1.5 * H, 0.32 * H, zc - 1.7 * H], [0, 0.55 * H, zc], { fov: 32 });
+    shoot('head, side', [6, head[1], head[2]], head, { size: 1.35 * hs });
+    shoot('head, front', [0, head[1], 6], head, { size: 1.35 * hs });
+    shoot('head, from below', [0.7 * hs, head[1] - 0.5 * hs, head[2] + 1.6 * hs], head, { fov: 34 });
+    shoot('hind legs, behind', [0, 0.36 * H, -6], [0, 0.36 * H, hind], { size: 0.78 * H });
+    shoot('hind leg, side', [6, 0.36 * H, hind], [0, 0.36 * H, hind], { size: 0.78 * H });
+    shoot('fore legs, front', [0, 0.32 * H, 6], [0, 0.32 * H, fore], { size: 0.7 * H });
+}
+
+/**
+ * Its outline against its reference pictures' (<refs>/<id>_side.png, _front,
+ * _back: photographs on white), square on: the reference, it, and the two laid
+ * over one another (silhouette.js), and how they differ.
+ */
+function against(b, kind, refs) {
+    const H = kind.top, zs = kind.frame.at.map((p) => p[2]), zc = (Math.min(...zs) + Math.max(...zs)) / 2;
+    for (const [view, eye] of [['side', [8, 0.5 * H, zc]], ['front', [0, 0.5 * H, 8]], ['back', [0, 0.5 * H, -8]]]) {
+        const refPath = `${refs}/${kind.id}_${view}.png`, ref = bro.image.decodeOriented(refPath);
+        if (!ref.width) continue;
+        shoot(`${view}, it`, eye, [eye[0] ? 0 : 0, 0.5 * H, eye[0] ? zc : 0], { size: 1.6 * H });
+        const mine = bro.image.decodeOriented(panels.pop().path), tm = trace(mine, { on: 'black' }), tr = trace(ref, { on: 'white' });
+        const o = overlay(tm, tr), save = (name, img) => { const path = `${out}/_${name}_${view}.png`; bro.image.encodePngFile(path, img.pixels, img.width, img.height, 4); return path; };
+        // The reference and it on one grid (tenths of the withers' height), and their outlines laid over one another.
+        panels.push({ path: save('ref', framed(ref, tr)), label: `${view}, reference (grid: 0.1 withers)` });
+        panels.push({ path: save('it', framed(mine, tm)), label: `${view}, it` });
+        panels.push({ path: save('vs', o), label: `${view}: reference only red, it only cyan; iou ${o.iou}` });
+        console.log(`LOOK ${kind.id} ${view}: iou ${o.iou} by band ${JSON.stringify(o.bands)}`);
+        console.log(`LOOK ${kind.id} ${view}: it ${JSON.stringify(o.model)} / reference ${JSON.stringify(o.ref)} (withers heights)`);
+    }
+}
+
+/** Its side as it goes at each gait, a frame every `gap` s. */
+function motion(b, kind) {
+    const H = kind.top;
+    for (const [gait, pace, gap] of [['walk', 1.0, 0.13], ['trot', 2.4, 0.07], ['gallop', 4.6, 0.05]]) {
+        b.put(0, 0);
+        Object.assign(b, { going: pace, turn: 0, down: 0, look: 0 });
+        for (let i = 0; i < 150; i++) b.step(1 / 60);
+        for (let f = 0; f < 10; f++) {
+            for (let i = 0; i < Math.round(gap * 60); i++) b.step(1 / 60);
+            shoot(`${gait} ${(f * gap).toFixed(2)} s, ${b.speed.toFixed(1)} m/s`, [b.x + 8, 0.5 * H, b.z], [b.x, 0.5 * H, b.z], { size: 1.25 * H });
+        }
+        sheet(`${kind.id}_${gait}`);
+    }
+}
+
+for (const id of ids) {
+    const kind = herd.KINDS.find((k) => k.id === id);
+    if (!kind) { console.log(`LOOK no kind ${id}`); continue; }
+    const opts = kind.opts(), made = bro.creature.flesh(kind.parts(), { cell: opts.cell, melt: opts.melt, share: opts.share }), { pieces, holes } = topology(made, kind.frame);
+    console.log(`LOOK ${id}: ${pieces.length} piece(s), genus ${pieces.map((p) => p.genus).join(', ')}, ${pieces[0].over} pinched edges; holes ${holes.map((h) => `${h.bones.join('+')} at ${h.at}`).join('; ') || 'none'}`);
+    let b = await make(kind, false);
+    form(b, kind, made);
+    sheet(`${id}_form`);
+    if (flag('ref')) { against(b, kind, args.find((a) => a.startsWith('--refs='))?.slice(7) ?? `${bro.app.cacheDir}/refs`); sheet(`${id}_ref`); }
+    if (flag('motion') && !kind.lies) motion(b, kind);
+    b.node.destroy();
+    if (flag('dress')) {
+        b = await make(kind, true);
+        form(b, kind, made);
+        sheet(`${id}_dress`);
+        b.node.destroy();
+    }
+}
