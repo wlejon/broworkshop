@@ -30,7 +30,7 @@ import { Beast, bodyOf } from "/lib/nature/beast.js";
 const fs = require('fs');
 const args = bro.app.argv, opt = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const ids = args.filter((a) => !a.startsWith('-'));
-const ramp = opt('ramp')?.split(':').map(Number), hold = Number(opt('hold') ?? 0);
+const ramp = opt('ramp')?.split(':').map(Number), hold = Number(opt('hold') ?? 0), turnAt = opt('turn')?.split(':').map(Number);
 const paces = (opt('pace') ?? '5').split(',').map(Number), cycles = Number(opt('cycles') ?? 2), dt = 1 / 240;
 // (A value of several numbers joined by ';' is a list: --b=trot.stride=0.8;0.2.)
 const sets = (s) => Object.fromEntries((s ?? '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, v.includes(';') ? v.split(';').map(Number) : Number(v)]; }));
@@ -75,6 +75,8 @@ function take(id, name, set, pace) {
     // (through its gaits' changes), recorded throughout, rather than whole cycles.
     for (let k = 0; ramp ? k * dt <= ramp[2] + hold : wraps < cycles && k < 10 / dt; k++) {
         if (ramp) b.going = ramp[0] + (ramp[1] - ramp[0]) * Math.min(1, k * dt / ramp[2]);
+        // --turn=<rate>[:<from s>]: told to turn (the rig's own measure, + left) from then on.
+        if (turnAt) b.turn = k * dt >= (turnAt[1] ?? 0) ? turnAt[0] : 0;
         rec.sample(k * dt);
         b.step(dt);
         const c = b.creature.cycle; if (c < last) wraps++; last = c;
