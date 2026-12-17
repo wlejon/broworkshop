@@ -30,7 +30,7 @@ export function scopes(host, { song, mic, ctx }) {
             canvas);
         host.appendChild(el);
         const r = { key, el, kind, level: 0 };
-        r.view = kind === 'env' ? peakScope(canvas, { history: 600, color: () => color })
+        r.view = kind === 'env' ? peakScope(canvas, { history: 2048, color: () => color })
                                 : oscilloscope(canvas, { color });
         return r;
     }
