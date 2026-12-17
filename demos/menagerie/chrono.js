@@ -17,7 +17,8 @@
 // <out> (default <the app's cache folder>/chrono/<ids>.png; the path is
 // printed), the same facts as text beside it (.txt), and the runs (.runs.json).
 // --ramp=<from>:<to>:<s> eases its pace from one to the other over s seconds,
-// recorded throughout (its changes of gait: --ramp=1:8:4).
+// recorded throughout (its changes of gait: --ramp=1:8:4); --hold=<s> records
+// that many seconds more at the last pace.
 // --dump=<text> logs every curve whose name holds it, a sample a line (--dump=bob).
 // --why=<t0>:<t1> logs, sample by sample over that window, the vertical
 // acceleration each height curve makes (bob, dipped, hip, ...) beside the
@@ -29,7 +30,7 @@ import { Beast, bodyOf } from "/lib/nature/beast.js";
 const fs = require('fs');
 const args = bro.app.argv, opt = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const ids = args.filter((a) => !a.startsWith('-'));
-const ramp = opt('ramp')?.split(':').map(Number);
+const ramp = opt('ramp')?.split(':').map(Number), hold = Number(opt('hold') ?? 0);
 const paces = (opt('pace') ?? '5').split(',').map(Number), cycles = Number(opt('cycles') ?? 2), dt = 1 / 240;
 const sets = (s) => Object.fromEntries((s ?? '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
 for (let i = 0; i < 4000 && !globalThis.herd?.ready; i++) { wallSleep(10); advanceTime(16); }
@@ -71,7 +72,7 @@ function take(id, name, set, pace) {
     last = b.creature.cycle;
     // --ramp=<from>:<to>:<s>: its pace eased from one to the other over s seconds
     // (through its gaits' changes), recorded throughout, rather than whole cycles.
-    for (let k = 0; ramp ? k * dt <= ramp[2] : wraps < cycles && k < 10 / dt; k++) {
+    for (let k = 0; ramp ? k * dt <= ramp[2] + hold : wraps < cycles && k < 10 / dt; k++) {
         if (ramp) b.going = ramp[0] + (ramp[1] - ramp[0]) * Math.min(1, k * dt / ramp[2]);
         rec.sample(k * dt);
         b.step(dt);
