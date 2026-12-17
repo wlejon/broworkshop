@@ -217,6 +217,18 @@ function motion(b, kind) {
         }
         sheet(`${kind.id}_${gait}`);
     }
+    // Grazing, its head let down to the grass: from its side, from before it and from its quarter, as it lowers and once it is down.
+    b.put(0, 0);
+    Object.assign(b, { going: 0, turn: 0, down: 0, look: 0 });
+    for (let i = 0; i < 120; i++) b.step(1 / 60);
+    b.down = 1;
+    for (const [t, n] of [['lowering', 30], ['down', 150]]) {
+        for (let i = 0; i < n; i++) b.step(1 / 60);
+        shoot(`graze ${t}, side`, [b.x + 8, 0.5 * H, b.z], [b.x, 0.5 * H, b.z], { size: 1.25 * H });
+        shoot(`graze ${t}, before`, [b.x + 1.2 * H, 0.6 * H, b.z + 2.6 * H], [b.x, 0.4 * H, b.z], { fov: 30 });
+        shoot(`graze ${t}, quarter`, [b.x + 2.4 * H, 0.45 * H, b.z + 1.4 * H], [b.x, 0.45 * H, b.z], { fov: 30 });
+    }
+    sheet(`${kind.id}_graze`);
 }
 
 // --birds: each flock feeding, close and low beside it, and in flight from below and from the side (birds.png).
