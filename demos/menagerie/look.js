@@ -102,6 +102,18 @@ function form(b, kind, made) {
     shoot('fore legs, front', [0, 0.32 * H, 6], [0, 0.32 * H, fore], { size: 0.7 * H });
 }
 
+// A reference photograph cut from its white ground by a matting model (bro.vision's BiRefNet,
+// its weights at --matte=<file>, else brovisionml's beside this checkout), so a white patch on a
+// black and white beast stays the beast; with no weights, traced by colour from its edges.
+let birefnet;
+function matteOf(ref) {
+    if (birefnet === undefined) {
+        const path = args.find((a) => a.startsWith('--matte='))?.slice(8) ?? `${bro.app.dir}/../../../brovisionml/weights/triposplat/background_removal/birefnet.safetensors`;
+        try { birefnet = bro.vision.loadBirefnet(path, { modelSize: 1024 }); } catch (e) { console.log(`LOOK no matting model (${e.message}): references traced by colour`); birefnet = null; }
+    }
+    return birefnet ? birefnet.removeBackground({ width: ref.width, height: ref.height, data: ref.pixels }).mask : null;
+}
+
 /**
  * Its outline against its reference pictures' (<refs>/<id>_side.png, _front,
  * _back: photographs on white), square on: the reference, it, and the two laid
@@ -121,7 +133,7 @@ function against(b, kind, refs, made) {
         const refPath = `${refs}/${kind.id}_${view}.png`, ref = bro.image.decodeOriented(refPath);
         if (!ref.width) continue;
         shoot(`${view}, it`, eye, [eye[0] ? 0 : 0, 0.5 * H, eye[0] ? zc : 0], { size: 1.6 * H });
-        const mine = bro.image.decodeOriented(panels.pop().path), crown = { crown: !!kind.crown }, tm = { ...trace(mine, { on: 'black' }), ...crown }, tr = { ...trace(ref, { on: 'white' }), ...crown };
+        const mine = bro.image.decodeOriented(panels.pop().path), crown = { crown: !!kind.crown }, tm = { ...trace(mine, { on: 'black' }), ...crown }, tr = { ...trace(ref, { on: 'white', matte: matteOf(ref) }), ...crown };
         const o = overlay(tm, tr), save = (name, img) => { const path = `${out}/_${name}_${view}.png`; bro.image.encodePngFile(path, img.pixels, img.width, img.height, 4); return path; };
         // The reference and it on one grid (tenths of the withers' height), and their outlines laid over one another.
         panels.push({ path: save('ref', framed(ref, tr)), label: `${view}, reference (grid: 0.1 withers)` });
