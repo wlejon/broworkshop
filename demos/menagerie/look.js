@@ -150,9 +150,18 @@ function against(b, kind, refs, made) {
 function crossing(b, kind, gait, span) {
     const at = (i, k) => b.creature.boneWorld(`leg${i}.${k}`).slice(12, 15), legs = kind.frame.legs;
     const near = { fore: Infinity, hind: Infinity }, strike = [Infinity, Infinity];
+    // (And how it carries itself: its head's rise and fall against its withers,
+    // its body's pitch (the line from its hips to its chest), and how far its
+    // back bends, loin against chest; degrees.)
+    const W = (n) => b.creature.boneWorld(n), pitch = (m) => Math.atan2(-m[9], Math.hypot(m[8], m[10])) * 180 / Math.PI;
+    const span3 = () => ({ lo: Infinity, hi: -Infinity }), head = span3(), body = span3(), flex = span3();
+    const note = (r, v) => { r.lo = Math.min(r.lo, v); r.hi = Math.max(r.hi, v); };
     const n = Math.ceil(span * 60);
     for (let s = 0; s < n; s++) {
         b.step(span / n);
+        const ch = W('chest'), lo = W('loin');
+        const pe = W('pelvis'), line = Math.atan2(ch[13] - pe[13], Math.hypot(ch[12] - pe[12], ch[14] - pe[14])) * 180 / Math.PI;
+        note(head, W('head')[13] - ch[13]); note(body, line); note(flex, pitch(lo) - pitch(ch));
         // (It faces +z, its middle at b.x.)
         legs.forEach((l, i) => { for (const k of [2, 3]) near[l.fore ? 'fore' : 'hind'] = Math.min(near[l.fore ? 'fore' : 'hind'], l.side * (at(i, k)[0] - b.x)); });
         for (const side of [1, -1]) {
@@ -161,6 +170,8 @@ function crossing(b, kind, gait, span) {
         }
     }
     console.log(`LOOK ${kind.id} ${gait} legs: nearest the middle fore ${(100 * near.fore).toFixed(1)} cm, hind ${(100 * near.hind).toFixed(1)} cm; hind foot to fore ${strike.map((v) => (100 * v).toFixed(1)).join(' / ')} cm`);
+    const r = (x, k = 1) => (k * (x.hi - x.lo)).toFixed(1);
+    console.log(`LOOK ${kind.id} ${gait} carriage: head rises and falls ${r(head, 100)} cm on its withers; body pitches ${r(body)}°, back bends ${r(flex)}°`);
 }
 
 /** Its side as it goes at each gait, a frame every `gap` s. */

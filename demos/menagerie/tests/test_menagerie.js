@@ -56,7 +56,7 @@ test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
     check(fled.length >= 1, `deer bolted: ${deer.map((d) => `${d.kind.id} ${fastest.get(d).toFixed(1)} m/s`).join(', ')}`);
     screenshot('menagerie_hunt.png');
     for (let k = 0; k < 900 && herd.each.some((b) => b.wild && b.wild.state !== 'free'); k++) run(0.1);
-    for (const b of [leopard, ...deer]) check(b.wild.state === 'free' && Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 3, `${b.kind.name} home (${b.wild.state})`);
+    for (const b of [leopard, ...deer]) check(b.wild.state === 'free' && Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 3, `${b.kind.name} home (${b.wild.state}, ${Math.hypot(b.x - b.home[0], b.z - b.home[1]).toFixed(1)} m from it)`);
 });
 
 test('the starlings feed on the ground and go up as a beast comes near', () => {
