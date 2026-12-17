@@ -2,8 +2,11 @@
 //
 //   bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- <id> [<id2>]
 //       [--pace=<m/s>[,<m/s>]] [--set=<gait>.<key>=<value>,...] [--b=<gait>.<key>=<value>,...]
-//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--ramp=<from>:<to>:<s>] [--dump=<curve>] [--why=<t0>:<t1>] [--parts]
+//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--ramp=<from>:<to>:<s>] [--dump=<curve>] [--why=<t0>:<t1>] [--parts] [--strobe]
 //
+// --strobe also draws the motion as the body itself at true scale, no numbers
+// (bro.chrono.strobe), to <out>.strobe.png: the image to see a motion by. Hand
+// it alone to a fresh reader and have them describe it in plain words.
 // <id> is a KINDS id in main.js (cow, hind, stag, horse, bear, leopard, hare,
 // ...; an unknown one lists them). It goes at --pace (m/s, default 5) and is
 // recorded over --cycles whole cycles of its gait at 240 samples a second by
@@ -93,6 +96,13 @@ fs.mkdirSync(out.replace(/\/[^/]*$/, ''), { recursive: true });
 const r = bro.chrono.render({ title, runs }, { path: out, ownSize: !!ids[1] });
 fs.writeFileSync(out.replace(/\.png$/, '.txt'), r.text + '\n');
 fs.writeFileSync(out.replace(/\.png$/, '.runs.json'), JSON.stringify(runs));
+// --strobe: also the body itself at true scale with no numbers (bro.chrono.strobe),
+// beside it as <out>.strobe.png; the whole take when --ramp.
+if (args.includes('--strobe')) {
+    const sp = out.replace(/\.png$/, '.strobe.png');
+    bro.chrono.strobe({ title, runs }, { path: sp, whole: !!ramp });
+    console.log(`chrono: wrote ${sp}`);
+}
 console.log(`chrono: wrote ${out}\n${r.text}`);
 // --dump=<text>: every curve whose name holds it, sample by sample, to the log.
 if (opt('dump')) for (const run of runs) for (const [name, c] of Object.entries(run.curves)) {
