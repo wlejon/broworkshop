@@ -39,6 +39,13 @@ of the beasts and of the other flock's patch. `herd.flocks` has them
 gone up), `leave()`. A kind of bird (`BIRDS`) is its plumage.js look standing
 and flying, its numbers, size, nerve and flight.
 
+A grey heron (`heron.js`, lib/nature's heron given the meadow for its place)
+hunts the grass behind the paddocks as herons hunt voles: it stands, stalks
+and strikes, and a beast within 4.5 m (one running, 8 m) puts it up; it rows
+off along the row and comes down behind another paddock, clear of the beasts,
+and of itself goes on to another when it tires of a place. `herd.heron` has
+`at`, `aloft`, `doing`, `feet`, `leave(eye)`.
+
 `globalThis.herd` drives it from a headless script:
 
 - `each`, `KINDS`: the beasts and what each is made of; `focus(i)` looks at
@@ -52,6 +59,7 @@ and flying, its numbers, size, nerve and flight.
 
 `tests/test_menagerie.js`: every beast is in its paddock, they go about by
 themselves, the horse walks, trots and gallops as asked, the leopard stalks
-and rushes and a deer bolts and all go home, the starlings and then the
+and rushes and a deer bolts and all go home, the heron goes up as the horse
+comes near and comes down elsewhere, the starlings and then the
 goldfinches go up as the horse comes among them and come down again, each
 flock on its own grass, and a crowd comes and goes.

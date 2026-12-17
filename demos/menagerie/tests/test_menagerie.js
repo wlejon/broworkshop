@@ -59,6 +59,20 @@ test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
     for (const b of [leopard, ...deer]) check(b.wild.state === 'free' && Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 3, `${b.kind.name} home (${b.wild.state}, ${Math.hypot(b.x - b.home[0], b.z - b.home[1]).toFixed(1)} m from it)`);
 });
 
+test('the heron hunts behind the paddocks and goes up as a beast comes near', () => {
+    const { heron } = herd, horse = herd.each.find((b) => b.kind.id === 'horse');
+    for (let k = 0; k < 300 && heron.aloft; k++) run(0.1);
+    const [x, , z] = heron.at;
+    check(!heron.aloft && z < -4 && z > -12, `hunting the grass behind them (${heron.doing} at ${x.toFixed(1)}, ${z.toFixed(1)})`);
+    horse.put(x + 3, z);
+    for (let k = 0; k < 20 && !heron.aloft; k++) run(0.1);
+    check(heron.aloft, `up as it came near (${heron.doing})`);
+    horse.put(...horse.home);
+    for (let k = 0; k < 400 && heron.aloft; k++) run(0.1);
+    const [x1, , z1] = heron.at, moved = Math.hypot(x1 - x, z1 - z);
+    check(!heron.aloft && moved > 6 && heron.feet.every((f) => Math.abs(f[1]) < 0.05), `down again on the grass elsewhere (${moved.toFixed(1)} m off, ${heron.doing})`);
+});
+
 for (const name of ['starlings', 'goldfinches']) test(`the ${name} feed on the ground and go up as a beast comes near`, () => {
     const starlings = herd[name], was = starlings.flushed;
     for (let k = 0; k < 300 && starlings.aloft; k++) run(0.1);

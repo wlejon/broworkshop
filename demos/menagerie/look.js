@@ -212,6 +212,20 @@ if (flag('birds')) {
         const one = f.each.find((b) => b.path)?.at ?? f.at;
         shoot(`${f.kind}, one flying`, [one[0] + 1.2, one[1], one[2] + 1.2], one, { fov: 30 });
     }
+    // The heron, hunting, then put up by its place's own reasons and rowing off.
+    const h = herd.heron;
+    for (let i = 0; i < 400 && h.aloft; i++) h.update(0.1);
+    for (let i = 0; i < 60; i++) h.update(1 / 30);
+    let [x, y, z] = h.at;
+    shoot(`heron, ${h.doing}`, [x + 2.2, 0.75, z + 2.2], [x, 0.55, z], { fov: 40 });
+    shoot('heron, side', [x + 3.2, 0.6, z], [x, 0.55, z], { fov: 30 });
+    h.leave([x, 0, z]);
+    for (let i = 0; i < 60; i++) h.update(1 / 30);
+    [x, y, z] = h.at;
+    shoot(`heron, ${h.doing}`, [x + 3, y, z + 3], [x, y, z], { fov: 40 });
+    for (let i = 0; i < 45; i++) h.update(1 / 30);
+    [x, y, z] = h.at;
+    shoot(`heron, ${h.doing}, below`, [x + 2.5, y - 2, z + 2.5], [x, y, z], { fov: 40 });
     sheet('birds');
     scene.setExposure({ mode: 'fixed', ev: 15 });
 }
