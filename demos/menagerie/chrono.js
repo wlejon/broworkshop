@@ -2,7 +2,7 @@
 //
 //   bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- <id> [<id2>]
 //       [--pace=<m/s>[,<m/s>]] [--set=<gait>.<key>=<value>,...] [--b=<gait>.<key>=<value>,...]
-//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--ramp=<from>:<to>:<s>] [--dump=<curve>] [--why=<t0>:<t1>]
+//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--ramp=<from>:<to>:<s>] [--dump=<curve>] [--why=<t0>:<t1>] [--parts]
 //
 // <id> is a KINDS id in main.js (cow, hind, stag, horse, bear, leopard, hare,
 // ...; an unknown one lists them). It goes at --pace (m/s, default 5) and is
@@ -19,6 +19,8 @@
 // --why=<t0>:<t1> logs, sample by sample over that window, the vertical
 // acceleration each height curve makes (bob, dipped, hip, ...) beside the
 // body's, to find which part of the rig a spike comes from.
+// --parts logs each spine segment's rise and slope, pelvis to head, and how its
+// rise goes with the withers' height, to find which part makes a head's bob.
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 
 const fs = require('fs');
@@ -74,7 +76,7 @@ function take(id, name, set, pace) {
     }
     b.node.destroy();
     kind.frame.gaits = JSON.parse(kept);
-    return rec.run();
+    return Object.assign(rec.run(), { spine });
 }
 
 const id = ids[0] ?? 'horse', [p0, p1] = paces;
@@ -118,4 +120,24 @@ if (opt('why')) {
         }
         console.log(`chrono: ${run.name}, acceleration (g) each height makes, t then: ${body ? body[0] : '-'} | ${cols.map(([n]) => n).join(' | ')}\n${rows.join('\n')}`);
     }
+}
+// --parts: what each segment of the spine, pelvis to head, adds to the height
+// of the next: its rise (cm) and its slope (deg, nose up) over the take, and
+// how its rise goes with the withers' height (r: +1 together, -1 against).
+// The rises from chest to head add up to "head above withers".
+if (args.includes('--parts')) for (const run of runs) {
+    const withers = run.curves['withers height above standing']?.values.map(([, v]) => v);
+    const corr = (a, c) => {
+        const n = a.length, ma = a.reduce((s, x) => s + x, 0) / n, mc = c.reduce((s, x) => s + x, 0) / n;
+        let sac = 0, saa = 0, scc = 0;
+        for (let i = 0; i < n; i++) { sac += (a[i] - ma) * (c[i] - mc); saa += (a[i] - ma) ** 2; scc += (c[i] - mc) ** 2; }
+        return saa && scc ? sac / Math.sqrt(saa * scc) : 0;
+    };
+    const range = (v) => { const lo = Math.min(...v), hi = Math.max(...v); return `${lo.toFixed(2)} .. ${hi.toFixed(2)} (swing ${(hi - lo).toFixed(2)})`; };
+    const lines = run.spine.slice(1).map((to, k) => {
+        const rise = run.frames.map((f) => 100 * (f.segs[k][3] - f.segs[k][1]));
+        const slope = run.frames.map((f) => Math.atan2(f.segs[k][3] - f.segs[k][1], f.segs[k][2] - f.segs[k][0]) * 180 / Math.PI);
+        return `  ${run.spine[k]} -> ${to}: rise ${range(rise)} cm, slope ${range(slope)} deg${withers ? `, r with withers ${corr(rise, withers).toFixed(2)}` : ''}`;
+    });
+    console.log(`chrono: ${run.name}, the spine's segments, pelvis to head\n${lines.join('\n')}`);
 }
