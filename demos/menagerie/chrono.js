@@ -2,7 +2,7 @@
 //
 //   bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- <id> [<id2>]
 //       [--pace=<m/s>[,<m/s>]] [--set=<gait>.<key>=<value>,...] [--b=<gait>.<key>=<value>,...]
-//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--dump=<curve>]
+//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--ramp=<from>:<to>:<s>] [--dump=<curve>]
 //
 // <id> is a KINDS id in main.js (cow, hind, stag, horse, bear, leopard, hare,
 // ...; an unknown one lists them). It goes at --pace (m/s, default 5) and is
@@ -13,12 +13,15 @@
 // with its gaits changed as given (--set changes the first take's). Writes
 // <out> (default <the app's cache folder>/chrono/<ids>.png; the path is
 // printed), the same facts as text beside it (.txt), and the runs (.runs.json).
+// --ramp=<from>:<to>:<s> eases its pace from one to the other over s seconds,
+// recorded throughout (its changes of gait: --ramp=1:8:4).
 // --dump=<text> logs every curve whose name holds it, a sample a line (--dump=bob).
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 
 const fs = require('fs');
 const args = bro.app.argv, opt = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const ids = args.filter((a) => !a.startsWith('-'));
+const ramp = opt('ramp')?.split(':').map(Number);
 const paces = (opt('pace') ?? '5').split(',').map(Number), cycles = Number(opt('cycles') ?? 2), dt = 1 / 240;
 const sets = (s) => Object.fromEntries((s ?? '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
 for (let i = 0; i < 4000 && !globalThis.herd?.ready; i++) { wallSleep(10); advanceTime(16); }
@@ -49,13 +52,16 @@ function take(id, name, set, pace) {
     const tail = bones.filter((n) => /^tail\d+$/.test(n));
     const rec = bro.chrono.recorder(b.creature, { name, legs, chains: tail.length ? [spine, ['pelvis', ...tail]] : [spine] });
     // Up to speed, then from where a cycle begins.
-    Object.assign(b, { going: pace });
+    Object.assign(b, { going: ramp ? ramp[0] : pace });
     for (let i = 0; i < 960; i++) b.step(dt);
     let last = b.creature.cycle;
     for (let g = 0; g < 2400; g++) { b.step(dt); const c = b.creature.cycle; if (c < last) break; last = c; }
     let wraps = 0;
     last = b.creature.cycle;
-    for (let k = 0; wraps < cycles && k < 10 / dt; k++) {
+    // --ramp=<from>:<to>:<s>: its pace eased from one to the other over s seconds
+    // (through its gaits' changes), recorded throughout, rather than whole cycles.
+    for (let k = 0; ramp ? k * dt <= ramp[2] : wraps < cycles && k < 10 / dt; k++) {
+        if (ramp) b.going = ramp[0] + (ramp[1] - ramp[0]) * Math.min(1, k * dt / ramp[2]);
         rec.sample(k * dt);
         b.step(dt);
         const c = b.creature.cycle; if (c < last) wraps++; last = c;
@@ -73,7 +79,7 @@ const runs = [take(id, second ? 'X' : id, sets(opt('set')), p0)];
 if (second) runs.push(second);
 const title = opt('title') ?? (ids[1] ? `${id} (X) and ${ids[1]} (Y) at ${paces.join(' and ')} m/s`
     : opt('b') ? `${id} at ${paces.join(' and ')} m/s: X as it is, Y with ${opt('b')}`
-    : p1 !== undefined ? `${id} at ${p0} m/s (X) and ${p1} m/s (Y)` : `${id} at ${p0} m/s`);
+    : p1 !== undefined ? `${id} at ${p0} m/s (X) and ${p1} m/s (Y)` : ramp ? `${id} going from ${ramp[0]} to ${ramp[1]} m/s over ${ramp[2]} s` : `${id} at ${p0} m/s`);
 const out = opt('out') ?? `${bro.app.cacheDir}/chrono/${[...ids, ...paces].join('_') || 'horse'}.png`;
 fs.mkdirSync(out.replace(/\/[^/]*$/, ''), { recursive: true });
 const r = bro.chrono.render({ title, runs }, { path: out, ownSize: !!ids[1] });
