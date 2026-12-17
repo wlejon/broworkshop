@@ -20,11 +20,15 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 // Its nostrils: large, flaring commas at the sides of its muzzle's front.
+// (Measured along its face, from its brow (y 1.97, z 1.04) down to its nose,
+// and out from that line toward its face's front.)
 fn nostril(p: vec3<f32>) -> f32 {
-    if (p.z < 1.52) { return 0.0; }
+    let along = (p.y - 1.97) * -0.894 + (p.z - 1.04) * 0.447;
+    let out = (p.y - 1.97) * 0.447 + (p.z - 1.04) * 0.894;
+    if (along < 0.5) { return 0.0; }
     let ax = abs(p.x) - 0.047;
-    let q = vec2<f32>(ax / 0.8, (p.y - 1.585 - 0.4 * ax) / 1.5);
-    return smoothstep(0.02, 0.014, length(q)) * smoothstep(1.565, 1.6, p.z);
+    let q = vec2<f32>(ax / 0.8, (out - 0.005 - 0.4 * ax) / 1.5);
+    return smoothstep(0.02, 0.014, length(q)) * smoothstep(0.54, 0.575, along);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {

@@ -18,7 +18,7 @@ import { Beast, bodyOf } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
 import { COW_DOWN } from "/lib/nature/cow.js";
 import { topology } from "/lib/nature/inspect.js";
-import { framed, overlay, trace } from "/lib/nature/silhouette.js";
+import { framed, measure, overlay, profile, trace } from "/lib/nature/silhouette.js";
 
 const args = bro.app.argv, flag = (f) => args.includes(`--${f}`);
 const out = args.find((a) => a.startsWith('--out='))?.slice(6) ?? `${bro.app.cacheDir}/look`;
@@ -100,8 +100,16 @@ function form(b, kind, made) {
  * _back: photographs on white), square on: the reference, it, and the two laid
  * over one another (silhouette.js), and how they differ.
  */
-function against(b, kind, refs) {
+function against(b, kind, refs, made) {
     const H = kind.top, zs = kind.frame.at.map((p) => p[2]), zc = (Math.min(...zs) + Math.max(...zs)) / 2;
+    // Its head beside the reference's (<id>_head_side.png, _head_front), framed as form() frames it.
+    const { at: head, size: hs } = headOf(b, kind, made);
+    for (const [view, eye] of [['head_side', [6, head[1], head[2]]], ['head_front', [0, head[1], 6]]]) {
+        const refPath = `${refs}/${kind.id}_${view}.png`;
+        if (!bro.image.decodeOriented(refPath).width) continue;
+        panels.push({ path: refPath, label: `${view.replace('_', ', ')}: reference` });
+        shoot(`${view.replace('_', ', ')}: it`, eye, head, { size: 1.35 * hs });
+    }
     for (const [view, eye] of [['side', [8, 0.5 * H, zc]], ['front', [0, 0.5 * H, 8]], ['back', [0, 0.5 * H, -8]]]) {
         const refPath = `${refs}/${kind.id}_${view}.png`, ref = bro.image.decodeOriented(refPath);
         if (!ref.width) continue;
@@ -113,6 +121,16 @@ function against(b, kind, refs) {
         panels.push({ path: save('it', framed(mine, tm)), label: `${view}, it` });
         panels.push({ path: save('vs', o), label: `${view}: reference only red, it only cyan; iou ${o.iou}` });
         console.log(`LOOK ${kind.id} ${view}: iou ${o.iou} by band ${JSON.stringify(o.bands)}`);
+        if (view === 'side') {
+            // Its outline and the reference's in its own metres: the eye looks at
+            // 0.5 H high, at zc, from +x, so its head (+z) is to the left.
+            const g = measure(tm).ground, mpp = 0.5 * H / (g - mine.height / 2), zOf = (X) => zc - (X - mine.width / 2) * mpp;
+            const cols = [];
+            for (let X = 0; X < mine.width; X += Math.max(1, Math.round(0.05 / mpp))) cols.push(X);
+            const f = (p) => (p ? `${(p[0] * mpp).toFixed(2)}/${(p[1] * mpp).toFixed(2)}` : '   -     ');
+            const rows = profile(tm, tr, cols).filter((p) => p.model || p.ref).map((p) => `z ${zOf(p.X).toFixed(2)}: it ${f(p.model)}  ref ${f(p.ref)}`);
+            console.log(`LOOK ${kind.id} profile (top/under, m):\n  ${rows.join('\n  ')}`);
+        }
         console.log(`LOOK ${kind.id} ${view}: it ${JSON.stringify(o.model)} / reference ${JSON.stringify(o.ref)} (withers heights)`);
     }
 }
@@ -136,17 +154,21 @@ for (const id of ids) {
     const kind = herd.KINDS.find((k) => k.id === id);
     if (!kind) { console.log(`LOOK no kind ${id}`); continue; }
     const opts = kind.opts(), made = bro.creature.flesh(kind.parts(), { cell: opts.cell, melt: opts.melt, share: opts.share }), { pieces, holes } = topology(made, kind.frame);
-    console.log(`LOOK ${id}: ${pieces.length} piece(s), genus ${pieces.map((p) => p.genus).join(', ')}, ${pieces[0].over} pinched edges; holes ${holes.map((h) => `${h.bones.join('+')} at ${h.at}`).join('; ') || 'none'}`);
+    const loose = pieces.slice(1).map((p) => `${p.vertices} vertices at ${p.at.map((v) => v.toFixed(2))}`).join('; ');
+    console.log(`LOOK ${id}: ${pieces.length} piece(s)${loose ? ` (loose: ${loose})` : ''}, genus ${pieces.map((p) => p.genus).join(', ')}, ${pieces[0].over} pinched edges; holes ${holes.map((h) => `${h.bones.join('+')} at ${h.at}`).join('; ') || 'none'}`);
     let b = await make(kind, false);
     form(b, kind, made);
     sheet(`${id}_form`);
-    if (flag('ref')) { against(b, kind, args.find((a) => a.startsWith('--refs='))?.slice(7) ?? `${bro.app.cacheDir}/refs`); sheet(`${id}_ref`); }
+    if (flag('ref')) { against(b, kind, args.find((a) => a.startsWith('--refs='))?.slice(7) ?? `${bro.app.cacheDir}/refs`, made); sheet(`${id}_ref`); }
     if (flag('motion') && !kind.lies) motion(b, kind);
     b.node.destroy();
     if (flag('dress')) {
+        // (A coat is far darker than the clay: about two stops more light.)
+        scene.setExposure({ mode: 'fixed', ev: 13 });
         b = await make(kind, true);
         form(b, kind, made);
         sheet(`${id}_dress`);
+        scene.setExposure({ mode: 'fixed', ev: 15 });
         b.node.destroy();
     }
 }
