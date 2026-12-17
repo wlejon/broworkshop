@@ -6,7 +6,7 @@
 // rather than gallop; one lying does not get up.
 
 /** How each kind is with the rest: 'hunter', 'prey', 'big' (kept clear of), or none. */
-export const ROLES = { leopard: 'hunter', bear: 'big', hind: 'prey', stag: 'prey', horse: 'prey', cow: 'prey', hare: 'prey', courser: 'prey', strider: 'prey', puff: 'prey', faun: 'prey' };
+export const ROLES = { leopard: 'hunter', bear: 'big', hind: 'prey', stag: 'prey', horse: 'prey', cow: 'prey', hare: 'prey', courser: 'prey', strider: 'prey', puff: 'prey', faun: 'prey', hexa: 'prey' };
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };

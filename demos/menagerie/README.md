@@ -15,8 +15,9 @@ creature-lab's invented runner: a fox's head on the courser's legs, its tail
 a brush streaming out behind it) and a puff (`puff.js`, a ball of feathers on
 the same legs, an owl's flat face and great gold eyes looking ahead) and a
 faun (`faun.js`, upright on the same legs, a goat's horned head, its long arms
-swinging against its legs as it walks and driven as it runs), all made of
-`anatomy.js`'s pieces.
+swinging against its legs as it walks and driven as it runs) and a hexa
+(`hexa.js`, a gazelle-like browser on six legs, walking in a ripple up each
+side and running by tripods), all made of `anatomy.js`'s pieces.
 
 They graze on a step at a time, look up, call and wander within their
 paddocks. A chip in the bar, or a beast's label, takes the eye to it and

@@ -17,6 +17,7 @@ import { COURSER, courserOpts, courserParts } from "/lib/nature/courser.js";
 import { STRIDER, striderOpts, striderParts } from "/lib/nature/strider.js";
 import { PUFF, puffOpts, puffParts } from "/lib/nature/puff.js";
 import { FAUN, faunOpts, faunParts } from "/lib/nature/faun.js";
+import { HEXA, hexaOpts, hexaParts } from "/lib/nature/hexa.js";
 import { footing } from "/lib/nature/footing.js";
 import { wild } from "./wild.js";
 import { BIRDS, createFlock } from "./birds.js";
@@ -41,6 +42,7 @@ const KINDS = [
     { id: 'strider', name: 'Strider', frame: STRIDER, parts: striderParts, opts: striderOpts, hook: 'fur', uniforms: (i) => ({ tone: 1, own: 3.7 * i }), top: 1.4 },
     { id: 'puff', name: 'Puff', frame: PUFF, parts: puffParts, opts: puffOpts, hook: 'courser', uniforms: (i) => ({ tone: 1, own: 5.3 * i }), top: 1.25 },
     { id: 'faun', name: 'Faun', frame: FAUN, parts: faunParts, opts: faunOpts, hook: 'fur', uniforms: (i) => ({ tone: 1, own: 6.1 * i }), top: 1.45 },
+    { id: 'hexa', name: 'Hexa', frame: HEXA, parts: hexaParts, opts: hexaOpts, hook: 'fur', uniforms: (i) => ({ tone: 1, own: 7.3 * i }), top: 1.8 },
 ];
 /** How far apart their paddocks are (m), and how far each wanders in its own. */
 const APART = 8.5, ROAM = 2.6;
