@@ -65,6 +65,14 @@ and of itself goes on to another when it tires of a place. `herd.heron` has
   `lib/nature/beast.js`): what a crowd of the engine's creatures costs.
   `add(0)` leaves none.
 
+`chrono.js` draws a beast's gait over time with `bro.chrono` (bro's
+docs/chrono-api.js; how to read the image: docs/chrono.md): its side as it
+goes, its footfalls and how far each planted foot slides, its rise and fall
+and its hip's acceleration against free fall, alone or against a second
+beast or the same beast with its gait changed:
+
+    bro-headless demos/menagerie demos/menagerie/chrono.js -- horse --pace=7 --b=gallop.duty=0.38
+
 `tests/test_menagerie.js`: every beast is in its paddock, they go about by
 themselves, the horse walks, trots and gallops as asked, the leopard stalks
 and rushes and a deer bolts and all go home, the heron goes up as the horse
