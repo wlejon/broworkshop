@@ -1,0 +1,61 @@
+// An iguana's skin (coat.bk, no hair): small scales, each a little domed and
+// darker at its edges, a few brighter or duller than the rest; its eye wet,
+// gold (eye.bk). (lib/nature/iguana.js's frame.)
+module hook;
+
+import mesh;
+import coat;
+import eye;
+
+struct Params {
+    tone: f32,   // how light its skin is
+    own: f32,    // its own number
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.rest, 0.0);
+    return v;
+}
+
+fn h3(p: vec3<f32>) -> vec3<f32> {
+    let q = vec3<f32>(dot(p, vec3<f32>(127.1, 311.7, 74.7)), dot(p, vec3<f32>(269.5, 183.3, 246.1)), dot(p, vec3<f32>(113.5, 271.9, 124.6)));
+    return fract(sin(q) * 43758.5453);
+}
+
+// The nearest of the scattered points about p (in cells): x how far, y how far
+// the next is, z the nearest's own number.
+fn near(p: vec3<f32>) -> vec3<f32> {
+    let i = floor(p);
+    let f = p - i;
+    var d1 = 9.0;
+    var d2 = 9.0;
+    var id = 0.0;
+    for (var z: i32 = -1; z <= 1; z += 1) {
+        for (var y: i32 = -1; y <= 1; y += 1) {
+            for (var x: i32 = -1; x <= 1; x += 1) {
+                let g = vec3<f32>(x as f32, y as f32, z as f32);
+                let h = h3(i + g + 17.0 * params.own);
+                let d = g + 0.15 + 0.7 * h - f;
+                let l = length(d);
+                if (l < d1) { d2 = d1; d1 = l; id = h.x; } else if (l < d2) { d2 = l; }
+            }
+        }
+    }
+    return vec3<f32>(d1, d2, id);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.25, 0.15, 0.03)); }
+    // (Scales 3 mm across; lost in one another further off.)
+    let n = near(v.v1.xyz * 330.0);
+    let edge = smoothstep(0.0, 0.18, n.y - n.x);
+    let near_eye = smoothstep(4.0, 0.8, v.cam_dist);
+    let c = v.v0.xyz * mix(1.0, (0.62 + 0.38 * edge) * (0.85 + 0.3 * n.z), near_eye * 0.9 + 0.1);
+    var out = coat::shade(v, s, c, params.own, params.tone, 0.0);
+    out.roughness = 0.45;
+    out.specular = 0.3;
+    return out;
+}

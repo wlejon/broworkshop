@@ -97,7 +97,10 @@ export async function createStarlings(scene, beasts, homes) {
         flushed: 0,
         /** Up and off to other grass. */
         leave() { go(ground()); flock.flushed++; },
+        /** How many times it has been updated. */
+        ticks: 0,
         update(dt) {
+            flock.ticks++;
             if (!place) { place = ground(); for (const [i, b] of each.entries()) b.at = spot(place, i); }
             if (!flock.aloft) {
                 left -= dt;

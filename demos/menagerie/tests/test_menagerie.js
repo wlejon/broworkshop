@@ -66,8 +66,10 @@ test('the starlings feed on the ground and go up as a beast comes near', () => {
     // (The horse stood among them.)
     const horse = herd.each.find((b) => b.kind.id === 'horse'), at = starlings.at;
     horse.put(at[0] - 1.5, at[2]);
+    const nearest = () => Math.min(...starlings.each.map((s) => Math.hypot(s.at[0] - horse.x, s.at[2] - horse.z))).toFixed(2);
+    const before = nearest(), ticks = starlings.ticks;
     run(0.2);
-    check(starlings.flushed > was, `up as it came near (${starlings.flushed} ${was}, horse ${horse.x.toFixed(1)} ${horse.z.toFixed(1)}, flock ${at.map((v) => v.toFixed(1))}, aloft ${starlings.aloft})`);
+    check(starlings.flushed > was, `up as it came near (${starlings.flushed} ${was}, horse ${horse.x.toFixed(1)} ${horse.z.toFixed(1)}, flock ${at.map((v) => v.toFixed(1))}, nearest ${before} then ${nearest()}, updates ${starlings.ticks - ticks}, in herd ${herd.each.includes(horse)}, aloft ${starlings.aloft})`);
     run(1.5);
     check(starlings.each.filter((s) => s.at[1] > 1).length > starlings.each.length / 2, `aloft: ${starlings.each.filter((s) => s.at[1] > 1).length}`);
     screenshot('menagerie_starlings.png');

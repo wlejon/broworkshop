@@ -5,9 +5,11 @@ on a meadow under the sky (the engine's atmosphere), dressed in its coat of
 hair and its hook. A black and white cow standing and another lying
 (`lib/nature/cow.js`, halt's), a red deer hind and a stag (`deer.js`, the
 creek's), a bay horse (`horse.js`), a brown bear (`bear.js`), a leopard
-(`leopard.js`, its rosettes painted by `shaders/leopard.bk`) and a brown hare
-(`hare.js`, which hops, bounds and gallops, its hind feet down together), all
-made of `anatomy.js`'s pieces.
+(`leopard.js`, its rosettes painted by `shaders/leopard.bk`), a brown hare
+(`hare.js`, which hops, bounds and gallops, its hind feet down together) and a
+green iguana (`iguana.js`, its legs out from its sides, its trunk bending side
+to side as it goes, its scales `shaders/iguana.bk`'s), all made of
+`anatomy.js`'s pieces.
 
 They graze on a step at a time, look up, call and wander within their
 paddocks. A chip in the bar, or a beast's label, takes the eye to it and
