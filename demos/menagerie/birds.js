@@ -30,7 +30,8 @@ const STARLING = (() => {
         standing: {
             coat: (k) => (k > 9 ? [GREEN, INK] : k > 6 ? [INK, PURPLE] : k > 2 ? [mix(INK, GREEN, 0.4), FLECKED] : [INK, FLECKED]),
             wing: (t, u) => (t > 0.7 && u > 0.5 ? mix(INK, SPECK, 0.6) : t < 0.25 ? GREEN : INK),
-            bill: BILL, leg: LEG, tail: INK, long: 0.8, beak: 1.15,
+            // (Sleek, not round: its bill long and pointed, its legs long enough to walk on as it does, its tail short.)
+            bill: BILL, leg: LEG, tail: INK, long: 0.7, beak: 1.7, slim: 0.82, tall: 0.008,
         },
         // (A goldfinch's, made a starling's size.)
         flying: {
