@@ -44,10 +44,13 @@ function take(id, name, set, pace) {
     for (let i = 0; i < 90; i++) b.step(1 / 30);
     b.put(0, 0);
     const bones = kind.frame.bones.map((x) => x[0]);
+    // Legs named by side and place, fore (F), middle (M), hind (H); a body on
+    // one pair (a biped) has just L and R.
+    const pair = kind.frame.legs.length === 2, ORDER = ['LF', 'RF', 'LM', 'RM', 'LH', 'RH', 'L', 'R'];
     const legs = kind.frame.legs.map((l, i) => ({
-        name: `${l.side > 0 ? 'L' : 'R'}${l.fore ? 'F' : 'H'}`, foot: i, far: l.side < 0,
+        name: `${l.side > 0 ? 'L' : 'R'}${pair ? '' : l.fore ? 'F' : l.mid ? 'M' : 'H'}`, foot: i, far: l.side < 0,
         chain: [l.fore ? 'chest' : 'pelvis', ...bones.filter((n) => n.startsWith(`leg${i}.`))],
-    })).sort((a, c) => ['LF', 'RF', 'LH', 'RH'].indexOf(a.name) - ['LF', 'RF', 'LH', 'RH'].indexOf(c.name));
+    })).sort((a, c) => ORDER.indexOf(a.name) - ORDER.indexOf(c.name));
     const spine = ['pelvis', 'loin', 'chest', 'neck0', 'neck1', 'neck2', 'head'].filter((n) => bones.includes(n));
     const tail = bones.filter((n) => /^tail\d+$/.test(n));
     const rec = bro.chrono.recorder(b.creature, { name, legs, chains: tail.length ? [spine, ['pelvis', ...tail]] : [spine] });
