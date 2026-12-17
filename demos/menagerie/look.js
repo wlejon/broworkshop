@@ -120,7 +120,7 @@ function against(b, kind, refs, made) {
         const refPath = `${refs}/${kind.id}_${view}.png`, ref = bro.image.decodeOriented(refPath);
         if (!ref.width) continue;
         shoot(`${view}, it`, eye, [eye[0] ? 0 : 0, 0.5 * H, eye[0] ? zc : 0], { size: 1.6 * H });
-        const mine = bro.image.decodeOriented(panels.pop().path), tm = trace(mine, { on: 'black' }), tr = trace(ref, { on: 'white' });
+        const mine = bro.image.decodeOriented(panels.pop().path), crown = { crown: !!kind.crown }, tm = { ...trace(mine, { on: 'black' }), ...crown }, tr = { ...trace(ref, { on: 'white' }), ...crown };
         const o = overlay(tm, tr), save = (name, img) => { const path = `${out}/_${name}_${view}.png`; bro.image.encodePngFile(path, img.pixels, img.width, img.height, 4); return path; };
         // The reference and it on one grid (tenths of the withers' height), and their outlines laid over one another.
         panels.push({ path: save('ref', framed(ref, tr)), label: `${view}, reference (grid: 0.1 withers)` });

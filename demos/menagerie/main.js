@@ -28,7 +28,7 @@ const KINDS = [
     { id: 'hind', name: 'Red deer hind', frame: DEER, parts: () => deerParts(false), opts: () => deerOpts(false), hook: 'deer', uniforms: (i) => ({ tone: 1, own: 7.3 * i }), top: 1.7 },
     // (The leopard between the deer, whom it hunts.)
     { id: 'leopard', name: 'Leopard', frame: LEOPARD, parts: leopardParts, opts: leopardOpts, hook: 'leopard', uniforms: (i) => ({ tone: 1, own: 3.7 * i }), top: 0.8 },
-    { id: 'stag', name: 'Red deer stag', frame: DEER, parts: () => deerParts(true), opts: () => deerOpts(true), hook: 'deer', uniforms: (i) => ({ tone: 0.95, own: 7.3 * i }), top: 2.3 },
+    { id: 'stag', name: 'Red deer stag', frame: DEER, parts: () => deerParts(true), opts: () => deerOpts(true), hook: 'deer', uniforms: (i) => ({ tone: 0.95, own: 7.3 * i }), top: 2.3, crown: true },
     { id: 'bear', name: 'Brown bear', frame: BEAR, parts: bearParts, opts: bearOpts, hook: 'bear', uniforms: (i) => ({ tone: 1, own: 2.9 * i }), top: 1.1 },
     { id: 'hare', name: 'Brown hare', frame: HARE, parts: hareParts, opts: hareOpts, hook: 'hare', uniforms: (i) => ({ tone: 1, own: 4.3 * i }), top: 0.45 },
     { id: 'iguana', name: 'Green iguana', frame: IGUANA, parts: iguanaParts, opts: iguanaOpts, hook: 'iguana', uniforms: (i) => ({ tone: 1, own: 2.3 * i }), top: 0.25 },
