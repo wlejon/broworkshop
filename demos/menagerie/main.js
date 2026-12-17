@@ -16,6 +16,7 @@ import { IGUANA, iguanaOpts, iguanaParts } from "/lib/nature/iguana.js";
 import { COURSER, courserOpts, courserParts } from "/lib/nature/courser.js";
 import { STRIDER, striderOpts, striderParts } from "/lib/nature/strider.js";
 import { PUFF, puffOpts, puffParts } from "/lib/nature/puff.js";
+import { FAUN, faunOpts, faunParts } from "/lib/nature/faun.js";
 import { footing } from "/lib/nature/footing.js";
 import { wild } from "./wild.js";
 import { BIRDS, createFlock } from "./birds.js";
@@ -37,8 +38,9 @@ const KINDS = [
     { id: 'hare', name: 'Brown hare', frame: HARE, parts: hareParts, opts: hareOpts, hook: 'hare', uniforms: (i) => ({ tone: 1, own: 4.3 * i }), top: 0.45 },
     { id: 'iguana', name: 'Green iguana', frame: IGUANA, parts: iguanaParts, opts: iguanaOpts, hook: 'iguana', uniforms: (i) => ({ tone: 1, own: 2.3 * i }), top: 0.25 },
     { id: 'courser', name: 'Courser', frame: COURSER, parts: courserParts, opts: courserOpts, hook: 'courser', uniforms: (i) => ({ tone: 1, own: 4.1 * i }), top: 1.2 },
-    { id: 'strider', name: 'Strider', frame: STRIDER, parts: striderParts, opts: striderOpts, hook: 'strider', uniforms: (i) => ({ tone: 1, own: 3.7 * i }), top: 1.4 },
+    { id: 'strider', name: 'Strider', frame: STRIDER, parts: striderParts, opts: striderOpts, hook: 'fur', uniforms: (i) => ({ tone: 1, own: 3.7 * i }), top: 1.4 },
     { id: 'puff', name: 'Puff', frame: PUFF, parts: puffParts, opts: puffOpts, hook: 'courser', uniforms: (i) => ({ tone: 1, own: 5.3 * i }), top: 1.25 },
+    { id: 'faun', name: 'Faun', frame: FAUN, parts: faunParts, opts: faunOpts, hook: 'fur', uniforms: (i) => ({ tone: 1, own: 6.1 * i }), top: 1.45 },
 ];
 /** How far apart their paddocks are (m), and how far each wanders in its own. */
 const APART = 8.5, ROAM = 2.6;

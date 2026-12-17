@@ -13,8 +13,10 @@ to side as it goes, its scales `shaders/iguana.bk`'s) and a courser
 it runs, its feathers `shaders/courser.bk`'s) and a strider (`strider.js`,
 creature-lab's invented runner: a fox's head on the courser's legs, its tail
 a brush streaming out behind it) and a puff (`puff.js`, a ball of feathers on
-the same legs, an owl's flat face and great gold eyes looking ahead), all made
-of `anatomy.js`'s pieces.
+the same legs, an owl's flat face and great gold eyes looking ahead) and a
+faun (`faun.js`, upright on the same legs, a goat's horned head, its long arms
+swinging against its legs as it walks and driven as it runs), all made of
+`anatomy.js`'s pieces.
 
 They graze on a step at a time, look up, call and wander within their
 paddocks. A chip in the bar, or a beast's label, takes the eye to it and

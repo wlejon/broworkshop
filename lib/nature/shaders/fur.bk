@@ -1,6 +1,6 @@
-// The strider's coat (coat.bk): russet fur lying back, a little darker at
-// the roots, cream beneath; its eye large and amber (eye.bk).
-// (lib/nature/strider.js's frame.)
+// A coat of fur (coat.bk) in locks, a little lighter and darker by turns, its
+// colour painted; its eye round, its iris the colour its ball was given
+// (eye.bk). The strider (strider.js) and the faun (faun.js) wear it.
 module hook;
 
 import mesh;
@@ -21,8 +21,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
-    if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, vec3<f32>(0.3, 0.13, 0.02), 0.34); }
-    // (Its fur in locks, a little lighter and darker by turns.)
+    if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, v.v0.xyz, 0.34); }
     let at = v.v1.xyz * 260.0;
     let lock = coat::noise(at.xy + at.zx * 0.6) * 0.6 + coat::noise(at.zy * 2.3) * 0.4;
     let c = v.v0.xyz * mix(1.0, mix(0.84, 1.12, lock), coat::hair_of(v));
