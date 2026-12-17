@@ -2,7 +2,7 @@
 //
 //   bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- <id> [<id2>]
 //       [--pace=<m/s>[,<m/s>]] [--set=<gait>.<key>=<value>,...] [--b=<gait>.<key>=<value>,...]
-//       [--cycles=2] [--title=<text>] [--out=<file.png>]
+//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--dump=<curve>]
 //
 // <id> is a KINDS id in main.js (cow, hind, stag, horse, bear, leopard, hare,
 // ...; an unknown one lists them). It goes at --pace (m/s, default 5) and is
@@ -13,6 +13,7 @@
 // with its gaits changed as given (--set changes the first take's). Writes
 // <out> (default <the app's cache folder>/chrono/<ids>.png; the path is
 // printed), the same facts as text beside it (.txt), and the runs (.runs.json).
+// --dump=<text> logs every curve whose name holds it, a sample a line (--dump=bob).
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 
 const fs = require('fs');
@@ -79,3 +80,8 @@ const r = bro.chrono.render({ title, runs }, { path: out, ownSize: !!ids[1] });
 fs.writeFileSync(out.replace(/\.png$/, '.txt'), r.text + '\n');
 fs.writeFileSync(out.replace(/\.png$/, '.runs.json'), JSON.stringify(runs));
 console.log(`chrono: wrote ${out}\n${r.text}`);
+// --dump=<text>: every curve whose name holds it, sample by sample, to the log.
+if (opt('dump')) for (const run of runs) for (const [name, c] of Object.entries(run.curves)) {
+    if (!name.includes(opt('dump'))) continue;
+    console.log(`chrono: ${run.name} ${name} (${c.unit}), t v per line\n${c.values.map(([t, v]) => `${t.toFixed(4)} ${v.toFixed(3)}`).join('\n')}`);
+}
