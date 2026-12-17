@@ -46,7 +46,7 @@ are white ahead and red behind, and the light of its windows goes with it.
 | `strewn.js` | ballast, grass, birches |
 | `country.js` | the hedges, the trees in them, the houses |
 | `chimneys.js` | smoke from the houses' kitchen chimneys (the library's `smoke.bk`), carried off on the breeze: every house has its fire in when it is cold, some in summer for the kettle; and the railcar's exhaust, a pale haze over its pipes as it stands and a grey puff as it opens up, swept back as it goes |
-| `cattle.js`, `shaders/cow.bk` | a few black and white cows in the field behind, out from spring to autumn: they graze on a step at a time, look up as a car goes by, and two of them lie |
+| `cattle.js` (`lib/nature/cow.js`, `shaders/cow.bk` there) | a few black and white cows in the field behind, out from spring to autumn: they graze on a step at a time, look up as a car goes by, and two of them lie |
 | `birds.js` | jackdaws over the fields by day, when it is dry |
 | `fallen.js` | the birches' leaves: thick under each tree, over the platform and against its fence, between the sleepers; some coming down, and those by the rails thrown up after a car |
 | `matters.js`, `shaders/stuff.bk` | the matters things are made of, by number, and how each looks |

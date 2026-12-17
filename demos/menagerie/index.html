@@ -1,3 +1,17 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}canvas{width:100%;height:100%;display:block}</style></head>
-<body><canvas id="stage"></canvas><script type="module" src="main.js"></script></body></html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font:13px system-ui,sans-serif;color:#f4f1ea}
+canvas{width:100%;height:100%;display:block}
+#labels{position:absolute;inset:0;pointer-events:none}
+.label{position:absolute;transform:translate(-50%,-100%);padding:2px 8px;border-radius:9px;background:rgba(16,18,14,.55);white-space:nowrap;pointer-events:auto;cursor:pointer;transition:opacity .2s}
+.label.on{background:rgba(232,196,104,.85);color:#1a1608}
+#bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px}
+.row{display:flex;gap:6px;padding:5px;border-radius:14px;background:rgba(16,18,14,.6)}
+.row button{font:inherit;color:inherit;background:none;border:0;padding:5px 12px;border-radius:10px;cursor:pointer}
+.row button:hover{background:rgba(255,255,255,.12)}
+.row button.on{background:#e8c468;color:#1a1608}
+#acts:empty{display:none}
+</style></head>
+<body><canvas id="stage"></canvas><div id="labels"></div>
+<div id="bar"><div class="row" id="acts"></div><div class="row" id="kinds"></div></div>
+<script type="module" src="main.js"></script></body></html>
