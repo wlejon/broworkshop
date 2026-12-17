@@ -23,7 +23,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
-    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.32, 0.16, 0.03)); }
+    if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, vec3<f32>(0.32, 0.16, 0.03), 0.3); }
     let p = v.v1.xyz;
     let foot = max(length(dpdx(p)), length(dpdy(p)));
     let bare_leg = smoothstep(0.33, 0.3, p.y);

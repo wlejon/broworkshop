@@ -10,14 +10,23 @@ pub fn is_eye(color: vec4<f32>) -> bool {
     return color.w < -0.5;
 }
 
-/** Its eye's surface, `iris` the colour of the iris at its rim. */
+/** Its eye's surface, `iris` the colour of the iris at its rim: its pupil a rounded bar across it, as a grazer's is. */
 pub fn shade(v: mesh::Vertex, s: mesh::Surface, iris: vec3<f32>) -> mesh::Surface {
+    return shade_pupil(v, s, iris, 0.22, 2.6, 0.27);
+}
+
+/** Its eye with a round pupil `wide` across its radius (a hunter's, a bird's, a bear's). */
+pub fn shade_round(v: mesh::Vertex, s: mesh::Surface, iris: vec3<f32>, wide: f32) -> mesh::Surface {
+    return shade_pupil(v, s, iris, 0.0, 1.0, wide);
+}
+
+/** Its eye, its pupil `long` either way of its middle, `squat` times as wide as it is tall, `wide` its half-height times squat. */
+fn shade_pupil(v: mesh::Vertex, s: mesh::Surface, iris: vec3<f32>, long: f32, squat: f32, wide: f32) -> mesh::Surface {
     var out = s;
     let p = v.uv;
     let r = length(p);
-    // (The pupil a rounded bar across it, as a grazer's is.)
-    let bar = length(vec2<f32>(max(abs(p.x) - 0.22, 0.0), p.y * 2.6));
-    let pupil = 1.0 - smoothstep(0.24, 0.3, bar);
+    let bar = length(vec2<f32>(max(abs(p.x) - long, 0.0), p.y * squat));
+    let pupil = 1.0 - smoothstep(wide - 0.03, wide + 0.03, bar);
     let rim = smoothstep(0.35, 0.78, r);
     let ring = 1.0 - smoothstep(0.8, 0.9, r);
     let deep = mix(iris * 0.45, iris, rim) * ring + vec3<f32>(0.006) * (1.0 - ring);

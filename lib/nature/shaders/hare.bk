@@ -20,7 +20,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
-    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.2, 0.09, 0.015)); }
+    if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, vec3<f32>(0.2, 0.09, 0.015), 0.36); }
     // (Its ticking: dark hairs among the buff, close together.)
     let at = v.v1.xyz * 900.0;
     let tick = coat::noise(at.xy + at.zx * 0.7) * coat::noise(at.zy * 1.9);

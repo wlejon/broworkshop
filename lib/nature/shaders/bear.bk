@@ -20,7 +20,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
-    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.03, 0.015, 0.006)); }
+    if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, vec3<f32>(0.03, 0.015, 0.006), 0.3); }
     // (Its hairs' tips pale here and there, more over its back.)
     let at = v.v1.xyz * 150.0;
     let tips = coat::noise(at.xy + at.zx * 0.7) * coat::noise(at.zy * 2.3);
