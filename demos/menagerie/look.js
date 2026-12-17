@@ -141,6 +141,28 @@ function against(b, kind, refs, made) {
     }
 }
 
+/**
+ * Whether its legs cross as it goes, over `span` s (two strides): how near each
+ * foot comes to the line under its middle (its fetlock and the joint above, at
+ * their least; below 0 it crosses under it), and how near each hind foot comes
+ * to the fore foot on its side (striking it, below a few cm).
+ */
+function crossing(b, kind, gait, span) {
+    const at = (i, k) => b.creature.boneWorld(`leg${i}.${k}`).slice(12, 15), legs = kind.frame.legs;
+    const near = { fore: Infinity, hind: Infinity }, strike = [Infinity, Infinity];
+    const n = Math.ceil(span * 60);
+    for (let s = 0; s < n; s++) {
+        b.step(span / n);
+        // (It faces +z, its middle at b.x.)
+        legs.forEach((l, i) => { for (const k of [2, 3]) near[l.fore ? 'fore' : 'hind'] = Math.min(near[l.fore ? 'fore' : 'hind'], l.side * (at(i, k)[0] - b.x)); });
+        for (const side of [1, -1]) {
+            const h = legs.findIndex((l) => !l.fore && l.side === side), f = legs.findIndex((l) => l.fore && l.side === side), j = side > 0 ? 0 : 1;
+            strike[j] = Math.min(strike[j], Math.hypot(...[0, 1, 2].map((c) => at(h, 3)[c] - at(f, 3)[c])));
+        }
+    }
+    console.log(`LOOK ${kind.id} ${gait} legs: nearest the middle fore ${(100 * near.fore).toFixed(1)} cm, hind ${(100 * near.hind).toFixed(1)} cm; hind foot to fore ${strike.map((v) => (100 * v).toFixed(1)).join(' / ')} cm`);
+}
+
 /** Its side as it goes at each gait, a frame every `gap` s. */
 function motion(b, kind) {
     const H = kind.top;
@@ -151,6 +173,7 @@ function motion(b, kind) {
         b.put(0, 0);
         Object.assign(b, { going: pace, turn: 0, down: 0, look: 0 });
         for (let i = 0; i < 150; i++) b.step(1 / 60);
+        if (kind.frame.legs.length === 4) crossing(b, kind, gait, gap * 20);
         for (let f = 0; f < 10; f++) {
             const n = Math.ceil(gap * 60);
             for (let i = 0; i < n; i++) b.step(gap / n);
