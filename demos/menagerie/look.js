@@ -61,6 +61,12 @@ async function make(kind, dress) {
     else b.node.roughness = 0.6;
     Object.assign(b, { going: 0, turn: 0, down: 0, look: 0 });
     for (let i = 0; i < 90; i++) b.step(1 / 30);
+    // (A tail on springs: how far each of its bones' tips has settled from where it rests, standing still.)
+    const tails = kind.frame.bones.filter(([n]) => /^tail\d+$/.test(n)).map(([n]) => n);
+    if (!dress && tails.length) {
+        const at = (n) => Array.from(b.creature.boneWorld(n).slice(12, 15)), rest = (n) => kind.frame.at[kind.frame.of[n]];
+        console.log(`LOOK ${kind.id} tail settled ${tails.map((n) => `${n} ${at(n).map((v, k) => (v - rest(n)[k]).toFixed(2)).join(',')}`).join('; ')} (m from rest)`);
+    }
     return b;
 }
 
