@@ -69,9 +69,12 @@ and of itself goes on to another when it tires of a place. `herd.heron` has
 docs/chrono-api.js; how to read the image: docs/chrono.md): its side as it
 goes, its footfalls and how far each planted foot slides, its rise and fall
 and its hip's acceleration against free fall, alone or against a second
-beast or the same beast with its gait changed:
+beast, the same beast at another pace, or with its gait changed (ids are
+the `KINDS` in main.js; it prints where it wrote the image):
 
-    bro-headless demos/menagerie demos/menagerie/chrono.js -- horse --pace=7 --b=gallop.duty=0.38
+    bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- hare --pace=4,6
+    bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- leopard bear
+    bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- horse --pace=7 --b=gallop.duty=0.38
 
 `tests/test_menagerie.js`: every beast is in its paddock, they go about by
 themselves, the horse walks, trots and gallops as asked, the leopard stalks

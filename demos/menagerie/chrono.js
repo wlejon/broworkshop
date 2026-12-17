@@ -1,29 +1,30 @@
 // chrono.js — a beast's motion over time as one image to judge it by, headless:
 //
-//   bro-headless demos/menagerie demos/menagerie/chrono.js -- <id> [<id2>] [--pace=<m/s>]
-//       [--set=<gait>.<key>=<value>,...] [--b=<gait>.<key>=<value>,...] [--cycles=2]
-//       [--title=<text>] [--out=<file.png>]
+//   bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- <id> [<id2>]
+//       [--pace=<m/s>[,<m/s>]] [--set=<gait>.<key>=<value>,...] [--b=<gait>.<key>=<value>,...]
+//       [--cycles=2] [--title=<text>] [--out=<file.png>]
 //
-// <id> is a KINDS id in main.js. It goes at --pace (m/s, default 5) and is
+// <id> is a KINDS id in main.js (cow, hind, stag, horse, bear, leopard, hare,
+// ...; an unknown one lists them). It goes at --pace (m/s, default 5) and is
 // recorded over --cycles whole cycles of its gait at 240 samples a second by
 // bro.chrono.recorder, then drawn by bro.chrono.render (docs/chrono-api.js; how
 // to read the image: bro's docs/chrono.md). Two takes compared: a second id
-// (each drawn to its own size), or --b, the same beast with its gaits changed
-// as given (--set changes the first take's). Writes <out> (default the app's
-// cache folder's chrono/<id>.png), the same facts as text beside it (.txt),
-// and the runs as data (.runs.json).
+// (each drawn to its own size), two paces (--pace=4,6), or --b, the same beast
+// with its gaits changed as given (--set changes the first take's). Writes
+// <out> (default <the app's cache folder>/chrono/<ids>.png; the path is
+// printed), the same facts as text beside it (.txt), and the runs (.runs.json).
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 
 const fs = require('fs');
 const args = bro.app.argv, opt = (k) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const ids = args.filter((a) => !a.startsWith('-'));
-const pace = Number(opt('pace') ?? 5), cycles = Number(opt('cycles') ?? 2), dt = 1 / 240;
+const paces = (opt('pace') ?? '5').split(',').map(Number), cycles = Number(opt('cycles') ?? 2), dt = 1 / 240;
 const sets = (s) => Object.fromEntries((s ?? '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
 for (let i = 0; i < 4000 && !globalThis.herd?.ready; i++) { wallSleep(10); advanceTime(16); }
 const { herd } = globalThis, { scene, land } = herd;
 globalThis.herdHeld = true;
 
-function take(id, name, set) {
+function take(id, name, set, pace) {
     const kind = herd.KINDS.find((k) => k.id === id);
     if (!kind) throw new RangeError(`chrono: no kind ${id} (${herd.KINDS.map((k) => k.id).join(', ')})`);
     // A gait's settings changed by name, over its frame's own (restored after).
@@ -63,11 +64,16 @@ function take(id, name, set) {
     return rec.run();
 }
 
-const second = ids[1] ? take(ids[1], 'Y', sets(opt('set'))) : opt('b') ? take(ids[0], 'Y', sets(opt('b'))) : null;
-const runs = [take(ids[0] ?? 'horse', second ? 'X' : ids[0] ?? 'horse', sets(opt('set')))];
+const id = ids[0] ?? 'horse', [p0, p1] = paces;
+const second = ids[1] ? take(ids[1], 'Y', sets(opt('set')), p1 ?? p0)
+    : opt('b') ? take(id, 'Y', sets(opt('b')), p1 ?? p0)
+    : p1 !== undefined ? take(id, 'Y', sets(opt('set')), p1) : null;
+const runs = [take(id, second ? 'X' : id, sets(opt('set')), p0)];
 if (second) runs.push(second);
-const title = opt('title') ?? `${ids[0] ?? 'horse'}${ids[1] ? ` (X) and ${ids[1]} (Y)` : opt('b') ? `: X as it is, Y with ${opt('b')}` : ''} at ${pace} m/s`;
-const out = opt('out') ?? `${bro.app.cacheDir}/chrono/${ids.join('_') || 'horse'}.png`;
+const title = opt('title') ?? (ids[1] ? `${id} (X) and ${ids[1]} (Y) at ${paces.join(' and ')} m/s`
+    : opt('b') ? `${id} at ${paces.join(' and ')} m/s: X as it is, Y with ${opt('b')}`
+    : p1 !== undefined ? `${id} at ${p0} m/s (X) and ${p1} m/s (Y)` : `${id} at ${p0} m/s`);
+const out = opt('out') ?? `${bro.app.cacheDir}/chrono/${[...ids, ...paces].join('_') || 'horse'}.png`;
 fs.mkdirSync(out.replace(/\/[^/]*$/, ''), { recursive: true });
 const r = bro.chrono.render({ title, runs }, { path: out, ownSize: !!ids[1] });
 fs.writeFileSync(out.replace(/\.png$/, '.txt'), r.text + '\n');
