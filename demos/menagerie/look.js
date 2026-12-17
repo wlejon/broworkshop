@@ -9,7 +9,7 @@
 // legs from behind and the side, its fore legs from the front (<out> is the
 // app's cache folder's look/ unless given; the app writes only its own). --dress: the
 // same in its coat and hook (<id>_dress.png). --motion: its side as it walks,
-// trots and gallops, a frame each step of a stride, the eye going with it
+// trots and gallops, ten frames to one whole stride, the eye going with it
 // (<id>_walk.png, _trot, _gallop). --ref: its outline from the side, front
 // and back against its reference pictures' (<refs>/<id>_side.png ...: the
 // cache folder's refs/ unless --refs=<dir>), <id>_ref.png. And what
@@ -138,12 +138,16 @@ function against(b, kind, refs, made) {
 /** Its side as it goes at each gait, a frame every `gap` s. */
 function motion(b, kind) {
     const H = kind.top;
-    for (const [gait, pace, gap] of [['walk', 1.0, 0.13], ['trot', 2.4, 0.07], ['gallop', 4.6, 0.05]]) {
+    // (Ten frames to a stride: its length as beast.js rigOf's gaits have it, a + b * speed, times its frame's stride.)
+    const S = kind.frame.stride;
+    for (const [gait, pace, a, bb] of [['walk', 1.0, 0.9, 0.25], ['trot', 2.4, 1.2, 0.32], ['gallop', 4.6, 1.1, 0.3]]) {
+        const gap = (a + bb * pace) * S / pace / 10;
         b.put(0, 0);
         Object.assign(b, { going: pace, turn: 0, down: 0, look: 0 });
         for (let i = 0; i < 150; i++) b.step(1 / 60);
         for (let f = 0; f < 10; f++) {
-            for (let i = 0; i < Math.round(gap * 60); i++) b.step(1 / 60);
+            const n = Math.ceil(gap * 60);
+            for (let i = 0; i < n; i++) b.step(gap / n);
             shoot(`${gait} ${(f * gap).toFixed(2)} s, ${b.speed.toFixed(1)} m/s`, [b.x + 8, 0.5 * H, b.z], [b.x, 0.5 * H, b.z], { size: 1.25 * H });
         }
         sheet(`${kind.id}_${gait}`);
