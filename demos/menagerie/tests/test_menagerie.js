@@ -21,7 +21,12 @@ test('they go about by themselves', () => {
     run(25);
     const moved = herd.each.filter((b, i) => Math.hypot(b.x - was[i][0], b.z - was[i][1]) > 0.1 || Math.abs(b.head - was[i][2]) > 0.2);
     check(moved.length >= herd.each.length - 1, `${moved.map((b) => b.kind.name).join(', ')} moved`);
-    for (const b of herd.each) check(Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 6, `${b.kind.name} kept to its paddock`);
+    // (One that has bolted from the bear or the leopard, or is on its way home after, may be
+    // anywhere: wild.js has it run, as it should.)
+    for (const b of herd.each) {
+        if ((b.wild?.state ?? 'free') !== 'free') continue;
+        check(Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 6, `${b.kind.name} kept to its paddock`);
+    }
 });
 
 test('one looked at walks, trots and gallops as asked', () => {
