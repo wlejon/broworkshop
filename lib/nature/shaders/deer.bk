@@ -32,10 +32,10 @@ fn face(p: vec3<f32>, c_in: vec3<f32>) -> vec3<f32> {
     if (p.z < 0.8 || p.y < 1.35) { return c_in; }
     var c = c_in;
     let ax = abs(p.x);
-    let eye = length(vec3<f32>(ax - 0.05, p.y - 1.528, p.z - 0.872));
+    let eye = length(vec3<f32>(ax - 0.056, p.y - 1.479, p.z - 0.851));
     c = mix(c, PALE, 0.75 * smoothstep(0.025, 0.02, eye) * smoothstep(0.012, 0.016, eye));
     c = mix(c, BLACK, smoothstep(0.0145, 0.012, eye));
-    c = mix(c, BLACK, 0.75 * smoothstep(0.011, 0.005, length(vec3<f32>(ax - 0.041, p.y - 1.507, p.z - 0.905))));
+    c = mix(c, BLACK, 0.75 * smoothstep(0.011, 0.005, length(vec3<f32>(ax - 0.047, p.y - 1.456, p.z - 0.884))));
     c = mix(c, PALE, 0.8 * smoothstep(1.018, 1.032, p.z) * (1.0 - smoothstep(1.05, 1.058, p.z)));
     c = mix(c, BLACK, smoothstep(1.054, 1.062, p.z) * smoothstep(1.405, 1.415, p.y));
     return c;
