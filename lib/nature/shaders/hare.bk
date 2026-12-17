@@ -1,0 +1,29 @@
+// A brown hare's coat (coat.bk): its hairs banded, their tips buff and dark by
+// turns, finely; its eye large, wet and amber (eye.bk). (lib/nature/hare.js's frame.)
+module hook;
+
+import mesh;
+import coat;
+import eye;
+
+struct Params {
+    tone: f32,   // how light its coat is
+    own: f32,    // its own number
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.rest, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.2, 0.09, 0.015)); }
+    // (Its ticking: dark hairs among the buff, close together.)
+    let at = v.v1.xyz * 900.0;
+    let tick = coat::noise(at.xy + at.zx * 0.7) * coat::noise(at.zy * 1.9);
+    let c = v.v0.xyz * mix(1.0, mix(0.72, 1.18, smoothstep(0.1, 0.45, tick)), coat::hair_of(v));
+    return coat::shade(v, s, c, params.own, params.tone, 0.6);
+}
