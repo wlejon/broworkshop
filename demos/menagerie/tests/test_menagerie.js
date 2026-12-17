@@ -43,7 +43,8 @@ test('one looked at walks, trots and gallops as asked', () => {
 test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
     const leopard = herd.each.find((b) => b.kind.id === 'leopard'), deer = herd.each.filter((b) => b.kind.id === 'hind' || b.kind.id === 'stag');
     herd.focus(herd.each.indexOf(leopard));
-    leopard.wild.next = 0;
+    // (From home, all at rest: a hunt of its own may have come before.)
+    for (const b of [leopard, ...deer]) { b.put(...b.home); b.wild = { state: 'free', t: 0, next: 0 }; }
     const seen = new Set(), fastest = new Map();
     for (let k = 0; k < 600 && !(seen.has('rush') && deer.some((d) => d.wild?.state === 'watch')); k++) {
         run(0.1);
@@ -56,6 +57,23 @@ test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
     screenshot('menagerie_hunt.png');
     for (let k = 0; k < 900 && herd.each.some((b) => b.wild && b.wild.state !== 'free'); k++) run(0.1);
     for (const b of [leopard, ...deer]) check(b.wild.state === 'free' && Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 3, `${b.kind.name} home (${b.wild.state})`);
+});
+
+test('the starlings feed on the ground and go up as a beast comes near', () => {
+    const { starlings } = herd, was = starlings.flushed;
+    for (let k = 0; k < 300 && starlings.aloft; k++) run(0.1);
+    check(!starlings.aloft && starlings.each.every((s) => s.at[1] < 0.05), 'all down on the grass');
+    // (The horse stood among them.)
+    const horse = herd.each.find((b) => b.kind.id === 'horse'), at = starlings.at;
+    horse.put(at[0] - 1.5, at[2]);
+    run(0.2);
+    check(starlings.flushed > was, `up as it came near (${starlings.flushed} ${was}, horse ${horse.x.toFixed(1)} ${horse.z.toFixed(1)}, flock ${at.map((v) => v.toFixed(1))}, aloft ${starlings.aloft})`);
+    run(1.5);
+    check(starlings.each.filter((s) => s.at[1] > 1).length > starlings.each.length / 2, `aloft: ${starlings.each.filter((s) => s.at[1] > 1).length}`);
+    screenshot('menagerie_starlings.png');
+    for (let k = 0; k < 300 && starlings.aloft; k++) run(0.1);
+    check(!starlings.aloft, 'down again');
+    horse.put(...horse.home);
 });
 
 test('a crowd of cows instead, then none', () => {

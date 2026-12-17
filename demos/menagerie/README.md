@@ -24,6 +24,13 @@ goes home after its rush, and does not hunt again for a while. A beast's
 `wild` holds what it is doing (`state`: free, stalk, rush, bolt, watch, home;
 the leopard's `next`, s till it hunts).
 
+A flock of starlings (`starlings.js`) feeds on the grass between the
+paddocks, walking and probing, and goes up all together when a beast comes
+within 2.5 m of one (one running, 7 m), or when they have fed 20 to 45 s;
+they wheel over and come down on open grass by another paddock, clear of the
+beasts. `herd.starlings` has them: `each`, `at` (their middle), `aloft`,
+`flushed` (how many times they have gone up), `leave()`.
+
 `globalThis.herd` drives it from a headless script:
 
 - `each`, `KINDS`: the beasts and what each is made of; `focus(i)` looks at
@@ -37,4 +44,5 @@ the leopard's `next`, s till it hunts).
 
 `tests/test_menagerie.js`: every beast is in its paddock, they go about by
 themselves, the horse walks, trots and gallops as asked, the leopard stalks
-and rushes and a deer bolts and all go home, and a crowd comes and goes.
+and rushes and a deer bolts and all go home, the starlings go up as the horse
+comes among them and come down again, and a crowd comes and goes.

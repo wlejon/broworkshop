@@ -13,6 +13,7 @@ import { HORSE, horseOpts, horseParts } from "/lib/nature/horse.js";
 import { LEOPARD, leopardOpts, leopardParts } from "/lib/nature/leopard.js";
 import { footing } from "/lib/nature/footing.js";
 import { wild } from "./wild.js";
+import { createStarlings } from "./starlings.js";
 
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -172,8 +173,10 @@ function add(n) {
 globalThis.herd = {
     scene, vp, sun, each, land, Beast, KINDS, add, focus,
     get looked() { return looked; },
-    step(dt) { t += dt; for (const b of each) { if (!b.crowd) live(b, dt); b.step(dt); } land.tidy(); },
+    step(dt) { t += dt; for (const b of each) { if (!b.crowd) live(b, dt); b.step(dt); } globalThis.herd.starlings?.update(dt); land.tidy(); },
 };
 await gallery();
+// A flock of starlings feeding about them, up and off as one comes near.
+globalThis.herd.starlings = await createStarlings(scene, () => each, each.map((b) => b.home));
 focus(-1);
 globalThis.herd.ready = true;
