@@ -4,8 +4,9 @@ Every beast `lib/nature` has, as the places draw them: each in its own paddock
 on a meadow under the sky (the engine's atmosphere), dressed in its coat of
 hair and its hook. A black and white cow standing and another lying
 (`lib/nature/cow.js`, halt's), a red deer hind and a stag (`deer.js`, the
-creek's), a bay horse (`horse.js`) and a leopard (`leopard.js`, its rosettes
-painted by `shaders/leopard.bk`), all made of `anatomy.js`'s pieces.
+creek's), a bay horse (`horse.js`), a brown bear (`bear.js`) and a leopard
+(`leopard.js`, its rosettes painted by `shaders/leopard.bk`), all made of
+`anatomy.js`'s pieces.
 
 They graze on a step at a time, look up, call and wander within their
 paddocks. A chip in the bar, or a beast's label, takes the eye to it and

@@ -13,11 +13,11 @@
 // (<id>_walk.png, _trot, _gallop). --ref: its outline from the side, front
 // and back against its reference pictures' (<refs>/<id>_side.png ...: the
 // cache folder's refs/ unless --refs=<dir>), <id>_ref.png. And what
-// inspect.js finds in its flesh.
+// inspect.js finds in its flesh, and how deep each eye is set in it.
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
 import { COW_DOWN } from "/lib/nature/cow.js";
-import { topology } from "/lib/nature/inspect.js";
+import { depth, topology } from "/lib/nature/inspect.js";
 import { framed, measure, overlay, profile, trace } from "/lib/nature/silhouette.js";
 
 const args = bro.app.argv, flag = (f) => args.includes(`--${f}`);
@@ -160,6 +160,12 @@ for (const id of ids) {
     const opts = kind.opts(), made = bro.creature.flesh(kind.parts(), { cell: opts.cell, melt: opts.melt, share: opts.share }), { pieces, holes } = topology(made, kind.frame);
     const loose = pieces.slice(1).map((p) => `${p.vertices} vertices at ${p.at.map((v) => v.toFixed(2))}`).join('; ');
     console.log(`LOOK ${id}: ${pieces.length} piece(s)${loose ? ` (loose: ${loose})` : ''}, genus ${pieces.map((p) => p.genus).join(', ')}, ${pieces[0].over} pinched edges; holes ${holes.map((h) => `${h.bones.join('+')} at ${h.at}`).join('; ') || 'none'}`);
+    // Its eyes (the balls its more() adds): how far each one's middle is outside
+    // its skin as it would be with no sockets carved (about its radius in: set well).
+    const eyes = [];
+    opts.more?.({ vertex: () => 0, sheet: () => {}, ear: () => {}, ball: (at, r) => eyes.push({ at, r: Math.max(...r) }) });
+    const uncut = eyes.length ? bro.creature.flesh(kind.parts().filter((p) => !p.cut), { cell: opts.cell, melt: opts.melt, share: opts.share }) : null;
+    for (const { at, r } of eyes) { const d = depth(uncut, at, 0.12); console.log(`LOOK ${id} eye at ${at.map((v) => v.toFixed(3))}: its middle ${d === null ? 'far from its skin' : `${(1000 * d).toFixed(0)} mm ${d < 0 ? 'within' : 'outside'} its skin`} (radius ${(1000 * r).toFixed(0)} mm)`); }
     let b = await make(kind, false);
     form(b, kind, made);
     sheet(`${id}_form`);
