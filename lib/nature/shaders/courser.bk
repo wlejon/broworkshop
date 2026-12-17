@@ -1,7 +1,8 @@
 // The courser's plumage (courser.js): rows of small feathers lying back over
 // its body and neck (feathers.bk), the long ones of its folded wings and tail
-// fan; its shins and feet bare and scaled, its bill smooth; its eye dark
-// (eye.bk). (Where it is bare, by where it rests: below its hocks, its bill.)
+// fan; its shins and feet bare and scaled, its bill smooth; its eye round,
+// its iris the colour its ball was given (eye.bk). (Where it is bare, by where
+// it rests: below its hocks, its bill.) The puff (puff.js) wears it too.
 module hook;
 
 import mesh;
@@ -23,7 +24,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
-    if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, vec3<f32>(0.32, 0.16, 0.03), 0.3); }
+    if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, v.v0.xyz, 0.3); }
     let p = v.v1.xyz;
     let foot = max(length(dpdx(p)), length(dpdy(p)));
     let bare_leg = smoothstep(0.33, 0.3, p.y);
