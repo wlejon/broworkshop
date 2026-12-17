@@ -15,7 +15,7 @@ import { HARE, hareOpts, hareParts } from "/lib/nature/hare.js";
 import { IGUANA, iguanaOpts, iguanaParts } from "/lib/nature/iguana.js";
 import { footing } from "/lib/nature/footing.js";
 import { wild } from "./wild.js";
-import { createStarlings } from "./starlings.js";
+import { BIRDS, createFlock } from "./birds.js";
 
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -177,10 +177,16 @@ function add(n) {
 globalThis.herd = {
     scene, vp, sun, each, land, Beast, KINDS, add, focus,
     get looked() { return looked; },
-    step(dt) { t += dt; for (const b of each) { if (!b.crowd) live(b, dt); b.step(dt); } globalThis.herd.starlings?.update(dt); land.tidy(); },
+    /** The flocks of birds about them. */
+    flocks: [],
+    step(dt) { t += dt; for (const b of each) { if (!b.crowd) live(b, dt); b.step(dt); } for (const f of globalThis.herd.flocks) f.update(dt); land.tidy(); },
 };
 await gallery();
-// A flock of starlings feeding about them, up and off as one comes near.
-globalThis.herd.starlings = await createStarlings(scene, () => each, each.map((b) => b.home));
+// Flocks of starlings and goldfinches feeding about them, up and off as one comes near.
+{
+    const homes = each.map((b) => b.home), flocks = globalThis.herd.flocks;
+    for (const kind of [BIRDS.STARLING, BIRDS.GOLDFINCH]) flocks.push(await createFlock(scene, kind, () => each, homes, () => flocks));
+    Object.assign(globalThis.herd, { starlings: flocks[0], goldfinches: flocks[1] });
+}
 focus(-1);
 globalThis.herd.ready = true;

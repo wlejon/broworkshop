@@ -27,12 +27,17 @@ goes home after its rush, and does not hunt again for a while. A beast's
 `wild` holds what it is doing (`state`: free, stalk, rush, bolt, watch, home;
 the leopard's `next`, s till it hunts).
 
-A flock of starlings (`starlings.js`) feeds on the grass between the
-paddocks, walking and probing, and goes up all together when a beast comes
-within 2.5 m of one (one running, 7 m), or when they have fed 20 to 45 s;
-they wheel over and come down on open grass by another paddock, clear of the
-beasts. `herd.starlings` has them: `each`, `at` (their middle), `aloft`,
-`flushed` (how many times they have gone up), `leave()`.
+Two flocks (`birds.js`) feed on the grass between the paddocks, hopping and
+pecking: 18 starlings, glossy black, flying straight on quick beats and
+glides, and 12 goldfinches, bounding on bursts of beats with their wings shut
+between. Each goes up all together when a beast comes near one (starlings
+2.5 m, or 7 m of one running; goldfinches 3 m and 8 m), or when it has fed a
+while; it wheels over and comes down on open grass by another paddock, clear
+of the beasts and of the other flock's patch. `herd.flocks` has them
+(`herd.starlings`, `herd.goldfinches`): `each`, `at` (their middle), `place`
+(where they feed or are bound), `aloft`, `flushed` (how many times they have
+gone up), `leave()`. A kind of bird (`BIRDS`) is its plumage.js look standing
+and flying, its numbers, size, nerve and flight.
 
 `globalThis.herd` drives it from a headless script:
 
@@ -47,5 +52,6 @@ beasts. `herd.starlings` has them: `each`, `at` (their middle), `aloft`,
 
 `tests/test_menagerie.js`: every beast is in its paddock, they go about by
 themselves, the horse walks, trots and gallops as asked, the leopard stalks
-and rushes and a deer bolts and all go home, the starlings go up as the horse
-comes among them and come down again, and a crowd comes and goes.
+and rushes and a deer bolts and all go home, the starlings and then the
+goldfinches go up as the horse comes among them and come down again, each
+flock on its own grass, and a crowd comes and goes.

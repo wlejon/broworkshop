@@ -14,6 +14,7 @@
 // and back against its reference pictures' (<refs>/<id>_side.png ...: the
 // cache folder's refs/ unless --refs=<dir>), <id>_ref.png. And what
 // inspect.js finds in its flesh, and how deep each eye is set in it.
+// --birds: each flock feeding and flying (birds.png).
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
 import { COW_DOWN } from "/lib/nature/cow.js";
@@ -192,6 +193,27 @@ function motion(b, kind) {
         }
         sheet(`${kind.id}_${gait}`);
     }
+}
+
+// --birds: each flock feeding, close and low beside it, and in flight from below and from the side (birds.png).
+if (flag('birds')) {
+    scene.setExposure({ mode: 'fixed', ev: 13 });
+    for (const f of herd.flocks) {
+        for (let i = 0; i < 600 && (f.aloft || !f.place); i++) f.update(0.1);
+        for (let i = 0; i < 30; i++) f.update(1 / 30);
+        const p = f.place.at;
+        shoot(`${f.kind}, feeding`, [p[0] + 1.1, 0.25, p[2] + 1.1], [p[0], 0.03, p[2]], { fov: 40 });
+        shoot(`${f.kind}, one close`, [f.each[0].at[0] + 0.35, 0.1, f.each[0].at[2] + 0.35], [f.each[0].at[0], 0.04, f.each[0].at[2]], { fov: 30 });
+        f.leave();
+        for (let i = 0; i < 45; i++) f.update(1 / 30);
+        const a = f.at;
+        shoot(`${f.kind}, going up`, [a[0] + 6, a[1] * 0.5, a[2] + 6], a, { fov: 30 });
+        for (let i = 0; i < 30; i++) f.update(1 / 30);
+        const one = f.each.find((b) => b.path)?.at ?? f.at;
+        shoot(`${f.kind}, one flying`, [one[0] + 1.2, one[1], one[2] + 1.2], one, { fov: 30 });
+    }
+    sheet('birds');
+    scene.setExposure({ mode: 'fixed', ev: 15 });
 }
 
 for (const id of ids) {

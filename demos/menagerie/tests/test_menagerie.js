@@ -59,8 +59,8 @@ test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
     for (const b of [leopard, ...deer]) check(b.wild.state === 'free' && Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 3, `${b.kind.name} home (${b.wild.state}, ${Math.hypot(b.x - b.home[0], b.z - b.home[1]).toFixed(1)} m from it)`);
 });
 
-test('the starlings feed on the ground and go up as a beast comes near', () => {
-    const { starlings } = herd, was = starlings.flushed;
+for (const name of ['starlings', 'goldfinches']) test(`the ${name} feed on the ground and go up as a beast comes near`, () => {
+    const starlings = herd[name], was = starlings.flushed;
     for (let k = 0; k < 300 && starlings.aloft; k++) run(0.1);
     check(!starlings.aloft && starlings.each.every((s) => s.at[1] < 0.05), 'all down on the grass');
     // (The horse stood a metre from one of them: their middle may be clear of
@@ -73,9 +73,12 @@ test('the starlings feed on the ground and go up as a beast comes near', () => {
     check(starlings.flushed > was, `up as it came near (${starlings.flushed} ${was}, horse ${horse.x.toFixed(1)} ${horse.z.toFixed(1)}, flock ${at.map((v) => v.toFixed(1))}, nearest ${before} then ${nearest()}, updates ${starlings.ticks - ticks}, in herd ${herd.each.includes(horse)}, aloft ${starlings.aloft})`);
     run(1.5);
     check(starlings.each.filter((s) => s.at[1] > 1).length > starlings.each.length / 2, `aloft: ${starlings.each.filter((s) => s.at[1] > 1).length}`);
-    screenshot('menagerie_starlings.png');
+    screenshot(`menagerie_${name}.png`);
     for (let k = 0; k < 300 && starlings.aloft; k++) run(0.1);
     check(!starlings.aloft, 'down again');
+    // (Each flock keeps to its own grass.)
+    const [a, b] = herd.flocks.map((f) => f.place.at), apart = Math.hypot(a[0] - b[0], a[2] - b[2]);
+    check(apart > 4, `the flocks feed apart (${apart.toFixed(1)} m)`);
     horse.put(...horse.home);
 });
 
