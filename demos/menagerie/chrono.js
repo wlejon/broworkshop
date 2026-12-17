@@ -32,7 +32,8 @@ const args = bro.app.argv, opt = (k) => args.find((a) => a.startsWith(`--${k}=`)
 const ids = args.filter((a) => !a.startsWith('-'));
 const ramp = opt('ramp')?.split(':').map(Number), hold = Number(opt('hold') ?? 0);
 const paces = (opt('pace') ?? '5').split(',').map(Number), cycles = Number(opt('cycles') ?? 2), dt = 1 / 240;
-const sets = (s) => Object.fromEntries((s ?? '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+// (A value of several numbers joined by ';' is a list: --b=trot.stride=0.8;0.2.)
+const sets = (s) => Object.fromEntries((s ?? '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, v.includes(';') ? v.split(';').map(Number) : Number(v)]; }));
 for (let i = 0; i < 4000 && !globalThis.herd?.ready; i++) { wallSleep(10); advanceTime(16); }
 const { herd } = globalThis, { scene, land } = herd;
 globalThis.herdHeld = true;
