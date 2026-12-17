@@ -2,7 +2,7 @@
 //
 //   bro-headless --grant files demos/menagerie demos/menagerie/chrono.js -- <id> [<id2>]
 //       [--pace=<m/s>[,<m/s>]] [--set=<gait>.<key>=<value>,...] [--b=<gait>.<key>=<value>,...]
-//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--ramp=<from>:<to>:<s>] [--dump=<curve>]
+//       [--cycles=2] [--title=<text>] [--out=<file.png>] [--ramp=<from>:<to>:<s>] [--dump=<curve>] [--why=<t0>:<t1>]
 //
 // <id> is a KINDS id in main.js (cow, hind, stag, horse, bear, leopard, hare,
 // ...; an unknown one lists them). It goes at --pace (m/s, default 5) and is
@@ -16,6 +16,9 @@
 // --ramp=<from>:<to>:<s> eases its pace from one to the other over s seconds,
 // recorded throughout (its changes of gait: --ramp=1:8:4).
 // --dump=<text> logs every curve whose name holds it, a sample a line (--dump=bob).
+// --why=<t0>:<t1> logs, sample by sample over that window, the vertical
+// acceleration each height curve makes (bob, dipped, hip, ...) beside the
+// body's, to find which part of the rig a spike comes from.
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 
 const fs = require('fs');
@@ -93,4 +96,26 @@ console.log(`chrono: wrote ${out}\n${r.text}`);
 if (opt('dump')) for (const run of runs) for (const [name, c] of Object.entries(run.curves)) {
     if (!name.includes(opt('dump'))) continue;
     console.log(`chrono: ${run.name} ${name} (${c.unit}), t v per line\n${c.values.map(([t, v]) => `${t.toFixed(4)} ${v.toFixed(3)}`).join('\n')}`);
+}
+// --why=<t0>:<t1>: which part of the body makes an acceleration. Each height
+// curve's (cm) own vertical acceleration in g, its second difference, a sample
+// a row from t0 to t1 s, beside the body's: a spike in the body's column shows
+// in the column of the part that makes it (bob, dipped, ...).
+if (opt('why')) {
+    const [w0, w1] = opt('why').split(':').map(Number);
+    for (const run of runs) {
+        const cols = Object.entries(run.curves).filter(([, c]) => c.unit === 'cm');
+        const body = Object.entries(run.curves).find(([n]) => n.endsWith('vertical acceleration'));
+        const rows = [];
+        const ref = cols[0][1].values;
+        for (let j = 1; j + 1 < ref.length; j++) {
+            const t = ref[j][0];
+            if (t < w0 || t > w1) continue;
+            const dt = (ref[j + 1][0] - ref[j - 1][0]) / 2;
+            const g = cols.map(([, c]) => (c.values[j + 1][1] - 2 * c.values[j][1] + c.values[j - 1][1]) / 100 / (dt * dt) / 9.80665);
+            const b = body?.[1].values.find(([tb]) => Math.abs(tb - t) < dt / 2)?.[1];
+            rows.push(`${t.toFixed(4)} ${b === undefined ? '-' : b.toFixed(2)} ${g.map((x) => x.toFixed(2)).join(' ')}`);
+        }
+        console.log(`chrono: ${run.name}, acceleration (g) each height makes, t then: ${body ? body[0] : '-'} | ${cols.map(([n]) => n).join(' | ')}\n${rows.join('\n')}`);
+    }
 }
