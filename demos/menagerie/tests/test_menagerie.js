@@ -85,8 +85,10 @@ for (const name of ['starlings', 'goldfinches']) test(`the ${name} feed on the g
     const before = nearest(), ticks = starlings.ticks;
     run(0.2);
     check(starlings.flushed > was, `up as it came near (${starlings.flushed} ${was}, horse ${horse.x.toFixed(1)} ${horse.z.toFixed(1)}, flock ${at.map((v) => v.toFixed(1))}, nearest ${before} then ${nearest()}, updates ${starlings.ticks - ticks}, in herd ${herd.each.includes(horse)}, aloft ${starlings.aloft})`);
-    run(1.5);
-    check(starlings.each.filter((s) => s.at[1] > 1).length > starlings.each.length / 2, `aloft: ${starlings.each.filter((s) => s.at[1] > 1).length}`);
+    // (Each takes off when it startles, some a moment after the rest: wait for most to be up.)
+    const up = () => starlings.each.filter((s) => s.at[1] > 1).length;
+    for (let k = 0; k < 40 && up() <= starlings.each.length / 2; k++) run(0.1);
+    check(up() > starlings.each.length / 2, `aloft: ${up()} of ${starlings.each.length}`);
     screenshot(`menagerie_${name}.png`);
     for (let k = 0; k < 300 && starlings.aloft; k++) run(0.1);
     check(!starlings.aloft, 'down again');
