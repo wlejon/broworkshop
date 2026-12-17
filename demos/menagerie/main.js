@@ -13,6 +13,7 @@ import { HORSE, horseOpts, horseParts } from "/lib/nature/horse.js";
 import { LEOPARD, leopardOpts, leopardParts } from "/lib/nature/leopard.js";
 import { HARE, hareOpts, hareParts } from "/lib/nature/hare.js";
 import { IGUANA, iguanaOpts, iguanaParts } from "/lib/nature/iguana.js";
+import { COURSER, courserOpts, courserParts } from "/lib/nature/courser.js";
 import { footing } from "/lib/nature/footing.js";
 import { wild } from "./wild.js";
 import { BIRDS, createFlock } from "./birds.js";
@@ -33,6 +34,7 @@ const KINDS = [
     { id: 'bear', name: 'Brown bear', frame: BEAR, parts: bearParts, opts: bearOpts, hook: 'bear', uniforms: (i) => ({ tone: 1, own: 2.9 * i }), top: 1.1 },
     { id: 'hare', name: 'Brown hare', frame: HARE, parts: hareParts, opts: hareOpts, hook: 'hare', uniforms: (i) => ({ tone: 1, own: 4.3 * i }), top: 0.45 },
     { id: 'iguana', name: 'Green iguana', frame: IGUANA, parts: iguanaParts, opts: iguanaOpts, hook: 'iguana', uniforms: (i) => ({ tone: 1, own: 2.3 * i }), top: 0.25 },
+    { id: 'courser', name: 'Courser', frame: COURSER, parts: courserParts, opts: courserOpts, hook: 'courser', uniforms: (i) => ({ tone: 1, own: 4.1 * i }), top: 1.2 },
 ];
 /** How far apart their paddocks are (m), and how far each wanders in its own. */
 const APART = 8.5, ROAM = 2.6;

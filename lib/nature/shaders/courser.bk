@@ -1,0 +1,53 @@
+// The courser's plumage (courser.js): rows of small feathers lying back over
+// its body and neck (feathers.bk), the long ones of its folded wings and tail
+// fan; its shins and feet bare and scaled, its bill smooth; its eye dark
+// (eye.bk). (Where it is bare, by where it rests: below its hocks, its bill.)
+module hook;
+
+import mesh;
+import coat;
+import eye;
+import feathers;
+
+struct Params {
+    tone: f32,   // how light its plumage is
+    own: f32,    // its own number
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.rest, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.32, 0.16, 0.03)); }
+    let p = v.v1.xyz;
+    let foot = max(length(dpdx(p)), length(dpdy(p)));
+    let bare_leg = smoothstep(0.33, 0.3, p.y);
+    let bill = smoothstep(0.47, 0.49, p.z) * smoothstep(1.1, 1.12, p.y);
+    var c = v.v0.xyz;
+    var rough = 0.7;
+    if (bare_leg > 0.0) {
+        // Small scales round its shin and over its toes.
+        let ring = abs(fract(p.y * 180.0) - 0.5);
+        c *= mix(1.0, 0.82 + 0.3 * smoothstep(0.0, 0.25, ring), bare_leg * smoothstep(0.004, 0.001, foot));
+        rough = mix(rough, 0.5, bare_leg);
+    }
+    if (bill > 0.0) { rough = mix(rough, 0.3, bill); }
+    // Its feathers, about 15 mm on its body, the long ones of its wings and tail longer.
+    let plumed = (1.0 - bare_leg) * (1.0 - bill);
+    if (plumed > 0.0) {
+        // (In rows across its uv, which runs back along it: lost further off.)
+        let size = select(abs(p.x) > 0.12 || p.z < -0.15, 0.03, 0.015);
+        let uvf = max(length(dpdx(v.uv)), length(dpdy(v.uv)));
+        let seen = smoothstep(0.6, 0.2, uvf / size);
+        c *= mix(1.0, feathers::scales(v.uv.y / size, v.uv.x / (0.8 * size)), plumed * seen);
+    }
+    var out = coat::shade(v, s, c, params.own, params.tone, 0.0);
+    out.roughness = rough;
+    out.specular = 0.25;
+    return out;
+}

@@ -87,7 +87,7 @@ function headOf(b, kind, made) {
 function form(b, kind, made) {
     const H = kind.top, zs = kind.frame.at.map((p) => p[2]), z0 = Math.min(...zs), z1 = Math.max(...zs), zc = (z0 + z1) / 2, L = z1 - z0;
     const { at: head, size: hs } = headOf(b, kind, made), hind = kind.frame.legs.find((l) => !l.fore).at[2][2];
-    const fore = kind.frame.legs.find((l) => l.fore).at[2][2], big = Math.max(H, 0.62 * L) * 1.12;
+    const fore = (kind.frame.legs.find((l) => l.fore) ?? kind.frame.legs[0]).at[2][2], big = Math.max(H, 0.62 * L) * 1.12;
     shoot('side', [8, 0.5 * H, zc], [0, 0.5 * H, zc], { size: big });
     shoot('front', [0, 0.5 * H, 8], [0, 0.5 * H, 0], { size: 1.1 * H });
     shoot('back', [0, 0.5 * H, -8], [0, 0.5 * H, 0], { size: 1.1 * H });
