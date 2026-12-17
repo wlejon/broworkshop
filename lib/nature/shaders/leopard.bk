@@ -1,0 +1,93 @@
+// A leopard's coat (coat.bk), its rosettes and spots, and its eye wet
+// (eye.bk). (lib/nature/leopard.js's frame.) Over its body and the top of its
+// tail its rosettes: broken rings of black about a centre deeper than its
+// gold; on its head, neck and legs, and over its white, solid spots, smaller
+// the further down its legs and over its face; its tail's end ringed.
+module hook;
+
+import mesh;
+import coat;
+import eye;
+
+struct Params {
+    tone: f32,   // how light its coat is
+    own: f32,    // its own number
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = v_in.color;
+    v.v1 = vec4<f32>(v_in.rest, 0.0);
+    return v;
+}
+
+fn h3(p: vec3<f32>) -> vec3<f32> {
+    let q = vec3<f32>(dot(p, vec3<f32>(127.1, 311.7, 74.7)), dot(p, vec3<f32>(269.5, 183.3, 246.1)), dot(p, vec3<f32>(113.5, 271.9, 124.6)));
+    return fract(sin(q) * 43758.5453);
+}
+
+fn vnoise(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = mix(mix(h3(i).x, h3(i + vec3<f32>(1.0, 0.0, 0.0)).x, u.x), mix(h3(i + vec3<f32>(0.0, 1.0, 0.0)).x, h3(i + vec3<f32>(1.0, 1.0, 0.0)).x, u.x), u.y);
+    let b = mix(mix(h3(i + vec3<f32>(0.0, 0.0, 1.0)).x, h3(i + vec3<f32>(1.0, 0.0, 1.0)).x, u.x), mix(h3(i + vec3<f32>(0.0, 1.0, 1.0)).x, h3(i + vec3<f32>(1.0, 1.0, 1.0)).x, u.x), u.y);
+    return mix(a, b, u.z);
+}
+
+// The nearest of the scattered points about p (in cells): x how far, y how far
+// the next is, z the nearest's own number.
+fn near(p: vec3<f32>) -> vec4<f32> {
+    let i = floor(p);
+    let f = p - i;
+    var d1 = 9.0;
+    var d2 = 9.0;
+    var id = 0.0;
+    for (var z: i32 = -1; z <= 1; z += 1) {
+        for (var y: i32 = -1; y <= 1; y += 1) {
+            for (var x: i32 = -1; x <= 1; x += 1) {
+                let g = vec3<f32>(x as f32, y as f32, z as f32);
+                let h = h3(i + g + 17.0 * params.own);
+                let d = g + 0.15 + 0.7 * h - f;
+                let l = length(d);
+                if (l < d1) { d2 = d1; d1 = l; id = h.x; } else if (l < d2) { d2 = l; }
+            }
+        }
+    }
+    return vec4<f32>(d1, d2, id, 0.0);
+}
+
+// How black its coat is at p (0 to 1), and how far it is a rosette's centre.
+fn marks(p: vec3<f32>) -> vec2<f32> {
+    // (Wavering, so no two are round.)
+    let q = p + 0.008 * sin(p.yzx * 61.0 + p.zxy * 37.0) + 0.004 * sin(p.zxy * 143.0);
+    let tail = smoothstep(-0.5, -0.56, p.z);
+    let leg = smoothstep(0.38, 0.22, p.y) * (1.0 - tail);
+    let face = smoothstep(0.58, 0.64, p.z) * smoothstep(0.5, 0.6, p.y);
+    // (Rosettes over its back and flanks, the top of its tail; spots elsewhere.)
+    let rosette = (1.0 - leg) * (1.0 - face) * smoothstep(0.36, 0.44, p.y) * (1.0 - smoothstep(-0.9, -1.0, p.z));
+    let cell = mix(mix(0.068, 0.03, max(leg, 0.0)), 0.016, face) * mix(1.0, 0.6, smoothstep(0.3, 0.05, p.y));
+    let n = near(q / cell);
+    let edge = smoothstep(0.02, 0.12, n.y - n.x);
+    // A broken ring: black pieces about it, gaps between them.
+    let gap = smoothstep(0.38, 0.5, vnoise(q / cell * 4.0 + n.z * 31.0));
+    let ring = smoothstep(0.27, 0.31, n.x) * (1.0 - smoothstep(0.4, 0.45, n.x)) * gap;
+    let spot = 1.0 - smoothstep(0.2 + 0.08 * n.z, 0.28 + 0.08 * n.z, n.x);
+    // (Its tail's end in rings about it, the tip black.)
+    let ringed = smoothstep(-0.95, -1.05, p.z) * smoothstep(0.42, 0.5, abs(fract(p.z * 9.0) * 2.0 - 1.0));
+    let tip = smoothstep(-1.14, -1.17, p.z);
+    let black = max(max(mix(spot, ring, rosette) * edge, ringed), tip);
+    return vec2<f32>(black, rosette * (1.0 - smoothstep(0.24, 0.3, n.x)) * edge);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.12, 0.08, 0.01)); }
+    let p = v.v1.xyz;
+    let m = marks(p);
+    // (Its nose and pads bare, unmarked.)
+    let bare = 1.0 - smoothstep(0.0, 0.3, v.v0.w);
+    var c = mix(v.v0.xyz, v.v0.xyz * vec3<f32>(0.82, 0.66, 0.55), m.y);
+    c = mix(c, vec3<f32>(0.012, 0.01, 0.009), m.x * (1.0 - bare));
+    return coat::shade(v, s, c, params.own, params.tone, 0.45);
+}
