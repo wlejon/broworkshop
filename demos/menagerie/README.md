@@ -14,6 +14,16 @@ follows it (drag to orbit, wheel to come nearer); there it can be left to
 itself, or asked to graze, walk, trot or gallop about its paddock, or to call.
 `All` goes back over them all.
 
+Left to themselves they are with one another too (`wild.js`). Now and then the
+leopard, between the deer, stalks the nearest of the prey on its feet,
+crouched, slow and its head low, and from 5.5 m rushes it. Prey let a stalking
+leopard within 4.5 m unseen, a rushing one 12 m, and the bear 5 m: then they
+bolt at a gallop (the cows trot) away from all of these at once, each the more
+the nearer, stand off to watch, and go home once it has gone; the leopard
+goes home after its rush, and does not hunt again for a while. A beast's
+`wild` holds what it is doing (`state`: free, stalk, rush, bolt, watch, home;
+the leopard's `next`, s till it hunts).
+
 `globalThis.herd` drives it from a headless script:
 
 - `each`, `KINDS`: the beasts and what each is made of; `focus(i)` looks at
@@ -26,5 +36,5 @@ itself, or asked to graze, walk, trot or gallop about its paddock, or to call.
   `add(0)` leaves none.
 
 `tests/test_menagerie.js`: every beast is in its paddock, they go about by
-themselves, the horse walks, trots and gallops as asked, and a crowd comes and
-goes.
+themselves, the horse walks, trots and gallops as asked, the leopard stalks
+and rushes and a deer bolts and all go home, and a crowd comes and goes.

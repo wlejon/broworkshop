@@ -40,6 +40,24 @@ test('one looked at walks, trots and gallops as asked', () => {
     check(herd.looked === i, 'the eye on it');
 });
 
+test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
+    const leopard = herd.each.find((b) => b.kind.id === 'leopard'), deer = herd.each.filter((b) => b.kind.id === 'hind' || b.kind.id === 'stag');
+    herd.focus(herd.each.indexOf(leopard));
+    leopard.wild.next = 0;
+    const seen = new Set(), fastest = new Map();
+    for (let k = 0; k < 600 && !(seen.has('rush') && deer.some((d) => d.wild?.state === 'watch')); k++) {
+        run(0.1);
+        seen.add(leopard.wild.state);
+        for (const d of deer) fastest.set(d, Math.max(fastest.get(d) ?? 0, d.speed));
+    }
+    check(seen.has('stalk') && seen.has('rush'), `it stalked and rushed (${[...seen].join(', ')})`);
+    const fled = deer.filter((d) => fastest.get(d) > 3);
+    check(fled.length >= 1, `deer bolted: ${deer.map((d) => `${d.kind.id} ${fastest.get(d).toFixed(1)} m/s`).join(', ')}`);
+    screenshot('menagerie_hunt.png');
+    for (let k = 0; k < 900 && herd.each.some((b) => b.wild && b.wild.state !== 'free'); k++) run(0.1);
+    for (const b of [leopard, ...deer]) check(b.wild.state === 'free' && Math.hypot(b.x - b.home[0], b.z - b.home[1]) < 3, `${b.kind.name} home (${b.wild.state})`);
+});
+
 test('a crowd of cows instead, then none', () => {
     herd.add(16);
     run(2);

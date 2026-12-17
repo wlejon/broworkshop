@@ -12,6 +12,7 @@ import { DEER, deerOpts, deerParts } from "/lib/nature/deer.js";
 import { HORSE, horseOpts, horseParts } from "/lib/nature/horse.js";
 import { LEOPARD, leopardOpts, leopardParts } from "/lib/nature/leopard.js";
 import { footing } from "/lib/nature/footing.js";
+import { wild } from "./wild.js";
 
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -20,11 +21,12 @@ const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const KINDS = [
     { id: 'cow', name: 'Cow', frame: COW, parts: () => cowParts(false), opts: () => cowOpts(false), hook: 'cow', uniforms: (i) => ({ own: 3.1 + 7.7 * i, black: 0.5, rain: 0 }), top: 1.75 },
     { id: 'lying', name: 'Cow, lying', frame: COW, parts: () => cowParts(true), opts: () => cowOpts(true), hook: 'cow', uniforms: (i) => ({ own: 3.1 + 7.7 * i, black: 0.56, rain: 0 }), top: 1.25, lies: true },
-    { id: 'hind', name: 'Red deer hind', frame: DEER, parts: () => deerParts(false), opts: () => deerOpts(false), hook: 'deer', uniforms: (i) => ({ tone: 1, own: 7.3 * i }), top: 1.7 },
-    { id: 'stag', name: 'Red deer stag', frame: DEER, parts: () => deerParts(true), opts: () => deerOpts(true), hook: 'deer', uniforms: (i) => ({ tone: 0.95, own: 7.3 * i }), top: 2.3 },
     { id: 'horse', name: 'Bay horse', frame: HORSE, parts: horseParts, opts: horseOpts, hook: 'horse', uniforms: (i) => ({ tone: 1, own: 5.1 * i }), top: 2.25 },
-    { id: 'bear', name: 'Brown bear', frame: BEAR, parts: bearParts, opts: bearOpts, hook: 'bear', uniforms: (i) => ({ tone: 1, own: 2.9 * i }), top: 1.1 },
+    { id: 'hind', name: 'Red deer hind', frame: DEER, parts: () => deerParts(false), opts: () => deerOpts(false), hook: 'deer', uniforms: (i) => ({ tone: 1, own: 7.3 * i }), top: 1.7 },
+    // (The leopard between the deer, whom it hunts.)
     { id: 'leopard', name: 'Leopard', frame: LEOPARD, parts: leopardParts, opts: leopardOpts, hook: 'leopard', uniforms: (i) => ({ tone: 1, own: 3.7 * i }), top: 0.8 },
+    { id: 'stag', name: 'Red deer stag', frame: DEER, parts: () => deerParts(true), opts: () => deerOpts(true), hook: 'deer', uniforms: (i) => ({ tone: 0.95, own: 7.3 * i }), top: 2.3 },
+    { id: 'bear', name: 'Brown bear', frame: BEAR, parts: bearParts, opts: bearOpts, hook: 'bear', uniforms: (i) => ({ tone: 1, own: 2.9 * i }), top: 1.1 },
 ];
 /** How far apart their paddocks are (m), and how far each wanders in its own. */
 const APART = 8.5, ROAM = 2.6;
@@ -80,6 +82,8 @@ function live(b, dt) {
         if (b.left < 0) { b.look = Math.random() < 0.5 ? 0 : (Math.random() - 0.5) * 2; b.left = 3 + 6 * Math.random(); }
         return;
     }
+    // (Left to itself, it is first as it is with the others: hunting, or bolting from a hunter.)
+    if (!b.act && wild(b, each, steer, dt)) return;
     const act = ACTS[b.act];
     if (act) {
         // About its paddock, a little ahead of where it is on the circle.
