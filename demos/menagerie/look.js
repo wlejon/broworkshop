@@ -157,9 +157,17 @@ function crossing(b, kind, gait, span) {
     const W = (n) => b.creature.boneWorld(n), pitch = (m) => Math.atan2(-m[9], Math.hypot(m[8], m[10])) * 180 / Math.PI;
     const span3 = () => ({ lo: Infinity, hi: -Infinity }), head = span3(), body = span3(), flex = span3();
     const note = (r, v) => { r.lo = Math.min(r.lo, v); r.hi = Math.max(r.hi, v); };
+    // (And how far each foot, its fetlock, slides over the ground while it stands: its most in one stance.)
+    const slide = legs.map(() => 0), from = legs.map(() => null);
     const n = Math.ceil(span * 60);
     for (let s = 0; s < n; s++) {
         b.step(span / n);
+        b.creature.feet.forEach((f, i) => {
+            const p = at(i, 3);
+            if (f.lifted) { from[i] = null; return; }
+            if (!from[i]) { from[i] = p; return; }
+            slide[i] = Math.max(slide[i], Math.hypot(p[0] - from[i][0], p[2] - from[i][2]));
+        });
         const ch = W('chest'), lo = W('loin');
         const pe = W('pelvis'), line = Math.atan2(ch[13] - pe[13], Math.hypot(ch[12] - pe[12], ch[14] - pe[14])) * 180 / Math.PI;
         note(head, W('head')[13] - ch[13]); note(body, line); note(flex, pitch(lo) - pitch(ch));
@@ -171,6 +179,8 @@ function crossing(b, kind, gait, span) {
         }
     }
     console.log(`LOOK ${kind.id} ${gait} legs: nearest the middle fore ${(100 * near.fore).toFixed(1)} cm, hind ${(100 * near.hind).toFixed(1)} cm; hind foot to fore ${strike.map((v) => (100 * v).toFixed(1)).join(' / ')} cm`);
+    const name = (l) => `${l.side > 0 ? 'L' : 'R'}${l.fore ? 'F' : 'H'}`;
+    console.log(`LOOK ${kind.id} ${gait} feet slide standing: ${legs.map((l, i) => `${name(l)} ${(100 * slide[i]).toFixed(1)}`).join(', ')} cm`);
     const r = (x, k = 1) => (k * (x.hi - x.lo)).toFixed(1);
     console.log(`LOOK ${kind.id} ${gait} carriage: head rises and falls ${r(head, 100)} cm on its withers; body pitches ${r(body)}°, back bends ${r(flex)}°`);
 }
