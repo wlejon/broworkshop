@@ -63,9 +63,10 @@ test('the starlings feed on the ground and go up as a beast comes near', () => {
     const { starlings } = herd, was = starlings.flushed;
     for (let k = 0; k < 300 && starlings.aloft; k++) run(0.1);
     check(!starlings.aloft && starlings.each.every((s) => s.at[1] < 0.05), 'all down on the grass');
-    // (The horse stood among them.)
-    const horse = herd.each.find((b) => b.kind.id === 'horse'), at = starlings.at;
-    horse.put(at[0] - 1.5, at[2]);
+    // (The horse stood a metre from one of them: their middle may be clear of
+    // them all, as they hop apart.)
+    const horse = herd.each.find((b) => b.kind.id === 'horse'), at = starlings.at, one = starlings.each[0].at;
+    horse.put(one[0] - 1, one[2]);
     const nearest = () => Math.min(...starlings.each.map((s) => Math.hypot(s.at[0] - horse.x, s.at[2] - horse.z))).toFixed(2);
     const before = nearest(), ticks = starlings.ticks;
     run(0.2);
