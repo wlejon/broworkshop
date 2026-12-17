@@ -212,6 +212,8 @@ function motion(b, kind) {
             const n = Math.ceil(gap * 60);
             for (let i = 0; i < n; i++) b.step(gap / n);
             shoot(`${gait} ${(f * gap).toFixed(2)} s, ${b.speed.toFixed(1)} m/s`, [b.x + 8, 0.5 * H, b.z], [b.x, 0.5 * H, b.z], { size: 1.25 * H });
+            // (Walking, from behind and above too, its trunk's roll and swing seen as they are not from its side.)
+            if (gait === 'walk') shoot(`walk ${(f * gap).toFixed(2)} s, behind`, [b.x + 1.2 * H, 1.6 * H, b.z - 3 * H], [b.x, 0.5 * H, b.z], { fov: 30 });
         }
         sheet(`${kind.id}_${gait}`);
     }
