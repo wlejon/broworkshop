@@ -59,7 +59,7 @@ function sheet(name) {
 
 /** One of `kind`, clay or dressed, standing at the origin facing +z with its head up. */
 async function make(kind, dress) {
-    const opts = kind.opts(), body = bodyOf(scene, kind.frame, kind.parts(), dress ? opts : { ...opts, hair: null, coat: () => [0.55, 0.52, 0.5, 0] }, [[1, Infinity]]);
+    const opts = kind.opts(), body = bodyOf(scene, kind.frame, kind.parts(), dress ? opts : { ...opts, hair: null, coat: () => [0.55, 0.52, 0.5, 0], clay: [0.55, 0.52, 0.5] }, [[1, Infinity]]);
     const b = new Beast(scene, { name: `look ${kind.id}`, ...body, flesh: dress }, kind.frame, land, 0, 0, { yaw: 0, height: kind.lies ? -COW_DOWN : 0 });
     if (dress) await hook(b.node, kind.hook, kind.uniforms(0));
     else b.node.roughness = 0.6;
