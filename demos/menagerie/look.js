@@ -29,6 +29,8 @@ for (let i = 0; i < 4000 && !globalThis.herd?.ready; i++) { wallSleep(10); advan
 const { herd } = globalThis, { scene, vp, land } = herd;
 globalThis.herdHeld = true;
 herd.add(0);
+// (A beast's sheets without the flocks: feeding about it they were specks on its ground to blind readers.)
+if (!flag('birds')) for (const f of herd.flocks.splice(0)) { f.still.visible = false; f.flying.visible = false; }
 // (No bar over it, and a fixed exposure: clay against the dark of a square-on view would meter it white.)
 document.getElementById('bar').style.display = 'none';
 scene.setExposure({ mode: 'fixed', ev: 15 });
