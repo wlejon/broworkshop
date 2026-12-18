@@ -171,6 +171,9 @@ function crossing(b, kind, gait, span) {
     // back bends, loin against chest; degrees.)
     const W = (n) => b.creature.boneWorld(n), pitch = (m) => Math.atan2(-m[9], Math.hypot(m[8], m[10])) * 180 / Math.PI;
     const span3 = () => ({ lo: Infinity, hi: -Infinity }), head = span3(), body = span3(), flex = span3();
+    // (And how low and high its chest and hips ride, for their height standing: a body sinking
+    // between legs that cannot reach its stride.)
+    const rest = (n) => kind.frame.at[kind.frame.of[n]][1], ride = { chest: span3(), pelvis: span3() };
     const note = (r, v) => { r.lo = Math.min(r.lo, v); r.hi = Math.max(r.hi, v); };
     // (And how far each foot, its fetlock, slides over the ground while it stands: its most in one stance.)
     const slide = legs.map(() => 0), from = legs.map(() => null);
@@ -186,6 +189,7 @@ function crossing(b, kind, gait, span) {
         const ch = W('chest'), lo = W('loin');
         const pe = W('pelvis'), line = Math.atan2(ch[13] - pe[13], Math.hypot(ch[12] - pe[12], ch[14] - pe[14])) * 180 / Math.PI;
         note(head, W('head')[13] - ch[13]); note(body, line); note(flex, pitch(lo) - pitch(ch));
+        note(ride.chest, ch[13] / rest('chest')); note(ride.pelvis, pe[13] / rest('pelvis'));
         // (It faces +z, its middle at b.x.)
         legs.forEach((l, i) => { for (const k of [2, 3]) near[l.fore ? 'fore' : 'hind'] = Math.min(near[l.fore ? 'fore' : 'hind'], l.side * (at(i, k)[0] - b.x)); });
         for (const side of [1, -1]) {
@@ -198,6 +202,8 @@ function crossing(b, kind, gait, span) {
     console.log(`LOOK ${kind.id} ${gait} feet slide standing: ${legs.map((l, i) => `${name(l)} ${(100 * slide[i]).toFixed(1)}`).join(', ')} cm`);
     const r = (x, k = 1) => (k * (x.hi - x.lo)).toFixed(1);
     console.log(`LOOK ${kind.id} ${gait} carriage: head rises and falls ${r(head, 100)} cm on its withers; body pitches ${r(body)}°, back bends ${r(flex)}°`);
+    const pc = (x) => `${Math.round(100 * x.lo)}-${Math.round(100 * x.hi)}%`;
+    console.log(`LOOK ${kind.id} ${gait} rides: chest ${pc(ride.chest)}, hips ${pc(ride.pelvis)} of their height standing`);
 }
 
 /** Its side as it goes at each gait, a frame every `gap` s. */
