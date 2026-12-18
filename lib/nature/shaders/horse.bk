@@ -39,5 +39,12 @@ fn nostril(p: vec3<f32>) -> f32 {
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.02, 0.009, 0.004)); }
     let c = mix(v.v0.xyz, vec3<f32>(0.006, 0.005, 0.005), nostril(v.v1.xyz));
-    return coat::shade(v, s, c, params.own, params.tone, 0.4);
+    var out = coat::shade(v, s, c, params.own, params.tone, 0.4);
+    // (Its hooves dry horn, matt, with fine lines down them: satin, they shone grey.)
+    if (v.v1.y < 0.075) {
+        out.base_color = out.base_color * (0.75 + 0.5 * coat::noise(vec2<f32>(atan2(v.v1.x, v.v1.z) * 40.0, v.v1.y * 30.0)));
+        out.roughness = 0.8;
+        out.specular = 0.08;
+    }
+    return out;
 }
