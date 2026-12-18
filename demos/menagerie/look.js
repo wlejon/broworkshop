@@ -171,6 +171,8 @@ function crossing(b, kind, gait, span) {
     // back bends, loin against chest; degrees.)
     const W = (n) => b.creature.boneWorld(n), pitch = (m) => Math.atan2(-m[9], Math.hypot(m[8], m[10])) * 180 / Math.PI;
     const span3 = () => ({ lo: Infinity, hi: -Infinity }), head = span3(), body = span3(), flex = span3();
+    // (And how far its head swings side to side, and turns: a bear's walk swings it.)
+    const swing = span3(), turnsTo = span3();
     // (And how low and high its chest and hips ride, for their height standing: a body sinking
     // between legs that cannot reach its stride.)
     const rest = (n) => kind.frame.at[kind.frame.of[n]][1], ride = { chest: span3(), pelvis: span3() };
@@ -189,6 +191,7 @@ function crossing(b, kind, gait, span) {
         const ch = W('chest'), lo = W('loin');
         const pe = W('pelvis'), line = Math.atan2(ch[13] - pe[13], Math.hypot(ch[12] - pe[12], ch[14] - pe[14])) * 180 / Math.PI;
         note(head, W('head')[13] - ch[13]); note(body, line); note(flex, pitch(lo) - pitch(ch));
+        const hd = W('head'); note(swing, hd[12] - b.x); note(turnsTo, Math.atan2(hd[8], hd[10]) * 180 / Math.PI);
         note(ride.chest, ch[13] / rest('chest')); note(ride.pelvis, pe[13] / rest('pelvis'));
         // (It faces +z, its middle at b.x.)
         legs.forEach((l, i) => { for (const k of [2, 3]) near[l.fore ? 'fore' : 'hind'] = Math.min(near[l.fore ? 'fore' : 'hind'], l.side * (at(i, k)[0] - b.x)); });
@@ -201,7 +204,7 @@ function crossing(b, kind, gait, span) {
     const name = (l) => `${l.side > 0 ? 'L' : 'R'}${l.fore ? 'F' : 'H'}`;
     console.log(`LOOK ${kind.id} ${gait} feet slide standing: ${legs.map((l, i) => `${name(l)} ${(100 * slide[i]).toFixed(1)}`).join(', ')} cm`);
     const r = (x, k = 1) => (k * (x.hi - x.lo)).toFixed(1);
-    console.log(`LOOK ${kind.id} ${gait} carriage: head rises and falls ${r(head, 100)} cm on its withers; body pitches ${r(body)}°, back bends ${r(flex)}°`);
+    console.log(`LOOK ${kind.id} ${gait} carriage: head rises and falls ${r(head, 100)} cm on its withers, swings ${r(swing, 100)} cm side to side, turning ${r(turnsTo)}°; body pitches ${r(body)}°, back bends ${r(flex)}°`);
     const pc = (x) => `${Math.round(100 * x.lo)}-${Math.round(100 * x.hi)}%`;
     console.log(`LOOK ${kind.id} ${gait} rides: chest ${pc(ride.chest)}, hips ${pc(ride.pelvis)} of their height standing`);
 }
