@@ -62,7 +62,7 @@ function take(id, name, set, pace) {
         chain: [l.fore ? 'chest' : 'pelvis', ...bones.filter((n) => n.startsWith(`leg${i}.`))],
     })).sort((a, c) => ORDER.indexOf(a.name) - ORDER.indexOf(c.name));
     const spine = ['pelvis', 'loin', 'chest', 'neck0', 'neck1', 'neck2', 'head'].filter((n) => bones.includes(n));
-    const tail = bones.filter((n) => /^tail\d+$/.test(n));
+    const tail = bones.filter((n) => /^tail\d*$/.test(n));
     const rec = bro.chrono.recorder(b.creature, { name, legs, chains: tail.length ? [spine, ['pelvis', ...tail]] : [spine] });
     // Up to speed, then from where a cycle begins.
     Object.assign(b, { going: ramp ? ramp[0] : pace });
@@ -83,7 +83,7 @@ function take(id, name, set, pace) {
     }
     b.node.destroy();
     kind.frame.gaits = JSON.parse(kept);
-    return Object.assign(rec.run(), { spine });
+    return Object.assign(rec.run(), { spine, tail });
 }
 
 const id = ids[0] ?? 'horse', [p0, p1] = paces;
@@ -154,4 +154,13 @@ if (args.includes('--parts')) for (const run of runs) {
         return `  ${run.spine[k]} -> ${to}: rise ${range(rise)} cm, slope ${range(slope)} deg${withers ? `, r with withers ${corr(rise, withers).toFixed(2)}` : ''}`;
     });
     console.log(`chrono: ${run.name}, the spine's segments, pelvis to head\n${lines.join('\n')}`);
+    // Its tail's, root to tip: each bone's slope (deg below level as it trails out behind, - above).
+    if (run.tail.length) {
+        const chain = ['pelvis', ...run.tail], base = run.spine.length - 1;
+        const tl = chain.slice(1).map((to, k) => {
+            const slope = run.frames.map((f) => { const s = f.segs[base + k]; return Math.atan2(s[1] - s[3], Math.abs(s[2] - s[0])) * 180 / Math.PI; });
+            return `  ${chain[k]} -> ${to}: down ${range(slope)} deg`;
+        });
+        console.log(`chrono: ${run.name}, its tail's segments, root to tip\n${tl.join('\n')}`);
+    }
 }
