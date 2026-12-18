@@ -8,7 +8,7 @@
 // before and behind, its head from the side, the front and below, its hind
 // legs from behind and the side, its fore legs from the front (<out> is the
 // app's cache folder's look/ unless given; the app writes only its own). --dress: the
-// same in its coat and hook (<id>_dress.png). --motion: its side as it walks,
+// same in its coat and hook (<id>_dress.png). --motion: its side, from a little above over its ground, as it walks,
 // trots and gallops, ten frames to one whole stride, the eye going with it
 // (<id>_walk.png, _trot, _gallop). --ref: its outline from the side, front
 // and back against its reference pictures' (<refs>/<id>_side.png ...: the
@@ -214,7 +214,9 @@ function motion(b, kind) {
         for (let f = 0; f < 10; f++) {
             const n = Math.ceil(gap * 60);
             for (let i = 0; i < n; i++) b.step(gap / n);
-            shoot(`${gait} ${(f * gap).toFixed(2)} s, ${b.speed.toFixed(1)} m/s`, [b.x + 8, 0.5 * H, b.z], [b.x, 0.5 * H, b.z], { size: 1.25 * H });
+            // (From 10 degrees above, the ground a strip under it and its feet's shadows on it: a foot
+            // off it is seen to be, and a flight; edge on, the ground was not there at all.)
+            shoot(`${gait} ${(f * gap).toFixed(2)} s, ${b.speed.toFixed(1)} m/s`, [b.x + 8, 0.5 * H + 1.41, b.z], [b.x, 0.5 * H, b.z], { size: 1.25 * H });
             // (Walking, from behind and above too, its trunk's roll and swing seen as they are not from its side.)
             if (gait === 'walk') shoot(`walk ${(f * gap).toFixed(2)} s, behind`, [b.x + 1.2 * H, 1.6 * H, b.z - 3 * H], [b.x, 0.5 * H, b.z], { fov: 30 });
         }
