@@ -25,10 +25,15 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 fn nostril(p: vec3<f32>) -> f32 {
     let along = (p.y - 1.97) * -0.894 + (p.z - 1.04) * 0.447;
     let out = (p.y - 1.97) * 0.447 + (p.z - 1.04) * 0.894;
-    if (along < 0.5) { return 0.0; }
-    let ax = abs(p.x) - 0.047;
-    let q = vec2<f32>(ax / 0.8, (out - 0.005 - 0.4 * ax) / 1.5);
-    return smoothstep(0.02, 0.014, length(q)) * smoothstep(0.54, 0.575, along);
+    // (Its muzzle ends 0.55 along; from 0.54 they were at its very end, scarcely drawn, and
+    // blind readers saw no nostrils.)
+    if (along < 0.44 || p.y < 1.3) { return 0.0; }
+    // (A comma 5 cm long down its face, its top leaning out: shaped only across its face, it ran
+    // up its muzzle in a streak.)
+    let ax = abs(p.x) - 0.031;
+    let q = vec2<f32>(ax / 0.75, (along - 0.515 - 0.8 * ax) / 1.25);
+    let curl = length(vec2<f32>((ax + 0.01) / 0.8, (along - 0.52) / 1.2));
+    return smoothstep(0.02, 0.015, length(q)) * smoothstep(0.009, 0.013, curl) * smoothstep(-0.07, -0.04, out);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
