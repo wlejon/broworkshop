@@ -43,6 +43,7 @@ fn face(p: vec3<f32>, c_in: vec3<f32>) -> vec3<f32> {
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.016, 0.008, 0.0035)); }
-    // (Its ears, thin, glow red with the sun behind them.)
-    return coat::shade(v, s, face(v.v1.xyz, v.v0.xyz), params.own, params.tone, 0.65);
+    // (Its ears, thin, glow red with the sun behind them; at 0.65 they glowed lit from before
+    // too, cream, and blind readers saw a kangaroo's.)
+    return coat::shade(v, s, face(v.v1.xyz, v.v0.xyz), params.own, params.tone, 0.3);
 }
