@@ -37,13 +37,18 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
 }
 
 // Her nostrils, dark commas at her muzzle's sides; finer than her flesh's grain.
-fn nostril(p: vec3<f32>) -> f32 {
+// (p as she stands; her nostrils are placed as she is drawn, her head 0.237 m further forward:
+// cow.js's BACK. Placed on where she stands, and from 1.735, past her pad's front at 1.73, they
+// were never drawn.)
+fn nostril(p_in: vec3<f32>) -> f32 {
+    let p = p_in + vec3<f32>(0.0, 0.0, 0.237);
     if (p.z < 1.7) { return 0.0; }
-    let ax = abs(p.x) - 0.046;
-    // (A slit leaning in at its top, curving out below: less the inside of a larger ring.)
-    let slit = length(vec2<f32>(ax / 0.85, (p.y - 1.266 + 0.7 * ax) / 1.25));
-    let curl = length(vec2<f32>((ax + 0.012) / 0.9, (p.y - 1.268) / 1.2));
-    return smoothstep(0.013, 0.009, slit) * smoothstep(0.011, 0.015, curl) * smoothstep(1.735, 1.75, p.z);
+    let ax = abs(p.x) - 0.052;
+    // (A slit leaning in at its top, curving out below: less the inside of a larger ring. Large, at
+    // her pad's sides: 2.5 cm tall at its top corners, blind readers saw no nostrils.)
+    let slit = length(vec2<f32>(ax / 0.85, (p.y - 1.248 + 0.7 * ax) / 1.25));
+    let curl = length(vec2<f32>((ax + 0.017) / 0.9, (p.y - 1.25) / 1.2));
+    return smoothstep(0.019, 0.013, slit) * smoothstep(0.016, 0.022, curl) * smoothstep(1.685, 1.7, p.z);
 }
 
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
@@ -67,7 +72,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     let white = mix(vec3<f32>(0.43, 0.395, 0.335), vec3<f32>(0.24, 0.185, 0.12), clamp(0.7 * dirt + 0.22 * noise(at * 3.1), 0.0, 1.0));
     let dark = mix(vec3<f32>(0.013, 0.012, 0.0125), vec3<f32>(0.045, 0.030, 0.020), 0.5 * dirt + 0.25 * noise(at * 5.0));
     var color = mix(white, dark, black) * mix(1.0, 0.85 + 0.30 * hairs, close);
-    color = mix(color, vec3<f32>(0.50, 0.30, 0.27), v.v0.y * 0.85);
+    // (Her pad pinkish grey, mottled darker: an even salmon, blind readers saw a rubber cap.)
+    let pad = mix(vec3<f32>(0.30, 0.21, 0.2), vec3<f32>(0.14, 0.1, 0.095), smoothstep(0.58, 0.85, noise(v.v1.xy * 70.0) * 0.7 + noise(v.v1.xy * 180.0 + 5.0) * 0.3));
+    color = mix(color, pad, v.v0.y * 0.85);
     color = mix(color, vec3<f32>(0.012, 0.009, 0.009), nostril(v.v1.xyz));
     color *= mix(1.0, 0.62, params.rain * hair);
     out.base_color = color;
