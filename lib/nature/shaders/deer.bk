@@ -55,7 +55,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     // A stag's antlers (bare, over his head): dry and rough, grooved and pearled, darker in their
     // grooves. (Satin and smooth as a nose, blind readers saw plastic.)
     let p = v.v1.xyz;
-    if (coat::hair_of(v) < 0.01 && p.y > 1.6) {
+    // (From his burrs, y 1.5, behind his nose: from 1.6 their roots were satin, a pale stub.)
+    if (coat::hair_of(v) < 0.01 && p.y > 1.5 && p.z < 1.0) {
         let g = coat::noise(vec2<f32>(p.x * 90.0 + p.z * 90.0, p.y * 900.0)) * 0.6 + coat::noise(p.xz * 700.0 + p.y * 300.0) * 0.4;
         let tip = smoothstep(0.08, 0.2, dot(v.v0.xyz, vec3<f32>(1.0)));
         out.base_color = out.base_color * mix(mix(0.45, 1.15, g), 1.0, tip);
