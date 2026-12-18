@@ -205,7 +205,7 @@ function motion(b, kind) {
     const H = kind.top;
     // (Ten frames to a stride: its length as beast.js rigOf's gaits have it, a + b * speed, times its frame's stride.)
     const S = kind.frame.stride;
-    for (const [gait, pace, a, bb] of [['walk', 1.0, 0.9, 0.25], ['trot', 2.4, 0.6, 0.32], ['gallop', 8, 1.1, 0.3]]) {
+    for (const [gait, pace, a, bb] of [['walk', 1.0, 0.9, 0.25], ['trot', 3, 0.6, 0.32], ['gallop', 8, 1.1, 0.3]]) {
         const gap = (a + bb * pace) * S / pace / 10;
         b.put(0, 0);
         Object.assign(b, { going: pace, turn: 0, down: 0, look: 0 });
