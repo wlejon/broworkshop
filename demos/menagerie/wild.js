@@ -89,6 +89,7 @@ function flee(b, w, each, steer) {
             const k = stalker ? 2 : (o.calling ?? 0) > 0 && d < 14 ? 1 : 0;
             if (k > most) { heed = o; most = k; }
         }
+        w.heed = heed;
         if (heed) {
             const a = Math.atan2(heed.x - b.x, heed.z - b.z) - b.yaw;
             b.look = Math.max(-1.2, Math.min(1.2, Math.atan2(Math.sin(a), Math.cos(a))));

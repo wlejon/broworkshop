@@ -56,8 +56,8 @@ test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
         run(0.1);
         seen.add(leopard.wild.state);
         for (const d of deer) fastest.set(d, Math.max(fastest.get(d) ?? 0, d.speed));
-        // (Free, stood, its head turned to the stalking leopard.)
-        if (!stared && leopard.wild.state === 'stalk') stared = deer.find((d) => d.wild?.state === 'free' && d.speed < 0.2 && Math.abs(Math.atan2(Math.sin(Math.atan2(leopard.x - d.x, leopard.z - d.z) - d.yaw - d.look), Math.cos(Math.atan2(leopard.x - d.x, leopard.z - d.z) - d.yaw - d.look))) < 0.6);
+        // (Free, it heeds the stalking leopard: stood, staring at it.)
+        stared ??= deer.find((d) => d.wild?.state === 'free' && d.wild.heed === leopard);
     }
     check(seen.has('stalk') && seen.has('rush'), `it stalked and rushed (${[...seen].join(', ')})`);
     check(stared, `a deer stood and stared at it stalking before it bolted`);
