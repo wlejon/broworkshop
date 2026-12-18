@@ -212,7 +212,7 @@ function crossing(b, kind, gait, span) {
 }
 
 /** Its side as it goes at each gait, a frame every `gap` s. */
-function motion(b, kind) {
+function motion(b, kind, made) {
     const H = kind.top;
     // (Ten frames to a stride: its length as beast.js rigOf's gaits have it, a + b * speed, times its frame's stride.)
     const S = kind.frame.stride;
@@ -244,6 +244,16 @@ function motion(b, kind) {
         shoot(`graze ${t}, before`, [b.x + 1.2 * H, 0.6 * H, b.z + 2.6 * H], [b.x, 0.4 * H, b.z], { fov: 30 });
         shoot(`graze ${t}, quarter`, [b.x + 2.4 * H, 0.45 * H, b.z + 1.4 * H], [b.x, 0.45 * H, b.z], { fov: 30 });
     }
+    // (How near the grass its muzzle comes, the lowest of its head's flesh, for its knees' height.)
+    const hb = kind.frame.of.head, rest = kind.frame.at[hb], m = b.creature.boneWorld('head');
+    let low = Infinity;
+    for (let i = 0; i < made.positions.length / 3; i++) {
+        if (made.bones[4 * i] !== hb || made.weights[4 * i] < 0.5) continue;
+        const d = [0, 1, 2].map((k) => made.positions[3 * i + k] - rest[k]);
+        low = Math.min(low, m[13] + m[1] * d[0] + m[5] * d[1] + m[9] * d[2]);
+    }
+    const knee = kind.frame.legs.find((l) => l.fore)?.at[1]?.[1];
+    console.log(`LOOK ${kind.id} graze: its muzzle ${(100 * low).toFixed(1)} cm above the ground${knee ? `, its knees at ${(100 * knee).toFixed(0)} cm` : ''}`);
     sheet(`${kind.id}_graze`);
 }
 
@@ -298,7 +308,7 @@ for (const id of ids) {
     form(b, kind, made);
     sheet(`${id}_form`);
     if (flag('ref')) { against(b, kind, args.find((a) => a.startsWith('--refs='))?.slice(7) ?? `${bro.app.cacheDir}/refs`, made); sheet(`${id}_ref`); }
-    if (flag('motion') && !kind.lies) motion(b, kind);
+    if (flag('motion') && !kind.lies) motion(b, kind, made);
     b.node.destroy();
     if (flag('dress')) {
         // (A coat is far darker than the clay: about two stops more light.)
