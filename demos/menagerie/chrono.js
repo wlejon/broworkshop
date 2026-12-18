@@ -60,6 +60,8 @@ function take(id, name, set, pace) {
     const legs = kind.frame.legs.map((l, i) => ({
         name: `${l.side > 0 ? 'L' : 'R'}${pair ? '' : l.fore ? 'F' : l.mid ? 'M' : 'H'}`, foot: i, far: l.side < 0,
         chain: [l.fore ? 'chest' : 'pelvis', ...bones.filter((n) => n.startsWith(`leg${i}.`))],
+        // (Its toe: as far below its foot's bone as that is high, and ahead of it by 0.45 of that.)
+        toe: ((h) => [0, -h, 0.45 * h])(kind.frame.bones.find((x) => x[0] === `leg${i}.3`)[1][1]),
     })).sort((a, c) => ORDER.indexOf(a.name) - ORDER.indexOf(c.name));
     const spine = ['pelvis', 'loin', 'chest', 'neck0', 'neck1', 'neck2', 'head'].filter((n) => bones.includes(n));
     const tail = bones.filter((n) => /^tail\d*$/.test(n));
