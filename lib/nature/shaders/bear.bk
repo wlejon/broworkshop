@@ -19,8 +19,22 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     return v;
 }
 
+// Its nostrils, commas at its nose's front corners opening out and down, and the groove down its
+// middle. (Its nose a bare black pad without them, blind readers saw a grey rubber cap.)
+fn nostril(p: vec3<f32>) -> f32 {
+    if (p.z < 0.95 || p.y < 0.74) { return 0.0; }
+    let ax = abs(p.x) - 0.024;
+    let q = vec2<f32>(ax / 1.3, (p.y - 0.787 + 0.5 * ax) / 0.8);
+    let curl = length(vec2<f32>(ax + 0.008, p.y - 0.795));
+    let groove = smoothstep(0.004, 0.0015, abs(p.x)) * smoothstep(0.79, 0.775, p.y);
+    return max(smoothstep(0.011, 0.007, length(q)) * smoothstep(0.006, 0.009, curl), 0.8 * groove) * smoothstep(0.96, 0.975, p.z);
+}
+
 pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (eye::is_eye(v.v0)) { return eye::shade_round(v, s, vec3<f32>(0.03, 0.015, 0.006), 0.3); }
+    if (coat::hair_of(v) < 0.01 && nostril(v.v1.xyz) > 0.0) {
+        return coat::shade(v, s, mix(v.v0.xyz, vec3<f32>(0.001, 0.001, 0.001), nostril(v.v1.xyz)), params.own, params.tone, 0.3);
+    }
     // (Its hairs' tips pale here and there, more over its back.)
     let at = v.v1.xyz * 150.0;
     let tips = coat::noise(at.xy + at.zx * 0.7) * coat::noise(at.zy * 2.3);
