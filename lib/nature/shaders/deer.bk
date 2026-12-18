@@ -51,5 +51,17 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     if (eye::is_eye(v.v0)) { return eye::shade(v, s, vec3<f32>(0.016, 0.008, 0.0035)); }
     // (Its ears, thin, glow red with the sun behind them; at 0.65 they glowed lit from before
     // too, cream, and blind readers saw a kangaroo's.)
-    return coat::shade(v, s, face(v.v1.xyz, v.v0.xyz), params.own, params.tone, 0.3);
+    var out = coat::shade(v, s, face(v.v1.xyz, v.v0.xyz), params.own, params.tone, 0.3);
+    // A stag's antlers (bare, over his head): dry and rough, grooved and pearled, darker in their
+    // grooves. (Satin and smooth as a nose, blind readers saw plastic.)
+    let p = v.v1.xyz;
+    if (coat::hair_of(v) < 0.01 && p.y > 1.6) {
+        let g = coat::noise(vec2<f32>(p.x * 90.0 + p.z * 90.0, p.y * 900.0)) * 0.6 + coat::noise(p.xz * 700.0 + p.y * 300.0) * 0.4;
+        let tip = smoothstep(0.08, 0.2, dot(v.v0.xyz, vec3<f32>(1.0)));
+        out.base_color = out.base_color * mix(mix(0.45, 1.15, g), 1.0, tip);
+        out.normal = normalize(s.normal + (g - 0.5) * 0.5 * (1.0 - tip) * vec3<f32>(0.6, 0.3, 0.6));
+        out.roughness = mix(0.85, 0.55, tip);
+        out.specular = mix(0.08, 0.2, tip);
+    }
+    return out;
 }
