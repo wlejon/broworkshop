@@ -38,6 +38,12 @@ fn face(p: vec3<f32>, c_in: vec3<f32>) -> vec3<f32> {
     c = mix(c, BLACK, 0.75 * smoothstep(0.011, 0.005, length(vec3<f32>(ax - 0.047, p.y - 1.456, p.z - 0.884))));
     c = mix(c, PALE, 0.8 * smoothstep(1.018, 1.032, p.z) * (1.0 - smoothstep(1.05, 1.058, p.z)));
     c = mix(c, BLACK, smoothstep(1.054, 1.062, p.z) * smoothstep(1.405, 1.415, p.y));
+    // (Its nostrils, commas curving out and down at its nose's sides, and the groove down its
+    // middle: all black, blind readers saw a rubber cap.)
+    let n = vec2<f32>(ax - 0.022 + 0.6 * (p.y - 1.43), p.y - 1.43);
+    let nostril = smoothstep(1.0, 0.6, length(vec2<f32>(n.x / 0.0045, n.y / 0.012))) * smoothstep(1.05, 1.06, p.z);
+    let groove = smoothstep(0.0035, 0.0015, ax) * smoothstep(1.058, 1.064, p.z) * smoothstep(1.415, 1.425, p.y);
+    c = mix(c, vec3<f32>(0.0012, 0.001, 0.001), max(nostril, 0.7 * groove));
     return c;
 }
 
