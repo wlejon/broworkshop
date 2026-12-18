@@ -291,7 +291,7 @@ for (const id of ids) {
     // Its eyes (the balls its more() adds): how far each one's middle is outside
     // its skin as it would be with no sockets carved (about its radius in: set well).
     const eyes = [];
-    opts.more?.({ vertex: () => 0, sheet: () => {}, ear: () => {}, ball: (at, r) => eyes.push({ at, r: Math.max(...r) }) });
+    opts.more?.({ vertex: () => 0, sheet: () => {}, ear: () => {}, locks: () => {}, ball: (at, r) => eyes.push({ at, r: Math.max(...r) }) });
     const uncut = eyes.length ? bro.creature.flesh(kind.parts().filter((p) => !p.cut), { cell: opts.cell, melt: opts.melt, share: opts.share }) : null;
     for (const { at, r } of eyes) { const d = depth(uncut, at, 0.12); console.log(`LOOK ${id} eye at ${at.map((v) => v.toFixed(3))}: its middle ${d === null ? 'far from its skin' : `${(1000 * d).toFixed(0)} mm ${d < 0 ? 'within' : 'outside'} its skin`} (radius ${(1000 * r).toFixed(0)} mm)`); }
     let b = await make(kind, false);
