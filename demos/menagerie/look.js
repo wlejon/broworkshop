@@ -14,7 +14,9 @@
 // and back against its reference pictures' (<refs>/<id>_side.png ...: the
 // cache folder's refs/ unless --refs=<dir>), <id>_ref.png. And what
 // inspect.js finds in its flesh, and how deep each eye is set in it.
-// --birds: each flock feeding and flying (birds.png).
+// --birds: each flock feeding and flying (birds.png). --nocontact: no contact
+// shadows, to tell a shadow from a shape: close up, the sun's march catches a
+// head's shadow on its neck just behind it, a dark collar under the raking sun.
 import { Beast, bodyOf } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
 import { COW_DOWN } from "/lib/nature/cow.js";
@@ -30,6 +32,7 @@ herd.add(0);
 // (No bar over it, and a fixed exposure: clay against the dark of a square-on view would meter it white.)
 document.getElementById('bar').style.display = 'none';
 scene.setExposure({ mode: 'fixed', ev: 15 });
+if (flag('nocontact')) scene.setShadowQuality({ contactShadows: 0 });
 let ids = args.filter((a) => !a.startsWith('-'));
 if (!ids.length || ids.includes('all')) ids = herd.KINDS.map((k) => k.id);
 
