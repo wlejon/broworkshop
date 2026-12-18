@@ -3,7 +3,9 @@
 // and when it is near enough it rushes; the prey that see it near (or the
 // bear, which they keep clear of too) bolt away from it at a gallop, stop
 // further off to watch it, and go home once it has gone. The cows trot off
-// rather than gallop; one lying does not get up.
+// rather than gallop; one lying does not get up. Before they bolt, those that
+// see a hunter stalking a little further off stop and stare at it; one calling
+// turns its neighbours' heads.
 
 /** How each kind is with the rest: 'hunter', 'prey', 'big' (kept clear of), or none. */
 export const ROLES = { leopard: 'hunter', bear: 'big', hind: 'prey', stag: 'prey', horse: 'prey', cow: 'prey', hare: 'prey', courser: 'prey', strider: 'prey', puff: 'prey', faun: 'prey', hexa: 'prey' };
@@ -76,6 +78,22 @@ function flee(b, w, each, steer) {
         if (!wary) continue;
         if (d < wary && d < near) { from = o; near = d; }
         if (d < 2 * Math.max(wary, WARY.big)) { ax += (b.x - o.x) / (d * d); az += (b.z - o.z) / (d * d); }
+    }
+    // (Free, it heeds what goes on about it: a hunter stalking a little beyond its wariness, it
+    // stops, lifts its head and stares at it; another calling near, it looks round at it.)
+    if (!from && w.state === 'free') {
+        let heed = null, most = 0;
+        for (const o of each) {
+            if (o === b) continue;
+            const d = dist(o, b), stalker = ROLES[o.kind.id] === 'hunter' && o.wild?.state === 'stalk' && d < 2.2 * WARY.stalk;
+            const k = stalker ? 2 : (o.calling ?? 0) > 0 && d < 14 ? 1 : 0;
+            if (k > most) { heed = o; most = k; }
+        }
+        if (heed) {
+            const a = Math.atan2(heed.x - b.x, heed.z - b.z) - b.yaw;
+            b.look = Math.max(-1.2, Math.min(1.2, Math.atan2(Math.sin(a), Math.cos(a))));
+            if (most === 2) { b.going = b.turn = 0; b.down = 0; b.to = null; return true; }
+        }
     }
     if (from && w.state !== 'bolt') Object.assign(w, { state: 'bolt', t: 0, from });
     if (from) w.from = from;

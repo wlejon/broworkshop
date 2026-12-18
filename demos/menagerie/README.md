@@ -33,7 +33,9 @@ bolt at a gallop (the cows trot) away from all of these at once, each the more
 the nearer, stand off to watch, and go home once it has gone; the leopard
 goes home after its rush, and does not hunt again for a while. A beast's
 `wild` holds what it is doing (`state`: free, stalk, rush, bolt, watch, home;
-the leopard's `next`, s till it hunts).
+the leopard's `next`, s till it hunts). Free, prey heed the others: a leopard
+stalking within 10 m, it stops, lifts its head and stares at it; one calling
+within 14 m, it looks round at it.
 
 Two flocks (`birds.js`) feed on the grass between the paddocks, hopping and
 pecking: 18 starlings, glossy black, flying straight on quick beats and

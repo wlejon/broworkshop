@@ -51,12 +51,16 @@ test('the leopard stalks and rushes, the deer bolt, and all go home', () => {
     // (From home, all at rest: a hunt of its own may have come before.)
     for (const b of [leopard, ...deer]) { b.put(...b.home); b.wild = { state: 'free', t: 0, next: 0 }; }
     const seen = new Set(), fastest = new Map();
+    let stared = null;
     for (let k = 0; k < 600 && !(seen.has('rush') && deer.some((d) => d.wild?.state === 'watch')); k++) {
         run(0.1);
         seen.add(leopard.wild.state);
         for (const d of deer) fastest.set(d, Math.max(fastest.get(d) ?? 0, d.speed));
+        // (Free, stood, its head turned to the stalking leopard.)
+        if (!stared && leopard.wild.state === 'stalk') stared = deer.find((d) => d.wild?.state === 'free' && d.speed < 0.2 && Math.abs(Math.atan2(Math.sin(Math.atan2(leopard.x - d.x, leopard.z - d.z) - d.yaw - d.look), Math.cos(Math.atan2(leopard.x - d.x, leopard.z - d.z) - d.yaw - d.look))) < 0.6);
     }
     check(seen.has('stalk') && seen.has('rush'), `it stalked and rushed (${[...seen].join(', ')})`);
+    check(stared, `a deer stood and stared at it stalking before it bolted`);
     const fled = deer.filter((d) => fastest.get(d) > 3);
     check(fled.length >= 1, `deer bolted: ${deer.map((d) => `${d.kind.id} ${fastest.get(d).toFixed(1)} m/s`).join(', ')}`);
     screenshot('menagerie_hunt.png');
