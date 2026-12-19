@@ -7,7 +7,7 @@ import { made, soon } from "/app/tests/worlds.js";
 import { createHub } from "/app/server/hub.js";
 import { createKeeper } from "/app/server/keeper.js";
 import { PROMPT } from "/app/server/prompt.js";
-import { wholeOf } from "/app/server/sketch.js";
+import { createSketches, wholeOf } from "/app/server/sketch.js";
 import { createLand } from "/app/world/land.js";
 import { joinWorld } from "/app/net/far.js";
 import { startPainting } from "/app/paint.js";
@@ -117,6 +117,11 @@ await test('a thing is seen taking shape while it is written', async () => {
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     eq(heard.filter((x) => x.sketch).map((x) => [x.sketch.id, x.sketch.x, x.sketch.z, x.sketch.recipe.makes.length]), [['steps', 14, 22, 3], ['steps', 14, 22, 4]]);
     eq(page.recipes.steps.makes.length, 5);
+    // What is wrong in it is left out of the sketch, and the rest is seen.
+    const seen = [], sketches = createSketches(host, (s) => seen.push(s));
+    sketches.write({ id: 'odd', x: '14', z: '22', code: "export function look(kit) {\n  kit.house({ sides: 9 });\n  kit.bax([1, 1, 1]);\n  kit.part('lid', (k) => { k.box([1, 'x', 1]); k.box([1, 0.1, 1]); });\n  kit.ball(0.2);\n  const q" });
+    await until(() => seen.length, 'a sketch of what is right');
+    eq(seen[0].recipe.makes.map((m) => [m.make, m.part ?? null]), [['box', 'lid'], ['ball', null]]);
     await host.undo();
 });
 

@@ -50,7 +50,7 @@ export function createSketches(host, show) {
     async function draw({ id, x, z, yaw, text }) {
         const mine = number, runner = createRunner({}, { [id]: { text } });
         try {
-            const { [id]: { made, place } } = await runner.ask('looks', { course: host.course, places: { [id]: { x, z, yaw, seed: host.seedOf(id) } } }, PATIENCE);
+            const { [id]: { made, place } } = await runner.ask('looks', { rough: true, course: host.course, places: { [id]: { x, z, yaw, seed: host.seedOf(id) } } }, PATIENCE);
             if (mine === number && (made.makes.length || made.beast)) show({ id, recipe: made, ...place });
         } catch { /* (It is not yet what it will be.) */ }
         runner.end();

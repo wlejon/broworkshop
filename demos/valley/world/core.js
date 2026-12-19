@@ -134,14 +134,21 @@ export function start(rules, things) {
     /** What is seen of each thing and where it stands, { made, place }, and what the mason (mason.js) has worked out of it. */
     const looks = new Map(), measured = new Map();
 
-    /** The thing `id` begun anew as `at` has it: { code, made: its recipe, place }. */
-    const begun = (land, id, { x, y, z, yaw, seed }) => {
+    /** `kit`, a call of which that goes wrong makes nothing and is let be. */
+    const forgiving = (kit) => new Proxy(kit, {
+        get: (k, name) => (name in k && typeof k[name] !== 'function' ? k[name] : (...given) => {
+            try { return k[name](...given.map((v) => (typeof v === 'function' ? (inner, ...more) => v(inner === k || typeof inner?.box === 'function' ? forgiving(inner) : inner, ...more) : v))); } catch { return undefined; }
+        }),
+    });
+
+    /** The thing `id` begun anew as `at` has it: { code, made: its recipe, place }; `rough`, as much of it as goes right. */
+    const begun = (land, id, { x, y, z, yaw, seed }, rough = false) => {
         const code = things[id]();
         const c = Math.cos(yaw), s = Math.sin(yaw), base = y ?? Math.max(0, land.landAt(x, z));
         const { kit, recipe } = createKit({ seed, water: -base, ground: (lx, lz) => land.landAt(x + lx * c + lz * s, z + lz * c - lx * s) - base });
         // (What only makes something happen has nothing to be seen.)
         if (typeof code.look !== 'function' && !code.step) throw new Error('there is no look(kit): every thing that does nothing has one, that makes what is seen of it');
-        code.look?.(kit);
+        if (rough) { try { code.look?.(forgiving(kit)); } catch { /* (As far as it came.) */ } } else code.look?.(kit);
         const made = recipe();
         if (!made.makes.length && !made.beast && !made.airs && !code.step) throw new Error('look(kit) made nothing: call the kit\'s makers in it');
         return { code, made, place: { x, y: base, z, yaw } };
@@ -220,9 +227,9 @@ export function start(rules, things) {
 
     const asked = {
         /** What is seen of each thing at its place, for the mason: { id: { made, place } }. Asked once, before the first open(). */
-        looks({ course, places }) {
+        looks({ course, places, rough }) {
             const land = createLand(course);
-            each(places, (id, at) => { const { made, place } = begun(land, id, at); looks.set(id, { made, place }); });
+            each(places, (id, at) => { const { made, place } = begun(land, id, at, rough); looks.set(id, { made, place }); });
             return Object.fromEntries(looks);
         },
         /** Take up a world (null: begin one, by `seed`) on the land its course makes, with the things at their places and `bodies`, what the mason made of each (those it has been told it keeps). `bears` is what its meadow can bear, as an open() on the same course told. */
