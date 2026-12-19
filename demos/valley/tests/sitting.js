@@ -38,8 +38,10 @@ for (const [i, { say, from, at, voice, after = 0, views = [] }] of JSON.parse(fs
     const all = [{ name: 'here', from: [from[0], 1.6, from[1]], at: [at[0], 0.8, at[1]] }, ...views];
     for (const { name, from: [a, up, c], at: [d, y, f], fov = 55, hour } of all) {
         const [ex, tx] = [x(a, c), x(d, f)], day = Math.floor(page.world.time / 86400) * 86400;
+        // (At another hour than it is, what has lamps has them as they would be then.)
+        const dark = hour > 20.5 || hour < 5, things = Object.fromEntries(Object.entries(page.world.things).map(([id, me]) => [id, me.light === undefined ? me : { ...me, light: dark ? Math.max(1, me.light) : 0 }]));
         try {
-            const { width, height, parts: [data] } = await page.ask({ see: { eye: [ex, ground(ex, c) + up, c], target: [tx, ground(tx, f) + y, f], fov, width: 960, height: 540, ...(hour === undefined ? {} : { world: { time: day + hour * 3600 } }) } });
+            const { width, height, parts: [data] } = await page.ask({ see: { eye: [ex, ground(ex, c) + up, c], target: [tx, ground(tx, f) + y, f], fov, width: 960, height: 540, ...(hour === undefined ? {} : { world: { time: day + hour * 3600, things } }) } });
             bro.image.encodeJpegFile(`${out}/${i + 1}_${name}.jpg`, data, width, height, 4, 88);
         } catch (e) { note('no picture', name, e.message); }
     }

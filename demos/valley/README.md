@@ -77,7 +77,9 @@ data: the page that draws a thing never runs its code. Matters
 
 `kit.beast` makes a four-legged animal of given proportions: `make/beast.js`
 turns them into a body for `lib/nature`, which walks, trots and gallops as the
-thing is moved. `kit.house` (`make/house.js`) and `kit.bridge`
+thing is moved. `kit.figure` (`make/figure.js`) does the same on two legs, from
+a goblin to a wanderer in a long coat, with poses to take and hands that carry
+things. `kit.house` (`make/house.js`) and `kit.bridge`
 (`make/bridge.js`) put whole buildings and bridges together from their
 proportions, to fit the ground they stand on.
 

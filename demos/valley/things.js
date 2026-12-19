@@ -1,11 +1,10 @@
 // things.js — the things in the valley as they are seen: each the meshes of its
 // recipe (make/kit.js), where the world says it stands, its moving parts and
 // its lights as the world says they are. Nothing that made a thing runs here.
-import { Beast } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
 import { createAir } from "/app/airs.js";
 import { walkAfter } from "/app/herd.js";
-import { beastFrame } from "/app/make/beast.js";
+import { kindOf } from "/app/make/bodies.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 130;
@@ -17,6 +16,19 @@ const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
     // (Roll, then tilt, then yaw: lib/nature/made.js's order.)
     return [cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz, cy * cx * cz + sy * sx * sz];
 };
+
+/** The turn `b`, then `a`: quaternions. */
+const after = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+/** Where a part that goes with a body's bone is now, as the body's root has it: { at, turn (a quaternion) }. */
+function heldAt({ beast, at: [X, Y, Z], yaw }, { goes, own }) {
+    const m = beast.creature.boneWorld(goes.bone), c = Math.cos(yaw), s = Math.sin(yaw), p = goes.at.map((v, i) => v + own[i]);
+    const back = ([x, y, z]) => [x * c - z * s, y, x * s + z * c], size = Math.hypot(m[0], m[1], m[2]);
+    const at = back([0, 1, 2].map((i) => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i] - [X, Y, Z][i]));
+    const [a, b, d] = [0, 4, 8].map((k) => back([m[k] / size, m[k + 1] / size, m[k + 2] / size])), w = Math.sqrt(Math.max(0, 1 + a[0] + b[1] + d[2])) / 2;
+    // (Never turned quite about: w is not near 0.)
+    const turn = w > 0.05 ? [(b[2] - d[1]) / (4 * w), (d[0] - a[2]) / (4 * w), (a[1] - b[0]) / (4 * w), w] : [0, 0, 0, 1];
+    return { at, turn };
+}
 
 /** The engine's coat (docs/scene-nodes-api.js) of hairs `long` m: the longer, the farther apart, and seen from farther. */
 const coatOf = (long) => ({ length: long, shells: Math.round(Math.min(40, 12 + 300 * long)), density: Math.max(70, Math.min(520, 520 - 4200 * (long - 0.02))), maxDist: Math.min(45, 10 + 250 * long) });
@@ -46,7 +58,8 @@ export function createThings(scene, { textures, size, footing, land }) {
             if (!parts.has(name)) {
                 const node = scene.createNode({ position: thing.recipe.parts[name].at });
                 root.add(node);
-                parts.set(name, { node, at: thing.recipe.parts[name].at });
+                const { at } = thing.recipe.parts[name], goes = beast && kindOf(thing.recipe.beast).carries(thing.recipe.beast, name);
+                parts.set(name, { node, at, ...(goes ? { goes, own: at } : {}) });
             }
             return parts.get(name).node;
         };
@@ -71,7 +84,7 @@ export function createThings(scene, { textures, size, footing, land }) {
     /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */
     async function walker({ id, recipe, x, z, yaw }, { lods, hair }) {
         const body = { name: id, flesh: true, ...(hair ? { coat: hair } : {}), lods: lods.map(({ mesh, skin, boneCount, maxDist }) => ({ geometry: scene.createGeometry(new Mesh(mesh), { skin: new bro.rigging.SkinData({ ...skin, boneCount }) }), maxDist })) };
-        const beast = new Beast(scene, body, beastFrame(recipe.beast), footing, x, z, { yaw });
+        const beast = kindOf(recipe.beast).walker(scene, body, recipe.beast, footing, x, z, { yaw });
         beast.glow = recipe.beast.eyes?.glow ?? null;
         await hook(beast.node, 'beast', { glow: [...(beast.glow ?? [0, 0, 0]), 0], own: next * 7.3, wet });
         return beast;
@@ -122,13 +135,23 @@ export function createThings(scene, { textures, size, footing, land }) {
                     const over = me.y - Math.max(land.landAt(me.x, me.z), -0.6), up = over > 0.12 ? over : 0;
                     beast.over = (beast.over ?? up) + (up - (beast.over ?? up)) * Math.min(1, dt * 6);
                     beast.creature.height = beast.over;
+                    beast.pose = me.pose ?? null;
+                    beast.seat = Number(me.seat) || 0;
+                    // (A picture posed: it has long been as it is.)
+                    beast.atOnce = dt > 1;
                     if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: me.yaw, going, turn, down: head, look }, age, Math.min(dt, 0.1), footing);
                 }
                 for (const [name, part] of body.parts) {
                     const to = me.parts?.[name] ?? {}, was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
                     for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * on;
+                    let turn = turnOf(was);
+                    if (part.goes) {
+                        const held = heldAt(body, part);
+                        part.at = held.at;
+                        if (!part.goes.level) turn = after(held.turn, turn);
+                    }
                     part.node.setPosition(part.at[0] + was.x, part.at[1] + was.y, part.at[2] + was.z);
-                    part.node.setRotation(...turnOf(was));
+                    part.node.setRotation(...turn);
                     part.node.visible = to.shown !== false;
                 }
                 for (const a of body.airs) {

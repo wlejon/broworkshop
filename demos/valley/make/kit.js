@@ -8,6 +8,7 @@ import { board, plate, put, turned, wire } from "/lib/nature/made.js";
 import { random } from "/lib/nature/noise.js";
 import { stoneMesh } from "/lib/nature/stones.js";
 import { wantBeast } from "/app/make/beast.js";
+import { wantFigure } from "/app/make/figure.js";
 import { bridge } from "/app/make/bridge.js";
 import { house } from "/app/make/house.js";
 import { arch, curve, paving, wall } from "/app/make/masonry.js";
@@ -38,10 +39,20 @@ const want = {
             return [want.number(p[0], `${what}'s point ${i} x`), want.number(p[1], `${what}'s point ${i} y`)];
         });
     },
-    color(v, what) {
+    /** The colour of light, told as on a screen and kept as light is reckoned. */
+    light(v, what) {
         if (!Array.isArray(v) || v.length !== 3) throw new TypeError(`${what} must be a colour [r, g, b], each 0 to 1, not ${say(v)}`);
-        // (Told as the eye sees it, and kept as light is reckoned.)
         return v.map((c, i) => round(want.number(c, `${what}'s ${['red', 'green', 'blue'][i]}`, 0, 1) ** 2.2));
+    },
+    /**
+     * The colour of a surface, told as it is to be seen by day. (The picture
+     * is drawn brighter than what is in it, and its colours stronger: by so
+     * much they are held back here, that half in the sun and half out of it
+     * they are seen as they were told.)
+     */
+    color(v, what) {
+        const c = want.light(v, what), grey = 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2];
+        return c.map((u) => round(0.6 * (grey + 0.68 * (u - grey))));
     },
     /** A limb: [x, y, z, r] points along it, r how thick it is there; one point is a ball. */
     limb(v, what) {
@@ -63,7 +74,7 @@ function common(o, what, of) {
     const { at = [0, 0, 0], yaw = 0, tilt = 0, roll = 0, tint = null } = o;
     const c = { at: want.at(at, `${what}'s at`), of: want.of(o.of, what, of) };
     for (const [k, v] of Object.entries({ yaw, tilt, roll })) { const a = want.number(v, `${what}'s ${k}`, -100, 100); if (a) c[k] = a; }
-    if (tint) c.tint = want.color(tint, `${what}'s tint`);
+    if (tint) c.tint = want[c.of === 'glow' ? 'light' : 'color'](tint, `${what}'s tint`);
     // (What has no hair has none, whatever is asked of it.)
     const long = MATTERS[c.of].hair ? o.hair ?? MATTERS[c.of].hair : 0;
     if (want.number(long, `${what}'s hair`, 0, 0.4)) c.hair = round(long);
@@ -175,7 +186,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         light(o) {
             o = options(o, 'light', ['color', 'bright', 'reach']);
             if (lights.length >= MOST.lights) throw new RangeError(`a thing has ${MOST.lights} lights at most`);
-            lights.push({ ...(part ? { part } : {}), at: want.at(o.at ?? [0, 1, 0], "light's at"), color: want.color(o.color ?? [1, 0.79, 0.56], "light's color"), bright: want.number(o.bright ?? 1, "light's bright", 0, 20), reach: want.number(o.reach ?? 8, "light's reach", 0.5, 40) });
+            lights.push({ ...(part ? { part } : {}), at: want.at(o.at ?? [0, 1, 0], "light's at"), color: want.light(o.color ?? [1, 0.79, 0.56], "light's color"), bright: want.number(o.bright ?? 1, "light's bright", 0, 20), reach: want.number(o.reach ?? 8, "light's reach", 0.5, 40) });
         },
         /** Smoke or steam going up from `at`, `wide` m across there and gone `tall` m up (airs.js). */
         smoke(o) {
@@ -191,8 +202,13 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** The thing is a four-legged animal of these proportions (make/beast.js), which walks as step() moves it. */
         beast(o) {
-            if (beast) throw new Error('a thing is one beast: make each animal a thing of its own');
+            if (beast) throw new Error('a thing is one beast or figure: make each a thing of its own');
             beast = wantBeast(o, want, say);
+        },
+        /** The thing goes on two legs, of these proportions (make/figure.js), and walks and takes its poses as step() says. */
+        figure(o) {
+            if (beast) throw new Error('a thing is one beast or figure: make each a thing of its own');
+            beast = wantFigure(o, want, say);
         },
         /** A bridge over the stream, along own x (make/bridge.js). Returns where its way goes. */
         bridge(o) {

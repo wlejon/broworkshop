@@ -164,6 +164,7 @@ export function report({ id, world, about, placed, go, on }) {
         seen.unshift(shown === 0 ? 'out of sight' : shown < LIVES ? `in sight ${shown} of ${LIVES} s` : 'in sight');
         seen.push(far < 0.5 ? `still, at ${where(p.me)}` : `went ${of1(far)} m in ${LIVES} s, from ${where(from)} to ${where(p.me)}`);
         if (has) seen.push(light > 0.05 ? `its light at ${of1(light)}` : 'its light out');
+        if (p.recipe.beast?.upright && p.me.pose) seen.push(`taking the pose ${p.me.pose}`);
         if (moved.size) seen.push(`moving ${[...moved].slice(0, 6).join(', ')}`);
         told.push(`at ${when}: ${seen.join('; ')}`);
     }

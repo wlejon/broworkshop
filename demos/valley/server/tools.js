@@ -40,7 +40,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
         }
         await t.keep();
         drafts.delete(id);
-        const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, an animal ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
+        const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, a living ${recipe.beast.upright ? 'figure' : 'animal'} ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
         if (report.told.length) says.push(`On trial, ${report.told.join('. ')}.`);
         if (notes.length) says.push(`Mind: ${notes.join('; ')}.`);
         if (report.tale.length) says.push(`The tale of those days: ${report.tale.slice(-6).join(' ')}`);

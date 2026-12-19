@@ -129,10 +129,22 @@ await test('an animal is told by its proportions, and what is wrong with them is
     const t = await host.try(put({ high: 0.5, tail: { long: 0.3 }, tint: [0.5, 0.5, 0.5], colors: { belly: [1, 1, 1] } }));
     eq(t.report.notes, []);
     check(t.report.size[1] > 0.5 && t.report.size[1] < 0.9 && /went [1-9]/.test(t.report.told.join()), `${t.report.size}: ${t.report.told}`);
-    check(t.recipe.beast.tint[0] < 0.25 && t.recipe.beast.colors.belly[0] === 1, 'its colours are light as it is reckoned');
+    const { tint, colors: { belly } } = t.recipe.beast;
+    check(tint[0] < 0.25 && belly[0] > 4 * tint[0] && belly[0] < 0.7 && belly[0] === belly[2], `its colours are light as it is reckoned: ${tint}, ${belly}`);
     t.drop();
     for (const [o, says] of [[{}, /how high/], [{ high: 0.5, wings: 2 }, /no option wings/], [{ high: 0.5, colors: { knees: [1, 0, 0] } }, /no knees; it has belly/], [{ high: 40 }, /goes from/]])
         check(says.test((await refused(host.try(put(o)))).message), String(says));
+});
+
+await test('a figure goes on two legs, takes its poses, and carries what is in its hands', async () => {
+    const put = (o, does) => ({ thing: 'man', put: { name: 'man', text: `export function look(kit) { kit.figure(${JSON.stringify(o)}); kit.part('right hand', (k) => k.beam([0, -0.8, 0], [0, 0.7, 0], { wide: 0.04, round: true })); }\nexport function step(me, world, dt) { ${does} }`, x: 24, z: 20, yaw: 0 } });
+    const t = await host.try(put({ high: 1.8, stoop: 0.2, hair: { long: 0.2 }, wears: { coat: [0.3, 0.3, 0.4], boots: [0.2, 0.15, 0.1] } }, 'if (world.night > 0.5) { me.pose = "sit"; me.seat = 0.45; world.stand(dt); } else { me.pose = null; world.walk([me.x + 5, me.z + 5], 1, dt); }'));
+    eq(t.report.notes, []);
+    check(t.report.size[1] > 1.5 && t.report.size[1] <= 1.81 && t.recipe.beast.upright, String(t.report.size));
+    check(/at noon: [^;]*; went/.test(t.report.told.join('\n')) && /at midnight: [^\n]*taking the pose sit/.test(t.report.told.join('\n')), t.report.told.join('\n'));
+    t.drop();
+    for (const [o, does, says] of [[{}, '', /how high/], [{ high: 1.8, wears: { cape: [1, 0, 0] } }, '', /no cape; it has coat/], [{ high: 1.8 }, 'me.pose = "dance";', /no pose dance; it has sit/]])
+        check(says.test((await refused(host.try(put(o, does)))).message), String(says));
 });
 
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {

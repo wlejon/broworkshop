@@ -2,7 +2,7 @@
 // of things.js's, told { id, recipe, place } and answering { id, groups, solid,
 // beast }: `beast`, if the thing is an animal, its body at each level of detail.
 import { skinned } from "/lib/nature/beast.js";
-import { beastFrame, beastOpts, beastParts } from "/app/make/beast.js";
+import { kindOf } from "/app/make/bodies.js";
 import { build } from "/app/make/kit.js";
 import { solidOf } from "/app/world/solid.js";
 
@@ -10,7 +10,7 @@ import { solidOf } from "/app/world/solid.js";
 const LEVELS = [[1, 16], [2, 50], [4, Infinity]];
 
 function body(b) {
-    const frame = beastFrame(b), parts = beastParts(b, frame), opts = beastOpts(b, frame);
+    const kind = kindOf(b), frame = kind.frame(b), parts = kind.parts(b, frame), opts = kind.opts(b, frame);
     return {
         hair: opts.hair,
         lods: LEVELS.map(([k, far]) => {

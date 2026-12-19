@@ -6,7 +6,8 @@
 import { createLand, cellAt, cellUnder, MEADOW } from "/app/world/land.js";
 import { wrongIn, wrongWithMe } from "/app/world/check.js";
 import { createKit } from "/app/make/kit.js";
-import { beastSize } from "/app/make/beast.js";
+import { kindOf } from "/app/make/bodies.js";
+import { POSES } from "/app/make/figure.js";
 import { builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
 import { report } from "/app/world/trial.js";
 
@@ -149,7 +150,7 @@ export function start(rules, things) {
     /** Take up the thing `id` as `at` has it: its code, its looks, where it is solid. */
     const take = (id, at) => {
         const { land, solids } = about, { code } = begun(land, id, at), { made, place } = looks.get(id), { solid, triangles, hangs, size: wide } = measured.get(id), was = world.things[id];
-        const size = made.beast ? beastSize(made.beast) : wide;
+        const size = made.beast ? kindOf(made.beast).size(made.beast) : wide;
         const me = world.things[id] = was ?? { ...place };
         // (One that stands is where it was put; one that goes about is where it has got to.)
         if (!code.step) Object.assign(me, place);
@@ -170,7 +171,7 @@ export function start(rules, things) {
             p.code[how](p.me, p.view, seconds);
             p.spent += Date.now() - t;
             p.steps++;
-            const wrong = wrongWithMe(p.me);
+            const { pose } = p.me, wrong = wrongWithMe(p.me) ?? (pose && p.recipe.beast?.upright && !POSES.includes(pose) ? `a figure has no pose ${pose}; it has ${POSES.join(', ')}` : null);
             if (wrong) throw new Error(`after ${how}(), ${wrong}`);
             // (What goes about is in nobody's way: only what stands where it was put is.)
             const at = about.solids.indexOf(p.solid);

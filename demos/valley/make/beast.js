@@ -36,7 +36,7 @@ export function wantBeast(o, want, say) {
         told[k] = Array.isArray(of) ? want.number(o[k], `beast's ${k}`, ...of) : group(o[k], of, k, k === 'eyes' ? ['color', 'glow'] : []);
     }
     if (told.high === undefined) throw new TypeError('beast: say how high it is at its shoulder: { high: 0.3, ... }');
-    for (const k of ['color', 'glow']) if (o.eyes?.[k]) told.eyes[k] = want.color(o.eyes[k], `beast's eyes' ${k}`);
+    for (const k of ['color', 'glow']) if (o.eyes?.[k]) told.eyes[k] = want[k === 'glow' ? 'light' : 'color'](o.eyes[k], `beast's eyes' ${k}`);
     if (o.feet !== undefined && !['paws', 'hooves'].includes(o.feet)) throw new TypeError(`beast's feet are 'paws' or 'hooves', not ${say(o.feet)}`);
     told.feet = o.feet ?? 'paws';
     told.tint = want.color(o.tint ?? [0.44, 0.35, 0.28], "beast's tint");
@@ -219,6 +219,14 @@ export function beastOpts(b, frame) {
         coat,
         more: ({ ball }) => { for (const side of [-1, 1]) ball([side * (m.eye[0] - 0.12 * r), m.eye[1], m.eye[2]], [0.9 * r, r, r], b.eyes?.color ?? [0.06, 0.03, 0.012]); },
     };
+}
+
+/** Where a part called 'head' or 'back' goes with it: { bone, at: from the bone, as it stands }; none of another name. */
+export function beastCarries(b, name) {
+    const m = measures(b), [bone, at] = { head: ['head', [0, m.brow[0], m.brow[1]]], back: ['loin', [0, m.H - 0.02 * m.D, 0]] }[name] ?? [];
+    if (!bone) return null;
+    const frame = beastFrame(b);
+    return { bone, at: at.map((v, i) => v - frame.at[frame.of[bone]][i]), level: false };
 }
 
 /** How wide, high and deep (nose to tail's root) it is. */
