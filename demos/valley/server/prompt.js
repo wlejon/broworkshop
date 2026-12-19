@@ -22,7 +22,7 @@ A thing is one JavaScript module. It imports nothing. It has look(kit), and if i
 
 export function look(kit): make what is seen, by calling the makers of kit. It runs once. Ordinary JavaScript: loops, functions, Math.
 - kit.ground(x, z): how high the ground is there, as the thing measures (so posts and walls can reach down to it: start them 0.3 to 0.5 below). kit.water: the height of the stream's surface. kit.chance(): a number 0 to 1.
-- kit.box([wide, high, deep], {at, ...}): a block or board standing on at.
+- kit.box([wide, high, deep], {at, ...}): a block or board; at is its middle, so one that stands on y has its at half its height over y.
 - kit.beam([x,y,z], [x,y,z], {wide, thick, round: true, ...}): a beam, plank, post, rafter or log from one place to another.
 - kit.tube([[x,y,z], ...], radius, {closed, ...}): a smooth limb, branch, rope, pipe or rail through the points; radius one number, or one for each point.
 - kit.turned([[radius, y], ...], {at, ...}): turned on a lathe about its upright axis, from the foot up: pots, columns, posts, domes, bells.
@@ -65,8 +65,9 @@ export function look(kit) {
   kit.wall([[-3, foot], [-0.8, foot], ...under, [0.8, foot], [3, foot], [3, 2.9], [-3, 2.9]], { thick: 0.5 });
   kit.arch({ span: 1.6, rise: 0.7, ring: 0.3, deep: 0.56, at: [0, spring, 0] });
   kit.paving([[-3.05, 3.02], [3.05, 3.02]], { wide: 0.66, size: 0.5 });
-  kit.part('lantern', { at: [0, 2.15, 0.42] }, (k) => {
-    k.tube([[0, 0, 0], [0, -0.25, 0]], 0.008, { of: 'iron' });
+  kit.tube([[0, 2.36, 0.2], [0, 2.38, 0.32], [0, 2.35, 0.44]], 0.014, { of: 'iron' });
+  kit.part('lantern', { at: [0, 2.35, 0.42] }, (k) => {
+    k.tube([[0, 0, 0], [0, -0.35, 0]], 0.008, { of: 'iron' });
     k.turned([[0.07, 0], [0.085, 0.02], [0.085, 0.04], [0, 0.06]], { at: [0, -0.5, 0], of: 'iron' });
     k.ball([0.045, 0.07, 0.045], { at: [0, -0.4, 0], of: 'glow', tint: [1, 0.79, 0.53] });
     k.light({ at: [0, -0.4, 0], reach: 9 });

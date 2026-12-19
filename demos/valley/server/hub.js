@@ -1,22 +1,25 @@
 // hub.js — the pages that have joined the world: what each is told of it, where
 // its visitor stands, and the painter's pictures.
-import { PORT, packBytes, packGrass, unpackBytes } from "/app/net/wire.js";
+import { PORT, SPEECH, packBytes, packGrass, packSound, unpackBytes, unpackSound } from "/app/net/wire.js";
 
 /** ms between steps of the world, and that the painter is given for what it is asked. */
 const TICK = 100, PAINTS = 60000;
+/** s of speech that are listened to at once. */
+const LONGEST = 60;
 
 /** A thing as a page is told of it: all but its code. */
 const shownOf = ({ text, ...thing }) => thing;
 
 /**
  * Let pages join the world of `host` (world/host.js) at `port` of `address`,
- * and keep it going. onSay(text, visitor) is called when a visitor speaks,
+ * and keep it going. onSay(text, visitor) is called when a visitor says something in words,
+ * onVoice(pcm, visitor) when one says it aloud,
  * onStop() when one wants whoever works for them to stop, onJoin(role) when one has come.
  * Returns { port, tell(message), visitor (the one who spoke or came last:
  * { at, yaw, gaze } or null), paint(ask) -> [{ data, width, height }] or null
  * without a painter, hasPainter, close() }.
  */
-export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onStop, onJoin } = {}) {
+export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onVoice, onStop, onJoin } = {}) {
     const server = new WebSocketServer({ port, host: address }), all = new Map(), paints = new Map();
     let last = null, next = 1, seen = null, grown = null, taleEnd = null;
     const send = (socket, m) => { if (socket.readyState === 1) socket.send(typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)); };
@@ -35,7 +38,9 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onS
         };
         socket.onmessage = async ({ data }) => {
             if (typeof data !== 'string') {
-                const { head, parts } = unpackBytes(data), p = paints.get(head.painted);
+                const { head, parts } = unpackBytes(data);
+                if (head.voice) { last = client; onVoice?.(unpackSound(parts[0]).subarray(0, LONGEST * SPEECH), client.here); return; }
+                const p = paints.get(head.painted);
                 paints.delete(head.painted);
                 p?.done(parts.map((d) => ({ data: d, width: head.width, height: head.height })));
                 return;
@@ -80,6 +85,8 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onS
     const hub = {
         port: server.address().port,
         tell,
+        /** Have every visitor hear `samples`, the keeper's voice. */
+        sound(samples, rate) { const all1 = packBytes({ spoken: rate }, [packSound(samples)]); for (const [s, c] of all) if (c.role === 'visitor') send(s, all1); },
         get visitor() { return last?.here ?? null; },
         get hasPainter() { return Boolean(painter()); },
         /** Pictures of the world, or of it as `shots` have it: paint.js has what can be asked. */

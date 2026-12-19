@@ -17,15 +17,15 @@ const said = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], 
 const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall', id: `c${Math.random()}`, name, arguments: args }], usage: { input: 100, output: 10 }, stopReason: 'toolUse', timestamp: 0 });
 const stream = async (context, opts) => { asked.push({ context: structuredClone({ messages: context.messages }), opts }); await soon(); return lines.shift() ?? said('I have no more lines.'); };
 const ticking = setInterval(() => { m.clock.ms += 100; }, 20);
-let keeper = null;
-const hub = createHub(host, { port: 0, onSay: (text) => { hub.tell({ heard: text }); keeper.hear(text); }, onStop: () => keeper.stop() }), land = createLand([]);
+let keeper = null, voiced = null;
+const hub = createHub(host, { port: 0, onVoice: (pcm, visitor) => { voiced = { pcm, visitor }; }, onSay: (text) => { hub.tell({ heard: text }); keeper.hear(text); }, onStop: () => keeper.stop() }), land = createLand([]);
 keeper = createKeeper(host, { stream, land: () => land, visitor: () => hub.visitor, paint: async (shots) => { const p = await hub.paint({ shots, width: 8, height: 4 }); return p?.length ? p : null; }, tell: hub.tell, log: (e) => log.push(e) });
 
 const url = `ws://127.0.0.1:${hub.port}`, page = await joinWorld(url), heard = [];
 const until = async (pred, what) => { for (let i = 0; i < 1500; i++) { if (pred()) return; await soon(5); } throw new Error(`waited in vain for ${what}`); };
 page.onHear = (x) => heard.push(x);
 const says = () => heard.filter((x) => x.says).map((x) => x.says);
-const POST = "export function look(kit) {\n  kit.box([0.3, 2, 0.3], { of: 'oak', at: [0, kit.ground(0, 0) - 0.1, 0] });\n}";
+const POST = "export function look(kit) {\n  kit.box([0.3, 2, 0.3], { of: 'oak', at: [0, kit.ground(0, 0) + 0.9, 0] });\n}";
 
 await test('a page joins, and the world goes on in it', async () => {
     eq(page.world.herd.each.map((d) => d.name), host.world.herd.each.map((d) => d.name));
@@ -64,6 +64,18 @@ await test('a painter paints what might be, and the keeper sees it', async () =>
     check(/pictures: 1, by day, from the visitor's side/.test(content[0].text), content[0].text);
     check(Math.abs(shots[0].time / 3600 % 24 - 12.5) < 0.1, 'painted at noon');
     eyes.close();
+});
+
+await test('what is said aloud gets there, and the keeper is heard', async () => {
+    const tone = Float32Array.from({ length: 1600 }, (_, i) => 0.5 * Math.sin(i / 5)), near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3);
+    let aloud = null;
+    page.onVoice = (pcm, rate) => { aloud = { pcm, rate }; };
+    page.speak(tone);
+    await until(() => voiced, 'the server to hear it');
+    check(near(voiced.pcm, tone) && voiced.visitor?.at?.[0] === 12, 'it heard what was said, and by whom');
+    hub.sound(tone, 24000);
+    await until(() => aloud, 'the page to hear it');
+    check(near(aloud.pcm, tone) && aloud.rate === 24000, 'the page heard it back');
 });
 
 await test('snow, time, and one more line', async () => {

@@ -56,10 +56,10 @@ agree('the stream put back');
 
 // A footbridge is put there: it is seen, and one walks over it, not through its rail's post.
 const DECK = `export function look(kit) {
-  kit.box([7, 0.2, 2], { of: 'oak', at: [0, 0.9, 0] });
-  for (const x of [-3.3, 3.3]) kit.box([0.5, 0.45, 2], { of: 'oak', at: [x, 0.45, 0] });
-  for (const x of [-3.9, 3.9]) kit.box([0.8, 0.6, 2], { of: 'stone', at: [x, 0, 0] });
-  kit.box([0.4, 1.5, 0.4], { of: 'stone', at: [2, 1.1, 0] });
+  kit.box([7, 0.2, 2], { of: 'oak', at: [0, 1, 0] });
+  for (const x of [-3.3, 3.3]) kit.box([0.5, 0.45, 2], { of: 'oak', at: [x, 0.675, 0] });
+  for (const x of [-3.9, 3.9]) kit.box([0.8, 0.6, 2], { of: 'stone', at: [x, 0.3, 0] });
+  kit.box([0.4, 1.5, 0.4], { of: 'stone', at: [2, 1.85, 0] });
 }`;
 await host.change({ thing: 'deck', put: { name: 'the footbridge', text: DECK, x: x0, z, yaw: 0 } });
 await p.shown();

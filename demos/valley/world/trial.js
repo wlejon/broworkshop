@@ -1,6 +1,7 @@
 // trial.js — what a thing comes to, before it is let into the world: a day and
 // a night of it lived through on a copy, and what it did there told in words
 // and numbers, so that whoever made it need not go and look for themselves.
+import { loose, tellLoose } from "/app/world/loose.js";
 import { STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
 
 const DAY = 86400, AT = { noon: 12.5, dusk: 20.8, midnight: 0.5, dawn: 6.5 };
@@ -84,7 +85,7 @@ function ways(p, land, solids) {
         const ends = [[line[0], line[1]], [line.at(-1), line.at(-2)]].map(([end, before]) => {
             const o = own(end), [x, y, z] = there(o), [ix, , iz] = there(own(before)), ahead = Math.atan2(x - ix, z - iz), dry = land.landAt(x, z) > 0.05;
             let least = 1e9;
-            for (const way of [0, 0.8, -0.8, 1.57, -1.57]) {
+            for (const way of [0, 0.8, -0.8]) {
                 // Off it this way, a hand's breadth at a time: the greatest step down there is.
                 let feet = y, drop = 0;
                 for (let d = -0.3; d < wide / 2 + 3; d += 0.1) {
@@ -101,6 +102,14 @@ function ways(p, land, solids) {
         for (const { o, drop } of steep) notes.push({ [over ? 'wrong' : 'note']: `the paved way ends at own ${o.map(of1).join(', ')} with a drop of ${of1(drop)} m: no one can step onto it there. Let its line go on, down to kit.ground there${over ? '' : ', if it is to be walked'}` });
     }
     return notes;
+}
+
+/** What of it hangs in the air beside the rest. (What has a step may fly.) */
+function hanging(p, land) {
+    if (p.recipe.beast || p.code.step && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) return [];
+    const { x, y, z, yaw } = p.home, c = Math.cos(yaw), s = Math.sin(yaw);
+    const says = tellLoose(loose(p.recipe, (a, b) => land.landAt(x + a * c + b * s, z + b * c - a * s) - y, p.size), p.recipe);
+    return says ? [{ note: says }] : [];
 }
 
 /** What it stands in the same place as. */
@@ -123,7 +132,7 @@ function crowding(id, placed) {
  */
 export function report({ id, world, about, placed, go, on }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
-    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? stream(p, land) : []), ...crowding(id, placed)] : [];
+    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...hanging(p, land), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
     const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }), clear: p ? clear(p, p.me, land, solids) : [] }); };
     const where = (m) => {

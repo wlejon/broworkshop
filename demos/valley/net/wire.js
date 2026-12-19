@@ -17,6 +17,11 @@ export function unpackGrass(text) {
     return grass;
 }
 
+/** The rate speech is sent at, and sound, floats, as the two bytes a sample it goes in; and back. */
+export const SPEECH = 16000;
+export const packSound = (pcm) => new Uint8Array(Int16Array.from(pcm, (v) => Math.round(32767 * Math.max(-1, Math.min(1, v)))).buffer);
+export const unpackSound = (bytes) => Float32Array.from(new Int16Array(bytes.slice().buffer), (v) => v / 32767);
+
 /** `head` and the byte arrays `parts` as one message, and back. */
 export function packBytes(head, parts) {
     const line = new TextEncoder().encode(JSON.stringify({ ...head, sizes: parts.map((p) => p.byteLength) })), all = new Uint8Array(4 + line.length + parts.reduce((n, p) => n + p.byteLength, 0));

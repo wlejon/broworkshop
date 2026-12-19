@@ -1,6 +1,8 @@
 // hands.js — what one does in the valley: looks, walks, and says what one
 // wants of it; and what is seen of who does it: what was heard, what they say,
 // and what they are about. Nothing is built by hand here: it is asked for.
+import { clipPlayer, micRecorder } from "/lib/kit/audio.js";
+import { SPEECH } from "/app/net/wire.js";
 import { standing, topAt } from "/app/world/solid.js";
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +34,24 @@ export function createHands(place, canvas) {
         heard(text);
         if (host.far) host.say(text); else say('There is nobody here to hear you: this valley is on its own.');
     };
+    // Held down, V listens: let go, and what was said goes to the keeper, whose voice breaks off for it.
+    const mic = micRecorder({ rate: SPEECH, agc: true }), voice = clipPlayer();
+    const listen = () => {
+        if (mic.recording || !host.far) return;
+        voice.stop();
+        try { mic.start(); about('listening'); $('saying').classList.add('hears'); } catch (e) { say(`There is no microphone to speak into: ${e.message}. Enter writes it instead.`); }
+    };
+    const heed = () => {
+        if (!mic.recording) return;
+        const long = mic.seconds, pcm = mic.stop();
+        $('saying').classList.remove('hears');
+        about(null);
+        // (A key only touched says nothing.)
+        if (pcm && long > 0.4) { about('hearing you'); host.speak(pcm); }
+    };
+    host.onVoice = (pcm, rate) => { if (!mic.recording) voice.play(pcm, rate); };
+    addEventListener('blur', heed);
+
     const typing = () => document.activeElement === typed;
     const shut = () => { typed.value = ''; typed.blur(); $('saying').classList.remove('open'); };
     const open = () => { keys.clear(); $('saying').classList.add('open'); typed.focus(); };
@@ -48,11 +68,12 @@ export function createHands(place, canvas) {
             return;
         }
         if (e.key === 'Enter') { e.preventDefault(); open(); return; }
+        if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey) { if (!e.repeat) listen(); return; }
         if (e.key === 'Escape') { if (host.far) host.stop(); return; }
         if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { doing(e.shiftKey ? host.redo() : host.undo(), (c) => `${e.shiftKey ? 'Done again' : 'Undone'}: ${c.says}.`); return; }
         keys.add(e.key.toLowerCase());
     });
-    addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+    addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'v') heed(); keys.delete(e.key.toLowerCase()); });
 
     host.onHear = (m) => {
         if (m.heard) heard(m.heard);

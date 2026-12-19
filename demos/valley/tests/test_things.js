@@ -9,8 +9,8 @@ import { createLand } from "/app/world/land.js";
 const m = made(), host = await m.open(), land = createLand(host.course);
 const at = { x: 14, z: 20, yaw: 0.4 };
 const POST = `export function look(kit) {
-  kit.box([0.3, 2.2, 0.3], { of: 'oak', at: [0, kit.ground(0, 0), 0] });
-  kit.part('lamp', { at: [0, 2.4, 0] }, (k) => { k.ball(0.12, { of: 'glow' }); k.light({ at: [0, 0, 0], reach: 9 }); });
+  kit.box([0.3, 2.2, 0.3], { of: 'oak', at: [0, kit.ground(0, 0) + 1.1, 0] });
+  kit.part('lamp', { at: [0, 2.3, 0] }, (k) => { k.ball(0.12, { of: 'glow' }); k.light({ at: [0, 0, 0], reach: 9 }); });
 }
 export function step(me, world, dt) {
   me.light = world.night > 0.5 ? 1 : 0;
@@ -33,6 +33,12 @@ await test('a lamp post is tried, told of, and put there', async () => {
     check(host.things.lamp && host.recipes.lamp.makes.length === 2, 'it is there, with what it is made of');
     await live(m, host, 4);
     check(host.world.things.lamp.light === 0 && host.world.things.lamp.parts.lamp.yaw > 0, 'it goes on with the world');
+});
+
+await test('a piece that hangs in the air is told of, and one that is held up is not', async () => {
+    const tell = async (y) => (await host.try({ thing: 'table', put: { name: 'table', text: `export function look(kit) {\n  for (const x of [-1, 1]) kit.box([0.2, 1.4, 0.2], { at: [x, kit.ground(x, 0) + 0.3, 0] });\n  kit.box([2.4, 0.1, 0.8], { at: [0, ${y}, 0] });\n}`, x: 20, z: 26, yaw: 0 } })).report.notes.map((n) => n.note).join();
+    check(/some of it hangs in the air.*box 3, about own 0, 1.6, 0, 1\.\d+ m above/.test(await tell(1.6)), await tell(1.6));
+    eq(await tell(0.9), '', 'the top lies on its legs');
 });
 
 await test('one that comes out at night does, and walks', async () => {
@@ -72,7 +78,7 @@ for (const [what, text, says, line, note] of [
 }
 
 await test('a bridge that cannot be stepped onto is refused, and one that comes down to its banks is not', async () => {
-    const put = (line) => ({ thing: 'ford', put: { name: 'ford', text: `export function look(kit) {\n  const g = (x) => kit.ground(x, 0) + 0.05;\n  kit.box([1, 1.4, 2], { at: [0, -0.6, 0] });\n  kit.paving(${line}, { wide: 2 });\n}`, x: land.middle(4), z: 4, yaw: 0 } });
+    const put = (line) => ({ thing: 'ford', put: { name: 'ford', text: `export function look(kit) {\n  const g = (x) => kit.ground(x, 0) + 0.05;\n  kit.box([1, 1.4, 2], { at: [0, 0.1, 0] });\n  kit.paving(${line}, { wide: 2 });\n}`, x: land.middle(4), z: 4, yaw: 0 } });
     const far = 7, high = await host.try(put(`[[-${far}, g(-${far}) + 0.9], [0, g(${far}) + 1.2], [${far}, g(${far}) + 0.9]]`)), low = await host.try(put(`[[-${far}, g(-${far})], [0, 1.2], [${far}, g(${far})]]`));
     const wrong = (t) => t.report.notes.filter((n) => n.wrong).map((n) => n.wrong);
     check(wrong(high).length === 2 && /a drop of (0\.9|1)/.test(wrong(high)[0]), `hanging: ${wrong(high)}`);
@@ -90,7 +96,7 @@ await test('what dams the stream is told of, and what has an arch in it is not',
 });
 
 await test('fire and smoke go up from a thing, and it is seen from where nothing is in between', async () => {
-    const t = await host.try({ thing: 'pyre', put: { name: 'pyre', text: 'export function look(kit) { kit.box([1, 0.3, 1], { of: "oak" }); kit.fire({ at: [0, 0.3, 0], wide: 0.8 }); kit.smoke({ at: [0, 1.4, 0], steam: 0.5 }); }', x: 26, z: 20, yaw: 0 } });
+    const t = await host.try({ thing: 'pyre', put: { name: 'pyre', text: 'export function look(kit) { kit.box([1, 0.3, 1], { of: "oak", at: [0, 0.15, 0] }); kit.fire({ at: [0, 0.3, 0], wide: 0.8 }); kit.smoke({ at: [0, 1.4, 0], steam: 0.5 }); }', x: 26, z: 20, yaw: 0 } });
     eq(t.report.notes, []);
     eq(t.recipe.airs.map((a) => a.kind), ['fire', 'smoke']);
     check(t.report.looks.every((l) => l.clear.length > 12), 'it stands in the open');

@@ -7,6 +7,7 @@
 #typed::placeholder { color: rgba(226, 240, 250, 0.4); }
 #saying.open #typed { display: block; }
 #saying.open #hint { display: none; }
+#saying.hears { color: rgb(var(--glow)); }
 #about { flex: none; max-width: 240px; margin-left: 14px; font-size: 13px; letter-spacing: 0.4px; color: rgb(var(--glow)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
 #about.shown { display: block; }
 

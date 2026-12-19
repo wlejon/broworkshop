@@ -1,7 +1,7 @@
 // far.js — a world that goes on at a server (server/main.js), as a page has it:
 // the same to the page as a world of its own (world/host.js), but that every
 // change is asked for, and comes when the server has made it.
-import { unpackBytes, unpackGrass } from "/app/net/wire.js";
+import { packBytes, packSound, unpackBytes, unpackGrass, unpackSound } from "/app/net/wire.js";
 
 /** ms between tries to come back to a server that is gone, and between tellings of where one is. */
 const AGAIN = 1500, TELLS = 150;
@@ -14,7 +14,8 @@ const AGAIN = 1500, TELLS = 150;
  *  say(text)         say something in the valley; stop() whoever is at work on it
  *  here({ at, yaw, gaze })  where one stands, [x, z], and the place one looks at, [x, y, z]
  *  onHear(what)      what is said and done there: { heard }, { says, done }, { doing }, { idle }
- *  onAsk(message)    for the painter: what it is asked; send(message) its answer
+ *  onVoice(pcm, rate)  the keeper's voice, saying what it says
+ *  onAsk(message)   for the painter: what it is asked; send(message) its answer
  */
 export function joinWorld(url, { role = 'visitor' } = {}) {
     let socket = null, world = null, record = { course: [], things: {}, past: [], ahead: [] }, recipes = {}, me = null, toldAt = -Infinity, opened = null, failed = null;
@@ -36,13 +37,15 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
         get ahead() { return record.ahead; },
         /** Whether the server is there. */
         get joined() { return socket?.readyState === 1; },
-        onChange: null, onTrouble: null, onHear: null,
+        onChange: null, onTrouble: null, onHear: null, onVoice: null,
         get onAsk() { return onAsk; },
         set onAsk(fn) { onAsk = fn; for (const ask of early.splice(0)) fn(ask); },
         send, ask,
         go() {},
         here(now) { me = now; const t = performance.now(); if (t - toldAt > TELLS) { toldAt = t; send({ here: me }); } },
         say: (text) => send({ say: String(text) }),
+        /** Say it aloud: `pcm` is the sound of it, floats at wire.js's SPEECH. */
+        speak: (pcm) => send(packBytes({ voice: true }, [packSound(pcm)])),
         stop: () => send({ stop: true }),
         skip: (seconds) => send({ skip: seconds }),
         undo: () => ask({ undo: true }),
@@ -81,7 +84,7 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
         socket = new WebSocket(url);
         socket.binaryType = 'arraybuffer';
         socket.onopen = () => { send({ hello: role }); if (me) send({ here: me }); };
-        socket.onmessage = ({ data }) => { if (typeof data === 'string') hear(JSON.parse(data)); else { const { head, parts } = unpackBytes(data); asked.get(head.id)?.yes({ ...head, parts }); asked.delete(head.id); } };
+        socket.onmessage = ({ data }) => { if (typeof data === 'string') hear(JSON.parse(data)); else { const { head, parts } = unpackBytes(data); if (head.spoken) { host.onVoice?.(unpackSound(parts[0]), head.spoken); return; } asked.get(head.id)?.yes({ ...head, parts }); asked.delete(head.id); } };
         socket.onclose = () => {
             for (const w of asked.values()) w.no(new Error('the valley is out of reach'));
             asked.clear();

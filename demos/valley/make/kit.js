@@ -97,7 +97,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         ground(x, z) { return round(ground(want.number(x, "ground's x"), want.number(z, "ground's z"))); },
         water: round(water),
         chance,
-        /** A block or board standing on `at`, [wide (x), high (y), deep (z)]. */
+        /** A block or board, [wide (x), high (y), deep (z)], its middle at `at`. */
         box(size, o) {
             o = options(o, 'box', ['ease']);
             if (!Array.isArray(size) || size.length !== 3) throw new TypeError(`box: its size must be [wide, high, deep], not ${say(size)}`);
@@ -273,7 +273,7 @@ function flesh({ limbs, cuts, marks, melt }) {
 
 /** What each maker's line in a recipe comes to: [shapes, mortar], a shape of its piece's own tint unless it has one. */
 const SHAPES = {
-    box: ({ size: [w, h, d], ease }) => [[put(board(w, h, d, { ease: Math.min(ease, w / 3, h / 3, d / 3) }), [0, h / 2, 0])]],
+    box: ({ size: [w, h, d], ease }) => [[board(w, h, d, { ease: Math.min(ease, w / 3, h / 3, d / 3) })]],
     beam({ from, to, wide, thick, round: log }) {
         const long = Math.hypot(...to.map((v, i) => v - from[i])), ease = Math.min(0.012, wide * 0.12, thick * 0.12);
         return [[laid(log ? turned([[0, 0], [wide / 2 - ease, 0], [wide / 2, ease], [wide / 2 * 0.97, long / 2], [wide / 2, long - ease], [wide / 2 - ease, long], [0, long]], 18) : put(board(wide, long, thick, { ease, grain: 'y' }), [0, long / 2, 0]), from, to)]];
