@@ -1,0 +1,50 @@
+// What is heard in the valley (sounds/sound.js): that its tunes are whole
+// loops, in tune; and that who plays, what burns and what stops doing so are
+// heard, and no more, when they are there.
+// Run: bro-headless --grant net,files demos/valley demos/valley/tests/test_sound.js -- world
+import { check, eq } from "/lib/kit/test.js";
+import { createKit } from "/app/make/kit.js";
+import { openPlace } from "/app/place.js";
+import { createSound } from "/app/sounds/sound.js";
+import { tune } from "/app/sounds/tunes.js";
+import { made } from "/app/tests/worlds.js";
+
+for (const kind of ['lute', 'fiddle', 'drum']) {
+    const sr = 16000, s = tune(sr, kind, 1), rms = Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length);
+    check(s.every(Number.isFinite) && Math.abs(rms - 0.1) < 0.005, `${kind}: its level is ${rms}`);
+    let most = 0;
+    for (let i = 1; i < s.length; i++) most = Math.max(most, Math.abs(s[i] - s[i - 1]));
+    check(Math.abs(s[0] - s.at(-1)) <= most, `${kind}: no seam where it begins again`);
+}
+
+const { store, clock } = made(), p = await openPlace({ store, now: () => clock.ms }), { land } = p, sound = p.sound = createSound(p);
+await sound.ready;
+const x = land.middle(0) + 8, put = async (id, z, make) => {
+    const y = land.landAt(x, z), { kit, recipe } = createKit({ ground: () => 0 });
+    make(kit);
+    await p.things.show({ id, recipe: recipe(), made: 1, x, y, z, yaw: 0 });
+    return { x, y, z, yaw: 0 };
+};
+const minstrel = await put('minstrel', -3, (k) => { k.figure({ high: 1.7 }); k.lute(); }), fire = await put('fire', -6, (k) => k.fire({ at: [0, 0, 0], wide: 0.6 }));
+p.look([x, land.landAt(x, 1) + 1.6, 1], [x, land.landAt(x, -3) + 1, -3], 50);
+/** What is heard of what stands there, after a few seconds of it as `things`; and how loud it all is. */
+const hear = (things) => {
+    p.posed = { ...p.host.world, things, time: 12 * 3600 };
+    runFrames(120, { stepMs: 1000 / 30 });
+    sound.ctx.startRecording({ channels: 1, seconds: 2 });
+    runFrames(60, { stepMs: 1000 / 30 });
+    const pcm = sound.ctx.stopRecording();
+    return { heard: sound.heard.sort(), rms: Math.sqrt(pcm.reduce((a, v) => a + v * v, 0) / pcm.length) };
+};
+const quiet = hear({ minstrel, fire: { ...fire, fire: 0 } });
+eq(quiet.heard, [], 'nobody plays and nothing burns');
+check(quiet.rms > 1e-4, `but the valley itself is heard: ${quiet.rms}`);
+const plays = hear({ minstrel: { ...minstrel, pose: 'play' }, fire: { ...fire, fire: 1 } });
+eq(plays.heard, ['fire blaze0', 'fire crackle0', 'minstrel tune']);
+check(plays.rms > 2 * quiet.rms, `one who plays is heard over it: ${plays.rms} to ${quiet.rms}`);
+eq(hear({ minstrel, fire: { ...fire, fire: 0 } }).heard, [], 'and both have stopped');
+sound.mute();
+check(hear({ minstrel, fire }).rms < 0.05 * quiet.rms, 'and it can be silenced');
+p.host.close();
+console.log('valley, as it is heard: passed');
+process.exit(0);

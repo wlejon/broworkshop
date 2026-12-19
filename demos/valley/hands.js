@@ -49,7 +49,9 @@ export function createHands(place, canvas) {
         // (A key only touched says nothing.)
         if (pcm && long > 0.4) { about('hearing you'); host.speak(pcm); }
     };
-    host.onVoice = (pcm, rate) => { if (!mic.recording) voice.play(pcm, rate); };
+    // (The valley itself is the quieter while they speak, and still while one is listened to.)
+    let speaks = 0;
+    host.onVoice = (pcm, rate) => { if (!mic.recording) speaks = performance.now() + 1000 * voice.play(pcm, rate); };
     addEventListener('blur', heed);
 
     const typing = () => document.activeElement === typed;
@@ -69,6 +71,7 @@ export function createHands(place, canvas) {
         }
         if (e.key === 'Enter') { e.preventDefault(); open(); return; }
         if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey) { if (!e.repeat) listen(); return; }
+        if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey) { if (place.sound && !e.repeat) { place.sound.mute(); say(place.sound.muted ? 'The valley is silent: M lets it be heard again.' : 'The valley can be heard.'); } return; }
         if (e.key === 'Escape') { if (host.far) host.stop(); return; }
         if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { doing(e.shiftKey ? host.redo() : host.undo(), (c) => `${e.shiftKey ? 'Done again' : 'Undone'}: ${c.says}.`); return; }
         keys.add(e.key.toLowerCase());
@@ -127,6 +130,7 @@ export function createHands(place, canvas) {
             const { time } = host.world, h = time / 3600 % 24, now = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}|${PHASES.find(([to]) => h < to)[1]}`, t = performance.now();
             if (now !== shown) { shown = now; [$('hour').textContent, $('phase').textContent] = now.split('|'); }
             if (host.far && t - looked > 150) { looked = t; host.here({ at: [cam.eye[0], cam.eye[2]], yaw: cam.yaw, gaze: gaze() }); }
+            place.sound?.hush(mic.recording ? 0.04 : t < speaks ? 0.45 : 1);
             const busy = $('about').classList.contains('shown');
             if (saysUntil && t > saysUntil) { saysUntil = 0; $('told').classList.remove('shown'); }
             if (busy) $('about').style.opacity = 0.65 + 0.35 * Math.sin(++beat * 0.06);

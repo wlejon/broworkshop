@@ -12,6 +12,8 @@ export function lute(kit, o, b, want, say) {
     if (!b?.upright) throw new Error('lute: first kit.figure, who plays it, then kit.lute');
     const tint = o.tint ?? (kind === 'fiddle' ? [0.5, 0.2, 0.08] : kind === 'drum' ? [0.6, 0.16, 0.12] : [0.66, 0.42, 0.2]), m = b.high / 1.75, dark = [0.14, 0.09, 0.06];
     if (o.tint) want.color(o.tint, "lute's tint");
+    // (What it plays, for who hears it: sounds/sound.js.)
+    b.plays = kind;
     kit.part('belly', {}, (k) => {
         if (kind === 'drum') {
             k.turned([[0, -0.1 * m], [0.15 * m, -0.1 * m], [0.15 * m, 0.1 * m], [0, 0.1 * m]], { at: [0, -0.02 * m, 0.17 * m], of: 'paint', tint });

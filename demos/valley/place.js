@@ -227,6 +227,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
         things.update(place.posed ? world.things : sketches.among(world.things), dt, wet, age, breeze, grey, darkAt(h));
         footing.tidy();
         if (world.grown !== drawn) regrow();
+        place.sound?.update(Math.min(dt, 0.1), world, breeze.strength);
     };
     const frame = (now) => {
         const dt = Math.min(0.1, (now - last) / 1000);

@@ -10,6 +10,10 @@ if (!argv.includes('world')) {
     const { joinWorld } = await import("/app/net/far.js");
     const role = argv.includes('painter') ? 'painter' : 'visitor';
     globalThis.valley = await openPlace(url ? { host: () => joinWorld(url, { role }), role } : {});
+    if (role === 'visitor') {
+        const { createSound } = await import("/app/sounds/sound.js");
+        valley.sound = createSound(valley);
+    }
     if (role === 'painter') {
         const { startPainting } = await import("/app/paint.js"), { packBytes } = await import("/app/net/wire.js");
         startPainting(valley, packBytes);

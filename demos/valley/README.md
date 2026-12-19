@@ -11,7 +11,9 @@ code, and what you asked for is there while the world goes on round it.
 
 Drag looks, WASD walks (shift runs). Hold V and speak, or press Enter and
 write. "Here" is where you look. Escape stops the keeper at what it is doing,
-Ctrl+Z undoes the last change and Ctrl+Shift+Z does it again. Close it, and
+Ctrl+Z undoes the last change and Ctrl+Shift+Z does it again. M silences the
+valley itself, which is heard as well as seen: its stream, wind, rain and birds,
+the fires made in it and whoever plays there (`sounds/`). Close it, and
 when it is opened again the time since has gone by in it.
 
 ## Running it

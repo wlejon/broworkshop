@@ -22,10 +22,13 @@ export async function createAir(scene, air, own, field) {
     const lean = [0, 0];
     let t = own, up = 0;
     return {
-        kind, at, way: blown, part: air.part, node,
+        kind, at, wide, tall, way: blown, part: air.part, node, foot: [0, 0, 0],
+        /** How much of it there is now, 0 to 1. */
+        get burns() { return up; },
         /** dt s on, its foot at `foot` and what is blown going `out` ([x, y, z], of length 1), `full` as high as it was made, the breeze `way` ([x, z]) at `strength`, the sky `grey`, the hour `dark`, 0 to 1. */
         update(dt, foot, full, { way, strength }, grey, dark, out = [0, 1, 0]) {
             t += dt;
+            this.foot = foot;
             up += (full - up) * (1 - Math.exp(-dt / (blown ? 0.2 : 0.7)));
             for (const i of [0, 1]) lean[i] += ((blown ? 0 : smokes ? 0.8 : 0.5) * Math.min(LEAN, 0.45 * strength) * way[i] - lean[i]) * (1 - Math.exp(-dt / 0.6));
             node.visible = up > 0.01;
