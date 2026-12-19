@@ -13,6 +13,7 @@ import { balloon } from "/app/make/balloon.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
 import { castle } from "/app/make/castle.js";
+import { lute } from "/app/make/lute.js";
 import { path } from "/app/make/path.js";
 import { heap } from "/app/make/heap.js";
 import { fence } from "/app/make/fence.js";
@@ -301,6 +302,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         flowers(o) { return flowers(kit, o ?? {}, want, say, add); },
         /** Bees, butterflies, dragonflies or fireflies (make/swarm.js): a part of their own. */
         swarm(o) { return swarm(kit, o ?? {}, want, say, add, { inside: part, taken: (n) => n in parts, born: (n, when) => { parts[n].when = when; } }); },
+        /** What a figure plays: a lute, a fiddle or a drum (make/lute.js). */
+        lute(o) { return lute(kit, o ?? {}, beast, want, say); },
         /** A fence along the [x, z] points of `line`, over the ground (make/fence.js). */
         fence(line, o) { return fence(kit, line, o ?? {}, want, say, { inside: part, taken: (n) => n in parts }); },
         /** A path of flat stones over the ground, through the [x, z] points of `line` (make/path.js). Returns how long it is. */

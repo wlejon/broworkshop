@@ -355,6 +355,30 @@ await test('a table is laid, and who takes a place at it sits there', async () =
     const { table, guest: g } = host.world.things, d = Math.hypot(g.x - table.x, g.z - table.z);
     check(g.seat > 0.3 && g.seat < 0.6, `they sit: ${g.seat}`);
     check(d > 0.4 && d < 2, `at the table: ${d}`);
+    // Others find a seat of their own, told only of the place or of one that is taken; one who can be on nothing is told of.
+    const sits = (name, call) => put(name, `export function look(kit) { kit.figure({ high: 1.6 }); }\nexport function step(me, world, dt) { ${call} }`);
+    await host.change(sits('second', "world.ride('table', 'seat 2');"));
+    await host.change(sits('third', "world.ride('seat 2', { yaw: 0 });"));
+    await live(m, host, 2);
+    const at = ['guest', 'second', 'third'].map((n) => host.world.things[n]);
+    eq(at.map((a) => a.riding.on), ['table', 'table', 'table']);
+    eq(new Set(at.map((a) => a.riding.place)).size, 3);
+    const lost = await host.try(sits('lost', "world.ride('throne', 'top');"));
+    check(lost.report.notes.some((n) => /no "throne"/.test(n.wrong)), JSON.stringify(lost.report.notes));
+    lost.drop();
+    // And a minstrel goes round it, through nobody and no bench.
+    const band = await host.try(put('minstrel', "export function look(kit) { kit.figure({ high: 1.75 }); kit.lute(); }\nexport function step(me, world, dt) { me.pose = 'play'; world.round('table', 1.2, dt); }"));
+    eq(band.report.notes, []);
+    await band.keep();
+    const been = new Set();
+    for (let k = 0; k < 30; k++) {
+        await live(m, host, 1);
+        const p = host.world.things.minstrel, x = p.x - table.x, z = p.z - table.z, c2 = Math.cos(0.4), s2 = Math.sin(0.4), own = [x * c2 - z * s2, z * c2 + x * s2];
+        if (k > 8) check(Math.abs(own[0]) > 1.5 || Math.abs(own[1]) > 1.3, `it walks in the table: ${own}`);
+        if (k > 8) been.add(`${own[0] > 0}${own[1] > 0}`);
+    }
+    eq(been.size, 4, 'it goes all the way round');
+    for (let k = 0; k < 3; k++) await host.undo();
     check(/gruel/.test((await refused(host.try(put('bowl', "export function look(kit) { kit.food('gruel', { at: [0, 1, 0] }); }")))).message), 'a food it has not is said');
     for (let k = 0; k < 2; k++) await host.undo();
 });

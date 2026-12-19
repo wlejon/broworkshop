@@ -20,7 +20,7 @@ const TOLD = {
     hair: { long: [0, 1] }, beard: { long: [0, 1] }, horns: { long: [0.05, 2], out: [-0.5, 1], back: [-1, 1] }, tusks: { long: [0.02, 0.5] }, eyes: { size: [0.3, 3] },
 };
 /** The poses it can take, by me.pose. */
-export const POSES = ['sit', 'wave', 'point', 'cheer', 'fold', 'hold', 'bow'];
+export const POSES = ['sit', 'wave', 'point', 'cheer', 'fold', 'hold', 'play', 'bow'];
 
 /** `o`, what kit.figure was given, checked: each thing that is wrong said in words by `want` (kit.js). */
 export function wantFigure(o, want, say) {
@@ -302,6 +302,8 @@ const OWN = (() => {
         { name: 'cheer', ease: 5, rate: 1.2, bones: [...both('arm', [-0.2, 0, 2.3], { swing: [0.1, 0, 0] }), ...both('fore', [-0.3, 0, 0.2])] },
         { name: 'fold', ease: 4, bones: [...both('arm', [-0.62, 0, -0.12]), ...both('fore', [-1.25, -1.0, 0])] },
         { name: 'hold', ease: 4, bones: [...both('arm', [-0.35, 0, 0]), ...both('fore', [-1.2, 0, 0])] },
+        // (Its left hand up the neck of a lute, its right at the strings before its belly.)
+        { name: 'play', ease: 4, rate: 2.2, bones: [turn('arm+', [-0.45, 0, 0.25]), turn('fore+', [-1.5, 0.35, 0]), turn('arm-', [-0.2, 0, -0.2]), turn('fore-', [-1.35, 0.95, 0], { swing: [0.16, 0, 0] })] },
         { name: 'bow', ease: 3, bones: [turn('loin', [0.35, 0, 0]), turn('chest', [0.35, 0, 0]), turn('head', [0.2, 0, 0])] },
     ];
 })();
@@ -309,8 +311,8 @@ const OWN = (() => {
 /** Where what it carries is: { bone, at: from the bone, as it stands, level: whether it is kept upright }, by the part's name; none of another name. */
 export function figureCarries(b, name) {
     const { arm: [shoulder, , wrist, tip], face, spine, H, limb, belly } = measures(b), frame = figureFrame(b), side = name === 'right hand' ? -1 : 1;
-    const at = { head: () => face(0, 0.97, -0.02), shoulder: () => [0.92 * shoulder[0], shoulder[1] + 0.034 * H * limb, shoulder[2]], back: () => spine(0.75, -0.06 * H * limb - 0.2 * belly), 'right hand': () => lerp(wrist, tip, 0.45), 'left hand': () => lerp(wrist, tip, 0.45) }[name]?.();
+    const at = { head: () => face(0, 0.97, -0.02), shoulder: () => [0.92 * shoulder[0], shoulder[1] + 0.034 * H * limb, shoulder[2]], back: () => spine(0.75, -0.06 * H * limb - 0.2 * belly), belly: () => spine(0.42, 0.062 * H * limb + belly), 'right hand': () => lerp(wrist, tip, 0.45), 'left hand': () => lerp(wrist, tip, 0.45) }[name]?.();
     if (!at) return null;
-    const bone = { head: 'head', shoulder: 'chest', back: 'chest', 'right hand': 'fore-', 'left hand': 'fore+' }[name];
+    const bone = { head: 'head', shoulder: 'chest', back: 'chest', belly: 'chest', 'right hand': 'fore-', 'left hand': 'fore+' }[name];
     return { bone, at: [at[0] * side, at[1], at[2]].map((v, i) => v - frame.at[frame.of[bone]][i]), level: name.endsWith('hand') };
 }

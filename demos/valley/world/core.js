@@ -144,24 +144,45 @@ export function start(rules, things) {
             distance: (a, b) => Math.hypot((a.x ?? a[0]) - (b.x ?? b[0]), (a.z ?? a[1]) - (b.z ?? b[1])),
             /**
              * Walk toward `to` ({ x, z } or [x, z]) at `speed` m/s, round what is in the way, for dt s:
-             * true once there (within `near` m). It wades no deeper than `wades` m.
+             * true once there (within `near` m). It wades no deeper than `wades` m; `through`, nothing built stops it.
              */
-            walk(to, speed, dt, { near = 0.4, wades = 0.5 } = {}) {
+            walk(to, speed, dt, { near = 0.4, wades = 0.5, through = false } = {}) {
                 const m = me(), tx = to.x ?? to[0], tz = to.z ?? to[1], far = Math.hypot(tx - m.x, tz - m.z);
                 if (m.air) m.air = null;
                 if (!(far > near)) { m.going = 0; m.turn = 0; return true; }
                 const way = Math.atan2(tx - m.x, tz - m.z), ok = (a, r) => { const x = m.x + r * Math.sin(a), z = m.z + r * Math.cos(a), s = standing(solids, x, z, m.y, land.landAt(x, z), Math.min(1.4, placed.get(id).tall)); return !s.blocked && land.landAt(x, z) > -wades && s.y - m.y < 0.9 && Math.abs(s.y - m.y) < 1.6; };
                 let a = way;
+                // (One that is shut in something, as if put there, goes straight out of it.)
+                const within = through || standing(solids, m.x, m.z, m.y, land.landAt(m.x, m.z), Math.min(1.4, placed.get(id).tall)).blocked;
                 // (Once it has set off round something it keeps to that side of it.)
                 const side = m.side ?? 1;
-                for (let k = 0; k <= 10; k++) { const off = k * 0.28; if (ok(way + side * off, Math.min(0.9, far))) { a = way + side * off; break; } if (ok(way - side * off, Math.min(0.9, far))) { a = way - side * off; m.side = -side; break; } if (k === 10) { m.going = 0; m.turn = 0; return false; } }
+                for (let k = within ? 11 : 0; k <= 10; k++) { const off = k * 0.28; if (ok(way + side * off, Math.min(0.9, far))) { a = way + side * off; break; } if (ok(way - side * off, Math.min(0.9, far))) { a = way - side * off; m.side = -side; break; } if (k === 10) { m.going = 0; m.turn = 0; return false; } }
                 const bend = bent(a - m.yaw), most = speed > 2 ? 3 : 1.8;
                 m.turn = clamp(3 * bend, -most, most);
                 m.yaw += m.turn * dt;
                 m.going = speed * smooth(1.9, 0.5, Math.abs(bend)) * Math.min(1, 0.3 + far);
                 const x = m.x + m.going * dt * Math.sin(m.yaw), z = m.z + m.going * dt * Math.cos(m.yaw), s = standing(solids, x, z, m.y, land.landAt(x, z), Math.min(1.4, placed.get(id).tall));
-                if (!s.blocked && land.landAt(x, z) > -wades) { m.x = x; m.z = z; m.y = s.y; m.stride = (m.stride ?? 0) + m.going * dt; } else m.going = 0;
+                if ((within || !s.blocked) && land.landAt(x, z) > -wades) { m.x = x; m.z = z; m.y = s.y; m.stride = (m.stride ?? 0) + m.going * dt; } else m.going = 0;
                 return false;
+            },
+            /**
+             * Walk round `on` (a thing, a word of its name, or { x, z }) at `speed` m/s for dt s, `off` m
+             * outside it, for as long as it is called.
+             */
+            round(on, speed, dt, { off = 1 } = {}) {
+                const m = me(), to = typeof on === 'string' ? this.thing(on) : on?.id ? this.thing(on.id) : on;
+                placed.get(id).lost = to ? null : `there is no ${JSON.stringify(on)} to walk round`;
+                if (!to) return false;
+                if (![to.x, to.z, speed, off].every(Number.isFinite) || typeof dt !== 'number') throw new TypeError("round: say round what, a thing's name or { x, z }, how fast, m/s, dt, and { off: m outside it }");
+                const p = placed.get(to.id), [wide, , deep] = p?.size ?? [0, 0, 0], X = wide / 2 + off, Z = deep / 2 + off, cut = 0.45 * Math.min(X, Z), yaw = to.yaw ?? 0, c = Math.cos(yaw), s = Math.sin(yaw);
+                // (Eight corners: those of a box about it, each cut off.)
+                const way = [[X, Z - cut], [X - cut, Z], [cut - X, Z], [-X, Z - cut], [-X, cut - Z], [cut - X, -Z], [X - cut, -Z], [X, cut - Z]].map(([x, z]) => [to.x + x * c + z * s, to.z + z * c - x * s]);
+                if (!(m.corner >= 0 && m.corner < 8)) m.corner = way.map((at, k) => [Math.hypot(at[0] - m.x, at[1] - m.z), k]).sort((a, b) => a[0] - b[0])[0][1];
+                // (One that begins inside it, between a table and its bench, comes straight out.)
+                const dx = m.x - to.x, dz = m.z - to.z, inside = Math.abs(dx * c - dz * s) < X - 0.6 * off && Math.abs(dz * c + dx * s) < Z - 0.6 * off;
+                // (What stands in one corner is gone past to the next.)
+                if (this.walk(way[m.corner], speed, dt, { near: 0.5, through: inside }) || about.blocked(...way[m.corner])) m.corner = (m.corner + 1) % 8;
+                return true;
             },
             /**
              * Fly toward `to` at `speed` m/s for dt s, `up` m over what is under it, in curves as wide as
@@ -194,16 +215,33 @@ export function start(rules, things) {
             /**
              * Be on `on` (a thing, or a word of its name) at `place`, the name of one of its places (bodies.js)
              * or [x, y, z] as it measures, and go where it goes, turned as it is and by `yaw` more: false, and
-             * it is where it was, if there is no such thing. To be called each step.
+             * it is where it was, if there is no such thing. To be called each step. A seat that is taken is
+             * no one else's: they have the next that is free ('seat': any), or none.
              */
-            ride(on, place, { yaw = 0 } = {}) {
-                const m = me(), n = String(on?.id ?? on).toLowerCase(), to = about.things.find((t) => t.id === n && t.id !== id) ?? (on && this.thing(on.id ?? on));
+            ride(on, place, how) {
+                // (Told only of the place, it is the nearest thing with such a place that is meant.)
+                if (place && typeof place === 'object' && !Array.isArray(place)) { how = place; place = undefined; }
+                const { yaw = 0 } = how ?? {}, m = me(), mine = placed.get(id), n = String(on?.id ?? on).toLowerCase();
+                let to = about.things.find((t) => t.id === n && t.id !== id) ?? (on && this.thing(on.id ?? on));
+                if (!to && place === undefined) {
+                    const has = (t) => Object.keys(placesOn(placed.get(t.id).recipe)).some((name) => name === n || (/^seat/.test(n) && /^seat/.test(name)));
+                    to = about.things.filter((t) => t.id !== id && has(t)).sort((a, b) => this.distance(a, m) - this.distance(b, m))[0];
+                    place = n;
+                }
+                mine.lost = to ? null : `there is no ${JSON.stringify(on?.id ?? on)}: first the name of the thing, then the place on it, as world.ride('table', 'seat')`;
                 if (!to) return false;
-                const { me: its, recipe } = placed.get(to.id), places = placesOn(recipe), names = Object.keys(places);
+                const { me: its, recipe } = placed.get(to.id), places = placesOn(recipe), names = Object.keys(places), seats = names.filter((name) => /^seat/.test(name));
+                if (typeof place === 'string' && /^seat/.test(place) && seats.length) {
+                    const taken = new Set([...placed].filter(([other, p]) => other !== id && p.me.riding?.on === to.id).map(([, p]) => p.me.riding.place));
+                    const own = m.seatOf?.on === to.id && m.seatOf.asked === place ? m.seatOf.place : place, free = [own, ...seats].find((name) => seats.includes(name) && !taken.has(name));
+                    if (!free) { mine.lost = `every seat on ${to.name} (${to.id}) is taken: it has ${seats.length}`; return false; }
+                    m.seatOf = { on: to.id, asked: place, place: free };
+                    place = free;
+                }
                 const spot = Array.isArray(place) ? { at: place } : places[place ?? names[0]], at = spot?.at;
                 if (!at || at.length !== 3 || !at.every(Number.isFinite)) throw new Error(`ride: ${to.name} (${to.id}) has no place ${JSON.stringify(place)}; ${names.length ? `it has ${names.join(', ')}, or` : 'say'} where on it, [x, y, z] as it measures`);
                 if (!Number.isFinite(yaw)) throw new TypeError('ride: its yaw is a number, radians round from the way what it rides faces');
-                m.riding = { on: to.id, at: [...at], yaw: yaw + (spot.yaw ?? 0) };
+                m.riding = { on: to.id, at: [...at], yaw: yaw + (spot.yaw ?? 0), ...(typeof place === 'string' ? { place } : {}) };
                 // (It sits where one sits, and gets up when it leaves.)
                 if (spot.seat !== undefined && placed.get(id).recipe.beast?.upright) m.seat = m.riding.seat = spot.seat;
                 Object.assign(m, { going: 0, turn: 0, air: null });

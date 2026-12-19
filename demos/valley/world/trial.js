@@ -284,6 +284,8 @@ export function report({ id, world, about, placed, go, on, from }) {
     on('after a week');
     if (p) {
         const each = p.steps ? p.spent / p.steps : 0;
+        // (What it meant to be on or go round, and was not.)
+        if (p.lost) notes.push({ wrong: p.lost });
         if (each > SLOW) notes.push({ wrong: `its step() takes ${each.toFixed(1)} ms each time, ten times a second; ${SLOW} ms is the most` });
     }
     const said = world.tale.slice(tale).map((t) => t.says), counted = new Map();
