@@ -33,7 +33,10 @@ bro demos/valley -- ws://127.0.0.1:8790
 ```
 
 The server listens on 127.0.0.1 alone. From another machine:
-`ssh -L 8790:127.0.0.1:8790 <host>`, and join as above. Each of the three sets
+`ssh -L 8790:127.0.0.1:8790 <host>`, and join as above. With
+`VALLEY_ADDRESS=0.0.0.0` it listens to every machine that can reach it, and they
+join at `ws://<host>:8790`; it asks nobody for a password, so that is for a
+private network. Each of the three sets
 of weights may be left out: without ears speech is not understood, without a
 voice the keeper's words are only to be read, without a model nobody listens.
 The other settings are at the top of `server/main.js`.

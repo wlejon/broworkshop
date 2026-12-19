@@ -9,7 +9,8 @@
 // VALLEY_MODEL     the directory of the model's weights; without it nobody listens
 // VALLEY_DRAFT     the directory of its drafter
 // VALLEY_HOME      where the world and the pictures are kept (the app's data directory)
-// VALLEY_PORT      where it listens, of 127.0.0.1
+// VALLEY_PORT      the port it listens at
+// VALLEY_ADDRESS   the address it listens at: 127.0.0.1, this machine alone, unless said; 0.0.0.0 is any that can reach it
 // VALLEY_EFFORT    how much it thinks: xhigh, high, low or off
 // VALLEY_THINKS    the most tokens it thinks before it sets to work
 // VALLEY_EARS      the directory of Parakeet's weights; without it nobody hears what is said aloud
@@ -25,7 +26,7 @@ import { openWorld } from "/app/world/host.js";
 import { fileStore, shippedRules } from "/app/world/store.js";
 import { PORT } from "/app/net/wire.js";
 
-const fs = require('fs'), { VALLEY_MODEL: dir, VALLEY_DRAFT: draft, VALLEY_HOME: home = bro.app.dataDir, VALLEY_PORT: port = PORT, VALLEY_EFFORT: effort } = process.env;
+const fs = require('fs'), { VALLEY_MODEL: dir, VALLEY_DRAFT: draft, VALLEY_HOME: home = bro.app.dataDir, VALLEY_PORT: port = PORT, VALLEY_ADDRESS: address, VALLEY_EFFORT: effort } = process.env;
 const began = Date.now(), WIDTH = 768, HEIGHT = 448;
 fs.mkdirSync(`${home}/pictures`, { recursive: true });
 const log = (entry) => { const line = JSON.stringify({ s: Math.round((Date.now() - began) / 100) / 10, ...entry }); console.log('KEEPER', line); fs.appendFileSync(`${home}/keeper.log`, `${line}\n`); };
@@ -37,6 +38,7 @@ const landNow = () => { if (course !== host.course) land = createLand(course = h
 const onSay = (text, visitor) => { log({ step: 'said', text, at: visitor?.at }); hub.tell({ heard: text }); if (keeper) keeper.hear(text); else { hub.tell({ says: 'There is nobody here to hear you yet.' }); hub.tell({ idle: true }); } };
 const hub = createHub(host, {
     port: Number(port),
+    address,
     onSay,
     async onVoice(pcm, visitor) {
         const t0 = Date.now();
