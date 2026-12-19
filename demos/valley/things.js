@@ -175,7 +175,8 @@ export function createThings(scene, { textures, size, footing, land }) {
                     const [ox, oy, oz] = part && a.way ? turned(part.turn, a.way) : a.way ?? [0, 1, 0];
                     a.update(dt, foot, full, breeze, grey, dark, [ox * c + oz * s, oy, oz * c - ox * s]);
                 }
-                const lit = me.light ?? 1, up = body.lit + (lit - body.lit) * Math.min(1, dt * KINDLES);
+                // (Windows and lanterns no one sees to are lit by night.)
+                const lit = me.light ?? (body.home.recipe.nightly ? (dark > 0.35 ? 1 : 0) : 1), up = body.lit + (lit - body.lit) * Math.min(1, dt * KINDLES);
                 if (Math.abs(up - body.lit) > 1e-4) {
                     body.lit = up;
                     for (const l of body.lights) l.node.intensity = l.full * up;

@@ -106,7 +106,7 @@ const options = (o, what, known) => {
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
     const makes = [], lights = [], airs = [], parts = {}, chance = random(seed * 6151 + 5);
-    let part = null, seeds = seed * 100, beast = null, flier = null;
+    let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
@@ -241,11 +241,13 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** A house from its proportions (make/house.js), its door the part 'door'. Returns its heights. */
         house(o) {
+            nightly = true;
             if (part) throw new Error(`a house is not made inside a part (${part})`);
             return house(kit, o ?? {}, want, say);
         },
         /** A tower or the ruin of one from its proportions (make/tower.js). Returns its heights. */
         tower(o) {
+            nightly = true;
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
         },
@@ -268,7 +270,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             return heap(kit, o ?? {}, want, say);
         },
         /** A lantern that shines, on a post or hung by its ring (make/lantern.js). Returns its part's name and where its flame is. */
-        lantern(o) { return lantern(kit, o ?? {}, want, say, { inside: part, taken: (name) => name in parts }); },
+        lantern(o) { nightly = true; return lantern(kit, o ?? {}, want, say, { inside: part, taken: (name) => name in parts }); },
         /** A piece that can move: what `make` makes is about its pivot `at`, and step() moves it as me.parts[name]. */
         part(name, o, make) {
             if (typeof o === 'function') [o, make] = [{}, o];
@@ -284,7 +286,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(nightly ? { nightly } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

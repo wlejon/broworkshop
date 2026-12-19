@@ -322,6 +322,14 @@ await test('a swarm flies by itself, out by day or by night', async () => {
     for (const [call, says] of [["kit.swarm({ kind: 'wasps' });", /one of bees/], ['kit.swarm({ many: 900 });', /1 to 150/], ["kit.box([1, 1, 1], { of: 'bee' });", /no matter/]]) { const { message } = await refused(host.try(put(call))); check(says.test(message), `${call}: ${message}`); }
 });
 
+await test('windows and lanterns that no one sees to are lit by night alone', async () => {
+    const put = (more) => ({ thing: 'hut', put: { name: 'hut', text: `export function look(kit) { kit.house(); kit.lantern({ at: [4, 4] }); }\nexport function step(me) { me.n = 1; ${more} }`, x: 26, z: 20, yaw: 0.4 } });
+    const told = async (more) => { const t = await host.try(put(more)); t.drop(); check(t.recipe.nightly, 'it is known for one that is lit'); return t.report.told.join('\n'); };
+    const own = await told('');
+    check(/at noon: .*its light out/.test(own) && /at midnight: .*its light at 1/.test(own), own);
+    check(/at noon: .*its light at 0\.5/.test(await told('me.light = 0.5;')), 'and as it is told, if it is');
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);

@@ -17,7 +17,7 @@ import { treadAt } from "/lib/nature/walk.js";
 import { noise, smooth } from "/lib/nature/noise.js";
 import { createCountry, relay } from "/app/country.js";
 import { createFooting, createHerd } from "/app/herd.js";
-import { darkAt } from "/app/world/core.js";
+import { darkAt } from "/app/world/hours.js";
 import { createHands } from "/app/hands.js";
 import { createPace } from "/app/pace.js";
 import { createThings } from "/app/things.js";

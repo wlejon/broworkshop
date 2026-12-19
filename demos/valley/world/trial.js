@@ -3,6 +3,7 @@
 // and numbers, so that whoever made it need not go and look for themselves.
 import { kindOf } from "/app/make/bodies.js";
 import { WINGS } from "/app/make/wings.js";
+import { litAt } from "/app/world/hours.js";
 import { STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
 
 const DAY = 86400, AT = { noon: 12.5, dusk: 20.8, midnight: 0.5, dawn: 6.5 };
@@ -159,6 +160,9 @@ function unseen(id, placed, land, from) {
     return [{ note: `from where the visitor stands (${from.map(of1).join(', ')}) ${tall ? `what of it is lower than ${LOW} m` : 'it'} can hardly be seen: it is behind ${name}${what ? ` (${what})` : ''}. Unless that is meant, move it to where they see it` }];
 }
 
+/** How far up its light is: that of a window or a lantern no one sees to is lit by night (things.js). */
+const lightOf = (p, world) => p.me.light ?? (p.recipe.nightly ? (litAt(world.time / 3600 % 24) ? 1 : 0) : 1);
+
 /** How a figure holds itself now, in words; none of what is no figure. */
 const posesOf = ({ recipe, me }) => (recipe.beast && !recipe.beast.upright && me.lie && me.shown !== false ? ['lying down'] : !recipe.beast?.upright || me.shown === false ? [] : [...(me.pose === 'sit' || Number.isFinite(me.seat) ? ['sitting'] : []), ...(me.pose && me.pose !== 'sit' ? [`taking the pose ${me.pose}`] : [])]);
 
@@ -169,7 +173,7 @@ function answers(p, before, usual) {
     if (turn > 0.2) out.push('it turned');
     if (!!me.air !== !!before.air) out.push(me.air ? 'it flew up' : 'it came down');
     for (const pose of posesOf(p)) if (!usual.includes(pose)) out.push(`it was ${pose}`);
-    if (Math.abs((me.light ?? 1) - (before.light ?? 1)) > 0.2) out.push(`its light went to ${of1(me.light ?? 1)}`);
+    if (Math.abs((me.light ?? 1) - (before.light ?? me.light ?? 1)) > 0.2) out.push(`its light went to ${of1(me.light ?? 1)}`);
     if (Math.abs((me.look ?? 0) - (before.look ?? 0)) > 0.1) out.push('it turned its head');
     for (const [name, part] of Object.entries(me.parts ?? {})) if (Object.entries(part).some(([k, v]) => typeof v === 'number' && Math.abs(v - (before.parts?.[name]?.[k] ?? 0)) > 0.05)) out.push(`it moved its ${name}`);
     return out;
@@ -229,7 +233,7 @@ export function report({ id, world, about, placed, go, on, from }) {
             far += Math.hypot(p.me.x - last[0], p.me.z - last[1]);
             last = [p.me.x, p.me.z];
             if (p.me.shown !== false) shown++;
-            light = Math.max(light, p.me.light ?? 1);
+            light = Math.max(light, lightOf(p, world));
             if (p.me.air) up.push(p.me.y - Math.max(0, land.landAt(p.me.x, p.me.z)));
             for (const pose of posesOf(p)) poses.add(pose);
             for (const [name, part] of Object.entries(p.me.parts ?? {})) if (Object.values(part).some((v) => typeof v === 'number' && Math.abs(v) > 0.01)) moved.add(name);

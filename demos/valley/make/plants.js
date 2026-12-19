@@ -90,6 +90,7 @@ export function tree(kit, o, want, say, add) {
     }
     if (o.fruit && many) {
         const c = want.color(o.fruit, "tree's fruit");
+        for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, r = R + (0.25 + 0.6 * rnd()) * W, x = x0 + r * Math.sin(a), z = z0 + r * Math.cos(a); add('ball', { of: 'leaf', tint: c, at: [x, kit.ground(x, z) + 0.015, z].map(round) }, { size: [0.045, 0.042, 0.045] }); }
         for (let i = 0; i < Math.min(60, strands.length); i++) { const e = strands[Math.floor(rnd() * strands.length)], hung = kind === 'pine' || kind === 'willow', t = hung ? 0.2 + 0.6 * rnd() : 1, off = hung ? 0 : 0.8 * e[6]; add('ball', { of: 'leaf', tint: c, at: [0, 1, 2].map((j) => round(e[j] + t * (e[j + 3] - e[j]) + off * (j === 1 ? -0.35 * rnd() : rnd() - 0.5) - (j === 1 ? 0.03 : 0))) }, { size: [0.045, 0.042, 0.045] }); }
     }
     return { top: round(g + H), bough: (bough ?? mid).map(round) };
