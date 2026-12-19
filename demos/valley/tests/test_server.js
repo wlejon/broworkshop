@@ -53,7 +53,7 @@ await test('what is asked is answered at once, made, and there for the page', as
 
 await test('a painter paints what might be, and the keeper sees it', async () => {
     const eyes = await joinWorld(url, { role: 'painter' }), shots = [];
-    startPainting({ host: eyes, cam: {}, canvas: { style: {} }, shown: async () => {}, scene: { setRenderScale() {}, captureFrame: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h).fill(shots.length) }) }, set posed(w) { if (w) shots.push(w); }, get posed() { return null; } }, packBytes);
+    startPainting({ host: eyes, cam: {}, canvas: { style: {} }, shown: async () => {}, day: { apply() {} }, scene: { setExposure() {}, setRenderScale() {}, captureFrame: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h).fill(shots.length) }) }, set posed(w) { if (w) shots.push(w); }, get posed() { return null; } }, packBytes);
     heard.length = asked.length = 0;
     lines.push(said('A lamp for it.'), does('edit', { id: 'post', find: "});", replace: "});\n  kit.ball(0.2, { of: 'glow', at: [0, 2, 0] });\n  kit.light({ at: [0, 2.3, 0] });" }), said('It burns at night.'));
     page.say('Give it a lamp');

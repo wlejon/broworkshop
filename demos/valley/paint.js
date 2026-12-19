@@ -16,6 +16,10 @@ const frame = () => new Promise((yes) => requestAnimationFrame(yes));
 export function startPainting(place, packBytes) {
     const { host, cam, scene, canvas } = place;
     let doing = Promise.resolve(), asked = 0;
+    // (A painter's eye is used to the light at once: from noon to midnight is seconds, for one that eases.)
+    const expose = scene.setExposure.bind(scene);
+    scene.setExposure = (how) => expose({ ...how, speedUp: 1000, speedDown: 1000 });
+    place.day.apply(place.day.hour);
     const sized = (width, height) => { Object.assign(canvas.style, { width: `${width}px`, height: `${height}px` }); Object.assign(canvas, { width, height }); };
     // (Between pictures it rests: the GPU may be the keeper's mind's too, and a scene is drawn as long as there is one.)
     const rest = () => { if (!asked) { place.resting = true; sized(16, 9); scene.setRenderScale(0.25); } };

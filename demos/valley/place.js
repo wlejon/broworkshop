@@ -16,7 +16,7 @@ import { createLoading } from "/lib/nature/loading.js";
 import { treadAt } from "/lib/nature/walk.js";
 import { noise, smooth } from "/lib/nature/noise.js";
 import { createCountry, relay } from "/app/country.js";
-import { createHerd } from "/app/herd.js";
+import { createFooting, createHerd } from "/app/herd.js";
 import { createHands } from "/app/hands.js";
 import { createPace } from "/app/pace.js";
 import { createThings } from "/app/things.js";
@@ -115,10 +115,10 @@ async function make(scene, canvas, fit, loading, open, paints) {
     const day = createDay(scene, { sun, ground: [0.09, 0.1, 0.06], haze, clouds, sunWay: SUN, moonWay: MOON });
     const weather = await createWeather(scene, { day, breeze, groundAt });
 
-    const things = createThings(scene, { textures: { field: clouds.field, ...rock }, size: scans.rock.size });
+    const footing = createFooting(land), things = createThings(scene, { textures: { field: clouds.field, ...rock }, size: scans.rock.size, footing, land });
 
     await loading.step('deer');
-    const herd = await createHerd(scene, land, host.world.herd);
+    const herd = await createHerd(scene, footing, host.world.herd);
 
     // (`feet` is how high what one stands on is, and `up` one's eye over that.)
     const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 46, feet: 0, up: 1.6 }, tread = (x, z) => treadAt(land.landAt, x, z);
@@ -173,7 +173,9 @@ async function make(scene, canvas, fit, loading, open, paints) {
         country.turn(course);
         terrain.refresh();
         water.updateMesh(waterMesh(land));
+        footing.renew();
         herd.renew();
+        things.renew();
         if (!regrow()) relay(about, cam.eye);
     };
     showThings();
@@ -206,7 +208,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
         breeze.update(dt);
         clouds.update(dt, breeze.way, eye);
         herd.follow(world.herd, age, Math.min(dt, 0.1));
-        things.update(world.things, dt, wet);
+        things.update(world.things, dt, wet, age);
+        footing.tidy();
         if (world.grown !== drawn) regrow();
     };
     const frame = (now) => {

@@ -1,0 +1,224 @@
+// beast.js — a four-legged animal from its proportions: its frame
+// (lib/nature/beast.js), its flesh (bro.creature.flesh), and the colours of its
+// coat by the part of it they are on. What is asked for is plain data in a
+// recipe; frameOf and the rest are worked out from it where it is drawn.
+// It stands as they all do: its way +z, its feet on y 0, metres.
+import { frameOf } from "/lib/nature/beast.js";
+import { facedHead, fleshOf } from "/lib/nature/anatomy.js";
+
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+const over = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
+const hash = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
+
+/** The places of it that can have a colour of their own. */
+const PLACES = ['belly', 'back', 'legs', 'feet', 'face', 'muzzle', 'nose', 'ears', 'tail', 'tailTip', 'throat', 'mane', 'faceStripes', 'horns'];
+/** What may be told of it: [least, most] of a number; or of an object's, by name. */
+const TOLD = {
+    high: [0.06, 4], long: [0.06, 8], leg: [0.2, 0.75], stout: [0.5, 2], hair: [0, 0.3],
+    neck: { long: [0, 3], up: [-0.3, 1] }, head: { long: [0.02, 2], wide: [0.5, 1.8], muzzle: [0, 1] },
+    ears: { long: [0, 1], wide: [0.2, 1.5], point: [0, 1], out: [0, 1] }, tail: { long: [0, 4], thick: [0.002, 1], up: [-1, 1], bushy: [0, 1] },
+    horns: { long: [0.01, 2], thick: [0.002, 0.3], out: [-0.5, 1], back: [-1, 1] }, eyes: { size: [0.002, 0.2] },
+};
+
+/** `o`, what kit.beast was given, checked: each thing that is wrong said in words by `want` (kit.js). */
+export function wantBeast(o, want, say) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`beast: give its proportions in an object, not ${say(o)}`);
+    const told = {}, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands'];
+    for (const k of Object.keys(o)) if (!known.includes(k)) throw new TypeError(`beast has no option ${k}; it has ${known.join(', ')}`);
+    const group = (v, of, what, more = []) => {
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError(`beast's ${what} must be { ${Object.keys(of).concat(more).join(', ')} }, not ${say(v)}`);
+        for (const k of Object.keys(v)) if (!(k in of) && !more.includes(k)) throw new TypeError(`beast's ${what} has no ${k}; it has ${Object.keys(of).concat(more).join(', ')}`);
+        return Object.fromEntries(Object.keys(v).filter((k) => k in of).map((k) => [k, want.number(v[k], `beast's ${what}'s ${k}`, ...of[k])]));
+    };
+    for (const [k, of] of Object.entries(TOLD)) {
+        if (o[k] === undefined || o[k] === null) continue;
+        told[k] = Array.isArray(of) ? want.number(o[k], `beast's ${k}`, ...of) : group(o[k], of, k, k === 'eyes' ? ['color', 'glow'] : []);
+    }
+    if (told.high === undefined) throw new TypeError('beast: say how high it is at its shoulder: { high: 0.3, ... }');
+    for (const k of ['color', 'glow']) if (o.eyes?.[k]) told.eyes[k] = want.color(o.eyes[k], `beast's eyes' ${k}`);
+    if (o.feet !== undefined && !['paws', 'hooves'].includes(o.feet)) throw new TypeError(`beast's feet are 'paws' or 'hooves', not ${say(o.feet)}`);
+    told.feet = o.feet ?? 'paws';
+    told.tint = want.color(o.tint ?? [0.44, 0.35, 0.28], "beast's tint");
+    told.colors = {};
+    for (const [k, v] of Object.entries(o.colors ?? {})) {
+        if (!PLACES.includes(k)) throw new TypeError(`beast's colors has no ${k}; it has ${PLACES.join(', ')}`);
+        told.colors[k] = want.color(v, `beast's ${k}'s color`);
+    }
+    for (const k of ['spots', 'bands']) if (o[k]) told[k] = { tint: want.color(o[k].tint, `beast's ${k}'s tint`), size: want.number(o[k].size ?? 0.05, `beast's ${k}'s size`, 0.004, 1) };
+    return told;
+}
+
+/** Its measures, what it was not told filled in from its height. */
+function measures(b) {
+    const H = b.high, B = H * (b.leg ?? 0.5), D = H - B, L = b.long ?? 1.25 * H, stout = b.stout ?? 1, hoofed = b.feet === 'hooves';
+    const hw = 0.42 * D * stout, up = mix(0.08, 1.15, b.neck?.up ?? 0.4), N = Math.max(0.1 * H, b.neck?.long ?? 0.25 * H), HL = b.head?.long ?? 0.32 * H;
+    const muzzle = b.head?.muzzle ?? 0.5, deep = HL * (0.66 - 0.2 * muzzle), wide = 0.5 * deep * (b.head?.wide ?? 1);
+    const root = [0, H - 0.34 * D, 0.42 * L], along = (t) => [0, root[1] + t * N * Math.sin(up), root[2] + t * N * Math.cos(up)], poll = along(1);
+    // (Its face slopes down from its brow, the more the higher it carries its neck.)
+    const slope = 0.28 + 0.3 * up, dir = [-Math.sin(slope), Math.cos(slope)], brow = [poll[1] + 0.45 * deep, poll[2] - 0.02 * HL], nose = [brow[0] + HL * dir[0], brow[1] + HL * dir[1]];
+    const at = (t, s, x = 0) => [x, brow[0] + HL * t * dir[0] - s * dir[1], brow[1] + HL * t * dir[1] + s * dir[0]];
+    return { H, B, D, L, hw, N, up, HL, muzzle, deep, wide, along, poll, brow, nose, at, hoofed, thick: 0.40 * hw * (hoofed ? 0.82 : 1.06), eyeR: b.eyes?.size ?? 0.055 * HL, eye: at(0.3, 0.2 * deep, 0.82 * wide) };
+}
+
+/** Its frame, as lib/nature/beast.js has one, its proportions `b` (wantBeast's). */
+export function beastFrame(b) {
+    const { H, B, D, L, hw, N, up, along, poll, at, hoofed, deep, wide, nose } = measures(b), w = 0.6 * hw;
+    const tl = b.tail?.long ?? 0.3 * H, ta = 1.35 * (b.tail?.up ?? -0.5), tail = (t) => [0, H - 0.2 * D + t * tl * Math.sin(ta), -0.5 * L - t * tl * Math.cos(ta)], f = 0.29 * L, h = -0.33 * L;
+    // (Its neck let down till its lips are at the ground, as far as it reaches.)
+    const reach = Math.hypot(nose[0] - along(0)[1], nose[1] - along(0)[2]), now = Math.atan2(nose[0] - along(0)[1], nose[1] - along(0)[2]), low = Math.asin(Math.max(-0.97, (0.02 * H - along(0)[1]) / reach)), turn = Math.min(2.2, Math.max(0, now - low));
+    return frameOf({
+        spine: [
+            ['pelvis', [0, H - 0.26 * D, -0.3 * L], -1], ['loin', [0, H - 0.22 * D, -0.04 * L], 0], ['chest', [0, H - 0.22 * D, 0.2 * L], 1],
+            ['neck0', along(0), 2], ['neck1', along(0.36), 3], ['neck2', along(0.7), 4], ['head', poll, 5],
+            ['ear+', at(-0.02, 0.06 * deep, 0.62 * wide), 6], ['ear-', at(-0.02, 0.06 * deep, -0.62 * wide), 6],
+            ['tail', tail(0), 0], ['tail1', tail(0.36), 9], ['tail2', tail(0.7), 10],
+        ],
+        fore: hoofed ? [[w, B + 0.42 * D, f], [w, 1.02 * B, f - 0.12 * B], [w, 0.53 * B, f - 0.06 * B], [w, 0.15 * B, f - 0.09 * B], [w, 0, f + 0.03 * B]]
+            : [[w, B + 0.42 * D, f], [w, 0.98 * B, f - 0.24 * B], [w, 0.24 * B, f - 0.1 * B], [w, 0.08 * B, f + 0.1 * B], [w, 0, f + 0.28 * B]],
+        hind: hoofed ? [[w, B + 0.6 * D, h], [w, 1.04 * B, h + 0.26 * B], [w, 0.5 * B, h - 0.24 * B], [w, 0.15 * B, h - 0.18 * B], [w, 0, h - 0.05 * B]]
+            : [[w, B + 0.6 * D, h], [w, 1.0 * B, h + 0.32 * B], [w, 0.27 * B, h - 0.24 * B], [w, 0.08 * B, h - 0.04 * B], [w, 0, h + 0.16 * B]],
+        neck: { up: [0, 0, 0, 0], down: [0.62 * turn, 0.26 * turn, 0.12 * turn, -0.25 * turn + 0.1] },
+        stride: Math.max(0.12, 0.95 * (B + 0.6 * D)) * (N > 0 ? 1 : 1),
+        swish: [-0.15, 0.4, 0],
+        tail: { tip: tail(1), stiffness: 80, damping: 7 },
+        run: { back: hoofed ? 3.5 : 5.5 },
+        amble: hoofed ? 1 : 1.25,
+        // (The stouter and the lower its legs, the more it rolls along.)
+        gaits: hoofed ? {} : { walk: { lift: 0.09 } },
+    });
+}
+
+/** The parts of its flesh, on its frame. */
+export function beastParts(b, frame) {
+    const m = measures(b), { H, B, D, L, hw, N, along, deep, wide, HL, muzzle, at, thick: T, hoofed } = m, body = fleshOf(frame), { parts, add, both } = body;
+    const bone = (z) => (z < -0.18 * L ? 'pelvis' : z < 0.08 * L ? 'loin' : 'chest'), sag = 0.12 * D * Math.max(0, (b.stout ?? 1) - 1);
+    body.loft([
+        { z: -0.53 * L, top: H - 0.2 * D, bottom: B + 0.42 * D, hw: 0.42 * hw },
+        { z: -0.43 * L, top: H - 0.07 * D, bottom: B + 0.2 * D, hw: 0.82 * hw },
+        { z: -0.22 * L, top: H - 0.035 * D, bottom: B + 0.07 * D - sag, hw, widest: 0.46 },
+        { z: 0.04 * L, top: H - 0.045 * D, bottom: B - sag, hw: 1.02 * hw, widest: 0.43 },
+        { z: 0.27 * L, top: H, bottom: B + 0.02 * D, hw: 0.95 * hw, widest: 0.46 },
+        { z: 0.41 * L, top: H - 0.06 * D, bottom: B + 0.15 * D, hw: 0.74 * hw, widest: 0.5 },
+        { z: 0.5 * L, top: H - 0.2 * D, bottom: B + 0.34 * D, hw: 0.48 * hw },
+    ].map((s) => ({ ...s, bone: bone(s.z) })), { melt: 0.07 * D });
+    both((s, p) => {
+        add('chest', p([0.5 * hw, H - 0.16 * D, 0.24 * L]), p([0.72 * hw, B + 0.4 * D, 0.31 * L]), 0.22 * D, 0.2 * D, { flat: 0.6, melt: 0.08 * D });
+        add('pelvis', p([0.5 * hw, H - 0.26 * D, -0.3 * L]), p([0.66 * hw, B + 0.42 * D, -0.37 * L]), 0.24 * D, 0.2 * D, { flat: 0.65, melt: 0.08 * D });
+    });
+    // Its neck, from between its shoulders to the back of its head.
+    const back = 0.42 * deep, from = Math.max(0.34 * D, back);
+    body.loft([
+        { at: [0, along(0)[1] - 0.02 * D, along(0)[2] - 0.12 * L], r: from, hw: Math.min(0.72 * hw, 0.95 * from), bone: 'chest' },
+        { at: along(0.15), r: mix(from, back, 0.35), hw: 0.82 * mix(from, back, 0.35), bone: 'neck0' },
+        { at: along(0.55), r: mix(from, back, 0.75), hw: 0.8 * mix(from, back, 0.75), bone: 'neck1' },
+        { at: along(1), r: back, hw: 0.84 * back, bone: 'neck2' },
+    ], { melt: 0.06 * D });
+    // Its head: its skull broad, its face narrowing to its muzzle.
+    facedHead(body, {
+        brow: m.brow, nose: m.nose, eye: m.eye, eyeR: m.eyeR, square: hoofed ? 0.35 : 0.2, melt: 0.09 * deep,
+        sections: [[-0.14, 0.7 * deep, 0.72 * wide], [0.06, 0.96 * deep, wide], [0.28, 0.92 * deep, 0.95 * wide], [0.52, mix(0.72, 0.6, muzzle) * deep, mix(0.7, 0.56, muzzle) * wide], [0.8, mix(0.56, 0.44, muzzle) * deep, mix(0.54, 0.42, muzzle) * wide], [0.98, mix(0.44, 0.32, muzzle) * deep, mix(0.42, 0.34, muzzle) * wide]],
+        jowl: { t: 0.12, s: 0.5 * deep / HL, r: 0.34 * deep, hw: 0.62 * wide },
+    });
+    const el = b.ears?.long ?? 0.28 * HL;
+    if (el > 0) both((s, p) => {
+        const name = s > 0 ? 'ear+' : 'ear-', out = b.ears?.out ?? 0.35, r = 0.34 * el * (b.ears?.wide ?? 1), sharp = b.ears?.point ?? 0.5;
+        const root = at(-0.02, 0.1 * deep, 0.6 * wide), tip = [root[0] + el * Math.sin(1.4 * out), root[1] + el * Math.cos(1.4 * out), root[2] - 0.12 * el], on = (t) => root.map((v, i) => mix(v, tip[i], t)), front = (q, d) => [q[0], q[1], q[2] + d];
+        const thin = { flat: 1.9, melt: 0.06 * deep };
+        add(name, p(on(-0.1)), p(on(0.45)), 0.62 * r, r * 0.62, thin);
+        add(name, p(on(0.45)), p(on(0.95)), 0.62 * r, r * mix(0.5, 0.12, sharp), thin);
+        add(name, p(front(on(0.25), 0.5 * r)), p(front(on(0.78), 0.42 * r)), 0.42 * r, 0.42 * r * (1 - 0.7 * sharp), { flat: 1.7, melt: 0.1 * r, cut: true });
+    });
+    if (b.horns) both((s, p) => {
+        const { long = 0.5 * HL, thick = 0.09 * long, out = 0.35, back: lay = 0.3 } = b.horns, root = at(0.1, 0.06 * deep, 0.42 * wide);
+        // (Up and out, then curving over the way it lies.)
+        const on = (t) => [root[0] + long * (0.75 * out * Math.sin(1.5 * t)), root[1] + long * 0.85 * Math.sin(1.35 * t), root[2] - long * lay * t * t];
+        for (let k = 0; k < 6; k++) add('head', p(on(k / 6)), p(on((k + 1) / 6)), thick * (1 - 0.86 * k / 6), thick * (1 - 0.86 * (k + 1) / 6), { melt: 0.2 * thick });
+    });
+    const tl = b.tail?.long ?? 0.3 * H;
+    if (tl > 0.01) {
+        const tr = b.tail?.thick ?? Math.max(0.1 * tl, 0.08 * D), bush = b.tail?.bushy ?? 0, names = ['tail', 'tail1', 'tail2'], A = frame.at, of = frame.of, pts = [...names.map((n) => A[of[n]]), frame.tail.tip];
+        const r = [mix(1, 0.7, bush), mix(0.8, 1.3, bush), mix(0.6, 1.4, bush), mix(0.3, 0.45, bush)].map((v) => v * tr);
+        names.forEach((n, k) => add(n, pts[k], pts[k + 1], r[k], r[k + 1], { melt: 0.4 * tr }));
+        add('pelvis', [0, pts[0][1] - 0.02 * D, pts[0][2] + 0.1 * L], pts[0], Math.max(tr, 0.12 * D), tr, { melt: 0.06 * D });
+    }
+    for (const { at: [a, e, c, d, f], bone: first, fore, side } of frame.legs) {
+        const inn = (p, by) => [p[0] - side * by, p[1], p[2]];
+        if (fore) {
+            add(first, inn(a, 0.1 * hw), e, 1.35 * T, 1.0 * T, { flat: 0.72, melt: 0.05 * D });
+        } else {
+            add(first, inn(a, 0.12 * hw), [e[0], e[1] - 0.02 * B, e[2] - 0.1 * B], 2.0 * T, 1.15 * T, { flat: 0.6, melt: 0.06 * D });
+        }
+        add(first + 1, fore ? e : [e[0], e[1], e[2] - 0.08 * B], [c[0], c[1] + 0.03 * B, c[2]], fore ? 1.0 * T : 1.1 * T, 0.56 * T, { mid: 0.9 * T, flat: 0.78, melt: 0.3 * T });
+        add(first + 1, c, c, 0.6 * T, 0.6 * T, { melt: 0.2 * T });
+        if (hoofed) {
+            add(first + 2, c, d, 0.5 * T, 0.44 * T, { flat: 0.9, melt: 0.15 * T });
+            add(first + 2, d, d, 0.56 * T, 0.56 * T, { melt: 0.15 * T });
+            add(first + 3, d, [f[0], 0.07 * B, f[2] - 0.02 * B], 0.46 * T, 0.5 * T, { melt: 0.15 * T });
+            add(first + 3, [f[0], 0.075 * B, f[2] - 0.02 * B], [f[0], -0.01 * B, f[2]], 0.52 * T, 0.66 * T, { melt: 0.06 * T });
+        } else {
+            const low = Math.max(0.34 * T, 0.03 * B);
+            add(first + 2, c, [d[0], Math.max(d[1], low), d[2]], 0.56 * T, 0.6 * T, { flat: 1.1, melt: 0.2 * T });
+            add(first + 3, [d[0], Math.max(0.85 * low, d[1] * 0.7), d[2]], [f[0], 0.9 * low, f[2] - 0.5 * T], 0.62 * T, 0.5 * T, { flat: 1.35, down: 0.75, melt: 0.2 * T });
+            for (const u of [-1.5, -0.5, 0.5, 1.5]) { const t = [f[0] + 0.36 * T * u, 0.72 * low, f[2] - 0.12 * T * Math.abs(u) - 0.3 * T]; add(first + 3, t, [t[0], t[1], t[2] + 0.25 * T], 0.27 * T, 0.22 * T, { melt: 0.1 * T }); }
+        }
+    }
+    return parts;
+}
+
+/** What bodyOf() / skinned() (lib/nature/beast.js) are given for it, besides its frame and parts. */
+export function beastOpts(b, frame) {
+    const m = measures(b), { H, B, D, L, hw, deep, wide, HL, at, brow, hoofed, thick: T } = m, C = b.colors, base = b.tint, size = L + HL + m.N, hair = b.hair ?? 0.03 * Math.sqrt(H);
+    const dir = [(m.nose[0] - brow[0]) / HL, (m.nose[1] - brow[1]) / HL], root = at(-0.02, 0.1 * deep, 0.6 * wide), el = b.ears?.long ?? 0.28 * HL, tip = frame.tail.tip, tail = frame.at[frame.of.tail];
+    const dark = over(base, [0.012, 0.01, 0.01], 0.85);
+    const coat = (p, n) => {
+        const [x, y, z] = p, side = Math.abs(x);
+        // Where on its face it is: t along it from its brow to its nose, s down from its line.
+        const t = ((y - brow[0]) * dir[0] + (z - brow[1]) * dir[1]) / HL, s = -((y - brow[0]) * dir[1] - (z - brow[1]) * dir[0]) / deep, headed = smooth(-0.3, -0.05, t) * smooth(1.35, 1.1, s);
+        const onNeck = smooth(0.4 * L, 0.5 * L, z) * (1 - headed), ear = el > 0 && y > root[1] + 0.12 * el && z < root[2] + 0.6 * el && z > root[2] - 0.8 * el && side > 0.3 * wide;
+        const horn = b.horns && y > at(0.1, 0.02 * deep)[1] + 0.02 * HL && !ear && s < -0.06, hind = z < tail[2] - 0.02 * L;
+        let c = base, hairy = 1;
+        if (b.spots) {
+            // (A spot in every cell of a grid through it, here and there.)
+            const g = 2.2 * b.spots.size, q = [x / g, y / g, z / g], i = q.map(Math.floor);
+            const d = Math.hypot(...q.map((v, k) => v - i[k] - 0.3 - 0.4 * hash(i[0] + k, i[1], i[2])));
+            c = over(c, b.spots.tint, smooth(0.36, 0.26, d * (0.8 + 0.5 * hash(i[2], i[0], i[1]))) * (1 - 0.8 * headed));
+        }
+        if (b.bands) c = over(c, b.bands.tint, smooth(0.1, 0.45, Math.sin((z + 0.35 * Math.abs(y - 0.6 * H) + 0.02 * L * Math.sin(y / (0.1 * H))) / b.bands.size * Math.PI)));
+        if (C.back) c = over(c, C.back, smooth(0.35, 0.85, n[1]) * smooth(B + 0.5 * D, B + 0.75 * D, y) * (1 - headed));
+        if (C.belly) c = over(c, C.belly, smooth(B + 0.42 * D, B + 0.2 * D, y) * smooth(0.5, -0.1, n[1]) * smooth(0.5 * B, 0.95 * B, y) * (1 - onNeck));
+        if (C.throat) c = over(c, C.throat, onNeck * smooth(0.1, -0.5, n[1]));
+        if (C.mane) c = over(c, C.mane, Math.max(onNeck, smooth(0.3 * L, 0.4 * L, z) * (1 - headed)) * smooth(0.3, 0.8, n[1]));
+        if (C.legs) c = over(c, C.legs, smooth(B + 0.18 * D, 0.85 * B, y));
+        if (C.feet) c = over(c, C.feet, smooth(0.34 * B, 0.24 * B, y));
+        if (C.face) c = over(c, C.face, headed);
+        if (C.faceStripes) c = over(c, C.faceStripes, headed * smooth(0.3, 0.42, side / wide * (1 + 0.5 * Math.max(0, t))) * smooth(0.98, 0.86, side / wide * (1 + 0.5 * Math.max(0, t))) * smooth(1.0, 0.85, t) * smooth(0.5, 0.36, s));
+        if (C.muzzle) c = over(c, C.muzzle, headed * smooth(0.5, 0.7, t));
+        if (ear) c = over(c, C.ears ?? over(c, [0.02, 0.016, 0.014], 0.35), 0.9);
+        if (hind && C.tail) c = over(c, C.tail, smooth(tail[2] + 0.02 * L, tail[2] - 0.03 * L, z));
+        if (hind && C.tailTip) c = over(c, C.tailTip, smooth(0.4, 0.25, Math.hypot(y - tip[1], z - tip[2]) / Math.max(1e-3, Math.hypot(tail[1] - tip[1], tail[2] - tip[2]))));
+        // Its nose bare and wet, its face's hair short, its hooves and horns horn.
+        const nose = headed * smooth(0.93, 0.985, t) * smooth(0.34, 0.2, s);
+        if (nose > 0) { c = over(c, C.nose ?? [0.012, 0.01, 0.01], nose); hairy *= 1 - nose; }
+        hairy *= 1 - 0.6 * headed * smooth(0.1, 0.5, t);
+        if (ear) hairy = Math.min(hairy, 0.35);
+        if (y < B) hairy *= mix(0.4, 1, smooth(0.2 * B, 0.9 * B, y));
+        if (hoofed && y < 0.085 * B) { c = C.feet ?? dark; hairy = 0; }
+        if (horn) { c = over(C.horns ?? [0.3, 0.24, 0.16], [0.05, 0.04, 0.03], 0.5 * smooth(0, 0.6, (y - root[1]) / (b.horns.long ?? 0.5 * HL))); hairy = 0; }
+        const eye = Math.hypot(side - m.eye[0], y - m.eye[1], z - m.eye[2]) / m.eyeR;
+        return [...over(c, dark, 0.6 * smooth(1.9, 1.2, eye)), hairy * smooth(1.1, 1.9, eye)];
+    };
+    const r = m.eyeR;
+    return {
+        cell: Math.max(0.0022, size / 170), melt: 0.02 * H, share: 0.06 * H,
+        hair: hair > 0.001 ? { length: hair, shells: Math.round(Math.min(30, 12 + 350 * hair)), density: Math.max(220, Math.min(1400, 12 / Math.max(0.008, hair) + 180)), maxDist: Math.max(6, Math.min(24, 200 * hair + 8 * H)) } : null,
+        coat,
+        more: ({ ball }) => { for (const side of [-1, 1]) ball([side * (m.eye[0] - 0.12 * r), m.eye[1], m.eye[2]], [0.9 * r, r, r], b.eyes?.color ?? [0.06, 0.03, 0.012]); },
+    };
+}
+
+/** How wide, high and deep (nose to tail's root) it is. */
+export function beastSize(b) {
+    const m = measures(b);
+    return [2 * m.hw, Math.max(m.H, m.brow[0] + (b.ears?.long ?? 0.28 * m.HL)), m.nose[1] + 0.53 * m.L];
+}

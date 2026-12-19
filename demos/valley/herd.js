@@ -13,7 +13,7 @@ const LEAP = 4;
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The land as hooves feel it (as lib/nature/footing.js's), which can be laid again when the land has changed. */
-function createFooting(land) {
+export function createFooting(land) {
     const ground = new bro.creature.Ground(), laid = new Map();
     let stamp = 0;
     const lay = (key, i, j) => {
@@ -42,13 +42,36 @@ function createFooting(land) {
 }
 
 /**
- * The bodies of `herd`'s deer. follow(herd, age, dt) walks each toward where
+ * `body`, a Beast, goes on dt s after the one of the world it is of: `d`, { x,
+ * z, yaw, going (m/s), turn (rad/s), down (its head, 0 to 1), look (radians to
+ * its left) }, which was told `age` s ago.
+ */
+export function walkAfter(body, d, age, dt, footing) {
+    // Where it has got to since it was last told of.
+    const on = Math.min(age, 0.3) * d.going, x = d.x + on * Math.sin(d.yaw), z = d.z + on * Math.cos(d.yaw);
+    const dx = x - body.x, dz = z - body.z, off = Math.hypot(dx, dz);
+    if (off > LEAP) {
+        footing.cover(x, z, 6);
+        body.creature.place(x, z, d.yaw);
+    }
+    // It goes as fast as the one it is of, and what it is behind by is made up as it walks.
+    const ahead = dx * Math.sin(body.yaw) + dz * Math.cos(body.yaw), walks = d.going > 0.05 || off > 0.5;
+    body.going = walks ? Math.max(0, d.going + 1.5 * ahead) : 0;
+    body.turn = walks || Math.abs(d.turn) > 0.02 ? Math.max(-2.5, Math.min(2.5, d.turn + 3 * bent(d.yaw - body.yaw))) : 0;
+    if (walks && off <= LEAP) body.shift(dx * Math.min(1, 2 * dt), dz * Math.min(1, 2 * dt));
+    body.down = d.down;
+    body.look = d.look;
+    body.step(dt);
+}
+
+/**
+ * The bodies of `herd`'s deer, on `footing` (createFooting). follow(herd, age, dt) walks each toward where
  * its deer is, which was told `age` s ago; renew() is for when the land has
  * changed under them.
  */
-export async function createHerd(scene, land, herd) {
+export async function createHerd(scene, footing, herd) {
     const kinds = { stag: bodyOf(scene, STAG, deerParts(true), deerOpts(true)), hind: bodyOf(scene, DEER, deerParts(false), deerOpts(false)) };
-    const footing = createFooting(land), bodies = new Map();
+    const bodies = new Map();
     for (const [i, d] of herd.each.entries()) {
         const body = new Beast(scene, { name: d.name, ...kinds[d.stag ? 'stag' : 'hind'] }, d.stag ? STAG : DEER, footing, d.x, d.z, { yaw: d.yaw });
         await hook(body.node, 'deer', { tone: d.tone, own: i * 7.3 });
@@ -60,27 +83,10 @@ export async function createHerd(scene, land, herd) {
             if (dt <= 0) return;
             for (const d of now.each) {
                 const body = bodies.get(d.name);
-                if (!body) continue;
-                // Where it has got to since it was last told of.
-                const on = Math.min(age, 0.3) * d.going, x = d.x + on * Math.sin(d.yaw), z = d.z + on * Math.cos(d.yaw);
-                const dx = x - body.x, dz = z - body.z, off = Math.hypot(dx, dz);
-                if (off > LEAP) {
-                    footing.cover(x, z, 6);
-                    body.creature.place(x, z, d.yaw);
-                }
-                // It goes as fast as its deer, and what it is behind by is made up as it walks.
-                const ahead = dx * Math.sin(body.yaw) + dz * Math.cos(body.yaw), walks = d.going > 0.05 || off > 0.5;
-                body.going = walks ? Math.max(0, d.going + 1.5 * ahead) : 0;
-                body.turn = walks || Math.abs(d.turn) > 0.02 ? Math.max(-2.5, Math.min(2.5, d.turn + 3 * bent(d.yaw - body.yaw))) : 0;
-                if (walks && off <= LEAP) body.shift(dx * Math.min(1, 2 * dt), dz * Math.min(1, 2 * dt));
-                body.down = d.down;
-                body.look = d.look;
-                body.step(dt);
+                if (body) walkAfter(body, d, age, dt, footing);
             }
-            footing.tidy();
         },
         renew() {
-            footing.renew();
             for (const b of bodies.values()) { footing.cover(b.x, b.z, 6); b.creature.place(b.x, b.z, b.yaw); }
         },
     };

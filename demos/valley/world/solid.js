@@ -34,6 +34,17 @@ export function solidOf(groups, { x, y, z, yaw }) {
     return { cells, box, base: y - 3 };
 }
 
+/** How wide, high and deep the meshes are, moving parts and all, as they were made. */
+export function sizeOf(groups) {
+    const least = [1e9, 1e9, 1e9], most = [-1e9, -1e9, -1e9];
+    for (const { at, data: { positions: p } } of groups) for (let i = 0; i < p.length; i++) {
+        const k = i % 3, v = p[i] + at[k];
+        if (v < least[k]) least[k] = v;
+        if (v > most[k]) most[k] = v;
+    }
+    return least.map((v, k) => Math.max(0, most[k] - v));
+}
+
 const cellAt = (solid, x, z) => (x < solid.box[0] - CELL || x > solid.box[3] + CELL || z < solid.box[2] - CELL || z > solid.box[5] + CELL ? null : solid.cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? null);
 
 /** Whether there is anything built at (x, z), at any height. */

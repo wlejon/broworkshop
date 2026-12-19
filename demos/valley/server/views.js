@@ -6,9 +6,9 @@ const stand = (land, x, z, off, way, up = 1.6) => { const ex = x + off * Math.si
 /**
  * The shots (paint.js) of a thing `size` m, [x, y, z], after its trial: `looks`
  * are the trial's (world/trial.js), `visitor` is who asked for it, or null.
- * Each has `says`, what it is of.
+ * `seen` is whether it has looks of its own. Each has `says`, what it is of.
  */
-export function shotsOf(id, { land, size, looks, sky, visitor, alive }) {
+export function shotsOf(id, { land, size, looks, sky, visitor, alive, seen = true }) {
     const of = (when) => looks.find((l) => l.when === when) ?? looks[0], shots = [];
     const reach = Math.max(size[0], size[2], size[1] * 1.4), off = Math.min(45, Math.max(1.6, 0.95 * reach + 1.2));
     const shoot = (when, way, far, says, up) => {
@@ -17,6 +17,7 @@ export function shotsOf(id, { land, size, looks, sky, visitor, alive }) {
         shots.push({ says, world, eye: stand(land, me.x, me.z, far, way, up), target, fov: 52 });
     };
     const day = of('noon').world.things[id];
+    if (!seen) return [{ says: 'the place it is about, at noon', world: { ...of('noon').world, sky }, eye: stand(land, day.x, day.z, 14, visitor?.at ? Math.atan2(visitor.at[0] - day.x, visitor.at[1] - day.z) : 0.6, 2), target: [day.x, day.y + 0.8, day.z], fov: 60 }];
     // From the visitor's side, then from over the other shoulder.
     const way = visitor?.at ? Math.atan2(visitor.at[0] - day.x, visitor.at[1] - day.z) : day.yaw + 0.6;
     if (day.shown !== false) {

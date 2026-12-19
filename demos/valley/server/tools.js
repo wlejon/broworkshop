@@ -36,11 +36,11 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {} }) {
             return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the valley is as it was: ${wrong.join('; ')}.`);
         }
         await t.keep();
-        const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces.`];
+        const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, an animal ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
         if (report.told.length) says.push(`On trial, ${report.told.join('. ')}.`);
         if (notes.length) says.push(`Mind: ${notes.join('; ')}.`);
         if (report.tale.length) says.push(`The tale of those days: ${report.tale.slice(-6).join(' ')}`);
-        const shots = shotsOf(id, { land: land(), size: report.size, looks: report.looks, sky: host.world.sky, visitor: visitor(), alive }), pictures = await paint(shots);
+        const shots = shotsOf(id, { land: land(), size: report.size, looks: report.looks, sky: host.world.sky, visitor: visitor(), alive, seen: recipe.makes.length > 0 || !!recipe.beast }), pictures = await paint(shots);
         if (pictures) says.push(`The pictures: ${shots.map((s, i) => `${i + 1}, ${s.says}`).join('; ')}.`);
         tell(true, report.told.join('. '), pictures ?? []);
         return { content: [{ type: 'text', text: says.join('\n') }, ...images(pictures ?? [])], details: {} };

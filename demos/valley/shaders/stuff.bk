@@ -182,9 +182,9 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         drinks = 0.4;
     } else if (what == 16) {
         let lie = noise(vec3<f32>(q.x * 10.0, q.y * 90.0, q.z * 90.0) + own);
-        color = tinted(vec3<f32>(0.145, 0.088, 0.048)) * (0.45 + 0.75 * lie.x) * (0.75 + 0.5 * hand.x);
+        color = tinted(vec3<f32>(0.145, 0.088, 0.048)) * (0.6 + 0.5 * lie.x) * (0.85 + 0.3 * hand.x);
         rough = 0.95;
-        high = 0.003 * lie.x;
+        high = 0.002 * lie.x;
         shine = 0.3;
         out.snow = 0.5;
     } else if (what == 17) {
@@ -217,6 +217,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         rough = 0.12 + 0.3 * close.x;
         high = 0.002 * close.x;
         drinks = 0.0;
+    } else if (what == 24) {
+        // Turf: each blade its own green, here and there one dry.
+        let dry = smoothstep(0.55, 0.8, noise(vec3<f32>(q.x * 31.0, q.y * 31.0, own)).x);
+        color = tinted(mix(vec3<f32>(0.052, 0.078, 0.018), vec3<f32>(0.105, 0.125, 0.035), hand.x));
+        color = mix(color, vec3<f32>(0.24, 0.20, 0.09), 0.5 * dry) * (0.75 + 0.5 * close.y);
+        rough = 0.75;
+        shine = 0.4;
+        drinks = 0.3;
     } else {
         let flame = mix(vec3<f32>(1.0, 0.56, 0.2), params.tint.xyz, params.tint.w);
         color = flame * 0.25;

@@ -14,7 +14,7 @@ const of1 = (v) => Math.round(v * 10) / 10;
 /** How a thing stands on the land: [{ wrong } or { note }] in words. */
 function footing(p, land) {
     const notes = [], { box, cells } = p.solid, { home } = p;
-    if (p.recipe.beast) return notes;
+    if (p.recipe.beast || !p.recipe.makes.length) return notes;
     const [w, h, d] = p.size, biggest = Math.max(w, d);
     if (biggest > 80 || h > 60) notes.push({ wrong: `it is ${of1(w)} x ${of1(h)} x ${of1(d)} m: far too big for this valley. 1 is a metre` });
     if (biggest < 0.03 && h < 0.03) notes.push({ wrong: `it is only ${(biggest * 100).toFixed(1)} cm across. 1 is a metre` });
@@ -79,8 +79,15 @@ export function report({ id, world, about, placed, go, on }) {
             if (t === LIVES >> 1) look(when);
         }
         on(`at ${when}`);
+        const { called, each } = world.herd;
+        if (called) {
+            const by = each.filter((d) => Math.hypot(d.x - called.x, d.z - called.z) < 9), dry = by.filter((d) => coveredAt(solids, d.x, d.z, land.landAt(d.x, d.z)));
+            seen.push(`the deer called to ${of1(called.x)}, ${of1(called.z)}: ${by.length} of ${each.length} have come${dry.length ? `, ${dry.length} of them under cover` : ''}`);
+        }
         const has = p.recipe.lights.length || p.recipe.makes.some((m) => m.of === 'glow');
-        seen.push(shown === 0 ? 'out of sight' : shown < LIVES ? `in sight ${shown} of ${LIVES} s` : 'in sight');
+        // (What has no looks is told by what it brings about.)
+        if (!p.recipe.makes.length && !p.recipe.beast) { told.push(`at ${when}: ${seen.join('; ') || 'nothing that could be seen'}`); continue; }
+        seen.unshift(shown === 0 ? 'out of sight' : shown < LIVES ? `in sight ${shown} of ${LIVES} s` : 'in sight');
         seen.push(far < 0.5 ? `still, at ${where(p.me)}` : `went ${of1(far)} m in ${LIVES} s, from ${where(from)} to ${where(p.me)}`);
         if (has) seen.push(light > 0.05 ? `its light at ${of1(light)}` : 'its light out');
         if (moved.size) seen.push(`moving ${[...moved].slice(0, 6).join(', ')}`);

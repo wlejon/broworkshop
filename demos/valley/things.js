@@ -1,7 +1,10 @@
 // things.js — the things in the valley as they are seen: each the meshes of its
 // recipe (make/kit.js), where the world says it stands, its moving parts and
 // its lights as the world says they are. Nothing that made a thing runs here.
+import { Beast } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
+import { walkAfter } from "/app/herd.js";
+import { beastFrame } from "/app/make/beast.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 130;
@@ -14,8 +17,17 @@ const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
     return [cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz, cy * cx * cz + sy * sx * sz];
 };
 
-/** `textures` are shaders/stuff.bk's. */
-export function createThings(scene, { textures, size }) {
+/** The engine's coat (docs/scene-nodes-api.js) of hairs `long` m: the longer, the farther apart, and seen from farther. */
+const coatOf = (long) => ({ length: long, shells: Math.round(Math.min(40, 12 + 300 * long)), density: Math.max(70, Math.min(520, 520 - 4200 * (long - 0.02))), maxDist: Math.min(45, 10 + 250 * long) });
+/** A skin of `n` corners on one bone that stays: coats are worn by skinned meshes. */
+const stiff = (n) => {
+    const boneWeights = new Float32Array(4 * n);
+    for (let i = 0; i < n; i++) boneWeights[4 * i] = 1;
+    return new bro.rigging.SkinData({ boneWeights, boneIndices: new Uint32Array(4 * n), inverseBindMatrices: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), boneCount: 1 });
+};
+
+/** `textures` are shaders/stuff.bk's; `footing` is what its animals walk on (herd.js), laid on `land`. */
+export function createThings(scene, { textures, size, footing, land }) {
     const shown = new Map();
     const worker = new Worker(new URL('./make/builder.js', import.meta.url), { type: 'module' }), waiting = new Map();
     let wet = 0, next = 1;
@@ -27,7 +39,7 @@ export function createThings(scene, { textures, size }) {
     async function make(thing) {
         const root = scene.createNode({ position: [thing.x, thing.y, thing.z] });
         root.setRotation(...turnOf({ yaw: thing.yaw }));
-        const { groups, solid } = await built(thing), parts = new Map(), glows = [];
+        const { groups, solid, beast } = await built(thing), parts = new Map(), glows = [];
         const partOf = (name) => {
             if (!name) return root;
             if (!parts.has(name)) {
@@ -37,8 +49,9 @@ export function createThings(scene, { textures, size }) {
             }
             return parts.get(name).node;
         };
-        await Promise.all(groups.map(async ({ part, tint, data }) => {
-            const node = scene.createMesh({ name: thing.id, data: new Mesh(data), castsShadow: true, doubleSided: true, vertexColorTint: true });
+        await Promise.all(groups.map(async ({ part, tint, hair, data }) => {
+            const mesh = new Mesh(data), how = { name: thing.id, castsShadow: true, doubleSided: true, vertexColorTint: true };
+            const node = hair ? scene.createSkinnedMesh({ ...how, mesh, skin: stiff(data.positions.length / 3), coat: coatOf(hair) }) : scene.createMesh({ ...how, data: mesh });
             partOf(part).add(node);
             await hook(node, 'stuff', { tint: tint ? [...tint, 1] : [0, 0, 0, 0], lit: 1, wet, size }, textures);
             // (What moves of itself is a part; what is still keeps its place in the shadow's map.)
@@ -50,9 +63,17 @@ export function createThings(scene, { textures, size }) {
             partOf(l.part).add(node);
             return { node, full: LANTERN * l.bright };
         });
-        return { root, parts, glows, lights, solid, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
+        return { root, parts, glows, lights, solid, beast: beast ? await walker(thing, beast) : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
     }
-    const drop = (body) => { body.gone = true; body.root.destroy(); };
+    /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */
+    async function walker({ id, recipe, x, z, yaw }, { lods, hair }) {
+        const body = { name: id, flesh: true, ...(hair ? { coat: hair } : {}), lods: lods.map(({ mesh, skin, boneCount, maxDist }) => ({ geometry: scene.createGeometry(new Mesh(mesh), { skin: new bro.rigging.SkinData({ ...skin, boneCount }) }), maxDist })) };
+        const beast = new Beast(scene, body, beastFrame(recipe.beast), footing, x, z, { yaw });
+        beast.glow = recipe.beast.eyes?.glow ?? null;
+        await hook(beast.node, 'beast', { glow: [...(beast.glow ?? [0, 0, 0]), 0], own: next * 7.3, wet });
+        return beast;
+    }
+    const drop = (body) => { body.gone = true; body.root.destroy(); body.beast?.node.destroy(); };
 
     const things = {
         shown,
@@ -75,8 +96,10 @@ export function createThings(scene, { textures, size }) {
             shown.delete(id);
             if (was?.body) drop(was.body);
         },
-        /** Put each as the world has it: `states` has { x, y, z, yaw, shown, light, parts } by id. */
-        update(states, dt, wetness) {
+        /** The land has changed under them. */
+        renew() { for (const { body } of shown.values()) if (body?.beast) { const { beast } = body; footing.cover(beast.x, beast.z, 6); beast.creature.place(beast.x, beast.z, beast.yaw); } },
+        /** Put each as the world had it `age` s ago: `states` has { x, y, z, yaw, shown, light, parts, going, turn, head, look } by id. */
+        update(states, dt, wetness, age = 0) {
             for (const [id, { body }] of shown) {
                 const me = states[id];
                 if (!body || !me) continue;
@@ -87,6 +110,17 @@ export function createThings(scene, { textures, size }) {
                 body.yaw = (body.yaw ?? me.yaw) + Math.atan2(Math.sin(me.yaw - (body.yaw ?? me.yaw)), Math.cos(me.yaw - (body.yaw ?? me.yaw))) * k;
                 root.setRotation(...turnOf({ yaw: body.yaw }));
                 root.visible = me.shown !== false;
+                if (body.beast) {
+                    const { beast } = body, { going = 0, turn = 0, head = 0, look = 0 } = me;
+                    // (Come out of its hole, it is where it comes out at once.)
+                    if (root.visible && !beast.node.visible) { footing.cover(me.x, me.z, 6); beast.creature.place(me.x, me.z, me.yaw); }
+                    beast.node.visible = root.visible;
+                    // (On a bridge or a roof it goes as high over the land as that is.)
+                    const over = me.y - Math.max(land.landAt(me.x, me.z), -0.6), up = over > 0.12 ? over : 0;
+                    beast.over = (beast.over ?? up) + (up - (beast.over ?? up)) * Math.min(1, dt * 6);
+                    beast.creature.height = beast.over;
+                    if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: me.yaw, going, turn, down: head, look }, age, Math.min(dt, 0.1), footing);
+                }
                 for (const [name, part] of body.parts) {
                     const to = me.parts?.[name] ?? {}, was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
                     for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * on;
@@ -99,11 +133,12 @@ export function createThings(scene, { textures, size }) {
                     body.lit = up;
                     for (const l of body.lights) l.node.intensity = l.full * up;
                     for (const n of body.glows) n.setShaderUniform('lit', up);
+                    if (body.beast?.glow) body.beast.node.setShaderUniform('glow', [...body.beast.glow, up]);
                 }
             }
             if (Math.abs(wetness - wet) > 0.01) {
                 wet = wetness;
-                for (const { body } of shown.values()) for (const n of body?.glows ?? []) n.setShaderUniform('wet', wet);
+                for (const { body } of shown.values()) for (const n of [...(body?.glows ?? []), ...(body?.beast ? [body.beast.node] : [])]) n.setShaderUniform('wet', wet);
             }
         },
     };

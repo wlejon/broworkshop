@@ -1,0 +1,33 @@
+// An animal of make/beast.js: its coat the colours it was given (coat.bk), its
+// eyes wet, of the colour they were given (eye.bk), shining by themselves in
+// the dark if they are to.
+module hook;
+
+import mesh;
+import coat;
+import eye;
+
+struct Params {
+    glow: vec4<f32>,   // the colour its eyes shine in, and in w how much, 0..1
+    own: f32,          // its own number
+    wet: f32,          // how wet the weather has left all there is, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = v_in.color;
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    if (eye::is_eye(v.v0)) {
+        var out = eye::shade_round(v, s, v.v0.xyz, 0.34);
+        // (A pupil stays dark in it.)
+        out.emissive = params.glow.xyz * params.glow.w * 520.0 * (0.35 + 0.65 * smoothstep(0.1, 0.4, length(v.uv)));
+        return out;
+    }
+    var out = coat::shade(v, s, v.v0.xyz * (1.0 - 0.35 * params.wet), params.own, 1.0, 0.3);
+    out.emissive = vec3<f32>(0.0);
+    return out;
+}

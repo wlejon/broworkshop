@@ -2,7 +2,7 @@
 // list: what is said, where one stands and what one looks at as one says it.
 // After each it waits till all is done, takes pictures, and goes on.
 //   BRO_SCRIPT_SETTLE_MS=4000000 bro-headless --no-gpu --grant net,files demos/valley demos/valley/tests/sitting.js -- world ws://127.0.0.1:8790 <out dir> <lines.json>
-// Each line: { say, from: [x, z], at: [x, z], views?: [{ name, from: [x, up, z], at: [x, y, z], fov?, hour? }] }, places
+// Each line: { say, from: [x, z], at: [x, z], after?: s waited before its views, views?: [{ name, from: [x, up, z], at: [x, y, z], fov?, hour? }] }, places
 // beside the stream's middle where `z` is, if x is written as "+6" or "-2".
 import { createLand } from "/app/world/land.js";
 import { joinWorld } from "/app/net/far.js";
@@ -19,7 +19,7 @@ page.onHear = (m) => {
     if (m.idle) idle = true;
 };
 page.onTrouble = (e) => note('TROUBLE', e.message);
-for (const [i, { say, from, at, views = [] }] of JSON.parse(fs.readFileSync(file, 'utf8')).entries()) {
+for (const [i, { say, from, at, after = 0, views = [] }] of JSON.parse(fs.readFileSync(file, 'utf8')).entries()) {
     const [fx, fz] = [x(from[0], from[1]), from[1]], [ax, az] = [x(at[0], at[1]), at[1]];
     page.here({ at: [fx, fz], yaw: Math.atan2(ax - fx, fz - az), gaze: [ax, ground(ax, az), az] });
     await soon(400);
@@ -29,6 +29,7 @@ for (const [i, { say, from, at, views = [] }] of JSON.parse(fs.readFileSync(file
     page.say(say);
     while (!idle) await soon(100);
     note(`DONE in ${((Date.now() - began) / 1000).toFixed(1)} s; there are ${Object.values(page.things).map((t) => t.name).join(', ') || 'no things'}`);
+    await soon(1000 * after);
     const all = [{ name: 'here', from: [from[0], 1.6, from[1]], at: [at[0], 0.8, at[1]] }, ...views];
     for (const { name, from: [a, up, c], at: [d, y, f], fov = 55, hour } of all) {
         const [ex, tx] = [x(a, c), x(d, f)], day = Math.floor(page.world.time / 86400) * 86400;

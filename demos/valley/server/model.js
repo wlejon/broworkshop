@@ -7,10 +7,11 @@ const DRAFT = { draftStep: 4, draftStopMargin: 3 };
 
 /**
  * The model in `dir`, with the drafter in `draft` if one is given: a provider
- * for lib/kit/agent.js. `step` is how far it guesses, 0 for not at all. `onStats` is told of each reply: { promptTokens,
+ * for lib/kit/agent.js. `thinks` is how many tokens it may think before it
+ * sets to work, 0 for as long as it likes; `step` is how far it guesses, 0 for not at all. `onStats` is told of each reply: { promptTokens,
  * reusedTokens, promptMs, tokens, ms }, and `onProgress` of each 100 tokens.
  */
-export function loadMind({ dir, draft = null, effort = 'high', step = DRAFT.draftStep, onStats, onProgress }) {
+export function loadMind({ dir, draft = null, effort = 'high', thinks = 1200, step = DRAFT.draftStep, onStats, onProgress }) {
     const { model, tokenizer } = bro.lm.loadHf(dir, { q4Trunk: true, ...(draft ? { draftPath: draft } : {}) });
-    return qwen4Stream({ model, tokenizer, effort, maxPixels: 400000, generate: draft ? { ...DRAFT, draftStep: Number(step) } : {}, onStats, onProgress });
+    return qwen4Stream({ model, tokenizer, effort, thinks: Number(thinks), maxPixels: 400000, generate: draft ? { ...DRAFT, draftStep: Number(step) } : {}, onStats, onProgress });
 }

@@ -6,7 +6,8 @@
 import { createLand, cellAt, cellUnder, MEADOW } from "/app/world/land.js";
 import { wrongIn, wrongWithMe } from "/app/world/check.js";
 import { build, createKit } from "/app/make/kit.js";
-import { builtAt, coveredAt, solidOf, standing, topAt } from "/app/world/solid.js";
+import { beastSize } from "/app/make/beast.js";
+import { builtAt, coveredAt, sizeOf, solidOf, standing, topAt } from "/app/world/solid.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -134,17 +135,18 @@ export function start(rules, things) {
         const { land, solids } = about, code = things[id](), was = world.things[id];
         const c = Math.cos(yaw), s = Math.sin(yaw), base = y ?? Math.max(0, land.landAt(x, z));
         const { kit, recipe } = createKit({ seed, water: -base, ground: (lx, lz) => land.landAt(x + lx * c + lz * s, z + lz * c - lx * s) - base });
-        if (typeof code.look !== 'function') throw new Error('there is no look(kit): every thing has one, that makes what is seen of it');
-        code.look(kit);
+        // (What only makes something happen has nothing to be seen.)
+        if (typeof code.look !== 'function' && !code.step) throw new Error('there is no look(kit): every thing that does nothing has one, that makes what is seen of it');
+        code.look?.(kit);
         const made = recipe();
-        if (!made.makes.length && !made.beast) throw new Error('look(kit) made nothing: call the kit\'s makers in it');
+        if (!made.makes.length && !made.beast && !code.step) throw new Error('look(kit) made nothing: call the kit\'s makers in it');
         const { groups, triangles } = build(made);
         const place = { x, y: base, z, yaw }, solid = solidOf(groups, place);
-        const size = made.makes.length ? [0, 1, 2].map((k) => solid.box[k + 3] - solid.box[k]) : [0.8, 1.2, 1.2];
+        const size = made.beast ? beastSize(made.beast) : sizeOf(groups);
         const me = world.things[id] = was ?? { ...place };
         // (One that stands is where it was put; one that goes about is where it has got to.)
         if (!code.step) Object.assign(me, place);
-        const p = { name, me, code, recipe: made, solid, size, triangles, home: place, tall: Math.min(2, Math.max(0.4, made.beast ? 1.2 : size[1])), view: null, fault: null, spent: 0, steps: 0 };
+        const p = { name, me, code, recipe: made, solid, size, triangles, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
         if (!made.beast) solids.push(solid);
         p.view = viewOf(id);

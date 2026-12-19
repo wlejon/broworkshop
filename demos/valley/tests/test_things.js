@@ -3,6 +3,7 @@
 // Run: scripts/validate.sh demos/valley
 import { check, eq, test, done } from "/lib/kit/test.js";
 import { made, live, refused } from "/app/tests/worlds.js";
+import { PROMPT } from "/app/server/prompt.js";
 
 const m = made(), host = await m.open();
 const at = { x: 14, z: 20, yaw: 0.4 };
@@ -44,7 +45,7 @@ await test('one that comes out at night does, and walks', async () => {
 for (const [what, text, says, line, note] of [
     ['one that does not compile', 'export function look(kit) {\n  kit.box([1, 1, 1);\n}', /SyntaxError/, 2],
     ['one that makes nothing', 'export function look(kit) {}', /made nothing/],
-    ['one with no look', 'export function step(me, world, dt) {}', /no look/],
+    ['one with neither looks nor doings', 'export function start(me, world) {}', /no look/],
     ['one of no such matter', "export function look(kit) {\n\n  kit.box([1, 1, 1], { of: 'cheese' });\n}", /no matter "cheese"; there are stone/, 3],
     ['one that hangs in the air', 'export function look(kit) { kit.box([1, 1, 1], { at: [0, 6, 0] }); }', null, null, /hangs in the air/],
     ['one that imports', "import fs from 'fs';\nexport function look(kit) { kit.ball(1); }", /imports nothing/, 1],
@@ -66,6 +67,35 @@ for (const [what, text, says, line, note] of [
         }
         eq(Object.keys(host.things).join(), was, 'nothing was put there');
         await live(m, host, 1);
+    });
+}
+
+await test('an animal is told by its proportions, and what is wrong with them is said', async () => {
+    const put = (o) => ({ thing: 'dog', put: { name: 'dog', text: `export function look(kit) { kit.beast(${JSON.stringify(o)}); }\nexport function step(me, world, dt) { world.walk([me.x + 5, me.z + 5], 1, dt); }`, x: 24, z: 20, yaw: 0 } });
+    const t = await host.try(put({ high: 0.5, tail: { long: 0.3 }, tint: [0.5, 0.5, 0.5], colors: { belly: [1, 1, 1] } }));
+    eq(t.report.notes, []);
+    check(t.report.size[1] > 0.5 && t.report.size[1] < 0.9 && /went [1-9]/.test(t.report.told.join()), `${t.report.size}: ${t.report.told}`);
+    check(t.recipe.beast.tint[0] < 0.25 && t.recipe.beast.colors.belly[0] === 1, 'its colours are light as it is reckoned');
+    t.drop();
+    for (const [o, says] of [[{}, /how high/], [{ high: 0.5, wings: 2 }, /no option wings/], [{ high: 0.5, colors: { knees: [1, 0, 0] } }, /no knees; it has belly/], [{ high: 40 }, /goes from/]])
+        check(says.test((await refused(host.try(put(o)))).message), String(says));
+});
+
+await test('what only makes something happen has no looks: the deer are called, and come', async () => {
+    const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
+    eq(t.report.notes, []);
+    check(/the deer called to 12, 24: [3-6] of 6 have come/.test(t.report.told.join('\n')), t.report.told.join('\n'));
+    t.drop();
+});
+
+// (What the keeper is shown how to make, as it is shown it.)
+const shown = PROMPT.split('# Examples\n')[1].split('\n# ')[0].split(/\n(?=A \w+ )/).map((t) => ({ about: t.slice(0, t.indexOf('\n')), text: t.slice(t.indexOf('export')) }));
+for (const { about, text } of shown) {
+    await test(`of the keeper's examples: ${about}`, async () => {
+        const t = await host.try({ thing: 'example', put: { name: 'example', text, x: 24, z: 30, yaw: 0 } });
+        eq(t.report.notes, [], 'nothing is wrong with it');
+        check(t.report.size.every((v) => v > 0.1), `it has its size: ${t.report.size}`);
+        t.drop();
     });
 }
 

@@ -21,7 +21,7 @@ const DOING = { make: (a) => `making ${a.name ?? 'something'}`, edit: (a) => `go
  * Returns { hear(text), stop(), busy, idle() }.
  */
 export function createKeeper(host, { stream, land, visitor, paint, tell, log = () => {} }) {
-    const tools = keeperTools(host, { land, visitor, paint, onMade: (m) => log({ step: 'made', ...m }) }), waiting = [];
+    const tools = keeperTools(host, { land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) }), waiting = [];
     let since = host.world.time, busy = false, stopped = false, idlers = [];
 
     const agent = createAgent({
@@ -38,10 +38,12 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
     });
 
     /** What is said at once, before the work: the same talk read on from, with no thought taken. */
-    async function answer(messages) {
+    async function answer(messages, again = true) {
         const t0 = Date.now(), ask = { role: 'user', content: 'First, before you do anything, answer the visitor in one short spoken sentence of at most fifteen words: what you are about to do, or the answer if nothing is to be done. Only the sentence.', timestamp: 0 };
         const got = await stream({ systemPrompt: PROMPT, tools, messages: [...messages, ask] }, { maxTokens: 60, think: false, temperature: 0.3, enough: (s) => /[.!?]["”]?\s|\n|<tool_call>/.test(s.trimStart()) }, () => {}), says = contentText(got).trim().split('\n')[0].replace(/^["“]|["”]$/g, '');
         log({ step: 'answer', says, ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
+        // (Now and then it has nothing to say: it is asked again.)
+        if (!says && again && !got.errorMessage && !stopped) return answer(messages, false);
         if (says) tell({ says });
         return says;
     }

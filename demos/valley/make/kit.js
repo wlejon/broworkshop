@@ -7,6 +7,7 @@
 import { board, plate, put, turned, wire } from "/lib/nature/made.js";
 import { random } from "/lib/nature/noise.js";
 import { stoneMesh } from "/lib/nature/stones.js";
+import { wantBeast } from "/app/make/beast.js";
 import { arch, curve, paving, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 
@@ -37,7 +38,16 @@ const want = {
     },
     color(v, what) {
         if (!Array.isArray(v) || v.length !== 3) throw new TypeError(`${what} must be a colour [r, g, b], each 0 to 1, not ${say(v)}`);
-        return v.map((c, i) => want.number(c, `${what}'s ${['red', 'green', 'blue'][i]}`, 0, 1));
+        // (Told as the eye sees it, and kept as light is reckoned.)
+        return v.map((c, i) => round(want.number(c, `${what}'s ${['red', 'green', 'blue'][i]}`, 0, 1) ** 2.2));
+    },
+    /** A limb: [x, y, z, r] points along it, r how thick it is there; one point is a ball. */
+    limb(v, what) {
+        if (!Array.isArray(v) || !v.length || v.length > 60 || !Array.isArray(v[0])) throw new TypeError(`${what} must be a list of points [x, y, z, radius], not ${say(v)}`);
+        return v.map((p, i) => {
+            if (!Array.isArray(p) || p.length !== 4) throw new TypeError(`${what}'s point ${i} must be [x, y, z, radius], not ${say(p)}`);
+            return [...want.at(p.slice(0, 3), `${what}'s point ${i}`), want.number(p[3], `${what}'s radius ${i}`, 0.001, 20)];
+        });
     },
     of(v, what, other) {
         const name = v ?? other;
@@ -52,12 +62,15 @@ function common(o, what, of) {
     const c = { at: want.at(at, `${what}'s at`), of: want.of(o.of, what, of) };
     for (const [k, v] of Object.entries({ yaw, tilt, roll })) { const a = want.number(v, `${what}'s ${k}`, -100, 100); if (a) c[k] = a; }
     if (tint) c.tint = want.color(tint, `${what}'s tint`);
+    const long = o.hair ?? MATTERS[c.of].hair ?? 0;
+    if (o.hair !== undefined && !MATTERS[c.of].hair) throw new TypeError(`${what}: ${c.of} has no hair; ${Object.keys(MATTERS).filter((k) => MATTERS[k].hair).join(' and ')} have`);
+    if (want.number(long, `${what}'s hair`, 0, 0.4)) c.hair = round(long);
     return c;
 }
 const options = (o, what, known) => {
     if (o === undefined) return {};
     if (o === null || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`${what}'s options must be an object, not ${say(o)}`);
-    const all = ['at', 'yaw', 'tilt', 'roll', 'of', 'tint', 'seed', ...known];
+    const all = ['at', 'yaw', 'tilt', 'roll', 'of', 'tint', 'hair', 'seed', ...known];
     for (const k of Object.keys(o)) if (!all.includes(k)) throw new TypeError(`${what} has no option ${k}; it has ${all.join(', ')}`);
     return o;
 };
@@ -69,7 +82,7 @@ const options = (o, what, known) => {
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
     const makes = [], lights = [], parts = {}, chance = random(seed * 6151 + 5);
-    let part = null, seeds = seed * 100;
+    let part = null, seeds = seed * 100, beast = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
@@ -111,6 +124,18 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             o = options(o, 'ball', []);
             add('ball', common(o, 'ball', 'plaster'), { size: (Array.isArray(size) ? size : [size, size, size]).map((v) => want.number(v, "ball's radius", 0.002, 30)) });
         },
+        /**
+         * One smooth body grown over `limbs`, each [x, y, z, radius] points along it, run together where they meet
+         * as softly as `melt` (m). `cuts` are limbs carved out of it; `marks` are { on: limb, tint }, what lies in
+         * that limb of another colour.
+         */
+        flesh(limbs, o) {
+            o = options(o, 'flesh', ['melt', 'cuts', 'marks']);
+            if (!Array.isArray(limbs) || !limbs.length || limbs.length > 80) throw new TypeError(`flesh: give 1 to 80 limbs, each a list of points [x, y, z, radius], not ${say(limbs)}`);
+            const marks = (o.marks ?? []).map((m, i) => ({ on: want.limb(m?.on, `flesh's mark ${i}'s on`), tint: want.color(m.tint, `flesh's mark ${i}'s tint`) }));
+            if (marks.length > 12) throw new RangeError('flesh: 12 marks are the most');
+            add('flesh', common(o, 'flesh', 'fur'), { limbs: limbs.map((l, i) => want.limb(l, `flesh's limb ${i}`)), cuts: (o.cuts ?? []).map((l, i) => want.limb(l, `flesh's cut ${i}`)), marks, melt: want.number(o.melt ?? 0.03, "flesh's melt", 0.001, 3) });
+        },
         /** A boulder or stone about `size` m across, its middle at `at`; `worn` 0 (broken) to 1 (river-worn). */
         rock(size, o) {
             o = options(o, 'rock', ['worn']);
@@ -142,7 +167,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         light(o) {
             o = options(o, 'light', ['color', 'bright', 'reach']);
             if (lights.length >= MOST.lights) throw new RangeError(`a thing has ${MOST.lights} lights at most`);
-            lights.push({ ...(part ? { part } : {}), at: want.at(o.at ?? [0, 1, 0], "light's at"), color: want.color(o.color ?? [1, 0.6, 0.28], "light's color"), bright: want.number(o.bright ?? 1, "light's bright", 0, 20), reach: want.number(o.reach ?? 8, "light's reach", 0.5, 40) });
+            lights.push({ ...(part ? { part } : {}), at: want.at(o.at ?? [0, 1, 0], "light's at"), color: want.color(o.color ?? [1, 0.79, 0.56], "light's color"), bright: want.number(o.bright ?? 1, "light's bright", 0, 20), reach: want.number(o.reach ?? 8, "light's reach", 0.5, 40) });
+        },
+        /** The thing is a four-legged animal of these proportions (make/beast.js), which walks as step() moves it. */
+        beast(o) {
+            if (beast) throw new Error('a thing is one beast: make each animal a thing of its own');
+            beast = wantBeast(o, want, say);
         },
         /** A piece that can move: what `make` makes is about its pivot `at`, and step() moves it as me.parts[name]. */
         part(name, o, make) {
@@ -159,7 +189,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(beast ? { beast } : {}) }) };
 }
 
 const ofGrid = (m, size) => {
@@ -182,7 +212,50 @@ function laid(shape, a, b) {
     return put(shape, a, { tilt: Math.atan2(flat, d[1]), yaw: flat > 1e-6 ? Math.atan2(d[0], d[2]) : 0 });
 }
 
-/** What each maker's line in a recipe comes to: [shape, matter (its own, if none)]. */
+/** How far `p` is from the skin of `limb` (below 0 inside it). */
+function offLimb(limb, p) {
+    let least = 1e9;
+    for (let k = 0; k < Math.max(1, limb.length - 1); k++) {
+        const a = limb[k], b = limb[k + 1] ?? a, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / l)) : 0;
+        least = Math.min(least, Math.hypot(p[0] - a[0] - t * d[0], p[1] - a[1] - t * d[1], p[2] - a[2] - t * d[2]) - a[3] - t * (b[3] - a[3]));
+    }
+    return least;
+}
+/** Limbs run together, by the engine's own hand (bro.creature.flesh): a shape for each colour of it, { tint } if it is a mark's. */
+function flesh({ limbs, cuts, marks, melt }) {
+    const parts = [], least = [1e9, 1e9, 1e9], most = [-1e9, -1e9, -1e9];
+    for (const [of, cut] of [[limbs, false], [cuts, true]]) for (const limb of of) for (let k = 0; k < Math.max(1, limb.length - 1); k++) {
+        const a = limb[k], b = limb[k + 1] ?? [a[0], a[1], a[2] + 1e-3, a[3]];
+        parts.push({ a: a.slice(0, 3), b: b.slice(0, 3), ra: a[3], rb: b[3], bone: 0, ...(cut ? { cut: true } : {}) });
+        if (!cut) for (const e of [a, b]) for (let i = 0; i < 3; i++) { least[i] = Math.min(least[i], e[i] - e[3]); most[i] = Math.max(most[i], e[i] + e[3]); }
+    }
+    // (As fine as it needs for its size: some hundred cells along it.)
+    const cell = Math.max(0.0025, Math.max(...most.map((v, i) => v - least[i])) / 110), { positions: p, normals: n, indices } = bro.creature.flesh(parts, { cell, melt });
+    const kinds = [null, ...marks.map((m) => m.tint)].map((tint) => ({ tint, p: [], n: [], q: [], i: [], at: new Map() }));
+    const near = [0, 0, 0];
+    for (let t = 0; t < indices.length; t += 3) {
+        for (let k = 0; k < 3; k++) near[k] = (p[3 * indices[t] + k] + p[3 * indices[t + 1] + k] + p[3 * indices[t + 2] + k]) / 3;
+        // (The last mark that has it.)
+        let kind = kinds[0];
+        for (const [m, { on }] of marks.entries()) if (offLimb(on, near) < 0) kind = kinds[m + 1];
+        for (let c = 0; c < 3; c++) {
+            const v = indices[t + c];
+            let own = kind.at.get(v);
+            if (own === undefined) {
+                kind.at.set(v, own = kind.p.length / 3);
+                const x = p[3 * v], y = p[3 * v + 1], z = p[3 * v + 2];
+                kind.p.push(x, y, z); kind.n.push(n[3 * v], n[3 * v + 1], n[3 * v + 2]);
+                // (Laid along it, so that its hair lies back, and never edge on.)
+                kind.q.push(z + 0.25 * x, y + 0.45 * Math.abs(x), x);
+            }
+            kind.i.push(own);
+        }
+    }
+    return kinds.filter((k) => k.i.length);
+}
+
+/** What each maker's line in a recipe comes to: [shapes, mortar], a shape of its piece's own tint unless it has one. */
 const SHAPES = {
     box: ({ size: [w, h, d], ease }) => [[put(board(w, h, d, { ease: Math.min(ease, w / 3, h / 3, d / 3) }), [0, h / 2, 0])]],
     beam({ from, to, wide, thick, round: log }) {
@@ -203,6 +276,7 @@ const SHAPES = {
     },
     turned: ({ profile }) => [[turned(profile, 40)]],
     ball: ({ size }) => [[egg(size)]],
+    flesh: (m) => [flesh(m)],
     rock: ({ size, worn, seed }) => [[ofGrid(stoneMesh(seed, worn, size > 0.5 ? 40 : 22, null, size), size / 2)]],
     wall(m) { const { stones, mortar } = wall(m.outline, m.thick, m); return [stones, mortar]; },
     arch: (m) => [arch(m.span, m.rise, m.ring, m.deep, m)],
@@ -218,8 +292,8 @@ class Heap {
 }
 
 /**
- * The meshes of a recipe: { groups: [{ part, at, tint, data }], triangles },
- * a group for each moving part (null: what stands still) and tint. `data` is as
+ * The meshes of a recipe: { groups: [{ part, at, tint, hair, data }], triangles },
+ * a group for each moving part (null: what stands still), tint and length of hair (m). `data` is as
  * Mesh takes it, its colour as shaders/stuff.bk reads it: the matter's number,
  * the third of where it lies in its piece, and the piece's own number.
  */
@@ -227,10 +301,11 @@ export function build({ makes, parts }) {
     const groups = new Map();
     let triangles = 0, number = 0;
     for (const m of makes) {
-        const [shapes, mortar] = SHAPES[m.make](m), key = `${m.part ?? ''}|${m.tint ?? ''}`;
-        if (!groups.has(key)) groups.set(key, { part: m.part ?? null, at: m.part ? parts[m.part].at : [0, 0, 0], tint: m.tint ?? null, p: new Heap(Float32Array), n: new Heap(Float32Array), uv: new Heap(Float32Array), c: new Heap(Float32Array), i: new Heap(Uint32Array) });
-        const g = groups.get(key);
+        const [shapes, mortar] = SHAPES[m.make](m);
         for (const [shape, of] of [...shapes.map((s) => [s, MATTERS[m.of].number]), ...(mortar ? [[mortar, MATTERS.mortar.number]] : [])]) {
+            const tint = shape.tint ?? m.tint ?? null, hair = m.hair ?? 0, key = `${m.part ?? ''}|${tint ?? ''}|${hair}`;
+            if (!groups.has(key)) groups.set(key, { part: m.part ?? null, at: m.part ? parts[m.part].at : [0, 0, 0], tint, hair, p: new Heap(Float32Array), n: new Heap(Float32Array), uv: new Heap(Float32Array), c: new Heap(Float32Array), i: new Heap(Uint32Array) });
+            const g = groups.get(key);
             const { p, n, q, i } = put(shape, m.at, m), count = p.length / 3, from = g.p.n / 3, own = (++number * 0.618034) % 1;
             triangles += i.length / 3;
             if (triangles > MOST.triangles) throw new RangeError(`a thing is drawn with ${MOST.triangles} triangles at most; make its walls' courses or its setts larger`);
@@ -249,6 +324,6 @@ export function build({ makes, parts }) {
     }
     return {
         triangles,
-        groups: [...groups.values()].map(({ part, at, tint, p, n, uv, c, i }) => ({ part, at, tint, data: { positions: p.done, normals: n.done, uvs: uv.done, colors: c.done, indices: i.done } })),
+        groups: [...groups.values()].map(({ part, at, tint, hair, p, n, uv, c, i }) => ({ part, at, tint, hair, data: { positions: p.done, normals: n.done, uvs: uv.done, colors: c.done, indices: i.done } })),
     };
 }

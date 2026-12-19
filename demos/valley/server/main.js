@@ -11,6 +11,7 @@
 // VALLEY_HOME      where the world and the pictures are kept (the app's data directory)
 // VALLEY_PORT      where it listens, of 127.0.0.1
 // VALLEY_EFFORT    how much it thinks: xhigh, high, low or off
+// VALLEY_THINKS    the most tokens it thinks before it sets to work
 import { createKeeper } from "/app/server/keeper.js";
 import { createHub } from "/app/server/hub.js";
 import { loadMind } from "/app/server/model.js";
@@ -47,7 +48,7 @@ async function paint(shots) {
 
 log({ step: 'open', port: hub.port, things: Object.keys(host.things) });
 if (dir) {
-    const t0 = Date.now(), stream = loadMind({ dir, draft, effort, step: process.env.VALLEY_DRAFT_STEP, onProgress: (p) => { if (p.tokens % 500 === 0) log({ step: 'writes', ...p }); }, onStats: ({ promptTokens, reusedTokens, promptMs, tokens, ms }) => log({ step: 'mind', promptTokens, reusedTokens, promptMs: Math.round(promptMs), tokens, perSecond: Math.round(tokens / Math.max(0.001, (ms - promptMs) / 1000)) }) });
+    const t0 = Date.now(), stream = loadMind({ dir, draft, effort, thinks: process.env.VALLEY_THINKS, step: process.env.VALLEY_DRAFT_STEP, onProgress: (p) => { if (p.tokens % 500 === 0) log({ step: 'writes', ...p }); }, onStats: ({ promptTokens, reusedTokens, promptMs, tokens, ms }) => log({ step: 'mind', promptTokens, reusedTokens, promptMs: Math.round(promptMs), tokens, perSecond: Math.round(tokens / Math.max(0.001, (ms - promptMs) / 1000)) }) });
     keeper = createKeeper(host, { stream, land: landNow, visitor: () => hub.visitor, paint, tell: hub.tell, log });
     await keeper.wake();
     log({ step: 'awake', ms: Date.now() - t0 });

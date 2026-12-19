@@ -4,7 +4,7 @@
 // ids of qwen4_cases.json by the checkpoint's own encoder), with
 // `--grant files,env`, the ids are compared too.
 import { check, eq, test, done } from "/lib/kit/test.js";
-import { createQwen4Parser, encodeQwen4, parseCall, renderQwen4, spacedJson } from "/lib/kit/agent-qwen4.js";
+import { createQwen4Parser, encodeQwen4, parseCall, qwen4Stream, renderQwen4, spacedJson } from "/lib/kit/agent-qwen4.js";
 
 const fs = require('fs');
 const cases = JSON.parse(fs.readFileSync(bro.app.dir + '/tests/qwen4_cases.json', 'utf-8'));
@@ -79,6 +79,24 @@ test('a call cut short is told, not run', () => {
     eq(p.blocks().map((b) => b.type), ['text']);
     eq(p.broken.length, 1);
     eq(read(toy.encode('</think><tool_call>{"name":"write"}</tool_call>'), true).broken.length, 1);
+});
+
+await test('one that thinks for too long is brought to the point, and answers', async () => {
+    // (A model that would think for ever, and answers once its thought is closed; its tokenizer's ids typed, as the real one's are.)
+    const typed = { ...toy, encode: (t) => Int32Array.from(toy.encode(t)), encodeOrdinary: (t) => Int32Array.from(toy.encodeOrdinary(t)), decode: (ids) => toy.decode(Array.from(ids)) };
+    const was = bro.lm.generate, asked = [];
+    bro.lm.generate = (model, ids, o) => {
+        asked.push(ids);
+        const out = [], text = ids[ids.length - 1] === 1 ? 'A fern.<|im_end|>' : 'well, a fern or a moss,\n'.repeat(20);
+        queueMicrotask(() => { for (const t of toy.encode(text)) { out.push(t); if (o.onToken(t) === false) break; } o.onDone(out, { promptTokens: ids.length, reusedTokens: 0, promptMs: 1 }); });
+        return { cancel() {} };
+    };
+    try {
+        const says = await qwen4Stream({ model: {}, tokenizer: typed, thinks: 60 })({ systemPrompt: 'x', tools: [], messages: [{ role: 'user', content: 'a plant' }] }, {}, null);
+        eq(asked.length, 2, 'asked twice');
+        check(says.content[0].type === 'thinking' && says.content[0].thinking.length < 180, `its thought is cut: ${says.content[0].thinking.length}`);
+        eq([says.content[1].text, says.stopReason], ['A fern.', 'stop']);
+    } finally { bro.lm.generate = was; }
 });
 
 const env = (globalThis.process || require('process')).env;
