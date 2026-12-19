@@ -161,6 +161,25 @@ await test('a figure goes on two legs, takes its poses, and carries what is in i
         check(says.test((await refused(host.try(put(o, does)))).message), String(says));
 });
 
+await test('a tower stands whole or broken down, and walls that all stand at one place are refused', async () => {
+    const put = (look) => ({ thing: 'keep', put: { name: 'keep', text: `export function look(kit) { ${look} }`, x: 26, z: 20, yaw: 0.4 } });
+    for (const o of [{}, { square: true, top: 'roof', wide: 4 }, { wide: 14, high: 24 }, { ruin: 0.5, fallen: 1.5 }, { ruin: 1, fallen: 0 }]) {
+        const t = await host.try(put(`const t = kit.tower(${JSON.stringify(o)}); if (!(t.top > t.floor && t.radius > 1)) throw new Error(JSON.stringify(t));`));
+        eq(t.report.notes, [], JSON.stringify(o));
+        check(o.ruin || t.recipe.parts.door, 'a whole one has its door');
+        t.drop();
+    }
+    const ring = (at) => put(`for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; kit.wall([[-1, -0.5], [1, -0.5], [1, 3], [-1, 3]], { at: ${at}, yaw: a, holes: [[[[-0.2, 1], [0.2, 1], [0.2, 2], [-0.2, 2]]]] }); }`);
+    const t = await host.try(ring('[0, 0, 2]'));
+    check(/8 walls of it all stand through one another at own 0, 0, 2/.test(t.report.notes.map((n) => n.wrong).join()), JSON.stringify(t.report.notes));
+    t.drop();
+    const round = await host.try(ring('[2 * Math.sin(a), 0, 2 * Math.cos(a)]'));
+    eq(round.report.notes.filter((n) => n.wrong), []);
+    round.drop();
+    for (const [o, says] of [[{ tall: 3 }, /no option tall/], [{ top: 'dome' }, /top must be battlements/], [{ door: { side: 1 } }, /door has no side/], [{ walls: 'oak' }, /walls must be stone/]])
+        check(says.test((await refused(host.try(put(`kit.tower(${JSON.stringify(o)});`)))).message), String(says));
+});
+
 await test('a bird flies where it is sent, over what is in its way, and comes down on a roof', async () => {
     const put = (o, does, more = '') => ({ thing: 'bird', put: { name: 'bird', text: `export function look(kit) { kit.bird(${JSON.stringify(o)}); ${more} }\nexport function step(me, world, dt) { ${does} }`, x: 24, z: 20, yaw: 0 } });
     const round = await host.try(put({ span: 1 }, 'world.circle({ x: 24, z: 20 }, { wide: 15, up: 12, speed: 8 }, dt);'));

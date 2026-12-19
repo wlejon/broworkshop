@@ -142,6 +142,17 @@ function answers(p, before, usual) {
     return out;
 }
 
+/** Whether walls of it, meant to stand round something, all stand through one another at one place. */
+function crossed({ recipe }) {
+    const at = new Map();
+    for (const m of recipe.makes) if ((m.make === 'wall' || m.make === 'plate') && !m.part && !m.round) {
+        const key = m.at.map((v) => Math.round(v * 10)).join(), long = Math.max(...m.outline.map(([x]) => x)) - Math.min(...m.outline.map(([x]) => x));
+        if (long > 0.8) at.set(key, [...(at.get(key) ?? []), m]);
+    }
+    const found = [...at.values()].find((all) => new Set(all.map((m) => Math.round(Math.atan2(Math.sin(2 * (m.yaw ?? 0)), Math.cos(2 * (m.yaw ?? 0))) * 10))).size > 2);
+    return found ? [{ wrong: `${found.length} ${found[0].make}s of it all stand through one another at own ${found[0].at.join(', ')}: yaw turns a piece about its own at, and does not carry it round the thing's middle. For a ring of them, each r out from the middle: at: [r * Math.sin(a), 0, r * Math.cos(a)], yaw: a (for a tower, kit.tower)` }] : [];
+}
+
 /** What it stands in the same place as. */
 function crowding(id, placed) {
     const { solid: { box: a } , recipe } = placed.get(id), notes = [];
@@ -162,7 +173,7 @@ function crowding(id, placed) {
  */
 export function report({ id, world, about, placed, go, on }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
-    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...hanging(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
+    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
     const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }), clear: p ? clear(p, p.me, land, solids) : [] }); };
     const where = (m) => {

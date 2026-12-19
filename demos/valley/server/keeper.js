@@ -22,7 +22,7 @@ const DOING = { make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'mak
  * Returns { hear(text), stop(), busy, idle() }.
  */
 export function createKeeper(host, { stream, land, visitor, paint, tell, log = () => {} }) {
-    const drafts = new Map(), tools = keeperTools(host, { drafts, land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) }), waiting = [];
+    const drafts = new Map(), wish = { said: '', tries: new Map() }, tools = keeperTools(host, { drafts, wish,land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) }), waiting = [];
     const sketches = createSketches(host, (sketch) => { tell({ sketch }); log({ step: 'sketch', id: sketch.id, pieces: sketch.recipe.makes.length }); });
     let writes = null, since = host.world.time, busy = false, stopped = false, idlers = [];
 
@@ -55,6 +55,8 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
     async function serve(text) {
         const content = `${situation(host, land(), visitor(), since)}\n\nThe visitor says: "${text}"`, t0 = Date.now();
         since = host.world.time;
+        wish.said = text;
+        wish.tries.clear();
         log({ step: 'heard', content });
         tell({ doing: 'listening' });
         const said = await answer([...agent.messages, { role: 'user', content, timestamp: 0 }]);

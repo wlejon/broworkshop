@@ -12,8 +12,9 @@ import { wantFigure } from "/app/make/figure.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
 import { house } from "/app/make/house.js";
-import { arch, curve, paving, wall } from "/app/make/masonry.js";
+import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
+import { tower } from "/app/make/tower.js";
 
 /** The most a recipe may hold. */
 export const MOST = { makes: 3000, lights: 6, airs: 4, parts: 24, triangles: 400000, reach: 60 };
@@ -33,6 +34,8 @@ const want = {
         return v.map((c, i) => want.number(c, `${what}'s ${'xyz'[i]}`, -200, 200));
     },
     flat(v, what, least = 3) {
+        // (A list within a list, as those of several holes are, will do for one.)
+        if (Array.isArray(v) && v.length === 1 && Array.isArray(v[0]?.[0])) [v] = v;
         if (!Array.isArray(v) || v.length < least) throw new TypeError(`${what} must be at least ${least} points [x, y], not ${say(v)}`);
         if (v.length > 600) throw new RangeError(`${what} has ${v.length} points; 600 are the most`);
         return v.map((p, i) => {
@@ -161,17 +164,20 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             o = options(o, 'rock', ['worn']);
             add('rock', common(o, 'rock', 'stone'), { size: want.number(size, "rock's size", 0.02, 20), worn: want.number(o.worn ?? 0.4, "rock's worn", 0, 1), seed: seedOf(o, 'rock') });
         },
-        /** A wall of laid stone to `outline`, [x, y] points in order round it, `thick` (z) about its middle. */
+        /**
+         * A wall of laid stone to `outline`, [x, y] points in order round it, `thick` (z) about its middle.
+         * With `round`, it goes round an upright axis at `at`, so far from it, its x measured along it from the front.
+         */
         wall(outline, o) {
-            o = options(o, 'wall', ['thick', 'course', 'dry', 'holes']);
-            add('wall', common(o, 'wall', 'stone'), { outline: want.flat(outline, "wall's outline"), thick: want.number(o.thick ?? 0.4, "wall's thick", 0.05, 20), course: want.number(o.course ?? 0.22, "wall's course", 0.04, 2), dry: !!o.dry, seed: seedOf(o, 'wall'), ...(o.holes?.length ? { holes: o.holes.map((h, i) => want.flat(h, `wall's hole ${i}`)) } : {}) });
+            o = options(o, 'wall', ['thick', 'course', 'dry', 'holes', 'round']);
+            add('wall', common(o, 'wall', 'stone'), { outline: want.flat(outline, "wall's outline"), thick: want.number(o.thick ?? 0.4, "wall's thick", 0.05, 20), course: want.number(o.course ?? 0.22, "wall's course", 0.04, 2), dry: !!o.dry, seed: seedOf(o, 'wall'), ...(o.round ? { round: want.number(o.round, "wall's round", 0.4, 60) } : {}), ...(o.holes?.length ? { holes: o.holes.map((h, i) => want.flat(h, `wall's hole ${i}`)) } : {}) });
         },
         /** The under side of an arch as [x, y] points, left springing to right: for a wall's outline over it. */
         curve(span, rise) { return curve(want.number(span, "curve's span", 0.2, 60), want.number(rise, "curve's rise", 0.05, 40), 32).map(([x, y]) => [round(x), round(y)]); },
         /** The ring of wedge stones of an arch: its springings at `at` and level, `ring` thick, `deep` (z) about its middle. */
         arch(o) {
-            o = options(o, 'arch', ['span', 'rise', 'ring', 'deep']);
-            add('arch', common(o, 'arch', 'stone'), { span: want.number(o.span, "arch's span", 0.2, 60), rise: want.number(o.rise ?? o.span / 2, "arch's rise", 0.05, 40), ring: want.number(o.ring ?? 0.32, "arch's ring", 0.05, 3), deep: want.number(o.deep ?? 0.5, "arch's deep", 0.05, 30), seed: seedOf(o, 'arch') });
+            o = options(o, 'arch', ['span', 'rise', 'ring', 'deep', 'round']);
+            add('arch', common(o, 'arch', 'stone'), { span: want.number(o.span, "arch's span", 0.2, 60), rise: want.number(o.rise ?? o.span / 2, "arch's rise", 0.05, 40), ring: want.number(o.ring ?? 0.32, "arch's ring", 0.05, 3), deep: want.number(o.deep ?? 0.5, "arch's deep", 0.05, 30), seed: seedOf(o, 'arch'), ...(o.round ? { round: want.number(o.round, "arch's round", 0.4, 60) } : {}) });
         },
         /** Setts along a way: `line`, [x, y] as it rises and falls, `wide` (z) about its middle; the line is their top. */
         paving(line, o) {
@@ -226,6 +232,11 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         house(o) {
             if (part) throw new Error(`a house is not made inside a part (${part})`);
             return house(kit, o ?? {}, want, say);
+        },
+        /** A tower or the ruin of one from its proportions (make/tower.js). Returns its heights. */
+        tower(o) {
+            if (part) throw new Error(`a tower is not made inside a part (${part})`);
+            return tower(kit, o ?? {}, want, say);
         },
         /** A piece that can move: what `make` makes is about its pivot `at`, and step() moves it as me.parts[name]. */
         part(name, o, make) {
@@ -331,8 +342,8 @@ const SHAPES = {
     ball: ({ size }) => [[egg(size)]],
     flesh: (m) => [flesh(m)],
     rock: ({ size, worn, seed }) => [[ofGrid(stoneMesh(seed, worn, size > 0.5 ? 40 : 22, null, size), size / 2)]],
-    wall(m) { const { stones, mortar } = wall(m.outline, m.thick, m); return [stones, mortar]; },
-    arch: (m) => [arch(m.span, m.rise, m.ring, m.deep, m)],
+    wall(m) { const { stones, mortar } = m.round ? roundWall(m.outline, m.thick, m.round, m) : wall(m.outline, m.thick, m); return [stones, mortar]; },
+    arch(m) { const ring = arch(m.span, m.rise, m.ring, m.deep, m); return [m.round ? ring.map((s) => bent(s, m.round)) : ring]; },
     paving: (m) => [paving(m.line, m.wide, m)],
     plate: ({ outline, holes, thick }) => [[plate([outline, ...holes], thick, { ease: Math.min(0.004, thick / 4) })]],
 };

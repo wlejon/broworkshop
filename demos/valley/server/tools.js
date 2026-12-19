@@ -10,6 +10,8 @@ const string = (description) => ({ type: 'string', description }), number = (des
 
 /** The most copies of a thing that are put there at once. */
 const COPIES = 12;
+/** How often a thing is tried for one wish before the keeper is reminded of the wish. */
+const TRIES = 3;
 
 /** Line `line` of `text`, with the number before it. */
 const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined ? `\nLine ${line} is: ${text.split('\n')[line - 1].trim().slice(0, 200)}` : '');
@@ -19,8 +21,11 @@ const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined 
  * it lies, `visitor()` who is there, `paint(shots)` resolves to their pictures
  * or null, `onMade({ id, what, ok, says, ms, pictures })` is told of each change tried.
  * `drafts` holds what was last refused of each thing, { name, x, z, yaw, text }, for edit to mend.
+ * `wish` is what is being seen to: { said, tries: how often each thing was tried for it }.
  */
-export function keeperTools(host, { land, visitor, paint, onMade = () => {}, drafts = new Map() }) {
+export function keeperTools(host, { land, visitor, paint, onMade = () => {}, drafts = new Map(), wish = { said: '', tries: new Map() } }) {
+    /** Said after a change too many to one thing, so that what was asked for is not lost over it. */
+    const enough = (id) => { const n = wish.tries.get(id) ?? 0; return n < TRIES || !wish.said ? '' : `\nThat was try ${n} at the ${id}. The visitor is waiting, and said: "${wish.said}" If anything of that is not there yet, make it now; if all of it is, leave the ${id} as it is and end.`; };
     const images = (pictures) => pictures.map((image) => ({ type: 'image', image }));
 
     /** Try a thing as `put` has it, and let it in if all is well: the answer, with pictures. */
@@ -29,6 +34,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
         // (What is refused is kept, so that a slip in it is mended and not the whole of it written again.)
         const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ' Your code is kept: mend it with edit, which changes what you have just written.'; };
         let t;
+        wish.tries.set(id, (wish.tries.get(id) ?? 0) + 1);
         try { t = await host.try({ thing: id, put }); }
         catch (e) {
             const where = e.thing === id && e.line ? `line ${e.line}: ` : '';
@@ -50,7 +56,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
         const shots = shotsOf(id, { land: land(), size: report.size, looks: report.looks, sky: host.world.sky, visitor: visitor(), alive, seen: recipe.makes.length > 0 || !!recipe.beast }), pictures = await paint(shots);
         if (pictures) says.push(`The pictures: ${shots.map((s, i) => `${i + 1}, ${s.says}`).join('; ')}.`);
         tell(true, report.told.join('. '), pictures ?? []);
-        return { content: [{ type: 'text', text: says.join('\n') }, ...images(pictures ?? [])], details: {} };
+        return { content: [{ type: 'text', text: says.join('\n') + enough(id) }, ...images(pictures ?? [])], details: {} };
     }
 
     const known = (id) => drafts.get(id) ?? host.things[id] ?? null;

@@ -65,7 +65,7 @@ function inset(poly, d) {
  */
 export function stone(poly, deep, rnd, { ease = 0.02, gap = 0.006, rough = 1 } = {}) {
     const s = empty();
-    let ring = evened(poly, 0.11);
+    let ring = evened(poly, Math.max(0.11, 0.27 * Math.sqrt(Math.abs(area(poly)))));
     if (ring.length < 3 || Math.abs(area(ring)) < 4e-4) return s;
     if (area(ring) < 0) ring.reverse();
     ring = inset(ring, gap).map(([x, y]) => [x + 0.006 * rough * (rnd() - 0.5), y + 0.006 * rough * (rnd() - 0.5)]);
@@ -176,6 +176,39 @@ function bed(loops, thick) {
         s.i.push(from, from + 1, from + 2, from + 1, from + 3, from + 2);
     }
     return s;
+}
+
+/** `shape`, made about z = 0, bent round the upright axis: x = 0 to the front (+z), `r` m from it, and x going round it. */
+export function bent(shape, r) {
+    const { p, n } = shape;
+    for (let v = 0; v < p.length; v += 3) {
+        const a = p[v] / r, s = Math.sin(a), c = Math.cos(a), out = r + p[v + 2], x = n[v], z = n[v + 2];
+        p[v] = out * s; p[v + 2] = out * c;
+        n[v] = x * c + z * s; n[v + 2] = z * c - x * s;
+    }
+    return shape;
+}
+
+/** A wall to `outline` (see wall()), its x measured round a tower whose walls' middle is `r` from its axis: { stones, mortar }. */
+export function roundWall(outline, thick, r, { holes = [], dry = false, ...how } = {}) {
+    const stones = wall(outline, thick, { holes, dry: true, ...how }).stones.map((s) => bent(s, r));
+    if (dry) return { stones, mortar: null };
+    // Its mortar, upright strip by strip, each strip where it lies between the outline and the holes.
+    const [x0, , x1] = bounds(outline), each = 0.1 * r, loops = [outline, ...holes].map((l) => l.map(([x, y]) => [y, x])), half = (thick - 0.05) / 2, s = empty();
+    const cuts = [...new Set([...Array.from({ length: Math.ceil((x1 - x0) / each) + 1 }, (_, k) => Math.min(x1, x0 + k * each)), ...holes.flatMap((h) => { const b = bounds(h); return [b[0] - 0.02, b[2] + 0.02]; })])].sort((a, b) => a - b);
+    for (let k = 0; k + 1 < cuts.length; k++) {
+        const a = cuts[k], b = cuts[k + 1], ys = loops.flatMap((l) => crossings(l, (a + b) / 2)).sort((p, q) => p - q);
+        if (b - a < 1e-4) continue;
+        for (let j = 0; j + 1 < ys.length; j += 2) {
+            const lo = ys[j] + 0.02, hi = ys[j + 1] - 0.03;
+            if (hi - lo < 0.02) continue;
+            const face = (corners, n) => { const from = s.p.length / 3; for (const c of corners) { s.p.push(...c); s.n.push(...n); s.q.push(c[0], c[1], c[2]); } s.i.push(from, from + 1, from + 2, from, from + 2, from + 3); };
+            for (const z of [half, -half]) face([[a, lo, z], [b, lo, z], [b, hi, z], [a, hi, z]], [0, 0, Math.sign(z)]);
+            for (const [y, up] of [[lo, -1], [hi, 1]]) face([[a, y, half], [b, y, half], [b, y, -half], [a, y, -half]], [0, up, 0]);
+            for (const [x, out] of [[a, -1], [b, 1]]) face([[x, lo, half], [x, hi, half], [x, hi, -half], [x, lo, -half]], [out, 0, 0]);
+        }
+    }
+    return { stones, mortar: bent(s, r) };
 }
 
 /** The under side of an arch `span` wide that rises `rise`: points from its left springing to its right, [x, y]. */

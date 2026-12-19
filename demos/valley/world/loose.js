@@ -1,6 +1,7 @@
 // loose.js — which pieces of a thing hang in the air: each kit call's own
 // meshes laid in a grid of small cells, those in touching cells held to be
 // joined, and what is joined to the ground by any way held up by it.
+import { across } from "/app/world/solid.js";
 
 const of1 = (v) => Math.round(v * 10) / 10, of2 = (v) => Math.round(v * 100) / 100;
 const WIDE = 4096, HALF = WIDE / 2, key = (i, j, k) => ((i + HALF) * WIDE + j + HALF) * WIDE + k + HALF;
@@ -21,8 +22,7 @@ function cellsOf(groups, spans, cell, low) {
             const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
             const l = Math.max(ux * ux + uy * uy + uz * uz, wx * wx + wy * wy + wz * wz, (wx - ux) ** 2 + (wy - uy) ** 2 + (wz - uz) ** 2);
             if (l <= far) continue;
-            const n = Math.ceil(Math.sqrt(l) / cell);
-            for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) { const e = i / n, f = j / n; mark(ox + p[a] + e * ux + f * wx, oy + p[a + 1] + e * uy + f * wy, oz + p[a + 2] + e * uz + f * wz); }
+            across(...[a, b, c].map((v) => [ox + p[v], oy + p[v + 1], oz + p[v + 2]]), cell, mark);
         }
     }
     return all;

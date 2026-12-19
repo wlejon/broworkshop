@@ -3,9 +3,18 @@
 // of a metre, going up, have anything in them (what is in the way).
 // All heights are the world's.
 
-const CELL = 0.2, RISE = 0.25, LAYERS = 60;
+const CELL = 0.2, RISE = 0.25, LAYERS = 250;
 /** m one steps up without thinking of it, and how high one stands. */
 export const STEP = 0.5, TALL = 1.5;
+
+/** mark(x, y, z) at places all over the triangle a b d, none farther than `step` from the next along its sides: a splinter takes few. */
+export function across(a, b, d, step, mark) {
+    const long = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), sides = [[a, b, d, long(a, b)], [b, d, a, long(b, d)], [d, a, b, long(d, a)]];
+    // (From the corner that its longest side and its shortest have in common.)
+    const least = sides.reduce((m, s) => (s[3] < m[3] ? s : m)), [p, q, r] = least, lr = long(p, r), lq = long(q, r), [o, u] = lr >= lq ? [p, q] : [q, p];
+    const n = Math.max(1, Math.ceil(Math.max(lr, lq) / step)), m = Math.max(1, Math.ceil(least[3] / step));
+    for (let i = 0; i <= n; i++) for (let j = 0; i / n + j / m <= 1 + 1e-9; j++) { const e = i / n, f = j / m; mark(o[0] + e * (r[0] - o[0]) + f * (u[0] - o[0]), o[1] + e * (r[1] - o[1]) + f * (u[1] - o[1]), o[2] + e * (r[2] - o[2]) + f * (u[2] - o[2])); }
+}
 
 /** Solids of the meshes `groups` (make/kit.js's build), standing at { x, y, z, yaw }. What moves of itself is in nobody's way. */
 export function solidOf(groups, { x, y, z, yaw }) {
@@ -19,17 +28,17 @@ export function solidOf(groups, { x, y, z, yaw }) {
             const ny = uz * wx - ux * wz, l = Math.hypot(uy * wz - uz * wy, ny, ux * wy - uy * wx);
             if (l < 1e-9) continue;
             // (Nobody walks up what is steeper than 30 degrees: a roof.)
-            const up = ny / l > 0.86, n = Math.max(1, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz)) / (CELL * 0.7)));
-            for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
-                const e = i / n, f = j / n, py = a[1] + e * uy + f * wy, key = `${Math.floor((a[0] + e * ux + f * wx) / CELL)},${Math.floor((a[2] + e * uz + f * wz) / CELL)}`;
+            const up = ny / l > 0.86;
+            across(a, b, d, CELL * 0.7, (px, py, pz) => {
+                const key = `${Math.floor(px / CELL)},${Math.floor(pz / CELL)}`;
                 let cell = cells.get(key);
                 if (!cell) cells.set(key, cell = { tops: [], full: new Uint8Array(LAYERS) });
                 const layer = Math.floor((py - (y - 3)) / RISE);
                 if (layer >= 0 && layer < LAYERS) cell.full[layer] = 1;
-                if (!up) continue;
+                if (!up) return;
                 const near = cell.tops.findIndex((h) => Math.abs(h - py) < 0.12);
                 if (near < 0) cell.tops.push(py); else if (py > cell.tops[near]) cell.tops[near] = py;
-            }
+            });
         }
     }
     return { cells, box, base: y - 3 };
