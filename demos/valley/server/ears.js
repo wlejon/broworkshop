@@ -23,7 +23,10 @@ export async function loadEars(dir) {
 export async function loadVoice(dir, name, assets) {
     bro.tts.setAssets({ lexicon: `${assets}/g2p/lexicon_en_us.bin`, pos: `${assets}/pos_tagger/model.bin`, kokoroConfig: `${dir}/config.json` });
     const model = await new Promise((yes, no) => bro.tts.loadKokoro(dir, { onReady: yes, onError: (m) => no(new Error(m)) })), voice = model.loadVoice(`${dir}/voices/${name}.bin`);
-    return inTurn((text) => new Promise((yes, no) => {
+    const say = inTurn((text) => new Promise((yes, no) => {
         bro.tts.synthesize(model, bro.tts.phonemize(text), voice, { speed: 0.95, onDone: (got, { error } = {}) => (error || !got ? no(new Error(error ?? 'nothing was said')) : yes(got)) });
     }));
+    // (The first it says takes seconds to come: said here, to nobody.)
+    await say('Good morning to you, and welcome to the valley.');
+    return say;
 }

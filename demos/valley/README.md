@@ -1,66 +1,110 @@
 # Valley
 
-A small piece of country that goes on whether or not anyone is there: a
-stream, its grass, six red deer and the weather. It can be changed while it
-goes on. Move the stream and the deer and the grass live with it; rewrite the
-rules they go by; undo either. Close it, and when it is opened again the time
-since has gone by in it.
+A piece of country that goes on whether or not anyone is there: a stream, its
+grass, six red deer and the weather. You change it by saying what you want. Its
+keeper, a language model with tools of its own, hears you, answers, writes the
+code, and what you asked for is there while the world goes on round it.
+
+> Put a stone bridge here.
+> I want something living under it that only comes out at night.
+> Make it snow, and have the deer come down to shelter by the bridge.
+
+Drag looks, WASD walks (shift runs). Hold V and speak, or press Enter and
+write. "Here" is where you look. Escape stops the keeper at what it is doing,
+Ctrl+Z undoes the last change and Ctrl+Shift+Z does it again. Close it, and
+when it is opened again the time since has gone by in it.
+
+## Running it
+
+A server has the world and its keeper; pages join it; one page, without a
+window, paints for the keeper so that it sees what it has made.
 
 ```
-../bro/build-release/bro demos/valley
+export VALLEY_MODEL=<Qwen4-35B-A3B> VALLEY_EARS=<parakeet-tdt-0.6b-v3>
+export VALLEY_VOICE=<brosoundml-data>/kokoro
+bro-server --grant net,files,env demos/valley demos/valley/server/main.js
+
+BRO_SCRIPT_SETTLE_MS=2000000000 bro-headless --grant net demos/valley \
+    demos/valley/server/painter.js -- painter ws://127.0.0.1:8790
+
+bro demos/valley -- ws://127.0.0.1:8790
 ```
 
-Drag looks, WASD walks (shift runs). In the bar at the foot of the view:
+The server listens on 127.0.0.1 alone. From another machine:
+`ssh -L 8790:127.0.0.1:8790 <host>`, and join as above. Each of the three sets
+of weights may be left out: without ears speech is not understood, without a
+voice the keeper's words are only to be read, without a model nobody listens.
+The other settings are at the top of `server/main.js`.
 
-- **Move the stream**: take hold of it and draw it aside, up to 12 m from its
-  bed. Where it ran lies bare, and greens over in some days.
-- **Rules**: the grass's, the deer's and the sky's, as JavaScript. *Apply*
-  puts what is written there in force at once, or says which line is wrong and
-  changes nothing. *As it came* puts the app's own back.
-- **Undo**, **Redo**: any change, of either kind. The time that has gone by
-  stays gone by, and the deer stay where they are.
-- **An hour on**, **A day on**: let time go by, and be told what came about.
+`bro demos/valley` with no address has a valley of its own with no keeper.
 
-Started with `BRO_CONTROL=1` in the environment, it can be changed from outside
-by the same way, with `bro-ctl eval`: `valley.host.change({ rule, text })`,
-`valley.host.change({ course })`, `valley.host.undo()`.
+## The keeper
 
-## How it is made
+`server/keeper.js` runs it, on the agent loop of `lib/kit/agent.js`. With what
+was said it is told how the valley is then: the hour, the sky, where you stand
+and look, how the land lies there and what is there (`server/situation.js`). It
+first answers in a sentence, without thinking, and then sets to work.
 
-**The record** is all that is saved (`world/store.js`, one file in the app's
-data folder): the stream's moves, the rules that were rewritten, the changes
-made and undone, and the world as it last stood.
+Its tools (`server/tools.js`) are few: make a thing, edit one, read, remove,
+weather, let time pass, look. A thing is one JavaScript module: `look(kit)`
+says what is seen of it and `step(me, world, dt)` what it does. The same tools
+change the rules of the deer, the grass and the sky. What the kit and the world
+offer is in `server/prompt.js`.
 
-**The rules** (`world/rules/`) hold nothing between one step and the next.
-Each has a `step` for a tenth of a second and a `pass` for an hour and more, so
-an evening lived through and a month away go by the same file.
+**Everything is tried before it is let in.** A change makes a second Worker
+with the new code in it beside the one that is going on, and there
+(`world/trial.js`) a day and a night of it are lived through on a copy of the
+world, with someone walking up to it, and then a week. The one answer to the
+tool call tells what it did at each hour, with pictures by day and by night.
+Refused, with the line where there is one: code that throws or never ends,
+what costs too much, hangs in the air or lies under the ground, a bridge that
+cannot be stepped on to, a world left without its deer. Told, for the keeper to
+judge: pieces that touch nothing (`world/loose.js`), a stream that is dammed,
+things that run into one another. One that does well takes the world over from
+where it has got to meanwhile. One that fails only later is stopped by itself,
+and the world goes on without it.
 
-**The world** runs in a Worker made of the rules' text (`world/host.js`,
-`world/core.js`). A change makes a second Worker with the changed rule or
-course in it, beside the one that is going on. It is tried there on a copy of
-the world: some steps, someone walking up, a week. A rule that throws, never
-ends, or leaves the world without its deer or its grass (`world/check.js`) is
-thrown away with its Worker. One that does well takes the world over from where
-it has got to meanwhile. A rule that fails only later is put back by itself,
-and the world goes on from where it was last whole.
+The code of things runs in Workers that are confined: they have no files, no
+network and nothing of the page.
 
-**What is seen** is made of the world, and could be made again from it at any
-moment. `world/land.js` is the country as numbers and `shaders/land.bk` the
-same on the GPU. The stream's course is in neither: it is a module of its own
-(`shaders/course.bk`) which `country.js` writes for each course and swaps under
-the running kernels, and the ground, stones and grass are then laid anew about
-the eye. The meadow's grass comes from the world cell by cell, and a deer's
-body (`herd.js`) walks after the deer it is of.
+## What things are made of
 
-It is drawn as finely as the GPU has time for (`pace.js`), which on a small GPU
-and a large window is at fewer pixels than the window has.
+`make/kit.js` makes blocks, beams, tubes, turned work, plates, boulders, laid
+walls, arches, paving (`make/masonry.js`) and bodies of flesh; lights, fire and
+smoke (`airs.js`); and parts that move. What `look` leaves is a recipe, plain
+data: the page that draws a thing never runs its code. Matters
+(`make/matters.js`) grow moss, get wet and take snow by themselves.
 
-The ground, grass, stones, sky, weather and deer's bodies are `lib/nature`'s.
+`kit.beast` makes a four-legged animal of given proportions: `make/beast.js`
+turns them into a body for `lib/nature`, which walks, trots and gallops as the
+thing is moved.
+
+`world/solid.js` is where things are solid, for feet, shelter and the stream.
+
+## How the world goes on
+
+**The record** is all that is saved (`world/store.js`, one file): the things
+and their code, the rules, the stream's course, the changes made and undone,
+and the world as it last stood.
+
+**The rules** (`world/rules/`) hold nothing between one step and the next. Each
+has a `step` for a tenth of a second and a `pass` for an hour and more, so an
+evening lived through and a month away go by the same file. `world/host.js`
+runs them, and things, in a Worker (`world/core.js`).
+
+**Pages** are told of the world ten times a second (`server/hub.js`,
+`net/far.js`) and draw it at their own pace. What is seen is made of the world
+and could be made again from it at any moment. `world/land.js` is the country
+as numbers and `shaders/land.bk` the same on the GPU; a deer's body (`herd.js`)
+walks after the deer it is of. `pace.js` draws as finely as the GPU has time
+for. Ground, grass, stones, sky and animals' bodies are `lib/nature`'s.
 
 ## Tests
 
-`tests/test_world.js` and `tests/test_rules.js` run the world with nothing
-drawn: time lived and passed over, changes good and bad, undo, a world taken up
-again after days. `tests/test_place.js` holds the two lands together and goes
-through the page's own hands; given `shots` as well as `world` it keeps
-pictures of each step in `tests/out/shots`.
+`tests/test_world.js`, `test_rules.js`, `test_things.js` and `test_server.js`
+run with nothing drawn; the last has a keeper whose lines are written
+beforehand. `tests/test_place.js` goes through the page's own hands; given
+`shots` as well as `world` it keeps pictures in `tests/out/shots`.
+
+`tests/sitting.js` plays a sitting with the real keeper of a running server
+from a list of things to say, written or recorded, and takes pictures after each.
