@@ -37,7 +37,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.v0 = vec4<f32>(v_in.uv.x, v_in.uv.y, v_in.color.y, v_in.color.x);
     v.v1 = vec4<f32>(v_in.color.z, 0.0, 0.0, 0.0);
     v.v2 = vec4<f32>(v_in.time, 0.0, 0.0, 0.0);
-    if (v_in.color.x > 26.5) {
+    if (v_in.color.x > 26.5 && v_in.color.x < 29.5) {
         // One of a swarm: where this corner lies in its body is its uv and color.y, and it turns the way it goes, its wings beating.
         let t = v_in.time;
         let own = v_in.color.z;
@@ -56,7 +56,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
             q = vec3<f32>(q.x * cos(beat), q.y + abs(q.x) * sin(beat), q.z);
         }
         v.pos = home + at + vec3<f32>(way.z * q.x + way.x * q.z, q.y, way.z * q.z - way.x * q.x);
-    } else if (v_in.color.x > 25.5) {
+    } else if (v_in.color.x > 25.5 && v_in.color.x < 26.5) {
         // A leaf or a flower (uv.x its own number, color.y how far out along it): its bough goes with the wind, and it flutters.
         let t = v_in.time;
         let gust = scene::wind_gust_at_time(v_in.pos.xz, t, true);
@@ -300,8 +300,14 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     } else if (what == 29) {
         let shines = pow(max(0.0, sin(v.v2.x * (0.9 + own) + own * 50.0)), 3.0);
         color = params.tint.xyz * 0.1;
-        out.emissive = params.tint.xyz * params.lit * shines * 2600.0;
+        out.emissive = params.tint.xyz * params.lit * shines * 900.0;
         drinks = 0.0;
+    } else if (what == 30) {
+        // Silk with a light behind it.
+        color = tinted(vec3<f32>(0.6, 0.5, 0.36)) * (0.9 + 0.16 * hand.x);
+        out.emissive = color * vec3<f32>(1.0, 0.78, 0.52) * params.lit * (0.7 + 0.6 * hand.x) * 45.0;
+        rough = 0.8;
+        shine = 0.3;
     } else {
         let flame = mix(vec3<f32>(1.0, 0.56, 0.2), params.tint.xyz, params.tint.w);
         color = flame * 0.25;

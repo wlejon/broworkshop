@@ -20,7 +20,7 @@ export function swarm(kit, o, want, say, add, { inside, taken, born }) {
     const kind = o.kind ?? 'bees', K = Object.hasOwn(KINDS, kind) ? KINDS[kind] : null;
     if (!K) throw new TypeError(`swarm's kind must be one of ${Object.keys(KINDS).join(', ')}, not ${say(kind)}`);
     const many = Math.round(want.number(o.many ?? 12, "swarm's many", 1, 150)), at = o.at ?? [0, 0], x0 = want.number(at[0], "swarm's at x"), z0 = want.number(at.at(-1), "swarm's at z"), wide = want.number(o.wide ?? 4, "swarm's wide", 0, 60), high = want.number(o.high ?? 0.9, "swarm's high", 0, 20), size = want.number(o.size ?? 1, "swarm's size (times the usual)", 0.3, 5);
-    const spots = o.spots?.length ? o.spots.map((p, i) => want.at(p, `swarm's spot ${i}`)) : null, tints = o.tint ? [want.color(o.tint, "swarm's tint")] : K.tints.map((t) => want.color(t, 'tint')), chance = kit.chance, homes = tints.map(() => []);
+    const spots = o.spots?.length ? o.spots.map((p, i) => want.at(p, `swarm's spot ${i}`)) : null, colour = kind === 'fireflies' ? want.light : want.color, tints = (o.tint ? [o.tint] : K.tints).map((t) => colour(t, "swarm's tint")), chance = kit.chance, homes = tints.map(() => []);
     for (let i = 0; i < many; i++) {
         const r = wide / 2 * Math.sqrt(chance()), a = 6.283 * chance(), x = x0 + r * Math.sin(a), z = z0 + r * Math.cos(a), s = spots?.[Math.floor(chance() * spots.length) % spots.length];
         homes[i % tints.length].push((s ? [s[0], s[1] + 0.12, s[2]] : [x, kit.ground(x, z) + high * (0.6 + 0.8 * chance()), z]).map((v) => Math.round(v * 1e3) / 1e3));

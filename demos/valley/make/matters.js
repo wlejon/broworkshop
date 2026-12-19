@@ -15,6 +15,7 @@ export const MATTERS = {
     plaster: { number: 11, is: 'limewashed plaster; takes any tint' },
     paint: { number: 12, is: 'painted wood; takes any tint' },
     cloth: { number: 13, is: 'woven cloth; takes any tint' },
+    silk: { number: 30, is: 'thin silk or paper with a light behind it, glowing softly in its tint as me.light is: paper lanterns, a lit tent' },
     leather: { number: 14, is: 'brown leather' },
     hide: { number: 15, is: 'bare skin of a beast; takes any tint' },
     fur: { number: 16, hair: 0.012, is: 'fur of real hairs, 0.012 long or as long as the option hair says (0.005 a mouse to 0.15 a shaggy bear); takes any tint' },

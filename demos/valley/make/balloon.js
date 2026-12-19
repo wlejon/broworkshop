@@ -30,7 +30,7 @@ export function balloon(kit, o, want, say) {
     for (let g = 0; g < GORES; g++) {
         const tint = tints[Math.floor(g * tints.length * Math.max(1, Math.round(GORES / tints.length / 3)) / GORES) % tints.length];
         // (Each swells a little between its seams.)
-        kit.sheet(rows.map((v) => { const [r, y] = line(v); return steps(4, 0, 1).map((u) => P(r * (1 + 0.022 * Math.sin(Math.PI * u)), (g + u) * each, y)); }), { thick: 0.015, smooth: false, of: 'cloth', tint });
+        kit.sheet(rows.map((v) => { const [r, y] = line(v); return steps(4, 0, 1).map((u) => P(r * (1 + 0.022 * Math.sin(Math.PI * u)), (g + u) * each, y)); }), { thick: 0.015, smooth: false, of: 'silk', tint });
     }
     const ring = (r, y, n = 16) => steps(n - 1, 0, 2 * Math.PI * (n - 1) / n).map((a) => P(r, a, y));
     kit.tube(ring(neck, mouth), 0.03, { closed: true, of: 'cloth', tint: [0.25, 0.2, 0.16] });
