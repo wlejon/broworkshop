@@ -5,7 +5,7 @@
 // only if that holds is the world handed over to it. So code that does not
 // compile, throws, never ends or breaks the world changes nothing.
 import { wrongWith } from "/app/world/land.js";
-import { ChangeError, createRunner } from "/app/world/runner.js";
+import { ChangeError, createMason, createRunner } from "/app/world/runner.js";
 
 export { ChangeError };
 
@@ -56,7 +56,7 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     record.made ??= 0;
 
     const sources = (rules = record.rules) => Object.fromEntries(names.map((n) => [n, rules[n] ?? shipped[n]]));
-    let runner = null, kept = record.world ? read(record.world) : null, keptAt = record.at, gone = record.at, world = kept, recipes = {};
+    let runner = null, kept = record.world ? read(record.world) : null, keptAt = record.at, gone = record.at, world = kept, recipes = {}, known = {};
     let asking = null, wholeAt = 0, owed = 0, changing = Promise.resolve(), closed = false, savedAt = now();
     const failed = new Set(), mended = [], faulty = new Map();
 
@@ -92,7 +92,30 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         store.write(JSON.stringify({ course, rules, things, past, ahead, made, at: keptAt, world: written(kept) }));
         savedAt = now();
     };
-    const open = (r, state, { course, things }) => r.ask('open', { state, course, seed, places: placesOf(things) }, TRIAL);
+    const mason = createMason();
+    /** What the meadow can bear on the course it was last worked out for. */
+    let meadow = {};
+    /**
+     * Have the world `state` go on in the runner `r`. First its things are asked
+     * what is seen of them; what is new of that the mason works out, and what
+     * is not is as it was.
+     */
+    const open = async (r, state, { course, things }) => {
+        const places = placesOf(things);
+        if (!r.known) {
+            const looks = await r.ask('looks', { course, places }, TRIAL);
+            r.known = {};
+            for (const [id, { made, place }] of Object.entries(looks)) {
+                const key = JSON.stringify([made, place, course]);
+                r.known[id] = known[id]?.key === key ? known[id] : { key, body: await mason.measure({ recipe: made, place, course }, id, TRIAL) };
+            }
+        }
+        const bodies = r.opened ? {} : Object.fromEntries(Object.entries(r.known).map(([id, { body }]) => [id, body]));
+        r.opened = true;
+        const bed = JSON.stringify(course), got = await r.ask('open', { state, course, seed, places, bodies, bears: meadow.bed === bed ? meadow.bears : undefined }, TRIAL);
+        meadow = { bed, bears: got.bears };
+        return { ...got, known: r.known };
+    };
 
     /** Something in the running world has failed it, or never ended: that is put back or taken out, and the world as it last was whole. */
     const mend = async (error) => {
@@ -126,7 +149,7 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
             try {
                 runner = createRunner(sources(), record.things);
                 const got = await open(runner, kept, record);
-                recipes = got.recipes;
+                ({ recipes, known } = got);
                 keep(got.world, keptAt);
                 gone = keptAt;
                 host.onChange?.(what);
@@ -197,7 +220,7 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
                     runner = next;
                     gone = at;
                     Object.assign(record, to);
-                    recipes = got.recipes;
+                    ({ recipes, known } = got);
                     keep(got.world, at);
                 }),
             };
@@ -289,14 +312,14 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         return c;
     });
     host.save = save;
-    host.close = () => { save(); closed = true; runner.end(); };
+    host.close = () => { save(); closed = true; runner.end(); mason.end(); };
 
     // Take it up where it was left, and let the time since then go by in it.
     const left = kept, away = left ? Math.max(0, (now() - record.at) / 1000) : 0, toldTo = left?.time ?? 0;
     try {
         runner = createRunner(sources(), record.things);
         const got = await open(runner, left, record);
-        recipes = got.recipes;
+        ({ recipes, known } = got);
         keep(got.world, record.at);
     } catch (e) { await mend(e); }
     const at = now();

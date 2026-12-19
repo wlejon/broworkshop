@@ -8,6 +8,8 @@ import { board, plate, put, turned, wire } from "/lib/nature/made.js";
 import { random } from "/lib/nature/noise.js";
 import { stoneMesh } from "/lib/nature/stones.js";
 import { wantBeast } from "/app/make/beast.js";
+import { bridge } from "/app/make/bridge.js";
+import { house } from "/app/make/house.js";
 import { arch, curve, paving, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 
@@ -149,8 +151,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** A wall of laid stone to `outline`, [x, y] points in order round it, `thick` (z) about its middle. */
         wall(outline, o) {
-            o = options(o, 'wall', ['thick', 'course', 'dry']);
-            add('wall', common(o, 'wall', 'stone'), { outline: want.flat(outline, "wall's outline"), thick: want.number(o.thick ?? 0.4, "wall's thick", 0.05, 20), course: want.number(o.course ?? 0.22, "wall's course", 0.04, 2), dry: !!o.dry, seed: seedOf(o, 'wall') });
+            o = options(o, 'wall', ['thick', 'course', 'dry', 'holes']);
+            add('wall', common(o, 'wall', 'stone'), { outline: want.flat(outline, "wall's outline"), thick: want.number(o.thick ?? 0.4, "wall's thick", 0.05, 20), course: want.number(o.course ?? 0.22, "wall's course", 0.04, 2), dry: !!o.dry, seed: seedOf(o, 'wall'), ...(o.holes?.length ? { holes: o.holes.map((h, i) => want.flat(h, `wall's hole ${i}`)) } : {}) });
         },
         /** The under side of an arch as [x, y] points, left springing to right: for a wall's outline over it. */
         curve(span, rise) { return curve(want.number(span, "curve's span", 0.2, 60), want.number(rise, "curve's rise", 0.05, 40), 32).map(([x, y]) => [round(x), round(y)]); },
@@ -161,8 +163,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** Setts along a way: `line`, [x, y] as it rises and falls, `wide` (z) about its middle; the line is their top. */
         paving(line, o) {
-            o = options(o, 'paving', ['wide', 'size', 'thick']);
-            add('paving', common(o, 'paving', 'stone'), { line: want.flat(line, "paving's line", 2), wide: want.number(o.wide ?? 2, "paving's wide", 0.1, 30), size: want.number(o.size ?? 0.2, "paving's size", 0.05, 2), thick: want.number(o.thick ?? 0.12, "paving's thick", 0.02, 1), seed: seedOf(o, 'paving') });
+            o = options(o, 'paving', ['wide', 'size', 'thick', 'plank']);
+            add('paving', common(o, 'paving', 'stone'), { line: want.flat(line, "paving's line", 2), wide: want.number(o.wide ?? 2, "paving's wide", 0.1, 30), size: want.number(o.size ?? 0.2, "paving's size", 0.05, 2), thick: want.number(o.thick ?? 0.12, "paving's thick", 0.02, 1), seed: seedOf(o, 'paving'), ...(o.plank ? { plank: true } : {}) });
         },
         /** Cut from sheet, `thick` (z): an outline [x, y], and holes in it. */
         plate(outline, o) {
@@ -191,6 +193,16 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         beast(o) {
             if (beast) throw new Error('a thing is one beast: make each animal a thing of its own');
             beast = wantBeast(o, want, say);
+        },
+        /** A bridge over the stream, along own x (make/bridge.js). Returns where its way goes. */
+        bridge(o) {
+            if (part) throw new Error(`a bridge is not made inside a part (${part})`);
+            return bridge(kit, o ?? {}, want, say);
+        },
+        /** A house from its proportions (make/house.js), its door the part 'door'. Returns its heights. */
+        house(o) {
+            if (part) throw new Error(`a house is not made inside a part (${part})`);
+            return house(kit, o ?? {}, want, say);
         },
         /** A piece that can move: what `make` makes is about its pivot `at`, and step() moves it as me.parts[name]. */
         part(name, o, make) {
@@ -310,15 +322,18 @@ class Heap {
 }
 
 /**
- * The meshes of a recipe: { groups: [{ part, at, tint, hair, data }], triangles },
+ * The meshes of a recipe: { groups: [{ part, at, tint, hair, data }], triangles,
+ * spans: for each make, what it has of them, [[group, corners from, to, indices from, to]] },
  * a group for each moving part (null: what stands still), tint and length of hair (m). `data` is as
  * Mesh takes it, its colour as shaders/stuff.bk reads it: the matter's number,
  * the third of where it lies in its piece, and the piece's own number.
  */
 export function build({ makes, parts }) {
-    const groups = new Map();
+    const groups = new Map(), spans = [];
     let triangles = 0, number = 0;
     for (const m of makes) {
+        const mine = [];
+        spans.push(mine);
         const [shapes, mortar] = SHAPES[m.make](m);
         for (const [shape, of] of [...shapes.map((s) => [s, MATTERS[m.of].number]), ...(mortar ? [[mortar, MATTERS.mortar.number]] : [])]) {
             const tint = shape.tint ?? m.tint ?? null, hair = m.hair ?? 0, key = `${m.part ?? ''}|${tint ?? ''}|${hair}`;
@@ -328,6 +343,7 @@ export function build({ makes, parts }) {
             triangles += i.length / 3;
             if (triangles > MOST.triangles) throw new RangeError(`a thing is drawn with ${MOST.triangles} triangles at most; make its walls' courses or its setts larger`);
             g.p.room(3 * count); g.n.room(3 * count); g.uv.room(2 * count); g.c.room(4 * count); g.i.room(i.length);
+            mine.push([[...groups.keys()].indexOf(key), from, from + count, g.i.n, g.i.n + i.length]);
             g.p.a.set(p, g.p.n); g.n.a.set(n, g.n.n);
             for (let v = 0; v < count; v++) { g.uv.a[g.uv.n++] = q[3 * v]; g.uv.a[g.uv.n++] = q[3 * v + 1]; g.c.a[g.c.n++] = of; g.c.a[g.c.n++] = q[3 * v + 2]; g.c.a[g.c.n++] = own; g.c.a[g.c.n++] = 1; }
             g.p.n += 3 * count; g.n.n += 3 * count;
@@ -341,7 +357,7 @@ export function build({ makes, parts }) {
         }
     }
     return {
-        triangles,
+        triangles, spans,
         groups: [...groups.values()].map(({ part, at, tint, hair, p, n, uv, c, i }) => ({ part, at, tint, hair, data: { positions: p.done, normals: n.done, uvs: uv.done, colors: c.done, indices: i.done } })),
     };
 }

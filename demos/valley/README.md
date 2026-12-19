@@ -77,9 +77,14 @@ data: the page that draws a thing never runs its code. Matters
 
 `kit.beast` makes a four-legged animal of given proportions: `make/beast.js`
 turns them into a body for `lib/nature`, which walks, trots and gallops as the
-thing is moved.
+thing is moved. `kit.house` (`make/house.js`) and `kit.bridge`
+(`make/bridge.js`) put whole buildings and bridges together from their
+proportions, to fit the ground they stand on.
 
 `world/solid.js` is where things are solid, for feet, shelter and the stream.
+It and whatever hangs loose are worked out by a Worker of their own
+(`world/mason.js`), once for each thing as it is made, and handed on from one
+world to the next.
 
 ## How the world goes on
 

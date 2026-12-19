@@ -41,6 +41,26 @@ await test('a piece that hangs in the air is told of, and one that is held up is
     eq(await tell(0.9), '', 'the top lies on its legs');
 });
 
+await test('a house finds its footing on a slope, and all of it holds together', async () => {
+    const tell = async (o, step = '') => (await host.try({ thing: 'house', put: { name: 'house', text: `export function look(kit) { kit.house(${JSON.stringify(o)}); }${step}`, x: 27, z: 32, yaw: -0.6 } }));
+    for (const o of [{}, { walls: 'plaster', roof: 'thatch', wide: 6.5, pitch: 0.95, windows: [{ side: 'right', along: 1 }, { side: 'left', up: 2.6 }] }, { walls: 'oak', roof: 'oak', wide: 8, deep: 5, high: 3, door: { wide: 2.2, high: 2.4 }, windows: [], chimney: false }]) {
+        const { report, recipe } = await tell(o);
+        eq(report.notes, [], `nothing is wrong with ${JSON.stringify(o)}`);
+        check(recipe.parts.door, 'it has a door');
+    }
+    const past = await refused(tell({ windows: [{ along: 4 }] }));
+    check(/window goes past the end of its front wall, which is 5.0 m long/.test(past.message), past.message);
+});
+
+await test('a bridge comes down to both banks and lets the stream by, of stone or timber', async () => {
+    for (const z of [4, -16, 30]) for (const o of [{}, { arches: 3 }, { of: 'oak', wide: 1.6 }, { clear: 2.4, long: 18 }]) {
+        const { report } = await host.try({ thing: 'span', put: { name: 'bridge', text: `export function look(kit) { kit.bridge(${JSON.stringify(o)}); }`, x: land.middle(z), z, yaw: 0 } });
+        eq(report.notes, [], `nothing is wrong with ${JSON.stringify(o)} at ${z}`);
+    }
+    const dry = await refused(host.try({ thing: 'span', put: { name: 'bridge', text: 'export function look(kit) { kit.bridge(); }', x: 34, z: 4, yaw: 0 } }));
+    check(/no water under it/.test(dry.message), dry.message);
+});
+
 await test('one that comes out at night does, and walks', async () => {
     const t = await host.try({ thing: 'beast', put: { name: 'night beast', text: BEAST, x: 20, z: -8, yaw: 0 } }), told = t.report.told.join('\n');
     check(/noon: out of sight/.test(told), told);

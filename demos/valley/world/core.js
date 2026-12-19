@@ -5,9 +5,9 @@
 // file: the time that has gone by is told it.
 import { createLand, cellAt, cellUnder, MEADOW } from "/app/world/land.js";
 import { wrongIn, wrongWithMe } from "/app/world/check.js";
-import { build, createKit } from "/app/make/kit.js";
+import { createKit } from "/app/make/kit.js";
 import { beastSize } from "/app/make/beast.js";
-import { builtAt, coveredAt, sizeOf, solidOf, standing, topAt } from "/app/world/solid.js";
+import { builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -31,11 +31,11 @@ export function start(rules, things) {
     let world = null, about = null, placed = new Map();
 
     /** What a rule is given beside the world: the land, the visitors, the chance and the tale. */
-    const aboutOf = (course) => {
+    const aboutOf = (course, bears) => {
         const land = createLand(course), n = MEADOW.across * MEADOW.along;
         // What each cell of the meadow can bear, by this course.
-        const meadow = { ...MEADOW, can: new Float32Array(n), edge: new Float32Array(n), cellAt, cellUnder };
-        for (let j = 0, q = 0; j < MEADOW.along; j++) for (let i = 0; i < MEADOW.across; i++, q++) {
+        const meadow = { ...MEADOW, ...(bears ?? { can: new Float32Array(n), edge: new Float32Array(n) }), cellAt, cellUnder };
+        if (!bears) for (let j = 0, q = 0; j < MEADOW.along; j++) for (let i = 0; i < MEADOW.across; i++, q++) {
             const [x, z] = cellAt(i, j);
             meadow.edge[q] = land.pastEdge(x, z);
             meadow.can[q] = meadow.edge[q] < 0 ? 0 : land.grassAt(x, z);
@@ -130,9 +130,12 @@ export function start(rules, things) {
         };
     };
 
-    /** Take up the thing `id` as `at` has it: its code, its looks, where it is solid. */
-    const take = (id, { name, x, y, z, yaw, seed, body }) => {
-        const { land, solids } = about, code = things[id](), was = world.things[id];
+    /** What is seen of each thing and where it stands, { made, place }, and what the mason (mason.js) has worked out of it. */
+    const looks = new Map(), measured = new Map();
+
+    /** The thing `id` begun anew as `at` has it: { code, made: its recipe, place }. */
+    const begun = (land, id, { x, y, z, yaw, seed }) => {
+        const code = things[id]();
         const c = Math.cos(yaw), s = Math.sin(yaw), base = y ?? Math.max(0, land.landAt(x, z));
         const { kit, recipe } = createKit({ seed, water: -base, ground: (lx, lz) => land.landAt(x + lx * c + lz * s, z + lz * c - lx * s) - base });
         // (What only makes something happen has nothing to be seen.)
@@ -140,13 +143,17 @@ export function start(rules, things) {
         code.look?.(kit);
         const made = recipe();
         if (!made.makes.length && !made.beast && !made.airs && !code.step) throw new Error('look(kit) made nothing: call the kit\'s makers in it');
-        const { groups, triangles } = build(made);
-        const place = { x, y: base, z, yaw }, solid = solidOf(groups, place);
-        const size = made.beast ? beastSize(made.beast) : sizeOf(groups);
+        return { code, made, place: { x, y: base, z, yaw } };
+    };
+
+    /** Take up the thing `id` as `at` has it: its code, its looks, where it is solid. */
+    const take = (id, at) => {
+        const { land, solids } = about, { code } = begun(land, id, at), { made, place } = looks.get(id), { solid, triangles, hangs, size: wide } = measured.get(id), was = world.things[id];
+        const size = made.beast ? beastSize(made.beast) : wide;
         const me = world.things[id] = was ?? { ...place };
         // (One that stands is where it was put; one that goes about is where it has got to.)
         if (!code.step) Object.assign(me, place);
-        const p = { name, me, code, recipe: made, solid, size, triangles, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
+        const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
         if (!made.beast) solids.push(solid);
         p.view = viewOf(id);
@@ -202,22 +209,34 @@ export function start(rules, things) {
     const moving = () => { const { grass, tale, ...rest } = world; return { ...rest, faults: faults() }; };
     const whole = () => ({ ...world, faults: faults() });
 
+    /** fn(id, at) of each thing in `places`; an error in one tells which it was. */
+    const each = (places, fn) => {
+        for (const [id, at] of Object.entries(places)) {
+            try { fn(id, at); }
+            catch (e) { const error = new Error(String(e?.stack || e)); error.thing = id; throw error; }
+        }
+    };
+
     const asked = {
-        /** Take up a world (null: begin one, by `seed`) on the land its course makes, with the things at their places. */
-        open({ state, course, seed, places }) {
+        /** What is seen of each thing at its place, for the mason: { id: { made, place } }. Asked once, before the first open(). */
+        looks({ course, places }) {
+            const land = createLand(course);
+            each(places, (id, at) => { const { made, place } = begun(land, id, at); looks.set(id, { made, place }); });
+            return Object.fromEntries(looks);
+        },
+        /** Take up a world (null: begin one, by `seed`) on the land its course makes, with the things at their places and `bodies`, what the mason made of each (those it has been told it keeps). `bears` is what its meadow can bear, as an open() on the same course told. */
+        open({ state, course, seed, places, bodies, bears }) {
+            for (const [id, b] of Object.entries(bodies)) measured.set(id, b);
             world = state ?? { time: FIRST, chance: seed >>> 0, tale: [] };
             delete world.faults;
             world.things ??= {};
-            about = aboutOf(course);
+            about = aboutOf(course, bears);
             placed = new Map();
             for (const id of Object.keys(world.things)) if (!places[id]) delete world.things[id];
-            for (const [id, at] of Object.entries(places)) {
-                try { take(id, at); }
-                catch (e) { const error = new Error(String(e?.stack || e)); error.thing = id; throw error; }
-            }
+            each(places, take);
             for (const rule of Object.values(rules)) rule.begin(world, about);
             sound();
-            return { world: whole(), recipes: Object.fromEntries([...placed].map(([id, p]) => [id, p.recipe])) };
+            return { world: whole(), bears: { can: about.meadow.can, edge: about.meadow.edge }, recipes: Object.fromEntries([...placed].map(([id, p]) => [id, p.recipe])) };
         },
         /** Go on s seconds with the visitor at `visitor`. `all` asks for all of the world, not only what moves. */
         go({ seconds, visitor, all }) {

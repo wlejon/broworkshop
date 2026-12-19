@@ -19,6 +19,21 @@ function clipped(poly, a, b, c) {
     return out;
 }
 
+/**
+ * `poly` without the spikes that cutting an outline with a hollow in it
+ * leaves: where it goes out along a line and comes back on the same.
+ */
+function trimmed(poly) {
+    const out = [...poly];
+    for (let k = 0, since = 0; out.length >= 3 && since <= out.length; since++) {
+        k %= out.length;
+        const n = out.length, a = out[(k + n - 1) % n], p = out[k], b = out[(k + 1) % n];
+        const ux = p[0] - a[0], uy = p[1] - a[1], vx = b[0] - p[0], vy = b[1] - p[1], l = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+        if (l < 1e-12 || (Math.abs(ux * vy - uy * vx) < 1e-6 * l && ux * vx + uy * vy < 0)) { out.splice(k, 1); k = (k + n - 2) % (n - 1 || 1); since = -1; } else k++;
+    }
+    return out;
+}
+
 /** The outline's points, none farther apart than `far` and none closer than a quarter of it. */
 function evened(poly, far) {
     const out = [];
@@ -89,33 +104,40 @@ const crossings = (poly, h) => poly.flatMap(([x, y], k) => { const [a, b] = poly
 /**
  * A wall to `outline` ([x, y] points, in order round it), `thick` about z = 0:
  * { stones: [shape], mortar: shape or null }. `course` is about how high a
- * course is; `long` how long a stone, for its height. Dry: no mortar, wider joints.
+ * course is; `long` how long a stone, for its height. Dry: no mortar, wider
+ * joints. `holes` are outlines of what is left open in it.
  */
-export function wall(outline, thick, { course = 0.22, long = [1.2, 2.6], seed = 1, dry = false, ease = 0.022 } = {}) {
-    const rnd = random(seed * 7919 + 11), poly = area(outline) < 0 ? [...outline].reverse() : outline, [x0, y0, x1, y1] = bounds(poly), stones = [];
-    const gap = dry ? 0.008 : 0.005;
+export function wall(outline, thick, { course = 0.22, long = [1.2, 2.6], seed = 1, dry = false, ease = 0.022, holes = [] } = {}) {
+    const rnd = random(seed * 7919 + 11), whole = area(outline) < 0 ? [...outline].reverse() : outline, [x0, y0, x1, y1] = bounds(whole), stones = [];
+    const gaps = holes.map((h) => (area(h) > 0 ? [...h].reverse() : h)), poly = [...gaps].sort((a, b) => bounds(a)[1] - bounds(b)[1]).reduce(opened, whole);
+    const gap = dry ? 0.008 : 0.005, levels = gaps.flatMap((h) => { const b = bounds(h); return [b[1], b[3]]; }).sort((a, b) => a - b);
     for (let y = y0; y < y1 - 1e-3;) {
         let high = course * (0.72 + 0.56 * rnd());
         // (No sliver left at the top.)
         if (y1 - y - high < course * 0.45) high = y1 - y;
+        // (A course ends where a hole begins or ends.)
+        for (const e of levels) if (e - y > course * 0.3 && e - y - high < course * 0.35) { high = e - y; break; }
         const row = clipped(clipped(poly, 0, -1, -y), 0, 1, y + high);
         if (row.length >= 3) {
             const at = crossings(poly, y + high / 2), runs = [];
-            for (let k = 0; k + 1 < at.length; k += 2) runs.push([at[k], at[k + 1]]);
+            // (A cut down from a hole parts nothing.)
+            for (let k = 0; k + 1 < at.length; k += 2) if (runs.length && at[k] - runs.at(-1)[1] < 1e-6) runs.at(-1)[1] = at[k + 1]; else runs.push([at[k], at[k + 1]]);
             if (!runs.length) runs.push([x0, x1]);
             runs[0][0] = x0 - 1;
             runs.at(-1)[1] = x1 + 1;
             for (let r = 0; r + 1 < runs.length; r++) { const m = (runs[r][1] + runs[r + 1][0]) / 2; runs[r][1] = m; runs[r + 1][0] = m; }
             for (const [from, to] of runs) {
                 let a = from;
-                const [lx, , rx] = bounds(clipped(clipped(row, -1, 0, -from), 1, 0, to).concat([[Math.max(from, x0), y]]));
+                const part = trimmed(clipped(clipped(row, -1, 0, -from), 1, 0, to));
+                if (part.length < 3) continue;
+                const [lx, , rx] = bounds(part);
                 a = Math.max(a, lx);
                 const end = Math.min(to, rx);
                 while (a < end - 1e-3) {
                     let wide = high * (long[0] + (long[1] - long[0]) * rnd());
                     if (end - a - wide < high * 0.8) wide = end - a < high * (long[1] + 0.6) ? end - a : (end - a) / 2;
                     const lean = (rnd() - 0.5) * 0.12 * high, b = a + wide;
-                    const cut = clipped(clipped(row, -1, lean / high, -a + lean * (y + high / 2) / high), 1, -lean / high, b - lean * (y + high / 2) / high);
+                    const cut = trimmed(clipped(clipped(part, -1, lean / high, -a + lean * (y + high / 2) / high), 1, -lean / high, b - lean * (y + high / 2) / high));
                     if (cut.length >= 3) { const one = stone(cut, thick, rnd, { ease, gap }); if (one.i.length) stones.push(one); }
                     a = b;
                 }
@@ -123,18 +145,32 @@ export function wall(outline, thick, { course = 0.22, long = [1.2, 2.6], seed = 
         }
         y += high;
     }
-    return { stones, mortar: dry ? null : bed(poly, thick - 0.035) };
+    return { stones, mortar: dry ? null : bed([whole, ...gaps], thick - 0.035) };
 }
 
-/** The mortar a wall's stones are set in: its outline, a little thinner than it. */
-function bed(poly, thick) {
-    const s = empty(), flat = inset(evened(poly, 0.5), 0.02), n = flat.length;
+/** `poly` (anticlockwise) with `hole` (clockwise) let into it by a cut straight down from its lowest point. */
+function opened(poly, hole) {
+    const low = hole.reduce((m, p, k) => (p[1] < hole[m][1] ? k : m), 0), [hx, hy] = hole[low];
+    let at = -1, y = -1e9;
+    for (const [k, a] of poly.entries()) {
+        const b = poly[(k + 1) % poly.length];
+        if ((a[0] > hx) === (b[0] > hx)) continue;
+        const there = a[1] + (hx - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
+        if (there <= hy + 1e-9 && there > y) { y = there; at = k; }
+    }
+    // (One that is not in it opens nothing.)
+    return at < 0 ? poly : [...poly.slice(0, at + 1), [hx, y], ...hole.slice(low), ...hole.slice(0, low + 1), [hx, y], ...poly.slice(at + 1)];
+}
+
+/** The mortar a wall's stones are set in: its outline and those of its holes, a little thinner than it. */
+function bed(loops, thick) {
+    const s = empty(), flats = loops.map((l) => inset(evened(l, 0.5), 0.02));
     for (const sign of [1, -1]) {
         const from = s.p.length / 3;
-        for (const [x, y] of flat) { s.p.push(x, y, sign * thick / 2); s.n.push(0, 0, sign); s.q.push(x, y, 0); }
-        for (const v of triangles([flat])) s.i.push(v + from);
+        for (const [x, y] of flats.flat()) { s.p.push(x, y, sign * thick / 2); s.n.push(0, 0, sign); s.q.push(x, y, 0); }
+        for (const v of triangles(flats)) s.i.push(v + from);
     }
-    for (let k = 0; k < n; k++) {
+    for (const flat of flats) for (let k = 0, n = flat.length; k < n; k++) {
         const a = flat[k], b = flat[(k + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, from = s.p.length / 3;
         for (const [x, y] of [a, b]) for (const z of [thick / 2, -thick / 2]) { s.p.push(x, y, z); s.n.push((b[1] - a[1]) / l, (a[0] - b[0]) / l, 0); s.q.push(x, z, y); }
         s.i.push(from, from + 1, from + 2, from + 1, from + 3, from + 2);
@@ -186,8 +222,9 @@ export function arch(span, rise, ring, deep, { seed = 1, wide = 0.26, each = 0.5
 /**
  * Setts laid on a way: `line`, [x, y] from one end to the other as it rises and
  * falls, `wide` about z = 0: [shape]. Each lies square to the way under it.
+ * With `plank`, they are planks from side to side of it.
  */
-export function paving(line, wide, { size = 0.2, thick = 0.12, seed = 1 } = {}) {
+export function paving(line, wide, { size = 0.2, thick = 0.12, seed = 1, plank = false } = {}) {
     const rnd = random(seed * 15485863 + 3), run = [0], stones = [];
     for (let k = 1; k < line.length; k++) run.push(run[k - 1] + Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]));
     const at = (d) => { let k = 1; while (k < line.length - 1 && run[k] < d) k++; const t = (d - run[k - 1]) / (run[k] - run[k - 1] || 1); return [line[k - 1][0] + t * (line[k][0] - line[k - 1][0]), line[k - 1][1] + t * (line[k][1] - line[k - 1][1])]; };
@@ -196,10 +233,12 @@ export function paving(line, wide, { size = 0.2, thick = 0.12, seed = 1 } = {}) 
         if (run.at(-1) - d - long < size * 0.5) long = run.at(-1) - d;
         const a = at(d), b = at(d + long), c = Math.atan2(b[1] - a[1], b[0] - a[0]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
         for (let z = -wide / 2; z < wide / 2 - 1e-3;) {
-            let w = size * (0.9 + 1.1 * rnd());
+            let w = plank ? wide : size * (0.9 + 1.1 * rnd());
             if (wide / 2 - z - w < size * 0.6) w = wide / 2 - z;
             // Cut in the plane of the way, its top up.
-            const s = stone([[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]], thick, rnd, { ease: 0.03, gap: 0.007, rough: 0.8 }), sink = -thick / 2 - 0.012 * rnd();
+            const s = stone([[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]], thick, rnd, plank ? { ease: 0.006, gap: 0.005, rough: 0.12 } : { ease: 0.03, gap: 0.007, rough: 0.8 }), sink = -thick / 2 - (plank ? 0.004 : 0.012) * rnd();
+            // (A plank's grain runs along it.)
+            if (plank) for (let v = 0; v < s.q.length; v += 3) [s.q[v], s.q[v + 1]] = [s.q[v + 1], s.q[v]];
             for (let v = 0; v < s.p.length; v += 3) {
                 for (const [k, lift, dx, dz] of [['p', sink, mid[0], z + w / 2], ['n', 0, 0, 0]]) {
                     const [x, y, h] = [s[k][v], s[k][v + 1], s[k][v + 2] + lift];

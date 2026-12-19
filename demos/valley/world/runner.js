@@ -42,6 +42,43 @@ function script(sources, things) {
 }
 
 /**
+ * The mason (mason.js), one for as long as the world goes on: measure({ recipe,
+ * place, course }, id, ms) resolves to what the thing `id` comes to as a body.
+ * One that takes longer is refused, and another mason takes over.
+ */
+export function createMason() {
+    let worker = null, n = 0, closed = false;
+    const waiting = new Map();
+    const end = (error) => {
+        worker?.terminate();
+        worker = null;
+        for (const w of waiting.values()) { clearTimeout(w.timer); w.no(error); }
+        waiting.clear();
+    };
+    const begin = () => {
+        worker = new Worker(new URL('./mason.js', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }) => {
+            const w = waiting.get(data.n);
+            if (!w) return;
+            waiting.delete(data.n);
+            clearTimeout(w.timer);
+            if (data.error) w.no(new ChangeError(data.error, { thing: w.id })); else w.yes(data.got);
+        };
+        worker.onerror = (e) => { e.preventDefault?.(); end(new ChangeError(String(e.message))); };
+    };
+    return {
+        measure: (what, id, ms) => new Promise((yes, no) => {
+            if (closed) { no(new ChangeError('ended')); return; }
+            if (!worker) begin();
+            const timer = setTimeout(() => end(new ChangeError('it is too much to build: make it of fewer pieces', { thing: id })), ms);
+            waiting.set(++n, { yes, no, timer, id });
+            worker.postMessage({ ...what, n });
+        }),
+        end: () => { closed = true; end(new ChangeError('ended')); },
+    };
+}
+
+/**
  * The Worker: ask(what, with, ms) resolves to its answer, or rejects with a
  * ChangeError if it fails or takes longer, which ends it. told(text, { thing })
  * is such an error for a Worker's own words.
