@@ -133,12 +133,17 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         shine = 0.3;
         green = 0.75;
     } else if (what == 7) {
-        let straw = noise(vec3<f32>(q.x * 60.0, q.y * 2.2, q.z * 60.0 + own));
-        color = mix(vec3<f32>(0.10, 0.077, 0.042), vec3<f32>(0.33, 0.255, 0.135), smoothstep(0.3, 0.7, straw.x)) * (0.75 + 0.5 * hand.x);
-        rough = 0.9;
-        high = 0.006 * straw.x;
-        shine = 0.35;
-        green = 0.5;
+        // Straw, long in y, in bundles laid over one another, each course's ends standing a little proud of the next.
+        let tuft = noise(vec3<f32>(q.x * 7.0, q.y * 0.9, q.z * 7.0 + own)).x;
+        let straw = noise(vec3<f32>(q.x * 60.0, q.y * 2.2, q.z * 60.0 + own)).x;
+        let stalk = noise(vec3<f32>(q.x * 190.0, q.y * 5.0, q.z * 190.0 + own)).x * smoothstep(9.0, 3.0, v.cam_dist);
+        let course = fract(q.y / 0.42 + 0.55 * tuft + 0.18 * straw + own);
+        let end = smoothstep(0.0, 0.1, course) * smoothstep(1.0, 0.86, course);
+        color = tinted(mix(vec3<f32>(0.205, 0.165, 0.105), vec3<f32>(0.36, 0.275, 0.14), hand.x)) * (0.5 + 0.75 * straw + 0.25 * stalk) * (0.72 + 0.28 * end) * (0.8 + 0.4 * tuft);
+        rough = 0.95;
+        high = 0.012 * tuft + 0.007 * straw + 0.005 * end + 0.0012 * stalk;
+        shine = 0.2;
+        green = 0.2;
     } else if (what == 8) {
         let rust = smoothstep(0.50, 0.72, 0.6 * close.x + 0.4 * streak);
         color = mix(vec3<f32>(0.036, 0.036, 0.039), vec3<f32>(0.145, 0.056, 0.022) * (0.6 + 0.8 * close.y), rust);

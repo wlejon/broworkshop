@@ -282,6 +282,21 @@ await test('what is put by the valley\'s places and not its own is refused, and 
     eq(await wrong(man('[0, 0, 0]')), '');
 });
 
+await test('a path lies on the ground as it is, whatever way its points are told', async () => {
+    const put = (call) => ({ thing: 'path', put: { name: 'path', text: `export function look(kit) { ${call} }`, x: 26, z: 20, yaw: 0.4 } });
+    for (const call of ['kit.path([[0, 0], [2, 3], [2, 7]]);', 'kit.path([[0, kit.ground(0, 0), 0], [1, kit.ground(1, 5), 5]], { loose: 1, wide: 0.5 });', "kit.path([[0, 0], [4, 0]], { of: 'slate', wide: 2 });"]) {
+        const t = await host.try(put(call));
+        eq(t.report.notes, [], call);
+        check(t.recipe.makes.length >= 5 && t.recipe.makes.every((m) => m.make === 'plate' && Math.abs(m.at[1] - t.recipe.makes[0].at[1]) < 4), call);
+        t.drop();
+    }
+    for (const [call, says] of [['kit.path([[0, 0]]);', /2 to 60 points/], ['kit.path([[0, 0], [1, 1]], { deep: 1 });', /no option deep/], ['kit.path([[0, 0], [90, 0]], { size: 0.12 });', /too many/]]) check(says.test((await refused(host.try(put(call)))).message), String(says));
+});
+
+await test('a beast\'s eyes are told in metres or as times the usual', async () => {
+    for (const size of [0.02, 0.9, 1.2]) { const t = await host.try({ thing: 'fox', put: { name: 'fox', text: `export function look(kit) { kit.beast({ high: 0.5, eyes: { size: ${size} } }); }`, x: 26, z: 20, yaw: 0 } }); eq(t.report.notes, [], String(size)); t.drop(); }
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);

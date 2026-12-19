@@ -135,3 +135,15 @@ pub fn ground(h: read_store<f32, 1>, relief: read_store<f32, 1>, x: f32, z: f32,
     }
     return y;
 }
+
+// Whether something put in the valley lies on the ground there (country.js's
+// cover): 0.2 m cells, in tiles of 32 x 32, each tile's place told first.
+pub fn covered(h: read_store<f32, 1>, x: f32, z: f32) -> bool {
+    let first = landform::CELLS * landform::CELLS + ALONG + ACROSS * ALONG;
+    let i = (floor(x / 0.2) as i32) + 4608;
+    let k = (floor(z / 0.2) as i32) + 4608;
+    if (i < 0 || k < 0 || i >= 9216 || k >= 9216) { return false; }
+    let tile = h[first + (k / 32) * 288 + i / 32] as i32;
+    if (tile == 0) { return false; }
+    return h[first + 288 * 288 + tile * 1024 + (k % 32) * 32 + i % 32] > 0.5;
+}

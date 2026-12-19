@@ -173,6 +173,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
         // (What was being made is there now, in its sketch's place.)
         const { come } = sketches;
         if (come.length) showing = showing.then(() => come.forEach(sketches.drop));
+        // (No grass grows through what lies on the ground.)
+        showing = showing.then(() => { if (country.cover(things.solids)) relay(about, cam.eye); });
     };
     /** Resolves when all that stands in it can be seen. */
     place.shown = () => showing;

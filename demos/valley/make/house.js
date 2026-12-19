@@ -131,12 +131,20 @@ export function house(kit, o, want, say) {
                 x += w;
             }
         } else if (h.roof === 'thatch') {
-            for (let rows = Math.max(2, Math.round(long / 0.8)), r = rows - 1; r >= 0; r--) on([wide + 0.1, 0.2, long / rows + 0.22], 0, (r + 0.5) * long / rows + 0.08, 0.13, { ...of, ease: 0.07 }, 0.07);
+            // One thick coat, its eave cut round; over its ridge another, cut in scallops and pegged down with split hazel.
+            on([wide + 0.1, 0.3, long + 0.1], 0, long / 2 + 0.04, 0.17, { ...of, ease: 0.1 });
+            const n = Math.max(3, Math.round(wide / 0.7)), w = (wide + 0.12) / n, high = Math.min(0.62, 0.3 * long), drop = 0.16;
+            const edge = Array.from({ length: n * 6 + 1 }, (_, i) => [(i / 6 - n / 2) * w, -high - drop * Math.abs(Math.sin(i / 6 * Math.PI))]);
+            const on3 = (u, down, up) => S(side, u, ridge - down * Math.sin(pitch) + up * Math.cos(pitch), down * Math.cos(pitch) + up * Math.sin(pitch));
+            kit.plate([...edge, [n * w / 2, 0], [-n * w / 2, 0]], { thick: 0.09, at: on3(0, 0, 0.345), yaw: turn(side), tilt: pitch - Math.PI / 2, ...of });
+            const rod = (a, b) => kit.beam(a, b, { wide: 0.022, round: true, of: 'oak' });
+            for (const down of [0.3 * high, 0.92 * high]) rod(on3(-n * w / 2 + 0.03, down, 0.395), on3(n * w / 2 - 0.03, down, 0.395));
+            for (let i = 0; i < n; i++) for (const s of [-1, 1]) rod(on3((i + 0.5 - 0.5 * s - n / 2) * w + 0.03 * s, 0.3 * high, 0.4), on3((i + 0.5 + 0.5 * s - n / 2) * w - 0.03 * s, 0.92 * high, 0.4));
         } else if (PLANKED.includes(h.roof)) {
             for (let n = Math.ceil(wide / 0.24), i = 0; i < n; i++) on([wide / n + (i % 2 ? 0.05 : -0.03), 0.028, long], (i + 0.5) * wide / n - wide / 2, long / 2, i % 2 ? 0.042 : 0.014, of);
         } else on([wide, h.roof === 'turf' ? 0.2 : 0.08, long], 0, long / 2, h.roof === 'turf' ? 0.12 : 0.04, { ...of, ease: 0.03 });
     }
-    const cap = h.roof === 'thatch' ? [0.5, 0.24] : h.roof === 'turf' ? [0.5, 0.2] : [0.26, 0.07], lift = { thatch: 0.24, turf: 0.2 }[h.roof] ?? 0.07;
+    const cap = h.roof === 'thatch' ? [0.42, 0.24] : h.roof === 'turf' ? [0.5, 0.2] : [0.26, 0.07], lift = { thatch: 0.27, turf: 0.2 }[h.roof] ?? 0.07;
     kit.box([wide + 0.04, cap[1], cap[0]], { at: P(0, ridge + lift / Math.cos(pitch) - 0.02, 0), yaw: h.yaw, ...of, ease: cap[1] * 0.4 });
 
     let chimney = null;

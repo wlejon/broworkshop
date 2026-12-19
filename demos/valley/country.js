@@ -3,16 +3,20 @@
 import { carve } from "/lib/nature/carve.js";
 import { layOver } from "/lib/nature/around.js";
 import { noise, smooth } from "/lib/nature/noise.js";
+import { CELL as FINE, RISE } from "/app/world/solid.js";
 import { bed, cellAt, courseModule, createLand, foot, FARTHEST, FOOT, MEADOW, REACH } from "/app/world/land.js";
 
 const { across: ACROSS, along: ALONG } = MEADOW, CELLS = 1024;
+/** What is covered by the things standing there, in the cells of solid.js: tiles of SIDE x SIDE of them, WAY x WAY tiles in all, as many as ROOM of them with anything in them. */
+const SIDE = 32, WAY = 288, ROOM = 384;
 /** How much a cell's grass has changed before it is worth drawing again. */
 const SEEN = 0.04;
 
 /**
  * The country for a stream by `course`: { land (land.js's, over the worn
  * hills), laying (around.js's), told (carve.js's), grown (what ground.bk reads
- * of the meadow) }. turn(course) has the stream run by another; grow(grass)
+ * of the meadow) }. cover(solids) has no grass grow through what lies on the
+ * ground (solid.js's), and says whether that is any different. turn(course) has the stream run by another; grow(grass)
  * takes the meadow's grass, and says whether it looks any different.
  */
 export async function createCountry(course) {
@@ -25,7 +29,7 @@ export async function createCountry(course) {
         return [foot(x, z, f, 3), smooth(10, 150, f) * (1 - 0.8 * smooth(380, 560, f)) * (0.85 + 0.5 * noise(x / 210, 2.9, z / 210))];
     });
     // The worn hills, and the meadow after them, as land.bk has them.
-    const meadow = new Float32Array(ALONG + ACROSS * ALONG), all = new Float32Array(CELLS * CELLS + meadow.length);
+    const meadow = new Float32Array(ALONG + ACROSS * ALONG), COVER = CELLS * CELLS + meadow.length, all = new Float32Array(COVER + WAY * WAY + (ROOM + 1) * SIDE * SIDE);
     const worn0 = new Float32Array(CELLS * CELLS);
     hills.worn.read(worn0);
     hills.worn.destroy();
@@ -41,7 +45,7 @@ export async function createCountry(course) {
     const land = Object.assign(createLand(course, hills.at), { REACH, worn });
     const laying = await layOver(land, 'lay');
 
-    let can = null;
+    let can = null, covering = [];
     const country = {
         land, laying, grown, told: hills.told,
         turn(to) {
@@ -64,6 +68,24 @@ export async function createCountry(course) {
             all.set(meadow, CELLS * CELLS);
             worn.write(all);
             grown.write(meadow);
+            return true;
+        },
+        cover(solids) {
+            if (solids.length === covering.length && solids.every((s, i) => s === covering[i])) return false;
+            covering = solids;
+            // (Where each tile's cells are, 0 for one with nothing in it; then the cells.)
+            const map = new Float32Array(all.length - COVER);
+            let used = 0;
+            for (const { cells, base } of solids) for (const [key, { full }] of cells) {
+                const [i, k] = key.split(',').map(Number), low = full.indexOf(1), ti = Math.floor(i / SIDE) + WAY / 2, tk = Math.floor(k / SIDE) + WAY / 2;
+                if (low < 0 || ti < 0 || tk < 0 || ti >= WAY || tk >= WAY) continue;
+                if (base + low * RISE - land.landAt((i + 0.5) * FINE, (k + 0.5) * FINE) > 0.15) continue;
+                const tile = tk * WAY + ti;
+                if (!map[tile]) { if (used === ROOM) continue; map[tile] = ++used; }
+                map[WAY * WAY + map[tile] * SIDE * SIDE + (k - (tk - WAY / 2) * SIDE) * SIDE + i - (ti - WAY / 2) * SIDE] = 1;
+            }
+            all.set(map, COVER);
+            worn.write(all);
             return true;
         },
         /** Whether the stream could ever run within `far` m of the square `side` m wide at (x0, z0). */

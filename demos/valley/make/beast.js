@@ -19,7 +19,7 @@ const TOLD = {
     high: [0.06, 4], long: [0.06, 8], leg: [0.2, 0.75], stout: [0.5, 2], hair: [0, 0.3],
     neck: { long: [0, 3], up: [-0.3, 1] }, head: { long: [0.02, 2], wide: [0.5, 1.8], muzzle: [0, 1] },
     ears: { long: [0, 1], wide: [0.2, 1.5], point: [0, 1], out: [0, 1] }, tail: { long: [0, 4], thick: [0.002, 1], up: [-1, 1], bushy: [0, 1] },
-    horns: { long: [0.01, 2], thick: [0.002, 0.3], out: [-0.5, 1], back: [-1, 1] }, eyes: { size: [0.002, 0.2] },
+    horns: { long: [0.01, 2], thick: [0.002, 0.3], out: [-0.5, 1], back: [-1, 1] }, eyes: { size: [0.002, 3] },
 };
 
 /** `o`, what kit.beast was given, checked: all that is wrong with it said in words, by `want` (kit.js). */
@@ -72,7 +72,8 @@ function measures(b) {
     // (Its face slopes down from its brow, the more the higher it carries its neck.)
     const slope = 0.28 + 0.3 * up + 0.3 * flat, dir = [-Math.sin(slope), Math.cos(slope)], brow = [poll[1] + 0.45 * deep, poll[2] - 0.02 * HL], nose = [brow[0] + HL * dir[0], brow[1] + HL * dir[1]];
     const at = (t, s, x = 0) => [x, brow[0] + HL * t * dir[0] - s * dir[1], brow[1] + HL * t * dir[1] + s * dir[0]];
-    return { H, B, D, L, hw, N, up, HL, muzzle, flat, deep, wide, along, poll, brow, nose, at, hoofed, thick: 0.40 * hw * (hoofed ? 0.82 : 1.06), eyeR: Math.min(b.eyes?.size ?? (0.055 + 0.03 * flat) * HL, 0.11 * HL), eye: at(0.3 + 0.16 * flat, (0.2 - 0.21 * flat) * deep, (0.82 - 0.2 * flat) * wide) };
+    // (Its eyes are told in metres, or, being more than any eye is, as times the usual.)
+    return { H, B, D, L, hw, N, up, HL, muzzle, flat, deep, wide, along, poll, brow, nose, at, hoofed, thick: 0.40 * hw * (hoofed ? 0.82 : 1.06), eyeR: Math.min(b.eyes?.size < 0.2 ? b.eyes.size : (b.eyes?.size ?? 1) * (0.055 + 0.03 * flat) * HL, 0.11 * HL), eye: at(0.3 + 0.16 * flat, (0.2 - 0.21 * flat) * deep, (0.82 - 0.2 * flat) * wide) };
 }
 
 /** Its tail's radius at its root, however thick it was told: no more than its rump carries. */

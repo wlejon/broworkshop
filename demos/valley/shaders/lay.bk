@@ -117,7 +117,7 @@ fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows
         return;
     }
     let soil = land::soil_at(x, z);
-    if (soil < 0.3) { laying::none(spheres, i); return; }
+    if (soil < 0.3 || land::covered(worn, x, z)) { laying::none(spheres, i); return; }
     let grown = land::grown(worn, x, z);
     let slope = land::slope_at(worn, x, z, 0.12);
     let y = land::land_at(worn, x, z);

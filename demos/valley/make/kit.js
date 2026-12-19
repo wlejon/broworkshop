@@ -11,6 +11,7 @@ import { beastShoulders, wantBeast } from "/app/make/beast.js";
 import { wantFigure } from "/app/make/figure.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
+import { path } from "/app/make/path.js";
 import { heap } from "/app/make/heap.js";
 import { house } from "/app/make/house.js";
 import { lantern } from "/app/make/lantern.js";
@@ -245,6 +246,11 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
         },
+        /** A path of flat stones over the ground, through the [x, z] points of `line` (make/path.js). Returns how long it is. */
+        path(line, o) {
+            if (part) throw new Error(`a path is not made inside a part (${part})`);
+            return path(kit, line, o ?? {}, want, say);
+        },
         /** A heap of coins, lumps or logs (make/heap.js). Returns how high its top is. */
         heap(o) {
             if (part) throw new Error(`a heap is not made inside a part (${part})`);
@@ -335,7 +341,12 @@ function flesh({ limbs, cuts, marks, melt, fine = 110 }) {
 
 /** What each maker's line in a recipe comes to: [shapes, mortar], a shape of its piece's own tint unless it has one. */
 const SHAPES = {
-    box: ({ size: [w, h, d], ease }) => [[board(w, h, d, { ease: Math.min(ease, w / 3, h / 3, d / 3) })]],
+    box({ size: [w, h, d], ease, of }) {
+        const s = board(w, h, d, { ease: Math.min(ease, w / 3, h / 3, d / 3), ...(of === 'thatch' ? { grain: 'x' } : {}) });
+        // (Straw lies down the slope of a roof, or down what stands.)
+        if (of === 'thatch' && h < d) for (let v = 0; v < s.q.length; v += 3) [s.q[v + 1], s.q[v + 2]] = [s.q[v + 2], s.q[v + 1]];
+        return [[s]];
+    },
     beam({ from, to, wide, thick, round: log }) {
         const long = Math.hypot(...to.map((v, i) => v - from[i])), ease = Math.min(0.012, wide * 0.12, thick * 0.12);
         return [[laid(log ? turned([[0, 0], [wide / 2 - ease, 0], [wide / 2, ease], [wide / 2 * 0.97, long / 2], [wide / 2, long - ease], [wide / 2 - ease, long], [0, long]], 18) : put(board(wide, long, thick, { ease, grain: 'y' }), [0, long / 2, 0]), from, to)]];

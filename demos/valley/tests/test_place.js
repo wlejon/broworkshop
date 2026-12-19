@@ -77,6 +77,7 @@ check(!shown.has('~deck') && shown.get('deck').body && shown.has('~raft'), 'and 
 sketches.clear();
 check(!shown.has('~raft'), 'and what came to nothing is gone');
 check(p.things.solids.length === 1, 'it is there to be walked on');
+check(!p.country.cover(p.things.solids) && p.country.cover([]) && p.country.cover(p.things.solids), 'and no grass grows through its foot');
 const walk = (x, to, s) => { p.look([x, 1.6, z], [to, 1.6, z]); Object.assign(p.cam, { feet: 1.1 }); dispatchEvent(new KeyboardEvent('keydown', { key: 'w' })); for (let t = 0; t < s; t += 0.05) p.hands.walk(0.05, (a, b) => land.landAt(a, b)); dispatchEvent(new KeyboardEvent('keyup', { key: 'w' })); return p.cam; };
 const on = walk(x0 - 1.5, x0 + 1, 0.9);
 check(Math.abs(on.feet - 1.1) < 0.05 && on.eye[0] > x0 - 0.5, `one stands on its deck: ${on.feet.toFixed(2)} at ${(on.eye[0] - x0).toFixed(2)}`);
