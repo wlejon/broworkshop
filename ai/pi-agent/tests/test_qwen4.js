@@ -1,8 +1,8 @@
 // Qwen4's conversation format (lib/kit/agent-qwen4.js), without its weights:
 // what is rendered, and what is read back from token ids. Given
 // QWEN4_TOKENIZER (the checkpoint's tokenizer.json) and QWEN4_PROTOCOL (token
-// ids of qwen4_cases.json by the checkpoint's own encoder) the ids are
-// compared too.
+// ids of qwen4_cases.json by the checkpoint's own encoder), with
+// `--grant files,env`, the ids are compared too.
 import { check, eq, test, done } from "/lib/kit/test.js";
 import { createQwen4Parser, encodeQwen4, parseCall, renderQwen4, spacedJson } from "/lib/kit/agent-qwen4.js";
 
@@ -82,7 +82,8 @@ test('a call cut short is told, not run', () => {
 });
 
 const env = (globalThis.process || require('process')).env;
-if (env.QWEN4_TOKENIZER && env.QWEN4_PROTOCOL) test("token for token the checkpoint's own encoding", () => {
+if (!env.QWEN4_TOKENIZER || !env.QWEN4_PROTOCOL) console.log("not compared with the checkpoint's encoder: no QWEN4_TOKENIZER and QWEN4_PROTOCOL (they need --grant env)");
+else test("token for token the checkpoint's own encoding", () => {
     const tok = bro.lm.loadTokenizer(env.QWEN4_TOKENIZER);
     const theirs = JSON.parse(fs.readFileSync(env.QWEN4_PROTOCOL, 'utf-8'));
     cases.forEach((c, i) => {
