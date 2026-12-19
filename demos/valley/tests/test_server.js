@@ -37,7 +37,7 @@ await test('a page joins, and the world goes on in it', async () => {
 await test('what is asked is answered at once, made, and there for the page', async () => {
     page.here({ at: [12, 20], yaw: -1.5, gaze: [land.middle(18), 0, 18] });
     await until(() => hub.visitor, 'the visitor to be known');
-    lines.push(said('I will set a post there.'), does('make', { id: 'post', name: 'the post', x: 9, z: 18, yaw: 0, code: POST.replace('kit.box', 'kit.bax') }), does('make', { id: 'post', name: 'the post', x: 9, z: 18, yaw: 0, code: POST }), said('There it stands.'));
+    lines.push(said('I will set a post there.'), does('make', { id: 'post', name: 'the post', x: 9, z: 18, yaw: 0, code: POST.replace('kit.box', 'kit.bax') }), does('edit', { id: 'post', find: 'kit.bax', replace: 'kit.box' }), said('There it stands.'));
     page.say('Put a post here');
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     eq(says(), ['I will set a post there.', 'There it stands.']);

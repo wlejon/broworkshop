@@ -21,7 +21,7 @@ const DOING = { make: (a) => `making ${a.name ?? 'something'}`, edit: (a) => `go
  * Returns { hear(text), stop(), busy, idle() }.
  */
 export function createKeeper(host, { stream, land, visitor, paint, tell, log = () => {} }) {
-    const tools = keeperTools(host, { land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) }), waiting = [];
+    const drafts = new Map(), tools = keeperTools(host, { drafts, land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) }), waiting = [];
     let since = host.world.time, busy = false, stopped = false, idlers = [];
 
     const agent = createAgent({
@@ -81,6 +81,8 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
         busy = true;
         while (waiting.length) {
             stopped = false;
+            // (What was given up on is not taken up again unasked.)
+            drafts.clear();
             try { await serve(waiting.shift()); }
             catch (e) { log({ step: 'fell', why: String(e?.stack ?? e) }); tell({ says: 'Something went wrong with me. Say it once more.' }); }
         }

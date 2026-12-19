@@ -62,8 +62,8 @@ function common(o, what, of) {
     const c = { at: want.at(at, `${what}'s at`), of: want.of(o.of, what, of) };
     for (const [k, v] of Object.entries({ yaw, tilt, roll })) { const a = want.number(v, `${what}'s ${k}`, -100, 100); if (a) c[k] = a; }
     if (tint) c.tint = want.color(tint, `${what}'s tint`);
-    const long = o.hair ?? MATTERS[c.of].hair ?? 0;
-    if (o.hair !== undefined && !MATTERS[c.of].hair) throw new TypeError(`${what}: ${c.of} has no hair; ${Object.keys(MATTERS).filter((k) => MATTERS[k].hair).join(' and ')} have`);
+    // (What has no hair has none, whatever is asked of it.)
+    const long = MATTERS[c.of].hair ? o.hair ?? MATTERS[c.of].hair : 0;
     if (want.number(long, `${what}'s hair`, 0, 0.4)) c.hair = round(long);
     return c;
 }
@@ -105,6 +105,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** A beam, plank, post or rafter from one place to another, its grain along it. */
         beam(from, to, o) {
+            // (Its two ends in one list, as a tube's points are, will do.)
+            if (Array.isArray(from?.[0]) && from.length === 2) [from, to, o] = [...from, o ?? (Array.isArray(to) ? undefined : to)];
             o = options(o, 'beam', ['wide', 'thick', 'round', 'ease']);
             const a = want.at(from, "beam's from"), b = want.at(to, "beam's to"), wide = want.number(o.wide ?? 0.15, "beam's wide", 0.004, 5);
             if (Math.hypot(...a.map((v, i) => v - b[i])) < 0.01) throw new RangeError('beam: it goes from a place to the same place');

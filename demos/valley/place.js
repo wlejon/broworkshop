@@ -140,10 +140,17 @@ async function make(scene, canvas, fit, loading, open, paints) {
     place.findDeer = () => {
         const { each } = host.world.herd, mid = ['x', 'z'].map((k) => each.reduce((s, d) => s + d[k], 0) / each.length);
         // (From down the valley, a little toward the stream.)
-        const way = [Math.sign(land.middle(mid[1]) - mid[0]) * 0.45, 0.89];
-        let off = 20;
-        while (each.some((d) => Math.hypot(mid[0] + off * way[0] - d.x, mid[1] + off * way[1] - d.z) < 29)) off++;
-        place.look([mid[0] + off * way[0], 1.6, mid[1] + off * way[1]], [mid[0], groundAt(...mid) + 0.8, mid[1]], 26);
+        const first = Math.atan2(Math.sign(land.middle(mid[1]) - mid[0]) * 0.45, 0.89), built = Object.values(host.world.things ?? {});
+        // (And where nothing that has been put there is close by or in between, if there is such a place.)
+        const from = (turn) => {
+            const way = [Math.sin(first + turn), Math.cos(first + turn)];
+            let off = 20;
+            while (each.some((d) => Math.hypot(mid[0] + off * way[0] - d.x, mid[1] + off * way[1] - d.z) < 29)) off++;
+            const past = Math.min(99, ...built.map((b) => { const x = b.x - mid[0], z = b.z - mid[1], t = Math.max(0, Math.min(off, x * way[0] + z * way[1])); return Math.hypot(x - t * way[0], z - t * way[1]) - 6 * t / off; }));
+            return { eye: [mid[0] + off * way[0], 1.6, mid[1] + off * way[1]], past };
+        };
+        const all = [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 2, -2, 3].map(from), { eye } = all.find((a) => a.past > 5) ?? all.sort((a, b) => b.past - a.past)[0];
+        place.look(eye, [mid[0], groundAt(...mid) + 0.8, mid[1]], 26);
     };
 
     // The land or the meadow is another: what is drawn of it is made again.

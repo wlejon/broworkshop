@@ -15,27 +15,31 @@ const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined 
  * The tools over the world of `host` (world/host.js). `land()` is the land as
  * it lies, `visitor()` who is there, `paint(shots)` resolves to their pictures
  * or null, `onMade({ id, what, ok, says, ms, pictures })` is told of each change tried.
+ * `drafts` holds what was last refused of each thing, { name, x, z, yaw, text }, for edit to mend.
  */
-export function keeperTools(host, { land, visitor, paint, onMade = () => {} }) {
+export function keeperTools(host, { land, visitor, paint, onMade = () => {}, drafts = new Map() }) {
     const images = (pictures) => pictures.map((image) => ({ type: 'image', image }));
 
     /** Try a thing as `put` has it, and let it in if all is well: the answer, with pictures. */
     async function make(id, put) {
         const t0 = Date.now(), was = host.things[id], tell = (ok, says, pictures = []) => onMade({ id, what: was ? 'changed' : 'made', ok, says, ms: Date.now() - t0, pictures });
+        // (What is refused is kept, so that a slip in it is mended and not the whole of it written again.)
+        const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ' Your code is kept: mend it with edit, which changes what you have just written.'; };
         let t;
         try { t = await host.try({ thing: id, put }); }
         catch (e) {
             const where = e.thing === id && e.line ? `line ${e.line}: ` : '';
             tell(false, `${where}${e.message}`);
-            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the valley is as it was. ${where}${e.message}${e.thing === id ? cited(put.text ?? was.text, e.line) : ''}`);
+            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the valley is as it was. ${where}${e.message}${e.thing === id ? cited(put.text ?? was.text, e.line) : ''}${keep()}`);
         }
         const { report, recipe } = t, wrong = report.notes.filter((n) => n.wrong).map((n) => n.wrong), notes = report.notes.filter((n) => n.note).map((n) => n.note);
         if (wrong.length) {
             t.drop();
             tell(false, wrong.join('; '));
-            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the valley is as it was: ${wrong.join('; ')}.`);
+            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the valley is as it was: ${wrong.join('; ')}.${keep()}`);
         }
         await t.keep();
+        drafts.delete(id);
         const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, an animal ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
         if (report.told.length) says.push(`On trial, ${report.told.join('. ')}.`);
         if (notes.length) says.push(`Mind: ${notes.join('; ')}.`);
@@ -46,7 +50,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {} }) {
         return { content: [{ type: 'text', text: says.join('\n') }, ...images(pictures ?? [])], details: {} };
     }
 
-    const known = (id) => host.things[id] ?? null;
+    const known = (id) => drafts.get(id) ?? host.things[id] ?? null;
     const none = (id) => errorResult(`there is no ${id} in the valley; there are ${[...Object.keys(host.things), ...host.rules].join(', ')}`);
     const places = { x: number('where it stands'), z: number('where it stands'), yaw: number('how it is turned, radians; 0 faces south (+z)') };
 
@@ -75,7 +79,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {} }) {
                     if (times !== 1) return errorResult(times ? `that piece occurs ${times} times in ${id}: give more of it, so that it is the only one` : `that piece is not in ${id} as you wrote it: read it, and copy it exactly`);
                     to = text.replace(find, () => replace ?? '');
                 }
-                if (!rule) return make(id, { text: to, ...(x !== undefined ? { x } : {}), ...(z !== undefined ? { z } : {}), ...(yaw !== undefined ? { yaw } : {}) });
+                if (!rule) return make(id, { ...(drafts.get(id) ?? {}), text: to, ...(x !== undefined ? { x } : {}), ...(z !== undefined ? { z } : {}), ...(yaw !== undefined ? { yaw } : {}) });
                 const t0 = Date.now(), tell = (ok, says) => onMade({ id, what: 'changed', ok, says, ms: Date.now() - t0, pictures: [] });
                 try { await host.change({ rule: id, text: to }); tell(true, 'a rule'); return textResult(`The rule ${id} is changed. It held through a day and a week on trial.`); }
                 catch (e) { tell(false, e.message); return errorResult(`the rule ${id} is as it was. ${e.line ? `Line ${e.line}: ` : ''}${e.message}${cited(to, e.line)}`); }
@@ -94,6 +98,8 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {} }) {
             async execute(_, { id }) {
                 if (!known(id)) return none(id);
                 const { name } = known(id);
+                drafts.delete(id);
+                if (!host.things[id]) return textResult(`${name} was not there yet; what you wrote of it is gone.`);
                 await host.change({ thing: id, put: null });
                 onMade({ id, what: 'removed', ok: true, says: '', ms: 0, pictures: [] });
                 return textResult(`${name} is gone.`);
