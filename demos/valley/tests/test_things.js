@@ -363,6 +363,14 @@ await test('a table is laid, and who takes a place at it sits there', async () =
     const at = ['guest', 'second', 'third'].map((n) => host.world.things[n]);
     eq(at.map((a) => a.riding.on), ['table', 'table', 'table']);
     eq(new Set(at.map((a) => a.riding.place)).size, 3);
+    // One can stand on it too.
+    const up = await host.try(sits('up', "world.ride('table', 'top');"));
+    check(!up.report.notes.some((n) => n.wrong) && up.recipe.beast, JSON.stringify(up.report.notes));
+    await up.keep();
+    await live(m, host, 2);
+    const stood = host.world.things.up;
+    check(stood.seat === undefined && stood.y - host.world.things.guest.y > 0.5, `on the table, not at it: ${stood.y} over ${host.world.things.guest.y}`);
+    await host.undo();
     // One who sits on nothing, with a seat near, is sent to it.
     const airy = await host.try({ thing: 'airy', put: { ...put('airy', "export function look(kit) { kit.figure({ high: 1.6 }); }\nexport function step(me) { me.seat = 0.45; }").put, x: table.x + 4, z: table.z + 3 } });
     check(airy.report.notes.some((n) => /nothing under it.*world\.ride\('table', 'seat'\)/.test(n.wrong)), JSON.stringify(airy.report.notes));

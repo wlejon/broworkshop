@@ -105,6 +105,8 @@ export function table(kit, o, want, say) {
     }
     kit.beam(P(legs[0], level + 0.2, 0), P(legs.at(-1), level + 0.2, 0), { wide: 0.07, ...look });
 
+    // (For whoever is to stand on it: at its end, clear of the dishes in the middle.)
+    kit.spot('top', P(Math.max(0, L / 2 - 0.32), top, 0), { yaw });
     let seats = 0;
     if (o.benches !== false) for (const g of [1, -1]) {
         const foot = (ground(-L / 3, g * out) + ground(L / 3, g * out)) / 2, up = 0.59 * H, long = L - 0.2, each = Math.max(1, Math.round(long / 0.72));
