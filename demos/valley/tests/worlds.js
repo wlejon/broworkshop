@@ -9,7 +9,7 @@ export const DAY = 86400, shipped = await shippedRules();
 export function made(text = null) {
     const store = { text, put: null, read: () => store.text, write: (t) => { store.text = t; }, aside: () => { store.put = store.text; store.text = null; } };
     const clock = { ms: 1e12 };
-    return { store, clock, open: () => openWorld({ store, shipped, now: () => clock.ms, seed: 7 }) };
+    return { store, clock, open: () => openWorld({ store, shipped, now: () => clock.ms, seed: 7, patience: 4000 }) };
 }
 
 export const soon = (ms = 1) => new Promise((r) => setTimeout(r, ms));

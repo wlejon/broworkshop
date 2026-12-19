@@ -10,6 +10,7 @@ import scene;
 import custom;
 import matter;
 import tile;
+import drift;
 
 struct Params {
     sizes: vec4<f32>,    // the widths (m) of gravel, litter, earth, turf
@@ -30,6 +31,7 @@ struct Params {
 const ACROSS: i32 = 64;
 const ALONG: i32 = 224;
 const CELL: f32 = 1.25;
+const NO_FIRE: vec2<f32> = vec2<f32>(100000.0, 100000.0);
 
 fn cell_of(i: i32, j: i32) -> f32 {
     if (i < 0 || j < 0 || i >= ACROSS || j >= ALONG) { return 1.0; }
@@ -53,6 +55,7 @@ pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
     v.pos = c.p;
     v.normal = c.normal;
     v.uv = c.at;
+    v.pos.y += drift::thick(vec3<f32>(v.uv.x, v.pos.y, v.uv.y), NO_FIRE);
     v.color = vec4<f32>(c.soil, c.grass, min(1.0, 0.5 * c.slope), grown(c.at.x, c.at.y));
     return v;
 }
@@ -187,6 +190,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     m.color *= 0.8 + 0.4 * broad;
     let wet = matter::wetness(y, m.height);
     m = matter::wetted(m, wet);
+    out.snow = drift::lies(vec3<f32>(uv.x, y, uv.y), NO_FIRE);
+    m.tilt *= 1.0 - 0.85 * out.snow * smoothstep(0.1, 0.5, scene::snow(y));
     out.normal = normalize(s.normal + vec3<f32>(m.tilt.x, 0.0, m.tilt.y) * params.fine);
     out.base_color = m.color * matter::caustics(uv, y, scene::camera.wind_params.x);
     out.roughness = mix(1.0, m.roughness, smoothstep(-0.012, 0.0, y));

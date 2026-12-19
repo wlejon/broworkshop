@@ -45,11 +45,15 @@ function pasture(world, about, from, least, most) {
     return best;
 }
 
-/** A place for one of them within r m of the herd's, off the others. */
-function spot(herd, { land, chance }, r) {
-    for (let i = 0; i < 40; i++) {
-        const a = chance() * 6.2832, q = r * Math.sqrt(chance()), x = herd.home[0] + q * Math.cos(a), z = herd.home[1] + q * Math.sin(a);
-        if (fits(land, x, z) && herd.each.every((d) => Math.hypot((d.to?.[0] ?? d.x) - x, (d.to?.[1] ?? d.z) - z) > 2.4)) return [x, z];
+/** Where one would stand when the herd is called there: anywhere it can get to, dry or a hand deep. */
+const bears = (land, x, z) => land.landAt(x, z) > -0.12 && land.slopeAt(x, z, 0.8) < 0.6;
+
+/** A place for one of them within r m of the herd's, off the others; under cover, if they are called to it and there is room. */
+function spot(herd, { land, chance, blocked, covered }, r) {
+    for (let i = 0; i < 80; i++) {
+        const a = chance() * 6.2832, q = r * Math.sqrt(chance()), x = herd.home[0] + q * Math.cos(a), z = herd.home[1] + q * Math.sin(a), called = !!herd.called;
+        if (called && i < 40 && !covered(x, z)) continue;
+        if ((called ? bears(land, x, z) : fits(land, x, z)) && !blocked(x, z) && herd.each.every((d) => Math.hypot((d.to?.[0] ?? d.x) - x, (d.to?.[1] ?? d.z) - z) > 2.4)) return [x, z];
     }
     return [...herd.home];
 }
@@ -87,7 +91,7 @@ export default {
     },
 
     step(world, dt, about) {
-        const { herd } = world, { land, meadow, chance, visitor, tell } = about, { each } = herd;
+        const { herd } = world, { land, meadow, chance, visitor, tell, blocked } = about, { each } = herd;
         const off = each.map((d) => (visitor ? away(d, visitor) : 1e9)), least = Math.min(...off);
         herd.fled = Math.max(0, herd.fled - dt);
         if (least < SHY && herd.fled <= 0) {
@@ -98,13 +102,24 @@ export default {
             herd.fled = 9;
             tell(`${each[off.indexOf(least)].name} took fright, and they ran.`);
         }
-        if (herd.fled <= 0 && land.pastEdge(...herd.home) < 3) {
+        // Called somewhere (a thing's world.callDeer), they come and stay by it as long as they are called.
+        const { called } = herd;
+        if (called && world.time > called.until) {
+            herd.called = null;
+            herd.home = pasture(world, about, herd.home, 6, 40) ?? herd.home;
+            for (const d of each) Object.assign(d, { to: spot(herd, about, 8), way: null, down: 0, left: 40 });
+        } else if (called && herd.fled <= 0 && Math.hypot(herd.home[0] - called.x, herd.home[1] - called.z) > 1) {
+            herd.home = [called.x, called.z];
+            for (const d of each) Object.assign(d, { to: spot(herd, about, 6), way: null, down: 0, look: 0, left: 120 });
+            tell('They were called, and came.');
+        }
+        if (herd.fled <= 0 && !called && land.pastEdge(...herd.home) < 3) {
             // The stream has come where they were.
             herd.home = pasture(world, about, herd.home, 4, 40) ?? herd.home;
             for (const d of each) Object.assign(d, { to: spot(herd, about, 8), way: null, down: 0, left: 40 });
             tell(`The water had come to their pasture: they went to the ${bank(land, herd.home)} bank.`);
         }
-        if ((herd.thirst -= dt) < 0 && herd.fled <= 0) {
+        if ((herd.thirst -= dt) < 0 && herd.fled <= 0 && !herd.called) {
             const at = ford(herd, about);
             herd.thirst = at ? within(THIRST, chance) : 20;
             if (at) {
@@ -129,7 +144,7 @@ export default {
                 else if (roll < (alert ? 0.6 : 0.25)) { d.to = null; d.down = 0; d.look = (chance() - 0.5) * 2; d.left = 4 + 7 * chance(); }
                 else {
                     const a = d.yaw + (chance() - 0.5) * 1.6, r = 0.4 + 1.1 * chance(), x = d.x + r * Math.sin(a), z = d.z + r * Math.cos(a);
-                    Object.assign(d, { to: fits(land, x, z) ? [x, z] : spot(herd, about, 8), down: 1, look: 0, left: 5 + 9 * chance() });
+                    Object.assign(d, { to: (herd.called ? bears : fits)(land, x, z) && !blocked(x, z) ? [x, z] : spot(herd, about, 8), down: 1, look: 0, left: 5 + 9 * chance() });
                 }
             }
             // It looks at what comes.
@@ -149,7 +164,14 @@ export default {
                         const ox = d.x - o.x, oz = d.z - o.z, r = Math.hypot(ox, oz);
                         if (o !== d && r < 2.4 && r > 1e-3) { const k = 1.6 * (1 - r / 2.4) / r; wx += ox * k; wz += oz * k; }
                     }
-                    const bend = bent(Math.atan2(wx, wz) - d.yaw), most = d.run ? 2.2 : 0.8, near = clamp(far / 1.5, 0, 1), ahead = clamp((2 - Math.abs(bend)) / 1.4, 0, 1);
+                    // (Round what is built, keeping to the side it has begun by.)
+                    let way = Math.atan2(wx, wz);
+                    for (let k = 0; k < 9; k++) {
+                        const side = d.side ?? 1, a = way + side * k * 0.35, b = way - side * k * 0.35, free = (c) => !blocked(d.x + 1.1 * Math.sin(c), d.z + 1.1 * Math.cos(c)) && !blocked(d.x + 0.5 * Math.sin(c), d.z + 0.5 * Math.cos(c));
+                        if (free(a)) { way = a; break; }
+                        if (free(b)) { way = b; d.side = -side; break; }
+                    }
+                    const bend = bent(way - d.yaw), most = d.run ? 2.2 : 0.8, near = clamp(far / 1.5, 0, 1), ahead = clamp((2 - Math.abs(bend)) / 1.4, 0, 1);
                     turn = clamp(2.5 * bend, -most, most);
                     going = (d.run ? RUN * (0.85 + 0.05 * i) * clamp(0.2 + far / 8, 0, 1) : (d.down > 0.5 ? 0.35 : WALK) * (0.25 + 0.75 * near)) * ahead;
                     if (d.run) d.look = 0;

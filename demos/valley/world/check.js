@@ -11,6 +11,18 @@ function unsound(v, where) {
     return null;
 }
 
+/** What is wrong with what a thing has made of itself, in words, or null. */
+export function wrongWithMe(me) {
+    for (const k of ['x', 'y', 'z', 'yaw']) if (!Number.isFinite(me[k])) return `me.${k} is ${me[k]}; it must stay a number`;
+    if (Math.abs(me.x) > 560 || Math.abs(me.z) > 560 || me.y < -20 || me.y > 400) return `it is at [${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)}], out of the valley`;
+    if (me.light !== undefined && !(me.light >= 0 && me.light <= 4)) return `me.light is ${me.light}; it goes from 0 to 4`;
+    if (me.parts !== undefined && (me.parts === null || typeof me.parts !== 'object')) return 'me.parts must hold an object for each part that moves, { name: { yaw, tilt, roll, x, y, z } }';
+    let text;
+    try { text = JSON.stringify(me); } catch { return 'what it keeps in me must be plain data: numbers, words, lists and objects'; }
+    if (text.length > 20000) return `it keeps ${text.length} characters in me; 20000 are the most`;
+    return unsound(me, 'me');
+}
+
 /** What is wrong in `world`, in words, or null. `meadow` is core.js's. */
 export function wrongIn(world, meadow) {
     const { grass, herd, sky } = world;
@@ -24,7 +36,7 @@ export function wrongIn(world, meadow) {
         if (wrong) return wrong;
     }
     if (!sky) return 'the sky is gone';
-    for (const k of ['grey', 'rain', 'pour', 'wet']) { const wrong = at(sky[k], `the sky's ${k}`, 0, 1); if (wrong) return wrong; }
+    for (const k of ['grey', 'rain', 'pour', 'wet', 'snow', 'cold', 'lying']) { const wrong = at(sky[k], `the sky's ${k}`, 0, 1); if (wrong) return wrong; }
     if (!Array.isArray(world.tale)) return 'the tale is gone';
     return unsound(world, 'world');
 }

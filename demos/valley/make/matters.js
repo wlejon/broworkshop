@@ -1,0 +1,28 @@
+// matters.js — what things can be made of: the number shaders/stuff.bk knows
+// each by, and what it is, in words, for whoever makes something of it.
+export const MATTERS = {
+    stone: { number: 0, is: 'grey rubble from the hills, mossy on top' },
+    sandstone: { number: 1, is: 'warm buff stone' },
+    slate: { number: 2, is: 'dark blue-grey, for roofs and slabs' },
+    mortar: { number: 3, is: 'lime mortar, pale and sandy' },
+    oak: { number: 4, is: 'weathered oak, silver brown' },
+    pine: { number: 5, is: 'new-sawn pine, pale yellow' },
+    bark: { number: 6, is: 'rough bark, for logs and limbs' },
+    thatch: { number: 7, is: 'straw or reed' },
+    iron: { number: 8, is: 'black wrought iron, a little rusted' },
+    bronze: { number: 9, is: 'old bronze, brown and green' },
+    gold: { number: 10, is: 'polished gold' },
+    plaster: { number: 11, is: 'limewashed plaster; takes any tint' },
+    paint: { number: 12, is: 'painted wood; takes any tint' },
+    cloth: { number: 13, is: 'woven cloth; takes any tint' },
+    leather: { number: 14, is: 'brown leather' },
+    hide: { number: 15, is: 'bare skin of a beast; takes any tint' },
+    fur: { number: 16, is: 'short fur; takes any tint' },
+    bone: { number: 17, is: 'bone, horn, teeth, ivory' },
+    moss: { number: 18, is: 'deep green moss' },
+    leaf: { number: 19, is: 'leaves; takes any tint' },
+    earth: { number: 20, is: 'brown earth' },
+    glass: { number: 21, is: 'dark smooth glass, or a wet eye' },
+    ice: { number: 22, is: 'pale blue ice' },
+    glow: { number: 23, is: 'shines by itself, in its tint: a flame, an eye in the dark, a lamp' },
+};

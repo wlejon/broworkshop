@@ -1,0 +1,108 @@
+// trial.js — what a thing comes to, before it is let into the world: a day and
+// a night of it lived through on a copy, and what it did there told in words
+// and numbers, so that whoever made it need not go and look for themselves.
+import { coveredAt, topAt } from "/app/world/solid.js";
+
+const DAY = 86400, AT = { noon: 12.5, dusk: 20.8, midnight: 0.5, dawn: 6.5 };
+/** s lived through at each of those hours, and with someone close by. */
+const LIVES = 40, CLOSE = 20;
+/** ms a tenth of a second of it may take, on the whole. */
+const SLOW = 2;
+
+const of1 = (v) => Math.round(v * 10) / 10;
+
+/** How a thing stands on the land: [{ wrong } or { note }] in words. */
+function footing(p, land) {
+    const notes = [], { box, cells } = p.solid, { home } = p;
+    if (p.recipe.beast) return notes;
+    const [w, h, d] = p.size, biggest = Math.max(w, d);
+    if (biggest > 80 || h > 60) notes.push({ wrong: `it is ${of1(w)} x ${of1(h)} x ${of1(d)} m: far too big for this valley. 1 is a metre` });
+    if (biggest < 0.03 && h < 0.03) notes.push({ wrong: `it is only ${(biggest * 100).toFixed(1)} cm across. 1 is a metre` });
+    // The gap between the land and its lowest, over the cells it stands in.
+    let least = 1e9, buried = 0, n = 0;
+    for (const [key, cell] of cells) {
+        const [i, k] = key.split(',').map(Number), ground = land.landAt((i + 0.5) * 0.2, (k + 0.5) * 0.2), low = cell.full.indexOf(1), high = cell.full.lastIndexOf(1);
+        if (low < 0) continue;
+        least = Math.min(least, p.solid.base + low * 0.25 - ground);
+        n++;
+        if (p.solid.base + (high + 1) * 0.25 < ground) buried++;
+    }
+    if (least > 0.5 && !p.code.step) notes.push({ wrong: `it hangs in the air: its lowest is ${of1(least)} m above the ground under it. kit.ground(x, z) is how high the ground is` });
+    if (n && buried / n > 0.75) notes.push({ wrong: `it is under the ground: its top is at ${of1(box[4] - home.y)} and the ground stands higher there. kit.ground(x, z) is how high the ground is` });
+    return notes;
+}
+
+/** What it stands in the same place as. */
+function crowding(id, placed) {
+    const { solid: { box: a } , recipe } = placed.get(id), notes = [];
+    if (recipe.beast) return notes;
+    for (const [other, p] of placed) {
+        if (other === id || p.recipe.beast) continue;
+        const b = p.solid.box, over = [0, 1, 2].map((k) => Math.min(a[k + 3], b[k + 3]) - Math.max(a[k], b[k]));
+        if (over.every((v) => v > 0.15)) notes.push({ note: `it runs into ${p.name} (${other}) by ${over.map(of1).join(' x ')} m; well enough if it is meant to touch it` });
+    }
+    return notes;
+}
+
+/**
+ * The report on a trial: `go(s)` lets time go by in this copy, `on(says)`
+ * looks over it and throws if anything has gone wrong. Resolves to
+ * { notes: [{ wrong } or { note }], told: [words], looks: what it is worth
+ * taking pictures of, [{ when, world: as it moves }], size, triangles }.
+ */
+export function report({ id, world, about, placed, go, on }) {
+    const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
+    const notes = p ? [...footing(p, land), ...crowding(id, placed)] : [];
+    const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
+    const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }) }); };
+    const where = (m) => {
+        const deep = -land.landAt(m.x, m.z), top = topAt(solids, m.x, m.z, land.landAt(m.x, m.z));
+        return `${of1(m.x)}, ${of1(m.z)}${deep > 0.02 ? ' in the stream' : ''}${coveredAt(solids, m.x, m.z, m.y) ? ', under cover' : top > land.landAt(m.x, m.z) + 0.4 && m.y > land.landAt(m.x, m.z) + 0.3 ? ', up on something' : ''}`;
+    };
+    about.visitor = null;
+    go(5);
+    on('in its first moments');
+    look('now');
+    for (const [when, hour] of Object.entries(AT)) {
+        to(hour);
+        on(`by ${when}`);
+        if (!p?.code.step) { if (when === 'noon' || when === 'midnight') look(when); continue; }
+        const from = { ...p.me }, seen = [];
+        let far = 0, last = [p.me.x, p.me.z], shown = 0, light = 0, moved = new Set();
+        for (let t = 0; t < LIVES; t++) {
+            go(1);
+            far += Math.hypot(p.me.x - last[0], p.me.z - last[1]);
+            last = [p.me.x, p.me.z];
+            if (p.me.shown !== false) shown++;
+            light = Math.max(light, p.me.light ?? 1);
+            for (const [name, part] of Object.entries(p.me.parts ?? {})) if (Object.values(part).some((v) => typeof v === 'number' && Math.abs(v) > 0.01)) moved.add(name);
+            if (t === LIVES >> 1) look(when);
+        }
+        on(`at ${when}`);
+        const has = p.recipe.lights.length || p.recipe.makes.some((m) => m.of === 'glow');
+        seen.push(shown === 0 ? 'out of sight' : shown < LIVES ? `in sight ${shown} of ${LIVES} s` : 'in sight');
+        seen.push(far < 0.5 ? `still, at ${where(p.me)}` : `went ${of1(far)} m in ${LIVES} s, from ${where(from)} to ${where(p.me)}`);
+        if (has) seen.push(light > 0.05 ? `its light at ${of1(light)}` : 'its light out');
+        if (moved.size) seen.push(`moving ${[...moved].slice(0, 6).join(', ')}`);
+        told.push(`at ${when}: ${seen.join('; ')}`);
+    }
+    // Someone by it, and then a week with nobody there.
+    const near = p ? p.me : world.herd.each[0], before = p ? { ...p.me } : null;
+    about.visitor = [near.x + 2.2, near.z + 1.6];
+    go(CLOSE);
+    on('with someone close by');
+    if (p?.code.step) {
+        const off = Math.hypot(p.me.x - before.x, p.me.z - before.z), hid = p.me.shown === false && before.shown !== false;
+        told.push(`with someone come close in the morning: ${hid ? 'it went out of sight' : off > 1 ? `it moved ${of1(off)} m` : 'it took no notice'}`);
+    }
+    about.visitor = null;
+    go(7 * DAY);
+    on('after a week');
+    if (p) {
+        const each = p.steps ? p.spent / p.steps : 0;
+        if (each > SLOW) notes.push({ wrong: `its step() takes ${each.toFixed(1)} ms each time, ten times a second; ${SLOW} ms is the most` });
+    }
+    const said = world.tale.slice(tale).map((t) => t.says), counted = new Map();
+    for (const s of said) counted.set(s, (counted.get(s) ?? 0) + 1);
+    return { notes, told, looks, size: p?.size.map(of1) ?? null, triangles: p?.triangles ?? 0, tale: [...counted].slice(-12).map(([s, n]) => (n > 1 ? `${s} (${n} times)` : s)) };
+}

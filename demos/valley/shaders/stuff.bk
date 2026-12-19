@@ -1,0 +1,252 @@
+// What the things in the valley are made of. Each vertex says what (its
+// colour's x, the numbers of make/matters.js), where it lies in the piece it
+// was cut from (uv and colour y, m), and which piece it is (colour z). A tint
+// is the mesh's own colour. Rain wets it, moss holds on stone, snow lies on it.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import matter;
+import hewn;
+
+struct Params {
+    tint: vec4<f32>,   // its colour, and in w whether it has one
+    lit: f32,          // how far up its own light is (`glow`), 0..1
+    wet: f32,          // how wet the weather has left all there is, 0..1
+    size: f32,         // the rock scan's width (m)
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+@binding(4, 2) var rock: texture2d<vec4<f32>>;
+@binding(4, 3) var rock_relief: texture2d<vec4<f32>>;
+@binding(4, 4) var moss: texture2d<vec4<f32>>;
+
+fn noise(p: vec3<f32>) -> vec4<f32> { return hewn::noise(field, p); }
+fn gray(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.3, 0.6, 0.1)); }
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.uv.x, v_in.uv.y, v_in.color.y, v_in.color.x);
+    v.v1 = vec4<f32>(v_in.color.z, v_in.normal.x, v_in.normal.y, v_in.normal.z);
+    return v;
+}
+
+// The rock's scan laid on q from the three sides it faces.
+fn rock_at(q: vec3<f32>, w: vec3<f32>) -> matter::Matter {
+    let c = rock.sample(custom::repeat, q.zy) * w.x + rock.sample(custom::repeat, q.xz) * w.y + rock.sample(custom::repeat, q.xy) * w.z;
+    let r = rock_relief.sample(custom::repeat, q.zy) * w.x + rock_relief.sample(custom::repeat, q.xz) * w.y + rock_relief.sample(custom::repeat, q.xy) * w.z;
+    return matter::read(c, r);
+}
+
+// What takes a tint: its own colour, or the one it is given.
+fn tinted(own: vec3<f32>) -> vec3<f32> { return mix(own, params.tint.xyz, params.tint.w); }
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let q = v.v0.xyz;
+    let what = floor(v.v0.w + 0.5) as i32;
+    let own = v.v1.x;
+    let p = v.world_pos;
+    let w = p + scene::camera.eye_world.xyz;
+    let n = normalize(s.normal);
+    let fine = hewn::grain_of(q);
+    let hand = noise(q * 0.9 + vec3<f32>(own * 3.1));
+    let close = noise(q * 6.0 + vec3<f32>(own));
+    let streak = noise(vec3<f32>(w.x * 1.3 + w.z * 1.1, w.y * 0.07, w.z * 0.9 - w.x * 0.4 + own)).x;
+    var color = vec3<f32>(0.5);
+    var rough: f32 = 0.7;
+    var metal: f32 = 0.0;
+    var high: f32 = 0.0;
+    var shine: f32 = 1.0;
+    var drinks: f32 = 1.0;     // how much darker it is wet
+    var green: f32 = 0.0;      // how readily moss holds on it
+    out.emissive = vec3<f32>(0.0);
+
+    if (what <= 2) {
+        let at = q / params.size + vec3<f32>(own * 7.1, own * 3.7, own * 5.3);
+        var k = pow(abs(normalize(v.v1.yzw)), vec3<f32>(4.0));
+        k = k / (k.x + k.y + k.z);
+        var m = rock_at(at, k);
+        let grain = rock_at(at.zxy * 5.3, k.zxy);
+        let near = smoothstep(14.0, 4.0, v.cam_dist);
+        m.color *= mix(1.0, clamp(gray(grain.color) / 0.16, 0.4, 2.0), 0.55 * near);
+        // (No two of the same bed: some warm, some blue, some dark.)
+        let tone = 0.62 + 0.62 * fract(own * 17.3);
+        let warm = fract(own * 41.7);
+        // (Weathered pale, and blotched with lichen.)
+        let lichen = smoothstep(0.52, 0.68, 0.6 * noise(q * 2.1 + own * 3.0).x + 0.4 * close.x);
+        color = (vec3<f32>(0.055) + 1.25 * mix(vec3<f32>(gray(m.color)), m.color, 0.4)) * tone * mix(vec3<f32>(0.97, 0.99, 1.0), vec3<f32>(1.16, 1.0, 0.80), warm);
+        color = mix(color, vec3<f32>(0.33, 0.33, 0.27) * (0.5 + 2.2 * gray(m.color)), 0.55 * lichen);
+        high = 0.010 * m.height + 0.0035 * grain.height * near;
+        rough = 0.82 + 0.14 * m.roughness;
+        green = 1.0;
+        if (what == 1) { color = mix(vec3<f32>(0.40, 0.29, 0.17), vec3<f32>(0.30, 0.20, 0.115), hand.x) * (0.45 + 2.6 * gray(m.color)) * tone; green = 0.6; }
+        if (what == 2) {
+            color = mix(vec3<f32>(0.060, 0.070, 0.084), vec3<f32>(0.10, 0.104, 0.108), hand.x) * (0.6 + 1.6 * gray(m.color)) * tone;
+            rough = 0.55;
+            high *= 0.4;
+            green = 0.5;
+        }
+        if (params.tint.w > 0.5) { color = params.tint.xyz * (0.45 + 3.4 * gray(m.color)) * (0.8 + 0.35 * tone); }
+        shine = 0.5;
+    } else if (what == 3) {
+        let grit = noise(q * 40.0);
+        color = mix(vec3<f32>(0.12, 0.107, 0.087), vec3<f32>(0.185, 0.167, 0.138), hand.x) * (0.7 + 0.6 * grit.x);
+        rough = 0.95;
+        high = 0.003 * grit.x + 0.004 * close.x;
+        shine = 0.3;
+        green = 0.8;
+    } else if (what == 4 || what == 5 || what == 12) {
+        var t: hewn::Wood;
+        if (what == 5) { t = hewn::wood(field, q, own, vec3<f32>(0.50, 0.35, 0.185), vec3<f32>(0.34, 0.195, 0.085), 0.011, 0.8, 0.15); }
+        else { t = hewn::wood(field, q, own, vec3<f32>(0.205, 0.165, 0.122), vec3<f32>(0.085, 0.062, 0.043), 0.006, 0.9, 0.8); }
+        color = t.color;
+        rough = 0.74 + 0.1 * t.pore;
+        high = -0.0008 * t.pore + 0.0005 * t.ring;
+        shine = 0.45;
+        green = 0.25;
+        if (what == 4) {
+            // (The weather takes the colour out of oak, most where the sun and the rain come.)
+            let gone = clamp(0.35 + 0.5 * n.y + 0.9 * (streak - 0.45), 0.0, 1.0);
+            color = mix(color, vec3<f32>(gray(color)) * vec3<f32>(1.30, 1.28, 1.22), 0.75 * gone);
+            if (params.tint.w > 0.5) { color = params.tint.xyz * (0.4 + 4.2 * gray(color)); }
+        }
+        if (what == 12) {
+            let worn = smoothstep(0.73, 0.79, 0.6 * noise(q * 2.3 + own).x + 0.4 * close.y);
+            color = mix(tinted(vec3<f32>(0.36, 0.06, 0.04)) * (0.82 + 0.3 * hand.x) * (1.0 - 0.3 * smoothstep(0.42, 0.8, streak)), color, worn);
+            rough = mix(0.38, 0.85, worn);
+            high = mix(0.0003 * t.ring, high - 0.0004, worn);
+            drinks = 0.4;
+        }
+    } else if (what == 6) {
+        // Bark: plates drawn out along the limb, cracked between.
+        let a = noise(vec3<f32>(q.x * 0.9, q.y * 5.0, q.z * 3.0 + own)).x;
+        let b = noise(vec3<f32>(q.x * 3.0, q.y * 17.0, own * 7.0)).x;
+        let crack = smoothstep(0.36, 0.56, 0.6 * a + 0.4 * b);
+        color = mix(vec3<f32>(0.026, 0.021, 0.017), mix(vec3<f32>(0.125, 0.10, 0.076), vec3<f32>(0.17, 0.155, 0.13), hand.y), crack) * (0.7 + 0.6 * close.x);
+        if (params.tint.w > 0.5) { color = params.tint.xyz * (0.25 + 0.9 * crack) * (0.7 + 0.6 * close.x); }
+        rough = 0.93;
+        high = 0.009 * crack + 0.002 * close.x;
+        shine = 0.3;
+        green = 0.75;
+    } else if (what == 7) {
+        let straw = noise(vec3<f32>(q.x * 60.0, q.y * 2.2, q.z * 60.0 + own));
+        color = mix(vec3<f32>(0.10, 0.077, 0.042), vec3<f32>(0.33, 0.255, 0.135), smoothstep(0.3, 0.7, straw.x)) * (0.75 + 0.5 * hand.x);
+        rough = 0.9;
+        high = 0.006 * straw.x;
+        shine = 0.35;
+        green = 0.5;
+    } else if (what == 8) {
+        let rust = smoothstep(0.50, 0.72, 0.6 * close.x + 0.4 * streak);
+        color = mix(vec3<f32>(0.036, 0.036, 0.039), vec3<f32>(0.145, 0.056, 0.022) * (0.6 + 0.8 * close.y), rust);
+        rough = mix(0.42, 0.9, rust);
+        metal = 1.0 - rust;
+        high = 0.0012 * hand.x + 0.0007 * rust * close.x;
+        drinks = 0.5;
+    } else if (what == 9) {
+        let old = smoothstep(0.46, 0.66, 0.5 * streak + 0.5 * close.x + 0.15 * n.y);
+        color = mix(vec3<f32>(0.33, 0.19, 0.085), vec3<f32>(0.105, 0.21, 0.165), old);
+        rough = mix(0.34, 0.8, old);
+        metal = 1.0 - 0.85 * old;
+        drinks = 0.3;
+    } else if (what == 10) {
+        color = vec3<f32>(0.95, 0.64, 0.24);
+        rough = 0.22 + 0.12 * close.x;
+        metal = 1.0;
+        drinks = 0.0;
+    } else if (what == 11) {
+        color = tinted(vec3<f32>(0.62, 0.59, 0.52)) * (0.86 + 0.24 * hand.x) * (1.0 - 0.28 * smoothstep(0.45, 0.85, streak) * (1.0 - n.y * n.y));
+        rough = 0.93;
+        high = 0.002 * close.x;
+        shine = 0.4;
+        green = 0.15;
+    } else if (what == 13) {
+        let weave = sin(q.x * 2100.0) * sin(q.y * 2100.0) * smoothstep(0.0016, 0.0005, fine);
+        color = tinted(vec3<f32>(0.26, 0.075, 0.055)) * (0.84 + 0.22 * hand.x + 0.12 * weave);
+        rough = 0.95;
+        high = 0.00012 * weave + 0.003 * hand.y;
+        shine = 0.25;
+    } else if (what == 14) {
+        color = tinted(vec3<f32>(0.135, 0.066, 0.032)) * (0.65 + 0.7 * hand.x);
+        rough = 0.55 + 0.2 * close.x;
+        high = 0.0007 * noise(q * 55.0).x;
+        drinks = 0.5;
+    } else if (what == 15) {
+        // Skin: creased where it folds, mottled, darker in its hollows.
+        let fold = noise(vec3<f32>(q.x * 3.0, q.y * 9.0, q.z * 9.0) + own);
+        let warts = smoothstep(0.62, 0.72, noise(q * 14.0 + own * 5.0).x);
+        color = tinted(vec3<f32>(0.155, 0.165, 0.115)) * (0.55 + 0.55 * hand.x + 0.4 * close.x) * (1.0 - 0.25 * warts);
+        rough = 0.62 - 0.12 * warts;
+        high = 0.004 * fold.x + 0.003 * warts;
+        drinks = 0.4;
+    } else if (what == 16) {
+        let lie = noise(vec3<f32>(q.x * 10.0, q.y * 90.0, q.z * 90.0) + own);
+        color = tinted(vec3<f32>(0.145, 0.088, 0.048)) * (0.45 + 0.75 * lie.x) * (0.75 + 0.5 * hand.x);
+        rough = 0.95;
+        high = 0.003 * lie.x;
+        shine = 0.3;
+        out.snow = 0.5;
+    } else if (what == 17) {
+        color = mix(vec3<f32>(0.62, 0.54, 0.40), vec3<f32>(0.30, 0.22, 0.135), smoothstep(0.4, 0.75, 0.6 * hand.x + 0.4 * close.x));
+        if (params.tint.w > 0.5) { color = params.tint.xyz * (0.7 + 0.5 * hand.x); }
+        rough = 0.45;
+        high = 0.0007 * noise(vec3<f32>(q.x * 2.0, q.y * 60.0, q.z * 60.0)).x;
+        drinks = 0.2;
+    } else if (what == 18) {
+        let g = moss.sample(custom::repeat, q.xz / 0.5 + vec2<f32>(q.y * 1.7, own));
+        color = matter::moss_of(g, 0.2);
+        rough = 0.9;
+        high = 0.012 * g.w;
+        shine = 0.1;
+    } else if (what == 19) {
+        color = tinted(vec3<f32>(0.062, 0.105, 0.022)) * (0.6 + 0.8 * hand.x);
+        rough = 0.6;
+        drinks = 0.3;
+    } else if (what == 20) {
+        color = tinted(vec3<f32>(0.075, 0.053, 0.035)) * (0.5 + 1.0 * close.x);
+        rough = 0.97;
+        high = 0.012 * close.x + 0.003 * noise(q * 24.0).x;
+        shine = 0.2;
+    } else if (what == 21) {
+        color = tinted(vec3<f32>(0.012, 0.014, 0.016));
+        rough = 0.05;
+        drinks = 0.0;
+    } else if (what == 22) {
+        color = tinted(vec3<f32>(0.44, 0.58, 0.66)) * (0.75 + 0.4 * hand.x);
+        rough = 0.12 + 0.3 * close.x;
+        high = 0.002 * close.x;
+        drinks = 0.0;
+    } else {
+        let flame = mix(vec3<f32>(1.0, 0.56, 0.2), params.tint.xyz, params.tint.w);
+        color = flame * 0.25;
+        // (Seen by day as by night: it is as bright as the eye is open.)
+        out.emissive = flame * params.lit * (0.85 + 0.3 * hand.x) * 900.0;
+        rough = 0.4;
+        drinks = 0.0;
+    }
+
+    if (green > 0.0 && params.tint.w < 0.5) {
+        // Moss, on what faces up and where the damp comes up from the ground.
+        let g = moss.sample(custom::repeat, w.xz / 0.5 + vec2<f32>(w.y * 0.7, w.y * 0.4));
+        let broad = noise(w * 0.35).x;
+        let hold = 0.75 * n.y + 1.5 * (broad - 0.5) + 0.35 * (g.w - 0.5) + 0.45 * smoothstep(1.1, 0.1, w.y) - 0.22;
+        let lies = green * smoothstep(0.12, 0.42, hold);
+        color = mix(color, matter::moss_of(g, 0.35), lies);
+        rough = mix(rough, 0.9, lies);
+        high += 0.008 * lies * g.w;
+        shine *= 1.0 - 0.7 * lies;
+    }
+    // (By the water's edge it is always wet, and dark with it.)
+    let wet = max(params.wet * clamp(0.55 + 0.6 * n.y, 0.0, 1.0), smoothstep(0.20, 0.03, w.y + 0.05 * (close.x - 0.5)));
+    color *= 1.0 - 0.45 * wet * drinks;
+    rough = mix(rough, 0.28, 0.65 * wet);
+    out.normal = hewn::bumped(n, p, high * smoothstep(0.02, 0.004, fine));
+    out.base_color = color;
+    out.roughness = clamp(rough, 0.04, 1.0);
+    out.metallic = metal;
+    out.specular = mix(shine, 1.0, 0.6 * wet);
+    if (what != 16) { out.snow = select(w.y > 0.04, 1.0, 0.0); }
+    if (what == 23) { out.snow = 0.0; }
+    return out;
+}

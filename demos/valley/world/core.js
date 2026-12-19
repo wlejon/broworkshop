@@ -1,20 +1,35 @@
-// core.js — the world as it goes on, in a Worker of its own (host.js makes it,
-// with the rules written into the Worker's script). It holds the world's state
-// and the land, has each rule go on with its part of it, and answers the host.
-// It reads no clock and keeps no file: the time that has gone by is told it.
+// core.js — the world as it goes on, in a confined Worker of its own (host.js
+// makes it, with the rules and the things written into the Worker's script).
+// It holds the world's state and the land, has each rule and each thing go on
+// with its part of it, and answers the host. It reads no clock and keeps no
+// file: the time that has gone by is told it.
 import { createLand, cellAt, cellUnder, MEADOW } from "/app/world/land.js";
-import { wrongIn } from "/app/world/check.js";
+import { wrongIn, wrongWithMe } from "/app/world/check.js";
+import { build, createKit } from "/app/make/kit.js";
+import { builtAt, coveredAt, solidOf, standing, topAt } from "/app/world/solid.js";
+import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
 const MOMENT = 0.1, LIVED = 60, SLICE = 3600, SLICES = 720;
+/** s lived through at the end of a longer time, so that each is where it would be. */
+const SETTLES = 20;
 /** The hour a world begins at, and how much of its tale it keeps. */
 const FIRST = 8 * 3600, TALE = 200;
 
-/** Run the world by `rules`, { name: { begin, step, pass } }, as the host asks. */
-export function start(rules) {
-    let world = null, about = null;
+const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-    /** What a rule is given beside the world: the land, the visitor, the chance and the tale. */
+/** How dark it is at `hour`, 0 by day to 1 by night. */
+const darkAt = (hour) => Math.max(smooth(20, 21.5, hour), smooth(6, 4.8, hour));
+
+/**
+ * Run the world by `rules`, { name: { begin, step, pass } }, and `things`,
+ * { id: () => { look, start, step, pass } }, as the host asks.
+ */
+export function start(rules, things) {
+    let world = null, about = null, placed = new Map();
+
+    /** What a rule is given beside the world: the land, the visitors, the chance and the tale. */
     const aboutOf = (course) => {
         const land = createLand(course), n = MEADOW.across * MEADOW.along;
         // What each cell of the meadow can bear, by this course.
@@ -24,9 +39,10 @@ export function start(rules) {
             meadow.edge[q] = land.pastEdge(x, z);
             meadow.can[q] = meadow.edge[q] < 0 ? 0 : land.grassAt(x, z);
         }
+        const solids = [];
         return {
-            land, meadow,
-            /** Where the visitor is, [x, z], or null while none is there. */
+            land, meadow, solids,
+            /** Where a visitor is, [x, z], or null while none is there. */
             visitor: null,
             /** The next of the world's chances, 0 to 1: the same world goes on the same way. */
             chance() {
@@ -40,74 +56,192 @@ export function start(rules) {
                 world.tale.push({ time: world.time, says: String(says).slice(0, 200) });
                 if (world.tale.length > TALE) world.tale.splice(0, world.tale.length - TALE);
             },
+            /** Whether something built stands in the way at (x, z). */
+            blocked(x, z) { if (!builtAt(solids, x, z)) return false; const y = Math.max(0, land.landAt(x, z)); return standing(solids, x, z, y, y).blocked; },
+            /** Whether something built is over (x, z), to shelter under. */
+            covered(x, z) { return builtAt(solids, x, z) && coveredAt(solids, x, z, land.landAt(x, z)); },
+            /** The things of the world: [{ id, name, x, y, z, yaw, wide, high, shown }]. */
+            get things() { return [...placed].map(([id, p]) => seen(id, p)); },
+        };
+    };
+    const seen = (id, { name, me, size }) => ({ id, name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, wide: Math.max(size[0], size[2]), high: size[1], shown: me.shown !== false });
+
+    /** The world as a thing sees it: it changes nothing in it but itself. */
+    const viewOf = (id) => {
+        const { land, solids } = about, me = () => placed.get(id).me;
+        const stand = (x, z, y = 1e3) => (y > 900 ? topAt(solids, x, z, land.landAt(x, z)) : standing(solids, x, z, y, land.landAt(x, z)).y);
+        return {
+            get time() { return world.time; },
+            get hour() { return world.time / 3600 % 24; },
+            /** 0 by day to 1 by night. */
+            get night() { return darkAt(world.time / 3600 % 24); },
+            get sky() { return { grey: 0, rain: 0, snow: 0, wet: 0, cold: 0, lying: 0, ...world.sky }; },
+            /** The nearest visitor, { x, z, away }, or null. */
+            get visitor() { if (!about.visitor) return null; const [x, z] = about.visitor; return { x, z, away: Math.hypot(x - me().x, z - me().z) }; },
+            get deer() { return world.herd.each.map(({ name, x, z, stag }) => ({ name, x, z, stag, away: Math.hypot(x - me().x, z - me().z) })); },
+            get things() { return about.things.filter((t) => t.id !== id); },
+            /** The thing whose id or name has `name` in it, or null. */
+            thing(name) { const n = String(name).toLowerCase(); return about.things.find((t) => t.id !== id && (t.id === n || t.name.toLowerCase().includes(n) || t.id.includes(n))) ?? null; },
+            ground: (x, z) => land.landAt(x, z),
+            /** The top of whatever stands there, or the ground. */
+            top: (x, z) => stand(x, z),
+            /** How deep the stream is there, m; 0 off it. */
+            water: (x, z) => Math.max(0, -land.landAt(x, z)),
+            stream: (z) => ({ x: land.middle(z), half: land.halfWidth(z) }),
+            covered: (x, z) => about.covered(x, z),
+            blocked: (x, z) => about.blocked(x, z),
+            chance: () => about.chance(),
+            /** The deer come to `to` ({ x, z }) and stay by it for `seconds`, under cover if there is room; call again to keep them. */
+            callDeer(to, seconds = 60) {
+                const x = to?.x ?? to?.[0], z = to?.z ?? to?.[1];
+                if (!Number.isFinite(x) || !Number.isFinite(z)) throw new TypeError('callDeer: say where to, { x, z }');
+                world.herd.called = { x, z, until: world.time + clamp(seconds, 1, 7200) };
+            },
+            tell: (says) => about.tell(says),
+            distance: (a, b) => Math.hypot((a.x ?? a[0]) - (b.x ?? b[0]), (a.z ?? a[1]) - (b.z ?? b[1])),
+            /**
+             * Walk toward `to` ({ x, z } or [x, z]) at `speed` m/s, round what is in the way, for dt s:
+             * true once there (within `near` m). It wades no deeper than `wades` m.
+             */
+            walk(to, speed, dt, { near = 0.4, wades = 0.5 } = {}) {
+                const m = me(), tx = to.x ?? to[0], tz = to.z ?? to[1], far = Math.hypot(tx - m.x, tz - m.z);
+                if (!(far > near)) { m.going = 0; m.turn = 0; return true; }
+                const way = Math.atan2(tx - m.x, tz - m.z), ok = (a, r) => { const x = m.x + r * Math.sin(a), z = m.z + r * Math.cos(a), s = standing(solids, x, z, m.y, land.landAt(x, z), Math.min(1.4, placed.get(id).tall)); return !s.blocked && land.landAt(x, z) > -wades && s.y - m.y < 0.9 && Math.abs(s.y - m.y) < 1.6; };
+                let a = way;
+                // (Once it has set off round something it keeps to that side of it.)
+                const side = m.side ?? 1;
+                for (let k = 0; k <= 10; k++) { const off = k * 0.28; if (ok(way + side * off, Math.min(0.9, far))) { a = way + side * off; break; } if (ok(way - side * off, Math.min(0.9, far))) { a = way - side * off; m.side = -side; break; } if (k === 10) { m.going = 0; m.turn = 0; return false; } }
+                const bend = bent(a - m.yaw), most = speed > 2 ? 3 : 1.8;
+                m.turn = clamp(3 * bend, -most, most);
+                m.yaw += m.turn * dt;
+                m.going = speed * smooth(1.9, 0.5, Math.abs(bend)) * Math.min(1, 0.3 + far);
+                const x = m.x + m.going * dt * Math.sin(m.yaw), z = m.z + m.going * dt * Math.cos(m.yaw), s = standing(solids, x, z, m.y, land.landAt(x, z), Math.min(1.4, placed.get(id).tall));
+                if (!s.blocked && land.landAt(x, z) > -wades) { m.x = x; m.z = z; m.y = s.y; } else m.going = 0;
+                return false;
+            },
+            /** Stand still, turning to face `to` if it is given. */
+            stand(dt, to = null) {
+                const m = me();
+                m.going = 0;
+                m.turn = to ? clamp(3 * bent(Math.atan2((to.x ?? to[0]) - m.x, (to.z ?? to[1]) - m.z) - m.yaw), -1.8, 1.8) : 0;
+                m.yaw += m.turn * dt;
+            },
         };
     };
 
-    /** Let s seconds go by: lived through, or if they are many passed over. */
-    const go = (s) => {
-        if (s <= LIVED) {
-            for (let left = s; left > 1e-6; left -= MOMENT) {
-                const dt = Math.min(MOMENT, left);
-                world.time += dt;
-                for (const rule of Object.values(rules)) rule.step(world, dt, about);
-            }
-            return;
-        }
-        about.visitor = null;
-        const slice = Math.max(SLICE, s / SLICES);
-        for (let left = s; left > 1e-6; left -= slice) {
-            const dt = Math.min(slice, left);
-            world.time += dt;
-            for (const rule of Object.values(rules)) rule.pass(world, dt, about);
+    /** Take up the thing `id` as `at` has it: its code, its looks, where it is solid. */
+    const take = (id, { name, x, y, z, yaw, seed, body }) => {
+        const { land, solids } = about, code = things[id](), was = world.things[id];
+        const c = Math.cos(yaw), s = Math.sin(yaw), base = y ?? Math.max(0, land.landAt(x, z));
+        const { kit, recipe } = createKit({ seed, water: -base, ground: (lx, lz) => land.landAt(x + lx * c + lz * s, z + lz * c - lx * s) - base });
+        if (typeof code.look !== 'function') throw new Error('there is no look(kit): every thing has one, that makes what is seen of it');
+        code.look(kit);
+        const made = recipe();
+        if (!made.makes.length && !made.beast) throw new Error('look(kit) made nothing: call the kit\'s makers in it');
+        const { groups, triangles } = build(made);
+        const place = { x, y: base, z, yaw }, solid = solidOf(groups, place);
+        const size = made.makes.length ? [0, 1, 2].map((k) => solid.box[k + 3] - solid.box[k]) : [0.8, 1.2, 1.2];
+        const me = world.things[id] = was ?? { ...place };
+        // (One that stands is where it was put; one that goes about is where it has got to.)
+        if (!code.step) Object.assign(me, place);
+        const p = { name, me, code, recipe: made, solid, size, triangles, home: place, tall: Math.min(2, Math.max(0.4, made.beast ? 1.2 : size[1])), view: null, fault: null, spent: 0, steps: 0 };
+        placed.set(id, p);
+        if (!made.beast) solids.push(solid);
+        p.view = viewOf(id);
+        if (!was && code.start) code.start(me, p.view);
+        const wrong = wrongWithMe(me);
+        if (wrong) throw new Error(`after start(), ${wrong}`);
+    };
+
+    /** A thing's own turn: one that fails stands still from then on, and is told of. */
+    const turn = (id, p, seconds, how) => {
+        if (p.fault || !p.code[how]) return;
+        try {
+            const t = Date.now();
+            p.code[how](p.me, p.view, seconds);
+            p.spent += Date.now() - t;
+            p.steps++;
+            const wrong = wrongWithMe(p.me);
+            if (wrong) throw new Error(`after ${how}(), ${wrong}`);
+            // (What goes about is in nobody's way: only what stands where it was put is.)
+            const at = about.solids.indexOf(p.solid);
+            if (at >= 0 && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) about.solids.splice(at, 1);
+        } catch (e) {
+            p.fault = String(e?.stack || e);
+            // (What it spoilt of itself is as it was put there.)
+            if (wrongWithMe(p.me)) { for (const k of Object.keys(p.me)) delete p.me[k]; Object.assign(p.me, p.home); }
+            p.me.going = 0;
         }
     };
 
+    const moment = (dt) => {
+        world.time += dt;
+        for (const rule of Object.values(rules)) rule.step(world, dt, about);
+        for (const [id, p] of placed) turn(id, p, dt, 'step');
+    };
+    /** Let s seconds go by: lived through, or if they are many passed over, all but the last of them. */
+    const go = (s) => {
+        if (s <= LIVED) { for (let left = s; left > 1e-6; left -= MOMENT) moment(Math.min(MOMENT, left)); return; }
+        const visitor = about.visitor;
+        about.visitor = null;
+        const slice = Math.max(SLICE, s / SLICES);
+        for (let left = s - SETTLES; left > 1e-6; left -= slice) {
+            const dt = Math.min(slice, left);
+            world.time += dt;
+            for (const rule of Object.values(rules)) rule.pass(world, dt, about);
+            for (const [id, p] of placed) turn(id, p, dt, 'pass');
+        }
+        about.visitor = visitor;
+        for (let k = 0; k < SETTLES / MOMENT; k++) moment(MOMENT);
+    };
+
     const sound = () => { const wrong = wrongIn(world, about.meadow); if (wrong) throw new Error(wrong); };
+    const faults = () => [...placed].filter(([, p]) => p.fault).map(([id, p]) => ({ id, error: p.fault }));
+    const moving = () => { const { grass, tale, ...rest } = world; return { ...rest, faults: faults() }; };
+    const whole = () => ({ ...world, faults: faults() });
 
     const asked = {
-        /** Take up a world (null: begin one, by `seed`) on the land its course makes. */
-        open({ state, course, seed }) {
+        /** Take up a world (null: begin one, by `seed`) on the land its course makes, with the things at their places. */
+        open({ state, course, seed, places }) {
             world = state ?? { time: FIRST, chance: seed >>> 0, tale: [] };
+            delete world.faults;
+            world.things ??= {};
             about = aboutOf(course);
+            placed = new Map();
+            for (const id of Object.keys(world.things)) if (!places[id]) delete world.things[id];
+            for (const [id, at] of Object.entries(places)) {
+                try { take(id, at); }
+                catch (e) { const error = new Error(String(e?.stack || e)); error.thing = id; throw error; }
+            }
             for (const rule of Object.values(rules)) rule.begin(world, about);
             sound();
-            return world;
+            return { world: whole(), recipes: Object.fromEntries([...placed].map(([id, p]) => [id, p.recipe])) };
         },
-        /** Go on s seconds with the visitor at `visitor`. `whole` asks for all of the world, not only what moves. */
-        go({ seconds, visitor, whole }) {
+        /** Go on s seconds with the visitor at `visitor`. `all` asks for all of the world, not only what moves. */
+        go({ seconds, visitor, all }) {
             about.visitor = visitor;
             go(seconds);
             sound();
-            if (whole) return world;
-            const { grass, tale, ...moving } = world;
-            return moving;
+            return all ? whole() : moving();
         },
         /**
-         * Try the rules on this world, which is spoilt by it: someone far off,
-         * someone come close, and a week with nobody there.
+         * Try it on this world, which is spoilt by it: a day and a night of it,
+         * someone come close, and a week with nobody there. `of` is the thing
+         * the trial is for, if it is for one: what it did is told (trial.js).
          */
-        trial() {
+        trial({ of: id }) {
             const names = world.herd.each.map((d) => d.name).join(), on = (says) => {
                 sound();
                 if (world.herd.each.map((d) => d.name).join() !== names) throw new Error(`${says}, the deer were not the same deer`);
+                for (const { id: of, error } of faults()) { const e = new Error(error); e.thing = of; e.when = says; throw e; }
             };
-            about.visitor = null;
-            go(20);
-            on('after a moment');
-            about.visitor = [world.herd.each[0].x + 3, world.herd.each[0].z + 3];
-            go(20);
-            on('with someone by');
-            go(7 * 86400);
-            on('after a week');
-            go(20);
-            on('after a week and a moment');
-            return true;
+            return report({ id, world, about, placed, go, on });
         },
     };
 
     onmessage = ({ data: { id, ask, ...more } }) => {
         try { postMessage({ id, got: asked[ask](more) }); }
-        catch (e) { postMessage({ id, error: String(e?.stack || e) }); }
+        catch (e) { postMessage({ id, error: String(e?.stack || e), thing: e?.thing ?? null, when: e?.when ?? null }); }
     };
     for (const [name, rule] of Object.entries(rules)) for (const part of ['begin', 'step', 'pass']) {
         if (typeof rule?.[part] !== 'function') throw new Error(`the rule ${name} has no ${part}(world, ...)`);

@@ -1,114 +1,47 @@
 // host.js — keeps a world: its record (all that is saved of it), the Worker it
-// runs in (core.js), and the one way anything in it is changed. A change, be
-// it to a rule or to the stream, is the same thing: a second Worker is made
+// runs in (runner.js, core.js), and the one way anything in it is changed. A
+// change, be it to a rule or to a thing, is the same: a second Worker is made
 // with it, goes through it on a copy of the world while the first goes on, and
-// only if that holds is the world handed over to it. So a rule that does not
+// only if that holds is the world handed over to it. So code that does not
 // compile, throws, never ends or breaks the world changes nothing.
 import { wrongWith } from "/app/world/land.js";
+import { ChangeError, createRunner } from "/app/world/runner.js";
 
-/** ms a Worker is given to come up, to go through a trial, and to answer while the world goes on. */
-const UP = 5000, TRIAL = 5000, ANSWER = 5000, LOOK = 100;
+export { ChangeError };
+
+/** ms a Worker is given to answer while the world goes on. */
+const ANSWER = 10000;
 /** s of the world to a tick; ms between whole worlds kept, and between saves. */
 const TICK = 0.1, WHOLE = 2000, SAVES = 30000;
 /** How many changes can be undone. */
 const KEPT = 100;
 
-/** What went wrong in a change, for who made it: `rule` and `line` are where, if it was in a rule. */
-export class ChangeError extends Error {
-    constructor(message, rule = null, line = null) { super(message); Object.assign(this, { name: 'ChangeError', rule, line }); }
-}
-
-/** The script of a Worker that runs the world by `sources` ({ name: text }), and where in it each rule's text begins. */
-function script(sources) {
-    const lines = ['import { start } from "/app/world/core.js";', 'const rules = {};'], starts = [];
-    for (const [name, text] of Object.entries(sources)) {
-        const from = /^export default\b/m;
-        if (!from.test(text)) throw new ChangeError('a rule is written `export default { begin, step, pass }`', name);
-        lines.push(`rules[${JSON.stringify(name)}] = (() => {`);
-        starts.push({ name, first: lines.length + 1, last: lines.length + text.split('\n').length });
-        lines.push(...text.replace(from, 'return').split('\n'), '})();');
-    }
-    lines.push('start(rules);');
-    return { text: lines.join('\n'), starts };
-}
-
-/** A Worker that runs the world: ask(what, with, ms) resolves to its answer. */
-function createRunner(sources) {
-    const { text, starts } = script(sources), url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
-    const worker = new Worker(url, { type: 'module' }), waiting = new Map();
-    let next = 1, ended = null;
-    /** The Worker's own words for what went wrong, as they are of use to who wrote the rule. */
-    const told = (says) => {
-        const first = says.split('\n')[0];
-        for (const [, l] of says.matchAll(/blob-worker-\d+\.js:(\d+)/g)) {
-            const at = starts.find((s) => Number(l) >= s.first && Number(l) <= s.last);
-            if (at) return new ChangeError(first.replace(/\S*blob-worker-\d+\.js:\d+:\d+: /, '').replace(/^(\w*Error: )(error: )/, '$1'), at.name, Number(l) - at.first + 1);
-        }
-        return new ChangeError(first.replace(/^Error: /, ''));
-    };
-    const end = (error) => {
-        if (ended) return;
-        ended = error;
-        worker.terminate();
-        URL.revokeObjectURL(url);
-        for (const w of waiting.values()) { clearInterval(w.timer); w.no(error); }
-        waiting.clear();
-    };
-    const wait = (id, ms, late) => new Promise((yes, no) => {
-        if (ended) { no(ended); return; }
-        // (Counted by short looks at the clock, none for more than it was set:
-        // a machine put to sleep meanwhile has not kept anyone waiting.)
-        let spent = 0, last = Date.now();
-        const timer = setInterval(() => {
-            const t = Date.now();
-            spent += Math.min(2 * LOOK, Math.max(0, t - last));
-            last = t;
-            if (spent >= ms) end(new ChangeError(late));
-        }, LOOK);
-        waiting.set(id, { yes, no, timer });
-    });
-    worker.onmessage = ({ data }) => {
-        const w = waiting.get(data.up ? 0 : data.id);
-        if (!w) return;
-        waiting.delete(data.up ? 0 : data.id);
-        clearInterval(w.timer);
-        if (data.error) w.no(told(data.error)); else w.yes(data.got);
-    };
-    worker.onerror = (e) => { e.preventDefault?.(); end(told(String(e.message))); };
-    const up = wait(0, UP, 'it never came up');
-    up.catch(() => {});
-    return {
-        async ask(ask, more = {}, ms = ANSWER) {
-            await up;
-            const id = next++, got = wait(id, ms, 'it never came to an end');
-            if (!ended) worker.postMessage({ id, ask, ...more });
-            return got;
-        },
-        end: () => end(new ChangeError('ended')),
-    };
-}
-
 /** A world as it is written down, and as it is read. */
-const written = (world) => ({ ...world, grass: Array.from(world.grass, (g) => Math.round(g * 1000) / 1000) });
+const written = ({ faults, ...world }) => ({ ...world, grass: Array.from(world.grass, (g) => Math.round(g * 1000) / 1000) });
 const read = (world) => ({ ...world, grass: Float32Array.from(world.grass) });
+const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id, { text, ...at }]) => [id, at]));
 
 /**
  * Open the world `store` keeps ({ read() -> text or null, write(text), aside()
  * }, store.js), or begin one there. `shipped` is the text of each rule as it
- * comes with the app; `now()` the time, ms. Resolves to the world's host:
+ * comes with the app; `now()` the time, ms; `patience` the ms a Worker is given
+ * to go through a trial or a long time. Resolves to the world's host:
  *
  *  world        the world as last heard of (its `grass` and `tale` up to 2 s old)
+ *  things       { id: { name, text, x, z, yaw, seed, made } }: what has been put in it; recipes: what each is made of, by id
  *  course       the stream's moves (land.js)
  *  rule(name)   a rule's text, shipped(name) as it came; `rules` their names; changed(name) whether it is as it came no more
  *  since        { seconds, tale, mended }: how long nobody was here, what came about, what had to be put back
  *  go(visitor)  let the time that has passed go by, the visitor at [x, z] or null
  *  skip(s)      let s seconds more go by
- *  change(what) { rule, text } or { course }: resolves when it is so, rejects with a ChangeError if it cannot be
+ *  try(what)    what a change would come to, nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
+ *  change(what) { rule, text }, { thing: id, put: { name, text, x, z, yaw } or null } or { course }: tried, and resolves when it is so
+ *  weather(fall, s) the weather that is wanted for s seconds: 'snow', 'rain', 'clear', or null for the sky's own
  *  undo(), redo(), past, ahead      and what each would put back, in words
- *  onChange(what)  called when `course` or a rule has become another; onTrouble(error) when one had to be put back
+ *  onChange(what)  called when `course`, a rule or a thing has become another; onTrouble(error) when one had to be put back, or stands still for a fault in it
  *  save(), close()
  */
-export async function openWorld({ store, shipped, now, seed = 1 }) {
+export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL = 10000 }) {
     const names = Object.keys(shipped);
     let record = null, spoilt = false;
     const text = store.read();
@@ -119,15 +52,19 @@ export async function openWorld({ store, shipped, now, seed = 1 }) {
         } catch { store.aside(); record = null; spoilt = true; }
     }
     record ??= { course: [], rules: {}, past: [], ahead: [], world: null, at: now() };
+    record.things ??= {};
+    record.made ??= 0;
 
-    const sources = () => Object.fromEntries(names.map((n) => [n, record.rules[n] ?? shipped[n]]));
-    let runner = null, kept = record.world ? read(record.world) : null, keptAt = record.at, gone = record.at, world = kept;
+    const sources = (rules = record.rules) => Object.fromEntries(names.map((n) => [n, rules[n] ?? shipped[n]]));
+    let runner = null, kept = record.world ? read(record.world) : null, keptAt = record.at, gone = record.at, world = kept, recipes = {};
     let asking = null, wholeAt = 0, owed = 0, changing = Promise.resolve(), closed = false, savedAt = now();
-    const failed = new Set(), mended = [];
+    const failed = new Set(), mended = [], faulty = new Map();
 
     const host = {
         get world() { return world; },
         get course() { return record.course; },
+        get things() { return record.things; },
+        get recipes() { return recipes; },
         rules: names,
         rule: (name) => sources()[name],
         shipped: (name) => shipped[name],
@@ -139,47 +76,72 @@ export async function openWorld({ store, shipped, now, seed = 1 }) {
         trying: false,
     };
 
-    const keep = (whole, at) => { kept = world = whole; keptAt = at; wholeAt = at; };
+    /** What a thing's fault is, told once for each way it is made. */
+    const hear = (faults = []) => {
+        for (const { id, error } of faults) {
+            const made = record.things[id]?.made;
+            if (made === undefined || faulty.get(id) === made) continue;
+            faulty.set(id, made);
+            host.onTrouble?.(runner.told(error, { thing: id }));
+        }
+    };
+    const keep = (whole, at) => { hear(whole.faults); kept = world = whole; keptAt = at; wholeAt = at; };
     const save = () => {
         if (!kept) return;
-        const { course, rules, past, ahead } = record;
-        store.write(JSON.stringify({ course, rules, past, ahead, at: keptAt, world: written(kept) }));
+        const { course, rules, things, past, ahead, made } = record;
+        store.write(JSON.stringify({ course, rules, things, past, ahead, made, at: keptAt, world: written(kept) }));
         savedAt = now();
     };
+    const open = (r, state, { course, things }) => r.ask('open', { state, course, seed, places: placesOf(things) }, TRIAL);
 
-    /** A rule of the running world has failed it: that rule as it was before, the world as it last was whole. */
+    /** Something in the running world has failed it, or never ended: that is put back or taken out, and the world as it last was whole. */
     const mend = async (error) => {
         runner?.end();
         for (let e = error; ;) {
-            // (It may have failed in a rule that is as it came, by what another did to the world, or never have
-            // ended, and then nobody knows where: so if not the one that failed, the last to be changed.)
+            // (What failed, if it is known and not as it came; else the last that was made or changed.)
             const edited = (n) => record.rules[n] !== undefined;
-            const name = edited(e.rule) ? e.rule : record.past.findLast((c) => edited(c.rule))?.rule ?? names.find(edited);
-            if (!name) throw e;
-            const bad = record.rules[name], line = e.line ? `, ${e.rule} line ${e.line}` : '';
-            failed.add(bad);
-            const was = record.past.filter((c) => c.rule === name).map((c) => c.was ?? shipped[name]).findLast((t) => !failed.has(t)) ?? shipped[name];
-            if (was === shipped[name]) delete record.rules[name]; else record.rules[name] = was;
-            const says = `the rule ${name} was put back: ${e.message}${line}`;
-            record.past.push({ rule: name, was: bad, is: record.rules[name] ?? null, says });
+            const last = record.past.findLast((c) => (c.thing ? record.things[c.thing] && c.is : edited(c.rule)));
+            const thing = e.thing && record.things[e.thing] ? e.thing : !edited(e.rule) && last?.thing ? last.thing : null;
+            const line = e.line ? `, ${e.rule ?? 'its'} line ${e.line}` : '';
+            let says, what;
+            if (thing) {
+                const bad = record.things[thing];
+                says = `${bad.name} was taken away: ${e.message}${line}`;
+                record.things = { ...record.things };
+                delete record.things[thing];
+                record.past.push({ thing, was: bad, is: null, says });
+                what = { thing };
+            } else {
+                const name = edited(e.rule) ? e.rule : last?.rule ?? names.find(edited);
+                if (!name) throw e;
+                const bad = record.rules[name];
+                failed.add(bad);
+                const was = record.past.filter((c) => c.rule === name).map((c) => c.was ?? shipped[name]).findLast((t) => !failed.has(t)) ?? shipped[name];
+                if (was === shipped[name]) delete record.rules[name]; else record.rules[name] = was;
+                says = `the rule ${name} was put back: ${e.message}${line}`;
+                record.past.push({ rule: name, was: bad, is: record.rules[name] ?? null, says });
+                what = { rule: name };
+            }
             mended.push(says);
             try {
-                runner = createRunner(sources());
-                keep(await runner.ask('open', { state: kept, course: record.course, seed }), keptAt);
+                runner = createRunner(sources(), record.things);
+                const got = await open(runner, kept, record);
+                recipes = got.recipes;
+                keep(got.world, keptAt);
                 gone = keptAt;
-                host.onChange?.({ rule: name });
-                host.onTrouble?.(new ChangeError(says, name, e.line));
+                host.onChange?.(what);
+                host.onTrouble?.(new ChangeError(says, { ...what, line: e.line }));
                 return;
-            } catch (again) { runner.end(); e = again; }
+            } catch (again) { runner?.end(); e = again; }
         }
     };
 
     /** One step of the running world: s seconds of it, up to the time `at`. */
-    const step = async (seconds, visitor, whole, at) => {
+    const step = async (seconds, visitor, all, at) => {
         try {
-            const got = await runner.ask('go', { seconds, visitor, whole });
+            const got = await runner.ask('go', { seconds, visitor, all }, seconds > 60 ? TRIAL : ANSWER);
             gone = at;
-            if (whole) keep(got, at); else world = { ...got, grass: world.grass, tale: world.tale };
+            if (all) keep(got, at); else { hear(got.faults); world = { ...got, grass: world.grass, tale: world.tale }; }
         } catch (e) {
             if (closed) return;
             // (With the app's own rules failing too there is no world to go on with: what was saved stays as it is.)
@@ -209,24 +171,36 @@ export async function openWorld({ store, shipped, now, seed = 1 }) {
         });
     };
     host.skip = (s) => { owed += Math.max(0, s); };
+    host.weather = (fall, seconds = 3600) => alone(async () => {
+        const at = now();
+        await step(Math.max(0, at - gone) / 1000, null, true, at);
+        const sky = { ...world.sky, asked: fall ? { fall, until: world.time + seconds } : null };
+        if (!fall) sky.until = 0;
+        keep((await open(runner, { ...world, sky }, record)).world, at);
+        save();
+    });
 
-    /** Make the world go on by `rules` and `course`, if it can. */
-    const turnTo = async (rules, course) => {
-        const wrong = wrongWith(course);
+    /** What the world would be by `to` ({ rules, course, things }): tried on a copy, and how to make it so. */
+    const tried = async (to, id = null) => {
+        const wrong = wrongWith(to.course);
         if (wrong) throw new ChangeError(wrong);
-        const next = createRunner(Object.fromEntries(names.map((n) => [n, rules[n] ?? shipped[n]])));
+        const next = createRunner(sources(to.rules), to.things);
         try {
-            await next.ask('open', { state: kept, course, seed });
-            await next.ask('trial', {}, TRIAL);
-            await alone(async () => {
-                const at = now(), whole = await runner.ask('go', { seconds: Math.max(0, at - gone) / 1000, visitor: null, whole: true });
-                const opened = await next.ask('open', { state: whole, course, seed });
-                runner.end();
-                runner = next;
-                gone = at;
-                Object.assign(record, { rules, course });
-                keep(opened, at);
-            });
+            const { recipes: made } = await open(next, kept, to), report = await next.ask('trial', { of: id }, TRIAL);
+            return {
+                report, recipes: made,
+                drop: () => next.end(),
+                keep: () => alone(async () => {
+                    const at = now(), whole = await runner.ask('go', { seconds: Math.max(0, at - gone) / 1000, visitor: null, all: true }, TRIAL);
+                    const got = await open(next, whole, to);
+                    runner.end();
+                    runner = next;
+                    gone = at;
+                    Object.assign(record, to);
+                    recipes = got.recipes;
+                    keep(got.world, at);
+                }),
+            };
         } catch (e) { next.end(); throw e; }
     };
     /** One change after another, each when the last is done. */
@@ -239,33 +213,62 @@ export async function openWorld({ store, shipped, now, seed = 1 }) {
         changing = done.catch(() => {});
         return done;
     };
-    /** Put `to` (`was` or `is` of the change c) in its place. */
-    const put = async (c, to) => {
-        const rules = { ...record.rules };
-        if (c.rule) { if (c[to] === null) delete rules[c.rule]; else rules[c.rule] = c[to]; }
-        try { await turnTo(rules, c.rule ? record.course : c[to]); }
-        catch (e) {
-            if (!(e instanceof ChangeError) || !c.rule || e.rule === c.rule) throw e;
-            // (What this rule did to the world may only have shown in another.)
-            throw new ChangeError(e.rule ? `${e.message} (in the rule ${e.rule}${e.line ? `, line ${e.line}` : ''})` : e.message, c.rule);
-        }
-        host.onChange?.(c.rule ? { rule: c.rule } : { course: record.course });
-        return c;
+    /** What the record would be with the change `c` as it `to` (`was` or `is`) has it. */
+    const withIt = (c, to) => {
+        const next = { rules: { ...record.rules }, course: record.course, things: { ...record.things } };
+        const [all, key] = c.rule ? [next.rules, c.rule] : c.thing ? [next.things, c.thing] : [next, 'course'];
+        if (c[to] === null) delete all[key]; else all[key] = c[to];
+        return next;
     };
-
-    host.change = ({ rule, text: is, course, says }) => inTurn(async () => {
-        let c;
-        if (rule !== undefined) {
-            if (!names.includes(rule)) throw new ChangeError(`there is no rule ${rule}`);
-            if (is === host.rule(rule)) return null;
-            c = { rule, was: record.rules[rule] ?? null, is: is === shipped[rule] ? null : String(is), says: says ?? `the rule ${rule} was changed` };
-        } else c = { was: record.course, is: course, says: says ?? 'the stream was moved' };
-        await put(c, 'is');
+    /** Try the change `c` as `to` has it. What it did to the world may only have shown in another: then that is told too. */
+    const trying = async (c, to) => {
+        try { return await tried(withIt(c, to), c[to] ? c.thing ?? null : null); }
+        catch (e) {
+            if (!(e instanceof ChangeError) || (!c.rule && !c.thing) || (c.rule ? e.rule === c.rule : e.thing === c.thing)) throw e;
+            const other = e.rule ? `the rule ${e.rule}` : e.thing ? `the thing ${e.thing}` : null;
+            throw new ChangeError(other ? `${e.message} (in ${other}${e.line ? `, line ${e.line}` : ''})` : e.message, { rule: c.rule, thing: c.thing });
+        }
+    };
+    const tell = (c) => host.onChange?.(c.rule ? { rule: c.rule } : c.thing ? { thing: c.thing } : { course: record.course });
+    const put = async (c, to) => { await (await trying(c, to)).keep(); tell(c); };
+    const enter = (c) => {
         record.past.push(c);
         if (record.past.length > KEPT) record.past.shift();
         record.ahead = [];
         save();
         return c;
+    };
+    /** The change `what` asks for, as the record has changes; null for none. */
+    const changeOf = ({ rule, text: is, thing, put: as, course, says }) => {
+        if (rule !== undefined) {
+            if (!names.includes(rule)) throw new ChangeError(`there is no rule ${rule}`);
+            if (is === host.rule(rule)) return null;
+            return { rule, was: record.rules[rule] ?? null, is: is === shipped[rule] ? null : String(is), says: says ?? `the rule ${rule} was changed` };
+        }
+        if (thing !== undefined) {
+            const was = record.things[thing] ?? null;
+            if (!as) return was && { thing, was, is: null, says: says ?? `${was.name} was taken away` };
+            const made = ++record.made, now1 = { name: thing, x: 0, z: 0, yaw: 0, seed: made % 9973, ...was, ...as, made };
+            return { thing, was, is: now1, says: says ?? (was ? `${now1.name} was changed` : `${now1.name} was made`) };
+        }
+        return { was: record.course, is: course, says: says ?? 'the stream was moved' };
+    };
+
+    host.try = (what) => inTurn(async () => {
+        const c = changeOf(what);
+        if (!c) return null;
+        const t = await trying(c, 'is');
+        return {
+            report: t.report, change: c, recipe: c.thing ? t.recipes[c.thing] : null, drop: t.drop,
+            /** Make it so. (Nothing else may have been changed since.) */
+            keep: () => inTurn(async () => { await t.keep(); tell(c); return enter(c); }),
+        };
+    });
+    host.change = (what) => inTurn(async () => {
+        const c = changeOf(what);
+        if (!c) return null;
+        await put(c, 'is');
+        return enter(c);
     });
     host.undo = () => inTurn(async () => {
         const c = record.past.at(-1);
@@ -291,8 +294,10 @@ export async function openWorld({ store, shipped, now, seed = 1 }) {
     // Take it up where it was left, and let the time since then go by in it.
     const left = kept, away = left ? Math.max(0, (now() - record.at) / 1000) : 0, toldTo = left?.time ?? 0;
     try {
-        runner = createRunner(sources());
-        keep(await runner.ask('open', { state: left, course: record.course, seed }), record.at);
+        runner = createRunner(sources(), record.things);
+        const got = await open(runner, left, record);
+        recipes = got.recipes;
+        keep(got.world, record.at);
     } catch (e) { await mend(e); }
     const at = now();
     await step(Math.max(0, at - gone) / 1000, null, true, at);

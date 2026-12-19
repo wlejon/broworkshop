@@ -19,6 +19,7 @@ import { createCountry, relay } from "/app/country.js";
 import { createHerd } from "/app/herd.js";
 import { createHands } from "/app/hands.js";
 import { createPace } from "/app/pace.js";
+import { createThings } from "/app/things.js";
 import { openWorld } from "/app/world/host.js";
 import { fileStore, shippedRules } from "/app/world/store.js";
 import { REACH } from "/app/world/land.js";
@@ -110,11 +111,13 @@ async function make(scene, canvas, loading, store, now) {
     const day = createDay(scene, { sun, ground: [0.09, 0.1, 0.06], haze, clouds, sunWay: SUN, moonWay: MOON });
     const weather = await createWeather(scene, { day, breeze, groundAt });
 
+    const things = createThings(scene, { textures: { field: clouds.field, ...rock }, size: scans.rock.size });
+
     await loading.step('deer');
     const herd = await createHerd(scene, land, host.world.herd);
 
     const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 46 }, tread = (x, z) => treadAt(land.landAt, x, z);
-    const place = { scene, host, country, land, terrain, water, day, weather, clouds, herd, cam, grass, about, changed: 0 };
+    const place = { scene, host, country, land, terrain, water, day, weather, clouds, herd, things, cam, grass, about, changed: 0 };
     /** Stand at (x, z), `up` m over the ground, and look at (tx, ty, tz). */
     place.look = ([x, up, z], [tx, ty, tz], fov = 46) => {
         const y = Math.max(0, groundAt(x, z)) + up, d = [tx - x, ty - y, tz - z];
