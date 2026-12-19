@@ -18,6 +18,7 @@ import { noise, smooth } from "/lib/nature/noise.js";
 import { createCountry, relay } from "/app/country.js";
 import { createHerd } from "/app/herd.js";
 import { createHands } from "/app/hands.js";
+import { createPace } from "/app/pace.js";
 import { openWorld } from "/app/world/host.js";
 import { fileStore, shippedRules } from "/app/world/store.js";
 import { REACH } from "/app/world/land.js";
@@ -161,6 +162,7 @@ async function make(scene, canvas, loading, store, now) {
     const hands = createHands(place, canvas);
     place.hands = hands;
 
+    const pace = createPace(scene);
     let last = performance.now(), told = host.world, age = 0, hour = -1;
     place.update = (dt) => {
         const { eye } = cam;
@@ -186,6 +188,7 @@ async function make(scene, canvas, loading, store, now) {
         place.push();
         place.update(dt);
         hands.update();
+        pace(dt);
         requestAnimationFrame(frame);
     };
     place.findDeer();

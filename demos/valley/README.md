@@ -21,7 +21,8 @@ Drag looks, WASD walks (shift runs). In the bar at the foot of the view:
   stays gone by, and the deer stay where they are.
 - **An hour on**, **A day on**: let time go by, and be told what came about.
 
-From outside, `bro-ctl` has the same hands: `valley.host.change({ rule, text })`,
+Started with `BRO_CONTROL=1` in the environment, it can be changed from outside
+by the same way, with `bro-ctl eval`: `valley.host.change({ rule, text })`,
 `valley.host.change({ course })`, `valley.host.undo()`.
 
 ## How it is made
@@ -50,6 +51,9 @@ same on the GPU. The stream's course is in neither: it is a module of its own
 the running kernels, and the ground, stones and grass are then laid anew about
 the eye. The meadow's grass comes from the world cell by cell, and a deer's
 body (`herd.js`) walks after the deer it is of.
+
+It is drawn as finely as the GPU has time for (`pace.js`), which on a small GPU
+and a large window is at fewer pixels than the window has.
 
 The ground, grass, stones, sky, weather and deer's bodies are `lib/nature`'s.
 

@@ -89,8 +89,15 @@ export function createHands(place, canvas) {
         const { course, by } = held;
         if (!course) { held = null; return; }
         const says = `the stream was moved ${Math.abs(by).toFixed(1)} m to the ${by > 0 ? 'east' : 'west'}`;
-        setMoving(false);
-        await doing(host.change({ course, says }), () => `So: ${says}. Its old bed will green over in a few days.`);
+        held = null;
+        say('Trying it…');
+        // (Where it is to go is shown till it goes there.)
+        const went = doing(host.change({ course, says }), () => `So: ${says}. Its old bed will green over in a few days.`);
+        moving = false;
+        $('move').classList.remove('on');
+        canvas.style.cursor = '';
+        await went;
+        if (!held) show(null);
     });
 
     const typing = () => document.activeElement === $('text');
