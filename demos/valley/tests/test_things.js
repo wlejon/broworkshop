@@ -141,8 +141,14 @@ await test('a figure goes on two legs, takes its poses, and carries what is in i
     const t = await host.try(put({ high: 1.8, stoop: 0.2, hair: { long: 0.2 }, wears: { coat: [0.3, 0.3, 0.4], boots: [0.2, 0.15, 0.1] } }, 'if (world.night > 0.5) { me.pose = "sit"; me.seat = 0.45; world.stand(dt); } else { me.pose = null; world.walk([me.x + 5, me.z + 5], 1, dt); }'));
     eq(t.report.notes, []);
     check(t.report.size[1] > 1.5 && t.report.size[1] <= 1.81 && t.recipe.beast.upright, String(t.report.size));
-    check(/at noon: [^;]*; went/.test(t.report.told.join('\n')) && /at midnight: [^\n]*taking the pose sit/.test(t.report.told.join('\n')), t.report.told.join('\n'));
+    check(/at noon: [^;]*; went/.test(t.report.told.join('\n')) && /at midnight: [^\n]*sitting/.test(t.report.told.join('\n')), t.report.told.join('\n'));
     t.drop();
+    // It waves from its seat to one who comes near, and that is told; what it does anyway is not told as an answer.
+    for (const [does, says] of [['me.seat = 0.3; me.pose = world.visitor ? "wave" : null; world.stand(dt, world.visitor);', /someone come close[^\n]*: (it turned, )?it was taking the pose wave/], ['me.pose = Math.sin(world.time) > 0 ? "wave" : null; world.stand(dt);', /it took no notice/]]) {
+        const s = await host.try(put({ high: 1.2 }, does));
+        check(says.test(s.report.told.join('\n')), s.report.told.join('\n'));
+        s.drop();
+    }
     for (const [o, does, says] of [[{}, '', /how high/], [{ high: 1.8, wears: { cape: [1, 0, 0] } }, '', /no cape; it has coat/], [{ high: 1.8 }, 'me.pose = "dance";', /no pose dance; it has sit/]])
         check(says.test((await refused(host.try(put(o, does)))).message), String(says));
 });

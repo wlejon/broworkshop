@@ -136,7 +136,7 @@ export function createThings(scene, { textures, size, footing, land }) {
                     beast.over = (beast.over ?? up) + (up - (beast.over ?? up)) * Math.min(1, dt * 6);
                     beast.creature.height = beast.over;
                     beast.pose = me.pose ?? null;
-                    beast.seat = Number(me.seat) || 0;
+                    beast.seat = Number.isFinite(me.seat) ? me.seat : null;
                     // (A picture posed: it has long been as it is.)
                     beast.atOnce = dt > 1;
                     if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: me.yaw, going, turn, down: head, look }, age, Math.min(dt, 0.1), footing);

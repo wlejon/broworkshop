@@ -106,6 +106,21 @@ function ways(p, land, solids) {
 /** What of it hangs in the air beside the rest, as the mason found. (What goes about may fly.) */
 const hanging = (p) => (!p.hangs || (p.code.step && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) ? [] : [{ note: p.hangs }]);
 
+/** How a figure holds itself now, in words; none of what is no figure. */
+const posesOf = ({ recipe, me }) => (!recipe.beast?.upright || me.shown === false ? [] : [...(me.pose === 'sit' || Number.isFinite(me.seat) ? ['sitting'] : []), ...(me.pose && me.pose !== 'sit' ? [`taking the pose ${me.pose}`] : [])]);
+
+/** What is otherwise with it than `before`, when it held itself as `usual`. */
+function answers(p, before, usual) {
+    const { me } = p, out = [], turn = Math.abs(Math.atan2(Math.sin((me.yaw ?? 0) - (before.yaw ?? 0)), Math.cos((me.yaw ?? 0) - (before.yaw ?? 0))));
+    if ((me.shown === false) !== (before.shown === false)) out.push(me.shown === false ? 'it went out of sight' : 'it came in sight');
+    if (turn > 0.2) out.push('it turned');
+    for (const pose of posesOf(p)) if (!usual.includes(pose)) out.push(`it was ${pose}`);
+    if (Math.abs((me.light ?? 1) - (before.light ?? 1)) > 0.2) out.push(`its light went to ${of1(me.light ?? 1)}`);
+    if (Math.abs((me.look ?? 0) - (before.look ?? 0)) > 0.1) out.push('it turned its head');
+    for (const [name, part] of Object.entries(me.parts ?? {})) if (Object.entries(part).some(([k, v]) => typeof v === 'number' && Math.abs(v - (before.parts?.[name]?.[k] ?? 0)) > 0.05)) out.push(`it moved its ${name}`);
+    return out;
+}
+
 /** What it stands in the same place as. */
 function crowding(id, placed) {
     const { solid: { box: a } , recipe } = placed.get(id), notes = [];
@@ -142,13 +157,14 @@ export function report({ id, world, about, placed, go, on }) {
         on(`by ${when}`);
         if (!p?.code.step) { if (when === 'noon' || when === 'midnight') look(when); continue; }
         const from = { ...p.me }, seen = [];
-        let far = 0, last = [p.me.x, p.me.z], shown = 0, light = 0, moved = new Set();
+        let far = 0, last = [p.me.x, p.me.z], shown = 0, light = 0, moved = new Set(), poses = new Set();
         for (let t = 0; t < LIVES; t++) {
             go(1);
             far += Math.hypot(p.me.x - last[0], p.me.z - last[1]);
             last = [p.me.x, p.me.z];
             if (p.me.shown !== false) shown++;
             light = Math.max(light, p.me.light ?? 1);
+            for (const pose of posesOf(p)) poses.add(pose);
             for (const [name, part] of Object.entries(p.me.parts ?? {})) if (Object.values(part).some((v) => typeof v === 'number' && Math.abs(v) > 0.01)) moved.add(name);
             if (t === LIVES >> 1) look(when);
         }
@@ -164,18 +180,31 @@ export function report({ id, world, about, placed, go, on }) {
         seen.unshift(shown === 0 ? 'out of sight' : shown < LIVES ? `in sight ${shown} of ${LIVES} s` : 'in sight');
         seen.push(far < 0.5 ? `still, at ${where(p.me)}` : `went ${of1(far)} m in ${LIVES} s, from ${where(from)} to ${where(p.me)}`);
         if (has) seen.push(light > 0.05 ? `its light at ${of1(light)}` : 'its light out');
-        if (p.recipe.beast?.upright && p.me.pose) seen.push(`taking the pose ${p.me.pose}`);
+        if (poses.size) seen.push([...poses].join(', '));
         if (moved.size) seen.push(`moving ${[...moved].slice(0, 6).join(', ')}`);
         told.push(`at ${when}: ${seen.join('; ')}`);
     }
     // Someone by it, and then a week with nobody there.
-    const near = p ? p.me : world.herd.each[0], before = p ? { ...p.me } : null;
+    const near = p ? p.me : world.herd.each[0], now = () => ({ ...p.me, parts: structuredClone(p.me.parts ?? {}) });
+    let before = p ? now() : null;
+    const watch = () => {
+        const did = new Set(), usual = p ? posesOf(p) : [];
+        for (let t = 0; t < CLOSE; t++) {
+            go(1);
+            if (p?.code.step) for (const what of answers(p, before, usual)) did.add(what);
+        }
+        return did;
+    };
+    // (What it does with nobody there is no answer to anyone.)
+    const alone = p?.code.step ? watch() : new Set();
+    if (p) before = now();
     about.visitor = [near.x + 2.2, near.z + 1.6];
-    go(CLOSE);
+    const did = new Set([...watch()].filter((what) => !alone.has(what)));
     on('with someone close by');
     if (p?.code.step) {
-        const off = Math.hypot(p.me.x - before.x, p.me.z - before.z), hid = p.me.shown === false && before.shown !== false;
-        told.push(`with someone come close in the morning: ${hid ? 'it went out of sight' : off > 1 ? `it moved ${of1(off)} m` : 'it took no notice'}`);
+        const off = Math.hypot(p.me.x - before.x, p.me.z - before.z);
+        if (off > 1) did.add(`it moved ${of1(off)} m`);
+        told.push(`with someone come close in the morning: ${[...did].join(', ') || 'it took no notice'}`);
     }
     about.visitor = null;
     go(7 * DAY);

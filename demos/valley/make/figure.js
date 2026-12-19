@@ -267,16 +267,22 @@ export function figureSize(b) {
 export class Figure extends Beast {
     constructor(scene, body, b, footing, x, z, { yaw = 0 } = {}) {
         super({ createCreature: (o) => scene.createCreature({ ...o, poses: [...o.poses, ...OWN] }) }, body, figureFrame(b), footing, x, z, { yaw });
-        Object.assign(this, { m: measures(b), pose: null, seat: 0, sits: 0, atOnce: false });
+        Object.assign(this, { m: measures(b), pose: null, seat: null, sat: 0, sits: 0, atOnce: false });
     }
     step(dt) {
-        const c = this.creature, { B, H, limb } = this.m, sits = this.pose === 'sit' && this.going < 0.05;
+        // (It sits when it has a seat, whatever its arms are doing.)
+        const c = this.creature, { B, H, limb } = this.m, { pose } = this, sits = (pose === 'sit' || this.seat !== null) && this.going < 0.05;
         const set = (p, w) => (this.atOnce ? c.pose(p, w, 1e4) : c.pose(p, w));
-        for (const p of POSES) if (p !== 'sit') set(p, this.pose === p ? 1 : 0);
+        for (const p of POSES) if (p !== 'sit') set(p, pose === p ? 1 : 0);
+        // (An arm that has nothing to do lies in its lap.)
+        const free = !pose || pose === 'sit' || pose === 'bow';
+        set('lap-', sits && free ? 1 : 0); set('lap+', sits && (free || pose === 'wave' || pose === 'point') ? 1 : 0);
         // Seated, its hips come down to the seat and its knees are bent so that its feet come to the ground, or near it.
         this.sits += (Number(sits) - this.sits) * (this.atOnce ? 1 : Math.min(1, 3 * dt));
         if (this.sits < 0.002) this.sits = 0;
-        const under = 0.055 * H * limb, hips = this.seat + under, lift = Math.asin(clamp((0.53 * B - hips) / (0.47 * B), -0.2, 0.93));
+        // (Getting up, it rises from where it sat.)
+        if (sits) this.sat = this.seat ?? 0;
+        const under = 0.055 * H * limb, hips = (this.seat ?? this.sat) + under, lift = Math.asin(clamp((0.53 * B - hips) / (0.47 * B), -0.2, 0.93));
         set('sit', sits ? 1 : 0); set('knees', sits ? (Math.PI / 2 + lift) / 2.8 : 0);
         c.grounded(sits ? 0 : 1, undefined, this.atOnce);
         c.height -= this.sits * (B - hips);
@@ -288,7 +294,8 @@ export class Figure extends Beast {
 const OWN = (() => {
     const turn = (bone, rot, more = {}) => ({ bone, rot, ...more }), both = (bone, [x, y, z], more) => [turn(`${bone}+`, [x, y, z], more), turn(`${bone}-`, [x, -y, -z], more)];
     return [
-        { name: 'sit', ease: 3, bones: [turn('loin', [0.12, 0, 0]), ...both('arm', [-0.55, 0, 0]), ...both('fore', [-0.55, -0.25, 0])] },
+        { name: 'sit', ease: 3, bones: [turn('loin', [0.12, 0, 0])] },
+        ...[['+', 1], ['-', -1]].map(([side, s]) => ({ name: `lap${side}`, ease: 3, bones: [turn(`arm${side}`, [-0.55, 0, 0]), turn(`fore${side}`, [-0.55, -0.25 * s, 0])] })),
         { name: 'knees', ease: 3, bones: [0, 1].flatMap((i) => [turn(`leg${i}.0`, [-2.8, 0, 0]), turn(`leg${i}.1`, [2.8, 0, 0])]) },
         { name: 'wave', ease: 5, rate: 1.5, bones: [turn('arm-', [-0.3, 0, -1.9]), turn('fore-', [-0.2, 0, -0.75], { swing: [0, 0, 0.38] })] },
         { name: 'point', ease: 4, bones: [turn('arm-', [-1.45, 0, 0]), turn('fore-', [0.15, 0, 0])] },
