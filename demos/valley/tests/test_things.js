@@ -363,6 +363,10 @@ await test('a table is laid, and who takes a place at it sits there', async () =
     const at = ['guest', 'second', 'third'].map((n) => host.world.things[n]);
     eq(at.map((a) => a.riding.on), ['table', 'table', 'table']);
     eq(new Set(at.map((a) => a.riding.place)).size, 3);
+    // One who sits on nothing, with a seat near, is sent to it.
+    const airy = await host.try({ thing: 'airy', put: { ...put('airy', "export function look(kit) { kit.figure({ high: 1.6 }); }\nexport function step(me) { me.seat = 0.45; }").put, x: table.x + 4, z: table.z + 3 } });
+    check(airy.report.notes.some((n) => /nothing under it.*world\.ride\('table', 'seat'\)/.test(n.wrong)), JSON.stringify(airy.report.notes));
+    airy.drop();
     const lost = await host.try(sits('lost', "world.ride('throne', 'top');"));
     check(lost.report.notes.some((n) => /no "throne"/.test(n.wrong)), JSON.stringify(lost.report.notes));
     lost.drop();
@@ -381,6 +385,12 @@ await test('a table is laid, and who takes a place at it sits there', async () =
     for (let k = 0; k < 3; k++) await host.undo();
     check(/gruel/.test((await refused(host.try(put('bowl', "export function look(kit) { kit.food('gruel', { at: [0, 1, 0] }); }")))).message), 'a food it has not is said');
     for (let k = 0; k < 2; k++) await host.undo();
+});
+
+await test('what is told of a piece in two objects is told of it all the same', async () => {
+    const t = await host.try({ thing: 'pile', put: { name: 'pile', text: "export function look(kit) { kit.heap({ kind: 'logs', wide: 1.5 }, { at: [2, 1] }); }", ...at, z: 32 } }), logs = t.recipe.makes.filter((m) => m.make === 'beam');
+    t.drop();
+    check(logs.length > 3 && logs.every((m) => m.from[0] > 1), `the pile is where it was told: ${logs.map((m) => m.from[0])}`);
 });
 
 await test('a string of lanterns hangs over heads and is lit, and of flags is not; and one is picked of a list', async () => {

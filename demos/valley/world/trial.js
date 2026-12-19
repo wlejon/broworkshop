@@ -1,7 +1,7 @@
 // trial.js — what a thing comes to, before it is let into the world: a day and
 // a night of it lived through on a copy, and what it did there told in words
 // and numbers, so that whoever made it need not go and look for themselves.
-import { kindOf } from "/app/make/bodies.js";
+import { kindOf, placesOn } from "/app/make/bodies.js";
 import { WINGS } from "/app/make/wings.js";
 import { litAt } from "/app/world/hours.js";
 import { STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
@@ -133,6 +133,21 @@ function hidden(id, placed, land) {
     return notes;
 }
 
+/** Whether a figure sits where there is nothing under it, and the free seat that is nearest to it. */
+function seated(id, placed, solids) {
+    const { me, recipe } = placed.get(id), high = me.y + me.seat;
+    if (!recipe.beast?.upright || !(me.seat > 0.2) || me.riding || me.shown === false || recipe.makes.some((m) => !m.part)) return [];
+    if ([[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([x, z]) => fullAt(solids, me.x + x, me.z + z, high - 0.3, high + 0.05))) return [];
+    const taken = new Set([...placed.values()].map((p) => p.me.riding && `${p.me.riding.on} ${p.me.riding.place}`)), free = [];
+    for (const [on, p] of placed) for (const [place, { at: [x, , z], seat }] of Object.entries(placesOn(p.recipe))) {
+        if (on === id || p.recipe.beast || seat === undefined || taken.has(`${on} ${place}`)) continue;
+        const c = Math.cos(p.me.yaw ?? 0), s = Math.sin(p.me.yaw ?? 0);
+        free.push({ on, name: p.name, far: Math.hypot(p.me.x + x * c + z * s - me.x, p.me.z + z * c - x * s - me.z) });
+    }
+    const near = free.sort((a, b) => a.far - b.far)[0], airy = `it sits ${of1(me.seat)} m up with nothing under it`;
+    return near?.far < 8 ? [{ wrong: `${airy}. There are free seats on ${near.name} (${near.on}): call world.ride('${near.on}', 'seat') each step, and set no me.seat` }] : [{ note: `${airy}: put it on a seat, or make it one` }];
+}
+
 /** How high over the ground a thing is looked at, m, and the part of that which must be seen. */
 const LOW = 2.5, SEEN = 0.2;
 /** Whether one who stands at `from`, [x, z], sees next to nothing of what is low of it, and what that is behind. */
@@ -220,7 +235,7 @@ export function report({ id, world, about, placed, go, on, from }) {
     about.visitor = null;
     go(5);
     on('in its first moments');
-    if (p) notes.push(...hidden(id, placed, land), ...unseen(id, placed, land, from));
+    if (p) notes.push(...seated(id, placed, solids), ...hidden(id, placed, land),...unseen(id, placed, land, from));
     look('now');
     for (const [when, hour] of Object.entries(AT)) {
         to(hour);

@@ -340,6 +340,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             try { make(kit); } finally { part = null; }
         },
     };
+    // (What is told of one piece in two objects, kit.heap({ kind }, { at }), is told of it all the same.)
+    const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    for (const [name, make] of Object.entries(kit)) {
+        const last = typeof make === 'function' ? make.length - 1 : -1;
+        if (last >= 0) kit[name] = (...a) => make(...(a.length > last + 1 && a.slice(last).every(plain) ? [...a.slice(0, last), Object.assign({}, ...a.slice(last))] : a));
+    }
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
     return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(nightly ? { nightly } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
