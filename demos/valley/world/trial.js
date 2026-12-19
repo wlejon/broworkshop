@@ -106,6 +106,25 @@ function ways(p, land, solids) {
 /** What of it hangs in the air beside the rest, as the mason found. (What goes about may fly.) */
 const hanging = (p) => (!p.hangs || (p.code.step && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) ? [] : [{ note: p.hangs }]);
 
+/** Which figures (it, or those it was put before) have their faces hidden from most who stand in front of them, and behind what. */
+function hidden(id, placed, land) {
+    const notes = [];
+    for (const [who, f] of placed) {
+        if (!f.recipe.beast?.upright || f.me.shown === false) continue;
+        const others = [...placed].filter(([other, p]) => other !== who && !p.recipe.beast && (who === id || other === id)), { x, y, z, yaw = 0 } = f.me, face = y + 0.9 * f.size[1], by = new Map();
+        const seen = !others.length || [-0.7, -0.35, 0, 0.35, 0.7].filter((a) => {
+            const s = Math.sin(yaw + a), c = Math.cos(yaw + a), eye = Math.max(0, land.landAt(x + 3.5 * s, z + 3.5 * c)) + 1.6;
+            for (let t = 0.2; t < 3.2; t += 0.08) {
+                const px = x + t * s, pz = z + t * c, py = face + t / 3.5 * (eye - face), what = others.find(([, p]) => fullAt([p.solid], px, pz, py - 0.04, py + 0.04));
+                if (what) { by.set(what[0], what[1].name); return false; }
+            }
+            return true;
+        }).length > 2;
+        if (!seen) notes.push({ note: `the face of ${f.name} (${who}), ${of1(face - y)} m over where it stands, cannot be seen from in front: it is behind ${[...by].map(([k, name]) => `${name} (${k})`).join(' and ')}. Have it stand higher, or nearer to the open side, or make what is before it lower` });
+    }
+    return notes;
+}
+
 /** How a figure holds itself now, in words; none of what is no figure. */
 const posesOf = ({ recipe, me }) => (!recipe.beast?.upright || me.shown === false ? [] : [...(me.pose === 'sit' || Number.isFinite(me.seat) ? ['sitting'] : []), ...(me.pose && me.pose !== 'sit' ? [`taking the pose ${me.pose}`] : [])]);
 
@@ -151,6 +170,7 @@ export function report({ id, world, about, placed, go, on }) {
     about.visitor = null;
     go(5);
     on('in its first moments');
+    if (p) notes.push(...hidden(id, placed, land));
     look('now');
     for (const [when, hour] of Object.entries(AT)) {
         to(hour);

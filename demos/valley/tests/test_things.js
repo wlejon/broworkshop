@@ -149,6 +149,14 @@ await test('a figure goes on two legs, takes its poses, and carries what is in i
         check(says.test(s.report.told.join('\n')), s.report.told.join('\n'));
         s.drop();
     }
+    // Behind a counter as high as it is, its face is not seen, and that is told; behind a low one it is.
+    for (const [high, hides] of [[1.6, true], [0.5, false]]) {
+        await host.change({ thing: 'counter', put: { name: 'the counter', text: `export function look(kit) { kit.box([3, ${high}, 0.4], { of: 'oak', at: [0, kit.ground(0, 0) + ${high / 2}, 0] }); }`, x: 24, z: 20.8, yaw: 0 } });
+        const s = await host.try(put({ high: 1.05 }, 'world.stand(dt);'));
+        eq(s.report.notes.some((n) => /face of man[^]*behind the counter \(counter\)/.test(n.note ?? '')), hides, JSON.stringify(s.report.notes));
+        s.drop();
+        await host.undo();
+    }
     for (const [o, does, says] of [[{}, '', /how high/], [{ high: 1.8, wears: { cape: [1, 0, 0] } }, '', /no cape; it has coat/], [{ high: 1.8 }, 'me.pose = "dance";', /no pose dance; it has sit/]])
         check(says.test((await refused(host.try(put(o, does)))).message), String(says));
 });
