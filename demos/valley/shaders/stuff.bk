@@ -227,6 +227,15 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         rough = 0.75;
         shine = 0.4;
         drinks = 0.3;
+    } else if (what == 25) {
+        // A feather, long in y: its barbs run out aslant from a dark quill, and no two are quite of a shade.
+        let barb = sin((q.y - 0.8 * abs(q.x)) * 1400.0) * smoothstep(0.0022, 0.0007, fine);
+        let quill = smoothstep(0.0035, 0.0015, abs(q.x)) * smoothstep(0.004, 0.0015, fine);
+        color = tinted(vec3<f32>(0.10, 0.085, 0.07)) * (0.78 + 0.14 * barb + 0.40 * fract(own * 23.7)) * (1.0 - 0.4 * quill);
+        rough = 0.92;
+        high = 0.00008 * barb;
+        shine = 0.12;
+        drinks = 0.3;
     } else {
         let flame = mix(vec3<f32>(1.0, 0.56, 0.2), params.tint.xyz, params.tint.w);
         color = flame * 0.25;

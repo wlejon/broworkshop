@@ -18,6 +18,7 @@ export const MATTERS = {
     leather: { number: 14, is: 'brown leather' },
     hide: { number: 15, is: 'bare skin of a beast; takes any tint' },
     fur: { number: 16, hair: 0.012, is: 'fur of real hairs, 0.012 long or as long as the option hair says (0.005 a mouse to 0.15 a shaggy bear); takes any tint' },
+    feather: { number: 25, is: 'dull smooth feather; takes any tint' },
     bone: { number: 17, is: 'bone, horn, teeth, ivory' },
     moss: { number: 18, is: 'deep green moss' },
     leaf: { number: 19, is: 'leaves; takes any tint' },

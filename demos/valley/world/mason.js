@@ -15,7 +15,7 @@ onmessage = ({ data: { n, recipe, place, course } }) => {
         const bed = JSON.stringify(course);
         if (bed !== of) { land = createLand(course); of = bed; }
         const { x, y, z, yaw } = place, c = Math.cos(yaw), s = Math.sin(yaw), made = build(recipe), size = sizeOf(made.groups);
-        const hangs = recipe.beast || !recipe.makes.length ? null : tellLoose(loose(recipe, (a, b) => land.landAt(x + a * c + b * s, z + b * c - a * s) - y, size, made), recipe);
+        const hangs = recipe.beast || recipe.bird || !recipe.makes.length ? null : tellLoose(loose(recipe, (a, b) => land.landAt(x + a * c + b * s, z + b * c - a * s) - y, size, made), recipe);
         postMessage({ n, got: { solid: solidOf(made.groups, place), size, triangles: made.triangles, hangs } });
     } catch (e) { postMessage({ n, error: String(e?.message ?? e) }); }
 };

@@ -15,6 +15,8 @@ import { report } from "/app/world/trial.js";
 const MOMENT = 0.1, LIVED = 60, SLICE = 3600, SLICES = 720;
 /** s lived through at the end of a longer time, so that each is where it would be. */
 const SETTLES = 20;
+/** How steeply what flies leans in its turns, at the most: the tangent of it. */
+const LEAN = 0.9;
 /** The hour a world begins at, and how much of its tale it keeps. */
 const FIRST = 8 * 3600, TALE = 200;
 
@@ -71,6 +73,22 @@ export function start(rules, things) {
     /** The world as a thing sees it: it changes nothing in it but itself. */
     const viewOf = (id) => {
         const { land, solids } = about, me = () => placed.get(id).me;
+        /** `m` flies dt s toward (tx, tz), `up` m over what is there, or over `level`; how far off it is, level. */
+        const wing = (m, tx, tz, speed, up, dt, level = null) => {
+            const far = Math.hypot(tx - m.x, tz - m.z), slow = speed < 3, most = slow ? 2.5 : 9.8 * LEAN / speed, bend = far > 0.05 ? bent(Math.atan2(tx - m.x, tz - m.z) - m.yaw) : 0;
+            m.turn = clamp(2 * bend, -most, most);
+            m.yaw = bent(m.yaw + m.turn * dt);
+            m.going = Math.min(slow ? speed * Math.max(0, Math.cos(bend)) : speed, far / dt);
+            m.x += m.going * dt * Math.sin(m.yaw);
+            m.z += m.going * dt * Math.cos(m.yaw);
+            // (It looks ahead, so as to be over what comes before it is there; and it never goes into it.)
+            const ahead = Math.max(0, ...[0, 0.8, 1.6].map((s) => stand(m.x + s * m.going * Math.sin(m.yaw), m.z + s * m.going * Math.cos(m.yaw)))), want = level === null ? ahead + up : Math.max(level + up, far > 1.5 ? ahead + 0.3 : 0);
+            const climb = clamp(0.8 * (want - m.y), -Math.max(1.2, 0.45 * speed), Math.max(1.2, 0.35 * speed));
+            m.y = Math.max(m.y + climb * dt, level ?? stand(m.x, m.z) + 0.3);
+            const rise = Math.atan2(climb, Math.max(speed, 1));
+            m.air = { bank: slow ? 0 : Math.atan(speed * m.turn / 9.8), climb: rise, flap: clamp(0.22 + 2.6 * rise + (speed < 5 ? 0.7 : 0) + 0.4 * Math.max(0, Math.sin(world.time * 0.7 + placed.get(id).home.x)), 0, 1) };
+            return far;
+        };
         const stand = (x, z, y = 1e3) => (y > 900 ? topAt(solids, x, z, land.landAt(x, z)) : standing(solids, x, z, y, land.landAt(x, z)).y);
         return {
             get time() { return world.time; },
@@ -107,6 +125,7 @@ export function start(rules, things) {
              */
             walk(to, speed, dt, { near = 0.4, wades = 0.5 } = {}) {
                 const m = me(), tx = to.x ?? to[0], tz = to.z ?? to[1], far = Math.hypot(tx - m.x, tz - m.z);
+                if (m.air) m.air = null;
                 if (!(far > near)) { m.going = 0; m.turn = 0; return true; }
                 const way = Math.atan2(tx - m.x, tz - m.z), ok = (a, r) => { const x = m.x + r * Math.sin(a), z = m.z + r * Math.cos(a), s = standing(solids, x, z, m.y, land.landAt(x, z), Math.min(1.4, placed.get(id).tall)); return !s.blocked && land.landAt(x, z) > -wades && s.y - m.y < 0.9 && Math.abs(s.y - m.y) < 1.6; };
                 let a = way;
@@ -121,9 +140,38 @@ export function start(rules, things) {
                 if (!s.blocked && land.landAt(x, z) > -wades) { m.x = x; m.z = z; m.y = s.y; m.stride = (m.stride ?? 0) + m.going * dt; } else m.going = 0;
                 return false;
             },
-            /** Stand still, turning to face `to` if it is given. */
+            /**
+             * Fly toward `to` at `speed` m/s for dt s, `up` m over what is under it, in curves as wide as
+             * one so fast must take: true once as near as they let it come. me.air is how it lies in the air.
+             */
+            fly(to, speed, dt, { up = 10 } = {}) {
+                const m = me(), tx = to?.x ?? to?.[0], tz = to?.z ?? to?.[1];
+                if (![tx, tz, speed, up].every(Number.isFinite) || speed <= 0) throw new TypeError('fly: say where to, { x, z }, how fast, m/s, dt, and { up: m over the ground }');
+                return wing(m, tx, tz, Math.min(speed, 40), clamp(up, 0.3, 200), dt) < Math.max(1, 1.3 * speed * speed / (9.8 * LEAN));
+            },
+            /** Go round over `to` in a ring `wide` m from it, rising and falling a little about `up` m over the ground. */
+            circle(to, { wide = 20, up = 15, speed = 8 } = {}, dt = MOMENT) {
+                const m = me(), cx = to?.x ?? to?.[0], cz = to?.z ?? to?.[1];
+                if (![cx, cz, wide, up, speed].every(Number.isFinite) || speed <= 0 || typeof dt !== 'number') throw new TypeError('circle: say round what, { x, z }, then { wide, up, speed }, then dt');
+                m.round ??= about.chance() < 0.5 ? -1 : 1;
+                const r = Math.max(wide, 1.1 * speed * speed / (9.8 * LEAN)), a = Math.atan2(m.x - cx, m.z - cz) + m.round * Math.min(0.9, 1.6 * speed / r);
+                wing(m, cx + r * Math.sin(a), cz + r * Math.cos(a), speed, up * (1 + 0.15 * Math.sin(world.time * 0.13 + cx + m.round)), dt);
+            },
+            /** Come down on `to`, on the ground there or the top of what stands there: true once it stands. */
+            alight(to, speed, dt) {
+                const m = me(), tx = to?.x ?? to?.[0], tz = to?.z ?? to?.[1];
+                if (![tx, tz, speed].every(Number.isFinite) || speed <= 0) throw new TypeError('alight: say where, { x, z }, how fast, m/s, and dt');
+                const far = Math.hypot(tx - m.x, tz - m.z), top = Math.max(0, stand(tx, tz)), over = m.y - top;
+                if (far < 0.25 && Math.abs(over) < 0.25) { Object.assign(m, { x: tx, y: top, z: tz, going: 0, turn: 0, air: null }); return true; }
+                // (It slows as it comes, and sinks the last of the way.)
+                const pace = Math.min(speed, 0.5 + 0.7 * far);
+                wing(m, tx, tz, pace, clamp(0.35 * far - 0.4, 0, 30), dt, top);
+                return false;
+            },
+            /** Stand still, turning to face `to` if it is given. In the air, it hangs there. */
             stand(dt, to = null) {
                 const m = me();
+                if (m.air) m.air = { bank: 0, climb: 0, flap: 1 };
                 m.going = 0;
                 m.turn = to ? clamp(3 * bent(Math.atan2((to.x ?? to[0]) - m.x, (to.z ?? to[1]) - m.z) - m.yaw), -1.8, 1.8) : 0;
                 m.yaw += m.turn * dt;

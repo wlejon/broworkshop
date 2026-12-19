@@ -45,8 +45,12 @@ was said it is told how the valley is then: the hour, the sky, where you stand
 and look, how the land lies there and what is there (`server/situation.js`). It
 first answers in a sentence, without thinking, and then sets to work.
 
-Its tools (`server/tools.js`) are few: make a thing, edit one, read, remove,
-weather, let time pass, look. A thing is one JavaScript module: `look(kit)`
+While it writes, the thing takes shape where it is to stand: `server/sketch.js`
+runs what is written so far and shows it as a sketch (`sketches.js`), and while
+it only thinks, motes gather there.
+
+Its tools (`server/tools.js`) are few: make a thing, edit one, copy one to more
+places, read, remove, weather, let time pass, look. A thing is one JavaScript module: `look(kit)`
 says what is seen of it and `step(me, world, dt)` what it does. The same tools
 change the rules of the deer, the grass and the sky. What the kit and the world
 offer is in `server/prompt.js`.
@@ -79,7 +83,9 @@ data: the page that draws a thing never runs its code. Matters
 turns them into a body for `lib/nature`, which walks, trots and gallops as the
 thing is moved. `kit.figure` (`make/figure.js`) does the same on two legs, from
 a goblin to a wanderer in a long coat, with poses to take and hands that carry
-things. `kit.house` (`make/house.js`) and `kit.bridge`
+things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
+and `alight` move it, and where it is drawn its wings beat and it banks by
+itself. `kit.house` (`make/house.js`) and `kit.bridge`
 (`make/bridge.js`) put whole buildings and bridges together from their
 proportions, to fit the ground they stand on.
 

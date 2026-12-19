@@ -9,6 +9,7 @@ import { random } from "/lib/nature/noise.js";
 import { stoneMesh } from "/lib/nature/stones.js";
 import { wantBeast } from "/app/make/beast.js";
 import { wantFigure } from "/app/make/figure.js";
+import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
 import { house } from "/app/make/house.js";
 import { arch, curve, paving, wall } from "/app/make/masonry.js";
@@ -95,7 +96,7 @@ const options = (o, what, known) => {
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
     const makes = [], lights = [], airs = [], parts = {}, chance = random(seed * 6151 + 5);
-    let part = null, seeds = seed * 100, beast = null;
+    let part = null, seeds = seed * 100, beast = null, flier = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
@@ -149,11 +150,11 @@ export function createKit({ ground, water = 0, seed = 1 }) {
          * that limb of another colour.
          */
         flesh(limbs, o) {
-            o = options(o, 'flesh', ['melt', 'cuts', 'marks']);
+            o = options(o, 'flesh', ['melt', 'cuts', 'marks', 'fine']);
             if (!Array.isArray(limbs) || !limbs.length || limbs.length > 80) throw new TypeError(`flesh: give 1 to 80 limbs, each a list of points [x, y, z, radius], not ${say(limbs)}`);
             const marks = (o.marks ?? []).map((m, i) => ({ on: want.limb(m?.on, `flesh's mark ${i}'s on`), tint: want.color(m.tint, `flesh's mark ${i}'s tint`) }));
             if (marks.length > 12) throw new RangeError('flesh: 12 marks are the most');
-            add('flesh', common(o, 'flesh', 'fur'), { limbs: limbs.map((l, i) => want.limb(l, `flesh's limb ${i}`)), cuts: (o.cuts ?? []).map((l, i) => want.limb(l, `flesh's cut ${i}`)), marks, melt: want.number(o.melt ?? 0.03, "flesh's melt", 0.001, 3) });
+            add('flesh', common(o, 'flesh', 'fur'), { limbs: limbs.map((l, i) => want.limb(l, `flesh's limb ${i}`)), cuts: (o.cuts ?? []).map((l, i) => want.limb(l, `flesh's cut ${i}`)), marks, melt: want.number(o.melt ?? 0.03, "flesh's melt", 0.001, 3), ...(o.fine === undefined ? {} : { fine: want.number(o.fine, "flesh's fine", 20, 110) }) });
         },
         /** A boulder or stone about `size` m across, its middle at `at`; `worn` 0 (broken) to 1 (river-worn). */
         rock(size, o) {
@@ -215,6 +216,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a bridge is not made inside a part (${part})`);
             return bridge(kit, o ?? {}, want, say);
         },
+        /** The thing is a bird of these proportions (make/bird.js), which flies and walks as step() moves it. */
+        bird(o) {
+            if (part) throw new Error(`a bird is not made inside a part (${part})`);
+            if (flier || beast) throw new Error('a thing is one bird: make one, and copy it for a flock');
+            flier = bird(kit, o ?? {}, want, say);
+        },
         /** A house from its proportions (make/house.js), its door the part 'door'. Returns its heights. */
         house(o) {
             if (part) throw new Error(`a house is not made inside a part (${part})`);
@@ -235,7 +242,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}) }) };
 }
 
 const ofGrid = (m, size) => {
@@ -269,15 +276,15 @@ function offLimb(limb, p) {
     return least;
 }
 /** Limbs run together, by the engine's own hand (bro.creature.flesh): a shape for each colour of it, { tint } if it is a mark's. */
-function flesh({ limbs, cuts, marks, melt }) {
+function flesh({ limbs, cuts, marks, melt, fine = 110 }) {
     const parts = [], least = [1e9, 1e9, 1e9], most = [-1e9, -1e9, -1e9];
     for (const [of, cut] of [[limbs, false], [cuts, true]]) for (const limb of of) for (let k = 0; k < Math.max(1, limb.length - 1); k++) {
         const a = limb[k], b = limb[k + 1] ?? [a[0], a[1], a[2] + 1e-3, a[3]];
         parts.push({ a: a.slice(0, 3), b: b.slice(0, 3), ra: a[3], rb: b[3], bone: 0, ...(cut ? { cut: true } : {}) });
         if (!cut) for (const e of [a, b]) for (let i = 0; i < 3; i++) { least[i] = Math.min(least[i], e[i] - e[3]); most[i] = Math.max(most[i], e[i] + e[3]); }
     }
-    // (As fine as it needs for its size: some hundred cells along it.)
-    const cell = Math.max(0.0025, Math.max(...most.map((v, i) => v - least[i])) / 110), { positions: p, normals: n, indices } = bro.creature.flesh(parts, { cell, melt });
+    // (As fine as it needs for its size: some hundred cells along it, or `fine`.)
+    const cell = Math.max(0.0025, Math.max(...most.map((v, i) => v - least[i])) / fine), { positions: p, normals: n, indices } = bro.creature.flesh(parts, { cell, melt });
     const kinds = [null, ...marks.map((m) => m.tint)].map((tint) => ({ tint, p: [], n: [], q: [], i: [], at: new Map() }));
     const near = [0, 0, 0];
     for (let t = 0; t < indices.length; t += 3) {

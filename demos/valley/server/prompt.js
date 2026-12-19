@@ -42,8 +42,13 @@ export function look(kit): make what is seen, by calling the makers of kit. It r
   head: {size: 0.145 of its height a person's, 0.2 a troll's, 0.28 a goblin's, wide: 1, jaw: 0 to 1, brow: 0 to 1}. nose: {long: 0.1 a person's to 0.6, thick: 1}. ears: {long: 0.2 a person's to 1, point: 0 to 1, out: 0 to 1}. hair: {long: 0.05 cropped to 1 down its back}. beard: {long: 0.15 to 1}. horns: {long, out, back}. tusks: {long: 0.1}. eyes: {size: 1, color, glow: [r,g,b]}.
   tint: its skin; colors: {face, belly, hands, feet, nose, hair, beard, horns, ears}; wears: {coat, robe, trousers, boots, gloves, belt}, each a [r,g,b], only what it has on (a coat reaches its thighs, a robe its ankles).
   In step, me.pose = 'sit', 'wave', 'point' (both with its right hand), 'cheer', 'fold' (its arms), 'hold' (its hands before it), 'bow' or null. With me.seat it sits, and can wave or point sitting: how high the seat is over where it stands, 0 the ground, 0.45 a log or a bench; null, it gets up. me.look turns its head, radians to its left; me.head = 0 to 1 lets it hang.
+- kit.bird({...}): the thing is a bird, feathered, with wings that beat and glide as world.fly moves it and fold when it is down: no parts and no wings to swing. Use it for anything that flies on feathered wings, a sparrow to a giant eagle. One to a thing; for a flock make one, then copy it. Only span is needed, but give it the proportions of the bird it is:
+  span: from wing tip to wing tip (a sparrow 0.24, a swallow 0.33, a crow 0.95, a gull 1.35, an eagle 2.1). long: beak to tail, about half its span (a duck 0.65 of it, a swan 0.65, a hen 0.6). stout: 0.8 lean, 1, 1.6 a hen. legs: 0.22 of its body, 0.1 a swallow's, 1.2 a heron's. crest: 0 to 1.
+  wings: {wide: 0.26 a gull's narrow ones, 0.36, 0.45 an eagle's broad ones, fingers: 0 pointed to 1 its tips spread like fingers}. tail: {long: 0.32, wide: 0 to 1, fork: 0 to 1}. neck: {long: 0.12, a heron's or a swan's 0.8}. beak: {long: 0.12, thick: 1, hook: 0 to 1}.
+  tint: its back; colors: {belly, head, face, wings, tips (of its wings), tail, beak, legs, eyes}, each a [r,g,b].
+  In step, me.head = 0 to 1 bows it down to peck or drink.
 - What a figure or a beast carries is a part of one of these names, measured from there and going with it: 'head' (a hat: 0 is the top of its head; a person's head is 0.17 wide), 'back' (a pack, a saddle), and a figure's 'right hand' and 'left hand' (a staff, a club, a lantern: it stays upright).
-- kit.flesh([limb, ...], {melt: 0.03, hair, marks: [{on: limb, tint}], cuts: [limb], of: 'fur', tint, at, ...}): one smooth living body grown over limbs that run together softly. A limb is a list of points [x, y, z, radius] along it; a list of one is a ball. Use it for creatures that go on neither two legs nor four (birds, snakes, fish), each piece that moves a part, and for mounds, roots, old trees, snowmen. marks colour whatever of the body lies inside their limb: a stripe, a pale belly, dark legs, a white blaze. cuts hollow it: a mouth, a burrow.
+- kit.flesh([limb, ...], {melt: 0.03, hair, marks: [{on: limb, tint}], cuts: [limb], of: 'fur', tint, at, ...}): one smooth living body grown over limbs that run together softly. A limb is a list of points [x, y, z, radius] along it; a list of one is a ball. Use it for creatures that go on neither two legs nor four and is no bird (snakes, fish, bats), each piece that moves a part, and for mounds, roots, old trees, snowmen. marks colour whatever of the body lies inside their limb: a stripe, a pale belly, dark legs, a white blaze. cuts hollow it: a mouth, a burrow.
 - kit.rock(size, {at, worn: 0 to 1, ...}): a natural boulder about size across; at is its middle.
 - kit.wall([[x,y], ...], {thick, course: 0.22, dry, holes: [[[x,y], ...]], at, ...}): a wall of laid stones of any outline, its points in order round it in own x and y, thick along z about its middle. Doors and windows are holes in it, or the outline goes round them. course is how high a row of stones is.
 - kit.curve(span, rise): the under side of an arch as [[x,y], ...] from its left springing to its right, the springings at y 0: put it in a wall's outline to open an arch through it.
@@ -54,7 +59,7 @@ export function look(kit): make what is seen, by calling the makers of kit. It r
 - kit.fire({at, wide: 0.4, tall}): real flames standing on at, with the light they give; a candle's are 0.015 wide, a torch's 0.12, a camp fire's 0.6, a bonfire's 1.5. Lay the wood or the wick yourself.
 - kit.smoke({at, wide: 0.2, tall: 5, thick: 0.7, dark: 0 to 1, steam: 0 to 1}): real smoke, mist or steam going up from at, wide across there and gone tall above it; from a chimney's top, over a fire, off a hot spring. Fires and smokes: at most 4 in all.
 - kit.part('name', {at: pivot}, (k) => { ... }): a piece that can move. What k makes in it is measured from its pivot. step() moves it. Parts do not hold parts; at most 24.
-- All makers but light, fire, smoke, beast, figure and part take the options at: [x,y,z], yaw, tilt (about x, its top toward +z), roll (about z), of: 'matter', tint: [r,g,b] each 0 to 1 as on a screen (dark brown fur is [0.3, 0.2, 0.13]).
+- All makers but light, fire, smoke, beast, figure, bird and part take the options at: [x,y,z], yaw, tilt (about x, its top toward +z), roll (about z), of: 'matter', tint: [r,g,b] each 0 to 1 as on a screen (dark brown fur is [0.3, 0.2, 0.13]).
 - Matters: ${Object.entries(MATTERS).map(([name, { is }]) => `${name} (${is})`).join('; ')}.
 Rain wets things, moss grows on stone and snow lies on them by themselves.
 
@@ -65,6 +70,7 @@ export function step(me, world, dt): what it does, ten times a second; dt is sec
 - world.visitor: { x, z, away } the nearest person and how far off, or null. world.deer: [{ name, x, z, stag, away }]. world.things: [{ id, name, x, y, z, yaw, wide, high, shown }]; world.thing('bridge'): the one with that in its name, or null. They may be gone or come later: always allow for null.
 - world.ground(x, z), world.top(x, z) (the top of whatever is there), world.water(x, z) (how deep), world.stream(z) { x: its middle, half: half its width }, world.covered(x, z) (is there a roof or an arch over it), world.blocked(x, z).
 - world.walk(to, speed, dt, { near: 0.4, wades: 0.5 }): walk toward to ({ x, z } or [x, z]), round what is in the way; returns true once there. It moves and turns me and sets me.going (m/s) and me.stride (metres walked so far: swing legs by it). A person strolls at 1.2; a creature in the stream needs wades over the water's depth. world.stand(dt, to): stand still, turning to face to.
+- world.fly(to, speed, dt, { up: 10 }): fly toward to, up m over what is under it, banking in its turns; returns true once near. world.circle(to, { wide: 20, up: 15, speed: 8 }, dt): go round over to ({ x, z }, or a thing) for as long as it is called. world.alight(to, speed, dt): come down on the ground there, or on the top of what stands there, a roof or a post; returns true once it stands. Then world.stand or world.walk, until it flies again. They set me.x, y, z and yaw: call one of them each step and set none of these. A small bird flies at 7, a gull or a crow at 9, an eagle at 12. For anything that flies: birds, bats, dragons, a witch on her broom.
 - world.callDeer({ x, z }, seconds): the deer come there and stay as long as they are called, under cover if there is room; call again now and then to keep them. If nothing calls them they go back to their grazing.
 - world.chance(): 0 to 1. Use it, not Math.random. world.tell('One plain sentence.'): something worth telling a visitor who was away; seldom.
 
@@ -89,40 +95,22 @@ export function step(me, world, dt) {
   me.parts = { lantern: { roll: 0.05 * Math.sin(world.time * 1.7) } };
 }
 
-A hen that scratches about, runs from people and roosts at night:
+A crow that wheels over the place it was put, comes down there to peck, flies up from whoever comes near and sleeps at night:
 export function look(kit) {
-  const brown = [0.62, 0.42, 0.27];
-  kit.part('body', { at: [0, 0.3, 0] }, (k) => {
-    k.flesh([
-      [[0, 0.03, -0.1, 0.08], [0, 0, 0, 0.115], [0, 0.03, 0.09, 0.085]],
-      [[0, 0.06, -0.14, 0.05], [0, 0.2, -0.23, 0.03]],
-      [[0.08, 0.02, 0.05, 0.04], [0.09, 0, -0.1, 0.02]], [[-0.08, 0.02, 0.05, 0.04], [-0.09, 0, -0.1, 0.02]],
-    ], { hair: 0.008, tint: brown, marks: [{ on: [[0, 0.1, -0.16, 0.05], [0, 0.22, -0.25, 0.07]], tint: [0.2, 0.18, 0.2] }] });
-  });
-  kit.part('head', { at: [0, 0.36, 0.1] }, (k) => {
-    k.flesh([[[0, -0.06, -0.03, 0.07], [0, 0.06, 0.03, 0.042], [0, 0.15, 0.055, 0.036]]], { hair: 0.006, tint: brown });
-    k.ball([0.008, 0.028, 0.035], { at: [0, 0.2, 0.055], of: 'hide', tint: [0.7, 0.06, 0.04] });
-    k.tube([[0, 0.15, 0.1], [0, 0.14, 0.135]], [0.012, 0.002], { of: 'bone' });
-    for (const s of [-1, 1]) k.ball(0.007, { at: [0.032 * s, 0.16, 0.075], of: 'glass' });
-  });
-  for (const s of [-1, 1]) kit.part(s < 0 ? 'left' : 'right', { at: [0.05 * s, 0.22, 0] }, (k) => {
-    k.tube([[0, 0, 0], [0, -0.2, 0]], 0.009, { of: 'bone', tint: [0.7, 0.5, 0.15] });
-    for (const t of [-0.5, 0, 0.5]) k.tube([[0, -0.21, 0], [0.05 * Math.sin(t), -0.215, 0.05 * Math.cos(t)]], 0.005, { of: 'bone', tint: [0.7, 0.5, 0.15] });
-  });
+  kit.bird({ span: 0.95, wings: { wide: 0.4, fingers: 0.8 }, tail: { long: 0.4 }, beak: { long: 0.17, thick: 1.3, hook: 0.2 }, tint: [0.1, 0.1, 0.12], colors: { beak: [0.1, 0.1, 0.1], legs: [0.1, 0.1, 0.1] } });
 }
-export function start(me, world) { me.home = { x: me.x, z: me.z }; me.wait = 0; }
+export function start(me, world) { me.home = { x: me.x, z: me.z }; me.wait = 10 + 20 * world.chance(); me.up = false; }
 export function step(me, world, dt) {
-  const near = world.visitor, scared = near && near.away < 2.5;
-  let peck = 0;
-  if (scared) world.walk({ x: me.x + (me.x - near.x) * 2, z: me.z + (me.z - near.z) * 2 }, 2.2, dt);
-  else if (world.night > 0.6) { if (world.walk(me.home, 0.6, dt)) world.stand(dt); }
-  else if ((me.wait -= dt) > 0) { world.stand(dt); peck = Math.max(0, Math.sin(world.time * 5)); }
-  else if (!me.to || world.walk(me.to, 0.6, dt)) {
-    me.to = { x: me.home.x + 8 * (world.chance() - 0.5), z: me.home.z + 8 * (world.chance() - 0.5) };
-    me.wait = 2 + 5 * world.chance();
+  const near = world.visitor, day = world.night < 0.5;
+  me.wait -= dt;
+  if (me.up) {
+    if (me.wait > 0 && day) world.circle(me.home, { wide: 18, up: 14, speed: 9 }, dt);
+    else if (world.alight(me.home, 8, dt)) { me.up = false; me.wait = 20 + 20 * world.chance(); }
+  } else {
+    world.stand(dt);
+    me.head = day ? Math.max(0, Math.sin(world.time * 2)) : 0;
+    if (day && (me.wait < 0 || (near && near.away < 5))) { me.up = true; me.wait = 30 + 30 * world.chance(); }
   }
-  const swing = me.going > 0.05 ? 0.6 * Math.sin((me.stride || 0) * 18) : 0;
-  me.parts = { left: { tilt: swing }, right: { tilt: -swing }, head: { tilt: 1.1 * peck, z: 0.02 * Math.sin((me.stride || 0) * 18) } };
 }
 
 A goat that grazes about the place it was put, and looks up at whoever comes near:

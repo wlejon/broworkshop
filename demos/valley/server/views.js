@@ -16,8 +16,10 @@ export function shotsOf(id, { land, size, looks, sky, visitor, alive, seen = tru
         const { clear = [], world: then } = of(when), world = { ...then, sky }, me = world.things[id];
         // (From where nothing is in between, as near to the way that is wanted as may be.)
         const way = clear.some((w) => apart(w, want) < 0.2) || !clear.length ? want : clear.reduce((a, b) => (apart(b, want) < apart(a, want) ? b : a));
-        const target = [me.x, me.y + Math.min(size[1] * 0.45, 8), me.z];
-        shots.push({ says, world, eye: stand(land, me.x, me.z, far, way, up), target, fov: 52 });
+        const target = [me.x, me.y + Math.min(size[1] * 0.45, 8), me.z], eye = stand(land, me.x, me.z, far, way, up);
+        // (What flies is looked at from the air, a little under it.)
+        if (me.air) eye[1] = Math.max(eye[1], me.y - 0.25 * far);
+        shots.push({ says, world, eye, target, fov: 52 });
     };
     const day = of('noon').world.things[id];
     if (!seen) return [{ says: 'the place it is about, at noon', world: { ...of('noon').world, sky }, eye: stand(land, day.x, day.z, 14, visitor?.at ? Math.atan2(visitor.at[0] - day.x, visitor.at[1] - day.z) : 0.6, 2), target: [day.x, day.y + 0.8, day.z], fov: 60 }];

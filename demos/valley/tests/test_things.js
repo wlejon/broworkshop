@@ -161,6 +161,23 @@ await test('a figure goes on two legs, takes its poses, and carries what is in i
         check(says.test((await refused(host.try(put(o, does)))).message), String(says));
 });
 
+await test('a bird flies where it is sent, over what is in its way, and comes down on a roof', async () => {
+    const put = (o, does, more = '') => ({ thing: 'bird', put: { name: 'bird', text: `export function look(kit) { kit.bird(${JSON.stringify(o)}); ${more} }\nexport function step(me, world, dt) { ${does} }`, x: 24, z: 20, yaw: 0 } });
+    const round = await host.try(put({ span: 1 }, 'world.circle({ x: 24, z: 20 }, { wide: 15, up: 12, speed: 8 }, dt);'));
+    eq(round.report.notes, []);
+    check(/at noon: [^\n]*in the air [^\n]* m over the ground/.test(round.report.told.join('\n')), round.report.told.join('\n'));
+    const { x, y, z, air } = round.report.looks.find((l) => l.when === 'noon').world.things.bird, high = y - land.landAt(x, z);
+    check(air && Math.abs(Math.hypot(x - 24, z - 20) - 15) < 6 && high > 6 && high < 24, `at ${[x, y, z]}, ${high} up`);
+    round.drop();
+    await host.change({ thing: 'tower', put: { name: 'tower', text: "export function look(kit) { kit.box([2, 6, 2], { of: 'oak', at: [0, 3, 0] }); }", x: 24, z: 32, yaw: 0 } });
+    const t = await host.try(put({ span: 1 }, "const to = world.thing('tower'); if (!me.down) me.down = world.alight(to, 8, dt); else world.stand(dt);")), was = t.report.looks.find((l) => l.when === 'noon').world.things;
+    check(was.bird.down && !was.bird.air && Math.abs(was.bird.y - was.tower.y - 6) < 0.3, JSON.stringify(was.bird));
+    t.drop();
+    await host.undo();
+    for (const [o, does, more, says] of [[{}, '', '', /say its span/], [{ span: 1, claws: 2 }, '', '', /no option claws/], [{ span: 1, tail: { high: 1 } }, '', '', /tail has no high/], [{ span: 1 }, '', 'kit.bird({ span: 1 });', /one bird/], [{ span: 1 }, 'world.fly({ x: 3 }, 8, dt);', '', /fly: say where to/]])
+        check(says.test((await refused(host.try(put(o, does, more)))).message), String(says));
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);

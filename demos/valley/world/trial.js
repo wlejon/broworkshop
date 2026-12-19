@@ -17,7 +17,7 @@ const of1 = (v) => Math.round(v * 10) / 10;
 /** How a thing stands on the land: [{ wrong } or { note }] in words. */
 function footing(p, land) {
     const notes = [], { box, cells } = p.solid, { home } = p;
-    if (p.recipe.beast || !p.recipe.makes.length) return notes;
+    if (p.recipe.beast || p.recipe.bird || !p.recipe.makes.length) return notes;
     const [w, h, d] = p.size, biggest = Math.max(w, d);
     if (biggest > 80 || h > 60) notes.push({ wrong: `it is ${of1(w)} x ${of1(h)} x ${of1(d)} m: far too big for this valley. 1 is a metre` });
     if (biggest < 0.03 && h < 0.03) notes.push({ wrong: `it is only ${(biggest * 100).toFixed(1)} cm across. 1 is a metre` });
@@ -55,6 +55,7 @@ function stream(p, land) {
 
 /** The ways (radians, sixteen round it) from which a thing is seen with nothing in between: an eye `off` m away. */
 function clear(p, me, land, solids) {
+    if (me.air) return [];
     const off = offOf(p.size), ways = [], others = solids.filter((s) => s !== p.solid), high = me.y + Math.min(p.size[1] * 0.45, 8);
     for (let k = 0; k < 16; k++) {
         const way = k * Math.PI / 8, x = me.x + off * Math.sin(way), z = me.z + off * Math.cos(way), y = Math.max(0, land.landAt(x, z)) + 1.6;
@@ -133,6 +134,7 @@ function answers(p, before, usual) {
     const { me } = p, out = [], turn = Math.abs(Math.atan2(Math.sin((me.yaw ?? 0) - (before.yaw ?? 0)), Math.cos((me.yaw ?? 0) - (before.yaw ?? 0))));
     if ((me.shown === false) !== (before.shown === false)) out.push(me.shown === false ? 'it went out of sight' : 'it came in sight');
     if (turn > 0.2) out.push('it turned');
+    if (!!me.air !== !!before.air) out.push(me.air ? 'it flew up' : 'it came down');
     for (const pose of posesOf(p)) if (!usual.includes(pose)) out.push(`it was ${pose}`);
     if (Math.abs((me.light ?? 1) - (before.light ?? 1)) > 0.2) out.push(`its light went to ${of1(me.light ?? 1)}`);
     if (Math.abs((me.look ?? 0) - (before.look ?? 0)) > 0.1) out.push('it turned its head');
@@ -177,13 +179,14 @@ export function report({ id, world, about, placed, go, on }) {
         on(`by ${when}`);
         if (!p?.code.step) { if (when === 'noon' || when === 'midnight') look(when); continue; }
         const from = { ...p.me }, seen = [];
-        let far = 0, last = [p.me.x, p.me.z], shown = 0, light = 0, moved = new Set(), poses = new Set();
+        let far = 0, last = [p.me.x, p.me.z], shown = 0, light = 0, moved = new Set(), poses = new Set(), up = [];
         for (let t = 0; t < LIVES; t++) {
             go(1);
             far += Math.hypot(p.me.x - last[0], p.me.z - last[1]);
             last = [p.me.x, p.me.z];
             if (p.me.shown !== false) shown++;
             light = Math.max(light, p.me.light ?? 1);
+            if (p.me.air) up.push(p.me.y - Math.max(0, land.landAt(p.me.x, p.me.z)));
             for (const pose of posesOf(p)) poses.add(pose);
             for (const [name, part] of Object.entries(p.me.parts ?? {})) if (Object.values(part).some((v) => typeof v === 'number' && Math.abs(v) > 0.01)) moved.add(name);
             if (t === LIVES >> 1) look(when);
@@ -200,6 +203,7 @@ export function report({ id, world, about, placed, go, on }) {
         seen.unshift(shown === 0 ? 'out of sight' : shown < LIVES ? `in sight ${shown} of ${LIVES} s` : 'in sight');
         seen.push(far < 0.5 ? `still, at ${where(p.me)}` : `went ${of1(far)} m in ${LIVES} s, from ${where(from)} to ${where(p.me)}`);
         if (has) seen.push(light > 0.05 ? `its light at ${of1(light)}` : 'its light out');
+        if (up.length) seen.push(`in the air ${up.length < LIVES ? `${up.length} of ${LIVES} s, ` : ''}${of1(Math.min(...up))} to ${of1(Math.max(...up))} m over the ground`);
         if (poses.size) seen.push([...poses].join(', '));
         if (moved.size) seen.push(`moving ${[...moved].slice(0, 6).join(', ')}`);
         told.push(`at ${when}: ${seen.join('; ')}`);
