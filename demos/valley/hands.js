@@ -79,8 +79,9 @@ export function createHands(place, canvas) {
         if (m.heard) heard(m.heard);
         if (m.says) say(m.says);
         if (m.doing !== undefined) about(m.doing);
-        if (m.sketch) place.sketch(m.sketch);
-        if (m.idle) { about(null); place.sketch(null); }
+        if (m.ponders) place.sketches.gather(m.ponders);
+        if (m.sketch) place.sketches.show(m.sketch);
+        if (m.idle) { about(null); place.sketches.clear(); }
         if (m.lost) about('finding the way back');
     };
     host.onTrouble = (e) => say(`${e.message}.`, 20);

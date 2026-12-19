@@ -59,7 +59,8 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
         tell({ doing: 'listening' });
         const said = await answer([...agent.messages, { role: 'user', content, timestamp: 0 }]);
         if (stopped) return;
-        tell({ doing: 'thinking it over' });
+        const at = visitor()?.gaze;
+        tell({ doing: 'thinking it over', ...(at ? { ponders: at } : {}) });
         await agent.prompt(said ? `${content}\n\n(You have already answered them: "${said}" Now do it.)` : content);
         // (Never left without an end to it.)
         const last = agent.messages.at(-1);
