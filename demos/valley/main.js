@@ -1,9 +1,17 @@
-// Valley — a small piece of country that goes on whether or not anyone is
-// there, and can be changed while it does: its stream moved, the rules its
-// deer, its grass and its sky go by rewritten, and any of it undone. Drag
-// looks, WASD walks. Given `world` as an argument it is the world alone, with
-// nothing drawn of it (tests/test_world.js).
-if (!bro.app.argv.includes('world')) {
+// Valley — a piece of country that goes on whether or not anyone is there, and
+// that whoever is there changes by saying what they want. Drag looks, WASD
+// walks, Enter speaks. Given a ws:// address it joins the valley that a server
+// has (server/main.js), where somebody listens; `painter` beside it makes it
+// that valley's painter (paint.js). Given none, it has a valley of its own.
+// Given `world` it is the world alone, with nothing drawn of it (the tests).
+const { argv } = bro.app, url = argv.find((a) => a.startsWith('ws://'));
+if (!argv.includes('world')) {
     const { openPlace } = await import("/app/place.js");
-    globalThis.valley = await openPlace();
+    const { joinWorld } = await import("/app/net/far.js");
+    const role = argv.includes('painter') ? 'painter' : 'visitor';
+    globalThis.valley = await openPlace(url ? { host: () => joinWorld(url, { role }), role } : {});
+    if (role === 'painter') {
+        const { startPainting } = await import("/app/paint.js"), { packBytes } = await import("/app/net/wire.js");
+        startPainting(valley, packBytes);
+    }
 }

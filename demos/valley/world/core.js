@@ -116,7 +116,7 @@ export function start(rules, things) {
                 m.yaw += m.turn * dt;
                 m.going = speed * smooth(1.9, 0.5, Math.abs(bend)) * Math.min(1, 0.3 + far);
                 const x = m.x + m.going * dt * Math.sin(m.yaw), z = m.z + m.going * dt * Math.cos(m.yaw), s = standing(solids, x, z, m.y, land.landAt(x, z), Math.min(1.4, placed.get(id).tall));
-                if (!s.blocked && land.landAt(x, z) > -wades) { m.x = x; m.z = z; m.y = s.y; } else m.going = 0;
+                if (!s.blocked && land.landAt(x, z) > -wades) { m.x = x; m.z = z; m.y = s.y; m.stride = (m.stride ?? 0) + m.going * dt; } else m.going = 0;
                 return false;
             },
             /** Stand still, turning to face `to` if it is given. */

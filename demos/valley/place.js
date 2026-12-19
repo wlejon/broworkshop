@@ -45,20 +45,24 @@ const waterMesh = (land) => grid(28, 900, (u, v, o) => {
     o.c[0] = Math.max(0, depth); o.c[1] = Math.min(1, Math.max(0, 0.25 + 0.25 * smooth(0.2, 0.05, depth) + 0.35 * noise(x * 0.8, 2.2, z * 0.5))); o.c[2] = speed * bend / l; o.c[3] = speed / l;
 });
 
-/** Open the valley whose world is kept in `store` (world/store.js) and goes by the clock `now`, ms. */
-export async function openPlace({ store = fileStore(`${bro.app.dataDir}/valley.json`), now = () => Date.now() } = {}) {
+/**
+ * Open the valley whose world is `host()`'s: one a server has (net/far.js), or
+ * if none is given one of the page's own, kept in `store` (world/store.js) and
+ * going by the clock `now`, ms. A 'painter' is not at work in it: it is posed.
+ */
+export async function openPlace({ store, now = () => Date.now(), role = 'visitor', host = async () => openWorld({ store: store ?? fileStore(`${bro.app.dataDir}/valley.json`), shipped: await shippedRules(), now, seed: 20261219 }) } = {}) {
     const canvas = document.getElementById('stage');
     const fit = () => { canvas.width = Math.max(320, canvas.clientWidth); canvas.height = Math.max(200, canvas.clientHeight); };
     fit();
     addEventListener('resize', fit);
     const loading = createLoading(PARTS);
-    try { return await make(canvas.getContext('scene'), canvas, loading, store, now); }
+    try { return await make(canvas.getContext('scene'), canvas, fit, loading, host, role === 'painter'); }
     catch (e) { loading.fail(e); throw e; }
 }
 
-async function make(scene, canvas, loading, store, now) {
+async function make(scene, canvas, fit, loading, open, paints) {
     await loading.step('world');
-    const host = await openWorld({ store, shipped: await shippedRules(), now, seed: 20261219 });
+    const host = await open();
 
     await loading.step('land');
     const country = await createCountry(host.course), { land, laying } = country;
@@ -116,12 +120,13 @@ async function make(scene, canvas, loading, store, now) {
     await loading.step('deer');
     const herd = await createHerd(scene, land, host.world.herd);
 
-    const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 46 }, tread = (x, z) => treadAt(land.landAt, x, z);
-    const place = { scene, host, country, land, terrain, water, day, weather, clouds, herd, things, cam, grass, about, changed: 0 };
+    // (`feet` is how high what one stands on is, and `up` one's eye over that.)
+    const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 46, feet: 0, up: 1.6 }, tread = (x, z) => treadAt(land.landAt, x, z);
+    const place = { scene, canvas, fit, host, country, land, terrain, water, day, weather, clouds, herd, things, cam, grass, about, changed: 0, posed: null, hurry: 0, resting: false };
     /** Stand at (x, z), `up` m over the ground, and look at (tx, ty, tz). */
     place.look = ([x, up, z], [tx, ty, tz], fov = 46) => {
         const y = Math.max(0, groundAt(x, z)) + up, d = [tx - x, ty - y, tz - z];
-        Object.assign(cam, { eye: [x, y, z], yaw: Math.atan2(d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])), fov });
+        Object.assign(cam, { feet: y - up, up, eye: [x, y, z], yaw: Math.atan2(d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])), fov });
         place.push();
     };
     place.push = () => {
@@ -149,49 +154,69 @@ async function make(scene, canvas, loading, store, now) {
         relay(about, cam.eye);
         return true;
     };
+    // What stands in it is what the world says stands in it.
+    let showing = Promise.resolve();
+    const showThings = () => {
+        for (const id of [...things.shown.keys()]) if (!host.things[id]) things.hide(id);
+        const all = Object.entries(host.things).map(([id, t]) => things.show({ id, recipe: host.recipes[id], made: t.made, x: t.x, y: t.y ?? host.world.things[id]?.y ?? groundAt(t.x, t.z), z: t.z, yaw: t.yaw }));
+        showing = Promise.all(all).catch((e) => console.error('valley:', e));
+    };
+    /** Resolves when all that stands in it can be seen. */
+    place.shown = () => showing;
+    const lies = JSON.stringify;
+    let course0 = lies(host.course);
     host.onChange = ({ course }) => {
         place.changed++;
-        if (!course) return;
-        const over = cam.eye[1] - tread(cam.eye[0], cam.eye[2]);
+        showThings();
+        if (!course || lies(course) === course0) return;
+        course0 = lies(course);
         country.turn(course);
         terrain.refresh();
         water.updateMesh(waterMesh(land));
         herd.renew();
         if (!regrow()) relay(about, cam.eye);
-        // (Whoever stands there stands on it as it is now.)
-        cam.eye = [cam.eye[0], Math.max(tread(cam.eye[0], cam.eye[2]), 0) + over, cam.eye[2]];
     };
+    showThings();
 
     const hands = createHands(place, canvas);
     place.hands = hands;
 
     const pace = createPace(scene);
-    let last = performance.now(), told = host.world, age = 0, hour = -1;
+    let last = performance.now(), told = host.world, age = 0, hour = -1, white = '';
     place.update = (dt) => {
         const { eye } = cam;
-        host.go(eye[1] - groundAt(eye[0], eye[2]) < 6 ? [eye[0], eye[2]] : null);
-        const { world } = host;
+        host.go(cam.up < 6 ? [eye[0], eye[2]] : null);
+        const world = place.posed ?? host.world;
+        // (A world that is posed, and just now, is all there at once: nothing eases into its place.)
+        if (place.hurry > 0) { place.hurry--; dt = 2; }
         age = world === told ? age + dt : 0;
         told = world;
         const h = world.time / 3600 % 24;
         if (Math.abs(h - hour) > 0.004) day.apply(hour = h);
-        // (The showers are the world's: what weather.js has of its own is set by them.)
-        const { grey, rain, wet, pour } = world.sky;
-        weather.set({ grey, rain, wet, pour });
+        // (The showers are the world's: what weather.js has of its own is set by them, and what falls is snow in the cold.)
+        const { grey, rain, snow = 0, wet, pour, cold = 0, lying = 0 } = world.sky, now = `${cold > 0.5}|${lying.toFixed(2)}`;
+        if (now !== white) {
+            white = now;
+            // (On the tops all the year, and down to the stream when it has snowed.)
+            scene.setSnow(-0.9 + 1.62 * lying ** 0.6, 0.012);
+            day.setYear({ sun: 1, warm: 0.5 * (1 - cold), cold: cold > 0.5 ? 1 : 0, snow: 0.72 * lying });
+        }
+        weather.set({ grey, rain: rain + snow, wet, pour });
         weather.update(dt, eye);
         breeze.update(dt);
         clouds.update(dt, breeze.way, eye);
-        herd.follow(world.herd, age, dt);
+        herd.follow(world.herd, age, Math.min(dt, 0.1));
+        things.update(world.things, dt, wet);
         if (world.grown !== drawn) regrow();
     };
     const frame = (now) => {
         const dt = Math.min(0.1, (now - last) / 1000);
         last = now;
-        hands.walk(dt, tread);
+        if (place.resting) { requestAnimationFrame(frame); return; }
+        if (!paints) hands.walk(dt, tread);
         place.push();
         place.update(dt);
-        hands.update();
-        pace(dt);
+        if (!paints) { hands.update(); pace(dt); }
         requestAnimationFrame(frame);
     };
     place.findDeer();
@@ -200,6 +225,6 @@ async function make(scene, canvas, loading, store, now) {
     addEventListener('pagehide', () => host.close());
     await loading.step('light');
     await loading.lift();
-    hands.begin();
+    if (!paints) hands.begin();
     return place;
 }

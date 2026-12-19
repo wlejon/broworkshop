@@ -1,27 +1,19 @@
 // The valley as it is drawn (place.js): that its land is the world's on the
-// GPU as on the CPU, and that what is drawn follows when the world is changed.
-// Given `shots` as well it keeps pictures of each step, to be looked at.
-import { check, clickOn, eq, shot, text, waitFor } from "/lib/kit/test.js";
+// GPU as on the CPU, that what is drawn follows when the world is changed, and
+// that one walks on what is built in it. Run by itself it has a world of its
+// own (`world` keeps main.js from opening the one that is saved).
+// Run: bro-headless --grant net,files demos/valley demos/valley/tests/test_place.js -- world [shots]
+import { check, eq, shot } from "/lib/kit/test.js";
 import { openPlace } from "/app/place.js";
 import { bed, cellUnder, MEADOW } from "/app/world/land.js";
-import { made, DAY } from "/app/tests/worlds.js";
+import { made, soon, DAY } from "/app/tests/worlds.js";
 
-const pictures = bro.app.argv.includes('shots');
+const pictures = scriptArgs.includes('shots');
+const until = async (pred, what, s = 20) => { for (const t0 = Date.now(); Date.now() - t0 < 1000 * s;) { if (pred()) return; await soon(15); } throw new Error(`waited in vain for ${what}`); };
 
-/** What `promise` comes to, the page's frames going on till it does. */
-const got = (promise, what, s = 30) => {
-    let r = null;
-    promise.then((value) => { r = { value }; }, (error) => { r = { error }; });
-    waitFor(() => r, what, 1000 * s, 16);
-    if (r.error) throw r.error;
-    return r.value;
-};
-const until = (pred, what) => waitFor(pred, what, 20000, 16);
-
-const { store, clock } = made();
-const p = got(openPlace({ store, now: () => clock.ms }), 'the valley', 90), { host, land } = p;
-const look = (name) => { if (pictures) { perf.settle({ maxFrames: 300 }); runFrames(40, { stepMs: 1000 / 60 }); console.log(shot(name)); } };
-const pass = (s) => { const to = host.world.time + s; host.skip(s); clock.ms += 200; until(() => host.world.time >= to, `${s} s to go by`); };
+const { store, clock } = made(), p = await openPlace({ store, now: () => clock.ms }), { host, land } = p;
+const look = (name) => { if (pictures) { perf.settle({ maxFrames: 120 }); runFrames(20, { stepMs: 1000 / 60 }); console.log(shot(name)); } };
+const pass = async (s) => { const to = host.world.time + s; host.skip(s); clock.ms += 200; await until(() => host.world.time >= to, `${s} s to go by`); };
 
 /** The most the GPU's land is off the CPU's, in height (m) and in soil, over the stream and its banks and the hills' feet. */
 const off = () => {
@@ -45,61 +37,50 @@ agree('as it lies');
 check(astray() < 1, 'each deer has its body');
 look('deer');
 
+// The stream is moved: the land, its banks and its old bed at once; and back.
 const z = 4, x0 = land.middle(z);
 p.look([x0 - 12, 14, z + 26], [x0 + 3, 0, z - 4], 50);
-look('before');
-
-// The stream is moved: the land, its banks and its old bed at once.
-got(host.change({ course: [{ z, wide: 22, by: 8 }], says: 'the stream was moved' }), 'the stream to move');
+await host.change({ course: [{ z, wide: 22, by: 8 }], says: 'the stream was moved' });
 check(Math.abs(land.middle(z) - x0 - 8) < 0.01, 'the land drawn has the stream where it was put');
 check(land.landAt(x0 + 8, z) < -0.1 && land.landAt(x0, z) > 0, 'a bed where it runs, and land where it ran');
 agree('the stream moved');
-pass(60);
-until(() => grownAt(x0, z) < 0.1, 'where it ran to be bare');
+await pass(60);
+await until(() => grownAt(x0, z) < 0.1, 'where it ran to be bare');
 look('moved');
-
-// Days go by, and the old bed greens over.
-pass(12 * DAY);
-until(() => grownAt(x0, z) > 0.3, 'grass to come up where it ran');
-until(() => astray() < 4, 'the bodies to go where the deer went');
-look('twelve_days_on');
-
-// A bad rule, by the page as anybody would: told of, and nothing changed.
-clickOn('#rules');
-until(() => document.getElementById('editor').classList.contains('shown'), 'the rules to open');
-const was = host.rule('deer'), write = (shy) => { document.getElementById('text').value = was.replace('const SHY = 24;', `const SHY = ${shy};`); clickOn('#apply'); };
-write('nobody.knows');
-until(() => /Line \d+: .*nobody/.test(text('#wrong')), 'the mistake to be told, and its line');
-eq(host.rule('deer'), was, 'the rule is as it was');
-look('a_bad_rule');
-write('60');
-until(() => host.changed('deer'), 'a good one to be taken');
-clickOn('#shut');
-
-// All of it undone, the last first.
-clickOn('#undo');
-until(() => !host.changed('deer'), 'the rule to be undone');
-until(() => !host.trying, 'it to be done');
-clickOn('#undo');
-until(() => host.course.length === 0 && !host.trying, 'the stream to be undone');
+await pass(12 * DAY);
+await until(() => grownAt(x0, z) > 0.3, 'grass to come up where it ran');
+await until(() => astray() < 4, 'the bodies to go where the deer went');
+await host.undo();
 check(Math.abs(land.middle(z) - bed(z)) < 1e-9, 'it runs in its bed');
 agree('the stream put back');
-look('undone');
 
-// Taken by the hand, from over it.
-p.look([x0, 30, z + 6], [x0, 0, z], 46);
-runFrames(3);
-clickOn('#move');
-const stage = document.getElementById('stage').getBoundingClientRect(), cx = stage.left + stage.width / 2, cy = stage.top + stage.height / 2;
-mouseMove(cx, cy);
-mouseDown(cx, cy);
-for (let i = 1; i <= 8; i++) { mouseMove(cx + 20 * i, cy); runFrames(1); }
-look('in_hand');
-mouseUp(cx + 160, cy);
-until(() => host.course.length === 1 && !host.trying, 'the stream to go where it was drawn');
-check(host.course[0].by > 2 && land.middle(host.course[0].z) - bed(host.course[0].z) > 2, 'to the side it was drawn to');
-look('drawn_aside');
+// A footbridge is put there: it is seen, and one walks over it, not through its rail's post.
+const DECK = `export function look(kit) {
+  kit.box([7, 0.2, 2], { of: 'oak', at: [0, 0.9, 0] });
+  for (const x of [-3.3, 3.3]) kit.box([0.5, 0.45, 2], { of: 'oak', at: [x, 0.45, 0] });
+  for (const x of [-3.9, 3.9]) kit.box([0.8, 0.6, 2], { of: 'stone', at: [x, 0, 0] });
+  kit.box([0.4, 1.5, 0.4], { of: 'stone', at: [2, 1.1, 0] });
+}`;
+await host.change({ thing: 'deck', put: { name: 'the footbridge', text: DECK, x: x0, z, yaw: 0 } });
+await p.shown();
+check(p.things.solids.length === 1, 'it is there to be walked on');
+const walk = (x, to, s) => { p.look([x, 1.6, z], [to, 1.6, z]); Object.assign(p.cam, { feet: 1.1 }); dispatchEvent(new KeyboardEvent('keydown', { key: 'w' })); for (let t = 0; t < s; t += 0.05) p.hands.walk(0.05, (a, b) => land.landAt(a, b)); dispatchEvent(new KeyboardEvent('keyup', { key: 'w' })); return p.cam; };
+const on = walk(x0 - 1.5, x0 + 1, 0.9);
+check(Math.abs(on.feet - 1.1) < 0.05 && on.eye[0] > x0 - 0.5, `one stands on its deck: ${on.feet.toFixed(2)} at ${(on.eye[0] - x0).toFixed(2)}`);
+const met = walk(x0, x0 + 3, 4);
+check(met.eye[0] < x0 + 1.9, `and not through its post: ${(met.eye[0] - x0).toFixed(2)}`);
+look('footbridge');
+
+// Snow, and what one says with nobody there.
+await host.weather('snow', 7200);
+await pass(400);
+check(p.day.white > 0.6 && p.weather.snow > 0.9, `it lies white: ${p.day.white.toFixed(2)}, falling ${p.weather.snow.toFixed(2)}`);
+look('snow');
+p.hands.speak('a castle, please');
+eq(document.getElementById('heard').textContent, '“a castle, please”');
+check(/nobody/.test(document.getElementById('says').textContent), 'it says that nobody is there');
 
 host.save();
 check(JSON.parse(store.text).world.time >= 12 * DAY, 'the world is kept');
 host.close();
+console.log('valley, as it is drawn: passed');

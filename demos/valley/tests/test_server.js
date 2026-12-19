@@ -1,0 +1,103 @@
+// A valley at a server: a page joins it, says what it wants, and the keeper
+// makes it so, here with a mind that has its lines written for it. What it
+// writes wrong it is told of; what it writes right is there for the page.
+// Run: scripts/validate.sh demos/valley
+import { check, eq, test, done } from "/lib/kit/test.js";
+import { made, soon } from "/app/tests/worlds.js";
+import { createHub } from "/app/server/hub.js";
+import { createKeeper } from "/app/server/keeper.js";
+import { PROMPT } from "/app/server/prompt.js";
+import { createLand } from "/app/world/land.js";
+import { joinWorld } from "/app/net/far.js";
+import { startPainting } from "/app/paint.js";
+import { packBytes } from "/app/net/wire.js";
+
+const m = made(), host = await m.open(), log = [], lines = [], asked = [];
+const said = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], usage: { input: 100, output: 10 }, stopReason: 'stop', timestamp: 0 });
+const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall', id: `c${Math.random()}`, name, arguments: args }], usage: { input: 100, output: 10 }, stopReason: 'toolUse', timestamp: 0 });
+const stream = async (context, opts) => { asked.push({ context: structuredClone({ messages: context.messages }), opts }); await soon(); return lines.shift() ?? said('I have no more lines.'); };
+const ticking = setInterval(() => { m.clock.ms += 100; }, 20);
+let keeper = null;
+const hub = createHub(host, { port: 0, onSay: (text) => { hub.tell({ heard: text }); keeper.hear(text); }, onStop: () => keeper.stop() }), land = createLand([]);
+keeper = createKeeper(host, { stream, land: () => land, visitor: () => hub.visitor, paint: async (shots) => { const p = await hub.paint({ shots, width: 8, height: 4 }); return p?.length ? p : null; }, tell: hub.tell, log: (e) => log.push(e) });
+
+const url = `ws://127.0.0.1:${hub.port}`, page = await joinWorld(url), heard = [];
+const until = async (pred, what) => { for (let i = 0; i < 1500; i++) { if (pred()) return; await soon(5); } throw new Error(`waited in vain for ${what}`); };
+page.onHear = (x) => heard.push(x);
+const says = () => heard.filter((x) => x.says).map((x) => x.says);
+const POST = "export function look(kit) {\n  kit.box([0.3, 2, 0.3], { of: 'oak', at: [0, kit.ground(0, 0) - 0.1, 0] });\n}";
+
+await test('a page joins, and the world goes on in it', async () => {
+    eq(page.world.herd.each.map((d) => d.name), host.world.herd.each.map((d) => d.name));
+    eq(page.world.grass.length, host.world.grass.length);
+    const t = page.world.time;
+    await until(() => page.world.time > t + 1, 'time to go by in the page');
+});
+
+await test('what is asked is answered at once, made, and there for the page', async () => {
+    page.here({ at: [12, 20], yaw: -1.5, gaze: [land.middle(18), 0, 18] });
+    await until(() => hub.visitor, 'the visitor to be known');
+    lines.push(said('I will set a post there.'), does('make', { id: 'post', name: 'the post', x: 9, z: 18, yaw: 0, code: POST.replace('kit.box', 'kit.bax') }), does('make', { id: 'post', name: 'the post', x: 9, z: 18, yaw: 0, code: POST }), said('There it stands.'));
+    page.say('Put a post here');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    eq(says(), ['I will set a post there.', 'There it stands.']);
+    check(heard.some((x) => /making the post/.test(x.doing ?? '')), 'it was seen at work');
+    const [answer, first, second, last] = asked;
+    check(answer.opts.think === false && /It is in the stream/.test(answer.context.messages[0].content) && /with yaw/.test(answer.context.messages[0].content), `it was told where: ${answer.context.messages[0].content}`);
+    check(/already answered them/.test(first.context.messages[0].content), 'it knows what it has said');
+    check(/line 2: .*kit has no bax; it has .*box/.test(second.context.messages.at(-1).content[0].text), second.context.messages.at(-1).content[0].text);
+    check(/in the valley now: 0.3 x 2 x 0.3 m/.test(last.context.messages.at(-1).content[0].text), last.context.messages.at(-1).content[0].text);
+    await until(() => page.things.post && page.recipes.post?.makes.length === 1, 'the post to be there for the page');
+    check(page.things.post.text === undefined, 'its code is not for the page');
+});
+
+await test('a painter paints what might be, and the keeper sees it', async () => {
+    const eyes = await joinWorld(url, { role: 'painter' }), shots = [];
+    startPainting({ host: eyes, cam: {}, canvas: { style: {} }, shown: async () => {}, scene: { setRenderScale() {}, captureFrame: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h).fill(shots.length) }) }, set posed(w) { if (w) shots.push(w); }, get posed() { return null; } }, packBytes);
+    heard.length = asked.length = 0;
+    lines.push(said('A lamp for it.'), does('edit', { id: 'post', find: "});", replace: "});\n  kit.ball(0.2, { of: 'glow', at: [0, 2, 0] });\n  kit.light({ at: [0, 2.3, 0] });" }), said('It burns at night.'));
+    page.say('Give it a lamp');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    const { content } = asked.at(-1).context.messages.at(-1);
+    eq(content.map((b) => b.type), ['text', 'image', 'image'], content[0].text);
+    eq([content[1].image.width, content[1].image.height, content[1].image.data.length], [8, 4, 128]);
+    check(/pictures: 1, by day, from the visitor's side/.test(content[0].text), content[0].text);
+    check(Math.abs(shots[0].time / 3600 % 24 - 12.5) < 0.1, 'painted at noon');
+    eyes.close();
+});
+
+await test('snow, time, and one more line', async () => {
+    heard.length = asked.length = 0;
+    lines.push(said('Snow it is.'), does('weather', { fall: 'snow', hours: 2 }), does('pass_time', { hours: 0.2 }), does('look', { id: 'post' }), said('It lies on the hills.'));
+    page.say('Make it snow');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    check(host.world.sky.lying > 0.9, `it lies: ${JSON.stringify(host.world.sky)}`);
+    await until(() => page.world.sky.lying > 0.9, 'the page to see it');
+    check(!log.some((e) => e.step === 'fell'), 'nothing failed');
+});
+
+await test('one that is slow to say who it is hears nothing till it has', async () => {
+    const got = [], socket = new WebSocket(url);
+    socket.onmessage = ({ data }) => got.push(Object.keys(JSON.parse(data))[0]);
+    await until(() => socket.readyState === 1, 'it to be let in');
+    const t = host.world.time;
+    await until(() => host.world.time > t + 1, 'the world to go on');
+    eq(got, [], 'nothing yet');
+    socket.send(JSON.stringify({ hello: 'visitor' }));
+    await until(() => got.length > 1, 'it to be told');
+    eq(got[0], 'world', 'the whole of it first');
+    socket.close();
+});
+
+await test('a page undoes it, and one that comes back finds it as it is', async () => {
+    eq((await page.undo()).says, 'the post was changed');
+    const again = await joinWorld(url);
+    eq(again.recipes.post.makes.length, 1);
+    again.close();
+});
+check(PROMPT.length < 16000, `the keeper's instructions are ${PROMPT.length} characters`);
+clearInterval(ticking);
+page.close();
+hub.close();
+host.close();
+done('valley: at a server');

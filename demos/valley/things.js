@@ -2,7 +2,6 @@
 // recipe (make/kit.js), where the world says it stands, its moving parts and
 // its lights as the world says they are. Nothing that made a thing runs here.
 import { hook } from "/lib/nature/build.js";
-import { build } from "/app/make/kit.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 130;
@@ -18,13 +17,17 @@ const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
 /** `textures` are shaders/stuff.bk's. */
 export function createThings(scene, { textures, size }) {
     const shown = new Map();
-    let wet = 0;
+    const worker = new Worker(new URL('./make/builder.js', import.meta.url), { type: 'module' }), waiting = new Map();
+    let wet = 0, next = 1;
+    worker.onmessage = ({ data }) => { const w = waiting.get(data.id); waiting.delete(data.id); if (data.error) w.no(new Error(data.error)); else w.yes(data); };
+    worker.onerror = (e) => { e.preventDefault?.(); for (const w of waiting.values()) w.no(new Error(e.message)); waiting.clear(); };
+    const built = ({ recipe, x, y, z, yaw }) => new Promise((yes, no) => { waiting.set(next, { yes, no }); worker.postMessage({ id: next++, recipe, place: { x, y, z, yaw } }); });
 
     /** The meshes and lights of `thing`, in the scene. */
     async function make(thing) {
         const root = scene.createNode({ position: [thing.x, thing.y, thing.z] });
         root.setRotation(...turnOf({ yaw: thing.yaw }));
-        const { groups } = build(thing.recipe), parts = new Map(), glows = [];
+        const { groups, solid } = await built(thing), parts = new Map(), glows = [];
         const partOf = (name) => {
             if (!name) return root;
             if (!parts.has(name)) {
@@ -47,12 +50,14 @@ export function createThings(scene, { textures, size }) {
             partOf(l.part).add(node);
             return { node, full: LANTERN * l.bright };
         });
-        return { root, parts, glows, lights, lit: 0, gone: false };
+        return { root, parts, glows, lights, solid, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
     }
     const drop = (body) => { body.gone = true; body.root.destroy(); };
 
     const things = {
         shown,
+        /** Where what stands where it was put is solid (world/solid.js). */
+        get solids() { return [...shown.values()].filter(({ body }) => body && Math.hypot(body.at[0] - body.home.x, body.at[2] - body.home.z) < 0.2).map(({ body }) => body.solid); },
         /** Show `thing`, { id, recipe, made, x, y, z, yaw }, in the place of the one with its id: resolves when it can be seen. */
         async show(thing) {
             const was = shown.get(thing.id);
@@ -75,9 +80,10 @@ export function createThings(scene, { textures, size }) {
             for (const [id, { body }] of shown) {
                 const me = states[id];
                 if (!body || !me) continue;
-                const on = Math.min(1, dt * 12), { root } = body, p = root.position;
-                const far = Math.hypot(me.x - p.x, me.y - p.y, me.z - p.z) > 3, k = far ? 1 : on;
-                root.setPosition(p.x + (me.x - p.x) * k, p.y + (me.y - p.y) * k, p.z + (me.z - p.z) * k);
+                const on = Math.min(1, dt * 12), { root, at } = body, to = [me.x, me.y, me.z];
+                const k = Math.hypot(...to.map((v, i) => v - at[i])) > 3 ? 1 : on;
+                body.at = at.map((v, i) => v + (to[i] - v) * k);
+                root.setPosition(...body.at);
                 body.yaw = (body.yaw ?? me.yaw) + Math.atan2(Math.sin(me.yaw - (body.yaw ?? me.yaw)), Math.cos(me.yaw - (body.yaw ?? me.yaw))) * k;
                 root.setRotation(...turnOf({ yaw: body.yaw }));
                 root.visible = me.shown !== false;

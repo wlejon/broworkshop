@@ -1,0 +1,98 @@
+// hub.js — the pages that have joined the world: what each is told of it, where
+// its visitor stands, and the painter's pictures.
+import { PORT, packBytes, packGrass, unpackBytes } from "/app/net/wire.js";
+
+/** ms between steps of the world, and that the painter is given for what it is asked. */
+const TICK = 100, PAINTS = 60000;
+
+/** A thing as a page is told of it: all but its code. */
+const shownOf = ({ text, ...thing }) => thing;
+
+/**
+ * Let pages join the world of `host` (world/host.js) at `port` of `address`,
+ * and keep it going. onSay(text, visitor) is called when a visitor speaks,
+ * onStop() when one wants whoever works for them to stop, onJoin(role) when one has come.
+ * Returns { port, tell(message), visitor (the one who spoke or came last:
+ * { at, yaw, gaze } or null), paint(ask) -> [{ data, width, height }] or null
+ * without a painter, hasPainter, close() }.
+ */
+export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onStop, onJoin } = {}) {
+    const server = new WebSocketServer({ port, host: address }), all = new Map(), paints = new Map();
+    let last = null, next = 1, seen = null, grown = null, taleEnd = null;
+    const send = (socket, m) => { if (socket.readyState === 1) socket.send(typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)); };
+    const tell = (m) => { const text = JSON.stringify(m); for (const [s, c] of all) if (c.role) send(s, text); };
+    const recordOf = () => ({ course: host.course, things: Object.fromEntries(Object.entries(host.things).map(([id, t]) => [id, shownOf(t)])), past: host.past.slice(-20), ahead: host.ahead.slice(-20) });
+    const painter = () => [...all].find(([, c]) => c.role === 'painter')?.[0] ?? null;
+
+    server.on('connection', (socket) => {
+        const client = { role: null, here: null };
+        socket.binaryType = 'arraybuffer';
+        all.set(socket, client);
+        socket.onclose = () => {
+            all.delete(socket);
+            if (last === client) last = [...all.values()].find((c) => c.here) ?? null;
+            if (client.role === 'painter') { for (const p of paints.values()) p.done(null); paints.clear(); }
+        };
+        socket.onmessage = async ({ data }) => {
+            if (typeof data !== 'string') {
+                const { head, parts } = unpackBytes(data), p = paints.get(head.painted);
+                paints.delete(head.painted);
+                p?.done(parts.map((d) => ({ data: d, width: head.width, height: head.height })));
+                return;
+            }
+            const m = JSON.parse(data);
+            if (m.hello) {
+                client.role = m.hello;
+                onJoin?.(m.hello);
+                send(socket, { world: { ...host.world, faults: undefined, grass: packGrass(host.world.grass), tale: host.world.tale.slice(-20) }, record: recordOf(), recipes: host.recipes, since: host.since });
+            } else if (m.here) { client.here = m.here; last ??= client; }
+            else if (m.say) { last = client; onSay?.(m.say.slice(0, 2000), client.here); }
+            else if (m.stop) onStop?.();
+            else if (m.skip > 0) host.skip(Math.min(m.skip, 30 * 86400));
+            else if (m.undo || m.redo) {
+                try { const c = await (m.undo ? host.undo() : host.redo()); send(socket, { id: m.id, answer: c ? { says: c.says } : null }); }
+                catch (e) { send(socket, { id: m.id, answer: null, error: e.message }); }
+            } else if (m.see) {
+                // (A picture for a visitor: as the painter would be asked.)
+                const pictures = await hub.paint({ shots: [m.see], width: m.see.width, height: m.see.height });
+                if (pictures) send(socket, packBytes({ id: m.id, width: pictures[0].width, height: pictures[0].height }, [pictures[0].data]));
+                else send(socket, { id: m.id, answer: null, error: 'there is no painter' });
+            }
+        };
+    });
+
+    host.onChange = ({ course, thing }) => tell({
+        change: { course, thing, put: thing && host.things[thing] ? shownOf(host.things[thing]) : null, recipe: thing ? host.recipes[thing] : undefined, state: host.world.things, past: host.past.slice(-20), ahead: host.ahead.slice(-20) },
+    });
+
+    const timer = setInterval(() => {
+        // (Where one is, if one is among what goes on; the herd minds the one who spoke last.)
+        host.go(last?.here?.at ?? null);
+        const { world } = host;
+        if (world === seen) return;
+        seen = world;
+        const { grass, tale, faults, ...go } = world;
+        tell({ go });
+        if (world.grown !== grown) { grown = world.grown; tell({ grass: packGrass(grass), grown }); }
+        if (tale.at(-1)?.time !== taleEnd) { taleEnd = tale.at(-1)?.time; tell({ tale: tale.slice(-20) }); }
+    }, TICK);
+
+    const hub = {
+        port: server.address().port,
+        tell,
+        get visitor() { return last?.here ?? null; },
+        get hasPainter() { return Boolean(painter()); },
+        /** Pictures of the world, or of it as `shots` have it: paint.js has what can be asked. */
+        paint(ask) {
+            const socket = painter();
+            if (!socket) return Promise.resolve(null);
+            return new Promise((yes) => {
+                const id = next++, timer = setTimeout(() => done(null), PAINTS), done = (got) => { clearTimeout(timer); paints.delete(id); yes(got); };
+                paints.set(id, { done });
+                send(socket, { paint: { ...ask, id } });
+            });
+        },
+        close() { clearInterval(timer); server.close(); },
+    };
+    return hub;
+}
