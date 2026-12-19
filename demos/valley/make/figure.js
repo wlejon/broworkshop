@@ -308,9 +308,9 @@ const OWN = (() => {
 
 /** Where what it carries is: { bone, at: from the bone, as it stands, level: whether it is kept upright }, by the part's name; none of another name. */
 export function figureCarries(b, name) {
-    const { arm: [, elbow, wrist, tip], face, spine, H, limb, belly } = measures(b), frame = figureFrame(b), side = name === 'right hand' ? -1 : 1;
-    const at = { head: () => face(0, 0.97, -0.02), back: () => spine(0.75, -0.06 * H * limb - 0.2 * belly), 'right hand': () => lerp(wrist, tip, 0.45), 'left hand': () => lerp(wrist, tip, 0.45) }[name]?.();
+    const { arm: [shoulder, , wrist, tip], face, spine, H, limb, belly } = measures(b), frame = figureFrame(b), side = name === 'right hand' ? -1 : 1;
+    const at = { head: () => face(0, 0.97, -0.02), shoulder: () => [0.92 * shoulder[0], shoulder[1] + 0.034 * H * limb, shoulder[2]], back: () => spine(0.75, -0.06 * H * limb - 0.2 * belly), 'right hand': () => lerp(wrist, tip, 0.45), 'left hand': () => lerp(wrist, tip, 0.45) }[name]?.();
     if (!at) return null;
-    const bone = { head: 'head', back: 'chest', 'right hand': 'fore-', 'left hand': 'fore+' }[name];
+    const bone = { head: 'head', shoulder: 'chest', back: 'chest', 'right hand': 'fore-', 'left hand': 'fore+' }[name];
     return { bone, at: [at[0] * side, at[1], at[2]].map((v, i) => v - frame.at[frame.of[bone]][i]), level: name.endsWith('hand') };
 }

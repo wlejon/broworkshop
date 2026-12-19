@@ -90,7 +90,11 @@ itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or
 (`make/path.js`) lays flat stones over it. `kit.tree` and `kit.flowers`
 (`make/plants.js`) grow whole plants, every leaf of them moved by the wind, and
 `kit.fence` (`make/fence.js`) goes round them. `kit.swarm` (`make/swarm.js`)
-is bees, butterflies, dragonflies or fireflies. No grass grows through what lies on
+is bees, butterflies, dragonflies or fireflies. `kit.sheet` (`make/sheet.js`) is a skin
+over a grid of points, of which `kit.ship` (`make/ship.js`, a rowing boat to a
+galleon) has its planks and sails and `kit.balloon` (`make/balloon.js`) its
+envelope. `kit.spot` names a place on a thing, and `world.ride` keeps another
+thing there, wherever it goes. No grass grows through what lies on
 the ground (`country.js`, `cover`). `kit.house` (`make/house.js`), `kit.tower` (`make/tower.js`, whole or
 in ruins) and `kit.bridge` (`make/bridge.js`) put whole buildings and bridges together from their
 proportions, to fit the ground they stand on.

@@ -56,6 +56,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
             try { const c = await host.try({ thing: other, put: { text } }); if (c.report.notes.some((n) => n.wrong)) { c.drop(); throw new Error(c.report.notes.find((n) => n.wrong).wrong); } await c.keep(); alike.push(other); } catch (e) { unlike.push(`${other} could not be: ${e.message}`); }
         }
         const says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, a living ${recipe.beast.upright ? 'figure' : 'animal'} ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
+        if (recipe.spots) says.push(`Others can be on it (world.ride) at: ${Object.keys(recipe.spots).join(', ')}.`);
         if (alike.length) says.push(`Changed as it is, having had the same code: ${alike.join(', ')}.`);
         if (unlike.length) says.push(`${unlike.join('; ')}.`);
         if (report.told.length) says.push(`On trial, ${report.told.join('. ')}.`);

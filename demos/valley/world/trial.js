@@ -252,6 +252,7 @@ export function report({ id, world, about, placed, go, on, from }) {
         seen.push(far < 0.5 ? `still, at ${where(p.me)}` : `went ${of1(far)} m in ${LIVES} s, from ${where(from)} to ${where(p.me)}`);
         if (has) seen.push(light > 0.05 ? `its light at ${of1(light)}` : 'its light out');
         if (up.length) seen.push(`in the air ${up.length < LIVES ? `${up.length} of ${LIVES} s, ` : ''}${of1(Math.min(...up))} to ${of1(Math.max(...up))} m over the ground`);
+        if (p.me.riding) seen.push(`riding on ${placed.get(p.me.riding.on)?.name} (${p.me.riding.on})`);
         if (poses.size) seen.push([...poses].join(', '));
         if (moved.size) seen.push(`moving ${[...moved].slice(0, 6).join(', ')}`);
         told.push(`at ${when}: ${seen.join('; ')}`);

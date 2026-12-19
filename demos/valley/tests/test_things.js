@@ -330,6 +330,36 @@ await test('windows and lanterns that no one sees to are lit by night alone', as
     check(/at noon: .*its light at 0\.5/.test(await told('me.light = 0.5;')), 'and as it is told, if it is');
 });
 
+await test('a ship lies in the stream, a balloon flies, and what rides on them goes where they go', async () => {
+    const put = (name, text, x = 26, z = 20) => ({ thing: name, put: { name, text, x, z, yaw: 0.4 } });
+    for (const o of [{}, { long: 14, flag: 'skull', guns: 4, sails: 'torn', band: [0.7, 0.5, 0.1] }, { long: 22, masts: 4, sails: 'furled' }, { long: 4 }, { long: 7, open: true, masts: 1 }]) {
+        const t = await host.try(put('ship', `export function look(kit) { const s = kit.ship(${JSON.stringify(o)}); if (!(s.rail > s.deck && s.top >= s.rail)) throw new Error(JSON.stringify(s)); }`));
+        eq(t.report.notes, [], JSON.stringify(o));
+        check(t.recipe.spots.deck && t.recipe.spots.bow, 'it says where one can stand');
+        t.drop();
+    }
+    check(/no option sail; it has/.test((await refused(host.try(put('ship', 'export function look(kit) { kit.ship({ sail: 1 }); }')))).message), 'what it does not know is said');
+    const torn = await host.try(put('rag', 'export function look(kit) { kit.sheet([[[0, 0, 0], [0, 2, 0]], [[1, 0, 0], [1, 2, 0]]], { torn: 0.5 }); }'));
+    torn.drop();
+    check(/as many places/.test((await refused(host.try(put('rag', 'export function look(kit) { kit.sheet([[[0, 0, 0], [0, 2, 0]], [[1, 0, 0]]]); }')))).message), 'uneven rows are refused');
+
+    // The balloon goes off with a pilot in its basket and a bird on their shoulder.
+    await host.change(put('balloon', 'export function look(kit) { kit.balloon({ high: 8 }); }\nexport function step(me, world, dt) { world.fly({ x: 30, z: 60 }, 2, dt, { up: 9 }); }'));
+    const pilot = (more) => put('pilot', `export function look(kit) { kit.figure({ high: 1.7 }); }\nexport function step(me, world, dt) { ${more} }`);
+    check(/has no place "deck"; it has basket/.test((await refused(host.try(pilot("world.ride('balloon', 'deck');")))).message), 'a place it has not is refused, and those it has told');
+    await host.change(pilot("me.there = world.ride('balloon', 'basket'); me.none = world.ride('zeppelin', 'basket');"));
+    const bird = await host.try(put('parrot', "export function look(kit) { kit.bird({ span: 0.5 }); }\nexport function step(me, world, dt) { world.ride('pilot', 'shoulder', { yaw: 0.3 }); }"));
+    check(/riding on pilot \(pilot\)/.test(bird.report.told.join('\n')), bird.report.told.join('\n'));
+    await bird.keep();
+    await live(m, host, 12);
+    const { balloon, pilot: p, parrot } = host.world.things;
+    check(p.there && !p.none, `it rides on what is there, and is told of what is not: ${JSON.stringify(p)}`);
+    check(balloon.y > 4, `the balloon is up: ${balloon.y}`);
+    check(Math.hypot(p.x - balloon.x, p.z - balloon.z) < 0.01 && Math.abs(p.y - balloon.y - 0.08) < 0.01, 'the pilot is in the basket');
+    check(Math.hypot(parrot.x - p.x, parrot.z - p.z) < 0.4 && parrot.y - p.y > 1.2 && parrot.y - p.y < 1.6, `and the bird on their shoulder: ${parrot.y - p.y}`);
+    for (let k = 0; k < 3; k++) await host.undo();
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);

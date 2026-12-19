@@ -33,7 +33,7 @@ export function landAbout(land, x, z) {
 }
 
 /** One thing of the world in a line. */
-const lineOf = (id, { name, x, z, yaw }, me, recipe) => `- ${id}: ${name}, put at ${at(x, z)}, yaw ${n(yaw, 2)}${me && Math.hypot(me.x - x, me.z - z) > 1 ? `, now at ${at(me.x, me.z)}` : ''}${me?.shown === false ? ', out of sight now' : ''}${recipe ? `; ${recipe.makes.length} pieces` : ''}`;
+const lineOf = (id, { name, x, z, yaw }, me, recipe) => `- ${id}: ${name}, put at ${at(x, z)}, yaw ${n(yaw, 2)}${me && Math.hypot(me.x - x, me.z - z) > 1 ? `, now at ${at(me.x, me.z)}` : ''}${me?.shown === false ? ', out of sight now' : ''}${recipe ? `; ${recipe.makes.length} pieces` : ''}${recipe?.spots ? `; places on it: ${Object.keys(recipe.spots).join(', ')}` : ''}`;
 
 /** All of it: `visitor` is { at, yaw, gaze } (hands.js) or null; `since` is the world's time from which the tale is told. */
 export function situation(host, land, visitor, since) {

@@ -7,7 +7,7 @@ import { createLand, cellAt, cellUnder, MEADOW } from "/app/world/land.js";
 import { darkAt } from "/app/world/hours.js";
 import { wrongIn, wrongWithMe } from "/app/world/check.js";
 import { createKit } from "/app/make/kit.js";
-import { kindOf } from "/app/make/bodies.js";
+import { kindOf, placesOn } from "/app/make/bodies.js";
 import { POSES } from "/app/make/figure.js";
 import { CELL, builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
 import { report } from "/app/world/trial.js";
@@ -67,6 +67,12 @@ export function start(rules, things) {
         };
     };
     const seen = (id, { name, me, size }) => ({ id, name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, wide: Math.max(size[0], size[2]), high: size[1], shown: me.shown !== false });
+
+    /** `m` is where it rides on `its`. */
+    const aboard = (m, its) => {
+        const { at: [x, y, z], yaw } = m.riding, c = Math.cos(its.yaw), s = Math.sin(its.yaw);
+        Object.assign(m, { x: its.x + x * c + z * s, y: its.y + y, z: its.z + z * c - x * s, yaw: bent(its.yaw + yaw) });
+    };
 
     /** The world as a thing sees it: it changes nothing in it but itself. */
     const viewOf = (id) => {
@@ -185,6 +191,23 @@ export function start(rules, things) {
                 wing(m, tx, tz, pace, clamp(0.35 * far - 0.4, 0, 30), dt, top);
                 return false;
             },
+            /**
+             * Be on `on` (a thing, or a word of its name) at `place`, the name of one of its places (bodies.js)
+             * or [x, y, z] as it measures, and go where it goes, turned as it is and by `yaw` more: false, and
+             * it is where it was, if there is no such thing. To be called each step.
+             */
+            ride(on, place, { yaw = 0 } = {}) {
+                const m = me(), n = String(on?.id ?? on).toLowerCase(), to = about.things.find((t) => t.id === n && t.id !== id) ?? (on && this.thing(on.id ?? on));
+                if (!to) return false;
+                const { me: its, recipe } = placed.get(to.id), places = placesOn(recipe), names = Object.keys(places);
+                const at = Array.isArray(place) ? place : places[place ?? names[0]];
+                if (!at || at.length !== 3 || !at.every(Number.isFinite)) throw new Error(`ride: ${to.name} (${to.id}) has no place ${JSON.stringify(place)}; ${names.length ? `it has ${names.join(', ')}, or` : 'say'} where on it, [x, y, z] as it measures`);
+                if (!Number.isFinite(yaw)) throw new TypeError('ride: its yaw is a number, radians round from the way what it rides faces');
+                m.riding = { on: to.id, at: [...at], yaw };
+                Object.assign(m, { going: 0, turn: 0, air: null });
+                aboard(m, its);
+                return true;
+            },
             /** Stand still, turning to face `to` if it is given. In the air, it hangs there. */
             stand(dt, to = null) {
                 const m = me();
@@ -240,6 +263,7 @@ export function start(rules, things) {
         if (p.fault || !p.code[how]) return;
         try {
             const t = Date.now();
+            delete p.me.riding;
             p.code[how](p.me, p.view, seconds);
             p.spent += Date.now() - t;
             p.steps++;
@@ -260,6 +284,8 @@ export function start(rules, things) {
         world.time += dt;
         for (const rule of Object.values(rules)) rule.step(world, dt, about);
         for (const [id, p] of placed) turn(id, p, dt, 'step');
+        // (Whatever rides is where what it rides has got to, and so is what rides on that.)
+        for (let k = 0; k < 2; k++) for (const { me } of placed.values()) { const on = me.riding && placed.get(me.riding.on); if (on) aboard(me, on.me); }
     };
     /** Let s seconds go by: lived through, or if they are many passed over, all but the last of them. */
     const go = (s) => {

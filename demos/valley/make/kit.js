@@ -9,6 +9,7 @@ import { random } from "/lib/nature/noise.js";
 import { stoneMesh } from "/lib/nature/stones.js";
 import { beastShoulders, wantBeast } from "/app/make/beast.js";
 import { wantFigure } from "/app/make/figure.js";
+import { balloon } from "/app/make/balloon.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
 import { path } from "/app/make/path.js";
@@ -19,6 +20,8 @@ import { lantern } from "/app/make/lantern.js";
 import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 import { bloomsOf, flowers, leavesOf, limbsOf, tree } from "/app/make/plants.js";
+import { sheetOf } from "/app/make/sheet.js";
+import { ship } from "/app/make/ship.js";
 import { swarm, swarmOf } from "/app/make/swarm.js";
 import { tower } from "/app/make/tower.js";
 import { wingsOn } from "/app/make/wings.js";
@@ -105,7 +108,7 @@ const options = (o, what, known) => {
  * place, turned as it is. recipe() is what was made.
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
-    const makes = [], lights = [], airs = [], parts = {}, chance = random(seed * 6151 + 5);
+    const makes = [], lights = [], airs = [], parts = {}, spots = {}, chance = random(seed * 6151 + 5);
     let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
@@ -195,6 +198,31 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         plate(outline, o) {
             o = options(o, 'plate', ['thick', 'holes']);
             add('plate', common(o, 'plate', 'oak'), { outline: want.flat(outline, "plate's outline"), holes: (o.holes ?? []).map((h, i) => want.flat(h, `plate's hole ${i}`)), thick: want.number(o.thick ?? 0.03, "plate's thick", 0.001, 10) });
+        },
+        /** A skin over `rows` of points, all the rows as long as each other, seen from both its sides (make/sheet.js). */
+        sheet(rows, o) {
+            o = options(o, 'sheet', ['thick', 'smooth', 'torn']);
+            const bad = !Array.isArray(rows) || rows.length < 2 || rows.length > 80 || rows.some((r) => !Array.isArray(r) || r.length !== rows[0].length || r.length < 2 || r.length > 80 || !Array.isArray(r[0]));
+            if (bad) throw new TypeError(`sheet: give 2 to 80 rows, each a list of as many places [x, y, z], 2 to 80, as the others: [[[x,y,z], [x,y,z]], [[x,y,z], [x,y,z]]], not ${say(rows)}`);
+            add('sheet', common(o, 'sheet', 'cloth'), { rows: rows.map((r, i) => r.map((p, j) => want.at(p, `sheet's row ${i}'s point ${j}`))), thick: want.number(o.thick ?? 0.012, "sheet's thick", 0.001, 1), smooth: o.smooth !== false, torn: want.number(o.torn ?? 0, "sheet's torn", 0, 1), seed: seedOf(o, 'sheet') });
+        },
+        /** A place on it where another thing can be, by name: `at` is under its feet (world.ride in core.js). */
+        spot(name, at) {
+            if (part) throw new Error(`spot ${name} is not told inside a part (${part})`);
+            if (typeof name !== 'string' || !/^[\w -]{1,40}$/.test(name)) throw new TypeError(`spot: its name must be a word or a few, not ${say(name)}`);
+            if (Object.keys(spots).length >= 24) throw new RangeError('a thing has 24 spots at most');
+            spots[name] = want.at(at, `spot ${name}'s at`);
+        },
+        /** A vessel, a rowing boat to a galleon (make/ship.js). Returns its heights. */
+        ship(o) {
+            nightly = true;
+            if (part) throw new Error(`a ship is not made inside a part (${part})`);
+            return ship(kit, o ?? {}, want, say);
+        },
+        /** A hot air balloon with its basket (make/balloon.js). Returns its heights. */
+        balloon(o) {
+            if (part) throw new Error(`a balloon is not made inside a part (${part})`);
+            return balloon(kit, o ?? {}, want, say);
         },
         /** A light: `bright` 1 is a lantern's, `reach` m; it goes with the part it is made in. */
         light(o) {
@@ -286,7 +314,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(nightly ? { nightly } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(nightly ? { nightly } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
 }
 
 const ofGrid = (m, size) => {
@@ -386,6 +414,7 @@ const SHAPES = {
     leaves: (m) => [[leavesOf(m)]],
     blooms: (m) => [bloomsOf(m)],
     swarm: (m) => [swarmOf(m, (c) => want.color(c, 'tint'))],
+    sheet: (m) => [[sheetOf(m)]],
     paving: (m) => [paving(m.line, m.wide, m)],
     plate: ({ outline, holes, thick }) => [[plate([outline, ...holes], thick, { ease: Math.min(0.004, thick / 4) })]],
 };
