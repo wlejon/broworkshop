@@ -42,7 +42,11 @@ export function wantBeast(o, want, say) {
     told.feet = o.feet ?? 'paws';
     told.tint = each(() => want.color(o.tint ?? [0.44, 0.35, 0.28], "beast's tint"));
     told.colors = {};
-    for (const [k, v] of Object.entries(o.colors ?? {})) {
+    // (Told of its hooves it is its feet that are meant, and its eyes have their own place.)
+    const { hooves, eyes, ...colors } = o.colors ?? {};
+    if (hooves) colors.feet ??= hooves;
+    if (eyes) (told.eyes ??= {}).color ??= each(() => want.color(eyes, "beast's eyes' color"));
+    for (const [k, v] of Object.entries(colors)) {
         if (!PLACES.includes(k)) { wrong.push(`beast's colors has no ${k}; it has ${PLACES.join(', ')}`); continue; }
         told.colors[k] = each(() => want.color(v, `beast's ${k}'s color`));
     }

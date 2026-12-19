@@ -11,6 +11,7 @@ import { beastShoulders, wantBeast } from "/app/make/beast.js";
 import { wantFigure } from "/app/make/figure.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
+import { heap } from "/app/make/heap.js";
 import { house } from "/app/make/house.js";
 import { lantern } from "/app/make/lantern.js";
 import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
@@ -244,6 +245,11 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
         },
+        /** A heap of coins, lumps or logs (make/heap.js). Returns how high its top is. */
+        heap(o) {
+            if (part) throw new Error(`a heap is not made inside a part (${part})`);
+            return heap(kit, o ?? {}, want, say);
+        },
         /** A lantern that shines, on a post or hung by its ring (make/lantern.js). Returns its part's name and where its flame is. */
         lantern(o) { return lantern(kit, o ?? {}, want, say, { inside: part, taken: (name) => name in parts }); },
         /** A piece that can move: what `make` makes is about its pivot `at`, and step() moves it as me.parts[name]. */
@@ -349,7 +355,7 @@ const SHAPES = {
     turned: ({ profile }) => [[turned(profile, 40)]],
     ball: ({ size }) => [[egg(size)]],
     flesh: (m) => [flesh(m)],
-    rock: ({ size, worn, seed }) => [[ofGrid(stoneMesh(seed, worn, size > 0.5 ? 40 : 22, null, size), size / 2)]],
+    rock: ({ size, worn, seed }) => [[ofGrid(stoneMesh(seed, worn, size > 0.5 ? 40 : size > 0.3 ? 22 : 12, null, size), size / 2)]],
     wall(m) { const { stones, mortar } = m.round ? roundWall(m.outline, m.thick, m.round, m) : wall(m.outline, m.thick, m); return [stones, mortar]; },
     arch(m) { const ring = arch(m.span, m.rise, m.ring, m.deep, m); return [m.round ? ring.map((s) => bent(s, m.round)) : ring]; },
     paving: (m) => [paving(m.line, m.wide, m)],

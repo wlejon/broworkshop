@@ -21,7 +21,7 @@ export function wingsOn(kit, w, { trunk, r, shoulder }) {
     const half = Math.max(r, w.span / 2 - shoulder[0]), arm = (w.kind === 'skin' ? 0.4 : 0.44) * half, hand = half - arm, chord = w.wide * half, thin = Math.max(0.003, 0.0022 * w.span), colors = { wings: w.tint, tips: w.tips ?? darker(w.tint, 0.55) };
     if (w.kind === 'feathers') {
         spreadWings(kit, { shoulder, arm, hand, chord, thin, r: 0.5 * r, fingers: 0.7, colors });
-        foldedWings(kit, { high: shoulder[1] - 0.35 * r, trunk: 1.5 * trunk, r: 1.12 * r, thin, hair: 0.02 * r, colors });
+        foldedWings(kit, { high: shoulder[1] - 0.35 * r, trunk: 0.8 * trunk, r: 1.12 * r, thin, hair: 0.02 * r, colors });
     } else skin(kit, { arm, hand, chord, thin, r, trunk, shoulder, colors });
     return { span: w.span, high: shoulder[1], arm };
 }
