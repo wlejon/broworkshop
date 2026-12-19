@@ -177,6 +177,8 @@ export function beastOpts(b, frame) {
         const t = ((y - brow[0]) * dir[0] + (z - brow[1]) * dir[1]) / HL, s = -((y - brow[0]) * dir[1] - (z - brow[1]) * dir[0]) / deep, headed = smooth(-0.3, -0.05, t) * smooth(1.35, 1.1, s);
         const onNeck = smooth(0.4 * L, 0.5 * L, z) * (1 - headed), ear = el > 0 && y > root[1] + 0.12 * el && z < root[2] + 0.6 * el && z > root[2] - 0.8 * el && side > 0.3 * wide;
         const horn = b.horns && y > at(0.1, 0.02 * deep)[1] + 0.02 * HL && !ear && s < -0.06, hind = z < tail[2] - 0.02 * L;
+        // (Where two colours meet, one goes into the other in locks, not along a line.)
+        const ragged = 0.07 * D * (Math.sin(z * 41 / D + 3 * Math.sin(z * 13 / D)) * 0.6 + Math.sin(z * 97 / D + x * 60 / D) * 0.4), yr = y + ragged;
         let c = base, hairy = 1;
         if (b.spots) {
             // (A spot in every cell of a grid through it, here and there.)
@@ -186,10 +188,10 @@ export function beastOpts(b, frame) {
         }
         if (b.bands) c = over(c, b.bands.tint, smooth(0.1, 0.45, Math.sin((z + 0.35 * Math.abs(y - 0.6 * H) + 0.02 * L * Math.sin(y / (0.1 * H))) / b.bands.size * Math.PI)));
         if (C.back) c = over(c, C.back, smooth(0.35, 0.85, n[1]) * smooth(B + 0.5 * D, B + 0.75 * D, y) * (1 - headed));
-        if (C.belly) c = over(c, C.belly, smooth(B + 0.42 * D, B + 0.2 * D, y) * smooth(0.5, -0.1, n[1]) * smooth(0.5 * B, 0.95 * B, y) * (1 - onNeck));
+        if (C.belly) c = over(c, C.belly, smooth(B + 0.5 * D, B + 0.04 * D, yr) ** 1.6 * smooth(0.6, -0.35, n[1]) * smooth(0.5 * B, 0.95 * B, y) * (1 - onNeck));
         if (C.throat) c = over(c, C.throat, onNeck * smooth(0.1, -0.5, n[1]));
         if (C.mane) c = over(c, C.mane, Math.max(onNeck, smooth(0.3 * L, 0.4 * L, z) * (1 - headed)) * smooth(0.3, 0.8, n[1]));
-        if (C.legs) c = over(c, C.legs, smooth(B + 0.18 * D, 0.85 * B, y));
+        if (C.legs) c = over(c, C.legs, smooth(B + 0.2 * D, 0.72 * B, yr));
         if (C.feet) c = over(c, C.feet, smooth(0.34 * B, 0.24 * B, y));
         if (C.face) c = over(c, C.face, headed);
         if (C.faceStripes) c = over(c, C.faceStripes, headed * smooth(0.3, 0.42, side / wide * (1 + 0.5 * Math.max(0, t))) * smooth(0.98, 0.86, side / wide * (1 + 0.5 * Math.max(0, t))) * smooth(1.0, 0.85, t) * smooth(0.5, 0.36, s));
