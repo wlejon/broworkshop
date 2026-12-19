@@ -37,7 +37,7 @@ export function look(kit): make what is seen, by calling the makers of kit. It r
 - kit.wall([[x,y], ...], {thick, course: 0.22, dry, at, ...}): a wall of laid stones of any outline, its points in order round it in own x and y, thick along z about its middle. Leave openings by going round them in the outline. course is how high a row of stones is.
 - kit.curve(span, rise): the under side of an arch as [[x,y], ...] from its left springing to its right, the springings at y 0: put it in a wall's outline to open an arch through it.
 - kit.arch({span, rise, ring: 0.32, deep, at}): the ring of wedge stones round such an opening; at is the middle of its springing line; deep is along z, a little more than the wall's thick.
-- kit.paving([[x,y], ...], {wide, size: 0.2, thick: 0.12, at, ...}): paving stones along a way that may rise and fall; the line is their top, wide is across it (z). Also for copings and steps.
+- kit.paving([[x,y], ...], {wide, size: 0.2, thick: 0.12, at, ...}): paving stones along a way that may rise and fall; the line is their top, wide is across it (z). Also for copings and steps. A way to be walked on, a bridge's above all, begins and ends on the ground: its line's first and last points at kit.ground(x, z) + 0.05, rising from there as a ramp.
 - kit.plate([[x,y], ...], {holes: [[[x,y], ...]], thick, at, ...}): cut from a sheet, upright, thick along z: shields, panels, wheels, leaves, wings, signs.
 - kit.light({at, color: [1, 0.79, 0.56], bright: 1, reach: 8}): a light; bright 1 is a lantern's. At most 6. Put a ball or so of 'glow' where it is.
 - kit.part('name', {at: pivot}, (k) => { ... }): a piece that can move. What k makes in it is measured from its pivot. step() moves it. Parts do not hold parts; at most 24.

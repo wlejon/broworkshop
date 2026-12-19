@@ -4,8 +4,9 @@
 import { check, eq, test, done } from "/lib/kit/test.js";
 import { made, live, refused } from "/app/tests/worlds.js";
 import { PROMPT } from "/app/server/prompt.js";
+import { createLand } from "/app/world/land.js";
 
-const m = made(), host = await m.open();
+const m = made(), host = await m.open(), land = createLand(host.course);
 const at = { x: 14, z: 20, yaw: 0.4 };
 const POST = `export function look(kit) {
   kit.box([0.3, 2.2, 0.3], { of: 'oak', at: [0, kit.ground(0, 0), 0] });
@@ -69,6 +70,16 @@ for (const [what, text, says, line, note] of [
         await live(m, host, 1);
     });
 }
+
+await test('a bridge that cannot be stepped onto is refused, and one that comes down to its banks is not', async () => {
+    const put = (line) => ({ thing: 'ford', put: { name: 'ford', text: `export function look(kit) {\n  const g = (x) => kit.ground(x, 0) + 0.05;\n  kit.box([1, 1.4, 2], { at: [0, -0.6, 0] });\n  kit.paving(${line}, { wide: 2 });\n}`, x: land.middle(4), z: 4, yaw: 0 } });
+    const far = 7, high = await host.try(put(`[[-${far}, g(-${far}) + 0.9], [0, g(${far}) + 1.2], [${far}, g(${far}) + 0.9]]`)), low = await host.try(put(`[[-${far}, g(-${far})], [0, 1.2], [${far}, g(${far})]]`));
+    const wrong = (t) => t.report.notes.filter((n) => n.wrong).map((n) => n.wrong);
+    check(wrong(high).length === 2 && /a drop of (0\.9|1)/.test(wrong(high)[0]), `hanging: ${wrong(high)}`);
+    eq(wrong(low), []);
+    high.drop();
+    low.drop();
+});
 
 await test('an animal is told by its proportions, and what is wrong with them is said', async () => {
     const put = (o) => ({ thing: 'dog', put: { name: 'dog', text: `export function look(kit) { kit.beast(${JSON.stringify(o)}); }\nexport function step(me, world, dt) { world.walk([me.x + 5, me.z + 5], 1, dt); }`, x: 24, z: 20, yaw: 0 } });

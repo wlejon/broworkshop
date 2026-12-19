@@ -53,12 +53,13 @@ export function wantBeast(o, want, say) {
 function measures(b) {
     const H = b.high, B = H * (b.leg ?? 0.5), D = H - B, L = b.long ?? 1.25 * H, stout = b.stout ?? 1, hoofed = b.feet === 'hooves';
     const hw = 0.42 * D * stout, up = mix(0.08, 1.15, b.neck?.up ?? 0.4), N = Math.max(0.1 * H, b.neck?.long ?? 0.25 * H), HL = b.head?.long ?? 0.32 * H;
-    const muzzle = b.head?.muzzle ?? 0.5, deep = HL * (0.66 - 0.2 * muzzle), wide = 0.5 * deep * (b.head?.wide ?? 1);
+    // (`flat`: how much of a cat's face it has, round, its eyes to the front and its nose close under them.)
+    const muzzle = b.head?.muzzle ?? 0.5, flat = Math.max(0, 1 - muzzle / 0.45), deep = HL * (0.66 - 0.2 * muzzle + 0.2 * flat), wide = 0.5 * deep * (b.head?.wide ?? 1);
     const root = [0, H - 0.34 * D, 0.42 * L], along = (t) => [0, root[1] + t * N * Math.sin(up), root[2] + t * N * Math.cos(up)], poll = along(1);
     // (Its face slopes down from its brow, the more the higher it carries its neck.)
-    const slope = 0.28 + 0.3 * up, dir = [-Math.sin(slope), Math.cos(slope)], brow = [poll[1] + 0.45 * deep, poll[2] - 0.02 * HL], nose = [brow[0] + HL * dir[0], brow[1] + HL * dir[1]];
+    const slope = 0.28 + 0.3 * up + 0.3 * flat, dir = [-Math.sin(slope), Math.cos(slope)], brow = [poll[1] + 0.45 * deep, poll[2] - 0.02 * HL], nose = [brow[0] + HL * dir[0], brow[1] + HL * dir[1]];
     const at = (t, s, x = 0) => [x, brow[0] + HL * t * dir[0] - s * dir[1], brow[1] + HL * t * dir[1] + s * dir[0]];
-    return { H, B, D, L, hw, N, up, HL, muzzle, deep, wide, along, poll, brow, nose, at, hoofed, thick: 0.40 * hw * (hoofed ? 0.82 : 1.06), eyeR: b.eyes?.size ?? 0.055 * HL, eye: at(0.3, 0.2 * deep, 0.82 * wide) };
+    return { H, B, D, L, hw, N, up, HL, muzzle, flat, deep, wide, along, poll, brow, nose, at, hoofed, thick: 0.40 * hw * (hoofed ? 0.82 : 1.06), eyeR: b.eyes?.size ?? (0.055 + 0.03 * flat) * HL, eye: at(0.3 + 0.16 * flat, (0.2 - 0.21 * flat) * deep, (0.82 - 0.2 * flat) * wide) };
 }
 
 /** Its frame, as lib/nature/beast.js has one, its proportions `b` (wantBeast's). */
@@ -91,7 +92,7 @@ export function beastFrame(b) {
 
 /** The parts of its flesh, on its frame. */
 export function beastParts(b, frame) {
-    const m = measures(b), { H, B, D, L, hw, N, along, deep, wide, HL, muzzle, at, thick: T, hoofed } = m, body = fleshOf(frame), { parts, add, both } = body;
+    const m = measures(b), { H, B, D, L, hw, N, along, deep, wide, HL, muzzle, flat, at, thick: T, hoofed } = m, body = fleshOf(frame), { parts, add, both } = body;
     const bone = (z) => (z < -0.18 * L ? 'pelvis' : z < 0.08 * L ? 'loin' : 'chest'), sag = 0.12 * D * Math.max(0, (b.stout ?? 1) - 1);
     body.loft([
         { z: -0.53 * L, top: H - 0.2 * D, bottom: B + 0.42 * D, hw: 0.42 * hw },
@@ -117,7 +118,8 @@ export function beastParts(b, frame) {
     // Its head: its skull broad, its face narrowing to its muzzle.
     facedHead(body, {
         brow: m.brow, nose: m.nose, eye: m.eye, eyeR: m.eyeR, square: hoofed ? 0.35 : 0.2, melt: 0.09 * deep,
-        sections: [[-0.14, 0.7 * deep, 0.72 * wide], [0.06, 0.96 * deep, wide], [0.28, 0.92 * deep, 0.95 * wide], [0.52, mix(0.72, 0.6, muzzle) * deep, mix(0.7, 0.56, muzzle) * wide], [0.8, mix(0.56, 0.44, muzzle) * deep, mix(0.54, 0.42, muzzle) * wide], [0.98, mix(0.44, 0.32, muzzle) * deep, mix(0.42, 0.34, muzzle) * wide]],
+        sections: [[-0.14, 0.7 * deep, 0.72 * wide], [0.06, 0.96 * deep, wide], [0.28, 0.92 * deep, 0.95 * wide], [0.52, (mix(0.72, 0.6, muzzle) - 0.04 * flat) * deep, (mix(0.7, 0.56, muzzle) - 0.08 * flat) * wide],
+            [0.8 - 0.1 * flat, (mix(0.56, 0.44, muzzle) - 0.08 * flat) * deep, (mix(0.54, 0.42, muzzle) - 0.1 * flat) * wide], [0.98 - 0.16 * flat, (mix(0.44, 0.32, muzzle) - 0.1 * flat) * deep, (mix(0.42, 0.34, muzzle) - 0.12 * flat) * wide]],
         jowl: { t: 0.12, s: 0.5 * deep / HL, r: 0.34 * deep, hw: 0.62 * wide },
     });
     const el = b.ears?.long ?? 0.28 * HL;
@@ -200,7 +202,7 @@ export function beastOpts(b, frame) {
         if (hind && C.tail) c = over(c, C.tail, smooth(tail[2] + 0.02 * L, tail[2] - 0.03 * L, z));
         if (hind && C.tailTip) c = over(c, C.tailTip, smooth(0.4, 0.25, Math.hypot(y - tip[1], z - tip[2]) / Math.max(1e-3, Math.hypot(tail[1] - tip[1], tail[2] - tip[2]))));
         // Its nose bare and wet, its face's hair short, its hooves and horns horn.
-        const nose = headed * smooth(0.93, 0.985, t) * smooth(0.34, 0.2, s);
+        const nose = headed * smooth(0.93, 0.985, t / (1 - 0.12 * m.flat)) * smooth(0.34 - 0.14 * m.flat, 0.2 - 0.1 * m.flat, s);
         if (nose > 0) { c = over(c, C.nose ?? [0.012, 0.01, 0.01], nose); hairy *= 1 - nose; }
         hairy *= 1 - 0.6 * headed * smooth(0.1, 0.5, t);
         if (ear) hairy = Math.min(hairy, 0.35);

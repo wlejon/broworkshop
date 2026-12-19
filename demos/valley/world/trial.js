@@ -1,7 +1,7 @@
 // trial.js — what a thing comes to, before it is let into the world: a day and
 // a night of it lived through on a copy, and what it did there told in words
 // and numbers, so that whoever made it need not go and look for themselves.
-import { coveredAt, topAt } from "/app/world/solid.js";
+import { STEP, coveredAt, standing, topAt } from "/app/world/solid.js";
 
 const DAY = 86400, AT = { noon: 12.5, dusk: 20.8, midnight: 0.5, dawn: 6.5 };
 /** s lived through at each of those hours, and with someone close by. */
@@ -32,6 +32,41 @@ function footing(p, land) {
     return notes;
 }
 
+/**
+ * Whether its ways can be walked onto: for each paved way wide enough to walk
+ * on, whether one standing on an end of it could walk off it and back. A way
+ * over the water must be so at both its ends.
+ */
+function ways(p, land, solids) {
+    const notes = [], { home, recipe } = p;
+    if (p.code.step) return notes;
+    const turned = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a)];
+    for (const { make, part, line, wide, at = [0, 0, 0], yaw = 0, tilt, roll } of recipe.makes) {
+        if (make !== 'paving' || part || tilt || roll || wide < 0.9) continue;
+        const own = ([x, y]) => { const [a, b] = turned(x, 0, yaw); return [a + at[0], y + at[1], b + at[2]]; };
+        const there = (q) => { const [a, b] = turned(q[0], q[2], home.yaw); return [home.x + a, home.y + q[1], home.z + b]; };
+        const ends = [[line[0], line[1]], [line.at(-1), line.at(-2)]].map(([end, before]) => {
+            const o = own(end), [x, y, z] = there(o), [ix, , iz] = there(own(before)), ahead = Math.atan2(x - ix, z - iz), dry = land.landAt(x, z) > 0.05;
+            let least = 1e9;
+            for (const way of [0, 0.8, -0.8, 1.57, -1.57]) {
+                // Off it this way, a hand's breadth at a time: the greatest step down there is.
+                let feet = y, drop = 0;
+                for (let d = -0.3; d < wide / 2 + 3; d += 0.1) {
+                    const px = x + d * Math.sin(ahead + way), pz = z + d * Math.cos(ahead + way), to = standing(solids, px, pz, feet, land.landAt(px, pz)).y;
+                    drop = Math.max(drop, feet - to);
+                    feet = to;
+                }
+                least = Math.min(least, drop);
+            }
+            return { o, dry, drop: least };
+        });
+        const steep = ends.filter((e) => e.drop > STEP + 0.05), mid = there(own(line[line.length >> 1])), a = there(ends[0].o), b = there(ends[1].o);
+        const over = ends.every((e) => e.dry) && [0.3, 0.5, 0.7].some((t) => land.landAt(a[0] + t * (b[0] - a[0]), a[2] + t * (b[2] - a[2])) < 0) && land.landAt(mid[0], mid[2]) < 0.6;
+        for (const { o, drop } of steep) notes.push({ [over ? 'wrong' : 'note']: `the paved way ends at own ${o.map(of1).join(', ')} with a drop of ${of1(drop)} m: no one can step onto it there. Let its line go on, down to kit.ground there${over ? '' : ', if it is to be walked'}` });
+    }
+    return notes;
+}
+
 /** What it stands in the same place as. */
 function crowding(id, placed) {
     const { solid: { box: a } , recipe } = placed.get(id), notes = [];
@@ -52,7 +87,7 @@ function crowding(id, placed) {
  */
 export function report({ id, world, about, placed, go, on }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
-    const notes = p ? [...footing(p, land), ...crowding(id, placed)] : [];
+    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
     const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }) }); };
     const where = (m) => {
