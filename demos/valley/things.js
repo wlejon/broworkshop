@@ -165,7 +165,8 @@ export function createThings(scene, { textures, size, footing, land }) {
                     part.node.setPosition(part.at[0] + was.x, part.at[1] + was.y, part.at[2] + was.z);
                     part.node.setRotation(...turn);
                     part.turn = turn;
-                    part.node.visible = to.shown !== false;
+                    const { when } = body.home.recipe.parts[name] ?? {};
+                    part.node.visible = to.shown !== false && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
                 }
                 for (const a of body.airs) {
                     const part = body.parts.get(a.part), own = part ? turned(part.turn, a.at).map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);

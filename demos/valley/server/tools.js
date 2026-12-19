@@ -35,7 +35,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
         const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ' Your code is kept: mend it with edit, which changes what you have just written.'; };
         let t;
         wish.tries.set(id, (wish.tries.get(id) ?? 0) + 1);
-        try { t = await host.try({ thing: id, put }); }
+        try { t = await host.try({ thing: id, put }, visitor()?.at ?? null); }
         catch (e) {
             const where = e.thing === id && e.line ? `line ${e.line}: ` : '';
             tell(false, `${where}${e.message}`);

@@ -10,8 +10,8 @@ export function heap(kit, o, want, say) {
     for (const k of Object.keys(o)) if (!KNOWN.includes(k)) throw new TypeError(`heap has no option ${k}; it has ${KNOWN.join(', ')}`);
     const kind = o.kind ?? 'lumps';
     if (!Object.hasOwn(KINDS, kind)) throw new TypeError(`heap's kind must be ${Object.keys(KINDS).map((k) => `'${k}'`).join(', ')}, not ${say(kind)}`);
-    const [usual, least, most] = SIZES[kind], size = want.number(o.size ?? usual, "heap's size", least, most), wide = want.number(o.wide ?? 2, "heap's wide", 2 * size, 14);
-    const high = want.number(o.high ?? (kind === 'logs' ? 0.45 : 0.3) * wide, "heap's high", size / 4, 6), at = o.at ?? [0, 0], x0 = want.number(at[0], "heap's at x"), z0 = want.number(at.at(-1), "heap's at z"), yaw = want.number(o.yaw ?? 0, "heap's yaw", -100, 100);
+    const [usual, least, most] = SIZES[kind], size = want.number(o.size ?? usual, "heap's size", least, most), wide = Math.max(2 * size, want.number(o.wide ?? 2, "heap's wide", 0, 14));
+    const high = Math.max(size / 4, want.number(o.high ?? (kind === 'logs' ? 0.45 : 0.3) * wide, "heap's high", 0, 6)), at = o.at ?? [0, 0], x0 = want.number(at[0], "heap's at x"), z0 = want.number(at.at(-1), "heap's at z"), yaw = want.number(o.yaw ?? 0, "heap's yaw", -100, 100);
     const look = { of: want.of(o.of, 'heap', KINDS[kind]), ...(o.tint ? { tint: o.tint } : {}) }, R = wide / 2, c = Math.cos(yaw), s = Math.sin(yaw), chance = kit.chance;
     const place = (x, z) => [x0 + x * c + z * s, z0 + z * c - x * s], ground = (x, z) => kit.ground(...place(x, z));
     if (kind === 'logs') {

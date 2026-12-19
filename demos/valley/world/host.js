@@ -34,7 +34,7 @@ const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id,
  *  since        { seconds, tale, mended }: how long nobody was here, what came about, what had to be put back
  *  go(visitor)  let the time that has passed go by, the visitor at [x, z] or null
  *  skip(s)      let s seconds more go by
- *  try(what)    what a change would come to, nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
+ *  try(what, from)  what a change would come to (seen by one who stands at `from`, [x, z], if it is asked for by one), nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
  *  change(what) { rule, text }, { thing: id, put: { name, text, x, z, yaw } or null } or { course }: tried, and resolves when it is so
  *  weather(fall, s) the weather that is wanted for s seconds: 'snow', 'rain', 'clear', or null for the sky's own
  *  undo(), redo(), past, ahead      and what each would put back, in words
@@ -206,12 +206,12 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     });
 
     /** What the world would be by `to` ({ rules, course, things }): tried on a copy, and how to make it so. */
-    const tried = async (to, id = null) => {
+    const tried = async (to, id = null, from = null) => {
         const wrong = wrongWith(to.course);
         if (wrong) throw new ChangeError(wrong);
         const next = createRunner(sources(to.rules), to.things);
         try {
-            const { recipes: made } = await open(next, kept, to), report = await next.ask('trial', { of: id }, TRIAL);
+            const { recipes: made } = await open(next, kept, to), report = await next.ask('trial', { of: id, from }, TRIAL);
             return {
                 report, recipes: made,
                 drop: () => next.end(),
@@ -246,8 +246,8 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         return next;
     };
     /** Try the change `c` as `to` has it. What it did to the world may only have shown in another: then that is told too. */
-    const trying = async (c, to) => {
-        try { return await tried(withIt(c, to), c[to] ? c.thing ?? null : null); }
+    const trying = async (c, to, from = null) => {
+        try { return await tried(withIt(c, to), c[to] ? c.thing ?? null : null, from); }
         catch (e) {
             if (!(e instanceof ChangeError) || (!c.rule && !c.thing) || (c.rule ? e.rule === c.rule : e.thing === c.thing)) throw e;
             const other = e.rule ? `the rule ${e.rule}` : e.thing ? `the thing ${e.thing}` : null;
@@ -279,10 +279,10 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         return { was: record.course, is: course, says: says ?? 'the stream was moved' };
     };
 
-    host.try = (what) => inTurn(async () => {
+    host.try = (what, from = null) => inTurn(async () => {
         const c = changeOf(what);
         if (!c) return null;
-        const t = await trying(c, 'is');
+        const t = await trying(c, 'is', from);
         return {
             report: t.report, change: c, recipe: c.thing ? t.recipes[c.thing] : null, drop: t.drop,
             /** Make it so. (Nothing else may have been changed since.) */

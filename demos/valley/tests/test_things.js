@@ -311,6 +311,17 @@ await test('trees, flowers and fences grow and stand where they are put', async 
     for (const [call, says] of [["kit.tree({ kind: 'fig' });", /one of oak, apple/], ["kit.flowers({ kinds: ['thistle'] });", /kinds are of daisy/], ['kit.fence([[0, 0]]);', /2 to 60 points/], ["kit.box([1, 1, 1], { of: 'foliage' });", /no matter/], ["for (let i = 0; i < 12; i++) kit.tree({ at: [i * 3, 0], high: 9 });", /takes [0-9]+: [0-9]+ for its 12 leavess?/]]) { const { message } = await refused(host.try(put(call))); check(says.test(message), `${call}: ${message}`); }
 });
 
+await test('a swarm flies by itself, out by day or by night', async () => {
+    const put = (call) => ({ thing: 'green', put: { name: 'green', text: `export function look(kit) { ${call} }`, x: 26, z: 20, yaw: 0.4 } });
+    for (const [call, name, when] of [['const { spots } = kit.flowers(); kit.swarm({ spots });', 'bees', 'day'], ["kit.swarm({ kind: 'butterflies', many: 5 });", 'butterflies', 'day'], ["kit.swarm({ kind: 'dragonflies', size: 2 });", 'dragonflies', 'day'], ["kit.swarm({ kind: 'fireflies', high: 2 });", 'fireflies', 'night']]) {
+        const t = await host.try(put(call));
+        eq(t.report.notes, [], call);
+        eq(t.recipe.parts[name].when, when, call);
+        t.drop();
+    }
+    for (const [call, says] of [["kit.swarm({ kind: 'wasps' });", /one of bees/], ['kit.swarm({ many: 900 });', /1 to 150/], ["kit.box([1, 1, 1], { of: 'bee' });", /no matter/]]) { const { message } = await refused(host.try(put(call))); check(says.test(message), `${call}: ${message}`); }
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);
@@ -337,6 +348,20 @@ await test('one taken away, and undone, is as it was', async () => {
     check(host.things.lamp && host.world.things.lamp, 'back');
     eq(host.past, ['lamp post was made', 'night beast was made']);
 });
+
+await test('what the visitor cannot see from where they stand is told of', async () => {
+    const at = (id, text, x, z) => ({ thing: id, put: { name: id, text: `export function look(kit) { ${text} }`, x, z, yaw: 0 } });
+    const house = await host.try(at('barn', 'kit.house({ wide: 8, deep: 5 });', 26, 10));
+    await house.keep();
+    const notes = async (what, from) => { const t = await host.try(what, from); t.drop(); return t.report.notes.map((n) => n.note ?? n.wrong).filter((n) => /can hardly be seen/.test(n)); };
+    const tree = "kit.tree({ kind: 'apple' });";
+    const behind = await notes(at('tree', tree, 26, 3), [26, 26]);
+    check(/26, 26.*lower than 2\.5 m.*behind barn \(barn\)/.test(behind[0] ?? ''), JSON.stringify(behind));
+    eq(await notes(at('tree', tree, 34, 12), [26, 26]), [], 'beside it, it is seen');
+    eq(await notes(at('tree', tree, 26, 3), null), [], 'and nobody asked for it');
+    await host.change({ thing: 'barn', put: null });
+});
+
 
 await test('snow that is asked for falls, lies, and the world is kept with it', async () => {
     await host.weather('snow', 600);

@@ -19,6 +19,7 @@ import { lantern } from "/app/make/lantern.js";
 import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 import { bloomsOf, flowers, leavesOf, limbsOf, tree } from "/app/make/plants.js";
+import { swarm, swarmOf } from "/app/make/swarm.js";
 import { tower } from "/app/make/tower.js";
 import { wingsOn } from "/app/make/wings.js";
 
@@ -151,7 +152,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** A smooth ball or egg, its middle at `at`: a radius, or [x, y, z] radii. */
         ball(size, o) {
             o = options(o, 'ball', []);
-            add('ball', common(o, 'ball', 'plaster'), { size: (Array.isArray(size) ? size : [size, size, size]).map((v) => want.number(v, "ball's radius", 0.002, 30)) });
+            add('ball', common(o, 'ball', 'plaster'), { size: (Array.isArray(size) ? size : [size, size, size]).map((v) => want.number(v, "ball's radius", 0.0005, 30)) });
         },
         /**
          * One smooth body grown over `limbs`, each [x, y, z, radius] points along it, run together where they meet
@@ -252,6 +253,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         tree(o) { return tree(kit, o ?? {}, want, say, add); },
         /** Flowers over a piece of ground (make/plants.js). Returns { spots }: where some of them bloom. */
         flowers(o) { return flowers(kit, o ?? {}, want, say, add); },
+        /** Bees, butterflies, dragonflies or fireflies (make/swarm.js): a part of their own. */
+        swarm(o) { return swarm(kit, o ?? {}, want, say, add, { inside: part, taken: (n) => n in parts, born: (n, when) => { parts[n].when = when; } }); },
         /** A fence along the [x, z] points of `line`, over the ground (make/fence.js). */
         fence(line, o) { return fence(kit, line, o ?? {}, want, say, { inside: part, taken: (n) => n in parts }); },
         /** A path of flat stones over the ground, through the [x, z] points of `line` (make/path.js). Returns how long it is. */
@@ -380,6 +383,7 @@ const SHAPES = {
     limbs: (m) => [[limbsOf(m)]],
     leaves: (m) => [[leavesOf(m)]],
     blooms: (m) => [bloomsOf(m)],
+    swarm: (m) => [swarmOf(m, (c) => want.color(c, 'tint'))],
     paving: (m) => [paving(m.line, m.wide, m)],
     plate: ({ outline, holes, thick }) => [[plate([outline, ...holes], thick, { ease: Math.min(0.004, thick / 4) })]],
 };
@@ -410,7 +414,7 @@ export function build({ makes, parts }) {
             const tint = shape.tint ?? m.tint ?? null, hair = m.hair ?? 0, key = `${m.part ?? ''}|${tint ?? ''}|${hair}`;
             if (!groups.has(key)) groups.set(key, { part: m.part ?? null, at: m.part ? parts[m.part].at : [0, 0, 0], tint, hair, p: new Heap(Float32Array), n: new Heap(Float32Array), uv: new Heap(Float32Array), c: new Heap(Float32Array), i: new Heap(Uint32Array) });
             const g = groups.get(key);
-            const { p, n, q, i } = put(shape, m.at, m), count = p.length / 3, from = g.p.n / 3, own = (++number * 0.618034) % 1;
+            const { p, n, q, i } = put(shape, m.at, m), count = p.length / 3, from = g.p.n / 3, own = ((shape.twin ? number : ++number) * 0.618034) % 1;
             triangles += i.length / 3;
             const c = cost[m.make] ??= { n: 0, of: 0, last: null };
             if (c.last !== m) { c.last = m; c.n++; }

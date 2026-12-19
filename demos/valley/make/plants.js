@@ -165,6 +165,15 @@ function leaf(s, a, d, side, n, long, wide, own, open) {
     s.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
 }
 
+/** A petal like it, round at its end and hollow. */
+function petalOn(s, a, d, side, n, long, wide, own) {
+    const v = s.p.length / 3, up = cross(side, d);
+    for (const [t, w, f] of [[0, 0, 0], [0.4, 0.4, 0.1], [0.8, 0.5, 0.16], [1, 0.2, 0.08], [1, -0.2, 0.08], [0.8, -0.5, 0.16], [0.4, -0.4, 0.1], [0.55, 0, -0.04]]) {
+        s.p.push(...a.map((c, i) => c + d[i] * t * long + side[i] * w * wide + up[i] * f * wide)); s.n.push(...unit(n.map((c, i) => c - 0.5 * w * side[i]))); s.q.push(own + 0.1 * (t - 0.5), 0.55 + 0.45 * t, t);
+    }
+    for (let k = 0; k < 7; k++) s.i.push(v + 7, v + k, v + (k + 1) % 7);
+}
+
 /** Leaves about `strands`, [from, to, how far off]: so many, so large, lying along the strand as much as `lie` says. */
 export function leavesOf({ strands, around, wide, lie, n, size: [long, broad], seed }) {
     const s = empty(), rnd = random(seed + 3), ball = () => unit([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
@@ -191,8 +200,8 @@ export function bloomsOf({ form, size, spots, seed, tint }) {
         for (let i = 0; i < n; i++) {
             // (How far each petal lies open: 1 flat, 0 shut; a rose's all ways from its heart.)
             const lie = { rays: 0.95, bowl: 0.6, cup: 0.22, rose: 0.12 + 0.85 * i / n, spike: 0.7 }[form] + 0.12 * (rnd() - 0.5), w = w0 + i * (form === 'rose' ? 2.4 : 6.283 / n), out = s0.map((v, j) => v * Math.cos(w) + t0[j] * Math.sin(w)), d = unit(out.map((v, j) => v * lie + up[j] * (1 - lie)));
-            const across = unit(cross(up, out)), wide = { rays: 5.6 / n, bowl: 1.5, cup: 1.1, rose: 0.95, spike: 1.3 }[form] * r, n0 = unit(up.map((v, j) => v + 0.35 * out[j]));
-            leaf(petal, c.map((v, j) => v + out[j] * (form === 'cup' ? 0.35 : form === 'rays' ? 0.22 : 0.06) * r), d, across, n0, (form === 'cup' ? 1.5 : 1) * r, wide, own, 1);
+            const across = unit(cross(up, out)), wide = { rays: 5.6 / n, bowl: 1.25, cup: 1.0, rose: 0.95, spike: 1.1 }[form] * r, n0 = unit(up.map((v, j) => v + 0.35 * out[j]));
+            (form === 'rays' ? leaf : petalOn)(petal, c.map((v, j) => v + out[j] * (form === 'cup' ? 0.3 : form === 'rays' ? 0.22 : 0.06) * r), d, across, n0, (form === 'cup' ? 1.5 : 1) * r, wide, own, 1);
         }
         if (form === 'rays' || form === 'bowl') {
             const v = heart.p.length / 3, hr = (form === 'rays' ? (size > 0.15 ? 0.45 : 0.3) : 0.2) * r;

@@ -22,8 +22,8 @@ export const MATTERS = {
     bone: { number: 17, is: 'bone, horn, teeth, ivory' },
     moss: { number: 18, is: 'deep green moss' },
     leaf: { number: 19, is: 'leaves; takes any tint' },
-    // (What plants.js makes; no one asks for it by name.)
-    foliage: { number: 26 },
+    // (What plants.js and swarm.js make; no one asks for these by name.)
+    foliage: { number: 26 }, bee: { number: 27 }, butterfly: { number: 28 }, firefly: { number: 29 },
     earth: { number: 20, is: 'brown earth' },
     turf: { number: 24, hair: 0.12, is: 'living grass, 0.12 high or as high as the option hair says: for banks, mounds and green roofs' },
     glass: { number: 21, is: 'dark smooth glass, or a wet eye' },

@@ -89,7 +89,8 @@ itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or
 (`make/heap.js`) piles up coins, lumps or logs on the ground as it lies. `kit.path`
 (`make/path.js`) lays flat stones over it. `kit.tree` and `kit.flowers`
 (`make/plants.js`) grow whole plants, every leaf of them moved by the wind, and
-`kit.fence` (`make/fence.js`) goes round them. No grass grows through what lies on
+`kit.fence` (`make/fence.js`) goes round them. `kit.swarm` (`make/swarm.js`)
+is bees, butterflies, dragonflies or fireflies. No grass grows through what lies on
 the ground (`country.js`, `cover`). `kit.house` (`make/house.js`), `kit.tower` (`make/tower.js`, whole or
 in ruins) and `kit.bridge` (`make/bridge.js`) put whole buildings and bridges together from their
 proportions, to fit the ground they stand on.

@@ -57,7 +57,8 @@ export function loose({ makes }, ground, size, { groups, spans }) {
             if (y - under(x, z) < gap) gap = y - under(x, z);
         });
         boxes.push(box); gaps.push(gap);
-        if (gap < 0.03) held[i] = true;
+        // (And what flies is held up by its wings.)
+        if (gap < 0.03 || makes[i].make === 'swarm') held[i] = true;
         for (const c of cells) { const other = owner.get(c); if (other === undefined) owner.set(c, i); else join(i, other); }
     }
     for (const [c, i] of owner) {

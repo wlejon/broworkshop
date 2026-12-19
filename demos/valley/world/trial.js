@@ -32,7 +32,7 @@ function footing(p, land) {
         n++;
         if (p.solid.base + (high + 1) * 0.25 < ground) buried++;
     }
-    if (least > 0.5 && !p.code.step) notes.push({ wrong: `it hangs in the air: its lowest is ${of1(least)} m above the ground under it. kit.ground(x, z) is how high the ground is` });
+    if (n && least > 0.5 && !p.code.step) notes.push({ wrong: `it hangs in the air: its lowest is ${of1(least)} m above the ground under it. kit.ground(x, z) is how high the ground is` });
     if (n && buried / n > 0.75) notes.push({ wrong: `it is under the ground: its top is at ${of1(box[4] - home.y)} and the ground stands higher there. kit.ground(x, z) is how high the ground is` });
     return notes;
 }
@@ -132,6 +132,33 @@ function hidden(id, placed, land) {
     return notes;
 }
 
+/** How high over the ground a thing is looked at, m, and the part of that which must be seen. */
+const LOW = 2.5, SEEN = 0.2;
+/** Whether one who stands at `from`, [x, z], sees next to nothing of what is low of it, and what that is behind. */
+function unseen(id, placed, land, from) {
+    const p = placed.get(id), { x, y, z } = p.me, away = from ? Math.hypot(from[0] - x, from[1] - z) : 0;
+    if (!from || p.me.air || p.me.shown === false || away > 60 || away < 3) return [];
+    const points = [], eye = Math.max(0, land.landAt(...from)) + 1.6, others = [...placed].filter(([other, o]) => other !== id && !o.recipe.beast && o.me.shown !== false);
+    if (p.recipe.beast) points.push(...[0.3, 0.6, 0.9].map((t) => [x, y + t * p.size[1], z]));
+    else for (const [key, { full }] of p.solid.cells) {
+        const [i, k] = key.split(',').map(Number), px = (i + 0.5) * 0.2, pz = (k + 0.5) * 0.2, ground = land.landAt(px, pz);
+        for (let h = 0.4; h < LOW; h += 0.7) if (full[Math.floor((ground + h - p.solid.base) / 0.25)]) points.push([px, ground + h, pz]);
+    }
+    const some = points.filter((_, i) => i % Math.ceil(points.length / 60) === 0), by = new Map();
+    if (some.length < 3) return [];
+    const seen = some.filter(([px, py, pz]) => {
+        const far = Math.hypot(from[0] - px, from[1] - pz);
+        for (let d = 0.4; d < far - 0.5; d += 0.15) {
+            const qx = px + (from[0] - px) * d / far, qz = pz + (from[1] - pz) * d / far, qy = py + (eye - py) * d / far, what = land.landAt(qx, qz) > qy ? ['', { name: 'a rise of the ground' }] : others.find(([, o]) => fullAt([o.solid], qx, qz, qy - 0.04, qy + 0.04));
+            if (what) { by.set(what[0], [what[1].name, (by.get(what[0])?.[1] ?? 0) + 1]); return false; }
+        }
+        return true;
+    }).length;
+    if (seen >= SEEN * some.length) return [];
+    const [[what, [name]]] = [...by].sort((a, b) => b[1][1] - a[1][1]), tall = !p.recipe.beast && p.size[1] > LOW + 0.5;
+    return [{ note: `from where the visitor stands (${from.map(of1).join(', ')}) ${tall ? `what of it is lower than ${LOW} m` : 'it'} can hardly be seen: it is behind ${name}${what ? ` (${what})` : ''}. Unless that is meant, move it to where they see it` }];
+}
+
 /** How a figure holds itself now, in words; none of what is no figure. */
 const posesOf = ({ recipe, me }) => (recipe.beast && !recipe.beast.upright && me.lie && me.shown !== false ? ['lying down'] : !recipe.beast?.upright || me.shown === false ? [] : [...(me.pose === 'sit' || Number.isFinite(me.seat) ? ['sitting'] : []), ...(me.pose && me.pose !== 'sit' ? [`taking the pose ${me.pose}`] : [])]);
 
@@ -172,12 +199,12 @@ function crowding(id, placed) {
 }
 
 /**
- * The report on a trial: `go(s)` lets time go by in this copy, `on(says)`
+ * The report on a trial, for one who stands at `from` or for nobody (null): `go(s)` lets time go by in this copy, `on(says)`
  * looks over it and throws if anything has gone wrong. Resolves to
  * { notes: [{ wrong } or { note }], told: [words], looks: what it is worth
  * taking pictures of, [{ when, world: as it moves }], size, triangles }.
  */
-export function report({ id, world, about, placed, go, on }) {
+export function report({ id, world, about, placed, go, on, from }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
     const notes = p ? [...misplaced(p), ...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...dark(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
@@ -189,7 +216,7 @@ export function report({ id, world, about, placed, go, on }) {
     about.visitor = null;
     go(5);
     on('in its first moments');
-    if (p) notes.push(...hidden(id, placed, land));
+    if (p) notes.push(...hidden(id, placed, land), ...unseen(id, placed, land, from));
     look('now');
     for (const [when, hour] of Object.entries(AT)) {
         to(hour);
