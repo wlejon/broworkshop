@@ -1,6 +1,8 @@
 // trial.js — what a thing comes to, before it is let into the world: a day and
 // a night of it lived through on a copy, and what it did there told in words
 // and numbers, so that whoever made it need not go and look for themselves.
+import { kindOf } from "/app/make/bodies.js";
+import { WINGS } from "/app/make/wings.js";
 import { STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
 
 const DAY = 86400, AT = { noon: 12.5, dusk: 20.8, midnight: 0.5, dawn: 6.5 };
@@ -104,6 +106,8 @@ function ways(p, land, solids) {
     return notes;
 }
 
+/** What of it was put by the valley's places, as the mason found; and what is carried by a place of its own and not from the hand or the head that has it. */
+const misplaced = ({ strays, recipe: { beast, parts } }) => [...(strays ? [{ wrong: strays }] : []), ...(beast ? Object.entries(parts).filter(([name, { at }]) => !WINGS.includes(name) && kindOf(beast).carries(beast, name) && Math.hypot(...at) > 0.3 * beast.high).map(([name, { at }]) => ({ wrong: `the part '${name}' is ${of1(Math.hypot(...at))} m from its ${name}: its at is measured from there, [0, 0, 0] being in the hand, on the head or the back, and not from the ground` })) : [])];
 /** Which of its lights are shut in, as the mason found. */
 const dark = (p) => (p.shut ? [{ note: p.shut }] : []);
 /** What of it hangs in the air beside the rest, as the mason found. (What goes about may fly.) */
@@ -175,7 +179,7 @@ function crowding(id, placed) {
  */
 export function report({ id, world, about, placed, go, on }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
-    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...dark(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
+    const notes = p ? [...misplaced(p), ...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...dark(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
     const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }), clear: p ? clear(p, p.me, land, solids) : [] }); };
     const where = (m) => {

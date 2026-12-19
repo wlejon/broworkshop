@@ -260,6 +260,21 @@ await test('a heap lies on the slope, whatever it is of', async () => {
     for (const [o, says] of [[{ kind: 'hay' }, /'coins', 'lumps', 'logs'/], [{ deep: 2 }, /no option deep/]]) check(says.test((await refused(host.try(put(o)))).message), String(says));
 });
 
+await test('what is put by the valley\'s places and not its own is refused, and what is carried from afar', async () => {
+    const put = (look, x = 12.5, z = 12) => ({ thing: 'inn', put: { name: 'inn', text: `export function look(kit) { ${look} }`, x, z, yaw: 0.3 } });
+    const wrong = async (what) => { const t = await host.try(what), notes = t.report.notes.map((n) => n.wrong).filter(Boolean).join('\n'); t.drop(); return notes; };
+    const box = (x, z) => `kit.box([1, 1.2, 1], { of: 'oak', at: [${x}, kit.ground(${x}, ${z}) + 0.4, ${z}] });`;
+    const told = await wrong(put(`${box(0, 0)} ${box(13, 13)} kit.lantern({ at: [11, 14] });`));
+    check(/^[0-9]+ of its pieces/.test(told) && /put by the valley's x and z/.test(told) && /x 12\.5, z 12/.test(told), told);
+    check(/put by the valley's/.test(await wrong(put(box(12, 12)))), 'all of it, too');
+    // A long wall may go as far as it likes, and a thing near the middle is not judged.
+    eq(await wrong(put(Array.from({ length: 9 }, (_, i) => box(1.5 * i, 1.5 * i)).join(' '))), '');
+    eq(await wrong(put(`${box(0, 0)} ${box(7, 3)}`)), '');
+    const man = (at) => put(`kit.figure({ high: 1.7 }); kit.part('right hand', { at: ${at} }, (k) => k.beam([0, -0.8, 0], [0, 0.6, 0], { wide: 0.04 }));`);
+    check(/'right hand' is 0\.9 m from its right hand/.test(await wrong(man('[0.3, 0.85, 0.1]'))));
+    eq(await wrong(man('[0, 0, 0]')), '');
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);

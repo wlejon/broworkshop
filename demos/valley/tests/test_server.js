@@ -86,6 +86,13 @@ await test('snow, time, and one more line', async () => {
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     check(host.world.sky.lying > 0.9, `it lies: ${JSON.stringify(host.world.sky)}`);
     await until(() => page.world.sky.lying > 0.9, 'the page to see it');
+    // A day let go by takes the snow with it, as long after as it was asked for.
+    lines.push(said('A day on.'), does('pass_time', { hours: 24 }), said('Still it snows.'));
+    heard.length = 0;
+    page.say('A day later');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    const { asked: still } = host.world.sky;
+    check(still?.fall === 'snow' && still.until - host.world.time > 1.5 * 3600 && host.world.sky.lying > 0.9, JSON.stringify(host.world.sky));
     check(!log.some((e) => e.step === 'fell'), 'nothing failed');
 });
 

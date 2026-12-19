@@ -164,6 +164,9 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
             async execute(_, { to_hour, hours }) {
                 const now = host.world.time / 3600, by = to_hour !== undefined ? (((to_hour - now) % 24) + 24) % 24 : Math.min(24 * 60, Math.max(0, hours ?? 1));
                 const to = host.world.time + by * 3600;
+                // (The weather that was asked for lasts till then, and as long after as it was to.)
+                const { asked } = host.world.sky;
+                if (asked && asked.until > host.world.time) await host.weather(asked.fall, asked.until - host.world.time + by * 3600);
                 host.skip(by * 3600);
                 for (let i = 0; i < 100 && host.world.time < to - 1; i++) await new Promise((yes) => setTimeout(yes, 50));
                 return textResult(`It is ${hourOf(host.world.time)} now. The sky: ${skyOf(host.world.sky)}.`);
