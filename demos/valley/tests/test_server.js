@@ -16,7 +16,7 @@ import { packBytes } from "/app/net/wire.js";
 const m = made(), host = await m.open(), log = [], lines = [], asked = [];
 const said = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], usage: { input: 100, output: 10 }, stopReason: 'stop', timestamp: 0 });
 const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall', id: `c${Math.random()}`, name, arguments: args }], usage: { input: 100, output: 10 }, stopReason: 'toolUse', timestamp: 0 });
-const stream = async (context, opts, emit) => { asked.push({ context: structuredClone({ messages: context.messages }), opts }); await soon(); const line = lines.shift() ?? said('I have no more lines.'); return typeof line === 'function' ? line(emit) : line; };
+const stream = async (context, opts, emit) => { asked.push({ context: structuredClone({ messages: context.messages, keeps: context.keeps }), opts }); await soon(); const line = lines.shift() ?? said('I have no more lines.'); return typeof line === 'function' ? line(emit) : line; };
 const ticking = setInterval(() => { m.clock.ms += 100; }, 20);
 let keeper = null, voiced = null;
 const hub = createHub(host, { port: 0, onVoice: (pcm, visitor) => { voiced = { pcm, visitor }; }, onSay: (text) => { hub.tell({ heard: text }); keeper.hear(text); }, onStop: () => keeper.stop() }), land = createLand([]);
@@ -45,7 +45,7 @@ await test('what is asked is answered at once, made, and there for the page', as
     check(heard.some((x) => /making the post/.test(x.doing ?? '')), 'it was seen at work');
     const [answer, first, second, last] = asked;
     check(answer.opts.think === false && /It is in the stream/.test(answer.context.messages[0].content) && /with yaw/.test(answer.context.messages[0].content), `it was told where: ${answer.context.messages[0].content}`);
-    check(/already answered them/.test(first.context.messages[0].content), 'it knows what it has said');
+    check(/already answered them/.test(first.context.messages[1].content) && first.context.messages[0].content === answer.context.messages[0].content && answer.context.keeps === 1, 'it knows what it has said, and goes on from where it was heard');
     check(/line 2: .*kit has no bax; it has .*box/.test(second.context.messages.at(-1).content[0].text), second.context.messages.at(-1).content[0].text);
     check(/in the valley now: 0.3 x 2 x 0.3 m/.test(last.context.messages.at(-1).content[0].text), last.context.messages.at(-1).content[0].text);
     await until(() => page.things.post && page.recipes.post?.makes.length === 1, 'the post to be there for the page');
@@ -134,6 +134,14 @@ await test('one is made, and the rest are copies of it', async () => {
     eq([post2.text, post3.text, post2.yaw, post3.x, post3.yaw], [post.text, post.text, post.yaw, 16, 1]);
     check(/There now: post2, post3\./.test(asked[2].context.messages.at(-1).content[0].text), asked[2].context.messages.at(-1).content[0].text);
     check(/there is no past/.test(asked[3].context.messages.at(-1).content[0].text));
+    // What is changed in one is changed in all that are the same, unless only that one is meant.
+    asked.length = heard.length = 0;
+    lines.push(said('Iron.'), does('edit', { id: 'post', find: 'export function look(kit) {', replace: 'export function look(kit) { /* iron */' }), does('edit', { id: 'post2', find: '/* iron */', replace: '/* tin */', alone: true }), said('Done.'));
+    page.say('Of iron');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    check(/Changed as it is, having had the same code: post2, post3\./.test(asked[2].context.messages.at(-1).content[0].text), asked[2].context.messages.at(-1).content[0].text);
+    check(/iron/.test(host.things.post.text) && /iron/.test(host.things.post3.text) && /tin/.test(host.things.post2.text), 'two of iron, one of tin');
+    for (let i = 0; i < 4; i++) await host.undo();
     await host.undo();
     await host.undo();
     check(!host.things.post2 && !host.things.post3);

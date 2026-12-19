@@ -197,6 +197,34 @@ await test('a bird flies where it is sent, over what is in its way, and comes do
         check(says.test((await refused(host.try(put(o, does, more)))).message), String(says));
 });
 
+await test('a lantern shines, on its post or hung, and a light shut in is told of', async () => {
+    const put = (look) => ({ thing: 'lamp', put: { name: 'lamp', text: `export function look(kit) { ${look} }`, x: 26, z: 20, yaw: 0.4 } });
+    for (const look of ['kit.lantern();', "kit.lantern({ high: 3, size: 0.6, of: 'iron' }); kit.lantern({ at: [2, 0], yaw: 1 });", "kit.tower(); kit.beam([0, 4, 2.4], [0, 4, 3.4], { wide: 0.1 }); kit.lantern({ at: [0, 3.95, 3.3] });"]) {
+        const t = await host.try(put(look));
+        eq(t.report.notes, [], look);
+        check(t.recipe.lights.length && t.recipe.lights.every((l) => /^lantern/.test(l.part)) && t.recipe.parts.lantern, 'its light is in a part of its own');
+        t.drop();
+    }
+    const box = (wide) => put(`kit.box([0.1, 2, 0.1], { of: 'oak', at: [0, 1, 0] }); for (const s of [-1, 1]) { kit.box([${wide}, 0.4, 0.02], { of: 'glass', at: [0, 2.2, 0.2 * s] }); kit.box([0.02, 0.4, ${wide}], { of: 'glass', at: [0.2 * s, 2.2, 0] }); kit.box([0.44, 0.02, 0.44], { of: 'iron', at: [0, 2.2 + 0.2 * s, 0] }); } kit.ball(0.05, { of: 'glow', at: [0, 2.06, 0] }); kit.light({ at: [0, 2.2, 0] });`);
+    const shut = await host.try(box(0.42)), open = await host.try(box(0.06));
+    check(/its light 1 \(counted from 1\) is shut in/.test(JSON.stringify(shut.report.notes)), JSON.stringify(shut.report.notes));
+    check(!/shut in/.test(JSON.stringify(open.report.notes)), JSON.stringify(open.report.notes));
+    shut.drop(); open.drop();
+    for (const [o, says] of [[{ tall: 3 }, /no option tall/], [{ on: 'roof' }, /on must be 'post' or 'hang'/]]) check(says.test((await refused(host.try(put(`kit.lantern(${JSON.stringify(o)});`)))).message), String(says));
+});
+
+await test('crows sent to one tower come down each on a high place of its own', async () => {
+    await host.change({ thing: 'keep', put: { name: 'keep', text: 'export function look(kit) { kit.tower({ ruin: 0.5, fallen: 0 }); }', x: 24, z: 34, yaw: 0 } });
+    const crow = "export function look(kit) { kit.bird({ span: 0.9 }); }\nexport function step(me, world, dt) { if (!me.down) me.down = world.alight(world.thing('keep'), 8, dt); else world.stand(dt); }";
+    const put = (i) => ({ thing: `crow${i}`, put: { name: 'crow', text: crow, x: 20 + 3 * i, z: 22, yaw: 0 } });
+    for (const i of [0, 1]) await host.change(put(i));
+    const t = await host.try(put(2)), was = t.report.looks.find((l) => l.when === 'midnight').world.things, at = [0, 1, 2].map((i) => was[`crow${i}`]), low = land.landAt(24, 34);
+    check(at.every((c) => c.down && !c.air && c.y > low + 2), JSON.stringify(at));
+    for (const [i, c] of at.entries()) for (const d of at.slice(i + 1)) check(Math.hypot(c.x - d.x, c.z - d.z) > 0.5, 'no two in one place');
+    t.drop();
+    for (let i = 0; i < 3; i++) await host.undo();
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);

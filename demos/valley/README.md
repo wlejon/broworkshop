@@ -85,7 +85,7 @@ thing is moved. `kit.figure` (`make/figure.js`) does the same on two legs, from
 a goblin to a wanderer in a long coat, with poses to take and hands that carry
 things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
 and `alight` move it, and where it is drawn its wings beat and it banks by
-itself. `kit.house` (`make/house.js`), `kit.tower` (`make/tower.js`, whole or
+itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or hung. `kit.house` (`make/house.js`), `kit.tower` (`make/tower.js`, whole or
 in ruins) and `kit.bridge` (`make/bridge.js`) put whole buildings and bridges together from their
 proportions, to fit the ground they stand on.
 

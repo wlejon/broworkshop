@@ -8,7 +8,7 @@ import { wrongIn, wrongWithMe } from "/app/world/check.js";
 import { createKit } from "/app/make/kit.js";
 import { kindOf } from "/app/make/bodies.js";
 import { POSES } from "/app/make/figure.js";
-import { builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
+import { CELL, builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -73,6 +73,25 @@ export function start(rules, things) {
     /** The world as a thing sees it: it changes nothing in it but itself. */
     const viewOf = (id) => {
         const { land, solids } = about, me = () => placed.get(id).me;
+        /**
+         * Where `m` comes down when it is sent to (x, z): if something stands there, one of the high places of
+         * it, its own and no other's; it keeps to it until it is sent elsewhere.
+         */
+        const perch = (m, x, z) => {
+            if (m.perch && Math.hypot(m.perch.for[0] - x, m.perch.for[1] - z) < 0.5) return m.perch.at;
+            let at = [x, z];
+            const on = solids.filter((s) => s !== placed.get(id).solid && x > s.box[0] && x < s.box[3] && z > s.box[2] && z < s.box[5] && s.box[4] - land.landAt(x, z) > 1).sort((a, b) => b.box[4] - a.box[4])[0];
+            if (on) {
+                const taken = [...placed].filter(([other, p]) => other !== id && p.me.perch).map(([, p]) => p.me.perch.at), all = [];
+                for (const [key, { tops }] of on.cells) if (tops.length) { const [i, k] = key.split(','); all.push([(+i + 0.5) * CELL, (+k + 0.5) * CELL, Math.max(...tops)]); }
+                const high = all.reduce((h, p) => Math.max(h, p[2]), -1e9), low = land.landAt(x, z);
+                const free = all.filter((p) => p[2] > low + 0.55 * (high - low) && taken.every((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) > 0.6));
+                const from = free.length ? free : all;
+                if (from.length) at = from[Math.floor(about.chance() * from.length) % from.length].slice(0, 2);
+            }
+            m.perch = { for: [x, z], at };
+            return at;
+        };
         /** `m` flies dt s toward (tx, tz), `up` m over what is there, or over `level`; how far off it is, level. */
         const wing = (m, tx, tz, speed, up, dt, level = null) => {
             const far = Math.hypot(tx - m.x, tz - m.z), slow = speed < 3, most = slow ? 2.5 : 9.8 * LEAN / speed, bend = far > 0.05 ? bent(Math.atan2(tx - m.x, tz - m.z) - m.yaw) : 0;
@@ -159,9 +178,9 @@ export function start(rules, things) {
             },
             /** Come down on `to`, on the ground there or the top of what stands there: true once it stands. */
             alight(to, speed, dt) {
-                const m = me(), tx = to?.x ?? to?.[0], tz = to?.z ?? to?.[1];
-                if (![tx, tz, speed].every(Number.isFinite) || speed <= 0) throw new TypeError('alight: say where, { x, z }, how fast, m/s, and dt');
-                const far = Math.hypot(tx - m.x, tz - m.z), top = Math.max(0, stand(tx, tz)), over = m.y - top;
+                const m = me(), ax = to?.x ?? to?.[0], az = to?.z ?? to?.[1];
+                if (![ax, az, speed].every(Number.isFinite) || speed <= 0) throw new TypeError('alight: say where, { x, z }, how fast, m/s, and dt');
+                const [tx, tz] = perch(m, ax, az), far = Math.hypot(tx - m.x, tz - m.z), top = Math.max(0, stand(tx, tz)), over = m.y - top;
                 if (far < 0.25 && Math.abs(over) < 0.25) { Object.assign(m, { x: tx, y: top, z: tz, going: 0, turn: 0, air: null }); return true; }
                 // (It slows as it comes, and sinks the last of the way.)
                 const pace = Math.min(speed, 0.5 + 0.7 * far);
@@ -204,12 +223,12 @@ export function start(rules, things) {
 
     /** Take up the thing `id` as `at` has it: its code, its looks, where it is solid. */
     const take = (id, at) => {
-        const { land, solids } = about, { code } = begun(land, id, at), { made, place } = looks.get(id), { solid, triangles, hangs, size: wide } = measured.get(id), was = world.things[id];
+        const { land, solids } = about, { code } = begun(land, id, at), { made, place } = looks.get(id), { solid, triangles, hangs, shut, size: wide } = measured.get(id), was = world.things[id];
         const size = made.beast ? kindOf(made.beast).size(made.beast) : wide;
         const me = world.things[id] = was ?? { ...place };
         // (One that stands is where it was put; one that goes about is where it has got to.)
         if (!code.step) Object.assign(me, place);
-        const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
+        const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, shut, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
         if (!made.beast) solids.push(solid);
         p.view = viewOf(id);

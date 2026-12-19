@@ -12,6 +12,7 @@ import { wantFigure } from "/app/make/figure.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
 import { house } from "/app/make/house.js";
+import { lantern } from "/app/make/lantern.js";
 import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 import { tower } from "/app/make/tower.js";
@@ -238,6 +239,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
         },
+        /** A lantern that shines, on a post or hung by its ring (make/lantern.js). Returns its part's name and where its flame is. */
+        lantern(o) { return lantern(kit, o ?? {}, want, say, { inside: part, taken: (name) => name in parts }); },
         /** A piece that can move: what `make` makes is about its pivot `at`, and step() moves it as me.parts[name]. */
         part(name, o, make) {
             if (typeof o === 'function') [o, make] = [{}, o];

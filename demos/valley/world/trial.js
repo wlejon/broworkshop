@@ -104,6 +104,8 @@ function ways(p, land, solids) {
     return notes;
 }
 
+/** Which of its lights are shut in, as the mason found. */
+const dark = (p) => (p.shut ? [{ note: p.shut }] : []);
 /** What of it hangs in the air beside the rest, as the mason found. (What goes about may fly.) */
 const hanging = (p) => (!p.hangs || (p.code.step && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) ? [] : [{ note: p.hangs }]);
 
@@ -173,7 +175,7 @@ function crowding(id, placed) {
  */
 export function report({ id, world, about, placed, go, on }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
-    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
+    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...dark(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
     const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }), clear: p ? clear(p, p.me, land, solids) : [] }); };
     const where = (m) => {

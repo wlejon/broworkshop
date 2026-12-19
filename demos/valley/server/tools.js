@@ -29,7 +29,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
     const images = (pictures) => pictures.map((image) => ({ type: 'image', image }));
 
     /** Try a thing as `put` has it, and let it in if all is well: the answer, with pictures. */
-    async function make(id, put) {
+    async function make(id, put, alone = false) {
         const t0 = Date.now(), was = host.things[id], tell = (ok, says, pictures = []) => onMade({ id, what: was ? 'changed' : 'made', ok, says, ms: Date.now() - t0, pictures });
         // (What is refused is kept, so that a slip in it is mended and not the whole of it written again.)
         const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ' Your code is kept: mend it with edit, which changes what you have just written.'; };
@@ -49,7 +49,15 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
         }
         await t.keep();
         drafts.delete(id);
-        const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, a living ${recipe.beast.upright ? 'figure' : 'animal'} ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
+        // (What was copied from it, or it from, is changed as it is.)
+        const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), alike = [], unlike = [];
+        if (was && !alone && text !== was.text) for (const [other, o] of Object.entries(host.things)) {
+            if (other === id || o.text !== was.text) continue;
+            try { const c = await host.try({ thing: other, put: { text } }); if (c.report.notes.some((n) => n.wrong)) { c.drop(); throw new Error(c.report.notes.find((n) => n.wrong).wrong); } await c.keep(); alike.push(other); } catch (e) { unlike.push(`${other} could not be: ${e.message}`); }
+        }
+        const says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, a living ${recipe.beast.upright ? 'figure' : 'animal'} ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
+        if (alike.length) says.push(`Changed as it is, having had the same code: ${alike.join(', ')}.`);
+        if (unlike.length) says.push(`${unlike.join('; ')}.`);
         if (report.told.length) says.push(`On trial, ${report.told.join('. ')}.`);
         if (notes.length) says.push(`Mind: ${notes.join('; ')}.`);
         if (report.tale.length) says.push(`The tale of those days: ${report.tale.slice(-6).join(' ')}`);
@@ -102,8 +110,8 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
         {
             name: 'edit',
             description: 'Change a thing that is there (or one of the rules deer, grass, sky): replace a piece of its code, move it, turn it, or all of these. Best for small changes. Tried and shown as with make.',
-            parameters: { type: 'object', properties: { id: string('the thing'), find: string('a piece of its code, exactly as it stands there, that occurs once'), replace: string('what to put in its place'), ...places }, required: ['id'] },
-            async execute(_, { id, find, replace, x, z, yaw }) {
+            parameters: { type: 'object', properties: { id: string('the thing'), find: string('a piece of its code, exactly as it stands there, that occurs once'), replace: string('what to put in its place'), ...places, alone: { type: 'boolean', description: 'true: only this one. Otherwise a change of its code is made in all its copies too' } }, required: ['id'] },
+            async execute(_, { id, find, replace, x, z, yaw, alone }) {
                 const rule = host.rules.includes(id), thing = known(id);
                 if (!rule && !thing) return none(id);
                 const text = rule ? host.rule(id) : thing.text;
@@ -113,7 +121,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
                     if (times !== 1) return errorResult(times ? `that piece occurs ${times} times in ${id}: give more of it, so that it is the only one` : `that piece is not in ${id} as you wrote it: read it, and copy it exactly`);
                     to = text.replace(find, () => replace ?? '');
                 }
-                if (!rule) return make(id, { ...(drafts.get(id) ?? {}), text: to, ...(x !== undefined ? { x } : {}), ...(z !== undefined ? { z } : {}), ...(yaw !== undefined ? { yaw } : {}) });
+                if (!rule) return make(id, { ...(drafts.get(id) ?? {}), text: to, ...(x !== undefined ? { x } : {}), ...(z !== undefined ? { z } : {}), ...(yaw !== undefined ? { yaw } : {}) }, alone === true);
                 const t0 = Date.now(), tell = (ok, says) => onMade({ id, what: 'changed', ok, says, ms: Date.now() - t0, pictures: [] });
                 try { await host.change({ rule: id, text: to }); tell(true, 'a rule'); return textResult(`The rule ${id} is changed. It held through a day and a week on trial.`); }
                 catch (e) { tell(false, e.message); return errorResult(`the rule ${id} is as it was. ${e.line ? `Line ${e.line}: ` : ''}${e.message}${cited(to, e.line)}`); }
@@ -171,7 +179,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
                 x = me?.x ?? x; z = me?.z ?? z;
                 if (x === undefined || z === undefined) return errorResult('say what to look at: id, or x and z');
                 const [ex, ez] = from_x !== undefined && from_z !== undefined ? [from_x, from_z] : v && Math.hypot(v[0] - x, v[1] - z) < 40 ? v : [x + 5, z + 7];
-                const pictures = await paint([{ eye: [ex, Math.max(0, l.landAt(ex, ez)) + 1.6, ez], target: [x, Math.max(0, l.landAt(x, z)) + 0.7, z], fov: 55 }]);
+                const pictures = await paint([{ eye: [ex, Math.max(0, l.landAt(ex, ez)) + 1.6, ez], target: [x, (me?.y ?? Math.max(0, l.landAt(x, z))) + 0.7, z], fov: 55 }]);
                 return { content: [{ type: 'text', text: `${landAbout(l, x, z)}${me ? ` ${host.things[id].name} is at x ${me.x.toFixed(1)}, y ${me.y.toFixed(2)}, z ${me.z.toFixed(1)}${me.shown === false ? ', out of sight' : ''}.` : ''}${pictures ? ` The picture is from x ${ex.toFixed(1)}, z ${ez.toFixed(1)}, now.` : ''}` }, ...images(pictures ?? [])], details: {} };
             },
         },

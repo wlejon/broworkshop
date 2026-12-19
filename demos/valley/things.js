@@ -8,7 +8,7 @@ import { winging } from "/app/make/bird.js";
 import { kindOf } from "/app/make/bodies.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
-const LANTERN = 130;
+const LANTERN = 1800;
 /** What flies and is no bird leans as one (make/bird.js). */
 const NO_BIRD = { span: 1, high: 1, arm: 0 };
 /** 1/s a light comes up and goes down; m a part may be from where it is told before it is put there at once. */

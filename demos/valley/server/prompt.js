@@ -57,11 +57,12 @@ export function look(kit): make what is seen, by calling the makers of kit. It r
 - kit.arch({span, rise, ring: 0.32, deep, at}): the ring of wedge stones round such an opening; at is the middle of its springing line; deep is along z, a little more than the wall's thick.
 - kit.paving([[x,y], ...], {wide, size: 0.2, thick: 0.12, at, ...}): paving stones along a way that may rise and fall; the line is their top, wide is across it (z). Also for copings and steps. A way to be walked on, a bridge's above all, begins and ends on the ground: its line's first and last points at kit.ground(x, z) + 0.05, rising from there as a ramp.
 - kit.plate([[x,y], ...], {holes: [[[x,y], ...]], thick, at, ...}): cut from a sheet, upright, thick along z: shields, panels, wheels, leaves, wings, signs.
-- kit.light({at, color: [1, 0.79, 0.56], bright: 1, reach: 8}): a light; bright 1 is a lantern's. At most 6. Put a ball or so of 'glow' where it is.
+- kit.lantern({on: 'post' or 'hang', at, yaw, high: 2.3, of: 'oak', tint, size: 0.36, color, bright: 1, reach: 12, name: 'lantern'}): a whole lantern with its light, open between thin bars so that it shines: on a post of its own, its foot at [x, z]; or hung, its ring at [x, y, z] under an arm, a branch or a beam. It is the part 'lantern', so it can swing.
+- kit.light({at, color: [1, 0.79, 0.56], bright: 1, reach: 8}): a light; bright 1 is a lantern's. At most 6. Put a ball or so of 'glow' where it is. Everything is opaque, glass too: never shut a light in.
 - kit.fire({at, wide: 0.4, tall}): real flames standing on at, with the light they give; a candle's are 0.015 wide, a torch's 0.12, a camp fire's 0.6, a bonfire's 1.5. Lay the wood or the wick yourself.
 - kit.smoke({at, wide: 0.2, tall: 5, thick: 0.7, dark: 0 to 1, steam: 0 to 1}): real smoke, mist or steam going up from at, wide across there and gone tall above it; from a chimney's top, over a fire, off a hot spring. Fires and smokes: at most 4 in all.
 - kit.part('name', {at: pivot}, (k) => { ... }): a piece that can move. What k makes in it is measured from its pivot. step() moves it. Parts do not hold parts; at most 24.
-- All makers but light, fire, smoke, beast, figure, bird and part take the options at: [x,y,z], yaw, tilt (about x, its top toward +z), roll (about z), each turning it about its own at, of: 'matter', tint: [r,g,b] each 0 to 1 as on a screen (dark brown fur is [0.3, 0.2, 0.13]).
+- All makers but light, lantern, fire, smoke, beast, figure, bird and part take the options at: [x,y,z], yaw, tilt (about x, its top toward +z), roll (about z), each turning it about its own at, of: 'matter', tint: [r,g,b] each 0 to 1 as on a screen (dark brown fur is [0.3, 0.2, 0.13]).
 - Matters: ${Object.entries(MATTERS).map(([name, { is }]) => `${name} (${is})`).join('; ')}.
 Rain wets things, moss grows on stone and snow lies on them by themselves.
 
@@ -72,7 +73,7 @@ export function step(me, world, dt): what it does, ten times a second; dt is sec
 - world.visitor: { x, z, away } the nearest person and how far off, or null. world.deer: [{ name, x, z, stag, away }]. world.things: [{ id, name, x, y, z, yaw, wide, high, shown }]; world.thing('bridge'): the one with that in its name, or null. They may be gone or come later: always allow for null.
 - world.ground(x, z), world.top(x, z) (the top of whatever is there), world.water(x, z) (how deep), world.stream(z) { x: its middle, half: half its width }, world.covered(x, z) (is there a roof or an arch over it), world.blocked(x, z).
 - world.walk(to, speed, dt, { near: 0.4, wades: 0.5 }): walk toward to ({ x, z } or [x, z]), round what is in the way; returns true once there. It moves and turns me and sets me.going (m/s) and me.stride (metres walked so far: swing legs by it). A person strolls at 1.2; a creature in the stream needs wades over the water's depth. world.stand(dt, to): stand still, turning to face to.
-- world.fly(to, speed, dt, { up: 10 }): fly toward to, up m over what is under it, banking in its turns; returns true once near. world.circle(to, { wide: 20, up: 15, speed: 8 }, dt): go round over to ({ x, z }, or a thing) for as long as it is called. world.alight(to, speed, dt): come down on the ground there, or on the top of what stands there, a roof or a post; returns true once it stands. Then world.stand or world.walk, until it flies again. They set me.x, y, z and yaw: call one of them each step and set none of these. A small bird flies at 7, a gull or a crow at 9, an eagle at 12. For anything that flies: birds, bats, dragons, a witch on her broom.
+- world.fly(to, speed, dt, { up: 10 }): fly toward to, up m over what is under it, banking in its turns; returns true once near. world.circle(to, { wide: 20, up: 15, speed: 8 }, dt): go round over to ({ x, z }, or a thing) for as long as it is called. world.alight(to, speed, dt): come down on the ground there, or on top of what stands there, a post, a roof, a broken wall (each bird finds a high place of its own on it); returns true once it stands. Then world.stand or world.walk, until it flies again. They set me.x, y, z and yaw: call one of them each step and set none of these. A small bird flies at 7, a gull or a crow at 9, an eagle at 12. For anything that flies: birds, bats, dragons, a witch on her broom.
 - world.callDeer({ x, z }, seconds): the deer come there and stay as long as they are called, under cover if there is room; call again now and then to keep them. If nothing calls them they go back to their grazing.
 - world.chance(): 0 to 1. Use it, not Math.random. world.tell('One plain sentence.'): something worth telling a visitor who was away; seldom.
 
@@ -85,12 +86,7 @@ export function look(kit) {
   kit.arch({ span: 1.6, rise: 0.7, ring: 0.3, deep: 0.56, at: [0, spring, 0] });
   kit.paving([[-3.05, 3.02], [3.05, 3.02]], { wide: 0.66, size: 0.5 });
   kit.tube([[0, 2.36, 0.2], [0, 2.38, 0.32], [0, 2.35, 0.44]], 0.014, { of: 'iron' });
-  kit.part('lantern', { at: [0, 2.35, 0.42] }, (k) => {
-    k.tube([[0, 0, 0], [0, -0.35, 0]], 0.008, { of: 'iron' });
-    k.turned([[0.07, 0], [0.085, 0.02], [0.085, 0.04], [0, 0.06]], { at: [0, -0.5, 0], of: 'iron' });
-    k.ball([0.045, 0.07, 0.045], { at: [0, -0.4, 0], of: 'glow', tint: [1, 0.79, 0.53] });
-    k.light({ at: [0, -0.4, 0], reach: 9 });
-  });
+  kit.lantern({ at: [0, 2.35, 0.42] });
 }
 export function step(me, world, dt) {
   me.light = world.night > 0.4 ? 1 + 0.12 * Math.sin(world.time * 9) : 0;

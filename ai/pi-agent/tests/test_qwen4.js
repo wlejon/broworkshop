@@ -56,6 +56,16 @@ test('the kept start is everything before the first user turn', () => {
     check(toy.decode(ids.slice(keep)).startsWith('<|im_start|>user\n'), 'and ends where it begins');
 });
 
+test('a reply stands in the next prompt as it was written, to the token, and a place further on can be kept', () => {
+    const raw = toy.encode('\nA  fern,then.</think>Yes .'), c = { systemPrompt: 'x', tools: [], messages: [{ role: 'user', content: 'a plant' }, { role: 'assistant', raw, content: [{ type: 'text', text: 'Yes.' }] }, { role: 'user', content: 'more' }] };
+    const before = encodeQwen4(toy, { ...c, messages: c.messages.slice(0, 1) }, {}).ids, { ids } = encodeQwen4(toy, c, {});
+    eq(Array.from(ids.slice(0, before.length + raw.length)), [...before, ...raw]);
+    for (const keeps of [1, 3]) {
+        const { ids, keep } = encodeQwen4(toy, { ...c, keeps }, {}), rest = toy.decode(ids.slice(keep));
+        check(rest.startsWith('<|im_start|>assistant\n<think>') && rest.split('<|im_start|>').length === (keeps === 1 ? 4 : 2), rest);
+    }
+});
+
 test('reasoning, words and calls are read back', () => {
     const c = cases[2], said = c.messages[1];
     const text = '\nA fern, then.\n</think>Planting it.\n\n<tool_call>\n<function=plant>\n<parameter=kind>\nfern\n</parameter>\n<parameter=at>\n[3, 4.5]\n</parameter>\n</function>\n</tool_call><tool_call>\n<function=look>\n</function>\n</tool_call><|im_end|>';

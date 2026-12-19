@@ -9,9 +9,12 @@ import { createSketches } from "/app/server/sketch.js";
 import { keeperTools } from "/app/server/tools.js";
 
 /** Tokens of talk kept; when there is more, the oldest goes, but for the words themselves. */
-const KEEPS = 30000;
-/** Tokens it may write in one turn. */
-const WRITES = 12000;
+const KEEPS = 18000;
+/** Tokens it may write in one turn, and the most a talk may come to with all that is done for one wish. */
+const WRITES = 12000, ROOM = 72000;
+/** What a message comes to in tokens, about. */
+const sizeOf = (m) => (typeof m.content === 'string' ? m.content.length / 3.5 : m.content.reduce((n, b) => n + (b.type === 'image' ? 500 : JSON.stringify(b.text ?? b.thinking ?? b.arguments ?? '').length / 3.3), 0));
+const SAYS = 'The visitor says:';
 const DOING = { make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'making more of them', edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${a.id}`, weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
 
 /**
@@ -44,7 +47,8 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
     /** What is said at once, before the work: the same talk read on from, with no thought taken. */
     async function answer(messages, again = true) {
         const t0 = Date.now(), ask = { role: 'user', content: 'First, before you do anything, answer the visitor in one short spoken sentence of at most fifteen words: what you are about to do, or the answer if nothing is to be done. Only the sentence.', timestamp: 0 };
-        const got = await stream({ systemPrompt: PROMPT, tools, messages: [...messages, ask] }, { maxTokens: 60, think: false, temperature: 0.3, enough: (s) => /[.!?]["”]?\s|\n|<tool_call>/.test(s.trimStart()) }, () => {}), says = contentText(got).trim().split('\n')[0].replace(/^["“]|["”]$/g, '');
+        // (The model's place is kept before this question: the work goes on from there.)
+        const got = await stream({ systemPrompt: PROMPT, tools, messages: [...messages, ask], keeps: messages.length }, { maxTokens: 60, think: false, temperature: 0.3, enough: (s) => /[.!?]["”]?\s|\n|<tool_call>/.test(s.trimStart()) }, () => {}), says = contentText(got).trim().split('\n')[0].replace(/^["“]|["”]$/g, '');
         log({ step: 'answer', says, ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
         // (Now and then it has nothing to say: it is asked again.)
         if (!says && again && !got.errorMessage && !stopped) return answer(messages, false);
@@ -53,7 +57,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
     }
 
     async function serve(text) {
-        const content = `${situation(host, land(), visitor(), since)}\n\nThe visitor says: "${text}"`, t0 = Date.now();
+        const content = `${situation(host, land(), visitor(), since)}\n\n${SAYS} "${text}"`, t0 = Date.now();
         since = host.world.time;
         wish.said = text;
         wish.tries.clear();
@@ -63,24 +67,33 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
         if (stopped) return;
         const at = visitor()?.gaze;
         tell({ doing: 'thinking it over', ...(at ? { ponders: at } : {}) });
-        await agent.prompt(said ? `${content}\n\n(You have already answered them: "${said}" Now do it.)` : content);
+        if (said) agent.messages.push({ role: 'user', content, timestamp: 0 });
+        await agent.prompt(said ? `(You have already answered them: "${said}" Now do it.)` : content);
         // (Never left without an end to it.)
         const last = agent.messages.at(-1);
         if (last?.role === 'assistant' && last.stopReason !== 'stop' && !stopped) { log({ step: 'fell', why: last.errorMessage ?? last.stopReason }); tell({ says: 'That has got the better of me. Ask me again, perhaps another way.' }); }
-        tidy();
         log({ step: 'done', ms: Date.now() - t0 });
+        if (!tidy() || stopped || waiting.length) return;
+        // (What is left is read again now, while nobody waits for it.)
+        tell({ idle: true });
+        await stream({ systemPrompt: PROMPT, tools, messages: [...agent.messages, { role: 'user', content: '.', timestamp: 0 }], keeps: agent.messages.length }, { maxTokens: 1, think: false }, () => {});
     }
-    /** Let go of what was seen and written long ago: what was said is kept, and the code is in the valley. */
+    /**
+     * Let go of what was seen and written long ago, and of the last wish's too
+     * if that alone is long: what was said is kept, and the code is in the
+     * valley. True if anything went.
+     */
     function tidy() {
         const m = agent.messages, used = m.findLast((x) => x.role === 'assistant')?.usage?.input ?? 0;
-        if (used < KEEPS) return;
-        const from = m.findLastIndex((x) => x.role === 'user'), kept = [];
-        for (const [i, x] of m.entries()) {
-            if (i >= from) break;
-            if (x.role === 'user') kept.push({ ...x, content: x.content.slice(x.content.indexOf('The visitor says:')) });
-            else if (x.role === 'assistant' && contentText(x).trim()) kept.push({ ...x, content: [{ type: 'text', text: contentText(x) }] });
+        if (used < KEEPS) return false;
+        const last = m.findLastIndex((x) => x.role === 'user' && x.content.includes(SAYS)), kept = [];
+        const from = m.slice(last).reduce((n, x) => n + sizeOf(x), 0) > KEEPS / 3 ? m.length : last;
+        for (const x of m.slice(0, from)) {
+            if (x.role === 'user' && x.content.includes(SAYS)) kept.push({ ...x, content: x.content.slice(x.content.indexOf(SAYS)) });
+            else if (x.role === 'assistant' && contentText(x).trim()) kept.push({ role: 'assistant', content: [{ type: 'text', text: contentText(x) }], timestamp: 0 });
         }
-        m.splice(0, from, ...kept.slice(-12));
+        m.splice(0, from, ...kept.slice(-16));
+        return true;
     }
 
     async function work() {
@@ -106,7 +119,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
          * to read again.)
          */
         async wake() {
-            const t0 = Date.now(), got = await stream({ systemPrompt: PROMPT, tools, messages: [{ role: 'user', content: 'Good morning.', timestamp: 0 }] }, { maxTokens: KEEPS + 2 * WRITES, think: false, enough: () => true }, () => {});
+            const t0 = Date.now(), got = await stream({ systemPrompt: PROMPT, tools, messages: [{ role: 'user', content: 'Good morning.', timestamp: 0 }] }, { maxTokens: ROOM, think: false, enough: () => true }, () => {});
             log({ step: 'woken', ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
         },
         hear(text) { waiting.push(text); work(); },

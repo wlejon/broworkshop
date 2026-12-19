@@ -3,7 +3,8 @@
 // of a metre, going up, have anything in them (what is in the way).
 // All heights are the world's.
 
-const CELL = 0.2, RISE = 0.25, LAYERS = 250;
+export const CELL = 0.2;
+const RISE = 0.25, LAYERS = 250;
 /** m one steps up without thinking of it, and how high one stands. */
 export const STEP = 0.5, TALL = 1.5;
 
