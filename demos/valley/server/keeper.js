@@ -46,9 +46,9 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
 
     /** What is said at once, before the work: the same talk read on from, with no thought taken. */
     async function answer(messages, again = true) {
-        const t0 = Date.now(), ask = { role: 'user', content: 'First, before you do anything, answer the visitor in one short spoken sentence of at most fifteen words: what you are about to do, or the answer if nothing is to be done. Only the sentence.', timestamp: 0 };
+        const t0 = Date.now(), ask = { role: 'user', content: again ? 'First, before you do anything, answer the visitor in one short spoken sentence of at most fifteen words: what you are about to do, or the answer if nothing is to be done. Only the sentence.' : 'Say to the visitor now, aloud, in one short sentence, what you are about to do for them.', timestamp: 0 };
         // (The model's place is kept before this question: the work goes on from there.)
-        const got = await stream({ systemPrompt: PROMPT, tools, messages: [...messages, ask], keeps: messages.length }, { maxTokens: 60, think: false, temperature: 0.3, enough: (s) => /[.!?]["”]?\s|\n|<tool_call>/.test(s.trimStart()) }, () => {}), says = contentText(got).trim().split('\n')[0].replace(/^["“]|["”]$/g, '');
+        const got = await stream({ systemPrompt: PROMPT, tools, messages: [...messages, ask], keeps: messages.length }, { maxTokens: 60, think: false, temperature: again ? 0.3 : 0.8, enough: (s) => /[.!?]["”]?\s|\n|<tool_call>/.test(s.trimStart()) }, () => {}), says = contentText(got).trim().split('\n')[0].replace(/^["“]|["”]$/g, '');
         log({ step: 'answer', says, ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
         // (Now and then it has nothing to say: it is asked again.)
         if (!says && again && !got.errorMessage && !stopped) return answer(messages, false);

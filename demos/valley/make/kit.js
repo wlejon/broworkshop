@@ -7,7 +7,7 @@
 import { board, plate, put, turned, wire } from "/lib/nature/made.js";
 import { random } from "/lib/nature/noise.js";
 import { stoneMesh } from "/lib/nature/stones.js";
-import { wantBeast } from "/app/make/beast.js";
+import { beastShoulders, wantBeast } from "/app/make/beast.js";
 import { wantFigure } from "/app/make/figure.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
@@ -16,6 +16,7 @@ import { lantern } from "/app/make/lantern.js";
 import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 import { tower } from "/app/make/tower.js";
+import { wingsOn } from "/app/make/wings.js";
 
 /** The most a recipe may hold. */
 export const MOST = { makes: 3000, lights: 6, airs: 4, parts: 24, triangles: 400000, reach: 60 };
@@ -211,7 +212,9 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** The thing is a four-legged animal of these proportions (make/beast.js), which walks as step() moves it. */
         beast(o) {
             if (beast) throw new Error('a thing is one beast or figure: make each a thing of its own');
+            if (o?.wings && part) throw new Error(`a beast with wings is not made inside a part (${part})`);
             beast = wantBeast(o, want, say);
+            if (beast.wings) Object.assign(beast.wings, wingsOn(kit, beast.wings, beastShoulders(beast)));
         },
         /** The thing goes on two legs, of these proportions (make/figure.js), and walks and takes its poses as step() says. */
         figure(o) {

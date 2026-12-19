@@ -5,6 +5,7 @@
 // It stands as they all do: its way +z, its feet on y 0, metres.
 import { frameOf } from "/lib/nature/beast.js";
 import { facedHead, fleshOf } from "/lib/nature/anatomy.js";
+import { KINDS, TOLD_WINGS, WINGS } from "/app/make/wings.js";
 
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
@@ -24,7 +25,7 @@ const TOLD = {
 /** `o`, what kit.beast was given, checked: each thing that is wrong said in words by `want` (kit.js). */
 export function wantBeast(o, want, say) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`beast: give its proportions in an object, not ${say(o)}`);
-    const told = {}, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands'];
+    const told = {}, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands', 'wings'];
     for (const k of Object.keys(o)) if (!known.includes(k)) throw new TypeError(`beast has no option ${k}; it has ${known.join(', ')}`);
     const group = (v, of, what, more = []) => {
         if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError(`beast's ${what} must be { ${Object.keys(of).concat(more).join(', ')} }, not ${say(v)}`);
@@ -46,6 +47,13 @@ export function wantBeast(o, want, say) {
         told.colors[k] = want.color(v, `beast's ${k}'s color`);
     }
     for (const k of ['spots', 'bands']) if (o[k]) told[k] = { tint: want.color(o[k].tint, `beast's ${k}'s tint`), size: want.number(o[k].size ?? 0.05, `beast's ${k}'s size`, 0.004, 1) };
+    if (o.wings) {
+        const w = group(o.wings, TOLD_WINGS, 'wings', ['kind', 'tint', 'tips']), kind = o.wings.kind ?? 'skin';
+        if (!KINDS.includes(kind)) throw new TypeError(`beast's wings' kind is ${KINDS.map((k) => `'${k}'`).join(' or ')}, not ${say(kind)}`);
+        // (Their colours as they were told: they are made by the kit's own makers, which take them so.)
+        for (const k of ['tint', 'tips']) if (o.wings[k]) want.color(o.wings[k], `beast's wings' ${k}`);
+        told.wings = { kind, span: w.span ?? 2.6 * (told.long ?? 1.25 * told.high), wide: w.wide ?? (kind === 'skin' ? 0.55 : 0.4), tint: o.wings.tint ?? o.tint ?? [0.44, 0.35, 0.28], ...(o.wings.tips ? { tips: o.wings.tips } : {}) };
+    }
     return told;
 }
 
@@ -221,9 +229,15 @@ export function beastOpts(b, frame) {
     };
 }
 
-/** Where a part called 'head' or 'back' goes with it: { bone, at: from the bone, as it stands }; none of another name. */
+/** Where its wings are on it, for wings.js: the length of its trunk, how far out its sides are, its right shoulder. */
+export function beastShoulders(b) {
+    const m = measures(b);
+    return { trunk: m.L, r: m.hw, shoulder: [0.62 * m.hw, m.H - 0.14 * m.D, 0.24 * m.L] };
+}
+
+/** Where a part called 'head' or 'back', or one of its wings, goes with it: { bone, at: from the bone, as it stands }; none of another name. */
 export function beastCarries(b, name) {
-    const m = measures(b), [bone, at] = { head: ['head', [0, m.brow[0], m.brow[1]]], back: ['loin', [0, m.H - 0.02 * m.D, 0]] }[name] ?? [];
+    const m = measures(b), [bone, at] = { head: ['head', [0, m.brow[0], m.brow[1]]], back: ['loin', [0, m.H - 0.02 * m.D, 0]] }[name] ?? (b.wings && WINGS.includes(name) ? ['chest', [0, 0, 0]] : []);
     if (!bone) return null;
     const frame = beastFrame(b);
     return { bone, at: at.map((v, i) => v - frame.at[frame.of[bone]][i]), level: false };

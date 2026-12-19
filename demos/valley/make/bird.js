@@ -32,6 +32,53 @@ function wanted(o, want, say) {
     };
 }
 
+/** A feather of `k`, lying flat, from (x, y, z) `long` back and `out` radians away from straight back toward +x. */
+const feather = (k, [x, y, z], l, wide, out, tint, thin) => {
+    const w = wide / 2;
+    k.plate([[0.3 * w, 0], [0.85 * w, 0.2 * l], [w, 0.6 * l], [0.72 * w, 0.86 * l], [0.1 * w, l], [-0.6 * w, 0.88 * l], [-w, 0.6 * l], [-0.85 * w, 0.2 * l], [-0.3 * w, 0]], { at: [x, y, z], tilt: -Math.PI / 2, yaw: -out, thick: thin, of: 'feather', tint });
+};
+
+/**
+ * The parts 'left wing', 'left tip' and the right ones: feathered wings held out from `shoulder`, the right
+ * one's [x, y, z], in two joints `arm` and `hand` m long, `chord` m deep. Colours: wings and tips.
+ */
+export function spreadWings(kit, { shoulder, arm, hand, chord, thin, r, fingers, colors: C }) {
+    const pale = C.wings.map((v) => Math.min(1, 1.12 * v));
+    // Its wings spread: the arm with its coverts and flight feathers, and the hand with the long ones.
+    for (const s of [-1, 1]) {
+        const side = s < 0 ? 'left' : 'right', out = (k, p, long, wide, way, tint) => feather(k, [p[0] * s, p[1], p[2]], long, wide, way * s, tint, thin), N = 7;
+        kit.part(`${side} wing`, { at: [s * shoulder[0], shoulder[1], shoulder[2]] }, (k) => {
+            for (let i = 0; i < N; i++) out(k, [arm * (i + 0.4) / N, -thin * (0.4 + 0.25 * i), -0.18 * chord], 0.78 * chord * (1 - 0.05 * Math.abs(i - 3)), 1.5 * arm / N, 0.1 * i / N, C.wings);
+            for (let i = 0; i < N - 1; i++) out(k, [arm * (i + 0.5) / (N - 1), thin * (1 + 0.2 * i), 0.02 * chord], 0.46 * chord, 1.5 * arm / (N - 1), 0.12, pale);
+            k.tube([[-0.5 * shoulder[0] * s, -0.1 * r, 0], [0.4 * arm * s, 0, 0.06 * chord], [arm * s, 0, 0.08 * chord]], [0.34 * r, Math.max(thin, 0.07 * chord), Math.max(thin, 0.05 * chord)], { of: 'feather', tint: C.wings });
+        });
+        kit.part(`${side} tip`, { at: [s * (shoulder[0] + arm), shoulder[1], shoulder[2]] }, (k) => {
+            const n = 9;
+            for (let i = 0; i < n; i++) {
+                const u = i / (n - 1), from = 0.46 * hand * u, way = 0.15 + 1.2 * u ** 0.85, long = (0.8 + 0.05 * u) * chord * (1 - u) + (0.58 * hand) * u;
+                out(k, [from, -thin * (2 + 0.3 * i), 0.02 * chord - 0.14 * chord * (1 - u)], long, (1.5 - 0.75 * fingers * u) * 0.6 * hand / n + 0.05 * chord, way, i < 2 ? C.wings : i < 4 ? C.tips.map((v, q) => 0.5 * (v + C.wings[q])) : C.tips);
+            }
+            for (let i = 0; i < 5; i++) out(k, [0.42 * hand * (i + 0.2) / 5, thin * (1 + 0.2 * i), 0.04 * chord], 0.42 * chord * (1 - 0.08 * i), 0.14 * hand, 0.25 + 0.17 * i, pale);
+            k.tube([[0, 0, 0.08 * chord], [0.3 * hand * s, 0, 0.06 * chord], [0.52 * hand * s, 0, 0]], [Math.max(thin, 0.05 * chord), Math.max(thin, 0.04 * chord), thin], { of: 'feather', tint: C.wings });
+        });
+    }
+}
+
+/** The part 'folded': feathered wings along the sides of a body `trunk` m long and `r` m about, `high` m up. */
+export function foldedWings(kit, { high, trunk, r, thin, hair, colors: C }) {
+    const pale = C.wings.map((v) => Math.min(1, 1.12 * v));
+    kit.part('folded', { at: [0, high, 0] }, (k) => {
+        for (const s of [-1, 1]) {
+            k.flesh([[[0.66 * r * s, 0.3 * r, 0.28 * trunk, 0.3 * r], [0.78 * r * s, 0.2 * r, 0.05 * trunk, 0.36 * r], [0.6 * r * s, 0.24 * r, -0.26 * trunk, 0.24 * r]]], { hair: 0.4 * hair, tint: C.wings, fine: 45 });
+            /** A feather laid against its side: from `y` and `z` back, `down` radians, drawing in toward the tail. */
+            const laid = (x, y, z, l, wide, down, tint, into = 0.05) => { const w = wide / 2; k.plate([[0.3 * w, 0], [w, 0.3 * l], [0.9 * w, 0.75 * l], [0.1 * w, l], [-0.7 * w, 0.85 * l], [-w, 0.5 * l], [-0.5 * w, 0]], { at: [x * s, y, z], yaw: s * (Math.PI / 2 + into), roll: -s * (Math.PI / 2 + down), thick: thin, of: 'feather', tint }); };
+            for (let i = 0; i < 4; i++) laid(1.14 * r - 0.02 * r * i, (0.02 + 0.13 * i) * r, (-0.1 - 0.05 * i) * trunk, (0.56 + 0.06 * i) * trunk, 0.34 * r, 0.05 - 0.03 * i, C.tips, 0.18);
+            for (let i = 0; i < 5; i++) laid((1.18 + 0.06 * Math.min(2, i)) * r, (0.52 - 0.17 * i) * r, (0.13 + 0.012 * i) * trunk, 0.34 * trunk, 0.34 * r, 0.1, C.wings);
+            for (let i = 0; i < 4; i++) laid((1.22 + 0.06 * Math.min(2, i)) * r, (0.46 - 0.17 * i) * r, (0.25 + 0.012 * i) * trunk, 0.22 * trunk, 0.3 * r, 0.12, pale);
+        }
+    });
+}
+
 /**
  * Make the bird `o` with `kit`. It stands on its own place and looks along +z.
  * Returns what winging() goes by: { span, high: of its body over its feet,
@@ -40,11 +87,6 @@ function wanted(o, want, say) {
 export function bird(kit, o, want, say) {
     const b = wanted(o, want, say), { span, colors: C } = b, trunk = b.long / (1 + b.tail.long + b.neck + b.beak.long) * 1.35, r = 0.155 * trunk * b.stout, high = b.legs * trunk + 0.85 * r, half = span / 2 - 0.6 * r, arm = 0.44 * half, hand = half - arm, chord = b.wide * half;
     const thin = Math.max(0.0022, 0.004 * span), hair = Math.min(0.02, Math.max(0.004, 0.018 * trunk)), shoulder = [0.6 * r, high + 0.4 * r, 0.2 * trunk];
-    /** A feather of `k`, lying flat, from (x, y, z) `long` back and `out` radians away from straight back toward +x. */
-    const feather = (k, [x, y, z], l, wide, out, tint) => {
-        const w = wide / 2;
-        k.plate([[0.3 * w, 0], [0.85 * w, 0.2 * l], [w, 0.6 * l], [0.72 * w, 0.86 * l], [0.1 * w, l], [-0.6 * w, 0.88 * l], [-w, 0.6 * l], [-0.85 * w, 0.2 * l], [-0.3 * w, 0]], { at: [x, y, z], tilt: -Math.PI / 2, yaw: -out, thick: thin, of: 'feather', tint });
-    };
 
     // Its body, measured from its middle.
     const tip = b.neck * trunk, crown = [0, 0.55 * r + 0.55 * tip, 0.52 * trunk + 0.8 * tip], skull = 0.54 * r * (1 + 0.15 / b.stout), bill = b.beak.long * trunk, thick = 0.36 * skull * b.beak.thick;
@@ -65,39 +107,12 @@ export function bird(kit, o, want, say) {
         k.tube([root, [0, root[1], (root[2] + end) / 2 + 0.1 * bill], [0, root[1] - (0.12 + 0.5 * b.beak.hook) * thick * 1.6, end - 0.12 * b.beak.hook * bill]], [thick, 0.72 * thick, 0.12 * thick].map((v) => Math.max(0.0006, v)), { of: 'bone', tint: C.beak });
         for (const s of [-1, 1]) k.ball(0.2 * skull, { at: [(0.78 * skull + 0.5 * hair) * s, crown[1] + 0.16 * skull, crown[2] + 0.5 * skull + 0.3 * hair], of: 'glass', tint: C.eyes });
         const n = 7, fan = 0.12 + 0.55 * b.tail.wide, long = b.tail.long * trunk;
-        for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1; feather(k, [0.14 * r * u, 0.16 * r + thin * (1 - Math.abs(u)) * 3, -0.42 * trunk], (long + 0.12 * trunk) * (1 - (b.tail.fork ? 0.5 * b.tail.fork * (1 - Math.abs(u)) : 0.12 * u * u)), 0.3 * long * (0.5 + 0.5 * b.tail.wide) + 0.1 * r, fan * u, C.tail); }
+        for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1; feather(k, [0.14 * r * u, 0.16 * r + thin * (1 - Math.abs(u)) * 3, -0.42 * trunk], (long + 0.12 * trunk) * (1 - (b.tail.fork ? 0.5 * b.tail.fork * (1 - Math.abs(u)) : 0.12 * u * u)), 0.3 * long * (0.5 + 0.5 * b.tail.wide) + 0.1 * r, fan * u, C.tail, thin); }
     });
 
-    const pale = C.wings.map((v) => Math.min(1, 1.12 * v));
-    // Its wings spread: the arm with its coverts and flight feathers, and the hand with the long ones.
-    for (const s of [-1, 1]) {
-        const side = s < 0 ? 'left' : 'right', out = (k, p, long, wide, way, tint) => feather(k, [p[0] * s, p[1], p[2]], long, wide, way * s, tint), N = 7;
-        kit.part(`${side} wing`, { at: [s * shoulder[0], shoulder[1], shoulder[2]] }, (k) => {
-            for (let i = 0; i < N; i++) out(k, [arm * (i + 0.4) / N, -thin * (0.4 + 0.25 * i), -0.18 * chord], 0.78 * chord * (1 - 0.05 * Math.abs(i - 3)), 1.5 * arm / N, 0.1 * i / N, C.wings);
-            for (let i = 0; i < N - 1; i++) out(k, [arm * (i + 0.5) / (N - 1), thin * (1 + 0.2 * i), 0.02 * chord], 0.46 * chord, 1.5 * arm / (N - 1), 0.12, pale);
-            k.tube([[-0.5 * shoulder[0] * s, -0.1 * r, 0], [0.4 * arm * s, 0, 0.06 * chord], [arm * s, 0, 0.08 * chord]], [0.34 * r, Math.max(thin, 0.07 * chord), Math.max(thin, 0.05 * chord)], { of: 'feather', tint: C.wings });
-        });
-        kit.part(`${side} tip`, { at: [s * (shoulder[0] + arm), shoulder[1], shoulder[2]] }, (k) => {
-            const n = 9;
-            for (let i = 0; i < n; i++) {
-                const u = i / (n - 1), from = 0.46 * hand * u, way = 0.15 + 1.2 * u ** 0.85, long = (0.8 + 0.05 * u) * chord * (1 - u) + (0.58 * hand) * u;
-                out(k, [from, -thin * (2 + 0.3 * i), 0.02 * chord - 0.14 * chord * (1 - u)], long, (1.5 - 0.75 * b.fingers * u) * 0.6 * hand / n + 0.05 * chord, way, i < 2 ? C.wings : i < 4 ? C.tips.map((v, q) => 0.5 * (v + C.wings[q])) : C.tips);
-            }
-            for (let i = 0; i < 5; i++) out(k, [0.42 * hand * (i + 0.2) / 5, thin * (1 + 0.2 * i), 0.04 * chord], 0.42 * chord * (1 - 0.08 * i), 0.14 * hand, 0.25 + 0.17 * i, pale);
-            k.tube([[0, 0, 0.08 * chord], [0.3 * hand * s, 0, 0.06 * chord], [0.52 * hand * s, 0, 0]], [Math.max(thin, 0.05 * chord), Math.max(thin, 0.04 * chord), thin], { of: 'feather', tint: C.wings });
-        });
-    }
-    // Its wings folded along its sides, and its legs.
-    kit.part('folded', { at: [0, high, 0] }, (k) => {
-        for (const s of [-1, 1]) {
-            k.flesh([[[0.66 * r * s, 0.3 * r, 0.28 * trunk, 0.3 * r], [0.78 * r * s, 0.2 * r, 0.05 * trunk, 0.36 * r], [0.6 * r * s, 0.24 * r, -0.26 * trunk, 0.24 * r]]], { hair: 0.4 * hair, tint: C.wings, fine: 45 });
-            /** A feather laid against its side: from `y` and `z` back, `down` radians, drawing in toward the tail. */
-            const laid = (x, y, z, l, wide, down, tint, into = 0.05) => { const w = wide / 2; k.plate([[0.3 * w, 0], [w, 0.3 * l], [0.9 * w, 0.75 * l], [0.1 * w, l], [-0.7 * w, 0.85 * l], [-w, 0.5 * l], [-0.5 * w, 0]], { at: [x * s, y, z], yaw: s * (Math.PI / 2 + into), roll: -s * (Math.PI / 2 + down), thick: thin, of: 'feather', tint }); };
-            for (let i = 0; i < 4; i++) laid(1.14 * r - 0.02 * r * i, (0.02 + 0.13 * i) * r, (-0.1 - 0.05 * i) * trunk, (0.56 + 0.06 * i) * trunk, 0.34 * r, 0.05 - 0.03 * i, C.tips, 0.18);
-            for (let i = 0; i < 5; i++) laid((1.18 + 0.06 * Math.min(2, i)) * r, (0.52 - 0.17 * i) * r, (0.13 + 0.012 * i) * trunk, 0.34 * trunk, 0.34 * r, 0.1, C.wings);
-            for (let i = 0; i < 4; i++) laid((1.22 + 0.06 * Math.min(2, i)) * r, (0.46 - 0.17 * i) * r, (0.25 + 0.012 * i) * trunk, 0.22 * trunk, 0.3 * r, 0.12, pale);
-        }
-    });
+    spreadWings(kit, { span, shoulder, arm, hand, chord, thin, r, fingers: b.fingers, colors: C });
+    foldedWings(kit, { high, trunk, r, thin, hair, colors: C });
+    // Its legs.
     const leg = high - 0.5 * r, rod = Math.max(0.0016, 0.07 * r);
     for (const s of [-1, 1]) kit.part(s < 0 ? 'left leg' : 'right leg', { at: [0.36 * r * s, leg, 0] }, (k) => {
         const toe = 0.42 * r + 0.1 * leg;

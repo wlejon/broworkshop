@@ -2,6 +2,8 @@
 // it does told in words, and what does not hold refused with its line.
 // Run: scripts/validate.sh demos/valley
 import { check, eq, test, done } from "/lib/kit/test.js";
+import { kindOf } from "/app/make/bodies.js";
+import { WINGS, beastWinging } from "/app/make/wings.js";
 import { made, live, refused } from "/app/tests/worlds.js";
 import { PROMPT } from "/app/server/prompt.js";
 import { createLand } from "/app/world/land.js";
@@ -132,7 +134,7 @@ await test('an animal is told by its proportions, and what is wrong with them is
     const { tint, colors: { belly } } = t.recipe.beast;
     check(tint[0] < 0.25 && belly[0] > 4 * tint[0] && belly[0] < 0.7 && belly[0] === belly[2], `its colours are light as it is reckoned: ${tint}, ${belly}`);
     t.drop();
-    for (const [o, says] of [[{}, /how high/], [{ high: 0.5, wings: 2 }, /no option wings/], [{ high: 0.5, colors: { knees: [1, 0, 0] } }, /no knees; it has belly/], [{ high: 40 }, /goes from/]])
+    for (const [o, says] of [[{}, /how high/], [{ high: 0.5, gills: 2 }, /no option gills/], [{ high: 0.5, colors: { knees: [1, 0, 0] } }, /no knees; it has belly/], [{ high: 40 }, /goes from/]])
         check(says.test((await refused(host.try(put(o)))).message), String(says));
 });
 
@@ -223,6 +225,21 @@ await test('crows sent to one tower come down each on a high place of its own', 
     for (const [i, c] of at.entries()) for (const d of at.slice(i + 1)) check(Math.hypot(c.x - d.x, c.z - d.z) > 0.5, 'no two in one place');
     t.drop();
     for (let i = 0; i < 3; i++) await host.undo();
+});
+
+await test('a beast with wings flies on them, and folds them when it is down', async () => {
+    const put = (wings) => ({ thing: 'dragon', put: { name: 'dragon', text: `export function look(kit) { kit.beast({ high: 1.6, long: 2.4, hair: 0, wings: ${JSON.stringify(wings)} }); }\nexport function step(me, world, dt) { world.circle({ x: 24, z: 20 }, { wide: 30, up: 14, speed: 10 }, dt); }`, x: 24, z: 20, yaw: 0 } });
+    for (const kind of ['skin', 'feathers']) {
+        const t = await host.try(put({ kind, span: 8 })), { beast, parts } = t.recipe, { wings } = beast, now = {};
+        eq(t.report.notes, []);
+        check(t.report.looks.find((l) => l.when === 'noon').world.things.dragon.air, 'it is in the air');
+        eq(Object.keys(parts).sort(), [...WINGS].sort());
+        check(WINGS.every((name) => kindOf(beast).carries(beast, name)?.bone === 'chest'), 'they go with its shoulders');
+        const down = beastWinging(wings, now, {}, 0.1).parts, up = beastWinging(wings, now, { air: { bank: 0, climb: 0, flap: 1 } }, 0.1).parts;
+        eq([down.folded.shown, down['left wing'].shown, up.folded.shown, up['left wing'].shown], [true, false, false, true]);
+        t.drop();
+    }
+    for (const [wings, says] of [[{ kind: 'paper' }, /'skin' or 'feathers'/], [{ count: 4 }, /wings has no count/]]) check(says.test((await refused(host.try(put(wings)))).message), String(says));
 });
 
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {

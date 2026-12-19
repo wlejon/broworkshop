@@ -6,6 +6,7 @@ import { createAir } from "/app/airs.js";
 import { walkAfter } from "/app/herd.js";
 import { winging } from "/app/make/bird.js";
 import { kindOf } from "/app/make/bodies.js";
+import { beastWinging } from "/app/make/wings.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 1800;
@@ -128,7 +129,7 @@ export function createThings(scene, { textures, size, footing, land }) {
                 root.setPosition(...body.at);
                 body.yaw = (body.yaw ?? me.yaw) + Math.atan2(Math.sin(me.yaw - (body.yaw ?? me.yaw)), Math.cos(me.yaw - (body.yaw ?? me.yaw))) * k;
                 // (A bird's wings, and how what flies leans in its turns, go by the time here: the world's is told ten times a second.)
-                const { bird } = body.home.recipe, wings = bird || me.air ? winging(bird ?? NO_BIRD, body.winging ??= {}, me, dt) : null;
+                const { bird, beast: kind } = body.home.recipe, wings = kind?.wings ? beastWinging(kind.wings, body.winging ??= {}, me, dt) : bird || me.air ? winging(bird ?? NO_BIRD, body.winging ??= {}, me, dt) : null;
                 root.setRotation(...turnOf({ yaw: body.yaw, tilt: wings?.tilt, roll: wings?.roll }));
                 root.visible = me.shown !== false;
                 if (body.beast) {
@@ -144,10 +145,13 @@ export function createThings(scene, { textures, size, footing, land }) {
                     beast.seat = Number.isFinite(me.seat) ? me.seat : null;
                     // (A picture posed: it has long been as it is.)
                     beast.atOnce = dt > 1;
-                    if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: me.yaw, going, turn, down: head, look }, age, Math.min(dt, 0.1), footing);
+                    // (In the air its legs hang.)
+                    const hangs = kind.wings && me.air;
+                    if (hangs && root.visible) beast.creature.place(me.x, me.z, body.yaw);
+                    if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: hangs ? body.yaw : me.yaw, going: hangs ? 0 : going, turn: hangs ? 0 : turn, down: head, look }, age, Math.min(dt, 0.1), footing);
                 }
                 for (const [name, part] of body.parts) {
-                    const own = bird && wings.parts[name], to = own ?? me.parts?.[name] ?? {}, was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
+                    const own = (bird || kind?.wings) && wings.parts[name], to = own ?? me.parts?.[name] ?? {}, was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
                     for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * (own ? 1 : on);
                     let turn = turnOf(was);
                     if (part.goes) {
