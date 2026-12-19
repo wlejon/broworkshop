@@ -407,7 +407,10 @@ for t in "${TARGETS[@]}"; do
     else
         extra=()
         while read -r a; do [ -n "$a" ] && extra+=("$a"); done < <(args_for "$tags")
-        run_timeout KILL "$to" "$HEADLESS" --grant "$grant" "$app" "$script" ${extra[@]+"${extra[@]}"} > "$log" 2>&1
+        # (The engine gives a script's top-level await 30 s unless told: a test has
+        # the whole of its own timeout, less what it takes to say that it ran out.)
+        BRO_SCRIPT_SETTLE_MS="${BRO_SCRIPT_SETTLE_MS:-$(( to > 10 ? (to - 5) * 1000 : 5000 ))}" \
+            run_timeout KILL "$to" "$HEADLESS" --grant "$grant" "$app" "$script" ${extra[@]+"${extra[@]}"} > "$log" 2>&1
     fi
     rc=$?
     secs=$(( $(date +%s) - start ))

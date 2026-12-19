@@ -100,7 +100,10 @@ on. `kit.spot` names a place on a thing, and `world.ride` keeps another
 thing there, wherever it goes: turned as the place is, and seated if it is a
 seat, one to each. `world.round` walks round a thing, and `kit.lute`
 (`make/lute.js`) gives a figure a lute, a fiddle or a drum to play. `kit.string`
-(`make/string.js`) hangs paper lanterns or flags on a line between posts. A beast that is `scaled` (`make/scales.js`) has jaws with teeth, spines
+(`make/string.js`) hangs paper lanterns or flags on a line between posts.
+`kit.pick` takes one of a list by chance, so that the copies of a villager
+differ. A table has a place to stand on it, 'top', beside its seats, and a
+figure that sits on nothing is sent to the nearest free seat when it is tried. A beast that is `scaled` (`make/scales.js`) has jaws with teeth, spines
 and scales for fur. A thing of too many triangles is built again plainer,
 its stones larger, before it is refused. No grass grows through what lies on
 the ground (`country.js`, `cover`). `kit.house` (`make/house.js`), `kit.tower` (`make/tower.js`, whole or
