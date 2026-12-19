@@ -25,6 +25,9 @@ import { openWorld } from "/app/world/host.js";
 import { fileStore, shippedRules } from "/app/world/store.js";
 import { REACH } from "/app/world/land.js";
 
+/** What is being made goes by this among the things shown, which no thing is called. */
+const SKETCH = '~sketch';
+
 const PARTS = {
     world: ['finding it as it was left', 0.6], land: ['laying the hills', 1.4], stones: ['gathering stones', 1], grass: ['letting the grass come up', 1.6],
     water: ['letting the water in', 0.5], sky: ['raising the clouds', 0.5], deer: ['calling the deer', 1.5], light: ['waiting for the light', 0.6],
@@ -165,9 +168,21 @@ async function make(scene, canvas, fit, loading, open, paints) {
     // What stands in it is what the world says stands in it.
     let showing = Promise.resolve();
     const showThings = () => {
-        for (const id of [...things.shown.keys()]) if (!host.things[id]) things.hide(id);
+        for (const id of [...things.shown.keys()]) if (!host.things[id] && id !== SKETCH) things.hide(id);
         const all = Object.entries(host.things).map(([id, t]) => things.show({ id, recipe: host.recipes[id], made: t.made, x: t.x, y: t.y ?? host.world.things[id]?.y ?? groundAt(t.x, t.z), z: t.z, yaw: t.yaw }));
         showing = Promise.all(all).catch((e) => console.error('valley:', e));
+        // (What was being made is there now, in its sketch's place.)
+        const was = sketch;
+        if (was && host.things[was.id]?.made !== was.over) showing = showing.then(() => { if (sketch === was) place.sketch(null); });
+    };
+    /** What somebody is making, as far as it has come: { id, recipe, x, y, z, yaw }, or null when it is no longer being made. */
+    let sketch = null, sketched = 0;
+    place.sketch = (now) => {
+        // (The painter paints what is, and what would be.)
+        if (paints) return;
+        if (!now) { sketch = null; things.hide(SKETCH); return; }
+        sketch = { ...now, over: sketch?.id === now.id ? sketch.over : host.things[now.id]?.made };
+        things.show({ ...now, id: SKETCH, made: ++sketched, sketch: true }).catch((e) => console.error('valley: a sketch', e));
     };
     /** Resolves when all that stands in it can be seen. */
     place.shown = () => showing;
@@ -216,7 +231,9 @@ async function make(scene, canvas, fit, loading, open, paints) {
         breeze.update(dt);
         clouds.update(dt, breeze.way, eye);
         herd.follow(world.herd, age, Math.min(dt, 0.1));
-        things.update(world.things, dt, wet, age, breeze, grey, darkAt(h));
+        // (Made anew, what was there gives way to the sketch of it.)
+        const states = sketch && !place.posed ? { ...world.things, [SKETCH]: { x: sketch.x, y: sketch.y, z: sketch.z, yaw: sketch.yaw, light: 1 }, ...(world.things[sketch.id] && things.shown.get(SKETCH)?.body ? { [sketch.id]: { ...world.things[sketch.id], shown: false } } : {}) } : world.things;
+        things.update(states, dt, wet, age, breeze, grey, darkAt(h));
         footing.tidy();
         if (world.grown !== drawn) regrow();
     };

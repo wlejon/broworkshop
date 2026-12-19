@@ -61,8 +61,15 @@ const DECK = `export function look(kit) {
   for (const x of [-3.9, 3.9]) kit.box([0.8, 0.6, 2], { of: 'stone', at: [x, 0.3, 0] });
   kit.box([0.4, 1.5, 0.4], { of: 'stone', at: [2, 1.85, 0] });
 }`;
+// (While it is made it is seen as far as it has come, and is in nobody's way.)
+p.sketch({ id: 'deck', x: x0, y: 0, z, yaw: 0, recipe: { makes: [{ make: 'box', of: 'oak', at: [0, 1, 0], size: [7, 0.2, 2], ease: 0.01 }], lights: [], parts: {} } });
+const { things: { shown } } = p;
+for (let i = 0; i < 400 && !shown.get('~sketch')?.body; i++) await new Promise((r) => setTimeout(r, 10));
+runFrames(10, { stepMs: 16 });
+check(shown.get('~sketch')?.body.root.visible && !p.things.solids.length, 'a sketch of it is seen');
 await host.change({ thing: 'deck', put: { name: 'the footbridge', text: DECK, x: x0, z, yaw: 0 } });
 await p.shown();
+check(!shown.has('~sketch') && shown.get('deck').body, 'and it is there in its place');
 check(p.things.solids.length === 1, 'it is there to be walked on');
 const walk = (x, to, s) => { p.look([x, 1.6, z], [to, 1.6, z]); Object.assign(p.cam, { feet: 1.1 }); dispatchEvent(new KeyboardEvent('keydown', { key: 'w' })); for (let t = 0; t < s; t += 0.05) p.hands.walk(0.05, (a, b) => land.landAt(a, b)); dispatchEvent(new KeyboardEvent('keyup', { key: 'w' })); return p.cam; };
 const on = walk(x0 - 1.5, x0 + 1, 0.9);

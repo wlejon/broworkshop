@@ -7,6 +7,7 @@ import { made, soon } from "/app/tests/worlds.js";
 import { createHub } from "/app/server/hub.js";
 import { createKeeper } from "/app/server/keeper.js";
 import { PROMPT } from "/app/server/prompt.js";
+import { wholeOf } from "/app/server/sketch.js";
 import { createLand } from "/app/world/land.js";
 import { joinWorld } from "/app/net/far.js";
 import { startPainting } from "/app/paint.js";
@@ -15,7 +16,7 @@ import { packBytes } from "/app/net/wire.js";
 const m = made(), host = await m.open(), log = [], lines = [], asked = [];
 const said = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], usage: { input: 100, output: 10 }, stopReason: 'stop', timestamp: 0 });
 const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall', id: `c${Math.random()}`, name, arguments: args }], usage: { input: 100, output: 10 }, stopReason: 'toolUse', timestamp: 0 });
-const stream = async (context, opts) => { asked.push({ context: structuredClone({ messages: context.messages }), opts }); await soon(); return lines.shift() ?? said('I have no more lines.'); };
+const stream = async (context, opts, emit) => { asked.push({ context: structuredClone({ messages: context.messages }), opts }); await soon(); const line = lines.shift() ?? said('I have no more lines.'); return typeof line === 'function' ? line(emit) : line; };
 const ticking = setInterval(() => { m.clock.ms += 100; }, 20);
 let keeper = null, voiced = null;
 const hub = createHub(host, { port: 0, onVoice: (pcm, visitor) => { voiced = { pcm, visitor }; }, onSay: (text) => { hub.tell({ heard: text }); keeper.hear(text); }, onStop: () => keeper.stop() }), land = createLand([]);
@@ -99,6 +100,24 @@ await test('one that is slow to say who it is hears nothing till it has', async 
     await until(() => got.length > 1, 'it to be told');
     eq(got[0], 'world', 'the whole of it first');
     socket.close();
+});
+
+await test('a thing is seen taking shape while it is written', async () => {
+    const CODE = "const WIDE = 1;\nexport function look(kit) {\n  // a step; and a rail\n  for (let i = 0; i < 3; i++) {\n    kit.box([WIDE, 0.2, 0.3], { of: 'stone', at: [0, 0.1 + 0.2 * i, 0.3 * i] });\n  }\n  kit.beam([0, 0, 0], [0, 1, 0], { of: 'oak' });\n  kit.ball(0.1, { at: [0, 1.1, 0] });\n}\nexport function step(me) {}";
+    const at = (s) => CODE.slice(0, CODE.indexOf(s));
+    eq([at('for'), at('kit.box'), at('  }\n'), at('\n  kit.beam')].map(wholeOf), [null, null, null, null], 'nothing is whole yet');
+    eq([at("{ of: 'oak'"), at('kit.ball'), CODE].map((c) => (wholeOf(c)?.match(/kit\.\w+/g) ?? []).length), [1, 2, 3]);
+    heard.length = 0;
+    lines.push(said('Steps.'), async (emit) => {
+        const call = { name: 'make', arguments: { id: 'steps', name: 'the steps', x: '14', z: '22', yaw: '0' } };
+        for (const s of ["{ of: 'oak'", 'kit.ball']) { emit({ type: 'writing', call: { ...call, arguments: { ...call.arguments, code: at(s) } }, partial: said('') }); const n = heard.filter((x) => x.sketch).length; await until(() => heard.filter((x) => x.sketch).length > n, 'a sketch'); }
+        return does('make', { id: 'steps', name: 'the steps', x: 14, z: 22, yaw: 0, code: CODE });
+    }, said('There they are.'));
+    page.say('Some steps');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    eq(heard.filter((x) => x.sketch).map((x) => [x.sketch.id, x.sketch.x, x.sketch.z, x.sketch.recipe.makes.length]), [['steps', 14, 22, 3], ['steps', 14, 22, 4]]);
+    eq(page.recipes.steps.makes.length, 5);
+    await host.undo();
 });
 
 await test('a page undoes it, and one that comes back finds it as it is', async () => {

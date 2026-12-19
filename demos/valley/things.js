@@ -94,7 +94,7 @@ export function createThings(scene, { textures, size, footing, land }) {
     const things = {
         shown,
         /** Where what stands where it was put is solid (world/solid.js). */
-        get solids() { return [...shown.values()].filter(({ body }) => body && Math.hypot(body.at[0] - body.home.x, body.at[2] - body.home.z) < 0.2).map(({ body }) => body.solid); },
+        get solids() { return [...shown.values()].filter(({ body, thing }) => body && !thing.sketch &&Math.hypot(body.at[0] - body.home.x, body.at[2] - body.home.z) < 0.2).map(({ body }) => body.solid); },
         /** Show `thing`, { id, recipe, made, x, y, z, yaw }, in the place of the one with its id: resolves when it can be seen. */
         async show(thing) {
             const was = shown.get(thing.id);

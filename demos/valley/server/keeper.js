@@ -5,6 +5,7 @@
 import { contentText, createAgent } from "/lib/kit/agent.js";
 import { PROMPT } from "/app/server/prompt.js";
 import { situation } from "/app/server/situation.js";
+import { createSketches } from "/app/server/sketch.js";
 import { keeperTools } from "/app/server/tools.js";
 
 /** Tokens of talk kept; when there is more, the oldest goes, but for the words themselves. */
@@ -22,12 +23,15 @@ const DOING = { make: (a) => `making ${a.name ?? 'something'}`, edit: (a) => `go
  */
 export function createKeeper(host, { stream, land, visitor, paint, tell, log = () => {} }) {
     const drafts = new Map(), tools = keeperTools(host, { drafts, land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) }), waiting = [];
-    let since = host.world.time, busy = false, stopped = false, idlers = [];
+    const sketches = createSketches(host, (sketch) => { tell({ sketch }); log({ step: 'sketch', id: sketch.id, pieces: sketch.recipe.makes.length }); });
+    let writes = null, since = host.world.time, busy = false, stopped = false, idlers = [];
 
     const agent = createAgent({
         stream, tools, systemPrompt: PROMPT, maxTurns: 14, maxTokens: WRITES,
         onEvent(ev) {
-            if (ev.type === 'tool_execution_start') tell({ doing: DOING[ev.toolName]?.(ev.args) ?? 'at work' });
+            // (What is being made is seen taking shape as it is written.)
+            if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) tell({ doing: DOING.make(a) }); writes = a.name; sketches.write(a); } }
+            else if (ev.type === 'tool_execution_start') sketches.end(), writes = null, tell({ doing: DOING[ev.toolName]?.(ev.args) ?? 'at work' });
             else if (ev.type === 'tool_execution_end') { log({ step: 'tool', tool: ev.toolName, ok: !ev.isError }); tell({ doing: 'looking it over' }); }
             else if (ev.type === 'message_end' && ev.message.role === 'assistant') {
                 const { usage, stopReason, errorMessage } = ev.message, says = contentText(ev.message).trim();
@@ -87,6 +91,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
             catch (e) { log({ step: 'fell', why: String(e?.stack ?? e) }); tell({ says: 'Something went wrong with me. Say it once more.' }); }
         }
         busy = false;
+        sketches.end();
         tell({ idle: true });
         for (const yes of idlers.splice(0)) yes();
     }

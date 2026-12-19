@@ -69,6 +69,8 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         rule: (name) => sources()[name],
         shipped: (name) => shipped[name],
         changed: (name) => record.rules[name] !== undefined,
+        /** The number that the chances in the looks of the thing `id` go by, or would if it were put there now. */
+        seedOf: (id) => record.things[id]?.seed ?? (record.made + 1) % 9973,
         get past() { return record.past.map((c) => c.says); },
         get ahead() { return record.ahead.map((c) => c.says); },
         since: null, onChange: null, onTrouble: null,
