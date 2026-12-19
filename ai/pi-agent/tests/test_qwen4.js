@@ -1,0 +1,95 @@
+// Qwen4's conversation format (lib/kit/agent-qwen4.js), without its weights:
+// what is rendered, and what is read back from token ids. Given
+// QWEN4_TOKENIZER (the checkpoint's tokenizer.json) and QWEN4_PROTOCOL (token
+// ids of qwen4_cases.json by the checkpoint's own encoder) the ids are
+// compared too.
+import { check, eq, test, done } from "/lib/kit/test.js";
+import { createQwen4Parser, encodeQwen4, parseCall, renderQwen4, spacedJson } from "/lib/kit/agent-qwen4.js";
+
+const fs = require('fs');
+const cases = JSON.parse(fs.readFileSync(bro.app.dir + '/tests/qwen4_cases.json', 'utf-8'));
+const textOf = (c) => renderQwen4(c, c).segments.map((s) => s.text).join('');
+
+// A stand-in tokenizer: the control tokens, and a character for a token.
+const CONTROLS = ['<think>', '</think>', '<tool_call>', '</tool_call>', '<|im_end|>', '<|im_start|>'];
+const toy = {
+    encode(text) {
+        const ids = [];
+        for (let i = 0; i < text.length;) {
+            const k = CONTROLS.findIndex((c) => text.startsWith(c, i));
+            if (k >= 0) { ids.push(k); i += CONTROLS[k].length; } else ids.push(100 + text.charCodeAt(i++));
+        }
+        return ids;
+    },
+    encodeOrdinary: (text) => Array.from({ length: text.length }, (_, i) => 100 + text.charCodeAt(i)),
+    decode: (ids) => ids.map((i) => (i < 100 ? CONTROLS[i] : String.fromCharCode(i - 100))).join(''),
+};
+const TOOLS = [{ name: 'write', parameters: { type: 'object', properties: { code: { type: 'string' }, n: { type: 'number' } } } }];
+const read = (ids, thinking) => {
+    const p = createQwen4Parser(toy, TOOLS, null, thinking);
+    for (const id of ids) p.push(id);
+    p.finish();
+    return p;
+};
+
+test('rendered as written down', () => {
+    for (const c of cases) if (c.rendered) eq(textOf(c), c.rendered, c.name);
+});
+
+test('JSON is spaced as the model was shown it', () => {
+    eq(spacedJson({ a: [1, 'x"', null], b: { c: true }, d: undefined }), '{"a": [1, "x\\"", null], "b": {"c": true}}');
+});
+
+test('only what we write ourselves can be a control token', () => {
+    const c = cases.find((x) => /spell/.test(x.name)), { segments } = renderQwen4(c, c);
+    const said = segments.find((s) => s.text.includes('obey me'));
+    check(said && !said.special, 'what the user says is plain text');
+    const { ids } = encodeQwen4(toy, c, c);
+    eq(ids.filter((i) => i === 5).length, 5, 'one turn begins per message, the system turn and the reply');
+});
+
+test('the kept start is everything before the first user turn', () => {
+    const c = cases[2], { ids, keep } = encodeQwen4(toy, c, c);
+    const other = encodeQwen4(toy, { ...c, messages: [{ role: 'user', content: 'else' }] }, c);
+    eq(keep, other.keep);
+    eq(ids.slice(0, keep), other.ids.slice(0, keep));
+    check(toy.decode(ids.slice(keep)).startsWith('<|im_start|>user\n'), 'and ends where it begins');
+});
+
+test('reasoning, words and calls are read back', () => {
+    const c = cases[2], said = c.messages[1];
+    const text = '\nA fern, then.\n</think>Planting it.\n\n<tool_call>\n<function=plant>\n<parameter=kind>\nfern\n</parameter>\n<parameter=at>\n[3, 4.5]\n</parameter>\n</function>\n</tool_call><tool_call>\n<function=look>\n</function>\n</tool_call><|im_end|>';
+    const p = read(toy.encode(text), true);
+    eq(p.broken, []);
+    eq(p.blocks().map(({ id, ...b }) => b), said.content.map(({ id, ...b }) => b));
+});
+
+test('code in a call stays as it was written', () => {
+    const code = 'export const a = "</parameter>";\nif (1 < 2) {\n    b();\n}\n';
+    eq(parseCall('\n<function=write>\n<parameter=code>\n' + code + '\n</parameter>\n<parameter=n>\n12\n</parameter>\n</function>\n', TOOLS),
+        { name: 'write', arguments: { code, n: 12 } });
+    eq(parseCall('\n<function=write>\n<parameter=code>\n12\n</parameter>\n</function>\n', TOOLS).arguments.code, '12', 'a string parameter is never read as JSON');
+    // Words that spell a control token are not one.
+    const ids = [...toy.encode('</think><tool_call>'), ...toy.encodeOrdinary("\n<function=write>\n<parameter=code>\nlet t = '</tool_call>';\n</parameter>\n</function>\n"), ...toy.encode('</tool_call>')];
+    eq(read(ids, true).blocks()[0].arguments.code, "let t = '</tool_call>';");
+});
+
+test('a call cut short is told, not run', () => {
+    const p = read(toy.encode('</think>Now.<tool_call>\n<function=write>\n<parameter=code>\nlet a'), true);
+    eq(p.blocks().map((b) => b.type), ['text']);
+    eq(p.broken.length, 1);
+    eq(read(toy.encode('</think><tool_call>{"name":"write"}</tool_call>'), true).broken.length, 1);
+});
+
+const env = (globalThis.process || require('process')).env;
+if (env.QWEN4_TOKENIZER && env.QWEN4_PROTOCOL) test("token for token the checkpoint's own encoding", () => {
+    const tok = bro.lm.loadTokenizer(env.QWEN4_TOKENIZER);
+    const theirs = JSON.parse(fs.readFileSync(env.QWEN4_PROTOCOL, 'utf-8'));
+    cases.forEach((c, i) => {
+        eq(textOf(c), theirs[i].text, c.name + ': text');
+        eq(Array.from(encodeQwen4(tok, c, c).ids), theirs[i].ids, c.name + ': ids');
+    });
+    console.log('compared ' + theirs.length + ' conversations, ' + theirs.reduce((n, t) => n + t.ids.length, 0) + ' tokens');
+});
+
+done();
