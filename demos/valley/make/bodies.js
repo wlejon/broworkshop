@@ -15,14 +15,14 @@ const TWO = { frame: figureFrame, parts: figureParts, opts: figureOpts, size: fi
 export const kindOf = (b) => (b.upright ? TWO : FOUR);
 
 const known = new WeakMap();
-/** The places on what `recipe` makes where another thing can be, by name: those told of it (kit.spot), and those of a body. */
+/** The places on what `recipe` makes where another thing can be, by name, { at, yaw, seat }: those told of it (kit.spot), and those of a body. */
 export function placesOn(recipe) {
     const { spots, beast } = recipe, all = known.get(recipe) ?? { ...spots };
     if (known.has(recipe)) return all;
     known.set(recipe, all);
     if (beast) {
         const kind = kindOf(beast), frame = kind.frame(beast);
-        for (const name of beast.upright ? ['shoulder', 'head', 'back'] : ['back', 'head']) { const { bone, at } = kind.carries(beast, name); all[name] ??= at.map((v, i) => v + frame.at[frame.of[bone]][i]); }
+        for (const name of beast.upright ? ['shoulder', 'head', 'back'] : ['back', 'head']) { const { bone, at } = kind.carries(beast, name); all[name] ??= { at: at.map((v, i) => v + frame.at[frame.of[bone]][i]), yaw: 0, ...(name === 'back' && !beast.upright ? { seat: 0 } : {}) }; }
     }
     return all;
 }

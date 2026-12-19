@@ -330,6 +330,43 @@ await test('windows and lanterns that no one sees to are lit by night alone', as
     check(/at noon: .*its light at 0\.5/.test(await told('me.light = 0.5;')), 'and as it is told, if it is');
 });
 
+await test('a castle stands whole or in ruins, and is built plainer rather than refused', async () => {
+    const put = (o) => ({ thing: 'castle', put: { name: 'castle', text: `export function look(kit) { const c = kit.castle(${JSON.stringify(o)}); if (!(c.top >= c.wall &&c.wall > c.gate)) throw new Error(JSON.stringify(c)); }`, x: 30, z: 22, yaw: 0.3 } });
+    for (const o of [{}, { wide: 40, deep: 36, high: 8, towers: { high: 14, top: 'roof' }, banners: [0.6, 0.1, 0.1] }, { ruin: 0.6, keep: false }]) {
+        const t = await host.try(put(o));
+        // (The widest of them reaches what stands by the stream.)
+        eq(t.report.notes.filter((n) => !/runs into lamp post/.test(n.note)), [], JSON.stringify(o));
+        check(t.recipe.spots.gate && t.recipe.spots.yard, 'it says where one can stand');
+        check(o.ruin || t.recipe.parts['left gate'], 'its gate opens');
+        t.drop();
+    }
+    check(/castle has no moat/.test((await refused(host.try(put({ moat: 3 })))).message), 'what it does not know is said');
+});
+
+await test('a table is laid, and who takes a place at it sits there', async () => {
+    const put = (name, text) => ({ thing: name, put: { name, text, x: 26, z: 20, yaw: 0.4 } });
+    const laid = await host.try(put('table', "export function look(kit) { const t = kit.table({ long: 3 }); kit.heap({ kind: 'lumps', of: 'paint', tint: [0.8, 0.1, 0.1], size: 0.06, wide: 0.3, at: [0, t.top, 0] }); }"));
+    eq(laid.report.notes, []);
+    await laid.keep();
+    const guest = await host.try(put('guest', "export function look(kit) { kit.figure({ high: 1.7 }); }\nexport function step(me, world, dt) { world.ride('table', 'seat 2'); }"));
+    eq(guest.report.notes, []);
+    await guest.keep();
+    await live(m, host, 2);
+    const { table, guest: g } = host.world.things, d = Math.hypot(g.x - table.x, g.z - table.z);
+    check(g.seat > 0.3 && g.seat < 0.6, `they sit: ${g.seat}`);
+    check(d > 0.4 && d < 2, `at the table: ${d}`);
+    check(/gruel/.test((await refused(host.try(put('bowl', "export function look(kit) { kit.food('gruel', { at: [0, 1, 0] }); }")))).message), 'a food it has not is said');
+    for (let k = 0; k < 2; k++) await host.undo();
+});
+
+await test('a scaled beast has teeth and spines, and a dragon needs little told', async () => {
+    const t = await host.try({ thing: 'dragon', put: { name: 'dragon', text: 'export function look(kit) { kit.beast({ scaled: true, high: 1.8, wings: {}, tint: [0.1, 0.4, 0.2] }); }', x: 24, z: 20, yaw: 0 } }), { beast } = t.recipe;
+    eq(t.report.notes, []);
+    eq([beast.hair, beast.ears.long, beast.spines], [0, 0, 1]);
+    check(beast.horns.long > 0.4 && beast.tail.long > 3 && beast.wings.span > 4, JSON.stringify(beast));
+    t.drop();
+});
+
 await test('a ship lies in the stream, a balloon flies, and what rides on them goes where they go', async () => {
     const put = (name, text, x = 26, z = 20) => ({ thing: name, put: { name, text, x, z, yaw: 0.4 } });
     for (const o of [{}, { long: 14, flag: 'skull', guns: 4, sails: 'torn', band: [0.7, 0.5, 0.1] }, { long: 22, masts: 4, sails: 'furled' }, { long: 4 }, { long: 7, open: true, masts: 1 }]) {

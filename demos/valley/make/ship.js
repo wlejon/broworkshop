@@ -70,11 +70,16 @@ export function ship(kit, o, want, say) {
             if (room.length > 2) { const a = room[0][1], b = room.at(-1)[1]; kit.box([wide - 0.01, 0.04, b - a], { ...place(g * x, y - 0.02, (a + b) / 2), of }); }
         }
     };
-    const spot = (name, x, y, z) => kit.spot(name, P(x, y, z));
+    const spot = (name, x, y, z, more) => kit.spot(name, P(x, y, z), { yaw: S.yaw, ...more });
     if (open) {
         deck(floor, -0.96, 0.9);
-        for (const t of L > 3.2 ? [-0.72, -0.1, 0.45] : [-0.6, 0.15]) { const y = floor + Math.min(0.4, 0.75 * wall + 0.06), [x, z] = inside(t, y); kit.box([2 * x, 0.045, 0.26], { ...place(0, y, z), of }); }
-        spot('deck', 0, floor, fore(0.15, 0.5)); spot('stern', 0, floor, fore(-0.45, 0.5)); spot('bow', 0, floor, fore(0.62, 0.5));
+        // (Who sits in it, on a thwart, faces its bow.)
+        for (const [name, t] of L > 3.2 ? [['stern', -0.72], ['middle', -0.1], ['bow', 0.45]] : [['stern', -0.6], ['bow', 0.15]]) {
+            const up = Math.min(0.4, 0.75 * wall + 0.06), [x, z] = inside(t, floor + up);
+            kit.box([2 * x, 0.045, 0.26], { ...place(0, floor + up, z), of });
+            spot(name, 0, floor, z, { seat: up + 0.02 });
+        }
+        spot('deck', 0, floor, fore(0.15, 0.5));
     } else {
         const back = aft ? EDGE : -0.97, poop = floor + aft;
         deck(floor, back, 0.97);

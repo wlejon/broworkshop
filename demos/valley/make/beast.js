@@ -5,6 +5,7 @@
 // It stands as they all do: its way +z, its feet on y 0, metres.
 import { Beast, frameOf } from "/lib/nature/beast.js";
 import { facedHead, fleshOf } from "/lib/nature/anatomy.js";
+import { jawsOf, likeScaled, scaled, spinesOf } from "/app/make/scales.js";
 import { KINDS, TOLD_WINGS, WINGS } from "/app/make/wings.js";
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -16,16 +17,17 @@ const hash = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7)
 const PLACES = ['belly', 'back', 'legs', 'feet', 'face', 'muzzle', 'nose', 'ears', 'tail', 'tailTip', 'throat', 'mane', 'faceStripes', 'horns'];
 /** What may be told of it: [least, most] of a number; or of an object's, by name. */
 const TOLD = {
-    high: [0.06, 4], long: [0.06, 8], leg: [0.2, 0.75], stout: [0.5, 2], hair: [0, 0.3],
+    high: [0.06, 4], long: [0.06, 8], leg: [0.2, 0.75], stout: [0.5, 2], hair: [0, 0.3], spines: [0, 3],
     neck: { long: [0, 3], up: [-0.3, 1] }, head: { long: [0.02, 2], wide: [0.5, 1.8], muzzle: [0, 1] },
-    ears: { long: [0, 1], wide: [0.2, 1.5], point: [0, 1], out: [0, 1] }, tail: { long: [0, 4], thick: [0.002, 1], up: [-1, 1], bushy: [0, 1] },
+    ears: { long: [0, 1], wide: [0.2, 1.5], point: [0, 1], out: [0, 1] }, tail: { long: [0, 8], thick: [0.002, 1], up: [-1, 1], bushy: [0, 1] },
     horns: { long: [0.01, 2], thick: [0.002, 0.3], out: [-0.5, 1], back: [-1, 1] }, eyes: { size: [0.002, 3] },
 };
 
 /** `o`, what kit.beast was given, checked: all that is wrong with it said in words, by `want` (kit.js). */
 export function wantBeast(o, want, say) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`beast: give its proportions in an object, not ${say(o)}`);
-    const told = {}, wrong = [], each = (check, or) => { try { return check(); } catch (e) { wrong.push(e.message); return or; } }, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands', 'wings'];
+    if (o.scaled) o = likeScaled(o);
+    const told = {}, wrong = [], each = (check, or) => { try { return check(); } catch (e) { wrong.push(e.message); return or; } }, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands', 'wings', 'scaled'];
     for (const k of Object.keys(o)) if (!known.includes(k)) wrong.push(`beast has no option ${k}; it has ${known.join(', ')}`);
     const group = (v, of, what, more = []) => {
         if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError(`beast's ${what} must be { ${Object.keys(of).concat(more).join(', ')} }, not ${say(v)}`);
@@ -40,10 +42,12 @@ export function wantBeast(o, want, say) {
     for (const k of ['color', 'glow']) if (o.eyes?.[k]) told.eyes[k] = each(() => want[k === 'glow' ? 'light' : 'color'](o.eyes[k], `beast's eyes' ${k}`));
     if (o.feet !== undefined && !['paws', 'hooves'].includes(o.feet)) wrong.push(`beast's feet are 'paws' or 'hooves', not ${say(o.feet)}`);
     told.feet = o.feet ?? 'paws';
+    if (o.scaled) { told.scaled = true; told.spines ??= 1; }
     told.tint = each(() => want.color(o.tint ?? [0.44, 0.35, 0.28], "beast's tint"));
     told.colors = {};
     // (Told of its hooves it is its feet that are meant, and its eyes have their own place.)
-    const { hooves, eyes, ...colors } = o.colors ?? {};
+    const { hooves, eyes, wings: webs, ...colors } = o.colors ?? {};
+    if (webs && o.wings) o = { ...o, wings: { tint: webs, ...o.wings } };
     if (hooves) colors.feet ??= hooves;
     if (eyes) (told.eyes ??= {}).color ??= each(() => want.color(eyes, "beast's eyes' color"));
     for (const [k, v] of Object.entries(colors)) {
@@ -139,6 +143,7 @@ export function beastParts(b, frame) {
             [0.8 - 0.1 * flat, (mix(0.56, 0.44, muzzle) - 0.08 * flat) * deep, (mix(0.54, 0.42, muzzle) - 0.1 * flat) * wide], [0.98 - 0.16 * flat, (mix(0.44, 0.32, muzzle) - 0.1 * flat) * deep, (mix(0.42, 0.34, muzzle) - 0.12 * flat) * wide]],
         jowl: { t: 0.12, s: 0.5 * deep / HL, r: 0.34 * deep, hw: 0.62 * wide },
     });
+    if (b.scaled) jawsOf(body, m);
     const el = b.ears?.long ?? 0.28 * HL;
     if (el > 0) both((s, p) => {
         const name = s > 0 ? 'ear+' : 'ear-', out = b.ears?.out ?? 0.35, r = 0.34 * el * (b.ears?.wide ?? 1), sharp = b.ears?.point ?? 0.5;
@@ -218,9 +223,10 @@ export function beastOpts(b, frame) {
         if (ear) c = over(c, C.ears ?? over(c, [0.02, 0.016, 0.014], 0.35), 0.9);
         if (hind && C.tail) c = over(c, C.tail, smooth(tail[2] + 0.02 * L, tail[2] - 0.03 * L, z));
         if (hind && C.tailTip) c = over(c, C.tailTip, smooth(0.4, 0.25, Math.hypot(y - tip[1], z - tip[2]) / Math.max(1e-3, Math.hypot(tail[1] - tip[1], tail[2] - tip[2]))));
+        if (b.scaled) c = scaled(c, p, m, t, s, headed);
         // Its nose bare and wet, its face's hair short, its hooves and horns horn.
         const nose = headed * smooth(0.93, 0.985, t / (1 - 0.12 * m.flat)) * smooth(0.34 - 0.14 * m.flat, 0.2 - 0.1 * m.flat, s);
-        if (nose > 0) { c = over(c, C.nose ?? [0.012, 0.01, 0.01], nose); hairy *= 1 - nose; }
+        if (nose > 0) { if (C.nose || !b.scaled) c = over(c, C.nose ?? [0.012, 0.01, 0.01], nose); hairy *= 1 - nose; }
         hairy *= 1 - 0.6 * headed * smooth(0.1, 0.5, t);
         if (ear) hairy = Math.min(hairy, 0.35);
         if (y < B) hairy *= mix(0.4, 1, smooth(0.2 * B, 0.9 * B, y));
@@ -234,7 +240,10 @@ export function beastOpts(b, frame) {
         cell: Math.max(0.0022, size / 170), melt: 0.02 * H, share: 0.06 * H,
         hair: hair > 0.001 ? { length: hair, shells: Math.round(Math.min(30, 12 + 350 * hair)), density: Math.max(220, Math.min(1400, 12 / Math.max(0.008, hair) + 180)), maxDist: Math.max(6, Math.min(24, 200 * hair + 8 * H)) } : null,
         coat,
-        more: ({ ball }) => { for (const side of [-1, 1]) ball([side * (m.eye[0] - 0.12 * r), m.eye[1], m.eye[2]], [0.9 * r, r, r], b.eyes?.color ?? [0.06, 0.03, 0.012]); },
+        more: (tools) => {
+            for (const side of [-1, 1]) tools.ball([side * (m.eye[0] - 0.12 * r), m.eye[1], m.eye[2]], [0.9 * r, r, r], b.eyes?.color ?? [0.06, 0.03, 0.012]);
+            if (b.scaled) spinesOf(tools, b, m, frame, b.spines);
+        },
     };
 }
 

@@ -93,10 +93,14 @@ itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or
 is bees, butterflies, dragonflies or fireflies. `kit.sheet` (`make/sheet.js`) is a skin
 over a grid of points, of which `kit.ship` (`make/ship.js`, a rowing boat to a
 galleon) has its planks and sails and `kit.balloon` (`make/balloon.js`) its
-envelope. `kit.spot` names a place on a thing, and `world.ride` keeps another
-thing there, wherever it goes. No grass grows through what lies on
+envelope. `kit.table` and `kit.food` (`make/table.js`) lay a table, with benches to sit
+on. `kit.spot` names a place on a thing, and `world.ride` keeps another
+thing there, wherever it goes: turned as the place is, and seated if it is a
+seat. A beast that is `scaled` (`make/scales.js`) has jaws with teeth, spines
+and scales for fur. A thing of too many triangles is built again plainer,
+its stones larger, before it is refused. No grass grows through what lies on
 the ground (`country.js`, `cover`). `kit.house` (`make/house.js`), `kit.tower` (`make/tower.js`, whole or
-in ruins) and `kit.bridge` (`make/bridge.js`) put whole buildings and bridges together from their
+in ruins), `kit.castle` (`make/castle.js`) and `kit.bridge` (`make/bridge.js`) put whole buildings and bridges together from their
 proportions, to fit the ground they stand on.
 
 `world/solid.js` is where things are solid, for feet, shelter and the stream.

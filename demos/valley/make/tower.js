@@ -3,7 +3,7 @@
 // going up it as its stair would, battlements or a pointed roof; or a ruin of
 // one, broken down to one side with what fell lying under it. It finds its own
 // footing.
-const KNOWN = ['at', 'yaw', 'wide', 'high', 'thick', 'square', 'walls', 'tint', 'top', 'roof', 'roofTint', 'ruin', 'fallen', 'door', 'windows'];
+const KNOWN = ['at', 'yaw', 'wide', 'high', 'thick', 'square', 'walls', 'tint', 'top', 'roof', 'roofTint', 'ruin', 'fallen', 'door', 'windows', 'course'];
 const TOPS = ['battlements', 'roof', 'flat'], LAID = ['stone', 'sandstone', 'slate'];
 
 /** What was asked for, whole and checked. */
@@ -18,7 +18,7 @@ function wanted(o, want, say) {
     const wide = n(o.wide, 5, 'wide', 2.4, 16), high = n(o.high, 9, 'high', 2.5, 40), ruin = n(o.ruin, 0, 'ruin', 0, 1), top = o.top ?? 'battlements', at = o.at ?? [0, 0], walls = want.of(o.walls, 'tower', 'stone');
     if (!TOPS.includes(top)) throw new TypeError(`tower's top must be ${TOPS.join(', ')}, not ${say(top)}`);
     if (!LAID.includes(walls)) throw new TypeError(`tower's walls must be ${LAID.join(', ')}, not ${say(walls)}`);
-    const t = { x: n(at[0], 0, 'at x'), z: n(at.at(-1), 0, 'at z'), yaw: n(o.yaw, 0, 'yaw', -100, 100), wide, high, ruin, walls, square: !!o.square, thick: n(o.thick, Math.min(0.9, 0.16 * wide), 'thick', 0.2, 2), top, roof: want.of(o.roof, 'tower', 'slate'), tint: o.tint, roofTint: o.roofTint, fallen: n(o.fallen, Math.PI, 'fallen', -100, 100), door: null };
+    const t = { x: n(at[0], 0, 'at x'), z: n(at.at(-1), 0, 'at z'), yaw: n(o.yaw, 0, 'yaw', -100, 100), wide, high, ruin, walls, square: !!o.square, thick: n(o.thick, Math.min(0.9, 0.16 * wide), 'thick', 0.2, 2), top, roof: want.of(o.roof, 'tower', 'slate'), tint: o.tint, roofTint: o.roofTint, fallen: n(o.fallen, Math.PI, 'fallen', -100, 100), course: n(o.course, 0.28, 'course', 0.1, 2), door: null };
     if (t.thick > 0.35 * wide) throw new RangeError(`tower's thick is ${t.thick}: at ${wide} m wide there is no room left in it`);
     if (o.door !== false && o.door !== null) { const d = group(o.door ?? {}, "tower's door", ['turn', 'wide', 'high', 'of', 'tint']); t.door = { turn: n(d.turn, 0, "door's turn", -100, 100), wide: n(d.wide, 1, "door's wide", 0.5, 0.4 * wide), high: n(d.high, 2.1, "door's high", 1, high - 0.6), of: want.of(d.of, "tower's door", 'oak'), tint: d.tint }; }
     // (As a stair goes up inside it: each a third of the way round from the last.)
@@ -26,6 +26,11 @@ function wanted(o, want, say) {
     if (o.windows !== false && (!Array.isArray(windows) || windows.length > 24)) throw new TypeError(`tower's windows must be a list of at most 24 { turn, up, wide, high }, not ${say(windows)}`);
     t.windows = (o.windows === false ? [] : windows).map((v, i) => { const w = group(v, `tower's window ${i}`, ['turn', 'up', 'wide', 'high']); return { turn: n(w.turn, 0, `window ${i}'s turn`, -100, 100), up: n(w.up, 2.4, `window ${i}'s up`, 0.2, high), wide: n(w.wide, 0.2, `window ${i}'s wide`, 0.08, 0.3 * wide), high: n(w.high, 1, `window ${i}'s high`, 0.15, 4) }; });
     return t;
+}
+/** Where a tower without a door, `R` m to its outside, has its floor at x, z. */
+export function floorAt(kit, x, z, R, yaw = 0) {
+    const under = Array.from({ length: 16 }, (_, k) => kit.ground(x + R * Math.sin(k * Math.PI / 8 + yaw), z + R * Math.cos(k * Math.PI / 8 + yaw)));
+    return Math.min(Math.max(...under), Math.min(...under) + 1.1) + 0.06;
 }
 const near = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -47,7 +52,7 @@ export function tower(kit, o, want, say) {
     /** How high the wall is left `turn` round it, over its floor. */
     const left = (turn) => (whole ? t.high : t.high * (1 - Math.min(0.94, 0.15 * t.ruin + 0.85 * t.ruin ** 0.55 * (0.5 + 0.5 * Math.cos(near(turn - t.fallen))) ** (2.2 - 1.7 * t.ruin))));
     // (The larger it is the larger its stones, so that there are never more than some hundreds.)
-    const course = Math.max(0.28, Math.sqrt(2 * Math.PI * r * (walk - foot) / 1600));
+    const course = Math.max(t.course, Math.sqrt(2 * Math.PI * r * (walk - foot) / 1600));
     const merlon = 1.15, crest = whole && t.top === 'battlements';
     let highest = 0;
     for (const f of faces) {
@@ -109,12 +114,13 @@ export function tower(kit, o, want, say) {
     let top = whole ? walk : highest;
     if (whole && t.top === 'roof') {
         // Slates or the like, ring upon ring, each lying on the one under it.
-        const out = R + 0.35, rise = 1.35 * R, slope = Math.atan2(rise, out), long = Math.hypot(out, rise), rows = Math.ceil(long / 0.42), each = long / rows, how = { of: t.roof, ease: 0.004, ...(t.roofTint ? { tint: t.roofTint } : {}) }, sides = t.square ? 4 : 0;
+        // (The larger the roof, the larger they are: twelve rows or so at most.)
+        const out = R + 0.35, rise = 1.35 * R, slope = Math.atan2(rise, out), long = Math.hypot(out, rise), slate = Math.max(0.42, long / 12), rows = Math.ceil(long / slate), each = long / rows, how = { of: t.roof, ease: 0.004, ...(t.roofTint ? { tint: t.roofTint } : {}) }, sides = t.square ? 4 : 0;
         if (sides) for (let k = 0; k < 4; k++) for (let j = 0; j < rows; j++) {
-            const wide = 2 * out * (1 - (j + 0.4) / rows), n = Math.max(1, Math.round(wide / 0.45)), far = out * (1 - (j + 0.5) / rows), a = k * Math.PI / 2 + t.yaw;
+            const wide = 2 * out * (1 - (j + 0.4) / rows), n = Math.max(1, Math.round(wide / (1.07 * slate))), far = out * (1 - (j + 0.5) / rows), a = k * Math.PI / 2 + t.yaw;
             for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n - 0.5) * wide * 0.985; kit.box([wide / n - 0.006, 0.03, each * 1.2], { at: [t.x + far * Math.sin(a) + u * Math.cos(a), walk + (j + 0.5) / rows * rise + 0.03, t.z + far * Math.cos(a) - u * Math.sin(a)], yaw: a, tilt: slope - 0.05, ...how }); }
         } else for (let j = 0; j < rows; j++) {
-            const far = out * (1 - (j + 0.5) / rows), n = Math.max(6, Math.round(2 * Math.PI * far / 0.4)), wide = 2 * Math.tan(Math.PI / n) * (far + each * 0.5 * Math.cos(slope));
+            const far = out * (1 - (j + 0.5) / rows), n = Math.max(6, Math.round(2 * Math.PI * far / (0.95 * slate))), wide = 2 * Math.tan(Math.PI / n) * (far + each * 0.5 * Math.cos(slope));
             for (let i = 0; i < n; i++) { const a = (i + 0.5 * (j % 2)) * 2 * Math.PI / n; kit.box([wide, 0.03, each * 1.2], { at: P(a, far, walk + (j + 0.5) / rows * rise + 0.03), yaw: t.yaw + a, tilt: slope - 0.05, ...how }); }
         }
         if (sides) kit.box([2 * out - 0.06, 0.08, 2 * out - 0.06], { at: [t.x, walk + 0.03, t.z], yaw: t.yaw, of: 'oak' });

@@ -200,10 +200,12 @@ export function start(rules, things) {
                 const m = me(), n = String(on?.id ?? on).toLowerCase(), to = about.things.find((t) => t.id === n && t.id !== id) ?? (on && this.thing(on.id ?? on));
                 if (!to) return false;
                 const { me: its, recipe } = placed.get(to.id), places = placesOn(recipe), names = Object.keys(places);
-                const at = Array.isArray(place) ? place : places[place ?? names[0]];
+                const spot = Array.isArray(place) ? { at: place } : places[place ?? names[0]], at = spot?.at;
                 if (!at || at.length !== 3 || !at.every(Number.isFinite)) throw new Error(`ride: ${to.name} (${to.id}) has no place ${JSON.stringify(place)}; ${names.length ? `it has ${names.join(', ')}, or` : 'say'} where on it, [x, y, z] as it measures`);
                 if (!Number.isFinite(yaw)) throw new TypeError('ride: its yaw is a number, radians round from the way what it rides faces');
-                m.riding = { on: to.id, at: [...at], yaw };
+                m.riding = { on: to.id, at: [...at], yaw: yaw + (spot.yaw ?? 0) };
+                // (It sits where one sits, and gets up when it leaves.)
+                if (spot.seat !== undefined && placed.get(id).recipe.beast?.upright) m.seat = m.riding.seat = spot.seat;
                 Object.assign(m, { going: 0, turn: 0, air: null });
                 aboard(m, its);
                 return true;
@@ -263,6 +265,7 @@ export function start(rules, things) {
         if (p.fault || !p.code[how]) return;
         try {
             const t = Date.now();
+            if (p.me.riding?.seat !== undefined) delete p.me.seat;
             delete p.me.riding;
             p.code[how](p.me, p.view, seconds);
             p.spent += Date.now() - t;

@@ -27,7 +27,7 @@ export function wingsOn(kit, w, { trunk, r, shoulder }) {
 }
 
 function skin(kit, { arm, hand, chord, thin, r, trunk, shoulder: [sx, sy, sz], colors: { wings, tips } }) {
-    const rod = Math.max(0.006, 0.0075 * (arm + hand) + 0.015 * chord), bone = { of: 'hide', tint: tips }, web = { of: 'hide', tint: wings, thick: thin };
+    const rod = Math.max(0.006, 0.0075 * (arm + hand) + 0.015 * chord), bone = { of: 'hide', tint: tips }, web = { of: 'membrane', tint: wings, thick: thin };
     /** The edge of the skin from one finger's end to the next, drawn in between them by `deep` of its length. */
     const edge = ([ax, ay], [bx, by], [cx, cy], deep) => [1, 2, 3, 4, 5].map((i) => { const t = i / 6, d = deep * 4 * t * (1 - t), x = ax + (bx - ax) * t, y = ay + (by - ay) * t; return [x + (cx - x) * d, y + (cy - y) * d]; });
     for (const s of [-1, 1]) {

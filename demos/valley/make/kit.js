@@ -12,6 +12,7 @@ import { wantFigure } from "/app/make/figure.js";
 import { balloon } from "/app/make/balloon.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
+import { castle } from "/app/make/castle.js";
 import { path } from "/app/make/path.js";
 import { heap } from "/app/make/heap.js";
 import { fence } from "/app/make/fence.js";
@@ -23,6 +24,7 @@ import { bloomsOf, flowers, leavesOf, limbsOf, tree } from "/app/make/plants.js"
 import { sheetOf } from "/app/make/sheet.js";
 import { ship } from "/app/make/ship.js";
 import { swarm, swarmOf } from "/app/make/swarm.js";
+import { food, table } from "/app/make/table.js";
 import { tower } from "/app/make/tower.js";
 import { wingsOn } from "/app/make/wings.js";
 
@@ -206,12 +208,13 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (bad) throw new TypeError(`sheet: give 2 to 80 rows, each a list of as many places [x, y, z], 2 to 80, as the others: [[[x,y,z], [x,y,z]], [[x,y,z], [x,y,z]]], not ${say(rows)}`);
             add('sheet', common(o, 'sheet', 'cloth'), { rows: rows.map((r, i) => r.map((p, j) => want.at(p, `sheet's row ${i}'s point ${j}`))), thick: want.number(o.thick ?? 0.012, "sheet's thick", 0.001, 1), smooth: o.smooth !== false, torn: want.number(o.torn ?? 0, "sheet's torn", 0, 1), seed: seedOf(o, 'sheet') });
         },
-        /** A place on it where another thing can be, by name: `at` is under its feet (world.ride in core.js). */
-        spot(name, at) {
+        /** A place on it where another thing can be, by name: `at` is under its feet, `yaw` the way it faces there, and `seat` how high over `at` it sits, if it does (world.ride in core.js). */
+        spot(name, at, o) {
             if (part) throw new Error(`spot ${name} is not told inside a part (${part})`);
             if (typeof name !== 'string' || !/^[\w -]{1,40}$/.test(name)) throw new TypeError(`spot: its name must be a word or a few, not ${say(name)}`);
             if (Object.keys(spots).length >= 24) throw new RangeError('a thing has 24 spots at most');
-            spots[name] = want.at(at, `spot ${name}'s at`);
+            for (const k of Object.keys(o ?? {})) if (k !== 'yaw' && k !== 'seat') throw new TypeError(`spot has no option ${k}; it has yaw, seat`);
+            spots[name] = { at: want.at(at, `spot ${name}'s at`), yaw: want.number(o?.yaw ?? 0, `spot ${name}'s yaw`, -100, 100), ...(o?.seat === undefined ? {} : { seat: want.number(o.seat, `spot ${name}'s seat`, 0, 3) }) };
         },
         /** A vessel, a rowing boat to a galleon (make/ship.js). Returns its heights. */
         ship(o) {
@@ -279,6 +282,19 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
         },
+        /** A castle with its walls, towers, gates and keep, or the ruin of one (make/castle.js). Returns its heights. */
+        castle(o) {
+            nightly = true;
+            if (part) throw new Error(`a castle is not made inside a part (${part})`);
+            return castle(kit, o ?? {}, want, say);
+        },
+        /** A table with its benches and what is laid on it (make/table.js). Returns how high it is and how many seats it has. */
+        table(o) {
+            if (part) throw new Error(`a table is not made inside a part (${part})`);
+            return table(kit, o ?? {}, want, say);
+        },
+        /** One thing to eat or drink, standing on `at` (make/table.js). */
+        food(kind, o) { food(kit, kind, o ?? {}, want, say); },
         /** A tree of any kind, every leaf of it (make/plants.js). Returns { top, bough }: how high it is, and where something can hang. */
         tree(o) { return tree(kit, o ?? {}, want, say, add); },
         /** Flowers over a piece of ground (make/plants.js). Returns { spots }: where some of them bloom. */
@@ -407,8 +423,8 @@ const SHAPES = {
     turned: ({ profile }) => [[turned(profile, 40)]],
     ball: ({ size }) => [[egg(size)]],
     flesh: (m) => [flesh(m)],
-    rock: ({ size, worn, seed }) => [[ofGrid(stoneMesh(seed, worn, size > 0.5 ? 40 : size > 0.3 ? 22 : 12, null, size), size / 2)]],
-    wall(m) { const { stones, mortar } = m.round ? roundWall(m.outline, m.thick, m.round, m) : wall(m.outline, m.thick, m); return [stones, mortar]; },
+    rock: ({ size, worn, seed }, plain) => [[ofGrid(stoneMesh(seed, worn, Math.max(6, Math.round((size > 0.5 ? 40 : size > 0.3 ? 22 : 12) * [1, 0.6, 0.4, 0.25][plain])), null, size), size / 2)]],
+    wall(m, plain) { const how = { ...m, course: m.course * [1, 1.3, 1.7, 2.3][plain] }, { stones, mortar } = m.round ? roundWall(m.outline, m.thick, m.round, how) : wall(m.outline, m.thick, how); return [stones, mortar]; },
     arch(m) { const ring = arch(m.span, m.rise, m.ring, m.deep, m); return [m.round ? ring.map((s) => bent(s, m.round)) : ring]; },
     limbs: (m) => [[limbsOf(m)]],
     leaves: (m) => [[leavesOf(m)]],
@@ -433,14 +449,24 @@ class Heap {
  * Mesh takes it, its colour as shaders/stuff.bk reads it: the matter's number,
  * the third of where it lies in its piece, and the piece's own number.
  */
-export function build({ makes, parts }) {
+export function build(recipe) {
+    // (What would be too much of it is made again of larger stones and plainer rocks.)
+    for (let plain = 0; ; plain++) { const made = meshed(recipe, plain); if (made) return made; }
+}
+const PLAINEST = 3;
+
+/** build()'s, its stones and rocks the plainer the greater `plain` is; null if it is too much and can be plainer. */
+function meshed({ makes, parts }, plain) {
     const groups = new Map(), spans = [];
     let triangles = 0, number = 0;
-    const cost = {};
+    const cost = {}, strewn = makes.filter((m) => m.make === 'rock').length > 40 ? 1 : 0;
+    // (Not if what cannot be made plainer is too much by itself.)
+    const over = () => triangles > MOST.triangles && plain < PLAINEST && triangles - (cost.wall?.of ?? 0) - (cost.rock?.of ?? 0) <= MOST.triangles;
     for (const m of makes) {
         const mine = [];
         spans.push(mine);
-        const [shapes, mortar] = SHAPES[m.make](m);
+        if (over()) return null;
+        const [shapes, mortar] = SHAPES[m.make](m, m.make === 'rock' ? Math.min(PLAINEST, plain + strewn) : plain);
         for (const [shape, of] of [...shapes.map((s) => [s, MATTERS[m.of].number]), ...(mortar ? [[mortar, MATTERS.mortar.number]] : [])]) {
             const tint = shape.tint ?? m.tint ?? null, hair = m.hair ?? 0, key = `${m.part ?? ''}|${tint ?? ''}|${hair}`;
             if (!groups.has(key)) groups.set(key, { part: m.part ?? null, at: m.part ? parts[m.part].at : [0, 0, 0], tint, hair, p: new Heap(Float32Array), n: new Heap(Float32Array), uv: new Heap(Float32Array), c: new Heap(Float32Array), i: new Heap(Uint32Array) });
@@ -464,6 +490,7 @@ export function build({ makes, parts }) {
             }
         }
     }
+    if (over()) return null;
     // (Told by what it went on, so that whoever made it knows what to have fewer of.)
     if (triangles > MOST.triangles) throw new RangeError(`a thing is drawn with ${MOST.triangles} triangles at most, and this takes ${triangles}: ${Object.entries(cost).sort((a, b) => b[1].of - a[1].of).slice(0, 3).map(([make, { n, of }]) => `${of} for its ${n} ${make}${n > 1 ? 's' : ''}`).join(', ')}. Have fewer of those, or simpler, or make some of it a thing of its own`);
     return {

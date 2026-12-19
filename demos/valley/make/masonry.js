@@ -37,9 +37,13 @@ function trimmed(poly) {
 /** The outline's points, none farther apart than `far` and none closer than a quarter of it. */
 function evened(poly, far) {
     const out = [];
+    // (Of many short ways one after another, as a curve's are, as many are kept as make up that much.)
+    let passed = 0;
     for (let k = 0; k < poly.length; k++) {
         const p = poly[k], r = poly[(k + 1) % poly.length], l = Math.hypot(r[0] - p[0], r[1] - p[1]);
-        if (l < far * 0.25) continue;
+        passed += l;
+        if (passed < far * 0.25) continue;
+        passed = 0;
         const n = Math.ceil(l / far);
         for (let j = 0; j < n; j++) out.push([p[0] + (r[0] - p[0]) * j / n, p[1] + (r[1] - p[1]) * j / n]);
     }
@@ -63,9 +67,9 @@ function inset(poly, d) {
  * One stone: `poly` (anticlockwise, in x and y) `deep` thick about z = 0, its
  * edges rounded by about `ease`, its two faces and its sides uneven.
  */
-export function stone(poly, deep, rnd, { ease = 0.02, gap = 0.006, rough = 1 } = {}) {
+export function stone(poly, deep, rnd, { ease = 0.02, gap = 0.006, rough = 1, plain = false } = {}) {
     const s = empty();
-    let ring = evened(poly, Math.max(0.11, 0.27 * Math.sqrt(Math.abs(area(poly)))));
+    let ring = evened(poly, Math.max(0.11, (plain ? 0.6 : 0.27) * Math.sqrt(Math.abs(area(poly)))));
     if (ring.length < 3 || Math.abs(area(ring)) < 4e-4) return s;
     if (area(ring) < 0) ring.reverse();
     ring = inset(ring, gap).map(([x, y]) => [x + 0.006 * rough * (rnd() - 0.5), y + 0.006 * rough * (rnd() - 0.5)]);
@@ -80,7 +84,7 @@ export function stone(poly, deep, rnd, { ease = 0.02, gap = 0.006, rough = 1 } =
     const loops = [];
     for (const side of [0, 1]) {
         const sign = side ? -1 : 1, f = faces[side];
-        for (const [inward, slope] of [[0, 0.12], [0.35, 0.8], [1, 3.5]]) {
+        for (const [inward, slope] of plain ? [[0, 0.3], [1, 3.5]] : [[0, 0.12], [0.35, 0.8], [1, 3.5]]) {
             const at = inset(ring, e * (1 - Math.cos(inward * Math.PI / 2)) * 1.6);
             loops.push(at.map(([x, y], k) => put(x, y, sign * zOf(side, x, y, inward), outward[k][0] - sign * 0 - f.lean[0] * (slope > 1 ? slope : 0), outward[k][1] - f.lean[1] * (slope > 1 ? slope : 0), sign * slope)));
         }
@@ -91,9 +95,9 @@ export function stone(poly, deep, rnd, { ease = 0.02, gap = 0.006, rough = 1 } =
     }
     // (Round the sides: from the front's edge to the back's, and over each edge.)
     const join = (a, b) => { for (let k = 0; k < n; k++) { const l = (k + 1) % n; s.i.push(a[k], b[k], a[l], b[k], b[l], a[l]); } };
-    join(loops[0], loops[1]); join(loops[1], loops[2]);
-    join(loops[3], loops[4]); join(loops[4], loops[5]);
-    join(loops[0], loops[3]);
+    const half2 = loops.length / 2;
+    for (let k = 0; k + 1 < half2; k++) { join(loops[k], loops[k + 1]); join(loops[half2 + k], loops[half2 + k + 1]); }
+    join(loops[0], loops[half2]);
     return s;
 }
 
@@ -105,7 +109,9 @@ const crossings = (poly, h) => poly.flatMap(([x, y], k) => { const [a, b] = poly
  * A wall to `outline` ([x, y] points, in order round it), `thick` about z = 0:
  * { stones: [shape], mortar: shape or null }. `course` is about how high a
  * course is; `long` how long a stone, for its height. Dry: no mortar, wider
- * joints. `holes` are outlines of what is left open in it.
+ * joints. `holes` are outlines of what is left open in it. Great blocks, in
+ * courses of 0.34 and up, are cut with fewer corners than rubble is: there are
+ * many of them in a castle, and they are seen from farther.
  */
 export function wall(outline, thick, { course = 0.22, long = [1.2, 2.6], seed = 1, dry = false, ease = 0.022, holes = [] } = {}) {
     const rnd = random(seed * 7919 + 11), whole = area(outline) < 0 ? [...outline].reverse() : outline, [x0, y0, x1, y1] = bounds(whole), stones = [];
@@ -138,7 +144,7 @@ export function wall(outline, thick, { course = 0.22, long = [1.2, 2.6], seed = 
                     if (end - a - wide < high * 0.8) wide = end - a < high * (long[1] + 0.6) ? end - a : (end - a) / 2;
                     const lean = (rnd() - 0.5) * 0.12 * high, b = a + wide;
                     const cut = trimmed(clipped(clipped(part, -1, lean / high, -a + lean * (y + high / 2) / high), 1, -lean / high, b - lean * (y + high / 2) / high));
-                    if (cut.length >= 3) { const one = stone(cut, thick, rnd, { ease, gap }); if (one.i.length) stones.push(one); }
+                    if (cut.length >= 3) { const one = stone(cut, thick, rnd, { ease, gap, plain: course >= 0.34 }); if (one.i.length) stones.push(one); }
                     a = b;
                 }
             }

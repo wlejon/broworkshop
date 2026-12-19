@@ -36,7 +36,8 @@ function cellsOf(groups, spans, cell, low) {
  * `groups` and `spans` what build() made of the recipe.
  */
 export function loose({ makes }, ground, size, { groups, spans }) {
-    const cell = Math.min(0.06, Math.max(0.02, Math.max(...size) / 100));
+    // (A thing as large as a castle is gone over in larger ones, or it takes many seconds.)
+    const long = Math.max(...size), cell = Math.max(Math.min(0.06, Math.max(0.02, long / 100)), long / 220);
     const up = makes.map((_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
     let apart = makes.length;
     const join = (a, b) => { a = top(a); b = top(b); if (a !== b) { up[a] = b; apart--; } };
