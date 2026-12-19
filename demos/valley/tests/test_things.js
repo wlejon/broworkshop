@@ -178,6 +178,13 @@ await test('a tower stands whole or broken down, and walls that all stand at one
     const round = await host.try(ring('[2 * Math.sin(a), 0, 2 * Math.cos(a)]'));
     eq(round.report.notes.filter((n) => n.wrong), []);
     round.drop();
+    // Put on the ground by three numbers it is on a post all the same, and is not hung in the grass.
+    for (const o of ['{ at: [1, kit.ground(1, 2) - 0.05, 2], high: 2.2 }', '{ at: [1, kit.ground(1, 2), 2] }']) {
+        const t = await host.try(put(`kit.lantern(${o});`));
+        check(t.recipe.parts.lantern.at[1] > 1.5, `${o}: its ring is at ${t.recipe.parts.lantern.at}`);
+        t.drop();
+    }
+    check(/hang it higher/.test((await refused(host.try(put("kit.lantern({ on: 'hang', at: [1, kit.ground(1, 2), 2] });")))).message), 'one hung in the grass is refused');
     for (const [o, says] of [[{ tall: 3 }, /no option tall/], [{ top: 'dome' }, /top must be battlements/], [{ door: { side: 1 } }, /door has no side/], [{ walls: 'oak' }, /walls must be stone/]])
         check(says.test((await refused(host.try(put(`kit.tower(${JSON.stringify(o)});`)))).message), String(says));
 });

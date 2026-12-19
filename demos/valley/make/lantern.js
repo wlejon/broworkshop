@@ -12,8 +12,12 @@ const KNOWN = ['on', 'at', 'yaw', 'high', 'of', 'tint', 'size', 'color', 'bright
 export function lantern(kit, o, want, say, { inside, taken }) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`lantern: give its options in an object, not ${say(o)}`);
     for (const k of Object.keys(o)) if (!KNOWN.includes(k)) throw new TypeError(`lantern has no option ${k}; it has ${KNOWN.join(', ')}`);
-    const on = o.on ?? (inside || o.at?.length === 3 ? 'hang' : 'post'), size = want.number(o.size ?? 0.36, "lantern's size", 0.05, 4), yaw = want.number(o.yaw ?? 0, "lantern's yaw", -100, 100), s = size / 0.36;
+    const size = want.number(o.size ?? 0.36, "lantern's size", 0.05, 4);
+    // (Three numbers say where its ring is; but told how high it is, or put on the ground, it is on a post.)
+    const low = !inside && o.at?.length === 3 && o.at.every(Number.isFinite) && o.at[1] - 1.2 * size < kit.ground(o.at[0], o.at[2]);
+    const on = o.on ?? (inside || (o.at?.length === 3 && o.high === undefined && !low) ? 'hang' : 'post'), yaw = want.number(o.yaw ?? 0, "lantern's yaw", -100, 100), s = size / 0.36;
     if (on !== 'post' && on !== 'hang') throw new TypeError(`lantern's on must be 'post' or 'hang', not ${say(on)}`);
+    if (on === 'hang' && low) throw new Error(`a hung lantern's at is where its ring is, and this is ${(o.at[1] - kit.ground(o.at[0], o.at[2])).toFixed(1)} m above the ground: hang it higher, or leave out on for one on a post`);
     if (on === 'post' && inside) throw new Error(`a lantern on a post is not made inside a part (${inside}): hang it there`);
     const glow = { color: o.color ?? [1, 0.7, 0.4], bright: want.number(o.bright ?? 1, "lantern's bright", 0, 20), reach: want.number(o.reach ?? 12 * Math.sqrt(s), "lantern's reach", 0.1, 60) };
     let ring;

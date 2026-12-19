@@ -24,7 +24,7 @@ const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => M
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** How dark it is at `hour`, 0 by day to 1 by night. */
-export const darkAt = (hour) => Math.max(smooth(20, 21.5, hour), smooth(6, 4.8, hour));
+export const darkAt = (hour) => Math.max(smooth(19.4, 20.9, hour), smooth(6.4, 5, hour));
 
 /**
  * Run the world by `rules`, { name: { begin, step, pass } }, and `things`,
