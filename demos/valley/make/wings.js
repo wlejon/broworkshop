@@ -27,15 +27,15 @@ export function wingsOn(kit, w, { trunk, r, shoulder }) {
 }
 
 function skin(kit, { arm, hand, chord, thin, r, trunk, shoulder: [sx, sy, sz], colors: { wings, tips } }) {
-    const rod = Math.max(0.006, 0.05 * chord), bone = { of: 'hide', tint: tips }, web = { of: 'hide', tint: wings, thick: thin };
+    const rod = Math.max(0.006, 0.0075 * (arm + hand) + 0.015 * chord), bone = { of: 'hide', tint: tips }, web = { of: 'hide', tint: wings, thick: thin };
     /** The edge of the skin from one finger's end to the next, drawn in between them by `deep` of its length. */
     const edge = ([ax, ay], [bx, by], [cx, cy], deep) => [1, 2, 3, 4, 5].map((i) => { const t = i / 6, d = deep * 4 * t * (1 - t), x = ax + (bx - ax) * t, y = ay + (by - ay) * t; return [x + (cx - x) * d, y + (cy - y) * d]; });
     for (const s of [-1, 1]) {
         const side = s < 0 ? 'left' : 'right', flat = (k, points, up) => k.plate(points.map(([x, y]) => [x * s, y]), { at: [0, up, 0], tilt: -Math.PI / 2, ...web });
         // (Out and back, m: own y of a plate laid flat is how far back it is.)
         kit.part(`${side} wing`, { at: [s * sx, sy, sz] }, (k) => {
-            const elbow = [0.5 * arm, 0.16 * chord], wrist = [arm, -0.1 * chord], heel = [arm, 0.98 * chord], root = [-0.3 * sx, 0.95 * chord];
-            flat(k, [[-0.3 * sx, 0], elbow, wrist, heel, ...edge(heel, root, [0.5 * arm, 0], 0.2), root], 0);
+            const elbow = [0.5 * arm, 0.16 * chord], wrist = [arm, -0.1 * chord], heel = [1.04 * arm, 0.98 * chord], root = [-0.3 * sx, 0.95 * chord];
+            flat(k, [[-0.3 * sx, 0], elbow, wrist, [1.04 * arm, -0.1 * chord], heel, ...edge(heel, root, [0.5 * arm, 0], 0.2), root], 0);
             k.tube([[-0.4 * sx * s, -0.1 * r, 0], [elbow[0] * s, 0, -elbow[1]], [wrist[0] * s, 0, -wrist[1]]], [1.5 * rod, 1.1 * rod, rod], bone);
         });
         kit.part(`${side} tip`, { at: [s * (sx + arm), sy, sz] }, (k) => {

@@ -3,7 +3,7 @@
 // coat by the part of it they are on. What is asked for is plain data in a
 // recipe; frameOf and the rest are worked out from it where it is drawn.
 // It stands as they all do: its way +z, its feet on y 0, metres.
-import { frameOf } from "/lib/nature/beast.js";
+import { Beast, frameOf } from "/lib/nature/beast.js";
 import { facedHead, fleshOf } from "/lib/nature/anatomy.js";
 import { KINDS, TOLD_WINGS, WINGS } from "/app/make/wings.js";
 
@@ -22,38 +22,39 @@ const TOLD = {
     horns: { long: [0.01, 2], thick: [0.002, 0.3], out: [-0.5, 1], back: [-1, 1] }, eyes: { size: [0.002, 0.2] },
 };
 
-/** `o`, what kit.beast was given, checked: each thing that is wrong said in words by `want` (kit.js). */
+/** `o`, what kit.beast was given, checked: all that is wrong with it said in words, by `want` (kit.js). */
 export function wantBeast(o, want, say) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`beast: give its proportions in an object, not ${say(o)}`);
-    const told = {}, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands', 'wings'];
-    for (const k of Object.keys(o)) if (!known.includes(k)) throw new TypeError(`beast has no option ${k}; it has ${known.join(', ')}`);
+    const told = {}, wrong = [], each = (check, or) => { try { return check(); } catch (e) { wrong.push(e.message); return or; } }, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands', 'wings'];
+    for (const k of Object.keys(o)) if (!known.includes(k)) wrong.push(`beast has no option ${k}; it has ${known.join(', ')}`);
     const group = (v, of, what, more = []) => {
         if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError(`beast's ${what} must be { ${Object.keys(of).concat(more).join(', ')} }, not ${say(v)}`);
-        for (const k of Object.keys(v)) if (!(k in of) && !more.includes(k)) throw new TypeError(`beast's ${what} has no ${k}; it has ${Object.keys(of).concat(more).join(', ')}`);
-        return Object.fromEntries(Object.keys(v).filter((k) => k in of).map((k) => [k, want.number(v[k], `beast's ${what}'s ${k}`, ...of[k])]));
+        for (const k of Object.keys(v)) if (!(k in of) && !more.includes(k)) wrong.push(`beast's ${what} has no ${k}; it has ${Object.keys(of).concat(more).join(', ')}`);
+        return Object.fromEntries(Object.keys(v).filter((k) => k in of).map((k) => [k, each(() => want.number(v[k], `beast's ${what}'s ${k}`, ...of[k]), of[k][0])]));
     };
     for (const [k, of] of Object.entries(TOLD)) {
         if (o[k] === undefined || o[k] === null) continue;
-        told[k] = Array.isArray(of) ? want.number(o[k], `beast's ${k}`, ...of) : group(o[k], of, k, k === 'eyes' ? ['color', 'glow'] : []);
+        told[k] = each(() => (Array.isArray(of) ? want.number(o[k], `beast's ${k}`, ...of) : group(o[k], of, k, k === 'eyes' ? ['color', 'glow'] : [])), {});
     }
-    if (told.high === undefined) throw new TypeError('beast: say how high it is at its shoulder: { high: 0.3, ... }');
-    for (const k of ['color', 'glow']) if (o.eyes?.[k]) told.eyes[k] = want[k === 'glow' ? 'light' : 'color'](o.eyes[k], `beast's eyes' ${k}`);
-    if (o.feet !== undefined && !['paws', 'hooves'].includes(o.feet)) throw new TypeError(`beast's feet are 'paws' or 'hooves', not ${say(o.feet)}`);
+    if (o.high === undefined) wrong.push('beast: say how high it is at its shoulder: { high: 0.3, ... }');
+    for (const k of ['color', 'glow']) if (o.eyes?.[k]) told.eyes[k] = each(() => want[k === 'glow' ? 'light' : 'color'](o.eyes[k], `beast's eyes' ${k}`));
+    if (o.feet !== undefined && !['paws', 'hooves'].includes(o.feet)) wrong.push(`beast's feet are 'paws' or 'hooves', not ${say(o.feet)}`);
     told.feet = o.feet ?? 'paws';
-    told.tint = want.color(o.tint ?? [0.44, 0.35, 0.28], "beast's tint");
+    told.tint = each(() => want.color(o.tint ?? [0.44, 0.35, 0.28], "beast's tint"));
     told.colors = {};
     for (const [k, v] of Object.entries(o.colors ?? {})) {
-        if (!PLACES.includes(k)) throw new TypeError(`beast's colors has no ${k}; it has ${PLACES.join(', ')}`);
-        told.colors[k] = want.color(v, `beast's ${k}'s color`);
+        if (!PLACES.includes(k)) { wrong.push(`beast's colors has no ${k}; it has ${PLACES.join(', ')}`); continue; }
+        told.colors[k] = each(() => want.color(v, `beast's ${k}'s color`));
     }
     for (const k of ['spots', 'bands']) if (o[k]) told[k] = { tint: want.color(o[k].tint, `beast's ${k}'s tint`), size: want.number(o[k].size ?? 0.05, `beast's ${k}'s size`, 0.004, 1) };
-    if (o.wings) {
+    if (o.wings) each(() => {
         const w = group(o.wings, TOLD_WINGS, 'wings', ['kind', 'tint', 'tips']), kind = o.wings.kind ?? 'skin';
         if (!KINDS.includes(kind)) throw new TypeError(`beast's wings' kind is ${KINDS.map((k) => `'${k}'`).join(' or ')}, not ${say(kind)}`);
         // (Their colours as they were told: they are made by the kit's own makers, which take them so.)
         for (const k of ['tint', 'tips']) if (o.wings[k]) want.color(o.wings[k], `beast's wings' ${k}`);
         told.wings = { kind, span: w.span ?? 2.6 * (told.long ?? 1.25 * told.high), wide: w.wide ?? (kind === 'skin' ? 0.55 : 0.4), tint: o.wings.tint ?? o.tint ?? [0.44, 0.35, 0.28], ...(o.wings.tips ? { tips: o.wings.tips } : {}) };
-    }
+    });
+    if (wrong.length) throw new TypeError(wrong.join('; and '));
     return told;
 }
 
@@ -67,8 +68,11 @@ function measures(b) {
     // (Its face slopes down from its brow, the more the higher it carries its neck.)
     const slope = 0.28 + 0.3 * up + 0.3 * flat, dir = [-Math.sin(slope), Math.cos(slope)], brow = [poll[1] + 0.45 * deep, poll[2] - 0.02 * HL], nose = [brow[0] + HL * dir[0], brow[1] + HL * dir[1]];
     const at = (t, s, x = 0) => [x, brow[0] + HL * t * dir[0] - s * dir[1], brow[1] + HL * t * dir[1] + s * dir[0]];
-    return { H, B, D, L, hw, N, up, HL, muzzle, flat, deep, wide, along, poll, brow, nose, at, hoofed, thick: 0.40 * hw * (hoofed ? 0.82 : 1.06), eyeR: b.eyes?.size ?? (0.055 + 0.03 * flat) * HL, eye: at(0.3 + 0.16 * flat, (0.2 - 0.21 * flat) * deep, (0.82 - 0.2 * flat) * wide) };
+    return { H, B, D, L, hw, N, up, HL, muzzle, flat, deep, wide, along, poll, brow, nose, at, hoofed, thick: 0.40 * hw * (hoofed ? 0.82 : 1.06), eyeR: Math.min(b.eyes?.size ?? (0.055 + 0.03 * flat) * HL, 0.11 * HL), eye: at(0.3 + 0.16 * flat, (0.2 - 0.21 * flat) * deep, (0.82 - 0.2 * flat) * wide) };
 }
+
+/** Its tail's radius at its root, however thick it was told: no more than its rump carries. */
+const tailThick = (b, { H, D }) => Math.min(b.tail?.thick ?? Math.max(0.1 * (b.tail?.long ?? 0.3 * H), 0.08 * D), 0.3 * D);
 
 /** Its frame, as lib/nature/beast.js has one, its proportions `b` (wantBeast's). */
 export function beastFrame(b) {
@@ -140,14 +144,14 @@ export function beastParts(b, frame) {
         add(name, p(front(on(0.25), 0.5 * r)), p(front(on(0.78), 0.42 * r)), 0.42 * r, 0.42 * r * (1 - 0.7 * sharp), { flat: 1.7, melt: 0.1 * r, cut: true });
     });
     if (b.horns) both((s, p) => {
-        const { long = 0.5 * HL, thick = 0.09 * long, out = 0.35, back: lay = 0.3 } = b.horns, root = at(0.1, 0.06 * deep, 0.42 * wide);
+        const { long = 0.5 * HL, thick: told = 0.09 * long, out = 0.35, back: lay = 0.3 } = b.horns, thick = Math.min(told, 0.13 * long), root = at(0.1, 0.06 * deep, 0.42 * wide);
         // (Up and out, then curving over the way it lies.)
         const on = (t) => [root[0] + long * (0.75 * out * Math.sin(1.5 * t)), root[1] + long * 0.85 * Math.sin(1.35 * t), root[2] - long * lay * t * t];
         for (let k = 0; k < 6; k++) add('head', p(on(k / 6)), p(on((k + 1) / 6)), thick * (1 - 0.86 * k / 6), thick * (1 - 0.86 * (k + 1) / 6), { melt: 0.2 * thick });
     });
     const tl = b.tail?.long ?? 0.3 * H;
     if (tl > 0.01) {
-        const tr = b.tail?.thick ?? Math.max(0.1 * tl, 0.08 * D), bush = b.tail?.bushy ?? 0, names = ['tail', 'tail1', 'tail2'], A = frame.at, of = frame.of, pts = [...names.map((n) => A[of[n]]), frame.tail.tip];
+        const tr = tailThick(b, m), bush = b.tail?.bushy ?? 0, names = ['tail', 'tail1', 'tail2'], A = frame.at, of = frame.of, pts = [...names.map((n) => A[of[n]]), frame.tail.tip];
         const r = [mix(1, 0.7, bush), mix(0.8, 1.3, bush), mix(0.6, 1.4, bush), mix(0.3, 0.45, bush)].map((v) => v * tr);
         names.forEach((n, k) => add(n, pts[k], pts[k + 1], r[k], r[k + 1], { melt: 0.4 * tr }));
         add('pelvis', [0, pts[0][1] - 0.02 * D, pts[0][2] + 0.1 * L], pts[0], Math.max(tr, 0.12 * D), tr, { melt: 0.06 * D });
@@ -235,9 +239,9 @@ export function beastShoulders(b) {
     return { trunk: m.L, r: m.hw, shoulder: [0.62 * m.hw, m.H - 0.14 * m.D, 0.24 * m.L] };
 }
 
-/** Where a part called 'head' or 'back', or one of its wings, goes with it: { bone, at: from the bone, as it stands }; none of another name. */
+/** Where a part called 'head', 'back' or 'mouth', or one of its wings, goes with it: { bone, at: from the bone, as it stands }; none of another name. */
 export function beastCarries(b, name) {
-    const m = measures(b), [bone, at] = { head: ['head', [0, m.brow[0], m.brow[1]]], back: ['loin', [0, m.H - 0.02 * m.D, 0]] }[name] ?? (b.wings && WINGS.includes(name) ? ['chest', [0, 0, 0]] : []);
+    const m = measures(b), [bone, at] = { head: ['head', [0, m.brow[0], m.brow[1]]], back: ['loin', [0, m.H - 0.02 * m.D, 0]], mouth: ['head', m.at(0.94, 0.3 * m.deep)] }[name] ?? (b.wings && WINGS.includes(name) ? ['chest', [0, 0, 0]] : []);
     if (!bone) return null;
     const frame = beastFrame(b);
     return { bone, at: at.map((v, i) => v - frame.at[frame.of[bone]][i]), level: false };
@@ -247,4 +251,32 @@ export function beastCarries(b, name) {
 export function beastSize(b) {
     const m = measures(b);
     return [2 * m.hw, Math.max(m.H, m.brow[0] + (b.ears?.long ?? 0.28 * m.HL)), m.nose[1] + 0.53 * m.L];
+}
+
+/** One on the land that can also lie down (`lies`), and hang its legs as it flies (`hangs`). */
+export class Walker extends Beast {
+    constructor(scene, body, b, footing, x, z, { yaw = 0 } = {}) {
+        const frame = beastFrame(b), m = measures(b), { H, B, D, L, deep, nose, along } = m, drop = 0.9 * B;
+        // (Its neck let down till its chin is on the grass from where it lies, as a share of how far it goes to graze; its tail laid out behind it.)
+        const root = along(0), reach = Math.hypot(nose[0] - root[1], nose[1] - root[2]), now = Math.atan2(nose[0] - root[1], nose[1] - root[2]), to = (y, from) => Math.asin(Math.max(-0.97, Math.min(0.97, (y - from) / reach)));
+        const rests = Math.max(0, Math.min(1, (now - to(0.35 * deep, root[1] - drop)) / Math.max(0.05, now - to(0.02 * H, root[1]))));
+        const tl = Math.max(0.02, b.tail?.long ?? 0.3 * H), hung = 1.35 * (b.tail?.up ?? -0.5), laid = Math.asin(Math.max(-1, Math.min(0.2, (tailThick(b, m) - (H - 0.2 * D - drop)) / tl)));
+        const turn = (bone, x) => ({ bone, rot: [x, 0, 0] });
+        const own = [
+            { name: 'lie', ease: 2, bones: [turn('tail', laid - hung)] },
+            { name: 'hang', ease: 3, bones: frame.legs.flatMap(({ fore }, i) => (fore ? [turn(`leg${i}.0`, -0.35), turn(`leg${i}.1`, 1.5), turn(`leg${i}.2`, 0.5)] : [turn(`leg${i}.0`, 0.75), turn(`leg${i}.1`, 0.35), turn(`leg${i}.2`, 0.3)])) },
+        ];
+        super({ createCreature: (o) => scene.createCreature({ ...o, poses: [...o.poses, ...own] }) }, body, frame, footing, x, z, { yaw });
+        Object.assign(this, { drop, rests, lies: false, hangs: false, atOnce: false, low: 0 });
+    }
+    step(dt) {
+        const c = this.creature, lies = this.lies && !this.hangs && this.going < 0.05, set = (p, w) => (this.atOnce ? c.pose(p, w, 1e4) : c.pose(p, w));
+        this.low += (Number(lies) - this.low) * (this.atOnce ? 1 : Math.min(1, 2 * dt));
+        if (this.low < 0.002) this.low = 0;
+        set('lie', lies ? 1 : 0); set('hang', this.hangs ? 1 : 0);
+        c.grounded(this.hangs ? 0 : 1, undefined, this.atOnce);
+        c.height -= this.low * this.drop;
+        if (lies) this.down = this.rests * Math.min(1, this.down);
+        super.step(dt);
+    }
 }

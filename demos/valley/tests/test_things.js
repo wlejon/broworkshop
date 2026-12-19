@@ -239,6 +239,14 @@ await test('a beast with wings flies on them, and folds them when it is down', a
         eq([down.folded.shown, down['left wing'].shown, up.folded.shown, up['left wing'].shown], [true, false, false, true]);
         t.drop();
     }
+    // Lying down is told, its breath goes with its mouth, and all that is wrong with one is said at once.
+    const t = await host.try({ thing: 'dragon', put: { name: 'dragon', text: "export function look(kit) { kit.beast({ high: 1.6, hair: 0 }); kit.part('mouth', {}, (k) => k.fire({ wide: 0.2, tall: 4, way: [0, 0, 2] })); }\nexport function step(me, world, dt) { me.lie = true; me.head = 1; me.fire = 0; world.stand(dt); }", x: 24, z: 20, yaw: 0 } });
+    check(/lying down/.test(t.report.told.join()), t.report.told.join());
+    eq([t.recipe.airs[0].part, t.recipe.airs[0].way], ['mouth', [0, 0, 1]]);
+    eq(kindOf(t.recipe.beast).carries(t.recipe.beast, 'mouth').bone, 'head');
+    t.drop();
+    const many = (await refused(host.try({ thing: 'dragon', put: { name: 'dragon', text: 'export function look(kit) { kit.beast({ high: 1.6, gills: 2, horns: { thick: 3 }, colors: { knees: [1, 0, 0] }, wings: { count: 4 } }); }', x: 24, z: 20, yaw: 0 } }))).message;
+    check([/gills/, /thick is 3/, /knees/, /count/].every((r) => r.test(many)), many);
     for (const [wings, says] of [[{ kind: 'paper' }, /'skin' or 'feathers'/], [{ count: 4 }, /wings has no count/]]) check(says.test((await refused(host.try(put(wings)))).message), String(says));
 });
 

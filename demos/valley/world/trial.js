@@ -129,7 +129,7 @@ function hidden(id, placed, land) {
 }
 
 /** How a figure holds itself now, in words; none of what is no figure. */
-const posesOf = ({ recipe, me }) => (!recipe.beast?.upright || me.shown === false ? [] : [...(me.pose === 'sit' || Number.isFinite(me.seat) ? ['sitting'] : []), ...(me.pose && me.pose !== 'sit' ? [`taking the pose ${me.pose}`] : [])]);
+const posesOf = ({ recipe, me }) => (recipe.beast && !recipe.beast.upright && me.lie && me.shown !== false ? ['lying down'] : !recipe.beast?.upright || me.shown === false ? [] : [...(me.pose === 'sit' || Number.isFinite(me.seat) ? ['sitting'] : []), ...(me.pose && me.pose !== 'sit' ? [`taking the pose ${me.pose}`] : [])]);
 
 /** What is otherwise with it than `before`, when it held itself as `usual`. */
 function answers(p, before, usual) {

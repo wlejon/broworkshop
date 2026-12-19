@@ -23,6 +23,8 @@ const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
 
 /** The turn `b`, then `a`: quaternions. */
 const after = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+/** `v` turned by the quaternion. */
+const turned = ([x, y, z, w], [a, b, c]) => { const [p, q, r] = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)]; return [a + w * p + y * r - z * q, b + w * q + z * p - x * r, c + w * r + x * q - y * p]; };
 /** Where a part that goes with a body's bone is now, as the body's root has it: { at, turn (a quaternion) }. */
 function heldAt({ beast, at: [X, Y, Z], yaw }, { goes, own }) {
     const m = beast.creature.boneWorld(goes.bone), c = Math.cos(yaw), s = Math.sin(yaw), p = goes.at.map((v, i) => v + own[i]);
@@ -143,10 +145,11 @@ export function createThings(scene, { textures, size, footing, land }) {
                     beast.creature.height = beast.over;
                     beast.pose = me.pose ?? null;
                     beast.seat = Number.isFinite(me.seat) ? me.seat : null;
+                    beast.lies = !!me.lie;
                     // (A picture posed: it has long been as it is.)
                     beast.atOnce = dt > 1;
                     // (In the air its legs hang.)
-                    const hangs = kind.wings && me.air;
+                    const hangs = beast.hangs = !!(kind.wings && me.air);
                     if (hangs && root.visible) beast.creature.place(me.x, me.z, body.yaw);
                     if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: hangs ? body.yaw : me.yaw, going: hangs ? 0 : going, turn: hangs ? 0 : turn, down: head, look }, age, Math.min(dt, 0.1), footing);
                 }
@@ -161,13 +164,15 @@ export function createThings(scene, { textures, size, footing, land }) {
                     }
                     part.node.setPosition(part.at[0] + was.x, part.at[1] + was.y, part.at[2] + was.z);
                     part.node.setRotation(...turn);
+                    part.turn = turn;
                     part.node.visible = to.shown !== false;
                 }
                 for (const a of body.airs) {
-                    const part = body.parts.get(a.part), own = part ? a.at.map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);
+                    const part = body.parts.get(a.part), own = part ? turned(part.turn, a.at).map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);
                     const foot = [body.at[0] + own[0] * c + own[2] * s, body.at[1] + own[1], body.at[2] + own[2] * c - own[0] * s];
                     const full = !root.visible || (part && !part.node.visible) ? 0 : (a.kind === 'smoke' ? me.smoke : me.fire) ?? 1;
-                    a.update(dt, foot, full, breeze, grey, dark);
+                    const [ox, oy, oz] = part && a.way ? turned(part.turn, a.way) : a.way ?? [0, 1, 0];
+                    a.update(dt, foot, full, breeze, grey, dark, [ox * c + oz * s, oy, oz * c - ox * s]);
                 }
                 const lit = me.light ?? 1, up = body.lit + (lit - body.lit) * Math.min(1, dt * KINDLES);
                 if (Math.abs(up - body.lit) > 1e-4) {

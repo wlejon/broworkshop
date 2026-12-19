@@ -153,9 +153,10 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         metal = 1.0 - 0.85 * old;
         drinks = 0.3;
     } else if (what == 10) {
-        color = vec3<f32>(0.95, 0.64, 0.24);
-        rough = 0.22 + 0.12 * close.x;
-        metal = 1.0;
+        // (Not all of a mirror: out on the grass it would be green.)
+        color = vec3<f32>(1.0, 0.53, 0.09);
+        rough = 0.3 + 0.12 * close.x;
+        metal = 0.6;
         drinks = 0.0;
     } else if (what == 11) {
         color = tinted(vec3<f32>(0.62, 0.59, 0.52)) * (0.86 + 0.24 * hand.x) * (1.0 - 0.28 * smoothstep(0.45, 0.85, streak) * (1.0 - n.y * n.y));

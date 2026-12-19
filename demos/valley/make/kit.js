@@ -203,11 +203,13 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             const steam = want.number(o.steam ?? 0, "smoke's steam", 0, 1), thick = want.number(o.thick ?? 0.7, "smoke's thick", 0.02, 3);
             air({ kind: 'smoke', at: want.at(o.at ?? [0, 0, 0], "smoke's at"), wide: want.number(o.wide ?? 0.2, "smoke's wide", 0.02, 3), tall: want.number(o.tall ?? 5, "smoke's tall", 0.2, 14), thick: round(thick * (1 - steam)), steam: round(thick * steam), dark: want.number(o.dark ?? 0.15, "smoke's dark", 0, 1) });
         },
-        /** Flames standing on `at`, `wide` m across and `tall` m high, with the light they give. */
+        /** Flames standing on `at`, `wide` m across and `tall` m high, or blown that far along `way` ([x, y, z]), with the light they give. */
         fire(o) {
-            o = options(o, 'fire', ['wide', 'tall']);
+            o = options(o, 'fire', ['wide', 'tall', 'way']);
+            let way = null;
+            if (o.way) { const v = want.at(o.way, "fire's way"), l = Math.hypot(...v); if (!l) throw new RangeError("fire's way goes nowhere"); way = v.map((c) => round(c / l)); }
             const wide = want.number(o.wide ?? 0.4, "fire's wide", 0.01, 4);
-            air({ kind: 'fire', at: want.at(o.at ?? [0, 0, 0], "fire's at"), wide, tall: want.number(o.tall ?? 1.6 * wide, "fire's tall", 0.02, 6) });
+            air({ kind: 'fire', at: want.at(o.at ?? [0, 0, 0], "fire's at"), wide, tall: want.number(o.tall ?? 1.6 * wide, "fire's tall", 0.02, way ? 12 : 6), ...(way ? { way } : {}) });
         },
         /** The thing is a four-legged animal of these proportions (make/beast.js), which walks as step() moves it. */
         beast(o) {
