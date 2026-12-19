@@ -50,6 +50,11 @@ was said it is told how the valley is then: the hour, the sky, where you stand
 and look, how the land lies there and what is there (`server/situation.js`). It
 first answers in a sentence, without thinking, and then sets to work.
 
+You can speak to it at any time. Its work rests while it answers
+(`server/floor.js`) and goes on from the word it was at. With the answer it says
+what is to come of what you said: nothing, if you only talk; something more to
+make, once it is done with what it is at; or that in place of it.
+
 While it writes, the thing takes shape where it is to stand: `server/sketch.js`
 runs what is written so far and shows it as a sketch (`sketches.js`), and while
 it only thinks, motes gather there.

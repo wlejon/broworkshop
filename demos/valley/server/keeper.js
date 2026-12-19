@@ -1,8 +1,11 @@
 // keeper.js — who listens in the valley and does what is asked: a language
 // model with the valley's tools (tools.js). It is told what it is once
 // (prompt.js), and with each thing that is said to it how the valley is then
-// (situation.js). It answers at once in a few words, and then sets to work.
+// (situation.js). It answers each at once in a few words, at work or not, and
+// says with that what is to come of it: nothing, for mere talk; something to
+// make, when what it is at is done; or that in place of what it is at.
 import { contentText, createAgent } from "/lib/kit/agent.js";
+import { createFloor } from "/app/server/floor.js";
 import { PROMPT } from "/app/server/prompt.js";
 import { situation } from "/app/server/situation.js";
 import { createSketches } from "/app/server/sketch.js";
@@ -17,66 +20,124 @@ const sizeOf = (m) => (typeof m.content === 'string' ? m.content.length / 3.5 : 
 const SAYS = 'The visitor says:';
 const DOING = { make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'making more of them', edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${a.id}`, weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
 
+const userSays = (content) => ({ role: 'user', content, timestamp: 0 }), keeperSays = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], timestamp: 0 });
+/** One exchange, in the words alone. */
+const exchange = ({ text, said }) => [userSays(`${SAYS} "${text}"`), ...(said ? [keeperSays(said)] : [])];
+
+/** How it is asked to answer, `wish` being what it is at work on, if it is. */
+const askOf = (wish) => `First, before you do anything, answer what the visitor said just now${wish ? ` (you are still at work on "${wish}", which is not done yet)` : ''}. Write one of these words, a colon, and one short spoken sentence of at most fifteen words:
+TALK: if they only greet you, talk, test whether you hear them, or ask something, or want what you cannot do: the sentence is your answer, and nothing is made.
+DO: if they want something made, changed, moved or taken away${wish ? ', besides what you are at' : ''}: the sentence says what you are about to do.${wish ? `
+INSTEAD: if they take back what you are at, or want it quite otherwise: the sentence says what you will do in its place.
+STOP: if they only want you to leave off.` : ''}
+Answer only what they said just now, nothing from before. (They walk with W, A, S and D, and run while they hold shift: tell them, if they want to go faster.) Never say that something is done which is not.`;
+const KIND = /^\W*(talk|do|instead|stop)\s*:\s*/i;
+
 /**
  * A keeper for the world of `host`. `stream` is an agent's provider that also
- * takes opts.think (model.js), `land()`, `visitor()` and `paint()` are as
+ * takes opts.think and opts.pause (model.js), `land()`, `visitor()` and `paint()` are as
  * tools.js has them, `tell(message)` says it to every page (net/far.js's
  * onHear), `log(entry)` is told of each step.
  * Returns { hear(text), stop(), busy, idle() }.
  */
 export function createKeeper(host, { stream, land, visitor, paint, tell, log = () => {} }) {
-    const drafts = new Map(), wish = { said: '', tries: new Map() }, tools = keeperTools(host, { drafts, wish,land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) }), waiting = [];
-    const sketches = createSketches(host, (sketch) => { tell({ sketch }); log({ step: 'sketch', id: sketch.id, pieces: sketch.recipe.makes.length }); });
-    let writes = null, since = host.world.time, busy = false, stopped = false, idlers = [];
+    const drafts = new Map(), wish = { said: '', tries: new Map() }, tools = keeperTools(host, { drafts, wish, land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) });
+    const sketches = createSketches(host, (sketch) => { tell({ sketch }); log({ step: 'sketch', id: sketch.id, pieces: sketch.recipe.makes.length }); }), floor = createFloor(stream);
+    // Wishes answered and not yet begun; and what was only talked of since the one it is at was begun.
+    const waiting = [], asides = [], idlers = [];
+    let writes = null, since = host.world.time, working = false, stopped = false, did = 0, hearing = 0, talk = Promise.resolve(), turns = 0, now = null;
+    const doing = (what, more) => { now = what; tell({ doing: what, ...more }); };
 
     const agent = createAgent({
-        stream, tools, systemPrompt: PROMPT, maxTurns: 14, maxTokens: WRITES,
+        stream: floor.work, tools, systemPrompt: PROMPT, maxTurns: 14, maxTokens: WRITES,
         onEvent(ev) {
             // (What is being made is seen taking shape as it is written.)
-            if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) tell({ doing: DOING.make(a) }); writes = a.name; sketches.write(a); } }
-            else if (ev.type === 'tool_execution_start') sketches.end(), writes = null, tell({ doing: DOING[ev.toolName]?.(ev.args) ?? 'at work' });
-            else if (ev.type === 'tool_execution_end') { log({ step: 'tool', tool: ev.toolName, ok: !ev.isError }); tell({ doing: 'looking it over' }); }
+            if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) doing(DOING.make(a)); writes = a.name; sketches.write(a); } }
+            else if (ev.type === 'tool_execution_start') sketches.end(), writes = null, doing(DOING[ev.toolName]?.(ev.args) ?? 'at work');
+            else if (ev.type === 'tool_execution_end') { did++; log({ step: 'tool', tool: ev.toolName, ok: !ev.isError }); doing('looking it over'); }
             else if (ev.type === 'message_end' && ev.message.role === 'assistant') {
                 const { usage, stopReason, errorMessage } = ev.message, says = contentText(ev.message).trim();
                 log({ step: 'turn', tokens: usage.output, context: usage.input, stop: stopReason, ...(errorMessage ? { error: errorMessage } : {}) });
-                if (says && stopReason === 'stop') { tell({ says }); log({ step: 'says', says }); }
+                if (!says || stopReason !== 'stop') return;
+                // (Nothing done, it has been answered; something newer asked, that is what they wait for.)
+                const aloud = (did || !wish.answered) && !waiting.length;
+                if (aloud) tell({ says });
+                log({ step: aloud ? 'says' : 'unsaid', says });
             }
         },
     });
 
-    /** What is said at once, before the work: the same talk read on from, with no thought taken. */
-    async function answer(messages, again = true) {
-        const t0 = Date.now(), ask = { role: 'user', content: again ? 'First, before you do anything, answer the visitor in one short spoken sentence of at most fifteen words: what you are about to do, or the answer if nothing is to be done. Only the sentence.' : 'Say to the visitor now, aloud, in one short sentence, what you are about to do for them.', timestamp: 0 };
-        // (The model's place is kept before this question: the work goes on from there.)
-        const got = await stream({ systemPrompt: PROMPT, tools, messages: [...messages, ask], keeps: messages.length }, { maxTokens: 60, think: false, temperature: again ? 0.3 : 0.8, enough: (s) => /[.!?]["”]?\s|\n|<tool_call>/.test(s.trimStart()) }, () => {}), says = contentText(got).trim().split('\n')[0].replace(/^["“]|["”]$/g, '');
-        log({ step: 'answer', says, ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
-        // (Now and then it has nothing to say: it is asked again.)
-        if (!says && again && !got.errorMessage && !stopped) return answer(messages, false);
-        if (says) tell({ says });
-        return says;
+    /** What has been said and done so far, whole: without a call that has no result yet, or a reply that was broken off. */
+    function settled() {
+        const m = agent.messages, i = m.findLastIndex((x) => x.role === 'assistant');
+        if (i < 0) return m.slice();
+        const { content, stopReason } = m[i], calls = content.filter((b) => b.type === 'toolCall').length;
+        return stopReason === 'aborted' || m.slice(i + 1).filter((x) => x.role === 'toolResult').length < calls ? m.slice(0, i) : m.slice();
     }
 
-    async function serve(text) {
-        const content = `${situation(host, land(), visitor(), since)}\n\n${SAYS} "${text}"`, t0 = Date.now();
-        since = host.world.time;
-        wish.said = text;
-        wish.tries.clear();
+    /** What is said at once, before any work, with no thought taken: { kind: 'talk', 'do', 'instead' or 'stop', said }. */
+    async function answer(content, turn, again = true) {
+        const t0 = Date.now(), before = settled(), messages = [...before, ...[...asides, ...waiting].flatMap(exchange), userSays(content)];
+        const ask = userSays(again ? askOf(wish.said) : 'Say to the visitor now, aloud, in one short sentence, what you are about to do for them.');
+        // (The model's place is kept where the work goes on from.)
+        const got = await floor.talk({ systemPrompt: PROMPT, tools, messages: [...messages, ask], keeps: wish.said ? before.length : messages.length }, { maxTokens: 70, think: false, temperature: again ? 0.3 : 0.8, enough: (s) => /[.!?]["”]?\s|\n|<tool_call>/.test(s.replace(KIND, '').trimStart()) });
+        const all = contentText(got).trim(), kind = all.match(KIND)?.[1].toLowerCase() ?? 'do', said = all.replace(KIND, '').trim().split('\n')[0].replace(/^["“]|["”]$/g, '');
+        log({ step: 'answer', kind, says: said, ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
+        // (Now and then it has nothing to say: it is asked again.)
+        if (!said && again && !got.errorMessage && turn === turns) return answer(content, turn, false);
+        return { kind: wish.said || kind === 'talk' ? kind : 'do', said };
+    }
+
+    /** Answer what was said, and see to it that what is to come of it does. */
+    async function attend(text, turn) {
+        if (turn !== turns) return;
+        // (How it is as they say it: "here" is where they look now, not when its turn comes.)
+        const gaze = visitor()?.gaze, content = `${situation(host, land(), visitor(), since)}\n\n${SAYS} "${text}"`, was = now;
         log({ step: 'heard', content });
         tell({ doing: 'listening' });
-        const said = await answer([...agent.messages, { role: 'user', content, timestamp: 0 }]);
-        if (stopped) return;
-        const at = visitor()?.gaze;
-        tell({ doing: 'thinking it over', ...(at ? { ponders: at } : {}) });
-        if (said) agent.messages.push({ role: 'user', content, timestamp: 0 });
-        await agent.prompt(said ? `(You have already answered them: "${said}" Now do it.)` : content);
-        // (Never left without an end to it.)
-        const last = agent.messages.at(-1);
-        if (last?.role === 'assistant' && last.stopReason !== 'stop' && !stopped) { log({ step: 'fell', why: last.errorMessage ?? last.stopReason }); tell({ says: 'That has got the better of me. Ask me again, perhaps another way.' }); }
-        log({ step: 'done', ms: Date.now() - t0 });
+        const { kind, said } = await answer(content, turn);
+        if (turn !== turns) return;
+        if (said) tell({ says: said });
+        if (wish.said && was) tell({ doing: now });
+        if (kind === 'talk' && said) {
+            if (wish.said) asides.push({ text, said });
+            else { agent.messages.push(userSays(content), keeperSays(said)); tidy(); }
+            return;
+        }
+        if (kind === 'stop') { asides.push({ text, said }); leave(); return; }
+        const next = { text, content, said, gaze, instead: kind === 'instead' };
+        if (next.instead) { waiting.unshift(next); stopped = true; agent.abort(); } else waiting.push(next);
+        work();
+    }
+    /** Give up what it is at, and all that waits. */
+    function leave() { turns++; stopped = true; waiting.length = 0; agent.abort(); }
+
+    async function serve({ text, content, said, gaze, instead }) {
+        const t0 = Date.now(), m = agent.messages;
+        since = host.world.time;
+        Object.assign(wish, { said: text, answered: Boolean(said) });
+        wish.tries.clear();
+        did = 0;
+        sketches.end();
+        if (instead) tell({ leaves: true });
+        doing('thinking it over', gaze ? { ponders: gaze } : {});
+        try {
+            if (said) m.push(userSays(content));
+            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it.)` : content);
+            // (Never left without an end to it.)
+            const last = m.at(-1);
+            if (last?.role === 'assistant' && last.stopReason !== 'stop' && !stopped) { log({ step: 'fell', why: last.errorMessage ?? last.stopReason }); tell({ says: 'That has got the better of me. Ask me again, perhaps another way.' }); }
+            log({ step: 'done', ms: Date.now() - t0, ...(stopped ? { left: true } : {}) });
+        } finally {
+            m.splice(settled().length);
+            m.push(...asides.splice(0).flatMap(exchange));
+            wish.said = '';
+            now = null;
+        }
         if (!tidy() || stopped || waiting.length) return;
         // (What is left is read again now, while nobody waits for it.)
-        tell({ idle: true });
-        await stream({ systemPrompt: PROMPT, tools, messages: [...agent.messages, { role: 'user', content: '.', timestamp: 0 }], keeps: agent.messages.length }, { maxTokens: 1, think: false }, () => {});
+        if (!hearing) tell({ idle: true });
+        await floor.work({ systemPrompt: PROMPT, tools, messages: [...m, userSays('.')], keeps: m.length }, { maxTokens: 1, think: false }, () => {});
     }
     /**
      * Let go of what was seen and written long ago, and of the last wish's too
@@ -84,21 +145,21 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
      * valley. True if anything went.
      */
     function tidy() {
-        const m = agent.messages, used = m.findLast((x) => x.role === 'assistant')?.usage?.input ?? 0;
+        const m = agent.messages, read = m.findLastIndex((x) => x.usage?.input), used = (read < 0 ? PROMPT.length / 3 : m[read].usage.input) + m.slice(read + 1).reduce((n, x) => n + sizeOf(x), 0);
         if (used < KEEPS) return false;
         const last = m.findLastIndex((x) => x.role === 'user' && x.content.includes(SAYS)), kept = [];
         const from = m.slice(last).reduce((n, x) => n + sizeOf(x), 0) > KEEPS / 3 ? m.length : last;
         for (const x of m.slice(0, from)) {
             if (x.role === 'user' && x.content.includes(SAYS)) kept.push({ ...x, content: x.content.slice(x.content.indexOf(SAYS)) });
-            else if (x.role === 'assistant' && contentText(x).trim()) kept.push({ role: 'assistant', content: [{ type: 'text', text: contentText(x) }], timestamp: 0 });
+            else if (x.role === 'assistant' && contentText(x).trim()) kept.push(keeperSays(contentText(x)));
         }
         m.splice(0, from, ...kept.slice(-16));
         return true;
     }
 
     async function work() {
-        if (busy) return;
-        busy = true;
+        if (working) return;
+        working = true;
         while (waiting.length) {
             stopped = false;
             // (What was given up on is not taken up again unasked.)
@@ -106,8 +167,13 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
             try { await serve(waiting.shift()); }
             catch (e) { log({ step: 'fell', why: String(e?.stack ?? e) }); tell({ says: 'Something went wrong with me. Say it once more.' }); }
         }
-        busy = false;
+        working = false;
         sketches.end();
+        rest();
+    }
+    /** Say so, if there is nothing left to do. */
+    function rest() {
+        if (working || hearing) return;
         tell({ idle: true });
         for (const yes of idlers.splice(0)) yes();
     }
@@ -119,13 +185,18 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
          * to read again.)
          */
         async wake() {
-            const t0 = Date.now(), got = await stream({ systemPrompt: PROMPT, tools, messages: [{ role: 'user', content: 'Good morning.', timestamp: 0 }] }, { maxTokens: ROOM, think: false, enough: () => true }, () => {});
+            const t0 = Date.now(), got = await floor.work({ systemPrompt: PROMPT, tools, messages: [userSays('Good morning.')] }, { maxTokens: ROOM, think: false, enough: () => true }, () => {});
             log({ step: 'woken', ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
         },
-        hear(text) { waiting.push(text); work(); },
-        stop() { if (!busy) return; stopped = true; waiting.length = 0; agent.abort(); tell({ says: 'I have stopped.' }); },
-        get busy() { return busy; },
+        /** Take in what a visitor says: each is answered in its turn, before the work goes on. */
+        hear(text) {
+            const turn = turns;
+            hearing++;
+            talk = talk.then(() => attend(text, turn)).catch((e) => { log({ step: 'fell', why: String(e?.stack ?? e) }); tell({ says: 'Something went wrong with me. Say it once more.' }); }).then(() => { hearing--; rest(); });
+        },
+        stop() { if (!working && !hearing) return; leave(); tell({ says: 'I have stopped.' }); },
+        get busy() { return working || hearing > 0; },
         /** Resolves when there is nothing left to do. */
-        idle: () => (busy ? new Promise((yes) => idlers.push(yes)) : Promise.resolve()),
+        idle: () => (working || hearing ? new Promise((yes) => idlers.push(yes)) : Promise.resolve()),
     };
 }

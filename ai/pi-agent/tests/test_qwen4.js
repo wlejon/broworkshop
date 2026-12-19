@@ -109,6 +109,38 @@ await test('one that thinks for too long is brought to the point, and answers', 
     } finally { bro.lm.generate = was; }
 });
 
+await test('one that is paused in the midst of a reply goes on from the same token', async () => {
+    const typed = { ...toy, encode: (t) => Int32Array.from(toy.encode(t)), encodeOrdinary: (t) => Int32Array.from(toy.encodeOrdinary(t)), decode: (ids) => toy.decode(Array.from(ids)) };
+    const was = bro.lm.generate, whole = toy.encode('</think>A fern by the water, and a moss on the stone.<|im_end|>'), starts = [];
+    bro.lm.generate = (model, ids, o) => {
+        // (It goes on with what it has not said yet, a token at a time.)
+        starts.push(ids.length);
+        let i = ids.length - starts[0], cancelled = false;
+        const one = () => { if (cancelled || i >= whole.length || o.onToken(whole[i++]) === false) o.onDone([], { cancelled, promptTokens: ids.length }); else setTimeout(one, 0); };
+        setTimeout(one, 0);
+        return { cancel() { cancelled = true; } };
+    };
+    try {
+        for (const stops of [false, true]) {
+            starts.length = 0;
+            const ctl = new AbortController();
+            let hold = null, free = null, goOn = null;
+            const rests = new Promise((yes) => { free = yes; }), pause = { holds(f) { hold = f; }, rest() { free(); return new Promise((yes) => { goOn = yes; }); } };
+            const got = qwen4Stream({ model: {}, tokenizer: typed })({ systemPrompt: 'x', tools: [], messages: [{ role: 'user', content: 'a plant' }] }, { pause, signal: ctl.signal }, () => { if (starts.length === 1 && hold) { hold(); hold = null; } });
+            await rests;
+            eq(starts.length, 1, 'it rests');
+            if (stops) ctl.abort();
+            goOn();
+            const says = await got;
+            if (stops) eq([says.stopReason, starts.length], ['aborted', 1], 'given up while it rests, it does not go on');
+            else {
+                eq([says.content.at(-1).text, says.stopReason], ['A fern by the water, and a moss on the stone.', 'stop']);
+                check(starts.length === 2 && starts[1] > starts[0], `read on from where it was: ${starts}`);
+            }
+        }
+    } finally { bro.lm.generate = was; }
+});
+
 const env = (globalThis.process || require('process')).env;
 if (!env.QWEN4_TOKENIZER || !env.QWEN4_PROTOCOL) console.log("not compared with the checkpoint's encoder: no QWEN4_TOKENIZER and QWEN4_PROTOCOL (they need --grant env)");
 else test("token for token the checkpoint's own encoding", () => {

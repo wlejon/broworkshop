@@ -84,6 +84,7 @@ export function createHands(place, canvas) {
         if (m.doing !== undefined) about(m.doing);
         if (m.ponders) place.sketches.gather(m.ponders);
         if (m.sketch) place.sketches.show(m.sketch);
+        if (m.leaves) place.sketches.clear();
         if (m.idle) { about(null); place.sketches.clear(); }
         if (m.lost) about('finding the way back');
     };

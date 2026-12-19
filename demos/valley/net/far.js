@@ -13,7 +13,7 @@ const AGAIN = 1500, TELLS = 150;
  *  far               true
  *  say(text)         say something in the valley; stop() whoever is at work on it
  *  here({ at, yaw, gaze })  where one stands, [x, z], and the place one looks at, [x, y, z]
- *  onHear(what)      what is said and done there: { heard }, { says, done }, { doing }, { idle }
+ *  onHear(what)      what is said and done there: { heard }, { says, done }, { doing }, { leaves } (what it was making, for something else), { idle }
  *  onVoice(pcm, rate)  the keeper's voice, saying what it says
  *  onAsk(message)   for the painter: what it is asked; send(message) its answer
  */

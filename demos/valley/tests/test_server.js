@@ -16,7 +16,7 @@ import { packBytes } from "/app/net/wire.js";
 const m = made(), host = await m.open(), log = [], lines = [], asked = [];
 const said = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], usage: { input: 100, output: 10 }, stopReason: 'stop', timestamp: 0 });
 const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall', id: `c${Math.random()}`, name, arguments: args }], usage: { input: 100, output: 10 }, stopReason: 'toolUse', timestamp: 0 });
-const stream = async (context, opts, emit) => { asked.push({ context: structuredClone({ messages: context.messages, keeps: context.keeps }), opts }); await soon(); const line = lines.shift() ?? said('I have no more lines.'); return typeof line === 'function' ? line(emit) : line; };
+const stream = async (context, opts, emit) => { asked.push({ context: structuredClone({ messages: context.messages, keeps: context.keeps }), opts }); await soon(); const line = lines.shift() ?? said('I have no more lines.'); return typeof line === 'function' ? line(emit, opts) : line; };
 const ticking = setInterval(() => { m.clock.ms += 100; }, 20);
 let keeper = null, voiced = null;
 const hub = createHub(host, { port: 0, onVoice: (pcm, visitor) => { voiced = { pcm, visitor }; }, onSay: (text) => { hub.tell({ heard: text }); keeper.hear(text); }, onStop: () => keeper.stop() }), land = createLand([]);
@@ -152,6 +152,83 @@ await test('one is made, and the rest are copies of it', async () => {
     await host.undo();
     await host.undo();
     check(!host.things.post2 && !host.things.post3);
+});
+
+/** A reply that is being written till `end(reply)`; it rests for talk, as the model does. */
+const long = () => {
+    const l = { rests: 0, began: false };
+    l.line = (emit, opts) => new Promise((yes) => {
+        l.began = true;
+        l.end = yes;
+        opts.signal?.addEventListener('abort', () => yes({ ...said(''), stopReason: 'aborted' }));
+        opts.pause.holds(async () => { l.rests++; l.resting = true; await opts.pause.rest(); l.resting = false; });
+    });
+    return l;
+};
+const aside = (id) => ({ id, name: `the ${id}`, x: id === 'cairn' ? 14 : 17, z: 22, yaw: 0, code: POST });
+
+await test('mere talk is answered, once, and nothing comes of it', async () => {
+    heard.length = asked.length = log.length = 0;
+    lines.push(said('TALK: I hear you well.'));
+    page.say('Does this work?');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    eq([says(), asked.length, lines.length], [['I hear you well.'], 1, 0]);
+});
+
+await test('spoken to at work, it answers that alone, and goes on with the work', async () => {
+    heard.length = asked.length = 0;
+    const work = long();
+    lines.push(said('DO: A cairn, then.'), work.line);
+    page.say('Make a cairn');
+    await until(() => work.began, 'it to be at work');
+    // Talk: answered while the work rests, which is not begun again.
+    lines.push(said('TALK: The stream is called the Wend.'));
+    page.say('What is the stream called?');
+    await until(() => says().length === 2, 'an answer');
+    eq(says(), ['A cairn, then.', 'The stream is called the Wend.']);
+    await until(() => !work.resting, 'the work to go on');
+    check(work.rests === 1 && !heard.some((x) => x.idle) && !host.things.cairn, 'it rested once, and is still at work');
+    const talk = asked.at(-1).context;
+    check(/still at work on "Make a cairn"/.test(talk.messages.at(-1).content) && talk.messages[talk.keeps - 1].content.includes('Now do it'), 'it knows what it is at, and keeps its place there');
+    // Something more: answered now, made after, and not answered again.
+    lines.push(said('DO: And a pole, after.'));
+    page.say('And a pole');
+    await until(() => says().length === 3, 'an answer to that too');
+    lines.push(said('There is your cairn.'), does('make', aside('pole')), said('And there the pole.'));
+    work.end(does('make', aside('cairn')));
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    check(host.things.cairn && host.things.pole, 'both are there');
+    eq(says(), ['A cairn, then.', 'The stream is called the Wend.', 'And a pole, after.', 'And there the pole.'], 'each is answered once, and what is past is let be');
+    eq(asked.at(-1).context.messages.filter((x) => x.role === 'user' && /What is the stream called/.test(x.content)).length, 1, 'what was talked of is remembered, once');
+    await host.undo();
+    await host.undo();
+});
+
+await test('what is taken back is left, and the other thing made', async () => {
+    heard.length = asked.length = 0;
+    const work = long();
+    lines.push(said('DO: A cairn.'), work.line);
+    page.say('Make a cairn');
+    await until(() => work.began, 'it to be at work');
+    lines.push(said('INSTEAD: A pole it is.'), does('make', aside('pole')), said('It stands.'));
+    page.say('No, a pole instead');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    check(host.things.pole && !host.things.cairn, 'the pole alone');
+    eq(says(), ['A cairn.', 'A pole it is.', 'It stands.']);
+    check(heard.some((x) => x.leaves), 'its sketch is let go');
+    // Told to stop, and by the key, it does, and waits for nothing more.
+    for (const how of ['said', 'key']) {
+        heard.length = 0;
+        const more = long();
+        lines.push(said('DO: More.'), more.line);
+        page.say('More');
+        await until(() => more.began, 'it to be at work');
+        if (how === 'said') { lines.push(said('STOP: I leave it.')); page.say('Stop that'); } else page.stop();
+        await until(() => heard.some((x) => x.idle), 'it to stop');
+        eq([says(), keeper.busy], [['More.', how === 'said' ? 'I leave it.' : 'I have stopped.'], false]);
+    }
+    check(!log.some((e) => e.step === 'fell'), JSON.stringify(log.find((e) => e.step === 'fell')));
+    await host.undo();
 });
 
 await test('a page undoes it, and one that comes back finds it as it is', async () => {
