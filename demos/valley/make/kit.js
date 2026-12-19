@@ -13,10 +13,12 @@ import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
 import { path } from "/app/make/path.js";
 import { heap } from "/app/make/heap.js";
+import { fence } from "/app/make/fence.js";
 import { house } from "/app/make/house.js";
 import { lantern } from "/app/make/lantern.js";
 import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
+import { bloomsOf, flowers, leavesOf, limbsOf, tree } from "/app/make/plants.js";
 import { tower } from "/app/make/tower.js";
 import { wingsOn } from "/app/make/wings.js";
 
@@ -72,7 +74,7 @@ const want = {
     },
     of(v, what, other) {
         const name = v ?? other;
-        if (!(name in MATTERS)) throw new TypeError(`${what}: there is no matter ${say(name)}; there are ${Object.keys(MATTERS).join(', ')}`);
+        if (!MATTERS[name]?.is) throw new TypeError(`${what}: there is no matter ${say(name)}; there are ${Object.keys(MATTERS).filter((k) => MATTERS[k].is).join(', ')}`);
         return name;
     },
 };
@@ -246,6 +248,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
         },
+        /** A tree of any kind, every leaf of it (make/plants.js). Returns { top, bough }: how high it is, and where something can hang. */
+        tree(o) { return tree(kit, o ?? {}, want, say, add); },
+        /** Flowers over a piece of ground (make/plants.js). Returns { spots }: where some of them bloom. */
+        flowers(o) { return flowers(kit, o ?? {}, want, say, add); },
+        /** A fence along the [x, z] points of `line`, over the ground (make/fence.js). */
+        fence(line, o) { return fence(kit, line, o ?? {}, want, say, { inside: part, taken: (n) => n in parts }); },
         /** A path of flat stones over the ground, through the [x, z] points of `line` (make/path.js). Returns how long it is. */
         path(line, o) {
             if (part) throw new Error(`a path is not made inside a part (${part})`);
@@ -369,6 +377,9 @@ const SHAPES = {
     rock: ({ size, worn, seed }) => [[ofGrid(stoneMesh(seed, worn, size > 0.5 ? 40 : size > 0.3 ? 22 : 12, null, size), size / 2)]],
     wall(m) { const { stones, mortar } = m.round ? roundWall(m.outline, m.thick, m.round, m) : wall(m.outline, m.thick, m); return [stones, mortar]; },
     arch(m) { const ring = arch(m.span, m.rise, m.ring, m.deep, m); return [m.round ? ring.map((s) => bent(s, m.round)) : ring]; },
+    limbs: (m) => [[limbsOf(m)]],
+    leaves: (m) => [[leavesOf(m)]],
+    blooms: (m) => [bloomsOf(m)],
     paving: (m) => [paving(m.line, m.wide, m)],
     plate: ({ outline, holes, thick }) => [[plate([outline, ...holes], thick, { ease: Math.min(0.004, thick / 4) })]],
 };
@@ -390,6 +401,7 @@ class Heap {
 export function build({ makes, parts }) {
     const groups = new Map(), spans = [];
     let triangles = 0, number = 0;
+    const cost = {};
     for (const m of makes) {
         const mine = [];
         spans.push(mine);
@@ -400,7 +412,9 @@ export function build({ makes, parts }) {
             const g = groups.get(key);
             const { p, n, q, i } = put(shape, m.at, m), count = p.length / 3, from = g.p.n / 3, own = (++number * 0.618034) % 1;
             triangles += i.length / 3;
-            if (triangles > MOST.triangles) throw new RangeError(`a thing is drawn with ${MOST.triangles} triangles at most; make its walls' courses or its setts larger`);
+            const c = cost[m.make] ??= { n: 0, of: 0, last: null };
+            if (c.last !== m) { c.last = m; c.n++; }
+            c.of += i.length / 3;
             g.p.room(3 * count); g.n.room(3 * count); g.uv.room(2 * count); g.c.room(4 * count); g.i.room(i.length);
             mine.push([[...groups.keys()].indexOf(key), from, from + count, g.i.n, g.i.n + i.length]);
             g.p.a.set(p, g.p.n); g.n.a.set(n, g.n.n);
@@ -415,6 +429,8 @@ export function build({ makes, parts }) {
             }
         }
     }
+    // (Told by what it went on, so that whoever made it knows what to have fewer of.)
+    if (triangles > MOST.triangles) throw new RangeError(`a thing is drawn with ${MOST.triangles} triangles at most, and this takes ${triangles}: ${Object.entries(cost).sort((a, b) => b[1].of - a[1].of).slice(0, 3).map(([make, { n, of }]) => `${of} for its ${n} ${make}${n > 1 ? 's' : ''}`).join(', ')}. Have fewer of those, or simpler, or make some of it a thing of its own`);
     return {
         triangles, spans,
         groups: [...groups.values()].map(({ part, at, tint, hair, p, n, uv, c, i }) => ({ part, at, tint, hair, data: { positions: p.done, normals: n.done, uvs: uv.done, colors: c.done, indices: i.done } })),

@@ -297,6 +297,20 @@ await test('a beast\'s eyes are told in metres or as times the usual', async () 
     for (const size of [0.02, 0.9, 1.2]) { const t = await host.try({ thing: 'fox', put: { name: 'fox', text: `export function look(kit) { kit.beast({ high: 0.5, eyes: { size: ${size} } }); }`, x: 26, z: 20, yaw: 0 } }); eq(t.report.notes, [], String(size)); t.drop(); }
 });
 
+await test('trees, flowers and fences grow and stand where they are put', async () => {
+    const put = (call) => ({ thing: 'green', put: { name: 'green', text: `export function look(kit) { ${call} }`, x: 26, z: 20, yaw: 0.4 } });
+    for (const call of [...['oak', 'apple', 'birch', 'willow', 'pine', 'bush', 'dead'].map((kind) => `kit.tree({ kind: '${kind}', fruit: [0.8, 0.1, 0.1], blossom: [1, 0.8, 0.9] });`),
+        "const { bough } = kit.tree({ kind: 'apple' }); if (!(bough[1] - kit.ground(bough[0], bough[2]) > 1.2)) throw new Error('low: ' + bough); kit.part('swing', { at: bough }, (k) => { k.tube([[0, 0, 0], [0, -1, 0]], 0.02); });",
+        'const { spots } = kit.flowers(); if (spots.length < 10) throw new Error(`${spots.length} spots`);', "kit.flowers({ kinds: 'sunflower', round: true, wide: 2 });",
+        ...['rails', 'pickets', 'wattle'].map((kind) => `kit.fence([[-3, -2], [3, -2], [3, 2], [-3, 2], [-3, -2]], { kind: '${kind}', gate: [0, 2] });`)]) {
+        const t = await host.try(put(call));
+        eq(t.report.notes, [], call);
+        check(!/fence/.test(call) || t.recipe.parts.gate, `${call}: it has its gate`);
+        t.drop();
+    }
+    for (const [call, says] of [["kit.tree({ kind: 'fig' });", /one of oak, apple/], ["kit.flowers({ kinds: ['thistle'] });", /kinds are of daisy/], ['kit.fence([[0, 0]]);', /2 to 60 points/], ["kit.box([1, 1, 1], { of: 'foliage' });", /no matter/], ["for (let i = 0; i < 12; i++) kit.tree({ at: [i * 3, 0], high: 9 });", /takes [0-9]+: [0-9]+ for its 12 leavess?/]]) { const { message } = await refused(host.try(put(call))); check(says.test(message), `${call}: ${message}`); }
+});
+
 await test('what only makes something happen has no looks: the deer are called, and come', async () => {
     const t = await host.try({ thing: 'call', put: { name: 'call', text: 'export function step(me, world, dt) { world.callDeer(me, 120); }', x: 12, z: 24, yaw: 0 } });
     eq(t.report.notes, []);

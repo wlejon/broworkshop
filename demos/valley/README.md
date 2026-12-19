@@ -87,7 +87,9 @@ things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
 and `alight` move it, and where it is drawn its wings beat and it banks by
 itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or hung. `kit.heap`
 (`make/heap.js`) piles up coins, lumps or logs on the ground as it lies. `kit.path`
-(`make/path.js`) lays flat stones over it. No grass grows through what lies on
+(`make/path.js`) lays flat stones over it. `kit.tree` and `kit.flowers`
+(`make/plants.js`) grow whole plants, every leaf of them moved by the wind, and
+`kit.fence` (`make/fence.js`) goes round them. No grass grows through what lies on
 the ground (`country.js`, `cover`). `kit.house` (`make/house.js`), `kit.tower` (`make/tower.js`, whole or
 in ruins) and `kit.bridge` (`make/bridge.js`) put whole buildings and bridges together from their
 proportions, to fit the ground they stand on.

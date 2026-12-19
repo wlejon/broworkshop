@@ -160,7 +160,7 @@ await test('a page undoes it, and one that comes back finds it as it is', async 
     eq(again.recipes.post.makes.length, 1);
     again.close();
 });
-check(PROMPT.length < 22000, `the keeper's instructions are ${PROMPT.length} characters`);
+check(PROMPT.length < 24000, `the keeper's instructions are ${PROMPT.length} characters`);
 clearInterval(ticking);
 page.close();
 hub.close();
