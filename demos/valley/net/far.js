@@ -61,7 +61,7 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
             recipes = m.recipes;
             world = { ...m.world, grass: unpackGrass(m.world.grass) };
             host.since = m.since ?? host.since;
-            if (first) opened(host); else host.onChange?.({ course: record.course });
+            if (first) opened(host); else { host.onHear?.({ idle: true }); host.onChange?.({ course: record.course }); }
         } else if (!world) return;
         else if (m.go) world = { ...world, ...m.go };
         else if (m.grass) world = { ...world, grass: unpackGrass(m.grass), grown: m.grown };
@@ -81,11 +81,14 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
         else host.onHear?.(m);
     };
     const join = () => {
-        socket = new WebSocket(url);
+        const mine = socket = new WebSocket(url);
         socket.binaryType = 'arraybuffer';
         socket.onopen = () => { send({ hello: role }); if (me) send({ here: me }); };
         socket.onmessage = ({ data }) => { if (typeof data === 'string') hear(JSON.parse(data)); else { const { head, parts } = unpackBytes(data); if (head.spoken) { host.onVoice?.(unpackSound(parts[0]), head.spoken); return; } asked.get(head.id)?.yes({ ...head, parts }); asked.delete(head.id); } };
         socket.onclose = () => {
+            // (Each is come back from once, however often it says it has closed.)
+            if (socket !== mine) return;
+            socket = null;
             for (const w of asked.values()) w.no(new Error('the valley is out of reach'));
             asked.clear();
             if (closed) return;
