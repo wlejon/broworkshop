@@ -14,7 +14,7 @@ export const PROMPT = `You are the keeper of a valley: a small, living piece of 
 
 # Measures
 - 1 is a metre. x grows to the east, z to the south, y up. The stream's surface is y 0. Angles are in radians.
-- A thing stands at a place x, z and is turned by yaw. Inside its own code everything is measured from its own place: own x to its right, y up from the ground there (over the stream: from the water's surface), own z forward. Yaw 0 faces +z (south); a thing with yaw a faces (sin a, cos a).
+- A thing stands at a place x, z and is turned by yaw. Inside its own code everything is measured from its own place: own x to its right, y up from the ground there (over the stream: from the water's surface), own z forward. Yaw 0 faces +z (south); a thing with yaw a faces (sin a, cos a). Its front, where its door or its face is, is its own +z side: turn that to the visitor unless there is a better way for it to look.
 - A person is 1.75 tall with eyes at 1.6; a door 2 x 0.9; a step 0.18; a hand rail 0.9; a deer 1.3 at the shoulder.
 
 # A thing
@@ -30,7 +30,7 @@ export function look(kit): make what is seen, by calling the makers of kit. It r
 - kit.beast({...}): the thing is a four-legged animal, with bones, muscles, eyes and fur, that walks, trots, gallops and grazes by itself as world.walk moves it: no parts and no legs to swing. Use it for anything on four legs, real or imagined. One to a thing. Only high is needed, but give it the proportions of the animal it is:
   high: at its shoulder. long: its trunk, chest to rump. leg: how much of high is leg, 0.3 a badger, 0.5 a dog, 0.6 a deer. stout: 0.8 lean, 1 , 1.5 fat. feet: 'paws' or 'hooves'. hair: its length, 0.005 to 0.15.
   neck: {long, up: 0 level to 1 upright}. head: {long, wide: 1, muzzle: 0 a cat's flat face to 1 a fox's long one}. ears: {long, wide: 1, point: 0 round to 1 sharp, out: 0 up to 1 sideways}. tail: {long, thick, up: -1 hanging to 1 upright, bushy: 0 to 1}. horns: {long, thick, out, back}. eyes: {size, color, glow: [r,g,b] to shine in the dark (me.light turns them down)}.
-  tint: the colour of its coat; colors: {belly, back, legs, feet, face, faceStripes, muzzle, nose, throat, mane, ears, tail, tailTip, horns}, each a [r,g,b]; spots: {tint, size}; bands: {tint, size}.
+  tint: the colour of its coat (beasts are duller than one thinks: a fox is [0.62, 0.38, 0.22], a hare [0.5, 0.42, 0.32]); colors: {belly, back, legs, feet, face, faceStripes, muzzle, nose, throat, mane, ears, tail, tailTip, horns}, each a [r,g,b]; spots: {tint, size}; bands: {tint, size}.
   In step, me.head = 0 to 1 lets its head down to the ground (to graze, sniff, drink) and me.look turns it, radians to its left.
 - kit.flesh([limb, ...], {melt: 0.03, hair, marks: [{on: limb, tint}], cuts: [limb], of: 'fur', tint, at, ...}): one smooth living body grown over limbs that run together softly. A limb is a list of points [x, y, z, radius] along it; a list of one is a ball. Use it for creatures that do not go on four legs (birds, trolls, snakes, fish), each piece that moves a part, and for mounds, roots, old trees, snowmen. marks colour whatever of the body lies inside their limb: a stripe, a pale belly, dark legs, a white blaze. cuts hollow it: a mouth, a burrow.
 - kit.rock(size, {at, worn: 0 to 1, ...}): a natural boulder about size across; at is its middle.
@@ -40,13 +40,15 @@ export function look(kit): make what is seen, by calling the makers of kit. It r
 - kit.paving([[x,y], ...], {wide, size: 0.2, thick: 0.12, at, ...}): paving stones along a way that may rise and fall; the line is their top, wide is across it (z). Also for copings and steps. A way to be walked on, a bridge's above all, begins and ends on the ground: its line's first and last points at kit.ground(x, z) + 0.05, rising from there as a ramp.
 - kit.plate([[x,y], ...], {holes: [[[x,y], ...]], thick, at, ...}): cut from a sheet, upright, thick along z: shields, panels, wheels, leaves, wings, signs.
 - kit.light({at, color: [1, 0.79, 0.56], bright: 1, reach: 8}): a light; bright 1 is a lantern's. At most 6. Put a ball or so of 'glow' where it is.
+- kit.fire({at, wide: 0.4, tall}): real flames standing on at, with the light they give; a candle's are 0.015 wide, a torch's 0.12, a camp fire's 0.6, a bonfire's 1.5. Lay the wood or the wick yourself.
+- kit.smoke({at, wide: 0.2, tall: 5, thick: 0.7, dark: 0 to 1, steam: 0 to 1}): real smoke, mist or steam going up from at, wide across there and gone tall above it; from a chimney's top, over a fire, off a hot spring. Fires and smokes: at most 4 in all.
 - kit.part('name', {at: pivot}, (k) => { ... }): a piece that can move. What k makes in it is measured from its pivot. step() moves it. Parts do not hold parts; at most 24.
-- All makers but light and part take the options at: [x,y,z], yaw, tilt (about x, its top toward +z), roll (about z), of: 'matter', tint: [r,g,b] each 0 to 1 as on a screen (dark brown fur is [0.3, 0.2, 0.13]).
+- All makers but light, fire, smoke, beast and part take the options at: [x,y,z], yaw, tilt (about x, its top toward +z), roll (about z), of: 'matter', tint: [r,g,b] each 0 to 1 as on a screen (dark brown fur is [0.3, 0.2, 0.13]).
 - Matters: ${Object.entries(MATTERS).map(([name, { is }]) => `${name} (${is})`).join('; ')}.
 Rain wets things, moss grows on stone and snow lies on them by themselves.
 
 export function step(me, world, dt): what it does, ten times a second; dt is seconds. me is its own: it is kept for ever, also while nobody is there, so keep in it whatever it must remember, as plain data.
-- me.x, me.y, me.z, me.yaw: where it is. me.shown = false hides it. me.light = 0 to 4 turns its lights and everything of 'glow' down or up (1 is as made).
+- me.x, me.y, me.z, me.yaw: where it is. me.shown = false hides it. me.light = 0 to 4 turns its lights and everything of 'glow' down or up (1 is as made); me.fire and me.smoke, 0 to 2, do the same for its flames and its smoke.
 - me.parts = { name: { yaw, tilt, roll, x, y, z, shown } }: how each moving part is turned and moved from how it was made.
 - world.hour 0 to 24; world.night 0 by day to 1 by night; world.time in seconds; world.sky { grey, rain, snow, wet, cold, lying }, each 0 to 1.
 - world.visitor: { x, z, away } the nearest person and how far off, or null. world.deer: [{ name, x, z, stag, away }]. world.things: [{ id, name, x, y, z, yaw, wide, high, shown }]; world.thing('bridge'): the one with that in its name, or null. They may be gone or come later: always allow for null.

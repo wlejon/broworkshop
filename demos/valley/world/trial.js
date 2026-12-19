@@ -1,13 +1,16 @@
 // trial.js — what a thing comes to, before it is let into the world: a day and
 // a night of it lived through on a copy, and what it did there told in words
 // and numbers, so that whoever made it need not go and look for themselves.
-import { STEP, coveredAt, standing, topAt } from "/app/world/solid.js";
+import { STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
 
 const DAY = 86400, AT = { noon: 12.5, dusk: 20.8, midnight: 0.5, dawn: 6.5 };
 /** s lived through at each of those hours, and with someone close by. */
 const LIVES = 40, CLOSE = 20;
 /** ms a tenth of a second of it may take, on the whole. */
 const SLOW = 2;
+
+/** How far off one stands to see a thing `size` m, [x, y, z]. */
+export const offOf = (size) => Math.min(45, Math.max(1.6, 0.95 * Math.max(size[0], size[2], size[1] * 1.4) + 1.2));
 
 const of1 = (v) => Math.round(v * 10) / 10;
 
@@ -30,6 +33,39 @@ function footing(p, land) {
     if (least > 0.5 && !p.code.step) notes.push({ wrong: `it hangs in the air: its lowest is ${of1(least)} m above the ground under it. kit.ground(x, z) is how high the ground is` });
     if (n && buried / n > 0.75) notes.push({ wrong: `it is under the ground: its top is at ${of1(box[4] - home.y)} and the ground stands higher there. kit.ground(x, z) is how high the ground is` });
     return notes;
+}
+
+/** Whether the stream still gets by it: where the most of it is stopped, from bank to bank. */
+function stream(p, land) {
+    const { box } = p.solid;
+    if (p.code.step && Math.hypot(p.me.x - p.home.x, p.me.z - p.home.z) > 0.2) return [];
+    for (let z = box[2]; z <= box[5]; z += 0.2) {
+        let wet = 0, open = 0;
+        const mid = land.middle(z), half = land.halfWidth(z);
+        for (let x = mid - half; x <= mid + half; x += 0.2) {
+            const bed = land.landAt(x, z);
+            if (bed > -0.08) continue;
+            wet++;
+            if (!fullAt([p.solid], x, z, Math.max(bed + 0.1, -0.2), 0.25)) open++;
+        }
+        if (wet > 4 && open < 0.2 * wet) return [{ note: 'it stops the stream from bank to bank, as a dam does: no water can get by it. If it is not to be a dam, leave an opening over most of the stream\'s width, from its bed to at least 1 m over the water (an arch springs from the banks, its curve in the outline of both walls, and nothing is put in under it)' }];
+    }
+    return [];
+}
+
+/** The ways (radians, sixteen round it) from which a thing is seen with nothing in between: an eye `off` m away. */
+function clear(p, me, land, solids) {
+    const off = offOf(p.size), ways = [], others = solids.filter((s) => s !== p.solid), high = me.y + Math.min(p.size[1] * 0.45, 8);
+    for (let k = 0; k < 16; k++) {
+        const way = k * Math.PI / 8, x = me.x + off * Math.sin(way), z = me.z + off * Math.cos(way), y = Math.max(0, land.landAt(x, z)) + 1.6;
+        let free = !fullAt(solids, x, z, y - 0.3, y + 0.3);
+        for (let t = 0.05; free && t < 0.8; t += 0.04) {
+            const px = x + t * (me.x - x), pz = z + t * (me.z - z), py = y + t * (high - y);
+            if (fullAt(others, px, pz, py - 0.1, py + 0.1) || land.landAt(px, pz) > py) free = false;
+        }
+        if (free) ways.push(way);
+    }
+    return ways;
 }
 
 /**
@@ -87,9 +123,9 @@ function crowding(id, placed) {
  */
 export function report({ id, world, about, placed, go, on }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
-    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...crowding(id, placed)] : [];
+    const notes = p ? [...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? stream(p, land) : []), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
-    const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }) }); };
+    const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }), clear: p ? clear(p, p.me, land, solids) : [] }); };
     const where = (m) => {
         const deep = -land.landAt(m.x, m.z), top = topAt(solids, m.x, m.z, land.landAt(m.x, m.z));
         return `${of1(m.x)}, ${of1(m.z)}${deep > 0.02 ? ' in the stream' : ''}${coveredAt(solids, m.x, m.z, m.y) ? ', under cover' : top > land.landAt(m.x, m.z) + 0.4 && m.y > land.landAt(m.x, m.z) + 0.3 ? ', up on something' : ''}`;

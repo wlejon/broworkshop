@@ -17,6 +17,7 @@ import { treadAt } from "/lib/nature/walk.js";
 import { noise, smooth } from "/lib/nature/noise.js";
 import { createCountry, relay } from "/app/country.js";
 import { createFooting, createHerd } from "/app/herd.js";
+import { darkAt } from "/app/world/core.js";
 import { createHands } from "/app/hands.js";
 import { createPace } from "/app/pace.js";
 import { createThings } from "/app/things.js";
@@ -208,7 +209,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
         breeze.update(dt);
         clouds.update(dt, breeze.way, eye);
         herd.follow(world.herd, age, Math.min(dt, 0.1));
-        things.update(world.things, dt, wet, age);
+        things.update(world.things, dt, wet, age, breeze, grey, darkAt(h));
         footing.tidy();
         if (world.grown !== drawn) regrow();
     };

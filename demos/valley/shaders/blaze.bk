@@ -1,0 +1,86 @@
+// Flames, from a candle's to a bonfire's, marched through a box that stands
+// about them: tongues torn out of a body that narrows as it rises, carried up
+// faster the higher, yellow in the thick of it and red where it frays.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import noise;
+
+struct Params {
+    foot: vec3<f32>,    // where it burns
+    t: f32,
+    wide: f32,          // half as wide as it is at its foot, m
+    tall: f32,          // how high its tongues reach, m
+    lit: f32,           // how far up it is, 0..1 and over
+    bright: f32,        // how bright it is, by how bright the hour is seen to be
+    lean: vec2<f32>,    // how far it is carried off by its top, of its height
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+const STEPS: i32 = 28;
+
+// How hot it is at q, from its foot: 0 where there is no flame.
+fn heat(q: vec3<f32>) -> f32 {
+    let y = q.y / params.tall;
+    if (y < 0.0 || y > 1.4) { return 0.0; }
+    // Its tongues climb, and are drawn out long; small fires flicker faster.
+    let k = 0.26 / sqrt(params.wide * params.tall + 0.004);
+    let quick = params.t * 0.5 / sqrt(params.tall + 0.15);
+    let p = vec3<f32>(q.x, q.y * 0.3, q.z) * k;
+    let big = noise::at(field, p - vec3<f32>(0.0, quick * 0.7, 0.0)).x - 0.5;
+    let fine = noise::at(field, p * 2.3 + vec3<f32>(0.31, -quick * 1.9, 0.17)).x - 0.5;
+    // It wavers from its foot up, and leans on the air.
+    let w = 3.4 * y - params.t * 3.6 / sqrt(params.tall + 0.15);
+    let sway = vec2<f32>(sin(w), cos(0.83 * w + 1.3)) * (0.22 * y * params.wide) + params.lean * (y * params.tall);
+    // Bellied out a little over its foot, then in to a point.
+    let body = params.wide * (0.8 + 0.9 * y) * (1.0 - smoothstep(0.1, 1.15, y) * 0.9);
+    let r = length(q.xz - sway) / max(body, 1e-4);
+    // Split into tongues, the deeper the higher.
+    let torn = (big * 3.6 + fine * 1.8) * (0.35 + 1.3 * y);
+    return clamp(0.85 - r * r * 0.9 - 0.75 * y * y + torn, 0.0, 1.0) * smoothstep(0.0, 0.05, y) * smoothstep(1.4, 1.0, y);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let dist = max(length(v.world_pos), 1e-3);
+    let dir = v.world_pos / dist;
+    let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
+    let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
+    let jitter = fract(52.9829189 * fract(dot(v.pixel + 5.588 * floor(fract(params.t * 1.7) * 61.0), vec2<f32>(0.06711056, 0.00583715))));
+    // Through the ball it keeps within.
+    let mid = params.foot + vec3<f32>(0.0, 0.6 * params.tall, 0.0) - scene::camera.eye_world.xyz;
+    let reach = 0.72 * params.tall + 2.0 * params.wide;
+    let b = dot(dir, mid);
+    let h = b * b - dot(mid, mid) + reach * reach;
+    var near_t: f32 = 0.0;
+    var far_t: f32 = 0.0;
+    if (h > 0.0) {
+        near_t = max(b - sqrt(h), 0.0);
+        far_t = min(b + sqrt(h), far);
+    }
+    let step = max(far_t - near_t, 0.0) / (STEPS as f32);
+    let eye = scene::camera.eye_world.xyz - params.foot;
+    var light: vec3<f32> = vec3<f32>(0.0);
+    var through: f32 = 1.0;
+    for (var i: i32 = 0; i < STEPS; i += 1) {
+        if (step <= 0.0 || params.lit <= 0.0) { break; }
+        let hot = heat(eye + dir * (near_t + step * (i as f32 + jitter)));
+        if (hot <= 0.01) { continue; }
+        let c = mix(vec3<f32>(1.0, 0.16, 0.015), vec3<f32>(1.0, 0.52, 0.12), smoothstep(0.1, 0.75, hot));
+        let pass = exp(-hot * step * 1.7 / params.wide);
+        light += c * ((0.35 + 1.5 * hot) * through * (1.0 - pass));
+        through *= pass;
+    }
+    let cover = 1.0 - through;
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.roughness = 1.0;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.0;
+    out.emissive = light * (params.bright * min(params.lit, 1.5)) / max(cover, 1e-3);
+    out.alpha = cover * min(params.lit * 2.0, 1.0);
+    return out;
+}

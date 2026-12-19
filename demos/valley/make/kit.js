@@ -12,7 +12,7 @@ import { arch, curve, paving, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 
 /** The most a recipe may hold. */
-export const MOST = { makes: 3000, lights: 6, parts: 24, triangles: 400000, reach: 60 };
+export const MOST = { makes: 3000, lights: 6, airs: 4, parts: 24, triangles: 400000, reach: 60 };
 
 const round = (v) => Math.round(v * 1e4) / 1e4;
 const say = (v) => { if (typeof v === 'number') return String(v); try { return JSON.stringify(v)?.slice(0, 60) ?? String(v); } catch { return String(v); } };
@@ -81,11 +81,15 @@ const options = (o, what, known) => {
  * place, turned as it is. recipe() is what was made.
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
-    const makes = [], lights = [], parts = {}, chance = random(seed * 6151 + 5);
+    const makes = [], lights = [], airs = [], parts = {}, chance = random(seed * 6151 + 5);
     let part = null, seeds = seed * 100, beast = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
+    };
+    const air = (a) => {
+        if (airs.length >= MOST.airs) throw new RangeError(`a thing has ${MOST.airs} fires and smokes at most`);
+        airs.push({ ...(part ? { part } : {}), ...a });
     };
     const seedOf = (o, what) => (o.seed === undefined ? ++seeds : want.number(o.seed, `${what}'s seed`, 0, 1e6));
 
@@ -169,6 +173,18 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (lights.length >= MOST.lights) throw new RangeError(`a thing has ${MOST.lights} lights at most`);
             lights.push({ ...(part ? { part } : {}), at: want.at(o.at ?? [0, 1, 0], "light's at"), color: want.color(o.color ?? [1, 0.79, 0.56], "light's color"), bright: want.number(o.bright ?? 1, "light's bright", 0, 20), reach: want.number(o.reach ?? 8, "light's reach", 0.5, 40) });
         },
+        /** Smoke or steam going up from `at`, `wide` m across there and gone `tall` m up (airs.js). */
+        smoke(o) {
+            o = options(o, 'smoke', ['wide', 'tall', 'thick', 'dark', 'steam']);
+            const steam = want.number(o.steam ?? 0, "smoke's steam", 0, 1), thick = want.number(o.thick ?? 0.7, "smoke's thick", 0.02, 3);
+            air({ kind: 'smoke', at: want.at(o.at ?? [0, 0, 0], "smoke's at"), wide: want.number(o.wide ?? 0.2, "smoke's wide", 0.02, 3), tall: want.number(o.tall ?? 5, "smoke's tall", 0.2, 14), thick: round(thick * (1 - steam)), steam: round(thick * steam), dark: want.number(o.dark ?? 0.15, "smoke's dark", 0, 1) });
+        },
+        /** Flames standing on `at`, `wide` m across and `tall` m high, with the light they give. */
+        fire(o) {
+            o = options(o, 'fire', ['wide', 'tall']);
+            const wide = want.number(o.wide ?? 0.4, "fire's wide", 0.01, 4);
+            air({ kind: 'fire', at: want.at(o.at ?? [0, 0, 0], "fire's at"), wide, tall: want.number(o.tall ?? 1.6 * wide, "fire's tall", 0.02, 6) });
+        },
         /** The thing is a four-legged animal of these proportions (make/beast.js), which walks as step() moves it. */
         beast(o) {
             if (beast) throw new Error('a thing is one beast: make each animal a thing of its own');
@@ -189,7 +205,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(beast ? { beast } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

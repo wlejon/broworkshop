@@ -18,7 +18,8 @@ export function solidOf(groups, { x, y, z, yaw }) {
             const [a, b, d] = v, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
             const ny = uz * wx - ux * wz, l = Math.hypot(uy * wz - uz * wy, ny, ux * wy - uy * wx);
             if (l < 1e-9) continue;
-            const up = ny / l > 0.6, n = Math.max(1, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz)) / (CELL * 0.7)));
+            // (Nobody walks up what is steeper than 30 degrees: a roof.)
+            const up = ny / l > 0.86, n = Math.max(1, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz)) / (CELL * 0.7)));
             for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
                 const e = i / n, f = j / n, py = a[1] + e * uy + f * wy, key = `${Math.floor((a[0] + e * ux + f * wx) / CELL)},${Math.floor((a[2] + e * uz + f * wz) / CELL)}`;
                 let cell = cells.get(key);
@@ -46,6 +47,14 @@ export function sizeOf(groups) {
 }
 
 const cellAt = (solid, x, z) => (x < solid.box[0] - CELL || x > solid.box[3] + CELL || z < solid.box[2] - CELL || z > solid.box[5] + CELL ? null : solid.cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? null);
+
+/** Whether there is anything of `solids` within (x, z) between heights `from` and `to`. */
+export const fullAt = (solids, x, z, from, to) => solids.some((solid) => {
+    const cell = cellAt(solid, x, z);
+    if (!cell) return false;
+    for (let k = Math.max(0, Math.floor((from - solid.base) / RISE)); k < LAYERS && solid.base + k * RISE < to; k++) if (cell.full[k]) return true;
+    return false;
+});
 
 /** Whether there is anything built at (x, z), at any height. */
 export const builtAt = (solids, x, z) => { for (const solid of solids) if (cellAt(solid, x, z)) return true; return false; };

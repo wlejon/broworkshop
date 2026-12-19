@@ -81,6 +81,23 @@ await test('a bridge that cannot be stepped onto is refused, and one that comes 
     low.drop();
 });
 
+await test('what dams the stream is told of, and what has an arch in it is not', async () => {
+    const put = (outline) => ({ thing: 'weir', put: { name: 'weir', text: `export function look(kit) { kit.wall(${outline}, { thick: 0.6 }); }`, x: land.middle(4), z: 4, yaw: 0 } });
+    const dams = async (outline) => { const t = await host.try(put(outline)), notes = t.report.notes.map((n) => n.wrong ?? n.note).join('; '); t.drop(); return /as a dam does/.test(notes); };
+    const w = land.halfWidth(4) + 1;
+    check(await dams(`[[-${w}, -1.5], [${w}, -1.5], [${w}, 1], [-${w}, 1]]`), 'a wall across it');
+    check(!await dams(`[[-${w}, -1.5], ...kit.curve(${2 * w - 0.8}, 2).map(([x, y]) => [x, y - 1.5]), [${w}, -1.5], [${w}, 1.4], [-${w}, 1.4]]`), 'one with an arch');
+});
+
+await test('fire and smoke go up from a thing, and it is seen from where nothing is in between', async () => {
+    const t = await host.try({ thing: 'pyre', put: { name: 'pyre', text: 'export function look(kit) { kit.box([1, 0.3, 1], { of: "oak" }); kit.fire({ at: [0, 0.3, 0], wide: 0.8 }); kit.smoke({ at: [0, 1.4, 0], steam: 0.5 }); }', x: 26, z: 20, yaw: 0 } });
+    eq(t.report.notes, []);
+    eq(t.recipe.airs.map((a) => a.kind), ['fire', 'smoke']);
+    check(t.report.looks.every((l) => l.clear.length > 12), 'it stands in the open');
+    t.drop();
+    check(/fire has no option hot/.test((await refused(host.try({ thing: 'pyre', put: { name: 'pyre', text: 'export function look(kit) { kit.fire({ hot: 1 }); }', x: 26, z: 20, yaw: 0 } }))).message), 'an option it has not');
+});
+
 await test('an animal is told by its proportions, and what is wrong with them is said', async () => {
     const put = (o) => ({ thing: 'dog', put: { name: 'dog', text: `export function look(kit) { kit.beast(${JSON.stringify(o)}); }\nexport function step(me, world, dt) { world.walk([me.x + 5, me.z + 5], 1, dt); }`, x: 24, z: 20, yaw: 0 } });
     const t = await host.try(put({ high: 0.5, tail: { long: 0.3 }, tint: [0.5, 0.5, 0.5], colors: { belly: [1, 1, 1] } }));

@@ -40,10 +40,10 @@ export function situation(host, land, visitor, since) {
     const { world } = host, lines = [`It is ${hourOf(world.time)} on day ${1 + Math.floor(world.time / 86400)}. The sky: ${skyOf(world.sky)}.`];
     if (visitor?.at) {
         const [x, z] = visitor.at, dx = Math.sin(visitor.yaw), dz = -Math.cos(visitor.yaw);
-        lines.push(`The visitor stands at ${at(x, z)} (the ground there at y ${n(land.landAt(x, z), 2)}) and looks ${wayOf(dx, dz)}. Something that should face the visitor has the yaw that points at them.`);
+        lines.push(`The visitor stands at ${at(x, z)} (the ground there at y ${n(land.landAt(x, z), 2)}) and looks ${wayOf(dx, dz)}.`);
         // (Looked at the sky, "here" is what is before one.)
         const g = visitor.gaze ?? [x + 8 * dx, 0, z + 8 * dz], far = Math.hypot(g[0] - x, g[2] - z), near = Object.entries(world.things ?? {}).map(([id, me]) => [id, Math.hypot(me.x - g[0], me.z - g[2])]).sort((a, b) => a[1] - b[1])[0];
-        lines.push(`"Here" and "there" mean the place they look at: ${at(g[0], g[2])}, ${n(far)} m from them${near && near[1] < 6 ? `, ${near[1] < 2.5 ? 'at' : 'near'} ${near[0]}` : ''}. ${landAbout(land, g[0], g[2])}`);
+        lines.push(`"Here" and "there" mean the place they look at: ${at(g[0], g[2])}, ${n(far)} m from them${near && near[1] < 6 ? `, ${near[1] < 2.5 ? 'at' : 'near'} ${near[0]}` : ''}. A thing put there has its front to the visitor with yaw ${n(Math.atan2(x - g[0], z - g[2]), 2)}. ${landAbout(land, g[0], g[2])}`);
     }
     const things = Object.entries(host.things);
     lines.push(things.length ? `In the valley stand:\n${things.map(([id, t]) => lineOf(id, t, world.things?.[id], host.recipes[id])).join('\n')}` : 'Nothing has been put in the valley yet.');

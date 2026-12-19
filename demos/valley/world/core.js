@@ -21,7 +21,7 @@ const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => M
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** How dark it is at `hour`, 0 by day to 1 by night. */
-const darkAt = (hour) => Math.max(smooth(20, 21.5, hour), smooth(6, 4.8, hour));
+export const darkAt = (hour) => Math.max(smooth(20, 21.5, hour), smooth(6, 4.8, hour));
 
 /**
  * Run the world by `rules`, { name: { begin, step, pass } }, and `things`,
@@ -139,7 +139,7 @@ export function start(rules, things) {
         if (typeof code.look !== 'function' && !code.step) throw new Error('there is no look(kit): every thing that does nothing has one, that makes what is seen of it');
         code.look?.(kit);
         const made = recipe();
-        if (!made.makes.length && !made.beast && !code.step) throw new Error('look(kit) made nothing: call the kit\'s makers in it');
+        if (!made.makes.length && !made.beast && !made.airs && !code.step) throw new Error('look(kit) made nothing: call the kit\'s makers in it');
         const { groups, triangles } = build(made);
         const place = { x, y: base, z, yaw }, solid = solidOf(groups, place);
         const size = made.beast ? beastSize(made.beast) : sizeOf(groups);

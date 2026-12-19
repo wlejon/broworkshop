@@ -3,6 +3,7 @@
 // its lights as the world says they are. Nothing that made a thing runs here.
 import { Beast } from "/lib/nature/beast.js";
 import { hook } from "/lib/nature/build.js";
+import { createAir } from "/app/airs.js";
 import { walkAfter } from "/app/herd.js";
 import { beastFrame } from "/app/make/beast.js";
 
@@ -63,7 +64,9 @@ export function createThings(scene, { textures, size, footing, land }) {
             partOf(l.part).add(node);
             return { node, full: LANTERN * l.bright };
         });
-        return { root, parts, glows, lights, solid, beast: beast ? await walker(thing, beast) : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
+        for (const { part } of thing.recipe.airs ?? []) partOf(part);
+        const airs = await Promise.all((thing.recipe.airs ?? []).map((a, i) => createAir(scene, a, next * 3.7 + 11.3 * i, textures.field)));
+        return { root, parts, glows, lights, airs, solid, beast: beast ? await walker(thing, beast) : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
     }
     /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */
     async function walker({ id, recipe, x, z, yaw }, { lods, hair }) {
@@ -73,7 +76,7 @@ export function createThings(scene, { textures, size, footing, land }) {
         await hook(beast.node, 'beast', { glow: [...(beast.glow ?? [0, 0, 0]), 0], own: next * 7.3, wet });
         return beast;
     }
-    const drop = (body) => { body.gone = true; body.root.destroy(); body.beast?.node.destroy(); };
+    const drop = (body) => { body.gone = true; body.root.destroy(); body.beast?.node.destroy(); for (const a of body.airs) a.destroy(); };
 
     const things = {
         shown,
@@ -99,7 +102,7 @@ export function createThings(scene, { textures, size, footing, land }) {
         /** The land has changed under them. */
         renew() { for (const { body } of shown.values()) if (body?.beast) { const { beast } = body; footing.cover(beast.x, beast.z, 6); beast.creature.place(beast.x, beast.z, beast.yaw); } },
         /** Put each as the world had it `age` s ago: `states` has { x, y, z, yaw, shown, light, parts, going, turn, head, look } by id. */
-        update(states, dt, wetness, age = 0) {
+        update(states, dt, wetness, age = 0, breeze = { way: [1, 0], strength: 0.3 }, grey = 0, dark = 0) {
             for (const [id, { body }] of shown) {
                 const me = states[id];
                 if (!body || !me) continue;
@@ -127,6 +130,12 @@ export function createThings(scene, { textures, size, footing, land }) {
                     part.node.setPosition(part.at[0] + was.x, part.at[1] + was.y, part.at[2] + was.z);
                     part.node.setRotation(...turnOf(was));
                     part.node.visible = to.shown !== false;
+                }
+                for (const a of body.airs) {
+                    const part = body.parts.get(a.part), own = part ? a.at.map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);
+                    const foot = [body.at[0] + own[0] * c + own[2] * s, body.at[1] + own[1], body.at[2] + own[2] * c - own[0] * s];
+                    const full = !root.visible || (part && !part.node.visible) ? 0 : (a.kind === 'smoke' ? me.smoke : me.fire) ?? 1;
+                    a.update(dt, foot, full, breeze, grey, dark);
                 }
                 const lit = me.light ?? 1, up = body.lit + (lit - body.lit) * Math.min(1, dt * KINDLES);
                 if (Math.abs(up - body.lit) > 1e-4) {
