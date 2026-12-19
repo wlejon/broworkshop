@@ -151,6 +151,8 @@ export function createThings(scene, { textures, size, footing, land }) {
                     // (In the air its legs hang.)
                     const hangs = beast.hangs = !!(kind.wings && me.air);
                     if (hangs && root.visible) beast.creature.place(me.x, me.z, body.yaw);
+                    // (And on a seat or a back it is where and as that is.)
+                    else if (me.riding && root.visible && (Math.hypot(me.x - beast.x, me.z - beast.z) > 0.02 || Math.abs(Math.sin((me.yaw - beast.yaw) / 2)) > 0.01)) beast.creature.place(me.x, me.z, me.yaw);
                     if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: hangs ? body.yaw : me.yaw, going: hangs ? 0 : going, turn: hangs ? 0 : turn, down: head, look }, age, Math.min(dt, 0.1), footing);
                 }
                 for (const [name, part] of body.parts) {

@@ -383,6 +383,20 @@ await test('a table is laid, and who takes a place at it sits there', async () =
     for (let k = 0; k < 2; k++) await host.undo();
 });
 
+await test('a string of lanterns hangs over heads and is lit, and of flags is not; and one is picked of a list', async () => {
+    const strung = (o, more = '') => ({ thing: 'strung', put: { name: 'string', text: `export function look(kit) { const s = kit.string(${JSON.stringify(o)}); ${more} }`, ...at, z: 32 } });
+    const line = [[-3, 0], [3, 0]], over = "if (s.at.length !== 7 || s.at.some(([x, y, z]) => y - 0.3 < kit.ground(x, z) + 2)) throw new Error('too low: ' + JSON.stringify(s));";
+    const lamps = await host.try(strung({ line }, over));
+    eq(lamps.report.notes, []);
+    eq(lamps.recipe.lights.length, 4);
+    lamps.drop();
+    const flags = await host.try(strung({ line: [...line, [3, 5]], hang: 'flags' }, "if (!['a', 'b'].includes(kit.pick(['a', 'b']))) throw new Error('picked');"));
+    eq(flags.report.notes, []);
+    eq(flags.recipe.lights.length, 0);
+    flags.drop();
+    check(/2 to 12 points/.test((await refused(host.try(strung({ line: [[0, 0]] })))).message), 'one post is no line');
+});
+
 await test('a scaled beast has teeth and spines, and a dragon needs little told', async () => {
     const t = await host.try({ thing: 'dragon', put: { name: 'dragon', text: 'export function look(kit) { kit.beast({ scaled: true, high: 1.8, wings: {}, tint: [0.1, 0.4, 0.2] }); }', x: 24, z: 20, yaw: 0 } }), { beast } = t.recipe;
     eq(t.report.notes, []);

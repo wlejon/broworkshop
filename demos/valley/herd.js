@@ -57,7 +57,7 @@ export function walkAfter(body, d, age, dt, footing) {
     // It goes as fast as the one it is of, and what it is behind by is made up as it walks.
     const ahead = dx * Math.sin(body.yaw) + dz * Math.cos(body.yaw), walks = d.going > 0.05 || off > 0.5;
     body.going = walks ? Math.max(0, d.going + 1.5 * ahead) : 0;
-    body.turn = walks || Math.abs(d.turn) > 0.02 ? Math.max(-2.5, Math.min(2.5, d.turn + 3 * bent(d.yaw - body.yaw))) : 0;
+    body.turn = walks || Math.abs(d.turn) > 0.02 || Math.abs(bent(d.yaw - body.yaw)) > 0.3 ? Math.max(-2.5, Math.min(2.5, d.turn + 3 * bent(d.yaw - body.yaw))) : 0;
     if (walks && off <= LEAP) body.shift(dx * Math.min(1, 2 * dt), dz * Math.min(1, 2 * dt));
     body.down = d.down;
     body.look = d.look;

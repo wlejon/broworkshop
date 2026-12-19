@@ -14,6 +14,7 @@ import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
 import { castle } from "/app/make/castle.js";
 import { lute } from "/app/make/lute.js";
+import { string } from "/app/make/string.js";
 import { path } from "/app/make/path.js";
 import { heap } from "/app/make/heap.js";
 import { fence } from "/app/make/fence.js";
@@ -302,6 +303,14 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         flowers(o) { return flowers(kit, o ?? {}, want, say, add); },
         /** Bees, butterflies, dragonflies or fireflies (make/swarm.js): a part of their own. */
         swarm(o) { return swarm(kit, o ?? {}, want, say, add, { inside: part, taken: (n) => n in parts, born: (n, when) => { parts[n].when = when; } }); },
+        /** Paper lanterns or flags on a line between posts (make/string.js). Returns how high it is and where each hangs. */
+        string(o) {
+            if (part) throw new Error(`a string of lanterns is not made inside a part (${part})`);
+            nightly ||= o?.hang !== 'flags';
+            return string(kit, o ?? {}, want, say);
+        },
+        /** One of `list`, by chance. */
+        pick(list) { if (!Array.isArray(list) || !list.length) throw new TypeError(`pick: give it a list to pick from, not ${say(list)}`); return list[Math.floor(chance() * list.length)]; },
         /** What a figure plays: a lute, a fiddle or a drum (make/lute.js). */
         lute(o) { return lute(kit, o ?? {}, beast, want, say); },
         /** A fence along the [x, z] points of `line`, over the ground (make/fence.js). */
