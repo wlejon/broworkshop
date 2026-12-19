@@ -118,6 +118,7 @@
         { "dir": "demos/text-lab" },
         { "dir": "demos/triposplat" },
         { "dir": "demos/unit-forge" },
+        { "dir": "demos/valley" },
         { "dir": "demos/video_demo" },
         { "dir": "demos/vision-lab" },
         { "dir": "demos/vlm-lab" },

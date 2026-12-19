@@ -1,0 +1,199 @@
+// place.js — the valley on the page: its world (world/host.js) taken up where
+// it was left, the land and what stands on it drawn from that, and an eye to
+// go about in it. All that is here could be thrown away and made again from
+// the world at any moment, and some of it is whenever the world is changed.
+import { createDay } from "/lib/nature/day.js";
+import { createClouds } from "/lib/nature/clouds.js";
+import { createBreeze } from "/lib/nature/wind.js";
+import { createWeather } from "/lib/nature/weather.js";
+import { createHaze } from "/lib/nature/haze.js";
+import { grid, hook } from "/lib/nature/build.js";
+import { layered, loadScan } from "/lib/nature/scans.js";
+import { createTerrain } from "/lib/nature/terrain.js";
+import { layStones } from "/lib/nature/stones.js";
+import { sow } from "/lib/nature/sward.js";
+import { createLoading } from "/lib/nature/loading.js";
+import { treadAt } from "/lib/nature/walk.js";
+import { noise, smooth } from "/lib/nature/noise.js";
+import { createCountry, relay } from "/app/country.js";
+import { createHerd } from "/app/herd.js";
+import { createHands } from "/app/hands.js";
+import { openWorld } from "/app/world/host.js";
+import { fileStore, shippedRules } from "/app/world/store.js";
+import { REACH } from "/app/world/land.js";
+
+const PARTS = {
+    world: ['finding it as it was left', 0.6], land: ['laying the hills', 1.4], stones: ['gathering stones', 1], grass: ['letting the grass come up', 1.6],
+    water: ['letting the water in', 0.5], sky: ['raising the clouds', 0.5], deer: ['calling the deer', 1.5], light: ['waiting for the light', 0.6],
+};
+
+// The sun's and the moon's ways over the valley (day.js): [hour, elevation, heading].
+const SUN = [[6, 2, 62], [8, 21, 40], [13, 62, -20], [17, 32, -80], [19.5, 6, -108], [20.5, -2.2, -118], [21.2, -7, -125], [22.5, -16, -135], [25, -24, -170], [28, -12, -270], [30, 2, -298]];
+const MOON = [[21, -0.5, 60], [21.6, 2.4, 56], [22.2, 13, 50], [23, 20, 40], [26, 42, 0], [28.4, 6, -60], [30, -8, -80]];
+/** The time of the year, as the plants' hooks have it (year.js): early summer. */
+const YEAR = [0.25, 0, 1, 0.12];
+
+/** The stream's mesh: coloured by its depth, how broken it is, and its current. */
+const waterMesh = (land) => grid(28, 900, (u, v, o) => {
+    const t = v * 2 - 1, z = 620 * Math.sinh(4 * t) / Math.sinh(4), across = (u - 0.5) * 2 * (land.halfWidth(z) + 0.35), x = land.middle(z) + across, depth = -land.landAt(x, z);
+    const bend = (land.middle(z + 0.1) - land.middle(z - 0.1)) / 0.2, l = Math.hypot(bend, 1), w = across / (land.halfWidth(z) + 0.05);
+    const speed = 0.12 + 0.7 * Math.max(0, 1 - w * w);
+    o.p[0] = x; o.p[1] = 0; o.p[2] = z;
+    o.uv[0] = across; o.uv[1] = z;
+    o.c[0] = Math.max(0, depth); o.c[1] = Math.min(1, Math.max(0, 0.25 + 0.25 * smooth(0.2, 0.05, depth) + 0.35 * noise(x * 0.8, 2.2, z * 0.5))); o.c[2] = speed * bend / l; o.c[3] = speed / l;
+});
+
+/** Open the valley whose world is kept in `store` (world/store.js) and goes by the clock `now`, ms. */
+export async function openPlace({ store = fileStore(`${bro.app.dataDir}/valley.json`), now = () => Date.now() } = {}) {
+    const canvas = document.getElementById('stage');
+    const fit = () => { canvas.width = Math.max(320, canvas.clientWidth); canvas.height = Math.max(200, canvas.clientHeight); };
+    fit();
+    addEventListener('resize', fit);
+    const loading = createLoading(PARTS);
+    try { return await make(canvas.getContext('scene'), canvas, loading, store, now); }
+    catch (e) { loading.fail(e); throw e; }
+}
+
+async function make(scene, canvas, loading, store, now) {
+    await loading.step('world');
+    const host = await openWorld({ store, shipped: await shippedRules(), now, seed: 20261219 });
+
+    await loading.step('land');
+    const country = await createCountry(host.course), { land, laying } = country;
+    country.grow(host.world.grass);
+    const scans = Object.fromEntries(['gravel', 'litter', 'earth', 'grass', 'cliff', 'rock', 'moss'].map((n) => [n, loadScan(n)]));
+    const maps = layered([scans.gravel, scans.litter, scans.earth, scans.grass, scans.cliff]);
+    const terrain = await createTerrain(scene, laying, {
+        relief: [scans.gravel, scans.litter],
+        uniforms: { sizes: [scans.gravel.size, scans.litter.size, scans.earth.size, scans.grass.size], rock_size: scans.cliff.size, fine: 0.5, reach: REACH },
+        textures: { scans: maps.matter, reliefs: maps.relief, told: country.told },
+    });
+    terrain.node.setShaderBuffer('meadow', country.grown);
+    const groundAt = (x, z) => land.landAt(x, z);
+
+    // What lies about the eye, laid again whenever the land or the meadow is another.
+    await loading.step('stones');
+    const about = [], rock = { rock: scans.rock.matter, rock_relief: scans.rock.relief, moss: scans.moss.matter };
+    const PEBBLE = { size: 0.3, fine: 0.35, moss_share: 0, bedded: 1 }, COBBLE = { size: 0.45, fine: 0.5, moss_share: 0.25, bedded: 1 };
+    await layStones(scene, laying.layAbout, [
+        { name: 'pebbles', sort: 0, kinds: 2, thick: 260, least: 0.012, most: 0.021, worn: 0.8, rings: [9, 5, 3], reach: [1.6, 4, 14], cell: 2, down: 0.7, look: PEBBLE },
+        { name: 'shingle', sort: 0, kinds: 3, thick: 150, least: 0.021, most: 0.06, worn: 0.8, rings: [12, 6, 3], reach: [2.2, 5.5, 34], cell: 4, down: 0.75, look: PEBBLE },
+        { name: 'cobbles', sort: 1, kinds: 5, thick: 8, least: 0.035, most: 0.2, worn: 0.8, rings: [40, 18, 8], reach: [4, 14, 110], cell: 8, look: COBBLE },
+        { name: 'blocks', sort: 2, kinds: 3, thick: 0.16, least: 0.17, most: 0.75, worn: 0.2, rings: [64, 30, 12], reach: [8, 25, 260], cell: 16, look: { size: scans.rock.size, fine: 0.5, moss_share: 0.5 } },
+    ], about, { maps: rock, look: { hearth: [1e5, 1e5] }, wants: (x, z, side) => country.byStream(x, z, side, 5) });
+
+    await loading.step('grass');
+    const grass = await sow(scene, laying.layAbout, [
+        { name: 'sward', sort: 0, kinds: 4, thick: 84, cell: 2, tall: 0.19, levels: [[42, 9, 1, 0.085, 1.3], [42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [11, 2, 3.2, 0.1, 17]] },
+        { name: 'mid sward', sort: 0, kinds: 4, thick: 15, cell: 5, tall: 0.2, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [22, 2, 2.6, 0.16, 20], [12, 1, 5, 0.22, 46]] },
+        { name: 'far sward', sort: 0, kinds: 4, thick: 6, cell: 12, tall: 0.22, levels: [[42, 4, 1, 0.085, 4], [26, 2, 1.6, 0.085, 10], [26, 2, 2.6, 0.2, 24], [12, 1, 6, 0.32, 60], [6, 1, 13, 0.4, 140]] },
+        { name: 'floor', sort: 1, kinds: 3, thick: 300, cell: 1, tall: 0.17, levels: [[34, 7, 1.1, 0.11, 1.1], [34, 2, 1.1, 0.11, 3.5], [12, 1, 2.6, 0.11, 10]] },
+        { name: 'lip', sort: 2, kinds: 4, thick: 220, cell: 2, tall: 0.2, along: (z) => land.middle(z), levels: [[30, 8, 1.1, 0.07, 1.5], [30, 3, 1.1, 0.07, 7], [10, 2, 3, 0.07, 60]] },
+    ], about, country.within);
+    for (const n of grass) n.setShaderUniform('year', YEAR);
+
+    await loading.step('water');
+    const water = scene.createMesh({ name: 'water', color: [0.04, 0.05, 0.03, 0.5], roughness: 0.04, castsShadow: false, restless: true, data: waterMesh(land) });
+    await hook(water, 'water');
+
+    await loading.step('sky');
+    const sun = scene.createLight({ type: 'directional', castsShadow: true });
+    scene.setTemporalAA({ sharpness: 0.4 });
+    sun.shadowNormalBias = 0.003;
+    scene.setShadowQuality({ pcfTaps: 3 });
+    scene.setSSAO({ radius: 0.15, intensity: 1, bias: 0.005 });
+    scene.setBounce({ voxel: 0.1 });
+    scene.setSSR({ enabled: true, maxDistance: 40, steps: 48, thickness: 0.25 });
+    const clouds = await createClouds(scene, water, sun), breeze = createBreeze(scene);
+    const haze = await createHaze(scene, { density: 0.0016, height: 3.6, water: [water] });
+    const day = createDay(scene, { sun, ground: [0.09, 0.1, 0.06], haze, clouds, sunWay: SUN, moonWay: MOON });
+    const weather = await createWeather(scene, { day, breeze, groundAt });
+
+    await loading.step('deer');
+    const herd = await createHerd(scene, land, host.world.herd);
+
+    const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 46 }, tread = (x, z) => treadAt(land.landAt, x, z);
+    const place = { scene, host, country, land, terrain, water, day, weather, clouds, herd, cam, grass, about, changed: 0 };
+    /** Stand at (x, z), `up` m over the ground, and look at (tx, ty, tz). */
+    place.look = ([x, up, z], [tx, ty, tz], fov = 46) => {
+        const y = Math.max(0, groundAt(x, z)) + up, d = [tx - x, ty - y, tz - z];
+        Object.assign(cam, { eye: [x, y, z], yaw: Math.atan2(d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])), fov });
+        place.push();
+    };
+    place.push = () => {
+        const c = Math.cos(cam.pitch), d = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c];
+        terrain.update(cam.eye);
+        for (const lay of about) lay(cam.eye);
+        scene.setCamera({ eye: cam.eye, target: cam.eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
+    };
+    /** Where the deer are, from farther off than they mind. */
+    place.findDeer = () => {
+        const { each } = host.world.herd, mid = ['x', 'z'].map((k) => each.reduce((s, d) => s + d[k], 0) / each.length);
+        // (From down the valley, a little toward the stream.)
+        const way = [Math.sign(land.middle(mid[1]) - mid[0]) * 0.45, 0.89];
+        let off = 20;
+        while (each.some((d) => Math.hypot(mid[0] + off * way[0] - d.x, mid[1] + off * way[1] - d.z) < 29)) off++;
+        place.look([mid[0] + off * way[0], 1.6, mid[1] + off * way[1]], [mid[0], groundAt(...mid) + 0.8, mid[1]], 26);
+    };
+
+    // The land or the meadow is another: what is drawn of it is made again.
+    let drawn = host.world.grown;
+    const regrow = () => {
+        drawn = host.world.grown;
+        if (!country.grow(host.world.grass)) return false;
+        terrain.node.setShaderBuffer('meadow', country.grown);
+        relay(about, cam.eye);
+        return true;
+    };
+    host.onChange = ({ course }) => {
+        place.changed++;
+        if (!course) return;
+        const over = cam.eye[1] - tread(cam.eye[0], cam.eye[2]);
+        country.turn(course);
+        terrain.refresh();
+        water.updateMesh(waterMesh(land));
+        herd.renew();
+        if (!regrow()) relay(about, cam.eye);
+        // (Whoever stands there stands on it as it is now.)
+        cam.eye = [cam.eye[0], Math.max(tread(cam.eye[0], cam.eye[2]), 0) + over, cam.eye[2]];
+    };
+
+    const hands = createHands(place, canvas);
+    place.hands = hands;
+
+    let last = performance.now(), told = host.world, age = 0, hour = -1;
+    place.update = (dt) => {
+        const { eye } = cam;
+        host.go(eye[1] - groundAt(eye[0], eye[2]) < 6 ? [eye[0], eye[2]] : null);
+        const { world } = host;
+        age = world === told ? age + dt : 0;
+        told = world;
+        const h = world.time / 3600 % 24;
+        if (Math.abs(h - hour) > 0.004) day.apply(hour = h);
+        // (The showers are the world's: what weather.js has of its own is set by them.)
+        const { grey, rain, wet, pour } = world.sky;
+        weather.set({ grey, rain, wet, pour });
+        weather.update(dt, eye);
+        breeze.update(dt);
+        clouds.update(dt, breeze.way, eye);
+        herd.follow(world.herd, age, dt);
+        if (world.grown !== drawn) regrow();
+    };
+    const frame = (now) => {
+        const dt = Math.min(0.1, (now - last) / 1000);
+        last = now;
+        hands.walk(dt, tread);
+        place.push();
+        place.update(dt);
+        hands.update();
+        requestAnimationFrame(frame);
+    };
+    place.findDeer();
+    place.update(0);
+    requestAnimationFrame(frame);
+    addEventListener('pagehide', () => host.close());
+    await loading.step('light');
+    await loading.lift();
+    hands.begin();
+    return place;
+}

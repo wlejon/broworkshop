@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Valley</title>
+<link rel="stylesheet" href="/lib/nature/ui.css">
+<link rel="stylesheet" href="/app/valley.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="told"></div>
+  <div id="hands">
+    <div id="clock"><div id="hour"></div><div id="phase"></div></div>
+    <div class="rule"></div>
+    <button id="move">Move the stream</button>
+    <button id="rules">Rules</button>
+    <div class="rule"></div>
+    <button id="undo">Undo</button>
+    <button id="redo">Redo</button>
+    <div class="rule"></div>
+    <button id="hourOn">An hour on</button>
+    <button id="dayOn">A day on</button>
+    <div class="rule"></div>
+    <button id="deer">Find the deer</button>
+  </div>
+  <div id="editor">
+    <div id="tabs"></div>
+    <textarea id="text" spellcheck="false"></textarea>
+    <div id="wrong"></div>
+    <div id="acts"><button id="apply">Apply</button><button id="shipped">As it came</button><button id="shut">Close</button></div>
+  </div>
+  <div id="cover">
+    <div id="title">VALLEY</div>
+    <div id="line"><div id="compiled"></div><div id="filled"></div></div>
+    <div id="doing">finding the way there</div>
+  </div>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

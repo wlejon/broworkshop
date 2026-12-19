@@ -1,0 +1,21 @@
+/* The valley's own: what is done in it, what is told of it, and its rules. */
+#hands { position: absolute; left: 50%; bottom: 26px; width: 860px; margin-left: -430px; height: 58px; display: none; align-items: center; justify-content: center; box-sizing: border-box; padding: 0 18px; border-radius: 29px;
+    background: linear-gradient(180deg, rgba(24, 34, 42, 0.74), rgba(8, 13, 18, 0.84)); border: 1px solid rgba(var(--glow), 0.28); }
+#hands.shown { display: flex; }
+#hands #clock { width: 104px; }
+#hands button, #editor button { height: 32px; padding: 0 12px; margin: 0 2px; border: 0; border-radius: 16px; background: transparent; color: rgba(226, 240, 250, 0.85); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+#hands button:hover, #editor button:hover { background: rgba(var(--glow), 0.16); color: #fff; }
+#hands button.on, #editor button.on { background: rgba(var(--glow), 0.22); color: rgb(var(--glow)); }
+#hands button:disabled { opacity: 0.35; cursor: default; background: transparent; }
+
+#told { position: absolute; left: 50%; top: 28px; width: 720px; margin-left: -360px; box-sizing: border-box; padding: 10px 22px; border-radius: 18px; text-align: center; font-size: 15px; line-height: 21px; background: rgba(10, 16, 21, 0.72); opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+#told.shown { opacity: 1; }
+#told.aside { left: 24px; margin-left: 0; width: 560px; }
+
+#editor { position: absolute; right: 24px; top: 24px; bottom: 104px; width: 640px; display: none; flex-direction: column; box-sizing: border-box; padding: 12px; border-radius: 16px; background: rgba(8, 13, 18, 0.93); border: 1px solid rgba(var(--glow), 0.28); }
+#editor.shown { display: flex; }
+#tabs, #acts { flex: none; display: flex; }
+#acts { justify-content: flex-end; }
+#text { flex: 1; min-height: 0; margin: 10px 0; padding: 10px; box-sizing: border-box; width: 100%; resize: none; border: 1px solid rgba(var(--glow), 0.18); border-radius: 8px; background: #05090d; color: #d8e6ef; font-family: Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 12px; line-height: 17px; white-space: pre; overflow: auto; user-select: text; -webkit-user-select: text; }
+#wrong { flex: none; display: none; margin-bottom: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; line-height: 18px; background: rgba(120, 40, 30, 0.4); color: #ffcfc4; }
+#wrong.shown { display: block; }

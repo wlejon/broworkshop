@@ -1,0 +1,8 @@
+// The stream's course: how far aside of its bed it has been moved. This is
+// the stream in its bed; one that has been moved is written by world/land.js
+// (courseModule) and put in this one's place as the valley runs (country.js).
+module course;
+
+pub fn shift(z: f32) -> f32 {
+    return 0.0 * z;
+}

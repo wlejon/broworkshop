@@ -1,0 +1,146 @@
+// What lies about the eye, laid down cell by cell as the cells come into
+// reach (lib/nature/around.js): the stream's stones and the grass. `cells`
+// holds four words a cell: its x and z (in cells), its slot, and 1, or 0 for
+// a slot given up.
+import land;
+import laying;
+
+const PI2: f32 = 6.2831853;
+
+// What the valley's rock breaks into: schist greys, rust, slate, pale quartz.
+fn tone_of(r: f32) -> vec3<f32> {
+    if (r < 0.3) { return vec3<f32>(1.3, 1.28, 1.24); }
+    if (r < 0.5) { return vec3<f32>(0.7, 0.7, 0.72); }
+    if (r < 0.65) { return vec3<f32>(1.75, 1.4, 1.1); }
+    if (r < 0.78) { return vec3<f32>(0.8, 0.9, 1.02); }
+    if (r < 0.9) { return vec3<f32>(2.1, 2.04, 1.92); }
+    if (r < 0.96) { return vec3<f32>(1.45, 1.05, 0.82); }
+    return vec3<f32>(3.1, 3.0, 2.85);
+}
+
+// The lowest land under a thing r m about (x, z), so that it lies in a slope and not off it.
+fn under(worn: read_store<f32, 1>, x: f32, z: f32, r: f32) -> f32 {
+    return min(min(land::land_at(worn, x - r, z), land::land_at(worn, x + r, z)),
+               min(land::land_at(worn, x, z - r), land::land_at(worn, x, z + r)));
+}
+
+const PEBBLES: i32 = 0;     // thick on the bar and the bed, thinning into the soil
+const COBBLES: i32 = 1;     // in drifts where the water was quick
+const BLOCKS: i32 = 2;      // few, in the stream and along it
+
+struct Stones {
+    per: i32,             // how many a cell
+    cell: f32,            // a cell's side (m)
+    seed: i32,
+    sort: i32,
+    least: f32,           // their sizes (m), many small and few large
+    most: f32,
+}
+
+@kernel @grid(1)
+fn k_stones(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows: write_store<f32, 1>, spheres: write_store<f32, 1>, s: Stones) {
+    let q = 4 * (g.x() / s.per);
+    let k = g.x() % s.per;
+    let i = cells[q + 2] * s.per + k;
+    if (cells[q + 3] == 0) { laying::none(spheres, i); return; }
+    let cx = cells[q];
+    let cz = cells[q + 1];
+    let d = laying::dice(cx, cz, k, s.seed);
+    let at = laying::spread(k, s.per, d, cx, cz, s.seed);
+    let x = ((cx as f32) + at.x) * s.cell;
+    let z = ((cz as f32) + at.y) * s.cell;
+    let r = laying::die(d, 1u);
+    // (Where the stream ran, till it has greened over, its stones lie yet.)
+    let bare = 1.0 - smoothstep(0.02, 0.4, land::grown(worn, x, z));
+    let e = land::past_edge(x, z);
+    let near = max(smoothstep(5.0, 3.5, e), bare);
+    let soil = land::soil_at(x, z) * (1.0 - 0.9 * bare);
+    var share: f32 = (1.0 - 0.965 * soil) * near;
+    var size: f32 = s.least;
+    var sunk: f32 = 0.28;
+    if (s.sort == PEBBLES) {
+        // (Each sort's own piece of one power law.)
+        size = pow(mix(pow(s.most, -2.3), pow(s.least, -2.3), r), -1.0 / 2.3);
+    } else if (s.sort == COBBLES) {
+        share = smoothstep(-0.1, 0.65, land::noise(x * 0.55, 8.8, z * 0.3)) * (1.0 - 0.96 * soil) * near * mix(1.0, 0.5, step(e, -0.6));
+        size = mix(s.least, s.most, r * r * r * r);
+        sunk = 0.15;
+    } else {
+        share = smoothstep(2.5, 0.5, e) * (0.35 + 0.65 * smoothstep(-0.2, 0.5, land::noise(x * 0.13, 4.1, z * 0.13)));
+        size = min(s.least * pow(1.0 - 0.96 * r, -1.0 / 2.2), s.most);
+        sunk = 0.1;
+    }
+    if (laying::die(d, 3u) >= share) { laying::none(spheres, i); return; }
+    // (On soil a stone is the colour of what has washed over it.)
+    let soiled = mix(vec3<f32>(1.0), vec3<f32>(0.6, 0.5, 0.4), soil * select(s.sort == BLOCKS, 0.0, 1.0));
+    let tone = tone_of(laying::die(d, 4u)) * soiled * (0.8 + 0.4 * laying::die(d, 5u));
+    let turn = vec3<f32>(laying::die(d, 6u) * PI2, (laying::die(d, 7u) - 0.5) * 0.6, (laying::die(d, 8u) - 0.5) * 0.6);
+    laying::put(rows, spheres, i, turn, size, vec3<f32>(x, under(worn, x, z, size * 0.8) + size * sunk, z), vec4<f32>(tone, size), 0.0, size * 1.75);
+}
+
+const SWARD: i32 = 0;       // tufts standing on soil
+const FLOOR: i32 = 1;       // under and between them: last year's blades lying flat, and cushions of moss
+const LIP: i32 = 2;         // the turf's edge along the cut bank, hanging over it (cells along the stream alone)
+
+struct Tufts {
+    per: i32,
+    cell: f32,
+    seed: i32,
+    sort: i32,
+    reach: f32,      // the mesh's: how far out its blades stand, and how tall (m)
+    tall: f32,
+}
+
+@kernel @grid(1)
+fn k_tufts(g: grid<1>, cells: read_store<i32, 1>, worn: read_store<f32, 1>, rows: write_store<f32, 1>, spheres: write_store<f32, 1>, t: Tufts) {
+    let q = 4 * (g.x() / t.per);
+    let k = g.x() % t.per;
+    let i = cells[q + 2] * t.per + k;
+    if (cells[q + 3] == 0) { laying::none(spheres, i); return; }
+    let cx = cells[q];
+    let cz = cells[q + 1];
+    let d = laying::dice(cx, cz, k, t.seed);
+    let at = laying::spread(k, t.per, d, cx, cz, t.seed);
+    var x = ((cx as f32) + at.x) * t.cell;
+    let z = ((cz as f32) + at.y) * t.cell;
+    let yaw = laying::die(d, 1u) * PI2;
+    if (t.sort == LIP) {
+        let back = pow(at.x, 1.6);
+        x = land::lip(z) + land::outward(z) * (0.2 * land::noise(z * 1.9, 3.0, 1.0) + 0.6 * back);
+        // (Turf has to have grown behind a bank before any of it hangs over.)
+        let turf = land::grown(worn, x + 1.2 * land::outward(z), z);
+        if (land::slump(z) > 0.5 || land::noise(z * 1.3, 7.1, 2.0) < -0.35 || laying::die(d, 6u) > turf) { laying::none(spheres, i); return; }
+        let s = 0.65 + 0.6 * laying::die(d, 2u);
+        let over = land::outward(z) * (1.0 - back) * (0.5 + 0.7 * laying::die(d, 3u));
+        laying::put(rows, spheres, i, vec3<f32>(0.0, 0.0, over), s, vec3<f32>(x, land::land_at(worn, x, z) - 0.015, z),
+            vec4<f32>(x, z, (laying::die(d, 4u) - 0.5) * 2.2, 0.22 + 0.4 * laying::die(d, 5u)), 0.0, s * (t.tall + t.reach) * 1.2);
+        return;
+    }
+    let soil = land::soil_at(x, z);
+    if (soil < 0.3) { laying::none(spheres, i); return; }
+    let grown = land::grown(worn, x, z);
+    let slope = land::slope_at(worn, x, z, 0.12);
+    let y = land::land_at(worn, x, z);
+    if (t.sort == FLOOR) {
+        let moss = smoothstep(0.05, 0.4, land::noise(x * 1.1, 14.2, z * 1.1) + 0.4 * land::noise(x * 4.7, 3.2, z * 4.7));
+        let mossy = laying::die(d, 2u) < moss;
+        if (laying::die(d, 3u) > smoothstep(0.35, 0.8, soil) * select(mossy, 1.0, 0.8) * smoothstep(0.0, 0.5, grown) || slope > 0.9) { laying::none(spheres, i); return; }
+        if (mossy) {
+            laying::put(rows, spheres, i, vec3<f32>(0.0, (laying::die(d, 4u) - 0.5) * 0.3, (laying::die(d, 5u) - 0.5) * 0.3), 0.13 + 0.1 * laying::die(d, 6u),
+                vec3<f32>(x, y - 0.004, z), vec4<f32>(x, z, yaw, 6.0 + laying::die(d, 7u) * 0.99), 0.0, 0.07);
+        } else {
+            let side = select(laying::die(d, 4u) < 0.5, -1.0, 1.0);
+            let s = 0.35 + 0.4 * laying::die(d, 5u);
+            laying::put(rows, spheres, i, vec3<f32>(0.0, side * (0.9 + 0.5 * laying::die(d, 6u)), (laying::die(d, 7u) - 0.5) * 0.8), s,
+                vec3<f32>(x, y + 0.004, z), vec4<f32>(x, z, yaw, 0.75 + 0.24 * laying::die(d, 8u)), 0.0, s * 0.3);
+        }
+        return;
+    }
+    // Where it is new or eaten down there are fewer tufts, and those short.
+    let cover = land::grass_at(x, z, soil, slope);
+    if (laying::die(d, 2u) > cover * smoothstep(0.0, 0.7, grown)) { laying::none(spheres, i); return; }
+    let s = (0.6 + 0.55 * cover + 0.25 * land::noise(x * 0.8, 1.1, z * 0.8)) * (0.8 + 0.4 * laying::die(d, 3u)) * mix(0.35, 1.0, grown);
+    // (And what is new is green.)
+    let dry = clamp(0.3 + 0.5 * land::noise(x * 0.16, 4.2, z * 0.16) + 0.25 * land::noise(x * 0.9, 5.2, z * 0.9) - 0.4 * (1.0 - grown), 0.0, 1.0);
+    laying::put(rows, spheres, i, vec3<f32>(0.0), s, vec3<f32>(x, y - 0.012, z), vec4<f32>(x, z, yaw, dry), 0.5 * t.tall * s, s * (0.6 * t.tall + t.reach));
+}
