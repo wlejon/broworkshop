@@ -8,6 +8,9 @@ import { errorResult, textResult } from "/lib/kit/agent.js";
 
 const string = (description) => ({ type: 'string', description }), number = (description) => ({ type: 'number', description });
 
+/** The most copies of a thing that are put there at once. */
+const COPIES = 12;
+
 /** Line `line` of `text`, with the number before it. */
 const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined ? `\nLine ${line} is: ${text.split('\n')[line - 1].trim().slice(0, 200)}` : '');
 
@@ -63,6 +66,31 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
                 if (!/^[a-z][\w-]{0,30}$/.test(id)) return errorResult('id must be one short word in lower case');
                 if (host.rules.includes(id)) return errorResult(`${id} is one of the valley's own rules: change it with edit`);
                 return make(id, { name, x, z, yaw, text: code });
+            },
+        },
+        {
+            name: 'copy',
+            description: 'Put more of a thing that is there at other places: the same code, each with chances (kit.chance, world.chance) and an id of its own. For a row, a ring, a grove or a flock: make the first, look at it, then copy it.',
+            parameters: { type: 'object', properties: { id: string('the thing'), places: { type: 'array', description: `where each is to stand, ${COPIES} at most`, items: { type: 'object', properties: places, required: ['x', 'z'] } } }, required: ['id', 'places'] },
+            async execute(_, { id, places: at }) {
+                const thing = host.things[id], ids = [], notes = [];
+                if (!thing) return drafts.has(id) ? errorResult(`${id} is not there yet: what you wrote of it was refused. Mend it first`) : none(id);
+                if (!Array.isArray(at) || !at.length || at.length > COPIES || !at.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.z))) return errorResult(`places must be 1 to ${COPIES} of { x, z, yaw }, in numbers`);
+                const stem = id.replace(/\d+$/, '');
+                for (const { x, z, yaw = thing.yaw } of at) {
+                    let n = 2;
+                    while (host.things[`${stem}${n}`]) n++;
+                    const own = `${stem}${n}`, t0 = Date.now(), told = (ok, says) => onMade({ id: own, what: 'copied', ok, says, ms: Date.now() - t0, pictures: [] });
+                    try {
+                        const t = await host.try({ thing: own, put: { name: thing.name, text: thing.text, x, z, yaw } }), wrong = t.report.notes.filter((m) => m.wrong).map((m) => m.wrong);
+                        if (wrong.length) { t.drop(); throw new Error(wrong.join('; ')); }
+                        await t.keep();
+                        ids.push(own);
+                        for (const m of t.report.notes) notes.push(`${own}: ${m.note}`);
+                        told(true, '');
+                    } catch (e) { notes.push(`none was put at ${x}, ${z}: ${e.message}`); told(false, e.message); }
+                }
+                return (ids.length ? textResult : errorResult)(`${ids.length ? `There now: ${ids.join(', ')}.` : 'None was put there.'}${notes.length ? ` Mind: ${notes.join('; ')}.` : ''}`);
             },
         },
         {

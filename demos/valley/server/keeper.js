@@ -12,7 +12,7 @@ import { keeperTools } from "/app/server/tools.js";
 const KEEPS = 30000;
 /** Tokens it may write in one turn. */
 const WRITES = 12000;
-const DOING = { make: (a) => `making ${a.name ?? 'something'}`, edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${a.id}`, weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
+const DOING = { make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'making more of them', edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${a.id}`, weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
 
 /**
  * A keeper for the world of `host`. `stream` is an agent's provider that also

@@ -125,6 +125,20 @@ await test('a thing is seen taking shape while it is written', async () => {
     await host.undo();
 });
 
+await test('one is made, and the rest are copies of it', async () => {
+    heard.length = asked.length = 0;
+    lines.push(said('More posts.'), does('copy', { id: 'post', places: [{ x: 15, z: 20 }, { x: 16, z: 24, yaw: 1 }] }), does('copy', { id: 'past', places: [{ x: 15, z: 20 }] }), said('There.'));
+    page.say('More of them');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    const { post, post2, post3 } = host.things;
+    eq([post2.text, post3.text, post2.yaw, post3.x, post3.yaw], [post.text, post.text, post.yaw, 16, 1]);
+    check(/There now: post2, post3\./.test(asked[2].context.messages.at(-1).content[0].text), asked[2].context.messages.at(-1).content[0].text);
+    check(/there is no past/.test(asked[3].context.messages.at(-1).content[0].text));
+    await host.undo();
+    await host.undo();
+    check(!host.things.post2 && !host.things.post3);
+});
+
 await test('a page undoes it, and one that comes back finds it as it is', async () => {
     eq((await page.undo()).says, 'the post was changed');
     const again = await joinWorld(url);
