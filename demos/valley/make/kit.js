@@ -28,6 +28,7 @@ import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { fountain } from "/app/make/fountain.js";
+import { musicbox, piano } from "/app/make/music.js";
 import { hovercraft } from "/app/make/hovercraft.js";
 import { gates, lighthouse } from "/app/make/lighthouse.js";
 import { carpet, trampoline } from "/app/make/play.js";
@@ -428,6 +429,9 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** A rocket on its pad, and a jukebox (make/rocket.js). Each returns how high it is. */
         rocket(o) { if (part) throw new Error(`a rocket is not made inside a part (${part})`); return rocket(kit, o ?? {}, want, say); },
         jukebox(o) { if (part) throw new Error(`a jukebox is not made inside a part (${part})`); return jukebox(kit, o ?? {}, want, say); },
+        /** A music box with its dancer, and an upright piano (make/music.js). Each returns how high it is. */
+        musicbox(o) { if (part) throw new Error(`a music box is not made inside a part (${part})`); return musicbox(kit, o ?? {}, want, say); },
+        piano(o) { if (part) throw new Error(`a piano is not made inside a part (${part})`); return piano(kit, o ?? {}, want, say); },
         /** A trampoline, and a flying carpet (make/play.js). */
         trampoline(o) { if (part) throw new Error(`a trampoline is not made inside a part (${part})`); return trampoline(kit, o ?? {}, want, say); },
         carpet(o) { if (part) throw new Error(`a carpet is not made inside a part (${part})`); return carpet(kit, o ?? {}, want, say); },

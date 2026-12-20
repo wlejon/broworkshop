@@ -11,7 +11,7 @@ import { createMachines } from "/app/sounds/machines.js";
 import { motionsOf } from "/app/sounds/motions.js";
 import { NOISES } from "/app/world/spells.js";
 
-const CRICKETS = 5, TUNES = { lute: 3, fiddle: 2, drum: 1, organ: 2 };
+const CRICKETS = 5, TUNES = { lute: 3, fiddle: 2, drum: 1, organ: 2, band: 2, piano: 1, musicbox: 1 };
 /** Who sings, how much at the hour `h` (0 to 24), and how loud one is. */
 const SINGERS = {
     willowWarbler: { when: (h) => smooth(7, 9, h) * smooth(18, 15, h), loud: 0.8 },

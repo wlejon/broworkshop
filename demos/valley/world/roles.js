@@ -16,7 +16,7 @@ const oneOf = (...all) => (v) => (all.includes(v) ? null : `one of ${all.join(',
 const place = (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? null : 'a place [x, z]');
 
 /** What can play (sounds/tunes.js). */
-export const PLAYED = ['organ', 'lute', 'fiddle', 'drum'];
+export const PLAYED = ['organ', 'band', 'piano', 'musicbox', 'lute', 'fiddle', 'drum'];
 /** How one goes who is driven. */
 export const WAYS = ['walk', 'fly', 'roll', 'sail', 'work'];
 /** What a panel of the valley's own can show. */
@@ -41,7 +41,7 @@ export const ROLES = {
     tells: { says: "a clock: its parts 'hour' and 'minute', made pointing up and facing +z, show the valley's hour; with strikes, it strikes it", has: { strikes: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
-    plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground; near: only while someone is so near, m. Touched with E it stops and starts`, has: { tune: oneOf(...PLAYED), loud: number(0.1, 3), near: number(1, 100) } },
+    plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground; near: only while someone is so near, m. Touched with E it stops and starts, and what turns on it; quiet: true, it waits for the first touch`, has: { quiet: (v) => (typeof v === 'boolean' ? null : 'true or false'), tune: oneOf(...PLAYED), loud: number(0.1, 3), near: number(1, 100) } },
     takes: { says: "a portal: who goes through it is at to, [x, z] or a thing's id; left out, at the nearest other portal, so that two are a pair", has: { to: (v) => (Array.isArray(v) ? place(v) : word(v)) } },
     bounces: { says: 'throws the visitor up who leaps on it, higher each time they hold Space, up to high m: a trampoline, a giant mushroom, a bouncy castle. Its top is flat and no higher than 0.5 m, or there is a step to it', has: { high: number(0.5, 60) } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
@@ -195,7 +195,8 @@ const DO = {
     // (Only how it turns is told: where it is drawn it goes by the time there, things.js.)
     turns(me, world, dt, { part, rate = 8, about = 'y', wind = false }, p) {
         const names = Object.keys(p.recipe.parts), name = names.includes(part) ? part : names.find((n) => /sail|wheel|turn|carousel|vane/.test(n)) ?? names[0];
-        me.turns = name ? { part: name, rate, about, wind } : null;
+        // (A music box's dancer stands while it is silent: see plays.)
+        me.turns = name && !me.hushed ? { part: name, rate, about, wind } : null;
     },
     sways(me, world, dt, { part, far = 0.4, rate, about = 'x', ridden = false }, p) {
         // (A part it has not got does not sway, and nothing else does in its stead.)
@@ -217,7 +218,8 @@ const DO = {
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
     // (One sits down where one is, self.js; and music is heard there, sounds/sound.js.)
     seats() {},
-    plays(me, world, dt, { tune = 'organ', loud = 1, near }) {
+    plays(me, world, dt, { tune = 'organ', loud = 1, near, quiet = false }) {
+        me.hushed ??= quiet;
         if (me.pressed === 'touch') { me.hushed = !me.hushed; world.sound('click'); }
         const on = !me.hushed && (!near || Boolean(world.visitor && world.visitor.away < near));
         me.plays = !on ? null : me.plays?.tune === tune && me.plays.loud === loud ? me.plays : { tune, loud };

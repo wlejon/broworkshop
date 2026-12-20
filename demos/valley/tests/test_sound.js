@@ -8,8 +8,9 @@ import { openPlace } from "/app/place.js";
 import { createSound } from "/app/sounds/sound.js";
 import { tune } from "/app/sounds/tunes.js";
 import { made } from "/app/tests/worlds.js";
+import { PLAYED } from "/app/world/roles.js";
 
-for (const kind of ['lute', 'fiddle', 'drum', 'organ']) {
+for (const kind of PLAYED) {
     const sr = 16000, s = tune(sr, kind, 1), rms = Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length);
     check(s.every(Number.isFinite) && Math.abs(rms - 0.1) < 0.005, `${kind}: its level is ${rms}`);
     let most = 0;

@@ -45,6 +45,8 @@ const MEASURES = {
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
     tank: [['long', 'Length', 5.6, 1.5, 14], ['gun', 'Gun', 3, 0.8, 5]],
     rocket: [['high', 'Height', 8, 2, 30], ['fins', 'Fins', 4, 2, 8]],
+    musicbox: [['wide', 'Width', 0.9, 0.25, 6]],
+    piano: [['high', 'Height', 1.3, 0.4, 6]],
     hovercraft: [['long', 'Length', 4.4, 2, 14], ['blades', 'Blades', 4, 2, 6]],
     lighthouse: [['high', 'Height', 11, 5, 30], ['wide', 'Width', 4.2, 2.6, 9], ['bands', 'Bands', 2, 0, 6]],
     gates: [['wide', 'Width', 3.4, 1.2, 10], ['high', 'Height', 2.3, 0.8, 6]],

@@ -146,7 +146,9 @@ export const KINDS = {
     gong: build('the gong', 'magic', { kind: 'gong' }, { answers: { how: 'swings', sound: 'gong' } }),
     tank: build('the tank', 'tank', {}, motor(4, 10)),
     rocket: build('the rocket', 'rocket', {}, { answers: { how: 'launches' } }),
-    jukebox: build('the jukebox', 'jukebox', {}, { plays: { tune: 'organ', near: 9 }, turns: { part: 'record', rate: 33 } }),
+    jukebox: build('the jukebox', 'jukebox', {}, { plays: { tune: 'band', near: 9 }, turns: { part: 'record', rate: 33 } }),
+    'music box': build('the music box', 'musicbox', {}, { plays: { tune: 'musicbox', quiet: true }, turns: { part: 'dancer', rate: 14 } }),
+    piano: build('the piano', 'piano', {}, { plays: { tune: 'piano', quiet: true } }),
     submarine: build('the submarine', 'submarine', {}, { drives: { how: 'sail', speed: 2.5, run: 6, seat: 'bridge' } }),
     treehouse: build('the treehouse', 'treehouse', {}, { seats: {} }),
     hovercraft: build('the hovercraft', 'hovercraft', {}, motor(6, 15)),
@@ -176,7 +178,7 @@ export const GROUPS = {
     'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'fork lift', 'crane', 'tank', 'cannon', 'ballista', 'harpoon gun', 'catapult', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'rocket', 'ship', 'boat', 'submarine', 'hovercraft'],
     Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'flying carpet', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'trampoline', 'clock', 'street clock', 'jukebox', 'chest'],
+    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'trampoline', 'clock', 'street clock', 'jukebox', 'music box', 'piano','chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);

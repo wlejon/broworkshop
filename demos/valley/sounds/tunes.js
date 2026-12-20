@@ -4,6 +4,7 @@
 // beast breathes out.
 import { random } from "/lib/nature/noise.js";
 import { drift, filtered, level, white } from "/lib/nature/voices.js";
+import { band, musicbox, piano } from "./bands.js";
 
 const TAU = 2 * Math.PI;
 /** The notes of D dorian, Hz, the 0th its D below middle C. */
@@ -68,9 +69,12 @@ function waltz(sr, seed) {
     return level(filtered(out, sr, 'low', 6500), 0.1);
 }
 
-/** A tune of `kind`, 'lute', 'fiddle', 'drum' or 'organ'. */
+/** A tune of `kind`, 'lute', 'fiddle', 'drum', 'organ', 'band', 'piano' or 'musicbox'. */
 export function tune(sr, kind, seed) {
     if (kind === 'organ') return waltz(sr, seed);
+    if (kind === 'band') return band(sr, seed);
+    if (kind === 'piano') return piano(sr, seed);
+    if (kind === 'musicbox') return musicbox(sr, seed, tuneOf(seed, FAIR), pipe);
     const { melody, under, long } = tuneOf(seed), sixth = 0.215, n = Math.round(long * sixth * sr), out = new Float32Array(n), rnd = random(seed * 131 + 17);
     const when = (at) => Math.round((at * sixth + 0.012 * rnd()) * sr), put = (i, v) => { out[((i % n) + n) % n] += v; };
     if (kind === 'lute') for (const { at, step, loud } of [...melody, ...under]) {

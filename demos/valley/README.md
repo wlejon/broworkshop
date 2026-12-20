@@ -22,7 +22,8 @@ Ctrl+Z undoes the last change and Ctrl+Shift+Z does it again. E gets on what can
 be ridden or driven, and off it; C shows what you are or ride from behind, and
 what flies rises with Space and sinks with X. E also touches what heeds it: a thing
 with the role `answers` or `plays`, or whose code looks for `me.pressed === 'touch'`,
-at its spot 'button' if it has one. So a jukebox stops and starts, a gong swings, and
+at its spot 'button' if it has one. So a jukebox, a music box and a piano (`make/music.js`, their tunes
+`sounds/bands.js`) stop and start, a gong swings, and
 the rocket (`make/rocket.js`) flies off its pad and comes back down. W goes up a
 ladder (`kit.ladder`, `world/ladders.js`) one walks up to, as that of `kit.treehouse`
 (`make/treehouse.js`), and Space lets go of it. Who leaps on a thing with the role
