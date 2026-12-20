@@ -25,6 +25,7 @@ import { chest } from "/app/make/chest.js";
 import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
 import { carousel } from "/app/make/carousel.js";
+import { ferris } from "/app/make/ferris.js";
 import { mill } from "/app/make/mill.js";
 import { rails } from "/app/make/rails.js";
 import { train } from "/app/make/train.js";
@@ -374,6 +375,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a carousel is not made inside a part (${part})`);
             return carousel(kit, o ?? {}, want, say);
         },
+        /** A fair's big wheel (make/ferris.js). Returns its heights and how many cars hang on it. */
+        ferris(o) {
+            nightly = true;
+            if (part) throw new Error(`a ferris wheel is not made inside a part (${part})`);
+            return ferris(kit, o ?? {}, want, say);
+        },
         /** A windmill (make/mill.js). Returns its heights, and how long its sails are. */
         mill(o) {
             if (part) throw new Error(`a mill is not made inside a part (${part})`);
@@ -533,6 +540,14 @@ function flesh({ limbs, cuts, marks, melt, fine = 110 }) {
     return kinds.filter((k) => k.i.length);
 }
 
+/**
+ * Into how many sides what is round and `r` m across its half is cut, at least `least` and at most `most`: so
+ * many that it is nowhere flatter than it should be by more than a fifth of a millimetre and the 300th part of it.
+ */
+const roundIn = (r, least, most) => Math.max(least, Math.min(most, Math.ceil(Math.PI / Math.acos(Math.max(0, 1 - (0.0002 + 0.003 * r) / Math.max(r, 1e-4))))));
+/** The angle between `a` and `b`. */
+const apart = (a, b) => { const l = Math.hypot(...a) * Math.hypot(...b); return l < 1e-12 ? 0 : Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / l))); };
+
 /** What each maker's line in a recipe comes to: [shapes, mortar], a shape of its piece's own tint unless it has one. */
 const SHAPES = {
     box({ size: [w, h, d], ease, of }) {
@@ -543,22 +558,26 @@ const SHAPES = {
     },
     beam({ from, to, wide, thick, round: log }) {
         const long = Math.hypot(...to.map((v, i) => v - from[i])), ease = Math.min(0.012, wide * 0.12, thick * 0.12);
-        return [[laid(log ? turned([[0, 0], [wide / 2 - ease, 0], [wide / 2, ease], [wide / 2 * 0.97, long / 2], [wide / 2, long - ease], [wide / 2 - ease, long], [0, long]], 18) : put(board(wide, long, thick, { ease, grain: 'y' }), [0, long / 2, 0]), from, to)]];
+        return [[laid(log ? turned([[0, 0], [wide / 2 - ease, 0], [wide / 2, ease], [wide / 2 * 0.97, long / 2], [wide / 2, long - ease], [wide / 2 - ease, long], [0, long]], roundIn(wide / 2, 8, 32)) : put(board(wide, long, thick, { ease, grain: 'y' }), [0, long / 2, 0]), from, to)]];
     },
     tube({ points, radius, closed }) {
         // (Eased through its points, so that a few are enough.)
         const fine = [], radii = [], n = points.length, of = (k) => points[closed ? (k + n) % n : Math.max(0, Math.min(n - 1, k))], rOf = (k) => (Array.isArray(radius) ? radius[closed ? (k + n) % n : Math.max(0, Math.min(n - 1, k))] : radius);
-        const each = n > 60 ? 2 : 6;
-        for (let k = 0; k < (closed ? n : n - 1); k++) for (let j = 0; j < each; j++) {
-            const t = j / each, [a, b, c, d] = [of(k - 1), of(k), of(k + 1), of(k + 2)];
-            fine.push(b.map((_, i) => 0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t * t * t)));
-            radii.push(rOf(k) + (rOf(k + 1) - rOf(k)) * t);
+        for (let k = 0; k < (closed ? n : n - 1); k++) {
+            const [a, b, c, d] = [of(k - 1), of(k), of(k + 1), of(k + 2)], on = c.map((v, i) => v - b[i]), r = Math.max(rOf(k), rOf(k + 1));
+            // (In as many steps as it bends there, till a step is off the curve by no more than a tenth of how thick it is.)
+            const bends = apart(c.map((v, i) => v - a[i]), on) + apart(on, d.map((v, i) => v - b[i])), each = Math.max(1, Math.min(n > 60 ? 2 : 6, Math.ceil(Math.max(bends / 0.3, Math.sqrt(Math.hypot(...on) * bends / 8 / (0.0004 + 0.1 * r))))));
+            for (let j = 0; j < each; j++) {
+                const t = j / each;
+                fine.push(b.map((_, i) => 0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t * t * t)));
+                radii.push(rOf(k) + (rOf(k + 1) - rOf(k)) * t);
+            }
         }
         if (!closed) { fine.push(of(n - 1)); radii.push(rOf(n - 1)); }
-        return [[wire(fine, (t) => radii[Math.min(radii.length - 1, Math.round(t * (radii.length - 1)))], Math.max(...radii) > 0.04 ? 16 : 8, closed)]];
+        return [[wire(fine, (t) => radii[Math.min(radii.length - 1, Math.round(t * (radii.length - 1)))], roundIn(Math.max(...radii), 6, Math.max(...radii) > 0.12 ? 24 : 16), closed)]];
     },
-    turned: ({ profile }) => [[turned(profile, 40)]],
-    ball: ({ size }) => [[egg(size)]],
+    turned: ({ profile }) => [[turned(profile, roundIn(Math.max(...profile.map(([r]) => r)), 10, 48))]],
+    ball({ size }) { const n = Math.ceil(0.8 * roundIn(Math.max(...size), 12, 60)); return [[egg(size, n, Math.ceil(0.55 * n))]]; },
     flesh: (m) => [flesh(m)],
     rock: ({ size, worn, seed }, plain) => [[ofGrid(stoneMesh(seed, worn, Math.max(6, Math.round((size > 0.5 ? 40 : size > 0.3 ? 22 : 12) * [1, 0.6, 0.4, 0.25][plain])), null, size), size / 2)]],
     wall(m, plain) { const how = { ...m, course: m.course * [1, 1.3, 1.7, 2.3][plain] }, { stones, mortar } = m.round ? roundWall(m.outline, m.thick, m.round, how) : wall(m.outline, m.thick, how); return [stones, mortar]; },

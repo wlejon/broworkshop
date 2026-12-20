@@ -143,7 +143,24 @@ await test('one sits down on a horse of the carousel with E, and goes round and 
     press('e');
     await hold([], 0.5);
     check(!self.other && off() > 4, `one is down beside it: ${off()}`);
+    // The big wheel: one gets into the lowest of its cars, and is taken up by it, looking one way all the while.
     await host.change({ thing: 'fair', put: null });
+    await put('wheel', 'ferris wheel', X - 20, Z + 30);
+    await p.shown();
+    p.look([X - 20, 1.6, Z + 30 + 2.6], [X - 20, 2, Z + 30]);
+    await hold([], 0.5);
+    press('e');
+    await hold([], 0.3);
+    const { parts, spots } = host.recipes.wheel, lowest = Math.min(...Object.values(spots).map((s) => s.at[1])), got = spots[self.self.seat];
+    check(self.self.on === 'wheel' && /^car \d+$/.test(self.self.seat) && got.at[1] < lowest + 6, JSON.stringify(self.self));
+    const hub = parts.round.at[1] + host.world.things.wheel.y, high = cam.eye[1], way = cam.yaw, since = performance.now();
+    check(high < hub, 'it is below the middle that one gets in');
+    while (performance.now() - since < 4000) await hold([], 0.5);
+    check(cam.eye[1] > high + 0.4 && Math.abs(cam.yaw - way) < 0.01, `taken up from ${high} to ${cam.eye[1]}, turned from ${way} to ${cam.yaw}`);
+    press('e');
+    await hold([], 1);
+    check(!self.other, 'and out of it');
+    await host.change({ thing: 'wheel', put: null });
     await put('table', 'table', X - 20, Z + 30);
     await p.shown();
     p.look([X - 20 + 1.6, 1.6, Z + 30 + 1], [X - 20, 1, Z + 30]);

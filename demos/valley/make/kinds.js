@@ -92,6 +92,7 @@ export const KINDS = {
     helicopter: build('the helicopter', 'helicopter', {}, { drives: { how: 'fly', speed: 14, run: 30, seat: 'pilot' } }),
     airship: build('the airship', 'airship', {}, { drives: { how: 'fly', speed: 7, run: 14, seat: 'pilot' } }),
     carousel: build('the merry-go-round', 'carousel', {}, { seats: {}, plays: { tune: 'organ' }, turns: { part: 'round', about: 'y', rate: 5 } }),
+    'ferris wheel': build('the big wheel', 'ferris', {}, { seats: {}, plays: { tune: 'organ', loud: 0.6 }, turns: { part: 'round', about: 'z', rate: 1.4 } }),
     table: build('the table', 'table', {}, { seats: {} }),
     feast: build('the feast', 'table', { laid: true, long: 4 }, { seats: {} }),
     tree: build('the oak', 'tree', {}),
@@ -125,14 +126,14 @@ for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if
 // (What belongs in the stream.)
 for (const k of ['bridge', 'ship', 'boat']) KINDS[k].wet = true;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
-export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, carousel: 10, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, mammoth: 9, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, jet: 10, helicopter: 10, airship: 15, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
+export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, carousel: 10, 'ferris wheel': 14, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, mammoth: 9, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, jet: 10, helicopter: 10, airship: 15, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
 
 /** The kinds as one looks for them, each in one group (catalogue.js). */
 export const GROUPS = {
     Beasts: ['horse', 'winged horse', 'unicorn', 'donkey', 'cow', 'sheep', 'goat', 'pig', 'boar', 'dog', 'cat', 'fox', 'wolf', 'stag', 'deer', 'rabbit', 'mouse', 'squirrel', 'bear', 'lion', 'crocodile', 'elephant', 'mammoth', 'dragon'],
     Birds: ['crow', 'gull', 'eagle', 'owl', 'swan', 'duck', 'hen'],
     People: ['villager', 'woman', 'child', 'king', 'queen', 'wizard', 'witch', 'goblin', 'troll', 'giant'],
-    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'carousel', 'castle', 'bridge'],
+    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'carousel', 'ferris wheel', 'castle', 'bridge'],
     'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'wagon', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'ship', 'boat'],
     Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'gong', 'target'],

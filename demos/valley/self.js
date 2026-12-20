@@ -185,7 +185,7 @@ export function createSelf(place) {
     /** Which of the places on `id` one would sit down at: the nearest to one that is a seat, or any. */
     const nearestSeat = (id) => {
         const recipe = host.recipes[id], it = seen(id), [x, z] = [cam.eye[0], cam.eye[2]], all = Object.entries(placesOn(recipe)), seats = all.filter(([, p]) => p.seat !== undefined);
-        const far = ([name, p]) => { const [a, , b] = placeOn(it, (carried(id, name) ?? p).at); return Math.hypot(a - x, b - z); };
+        const far = ([name, p]) => { const [a, y, b] = placeOn(it, (carried(id, name) ?? p).at); return Math.hypot(a - x, y - cam.feet, b - z); };
         return (seats.length ? seats : all).map((e) => [far(e), e[0]]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
     };
     const eyeOf = () => {

@@ -148,7 +148,9 @@ that it is a thing like any other. What a thing **does** is told in words too
 another, sits on one, opens for who comes near, can be driven, has seats to sit
 down on, plays music, turns round, or shows a panel. A seat on a part that turns
 (`kit.spot` with its `part`) takes along who sits there, as the horses of the
-merry-go-round do (`make/carousel.js`). Roles are data on the thing's record and the world sees to them after the
+merry-go-round do (`make/carousel.js`); parts named `round hung 1` and on are
+taken round by the part `round` and hang upright, as the cars of the big wheel
+do (`make/ferris.js`). Roles are data on the thing's record and the world sees to them after the
 thing's own `step`, so those written by hand can have them as well.
 
 **The visitor** can be any thing there is, or ride and drive one (`self.js`).

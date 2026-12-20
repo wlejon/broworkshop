@@ -20,7 +20,7 @@ const NO_BIRD = { span: 1, high: 1, arm: 0 };
 /** 1/s a light comes up and goes down; m a part may be from where it is told before it is put there at once. */
 const KINDLES = 4;
 /** What goes up and down on a part that goes round: '<its name> up 2' (make/carousel.js). */
-const UP = / up (\d+)$/;
+const UP = / up (\d+)$/, HUNG = / hung (\d+)$/;
 /** How many times brighter what shines is at noon than at midnight, as the eye is then. */
 const BY_DAY = 26;
 
@@ -208,6 +208,11 @@ export function createThings(scene, { textures, size, footing, land }) {
                         const spun = body.parts.get(me.turns.part)?.spun ?? 0;
                         was.yaw = spun;
                         was.y = 0.17 * Math.sin(3 * spun + 2 * Math.PI / 3 * name.match(UP)[1]);
+                    } else if (me.turns && HUNG.test(name) && name.startsWith(`${me.turns.part} hung `)) {
+                        // (The cars of a big wheel are taken round by it, and hang upright, rocking a little.)
+                        const { parts } = body.home.recipe, spun = body.parts.get(me.turns.part)?.spun ?? 0, hub = parts[me.turns.part].at, u = parts[name].at.map((v, i) => v - hub[i]), c = Math.cos(spun), s = Math.sin(spun), rocks = 0.025 * Math.sin(0.0017 * performance.now() + 2.4 * name.match(HUNG)[1]);
+                        if (me.turns.about === 'x') Object.assign(was, { y: u[1] * (c - 1) - u[2] * s, z: u[1] * s + u[2] * (c - 1), tilt: rocks });
+                        else Object.assign(was, { x: u[0] * (c - 1) - u[1] * s, y: u[0] * s + u[1] * (c - 1), roll: rocks });
                     }
                     // (The wheels of what draws them up go into it in the air.)
                     if (body.home.recipe.works?.tucks && /^(wheel|gear)/.test(name)) part.tuck = Math.max(0, Math.min(1, (part.tuck ?? 0) + (me.air ? 0.7 : -1.4) * dt));
