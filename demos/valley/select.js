@@ -15,6 +15,8 @@ const LOOKS = 110, KEPT = 6000;
 const ROUND = 72, BROAD = 0.07;
 /** How bright the rings are in the sun and in the dark. */
 const BRIGHT = [26, 0.5];
+/** What takes a moment, as it is tried first, and what is said meanwhile. */
+const SLOW = { keep: 'It is put through its trial.', fetch: 'It is brought to the chamber.', place: 'It is tried where it is to stand.' };
 const named = (name) => name.replace(/^the /, '').replace(/^./, (c) => c.toUpperCase());
 
 /** A ring that lies on the land, seen in `color`. */
@@ -63,14 +65,19 @@ export function createHand(place, canvas, { self, panels, say }) {
     async function run(a, quiet = false) {
         if (!a) return null;
         if (a.ids?.includes('in hand')) { const ids = a.ids.flatMap((id) => (id === 'in hand' ? [...hand] : [id])); if (!ids.length) { say('Nothing is in hand: touch a thing first.'); return null; } a = { ...a, ids }; }
+        if (a.do === 'room') { await place.rooms?.go(a.to); return null; }
+        // (What is in the satchel is put in the valley: one goes there with it.)
+        if (a.do === 'place' && place.chamber) { const valley = await place.rooms?.go('valley'); return valley && !valley.chamber ? valley.hands.hand.run(a) : null; }
         if (a.at === PICK) { const { at, ...rest } = a; choose(rest); return null; }
         if (a.do === 'select') { if (there(a.id)) take(a.id); return null; }
         if (a.do === 'player') { self.become({ as: a.as ?? null, on: a.on ?? null, seat: null, how: null, speed: null, run: null, eye: null }); return null; }
+        if (SLOW[a.do]) say(SLOW[a.do], 20);
         try {
             const got = await host.act(a);
+            if (got?.fetched) { const chamber = await place.rooms?.go('chamber'); if (chamber?.chamber) { const at = chamber.host.things[got.fetched]; if (at) chamber.look([at.x + 5, 2.2, at.z + 8], [at.x, 0.9, at.z]); chamber.hands.say(`${got.says}.`, 4); } return got; }
             if (!quiet || !got) say(got ? `${got.says[0].toUpperCase()}${got.says.slice(1)}${got.undone || got.again || !got.ids.length ? '.' : '. Ctrl+Z undoes it.'}` : 'There is nothing to undo.', 4);
             // (What was put down new is in hand, to be turned or moved on.)
-            if (got && (a.do === 'put' || a.do === 'copy') && !a.id?.length) take(got.ids[0]);
+            if (got && ((a.do === 'put' && !a.id?.length) || a.do === 'copy' || a.do === 'place')) take(got.ids[0]);
             return got;
         } catch (e) { say(`It stayed as it is: ${e.message}.`, 8); put.delete(a.id); return null; }
     }
@@ -81,8 +88,8 @@ export function createHand(place, canvas, { self, panels, say }) {
     }
     /** Have the place for the act `a` touched: what it moves goes with the cursor till then. */
     function choose(a) {
-        const moves = a.do === 'move', t = host.things[a.id];
-        placing = { a, id: moves ? a.id : null, yaw: moves ? here(a.id)?.yaw ?? t.yaw : null, r: a.id && there(a.id) ? radius(a.id) : a.kind ? 0.35 * roomOf(a.kind) : 1, at: null };
+        const moves = a.do === 'move', item = a.item && host.satchel?.find((i) => i.id === a.item), t = item ?? host.things[a.id];
+        placing = { a, id: moves ? a.id : null, yaw: moves ? here(a.id)?.yaw ?? t.yaw : null, r: item?.size ? Math.max(0.3, 0.5 * Math.hypot(item.size[0], item.size[2])) : a.id && there(a.id) ? radius(a.id) : a.kind ? 0.35 * roomOf(a.kind) : 1, at: null };
         say(`Touch the place for ${t?.name ?? (a.kind ? KINDS[a.kind].name : 'it')}. The wheel turns it; Esc leaves it.`, 8);
     }
     function settle() {
@@ -113,6 +120,7 @@ export function createHand(place, canvas, { self, panels, say }) {
                 ...(drives ? [[living ? 'Ride' : 'Drive', { do: 'player', on: id }]] : []), ...(living ? [['Be it', { do: 'player', as: id }]] : []),
                 ['Move', { do: 'move', id, at: PICK }], ['Copy', { do: 'copy', id, at: PICK }], ['Turn left', { do: 'turn', id, by: Math.PI / 12 }], ['Turn right', { do: 'turn', id, by: -Math.PI / 12 }],
                 ...(t.kind ? [['Smaller', { do: 'size', id, by: 0.8 }], ['Larger', { do: 'size', id, by: 1.25 }]] : []),
+                ...(!place.rooms ? [] : place.chamber ? [['Into the satchel', { do: 'keep', id }]] : [['To the chamber', { do: 'fetch', id }]]),
                 ['Delete', { do: 'remove', ids: [id] }], ['Undo', { do: 'undo' }],
             ],
         });

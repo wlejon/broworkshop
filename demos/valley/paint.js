@@ -22,8 +22,9 @@ export function startPainting(place, packBytes) {
     place.day.apply(place.day.hour);
     const sized = (width, height) => { Object.assign(canvas.style, { width: `${width}px`, height: `${height}px` }); Object.assign(canvas, { width, height }); };
     // (Between pictures it rests: the GPU may be the keeper's mind's too, and a scene is drawn as long as there is one.)
-    const rest = () => { if (!asked) { place.resting = true; sized(16, 9); scene.setRenderScale(0.25); } };
+    const rest = () => { if (!asked) { place.resting = true; sized(16, 9); scene.setRenderScale(0.25); place.park?.(true); } };
     const paint = async ({ id, shots, width = 768, height = 448 }) => {
+        place.park?.(false);
         place.resting = false;
         scene.setRenderScale(1);
         sized(width, height);

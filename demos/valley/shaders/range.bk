@@ -1,0 +1,55 @@
+// The chamber's floor: pale and level, ruled in metres, every fifth line and
+// the two through its middle stronger, so that the size of what stands on it
+// is read off it. Where it is not level (the ramp, the bumps, the canal's
+// banks) it is marked. uv is where it is (m), colour x how far it is from
+// level and y how far under the water.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+
+struct Params {
+    bench: f32,        // how wide the round bench in the middle is (m, from its middle)
+    lit: f32,          // how far its lines shine by themselves, for the dark
+}
+@binding(4, 0) var params: uniform<Params>;
+
+// How much of a pixel `wide` across (m) a line `thick` m thick covers, one every `every` m.
+fn ruled(at: vec2<f32>, wide: vec2<f32>, every: f32, thick: f32) -> f32 {
+    let off = abs(fract(at / every + vec2<f32>(0.5)) - vec2<f32>(0.5)) * every;
+    let w = max(wide, vec2<f32>(1e-5));
+    let c = clamp((vec2<f32>(0.5 * thick) - off) / w + vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(1.0)) * min(vec2<f32>(1.0), vec2<f32>(thick) / w);
+    // (Too fine to be told apart, they are the shade they make together.)
+    let far = smoothstep(vec2<f32>(0.25), vec2<f32>(0.6), w / every);
+    let shade = mix(c, vec2<f32>(thick / every), far);
+    return max(shade.x, shade.y);
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let at = v.uv;
+    let wide = abs(dpdx(at)) + abs(dpdy(at));
+    let fine = ruled(at, wide, 0.25, 0.006) * smoothstep(9.0, 3.0, v.cam_dist);
+    let metre = ruled(at, wide, 1.0, 0.018);
+    let five = ruled(at, wide, 5.0, 0.05);
+    let r = length(at);
+    let edge = max(wide.x, wide.y);
+    let ring = clamp((0.05 - abs(r - params.bench)) / max(edge, 1e-5) + 0.5, 0.0, 1.0);
+    let squares = fract(0.5 * (floor(at.x / 5.0) + floor(at.y / 5.0)));
+    var color = mix(vec3<f32>(0.062, 0.078, 0.1), vec3<f32>(0.07, 0.088, 0.112), step(0.25, squares));
+    // The straight, and what is not level.
+    let lane = step(abs(at.x - 12.0), 3.0);
+    color = mix(color, vec3<f32>(0.03, 0.036, 0.044), lane);
+    let dash = step(abs(at.x - 12.0), 0.08) * step(fract(at.y / 6.0), 0.5);
+    color = mix(color, vec3<f32>(0.75, 0.72, 0.6), dash);
+    color = mix(color, vec3<f32>(0.42, 0.19, 0.05), 0.65 * v.color.x);
+    color = mix(color, vec3<f32>(0.05, 0.13, 0.17), v.color.y);
+    let line = max(max(0.2 * fine, 0.45 * metre), max(0.9 * five, ring)) * (1.0 - 0.5 * v.color.y);
+    let hue = mix(vec3<f32>(0.1, 0.34, 0.5), vec3<f32>(0.85, 0.5, 0.12), ring);
+    out.base_color = mix(color, hue, line);
+    out.roughness = 0.62;
+    out.metallic = 0.0;
+    out.emissive = hue * line * params.lit;
+    return out;
+}

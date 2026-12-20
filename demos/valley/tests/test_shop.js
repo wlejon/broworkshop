@@ -1,0 +1,129 @@
+// What goes from the chamber to the valley: made and tried there, carried in
+// the satchel, and put where it is wanted, tried once more in short; and back.
+// And the keeper's own way of it, seen by a page in either room.
+// Run: scripts/validate.sh demos/valley
+import { check, eq, near, test, done } from "/lib/kit/test.js";
+import { createActs } from "/app/world/acts.js";
+import { openChamber } from "/app/world/chamber.js";
+import { createLand } from "/app/world/land.js";
+import { CANAL } from "/app/world/range.js";
+import { createShop } from "/app/world/shop.js";
+import { openDoor } from "/app/server/door.js";
+import { createHub } from "/app/server/hub.js";
+import { createKeeper } from "/app/server/keeper.js";
+import { joinWorld } from "/app/net/far.js";
+import { made, refused, soon } from "/app/tests/worlds.js";
+
+const v = made(), c = made(), s = made(), valley = await v.open(), chamber = await openChamber({ store: c.store, now: () => c.clock.ms, patience: 8000 });
+const told = [], open = () => createShop({ valley, chamber, store: s.store, onChange: (list) => told.push(list) }), shop = open();
+const there = createActs(valley, { shop }), inside = createActs(chamber, { shop }), me = { at: [25, 20], yaw: 0, gaze: [25, 0, 8] };
+const CRATE = "export function look(kit) { kit.box([1, 1, 1], { of: 'oak', at: [0, kit.ground(0, 0) + 0.5, 0] }); }";
+
+await test('what is made in the chamber is carried, and put in the valley', async () => {
+    const t = await shop.test('crate', { name: 'the crate', text: CRATE });
+    eq(t.wrong, []);
+    await t.keep();
+    check(chamber.things.crate && !valley.things.crate, 'it is in the chamber alone');
+    const { says } = await inside({ do: 'keep', id: 'crate' });
+    check(/in the satchel/.test(says), says);
+    eq([told.at(-1).length, told.at(-1)[0].name, told.at(-1)[0].version, told.at(-1)[0].text], [1, 'the crate', 1, undefined]);
+    const { ids: [id] } = await there({ do: 'place', item: 'crate' }, me);
+    eq([id, valley.things.crate.item, valley.things.crate.version, valley.things.crate.text], ['crate', 'crate', 1, CRATE]);
+    near(Math.hypot(valley.things.crate.x - 25, valley.things.crate.z - 8), 0, 3, 'where one points');
+    const { ids: [other] } = await there({ do: 'place', item: 'crate', x: 34, z: 14 }, me);
+    eq([other, valley.things.crate2.x, valley.things.crate2.z], ['crate2', 34, 14]);
+});
+
+await test('it is found again by whoever opens it', async () => {
+    eq(open().list.map((i) => i.id), ['crate']);
+});
+
+await test('what fails is neither carried nor put there', async () => {
+    const e = await refused(shop.test('loop', { name: 'the loop', text: `${CRATE}\nexport function step() { for (;;); }` }));
+    check(/never came to an end/.test(e.message), e.message);
+    check(/no loop in the chamber/.test((await refused(inside({ do: 'keep', id: 'loop' }))).message));
+    check(/no loop in the satchel/.test((await refused(there({ do: 'place', item: 'loop' }, me))).message));
+    check(/in the valley/.test((await refused(inside({ do: 'place', item: 'crate' }, me))).message), 'nothing is put in the chamber from it');
+    const big = await shop.test('slab', { name: 'the slab', text: 'export function look(kit) { for (const x of [-45, 0, 45]) kit.box([50, 1, 5], { at: [x, 0.5, 0] }); }' });
+    check(big.wrong.some((w) => /too big/.test(w)), JSON.stringify(big.report.notes));
+    big.drop();
+});
+
+await test('what goes over water is made at the canal, and each thing has room', async () => {
+    eq([shop.spot('raft', true).x, shop.spot('crate').x], [CANAL.x, chamber.things.crate.x]);
+    const { x, z } = shop.spot('another');
+    check(Math.hypot(x - chamber.things.crate.x, z - chamber.things.crate.z) > 5, `${x}, ${z}`);
+});
+
+await test('a thing of the valley is brought to the chamber, and taken out of the satchel', async () => {
+    await there({ do: 'put', kind: 'lantern', x: 30, z: 20 });
+    const got = await there({ do: 'fetch', id: 'lantern' });
+    check(chamber.things[got.fetched].kind === 'lantern' && valley.things.lantern, 'it is in both');
+    await inside({ do: 'discard', item: 'crate' });
+    eq([shop.list.length, Boolean(valley.things.crate)], [0, true], 'what stands stays');
+});
+
+// The keeper, with its lines written for it, and a page in each room.
+const log = [], lines = [], said = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], usage: { input: 100, output: 10 }, stopReason: 'stop', timestamp: 0 });
+const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall', id: `c${Math.random()}`, name, arguments: args }], usage: { input: 100, output: 10 }, stopReason: 'toolUse', timestamp: 0 });
+const asked = [], stream = async (context, opts, emit) => { asked.push(structuredClone(context.messages)); await soon(); const line = lines.shift() ?? said('I have no more lines.'); return typeof line === 'function' ? line(emit) : line; };
+const ticking = setInterval(() => { v.clock.ms += 100; c.clock.ms += 100; }, 20), door = openDoor({ port: 0 }), hubs = {};
+let keeper = null;
+const tell = (m, room) => { for (const [name, hub] of Object.entries(hubs)) if (!room || room === name) hub.tell(m); }, hubOf = (who) => Object.values(hubs).find((h) => h.has(who)) ?? hubs.valley;
+for (const [room, world] of Object.entries({ valley, chamber })) hubs[room] = createHub(world, { door, room, act: createActs(world, { shop }), greet: () => ({ satchel: shop.list }), onSay: (text, _, who) => keeper.hear(text, who), onStop: () => keeper.stop() });
+shop.onChange = (satchel) => tell({ satchel });
+keeper = createKeeper(valley, { stream, shop, land: (w) => createLand(w.course), visitor: (who) => hubOf(who).visitorOf(who), become: (who, self) => hubOf(who).tellOne(who, { self }), paint: async () => null, tell, log: (e) => log.push(e) });
+const url = `ws://127.0.0.1:${door.port}`, pages = { valley: await joinWorld(url), chamber: await joinWorld(url, { room: 'chamber' }) }, heard = { valley: [], chamber: [] };
+for (const [room, page] of Object.entries(pages)) page.onHear = (x) => heard[room].push(x);
+const until = async (pred, what) => { for (let i = 0; i < 3000; i++) { if (pred()) return; await soon(5); } throw new Error(`waited in vain for ${what}; ${JSON.stringify(log.slice(-3))}`); };
+const serve = async (room, text, ...todo) => {
+    heard.valley.length = heard.chamber.length = asked.length = 0;
+    lines.push(said('DO: So be it.'), ...todo, said('DONE'));
+    pages[room].say(text);
+    await until(() => heard[room].some((x) => x.idle), 'the keeper to be done');
+    return asked.at(-1).filter((x) => x.role === 'toolResult').map((x) => x.content[0].text).at(-1);
+};
+
+await test('what is asked for in the valley is made in the chamber, and comes to stand there', async () => {
+    pages.valley.here({ at: [25, 20], yaw: 0, gaze: [38, 0, 22] });
+    await until(() => hubs.valley.visitor, 'the visitor to be known');
+    const call = { id: 'stool', name: 'the stool', x: 38, z: 22, yaw: 0, code: CRATE };
+    const says = await serve('valley', 'Make a stool', async (emit) => { emit({ type: 'writing', call: { name: 'make', arguments: { ...call, x: '38', z: '22', yaw: '0' } }, partial: said('') }); await until(() => heard.chamber.some((x) => x.sketch), 'a sketch'); return does('make', call); });
+    check(/the stool \(stool\) is in the valley now/.test(says), says);
+    check(chamber.things.stool && valley.things.stool.item === 'stool' && shop.item('stool'), 'it is in the chamber, the satchel and the valley');
+    const at = heard.chamber.find((x) => x.sketch).sketch, here = heard.valley.find((x) => x.sketch).sketch;
+    check(Math.hypot(at.x, at.z) < 60 && here.x === 38, 'its sketch is on the bench in the one, and where it is to stand in the other');
+    const board = heard.valley.filter((x) => x.making).at(-1).making;
+    eq([board.title, board.done, board.rows.map(([k]) => k)], ['The stool', true, ['Written', 'Trial', 'Size', 'Triangles', 'Satchel', 'Valley']]);
+    await until(() => pages.valley.satchel.some((i) => i.id === 'stool'), 'the page to carry it');
+});
+
+await test('well made and with no room for it there, it is carried, and only its place is asked for', async () => {
+    // (It will not stand where the ground falls to its east.)
+    const land = createLand(valley.course), falls = (x, z) => land.landAt(x + 2, z) - land.landAt(x, z) < -0.1, find = (wants) => { for (let x = 30; x < 120; x += 3) for (let z = -60; z < 60; z += 3) if (falls(x, z) === wants) return { x, z }; return null; };
+    const code = CRATE.replace('{ kit', "{ if (kit.ground(2, 0) < -0.05) throw new Error('it wants higher ground to its east'); kit"), good = find(false);
+    const says = await serve('valley', 'A plinth', does('make', { id: 'plinth', name: 'the plinth', ...find(true), yaw: 0, code }), does('edit', { id: 'plinth', ...good }));
+    const first = asked.at(-1).filter((x) => x.role === 'toolResult').map((x) => x.content[0].text).at(-2);
+    check(/in the satchel, but cannot stand there/.test(first), first);
+    check(/is in the valley now/.test(says) && valley.things.plinth.x === good.x, says);
+    eq(shop.item('plinth').version, 1, 'it was made once');
+});
+
+await test('asked for in the chamber, it is there and in the satchel, and the valley is as it was', async () => {
+    pages.chamber.here({ at: [0, 9], yaw: 0, gaze: [0, 0, 0], room: 'chamber' });
+    await until(() => hubs.chamber.visitor, 'the visitor to be in it');
+    const was = Object.keys(valley.things).join(), says = await serve('chamber', 'A box here', does('make', { id: 'box', name: 'the box', x: 6, z: 9, yaw: 0, code: CRATE }));
+    check(/in the chamber now, and in the satchel/.test(says), says);
+    check(/The visitor is in the chamber now/.test(asked[0].at(-2).content), asked[0].at(-2).content);
+    eq([Object.keys(valley.things).join(), chamber.things.box.x, shop.item('box').name], [was, 6, 'the box']);
+    const back = await serve('valley', 'Put the box there', does('put', { id: 'box', x: 50, z: 24 }));
+    check(/from the satchel/.test(back) && valley.things.box.x === 50, back);
+});
+
+clearInterval(ticking);
+for (const page of Object.values(pages)) page.close();
+for (const hub of Object.values(hubs)) hub.close();
+door.close();
+valley.close();
+chamber.close();
+done('valley: from the chamber to the valley');

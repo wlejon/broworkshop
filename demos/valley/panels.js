@@ -86,7 +86,7 @@ export function createPanels(place, self, { say, run }) {
             for (const [label, does] of p.buttons) {
                 const b = el('div', String(label).length > 14 ? 'button' : 'button half', label);
                 // (An act is done at once; words are said to the keeper; and its own code hears of either.)
-                b.onclick = () => { if (!mine.has(id)) host.press?.(id, String(label)); if (does && typeof does === 'object') run(does); else if (does) say(String(does)); };
+                b.onclick = () => { if (typeof does === 'function') { does(); return; } if (!mine.has(id)) host.press?.(id, String(label)); if (does && typeof does === 'object') run(does); else if (does) say(String(does)); };
                 all.append(b);
             }
             root.append(all);
@@ -97,6 +97,8 @@ export function createPanels(place, self, { say, run }) {
         shown,
         /** Show the page's own panel `p` by the name `id`, beside those of things; null, it goes. */
         own(id, p) { if (p) mine.set(id, p); else mine.delete(id); looked = 0; },
+        /** They go from the screen, till the next update. */
+        rest() { for (const { root } of shown.values()) root.remove(); shown.clear(); looked = 0; },
         update() {
             const t = performance.now();
             if (t - looked < LOOKS) return;

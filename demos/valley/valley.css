@@ -10,6 +10,11 @@
 #saying.hears { color: rgb(var(--glow)); }
 #about { flex: none; max-width: 240px; margin-left: 14px; font-size: 13px; letter-spacing: 0.4px; color: rgb(var(--glow)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
 #about.shown { display: block; }
+/* The way into the chamber, whose canvas lies where the valley's does, and back. */
+#bench { display: none; width: 100%; height: 100%; }
+#room { flex: none; display: none; margin-left: 14px; padding: 5px 12px; border-radius: 13px; font-size: 12px; letter-spacing: 0.4px; white-space: pre; cursor: pointer; color: rgba(226, 240, 250, 0.8); border: 1px solid rgba(var(--glow), 0.35); }
+#room.shown { display: block; }
+#room:hover { background: rgba(var(--glow), 0.2); color: #fff; }
 
 /* What the keys do to what one is, or is near. */
 #keys { position: absolute; left: 50%; bottom: 84px; width: 560px; margin-left: -280px; text-align: center; font-size: 13px; letter-spacing: 0.4px; color: rgba(226, 240, 250, 0.75); white-space: pre; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }

@@ -40,6 +40,8 @@ export function joinWorld(url, { role = 'visitor', room = 'valley' } = {}) {
         get ahead() { return record.ahead; },
         /** Whether the server is there. */
         get joined() { return socket?.readyState === 1; },
+        /** What one carries (world/shop.js's list). */
+        satchel: [],
         onChange: null, onTrouble: null, onHear: null, onVoice: null, onSelf: null,
         get onAsk() { return onAsk; },
         set onAsk(fn) { onAsk = fn; for (const ask of early.splice(0)) fn(ask); },
@@ -77,7 +79,8 @@ export function joinWorld(url, { role = 'visitor', room = 'valley' } = {}) {
             record = { course: course ?? record.course, things, past, ahead };
             if (m.change.state) world = { ...world, things: m.change.state };
             host.onChange?.({ course, thing });
-        } else if (m.self) host.onSelf?.(m.self);
+        } else if (m.satchel) host.satchel = m.satchel;
+        else if (m.self) host.onSelf?.(m.self);
         else if (m.trouble) host.onTrouble?.(new Error(m.trouble));
         else if (m.answer !== undefined) {
             const w = asked.get(m.id);

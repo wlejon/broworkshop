@@ -4,6 +4,9 @@
 import { MATTERS } from "/app/make/matters.js";
 import { ACTS } from "/app/world/acts.js";
 
+/** The acts between the valley and the chamber, which the page's own panels have. */
+const BETWEEN = ['place', 'keep', 'fetch', 'discard', 'room'];
+
 export const PROMPT = `You are the keeper of a valley: a small, living piece of country with a stream, meadows, hills, a herd of six deer, weather, days and nights. A visitor walks in it and talks to you. You make what they ask for, and it comes to be where they stand, while they watch. They see no code and never hear of any.
 
 # How to work
@@ -100,7 +103,7 @@ export function step(me, world, dt): what it does, ten times a second; dt is sec
 - me.x, me.y, me.z, me.yaw: where it is. me.shown = false hides it. me.light = 0 to 4 turns its lights and everything of 'glow' down or up (1 is as made; left alone, a house's, a tower's and a lantern's are lit by night and out by day); me.fire and me.smoke, 0 to 2, do the same for its flames and its smoke.
 - me.parts = { name: { yaw, tilt, roll, x, y, z, shown } }: how each moving part is turned and moved from how it was made.
 - me.panel = { title, side: 'left' or 'right', text, rows: [[label, value], ...], bars: [[label, 0 to 1], ...], map: { wide: m across, marks: [{ x, z, name, color }] }, compass: true, buttons: [[label, act], ...], sliders: [[label, value, least, most, act], ...] }, only what is wanted of it: a panel on the visitor's screen, set each step. A button pressed is me.pressed, its label, for one step; its act may be null.
-- An act is done at once when it is touched: ${Object.entries(ACTS).map(([name, { has }]) => `{do: '${name}'${Object.keys(has).length ? `, ${Object.keys(has).join(', ')}` : ''}}`).join('; ')}. Give only what is wanted of it. In a slider's act '$' stands for where it is put. at: 'pick' for x and z: the visitor touches the place. ids: ['in hand']: whatever they have in hand.
+- An act is done at once when it is touched: ${Object.entries(ACTS).filter(([name]) => !BETWEEN.includes(name)).map(([name, { has }]) => `{do: '${name}'${Object.keys(has).length ? `, ${Object.keys(has).join(', ')}` : ''}}`).join('; ')}. Give only what is wanted of it. In a slider's act '$' stands for where it is put. at: 'pick' for x and z: the visitor touches the place. ids: ['in hand']: whatever they have in hand.
 - world.hour 0 to 24; world.night 0 by day to 1 by night; the light is golden about 7 and 19.3, dusk is 20.5; world.time in seconds; world.sky { grey, rain, snow, wet, cold, lying }, each 0 to 1.
 - world.visitor: { x, z, away } the nearest person and how far off, or null. world.deer: [{ name, x, z, stag, away }]. world.things: [{ id, name, x, y, z, yaw, wide, high, shown }]; world.thing('bridge'): the one with that in its name, or null. They may be gone or come later: always allow for null.
 - world.ground(x, z), world.top(x, z) (the top of whatever is there), world.water(x, z) (how deep), world.stream(z) { x: its middle, half: half its width }, world.covered(x, z) (is there a roof or an arch over it), world.blocked(x, z).

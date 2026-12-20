@@ -7,6 +7,7 @@ import { hourOf, landAbout, skyOf } from "/app/server/situation.js";
 import { KINDS, moduleOf, over } from "/app/make/kinds.js";
 import { createActs, passTo, placeFor, streamAt, wrongWithAct } from "/app/world/acts.js";
 import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
+import { minds as lives } from "/app/world/shop.js";
 import { errorResult, textResult } from "/lib/kit/agent.js";
 
 const string = (description) => ({ type: 'string', description }), number = (description) => ({ type: 'number', description });
@@ -31,8 +32,11 @@ const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined 
  * `onMade({ id, what, ok, says, ms, pictures })` is told of each change tried.
  * `drafts` holds what was last refused of each thing, { name, x, z, yaw, text }, for edit to mend.
  * `wish` is what is being seen to: { said, tries: how often each thing was tried for it }.
+ * With a `shop` (world/shop.js), one of whose two worlds `host` is, what is written for the valley is tried in the
+ * chamber first, and what is made in either is in the satchel; `progress` (progress.js) is told how far it is.
  */
-export function keeperTools(host, { land, visitor, paint, become = () => {}, onMade = () => {}, drafts = new Map(), wish = { said: '', tries: new Map() } }) {
+export function keeperTools(host, { land, visitor, paint, become = () => {}, onMade = () => {}, drafts = new Map(), wish = { said: '', tries: new Map() }, shop = null, progress = null }) {
+    const room = shop?.chamber === host ? 'chamber' : 'valley', parts = ({ name, text, kind, options, does }) => ({ name, text, kind, options, does });
     /** Said after a change too many to one thing, so that what was asked for is not lost over it. */
     const enough = (id) => { const n = wish.tries.get(id) ?? 0; return n < TRIES || !wish.said ? '' : `\nThat was try ${n} at the ${id}. The visitor is waiting, and said: "${wish.said}" If anything of that is not there yet, make it now; if all of it is, leave the ${id} as it is and end.`; };
     const images = (pictures) => pictures.map((image) => ({ type: 'image', image }));
@@ -42,29 +46,56 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         const t0 = Date.now(), was = host.things[id], tell = (ok, says, pictures = []) => onMade({ id, what: was ? 'changed' : 'made', ok, says, ms: Date.now() - t0, pictures });
         // (What is refused is kept, so that a slip in it is mended and not the whole of it written again.)
         const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ` Your code is kept: mend it with edit, which changes what you have just written.${(wish.tries.get(id) ?? 0) >= GIVES_UP ? ` That was refused ${wish.tries.get(id)} times now: make it far simpler, of a ready-made kind if any will do, or end, and say what could not be done.` : ''}`; };
-        let t;
+        let t, proven = null;
         wish.tries.set(id, (wish.tries.get(id) ?? 0) + 1);
-        try { t = await host.try({ thing: id, put }, visitor()?.at ?? null, { brief: !seen }); }
-        catch (e) {
-            const where = e.thing === id && e.line ? `line ${e.line}: ` : '';
+        const whole = { ...(was ? parts(was) : {}), ...put }, item = was?.item ?? id, called = whole.name ?? id;
+        /** What went wrong with it, told to its maker. */
+        const refuse = (e, code) => {
+            const where = e.thing === code && e.line ? `line ${e.line}: ` : '';
             tell(false, `${where}${e.message}`);
-            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the valley is as it was. ${where}${e.message}${e.thing === id ? cited(put.text ?? was.text, e.line) : ''}${keep()}`);
+            progress?.step(called, { trial: 'refused, and mended' });
+            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the ${room} is as it was. ${where}${e.message}${e.thing === code ? cited(whole.text, e.line) : ''}${keep()}`);
+        };
+        // (What is newly written is tried in the chamber, at length, and comes from there by way of the satchel.)
+        const carried = shop?.valley === host && seen;
+        if (carried && whole.text !== was?.text && whole.text !== shop.item(item)?.text) {
+            progress?.step(called, { trial: 'in the chamber' });
+            try {
+                const l = land(), c = await shop.test(item, parts(whole), Number.isFinite(whole.x) && Number.isFinite(whole.z) && l.pastEdge(whole.x, whole.z) < 1);
+                if (c.wrong.length) { c.drop(); throw new Error(c.wrong.join('; ')); }
+                await c.keep();
+                await shop.keep(item, c.report);
+                proven = c;
+                progress?.step(called, { trial: 'passed', size: `${c.report.size?.join(' x ') ?? '-'} m`, triangles: (c.report.triangles ?? 0).toLocaleString('en'), satchel: 'in it' });
+            } catch (e) { return refuse(e, item); }
         }
-        const { report, recipe } = t, wrong = report.notes.filter((n) => n.wrong).map((n) => n.wrong), notes = report.notes.filter((n) => n.note).map((n) => n.note);
+        const held = carried && shop.item(item), same = held && held.text === whole.text;
+        /** It is sound, and only where it was to stand does it not do. */
+        const unplaced = (why) => { keep(); tell(false, why); progress?.step(called, { stands: 'not where it was to be' }); return errorResult(`it is well made, and is in the satchel, but cannot stand there: ${why}. Put it elsewhere, with edit {id: '${id}', x, z}, or change it with edit.`); };
+        try {
+            t = await host.try({ thing: id, put: same ? { ...put, item, version: held.version } : put }, visitor()?.at ?? null, { brief: !seen || Boolean(proven && !lives(whole.text)) });
+        } catch (e) { return same && e.thing === id ? unplaced(e.message) : refuse(e, id); }
+        const { recipe } = t, wrong = t.report.notes.filter((n) => n.wrong).map((n) => n.wrong);
         if (wrong.length) {
             t.drop();
+            if (same) return unplaced(wrong.join('; '));
             tell(false, wrong.join('; '));
-            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the valley is as it was: ${wrong.join('; ')}.${keep()}`);
+            return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the ${room} is as it was: ${wrong.join('; ')}.${keep()}`);
         }
+        // (How it went is what both its trials say: the longer one's account of its days, and what is so of it where it stands.)
+        const report = proven ? { ...t.report, told: proven.report.told, tale: proven.report.tale } : t.report;
+        const notes = [...new Set([...(proven ? proven.report.notes.filter((n) => !n.site) : []), ...t.report.notes].filter((n) => n.note).map((n) => n.note))];
         await t.keep();
         drafts.delete(id);
+        if (shop?.chamber === host) await shop.keep(id, report);
+        if (seen) progress?.done(called, shop?.chamber === host ? { satchel: 'in it' } : { stands: 'it stands there' });
         // (What was copied from it, or it from, is changed as it is.)
         const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), alike = [], unlike = [];
         if (was && !alone && text !== was.text) for (const [other, o] of Object.entries(host.things)) {
             if (other === id || o.text !== was.text) continue;
             try { const c = await host.try({ thing: other, put: { text } }); if (c.report.notes.some((n) => n.wrong)) { c.drop(); throw new Error(c.report.notes.find((n) => n.wrong).wrong); } await c.keep(); alike.push(other); } catch (e) { unlike.push(`${other} could not be: ${e.message}`); }
         }
-        const says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the valley now${recipe.beast ? `, a living ${recipe.beast.upright ? 'figure' : 'animal'} ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
+        const says = [`${name} (${id}) ${was ? 'is changed, and' : 'is'} in the ${room} now${shop?.chamber === host ? ', and in the satchel' : ''}${recipe.beast ? `, a living ${recipe.beast.upright ? 'figure' : 'animal'} ${report.size[1]} m high` : recipe.makes.length ? `: ${report.size.join(' x ')} m (own x, y, z), ${recipe.makes.length} pieces` : ', with no looks of its own'}.`];
         if (recipe.spots) says.push(`Others can be on it (world.ride) at: ${Object.keys(recipe.spots).join(', ')}.`);
         if (alike.length) says.push(`Changed as it is, having had the same code: ${alike.join(', ')}.`);
         if (unlike.length) says.push(`${unlike.join('; ')}.`);
@@ -80,7 +111,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
             tell(true, [...report.told, ...notes].join('. '));
             return textResult(says.join('\n'));
         }
-        const shots = shotsOf(id, { land: land(), size: report.size, looks: report.looks, sky: host.world.sky, visitor: visitor(), alive, seen: recipe.makes.length > 0 || !!recipe.beast }), pictures = await paint(shots);
+        const shots = shotsOf(id, { land: land(), size: report.size, looks: report.looks, sky: host.world.sky, visitor: visitor(), alive: alive && report.looks.some((l) => l.when === 'midnight'), seen: recipe.makes.length > 0 || !!recipe.beast }), pictures = await paint(shots, host);
         if (pictures) says.push(`The pictures: ${shots.map((s, i) => `${i + 1}, ${s.says}`).join('; ')}.`);
         tell(true, report.told.join('. '), pictures ?? []);
         return { content: [{ type: 'text', text: says.join('\n') + enough(id) }, ...images(pictures ?? [])], details: {} };
@@ -90,7 +121,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
     const none = (id) => errorResult(`there is no ${id} in the valley; there are ${[...Object.keys(host.things), ...host.rules].join(', ')}`);
     const places = { x: number('where it stands'), z: number('where it stands'), yaw: number('how it is turned, radians; 0 faces south (+z)') };
 
-    const act = createActs(host);
+    const act = createActs(host, { shop });
     /** `does` without the options that cannot be, which are as usual then; each told in `minds`. */
     function fitting(does, minds) {
         if (!does || typeof does !== 'object' || Array.isArray(does)) return does ?? undefined;
@@ -110,6 +141,14 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
     async function put({ id, kind, name, x, z, yaw, options, does }) {
         if (!/^[a-z][\w-]{0,30}$/.test(id ?? '')) return errorResult('id must be one short word in lower case');
         if (host.rules.includes(id)) return errorResult(`${id} is one of the valley's own rules: change it with edit`);
+        // (What is in the satchel is put there as it was made, and is then as anything else there.)
+        if (!host.things[id] && !kind && shop?.valley === host && shop.item(id)) {
+            try { await shop.place(id, { id, x, z, yaw }, visitor()); }
+            catch (e) { return errorResult(`it was not put there: ${e.message}`); }
+            const { name: called, x: px, z: pz } = host.things[id];
+            if (options || does || name) return put({ id, name, options, does });
+            return textResult(`${called} (${id}) was put in the valley from the satchel, at x ${px}, z ${pz}. It is as it should be: no need to look at it or to move it.`);
+        }
         const was = host.things[id];
         // (A 'wagon', or a 'wagon-donkey', says what it is by its id.)
         if (!was && !kind) kind = [id, id.split('-').pop()].find((k) => KINDS[k]);
@@ -137,7 +176,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         {
             name: 'put',
             description: 'Put a ready-made thing in the valley in a moment, or change one that is there: say only what is to be otherwise. Always use it where there is a kind for what is asked, rather than make. It also gives anything that is there, made by hand too, something to do.',
-            parameters: { type: 'object', properties: { id: string('one short word for it, lower case; that of a thing that is there changes it'), kind: { type: 'string', enum: Object.keys(KINDS), description: 'needed for a new one' }, name: string('what a person would call it'), x: number('left out, where the visitor looks'), z: number('where it stands'), yaw: number('left out, it is turned to the visitor'), options: { type: 'object', description: "what is to be otherwise than usual, as the kit's maker of that kind takes it: {tint: [r,g,b], high: 2}" }, does: { type: 'object', description: `what it does, { role: {options} }, all options may be left out; null takes a role away. Most kinds have what suits them. ${roleSays}` } }, required: ['id'] },
+            parameters: { type: 'object', properties: { id: string('one short word for it, lower case; that of a thing that is there changes it, that of one in the satchel puts it there'), kind: { type: 'string', enum: Object.keys(KINDS), description: 'needed for a new one' }, name: string('what a person would call it'), x: number('left out, where the visitor looks'), z: number('where it stands'), yaw: number('left out, it is turned to the visitor'), options: { type: 'object', description: "what is to be otherwise than usual, as the kit's maker of that kind takes it: {tint: [r,g,b], high: 2}" }, does: { type: 'object', description: `what it does, { role: {options} }, all options may be left out; null takes a role away. Most kinds have what suits them. ${roleSays}` } }, required: ['id'] },
             execute: async (_, a) => put(a),
         },
         {
@@ -297,7 +336,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
                 x = me?.x ?? x; z = me?.z ?? z;
                 if (x === undefined || z === undefined) return errorResult('say what to look at: id, or x and z');
                 const [ex, ez] = from_x !== undefined && from_z !== undefined ? [from_x, from_z] : v && Math.hypot(v[0] - x, v[1] - z) < 40 ? v : [x + 5, z + 7];
-                const pictures = await paint([{ eye: [ex, Math.max(0, l.landAt(ex, ez)) + 1.6, ez], target: [x, (me?.y ?? Math.max(0, l.landAt(x, z))) + 0.7, z], fov: 55 }]);
+                const pictures = await paint([{ eye: [ex, Math.max(0, l.landAt(ex, ez)) + 1.6, ez], target: [x, (me?.y ?? Math.max(0, l.landAt(x, z))) + 0.7, z], fov: 55 }], host);
                 return { content: [{ type: 'text', text: `${landAbout(l, x, z)}${me ? ` ${host.things[id].name} is at x ${me.x.toFixed(1)}, y ${me.y.toFixed(2)}, z ${me.z.toFixed(1)}${me.shown === false ? ', out of sight' : ''}.` : ''}${pictures ? ` The picture is from x ${ex.toFixed(1)}, z ${ez.toFixed(1)}, now.` : ''}` }, ...images(pictures ?? [])], details: {} };
             },
         },

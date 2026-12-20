@@ -30,9 +30,14 @@ export const ACTS = {
     weather: { says: "fall: 'snow', 'rain', 'clear' or 'natural'", needs: ['fall'], has: { fall: oneOf('snow', 'rain', 'clear', 'natural'), hours: number(0.1, 240) } },
     stream: { says: 'have the stream width m wide (z and along: only so far each way of z), or moved by m to the east there', has: { width: number(1, 18), by: number(-12, 12), z: number(-400, 400), along: number(8, 4000) } },
     hill: { says: 'raise the land at x, z to a hill or a mountain high m, reaching wide m; high 0 takes away the one that is there', needs: ['x', 'z', 'high'], has: { x: X, z: X, high: number(0, 150), wide: number(4, 300) } },
+    place: { says: 'put what is in the satchel as item in the valley', needs: ['item'], has: { item: word, x: X, z: X, yaw: TURN } },
+    keep: { says: 'put the thing id of the chamber in the satchel, once it has passed its trial', needs: ['id'], has: { id: word } },
+    fetch: { says: 'bring the thing id of the valley to the chamber, to be changed there', needs: ['id'], has: { id: word } },
+    discard: { says: 'take item out of the satchel', needs: ['item'], has: { item: word } },
     undo: { says: 'undo the last change', has: {} },
     redo: { says: 'do it again', has: {} },
     select: { here: true, says: 'have the visitor take the thing id in hand', needs: ['id'], has: { id: word } },
+    room: { here: true, says: "have the visitor go to: 'chamber' or 'valley'", needs: ['to'], has: { to: oneOf('chamber', 'valley') } },
     player: { here: true, says: 'have the visitor be (as) or be on (on) a thing', has: { as: (v) => (v === null ? null : word(v)), on: (v) => (v === null ? null : word(v)) } },
 };
 /** What a place may be left to: the visitor touches it when the act is done. */
@@ -72,17 +77,17 @@ export function streamAt(land, x, z) {
     return { x: land.middle(z0), z: z0, yaw: Math.atan(bend) };
 }
 
-/** Where a new thing of `kind` goes that nobody said a place for: what it is drawn by, what `visitor` points at, or before them, no nearer than it has room. */
-export function placeFor(host, land, visitor, kind, does = {}) {
+/** Where a new thing of `kind`, or of none and wanting `room` m, goes that nobody said a place for: what it is drawn by, what `visitor` points at, or before them, no nearer than it has room. */
+export function placeFor(host, land, visitor, kind, does = {}, room = roomOf(kind)) {
     const by = does.pulled && host.world.things[does.pulled.by], v = visitor;
     if (by) return { x: by.x - 3 * Math.sin(by.yaw), z: by.z - 3 * Math.cos(by.yaw), yaw: by.yaw };
-    const [x, z] = v?.at ?? [0, 20], dx = Math.sin(v?.yaw ?? 0), dz = -Math.cos(v?.yaw ?? 0), room = roomOf(kind), g = v?.gaze;
+    const [x, z] = v?.at ?? [0, 20], dx = Math.sin(v?.yaw ?? 0), dz = -Math.cos(v?.yaw ?? 0), g = v?.gaze;
     let far = g ? Math.hypot(g[0] - x, g[2] - z) : 0, at = far > 1 && far < 120 ? [(g[0] - x) / far, (g[2] - z) / far] : [dx, dz];
     far = Math.max(room, far > 1 && far < 120 ? far : 8);
     let [px, pz] = [x + far * at[0], z + far * at[1]];
     for (let k = 1; k < 8 && Object.values(host.world.things).some((t) => Math.hypot(t.x - px, t.z - pz) < 0.5 * room); k++) { const off = room * 0.6 * Math.ceil(k / 2) * (k % 2 ? 1 : -1); [px, pz] = [x + far * at[0] - off * at[1], z + far * at[1] + off * at[0]]; }
-    if (KINDS[kind].wet) return streamAt(land, px, pz);
-    return { x: px, z: pz, yaw: Math.atan2(x - px, z - pz) + (['beast', 'cart', 'car'].includes(KINDS[kind].make) ? 1.1 : 0) };
+    if (KINDS[kind]?.wet) return streamAt(land, px, pz);
+    return { x: px, z: pz, yaw: Math.atan2(x - px, z - pz) + (['beast', 'cart', 'car'].includes(KINDS[kind]?.make) ? 1.1 : 0) };
 }
 
 /** Let time go by in the world of `host` to `hour`, its next coming, or by `hours`; resolves when it has. */
@@ -121,9 +126,11 @@ export function courseWith(course, a) {
 /**
  * The acts over the world of `host` (world/host.js): act(a, visitor) does `a`, as one who is at `visitor`
  * ({ at, yaw, gaze }) asks it, and resolves to { says, ids }, in words and the ids of what is new or other;
- * null when there was nothing to do. It rejects with what is wrong, the world being as it was.
+ * null when there was nothing to do. It rejects with what is wrong, the world being as it was. `shop` (shop.js) is what
+ * goes between this world and the other, if there is another.
  */
-export function createActs(host) {
+export function createActs(host, { shop = null } = {}) {
+    const shopOf = (here, where) => { if (!shop) throw new Error('there is no chamber here'); if (here !== host) throw new Error(`that is done in the ${where}`); return shop; };
     let land = null, course = null;
     const landNow = () => { if (course !== host.course) land = createLand(course = host.course); return land; };
     const there = (id) => { const t = host.things[id]; if (!t) throw new Error(`there is no ${id} in the valley`); return t; };
@@ -158,6 +165,10 @@ export function createActs(host) {
         async weather({ fall, hours = 3 }) { await host.weather(fall === 'natural' ? null : fall, hours * 3600); return { says: 'the sky was told', ids: [] }; },
         stream: (a) => change(courseWith(host.course, a)),
         hill: (a) => change(courseWith(host.course, a)),
+        async place({ item, x, z, yaw }, visitor) { const { id } = await shopOf(shop?.valley, 'valley').place(item, { x, z, yaw }, visitor); return { says: `${host.things[id].name} was put there`, ids: [id] }; },
+        async keep({ id }) { const it = await shopOf(shop?.chamber, 'chamber').keep(id); return { says: `${it.name} passed its trial, and is in the satchel`, ids: [] }; },
+        async fetch({ id }) { const { name } = there(id), got = await shopOf(shop?.valley, 'valley').fetch(id); return { says: `${name} is in the chamber`, ids: [], fetched: got.id }; },
+        async discard({ item }) { if (!shop) throw new Error('there is no satchel here'); return shop.discard(item); },
         async undo() { const c = await host.undo(); return c && { says: c.says, ids: [], undone: true }; },
         async redo() { const c = await host.redo(); return c && { says: c.says, ids: [], again: true }; },
     };

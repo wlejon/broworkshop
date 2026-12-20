@@ -223,12 +223,14 @@ function crowding(id, placed) {
 /**
  * The report on a trial, for one who stands at `from` or for nobody (null): `go(s)` lets time go by in this copy, `on(says)`
  * looks over it and throws if anything has gone wrong. Resolves to
- * { notes: [{ wrong } or { note }], told: [words], looks: what it is worth
+ * { notes: [{ wrong } or { note }, and `site` if it is so only of where it stands], told: [words], looks: what it is worth
  * taking pictures of, [{ when, world: as it moves }], size, triangles }. A `brief` one has its first moments, someone by it, and an hour.
  */
 export function report({ id, world, about, placed, go, on, from, brief = false }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
-    const notes = p ? [...misplaced(p), ...wheelless(p), ...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...dark(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
+    /** What is so of it only where it stands, and may be otherwise elsewhere. */
+    const site = (found) => found.map((n) => (/too big|cm across/.test(n.wrong ?? '') ? n : { ...n, site: true }));
+    const notes = p ? [...misplaced(p), ...wheelless(p), ...site([...footing(p, land), ...ways(p, land, solids)]), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...dark(p), ...site(stream(p, land))] : []), ...site(crowding(id, placed))] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
     const look = (when) => { const { time, sky, herd, things } = world; looks.push({ when, world: structuredClone({ time, sky, herd, things }), clear: p ? clear(p, p.me, land, solids) : [] }); };
     const where = (m) => {
@@ -238,7 +240,7 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
     about.visitor = null;
     go(5);
     on('in its first moments');
-    if (p) notes.push(...seated(id, placed, solids), ...hidden(id, placed, land),...unseen(id, placed, land, from));
+    if (p) notes.push(...site([...seated(id, placed, solids), ...hidden(id, placed, land), ...unseen(id, placed, land, from)]));
     look('now');
     if (brief) {
         const { x, z } = p?.me ?? world.herd?.each[0] ?? { x: 0, z: 0 };
@@ -250,7 +252,7 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
         about.visitor = null;
         go(3600);
         on('after an hour');
-        if (p?.lost) notes.push({ wrong: p.lost });
+        if (p?.lost) notes.push({ wrong: p.lost, site: true });
         // (Where one that goes about happens to be is nothing to mind.)
         return { notes: p && !p.code.stays ? notes.filter((n) => n.wrong) : notes, told, looks, size: p?.size.map(of1) ?? null, triangles: p?.triangles ?? 0, tale: [] };
     }
@@ -318,7 +320,7 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
     if (p) {
         const each = p.steps ? p.spent / p.steps : 0;
         // (What it meant to be on or go round, and was not.)
-        if (p.lost) notes.push({ wrong: p.lost });
+        if (p.lost) notes.push({ wrong: p.lost, site: true });
         if (each > SLOW) notes.push({ wrong: `its step() takes ${each.toFixed(1)} ms each time, ten times a second; ${SLOW} ms is the most` });
     }
     const said = world.tale.slice(tale).map((t) => t.says), counted = new Map();

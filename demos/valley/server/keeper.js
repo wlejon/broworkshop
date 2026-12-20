@@ -6,10 +6,12 @@
 // make, when what it is at is done; or that in place of what it is at.
 import { contentText, createAgent } from "/lib/kit/agent.js";
 import { createFloor } from "/app/server/floor.js";
+import { createProgress } from "/app/server/progress.js";
 import { PROMPT } from "/app/server/prompt.js";
 import { situation } from "/app/server/situation.js";
 import { createSketches } from "/app/server/sketch.js";
 import { keeperTools } from "/app/server/tools.js";
+import { FLOOR } from "/app/world/range.js";
 
 /** Tokens of talk kept; when there is more, the oldest goes, but for the words themselves. */
 const KEEPS = 22000;
@@ -41,16 +43,29 @@ const ONLY_TALK = /^\W*((what|who|where|when|why|how|which|whose)(?! about)\b|(i
  * A keeper for the world of `host`. `stream` is an agent's provider that also
  * takes opts.think and opts.pause (model.js), `land()` and `paint()` are as
  * tools.js has them, `visitor(who)` and `become(who, self)` too, for the one who speaks, `tell(message)` says it to every page (net/far.js's
- * onHear), `log(entry)` is told of each step.
+ * onHear), or to those in the room it is given besides, `log(entry)` is told of each step.
+ * `shop` (world/shop.js) joins that world to the chamber, where what it writes is tried; who speaks there has things done there.
  * Returns { hear(text, who), stop(), busy, idle() }.
  */
-export function createKeeper(host, { stream, land, visitor, paint, tell, become = () => {}, log = () => {} }) {
+export function createKeeper(host, { stream, land, visitor, paint, tell, become = () => {}, log = () => {}, shop = null }) {
     // (Where they were when they said it is where "here" is; what they are by then is as it is.)
-    const drafts = new Map(), wish = { said: '', tries: new Map(), who: undefined, here: null }, tools = keeperTools(host, { drafts, wish, land, visitor: () => wish.here ?? visitor(wish.who), become: (self) => become(wish.who, self), paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) });
-    const sketches = createSketches(host, (sketch) => { tell({ sketch }); log({ step: 'sketch', id: sketch.id, pieces: sketch.recipe.makes.length }); }), floor = createFloor(stream);
+    const drafts = new Map(), wish = { said: '', tries: new Map(), who: undefined, here: null }, progress = shop && createProgress((making) => tell({ making }));
+    /** The world that `here` is in (hands.js's where): the chamber's, or the valley's. */
+    const worldOf = (here) => (shop && here?.room === 'chamber' ? shop.chamber : host);
+    const toolsOf = (world) => keeperTools(world, { drafts, wish, shop, progress, land: () => land(world), visitor: () => wish.here ?? visitor(wish.who), become: (self) => become(wish.who, self), paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, ...(world === host ? {} : { room: 'chamber' }), pictures: pictures?.length ?? 0 }) });
+    // (What it can do is the same in both, and is done in the one that is meant.)
+    const ours = toolsOf(host), theirs = shop && toolsOf(shop.chamber), tools = ours.map((tool, i) => ({ ...tool, execute: (...a) => (worldOf(wish.here) === host ? ours : theirs)[i].execute(...a) }));
+    const floor = createFloor(stream), sketches = createSketches(host, (sketch) => {
+        const pieces = sketch.recipe.makes.length, inside = worldOf(wish.here) !== host;
+        // (In the chamber it is seen where it will be tried, and in the valley where it is to stand.)
+        if (!inside) tell({ sketch }, 'valley');
+        if (shop) { tell({ sketch: inside ? sketch : { ...sketch, ...shop.spot(host.things[sketch.id]?.item ?? sketch.id), y: FLOOR } }, 'chamber'); progress.step(writes ?? sketch.id, { written: `${pieces} piece${pieces === 1 ? '' : 's'}` }); }
+        log({ step: 'sketch', id: sketch.id, pieces });
+    });
     // Wishes answered and not yet begun; and what was only talked of since the one it is at was begun.
     const waiting = [], asides = [], idlers = [];
-    let writes = null, since = host.world.time, working = false, stopped = false, refused = false, changed = false, hearing = 0, talk = Promise.resolve(), turns = 0, now = null;
+    const since = new Map([host, shop?.chamber].filter(Boolean).map((w) => [w, w.world.time]));
+    let writes = null, working = false, stopped = false, refused = false, changed = false, hearing = 0, talk = Promise.resolve(), turns = 0, now = null;
     const doing = (what, more) => { now = what; tell({ doing: what, ...more }); };
 
     const agent = createAgent({
@@ -109,7 +124,7 @@ Write only YES or NO.`);
     async function attend(text, turn, who) {
         if (turn !== turns) return;
         // (How it is as they say it: "here" is where they look now, not when its turn comes.)
-        const here = visitor(who), gaze = here?.gaze, content = `${situation(host, land(), here, since)}\n\n${SAYS} "${text}"`, was = now;
+        const here = visitor(who), gaze = here?.gaze, world = worldOf(here), content = `${situation(world, land(world), here, since.get(world), shop)}\n\n${SAYS} "${text}"`, was = now;
         log({ step: 'heard', content });
         tell({ doing: 'listening' });
         const { kind, said } = await answer(content, turn);
@@ -134,13 +149,14 @@ Write only YES or NO.`);
 
     async function serve({ text, content, said, gaze, here, who, instead }) {
         const t0 = Date.now(), m = agent.messages;
-        since = host.world.time;
+        since.set(worldOf(here), worldOf(here).world.time);
         Object.assign(wish, { said: text, answered: Boolean(said), here, who });
         wish.tries.clear();
         refused = changed = false;
         sketches.end();
         if (instead) tell({ leaves: true });
-        doing('thinking it over', gaze ? { ponders: gaze } : {});
+        doing('thinking it over');
+        if (gaze) tell({ ponders: gaze }, here.room ?? 'valley');
         try {
             if (said) m.push(userSays(content));
             await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it, and no more than they asked for; if they are to be, ride or drive something, with player. When it is done write DONE and nothing else. Only if something of it could not be done, or they must know what they can neither see nor guess, write SAY: and one short sentence, with nothing in it that you have told them already.)` : content);
@@ -158,6 +174,7 @@ Write only YES or NO.`);
             m.push(...asides.splice(0).flatMap(exchange));
             wish.said = '';
             now = null;
+            progress?.end();
         }
         if (!tidy() || stopped || waiting.length) return;
         // (What is left is read again now, while nobody waits for it.)

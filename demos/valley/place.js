@@ -118,14 +118,14 @@ async function make(scene, canvas, fit, loading, open, paints) {
     const day = createDay(scene, { sun, ground: [0.09, 0.1, 0.06], haze, clouds, sunWay: SUN, moonWay: MOON });
     const weather = await createWeather(scene, { day, breeze, groundAt });
 
-    const footing = createFooting(land), things = createThings(scene, { textures: { field: clouds.field, ...rock }, size: scans.rock.size, footing, land });
+    const textures = { field: clouds.field, ...rock }, footing = createFooting(land), things = createThings(scene, { textures, size: scans.rock.size, footing, land });
 
     await loading.step('deer');
     const herd = await createHerd(scene, footing, host.world.herd);
 
     // (`feet` is how high what one stands on is, and `up` one's eye over that.)
     const cam = { eye: [0, 2, 0], yaw: 0, pitch: 0, fov: 46, feet: 0, up: 1.6 }, tread = (x, z) => treadAt(land.landAt, x, z);
-    const place = { scene, canvas, fit, host, country, land, terrain, water, day, weather, clouds, herd, things, cam, grass, about, changed: 0, posed: null, hurry: 0, resting: false };
+    const place = { scene, canvas, fit, host, country, land, terrain, water, day, weather, clouds, herd, things, textures, scan: scans.rock.size, cam, grass, about, changed: 0, posed: null, hurry: 0, resting: false };
     /** Stand at (x, z), `up` m over the ground, and look at (tx, ty, tz). */
     place.look = ([x, up, z], [tx, ty, tz], fov = 46) => {
         const y = Math.max(0, groundAt(x, z)) + up, d = [tx - x, ty - y, tz - z];
@@ -236,7 +236,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
     const frame = (now) => {
         const dt = Math.min(0.1, (now - last) / 1000);
         last = now;
-        if (place.resting) { requestAnimationFrame(frame); return; }
+        // (While one is elsewhere, a valley of the page's own goes on all the same.)
+        if (place.resting) { host.go(null, {}); requestAnimationFrame(frame); return; }
         if (!paints) hands.walk(dt, tread);
         place.push();
         place.update(dt);

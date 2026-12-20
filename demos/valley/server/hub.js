@@ -20,13 +20,14 @@ let came = 0;
  * (door.js), or behind a door of its own at `port` of `address`, and keep it going; `act` is how
  * what is asked by hand is done (world/acts.js), if not as usual. onSay(text, visitor, who) is called when a visitor says something in words,
  * onVoice(pcm, visitor, who) when one says it aloud,
+ * greet() is what is told besides to one who has come, if anything,
  * onStop() when one wants whoever works for them to stop, onJoin(role) when one has come,
  * onAct(act, got, who) when one has done something to it themselves (world/acts.js).
  * Returns { port, tell(message), tellOne(who, message), visitor (the one who spoke or came last:
  * { at, yaw, gaze, self, driven } (net/far.js) or null), visitorOf(who), has(who), paint(ask) -> [{ data, width, height }] or null
  * without a painter, hasPainter, close() }.
  */
-export function createHub(host, { port, address, door = null, room = 'valley', act = createActs(host), onSay, onVoice, onStop, onJoin, onAct } = {}) {
+export function createHub(host, { port, address, door = null, room = 'valley', act = createActs(host), greet = () => null, onSay, onVoice, onStop, onJoin, onAct } = {}) {
     const own = door ?? openDoor({ port, address }), all = new Map(), paints = new Map();
     let last = null, next = 1, seen = null, grown = null, taleEnd = null;
     const send = (socket, m) => { if (socket.readyState === 1) socket.send(typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)); };
@@ -90,6 +91,8 @@ export function createHub(host, { port, address, door = null, room = 'valley', a
         onJoin?.(client.role);
         const { grass, tale } = host.world;
         send(socket, { world: { ...host.world, faults: undefined, grass: grass && packGrass(grass), tale: tale.slice(-20) }, record: recordOf(), recipes: host.recipes, since: host.since });
+        const more = greet();
+        if (more) send(socket, more);
     });
 
     host.onChange = ({ course, thing }) => tell({

@@ -33,9 +33,9 @@ export function landAbout(land, x, z) {
 /** One thing of the world in a line. */
 const lineOf = (id, { name, x, z, yaw, kind, does }, me, recipe) => `- ${id}: ${name}${kind ? ` (kind ${kind})` : ''}, put at ${at(x, z)}, yaw ${n(yaw, 2)}${me && Math.hypot(me.x - x, me.z - z) > 1 ? `, now at ${at(me.x, me.z)}` : ''}${me?.shown === false ? ', out of sight now' : ''}${does && Object.keys(does).length ? `; does ${Object.entries(does).map(([role, o]) => `${role}${o.by ?? o.on ?? o.who ?? o.what ? ` ${o.by ?? o.on ?? o.who ?? o.what}` : ''}`).join(', ')}` : ''}${recipe?.makes.length && !kind ? `; ${recipe.makes.length} pieces` : ''}${recipe?.spots ? `; places on it: ${Object.keys(recipe.spots).join(', ')}` : ''}`;
 
-/** All of it: `visitor` is { at, yaw, gaze } (hands.js) or null; `since` is the world's time from which the tale is told. */
-export function situation(host, land, visitor, since) {
-    const { world } = host, lines = [`It is ${hourOf(world.time)} on day ${1 + Math.floor(world.time / 86400)}. The sky: ${skyOf(world.sky)}.`];
+/** All of it: `visitor` is { at, yaw, gaze } (hands.js) or null; `since` is the world's time from which the tale is told; `shop` (world/shop.js) is what goes between it and the other room, if there is one. */
+export function situation(host, land, visitor, since, shop = null) {
+    const { world } = host, lines = [...(shop?.chamber === host ? ['The visitor is in the chamber now, the level testing range beside the valley where things are made and tried: what is made, put or changed now is so there, and what is made goes into their satchel. Nothing in the valley changes.'] : []), `It is ${hourOf(world.time)} on day ${1 + Math.floor(world.time / 86400)}. The sky: ${skyOf(world.sky)}.`];
     if (visitor?.at) {
         const [x, z] = visitor.at, dx = Math.sin(visitor.yaw), dz = -Math.cos(visitor.yaw);
         lines.push(`The visitor stands at ${at(x, z)} (the ground there at y ${n(land.landAt(x, z), 2)}) and looks ${wayOf(dx, dz)}.${host.things[visitor.self?.as] ? ` They are ${host.things[visitor.self.as].name} (${visitor.self.as}) now, and see with its eyes.` : host.things[visitor.self?.on] ? ` They are on ${host.things[visitor.self.on].name} (${visitor.self.on}).` : ''}`);
@@ -46,9 +46,13 @@ export function situation(host, land, visitor, since) {
         lines.push(`"Here" and "there" mean the place they point at: ${at(g[0], g[2])}, ${n(far)} m from them${host.things[visitor.on] ? `, on ${visitor.on}` : near && near[1] < 6 ? `, ${near[1] < 2.5 ? 'at' : 'near'} ${near[0]}` : ''}. A thing put there has its front to the visitor with yaw ${n(Math.atan2(x - g[0], z - g[2]), 2)}. ${landAbout(land, g[0], g[2])}`);
     }
     const things = Object.entries(host.things);
-    lines.push(things.length ? `In the valley stand:\n${things.map(([id, t]) => lineOf(id, t, world.things?.[id], host.recipes[id])).join('\n')}` : 'Nothing has been put in the valley yet.');
-    const { each, home, called } = world.herd;
-    lines.push(`The ${each.length} deer (${each.map((d) => d.name).join(', ')}) are about ${at(home[0], home[1])}${called ? ', called there' : ''}.`);
+    const room = shop?.chamber === host ? 'chamber' : 'valley';
+    lines.push(things.length ? `In the ${room} stand:\n${things.map(([id, t]) => lineOf(id, t, world.things?.[id], host.recipes[id])).join('\n')}` : `Nothing has been put in the ${room} yet.`);
+    if (shop?.list.length) lines.push(`In their satchel, made and not all of it put anywhere: ${shop.list.slice(0, 20).map((i) => `${i.id} (${i.name})`).join(', ')}.`);
+    if (world.herd) {
+        const { each, home, called } = world.herd;
+        lines.push(`The ${each.length} deer (${each.map((d) => d.name).join(', ')}) are about ${at(home[0], home[1])}${called ? ', called there' : ''}.`);
+    }
     const tale = world.tale.filter((t) => t.time > since).slice(-5);
     if (tale.length) lines.push(`Lately: ${tale.map((t) => t.says).join(' ')}`);
     return lines.join('\n');

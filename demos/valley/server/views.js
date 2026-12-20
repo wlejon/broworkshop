@@ -13,7 +13,8 @@ export function shotsOf(id, { land, size, looks, sky, visitor, alive, seen = tru
     const of = (when) => looks.find((l) => l.when === when) ?? looks[0], shots = [];
     const off = offOf(size), apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
     const shoot = (when, want, far, says, up) => {
-        const { clear = [], world: then } = of(when), world = { ...then, sky }, me = world.things[id];
+        // (A trial in short has seen no noon: it is as it was then, in noon's light.)
+        const { clear = [], world: then, when: was } = of(when), world = { ...then, ...(was === when ? {} : { time: (Math.floor(then.time / 86400) + 0.52) * 86400 }), sky }, me = world.things[id];
         // (From where nothing is in between, as near to the way that is wanted as may be.)
         const way = clear.some((w) => apart(w, want) < 0.2) || !clear.length ? want : clear.reduce((a, b) => (apart(b, want) < apart(a, want) ? b : a));
         const target = [me.x, me.y + Math.min(size[1] * 0.45, 8), me.z], eye = stand(land, me.x, me.z, far, way, up);

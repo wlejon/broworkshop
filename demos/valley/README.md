@@ -25,6 +25,28 @@ valley itself, which is heard as well as seen: its stream, wind, rain and birds,
 the fires made in it and whoever plays there (`sounds/`). Close it, and
 when it is opened again the time since has gone by in it.
 
+## The chamber
+
+B goes to the chamber and back. It is a world of its own beside the valley
+(`world/chamber.js`): a level floor ruled in metres under an open sky, with a
+straight to drive and fly from, a ramp, a row of bumps and a canal
+(`world/range.js`), and buttons for its hour and weather. It has its own Worker,
+record and time, so nothing that goes wrong in it can touch the valley. On the
+page only the room one is in is drawn; the other's scene is parked (`rooms.js`,
+`bench.js`).
+
+What the keeper writes is made there. It is seen taking shape on the floor, is
+tried at length, and a panel tells how far it has come, in either room
+(`server/progress.js`). Once it has passed it is in the **satchel**, which I opens
+(`satchel.js`), and from there it is put in the valley where you pointed, after a
+shorter trial of how it does in that place. If it cannot stand there it is still
+in the satchel. Asked for in the chamber, a thing stays there and in the satchel.
+
+Touch a thing in the satchel, then a place, and it is put there. The card of a
+thing in hand has *To the chamber*, which brings a copy there to be changed, and
+in the chamber *Into the satchel*. `world/shop.js` is all that goes between the
+two worlds. Ready-made things are put straight into the valley.
+
 ## Running it
 
 A server has the world and its keeper; pages join it; one page, without a
@@ -205,10 +227,11 @@ for. Ground, grass, stones, sky and animals' bodies are `lib/nature`'s.
 ## Tests
 
 `tests/test_world.js`, `test_rules.js`, `test_things.js`, `test_kinds.js`,
-`test_roles.js`, `test_acts.js` and `test_server.js`
+`test_roles.js`, `test_acts.js`, `test_chamber.js`, `test_shop.js` and `test_server.js`
 run with nothing drawn; the last has a keeper whose lines are written
 beforehand. `tests/test_place.js` walks through the valley as it is drawn,
-`test_hand.js` takes things in hand and changes them, `test_drive.js` drives and
+`test_hand.js` takes things in hand and changes them, `test_rooms.js` goes
+between the valley and the chamber, `test_drive.js` drives and
 flies, and `test_self.js` is and rides things and reads panels; given
 `shots` as well as `world` it keeps pictures in `tests/out/shots`.
 
