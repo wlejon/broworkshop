@@ -155,6 +155,32 @@ await test('a well glitters at a touch, a snowman waves to who is near, and one 
     for (const id of ['well', 'snowman', 'camp']) await host.change({ thing: id, put: null });
 });
 
+for (const [kind, deep, fast] of [['slide', 2, 2], ['helter-skelter', 6, 3], ['zip wire', 1.5, 3]]) await test(`one climbs the ${kind} and slides down it`, async () => {
+    await put('it', kind, X, Z + 40);
+    await p.shown();
+    const { x, z } = thing('it'), r = host.recipes.it, [l] = r.ladders, { line } = r.slides[0], foot = line.at(-1);
+    stand(x + l.from[0], z + l.from[2] - 0.7);
+    Object.assign(cam, { yaw: Math.PI, pitch: 0.2 });
+    const high = thing('it').y + l.to[1];
+    // (Who keeps W down goes straight on from the ladder of a small one on to its slide.)
+    check(await hold(['w'], 25, () => cam.feet > high - 0.05 && (self.slides || !/let go/.test(self.hint))), `not up: ${cam.feet} of ${high}`);
+    if (!self.slides) await hold([], 0.3);
+    // (On toward its top, as one would look and go there.)
+    let most = 0;
+    const toward = () => { cam.yaw = Math.PI - Math.atan2(x + line[0][0] - cam.eye[0], z + line[0][2] - cam.eye[2]); return Boolean(self.slides); };
+    check(await hold(['w'], 6, toward), `one does not come on to it, at ${cam.eye.map((v, i) => v - [x, thing('it').y, z][i])}`);
+    const began = cam.feet;
+    check(/let go/.test(self.hint), self.hint);
+    check(await hold([], 30, () => { most = Math.max(most, self.slides?.fast ?? 0); return !self.slides; }), 'it has no end');
+    check(Math.hypot(cam.eye[0] - x - foot[0], cam.eye[2] - z - foot[2]) < 1, 'and off it at its foot');
+    check(began - cam.feet > deep && most > fast, `down ${began - cam.feet} m, ${most} m/s at the most`);
+    await hold([], 0.8);
+    const stood = cam.feet;
+    await hold([], 0.3);
+    check(Math.abs(cam.feet - stood) < 0.01 && stood < thing('it').y + foot[1] + 0.1, `one stands at its foot: ${stood}, then ${cam.feet}, and that is at ${thing('it').y + foot[1]}`);
+    await host.change({ thing: 'it', put: null });
+});
+
 await test('a hovercraft goes over the stream as over the land', async () => {
     const z = 2, mid = land.middle(z), me = () => self.driven.hover;
     await host.change({ thing: 'hover', put: { name: 'hover', text: moduleOf('hovercraft'), x: mid + 13, z, yaw: -Math.PI / 2, does: KINDS.hovercraft.does } });

@@ -9,6 +9,7 @@ import { DRAUGHTS, comesTo, drunkToo, wornOff } from "/app/world/draughts.js";
 import { hoverOn, hoversOn, planesOn } from "/app/world/flight.js";
 import { enteredAt, leadsTo } from "/app/world/gates.js";
 import { climbed, holdOf, laddersAt } from "/app/world/ladders.js";
+import { ridden, rideFrom, slidesAt } from "/app/world/slides.js";
 import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
 import { createWorkings } from "/app/workings.js";
@@ -54,6 +55,8 @@ export function createSelf(place) {
     let gated = 0;
     /** The ladder one is on (world/ladders.js), or null. */
     let climbs = null;
+    /** What one slides down on (world/slides.js), or null. */
+    let slid = null;
 
     const there = (id) => Boolean(id && host.things[id] && host.recipes[id]);
     const winged = (id) => Boolean(host.recipes[id]?.bird || host.recipes[id]?.beast?.wings);
@@ -246,6 +249,17 @@ export function createSelf(place) {
     const walk = (dt, keys, f, r, tread) => {
         const is = comesTo(drunk), big = size > 1 ? size ** 0.75 : size ** 0.45;
         const [x0, , z0] = cam.eye, solids = things.solids, under = (x, z) => standing(solids, x, z, cam.feet + 0.4 * Math.max(0, size - 1), tread(x, z), clamp(1.5 * size, 0.2, 12)), flies = self.how === 'fly' || is.flies;
+        if (slid && (flies || keys.has(' ') || !host.recipes[slid.id])) { slid = null; leaps = flies ? null : 0; }
+        if (slid) {
+            // (One looks round as one likes, and is turned as it turns.)
+            const to = ridden(slid, dt), up = to.sits ? 0.85 : self.eye ?? cam.up, k = Math.min(1, 12 * dt);
+            if (slid.way !== undefined) cam.yaw -= Math.atan2(Math.sin(to.way - slid.way), Math.cos(to.way - slid.way));
+            slid.way = to.way;
+            cam.feet = to.feet;
+            cam.eye = [to.x, cam.eye[1] + (to.feet + up * size - cam.eye[1]) * (to.off ? 1 : Math.max(k, 0.3)), to.z];
+            if (to.off) { const s = Math.sin(to.way), c = Math.cos(to.way); slid = null; leaps = Math.max(0, to.up); cam.eye = [to.x + 0.6 * s, cam.feet + (self.eye ?? cam.up) * size, to.z + 0.6 * c]; }
+            return;
+        }
         if (climbs && (flies || keys.has(' '))) climbs = null;
         if (climbs) {
             // (Looking at it W goes up, and looking away from it down.)
@@ -259,6 +273,8 @@ export function createSelf(place) {
             const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), go = [s * f + c * r, s * r - c * f], l = Math.hypot(...go), near = flies ? [] : laddersAt(host, [x0, z0]);
             climbs = near.length ? holdOf(near, cam.eye, cam.feet, go.map((v) => v / l), (x, z) => under(x, z).y) : null;
             if (climbs) { leaps = null; return; }
+            slid = flies || leaps !== null ? null : rideFrom(slidesAt(host, [x0, z0]), cam.eye, cam.feet, go.map((v) => v / l));
+            if (slid) return;
         }
         if (f || r) {
             const step =(keys.has('shift') ? self.run ?? RUN * (flies ? 3 : 1) : self.speed ?? WALK * (flies ? 3 : 1)) * is.pace * big * dt, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), dx = step * (s * f + c * r), dz = step * (-c * f + s * r), stuck = under(x0, z0).blocked;
@@ -299,13 +315,15 @@ export function createSelf(place) {
             const id = driven(), it = id && all.get(id), works = it && there(id) && host.recipes[id].works, laid = it && there(id) && worksNow(id) && workings.laid;
             return laid ? { laid } : works && it.run ? { hook: worksNow(id) ? workings.hook : null, forks: lifts(id) ? workings.hook : null, aim: armed(id) ? workings.laid : null, going: it.going, run: it.run, works, over: Math.max(0, it.y - Math.max(0, land.landAt(it.x, it.z))) } : null;
         },
+        /** How fast one slides, m/s, and on what, { id, fast, wire }; or null. */
+        get slides() { return slid && { id: slid.id, fast: slid.fast, wire: Boolean(slid.wire) }; },
         /** For the server: where one has what one drives, and what that draws. */
         get driven() { return Object.fromEntries([...all, ...own].map(([id, { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null, work }]) => [id, { x, y, z, yaw, going, turn, tilt, roll, ...(steer === undefined ? {} : { steer }), ...(work ? { work } : {}), air }])); },
         /** Be, ride or go otherwise: what `to` has of self, null for what is usual; at: [x, z], be there. */
         become({ at, ...to }) {
             const was = held(), from = was && there(was) ? me.at : null;
             Object.assign(self, to);
-            climbs = null;
+            climbs = slid = null;
             if (held() && carries) lay();
             if (held() !== was) {
                 workings.leave();
@@ -444,6 +462,7 @@ export function createSelf(place) {
             if (near?.takes) return `E to take up ${near.name}`;
             if (near?.touch) return `E to ${near.touch} ${near.name}`;
             if (climbs) return 'W up, S down, Space to let go';
+            if (slid) return 'Space to let go';
             const flies = id ? wayOf(driven() ?? id).how === 'fly' && self.how !== 'ride' : self.how === 'fly'; return id ? `E ${self.as ? 'to be yourself again' : 'to get off'}   C to see ${behind ? 'with its eyes' : 'it from behind'}${flies ? '   Space up, X down' : swings(id) ? '   W to swing higher, S lower' : ''}` : near ? `E to ${near.sits ? 'sit down on' : 'get on'} ${near.name}` : flies ? 'Space up, X down' : '';
         },
     };

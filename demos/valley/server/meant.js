@@ -28,6 +28,12 @@ const WISHES = [
         only: ({ recipe }) => recipe.makes?.length && !recipe.beast && !recipe.bird,
     },
     {
+        asked: /\b(slide|zip ?(wire|line)|helter|chute)\b/,
+        does: ({ recipe }) => recipe.slides?.length,
+        says: () => 'nobody can slide down it: what they slide on must be made with kit.slide({line: [[x, y, z], ...] its top first}), outside any part',
+        only: ({ recipe }) => recipe.makes?.length && !recipe.beast && !recipe.bird,
+    },
+    {
         asked: /\b(ladder|climb)\b/,
         does: ({ recipe }) => recipe.ladders?.length,
         says: () => 'nobody can climb it: its ladder must be made with kit.ladder({from, to}), outside any part',

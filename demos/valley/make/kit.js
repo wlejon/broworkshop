@@ -29,6 +29,7 @@ import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { fountain } from "/app/make/fountain.js";
 import { musicbox, piano } from "/app/make/music.js";
+import { helter, playslide, slide, zipwire } from "/app/make/slide.js";
 import { broom, kart, saucer } from "/app/make/rides.js";
 import { campfire, mushroom, snowman, well } from "/app/make/yard.js";
 import { hovercraft } from "/app/make/hovercraft.js";
@@ -161,7 +162,7 @@ const options = (o, what, known) => {
  * place, turned as it is. recipe() is what was made.
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
-    const makes = [], lights = [], airs = [], ladders = [], parts = {}, levers = {}, spots = {}, chance = random(seed * 6151 + 5);
+    const makes = [], lights = [], airs = [], ladders = [], slides = [], parts = {}, levers = {}, spots = {}, chance = random(seed * 6151 + 5);
     let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null, track = null, hums = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
@@ -431,6 +432,15 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             for (let i = 0; i < many; i++) kit.beam(P((i + 0.6) / many, -w - 0.01), P((i + 0.6) / many, w + 0.01), { wide: 0.034, round: true, ...look });
             ladders.push({ from: a, to: b, way: way.map(round) });
         },
+        /** A chute, or with `wire` a wire, that one slides down along `line`, its top first (make/slide.js, world/slides.js). */
+        slide(o) {
+            if (part) throw new Error(`a slide is not made inside a part (${part})`);
+            const line = slide(kit, o ?? {}, want, say).map((p) => p.map(round));
+            slides.push({ line, ...(o.wire ? { wire: true } : {}) });
+        },
+        playslide(o) { return playslide(kit, o ?? {}, want, say); },
+        helter(o) { nightly = true; return helter(kit, o ?? {}, want, say); },
+        zipwire(o) { return zipwire(kit, o ?? {}, want, say); },
         /** A tank (make/tank.js). Returns how high it is. */
         tank(o) { if (part) throw new Error(`a tank is not made inside a part (${part})`); return tank(kit, o ?? {}, want, say, { round: (n, r) => { parts[n].r = r; } }); },
         /** A rocket on its pad, and a jukebox (make/rocket.js). Each returns how high it is. */
@@ -637,7 +647,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(Object.keys(levers).length ? { levers } : {}), ...(airs.length ? { airs } : {}), ...(hums ? { hums } : {}), ...(ladders.length ? { ladders } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(Object.keys(levers).length ? { levers } : {}), ...(airs.length ? { airs } : {}), ...(hums ? { hums } : {}), ...(slides.length ? { slides } : {}), ...(ladders.length ? { ladders } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

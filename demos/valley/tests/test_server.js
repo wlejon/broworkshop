@@ -187,9 +187,11 @@ await test('one is made, and the rest are copies of it', async () => {
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     check(/Changed as it is, having had the same code: post2, post3\./.test(asked[2].context.messages.at(-1).content[0].text), asked[2].context.messages.at(-1).content[0].text);
     check(/iron/.test(host.things.post.text) && /iron/.test(host.things.post3.text) && /tin/.test(host.things.post2.text), 'two of iron, one of tin');
+    // (The copies were put there as one change, and are taken back as one.)
     for (let i = 0; i < 4; i++) await host.undo();
+    check(host.things.post3, 'the copies are there yet');
     await host.undo();
-    await host.undo();
+    check(!host.things.post2 && !host.things.post3, 'both are gone');
     check(!host.things.post2 && !host.things.post3);
 });
 

@@ -123,6 +123,16 @@ export function createSound(place) {
             at3(made.get(id).pb, at);
             to(made.get(id), gain, 0.2);
         }
+        // What oneself slides down on: the chute under one, or the wheel on its wire; and the air.
+        const slides = here.hands?.self.slides;
+        if (slides) for (const [key, clip, gain, rate] of [['slid air', clips.bright[0], 0.5 * (slides.fast / 12) ** 1.5, 0.8 + 0.02 * slides.fast], ['slid on', clips[slides.wire ? 'hum' : 'dull'][0], Math.min(0.8, 0.1 + 0.06 * slides.fast), slides.wire ? 1.2 + 0.08 * slides.fast : 1.4]]) {
+            const at = [here.cam.eye[0], here.cam.eye[1] - 0.5, here.cam.eye[2]];
+            now.add(key);
+            if (!made.has(key)) made.set(key, { ...loop(clip, at, 2), s: 0.15 });
+            at3(made.get(key).pb, at);
+            to(made.get(key), gain, 0.15);
+            ctx.setPlaybackRate(made.get(key).pb, rate);
+        }
         // (What is heard no more is let go of once it has died away.)
         for (const [own, v] of made) if (!now.has(own)) { to(v, 0, v.s); if ((v.gone = (v.gone ?? 0) + last) > 2) { ctx.stopPlayback(v.pb); made.delete(own); } } else v.gone = 0;
     };

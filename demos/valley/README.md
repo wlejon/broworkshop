@@ -26,7 +26,9 @@ at its spot 'button' if it has one. So a jukebox, a music box and a piano (`make
 `sounds/bands.js`) stop and start, a gong swings, and
 the rocket (`make/rocket.js`) flies off its pad and comes back down. W goes up a
 ladder (`kit.ladder`, `world/ladders.js`) one walks up to, as that of `kit.treehouse`
-(`make/treehouse.js`), and Space lets go of it. Who leaps on a thing with the role
+(`make/treehouse.js`), and Space lets go of it. Who walks on to the top of a chute
+or a wire (`kit.slide`, `world/slides.js`) goes down it, the faster the steeper: the
+slide, the helter-skelter and the zip wire of `make/slide.js`. Who leaps on a thing with the role
 `bounces` (`world/bounces.js`), as `kit.trampoline` (`make/play.js`), is thrown up,
 higher each time while Space is held. M silences the
 valley itself, which is heard as well as seen: its stream, wind, rain and birds,

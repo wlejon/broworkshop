@@ -248,13 +248,21 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
                 const thing = host.things[id], ids = [], notes = [];
                 if (!thing) return drafts.has(id) ? errorResult(`${id} is not there yet: what you wrote of it was refused. Mend it first`) : none(id);
                 if (!Array.isArray(at) || !at.length || at.length > COPIES || !at.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.z))) return errorResult(`places must be 1 to ${COPIES} of { x, z, yaw }, in numbers`);
-                const stem = id.replace(/\d+$/, '');
+                const stem = id.replace(/\d+$/, ''), put = ({ x, z, yaw = thing.yaw }) => ({ name: thing.name, text: thing.text, kind: thing.kind, options: thing.options, does: thing.does, x, z, yaw }), all = {}, began = Date.now();
+                // (The thing was tried, and so its copies are put there together, at once. Where that cannot be, each is tried by itself, to tell which.)
+                for (const to of at) { let n = 2; while (host.things[`${stem}${n}`] || all[`${stem}${n}`]) n++; all[`${stem}${n}`] = put(to); }
+                const l = land(), wet = KINDS[thing.kind]?.wet || l.pastEdge(thing.x, thing.z) < 0, drowned = wet ? [] : Object.entries(all).filter(([, t]) => l.pastEdge(t.x, t.z) < 0).map(([own]) => own);
+                if (at.length > 1 && !drowned.length) try {
+                    await host.change({ things: all, says: `${at.length} more of ${thing.name} were put there` }, { known: true });
+                    for (const own of Object.keys(all)) onMade({ id: own, what: 'copied', ok: true, says: '', ms: Date.now() - began, pictures: [] });
+                    return textResult(`There now: ${Object.keys(all).join(', ')}. They are as ${id} is: no need to look at them.`);
+                } catch { /* (told below, of the one it is) */ }
                 for (const { x, z, yaw = thing.yaw } of at) {
                     let n = 2;
                     while (host.things[`${stem}${n}`]) n++;
                     const own = `${stem}${n}`, t0 = Date.now(), told = (ok, says) => onMade({ id: own, what: 'copied', ok, says, ms: Date.now() - t0, pictures: [] });
                     try {
-                        const t = await host.try({ thing: own, put: { name: thing.name, text: thing.text, kind: thing.kind, options: thing.options, does: thing.does, x, z, yaw } }), wrong = t.report.notes.filter((m) => m.wrong).map((m) => m.wrong);
+                        const t = await host.try({ thing: own, put: put({ x, z, yaw }) }, null, { brief: true }), wrong = t.report.notes.filter((m) => m.wrong).map((m) => m.wrong);
                         if (wrong.length) { t.drop(); throw new Error(wrong.join('; ')); }
                         await t.keep();
                         ids.push(own);
