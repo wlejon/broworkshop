@@ -35,7 +35,7 @@ function script(sources, things) {
         put({ rule: name }, text.replace(from, 'return'), `rules[${JSON.stringify(name)}] = (() => {`, '})();');
     }
     for (const [id, { text }] of Object.entries(things)) {
-        put({ thing: id }, inside(text, id), `things[${JSON.stringify(id)}] = () => {`, `return { ${PARTS.map((p) => `${p}: typeof ${p} === "function" ? ${p} : undefined`).join(', ')} }; };`);
+        put({ thing: id }, inside(text, id), `things[${JSON.stringify(id)}] = () => {`, `return { ${PARTS.map((p) => `${p}: typeof ${p} === "function" ? ${p} : undefined`).join(', ')}, heeds: ${/\bpressed\b/.test(text)} }; };`);
     }
     lines.push('runTheWorld(rules, things);');
     return { text: lines.join('\n'), starts };

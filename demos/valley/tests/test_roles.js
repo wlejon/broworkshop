@@ -64,6 +64,9 @@ await test('what a visitor is or drives is where they have it, and goes on from 
 await test('a panel shows what it is to, and what is pressed on it is told', async () => {
     await put('panel', { does: { shows: { what: 'deer', title: 'The herd' } } });
     await host.change({ thing: 'count', put: { name: 'a counter', x: 0, z: 0, yaw: 0, text: "export function step(me, world, dt) {\n  if (me.pressed) me.n = (me.n ?? 0) + 1;\n  me.panel = { title: 'Count', text: String(me.n ?? 0), buttons: [['More', null]] };\n}" } });
+    await host.change({ thing: 'rain', put: { name: 'a button', x: 0, z: 0, yaw: 0, text: "export function step(me) { me.panel = { title: 'Sky', buttons: [['Let it rain', null], ['Snow', 'make it snow']] }; }" } });
+    await live(m, host, 1, () => [20, 20], 0.5);
+    eq([at('rain').panel.buttons, at('count').panel.buttons], [[['Let it rain', 'Let it rain'], ['Snow', 'make it snow']], [['More', null]]], 'what its code does not heed is said');
     host.press('count', 'More');
     await live(m, host, 2, () => [20, 20], 0.5);
     eq([at('panel').panel.title, at('panel').panel.rows.length, at('count').panel.text], ['The herd', 6, '1']);

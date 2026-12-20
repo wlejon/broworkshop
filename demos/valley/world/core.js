@@ -341,6 +341,8 @@ export function start(rules, things) {
             p.steps++;
             const { pose } = p.me, wrong = wrongWithMe(p.me) ?? (pose && p.recipe.beast?.upright && !POSES.includes(pose) ? `a figure has no pose ${pose}; it has ${POSES.join(', ')}` : null) ?? wrongWithPanel(p.me.panel);
             if (wrong) throw new Error(`after ${how}(), ${wrong}`);
+            // (No button does nothing: one its own code does not heed says its label to the keeper.)
+            if (p.me.panel?.buttons && !p.code.heeds) p.me.panel.buttons = p.me.panel.buttons.map(([label, says]) => [label, says || label]);
             // (What goes about is in nobody's way: only what stands where it was put is.)
             const at = about.solids.indexOf(p.solid);
             if (at >= 0 && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) about.solids.splice(at, 1);
