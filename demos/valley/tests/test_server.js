@@ -275,7 +275,7 @@ await test('a visitor is made something, and drives; only the one who asked', as
     page.onSelf = (s) => selves.push(s);
     other.onSelf = (s) => others.push(s);
     other.here({ at: [0, 0], yaw: 0, gaze: null });
-    const [wolf, on, self, no] = await served('Make me a wolf', ['player', { as: 'wolf' }], ['player', { on: 'cart', speed: 4 }], ['player', { as: 'self', how: 'fly' }], ['player', { as: 'unheard' }]);
+    const [wolf, on, self, no] = await served('Make me a wolf', ['player', { as: 'wolf' }], ['player', { on: 'cart', speed: 4, how: 'ride' }], ['player', { as: 'self', how: 'fly' }], ['player', { as: 'unheard' }]);
     check(/They are the wolf now/.test(wolf) && /drive it/.test(on) && /themselves again/.test(self) && /no unheard/.test(no), [wolf, on, self, no].join(' '));
     await until(() => selves.length === 3, 'the page to be told');
     eq([selves.map((s) => [s.as, s.on, s.how, s.speed]), others.length, Boolean(host.things.wolf)], [[['wolf', null, null, null], [null, 'cart', null, 4], [null, null, 'fly', null]], 0, true]);

@@ -157,6 +157,8 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
                 }
                 if (on && !host.things[on]) return none(on);
                 if (how !== undefined && ![...WAYS, 'ride'].includes(how)) return errorResult(`how must be one of ${[...WAYS, 'ride'].join(', ')}`);
+                // (Only on another place than the driver's are they carried: the keys are never left with nothing to do unasked.)
+                if (how === 'ride' && (!seat || seat === (host.things[on]?.does?.drives?.seat ?? 'driver'))) how = undefined;
                 for (const [k, v, least, most] of [['speed', speed, 0.1, 100], ['run', run, 0.1, 100], ['eye', eye, 0.02, 60], ['x', x, -500, 500], ['z', z, -500, 500]]) if (v !== undefined && !(Number.isFinite(v) && v >= least && v <= most)) return errorResult(`${k} must be a number from ${least} to ${most}`);
                 const self = { ...(as ? { as: own ? null : as, on: null, seat: null, how: null, speed: null, run: null, eye: null } : on ? { as: null, on, seat: null, how: null, speed: null, run: null, eye: null } : {}), ...(seat ? { seat } : {}), ...(how ? { how } : {}), ...(speed ? { speed, run: run ?? 2.5 * speed } : {}), ...(run ? { run } : {}), ...(eye ? { eye } : {}), ...(x !== undefined && z !== undefined ? { at: [x, z] } : {}) };
                 // (Told a place close by with what they are to be, it is only where that is: they are not carried about for it.)
