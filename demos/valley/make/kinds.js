@@ -8,6 +8,7 @@ const ridden = (speed, run, more = {}) => ({ drives: { how: 'walk', speed, run, 
 const figure = (name, is, does = { wanders: { range: 8 } }) => ({ name, make: 'figure', is: { high: 1.75, ...is }, does: { ...does, drives: { how: 'walk', speed: 1.6, run: 5 } } });
 const bird = (name, is, does) => ({ name, make: 'bird', is, does: { ...does, drives: { how: 'fly', speed: 7, run: 14 } } });
 const build = (name, make, is = {}, does = {}) => ({ name, make, is, does });
+const motor = (speed, run) => ({ drives: { how: 'roll', speed, run, seat: 'driver' } });
 
 const BROWN = [0.42, 0.26, 0.15], DARK = [0.08, 0.06, 0.05], CREAM = [0.85, 0.78, 0.66];
 const HORSE = { high: 1.6, long: 1.75, leg: 0.55, stout: 1.05, feet: 'hooves', hair: 0.012, neck: { long: 0.75, up: 0.62 }, head: { long: 0.58, wide: 0.92, muzzle: 0.72 }, ears: { long: 0.15, point: 0.8, out: 0.12 }, tail: { long: 0.8, thick: 0.11, up: -0.85, bushy: 1 }, tint: BROWN, colors: { mane: DARK, tail: DARK, legs: [0.14, 0.09, 0.07], muzzle: [0.16, 0.11, 0.09], feet: [0.12, 0.1, 0.09] } };
@@ -63,6 +64,12 @@ export const KINDS = {
     bridge: build('the bridge', 'bridge'),
     cart: build('the cart', 'cart', {}, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
     wagon: build('the covered wagon', 'cart', { wheels: 4, hood: true }, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
+    car: build('the car', 'car', {}, motor(11, 24)),
+    'sports car': build('the sports car', 'car', { style: 'sports' }, motor(14, 36)),
+    truck: build('the truck', 'car', { style: 'truck', tint: [0.12, 0.3, 0.42] }, motor(10, 22)),
+    van: build('the van', 'car', { style: 'van', tint: [0.86, 0.84, 0.76] }, motor(10, 20)),
+    jeep: build('the jeep', 'car', { style: 'jeep', tint: [0.28, 0.32, 0.17] }, motor(10, 22)),
+    plane: build('the plane', 'plane', {}, { drives: { how: 'fly', speed: 18, run: 34, seat: 'pilot' } }),
     table: build('the table', 'table', {}),
     feast: build('the feast', 'table', { laid: true, long: 4 }),
     tree: build('the oak', 'tree', {}),
@@ -79,7 +86,7 @@ for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if
 // (What belongs in the stream.)
 for (const k of ['bridge', 'ship', 'boat']) KINDS[k].wet = true;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
-export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7 })[kind] ?? 4;
+export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9 })[kind] ?? 4;
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 /** `a` with what `b` says otherwise, within its groups too. */

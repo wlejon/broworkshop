@@ -5,6 +5,9 @@
 /** Where the server listens when nothing else is said. */
 export const PORT = 8790;
 
+/** Which valley a page is made for: another number when an older page would show this one wrongly. */
+export const VERSION = 2;
+
 /** The meadow's grass, 0 to 1, as text: a byte for each cell. */
 export function packGrass(grass) {
     let s = '';

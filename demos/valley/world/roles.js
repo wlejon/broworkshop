@@ -2,6 +2,9 @@
 // `does`, { role: options }, kept with the thing. The world sees to it, after
 // the thing's own step() if it has one, so that nothing of it need be written
 // as code. Options left out are as they are here.
+import { KINDS } from "/app/make/kinds.js";
+import { wrongWithAct } from "/app/world/acts.js";
+import { rolls } from "/app/world/wheels.js";
 
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const number = (least, most) => (v) => (Number.isFinite(v) && v >= least && v <= most ? null : `a number from ${least} to ${most}`);
@@ -12,7 +15,7 @@ const place = (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFin
 /** How one goes who is driven. */
 export const WAYS = ['walk', 'fly', 'roll', 'sail'];
 /** What a panel of the valley's own can show. */
-export const SHOWS = ['map', 'compass', 'clock', 'weather', 'deer', 'things', 'tale'];
+export const SHOWS = ['map', 'compass', 'clock', 'weather', 'deer', 'things', 'tale', 'daytime', 'skies', 'water', 'build', 'select'];
 /** The ones `what` names: one word, several ('clock, compass') or a list. */
 const shownBy = (what) => String(what).toLowerCase().split(/[^a-z]+/).filter((w) => w && w !== 'and');
 const showable = (what) => { const all = shownBy(what); return all.length && all.every((w) => SHOWS.includes(w)) ? null : `one of ${SHOWS.join(', ')}`; };
@@ -28,7 +31,7 @@ export const ROLES = {
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
     opens: { says: 'its doors and gates open for whoever comes near', has: { near: number(0.5, 20) } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
-    shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}, or several of these ('clock, compass')`, has: { what: showable, of: word, title: word, side: oneOf('left', 'right') } },
+    shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}, or several of these ('clock, compass'). With daytime they set the hour themselves, with skies the weather, with water the stream's width, with build they put things where they touch, with select they choose things and take them away`, has: { what: showable, of: word, title: word, side: oneOf('left', 'right') } },
 };
 
 /** What is wrong with `does`, in words, or null. `there(id)` is whether there is such a thing. */
@@ -58,11 +61,6 @@ export function given(was, more) {
     for (const role of Object.keys(all)) if (goes && ROLES[role]?.goes && !more[role]) delete all[role];
     for (const [role, o] of Object.entries(more ?? {})) if (o) all[role] = typeof o === 'object' && !Array.isArray(o) ? { ...all[role], ...o } : o; else delete all[role];
     return all;
-}
-
-/** The wheels of `recipe` turned as far as `me` has gone. */
-export function rolls(me, recipe) {
-    for (const [name, { at }] of Object.entries(recipe.parts)) if (/^wheel/.test(name) && at[1] > 0.05) (me.parts ??= {})[name] = { ...me.parts?.[name], tilt: (me.stride ?? 0) / at[1] };
 }
 
 /**
@@ -98,6 +96,12 @@ const PANELS = {
     deer: (world) => ({ rows: world.deer.map((d) => ({ d, away: world.visitor ? Math.hypot(d.x - world.visitor.x, d.z - world.visitor.z) : d.away })).sort((a, b) => a.away - b.away).map(({ d, away }) => [d.name, `${Math.round(away)} m`]) }),
     things: (world, { of }) => ({ rows: world.things.filter((t) => t.wide + t.high > 0 && (!of || `${t.id} ${t.name}`.includes(of))).map((t) => ({ t, away: world.visitor ? Math.hypot(t.x - world.visitor.x, t.z - world.visitor.z) : 0 })).sort((a, b) => a.away - b.away).slice(0, 10).map(({ t, away }) => [t.name, `${Math.round(away)} m`]) }),
     tale: (world) => ({ rows: world.tale.slice(-6).map((t) => [hour(t.time / 3600 % 24), t.says]) }),
+    // (Those that do something: each touch is an act, acts.js, done as it is made.)
+    daytime: (world) => ({ text: hour(world.hour), buttons: [['Dawn', 6.5], ['Noon', 12], ['Dusk', 20], ['Night', 0]].map(([name, h]) => [name, { do: 'time', hour: h }]), sliders: [['Hour', Math.round(world.hour * 4) / 4, 0, 24, { do: 'time', hour: '$' }]] }),
+    skies: () => ({ buttons: [['Clear', 'clear'], ['Rain', 'rain'], ['Snow', 'snow'], ['As it likes', 'natural']].map(([name, fall]) => [name, { do: 'weather', fall }]) }),
+    water: (world) => ({ sliders: [['Stream, m wide', Math.round(2 * world.stream(world.visitor?.z ?? 0).half), 1, 18, { do: 'stream', width: '$' }]] }),
+    build: (world, { of }) => ({ text: 'Choose one, then touch the place for it.', buttons: (of ? String(of).split(/\s*,\s*/) : ['tree', 'flowers', 'lantern', 'house', 'tower', 'castle', 'bridge', 'horse', 'car', 'plane', 'villager', 'dragon']).filter((k) => KINDS[k]).slice(0, 24).map((kind) => [KINDS[kind].name.replace(/^the /, ''), { do: 'put', kind, at: 'pick' }]) }),
+    select: (world, { of }) => ({ text: 'Touch a thing here or in the valley to take it in hand; hold shift for several.', buttons: [...world.things.filter((t) => t.wide + t.high > 0 && (!of || `${t.id} ${t.name}`.includes(of))).map((t) => ({ t, away: world.visitor ? Math.hypot(t.x - world.visitor.x, t.z - world.visitor.z) : 0 })).sort((a, b) => a.away - b.away).slice(0, 12).map(({ t }) => [t.name.replace(/^the /, ''), { do: 'select', id: t.id }]), ['Take away what is in hand', { do: 'remove', ids: ['in hand'] }], ['Undo', { do: 'undo' }]] }),
 };
 
 const DO = {
@@ -123,6 +127,7 @@ const DO = {
     shows(me, world, dt, { what, of, title, side = 'right' }) {
         const all = shownBy(what), parts = all.map((w) => PANELS[w](world, { of })), text = parts.map((p) => p.text).filter(Boolean).join('\n'), rows = parts.flatMap((p) => p.rows ?? []);
         me.panel = Object.assign({ title: title ?? all.join(', '), side }, ...parts, text ? { text } : {}, rows.length ? { rows: rows.slice(0, 40) } : {});
+        for (const k of ['buttons', 'sliders']) { const of1 = parts.flatMap((p) => p[k] ?? []); if (of1.length) me.panel[k] = of1.slice(0, 40); }
     },
 };
 
@@ -138,10 +143,13 @@ export const stepWith = (does, step, p) => (me, world, dt) => {
 /** Whether `panel` is one that can be drawn: what is wrong with it, or null. */
 export function wrongWithPanel(panel) {
     if (panel === null || panel === undefined) return null;
-    if (typeof panel !== 'object' || Array.isArray(panel)) return 'me.panel must be { title, text, rows, bars, buttons, map }';
-    const known = ['title', 'side', 'text', 'rows', 'bars', 'buttons', 'map', 'compass'];
+    if (typeof panel !== 'object' || Array.isArray(panel)) return 'me.panel must be { title, text, rows, bars, buttons, sliders, map }';
+    const known = ['title', 'side', 'text', 'rows', 'bars', 'buttons', 'sliders', 'map', 'compass'];
     for (const k of Object.keys(panel)) if (!known.includes(k)) return `me.panel has no ${k}; it has ${known.join(', ')}`;
-    for (const k of ['rows', 'bars', 'buttons']) if (panel[k] && (!Array.isArray(panel[k]) || panel[k].length > 40 || !panel[k].every((r) => Array.isArray(r) && r.length === 2))) return `me.panel.${k} must be a list of pairs, 40 at most: ${{ rows: '[label, value]', bars: '[label, 0 to 1]', buttons: '[label, what it says to you when it is pressed]' }[k]}`;
+    for (const k of ['rows', 'bars', 'buttons']) if (panel[k] && (!Array.isArray(panel[k]) || panel[k].length > 40 || !panel[k].every((r) => Array.isArray(r) && r.length === 2))) return `me.panel.${k} must be a list of pairs, 40 at most: ${{ rows: '[label, value]', bars: '[label, 0 to 1]', buttons: "[label, the act it does, { do: 'remove', id: 'cart' }]" }[k]}`;
+    for (const [label, does] of panel.buttons ?? []) if (does && typeof does === 'object') { const wrong = wrongWithAct(does, { pick: true }); if (wrong) return `the button "${label}": ${wrong}`; }
+    if (panel.sliders && (!Array.isArray(panel.sliders) || panel.sliders.length > 12 || !panel.sliders.every((s) => Array.isArray(s) && s.length === 5 && s.slice(1, 4).every(Number.isFinite) && s[3] > s[2]))) return "me.panel.sliders must be a list, 12 at most, of [label, value, least, most, the act it does, with '$' where the value goes]";
+    for (const [label, , , , does] of panel.sliders ?? []) { const wrong = wrongWithAct(does, { slides: true }); if (wrong) return `the slider "${label}": ${wrong}`; }
     if (panel.map && (!Array.isArray(panel.map.marks) || !panel.map.marks.every((m) => Number.isFinite(m?.x) && Number.isFinite(m?.z)))) return 'me.panel.map must be { wide: m across, marks: [{ x, z, name, color }] }';
     return null;
 }

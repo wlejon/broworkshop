@@ -1,6 +1,8 @@
 // situation.js — the world in words, for one who cannot see it: what the hour
 // and the weather are, where the visitor stands and what they look at, how the
 // land lies there, what stands in the valley, and what has just come about.
+import { streamAt } from "/app/world/acts.js";
+
 const n = (v, d = 1) => { const s = v.toFixed(d); return Number(s) === 0 ? '0' : s.includes('.') ? s.replace(/\.?0+$/, '') : s; };
 const at = (x, z) => `x ${n(x)}, z ${n(z)}`;
 const WAYS = ['north (-z)', 'north-east', 'east (+x)', 'south-east', 'south (+z)', 'south-west', 'west (-x)', 'north-west'];
@@ -15,14 +17,6 @@ export function skyOf({ grey, rain, snow = 0, lying = 0, asked }) {
     if (lying > 0.03) says.push(`snow lying ${lying > 0.6 ? 'deep' : lying > 0.25 ? 'over everything' : 'thinly'}`);
     if (asked) says.push(`(${asked.fall} was asked for)`);
     return says.join(', ');
-}
-
-/** The place in the stream's middle that is nearest to (x, z), and the yaw of what lies across it there: { x, z, yaw }. */
-export function streamAt(land, x, z) {
-    const bend = (land.middle(z + 1) - land.middle(z - 1)) / 2;
-    let z0 = z;
-    for (let i = 0; i < 4; i++) z0 += ((x - land.middle(z0)) * bend + (z - z0)) / (1 + bend * bend);
-    return { x: land.middle(z0), z: z0, yaw: Math.atan(bend) };
 }
 
 /** How the land lies about (x, z): the stream there and its banks, and how to lay a thing across it or along it. */
@@ -47,7 +41,9 @@ export function situation(host, land, visitor, since) {
         lines.push(`The visitor stands at ${at(x, z)} (the ground there at y ${n(land.landAt(x, z), 2)}) and looks ${wayOf(dx, dz)}.${host.things[visitor.self?.as] ? ` They are ${host.things[visitor.self.as].name} (${visitor.self.as}) now, and see with its eyes.` : host.things[visitor.self?.on] ? ` They are on ${host.things[visitor.self.on].name} (${visitor.self.on}).` : ''}`);
         // (Looked at the sky, "here" is what is before one.)
         const g = visitor.gaze ?? [x + 8 * dx, 0, z + 8 * dz], far = Math.hypot(g[0] - x, g[2] - z), near = Object.entries(world.things ?? {}).map(([id, me]) => [id, Math.hypot(me.x - g[0], me.z - g[2])]).sort((a, b) => a[1] - b[1])[0];
-        lines.push(`"Here" and "there" mean the place they look at: ${at(g[0], g[2])}, ${n(far)} m from them${near && near[1] < 6 ? `, ${near[1] < 2.5 ? 'at' : 'near'} ${near[0]}` : ''}. A thing put there has its front to the visitor with yaw ${n(Math.atan2(x - g[0], z - g[2]), 2)}. ${landAbout(land, g[0], g[2])}`);
+        const hand = (visitor.hand ?? []).filter((id) => host.things[id]);
+        if (hand.length) lines.push(`They have in hand (that is "this", "it" or "these"): ${hand.join(', ')}.`);
+        lines.push(`"Here" and "there" mean the place they point at: ${at(g[0], g[2])}, ${n(far)} m from them${host.things[visitor.on] ? `, on ${visitor.on}` : near && near[1] < 6 ? `, ${near[1] < 2.5 ? 'at' : 'near'} ${near[0]}` : ''}. A thing put there has its front to the visitor with yaw ${n(Math.atan2(x - g[0], z - g[2]), 2)}. ${landAbout(land, g[0], g[2])}`);
     }
     const things = Object.entries(host.things);
     lines.push(things.length ? `In the valley stand:\n${things.map(([id, t]) => lineOf(id, t, world.things?.[id], host.recipes[id])).join('\n')}` : 'Nothing has been put in the valley yet.');

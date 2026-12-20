@@ -1,9 +1,11 @@
 // land.js — the valley's shape: its stream, the bar and the cut bank along it,
 // the flat and the hills' feet. Metres, +Y up, the water's surface at y = 0,
 // flowing toward +Z. The stream's course is the valley's own (`bed`) moved
-// aside where it has been moved (`course`); the hills stay where they are.
+// aside and made broader where it has been (`course`); the valley's hills stay
+// where they are, and others can be raised among them (`course` has them too).
 // shaders/land.bk is the same on the GPU, line for line.
 import { noise, smooth } from "/lib/nature/noise.js";
+import { hills, hillsAt } from "/app/world/hills.js";
 
 /** How far the stream may be moved from its bed (m), all its moves together. */
 export const FARTHEST = 12;
@@ -17,43 +19,107 @@ const mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.
 /** Where the stream ran before anyone moved it: its middle at z. */
 export const bed = (z) => 1.1 * Math.sin(z * 0.23) + 0.5 * Math.sin(z * 0.61 + 1) + 9 * noise(z * 0.021, 0.5, 3.3) + 45 * noise(z * 0.0045, 6.5, 1.3);
 
-/** What is wrong with a course ([{ z, wide, by }]: by so many metres at z, easing off over `wide` each way), or null. */
+/** The broadest the stream can be made (m, bank to bank), and the highest a hill can be raised. */
+export const BROADEST = 18, HIGHEST = 150;
+
+/**
+ * What is wrong with a course, or null: [{ z, wide, by, broad }], by so many
+ * metres at z and so much broader to each side (0 if not given), easing off
+ * over `wide` each way; and, among them, hills: { x, z, wide, high }, so high
+ * in their middle and gone `wide` m from it.
+ */
 export function wrongWith(course) {
-    if (!Array.isArray(course) || course.length > MOST) return `a course is a list of at most ${MOST} moves`;
-    for (const m of course) {
-        if (![m?.z, m?.wide, m?.by].every(Number.isFinite)) return 'a move is { z, wide, by }, all numbers';
-        // (Steeper across than this and the stream would fold back on itself.)
-        if (m.wide < 1.8 * Math.abs(m.by) || m.wide < 8 || m.wide > 200) return `a move of ${m.by.toFixed(1)} m needs from ${Math.max(8, 1.8 * Math.abs(m.by)).toFixed(0)} to 200 m to ease off over`;
+    if (!Array.isArray(course) || course.length > MOST) return `a course is a list of at most ${MOST} moves and hills`;
+    const moves = course.filter((m) => m?.high === undefined);
+    for (const { x, z, wide, high } of course.filter((m) => m?.high !== undefined)) {
+        if (![x, z, wide, high].every(Number.isFinite)) return 'a hill is { x, z, wide, high }, all numbers';
+        if (high < 0.5 || high > HIGHEST) return `a hill is 0.5 to ${HIGHEST} m high, not ${high.toFixed(1)}`;
+        if (wide < Math.max(4, 0.8 * high) || wide > 300) return `a hill ${high.toFixed(0)} m high reaches from ${Math.max(4, 0.8 * high).toFixed(0)} to 300 m from its middle, not ${wide.toFixed(0)}`;
+        if (Math.abs(x) > 560 || Math.abs(z) > 560) return 'a hill is raised only within 560 m';
+    }
+    for (const m of moves) {
+        const { broad = 0 } = m ?? {};
+        if (![m?.z, m?.wide, m?.by, broad].every(Number.isFinite)) return 'a move is { z, wide, by, broad }, all numbers';
+        // (Steeper across than this and the stream would fold back on itself; what is only made broader can be so from end to end.)
+        const most = m.by ? 200 : 4000;
+        if (m.wide < 1.8 * Math.abs(m.by) || m.wide < 8 || m.wide > most) return `a move of ${m.by.toFixed(1)} m needs from ${Math.max(8, 1.8 * Math.abs(m.by)).toFixed(0)} to ${most} m to ease off over`;
         if (Math.abs(m.z) > 400) return 'the stream is moved only within 400 m';
     }
-    for (const { z, wide } of course) for (let i = -8; i <= 8; i++) {
-        const off = shiftOf(course, z + wide * i / 8);
+    for (const { z, wide } of moves) for (let i = -8; i <= 8; i++) {
+        const at = z + wide * i / 8, off = shiftOf(course, at), broad = broadOf(course, at);
         if (Math.abs(off) > FARTHEST) return `that puts the stream ${Math.abs(off).toFixed(1)} m from its bed, and ${FARTHEST} is the farthest`;
+        if (broad < -1 || broad > BROADEST / 2 - 1.5) return `that makes the stream ${(3 + 2 * broad).toFixed(1)} m wide; it goes from 1 to ${BROADEST}`;
     }
     return null;
 }
 
+const eased = (m, z) => { const t = (z - m.z) / m.wide; return t > -1 && t < 1 ? (1 - t * t) * (1 - t * t) : 0; };
 /** How far aside of its bed the course has the stream at z (m, +x). */
 export function shiftOf(course, z) {
     let by = 0;
-    for (const m of course) {
-        const t = (z - m.z) / m.wide;
-        if (t > -1 && t < 1) by += m.by * (1 - t * t) * (1 - t * t);
-    }
+    for (const m of course) if (m.by) by += m.by * eased(m, z);
     return by;
 }
+/** How much broader it has it there, to each side (m). */
+export function broadOf(course, z) {
+    let by = 0;
+    for (const m of course) if (m.broad) by += m.broad * eased(m, z);
+    return by;
+}
+/** How much higher the land is at (x, z) for the hills that were raised: each comes to a top, with spurs and gullies down its sides. */
+export function raisedAt(course, x, z) {
+    let y = 0;
+    for (const m of course) {
+        if (m.high === undefined) continue;
+        const t = Math.hypot(x - m.x, z - m.z) / m.wide;
+        if (t >= 1) continue;
+        let gully = 0, amp = 1, k = 2.2 / m.wide;
+        for (let o = 0; o < 5; o++) {
+            gully += amp * (1 - 2 * Math.abs(noise(x * k + 5.7 * o, 2.2 + o, z * k - 3.1 * o)));
+            amp *= 0.5;
+            k *= 2.07;
+        }
+        y += m.high * (1 - t) * (1 - t) * (1 + t) * (0.76 + 0.2 * gully);
+    }
+    return y;
+}
 
+const f = (v) => v.toFixed(4);
 /** The course as land.bk's module `course`. */
-export const courseModule = (course) => `// The stream's course: how far aside of its bed it has been moved (land.js).
+export const courseModule = (course) => `// The stream's course and the hills raised by hand (land.js).
 module course;
 
-fn moved(z: f32, at: f32, wide: f32, by: f32) -> f32 {
+import landform;
+
+fn eased(z: f32, at: f32, wide: f32) -> f32 {
     let t = clamp((z - at) / wide, -1.0, 1.0);
-    return by * (1.0 - t * t) * (1.0 - t * t);
+    return (1.0 - t * t) * (1.0 - t * t);
+}
+
+fn hill(x: f32, z: f32, at: vec2<f32>, wide: f32, high: f32) -> f32 {
+    let t = length(vec2<f32>(x, z) - at) / wide;
+    if (t >= 1.0) { return 0.0; }
+    var gully: f32 = 0.0;
+    var amp: f32 = 1.0;
+    var k: f32 = 2.2 / wide;
+    for (var o: i32 = 0; o < 5; o += 1) {
+        gully += amp * (1.0 - 2.0 * abs(landform::noise(x * k + 5.7 * (o as f32), 2.2 + (o as f32), z * k - 3.1 * (o as f32))));
+        amp *= 0.5;
+        k *= 2.07;
+    }
+    return high * (1.0 - t) * (1.0 - t) * (1.0 + t) * (0.76 + 0.2 * gully);
 }
 
 pub fn shift(z: f32) -> f32 {
-    return 0.0${course.map((m) => `\n        + moved(z, ${m.z.toFixed(4)}, ${m.wide.toFixed(4)}, ${m.by.toFixed(4)})`).join('')};
+    return 0.0 * z${course.filter((m) => m.by).map((m) => `\n        + (${f(m.by)}) * eased(z, ${f(m.z)}, ${f(m.wide)})`).join('')};
+}
+
+pub fn broader(z: f32) -> f32 {
+    return 0.0 * z${course.filter((m) => m.broad).map((m) => `\n        + (${f(m.broad)}) * eased(z, ${f(m.z)}, ${f(m.wide)})`).join('')};
+}
+
+pub fn raised(x: f32, z: f32) -> f32 {
+    return 0.0 * (x + z)${course.filter((m) => m.high !== undefined).map((m) => `\n        + hill(x, z, vec2<f32>(${f(m.x)}, ${f(m.z)}), ${f(m.wide)}, ${f(m.high)})`).join('')};
 }
 `;
 
@@ -73,16 +139,15 @@ export const FOOT = [22, 75];
 
 /**
  * The land the stream makes by `course`. `sides(x, z)` is the height of the
- * worn hills; without it the feet go on up (within FOOT[0] + 5 m of the
- * stream the two are the same, which is where everything that lives does).
+ * worn hills (hills.js's, once they are there); null, the feet go on up.
  */
-export function createLand(course = [], sides = null) {
-    const halfWidth = (z) => 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3);
+export function createLand(course = [], sides = hills() && hillsAt) {
+    const halfWidth = (z) => Math.max(0.5, 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3) + broadOf(land.course, z));
     // Which side the stream cuts, the outside of its bends: 1 the +x one, -1 the other.
     const cutting = (z) => clamp(2.2 * Math.sin(z * 0.23), -1, 1);
     const cutAt = (side, z) => smooth(-0.9, 0.9, clamp(side, -1, 1) * cutting(z));
     const slumpAt = (z) => smooth(-0.15, 0.4, noise(z * 0.19, 5.1, 2.2));
-    const hills = (x, z, f) => {
+    const high = (x, z, f) => {
         const k = sides ? smooth(FOOT[0], FOOT[1], f) : 0;
         return (k < 1 ? (1 - k) * foot(x, z, f) : 0) + (k > 0 ? k * sides(x, z) : 0);
     };
@@ -100,7 +165,7 @@ export function createLand(course = [], sides = null) {
             const side = x - land.middle(z), w = halfWidth(z), e = Math.abs(side) - w;
             if (e < 0) {
                 const t = 1 + e / w;
-                return -0.26 * (1 - t * t) - 0.05 * (1 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
+                return -(0.26 + 0.12 * Math.max(0, broadOf(land.course, z))) * (1 - t * t) - 0.05 * (1 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
             }
             const bar = 0.07 * e + 0.25 * smooth(2.5, 5, e), k = cutAt(side, z) * smooth(22, 10, e);
             let y = bar;
@@ -111,7 +176,9 @@ export function createLand(course = [], sides = null) {
                 const face = k * smooth(0, 0.25, e) * smooth(1.5, 0.9, e);
                 if (face > 0) y += face * (0.05 * noise(x * 2.7, 7.7, z * 2.7) + 0.05 * noise(x * 6.5, 1.7, z * 6.5));
             }
-            if (e > 5) y += hills(x, z, e - 5);
+            if (e > 5) y += high(x, z, e - 5);
+            // (The stream keeps its way between the hills that are raised.)
+            y += raisedAt(land.course, x, z) * smooth(0.5, 9, e);
             return y + smooth(-0.2, 2, e) * (0.11 * noise(x * 0.6, 3.1, z * 0.6) + 0.045 * noise(x * 1.9, 9.2, z * 1.9)) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
         },
         /** How much of the ground is soil (1) rather than gravel (0). */

@@ -54,6 +54,17 @@ await host.undo();
 check(Math.abs(land.middle(z) - bed(z)) < 1e-9, 'it runs in its bed');
 agree('the stream put back');
 
+// It is made broader from end to end, and a mountain raised beside it.
+const narrow = land.halfWidth(z);
+p.look([x0 - 30, 12, z + 60], [x0 + 30, 12, z - 40], 60);
+await host.change({ course: [{ z: 0, wide: 2000, by: 0, broad: 3 }, { x: x0 + 70, z: z - 40, wide: 60, high: 50 }], says: 'a broad stream and a mountain' });
+check(Math.abs(land.halfWidth(z) - narrow - 3) < 0.01 && land.landAt(x0 + 4, z) < -0.1, `${2 * land.halfWidth(z)} m of water`);
+check(land.landAt(x0 + 70, z - 40) > 35, `the mountain is ${land.landAt(x0 + 70, z - 40)} m up`);
+agree('broader, with a mountain');
+look('mountain');
+await host.undo();
+agree('and as it was');
+
 // A footbridge is put there: it is seen, and one walks over it, not through its rail's post.
 const DECK = `export function look(kit) {
   kit.box([7, 0.2, 2], { of: 'oak', at: [0, 1, 0] });

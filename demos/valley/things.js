@@ -7,6 +7,7 @@ import { walkAfter } from "/app/herd.js";
 import { winging } from "/app/make/bird.js";
 import { kindOf } from "/app/make/bodies.js";
 import { beastWinging } from "/app/make/wings.js";
+import { boxOf } from "/app/pick.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 1800;
@@ -85,7 +86,9 @@ export function createThings(scene, { textures, size, footing, land }) {
         });
         for (const { part } of thing.recipe.airs ?? []) partOf(part);
         const airs = await Promise.all((thing.recipe.airs ?? []).map((a, i) => createAir(scene, a, next * 3.7 + 11.3 * i, textures.field)));
-        return { root, parts, glows, lights, airs, solid, beast: beast ? await walker(thing, beast) : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
+        // (What it can be pointed at by: pick.js.)
+        const faces = groups.map(({ part, data: { positions, indices } }) => ({ at: part ? thing.recipe.parts[part].at : [0, 0, 0], positions, indices }));
+        return { root, parts, glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast) : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
     }
     /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */
     async function walker({ id, recipe, x, z, yaw }, { lods, hair }) {
@@ -137,7 +140,9 @@ export function createThings(scene, { textures, size, footing, land }) {
                 // (A bird's wings, and how what flies leans in its turns, go by the time here: the world's is told ten times a second.)
                 const { bird, beast: kind } = body.home.recipe, wings = kind?.wings ? beastWinging(kind.wings, body.winging ??= {}, me, dt) : bird || me.air ? winging(bird ?? NO_BIRD, body.winging ??= {}, me, dt) : null;
                 body.tilt = (body.tilt ?? 0) + ((me.tilt ?? 0) - (body.tilt ?? 0)) * k;
-                root.setRotation(...turnOf({ yaw: body.yaw, tilt: wings?.tilt ?? body.tilt, roll: wings?.roll }));
+                body.roll = (body.roll ?? 0) + ((me.roll ?? 0) - (body.roll ?? 0)) * k;
+                body.leans = { tilt: wings?.tilt ?? body.tilt, roll: wings?.roll ?? body.roll };
+                root.setRotation(...turnOf({ yaw: body.yaw, ...body.leans }));
                 root.visible = me.shown !== false;
                 if (body.beast) {
                     const { beast } = body, { going = 0, turn = 0, head = 0, look = 0 } = me;
@@ -162,7 +167,10 @@ export function createThings(scene, { textures, size, footing, land }) {
                 }
                 for (const [name, part] of body.parts) {
                     const own = (bird || kind?.wings) && wings.parts[name], to = own ?? me.parts?.[name] ?? {}, was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
-                    for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * (own ? 1 : on);
+                    for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * (own || me.now ? 1 : on);
+                    // (A wheel turns far between two tellings, and is nowhere but where it was told; a propeller spins by the time here.)
+                    if (/^wheel/.test(name) && Math.abs((to.tilt ?? 0) - was.tilt) > 2.5) was.tilt = to.tilt ?? 0;
+                    if (/^prop/.test(name) && !own && (me.air || Math.abs(me.going ?? 0) > 0.3)) was.roll = part.spun = ((part.spun ?? 0) + 23 * dt) % (2 * Math.PI);
                     let turn = turnOf(was);
                     if (part.goes) {
                         const held = heldAt(body, part);
@@ -173,7 +181,8 @@ export function createThings(scene, { textures, size, footing, land }) {
                     part.node.setRotation(...turn);
                     part.turn = turn;
                     const { when } = body.home.recipe.parts[name] ?? {};
-                    part.node.visible = to.shown !== false && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
+                    // (Dark glass is not seen by who looks out through it.)
+                    part.node.visible = to.shown !== false && !(me.inside && name === 'glass') && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
                 }
                 for (const a of body.airs) {
                     const part = body.parts.get(a.part), own = part ? turned(part.turn, a.at).map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);

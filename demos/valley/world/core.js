@@ -10,7 +10,9 @@ import { createKit } from "/app/make/kit.js";
 import { kindOf, placesOn } from "/app/make/bodies.js";
 import { POSES } from "/app/make/figure.js";
 import { CELL, builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
-import { ROLES, rolls, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
+import { setHills } from "/app/world/hills.js";
+import { ROLES, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
+import { liesOn, rolls, wheelsOf } from "/app/world/wheels.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -304,6 +306,9 @@ export function start(rules, things) {
         if (code.stays) Object.assign(me, place);
         const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, shut, strays, does: at.does, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
+        // (What rolls lies on its wheels; and what was flying when it was last seen comes down.)
+        if (!made.beast && at.does?.drives && !at.does.pulled && (at.does.drives.how === 'roll' || wheelsOf(made).length > 2) && !me.air) Object.assign(me, liesOn(made, size, me, floorBut(solid)));
+        if (me.air && at.does?.drives && !at.does.circles) p.flown = true;
         if (!made.beast) solids.push(solid);
         p.view = viewOf(id);
         if (!was && code.start) code.start(me, p.view);
@@ -311,24 +316,55 @@ export function start(rules, things) {
         if (wrong) throw new Error(`after start(), ${wrong}`);
     };
 
+    /** What the thing whose solid is `own` would stand on: the ground, or what else is there. */
+    const floorBut = (own) => { const others = about.solids.filter((s) => s !== own); return (x, z) => Math.max(0, topAt(others, x, z, about.land.landAt(x, z))); };
+    /** What `p` flew is left in the air: s on it is lower, going round as what has wings must, till it stands: then true. */
+    const settles = (p, s) => {
+        const { me } = p, floorAt = floorBut(p.solid), winged =Object.keys(p.recipe.parts).some((name) => /^prop/.test(name));
+        for (let dt = MOMENT; s > 1e-6; s -= dt) {
+            dt = Math.min(dt, s);
+            const low = floorAt(me.x, me.z), over = me.y - low, speed = winged ? clamp(6 + 0.4 * over, 6, 16) : 0;
+            me.yaw = bent(me.yaw + (winged ? 0.35 * dt : 0));
+            me.x = clamp(me.x + speed * dt * Math.sin(me.yaw), -500, 500);
+            me.z = clamp(me.z + speed * dt * Math.cos(me.yaw), -500, 500);
+            me.going = speed;
+            me.turn = winged ? 0.35 : 0;
+            const sinks = clamp(0.5 * over, 0.6, 5) * dt;
+            if (over <= sinks) { Object.assign(me, liesAt(p), { going: 0, turn: 0, air: null }); return true; }
+            me.y -= sinks;
+            me.air = { bank: winged ? Math.atan(speed * 0.35 / 9.8) : 0, climb: winged ? -0.12 : 0, flap: 0 };
+        }
+        return false;
+    };
+    /** How `p`, that goes on wheels, lies where it is. */
+    const liesAt = (p) => liesOn(p.recipe, p.size, p.me, floorBut(p.solid));
+
     /** A thing's own turn: one that fails stands still from then on, and is told of. */
     const turn = (id, p, seconds, how) => {
         const by = about.driven[id], inWay = about.solids.indexOf(p.solid);
         if (by) {
             // (It goes as its driver has it, and from there goes on by itself when it is let go.)
-            const { x, y, z, yaw, going = 0, turn = 0, air = null } = by, home = p.me.home && { home: { ...p.me.home, x, z } };
+            const { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null } = by, home = p.me.home && { home: { ...p.me.home, x, z } };
             if (p.me.riding?.seat !== undefined) delete p.me.seat;
             delete p.me.riding;
-            Object.assign(p.me, { x, y, z, yaw: bent(yaw), going, turn, air, stride: (p.me.stride ?? 0) + going * seconds, head: 0, look: 0, pose: null, lie: false, shown: true, to: null, ...home });
+            Object.assign(p.me, { x, y, z, yaw: bent(yaw), going, turn, air, ...(tilt || roll || p.me.tilt || p.me.roll ? { tilt, roll } : {}), ...(steer === undefined ? {} : { steer }), stride: (p.me.stride ?? 0) + going * seconds, head: 0, look: 0, pose: null, lie: false, shown: true, to: null, ...home });
             p.flown = !!air;
+            p.led = true;
             rolls(p.me, p.recipe);
             if (inWay >= 0) about.solids.splice(inWay, 1);
             return;
         }
-        // (Let go in the air, what has wings comes down first.)
+        // (Let go in the air, it comes down first: on its wings, or gliding round till it is on the ground.)
         if (p.flown && !p.fault) {
-            if ((p.recipe.bird || p.recipe.beast?.wings) && how === 'step' && !p.does?.circles && !p.view.alight(p.me, 7, seconds)) return;
+            const beats = p.recipe.bird || p.recipe.beast?.wings;
+            if (beats && how === 'step' && !p.does?.circles && !p.view.alight(p.me, 7, seconds)) return;
+            if (!beats && !settles(p, Math.min(seconds, 60))) return;
             p.flown = false;
+        }
+        // (Left on the ground, what has wheels stands on them there.)
+        if (p.led) {
+            p.led = false;
+            if (!p.recipe.beast && !p.recipe.bird && !p.does?.pulled) Object.assign(p.me, { going: 0, turn: 0 }, wheelsOf(p.recipe).length > 2 && !p.me.air ? { ...liesAt(p), steer: 0 } : {});
         }
         if (p.fault || !p.code[how]) return;
         try {
@@ -423,6 +459,17 @@ export function start(rules, things) {
             sound();
             return all ? whole() : moving();
         },
+        /** The things `ids` are there no more; the rest goes on as it was. */
+        without({ ids }) {
+            for (const id of ids) {
+                const at = about.solids.indexOf(placed.get(id)?.solid);
+                if (at >= 0) about.solids.splice(at, 1);
+                placed.delete(id);
+                delete world.things[id];
+                delete about.driven[id];
+            }
+            return whole();
+        },
         /**
          * Try it on this world, which is spoilt by it: a day and a night of it,
          * someone come close, and a week with nobody there. `of` is the thing
@@ -439,6 +486,8 @@ export function start(rules, things) {
     };
 
     onmessage = ({ data: { id, ask, ...more } }) => {
+        // (The hills come first of all, before anything is asked.)
+        if (ask === 'hills') { setHills(more.heights, more.over); return; }
         try { postMessage({ id, got: asked[ask](more) }); }
         catch (e) { postMessage({ id, error: String(e?.stack || e), thing: e?.thing ?? null, when: e?.when ?? null }); }
     };

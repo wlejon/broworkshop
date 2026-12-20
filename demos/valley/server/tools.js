@@ -3,8 +3,9 @@
 // wrong with it is looked for before it answers (world/trial.js), and what it
 // looks like comes with the answer.
 import { shotsOf } from "/app/server/views.js";
-import { hourOf, landAbout, skyOf, streamAt } from "/app/server/situation.js";
-import { KINDS, moduleOf, over, roomOf } from "/app/make/kinds.js";
+import { hourOf, landAbout, skyOf } from "/app/server/situation.js";
+import { KINDS, moduleOf, over } from "/app/make/kinds.js";
+import { createActs, passTo, placeFor, streamAt, wrongWithAct } from "/app/world/acts.js";
 import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
 import { errorResult, textResult } from "/lib/kit/agent.js";
 
@@ -14,6 +15,8 @@ const string = (description) => ({ type: 'string', description }), number = (des
 const COPIES = 12;
 /** How often a thing is tried for one wish before the keeper is reminded of the wish. */
 const TRIES = 3;
+/** How often it is refused before the keeper is told to do with less. */
+const GIVES_UP = 4;
 
 /** Line `line` of `text`, with the number before it. */
 const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined ? `\nLine ${line} is: ${text.split('\n')[line - 1].trim().slice(0, 200)}` : '');
@@ -35,7 +38,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
     async function make(id, put, alone = false, seen = true, minds = []) {
         const t0 = Date.now(), was = host.things[id], tell = (ok, says, pictures = []) => onMade({ id, what: was ? 'changed' : 'made', ok, says, ms: Date.now() - t0, pictures });
         // (What is refused is kept, so that a slip in it is mended and not the whole of it written again.)
-        const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ' Your code is kept: mend it with edit, which changes what you have just written.'; };
+        const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ` Your code is kept: mend it with edit, which changes what you have just written.${(wish.tries.get(id) ?? 0) >= GIVES_UP ? ` That was refused ${wish.tries.get(id)} times now: make it far simpler, of a ready-made kind if any will do, or end, and say what could not be done.` : ''}`; };
         let t;
         wish.tries.set(id, (wish.tries.get(id) ?? 0) + 1);
         try { t = await host.try({ thing: id, put }, visitor()?.at ?? null, { brief: !seen }); }
@@ -84,18 +87,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
     const none = (id) => errorResult(`there is no ${id} in the valley; there are ${[...Object.keys(host.things), ...host.rules].join(', ')}`);
     const places = { x: number('where it stands'), z: number('where it stands'), yaw: number('how it is turned, radians; 0 faces south (+z)') };
 
-    /** Where a new thing of `kind` goes that nobody said a place for: what it is drawn by, what they look at, or before them, no nearer than it has room. */
-    function placeFor(kind, does) {
-        const by = does.pulled && host.world.things[does.pulled.by], v = visitor(), l = land();
-        if (by) return { x: by.x - 3 * Math.sin(by.yaw), z: by.z - 3 * Math.cos(by.yaw), yaw: by.yaw };
-        const [x, z] = v?.at ?? [0, 20], dx = Math.sin(v?.yaw ?? 0), dz = -Math.cos(v?.yaw ?? 0), room = roomOf(kind), g = v?.gaze;
-        let far = g ? Math.hypot(g[0] - x, g[2] - z) : 0, at = far > 1 && far < 60 ? [(g[0] - x) / far, (g[2] - z) / far] : [dx, dz];
-        far = Math.max(room, far > 1 && far < 60 ? far : 8);
-        let [px, pz] = [x + far * at[0], z + far * at[1]];
-        for (let k = 1; k < 8 && Object.values(host.world.things).some((t) => Math.hypot(t.x - px, t.z - pz) < 0.5 * room); k++) { const off = room * 0.6 * Math.ceil(k / 2) * (k % 2 ? 1 : -1); [px, pz] = [x + far * at[0] - off * at[1], z + far * at[1] + off * at[0]]; }
-        if (KINDS[kind].wet) return streamAt(l, px, pz);
-        return { x: px, z: pz, yaw: Math.atan2(x - px, z - pz) + (['beast', 'cart'].includes(KINDS[kind].make) ? 1.1 : 0) };
-    }
+    const act = createActs(host);
     /** `does` without the options that cannot be, which are as usual then; each told in `minds`. */
     function fitting(does, minds) {
         if (!does || typeof does !== 'object' || Array.isArray(does)) return does ?? undefined;
@@ -130,7 +122,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
             minds.push(`there is no ${other} in the valley yet${like.length ? `, but there is ${like.slice(0, 5).join(', ')}: if one of these is meant, put this again with its id` : ''}; otherwise put ${other} there now, or this stands where it is`);
         }
         if (wrong) return errorResult(`it was not ${was ? 'changed' : 'put there'}: ${wrong}`);
-        const at = was ?? placeFor(of, doing);
+        const at = was ?? placeFor(host, land(), visitor(), of, doing);
         let to = { x: round2(x ?? at.x), z: round2(z ?? at.z), yaw: round2(yaw ?? at.yaw) };
         if (!was && of && KINDS[of].wet) { const s = streamAt(land(), to.x, to.z); to = { x: round2(s.x), z: round2(s.z), yaw: round2(s.yaw) }; }
         return make(id, { name: name ?? (same ? was.name : KINDS[of].name), ...(of ? { text: moduleOf(of, all), kind: of, options: all } : {}), does: doing, ...(was && x === undefined && z === undefined && yaw === undefined ? {} : to) }, true, false, minds);
@@ -236,16 +228,35 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         },
         {
             name: 'remove',
-            description: 'Take a thing out of the valley.',
-            parameters: { type: 'object', properties: { id: string('the thing') }, required: ['id'] },
-            async execute(_, { id }) {
-                if (!known(id)) return none(id);
-                const { name } = known(id);
-                drafts.delete(id);
-                if (!host.things[id]) return textResult(`${name} was not there yet; what you wrote of it is gone.`);
-                await host.change({ thing: id, put: null });
-                onMade({ id, what: 'removed', ok: true, says: '', ms: 0, pictures: [] });
-                return textResult(`${name} is gone.`);
+            description: 'Take things out of the valley: all that are to go, in one call.',
+            parameters: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' }, description: 'their ids' } }, required: ['ids'] },
+            async execute(_, { ids, id }) {
+                const all = [...new Set([ids ?? id ?? []].flat().map(String))], there = all.filter((i) => host.things[i]), not = all.filter((i) => !known(i)), names = there.map((i) => host.things[i].name), t0 = Date.now();
+                if (!all.length || not.length === all.length) return none(all[0] ?? '');
+                for (const i of all) drafts.delete(i);
+                if (there.length) await act({ do: 'remove', ids: there });
+                for (const i of there) onMade({ id: i, what: 'removed', ok: true, says: '', ms: Date.now() - t0, pictures: [] });
+                return textResult(`${there.length ? `Gone: ${names.join(', ')}.` : 'It was not there yet; what you wrote of it is gone.'}${not.length ? ` There was no ${not.join(', ')}.` : ''}`);
+            },
+        },
+        {
+            name: 'land',
+            description: "Change the land itself. stream: have it width m wide, all along or only about z, or move it by m to the east there. hill: raise a hill or a mountain, rock, spurs, snow and all, at x, z, high m, its foot wide m from its middle; high 0 takes it away. Use it for every hill, mountain, river and lake: they are not things.",
+            parameters: { type: 'object', properties: { what: { type: 'string', enum: ['stream', 'hill'] }, width: number('the stream, m from bank to bank, 1 to 18; it is 3 as it comes'), by: number('m to the east, -12 to 12'), x: number('the middle of the hill; left out, where the visitor points'), z: number('the middle of the hill, or about where the stream is to be otherwise; left out, all of the stream'), along: number('m each way of z'), high: number('m, up to 150: a knoll 5, a hill 15, a mountain 70'), wide: number('m, 1.5 times its height if left out') }, required: ['what'] },
+            async execute(_, { what, ...a }) {
+                const g = visitor()?.gaze;
+                if (what === 'hill') {
+                    a.high ??= 50;
+                    // (Where they point is its foot, on their side: nobody is to stand under it.)
+                    if (a.x === undefined || a.z === undefined) { const v = visitor(), [x, z] = v?.at ?? [0, 0], way = g ? Math.atan2(g[0] - x, g[2] - z) : Math.atan2(Math.sin(v?.yaw ?? 0), -Math.cos(v?.yaw ?? 0)), far = Math.max(g ? Math.hypot(g[0] - x, g[2] - z) : 0, (a.wide ?? Math.max(12, 1.5 * a.high)) + 8); a = { ...a, x: x + far * Math.sin(way), z: z + far * Math.cos(way) }; }
+                    if (a.high > 0 && a.wide < 0.8 * a.high) a.wide = 0.8 * a.high;
+                }
+                const own = Object.fromEntries(Object.entries({ do: what, ...a }).filter(([k, v]) => v !== null && v !== undefined && !(what === 'hill' ? ['width', 'by', 'along'] : ['x', 'high', 'wide']).includes(k))), t0 = Date.now();
+                const wrong = wrongWithAct(own);
+                if (wrong) return errorResult(wrong);
+                try { await act(own); } catch (e) { return errorResult(`the land is as it was: ${e.message}`); }
+                onMade({ id: what, what: 'changed', ok: true, says: '', ms: Date.now() - t0, pictures: [] });
+                return textResult(what === 'hill' ? (a.high ? `It is there: the ground at x ${Math.round(a.x)}, z ${Math.round(a.z)} is ${Math.round(land().landAt(a.x, a.z))} m up. It is as it should be: no need to look at it.` : 'The hill is gone.') : `The stream is ${(2 * land().halfWidth(a.z ?? 0)).toFixed(1)} m wide${a.z === undefined ? ' all along' : ' there'} now. Bridges over it reach from bank to bank by themselves, unless they were given a length.`);
             },
         },
         {
@@ -263,13 +274,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
             description: 'Let time go by in the valley at once, to an hour of the day (its next coming) or by so many hours.',
             parameters: { type: 'object', properties: { to_hour: number('0 to 24'), hours: number('or how many hours') } },
             async execute(_, { to_hour, hours }) {
-                const now = host.world.time / 3600, by = to_hour !== undefined ? (((to_hour - now) % 24) + 24) % 24 : Math.min(24 * 60, Math.max(0, hours ?? 1));
-                const to = host.world.time + by * 3600;
-                // (The weather that was asked for lasts till then, and as long after as it was to.)
-                const { asked } = host.world.sky;
-                if (asked && asked.until > host.world.time) await host.weather(asked.fall, asked.until - host.world.time + by * 3600);
-                host.skip(by * 3600);
-                for (let i = 0; i < 100 && host.world.time < to - 1; i++) await new Promise((yes) => setTimeout(yes, 50));
+                await passTo(host, { hour: to_hour, hours });
                 return textResult(`It is ${hourOf(host.world.time)} now. The sky: ${skyOf(host.world.sky)}.`);
             },
         },

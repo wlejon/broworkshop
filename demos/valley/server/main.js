@@ -50,6 +50,7 @@ const hub = createHub(host, {
     },
     onStop: () => keeper?.stop(),
     onJoin: (role) => log({ step: 'joined', role }),
+    onAct: (act, got, who) => log({ step: 'act', act, ...(got?.refused ? { refused: got.refused } : {}), who }),
 });
 /** Tell the pages `m`, what the keeper says in it aloud too. */
 const tell = (m) => {

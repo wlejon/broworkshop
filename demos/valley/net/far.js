@@ -1,7 +1,7 @@
 // far.js — a world that goes on at a server (server/main.js), as a page has it:
 // the same to the page as a world of its own (world/host.js), but that every
 // change is asked for, and comes when the server has made it.
-import { packBytes, packSound, unpackBytes, unpackGrass, unpackSound } from "/app/net/wire.js";
+import { VERSION, packBytes, packSound, unpackBytes, unpackGrass, unpackSound } from "/app/net/wire.js";
 
 /** ms between tries to come back to a server that is gone, and between tellings of where one is. */
 const AGAIN = 1500, TELLS = 95;
@@ -12,8 +12,9 @@ const AGAIN = 1500, TELLS = 95;
  *
  *  far               true
  *  say(text)         say something in the valley; stop() whoever is at work on it
- *  here({ at, yaw, gaze, self, driven })  where one stands, [x, z], the place one looks at, [x, y, z], what one is or is on, and where one has what one drives (self.js)
+ *  here({ at, yaw, gaze, on, hand, self, driven })  where one stands, [x, z], the place one points at, [x, y, z], and the thing that is there, what one has in hand, what one is or is on, and where one has what one drives (self.js)
  *  press(id, label)  press a button on the panel of the thing `id`
+ *  act(a)           do `a` to the valley oneself (world/acts.js): resolves to { says, ids }, or rejects with why not
  *  onSelf(self)     called when one is to be something, or go, otherwise (self.js)
  *  onHear(what)     what is said and done there: { heard }, { says, done }, { doing }, { leaves } (what it was making, for something else), { idle }
  *  onVoice(pcm, rate)  the keeper's voice, saying what it says
@@ -47,6 +48,7 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
         here(now) { me = now; const t = performance.now(); if (t - toldAt > TELLS) { toldAt = t; send({ here: me }); } },
         say: (text) => send({ say: String(text) }),
         press: (id, label) => send({ press: id, label }),
+        act: (a) => ask({ act: a }),
         /** Say it aloud: `pcm` is the sound of it, floats at wire.js's SPEECH. */
         speak: (pcm) => send(packBytes({ voice: true }, [packSound(pcm)])),
         stop: () => send({ stop: true }),
@@ -87,7 +89,7 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
     const join = () => {
         const mine = socket = new WebSocket(url);
         socket.binaryType = 'arraybuffer';
-        socket.onopen = () => { send({ hello: role }); if (me) send({ here: me }); };
+        socket.onopen = () => { send({ hello: role, version: VERSION }); if (me) send({ here: me }); };
         socket.onmessage = ({ data }) => { if (typeof data === 'string') hear(JSON.parse(data)); else { const { head, parts } = unpackBytes(data); if (head.spoken) { host.onVoice?.(unpackSound(parts[0]), head.spoken); return; } asked.get(head.id)?.yes({ ...head, parts }); asked.delete(head.id); } };
         socket.onclose = () => {
             // (Each is come back from once, however often it says it has closed.)

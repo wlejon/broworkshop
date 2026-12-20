@@ -263,6 +263,26 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         rough = 0.12 + 0.3 * close.x;
         high = 0.002 * close.x;
         drinks = 0.0;
+    } else if (what == 32) {
+        // Enamel, with a little dust on it.
+        let dust = smoothstep(0.45, 0.8, close.x);
+        // (Deeper than its tint by itself, as paint under a clear coat is: in full sun it keeps its colour.)
+        let paint = tinted(vec3<f32>(0.30, 0.02, 0.02));
+        let most = max(paint.x, max(paint.y, max(paint.z, 0.001)));
+        color = mix(paint * mix(vec3<f32>(0.75, 0.75, 0.75), paint / most, 0.7), vec3<f32>(0.16, 0.13, 0.095), 0.04 * dust);
+        rough = 0.2 + 0.02 * dust;
+        shine = 0.45;
+        drinks = 0.0;
+    } else if (what == 33) {
+        color = tinted(vec3<f32>(0.022, 0.022, 0.024)) * (0.85 + 0.3 * close.x);
+        rough = 0.82;
+        shine = 0.5;
+        drinks = 0.15;
+    } else if (what == 34) {
+        color = tinted(vec3<f32>(0.60, 0.61, 0.63)) * (0.94 + 0.1 * close.x);
+        rough = 0.16 + 0.12 * close.y;
+        metal = 0.92;
+        drinks = 0.0;
     } else if (what == 24) {
         // Turf: each blade its own green, here and there one dry.
         let dry = smoothstep(0.55, 0.8, noise(vec3<f32>(q.x * 31.0, q.y * 31.0, own)).x);
@@ -347,7 +367,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.metallic = metal;
     out.specular = mix(shine, 1.0, 0.6 * wet);
     if (what != 16) { out.snow = select(w.y > 0.04, 1.0, 0.0); }
-    if (what == 23 || what > 26) { out.snow = 0.0; }
+    if (what == 23 || (what > 26 && what < 32)) { out.snow = 0.0; }
     if (what == 26) { out.snow = 0.4; out.normal = n; }
     return out;
 }

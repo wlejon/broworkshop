@@ -12,11 +12,14 @@ import { wantFigure } from "/app/make/figure.js";
 import { balloon } from "/app/make/balloon.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
+import { car } from "/app/make/car.js";
 import { cart } from "/app/make/cart.js";
 import { castle } from "/app/make/castle.js";
 import { lute } from "/app/make/lute.js";
 import { string } from "/app/make/string.js";
+import { loft, propeller, seat, wheel, wing } from "/app/make/parts.js";
 import { path } from "/app/make/path.js";
+import { plane } from "/app/make/plane.js";
 import { heap } from "/app/make/heap.js";
 import { fence } from "/app/make/fence.js";
 import { house } from "/app/make/house.js";
@@ -230,6 +233,27 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a cart is not made inside a part (${part})`);
             return cart(kit, o ?? {}, want, say);
         },
+        /** A motor car, its wheels on the ground (make/car.js). Returns its heights. */
+        car(o) {
+            nightly = true;
+            if (part) throw new Error(`a car is not made inside a part (${part})`);
+            return car(kit, o ?? {}, want, say);
+        },
+        /** An aeroplane (make/plane.js). Returns how high its pilot's eyes are. */
+        plane(o) {
+            if (part) throw new Error(`a plane is not made inside a part (${part})`);
+            return plane(kit, o ?? {}, want, say);
+        },
+        /** A wheel with its tyre, a part that turns as the thing goes (make/parts.js). Returns its part's name. */
+        wheel(o) { return wheel(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts, born: (n, more) => Object.assign(parts[n], more) }); },
+        /** A propeller, a part that spins as the thing goes (make/parts.js). Returns its part's name. */
+        propeller(o) { return propeller(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts }); },
+        /** A seat, with a place to sit by the name it is given (make/parts.js). */
+        seat(o) { seat(kit, o ?? {}, want, say); },
+        /** A smooth hull over [z, wide, high, y] sections (make/parts.js). Returns { point(z, u, side) }: a place on it, u 0 (under it) to 1 (its top). */
+        loft(sections, o) { return loft(kit, sections, o ?? {}, want, say); },
+        /** A wing, or a fin (make/parts.js). */
+        wing(o) { wing(kit, o ?? {}, want, say); },
         /** A hot air balloon with its basket (make/balloon.js). Returns its heights. */
         balloon(o) {
             if (part) throw new Error(`a balloon is not made inside a part (${part})`);
@@ -352,6 +376,19 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         const last = typeof make === 'function' ? make.length - 1 : -1;
         if (last >= 0) kit[name] = (...a) => make(...(a.length > last + 1 && a.slice(last).every(plain) ? [...a.slice(0, last), Object.assign({}, ...a.slice(last))] : a));
     }
+    // (What goes wrong within one that is made of others is told as of it, from where it was
+    // called: whoever wrote the call has never heard of the beam inside, and an error's
+    // trace does not reach back through many of them to the line.)
+    let depth = 0;
+    const within = new WeakSet();
+    for (const [name, make] of Object.entries(kit)) if (typeof make === 'function' && !['part', 'ground', 'chance', 'pick'].includes(name)) kit[name] = (...a) => {
+        depth++;
+        try { return make(...a); } catch (e) {
+            if (depth > 1) { if (e && typeof e === 'object') within.add(e); throw e; }
+            if (!within.has(e)) throw e;
+            throw new e.constructor(`kit.${name}, as it was asked for: ${e.message}`);
+        } finally { depth--; }
+    };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
     return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(nightly ? { nightly } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };

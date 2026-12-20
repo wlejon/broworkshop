@@ -4,12 +4,14 @@
 //   BRO_SCRIPT_SETTLE_MS=4000000 bro-headless --no-gpu --grant net,files demos/valley demos/valley/tests/sitting.js -- world ws://127.0.0.1:8790 <out dir> <lines.json>
 // Each line: { say, voice?: a .wav of it said aloud, sent in its place, from: [x, z], at: [x, z], after?: s waited before its views, views?: [{ name, from: [x, up, z], at: [x, y, z], fov?, hour? }] }, places
 // beside the stream's middle where `z` is, if x is written as "+6" or "-2".
-import { createLand } from "/app/world/land.js";
+import { loadHills } from "/app/world/hills.js";
+import { REACH, createLand } from "/app/world/land.js";
 import { joinWorld } from "/app/net/far.js";
 import { unpackSound } from "/app/net/wire.js";
 
 const { argv } = bro.app, fs = require('fs'), k = argv.findIndex((a) => a.startsWith('ws://')), [url, out, file] = argv.slice(k);
 fs.mkdirSync(out, { recursive: true });
+await loadHills(REACH);
 const page = await joinWorld(url), land = createLand(page.course), t0 = Date.now(), soon = (ms) => new Promise((yes) => setTimeout(yes, ms));
 const note = (...a) => console.log('SITTING', ((Date.now() - t0) / 1000).toFixed(1), ...a);
 const x = (v, z) => (typeof v === 'string' ? land.middle(z) + Number(v) : v), ground = (px, pz) => Math.max(0, land.landAt(px, pz));

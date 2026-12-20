@@ -401,6 +401,17 @@ await test('what is told of a piece in two objects is told of it all the same', 
     check(logs.length > 3 && logs.every((m) => m.from[0] > 1), `the pile is where it was told: ${logs.map((m) => m.from[0])}`);
 });
 
+await test('what goes wrong inside a ready-made piece is told of the line that asked for it', async () => {
+    const put = (call) => ({ thing: 'odd', put: { name: 'odd', text: `export function look(kit) {\n  kit.box([1, 1, 1], { at: [0, 0.5, 0] });\n  ${call}\n}`, x: 26, z: 20, yaw: 0 } });
+    const deep = await refused(host.try(put('kit.seat({ wide: 0.2, high: 0.3, of: "cheese" });'))), own = await refused(host.try(put("kit.part('a', {}, (k) => k.beam([0, 0, 0], [0, 1, 0], { wide: 9 }));")));
+    check(deep.line === 3 && /^\w*:? ?kit\.seat, as it was asked for: .*cheese/.test(deep.message), `${deep.line} ${deep.message}`);
+    check(own.line === 3 && /beam's wide/.test(own.message) && !/as it was asked/.test(own.message), `${own.line} ${own.message}`);
+    // A lantern as small as a headlamp is one still.
+    const lamp = await host.try(put("kit.lantern({ on: 'hang', at: [0, 1.4, 0.5], size: 0.14 });"));
+    check(!lamp.report.notes.some((n) => n.wrong), JSON.stringify(lamp.report.notes));
+    lamp.drop();
+});
+
 await test('a string of lanterns hangs over heads and is lit, and of flags is not; and one is picked of a list', async () => {
     const strung = (o, more = '') => ({ thing: 'strung', put: { name: 'string', text: `export function look(kit) { const s = kit.string(${JSON.stringify(o)}); ${more} }`, ...at, z: 32 } });
     const line = [[-3, 0], [3, 0]], over = "if (s.at.length !== 7 || s.at.some(([x, y, z]) => y - 0.3 < kit.ground(x, z) + 2)) throw new Error('too low: ' + JSON.stringify(s));";

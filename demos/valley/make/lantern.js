@@ -39,7 +39,7 @@ export function lantern(kit, o, want, say, { inside, taken }) {
         k.tube(Array.from({ length: 9 }, (_, i) => at(0.028 * Math.sin(i * 0.698), -0.028 + 0.028 * Math.cos(i * 0.698), 0)), 0.005 * s, { closed: true, ...iron });
         k.turned([[0.012, 0.1], [0.12, 0], [0.126, 0.006], [0.03, 0.105], [0.018, 0.14], [0, 0.145]].map(([r, h]) => [r * s, h * s]), { at: at(0, -0.195, 0), ...iron });
         k.turned([[0.066, 0], [0.07, 0.01], [0.066, 0.02], [0, 0.02]].map(([r, h]) => [r * s, h * s]), { at: at(0, -0.43, 0), ...iron });
-        for (const a of [0.785, 2.356, 3.927, 5.498]) k.beam(at(0.062 * Math.cos(a), -0.415, 0.062 * Math.sin(a)), at(0.09 * Math.cos(a), -0.185, 0.09 * Math.sin(a)), { wide: 0.009 * s, ...iron });
+        for (const a of [0.785, 2.356, 3.927, 5.498]) k.beam(at(0.062 * Math.cos(a), -0.415, 0.062 * Math.sin(a)), at(0.09 * Math.cos(a), -0.185, 0.09 * Math.sin(a)), { wide: Math.max(0.004, 0.009 * s), ...iron });
         k.turned([[0.026, 0], [0.024, 0.07], [0, 0.072]].map(([r, h]) => [r * s, h * s]), { at: at(0, -0.41, 0), of: 'plaster', tint: [0.9, 0.85, 0.72] });
         k.ball([0.036 * s, 0.062 * s, 0.036 * s], { at: at(0, -0.285, 0), of: 'glow', tint: glow.color });
         k.light({ at: at(0, -0.285, 0), ...glow });

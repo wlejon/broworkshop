@@ -18,7 +18,7 @@ const WRITES = 12000, ROOM = 72000;
 /** What a message comes to in tokens, about. */
 const sizeOf = (m) => (typeof m.content === 'string' ? m.content.length / 3.5 : m.content.reduce((n, b) => n + (b.type === 'image' ? 500 : JSON.stringify(b.text ?? b.thinking ?? b.arguments ?? '').length / 3.3), 0));
 const SAYS = 'The visitor says:';
-const DOING = { put: (a) => `seeing to ${a.name ?? `the ${a.id ?? a.kind}`}`, player: () => 'seeing to you', make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'making more of them', edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${a.id}`, weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
+const DOING = { put: (a) => `seeing to ${a.name ?? `the ${a.id ?? a.kind}`}`, player: () => 'seeing to you', make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'making more of them', edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${[a.ids ?? a.id ?? 'things'].flat().slice(0, 3).join(', the ')}`, land: (a) => (a.what === 'hill' ? 'raising the land' : 'seeing to the stream'), weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
 
 const userSays = (content) => ({ role: 'user', content, timestamp: 0 }), keeperSays = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], timestamp: 0 });
 /** One exchange, in the words alone. */
@@ -48,7 +48,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
     const sketches = createSketches(host, (sketch) => { tell({ sketch }); log({ step: 'sketch', id: sketch.id, pieces: sketch.recipe.makes.length }); }), floor = createFloor(stream);
     // Wishes answered and not yet begun; and what was only talked of since the one it is at was begun.
     const waiting = [], asides = [], idlers = [];
-    let writes = null, since = host.world.time, working = false, stopped = false, did = 0, hearing = 0, talk = Promise.resolve(), turns = 0, now = null;
+    let writes = null, since = host.world.time, working = false, stopped = false, refused = false, hearing = 0, talk = Promise.resolve(), turns = 0, now = null;
     const doing = (what, more) => { now = what; tell({ doing: what, ...more }); };
 
     const agent = createAgent({
@@ -57,14 +57,16 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
             // (What is being made is seen taking shape as it is written.)
             if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) doing(DOING.make(a)); writes = a.name; sketches.write(a); } }
             else if (ev.type === 'tool_execution_start') sketches.end(), writes = null, doing(DOING[ev.toolName]?.(ev.args) ?? 'at work');
-            else if (ev.type === 'tool_execution_end') { did++; log({ step: 'tool', tool: ev.toolName, ok: !ev.isError, ...(ev.isError ? { why: contentText(ev.result).slice(0, 300) } : {}) }); doing('looking it over'); }
+            else if (ev.type === 'tool_execution_end') { refused = Boolean(ev.isError); log({ step: 'tool', tool: ev.toolName, ok: !ev.isError, ...(ev.isError ? { why: contentText(ev.result).slice(0, 300) } : {}) }); doing('looking it over'); }
             else if (ev.type === 'message_end' && ev.message.role === 'assistant') {
                 const { usage, stopReason, errorMessage } = ev.message, says = contentText(ev.message).trim();
                 log({ step: 'turn', tokens: usage.output, context: usage.input, stop: stopReason, ...(errorMessage ? { error: errorMessage } : {}) });
                 if (!says || stopReason !== 'stop') return;
-                // (Nothing done, it has been answered; something newer asked, that is what they wait for.)
-                const aloud = (did || !wish.answered) && !waiting.length;
-                if (aloud) tell({ says });
+                // (They have been told what is to come of it, and they see it come: only what
+                // they cannot know is said besides, that it could not be done, or what it is told to say with SAY.)
+                const [, more] = says.match(/(?:^|\n)\W*SAY\W*:\s*([^\n]+)/) ?? [], rest = says.replace(/(?:^|\n)\W*DONE\W*(?=\n|$)/g, '').trim();
+                const aloud = waiting.length ? '' : more ?? (!wish.answered || refused ? rest : '');
+                if (aloud) tell({ says: aloud });
                 log({ step: aloud ? 'says' : 'unsaid', says });
             }
         },
@@ -133,13 +135,13 @@ Write only YES or NO.`);
         since = host.world.time;
         Object.assign(wish, { said: text, answered: Boolean(said), here, who });
         wish.tries.clear();
-        did = 0;
+        refused = false;
         sketches.end();
         if (instead) tell({ leaves: true });
         doing('thinking it over', gaze ? { ponders: gaze } : {});
         try {
             if (said) m.push(userSays(content));
-            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it, and no more than they asked for; if they are to be, ride or drive something, with player.)` : content);
+            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it, and no more than they asked for; if they are to be, ride or drive something, with player. When it is done write DONE and nothing else. Only if something of it could not be done, or they must know what they can neither see nor guess, write SAY: and one short sentence, with nothing in it that you have told them already.)` : content);
             // (Never left without an end to it.)
             const last = m.at(-1);
             if (last?.role === 'assistant' && last.stopReason !== 'stop' && !stopped) { log({ step: 'fell', why: last.errorMessage ?? last.stopReason }); tell({ says: 'That has got the better of me. Ask me again, perhaps another way.' }); }

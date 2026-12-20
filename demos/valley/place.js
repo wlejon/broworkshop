@@ -22,6 +22,7 @@ import { createHands } from "/app/hands.js";
 import { createPace } from "/app/pace.js";
 import { createThings } from "/app/things.js";
 import { createSketches } from "/app/sketches.js";
+import { createActs } from "/app/world/acts.js";
 import { openWorld } from "/app/world/host.js";
 import { fileStore, shippedRules } from "/app/world/store.js";
 import { REACH } from "/app/world/land.js";
@@ -183,6 +184,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
     host.onChange = ({ course }) => {
         place.changed++;
         showThings();
+        place.hands?.hand.renew();
         if (!course || lies(course) === course0) return;
         course0 = lies(course);
         country.turn(course);
@@ -197,6 +199,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
 
     const hands = createHands(place, canvas);
     place.hands = hands;
+    // (A world of the page's own is changed where it is; a server's, there.)
+    if (!host.act) { const act = createActs(host); host.act = (a) => act(a, hands.where); }
 
     const pace = createPace(scene);
     let last = performance.now(), told = host.world, age = 0, hour = -1, white = '';
@@ -224,7 +228,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
         clouds.update(dt, breeze.way, eye);
         herd.follow(world.herd, age, Math.min(dt, 0.1));
         sketches.update(dt, darkAt(h));
-        things.update(place.posed ? world.things : sketches.among(hands.self.among(world.things)), dt, wet, age, breeze, grey, darkAt(h));
+        things.update(place.posed ? world.things : sketches.among(hands.hand.among(hands.self.among(world.things))), dt, wet, age, breeze, grey, darkAt(h));
         footing.tidy();
         if (world.grown !== drawn) regrow();
         place.sound?.update(Math.min(dt, 0.1), world, breeze.strength);

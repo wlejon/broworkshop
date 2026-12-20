@@ -1,11 +1,13 @@
 // hands.js — what one does in the valley: looks, walks, and says what one
 // wants of it; and what is seen of who does it: what was heard, what they say,
-// and what they are about. Nothing is built by hand here: it is asked for.
+// and what they are about. What is there is taken in hand and changed by
+// oneself (select.js); what is new is asked for.
 import { clipPlayer, micRecorder } from "/lib/kit/audio.js";
 import { SPEECH } from "/app/net/wire.js";
 import { createPanels } from "/app/panels.js";
+import { createHand } from "/app/select.js";
 import { createSelf } from "/app/self.js";
-import { topAt } from "/app/world/solid.js";
+import { darkAt } from "/app/world/hours.js";
 
 const $ = (id) => document.getElementById(id);
 const PHASES = [[5, 'night'], [8, 'early'], [11, 'morning'], [15, 'midday'], [18.5, 'afternoon'], [20.5, 'evening'], [22, 'dusk'], [24, 'night']];
@@ -20,7 +22,7 @@ export function long(s) {
 
 /** The hands on `place`, over its `canvas`. */
 export function createHands(place, canvas) {
-    const { host, cam, land } = place, keys = new Set(), typed = $('typed'), self = createSelf(place);
+    const { host, cam } = place, keys = new Set(), typed = $('typed'), self = createSelf(place);
     let saysUntil = 0, beat = 0;
 
     const told = (id, text, s) => { $(id).textContent = text; $('told').classList.add('shown'); saysUntil = performance.now() + 1000 * s; };
@@ -36,7 +38,7 @@ export function createHands(place, canvas) {
         heard(text);
         if (host.far) host.say(text); else say('There is nobody here to hear you: this valley is on its own.');
     };
-    const panels = createPanels(place, self, speak);
+    const panels = createPanels(place, self, { say: speak, run: (a) => hand.run(a) }), hand = createHand(place, canvas, { self, panels, say });
     // Held down, V listens: let go, and what was said goes to the keeper, whose voice breaks off for it.
     const mic = micRecorder({ rate: SPEECH, agc: true }), voice = clipPlayer();
     const listen = () => {
@@ -75,6 +77,7 @@ export function createHands(place, canvas) {
         if (e.key === 'Enter') { e.preventDefault(); open(); return; }
         if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey) { if (!e.repeat) listen(); return; }
         if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey) { if (place.sound && !e.repeat) { place.sound.mute(); say(place.sound.muted ? 'The valley is silent: M lets it be heard again.' : 'The valley can be heard.'); } return; }
+        if (!e.repeat && hand.key(e)) { e.preventDefault(); return; }
         if (e.key === 'Escape') { if (host.far) host.stop(); return; }
         if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { doing(e.shiftKey ? host.redo() : host.undo(), (c) => `${e.shiftKey ? 'Done again' : 'Undone'}: ${c.says}.`); return; }
         if (e.key.toLowerCase() === 'e' && !e.repeat) { self.mount(); return; }
@@ -96,20 +99,11 @@ export function createHands(place, canvas) {
     };
     host.onTrouble = (e) => say(`${e.message}.`, 20);
 
-    /** The place looked at, [x, y, z]: the land, the water, or what stands on it; null for the sky. */
-    const gaze = () => {
-        const c = Math.cos(cam.pitch), d = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c], { solids } = self;
-        for (let t = 0.5, i = 0; t < 250 && i < 300; i++) {
-            const [x, y, z] = cam.eye.map((v, k) => v + t * d[k]), over = y - topAt(solids, x, z, Math.max(0, land.landAt(x, z)));
-            if (over < 0.03) return [x, y, z];
-            t += Math.max(0.05, Math.min(3, 0.4 * over));
-        }
-        return null;
-    };
-
-    let shown = '', looked = 0, gazed = null, hinted = '';
-    return {
-        say, speak, gaze,
+    let shown = '', hinted = '';
+    const hands = {
+        say, speak, hand,
+        /** Where one stands, what one points at, and what one has in hand (net/far.js's here). */
+        get where() { return { at: self.at, yaw: cam.yaw, gaze: hand.under?.at ?? null, on: hand.under?.id ?? null, hand: [...hand.hand] }; },
         /** The valley is in sight: say how long it was alone, and what came about. */
         begin() {
             const { seconds, tale, mended, spoilt } = host.since;
@@ -124,10 +118,10 @@ export function createHands(place, canvas) {
         update() {
             const { time } = host.world, h = time / 3600 % 24, now = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}|${PHASES.find(([to]) => h < to)[1]}`, t = performance.now();
             if (now !== shown) { shown = now; [$('hour').textContent, $('phase').textContent] = now.split('|'); }
-            if (host.far && t - looked > 150) { looked = t; gazed = gaze(); }
-            if (host.far) host.here({ at: self.at, yaw: cam.yaw, gaze: gazed, self: self.other || self.self.how ? self.self : null, driven: self.driven });
+            hand.update(darkAt(h), mic.recording || typing());
+            if (host.far) host.here({ ...hands.where, self: self.other || self.self.how ? self.self : null, driven: self.driven });
             panels.update();
-            const { hint } = self;
+            const hint = self.hint || hand.hint;
             if (hint !== hinted) $('keys').textContent = hinted = hint;
             place.sound?.hush(mic.recording ? 0.04 : t < speaks ? 0.45 : 1);
             const busy = $('about').classList.contains('shown');
@@ -135,4 +129,5 @@ export function createHands(place, canvas) {
             if (busy) $('about').style.opacity = 0.65 + 0.35 * Math.sin(++beat * 0.06);
         },
     };
+    return hands;
 }

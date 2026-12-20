@@ -21,7 +21,7 @@ fn bed(z: f32) -> f32 {
 
 pub fn middle(z: f32) -> f32 { return bed(z) + course::shift(z); }
 
-pub fn half_width(z: f32) -> f32 { return 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3); }
+pub fn half_width(z: f32) -> f32 { return max(0.5, 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3) + course::broader(z)); }
 
 // Signed distance (m) past the water's edge, by x: negative in the stream.
 pub fn past_edge(x: f32, z: f32) -> f32 { return abs(x - middle(z)) - half_width(z); }
@@ -72,7 +72,7 @@ pub fn land_at(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
     let e = abs(side) - w;
     if (e < 0.0) {
         let t = 1.0 + e / w;
-        return -0.26 * (1.0 - t * t) - 0.05 * (1.0 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
+        return -(0.26 + 0.12 * max(0.0, course::broader(z))) * (1.0 - t * t) - 0.05 * (1.0 - t) * noise(x * 1.1, 2.2, z * 1.1) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
     }
     let bar = 0.07 * e + 0.25 * smoothstep(2.5, 5.0, e);
     let k = cut_at(side, z) * smoothstep(22.0, 10.0, e);
@@ -86,6 +86,8 @@ pub fn land_at(h: read_store<f32, 1>, x: f32, z: f32) -> f32 {
         if (face > 0.0) { y += face * (0.05 * noise(x * 2.7, 7.7, z * 2.7) + 0.05 * noise(x * 6.5, 1.7, z * 6.5)); }
     }
     if (e > 5.0) { y += hills(h, x, z, e - 5.0); }
+    // (The stream keeps its way between the hills that are raised.)
+    y += course::raised(x, z) * smoothstep(0.5, 9.0, e);
     return y + smoothstep(-0.2, 2.0, e) * (0.11 * noise(x * 0.6, 3.1, z * 0.6) + 0.045 * noise(x * 1.9, 9.2, z * 1.9)) + 0.02 * noise(x * 2.3, 5.5, z * 2.3);
 }
 

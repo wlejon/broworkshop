@@ -1,6 +1,7 @@
 // hub.js — the pages that have joined the world: what each is told of it, where
 // its visitor stands, and the painter's pictures.
-import { PORT, SPEECH, packBytes, packGrass, packSound, unpackBytes, unpackSound } from "/app/net/wire.js";
+import { createActs } from "/app/world/acts.js";
+import { PORT, SPEECH, VERSION, packBytes, packGrass, packSound, unpackBytes, unpackSound } from "/app/net/wire.js";
 
 /** ms between steps of the world, and that the painter is given for what it is asked. */
 const TICK = 100, PAINTS = 60000;
@@ -14,13 +15,14 @@ const shownOf = ({ text, ...thing }) => thing;
  * Let pages join the world of `host` (world/host.js) at `port` of `address`,
  * and keep it going. onSay(text, visitor, who) is called when a visitor says something in words,
  * onVoice(pcm, visitor, who) when one says it aloud,
- * onStop() when one wants whoever works for them to stop, onJoin(role) when one has come.
+ * onStop() when one wants whoever works for them to stop, onJoin(role) when one has come,
+ * onAct(act, got, who) when one has done something to it themselves (world/acts.js).
  * Returns { port, tell(message), tellOne(who, message), visitor (the one who spoke or came last:
  * { at, yaw, gaze, self, driven } (net/far.js) or null), visitorOf(who), paint(ask) -> [{ data, width, height }] or null
  * without a painter, hasPainter, close() }.
  */
-export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onVoice, onStop, onJoin } = {}) {
-    const server = new WebSocketServer({ port, host: address }), all = new Map(), paints = new Map();
+export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onVoice, onStop, onJoin, onAct } = {}) {
+    const act = createActs(host), server = new WebSocketServer({ port, host: address }), all = new Map(), paints = new Map();
     let last = null, next = 1, came = 0, seen = null, grown = null, taleEnd = null;
     const send = (socket, m) => { if (socket.readyState === 1) socket.send(typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)); };
     const tell = (m) => { const text = JSON.stringify(m); for (const [s, c] of all) if (c.role) send(s, text); };
@@ -32,7 +34,7 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
         const driven = {}, fine = (v, most) => Number.isFinite(v) && Math.abs(v) <= most;
         for (const { here } of all.values()) for (const [id, d] of Object.entries(here?.driven ?? {})) if (host.things[id] && d && fine(d.x, 550) && fine(d.z, 550) && fine(d.y, 390) && d.y > -19 && fine(d.yaw, 1e6)) {
             const { air } = d;
-            driven[id] = { x: d.x, y: d.y, z: d.z, yaw: d.yaw, going: fine(d.going, 100) ? d.going : 0, turn: fine(d.turn, 20) ? d.turn : 0, air: air && fine(air.bank, 4) && fine(air.climb, 4) && fine(air.flap, 4) ? { bank: air.bank, climb: air.climb, flap: air.flap } : null };
+            driven[id] = { x: d.x, y: d.y, z: d.z, yaw: d.yaw, going: fine(d.going, 100) ? d.going : 0, turn: fine(d.turn, 20) ? d.turn : 0, tilt: fine(d.tilt, 2) ? d.tilt : 0, roll: fine(d.roll, 4) ? d.roll : 0, steer: fine(d.steer, 2) ? d.steer : 0, air: air && fine(air.bank, 4) && fine(air.climb, 4) && fine(air.flap, 4) ? { bank: air.bank, climb: air.climb, flap: air.flap } : null };
         }
         return driven;
     };
@@ -59,11 +61,21 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
             const m = JSON.parse(data);
             if (m.hello) {
                 client.role = m.hello;
+                client.old = m.version !== VERSION;
                 onJoin?.(m.hello);
                 send(socket, { world: { ...host.world, faults: undefined, grass: packGrass(host.world.grass), tale: host.world.tale.slice(-20) }, record: recordOf(), recipes: host.recipes, since: host.since });
-            } else if (m.here) { client.here = m.here; last ??= client; }
+            } else if (m.here) {
+                client.here = m.here;
+                last ??= client;
+                // (Told once it is seen, when the page listens.)
+                if (client.old) { client.old = false; send(socket, { says: 'Your copy of the valley is another than the one here: things will stand askew. Pull broworkshop and join again.' }); }
+            }
             else if (m.say) { last = client; onSay?.(m.say.slice(0, 2000), client.here, client.who); }
             else if (m.press) host.press(m.press, m.label);
+            else if (m.act) {
+                try { const got = await act(m.act, client.here); onAct?.(m.act, got, client.who); send(socket, { id: m.id, answer: got }); }
+                catch (e) { onAct?.(m.act, { refused: e.message }, client.who); send(socket, { id: m.id, answer: null, error: e.message }); }
+            }
             else if (m.stop) onStop?.();
             else if (m.skip > 0) host.skip(Math.min(m.skip, 30 * 86400));
             else if (m.undo || m.redo) {

@@ -1,0 +1,109 @@
+// What goes on wheels and what flies on an engine, in the valley as it is drawn:
+// it lies on its wheels, goes, steers, brakes, runs into things, and comes down.
+// Run: bro-headless --grant net,files demos/valley demos/valley/tests/test_drive.js -- world [shots]
+import { check, eq, near, shot, test, done } from "/lib/kit/test.js";
+import { KINDS, moduleOf } from "/app/make/kinds.js";
+import { openPlace } from "/app/place.js";
+import { placeOn, wheelsOf } from "/app/world/wheels.js";
+import { made, soon } from "/app/tests/worlds.js";
+
+const pictures = scriptArgs.includes('shots'), { store, clock } = made(), p = await openPlace({ store, now: () => clock.ms }), { host, land, cam, hands } = p, { self } = hands;
+const look = (name) => { if (pictures) { perf.settle({ maxFrames: 60 }); console.log(shot(name)); } };
+const key = (k, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key: k })), press = (k) => { key(k, true); key(k, false); };
+const hold = async (held, s, each = () => {}) => {
+    for (const k of held) key(k, true);
+    for (let t = 0; t < s; t += 0.05) { clock.ms += 50; runFrames(1, { stepMs: 50 }); each(); if (Math.round(t / 0.05) % 4 === 0) await soon(); }
+    for (const k of held) key(k, false);
+};
+const put = (id, kind, x, z, yaw = 0) => host.change({ thing: id, put: { name: KINDS[kind].name, text: moduleOf(kind), x, z, yaw, does: KINDS[kind].does } });
+const me = (id) => self.driven[id] ?? host.world.things[id], ground = (x, z) => Math.max(0, land.landAt(x, z));
+/** How far the foot of each wheel of `id` is from the ground. */
+const feet = (id) => wheelsOf(host.recipes[id]).map((w) => { const [x, y, z] = placeOn(me(id), [w.x, w.low, w.z]); return y - ground(x, z); });
+
+await put('car', 'car', 34, -20, 0);
+await put('plane', 'plane', 60, 24, 0);
+await put('tower', 'tower', 34, 110);
+await p.shown();
+
+await test('a car stands on its wheels, on a slope as on the level', async () => {
+    for (const id of ['car', 'plane']) check(feet(id).every((v) => Math.abs(v) < 0.12), `${id}: ${feet(id).map((v) => v.toFixed(2))}, ${JSON.stringify(me(id))} on ground at ${ground(me(id).x, me(id).z).toFixed(2)}`);
+});
+
+await test('it is driven from behind it: it draws away, steers, and its wheels go round with it', async () => {
+    self.become({ on: 'car' });
+    const from = { ...me('car') };
+    await hold(['w'], 1);
+    const slow = me('car').going;
+    await hold(['w'], 4);
+    const at = { ...me('car') };
+    check(slow > 1.5 && at.going > slow + 2, `it gathers way: ${slow.toFixed(1)}, then ${at.going.toFixed(1)} m/s`);
+    check(Math.hypot(at.x - from.x, at.z - from.z) > 15 && Math.abs(at.yaw) < 0.1, `straight on: ${JSON.stringify(at)}`);
+    near(Math.hypot(cam.eye[0] - at.x, cam.eye[2] - at.z), 6.5, 2.5, 'seen from behind');
+    look('drive-car');
+    await hold(['w', 'd'], 0.8);
+    const right = me('car');
+    check(right.yaw < -0.15 && right.steer > 0.05, `to its right: ${right.yaw.toFixed(2)}`);
+    check(Math.abs(Math.atan2(Math.sin(cam.yaw - Math.PI + right.yaw), Math.cos(cam.yaw - Math.PI + right.yaw))) < 0.2, 'and the view goes round with it');
+    check(Math.max(...feet('car').map(Math.abs)) < 0.35, `on the ground as it goes: ${feet('car').map((v) => v.toFixed(2))}, ${JSON.stringify(self.driven.car)}`);
+    await hold([], 0.4);
+    near(host.world.things.car.x, me('car').x, 4, 'the world has it there');
+});
+
+await test('it brakes, and goes back', async () => {
+    const v = me('car').going;
+    await hold(['s'], 1);
+    check(me('car').going < Math.max(0.5, v - 5), `${v.toFixed(1)} to ${me('car').going.toFixed(1)}`);
+    await hold(['s'], 2.5);
+    check(me('car').going < -0.5 && me('car').going > -5, `back: ${me('car').going.toFixed(1)}`);
+    await hold([' '], 2);
+    eq(me('car').going, 0);
+    const { x, z } = me('car');
+    await hold([], 2);
+    check(Math.hypot(me('car').x - x, me('car').z - z) < 0.1, 'it stands where it was stopped');
+    press('c');
+    await hold([], 1);
+    const [ex, ey, ez] = cam.eye, at = me('car');
+    check(Math.hypot(ex - at.x, ez - at.z) < 1.4 && ey - at.y > 0.8 && ey - at.y < 1.4, 'from its seat one sees out of it');
+    check(p.things.shown.get('car').body.parts.get('glass').node.visible === false, 'through its glass');
+    look('drive-within');
+    press('e');
+    await hold([], 1);
+    check(!self.other && p.things.shown.get('car').body.parts.get('glass').node.visible, 'and off it, it has its glass');
+    check(feet('car').every((v) => Math.abs(v) < 0.2), 'left there, it lies as the ground does');
+});
+
+await test('what is in its way stops it', async () => {
+    const { x, z, yaw } = host.world.things.tower;
+    self.become({ on: 'car', at: [x, z - 16] });
+    const it = me('car');
+    it.yaw = 0;
+    let least = 99;
+    self.become({ on: 'car' });
+    cam.yaw = Math.PI;
+    await hold(['w'], 4, () => { least = Math.min(least, Math.hypot(me('car').x - x, me('car').z - z)); });
+    check(least > 2.5, `it came within ${least.toFixed(1)} m of the middle of the tower (${yaw})`);
+    press('e');
+});
+
+await test('a plane takes a run, flies, and left in the air comes down by itself', async () => {
+    self.become({ on: 'plane', at: [34, -100] });
+    await hold([' '], 1);
+    check(!me('plane').air, 'it does not go straight up');
+    let ran = 0;
+    cam.pitch = 0;
+    for (let i = 0; i < 24 && !me('plane').air; i++) { await hold(['w', ' '], 0.5); ran += 0.5; }
+    check(me('plane').air && ran > 1 && ran < 12, `off the ground after ${ran} s`);
+    await hold(['w', ' '], 3);
+    look('drive-plane');
+    const up = me('plane').y - ground(me('plane').x, me('plane').z);
+    check(up > 8, `${up.toFixed(1)} m up`);
+    await hold([], 2);
+    check(me('plane').going > 8, 'it keeps going with no key held');
+    press('e');
+    await hold([], 40);
+    const { plane } = host.world.things;
+    check(!plane.air && !plane.going && plane.y - ground(plane.x, plane.z) < 1.2, `it is down: ${JSON.stringify(plane)}`);
+    check(feet('plane').every((v) => Math.abs(v) < 0.25), `on its wheels: ${feet('plane').map((v) => v.toFixed(2))}`);
+});
+host.close();
+done('valley: driving');

@@ -20,7 +20,7 @@ const stream = async (context, opts, emit) => { asked.push({ context: structured
 const ticking = setInterval(() => { m.clock.ms += 100; }, 20);
 let keeper = null, voiced = null;
 const hub = createHub(host, { port: 0, onVoice: (pcm, visitor) => { voiced = { pcm, visitor }; }, onSay: (text, _, who) => { hub.tell({ heard: text }); keeper.hear(text, who); }, onStop: () => keeper.stop() }), land = createLand([]);
-keeper = createKeeper(host, { stream, land: () => land, visitor: hub.visitorOf, become: (who, self) => hub.tellOne(who, { self }), paint: async (shots) => { const p = await hub.paint({ shots, width: 8, height: 4 }); return p?.length ? p : null; }, tell: hub.tell, log: (e) => log.push(e) });
+keeper = createKeeper(host, { stream, land: () => createLand(host.course), visitor: hub.visitorOf, become: (who, self) => hub.tellOne(who, { self }), paint: async (shots) => { const p = await hub.paint({ shots, width: 8, height: 4 }); return p?.length ? p : null; }, tell: hub.tell, log: (e) => log.push(e) });
 
 const url = `ws://127.0.0.1:${hub.port}`, page = await joinWorld(url), heard = [];
 const until = async (pred, what) => { for (let i = 0; i < 1500; i++) { if (pred()) return; await soon(5); } throw new Error(`waited in vain for ${what}`); };
@@ -41,7 +41,7 @@ await test('what is asked is answered at once, made, and there for the page', as
     lines.push(said('I will set a post there.'), does('make', { id: 'post', name: 'the post', x: 9, z: 18, yaw: 0, code: POST.replace('kit.box', 'kit.bax') }), does('edit', { id: 'post', find: 'kit.bax', replace: 'kit.box' }), said('There it stands.'));
     page.say('Put a post here');
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
-    eq(says(), ['I will set a post there.', 'There it stands.']);
+    eq(says(), ['I will set a post there.'], 'it is not told again when it is there');
     check(heard.some((x) => /making the post/.test(x.doing ?? '')), 'it was seen at work');
     const [answer, first, second, last] = asked;
     check(answer.opts.think === false && /It is in the stream/.test(answer.context.messages[0].content) && /with yaw/.test(answer.context.messages[0].content), `it was told where: ${answer.context.messages[0].content}`);
@@ -106,6 +106,11 @@ await test('one that is slow to say who it is hears nothing till it has', async 
     socket.send(JSON.stringify({ hello: 'visitor' }));
     await until(() => got.length > 1, 'it to be told');
     eq(got[0], 'world', 'the whole of it first');
+    // It did not say which valley it is made for: it is told so, once.
+    for (let i = 0; i < 2; i++) socket.send(JSON.stringify({ here: { at: [0, 0], yaw: 0 } }));
+    await until(() => got.includes('says'), 'it to be told that it is old');
+    await soon(100);
+    eq(got.filter((k) => k === 'says').length, 1);
     socket.close();
 });
 
@@ -154,6 +159,22 @@ await test('one is made, and the rest are copies of it', async () => {
     check(!host.things.post2 && !host.things.post3);
 });
 
+await test('what is done is not told again, but what went wrong is, and what they must know', async () => {
+    for (const [last, then, want] of [
+        [does('look', { id: 'post' }), 'DONE', []],
+        [does('look', { id: 'post' }), 'The post is there, just as you wanted.', []],
+        [does('look', { id: 'post' }), 'DONE\nSAY: It bites, so keep off.', ['It bites, so keep off.']],
+        [does('look', { id: 'nothing' }), 'I could not find it.', ['I could not find it.']],
+        [does('look', { id: 'nothing' }), 'DONE', []],
+    ]) {
+        heard.length = 0;
+        lines.push(said('DO: I shall see to it.'), last, said(then));
+        page.say('See to the post');
+        await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+        eq(says(), ['I shall see to it.', ...want], then);
+    }
+});
+
 /** A reply that is being written till `end(reply)`; it rests for talk, as the model does. */
 const long = () => {
     const l = { rests: 0, began: false };
@@ -180,7 +201,7 @@ await test('what was only talked of though it was asked for is done all the same
     lines.push(said('TALK: A pole, coming right up.'), said('YES'), does('make', aside('pole')), said('There it stands.'));
     page.say('Have a pole put here.');
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
-    eq([says(), Boolean(host.things.pole)], [['A pole, coming right up.', 'There it stands.'], true]);
+    eq([says(), Boolean(host.things.pole)], [['A pole, coming right up.'], true]);
     await host.undo();
     // Nothing having been asked for, nothing is done, whatever was answered.
     heard.length = asked.length = 0;
@@ -214,7 +235,7 @@ await test('spoken to at work, it answers that alone, and goes on with the work'
     work.end(does('make', aside('cairn')));
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     check(host.things.cairn && host.things.pole, 'both are there');
-    eq(says(), ['A cairn, then.', 'The stream is called the Wend.', 'And a pole, after.', 'And there the pole.'], 'each is answered once, and what is past is let be');
+    eq(says(), ['A cairn, then.', 'The stream is called the Wend.', 'And a pole, after.'], 'each is answered once, and what is past is let be');
     eq(asked.at(-1).context.messages.filter((x) => x.role === 'user' && /What is the stream called/.test(x.content)).length, 1, 'what was talked of is remembered, once');
     await host.undo();
     await host.undo();
@@ -230,7 +251,7 @@ await test('what is taken back is left, and the other thing made', async () => {
     page.say('No, a pole instead');
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     check(host.things.pole && !host.things.cairn, 'the pole alone');
-    eq(says(), ['A cairn.', 'A pole it is.', 'It stands.']);
+    eq(says(), ['A cairn.', 'A pole it is.']);
     check(heard.some((x) => x.leaves), 'its sketch is let go');
     // Told to stop, and by the key, it does, and waits for nothing more.
     for (const how of ['said', 'key']) {
@@ -271,6 +292,15 @@ await test('ready-made things are put there, hitched, and changed by what is to 
     check(/0\.1,0\.1,0\.1/.test(host.things.horse.text) && /grazes/.test(h.text) === false, 'its look is written anew');
 });
 
+await test('the stream is made broader and a mountain raised', async () => {
+    const [broad, hill, flat, none] = await served('A mountain, and a river', ['land', { what: 'stream', width: 9 }], ['land', { what: 'hill', high: 40 }], ['land', { what: 'hill', x: 200, z: 10, high: 30 }], ['land', { what: 'stream', width: 90 }]);
+    check(/The stream is (8|9)/.test(broad) && /It is there/.test(hill) && /It is there/.test(flat) && /a number from 1 to 18/.test(none), [broad, hill, flat, none].join(' | '));
+    eq(host.course.length, 3);
+    await until(() => page.course.length === 3, 'the page to have it');
+    for (let i = 0; i < 3; i++) await host.undo();
+    eq(host.course.length, 0);
+});
+
 await test('a visitor is made something, and drives; only the one who asked', async () => {
     const selves = [], other = await joinWorld(url), others = [];
     page.onSelf = (s) => selves.push(s);
@@ -299,7 +329,7 @@ await test('a page undoes it, and one that comes back finds it as it is', async 
     eq(again.recipes.post.makes.length, 1);
     again.close();
 });
-check(PROMPT.length < 28000, `the keeper's instructions are ${PROMPT.length} characters`);
+check(PROMPT.length < 30500, `the keeper's instructions are ${PROMPT.length} characters`);
 clearInterval(ticking);
 page.close();
 hub.close();

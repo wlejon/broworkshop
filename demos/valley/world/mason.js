@@ -5,6 +5,7 @@
 // anybody's: a recipe is plain data.
 import { build } from "/app/make/kit.js";
 import { astray, tellAstray } from "/app/world/astray.js";
+import { setHills } from "/app/world/hills.js";
 import { createLand } from "/app/world/land.js";
 import { loose, tellLoose } from "/app/world/loose.js";
 import { shutIn, tellShut } from "/app/world/shut.js";
@@ -12,7 +13,9 @@ import { sizeOf, solidOf } from "/app/world/solid.js";
 
 let land = null, of = null;
 
-onmessage = ({ data: { n, recipe, place, course } }) => {
+onmessage = ({ data: { n, recipe, place, course, heights, over } }) => {
+    // (The hills come first of all.)
+    if (heights) { setHills(heights, over); return; }
     try {
         const bed = JSON.stringify(course);
         if (bed !== of) { land = createLand(course); of = bed; }

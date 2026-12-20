@@ -1,8 +1,18 @@
-// The stream's course: how far aside of its bed it has been moved. This is
-// the stream in its bed; one that has been moved is written by world/land.js
-// (courseModule) and put in this one's place as the valley runs (country.js).
+// The stream's course and the hills raised by hand: how far aside of its bed
+// it has been moved, by how much it is broader, and what stands higher. This
+// is the valley as it was; one that has been changed is written by
+// world/land.js (courseModule) and put in this one's place as it runs
+// (country.js).
 module course;
 
 pub fn shift(z: f32) -> f32 {
     return 0.0 * z;
+}
+
+pub fn broader(z: f32) -> f32 {
+    return 0.0 * z;
+}
+
+pub fn raised(x: f32, z: f32) -> f32 {
+    return 0.0 * (x + z);
 }

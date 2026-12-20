@@ -1,16 +1,24 @@
 // panels.js — the panels on the screen that things of the valley show: each is
 // what its thing has put in me.panel (world/roles.js), drawn here of a few
-// fixed pieces, so that nothing of what made it runs in the page.
+// fixed pieces, so that nothing of what made it runs in the page. What a
+// button or a slider does is an act (world/acts.js), or a line to the keeper.
+import { VALUE } from "/app/world/acts.js";
 
 /** ms between looks at what they show. */
 const LOOKS = 120;
 const el = (kind, name, text) => { const e = document.createElement(kind); e.className = name; if (text !== undefined) e.textContent = String(text).slice(0, 400); return e; };
 const color = (c) => (typeof c === 'string' && /^(#[0-9a-f]{3,8}|[a-z]+)$/i.test(c) ? c : Array.isArray(c) ? `rgb(${c.map((v) => Math.round(255 * v)).join(',')})` : '#9fd3ff');
 
-/** The panels of `place`'s world, in #left and #right; `self` is who looks at them (self.js), `say` says something to the keeper. */
-export function createPanels(place, self, say) {
-    const { host, cam, land } = place, shown = new Map(), sides = { left: document.getElementById('left'), right: document.getElementById('right') };
-    let looked = 0;
+const asSaid = (v) => (Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(Math.abs(v) < 1 ? 2 : 1));
+/** The act `a` with `value` wherever it leaves room for one. */
+const filled = (a, value) => (a === VALUE ? value : Array.isArray(a) ? a.map((v) => filled(v, value)) : a && typeof a === 'object' ? Object.fromEntries(Object.entries(a).map(([k, v]) => [k, filled(v, value)])) : a);
+/** ms that a slider last moved is held to be in hand. */
+const HOLDS = 1500;
+
+/** The panels of `place`'s world, in #left and #right; `self` is who looks at them (self.js), `say` says something to the keeper, `run` does an act (select.js). */
+export function createPanels(place, self, { say, run }) {
+    const { host, cam, land } = place, shown = new Map(), mine = new Map(), sides = { left: document.getElementById('left'), right: document.getElementById('right') };
+    let looked = 0, held = 0;
 
     /** The country from above, north up, with oneself in its middle. */
     const drawMap = (canvas, { wide = 160, marks = [] }) => {
@@ -63,16 +71,38 @@ export function createPanels(place, self, say) {
         if (p.text !== undefined) root.append(el('div', 'text', p.text));
         for (const [label, value] of p.rows ?? []) { const row = el('div', 'row'); row.append(el('div', 'label', label), el('div', 'value', value)); root.append(row); }
         for (const [label, full] of p.bars ?? []) { const row = el('div', 'bar'), fill = el('div', 'fill'), track = el('div', 'track'); fill.style.width = `${100 * Math.min(1, Math.max(0, Number(full) || 0))}%`; track.append(fill); row.append(el('div', 'label', label), track); root.append(row); bars.push(fill); }
-        for (const [label, says] of p.buttons ?? []) { const b = el('div', 'button', label); b.onclick = () => { host.press?.(id, String(label)); if (says) say(String(says)); }; root.append(b); }
+        for (const [label, value, least, most, does, whole] of p.sliders ?? []) {
+            const row = el('div', 'slide'), shows = el('div', 'value', asSaid(value)), bar = el('input', 'range');
+            Object.assign(bar, { type: 'range', min: least, max: most, step: whole || (Number.isInteger(least) && Number.isInteger(most) && Number.isInteger(value) && most - least > 1 && most - least < 8) ? 1 : (most - least) / 200, value });
+            // (It is told as it goes, and done when it is let go: till then the panel is not made anew.)
+            bar.oninput = () => { held = performance.now(); shows.textContent = asSaid(Number(bar.value)); };
+            bar.onchange = () => { held = 0; run(filled(does, Number(Number(bar.value).toFixed(3)))); };
+            row.append(el('div', 'label', label), shows);
+            root.append(row, bar);
+        }
+        if (p.colours?.length) { const row = el('div', 'colours'); for (const [c, does] of p.colours) { const b = el('div', 'colour'); b.style.background = color(c); b.onclick = () => run(does); row.append(b); } root.append(row); }
+        if (p.buttons?.length) {
+            const all = el('div', 'buttons');
+            for (const [label, does] of p.buttons) {
+                const b = el('div', String(label).length > 14 ? 'button' : 'button half', label);
+                // (An act is done at once; words are said to the keeper; and its own code hears of either.)
+                b.onclick = () => { if (!mine.has(id)) host.press?.(id, String(label)); if (does && typeof does === 'object') run(does); else if (does) say(String(does)); };
+                all.append(b);
+            }
+            root.append(all);
+        }
         return { root, map, compass };
     };
     return {
         shown,
+        /** Show the page's own panel `p` by the name `id`, beside those of things; null, it goes. */
+        own(id, p) { if (p) mine.set(id, p); else mine.delete(id); looked = 0; },
         update() {
             const t = performance.now();
             if (t - looked < LOOKS) return;
             looked = t;
-            const states = host.world.things ?? {};
+            if (t - held < HOLDS) return;
+            const states = { ...host.world.things, ...Object.fromEntries([...mine].map(([id, panel]) => [id, { panel }])) };
             for (const [id, s] of shown) if (!states[id]?.panel) { s.root.remove(); shown.delete(id); }
             for (const [id, { panel: p }] of Object.entries(states)) {
                 if (!p) continue;

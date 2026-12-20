@@ -16,7 +16,7 @@ const hash = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7)
 /** The places of it that can have a colour of their own. */
 const PLACES = ['belly', 'back', 'legs', 'feet', 'face', 'muzzle', 'nose', 'ears', 'tail', 'tailTip', 'throat', 'mane', 'faceStripes', 'horns'];
 /** What may be told of it: [least, most] of a number; or of an object's, by name. */
-const TOLD = {
+export const TOLD = {
     high: [0.06, 4], long: [0.06, 8], leg: [0.2, 0.75], stout: [0.5, 2], hair: [0, 0.3], spines: [0, 3],
     neck: { long: [0, 3], up: [-0.3, 1] }, head: { long: [0.02, 2], wide: [0.5, 1.8], muzzle: [0, 1] },
     ears: { long: [0, 1], wide: [0.2, 1.5], point: [0, 1], out: [0, 1] }, tail: { long: [0, 8], thick: [0.002, 1], up: [-1, 1], bushy: [0, 1] },

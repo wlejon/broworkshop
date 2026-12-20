@@ -4,7 +4,8 @@
 // with it, goes through it on a copy of the world while the first goes on, and
 // only if that holds is the world handed over to it. So code that does not
 // compile, throws, never ends or breaks the world changes nothing.
-import { wrongWith } from "/app/world/land.js";
+import { loadHills } from "/app/world/hills.js";
+import { REACH, wrongWith } from "/app/world/land.js";
 import { ChangeError, createMason, createRunner } from "/app/world/runner.js";
 
 export { ChangeError };
@@ -36,13 +37,14 @@ const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id,
  *  press(id, label)  a button on the panel of the thing `id` was pressed: its step() finds it in me.pressed
  *  skip(s)      let s seconds more go by
  *  try(what, from, { brief })  what a change would come to (seen by one who stands at `from`, [x, z], if it is asked for by one; `brief`: only its first moments and an hour are lived through, for what is made of nothing new), nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
- *  change(what) { rule, text }, { thing: id, put: { name, text, x, z, yaw } or null } or { course }: tried, and resolves when it is so
+ *  change(what) { rule, text }, { thing: id, put: { name, text, x, z, yaw } or null }, { things: { id: put or null, ... } }, all at once and undone at once, or { course }: tried, and resolves when it is so; with { known: true } besides, not lived through first: for what is made of nothing but what is known to hold
  *  weather(fall, s) the weather that is wanted for s seconds: 'snow', 'rain', 'clear', or null for the sky's own
  *  undo(), redo(), past, ahead      and what each would put back, in words
  *  onChange(what)  called when `course`, a rule or a thing has become another; onTrouble(error) when one had to be put back, or stands still for a fault in it
  *  save(), close()
  */
 export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL = 10000 }) {
+    await loadHills(REACH);
     const names = Object.keys(shipped);
     let record = null, spoilt = false;
     const text = store.read();
@@ -216,13 +218,13 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         const gone = new Set(Object.entries(to.things).filter(moved).map(([id]) => id));
         return gone.size ? { ...state, things: Object.fromEntries(Object.entries(state.things).filter(([id]) => !gone.has(id))) } : state;
     };
-    /** What the world would be by `to` ({ rules, course, things }): tried on a copy, in short if `brief`, and how to make it so. */
-    const tried = async (to, id = null, from = null, brief = false) => {
+    /** What the world would be by `to` ({ rules, course, things }): tried on a copy, in short if `brief`, or only begun if `known` (it is made of what has been tried), and how to make it so. */
+    const tried = async (to, id = null, from = null, brief = false, known1 = false) => {
         const wrong = wrongWith(to.course);
         if (wrong) throw new ChangeError(wrong);
         const next = createRunner(sources(to.rules), to.things);
         try {
-            const { recipes: made } = await open(next, putIn(kept, to), to), report = await next.ask('trial', { of: id, from, brief }, TRIAL);
+            const { recipes: made } = await open(next, putIn(kept, to), to), report = known1 ? null : await next.ask('trial', { of: id, from, brief }, TRIAL);
             return {
                 report, recipes: made,
                 drop: () => next.end(),
@@ -252,21 +254,38 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     /** What the record would be with the change `c` as it `to` (`was` or `is`) has it. */
     const withIt = (c, to) => {
         const next = { rules: { ...record.rules }, course: record.course, things: { ...record.things } };
+        if (c.things) { for (const [id, t] of Object.entries(c.things)) if (t[to] === null) delete next.things[id]; else next.things[id] = t[to]; return next; }
         const [all, key] = c.rule ? [next.rules, c.rule] : c.thing ? [next.things, c.thing] : [next, 'course'];
         if (c[to] === null) delete all[key]; else all[key] = c[to];
         return next;
     };
     /** Try the change `c` as `to` has it. What it did to the world may only have shown in another: then that is told too. */
-    const trying = async (c, to, from = null, brief = false) => {
-        try { return await tried(withIt(c, to), c[to] ? c.thing ?? null : null, from, brief); }
+    const trying = async (c, to, from = null, brief = false, known1 = false) => {
+        try { return await tried(withIt(c, to), c[to] ? c.thing ?? null : null, from, brief, known1); }
         catch (e) {
             if (!(e instanceof ChangeError) || (!c.rule && !c.thing) || (c.rule ? e.rule === c.rule : e.thing === c.thing)) throw e;
             const other = e.rule ? `the rule ${e.rule}` : e.thing ? `the thing ${e.thing}` : null;
             throw new ChangeError(other ? `${e.message} (in ${other}${e.line ? `, line ${e.line}` : ''})` : e.message, { rule: c.rule, thing: c.thing });
         }
     };
-    const tell = (c) => host.onChange?.(c.rule ? { rule: c.rule } : c.thing ? { thing: c.thing } : { course: record.course });
-    const put = async (c, to) => { await (await trying(c, to)).keep(); tell(c); };
+    /** How many changes there have been: what was tried before the last of them was tried on another world. */
+    let count = 0;
+    const tell = (c) => {
+        count++;
+        if (c.things) for (const id of Object.keys(c.things)) host.onChange?.({ thing: id }); else host.onChange?.(c.rule ? { rule: c.rule } : c.thing ? { thing: c.thing } : { course: record.course });
+    };
+    /** Make the change `c` as `to` has it, without more ado than it needs: what is only taken away is taken out of the world as it goes on. */
+    const put = async (c, to, known1 = false) => {
+        const all = c.things ?? (c.thing ? { [c.thing]: c } : null), ids = all && Object.keys(all);
+        if (ids && ids.every((id) => all[id][to] === null)) await alone(async () => {
+            const left = await runner.ask('without', { ids }, ANSWER);
+            record.things = withIt(c, to).things;
+            for (const set of [recipes, known]) for (const id of ids) delete set[id];
+            keep(left, gone);
+        });
+        else await (await trying(c, to, null, false, known1)).keep();
+        tell(c);
+    };
     const enter = (c) => {
         record.past.push(c);
         if (record.past.length > KEPT) record.past.shift();
@@ -275,7 +294,11 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         return c;
     };
     /** The change `what` asks for, as the record has changes; null for none. */
-    const changeOf = ({ rule, text: is, thing, put: as, course, says }) => {
+    const changeOf = ({ rule, text: is, thing, put: as, things, course, says }) => {
+        if (things !== undefined) {
+            const all = Object.entries(things).map(([id, to]) => [id, changeOf({ thing: id, put: to })]).filter(([, c]) => c);
+            return all.length ? { things: Object.fromEntries(all.map(([id, { was, is: now1 }]) => [id, { was, is: now1 }])), says: says ?? (all.length === 1 ? all[0][1].says : `${all.length} things were changed`) } : null;
+        }
         if (rule !== undefined) {
             if (!names.includes(rule)) throw new ChangeError(`there is no rule ${rule}`);
             if (is === host.rule(rule)) return null;
@@ -293,23 +316,30 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     host.try = (what, from = null, { brief = false } = {}) => inTurn(async () => {
         const c = changeOf(what);
         if (!c) return null;
-        const t = await trying(c, 'is', from, brief);
+        const t = await trying(c, 'is', from, brief), then = count;
         return {
             report: t.report, change: c, recipe: c.thing ? t.recipes[c.thing] : null, drop: t.drop,
-            /** Make it so. (Nothing else may have been changed since.) */
-            keep: () => inTurn(async () => { await t.keep(); tell(c); return enter(c); }),
+            /** Make it so. (Has anything else been changed meanwhile, it is begun anew in the world as that has it; and a thing that was taken away meanwhile does not come back.) */
+            keep: () => inTurn(async () => {
+                if (then === count) { await t.keep(); tell(c); return enter(c); }
+                t.drop();
+                if (c.thing && c.was && !record.things[c.thing]) throw new ChangeError(`${c.was.name} was taken away meanwhile`, { thing: c.thing });
+                if (c.thing) c.was = record.things[c.thing] ?? null;
+                await put(c, 'is', true);
+                return enter(c);
+            }),
         };
     });
-    host.change = (what) => inTurn(async () => {
+    host.change = (what, { known: known1 = false } = {}) => inTurn(async () => {
         const c = changeOf(what);
         if (!c) return null;
-        await put(c, 'is');
+        await put(c, 'is', known1);
         return enter(c);
     });
     host.undo = () => inTurn(async () => {
         const c = record.past.at(-1);
         if (!c) return null;
-        await put(c, 'was');
+        await put(c, 'was', !c.rule);
         record.past.pop();
         record.ahead.push(c);
         save();
@@ -318,7 +348,7 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     host.redo = () => inTurn(async () => {
         const c = record.ahead.at(-1);
         if (!c) return null;
-        await put(c, 'is');
+        await put(c, 'is', !c.rule);
         record.ahead.pop();
         record.past.push(c);
         save();

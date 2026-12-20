@@ -2,6 +2,9 @@
 // rules and its things. It is confined (docs/worker-api.js): nothing in it
 // reaches out of it, whoever wrote what it runs.
 
+import { hills } from "/app/world/hills.js";
+import { REACH } from "/app/world/land.js";
+
 /** ms a Worker is given to come up, and between looks at the clock. */
 const UP = 8000, LOOK = 100;
 
@@ -57,7 +60,8 @@ export function createMason() {
     };
     const begin = () => {
         worker = new Worker(new URL('./mason.js', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => {
+        worker.postMessage({ heights: hills(), over: REACH });
+        worker.onmessage =({ data }) => {
             const w = waiting.get(data.n);
             if (!w) return;
             waiting.delete(data.n);
@@ -86,7 +90,7 @@ export function createMason() {
 export function createRunner(sources, things) {
     const { text, starts } = script(sources, things), url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
     const worker = new Worker(url, { type: 'module', confined: true }), waiting = new Map();
-    let next = 1, ended = null;
+    let next = 1, ended = null, hilly = false;
     const told = (says, { thing = null, when = null } = {}) => {
         const first = says.split('\n')[0].replace(/\S*blob-worker-\d+\.js:\d+:\d+: /, '').replace(/^(\w*Error: )(error: )/, '$1').replace(/^Error: /, ''), message = when ? `${first} (${when})` : first;
         for (const [, l] of says.matchAll(/blob-worker-\d+\.js:(\d+)/g)) {
@@ -129,6 +133,7 @@ export function createRunner(sources, things) {
     return {
         async ask(ask, more = {}, ms) {
             await up;
+            if (!ended && !hilly) { hilly = true; worker.postMessage({ ask: 'hills', heights: hills(), over: REACH }); }
             const id = next++, got = wait(id, ms, 'it never came to an end: there is a loop in it that does not stop');
             if (!ended) worker.postMessage({ ...more, id, ask });
             return got;
