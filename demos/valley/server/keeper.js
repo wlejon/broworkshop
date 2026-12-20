@@ -32,6 +32,8 @@ INSTEAD: if they take back what you are at, or want it quite otherwise: the sent
 STOP: if they only want you to leave off.` : ''}
 Answer only what they said just now, nothing from before. (They walk with W, A, S and D, run while they hold shift, and get on what can be ridden with E.) Never say that something is done which is not.`;
 const KIND = /^\W*(talk|do|instead|stop)\s*:\s*/i;
+/** What is only a question or a greeting, as it is said: nothing is to be done for it. */
+const ONLY_TALK = /^\W*((what|who|where|when|why|how|which|whose)(?! about)\b|(is|are|am|was|were|does|did|has) (it|there|that|this|the|you|we|i|they|he|she|any|my)\b|(do|have) (you|we|i|they)\b|can you (hear|see)\b|(hello|hi|hey|good (morning|day|evening|night)|thanks?|thank you|yes|no|okay|ok|nice|great|wow|lovely|testing|test)\b\W*(\w+\W*){0,3}$)/i;
 
 /**
  * A keeper for the world of `host`. `stream` is an agent's provider that also
@@ -100,20 +102,23 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         if (turn !== turns) return;
         if (said) tell({ says: said });
         if (wish.said && was) tell({ doing: now });
-        if (kind === 'talk' && said) {
+        // (Talked of, what may have been asked for is looked at once more: a promise is not left at that.)
+        const again = kind === 'talk' && said && !ONLY_TALK.test(text);
+        if (again) log({ step: 'again' });
+        if (kind === 'talk' && said && !again) {
             if (wish.said) asides.push({ text, said });
             else { agent.messages.push(userSays(content), keeperSays(said)); tidy(); }
             return;
         }
         if (kind === 'stop') { asides.push({ text, said }); leave(); return; }
-        const next = { text, content, said, gaze, here, who, instead: kind === 'instead' };
+        const next = { text, content, said, gaze, here, who, again, instead: kind === 'instead' };
         if (next.instead) { waiting.unshift(next); stopped = true; agent.abort(); } else waiting.push(next);
         work();
     }
     /** Give up what it is at, and all that waits. */
     function leave() { turns++; stopped = true; waiting.length = 0; agent.abort(); }
 
-    async function serve({ text, content, said, gaze, here, who, instead }) {
+    async function serve({ text, content, said, gaze, here, who, instead, again }) {
         const t0 = Date.now(), m = agent.messages;
         since = host.world.time;
         Object.assign(wish, { said: text, answered: Boolean(said), here, who });
@@ -124,7 +129,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         doing('thinking it over', gaze ? { ponders: gaze } : {});
         try {
             if (said) m.push(userSays(content));
-            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it.)` : content);
+            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}${again ? 'If they asked for anything to be made, changed, shown or done, or you have told them you will, do it now. If not, call nothing and write only "Yes."' : 'Now do it.'})` : content);
             // (Never left without an end to it.)
             const last = m.at(-1);
             if (last?.role === 'assistant' && last.stopReason !== 'stop' && !stopped) { log({ step: 'fell', why: last.errorMessage ?? last.stopReason }); tell({ says: 'That has got the better of me. Ask me again, perhaps another way.' }); }

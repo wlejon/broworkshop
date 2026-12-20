@@ -157,9 +157,7 @@ export function beastParts(b, frame) {
         add(name, p(front(on(0.25), 0.5 * r)), p(front(on(0.78), 0.42 * r)), 0.42 * r, 0.42 * r * (1 - 0.7 * sharp), { flat: 1.7, melt: 0.1 * r, cut: true });
     });
     if (b.horns) both((s, p) => {
-        const { long = 0.5 * HL, thick: told = 0.09 * long, out = 0.35, back: lay = 0.3 } = b.horns, thick = Math.min(told, 0.13 * long), root = at(0.1, 0.06 * deep, 0.42 * wide);
-        // (Up and out, then curving over the way it lies.)
-        const on = (t) => [root[0] + long * (0.75 * out * Math.sin(1.5 * t)), root[1] + long * 0.85 * Math.sin(1.35 * t), root[2] - long * lay * t * t];
+        const { thick, on } = hornOf(b, m);
         for (let k = 0; k < 6; k++) add('head', p(on(k / 6)), p(on((k + 1) / 6)), thick * (1 - 0.86 * k / 6), thick * (1 - 0.86 * (k + 1) / 6), { melt: 0.2 * thick });
     });
     const tl = b.tail?.long ?? 0.3 * H;
@@ -193,17 +191,31 @@ export function beastParts(b, frame) {
     return parts;
 }
 
+/** Its left horn: how thick it is at its root, and where it is, `t` of the way along: up and out, then curving over the way it lies. */
+function hornOf(b, { at, HL, deep, wide }) {
+    const { long = 0.5 * HL, thick = 0.09 * long, out = 0.35, back: lay = 0.3 } = b.horns, root = at(0.1, 0.06 * deep, 0.42 * wide);
+    return { long, thick: Math.min(thick, 0.13 * long), on: (t) => [root[0] + long * (0.75 * out * Math.sin(1.5 * t)), root[1] + long * 0.85 * Math.sin(1.35 * t), root[2] - long * lay * t * t] };
+}
+
 /** What bodyOf() / skinned() (lib/nature/beast.js) are given for it, besides its frame and parts. */
 export function beastOpts(b, frame) {
     const m = measures(b), { H, B, D, L, hw, deep, wide, HL, at, brow, hoofed, thick: T } = m, C = b.colors, base = b.tint, size = L + HL + m.N, hair = b.hair ?? 0.03 * Math.sqrt(H);
     const dir = [(m.nose[0] - brow[0]) / HL, (m.nose[1] - brow[1]) / HL], root = at(-0.02, 0.1 * deep, 0.6 * wide), el = b.ears?.long ?? 0.28 * HL, tip = frame.tail.tip, tail = frame.at[frame.of.tail];
     const dark = over(base, [0.012, 0.01, 0.01], 0.85);
+    const horns = b.horns && hornOf(b, m), alongHorn = horns && Array.from({ length: 25 }, (_, k) => horns.on(k / 24)), browY = horns && at(0.1, 0.02 * deep)[1];
+    /** How far along its horn (0..1) a place on it is, or -1 for one that is not. */
+    const hornAt = ([x, y, z]) => {
+        if (!horns || y < browY) return -1;
+        let k = -1, near = horns.thick * 1.3 + 0.02 * horns.long;
+        for (const [i, q] of alongHorn.entries()) { const d = Math.hypot(Math.abs(x) - q[0], y - q[1], z - q[2]); if (d < near) { near = d; k = i; } }
+        return k / 24;
+    };
     const coat = (p, n) => {
         const [x, y, z] = p, side = Math.abs(x);
         // Where on its face it is: t along it from its brow to its nose, s down from its line.
         const t = ((y - brow[0]) * dir[0] + (z - brow[1]) * dir[1]) / HL, s = -((y - brow[0]) * dir[1] - (z - brow[1]) * dir[0]) / deep, headed = smooth(-0.3, -0.05, t) * smooth(1.35, 1.1, s);
         const onNeck = smooth(0.4 * L, 0.5 * L, z) * (1 - headed), ear = el > 0 && y > root[1] + 0.12 * el && z < root[2] + 0.6 * el && z > root[2] - 0.8 * el && side > 0.3 * wide;
-        const horn = b.horns && y > at(0.1, 0.02 * deep)[1] + 0.02 * HL && !ear && s < -0.06, hind = z < tail[2] - 0.02 * L;
+        const horn = hornAt(p), hind = z < tail[2] - 0.02 * L;
         // (Where two colours meet, one goes into the other in locks, not along a line.)
         const ragged = 0.07 * D * (Math.sin(z * 41 / D + 3 * Math.sin(z * 13 / D)) * 0.6 + Math.sin(z * 97 / D + x * 60 / D) * 0.4), yr = y + ragged;
         let c = base, hairy = 1;
@@ -234,7 +246,7 @@ export function beastOpts(b, frame) {
         if (ear) hairy = Math.min(hairy, 0.35);
         if (y < B) hairy *= mix(0.4, 1, smooth(0.2 * B, 0.9 * B, y));
         if (hoofed && y < 0.085 * B) { c = C.feet ?? dark; hairy = 0; }
-        if (horn) { c = over(C.horns ?? [0.3, 0.24, 0.16], [0.05, 0.04, 0.03], 0.5 * smooth(0, 0.6, (y - root[1]) / (b.horns.long ?? 0.5 * HL))); hairy = 0; }
+        if (horn >= 0) { c = over(C.horns ?? [0.3, 0.24, 0.16], [0.05, 0.04, 0.03], 0.5 * smooth(0, 0.7, horn)); hairy = 0; }
         const eye = Math.hypot(side - m.eye[0], y - m.eye[1], z - m.eye[2]) / m.eyeR;
         return [...over(c, dark, 0.6 * smooth(1.9, 1.2, eye)), hairy * smooth(1.1, 1.9, eye)];
     };
