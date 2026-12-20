@@ -1,7 +1,7 @@
 // lantern.js — a lantern that shines as one does: a candle in an open cage of
 // iron under a little roof, with its light in the middle of it and nothing in
 // the way, on a post of its own or hung by its ring from whatever is there.
-const KNOWN = ['on', 'at', 'yaw', 'high', 'of', 'tint', 'size', 'color', 'bright', 'reach', 'name'];
+const KNOWN = ['on', 'at', 'yaw', 'high', 'of', 'tint', 'size', 'color', 'bright', 'reach', 'name', 'glow'];
 
 /**
  * Make the lantern `o` with `kit`; `inside` is the part it is made in, or
@@ -19,7 +19,7 @@ export function lantern(kit, o, want, say, { inside, taken }) {
     if (on !== 'post' && on !== 'hang') throw new TypeError(`lantern's on must be 'post' or 'hang', not ${say(on)}`);
     if (on === 'hang' && low) throw new Error(`a hung lantern's at is where its ring is, and this is ${(o.at[1] - kit.ground(o.at[0], o.at[2])).toFixed(1)} m above the ground: hang it higher, or leave out on for one on a post`);
     if (on === 'post' && inside) throw new Error(`a lantern on a post is not made inside a part (${inside}): hang it there`);
-    const glow = { color: o.color ?? [1, 0.7, 0.4], bright: want.number(o.bright ?? 1, "lantern's bright", 0, 20), reach: want.number(o.reach ?? 12 * Math.sqrt(s), "lantern's reach", 0.1, 60) };
+    const glow = { color: o.color ?? o.glow ?? [1, 0.7, 0.4], bright: want.number(o.bright ?? 1, "lantern's bright", 0, 20), reach: want.number(o.reach ?? 12 * Math.sqrt(s), "lantern's reach", 0.1, 60) };
     let ring;
     if (on === 'hang') ring = want.at(o.at ?? [0, 0, 0], "lantern's at");
     else {
