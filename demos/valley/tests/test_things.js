@@ -219,6 +219,14 @@ await test('a lantern shines, on its post or hung, and a light shut in is told o
     check(/its light 1 \(counted from 1\) is shut in/.test(JSON.stringify(shut.report.notes)), JSON.stringify(shut.report.notes));
     check(!/shut in/.test(JSON.stringify(open.report.notes)), JSON.stringify(open.report.notes));
     shut.drop(); open.drop();
+    // Through clear glass it gets out, and out of a chest, whose lid opens.
+    const clear = box(0.42);
+    clear.put.text = clear.put.text.replaceAll("'glass'", "'pane'");
+    for (const look of [clear, put("kit.chest({ glow: [1, 0.7, 0.3] });")]) {
+        const t = await host.try(look);
+        check(!/shut in/.test(JSON.stringify(t.report.notes)), JSON.stringify(t.report.notes));
+        t.drop();
+    }
     for (const [o, says] of [[{ tall: 3 }, /no option tall/], [{ on: 'roof' }, /on must be 'post' or 'hang'/]]) check(says.test((await refused(host.try(put(`kit.lantern(${JSON.stringify(o)});`)))).message), String(says));
 });
 

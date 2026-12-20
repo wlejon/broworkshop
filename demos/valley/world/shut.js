@@ -1,5 +1,6 @@
 // shut.js — finds the lights of a thing that its own pieces shut in, as a
-// candle in a closed box is: nothing here lets light through but the open air.
+// candle in a closed box is: nothing here lets light through but the open air,
+// clear glass, and what can be opened.
 import { MATTERS } from "/app/make/matters.js";
 
 /** How near to a light what shuts it in is, m; how many ways out of it are tried; the part of them that may be shut. */
@@ -10,7 +11,9 @@ export function shutIn({ lights, parts }, groups) {
     const found = [];
     for (const [n, light] of lights.entries()) {
         const at = light.part ? light.at.map((v, i) => v + parts[light.part].at[i]) : light.at, near = [];
-        for (const { at: off, data: { positions: p, colors: c, indices: ix } } of groups) {
+        for (const { part, clear, at: off, data: { positions: p, colors: c, indices: ix } } of groups) {
+            // (Clear glass lets it out, and so does what opens.)
+            if (clear || (part && /lid|hatch|door|gate/.test(part))) continue;
             const [ox, oy, oz] = off.map((v, i) => v - at[i]);
             for (let t = 0; t < ix.length; t += 3) {
                 const a = 3 * ix[t], b = 3 * ix[t + 1], d = 3 * ix[t + 2];
@@ -48,5 +51,5 @@ function meets([ax, ay, az, bx, by, bz, cx, cy, cz], x, y, z) {
 /** The same in words, or null. */
 export function tellShut(found) {
     if (!found.length) return null;
-    return `its light ${found.map(([n]) => n).join(', ')} (counted from 1) is shut in by its own pieces, and next to none of it gets out: every matter here is opaque, glass too. Leave the sides open between thin bars, or use kit.lantern`;
+    return `its light ${found.map(([n]) => n).join(', ')} (counted from 1) is shut in by its own pieces, and next to none of it gets out: every matter here is opaque but 'pane', which is clear glass. Make what is round it of that, leave the sides open between thin bars, or use kit.lantern`;
 }

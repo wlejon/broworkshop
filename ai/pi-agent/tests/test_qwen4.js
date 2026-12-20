@@ -4,7 +4,7 @@
 // ids of qwen4_cases.json by the checkpoint's own encoder), with
 // `--grant files,env`, the ids are compared too.
 import { check, eq, test, done } from "/lib/kit/test.js";
-import { createQwen4Parser, encodeQwen4, parseCall, qwen4Stream, renderQwen4, spacedJson } from "/lib/kit/agent-qwen4.js";
+import { createQwen4Parser, encodeQwen4, looseJson, parseCall, qwen4Stream, renderQwen4, spacedJson } from "/lib/kit/agent-qwen4.js";
 
 const fs = require('fs');
 const cases = JSON.parse(fs.readFileSync(bro.app.dir + '/tests/qwen4_cases.json', 'utf-8'));
@@ -79,6 +79,11 @@ test('code in a call stays as it was written', () => {
     eq(parseCall('\n<function=write>\n<parameter=code>\n' + code + '\n</parameter>\n<parameter=n>\n12\n</parameter>\n</function>\n', TOOLS),
         { name: 'write', arguments: { code, n: 12 } });
     eq(parseCall('\n<function=write>\n<parameter=code>\n12\n</parameter>\n</function>\n', TOOLS).arguments.code, '12', 'a string parameter is never read as JSON');
+    // An object written as JavaScript has it is read for what it is.
+    const PUT = [{ name: 'put', parameters: { type: 'object', properties: { does: { type: 'object' } } } }];
+    eq(parseCall("\n<function=put>\n<parameter=does>\n{runs: {on: 'rails', speed: 1e1}}\n</parameter>\n</function>\n", PUT).arguments.does, { runs: { on: 'rails', speed: 10 } });
+    eq(looseJson(`{ a: 'it\\'s "so"', "b: c": [true, null, -2.5e-3,], true: false, }`), { a: 'it\'s "so"', 'b: c': [true, null, -0.0025], true: false });
+    eq(looseJson('{ a: '), '{ a: ', 'what is neither stays as it is');
     // Words that spell a control token are not one.
     const ids = [...toy.encode('</think><tool_call>'), ...toy.encodeOrdinary("\n<function=write>\n<parameter=code>\nlet t = '</tool_call>';\n</parameter>\n</function>\n"), ...toy.encode('</tool_call>')];
     eq(read(ids, true).blocks()[0].arguments.code, "let t = '</tool_call>';");
