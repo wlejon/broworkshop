@@ -1,0 +1,49 @@
+// Water on its way through the air, drawn on the sheet that it falls along: its
+// uv are how far round that it is (0..1) and how long it has been under way
+// (s), so that whatever is seen in it goes as fast as it falls. It leaves
+// whole, and is torn to strings and drops as it comes down.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import noise;
+
+struct Params {
+    t: f32,
+    takes: f32,     // s it is under way
+    around: f32,    // how far it is round where it leaves, m
+    runs: f32,      // how much of it there is, 0..1
+    whole: f32,     // how much of it is one sheet as it leaves, 0..1
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+pub fn vertex(v_in: mesh::Vertex) -> mesh::Vertex {
+    var v = v_in;
+    v.v0 = vec4<f32>(v_in.uv.x, v_in.uv.y, 0.0, 0.0);
+    return v;
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let a = v.v0.x * 6.2831853;
+    let on = v.v0.y / params.takes;
+    let left = v.v0.y - params.t;
+    let wide = params.around * 0.62;
+    let ring = vec2<f32>(cos(a), sin(a)) * wide;
+    // Strings that hang down it, finer and finer, each broken along its way.
+    let cords = noise::at(field, vec3<f32>(ring * 1.1, left * 0.35)).x - 0.5;
+    let fine = noise::at(field, vec3<f32>(ring * 3.1 + vec2<f32>(0.31, 0.77), left * 0.9)).x - 0.5;
+    let beads = noise::at(field, vec3<f32>(ring * 5.3 + vec2<f32>(0.11, 0.43), left * 2.9)).x - 0.5;
+    let n = cords * 1.7 + fine * 1.5 + beads * 1.4 * on;
+    let there = params.whole * (1.0 - on) - 0.12 - 0.35 * on + n * (0.7 + 0.9 * on);
+    let full = smoothstep(0.0, 0.34, there) * params.runs;
+    let light = smoothstep(0.05, 0.6, fine + beads + 0.5 * on);
+    out.base_color = mix(vec3<f32>(0.5, 0.6, 0.63), vec3<f32>(0.93, 0.96, 0.97), light);
+    out.normal = normalize(s.normal + vec3<f32>(cords, 0.6 * fine, beads) * 1.1);
+    out.metallic = 0.0;
+    out.roughness = 0.14;
+    out.alpha = clamp(full * (0.26 + 0.5 * light), 0.0, 0.85) * smoothstep(1.0, 0.94, on);
+    return out;
+}

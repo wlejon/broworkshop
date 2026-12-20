@@ -42,6 +42,7 @@ export const ROLES = {
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
     plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground`, has: { tune: oneOf(...PLAYED), loud: number(0.1, 3) } },
+    takes: { says: "a portal: who goes through it is at to, [x, z] or a thing's id; left out, at the nearest other portal, so that two are a pair", has: { to: (v) => (Array.isArray(v) ? place(v) : word(v)) } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
     drunk: { says: `a potion: the visitor who carries it drinks of it with F, and gives, one of ${Object.keys(DRAUGHTS).join(', ')}, comes over them for lasts s`, has: { gives: oneOf(...Object.keys(DRAUGHTS)), lasts: number(3, 3600) } },
     casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
@@ -217,6 +218,7 @@ const DO = {
     carried() {},
     // (Who drinks it is changed where they are, self.js.)
     drunk() {},
+    takes() {},
     answers(me, world, dt, { how, part, sound }, p) {
         const a = me.answer ??= { t: null, turn: 0, quick: 0 }, hit = me.struck, names = Object.keys(p.recipe.parts), name = part && names.includes(part) ? part : names.find((n) => /gong|target|bell|sign|vane|wheel/.test(n)) ?? names[0];
         if (hit) { a.t = 0; const what = sound ?? { falls: 'thud', swings: 'gong', spins: 'creak', opens: 'creak', lights: 'chime' }[how]; if (what !== 'none') world.sound(what, { loud: Math.min(1.6, 0.6 + 0.4 * hit.power) }); }

@@ -265,6 +265,8 @@ export async function createSpells(scene, { host, things, field, land = null }) 
             const is = SPELLS[c.spell], at = typeof c.to === 'string' ? aimOf({ on: c.to, at: null }) : Array.isArray(c.to) ? c.to : null;
             if (is.flies && c.spell !== 'stars' && at && c.from) begin({ id: key, spell: c.spell, from: c.from, at, on: typeof c.to === 'string' ? c.to : null, by: c.by ?? 'visitor', lands: flightOf(c.spell, c.from, at, c.takes), lasts: c.lasts ?? is.lasts, size: c.size ?? is.size, power: c.power ?? 1, color: c.color ?? is.color, met: null });
         },
+        /** One has gone from `from` through a portal and come out at `to`. */
+        through(from, to, color = WHITE) { throwOut(motes, 140, to, { speed: 2.4, color }); for (const at of [from, to]) hear('chime', at, 0.8, 4, 0.7); hear('whoof', to, 0.5, 3, 0.7); },
         /** dt s of what is about to be cast, gathering at `at` in `color`: `share` of all there can be. */
         gather(at, color, dt, share) {
             for (let k = 0; k < 2; k++) { const o = anyWay(), q = 0.1 + 0.2 * share; throwOut(motes, (20 + 60 * share) * dt, at.map((v, i) => v + q * o[i]), { way: o.map((v) => -v), spread: 20, speed: 0.45 + 0.5 * share, color, gain: 0.5 + 0.7 * share, size: 0.3 + 0.4 * share, life: 0.3 }); }

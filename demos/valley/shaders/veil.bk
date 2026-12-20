@@ -1,0 +1,64 @@
+// What hangs in a portal: light drawn round and in to a far middle, on a round
+// sheet of nothing that has a way it faces, looked for in a box about it.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import noise;
+
+struct Params {
+    mid: vec3<f32>,     // its middle
+    t: f32,
+    face: vec3<f32>,    // the way it faces, of length 1
+    lit: f32,           // how far it is open, 0..1
+    half: vec2<f32>,    // half as wide and as high as it is, m
+    bright: f32,
+    hue: vec3<f32>,
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let dist = max(length(v.world_pos), 1e-3);
+    let dir = v.world_pos / dist;
+    let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
+    let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
+    let mid = params.mid - scene::camera.eye_world.xyz;
+    let side = normalize(select(abs(params.face.y) > 0.999, vec3<f32>(1.0, 0.0, 0.0), cross(vec3<f32>(0.0, 1.0, 0.0), params.face)));
+    let up = cross(params.face, side);
+    // Where one looks through the sheet.
+    let slant = dot(dir, params.face);
+    let on = select(abs(slant) < 1e-4, 1e-4, slant);
+    let t = dot(mid, params.face) / on;
+    let at = dir * t - mid;
+    let p = vec2<f32>(dot(at, side) / params.half.x, dot(at, up) / params.half.y);
+    let r = length(p) / max(params.lit, 0.02);
+    var light: vec3<f32> = vec3<f32>(0.0);
+    var cover: f32 = 0.0;
+    if (t > 0.0 && t < far && r < 1.1) {
+        // Wound up the more the nearer its middle, and turning.
+        let wind = 2.4 * (1.0 - r) * (1.0 - r) * 2.0 - 0.55 * params.t;
+        let c = cos(wind);
+        let d = sin(wind);
+        let q = vec2<f32>(p.x * c - p.y * d, p.x * d + p.y * c);
+        let big = noise::at(field, vec3<f32>(q * 0.42, 0.035 * params.t + 0.3 * r)).x - 0.5;
+        let fine = noise::at(field, vec3<f32>(q * 1.25 + vec2<f32>(0.37, 0.11), 0.06 * params.t - 0.6 * r)).x - 0.5;
+        let n = big * 2.4 + fine * 1.6;
+        // Arms of it; a rim that burns; and the middle, where it is farthest off and palest.
+        let arms = smoothstep(-0.1, 0.75, n + 0.28 * sin(3.0 * atan2(q.y, q.x) + 5.0 * r));
+        let rim = exp(-pow((r - 0.95 - 0.04 * n) / 0.06, 2.0));
+        let core = exp(-r * r * 14.0);
+        light = params.hue * (0.05 + 0.75 * arms * (0.35 + 0.65 * r)) + mix(params.hue, vec3<f32>(1.0), 0.45) * (rim * 1.5 + arms * arms * 0.35) + mix(params.hue, vec3<f32>(1.0), 0.8) * core * 1.1;
+        cover = 0.94 * smoothstep(1.06, 0.97, r + 0.05 * n);
+    }
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.roughness = 1.0;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.0;
+    out.emissive = light * params.bright;
+    out.alpha = cover * min(params.lit * 4.0, 1.0);
+    return out;
+}

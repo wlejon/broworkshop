@@ -136,7 +136,11 @@ export function createHands(place, canvas) {
         // (What is in hand may be older than what the other room has by now.)
         wake() { shown = ''; hinted = null; hand.renew(); },
         /** Go as the keys say, dt s on (self.js). */
-        walk(dt, tread) { self.go(dt, keys, tread); craft.update(dt); },
+        walk(dt, tread) {
+            const gate = self.go(dt, keys, tread);
+            if (gate?.says) say(gate.says); else if (gate) place.spells?.through(gate.from, gate.to, gate.color);
+            craft.update(dt);
+        },
         update() {
             const { time } = host.world, h = time / 3600 % 24, now = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}|${PHASES.find(([to]) => h < to)[1]}`, t = performance.now();
             if (now !== shown) { shown = now; [$('hour').textContent, $('phase').textContent] = now.split('|'); }

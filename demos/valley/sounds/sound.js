@@ -73,6 +73,8 @@ export function createSound(place) {
     const heardOf = (body, me) => {
         const found = {}, { beast } = body.home.recipe;
         body.airs.forEach((a, i) => {
+            if (a.kind === 'veil' && a.burns > 0.02) found[`veil${i}`] = [clips.hum[0], 1.5, 0.35 * a.burns, a.foot, 0.4, 0.6];
+            if (a.kind === 'water' && a.burns > 0.02) found[`water${i}`] = [clips.run[i % 2], 1 + a.wide, Math.min(0.8, 0.25 + 0.5 * a.tall) * a.burns, a.foot, 0.4];
             if (a.kind !== 'fire' || a.burns < 0.02) return;
             const size = Math.sqrt(a.wide * a.tall);
             if (a.way) found[`breath${i}`] = [clips.breath[0], 3 + size, 1.1 * a.burns, a.foot, 0.12];

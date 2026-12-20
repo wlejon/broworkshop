@@ -1,6 +1,7 @@
 // airs.js — what goes up from a thing: its smokes (lib/nature's smoke.bk) and
 // its flames (shaders/blaze.bk), each marched through a box that stands about
 // it, leaning on the air as the breeze has it.
+import { createVeil, createWater } from "/app/flows.js";
 import { hook } from "/lib/nature/build.js";
 
 /** A fire's light, candela, for each m² its flames stand up (wide x tall). */
@@ -12,6 +13,8 @@ const LEAN = 0.5, outOf = ({ wide, tall }) => LEAN * tall ** 1.35 + 1.6 * (0.5 *
 
 /** One of a recipe's airs ({ kind, at, wide, tall, ... }, make/kit.js) in the scene; `own` is its own number. */
 export async function createAir(scene, air, own, field) {
+    if (air.kind === 'water') return createWater(scene, air, own, field);
+    if (air.kind === 'veil') return createVeil(scene, air, own, field);
     const { kind, at, wide, tall, way: blown } = air, smokes = kind === 'smoke', out = smokes ? outOf(air) : 1.1 * wide + 0.35 * tall;
     const node = scene.createMesh({ name: kind, mesh: 'box', color: [0, 0, 0, 0.5], castsShadow: false, scale: smokes ? [2 * out, tall, 2 * out] : blown ? [1.6, 1.6, 1.6].map((v) => v * tall + 4 * wide) : [2 * out, 1.5 * tall, 2 * out] });
     node.probed = false;

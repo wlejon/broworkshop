@@ -12,12 +12,13 @@ export const ALSO = {
     mill: ['windmill', 'watermill'], waterwheel: ['watermill'], swingboat: ['swing boat'], chair: ['rocking chair', 'bench'], rocker: ['rocking chair'], seat: ['bench'], pendulum: ['clock'], belfry: ['clock tower'], bell: ['clock tower'], miller: ['watermill', 'windmill'], merry: ['carousel'], roundabout: ['carousel'], ferris: ['ferris wheel'], fair: ['ferris wheel', 'carousel'], funfair: ['ferris wheel', 'carousel'], fairground: ['ferris wheel', 'carousel'], fort: ['castle'], fortress: ['castle'], keep: ['tower'], lighthouse: ['tower'], cabin: ['cottage'], hut: ['cottage'], home: ['house'], shed: ['barn'], hay: ['hay cart', 'haystack'], straw: ['haystack', 'hay cart'], load: ['hay cart'],
     pony: ['horse'], pegasus: ['winged horse'], puppy: ['dog'], hound: ['dog'], kitten: ['cat'], bull: ['cow'], hind: ['deer'], doe: ['deer'], bunny: ['rabbit'], hare: ['rabbit'], ram: ['sheep'], lamb: ['sheep'], chicken: ['hen'], hawk: ['eagle'], falcon: ['eagle'], raven: ['crow'], goose: ['swan'],
     man: ['villager'], person: ['villager'], people: ['villager', 'woman', 'farmer'], guard: ['knight'], soldier: ['knight'], lady: ['woman', 'queen'], prince: ['king'], princess: ['queen'], scarecrow: ['farmer'], girl: ['child'], boy: ['child'], mage: ['wizard'], ogre: ['troll'],
-    potion: ['potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping'], flask: ['potion of flight', 'potion of haste'], elixir: ['potion of flight', 'potion of haste'], gem: ['crystals'], crystal: ['crystals'], treasure: ['chest'],
+    potion: ['potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping'], flask: ['potion of flight', 'potion of haste'], elixir: ['potion of flight', 'potion of haste'], gem: ['crystals'], crystal: ['crystals'], treasure: ['chest'], blade: ['sword'], dagger: ['sword'], katana: ['sword'], excalibur: ['sword'], gateway: ['portal'], stargate: ['portal'], teleport: ['portal'], teleporter: ['portal'], wormhole: ['portal'],
     boat: ['boat', 'ship'], sailboat: ['ship'], oak: ['tree'], pine: ['tree'], birch: ['tree'], willow: ['tree'], bush: ['tree'], rose: ['flowers'], tulip: ['flowers'], sunflower: ['flowers'], flower: ['flowers'], daisy: ['flowers'], poppy: ['flowers'], lamp: ['lantern'], logs: ['woodpile'], bench: ['table'], picnic: ['feast'], banquet: ['feast'],
 };
 /** What the machines that are worked do, whole as they are. */
 const WORKS = {
     cannon: 'on its wooden carriage, turned, tilted and fired from its seat', ballista: 'a great crossbow on a trestle, aimed and shot from its seat', 'harpoon gun': 'on its post, aimed and shot from its seat', catapult: 'turned, wound and let fly from its seat', 'fork lift': 'driven, its forks lifted and lowered by the driver, taking things up and setting them down',
+    portal: "walked or driven through to the nearest other portal, or to does: {takes: {to: [x, z]}}", fountain: 'its water running',  sword: 'taken up with E, swung with F, which casts what its role casts says',
     crane: 'its jib turned, its hook run out, let down and made fast by the driver', digger: 'driven, its arm and bucket worked by the driver, digging the ground',
 };
 /** Kinds' names that are something else in "makes me a giant". */
@@ -34,6 +35,8 @@ export function kindsIn(text) {
     words.forEach((_, i) => {
         if (used.has(i)) return;
         const is = names.find(([, parts]) => parts.every((p, k) => words[i + k] && !used.has(i + k) && forms(words[i + k]).includes(p)));
+        // ("When I swing it" is of no swing.)
+        if (is?.[0] === 'swing' && /^(i|you|we|they|to|it|and|me|can|then)$/.test(words[i - 1] ?? '')) return;
         if (is && !(ADJECTIVES.includes(is[0]) && words.length > 2 && words[i - 1] === 'a' && words[i - 2] === 'me')) { is[1].forEach((_, k) => used.add(i + k)); found.push(is[0]); return; }
         const also = forms(words[i]).find((f) => Object.hasOwn(ALSO, f));
         if (also) found.push(...ALSO[also]);

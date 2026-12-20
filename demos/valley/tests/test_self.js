@@ -10,10 +10,10 @@ import { made, soon } from "/app/tests/worlds.js";
 const pictures = scriptArgs.includes('shots'), { store, clock } = made(), p = await openPlace({ store, now: () => clock.ms }), { host, land, cam, hands } = p, { self } = hands;
 const look = (name) => { if (pictures) { perf.settle({ maxFrames: 120 }); console.log(shot(name)); } };
 const key = (k, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key: k })), press = (k) => { key(k, true); key(k, false); };
-/** Hold `held` for `s` seconds, by the page's frames and the world's clock alike. */
+/** Hold `held` for `s` seconds, by the page's frames and the world's clock alike, or till each() is true. */
 const hold = async (held, s, each = () => {}) => {
     for (const k of held) key(k, true);
-    for (let t = 0; t < s; t += 0.05) { clock.ms += 50; runFrames(1, { stepMs: 50 }); each(); if (Math.round(t / 0.05) % 4 === 0) await soon(); }
+    for (let t = 0; t < s; t += 0.05) { clock.ms += 50; runFrames(1, { stepMs: 50 }); if (each() === true) break; if (Math.round(t / 0.05) % 4 === 0) await soon(); }
     for (const k of held) key(k, false);
 };
 const put = (id, kind, x, z, does = {}, yaw = 0) => host.change({ thing: id, put: { name: KINDS[kind].name, text: moduleOf(kind), x, z, yaw, does: given(KINDS[kind].does, does) } });
@@ -120,6 +120,52 @@ await test('one leaps, and what one drinks changes one for a while', async () =>
     check(low() > 10, 'and stays up there');
     await hold([], 58);
     check(Math.abs(low() - 1.6) < 0.1, `till it is over, and one is down: ${low().toFixed(2)}`);
+});
+
+await test('a portal takes one to the next, on foot or driving, and one alone nowhere; a sword is taken up by its hilt, and cuts down', async () => {
+    const near =(at, x, z, most) => Math.hypot(at[0] - x, at[1] - z) < most, walkTo = (x, z) => { self.become({ as: null, on: null, how: null, at: [x, z + 3] }); cam.yaw = 0; cam.pitch = 0; };
+    await put('gate', 'portal', X + 4, Z + 24);
+    await p.shown();
+    walkTo(X + 4, Z + 24);
+    await hold(['w'], 4, () => self.at[1] < Z + 22);
+    check(near(self.at, X + 4, Z + 22, 1), `one goes on through: ${self.at}`);
+    check(/leads nowhere/.test(document.getElementById('says').textContent), document.getElementById('says').textContent);
+    await put('other', 'portal', X + 4, Z + 60, {}, Math.PI / 2);
+    await p.shown();
+    walkTo(X + 4, Z + 24);
+    await hold(['w'], 4, () => self.at[1] > Z + 50);
+    check(near(self.at, X + 5.5, Z + 60, 1.2), `one comes out before the other: ${self.at}`);
+    check(Math.abs(Math.sin(cam.yaw) - 1) < 0.05, `and looks away from it: ${cam.yaw}`);
+    const x = self.at[0];
+    await hold(['w'], 1.5);
+    check(self.at[0] > x + 1, 'and goes on from it, not back in');
+    look('portal');
+    self.become({ on: 'horse', at: [X + 4, Z + 28] });
+    cam.yaw = 0;
+    await hold(['w'], 8, () => self.at[1] > Z + 50);
+    check(self.self.on === 'horse' && near(self.at, X + 6.5, Z + 60, 2.5), `on a horse as well: ${self.at}`);
+    // (By what it is told to take one to: a place.)
+    await host.change({ thing: 'gate', put: { ...host.things.gate, does: { takes: { to: [X - 10, Z + 40] } } } });
+    walkTo(X + 4, Z + 24);
+    await hold(['w'], 4, () => self.at[0] < X - 5);
+    check(near(self.at, X - 10, Z + 40, 1), `where it says: ${self.at}`);
+    for (const id of ['gate', 'other']) await host.change({ thing: id, put: null });
+    await put('blade', 'sword', X + 4, Z + 24);
+    await p.shown();
+    self.become({ as: null, on: null, how: null, at: [X + 4, Z + 25.2] });
+    cam.yaw = 0;
+    await hold([], 0.4);
+    press('e');
+    eq(self.carries, 'blade');
+    await hold([], 0.5);
+    const tip = () => self.caster.from, rests = tip();
+    check(rests[1] > cam.eye[1] - 0.3 && rests[2] < cam.eye[2] - 0.5, `its point is up and before one: ${rests} from ${cam.eye}`);
+    look('sword');
+    self.thrust();
+    await hold([], 0.1);
+    check(tip()[1] < rests[1] - 0.2, `and comes down as one strikes: ${tip()[1]} from ${rests[1]}`);
+    press('e');
+    await host.change({ thing: 'blade', put: null });
 });
 
 await test('one sits down on a horse of the carousel with E, and goes round and up and down with it; and on a bench', async () => {

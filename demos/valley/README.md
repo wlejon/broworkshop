@@ -40,7 +40,9 @@ what can burn, frost puts it out, and a shield stops what is cast at it. The cod
 of a thing hears of it in `me.struck`, so that a gate can open; with the role
 `answers` it falls, swings, spins, opens or lights up with no code of its own.
 `kit.magic` (`make/magic.js`) makes what magic is done with and to: staffs, a
-wand, crystals, a cauldron, an orb, a circle of runes, a gong and a target.
+wand, a sword, crystals, a cauldron, an orb, a circle of runes, a gong, a target
+and a portal. Whoever walks or drives through a thing with the role `takes` comes
+out at the place it names, or of the nearest other portal (`world/gates.js`).
 Things cast as well, by `world.cast` or by the role `casts`: a tower that throws
 fire at who comes near.
 
@@ -200,7 +202,8 @@ network and nothing of the page.
 
 `make/kit.js` makes blocks, beams, tubes, turned work, plates, boulders, laid
 walls, arches, paving (`make/masonry.js`) and bodies of flesh; lights, fire and
-smoke (`airs.js`); and parts that move. What `look` leaves is a recipe, plain
+smoke (`airs.js`); water that is thrown up or runs over an edge, and the light in a
+portal (`flows.js`); and parts that move. What `look` leaves is a recipe, plain
 data: the page that draws a thing never runs its code. Matters
 (`make/matters.js`) grow moss, get wet and take snow by themselves.
 

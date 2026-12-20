@@ -43,6 +43,7 @@ const MEASURES = {
     table: [['long', 'Length', 3, 0.8, 12]],
     tree: [['high', 'Height', 7, 1, 25], ['leaves', 'Leaves', 1, 0, 1]],
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
+    fountain: [['wide', 'Across', 4, 0.6, 16], ['bowls', 'Bowls', 2, 0, 3], ['jet', 'Jet', 0.9, 0, 8]],
     magic: [['high', 'Size', 1.75, 0.15, 14]],
     lantern: [['high', 'Height', 2.3, 0.6, 5], ['bright', 'Brightness', 1, 0.2, 4]],
     heap: [['wide', 'Width', 2, 0.4, 10]],

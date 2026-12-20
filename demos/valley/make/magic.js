@@ -49,6 +49,27 @@ const KINDS = {
             return F(0, 0.356 * s, 0);
         },
     },
+    sword: {
+        high: [1.1, 0.3, 6], glow: [0.55, 0.75, 1],
+        make({ kit, F, H, wood, glow, yaw }) {
+            // It stands with its point in the ground; in a hand it is the other way up (self.js: its 'tip' is under its 'grip').
+            const s = H / 1.1, c = Math.cos(yaw), n = Math.sin(yaw), P = (x, y, z = 0) => F((x * c + z * n) * s, y * s, (z * c - x * n) * s), low = -0.2, guard = 0.66, steel = { of: 'steel', tint: [0.72, 0.75, 0.8] }, gold = { of: 'gold' };
+            const blade = (w, thick, from) => kit.plate([[-w, guard], [-0.86 * w, from + 0.11], [0, from], [0.86 * w, from + 0.11], [w, guard]].map(([x, y]) => [x * s, y * s]), { at: F(0, 0, 0), yaw, thick: Math.max(0.0012, thick * s), ...steel });
+            blade(0.029, 0.0035, low);
+            blade(0.017, 0.0085, low + 0.03);
+            // Its runes, down the middle of it on both sides.
+            for (const z of [-1, 1]) for (let k = 0; k < 7; k++) { const y = guard - 0.07 - 0.075 * k, w = 0.0085; for (const [a, b] of [[[-w, 0.02], [w, 0.006 * (k % 3)]], [[w, 0.006 * (k % 3)], [-w, -0.016]]]) kit.tube([P(a[0], y + a[1], z * 0.0046), P(b[0], y + b[1], z * 0.0046)], 0.0016 * s, { of: 'glow', tint: glow }); }
+            kit.tube([-1, -0.6, -0.2, 0.2, 0.6, 1].map((x) => P(0.115 * x, guard + 0.012 - 0.03 * x * x)), [0.0075, 0.009, 0.012, 0.012, 0.009, 0.0075].map((r) => r * s), gold);
+            for (const x of [-1, 1]) kit.ball(0.0125 * s, { at: P(0.117 * x, guard - 0.02), ...gold });
+            kit.turned([[0, 0], [0.0135, 0], [0.0155, 0.06], [0.0135, 0.125], [0, 0.125]].map(([r, y]) => [r * s, y * s]), { at: P(0, guard + 0.015), of: 'leather' });
+            for (let k = 0; k < 9; k++) kit.turned([[0.0135, 0], [0.0168, 0.002], [0.0135, 0.004]].map(([r, y]) => [r * s, y * s]), { at: P(0, guard + 0.022 + 0.0128 * k), ...gold });
+            kit.turned([[0, 0], [0.014, 0], [0.024, 0.012], [0.024, 0.024], [0.012, 0.036], [0, 0.036]].map(([r, y]) => [r * s, y * s]), { at: P(0, guard + 0.138), ...gold });
+            kit.ball(0.0135 * s, { at: P(0, guard + 0.178), of: 'glow', tint: glow });
+            kit.light({ at: P(0, guard - 0.2, 0.05), color: glow, bright: 0.2, reach: 4 });
+            kit.spot('grip', P(0, guard + 0.08));
+            return P(0, low);
+        },
+    },
     crystals: {
         high: [1.3, 0.2, 12], glow: [0.55, 0.4, 1],
         make({ kit, F, H, glow, rnd, crystal }) {
@@ -111,6 +132,28 @@ const KINDS = {
             return up(0, 0, 0.3);
         },
     },
+    portal: {
+        high: [3, 1.4, 14], glow: [0.35, 0.55, 1],
+        make({ kit, F, H, glow, rnd, yaw }) {
+            // A ring of cut stones that stands a little way in the ground, runes on them that shine, and the veil in it.
+            const c = Math.cos(yaw), n = Math.sin(yaw), P = (x, y, z) => F(x * c + z * n, y, z * c - x * n), all = random(Math.floor(rnd * 1e6)), many = 18, R = 0.47 * H, r = 0.37 * H, mid = H - R, stone = { of: 'stone', tint: [0.4, 0.4, 0.43] }, line = { of: 'glow', tint: glow };
+            for (let k = 0; k < many; k++) {
+                const a = TAU * (k + 0.5) / many, m = (R + r) / 2, big = k % 3 === 1 ? 1.12 : 0.94 + 0.08 * all(), x = m * Math.sin(a), y = mid + m * Math.cos(a), long = TAU * m / many - 0.012 * H, deep = 0.13 * H * big, high = (R - r) * big;
+                kit.box([long, high, deep], { at: P(x, y, 0), yaw, roll: -a, ease: 0.012 * H, ...stone });
+                if (y < 0.1 * H) continue;
+                // (Each rune is a few strokes of its own, cut on both faces.)
+                const strokes = [[[-0.3, -0.32], [-0.3, 0.32]], [[0.3, -0.32], [0.3, 0.32]], [[-0.3, 0.32], [0.3, 0]], [[-0.3, 0], [0.3, -0.32]], [[0, -0.32], [0, 0.32]]], first = Math.floor(all() * 5), other = (first + 1 + Math.floor(all() * 4)) % 5;
+                for (const z of [-1, 1]) for (const j of [first, other]) kit.tube(strokes[j].map(([u, w]) => { const s = 0.62 * u * long, t = 0.8 * w * high; return P(x + s * Math.cos(a) + t * Math.sin(a), y - s * Math.sin(a) + t * Math.cos(a), z * deep / 2); }), 0.006 * H, line);
+            }
+            // (A slab before it and one behind, as deep as the ground there falls away.)
+            const foot = F(0, 0, 0)[1];
+            for (const z of [-1, 1]) { const low = Math.min(...[-0.5, 0, 0.5].map((x) => { const p = P(x * H, 0, z * 0.27 * H); return kit.ground(p[0], p[2]) - foot; }), 0) - 0.06 * H, top = 0.015 * H; kit.box([1.1 * H, top - low, 0.2 * H], { at: P(0, (top + low) / 2, z * 0.17 * H), yaw, ease: 0.01 * H, ...stone }); }
+            for (const s of [-1, 1]) kit.rock(0.2 * H, { at: P(s * 0.5 * H, 0.03 * H, 0.12 * H * (all() - 0.5)), worn: 0.5 });
+            kit.veil({ at: P(0, mid, 0), wide: 2.04 * r, tall: 2.04 * r, way: [n, 0, c], color: glow });
+            kit.spot('gate', P(0, 0.03 * H, 0), { yaw });
+            return P(0, mid, 0);
+        },
+    },
     gong: {
         high: [2.1, 0.8, 8], glow: null,
         make({ kit, F, H, wood, name, yaw }) {
@@ -166,7 +209,7 @@ export const MAGIC = Object.keys(KINDS);
 /** How high each kind is: [as a rule, at least, at most], m. */
 export const HIGHS = Object.fromEntries(MAGIC.map((k) => [k, KINDS[k].high]));
 /** What has no wood to be of a tint: its light is. */
-const ALL_LIGHT = ['crystals', 'cauldron', 'circle', 'potion'];
+const ALL_LIGHT = ['sword','crystals', 'cauldron', 'circle', 'potion', 'portal'];
 
 /**
  * Make the magic thing `o` with `kit`; crystal() is how a crystal is added to it, and taken(name) whether
@@ -177,7 +220,7 @@ export function magic(kit, o, want, say, { inside, taken, chance, crystal }) {
     for (const k of Object.keys(o)) if (!KNOWN.includes(k)) throw new TypeError(`magic has no option ${k}; it has ${KNOWN.join(', ')}`);
     const kind = o.kind ?? 'staff', K = Object.hasOwn(KINDS, kind) ? KINDS[kind] : null;
     if (!K) throw new TypeError(`magic's kind must be one of ${MAGIC.join(', ')}, not ${say(kind)}`);
-    if (inside && kind !== 'staff' && kind !== 'wand' && kind !== 'orb' && kind !== 'potion') throw new Error(`a ${kind} is not made inside a part (${inside})`);
+    if (inside && kind !== 'staff' && kind !== 'wand' && kind !== 'sword' && kind !== 'orb' && kind !== 'potion') throw new Error(`a ${kind} is not made inside a part (${inside})`);
     const [usual, least, most] = K.high, H = want.number(o.high ?? usual, `magic's high`, least, most), yaw = want.number(o.yaw ?? 0, "magic's yaw", -100, 100);
     // (In a hand it is held by its middle: at is its foot all the same.)
     const a = o.at ?? (inside ? [0, 0, 0] : [0, 0]), x = want.number(a[0], "magic's at x"), z = want.number(a.at(-1), "magic's at z"), y = a.length === 3 ? want.number(a[1], "magic's at y") : kit.ground(x, z);

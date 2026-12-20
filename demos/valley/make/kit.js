@@ -27,6 +27,7 @@ import { jet } from "/app/make/jet.js";
 import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
+import { fountain } from "/app/make/fountain.js";
 import { forklift, goods } from "/app/make/forklift.js";
 import { ballista, cannon, catapult } from "/app/make/gun.js";
 import { crane } from "/app/make/crane.js";
@@ -146,7 +147,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
     };
     const air = (a) => {
-        if (airs.length >= MOST.airs) throw new RangeError(`a thing has ${MOST.airs} fires and smokes at most`);
+        if (airs.length >= MOST.airs) throw new RangeError(`a thing has ${MOST.airs} fires, smokes, waters and veils at most`);
         airs.push({ ...(part ? { part } : {}), ...a });
     };
     const seedOf = (o, what) => (o.seed === undefined ? ++seeds : want.number(o.seed, `${what}'s seed`, 0, 1e6));
@@ -376,6 +377,21 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             const wide = want.number(o.wide ?? 0.4, "fire's wide", 0.01, 4);
             air({ kind: 'fire', at: want.at(o.at ?? [0, 0, 0], "fire's at"), wide, tall: want.number(o.tall ?? 1.6 * wide, "fire's tall", 0.02, way ? 12 : 6), ...(way ? { way } : {}) });
         },
+        /** Water thrown `tall` m up from `at`, `wide` m across, that comes down `out` m round it and `falls` m under it; or over the edge of a bowl `round` m from its middle (flows.js). */
+        pour(o) {
+            o = options(o, 'pour', ['wide', 'tall', 'falls', 'round', 'out']);
+            air({ kind: 'water', at: want.at(o.at ?? [0, 0, 0], "pour's at"), wide: want.number(o.wide ?? 0.1, "pour's wide", 0.01, 2), tall: want.number(o.tall ?? (o.round ? 0.02 : 1), "pour's tall", 0, 12), falls: want.number(o.falls ?? 0, "pour's falls", 0, 20), round: want.number(o.round ?? 0, "pour's round", 0, 10), out: want.number(o.out ?? 0.2, "pour's out", 0, 8) });
+        },
+        /** The light that hangs in a portal, `wide` and `tall` about its middle `at`, facing `way` (flows.js). */
+        veil(o) {
+            o = options(o, 'veil', ['wide', 'tall', 'way', 'color']);
+            const v = want.at(o.way ?? [0, 0, 1], "veil's way"), l = Math.hypot(...v);
+            if (!l) throw new RangeError("veil's way goes nowhere");
+            const wide = want.number(o.wide ?? 2, "veil's wide", 0.1, 20);
+            air({ kind: 'veil', at: want.at(o.at ?? [0, 1, 0], "veil's at"), wide, tall: want.number(o.tall ?? wide, "veil's tall", 0.1, 20), way: v.map((c) => round(c / l)), color: want.light(o.color ?? [0.35, 0.6, 1], "veil's color") });
+        },
+        /** A fountain, its water running (make/fountain.js). Returns { top }. */
+        fountain(o) { if (part) throw new Error(`a fountain is not made inside a part (${part})`); return fountain(kit, o ?? {}, want, say); },
         /** The thing is a four-legged animal of these proportions (make/beast.js), which walks as step() moves it. */
         beast(o) {
             if (beast) throw new Error('a thing is one beast or figure: make each a thing of its own');

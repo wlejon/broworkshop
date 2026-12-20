@@ -245,7 +245,7 @@ export function createThings(scene, { textures, size, footing, land }) {
                 for (const a of body.airs) {
                     const part = body.parts.get(a.part), own = part ? turned(part.turn, a.at).map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);
                     const foot = [body.at[0] + own[0] * c + own[2] * s, body.at[1] + own[1], body.at[2] + own[2] * c - own[0] * s];
-                    const full = !root.visible || (part && !part.node.visible) ? 0 : (a.kind === 'smoke' ? me.smoke : me.fire) ?? 1;
+                    const full = !root.visible || (part && !part.node.visible) ? 0 : { smoke: me.smoke, fire: me.fire, water: me.water, veil: me.light }[a.kind] ?? 1;
                     const [ox, oy, oz] = part && a.way ? turned(part.turn, a.way) : a.way ?? [0, 1, 0];
                     a.update(dt, foot, full, breeze, grey, dark, [ox * c + oz * s, oy, oz * c - ox * s]);
                 }

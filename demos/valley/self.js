@@ -7,6 +7,7 @@ import { placesOn } from "/app/make/bodies.js";
 import { carriedAlong } from "/app/world/aboard.js";
 import { DRAUGHTS, comesTo, drunkToo, wornOff } from "/app/world/draughts.js";
 import { hoverOn, hoversOn, planesOn } from "/app/world/flight.js";
+import { enteredAt, leadsTo } from "/app/world/gates.js";
 import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
 import { createWorkings } from "/app/workings.js";
@@ -45,6 +46,8 @@ export function createSelf(place) {
     let carries = null, thrust = 0;
     /** What one has drunk, { gives: s left } (world/draughts.js); how big one is by it, times as big; and how fast one goes up in a leap, m/s, or null. */
     let drunk = {}, size = 1, leaps = null;
+    /** s till a portal takes one again. */
+    let gated = 0;
 
     const there = (id) => Boolean(id && host.things[id] && host.recipes[id]);
     const winged = (id) => Boolean(host.recipes[id]?.bird || host.recipes[id]?.beast?.wings);
@@ -93,7 +96,9 @@ export function createSelf(place) {
         for (const [id, it] of own) if (id !== carries && (it.until -= dt) < 0) own.delete(id);
         if (carries && !there(carries)) { own.delete(carries); carries = null; }
         if (!carries) return;
-        const [, high] = boxOf(carries), long = high > 0.8, grip = long ? Math.min(0.55 * high, 1) : 0.22 * high, yaw = Math.PI - cam.yaw, tilt = clamp((long ? 0.1 : 0.55) - 0.7 * cam.pitch * (long ? 0.3 : 1) + 0.55 * thrust, -1.2, 1.5);
+        const [, high] = boxOf(carries), { grip: hilt, tip } = host.recipes[carries].spots ?? {}, long = high > 0.8, grip = hilt ? hilt.at[1] : long ? Math.min(0.55 * high, 1) : 0.22 * high, yaw = Math.PI - cam.yaw;
+        // (What has a hilt is swung by it, and what stands on its point is held the other way up.)
+        const tilt = hilt ? clamp(0.75 - 0.5 * cam.pitch + 0.9 * thrust, -1, 2) + (tip && tip.at[1] < hilt.at[1] ? Math.PI : 0) : clamp((long ? 0.1 : 0.55) - 0.7 * cam.pitch * (long ? 0.3 : 1) + 0.55 * thrust, -1.2, 1.5);
         const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), out = 0.52 + 0.16 * thrust, side = long ? 0.36 : 0.27, hand = [cam.eye[0] + out * fx - side * fz, cam.eye[1] - (long ? 0.4 : 0.3) + 0.3 * Math.sin(cam.pitch), cam.eye[2] + out * fz + side * fx];
         own.set(carries, { ...host.world.things[carries], x: hand[0] - grip * Math.sin(tilt) * fx, y: hand[1] - grip * Math.cos(tilt), z: hand[2] - grip * Math.sin(tilt) * fz, yaw, tilt, roll: 0, going: 0, turn: 0, air: null, shown: true, now: true });
     };
@@ -334,8 +339,24 @@ export function createSelf(place) {
         handle() { const id = driven(); if (!id || !there(id) || !host.recipes[id].levers || wayOf(id).how === 'work' || lifts(id)) return false; arm = !arm; if (arm) { was = behind; behind = false; cam.yaw = Math.PI - all.get(id).yaw - (all.get(id).work?.turn ?? 0); cam.pitch = -0.2; } else behind = was; return true; },
         /** See oneself from behind, or out of one's own eyes. */
         turnAbout() { if (held()) behind = !behind; },
-        /** dt s go by, `keys` being held down: one goes, and sees from where one has got to. */
+        /** dt s go by, `keys` being held down: one goes, and sees from where one has got to. If that was through a portal, { from, to, color }, or { says } of one that leads nowhere; else null. */
         go(dt, keys, tread) {
+            const was = me.at;
+            me.onward(dt, keys, tread);
+            gated = Math.max(0, gated - dt);
+            // (Who is only carried goes where that goes.)
+            const goes = driven(), feet = goes ? all.get(goes)?.y ?? cam.feet : cam.feet, id = gated || (held() && !goes) ? null : enteredAt(host, was, me.at, feet, (i) => sizeOf(i).long);
+            if (!id || id === goes) return null;
+            const out = leadsTo(host, id, goes ? sizeOf(goes).long : 0), from = [was[0], cam.eye[1] - 0.4, was[1]];
+            gated = 1;
+            if (!out) return { says: `${host.things[id].name} leads nowhere until there is another portal.` };
+            me.become({ at: out.at });
+            if (out.yaw !== null) { const it = goes && all.get(goes); if (it) it.yaw = out.yaw; cam.yaw = Math.PI - out.yaw; turned = null; }
+            const color = host.recipes[id].airs?.find((a) => a.kind === 'veil')?.color;
+            return { from, to: [out.at[0], cam.feet + 1.2, out.at[1]], color };
+        },
+        /** The same, but for the portals. */
+        onward(dt, keys, tread) {
             const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), r = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), id = held();
             drunk = wornOff(drunk, dt);
             // (One grows and shrinks while one looks on.)

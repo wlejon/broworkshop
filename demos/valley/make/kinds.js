@@ -133,6 +133,7 @@ export const KINDS = {
     'frost staff': build('the frost staff', 'magic', { kind: 'staff', tint: [0.75, 0.78, 0.8], glow: [0.55, 0.85, 1] }, { carried: {}, casts: { spell: 'frost' } }),
     'storm staff': build('the storm staff', 'magic', { kind: 'staff', tint: [0.14, 0.15, 0.2], glow: [0.72, 0.8, 1] }, { carried: {}, casts: { spell: 'lightning' } }),
     wand: build('the wand', 'magic', { kind: 'wand' }, { carried: {}, casts: { spell: 'charm' } }),
+    sword: build('the sword', 'magic', { kind: 'sword' }, { carried: {}, casts: { spell: 'lightning' } }),
     'potion of flight': potion('the potion of flight', 'flight', [0.35, 0.75, 1]),
     'potion of haste': potion('the potion of haste', 'haste', [1, 0.75, 0.12]),
     'potion of giants': potion("the giants' potion", 'giant', [1, 0.2, 0.12]),
@@ -143,6 +144,8 @@ export const KINDS = {
     orb: build('the orb', 'magic', { kind: 'orb' }, { answers: { how: 'lights' } }),
     circle: build('the circle of runes', 'magic', { kind: 'circle' }, { answers: { how: 'lights' } }),
     gong: build('the gong', 'magic', { kind: 'gong' }, { answers: { how: 'swings', sound: 'gong' } }),
+    portal: build('the portal', 'magic', { kind: 'portal' }, { takes: {} }),
+    fountain: build('the fountain', 'fountain', {}),
     target: build('the target', 'magic', { kind: 'target' }, { answers: { how: 'falls' } }),
     chest: build('the treasure chest', 'chest', { load: 'gold', tint: [0.34, 0.2, 0.1] }, { answers: { how: 'opens' } }),
     panel: { name: 'the panel', make: null, is: {}, does: { shows: { what: 'map' } } },
@@ -162,8 +165,8 @@ export const GROUPS = {
     Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'bridge', 'carousel', 'ferris wheel', 'swing boat'],
     'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'fork lift', 'crane', 'cannon', 'ballista', 'harpoon gun', 'catapult', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'ship', 'boat'],
-    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'clock', 'street clock', 'chest'],
+    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'gong', 'target'],
+    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'clock', 'street clock', 'chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
