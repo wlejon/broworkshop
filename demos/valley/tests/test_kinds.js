@@ -9,6 +9,13 @@ import { made } from "/app/tests/worlds.js";
 
 const land = createLand([]), WATER = ['bridge', 'ship', 'boat'], hosts = await Promise.all([0, 1].map(() => made(null, 20000).open()));
 
+await test('no two kinds have one name', () => {
+    const text = require('fs').readFileSync(`${bro.app.dir}/make/kinds.js`, 'utf8'), own = text.slice(text.indexOf('export const KINDS = {'));
+    const names = [...own.slice(0, own.indexOf('\n};')).matchAll(/^    (?:'([^']+)'|(\w+)): /gm)].map(([, a, b]) => a ?? b);
+    eq(names.filter((n, i) => names.indexOf(n) !== i), []);
+    eq(names.filter((n) => !KINDS[n]).concat(Object.keys(KINDS).filter((n) => !names.includes(n))), [], 'all of them are looked at');
+    eq([KINDS.wagon.make, KINDS['coal wagon'].make], ['cart', 'train']);
+});
 await test('every kind can be put there as it is', async () => {
     const wrong = [], kinds = Object.keys(KINDS);
     await Promise.all(hosts.map(async (host, half) => {
