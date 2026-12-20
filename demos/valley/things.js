@@ -195,6 +195,13 @@ export function createThings(scene, { textures, size, footing, land }) {
                         const { idle, redline } = body.home.recipe.works.engine, tail = name !== 'rotor', q = Math.max(0, (run.rpm - idle) / (redline - idle));
                         was[tail ? 'tilt' : 'yaw'] = part.spun = ((part.spun ?? 0) + (tail ? 1.7 : 1) * (4 + 24 * Math.sqrt(q)) * dt) % (2 * Math.PI);
                     }
+                    // (What turns by itself, roles.js, or as the wind blows, which is 0.3 on a common day.)
+                    if (me.turns?.part === name) {
+                        const { rate, about, wind } = me.turns;
+                        part.spun = ((part.spun ?? 0) + rate * Math.PI / 30 * (wind ? 0.4 + 2 * breeze.strength : 1) * Math.min(dt, 0.1)) % (2 * Math.PI);
+                        const a = { x: 'tilt', y: 'yaw', z: 'roll' }[about];
+                        was[a] = (to[a] ?? 0) + part.spun;
+                    }
                     // (The wheels of what draws them up go into it in the air.)
                     if (body.home.recipe.works?.tucks && /^(wheel|gear)/.test(name)) part.tuck = Math.max(0, Math.min(1, (part.tuck ?? 0) + (me.air ? 0.7 : -1.4) * dt));
                     let turn = turnOf(was);

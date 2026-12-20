@@ -23,6 +23,7 @@ import { bike } from "/app/make/bike.js";
 import { chest } from "/app/make/chest.js";
 import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
+import { mill } from "/app/make/mill.js";
 import { rails } from "/app/make/rails.js";
 import { train } from "/app/make/train.js";
 import { path } from "/app/make/path.js";
@@ -355,7 +356,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
         },
-        /** A castle with its walls, towers, gates and keep, or the ruin of one (make/castle.js). Returns its heights. */
+        /** A windmill (make/mill.js). Returns its heights, and how long its sails are. */
+        mill(o) {
+            if (part) throw new Error(`a mill is not made inside a part (${part})`);
+            return mill(kit, o ?? {}, want, say);
+        },
+        /** A castle with its walls,towers, gates and keep, or the ruin of one (make/castle.js). Returns its heights. */
         castle(o) {
             nightly = true;
             if (part) throw new Error(`a castle is not made inside a part (${part})`);

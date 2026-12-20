@@ -59,9 +59,9 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         const pieces = sketch.recipe.makes.length, inside = worldOf(wish.here) !== host;
         // (In the chamber it is seen where it will be tried, and in the valley where it is to stand.)
         if (!inside) tell({ sketch }, 'valley');
-        if (shop) { tell({ sketch: inside ? sketch : { ...sketch, ...shop.spot(host.things[sketch.id]?.item ?? sketch.id), y: FLOOR } }, 'chamber'); progress.step(writes ?? sketch.id, { written: `${pieces} piece${pieces === 1 ? '' : 's'}` }); }
+        if (shop) { tell({ sketch: { ...sketch, ...(inside ? {} : shop.spot(host.things[sketch.id]?.item ?? sketch.id)), y: FLOOR } }, 'chamber'); progress.step(writes ?? sketch.id, { written: `${pieces} piece${pieces === 1 ? '' : 's'}` }); }
         log({ step: 'sketch', id: sketch.id, pieces });
-    });
+    }, (m) => log({ step: 'no sketch', ...m, why: String(m.why).slice(0, 200) }));
     // Wishes answered and not yet begun; and what was only talked of since the one it is at was begun.
     const waiting = [], asides = [], idlers = [];
     const since = new Map([host, shop?.chamber].filter(Boolean).map((w) => [w, w.world.time]));

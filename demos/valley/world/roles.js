@@ -33,6 +33,7 @@ export const ROLES = {
     runs: { says: 'a train: goes along the rails on, the id of a thing made with kit.rails, at speed; round and round, or to their end and back, where it waits s', goes: true, has: { on: word, speed: number(0.3, 20), waits: number(0, 600) } },
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
     opens: { says: 'its doors, gates and lid open for whoever comes near', has: { near: number(0.5, 20) } },
+    turns: { says: "its part goes round by itself, rate times a minute (below 0 the other way), about 'y' (or x, z); with wind, as the wind blows: sails, a mill wheel, a carousel", has: { part: word, rate: number(-200, 200), about: oneOf('x', 'y', 'z'), wind: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
     casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
@@ -174,6 +175,11 @@ const DO = {
     },
     sits(me, world, dt, { on, place = 'seat' }) { world.ride(on, place); },
     opens(me, world, dt, { near = 3.5 }, p) { opened(me, dt, Boolean(world.visitor && world.visitor.away < near + 0.5 * Math.max(p.size[0], p.size[2])), p.recipe); },
+    // (Only how it turns is told: where it is drawn it goes by the time there, things.js.)
+    turns(me, world, dt, { part, rate = 8, about = 'y', wind = false }, p) {
+        const names = Object.keys(p.recipe.parts), name = names.includes(part) ? part : names.find((n) => /sail|wheel|turn|carousel|vane/.test(n)) ?? names[0];
+        me.turns = name ? { part: name, rate, about, wind } : null;
+    },
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
     carried() {},
     answers(me, world, dt, { how, part, sound }, p) {

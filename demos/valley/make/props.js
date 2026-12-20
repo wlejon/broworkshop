@@ -21,6 +21,7 @@ const MEASURES = {
     bike: [['long', 'Length', 2.1, 1.3, 3.6]],
     rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],
+    mill: [['high', 'Height', 7.5, 4, 20], ['wide', 'Width', 5, 3, 10], ['sails', 'Sails', 4, 3, 8]],
     helicopter: [['long', 'Length', 9, 4, 18], ['blades', 'Blades', 2, 2, 6]],
     table: [['long', 'Length', 3, 0.8, 12]],
     tree: [['high', 'Height', 7, 1, 25], ['leaves', 'Leaves', 1, 0, 1]],
@@ -33,7 +34,7 @@ const MEASURES = {
     balloon: [['high', 'Height', 12, 6, 30]],
 };
 /** Options that are a count, and those that are no length: neither grows with the thing. */
-const COUNTS = ['arches', 'masts', 'wings', 'blades'], SHARES = ['pitch', 'leaves', 'bright'];
+const COUNTS = ['arches', 'masts', 'wings', 'blades', 'sails'], SHARES = ['pitch', 'leaves', 'bright'];
 /** What else of a beast is in metres. */
 const LONG = { beast: ['long', 'hair', 'neck.long', 'head.long', 'ears.long', 'tail.long', 'tail.thick', 'horns.long', 'horns.thick', 'wings.span'], bird: ['long'], ship: ['wide', 'high', 'tall'], tree: ['wide', 'thick'], car: ['over'], balloon: ['wide'], bridge: ['long'], castle: ['deep'] };
 /** Makers that have no colour of their own to say. */

@@ -36,6 +36,18 @@ await test('a cart is drawn along by its horse, its wheels turning', async () =>
     await host.change({ thing: 'cart', put: null });
 });
 
+await test('what turns by itself is told of once, by its part', async () => {
+    await put('windmill');
+    await live(m, host, 2, () => null, 0.5);
+    eq(at('windmill').turns, { part: 'sails', rate: -7, about: 'z', wind: true });
+    // Its sails go round clear of the ground.
+    const { recipe, box } = { recipe: host.recipes.windmill, box: host.bodies?.windmill };
+    const hub = recipe.parts.sails.at, long = Math.max(...recipe.makes.filter((k) => k.part === 'sails' && k.make === 'beam').flatMap((k) => [k.from, k.to].filter(Boolean).map(([x, y]) => Math.hypot(x, y))));
+    check(long > 2 && hub[1] - long > 0.5, `sails of ${long} m at ${hub[1]} m ${JSON.stringify(box ?? null)}`);
+    check(wrongWithDoes({ turns: { about: 'w' } }) && !wrongWithDoes({ turns: {} }), 'about x, y or z');
+    await host.change({ thing: 'windmill', put: null });
+});
+
 await test('a dog comes after the visitor, and a door opens for them', async () => {
     await put('dog', { x: 25, z: 10 });
     await put('house', { x: 40, z: 10 });

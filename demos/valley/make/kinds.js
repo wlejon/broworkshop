@@ -65,6 +65,7 @@ export const KINDS = {
     barn: build('the barn', 'house', { wide: 8, deep: 6, high: 3.2, walls: 'oak', roof: 'thatch', chimney: false, door: { wide: 2, high: 2.6 } }, { opens: {} }),
     tower: build('the tower', 'tower', {}, { opens: {} }),
     ruin: build('the ruined tower', 'tower', { ruin: 0.5 }),
+    windmill: build('the windmill', 'mill', {}, { opens: {}, turns: { part: 'sails', rate: -7, about: 'z', wind: true } }),
     castle: build('the castle', 'castle', {}, { opens: { near: 8 } }),
     bridge: build('the bridge', 'bridge'),
     cart: build('the cart', 'cart', {}, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
@@ -115,7 +116,7 @@ for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if
 // (What belongs in the stream.)
 for (const k of ['bridge', 'ship', 'boat']) KINDS[k].wet = true;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
-export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, jet: 10, helicopter: 10, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
+export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, jet: 10, helicopter: 10, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 /** `a` with what `b` says otherwise, within its groups too. */

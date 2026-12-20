@@ -134,6 +134,13 @@ await test('a thing is seen taking shape while it is written', async () => {
     sketches.write({ id: 'odd', x: '14', z: '22', code: "export function look(kit) {\n  kit.house({ sides: 9 });\n  kit.bax([1, 1, 1]);\n  kit.part('lid', (k) => { k.box([1, 'x', 1]); k.box([1, 0.1, 1]); });\n  kit.ball(0.2);\n  const q" });
     await until(() => seen.length, 'a sketch of what is right');
     eq(seen[0].recipe.makes.map((m) => [m.make, m.part ?? null]), [['box', 'lid'], ['ball', null]]);
+    // One that cannot be run at all is told of, and what is written next is seen all the same.
+    const missed = [], after = createSketches(host, (s) => seen.push(s), (m) => missed.push(m));
+    after.write({ id: 'wrong', x: '14', z: '22', code: "import a from 'b';\nexport function look(kit) {\n  kit.ball(0.2);\n  const q" });
+    await until(() => missed.length, 'it to be told that it cannot be drawn');
+    check(/imports nothing/.test(missed[0].why), missed[0].why);
+    after.write({ id: 'wrong', x: '14', z: '22', code: 'export function look(kit) {\n  kit.ball(0.2);\n  const q' });
+    await until(() => seen.length > 1, 'a sketch after one that failed');
     await host.undo();
 });
 
@@ -348,7 +355,7 @@ await test('a page undoes it, and one that comes back finds it as it is', async 
     eq(again.recipes.post.makes.length, 1);
     again.close();
 });
-check(PROMPT.length < 34000, `the keeper's instructions are ${PROMPT.length} characters`);
+check(PROMPT.length < 36000, `the keeper's instructions are ${PROMPT.length} characters`);
 clearInterval(ticking);
 page.close();
 hub.close();

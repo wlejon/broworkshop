@@ -43,17 +43,21 @@ export function wholeOf(code) {
  * Sketches of what is being made in the world of `host`: write({ id, x, z,
  * yaw, code }) with the code so far, as often as there is more, and `show` is
  * called with { id, recipe, x, y, z, yaw } each time more is to be seen; end()
- * once it is written. One that fails is let be: there will be another.
+ * once it is written. One that fails is let be, as there will be another, and
+ * `missed` is called with { id, why, ms }.
  */
-export function createSketches(host, show) {
+export function createSketches(host, show, missed = () => {}) {
     let busy = null, next = null, done = '', number = 0;
     async function draw({ id, x, z, yaw, text }) {
-        const mine = number, runner = createRunner({}, { [id]: { text } });
+        const mine = number, began = Date.now();
+        let runner = null;
         try {
+            runner = createRunner({}, { [id]: { text } });
             const { [id]: { made, place } } = await runner.ask('looks', { rough: true, course: host.course, places: { [id]: { x, z, yaw, seed: host.seedOf(id) } } }, PATIENCE);
             if (mine === number && (made.makes.length || made.beast)) show({ id, recipe: made, ...place });
-        } catch { /* (It is not yet what it will be.) */ }
-        runner.end();
+            else missed({ id, why: mine === number ? 'nothing is to be seen of it yet' : 'it was written by then', ms: Date.now() - began });
+        } catch (e) { missed({ id, why: e.message, ms: Date.now() - began }); }
+        runner?.end();
     }
     const go = async () => { while (next) { const now = next; next = null; await draw(now); } busy = null; };
     return {
