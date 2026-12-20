@@ -109,7 +109,8 @@ await test('a plane takes a run, flies, and left in the air comes down by itself
     check(feet('plane').every((v) => Math.abs(v) < 0.25), `on its wheels: ${feet('plane').map((v) => v.toFixed(2))}`);
 });
 await test('a motorbike steers by its fork, leans into its bends, and stands up straight', async () => {
-    await put('bike', 'motorbike', 34, -60, 0);
+    // (Clear of the car, which is in its way if it has not been driven off.)
+    await put('bike', 'motorbike', 34, -100, 0);
     await p.shown();
     self.become({ on: 'bike' });
     cam.yaw = Math.PI;
@@ -228,6 +229,27 @@ await test('one rides along on a train, whose rods go with its wheels', async ()
         check(Math.abs(tilt) > 3 && Math.hypot(y - r * Math.cos(tilt + turn), z - r * Math.sin(tilt + turn)) < 1e-6, `the ${side} rod is where its pin is: ${JSON.stringify([y, z, tilt])}`);
     }
     press('e');
+});
+await test("a traction engine is driven from its bench, its piston on its crank and its flywheel geared to its wheels; a steam roller's yoke goes with its roll", async () => {
+    await put('steam', 'traction engine', 34, -60);
+    await put('roller', 'steam roller', 44, -60);
+    await p.shown();
+    self.become({ on: 'steam' });
+    await hold(['w'], 4);
+    look('drive-steam');
+    check(me('steam').going > 1 && me('steam').going < 5, `it goes ${me('steam').going} m/s`);
+    const of = host.recipes.steam.parts, now = (n) => p.things.shown.get('steam').body.parts.get(n).now, { far, r, gear, wheel } = of['great rod'].crank, a = gear * now(wheel).tilt;
+    near(now('flywheel').tilt, a, 1e-6);
+    // (The end of its great rod is on the crank's pin.)
+    const { z, tilt } = now('great rod'), end = [of['great rod'].at[1] + far * Math.sin(tilt), of['great rod'].at[2] + z - far * Math.cos(tilt)], pin = [of.crank.at[1] + r * Math.cos(a), of.crank.at[2] + r * Math.sin(a)];
+    check(Math.hypot(end[0] - pin[0], end[1] - pin[1]) < 0.12 * r, `the rod ends at ${end}, the pin is at ${pin}`);
+    self.become({ on: 'roller' });
+    await hold(['w', 'd'], 2);
+    look('drive-roller');
+    const { parts } = p.things.shown.get('roller').body, [yoke, roll] = ['fork', 'wheel front'].map((n) => parts.get(n).now);
+    check(Math.abs(yoke.yaw) > 0.2 && Math.abs(yoke.yaw - roll.yaw) < 1e-6, JSON.stringify([yoke, roll]));
+    press('e');
+    for (const id of ['steam', 'roller']) await host.change({ thing: id, put: null });
 });
 host.close();
 done('valley: driving');

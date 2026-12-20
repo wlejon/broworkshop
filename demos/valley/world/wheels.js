@@ -30,9 +30,11 @@ export function rolls(me, recipe) {
 /**
  * Where the part `crank` ({ wheel, r, turn, how, far }) tells of has been moved to from where it was made, its
  * wheel being turned by `tilt`: 'round' with a pin `r` m out on it, 'slide' to and fro as that does, or 'reach'
- * to it from what slides, `far` m before it.
+ * to it from what slides, `far` m before it; or it 'turns' itself. With `gear` it all goes that many times round to the wheel's once.
  */
-export function crankAt({ r, turn, how, far }, tilt) {
+export function crankAt({ r = 0, turn = 0, how, far, gear = 1 }, wheel) {
+    const tilt = gear * wheel;
+    if (how === 'turns') return { tilt };
     const y = r * Math.cos(tilt + turn), z = r * Math.sin(tilt + turn);
     return how === 'round' ? { y, z } : how === 'slide' ? { z } : { z, tilt: Math.asin(clamp(y / far, -1, 1)) };
 }

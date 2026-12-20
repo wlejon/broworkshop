@@ -25,6 +25,7 @@ import { chest } from "/app/make/chest.js";
 import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
 import { hat } from "/app/make/hats.js";
+import { tractor } from "/app/make/tractor.js";
 import { carousel } from "/app/make/carousel.js";
 import { chair } from "/app/make/chair.js";
 import { clock } from "/app/make/clock.js";
@@ -293,6 +294,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             nightly = true;
             if (part) throw new Error(`a train is not made inside a part (${part})`);
             return train(kit, o ?? {}, want, say, { crank: (n, how) => { parts[n].crank = how; } });
+        },
+        /** A steam roller, a traction engine or a farm's tractor (make/tractor.js). Returns how long it is. */
+        tractor(o) {
+            nightly = true;
+            if (part) throw new Error(`a tractor is not made inside a part (${part})`);
+            return tractor(kit, o ?? {}, want, say, { crank: (n, how) => { parts[n].crank = how; }, round: (n, r) => { parts[n].r = r; } });
         },
         /** Rails over the ground, for a train to run on (make/rails.js). Returns how long they are. */
         rails(o) {

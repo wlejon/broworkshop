@@ -240,7 +240,9 @@ three styles or a bicycle: it steers by its fork and leans into its bends.
 wheels, a carriage or a wagon, and `kit.rails` (`make/rails.js`) lays the line it
 runs on with the role `runs` (`world/track.js`), in a ring or to the end and
 back. The line climbs gently whatever the ground does, on a bank where it is a
-little over it and on a timber trestle where it is high, over the stream too. Other machines are put together of the parts in
+little over it and on a timber trestle where it is high, over the stream too; where it ends there is a
+buffer stop. `kit.tractor` (`make/tractor.js`) is a farm's tractor, a traction engine or a steam roller, the
+piston and the flywheel of these going round nine times to the wheels' once. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
 and `propeller`.
 

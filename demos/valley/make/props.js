@@ -7,6 +7,7 @@ import { STYLES } from "/app/make/car.js";
 import { CLOCKS } from "/app/make/clock.js";
 import { KINDS, over } from "/app/make/kinds.js";
 import { HIGHS } from "/app/make/magic.js";
+import { TRACTORS } from "/app/make/tractor.js";
 
 /** By maker: [option, what it is called, as usual, least, most]. Those in metres grow with the thing; the rest are as they are. */
 const MEASURES = {
@@ -20,6 +21,7 @@ const MEASURES = {
     cart: [['long', 'Length', 1.9, 0.8, 8], ['wide', 'Width', 1.35, 0.6, 4], ['wheel', 'Wheels', 0.6, 0.15, 1.6], ['sides', 'Sides', 0.4, 0, 2]],
     car: [['long', 'Length', 4.3, 2.4, 12], ['wide', 'Width', 1.78, 1.1, 3], ['high', 'Height', 1.42, 0.9, 3.6], ['wheel', 'Wheels', 0.33, 0.2, 1]],
     bike: [['long', 'Length', 2.1, 1.3, 3.6]],
+    tractor: [['long', 'Length', 3.5, 1.8, 9]],
     rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],
     mill: [['high', 'Height', 7.5, 4, 20], ['wide', 'Width', 5, 3, 10], ['sails', 'Sails', 4, 3, 8]],
@@ -62,6 +64,7 @@ export function measuresOf(kind, options = {}) {
     const all = make === 'plane' && now.style === 'jet' ? [['long', 'Length', 10, 5, 24], ['span', 'Wing span', 6.8, 3, 24]] : MEASURES[make] ?? [];
     return all.map(([key, label, usual, least, most]) => {
         if (make === 'magic') [usual, least, most] = HIGHS[now.kind ?? 'staff'];
+        if (make === 'tractor') usual = TRACTORS[now.kind ?? 'farm'];
         if (make === 'clock') [usual, least, most] = CLOCKS[now.kind ?? 'case'];
         // (One with a load has room for it behind its bench.)
         if (make === 'cart' && now.load && key === 'long') least = 1.5;

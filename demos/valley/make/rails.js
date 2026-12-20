@@ -11,15 +11,18 @@ export const GAUGE = 1.1;
 const BANKED = 0.12, RAISED = 0.8, BAY = 2.6;
 /** The sides of a sleeper and of the timbers that carry them, m. */
 const SLEEPER = 0.13, BEARER = 0.24;
+/** The grass down the sides of a bank. */
+const TURF = { of: 'turf', hair: 0.16, tint: [0.3, 0.38, 0.11] };
 
 /**
  * Lay rails with `kit` along `line`, [x, z] points, all round if it ends where
  * it began; or in a ring `wide` by `deep`. They climb `grade` m in one at the
- * most, if that stands them nowhere more than 8 m over the ground. Returns
+ * most, if that stands them nowhere more than 8 m over the ground. Where they
+ * end there is a buffer stop, unless `stops` is false. Returns
  * { long, track: { line, high } }.
  */
 export function rails(kit, o, want, say) {
-    known(o, 'rails', ['line', 'wide', 'deep', 'gauge', 'grade', 'tint'], say);
+    known(o, 'rails', ['line', 'wide', 'deep', 'gauge', 'grade', 'tint', 'stops'], say);
     const wide = want.number(o.wide ?? 34, "rails' wide", 12, 110) / 2, deep = want.number(o.deep ?? 24, "rails' deep", 12, 110) / 2, grade = want.number(o.grade ?? 0.05, "rails' grade", 0, 0.4);
     const line = o.line ?? Array.from({ length: 17 }, (_, i) => { const a = 2 * Math.PI * (i % 16) / 16, p = (v) => Math.sign(v) * Math.abs(v) ** 0.8; return [Math.round(wide * p(Math.cos(a)) * 100) / 100, Math.round(deep * p(Math.sin(a)) * 100) / 100]; });
     if (!Array.isArray(line) || line.length < 2 || line.length > 60) throw new TypeError(`rails: their line must be 2 to 60 points [x, z] on the ground, not ${say(line)}`);
@@ -61,7 +64,7 @@ export function rails(kit, o, want, say) {
         while (to < n && bank[to + 1]) to++;
         const a = Math.max(0, i - 1), b = Math.min(n, to + 1);
         skin(a, b, (p) => [p.across(-half - 0.14, -0.1), p.across(-half + 0.04, -0.03), p.across(half - 0.04, -0.03), p.across(half + 0.14, -0.1)], { of: 'stone', tint: [0.3, 0.28, 0.25], thick: 0.02, smooth: false });
-        for (const s of [-1, 1]) skin(a, b, (p) => (s > 0 ? [p.across(half + 0.1, -0.1), foot(p, 1)] : [foot(p, -1), p.across(-half - 0.1, -0.1)]), { of: 'turf', hair: 0.16, tint: [0.075, 0.1, 0.028], thick: 0.02, smooth: false });
+        for (const s of [-1, 1]) skin(a, b, (p) => (s > 0 ? [p.across(half + 0.1, -0.1), foot(p, 1)] : [foot(p, -1), p.across(-half - 0.1, -0.1)]), { ...TURF, thick: 0.02, smooth: false });
         i = to;
     }
 
@@ -83,6 +86,23 @@ export function rails(kit, o, want, say) {
             for (const s of [-1, 1]) { const [x, y, z] = post(s, a), [u, v, w] = post(-s, b), d = s * 0.14, [ox, oz] = [p.side(1)[1] - p.side(0)[1], p.side(0)[0] - p.side(1)[0]]; kit.beam([x + d * ox, y, z + d * oz], [u + d * ox, v, w + d * oz], { wide: 0.16, thick: 0.07, ...wood }); }
             if (k) kit.beam(post(-1.08, a), post(1.08, a), { wide: 0.16, thick: 0.16, ...wood });
         }
+    }
+    // Where they end: the bank let down to the ground beyond, and a stop of timber whose buffers meet a train's.
+    for (const [p, w, banked] of ring ? [] : [[places[0], -1, bank[0]], [places[n], 1, bank[n]]]) {
+        const [[ax, az], [bx, bz]] = [p.side(0), p.side(1)], on = (q, f) => { const [x, z] = p.side(q); return [x - w * f * (bz - az), z + w * f * (bx - ax)]; }, is = (q, up, f) => { const [x, z] = on(q, f); return [x, p.y + up, z]; }, low = (q, f) => { const [x, z] = on(q, f); return [x, kit.ground(x, z) - 0.12, z]; };
+        if (banked) {
+            const far = 0.9 + 1.4 * p.over, rows = [[foot(p, -1), is(-half - 0.12, -0.1, 0), is(half + 0.12, -0.1, 0), foot(p, 1)], [foot(p, -1), is(-half - 0.12, -0.1, 0.75), is(half + 0.12, -0.1, 0.75), foot(p, 1)], [foot(p, -1), low(-half, far), low(half, far), foot(p, 1)]];
+            kit.sheet(rows, { ...TURF, thick: 0.02, smooth: false });
+        }
+        if (o.stops === false) continue;
+        for (const s of [-1, 1]) {
+            const x = s * 0.5;
+            kit.beam(low(x, 0.5).map((v, i) => v - (i === 1 ? 0.3 : 0)), is(x, 1.12, 0.5), { wide: 0.2, thick: 0.2, ...wood });
+            kit.beam(low(x, 1.5).map((v, i) => v - (i === 1 ? 0.2 : 0)), is(x, 0.72, 0.56), { wide: 0.16, thick: 0.16, ...wood });
+            for (const [r, a, b] of [[0.07, 0.36, 0.14], [0.14, 0.15, 0.1]]) kit.beam(is(x, 0.75, a), is(x, 0.75, b), { wide: 2 * r, round: true, of: 'iron' });
+        }
+        kit.beam(is(-half - 0.25, 0.75, 0.36), is(half + 0.25, 0.75, 0.36), { wide: 0.12, thick: 0.34, of: 'enamel', tint: [0.6, 0.06, 0.04] });
+        kit.beam(is(-half - 0.26, 0.75, 0.33), is(half + 0.26, 0.75, 0.33), { wide: 0.09, thick: 0.1, of: 'enamel', tint: [0.85, 0.83, 0.78] });
     }
     return { long: Math.round(long * 10) / 10, track: { line: at, high } };
 }
