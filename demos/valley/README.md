@@ -240,6 +240,8 @@ over a grid of points, of which `kit.ship` (`make/ship.js`, a rowing boat to a
 galleon) has its planks and sails and `kit.balloon` (`make/balloon.js`) its
 envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels turn,
 with a load in it if one is wanted (`make/load.js`: hay, logs, barrels, sacks, coal, apples or stones) and a lamp.
+`kit.lighthouse` (`make/lighthouse.js`) is a lighthouse one climbs, whose lamp goes round and
+lights the land far out by night, and `kit.gates` a pair of gates that open to a touch.
 `kit.mill` (`make/mill.js`) is a windmill, and `kit.watermill` (`make/watermill.js`) a mill put in the stream: it finds
 the water's edges, sets its house on the gentler bank and its wheel where it is deep enough.
 What goes to and fro does it by the role `sways`: `kit.swing` and `kit.swingboat` (`make/swing.js`), the rocking chair of
@@ -276,7 +278,7 @@ on a part that `shoots` is a muzzle, and what leaves it falls in an arc to where
 ring on the ground shows that it will come down. `kit.tank` (`make/tank.js`) is
 driven on the digger's kind of tracks (`make/tracks.js`) while its turret and gun
 go to where its driver looks. `kit.submarine` (`make/submarine.js`) is sailed from
-her tower. Other machines are put together of the parts in
+her tower. `kit.hovercraft` (`make/hovercraft.js`) goes over land and water alike. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
 and `propeller`.
 

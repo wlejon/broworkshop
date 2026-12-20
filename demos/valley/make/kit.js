@@ -28,6 +28,8 @@ import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { fountain } from "/app/make/fountain.js";
+import { hovercraft } from "/app/make/hovercraft.js";
+import { gates, lighthouse } from "/app/make/lighthouse.js";
 import { carpet, trampoline } from "/app/make/play.js";
 import { jukebox, rocket } from "/app/make/rocket.js";
 import { submarine } from "/app/make/submarine.js";
@@ -429,6 +431,16 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** A trampoline, and a flying carpet (make/play.js). */
         trampoline(o) { if (part) throw new Error(`a trampoline is not made inside a part (${part})`); return trampoline(kit, o ?? {}, want, say); },
         carpet(o) { if (part) throw new Error(`a carpet is not made inside a part (${part})`); return carpet(kit, o ?? {}, want, say); },
+        /** A hovercraft, which goes over water as over land (make/hovercraft.js). Returns how high it is. */
+        hovercraft(o) {
+            if (part) throw new Error(`a hovercraft is not made inside a part (${part})`);
+            const got = hovercraft(kit, o ?? {}, want, say);
+            works = { ...works, skims: true };
+            return got;
+        },
+        /** A lighthouse, and a pair of gates (make/lighthouse.js). */
+        lighthouse(o) { if (part) throw new Error(`a lighthouse is not made inside a part (${part})`); nightly = true; return lighthouse(kit, o ?? {}, want, say); },
+        gates(o) { if (part) throw new Error(`gates are not made inside a part (${part})`); return gates(kit, o ?? {}, want, say); },
         /** A submarine, afloat (make/submarine.js). Returns how high her tower is. */
         submarine(o) { if (part) throw new Error(`a submarine is not made inside a part (${part})`); return submarine(kit, o ?? {}, want, say); },
         /** A house in a tree, on its deck, with a ladder up to it (make/treehouse.js). Returns { deck, top }. */

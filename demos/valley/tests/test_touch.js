@@ -126,5 +126,19 @@ await test('a tank is driven one way while its gun is laid another, by looking, 
     await host.change({ thing: 'tank', put: null });
 });
 
+await test('a hovercraft goes over the stream as over the land', async () => {
+    const z = 2, mid = land.middle(z), me = () => self.driven.hover;
+    await host.change({ thing: 'hover', put: { name: 'hover', text: moduleOf('hovercraft'), x: mid + 13, z, yaw: -Math.PI / 2, does: KINDS.hovercraft.does } });
+    await p.shown();
+    self.become({ on: 'hover' });
+    await hold([], 0.3);
+    check(!/take off/.test(self.hint), self.hint);
+    let low = 9, wet = 0;
+    check(await hold(['w'], 20, () => { const it = me(); if (land.landAt(it.x, it.z) < -0.1) { wet++; low = Math.min(low, it.y); } return it.x < mid - 9; }), `it does not get across: ${me().x - mid}`);
+    check(wet > 3 && low > -0.15, `nor over the water, ${low} at its lowest`);
+    self.become({ on: null });
+    await host.change({ thing: 'hover', put: null });
+});
+
 host.close();
 done('valley: climbing, touching and a tank');

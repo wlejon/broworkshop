@@ -7,7 +7,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), bent = (a) => Math.atan2
 /** Whether `recipe` stands in the air: it has a rotor it hangs from (its part 'rotor', kit.helicopter), or floats (kit.airship). */
 export const hoversOn = (recipe) => Boolean((recipe?.parts?.rotor || recipe?.works?.floats) && recipe.works);
 /** Whether it flies on wings by a propeller, or by jets. */
-export const planesOn = (recipe) => !hoversOn(recipe) && (Boolean(recipe?.works?.flies) || Object.keys(recipe?.parts ?? {}).some((name) => /^prop/.test(name)));
+export const planesOn = (recipe) => !hoversOn(recipe) && !recipe?.works?.skims && (Boolean(recipe?.works?.flies) || Object.keys(recipe?.parts ?? {}).some((name) => /^prop/.test(name)));
 
 /** How much of its revs a rotor has, 0 to 1 and over: from LIFTING on it carries. */
 const share = ({ engine }, run) => ((run.rpm ?? engine.idle) - engine.idle) / (engine.redline - engine.idle);

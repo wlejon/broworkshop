@@ -138,7 +138,7 @@ export function createSelf(place) {
         all.set(id, me);
         Object.assign(me, { riding: null, seat: null, pose: null, head: 0, look: 0, lie: false, shown: true });
         const fast = keys.has('shift') ? run : speed, way = f || r ? Math.atan2(Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * r, -Math.cos(cam.yaw) * f + Math.sin(cam.yaw) * r) : me.yaw, bend = bent(way - me.yaw);
-        const floor = (x, z) => { const s = standing(solids, x, z, me.y, tread(x, z), tall); return { ...s, y: Math.max(s.y, -0.55 * high) }; };
+        const floor = (x, z) => { const s = standing(solids, x, z, me.y, tread(x, z), tall); return { ...s, y: Math.max(s.y, host.recipes[id].works?.skims ? 0 : -0.55 * high) }; };
         const climbs = rises(keys) + f * Math.sin(cam.pitch) * (Math.abs(cam.pitch) > 0.12 ? 1 : 0);
         const plane = how === 'fly' && planes(id), hangs = how === 'fly' && hovers(id), yaw0 = me.yaw;
         if (how === 'fly' && !hangs && !me.air &&(plane ? me.going > LIFTS * speed && (climbs > 0.1 || me.going > 0.95 * speed) : climbs > 0.1 || !winged(id))) Object.assign(me, { air: { bank: 0, climb: 0, flap: 1 }, up: plane ? 1.5 : me.up, steer: 0 });

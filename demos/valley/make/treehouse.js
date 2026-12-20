@@ -8,6 +8,8 @@ export function treehouse(kit, o, want, say) {
     known(o, 'treehouse', ['high', 'wide', 'tree', 'of', 'tint', 'roofTint', 'glow'], say);
     const D = want.number(o.high ?? 3, "treehouse's high", 1.6, 9), W = want.number(o.wide ?? 4.4, "treehouse's wide", 3.2, 7), h = W / 2, z0 = 0.35, trunk = [-0.22 * W, -0.16 * W], T = Math.max(0.5, 0.15 * W);
     const wood = { of: o.of ?? 'oak', tint: o.tint ? want.tint(o.tint, "treehouse's tint") : [0.36, 0.23, 0.13] }, pale = { ...wood, tint: wood.tint.map((v) => Math.min(1, 1.35 * v)) }, roof = { of: 'oak', tint: o.roofTint ? want.tint(o.roofTint, "treehouse's roofTint") : [0.2, 0.13, 0.085] };
+    /** `look` some shade darker or lighter, as one board is than the next. */
+    const shaded = (look, least, more) => { const k = least + more * kit.chance(); return { ...look, tint: look.tint.map((v) => Math.min(1, v * k)) }; };
     kit.tree({ kind: 'oak', at: trunk, high: D + 6.2, wide: W + 3.4, thick: T, lean: 0.02, seed: 7, ...o.tree });
     // The deck: posts, beams on them, joists, and planks that stop round the trunk.
     const post = h - 0.18, under = D - 0.05;
@@ -19,7 +21,7 @@ export function treehouse(kit, o, want, say) {
     for (let i = 0; i < 7; i++) { const x = -post + 2 * post * i / 6; kit.beam([x, under - 0.08, -h + z0], [x, under - 0.08, h + z0], { wide: 0.08, thick: 0.1, ...wood }); }
     const many = Math.round(W / 0.2), wide = W / many;
     for (let i = 0; i < many; i++) {
-        const z = -h + (i + 0.5) * wide + z0, gap = Math.abs(z - trunk[1]) < T / 2 + 0.1 ? [trunk[0] - T / 2 - 0.1, trunk[0] + T / 2 + 0.1] : null, look = { ...wood, tint: wood.tint.map((v) => v * (0.9 + 0.22 * kit.chance())) };
+        const z = -h + (i + 0.5) * wide + z0, gap = Math.abs(z - trunk[1]) < T / 2 + 0.1 ? [trunk[0] - T / 2 - 0.1, trunk[0] + T / 2 + 0.1] : null, look = shaded(wood, 0.9, 0.22);
         for (const [a, b] of gap ? [[-h, gap[0]], [gap[1], h]] : [[-h, h]]) if (b - a > 0.1) kit.box([b - a, 0.045, wide - 0.012], { at: [(a + b) / 2, D - 0.0225, z], ...look });
     }
     // Its rail, open where the ladder comes up.
@@ -38,7 +40,7 @@ export function treehouse(kit, o, want, say) {
     const wall = (a, b, holes, peak = 0) => {
         const long = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(long / board), u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long], yaw = Math.atan2(-u[1], u[0]);
         for (let i = 0; i < n; i++) {
-            const s = (i + 0.5) * long / n, top = H + peak * (1 - Math.abs(2 * s / long - 1)), look = { ...pale, tint: pale.tint.map((v) => Math.min(1, v * (0.86 + 0.28 * kit.chance()))) };
+            const s = (i + 0.5) * long / n, top = H + peak * (1 - Math.abs(2 * s / long - 1)), look = shaded(pale, 0.86, 0.28);
             let from = 0.01;
             const on = holes.filter(([l, r]) => s > l && s < r).sort((p, q) => p[2] - q[2]);
             for (const [, , low, high] of [...on, [0, 0, top, top]]) { if (low - from > 0.04) kit.box([long / n - 0.008, low - from, 0.03], { at: [a[0] + u[0] * s, D + (low + from) / 2, a[1] + u[1] * s], yaw, ...look }); from = high; }
@@ -58,7 +60,7 @@ export function treehouse(kit, o, want, say) {
     const mid = (x1 + x2) / 2, out = 0.28, run = Math.hypot(w / 2 + out, ridge * (1 + 2 * out / w)), rows = Math.round(run / 0.26), pitch = Math.atan2(ridge, w / 2);
     for (const s of [-1, 1]) for (let i = 0; i < rows; i++) {
         const t = (i + 0.5) / rows * run, x = mid + s * (w / 2 + out - t * Math.cos(pitch)), y = D + H + ridge - (w / 2 + out - t * Math.cos(pitch)) * Math.tan(pitch) + 0.05, n = Math.round((d + 0.6) / 0.24);
-        for (let k = 0; k < n; k++) { const l = (d + 0.6) / n, z = z1 - 0.3 + (k + 0.5) * l; kit.box([run / rows * 1.5, 0.018, l - 0.008], { at: [x, y + 0.008 * kit.chance(), z], roll: -s * (pitch - 0.05), ease: 0.004, ...roof, tint: roof.tint.map((v) => v * (0.75 + 0.6 * kit.chance())) }); }
+        for (let k = 0; k < n; k++) { const l = (d + 0.6) / n, z = z1 - 0.3 + (k + 0.5) * l; kit.box([run / rows * 1.5, 0.018, l - 0.008], { at: [x, y + 0.008 * kit.chance(), z], roll: -s * (pitch - 0.05), ease: 0.004, ...shaded(roof, 0.75, 0.6) }); }
     }
     kit.beam([mid, D + H + ridge + 0.09, z1 - 0.32], [mid, D + H + ridge + 0.09, z2 + 0.32], { wide: 0.1, round: true, ...wood });
     // Within: a stool by the window and a lantern that hangs from the ridge.
