@@ -7,7 +7,7 @@ import { wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
 import { made } from "/app/tests/worlds.js";
 
-const land = createLand([]), WATER = ['bridge', 'ship', 'boat'], hosts = await Promise.all([0, 1].map(() => made().open()));
+const land = createLand([]), WATER = ['bridge', 'ship', 'boat'], hosts = await Promise.all([0, 1].map(() => made(null, 20000).open()));
 
 await test('every kind can be put there as it is', async () => {
     const wrong = [], kinds = Object.keys(KINDS);

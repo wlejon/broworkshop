@@ -160,18 +160,22 @@ await test('one is made, and the rest are copies of it', async () => {
 });
 
 await test('what is done is not told again, but what went wrong is, and what they must know', async () => {
-    for (const [last, then, want] of [
-        [does('look', { id: 'post' }), 'DONE', []],
-        [does('look', { id: 'post' }), 'The post is there, just as you wanted.', []],
-        [does('look', { id: 'post' }), 'DONE\nSAY: It bites, so keep off.', ['It bites, so keep off.']],
-        [does('look', { id: 'nothing' }), 'I could not find it.', ['I could not find it.']],
-        [does('look', { id: 'nothing' }), 'DONE', []],
+    const rain = () => does('weather', { fall: 'clear' });
+    for (const [steps, want] of [
+        [[rain(), said('DONE')], []],
+        [[rain(), said('The sky is clear, just as you wanted.')], []],
+        [[rain(), said('DONE\nSAY: It bites, so keep off.')], ['It bites, so keep off.']],
+        [[rain(), does('look', { id: 'nothing' }), said('I could not find it.')], ['I could not find it.']],
+        // Having done nothing of what it said it would, it is sent back to it, once.
+        [[does('look', { id: 'post' }), said('DONE'), rain(), said('DONE')], []],
+        [[said('DONE'), said('SAY: It is so already.')], ['It is so already.']],
+        [[said('DONE'), said('DONE')], []],
     ]) {
         heard.length = 0;
-        lines.push(said('DO: I shall see to it.'), last, said(then));
+        lines.push(said('DO: I shall see to it.'), ...steps);
         page.say('See to the post');
         await until(() => heard.some((x) => x.idle), 'the keeper to be done');
-        eq(says(), ['I shall see to it.', ...want], then);
+        eq([says(), lines.length], [['I shall see to it.', ...want], 0], JSON.stringify(want));
     }
 });
 
@@ -296,6 +300,12 @@ await test('the stream is made broader and a mountain raised', async () => {
     const [broad, hill, flat, none] = await served('A mountain, and a river', ['land', { what: 'stream', width: 9 }], ['land', { what: 'hill', high: 40 }], ['land', { what: 'hill', x: 200, z: 10, high: 30 }], ['land', { what: 'stream', width: 90 }]);
     check(/The stream is (8|9)/.test(broad) && /It is there/.test(hill) && /It is there/.test(flat) && /a number from 1 to 18/.test(none), [broad, hill, flat, none].join(' | '));
     eq(host.course.length, 3);
+    const { x, z, wide } = host.course[1], { at } = hub.visitor;
+    check(Math.hypot(x - at[0], z - at[1]) > wide, `nobody stands on the mountain: ${JSON.stringify([host.course[1], at])}`);
+    const [near] = await served('One right there', ['land', { what: 'hill', x: at[0] + 10, z: at[1], high: 60, wide: 80 }]);
+    const last = host.course.at(-1);
+    check(/It is there/.test(near) && last.x - at[0] > 80 && Math.abs(last.z - at[1]) < 1, `it is farther off, the same way: ${JSON.stringify(last)}`);
+    await host.undo();
     await until(() => page.course.length === 3, 'the page to have it');
     for (let i = 0; i < 3; i++) await host.undo();
     eq(host.course.length, 0);

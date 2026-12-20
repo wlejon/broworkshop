@@ -18,6 +18,9 @@ const TRIES = 3;
 /** How often it is refused before the keeper is told to do with less. */
 const GIVES_UP = 4;
 
+/** How high a hill may be, m, and still be raised under whoever asks for it. */
+const STEEP = 15;
+
 /** Line `line` of `text`, with the number before it. */
 const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined ? `\nLine ${line} is: ${text.split('\n')[line - 1].trim().slice(0, 200)}` : '');
 
@@ -250,6 +253,12 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
                     // (Where they point is its foot, on their side: nobody is to stand under it.)
                     if (a.x === undefined || a.z === undefined) { const v = visitor(), [x, z] = v?.at ?? [0, 0], way = g ? Math.atan2(g[0] - x, g[2] - z) : Math.atan2(Math.sin(v?.yaw ?? 0), -Math.cos(v?.yaw ?? 0)), far = Math.max(g ? Math.hypot(g[0] - x, g[2] - z) : 0, (a.wide ?? Math.max(12, 1.5 * a.high)) + 8); a = { ...a, x: x + far * Math.sin(way), z: z + far * Math.cos(way) }; }
                     if (a.high > 0 && a.wide < 0.8 * a.high) a.wide = 0.8 * a.high;
+                    // (A mountain put too near goes back, the way it was, till its foot is before them.)
+                    const at = visitor()?.at, wide = a.wide ?? Math.max(12, 1.5 * a.high);
+                    if (at && a.high > STEEP) {
+                        const dx = a.x - at[0], dz = a.z - at[1], far = Math.hypot(dx, dz), clear = wide + 8;
+                        if (far > 1 && far < clear) a = { ...a, x: at[0] + dx / far * clear, z: at[1] + dz / far * clear };
+                    }
                 }
                 const own = Object.fromEntries(Object.entries({ do: what, ...a }).filter(([k, v]) => v !== null && v !== undefined && !(what === 'hill' ? ['width', 'by', 'along'] : ['x', 'high', 'wide']).includes(k))), t0 = Date.now();
                 const wrong = wrongWithAct(own);
