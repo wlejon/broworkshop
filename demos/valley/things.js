@@ -7,7 +7,7 @@ import { walkAfter } from "/app/herd.js";
 import { winging } from "/app/make/bird.js";
 import { kindOf } from "/app/make/bodies.js";
 import { beastWinging } from "/app/make/wings.js";
-import { boxOf } from "/app/pick.js";
+import { boxOf, treeOf } from "/app/pick.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 1800;
@@ -87,7 +87,7 @@ export function createThings(scene, { textures, size, footing, land }) {
         for (const { part } of thing.recipe.airs ?? []) partOf(part);
         const airs = await Promise.all((thing.recipe.airs ?? []).map((a, i) => createAir(scene, a, next * 3.7 + 11.3 * i, textures.field)));
         // (What it can be pointed at by: pick.js.)
-        const faces = groups.map(({ part, data: { positions, indices } }) => ({ at: part ? thing.recipe.parts[part].at : [0, 0, 0], positions, indices }));
+        const faces = groups.map(({ part, data: { positions, indices } }) => ({ at: part ? thing.recipe.parts[part].at : [0, 0, 0], positions, indices, tree: treeOf({ positions, indices }) }));
         return { root, parts, glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast) : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
     }
     /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */

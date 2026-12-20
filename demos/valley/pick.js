@@ -35,23 +35,15 @@ function into(box, o, d, by) {
     return from;
 }
 
+/** What onto() asks of the triangles `positions` and `indices`: the engine's tree over them, since a thing may have hundreds of thousands. */
+export const treeOf = ({ positions, indices }) => new MeshBVH(new Mesh({ positions, indices }));
+
 /** How far along the ray the first of the triangles of `faces` is, or null. */
 function onto(faces, o, d) {
     let best = null;
-    for (const { at, positions: p, indices } of faces) {
-        const ox = o[0] - at[0], oy = o[1] - at[1], oz = o[2] - at[2], [dx, dy, dz] = d;
-        for (let t = 0; t < indices.length; t += 3) {
-            const a = 3 * indices[t], b = 3 * indices[t + 1], c = 3 * indices[t + 2], ax = p[a], ay = p[a + 1], az = p[a + 2];
-            const ux = p[b] - ax, uy = p[b + 1] - ay, uz = p[b + 2] - az, wx = p[c] - ax, wy = p[c + 1] - ay, wz = p[c + 2] - az;
-            const hx = dy * wz - dz * wy, hy = dz * wx - dx * wz, hz = dx * wy - dy * wx, det = ux * hx + uy * hy + uz * hz;
-            if (det > -1e-12 && det < 1e-12) continue;
-            const sx = ox - ax, sy = oy - ay, sz = oz - az, u = (sx * hx + sy * hy + sz * hz) / det;
-            if (u < 0 || u > 1) continue;
-            const qx = sy * uz - sz * uy, qy = sz * ux - sx * uz, qz = sx * uy - sy * ux, v = (dx * qx + dy * qy + dz * qz) / det;
-            if (v < 0 || u + v > 1) continue;
-            const far = (wx * qx + wy * qy + wz * qz) / det;
-            if (far > 1e-4 && (best === null || far < best)) best = far;
-        }
+    for (const { at, tree } of faces) {
+        const far = tree.raycast(o.map((v, k) => v - at[k]), d)?.distance;
+        if (far > 1e-4 && (best === null || far < best)) best = far;
     }
     return best;
 }
