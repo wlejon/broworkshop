@@ -16,9 +16,11 @@ const button = (label) => [...document.querySelectorAll('#left .button, #right .
 const tap = async (label) => { await until(() => button(label), `a button "${label}"`); button(label).click(); };
 
 await test('B goes to the chamber, and only that is drawn', async () => {
-    eq([rooms.here === valley, valley.scene.attached], [true, true]);
+    const leads = () => document.getElementById('room').textContent;
+    eq([rooms.here === valley, valley.scene.attached, leads()], [true, true, 'To the chamber  B']);
     press('b');
     await until(() => rooms.here !== valley, 'the chamber');
+    eq(leads(), 'To the valley  B');
     eq([valley.resting, valley.scene.attached, rooms.here.resting, rooms.here.scene.attached], [true, false, false, true]);
     await until(() => button('By night'), 'its own panel');
 });

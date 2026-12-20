@@ -193,11 +193,12 @@ export const GROUPS = {
     Beasts: ['horse', 'winged horse', 'unicorn', 'donkey', 'cow', 'sheep', 'goat', 'pig', 'boar', 'dog', 'cat', 'fox', 'wolf', 'stag', 'deer', 'rabbit', 'mouse', 'squirrel', 'bear', 'lion', 'crocodile', 'elephant', 'mammoth', 'dragon'],
     Birds: ['crow', 'gull', 'eagle', 'owl', 'swan', 'duck', 'hen'],
     People: ['villager', 'woman', 'child', 'farmer', 'knight', 'king', 'queen', 'wizard', 'witch', 'goblin', 'troll', 'giant', 'robot'],
-    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'lighthouse', 'treehouse', 'gates', 'bridge', 'carousel', 'ferris wheel', 'swing boat', 'helter-skelter', 'stall', 'hot dog stand', 'ice cream stand'],
+    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'lighthouse', 'treehouse', 'gates', 'bridge'],
+    'Fair and play': ['carousel', 'ferris wheel', 'swing boat', 'helter-skelter', 'stall', 'hot dog stand', 'ice cream stand', 'slide', 'swing', 'zip wire', 'trampoline', 'mushroom', 'chess', 'garden chess', 'jukebox', 'music box', 'piano', 'target'],
     'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'go-kart', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'fork lift', 'crane', 'walker', 'tank', 'cannon', 'ballista', 'harpoon gun', 'catapult', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'rocket', 'flying saucer', 'ship', 'boat', 'submarine', 'hovercraft'],
-    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'flying carpet', 'broom', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'chess', 'garden chess', 'bench', 'rocking chair', 'swing', 'slide', 'zip wire', 'trampoline', 'clock', 'street clock', 'campfire', 'well', 'snowman', 'mushroom', 'jukebox', 'music box','piano','chest'],
+    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'flying carpet', 'broom', 'gong'],
+    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'clock', 'street clock', 'campfire', 'well', 'snowman', 'chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);

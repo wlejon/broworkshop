@@ -38,8 +38,10 @@ export function createRooms(valley, host) {
         place.resting = false;
         place.hurry = 2;
         place.hands.wake();
-        button.textContent = place.chamber ? 'To the valley  B' : 'To the chamber  B';
+        leads(place);
     };
+    /** What the button says in `place`: where it leads from there. */
+    const leads = (place) => { button.textContent = place.chamber ? 'To the valley  B' : 'To the chamber  B'; };
     const rooms = {
         valley,
         get here() { return here; },
@@ -63,6 +65,7 @@ export function createRooms(valley, host) {
     };
     valley.rooms = rooms;
     button.onclick = () => rooms.go();
+    leads(valley);
     button.classList.add('shown');
     addEventListener('keydown', (e) => {
         if (document.activeElement === $('typed') || e.repeat || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== 'b') return;

@@ -21,6 +21,8 @@ const go = async (s) => { for (let t = 0; t < s - 1e-6; t += 1 / 30) { b.clock.m
 const sheet = new Uint8Array(CELL[0] * ACROSS * CELL[1] * Math.ceil(kinds.length / ACROSS) * 4).fill(255), wide = CELL[0] * ACROSS;
 // (Those not drawn anew are as they were, wherever they are now to be.)
 const was = wanted.length ? JSON.parse(fs.readFileSync(`${dir}/kinds.json`, 'utf8')) : null, old = was && bro.image.decodeOriented(`${dir}/kinds.jpg`);
+/** What is too long to be seen whole, shorter. */
+const SMALLER = { 'zip wire': { long: 9, high: 3.4 } };
 const cellOf = (i) => [i % ACROSS * CELL[0], Math.floor(i / ACROSS) * CELL[1]];
 for (const [i, kind] of kinds.entries()) {
     const [x0, y0] = cellOf(i), from = was ? was.kinds.indexOf(kind) : -1;
@@ -30,7 +32,7 @@ for (const [i, kind] of kinds.entries()) {
         continue;
     }
     const at = kind === 'bridge' ? [CANAL.x, 0] : KINDS[kind].wet ? [CANAL.x, CANAL.pool.z] : [0, 0];
-    await c.host.change({ thing: 'it', put: { name: kind, text: moduleOf(kind), x: at[0], z: at[1], yaw: Math.PI, does: {} } });
+    await c.host.change({ thing: 'it', put: { name: kind, text: moduleOf(kind, SMALLER[kind] ?? {}), x: at[0], z: at[1], yaw: Math.PI, does: {} } });
     await c.shown();
     const { beast } = c.host.recipes.it, box = c.things.shown.get('it').body.box, size = beast ? { x: 0.3 * beast.high, y: beast.high * (beast.upright ? 1 : 1.12), z: beast.upright ? 0.3 * beast.high : 1.1 * (beast.long ?? beast.high) + 0.6 * (beast.neck?.long ?? 0) + 0.75 * (beast.tail?.long ?? 0) } : { x: box[3] - box[0], y: box[4] - Math.max(box[1], 0), z: box[5] - box[2] };
     const mid = beast ? [0, size.y / 2, 0] : [(box[0] + box[3]) / 2, (Math.max(box[1], 0) + box[4]) / 2, (box[2] + box[5]) / 2], flat = size.y < 0.25 * Math.max(size.x, size.z);
