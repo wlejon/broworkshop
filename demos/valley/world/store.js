@@ -17,9 +17,8 @@ export function fileStore(file) {
     };
 }
 
+const textsOf = async (files) => Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, file]) => [name, await (await fetch(`/app/world/rules/${file}.js`)).text()])));
 /** The text of each rule as it comes with the app. */
-export async function shippedRules() {
-    const texts = {};
-    for (const name of ['grass', 'deer', 'sky']) texts[name] = await (await fetch(`/app/world/rules/${name}.js`)).text();
-    return texts;
-}
+export const shippedRules = () => textsOf({ grass: 'grass', deer: 'deer', sky: 'sky' });
+/** Those of the chamber (range.js). */
+export const chamberRules = () => textsOf({ sky: 'roof' });

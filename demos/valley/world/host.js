@@ -18,15 +18,15 @@ const TICK = 0.1, WHOLE = 2000, SAVES = 30000;
 const KEPT = 100;
 
 /** A world as it is written down, and as it is read. */
-const written = ({ faults, ...world }) => ({ ...world, grass: Array.from(world.grass, (g) => Math.round(g * 1000) / 1000) });
-const read = (world) => ({ ...world, grass: Float32Array.from(world.grass) });
+const written = ({ faults, ...world }) => ({ ...world, ...(world.grass ? { grass: Array.from(world.grass, (g) => Math.round(g * 1000) / 1000) } : {}) });
+const read = (world) => ({ ...world, ...(world.grass ? { grass: Float32Array.from(world.grass) } : {}) });
 const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id, { text, ...at }]) => [id, at]));
 
 /**
  * Open the world `store` keeps ({ read() -> text or null, write(text), aside()
  * }, store.js), or begin one there. `shipped` is the text of each rule as it
  * comes with the app; `now()` the time, ms; `patience` the ms a Worker is given
- * to go through a trial or a long time. Resolves to the world's host:
+ * to go through a trial or a long time; `course` is the land's that one begun here has. Resolves to the world's host:
  *
  *  world        the world as last heard of (its `grass` and `tale` up to 2 s old)
  *  things       { id: { name, text, x, z, yaw, seed, made, does, kind, options } }: what has been put in it, what it `does` (roles.js), and the `kind` it is and with what `options`, if it is a ready-made one (make/kinds.js); recipes: what each is made of, by id
@@ -43,7 +43,7 @@ const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id,
  *  onChange(what)  called when `course`, a rule or a thing has become another; onTrouble(error) when one had to be put back, or stands still for a fault in it
  *  save(), close()
  */
-export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL = 10000 }) {
+export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL = 10000, course: first = [] }) {
     await loadHills(REACH);
     const names = Object.keys(shipped);
     let record = null, spoilt = false;
@@ -54,7 +54,7 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
             if (!record.world || wrongWith(record.course) || !Array.isArray(record.past)) throw new Error('no world in it');
         } catch { store.aside(); record = null; spoilt = true; }
     }
-    record ??= { course: [], rules: {}, past: [], ahead: [], world: null, at: now() };
+    record ??= { course: first, rules: {}, past: [], ahead: [], world: null, at: now() };
     record.things ??= {};
     record.made ??= 0;
 

@@ -1,7 +1,8 @@
 // hub.js — the pages that have joined the world: what each is told of it, where
 // its visitor stands, and the painter's pictures.
+import { openDoor } from "/app/server/door.js";
 import { createActs } from "/app/world/acts.js";
-import { PORT, SPEECH, VERSION, packBytes, packGrass, packSound, unpackBytes, unpackSound } from "/app/net/wire.js";
+import { SPEECH, VERSION, packBytes, packGrass, packSound, unpackBytes, unpackSound } from "/app/net/wire.js";
 
 /** ms between steps of the world, and that the painter is given for what it is asked. */
 const TICK = 100, PAINTS = 60000;
@@ -11,19 +12,23 @@ const LONGEST = 60;
 /** A thing as a page is told of it: all but its code. */
 const shownOf = ({ text, ...thing }) => thing;
 
+/** How many have come, into any room: each goes by its own number. */
+let came = 0;
+
 /**
- * Let pages join the world of `host` (world/host.js) at `port` of `address`,
- * and keep it going. onSay(text, visitor, who) is called when a visitor says something in words,
+ * Let pages join the world of `host` (world/host.js) as the `room` of that name behind `door`
+ * (door.js), or behind a door of its own at `port` of `address`, and keep it going; `act` is how
+ * what is asked by hand is done (world/acts.js), if not as usual. onSay(text, visitor, who) is called when a visitor says something in words,
  * onVoice(pcm, visitor, who) when one says it aloud,
  * onStop() when one wants whoever works for them to stop, onJoin(role) when one has come,
  * onAct(act, got, who) when one has done something to it themselves (world/acts.js).
  * Returns { port, tell(message), tellOne(who, message), visitor (the one who spoke or came last:
- * { at, yaw, gaze, self, driven } (net/far.js) or null), visitorOf(who), paint(ask) -> [{ data, width, height }] or null
+ * { at, yaw, gaze, self, driven } (net/far.js) or null), visitorOf(who), has(who), paint(ask) -> [{ data, width, height }] or null
  * without a painter, hasPainter, close() }.
  */
-export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onVoice, onStop, onJoin, onAct } = {}) {
-    const act = createActs(host), server = new WebSocketServer({ port, host: address }), all = new Map(), paints = new Map();
-    let last = null, next = 1, came = 0, seen = null, grown = null, taleEnd = null;
+export function createHub(host, { port, address, door = null, room = 'valley', act = createActs(host), onSay, onVoice, onStop, onJoin, onAct } = {}) {
+    const own = door ?? openDoor({ port, address }), all = new Map(), paints = new Map();
+    let last = null, next = 1, seen = null, grown = null, taleEnd = null;
     const send = (socket, m) => { if (socket.readyState === 1) socket.send(typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)); };
     const tell = (m) => { const text = JSON.stringify(m); for (const [s, c] of all) if (c.role) send(s, text); };
     const recordOf = () => ({ course: host.course, things: Object.fromEntries(Object.entries(host.things).map(([id, t]) => [id, shownOf(t)])), past: host.past.slice(-20), ahead: host.ahead.slice(-20) });
@@ -40,9 +45,8 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
     };
     const painter = () =>[...all].find(([, c]) => c.role === 'painter')?.[0] ?? null;
 
-    server.on('connection', (socket) => {
-        const client = { role: null, here: null, who: ++came, socket };
-        socket.binaryType = 'arraybuffer';
+    own.room(room, (socket, hello) => {
+        const client = { role: hello.hello, old: hello.version !== VERSION, here: null, who: ++came, socket };
         all.set(socket, client);
         socket.onclose = () => {
             all.delete(socket);
@@ -59,12 +63,7 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
                 return;
             }
             const m = JSON.parse(data);
-            if (m.hello) {
-                client.role = m.hello;
-                client.old = m.version !== VERSION;
-                onJoin?.(m.hello);
-                send(socket, { world: { ...host.world, faults: undefined, grass: packGrass(host.world.grass), tale: host.world.tale.slice(-20) }, record: recordOf(), recipes: host.recipes, since: host.since });
-            } else if (m.here) {
+            if (m.here) {
                 client.here = m.here;
                 last ??= client;
                 // (Told once it is seen, when the page listens.)
@@ -88,6 +87,9 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
                 else send(socket, { id: m.id, answer: null, error: 'there is no painter' });
             }
         };
+        onJoin?.(client.role);
+        const { grass, tale } = host.world;
+        send(socket, { world: { ...host.world, faults: undefined, grass: grass && packGrass(grass), tale: tale.slice(-20) }, record: recordOf(), recipes: host.recipes, since: host.since });
     });
 
     host.onChange = ({ course, thing }) => tell({
@@ -102,13 +104,14 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
         seen = world;
         const { grass, tale, faults, ...go } = world;
         tell({ go });
-        if (world.grown !== grown) { grown = world.grown; tell({ grass: packGrass(grass), grown }); }
+        if (grass && world.grown !== grown) { grown = world.grown; tell({ grass: packGrass(grass), grown }); }
         if (tale.at(-1)?.time !== taleEnd) { taleEnd = tale.at(-1)?.time; tell({ tale: tale.slice(-20) }); }
     }, TICK);
 
     const hub = {
-        port: server.address().port,
+        port: own.port,
         tell,
+        has: (who) => [...all.values()].some((c) => c.who === who),
         tellOne(who, m) { const c = clientOf(who); if (c) send(c.socket, m); },
         visitorOf: (who) => clientOf(who)?.here ?? null,
         /** Have every visitor hear `samples`, the keeper's voice. */
@@ -125,7 +128,7 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
                 send(socket, { paint: { ...ask, id } });
             });
         },
-        close() { clearInterval(timer); server.close(); },
+        close() { clearInterval(timer); if (!door) own.close(); },
     };
     return hub;
 }

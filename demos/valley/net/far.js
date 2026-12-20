@@ -8,7 +8,7 @@ const AGAIN = 1500, TELLS = 95;
 
 /**
  * Join the world at `url`, a ws:// address, as a 'visitor' or its 'painter'
- * (paint.js). Resolves to a host with, over world/host.js's:
+ * (paint.js); its `room` is the valley, or the 'chamber'. Resolves to a host with, over world/host.js's:
  *
  *  far               true
  *  say(text)         say something in the valley; stop() whoever is at work on it
@@ -20,7 +20,7 @@ const AGAIN = 1500, TELLS = 95;
  *  onVoice(pcm, rate)  the keeper's voice, saying what it says
  *  onAsk(message)   for the painter: what it is asked; send(message) its answer
  */
-export function joinWorld(url, { role = 'visitor' } = {}) {
+export function joinWorld(url, { role = 'visitor', room = 'valley' } = {}) {
     let socket = null, world = null, record = { course: [], things: {}, past: [], ahead: [] }, recipes = {}, me = null, toldAt = -Infinity, opened = null, failed = null;
     // (What the painter is asked before its page is there waits for it.)
     const asked = new Map(), early = [];
@@ -64,7 +64,7 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
             const first = !world;
             record = m.record;
             recipes = m.recipes;
-            world = { ...m.world, grass: unpackGrass(m.world.grass) };
+            world = { ...m.world, ...(m.world.grass ? { grass: unpackGrass(m.world.grass) } : {}) };
             host.since = m.since ?? host.since;
             if (first) opened(host); else { host.onHear?.({ idle: true }); host.onChange?.({ course: record.course }); }
         } else if (!world) return;
@@ -89,7 +89,7 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
     const join = () => {
         const mine = socket = new WebSocket(url);
         socket.binaryType = 'arraybuffer';
-        socket.onopen = () => { send({ hello: role, version: VERSION }); if (me) send({ here: me }); };
+        socket.onopen = () => { send({ hello: role, version: VERSION, room }); if (me) send({ here: me }); };
         socket.onmessage = ({ data }) => { if (typeof data === 'string') hear(JSON.parse(data)); else { const { head, parts } = unpackBytes(data); if (head.spoken) { host.onVoice?.(unpackSound(parts[0]), head.spoken); return; } asked.get(head.id)?.yes({ ...head, parts }); asked.delete(head.id); } };
         socket.onclose = () => {
             // (Each is come back from once, however often it says it has closed.)

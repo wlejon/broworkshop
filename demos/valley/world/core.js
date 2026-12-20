@@ -33,13 +33,15 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
  */
 export function start(rules, things) {
     let world = null, about = null, placed = new Map();
+    /** The deer, where there are any. */
+    const deer = () => world.herd?.each ?? [];
 
     /** What a rule is given beside the world: the land, the visitors, the chance and the tale. */
     const aboutOf = (course, bears) => {
-        const land = createLand(course), n = MEADOW.across * MEADOW.along;
+        const land = createLand(course), n = land.range ? 0 : MEADOW.across * MEADOW.along;
         // What each cell of the meadow can bear, by this course.
         const meadow = { ...MEADOW, ...(bears ?? { can: new Float32Array(n), edge: new Float32Array(n) }), cellAt, cellUnder };
-        if (!bears) for (let j = 0, q = 0; j < MEADOW.along; j++) for (let i = 0; i < MEADOW.across; i++, q++) {
+        if (!bears && n) for (let j = 0, q = 0; j < MEADOW.along; j++) for (let i = 0; i < MEADOW.across; i++, q++) {
             const [x, z] = cellAt(i, j);
             meadow.edge[q] = land.pastEdge(x, z);
             meadow.can[q] = meadow.edge[q] < 0 ? 0 : land.grassAt(x, z);
@@ -127,7 +129,7 @@ export function start(rules, things) {
             get sky() { return { grey: 0, rain: 0, snow: 0, wet: 0, cold: 0, lying: 0, ...world.sky }; },
             /** The nearest visitor, { x, z, away }, or null. */
             get visitor() { if (!about.visitor) return null; const [x, z] = about.visitor; return { x, z, away: Math.hypot(x - me().x, z - me().z) }; },
-            get deer() { return world.herd.each.map(({ name, x, z, stag }) => ({ name, x, z, stag, away: Math.hypot(x - me().x, z - me().z) })); },
+            get deer() { return deer().map(({ name, x, z, stag }) => ({ name, x, z, stag, away: Math.hypot(x - me().x, z - me().z) })); },
             get things() { return about.things.filter((t) => t.id !== id); },
             /** The thing whose id or name has `name` in it, or null. */
             thing(name) { const n = String(name).toLowerCase(); return about.things.find((t) => t.id !== id && (t.id === n || t.name.toLowerCase().includes(n) || t.id.includes(n))) ?? null; },
@@ -144,7 +146,7 @@ export function start(rules, things) {
             callDeer(to, seconds = 60) {
                 const x = to?.x ?? to?.[0], z = to?.z ?? to?.[1];
                 if (!Number.isFinite(x) || !Number.isFinite(z)) throw new TypeError('callDeer: say where to, { x, z }');
-                world.herd.called = { x, z, until: world.time + clamp(seconds, 1, 7200) };
+                if (world.herd) world.herd.called = { x, z, until: world.time + clamp(seconds, 1, 7200) };
             },
             tell: (says) => about.tell(says),
             distance: (a, b) => Math.hypot((a.x ?? a[0]) - (b.x ?? b[0]), (a.z ?? a[1]) - (b.z ?? b[1])),
@@ -476,9 +478,9 @@ export function start(rules, things) {
          * the trial is for, if it is for one: what it did is told (trial.js).
          */
         trial({ of: id, from = null, brief = false }) {
-            const names = world.herd.each.map((d) => d.name).join(), on = (says) => {
+            const names = deer().map((d) => d.name).join(), on = (says) => {
                 sound();
-                if (world.herd.each.map((d) => d.name).join() !== names) throw new Error(`${says}, the deer were not the same deer`);
+                if (deer().map((d) => d.name).join() !== names) throw new Error(`${says}, the deer were not the same deer`);
                 for (const { id: of, error } of faults()) { const e = new Error(error); e.thing = of; e.when = says; throw e; }
             };
             return report({ id, world, about, placed, go, on, from, brief });

@@ -241,7 +241,7 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
     if (p) notes.push(...seated(id, placed, solids), ...hidden(id, placed, land),...unseen(id, placed, land, from));
     look('now');
     if (brief) {
-        const { x, z } = p?.me ?? world.herd.each[0];
+        const { x, z } = p?.me ?? world.herd?.each[0] ?? { x: 0, z: 0 };
         about.visitor = from ?? [x + 2.2, z + 1.6];
         go(5);
         on('with someone there');
@@ -272,7 +272,7 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
             if (t === LIVES >> 1) look(when);
         }
         on(`at ${when}`);
-        const { called, each } = world.herd;
+        const { called, each } = world.herd ?? {};
         if (called) {
             const by = each.filter((d) => Math.hypot(d.x - called.x, d.z - called.z) < 9), dry = by.filter((d) => coveredAt(solids, d.x, d.z, land.landAt(d.x, d.z)));
             seen.push(`the deer called to ${of1(called.x)}, ${of1(called.z)}: ${by.length} of ${each.length} have come${dry.length ? `, ${dry.length} of them under cover` : ''}`);
@@ -290,7 +290,7 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
         told.push(`at ${when}: ${seen.join('; ')}`);
     }
     // Someone by it, and then a week with nobody there.
-    const near = p ? p.me : world.herd.each[0], now = () => ({ ...p.me, parts: structuredClone(p.me.parts ?? {}) });
+    const near = p?.me ?? world.herd?.each[0] ?? { x: 0, z: 0 }, now = () => ({ ...p.me, parts: structuredClone(p.me.parts ?? {}) });
     let before = p ? now() : null;
     const watch = () => {
         const did = new Set(), usual = p ? posesOf(p) : [];

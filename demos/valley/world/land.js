@@ -6,6 +6,7 @@
 // shaders/land.bk is the same on the GPU, line for line.
 import { noise, smooth } from "/lib/nature/noise.js";
 import { hills, hillsAt } from "/app/world/hills.js";
+import { createRange, isRange } from "/app/world/range.js";
 
 /** How far the stream may be moved from its bed (m), all its moves together. */
 export const FARTHEST = 12;
@@ -29,6 +30,7 @@ export const BROADEST = 18, HIGHEST = 150;
  * in their middle and gone `wide` m from it.
  */
 export function wrongWith(course) {
+    if (isRange(course)) return course.length > 1 ? 'the ground of the chamber stays as it is' : null;
     if (!Array.isArray(course) || course.length > MOST) return `a course is a list of at most ${MOST} moves and hills`;
     const moves = course.filter((m) => m?.high === undefined);
     for (const { x, z, wide, high } of course.filter((m) => m?.high !== undefined)) {
@@ -138,10 +140,12 @@ export function foot(x, z, f, octaves = 6) {
 export const FOOT = [22, 75];
 
 /**
- * The land the stream makes by `course`. `sides(x, z)` is the height of the
- * worn hills (hills.js's, once they are there); null, the feet go on up.
+ * The land the stream makes by `course`, or the chamber's ground (range.js).
+ * `sides(x, z)` is the height of the worn hills (hills.js's, once they are
+ * there); null, the feet go on up.
  */
 export function createLand(course = [], sides = hills() && hillsAt) {
+    if (isRange(course)) return createRange();
     const halfWidth = (z) => Math.max(0.5, 1.5 + 0.35 * noise(z * 0.4, 7.7, 0.3) + broadOf(land.course, z));
     // Which side the stream cuts, the outside of its bends: 1 the +x one, -1 the other.
     const cutting = (z) => clamp(2.2 * Math.sin(z * 0.23), -1, 1);
