@@ -4,6 +4,7 @@
 // has it (hub.js, core.js); what it draws comes after it here too.
 import { beastEye } from "/app/make/beast.js";
 import { placesOn } from "/app/make/bodies.js";
+import { carriedAlong } from "/app/world/aboard.js";
 import { DRAUGHTS, comesTo, drunkToo, wornOff } from "/app/world/draughts.js";
 import { hoverOn, hoversOn, planesOn } from "/app/world/flight.js";
 import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
@@ -80,6 +81,8 @@ export function createSelf(place) {
     const bulkOf = (id) => { const { long, high } = sizeOf(id), { beast, bird } = host.recipes[id]; return beast || bird ? [0.4 * long, high, long] : boxOf(id); };
     /** Whether the keys work the arm of what one drives, that goes too, and whether one saw it from behind before; and whether they work the levers of `id` now. */
     let arm = false, was = false;
+    /** Whether `id` lifts as it is driven, with the same keys: a fork lift. */
+    const lifts = (id) => Boolean(id && host.recipes[id]?.spots?.forks && host.recipes[id].levers?.raise && wayOf(id).how === 'roll');
     const laidBy = (id) => Boolean(muzzleIn(host.recipes[id]));
     const worksNow = (id) => Boolean(id && host.recipes[id]?.levers) && (arm || wayOf(id).how === 'work');
 
@@ -132,8 +135,11 @@ export function createSelf(place) {
             // (One sits on what goes round.)
             if (host.recipes[id].levers.turn) { cam.yaw -= (me.work.turn ?? 0) - was; view = cam.yaw; }
         } else if (how === 'roll' || (plane && !me.air)) {
-            rollOn(me, dt, { gas: f, turn: r, brake: keys.has(' ') && !plane, speed: plane ? run : fast, fastest: run, recipe: host.recipes[id], size: boxOf(id), floor, wet: host.world.sky?.wet ?? 0 });
+            // (Its forks go in under a thing, and over it: only what is behind them is stopped by it.)
+            const size = lifts(id) ? [...boxOf(id).slice(0, 2), 2 * placesOn(host.recipes[id]).forks.at[2] - 0.2] : boxOf(id);
+            rollOn(me, dt, { gas: f, turn: r, brake: keys.has(' ') && !plane && !lifts(id), speed: plane ? run : fast, fastest: run, recipe: host.recipes[id], size, floor, wet: host.world.sky?.wet ?? 0 });
             follow(me, yaw0, dt);
+            if (lifts(id)) workings.go(id, me, dt, { raise: rises(keys) }, true);
         } else if (hangs) {
             const lowAt = (x, z) => Math.max(0, standing(solids, x, z, me.y, land.landAt(x, z), tall).y), low = lowAt(me.x, me.z);
             const [dx, dz] = hoverOn(me, dt, { f, r, rise: rises(keys), look: Math.PI - cam.yaw, fast, works: host.recipes[id].works, low });
@@ -256,7 +262,7 @@ export function createSelf(place) {
         /** How the engine one drives runs, or null without one; of a gun, { laid } (gunnery.js): { going, run (world/works.js), works, over: how high it is over the ground }. */
         get engine() {
             const id = driven(), it = id && all.get(id), works = it && there(id) && host.recipes[id].works, laid = it && there(id) && worksNow(id) && workings.laid;
-            return laid ? { laid } : works && it.run ? { hook: worksNow(id) ? workings.hook : null, going: it.going, run: it.run, works, over: Math.max(0, it.y - Math.max(0, land.landAt(it.x, it.z))) } : null;
+            return laid ? { laid } : works && it.run ? { hook: worksNow(id) ? workings.hook : null, forks: lifts(id) ? workings.hook : null, going: it.going, run: it.run, works, over: Math.max(0, it.y - Math.max(0, land.landAt(it.x, it.z))) } : null;
         },
         /** For the server: where one has what one drives, and what that draws. */
         get driven() { return Object.fromEntries([...all, ...own].map(([id, { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null, work }]) => [id, { x, y, z, yaw, going, turn, tilt, roll, ...(steer === undefined ? {} : { steer }), ...(work ? { work } : {}), air }])); },
@@ -269,8 +275,8 @@ export function createSelf(place) {
                 workings.leave();
                 arm = false;
                 all.clear();
-                // (What has an engine is driven from behind it, till one says otherwise.)
-                behind = Boolean(driven() && there(driven()) && motors(driven()));
+                // (What has an engine is driven from behind it, till one says otherwise; but forks are only seen from the seat.)
+                behind = Boolean(driven() && there(driven()) && motors(driven()) && !lifts(driven()));
                 turned = leant = view = null;
                 if (!held()) off = 0;
                 const it = held() && host.world.things[held()];
@@ -321,11 +327,11 @@ export function createSelf(place) {
             return near;
         },
         /** Whether F is for the levers of what one works. */
-        get works() { return worksNow(driven()); },
+        get works() { return worksNow(driven()) || lifts(driven()); },
         /** F on them: what came of it in words, or null. */
         grip() { const id = driven(); return all.get(id) ? workings.grip(id, all.get(id)) : null; },
         /** The keys work the arm of what one drives, or drive it again: whether it has one. */
-        handle() { const id = driven(); if (!id || !there(id) || !host.recipes[id].levers || wayOf(id).how === 'work') return false; arm = !arm; if (arm) { was = behind; behind = false; cam.yaw = Math.PI - all.get(id).yaw - (all.get(id).work?.turn ?? 0); cam.pitch = -0.2; } else behind = was; return true; },
+        handle() { const id = driven(); if (!id || !there(id) || !host.recipes[id].levers || wayOf(id).how === 'work' || lifts(id)) return false; arm = !arm; if (arm) { was = behind; behind = false; cam.yaw = Math.PI - all.get(id).yaw - (all.get(id).work?.turn ?? 0); cam.pitch = -0.2; } else behind = was; return true; },
         /** See oneself from behind, or out of one's own eyes. */
         turnAbout() { if (held()) behind = !behind; },
         /** dt s go by, `keys` being held down: one goes, and sees from where one has got to. */
@@ -360,8 +366,11 @@ export function createSelf(place) {
         },
         /** `states`, of the things of the world, with those one has in hand where one has them; what one is is not seen from its own eyes. */
         among(states) {
-            const out = all.size || own.size ? { ...states } : states, hide = self.as && !off && states[self.as];
+            const hide = self.as && !off && states[self.as];
+            let out = all.size || own.size ? { ...states } : states;
             for (const [id, it] of [...all, ...own]) if (states[id]) out[id] = it;
+            // (What is on it goes with it.)
+            if (out !== states) out = carriedAlong(out, [...all.keys(), ...own.keys()]);
             if (self.on && !off && out[self.on]) return { ...out, [self.on]: { ...out[self.on], inside: true } };
             return hide ? { ...out, [self.as]: { ...out[self.as], shown: false } } : out;
         },
@@ -370,6 +379,7 @@ export function createSelf(place) {
             const id = held(), { near } = me, goes = id && driven();
             if (goes && there(goes) && hovers(goes)) return `E to get off   C to see ${behind ? 'from its seat' : 'it from behind'}   Space to rise, X to sink, W and S on and back, A and D aside, the mouse to turn`;
             if (goes && there(goes) && worksNow(goes)) { const { turn, reach, raise } = host.recipes[goes].levers; return ['E to get off', arm && 'R to drive on', turn && 'A and D turn it', reach && (laidBy(goes) ? 'W and S farther and nearer' : 'W and S out and in'), raise && (reach ? 'Space up, X down' : 'W and S up and down'), workings.hint(goes)].filter(Boolean).join('   '); }
+            if (goes && there(goes) && lifts(goes)) return ['E to get off', `C to see ${behind ? 'from its seat' : 'it from behind'}`, 'W and S on and back', 'A and D to steer', 'Space lifts, X lowers', workings.hint(goes, all.get(goes))].join('   ');
             if (goes && there(goes) && motors(goes)) return `E to get off${host.recipes[goes].levers ? '   R to work its arm' : ''}   C to see ${behind ? 'from its seat' : 'it from behind'}   W to go, S to brake, A and D to steer${planes(goes) ? all.get(goes)?.air ? ', Space up, X down' : ', Space to take off at speed' : ', Space its hand brake, Shift faster'}`;
             if (carries && there(carries)) return `E to put down ${host.things[carries].name}`;
             if (near?.takes) return `E to take up ${near.name}`;

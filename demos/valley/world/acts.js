@@ -25,6 +25,7 @@ export const ACTS = {
     remove: { says: "take things away: id, or ids: [...]", has: { id: word, ids: words } },
     put: { says: 'put a thing of a kind, or change the one that has that id', has: { id: word, kind: word, name: word, options: group, does: group, x: X, z: X, yaw: TURN } },
     move: { says: 'move a thing', needs: ['id', 'x', 'z'], has: { id: word, x: X, z: X, yaw: TURN } },
+    load: { says: 'set a thing on another, at [x, y, z] as that has it, to go where it goes', needs: ['id', 'on', 'at'], has: { id: word, on: word, at: (v) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? null : '[x, y, z]'), yaw: TURN } },
     turn: { says: 'turn a thing by so many radians', needs: ['id', 'by'], has: { id: word, by: TURN } },
     size: { says: 'make a ready-made thing by times as large', needs: ['id', 'by'], has: { id: word, by: number(0.1, 10) } },
     copy: { says: 'put another like it there', needs: ['id', 'x', 'z'], has: { id: word, x: X, z: X, yaw: TURN } },
@@ -162,7 +163,13 @@ export function createActs(host, { shop = null } = {}) {
             id ??= freeId(host, kind);
             return change({ thing: id, put: { name: name ?? (same ? was.name : KINDS[of].name), ...(of ? { text: moduleOf(of, all), kind: of, options: all } : {}), does: doing, x: round2(to.x), z: round2(to.z), yaw: round2(to.yaw) } });
         },
-        move({ id, x, z, yaw }) { const t = there(id); return change({ thing: id, put: { x: round2(x), z: round2(z), yaw: round2(yaw ?? t.yaw) }, says: `${t.name} was moved` }); },
+        // (What lay on another is taken off it.)
+        move({ id, x, z, yaw }) { const t = there(id); return change({ thing: id, put: { x: round2(x), z: round2(z), yaw: round2(yaw ?? t.yaw), ...(t.does?.sits?.at ? { does: given(t.does, { sits: null }) } : {}) }, says: `${t.name} was moved` }); },
+        load({ id, on, at, yaw = 0 }) {
+            const t = there(id), to = there(on), its = host.world.things[on] ?? to;
+            for (let o = on, n = 0; o && n < 20; o = host.things[o]?.does?.sits?.on, n++) if (o === id) throw new Error(`${to.name} is on ${t.name} itself`);
+            return change({ thing: id, put: { x: round2(its.x), z: round2(its.z), does: given(t.does, { sits: { on, at: at.map(round2), yaw: round2(yaw) } }) }, says: `${t.name} was set on ${to.name}` });
+        },
         turn({ id, by }) {
             const t = there(id), now = host.world.things[id];
             // (What has gone off since it was put is turned where it is.)

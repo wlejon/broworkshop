@@ -253,8 +253,12 @@ let out by whoever sits in it. A and D turn the crane's jib, W and S run its tro
 out and in, Space and X raise and lower the hook, and F takes hold of what is under
 it and lets that go, where it then stays (`workings.js`). R changes between driving
 the digger and working its arm, and F shuts its bucket in the ground and tips the
-earth out in a heap, that grows with each load. `kit.cannon` and `kit.catapult`
-(`make/gun.js`) are laid by the same keys and fired with F (`gunnery.js`): a place
+earth out in a heap, that grows with each load. `kit.forklift`
+(`make/forklift.js`) lifts as it is driven: F takes up what is before its forks, and
+sets it down on the ground or on whatever is there, a truck's bed, a table, another
+crate. There it lies by the role `sits`, and goes where that goes
+(`world/aboard.js`). `kit.goods` makes crates, barrels and pallets of sacks for it.
+`kit.cannon` and `kit.catapult` (`make/gun.js`) are laid by the same keys and fired with F (`gunnery.js`): a place
 on a part that `shoots` is a muzzle, and what leaves it falls in an arc to where a
 ring on the ground shows that it will come down. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`

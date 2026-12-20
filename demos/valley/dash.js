@@ -19,8 +19,8 @@ export function createDash(self) {
             if (!!it !== shown) $('dash').classList.toggle('shown', shown = !!it);
             if (!it) return;
             if (it.laid) { const { far, ready } = it.laid; show(`${Math.round(far)}|m off|${ready < 1 ? 'loading' : 'loaded'}`, Math.round(50 * ready) / 50, false); return; }
-            const { going, run, works, over, hook } = it, { engine } = works;
-            const gear = hook ? hook.holds || 'nothing on it' : works.flies ? `${Math.round(over)} m up` : (works.gears ?? 1) > 1 ? (run.gear === 0 ? 'reverse' : `gear ${run.gear ?? 1}`) : going < -0.1 ? 'reverse' : '';
+            const { going, run, works, over, hook, forks } = it, { engine } = works;
+            const gear = forks ? `${forks.holds || 'forks'} ${forks.over.toFixed(1)} m up` : hook ? hook.holds || 'nothing on it' : works.flies ? `${Math.round(over)} m up` : (works.gears ?? 1) > 1 ? (run.gear === 0 ? 'reverse' : `gear ${run.gear ?? 1}`) : going < -0.1 ? 'reverse' : '';
             const share = Math.round(100 * Math.min(1, (run.rpm ?? 0) / engine.redline)) / 100;
             show(hook ? `${hook.over.toFixed(1)}|m up|${gear}` : `${Math.round(Math.abs(going) * 3.6)}|km/h|${gear}`, share, share > 0.9);
         },

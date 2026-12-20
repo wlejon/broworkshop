@@ -55,6 +55,8 @@ export function wheel(kit, o, want, say, { inside, taken, born }) {
         k.turned([[q * 0.9, -0.74 * h], [q * 1.03, -0.84 * h], [q * 0.92, -0.5 * h], [q * 0.92, 0.5 * h], [q * 1.03, 0.84 * h], [q * 0.9, 0.74 * h]], { roll: LAID, ...rim });
         // (What is behind its spokes is dark.)
         k.turned([[0, -0.2 * h], [q * 0.92, -0.2 * h], [q * 0.92, 0.2 * h], [0, 0.2 * h]], { roll: LAID, of: 'rubber' });
+        // (Without spokes it is a dished plate, that its hub is on.)
+        if (!n) k.turned([[0, -0.68 * h], [0.4 * q, -0.68 * h], [0.62 * q, -0.4 * h], [q * 0.93, -0.46 * h], [q * 0.93, 0.46 * h], [0.62 * q, 0.4 * h], [0.4 * q, 0.68 * h], [0, 0.68 * h]], { roll: LAID, ...rim });
         for (const s of [-1, 1]) {
             for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n, c = Math.cos(a), d = Math.sin(a); k.tube([[s * 0.62 * h, 0.12 * q * c, 0.12 * q * d], [s * 0.66 * h, 0.55 * q * c, 0.55 * q * d], [s * 0.6 * h, 0.94 * q * c, 0.94 * q * d]], [0.15 * q, 0.1 * q, 0.13 * q], { ...rim }); }
             k.turned([[0, 0], [0.24 * q, 0], [0.22 * q, 0.14 * h], [0.1 * q, 0.22 * h], [0, 0.22 * h]].map(([a, y]) => [a, y]), { at: [s * 0.66 * h, 0, 0], roll: -s * LAID, ...rim });

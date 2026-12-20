@@ -24,6 +24,8 @@ const MEASURES = {
     tractor: [['long', 'Length', 3.5, 1.8, 9]],
     digger: [['long', 'Length', 3.2, 1.2, 9]],
     crane: [['high', 'Height', 20, 7, 42], ['reach', 'Reach', 17, 6, 30]],
+    forklift: [['long', 'Length', 2.3, 1.2, 6], ['high', 'Lifts', 3, 0.5, 8]],
+    goods: [['wide', 'Width', 0.9, 0.15, 5]],
     cannon: [['long', 'Barrel', 2.1, 0.6, 5]],
     catapult: [['long', 'Length', 3.9, 1.2, 10]],
     rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],

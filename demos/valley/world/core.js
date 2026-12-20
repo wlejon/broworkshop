@@ -17,6 +17,7 @@ import { createCasting } from "/app/world/spells.js";
 import { workOf } from "/app/world/levers.js";
 import { goesOnWheels, liesOn, rolls } from "/app/world/wheels.js";
 import { planesOn } from "/app/world/flight.js";
+import { aboard } from "/app/world/aboard.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -80,12 +81,6 @@ export function start(rules, things) {
         };
     };
     const seen = (id, { name, me, size, recipe }) => ({ id, name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, wide: Math.max(size[0], size[2]), high: size[1], shown: me.shown !== false, going: me.going ?? 0, ...(me.rail ? { rail: { on: me.rail.on, s: me.rail.s } } : {}), behind: behindOf(recipe) });
-
-    /** `m` is where it rides on `its`. */
-    const aboard = (m, its) => {
-        const { at: [x, y, z], yaw } = m.riding, c = Math.cos(its.yaw), s = Math.sin(its.yaw);
-        Object.assign(m, { x: its.x + x * c + z * s, y: its.y + y, z: its.z + z * c - x * s, yaw: bent(its.yaw + yaw) });
-    };
 
     /** The world as a thing sees it: it changes nothing in it but itself. */
     const viewOf = (id) => {
@@ -245,7 +240,7 @@ export function start(rules, things) {
             ride(on, place, how) {
                 // (Told only of the place, it is the nearest thing with such a place that is meant.)
                 if (place && typeof place === 'object' && !Array.isArray(place)) { how = place; place = undefined; }
-                const { yaw = 0 } = how ?? {}, m = me(), mine = placed.get(id), n = String(on?.id ?? on).toLowerCase();
+                const { yaw = 0, lies = false } = how ?? {}, m = me(), mine = placed.get(id), n = String(on?.id ?? on).toLowerCase();
                 let to = about.things.find((t) => t.id === n && t.id !== id) ?? (on && this.thing(on.id ?? on));
                 if (!to && place === undefined) {
                     const has = (t) => Object.keys(placesOn(placed.get(t.id).recipe)).some((name) => name === n || (/^seat/.test(n) && /^seat/.test(name)));
@@ -265,7 +260,7 @@ export function start(rules, things) {
                 const spot = Array.isArray(place) ? { at: place } : places[place ?? names[0]], at = spot?.at;
                 if (!at || at.length !== 3 || !at.every(Number.isFinite)) throw new Error(`ride: ${to.name} (${to.id}) has no place ${JSON.stringify(place)}; ${names.length ? `it has ${names.join(', ')}, or` : 'say'} where on it, [x, y, z] as it measures`);
                 if (!Number.isFinite(yaw)) throw new TypeError('ride: its yaw is a number, radians round from the way what it rides faces');
-                m.riding = { on: to.id, at: [...at], yaw: yaw + (spot.yaw ?? 0), ...(typeof place === 'string' ? { place } : {}) };
+                m.riding = { on: to.id, at: [...at], yaw: yaw + (spot.yaw ?? 0), ...(typeof place === 'string' ? { place } : {}), ...(lies ? { lies } : {}) };
                 // (It sits where one sits, and gets up when it leaves.)
                 if (spot.seat !== undefined && placed.get(id).recipe.beast?.upright) m.seat = m.riding.seat = spot.seat;
                 Object.assign(m, { going: 0, turn: 0, air: null });

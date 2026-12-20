@@ -34,7 +34,7 @@ export const ROLES = {
     circles: { says: 'flies round over where it was put', goes: true, has: { wide: number(3, 200), up: number(1, 150), speed: number(1, 40) } },
     pulled: { says: 'is drawn along behind by, the id of what it is hitched to', goes: true, has: { by: word, back: number(0, 10), shaft: number(0.2, 20) } },
     runs: { says: 'a train: goes along the rails on, the id of a thing made with kit.rails, at speed; round and round, or to their end and back, where it waits s', goes: true, has: { on: word, speed: number(0.3, 20), waits: number(0, 600) } },
-    sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
+    sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word, at: (v) => (Array.isArray(v) && v.length === 3 && v.every((c) => Number.isFinite(c) && Math.abs(c) < 100) ? null : '[x, y, z] on it'), yaw: number(-100, 100) } },
     opens: { says: 'its doors, gates and lid open for whoever comes near', has: { near: number(0.5, 20) } },
     turns: { says: "its part goes round by itself, rate times a minute (below 0 the other way), about 'y' (or x, z); with wind, as the wind blows: sails, a mill wheel, a carousel", has: { part: word, rate: number(-200, 200), about: oneOf('x', 'y', 'z'), wind: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     sways: { says: "its part (and 'part 2'...) goes to and fro by itself, far radians to each side (a swing 0.6, a pendulum 0.1 to 0.4), about 'x' (or y, z), as fast as what hangs so long does, or rate times a minute; with ridden, only once somebody sits on it: a swing, a pendulum, a cradle", has: { part: word, far: number(0.01, 3), rate: number(0.5, 200), about: oneOf('x', 'y', 'z'), ridden: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
@@ -182,7 +182,11 @@ const DO = {
         me.going = r.way * r.v;
         rolls(me, p.recipe);
     },
-    sits(me, world, dt, { on, place = 'seat' }) { world.ride(on, place); },
+    sits(me, world, dt, { on, place = 'seat', at, yaw = 0 }) {
+        if (!at) { world.ride(on, place); return; }
+        // (A load whose truck or table is gone lies on the ground.)
+        if (!world.ride({ id: on }, at, { yaw, lies: true })) Object.assign(me, { y: Math.max(0, world.ground(me.x, me.z)), tilt: 0, roll: 0 });
+    },
     opens(me, world, dt, { near = 3.5 }, p) { opened(me, dt, Boolean(world.visitor && world.visitor.away < near + 0.5 * Math.max(p.size[0], p.size[2])), p.recipe); },
     // (Only how it turns is told: where it is drawn it goes by the time there, things.js.)
     turns(me, world, dt, { part, rate = 8, about = 'y', wind = false }, p) {

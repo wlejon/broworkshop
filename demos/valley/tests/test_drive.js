@@ -4,6 +4,7 @@
 import { check, eq, near, shot, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { openPlace } from "/app/place.js";
+import { aboard, asOf } from "/app/world/aboard.js";
 import { placeOn, wheelsOf } from "/app/world/wheels.js";
 import { made, soon } from "/app/tests/worlds.js";
 
@@ -353,6 +354,43 @@ await test('a cannon and a catapult are laid, fired, and hit where the ring lies
     await till([], 8, () => work('gun').load && work('gun').grip < 0.05);
     press('e');
     for (const id of ['gun', 'mark']) await host.change({ thing: id, put: null });
+});
+await test('a fork lift lifts a crate on to a truck, that drives off with it; and without the truck it is on the ground', async () => {
+    const near0 = (a, b) => near(Math.hypot(...a.map((v, i) => v - b[i])), 0, 0.02, `${a} and ${b}`);
+    for (const its of [{ x: 3, y: 1, z: -2, yaw: 0.7 }, { x: 3, y: 1, z: -2, yaw: 2, tilt: 0.3, roll: -0.2 }]) {
+        const m = { riding: { at: [0.4, 1.1, -1.5], yaw: 0.5, lies: true } };
+        aboard(m, its);
+        near0(asOf(its, [m.x, m.y, m.z], 0).at, [0.4, 1.1, -1.5]);
+        check(!its.tilt || Math.abs(m.tilt) + Math.abs(m.roll) > 0.1, 'it does not lean as that does');
+    }
+    // (The car stands there.)
+    await host.change({ thing: 'car', put: null });
+    await put('lift', 'fork lift', 34, -20);
+    await put('crate', 'crate', 34, -15.8, 0.2);
+    await put('truck', 'truck', 35.5, -10.5, Math.PI / 2);
+    await p.shown();
+    self.become({ on: 'lift' });
+    await till(['w'], 8, () => /take up the crate/.test(self.hint));
+    await till(['s'], 3, () => Math.abs(me('lift').going) < 0.3);
+    press('f');
+    await till([' '], 8, () => work('lift').raise > 0.42);
+    check(me('crate').y > ground(me('crate').x, me('crate').z) + 0.9, `it is not lifted: ${JSON.stringify(me('crate'))}`);
+    const z = me('lift').z;
+    await till(['w'], 10, () => me('crate').z > -11.2);
+    check(me('lift').z > z + 1, 'it does not drive as it lifts');
+    check(/set the crate down/.test(self.hint), self.hint);
+    press('f');
+    await till([], 6, () => host.things.crate.does?.sits?.on === 'truck' && host.world.things.crate.riding);
+    press('e');
+    self.become({ on: 'truck' });
+    await till(['w'], 8, () => Math.hypot(me('truck').x - 35.5, me('truck').z + 10.5) > 8);
+    const shown = p.things.shown.get('crate').body.at, { at } = host.things.crate.does.sits;
+    // (It is drawn where the truck is drawn, not where the world had it.)
+    near0(asOf(me('truck'), shown, 0).at, at);
+    press('e');
+    await host.change({ thing: 'truck', put: null });
+    await till([], 6, () => Math.abs(me('crate').y - ground(me('crate').x, me('crate').z)) < 0.05);
+    for (const id of ['lift', 'crate']) await host.change({ thing: id, put: null });
 });
 host.close();
 done('valley: driving');
