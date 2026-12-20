@@ -209,7 +209,7 @@ export function createSelf(place) {
     const eyeOf = () => {
         const id = held(), recipe = host.recipes[id], onIt = placeOn, it = { ...seen(id), tilt: 0, roll: 0, ...(recipe.beast || recipe.bird ? {} : things.shown.get(id)?.body?.leans) };
         if (self.as) {
-            const b = recipe.beast, at = b ? (b.upright ? [0, 0.93 * b.high, 0.06 * b.high] : beastEye(b)) : [0, recipe.bird ? 1.1 * recipe.bird.high : Math.max(0.15, 0.85 * sizeOf(id).high), 0];
+            const b = recipe.beast, at = b ? (b.upright ? [0, 0.93 * b.high, 0.06 * b.high] : beastEye(b)) : [0, recipe.bird ? recipe.bird.eye : Math.max(0.15, 0.85 * sizeOf(id).high), 0];
             return onIt(it, self.eye ? [0, self.eye, 0] : at);
         }
         const places = placesOn(recipe), name = [self.seat, host.things[id].does?.drives?.seat, Object.keys(places)[0]].find((n) => n && places[n]), own = places[name] ?? { at: [0, sizeOf(id).high, 0], seat: 0 };
