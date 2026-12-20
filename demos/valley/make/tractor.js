@@ -63,7 +63,7 @@ export function tractor(kit, o, want, say, { crank, round }) {
 
     function steam() {
         const rolls = kind === 'roller', R = 0.88, back = -0.85, fore = 1.85, r = rolls ? 0.6 : 0.56, y = 1.42, b = 0.4, shaft = [2.12, -0.35], top = 3.2;
-        kit.engine({ fuel: 'steam', cylinders: 1, power: 45, gears: 2, muffled: 0.3, ...o.engine, at: p(0, y - b, 0), hidden: true, mass: Math.round(10000 * u ** 3) });
+        kit.engine({ fuel: 'steam', cylinders: 1, power: 45, gears: 2, muffled: 0.3, ...o.engine, at: p(0, y - b, 0), hidden: true, mass: Math.min(60000, Math.round(10000 * u ** 3)) });
         // Its wheels: two great ones behind; before, a roll in its yoke, or two that steer.
         const great = [-1, 1].map((s) => wheel(s > 0 ? 'wheel left' : 'wheel right', [s * (rolls ? 0.86 : 0.88), R, back], R, rolls ? 0.46 : 0.42, rolls ? 'smooth' : 'strakes'))[1];
         tube([[-0.98, R, back], [0.98, R, back]], 0.06, iron);

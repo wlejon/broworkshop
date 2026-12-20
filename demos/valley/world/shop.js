@@ -5,7 +5,7 @@
 import { CANAL } from "/app/world/range.js";
 import { createLand } from "/app/world/land.js";
 import { ChangeError } from "/app/world/runner.js";
-import { placeFor } from "/app/world/acts.js";
+import { copiesOf, placeFor } from "/app/world/acts.js";
 
 /** How many things the satchel holds. */
 export const HOLDS = 200;
@@ -55,7 +55,7 @@ export function createShop({ valley, chamber, store = null, onChange = () => {} 
                 if (wrong.length) throw new ChangeError(wrong.join('; '), { thing: id });
                 ({ report } = t);
             }
-            const { name, text, kind, options, does, seed } = thing, was = items[id];
+            const { name, text, kind, options, does, seed, made } = thing, was = items[id];
             if (!was && Object.keys(items).length >= HOLDS) {
                 // (What stands in the valley is not lost with it: the oldest of that makes room.)
                 const stands = new Set(Object.entries(valley.things).map(([own, t]) => t.item ?? own)), old = Object.values(items).filter((i) => stands.has(i.id)).sort((a, b) => a.since - b.since)[0];
@@ -63,7 +63,7 @@ export function createShop({ valley, chamber, store = null, onChange = () => {} 
                 items = { ...items };
                 delete items[old.id];
             }
-            items = { ...items, [id]: { id, name, text, kind, options, does, seed, version: (was?.version ?? 0) + 1, size: report.size, triangles: report.triangles, since: Date.now() } };
+            items = { ...items, [id]: { id, name, text, kind, options, does, seed, made, version: (was?.version ?? 0) + 1, size: report.size, triangles: report.triangles, since: Date.now() } };
             save();
             return items[id];
         },
@@ -88,12 +88,42 @@ export function createShop({ valley, chamber, store = null, onChange = () => {} 
             await t.keep();
             return { id: own, report: t.report };
         },
+        /**
+         * Have what stands in the valley of `item` be as the chamber has it now, which is put in the satchel first if it
+         * is not there so; or only `ids` of them, as the satchel has it. Each is tried where it stands, and all that do
+         * are changed at once; what it does with others there it goes on doing. Resolves to { name, ids, left: [[id, why], ...] }.
+         */
+        async renew(item, ids = null) {
+            const made = chamber.things[item], alike = (a, b) => ['name', 'text', 'options', 'does'].every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+            const all = ids ?? copiesOf(valley.things, item, made?.item);
+            if (!all.length) throw new ChangeError(`there is none of ${made?.name ?? item} in the valley`);
+            if (!ids && made && !(items[item] && alike(made, items[item]))) await shop.keep(item);
+            const it = items[item];
+            if (!it) throw new ChangeError(`there is no ${item} in the satchel`);
+            const { text, kind, options, version } = it, to = {}, left = [];
+            for (const id of all) {
+                const put = { text, kind, options, item, version, does: { ...valley.things[id].does, ...it.does } };
+                try {
+                    const t = await valley.try({ thing: id, put }, null, { brief: !minds(text) }), wrong = wrongs(t.report, true);
+                    t.drop();
+                    if (wrong.length) throw new ChangeError(wrong.join('; '), { thing: id });
+                    to[id] = put;
+                } catch (e) { left.push([id, e.message]); }
+            }
+            const now = Object.keys(to);
+            if (!now.length) throw new ChangeError(left[0][1], { thing: left[0][0] });
+            await valley.change({ things: to, says: now.length === 1 ? `${valley.things[now[0]].name} was changed` : `${now.length} things were changed` }, { known: true });
+            return { name: it.name, ids: now, left };
+        },
         /** Bring the valley's thing `id` to the chamber, as it is there, to be changed. */
         async fetch(id) {
             const thing = valley.things[id];
             if (!thing) throw new ChangeError(`there is no ${id} in the valley`);
-            const { name, text, kind, options, does, item } = thing, own = item ?? id;
-            const land = landNow(), t = await shop.test(own, { name, text, kind, options, does }, land.pastEdge(thing.x, thing.z) < 1);
+            const { name, text, kind, options, does, item } = thing;
+            // (What was put straight into the valley goes by an id of its own there, and is known to have come from here.)
+            let own = item ?? Object.keys(chamber.things).find((other) => chamber.things[other].item === id) ?? id;
+            for (let n = 2; !item && chamber.things[own]?.item !== id && (chamber.things[own] || items[own]); n++) own = `${id.replace(/\d+$/, '')}${n}`;
+            const land = landNow(), t = await shop.test(own, { name, text, kind, options, does, ...(item ? {} : { item: id }) }, land.pastEdge(thing.x, thing.z) < 1);
             if (t.wrong.length) { t.drop(); throw new ChangeError(t.wrong.join('; '), { thing: own }); }
             await t.keep();
             return { id: own, report: t.report };

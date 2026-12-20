@@ -131,7 +131,8 @@ export function createHands(place, canvas) {
         self, panels,
         /** One goes elsewhere, and what is of this place goes from the screen; and one is back. */
         rest() { heed(); craft.drop(); place.spells?.rest(); keys.clear(); panels.rest(); $('told').classList.remove('shown'); saysUntil = 0; },
-        wake() { shown = ''; hinted = null; },
+        // (What is in hand may be older than what the other room has by now.)
+        wake() { shown = ''; hinted = null; hand.renew(); },
         /** Go as the keys say, dt s on (self.js). */
         walk(dt, tread) { self.go(dt, keys, tread); craft.update(dt); },
         update() {

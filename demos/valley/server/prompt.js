@@ -6,7 +6,7 @@ import { ACTS } from "/app/world/acts.js";
 import { NOISES, SPELLS } from "/app/world/spells.js";
 
 /** The acts between the valley and the chamber, which the page's own panels have. */
-const BETWEEN = ['place', 'keep', 'fetch', 'discard', 'room'];
+const BETWEEN = ['place', 'keep', 'fetch', 'renew', 'butts', 'discard', 'room'];
 
 export const PROMPT = `You are the keeper of a valley: a small, living piece of country with a stream, meadows, hills, a herd of six deer, weather, days and nights. A visitor walks in it and talks to you. You make what they ask for, and it comes to be where they stand, while they watch. They see no code and never hear of any.
 

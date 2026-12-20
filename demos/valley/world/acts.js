@@ -6,6 +6,7 @@
 import { KINDS, moduleOf, over, roomOf } from "/app/make/kinds.js";
 import { scaled } from "/app/make/props.js";
 import { broadOf, createLand } from "/app/world/land.js";
+import { BUTTS, isRange } from "/app/world/range.js";
 import { given, wrongWithDoes } from "/app/world/roles.js";
 import { SPELLS, isColor } from "/app/world/spells.js";
 
@@ -34,6 +35,8 @@ export const ACTS = {
     place: { says: 'put what is in the satchel as item in the valley', needs: ['item'], has: { item: word, x: X, z: X, yaw: TURN } },
     keep: { says: 'put the thing id of the chamber in the satchel, once it has passed its trial', needs: ['id'], has: { id: word } },
     fetch: { says: 'bring the thing id of the valley to the chamber, to be changed there', needs: ['id'], has: { id: word } },
+    renew: { says: 'in the chamber: change all that stand in the valley of the thing id to what it is now; in the valley: change the thing id to what it is in the satchel', needs: ['id'], has: { id: word } },
+    butts: { says: 'in the chamber: set up a row of things to cast at, or take it away if it is there', has: {} },
     discard: { says: 'take item out of the satchel', needs: ['item'], has: { item: word } },
     cast: { says: `cast spell there, or at the thing on: ${Object.keys(SPELLS).join(', ')}`, needs: ['spell'], has: { spell: oneOf(...Object.keys(SPELLS)), on: word, x: X, z: X, color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
     ready: { here: true, says: "have the visitor's key F cast spell", needs: ['spell'], has: { spell: oneOf(...Object.keys(SPELLS)) } },
@@ -43,6 +46,8 @@ export const ACTS = {
     room: { here: true, says: "have the visitor go to: 'chamber' or 'valley'", needs: ['to'], has: { to: oneOf('chamber', 'valley') } },
     player: { here: true, says: 'have the visitor be (as) or be on (on) a thing', has: { as: (v) => (v === null ? null : word(v)), on: (v) => (v === null ? null : word(v)) } },
 };
+/** The ids of those of the valley's `things` that are of `item` in the satchel, or are what it was brought to the chamber `from`. */
+export const copiesOf = (things, item, from = null) => Object.keys(things).filter((id) => (things[id].item ?? null) === item || (id === from && !things[id].item));
 /** What a place may be left to: the visitor touches it when the act is done. */
 export const PICK = 'pick';
 /** What stands in an act of a slider for where it is put. */
@@ -172,6 +177,19 @@ export function createActs(host, { shop = null } = {}) {
         async place({ item, x, z, yaw }, visitor) { const { id } = await shopOf(shop?.valley, 'valley').place(item, { x, z, yaw }, visitor); return { says: `${host.things[id].name} was put there`, ids: [id] }; },
         async keep({ id }) { const it = await shopOf(shop?.chamber, 'chamber').keep(id); return { says: `${it.name} passed its trial, and is in the satchel`, ids: [] }; },
         async fetch({ id }) { const { name } = there(id), got = await shopOf(shop?.valley, 'valley').fetch(id); return { says: `${name} is in the chamber`, ids: [], fetched: got.id }; },
+        async renew({ id }) {
+            const t = there(id), inside = shop?.chamber === host;
+            if (!shop || (!inside && !t.item)) throw new Error(`${t.name} did not come out of the satchel`);
+            const { name, ids, left } = await (inside ? shop.renew(id) : shop.renew(t.item, [id]));
+            const says = `${name} was changed ${!inside ? 'to what it is in the satchel' : ids.length === 1 ? 'where it stands in the valley' : `in ${ids.length} places in the valley`}${left.length ? `, and ${left.length} stayed as ${left.length === 1 ? 'it was' : 'they were'}: ${left[0][1]}` : ''}`;
+            return { says, ids: inside ? [] : ids };
+        },
+        butts() {
+            if (!isRange(host.course)) throw new Error('that is done in the chamber');
+            const ids = BUTTS.all.map((_, i) => `butt-${i + 1}`), stand = ids.filter((id) => host.things[id]);
+            if (stand.length) return change({ things: Object.fromEntries(stand.map((id) => [id, null])), says: 'the things to cast at were taken away' });
+            return change({ things: Object.fromEntries(BUTTS.all.map(([kind, z], i) => [ids[i], { name: KINDS[kind].name, text: moduleOf(kind, {}), kind, options: {}, does: KINDS[kind].does, x: BUTTS.x, z, yaw: round2(Math.PI / 2) }])), says: 'things to cast at were set up' });
+        },
         async discard({ item }) { if (!shop) throw new Error('there is no satchel here'); return shop.discard(item); },
         async cast({ do: _, spell, on, x, z, ...how }, visitor) {
             if (on) there(on);

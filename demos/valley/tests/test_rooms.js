@@ -2,7 +2,7 @@
 // from the one into the satchel and put from that in the other, and only the
 // one that is seen drawn.
 // Run: bro-headless demos/valley demos/valley/tests/test_rooms.js -- world
-import { check, eq, near, test, done } from "/lib/kit/test.js";
+import { check, eq, near, shot, test, done } from "/lib/kit/test.js";
 import { openPlace } from "/app/place.js";
 import { createRooms } from "/app/rooms.js";
 import { besides } from "/app/world/pair.js";
@@ -46,6 +46,16 @@ await test('a thing of the valley is brought to the chamber, and one goes with i
     await tap('To the chamber');
     await until(() => rooms.here !== valley && rooms.here.host.things.cart, 'it to be there');
     check(valley.host.things.cart, 'it stands in the valley as before');
+    const chamber = rooms.here;
+    await chamber.host.act({ do: 'put', id: 'cart', options: { wheels: 4 } });
+    await chamber.shown();
+    await until(() => /^Cart/.test(document.getElementById('right').textContent.trim()) && button('Change the one in the valley'), 'it to be in hand, and its card there');
+    if (scriptArgs.includes('shots')) console.log(shot('rooms-renew'));
+    await tap('Change the one in the valley');
+    await until(() => valley.host.things.cart.options?.wheels === 4, 'that in the valley to be as it is made here');
+    eq([valley.host.things.cart.x, valley.host.past.at(-1)], [28, 'the cart was changed']);
+    await until(() => /changed where it stands/.test(document.getElementById('told').textContent), 'it to be said');
+    await until(() => !button('Change the one in the valley'), 'it to be no more to be done');
     press('b');
     await until(() => rooms.here === valley, 'the valley');
 });

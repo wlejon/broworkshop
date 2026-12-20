@@ -4,7 +4,7 @@
 // and none of it waits for the keeper.
 import { COLOURS, colourable, measuresOf } from "/app/make/props.js";
 import { pick } from "/app/pick.js";
-import { PICK, VALUE } from "/app/world/acts.js";
+import { PICK, VALUE, copiesOf } from "/app/world/acts.js";
 import { KINDS, roomOf } from "/app/make/kinds.js";
 
 /** How many CSS px the cursor may go between down and up for a touch, rather than a look round. */
@@ -16,7 +16,7 @@ const ROUND = 72, BROAD = 0.07;
 /** How bright the rings are in the sun and in the dark. */
 const BRIGHT = [26, 0.5];
 /** What takes a moment, as it is tried first, and what is said meanwhile. */
-const SLOW = { keep: 'It is put through its trial.', fetch: 'It is brought to the chamber.', place: 'It is tried where it is to stand.' };
+const SLOW = { keep: 'It is put through its trial.', fetch: 'It is brought to the chamber.', place: 'It is tried where it is to stand.', renew: 'It is tried where it stands in the valley.' };
 const named = (name) => name.replace(/^the /, '').replace(/^./, (c) => c.toUpperCase());
 
 /** A ring that lies on the land, seen in `color`. */
@@ -51,7 +51,7 @@ function createRing(scene, land, color) {
 export function createHand(place, canvas, { self, panels, say }) {
     const { host, land, things, scene } = place, hand = new Set(), rings = new Map();
     const over = createRing(scene, land, [0.95, 0.95, 1]), spot = createRing(scene, land, [0.35, 1, 0.55]);
-    let cursor = null, down = null, under = null, looked = 0, seen = '', placing = null, dark = 0;
+    let cursor = null, down = null, under = null, looked = 0, seen = '', placing = null, dark = 0, wereOlder = 0;
     const put = new Map();
 
     const there = (id) => Boolean(host.things[id] && host.recipes[id]);
@@ -76,7 +76,7 @@ export function createHand(place, canvas, { self, panels, say }) {
         if (SLOW[a.do]) say(SLOW[a.do], 20);
         try {
             const got = await host.act(a);
-            if (got?.fetched) { const chamber = await place.rooms?.go('chamber'); if (chamber?.chamber) { const at = chamber.host.things[got.fetched]; if (at) chamber.look([at.x + 5, 2.2, at.z + 8], [at.x, 0.9, at.z]); chamber.hands.say(`${got.says}.`, 4); } return got; }
+            if (got?.fetched) { const chamber = await place.rooms?.go('chamber'); if (chamber?.chamber) { const at = chamber.host.things[got.fetched]; if (at) { chamber.look([at.x + 5, 2.2, at.z + 8], [at.x, 0.9, at.z]); chamber.hands.hand.take(got.fetched); } chamber.hands.say(`${named(got.says)}.`, 4); } return got; }
             if (!quiet || !got) say(got ? `${got.says[0].toUpperCase()}${got.says.slice(1)}${got.undone || got.again || !got.ids.length ? '.' : '. Ctrl+Z undoes it.'}` : 'There is nothing to undo.', 4);
             // (What was put down new is in hand, to be turned or moved on.)
             if (got && ((a.do === 'put' && !a.id?.length) || a.do === 'copy' || a.do === 'place')) take(got.ids[0]);
@@ -104,8 +104,16 @@ export function createHand(place, canvas, { self, panels, say }) {
         run({ ...p.a, x, z, ...(yaw === undefined ? {} : { yaw }) }, Boolean(p.id));
     }
 
+    /** How many that stand in the valley are older than the one thing in hand: of it, in the chamber; itself, if the satchel has it as it was made since. */
+    function older() {
+        const [id] = hand, t = hand.size === 1 && place.rooms ? host.things[id] : null, all = place.rooms?.valley.host.things;
+        if (!t) return 0;
+        const it = host.satchel?.find((i) => i.id === (place.chamber ? id : t.item));
+        return place.chamber ? copiesOf(all, id, t.item).filter((v) => it?.made !== t.made || all[v].version !== it.version).length : Number((it?.version ?? 0) > (t.version ?? 0));
+    }
     /** What is in hand, and what can be done with it, as a panel. */
     function card() {
+        wereOlder = older();
         const ids = [...hand].filter(there);
         if (ids.length !== hand.size) { hand.clear(); for (const id of ids) hand.add(id); }
         if (!ids.length) { panels.own('in hand', null); return; }
@@ -122,7 +130,8 @@ export function createHand(place, canvas, { self, panels, say }) {
                 ...(drives ? [[living ? 'Ride' : 'Drive', { do: 'player', on: id }]] : []), ...(living ? [['Be it', { do: 'player', as: id }]] : []),
                 ['Move', { do: 'move', id, at: PICK }], ['Copy', { do: 'copy', id, at: PICK }], ['Turn left', { do: 'turn', id, by: Math.PI / 12 }], ['Turn right', { do: 'turn', id, by: -Math.PI / 12 }],
                 ...(t.kind ? [['Smaller', { do: 'size', id, by: 0.8 }], ['Larger', { do: 'size', id, by: 1.25 }]] : []),
-                ...(!place.rooms ? [] : place.chamber ? [['Into the satchel', { do: 'keep', id }]] : [['To the chamber', { do: 'fetch', id }]]),
+                ...(!place.rooms ? [] : [place.chamber ? ['Into the satchel', { do: 'keep', id }] : ['To the chamber', { do: 'fetch', id }]]),
+                ...(wereOlder ? [[!place.chamber ? 'Bring up to date' : wereOlder === 1 ? 'Change the one in the valley' : `Change the ${wereOlder} in the valley`, { do: 'renew', id }]] : []),
                 ['Delete', { do: 'remove', ids: [id] }], ['Undo', { do: 'undo' }],
             ],
         });
@@ -174,7 +183,7 @@ export function createHand(place, canvas, { self, panels, say }) {
         update(night, asks = false) {
             dark = night;
             const t = performance.now(), { eye, yaw, pitch } = place.cam, now = [...(cursor ?? []), ...eye.map((v) => v.toFixed(1)), yaw.toFixed(3), pitch.toFixed(3)].join();
-            if (t - looked > LOOKS && (now !== seen || t - looked > 600)) { looked = t; seen = now; look(); }
+            if (t - looked > LOOKS && (now !== seen || t - looked > 600)) { looked = t; seen = now; look(); if (older() !== wereOlder) card(); }
             if (placing) placing.at = under?.at ?? placing.at;
             const at = placing?.at ?? (asks ? under?.at : null);
             spot.lie(at ? { x: at[0], z: at[2], r: placing?.r ?? 0.5 } : null, dark);

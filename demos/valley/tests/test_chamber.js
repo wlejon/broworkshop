@@ -56,6 +56,21 @@ await test('what is written is tried there, and refused there', async () => {
     check(/never came to an end/.test(e.message), e.message);
 });
 
+await test('a row of things to cast at is set up there, heeds what is cast, and is taken away again', async () => {
+    await act({ do: 'butts' });
+    const of = (kind) => Object.keys(host.things).filter((id) => /^butt-/.test(id) && host.things[id].kind === kind), [chest] = of('chest'), targets = of('target');
+    eq([of('cart').length, targets.length], [1, 2]);
+    await live(m, host, 1);
+    await act({ do: 'cast', spell: 'lightning', on: targets[0] });
+    await act({ do: 'cast', spell: 'lightning', on: chest });
+    await live(m, host, 1);
+    const { parts } = host.world.things[targets[0]], lid = host.world.things[chest].parts;
+    check(Object.values(parts).some((p) => p.tilt < -1) && Object.keys(lid ?? {}).length, JSON.stringify([parts, lid]));
+    check(!Object.values(host.world.things[targets[1]].parts ?? {}).some((p) => p.tilt), 'the other stands');
+    await act({ do: 'butts' });
+    check(!Object.keys(host.things).some((id) => /^butt-/.test(id)), 'they are still there');
+});
+
 await test('its ground stays as it is', async () => {
     const e = await refused(act({ do: 'hill', x: 0, z: 0, high: 10, wide: 30 }));
     check(/chamber/.test(e.message), e.message);

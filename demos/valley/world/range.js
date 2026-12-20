@@ -16,6 +16,8 @@ export const CANAL = { x: -26, long: 50, half: 3, deep: 1.2, pool: { z: 26, half
 /** The ramp: it rises toward -z from `z` over `long` m, and ends in the air; and the bumps, a row of them along z. */
 export const RAMP = { x: 22, z: 0, long: 14, half: 3, high: 2.2 };
 export const BUMPS = { x: 32, z: 0, long: 24, half: 3, high: 0.16, apart: 2.4 };
+/** What stands there to be cast at when it is wanted, in a row that faces the bench: [its kind, how far along z]. Each heeds being struck in its own way, but for the cart, which is thrown about, lifted and hidden as anything is. */
+export const BUTTS = { x: -14, all: [['cauldron', -9], ['chest', -6], ['target', -3], ['gong', 0], ['target', 3], ['crystals', 6], ['cart', 9.5]] };
 /** Where each is, for who asks: [its name, x, z]. */
 export const PLACES = [['bench', 0, 0], ['canal', CANAL.x, 0], ['pool', CANAL.x, CANAL.pool.z], ['ramp', RAMP.x, RAMP.z], ['bumps', BUMPS.x, 0], ['straight', 12, 0]];
 

@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 /** The chamber's own panel: what can be had of it, for trying things in. */
 const RANGE = {
     title: 'The chamber', side: 'left', text: 'What is made here touches nothing in the valley.',
-    buttons: [['By day', { do: 'time', hour: 10 }], ['By night', { do: 'time', hour: 23.5 }], ['Rain', { do: 'weather', fall: 'rain', hours: 1 }], ['Snow', { do: 'weather', fall: 'snow', hours: 1 }], ['Clear sky', { do: 'weather', fall: 'natural' }]],
+    buttons: [['By day', { do: 'time', hour: 10 }], ['By night', { do: 'time', hour: 23.5 }], ['Rain', { do: 'weather', fall: 'rain', hours: 1 }], ['Snow', { do: 'weather', fall: 'snow', hours: 1 }], ['Clear sky', { do: 'weather', fall: 'natural' }], ['Things to cast at', { do: 'butts' }]],
 };
 
 /**
@@ -41,6 +41,7 @@ export function createRooms(valley, host) {
         button.textContent = place.chamber ? 'To the valley  B' : 'To the chamber  B';
     };
     const rooms = {
+        valley,
         get here() { return here; },
         chamber: open,
         /** Go to 'chamber' or 'valley', or with nothing said to the one one is not in. */

@@ -54,7 +54,8 @@ in `shaders/spell.bk`, and their voices are made in `sounds/spells.js`. By
 B goes to the chamber and back. It is a world of its own beside the valley
 (`world/chamber.js`): a level floor ruled in metres under an open sky, with a
 straight to drive and fly from, a ramp, a row of bumps and a canal
-(`world/range.js`), and buttons for its hour and weather. It has its own Worker,
+(`world/range.js`), and buttons for its hour and weather, and for a row of things
+to cast at: targets that fall, a gong, a chest, a fire, a cart to throw about. It has its own Worker,
 record and time, so nothing that goes wrong in it can touch the valley. On the
 page only the room one is in is drawn; the other's scene is parked (`rooms.js`,
 `bench.js`).
@@ -68,7 +69,10 @@ in the satchel. Asked for in the chamber, a thing stays there and in the satchel
 
 Touch a thing in the satchel, then a place, and it is put there. The card of a
 thing in hand has *To the chamber*, which brings a copy there to be changed, and
-in the chamber *Into the satchel*. `world/shop.js` is all that goes between the
+in the chamber *Into the satchel*. Where things of it stand in the valley, its card in
+the chamber has *Change the 3 in the valley* too: each is tried where it stands, and all
+of them become what it is now, in one change that Ctrl+Z undoes. One that is older than
+the satchel's has *Bring up to date* on its own card. `world/shop.js` is all that goes between the
 two worlds. Ready-made things are put straight into the valley.
 
 N opens all that is ready-made (`catalogue.js`), by its pictures: touch one, then

@@ -63,6 +63,38 @@ await test('a thing of the valley is brought to the chamber, and taken out of th
     eq([shop.list.length, Boolean(valley.things.crate)], [0, true], 'what stands stays');
 });
 
+await test('what is changed in the chamber is changed wherever it stands in the valley, at once', async () => {
+    const t = await shop.test('post', { name: 'the post', text: CRATE, does: { opens: { part: 'lid' } } }).catch((e) => e);
+    check(t instanceof Error || t.wrong.length, 'a part it has not got opens nothing');
+    t.drop?.();
+    const put = async (text) => { const p = await shop.test('post', { name: 'the post', text }); eq(p.wrong, []); await p.keep(); };
+    await put(CRATE);
+    await shop.keep('post');
+    for (const [x, z] of [[40, 30], [46, 30]]) await there({ do: 'place', item: 'post', x, z }, me);
+    const tall = CRATE.replace('[1, 1, 1]', '[0.4, 3, 0.4]').replace('0.5,', '1.5,'), both = () => ['post', 'post2'].map((id) => valley.things[id].text === tall);
+    await put(tall);
+    eq(both(), [false, false], 'till then they stay');
+    const { says } = await inside({ do: 'renew', id: 'post' });
+    check(/in 2 places/.test(says), says);
+    eq([both(), shop.item('post').version, valley.things.post.version, valley.things.post.x], [[true, true], 2, 2, 40]);
+    await there({ do: 'undo' });
+    eq(both(), [false, false], 'both at once');
+    await there({ do: 'renew', id: 'post2' });
+    eq(both(), [false, true], 'one by itself, as the satchel has it');
+});
+
+await test('what was put straight into the valley, and bettered in the chamber, is changed where it stands', async () => {
+    // (Another lantern is in the chamber already, which has nothing to do with it.)
+    await inside({ do: 'put', kind: 'lantern', id: 'lamp', x: 30, z: 30 });
+    await there({ do: 'put', kind: 'lantern', id: 'lamp', x: 36, z: 22 });
+    const { fetched } = await there({ do: 'fetch', id: 'lamp' });
+    eq(fetched, 'lamp2');
+    await inside({ do: 'put', id: fetched, options: { tint: [0.1, 0.4, 0.1] } });
+    await inside({ do: 'renew', id: fetched });
+    eq([valley.things.lamp.options.tint, valley.things.lamp.item, valley.things.lantern.item], [[0.1, 0.4, 0.1], 'lamp2', undefined]);
+    eq((await there({ do: 'fetch', id: 'lamp' })).fetched, 'lamp2', 'and it is the same one when it is brought again');
+});
+
 // The keeper, with its lines written for it, and a page in each room.
 const log = [], lines = [], said = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], usage: { input: 100, output: 10 }, stopReason: 'stop', timestamp: 0 });
 const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall', id: `c${Math.random()}`, name, arguments: args }], usage: { input: 100, output: 10 }, stopReason: 'toolUse', timestamp: 0 });
