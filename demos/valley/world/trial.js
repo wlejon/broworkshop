@@ -250,7 +250,7 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
         go(5);
         on('with someone there');
         if (p?.me.panel) told.push(`its panel: ${JSON.stringify(p.me.panel).slice(0, 300)}`);
-        if (p?.me.riding) told.push(`it is on ${placed.get(p.me.riding.on)?.name}`);
+        if (p?.me.riding) told.push(`it ${p.me.riding.seat === undefined ? 'is on' : 'sits on'} ${placed.get(p.me.riding.on)?.name}${p.me.riding.place ? `, in its ${p.me.riding.place}` : ''}`);
         about.visitor = null;
         go(3600);
         on('after an hour');

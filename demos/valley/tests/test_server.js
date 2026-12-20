@@ -330,6 +330,14 @@ await test('ready-made things are put there, hitched, and changed by what is to 
     check(/0\.1,0\.1,0\.1/.test(host.things.horse.text) && /grazes/.test(h.text) === false, 'its look is written anew');
 });
 
+await test('who sits round a fire has a seat of their own there, wherever on it they were said to be', async () => {
+    const sits = (id, at) => ['put', { id, kind: 'villager', does: { sits: { on: 'camp', ...at } } }];
+    const [, ...told] = await served('A fire with three round it', ['put', { id: 'camp', kind: 'campfire' }], sits('ann', { at: [-1.3, 0.5, 0] }), sits('ben', { at: 'by it' }), sits('cat', {}));
+    check(told.every((t, i) => new RegExp(`it sits on the campfire, in its seat ${i + 1}`).test(t) && /It is as it should be/.test(t)), told.join(' | '));
+    for (const id of ['ann', 'ben', 'cat', 'camp']) await host.change({ thing: id, put: null });
+    for (let i = 0; i < 8; i++) await host.undo();
+});
+
 await test('the stream is made broader and a mountain raised', async () => {
     const [broad, hill, flat, none] = await served('A mountain, and a river', ['land', { what: 'stream', width: 9 }], ['land', { what: 'hill', high: 40 }], ['land', { what: 'hill', x: 200, z: 10, high: 30 }], ['land', { what: 'stream', width: 90 }]);
     check(/The stream is (8|9)/.test(broad) && /It is there/.test(hill) && /It is there/.test(flat) && /a number from 1 to 18/.test(none), [broad, hill, flat, none].join(' | '));

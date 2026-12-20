@@ -6,6 +6,7 @@ import { lacks } from "/app/server/meant.js";
 import { shotsOf } from "/app/server/views.js";
 import { hourOf, landAbout, skyOf } from "/app/server/situation.js";
 import { KINDS, moduleOf, over } from "/app/make/kinds.js";
+import { placesOn } from "/app/make/bodies.js";
 import { createActs, passTo, placeFor, streamAt, wrongWithAct } from "/app/world/acts.js";
 import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
 import { drivenAs } from "/app/world/ways.js";
@@ -150,6 +151,12 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
             }))];
         }));
     }
+    /** What sits on a thing that has seats is in the next free one, unless it is said to be somewhere well off them all: as \`does\` is then. */
+    function seated(does) {
+        const { on, place, at } = does?.sits ?? {}, seats = on && host.recipes[on] ? Object.entries(placesOn(host.recipes[on])).filter(([name]) => /^seat/.test(name)) : [];
+        if (!seats.length || place || (Array.isArray(at) && at.length === 3 && at.every(Number.isFinite) && seats.every(([, s]) => Math.hypot(s.at[0] - at[0], s.at[2] - at[2]) > 1))) return does;
+        return { ...does, sits: { on, place: 'seat' } };
+    }
     const round2 =(v) => Math.round(v * 100) / 100;
     /** Put a thing of `kind` there, or have the one there be otherwise. */
     async function put({ id, kind, name, x, z, yaw, options, does }) {
@@ -171,7 +178,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         const same = was && (!kind || kind === was.kind), of = kind ?? was.kind ?? null;
         if (options && !of) return errorResult(`${was.name} was written by hand and has no options: change its code with edit. Here you can only say what it does, its place and its name`);
         // (What it has to do with may come after it.)
-        const minds = [], all = same ? over(was.options ?? {}, options) : options ?? {}, doing = given(same ? was.does : KINDS[of].does, fitting(does, minds)), wrong = wrongWithDoes(doing, (other) => other !== id);
+        const minds = [], all = same ? over(was.options ?? {}, options) : options ?? {}, doing = given(same ? was.does : KINDS[of].does, fitting(seated(does), minds)), wrong = wrongWithDoes(doing, (other) => other !== id);
         const other = doing.pulled?.by ?? doing.sits?.on;
         if (other && !host.things[other]) {
             const like = Object.keys(host.things).filter((k) => k !== id && k.split('-').some((w) => other.split('-').includes(w)));
