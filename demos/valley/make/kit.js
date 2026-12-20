@@ -21,6 +21,8 @@ import { string } from "/app/make/string.js";
 import { loft, propeller, seat, wheel, wing } from "/app/make/parts.js";
 import { bike } from "/app/make/bike.js";
 import { chest } from "/app/make/chest.js";
+import { helicopter } from "/app/make/copter.js";
+import { jet } from "/app/make/jet.js";
 import { rails } from "/app/make/rails.js";
 import { train } from "/app/make/train.js";
 import { path } from "/app/make/path.js";
@@ -248,7 +250,18 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** An aeroplane (make/plane.js). Returns how high its pilot's eyes are. */
         plane(o) {
             if (part) throw new Error(`a plane is not made inside a part (${part})`);
-            return plane(kit, o ?? {}, want, say);
+            const { style = 'prop', ...rest } = o ?? {};
+            if (style !== 'prop' && style !== 'jet') throw new TypeError(`plane's style must be 'prop' or 'jet', not ${say(style)}`);
+            const got = style === 'jet' ? jet(kit, rest, want, say) : plane(kit, rest, want, say);
+            works = { ...works, flies: true, ...(style === 'jet' ? { tucks: true } : {}) };
+            return got;
+        },
+        /** A helicopter (make/copter.js), which hangs from its rotor. Returns how high that is, and how long its blades are. */
+        helicopter(o) {
+            if (part) throw new Error(`a helicopter is not made inside a part (${part})`);
+            const got = helicopter(kit, o ?? {}, want, say);
+            works = { ...works, flies: true, prop: { r: got.r, blades: got.blades, rotor: true } };
+            return got;
         },
         /** A motorcycle or a bicycle, on its two wheels (make/bike.js). Returns how high one sits. */
         bike(o) {
@@ -569,8 +582,9 @@ function meshed({ makes, parts }, plain) {
         if (over()) return null;
         const [shapes, mortar] = SHAPES[m.make](m, m.make === 'rock' ? Math.min(PLAINEST, plain + strewn) : plain);
         for (const [shape, of] of [...shapes.map((s) => [s, MATTERS[m.of].number]), ...(mortar ? [[mortar, MATTERS.mortar.number]] : [])]) {
-            const tint = shape.tint ?? m.tint ?? null, hair = m.hair ?? 0, key = `${m.part ?? ''}|${tint ?? ''}|${hair}`;
-            if (!groups.has(key)) groups.set(key, { part: m.part ?? null, at: m.part ? parts[m.part].at : [0, 0, 0], tint, hair, p: new Heap(Float32Array), n: new Heap(Float32Array), uv: new Heap(Float32Array), c: new Heap(Float32Array), i: new Heap(Uint32Array) });
+            // (What is seen through is drawn by itself.)
+            const tint = shape.tint ?? m.tint ?? null, hair = m.hair ?? 0, clear = of === MATTERS.pane.number ? MATTERS.pane.clear : 0, key = `${m.part ?? ''}|${tint ?? ''}|${hair}|${clear}`;
+            if (!groups.has(key)) groups.set(key, { part: m.part ?? null, at: m.part ? parts[m.part].at : [0, 0, 0], tint, hair, clear, p: new Heap(Float32Array), n: new Heap(Float32Array), uv: new Heap(Float32Array), c: new Heap(Float32Array), i: new Heap(Uint32Array) });
             const g = groups.get(key);
             const { p, n, q, i } = put(shape, m.at, m), count = p.length / 3, from = g.p.n / 3, own = ((shape.twin ? number : ++number) * 0.618034) % 1;
             triangles += i.length / 3;
@@ -596,6 +610,6 @@ function meshed({ makes, parts }, plain) {
     if (triangles > MOST.triangles) throw new RangeError(`a thing is drawn with ${MOST.triangles} triangles at most, and this takes ${triangles}: ${Object.entries(cost).sort((a, b) => b[1].of - a[1].of).slice(0, 3).map(([make, { n, of }]) => `${of} for its ${n} ${make}${n > 1 ? 's' : ''}`).join(', ')}. Have fewer of those, or simpler, or make some of it a thing of its own`);
     return {
         triangles, spans,
-        groups: [...groups.values()].map(({ part, at, tint, hair, p, n, uv, c, i }) => ({ part, at, tint, hair, data: { positions: p.done, normals: n.done, uvs: uv.done, colors: c.done, indices: i.done } })),
+        groups: [...groups.values()].map(({ part, at, tint, hair, clear, p, n, uv, c, i }) => ({ part, at, tint, hair, clear, data: { positions: p.done, normals: n.done, uvs: uv.done, colors: c.done, indices: i.done } })),
     };
 }

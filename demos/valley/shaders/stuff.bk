@@ -258,6 +258,11 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         color = tinted(vec3<f32>(0.012, 0.014, 0.016));
         rough = 0.05;
         drinks = 0.0;
+    } else if (what == 36) {
+        // (Seen through: things.js draws it so much there as matters.js says, and what it mirrors whole.)
+        color = tinted(vec3<f32>(0.1, 0.13, 0.13));
+        rough = 0.04;
+        drinks = 0.0;
     } else if (what == 22) {
         color = tinted(vec3<f32>(0.44, 0.58, 0.66)) * (0.75 + 0.4 * hand.x);
         rough = 0.12 + 0.3 * close.x;

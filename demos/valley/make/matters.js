@@ -32,6 +32,7 @@ export const MATTERS = {
     earth: { number: 20, is: 'brown earth' },
     turf: { number: 24, hair: 0.12, is: 'living grass, 0.12 high or as high as the option hair says: for banks, mounds and green roofs' },
     glass: { number: 21, is: 'dark smooth glass, or a wet eye' },
+    pane: { number: 36, clear: 0.16, is: 'clear glass that is seen through: windows, canopies, bottles; takes a tint' },
     ice: { number: 22, is: 'pale blue ice' },
     crystal: { number: 35, is: 'clear bright stone with a light in it, in its tint: gems, magic crystals' },
     glow: { number: 23, is: 'shines by itself, in its tint: a flame, an eye in the dark, a lamp' },

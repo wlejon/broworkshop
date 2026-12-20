@@ -82,8 +82,8 @@ export function createThings(scene, { textures, size, footing, land }) {
             }
             return parts.get(name).node;
         };
-        await Promise.all(groups.map(async ({ part, tint, hair, data }) => {
-            const mesh = new Mesh(data), how = { name: thing.id, castsShadow: true, doubleSided: true, vertexColorTint: true };
+        await Promise.all(groups.map(async ({ part, tint, hair, clear, data }) => {
+            const mesh = new Mesh(data), how = { name: thing.id, castsShadow: !clear, doubleSided: true, vertexColorTint: true, ...(clear ? { color: [1, 1, 1, clear] } : {}) };
             const node = hair ? scene.createSkinnedMesh({ ...how, mesh, skin: stiff(data.positions.length / 3), coat: coatOf(hair) }) : scene.createMesh({ ...how, data: mesh });
             partOf(part).add(node);
             await hook(node, 'stuff', { tint: tint ? [...tint, 1] : [0, 0, 0, 0], lit: 1, wet, size }, textures);
@@ -190,18 +190,25 @@ export function createThings(scene, { textures, size, footing, land }) {
                     // (As fast as its engine runs, slowed down to what can be seen to turn.)
                     const { run } = body;
                     if (/^(prop|fan)/.test(name) && !own && (run ? me.now || run.still < 5 : me.air || Math.abs(me.going ?? 0) > 0.3)) was.roll = part.spun = ((part.spun ?? 0) + (run?.rpm ? 9 + 20 * run.rpm / body.home.recipe.works.engine.redline : 23) * dt) % (2 * Math.PI);
+                    // (A rotor goes round upright, slowly while its engine only idles, and the tail's faster about its own axle.)
+                    if (/rotor$/.test(name) && run?.rpm && (me.now || run.still < 5)) {
+                        const { idle, redline } = body.home.recipe.works.engine, tail = name !== 'rotor', q = Math.max(0, (run.rpm - idle) / (redline - idle));
+                        was[tail ? 'tilt' : 'yaw'] = part.spun = ((part.spun ?? 0) + (tail ? 1.7 : 1) * (4 + 24 * Math.sqrt(q)) * dt) % (2 * Math.PI);
+                    }
+                    // (The wheels of what draws them up go into it in the air.)
+                    if (body.home.recipe.works?.tucks && /^(wheel|gear)/.test(name)) part.tuck = Math.max(0, Math.min(1, (part.tuck ?? 0) + (me.air ? 0.7 : -1.4) * dt));
                     let turn = turnOf(was);
                     if (part.goes) {
                         const held = heldAt(body, part);
                         part.at = held.at;
                         if (!part.goes.level) turn = after(held.turn, turn);
                     }
-                    part.node.setPosition(part.at[0] + was.x, part.at[1] + was.y, part.at[2] + was.z);
+                    part.node.setPosition(part.at[0] + was.x, part.at[1] + was.y + 0.7 * (part.tuck ?? 0), part.at[2] + was.z);
                     part.node.setRotation(...turn);
                     part.turn = turn;
                     const { when } = body.home.recipe.parts[name] ?? {};
                     // (Dark glass is not seen by who looks out through it.)
-                    part.node.visible = to.shown !== false && !(me.inside && name === 'glass') && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
+                    part.node.visible = to.shown !== false && !(part.tuck === 1) && !(me.inside && name === 'glass') && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
                 }
                 for (const a of body.airs) {
                     const part = body.parts.get(a.part), own = part ? turned(part.turn, a.at).map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);

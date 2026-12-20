@@ -146,7 +146,7 @@ export function car(kit, o, want, say) {
         // (What is behind the last seat, under its rear window.)
         if (!style.bed && !style.blind && z4 < rear - 0.3) kit.sheet([rear - 0.32, z4].map((z) => steps(-1, 1, 6).map((u) => [u * shoulder(z), top(z) - 0.01, z])), { of: 'leather', tint: [0.09, 0.08, 0.08], smooth: false });
     } else if (boxy > 0.5) kit.tube([[-edge(z3)[0] + 0.06, belt - 0.1, z3], [-edge(z3)[0] + 0.07, roof - 0.12, z3], [-edge(z3)[0] + 0.2, roof, z3], [edge(z3)[0] - 0.2, roof, z3], [edge(z3)[0] - 0.07, roof - 0.12, z3], [edge(z3)[0] - 0.06, belt - 0.1, z3]], 0.032, black);
-    kit.part('glass', {}, (k) => { for (const g of glass) k.sheet(g, { of: 'glass', thick: 0.008, smooth: false }); });
+    kit.part('glass', {}, (k) => { for (const g of glass) k.sheet(g, { of: 'pane', thick: 0.008, smooth: false }); });
 
     if (style.bed) {
         const back = z4 - 0.03, deck = Math.max(low + 0.12, R + r - 0.1);

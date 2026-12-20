@@ -126,6 +126,60 @@ await test('a motorbike steers by its fork, leans into its bends, and stands up 
     press('e');
 });
 
+await test('a helicopter rises once its rotor is up to it, stands in the air, goes where it is sent, and comes down', async () => {
+    await put('copter', 'helicopter', -30, -60, 0);
+    await p.shown();
+    self.become({ on: 'copter' });
+    cam.yaw = Math.PI; cam.pitch = 0;
+    await hold([], 1);
+    const it = () => me('copter'), from = { ...it() }, over = () => it().y - p.land.landAt(it().x, it().z);
+    check(!it().air, 'it goes up by itself');
+    await hold([' '], 0.3);
+    check(!it().air, 'it wants no time to be up to it');
+    await hold([' '], 5);
+    check(it().air && over() > 5, `it has not risen: ${over()}`);
+    await hold([], 3);
+    const { y } = it();
+    await hold([], 3);
+    check(Math.abs(it().y - y) < 0.3 && Math.hypot(it().x - from.x, it().z - from.z) < 0.5, `it does not stand: ${it().y - y}, ${it().x - from.x}, ${it().z - from.z}`);
+    await hold(['w'], 4);
+    look('drive-copter');
+    check(it().going > 8 && it().z > from.z + 15 && it().air.climb < -0.05, `on: ${JSON.stringify(it())}`);
+    const x = it().x;
+    await hold(['d'], 4);
+    check(Math.abs(it().going) < 3 && it().x < x - 5 && it().air.bank < 0, `to its right: ${JSON.stringify(it())}`);
+    await hold(['s'], 2);
+    const { spun } = p.things.shown.get('copter').body.parts.get('rotor');
+    check(spun > 0, 'its rotor turns');
+    let down = 0;
+    for (; down < 40 && it().air; down++) await hold(['x'], 0.5);
+    check(!it().air && Math.abs(over()) < 1 && it().going === 0, `down after ${down / 2} s: ${JSON.stringify(it())}`);
+    // Left in the air it comes down by itself, where it is.
+    await hold([' '], 5);
+    press('e');
+    const left = { ...host.world.things.copter };
+    await hold([], 20);
+    const lies = host.world.things.copter;
+    check(!lies.air && Math.hypot(lies.x - left.x, lies.z - left.z) < 3 && Math.abs(lies.y - p.land.landAt(lies.x, lies.z)) < 1, `left: ${JSON.stringify(lies)}`);
+});
+
+await test('a jet takes off, and its wheels go up into it', async () => {
+    await put('jet', 'jet', 34, -140, Math.PI);
+    await p.shown();
+    self.become({ on: 'jet' });
+    cam.yaw = 0; cam.pitch = 0;
+    const wheel = () => p.things.shown.get('jet').body.parts.get('wheel 1').node.visible;
+    await hold([], 0.5);
+    check(wheel(), 'it has no wheels');
+    let ran = 0;
+    for (; ran < 30 && !me('jet').air; ran += 0.5) await hold(['w', ' '], 0.5);
+    check(me('jet').air, `it has not left the ground in ${ran} s`);
+    await hold(['w', ' '], 3);
+    look('drive-jet');
+    check(me('jet').going > 15 && !wheel(), `it goes ${me('jet').going} m/s, its wheels ${wheel() ? 'down' : 'up'}`);
+    press('e');
+});
+
 await test('one rides along on a train, whose rods go with its wheels', async () => {
     await put('line', 'rails', 0, -150, 0);
     for (const [id, kind, does] of [['loco', 'train', { runs: { on: 'line', speed: 5 }, drives: { how: 'roll' } }], ['coach', 'carriage', { pulled: { by: 'loco' }, drives: { how: 'roll' } }]]) await host.change({ thing: id, put: { name: kind, text: moduleOf(kind), x: 17, z: -150, yaw: 0, does } });

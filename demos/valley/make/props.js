@@ -21,6 +21,7 @@ const MEASURES = {
     bike: [['long', 'Length', 2.1, 1.3, 3.6]],
     rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],
+    helicopter: [['long', 'Length', 9, 4, 18], ['blades', 'Blades', 2, 2, 6]],
     table: [['long', 'Length', 3, 0.8, 12]],
     tree: [['high', 'Height', 7, 1, 25], ['leaves', 'Leaves', 1, 0, 1]],
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
@@ -32,7 +33,7 @@ const MEASURES = {
     balloon: [['high', 'Height', 12, 6, 30]],
 };
 /** Options that are a count, and those that are no length: neither grows with the thing. */
-const COUNTS = ['arches', 'masts', 'wings'], SHARES = ['pitch', 'leaves', 'bright'];
+const COUNTS = ['arches', 'masts', 'wings', 'blades'], SHARES = ['pitch', 'leaves', 'bright'];
 /** What else of a beast is in metres. */
 const LONG = { beast: ['long', 'hair', 'neck.long', 'head.long', 'ears.long', 'tail.long', 'tail.thick', 'horns.long', 'horns.thick', 'wings.span'], bird: ['long'], ship: ['wide', 'high', 'tall'], tree: ['wide', 'thick'], car: ['over'], balloon: ['wide'], bridge: ['long'], castle: ['deep'] };
 /** Makers that have no colour of their own to say. */
@@ -47,7 +48,9 @@ const within = (path, v) => path.split('.').reduceRight((inner, k) => ({ [k]: in
 export function measuresOf(kind, options = {}) {
     const { make, is } = KINDS[kind] ?? {}, now = over(is ?? {}, options);
     const own = make === 'car' ? STYLES[now.style ?? 'saloon'] : make === 'bike' ? BIKE_STYLES[now.style ?? 'roadster'] : {};
-    return (MEASURES[make] ?? []).map(([key, label, usual, least, most]) => {
+    // (A jet has one wing to each side, and is longer.)
+    const all = make === 'plane' && now.style === 'jet' ? [['long', 'Length', 10, 5, 24], ['span', 'Wing span', 6.8, 3, 24]] : MEASURES[make] ?? [];
+    return all.map(([key, label, usual, least, most]) => {
         if (make === 'magic') [usual, least, most] = HIGHS[now.kind ?? 'staff'];
         // (A bird told how long it is has a span that goes with that.)
         if (make === 'bird' && now.long) [least, most] = [Math.max(least, 0.52 * now.long), Math.min(most, 4.9 * now.long)];

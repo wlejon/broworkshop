@@ -15,7 +15,7 @@ const LOUD = { petrol: [1.1, 0.34], diesel: [1.2, 0.5], steam: [1.3, 0.4], elect
 const LOADS = [0.08, 1], ONCE = ['shift', 'start', 'thud', 'crash'], clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const keyOf = (works) => JSON.stringify([works.engine, works.prop ?? null]);
 /** The propeller's revs: its engine's, geared down to what its tips bear. */
-const propAt = ({ engine, prop }, rpm) => rpm * Math.min(1, 2900 / prop.r / engine.redline);
+const propAt = ({ engine, prop }, rpm) => rpm * Math.min(1, (prop.rotor ? 1950 : 2900) / prop.r / engine.redline);
 
 /**
  * The machines' sounds in `ctx`: { of(body, me) -> { key: { clip, near, gain, at, s, rate } }, the loops it is

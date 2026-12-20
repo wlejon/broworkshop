@@ -15,6 +15,7 @@ import { ROLES, behindOf, stepWith, wrongWithDoes, wrongWithPanel } from "/app/w
 import { laidAt, trackOf } from "/app/world/track.js";
 import { createCasting } from "/app/world/spells.js";
 import { goesOnWheels, liesOn, rolls } from "/app/world/wheels.js";
+import { planesOn } from "/app/world/flight.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -335,7 +336,7 @@ export function start(rules, things) {
     const floorBut = (own) => { const others = about.solids.filter((s) => s !== own); return (x, z) => Math.max(0, topAt(others, x, z, about.land.landAt(x, z))); };
     /** What `p` flew is left in the air: s on it is lower, going round as what has wings must, till it stands: then true. */
     const settles = (p, s) => {
-        const { me } = p, floorAt = floorBut(p.solid), winged =Object.keys(p.recipe.parts).some((name) => /^prop/.test(name));
+        const { me } = p, floorAt = floorBut(p.solid), winged = planesOn(p.recipe);
         for (let dt = MOMENT; s > 1e-6; s -= dt) {
             dt = Math.min(dt, s);
             const low = floorAt(me.x, me.z), over = me.y - low, speed = winged ? clamp(6 + 0.4 * over, 6, 16) : 0;

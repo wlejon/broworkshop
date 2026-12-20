@@ -53,7 +53,7 @@ export function plane(kit, o, want, say) {
     kit.box([0.6 * k, 0.26 * k, 0.04], { at: [0, fore - 0.22 * k, hole[1] - 0.04 * k], ...wood });
     for (const x of [-0.16, 0, 0.16]) kit.turned([[0, 0], [0.055 * k, 0], [0.055 * k, 0.012], [0, 0.012]], { at: [x * k, fore - 0.19 * k, hole[1] - 0.065 * k], tilt: -Math.PI / 2, of: 'bone' });
     kit.tube([[0, sit - 0.25, seats + 0.34], [0, sit + 0.2, seats + 0.28]], 0.016, { of: 'steel' });
-    kit.part('glass', {}, (p) => p.sheet([0, 1].map((t) => [-1, -0.6, 0, 0.6, 1].map((u) => [u * (0.3 - 0.05 * t) * k, fore + (t ? 0.26 * (1 - 0.25 * u * u) : -0.02 - 0.1 * u * u) * k, hole[1] + (0.16 * (1 - u * u) - 0.12 * t) * k])), { of: 'glass', thick: 0.008 }));
+    kit.part('glass', {}, (p) => p.sheet([0, 1].map((t) => [-1, -0.6, 0, 0.6, 1].map((u) => [u * (0.3 - 0.05 * t) * k, fore + (t ? 0.26 * (1 - 0.25 * u * u) : -0.02 - 0.1 * u * u) * k, hole[1] + (0.16 * (1 - u * u) - 0.12 * t) * k])), { of: 'pane', thick: 0.008 }));
 
     // What it stands on.
     const r = 0.3 * k, zg = z(0.19);

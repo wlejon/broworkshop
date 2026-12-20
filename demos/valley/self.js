@@ -4,9 +4,10 @@
 // has it (hub.js, core.js); what it draws comes after it here too.
 import { beastEye } from "/app/make/beast.js";
 import { placesOn } from "/app/make/bodies.js";
+import { hoverOn, hoversOn, planesOn } from "/app/world/flight.js";
 import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
-import { goesOnWheels, placeOn, rollOn, rolls } from "/app/world/wheels.js";
+import { goesOnWheels, liesOn, placeOn, rollOn, rolls } from "/app/world/wheels.js";
 import { spins } from "/app/world/works.js";
 
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -41,9 +42,9 @@ export function createSelf(place) {
     /** The thing one has in hand, or null: none, if one is only carried. */
     const driven = () => (held() && self.how !== 'ride' ? leads(held()) : null);
     const wayOf = (id) => { const d = host.things[id]?.does?.drives, how = self.how ?? d?.how ?? (winged(id) ? 'fly' : 'walk'), [walk, run] = PACES[how] ?? PACES.walk; return { how, speed: self.speed ?? d?.speed ?? walk, run: self.run ?? d?.run ?? run }; };
-    /** Whether `id` has an engine's propeller: it flies only as fast as it must. */
-    const planes = (id) => !winged(id) && Object.keys(host.recipes[id]?.parts ?? {}).some((name) => /^prop/.test(name));
-    const motors = (id) => wayOf(id).how === 'roll' && goesOnWheels(host.recipes[id]) || planes(id);
+    /** Whether `id` flies on wings by an engine, and only as fast as it must; or hangs from a rotor. */
+    const planes = (id) => !winged(id) && planesOn(host.recipes[id]), hovers = (id) => hoversOn(host.recipes[id]);
+    const motors = (id) => wayOf(id).how === 'roll' && goesOnWheels(host.recipes[id]) || planes(id) || hovers(id);
     /** How wide, high and deep the thing `id` is by itself. */
     const boxOf = (id) => { const b = things.shown.get(id)?.body?.box; return b ? [b[3] - b[0], b[4] - b[1], b[5] - b[2]] : [1.8, 1.4, 4]; };
     /** One's view goes round with what one drives, and back behind it when one has not looked about for a while. */
@@ -102,11 +103,18 @@ export function createSelf(place) {
         const fast = keys.has('shift') ? run : speed, way = f || r ? Math.atan2(Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * r, -Math.cos(cam.yaw) * f + Math.sin(cam.yaw) * r) : me.yaw, bend = bent(way - me.yaw);
         const floor = (x, z) => { const s = standing(solids, x, z, me.y, tread(x, z), tall); return { ...s, y: Math.max(s.y, -0.55 * high) }; };
         const climbs = rises(keys) + f * Math.sin(cam.pitch) * (Math.abs(cam.pitch) > 0.12 ? 1 : 0);
-        const plane = how === 'fly' && planes(id), yaw0 = me.yaw;
-        if (how === 'fly' && !me.air && (plane ? me.going > LIFTS * speed && (climbs > 0.1 || me.going > 0.95 * speed) : climbs > 0.1 || !winged(id))) Object.assign(me, { air: { bank: 0, climb: 0, flap: 1 }, up: plane ? 1.5 : me.up, steer: 0 });
+        const plane = how === 'fly' && planes(id), hangs = how === 'fly' && hovers(id), yaw0 = me.yaw;
+        if (how === 'fly' && !hangs && !me.air &&(plane ? me.going > LIFTS * speed && (climbs > 0.1 || me.going > 0.95 * speed) : climbs > 0.1 || !winged(id))) Object.assign(me, { air: { bank: 0, climb: 0, flap: 1 }, up: plane ? 1.5 : me.up, steer: 0 });
         if (how === 'roll' || (plane && !me.air)) {
             rollOn(me, dt, { gas: f, turn: r, brake: keys.has(' ') && !plane, speed: plane ? run : fast, fastest: run, recipe: host.recipes[id], size: boxOf(id), floor, wet: host.world.sky?.wet ?? 0 });
             follow(me, yaw0, dt);
+        } else if (hangs) {
+            const lowAt = (x, z) => Math.max(0, standing(solids, x, z, me.y, land.landAt(x, z), tall).y), low = lowAt(me.x, me.z);
+            const [dx, dz] = hoverOn(me, dt, { f, r, rise: rises(keys), look: Math.PI - cam.yaw, fast, works: host.recipes[id].works, low });
+            if (!fullAt(solids, me.x + dx, me.z + dz, me.y + 0.3, me.y + tall)) { me.x += dx; me.z += dz; } else me.drift = [0, 0];
+            if (me.air) me.y = Math.min(me.y + me.up * dt, Math.max(0, land.landAt(me.x, me.z)) + HIGHEST);
+            // (Down, it stands on its skids as the ground lies; they may be lower than that is under its middle as it leaves it.)
+            if (!me.air || (me.up <= 0 && me.y <= lowAt(me.x, me.z)))Object.assign(me, { up: 0, air: null, drift: [0, 0], going: 0, turn: 0, ...liesOn(host.recipes[id], boxOf(id), me, lowAt) });
         } else if (plane) {
             // (It goes where one looks, or round as it is leant; and never so slowly that it would fall.)
             const most = Math.min(1.1, 11 / Math.max(5, me.going)), low = Math.max(0, standing(solids, me.x, me.z, me.y, land.landAt(me.x, me.z), tall).y);
@@ -284,6 +292,7 @@ export function createSelf(place) {
         /** What the keys do now, in a line, or ''. */
         get hint() {
             const id = held(), { near } = me, goes = id && driven();
+            if (goes && there(goes) && hovers(goes)) return `E to get off   C to see ${behind ? 'from its seat' : 'it from behind'}   Space to rise, X to sink, W and S on and back, A and D aside, the mouse to turn`;
             if (goes && there(goes) && motors(goes)) return `E to get off   C to see ${behind ? 'from its seat' : 'it from behind'}   W to go, S to brake, A and D to steer${planes(goes) ? all.get(goes)?.air ? ', Space up, X down' : ', Space to take off at speed' : ', Space its hand brake, Shift faster'}`;
             if (carries && there(carries)) return `E to put down ${host.things[carries].name}`;
             if (near?.takes) return `E to take up ${near.name}`;
