@@ -7,6 +7,7 @@ import { SPEECH } from "/app/net/wire.js";
 import { createCatalogue } from "/app/catalogue.js";
 import { createCraft } from "/app/craft.js";
 import { createDash } from "/app/dash.js";
+import { showHint } from "/app/hints.js";
 import { createPanels } from "/app/panels.js";
 import { createSatchel } from "/app/satchel.js";
 import { createHand } from "/app/select.js";
@@ -146,7 +147,7 @@ export function createHands(place, canvas) {
             panels.update();
             dash.update();
             const hint = [self.hint || hand.hint, craft.hint].filter(Boolean).join('   ') || 'N for things   Q for spells   I for the satchel';
-            if (hint !== hinted) $('keys').textContent = hinted = hint;
+            if (hint !== hinted) showHint($('keys'), hinted = hint);
             place.sound?.hush(mic.recording ? 0.04 : t < speaks ? 0.45 : 1);
             const busy = $('about').classList.contains('shown');
             if (saysUntil && t > saysUntil) { saysUntil = 0; $('told').classList.remove('shown'); }

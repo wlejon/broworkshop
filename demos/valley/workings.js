@@ -88,6 +88,8 @@ export function createWorkings(place, { own, others, boxOf }) {
                 run({ do: 'move', id, x: Math.round(it.x * 100) / 100, z: Math.round(it.z * 100) / 100, yaw: Math.round(Math.atan2(Math.sin(it.yaw), Math.cos(it.yaw)) * 100) / 100 }).then(() => { it.until = Math.min(it.until, 0.6); });
             }
         },
+        /** Its hook: { over: m it is, or what hangs on it, over what is under it; holds: what that is called, or '' }, or null. */
+        get hook() { if (!seen) return null; const [x, y, z] = seen.at; return { over: Math.max(0, y - (load ? SLING + boxOf(load.id)[1] : 0) - groundAt(x, z)), holds: load ? names(load.id) : '' }; },
         /** What F does now, in words. */
         hint(id) {
             const recipe = host.recipes[id];

@@ -253,7 +253,7 @@ export function createSelf(place) {
         /** How the engine one drives runs, or null without one: { going, run (world/works.js), works, over: how high it is over the ground }. */
         get engine() {
             const id = driven(), it = id && all.get(id), works = it && there(id) && host.recipes[id].works;
-            return works && it.run ? { going: it.going, run: it.run, works, over: Math.max(0, it.y - Math.max(0, land.landAt(it.x, it.z))) } : null;
+            return works && it.run ? { hook: worksNow(id) ? workings.hook : null, going: it.going, run: it.run, works, over: Math.max(0, it.y - Math.max(0, land.landAt(it.x, it.z))) } : null;
         },
         /** For the server: where one has what one drives, and what that draws. */
         get driven() { return Object.fromEntries([...all, ...own].map(([id, { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null, work }]) => [id, { x, y, z, yaw, going, turn, tilt, roll, ...(steer === undefined ? {} : { steer }), ...(work ? { work } : {}), air }])); },

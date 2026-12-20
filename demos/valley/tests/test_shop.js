@@ -8,6 +8,7 @@ import { openChamber } from "/app/world/chamber.js";
 import { createLand } from "/app/world/land.js";
 import { CANAL } from "/app/world/range.js";
 import { createShop } from "/app/world/shop.js";
+import { drivenAs } from "/app/world/ways.js";
 import { openDoor } from "/app/server/door.js";
 import { createHub } from "/app/server/hub.js";
 import { createKeeper } from "/app/server/keeper.js";
@@ -150,6 +151,21 @@ await test('asked for in the chamber, it is there and in the satchel, and the va
     eq([Object.keys(valley.things).join(), chamber.things.box.x, shop.item('box').name], [was, 6, 'the box']);
     const back = await serve('valley', 'Put the box there', does('put', { id: 'box', x: 50, z: 24 }));
     check(/from the satchel/.test(back) && valley.things.box.x === 50, back);
+});
+
+await test('a machine made in the chamber stands clear of what is there, and is driven though nobody said so', async () => {
+    const lift = (more) => `export function look(kit) { kit.box([1, 1, 2], { at: [0, 0.9, 0], of: 'enamel' }); ${more} kit.spot('driver', [0, 1.4, 0], { seat: 0.3 }); }`;
+    const arm = "kit.part('arm', { at: [0, 1.4, 1], by: 'raise', y: [0, 1.5] }, (k) => k.box([0.8, 0.1, 1], { at: [0, 0, 0.5], of: 'steel' }));", wheels = 'for (const x of [-0.6, 0.6]) for (const z of [-0.7, 0.7]) kit.wheel({ at: [x, 0.33, z] });';
+    const { x, z } = chamber.things.box;
+    await serve('chamber', 'A lift here', does('make', { id: 'lift', name: 'the lift', x, z, yaw: 0, code: lift("kit.box([1, 0.5, 1], { at: [0, 0.25, 0], of: 'steel' }); " + arm) }));
+    check(Math.hypot(chamber.things.lift.x - x, chamber.things.lift.z - z) > 3, `it is at ${chamber.things.lift.x}, ${chamber.things.lift.z}, and the box at ${x}, ${z}`);
+    eq(chamber.things.lift.does, { drives: { how: 'work', seat: 'driver' } });
+    eq(shop.item('lift').does, chamber.things.lift.does, 'and so it is carried');
+    await serve('valley', 'A truck with a lift', does('make', { id: 'truck', name: 'the truck', x: 60, z: 30, yaw: 0, code: lift(wheels + arm) }));
+    eq(valley.things.truck.does, { drives: { how: 'roll', seat: 'driver' } });
+    // (How fast it goes was said, and is kept.)
+    eq(drivenAs(valley.recipes.truck, { drives: { speed: 4 } }), { drives: { how: 'roll', seat: 'driver', speed: 4 } });
+    eq([drivenAs(valley.recipes.truck, { drives: { how: 'walk' } }), drivenAs(chamber.recipes.box, null)], [null, null]);
 });
 
 clearInterval(ticking);

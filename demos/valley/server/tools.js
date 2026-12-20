@@ -7,6 +7,7 @@ import { hourOf, landAbout, skyOf } from "/app/server/situation.js";
 import { KINDS, moduleOf, over } from "/app/make/kinds.js";
 import { createActs, passTo, placeFor, streamAt, wrongWithAct } from "/app/world/acts.js";
 import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
+import { drivenAs } from "/app/world/ways.js";
 import { minds as lives } from "/app/world/shop.js";
 import { SPELLS } from "/app/world/spells.js";
 import { errorResult, textResult } from "/lib/kit/agent.js";
@@ -57,12 +58,18 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
             progress?.step(called, { trial: 'refused, and mended' });
             return errorResult(`${was ? 'it was not changed' : 'it was not made'}, and the ${room} is as it was. ${where}${e.message}${e.thing === code ? cited(whole.text, e.line) : ''}${keep()}`);
         };
+        /** A machine that is to be driven and was not said to be is (world/ways.js): whether that was so. */
+        const driven = (recipe) => { const does = drivenAs(recipe, whole.does); if (does) whole.does = put.does = does; return Boolean(does); };
+        // (In the chamber what is new stands clear of the rest, but for what is put in the water.)
+        if (!was && seen && shop?.chamber === host && Number.isFinite(whole.x) && Number.isFinite(whole.z) && land().pastEdge(whole.x, whole.z) >= 1) Object.assign(put, shop.clearing(whole.x, whole.z));
         // (What is newly written is tried in the chamber, at length, and comes from there by way of the satchel.)
         const carried = shop?.valley === host && seen;
         if (carried && whole.text !== was?.text && whole.text !== shop.item(item)?.text) {
             progress?.step(called, { trial: 'in the chamber' });
             try {
-                const l = land(), c = await shop.test(item, parts(whole), Number.isFinite(whole.x) && Number.isFinite(whole.z) && l.pastEdge(whole.x, whole.z) < 1);
+                const l = land(), test = () => shop.test(item, parts(whole), Number.isFinite(whole.x) && Number.isFinite(whole.z) && l.pastEdge(whole.x, whole.z) < 1);
+                let c = await test();
+                if (!c.wrong.length && driven(c.recipe)) { c.drop(); c = await test(); }
                 if (c.wrong.length) { c.drop(); throw new Error(c.wrong.join('; ')); }
                 await c.keep();
                 await shop.keep(item, c.report);
@@ -74,7 +81,9 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         /** It is sound, and only where it was to stand does it not do. */
         const unplaced = (why) => { keep(); tell(false, why); progress?.step(called, { stands: 'not where it was to be' }); return errorResult(`it is well made, and is in the satchel, but cannot stand there: ${why}. Put it elsewhere, with edit {id: '${id}', x, z}, or change it with edit.`); };
         try {
-            t = await host.try({ thing: id, put: same ? { ...put, item, version: held.version } : put }, visitor()?.at ?? null, { brief: !seen || Boolean(proven && !lives(whole.text)) });
+            const test = () => host.try({ thing: id, put: same ? { ...put, item, version: held.version } : put }, visitor()?.at ?? null, { brief: !seen || Boolean(proven && !lives(whole.text)) });
+            t = await test();
+            if (t && !t.report.notes.some((n) => n.wrong) && driven(t.recipe)) { t.drop(); t = await test(); }
         } catch (e) { return same && e.thing === id ? unplaced(e.message) : refuse(e, id); }
         const { recipe } = t, wrong = t.report.notes.filter((n) => n.wrong).map((n) => n.wrong);
         if (wrong.length) {

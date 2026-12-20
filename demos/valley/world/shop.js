@@ -38,6 +38,15 @@ export function createShop({ valley, chamber, store = null, onChange = () => {} 
             const all = wet ? WET : DRY, free = all.find(([x, z]) => !Object.values(chamber.world.things).some((t) => Math.hypot(t.x - x, t.z - z) < 5)), [x, z] = free ?? all[turn++ % all.length];
             return { x, z, yaw: 0 };
         },
+        /** The place in the chamber nearest to x, z where what is yet to be made stands clear of all that is there: { x, z }. */
+        clearing(x, z) {
+            const others = Object.entries(chamber.world.things).map(([id, t]) => { const [w, , d] = items[chamber.things[id]?.item ?? id]?.size ?? [2, 2, 2]; return [t.x, t.z, Math.min(6, Math.max(w, d) / 2)]; });
+            for (let r = 0; r < 60; r += 2) for (let i = 0; i < Math.max(1, 3 * r); i++) {
+                const a = 2 * Math.PI * i / Math.max(1, 3 * r), at = [x + r * Math.sin(a), z + r * Math.cos(a)];
+                if (others.every(([ox, oz, far]) => Math.hypot(ox - at[0], oz - at[1]) > far + 3)) return { x: round2(at[0]), z: round2(at[1]) };
+            }
+            return { x, z };
+        },
         /** Try the thing `id` in the chamber as `put` has it, where it has room there: host.try's, but that what only its place there is to blame for is not held against it. */
         async test(id, put, wet = false) {
             const spot = shop.spot(id, wet), crowd = Object.entries(chamber.things).filter(([other, t]) => other !== id && Math.hypot(t.x - spot.x, t.z - spot.z) < 2).map(([other]) => other);
