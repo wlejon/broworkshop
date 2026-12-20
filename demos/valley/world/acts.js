@@ -87,9 +87,13 @@ export function streamAt(land, x, z) {
     return { x: land.middle(z0), z: z0, yaw: Math.atan(bend) };
 }
 
-/** The yaw, of one at (x, z) that reaches `long` m, with which it goes down the hill the farthest and ends on dry land; or null on the level. `than`: a yaw that will do if it goes down at least half as far. */
-export function downFrom(land, x, z, long, than = null) {
-    const down = (yaw) => { const end = land.landAt(x + long * Math.sin(yaw), z + long * Math.cos(yaw)); return end < 0.1 ? -1 : land.landAt(x, z) - end; };
+/**
+ * The yaw, of one at (x, z) that reaches `long` m, with which it goes down the hill the farthest and ends on dry land, by none
+ * of `others` ([{ x, z }]); or null on the level. `than`: a yaw that will do if it goes down at least half as far.
+ */
+export function downFrom(land, x, z, long, than = null, others = []) {
+    const by = (yaw) => others.some((o) => { const t = ((o.x - x) * Math.sin(yaw) + (o.z - z) * Math.cos(yaw)) / long; return t > 0.15 && t < 1.15 && Math.hypot(x + t * long * Math.sin(yaw) - o.x, z + t * long * Math.cos(yaw) - o.z) < 4; });
+    const down = (yaw) => { const end = land.landAt(x + long * Math.sin(yaw), z + long * Math.cos(yaw)); return end < 0.1 || by(yaw) ? -1 : land.landAt(x, z) - end; };
     const best = Array.from({ length: 36 }, (_, i) => i * Math.PI / 18 - Math.PI).reduce((a, b) => (down(b) > down(a) ? b : a));
     return down(best) < 0.03 * long ? than : than !== null && down(than) > 0.5 * down(best) ? than : best;
 }
@@ -104,7 +108,7 @@ export function placeFor(host, land, visitor, kind, does = {}, room = roomOf(kin
     let [px, pz] = [x + far * at[0], z + far * at[1]];
     for (let k = 1; k < 8 && Object.values(host.world.things).some((t) => Math.hypot(t.x - px, t.z - pz) < 0.5 * room); k++) { const off = room * 0.6 * Math.ceil(k / 2) * (k % 2 ? 1 : -1); [px, pz] = [x + far * at[0] - off * at[1], z + far * at[1] + off * at[0]]; }
     if (KINDS[kind]?.wet) return streamAt(land, px, pz);
-    if (KINDS[kind]?.down) return { x: px, z: pz, yaw: downFrom(land, px, pz, KINDS[kind].down) ?? Math.atan2(x - px, z - pz) };
+    if (KINDS[kind]?.down) return { x: px, z: pz, yaw: downFrom(land, px, pz, KINDS[kind].down, null, Object.values(host.world.things)) ?? Math.atan2(x - px, z - pz) };
     return { x: px, z: pz, yaw: Math.atan2(x - px, z - pz) + (['beast', 'cart', 'car'].includes(KINDS[kind]?.make) ? 1.1 : 0) };
 }
 

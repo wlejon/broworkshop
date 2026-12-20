@@ -139,7 +139,8 @@ it only thinks, motes gather there.
 
 Its tools (`server/tools.js`) are few: put a ready-made thing there, have the
 visitor be or drive one, make a thing, edit one, copy one to more
-places, read, remove, change the land, weather, let time pass, look. Of a thing it has
+places, set many out together in a ring, a row or a grid (`world/arrange.js`, room
+for each by its size), read, remove, change the land, weather, let time pass, look. Of a thing it has
 written it is told as well what was asked of that and it cannot do: be ridden, be
 touched, be climbed, throw one up (`server/meant.js`).
 

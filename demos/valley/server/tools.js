@@ -10,6 +10,7 @@ import { placesOn } from "/app/make/bodies.js";
 import { createActs, downFrom, passTo, placeFor, streamAt, wrongWithAct } from "/app/world/acts.js";
 import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
 import { drivenAs } from "/app/world/ways.js";
+import { arranged } from "/app/world/arrange.js";
 import { minds as lives } from "/app/world/shop.js";
 import { SPELLS } from "/app/world/spells.js";
 import { errorResult, textResult } from "/lib/kit/agent.js";
@@ -189,7 +190,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         let to = { x: round2(x ?? at.x), z: round2(z ?? at.z), yaw: round2(yaw ?? at.yaw) };
         if (!was && of && KINDS[of].wet) { const s = streamAt(land(), to.x, to.z); to = { x: round2(s.x), z: round2(s.z), yaw: round2(s.yaw) }; }
         // (What goes down a hill is turned down it, whatever way it was told.)
-        else if (!was && of && KINDS[of].down) to.yaw = round2(downFrom(land(), to.x, to.z, all.long ?? KINDS[of].down, to.yaw));
+        else if (!was && of && KINDS[of].down) to.yaw = round2(downFrom(land(), to.x, to.z, all.long ?? KINDS[of].down, to.yaw, Object.values(host.world.things)));
         // (Nor does a ready-made thing stand in another there, though it may be close by it.)
         else if (!was && of && shop?.chamber === host && !doing.sits && !doing.pulled && !doing.runs) Object.assign(to, shop.clearing(to.x, to.z, Math.max(0.6, roomOf(of) / 2 - 1.4)));
         return make(id, { name: name ?? (same ? was.name : KINDS[of].name), ...(of ? { text: moduleOf(of, all), kind: of, options: all } : {}), does: doing, ...(was && x === undefined && z === undefined && yaw === undefined ? {} : to) }, true, false, minds);
@@ -244,7 +245,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         },
         {
             name: 'copy',
-            description: 'Put more of a thing that is there at other places: the same code, each with chances (kit.chance, world.chance) and an id of its own. For a row, a ring, a grove or a flock: make the first, look at it, then copy it.',
+            description: 'Put more of a thing that is there at other places: the same code, each with chances (kit.chance, world.chance) and an id of its own. For a row, a ring, a grove or a flock: make the first, look at it, then copy it. To set out things that are there already: arrange.',
             parameters: { type: 'object', properties: { id: string('the thing'), places: { type: 'array', description: `where each is to stand, ${COPIES} at most`, items: { type: 'object', properties: places, required: ['x', 'z'] } } }, required: ['id', 'places'] },
             async execute(_, { id, places: at }) {
                 const thing = host.things[id], ids = [], notes = [];
@@ -312,6 +313,30 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
                 if (there.length) await act({ do: 'remove', ids: there });
                 for (const i of there) onMade({ id: i, what: 'removed', ok: true, says: '', ms: Date.now() - t0, pictures: [] });
                 return textResult(`${there.length ? `Gone: ${names.join(', ')}.` : 'It was not there yet; what you wrote of it is gone.'}${not.length ? ` There was no ${not.join(', ')}.` : ''}`);
+            },
+        },
+        {
+            name: 'arrange',
+            description: 'Set things that are there out together, in one call: in a ring, a row or a grid, each with room for itself. For tidying, sorting or setting out a fair, a camp, a market.',
+            parameters: {
+                type: 'object', properties: {
+                    ids: { type: 'array', items: { type: 'string' }, description: 'their ids, in the order they are to stand' }, shape: { type: 'string', enum: ['ring', 'row', 'grid'] },
+                    x: number('the middle; left out, the middle of where they are now'), z: number('the middle'), gap: number('metres between them; 1.5 left out'), radius: number('of a ring, if it is to be bigger than they need'),
+                    facing: { type: 'string', enum: ['in', 'out', 'along', 'visitor'], description: "the way they face; a ring faces in, a row the visitor, if left out" },
+                }, required: ['ids', 'shape'],
+            },
+            async execute(_, { ids, shape = 'ring', x, z, gap, radius, facing }) {
+                const all = [...new Set([ids ?? []].flat().map(String))], there = all.filter((i) => host.things[i]), not = all.filter((i) => !host.things[i]);
+                if (!there.length) return none(all[0] ?? '');
+                const v = visitor(), seen = v?.at ? [v.at[0], v.at[1]] : null, way = v ? Math.atan2(-Math.cos(v.yaw ?? 0), -Math.sin(v.yaw ?? 0)) : 0;
+                const items = there.map((id) => ({ id, x: host.things[id].x, z: host.things[id].z, room: host.world.things[id]?.wide ?? roomOf(host.things[id].kind) }));
+                const to = arranged(items, { shape, x, z, gap, radius, yaw: way, facing: facing === 'visitor' || (!facing && shape !== 'ring') ? seen ?? undefined : facing });
+                const l = land(), wet = Object.entries(to).filter(([id, p]) => !KINDS[host.things[id].kind]?.wet && l.pastEdge(p.x, p.z) < 0).map(([id]) => id);
+                if (wet.length) return errorResult(`none was moved: ${wet.join(', ')} would stand in the water there. Give a middle further from it, or a smaller gap`);
+                const t0 = Date.now();
+                await host.change({ things: to, says: `${there.length} things were set out in a ${shape}` }, { known: true });
+                for (const i of there) onMade({ id: i, what: 'changed', ok: true, says: '', ms: Date.now() - t0, pictures: [] });
+                return textResult(`Set out in a ${shape}: ${there.map((i) => `${i} at ${to[i].x}, ${to[i].z}`).join('; ')}.${not.length ? ` There was no ${not.join(', ')}.` : ''}`);
             },
         },
         {

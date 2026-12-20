@@ -5,7 +5,7 @@ import { kindOf, placesOn } from "/app/make/bodies.js";
 import { WINGS } from "/app/make/wings.js";
 import { litAt } from "/app/world/hours.js";
 import { limbsOf } from "/app/world/limbs.js";
-import { STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
+import { RISE, STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
 import { wheelsOf } from "/app/world/wheels.js";
 
 const DAY = 86400, AT = { noon: 12.5, dusk: 20.8, midnight: 0.5, dawn: 6.5 };
@@ -211,6 +211,16 @@ function crossed({ recipe }) {
     return found ? [{ wrong: `${found.length} ${found[0].make}s of it all stand through one another at own ${found[0].at.join(', ')}: yaw turns a piece about its own at, and does not carry it round the thing's middle. For a ring of them, each r out from the middle: at: [r * Math.sin(a), 0, r * Math.cos(a)], yaw: a (for a tower, kit.tower)` }] : [];
 }
 
+/** How many cells of room the solids `a` and `b` (world/solid.js) both fill. */
+function shared(a, b) {
+    let n = 0;
+    for (const [key, { full }] of a.cells) {
+        const other = b.cells.get(key);
+        if (other) for (let k = 0; k < full.length; k++) { const j = Math.round(k + (a.base - b.base) / RISE); if (full[k] && other.full[j]) n++; }
+    }
+    return n;
+}
+
 /** What it stands in the same place as. */
 function crowding(id, placed) {
     const { solid: { box: a } , recipe } = placed.get(id), notes = [];
@@ -218,7 +228,8 @@ function crowding(id, placed) {
     for (const [other, p] of placed) {
         if (other === id || p.recipe.beast) continue;
         const b = p.solid.box, over = [0, 1, 2].map((k) => Math.min(a[k + 3], b[k + 3]) - Math.max(a[k], b[k]));
-        if (over.every((v) => v > 0.15)) notes.push({ note: `it runs into ${p.name} (${other}) by ${over.map(of1).join(' x ')} m; well enough if it is meant to touch it` });
+        // (Within each other's bounds, they are in the way of each other only if they fill some of the same room: a wire over a bridge is not.)
+        if (over.every((v) => v > 0.15) && shared(placed.get(id).solid, p.solid) > 2) notes.push({ note: `it runs into ${p.name} (${other}) by ${over.map(of1).join(' x ')} m; well enough if it is meant to touch it` });
     }
     return notes;
 }

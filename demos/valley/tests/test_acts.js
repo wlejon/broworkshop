@@ -7,6 +7,7 @@ import { createKit, build } from "/app/make/kit.js";
 import { colourable, measuresOf, scaled } from "/app/make/props.js";
 import { createActs, downFrom, placeFor, wrongWithAct } from "/app/world/acts.js";
 import { createLand } from "/app/world/land.js";
+import { arranged } from "/app/world/arrange.js";
 import { wrongWithPanel } from "/app/world/roles.js";
 import { live, made, refused } from "/app/tests/worlds.js";
 
@@ -83,6 +84,20 @@ await test('a zip wire is turned down the hill it stands on', () => {
     // (One told a way that will do is left so, and one told to go up is not.)
     eq(downFrom(slope, at.x, at.z, 30, at.yaw + 0.2), at.yaw + 0.2);
     near(downFrom(slope, at.x, at.z, 30, at.yaw + Math.PI), at.yaw, 1e-9);
+    // (Nor does it run into what stands below.)
+    const below = { x: at.x + 20 * Math.sin(at.yaw), z: at.z + 20 * Math.cos(at.yaw) }, other = downFrom(slope, at.x, at.z, 30, at.yaw, [below]);
+    check(Math.abs(Math.sin((other - at.yaw) / 2)) > 0.05, `${other} and ${at.yaw}`);
+});
+
+await test('things are set out in a ring, a row and a grid, none in another', () => {
+    const items = [['a', 10], ['b', 2], ['c', 4], ['d', 3], ['e', 6]].map(([id, room], i) => ({ id, room, x: i * 3, z: 0 }));
+    const apart = (to) => items.every((p, i) => items.every((q, j) => j <= i || Math.hypot(to[p.id].x - to[q.id].x, to[p.id].z - to[q.id].z) >= (p.room + q.room) / 2 - 0.05));
+    for (const shape of ['ring', 'row', 'grid']) check(apart(arranged(items, { shape, gap: 1 })), `${shape}: ${JSON.stringify(arranged(items, { shape, gap: 1 }))}`);
+    const ring = arranged(items, { shape: 'ring', x: 5, z: 5, radius: 20 });
+    check(items.every((p) => Math.abs(Math.hypot(ring[p.id].x - 5, ring[p.id].z - 5) - 20) < 0.02), 'as big as it is told');
+    const row = arranged(items, { shape: 'row', yaw: Math.PI / 2, x: 0, z: 7, facing: [0, 20] });
+    check(items.every((p) => Math.abs(row[p.id].z - 7) < 0.01 && Math.abs(Math.sin(row[p.id].yaw - Math.atan2(-row[p.id].x, 13))) < 0.01), JSON.stringify(row));
+    eq(arranged([], { shape: 'ring' }), {});
 });
 
 await test('time and weather', async () => {

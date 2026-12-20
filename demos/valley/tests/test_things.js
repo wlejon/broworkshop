@@ -529,4 +529,13 @@ await test('snow that is asked for falls, lies, and the world is kept with it', 
     check(again.world.sky.lying > 0.3 && again.recipes.lamp, 'as it was left');
     again.close();
 });
+
+await test('what only stands within the bounds of another, filling none of its room, does not run into it', async () => {
+    const ARCH = `export function look(kit) { for (const x of [-3, 3]) kit.box([0.3, 4, 0.3], { at: [x, 2, 0] }); kit.box([6.3, 0.3, 0.3], { at: [0, 4, 0] }); }`;
+    const BLOCK = `export function look(kit) { kit.box([1, 1.5, 1], { at: [0, 0.75, 0] }); }`;
+    const host = await m.open();
+    await host.change({ thing: 'arch', put: { name: 'arch', text: ARCH, x: -20, z: 30, yaw: 0 } });
+    const runs = async (x) => { const t = await host.try({ thing: 'block', put: { name: 'block', text: BLOCK, x, z: 30, yaw: 0 } }); t.drop(); return t.report.notes.filter((n) => /runs into/.test(n.note)).length; };
+    eq([await runs(-20), await runs(-23)], [0, 1], 'under it, and on its post');
+});
 done('valley things');

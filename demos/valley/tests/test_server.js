@@ -187,6 +187,17 @@ await test('one is made, and the rest are copies of it', async () => {
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     check(/Changed as it is, having had the same code: post2, post3\./.test(asked[2].context.messages.at(-1).content[0].text), asked[2].context.messages.at(-1).content[0].text);
     check(/iron/.test(host.things.post.text) && /iron/.test(host.things.post3.text) && /tin/.test(host.things.post2.text), 'two of iron, one of tin');
+    // They are set out in a ring, all in one change, each facing its middle.
+    asked.length = heard.length = 0;
+    lines.push(said('A ring.'), does('arrange', { ids: ['post', 'post2', 'post3'], shape: 'ring', x: 16, z: 22 }), said('Done.'));
+    page.say('In a ring');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    check(/Set out in a ring: post at/.test(asked[2].context.messages.at(-1).content[0].text), asked[2].context.messages.at(-1).content[0].text);
+    const ring = ['post', 'post2', 'post3'].map((i) => host.things[i]), apart = ring.map((p) => Math.hypot(p.x - 16, p.z - 22));
+    check(apart.every((d) => Math.abs(d - apart[0]) < 0.05 && d > 0.5), JSON.stringify(apart));
+    check(ring.every((p) => Math.abs(Math.sin((p.yaw - Math.atan2(16 - p.x, 22 - p.z)) / 2)) < 0.01), 'facing in');
+    await host.undo();
+    eq(host.things.post3.x, 16, 'and undone at once');
     // (The copies were put there as one change, and are taken back as one.)
     for (let i = 0; i < 4; i++) await host.undo();
     check(host.things.post3, 'the copies are there yet');
