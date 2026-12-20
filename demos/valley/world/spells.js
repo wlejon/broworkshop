@@ -172,7 +172,8 @@ export function createCasting({ world, placed, top }) {
                 const { does } = SPELLS[c.spell], one = c.on && placed.has(c.on) ? c.on : null;
                 // (What was aimed at is met wherever it has got to.)
                 if (one) c.at = whole(middle(placed.get(one)));
-                c.met = !does ? [] : [...new Set([...(one ? [one] : []), ...within(c.at, does === 'knock' ? c.size : 0.3, c.by)])].filter((id) => placed.has(id)).slice(0, does === 'lift' || does === 'hide' ? 1 : 20);
+                // (A charm is felt by the one it is cast on, and by none near it.)
+                c.met = !does ? (one && c.spell === 'charm' ? [one] : []) : [...new Set([...(one ? [one] : []), ...within(c.at, does === 'knock' ? c.size : 0.3, c.by)])].filter((id) => placed.has(id)).slice(0, does === 'lift' || does === 'hide' ? 1 : 20);
                 for (const id of c.met) {
                     const { me, recipe, code } = placed.get(id);
                     if (code.minds) me.struck = { spell: c.spell, power: c.power, by: c.by };

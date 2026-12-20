@@ -105,6 +105,7 @@ export const KINDS = {
     circle: build('the circle of runes', 'magic', { kind: 'circle' }, { answers: { how: 'lights' } }),
     gong: build('the gong', 'magic', { kind: 'gong' }, { answers: { how: 'swings', sound: 'gong' } }),
     target: build('the target', 'magic', { kind: 'target' }, { answers: { how: 'falls' } }),
+    chest: build('the treasure chest', 'chest', { load: 'gold', tint: [0.34, 0.2, 0.1] }, { answers: { how: 'opens' } }),
     panel: { name: 'the panel', make: null, is: {}, does: { shows: { what: 'map' } } },
 };
 for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if (k.does[role] === undefined) delete k.does[role];

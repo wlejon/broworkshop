@@ -12,7 +12,7 @@ import { POSES } from "/app/make/figure.js";
 import { CELL, builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
 import { setHills } from "/app/world/hills.js";
 import { ROLES, behindOf, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
-import { curveOf, laidAt } from "/app/world/track.js";
+import { laidAt, trackOf } from "/app/world/track.js";
 import { createCasting } from "/app/world/spells.js";
 import { goesOnWheels, liesOn, rolls } from "/app/world/wheels.js";
 import { report } from "/app/world/trial.js";
@@ -139,7 +139,7 @@ export function start(rules, things) {
             track(name) {
                 const to = placed.has(name) ? name : this.thing(name)?.id, p = placed.get(to);
                 if (!p?.recipe.track) return null;
-                return p.track ??= { id: to, ...laidAt(curveOf(p.recipe.track), p.me) };
+                return p.track ??= { id: to, ...laidAt(trackOf(p.recipe.track), p.me) };
             },
             ground: (x, z) => land.landAt(x, z),
             /** The top of whatever stands there, or the ground. */

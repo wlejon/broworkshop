@@ -32,11 +32,11 @@ export const ROLES = {
     pulled: { says: 'is drawn along behind by, the id of what it is hitched to', goes: true, has: { by: word, back: number(0, 10), shaft: number(0.2, 20) } },
     runs: { says: 'a train: goes along the rails on, the id of a thing made with kit.rails, at speed; round and round, or to their end and back, where it waits s', goes: true, has: { on: word, speed: number(0.3, 20), waits: number(0, 600) } },
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
-    opens: { says: 'its doors and gates open for whoever comes near', has: { near: number(0.5, 20) } },
+    opens: { says: 'its doors, gates and lid open for whoever comes near', has: { near: number(0.5, 20) } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
     casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
-    answers: { says: `when a spell strikes it: how 'falls' (its part goes over and stands up again), 'swings', 'spins' or 'lights' (it flares and dims); sound: what is heard then, one of ${Object.keys(NOISES).join(', ')}, or 'none'`, has: { how: oneOf('falls', 'swings', 'spins', 'lights'), part: word, sound: oneOf('none', ...Object.keys(NOISES)) } },
+    answers: { says: `when a spell strikes it: how 'falls' (its part goes over and stands up again), 'swings', 'spins', 'opens' (its lid or door, for a while) or 'lights' (it flares and dims); sound: what is heard then, one of ${Object.keys(NOISES).join(', ')}, or 'none'`, has: { how: oneOf('falls', 'swings', 'spins', 'opens', 'lights'), part: word, sound: oneOf('none', ...Object.keys(NOISES)) } },
     shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}, or several of these ('clock, compass'). With daytime they set the hour themselves, with skies the weather, with water the stream's width, with build they put things where they touch, with select they choose things and take them away`, has: { what: showable, of: word, title: word, side: oneOf('left', 'right') } },
 };
 
@@ -58,7 +58,7 @@ export function wrongWithDoes(does, there = () => true) {
     for (const [role, key] of [['pulled', 'by'], ['sits', 'on'], ['runs', 'on']]) if (does[role] && (!does[role][key] || !there(does[role][key]))) return `${role}: say ${key}, the id of a thing that is there`;
     if (does.patrols && !does.patrols.way) return 'patrols: say its way, [[x, z], ...]';
     if (does.casts && !does.casts.spell) return `casts: say spell: ${Object.keys(SPELLS).join(', ')}`;
-    if (does.answers && !does.answers.how) return "answers: say how: falls, swings, spins or lights";
+    if (does.answers && !does.answers.how) return "answers: say how: falls, swings, spins, opens or lights";
     if (does.shows && !does.shows.what) return `shows: say what: ${SHOWS.join(', ')}`;
     return null;
 }
@@ -87,7 +87,7 @@ export function trails(me, by, { back = 0.9, shaft = 2.2 }, ground) {
 /** `me` is `s` m along the rails `track`, which are the thing `on`; its wheels have turned as far as it has come. */
 function railed(me, world, track, on, s, recipe) {
     const was = me.rail?.on === on ? me.rail : { v: 0, way: 1, waits: 0 }, { long, ring } = track, at = ring ? ((s % long) + long) % long : s, gone = was.s === undefined ? 0 : at - was.s, on1 = ring && Math.abs(gone) > long / 2 ? gone - Math.sign(gone) * long : gone, yaw = me.yaw;
-    putOn(me, track, at, apartOf(recipe), (x, z) => Math.max(0, world.ground(x, z)));
+    putOn(me, track, at, apartOf(recipe));
     if (Math.abs(on1) < 10) me.stride = (me.stride ?? 0) + on1;
     me.turn = bent(me.yaw - yaw);
     me.rail = { ...was, on, s: at, x: me.x, z: me.z };
@@ -120,6 +120,19 @@ const PANELS = {
     build: (world, { of }) => ({ text: 'Choose one, then touch the place for it.', buttons: (of ? String(of).split(/\s*,\s*/) : ['tree', 'flowers', 'lantern', 'house', 'tower', 'castle', 'bridge', 'horse', 'car', 'plane', 'villager', 'dragon']).filter((k) => KINDS[k]).slice(0, 24).map((kind) => [KINDS[kind].name.replace(/^the /, ''), { do: 'put', kind, at: 'pick' }]) }),
     select: (world, { of }) => ({ text: 'Touch a thing here or in the valley to take it in hand; hold shift for several.', buttons: [...world.things.filter((t) => t.wide + t.high > 0 && (!of || `${t.id} ${t.name}`.includes(of))).map((t) => ({ t, away: world.visitor ? Math.hypot(t.x - world.visitor.x, t.z - world.visitor.z) : 0 })).sort((a, b) => a.away - b.away).slice(0, 12).map(({ t }) => [t.name.replace(/^the /, ''), { do: 'select', id: t.id }]), ['Take away what is in hand', { do: 'remove', ids: ['in hand'] }], ['Undo', { do: 'undo' }]] }),
 };
+
+/** s what a spell has opened stays so. */
+const OPEN = 15;
+/** What of `me` can open comes open, or shuts: its lid back, its doors and gates aside, or its part `only`. What shines in it under a lid is seen as that opens. */
+function opened(me, dt, wide, recipe, only) {
+    const to = wide ? 1 : 0, u = me.open = dt > 1 ? to : Math.max(0, Math.min(1, (me.open ?? 0) + Math.sign(to - (me.open ?? 0)) * Math.min(Math.abs(to - (me.open ?? 0)), 1.3 * dt))), far = u * u * (3 - 2 * u);
+    for (const name of Object.keys(recipe.parts)) {
+        if (only ? name !== only : !/door|gate|lid|hatch/.test(name)) continue;
+        const back = /lid|hatch/.test(name);
+        me.parts = { ...me.parts, [name]: { ...me.parts?.[name], ...(back ? { tilt: -1.85 * far } : { yaw: (/^right/.test(name) ? -1.4 : 1.4) * far }) } };
+        if (back && recipe.lights.length) me.light = far;
+    }
+}
 
 const DO = {
     grazes: (me, world, dt, { range = 14, speed = 0.8 }) => about(me, world, dt, { range, speed, rests: 14, then: (still) => { me.head = still ? (world.night > 0.6 ? 0.3 : 1) : 0; } }),
@@ -160,18 +173,16 @@ const DO = {
         rolls(me, p.recipe);
     },
     sits(me, world, dt, { on, place = 'seat' }) { world.ride(on, place); },
-    opens(me, world, dt, { near = 3.5 }, p) {
-        const by = world.visitor && world.visitor.away < near + 0.5 * Math.max(p.size[0], p.size[2]);
-        for (const name of Object.keys(p.recipe.parts)) if (/door|gate/.test(name)) { me.parts = { ...me.parts, [name]: { ...me.parts?.[name], yaw: by ? (/^right/.test(name) ? -1.4 : 1.4) : 0 } }; }
-    },
+    opens(me, world, dt, { near = 3.5 }, p) { opened(me, dt, Boolean(world.visitor && world.visitor.away < near + 0.5 * Math.max(p.size[0], p.size[2])), p.recipe); },
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
     carried() {},
     answers(me, world, dt, { how, part, sound }, p) {
         const a = me.answer ??= { t: null, turn: 0, quick: 0 }, hit = me.struck, names = Object.keys(p.recipe.parts), name = part && names.includes(part) ? part : names.find((n) => /gong|target|bell|sign|vane|wheel/.test(n)) ?? names[0];
-        if (hit) { a.t = 0; const what = sound ?? { falls: 'thud', swings: 'gong', spins: 'creak', lights: 'chime' }[how]; if (what !== 'none') world.sound(what, { loud: Math.min(1.6, 0.6 + 0.4 * hit.power) }); }
+        if (hit) { a.t = 0; const what = sound ?? { falls: 'thud', swings: 'gong', spins: 'creak', opens: 'creak', lights: 'chime' }[how]; if (what !== 'none') world.sound(what, { loud: Math.min(1.6, 0.6 + 0.4 * hit.power) }); }
         // (Hours gone by, it is at rest.)
         if (dt > 1) Object.assign(a, { t: null, turn: 0, quick: 0 }); else if (a.t !== null) a.t += dt;
         if (how === 'lights') { me.light = 0.7 + (a.t === null ? 0 : 3.2 *Math.exp(-0.45 * a.t)); return; }
+        if (how === 'opens') { opened(me, dt, a.t !== null && a.t < OPEN, p.recipe, part); return; }
         if (how === 'falls') {
             const t = a.t ?? 99, up = t < 4.5 ? 0 : Math.min(1, (t - 4.5) / 1.5);
             a.turn = t < 0.45 ? -1.42 * (t / 0.45) ** 2 : -1.42 * (1 - up * up * (3 - 2 * up));

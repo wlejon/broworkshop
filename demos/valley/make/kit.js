@@ -20,7 +20,9 @@ import { lute } from "/app/make/lute.js";
 import { string } from "/app/make/string.js";
 import { loft, propeller, seat, wheel, wing } from "/app/make/parts.js";
 import { bike } from "/app/make/bike.js";
-import { rails, train } from "/app/make/train.js";
+import { chest } from "/app/make/chest.js";
+import { rails } from "/app/make/rails.js";
+import { train } from "/app/make/train.js";
 import { path } from "/app/make/path.js";
 import { plane } from "/app/make/plane.js";
 import { heap } from "/app/make/heap.js";
@@ -260,12 +262,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a train is not made inside a part (${part})`);
             return train(kit, o ?? {}, want, say, { crank: (n, how) => { parts[n].crank = how; } });
         },
-        /** Rails over the ground, for a train to run on (make/train.js). Returns how long they are. */
+        /** Rails over the ground, for a train to run on (make/rails.js). Returns how long they are. */
         rails(o) {
             if (part) throw new Error(`rails are not laid inside a part (${part})`);
             if (track) throw new Error('a thing is one line of rails: lay each as a thing of its own');
             const got = rails(kit, o ?? {}, want, say);
-            track = got.line;
+            track = got.track;
             return { long: got.long };
         },
         /** A wheel with its tyre, a part that turns as the thing goes (make/parts.js). Returns its part's name. */
@@ -372,6 +374,11 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             const got = magic(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts, chance, crystal: (m, c) => add('crystal', { ...c, of: 'crystal' }, m) });
             if (!part && !spots.tip) kit.spot('tip', got.tip);
             return got;
+        },
+        /** A chest whose lid, the part 'lid', opens (make/chest.js). Returns { inside }. */
+        chest(o) {
+            if (part) throw new Error(`a chest is not made inside a part (${part}): its lid is one`);
+            return chest(kit, o ?? {}, want, say, { name: 'lid' });
         },
         /** What a figure plays: a lute, a fiddle or a drum (make/lute.js). */
         lute(o) { return lute(kit, o ?? {}, beast, want, say); },

@@ -6,7 +6,7 @@ import { createActs } from "/app/world/acts.js";
 import { wrongWithDoes } from "/app/world/roles.js";
 import { SPELLS, meets, movedBy, wrongWithCast } from "/app/world/spells.js";
 import { live, made, refused } from "/app/tests/worlds.js";
-import { check, done, eq, test } from "/lib/kit/test.js";
+import { check, done, eq, near, test } from "/lib/kit/test.js";
 
 const POST = 'export function look(kit) { kit.box([0.4, 1.6, 0.4], { at: [0, 0.8, 0], of: "oak" }); }';
 const put = (host, id, x, z, text = POST, does = {}) => host.change({ thing: id, put: { name: `the ${id}`, text, x, z, yaw: 0, does } });
@@ -131,6 +131,20 @@ await test('what answers being struck does so with no code, is heard, and comes 
     await live(w, host, 30, () => null, 0.25);
     check(Math.abs(at('gong').parts.gong.tilt) < 0.02 && Math.abs(at('target').parts.target.tilt) < 0.01 && at('crystals').light < 0.8, JSON.stringify(['gong', 'target', 'crystals'].map((id) => [at(id).parts, at(id).light])));
     check(host.world.casts.length === 0, 'it is heard for ever');
+    host.close();
+});
+
+await test('a chest opens to a spell, shines as it does, and shuts again', async () => {
+    const w = made(), host = await w.open(), at = () => host.world.things.chest;
+    await host.change({ thing: 'chest', put: { name: 'chest', text: moduleOf('chest'), x: 40, z: -60, yaw: 0, does: KINDS.chest.does } });
+    await live(w, host, 1, () => null, 0.25);
+    check(Math.abs(at().parts?.lid?.tilt ?? 0) < 1e-9 && at().light === 0, `shut, ${JSON.stringify(at())}`);
+    host.cast({ spell: 'charm', from: [40, 2, -54], to: 'chest' });
+    await live(w, host, 4, () => null, 0.25);
+    near(at().parts.lid.tilt, -1.85, 1e-6, 'open');
+    eq(at().light, 1);
+    await live(w, host, 18, () => null, 0.25);
+    check(Math.abs(at().parts.lid.tilt) < 1e-9 && at().light === 0, `shut again, ${JSON.stringify(at().parts)}`);
     host.close();
 });
 

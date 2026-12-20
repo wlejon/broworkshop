@@ -21,13 +21,44 @@ export function curveOf(line) {
     return { pts, run, long: run.at(-1), ring };
 }
 
-/** Where one is `s` m along `track`: [x, z]. Past the ends of one that is no ring, on as it ends. */
-export function alongAt({ pts, run, long, ring }, s) {
+/** The rails `line` goes along, `high` m at each of its curve's points: { pts, run, long, ring, high }. */
+export const trackOf = ({ line, high }) => ({ ...curveOf(line), high });
+
+/**
+ * How high `track` lies at each of its points, as a railway is laid: no lower
+ * than the ground (`ground(x, z)`, over `half` m to either side of it) nor than
+ * `least`; climbing no more than `grade` m in one, or so much more that it
+ * stands at most `most` m over the ground; and without a bend that would be
+ * felt.
+ */
+export function levelOf({ pts, run, ring }, ground, { half = 0.8, least = -Infinity, grade = 0.05, most = 8 } = {}) {
+    const n = pts.length - 1, way = (i) => { const a = pts[ring ? wrap(i - 1, n) : Math.max(0, i - 1)], b = pts[ring ? wrap(i + 1, n) : Math.min(n, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    const under = pts.map(([x, z], i) => { const [dx, dz] = way(i); return Math.max(least, ...[-half, 0, half].map((q) => ground(x + q * dz, z - q * dx))); });
+    const near = (of, many, how) => of.map((_, i) => { const all = []; for (let k = -many; k <= many; k++) all.push(of[ring ? wrap(i + k, n) : Math.max(0, Math.min(n, i + k))]); return how(all); });
+    const mean = (all) => all.reduce((a, b) => a + b, 0) / all.length, WIDE = 3;
+    // (The most there is within twice as far as it is evened over: so evening it takes it nowhere under the ground.)
+    const over = near(under, 2 * WIDE, (all) => Math.max(...all));
+    for (let g = grade; ; g *= 1.2) {
+        const y = [...over], steep = (i, j, d) => { y[i] = Math.max(y[i], y[j] - g * d); };
+        for (let lap = 0; lap < (ring ? 2 : 1); lap++) {
+            if (ring) y[0] = y[n] = Math.max(y[0], y[n]);
+            for (let i = 1; i <= n; i++) steep(i, i - 1, run[i] - run[i - 1]);
+            if (ring) y[0] = y[n];
+            for (let i = n - 1; i >= 0; i--) steep(i, i + 1, run[i + 1] - run[i]);
+            if (ring) y[n] = y[0];
+        }
+        const even = near(near(y, WIDE, mean), WIDE, mean);
+        if (g > 1 || Math.max(...even.map((v, i) => v - under[i])) <= most) return even;
+    }
+}
+
+/** Where one is `s` m along `track`: [x, z], and how high if it is laid (high). Past the ends of one that is no ring, on as it ends. */
+export function alongAt({ pts, run, long, ring, high }, s) {
     if (ring) s = wrap(s, long);
     let a = 0, b = run.length - 1;
     while (b - a > 1) { const m = (a + b) >> 1; if (run[m] <= s) a = m; else b = m; }
     const t = (s - run[a]) / (run[b] - run[a] || 1);
-    return [pts[a][0] + t * (pts[b][0] - pts[a][0]), pts[a][1] + t * (pts[b][1] - pts[a][1])];
+    return [pts[a][0] + t * (pts[b][0] - pts[a][0]), pts[a][1] + t * (pts[b][1] - pts[a][1]), ...(high ? [high[a] + t * (high[b] - high[a])] : [])];
 }
 
 /** How far along `track` the place on it is that is nearest to (x, z), m. */
@@ -38,13 +69,13 @@ export function nearestOn({ pts, run }, x, z) {
 }
 
 /** `track` as it lies in the valley, its thing being at `me`. */
-export function laidAt(track, { x, z, yaw }) {
+export function laidAt(track, { x, y, z, yaw }) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    return { ...track, pts: track.pts.map(([a, b]) => [x + a * c + b * s, z + b * c - a * s]) };
+    return { ...track, pts: track.pts.map(([a, b]) => [x + a * c + b * s, z + b * c - a * s]), high: track.high.map((h) => y + h) };
 }
 
-/** `me` stands with its middle `s` m along `track`, on two axles `apart` m from each other; `ground(x, z)` is how high that is. */
-export function putOn(me, track, s, apart, ground) {
-    const [ax, az] = alongAt(track, s + apart / 2), [bx, bz] = alongAt(track, s - apart / 2), [ya, yb] = [ground(ax, az), ground(bx, bz)];
+/** `me` stands with its middle `s` m along `track`, on two axles `apart` m from each other. */
+export function putOn(me, track, s, apart) {
+    const [ax, az, ya] = alongAt(track, s + apart / 2), [bx, bz, yb] = alongAt(track, s - apart / 2);
     Object.assign(me, { x: (ax + bx) / 2, z: (az + bz) / 2, y: (ya + yb) / 2, yaw: Math.atan2(ax - bx, az - bz), tilt: -Math.atan2(ya - yb, apart), roll: 0 });
 }

@@ -1,11 +1,11 @@
 // What things are given to do: the roles do what they say, for those that have
 // them and for who is there.
 // Run: scripts/validate.sh demos/valley
-import { check, eq, test, done } from "/lib/kit/test.js";
+import { check, eq, near, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { ROLES, given, wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
-import { curveOf, laidAt } from "/app/world/track.js";
+import { alongAt, curveOf, laidAt, levelOf, trackOf } from "/app/world/track.js";
 import { live, made, refused, soon } from "/app/tests/worlds.js";
 
 const m = made(), host = await m.open(), land = createLand([]);
@@ -79,17 +79,34 @@ await test('a panel shows what it is to, and what is pressed on it is told', asy
     check(/me\.panel has no table/.test(e.message), e.message);
 });
 
+await test('rails lie no lower than the ground and climb no more than they may', () => {
+    for (const [name, line] of [['a ring', [[15, 0], [0, 15], [-15, 0], [0, -15], [15, 0]]], ['a line', [[-30, 0], [0, 4], [30, 0]]]]) {
+        const track = curveOf(line), { pts, run } = track, steepest = (high) => Math.max(...high.slice(1).map((y, i) => Math.abs(y - high[i]) / (run[i + 1] - run[i])));
+        for (const [what, ground] of [['a hill', (x, z) => 0.14 * x], ['a ditch', (x) => (Math.abs(x) < 4 ? -3 : 0)], ['a mound', (x, z) => 2 * Math.exp(-(x * x + z * z) / 60)]]) {
+            const high = levelOf(track, ground), over = high.map((y, i) => y - ground(...pts[i]));
+            check(Math.min(...over) > -1e-9, `${name} over ${what} goes ${Math.min(...over)} m under`);
+            // (It is evened from point to point, which lie not quite evenly.)
+            check(steepest(high) <= 0.056 && Math.max(...over) <= 8, `${name} over ${what} climbs ${steepest(high)}, ${Math.max(...over)} m up`);
+            if (name === 'a ring') near(high[0], high.at(-1), 1e-9, 'it closes');
+        }
+        // (Where it would stand too high it is let climb more; and it keeps over the water.)
+        const high = levelOf(track, (x) => 0.9 * x), over = high.map((y, i) => y - 0.9 * pts[i][0]);
+        check(Math.max(...over) <= 8 && Math.min(...over) > -1e-9 && steepest(high) > 0.1, `${Math.max(...over)} m up, climbing ${steepest(high)}`);
+        check(Math.min(...levelOf(track, () => -2, { least: 0.5 })) >= 0.5 - 1e-9, 'it keeps over the water');
+    }
+});
 await test('a train runs on its rails with all it draws, round and round, or to their end and back', async () => {
     const line = (id, x, options) => put('rails', { id, x, z: -150, options }), off = (t, track) => Math.min(...track.pts.map(([x, z]) => Math.hypot(x - t.x, z - t.z)));
     await line('ring', 0, { wide: 34, deep: 24 });
     await put('train', { id: 'loco', x: 17, z: -150, does: { runs: { on: 'ring', speed: 8 } } });
     await put('carriage', { id: 'coach', x: 17, z: -160, does: { pulled: { by: 'loco' } } });
-    const ring = laidAt(curveOf(host.recipes.ring.track), at('ring'));
+    const ring = laidAt(trackOf(host.recipes.ring.track), at('ring'));
     let gone = 0, was = null;
     for (let t = 0; t < 24; t += 1) {
         await live(m, host, 1, () => null, 0.25);
         const { loco, coach } = host.world.things, apart = Math.hypot(loco.x - coach.x, loco.z - coach.z);
         check(off(loco, ring) < 0.8 && off(coach, ring) < 0.8, `off the rails: ${off(loco, ring)}, ${off(coach, ring)}`);
+        check(Math.abs(loco.y - alongAt(ring, loco.rail.s)[2]) < 0.1, `it is ${loco.y - alongAt(ring, loco.rail.s)[2]} m over its rails`);
         check(apart > 5 && apart < 10.5, `${apart} m from each other`);
         if (was) gone += Math.hypot(loco.x - was.x, loco.z - was.z);
         was = { ...loco };
@@ -100,7 +117,7 @@ await test('a train runs on its rails with all it draws, round and round, or to 
     await host.change({ thing: 'loco', put: { ...host.things.loco, x: 60, z: -150, does: { runs: { on: 'branch', speed: 8, waits: 1 } } } });
     let least = 99, most = 0, back = false;
     for (let t = 0; t < 40; t += 1) { await live(m, host, 1, () => null, 0.25); const { s } = at('loco').rail; least = Math.min(least, s); most = Math.max(most, s); back ||= at('loco').going < -1; }
-    const { long } = curveOf(host.recipes.branch.track);
+    const { long } = trackOf(host.recipes.branch.track);
     check(back && most > long - 5 && most < long && least > 2 && at('coach').rail.s > 0, `between ${least} and ${most} of ${long}; ${JSON.stringify(at('coach').rail)}`);
     for (const id of ['coach', 'loco', 'ring', 'branch']) await host.change({ thing: id, put: null });
 });

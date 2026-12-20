@@ -1,13 +1,11 @@
 // train.js — a train: its engine with its boiler, its wheels and the rods that
-// turn them; a carriage one can sit in, a wagon; and the rails it runs on
-// (world/track.js has their curve).
+// turn them; a carriage one can sit in, a wagon. (It runs on rails.js.)
 import { known } from "/app/make/parts.js";
 import { sizeOf, numbersOf } from "/app/make/engine.js";
-import { curveOf } from "/app/world/track.js";
+import { GAUGE } from "/app/make/rails.js";
 
 const KNOWN = ['kind', 'long', 'gauge', 'tint', 'trim', 'roof', 'engine', 'load'], KINDS = ['engine', 'carriage', 'wagon'];
-/** m between the rails, as a rule; how long a carriage and a wagon are. */
-export const GAUGE = 1.1;
+/** m a carriage and a wagon are long. */
 const LONG = { carriage: 7, wagon: 4.2 }, SIDE = Math.PI / 2, TURN = 2 * Math.PI;
 
 /** Its buffers at the end `z` of it, `way` 1 before and -1 behind, and the hook between them. */
@@ -142,37 +140,3 @@ export function train(kit, o, want, say, { crank }) {
         return { long: L };
     }
 }
-
-/** Lay rails over the ground with `kit`: sleepers, and on them two rails, along `line`, [x, z] points, all round if it ends where it began; or in a ring `wide` by `deep`. Returns { long, line }. */
-export function rails(kit, o, want, say) {
-    known(o, 'rails', ['line', 'wide', 'deep', 'gauge', 'tint'], say);
-    const wide = want.number(o.wide ?? 34, "rails' wide", 12, 110) / 2, deep = want.number(o.deep ?? 24, "rails' deep", 12, 110) / 2;
-    const line = o.line ?? Array.from({ length: 17 }, (_, i) => { const a = TURN * (i % 16) / 16, p = (v) => Math.sign(v) * Math.abs(v) ** 0.8; return [Math.round(wide * p(Math.cos(a)) * 100) / 100, Math.round(deep * p(Math.sin(a)) * 100) / 100]; });
-    if (!Array.isArray(line) || line.length < 2 || line.length > 60) throw new TypeError(`rails: their line must be 2 to 60 points [x, z] on the ground, not ${say(line)}`);
-    const at = line.map((p, i) => { if (!Array.isArray(p) || p.length < 2) throw new TypeError(`rails' point ${i} must be [x, z], not ${say(p)}`); return [want.number(p[0], `rails' point ${i}'s x`, -60, 60), want.number(p.at(-1), `rails' point ${i}'s z`, -60, 60)]; });
-    const gauge = want.number(o.gauge ?? GAUGE, "rails' gauge", 0.5, 2), track = curveOf(at), { pts, run, long, ring } = track;
-    if (long < 2) throw new RangeError(`rails: they are ${say(long)} m long; lay 2 m at least`);
-    const way = (i) => { const [a, b] = [pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-    const many = Math.max(2, Math.min(520, Math.round(long / 0.62))), wood = { of: 'oak', tint: o.tint ?? [0.2, 0.14, 0.09] };
-    let k = 0;
-    for (let i = 0; i < many; i++) {
-        const s = (i + 0.5) * long / many;
-        while (k < run.length - 2 && run[k + 1] < s) k++;
-        const t = (s - run[k]) / (run[k + 1] - run[k] || 1), x = pts[k][0] + t * (pts[k + 1][0] - pts[k][0]), z = pts[k][1] + t * (pts[k + 1][1] - pts[k][1]), [dx, dz] = way(k), h = gauge / 2 + 0.26, end = (q) => [x + q * h * dz, kit.ground(x + q * h * dz, z - q * h * dx) - 0.025, z - q * h * dx];
-        kit.beam(end(-1), end(1), { wide: 0.2, thick: 0.13, ...wood });
-    }
-    // Each rail, in lengths of a few metres, its foot broader than its head.
-    for (const s of [-1, 1]) {
-        const all = pts.map(([x, z], i) => { const [dx, dz] = ring && (i === 0 || i === pts.length - 1) ? way2(pts) : way(i), q = s * gauge / 2; return [x + q * dz, z - q * dx]; }), step = 40;
-        for (let i = 0; i < all.length - 1; i += step) {
-            const part = all.slice(i, i + step + 1);
-            if (part.length < 2) break;
-            const row = (out, y) => part.map(([x, z], j) => { const [dx, dz] = way(Math.min(pts.length - 1, i + j)); return [x + out * dz, kit.ground(x, z) + y, z - out * dx]; });
-            // (Its two sides and its top, in one skin.)
-            kit.sheet([row(-0.05, 0.035), row(-0.015, 0.05), row(-0.022, 0.1), row(0.022, 0.1), row(0.015, 0.05), row(0.05, 0.035)], { of: 'steel', tint: [0.42, 0.38, 0.35], thick: 0.004, smooth: false });
-        }
-    }
-    return { long: Math.round(long * 10) / 10, line: at };
-}
-/** The way a ring goes where it closes. */
-const way2 = (pts) => { const a = pts.at(-2), b = pts[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };

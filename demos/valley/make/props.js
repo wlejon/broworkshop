@@ -19,7 +19,7 @@ const MEASURES = {
     cart: [['long', 'Length', 1.9, 0.8, 8], ['wide', 'Width', 1.35, 0.6, 4], ['wheel', 'Wheels', 0.6, 0.15, 1.6], ['sides', 'Sides', 0.4, 0, 2]],
     car: [['long', 'Length', 4.3, 2.4, 12], ['wide', 'Width', 1.78, 1.1, 3], ['high', 'Height', 1.42, 0.9, 3.6], ['wheel', 'Wheels', 0.33, 0.2, 1]],
     bike: [['long', 'Length', 2.1, 1.3, 3.6]],
-    rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110]],
+    rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],
     table: [['long', 'Length', 3, 0.8, 12]],
     tree: [['high', 'Height', 7, 1, 25], ['leaves', 'Leaves', 1, 0, 1]],
@@ -27,6 +27,7 @@ const MEASURES = {
     magic: [['high', 'Size', 1.75, 0.15, 14]],
     lantern: [['high', 'Height', 2.3, 0.6, 5], ['bright', 'Brightness', 1, 0.2, 4]],
     heap: [['wide', 'Width', 2, 0.4, 10]],
+    chest: [['wide', 'Width', 1, 0.25, 4]],
     ship: [['long', 'Length', 13, 2.5, 37], ['masts', 'Masts', 2, 0, 4]],
     balloon: [['high', 'Height', 12, 6, 30]],
 };

@@ -38,7 +38,7 @@ holding it up, hiding it, is in how the thing is drawn and is over with the
 spell. Frost keeps a thing from going on with what it does meanwhile, fire lights
 what can burn, frost puts it out, and a shield stops what is cast at it. The code
 of a thing hears of it in `me.struck`, so that a gate can open; with the role
-`answers` it falls, swings, spins or lights up with no code of its own.
+`answers` it falls, swings, spins, opens or lights up with no code of its own.
 `kit.magic` (`make/magic.js`) makes what magic is done with and to: staffs, a
 wand, crystals, a cauldron, an orb, a circle of runes, a gong and a target.
 Things cast as well, by `world.cast` or by the role `casts`: a tower that throws
@@ -199,7 +199,8 @@ a goblin to a wanderer in a long coat, with poses to take and hands that carry
 things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
 and `alight` move it, and where it is drawn its wings beat and it banks by
 itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or hung. `kit.heap`
-(`make/heap.js`) piles up coins, lumps or logs on the ground as it lies. `kit.path`
+(`make/heap.js`) piles up coins, lumps or logs on the ground as it lies. `kit.chest`
+(`make/chest.js`) is a treasure chest, whose lid opens with the roles `opens` or `answers`. `kit.path`
 (`make/path.js`) lays flat stones over it. `kit.tree` and `kit.flowers`
 (`make/plants.js`) grow whole plants, every leaf of them moved by the wind, and
 `kit.fence` (`make/fence.js`) goes round them. `kit.swarm` (`make/swarm.js`)
@@ -211,8 +212,10 @@ envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels 
 (`make/plane.js`) an aeroplane. `kit.bike` (`make/bike.js`) is a motorcycle in
 three styles or a bicycle: it steers by its fork and leans into its bends.
 `kit.train` (`make/train.js`) is a steam engine, its rods going round with its
-wheels, a carriage or a wagon, and `kit.rails` lays the line it runs on with the
-role `runs` (`world/track.js`), in a ring or to the end and back. Other machines are put together of the parts in
+wheels, a carriage or a wagon, and `kit.rails` (`make/rails.js`) lays the line it
+runs on with the role `runs` (`world/track.js`), in a ring or to the end and
+back. The line climbs gently whatever the ground does, on a bank where it is a
+little over it and on a timber trestle where it is high, over the stream too. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
 and `propeller`.
 

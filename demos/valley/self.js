@@ -16,6 +16,8 @@ const EYE = 1.6, WALK = 1.8, RUN = 5;
 const PACES = { walk: [1.6, 6], roll: [1.5, 5], fly: [7, 16], sail: [2, 6] };
 /** m within which one can get on a thing, from its side; how high over the ground one can fly. */
 const REACH = 2.2, HIGHEST = 160;
+/** m up, at the most, a train is that one can get on: on its trestle it goes by overhead. */
+const OVERHEAD = 10;
 /** What of its pace a plane leaves the ground at, and goes at the least in the air; and how fast it climbs and dives, m/s. */
 const LIFTS = 0.6, SLOWEST = 0.65, CLIMBS = 8, DIVES = 14;
 /** s a driver's view stays where it was turned to, before it goes round behind again. */
@@ -238,7 +240,7 @@ export function createSelf(place) {
             let best = null;
             for (const [id, t] of Object.entries(host.things)) if ((t.does?.drives || t.does?.carried) && there(id)) {
                 const it = host.world.things[id], far = it ? Math.hypot(it.x - x, it.z - z) - 0.4 * sizeOf(id).long : 99;
-                if (far < REACH && it.shown !== false && Math.abs(it.y - cam.feet) < 4 && far < (best?.far ?? 99)) best = { id, name: t.name, far, takes: !t.does.drives };
+                if (far < REACH && it.shown !== false && Math.abs(it.y - cam.feet) < (it.rail ? OVERHEAD : 4) && far < (best?.far ?? 99)) best = { id, name: t.name, far, takes: !t.does.drives };
             }
             return best;
         },
