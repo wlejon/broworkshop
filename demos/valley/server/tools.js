@@ -5,7 +5,7 @@
 import { lacks } from "/app/server/meant.js";
 import { shotsOf } from "/app/server/views.js";
 import { hourOf, landAbout, skyOf } from "/app/server/situation.js";
-import { KINDS, moduleOf, over } from "/app/make/kinds.js";
+import { KINDS, moduleOf, over, roomOf } from "/app/make/kinds.js";
 import { placesOn } from "/app/make/bodies.js";
 import { createActs, passTo, placeFor, streamAt, wrongWithAct } from "/app/world/acts.js";
 import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
@@ -133,7 +133,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
     }
 
     const known = (id) => drafts.get(id) ?? host.things[id] ?? null;
-    const none = (id) => errorResult(`there is no ${id} in the valley; there are ${[...Object.keys(host.things), ...host.rules].join(', ')}`);
+    const none = (id) => errorResult(shop?.valley === host && shop.item(id) ? `${id} is in the satchel, and not in the valley yet: put {id: '${id}', x, z} puts it there as it was made` : `there is no ${id} in the valley; there are ${[...Object.keys(host.things), ...host.rules].join(', ')}`);
     const places = { x: number('where it stands'), z: number('where it stands'), yaw: number('how it is turned, radians; 0 faces south (+z)') };
 
     const act = createActs(host, { shop });
@@ -163,7 +163,7 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         if (!/^[a-z][\w-]{0,30}$/.test(id ?? '')) return errorResult('id must be one short word in lower case');
         if (host.rules.includes(id)) return errorResult(`${id} is one of the valley's own rules: change it with edit`);
         // (What is in the satchel is put there as it was made, and is then as anything else there.)
-        if (!host.things[id] && !kind && shop?.valley === host && shop.item(id)) {
+        if (!host.things[id] && !KINDS[kind] && shop?.valley === host && shop.item(id)) {
             try { await shop.place(id, { id, x, z, yaw }, visitor()); }
             catch (e) { return errorResult(`it was not put there: ${e.message}`); }
             const { name: called, x: px, z: pz } = host.things[id];

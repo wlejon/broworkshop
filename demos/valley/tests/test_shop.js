@@ -153,6 +153,21 @@ await test('asked for in the chamber, it is there and in the satchel, and the va
     check(/from the satchel/.test(back) && valley.things.box.x === 50, back);
 });
 
+await test('a ready-made thing is put in the chamber, clear of the one before it, and is in the satchel; and is had from there by its name, whatever its kind is said to be', async () => {
+    for (const id of ['snowman', 'mushroom']) {
+        const says = await serve('chamber', `A ${id}`, does('put', { id, kind: id, x: 6, z: 30 }));
+        check(/in the chamber now, and in the satchel/.test(says) && shop.item(id), says);
+    }
+    const { snowman: a, mushroom: b } = chamber.things;
+    check(Math.hypot(a.x - b.x, a.z - b.z) > 1, `they stand in each other: ${a.x}, ${a.z} and ${b.x}, ${b.z}`);
+    const says = await serve('valley', 'Read the snowman', does('read', { id: 'snowman' }));
+    check(/in the satchel, and not in the valley yet: put \{id: 'snowman'/.test(says), says);
+    const there = await serve('valley', 'Bring the box', does('put', { id: 'snowman', kind: 'snow giant', x: 44, z: 24 }));
+    check(/from the satchel/.test(there) && valley.things.snowman.x === 44, there);
+    await chamber.change({ things: { snowman: null, mushroom: null }, says: 'gone' });
+    await valley.change({ thing: 'snowman', put: null });
+});
+
 await test('a machine made in the chamber stands clear of what is there, and is driven though nobody said so', async () => {
     const lift = (more) => `export function look(kit) { kit.box([1, 1, 2], { at: [0, 0.9, 0], of: 'enamel' }); ${more} kit.spot('driver', [0, 1.4, 0], { seat: 0.3 }); }`;
     const arm = "kit.part('arm', { at: [0, 1.4, 1], by: 'raise', y: [0, 1.5] }, (k) => k.box([0.8, 0.1, 1], { at: [0, 0, 0.5], of: 'steel' }));", wheels = 'for (const x of [-0.6, 0.6]) for (const z of [-0.7, 0.7]) kit.wheel({ at: [x, 0.33, z] });';
