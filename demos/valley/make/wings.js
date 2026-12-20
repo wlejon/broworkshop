@@ -2,7 +2,7 @@
 // between long fingers, or a winged horse's, of feathers as a bird's are
 // (bird.js). Parts that go with its shoulders: spread while it flies, folded
 // along its sides while it does not, moved by bird.js's winging().
-import { foldedWings, spreadWings, winging } from "/app/make/bird.js";
+import { NO_BIRD, foldedWings, spreadWings, winging } from "/app/make/bird.js";
 
 /** The parts they are made of, which step() leaves to them. */
 export const WINGS = ['left wing', 'left tip', 'right wing', 'right tip', 'folded'];
@@ -23,7 +23,7 @@ export function wingsOn(kit, w, { trunk, r, shoulder }) {
         spreadWings(kit, { shoulder, arm, hand, chord, thin, r: 0.5 * r, fingers: 0.7, colors });
         foldedWings(kit, { high: shoulder[1] - 0.35 * r, trunk: 0.8 * trunk, r: 1.12 * r, thin, hair: 0.02 * r, colors });
     } else skin(kit, { arm, hand, chord, thin, r, trunk, shoulder, colors });
-    return { span: w.span, high: shoulder[1], arm };
+    return { span: w.span, high: shoulder[1], arm, ...NO_BIRD };
 }
 
 function skin(kit, { arm, hand, chord, thin, r, trunk, shoulder: [sx, sy, sz], colors: { wings, tips } }) {

@@ -4,7 +4,7 @@
 import { hook } from "/lib/nature/build.js";
 import { createAir } from "/app/airs.js";
 import { walkAfter } from "/app/herd.js";
-import { winging } from "/app/make/bird.js";
+import { NO_BIRD, winging } from "/app/make/bird.js";
 import { kindOf } from "/app/make/bodies.js";
 import { beastWinging } from "/app/make/wings.js";
 import { createHides } from "/app/hides.js";
@@ -17,7 +17,7 @@ import { followed } from "/app/world/works.js";
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 1800;
 /** What flies and is no bird leans as one (make/bird.js). */
-const NO_BIRD = { span: 1, high: 1, arm: 0 };
+const LEANS = { span: 1, high: 1, arm: 0, ...NO_BIRD };
 /** 1/s a light comes up and goes down; m a part may be from where it is told before it is put there at once. */
 const KINDLES = 4;
 /** What goes up and down on a part that goes round: '<its name> up 2' (make/carousel.js). */
@@ -151,7 +151,7 @@ export function createThings(scene, { textures, size, footing, land }) {
                 root.setPosition(...body.at);
                 body.yaw = (body.yaw ?? me.yaw) + Math.atan2(Math.sin(me.yaw - (body.yaw ?? me.yaw)), Math.cos(me.yaw - (body.yaw ?? me.yaw))) * k;
                 // (A bird's wings, and how what flies leans in its turns, go by the time here: the world's is told ten times a second.)
-                const { bird, beast: kind } = body.home.recipe, wings = kind?.wings ? beastWinging(kind.wings, body.winging ??= {}, me, dt) : bird || me.air ? winging(bird ?? NO_BIRD, body.winging ??= {}, me, dt) : null;
+                const { bird, beast: kind } = body.home.recipe, wings = kind?.wings ? beastWinging(kind.wings, body.winging ??= {}, me, dt) : bird || me.air ? winging(bird ?? LEANS, body.winging ??= {}, me, dt) : null;
                 body.tilt = (body.tilt ?? 0) + ((me.tilt ?? 0) - (body.tilt ?? 0)) * k;
                 body.roll = (body.roll ?? 0) + ((me.roll ?? 0) - (body.roll ?? 0)) * k;
                 body.leans = { tilt: wings?.tilt ?? body.tilt, roll: wings?.roll ?? body.roll };

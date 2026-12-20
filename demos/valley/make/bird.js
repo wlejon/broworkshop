@@ -161,6 +161,9 @@ export function bird(kit, o, want, say) {
     return { span, high, arm, shoulder, stands: b.stands, bows, nape: [nape[1], nape[2]], ...(long ? { reach: true } : {}), eye: high + r + tip };
 }
 
+/** What winging() goes by of what flies and is no bird, over its span, how high it is, and its arm: it neither stands upright nor bows. */
+export const NO_BIRD = { stands: 0, bows: 0, nape: [0, 0] };
+
 /**
  * How the bird `b` (bird()'s) holds itself, dt s on: `now` is what is kept of
  * it from one time to the next ({} at first), `me` how the world has it:
