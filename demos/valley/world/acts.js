@@ -7,6 +7,7 @@ import { KINDS, moduleOf, over, roomOf } from "/app/make/kinds.js";
 import { scaled } from "/app/make/props.js";
 import { broadOf, createLand } from "/app/world/land.js";
 import { given, wrongWithDoes } from "/app/world/roles.js";
+import { SPELLS, isColor } from "/app/world/spells.js";
 
 const number = (least, most) => (v) => (Number.isFinite(v) && v >= least && v <= most ? null : `a number from ${least} to ${most}`);
 const word = (v) => (typeof v === 'string' && v.length > 0 && v.length < 80 ? null : 'a word');
@@ -34,6 +35,8 @@ export const ACTS = {
     keep: { says: 'put the thing id of the chamber in the satchel, once it has passed its trial', needs: ['id'], has: { id: word } },
     fetch: { says: 'bring the thing id of the valley to the chamber, to be changed there', needs: ['id'], has: { id: word } },
     discard: { says: 'take item out of the satchel', needs: ['item'], has: { item: word } },
+    cast: { says: `cast spell there, or at the thing on: ${Object.keys(SPELLS).join(', ')}`, needs: ['spell'], has: { spell: oneOf(...Object.keys(SPELLS)), on: word, x: X, z: X, color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
+    ready: { here: true, says: "have the visitor's key F cast spell", needs: ['spell'], has: { spell: oneOf(...Object.keys(SPELLS)) } },
     undo: { says: 'undo the last change', has: {} },
     redo: { says: 'do it again', has: {} },
     select: { here: true, says: 'have the visitor take the thing id in hand', needs: ['id'], has: { id: word } },
@@ -62,6 +65,7 @@ export function wrongWithAct(a, { pick = false, slides = false } = {}) {
     if (a.do === 'remove' && !a.id && !a.ids) return 'remove: say id or ids';
     if (a.do === 'put' && !a.id && !a.kind) return 'put: say the kind of what is to be there, or the id of what is to be otherwise';
     if (a.kind !== undefined && !KINDS[a.kind]) return `there is no kind ${a.kind}; there are ${Object.keys(KINDS).join(', ')}`;
+    if (a.do === 'cast' && !a.on && (a.x === undefined || a.z === undefined) && !(pick && a.at === PICK)) return 'cast: say where, x and z, or the thing on';
     if (a.do === 'time' && a.hour === undefined && a.hours === undefined) return 'time: say hour or hours';
     if (a.do === 'stream' && a.width === undefined && a.by === undefined) return 'stream: say width or by';
     return null;
@@ -169,6 +173,12 @@ export function createActs(host, { shop = null } = {}) {
         async keep({ id }) { const it = await shopOf(shop?.chamber, 'chamber').keep(id); return { says: `${it.name} passed its trial, and is in the satchel`, ids: [] }; },
         async fetch({ id }) { const { name } = there(id), got = await shopOf(shop?.valley, 'valley').fetch(id); return { says: `${name} is in the chamber`, ids: [], fetched: got.id }; },
         async discard({ item }) { if (!shop) throw new Error('there is no satchel here'); return shop.discard(item); },
+        async cast({ do: _, spell, on, x, z, ...how }, visitor) {
+            if (on) there(on);
+            const from = visitor?.at && SPELLS[spell].flies ? { from: [visitor.at[0], Math.max(0, landNow().landAt(...visitor.at)) + 1.4, visitor.at[1]] } : {};
+            host.cast({ ...how, spell, ...from, to: on ?? { x, z } });
+            return { says: `${spell} was cast`, ids: [], quiet: true };
+        },
         async undo() { const c = await host.undo(); return c && { says: c.says, ids: [], undone: true }; },
         async redo() { const c = await host.redo(); return c && { says: c.says, ids: [], again: true }; },
     };

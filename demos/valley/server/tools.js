@@ -8,6 +8,7 @@ import { KINDS, moduleOf, over } from "/app/make/kinds.js";
 import { createActs, passTo, placeFor, streamAt, wrongWithAct } from "/app/world/acts.js";
 import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
 import { minds as lives } from "/app/world/shop.js";
+import { SPELLS } from "/app/world/spells.js";
 import { errorResult, textResult } from "/lib/kit/agent.js";
 
 const string = (description) => ({ type: 'string', description }), number = (description) => ({ type: 'number', description });
@@ -316,6 +317,20 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
                 if (!['snow', 'rain', 'clear', 'natural'].includes(fall)) return errorResult('fall must be snow, rain, clear or natural');
                 await host.weather(fall === 'natural' ? null : fall, Math.min(240, Math.max(0.1, hours)) * 3600);
                 return textResult(`The sky has been told. Now: ${skyOf(host.world.sky)}.`);
+            },
+        },
+        {
+            name: 'cast',
+            description: 'Cast a spell now, at a thing or a place: it is seen and heard at once, and harms nothing.',
+            parameters: { type: 'object', properties: { spell: { type: 'string', enum: Object.keys(SPELLS) }, on: string('the thing it is cast at'), x: number('or the place; where they point if nothing is said'), z: number('its z'), color: { type: 'array', items: { type: 'number' }, description: '[r, g, b], each 0 to 1' }, size: number('how far it reaches, m'), power: number('0.1 to 4; 1 is usual'), lasts: number('s') }, required: ['spell'] },
+            async execute(_, a) {
+                const g = visitor()?.gaze, own = { do: 'cast', ...Object.fromEntries(Object.entries(a).filter(([, v]) => v !== null && v !== undefined)) };
+                if (own.on === undefined && own.x === undefined && g) Object.assign(own, { x: g[0], z: g[2] });
+                const wrong = wrongWithAct(own);
+                if (wrong) return errorResult(wrong);
+                try { await act(own); } catch (e) { return errorResult(`it was not cast: ${e.message}`); }
+                onMade({ id: own.spell, what: 'cast', ok: true, says: '', ms: 0, pictures: [] });
+                return textResult('It is cast, and they see it.');
             },
         },
         {

@@ -333,6 +333,15 @@ await test('a visitor is made something, and drives; only the one who asked', as
     for (let i = 0; i < 10; i++) await host.undo();
 });
 
+await test('what one page casts, the world and every other page have', async () => {
+    const other = await joinWorld(url), has = (w) => w.world.casts?.some((c) => c.id === 'k1' && c.spell === 'bolt' && c.met);
+    page.cast({ spell: 'bolt', from: [0, 30, 0], to: [4, 30, 0], power: 2, key: 'k1' });
+    page.cast({ spell: 'no such', to: [0, 0, 0] });
+    await until(() => has(host) && has(page) && has(other), 'the bolt to be everywhere');
+    eq([other.world.casts.length, other.world.casts[0].power], [1, 2]);
+    other.close();
+});
+
 await test('a page undoes it, and one that comes back finds it as it is', async () => {
     eq((await page.undo()).says, 'the post was changed');
     const again = await joinWorld(url);

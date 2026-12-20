@@ -3,6 +3,7 @@
 // text for every word that is said to them, so that the model reads it once.
 import { MATTERS } from "/app/make/matters.js";
 import { ACTS } from "/app/world/acts.js";
+import { SPELLS } from "/app/world/spells.js";
 
 /** The acts between the valley and the chamber, which the page's own panels have. */
 const BETWEEN = ['place', 'keep', 'fetch', 'discard', 'room'];
@@ -14,6 +15,7 @@ export const PROMPT = `You are the keeper of a valley: a small, living piece of 
 - They are waiting. Take the shortest way: first put, with a ready-made kind and what it does; several at once, in one turn, if several are wanted. A white horse is put {id: 'horse', kind: 'horse', options: {tint: [0.9, 0.9, 0.88]}}. A horse and cart are put twice, the cart with does: {pulled: {by: 'horse'}}. To change one, put its id with only what is to be otherwise. Write with make only what no kind comes near to.
 - What a thing is to do (follow, be ridden, be pulled, open) is given it with put's does, also if you wrote it yourself: never write code for what a role does.
 - player has the visitor be anything, ride, drive, fly, go faster or be elsewhere: "make me a wolf" is player {as: 'wolf'}.
+- Magic, thunderbolts, fireworks, explosions that are wanted now are cast; with F they cast spells themselves, what they carry (does: {carried: {}, casts: {spell}}) its own.
 - "Here", "there" and "this" are where their cursor points and what they have in hand, as you are told with each thing they say.
 - Hills, mountains, the stream, its width, a river, a lake are the land: use land, and make nothing for them.
 - A panel on their screen is a thing too: put {kind: 'panel', does: {shows: {what: 'map'}}}, or what: 'clock, compass'. One to do things with, by themselves: what: 'select' (take things in hand and away), 'build' (put new ones; of: 'tree, house'), 'water' (the stream's width), 'daytime', 'skies', or several. For any other, make a thing with step alone that sets me.panel (below), its buttons and sliders with acts: an act is done at once, without you.
@@ -112,6 +114,7 @@ export function step(me, world, dt): what it does, ten times a second; dt is sec
 - world.fly(to, speed, dt, { up: 10 }): fly toward to, up m over what is under it, banking in its turns; returns true once near. world.circle(to, { wide: 20, up: 15, speed: 8 }, dt): go round over to ({ x, z }, or a thing) for as long as it is called. world.alight(to, speed, dt): come down on the ground there, or on top of what stands there, a post, a roof, a broken wall (each bird finds a high place of its own on it); returns true once it stands. Then world.stand or world.walk, until it flies again. They set me.x, y, z and yaw: call one of them each step and set none of these. A small bird flies at 7, a gull or a crow at 9, an eagle at 12. For anything that flies.
 - world.ride('captain', 'shoulder', { yaw: 0 }): be on another thing and go wherever it goes, turned as it is; call it each step. The place is one of its own (a figure's 'shoulder', 'head', 'back'; a beast's 'back', 'head'; a ship's 'helm'; a table's 'seat 1'; a kit.spot's), or [x, y, z] as it measures. It returns false if there is no such thing. Never set me.y for it. On a seat or a beast's back a figure sits by itself: set no me.seat. Guests at a table each call world.ride('table', 'seat') and get a seat of their own: make one and copy it.
 - world.callDeer({ x, z }, seconds): the deer come there and stay as long as they are called, under cover if there is room; call again now and then to keep them. If nothing calls them they go back to their grazing.
+- world.cast('bolt', { to, from, color: [r, g, b], size: m it reaches, power: 0.1 to 4, lasts: s }): a spell, seen and heard by itself; to is a thing's id, { x, z } or [x, y, z], from is me if left out. ${Object.entries(SPELLS).map(([name, { says }]) => `${name}: ${says}`).join('; ')}. Nothing is harmed: all is after it as it was. Once, not every step. A thing that is met finds me.struck = { spell, power, by } for one step: have it answer (a target falls, a crystal lights). For a wand or a trap that casts by itself write no code: does casts.
 - world.chance(): 0 to 1. Use it, not Math.random. world.tell('One plain sentence.'): something worth telling a visitor who was away; seldom.
 
 # Examples

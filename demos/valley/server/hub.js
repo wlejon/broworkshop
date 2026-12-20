@@ -72,6 +72,8 @@ export function createHub(host, { port, address, door = null, room = 'valley', a
             }
             else if (m.say) { last = client; onSay?.(m.say.slice(0, 2000), client.here, client.who); }
             else if (m.press) host.press(m.press, m.label);
+            // (One that is wrong is none.)
+            else if (m.cast) { try { host.cast(m.cast); } catch { /* */ } }
             else if (m.act) {
                 try { const got = await act(m.act, client.here); onAct?.(m.act, got, client.who); send(socket, { id: m.id, answer: got }); }
                 catch (e) { onAct?.(m.act, { refused: e.message }, client.who); send(socket, { id: m.id, answer: null, error: e.message }); }

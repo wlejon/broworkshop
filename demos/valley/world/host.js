@@ -7,6 +7,7 @@
 import { loadHills } from "/app/world/hills.js";
 import { REACH, wrongWith } from "/app/world/land.js";
 import { ChangeError, createMason, createRunner } from "/app/world/runner.js";
+import { wrongWithCast } from "/app/world/spells.js";
 
 export { ChangeError };
 
@@ -35,6 +36,7 @@ const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id,
  *  since        { seconds, tale, mended }: how long nobody was here, what came about, what had to be put back
  *  go(visitor, driven)  let the time that has passed go by, the visitor at [x, z] or null, and the things that visitors are or drive where they have them, { id: { x, y, z, yaw, going, turn, air } }
  *  press(id, label)  a button on the panel of the thing `id` was pressed: its step() finds it in me.pressed
+ *  cast(c)      a visitor casts { spell, to, from, by, key, color, size, power, lasts } (spells.js): it is in world.casts from the next step on. It is no change, and nothing to undo
  *  skip(s)      let s seconds more go by
  *  try(what, from, { brief })  what a change would come to (seen by one who stands at `from`, [x, z], if it is asked for by one; `brief`: only its first moments and an hour are lived through, for what is made of nothing new), nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
  *  change(what) { rule, text }, { thing: id, put: { name, text, x, z, yaw } or null }, { things: { id: put or null, ... } }, all at once and undone at once, or { course }: tried, and resolves when it is so; with { known: true } besides, not lived through first: for what is made of nothing but what is known to hold
@@ -188,6 +190,8 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
 
     let pressed = [];
     host.press = (id, label) => { if (record.things[id] && pressed.length < 20) pressed.push([id, String(label).slice(0, 80)]); };
+    let casts = [];
+    host.cast = (c) => { const wrong = wrongWithCast(c?.spell, c); if (wrong) throw new TypeError(wrong); if (!c.to) throw new TypeError(`${c.spell}: say where to`); if (casts.length < 20) casts.push(c); };
     host.go = (visitor = null, driven = {}) => {
         if (asking || closed) return;
         const at = now();
@@ -196,7 +200,7 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         const seconds = (at - gone) / 1000 + owed;
         if (seconds < TICK) return;
         owed = 0;
-        asking = step(seconds, visitor, at - wholeAt >= WHOLE || seconds > 60, at, { driven, pressed: pressed.splice(0) }).then(() => {
+        asking = step(seconds, visitor, at - wholeAt >= WHOLE || seconds > 60, at, { driven, pressed: pressed.splice(0), casts: casts.splice(0) }).then(() => {
             asking = null;
             if (now() - savedAt > SAVES) save();
         });

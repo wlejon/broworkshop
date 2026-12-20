@@ -12,6 +12,7 @@ import { POSES } from "/app/make/figure.js";
 import { CELL, builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
 import { setHills } from "/app/world/hills.js";
 import { ROLES, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
+import { createCasting } from "/app/world/spells.js";
 import { liesOn, rolls, wheelsOf } from "/app/world/wheels.js";
 import { report } from "/app/world/trial.js";
 
@@ -32,7 +33,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
  * { id: () => { look, start, step, pass } }, as the host asks.
  */
 export function start(rules, things) {
-    let world = null, about = null, placed = new Map();
+    let world = null, about = null, casting = null, placed = new Map();
     /** The deer, where there are any. */
     const deer = () => world.herd?.each ?? [];
 
@@ -149,6 +150,8 @@ export function start(rules, things) {
                 if (world.herd) world.herd.called = { x, z, until: world.time + clamp(seconds, 1, 7200) };
             },
             tell: (says) => about.tell(says),
+            /** Cast `spell` (spells.js) as `how` has it, { to, from, color, size, power, lasts }; whether it was. */
+            cast: (spell, how = {}) => Boolean(casting.cast(spell, { ...how, key: undefined }, id)),
             distance: (a, b) => Math.hypot((a.x ?? a[0]) - (b.x ?? b[0]), (a.z ?? a[1]) - (b.z ?? b[1])),
             /**
              * Walk toward `to` ({ x, z } or [x, z]) at `speed` m/s, round what is in the way, for dt s:
@@ -282,7 +285,7 @@ export function start(rules, things) {
         const code = things[id](), roles = Object.keys(does ?? {});
         // (One that nothing has go about is where it was put; and one that only has doors to open is always there.)
         code.stands = !code.step && !roles.some((r) => ROLES[r]?.goes);
-        code.stays = code.stands && !roles.includes('drives');
+        code.stays = code.stands && !roles.includes('drives') && !roles.includes('carried');
         if (roles.length) {
             // (What it has to do with may have been taken away since: then it does nothing about it.)
             const wrong = wrongWithDoes(does);
@@ -369,12 +372,14 @@ export function start(rules, things) {
             if (!p.recipe.beast && !p.recipe.bird && !p.does?.pulled) Object.assign(p.me, { going: 0, turn: 0 }, wheelsOf(p.recipe).length > 2 && !p.me.air ? { ...liesAt(p), steer: 0 } : {});
         }
         if (p.fault || !p.code[how]) return;
+        if (casting.still(id)) { p.me.going = p.me.turn = 0; return; }
         try {
             const t = Date.now();
             if (p.me.riding?.seat !== undefined) delete p.me.seat;
             delete p.me.riding;
             p.code[how](p.me, p.view, seconds);
             delete p.me.pressed;
+            delete p.me.struck;
             p.spent += Date.now() - t;
             p.steps++;
             const { pose } = p.me, wrong = wrongWithMe(p.me) ?? (pose && p.recipe.beast?.upright && !POSES.includes(pose) ? `a figure has no pose ${pose}; it has ${POSES.join(', ')}` : null) ?? wrongWithPanel(p.me.panel);
@@ -396,6 +401,7 @@ export function start(rules, things) {
         world.time += dt;
         for (const rule of Object.values(rules)) rule.step(world, dt, about);
         for (const [id, p] of placed) turn(id, p, dt, 'step');
+        casting.go();
         // (Whatever rides is where what it rides has got to, and so is what rides on that.)
         for (let k = 0; k < 2; k++) for (const { me } of placed.values()) { const on = me.riding && placed.get(me.riding.on); if (on) aboard(me, on.me); }
     };
@@ -410,6 +416,7 @@ export function start(rules, things) {
             world.time += dt;
             for (const rule of Object.values(rules)) rule.pass(world, dt, about);
             for (const [id, p] of placed) turn(id, p, dt, 'pass');
+            casting.go();
         }
         about.visitor = visitor;
         for (let k = 0; k < SETTLES / MOMENT; k++) moment(MOMENT);
@@ -443,6 +450,7 @@ export function start(rules, things) {
             world.things ??= {};
             about = aboutOf(course, bears);
             placed = new Map();
+            casting = about.casting = createCasting({ world, placed, top: (x, z) => Math.max(0, topAt(about.solids, x, z, about.land.landAt(x, z))) });
             for (const id of Object.keys(world.things)) if (!places[id]) delete world.things[id];
             each(places, take);
             for (const rule of Object.values(rules)) rule.begin(world, about);
@@ -451,12 +459,15 @@ export function start(rules, things) {
         },
         /**
          * Go on s seconds with the visitor at `visitor`, and what visitors are or drive where they have it, `driven`;
-         * `pressed` is what was pressed on panels, [[id, label]]. `all` asks for all of the world, not only what moves.
+         * `pressed` is what was pressed on panels, [[id, label]], and `casts` what visitors have cast, [{ spell, from, to, key, ... }].
+         * `all` asks for all of the world, not only what moves.
          */
-        go({ seconds, visitor, driven = {}, pressed = [], all }) {
+        go({ seconds, visitor, driven = {}, pressed = [], casts = [], all }) {
             about.visitor = visitor;
             about.driven = driven;
             for (const [id, label] of pressed) if (world.things[id]) world.things[id].pressed = label;
+            // (One that cannot be cast is none: what it was cast at may be gone.)
+            for (const { spell, by, ...how } of casts) try { casting.cast(spell, how, placed.has(by) ? by : 'visitor'); } catch { /* */ }
             go(seconds);
             sound();
             return all ? whole() : moving();

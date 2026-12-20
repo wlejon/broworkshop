@@ -11,6 +11,7 @@ import { createFooting } from "/app/herd.js";
 import { createHands } from "/app/hands.js";
 import { createPace } from "/app/pace.js";
 import { createSketches } from "/app/sketches.js";
+import { createSpells } from "/app/spells.js";
 import { createThings } from "/app/things.js";
 import { createActs } from "/app/world/acts.js";
 import { darkAt } from "/app/world/hours.js";
@@ -76,7 +77,8 @@ export async function openBench({ canvas, host, valley, paints = false }) {
     const place = { scene, canvas, host, land, day, weather, things, cam, changed: 0, posed: null, hurry: 0, resting: true, chamber: true };
     place.push = () => {
         const c = Math.cos(cam.pitch), d = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c];
-        scene.setCamera({ eye: cam.eye, target: cam.eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
+        const eye = cam.eye.map((v, i) => v + (place.spells?.shake[i] ?? 0));
+        scene.setCamera({ eye, target: eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
     };
     /** Stand at (x, z), `up` m over the floor, and look at (tx, ty, tz). */
     place.look = ([x, up, z], [tx, ty, tz], fov = 50) => {
@@ -94,6 +96,7 @@ export async function openBench({ canvas, host, valley, paints = false }) {
     };
     /** Resolves when all that stands in it can be seen. */
     place.shown = () => showing;
+    place.spells = paints ? null : await createSpells(scene, { host, things, field: valley.textures.field });
     // (A painter has no hands: it is posed.)
     const hands = place.hands = paints ? null : createHands(place, canvas);
     host.onChange = () => { place.changed++; showThings(); hands?.hand.renew(); };
@@ -118,7 +121,8 @@ export async function openBench({ canvas, host, valley, paints = false }) {
         weather.update(dt, cam.eye);
         breeze.update(dt);
         sketches.update(dt, dark);
-        const seen = hands ? sketches.among(hands.hand.among(hands.self.among(world.things))) : world.things;
+        place.spells?.update(Math.min(dt, 0.1), world, age, dark, cam.eye);
+        const seen = hands ? sketches.among(place.spells.among(hands.hand.among(hands.self.among(world.things)))) : world.things;
         things.update(seen, dt, wet, age, breeze, grey, dark);
         footing.tidy();
         place.sound?.update(Math.min(dt, 0.1), { ...world, things: seen }, breeze.strength, place);

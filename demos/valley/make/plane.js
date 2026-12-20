@@ -18,8 +18,9 @@ export function plane(kit, o, want, say) {
 
     // The engine: its cowl, the heads of its cylinders round the hub, and the propeller, clear of the ground.
     kit.turned([[0.3, 0], [0.5, 0], [0.52, 0.1], [0.51, 0.34], [0.46, 0.45], [0.4, 0.47], [0.37, 0.42], [0.36, 0.1]].map(([r, y]) => [r * k, y * k]), { at: [0, mid, z(0.385)], tilt: Math.PI / 2, ...trim });
-    const runs = numbersOf({ cylinders: 7, layout: 'radial', litres: 9 * k ** 3, idle: 450, redline: 2200, muffled: 0.15, pipe: 0.6, ...o.engine }, want, say), heads = runs.cylinders || 7;
-    kit.engine({ cylinders: 7, layout: 'radial', litres: 9 * k ** 3, idle: 450, redline: 2200, muffled: 0.15, pipe: 0.6, ...o.engine, hidden: true, gears: 1, mass: Math.round(420 * k ** 2) });
+    // (No radial was ever made larger than 60 litres.)
+    const motor = { cylinders: 7, layout: 'radial', litres: Math.min(60, 9 * k ** 3), idle: 450, redline: 2200, muffled: 0.15, pipe: 0.6, ...o.engine }, runs = numbersOf(motor, want, say), heads = runs.cylinders || 7;
+    kit.engine({ ...motor, hidden: true, gears: 1, mass: Math.round(420 * k ** 2) });
     for (let i = 0; i < heads; i++) { const a = 2 * Math.PI * i / heads; kit.tube([0.1, 0.34].map((r) => [r * k * Math.cos(a), mid + r * k * Math.sin(a), z(0.425)]), 0.065 * k, { of: 'iron' }); }
     kit.turned([[0, 0], [0.16 * k, 0], [0.13 * k, 0.3 * k], [0, 0.3 * k]], { at: [0, mid, z(0.4)], tilt: Math.PI / 2, ...steel });
     kit.propeller({ at: [0, mid, z(0.465)], r: Math.min(1.1 * k, mid - 0.3 * k), blades: o.blades ?? 2 });

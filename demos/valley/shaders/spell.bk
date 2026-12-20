@@ -1,0 +1,105 @@
+// What a spell is made of, marched through the ball it keeps within: a heart
+// that burns, a blast that tears open, a cloud, or the thin skin of a dome.
+module hook;
+
+import mesh;
+import scene;
+import custom;
+import noise;
+
+struct Params {
+    mid: vec3<f32>,     // its middle
+    t: f32,
+    r: f32,             // how far it reaches, m
+    hollow: f32,        // 0: full; 1: only its skin
+    torn: f32,          // how far it is torn, 0 smooth to 1
+    thick: f32,         // how little goes through it
+    hot: vec3<f32>,     // its colour in the thick of it, and where it frays
+    bright: f32,
+    cool: vec3<f32>,
+    streams: f32,       // how fast it streams upward
+    hit: vec3<f32>,     // where its skin was struck, from its middle, of length 1
+    rings: f32,         // s since then; under 0: it was not
+}
+@binding(4, 0) var params: uniform<Params>;
+@binding(4, 1) var field: texture3d<vec4<f32>>;
+
+const STEPS: i32 = 22;
+// Where the skin of a dome is, of how far it reaches.
+const SKIN: f32 = 0.94;
+
+// How much of it is at p, from its middle, in its own size; and how hot it is there.
+fn body(p: vec3<f32>) -> vec2<f32> {
+    let d = length(p);
+    if (d > 1.0) { return vec2<f32>(0.0, 0.0); }
+    let k = 0.21 * clamp(params.r, 0.25, 3.0);
+    // (It boils upward; as it grows, what tears it grows with it.)
+    let drift = vec3<f32>(0.0, params.t * 0.12 * params.streams, params.t * 0.03);
+    let big = noise::at(field, p * k - drift).x - 0.5;
+    let fine = noise::at(field, p * (k * 2.7) - drift * 1.7 + vec3<f32>(0.37, 0.11, 0.71)).x - 0.5;
+    let n = big * 2.6 + fine * 1.5;
+    let full = clamp((1.0 - d) * 1.7 - 0.15 + n * params.torn, 0.0, 1.0) * smoothstep(1.0, 0.8, d);
+    // The skin is thin, and ripples away from where it was struck.
+    var skin = exp(-pow((d - 0.94) / 0.035, 2.0)) * (0.42 + 0.9 * max(n * params.torn, 0.0));
+    if (params.rings >= 0.0) {
+        let far = acos(clamp(dot(p / max(d, 0.05), params.hit), -1.0, 1.0));
+        skin += exp(-pow((d - 0.94) / 0.04, 2.0)) * 5.0 * exp(-pow((far - 2.6 * params.rings) / 0.16, 2.0)) * exp(-2.6 * params.rings);
+    }
+    // (Veins of it are hotter than the rest, the more so the more it is torn, and its heart most of all.)
+    let heat = clamp(0.95 - 0.75 * d + (n * 1.5 - 0.12) * min(params.torn * 1.6, 1.3), 0.0, 1.0);
+    return vec2<f32>(mix(full, skin, params.hollow), mix(heat, smoothstep(0.15, 0.85, skin), params.hollow));
+}
+
+pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
+    var out = s;
+    let dist = max(length(v.world_pos), 1e-3);
+    let dir = v.world_pos / dist;
+    let ahead = scene::linear_depth(scene::sample_scene_depth(scene::screen_uv(v.pixel)));
+    let far = ahead * dist / max(-scene::view_pos(v.world_pos).z, 1e-3);
+    let jitter = fract(52.9829189 * fract(dot(v.pixel + 5.588 * floor(fract(params.t * 1.7) * 61.0), vec2<f32>(0.06711056, 0.00583715))));
+    let mid = params.mid - scene::camera.eye_world.xyz;
+    let b = dot(dir, mid);
+    let h = b * b - dot(mid, mid) + params.r * params.r;
+    var near_t: f32 = 0.0;
+    var far_t: f32 = 0.0;
+    if (h > 0.0) {
+        near_t = max(b - sqrt(h), 0.0);
+        far_t = min(b + sqrt(h), far);
+    }
+    // (Of a dome only the skin is looked at, once where one goes in and once where one comes out: it is the thicker the more aslant one goes.)
+    var count: i32 = STEPS;
+    let skin_h = sqrt(max(h - params.r * params.r * (1.0 - SKIN * SKIN), 0.0));
+    let aslant = skin_h / (SKIN * params.r);
+    if (params.hollow > 0.5) {
+        count = 2;
+        if (skin_h <= 0.0) { count = 0; }
+    }
+    let eye = scene::camera.eye_world.xyz - params.mid;
+    var light: vec3<f32> = vec3<f32>(0.0);
+    var through: f32 = 1.0;
+    for (var i: i32 = 0; i < count; i += 1) {
+        if (far_t <= near_t || params.bright <= 0.0 || through < 0.02) { break; }
+        var step: f32 = (far_t - near_t) / (STEPS as f32);
+        var t: f32 = near_t + step * (i as f32 + jitter);
+        if (params.hollow > 0.5) {
+            t = b - skin_h;
+            if (i == 1) { t = b + skin_h; }
+            if (t <= 0.0 || t >= far) { continue; }
+            step = 0.062 * params.r * smoothstep(0.0, 0.16, aslant) / max(aslant, 0.2);
+        }
+        let m = body((eye + dir * t) / params.r);
+        if (m.x <= 0.005) { continue; }
+        let pass = exp(-m.x * step * params.thick / params.r);
+        light += mix(params.cool, params.hot, m.y * m.y) * ((0.14 + 1.9 * m.y * m.y) * through * (1.0 - pass));
+        through *= pass;
+    }
+    let cover = 1.0 - through;
+    out.base_color = vec3<f32>(0.0);
+    out.specular = 0.0;
+    out.roughness = 1.0;
+    out.metallic = 0.0;
+    out.sky_visibility = 0.0;
+    out.emissive = light * params.bright / max(cover, 1e-3);
+    out.alpha = cover;
+    return out;
+}

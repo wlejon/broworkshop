@@ -14,6 +14,7 @@ const AGAIN = 1500, TELLS = 95;
  *  say(text)         say something in the valley; stop() whoever is at work on it
  *  here({ at, yaw, gaze, on, hand, self, driven })  where one stands, [x, z], the place one points at, [x, y, z], and the thing that is there, what one has in hand, what one is or is on, and where one has what one drives (self.js)
  *  press(id, label)  press a button on the panel of the thing `id`
+ *  cast(c)          cast a spell (world/spells.js)
  *  act(a)           do `a` to the valley oneself (world/acts.js): resolves to { says, ids }, or rejects with why not
  *  onSelf(self)     called when one is to be something, or go, otherwise (self.js)
  *  onHear(what)     what is said and done there: { heard }, { says, done }, { doing }, { leaves } (what it was making, for something else), { idle }
@@ -50,6 +51,7 @@ export function joinWorld(url, { role = 'visitor', room = 'valley' } = {}) {
         here(now) { me = now; const t = performance.now(); if (t - toldAt > TELLS) { toldAt = t; send({ here: me }); } },
         say: (text) => send({ say: String(text) }),
         press: (id, label) => send({ press: id, label }),
+        cast: (c) => send({ cast: c }),
         act: (a) => ask({ act: a }),
         /** Say it aloud: `pcm` is the sound of it, floats at wire.js's SPEECH. */
         speak: (pcm) => send(packBytes({ voice: true }, [packSound(pcm)])),

@@ -4,6 +4,7 @@
 // oneself (select.js); what is new is asked for.
 import { clipPlayer, micRecorder } from "/lib/kit/audio.js";
 import { SPEECH } from "/app/net/wire.js";
+import { createCraft } from "/app/craft.js";
 import { createDash } from "/app/dash.js";
 import { createPanels } from "/app/panels.js";
 import { createSatchel } from "/app/satchel.js";
@@ -43,7 +44,7 @@ export function createHands(place, canvas) {
         heard(text);
         if (host.far) host.say(text); else say('There is nobody here to hear you: this valley is on its own.');
     };
-    const panels = createPanels(place, self, { say: speak, run: (a) => hand.run(a) }), hand = createHand(place, canvas, { self, panels, say }), satchel = createSatchel(place, { panels, run: (a) => hand.run(a) });
+    const panels = createPanels(place, self, { say: speak, run: (a) => hand.run(a) }), hand = createHand(place, canvas, { self, panels, say }), satchel = createSatchel(place, { panels, run: (a) => hand.run(a) }), craft = createCraft(place, { self, hand, panels, say });
     // Held down, V listens: let go, and what was said goes to the keeper, whose voice breaks off for it.
     const mic = micRecorder({ rate: SPEECH, agc: true }), voice = clipPlayer();
     const listen = () => {
@@ -85,6 +86,8 @@ export function createHands(place, canvas) {
         if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey) { if (place.sound && !e.repeat) { place.sound.mute(); say(place.sound.muted ? 'The valley is silent: M lets it be heard again.' : 'The valley can be heard.'); } return; }
         if (!e.repeat && hand.key(e)) { e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'i' && !e.repeat && !e.ctrlKey && !e.metaKey) { satchel.toggle(); return; }
+        if (e.key.toLowerCase() === 'q' && !e.repeat && !e.ctrlKey && !e.metaKey) { craft.toggle(); return; }
+        if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) { if (!e.repeat) craft.begin(); return; }
         if (e.key === 'Escape') { if (host.far) host.stop(); return; }
         if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { doing(e.shiftKey ? host.redo() : host.undo(), (c) => `${e.shiftKey ? 'Done again' : 'Undone'}: ${c.says}.`); return; }
         if (e.key.toLowerCase() === 'e' && !e.repeat) { self.mount(); return; }
@@ -92,7 +95,7 @@ export function createHands(place, canvas) {
         if (e.key === ' ') e.preventDefault();
         keys.add(e.key.toLowerCase());
     });
-    addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'v') heed(); keys.delete(e.key.toLowerCase()); });
+    addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'v') heed(); if (e.key.toLowerCase() === 'f') craft.end(); keys.delete(e.key.toLowerCase()); });
 
     /** How far what is being made has come: { title, rows }, or null; and the way to where it is made, for who is not there. */
     let boarded = 0;
@@ -112,7 +115,7 @@ export function createHands(place, canvas) {
 
     let shown = '', hinted = '';
     const hands = {
-        say, speak, hand, satchel,
+        say, speak, hand, satchel, craft,
         /** Where one stands, what one points at, and what one has in hand (net/far.js's here). */
         get where() { return { at: self.at, yaw: cam.yaw, gaze: hand.under?.at ?? null, on: hand.under?.id ?? null, hand: [...hand.hand], ...(place.chamber ? { room: 'chamber' } : {}) }; },
         /** The valley is in sight: say how long it was alone, and what came about. */
@@ -125,10 +128,10 @@ export function createHands(place, canvas) {
         },
         self, panels,
         /** One goes elsewhere, and what is of this place goes from the screen; and one is back. */
-        rest() { heed(); keys.clear(); panels.rest(); $('told').classList.remove('shown'); saysUntil = 0; },
+        rest() { heed(); craft.drop(); place.spells?.rest(); keys.clear(); panels.rest(); $('told').classList.remove('shown'); saysUntil = 0; },
         wake() { shown = ''; hinted = null; },
         /** Go as the keys say, dt s on (self.js). */
-        walk: (dt, tread) => self.go(dt, keys, tread),
+        walk(dt, tread) { self.go(dt, keys, tread); craft.update(dt); },
         update() {
             const { time } = host.world, h = time / 3600 % 24, now = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}|${PHASES.find(([to]) => h < to)[1]}`, t = performance.now();
             if (now !== shown) { shown = now; [$('hour').textContent, $('phase').textContent] = now.split('|'); }
@@ -138,7 +141,7 @@ export function createHands(place, canvas) {
             satchel.update();
             panels.update();
             dash.update();
-            const hint = self.hint || hand.hint;
+            const hint = [self.hint || hand.hint, craft.hint].filter(Boolean).join('   ') || 'Q for spells   I for the satchel';
             if (hint !== hinted) $('keys').textContent = hinted = hint;
             place.sound?.hush(mic.recording ? 0.04 : t < speaks ? 0.45 : 1);
             const busy = $('about').classList.contains('shown');

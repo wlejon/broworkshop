@@ -4,6 +4,7 @@
 // as code. Options left out are as they are here.
 import { KINDS } from "/app/make/kinds.js";
 import { wrongWithAct } from "/app/world/acts.js";
+import { SPELLS, isColor } from "/app/world/spells.js";
 import { rolls } from "/app/world/wheels.js";
 
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -31,6 +32,8 @@ export const ROLES = {
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
     opens: { says: 'its doors and gates open for whoever comes near', has: { near: number(0.5, 20) } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
+    carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
+    casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
     shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}, or several of these ('clock, compass'). With daytime they set the hour themselves, with skies the weather, with water the stream's width, with build they put things where they touch, with select they choose things and take them away`, has: { what: showable, of: word, title: word, side: oneOf('left', 'right') } },
 };
 
@@ -51,6 +54,7 @@ export function wrongWithDoes(does, there = () => true) {
     if (moves.length > 1) return `it cannot go about in two ways at once: ${moves.join(' and ')}`;
     for (const [role, key] of [['pulled', 'by'], ['sits', 'on']]) if (does[role] && (!does[role][key] || !there(does[role][key]))) return `${role}: say ${key}, the id of a thing that is there`;
     if (does.patrols && !does.patrols.way) return 'patrols: say its way, [[x, z], ...]';
+    if (does.casts && !does.casts.spell) return `casts: say spell: ${Object.keys(SPELLS).join(', ')}`;
     if (does.shows && !does.shows.what) return `shows: say what: ${SHOWS.join(', ')}`;
     return null;
 }
@@ -124,12 +128,27 @@ const DO = {
         for (const name of Object.keys(p.recipe.parts)) if (/door|gate/.test(name)) { me.parts = { ...me.parts, [name]: { ...me.parts?.[name], yaw: by ? (/^right/.test(name) ? -1.4 : 1.4) : 0 } }; }
     },
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
+    carried() {},
+    casts(me, world, dt, { spell, every, to, near = 30, ...how }, p) {
+        // (Of hours passed over none is cast.)
+        if (!every || dt > 1 || (me.casts = (me.casts ?? every) - dt) > 0) return;
+        me.casts = every;
+        const at = to === 'visitor' ? world.visitor : to ? world.thing(to) : null;
+        if (to && (!at || Math.hypot(at.x - me.x, at.z - me.z) > near)) return;
+        world.cast(spell, { ...how, from: tipOf(me, p.recipe, p.size), ...(at ? { to: to === 'visitor' ? [at.x, Math.max(0, world.ground(at.x, at.z)) + 1.2, at.z] : at.id } : {}) });
+    },
     shows(me, world, dt, { what, of, title, side = 'right' }) {
         const all = shownBy(what), parts = all.map((w) => PANELS[w](world, { of })), text = parts.map((p) => p.text).filter(Boolean).join('\n'), rows = parts.flatMap((p) => p.rows ?? []);
         me.panel = Object.assign({ title: title ?? all.join(', '), side }, ...parts, text ? { text } : {}, rows.length ? { rows: rows.slice(0, 40) } : {});
         for (const k of ['buttons', 'sliders']) { const of1 = parts.flatMap((p) => p[k] ?? []); if (of1.length) me.panel[k] = of1.slice(0, 40); }
     },
 };
+
+/** Where what the thing at `me` casts comes from, [x, y, z]: its place 'tip' (kit.spot), or the top of it. */
+export function tipOf(me, recipe, size) {
+    const [x, y, z] = recipe.spots?.tip?.at ?? [0, 0.92 * size[1], 0], t = me.tilt ?? 0, up = y * Math.cos(t) - z * Math.sin(t), on = z * Math.cos(t) + y * Math.sin(t), c = Math.cos(me.yaw), s = Math.sin(me.yaw);
+    return [me.x + x * c + on * s, me.y + up, me.z + on * c - x * s];
+}
 
 /** Where a thing of `recipe` is hitched: how far before its middle; and `by`, how far behind its own. */
 export const hitchOf = (recipe, by) => ({ ...(recipe.spots?.hitch ? { shaft: recipe.spots.hitch.at[2] } : {}), ...(by?.wide ? { back: 0.12 * by.wide } : {}) });

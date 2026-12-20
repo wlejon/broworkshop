@@ -25,6 +25,25 @@ valley itself, which is heard as well as seen: its stream, wind, rain and birds,
 the fires made in it and whoever plays there (`sounds/`). Close it, and
 when it is opened again the time since has gone by in it.
 
+## Spells
+
+Q opens the book of spells and F casts the one chosen where the cursor points,
+the stronger the longer it is held: bolt, fire, frost, lightning, burst, gust,
+lift, vanish, shield, light, stars and charm (`world/spells.js`). E takes up what
+can be carried, a wand or a staff, and what one carries casts its own.
+
+A cast is plain data in the world (`world.casts`), so everyone there sees it and
+hears it. It harms nothing: what a spell does to a thing, throwing it about,
+holding it up, hiding it, is in how the thing is drawn and is over with the
+spell. Frost keeps a thing from going on with what it does meanwhile, fire lights
+what can burn, frost puts it out, and a shield stops what is cast at it. The code
+of a thing hears of it in `me.struck`, so that a gong can ring and a gate open.
+Things cast as well, by `world.cast` or by the role `casts`: a tower that throws
+fire at who comes near.
+
+The page draws them (`spells.js`) out of pools made beforehand, marched through
+in `shaders/spell.bk`, and their voices are made in `sounds/spells.js`.
+
 ## The chamber
 
 B goes to the chamber and back. It is a world of its own beside the valley
@@ -238,11 +257,11 @@ for. Ground, grass, stones, sky and animals' bodies are `lib/nature`'s.
 ## Tests
 
 `tests/test_world.js`, `test_rules.js`, `test_things.js`, `test_kinds.js`,
-`test_roles.js`, `test_acts.js`, `test_chamber.js`, `test_shop.js` and `test_server.js`
+`test_roles.js`, `test_acts.js`, `test_works.js`, `test_spells.js`, `test_chamber.js`, `test_shop.js` and `test_server.js`
 run with nothing drawn; the last has a keeper whose lines are written
 beforehand. `tests/test_place.js` walks through the valley as it is drawn,
 `test_hand.js` takes things in hand and changes them, `test_rooms.js` goes
-between the valley and the chamber, `test_drive.js` drives and
+between the valley and the chamber, `test_cast.js` casts and carries, `test_drive.js` drives and
 flies, and `test_self.js` is and rides things and reads panels; given
 `shots` as well as `world` it keeps pictures in `tests/out/shots`.
 

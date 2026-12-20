@@ -4,7 +4,7 @@
 // has it (hub.js, core.js); what it draws comes after it here too.
 import { beastEye } from "/app/make/beast.js";
 import { placesOn } from "/app/make/bodies.js";
-import { hitchOf, trails } from "/app/world/roles.js";
+import { hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
 import { placeOn, rollOn, rolls, wheelsOf } from "/app/world/wheels.js";
 import { spins } from "/app/world/works.js";
@@ -27,6 +27,9 @@ export function createSelf(place) {
     /** What one is: the thing `as`, or on the thing `on` at `seat`; and how one goes, if otherwise than is usual. */
     const self = { as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null };
     let behind = false, off = 0, turned = null, leant = null, view = null, rested = 0;
+    /** What one carries, and what one has just put down, by id, each where one has it; and how far one's hand is thrust out, 0 to 1. */
+    const own = new Map();
+    let carries = null, thrust = 0;
 
     const there = (id) => Boolean(id && host.things[id] && host.recipes[id]);
     const winged = (id) => Boolean(host.recipes[id]?.bird || host.recipes[id]?.beast?.wings);
@@ -54,10 +57,29 @@ export function createSelf(place) {
         if (b) return { long: b.upright ? 0.4 * b.high : b.long ?? 1.25 * b.high, high: b.high };
         return box && Number.isFinite(box[0]) && box[3] > box[0] ? { long: Math.max(box[3] - box[0], box[5] - box[2]), high: Math.max(0.1, box[4] - home.y) } : { long: 1, high: 1 };
     };
-    const mine = (id) => id === self.as || id === self.on || all.has(id);
+    const mine = (id) => id === self.as || id === self.on || all.has(id) || own.has(id);
     /** What is in one's way: all that stands but what one has with one. */
     const others = () => things.solidsBut(mine);
     const rises = (keys) => (keys.has(' ') ? 1 : 0) - (keys.has('x') ? 1 : 0);
+
+    /** What one carries goes with one's right hand, dt s on: held by its middle if it is long, and by its foot if it is not. */
+    const carry = (dt) => {
+        thrust *= Math.exp(-7 * dt);
+        for (const [id, it] of own) if (id !== carries && (it.until -= dt) < 0) own.delete(id);
+        if (carries && !there(carries)) { own.delete(carries); carries = null; }
+        if (!carries) return;
+        const [, high] = boxOf(carries), long = high > 0.8, grip = long ? Math.min(0.55 * high, 1) : 0.22 * high, yaw = Math.PI - cam.yaw, tilt = clamp((long ? 0.1 : 0.55) - 0.7 * cam.pitch * (long ? 0.3 : 1) + 0.55 * thrust, -1.2, 1.5);
+        const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), out = 0.52 + 0.16 * thrust, side = long ? 0.36 : 0.27, hand = [cam.eye[0] + out * fx - side * fz, cam.eye[1] - (long ? 0.4 : 0.3) + 0.3 * Math.sin(cam.pitch), cam.eye[2] + out * fz + side * fx];
+        own.set(carries, { ...host.world.things[carries], x: hand[0] - grip * Math.sin(tilt) * fx, y: hand[1] - grip * Math.cos(tilt), z: hand[2] - grip * Math.sin(tilt) * fz, yaw, tilt, roll: 0, going: 0, turn: 0, air: null, shown: true, now: true });
+    };
+    /** Put down what one carries, before one's feet, where it stays till the world has it there. */
+    const lay = () => {
+        const id = carries;
+        carries = null;
+        if (!id || !there(id)) return;
+        const x = cam.eye[0] + 0.8 * Math.sin(cam.yaw), z = cam.eye[2] - 0.8 * Math.cos(cam.yaw);
+        own.set(id, { ...host.world.things[id], x, y: Math.max(0, topAt(others(), x, z, land.landAt(x, z))), z, yaw: Math.PI - cam.yaw, tilt: 0, roll: 0, going: 0, turn: 0, air: null, now: true, until: 0.6 });
+    };
 
     /** On to what comes after the thing `id`, all that it draws. */
     const draw = (id, me, depth = 0) => {
@@ -176,11 +198,12 @@ export function createSelf(place) {
             return works && it.run ? { going: it.going, run: it.run, works, over: Math.max(0, it.y - Math.max(0, land.landAt(it.x, it.z))) } : null;
         },
         /** For the server: where one has what one drives, and what that draws. */
-        get driven() { return Object.fromEntries([...all].map(([id, { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null }]) => [id, { x, y, z, yaw, going, turn, tilt, roll, ...(steer === undefined ? {} : { steer }), air }])); },
+        get driven() { return Object.fromEntries([...all, ...own].map(([id, { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null }]) => [id, { x, y, z, yaw, going, turn, tilt, roll, ...(steer === undefined ? {} : { steer }), air }])); },
         /** Be, ride or go otherwise: what `to` has of self, null for what is usual; at: [x, z], be there. */
         become({ at, ...to }) {
             const was = held(), from = was && there(was) ? me.at : null;
             Object.assign(self, to);
+            if (held() && carries) lay();
             if (held() !== was) {
                 all.clear();
                 // (What has an engine is driven from behind it, till one says otherwise.)
@@ -197,21 +220,32 @@ export function createSelf(place) {
                 else { cam.feet = y; cam.eye = [at[0], y + cam.up, at[1]]; }
             }
         },
-        /** What one could get on from here, or null: { id, name }. */
+        /** The id of what one carries, or null. */
+        get carries() { return carries; },
+        /** What casts for one, and from where: { id, casts (its role), from: [x, y, z] }, id null if it is one's own hand. */
+        get caster() {
+            const id = held() ?? carries, casts = id && there(id) ? host.things[id].does?.casts : null;
+            if (casts) return { id, casts, from: tipOf(all.get(id) ?? own.get(id) ?? host.world.things[id], host.recipes[id], boxOf(id)) };
+            const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), k = Math.cos(cam.pitch);
+            return { id: held(), casts: null, from: [cam.eye[0] + 0.6 * k * s + 0.24 * c, cam.eye[1] - 0.22 + 0.6 * Math.sin(cam.pitch), cam.eye[2] - 0.6 * k * c + 0.24 * s] };
+        },
+        /** One's hand goes out, as something is cast. */
+        thrust() { thrust = 1; },
+        /** What one could get on or take up from here, or null: { id, name, takes: whether it is to be taken up }. */
         get near() {
-            if (held()) return null;
+            if (held() || carries) return null;
             const [x, z] = me.at;
             let best = null;
-            for (const [id, t] of Object.entries(host.things)) if (t.does?.drives && there(id)) {
+            for (const [id, t] of Object.entries(host.things)) if ((t.does?.drives || t.does?.carried) && there(id)) {
                 const it = host.world.things[id], far = it ? Math.hypot(it.x - x, it.z - z) - 0.4 * sizeOf(id).long : 99;
-                if (far < REACH && it.shown !== false && Math.abs(it.y - cam.feet) < 4 && far < (best?.far ?? 99)) best = { id, name: t.name, far };
+                if (far < REACH && it.shown !== false && Math.abs(it.y - cam.feet) < 4 && far < (best?.far ?? 99)) best = { id, name: t.name, far, takes: !t.does.drives };
             }
             return best;
         },
-        /** Get on what is near, or off what one is on; or be oneself again. */
+        /** Get on what is near or take it up, or off what one is on; put down what one carries; or be oneself again. */
         mount() {
             const { near } = me, usual = { as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null };
-            if (held()) me.become(usual); else if (near) me.become({ ...usual, on: near.id });
+            if (carries) lay(); else if (near?.takes) { carries = near.id; own.delete(near.id); } else if (held()) me.become(usual); else if (near) me.become({ ...usual, on: near.id });
             return near;
         },
         /** See oneself from behind, or out of one's own eyes. */
@@ -222,7 +256,8 @@ export function createSelf(place) {
             // (One walks with wide eyes, whatever was looked at from afar.)
             if (f || r || id) cam.fov += ((id ? 58 : 46) - cam.fov) * Math.min(1, 3 * dt);
             if (id && !there(id)) { const at = cam.eye; me.become({ as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null }); cam.eye = at; cam.feet = at[1] - cam.up; }
-            if (!held()) { walk(dt, keys, f, r, tread); return; }
+            if (!held()) { walk(dt, keys, f, r, tread); carry(dt); return; }
+            carry(dt);
             const goes = driven();
             if (goes) drive(goes, dt, keys, f, r, tread); else { all.clear(); const { yaw } = seen(id); if (turned !== null) cam.yaw -= bent(yaw - turned); turned = yaw; }
             const eye = eyeOf();
@@ -239,8 +274,8 @@ export function createSelf(place) {
         },
         /** `states`, of the things of the world, with those one has in hand where one has them; what one is is not seen from its own eyes. */
         among(states) {
-            const out = all.size ? { ...states } : states, hide = self.as && !off && states[self.as];
-            for (const [id, it] of all) if (states[id]) out[id] = it;
+            const out = all.size || own.size ? { ...states } : states, hide = self.as && !off && states[self.as];
+            for (const [id, it] of [...all, ...own]) if (states[id]) out[id] = it;
             if (self.on && !off && out[self.on]) return { ...out, [self.on]: { ...out[self.on], inside: true } };
             return hide ? { ...out, [self.as]: { ...out[self.as], shown: false } } : out;
         },
@@ -248,6 +283,8 @@ export function createSelf(place) {
         get hint() {
             const id = held(), { near } = me, goes = id && driven();
             if (goes && there(goes) && motors(goes)) return `E to get off   C to see ${behind ? 'from its seat' : 'it from behind'}   W to go, S to brake, A and D to steer${planes(goes) ? all.get(goes)?.air ? ', Space up, X down' : ', Space to take off at speed' : ', Space its hand brake, Shift faster'}`;
+            if (carries && there(carries)) return `E to put down ${host.things[carries].name}`;
+            if (near?.takes) return `E to take up ${near.name}`;
             const flies = id ? wayOf(driven() ?? id).how === 'fly' && self.how !== 'ride' : self.how === 'fly'; return id ? `E ${self.as ? 'to be yourself again' : 'to get off'}   C to see ${behind ? 'with its eyes' : 'it from behind'}${flies ? '   Space up, X down' : ''}` : near ? `E to get on ${near.name}` : flies ? 'Space up, X down' : '';
         },
     };

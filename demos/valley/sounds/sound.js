@@ -31,6 +31,8 @@ const SOUNDS = {
     breath: [['breath', 1]],
     crickets: Array.from({ length: CRICKETS }, (_, i) => ['cricket', 300 + i, { hz: 4200 + 150 * i, chirps: 1.9 + 0.17 * i }]),
     ...Object.fromEntries([...Object.keys(SINGERS), 'jackdaw', 'gull'].map((kind, k) => [kind, [1, 2, 3].map((i) => ['song', kind, 50 * k + i])])),
+    ...Object.fromEntries(['cast', 'whoof', 'boom', 'thunder', 'ice', 'gust', 'chime', 'stars', 'rise'].map((voice) => [voice, [1, 2].map((i) => [voice, i])])),
+    hum: [['hum', 1]],
     ...Object.fromEntries(Object.entries(TUNES).map(([kind, many]) => [kind, Array.from({ length: many }, (_, i) => ['tune', kind, i + 1])])),
 };
 
@@ -104,6 +106,14 @@ export function createSound(place) {
                 body.calls = 9 + 30 * rnd();
                 from(any(clips[span > 1.1 ? 'gull' : span > 0.5 ? 'jackdaw' : 'chaffinch']), 0.7, body.at, 6, false);
             }
+        }
+        // Spells, each once, and what holds or shields as long as it does.
+        for (const { voice, at, gain, near, rate } of here.spells?.heard() ?? []) { const pb = from(any(clips[voice]), gain, at, near, false); ctx.setPlaybackRate(pb, rate * (0.94 + 0.12 * rnd())); }
+        for (const { id, at, gain, rate } of here.spells?.hums ?? []) {
+            now.add(id);
+            if (!made.has(id)) { const v = { ...loop(clips.hum[0], at, 2.5), s: 0.2 }; ctx.setPlaybackRate(v.pb, rate); made.set(id, v); }
+            at3(made.get(id).pb, at);
+            to(made.get(id), gain, 0.2);
         }
         // (What is heard no more is let go of once it has died away.)
         for (const [own, v] of made) if (!now.has(own)) { to(v, 0, v.s); if ((v.gone = (v.gone ?? 0) + last) > 2) { ctx.stopPlayback(v.pb); made.delete(own); } } else v.gone = 0;

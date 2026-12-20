@@ -314,6 +314,15 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
         told.push(`with someone come close in the morning: ${[...did].join(', ') || 'it took no notice'}`);
     }
     if (p?.me.panel) told.push(`its panel, with the visitor there: ${JSON.stringify(p.me.panel).slice(0, 500)}`);
+    // (What heeds being struck is struck: by force, by fire and by frost.)
+    if (p?.code.minds) for (const spell of ['bolt', 'fire', 'frost']) {
+        const was = now(), usual = posesOf(p), did = new Set();
+        about.casting.cast(spell, { from: [p.me.x + 3, p.me.y + 1.5, p.me.z + 3], to: id }, 'visitor');
+        for (let t = 0; t < 10; t++) { go(1); for (const what of answers(p, was, usual)) did.add(what); }
+        on(`struck by ${spell}`);
+        told.push(`struck by ${spell}: ${[...did].join(', ') || 'it took no notice'}`);
+    }
+    if (p?.cast) told.push(`it cast ${Object.entries(p.cast).map(([spell, n]) => `${spell} ${n} times`).join(', ')}`);
     about.visitor = null;
     go(7 * DAY);
     on('after a week');

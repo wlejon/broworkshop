@@ -59,7 +59,7 @@ export function createHand(place, canvas, { self, panels, say }) {
     const radius = (id) => { const b = things.shown.get(id)?.body?.box; return b ? Math.max(0.25, 0.5 * Math.hypot(b[3] - b[0], b[5] - b[2])) + 0.1 : 0.5; };
     /** The ray under the cursor, or with none over the valley out of the middle of one's view. */
     const ray = () => scene.unprojectLocal(...(cursor ?? [canvas.clientWidth / 2, canvas.clientHeight / 2]));
-    const look = () => { const r = ray(); under = r && pick(things.shown, land, r, (id) => id === self.self.as || id === self.self.on || Boolean(placing?.id === id) || !there(id)); return under; };
+    const look = () => { const r = ray(); under = r && pick(things.shown, land, r, (id) => id === self.self.as || id === self.self.on || id === self.carries || Boolean(placing?.id === id) || !there(id)); return under; };
 
     /** Do `a`: a page's own acts here, all others in the world; and say what came of it, unless it is `quiet`. */
     async function run(a, quiet = false) {
@@ -70,6 +70,8 @@ export function createHand(place, canvas, { self, panels, say }) {
         if (a.do === 'place' && place.chamber) { const valley = await place.rooms?.go('valley'); return valley && !valley.chamber ? valley.hands.hand.run(a) : null; }
         if (a.at === PICK) { const { at, ...rest } = a; choose(rest); return null; }
         if (a.do === 'select') { if (there(a.id)) take(a.id); return null; }
+        if (a.do === 'ready') { place.hands.craft.choose(a.spell); return null; }
+        if (a.do === 'cast') { const { yaw, ...c } = a; a = c; quiet = true; }
         if (a.do === 'player') { self.become({ as: a.as ?? null, on: a.on ?? null, seat: null, how: null, speed: null, run: null, eye: null }); return null; }
         if (SLOW[a.do]) say(SLOW[a.do], 20);
         try {
@@ -141,6 +143,8 @@ export function createHand(place, canvas, { self, panels, say }) {
 
     return {
         hand, run, take,
+        /** What one points at just now: { id, at }; into the sky, the place `far` m off. */
+        aim(far) { const r = ray(), met = look(); return met ?? { id: null, at: r ? r.origin.map((v, i) => v + far * r.dir[i]) : [0, 0, 0] }; },
         /** What one points at, or last did: { id, at }, or null for the sky. */
         get under() { return under; },
         get placing() { return Boolean(placing); },

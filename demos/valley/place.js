@@ -22,6 +22,7 @@ import { createHands } from "/app/hands.js";
 import { createPace } from "/app/pace.js";
 import { createThings } from "/app/things.js";
 import { createSketches } from "/app/sketches.js";
+import { createSpells } from "/app/spells.js";
 import { createActs } from "/app/world/acts.js";
 import { openWorld } from "/app/world/host.js";
 import { fileStore, shippedRules } from "/app/world/store.js";
@@ -136,7 +137,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
         const c = Math.cos(cam.pitch), d = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c];
         terrain.update(cam.eye);
         for (const lay of about) lay(cam.eye);
-        scene.setCamera({ eye: cam.eye, target: cam.eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
+        const eye = cam.eye.map((v, i) => v + (place.spells?.shake[i] ?? 0));
+        scene.setCamera({ eye, target: eye.map((v, i) => v + d[i]), fov: cam.fov, near: 0.04, far: 3000 });
     };
     /** Where the deer are, from farther off than they mind. */
     place.findDeer = () => {
@@ -197,6 +199,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
     };
     showThings();
 
+    // (A painter paints what is there, and no spells.)
+    place.spells = paints ? null : await createSpells(scene, { host, things, field: clouds.field });
     const hands = createHands(place, canvas);
     place.hands = hands;
     // (A world of the page's own is changed where it is; a server's, there.)
@@ -228,7 +232,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
         clouds.update(dt, breeze.way, eye);
         herd.follow(world.herd, age, Math.min(dt, 0.1));
         sketches.update(dt, darkAt(h));
-        const seen = place.posed ? world.things : sketches.among(hands.hand.among(hands.self.among(world.things)));
+        place.spells?.update(Math.min(dt, 0.1), world, age, darkAt(h), eye);
+        const seen = place.posed || !place.spells ? world.things : sketches.among(place.spells.among(hands.hand.among(hands.self.among(world.things))));
         things.update(seen, dt, wet, age, breeze, grey, darkAt(h));
         footing.tidy();
         if (world.grown !== drawn) regrow();
