@@ -177,17 +177,18 @@ await test('mere talk is answered, once, and nothing comes of it', async () => {
 
 await test('what was only talked of though it was asked for is done all the same', async () => {
     heard.length = asked.length = 0;
-    lines.push(said('TALK: A pole, coming right up.'), does('make', aside('pole')), said('There it stands.'));
+    lines.push(said('TALK: A pole, coming right up.'), said('YES'), does('make', aside('pole')), said('There it stands.'));
     page.say('Have a pole put here.');
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
     eq([says(), Boolean(host.things.pole)], [['A pole, coming right up.', 'There it stands.'], true]);
     await host.undo();
-    // Nothing having been asked for, nothing more is said.
-    heard.length = 0;
-    lines.push(said('TALK: It is, at this hour.'), said('Yes.'));
+    // Nothing having been asked for, nothing is done, whatever was answered.
+    heard.length = asked.length = 0;
+    lines.push(said('TALK: It is, and I shall make it more so.'), said('NO'));
     page.say('It is beautiful out here.');
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
-    eq([says(), lines.length], [['It is, at this hour.'], 0]);
+    eq([says(), asked.length, lines.length], [['It is, and I shall make it more so.'], 2, 0]);
+    check(!/more so/.test(asked[1].context.messages.at(-1).content), 'its own answer is not asked about');
 });
 
 await test('spoken to at work, it answers that alone, and goes on with the work', async () => {

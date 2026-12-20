@@ -91,6 +91,16 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         return { kind: wish.said || kind === 'talk' ? kind : 'do', said };
     }
 
+    /** Whether `text` by itself asks for something, whatever was answered to it. */
+    async function asks(text) {
+        const before = settled(), ask = userSays(`The visitor said: "${text}"
+Is that a request: do these words themselves tell you to make, change, move, take away or show something, or to have the visitor be, ride or drive something? Liking something, thanking you, saying how it is here, or wanting nothing more is no request. "Put a wagon here": YES. "That is lovely": NO. "That will do": NO. "It is cold today": NO. "I could use a lamp": YES.
+Write only YES or NO.`);
+        const got = await floor.talk({ systemPrompt: PROMPT, tools, messages: [...before, ask], keeps: before.length }, { maxTokens: 4, think: false, temperature: 0, enough: (s) => /yes|no/i.test(s) }), yes = /yes/i.test(contentText(got));
+        log({ step: 'again', asks: yes });
+        return yes;
+    }
+
     /** Answer what was said, and see to it that what is to come of it does. */
     async function attend(text, turn, who) {
         if (turn !== turns) return;
@@ -102,23 +112,23 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         if (turn !== turns) return;
         if (said) tell({ says: said });
         if (wish.said && was) tell({ doing: now });
-        // (Talked of, what may have been asked for is looked at once more: a promise is not left at that.)
-        const again = kind === 'talk' && said && !ONLY_TALK.test(text);
-        if (again) log({ step: 'again' });
-        if (kind === 'talk' && said && !again) {
+        // (What was asked for and only talked of is done all the same.)
+        const talked = kind === 'talk' && said, missed = talked && !ONLY_TALK.test(text) && await asks(text);
+        if (turn !== turns) return;
+        if (talked && !missed) {
             if (wish.said) asides.push({ text, said });
             else { agent.messages.push(userSays(content), keeperSays(said)); tidy(); }
             return;
         }
         if (kind === 'stop') { asides.push({ text, said }); leave(); return; }
-        const next = { text, content, said, gaze, here, who, again, instead: kind === 'instead' };
+        const next = { text, content, said, gaze, here, who, instead: kind === 'instead' };
         if (next.instead) { waiting.unshift(next); stopped = true; agent.abort(); } else waiting.push(next);
         work();
     }
     /** Give up what it is at, and all that waits. */
     function leave() { turns++; stopped = true; waiting.length = 0; agent.abort(); }
 
-    async function serve({ text, content, said, gaze, here, who, instead, again }) {
+    async function serve({ text, content, said, gaze, here, who, instead }) {
         const t0 = Date.now(), m = agent.messages;
         since = host.world.time;
         Object.assign(wish, { said: text, answered: Boolean(said), here, who });
@@ -129,7 +139,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         doing('thinking it over', gaze ? { ponders: gaze } : {});
         try {
             if (said) m.push(userSays(content));
-            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}${again ? 'If they asked for anything to be made, changed, shown or done, or you have told them you will, do it now. If not, call nothing and write only "Yes."' : 'Now do it.'})` : content);
+            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it, and no more than they asked for; if they are to be, ride or drive something, with player.)` : content);
             // (Never left without an end to it.)
             const last = m.at(-1);
             if (last?.role === 'assistant' && last.stopReason !== 'stop' && !stopped) { log({ step: 'fell', why: last.errorMessage ?? last.stopReason }); tell({ says: 'That has got the better of me. Ask me again, perhaps another way.' }); }
