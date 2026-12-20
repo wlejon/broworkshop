@@ -29,7 +29,7 @@ when it is opened again the time since has gone by in it.
 
 Q opens the book of spells and F casts the one chosen where the cursor points,
 the stronger the longer it is held: bolt, fire, frost, lightning, burst, gust,
-lift, vanish, shield, light, stars and charm (`world/spells.js`). E takes up what
+lift, vanish, shield, light, stars, shot, stone and charm (`world/spells.js`). E takes up what
 can be carried, a wand or a staff, and what one carries casts its own.
 
 A cast is plain data in the world (`world.casts`), so everyone there sees it and
@@ -253,7 +253,10 @@ let out by whoever sits in it. A and D turn the crane's jib, W and S run its tro
 out and in, Space and X raise and lower the hook, and F takes hold of what is under
 it and lets that go, where it then stays (`workings.js`). R changes between driving
 the digger and working its arm, and F shuts its bucket in the ground and tips the
-earth out in a heap, that grows with each load. Other machines are put together of the parts in
+earth out in a heap, that grows with each load. `kit.cannon` and `kit.catapult`
+(`make/gun.js`) are laid by the same keys and fired with F (`gunnery.js`): a place
+on a part that `shoots` is a muzzle, and what leaves it falls in an arc to where a
+ring on the ground shows that it will come down. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
 and `propeller`.
 

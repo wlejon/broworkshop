@@ -3,7 +3,7 @@
 // pools of what they are drawn with, so that none makes anything anew. What a
 // spell does to a thing is only in how the thing is drawn.
 import { hook } from "/lib/nature/build.js";
-import { SPELLS, flightOf, movedBy } from "/app/world/spells.js";
+import { FALLS, SPELLS, arcOf, flightOf, movedBy } from "/app/world/spells.js";
 
 /** Balls (shaders/spell.bk) and lights there are for all at once. */
 const BALLS = 10, LIGHTS = 4;
@@ -105,6 +105,27 @@ export async function createSpells(scene, { host, things, field }) {
 
     /** What a spell that flies looks like on its way: r, where it is, and which way it goes; dt. */
     const FLIES = {
+        shot(r, at, way, dt) {
+            if (!r.nodes.length) {
+                r.nodes = [scene.createMesh({ name: 'shot', mesh: 'sphere', color: [0.03, 0.03, 0.035, 1], roughness: 0.5, metallic: 0.8 })];
+                r.nodes[0].setScale(0.2, 0.2, 0.2);
+                // (Out of the muzzle: flame, and smoke that goes a little way with it.)
+                const a = r.c.from, up = 0.5 * FALLS * r.c.lands, out = r.c.at.map((v, i) => (v - a[i]) / r.c.lands + (i === 1 ? up : 0)), l = Math.hypot(...out) || 1, along = out.map((v) => v / l), p = r.c.power;
+                r.muzzle = { at: a.map((v, i) => v + 0.35 * along[i]), along };
+                throwOut(sparks, 60 * p, a, { way: along, spread: 26, speed: 13, color: r.c.color, gain: 1.2, life: 0.5 });
+                for (let k = 0; k < 9; k++) smoke.emit({ count: 2, position: a.map((v, i) => v + 0.22 * k * along[i]), direction: along, spread: 40, speed: 3.5 - 0.25 * k, speedSpread: 1.5, sizeScale: 0.8 + 0.07 * k, lifeScale: 1.3, tint: [2 * grey, 2 * grey, 2 * grey, 1] });
+                jolt(a, 0.8 * p);
+            }
+            r.nodes[0].setPosition(...at);
+            const f = r.t / 0.13;
+            if (f < 1) { ball(r, 1, r.muzzle.at.map((v, i) => v + 0.6 * f * r.muzzle.along[i]), 0.75 * (0.5 + 0.5 * f) / (0.12 + 0.88 * smooth(0, 0.22, r.t)), { gain: 1.8 * (1 - f), hot: [1, 0.85, 0.5], torn: 0.9, thick: 7 }); shine(r, r.muzzle.at, 5 * (1 - f)); } else if (r.keys[1]) { ball(r, 1, at, 0, { gain: 0 }); shine(r, at, 0); }
+            if (Math.random() < 26 * dt) fume(1, at, 0.22, 0.2);
+        },
+        stone(r, at, way, dt) {
+            if (!r.nodes.length) { r.nodes = [scene.createMesh({ name: 'stone', mesh: 'sphere', color: [0.035, 0.032, 0.027, 1], roughness: 1 })]; r.nodes[0].setScale(0.5, 0.42, 0.46); }
+            r.nodes[0].setPosition(...at);
+            r.nodes[0].setRotation?.(7 * r.t, 2 * r.t, 0);
+        },
         bolt(r, at, way, dt) { ball(r, 0, at, 0.2 + 0.1 * r.c.power, { gain: 1.6, torn: 0.35, thick: 7 }); throwOut(sparks, 90 * dt, at, { way: way.map((v) => -v), spread: 50, speed: 2.5, color: r.c.color, life: 0.5 }); shine(r, at, 0.35 * r.c.power); },
         fire(r, at, way, dt) { ball(r, 0, at, 0.36 + 0.16 * r.c.power, { gain: 0.9, hot: [1, 0.72, 0.25], torn: 0.8, thick: 6, streams: 2.4 }); throwOut(sparks, 70 * dt, at, { spread: 90, way: [0, 1, 0], speed: 1.2, color: [1, 0.5, 0.15], life: 0.8 }); if (Math.random() < 14 * dt) fume(1, at, 0.45, 0.4); shine(r, at, 0.7 * r.c.power); },
         frost(r, at, way, dt) { ball(r, 0, at, 0.3 + 0.1 * r.c.power, { gain: 0.8, torn: 0.65, thick: 5 }); throwOut(motes, 110 * dt, at, { spread: 200, way: [0, -1, 0], speed: 0.5, color: r.c.color, gain: 0.6 }); shine(r, at, 0.3 * r.c.power); },
@@ -112,10 +133,15 @@ export async function createSpells(scene, { host, things, field }) {
         light(r, at) { ball(r, 0, at, 2.2 * r.c.size, { gain: 1.1, torn: 0.12, thick: 4, streams: 0.3 }); shine(r, at, 0.5 * r.c.power); },
         stars(r, at, way, dt) { throwOut(sparks, 160 * dt, at, { way: way.map((v) => -v), spread: 25, speed: 3, color: [1, 0.75, 0.4], gain: 0.8, life: 0.7 }); shine(r, at, 0.3); },
     };
+    /** What flew is there no more; and earth thrown up at `at`. */
+    const away = (r) => { for (const n of r.nodes) n.destroy(); r.nodes = []; };
+    const clods = (at, count, speed, size) => smoke.emit({ count, position: at, direction: [0, 1, 0], spread: 110, speed, speedSpread: 0.6 * speed, sizeScale: size, lifeScale: 0.7, tint: [0.62 * grey, 0.45 * grey, 0.3 * grey, 1.6] });
     /** What it is the moment it comes to where it goes. */
     const LANDS = {
         // (No spell, but a thing that is heard.)
         sound(r, at) { hear(r.c.what, at, 0.9 * r.c.power, ['gong', 'toll', 'horn', 'whistle', 'boom'].includes(r.c.what) ? 9 : 4, r.c.pitch); },
+        shot(r, at) { away(r); throwOut(sparks, 120, at, { speed: 4 * r.c.size, color: r.c.color, gain: 1.2 }); clods(at, 26, 5.5, 0.8); fume(16, at, 0.5 * r.c.size, 2.4); hear('boom', at, 0.9 * r.c.power, 8, 1.25); jolt(at, 1.1 * r.c.power); },
+        stone(r, at) { away(r); clods(at, 22, 4, 0.7); fume(5, at, 0.6, 1.2); hear('thud', at, 1.6 * r.c.power, 8, 0.8); jolt(at, 0.7 * r.c.power); },
         bolt(r, at) { throwOut(sparks, 70 * r.c.power + 30, at, { speed: 5.5 * r.c.size, color: r.c.color }); hear('boom', at, 0.45 * r.c.power, 4, 1.5 / Math.sqrt(r.c.size)); jolt(at, 0.4 * r.c.power); },
         fire(r, at) { throwOut(sparks, 90 * r.c.power + 40, at, { speed: 4.5 * r.c.size, color: [1, 0.5, 0.15], gain: 1.2 }); fume(10, at, 0.7 * r.c.size, 1.4); hear('whoof', at, 1.1 * r.c.power, 5); hear('boom', at, 0.45 * r.c.power, 5, 1.2); jolt(at, 0.5 * r.c.power); },
         frost(r, at) { throwOut(motes, 160, at, { speed: 2.4 * r.c.size, color: r.c.color, gain: 0.7 }); hear('ice', at, 0.9, 4); },
@@ -135,6 +161,7 @@ export async function createSpells(scene, { host, things, field }) {
     };
     /** What it is `t` s after it came there, `left` s before it is over. */
     const LASTS = {
+        shot(r, at, t) { const f = t / 0.7; if (f < 1) ball(r, 0, [at[0], at[1] + 0.4 * f * r.c.size, at[2]], 0.75 * r.c.size * (0.25 + 0.75 * f ** 0.4), { gain: 1.1 * (1 - f) ** 2, hot: [1, 0.85, 0.55], cool: mix(r.c.color, [0.3, 0.05, 0.01], f), torn: 0.7 + 0.8 * f, thick: 8 * (1 - f) ** 1.5, streams: 2.5 }); shine(r, at, 3 * r.c.power * Math.exp(-6 * t)); },
         bolt(r, at, t) { const f = t / 0.5; if (f < 1) { ball(r, 0, at, r.c.size * (0.25 + 0.75 * Math.sqrt(f)), { gain: 1.5 * (1 - f) ** 2, torn: 0.7, thick: 5 * (1 - f), streams: 3 }); } shine(r, at, 1.6 * r.c.power * Math.exp(-7 * t)); },
         fire(r, at, t) { const f = t / 1.1; if (f < 1) ball(r, 0, [at[0], at[1] + 0.5 * f * r.c.size, at[2]], r.c.size * (0.35 + 0.65 * Math.sqrt(f)), { gain: 0.85 * (1 - f) ** 1.5, hot: [1, 0.72, 0.25], cool: mix(r.c.color, [0.5, 0.06, 0.01], f), torn: 0.75 + 0.5 * f, thick: 8 * (1 - f) ** 1.4, streams: 2 }); shine(r, at, 2.4 * r.c.power * Math.exp(-3.4 * t) * (0.85 + 0.15 * Math.sin(40 * t))); },
         frost(r, at, t, dt, left) {
@@ -174,7 +201,7 @@ export async function createSpells(scene, { host, things, field }) {
         stars(r, at, t) { shine(r, at, 8 * r.c.power * Math.exp(-2.6 * t)); },
     };
     /** What is heard as it is let go of. */
-    const LEAVES = { bolt: ['cast', 0.6, 3, 1], fire: ['whoof', 0.6, 3, 1.5], frost: ['ice', 0.35, 2, 1.3], gust: ['gust', 1, 4, 1], light: ['cast', 0.25, 2, 1.5], stars: ['rise', 0.9, 6, 1] };
+    const LEAVES = { shot: ['boom', 1.2, 9, 1], stone: ['knock', 1.2, 5, 0.55], bolt: ['cast', 0.6, 3, 1], fire: ['whoof', 0.6, 3, 1.5], frost: ['ice', 0.35, 2, 1.3], gust: ['gust', 1, 4, 1], light: ['cast', 0.25, 2, 1.5], stars: ['rise', 0.9, 6, 1] };
 
     const begin = (c, t = 0) => {
         if (going.has(c.id)) { going.get(c.id).c = c; return; }
@@ -198,7 +225,7 @@ export async function createSpells(scene, { host, things, field }) {
             const key = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
             host.cast({ ...c, key });
             const is = SPELLS[c.spell], at = typeof c.to === 'string' ? aimOf({ on: c.to, at: null }) : Array.isArray(c.to) ? c.to : null;
-            if (is.flies && c.spell !== 'stars' && at && c.from) begin({ id: key, spell: c.spell, from: c.from, at, on: typeof c.to === 'string' ? c.to : null, by: c.by ?? 'visitor', lands: flightOf(c.spell, c.from, at), lasts: c.lasts ?? is.lasts, size: c.size ?? is.size, power: c.power ?? 1, color: c.color ?? is.color, met: null });
+            if (is.flies && c.spell !== 'stars' && at && c.from) begin({ id: key, spell: c.spell, from: c.from, at, on: typeof c.to === 'string' ? c.to : null, by: c.by ?? 'visitor', lands: flightOf(c.spell, c.from, at, c.takes), lasts: c.lasts ?? is.lasts, size: c.size ?? is.size, power: c.power ?? 1, color: c.color ?? is.color, met: null });
         },
         /** dt s of what is about to be cast, gathering at `at` in `color`: `share` of all there can be. */
         gather(at, color, dt, share) {
@@ -240,7 +267,7 @@ export async function createSpells(scene, { host, things, field }) {
                 if (past > c.lasts) { free(r); going.delete(id); continue; }
                 const at = aimOf(c);
                 if (past < 0) {
-                    const f = r.t / c.lands, lob = c.spell === 'fire' ? 0.05 * Math.hypot(...at.map((v, i) => v - c.from[i])) * 4 * f * (1 - f) : 0;
+                    const f = r.t / c.lands, lob = arcOf({ ...c, at }, f);
                     FLIES[c.spell]?.(r, [0, 1, 2].map((i) => c.from[i] + (at[i] - c.from[i]) * f + (i === 1 ? lob : 0)), r.way, dt);
                     continue;
                 }

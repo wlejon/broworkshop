@@ -2,7 +2,8 @@
 // what hangs on its hook; a digger's arm, and the earth in its bucket. The
 // machine and its load are here as the keys have them, and the world has them
 // where they are here; a load set down is put there for good by an act.
-import { placeAt, levered } from "/app/world/levers.js";
+import { createGunnery } from "/app/gunnery.js";
+import { levered, muzzleIn, placeAt } from "/app/world/levers.js";
 import { topAt } from "/app/world/solid.js";
 import { placeOn } from "/app/world/wheels.js";
 import { spins } from "/app/world/works.js";
@@ -16,7 +17,7 @@ const HEAPED = 1.6, MORE = 1.13, WIDEST = 5;
 
 /** What one works in `place` (place.js): `own` is what one has with one, by id; others() what is in its way; boxOf(id) how wide, high and deep a thing is. */
 export function createWorkings(place, { own, others, boxOf }) {
-    const { host, land } = place;
+    const { host, land } = place, guns = createGunnery(place, { others });
     /** What hangs on the hook: { id, yaw (over the crane's), off: how far it is yet from where it is to hang, fall }; and whether the bucket was shut. */
     let load = null, shut = null, seen = null;
     const run = (a) => Promise.resolve(place.hands.hand.run(a, true)).catch(() => {}), groundAt = (x, z) => Math.max(0, topAt(others(), x, z, land.landAt(x, z)));
@@ -43,6 +44,7 @@ export function createWorkings(place, { own, others, boxOf }) {
             (me.work ??= {}).held = load ? 1 : 0;
             const busy = levered(me, recipe, dt, moves, deep);
             if (recipe.works) spins(recipe.works, me.run ??= {}, dt, 0.06 + 0.8 * busy);
+            if (muzzleIn(recipe)) guns.go(id, recipe, me, dt);
             if (scoop) {
                 const [x, y, z] = at(me.work, 'scoop'), now = (me.work.grip ?? 0) > 0.6;
                 // (It comes up full if it was shut in the ground, and is tipped out when it opens.)
@@ -61,6 +63,7 @@ export function createWorkings(place, { own, others, boxOf }) {
         /** F on the machine `id` at `me`: its hook takes hold of what is under it or lets that go, its bucket shuts or opens. What came of it in words, or null. */
         grip(id, me) {
             const recipe = host.recipes[id];
+            if (muzzleIn(recipe)) return guns.fire(id, recipe, me);
             if (recipe.levers.grip) (me.work ??= {}).shut = !(me.work.shut ?? (me.work.grip ?? recipe.levers.grip.start) > 0.5);
             if (!recipe.spots?.hook || !seen) return null;
             if (load) { const { id: was } = load; workings.drop(); return `${names(was)} is let go`; }
@@ -74,7 +77,7 @@ export function createWorkings(place, { own, others, boxOf }) {
         /** What hangs is let go, and falls. */
         drop() { const it = load && own.get(load.id); load = null; if (it) Object.assign(it, { falls: 0 }); },
         /** One is on it no more. */
-        leave() { workings.drop(); shut = seen = null; },
+        leave() { workings.drop(); guns.leave(); shut = seen = null; },
         /** What falls, falls for dt s; and where it comes down it is put. */
         fall(dt) {
             for (const [id, it] of own) {
@@ -90,9 +93,12 @@ export function createWorkings(place, { own, others, boxOf }) {
         },
         /** Its hook: { over: m it is, or what hangs on it, over what is under it; holds: what that is called, or '' }, or null. */
         get hook() { if (!seen) return null; const [x, y, z] = seen.at; return { over: Math.max(0, y - (load ? SLING + boxOf(load.id)[1] : 0) - groundAt(x, z)), holds: load ? names(load.id) : '' }; },
+        /** How the gun one works is laid (gunnery.js), or null. */
+        get laid() { return guns.laid; },
         /** What F does now, in words. */
         hint(id) {
             const recipe = host.recipes[id];
+            if (muzzleIn(recipe)) return 'F to fire: the ring shows where it comes down';
             if (recipe.spots?.scoop) return 'F to dig with the bucket, and to tip it out';
             if (!recipe.spots?.hook || !seen) return recipe.levers.grip ? 'F to shut it and open it' : '';
             if (load) return `F to let ${names(load.id)} go`;

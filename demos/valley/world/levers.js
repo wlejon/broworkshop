@@ -6,7 +6,8 @@
 //
 // A recipe has levers: { turn, reach, raise, grip }, those it has, each
 // { secs: how long it takes from end to end, start: where it is at first, 0..1 };
-// `turn` goes round and round, and is in radians, secs to once round. And a part
+// `turn` goes round and round, and is in radians, secs to once round; `back`, how
+// long it takes from its end, if that is not secs. And a part
 // so moved has `lever`:
 //   on       the part that bears it; none: the thing itself
 //   by       the lever that moves it, if one does
@@ -14,6 +15,7 @@
 //            from how it was made; or 'tall': how many times as high it is, at each end
 //   hangs    it swings by its upper end, as a rope does
 //   aims     [part, [x, y, z]]: it is turned (about x) to point at that place on that part, as a ram does
+//   kicks    m it is thrown back along its own way as what is on it is fired (me.work.kick)
 //   full     it is only seen while something is held (me.work.held), or in the bucket (me.work.load)
 import { after, bearing, turnOf, turned } from "/app/world/turns.js";
 
@@ -30,6 +32,7 @@ export function workOf(recipe, work) {
     const { swing } = work ?? {};
     if (Array.isArray(swing) && swing.length === 2 && swing.every(fine)) all.swing = swing.map((v) => clamp(v, -0.8, 0.8));
     for (const k of ['held', 'load']) if (work?.[k]) all[k] = 1;
+    if (fine(work?.kick) && work.kick > 0.001) all.kick = Math.min(1, work.kick);
     return all;
 }
 
@@ -49,6 +52,7 @@ function lying(recipe, work) {
             own.tilt = Math.atan2(now[2], now[1]) - Math.atan2(was[2], was[1]) - under.tilt;
         }
         const q = after(under.q, turnOf(own)), level = !own.roll && !under.roll && !(own.yaw && under.tilt);
+        if (lever.kicks && work.kick) { const back = turned(q, [0, 0, -lever.kicks * work.kick]); for (let i = 0; i < 3; i++) foot[i] += back[i]; }
         // (Yawed and then only tilted, it is told as that, however far it is tilted.)
         const lies = level ? { yaw: under.yaw + own.yaw, tilt: under.tilt + own.tilt, roll: 0 } : bearing(q), got = { at: foot, q, ...lies, yaw: lies.yaw + (level ? 0 : TAU * Math.round((under.yaw - lies.yaw) / TAU)), tall: what === 'tall' ? v : undefined, off: (p) => turned(q, p.map((c, i) => c - at[i])).map((c, i) => c + foot[i]) };
         all.set(name, got);
@@ -75,6 +79,14 @@ export function placeAt(recipe, work, name) {
     return spot ? lying(recipe, workOf(recipe, work))(spot.part).off(spot.at) : null;
 }
 
+/** Which way what is shot from the place `name` of `recipe` goes off, as the thing has it, of length 1. */
+export const wayAt = (recipe, work, name) => { const { part, way } = recipe.spots[name]; return turned(lying(recipe, workOf(recipe, work))(part).q, way); };
+/** m/s at which that goes off: of one with the least and the most said, as its lever 'reach' has it. */
+export const speedAt = (recipe, work, name) => { const { speed } = recipe.spots[name]; return Array.isArray(speed) ? speed[0] + (speed[1] - speed[0]) * (workOf(recipe, work).reach ?? 1) : speed; };
+/** The place that `recipe` shoots from, its name, or null; and whether that is on what its grip throws. */
+export const muzzleIn = (recipe) => Object.keys(recipe?.spots ?? {}).find((n) => recipe.spots[n].shoots) ?? null;
+export const flings = (recipe) => { for (let n = recipe.spots[muzzleIn(recipe)]?.part; n; n = recipe.parts[n].lever?.on) if (recipe.parts[n].lever?.by === 'grip') return true; return false; };
+
 /**
  * `me` is worked for dt s: `moves` { turn, reach, raise } -1..1 each, and me.work.shut, whether its grip is to be. deep(work) is
  * how many m it would be in what it may not go into: a lever that would take it deeper stays where it is, but for its grip, that
@@ -83,13 +95,14 @@ export function placeAt(recipe, work, name) {
 export function levered(me, recipe, dt, moves, deep = () => 0) {
     const { levers } = recipe, work = me.work = { ...workOf(recipe, me.work), shut: me.work?.shut ?? (me.work?.grip ?? levers.grip?.start ?? 0) > 0.5 }, sped = me.sped ??= {}, hook = () => placeAt(recipe, { ...work, swing: null }, 'hook'), was = levers.turn && recipe.spots?.hook ? hook() : null;
     let busy = 0;
+    if (work.kick) work.kick *= Math.exp(-5 * dt);
     for (const name of LEVERS) {
         const l = levers[name];
         if (!l) continue;
         const at = work[name], to = name === 'grip' ? Math.sign((work.shut ? 1 : 0) - at) * Math.min(1, Math.abs((work.shut ? 1 : 0) - at) * 12) : clamp(moves[name] ?? 0, -1, 1), v = sped[name] = Math.abs(to - (sped[name] ?? 0)) < 0.01 ? to : (sped[name] ?? 0) + (to - (sped[name] ?? 0)) * Math.min(1, EASE * dt);
         if (!v) continue;
         // (It goes the other way from yaw: A is to its left.)
-        const next = name === 'turn' ? at - v * TAU / l.secs * dt : clamp(at + v * dt / l.secs, 0, 1);
+        const next = name === 'turn' ? at - v * TAU / l.secs * dt : clamp(at + v * dt / (v < 0 ? l.back ?? l.secs : l.secs), 0, 1);
         const into = name === 'grip' ? 0 : deep({ ...work, [name]: next });
         if (into <= 0 || into <= deep(work)) work[name] = next; else sped[name] = 0;
         if (next !== at) busy = Math.max(busy, Math.abs(v));

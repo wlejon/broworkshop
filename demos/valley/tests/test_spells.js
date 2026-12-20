@@ -4,7 +4,7 @@
 import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { createActs } from "/app/world/acts.js";
 import { wrongWithDoes } from "/app/world/roles.js";
-import { SPELLS, meets, movedBy, wrongWithCast } from "/app/world/spells.js";
+import { FALLS, SPELLS, arcOf, meets, movedBy, wrongWithCast } from "/app/world/spells.js";
 import { live, made, refused } from "/app/tests/worlds.js";
 import { check, done, eq, near, test } from "/lib/kit/test.js";
 
@@ -38,6 +38,25 @@ await test('a shield stops it before what it was cast at', async () => {
     const c = host.world.casts.find((o) => o.spell === 'fire'), s = host.world.casts.find((o) => o.spell === 'shield');
     check(c?.stopped === s.id && c.met.length === 0 && Math.abs(Math.hypot(...c.at.map((v, i) => v - s.at[i])) - 3) < 0.01, JSON.stringify([c, s]));
     check(meets([0, 0, 0], [10, 0, 0], [0.5, 0, 0], 2) === null, 'one within it is stopped by it');
+    host.close();
+});
+
+await test('what is shot falls as a stone does, for as long as was said, and a shield stops it', async () => {
+    const w = made(), host = await w.open(), from = [40, 3, -80], v = [0, 12, 10], takes = 2;
+    const at = (t) => from.map((c, i) => c + v[i] * t - (i === 1 ? 0.5 * FALLS * t * t : 0)), to = at(takes);
+    host.cast({ spell: 'shot', from, to, takes });
+    await live(w, host, 0.2, () => null, 0.2);
+    const [c] = host.world.casts;
+    eq(c.lands, takes);
+    for (const f of [0, 0.3, 0.5, 1]) near(c.from[1] + f * (c.at[1] - c.from[1]) + arcOf(c, f), at(f * takes)[1], 1e-6);
+    host.cast({ spell: 'shield', to: { x: 40, z: -60 }, size: 3 });
+    await live(w, host, 0.5, () => null, 0.25);
+    const { at: [, y] } = host.world.casts.find((o) => o.spell === 'shield');
+    host.cast({ spell: 'stone', from: [40, y, -80], to: [40, y, -60], takes: 9, key: 'late' });
+    await live(w, host, 0.5, () => null, 0.25);
+    const late = host.world.casts.find((o) => o.id === 'late');
+    check(late.stopped && late.lands < 2, JSON.stringify(late));
+    check(/takes must be/.test(wrongWithCast('shot', { takes: 'long' })), 'it may take any time');
     host.close();
 });
 

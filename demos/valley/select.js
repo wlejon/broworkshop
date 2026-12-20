@@ -20,11 +20,11 @@ const SLOW = { keep: 'It is put through its trial.', fetch: 'It is brought to th
 const named = (name) => name.replace(/^the /, '').replace(/^./, (c) => c.toUpperCase());
 
 /** A ring that lies on the land, seen in `color`. */
-function createRing(scene, land, color) {
+export function createRing(scene, land, color) {
     let node = null, lies = '';
-    const meshAt = (x, z, r) => {
+    const meshAt = (x, z, r, broad) => {
         const positions = [], indices = [], normals = [];
-        for (let i = 0; i <= ROUND; i++) for (const q of [r, r + BROAD * Math.max(1, r / 4)]) {
+        for (let i = 0; i <= ROUND; i++) for (const q of [r, r + broad]) {
             const a = 2 * Math.PI * i / ROUND, px = x + q * Math.sin(a), pz = z + q * Math.cos(a);
             positions.push(px, Math.max(0, land.landAt(px, pz)) + 0.07, pz);
             normals.push(0, 1, 0);
@@ -33,12 +33,12 @@ function createRing(scene, land, color) {
         return new Mesh({ positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) });
     };
     return {
-        /** It lies round (x, z), `r` m from it; null, it is gone. */
+        /** It lies round (x, z), `r` m from it, as `broad` as that asks for or as is said; null, it is gone. */
         lie(at, dark = 0) {
             if (!at) { if (node) node.visible = false; return; }
-            const { x, z, r } = at, now = [x, z, r].map((v) => v.toFixed(2)).join();
-            if (!node) node = scene.createMesh({ name: 'ring', data: meshAt(x, z, r), color, emissive: BRIGHT[0], emissiveColor: color, castsShadow: false, doubleSided: true });
-            else if (now !== lies) node.updateMesh(meshAt(x, z, r));
+            const { x, z, r, broad = BROAD * Math.max(1, r / 4) } = at, now = [x, z, r].map((v) => v.toFixed(2)).join();
+            if (!node) node = scene.createMesh({ name: 'ring', data: meshAt(x, z, r, broad), color, emissive: BRIGHT[0], emissiveColor: color, castsShadow: false, doubleSided: true });
+            else if (now !== lies) node.updateMesh(meshAt(x, z, r, broad));
             lies = now;
             node.emissive = BRIGHT[0] * (BRIGHT[1] / BRIGHT[0]) ** dark;
             node.visible = true;

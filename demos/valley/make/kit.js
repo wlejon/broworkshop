@@ -26,7 +26,8 @@ import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
 import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
-import { leverOf } from "/app/make/levers.js";
+import { leverOf, muzzleOf } from "/app/make/levers.js";
+import { cannon, catapult } from "/app/make/gun.js";
 import { crane } from "/app/make/crane.js";
 import { digger } from "/app/make/digger.js";
 import { carousel } from "/app/make/carousel.js";
@@ -240,10 +241,10 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`spot ${name} is not told inside a part (${part})`);
             if (typeof name !== 'string' || !/^[\w -]{1,40}$/.test(name)) throw new TypeError(`spot: its name must be a word or a few, not ${say(name)}`);
             if (Object.keys(spots).length >= 24) throw new RangeError('a thing has 24 spots at most');
-            for (const k of Object.keys(o ?? {})) if (k !== 'yaw' && k !== 'seat' && k !== 'part') throw new TypeError(`spot has no option ${k}; it has yaw, seat, part`);
+            for (const k of Object.keys(o ?? {})) if (!['yaw', 'seat', 'part', 'shoots', 'speed', 'way'].includes(k)) throw new TypeError(`spot has no option ${k}; it has yaw, seat, part, shoots, speed, way`);
             // (On a part, made before it, it goes where that goes.)
             if (o?.part !== undefined && !parts[o.part]) throw new Error(`spot ${name} is on the part ${say(o.part)}, and there is none of that name yet`);
-            spots[name] = { at: want.at(at, `spot ${name}'s at`), yaw: want.number(o?.yaw ?? 0, `spot ${name}'s yaw`, -100, 100), ...(o?.seat === undefined ? {} : { seat: want.number(o.seat, `spot ${name}'s seat`, 0, 3) }), ...(o?.part === undefined ? {} : { part: o.part }) };
+            spots[name] = { at: want.at(at, `spot ${name}'s at`), yaw: want.number(o?.yaw ?? 0, `spot ${name}'s yaw`, -100, 100), ...(o?.seat === undefined ? {} : { seat: want.number(o.seat, `spot ${name}'s seat`, 0, 3) }), ...(o?.part === undefined ? {} : { part: o.part }), ...muzzleOf(name, o ?? {}, spots, want, say) };
         },
         /** A vessel, a rowing boat to a galleon (make/ship.js). Returns its heights. */
         ship(o) {
@@ -316,6 +317,9 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a digger is not made inside a part (${part})`);
             return digger(kit, o ?? {}, want, say, { round: (n, r) => { parts[n].r = r; } });
         },
+        /** A cannon on its carriage, and a catapult, that are laid and fired from their seat (make/gun.js). Each returns how long it is. */
+        cannon(o) { if (part) throw new Error(`a cannon is not made inside a part (${part})`); return cannon(kit, o ?? {}, want, say); },
+        catapult(o) { if (part) throw new Error(`a catapult is not made inside a part (${part})`); return catapult(kit, o ?? {}, want, say); },
         /** Rails over the ground, for a train to run on (make/rails.js). Returns how long they are. */
         rails(o) {
             if (part) throw new Error(`rails are not laid inside a part (${part})`);

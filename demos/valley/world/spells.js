@@ -27,6 +27,8 @@ export const SPELLS = {
     shield: { says: 'a dome that no bolt, fire, frost or gust goes through', lasts: 20, size: 2.6, color: [0.3, 0.8, 1], about: true },
     light: { says: 'a light that hangs there', flies: 9, lasts: 60, size: 0.16, color: [1, 0.85, 0.55] },
     stars: { says: 'a firework: it goes up and bursts into stars', flies: 16, lasts: 2.6, size: 5, color: [1, 0.7, 0.3] },
+    shot: { says: "a gun's iron ball, in an arc", flies: 40, arcs: true, lasts: 2, size: 2.4, color: [1, 0.6, 0.22], does: 'knock' },
+    stone: { says: 'a heavy stone, in an arc', flies: 18, arcs: true, lasts: 1.2, size: 1.8, color: [0.5, 0.46, 0.4], does: 'knock' },
     charm: { says: 'glittering motes that rise about it: healing, blessing, a wish', lasts: 4, size: 1.4, color: [0.5, 1, 0.55] },
 };
 const NAMES = Object.keys(SPELLS);
@@ -40,7 +42,7 @@ const UP = 16;
 
 const number = (least, most) => (v) => (Number.isFinite(v) ? null : `a number from ${least} to ${most}`);
 /** What can be said of any spell. */
-const HAS = { size: [0.1, 12], power: [0.1, 4], lasts: [0.3, 600] };
+const HAS = { size: [0.1, 12], power: [0.1, 4], lasts: [0.3, 600], takes: [0.05, 14] };
 export const isColor = (v) => Array.isArray(v) && v.length === 3 && v.every((c) => Number.isFinite(c) && c >= 0 && c <= 1);
 const isPlace = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
@@ -54,8 +56,12 @@ export function wrongWithCast(spell, o = {}) {
     return null;
 }
 
-/** s `spell` is on its way from `from` to `at`: none, if it does not fly. */
-export const flightOf = (spell, from, at) => (SPELLS[spell].flies ? clamp(Math.hypot(...at.map((v, i) => v - from[i])) / SPELLS[spell].flies, 0.05, 6) : 0);
+/** m/s² at which what is thrown falls. */
+export const FALLS = 9.8;
+/** m that `c` is over the straight line from where it was cast to where it comes down, `f` of its way there. */
+export const arcOf = (c, f) => (SPELLS[c.spell].arcs ? 0.5 * FALLS * c.lands ** 2 * f * (1 - f) : c.spell === 'fire' ? 0.2 * Math.hypot(...c.at.map((v, i) => v - c.from[i])) * f * (1 - f) : 0);
+/** s `spell` is on its way from `from` to `at`: none, if it does not fly; `takes`, if that was said of what is thrown. */
+export const flightOf = (spell, from, at, takes) => (SPELLS[spell].arcs && takes ? clamp(takes, ...HAS.takes) : SPELLS[spell].flies ? clamp(Math.hypot(...at.map((v, i) => v - from[i])) / SPELLS[spell].flies, 0.05, 6) : 0);
 /** Whether `c` is over at `time`. */
 export const isOver = (c, time) => time > c.time + c.lands + c.lasts;
 
@@ -120,8 +126,8 @@ export function createCasting({ world, placed, top }) {
          * `by` (a thing's id, or 'visitor') casts `spell`: `to` a place or a thing, `from` where it is, or
          * who casts it; `key`, what who cast it knows it by. It throws what is wrong with it, in words.
          */
-        cast(spell, { from, to, color, size, power = 1, lasts, key } = {}, by = null) {
-            const wrong = wrongWithCast(spell, { from, to, color, size, power, lasts });
+        cast(spell, { from, to, color, size, power = 1, lasts, takes, key } = {}, by = null) {
+            const wrong = wrongWithCast(spell, { from, to, color, size, power, lasts, takes });
             if (wrong) throw new TypeError(`cast: ${wrong}`);
             const made = spent.get(by) ?? 0;
             spent.set(by, made + 1);
@@ -143,7 +149,7 @@ export function createCasting({ world, placed, top }) {
                 const t = meets(c.from, c.at, s.on && placed.has(s.on) ? middle(placed.get(s.on)) : s.at, s.size);
                 if (t !== null) Object.assign(c, { at: c.from.map((v, i) => v + t * (c.at[i] - v)), on: null, met: [], stopped: s.id });
             }
-            c.lands = flightOf(spell, c.from, c.at);
+            c.lands = flightOf(spell, c.from, c.at, c.stopped ? undefined : takes);
             if (world.casts.some((o) => o.id === c.id)) return null;
             world.casts.push(c);
             if (who) (who.cast ??= {})[spell] = (who.cast[spell] ?? 0) + 1;
