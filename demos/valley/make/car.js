@@ -2,7 +2,8 @@
 // line of its side, cut round its wheels, with its glass, its lamps, its seats
 // and all that is worked from them. Its wheels are parts that turn and steer
 // (world/wheels.js drives it), its glass a part that is not seen from within.
-import { known, seat, through } from "/app/make/parts.js";
+import { numbersOf, sizeOf } from "/app/make/engine.js";
+import { known, loft, seat, through } from "/app/make/parts.js";
 
 /**
  * The bodies there are. `top` is the line its sides end at, [z, y] of its length
@@ -16,7 +17,12 @@ export const STYLES = {
     van: { long: 4.9, wide: 1.95, high: 2.15, wheel: 0.35, boxy: 0.6, clear: 0.7, axles: [0.32, -0.3], rows: 1, blind: true, glass: [0.36, 0.25, -0.475, -0.49], top: [[-0.5, 0.49], [0, 0.49], [0.36, 0.48], [0.46, 0.41], [0.5, 0.35]] },
     jeep: { long: 3.7, wide: 1.65, high: 1.72, wheel: 0.39, boxy: 0.9, clear: 0.95, axles: [0.32, -0.28], rows: 2, open: true, glass: [0.15, 0.11, -0.3, -0.42], top: [[-0.5, 0.56], [0, 0.56], [0.15, 0.58], [0.45, 0.56], [0.5, 0.53]] },
 };
-const KNOWN = ['style', 'long', 'wide', 'high', 'wheel', 'spokes', 'open', 'tint', 'trim', 'seats'];
+const KNOWN = ['style', 'long', 'wide', 'high', 'wheel', 'spokes', 'open', 'tint', 'trim', 'seats', 'engine', 'bonnet', 'gears', 'clear'];
+/** What each style has under its bonnet, if nothing is said of it (make/engine.js). */
+const ENGINES = {
+    saloon: { cylinders: 4, litres: 1.8, muffled: 0.78 }, sports: { cylinders: 8, litres: 4, redline: 7600, muffled: 0.35 }, truck: { cylinders: 8, litres: 5.2, redline: 5000, muffled: 0.55 },
+    van: { fuel: 'diesel', cylinders: 4, litres: 2.4, muffled: 0.75 }, jeep: { cylinders: 4, litres: 2.6, redline: 4800, muffled: 0.55 },
+};
 const mix = (a, b, t) => a + (b - a) * t, steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
 
 /**
@@ -27,9 +33,13 @@ export function car(kit, o, want, say) {
     known(o, 'car', KNOWN, say);
     const style = STYLES[o.style ?? 'saloon'];
     if (!style) throw new TypeError(`car: there is no style ${say(o.style)}; there are ${Object.keys(STYLES).join(', ')}`);
-    const n = (k, least, most) => want.number(o[k] ?? style[k], `car's ${k}`, least, most), L = n('long', 2.4, 12), W = n('wide', 1.1, 3), H = n('high', 0.9, 3.6), r = Math.min(n('wheel', 0.2, 1), 0.3 * H, 0.11 * L), open = o.open ?? Boolean(style.open), { boxy, rows } = style;
+    const n = (k, least, most) => want.number(o[k] ?? style[k], `car's ${k}`, least, most), W = n('wide', 1.1, 3), H = n('high', 0.9, 3.6);
+    // (Its nose is as long as its engine needs, unless one has said how long it is.)
+    if (o.engine !== undefined && (!o.engine || typeof o.engine !== 'object')) throw new TypeError(`car's engine: give its numbers in an object, as { cylinders: 8, litres: 5 }, not ${say(o.engine)}`);
+    const motor = { ...(o.engine?.fuel && o.engine.fuel !== 'petrol' ? {} : ENGINES[o.style ?? 'saloon']), ...(o.engine?.cylinders ? { litres: undefined, redline: undefined } : {}), ...o.engine }, runs = numbersOf(motor, want, say), block = sizeOf(runs, motor.size), nose = 0.5 - style.glass[0] - 0.05;
+    const L = o.long === undefined ? style.long * Math.max(1, Math.min(1.35, (block.long * 1.25 + 0.6) / (nose * style.long))) : n('long', 2.4, 12), r =Math.min(n('wheel', 0.2, 1), 0.3 * H, 0.11 * L), open = o.open ?? Boolean(style.open), { boxy, rows } = style;
     const paint = { of: 'enamel', tint: o.tint ?? [0.62, 0.07, 0.06] }, trim = { of: 'steel', ...(o.trim ? { tint: o.trim } : {}) }, black = { of: 'rubber' }, hide = { of: 'leather', tint: o.seats ?? [0.3, 0.2, 0.13] };
-    const low = style.clear * r, R = r * 1.17, broad = Math.min(0.62 * r, 0.16 * W), wx = W / 2 - broad / 2 - 0.025, bulge = 0.035 * L * (1 - 0.6 * boxy), end = L / 2 - bulge, axles = style.axles.map((a) => a * L), [z1, z2, z3, z4] = style.glass.map((g) => g * L), bent = 0.085 * H * (1 - 0.6 * boxy);
+    const low = o.clear === undefined ? style.clear * r : want.number(o.clear, "car's clear", 0.06, 0.4 * H), R = r * 1.17, broad = Math.min(0.62 * r, 0.16 * W), wx = W / 2 - broad / 2 - 0.025, bulge = 0.035 * L * (1 - 0.6 * boxy), end = L / 2 - bulge, axles = style.axles.map((a) => a * L), [z1, z2, z3, z4] = style.glass.map((g) => g * L), bent = 0.085 * H * (1 - 0.6 * boxy);
     const top = (z) => H * through(style.top, 0, Math.max(-0.5, Math.min(0.5, z / L)))[1];
     const half = (z) => { const t = Math.max(0, (Math.abs(z) / L - 0.26) / 0.24); return W / 2 * (1 - (0.17 - 0.1 * boxy) * t ** 2.2); };
     const bulged = (z, y) => { const t = top(z), m = low + 0.55 * (t - low); return half(z) * (1 - 0.06 * ((y - m) / (t - low) * 2) ** 2); };
@@ -58,7 +68,8 @@ export function car(kit, o, want, say) {
         }
     }
     const across = (z, crown) => { const x = shoulder(z), y = top(z); return steps(-1, 1, 12).map((u) => [u * x, y + crown * (1 - u * u), z]); }, crown = 0.03 * (1 - 0.6 * boxy);
-    kit.sheet(steps(z1, end, 14).map((z) => across(z, crown)), skin);
+    const bare = o.bonnet === false;
+    kit.sheet(steps(bare ? end - 0.06 * L : z1, end, bare ? 3 : 14).map((z) => across(z, crown)), skin);
     if (!style.bed && z4 > -end) kit.sheet(steps(-end, z4, 10).map((z) => across(z, crown)), skin);
     // Its ends, rounded off.
     const round = (z) => { const a = column(z, 1), b = column(z, -1).reverse(), mid = across(z, style.bed && z < 0 ? 0 : crown).slice(1, -1).reverse(); return [...a, ...mid, ...b, a[0]]; }, faced = (z, x, y) => { const m = (low + top(z)) / 2, t = Math.min(1, Math.max(Math.abs(x) / half(z), Math.abs(y - m) / (top(z) - m))); return end + bulge * Math.sqrt(1 - t * t); };
@@ -68,7 +79,29 @@ export function car(kit, o, want, say) {
     const between = W - 2 * broad - 0.24, floor = low + 0.05;
     kit.box([between, 0.08, 1.9 * end], { at: [0, low + 0.02, 0], ...black });
     kit.box([W * 0.93, 0.03, axles[0] - axles[1] - 2 * R - 0.02], { at: [0, floor, (axles[0] + axles[1]) / 2], ...black });
-    kit.box([between, top(z1) - low - 0.12, end - z1 - 0.1], { at: [0, (top(end) + low) / 2 - 0.02, (z1 + end) / 2], ...black });
+    // Its engine: seen if it has no bonnet, and pushing the bonnet up where it is too tall for it.
+    const bay = (z1 + end) / 2 - 0.02 * L, sump = bare ? Math.max(low + 0.07, top((z1 + end) / 2) - 0.6 * block.high) : low + 0.07;
+    kit.engine({ ...motor, at: [0, sump, bay], hidden: !bare, mass: Math.round(105 * L * W * H), gears: o.gears ?? (runs.fuel === 'electric' || runs.fuel === 'jet' || runs.fuel === 'steam' ? 1 : L > 5 ? 4 : 5) });
+    if (bare) kit.box([1.9 * shoulder(z1), top(z1) - low - 0.06, 0.03], { at: [0, (top(z1) + low) / 2, z1], ...black });
+    else {
+        kit.box([between, top(z1) - low - 0.12, end - z1 - 0.1], { at: [0, (top(end) + low) / 2 - 0.02, (z1 + end) / 2], ...black });
+        const over = Math.min(0.24, sump + block.high + 0.03 - top(bay)), w = Math.min(0.42 * W, 0.7 * block.wide + 0.1), far = Math.min(block.long * 0.6 + 0.12, (end - z1) * 0.45);
+        if (over > 0.015) {
+            loft(kit, [[-1, 0.5], [-0.6, 0.85], [0.4, 1], [1, 0.95]].map(([f, t]) => [bay + f * far, w * (0.7 + 0.3 * t), 2 * (over * t + 0.03), top(bay + f * far)]), { square: 0.6, ...paint }, want, say);
+            if (over > 0.05) kit.box([0.8 * w, 0.7 * over, 0.02], { at: [0, top(bay + far) + 0.45 * over, bay + far + 0.12 * 2 * over], ...black });
+        }
+    }
+    // What carries it: an axle to each two wheels, a spring and a damper over each, and the shaft that drives them.
+    for (const z of axles) {
+        kit.tube([[-wx, r, z], [wx, r, z]], 0.12 * r, { of: 'steel', tint: [0.2, 0.2, 0.21] });
+        kit.ball([0.3 * r, 0.3 * r, 0.32 * r], { at: [0, r, z], of: 'steel', tint: [0.2, 0.2, 0.21] });
+        for (const s of [-1, 1]) {
+            const x = s * (wx - broad / 2 - 0.09), up = Math.max(r + 0.12, Math.min(low + 0.28, top(z) - 0.12));
+            kit.tube(Array.from({ length: 29 }, (_, i) => [x + 0.055 * Math.cos(i * 1.2), r + 0.04 + (up - r - 0.04) * i / 28, z + 0.055 * Math.sin(i * 1.2)]), 0.009, trim);
+            kit.tube([[x, r, z], [x, up, z]], 0.02, black);
+        }
+    }
+    if (runs.fuel !== 'electric') kit.tube([[0, r + 0.02, bay - block.long / 2], [0, r, axles[1]]], 0.03, { of: 'steel' });
     const belt = top(0), roof = H - 0.035;
 
     // Where one sits: as high as leaves one's head under the roof.
@@ -150,7 +183,14 @@ export function car(kit, o, want, say) {
         kit.box([0.42, 0.1, 0.012], { at: [0, y + (way > 0 ? 0 : 0.17 * H), at(0.2, y) + way * (way > 0 ? 0.11 : 0.012)], of: 'enamel', tint: [0.88, 0.87, 0.8] });
         kit.light({ at: [0, ey, way * (L / 2 + (way > 0 ? 1.6 : 0.5))], color: way > 0 ? [1, 0.92, 0.76] : [1, 0.12, 0.08], bright: way > 0 ? 1.6 : 0.25, reach: way > 0 ? 14 : 4 });
     }
-    kit.tube([[-0.3 * W, low + 0.01, -end + 0.5], [-0.3 * W, low, -L / 2 - 0.03]], 0.026, trim);
+    // Its exhaust: a pipe from its engine through a box under the floor, as thick as it needs, or one to each bank; none, if it burns nothing.
+    const thick = Math.min(0.055, 0.02 + 0.005 * Math.sqrt(runs.litres * 2)), pipes = runs.fuel === 'electric' ? [] : runs.cylinders >= 6 ? [-0.3, 0.3] : [-0.3];
+    for (const s of pipes) {
+        const x = s * W, y = low - 0.02, turns = -end + 0.5;
+        kit.tube([[Math.sign(s) * 0.12 * W, low + 0.05, bay - 0.4 * block.long], [x * 0.7, y, axles[0] - R - 0.1], [x * 0.7, y, 0], [x, y, turns], [x, y + 0.02, -L / 2 - 0.03]], thick, trim);
+        kit.ball([0.1, 0.06, 0.16 + 0.25 * runs.muffled], { at: [x * 0.7, y, 0.1], of: 'steel', tint: [0.4, 0.38, 0.36] });
+        kit.turned([[thick * 1.25, 0], [thick * 1.3, 0.1], [thick * 1.05, 0.1], [thick * 1.0, 0.01]], { at: [x, y + 0.02, -L / 2 - 0.08], tilt: Math.PI / 2, ...trim });
+    }
     for (const z of axles) for (const s of [-1, 1]) kit.wheel({ at: [s * wx, r, z], r, broad, spokes: o.spokes ?? (boxy > 0.5 ? 6 : 5) });
     return { belt: Math.round(belt * 100) / 100, roof: H };
 }

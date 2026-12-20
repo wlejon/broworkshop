@@ -228,10 +228,11 @@ async function make(scene, canvas, fit, loading, open, paints) {
         clouds.update(dt, breeze.way, eye);
         herd.follow(world.herd, age, Math.min(dt, 0.1));
         sketches.update(dt, darkAt(h));
-        things.update(place.posed ? world.things : sketches.among(hands.hand.among(hands.self.among(world.things))), dt, wet, age, breeze, grey, darkAt(h));
+        const seen = place.posed ? world.things : sketches.among(hands.hand.among(hands.self.among(world.things)));
+        things.update(seen, dt, wet, age, breeze, grey, darkAt(h));
         footing.tidy();
         if (world.grown !== drawn) regrow();
-        place.sound?.update(Math.min(dt, 0.1), world, breeze.strength);
+        place.sound?.update(Math.min(dt, 0.1), { ...world, things: seen }, breeze.strength);
     };
     const frame = (now) => {
         const dt = Math.min(0.1, (now - last) / 1000);

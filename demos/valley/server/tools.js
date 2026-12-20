@@ -88,7 +88,8 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         await t.keep();
         drafts.delete(id);
         if (shop?.chamber === host) await shop.keep(id, report);
-        if (seen) progress?.done(called, shop?.chamber === host ? { satchel: 'in it' } : { stands: 'it stands there' });
+        const costs = { trial: 'passed', size: report.size ? `${report.size.join(' x ')} m` : 'none', triangles: (report.triangles ?? 0).toLocaleString('en'), satchel: 'in it' };
+        if (seen) progress?.done(called, shop?.chamber === host ? costs : { stands: 'it stands there' });
         // (What was copied from it, or it from, is changed as it is.)
         const { name, text } = host.things[id], alive = /\bstep\s*\(/.test(text), alike = [], unlike = [];
         if (was && !alone && text !== was.text) for (const [other, o] of Object.entries(host.things)) {

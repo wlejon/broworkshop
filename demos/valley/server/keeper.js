@@ -72,7 +72,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         stream: floor.work, tools, systemPrompt: PROMPT, maxTurns: 14, maxTokens: WRITES,
         onEvent(ev) {
             // (What is being made is seen taking shape as it is written.)
-            if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) doing(DOING.make(a)); writes = a.name; sketches.write(a); } }
+            if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) { doing(DOING.make(a)); progress?.step(a.name, { written: 'begun' }); } writes = a.name; sketches.write(a); } }
             else if (ev.type === 'tool_execution_start') sketches.end(), writes = null, doing(DOING[ev.toolName]?.(ev.args) ?? 'at work');
             else if (ev.type === 'tool_execution_end') { refused = Boolean(ev.isError); changed ||= !ev.isError && !['read', 'look'].includes(ev.toolName); log({ step: 'tool', tool: ev.toolName, ok: !ev.isError, ...(ev.isError ? { why: contentText(ev.result).slice(0, 300) } : {}) }); doing('looking it over'); }
             else if (ev.type === 'message_end' && ev.message.role === 'assistant') {

@@ -1,6 +1,7 @@
 // wheels.js — what goes on wheels: how it lies on the ground under them, how
 // far they have turned, and how it goes when it is driven. A thing's wheels are
 // its parts called 'wheel ...' (make/parts.js).
+import { runs, spins } from "/app/world/works.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** m/s²: what slows it braked, and how hard it can be turned on grass, and on it wet. */
@@ -48,15 +49,20 @@ export function placeOn({ x, y, z, yaw, tilt = 0, roll = 0 }, [a, b, c]) {
 /**
  * `me` goes on dt s on its wheels: `gas` -1..1 (below 0 it brakes, and then
  * goes back), `turn` -1..1 (to its right), `brake` pulled or not; `speed` is
- * the most it does, m/s. floor(x, z) -> { y, blocked } is what it goes on, and
+ * the most it does, m/s, and `fastest` what it is geared for (works.js). floor(x, z) -> { y, blocked } is what it goes on, and
  * `wet` 0..1 how wet that is.
  */
-export function rollOn(me, dt, { gas = 0, turn = 0, brake = false, speed, recipe, size, floor, wet = 0 }) {
-    const wheels = wheelsOf(recipe), zs = wheels.map((w) => w.z), base = Math.max(0.8, zs.length ? Math.max(...zs) - Math.min(...zs) : 0.65 * size[2]), pull = clamp(0.45 * speed, 1.2, 7), was = me.going ?? 0;
+export function rollOn(me, dt, { gas = 0, turn = 0, brake = false, speed, fastest = speed, recipe, size, floor, wet = 0 }) {
+    const wheels = wheelsOf(recipe), zs = wheels.map((w) => w.z), base = Math.max(0.8, zs.length ? Math.max(...zs) - Math.min(...zs) : 0.65 * size[2]), pull = clamp(0.45 * speed, 2.4, 7), was = me.going ?? 0;
     let v = was;
     const flies = (me.fall ?? 0) !== 0 && me.off;
     if (!flies) {
+        const on = !brake && (gas > 0 ? v > -0.1 : gas < 0 && v < 0.2), way = gas < 0 && on || v < -0.1 ? -1 : 1, most = way > 0 ? speed : 0.3 * speed;
+        // (What has an engine goes as that pulls, and at `speed` no more of it is asked for than holds it there.)
+        if (recipe.works?.flies) spins(recipe.works, me.run ??= {}, dt, on ? 0.15 + 0.85 * Math.max(0, gas) : 0);
+        const pulled = recipe.works && !recipe.works.flies ? runs(recipe.works, me.run ??= {}, dt, { v: Math.abs(v), gas: on ? Math.abs(gas) * clamp((1.04 * most - Math.abs(v)) / (0.12 * most), 0, 1) : 0, fast: Math.max(fastest, speed) * (way > 0 ? 1 : 0.3), back: way < 0 }) : null;
         if (brake) v -= Math.sign(v) * Math.min(Math.abs(v), 6.5 * dt);
+        else if (pulled !== null && on) v += way * pulled * dt;
         else if (gas > 0) v += v < 0 ? BRAKES * dt : pull * gas * Math.max(-0.6, 1 - (v / speed) ** 2) * dt;
         else if (gas < 0) v += v > 0.2 ? -Math.min(v, BRAKES * dt) : pull * 0.6 * gas * Math.max(0, 1 + v / (0.3 * speed)) * dt;
         else v -= Math.sign(v) * Math.min(Math.abs(v), (0.5 + 0.012 * v * v + (Math.abs(v) < 1 ? 1.5 : 0)) * dt);
@@ -70,6 +76,8 @@ export function rollOn(me, dt, { gas = 0, turn = 0, brake = false, speed, recipe
     const grip = (GRIP[0] + (GRIP[1] - GRIP[0]) * wet) * (brake ? 1.5 : 1), bends = flies ? me.turn ?? 0 : clamp(-v * Math.tan(me.steer) / base * (brake ? 1.5 : 1), -grip / Math.max(0.5, Math.abs(v)), grip / Math.max(0.5, Math.abs(v)));
     me.turn = bends;
     me.yaw = bent(me.yaw + bends * dt);
+    // (Its wheels held, its tyres tear the ground.)
+    me.skid = !flies && brake && Math.abs(v) > 1.5 ? Math.min(1, Math.abs(v) / 9) : !flies && gas < 0 && v > 7 ? 0.35 : 0;
     // (On the hand brake its tail goes wide.)
     me.slip = (me.slip ?? 0) + ((brake && Math.abs(v) > 3 ? 0.35 * v * bends : 0) - (me.slip ?? 0)) * Math.min(1, 4 * dt);
     const s = Math.sin(me.yaw), c = Math.cos(me.yaw), dx = (v * s - me.slip * c) * dt, dz = (v * c + me.slip * s) * dt;

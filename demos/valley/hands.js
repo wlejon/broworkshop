@@ -4,6 +4,7 @@
 // oneself (select.js); what is new is asked for.
 import { clipPlayer, micRecorder } from "/lib/kit/audio.js";
 import { SPEECH } from "/app/net/wire.js";
+import { createDash } from "/app/dash.js";
 import { createPanels } from "/app/panels.js";
 import { createSatchel } from "/app/satchel.js";
 import { createHand } from "/app/select.js";
@@ -25,7 +26,7 @@ export function long(s) {
 
 /** The hands on `place`, over its `canvas`. */
 export function createHands(place, canvas) {
-    const { host, cam } = place, keys = new Set(), typed = $('typed'), self = createSelf(place);
+    const { host, cam } = place, keys = new Set(), typed = $('typed'), self = createSelf(place), dash = createDash(self);
     let saysUntil = 0, beat = 0;
 
     // (The screen and the keys are those of the place one is in: while this one rests, it has neither.)
@@ -136,6 +137,7 @@ export function createHands(place, canvas) {
             if (boarded && t > boarded) board(null);
             satchel.update();
             panels.update();
+            dash.update();
             const hint = self.hint || hand.hint;
             if (hint !== hinted) $('keys').textContent = hinted = hint;
             place.sound?.hush(mic.recording ? 0.04 : t < speaks ? 0.45 : 1);

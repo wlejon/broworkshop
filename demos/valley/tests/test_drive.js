@@ -40,6 +40,9 @@ await test('it is driven from behind it: it draws away, steers, and its wheels g
     check(Math.hypot(at.x - from.x, at.z - from.z) > 15 && Math.abs(at.yaw) < 0.1, `straight on: ${JSON.stringify(at)}`);
     near(Math.hypot(cam.eye[0] - at.x, cam.eye[2] - at.z), 6.5, 2.5, 'seen from behind');
     look('drive-car');
+    const shown = document.getElementById('dash');
+    check(shown.classList.contains('shown') && Math.abs(Number(document.getElementById('speed').textContent) - 3.6 * at.going) < 6 && /gear [2-5]/.test(document.getElementById('gear').textContent), `its dash: ${shown.textContent}`);
+    check(self.engine.run.rpm > 1000 && p.things.shown.get('car').body.run === self.engine.run, 'its engine runs');
     await hold(['w', 'd'], 0.8);
     const right = me('car');
     check(right.yaw < -0.15 && right.steer > 0.05, `to its right: ${right.yaw.toFixed(2)}`);

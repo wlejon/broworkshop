@@ -1,11 +1,13 @@
 // sound.js — what is heard in the valley, each from its place and by the hour
 // and the weather: the stream, the air, the rain, birds, crickets and an owl;
-// and of what has been made here, its fires, its birds and whoever plays.
+// and of what has been made here, its fires, its birds, whoever plays, and its
+// machines (machines.js).
 // The sounds are lib/nature's (choir.js) and tunes.js's, made while the valley
 // already goes on: it is silent for its first seconds.
 import { rehearse } from "/lib/nature/choir.js";
 import { random, smooth } from "/lib/nature/noise.js";
 import { wanderer } from "/lib/nature/wind.js";
+import { createMachines } from "/app/sounds/machines.js";
 
 const CRICKETS = 5, TUNES = { lute: 3, fiddle: 2, drum: 1 };
 /** Who sings, how much at the hour `h` (0 to 24), and how loud one is. */
@@ -34,7 +36,8 @@ const SOUNDS = {
 
 /** The sound of `place` (place.js), or of nothing until it is made: { update(dt), hush(level), mute(), muted, heard }. */
 export function createSound(place) {
-    const { scene, things } = place, ctx = new AudioContext(), rnd = random(4177), any = (list) => list[Math.floor(rnd() * list.length)];
+    let here = place;
+    const { scene } = place, ctx = new AudioContext(), rnd = random(4177), any = (list) => list[Math.floor(rnd() * list.length)];
     const out = ctx.createBus();
     let clips = null, muted = false, hushed = 1, until = 3, water = [], air = null, rains = [], crickets = [];
     const wide = wanderer(rnd, 9), quick = wanderer(rnd, 1.3);
@@ -74,6 +77,7 @@ export function createSound(place) {
                 found[`crackle${i}`] = [clips.crackle[0], 1, Math.min(0.9, 0.9 * size) * a.burns, a.foot, 0.3];
             }
         });
+        for (const [key, { clip, near, gain, at, s, rate }] of Object.entries(machines.of(body, me))) found[key] = [clip, near, gain, at, s, rate];
         // (One player keeps to one tune, by its name.)
         if (beast?.plays && me?.pose === 'play') { const all = clips[beast.plays]; found.tune = [all[[...body.home.id].reduce((s, c) => s + c.charCodeAt(0), 0) % all.length], 3, 0.55, [body.at[0], body.at[1] + 1.1, body.at[2]], 0.4]; }
         return found;
@@ -81,16 +85,18 @@ export function createSound(place) {
     const made = new Map();
     const follow = (states) => {
         const now = new Set();
-        for (const [id, { body }] of things.shown) {
+        for (const [id, { body }] of here.things.shown) {
             const me = states[id];
             if (!body || !me || me.shown === false) continue;
-            for (const [key, [clip, near, gain, at, s]] of Object.entries(heardOf(body, me))) {
+            for (const { clip, gain, at, rate } of machines.hit(body, me)) ctx.setPlaybackRate(from(clip, gain, at, 2.5, false), rate);
+            for (const [key, [clip, near, gain, at, s, rate]] of Object.entries(heardOf(body, me))) {
                 const own = `${id} ${key}`;
                 now.add(own);
                 if (!made.has(own)) made.set(own, { ...loop(clip, at, near), s });
                 const v = made.get(own);
                 at3(v.pb, at);
                 to(v, gain, v.s);
+                if (rate && Math.abs(rate - (v.rate ?? 1)) > 0.002) ctx.setPlaybackRate(v.pb, v.rate = rate);
             }
             // A bird calls now and then, the large ones as crows and gulls do.
             if (body.home.recipe.bird && (body.calls = (body.calls ?? 4 + 20 * rnd()) - last) < 0) {
@@ -113,20 +119,30 @@ export function createSound(place) {
         crickets = clips.crickets.map((id) => ({ ...loop(id, far, 1.5), at: null }));
         ctx.setBusGain(out, muted ? 0 : 2.4 * hushed, 2);
     };
-    const ready = rehearse(ctx.sampleRate, SOUNDS, { singer: new URL('./singer.js', import.meta.url), workers: 2 }).then(begin);
+    const singer = new URL('./singer.js', import.meta.url), machines = createMachines(ctx, singer);
+    const ready = rehearse(ctx.sampleRate, SOUNDS, { singer, workers: 2 }).then(begin).then(() => machines.begin());
 
     return {
-        ctx, ready,
+        ctx, ready, machines,
         get muted() { return muted; },
         /** What made things are heard by now, by the thing and which of its sounds. */
         get heard() { return [...made].filter(([, v]) => v.gain > 0).map(([own]) => own); },
         mute(on = !muted) { muted = on; ctx.setBusGain(out, muted || !clips ? 0 : 2.4 * hushed, 0.4); },
         /** Quieter, to `level` of what it is, while somebody speaks or is listened to. */
         hush(level) { if (level === hushed) return; hushed = level; if (!muted && clips) ctx.setBusGain(out, 2.4 * level, 0.25); },
-        /** dt s on: `world` as it is now, the breeze `strength` about 0 to 2. */
-        update(dt, world, strength) {
+        /** dt s on in `at`, the valley or its chamber: `world` as it is now, its `things` as they are drawn, the breeze `strength` about 0 to 2. */
+        update(dt, world, strength, at = place) {
+            if (at !== here) { here.scene.bindAudioListenerToCamera(false); at.scene.bindAudioListenerToCamera(true); here = at; }
             if (!clips) return;
             last = dt;
+            if (here.chamber) {
+                // (Of all the valley's own only the rain, if it was asked for, so that what is made is heard by itself.)
+                const { eye } = here.cam, { rain = 0, pour = 0 } = world.sky;
+                for (const v of [...water, ...crickets, ...Object.values(air)]) to(v, 0);
+                rains.forEach((v, i) => { at3(v.pb, [eye[0] + v.x, eye[1] - 0.4, eye[2] + v.z]); to(v, i < 2 ? v.full * Math.min(1, rain) ** 0.7 : 0.5 * pour); });
+                follow(world.things);
+                return;
+            }
             const { land, cam: { eye } } = place, h = world.time / 3600 % 24, { rain = 0, pour = 0, snow = 0, lying = 0, cold = 0 } = world.sky, down = Math.max(0, land.landAt(eye[0], eye[2]));
             // The stream, from along it: nearest where one stands, farther apart up and down it.
             water.forEach((v, i) => { const k = i - 3, z = eye[2] + Math.sign(k) * 4.5 * Math.abs(k) ** 1.7, x = land.middle(z); at3(v.pb, [x, 0, z]); to(v, 0.3 + 0.12 * Math.abs(k)); });

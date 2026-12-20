@@ -7,6 +7,7 @@ import { placesOn } from "/app/make/bodies.js";
 import { hitchOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
 import { placeOn, rollOn, rolls, wheelsOf } from "/app/world/wheels.js";
+import { spins } from "/app/world/works.js";
 
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /** One's own: how high one's eyes are, m, and how fast one walks and runs, m/s. */
@@ -80,12 +81,13 @@ export function createSelf(place) {
         const plane = how === 'fly' && planes(id), yaw0 = me.yaw;
         if (how === 'fly' && !me.air && (plane ? me.going > LIFTS * speed && (climbs > 0.1 || me.going > 0.95 * speed) : climbs > 0.1 || !winged(id))) Object.assign(me, { air: { bank: 0, climb: 0, flap: 1 }, up: plane ? 1.5 : me.up, steer: 0 });
         if (how === 'roll' || (plane && !me.air)) {
-            rollOn(me, dt, { gas: f, turn: r, brake: keys.has(' ') && !plane, speed: plane ? run : fast, recipe: host.recipes[id], size: boxOf(id), floor, wet: host.world.sky?.wet ?? 0 });
+            rollOn(me, dt, { gas: f, turn: r, brake: keys.has(' ') && !plane, speed: plane ? run : fast, fastest: run, recipe: host.recipes[id], size: boxOf(id), floor, wet: host.world.sky?.wet ?? 0 });
             follow(me, yaw0, dt);
         } else if (plane) {
             // (It goes where one looks, or round as it is leant; and never so slowly that it would fall.)
             const most = Math.min(1.1, 11 / Math.max(5, me.going)), low = Math.max(0, standing(solids, me.x, me.z, me.y, land.landAt(me.x, me.z), tall).y);
             me.going += ((f > 0 ? fast : f < 0 ? SLOWEST * speed : 0.85 * speed) - me.going) * Math.min(1, 0.7 * dt);
+            if (host.recipes[id].works) spins(host.recipes[id].works, me.run ??= {}, dt, clamp((f > 0 ? (keys.has('shift') ? 1 : 0.8) : f < 0 ? 0.15 : 0.6) + 0.02 * me.up, 0.1, 1));
             me.turn += ((r ? -0.8 * r * most : clamp(1.6 * bent(Math.PI - cam.yaw - me.yaw), -most, most)) - me.turn) * Math.min(1, 3 * dt);
             me.yaw = bent(me.yaw + me.turn * dt);
             if (r) { cam.yaw -= bent(me.yaw - yaw0); view = cam.yaw; }
@@ -168,6 +170,11 @@ export function createSelf(place) {
         get at() { const id = held(); if (!id) return [cam.eye[0], cam.eye[2]]; const { x, z } = all.get(id) ?? host.world.things[id]; return [x, z]; },
         /** What is in the way of what one looks at: not what one is. */
         get solids() { return others(); },
+        /** How the engine one drives runs, or null without one: { going, run (world/works.js), works, over: how high it is over the ground }. */
+        get engine() {
+            const id = driven(), it = id && all.get(id), works = it && there(id) && host.recipes[id].works;
+            return works && it.run ? { going: it.going, run: it.run, works, over: Math.max(0, it.y - Math.max(0, land.landAt(it.x, it.z))) } : null;
+        },
         /** For the server: where one has what one drives, and what that draws. */
         get driven() { return Object.fromEntries([...all].map(([id, { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null }]) => [id, { x, y, z, yaw, going, turn, tilt, roll, ...(steer === undefined ? {} : { steer }), air }])); },
         /** Be, ride or go otherwise: what `to` has of self, null for what is usual; at: [x, z], be there. */

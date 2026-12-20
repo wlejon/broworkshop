@@ -19,6 +19,18 @@
 /* What the keys do to what one is, or is near. */
 #keys { position: absolute; left: 50%; bottom: 84px; width: 560px; margin-left: -280px; text-align: center; font-size: 13px; letter-spacing: 0.4px; color: rgba(226, 240, 250, 0.75); white-space: pre; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
 
+/* What one drives (dash.js). */
+#dash { position: absolute; left: 50%; bottom: 26px; width: 190px; margin-left: 294px; height: 52px; display: none; box-sizing: border-box; padding: 6px 16px; border-radius: 26px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(24, 34, 42, 0.62), rgba(8, 13, 18, 0.74)); border: 1px solid rgba(var(--glow), 0.24); }
+#dash.shown { display: block; }
+#pace { display: flex; align-items: baseline; height: 26px; color: #f2f9fe; }
+#speed { font-size: 22px; line-height: 26px; min-width: 38px; }
+#unit { font-size: 10px; letter-spacing: 1px; margin-left: 5px; color: rgba(226, 240, 250, 0.6); }
+#gear { flex: 1; text-align: right; font-size: 12px; letter-spacing: 0.4px; color: rgb(var(--glow)); }
+#dial { height: 4px; margin-top: 4px; border-radius: 2px; overflow: hidden; background: linear-gradient(90deg, rgba(var(--glow), 0.16) 0%, rgba(var(--glow), 0.16) 90%, rgba(255, 80, 60, 0.6) 90%); }
+#revs { height: 4px; width: 0; background: rgb(var(--glow)); }
+#revs.red { background: rgb(255, 110, 80); }
+
 /* The panels that things show. */
 #left, #right { position: absolute; top: 24px; width: 272px; display: flex; flex-direction: column; }
 #left { left: 24px; }

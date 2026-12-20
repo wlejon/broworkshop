@@ -12,6 +12,7 @@ import { wantFigure } from "/app/make/figure.js";
 import { balloon } from "/app/make/balloon.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
+import { engine, worksOf } from "/app/make/engine.js";
 import { car } from "/app/make/car.js";
 import { cart } from "/app/make/cart.js";
 import { castle } from "/app/make/castle.js";
@@ -117,7 +118,7 @@ const options = (o, what, known) => {
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
     const makes = [], lights = [], airs = [], parts = {}, spots = {}, chance = random(seed * 6151 + 5);
-    let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null;
+    let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
@@ -247,7 +248,9 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** A wheel with its tyre, a part that turns as the thing goes (make/parts.js). Returns its part's name. */
         wheel(o) { return wheel(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts, born: (n, more) => Object.assign(parts[n], more) }); },
         /** A propeller, a part that spins as the thing goes (make/parts.js). Returns its part's name. */
-        propeller(o) { return propeller(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts }); },
+        propeller(o) { return propeller(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts, born: (more) => { works = { ...works, ...more }; } }); },
+        /** What it runs on (make/engine.js), by whose numbers it pulls and is heard. Returns its size, and where its exhaust ends. */
+        engine(o) { return engine(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts, born: (more) => { works = { ...works, ...more }; } }); },
         /** A seat, with a place to sit by the name it is given (make/parts.js). */
         seat(o) { seat(kit, o ?? {}, want, say); },
         /** A smooth hull over [z, wide, high, y] sections (make/parts.js). Returns { point(z, u, side) }: a place on it, u 0 (under it) to 1 (its top). */
@@ -391,7 +394,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(nightly ? { nightly } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

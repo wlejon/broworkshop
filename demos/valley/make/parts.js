@@ -107,13 +107,14 @@ export function wing(kit, o, want, say) {
 }
 
 /** A propeller about z, its hub at `at`: the part 'prop', which spins as the thing goes. */
-export function propeller(kit, o, want, say, { inside, taken }) {
+export function propeller(kit, o, want, say, { inside, taken, born }) {
     known(o, 'propeller', ['at', 'r', 'blades', 'of', 'tint', 'name'], say);
     if (inside) throw new Error(`a propeller is a part of its own, and is not made inside a part (${inside})`);
     const r = want.number(o.r ?? 1, "propeller's r", 0.05, 12), n = Math.round(want.number(o.blades ?? 2, "propeller's blades", 2, 8)), blade = { of: o.of ?? 'pine', tint: o.tint ?? [0.35, 0.2, 0.1] };
     let name = o.name ?? 'prop';
     for (let i = 2; taken(name); i++) name = `prop ${i}`;
     if (!/^prop/.test(name)) throw new TypeError(`propeller: its name begins with prop, not ${say(name)}`);
+    born({ flies: true, prop: { r, blades: n } });
     kit.part(name, { at: want.at(o.at ?? [0, 1, 0], "propeller's at") }, (k) => {
         for (let i = 0; i < n; i++) {
             const a = 2 * Math.PI * i / n, c = Math.cos(a), s = Math.sin(a);

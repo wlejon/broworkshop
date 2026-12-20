@@ -10,6 +10,7 @@ import { beastWinging } from "/app/make/wings.js";
 import { createHides } from "/app/hides.js";
 import { wornBy, wornFrame } from "/app/make/worn.js";
 import { boxOf, treeOf } from "/app/pick.js";
+import { followed } from "/app/world/works.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
 const LANTERN = 1800;
@@ -152,6 +153,9 @@ export function createThings(scene, { textures, size, footing, land }) {
                 body.leans = { tilt: wings?.tilt ?? body.tilt, roll: wings?.roll ?? body.roll };
                 root.setRotation(...turnOf({ yaw: body.yaw, ...body.leans }));
                 root.visible = me.shown !== false;
+                // (Who drives it here has how it runs; of what another drives, or goes by itself, it is told by how it goes.)
+                const { works } = body.home.recipe;
+                if (works) { if (me.now && me.run) body.run = me.run; else followed(works, body.run ??= {}, Math.min(dt, 0.1), { v: me.going ?? 0, air: !!me.air }); }
                 if (body.beast) {
                     const { beast } = body, { going = 0, turn = 0, head = 0, look = 0 } = me;
                     // (Come out of its hole, it is where it comes out at once.)
@@ -178,7 +182,9 @@ export function createThings(scene, { textures, size, footing, land }) {
                     for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * (own || me.now ? 1 : on);
                     // (A wheel turns far between two tellings, and is nowhere but where it was told; a propeller spins by the time here.)
                     if (/^wheel/.test(name) && Math.abs((to.tilt ?? 0) - was.tilt) > 2.5) was.tilt = to.tilt ?? 0;
-                    if (/^prop/.test(name) && !own && (me.air || Math.abs(me.going ?? 0) > 0.3)) was.roll = part.spun = ((part.spun ?? 0) + 23 * dt) % (2 * Math.PI);
+                    // (As fast as its engine runs, slowed down to what can be seen to turn.)
+                    const { run } = body;
+                    if (/^(prop|fan)/.test(name) && !own && (run ? me.now || run.still < 5 : me.air || Math.abs(me.going ?? 0) > 0.3)) was.roll = part.spun = ((part.spun ?? 0) + (run?.rpm ? 9 + 20 * run.rpm / body.home.recipe.works.engine.redline : 23) * dt) % (2 * Math.PI);
                     let turn = turnOf(was);
                     if (part.goes) {
                         const held = heldAt(body, part);

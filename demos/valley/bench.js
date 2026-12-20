@@ -118,8 +118,10 @@ export async function openBench({ canvas, host, valley, paints = false }) {
         weather.update(dt, cam.eye);
         breeze.update(dt);
         sketches.update(dt, dark);
-        things.update(hands ? sketches.among(hands.hand.among(hands.self.among(world.things))) : world.things, dt, wet, age, breeze, grey, dark);
+        const seen = hands ? sketches.among(hands.hand.among(hands.self.among(world.things))) : world.things;
+        things.update(seen, dt, wet, age, breeze, grey, dark);
         footing.tidy();
+        place.sound?.update(Math.min(dt, 0.1), { ...world, things: seen }, breeze.strength, place);
     };
     const frame = (now) => {
         const dt = Math.min(0.1, (now - last) / 1000);

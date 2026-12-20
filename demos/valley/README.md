@@ -186,7 +186,18 @@ envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels 
 `kit.car` (`make/car.js`) is a motor car in five styles and `kit.plane`
 (`make/plane.js`) an aeroplane; other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
-and `propeller`. `kit.table` and `kit.food` (`make/table.js`) lay a table, with benches to sit
+and `propeller`.
+
+**Engines.** `kit.engine` (`make/engine.js`) makes one from its numbers: fuel,
+cylinders, how they lie, litres. It is as large as its litres, and a car's nose
+and bonnet make room for it. The same numbers, the recipe's `works`, say how the
+thing pulls and changes gear (`world/works.js`, `dash.js` shows it) and how it
+sounds: `sounds/engines.js` adds up every firing of every cylinder down its
+exhaust, at several revs, idling and pulling, and `sounds/machines.js` goes from
+one to the next as it is driven. Tyres, iron rims, propellers, gears going in and
+landings are heard too.
+
+`kit.table` and `kit.food` (`make/table.js`) lay a table, with benches to sit
 on. `kit.spot` names a place on a thing, and `world.ride` keeps another
 thing there, wherever it goes: turned as the place is, and seated if it is a
 seat, one to each. `world.round` walks round a thing, and `kit.lute`
