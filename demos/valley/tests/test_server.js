@@ -6,6 +6,7 @@ import { check, eq, test, done } from "/lib/kit/test.js";
 import { made, soon } from "/app/tests/worlds.js";
 import { createHub } from "/app/server/hub.js";
 import { createKeeper } from "/app/server/keeper.js";
+import { lacks } from "/app/server/meant.js";
 import { PROMPT } from "/app/server/prompt.js";
 import { KINDS } from "/app/make/kinds.js";
 import { ALSO, kindsIn, nearLine } from "/app/server/near.js";
@@ -155,6 +156,19 @@ await test('the ready-made kinds that are spoken of are told to the keeper', asy
     for (const k of Object.keys(KINDS)) if (k !== 'panel') check(kindsIn(`a ${k}`).includes(k), k);
     for (const list of Object.values(ALSO)) for (const k of list) check(KINDS[k], k);
     check(/'windmill' \(kit\.mill\)/.test(nearLine('a windmill')) && nearLine('hello') === '', nearLine('a windmill'));
+});
+
+await test('what was asked of a thing and it cannot do is told its maker', async () => {
+    const of = (said, more) => lacks(said, { id: 'it', does: {}, text: POST, recipe: { makes: [{}] }, ...more }).join();
+    check(/how: 'fly'/.test(of('Give me a flying carpet')) && /how: 'roll'/.test(of('make a hoverboard I can ride')), of('make a hoverboard I can ride'));
+    check(/bounces/.test(of('Build a trampoline')) && /heeds no touch/.test(of('a music box that plays when I press it')) && /kit\.ladder/.test(of('a lighthouse I can climb')), 'what it lacks is not told');
+    eq([of('a flock of flying geese'), of('a red house'), of('make me a horse to ride in the sun', { does: { drives: {} } }), of('a gate that opens when I touch it', { does: { answers: { how: 'opens' } } }), of('a lighthouse I can climb', { recipe: { makes: [{}], ladders: [{}] } }), of('one that hums when I touch it', { text: "if (me.pressed === 'touch') hum();" })], ['', '', '', '', '', '']);
+    heard.length = asked.length = 0;
+    lines.push(said('A carpet.'), does('make', { id: 'rug', name: 'the rug', x: 20, z: 26, yaw: 0, code: POST }), said('DONE'));
+    page.say('Make me a flying carpet from a post');
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    check(/nobody can get on it: call put \{id: 'rug', does: \{drives: \{how: 'fly'\}\}\}/.test(JSON.stringify(asked.at(-1).context.messages)), JSON.stringify(asked.at(-1).context.messages.at(-1)).slice(0, 600));
+    await host.undo();
 });
 
 await test('one is made, and the rest are copies of it', async () => {

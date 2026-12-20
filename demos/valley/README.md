@@ -136,7 +136,9 @@ it only thinks, motes gather there.
 
 Its tools (`server/tools.js`) are few: put a ready-made thing there, have the
 visitor be or drive one, make a thing, edit one, copy one to more
-places, read, remove, change the land, weather, let time pass, look.
+places, read, remove, change the land, weather, let time pass, look. Of a thing it has
+written it is told as well what was asked of that and it cannot do: be ridden, be
+touched, be climbed, throw one up (`server/meant.js`).
 
 **Acts** (`world/acts.js`) are what can be done at once: remove, put, move, turn,
 size, copy, time, weather, stream, hill, undo. Each is plain data,

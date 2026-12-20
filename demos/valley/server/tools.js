@@ -2,6 +2,7 @@
 // words and answers in them. Making a thing is one call: all that could be
 // wrong with it is looked for before it answers (world/trial.js), and what it
 // looks like comes with the answer.
+import { lacks } from "/app/server/meant.js";
 import { shotsOf } from "/app/server/views.js";
 import { hourOf, landAbout, skyOf } from "/app/server/situation.js";
 import { KINDS, moduleOf, over } from "/app/make/kinds.js";
@@ -112,6 +113,8 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         if (unlike.length) says.push(`${unlike.join('; ')}.`);
         if (report.told.length) says.push(`On trial, ${report.told.join('. ')}.`);
         notes.push(...minds);
+        // (Of what is newly written: whether it does what was asked of it.)
+        if (seen && !was) notes.push(...lacks(wish.said, { id, does: host.things[id].does, text: host.things[id].text, recipe }));
         if (notes.length) says.push(`Mind: ${notes.join('; ')}.`);
         if (report.tale.length) says.push(`The tale of those days: ${report.tale.slice(-6).join(' ')}`);
         // (What is ready made is known to look well: nobody waits for pictures of it.)

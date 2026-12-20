@@ -34,7 +34,7 @@ export function trampoline(kit, o, want, say) {
 /** Make the carpet `o` with `kit`, its front +z, hanging over the ground in the wave it flies with; one sits at 'rider'. */
 export function carpet(kit, o, want, say) {
     known(o, 'carpet', ['long', 'wide', 'tint', 'trim', 'band'], say);
-    const L = want.number(o.long ?? 2.6, "carpet's long", 1, 12), W = want.number(o.wide ?? 0.62 * L, "carpet's wide", 0.7, 8), look = (tint, as, what) => ({ of: 'cloth', tint: tint ? want.tint(tint, `carpet's ${what}`) : as });
+    const L = want.number(o.long ?? 2.6, "carpet's long", 1, 12), W = want.number(o.wide ?? Math.max(0.75, 0.62 * L), "carpet's wide", 0.7, 8), look = (tint, as, what) => ({ of: 'cloth', tint: tint ? want.tint(tint, `carpet's ${what}`) : as });
     const field = look(o.tint, [0.5, 0.05, 0.07], 'tint'), gold = look(o.trim, [0.85, 0.62, 0.2], 'trim'), band = look(o.band, [0.06, 0.11, 0.32], 'band'), cream = { of: 'cloth', tint: [0.85, 0.78, 0.62] };
     // (It lies in a wave from end to end, its front curled up and its sides a little.)
     const base = Math.max(0, kit.ground(0, 0)) + 0.34, lies = (x, z) => base + 0.05 * Math.sin(5.2 * z / L * 2) + 0.34 * Math.max(0, z / L - 0.28) ** 1.4 * L + 0.05 * Math.abs(2 * x / W) ** 3;
@@ -50,7 +50,7 @@ export function carpet(kit, o, want, say) {
         for (const s of [-1, 1]) { piece(...[s * (w - a), s * (w - b)].sort((p, q) => p - q), -l + a, l - a, up, as); piece(-w + b, w - b, ...[s * (l - a), s * (l - b)].sort((p, q) => p - q), up, as); }
     }
     // Its figures: diamonds along the band, and one within another in the middle.
-    const patch = (x, z, r, q, up, look) => kit.sheet(Array.from({ length: 2 * Math.max(2, Math.ceil(q / 0.06)) + 1 }, (_, i, n = 2 * Math.max(2, Math.ceil(q / 0.06))) => 2 * i / n - 1).map((t) => { const half = Math.max(0.002, (1 - Math.abs(t)) * r); return [-1, 0, 1].map((k) => [x + k * half, lies(x + k * half, z + t * q) + up, z + t * q]); }), { thick: 0.008, smooth: false, ...look });
+    const patch = (x, z, r, q, up, look) => kit.sheet(Array.from({ length: 2 * Math.max(2, Math.ceil(q / L / 0.024)) + 1 }, (_, i) => i / Math.max(2, Math.ceil(q / L / 0.024)) - 1).map((t) => { const half = Math.max(0.002, (1 - Math.abs(t)) * r); return [-1, 0, 1].map((k) => [x + k * half, lies(x + k * half, z + t * q) + up, z + t * q]); }), { thick: 0.008, smooth: false, ...look });
     const along = Math.round(L / 0.2), across = Math.round(W / 0.2);
     for (const s of [-1, 1]) { for (let i = 1; i < along; i++) patch(s * (w - 2.15 * e), -l + L * i / along, 0.5 * e, 0.06, 0.012, i % 2 ? cream : gold); for (let i = 2; i < across - 1; i++) patch(-w + W * i / across, s * (l - 2.15 * e), 0.05, 0.5 * e, 0.012, i % 2 ? cream : gold); }
     for (const [k, up, as] of [[1, 0.006, gold], [0.88, 0.011, band], [0.6, 0.016, cream], [0.5, 0.021, field], [0.2, 0.026, gold]]) patch(0, 0, k * 0.27 * W, k * 0.3 * L, up, as);

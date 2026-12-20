@@ -176,7 +176,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         box(size, o) {
             o = options(o, 'box', ['ease']);
             if (!Array.isArray(size) || size.length !== 3) throw new TypeError(`box: its size must be [wide, high, deep], not ${say(size)}`);
-            add('box', common(o, 'box', 'oak'), { size: size.map((v, i) => want.number(v, `box's ${['width', 'height', 'depth'][i]}`, 0.002, 60)), ease: want.number(o.ease ?? 0.006, "box's ease", 0, 1) });
+            add('box', common(o, 'box', 'oak'), { size: size.map((v, i) => want.thick(v, `box's ${['width', 'height', 'depth'][i]}`, 0.002, 60)), ease: want.number(o.ease ?? 0.006, "box's ease", 0, 1) });
         },
         /** A beam, plank, post or rafter from one place to another, its grain along it. */
         beam(from, to, o) {
@@ -191,7 +191,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         tube(points, radius, o) {
             o = options(o, 'tube', ['closed']);
             if (!Array.isArray(points) || points.length < 2 || points.length > 400) throw new TypeError("tube: its points must be 2 to 400 places [x, y, z]");
-            const p = points.map((v, i) => want.at(v, `tube's point ${i}`)), r = Array.isArray(radius) ? radius.map((v, i) => want.number(v, `tube's radius ${i}`, 0.0005, 5)) : want.number(radius ?? 0.05, "tube's radius", 0.0005, 5);
+            const p = points.map((v, i) => want.at(v, `tube's point ${i}`)), r = Array.isArray(radius) ? radius.map((v, i) => want.thick(v, `tube's radius ${i}`, 0.0005, 5)) : want.thick(radius ?? 0.05, "tube's radius", 0.0005, 5);
             if (Array.isArray(r) && r.length !== p.length) throw new TypeError(`tube: ${r.length} radii for ${p.length} points; give one, or one for each`);
             add('tube', common(o, 'tube', 'bark'), { points: p, radius: r, ...(o.closed ? { closed: true } : {}) });
         },
@@ -203,7 +203,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** A smooth ball or egg, its middle at `at`: a radius, or [x, y, z] radii. */
         ball(size, o) {
             o = options(o, 'ball', []);
-            add('ball', common(o, 'ball', 'plaster'), { size: (Array.isArray(size) ? size : [size, size, size]).map((v) => want.number(v, "ball's radius", 0.0005, 30)) });
+            add('ball', common(o, 'ball', 'plaster'), { size: (Array.isArray(size) ? size : [size, size, size]).map((v) => want.thick(v, "ball's radius", 0.0005, 30)) });
         },
         /**
          * One smooth body grown over `limbs`, each [x, y, z, radius] points along it, run together where they meet
