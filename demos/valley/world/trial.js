@@ -4,6 +4,7 @@
 import { kindOf, placesOn } from "/app/make/bodies.js";
 import { WINGS } from "/app/make/wings.js";
 import { litAt } from "/app/world/hours.js";
+import { limbsOf } from "/app/world/limbs.js";
 import { STEP, coveredAt, fullAt, standing, topAt } from "/app/world/solid.js";
 import { wheelsOf } from "/app/world/wheels.js";
 
@@ -289,6 +290,8 @@ export function report({ id, world, about, placed, go, on, from, brief = false }
         if (has) seen.push(light > 0.05 ? `its light at ${of1(light)}` : 'its light out');
         if (up.length) seen.push(`in the air ${up.length < LIVES ? `${up.length} of ${LIVES} s, ` : ''}${of1(Math.min(...up))} to ${of1(Math.max(...up))} m over the ground`);
         if (p.me.riding) seen.push(`riding on ${placed.get(p.me.riding.on)?.name} (${p.me.riding.on})`);
+        if (p.me.dances) seen.push('dancing');
+        if (far >= 0.5 && !moved.size && limbsOf(p.recipe)) seen.push('its legs and arms going with it');
         if (poses.size) seen.push([...poses].join(', '));
         if (moved.size) seen.push(`moving ${[...moved].slice(0, 6).join(', ')}`);
         told.push(`at ${when}: ${seen.join('; ')}`);

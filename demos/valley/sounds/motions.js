@@ -2,9 +2,10 @@
 // turns and sways), from how those parts go as they are drawn: the air that
 // the ends of sails or of a swing go through, by how fast they go; a wheel's
 // boards in the water; wood and rope that creak where a swing turns back and
-// once in each round of a wheel; and a pendulum's tick. And what hums, and what
+// once in each round of a wheel; a pendulum's tick; and the feet of what walks on legs of iron or wood, or dances. And what hums, and what
 // flies by magic.
 import { reachOf } from "/app/things.js";
+import { LEG, footfalls } from "/app/world/limbs.js";
 
 const TAU = 2 * Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -24,6 +25,14 @@ export function motionsOf(body, me, land) {
     const fast = Math.abs(me.going ?? 0), over = [body.at[0], body.at[1] + 0.8, body.at[2]], big = Math.max(1, Math.hypot(body.box?.[3] ?? 1, body.box?.[5] ?? 1));
     if (recipe.hums) loops.hum = { voice: 'hum', near: 2 + 0.6 * big, gain: recipe.hums.loud * (0.22 + 0.5 * Math.min(1, fast / 14)), at: over, s: 0.25, rate: clamp(recipe.hums.pitch * (0.8 + 0.55 * Math.min(1, fast / 25)) / big ** 0.2, 0.3, 3) };
     if (me.air && !recipe.works && !recipe.bird && !recipe.beast && fast > 3) loops.air = { voice: 'bright', near: 2 + 0.3 * big, gain: clamp((fast / 18) ** 1.5, 0, 1.2), at: over, s: 0.2, rate: clamp(0.7 + 0.02 * fast, 0.7, 1.4) };
+    // Feet of iron or of wood come down, and what dances hops: the larger it is, the lower and the louder.
+    const falls = body.steps && !recipe.beast ? footfalls(body.limbs, body.steps) : null;
+    if (falls !== null && Number.isFinite(body.footed) && falls !== body.footed) {
+        const high = body.box?.[4] ?? 1.6, size = clamp(high / 1.6, 0.25, 5), leg = body.limbs && recipe.makes.find((m) => LEG.test(m.part ?? ''))?.of, at = [body.at[0], body.at[1] + 0.05, body.at[2]], odd = falls % 2 ? 1 : 0.93;
+        once.push({ voice: 'thud', near: 1.5 * Math.sqrt(size), gain: clamp(0.28 * size, 0.05, 1.3), at, rate: odd * clamp(1.5 / Math.sqrt(size), 0.6, 2.2) });
+        if (leg) once.push({ voice: /iron|steel|enamel|bronze|gold|paint/.test(leg) ? 'clank' : 'knock', near: 1.5 * Math.sqrt(size), gain: clamp(0.1 * Math.sqrt(size), 0.03, 0.3), at, rate: odd * clamp(1.7 / Math.sqrt(size), 0.6, 2.4) });
+    }
+    body.footed = falls;
     if (!me.turns && !me.sways) return { loops, once };
     const heard = body.motions ??= new Map();
     const of = (name, axis) => { if (!heard.has(name)) heard.set(name, { reach: reachOf(body, name, axis), was: null }); return heard.get(name); };

@@ -6,6 +6,7 @@ import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { createActs } from "/app/world/acts.js";
 import { ROLES, given, wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
+import { footfalls, limbAt, limbsOf, moved } from "/app/world/limbs.js";
 import { alongAt, curveOf, laidAt, levelOf, trackOf } from "/app/world/track.js";
 import { live, made, refused, soon } from "/app/tests/worlds.js";
 
@@ -114,6 +115,35 @@ await test('what a visitor is or drives is where they have it, and goes on from 
     await host.change({ thing: 'horse', put: { x: 10, z: 40 } });
     check(far(at('horse'), { x: 10, z: 40 }) < 3, JSON.stringify(at('horse')));
     await host.change({ thing: 'horse', put: null });
+});
+
+await test('a robot dances while a music box is heard, and what has legs steps as far as it goes', async () => {
+    await put('music box', { x: 30, z: 10 });
+    await put('robot', { x: 25, z: 10, does: { dances: { rate: 120, to: 'music-box' } } });
+    await live(m, host, 2, () => null, 0.5);
+    eq([at('robot').dances ?? null, at('music-box').plays ?? null], [null, null], 'the box is shut up yet');
+    host.press('music-box', 'touch');
+    await live(m, host, 3, () => null, 0.5);
+    check(at('music-box').plays && at('robot').dances?.rate === 120, JSON.stringify(at('robot').dances));
+    await put('robot', { x: 25, z: 10, does: { dances: { rate: 120 }, patrols: { way: [[25, 40], [25, 0]], speed: 1.2 } } });
+    await live(m, host, 4, () => null, 0.5);
+    eq([at('robot').dances ?? null, at('robot').stride > 2], [null, true], 'not as it goes');
+    // Its feet: one is put back as far as it goes, each is down as often, and arms go with the legs across from them.
+    const limbs = limbsOf(host.recipes.robot), state = {}, me = { stride: 0, going: 1.2 }, { long } = limbs['left leg'];
+    for (let i = 0; i < 60; i++) moved(limbs, state, me, 1 / 30);
+    const foot = (name) => -long * Math.sin(limbAt(limbs[name], state).tilt), first = footfalls(limbs, state);
+    // (What was the first of them is down, going through the middle.)
+    const down = limbAt(limbs['left leg'], state).y === 0 ? 'left leg' : 'right leg', was = foot(down);
+    me.stride += 0.05;
+    for (let i = 0; i < 60; i++) moved(limbs, state, me, 1 / 30);
+    near(foot(down) - was, -0.05, 0.004, 'it stays where it is while the robot goes on over it');
+    near(limbAt(limbs['left leg'], state).tilt / 0.46, limbAt(limbs['right arm'], state).tilt / 0.36, 1e-3);
+    near(limbAt(limbs['left leg'], state).tilt, -limbAt(limbs['right leg'], state).tilt, 1e-3);
+    me.stride += 2;
+    for (let i = 0; i < 90; i++) moved(limbs, state, me, 1 / 30);
+    near(footfalls(limbs, state) - first, 2.05 / (2 * long * Math.sin(0.46)), 1.01, 'a foot comes down with each step');
+    eq([limbsOf(host.recipes['music-box']), limbsOf({ parts: { harm: { at: [0, 1, 0] }, pegleg: { at: [0, 1, 0] }, armL: { at: [-1, 1, 0] } } })], [null, { armL: { leg: false, side: -1, long: 0.6, half: true } }]);
+    for (const id of ['robot', 'music-box']) await host.change({ thing: id, put: null });
 });
 
 await test('a panel shows what it is to, and what is pressed on it is told', async () => {

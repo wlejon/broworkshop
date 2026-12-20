@@ -42,6 +42,7 @@ export const ROLES = {
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
     plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground; near: only while someone is so near, m. Touched with E it stops and starts, and what turns on it; quiet: true, it waits for the first touch`, has: { quiet: (v) => (typeof v === 'boolean' ? null : 'true or false'), tune: oneOf(...PLAYED), loud: number(0.1, 3), near: number(1, 100) } },
+    dances: { says: "dances where it stands, whatever it is, rate beats a minute (110); to: only while that thing, a jukebox, a lute player, is heard; near: only while someone is so near, m. With follows or patrols it dances whenever it has stopped", has: { rate: number(30, 240), to: word, near: number(1, 100) } },
     takes: { says: "a portal: who goes through it is at to, [x, z] or a thing's id; left out, at the nearest other portal, so that two are a pair", has: { to: (v) => (Array.isArray(v) ? place(v) : word(v)) } },
     bounces: { says: 'throws the visitor up who leaps on it, higher each time they hold Space, up to high m: a trampoline, a giant mushroom, a bouncy castle. Its top is flat and no higher than 0.5 m, or there is a step to it', has: { high: number(0.5, 60) } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
@@ -225,6 +226,18 @@ const DO = {
         if (me.pressed === 'touch') { me.hushed = !me.hushed; world.sound('click'); }
         const on = !me.hushed && (!near || Boolean(world.visitor && world.visitor.away < near));
         me.plays = !on ? null : me.plays?.tune === tune && me.plays.loud === loud ? me.plays : { tune, loud };
+    },
+    // (How it hops and sways is drawn by the time there, limbs.js; a figure or a beast, which has a body, turns about and takes one pose after another.)
+    dances(me, world, dt, { rate = 110, to, near }, p) {
+        const on = (!to || world.thing(to)?.plays) && (!near || Boolean(world.visitor && world.visitor.away < near)) && Math.abs(me.going ?? 0) < 0.05 && !me.air && !me.riding, { beast } = p.recipe;
+        if (!on) { if (me.dances && beast?.upright) me.pose = null; me.dances = null; return; }
+        me.dances ??= { rate, size: Math.max(0.3, Math.min(3, p.size[1] / 1.6)) };
+        me.dances.rate = rate;
+        if (!beast || dt > 1) return;
+        const bar = (me.bars = ((me.bars ?? 0) + dt * rate / 240) % 8), n = Math.floor(bar);
+        me.turn = n % 2 ? 1.5 : -1.5;
+        me.yaw = bent(me.yaw + me.turn * dt);
+        if (beast.upright) me.pose = ['cheer', 'wave', 'cheer', 'fold', 'cheer', 'wave', 'cheer', 'bow'][n]; else me.head = 0.25 + 0.25 * Math.sin(2 * Math.PI * bar * 2);
     },
     // (Who leaps on it is thrown where they are, self.js: it is only heard here.)
     bounces(me, world) { if (me.pressed === 'bounce') world.sound('drum', { loud: 0.7, pitch: 0.7 }); },

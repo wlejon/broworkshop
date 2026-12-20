@@ -10,6 +10,7 @@ import { beastWinging } from "/app/make/wings.js";
 import { createHides } from "/app/hides.js";
 import { wornBy, wornFrame } from "/app/make/worn.js";
 import { boxOf, treeOf } from "/app/pick.js";
+import { limbAt, limbsOf, moved } from "/app/world/limbs.js";
 import { after, turnOf, turned } from "/app/world/turns.js";
 import { crankAt } from "/app/world/wheels.js";
 import { followed } from "/app/world/works.js";
@@ -155,7 +156,10 @@ export function createThings(scene, { textures, size, footing, land }) {
                 body.tilt = (body.tilt ?? 0) + ((me.tilt ?? 0) - (body.tilt ?? 0)) * k;
                 body.roll = (body.roll ?? 0) + ((me.roll ?? 0) - (body.roll ?? 0)) * k;
                 body.leans = { tilt: wings?.tilt ?? body.tilt, roll: wings?.roll ?? body.roll };
-                root.setRotation(...turnOf({ yaw: body.yaw, ...body.leans }));
+                // (What has legs steps as it goes, and what dances hops to the beat: world/limbs.js.)
+                const limbs = body.limbs ??= limbsOf(body.home.recipe) ?? false, steps = body.steps ??= {}, hops = moved(limbs, steps, me, dt);
+                if (hops) root.setPosition(body.at[0], body.at[1] + hops.y, body.at[2]);
+                root.setRotation(...turnOf({ yaw: body.yaw + (hops?.yaw ?? 0), tilt: body.leans.tilt, roll: body.leans.roll + (hops?.roll ?? 0) }));
                 root.visible = me.shown !== false;
                 // (Who drives it here has how it runs; of what another drives, or goes by itself, it is told by how it goes.)
                 const { works } = body.home.recipe;
@@ -183,7 +187,7 @@ export function createThings(scene, { textures, size, footing, land }) {
                 }
                 for (const [name, part] of body.parts) {
                     // (A rod goes as the wheel does that it is on, which comes before it here.)
-                    const { crank } = body.home.recipe.parts[name] ?? {}, own = crank ? crankAt(crank, body.parts.get(crank.wheel)?.now?.tilt ?? 0) : (bird || kind?.wings) && wings.parts[name], to = own || (me.parts?.[name] ?? {}), was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
+                    const { crank } = body.home.recipe.parts[name] ?? {}, own = crank ? crankAt(crank, body.parts.get(crank.wheel)?.now?.tilt ?? 0) : (bird || kind?.wings) && wings.parts[name], to = own || (me.parts?.[name] ?? (hops && limbs && limbs[name] ? limbAt(limbs[name], steps) : {})), was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
                     for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * (own || me.now ? 1 : on);
                     // (A wheel turns far between two tellings, and is nowhere but where it was told; a propeller spins by the time here.)
                     if (/^wheel/.test(name) && Math.abs((to.tilt ?? 0) - was.tilt) > 2.5) was.tilt = to.tilt ?? 0;

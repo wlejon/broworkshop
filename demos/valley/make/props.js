@@ -45,6 +45,8 @@ const MEASURES = {
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
     tank: [['long', 'Length', 5.6, 1.5, 14], ['gun', 'Gun', 3, 0.8, 5]],
     rocket: [['high', 'Height', 8, 2, 30], ['fins', 'Fins', 4, 2, 8]],
+    robot: [['high', 'Height', 1.6, 0.25, 14], ['stout', 'Stoutness', 1, 0.7, 1.6]],
+    walker: [['high', 'Height', 3.2, 1.6, 14]],
     playslide: [['high', 'Height', 2.4, 1, 12], ['wide', 'Width', 0.6, 0.5, 2]],
     helter: [['high', 'Height', 7, 4, 16]],
     zipwire: [['long', 'Length', 30, 8, 55], ['high', 'Stage height', 3.3, 2, 14]],

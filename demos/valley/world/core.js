@@ -80,7 +80,7 @@ export function start(rules, things) {
             get things() { return [...placed].map(([id, p]) => seen(id, p)); },
         };
     };
-    const seen = (id, { name, me, size, recipe }) => ({ id, name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, wide: Math.max(size[0], size[2]), high: size[1], shown: me.shown !== false, going: me.going ?? 0, ...(me.rail ? { rail: { on: me.rail.on, s: me.rail.s } } : {}), behind: behindOf(recipe) });
+    const seen = (id, { name, me, size, recipe }) => ({ id, name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, wide: Math.max(size[0], size[2]), high: size[1], shown: me.shown !== false, going: me.going ?? 0, plays: Boolean(me.plays) || me.pose === 'play', ...(me.rail ? { rail: { on: me.rail.on, s: me.rail.s } } : {}), behind: behindOf(recipe) });
 
     /** The world as a thing sees it: it changes nothing in it but itself. */
     const viewOf = (id) => {
