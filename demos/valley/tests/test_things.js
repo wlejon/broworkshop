@@ -267,12 +267,12 @@ await test('a beast with wings flies on them, and folds them when it is down', a
 
 await test('a heap lies on the slope, whatever it is of', async () => {
     const put = (o) => ({ thing: 'heap', put: { name: 'heap', text: `export function look(kit) { const { top } = kit.heap(${JSON.stringify(o)}); if (!(top > kit.ground(0, 0))) throw new Error('flat'); }`, x: 26, z: 20, yaw: 0.4 } });
-    for (const o of [{}, { kind: 'coins', wide: 3 }, { kind: 'logs', yaw: 1 }, { kind: 'lumps', of: 'paint', tint: [0.8, 0.1, 0.1], size: 0.09, wide: 0.8 }]) {
+    for (const o of [{}, { kind: 'coins', wide: 3 }, { kind: 'logs', yaw: 1 }, { kind: 'lumps', of: 'paint', tint: [0.8, 0.1, 0.1], size: 0.09, wide: 0.8 }, { kind: 'hay' }, { kind: 'hay', wide: 4, high: 2 }]) {
         const t = await host.try(put(o));
         eq(t.report.notes, [], JSON.stringify(o));
         t.drop();
     }
-    for (const [o, says] of [[{ kind: 'hay' }, /'coins', 'lumps', 'logs'/], [{ deep: 2 }, /no option deep/]]) check(says.test((await refused(host.try(put(o)))).message), String(says));
+    for (const [o, says] of [[{ kind: 'soup' }, /'coins', 'lumps', 'logs', 'hay'/], [{ deep: 2 }, /no option deep/]]) check(says.test((await refused(host.try(put(o)))).message), String(says));
 });
 
 await test('what is put by the valley\'s places and not its own is refused, and what is carried from afar', async () => {

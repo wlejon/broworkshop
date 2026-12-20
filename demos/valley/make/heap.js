@@ -2,8 +2,10 @@
 // or apples, a stack of logs. It lies on the ground as that is, or on what
 // is as high as it is told to be (a table, a shelf), and what is
 // on top of it is held up by what is under it.
-const KNOWN = ['kind', 'at', 'yaw', 'wide', 'high', 'size', 'of', 'tint', 'seed'], KINDS = { coins: 'gold', lumps: 'stone', logs: 'bark' };
-const SIZES = { coins: [0.07, 0.02, 0.5], lumps: [0.22, 0.04, 1.5], logs: [0.2, 0.05, 1] };
+import { hay } from "/app/make/load.js";
+
+const KNOWN = ['kind', 'at', 'yaw', 'wide', 'high', 'size', 'of', 'tint', 'seed'], KINDS = { coins: 'gold', lumps: 'stone', logs: 'bark', hay: 'fur' };
+const SIZES = { coins: [0.07, 0.02, 0.5], lumps: [0.22, 0.04, 1.5], logs: [0.2, 0.05, 1], hay: [0.2, 0.05, 1] };
 
 /** Make the heap `o` with `kit`; returns { top: how high its top is }. */
 export function heap(kit, o, want, say) {
@@ -12,9 +14,14 @@ export function heap(kit, o, want, say) {
     const kind = o.kind ?? 'lumps';
     if (!Object.hasOwn(KINDS, kind)) throw new TypeError(`heap's kind must be ${Object.keys(KINDS).map((k) => `'${k}'`).join(', ')}, not ${say(kind)}`);
     const [usual, least, most] = SIZES[kind], size = want.number(o.size ?? usual, "heap's size", least, most), wide = Math.max(2 * size, want.number(o.wide ?? 2, "heap's wide", 0, 14));
-    const high = Math.max(size / 4, want.number(o.high ?? (kind === 'logs' ? 0.45 : 0.3) * wide, "heap's high", 0, 6)), at = o.at ?? [0, 0], x0 = want.number(at[0], "heap's at x"), z0 = want.number(at.at(-1), "heap's at z"), yaw = want.number(o.yaw ?? 0, "heap's yaw", -100, 100);
+    const high = Math.max(size / 4, want.number(o.high ?? ({ logs: 0.45, hay: 0.8 }[kind] ?? 0.3) * wide, "heap's high", 0, 6)), at = o.at ?? [0, 0], x0 = want.number(at[0], "heap's at x"), z0 = want.number(at.at(-1), "heap's at z"), yaw = want.number(o.yaw ?? 0, "heap's yaw", -100, 100);
     const look = { of: want.of(o.of, 'heap', KINDS[kind]), ...(o.tint ? { tint: o.tint } : {}) }, R = wide / 2, c = Math.cos(yaw), s = Math.sin(yaw), chance = kit.chance;
     const place = (x, z) => [x0 + x * c + z * s, z0 + z * c - x * s], raised = at.length === 3 && at[1] > kit.ground(x0, z0) + 0.1, land = (x, z) => (raised ? at[1] : kit.ground(x, z)), ground = (x, z) => land(...place(x, z));
+    if (kind === 'hay') {
+        // (Its foot goes into the ground where that is highest, so that it has none in the air where it is lowest.)
+        const foot = raised ? at[1] : Math.min(...Array.from({ length: 12 }, (_, i) => ground(0.94 * R * Math.sin(i * 0.5236), 0.94 * R * Math.cos(i * 0.5236)))) - 0.04;
+        return hay(kit, { at: [x0, foot, z0], wide, high: ground(0, 0) + high - foot, ...(o.tint ? { tint: o.tint } : {}) });
+    }
     if (kind === 'logs') {
         // (Each row lies in the hollows of the one under it.)
         const long = Math.min(1.6 * wide, 2.4), r = size / 2, rows = Math.max(1, Math.round((high - size) / (0.87 * size)) + 1), first = Math.max(rows, Math.round(wide / size)), foot = Math.min(...[-1, 1].flatMap((a) => [-1, 1].map((b) => ground(a * R, b * long / 2)))), over = Math.max(foot, ground(0, 0) - 0.5 * r);

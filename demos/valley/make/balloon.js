@@ -2,7 +2,7 @@
 // kit's own pieces (kit.js): gores of cloth sewn into an envelope open at its
 // foot, ropes, a burner with its flame and a woven basket, whose floor is at
 // the thing's own foot.
-const KNOWN = ['at', 'high', 'wide', 'tints', 'basket'];
+const KNOWN = ['at', 'high', 'wide', 'tints', 'basket', 'lanterns'];
 const GORES = 24;
 const steps = (n, from, to) => Array.from({ length: n + 1 }, (_, i) => from + (to - from) * i / n);
 
@@ -52,6 +52,13 @@ export function balloon(kit, o, want, say) {
     for (const a of corners.slice(0, 2)) kit.beam(P(side * 0.75, a, frame), P(-side * 0.75, a, frame), { wide: 0.04, of: 'iron' });
     kit.turned([[0.07, 0], [0.1, 0.02], [0.12, 0.2], [0.1, 0.2], [0.05, 0.04], [0, 0.04]], { at: [X, frame, Z], of: 'bronze' });
     kit.fire({ at: [X, frame + 0.14, Z], wide: 0.16, tall: Math.min(1.6, 0.6 + 0.5 * (mouth - frame)) });
+    // Lanterns hung out from the basket's rim.
+    const lit = Math.round(want.number(o.lanterns ?? 0, "balloon's lanterns", 0, 5));
+    for (let i = 0; i < lit; i++) {
+        const a = (i + 0.5) * 2 * Math.PI / lit, out = side * 1.3 + 0.2;
+        kit.tube([P(side * 0.95, a, rim), P(side * 1.15, a, rim + 0.12), P(out, a, rim + 0.1)], 0.014, { of: 'iron' });
+        kit.lantern({ on: 'hang', at: P(out - 0.01, a, rim + 0.09), size: 0.3, reach: 8 });
+    }
     kit.spot('basket', [X, Y + 0.08, Z]);
     return { top, mouth, rim };
 }

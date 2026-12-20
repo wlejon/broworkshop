@@ -211,7 +211,7 @@ a goblin to a wanderer in a long coat, with poses to take and hands that carry
 things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
 and `alight` move it, and where it is drawn its wings beat and it banks by
 itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or hung. `kit.heap`
-(`make/heap.js`) piles up coins, lumps or logs on the ground as it lies. `kit.chest`
+(`make/heap.js`) piles up coins, lumps, logs or hay on the ground as it lies. `kit.chest`
 (`make/chest.js`) is a treasure chest, whose lid opens with the roles `opens` or `answers`. `kit.path`
 (`make/path.js`) lays flat stones over it. `kit.tree` and `kit.flowers`
 (`make/plants.js`) grow whole plants, every leaf of them moved by the wind, and
@@ -219,7 +219,10 @@ itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or
 is bees, butterflies, dragonflies or fireflies. `kit.sheet` (`make/sheet.js`) is a skin
 over a grid of points, of which `kit.ship` (`make/ship.js`, a rowing boat to a
 galleon) has its planks and sails and `kit.balloon` (`make/balloon.js`) its
-envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels turn.
+envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels turn,
+with a load in it if one is wanted (`make/load.js`: hay, logs, barrels, sacks, coal, apples or stones) and a lamp.
+`kit.mill` (`make/mill.js`) is a windmill, and `kit.watermill` (`make/watermill.js`) a mill put in the stream: it finds
+the water's edges, sets its house on the gentler bank and its wheel where it is deep enough.
 `kit.car` (`make/car.js`) is a motor car in five styles and `kit.plane`
 (`make/plane.js`, `make/jet.js`) an aeroplane with a propeller or a jet.
 `kit.helicopter` (`make/copter.js`) is one that hangs from its rotor, and `kit.airship` (`make/airship.js`) floats

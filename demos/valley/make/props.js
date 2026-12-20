@@ -22,6 +22,7 @@ const MEASURES = {
     rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],
     mill: [['high', 'Height', 7.5, 4, 20], ['wide', 'Width', 5, 3, 10], ['sails', 'Sails', 4, 3, 8]],
+    watermill: [['wide', 'Width', 5, 3, 12], ['high', 'Walls', 3, 2.2, 8], ['wheel', 'Wheel', 1.9, 0.8, 4]],
     carousel: [['wide', 'Width', 7.4, 4.5, 16], ['horses', 'Horses', 10, 2, 20]],
     ferris: [['high', 'Height', 14, 8, 36], ['cars', 'Cars', 10, 3, 16]],
     helicopter: [['long', 'Length', 9, 4, 18], ['blades', 'Blades', 2, 2, 6]],
@@ -56,6 +57,8 @@ export function measuresOf(kind, options = {}) {
     const all = make === 'plane' && now.style === 'jet' ? [['long', 'Length', 10, 5, 24], ['span', 'Wing span', 6.8, 3, 24]] : MEASURES[make] ?? [];
     return all.map(([key, label, usual, least, most]) => {
         if (make === 'magic') [usual, least, most] = HIGHS[now.kind ?? 'staff'];
+        // (One with a load has room for it behind its bench.)
+        if (make === 'cart' && now.load && key === 'long') least = 1.5;
         // (A bird told how long it is has a span that goes with that.)
         if (make === 'bird' && now.long) [least, most] = [Math.max(least, 0.52 * now.long), Math.min(most, 4.9 * now.long)];
         // (And walls are higher and broader than the door in them.)

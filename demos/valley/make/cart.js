@@ -1,7 +1,9 @@
 // cart.js — a cart or a wagon from its proportions, put together of the kit's
 // own pieces (kit.js): its wheels are parts that turn as it goes, and it has a
 // place for who drives it, one for what it carries, and one where it is hitched.
-const KNOWN = ['long', 'wide', 'wheel', 'wheels', 'sides', 'hood', 'shafts', 'seat', 'of', 'tint', 'trim', 'hoodTint'];
+import { LOADS, load } from "/app/make/load.js";
+
+const KNOWN = ['long', 'wide', 'wheel', 'wheels', 'sides', 'hood', 'shafts', 'seat', 'load', 'lamp', 'of', 'tint', 'trim', 'hoodTint'];
 
 /**
  * Make the cart `o` with `kit`, its front at +z and level on the ground at its
@@ -60,6 +62,19 @@ export function cart(kit, o, want, say) {
         const at = (i) => back + (front - back) * i / (count - 1);
         for (let i = 0; i < count; i++) kit.tube(bow(at(i)), 0.018, { of: 'oak' });
         kit.sheet(Array.from({ length: count * 2 - 1 }, (_, i) => bow(at(i / 2), i % 2 ? 0.005 : 0.026)), { of: 'cloth', tint: o.hoodTint ?? [0.82, 0.76, 0.62], thick: 0.012 });
+    }
+    if (o.load) {
+        if (!LOADS.includes(o.load)) throw new TypeError(`cart's load must be ${LOADS.map((l) => `'${l}'`).join(', ')}, not ${say(o.load)}`);
+        // (Behind who drives it.)
+        const from = -long / 2 + 0.05, to = o.seat === false ? long / 2 - 0.05 : zb - 0.26;
+        if (to - from < 0.3) throw new RangeError(`the cart is too short to carry anything behind its bench: make it longer than ${long.toFixed(1)}, or say seat: false`);
+        load(kit, o.load, { at: [0, bed + 0.02, (from + to) / 2], wide: wide - 0.1, long: to - from, sides });
+    }
+    if (o.lamp) {
+        // (From an iron at its tail, on its right.)
+        const at = -long / 2 - 0.02, lx = -wide / 2 + 0.06, up = bed + Math.max(sides, 0.2) + 0.62;
+        kit.tube([[lx, bed - 0.05, at], [lx, up - 0.12, at], [lx, up, at - 0.08], [lx, up, at - 0.24]], 0.014, { of: 'iron' });
+        kit.lantern({ on: 'hang', at: [lx, up - 0.012, at - 0.22], size: 0.3, reach: 8 });
     }
     if (o.seat !== false) kit.spot('driver', [0, bench - 0.42, zb], { seat: 0.44 });
     kit.spot('bed', [0, bed + 0.02, -0.12 * long]);

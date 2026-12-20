@@ -8,7 +8,7 @@ import { wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
 import { made } from "/app/tests/worlds.js";
 
-const land = createLand([]), WATER = ['bridge', 'ship', 'boat'], hosts = await Promise.all([0, 1].map(() => made(null, 20000).open()));
+const land = createLand([]), WATER = Object.keys(KINDS).filter((k) => KINDS[k].wet), hosts = await Promise.all([0, 1].map(() => made(null, 20000).open()));
 
 await test('no two kinds have one name', () => {
     const text = require('fs').readFileSync(`${bro.app.dir}/make/kinds.js`, 'utf8'), own = text.slice(text.indexOf('export const KINDS = {'));
@@ -31,6 +31,25 @@ await test('every kind can be put there as it is', async () => {
         }
     }));
     eq(wrong, []);
+});
+
+await test("a water mill's wheel dips in the stream, clear of its bed, and its house stands on the bank it is asked for", async () => {
+    const z = 34, x = land.middle(z), made = async (options) => { const t = await hosts[0].try({ thing: 'one', put: { name: 'watermill', text: moduleOf('watermill', options), x, z, yaw: 0, does: KINDS.watermill.does } }), { recipe, report } = t; t.drop(); eq(report.notes, []); return recipe; };
+    const of = async (options) => {
+        const r = await made(options), { at } = r.parts.paddles, boards = r.makes.filter((m) => m.part === 'paddles' && m.make === 'beam').flatMap((m) => [m.from, m.to]);
+        return { at, reach: Math.max(...boards.map(([, b, c]) => Math.hypot(b, c))), door: r.parts.door.at };
+    };
+    for (const bank of ['left', 'right']) {
+        const { at, reach, door } = await of({ bank });
+        check(bank === 'right' ? door[0] > at[0] + 1 : door[0] < at[0] - 1, `${bank}: its door at ${door}, its wheel at ${at}`);
+        check(reach > 1.6, `its wheel reaches ${reach} m`);
+        // (The stream's surface is the valley's 0.)
+        const sunk = -(land.landAt(x, z) + at[1] - reach);
+        check(sunk > 0 && sunk < 0.6, `${bank}: its wheel goes ${sunk} m into the water`);
+    }
+    const far = hosts[0].try({ thing: 'one', put: { name: 'watermill', text: moduleOf('watermill'), x: x + 40, z, yaw: 0, does: {} } });
+    let e = null; try { (await far).drop(); } catch (err) { e = err; }
+    check(/no water under it/.test(e?.message), e?.message);
 });
 
 await test('what is said otherwise of one goes into its groups', async () => {

@@ -44,6 +44,7 @@ import { ship } from "/app/make/ship.js";
 import { swarm, swarmOf } from "/app/make/swarm.js";
 import { food, table } from "/app/make/table.js";
 import { tower } from "/app/make/tower.js";
+import { watermill } from "/app/make/watermill.js";
 import { wingsOn } from "/app/make/wings.js";
 
 /** The most a recipe may hold. */
@@ -380,6 +381,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             nightly = true;
             if (part) throw new Error(`a ferris wheel is not made inside a part (${part})`);
             return ferris(kit, o ?? {}, want, say);
+        },
+        /** A mill at the stream with its wheel in it (make/watermill.js). Returns its heights, and which bank it is on. */
+        watermill(o) {
+            nightly = true;
+            if (part) throw new Error(`a watermill is not made inside a part (${part})`);
+            return watermill(kit, o ?? {}, want, say);
         },
         /** A windmill (make/mill.js). Returns its heights, and how long its sails are. */
         mill(o) {

@@ -68,10 +68,13 @@ export const KINDS = {
     tower: build('the tower', 'tower', {}, { opens: {} }),
     ruin: build('the ruined tower', 'tower', { ruin: 0.5 }),
     windmill: build('the windmill', 'mill', {}, { opens: {}, turns: { part: 'sails', rate: -7, about: 'z', wind: true } }),
+    watermill: build('the water mill', 'watermill', {}, { opens: {}, turns: { part: 'paddles', rate: -5, about: 'x' } }),
     castle: build('the castle', 'castle', {}, { opens: { near: 8 } }),
     bridge: build('the bridge', 'bridge'),
     cart: build('the cart', 'cart', {}, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
     wagon: build('the covered wagon', 'cart', { wheels: 4, hood: true }, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
+    'hay cart': build('the hay cart', 'cart', { long: 2.8, wheels: 4, wheel: 0.5, sides: 0.5, load: 'hay', lamp: true }, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
+    haystack: build('the haystack', 'heap', { kind: 'hay', wide: 2.8, high: 2.3 }),
     car: build('the car', 'car', {}, motor(11, 24)),
     'sports car': build('the sports car', 'car', { style: 'sports' }, motor(14, 36)),
     truck: build('the truck', 'car', { style: 'truck', tint: [0.12, 0.3, 0.42] }, motor(10, 22)),
@@ -124,20 +127,20 @@ export const KINDS = {
 for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if (k.does[role] === undefined) delete k.does[role];
 
 // (What belongs in the stream.)
-for (const k of ['bridge', 'ship', 'boat']) KINDS[k].wet = true;
+for (const k of ['bridge', 'watermill', 'ship', 'boat']) KINDS[k].wet = true;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
-export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, carousel: 10, 'ferris wheel': 14, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, mammoth: 9, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, jet: 10, helicopter: 10, airship: 15, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
+export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, watermill: 12, carousel: 10, 'ferris wheel': 14, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, mammoth: 9, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, jet: 10, helicopter: 10, airship: 15, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
 
 /** The kinds as one looks for them, each in one group (catalogue.js). */
 export const GROUPS = {
     Beasts: ['horse', 'winged horse', 'unicorn', 'donkey', 'cow', 'sheep', 'goat', 'pig', 'boar', 'dog', 'cat', 'fox', 'wolf', 'stag', 'deer', 'rabbit', 'mouse', 'squirrel', 'bear', 'lion', 'crocodile', 'elephant', 'mammoth', 'dragon'],
     Birds: ['crow', 'gull', 'eagle', 'owl', 'swan', 'duck', 'hen'],
     People: ['villager', 'woman', 'child', 'king', 'queen', 'wizard', 'witch', 'goblin', 'troll', 'giant'],
-    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'carousel', 'ferris wheel', 'castle', 'bridge'],
-    'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'wagon', 'rails', 'train', 'carriage', 'coal wagon'],
+    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'carousel', 'ferris wheel', 'castle', 'bridge'],
+    'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'ship', 'boat'],
     Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'lantern', 'woodpile', 'table', 'feast', 'chest'],
+    'House and garden': ['tree', 'flowers', 'lantern', 'woodpile', 'haystack', 'table', 'feast', 'chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
