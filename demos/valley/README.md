@@ -208,7 +208,10 @@ time it is wanted), and till then the body made for it. A trunk is part of its
 flesh; tusks, broad ears and the locks of a mane are drawn on it
 (`make/trims.js`). With `wings` (`make/wings.js`) it flies as a bird does, on skin or on feathers. It lies down too, and fire blown from its part `mouth` is its breath. `kit.figure` (`make/figure.js`) does the same on two legs, from
 a goblin to a wanderer in a long coat, with poses to take and hands that carry
-things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
+things. Its body and the cut of its clothes are `make/person.js`: each piece is
+of one sort (skin, hair, gown, belt), and a place on it has the colour of the
+sort it lies on. Its hat is one of `make/hats.js`. With nothing to do it rests on one leg and
+then the other, and looks about. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
 and `alight` move it, and where it is drawn its wings beat and it banks by
 itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or hung. `kit.heap`
 (`make/heap.js`) piles up coins, lumps, logs or hay on the ground as it lies. `kit.chest`

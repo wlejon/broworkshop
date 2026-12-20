@@ -24,6 +24,7 @@ import { bike } from "/app/make/bike.js";
 import { chest } from "/app/make/chest.js";
 import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
+import { hat } from "/app/make/hats.js";
 import { carousel } from "/app/make/carousel.js";
 import { chair } from "/app/make/chair.js";
 import { clock } from "/app/make/clock.js";
@@ -349,6 +350,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         figure(o) {
             if (beast) throw new Error('a thing is one beast or figure: make each a thing of its own');
             beast = wantFigure(o, want, say);
+            if (o.hat && part) throw new Error(`a figure with a hat is not made inside a part (${part})`);
+            if (o.hat) beast.hat = hat(kit, o.hat, { size: beast.high * (beast.head?.size ?? 0.145), wide: beast.head?.wide ?? 1, hair: beast.hair }, want, say);
         },
         /** A bridge over the stream, along own x (make/bridge.js). Returns where its way goes. */
         bridge(o) {

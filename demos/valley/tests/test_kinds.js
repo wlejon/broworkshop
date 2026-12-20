@@ -3,7 +3,10 @@
 // Run: scripts/validate.sh demos/valley
 import { check, eq, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf, over } from "/app/make/kinds.js";
+import { skinned } from "/lib/nature/beast.js";
 import { beastFrame } from "/app/make/beast.js";
+import { kindOf } from "/app/make/bodies.js";
+import { createKit } from "/app/make/kit.js";
 import { wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
 import { made } from "/app/tests/worlds.js";
@@ -62,6 +65,29 @@ await test('a horse wears its skin, in its own coat or another; one of another s
     eq(await worn({ high: 1.2, long: 1.75 * 1.2 / 1.6 }), undefined, 'smaller, with its neck and head as they were');
     eq(await worn({ tint: [0.9, 0.9, 0.88] }), { name: 'horse', coat: 'dyed' });
     eq(await worn({ horns: { long: 0.4 } }), undefined);
+});
+await test("people's eyes are open, their belts go all the way round, and their hats are on their heads", () => {
+    const wrong = [], near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.06;
+    for (const [kind, { make }] of Object.entries(KINDS)) {
+        if (make !== 'figure') continue;
+        const { kit, recipe } = createKit({ ground: () => 0 });
+        new Function('kit', `${moduleOf(kind).replace('export ', '')}; look(kit);`)(kit);
+        const { beast: b, makes, parts } = recipe(), body = kindOf(b), frame = body.frame(b), opts = body.opts(b, frame), hh = b.high * (b.head?.size ?? 0.145);
+        const { mesh: { positions: p, colors: c, indices } } = skinned(frame, body.parts(b, frame), { ...opts, cell: 1.5 * opts.cell }), n = p.length / 3, flesh = Array.from({ length: n }, (_, i) => i).filter((i) => c[4 * i + 3] >= 0), eyes = Array.from({ length: n }, (_, i) => i).filter((i) => c[4 * i + 3] < 0);
+        // (Nothing of it lies before the middle of either eye.)
+        for (const s of [-1, 1]) {
+            const eye = eyes.filter((i) => p[3 * i] * s > 0), mid = [0, 1].map((k) => eye.reduce((sum, i) => sum + p[3 * i + k], 0) / eye.length), front = Math.max(...eye.map((i) => p[3 * i + 2]));
+            if (flesh.some((i) => Math.hypot(p[3 * i] - mid[0], p[3 * i + 1] - mid[1]) < 0.025 * hh && p[3 * i + 2] > front)) wrong.push(`${kind}: its ${s > 0 ? 'left' : 'right'} eye is covered`);
+        }
+        const { belt, cloak } = b.wears, on = belt ? flesh.filter((i) => near([c[4 * i], c[4 * i + 1], c[4 * i + 2]], belt)) : [];
+        for (const [side, is] of [['before', (i) => p[3 * i + 2] > 0.03 * b.high], ['behind', (i) => p[3 * i + 2] < -0.02 * b.high], ['at its left', (i) => p[3 * i] > 0.05 * b.high]]) if (belt && !(cloak && side !== 'before') && !on.some(is)) wrong.push(`${kind}: no belt ${side}`);
+        if (b.hat) {
+            const { head } = parts, of = makes.filter((m) => m.part === 'head');
+            if (!head || !of.length) wrong.push(`${kind}: no hat`);
+        }
+        check(indices.length > 0);
+    }
+    eq(wrong, []);
 });
 await test('a stag and a hind wear theirs, his with the antlers he was made with', async () => {
     const worn = async (kind, options = {}) => { const t = await hosts[0].try({ thing: 'one', put: { name: kind, text: moduleOf(kind, options), x: 28, z: 10, yaw: 0, does: {} } }), { skin } = t.recipe.beast; t.drop(); return skin; };

@@ -159,7 +159,7 @@ await test('a figure goes on two legs, takes its poses, and carries what is in i
         s.drop();
         await host.undo();
     }
-    for (const [o, does, says] of [[{}, '', /how high/], [{ high: 1.8, wears: { cape: [1, 0, 0] } }, '', /no cape; it has coat/], [{ high: 1.8 }, 'me.pose = "dance";', /no pose dance; it has sit/]])
+    for (const [o, does, says] of [[{}, '', /how high/], [{ high: 1.8, wears: { cape: [1, 0, 0] } }, '', /no cape; it has coat/], [{ high: 1.8, hat: { kind: 'bowler' } }, '', /kind must be pointed, crown/], [{ high: 1.8 }, 'me.pose = "dance";', /no pose dance; it has sit/]])
         check(says.test((await refused(host.try(put(o, does)))).message), String(says));
 });
 
