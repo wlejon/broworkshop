@@ -25,8 +25,18 @@ export function createCraft(place, { self, hand, panels, say }) {
         toggle(to = !open) { open = to; show(); },
         /** F casts `spell` from now on. */
         choose(spell) { ready = spell; show(); say(`F casts ${spell} where you point.`, 4); },
-        /** F is held down. */
-        begin() { if (since !== null) return; if (now()) since = performance.now(); else craft.toggle(true); },
+        /** F is held down: one drinks of what one carries, if it is to be drunk. */
+        begin() {
+            if (since !== null) return;
+            const { draught } = self;
+            if (draught) {
+                say(`${named(self.drink())}, for ${Math.round(draught.lasts)} seconds.`, 5);
+                const { eye, feet, yaw } = place.cam, from = [eye[0] + 0.5 * Math.sin(yaw), eye[1] - 0.35, eye[2] - 0.5 * Math.cos(yaw)];
+                place.spells.cast({ spell: 'charm', from, to: [eye[0] + 1.6 * Math.sin(yaw), feet + 0.5, eye[2] - 1.6 * Math.cos(yaw)], power: 0.7, by: draught.id });
+                return;
+            }
+            if (now()) since = performance.now(); else craft.toggle(true);
+        },
         /** F is let go: what was held is cast. */
         end() {
             if (since === null) return;
@@ -48,7 +58,11 @@ export function createCraft(place, { self, hand, panels, say }) {
             if (it) place.spells.gather(it.from, it.color ?? SPELLS[it.spell].color, dt, held()); else since = null;
         },
         /** What F does now, in a line, or ''. */
-        get hint() { const it = now(); return it ? `F to cast ${it.spell}${self.caster.casts ? '' : '   Q for others'}` : ''; },
+        get hint() {
+            const left = Object.entries(self.drunk).map(([gives, s]) => `${named(gives)} for ${Math.ceil(s)} s${gives === 'flight' && !self.other ? ': Space up, X down' : ''}`).join('   ');
+            return [left, self.draught ? 'F to drink of it' : spells()].filter(Boolean).join('   ');
+        },
     };
+    const spells = () => { const it = now(); return it ? `F to cast ${it.spell}${self.caster.casts ? '' : '   Q for others'}` : ''; };
     return craft;
 }

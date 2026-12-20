@@ -130,6 +130,21 @@ const KINDS = {
             return P(0, beam - 0.25 * s - R, 0.1 * s);
         },
     },
+    potion: {
+        high: [0.24, 0.1, 3], glow: [0.45, 0.8, 1],
+        make({ kit, F, H, glow, rnd }) {
+            const s = H / 0.24, turned = (list, o, k = s) => kit.turned(list.map(([r, y]) => [r * k, y * k]), { at: F(0, 0, 0), ...o });
+            // A round flask of clear glass; the draught in it, shining; a cork, with a cord about the neck and a label on that.
+            turned([[0, 0], [0.04, 0], [0.066, 0.016], [0.079, 0.045], [0.078, 0.072], [0.064, 0.102], [0.036, 0.128], [0.0215, 0.148], [0.0195, 0.185], [0.0265, 0.191], [0.0265, 0.199], [0.0195, 0.201]], { of: 'pane' });
+            turned([[0, 0.006], [0.037, 0.006], [0.061, 0.02], [0.073, 0.046], [0.072, 0.07], [0.063, 0.09], [0, 0.0905]], { of: 'crystal', tint: glow });
+            for (let k = 0; k < 7; k++) { const a = 2.4 * k + 6 * rnd, r = 0.045 * Math.sqrt((k + 0.5) / 7); kit.ball((0.0035 + 0.003 * ((k * 0.618) % 1)) * s, { at: F(r * s * Math.cos(a), 0.0925 * s, r * s * Math.sin(a)), of: 'glow', tint: glow }); }
+            turned([[0, 0.178], [0.0165, 0.178], [0.0185, 0.205], [0.021, 0.224], [0, 0.226]], { of: 'bark' });
+            kit.tube(Array.from({ length: 12 }, (_, i) => F(0.0225 * s * Math.cos(TAU * i / 12), 0.163 * s, 0.0225 * s * Math.sin(TAU * i / 12))), 0.0026 * s, { closed: true, of: 'leather' });
+            kit.sheet([0, 1].map((v) => [-0.017, 0, 0.017].map((x) => F(x * s, (0.158 - 0.05 * v) * s, (0.0245 + 0.034 * v) * s))), { of: 'bone', thick: 0.001 * s });
+            kit.light({ at: F(0, 0.26 * s, 0), color: glow, bright: 0.18 * Math.min(4, s), reach: 2.5 * Math.sqrt(s) });
+            return F(0, 0.2 * s, 0);
+        },
+    },
     target: {
         high: [1.7, 0.6, 6], glow: null,
         make({ kit, F, H, wood, name, yaw }) {
@@ -151,7 +166,7 @@ export const MAGIC = Object.keys(KINDS);
 /** How high each kind is: [as a rule, at least, at most], m. */
 export const HIGHS = Object.fromEntries(MAGIC.map((k) => [k, KINDS[k].high]));
 /** What has no wood to be of a tint: its light is. */
-const ALL_LIGHT = ['crystals', 'cauldron', 'circle'];
+const ALL_LIGHT = ['crystals', 'cauldron', 'circle', 'potion'];
 
 /**
  * Make the magic thing `o` with `kit`; crystal() is how a crystal is added to it, and taken(name) whether
@@ -162,7 +177,7 @@ export function magic(kit, o, want, say, { inside, taken, chance, crystal }) {
     for (const k of Object.keys(o)) if (!KNOWN.includes(k)) throw new TypeError(`magic has no option ${k}; it has ${KNOWN.join(', ')}`);
     const kind = o.kind ?? 'staff', K = Object.hasOwn(KINDS, kind) ? KINDS[kind] : null;
     if (!K) throw new TypeError(`magic's kind must be one of ${MAGIC.join(', ')}, not ${say(kind)}`);
-    if (inside && kind !== 'staff' && kind !== 'wand' && kind !== 'orb') throw new Error(`a ${kind} is not made inside a part (${inside})`);
+    if (inside && kind !== 'staff' && kind !== 'wand' && kind !== 'orb' && kind !== 'potion') throw new Error(`a ${kind} is not made inside a part (${inside})`);
     const [usual, least, most] = K.high, H = want.number(o.high ?? usual, `magic's high`, least, most), yaw = want.number(o.yaw ?? 0, "magic's yaw", -100, 100);
     // (In a hand it is held by its middle: at is its foot all the same.)
     const a = o.at ?? (inside ? [0, 0, 0] : [0, 0]), x = want.number(a[0], "magic's at x"), z = want.number(a.at(-1), "magic's at z"), y = a.length === 3 ? want.number(a[1], "magic's at y") : kit.ground(x, z);

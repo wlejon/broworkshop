@@ -48,6 +48,18 @@ await test('what turns by itself is told of once, by its part', async () => {
     await host.change({ thing: 'windmill', put: null });
 });
 
+await test('what can be carried is set on the table that is there, and stays on it', async () => {
+    await put('table', { x: 25, z: 20 });
+    await put('potion of flight', { id: 'flask', x: 25.3, z: 20 });
+    await put('potion of haste', { id: 'other', x: 25, z: 26 });
+    const top = at('flask').y - land.landAt(25.3, 20);
+    check(top > 0.5 && top < 1.3, `it stands ${top.toFixed(2)} m up`);
+    near(at('other').y, land.landAt(25, 26), 0.05, 'and on the ground where there is none');
+    await live(m, host, 3, () => null, 0.5);
+    near(at('flask').y - land.landAt(25.3, 20), top, 0.01, 'and is there still');
+    for (const id of ['flask', 'other', 'table']) await host.change({ thing: id, put: null });
+});
+
 await test('a dog comes after the visitor, and a door opens for them', async () => {
     await put('dog', { x: 25, z: 10 });
     await put('house', { x: 40, z: 10 });

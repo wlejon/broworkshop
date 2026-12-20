@@ -22,6 +22,8 @@ import { report } from "/app/world/trial.js";
 const MOMENT = 0.1, LIVED = 60, SLICE = 3600, SLICES = 720;
 /** s lived through at the end of a longer time, so that each is where it would be. */
 const SETTLES = 20;
+/** How high over the ground a table is at the most, less a step (solid.js), that what is carried is set on. */
+const ONTO = 0.8;
 /** How steeply what flies leans in its turns, at the most: the tangent of it. */
 const LEAN = 0.9;
 /** The hour a world begins at, and how much of its tale it keeps. */
@@ -320,6 +322,8 @@ export function start(rules, things) {
         const me = world.things[id] = was ?? { ...place };
         // (One that stands is where it was put; one that goes about is where it has got to.)
         if (code.stays) Object.assign(me, place);
+        // (What can be carried is set down on the table or the shelf that is there.)
+        if (!was && at.does?.carried) { const ground = Math.max(0, land.landAt(me.x, me.z)); me.y = Math.max(me.y, standing(solids, me.x, me.z, ground + ONTO, ground, 0.1).y); }
         const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, shut, strays, does: at.does, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
         // (What rolls lies on its wheels; and what was flying when it was last seen comes down.)

@@ -4,6 +4,7 @@
 // has it (hub.js, core.js); what it draws comes after it here too.
 import { beastEye } from "/app/make/beast.js";
 import { placesOn } from "/app/make/bodies.js";
+import { DRAUGHTS, comesTo, drunkToo, wornOff } from "/app/world/draughts.js";
 import { hoverOn, hoversOn, planesOn } from "/app/world/flight.js";
 import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
@@ -21,6 +22,8 @@ const REACH = 2.2, HIGHEST = 160;
 const OVERHEAD = 10;
 /** What of its pace a plane leaves the ground at, and goes at the least in the air; and how fast it climbs and dives, m/s. */
 const LIFTS = 0.6, SLOWEST = 0.65, CLIMBS = 8, DIVES = 14;
+/** How fast one leaps up, m/s; m over what is under one that one falls from; and how fast one falls at the most, m/s. */
+const LEAP = 4.4, FALLS = 0.9, FASTEST = 14;
 /** s a driver's view stays where it was turned to, before it goes round behind again. */
 const LOOKS = 2;
 
@@ -33,6 +36,8 @@ export function createSelf(place) {
     /** What one carries, and what one has just put down, by id, each where one has it; and how far one's hand is thrust out, 0 to 1. */
     const own = new Map();
     let carries = null, thrust = 0;
+    /** What one has drunk, { gives: s left } (world/draughts.js); how big one is by it, times as big; and how fast one goes up in a leap, m/s, or null. */
+    let drunk = {}, size = 1, leaps = null;
 
     const there = (id) => Boolean(id && host.things[id] && host.recipes[id]);
     const winged = (id) => Boolean(host.recipes[id]?.bird || host.recipes[id]?.beast?.wings);
@@ -180,18 +185,29 @@ export function createSelf(place) {
         return onIt(it, [spot.at[0], spot.at[1] + (self.eye ?? (spot.seat === undefined ? EYE : spot.seat + 0.75)), spot.at[2]]);
     };
 
-    /** On one's own feet: over what is built, and not through it; or through the air, if one can. */
+    /** On one's own feet: over what is built, and not through it, with a leap if one likes; or through the air, if one can. */
     const walk = (dt, keys, f, r, tread) => {
-        const [x0, , z0] = cam.eye, solids = things.solids, under = (x, z) => standing(solids, x, z, cam.feet, tread(x, z)), flies = self.how === 'fly';
+        const is = comesTo(drunk), big = size > 1 ? size ** 0.75 : size ** 0.45;
+        const [x0, , z0] = cam.eye, solids = things.solids, under = (x, z) => standing(solids, x, z, cam.feet + 0.4 * Math.max(0, size - 1), tread(x, z), clamp(1.5 * size, 0.2, 12)), flies = self.how === 'fly' || is.flies;
         if (f || r) {
-            const step = (keys.has('shift') ? self.run ?? RUN * (flies ? 3 : 1) : self.speed ?? WALK * (flies ? 3 : 1)) * dt, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), dx = step * (s * f + c * r), dz = step * (-c * f + s * r), stuck = under(x0, z0).blocked;
+            const step = (keys.has('shift') ? self.run ?? RUN * (flies ? 3 : 1) : self.speed ?? WALK * (flies ? 3 : 1)) * is.pace * big * dt, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), dx = step * (s * f + c * r), dz = step * (-c * f + s * r), stuck = under(x0, z0).blocked;
             // (Along what is in the way, if not through it; and out of it, if one is in it already.)
             for (const [x, z] of [[x0 + dx, z0 + dz], [x0 + dx, z0], [x0, z0 + dz]]) if (stuck || !under(x, z).blocked) { cam.eye = [x, cam.eye[1], z]; break; }
         }
         const { y } = under(cam.eye[0], cam.eye[2]);
-        if (flies) cam.feet = clamp(cam.feet + dt * (keys.has('shift') ? 10 : 4) * (rises(keys) + f * Math.sin(cam.pitch)), y, y + HIGHEST);
-        else cam.feet += (y - cam.feet) * Math.min(1, dt * 12);
-        cam.eye = [cam.eye[0], cam.feet + (self.eye ?? cam.up), cam.eye[2]];
+        if (flies) { leaps = null; cam.feet = clamp(cam.feet + dt * (keys.has('shift') ? 10 : 4) * (rises(keys) + f * Math.sin(cam.pitch)), y, y + HIGHEST); }
+        else {
+            // (Off an edge, or when a flight is over, one falls.)
+            if (leaps === null && cam.feet - y > FALLS * Math.max(0.3, size)) leaps = 0;
+            if (leaps === null && keys.has(' ') && cam.feet - y < 0.15) leaps = LEAP * is.leap * Math.sqrt(size);
+            if (leaps === null) cam.feet += (y - cam.feet) * Math.min(1, dt * 12);
+            else {
+                cam.feet += leaps * dt - 4.9 * dt * dt;
+                leaps = Math.max(-FASTEST, leaps - 9.8 * dt);
+                if (leaps <= 0 && cam.feet <= y) { cam.feet = y; leaps = null; }
+            }
+        }
+        cam.eye = [cam.eye[0], cam.feet + (self.eye ?? cam.up) * size, cam.eye[2]];
     };
 
     const me = {
@@ -239,6 +255,12 @@ export function createSelf(place) {
             const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), k = Math.cos(cam.pitch);
             return { id: held(), casts: null, from: [cam.eye[0] + 0.6 * k * s + 0.24 * c, cam.eye[1] - 0.22 + 0.6 * Math.sin(cam.pitch), cam.eye[2] - 0.6 * k * c + 0.24 * s] };
         },
+        /** What one carries to drink of: { id, gives, lasts }, or null. */
+        get draught() { const d = carries && there(carries) && host.things[carries].does?.drunk; return d ? { id: carries, lasts: DRAUGHTS[d.gives].lasts, ...d } : null; },
+        /** What one has drunk and how long it lasts yet, s: { gives: s }. */
+        get drunk() { return drunk; },
+        /** Drink of it: what it gives, in words, or null with nothing to drink. */
+        drink() { const d = me.draught; if (!d) return null; drunk = drunkToo(drunk, d.gives, d.lasts); thrust = 1; return DRAUGHTS[d.gives].says; },
         /** One's hand goes out, as something is cast. */
         thrust() { thrust = 1; },
         /** What one could get on or take up from here, or null: { id, name, takes: whether it is to be taken up }. */
@@ -263,6 +285,11 @@ export function createSelf(place) {
         /** dt s go by, `keys` being held down: one goes, and sees from where one has got to. */
         go(dt, keys, tread) {
             const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), r = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), id = held();
+            drunk = wornOff(drunk, dt);
+            // (One grows and shrinks while one looks on.)
+            size *= (comesTo(drunk).size / size) ** Math.min(1, 2.5 * dt);
+            if (Math.abs(size - 1) < 0.002 && !Object.keys(drunk).length) size = 1;
+            if (id) leaps = null;
             // (One walks with wide eyes, whatever was looked at from afar.)
             if (f || r || id) cam.fov += ((id ? 58 : 46) - cam.fov) * Math.min(1, 3 * dt);
             if (id && !there(id)) { const at = cam.eye; me.become({ as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null }); cam.eye = at; cam.feet = at[1] - cam.up; }

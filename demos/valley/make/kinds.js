@@ -8,6 +8,7 @@ const ridden = (speed, run, more = {}) => ({ drives: { how: 'walk', speed, run, 
 const figure = (name, is, does = { wanders: { range: 8 } }) => ({ name, make: 'figure', is: { high: 1.75, ...is }, does: { ...does, drives: { how: 'walk', speed: 1.6, run: 5 } } });
 const bird = (name, is, does) => ({ name, make: 'bird', is, does: { ...does, drives: { how: 'fly', speed: 7, run: 14 } } });
 const build = (name, make, is = {}, does = {}) => ({ name, make, is, does });
+const potion = (name, gives, glow) => build(name, 'magic', { kind: 'potion', glow }, { carried: {}, drunk: { gives } });
 const motor = (speed, run) => ({ drives: { how: 'roll', speed, run, seat: 'driver' } });
 
 const BROWN = [0.42, 0.26, 0.15], DARK = [0.08, 0.06, 0.05], CREAM = [0.85, 0.78, 0.66];
@@ -102,6 +103,11 @@ export const KINDS = {
     'frost staff': build('the frost staff', 'magic', { kind: 'staff', tint: [0.75, 0.78, 0.8], glow: [0.55, 0.85, 1] }, { carried: {}, casts: { spell: 'frost' } }),
     'storm staff': build('the storm staff', 'magic', { kind: 'staff', tint: [0.14, 0.15, 0.2], glow: [0.72, 0.8, 1] }, { carried: {}, casts: { spell: 'lightning' } }),
     wand: build('the wand', 'magic', { kind: 'wand' }, { carried: {}, casts: { spell: 'charm' } }),
+    'potion of flight': potion('the potion of flight', 'flight', [0.35, 0.75, 1]),
+    'potion of haste': potion('the potion of haste', 'haste', [1, 0.75, 0.12]),
+    'potion of giants': potion("the giants' potion", 'giant', [1, 0.2, 0.12]),
+    'potion of mice': potion('the potion of mice', 'tiny', [0.75, 0.3, 1]),
+    'potion of leaping': potion('the potion of leaping', 'leaping', [0.35, 1, 0.3]),
     crystals: build('the crystals', 'magic', { kind: 'crystals' }, { answers: { how: 'lights' } }),
     cauldron: build('the cauldron', 'magic', { kind: 'cauldron' }),
     orb: build('the orb', 'magic', { kind: 'orb' }, { answers: { how: 'lights' } }),

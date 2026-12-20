@@ -79,6 +79,49 @@ await test('one flies oneself, and is put elsewhere', async () => {
     check(cam.eye[1] < land.landAt(X, Z + 20) + 2.2, 'and down');
 });
 
+await test('one leaps, and what one drinks changes one for a while', async () => {
+    const low = () => cam.eye[1] - Math.max(0, land.landAt(cam.eye[0], cam.eye[2]));
+    /** How high one gets, over s seconds, with `held` down. */
+    const highest = async (held, s) => { let most = 0; await hold(held, s, () => { most = Math.max(most, low()); }); return most; };
+    self.become({ as: null, on: null, how: null, at: [X + 4, Z + 24] });
+    cam.yaw = 0; cam.pitch = 0;
+    await hold([], 1);
+    const up = await highest([' '], 0.2) && await highest([], 1.4);
+    check(up > 2.2 && up < 3.2 && Math.abs(low() - 1.6) < 0.1, `a leap: ${up.toFixed(2)}, then ${low().toFixed(2)}`);
+    /** One of `kind` is put before one, taken up and drunk of. */
+    const drink = async (kind) => {
+        const [x, , z] = cam.eye, id = kind.replace(/\W/g, '-');
+        await put(id, kind, x, z - 0.8);
+        await p.shown();
+        await hold([], 0.5);
+        press('e');
+        eq(self.carries, id);
+        await hold([], 0.3);
+        check(/F to drink/.test(hands.craft.hint), hands.craft.hint);
+        press('f');
+        await hold([], 2.5);
+        press('e');
+        check(!self.carries, 'it is put down');
+        await host.change({ thing: id, put: null });
+    };
+    await drink('potion of giants');
+    look('giant');
+    check(Math.abs(low() - 9.6) < 0.8, `a giant's eyes are ${low().toFixed(1)} m up`);
+    await drink('potion of mice');
+    look('mouse');
+    check(low() < 0.25, `and a mouse's ${low().toFixed(2)}: one size takes the place of another`);
+    eq(Object.keys(self.drunk), ['tiny']);
+    await hold([], 61);
+    check(Math.abs(low() - 1.6) < 0.1 && !Object.keys(self.drunk).length, `it wears off: ${low().toFixed(2)} ${JSON.stringify(self.drunk)}`);
+    await drink('potion of flight');
+    await hold([' '], 3);
+    check(low() > 10, `one flies: ${low().toFixed(1)}`);
+    await hold([], 2);
+    check(low() > 10, 'and stays up there');
+    await hold([], 58);
+    check(Math.abs(low() - 1.6) < 0.1, `till it is over, and one is down: ${low().toFixed(2)}`);
+});
+
 await test('panels show what they are to', async () => {
     await hold([], 1);
     const [left, right] = ['left', 'right'].map((id) => document.getElementById(id));
