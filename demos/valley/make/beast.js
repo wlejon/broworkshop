@@ -7,6 +7,7 @@ import { Beast, frameOf } from "/lib/nature/beast.js";
 import { facedHead, fleshOf } from "/lib/nature/anatomy.js";
 import { jawsOf, likeScaled, scaled, spinesOf } from "/app/make/scales.js";
 import { KINDS, TOLD_WINGS, WINGS } from "/app/make/wings.js";
+import { WORN, wears } from "/app/make/worn.js";
 
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
@@ -27,7 +28,7 @@ export const TOLD = {
 export function wantBeast(o, want, say) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`beast: give its proportions in an object, not ${say(o)}`);
     if (o.scaled) o = likeScaled(o);
-    const told = {}, wrong = [], each = (check, or) => { try { return check(); } catch (e) { wrong.push(e.message); return or; } }, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands', 'wings', 'scaled'];
+    const told = {}, wrong = [], each = (check, or) => { try { return check(); } catch (e) { wrong.push(e.message); return or; } }, known = [...Object.keys(TOLD), 'feet', 'tint', 'colors', 'spots', 'bands', 'wings', 'scaled', 'skin'];
     for (const k of Object.keys(o)) if (!known.includes(k)) wrong.push(`beast has no option ${k}; it has ${known.join(', ')}`);
     const group = (v, of, what, more = []) => {
         if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError(`beast's ${what} must be { ${Object.keys(of).concat(more).join(', ')} }, not ${say(v)}`);
@@ -42,6 +43,7 @@ export function wantBeast(o, want, say) {
     for (const k of ['color', 'glow']) if (o.eyes?.[k]) told.eyes[k] = each(() => want[k === 'glow' ? 'light' : 'color'](o.eyes[k], `beast's eyes' ${k}`));
     if (o.feet !== undefined && !['paws', 'hooves'].includes(o.feet)) wrong.push(`beast's feet are 'paws' or 'hooves', not ${say(o.feet)}`);
     told.feet = o.feet ?? 'paws';
+    if (o.skin !== undefined && !Object.hasOwn(WORN, o.skin)) wrong.push(`beast's skin is ${Object.keys(WORN).map((k) => `'${k}'`).join(' or ')}, not ${say(o.skin)}`);
     if (o.scaled) { told.scaled = true; told.spines ??= 1; }
     told.tint = each(() => want.color(o.tint ?? [0.44, 0.35, 0.28], "beast's tint"));
     told.colors = {};
@@ -63,6 +65,9 @@ export function wantBeast(o, want, say) {
         told.wings = { kind, span: w.span ?? 2.6 * (told.long ?? 1.25 * told.high), wide: w.wide ?? (kind === 'skin' ? 0.55 : 0.4), tint: o.wings.tint ?? o.tint ?? [0.44, 0.35, 0.28], ...(o.wings.tips ? { tips: o.wings.tips } : {}) };
     });
     if (wrong.length) throw new TypeError(wrong.join('; and '));
+    // (What the skin cannot be, another shape or mane, has the body made for it.)
+    const coat = o.skin ? wears(told, wantBeast(WORN[o.skin].like, want, say)) : null;
+    if (coat) told.skin = { name: o.skin, coat };
     return told;
 }
 
@@ -284,8 +289,8 @@ export function beastSize(b) {
 
 /** One on the land that can also lie down (`lies`), and hang its legs as it flies (`hangs`). */
 export class Walker extends Beast {
-    constructor(scene, body, b, footing, x, z, { yaw = 0 } = {}) {
-        const frame = beastFrame(b), m = measures(b), { H, B, D, L, deep, nose, along } = m, drop = 0.9 * B;
+    constructor(scene, body, b, footing, x, z, { yaw = 0, frame = beastFrame(b) } = {}) {
+        const m = measures(b), { H, B, D, L, deep, nose, along } = m, drop = 0.9 * B;
         // (Its neck let down till its chin is on the grass from where it lies, as a share of how far it goes to graze; its tail laid out behind it.)
         const root = along(0), reach = Math.hypot(nose[0] - root[1], nose[1] - root[2]), now = Math.atan2(nose[0] - root[1], nose[1] - root[2]), to = (y, from) => Math.asin(Math.max(-0.97, Math.min(0.97, (y - from) / reach)));
         const rests = Math.max(0, Math.min(1, (now - to(0.35 * deep, root[1] - drop)) / Math.max(0.05, now - to(0.02 * H, root[1]))));

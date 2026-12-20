@@ -146,7 +146,9 @@ data: the page that draws a thing never runs its code. Matters
 
 `kit.beast` makes a four-legged animal of given proportions: `make/beast.js`
 turns them into a body for `lib/nature`, which walks, trots and gallops as the
-thing is moved. With `wings` (`make/wings.js`) it flies as a bird does, on skin or on feathers. It lies down too, and fire blown from its part `mouth` is its breath. `kit.figure` (`make/figure.js`) does the same on two legs, from
+thing is moved. One of a shape that there is a skin for (`make/worn.js`: the
+horse) wears that instead, once it has been fetched (`hides.js`: 3 MB, the first
+time it is wanted), and till then the body made for it. With `wings` (`make/wings.js`) it flies as a bird does, on skin or on feathers. It lies down too, and fire blown from its part `mouth` is its breath. `kit.figure` (`make/figure.js`) does the same on two legs, from
 a goblin to a wanderer in a long coat, with poses to take and hands that carry
 things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
 and `alight` move it, and where it is drawn its wings beat and it banks by

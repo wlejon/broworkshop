@@ -1,9 +1,12 @@
 // builder.js — makes the meshes of things off the page's own thread: a Worker
-// of things.js's, told { id, recipe, place } and answering { id, groups, solid,
-// beast }: `beast`, if the thing is an animal, its body at each level of detail.
+// of things.js's, told { id, recipe, place, hide } and answering { id, groups,
+// solid, beast }: `beast`, if the thing is an animal, its body at each level of
+// detail, in the skin `hide` (worn.js) if it is given one.
 import { skinned } from "/lib/nature/beast.js";
 import { kindOf } from "/app/make/bodies.js";
+import { unpackSkin } from "/lib/nature/skins.js";
 import { build } from "/app/make/kit.js";
+import { wornBody, wornBy } from "/app/make/worn.js";
 import { solidOf } from "/app/world/solid.js";
 
 /** How much coarser its cells are at each level, and out to how far it is drawn (m, for one 1 m high). */
@@ -24,9 +27,10 @@ function body(b) {
     };
 }
 
-onmessage = ({ data: { id, recipe, place } }) => {
+onmessage = async ({ data: { id, recipe, place, hide } }) => {
     try {
-        const { groups } = build(recipe), solid = solidOf(groups, place), beast = recipe.beast ? body(recipe.beast) : null;
+        const { groups } = build(recipe), solid = solidOf(groups, place), b = recipe.beast;
+        const beast = !b ? null : hide ? wornBody(wornBy(b), b, await unpackSkin(hide.json, hide.gz)) : body(b);
         const all = [...groups.map(({ data }) => data), ...(beast?.lods ?? []).flatMap(({ mesh, skin }) => [mesh, skin])];
         postMessage({ id, groups, solid, beast }, all.flatMap((o) => Object.values(o).map((a) => a.buffer)));
     } catch (e) { postMessage({ id, error: String(e?.stack ?? e) }); }

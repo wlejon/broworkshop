@@ -11,12 +11,13 @@ const build = (name, make, is = {}, does = {}) => ({ name, make, is, does });
 const motor = (speed, run) => ({ drives: { how: 'roll', speed, run, seat: 'driver' } });
 
 const BROWN = [0.42, 0.26, 0.15], DARK = [0.08, 0.06, 0.05], CREAM = [0.85, 0.78, 0.66];
-const HORSE = { high: 1.6, long: 1.75, leg: 0.55, stout: 1.05, feet: 'hooves', hair: 0.012, neck: { long: 0.75, up: 0.62 }, head: { long: 0.58, wide: 0.92, muzzle: 0.72 }, ears: { long: 0.15, point: 0.8, out: 0.12 }, tail: { long: 0.8, thick: 0.11, up: -0.85, bushy: 1 }, tint: BROWN, colors: { mane: DARK, tail: DARK, legs: [0.14, 0.09, 0.07], muzzle: [0.16, 0.11, 0.09], feet: [0.12, 0.1, 0.09] } };
+/** A horse's proportions and colours, which its skin (worn.js) has too. */
+export const HORSE = { high: 1.6, long: 1.75, leg: 0.55, stout: 1.05, feet: 'hooves', hair: 0.012, neck: { long: 0.75, up: 0.62 }, head: { long: 0.58, wide: 0.92, muzzle: 0.72 }, ears: { long: 0.15, point: 0.8, out: 0.12 }, tail: { long: 0.8, thick: 0.11, up: -0.85, bushy: 1 }, tint: BROWN, colors: { mane: DARK, tail: DARK, legs: [0.14, 0.09, 0.07], muzzle: [0.16, 0.11, 0.09], feet: [0.12, 0.1, 0.09] } };
 const PERSON = { head: { size: 0.145 }, colors: { hair: [0.24, 0.15, 0.08] }, hair: { long: 0.2 }, tint: [0.8, 0.6, 0.47] };
 
 /** The kinds: { name, make: the kit's maker, is: what it is given, does }. */
 export const KINDS = {
-    horse: beast('the horse', HORSE, ridden(1.8, 9, { seat: 'back' })),
+    horse: beast('the horse', { ...HORSE, skin: 'horse' },ridden(1.8, 9, { seat: 'back' })),
     'winged horse': beast('the winged horse', { ...HORSE, tint: [0.88, 0.87, 0.84], colors: { mane: CREAM, tail: CREAM }, wings: { kind: 'feathers', tint: [0.9, 0.89, 0.86] } }, { drives: { how: 'fly', speed: 9, run: 18, seat: 'back' } }),
     unicorn: beast('the unicorn', { ...HORSE, tint: [0.9, 0.89, 0.87], colors: { mane: CREAM, tail: CREAM, horns: [0.95, 0.85, 0.55] }, horns: { long: 0.5, thick: 0.03, out: 0, back: -0.3 } }, ridden(1.8, 10, { seat: 'back' })),
     donkey: beast('the donkey', { ...HORSE, high: 1.15, long: 1.3, neck: { long: 0.45, up: 0.5 }, head: { long: 0.46, muzzle: 0.65 }, ears: { long: 0.3, point: 0.7, out: 0.25 }, tail: { long: 0.5, thick: 0.04, up: -0.9 }, hair: 0.03, tint: [0.42, 0.39, 0.36], colors: { muzzle: CREAM, belly: CREAM } }, ridden(1.5, 5, { seat: 'back' })),

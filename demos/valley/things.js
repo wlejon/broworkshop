@@ -7,6 +7,8 @@ import { walkAfter } from "/app/herd.js";
 import { winging } from "/app/make/bird.js";
 import { kindOf } from "/app/make/bodies.js";
 import { beastWinging } from "/app/make/wings.js";
+import { createHides } from "/app/hides.js";
+import { wornBy, wornFrame } from "/app/make/worn.js";
 import { boxOf, treeOf } from "/app/pick.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
@@ -53,19 +55,25 @@ export function createThings(scene, { textures, size, footing, land }) {
     let wet = 0, next = 1;
     worker.onmessage = ({ data }) => { const w = waiting.get(data.id); waiting.delete(data.id); if (data.error) w.no(new Error(data.error)); else w.yes(data); };
     worker.onerror = (e) => { e.preventDefault?.(); for (const w of waiting.values()) w.no(new Error(e.message)); waiting.clear(); };
-    const built = ({ recipe, x, y, z, yaw }) => new Promise((yes, no) => { waiting.set(next, { yes, no }); worker.postMessage({ id: next++, recipe, place: { x, y, z, yaw } }); });
+    const built = ({ recipe, x, y, z, yaw }, hide) => new Promise((yes, no) => { waiting.set(next, { yes, no }); worker.postMessage({ id: next++, recipe, place: { x, y, z, yaw }, hide }); });
+    const wornOf = (recipe) => (recipe.beast ? wornBy(recipe.beast) : null);
+    // (A skin has come: what is to wear it is made again, in it.)
+    const hides = createHides((file) => { for (const { thing } of [...shown.values()]) if (wornOf(thing.recipe)?.file === file) things.show(thing, true).catch((e) => console.error(`${thing.id} in its skin: ${e.message}`)); });
 
     /** The meshes and lights of `thing`, in the scene. */
     async function make(thing) {
         const root = scene.createNode({ position: [thing.x, thing.y, thing.z] });
         root.setRotation(...turnOf({ yaw: thing.yaw }));
-        const { groups, solid, beast } = await built(thing), parts = new Map(), glows = [];
+        const worn = wornOf(thing.recipe), hide = worn && hides.have(worn.file), frame = hide ? wornFrame(worn, thing.recipe.beast) : null;
+        const { groups, solid, beast } = await built(thing, hide), parts = new Map(), glows = [];
         const partOf = (name) => {
             if (!name) return root;
             if (!parts.has(name)) {
                 const node = scene.createNode({ position: thing.recipe.parts[name].at });
                 root.add(node);
                 const { at } = thing.recipe.parts[name], goes = beast && kindOf(thing.recipe.beast).carries(thing.recipe.beast, name);
+                // (Its skin's bones are not quite where its own body's are.)
+                if (goes && frame) { const own = kindOf(thing.recipe.beast).frame(thing.recipe.beast), at = (f) => f.at[f.of[goes.bone]]; goes.at = goes.at.map((v, i) => v + at(own)[i] - at(frame)[i]); }
                 parts.set(name, { node, at, ...(goes ? { goes, own: at } : {}) });
             }
             return parts.get(name).node;
@@ -88,12 +96,12 @@ export function createThings(scene, { textures, size, footing, land }) {
         const airs = await Promise.all((thing.recipe.airs ?? []).map((a, i) => createAir(scene, a, next * 3.7 + 11.3 * i, textures.field)));
         // (What it can be pointed at by: pick.js.)
         const faces = groups.map(({ part, data: { positions, indices } }) => ({ at: part ? thing.recipe.parts[part].at : [0, 0, 0], positions, indices, tree: treeOf({ positions, indices }) }));
-        return { root, parts, glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast) : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
+        return { root, parts, glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast, frame) : null, worn: hide ? worn.name : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
     }
     /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */
-    async function walker({ id, recipe, x, z, yaw }, { lods, hair }) {
+    async function walker({ id, recipe, x, z, yaw }, { lods, hair }, frame) {
         const body = { name: id, flesh: true, ...(hair ? { coat: hair } : {}), lods: lods.map(({ mesh, skin, boneCount, maxDist }) => ({ geometry: scene.createGeometry(new Mesh(mesh), { skin: new bro.rigging.SkinData({ ...skin, boneCount }) }), maxDist })) };
-        const beast = kindOf(recipe.beast).walker(scene, body, recipe.beast, footing, x, z, { yaw });
+        const beast = kindOf(recipe.beast).walker(scene, body, recipe.beast, footing, x, z, { yaw, ...(frame ? { frame } : {}) });
         beast.glow = recipe.beast.eyes?.glow ?? null;
         await hook(beast.node, 'beast', { glow: [...(beast.glow ?? [0, 0, 0]), 0], own: next * 7.3, wet });
         return beast;
@@ -106,10 +114,10 @@ export function createThings(scene, { textures, size, footing, land }) {
         get solids() { return things.solidsBut(() => false); },
         /** The same, but for those that not(id) is so of. */
         solidsBut(not) { return [...shown.values()].filter(({ body, thing }) => body && !thing.sketch && !not(thing.id) && Math.hypot(body.at[0] - body.home.x, body.at[2] - body.home.z) < 0.2).map(({ body }) => body.solid); },
-        /** Show `thing`, { id, recipe, made, x, y, z, yaw }, in the place of the one with its id: resolves when it can be seen. */
-        async show(thing) {
+        /** Show `thing`, { id, recipe, made, x, y, z, yaw }, in the place of the one with its id: resolves when it can be seen. `again`: though it is the one there. */
+        async show(thing, again = false) {
             const was = shown.get(thing.id);
-            if (was?.made === thing.made) return;
+            if (was?.made === thing.made && !again) return;
             const entry = { made: thing.made, thing, body: was?.body ?? null };
             shown.set(thing.id, entry);
             const body = await make(thing);

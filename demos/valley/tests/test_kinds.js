@@ -29,5 +29,12 @@ await test('what is said otherwise of one goes into its groups', async () => {
     eq(over({ a: 1, b: { c: 2, d: [3] } }, { b: { d: [4] }, e: 5 }), { a: 1, b: { c: 2, d: [4] }, e: 5 });
     check(/mane: ?\[1,0,0\]|"mane":\[1,0,0\]/.test(moduleOf('horse', { colors: { mane: [1, 0, 0] } })), moduleOf('horse', { colors: { mane: [1, 0, 0] } }));
 });
+await test('a horse wears its skin, in its own coat or another; one of another shape has the body made for it', async () => {
+    const worn = async (options) => { const t = await hosts[0].try({ thing: 'one', put: { name: 'horse', text: moduleOf('horse', options), x: 28, z: 10, yaw: 0, does: {} } }), { skin } = t.recipe.beast; t.drop(); return skin; };
+    eq(await worn({}), { name: 'horse', coat: 'own' });
+    eq(await worn({ high: 1.2, long: 1.75 * 1.2 / 1.6 }), undefined, 'smaller, with its neck and head as they were');
+    eq(await worn({ tint: [0.9, 0.9, 0.88] }), { name: 'horse', coat: 'dyed' });
+    eq(await worn({ horns: { long: 0.4 } }), undefined);
+});
 for (const host of hosts) host.close();
 done('valley: the ready-made things');
