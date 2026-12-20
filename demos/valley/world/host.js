@@ -35,7 +35,7 @@ const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id,
  *  go(visitor, driven)  let the time that has passed go by, the visitor at [x, z] or null, and the things that visitors are or drive where they have them, { id: { x, y, z, yaw, going, turn, air } }
  *  press(id, label)  a button on the panel of the thing `id` was pressed: its step() finds it in me.pressed
  *  skip(s)      let s seconds more go by
- *  try(what, from)  what a change would come to (seen by one who stands at `from`, [x, z], if it is asked for by one), nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
+ *  try(what, from, { brief })  what a change would come to (seen by one who stands at `from`, [x, z], if it is asked for by one; `brief`: only its first moments and an hour are lived through, for what is made of nothing new), nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
  *  change(what) { rule, text }, { thing: id, put: { name, text, x, z, yaw } or null } or { course }: tried, and resolves when it is so
  *  weather(fall, s) the weather that is wanted for s seconds: 'snow', 'rain', 'clear', or null for the sky's own
  *  undo(), redo(), past, ahead      and what each would put back, in words
@@ -110,7 +110,8 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
             r.known = {};
             for (const [id, { made, place }] of Object.entries(looks)) {
                 const key = JSON.stringify([made, place, course]);
-                r.known[id] = known[id]?.key === key ? known[id] : { key, body: await mason.measure({ recipe: made, place, course }, id, TRIAL) };
+                // (It is off to one side and holds nothing up: it may take longer.)
+                r.known[id] = known[id]?.key === key ? known[id] : { key, body: await mason.measure({ recipe: made, place, course }, id, 3 * TRIAL) };
             }
         }
         const bodies = r.opened ? {} : Object.fromEntries(Object.entries(r.known).map(([id, { body }]) => [id, body]));
@@ -208,7 +209,6 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         save();
     });
 
-    /** What the world would be by `to` ({ rules, course, things }): tried on a copy, and how to make it so. */
     /** `state` without where the things are that `to` puts elsewhere than they were put: they begin there. */
     const putIn = (state, to) => {
         if (!state?.things) return state;
@@ -216,12 +216,13 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         const gone = new Set(Object.entries(to.things).filter(moved).map(([id]) => id));
         return gone.size ? { ...state, things: Object.fromEntries(Object.entries(state.things).filter(([id]) => !gone.has(id))) } : state;
     };
-    const tried = async (to, id = null, from = null) => {
+    /** What the world would be by `to` ({ rules, course, things }): tried on a copy, in short if `brief`, and how to make it so. */
+    const tried = async (to, id = null, from = null, brief = false) => {
         const wrong = wrongWith(to.course);
         if (wrong) throw new ChangeError(wrong);
         const next = createRunner(sources(to.rules), to.things);
         try {
-            const { recipes: made } = await open(next, putIn(kept, to), to), report = await next.ask('trial', { of: id, from }, TRIAL);
+            const { recipes: made } = await open(next, putIn(kept, to), to), report = await next.ask('trial', { of: id, from, brief }, TRIAL);
             return {
                 report, recipes: made,
                 drop: () => next.end(),
@@ -256,8 +257,8 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         return next;
     };
     /** Try the change `c` as `to` has it. What it did to the world may only have shown in another: then that is told too. */
-    const trying = async (c, to, from = null) => {
-        try { return await tried(withIt(c, to), c[to] ? c.thing ?? null : null, from); }
+    const trying = async (c, to, from = null, brief = false) => {
+        try { return await tried(withIt(c, to), c[to] ? c.thing ?? null : null, from, brief); }
         catch (e) {
             if (!(e instanceof ChangeError) || (!c.rule && !c.thing) || (c.rule ? e.rule === c.rule : e.thing === c.thing)) throw e;
             const other = e.rule ? `the rule ${e.rule}` : e.thing ? `the thing ${e.thing}` : null;
@@ -289,10 +290,10 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         return { was: record.course, is: course, says: says ?? 'the stream was moved' };
     };
 
-    host.try = (what, from = null) => inTurn(async () => {
+    host.try = (what, from = null, { brief = false } = {}) => inTurn(async () => {
         const c = changeOf(what);
         if (!c) return null;
-        const t = await trying(c, 'is', from);
+        const t = await trying(c, 'is', from, brief);
         return {
             report: t.report, change: c, recipe: c.thing ? t.recipes[c.thing] : null, drop: t.drop,
             /** Make it so. (Nothing else may have been changed since.) */

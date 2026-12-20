@@ -243,9 +243,10 @@ const served = async (text, ...steps) => {
 await test('ready-made things are put there, hitched, and changed by what is to be otherwise', async () => {
     page.here({ at: [25, 20], yaw: 0, gaze: [25, 0, 12] });
     await until(() => hub.visitor.at[0] === 25, 'the visitor to be there');
-    const [horse, cart, none] = await served('A white horse and a cart', ['put', { id: 'horse', kind: 'horse', options: { tint: [0.9, 0.9, 0.88] } }], ['put', { id: 'cart', kind: 'cart', does: { pulled: { by: 'horse' } } }], ['put', { id: 'sled', kind: 'cart', does: { pulled: { by: 'ox' } } }]);
+    const [horse, cart, none] = await served('A white horse and a cart', ['put', { id: 'horse', kind: 'horse', options: { tint: [0.9, 0.9, 0.88] } }], ['put', { id: 'cart', kind: 'cart', does: { pulled: { by: 'horse' } } }], ['put', { id: 'sled', kind: 'cart', does: { pulled: { by: 'ox', shaft: 0 } } }]);
     check(/the horse \(horse\) is in the valley now/.test(horse) && /the cart \(cart\) is in the valley now/.test(cart), `${horse} ${cart}`);
-    check(/say by, the id of a thing that is there/.test(none), none);
+    check(/there is no ox in the valley yet/.test(none) && /pulled's shaft was left as usual/.test(none), none);
+    await host.change({ thing: 'sled', put: null });
     const { horse: h, cart: c } = host.things;
     eq([h.kind, h.x, h.z, c.does.pulled.by, c.does.drives.how], ['horse', 25, 12, 'horse', 'roll']);
     const [black, hand, bad] = await served('Make it black, and have it follow me', ['put', { id: 'horse', options: { tint: [0.1, 0.1, 0.1] }, does: { follows: {} } }], ['put', { id: 'post', does: { opens: {} } }], ['put', { id: 'post', options: { high: 2 } }]);
@@ -273,7 +274,7 @@ await test('a visitor is made something, and drives; only the one who asked', as
     check(/They are the wolf \(wolf\) now/.test(asked.at(-1).context.messages.at(-2).content), asked.at(-1).context.messages.at(-2).content);
     other.close();
     for (const id of ['wolf', 'cart', 'horse']) await host.change({ thing: id, put: null });
-    for (let i = 0; i < 8; i++) await host.undo();
+    for (let i = 0; i < 10; i++) await host.undo();
 });
 
 await test('a page undoes it, and one that comes back finds it as it is', async () => {

@@ -221,9 +221,9 @@ function crowding(id, placed) {
  * The report on a trial, for one who stands at `from` or for nobody (null): `go(s)` lets time go by in this copy, `on(says)`
  * looks over it and throws if anything has gone wrong. Resolves to
  * { notes: [{ wrong } or { note }], told: [words], looks: what it is worth
- * taking pictures of, [{ when, world: as it moves }], size, triangles }.
+ * taking pictures of, [{ when, world: as it moves }], size, triangles }. A `brief` one has its first moments, someone by it, and an hour.
  */
-export function report({ id, world, about, placed, go, on, from }) {
+export function report({ id, world, about, placed, go, on, from, brief = false }) {
     const p = id ? placed.get(id) : null, { land, solids } = about, told = [], looks = [], tale = world.tale.length;
     const notes = p ? [...misplaced(p), ...footing(p, land), ...ways(p, land, solids), ...(p.recipe.makes.length ? [...crossed(p), ...hanging(p), ...dark(p), ...stream(p, land)] : []), ...crowding(id, placed)] : [];
     const to = (hour) => { const now = world.time / 3600 % 24; go((((hour - now) % 24) + 24) % 24 * 3600 + 0.1); };
@@ -237,6 +237,20 @@ export function report({ id, world, about, placed, go, on, from }) {
     on('in its first moments');
     if (p) notes.push(...seated(id, placed, solids), ...hidden(id, placed, land),...unseen(id, placed, land, from));
     look('now');
+    if (brief) {
+        const { x, z } = p?.me ?? world.herd.each[0];
+        about.visitor = from ?? [x + 2.2, z + 1.6];
+        go(5);
+        on('with someone there');
+        if (p?.me.panel) told.push(`its panel: ${JSON.stringify(p.me.panel).slice(0, 300)}`);
+        if (p?.me.riding) told.push(`it is on ${placed.get(p.me.riding.on)?.name}`);
+        about.visitor = null;
+        go(3600);
+        on('after an hour');
+        if (p?.lost) notes.push({ wrong: p.lost });
+        // (Where one that goes about happens to be is nothing to mind.)
+        return { notes: p && !p.code.stays ? notes.filter((n) => n.wrong) : notes, told, looks, size: p?.size.map(of1) ?? null, triangles: p?.triangles ?? 0, tale: [] };
+    }
     for (const [when, hour] of Object.entries(AT)) {
         to(hour);
         on(`by ${when}`);

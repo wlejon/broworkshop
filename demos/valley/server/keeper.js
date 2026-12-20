@@ -12,7 +12,7 @@ import { createSketches } from "/app/server/sketch.js";
 import { keeperTools } from "/app/server/tools.js";
 
 /** Tokens of talk kept; when there is more, the oldest goes, but for the words themselves. */
-const KEEPS = 18000;
+const KEEPS = 22000;
 /** Tokens it may write in one turn, and the most a talk may come to with all that is done for one wish. */
 const WRITES = 12000, ROOM = 72000;
 /** What a message comes to in tokens, about. */
@@ -27,7 +27,7 @@ const exchange = ({ text, said }) => [userSays(`${SAYS} "${text}"`), ...(said ? 
 /** How it is asked to answer, `wish` being what it is at work on, if it is. */
 const askOf = (wish) => `First, before you do anything, answer what the visitor said just now${wish ? ` (you are still at work on "${wish}", which is not done yet)` : ''}. Write one of these words, a colon, and one short spoken sentence of at most fifteen words:
 TALK: if they only greet you, talk, test whether you hear them, or ask something, or want what you cannot do: the sentence is your answer, and nothing is made.
-DO: if they want something made, changed, moved or taken away, or shown to them on a panel, or want to be, ride, drive or fly something, or go faster${wish ? ', besides what you are at' : ''}: the sentence says what you are about to do.${wish ? `
+DO: if they want something made, changed, moved or taken away, or shown to them on a panel, or want to be, ride, drive or fly something, or go faster${wish ? ', besides what you are at' : ''}: the sentence says what you are about to do. ("Make me a mouse" is DO: they want to be one, and are not till you have done it.)${wish ? `
 INSTEAD: if they take back what you are at, or want it quite otherwise: the sentence says what you will do in its place.
 STOP: if they only want you to leave off.` : ''}
 Answer only what they said just now, nothing from before. (They walk with W, A, S and D, run while they hold shift, and get on what can be ridden with E.) Never say that something is done which is not.`;
@@ -55,7 +55,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
             // (What is being made is seen taking shape as it is written.)
             if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) doing(DOING.make(a)); writes = a.name; sketches.write(a); } }
             else if (ev.type === 'tool_execution_start') sketches.end(), writes = null, doing(DOING[ev.toolName]?.(ev.args) ?? 'at work');
-            else if (ev.type === 'tool_execution_end') { did++; log({ step: 'tool', tool: ev.toolName, ok: !ev.isError }); doing('looking it over'); }
+            else if (ev.type === 'tool_execution_end') { did++; log({ step: 'tool', tool: ev.toolName, ok: !ev.isError, ...(ev.isError ? { why: contentText(ev.result).slice(0, 300) } : {}) }); doing('looking it over'); }
             else if (ev.type === 'message_end' && ev.message.role === 'assistant') {
                 const { usage, stopReason, errorMessage } = ev.message, says = contentText(ev.message).trim();
                 log({ step: 'turn', tokens: usage.output, context: usage.input, stop: stopReason, ...(errorMessage ? { error: errorMessage } : {}) });

@@ -466,7 +466,9 @@ for (const { about, text } of shown) {
     await test(`of the keeper's examples: ${about}`, async () => {
         const t = await host.try({ thing: 'example', put: { name: 'example', text, x: 24, z: 30, yaw: 0 } });
         eq(t.report.notes, [], 'nothing is wrong with it');
-        check(t.report.size.every((v) => v > 0.1), `it has its size: ${t.report.size}`);
+        // (A panel is nothing in the valley: it is what it shows.)
+        if (/me\.panel/.test(text)) check(/its panel.*?: \{/.test(t.report.told.join('\n')), t.report.told.join('\n'));
+        else check(t.report.size.every((v) => v > 0.1), `it has its size: ${t.report.size}`);
         t.drop();
     });
 }

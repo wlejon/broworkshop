@@ -426,13 +426,13 @@ export function start(rules, things) {
          * someone come close, and a week with nobody there. `of` is the thing
          * the trial is for, if it is for one: what it did is told (trial.js).
          */
-        trial({ of: id, from = null }) {
+        trial({ of: id, from = null, brief = false }) {
             const names = world.herd.each.map((d) => d.name).join(), on = (says) => {
                 sound();
                 if (world.herd.each.map((d) => d.name).join() !== names) throw new Error(`${says}, the deer were not the same deer`);
                 for (const { id: of, error } of faults()) { const e = new Error(error); e.thing = of; e.when = says; throw e; }
             };
-            return report({ id, world, about, placed, go, on, from });
+            return report({ id, world, about, placed, go, on, from, brief });
         },
     };
 
