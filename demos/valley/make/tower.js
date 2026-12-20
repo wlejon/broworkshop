@@ -136,7 +136,7 @@ export function tower(kit, o, want, say) {
     // What came down lies where it fell, the most of it close under the breach.
     if (!whole) for (let k = 0, n = Math.round(8 + 34 * t.ruin); k < n; k++) {
         const q = kit.chance(), inside = k % 4 === 0, a = t.fallen + (kit.chance() - 0.5) * (inside ? 5 : 2.1), far = inside ? inner * 0.75 * Math.sqrt(kit.chance()) : R + 0.15 + q * q * (1.2 + 0.45 * t.high), p = P(a, far, 0), size = (0.7 - 0.35 * q) * (0.7 + 0.6 * kit.chance());
-        kit.rock(size, { at: [p[0], (inside ? floor : kit.ground(p[0], p[2])) + 0.16 * size, p[2]], yaw: 6 * kit.chance(), tilt: 0.5 * (kit.chance() - 0.5), worn: 0.12, of: t.walls, ...tint });
+        kit.rock(size, { at: [p[0], (inside ? floor : kit.ground(p[0], p[2])) + 0.08 * size, p[2]], yaw: 6 * kit.chance(), tilt: 0.5 * (kit.chance() - 0.5), worn: 0.12, of: t.walls, ...tint });
     }
     return { floor, top, radius: R };
 }

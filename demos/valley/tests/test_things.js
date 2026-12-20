@@ -493,6 +493,9 @@ for (const { about, text } of shown) {
 }
 
 await test('one taken away, and undone, is as it was', async () => {
+    // (Put by the first tests, where those are run too: BRO_TESTS.)
+    if (!host.things.lamp) await host.change({ thing: 'lamp', put: { name: 'lamp post', text: POST, ...at } });
+    if (!host.things.beast) await host.change({ thing: 'beast', put: { name: 'night beast', text: BEAST, x: 20, z: -8, yaw: 0 } });
     await live(m, host, 2);
     await host.change({ thing: 'lamp', put: null });
     check(!host.things.lamp && !host.world.things.lamp, 'gone');
