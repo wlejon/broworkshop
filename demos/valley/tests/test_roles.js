@@ -68,6 +68,9 @@ await test('a panel shows what it is to, and what is pressed on it is told', asy
     await live(m, host, 2, () => [20, 20], 0.5);
     eq([at('panel').panel.title, at('panel').panel.rows.length, at('count').panel.text], ['The herd', 6, '1']);
     for (const what of ROLES.shows.has.what('x').replace('one of ', '').split(', ')) { await put('panel', { does: { shows: { what } } }); await live(m, host, 1, () => [20, 20], 0.5); check(at('panel').panel.title === what, what); }
+    await put('panel', { does: { shows: { what: 'clock and compass' } } });
+    await live(m, host, 1, () => [20, 20], 0.5);
+    check(/^\d\d:\d\d/.test(at('panel').panel.text) && at('panel').panel.compass === true, JSON.stringify(at('panel').panel));
     const e = await refused(host.change({ thing: 'bad', put: { name: 'bad', x: 0, z: 0, yaw: 0, text: 'export function step(me) { me.panel = { table: [] }; }' } }));
     check(/me\.panel has no table/.test(e.message), e.message);
 });

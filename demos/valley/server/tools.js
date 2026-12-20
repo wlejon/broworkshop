@@ -125,7 +125,10 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         // (What it has to do with may come after it.)
         const minds = [], all = same ? over(was.options ?? {}, options) : options ?? {}, doing = given(same ? was.does : KINDS[of].does, fitting(does, minds)), wrong = wrongWithDoes(doing, (other) => other !== id);
         const other = doing.pulled?.by ?? doing.sits?.on;
-        if (other && !host.things[other]) minds.push(`there is no ${other} in the valley yet: put it there now, or this stands where it is`);
+        if (other && !host.things[other]) {
+            const like = Object.keys(host.things).filter((k) => k !== id && k.split('-').some((w) => other.split('-').includes(w)));
+            minds.push(`there is no ${other} in the valley yet${like.length ? `, but there is ${like.slice(0, 5).join(', ')}: if one of these is meant, put this again with its id` : ''}; otherwise put ${other} there now, or this stands where it is`);
+        }
         if (wrong) return errorResult(`it was not ${was ? 'changed' : 'put there'}: ${wrong}`);
         const at = was ?? placeFor(of, doing);
         let to = { x: round2(x ?? at.x), z: round2(z ?? at.z), yaw: round2(yaw ?? at.yaw) };

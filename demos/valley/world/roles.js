@@ -13,6 +13,9 @@ const place = (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFin
 export const WAYS = ['walk', 'fly', 'roll', 'sail'];
 /** What a panel of the valley's own can show. */
 export const SHOWS = ['map', 'compass', 'clock', 'weather', 'deer', 'things', 'tale'];
+/** The ones `what` names: one word, several ('clock, compass') or a list. */
+const shownBy = (what) => String(what).toLowerCase().split(/[^a-z]+/).filter((w) => w && w !== 'and');
+const showable = (what) => { const all = shownBy(what); return all.length && all.every((w) => SHOWS.includes(w)) ? null : `one of ${SHOWS.join(', ')}`; };
 
 /** The roles: what each is, for the keeper; its options, each with its check; and whether the thing goes about by it. */
 export const ROLES = {
@@ -25,7 +28,7 @@ export const ROLES = {
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
     opens: { says: 'its doors and gates open for whoever comes near', has: { near: number(0.5, 20) } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
-    shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}`, has: { what: oneOf(...SHOWS), of: word, title: word, side: oneOf('left', 'right') } },
+    shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}, or several of these ('clock, compass')`, has: { what: showable, of: word, title: word, side: oneOf('left', 'right') } },
 };
 
 /** What is wrong with `does`, in words, or null. `there(id)` is whether there is such a thing. */
@@ -117,7 +120,10 @@ const DO = {
         for (const name of Object.keys(p.recipe.parts)) if (/door|gate/.test(name)) { me.parts = { ...me.parts, [name]: { ...me.parts?.[name], yaw: by ? (/^right/.test(name) ? -1.4 : 1.4) : 0 } }; }
     },
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
-    shows(me, world, dt, { what, of, title, side = 'right' }) { me.panel = { title: title ?? what, side, ...PANELS[what](world, { of }) }; },
+    shows(me, world, dt, { what, of, title, side = 'right' }) {
+        const all = shownBy(what), parts = all.map((w) => PANELS[w](world, { of })), text = parts.map((p) => p.text).filter(Boolean).join('\n'), rows = parts.flatMap((p) => p.rows ?? []);
+        me.panel = Object.assign({ title: title ?? all.join(', '), side }, ...parts, text ? { text } : {}, rows.length ? { rows: rows.slice(0, 40) } : {});
+    },
 };
 
 /** Where a thing of `recipe` is hitched: how far before its middle; and `by`, how far behind its own. */
