@@ -44,7 +44,7 @@ export function kindsIn(text) {
     const names = Object.keys(KINDS).filter((k) => k !== 'panel').map((k) => [k, k.split(' ')]).sort((a, b) => b[1].length - a[1].length);
     words.forEach((_, i) => {
         if (used.has(i)) return;
-        const phrase = Object.entries(PHRASES).find(([p]) => p.split(' ').every((w, k) => words[i + k] && !used.has(i + k) && forms(words[i + k]).includes(w)));
+        const phrase = Object.entries(PHRASES).find(([p]) => p.split(' ').every((w, k) => !used.has(i + k) && words[i + k] === w) && !words.slice(Math.max(0, i - 2), i).includes('with'));
         if (phrase) { phrase[0].split(' ').forEach((_, k) => used.add(i + k)); found.push(...phrase[1]); return; }
         const is = names.find(([, parts]) => parts.every((p, k) => words[i + k] && !used.has(i + k) && forms(words[i + k]).includes(p)));
         // ("When I swing it" is of no swing.)

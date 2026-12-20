@@ -152,7 +152,7 @@ await test('the ready-made kinds that are spoken of are told to the keeper', asy
         ['a windmill with red sails up there please', ['windmill']], ['now a sleek black fighter jet with two tails', ['jet']], ['a big stag over there', ['stag']],
         ['Two wolves and a racing bike', ['wolf', 'racing bike']], ['put a table here with a potion that makes me a giant', ['table', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping']],
         ['a winged horse', ['winged horse']], ['a magic sword that throws lightning when I swing it', ['sword']], ['a swing under the oak', ['swing', 'tree']], ['What a lovely evening', []], ['make it rain', []],
-        ['Put a merry-go-round, a big wheel and a zip line here', ['carousel', 'ferris wheel', 'zip wire']],
+        ['Put a merry-go-round, a big wheel and a zip line here', ['carousel', 'ferris wheel', 'zip wire']], ['a truck with big wheels', ['truck']], ['a cart with a big wheel', ['cart']],
     ]) eq(kindsIn(says), kinds, says);
     for (const k of Object.keys(KINDS)) if (k !== 'panel') check(kindsIn(`a ${k}`).includes(k), k);
     for (const list of Object.values(ALSO)) for (const k of list) check(KINDS[k], k);

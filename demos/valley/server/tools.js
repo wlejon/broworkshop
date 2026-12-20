@@ -326,17 +326,20 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
                 }, required: ['ids', 'shape'],
             },
             async execute(_, { ids, shape = 'ring', x, z, gap, radius, facing }) {
-                const all = [...new Set([ids ?? []].flat().map(String))], there = all.filter((i) => host.things[i]), not = all.filter((i) => !host.things[i]);
-                if (!there.length) return none(all[0] ?? '');
+                const all = [...new Set([ids ?? []].flat().map(String))], not = all.filter((i) => !host.things[i]);
+                // (What stands in the water stays there; what goes down a hill keeps the way it goes down.)
+                const wets = all.filter((i) => host.things[i] && KINDS[host.things[i].kind]?.wet), there = all.filter((i) => host.things[i] && !wets.includes(i));
+                if (!there.length) return wets.length ? errorResult(`${wets.join(', ')} stand in the water, and stay where they are`) : none(all[0] ?? '');
                 const v = visitor(), seen = v?.at ? [v.at[0], v.at[1]] : null, way = v ? Math.atan2(-Math.cos(v.yaw ?? 0), -Math.sin(v.yaw ?? 0)) : 0;
                 const items = there.map((id) => ({ id, x: host.things[id].x, z: host.things[id].z, room: host.world.things[id]?.wide ?? roomOf(host.things[id].kind) }));
                 const to = arranged(items, { shape, x, z, gap, radius, yaw: way, facing: facing === 'visitor' || (!facing && shape !== 'ring') ? seen ?? undefined : facing });
+                for (const i of there) if (KINDS[host.things[i].kind]?.down) delete to[i].yaw;
                 const l = land(), wet = Object.entries(to).filter(([id, p]) => !KINDS[host.things[id].kind]?.wet && l.pastEdge(p.x, p.z) < 0).map(([id]) => id);
                 if (wet.length) return errorResult(`none was moved: ${wet.join(', ')} would stand in the water there. Give a middle further from it, or a smaller gap`);
                 const t0 = Date.now();
                 await host.change({ things: to, says: `${there.length} things were set out in a ${shape}` }, { known: true });
                 for (const i of there) onMade({ id: i, what: 'changed', ok: true, says: '', ms: Date.now() - t0, pictures: [] });
-                return textResult(`Set out in a ${shape}: ${there.map((i) => `${i} at ${to[i].x}, ${to[i].z}`).join('; ')}.${not.length ? ` There was no ${not.join(', ')}.` : ''}`);
+                return textResult(`Set out in a ${shape}: ${there.map((i) => `${i} at ${to[i].x}, ${to[i].z}`).join('; ')}.${wets.length ? ` ${wets.join(', ')} stand in the water, and stay where they are.` : ''}${not.length ? ` There was no ${not.join(', ')}.` : ''}`);
             },
         },
         {
