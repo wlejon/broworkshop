@@ -15,7 +15,8 @@ export function leverOf(name, o, parts, levers, want, say) {
     if (by !== undefined) {
         if (!LEVERS.includes(by)) throw new TypeError(`${of}'s by must be one of ${LEVERS.join(', ')}, not ${say(by)}`);
         const round = by === 'turn';
-        if (round ? ways.length : ways.length !== 1) throw new TypeError(round ? `${of}: by 'turn' it goes round and round, and has none of ${WAYS.join(', ')}` : `${of}: say one of ${WAYS.join(', ')}, as [from, to], for what '${by}' does to it`);
+        // (What goes round and round may be told how far, for nothing.)
+        if (!round && ways.length !== 1) throw new TypeError(`${of}: say one of ${WAYS.join(', ')}, as [from, to], for what '${by}' does to it`);
         const what = round ? 'yaw' : ways[0], [from, to] = round ? [0, 0] : pair(o[what], `${of}'s ${what}`, want), still = what === 'tall' ? 1 : 0;
         if (!round && (from === to || (still - from) * (still - to) > 1e-9)) throw new RangeError(`${of}'s ${what} goes from ${from} to ${to}: it must have in it ${still}, how the part is made`);
         const start = round ? 0 : (still - from) / (to - from), was = levers[by], secs = want.number(o.secs ?? was?.secs ?? (round ? 24 : 4), `${of}'s secs`, 0.2, 200);

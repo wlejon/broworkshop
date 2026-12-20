@@ -4,6 +4,7 @@
 // world goes on, so that its code is compiled once, and it runs nothing of
 // anybody's: a recipe is plain data.
 import { build } from "/app/make/kit.js";
+import { tellAims } from "/app/world/aims.js";
 import { astray, tellAstray } from "/app/world/astray.js";
 import { setHills } from "/app/world/hills.js";
 import { createLand } from "/app/world/land.js";
@@ -22,6 +23,6 @@ onmessage = ({ data: { n, recipe, place, course, heights, over } }) => {
         const { x, y, z, yaw } = place, c = Math.cos(yaw), s = Math.sin(yaw), made = build(recipe), size = sizeOf(made.groups);
         const hangs = recipe.beast || recipe.bird || !recipe.makes.length ? null : tellLoose(loose(recipe, (a, b) => land.landAt(x + a * c + b * s, z + b * c - a * s) - y, size, made), recipe);
         const shut = tellShut(shutIn(recipe, made.groups));
-        postMessage({ n, got: { solid: solidOf(made.groups, place), feet: feetOf(made.groups, place), size, triangles: made.triangles, hangs, shut, strays: tellAstray(astray(recipe, made, place), place) } });
+        postMessage({ n, got: { solid: solidOf(made.groups, place), feet: feetOf(made.groups, place), size, triangles: made.triangles, hangs, shut, strays: tellAstray(astray(recipe, made, place), place) ?? tellAims(recipe, made) } });
     } catch (e) { postMessage({ n, error: String(e?.message ?? e) }); }
 };

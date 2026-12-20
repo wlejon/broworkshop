@@ -110,7 +110,7 @@ function ways(p, land, solids) {
     return notes;
 }
 
-/** What of it was put by the valley's places, as the mason found; and what is carried by a place of its own and not from the hand or the head that has it. */
+/** What of it was put by the valley's places, or that it does not shoot as it is laid, as the mason found; and what is carried by a place of its own and not from the hand or the head that has it. */
 const misplaced = ({ strays, recipe: { beast, parts } }) => [...(strays ? [{ wrong: strays }] : []), ...(beast ? Object.entries(parts).filter(([name, { at }]) => !WINGS.includes(name) && kindOf(beast).carries(beast, name) && Math.hypot(...at) > 0.3 * beast.high).map(([name, { at }]) => ({ wrong: `the part '${name}' is ${of1(Math.hypot(...at))} m from its ${name}: its at is measured from there, [0, 0, 0] being in the hand, on the head or the back, and not from the ground` })) : [])];
 /** What is driven on wheels and has none that turn. */
 const wheelless = ({ does, recipe }) => (does?.drives?.how === 'roll' && !recipe.beast && !wheelsOf(recipe).length ? [{ note: 'it is driven on wheels and has none that turn: make each with kit.wheel({at: [x, r, z], r}), which is a part that turns and steers by itself' }] : []);

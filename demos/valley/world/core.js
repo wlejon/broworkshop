@@ -389,7 +389,10 @@ export function start(rules, things) {
             const t = Date.now();
             if (p.me.riding?.seat !== undefined) delete p.me.seat;
             delete p.me.riding;
+            // (It may ask after its parts before it has moved any.)
+            p.me.parts ??= {};
             p.code[how](p.me, p.view, seconds);
+            if (p.me.parts && !Object.keys(p.me.parts).length) delete p.me.parts;
             delete p.me.pressed;
             delete p.me.struck;
             p.spent += Date.now() - t;

@@ -166,6 +166,32 @@ await test('a machine made in the chamber stands clear of what is there, and is 
     // (How fast it goes was said, and is kept.)
     eq(drivenAs(valley.recipes.truck, { drives: { speed: 4 } }), { drives: { how: 'roll', seat: 'driver', speed: 4 } });
     eq([drivenAs(valley.recipes.truck, { drives: { how: 'walk' } }), drivenAs(chamber.recipes.box, null)], [null, null]);
+    // (A fork lift said to stand where it is rolls; a gun on wheels said to roll stands.)
+    const of = async (maker) => { const t = await shop.test('one', { name: 'one', text: `export function look(kit) { kit.${maker}({}); }` }); t.drop(); eq(t.wrong, [], maker); return t.recipe; };
+    eq(drivenAs(await of('forklift'), { drives: { how: 'work', speed: 3 } }), { drives: { how: 'roll', seat: 'driver', speed: 3 } });
+    eq(drivenAs(await of('cannon'), { drives: { how: 'roll' } }), { drives: { how: 'work', seat: 'driver' } });
+    eq(drivenAs(await of('digger'), { drives: { how: 'roll' } }), null);
+    await of('catapult');
+});
+
+await test('a gun whose barrel does not turn, or that shoots from beside it, is sent back with what to do; and a place told inside a part is on it', async () => {
+    const gun = (barrel, spot, more = '') => `export function look(kit) { kit.box([1, 1, 1], { at: [0, 0.5, 0], of: 'oak' }); kit.seat({ at: [0, 1, -0.8], name: 'gunner' }); kit.box([0.5, 1, 0.5], { at: [0, 0.5, -0.8], of: 'oak' });
+        kit.part('mount', { at: [0, 1, 0], by: 'turn', yaw: [0, 6] }, (k) => k.box([0.6, 0.3, 0.6], { at: [0, 0.15, 0], of: 'oak' }));
+        kit.part('barrel', { at: [0, 1.4, 0], by: 'raise', tilt: [0.1, -0.6]${barrel} }, (k) => { k.tube([[0, 0, -0.6], [0, 0, 1.6]], 0.12, { of: 'iron' }); ${more} }); ${spot} }`;
+    const make = (id, code) => serve('chamber', 'A gun here', does('make', { id, name: `the ${id}`, x: 0, z: -40, yaw: 0, code }));
+    for (const [barrel, spot, more, says] of [
+        ["", '', "k.spot('muzzle', [0, 0, 1.6], { shoots: 'shot' });", /on: 'mount' of 'barrel'/],
+        [", on: 'mount'", "kit.spot('muzzle', [0, 0, 1.6], { part: 'mount', shoots: 'shot' });", '', /tell it inside 'barrel'/],
+        [", on: 'mount'", "kit.spot('muzzle', [0, 0, 1.6], { part: 'barrel', shoots: 'shot' });", '', /m from the part 'barrel', whose front end is about -?0(\.1)?, 1\.[345], 1\.6 of/],
+    ]) {
+        const t = await shop.test('bad', { name: 'bad', text: gun(barrel, spot, more) });
+        t.drop();
+        check(says.test(t.wrong.join()), `${says}: ${t.wrong}`);
+    }
+    await make('gun', gun(", on: 'mount'", '', "k.spot('muzzle', [0, 0, 1.6], { shoots: 'shot' });"));
+    eq(chamber.things.gun.does, { drives: { how: 'work', seat: 'gunner' } });
+    const { at, part } = chamber.recipes.gun.spots.muzzle;
+    eq([at, part], [[0, 1.4, 1.6], 'barrel']);
 });
 
 clearInterval(ticking);

@@ -15,6 +15,11 @@ export const ALSO = {
     potion: ['potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping'], flask: ['potion of flight', 'potion of haste'], elixir: ['potion of flight', 'potion of haste'], gem: ['crystals'], crystal: ['crystals'], treasure: ['chest'],
     boat: ['boat', 'ship'], sailboat: ['ship'], oak: ['tree'], pine: ['tree'], birch: ['tree'], willow: ['tree'], bush: ['tree'], rose: ['flowers'], tulip: ['flowers'], sunflower: ['flowers'], flower: ['flowers'], daisy: ['flowers'], poppy: ['flowers'], lamp: ['lantern'], logs: ['woodpile'], bench: ['table'], picnic: ['feast'], banquet: ['feast'],
 };
+/** What the machines that are worked do, whole as they are. */
+const WORKS = {
+    cannon: 'on its wooden carriage, turned, tilted and fired from its seat', catapult: 'turned, wound and let fly from its seat', 'fork lift': 'driven, its forks lifted and lowered by the driver, taking things up and setting them down',
+    crane: 'its jib turned, its hook run out, let down and made fast by the driver', digger: 'driven, its arm and bucket worked by the driver, digging the ground',
+};
 /** Kinds' names that are something else in "makes me a giant". */
 const ADJECTIVES = ['giant', 'ruin', 'circle', 'target', 'orb'];
 /** How many are told of at the most. */
@@ -40,6 +45,6 @@ export function kindsIn(text) {
 export function nearLine(text) {
     const all = kindsIn(text);
     if (!all.length) return '';
-    const each = all.map((k) => { const { make, is, does } = KINDS[k]; return `'${k}' (kit.${make}${Object.keys(is).length && JSON.stringify(is).length < 160 ? `, with ${JSON.stringify(is)}` : ''}${does.drunk ? `, gives ${does.drunk.gives}` : ''})`; });
+    const each = all.map((k) => { const { make, is, does } = KINDS[k]; return `'${k}' (kit.${make}${Object.keys(is).length && JSON.stringify(is).length < 160 ? `, with ${JSON.stringify(is)}` : ''}${does.drunk ? `, gives ${does.drunk.gives}` : ''}${WORKS[k] ? `: ${WORKS[k]}, all of it there already` : ''})`; });
     return `(If they want one of these made or put, it is ready-made: ${each.join('; ')}. Then put it, with options for what is to be otherwise, its colours and measures as its maker takes them. Make by hand only what none of these can be.)`;
 }

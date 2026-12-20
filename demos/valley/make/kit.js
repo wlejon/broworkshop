@@ -239,7 +239,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** A place on it where another thing can be, by name: `at` is under its feet, `yaw` the way it faces there, and `seat` how high over `at` it sits, if it does (world.ride in core.js). */
         spot(name, at, o) {
-            if (part) throw new Error(`spot ${name} is not told inside a part (${part})`);
+            // (Told inside a part it is on that, and measured from its pivot as all else there is.)
+            if (part) [at, o] = [want.at(at, `spot ${name}'s at`).map((v, i) => v + parts[part].at[i]), { ...o, part }];
             if (typeof name !== 'string' || !/^[\w -]{1,40}$/.test(name)) throw new TypeError(`spot: its name must be a word or a few, not ${say(name)}`);
             if (Object.keys(spots).length >= 24) throw new RangeError('a thing has 24 spots at most');
             for (const k of Object.keys(o ?? {})) if (!['yaw', 'seat', 'part', 'shoots', 'speed', 'way'].includes(k)) throw new TypeError(`spot has no option ${k}; it has yaw, seat, part, shoots, speed, way`);
