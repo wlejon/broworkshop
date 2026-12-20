@@ -19,6 +19,8 @@ import { castle } from "/app/make/castle.js";
 import { lute } from "/app/make/lute.js";
 import { string } from "/app/make/string.js";
 import { loft, propeller, seat, wheel, wing } from "/app/make/parts.js";
+import { bike } from "/app/make/bike.js";
+import { rails, train } from "/app/make/train.js";
 import { path } from "/app/make/path.js";
 import { plane } from "/app/make/plane.js";
 import { heap } from "/app/make/heap.js";
@@ -119,7 +121,7 @@ const options = (o, what, known) => {
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
     const makes = [], lights = [], airs = [], parts = {}, spots = {}, chance = random(seed * 6151 + 5);
-    let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null;
+    let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null, track = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
@@ -245,6 +247,26 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         plane(o) {
             if (part) throw new Error(`a plane is not made inside a part (${part})`);
             return plane(kit, o ?? {}, want, say);
+        },
+        /** A motorcycle or a bicycle, on its two wheels (make/bike.js). Returns how high one sits. */
+        bike(o) {
+            nightly = true;
+            if (part) throw new Error(`a bike is not made inside a part (${part})`);
+            return bike(kit, o ?? {}, want, say);
+        },
+        /** A train's engine, a carriage or a wagon (make/train.js). Returns how long it is. */
+        train(o) {
+            nightly = true;
+            if (part) throw new Error(`a train is not made inside a part (${part})`);
+            return train(kit, o ?? {}, want, say, { crank: (n, how) => { parts[n].crank = how; } });
+        },
+        /** Rails over the ground, for a train to run on (make/train.js). Returns how long they are. */
+        rails(o) {
+            if (part) throw new Error(`rails are not laid inside a part (${part})`);
+            if (track) throw new Error('a thing is one line of rails: lay each as a thing of its own');
+            const got = rails(kit, o ?? {}, want, say);
+            track = got.line;
+            return { long: got.long };
         },
         /** A wheel with its tyre, a part that turns as the thing goes (make/parts.js). Returns its part's name. */
         wheel(o) { return wheel(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts, born: (n, more) => Object.assign(parts[n], more) }); },
@@ -401,7 +423,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

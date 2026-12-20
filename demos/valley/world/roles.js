@@ -5,7 +5,8 @@
 import { KINDS } from "/app/make/kinds.js";
 import { wrongWithAct } from "/app/world/acts.js";
 import { NOISES, SPELLS, isColor } from "/app/world/spells.js";
-import { rolls } from "/app/world/wheels.js";
+import { nearestOn, putOn } from "/app/world/track.js";
+import { rolls, wheelsOf } from "/app/world/wheels.js";
 
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const number = (least, most) => (v) => (Number.isFinite(v) && v >= least && v <= most ? null : `a number from ${least} to ${most}`);
@@ -29,6 +30,7 @@ export const ROLES = {
     patrols: { says: 'walks from one place to the next, round and round', goes: true, has: { way: (v) => (Array.isArray(v) && v.length > 1 && v.length < 40 && v.every((p) => !place(p)) ? null : 'a list of places [[x, z], ...]'), speed: number(0.1, 20) } },
     circles: { says: 'flies round over where it was put', goes: true, has: { wide: number(3, 200), up: number(1, 150), speed: number(1, 40) } },
     pulled: { says: 'is drawn along behind by, the id of what it is hitched to', goes: true, has: { by: word, back: number(0, 10), shaft: number(0.2, 20) } },
+    runs: { says: 'a train: goes along the rails on, the id of a thing made with kit.rails, at speed; round and round, or to their end and back, where it waits s', goes: true, has: { on: word, speed: number(0.3, 20), waits: number(0, 600) } },
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
     opens: { says: 'its doors and gates open for whoever comes near', has: { near: number(0.5, 20) } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
@@ -53,7 +55,7 @@ export function wrongWithDoes(does, there = () => true) {
     }
     const moves = Object.keys(does).filter((role) => ROLES[role].goes);
     if (moves.length > 1) return `it cannot go about in two ways at once: ${moves.join(' and ')}`;
-    for (const [role, key] of [['pulled', 'by'], ['sits', 'on']]) if (does[role] && (!does[role][key] || !there(does[role][key]))) return `${role}: say ${key}, the id of a thing that is there`;
+    for (const [role, key] of [['pulled', 'by'], ['sits', 'on'], ['runs', 'on']]) if (does[role] && (!does[role][key] || !there(does[role][key]))) return `${role}: say ${key}, the id of a thing that is there`;
     if (does.patrols && !does.patrols.way) return 'patrols: say its way, [[x, z], ...]';
     if (does.casts && !does.casts.spell) return `casts: say spell: ${Object.keys(SPELLS).join(', ')}`;
     if (does.answers && !does.answers.how) return "answers: say how: falls, swings, spins or lights";
@@ -80,6 +82,15 @@ export function trails(me, by, { back = 0.9, shaft = 2.2 }, ground) {
     const x = hx - shaft * Math.sin(toward), z = hz - shaft * Math.cos(toward), s = Math.sin(toward), c = Math.cos(toward), on = (x - me.x) * s + (z - me.z) * c;
     me.stride = (me.stride ?? 0) + (Math.abs(on) < 3 ? on : 0);
     Object.assign(me, { x, z, y: ground(x, z), yaw: toward, tilt: -Math.atan2(ground(x + 0.8 * s, z + 0.8 * c) - ground(x - 0.8 * s, z - 0.8 * c), 1.6) });
+}
+
+/** `me` is `s` m along the rails `track`, which are the thing `on`; its wheels have turned as far as it has come. */
+function railed(me, world, track, on, s, recipe) {
+    const was = me.rail?.on === on ? me.rail : { v: 0, way: 1, waits: 0 }, { long, ring } = track, at = ring ? ((s % long) + long) % long : s, gone = was.s === undefined ? 0 : at - was.s, on1 = ring && Math.abs(gone) > long / 2 ? gone - Math.sign(gone) * long : gone, yaw = me.yaw;
+    putOn(me, track, at, apartOf(recipe), (x, z) => Math.max(0, world.ground(x, z)));
+    if (Math.abs(on1) < 10) me.stride = (me.stride ?? 0) + on1;
+    me.turn = bent(me.yaw - yaw);
+    me.rail = { ...was, on, s: at, x: me.x, z: me.z };
 }
 
 /** Go about near home: for a while to a place, and for a while there. */
@@ -123,7 +134,31 @@ const DO = {
     },
     patrols(me, world, dt, { way, speed = 1.2 }) { me.next = (me.next ?? 0) % way.length; if (world.walk(way[me.next], speed, dt)) me.next = (me.next + 1) % way.length; },
     circles(me, world, dt, { wide = 20, up = 15, speed = 8 }) { me.home ??= { x: me.x, z: me.z }; world.circle(me.home, { wide, up, speed }, dt); },
-    pulled(me, world, dt, o, p) { const by = world.thing(o.by); if (by) { trails(me, by, { ...hitchOf(p.recipe, by), ...o }, (x, z) => Math.max(0, world.ground(x, z))); rolls(me, p.recipe); } },
+    pulled(me, world, dt, o, p) {
+        const by = world.thing(o.by), track = by?.rail && world.track(by.rail.on);
+        if (!by) return;
+        const { back = 0.9, shaft = 2.2 } = { ...hitchOf(p.recipe, by), ...o };
+        if (track) { railed(me, world, track, by.rail.on, by.rail.s - back - shaft, p.recipe); me.going = by.going; } else { me.rail = null; trails(me, by, { back, shaft }, (x, z) => Math.max(0, world.ground(x, z))); }
+        rolls(me, p.recipe);
+    },
+    runs(me, world, dt, { on, speed = 6, waits = 6 }, p) {
+        const track = world.track(on);
+        if (!track) { me.going = 0; return; }
+        const { long, ring } = track, near = (a) => nearestOn(track, a.x, a.z);
+        // (Set down or driven somewhere else, it goes on from where the rails are nearest.)
+        if (me.rail?.on !== track.id || Math.hypot(me.x - me.rail.x, me.z - me.rail.z) > 1.5) me.rail = { on: track.id, s: near(me), v: 0, way: 1, waits: 1 };
+        // Off and up to its speed; and, on rails that end, to a stand before the end of them, with all it draws, and back again.
+        const r = me.rail, tail = ring ? 0 : Math.max(0.5 * p.size[2], ...world.things.filter((t) => t.rail?.on === track.id).map((t) => r.s - t.rail.s + 0.5 * t.wide));
+        const from = Math.min(tail, 0.8 * long), to = Math.max(from, long - 0.5 * p.size[2]), left = ring ? Infinity : r.way > 0 ? to - r.s : r.s - from;
+        if ((r.waits = Math.max(0, r.waits - dt)) > 0) r.v = 0;
+        else if (left <= 0.05) { r.way = -r.way; r.waits = waits; r.v = 0; }
+        else { if (r.v === 0 && dt < 1) world.sound('whistle', { loud: 1.2 }); r.v = Math.min(speed, r.v + 0.5 * dt, Math.max(0.3, Math.sqrt(2 * 0.7 * Math.max(0, left)))); }
+        // (Of hours gone by only where it might be by now is wanted.)
+        const s = r.s + r.way * r.v * Math.min(dt, 60);
+        railed(me, world, track, track.id, ring ? s : Math.max(from, Math.min(to, s)), p.recipe);
+        me.going = r.way * r.v;
+        rolls(me, p.recipe);
+    },
     sits(me, world, dt, { on, place = 'seat' }) { world.ride(on, place); },
     opens(me, world, dt, { near = 3.5 }, p) {
         const by = world.visitor && world.visitor.away < near + 0.5 * Math.max(p.size[0], p.size[2]);
@@ -169,7 +204,11 @@ export function tipOf(me, recipe, size) {
 }
 
 /** Where a thing of `recipe` is hitched: how far before its middle; and `by`, how far behind its own. */
-export const hitchOf = (recipe, by) => ({ ...(recipe.spots?.hitch ? { shaft: recipe.spots.hitch.at[2] } : {}), ...(by?.wide ? { back: 0.12 * by.wide } : {}) });
+export const hitchOf = (recipe, by) => ({ ...(recipe.spots?.hitch ? { shaft: recipe.spots.hitch.at[2] } : {}), ...(by?.behind ? { back: by.behind } : by?.wide ? { back: 0.12 * by.wide } : {}) });
+/** How far behind its middle what `recipe` draws is coupled to it, m, if it has a place for that. */
+export const behindOf = (recipe) => (recipe.spots?.coupling ? -recipe.spots.coupling.at[2] : null);
+/** m between the middles of what `recipe` stands on before and behind. */
+const apartOf = (recipe) => { const zs = wheelsOf(recipe).map((w) => w.z); return zs.length ? Math.max(0.6, 0.72 * (Math.max(...zs) - Math.min(...zs))) : 1.5; };
 
 /** The step of a thing that has `does`: its own, `step`, and then its roles. `p` is it as core.js has it. */
 export const stepWith = (does, step, p) => (me, world, dt) => {

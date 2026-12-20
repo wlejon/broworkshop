@@ -5,6 +5,7 @@ import { check, eq, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { ROLES, given, wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
+import { curveOf, laidAt } from "/app/world/track.js";
 import { live, made, refused, soon } from "/app/tests/worlds.js";
 
 const m = made(), host = await m.open(), land = createLand([]);
@@ -76,6 +77,32 @@ await test('a panel shows what it is to, and what is pressed on it is told', asy
     check(/^\d\d:\d\d/.test(at('panel').panel.text) && at('panel').panel.compass === true, JSON.stringify(at('panel').panel));
     const e = await refused(host.change({ thing: 'bad', put: { name: 'bad', x: 0, z: 0, yaw: 0, text: 'export function step(me) { me.panel = { table: [] }; }' } }));
     check(/me\.panel has no table/.test(e.message), e.message);
+});
+
+await test('a train runs on its rails with all it draws, round and round, or to their end and back', async () => {
+    const line = (id, x, options) => put('rails', { id, x, z: -150, options }), off = (t, track) => Math.min(...track.pts.map(([x, z]) => Math.hypot(x - t.x, z - t.z)));
+    await line('ring', 0, { wide: 34, deep: 24 });
+    await put('train', { id: 'loco', x: 17, z: -150, does: { runs: { on: 'ring', speed: 8 } } });
+    await put('carriage', { id: 'coach', x: 17, z: -160, does: { pulled: { by: 'loco' } } });
+    const ring = laidAt(curveOf(host.recipes.ring.track), at('ring'));
+    let gone = 0, was = null;
+    for (let t = 0; t < 24; t += 1) {
+        await live(m, host, 1, () => null, 0.25);
+        const { loco, coach } = host.world.things, apart = Math.hypot(loco.x - coach.x, loco.z - coach.z);
+        check(off(loco, ring) < 0.8 && off(coach, ring) < 0.8, `off the rails: ${off(loco, ring)}, ${off(coach, ring)}`);
+        check(apart > 5 && apart < 10.5, `${apart} m from each other`);
+        if (was) gone += Math.hypot(loco.x - was.x, loco.z - was.z);
+        was = { ...loco };
+    }
+    check(gone > 1.2 * ring.long, `it went ${gone} m of a ring of ${ring.long}`);
+    // On rails that end.
+    await line('branch', 60, { line: [[0, -30], [4, 0], [0, 30]] });
+    await host.change({ thing: 'loco', put: { ...host.things.loco, x: 60, z: -150, does: { runs: { on: 'branch', speed: 8, waits: 1 } } } });
+    let least = 99, most = 0, back = false;
+    for (let t = 0; t < 40; t += 1) { await live(m, host, 1, () => null, 0.25); const { s } = at('loco').rail; least = Math.min(least, s); most = Math.max(most, s); back ||= at('loco').going < -1; }
+    const { long } = curveOf(host.recipes.branch.track);
+    check(back && most > long - 5 && most < long && least > 2 && at('coach').rail.s > 0, `between ${least} and ${most} of ${long}; ${JSON.stringify(at('coach').rail)}`);
+    for (const id of ['coach', 'loco', 'ring', 'branch']) await host.change({ thing: id, put: null });
 });
 
 await test('what is wrong with a role is said in words', async () => {

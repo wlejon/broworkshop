@@ -4,7 +4,7 @@
 // which it pulls (world/works.js) and is heard (sounds/engines.js).
 import { known } from "/app/make/parts.js";
 
-const KNOWN = ['at', 'fuel', 'cylinders', 'layout', 'litres', 'power', 'idle', 'redline', 'muffled', 'pipe', 'gears', 'mass', 'tint', 'trim', 'size', 'hidden', 'trumpets'];
+const KNOWN = ['at', 'fuel', 'cylinders', 'layout', 'litres', 'power', 'idle', 'redline', 'muffled', 'pipe', 'gears', 'mass', 'tint', 'trim', 'size', 'hidden', 'trumpets', 'fan'];
 export const FUELS = ['petrol', 'diesel', 'steam', 'electric', 'jet'], LAYOUTS = ['line', 'vee', 'flat', 'radial'];
 const SIDE = Math.PI / 2, TURN = 2 * Math.PI;
 
@@ -115,6 +115,7 @@ export function engine(kit, o, want, say, { inside, taken, born }) {
         if (o.trumpets) for (let i = 0; i < rows; i++) for (const s of layout === 'line' ? [0] : [-0.5, 0.5]) kit.turned([[0.36 * b, 0], [0.34 * b, 0.9 * b], [0.4 * b, 1.3 * b], [0.6 * b, 1.55 * b], [0.55 * b, 1.55 * b], [0.3 * b, 1.1 * b], [0, 0.9 * b]], { at: [top[0] + s * 1.2 * b, top[1], Z + each(i)], ...steel });
         else if (layout === 'line') kit.box([1.2 * b, 1.1 * b, 0.8 * long], { at: on(0, 2.9 * b, -1.35 * b, 0), ease: 0.3 * b, ...trim });
         else { const r = Math.min(1.7 * b, 0.4 * long); kit.turned([[0.5 * b, -0.6 * b], [0.5 * b, 0], [r, 0], [r, 0.75 * b], [0.85 * r, 0.85 * b], [0, 0.85 * b]], { at: top, ...trim }); }
+        if (o.fan === false) return;
         // At its front what it drives by its belt; behind it its flywheel, in its bell.
         for (const [x, y, r] of [[0, shaft, 0.75 * b], [-1 * b, shaft + 1.5 * b, 0.42 * b], [0.95 * b, shaft + 1.7 * b, 0.36 * b]]) kit.turned([[0, 0], [r, 0], [r * 0.85, 0.1 * b], [r, 0.2 * b], [0, 0.2 * b]], { at: at(x, y, long / 2), tilt: SIDE, ...steel });
         kit.tube([at(0, shaft - 0.75 * b, long / 2 + 0.1 * b), at(-1.35 * b, shaft + 1.4 * b, long / 2 + 0.1 * b), at(-0.9 * b, shaft + 1.95 * b, long / 2 + 0.1 * b), at(1.1 * b, shaft + 2.05 * b, long / 2 + 0.1 * b), at(1.25 * b, shaft + 1.4 * b, long / 2 + 0.1 * b)], 0.06 * b, { closed: true, ...black });

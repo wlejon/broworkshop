@@ -4,9 +4,9 @@
 // has it (hub.js, core.js); what it draws comes after it here too.
 import { beastEye } from "/app/make/beast.js";
 import { placesOn } from "/app/make/bodies.js";
-import { hitchOf, tipOf, trails } from "/app/world/roles.js";
+import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
-import { placeOn, rollOn, rolls, wheelsOf } from "/app/world/wheels.js";
+import { goesOnWheels, placeOn, rollOn, rolls } from "/app/world/wheels.js";
 import { spins } from "/app/world/works.js";
 
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -41,7 +41,7 @@ export function createSelf(place) {
     const wayOf = (id) => { const d = host.things[id]?.does?.drives, how = self.how ?? d?.how ?? (winged(id) ? 'fly' : 'walk'), [walk, run] = PACES[how] ?? PACES.walk; return { how, speed: self.speed ?? d?.speed ?? walk, run: self.run ?? d?.run ?? run }; };
     /** Whether `id` has an engine's propeller: it flies only as fast as it must. */
     const planes = (id) => !winged(id) && Object.keys(host.recipes[id]?.parts ?? {}).some((name) => /^prop/.test(name));
-    const motors = (id) => wayOf(id).how === 'roll' && wheelsOf(host.recipes[id]).length > 2 || planes(id);
+    const motors = (id) => wayOf(id).how === 'roll' && goesOnWheels(host.recipes[id]) || planes(id);
     /** How wide, high and deep the thing `id` is by itself. */
     const boxOf = (id) => { const b = things.shown.get(id)?.body?.box; return b ? [b[3] - b[0], b[4] - b[1], b[5] - b[2]] : [1.8, 1.4, 4]; };
     /** One's view goes round with what one drives, and back behind it when one has not looked about for a while. */
@@ -84,7 +84,7 @@ export function createSelf(place) {
     /** On to what comes after the thing `id`, all that it draws. */
     const draw = (id, me, depth = 0) => {
         for (const [other, t] of Object.entries(host.things)) if (t.does?.pulled?.by === id && depth < 5 && there(other)) {
-            const it = all.get(other) ?? { ...host.world.things[other], now: true }, at = { ...me, wide: Math.max(sizeOf(id).long, 0.1) };
+            const it = all.get(other) ?? { ...host.world.things[other], now: true }, at = { ...me, wide: Math.max(sizeOf(id).long, 0.1), behind: behindOf(host.recipes[id]) };
             all.set(other, it);
             trails(it, at, { ...hitchOf(host.recipes[other], at), ...t.does.pulled }, (x, z) => Math.max(0, land.landAt(x, z)));
             rolls(it, host.recipes[other]);
@@ -245,7 +245,7 @@ export function createSelf(place) {
         /** Get on what is near or take it up, or off what one is on; put down what one carries; or be oneself again. */
         mount() {
             const { near } = me, usual = { as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null };
-            if (carries) lay(); else if (near?.takes) { carries = near.id; own.delete(near.id); } else if (held()) me.become(usual); else if (near) me.become({ ...usual, on: near.id });
+            if (carries) lay(); else if (near?.takes) { carries = near.id; own.delete(near.id); } else if (held()) me.become(usual); else if (near) me.become({ ...usual, on: near.id, ...(host.things[leads(near.id)]?.does?.runs ? { how: 'ride' } : {}) });
             return near;
         },
         /** See oneself from behind, or out of one's own eyes. */

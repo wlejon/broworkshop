@@ -208,7 +208,11 @@ over a grid of points, of which `kit.ship` (`make/ship.js`, a rowing boat to a
 galleon) has its planks and sails and `kit.balloon` (`make/balloon.js`) its
 envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels turn.
 `kit.car` (`make/car.js`) is a motor car in five styles and `kit.plane`
-(`make/plane.js`) an aeroplane; other machines are put together of the parts in
+(`make/plane.js`) an aeroplane. `kit.bike` (`make/bike.js`) is a motorcycle in
+three styles or a bicycle: it steers by its fork and leans into its bends.
+`kit.train` (`make/train.js`) is a steam engine, its rods going round with its
+wheels, a carriage or a wagon, and `kit.rails` lays the line it runs on with the
+role `runs` (`world/track.js`), in a ring or to the end and back. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
 and `propeller`.
 

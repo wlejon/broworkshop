@@ -70,6 +70,16 @@ export const KINDS = {
     truck: build('the truck', 'car', { style: 'truck', tint: [0.12, 0.3, 0.42] }, motor(10, 22)),
     van: build('the van', 'car', { style: 'van', tint: [0.86, 0.84, 0.76] }, motor(10, 20)),
     jeep: build('the jeep', 'car', { style: 'jeep', tint: [0.28, 0.32, 0.17] }, motor(10, 22)),
+    'hot rod': build('the hot rod', 'car', { style: 'sports', bonnet: false, open: true, tint: [0.72, 0.16, 0.03], engine: { cylinders: 8, litres: 6.5, trumpets: true, muffled: 0.08 } }, motor(14, 34)),
+    'electric car': build('the electric car', 'car', { tint: [0.62, 0.68, 0.72], engine: { fuel: 'electric' }, gears: 1 }, motor(13, 32)),
+    motorbike: build('the motorbike', 'bike', {}, motor(12, 32)),
+    chopper: build('the chopper', 'bike', { style: 'chopper' }, motor(11, 26)),
+    'racing bike': build('the racing bike', 'bike', { style: 'racer' }, motor(16, 42)),
+    bicycle: build('the bicycle', 'bike', { style: 'bicycle' }, motor(5, 10)),
+    rails: build('the rails', 'rails', {}),
+    train: build('the train', 'train', {}, motor(6, 16)),
+    carriage: build('the carriage', 'train', { kind: 'carriage' }, { drives: { how: 'roll', speed: 2, run: 5, seat: 'seat 1' } }),
+    wagon: build('the wagon', 'train', { kind: 'wagon' }),
     plane: build('the plane', 'plane', {}, { drives: { how: 'fly', speed: 18, run: 34, seat: 'pilot' } }),
     table: build('the table', 'table', {}),
     feast: build('the feast', 'table', { laid: true, long: 4 }),
@@ -98,7 +108,7 @@ for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if
 // (What belongs in the stream.)
 for (const k of ['bridge', 'ship', 'boat']) KINDS[k].wet = true;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
-export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9 })[kind] ?? 4;
+export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, circle: 5 })[kind] ?? 4;
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 /** `a` with what `b` says otherwise, within its groups too. */

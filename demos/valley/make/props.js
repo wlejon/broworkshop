@@ -2,6 +2,7 @@
 // numbers and its colour, as whoever has it in hand is shown it: for each of
 // the kit's makers its measures, with what they are if nothing is said of them.
 import { TOLD } from "/app/make/beast.js";
+import { STYLES as BIKE_STYLES } from "/app/make/bike.js";
 import { STYLES } from "/app/make/car.js";
 import { KINDS, over } from "/app/make/kinds.js";
 import { HIGHS } from "/app/make/magic.js";
@@ -17,6 +18,8 @@ const MEASURES = {
     bridge: [['wide', 'Width', 2.4, 1, 8], ['arches', 'Arches', 1, 1, 7]],
     cart: [['long', 'Length', 1.9, 0.8, 8], ['wide', 'Width', 1.35, 0.6, 4], ['wheel', 'Wheels', 0.6, 0.15, 1.6], ['sides', 'Sides', 0.4, 0, 2]],
     car: [['long', 'Length', 4.3, 2.4, 12], ['wide', 'Width', 1.78, 1.1, 3], ['high', 'Height', 1.42, 0.9, 3.6], ['wheel', 'Wheels', 0.33, 0.2, 1]],
+    bike: [['long', 'Length', 2.1, 1.3, 3.6]],
+    rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],
     table: [['long', 'Length', 3, 0.8, 12]],
     tree: [['high', 'Height', 7, 1, 25], ['leaves', 'Leaves', 1, 0, 1]],
@@ -42,7 +45,7 @@ const within = (path, v) => path.split('.').reduceRight((inner, k) => ({ [k]: in
 /** The measures of a thing of `kind` with `options`: [{ key, label, value, least, most, whole }]; none of what is none. */
 export function measuresOf(kind, options = {}) {
     const { make, is } = KINDS[kind] ?? {}, now = over(is ?? {}, options);
-    const own = make === 'car' ? STYLES[now.style ?? 'saloon'] : {};
+    const own = make === 'car' ? STYLES[now.style ?? 'saloon'] : make === 'bike' ? BIKE_STYLES[now.style ?? 'roadster'] : {};
     return (MEASURES[make] ?? []).map(([key, label, usual, least, most]) => {
         if (make === 'magic') [usual, least, most] = HIGHS[now.kind ?? 'staff'];
         // (A bird told how long it is has a span that goes with that.)

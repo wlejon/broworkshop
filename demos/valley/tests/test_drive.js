@@ -108,5 +108,42 @@ await test('a plane takes a run, flies, and left in the air comes down by itself
     check(!plane.air && !plane.going && plane.y - ground(plane.x, plane.z) < 1.2, `it is down: ${JSON.stringify(plane)}`);
     check(feet('plane').every((v) => Math.abs(v) < 0.25), `on its wheels: ${feet('plane').map((v) => v.toFixed(2))}`);
 });
+await test('a motorbike steers by its fork, leans into its bends, and stands up straight', async () => {
+    await put('bike', 'motorbike', 34, -60, 0);
+    await p.shown();
+    self.become({ on: 'bike' });
+    cam.yaw = Math.PI;
+    await hold(['w'], 4);
+    check(me('bike').going > 6 && Math.abs(me('bike').roll) < 0.15, `straight on it is upright: ${JSON.stringify(me('bike'))}`);
+    await hold(['w', 'd'], 1);
+    const { roll, yaw, parts } = me('bike'), [x] = placeOn({ x: 0, y: 0, z: 0, yaw: 0, roll }, [0, 1, 0]);
+    look('drive-bike');
+    check(yaw < -0.15 && x < -0.12, `to its right, leaning to it: yaw ${yaw.toFixed(2)}, its top ${x.toFixed(2)} m over`);
+    const body = p.things.shown.get('bike').body.parts, fork = body.get('fork'), front = body.get('wheel 2');
+    check(fork.now.yaw < -0.02 && Math.abs(front.now.yaw - fork.now.yaw) < 1e-6 && front.now.x < 0, `its wheel goes round with its fork: ${JSON.stringify([fork.now, front.now, parts])}`);
+    await hold([' '], 3);
+    check(Math.abs(me('bike').roll) < 0.15 && me('bike').going === 0, 'stopped, it stands');
+    press('e');
+});
+
+await test('one rides along on a train, whose rods go with its wheels', async () => {
+    await put('line', 'rails', 0, -150, 0);
+    for (const [id, kind, does] of [['loco', 'train', { runs: { on: 'line', speed: 5 }, drives: { how: 'roll' } }], ['coach', 'carriage', { pulled: { by: 'loco' }, drives: { how: 'roll' } }]]) await host.change({ thing: id, put: { name: kind, text: moduleOf(kind), x: 17, z: -150, yaw: 0, does } });
+    await p.shown();
+    await hold([], 6);
+    const coach = me('coach');
+    self.become({ at: [coach.x + 1.5, coach.z] });
+    await hold([], 0.1);
+    press('e');
+    await hold([], 4);
+    look('drive-train');
+    check(/^(loco|coach)$/.test(self.other ? 'coach' : '') && Math.hypot(cam.eye[0] - me('coach').x, cam.eye[2] - me('coach').z) < 9, `one is aboard, and goes with it: ${JSON.stringify([cam.eye, me('coach')])}`);
+    const parts = p.things.shown.get('loco').body.parts;
+    for (const side of ['left', 'right']) {
+        const { wheel, r, turn } = host.recipes.loco.parts[`${side} rod`].crank, { tilt } = parts.get(wheel).now, { y, z } = parts.get(`${side} rod`).now;
+        check(Math.abs(tilt) > 3 && Math.hypot(y - r * Math.cos(tilt + turn), z - r * Math.sin(tilt + turn)) < 1e-6, `the ${side} rod is where its pin is: ${JSON.stringify([y, z, tilt])}`);
+    }
+    press('e');
+});
 host.close();
 done('valley: driving');

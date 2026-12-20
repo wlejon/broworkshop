@@ -9,17 +9,46 @@ export function known(o, what, all, say) {
     return o;
 }
 const LAID = Math.PI / 2;
+/** What a wheel can be: one with a car's tyre, one with wires in it, one of iron for rails. */
+export const WHEELS = ['tyre', 'wire', 'iron'];
 
 /** A wheel with its tyre, its axle along x and its middle at `at`: the part `name`, by which it is known for a wheel. */
 export function wheel(kit, o, want, say, { inside, taken, born }) {
-    known(o, 'wheel', ['at', 'r', 'broad', 'spokes', 'tint', 'of', 'name'], say);
+    known(o, 'wheel', ['at', 'r', 'broad', 'spokes', 'tint', 'of', 'name', 'kind', 'pin'], say);
+    const kind = o.kind ?? 'tyre';
+    if (!WHEELS.includes(kind)) throw new TypeError(`wheel's kind must be one of ${WHEELS.join(', ')}, not ${say(kind)}`);
     if (inside) throw new Error(`a wheel is a part of its own, and is not made inside a part (${inside})`);
     const r = want.number(o.r ?? 0.33, "wheel's r", 0.04, 4), b = want.number(o.broad ?? 0.6 * r, "wheel's broad", 0.01, 3), n = want.number(o.spokes ?? 5, "wheel's spokes", 0, 24), at = want.at(o.at ?? [0, r, 0], "wheel's at");
     let name = o.name;
     for (let i = 1; !name; i++) if (!taken(`wheel ${i}`)) name = `wheel ${i}`;
     if (!/^wheel/.test(name)) throw new TypeError(`wheel: its name begins with wheel, not ${say(name)}`);
     const rim = { of: o.of ?? 'steel', ...(o.tint ? { tint: o.tint } : {}) }, h = b / 2, q = 0.68 * r;
+    const side = Math.sign(at[0]) || 1, spin = (a, d, x = 0) => [x, d * Math.cos(a), d * Math.sin(a)];
     kit.part(name, { at }, (k) => {
+        if (kind === 'wire') {
+            // A tyre round a narrow rim, and wires that cross from its hub, from one side and the other.
+            const t = h, hub = Math.max(0.018, 0.07 * r), many = r > 0.2 ? 32 : 20;
+            k.tube(Array.from({ length: 40 }, (_, i) => spin(2 * Math.PI * i / 40, r - t)), t, { closed: true, of: 'rubber' });
+            k.turned([[r - 2.05 * t - 0.012, -0.55 * t - 0.004], [r - 1.6 * t, -0.8 * t - 0.003], [r - 2.1 * t, 0], [r - 1.6 * t, 0.8 * t + 0.003], [r - 2.05 * t - 0.012, 0.55 * t + 0.004]], { roll: LAID, ...rim });
+            for (let i = 0; i < many; i++) { const a = 2 * Math.PI * i / many, s = i % 2 ? 1 : -1, d = (i % 4 < 2 ? 1 : -1) * 0.75; k.tube([spin(a + d, hub, s * (0.6 * t + 0.02)), spin(a, r - 2 * t - 0.004, s * 0.2 * t)], 0.0016 + 0.002 * t / 0.06, rim); }
+            k.turned([[0, -0.6 * t - 0.028], [hub, -0.6 * t - 0.028], [hub, -0.6 * t - 0.014], [0.6 * hub, -0.5 * t], [0.6 * hub, 0.5 * t], [hub, 0.6 * t + 0.014], [hub, 0.6 * t + 0.028], [0, 0.6 * t + 0.028]], { roll: LAID, ...rim });
+            return;
+        }
+        if (kind === 'iron') {
+            // A locomotive's: its tread with the flange inside it, spokes, a weight; and the pin its rods are on.
+            const t = 0.1 * r + 0.008, paint = { of: 'enamel', tint: o.tint ?? [0.5, 0.07, 0.05] }, face = (d) => -side * d;
+            k.turned([[r - t, face(-h)], [r, face(-h)], [r, face(0.45 * h)], [r + 0.028, face(0.6 * h)], [r + 0.024, face(h)], [r - t, face(h)], [r - t, face(-h)]], { roll: LAID, of: 'steel' });
+            k.turned([[r - 2 * t, -0.8 * h], [r - 0.95 * t, -0.8 * h], [r - 0.95 * t, 0.8 * h], [r - 2 * t, 0.8 * h], [r - 2 * t, -0.8 * h]], { roll: LAID, ...paint });
+            for (let i = 0; i < n; i++) { const a = 2 * Math.PI * (i + 0.5) / n; k.beam(spin(a, 0.12 * r), spin(a, r - 1.5 * t), { wide: 0.07 * r, thick: h, ...paint }); }
+            k.turned([[0, -1.15 * h], [0.19 * r, -1.15 * h], [0.19 * r, 1.15 * h], [0, 1.15 * h]], { roll: LAID, ...paint });
+            if (o.pin) {
+                const [out, turn] = o.pin, rows = [0, 1].map((e) => Array.from({ length: 9 }, (_, i) => { const a = turn + Math.PI + 0.62 * (i / 4 - 1); return spin(a, e ? r - 1.4 * t : 0.62 * r, side * 0.9 * h); }));
+                k.sheet(rows, { ...paint, thick: 0.5 * h, smooth: false });
+                k.turned([[0, 0], [0.16 * r, 0], [0.16 * r, 1.1 * h], [0, 1.1 * h]], { at: spin(turn, out, 0), roll: -side * LAID, ...paint });
+                k.tube([spin(turn, out, side * 0.5 * h), spin(turn, out, side * (h + 0.26 * r))], 0.055 * r, { of: 'steel' });
+            }
+            return;
+        }
         // The tyre: its tread, its shoulders, its walls; and grooves round it.
         k.turned([[q, -0.8 * h], [0.8 * r, -h], [0.94 * r, -0.94 * h], [r, -0.68 * h], [r, 0.68 * h], [0.94 * r, 0.94 * h], [0.8 * r, h], [q, 0.8 * h]], { roll: LAID, of: 'rubber' });
         for (const x of [-0.36, 0, 0.36]) k.turned([[r * 1.001, x * h - 0.045 * h], [r * 1.004, x * h], [r * 1.001, x * h + 0.045 * h]], { roll: LAID, of: 'rubber', tint: [0.03, 0.03, 0.03] });

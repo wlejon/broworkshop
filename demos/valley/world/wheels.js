@@ -10,11 +10,31 @@ const BRAKES = 9, GRIP = [8, 5], FALL = 9.8;
 /** The wheels of `recipe`: [{ name, x, z, r, low }], low being how high the foot of each is, as it was made. */
 export const wheelsOf = (recipe) => Object.entries(recipe?.parts ?? {}).filter(([name, { at, r }]) => /^wheel/.test(name) && (r ?? at[1]) > 0.02).map(([name, { at, r = at[1] }]) => ({ name, x: at[0], z: at[2], r, low: at[1] - r }));
 
-/** The wheels of `recipe` turned as far as `me` has gone, and as it is steered; and its steering wheel. */
+/** Whether `wheels` are two, one behind the other: what goes on them leans into its bends. */
+const inLine = (wheels) => wheels.length === 2 && wheels.every((w) => Math.abs(w.x) < 0.05) && Math.abs(wheels[0].z - wheels[1].z) > 0.5;
+/** Whether `recipe` has wheels it can go on by itself: more than a cart's two, or a bicycle's. */
+export const goesOnWheels = (recipe) => { const all = wheelsOf(recipe); return all.length > 2 || inLine(all); };
+
+/** The wheels of `recipe` turned as far as `me` has gone, and as it is steered; and its steering wheel, or its fork. */
 export function rolls(me, recipe) {
-    const all = wheelsOf(recipe), most = Math.max(...all.map((w) => w.z));
-    for (const { name, z, r } of all) (me.parts ??= {})[name] = { ...me.parts?.[name], tilt: (me.stride ?? 0) / r, ...(me.steer !== undefined && all.length > 2 && z > most - 0.1 && z > 0.2 ? { yaw: -me.steer } : {}) };
-    if (recipe.parts.steering) (me.parts ??= {}).steering = { ...me.parts?.steering, tilt: 0.42, roll: 3.5 * (me.steer ?? 0) };
+    const all = wheelsOf(recipe), most = Math.max(...all.map((w) => w.z)), { fork } = recipe.parts, yaw = -(me.steer ?? 0);
+    for (const { name, z, r } of all) {
+        const steers = me.steer !== undefined && (fork || all.length > 2) && z > most - 0.1 && z > 0.2, lead = steers && fork ? z - fork.at[2] : 0;
+        // (A wheel in a fork goes round its head with it.)
+        (me.parts ??= {})[name] = { ...me.parts?.[name], tilt: (me.stride ?? 0) / r, ...(steers ? { yaw, ...(lead ? { x: lead * Math.sin(yaw), z: lead * (Math.cos(yaw) - 1) } : {}) } : {}) };
+    }
+    if (fork) (me.parts ??= {}).fork = { ...me.parts?.fork, yaw };
+    if (recipe.parts.steering)(me.parts ??= {}).steering = { ...me.parts?.steering, tilt: 0.42, roll: 3.5 * (me.steer ?? 0) };
+}
+
+/**
+ * Where the part `crank` ({ wheel, r, turn, how, far }) tells of has been moved to from where it was made, its
+ * wheel being turned by `tilt`: 'round' with a pin `r` m out on it, 'slide' to and fro as that does, or 'reach'
+ * to it from what slides, `far` m before it.
+ */
+export function crankAt({ r, turn, how, far }, tilt) {
+    const y = r * Math.cos(tilt + turn), z = r * Math.sin(tilt + turn);
+    return how === 'round' ? { y, z } : how === 'slide' ? { z } : { z, tilt: Math.asin(clamp(y / far, -1, 1)) };
 }
 
 /**
@@ -98,7 +118,8 @@ export function rollOn(me, dt, { gas = 0, turn = 0, brake = false, speed, fastes
     // Its body goes by its springs: back as it draws away, down on its nose as it brakes, out in a bend.
     const draws = clamp((v - was) / Math.max(dt, 1e-3), -10, 10), k = Math.min(1, 6 * dt);
     me.bows = (me.bows ?? 0) + (clamp(-0.006 * draws, -0.05, 0.06) - (me.bows ?? 0)) * k;
-    me.leans = (me.leans ?? 0) + (clamp(0.007 * v * bends, -0.06, 0.06) - (me.leans ?? 0)) * k;
+    // (On two wheels it leans in instead, as far as it must not to fall over.)
+    me.leans = (me.leans ?? 0) + ((inLine(wheels) ? clamp(-Math.atan(v * bends / FALL), -0.8, 0.8) : clamp(0.007 * v * bends, -0.06, 0.06)) - (me.leans ?? 0)) * k;
     me.dip = (me.dip ?? 0) * (1 - Math.min(1, 5 * dt));
     const on = Math.min(1, (me.off ? 2 : 11) * dt);
     me.lies = (me.lies ?? me.tilt ?? 0) + (to.tilt - (me.lies ?? me.tilt ?? 0)) * on;

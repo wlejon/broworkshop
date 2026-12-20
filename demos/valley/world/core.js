@@ -11,9 +11,10 @@ import { kindOf, placesOn } from "/app/make/bodies.js";
 import { POSES } from "/app/make/figure.js";
 import { CELL, builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
 import { setHills } from "/app/world/hills.js";
-import { ROLES, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
+import { ROLES, behindOf, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
+import { curveOf, laidAt } from "/app/world/track.js";
 import { createCasting } from "/app/world/spells.js";
-import { liesOn, rolls, wheelsOf } from "/app/world/wheels.js";
+import { goesOnWheels, liesOn, rolls } from "/app/world/wheels.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -74,7 +75,7 @@ export function start(rules, things) {
             get things() { return [...placed].map(([id, p]) => seen(id, p)); },
         };
     };
-    const seen = (id, { name, me, size }) => ({ id, name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, wide: Math.max(size[0], size[2]), high: size[1], shown: me.shown !== false });
+    const seen = (id, { name, me, size, recipe }) => ({ id, name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, wide: Math.max(size[0], size[2]), high: size[1], shown: me.shown !== false, going: me.going ?? 0, ...(me.rail ? { rail: { on: me.rail.on, s: me.rail.s } } : {}), behind: behindOf(recipe) });
 
     /** `m` is where it rides on `its`. */
     const aboard = (m, its) => {
@@ -134,6 +135,12 @@ export function start(rules, things) {
             get things() { return about.things.filter((t) => t.id !== id); },
             /** The thing whose id or name has `name` in it, or null. */
             thing(name) { const n = String(name).toLowerCase(); return about.things.find((t) => t.id !== id && (t.id === n || t.name.toLowerCase().includes(n) || t.id.includes(n))) ?? null; },
+            /** The rails of the thing whose id or name has `name` in it, as they lie (track.js), with its `id`; or null. */
+            track(name) {
+                const to = placed.has(name) ? name : this.thing(name)?.id, p = placed.get(to);
+                if (!p?.recipe.track) return null;
+                return p.track ??= { id: to, ...laidAt(curveOf(p.recipe.track), p.me) };
+            },
             ground: (x, z) => land.landAt(x, z),
             /** The top of whatever stands there, or the ground. */
             top: (x, z) => stand(x, z),
@@ -315,7 +322,7 @@ export function start(rules, things) {
         const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, shut, strays, does: at.does, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
         // (What rolls lies on its wheels; and what was flying when it was last seen comes down.)
-        if (!made.beast && at.does?.drives && !at.does.pulled && (at.does.drives.how === 'roll' || wheelsOf(made).length > 2) && !me.air) Object.assign(me, liesOn(made, size, me, floorBut(solid)));
+        if (!made.beast && at.does?.drives && !at.does.pulled && !at.does.runs && (at.does.drives.how === 'roll' || goesOnWheels(made)) && !me.air) Object.assign(me, liesOn(made, size, me, floorBut(solid)));
         if (me.air && at.does?.drives && !at.does.circles) p.flown = true;
         if (!made.beast) solids.push(solid);
         p.view = viewOf(id);
@@ -372,7 +379,7 @@ export function start(rules, things) {
         // (Left on the ground, what has wheels stands on them there.)
         if (p.led) {
             p.led = false;
-            if (!p.recipe.beast && !p.recipe.bird && !p.does?.pulled) Object.assign(p.me, { going: 0, turn: 0 }, wheelsOf(p.recipe).length > 2 && !p.me.air ? { ...liesAt(p), steer: 0 } : {});
+            if (!p.recipe.beast && !p.recipe.bird && !p.does?.pulled) Object.assign(p.me, { going: 0, turn: 0 }, goesOnWheels(p.recipe) && !p.me.air ? { ...liesAt(p), steer: 0 } : {});
         }
         if (p.fault || !p.code[how]) return;
         if (casting.still(id)) { p.me.going = p.me.turn = 0; return; }

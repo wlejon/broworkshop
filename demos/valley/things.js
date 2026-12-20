@@ -10,6 +10,7 @@ import { beastWinging } from "/app/make/wings.js";
 import { createHides } from "/app/hides.js";
 import { wornBy, wornFrame } from "/app/make/worn.js";
 import { boxOf, treeOf } from "/app/pick.js";
+import { crankAt } from "/app/world/wheels.js";
 import { followed } from "/app/world/works.js";
 
 /** A lantern's light (`bright` 1), by the scene's reckoning. */
@@ -99,7 +100,8 @@ export function createThings(scene, { textures, size, footing, land }) {
         const airs = await Promise.all((thing.recipe.airs ?? []).map((a, i) => createAir(scene, a, next * 3.7 + 11.3 * i, textures.field)));
         // (What it can be pointed at by: pick.js.)
         const faces = groups.map(({ part, data: { positions, indices } }) => ({ at: part ? thing.recipe.parts[part].at : [0, 0, 0], positions, indices, tree: treeOf({ positions, indices }) }));
-        return { root, parts, glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast, frame) : null, worn: hide ? worn.name : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, shone: 1, gone: false };
+        const driven = (name) => (thing.recipe.parts[name]?.crank ? 1 : 0);
+        return { root, parts: new Map([...parts].sort(([a], [b]) => driven(a) - driven(b))), glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast, frame) : null, worn: hide ? worn.name : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, shone: 1, gone: false };
     }
     /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */
     async function walker({ id, recipe, x, z, yaw }, { lods, hair }, frame) {
@@ -180,7 +182,8 @@ export function createThings(scene, { textures, size, footing, land }) {
                     if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: hangs ? body.yaw : me.yaw, going: hangs ? 0 : going, turn: hangs ? 0 : turn, down: head, look }, old, Math.min(dt, 0.1), footing);
                 }
                 for (const [name, part] of body.parts) {
-                    const own = (bird || kind?.wings) && wings.parts[name], to = own ?? me.parts?.[name] ?? {}, was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
+                    // (A rod goes as the wheel does that it is on, which comes before it here.)
+                    const { crank } = body.home.recipe.parts[name] ?? {}, own = crank ? crankAt(crank, body.parts.get(crank.wheel)?.now?.tilt ?? 0) : (bird || kind?.wings) && wings.parts[name], to = own || (me.parts?.[name] ?? {}), was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };
                     for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * (own || me.now ? 1 : on);
                     // (A wheel turns far between two tellings, and is nowhere but where it was told; a propeller spins by the time here.)
                     if (/^wheel/.test(name) && Math.abs((to.tilt ?? 0) - was.tilt) > 2.5) was.tilt = to.tilt ?? 0;

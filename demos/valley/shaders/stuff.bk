@@ -269,7 +269,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         // (Deeper than its tint by itself, as paint under a clear coat is: in full sun it keeps its colour.)
         let paint = tinted(vec3<f32>(0.30, 0.02, 0.02));
         let most = max(paint.x, max(paint.y, max(paint.z, 0.001)));
-        color = mix(paint * mix(vec3<f32>(0.75, 0.75, 0.75), paint / most, 0.7), vec3<f32>(0.16, 0.13, 0.095), 0.04 * dust);
+        color = mix(paint * mix(vec3<f32>(0.75, 0.75, 0.75), paint / most, 0.7), vec3<f32>(0.16, 0.13, 0.095), 0.04 * dust * smoothstep(0.02, 0.35, most));
         rough = 0.2 + 0.02 * dust;
         shine = 0.45;
         drinks = 0.0;
@@ -279,8 +279,8 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         shine = 0.5;
         drinks = 0.15;
     } else if (what == 34) {
-        color = tinted(vec3<f32>(0.60, 0.61, 0.63)) * (0.94 + 0.1 * close.x);
-        rough = 0.16 + 0.12 * close.y;
+        color = tinted(vec3<f32>(0.60, 0.61, 0.63)) * (0.96 + 0.06 * hand.x);
+        rough = 0.19 + 0.05 * hand.y;
         metal = 0.92;
         drinks = 0.0;
     } else if (what == 24) {
