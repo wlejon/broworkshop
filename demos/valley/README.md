@@ -224,7 +224,8 @@ data: the page that draws a thing never runs its code. Matters
 turns them into a body for `lib/nature`, which walks, trots and gallops as the
 thing is moved. One of a shape that there is a skin for (`make/worn.js`: the
 horse, the stag, the hind) wears that instead, once it has been fetched (`hides.js`: some 3 MB, the first
-time it is wanted), and till then the body made for it. A trunk is part of its
+time it is wanted, by `/creatureworks/lib/skins.js`, the folder `creatureworks` checked out beside `broworkshop`
+and mounted in `bro.json`), and till then the body made for it. A trunk is part of its
 flesh; tusks, broad ears and the locks of a mane are drawn on it
 (`make/trims.js`). With `wings` (`make/wings.js`) it flies as a bird does, on skin or on feathers. It lies down too, and fire blown from its part `mouth` is its breath. `kit.figure` (`make/figure.js`) does the same on two legs, from
 a goblin to a wanderer in a long coat, with poses to take and hands that carry

@@ -1,5 +1,5 @@
 // worn.js — the skins an animal of make/beast.js can wear in place of the body
-// made for it: those of lib/nature/skins.js, too large for git, which are on
+// made for it: those of creatureworks' lib/skins.js, too large for git, which are on
 // this machine once they have been fetched (hides.js). Each is bones and a mesh
 // on them, made once, so it is worn only by a beast of the shape it was made
 // in, of any size and any tint. All else about the beast (where one sits on it,
@@ -46,7 +46,7 @@ const hornAt = ([x, y, z]) => {
 };
 
 /**
- * By name: `file`, whose skin (lib/nature/skins.js); `like`, the proportions
+ * By name: `file`, whose skin (creatureworks' lib/skins.js); `like`, the proportions
  * it was made in (kit.beast's); `high`, m its back is at the withers; `levels`,
  * [share of its triangles, out to how far it is drawn (m, for one 1 m high),
  * share of its locks]; `locks`, the long hair it has that its file has not,

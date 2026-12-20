@@ -4,7 +4,7 @@
 // detail, in the skin `hide` (worn.js) if it is given one.
 import { skinned } from "/lib/nature/beast.js";
 import { kindOf } from "/app/make/bodies.js";
-import { unpackSkin } from "/lib/nature/skins.js";
+import { unpackSkin } from "/creatureworks/lib/skins.js";
 import { build } from "/app/make/kit.js";
 import { wornBody, wornBy } from "/app/make/worn.js";
 import { solidOf } from "/app/world/solid.js";

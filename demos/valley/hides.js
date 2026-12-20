@@ -1,8 +1,8 @@
 // hides.js — the skins animals wear (make/worn.js) on this machine: each is
-// fetched the first time one is wanted and not there (lib/nature/skins.js:
-// some 3 MB, once), and said to have come. Until it has, and where it cannot
-// be had, what wants it goes about in the body made for it.
-import { fetchSkins, missingSkins, skinFolder } from "/lib/nature/skins.js";
+// fetched the first time one is wanted and not there (creatureworks'
+// lib/skins.js: some 3 MB, once), and said to have come. Until it has, and
+// where it cannot be had, what wants it goes about in the body made for it.
+import { fetchSkins, missingSkins, skinFolder } from "/creatureworks/lib/skins.js";
 
 /** came(file) is called as a skin asked for and not there has come. */
 export function createHides(came) {
