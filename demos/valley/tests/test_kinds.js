@@ -36,5 +36,12 @@ await test('a horse wears its skin, in its own coat or another; one of another s
     eq(await worn({ tint: [0.9, 0.9, 0.88] }), { name: 'horse', coat: 'dyed' });
     eq(await worn({ horns: { long: 0.4 } }), undefined);
 });
+await test('a stag and a hind wear theirs, his with the antlers he was made with', async () => {
+    const worn = async (kind, options = {}) => { const t = await hosts[0].try({ thing: 'one', put: { name: kind, text: moduleOf(kind, options), x: 28, z: 10, yaw: 0, does: {} } }), { skin } = t.recipe.beast; t.drop(); return skin; };
+    eq(await worn('stag'), { name: 'stag', coat: 'own' });
+    eq(await worn('deer', { tint: [0.9, 0.9, 0.88] }), { name: 'hind', coat: 'dyed' });
+    eq(await worn('stag', { horns: { long: 0.2 } }), undefined, 'other horns than its skin has');
+    eq(await worn('deer', { wings: { span: 3 } }), undefined);
+});
 for (const host of hosts) host.close();
 done('valley: the ready-made things');
