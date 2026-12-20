@@ -12,7 +12,7 @@ export const GOODS = { crate: 0.9, barrel: 0.62, pallet: 1.2 };
 export function forklift(kit, o, want, say) {
     known(o, 'forklift', ['long', 'high', 'tint', 'trim', 'engine'], say);
     const L = want.number(o.long ?? 2.3, "forklift's long", 1.2, 6), u = L / 2.3, p = (x, y, z) => [x * u, y * u, z * u], high = want.number(o.high ?? 3 * u, "forklift's high", 0.5, 8);
-    const paint = { of: 'enamel', tint: o.tint ? want.color(o.tint, "forklift's tint") : [0.88, 0.42, 0.02] }, trim = { of: 'enamel', tint: o.trim ? want.color(o.trim, "forklift's trim") : [0.06, 0.06, 0.065] }, steel = { of: 'steel' };
+    const paint = { of: 'enamel', tint: o.tint ? want.tint(o.tint, "forklift's tint") : [0.88, 0.42, 0.02] }, trim = { of: 'enamel', tint: o.trim ? want.tint(o.trim, "forklift's trim") : [0.06, 0.06, 0.065] }, steel = { of: 'steel' };
     const box = (k, size, at, look, ease = 0) => k.box(p(...size), { at: p(...at), ...(ease ? { ease: ease * u } : {}), ...look }), tube = (k, line, r, look) => k.tube(line.map((q) => p(...q)), r * u, look);
 
     kit.engine({ fuel: 'diesel', cylinders: 3, litres: 1.8, gears: 2, muffled: 0.45, ...o.engine, at: p(0, 0.6, -0.5), hidden: true, mass: Math.max(200, Math.min(20000, Math.round(3200 * u ** 3))) });
@@ -83,7 +83,7 @@ export function goods(kit, o, want, say) {
     known(o, 'goods', ['kind', 'wide', 'high', 'of', 'tint'], say);
     const kind = o.kind ?? 'crate';
     if (!Object.hasOwn(GOODS, kind)) throw new TypeError(`goods' kind must be one of ${Object.keys(GOODS).join(', ')}, not ${say(kind)}`);
-    const W = want.number(o.wide ?? GOODS[kind], "goods' wide", 0.15, 5), H = want.number(o.high ?? W * { crate: 0.9, barrel: 1.4, pallet: 0.85 }[kind], "goods' high", 0.1, 8), tint = o.tint && want.color(o.tint, "goods' tint"), wood = { of: o.of ?? 'pine', ...(tint && kind !== 'pallet' ? { tint } : {}) };
+    const W = want.number(o.wide ?? GOODS[kind], "goods' wide", 0.15, 5), H = want.number(o.high ?? W * { crate: 0.9, barrel: 1.4, pallet: 0.85 }[kind], "goods' high", 0.1, 8), tint = o.tint && want.tint(o.tint, "goods' tint"), wood = { of: o.of ?? 'pine', ...(tint && kind !== 'pallet' ? { tint } : {}) };
     if (kind === 'crate') {
         // Boards on all its sides, held by a frame with a brace across each.
         const t = 0.03 * W, n = 5, h = H / n, w = W - 2 * t, dark = { ...wood, tint: tint ? tint.map((v) => 0.8 * v) : [0.46, 0.33, 0.2] };

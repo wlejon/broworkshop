@@ -2,40 +2,18 @@
 // on them with the cab and the engine, and its arm of boom, stick and bucket,
 // each moved by the ram that is seen to push it (world/levers.js).
 import { known } from "/app/make/parts.js";
+import { tracks } from "/app/make/tracks.js";
 
-const KNOWN = ['long', 'tint', 'trim', 'engine'], SIDE = Math.PI / 2, TURN = 2 * Math.PI;
+const KNOWN = ['long', 'tint', 'trim', 'engine'], SIDE = Math.PI / 2;
 
 /** Make the digger `o` with `kit`, its arm over +z; `round(name, r)` tells how large a wheel is. Returns how long its tracks are. */
 export function digger(kit, o, want, say, { round }) {
     known(o, 'digger', KNOWN, say);
     const L = want.number(o.long ?? 3.2, "digger's long", 1.2, 9), u = L / 3.2, p = (x, y, z) => [x * u, y * u, z * u];
-    const paint = { of: 'enamel', tint: o.tint ? want.color(o.tint, "digger's tint") : [0.85, 0.52, 0.03] }, trim = { of: 'enamel', tint: o.trim ? want.color(o.trim, "digger's trim") : [0.08, 0.08, 0.085] }, iron = { of: 'iron' }, steel = { of: 'steel' };
+    const paint = { of: 'enamel', tint: o.tint ? want.tint(o.tint, "digger's tint") : [0.85, 0.52, 0.03] }, trim = { of: 'enamel', tint: o.trim ? want.tint(o.trim, "digger's trim") : [0.08, 0.08, 0.085] }, iron = { of: 'iron' }, steel = { of: 'steel' };
     const wheeled = (k, list, at, look) => k.turned(list.map(([r, y]) => [r * u, y * u]), { at: p(...at), roll: SIDE, ...look });
 
-    // Its tracks: a belt with its bars, round a wheel at each end and over three small ones.
-    const R = 0.38, far = 1.22, out = 0.88, wide = 0.46, belt = (t) => {
-        const straight = 2 * far, bend = Math.PI * R, s = t * (2 * straight + 2 * bend);
-        if (s < straight) return [far - s, 0, 0]; if (s < straight + bend) { const a = (s - straight) / R; return [-far - R * Math.sin(a), R - R * Math.cos(a), a]; }
-        if (s < 2 * straight + bend) return [-far + s - straight - bend, 2 * R, Math.PI]; const a = (s - 2 * straight - bend) / R; return [far + R * Math.sin(a), R + R * Math.cos(a), Math.PI + a];
-    };
-    for (const s of [-1, 1]) {
-        const ring = (q) => Array.from({ length: 49 }, (_, i) => { const [z, y] = belt(i / 48 % 1); return [z * (1 - q / (far + R)), R + (y - R) * (1 - q / R)]; });
-        const [a, b] = [ring(0), ring(0.05)];
-        for (const x of [-0.5, 0.5]) kit.sheet([a, b].map((r) => r.map(([z, y]) => p(s * out + x * wide, y, z))), { of: 'rubber', thick: 0.01 * u });
-        for (const r of [a, b]) kit.sheet([-0.5, 0.5].map((x) => r.map(([z, y]) => p(s * out + x * wide, y, z))), { of: 'rubber', thick: 0.012 * u });
-        for (let i = 0; i < 34; i++) { const [z, y, turn] = belt((i + 0.5) / 34); kit.box(p(wide + 0.03, 0.035, 0.07), { at: p(s * out, y + (y < R ? 1 : -1) * 0 + 0.008 * Math.cos(turn) * -1, z), tilt: turn, ...iron }); }
-        for (const z of [-far, far]) {
-            const name = `wheel ${s > 0 ? 'left' : 'right'} ${z > 0 ? 'front' : 'back'}`;
-            kit.part(name, { at: p(s * out, R, z) }, (k) => {
-                k.turned([[0, -0.15], [0.12, -0.15], [0.14, -0.06], [0.27, -0.05], [0.27, 0.05], [0.14, 0.06], [0.12, 0.15], [0, 0.15]].map(([r, y]) => [r * u, y * u]), { roll: SIDE, ...paint });
-                for (let i = 0; i < 12; i++) { const a = TURN * i / 12; k.box(p(0.08, 0.07, 0.06), { at: p(0, 0.29 * Math.cos(a), 0.29 * Math.sin(a)), tilt: a, ...paint }); }
-                for (let i = 0; i < 5; i++) { const a = TURN * i / 5; k.ball(0.022 * u, { at: p(s * 0.16, 0.08 * Math.cos(a), 0.08 * Math.sin(a)), ...steel }); }
-            });
-            round(name, R * u);
-        }
-        for (const z of [-0.6, 0, 0.6]) wheeled(kit, [[0, -0.14], [0.15, -0.14], [0.15, 0.14], [0, 0.14]], [s * out, 0.2, z], iron);
-        kit.box(p(0.16, 0.2, 1.9), { at: p(s * out, 0.42, 0), ease: 0.03 * u, ...trim });
-    }
+    tracks(kit, u, { R: 0.38, far: 1.22, out: 0.88, wide: 0.46, bars: 34, mids: { r: 0.15, at: [-0.6, 0, 0.6] } }, { paint, trim, iron, steel }, round);
     kit.box(p(1.5, 0.24, 1.0), { at: p(0, 0.5, 0), ease: 0.04 * u, ...trim });
     kit.turned([[0, 0.6], [0.55, 0.6], [0.55, 0.78], [0, 0.78]].map(([r, y]) => [r * u, y * u]), iron);
 

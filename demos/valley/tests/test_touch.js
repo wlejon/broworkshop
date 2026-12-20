@@ -1,0 +1,113 @@
+// What one does on foot with one's hands, in the valley as it is drawn: climbs
+// ladders, touches things with E; and a tank, that is driven and aimed at once.
+// Run: bro-headless --grant net,files demos/valley demos/valley/tests/test_touch.js -- world [shots]
+import { check, eq, near, shot, test, done } from "/lib/kit/test.js";
+import { KINDS, moduleOf } from "/app/make/kinds.js";
+import { openPlace } from "/app/place.js";
+import { placeOn } from "/app/world/wheels.js";
+import { made, soon } from "/app/tests/worlds.js";
+
+const pictures = scriptArgs.includes('shots'), { store, clock } = made(), p = await openPlace({ store, now: () => clock.ms }), { host, land, cam, hands } = p, { self } = hands;
+const look = (name) => { if (pictures) { perf.settle({ maxFrames: 60 }); console.log(shot(name)); } };
+const key = (k, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key: k })), press = (k) => { key(k, true); key(k, false); };
+/** Hold `held` for `s` seconds at the most, till until() is true; returns whether it came to be. */
+const hold = async (held, s, until = () => false) => {
+    let is = false;
+    for (const k of held) key(k, true);
+    for (let t = 0; t < s && !(is = until()); t += 0.05) { clock.ms += 50; runFrames(1, { stepMs: 50 }); if (Math.round(t / 0.05) % 4 === 0) await soon(); }
+    for (const k of held) key(k, false);
+    return is || until();
+};
+const put = (id, kind, x, z, text) => host.change({ thing: id, put: { name: KINDS[kind]?.name ?? id, text: text ?? moduleOf(kind), x, z, yaw: 0, does: text ? {} : KINDS[kind].does } });
+const thing = (id) => host.world.things[id], ground = (x, z) => Math.max(0, land.landAt(x, z)), X = 34, Z = -20;
+/** Stand at x, z, looking north. */
+const stand = (x, z) => { self.become({ as: null, on: null, how: null, at: [x, z] }); cam.yaw = 0; cam.pitch = 0; };
+
+await test('one goes up a ladder with W, walks about up there, and comes down it over the edge', async () => {
+    await put('house', 'treehouse', X, Z);
+    await p.shown();
+    const { y } = thing('house'), [l] = host.recipes.house.ladders, low = () => cam.feet - ground(cam.eye[0], cam.eye[2]);
+    stand(X + l.from[0], Z + l.from[2] + 1.4);
+    check(await hold(['w'], 3, () => low() > 0.6), `one does not climb: ${cam.eye}`);
+    const part = cam.feet;
+    await hold([], 1);
+    near(cam.feet, part, 0.05, 'and holds on');
+    check(/Space to let go/.test(self.hint), self.hint);
+    check(await hold(['w'], 8, () => Math.abs(cam.feet - y - l.to[1]) < 0.1 && cam.eye[2] < Z + l.to[2] - 0.5), `nor gets up: ${cam.eye}, feet ${cam.feet - y}`);
+    look('up');
+    await hold([], 0.6);
+    near(cam.feet - y, l.to[1], 0.1, 'one stands on the deck');
+    cam.yaw = Math.PI;
+    check(await hold(['w'], 10, () => low() < 0.1), `nor comes down: ${cam.eye}, ${low()} over the ground`);
+    stand(X + l.from[0], Z + l.from[2] + 1.4);
+    await hold(['w'], 3, () => low() > 1);
+    await hold([' '], 0.2);
+    check(await hold([], 3, () => low() < 0.1), 'Space does not let go');
+    await host.change({ thing: 'house', put: null });
+});
+
+await test('E touches what heeds it: music stops and starts, a rocket flies off and comes back, and code hears of it', async () => {
+    await put('box', 'jukebox', X, Z);
+    await put('rocket', 'rocket', X + 14, Z);
+    await put('door', 'door', X - 8, Z, "export function look(kit) { kit.box([1, 2, 0.2], { at: [0, 1 + kit.ground(0, 0), 0] }); }\nexport function step(me) { if (me.pressed === 'touch') me.times = (me.times ?? 0) + 1; }");
+    await put('wall', 'wall', X - 14, Z, 'export function look(kit) { kit.box([1, 2, 0.2], { at: [0, 1 + kit.ground(0, 0), 0] }); }');
+    await p.shown();
+    stand(X, Z + 14);
+    await hold([], 0.6);
+    check(!thing('box').plays, 'it plays to nobody');
+    stand(X, Z + 1.2);
+    check(await hold([], 2, () => thing('box').plays?.tune === 'organ'), 'it does not play to who is near');
+    check(/E to start or stop/.test(self.hint), self.hint);
+    press('e');
+    check(!self.other && await hold([], 2, () => !thing('box').plays), 'it does not stop');
+    press('e');
+    check(await hold([], 2, () => Boolean(thing('box').plays)), 'nor go on again');
+    stand(X - 8, Z + 1);
+    await hold([], 0.3);
+    press('e');
+    check(await hold([], 2, () => thing('door').times === 1), 'its code does not hear of it');
+    stand(X - 14, Z + 1);
+    await hold([], 0.3);
+    eq(self.near, null, 'what heeds no touch is not touched');
+    const it = thing('rocket'), [bx, , bz] = placeOn(it, host.recipes.rocket.spots.button.at), up = () => thing('rocket').parts?.rocket?.y ?? 0;
+    stand(bx, bz + 0.3);
+    await hold([], 0.3);
+    eq(self.hint.match(/E to launch the rocket/)?.length, 1, self.hint);
+    press('e');
+    check(await hold([], 6, () => up() > 3 && thing('rocket').fire === 1), `it does not go up: ${up()}`);
+    look('rocket');
+    check(await hold([], 12, () => up() > 300), 'nor out of sight');
+    press('e');
+    check(await hold([], 40, () => up() === 0 && thing('rocket').fire === 0), `nor come back down: ${up()}`);
+    for (const id of ['box', 'rocket', 'door', 'wall']) await host.change({ thing: id, put: null });
+});
+
+await test('a tank is driven one way while its gun is laid another, by looking, and fires where the ring lies', async () => {
+    const x = 80, z = -60, met = () => host.world.casts.find((c) => c.spell === 'shot' && c.met), work = () => self.driven.tank?.work ?? {};
+    await put('tank', 'tank', x, z);
+    await p.shown();
+    self.become({ on: 'tank' });
+    await hold([], 0.4);
+    check(/Look where the gun is to point, F to fire/.test(self.hint), self.hint);
+    const front = cam.yaw;
+    cam.yaw = front + 1;
+    cam.pitch = 0.02;
+    check(await hold(['w'], 8, () => Math.abs(Math.abs(work().turn ?? 0) - 1) < 0.1), `its turret does not come round: ${JSON.stringify(work())}`);
+    near(cam.yaw - front, 1, 0.05, 'what one looks at is left to one');
+    check(self.driven.tank.z - z > 2 && Math.abs(self.driven.tank.x - x) < 1, `and it goes ahead: ${self.driven.tank.x - x}, ${self.driven.tank.z - z}`);
+    await hold(['s'], 4, () => Math.abs(self.driven.tank.going) < 0.05);
+    await hold([], 2);
+    const ring = self.engine?.aim?.at;
+    check(/gun \d+ m off/.test(document.getElementById('gear').textContent), document.getElementById('gear').textContent);
+    look('tank');
+    press('f');
+    await hold([], 0.1);
+    check(work().kick > 0.2, `it does not kick: ${JSON.stringify(work())}`);
+    check(await hold([], 15, met), 'and nothing comes down');
+    check(Math.hypot(met().at[0] - ring[0], met().at[2] - ring[2]) < 2, `elsewhere than its ring: ${met().at} and ${ring}`);
+    self.become({ on: null });
+    await host.change({ thing: 'tank', put: null });
+});
+
+host.close();
+done('valley: climbing, touching and a tank');

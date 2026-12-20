@@ -11,7 +11,7 @@ const THROWN = 1.38, STEEP = 0.74;
 export function cannon(kit, o, want, say) {
     known(o, 'cannon', ['long', 'of', 'tint', 'trim', 'speed'], say);
     const L = want.number(o.long ?? 2.1, "cannon's long", 0.6, 5), u = L / 2.1, p = (x, y, z) => [x * u, y * u, z * u];
-    const gun = { of: o.of ?? 'gold' }, wood = { of: 'oak', tint: o.tint ? want.color(o.tint, "cannon's tint") : [0.36, 0.2, 0.11] }, iron = { of: 'enamel', tint: o.trim ? want.color(o.trim, "cannon's trim") : [0.035, 0.035, 0.04] };
+    const gun = { of: o.of ?? 'gold' }, wood = { of: 'oak', tint: o.tint ? want.tint(o.tint, "cannon's tint") : [0.36, 0.2, 0.11] }, iron = { of: 'enamel', tint: o.trim ? want.tint(o.trim, "cannon's trim") : [0.035, 0.035, 0.04] };
     const R = 0.72, axle = [0, R, 0], trunnion = [0, 1.02, 0.12];
     kit.part('carriage', { at: [0, 0, 0], by: 'turn', secs: 36, kicks: 0.4 * u }, (k) => {
         // Two cheeks that run back into its trail, held together by transoms and bolts.
@@ -64,7 +64,7 @@ export function ballista(kit, o, want, say) {
     const kind = o.kind ?? 'ballista';
     if (!SPEARS.includes(kind)) throw new TypeError(`ballista's kind must be one of ${SPEARS.join(', ')}, not ${say(kind)}`);
     const bow = kind === 'ballista', long = bow ? 2.6 : 2.2, L = want.number(o.long ?? long, "ballista's long", 0.8, 8), u = L / long, p = (x, y, z) => [x * u, y * u, z * u], r = (line) => line.map(([a, y]) => [a * u, y * u]);
-    const wood = { of: 'oak', tint: o.tint ? want.color(o.tint, "ballista's tint") : [0.42, 0.31, 0.19] }, iron = o.trim ? { of: 'enamel', tint: want.color(o.trim, "ballista's trim") } : { of: 'iron' }, steel = { of: 'steel' }, rope = { of: 'cloth', tint: [0.62, 0.52, 0.34] }, dark = { of: 'enamel', tint: o.trim ? iron.tint : [0.07, 0.09, 0.1] };
+    const wood = { of: 'oak', tint: o.tint ? want.tint(o.tint, "ballista's tint") : [0.42, 0.31, 0.19] }, iron = o.trim ? { of: 'enamel', tint: want.tint(o.trim, "ballista's trim") } : { of: 'iron' }, steel = { of: 'steel' }, rope = { of: 'cloth', tint: [0.62, 0.52, 0.34] }, dark = { of: 'enamel', tint: o.trim ? iron.tint : [0.07, 0.09, 0.1] };
     const beam = (k, a, b, wide, thick = wide, look = wood) => k.beam(p(...a), p(...b), { wide: wide * u, thick: thick * u, ...look }), H = bow ? 1.15 : 1.05;
 
     // What stands: a trestle with its post, or an iron foot bolted to the ground.
@@ -141,7 +141,7 @@ export function ballista(kit, o, want, say) {
 export function catapult(kit, o, want, say) {
     known(o, 'catapult', ['long', 'tint', 'trim', 'shoots', 'speed'], say);
     const L = want.number(o.long ?? 3.9, "catapult's long", 1.2, 10), u = L / 3.9, p = (x, y, z) => [x * u, y * u, z * u];
-    const wood = { of: 'oak', tint: o.tint ? want.color(o.tint, "catapult's tint") : [0.42, 0.28, 0.16] }, iron = { of: 'iron', ...(o.trim ? { tint: want.color(o.trim, "catapult's trim") } : {}) }, rope = { of: 'cloth', tint: [0.56, 0.45, 0.28] };
+    const wood = { of: 'oak', tint: o.tint ? want.tint(o.tint, "catapult's tint") : [0.42, 0.28, 0.16] }, iron = { of: 'iron', ...(o.trim ? { tint: want.tint(o.trim, "catapult's trim") } : {}) }, rope = { of: 'cloth', tint: [0.56, 0.45, 0.28] };
     const deck = 0.52, side = 0.62, foot = [0, 0.66, 0.2], bar = [0, 2.02, 0.42], from = -2.45, to = 1.45;
     kit.part('frame', { at: [0, 0, 0], by: 'turn', secs: 30, kicks: 0.12 * u }, (k) => {
         const beam = (a, b, wide, thick = wide, look = wood) => k.beam(p(...a), p(...b), { wide: wide * u, thick: thick * u, ...look });

@@ -224,7 +224,7 @@ export function magic(kit, o, want, say, { inside, taken, chance, crystal }) {
     const [usual, least, most] = K.high, H = want.number(o.high ?? usual, `magic's high`, least, most), yaw = want.number(o.yaw ?? 0, "magic's yaw", -100, 100);
     // (In a hand it is held by its middle: at is its foot all the same.)
     const a = o.at ?? (inside ? [0, 0, 0] : [0, 0]), x = want.number(a[0], "magic's at x"), z = want.number(a.at(-1), "magic's at z"), y = a.length === 3 ? want.number(a[1], "magic's at y") : kit.ground(x, z);
-    const wood = { of: want.of(o.of, 'magic', 'oak'), ...(o.tint ? { tint: want.color(o.tint, "magic's tint") } : {}) }, glow = K.glow && want.light(o.glow ?? (ALL_LIGHT.includes(kind) ? o.tint : null) ?? K.glow, "magic's glow");
+    const wood = { of: want.of(o.of, 'magic', 'oak'), ...(o.tint ? { tint: want.tint(o.tint, "magic's tint") } : {}) }, glow = K.glow && want.light(o.glow ?? (ALL_LIGHT.includes(kind) ? o.tint : null) ?? K.glow, "magic's glow");
     let part = null;
     const name = (usually) => { part = o.name ?? usually; for (let k = 2; taken(part); k++) part = `${o.name ?? usually} ${k}`; return part; };
     const tip = K.make({ kit, at: [x, z], F: (dx, dy, dz) => [x + dx, y + dy, z + dz], H, yaw, wood, glow, name, rnd: chance(), crystal });

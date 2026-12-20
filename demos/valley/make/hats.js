@@ -11,7 +11,7 @@ export function hat(kit, o, { size: s, wide, hair }, want, say) {
     known(o, "figure's hat", ['kind', 'tint', 'trim'], say);
     const kind = o.kind ?? 'felt';
     if (!Object.hasOwn(HATS, kind)) throw new TypeError(`figure's hat's kind must be ${Object.keys(HATS).join(', ')}, not ${say(kind)}`);
-    const tint = o.tint ? want.color(o.tint, "figure's hat's tint") : HATS[kind], trim = o.trim ? want.color(o.trim, "figure's hat's trim") : null, cloth = { of: 'cloth', tint }, r = s * (0.39 + (hair ? 0.04 : 0)) * (0.5 + 0.5 * wide), z = -0.025 * s;
+    const tint = o.tint ? want.tint(o.tint, "figure's hat's tint") : HATS[kind], trim = o.trim ? want.tint(o.trim, "figure's hat's trim") : null, cloth = { of: 'cloth', tint }, r = s * (0.39 + (hair ? 0.04 : 0)) * (0.5 + 0.5 * wide), z = -0.025 * s;
     /** `v` heads in m, but no finer than a piece may be, on a figure a hand high. */
     const fine = (v) => Math.max(0.0015, v * s);
     const turned = (list, more) => kit.turned(list.map(([a, y]) => [a * r, y * s]), { at: [0, 0, z], ...more });

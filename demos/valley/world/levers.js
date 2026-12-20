@@ -83,6 +83,12 @@ export function placeAt(recipe, work, name) {
 export const wayAt = (recipe, work, name) => { const { part, way } = recipe.spots[name]; return turned(lying(recipe, workOf(recipe, work))(part).q, way); };
 /** m/s at which that goes off: of one with the least and the most said, as its lever 'reach' has it. */
 export const speedAt = (recipe, work, name) => { const { speed } = recipe.spots[name]; return Array.isArray(speed) ? speed[0] + (speed[1] - speed[0]) * (workOf(recipe, work).reach ?? 1) : speed; };
+/** How the levers of the gun `recipe` are to go, { turn, raise }, for it to come to point `yaw` from its own front and `up` over the level. */
+export function aimsAt(recipe, work, yaw, up) {
+    const w = workOf(recipe, work), { from = 0, to = 1 } = Object.values(recipe.parts).find((p) => p.lever?.by === 'raise')?.lever ?? {};
+    const off = Math.atan2(Math.sin(yaw - (w.turn ?? 0)), Math.cos(yaw - (w.turn ?? 0)));
+    return { turn: clamp(-4 * off, -1, 1), raise: clamp(5 * (clamp((-up - from) / (to - from || 1), 0, 1) - (w.raise ?? 0)), -1, 1) };
+}
 /** The place that `recipe` shoots from, its name, or null; and whether that is on what its grip throws. */
 export const muzzleIn = (recipe) => Object.keys(recipe?.spots ?? {}).find((n) => recipe.spots[n].shoots) ?? null;
 export const flings = (recipe) => { for (let n = recipe.spots[muzzleIn(recipe)]?.part; n; n = recipe.parts[n].lever?.on) if (recipe.parts[n].lever?.by === 'grip') return true; return false; };

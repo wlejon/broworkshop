@@ -20,7 +20,12 @@ Escape lets go of it.
 Escape with nothing in hand stops the keeper at what it is doing,
 Ctrl+Z undoes the last change and Ctrl+Shift+Z does it again. E gets on what can
 be ridden or driven, and off it; C shows what you are or ride from behind, and
-what flies rises with Space and sinks with X. M silences the
+what flies rises with Space and sinks with X. E also touches what heeds it: a thing
+with the role `answers` or `plays`, or whose code looks for `me.pressed === 'touch'`,
+at its spot 'button' if it has one. So a jukebox stops and starts, a gong swings, and
+the rocket (`make/rocket.js`) flies off its pad and comes back down. W goes up a
+ladder (`kit.ladder`, `world/ladders.js`) one walks up to, as that of `kit.treehouse`
+(`make/treehouse.js`), and Space lets go of it. M silences the
 valley itself, which is heard as well as seen: its stream, wind, rain and birds,
 the fires made in it and whoever plays there (`sounds/`). Close it, and
 when it is opened again the time since has gone by in it.
@@ -38,7 +43,7 @@ holding it up, hiding it, is in how the thing is drawn and is over with the
 spell. Frost keeps a thing from going on with what it does meanwhile, fire lights
 what can burn, frost puts it out, and a shield stops what is cast at it. The code
 of a thing hears of it in `me.struck`, so that a gate can open; with the role
-`answers` it falls, swings, spins, opens or lights up with no code of its own.
+`answers` it falls, swings, spins, opens, lights up or is launched with no code of its own.
 `kit.magic` (`make/magic.js`) makes what magic is done with and to: staffs, a
 wand, a sword, crystals, a cauldron, an orb, a circle of runes, a gong, a target
 and a portal. Whoever walks or drives through a thing with the role `takes` comes
@@ -264,7 +269,10 @@ crate. There it lies by the role `sits`, and goes where that goes
 `kit.cannon`, `kit.catapult` and `kit.ballista`, which is a harpoon gun too
 (`make/gun.js`), are laid by the same keys and fired with F (`gunnery.js`): a place
 on a part that `shoots` is a muzzle, and what leaves it falls in an arc to where a
-ring on the ground shows that it will come down. Other machines are put together of the parts in
+ring on the ground shows that it will come down. `kit.tank` (`make/tank.js`) is
+driven on the digger's kind of tracks (`make/tracks.js`) while its turret and gun
+go to where its driver looks. `kit.submarine` (`make/submarine.js`) is sailed from
+her tower. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
 and `propeller`.
 

@@ -9,7 +9,7 @@ const KNOWN = ['high', 'reach', 'tint', 'trim'], SIDE = Math.PI / 2;
 export function crane(kit, o, want, say) {
     known(o, 'crane', KNOWN, say);
     const H = want.number(o.high ?? 20, "crane's high", 7, 42), R = want.number(o.reach ?? Math.max(6, Math.min(30, 0.85 * H)), "crane's reach", 6, 30), k = Math.max(0.6, Math.min(1.35, Math.sqrt(H / 20)));
-    const paint = { of: 'enamel', tint: o.tint ? want.color(o.tint, "crane's tint") : [0.82, 0.5, 0.04] }, trim = { of: 'enamel', tint: o.trim ? want.color(o.trim, "crane's trim") : [0.75, 0.75, 0.73] }, iron = { of: 'iron' }, steel = { of: 'steel' }, black = { of: 'enamel', tint: [0.03, 0.03, 0.035] }, stone = { of: 'mortar', tint: [0.5, 0.49, 0.46] };
+    const paint = { of: 'enamel', tint: o.tint ? want.tint(o.tint, "crane's tint") : [0.82, 0.5, 0.04] }, trim = { of: 'enamel', tint: o.trim ? want.tint(o.trim, "crane's trim") : [0.75, 0.75, 0.73] }, iron = { of: 'iron' }, steel = { of: 'steel' }, black = { of: 'enamel', tint: [0.03, 0.03, 0.035] }, stone = { of: 'mortar', tint: [0.5, 0.49, 0.46] };
     const bar = (kk, a, b, wide, look = paint) => kk.beam(a, b, { wide: wide * k, thick: wide * k, ...look });
 
     // Its foot, and its mast: four legs, braced on each side from bay to bay, a ladder up the middle of it.

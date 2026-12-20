@@ -28,6 +28,10 @@ import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { fountain } from "/app/make/fountain.js";
+import { jukebox, rocket } from "/app/make/rocket.js";
+import { submarine } from "/app/make/submarine.js";
+import { tank } from "/app/make/tank.js";
+import { treehouse } from "/app/make/treehouse.js";
 import { forklift, goods } from "/app/make/forklift.js";
 import { ballista, cannon, catapult } from "/app/make/gun.js";
 import { crane } from "/app/make/crane.js";
@@ -62,6 +66,11 @@ import { wingsOn } from "/app/make/wings.js";
 export const MOST = { makes: 3000, lights: 6, airs: 4, parts: 24, triangles: 400000, reach: 60 };
 
 const round = (v) => Math.round(v * 1e4) / 1e4;
+/** Other names of matters, and the tint each has then if none is told. */
+const CALLED = {
+    brass: ['gold', [0.78, 0.6, 0.27]], copper: ['gold', [0.75, 0.42, 0.28]], metal: ['steel'], chrome: ['steel'], silver: ['steel', [0.82, 0.83, 0.85]], aluminium: ['steel', [0.7, 0.71, 0.73]], tin: ['steel', [0.62, 0.64, 0.66]], wood: ['oak'], wicker: ['thatch'], brick: ['sandstone', [0.6, 0.3, 0.22]],
+    marble: ['plaster', [0.9, 0.89, 0.86]], concrete: ['plaster', [0.55, 0.55, 0.53]], rock: ['stone'], grass: ['turf'], velvet: ['cloth'], wool: ['cloth'], canvas: ['cloth', [0.78, 0.72, 0.6]], rope: ['cloth', [0.62, 0.52, 0.36]], paper: ['silk'], skin: ['hide'], plastic: ['enamel'], gem: ['crystal'], light: ['glow'], water: ['ice'], window: ['pane'],
+};
 const say = (v) => { if (typeof v === 'number') return String(v); try { return JSON.stringify(v)?.slice(0, 60) ?? String(v); } catch { return String(v); } };
 
 /** A maker's arguments as they are checked: each says in words what it wanted. */
@@ -81,7 +90,8 @@ const want = {
         if (!Array.isArray(v) || v.length < least) throw new TypeError(`${what} must be at least ${least} points [x, y], not ${say(v)}`);
         if (v.length > 600) throw new RangeError(`${what} has ${v.length} points; 600 are the most`);
         return v.map((p, i) => {
-            if (!Array.isArray(p) || p.length !== 2) throw new TypeError(`point ${i} of ${what} must be [x, y], not ${say(p)}`);
+            // (With a z of nothing it is flat all the same.)
+            if (!Array.isArray(p) || (p.length !== 2 && !(p.length === 3 && v.every((q) => q?.[2] === p[2])))) throw new TypeError(`point ${i} of ${what} must be [x, y], not ${say(p)}`);
             return [want.number(p[0], `${what}'s point ${i} x`), want.number(p[1], `${what}'s point ${i} y`)];
         });
     },
@@ -100,6 +110,8 @@ const want = {
         const c = want.light(v, what), grey = 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2];
         return c.map((u) => round(0.6 * (grey + 0.68 * (u - grey))));
     },
+    /** A colour as it was told, once it is known for one: for a maker that gives it on to other makers, which each make of it what is seen. */
+    tint(v, what) { want.light(v, what); return v; },
     /** A limb: [x, y, z, r] points along it, r how thick it is there; one point is a ball. */
     limb(v, what) {
         if (!Array.isArray(v) || !v.length || v.length > 60 || !Array.isArray(v[0])) throw new TypeError(`${what} must be a list of points [x, y, z, radius], not ${say(v)}`);
@@ -108,8 +120,10 @@ const want = {
             return [...want.at(p.slice(0, 3), `${what}'s point ${i}`), want.number(p[3], `${what}'s radius ${i}`, 0.001, 20)];
         });
     },
+    /** How thick something is: next to nothing is as thin as it can be. */
+    thick(v, what, least, most) { return want.number(typeof v === 'number' && v >= 0 && v < least ? least : v, what, least, most); },
     of(v, what, other) {
-        const name = v ?? other;
+        const name = Object.hasOwn(CALLED, v) ? CALLED[v][0] : v ?? other;
         if (!MATTERS[name]?.is) throw new TypeError(`${what}: there is no matter ${say(name)}; there are ${Object.keys(MATTERS).filter((k) => MATTERS[k].is).join(', ')}`);
         return name;
     },
@@ -117,8 +131,9 @@ const want = {
 
 /** The options every maker takes: where it goes and what it is of. */
 function common(o, what, of) {
-    const { at = [0, 0, 0], yaw = 0, tilt = 0, roll = 0, tint = null } = o;
-    const c = { at: want.at(at, `${what}'s at`), of: want.of(o.of, what, of) };
+    const { at = [0, 0, 0], yaw = 0, tilt = 0, roll = 0 } = o, named = CALLED[o.of];
+    // (What is to glow in a colour is of that light, or a stone with it in it.)
+    const c = { at: want.at(at, `${what}'s at`), of: o.glow && o.of !== 'crystal' ? 'glow' : want.of(o.of, what, of) }, tint = (Array.isArray(o.glow) ? o.glow : null) ?? o.tint ?? named?.[1] ?? null;
     for (const [k, v] of Object.entries({ yaw, tilt, roll })) { const a = want.number(v, `${what}'s ${k}`, -100, 100); if (a) c[k] = a; }
     if (tint) c.tint = want[c.of === 'glow' ? 'light' : 'color'](tint, `${what}'s tint`);
     // (What has no hair has none, whatever is asked of it.)
@@ -130,7 +145,7 @@ const options = (o, what, known) => {
     if (o === undefined) return {};
     if (o === null || typeof o !== 'object' || Array.isArray(o)) throw new TypeError(`${what}'s options must be an object, not ${say(o)}`);
     const all = ['at', 'yaw', 'tilt', 'roll', 'of', 'tint', 'hair', 'seed', ...known];
-    for (const k of Object.keys(o)) if (!all.includes(k)) throw new TypeError(`${what} has no option ${k}; it has ${all.join(', ')}`);
+    for (const k of Object.keys(o)) if (!all.includes(k) && k !== 'glow') throw new TypeError(`${what} has no option ${k}; it has ${all.join(', ')}`);
     return o;
 };
 
@@ -140,7 +155,7 @@ const options = (o, what, known) => {
  * place, turned as it is. recipe() is what was made.
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
-    const makes = [], lights = [], airs = [], parts = {}, levers = {}, spots = {}, chance = random(seed * 6151 + 5);
+    const makes = [], lights = [], airs = [], ladders = [], parts = {}, levers = {}, spots = {}, chance = random(seed * 6151 + 5);
     let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null, track = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
@@ -167,9 +182,9 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             // (Its two ends in one list, as a tube's points are, will do.)
             if (Array.isArray(from?.[0]) && from.length === 2) [from, to, o] = [...from, o ?? (Array.isArray(to) ? undefined : to)];
             o = options(o, 'beam', ['wide', 'thick', 'round', 'ease']);
-            const a = want.at(from, "beam's from"), b = want.at(to, "beam's to"), wide = want.number(o.wide ?? 0.15, "beam's wide", 0.004, 5);
+            const a = want.at(from, "beam's from"), b = want.at(to, "beam's to"), wide = want.thick(o.wide ?? 0.15, "beam's wide", 0.004, 5);
             if (Math.hypot(...a.map((v, i) => v - b[i])) < 0.01) throw new RangeError('beam: it goes from a place to the same place');
-            add('beam', common(o, 'beam', 'oak'), { from: a, to: b, wide, thick: want.number(o.thick ?? wide, "beam's thick", 0.004, 5), ...(o.round ? { round: true } : {}) });
+            add('beam', common(o, 'beam', 'oak'), { from: a, to: b, wide, thick: want.thick(o.thick ?? wide, "beam's thick", 0.004, 5), ...(o.round ? { round: true } : {}) });
         },
         /** A limb, rope, pipe or rail along `points`, of one radius, or of one for each point. */
         tube(points, radius, o) {
@@ -229,14 +244,14 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** Cut from sheet, `thick` (z): an outline [x, y], and holes in it. */
         plate(outline, o) {
             o = options(o, 'plate', ['thick', 'holes']);
-            add('plate', common(o, 'plate', 'oak'), { outline: want.flat(outline, "plate's outline"), holes: (o.holes ?? []).map((h, i) => want.flat(h, `plate's hole ${i}`)), thick: want.number(o.thick ?? 0.03, "plate's thick", 0.001, 10) });
+            add('plate', common(o, 'plate', 'oak'), { outline: want.flat(outline, "plate's outline"), holes: (o.holes ?? []).map((h, i) => want.flat(h, `plate's hole ${i}`)), thick: want.thick(o.thick ?? 0.03, "plate's thick", 0.001, 10) });
         },
         /** A skin over `rows` of points, all the rows as long as each other, seen from both its sides (make/sheet.js). */
         sheet(rows, o) {
             o = options(o, 'sheet', ['thick', 'smooth', 'torn']);
             const bad = !Array.isArray(rows) || rows.length < 2 || rows.length > 80 || rows.some((r) => !Array.isArray(r) || r.length !== rows[0].length || r.length < 2 || r.length > 80 || !Array.isArray(r[0]));
             if (bad) throw new TypeError(`sheet: give 2 to 80 rows, each a list of as many places [x, y, z], 2 to 80, as the others: [[[x,y,z], [x,y,z]], [[x,y,z], [x,y,z]]], not ${say(rows)}`);
-            add('sheet', common(o, 'sheet', 'cloth'), { rows: rows.map((r, i) => r.map((p, j) => want.at(p, `sheet's row ${i}'s point ${j}`))), thick: want.number(o.thick ?? 0.012, "sheet's thick", 0.001, 1), smooth: o.smooth !== false, torn: want.number(o.torn ?? 0, "sheet's torn", 0, 1), seed: seedOf(o, 'sheet') });
+            add('sheet', common(o, 'sheet', 'cloth'), { rows: rows.map((r, i) => r.map((p, j) => want.at(p, `sheet's row ${i}'s point ${j}`))), thick: want.thick(o.thick ?? 0.012, "sheet's thick", 0.001, 1), smooth: o.smooth !== false, torn: want.number(o.torn ?? 0, "sheet's torn", 0, 1), seed: seedOf(o, 'sheet') });
         },
         /** A place on it where another thing can be, by name: `at` is under its feet, `yaw` the way it faces there, and `seat` how high over `at` it sits, if it does (world.ride in core.js). */
         spot(name, at, o) {
@@ -392,6 +407,28 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** A fountain, its water running (make/fountain.js). Returns { top }. */
         fountain(o) { if (part) throw new Error(`a fountain is not made inside a part (${part})`); return fountain(kit, o ?? {}, want, say); },
+        /** A ladder from its foot `from` to where one steps off it, `to`, `wide` m; one climbs it (world/ladders.js). One that stands upright faces `yaw`. */
+        ladder(o) {
+            o = options(o, 'ladder', ['from', 'to', 'wide', 'rope']);
+            if (part) throw new Error(`a ladder is not made inside a part (${part})`);
+            const a = want.at(o.from, "ladder's from"), b = want.at(o.to, "ladder's to"), w = want.number(o.wide ?? 0.44, "ladder's wide", 0.25, 2) / 2;
+            if (b[1] - a[1] < 0.5) throw new RangeError("ladder: its 'to', the top of it, must be at least 0.5 over its 'from'");
+            const lean = [b[0] - a[0], b[2] - a[2]], l = Math.hypot(...lean), yaw = l > 0.1 ? Math.atan2(...lean) : want.number(o.yaw ?? 0, "ladder's yaw", -100, 100), way = [Math.sin(yaw), Math.cos(yaw)], long = Math.hypot(l, b[1] - a[1]), P = (t, s) => [a[0] + t * (b[0] - a[0]) + s * way[1], a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2]) - s * way[0]];
+            const look = { of: want.of(o.of, 'ladder', 'oak'), ...(o.tint ? { tint: want.tint(o.tint, "ladder's tint") } : {}) }, many = Math.max(2, Math.round(long / 0.28)), past = 1 + 0.75 / long;
+            // (Its sides go on over the top, for one's hands.)
+            for (const s of [-w, w]) if (o.rope) kit.tube([P(-0.02, s), P(past, s)], 0.014, { of: 'cloth', tint: [0.55, 0.46, 0.32] }); else kit.beam(P(-0.03, s), P(past, s), { wide: 0.045, thick: 0.07, ...look });
+            for (let i = 0; i < many; i++) kit.beam(P((i + 0.6) / many, -w - 0.01), P((i + 0.6) / many, w + 0.01), { wide: 0.034, round: true, ...look });
+            ladders.push({ from: a, to: b, way: way.map(round) });
+        },
+        /** A tank (make/tank.js). Returns how high it is. */
+        tank(o) { if (part) throw new Error(`a tank is not made inside a part (${part})`); return tank(kit, o ?? {}, want, say, { round: (n, r) => { parts[n].r = r; } }); },
+        /** A rocket on its pad, and a jukebox (make/rocket.js). Each returns how high it is. */
+        rocket(o) { if (part) throw new Error(`a rocket is not made inside a part (${part})`); return rocket(kit, o ?? {}, want, say); },
+        jukebox(o) { if (part) throw new Error(`a jukebox is not made inside a part (${part})`); return jukebox(kit, o ?? {}, want, say); },
+        /** A submarine, afloat (make/submarine.js). Returns how high her tower is. */
+        submarine(o) { if (part) throw new Error(`a submarine is not made inside a part (${part})`); return submarine(kit, o ?? {}, want, say); },
+        /** A house in a tree, on its deck, with a ladder up to it (make/treehouse.js). Returns { deck, top }. */
+        treehouse(o) { if (part) throw new Error(`a treehouse is not made inside a part (${part})`); return treehouse(kit, o ?? {}, want, say); },
         /** The thing is a four-legged animal of these proportions (make/beast.js), which walks as step() moves it. */
         beast(o) {
             if (beast) throw new Error('a thing is one beast or figure: make each a thing of its own');
@@ -564,7 +601,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(Object.keys(levers).length ? { levers } : {}), ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(Object.keys(levers).length ? { levers } : {}), ...(airs.length ? { airs } : {}), ...(ladders.length ? { ladders } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

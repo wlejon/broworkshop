@@ -41,12 +41,12 @@ export const ROLES = {
     tells: { says: "a clock: its parts 'hour' and 'minute', made pointing up and facing +z, show the valley's hour; with strikes, it strikes it", has: { strikes: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
-    plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground`, has: { tune: oneOf(...PLAYED), loud: number(0.1, 3) } },
+    plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground; near: only while someone is so near, m. Touched with E it stops and starts`, has: { tune: oneOf(...PLAYED), loud: number(0.1, 3), near: number(1, 100) } },
     takes: { says: "a portal: who goes through it is at to, [x, z] or a thing's id; left out, at the nearest other portal, so that two are a pair", has: { to: (v) => (Array.isArray(v) ? place(v) : word(v)) } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
     drunk: { says: `a potion: the visitor who carries it drinks of it with F, and gives, one of ${Object.keys(DRAUGHTS).join(', ')}, comes over them for lasts s`, has: { gives: oneOf(...Object.keys(DRAUGHTS)), lasts: number(3, 3600) } },
     casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
-    answers: { says: `when a spell strikes it: how 'falls' (its part goes over and stands up again), 'swings', 'spins', 'opens' (its lid or door, for a while) or 'lights' (it flares and dims); sound: what is heard then, one of ${Object.keys(NOISES).join(', ')}, or 'none'`, has: { how: oneOf('falls', 'swings', 'spins', 'opens', 'lights'), part: word, sound: oneOf('none', ...Object.keys(NOISES)) } },
+    answers: { says: `when a visitor touches it with E (at its place 'button', if it has one) or a spell strikes it: how 'falls' (its part goes over and stands up again), 'swings', 'spins', 'opens' (its lid or door, for a while), 'lights' (it flares and dims) or 'launches' (its part, a rocket with a fire blown down, flies off and comes back down); sound: what is heard then, one of ${Object.keys(NOISES).join(', ')}, or 'none'`, has: { how: oneOf('falls', 'swings', 'spins', 'opens', 'lights', 'launches'), part: word, sound: oneOf('none', ...Object.keys(NOISES)) } },
     shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}, or several of these ('clock, compass'). With daytime they set the hour themselves, with skies the weather, with water the stream's width, with build they put things where they touch, with select they choose things and take them away`, has: { what: showable, of: word, title: word, side: oneOf('left', 'right') } },
 };
 
@@ -69,7 +69,7 @@ export function wrongWithDoes(does, there = () => true) {
     if (does.patrols && !does.patrols.way) return 'patrols: say its way, [[x, z], ...]';
     if (does.casts && !does.casts.spell) return `casts: say spell: ${Object.keys(SPELLS).join(', ')}`;
     if (does.drunk && !does.drunk.gives) return `drunk: say what it gives: ${Object.keys(DRAUGHTS).join(', ')}`;
-    if (does.answers && !does.answers.how) return "answers: say how: falls, swings, spins, opens or lights";
+    if (does.answers && !does.answers.how) return "answers: say how: falls, swings, spins, opens, lights or launches";
     if (does.shows && !does.shows.what) return `shows: say what: ${SHOWS.join(', ')}`;
     return null;
 }
@@ -134,6 +134,8 @@ const PANELS = {
 
 /** s what a spell has opened stays so. */
 const OPEN = 15;
+/** s from when a rocket is lit: till it goes, till it is out of sight, how long it is away, and how long it comes down; and how high it goes, m. */
+const BURNS = 1.6, UP = 9, AWAY = 5, DOWN = 11, SPACE = 400;
 /** What of `me` can open comes open, or shuts: its lid back, its doors and gates aside, or its part `only`. What shines in it under a lid is seen as that opens. */
 function opened(me, dt, wide, recipe, only) {
     const to = wide ? 1 : 0, u = me.open = dt > 1 ? to : Math.max(0, Math.min(1, (me.open ?? 0) + Math.sign(to - (me.open ?? 0)) * Math.min(Math.abs(to - (me.open ?? 0)), 1.3 * dt))), far = u * u * (3 - 2 * u);
@@ -214,17 +216,29 @@ const DO = {
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
     // (One sits down where one is, self.js; and music is heard there, sounds/sound.js.)
     seats() {},
-    plays(me, world, dt, { tune = 'organ', loud = 1 }) { if (me.plays?.tune !== tune || me.plays.loud !== loud) me.plays = { tune, loud }; },
+    plays(me, world, dt, { tune = 'organ', loud = 1, near }) {
+        if (me.pressed === 'touch') { me.hushed = !me.hushed; world.sound('click'); }
+        const on = !me.hushed && (!near || Boolean(world.visitor && world.visitor.away < near));
+        me.plays = !on ? null : me.plays?.tune === tune && me.plays.loud === loud ? me.plays : { tune, loud };
+    },
     carried() {},
     // (Who drinks it is changed where they are, self.js.)
     drunk() {},
     takes() {},
     answers(me, world, dt, { how, part, sound }, p) {
-        const a = me.answer ??= { t: null, turn: 0, quick: 0 }, hit = me.struck, names = Object.keys(p.recipe.parts), name = part && names.includes(part) ? part : names.find((n) => /gong|target|bell|sign|vane|wheel/.test(n)) ?? names[0];
-        if (hit) { a.t = 0; const what = sound ?? { falls: 'thud', swings: 'gong', spins: 'creak', opens: 'creak', lights: 'chime' }[how]; if (what !== 'none') world.sound(what, { loud: Math.min(1.6, 0.6 + 0.4 * hit.power) }); }
+        const a = me.answer ??= { t: null, turn: 0, quick: 0 }, hit = how === 'launches' && a.t !== null && a.t < UP + AWAY + DOWN ? null : me.struck ?? (me.pressed === 'touch' ? { power: 1 } : null), names = Object.keys(p.recipe.parts), name = part && names.includes(part) ? part : names.find((n) => /gong|target|bell|sign|vane|wheel|rocket/.test(n)) ?? names[0];
+        if (hit) { a.t = 0; const what = sound ?? { falls: 'thud', swings: 'gong', spins: 'creak', opens: 'creak', lights: 'chime', launches: 'boom' }[how]; if (what !== 'none') world.sound(what, { loud: Math.min(1.6, 0.6 + 0.4 * hit.power) }); }
         // (Hours gone by, it is at rest.)
         if (dt > 1) Object.assign(a, { t: null, turn: 0, quick: 0 }); else if (a.t !== null) a.t += dt;
         if (how === 'lights') { me.light = 0.7 + (a.t === null ? 0 : 3.2 *Math.exp(-0.45 * a.t)); return; }
+        if (how === 'launches') {
+            // (It burns a while before it goes, flies off ever faster, and comes back down on its fire, the slower the lower.)
+            const t = a.t ?? 99, back = (t - UP - AWAY) / DOWN, y = t < BURNS ? 0 : t < UP ? SPACE * ((t - BURNS) / (UP - BURNS)) ** 2 : back < 0 ? SPACE : back < 1 ? SPACE * (1 - back) ** 2 : 0;
+            me.fire = t < UP || (back > 0.45 && back < 1) ? 1 : 0;
+            me.smoke = t < BURNS + 2.5 || (back > 0.85 && back < 1.05) ? 1 : 0;
+            if (name) me.parts = { ...me.parts, [name]: { ...me.parts?.[name], y: Math.round(y * 100) / 100 } };
+            return;
+        }
         if (how === 'opens') { opened(me, dt, a.t !== null && a.t < OPEN, p.recipe, part); return; }
         if (how === 'falls') {
             const t = a.t ?? 99, up = t < 4.5 ? 0 : Math.min(1, (t - 4.5) / 1.5);

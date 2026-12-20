@@ -59,6 +59,16 @@ await test('what is said otherwise of one goes into its groups', async () => {
     eq(over({ a: 1, b: { c: 2, d: [3] } }, { b: { d: [4] }, e: 5 }), { a: 1, b: { c: 2, d: [4] }, e: 5 });
     check(/mane: ?\[1,0,0\]|"mane":\[1,0,0\]/.test(moduleOf('horse', { colors: { mane: [1, 0, 0] } })), moduleOf('horse', { colors: { mane: [1, 0, 0] } }));
 });
+await test('one told a colour has that very colour on it, as a block told it has', () => {
+    const tint = [0.5, 0.6, 0.7], of = (make) => { const { kit, recipe } = createKit({ ground: () => 0, water: 0.2 }); make(kit); return JSON.stringify(recipe()); };
+    const seen = JSON.stringify(JSON.parse(of((kit) => kit.box([1, 1, 1], { tint }))).makes[0].tint), without = [];
+    // (What is not all of wood or stone by its tint: of these it is the light, or there is nothing of it.)
+    const other = /^(sword|potion.*|crystals|cauldron|circle|portal|bridge)$/;
+    for (const [name, { make, is }] of Object.entries(KINDS)) if (make && !other.test(name)) {
+        try { if (!of((kit) => kit[make]({ ...is, tint })).includes(seen)) without.push(name); } catch (e) { if (!/no option tint/.test(e.message)) without.push(`${name}: ${e.message}`); }
+    }
+    eq(without, []);
+});
 await test('a horse wears its skin, in its own coat or another; one of another shape has the body made for it', async () => {
     const worn = async (options) => { const t = await hosts[0].try({ thing: 'one', put: { name: 'horse', text: moduleOf('horse', options), x: 28, z: 10, yaw: 0, does: {} } }), { skin } = t.recipe.beast; t.drop(); return skin; };
     eq(await worn({}), { name: 'horse', coat: 'own' });

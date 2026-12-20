@@ -9,7 +9,7 @@ const TURN = 2 * Math.PI;
 export function fountain(plain, o, want, say) {
     known(o, 'fountain', ['wide', 'high', 'bowls', 'jet', 'of', 'tint'], say);
     const W = want.number(o.wide ?? 4, "fountain's wide", 0.6, 16), R = W / 2, bowls = Math.round(want.number(o.bowls ?? 2, "fountain's bowls", 0, 3)), H = want.number(o.high ?? 0.2 * W + bowls * 0.17 * W, "fountain's high", 0.2, 12), jet = want.number(o.jet ?? 0.22 * W, "fountain's jet", 0, 8);
-    const stone = { of: o.of ?? 'stone', ...(o.tint ? { tint: want.color(o.tint, "fountain's tint") } : { tint: [0.62, 0.59, 0.53] }) }, pool = Math.min(0.16 * W, 0.7), lip = 0.07 * W ** 0.8;
+    const stone = { of: o.of ?? 'stone', ...(o.tint ? { tint: want.tint(o.tint, "fountain's tint") } : { tint: [0.62, 0.59, 0.53] }) }, pool = Math.min(0.16 * W, 0.7), lip = 0.07 * W ** 0.8;
     // (It stands level, its pool clear of the ground where that is highest, and walled down to where it is lowest.)
     const round = Array.from({ length: 12 }, (_, i) => plain.ground((R + lip) * Math.cos(TURN * i / 12), (R + lip) * Math.sin(TURN * i / 12))), base = Math.max(0, ...round.map((y) => y - 0.25 * pool)), low = Math.min(0, ...round) - base - 0.1, up3 = ([x, y, z]) => [x, y + base, z];
     const kit = { turned: (line, q) => plain.turned(line, { ...q, at: up3(q.at) }), box: (size, q) => plain.box(size, { ...q, at: up3(q.at) }), pour: (q) => plain.pour({ ...q, at: up3(q.at) }) }, turned = (line, at = [0, 0, 0], look = stone) => kit.turned(line, { at, ...look });
