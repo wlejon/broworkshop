@@ -1,6 +1,7 @@
 // meant.js — what was asked of a thing written by hand that it cannot do as it
 // is: a carpet to fly on that nobody can get on, a button that heeds no touch.
 // Its looks tell nothing of that, so its maker is told in words, and how to mend it.
+import { legsOf } from "/app/world/limbs.js";
 
 const put = (id, does) => `: call put {id: '${id}', does: ${does}}, and no more`;
 /** What can be wanted of it: the words for it, whether it does that, and what is said if it does not. */
@@ -9,7 +10,7 @@ const WISHES = [
         asked: /\b(i|we|me|us) (can|could|may|will)?\s*(to )?(ride|drive|fly|sail|steer|pilot)\b|\b(let me|for me to|want to|like to) (ride|drive|fly|sail|steer|pilot)\b|\bflying (carpet|broom|broomstick|machine|car|saucer|chair|bed|sofa)\b|\b(rideable|drivable|driveable)\b/,
         does: ({ does }) => does.drives || does.carried || does.seats,
         // (What is said to fly is said to be flown.)
-        says: ({ id, said }) => `they asked to ride it, and nobody can get on it${put(id, `{drives: {how: '${/\bfly|\bpilot/.test(said) ? 'fly' : /\bsail|\bboat|\bship/.test(said) ? 'sail' : 'roll'}'}}`)}`,
+        says: ({ id, said, recipe }) => `they asked to ride it, and nobody can get on it${put(id, `{drives: {how: '${/\bfly|\bpilot/.test(said) ? 'fly' : /\bsail|\bboat|\bship/.test(said) ? 'sail' : recipe && legsOf(recipe) ? 'walk' : 'roll'}'}}`)}`,
     },
     {
         asked: /\b(trampoline|bouncy|bounce)\b/,

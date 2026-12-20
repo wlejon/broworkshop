@@ -162,7 +162,7 @@ await test('a ready-made thing is put in the chamber, clear of the one before it
     check(Math.hypot(a.x - b.x, a.z - b.z) > 1, `they stand in each other: ${a.x}, ${a.z} and ${b.x}, ${b.z}`);
     const says = await serve('valley', 'Read the snowman', does('read', { id: 'snowman' }));
     check(/in the satchel, and not in the valley yet: put \{id: 'snowman'/.test(says), says);
-    const there = await serve('valley', 'Bring the box', does('put', { id: 'snowman', kind: 'snow giant', x: 44, z: 24 }));
+    const there = await serve('valley', 'Bring the box', does('put', { id: 'snowman', kind: 'snow giant', x: 44, z: 24, does: null, options: null }));
     check(/from the satchel/.test(there) && valley.things.snowman.x === 44, there);
     await chamber.change({ things: { snowman: null, mushroom: null }, says: 'gone' });
     await valley.change({ thing: 'snowman', put: null });
@@ -183,6 +183,7 @@ await test('a machine made in the chamber stands clear of what is there, and is 
     eq([drivenAs(valley.recipes.truck, { drives: { how: 'walk' } }), drivenAs(chamber.recipes.box, null)], [null, null]);
     // (A fork lift said to stand where it is rolls; a gun on wheels said to roll stands.)
     const of = async (maker) => { const t = await shop.test('one', { name: 'one', text: `export function look(kit) { kit.${maker}({}); }` }); t.drop(); eq(t.wrong, [], maker); return t.recipe; };
+    eq([drivenAs(await of('walker'), null), drivenAs(await of('robot'), null)], [{ drives: { how: 'walk', seat: 'driver' } }, null], 'on its legs, if it has a place for who drives it');
     eq(drivenAs(await of('forklift'), { drives: { how: 'work', speed: 3 } }), { drives: { how: 'roll', seat: 'driver', speed: 3 } });
     eq(drivenAs(await of('cannon'), { drives: { how: 'roll' } }), { drives: { how: 'work', seat: 'driver' } });
     eq(drivenAs(await of('digger'), { drives: { how: 'roll' } }), null);

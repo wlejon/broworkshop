@@ -156,11 +156,11 @@ function seated(id, placed, solids) {
 
 /** How high over the ground a thing is looked at, m, and the part of that which must be seen. */
 const LOW = 2.5, SEEN = 0.2;
-/** Whether one who stands at `from`, [x, z], sees next to nothing of what is low of it, and what that is behind. */
+/** Whether one who stands at `from`, [x, z], sees next to nothing of what is low of it, and what that is behind. (What is slender, a lantern in a row of them, hides nothing: a step aside and it is seen.) */
 function unseen(id, placed, land, from) {
     const p = placed.get(id), { x, y, z } = p.me, away = from ? Math.hypot(from[0] - x, from[1] - z) : 0;
     if (!from || p.me.air || p.me.shown === false || away > 60 || away < 3) return [];
-    const points = [], eye = Math.max(0, land.landAt(...from)) + 1.6, others = [...placed].filter(([other, o]) => other !== id && !o.recipe.beast && o.me.shown !== false);
+    const points = [], eye = Math.max(0, land.landAt(...from)) + 1.6, others = [...placed].filter(([other, o]) => other !== id && !o.recipe.beast && o.me.shown !== false && Math.max(o.size[0], o.size[2]) > 1);
     if (p.recipe.beast) points.push(...[0.3, 0.6, 0.9].map((t) => [x, y + t * p.size[1], z]));
     else for (const [key, { full }] of p.solid.cells) {
         const [i, k] = key.split(',').map(Number), px = (i + 0.5) * 0.2, pz = (k + 0.5) * 0.2, ground = land.landAt(px, pz);

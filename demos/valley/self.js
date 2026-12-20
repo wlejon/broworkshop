@@ -9,6 +9,7 @@ import { DRAUGHTS, comesTo, drunkToo, wornOff } from "/app/world/draughts.js";
 import { hoverOn, hoversOn, planesOn } from "/app/world/flight.js";
 import { enteredAt, leadsTo } from "/app/world/gates.js";
 import { climbed, holdOf, laddersAt } from "/app/world/ladders.js";
+import { strides } from "/app/world/limbs.js";
 import { ridden, rideFrom, slidesAt } from "/app/world/slides.js";
 import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
@@ -212,6 +213,7 @@ export function createSelf(place) {
         me.z = clamp(me.z, -500, 500);
         me.stride = (me.stride ?? 0) + me.going * dt;
         rolls(me, host.recipes[id]);
+        strides(me, host.recipes[id]);
         draw(id, me);
     };
 

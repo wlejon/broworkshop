@@ -15,6 +15,7 @@ import { ROLES, behindOf, stepWith, wrongWithDoes, wrongWithPanel } from "/app/w
 import { laidAt, trackOf } from "/app/world/track.js";
 import { createCasting } from "/app/world/spells.js";
 import { workOf } from "/app/world/levers.js";
+import { strides } from "/app/world/limbs.js";
 import { goesOnWheels, liesOn, rolls } from "/app/world/wheels.js";
 import { planesOn } from "/app/world/flight.js";
 import { aboard } from "/app/world/aboard.js";
@@ -367,6 +368,7 @@ export function start(rules, things) {
             p.flown = !!air;
             p.led = true;
             rolls(p.me, p.recipe);
+            strides(p.me, p.recipe);
             // (What is worked where it stands stays in the way.)
             if (inWay >= 0 && p.does?.drives?.how !== 'work') about.solids.splice(inWay, 1);
             return;

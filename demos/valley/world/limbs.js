@@ -19,6 +19,11 @@ export function limbsOf(recipe) {
     }));
 }
 
+/** Whether what is made as `recipe` goes on legs. */
+export const legsOf = (recipe) => Object.values(limbsOf(recipe) ?? {}).some((l) => l.leg);
+/** What its own code did with the limbs of `me` is done with: who drives it has it step as it goes. */
+export function strides(me, recipe) { if (me.parts) for (const name of Object.keys(limbsOf(recipe) ?? {})) delete me.parts[name]; }
+
 /**
  * How the whole of a thing with `limbs` (or null) is moved as it dances: { y, yaw, roll }, or null if it neither goes nor dances.
  * `me` is it as the world has it, dt s on, and `state` is kept for it: how far it has gone, and where it is in the dance.
