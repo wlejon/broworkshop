@@ -19,6 +19,7 @@ import { castle } from "/app/make/castle.js";
 import { lute } from "/app/make/lute.js";
 import { string } from "/app/make/string.js";
 import { loft, propeller, seat, wheel, wing } from "/app/make/parts.js";
+import { airship } from "/app/make/airship.js";
 import { bike } from "/app/make/bike.js";
 import { chest } from "/app/make/chest.js";
 import { helicopter } from "/app/make/copter.js";
@@ -265,6 +266,14 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`a helicopter is not made inside a part (${part})`);
             const got = helicopter(kit, o ?? {}, want, say);
             works = { ...works, flies: true, prop: { r: got.r, blades: got.blades, rotor: true } };
+            return got;
+        },
+        /** An airship (make/airship.js), which floats. Returns how high its top is, and its gondola's floor. */
+        airship(o) {
+            nightly = true;
+            if (part) throw new Error(`an airship is not made inside a part (${part})`);
+            const got = airship(kit, o ?? {}, want, say);
+            works = { ...works, floats: true };
             return got;
         },
         /** A motorcycle or a bicycle, on its two wheels (make/bike.js). Returns how high one sits. */

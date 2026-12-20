@@ -163,6 +163,36 @@ await test('a helicopter rises once its rotor is up to it, stands in the air, go
     check(!lies.air && Math.hypot(lies.x - left.x, lies.z - left.z) < 3 && Math.abs(lies.y - p.land.landAt(lies.x, lies.z)) < 1, `left: ${JSON.stringify(lies)}`);
 });
 
+await test('an airship floats: up at once, slow to go and to turn, and it stands in the air', async () => {
+    await put('airship', 'airship', -30, -100, 0);
+    await p.shown();
+    self.become({ on: 'airship' });
+    cam.yaw = Math.PI; cam.pitch = 0;
+    const it = () => me('airship'), over = () => it().y - p.land.landAt(it().x, it().z);
+    await hold([], 0.5);
+    check(!it().air && /Space to rise/.test(self.hint), self.hint);
+    await hold([' '], 5);
+    check(it().air && over() > 5 && it().air.climb > 0.1, `up: ${over()} ${JSON.stringify(it())}`);
+    await hold([], 4);
+    const { x, y, z } = it();
+    await hold([], 3);
+    check(Math.abs(it().y - y) < 0.3 && Math.hypot(it().x - x, it().z - z) < 0.5, 'it stands');
+    await hold(['w'], 1);
+    const slow = it().going;
+    await hold(['w'], 5);
+    check(slow > 0.3 && slow < 3 && it().going > 5 && it().going <= 7.1, `it gathers way slowly: ${slow}, ${it().going}`);
+    const { yaw } = it();
+    cam.yaw -= 1;
+    await hold(['w'], 1);
+    const turned = Math.abs(it().yaw - yaw);
+    check(turned > 0.02 && turned < 0.45, `it comes round slowly: ${turned}`);
+    let down = 0;
+    for (; down < 60 && it().air; down++) await hold(['x'], 0.5);
+    check(!it().air && Math.abs(over()) < 1, `down after ${down / 2} s`);
+    press('e');
+    await host.change({ thing: 'airship', put: null });
+});
+
 await test('a jet takes off, and its wheels go up into it', async () => {
     await put('jet', 'jet', 34, -140, Math.PI);
     await p.shown();

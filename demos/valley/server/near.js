@@ -5,7 +5,7 @@ import { KINDS } from "/app/make/kinds.js";
 
 /** Words for kinds beside their own names: each for all it may mean. */
 export const ALSO = {
-    fighter: ['jet'], aeroplane: ['plane'], airplane: ['plane'], biplane: ['plane'], aircraft: ['plane', 'jet', 'helicopter'], copter: ['helicopter'], heli: ['helicopter'],
+    fighter: ['jet'], aeroplane: ['plane'], airplane: ['plane'], biplane: ['plane'], aircraft: ['plane', 'jet', 'helicopter'], copter: ['helicopter'], heli: ['helicopter'], zeppelin: ['airship'], blimp: ['airship'], dirigible: ['airship'],
     locomotive: ['train', 'rails'], railway: ['rails', 'train'], railroad: ['rails', 'train'], track: ['rails'], train: ['train', 'rails'], carriage: ['carriage'], motorcycle: ['motorbike'], bike: ['motorbike', 'bicycle', 'racing bike'], pickup: ['truck'], lorry: ['truck'], roadster: ['sports car'],
     mill: ['windmill'], merry: ['carousel'], roundabout: ['carousel'], fort: ['castle'], fortress: ['castle'], keep: ['tower'], lighthouse: ['tower'], cabin: ['cottage'], hut: ['cottage'], home: ['house'], shed: ['barn'],
     pony: ['horse'], pegasus: ['winged horse'], puppy: ['dog'], hound: ['dog'], kitten: ['cat'], bull: ['cow'], hind: ['deer'], doe: ['deer'], bunny: ['rabbit'], hare: ['rabbit'], ram: ['sheep'], lamb: ['sheep'], chicken: ['hen'], hawk: ['eagle'], falcon: ['eagle'], raven: ['crow'], goose: ['swan'],

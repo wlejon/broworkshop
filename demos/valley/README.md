@@ -220,7 +220,8 @@ galleon) has its planks and sails and `kit.balloon` (`make/balloon.js`) its
 envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels turn.
 `kit.car` (`make/car.js`) is a motor car in five styles and `kit.plane`
 (`make/plane.js`, `make/jet.js`) an aeroplane with a propeller or a jet.
-`kit.helicopter` (`make/copter.js`) is one that hangs from its rotor. `kit.bike` (`make/bike.js`) is a motorcycle in
+`kit.helicopter` (`make/copter.js`) is one that hangs from its rotor, and `kit.airship` (`make/airship.js`) floats
+under a gasbag, with room for five and a propeller that pushes. `kit.bike` (`make/bike.js`) is a motorcycle in
 three styles or a bicycle: it steers by its fork and leans into its bends.
 `kit.train` (`make/train.js`) is a steam engine, its rods going round with its
 wheels, a carriage or a wagon, and `kit.rails` (`make/rails.js`) lays the line it
