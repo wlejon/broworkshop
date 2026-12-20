@@ -181,6 +181,8 @@ export function keeperTools(host, { land, visitor, paint, become = () => {}, onM
         const at = was ?? placeFor(host, land(), visitor(), of, doing);
         let to = { x: round2(x ?? at.x), z: round2(z ?? at.z), yaw: round2(yaw ?? at.yaw) };
         if (!was && of && KINDS[of].wet) { const s = streamAt(land(), to.x, to.z); to = { x: round2(s.x), z: round2(s.z), yaw: round2(s.yaw) }; }
+        // (Nor does a ready-made thing stand in another there, though it may be close by it.)
+        else if (!was && of && shop?.chamber === host && !doing.sits && !doing.pulled && !doing.runs) Object.assign(to, shop.clearing(to.x, to.z, Math.max(0.6, roomOf(of) / 2 - 1.4)));
         return make(id, { name: name ?? (same ? was.name : KINDS[of].name), ...(of ? { text: moduleOf(of, all), kind: of, options: all } : {}), does: doing, ...(was && x === undefined && z === undefined && yaw === undefined ? {} : to) }, true, false, minds);
     }
     /** What a role is and has, in a line. */

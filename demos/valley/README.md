@@ -243,6 +243,9 @@ envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels 
 with a load in it if one is wanted (`make/load.js`: hay, logs, barrels, sacks, coal, apples or stones) and a lamp.
 `kit.lighthouse` (`make/lighthouse.js`) is a lighthouse one climbs, whose lamp goes round and
 lights the land far out by night, and `kit.gates` a pair of gates that open to a touch.
+`make/yard.js` has a campfire with logs to sit on, a wishing well that glitters at a touch,
+a snowman who waves to who comes near and a mushroom to leap on; `make/rides.js` a witch's
+broom, a flying saucer and a go-kart.
 `kit.mill` (`make/mill.js`) is a windmill, and `kit.watermill` (`make/watermill.js`) a mill put in the stream: it finds
 the water's edges, sets its house on the gentler bank and its wheel where it is deep enough.
 What goes to and fro does it by the role `sways`: `kit.swing` and `kit.swingboat` (`make/swing.js`), the rocking chair of

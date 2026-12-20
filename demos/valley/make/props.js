@@ -45,6 +45,13 @@ const MEASURES = {
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
     tank: [['long', 'Length', 5.6, 1.5, 14], ['gun', 'Gun', 3, 0.8, 5]],
     rocket: [['high', 'Height', 8, 2, 30], ['fins', 'Fins', 4, 2, 8]],
+    campfire: [['wide', 'Width', 1.1, 0.4, 4], ['seats', 'Logs', 3, 0, 8]],
+    well: [['wide', 'Width', 1.5, 1, 5]],
+    snowman: [['high', 'Height', 1.9, 0.4, 10]],
+    mushroom: [['wide', 'Width', 2.6, 1.2, 9], ['small', 'Small ones', 4, 0, 12]],
+    broom: [['long', 'Length', 2.2, 1, 8]],
+    saucer: [['wide', 'Width', 5, 2, 24], ['lights', 'Lamps', 16, 0, 48]],
+    kart: [['long', 'Length', 1.9, 1.2, 6], ['number', 'Number', 7, 0, 9]],
     musicbox: [['wide', 'Width', 0.9, 0.25, 6]],
     piano: [['high', 'Height', 1.3, 0.4, 6]],
     hovercraft: [['long', 'Length', 4.4, 2, 14], ['blades', 'Blades', 4, 2, 6]],
@@ -65,11 +72,11 @@ const MEASURES = {
     airship: [['long', 'Length', 18, 10, 38], ['blades', 'Blades', 2, 2, 6]],
 };
 /** Options that are a count, and those that are no length: neither grows with the thing. */
-const COUNTS = ['arches', 'masts', 'wings', 'blades', 'sails', 'horses', 'cars', 'seats', 'fins', 'bands'], SHARES = ['pitch', 'leaves', 'bright'];
+const COUNTS = ['arches', 'masts', 'wings', 'blades', 'sails', 'horses', 'cars', 'seats', 'fins', 'bands', 'small', 'lights', 'number'], SHARES = ['pitch', 'leaves', 'bright'];
 /** What else of a beast is in metres. */
 const LONG = { beast: ['long', 'hair', 'neck.long', 'head.long', 'ears.long', 'tail.long', 'tail.thick', 'horns.long', 'horns.thick', 'wings.span'], bird: ['long'], ship: ['wide', 'high', 'tall'], tree: ['wide', 'thick'], car: ['over'], balloon: ['wide'], airship: ['wide'], bridge: ['long'], castle: ['deep'] };
 /** Makers that have no colour of their own to say. */
-const COLOURLESS = ['flowers', 'balloon', 'carousel'];
+const COLOURLESS = ['flowers', 'balloon', 'carousel', 'campfire', 'well'];
 /** Colours to choose from. */
 export const COLOURS = [[0.75, 0.08, 0.07], [0.85, 0.42, 0.08], [0.88, 0.72, 0.15], [0.18, 0.42, 0.16], [0.1, 0.3, 0.62], [0.38, 0.16, 0.45], [0.36, 0.22, 0.13], [0.9, 0.88, 0.83], [0.45, 0.46, 0.48], [0.07, 0.07, 0.08]];
 

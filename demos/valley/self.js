@@ -97,7 +97,7 @@ export function createSelf(place) {
     const armed = (id) => Boolean(id && host.recipes[id]?.levers && laidBy(id) && wayOf(id).how === 'roll');
     const worksNow = (id) => Boolean(id && host.recipes[id]?.levers) && (arm || wayOf(id).how === 'work');
     /** What one does who touches the thing `t` with E, in a word, or null if it heeds no touch: by its roles, or by its own code. */
-    const touched = (t) => (t.does?.answers ? { falls: 'push over', swings: 'strike', spins: 'spin', opens: 'open', lights: 'touch', launches: 'launch' }[t.does.answers.how] : t.does?.plays ? 'start or stop' : /\bpressed\s*===?\s*['"`]touch['"`]/.test(t.text ?? '') ? 'touch' : null);
+    const touched = (t) => (t.does?.answers ? { falls: 'push over', swings: 'strike', spins: 'spin', opens: 'open', lights: 'touch', launches: 'launch' }[t.does.answers.how] : t.does?.plays ? 'start or stop' : t.does?.casts?.touched ? 'touch' :/\bpressed\s*===?\s*['"`]touch['"`]/.test(t.text ?? '') ? 'touch' : null);
 
     /** What one carries goes with one's right hand, dt s on: held by its middle if it is long, and by its foot if it is not. */
     const carry = (dt) => {

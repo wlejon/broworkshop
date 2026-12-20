@@ -133,6 +133,28 @@ await test('a tank is driven one way while its gun is laid another, by looking, 
     await host.change({ thing: 'tank', put: null });
 });
 
+await test('a well glitters at a touch, a snowman waves to who is near, and one sits down by a campfire', async () => {
+    await put('well', 'well', X, Z);
+    await put('snowman', 'snowman', X + 12, Z);
+    await put('camp', 'campfire', X - 14, Z);
+    await p.shown();
+    stand(X, Z + 1.4);
+    await hold([], 0.6);
+    check(/E to touch/.test(self.hint), self.hint);
+    press('e');
+    check(await hold([], 2, () => host.world.casts.some((c) => c.spell === 'charm')), 'nothing glitters');
+    check(!thing('snowman').sways, 'he waves to nobody');
+    stand(X + 12, Z + 3);
+    check(await hold([], 2, () => thing('snowman').sways?.part === 'arm'), 'he does not wave');
+    stand(X - 14, Z + 2.6);
+    await hold([], 0.6);
+    check(/E to sit down/.test(self.hint), self.hint);
+    press('e');
+    check(await hold([], 2, () => self.self.on === 'camp' && /^seat \d/.test(self.self.seat)), JSON.stringify(self.self));
+    press('e');
+    for (const id of ['well', 'snowman', 'camp']) await host.change({ thing: id, put: null });
+});
+
 await test('a hovercraft goes over the stream as over the land', async () => {
     const z = 2, mid = land.middle(z), me = () => self.driven.hover;
     await host.change({ thing: 'hover', put: { name: 'hover', text: moduleOf('hovercraft'), x: mid + 13, z, yaw: -Math.PI / 2, does: KINDS.hovercraft.does } });

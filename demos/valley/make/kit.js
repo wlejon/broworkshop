@@ -29,6 +29,8 @@ import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { fountain } from "/app/make/fountain.js";
 import { musicbox, piano } from "/app/make/music.js";
+import { broom, kart, saucer } from "/app/make/rides.js";
+import { campfire, mushroom, snowman, well } from "/app/make/yard.js";
 import { hovercraft } from "/app/make/hovercraft.js";
 import { gates, lighthouse } from "/app/make/lighthouse.js";
 import { carpet, trampoline } from "/app/make/play.js";
@@ -429,6 +431,15 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** A rocket on its pad, and a jukebox (make/rocket.js). Each returns how high it is. */
         rocket(o) { if (part) throw new Error(`a rocket is not made inside a part (${part})`); return rocket(kit, o ?? {}, want, say); },
         jukebox(o) { if (part) throw new Error(`a jukebox is not made inside a part (${part})`); return jukebox(kit, o ?? {}, want, say); },
+        /** A campfire with logs round it, a wishing well, a snowman and a great mushroom (make/yard.js). */
+        campfire(o) { if (part) throw new Error(`a campfire is not made inside a part (${part})`); return campfire(kit, o ?? {}, want, say); },
+        well(o) { if (part) throw new Error(`a well is not made inside a part (${part})`); return well(kit, o ?? {}, want, say); },
+        snowman(o) { if (part) throw new Error(`a snowman is not made inside a part (${part})`); return snowman(kit, o ?? {}, want, say); },
+        mushroom(o) { if (part) throw new Error(`a mushroom is not made inside a part (${part})`); return mushroom(kit, o ?? {}, want, say); },
+        /** A witch's broom, a flying saucer and a go-kart (make/rides.js). */
+        broom(o) { if (part) throw new Error(`a broom is not made inside a part (${part})`); return broom(kit, o ?? {}, want, say); },
+        saucer(o) { if (part) throw new Error(`a saucer is not made inside a part (${part})`); return saucer(kit, o ?? {}, want, say); },
+        kart(o) { if (part) throw new Error(`a kart is not made inside a part (${part})`); return kart(kit, o ?? {}, want, say); },
         /** A music box with its dancer, and an upright piano (make/music.js). Each returns how high it is. */
         musicbox(o) { if (part) throw new Error(`a music box is not made inside a part (${part})`); return musicbox(kit, o ?? {}, want, say); },
         piano(o) { if (part) throw new Error(`a piano is not made inside a part (${part})`); return piano(kit, o ?? {}, want, say); },

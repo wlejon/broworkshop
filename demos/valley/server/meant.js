@@ -18,8 +18,14 @@ const WISHES = [
     },
     {
         asked: /\b(when|if|as|once) (i|we|you) (touch|press|push|pull|click|tap|poke|hit|strike|open|wind)\b/,
-        does: ({ does, text }) => does.answers || does.plays || does.drives || /['"`]touch['"`]/.test(text ?? ''),
+        does: ({ does, text }) => does.answers || does.plays || does.drives || does.casts?.touched || /['"`]touch['"`]/.test(text ?? ''),
         says: ({ id }) => `it heeds no touch: give it put {id: '${id}', does: {answers: {how}}} if it is to fall, swing, spin, open, light up or be launched, or else have its step() look for me.pressed === 'touch', which is so for one step when they press E at it`,
+    },
+    {
+        asked: /\b(to|can|could) sit (down )?(on|in|at|around|round)\b|\bsit (on|in) it\b/,
+        does: ({ does }) => does.seats || does.drives,
+        says: ({ id, recipe }) => `nobody can sit on it${Object.values(recipe.spots ?? {}).some((s) => s.seat !== undefined) ? '' : ", and it has no places for it: give look() one for each, kit.spot('seat 1', [x, y of the ground there, z], {seat: how high over that they sit, yaw})"}${put(id, '{seats: {}}')}`,
+        only: ({ recipe }) => recipe.makes?.length && !recipe.beast && !recipe.bird,
     },
     {
         asked: /\b(ladder|climb)\b/,

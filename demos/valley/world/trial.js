@@ -116,8 +116,8 @@ const misplaced = ({ strays, recipe: { beast, parts } }) => [...(strays ? [{ wro
 const wheelless = ({ does, recipe }) => (does?.drives?.how === 'roll' && !recipe.beast && !wheelsOf(recipe).length ? [{ note: 'it is driven on wheels and has none that turn: make each with kit.wheel({at: [x, r, z], r}), which is a part that turns and steers by itself' }] : []);
 /** Which of its lights are shut in, as the mason found. */
 const dark = (p) => (p.shut ? [{ note: p.shut }] : []);
-/** What of it hangs in the air beside the rest, as the mason found. (What goes about may fly.) */
-const hanging = (p) => (!p.hangs || (p.code.step && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) ? [] : [{ note: p.hangs }]);
+/** What of it hangs in the air beside the rest, as the mason found. (What goes about may fly, and a broom or a carpet that is flown may hover.) */
+const hanging = (p) => (!p.hangs || (p.does?.drives?.how === 'fly' && !p.recipe.works) || (p.code.step && Math.hypot(p.me.x - p.home.x, p.me.y - p.home.y, p.me.z - p.home.z) > 0.2) ? [] : [{ note: p.hangs }]);
 
 /** Which figures (it, or those it was put before) have their faces hidden from most who stand in front of them, and behind what. */
 function hidden(id, placed, land) {

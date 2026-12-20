@@ -147,6 +147,13 @@ export const KINDS = {
     tank: build('the tank', 'tank', {}, motor(4, 10)),
     rocket: build('the rocket', 'rocket', {}, { answers: { how: 'launches' } }),
     jukebox: build('the jukebox', 'jukebox', {}, { plays: { tune: 'band', near: 9 }, turns: { part: 'record', rate: 33 } }),
+    campfire: build('the campfire', 'campfire', {}, { seats: {} }),
+    well: build('the wishing well', 'well', {}, { casts: { spell: 'charm', touched: true } }),
+    snowman: build('the snowman', 'snowman', {}, { sways: { part: 'arm', far: 0.35, rate: 46, about: 'z', near: 7 } }),
+    mushroom: build('the giant mushroom', 'mushroom', {}, { bounces: { high: 4 } }),
+    broom: build("the witch's broom", 'broom', {}, { drives: { how: 'fly', speed: 8, run: 22, seat: 'rider' } }),
+    'flying saucer': build('the flying saucer', 'saucer', {}, { drives: { how: 'fly', speed: 12, run: 40, seat: 'driver' }, turns: { part: 'rim', rate: 10 } }),
+    'go-kart': build('the go-kart', 'kart', {}, motor(6, 16)),
     'music box': build('the music box', 'musicbox', {}, { plays: { tune: 'musicbox', quiet: true }, turns: { part: 'dancer', rate: 14 } }),
     piano: build('the piano', 'piano', {}, { plays: { tune: 'piano', quiet: true } }),
     submarine: build('the submarine', 'submarine', {}, { drives: { how: 'sail', speed: 2.5, run: 6, seat: 'bridge' } }),
@@ -175,10 +182,10 @@ export const GROUPS = {
     Birds: ['crow', 'gull', 'eagle', 'owl', 'swan', 'duck', 'hen'],
     People: ['villager', 'woman', 'child', 'farmer', 'knight', 'king', 'queen', 'wizard', 'witch', 'goblin', 'troll', 'giant'],
     Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'lighthouse', 'treehouse', 'gates', 'bridge', 'carousel', 'ferris wheel', 'swing boat'],
-    'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'fork lift', 'crane', 'tank', 'cannon', 'ballista', 'harpoon gun', 'catapult', 'rails', 'train', 'carriage', 'coal wagon'],
-    'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'rocket', 'ship', 'boat', 'submarine', 'hovercraft'],
-    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'flying carpet', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'trampoline', 'clock', 'street clock', 'jukebox', 'music box', 'piano','chest'],
+    'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'go-kart', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'fork lift', 'crane', 'tank', 'cannon', 'ballista', 'harpoon gun', 'catapult', 'rails', 'train', 'carriage', 'coal wagon'],
+    'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'rocket', 'flying saucer', 'ship', 'boat', 'submarine', 'hovercraft'],
+    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'flying carpet', 'broom', 'gong', 'target'],
+    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'trampoline', 'clock', 'street clock', 'campfire', 'well', 'snowman', 'mushroom', 'jukebox', 'music box','piano','chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
