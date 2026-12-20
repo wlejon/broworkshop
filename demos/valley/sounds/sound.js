@@ -8,6 +8,7 @@ import { rehearse } from "/lib/nature/choir.js";
 import { random, smooth } from "/lib/nature/noise.js";
 import { wanderer } from "/lib/nature/wind.js";
 import { createMachines } from "/app/sounds/machines.js";
+import { motionsOf } from "/app/sounds/motions.js";
 import { NOISES } from "/app/world/spells.js";
 
 const CRICKETS = 5, TUNES = { lute: 3, fiddle: 2, drum: 1, organ: 2 };
@@ -93,7 +94,10 @@ export function createSound(place) {
             const me = states[id];
             if (!body || !me || me.shown === false) continue;
             for (const { clip, gain, at, rate } of machines.hit(body, me)) ctx.setPlaybackRate(from(clip, gain, at, 2.5, false), rate);
-            for (const [key, [clip, near, gain, at, s, rate]] of Object.entries(heardOf(body, me))) {
+            const moves = motionsOf(body, me, here.land), found = heardOf(body, me);
+            for (const { voice, near, gain, at, rate } of moves.once) ctx.setPlaybackRate(from(any(clips[voice]), gain, at, near, false), rate * (0.97 + 0.06 * rnd()));
+            for (const [key, { voice, near, gain, at, s, rate }] of Object.entries(moves.loops)) found[key] = [voice === 'drips' ? clips.rains[1] : clips[voice][0], near, gain, at, s, rate];
+            for (const [key, [clip, near, gain, at, s, rate]] of Object.entries(found)) {
                 const own = `${id} ${key}`;
                 now.add(own);
                 if (!made.has(own)) made.set(own, { ...loop(clip, at, near), s });

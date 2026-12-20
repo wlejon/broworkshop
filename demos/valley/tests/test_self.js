@@ -180,6 +180,7 @@ await test('a swing takes whoever sits on it to and fro, higher with W, and only
     await hold([], 0.5);
     const sway = () => p.things.shown.get('swing').body.parts.get('swing').sway.far;
     check(sway() < 0.1, `it only stirs: ${sway()}`);
+    near(p.things.shown.get('swing').body.parts.get('swing').sway.rate, 21, 1.5, 'as often a minute as two metres of rope do');
     press('e');
     await hold([], 0.2);
     eq([self.self.on, self.self.seat], ['swing', 'seat 1']);

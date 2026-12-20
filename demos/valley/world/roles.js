@@ -37,7 +37,7 @@ export const ROLES = {
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
     opens: { says: 'its doors, gates and lid open for whoever comes near', has: { near: number(0.5, 20) } },
     turns: { says: "its part goes round by itself, rate times a minute (below 0 the other way), about 'y' (or x, z); with wind, as the wind blows: sails, a mill wheel, a carousel", has: { part: word, rate: number(-200, 200), about: oneOf('x', 'y', 'z'), wind: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
-    sways: { says: "its part (and 'part 2'...) goes to and fro by itself, far radians to each side, rate times a minute, about 'x' (or y, z); with ridden, only once somebody sits on it: a swing, a pendulum, a cradle", has: { part: word, far: number(0.01, 3), rate: number(0.5, 200), about: oneOf('x', 'y', 'z'), ridden: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
+    sways: { says: "its part (and 'part 2'...) goes to and fro by itself, far radians to each side (a swing 0.6, a pendulum 0.1 to 0.4), about 'x' (or y, z), as fast as what hangs so long does, or rate times a minute; with ridden, only once somebody sits on it: a swing, a pendulum, a cradle", has: { part: word, far: number(0.01, 3), rate: number(0.5, 200), about: oneOf('x', 'y', 'z'), ridden: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     tells: { says: "a clock: its parts 'hour' and 'minute', made pointing up and facing +z, show the valley's hour; with strikes, it strikes it", has: { strikes: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
@@ -189,9 +189,10 @@ const DO = {
         const names = Object.keys(p.recipe.parts), name = names.includes(part) ? part : names.find((n) => /sail|wheel|turn|carousel|vane/.test(n)) ?? names[0];
         me.turns = name ? { part: name, rate, about, wind } : null;
     },
-    sways(me, world, dt, { part, far = 0.3, rate = 24, about = 'x', ridden = false }, p) {
-        const names = Object.keys(p.recipe.parts), name = names.includes(part) ? part : names.find((n) => /swing|sway|pendul|rock|boat|cradle/.test(n)) ?? names[0];
-        me.sways = name ? { part: name, far, rate, about, ridden } : null;
+    sways(me, world, dt, { part, far = 0.4, rate, about = 'x', ridden = false }, p) {
+        // (A part it has not got does not sway, and nothing else does in its stead.)
+        const names = Object.keys(p.recipe.parts), name = part ? names.find((n) => n === part) : names.find((n) => /swing|sway|pendul|rock|boat|cradle/.test(n)) ?? names[0];
+        me.sways = name ? { part: name, far, ...(rate ? { rate } : {}), about, ridden } : null;
     },
     tells(me, world, dt, { strikes = false }, p) {
         const h = world.hour, whole = Math.floor(h), round = 2 * Math.PI;

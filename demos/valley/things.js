@@ -34,6 +34,13 @@ const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
 const after = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
 /** `v` turned by the quaternion. */
 export const turned = ([x, y, z, w], [a, b, c]) => { const [p, q, r] = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)]; return [a + w * p + y * r - z * q, b + w * q + z * p - x * r, c + w * r + x * q - y * p]; };
+/** How far from where the part `name` of `body` turns, about the `axis`, it reaches, m. */
+export function reachOf(body, name, axis) {
+    const at = body.home.recipe.parts[name].at, [a, b] = { x: [1, 2], y: [0, 2], z: [0, 1] }[axis];
+    let most = 0;
+    for (const f of body.faces) if (f.at.every((v, i) => v === at[i])) for (let i = 0; i < f.positions.length; i += 15) most = Math.max(most, Math.hypot(f.positions[i + a], f.positions[i + b]));
+    return most;
+}
 /** Where a part that goes with a body's bone is now, as the body's root has it: { at, turn (a quaternion) }. */
 function heldAt({ beast, at: [X, Y, Z], yaw }, { goes, own }) {
     const m = beast.creature.boneWorld(goes.bone), c = Math.cos(yaw), s = Math.sin(yaw), p = goes.at.map((v, i) => v + own[i]);
@@ -221,7 +228,9 @@ export function createThings(scene, { textures, size, footing, land }) {
                         const { far, rate, about, ridden } = me.sways, n = Number(name.match(/ (\d+)$/)?.[1] ?? 0), by = body.ridden, held = by && by.part === name && performance.now() - by.at < 400;
                         const sway = part.sway ??= { far: ridden ? 0 : far, at: 2.4 * n };
                         sway.far += ((held ? far * by.push : ridden ? 0.07 * far : far) - sway.far) * Math.min(1, 0.45 * dt);
-                        sway.at = (sway.at + (1 + 0.02 * n) * rate * Math.PI / 30 * Math.min(dt, 0.1)) % (2 * Math.PI);
+                        // (As many times a minute as what hangs so long does, if nothing else is said.)
+                        sway.rate = rate ?? (sway.own ??= 30 / Math.PI * Math.sqrt(9.81 / Math.max(0.1, reachOf(body, name, about))));
+                        sway.at = (sway.at + (1 + 0.02 * n) * sway.rate * Math.PI / 30 * Math.min(dt, 0.1)) % (2 * Math.PI);
                         const a = { x: 'tilt', y: 'yaw', z: 'roll' }[about];
                         was[a] = (to[a] ?? 0) + sway.far * Math.sin(sway.at);
                     }

@@ -225,7 +225,8 @@ with a load in it if one is wanted (`make/load.js`: hay, logs, barrels, sacks, c
 the water's edges, sets its house on the gentler bank and its wheel where it is deep enough.
 What goes to and fro does it by the role `sways`: `kit.swing` and `kit.swingboat` (`make/swing.js`), the rocking chair of
 `kit.chair` (`make/chair.js`, a chair or a bench otherwise) and a pendulum. Whoever sits on one is taken along, and W and S
-swing it higher and lower. `kit.clock` (`make/clock.js`) is a tall clock, one on a post or a clock tower; the role `tells`
+swing it higher and lower; if no rate is given, it goes as often as what hangs so long does. How such parts go is also
+what is heard of them (`sounds/motions.js`): the air round sails and swings, boards in the water, a creak, a tick. `kit.clock` (`make/clock.js`) is a tall clock, one on a post or a clock tower; the role `tells`
 sets its hands by the valley's hour and strikes it.
 `kit.car` (`make/car.js`) is a motor car in five styles and `kit.plane`
 (`make/plane.js`, `make/jet.js`) an aeroplane with a propeller or a jet.

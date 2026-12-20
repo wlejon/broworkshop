@@ -45,6 +45,11 @@ eq(plays.heard, ['fire blaze0', 'fire crackle0', 'minstrel tune']);
 check(plays.rms > 2 * quiet.rms, `one who plays is heard over it: ${plays.rms} to ${quiet.rms}`);
 eq(hear({ minstrel, fire: { ...fire, fire: 0 } }).heard, [], 'and both have stopped');
 eq(hear({ minstrel, fire: { ...fire, fire: 0, plays: { tune: 'organ', loud: 1 } } }).heard, ['fire tune'], 'what is given music to play plays it, whatever it is');
+// What goes by itself is heard by how it goes: the air its ends go through.
+const arms = await put('arms', -9, (k) => { k.beam([0, 0, 0], [0, 6, 0], { wide: 0.2 }); k.part('sails', { at: [0, 6, 0.3] }, (s) => { s.beam([-5, 0, 0], [5, 0, 0], { wide: 0.3 }); }); }), still = { minstrel, fire: { ...fire, fire: 0 } };
+eq(hear({ ...still, arms }).heard, [], 'it stands');
+eq(hear({ ...still, arms: { ...arms, turns: { part: 'sails', rate: 10, about: 'z' } } }).heard, ['arms sails']);
+eq(hear({ ...still, arms: { ...arms, turns: null, sways: { part: 'sails', far: 1, about: 'z' } } }).heard, ['arms rush sails']);
 sound.mute();
 check(hear({ minstrel, fire }).rms < 0.05 * quiet.rms, 'and it can be silenced');
 p.host.close();

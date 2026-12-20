@@ -55,10 +55,15 @@ await test("a clock's hands show the hour, on each of its faces, and it strikes 
 await test('what goes to and fro is told of once, by its part', async () => {
     await put('swing', { options: { seats: 3 } });
     await live(m, host, 2, () => null, 0.5);
-    eq(at('swing').sways, { part: 'swing', far: 0.62, rate: 21, about: 'x', ridden: true });
+    eq(at('swing').sways, { part: 'swing', far: 0.62, about: 'x', ridden: true });
     eq(Object.keys(host.recipes.swing.parts), ['swing', 'swing 2', 'swing 3']);
     check(wrongWithDoes({ sways: { far: 9 } }) && !wrongWithDoes({ sways: {}, seats: {} }), 'no farther than it can');
     await host.change({ thing: 'swing', put: null });
+    // (A clock tower has no pendulum: its door is not one.)
+    await put('clock tower', { does: { sways: { part: 'pendulum' } } });
+    await live(m, host, 2, () => null, 0.5);
+    eq(at('clock-tower').sways, null);
+    await host.change({ thing: 'clock-tower', put: null });
 });
 
 await test('what turns by itself is told of once, by its part', async () => {
