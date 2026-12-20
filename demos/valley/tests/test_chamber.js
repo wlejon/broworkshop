@@ -40,6 +40,13 @@ await test('ready-made things stand, go and lie across the canal there', async (
     near(host.world.things[car.ids[0]].y, FLOOR, 0.1, 'the car on the floor');
 });
 
+await test('what stands on its wheels is not in the air, though they are parts that move; the same with none is', async () => {
+    const wrongOf = async (look) => { const t = await host.try({ thing: 'jet', put: { name: 'the jet', text: `export function look(kit) { ${look} }`, x: 8, z: -30, yaw: -0.79 } }); t.drop(); return t.report.notes.flatMap((n) => n.wrong ?? []).join('; '); };
+    eq(await wrongOf("kit.plane({ style: 'jet', fins: 2, long: 14, span: 9 });"), '');
+    const high = await wrongOf("kit.box([1, 0.4, 4], { at: [0, 1.6, 0] }); kit.part('wheel 1', { at: [0, 1.2, 0] }, (k) => k.ball(0.3, { at: [0, 0, 0] }));");
+    check(/hangs in the air: its lowest is 0\.9 m/.test(high), high);
+});
+
 await test('what is written is tried there, and refused there', async () => {
     const good = await host.try({ thing: 'lamp', put: { name: 'the lamp', text: "export function look(kit) { kit.box([0.3, 2, 0.3], { at: [0, 1, 0] }); }\nexport function step(me, world) { me.light = world.deer.length ? 0 : 1; world.callDeer({ x: 0, z: 0 }); }", x: 6, z: 6, yaw: 0 } });
     check(good.report.told.length > 3, JSON.stringify(good.report));

@@ -34,6 +34,8 @@ function footing(p, land) {
         n++;
         if (p.solid.base + (high + 1) * 0.25 < ground) buried++;
     }
+    // (What moves is in no cell: a jet stands on its wheels.)
+    for (const [x, y, z] of p.feet) least = Math.min(least, y - land.landAt(x, z));
     if (n && least > 0.5 && p.code.stands) notes.push({ wrong: `it hangs in the air: its lowest is ${of1(least)} m above the ground under it. kit.ground(x, z) is how high the ground is` });
     if (n && buried / n > 0.75) notes.push({ wrong: `it is under the ground: its top is at ${of1(box[4] - home.y)} and the ground stands higher there. kit.ground(x, z) is how high the ground is` });
     return notes;

@@ -317,14 +317,14 @@ export function start(rules, things) {
 
     /** Take up the thing `id` as `at` has it: its code, its looks, where it is solid. */
     const take = (id, at) => {
-        const { land, solids } = about, { code } = begun(land, id, at), { made, place } = looks.get(id), { solid, triangles, hangs, shut, strays, size: wide } = measured.get(id), was = world.things[id];
+        const { land, solids } = about, { code } = begun(land, id, at), { made, place } = looks.get(id), { solid, feet, triangles, hangs, shut, strays, size: wide } = measured.get(id), was = world.things[id];
         const size = made.beast ? kindOf(made.beast).size(made.beast) : wide;
         const me = world.things[id] = was ?? { ...place };
         // (One that stands is where it was put; one that goes about is where it has got to.)
         if (code.stays) Object.assign(me, place);
         // (What can be carried is set down on the table or the shelf that is there.)
         if (!was && at.does?.carried) { const ground = Math.max(0, land.landAt(me.x, me.z)); me.y = Math.max(me.y, standing(solids, me.x, me.z, ground + ONTO, ground, 0.1).y); }
-        const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, shut, strays, does: at.does, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
+        const p = { name: at.name, me, code, recipe: made, solid, feet, size, triangles, hangs, shut, strays, does: at.does, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
         // (What rolls lies on its wheels; and what was flying when it was last seen comes down.)
         if (!made.beast && at.does?.drives && !at.does.pulled && !at.does.runs && (at.does.drives.how === 'roll' || goesOnWheels(made)) && !me.air) Object.assign(me, liesOn(made, size, me, floorBut(solid)));

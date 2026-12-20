@@ -46,6 +46,19 @@ export function solidOf(groups, { x, y, z, yaw }) {
     return { cells, box, base: y - 3 };
 }
 
+/** The lowest place, [x, y, z], of each part that moves, as it stands at { x, y, z, yaw }: what has wheels or legs of its own stands on them. */
+export function feetOf(groups, { x, y, z, yaw }) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), feet = new Map();
+    for (const { part, at, data: { positions: p } } of groups) {
+        if (!part) continue;
+        for (let i = 0; i < p.length; i += 3) {
+            const h = y + at[1] + p[i + 1], was = feet.get(part);
+            if (!was || h < was[1]) feet.set(part, [x + (at[0] + p[i]) * c + (at[2] + p[i + 2]) * s, h, z + (at[2] + p[i + 2]) * c - (at[0] + p[i]) * s]);
+        }
+    }
+    return [...feet.values()];
+}
+
 /** How wide, high and deep the meshes are, moving parts and all, as they were made. */
 export function sizeOf(groups) {
     const least = [1e9, 1e9, 1e9], most = [-1e9, -1e9, -1e9];
