@@ -100,7 +100,7 @@ export const WORN = {
     },
 };
 
-const SHAPE = ['long', 'leg', 'stout', 'neck', 'head', 'ears', 'tail', 'feet'], PLAIN = ['wings', 'horns', 'spots', 'bands', 'scaled', 'spines'], LENGTHS = ['long', 'thick'];
+const SHAPE = ['long', 'leg', 'stout', 'neck', 'head', 'ears', 'tail', 'feet'], PLAIN = ['wings', 'horns', 'trunk', 'tusks', 'mane', 'spots', 'bands', 'scaled', 'spines'], LENGTHS = ['long', 'thick'];
 const same = (a, b) => Math.abs(a - b) < 0.02 * Math.max(Math.abs(a), Math.abs(b), 0.05);
 /** Whether `v` is `like` at `k` times the size. */
 function alike(v, like, k, key) {

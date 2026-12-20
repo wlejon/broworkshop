@@ -3,6 +3,7 @@
 // Run: scripts/validate.sh demos/valley
 import { check, eq, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf, over } from "/app/make/kinds.js";
+import { beastFrame } from "/app/make/beast.js";
 import { wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
 import { made } from "/app/tests/worlds.js";
@@ -24,7 +25,7 @@ await test('every kind can be put there as it is', async () => {
             if (bad) wrong.push(`${kind}: ${bad}`);
             try {
                 const t = await host.try({ thing: 'one', put: { name: kind, text: moduleOf(kind), x, z, yaw: 0, does: KINDS[kind].does } });
-                for (const n of t.report.notes) if (n.wrong) wrong.push(`${kind}: ${n.wrong}`);
+                for (const n of t.report.notes) if (n.wrong || /in the air/.test(n.note)) wrong.push(`${kind}: ${n.wrong ?? n.note}`);
                 t.drop();
             } catch (e) { wrong.push(`${kind}: ${e.message}`); }
         }
@@ -49,6 +50,15 @@ await test('a stag and a hind wear theirs, his with the antlers he was made with
     eq(await worn('deer', { tint: [0.9, 0.9, 0.88] }), { name: 'hind', coat: 'dyed' });
     eq(await worn('stag', { horns: { long: 0.2 } }), undefined, 'other horns than its skin has');
     eq(await worn('deer', { wings: { span: 3 } }), undefined);
+});
+await test('a trunk is carried clear of the ground when its head is let down, and tusks, manes and ears that hang are told of as the rest is', async () => {
+    const as = async (kind, options = {}) => { const t = await hosts[0].try({ thing: 'one', put: { name: kind, text: moduleOf(kind, options), x: 28, z: 10, yaw: 0, does: {} } }), { beast } = t.recipe; t.drop(); return beast; };
+    const elephant = await as('elephant'), lion = await as('lion', { mane: { long: 0.5, full: 1 } });
+    eq([lion.mane.long, elephant.tusks.long, elephant.ears.hang], [0.5, 0.9, 1]);
+    const turned = (b) => beastFrame(b).neck.down.reduce((sum, v) => sum + v, 0), { trunk, ...without } = elephant;
+    check(turned(elephant) < 0.7 * turned(without), `${turned(elephant)} of ${turned(without)}`);
+    const worn = await as('horse', { mane: { long: 0.4 } });
+    eq(worn.skin, undefined, 'a horse with another mane than its skin has');
 });
 for (const host of hosts) host.close();
 done('valley: the ready-made things');

@@ -56,8 +56,9 @@ export function bike(kit, o, want, say) {
 
     const drop = (side, z, from, to, o) => kit.tube([[side * 0.05, from, z], [side * 0.05, to, z]], 0.012, o);
     if (legs) cycle(); else motor();
-    // Its lamp behind.
-    kit.box([0.06, 0.05, 0.03], { at: [0, legs ? sit - 0.2 * k : 2 * r + 0.1, legs ? zr + 0.08 : zr - 0.72 * r], ease: 0.01, of: 'glow', tint: [0.75, 0.03, 0.02] });
+    // Its lamp behind: under the saddle, or on the guard over its wheel.
+    const back = 2.35, out = r + 0.065 * k;
+    kit.box([0.06, 0.05, 0.03], { at: [0, legs ? sit - 0.2 * k : r + out * Math.sin(back), legs ? zr + 0.08 : zr + out * Math.cos(back)], ease: 0.01, of: 'glow', tint: [0.75, 0.03, 0.02] });
     return { sit: Math.round(sit * 100) / 100 };
 
     /** A guard over the wheel whose middle is at z, from one turn about it to another (0 straight before it, a quarter over it). */

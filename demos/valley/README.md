@@ -71,6 +71,11 @@ thing in hand has *To the chamber*, which brings a copy there to be changed, and
 in the chamber *Into the satchel*. `world/shop.js` is all that goes between the
 two worlds. Ready-made things are put straight into the valley.
 
+N opens all that is ready-made (`catalogue.js`), by its pictures: touch one, then
+the place for it, in either world. The pictures are one sheet,
+`pictures/kinds.jpg`, which `make/portraits.js` draws in the chamber; run it
+again, with the names of the kinds that look otherwise or are new.
+
 ## Running it
 
 A server has the world and its keeper; pages join it; one page, without a
@@ -103,7 +108,8 @@ The other settings are at the top of `server/main.js`.
 `server/keeper.js` runs it, on the agent loop of `lib/kit/agent.js`. With what
 was said it is told how the valley is then: the hour, the sky, where you stand
 and look, how the land lies there and what is there (`server/situation.js`). It
-first answers in a sentence, without thinking, and then sets to work. When that is
+first answers in a sentence, without thinking, and then sets to work, told which
+ready-made kinds your words speak of (`server/near.js`). When that is
 done it says no more, unless something could not be done or must be known.
 
 You can speak to it at any time. Its work rests while it answers
@@ -194,7 +200,9 @@ data: the page that draws a thing never runs its code. Matters
 turns them into a body for `lib/nature`, which walks, trots and gallops as the
 thing is moved. One of a shape that there is a skin for (`make/worn.js`: the
 horse, the stag, the hind) wears that instead, once it has been fetched (`hides.js`: some 3 MB, the first
-time it is wanted), and till then the body made for it. With `wings` (`make/wings.js`) it flies as a bird does, on skin or on feathers. It lies down too, and fire blown from its part `mouth` is its breath. `kit.figure` (`make/figure.js`) does the same on two legs, from
+time it is wanted), and till then the body made for it. A trunk is part of its
+flesh; tusks, broad ears and the locks of a mane are drawn on it
+(`make/trims.js`). With `wings` (`make/wings.js`) it flies as a bird does, on skin or on feathers. It lies down too, and fire blown from its part `mouth` is its breath. `kit.figure` (`make/figure.js`) does the same on two legs, from
 a goblin to a wanderer in a long coat, with poses to take and hands that carry
 things. `kit.bird` (`make/bird.js`) is a feathered bird: `world.fly`, `circle`
 and `alight` move it, and where it is drawn its wings beat and it banks by

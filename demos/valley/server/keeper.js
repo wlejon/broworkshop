@@ -66,7 +66,7 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
     // Wishes answered and not yet begun; and what was only talked of since the one it is at was begun.
     const waiting = [], asides = [], idlers = [];
     const since = new Map([host, shop?.chamber].filter(Boolean).map((w) => [w, w.world.time]));
-    let writes = null, working = false, stopped = false, refused = false, changed = false, hearing = 0, talk = Promise.resolve(), turns = 0, now = null;
+    let writes = null, asked = null, working = false, stopped = false, refused = false, changed = false, hearing = 0, talk = Promise.resolve(), turns = 0, now = null;
     const doing = (what, more) => { now = what; tell({ doing: what, ...more }); };
 
     const agent = createAgent({
@@ -74,8 +74,8 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, become 
         onEvent(ev) {
             // (What is being made is seen taking shape as it is written.)
             if (ev.event?.type === 'writing') { const { name, arguments: a } = ev.event.call; if (name === 'make') { if (a.name && a.name !== writes) { doing(DOING.make(a)); progress?.step(a.name, { written: 'begun' }); } writes = a.name; sketches.write(a); } }
-            else if (ev.type === 'tool_execution_start') sketches.end(), writes = null, doing(DOING[ev.toolName]?.(ev.args) ?? 'at work');
-            else if (ev.type === 'tool_execution_end') { refused = Boolean(ev.isError); changed ||= !ev.isError && !['read', 'look'].includes(ev.toolName); log({ step: 'tool', tool: ev.toolName, ok: !ev.isError, ...(ev.isError ? { why: contentText(ev.result).slice(0, 300) } : {}) }); doing('looking it over'); }
+            else if (ev.type === 'tool_execution_start') asked = ev.args, sketches.end(), writes = null, doing(DOING[ev.toolName]?.(ev.args) ?? 'at work');
+            else if (ev.type === 'tool_execution_end') { refused = Boolean(ev.isError); changed ||= !ev.isError && !['read', 'look'].includes(ev.toolName); log({ step: 'tool', tool: ev.toolName, ok: !ev.isError, ...(ev.isError ? { why: contentText(ev.result).slice(0, 300), asked: JSON.stringify(asked ?? {}).slice(0, 500) } : {}) }); doing('looking it over'); }
             else if (ev.type === 'message_end' && ev.message.role === 'assistant') {
                 const { usage, stopReason, errorMessage } = ev.message, says = contentText(ev.message).trim();
                 log({ step: 'turn', tokens: usage.output, context: usage.input, stop: stopReason, ...(errorMessage ? { error: errorMessage } : {}) });

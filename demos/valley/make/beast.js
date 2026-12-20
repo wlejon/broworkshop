@@ -6,6 +6,7 @@
 import { Beast, frameOf } from "/lib/nature/beast.js";
 import { facedHead, fleshOf } from "/lib/nature/anatomy.js";
 import { jawsOf, likeScaled, scaled, spinesOf } from "/app/make/scales.js";
+import { flapDrawn, maneDrawn, tuskDrawn } from "/app/make/trims.js";
 import { KINDS, TOLD_WINGS, WINGS } from "/app/make/wings.js";
 import { WORN, wears } from "/app/make/worn.js";
 
@@ -15,13 +16,14 @@ const over = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 const hash = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
 
 /** The places of it that can have a colour of their own. */
-const PLACES = ['belly', 'back', 'legs', 'feet', 'face', 'muzzle', 'nose', 'ears', 'tail', 'tailTip', 'throat', 'mane', 'faceStripes', 'horns'];
+const PLACES = ['belly', 'back', 'legs', 'feet', 'face', 'muzzle', 'nose', 'ears', 'tail', 'tailTip', 'throat', 'mane', 'faceStripes', 'horns', 'tusks'];
 /** What may be told of it: [least, most] of a number; or of an object's, by name. */
 export const TOLD = {
     high: [0.06, 4], long: [0.06, 8], leg: [0.2, 0.75], stout: [0.5, 2], hair: [0, 0.3], spines: [0, 3],
     neck: { long: [0, 3], up: [-0.3, 1] }, head: { long: [0.02, 2], wide: [0.5, 1.8], muzzle: [0, 1] },
-    ears: { long: [0, 1], wide: [0.2, 1.5], point: [0, 1], out: [0, 1] }, tail: { long: [0, 8], thick: [0.002, 1], up: [-1, 1], bushy: [0, 1] },
-    horns: { long: [0.01, 2], thick: [0.002, 0.3], out: [-0.5, 1], back: [-1, 1] }, eyes: { size: [0.002, 3] },
+    ears: { long: [0, 2], wide: [0.2, 1.5], point: [0, 1], out: [0, 1], hang: [0, 1] }, tail: { long: [0, 8], thick: [0.002, 1], up: [-1, 1], bushy: [0, 1] },
+    horns: { long: [0.01, 2], thick: [0.002, 0.3], out: [-0.5, 1], back: [-1, 1] },
+    trunk: { long: [0.05, 4], thick: [0.01, 0.6] }, tusks: { long: [0.01, 4], thick: [0.002, 0.3], up: [0, 1] }, mane: { long: [0.01, 0.6], full: [0, 1] }, eyes: { size: [0.002, 3] },
 };
 
 /** `o`, what kit.beast was given, checked: all that is wrong with it said in words, by `want` (kit.js). */
@@ -96,7 +98,7 @@ export function beastFrame(b) {
     const { H, B, D, L, hw, N, up, along, poll, at, hoofed, deep, wide, nose } = measures(b), w = 0.6 * hw;
     const tl = b.tail?.long ?? 0.3 * H, ta = 1.35 * (b.tail?.up ?? -0.5), tail = (t) => [0, H - 0.2 * D + t * tl * Math.sin(ta), -0.5 * L - t * tl * Math.cos(ta)], f = 0.29 * L, h = -0.33 * L;
     // (Its neck let down till its lips are at the ground, as far as it reaches.)
-    const reach = Math.hypot(nose[0] - along(0)[1], nose[1] - along(0)[2]), now = Math.atan2(nose[0] - along(0)[1], nose[1] - along(0)[2]), low = Math.asin(Math.max(-0.97, (0.02 * H - along(0)[1]) / reach)), turn = Math.min(2.2, Math.max(0, now - low));
+    const reach = Math.hypot(nose[0] - along(0)[1], nose[1] - along(0)[2]), now = Math.atan2(nose[0] - along(0)[1], nose[1] - along(0)[2]), low = Math.asin(Math.max(-0.97, Math.min(0.97, (0.02 * H + (b.trunk ? 0.75 * trunkOf(b, measures(b)).long : 0) - along(0)[1]) / reach))), turn = Math.min(2.2, Math.max(0, now - low));
     return frameOf({
         spine: [
             ['pelvis', [0, H - 0.26 * D, -0.3 * L], -1], ['loin', [0, H - 0.22 * D, -0.04 * L], 0], ['chest', [0, H - 0.22 * D, 0.2 * L], 1],
@@ -153,7 +155,7 @@ export function beastParts(b, frame) {
     });
     if (b.scaled) jawsOf(body, m);
     const el = b.ears?.long ?? 0.28 * HL;
-    if (el > 0) both((s, p) => {
+    if (el > 0 && !b.ears?.hang) both((s, p) => {
         const name = s > 0 ? 'ear+' : 'ear-', out = b.ears?.out ?? 0.35, r = 0.34 * el * (b.ears?.wide ?? 1), sharp = b.ears?.point ?? 0.5;
         const root = at(-0.02, 0.1 * deep, 0.6 * wide), tip = [root[0] + el * Math.sin(1.4 * out), root[1] + el * Math.cos(1.4 * out), root[2] - 0.12 * el], on = (t) => root.map((v, i) => mix(v, tip[i], t)), front = (q, d) => [q[0], q[1], q[2] + d];
         const thin = { flat: 1.9, melt: 0.06 * deep };
@@ -165,6 +167,10 @@ export function beastParts(b, frame) {
         const { thick, on } = hornOf(b, m);
         for (let k = 0; k < 6; k++) add('head', p(on(k / 6)), p(on((k + 1) / 6)), thick * (1 - 0.86 * k / 6), thick * (1 - 0.86 * (k + 1) / 6), { melt: 0.2 * thick });
     });
+    if (b.trunk) {
+        const { thick, on } = trunkOf(b, m), n = on.length - 1, r = (k) => thick * (1 - 0.66 * (k / n) ** 0.8);
+        for (let k = 0; k < n; k++) add('head', on[k], on[k + 1], r(k), r(k + 1), { melt: (k ? 0.3 : 0.9) * thick });
+    }
     const tl = b.tail?.long ?? 0.3 * H;
     if (tl > 0.01) {
         const tr = tailThick(b, m), bush = b.tail?.bushy ?? 0, names = ['tail', 'tail1', 'tail2'], A = frame.at, of = frame.of, pts = [...names.map((n) => A[of[n]]), frame.tail.tip];
@@ -202,6 +208,22 @@ function hornOf(b, { at, HL, deep, wide }) {
     return { long, thick: Math.min(thick, 0.13 * long), on: (t) => [root[0] + long * (0.75 * out * Math.sin(1.5 * t)), root[1] + long * 0.85 * Math.sin(1.35 * t), root[2] - long * lay * t * t] };
 }
 
+/** Its trunk: how long, how thick at its root, and the places it goes through: down from the end of its face, its tip curled forward. */
+function trunkOf(b, { H, at, deep, nose }) {
+    const long = b.trunk.long ?? 0.75 * nose[0], thick = b.trunk.thick ?? Math.min(0.1 * long, 0.36 * deep), N = 14, on = [at(0.84, 0.16 * deep)];
+    for (let k = 0; k < N; k++) {
+        const t = (k + 0.5) / N, lean = 0.75 * smooth(0.4, 0, t) - 0.16 * smooth(0.25, 0.6, t) + 1.5 * smooth(0.72, 1, t), [, y, z] = on[k];
+        on.push([0, y - long / N * Math.cos(lean), z + long / N * Math.sin(lean)]);
+    }
+    return { long, thick, on };
+}
+
+/** Its left tusk, as hornOf() has a horn: forward from the corner of its mouth and curving up, or the more upright for `up`. */
+function tuskOf(b, { at, HL, deep, wide }) {
+    const { long = 0.5 * HL, up = 0.2 } = b.tusks, thick = Math.min(b.tusks.thick ?? 0.07 * long, 0.2 * long), root = at(0.7, 0.36 * deep, 0.5 * wide);
+    return { long, thick, on: (t) => [root[0] + long * 0.16 * Math.sin(2.2 * t), root[1] + long * (mix(-0.6, 0.8, up) * t + 0.5 * t * t), root[2] + long * mix(0.9, 0.3, up) * t] };
+}
+
 /** What bodyOf() / skinned() (lib/nature/beast.js) are given for it, besides its frame and parts. */
 export function beastOpts(b, frame) {
     const m = measures(b), { H, B, D, L, hw, deep, wide, HL, at, brow, hoofed, thick: T } = m, C = b.colors, base = b.tint, size = L + HL + m.N, hair = b.hair ?? 0.03 * Math.sqrt(H);
@@ -234,7 +256,10 @@ export function beastOpts(b, frame) {
         if (C.back) c = over(c, C.back, smooth(0.35, 0.85, n[1]) * smooth(B + 0.5 * D, B + 0.75 * D, y) * (1 - headed));
         if (C.belly) c = over(c, C.belly, smooth(B + 0.5 * D, B + 0.04 * D, yr) ** 1.6 * smooth(0.6, -0.35, n[1]) * smooth(0.5 * B, 0.95 * B, y) * (1 - onNeck));
         if (C.throat) c = over(c, C.throat, onNeck * smooth(0.1, -0.5, n[1]));
-        if (C.mane) c = over(c, C.mane, Math.max(onNeck, smooth(0.3 * L, 0.4 * L, z) * (1 - headed)) * smooth(0.3, 0.8, n[1]));
+        const face = smooth(-0.02, 0.14, t) * smooth(1.35, 1.1, s), full = b.mane?.full ?? 0;
+        const maned = !b.mane || ear ? 0 : smooth(0.26 * L, 0.4 * L, z + 1.2 * ragged) * (1 - face) * smooth(B + 0.02 * D, B + 0.25 * D, y) * mix(smooth(0.75, 0.95, n[1]), 1, full);
+        if (b.mane) c = over(c, C.mane ?? over(base, dark, 0.5), maned);
+        else if (C.mane) c = over(c, C.mane, Math.max(onNeck, smooth(0.3 * L, 0.4 * L, z) * (1 - headed)) * smooth(0.3, 0.8, n[1]));
         if (C.legs) c = over(c, C.legs, smooth(B + 0.2 * D, 0.72 * B, yr));
         if (C.feet) c = over(c, C.feet, smooth(0.34 * B, 0.24 * B, y));
         if (C.face) c = over(c, C.face, headed);
@@ -246,7 +271,7 @@ export function beastOpts(b, frame) {
         if (b.scaled) c = scaled(c, p, m, t, s, headed);
         // Its nose bare and wet, its face's hair short, its hooves and horns horn.
         const nose = headed * smooth(0.93, 0.985, t / (1 - 0.12 * m.flat)) * smooth(0.34 - 0.14 * m.flat, 0.2 - 0.1 * m.flat, s);
-        if (nose > 0) { if (C.nose || !b.scaled) c = over(c, C.nose ?? [0.012, 0.01, 0.01], nose); hairy *= 1 - nose; }
+        if (nose > 0 && !b.trunk) { if (C.nose || !b.scaled) c = over(c, C.nose ?? [0.012, 0.01, 0.01], nose); hairy *= 1 - nose; }
         hairy *= 1 - 0.6 * headed * smooth(0.1, 0.5, t);
         if (ear) hairy = Math.min(hairy, 0.35);
         if (y < B) hairy *= mix(0.4, 1, smooth(0.2 * B, 0.9 * B, y));
@@ -263,6 +288,15 @@ export function beastOpts(b, frame) {
         more: (tools) => {
             for (const side of [-1, 1]) tools.ball([side * (m.eye[0] - 0.12 * r), m.eye[1], m.eye[2]], [0.9 * r, r, r], b.eyes?.color ?? [0.06, 0.03, 0.012]);
             if (b.scaled) spinesOf(tools, b, m, frame, b.spines);
+            const { of } = frame, dim = over(base, [0.02, 0.016, 0.014], 0.35);
+            for (const side of [-1, 1]) {
+                if (b.tusks) { const { thick, on } = tuskOf(b, m); tuskDrawn(tools, (t) => { const [x, y, z] = on(t); return [side * x, y, z]; }, thick, of.head, C.tusks ?? [0.78, 0.71, 0.56]); }
+                if (b.ears?.hang) flapDrawn(tools, { side, root: at(-0.02, 0.12 * deep, 0.8 * side * wide), long: el, wide: 0.6 * el * (b.ears.wide ?? 1), out: b.ears.out ?? 0.35, bone: of[side > 0 ? 'ear+' : 'ear-'], color: base, inner: C.ears ?? dim });
+            }
+            if (b.mane) {
+                const back = 0.42 * deep, from = Math.max(0.34 * D, back);
+                maneDrawn(tools, { along: m.along, r: (t) => mix(from, back, Math.max(0, t)), hw: 0.82, long: b.mane.long ?? 0.6 * m.N, full: b.mane.full ?? 0, color: C.mane ?? over(base, dark, 0.5), bone: (t) => of[t < 0.15 ? 'chest' : t < 0.4 ? 'neck0' : t < 0.75 ? 'neck1' : 'neck2'] });
+            }
         },
     };
 }

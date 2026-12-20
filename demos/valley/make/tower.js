@@ -125,7 +125,11 @@ export function tower(kit, o, want, say) {
         }
         if (sides) kit.box([2 * out - 0.06, 0.08, 2 * out - 0.06], { at: [t.x, walk + 0.03, t.z], yaw: t.yaw, of: 'oak' });
         if (sides) for (let k = 0; k < 4; k++) kit.beam(P((k + 0.5) * Math.PI / 2, out * Math.SQRT2 + 0.1, walk), P(0, 0, walk + rise + 0.08), { wide: 0.24, thick: 0.14, of: t.roof, ...(t.roofTint ? { tint: t.roofTint } : {}) });
-        else kit.turned([[out - 0.08, 0], [0, rise - 0.05]], { at: [t.x, walk, t.z], of: 'oak' });
+        else {
+            // (Its foot boarded over, which lies on the wall and bears the rest.)
+            kit.turned([[out - 0.08, 0], [0, rise - 0.05]], { at: [t.x, walk, t.z], of: 'oak' });
+            kit.turned([[0, 0], [out - 0.06, 0], [out - 0.06, 0.08], [0, 0.08]], { at: [t.x, walk - 0.01, t.z], of: 'oak' });
+        }
         kit.turned([[0.14, 0], [0.05, 0.18], [0.07, 0.26], [0.02, 0.36], [0.008, 0.9], [0, 0.92]], { at: [t.x, walk + rise - 0.1, t.z], of: 'iron' });
         top = walk + rise + 0.8;
     }

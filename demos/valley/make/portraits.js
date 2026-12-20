@@ -26,7 +26,7 @@ for (const [i, kind] of kinds.entries()) {
     const [x0, y0] = cellOf(i), from = was ? was.kinds.indexOf(kind) : -1;
     if (was && from >= 0 && !wanted.includes(kind)) {
         const [u, v] = cellOf(from);
-        for (let y = 0; y < CELL[1]; y++) for (let x = 0; x < CELL[0]; x++) for (let k = 0; k < 3; k++) sheet[4 * ((y0 + y) * wide + x0 + x) + k] = old.data[old.channels * ((v + y) * old.width + u + x) + k];
+        for (let y = 0; y < CELL[1]; y++) for (let x = 0; x < CELL[0]; x++) for (let k = 0; k < 3; k++) sheet[4 * ((y0 + y) * wide + x0 + x) + k] = old.pixels[old.channels * ((v + y) * old.width + u + x) + k];
         continue;
     }
     const at = kind === 'bridge' ? [CANAL.x, 0] : KINDS[kind].wet ? [CANAL.x, CANAL.pool.z] : [0, 0];

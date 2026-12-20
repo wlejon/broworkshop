@@ -5,12 +5,14 @@ import { known } from "/app/make/parts.js";
 
 /** Make the mill `o` with `kit`, its sails before its front, +z. Returns { floor, top, hub: how high its sails turn, reach: how long they are }. */
 export function mill(kit, o, want, say) {
-    known(o, 'mill', ['wide', 'high', 'sails', 'walls', 'tint', 'roof', 'roofTint', 'wood', 'cloth', 'windows'], say);
+    known(o, 'mill', ['wide', 'high', 'sails', 'walls', 'tint', 'roof', 'roofTint', 'wood', 'cloth', 'sailTint', 'windows'], say);
     const wide = want.number(o.wide ?? 5, "mill's wide", 3, 10), high = want.number(o.high ?? 7.5, "mill's high", 4, 20), count = o.sails ?? 4;
     if (!Number.isInteger(count) || count < 3 || count > 8) throw new RangeError(`mill's sails must be a whole number from 3 to 8, not ${say(count)}`);
-    const { floor, top, radius: R } = kit.tower({ wide, high, top: 'roof', roof: o.roof ?? 'thatch', door: { turn: 2.5 }, ...(o.walls ? { walls: o.walls } : {}), ...(o.tint ? { tint: o.tint } : {}), ...(o.roofTint ? { roofTint: o.roofTint } : {}), ...(o.windows === undefined ? {} : { windows: o.windows }) });
+    if (o.sailTint) o = { ...o, cloth: o.cloth ?? o.sailTint };
+    const { floor, radius: R } = kit.tower({ wide, high, top: 'roof', roof: o.roof ?? 'thatch', door: { turn: 2.5 }, ...(o.walls ? { walls: o.walls } : {}), ...(o.tint ? { tint: o.tint } : {}), ...(o.roofTint ? { roofTint: o.roofTint } : {}), ...(o.windows === undefined ? {} : { windows: o.windows }) });
     const wood = { of: 'oak', ...(o.wood ? { tint: o.wood } : {}) }, cloth = { of: 'cloth', tint: o.cloth ?? [0.8, 0.75, 0.64], thick: 0.012 };
-    const hub = top - 0.55, front = R + 0.95;
+    // (Its shaft comes out through its wall, under the eaves.)
+    const top = floor + high, hub = top - 0.55, front = R + 0.95;
     // (They go round clear of the ground, wherever that is highest under them, and of whoever walks by.)
     let ground = -Infinity;
     for (let x = -6; x <= 6; x++) for (const z of [front - 0.4, front + 0.4]) ground = Math.max(ground, kit.ground(x / 6 * high, z));
