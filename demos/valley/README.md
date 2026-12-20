@@ -25,7 +25,9 @@ with the role `answers` or `plays`, or whose code looks for `me.pressed === 'tou
 at its spot 'button' if it has one. So a jukebox stops and starts, a gong swings, and
 the rocket (`make/rocket.js`) flies off its pad and comes back down. W goes up a
 ladder (`kit.ladder`, `world/ladders.js`) one walks up to, as that of `kit.treehouse`
-(`make/treehouse.js`), and Space lets go of it. M silences the
+(`make/treehouse.js`), and Space lets go of it. Who leaps on a thing with the role
+`bounces` (`world/bounces.js`), as `kit.trampoline` (`make/play.js`), is thrown up,
+higher each time while Space is held. M silences the
 valley itself, which is heard as well as seen: its stream, wind, rain and birds,
 the fires made in it and whoever plays there (`sounds/`). Close it, and
 when it is opened again the time since has gone by in it.

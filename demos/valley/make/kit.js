@@ -28,6 +28,7 @@ import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { fountain } from "/app/make/fountain.js";
+import { carpet, trampoline } from "/app/make/play.js";
 import { jukebox, rocket } from "/app/make/rocket.js";
 import { submarine } from "/app/make/submarine.js";
 import { tank } from "/app/make/tank.js";
@@ -425,6 +426,9 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         /** A rocket on its pad, and a jukebox (make/rocket.js). Each returns how high it is. */
         rocket(o) { if (part) throw new Error(`a rocket is not made inside a part (${part})`); return rocket(kit, o ?? {}, want, say); },
         jukebox(o) { if (part) throw new Error(`a jukebox is not made inside a part (${part})`); return jukebox(kit, o ?? {}, want, say); },
+        /** A trampoline, and a flying carpet (make/play.js). */
+        trampoline(o) { if (part) throw new Error(`a trampoline is not made inside a part (${part})`); return trampoline(kit, o ?? {}, want, say); },
+        carpet(o) { if (part) throw new Error(`a carpet is not made inside a part (${part})`); return carpet(kit, o ?? {}, want, say); },
         /** A submarine, afloat (make/submarine.js). Returns how high her tower is. */
         submarine(o) { if (part) throw new Error(`a submarine is not made inside a part (${part})`); return submarine(kit, o ?? {}, want, say); },
         /** A house in a tree, on its deck, with a ladder up to it (make/treehouse.js). Returns { deck, top }. */

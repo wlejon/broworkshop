@@ -154,7 +154,7 @@ await test('a portal takes one to the next, on foot or driving, and one alone no
     await p.shown();
     self.become({ as: null, on: null, how: null, at: [X + 4, Z + 25.2] });
     cam.yaw = 0;
-    await hold([], 0.4);
+    await hold([], 10, () => self.near?.id === 'blade');
     press('e');
     eq(self.carries, 'blade');
     await hold([], 0.5);

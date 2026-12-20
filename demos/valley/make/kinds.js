@@ -149,6 +149,8 @@ export const KINDS = {
     jukebox: build('the jukebox', 'jukebox', {}, { plays: { tune: 'organ', near: 9 }, turns: { part: 'record', rate: 33 } }),
     submarine: build('the submarine', 'submarine', {}, { drives: { how: 'sail', speed: 2.5, run: 6, seat: 'bridge' } }),
     treehouse: build('the treehouse', 'treehouse', {}, { seats: {} }),
+    trampoline: build('the trampoline', 'trampoline', {}, { bounces: { high: 4 } }),
+    'flying carpet': build('the flying carpet', 'carpet', {}, { drives: { how: 'fly', speed: 7, run: 20, seat: 'rider' } }),
     portal: build('the portal', 'magic', { kind: 'portal' }, { takes: {} }),
     fountain: build('the fountain', 'fountain', {}),
     target: build('the target', 'magic', { kind: 'target' }, { answers: { how: 'falls' } }),
@@ -170,8 +172,8 @@ export const GROUPS = {
     Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'treehouse', 'bridge', 'carousel', 'ferris wheel', 'swing boat'],
     'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'fork lift', 'crane', 'tank', 'cannon', 'ballista', 'harpoon gun', 'catapult', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'rocket', 'ship', 'boat', 'submarine'],
-    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'clock', 'street clock', 'jukebox', 'chest'],
+    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'flying carpet', 'gong', 'target'],
+    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'trampoline', 'clock', 'street clock', 'jukebox', 'chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);

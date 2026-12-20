@@ -43,6 +43,7 @@ export const ROLES = {
     seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
     plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground; near: only while someone is so near, m. Touched with E it stops and starts`, has: { tune: oneOf(...PLAYED), loud: number(0.1, 3), near: number(1, 100) } },
     takes: { says: "a portal: who goes through it is at to, [x, z] or a thing's id; left out, at the nearest other portal, so that two are a pair", has: { to: (v) => (Array.isArray(v) ? place(v) : word(v)) } },
+    bounces: { says: 'throws the visitor up who leaps on it, higher each time they hold Space, up to high m: a trampoline, a giant mushroom, a bouncy castle. Its top is flat and no higher than 0.5 m, or there is a step to it', has: { high: number(0.5, 60) } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
     drunk: { says: `a potion: the visitor who carries it drinks of it with F, and gives, one of ${Object.keys(DRAUGHTS).join(', ')}, comes over them for lasts s`, has: { gives: oneOf(...Object.keys(DRAUGHTS)), lasts: number(3, 3600) } },
     casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
@@ -221,6 +222,8 @@ const DO = {
         const on = !me.hushed && (!near || Boolean(world.visitor && world.visitor.away < near));
         me.plays = !on ? null : me.plays?.tune === tune && me.plays.loud === loud ? me.plays : { tune, loud };
     },
+    // (Who leaps on it is thrown where they are, self.js: it is only heard here.)
+    bounces(me, world) { if (me.pressed === 'bounce') world.sound('drum', { loud: 0.7, pitch: 0.7 }); },
     carried() {},
     // (Who drinks it is changed where they are, self.js.)
     drunk() {},

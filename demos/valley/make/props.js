@@ -45,6 +45,8 @@ const MEASURES = {
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
     tank: [['long', 'Length', 5.6, 1.5, 14], ['gun', 'Gun', 3, 0.8, 5]],
     rocket: [['high', 'Height', 8, 2, 30], ['fins', 'Fins', 4, 2, 8]],
+    trampoline: [['wide', 'Width', 3.6, 1.2, 12]],
+    carpet: [['long', 'Length', 2.6, 1, 12]],
     jukebox: [['high', 'Height', 1.55, 0.5, 6]],
     submarine: [['long', 'Length', 7, 2.5, 24]],
     treehouse: [['high', 'Deck', 3, 1.6, 9], ['wide', 'Width', 4.4, 3.2, 7]],
@@ -58,7 +60,7 @@ const MEASURES = {
     airship: [['long', 'Length', 18, 10, 38], ['blades', 'Blades', 2, 2, 6]],
 };
 /** Options that are a count, and those that are no length: neither grows with the thing. */
-const COUNTS = ['arches', 'masts', 'wings', 'blades', 'sails', 'horses', 'cars', 'seats'], SHARES = ['pitch', 'leaves', 'bright'];
+const COUNTS = ['arches', 'masts', 'wings', 'blades', 'sails', 'horses', 'cars', 'seats', 'fins'], SHARES = ['pitch', 'leaves', 'bright'];
 /** What else of a beast is in metres. */
 const LONG = { beast: ['long', 'hair', 'neck.long', 'head.long', 'ears.long', 'tail.long', 'tail.thick', 'horns.long', 'horns.thick', 'wings.span'], bird: ['long'], ship: ['wide', 'high', 'tall'], tree: ['wide', 'thick'], car: ['over'], balloon: ['wide'], airship: ['wide'], bridge: ['long'], castle: ['deep'] };
 /** Makers that have no colour of their own to say. */

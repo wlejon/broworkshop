@@ -12,6 +12,7 @@ import { climbed, holdOf, laddersAt } from "/app/world/ladders.js";
 import { behindOf, hitchOf, tipOf, trails } from "/app/world/roles.js";
 import { fullAt, standing, topAt } from "/app/world/solid.js";
 import { createWorkings } from "/app/workings.js";
+import { bouncerAt, thrownUp } from "/app/world/bounces.js";
 import { aimsAt, muzzleIn } from "/app/world/levers.js";
 import { turned as about } from "/app/world/turns.js";
 import { goesOnWheels, liesOn, placeOn, rollOn, rolls } from "/app/world/wheels.js";
@@ -274,7 +275,12 @@ export function createSelf(place) {
             else {
                 cam.feet += leaps * dt - 4.9 * dt * dt;
                 leaps = Math.max(-FASTEST, leaps - 9.8 * dt);
-                if (leaps <= 0 && cam.feet <= y) { cam.feet = y; leaps = null; }
+                if (leaps <= 0 && cam.feet <= y) {
+                    const id = bouncerAt(host, [cam.eye[0], y, cam.eye[2]], sizeOf), up = id && thrownUp(-leaps, host.things[id].does.bounces.high, keys.has(' ') ? LEAP * is.leap * Math.sqrt(size) : 0);
+                    cam.feet = y;
+                    leaps = up || null;
+                    if (up) host.press(id, 'bounce');
+                }
             }
         }
         cam.eye = [cam.eye[0], cam.feet + (self.eye ?? cam.up) * size, cam.eye[2]];

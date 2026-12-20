@@ -46,6 +46,23 @@ await test('one goes up a ladder with W, walks about up there, and comes down it
     await host.change({ thing: 'house', put: null });
 });
 
+await test('a trampoline throws one up, higher each time one leaps, and less and less when one does not', async () => {
+    await put('tramp', 'trampoline', X, Z);
+    await p.shown();
+    stand(X, Z + 3.8);
+    check(await hold(['w'], 6, () => cam.eye[2] < Z + 0.4), `one does not get on to it: ${cam.eye}`);
+    const mat = cam.feet, tops = [], heard = new Set();
+    let was = mat, up = false;
+    const watch = () => { if (up && cam.feet < was) tops.push(was - mat); up = cam.feet > was; was = cam.feet; for (const c of host.world.casts) heard.add(`${c.by} ${c.what}`); return false; };
+    check(mat > land.landAt(X, Z) + 0.5, 'one stands on its mat');
+    await hold([' '], 8, watch);
+    check(tops.length > 3 && tops[2] > tops[0] + 1.5 && Math.max(...tops) < 4.3, `${tops}`);
+    check(heard.has('tramp drum'), 'it is not heard');
+    tops.length = 0;
+    check(await hold([], 20, () => { watch(); return tops.length > 3 && Math.abs(cam.feet - mat) < 0.01 && !up; }) && tops.at(-1) < 0.3 * tops[0], `one comes to rest: ${tops}`);
+    await host.change({ thing: 'tramp', put: null });
+});
+
 await test('E touches what heeds it: music stops and starts, a rocket flies off and comes back, and code hears of it', async () => {
     await put('box', 'jukebox', X, Z);
     await put('rocket', 'rocket', X + 14, Z);
