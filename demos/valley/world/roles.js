@@ -15,6 +15,8 @@ const word = (v) => (typeof v === 'string' && v.length > 0 && v.length < 80 ? nu
 const oneOf = (...all) => (v) => (all.includes(v) ? null : `one of ${all.join(', ')}`);
 const place = (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? null : 'a place [x, z]');
 
+/** What can play (sounds/tunes.js). */
+export const PLAYED = ['organ', 'lute', 'fiddle', 'drum'];
 /** How one goes who is driven. */
 export const WAYS = ['walk', 'fly', 'roll', 'sail'];
 /** What a panel of the valley's own can show. */
@@ -36,6 +38,8 @@ export const ROLES = {
     opens: { says: 'its doors, gates and lid open for whoever comes near', has: { near: number(0.5, 20) } },
     turns: { says: "its part goes round by itself, rate times a minute (below 0 the other way), about 'y' (or x, z); with wind, as the wind blows: sails, a mill wheel, a carousel", has: { part: word, rate: number(-200, 200), about: oneOf('x', 'y', 'z'), wind: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
+    seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
+    plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground`, has: { tune: oneOf(...PLAYED), loud: number(0.1, 3) } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
     drunk: { says: `a potion: the visitor who carries it drinks of it with F, and gives, one of ${Object.keys(DRAUGHTS).join(', ')}, comes over them for lasts s`, has: { gives: oneOf(...Object.keys(DRAUGHTS)), lasts: number(3, 3600) } },
     casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
@@ -184,6 +188,9 @@ const DO = {
         me.turns = name ? { part: name, rate, about, wind } : null;
     },
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
+    // (One sits down where one is, self.js; and music is heard there, sounds/sound.js.)
+    seats() {},
+    plays(me, world, dt, { tune = 'organ', loud = 1 }) { if (me.plays?.tune !== tune || me.plays.loud !== loud) me.plays = { tune, loud }; },
     carried() {},
     // (Who drinks it is changed where they are, self.js.)
     drunk() {},

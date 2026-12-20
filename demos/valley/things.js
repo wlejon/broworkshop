@@ -19,6 +19,8 @@ const LANTERN = 1800;
 const NO_BIRD = { span: 1, high: 1, arm: 0 };
 /** 1/s a light comes up and goes down; m a part may be from where it is told before it is put there at once. */
 const KINDLES = 4;
+/** What goes up and down on a part that goes round: '<its name> up 2' (make/carousel.js). */
+const UP = / up (\d+)$/;
 /** How many times brighter what shines is at noon than at midnight, as the eye is then. */
 const BY_DAY = 26;
 
@@ -201,6 +203,11 @@ export function createThings(scene, { textures, size, footing, land }) {
                         part.spun = ((part.spun ?? 0) + rate * Math.PI / 30 * (wind ? 0.4 + 2 * breeze.strength : 1) * Math.min(dt, 0.1)) % (2 * Math.PI);
                         const a = { x: 'tilt', y: 'yaw', z: 'roll' }[about];
                         was[a] = (to[a] ?? 0) + part.spun;
+                    } else if (me.turns && UP.test(name) && name.startsWith(`${me.turns.part} up `)) {
+                        // (A carousel's horses go round with it, and each lot of them up and down as they go.)
+                        const spun = body.parts.get(me.turns.part)?.spun ?? 0;
+                        was.yaw = spun;
+                        was.y = 0.17 * Math.sin(3 * spun + 2 * Math.PI / 3 * name.match(UP)[1]);
                     }
                     // (The wheels of what draws them up go into it in the air.)
                     if (body.home.recipe.works?.tucks && /^(wheel|gear)/.test(name)) part.tuck = Math.max(0, Math.min(1, (part.tuck ?? 0) + (me.air ? 0.7 : -1.4) * dt));

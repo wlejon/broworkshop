@@ -1,7 +1,7 @@
 // Being and driving things in the valley as it is drawn (self.js), and the
 // panels on the screen (panels.js), in a world of the test's own.
 // Run: bro-headless --grant net,files demos/valley demos/valley/tests/test_self.js -- world [shots]
-import { check, eq, shot, test, done } from "/lib/kit/test.js";
+import { check, eq, near, shot, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { openPlace } from "/app/place.js";
 import { given } from "/app/world/roles.js";
@@ -120,6 +120,39 @@ await test('one leaps, and what one drinks changes one for a while', async () =>
     check(low() > 10, 'and stays up there');
     await hold([], 58);
     check(Math.abs(low() - 1.6) < 0.1, `till it is over, and one is down: ${low().toFixed(2)}`);
+});
+
+await test('one sits down on a horse of the carousel with E, and goes round and up and down with it; and on a bench', async () => {
+    const at = () => Math.atan2(cam.eye[0] - (X - 20), cam.eye[2] - (Z + 30)), off = () => Math.hypot(cam.eye[0] - (X - 20), cam.eye[2] - (Z + 30));
+    await put('fair', 'carousel', X - 20, Z + 30);
+    await p.shown();
+    p.look([X - 20 + 5.2, 1.6, Z + 30], [X - 20, 2, Z + 30]);
+    await hold([], 0.5);
+    check(self.near?.sits && /sit down on the merry-go-round/.test(self.hint), self.hint);
+    press('e');
+    await hold([], 0.2);
+    check(self.self.on === 'fair' && /^horse \d+$/.test(self.self.seat), JSON.stringify(self.self));
+    const from = at(), yaw = cam.yaw, highs = [], began = performance.now();
+    await hold([], 3, () => highs.push(cam.eye[1]));
+    // (5 rounds a minute, by the page's clock.)
+    const turned = 2 * Math.PI * 5 / 60 * (performance.now() - began) / 1000;
+    near(Math.abs(Math.atan2(Math.sin(at() - from), Math.cos(at() - from))), turned, 0.1, 'as far round as it has turned');
+    near(Math.abs(Math.atan2(Math.sin(cam.yaw - yaw), Math.cos(cam.yaw - yaw))), turned, 0.1, 'and one looks the way it goes');
+    check(Math.max(...highs) - Math.min(...highs) > 0.2 && off() > 1.5 && off() < 3.7, `${Math.max(...highs) - Math.min(...highs)} ${off()}`);
+    look('carousel');
+    press('e');
+    await hold([], 0.5);
+    check(!self.other && off() > 4, `one is down beside it: ${off()}`);
+    await host.change({ thing: 'fair', put: null });
+    await put('table', 'table', X - 20, Z + 30);
+    await p.shown();
+    p.look([X - 20 + 1.6, 1.6, Z + 30 + 1], [X - 20, 1, Z + 30]);
+    await hold([], 0.5);
+    press('e');
+    await hold([], 1);
+    check(self.self.on === 'table' && cam.eye[1] - host.world.things.table.y < 1.5, `one sits at it: ${JSON.stringify(self.self)} ${cam.eye[1] - host.world.things.table.y}`);
+    press('e');
+    await host.change({ thing: 'table', put: null });
 });
 
 await test('panels show what they are to', async () => {

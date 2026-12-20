@@ -145,8 +145,10 @@ king, cottage, cart, balloon and so on. `put` names one, says what is to be
 otherwise of it, and has it there in seconds: the tool writes its module, so
 that it is a thing like any other. What a thing **does** is told in words too
 (`world/roles.js`): it grazes, wanders, follows, patrols, circles, is pulled by
-another, sits on one, opens for who comes near, can be driven, or shows a panel.
-Roles are data on the thing's record and the world sees to them after the
+another, sits on one, opens for who comes near, can be driven, has seats to sit
+down on, plays music, turns round, or shows a panel. A seat on a part that turns
+(`kit.spot` with its `part`) takes along who sits there, as the horses of the
+merry-go-round do (`make/carousel.js`). Roles are data on the thing's record and the world sees to them after the
 thing's own `step`, so those written by hand can have them as well.
 
 **The visitor** can be any thing there is, or ride and drive one (`self.js`).

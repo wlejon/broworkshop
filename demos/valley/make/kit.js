@@ -23,6 +23,7 @@ import { bike } from "/app/make/bike.js";
 import { chest } from "/app/make/chest.js";
 import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
+import { carousel } from "/app/make/carousel.js";
 import { mill } from "/app/make/mill.js";
 import { rails } from "/app/make/rails.js";
 import { train } from "/app/make/train.js";
@@ -228,8 +229,10 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (part) throw new Error(`spot ${name} is not told inside a part (${part})`);
             if (typeof name !== 'string' || !/^[\w -]{1,40}$/.test(name)) throw new TypeError(`spot: its name must be a word or a few, not ${say(name)}`);
             if (Object.keys(spots).length >= 24) throw new RangeError('a thing has 24 spots at most');
-            for (const k of Object.keys(o ?? {})) if (k !== 'yaw' && k !== 'seat') throw new TypeError(`spot has no option ${k}; it has yaw, seat`);
-            spots[name] = { at: want.at(at, `spot ${name}'s at`), yaw: want.number(o?.yaw ?? 0, `spot ${name}'s yaw`, -100, 100), ...(o?.seat === undefined ? {} : { seat: want.number(o.seat, `spot ${name}'s seat`, 0, 3) }) };
+            for (const k of Object.keys(o ?? {})) if (k !== 'yaw' && k !== 'seat' && k !== 'part') throw new TypeError(`spot has no option ${k}; it has yaw, seat, part`);
+            // (On a part, made before it, it goes where that goes.)
+            if (o?.part !== undefined && !parts[o.part]) throw new Error(`spot ${name} is on the part ${say(o.part)}, and there is none of that name yet`);
+            spots[name] = { at: want.at(at, `spot ${name}'s at`), yaw: want.number(o?.yaw ?? 0, `spot ${name}'s yaw`, -100, 100), ...(o?.seat === undefined ? {} : { seat: want.number(o.seat, `spot ${name}'s seat`, 0, 3) }), ...(o?.part === undefined ? {} : { part: o.part }) };
         },
         /** A vessel, a rowing boat to a galleon (make/ship.js). Returns its heights. */
         ship(o) {
@@ -355,6 +358,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             nightly = true;
             if (part) throw new Error(`a tower is not made inside a part (${part})`);
             return tower(kit, o ?? {}, want, say);
+        },
+        /** A merry-go-round (make/carousel.js). Returns its heights and how many horses it has. */
+        carousel(o) {
+            nightly = true;
+            if (part) throw new Error(`a carousel is not made inside a part (${part})`);
+            return carousel(kit, o ?? {}, want, say);
         },
         /** A windmill (make/mill.js). Returns its heights, and how long its sails are. */
         mill(o) {

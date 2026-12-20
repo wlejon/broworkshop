@@ -140,7 +140,7 @@ const KINDS = {
             for (let k = 0; k < 7; k++) { const a = 2.4 * k + 6 * rnd, r = 0.045 * Math.sqrt((k + 0.5) / 7); kit.ball((0.0035 + 0.003 * ((k * 0.618) % 1)) * s, { at: F(r * s * Math.cos(a), 0.0925 * s, r * s * Math.sin(a)), of: 'glow', tint: glow }); }
             turned([[0, 0.178], [0.0165, 0.178], [0.0185, 0.205], [0.021, 0.224], [0, 0.226]], { of: 'bark' });
             kit.tube(Array.from({ length: 12 }, (_, i) => F(0.0225 * s * Math.cos(TAU * i / 12), 0.163 * s, 0.0225 * s * Math.sin(TAU * i / 12))), 0.0026 * s, { closed: true, of: 'leather' });
-            kit.sheet([0, 1].map((v) => [-0.017, 0, 0.017].map((x) => F(x * s, (0.158 - 0.05 * v) * s, (0.0245 + 0.034 * v) * s))), { of: 'bone', thick: 0.001 * s });
+            kit.sheet([0, 1].map((v) => [-0.017, 0, 0.017].map((x) => F(x * s, (0.158 - 0.05 * v) * s, (0.0245 + 0.034 * v) * s))), { of: 'bone', thick: Math.max(0.001, 0.001 * s) });
             kit.light({ at: F(0, 0.26 * s, 0), color: glow, bright: 0.18 * Math.min(4, s), reach: 2.5 * Math.sqrt(s) });
             return F(0, 0.2 * s, 0);
         },

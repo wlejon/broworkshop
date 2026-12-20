@@ -9,7 +9,7 @@ import { createSound } from "/app/sounds/sound.js";
 import { tune } from "/app/sounds/tunes.js";
 import { made } from "/app/tests/worlds.js";
 
-for (const kind of ['lute', 'fiddle', 'drum']) {
+for (const kind of ['lute', 'fiddle', 'drum', 'organ']) {
     const sr = 16000, s = tune(sr, kind, 1), rms = Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length);
     check(s.every(Number.isFinite) && Math.abs(rms - 0.1) < 0.005, `${kind}: its level is ${rms}`);
     let most = 0;
@@ -27,14 +27,15 @@ const x = land.middle(0) + 8, put = async (id, z, make) => {
 };
 const minstrel = await put('minstrel', -3, (k) => { k.figure({ high: 1.7 }); k.lute(); }), fire = await put('fire', -6, (k) => k.fire({ at: [0, 0, 0], wide: 0.6 }));
 p.look([x, land.landAt(x, 1) + 1.6, 1], [x, land.landAt(x, -3) + 1, -3], 50);
-/** What is heard of what stands there, after a few seconds of it as `things`; and how loud it all is. */
+/** What is heard of what stands there, after a few seconds of it as `things`; and how loud it all is (in the quieter moments, as a bird may sing in the rest). */
 const hear = (things) => {
     p.posed = { ...p.host.world, things, time: 12 * 3600 };
     runFrames(120, { stepMs: 1000 / 30 });
     sound.ctx.startRecording({ channels: 1, seconds: 2 });
     runFrames(60, { stepMs: 1000 / 30 });
     const pcm = sound.ctx.stopRecording();
-    return { heard: sound.heard.sort(), rms: Math.sqrt(pcm.reduce((a, v) => a + v * v, 0) / pcm.length) };
+    const n = Math.floor(pcm.length / 20), levels = Array.from({ length: 20 }, (_, k) => Math.sqrt(pcm.subarray(k * n, k * n + n).reduce((a, v) => a + v * v, 0) / n)).sort((a, b) => a - b);
+    return { heard: sound.heard.sort(), rms: levels[5] };
 };
 const quiet = hear({ minstrel, fire: { ...fire, fire: 0 } });
 eq(quiet.heard, [], 'nobody plays and nothing burns');
@@ -43,6 +44,7 @@ const plays = hear({ minstrel: { ...minstrel, pose: 'play' }, fire: { ...fire, f
 eq(plays.heard, ['fire blaze0', 'fire crackle0', 'minstrel tune']);
 check(plays.rms > 2 * quiet.rms, `one who plays is heard over it: ${plays.rms} to ${quiet.rms}`);
 eq(hear({ minstrel, fire: { ...fire, fire: 0 } }).heard, [], 'and both have stopped');
+eq(hear({ minstrel, fire: { ...fire, fire: 0, plays: { tune: 'organ', loud: 1 } } }).heard, ['fire tune'], 'what is given music to play plays it, whatever it is');
 sound.mute();
 check(hear({ minstrel, fire }).rms < 0.05 * quiet.rms, 'and it can be silenced');
 p.host.close();

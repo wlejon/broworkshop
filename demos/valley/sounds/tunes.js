@@ -8,17 +8,19 @@ import { drift, filtered, level, white } from "/lib/nature/voices.js";
 const TAU = 2 * Math.PI;
 /** The notes of D dorian, Hz, the 0th its D below middle C. */
 const DORIAN = [0, 2, 3, 5, 7, 9, 10], hz = (step) => 146.83 * 2 ** ((DORIAN[((step % 7) + 7) % 7] + 12 * Math.floor(step / 7)) / 12);
+/** And an organ's, C major from its middle C. */
+const MAJOR = [0, 2, 4, 5, 7, 9, 11], pipe = (step) => 261.63 * 2 ** ((MAJOR[((step % 7) + 7) % 7] + 12 * Math.floor(step / 7)) / 12);
 /** The chords the tune goes over, two bars of six to each: the step each stands on. */
-const CHORDS = [0, 6, 0, 4, 2, 6, 4, 0];
+const CHORDS = [0, 6, 0, 4, 2, 6, 4, 0], FAIR = [0, 4, 0, 3, 0, 5, 4, 0];
 /** How a bar of six goes: which of its six a note begins on. */
 const RHYTHMS = [[0, 2, 3, 5], [0, 3], [0, 1, 2, 3, 5], [0, 2, 3, 4, 5], [0, 3, 5]];
 
 /** A tune by its seed: [{ at: in sixths of a bar, step, long, loud }], its melody and what is under it apart, and how many sixths it is. */
-function tuneOf(seed) {
+function tuneOf(seed, chords = CHORDS) {
     const rnd = random(seed * 7907 + 3), melody = [], under = [], first = [];
     let step = 7;
     for (let bar = 0; bar < 16; bar++) {
-        const chord = CHORDS[(bar >> 1) % 8], said = bar % 8 < 2 && bar >= 8 ? first[bar % 8] : null, rhythm = said?.rhythm ?? (bar % 8 === 7 ? [0, 3] : RHYTHMS[Math.floor(rnd() * RHYTHMS.length)]), steps = [];
+        const chord = chords[(bar >> 1) % 8], said = bar % 8 < 2 && bar >= 8 ? first[bar % 8] : null, rhythm = said?.rhythm ?? (bar % 8 === 7 ? [0, 3] : RHYTHMS[Math.floor(rnd() * RHYTHMS.length)]), steps = [];
         rhythm.forEach((at, i) => {
             if (said) step = said.steps[i];
             else if (at === 0) {
@@ -36,8 +38,39 @@ function tuneOf(seed) {
     return { melody, under, long: 96 };
 }
 
-/** A tune of `kind`, 'lute', 'fiddle' or 'drum'. */
+/**
+ * A fairground organ's waltz: its pipes in two ranks a little apart, which beat
+ * and tremble, bass and chords under them as it steps, with bells on the beat
+ * and a drum.
+ */
+function waltz(sr, seed) {
+    const { melody, long } = tuneOf(seed, FAIR), sixth = 0.185, n = Math.round(long * sixth * sr), out = new Float32Array(n), rnd = random(seed * 151 + 29), when = (at) => Math.round(at * sixth * sr);
+    const add = (from, lasts, voice) => { for (let i = 0; i < lasts; i++) out[(from + i) % n] += voice(i / sr, i); };
+    const blown = (f, at, sixths, loud, ranks) => {
+        const lasts = Math.round((sixths * sixth + 0.03) * sr);
+        for (const [by, share] of ranks) add(when(at), lasts, (t, i) => {
+            const up = Math.min(1, t / 0.018) * Math.min(1, (lasts - i) / (0.035 * sr)), p = TAU * f * by * t, tremble = 1 + 0.1 * Math.sin(TAU * 6.3 * (from0(at) + t));
+            return share * loud * up * tremble * (Math.sin(p) + 0.42 * Math.sin(2 * p) + 0.3 * Math.sin(3 * p) + 0.16 * Math.sin(4 * p) + (t < 0.03 ? 0.25 * (rnd() * 2 - 1) * (1 - t / 0.03) : 0));
+        });
+    }, from0 = (at) => at * sixth;
+    for (const { at, step, long: sixths, loud } of melody) {
+        blown(pipe(step), at, 0.92 * sixths, 0.34 * loud, [[1, 0.6], [1.0045, 0.4], [2.002, 0.22]]);
+        if (at % 3 === 0) add(when(at), Math.round(0.9 * sr), (t) => 0.12 * loud * (Math.sin(TAU * 4 * pipe(step) * t) * Math.exp(-t / 0.22) + 0.5 * Math.sin(TAU * 11.02 * pipe(step) * t) * Math.exp(-t / 0.05)));
+    }
+    for (let bar = 0; bar < 16; bar++) {
+        const chord = FAIR[(bar >> 1) % 8];
+        for (const half of [0, 3]) {
+            blown(pipe(chord + (half ? 4 : 0) - 14 + (chord > 3 && half ? -7 : 0)), bar * 6 + half, 0.8, 0.42, [[1, 1]]);
+            for (const beat of [1, 2]) for (const third of [0, 2, 4]) blown(pipe(chord % 7 + third - 7), bar * 6 + half + beat, 0.45, 0.11, [[1, 1]]);
+            add(when(bar * 6 + half), Math.round(0.25 * sr), (t) => 0.3 * Math.sin(TAU * (62 * t + 1.4 * (1 - Math.exp(-t / 0.02)))) * Math.exp(-t / 0.07));
+        }
+    }
+    return level(filtered(out, sr, 'low', 6500), 0.1);
+}
+
+/** A tune of `kind`, 'lute', 'fiddle', 'drum' or 'organ'. */
 export function tune(sr, kind, seed) {
+    if (kind === 'organ') return waltz(sr, seed);
     const { melody, under, long } = tuneOf(seed), sixth = 0.215, n = Math.round(long * sixth * sr), out = new Float32Array(n), rnd = random(seed * 131 + 17);
     const when = (at) => Math.round((at * sixth + 0.012 * rnd()) * sr), put = (i, v) => { out[((i % n) + n) % n] += v; };
     if (kind === 'lute') for (const { at, step, loud } of [...melody, ...under]) {

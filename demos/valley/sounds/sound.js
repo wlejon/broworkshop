@@ -10,7 +10,7 @@ import { wanderer } from "/lib/nature/wind.js";
 import { createMachines } from "/app/sounds/machines.js";
 import { NOISES } from "/app/world/spells.js";
 
-const CRICKETS = 5, TUNES = { lute: 3, fiddle: 2, drum: 1 };
+const CRICKETS = 5, TUNES = { lute: 3, fiddle: 2, drum: 1, organ: 2 };
 /** Who sings, how much at the hour `h` (0 to 24), and how loud one is. */
 const SINGERS = {
     willowWarbler: { when: (h) => smooth(7, 9, h) * smooth(18, 15, h), loud: 0.8 },
@@ -82,7 +82,8 @@ export function createSound(place) {
         });
         for (const [key, { clip, near, gain, at, s, rate }] of Object.entries(machines.of(body, me))) found[key] = [clip, near, gain, at, s, rate];
         // (One player keeps to one tune, by its name.)
-        if (beast?.plays && me?.pose === 'play') { const all = clips[beast.plays]; found.tune = [all[[...body.home.id].reduce((s, c) => s + c.charCodeAt(0), 0) % all.length], 3, 0.55, [body.at[0], body.at[1] + 1.1, body.at[2]], 0.4]; }
+        const plays = me?.plays?.tune ?? (beast?.plays && me?.pose === 'play' ? beast.plays : null);
+        if (plays) { const all = clips[plays], high = me.plays ? 0.5 * (body.box?.[4] ?? 2) : 1.1; found.tune = [all[[...body.home.id].reduce((s, c) => s + c.charCodeAt(0), 0) % all.length], me.plays ? 4 : 3, 0.55 * (me.plays?.loud ?? 1), [body.at[0], body.at[1] + high, body.at[2]], 0.4]; }
         return found;
     };
     const made = new Map();

@@ -175,13 +175,26 @@ export function createSelf(place) {
         if (beast?.node.visible && !me.air) return { x: beast.x, y: me.y, z: beast.z, yaw: beast.yaw };
         return all.has(id) || !body ? me : { x: body.at[0], y: body.at[1], z: body.at[2], yaw: body.yaw ?? me.yaw };
     };
+    /** The place `name` on `id`, where the part it is on has taken it by now; null for one that is on no part. */
+    const carried = (id, name) => {
+        const recipe = host.recipes[id], spot = recipe && placesOn(recipe)[name], part = spot?.part && things.shown.get(id)?.body?.parts.get(spot.part);
+        if (!part) return null;
+        const [ox, oy, oz] = recipe.parts[spot.part].at, { yaw, x, y, z } = part.now ?? { yaw: 0, x: 0, y: 0, z: 0 }, c = Math.cos(yaw), s = Math.sin(yaw), dx = spot.at[0] - ox, dz = spot.at[2] - oz;
+        return { ...spot, at: [ox + x + dx * c + dz * s, spot.at[1] + y, oz + z + dz * c - dx * s], yaw: spot.yaw + yaw };
+    };
+    /** Which of the places on `id` one would sit down at: the nearest to one that is a seat, or any. */
+    const nearestSeat = (id) => {
+        const recipe = host.recipes[id], it = seen(id), [x, z] = [cam.eye[0], cam.eye[2]], all = Object.entries(placesOn(recipe)), seats = all.filter(([, p]) => p.seat !== undefined);
+        const far = ([name, p]) => { const [a, , b] = placeOn(it, (carried(id, name) ?? p).at); return Math.hypot(a - x, b - z); };
+        return (seats.length ? seats : all).map((e) => [far(e), e[0]]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
+    };
     const eyeOf = () => {
         const id = held(), recipe = host.recipes[id], onIt = placeOn, it = { ...seen(id), tilt: 0, roll: 0, ...(recipe.beast || recipe.bird ? {} : things.shown.get(id)?.body?.leans) };
         if (self.as) {
             const b = recipe.beast, at = b ? (b.upright ? [0, 0.93 * b.high, 0.06 * b.high] : beastEye(b)) : [0, recipe.bird ? 1.1 * recipe.bird.high : Math.max(0.15, 0.85 * sizeOf(id).high), 0];
             return onIt(it, self.eye ? [0, self.eye, 0] : at);
         }
-        const places = placesOn(recipe), spot = places[self.seat] ?? places[host.things[id].does?.drives?.seat] ?? Object.values(places)[0] ?? { at: [0, sizeOf(id).high, 0], seat: 0 };
+        const places = placesOn(recipe), spot = (self.seat ? carried(id, self.seat) : null) ?? places[self.seat] ?? places[host.things[id].does?.drives?.seat] ?? Object.values(places)[0] ?? { at: [0, sizeOf(id).high, 0], seat: 0 };
         return onIt(it, [spot.at[0], spot.at[1] + (self.eye ?? (spot.seat === undefined ? EYE : spot.seat + 0.75)), spot.at[2]]);
     };
 
@@ -235,10 +248,13 @@ export function createSelf(place) {
                 // (What has an engine is driven from behind it, till one says otherwise.)
                 behind = Boolean(driven() && there(driven()) && motors(driven()));
                 turned = leant = view = null;
+                if (!held()) off = 0;
                 const it = held() && host.world.things[held()];
-                if (it) { cam.yaw = Math.PI - it.yaw; cam.pitch = 0; }
-                // (One gets off at its side.)
-                else if (from) { const s = REACH - 0.6, x = from[0] + s * Math.cos(cam.yaw), z = from[1] + s * Math.sin(cam.yaw); cam.feet = Math.max(0, topAt(things.solids, x, z, land.landAt(x, z))); cam.eye = [x, cam.feet + cam.up, z]; }
+                if (it) { const on = self.seat && (carried(held(), self.seat) ?? placesOn(host.recipes[held()])[self.seat]); cam.yaw = Math.PI - it.yaw - (self.how === 'ride' && on?.yaw || 0); cam.pitch = 0; }
+                // (One gets off at its side; what one only sat on, to its outside, on the side one was.)
+                else if (from) {
+                    const sat = host.things[was].does?.seats && !host.things[was].does?.drives, out = Math.hypot(cam.eye[0] - from[0], cam.eye[2] - from[1]), s = sat ? 0.5 * sizeOf(was).long + 0.7 : REACH - 0.6;
+                    const [wx, wz] = sat && out > 0.1 ? [(cam.eye[0] - from[0]) / out, (cam.eye[2] - from[1]) / out] : [Math.cos(cam.yaw), Math.sin(cam.yaw)], x = from[0] + s * wx, z = from[1] + s * wz; cam.feet = Math.max(0, topAt(things.solids, x, z, land.landAt(x, z))); cam.eye = [x, cam.feet + cam.up, z]; }
             }
             if (at) {
                 const id = driven(), y = Math.max(0, topAt(others(), ...at, land.landAt(...at)));
@@ -268,16 +284,16 @@ export function createSelf(place) {
             if (held() || carries) return null;
             const [x, z] = me.at;
             let best = null;
-            for (const [id, t] of Object.entries(host.things)) if ((t.does?.drives || t.does?.carried) && there(id)) {
+            for (const [id, t] of Object.entries(host.things)) if ((t.does?.drives || t.does?.carried || t.does?.seats) && there(id)) {
                 const it = host.world.things[id], far = it ? Math.hypot(it.x - x, it.z - z) - 0.4 * sizeOf(id).long : 99;
-                if (far < REACH && it.shown !== false && Math.abs(it.y - cam.feet) < (it.rail ? OVERHEAD : 4) && far < (best?.far ?? 99)) best = { id, name: t.name, far, takes: !t.does.drives };
+                if (far < REACH && it.shown !== false && Math.abs(it.y - cam.feet) < (it.rail ? OVERHEAD : 4) && far < (best?.far ?? 99)) best = { id, name: t.name, far, takes: !t.does.drives && !t.does.seats, sits: !t.does.drives && Boolean(t.does.seats) };
             }
             return best;
         },
         /** Get on what is near or take it up, or off what one is on; put down what one carries; or be oneself again. */
         mount() {
             const { near } = me, usual = { as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null };
-            if (carries) lay(); else if (near?.takes) { carries = near.id; own.delete(near.id); } else if (held()) me.become(usual); else if (near) me.become({ ...usual, on: near.id, ...(host.things[leads(near.id)]?.does?.runs ? { how: 'ride' } : {}) });
+            if (carries) lay(); else if (near?.takes) { carries = near.id; own.delete(near.id); } else if (held()) me.become(usual); else if (near?.sits) me.become({ ...usual, on: near.id, seat: nearestSeat(near.id), how: 'ride' }); else if (near) me.become({ ...usual, on: near.id, ...(host.things[leads(near.id)]?.does?.runs ? { how: 'ride' } : {}) });
             return near;
         },
         /** See oneself from behind, or out of one's own eyes. */
@@ -296,7 +312,7 @@ export function createSelf(place) {
             if (!held()) { walk(dt, keys, f, r, tread); carry(dt); return; }
             carry(dt);
             const goes = driven();
-            if (goes) drive(goes, dt, keys, f, r, tread); else { all.clear(); const { yaw } = seen(id); if (turned !== null) cam.yaw -= bent(yaw - turned); turned = yaw; }
+            if (goes) drive(goes, dt, keys, f, r, tread); else { all.clear(); const yaw = seen(id).yaw + (self.seat && carried(id, self.seat)?.yaw || 0); if (turned !== null) cam.yaw -= bent(yaw - turned); turned = yaw; }
             const eye = eyeOf();
             off += ((behind ? 1.6 + (motors(goes ?? id) ? 1.25 : 1.7) * Math.max(sizeOf(id).long, sizeOf(id).high) : 0) - off) * Math.min(1, 6 * dt);
             if (off < 0.05) off = 0;
@@ -323,7 +339,7 @@ export function createSelf(place) {
             if (goes && there(goes) && motors(goes)) return `E to get off   C to see ${behind ? 'from its seat' : 'it from behind'}   W to go, S to brake, A and D to steer${planes(goes) ? all.get(goes)?.air ? ', Space up, X down' : ', Space to take off at speed' : ', Space its hand brake, Shift faster'}`;
             if (carries && there(carries)) return `E to put down ${host.things[carries].name}`;
             if (near?.takes) return `E to take up ${near.name}`;
-            const flies = id ? wayOf(driven() ?? id).how === 'fly' && self.how !== 'ride' : self.how === 'fly'; return id ? `E ${self.as ? 'to be yourself again' : 'to get off'}   C to see ${behind ? 'with its eyes' : 'it from behind'}${flies ? '   Space up, X down' : ''}` : near ? `E to get on ${near.name}` : flies ? 'Space up, X down' : '';
+            const flies = id ? wayOf(driven() ?? id).how === 'fly' && self.how !== 'ride' : self.how === 'fly'; return id ? `E ${self.as ? 'to be yourself again' : 'to get off'}   C to see ${behind ? 'with its eyes' : 'it from behind'}${flies ? '   Space up, X down' : ''}` : near ? `E to ${near.sits ? 'sit down on' : 'get on'} ${near.name}` : flies ? 'Space up, X down' : '';
         },
     };
     host.onSelf = (to) => { if (Object.keys(to).every((k) => k === 'at' || k in self)) me.become(to); };
