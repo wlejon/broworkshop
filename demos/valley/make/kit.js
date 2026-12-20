@@ -25,6 +25,9 @@ import { chest } from "/app/make/chest.js";
 import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
 import { carousel } from "/app/make/carousel.js";
+import { chair } from "/app/make/chair.js";
+import { clock } from "/app/make/clock.js";
+import { swing, swingboat } from "/app/make/swing.js";
 import { ferris } from "/app/make/ferris.js";
 import { mill } from "/app/make/mill.js";
 import { rails } from "/app/make/rails.js";
@@ -381,6 +384,28 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             nightly = true;
             if (part) throw new Error(`a ferris wheel is not made inside a part (${part})`);
             return ferris(kit, o ?? {}, want, say);
+        },
+        /** A garden swing, or a row of them (make/swing.js). Returns how high its beam is, and how many seats it has. */
+        swing(o) {
+            if (part) throw new Error(`a swing is not made inside a part (${part}): its seats are some`);
+            return swing(kit, o ?? {}, want, say);
+        },
+        /** A fair's swing boat (make/swing.js). Returns how high it hangs, how long it is, and how many seats it has. */
+        swingboat(o) {
+            nightly = true;
+            if (part) throw new Error(`a swingboat is not made inside a part (${part})`);
+            return swingboat(kit, o ?? {}, want, say);
+        },
+        /** A chair, a bench or a rocking chair (make/chair.js). Returns how high its seat is, and how many sit on it. */
+        chair(o) {
+            if (part) throw new Error(`a chair is not made inside a part (${part}): make one with kit.seat there`);
+            return chair(kit, o ?? {}, want, say);
+        },
+        /** A clock that tells the valley's hour (make/clock.js). Returns how high its face is, and how many it has. */
+        clock(o) {
+            nightly = true;
+            if (part) throw new Error(`a clock is not made inside a part (${part}): its hands are some`);
+            return clock(kit, o ?? {}, want, say);
         },
         /** A mill at the stream with its wheel in it (make/watermill.js). Returns its heights, and which bank it is on. */
         watermill(o) {

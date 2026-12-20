@@ -4,6 +4,7 @@
 import { TOLD } from "/app/make/beast.js";
 import { STYLES as BIKE_STYLES } from "/app/make/bike.js";
 import { STYLES } from "/app/make/car.js";
+import { CLOCKS } from "/app/make/clock.js";
 import { KINDS, over } from "/app/make/kinds.js";
 import { HIGHS } from "/app/make/magic.js";
 
@@ -26,6 +27,10 @@ const MEASURES = {
     carousel: [['wide', 'Width', 7.4, 4.5, 16], ['horses', 'Horses', 10, 2, 20]],
     ferris: [['high', 'Height', 14, 8, 36], ['cars', 'Cars', 10, 3, 16]],
     helicopter: [['long', 'Length', 9, 4, 18], ['blades', 'Blades', 2, 2, 6]],
+    swing: [['high', 'Height', 2.5, 1.2, 9], ['seats', 'Seats', 1, 1, 5]],
+    swingboat: [['long', 'Length', 7, 4, 16]],
+    chair: [['wide', 'Width', 0.56, 0.4, 4], ['high', 'Height', 1.05, 0.7, 2.4]],
+    clock: [['high', 'Height', 2.1, 1.2, 4]],
     table: [['long', 'Length', 3, 0.8, 12]],
     tree: [['high', 'Height', 7, 1, 25], ['leaves', 'Leaves', 1, 0, 1]],
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
@@ -38,7 +43,7 @@ const MEASURES = {
     airship: [['long', 'Length', 18, 10, 38], ['blades', 'Blades', 2, 2, 6]],
 };
 /** Options that are a count, and those that are no length: neither grows with the thing. */
-const COUNTS = ['arches', 'masts', 'wings', 'blades', 'sails', 'horses', 'cars'], SHARES = ['pitch', 'leaves', 'bright'];
+const COUNTS = ['arches', 'masts', 'wings', 'blades', 'sails', 'horses', 'cars', 'seats'], SHARES = ['pitch', 'leaves', 'bright'];
 /** What else of a beast is in metres. */
 const LONG = { beast: ['long', 'hair', 'neck.long', 'head.long', 'ears.long', 'tail.long', 'tail.thick', 'horns.long', 'horns.thick', 'wings.span'], bird: ['long'], ship: ['wide', 'high', 'tall'], tree: ['wide', 'thick'], car: ['over'], balloon: ['wide'], airship: ['wide'], bridge: ['long'], castle: ['deep'] };
 /** Makers that have no colour of their own to say. */
@@ -57,6 +62,7 @@ export function measuresOf(kind, options = {}) {
     const all = make === 'plane' && now.style === 'jet' ? [['long', 'Length', 10, 5, 24], ['span', 'Wing span', 6.8, 3, 24]] : MEASURES[make] ?? [];
     return all.map(([key, label, usual, least, most]) => {
         if (make === 'magic') [usual, least, most] = HIGHS[now.kind ?? 'staff'];
+        if (make === 'clock') [usual, least, most] = CLOCKS[now.kind ?? 'case'];
         // (One with a load has room for it behind its bench.)
         if (make === 'cart' && now.load && key === 'long') least = 1.5;
         // (A bird told how long it is has a span that goes with that.)

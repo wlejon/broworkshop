@@ -172,6 +172,31 @@ await test('one sits down on a horse of the carousel with E, and goes round and 
     await host.change({ thing: 'table', put: null });
 });
 
+await test('a swing takes whoever sits on it to and fro, higher with W, and only stirs without them', async () => {
+    const swung = async (s, keys) => { const z = []; const since = performance.now(); while (performance.now() - since < 1000 * s) await hold(keys, 0.2, () => z.push(cam.eye[2])); return Math.max(...z) - Math.min(...z); };
+    await put('swing', 'swing', X - 20, Z + 30);
+    await p.shown();
+    p.look([X - 20, 1.6, Z + 30 + 1.6], [X - 20, 1, Z + 30]);
+    await hold([], 0.5);
+    const sway = () => p.things.shown.get('swing').body.parts.get('swing').sway.far;
+    check(sway() < 0.1, `it only stirs: ${sway()}`);
+    press('e');
+    await hold([], 0.2);
+    eq([self.self.on, self.self.seat], ['swing', 'seat 1']);
+    check(/W to swing higher/.test(self.hint), self.hint);
+    await swung(4, []);
+    const far = await swung(3, []), yaw = cam.yaw;
+    check(far > 0.8 && far < 2.6, `to and fro ${far} m`);
+    await swung(5, ['w']);
+    const more = await swung(3, []);
+    check(more > 1.25 * far, `${more} m, from ${far}`);
+    check(Math.abs(cam.yaw - yaw) < 1e-6, 'one looks one way all the while');
+    press('e');
+    await hold([], 0.5);
+    check(!self.other && Math.abs(cam.feet - Math.max(0, p.land.landAt(cam.eye[0], cam.eye[2]))) < 0.1, 'and one is down beside it');
+    await host.change({ thing: 'swing', put: null });
+});
+
 await test('panels show what they are to', async () => {
     await hold([], 1);
     const [left, right] = ['left', 'right'].map((id) => document.getElementById(id));

@@ -223,6 +223,10 @@ envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels 
 with a load in it if one is wanted (`make/load.js`: hay, logs, barrels, sacks, coal, apples or stones) and a lamp.
 `kit.mill` (`make/mill.js`) is a windmill, and `kit.watermill` (`make/watermill.js`) a mill put in the stream: it finds
 the water's edges, sets its house on the gentler bank and its wheel where it is deep enough.
+What goes to and fro does it by the role `sways`: `kit.swing` and `kit.swingboat` (`make/swing.js`), the rocking chair of
+`kit.chair` (`make/chair.js`, a chair or a bench otherwise) and a pendulum. Whoever sits on one is taken along, and W and S
+swing it higher and lower. `kit.clock` (`make/clock.js`) is a tall clock, one on a post or a clock tower; the role `tells`
+sets its hands by the valley's hour and strikes it.
 `kit.car` (`make/car.js`) is a motor car in five styles and `kit.plane`
 (`make/plane.js`, `make/jet.js`) an aeroplane with a propeller or a jet.
 `kit.helicopter` (`make/copter.js`) is one that hangs from its rotor, and `kit.airship` (`make/airship.js`) floats

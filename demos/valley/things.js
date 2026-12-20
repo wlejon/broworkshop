@@ -33,7 +33,7 @@ const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
 /** The turn `b`, then `a`: quaternions. */
 const after = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
 /** `v` turned by the quaternion. */
-const turned = ([x, y, z, w], [a, b, c]) => { const [p, q, r] = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)]; return [a + w * p + y * r - z * q, b + w * q + z * p - x * r, c + w * r + x * q - y * p]; };
+export const turned = ([x, y, z, w], [a, b, c]) => { const [p, q, r] = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)]; return [a + w * p + y * r - z * q, b + w * q + z * p - x * r, c + w * r + x * q - y * p]; };
 /** Where a part that goes with a body's bone is now, as the body's root has it: { at, turn (a quaternion) }. */
 function heldAt({ beast, at: [X, Y, Z], yaw }, { goes, own }) {
     const m = beast.creature.boneWorld(goes.bone), c = Math.cos(yaw), s = Math.sin(yaw), p = goes.at.map((v, i) => v + own[i]);
@@ -189,6 +189,8 @@ export function createThings(scene, { textures, size, footing, land }) {
                     for (const a of ['yaw', 'tilt', 'roll', 'x', 'y', 'z']) was[a] += ((to[a] ?? 0) - was[a]) * (own || me.now ? 1 : on);
                     // (A wheel turns far between two tellings, and is nowhere but where it was told; a propeller spins by the time here.)
                     if (/^wheel/.test(name) && Math.abs((to.tilt ?? 0) - was.tilt) > 2.5) was.tilt = to.tilt ?? 0;
+                    // (A clock's hand goes on past the top of its round, and not all the way back.)
+                    if (/^(hour|minute)\b/.test(name) && Math.abs((to.roll ?? 0) - was.roll) > Math.PI) was.roll += 2 * Math.PI * Math.sign((to.roll ?? 0) - was.roll);
                     // (As fast as its engine runs, slowed down to what can be seen to turn.)
                     const { run } = body;
                     if (/^(prop|fan)/.test(name) && !own && (run ? me.now || run.still < 5 : me.air || Math.abs(me.going ?? 0) > 0.3)) was.roll = part.spun = ((part.spun ?? 0) + (run?.rpm ? 9 + 20 * run.rpm / body.home.recipe.works.engine.redline : 23) * dt) % (2 * Math.PI);
@@ -213,6 +215,15 @@ export function createThings(scene, { textures, size, footing, land }) {
                         const { parts } = body.home.recipe, spun = body.parts.get(me.turns.part)?.spun ?? 0, hub = parts[me.turns.part].at, u = parts[name].at.map((v, i) => v - hub[i]), c = Math.cos(spun), s = Math.sin(spun), rocks = 0.025 * Math.sin(0.0017 * performance.now() + 2.4 * name.match(HUNG)[1]);
                         if (me.turns.about === 'x') Object.assign(was, { y: u[1] * (c - 1) - u[2] * s, z: u[1] * s + u[2] * (c - 1), tilt: rocks });
                         else Object.assign(was, { x: u[0] * (c - 1) - u[1] * s, y: u[0] * s + u[1] * (c - 1), roll: rocks });
+                    }
+                    // (What goes to and fro by itself, roles.js: those after its first each in a time of their own, and as far as whoever sits on it swings it.)
+                    if (me.sways && (name === me.sways.part || name.startsWith(`${me.sways.part} `))) {
+                        const { far, rate, about, ridden } = me.sways, n = Number(name.match(/ (\d+)$/)?.[1] ?? 0), by = body.ridden, held = by && by.part === name && performance.now() - by.at < 400;
+                        const sway = part.sway ??= { far: ridden ? 0 : far, at: 2.4 * n };
+                        sway.far += ((held ? far * by.push : ridden ? 0.07 * far : far) - sway.far) * Math.min(1, 0.45 * dt);
+                        sway.at = (sway.at + (1 + 0.02 * n) * rate * Math.PI / 30 * Math.min(dt, 0.1)) % (2 * Math.PI);
+                        const a = { x: 'tilt', y: 'yaw', z: 'roll' }[about];
+                        was[a] = (to[a] ?? 0) + sway.far * Math.sin(sway.at);
                     }
                     // (The wheels of what draws them up go into it in the air.)
                     if (body.home.recipe.works?.tucks && /^(wheel|gear)/.test(name)) part.tuck = Math.max(0, Math.min(1, (part.tuck ?? 0) + (me.air ? 0.7 : -1.4) * dt));

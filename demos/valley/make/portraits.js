@@ -35,7 +35,8 @@ for (const [i, kind] of kinds.entries()) {
     const { beast } = c.host.recipes.it, box = c.things.shown.get('it').body.box, size = beast ? { x: 0.3 * beast.high, y: beast.high * (beast.upright ? 1 : 1.12), z: beast.upright ? 0.3 * beast.high : 1.1 * (beast.long ?? beast.high) + 0.6 * (beast.neck?.long ?? 0) + 0.75 * (beast.tail?.long ?? 0) } : { x: box[3] - box[0], y: box[4] - Math.max(box[1], 0), z: box[5] - box[2] };
     const mid = beast ? [0, size.y / 2, 0] : [(box[0] + box[3]) / 2, (Math.max(box[1], 0) + box[4]) / 2, (box[2] + box[5]) / 2], flat = size.y < 0.25 * Math.max(size.x, size.z);
     // From before it and to its left, near enough that it fills the picture. (It is turned about, its face to the sun.)
-    const way = beast?.upright ? [-0.3, 0.06, -0.95] : [-0.72, flat ? 0.75 : 0.28, -0.66], l = Math.hypot(...way), [dx, dy, dz] = way.map((v) => v / l), across = Math.abs(size.x * dz) + Math.abs(size.z * dx), up = size.y + across * dy;
+    // (A water mill from its other side, where its wheel is.)
+    const way = beast?.upright ? [-0.3, 0.06, -0.95] : [kind === 'watermill' ? 0.72 : -0.72, flat ? 0.75 : 0.28, -0.66], l = Math.hypot(...way), [dx, dy, dz] = way.map((v) => v / l), across = Math.abs(size.x * dz) + Math.abs(size.z * dx), up = size.y + across * dy;
     const far = Math.max(up, across * CELL[1] / CELL[0]) / 2 / Math.tan(FOV * Math.PI / 360) * (KINDS[kind].wet ? 1.3 : 1.06) + 0.35 * (Math.abs(size.x * dx) + Math.abs(size.z * dz));
     const foot = c.host.world.things.it.y, aim = [at[0] - mid[0], foot + mid[1], at[1] - mid[2]], ex = aim[0] + far * dx, ez = aim[2] + far * dz;
     c.look([ex, aim[1] + far * dy - Math.max(0, c.land.landAt(ex, ez)), ez], aim, FOV);

@@ -3,6 +3,7 @@
 // Run: scripts/validate.sh demos/valley
 import { check, eq, near, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf } from "/app/make/kinds.js";
+import { createActs } from "/app/world/acts.js";
 import { ROLES, given, wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
 import { alongAt, curveOf, laidAt, levelOf, trackOf } from "/app/world/track.js";
@@ -34,6 +35,30 @@ await test('a cart is drawn along by its horse, its wheels turning', async () =>
     await live(m, host, 4, () => null, 0.5);
     eq([at('cart').x, at('cart').z], [stood.x, stood.z]);
     await host.change({ thing: 'cart', put: null });
+});
+
+await test("a clock's hands show the hour, on each of its faces, and it strikes it", async () => {
+    await createActs(host)({ do: 'time', hour: 2.9988 }, { at: [0, 0], yaw: 0, gaze: [0, 0, 8] });
+    await put('clock tower');
+    const heard = new Set(), hear = () => { for (const c of host.world.casts) if (c.spell === 'sound' && c.by === 'clock-tower') { eq(c.what, 'toll'); heard.add(c.id); } };
+    await live(m, host, 2, () => null, 0.2);
+    eq(heard.size, 0, 'not before it');
+    for (let k = 0; k < 60; k++) { await live(m, host, 0.2, () => null, 0.2); hear(); }
+    const { parts } = at('clock-tower'), h = host.world.time / 3600 % 24;
+    eq([Math.floor(h), heard.size], [3, 3]);
+    near(parts.hour.roll, -h / 12 * 2 * Math.PI, 0.01);
+    near(parts.minute.roll, -(h % 1) * 2 * Math.PI, 0.01);
+    eq([2, 3, 4].map((n) => Math.abs(parts[`hour ${n}`].roll - parts.hour.roll) < 1e-6 && Math.abs(parts[`minute ${n}`].yaw - (n - 1) * Math.PI / 2) < 1e-6), [true, true, true]);
+    await host.change({ thing: 'clock-tower', put: null });
+});
+
+await test('what goes to and fro is told of once, by its part', async () => {
+    await put('swing', { options: { seats: 3 } });
+    await live(m, host, 2, () => null, 0.5);
+    eq(at('swing').sways, { part: 'swing', far: 0.62, rate: 21, about: 'x', ridden: true });
+    eq(Object.keys(host.recipes.swing.parts), ['swing', 'swing 2', 'swing 3']);
+    check(wrongWithDoes({ sways: { far: 9 } }) && !wrongWithDoes({ sways: {}, seats: {} }), 'no farther than it can');
+    await host.change({ thing: 'swing', put: null });
 });
 
 await test('what turns by itself is told of once, by its part', async () => {

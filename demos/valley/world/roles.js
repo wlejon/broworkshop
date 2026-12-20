@@ -37,6 +37,8 @@ export const ROLES = {
     sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
     opens: { says: 'its doors, gates and lid open for whoever comes near', has: { near: number(0.5, 20) } },
     turns: { says: "its part goes round by itself, rate times a minute (below 0 the other way), about 'y' (or x, z); with wind, as the wind blows: sails, a mill wheel, a carousel", has: { part: word, rate: number(-200, 200), about: oneOf('x', 'y', 'z'), wind: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
+    sways: { says: "its part (and 'part 2'...) goes to and fro by itself, far radians to each side, rate times a minute, about 'x' (or y, z); with ridden, only once somebody sits on it: a swing, a pendulum, a cradle", has: { part: word, far: number(0.01, 3), rate: number(0.5, 200), about: oneOf('x', 'y', 'z'), ridden: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
+    tells: { says: "a clock: its parts 'hour' and 'minute', made pointing up and facing +z, show the valley's hour; with strikes, it strikes it", has: { strikes: (v) => (typeof v === 'boolean' ? null : 'true or false') } },
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     seats: { says: 'the visitor can sit down on it, at the nearest of its places (kit.spot), with E: a bench, a swing, a carousel', has: {} },
     plays: { says: `music is heard from it: tune, one of ${PLAYED.join(', ')}; a music box, a jukebox, a fairground`, has: { tune: oneOf(...PLAYED), loud: number(0.1, 3) } },
@@ -186,6 +188,22 @@ const DO = {
     turns(me, world, dt, { part, rate = 8, about = 'y', wind = false }, p) {
         const names = Object.keys(p.recipe.parts), name = names.includes(part) ? part : names.find((n) => /sail|wheel|turn|carousel|vane/.test(n)) ?? names[0];
         me.turns = name ? { part: name, rate, about, wind } : null;
+    },
+    sways(me, world, dt, { part, far = 0.3, rate = 24, about = 'x', ridden = false }, p) {
+        const names = Object.keys(p.recipe.parts), name = names.includes(part) ? part : names.find((n) => /swing|sway|pendul|rock|boat|cradle/.test(n)) ?? names[0];
+        me.sways = name ? { part: name, far, rate, about, ridden } : null;
+    },
+    tells(me, world, dt, { strikes = false }, p) {
+        const h = world.hour, whole = Math.floor(h), round = 2 * Math.PI;
+        // (Each face is turned a quarter from the one before; its hands go round as seen from before it.)
+        for (const name of Object.keys(p.recipe.parts)) {
+            const [, hand, face = 1] = name.match(/^(hour|minute)(?: (\d))?$/) ?? [];
+            if (hand) me.parts = { ...me.parts, [name]: { yaw: (face - 1) * Math.PI / 2, roll: -Math.round((hand === 'hour' ? h / 12 % 1 : h % 1) * round * 1e4) / 1e4 } };
+        }
+        // (Hours that were passed over are not struck, nor the one it was made in.)
+        const t = me.tolls ??= { hour: whole, left: 0, wait: 0 };
+        if (t.hour !== whole) { t.left = strikes && dt <= 1 && (t.hour + 1) % 24 === whole && h % 1 < 0.02 ? whole % 12 || 12 : 0; t.hour = whole; t.wait = 0; }
+        if (t.left > 0 && (t.wait -= dt) <= 0) { world.sound('toll', { loud: Math.min(1.5, 0.35 + 0.08 * p.size[1]), pitch: Math.max(0.6, Math.min(1.6, 2.2 / Math.sqrt(Math.max(1, p.size[1])))) }); t.left--; t.wait = 2; }
     },
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
     // (One sits down where one is, self.js; and music is heard there, sounds/sound.js.)
