@@ -18,7 +18,7 @@ import { cart } from "/app/make/cart.js";
 import { castle } from "/app/make/castle.js";
 import { lute } from "/app/make/lute.js";
 import { string } from "/app/make/string.js";
-import { loft, propeller, seat, wheel, wing } from "/app/make/parts.js";
+import { known, loft, propeller, seat, wheel, wing } from "/app/make/parts.js";
 import { airship } from "/app/make/airship.js";
 import { bike } from "/app/make/bike.js";
 import { chest } from "/app/make/chest.js";
@@ -162,7 +162,7 @@ const options = (o, what, known) => {
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
     const makes = [], lights = [], airs = [], ladders = [], parts = {}, levers = {}, spots = {}, chance = random(seed * 6151 + 5);
-    let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null, track = null;
+    let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null, track = null, hums = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
         makes.push({ make, ...(part ? { part } : {}), ...c, ...more });
@@ -389,6 +389,11 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             o = options(o, 'smoke', ['wide', 'tall', 'thick', 'dark', 'steam']);
             const steam = want.number(o.steam ?? 0, "smoke's steam", 0, 1), thick = want.number(o.thick ?? 0.7, "smoke's thick", 0.02, 3);
             air({ kind: 'smoke', at: want.at(o.at ?? [0, 0, 0], "smoke's at"), wide: want.number(o.wide ?? 0.2, "smoke's wide", 0.02, 3), tall: want.number(o.tall ?? 5, "smoke's tall", 0.2, 14), thick: round(thick * (1 - steam)), steam: round(thick * steam), dark: want.number(o.dark ?? 0.15, "smoke's dark", 0, 1) });
+        },
+        /** What it runs on hums, higher the faster it goes (sounds/motions.js). */
+        hum(o) {
+            o = known(o ?? {}, 'hum', ['pitch', 'loud'], say);
+            hums = { pitch: want.number(o.pitch ?? 1, "hum's pitch", 0.3, 3), loud: want.number(o.loud ?? 1, "hum's loud", 0.1, 3) };
         },
         /** Flames standing on `at`, `wide` m across and `tall` m high, or blown that far along `way` ([x, y, z]), with the light they give. */
         fire(o) {
@@ -632,7 +637,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(Object.keys(levers).length ? { levers } : {}), ...(airs.length ? { airs } : {}), ...(ladders.length ? { ladders } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(Object.keys(levers).length ? { levers } : {}), ...(airs.length ? { airs } : {}), ...(hums ? { hums } : {}), ...(ladders.length ? { ladders } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

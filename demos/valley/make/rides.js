@@ -61,6 +61,7 @@ export function saucer(kit, o, want, say) {
     kit.light({ at: p(0, 2.2, 0.3), color: [0.8, 0.95, 1], bright: 0.35, reach: 3 * u });
     kit.tube([p(0, 2.56, 0), p(0, 2.95, 0)], 0.012 * u, skin);
     kit.ball(0.045 * u, { at: p(0, 2.97, 0), of: 'glow', tint: glow });
+    kit.hum({ pitch: 0.9, loud: 1.2 });
     return 3 * u;
 }
 

@@ -51,6 +51,10 @@ const arms = await put('arms', -9, (k) => { k.beam([0, 0, 0], [0, 6, 0], { wide:
 eq(hear({ ...still, arms }).heard, [], 'it stands');
 eq(hear({ ...still, arms: { ...arms, turns: { part: 'sails', rate: 10, about: 'z' } } }).heard, ['arms sails']);
 eq(hear({ ...still, arms: { ...arms, turns: null, sways: { part: 'sails', far: 1, about: 'z' } } }).heard, ['arms rush sails']);
+// What hums does so as it stands, and what is flown with no engine rushes.
+const saucer = await put('saucer', -12, (k) => { k.ball([1.5, 0.4, 1.5], { at: [0, 0.6, 0], of: 'steel' }); k.hum({ pitch: 0.9 }); });
+eq(hear({ ...still, saucer }).heard, ['saucer hum']);
+eq(hear({ ...still, saucer: { ...saucer, going: 12, air: { bank: 0, climb: 0, flap: 0 } } }).heard, ['saucer air', 'saucer hum']);
 sound.mute();
 check(hear({ minstrel, fire }).rms < 0.05 * quiet.rms, 'and it can be silenced');
 p.host.close();

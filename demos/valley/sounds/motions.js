@@ -2,7 +2,8 @@
 // turns and sways), from how those parts go as they are drawn: the air that
 // the ends of sails or of a swing go through, by how fast they go; a wheel's
 // boards in the water; wood and rope that creak where a swing turns back and
-// once in each round of a wheel; and a pendulum's tick.
+// once in each round of a wheel; and a pendulum's tick. And what hums, and what
+// flies by magic.
 import { reachOf } from "/app/things.js";
 
 const TAU = 2 * Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -19,6 +20,10 @@ function hubOf({ at, yaw = 0, home }, name) {
  */
 export function motionsOf(body, me, land) {
     const loops = {}, once = [], { recipe } = body.home;
+    // What hums (kit.hum) does so low while it stands, and higher and louder as it goes; and what is flown with no engine goes through the air with a rush.
+    const fast = Math.abs(me.going ?? 0), over = [body.at[0], body.at[1] + 0.8, body.at[2]], big = Math.max(1, Math.hypot(body.box?.[3] ?? 1, body.box?.[5] ?? 1));
+    if (recipe.hums) loops.hum = { voice: 'hum', near: 2 + 0.6 * big, gain: recipe.hums.loud * (0.22 + 0.5 * Math.min(1, fast / 14)), at: over, s: 0.25, rate: clamp(recipe.hums.pitch * (0.8 + 0.55 * Math.min(1, fast / 25)) / big ** 0.2, 0.3, 3) };
+    if (me.air && !recipe.works && !recipe.bird && !recipe.beast && fast > 3) loops.air = { voice: 'bright', near: 2 + 0.3 * big, gain: clamp((fast / 18) ** 1.5, 0, 1.2), at: over, s: 0.2, rate: clamp(0.7 + 0.02 * fast, 0.7, 1.4) };
     if (!me.turns && !me.sways) return { loops, once };
     const heard = body.motions ??= new Map();
     const of = (name, axis) => { if (!heard.has(name)) heard.set(name, { reach: reachOf(body, name, axis), was: null }); return heard.get(name); };
