@@ -105,7 +105,7 @@ export function car(kit, o, want, say) {
     const belt = top(0), roof = H - 0.035;
 
     // Where one sits: as high as leaves one's head under the roof.
-    const sit = Math.max(floor + 0.08, open ? belt - 0.32 : Math.min(belt - 0.16, H * 0.85 - 0.75)), front = Math.max(Math.min(z2 - 0.28, z1 - 0.26 * L * (style.blind ? 0.75 : 1)), z4 + 0.46), sx = 0.23 * W;
+    const sit = Math.max(floor + 0.08, open ? belt - 0.32 : Math.min(belt - 0.16, H * 0.85 - 0.75)), front = Math.max(Math.min(z2 - 0.28, z1 - 0.26 * L * (style.blind ? 0.75 : 1)), z4 + 0.46), sx = 0.195 * W;
     for (const s of [1, -1]) seat(kit, { at: [s * sx, floor, front], high: sit - floor, wide: 0.29 * W, back: Math.min(0.56, roof - sit - 0.3), ...hide, name: s > 0 ? 'driver' : 'seat 1' }, want, say);
     const rear = Math.max(z3 + 0.12, front - 0.86);
     if (rows > 1 && rear < front - 0.55) seat(kit, { at: [0, floor, rear], high: sit - floor, wide: 0.72 * W, back: Math.min(0.5, roof - sit - 0.3), ...hide }, want, say);

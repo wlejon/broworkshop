@@ -23,7 +23,7 @@ function blade(p, { r, c, a, droop, look }) {
 export function helicopter(kit, o, want, say) {
     known(o, 'helicopter', ['long', 'rotor', 'blades', 'tint', 'trim', 'glass', 'engine'], say);
     const L = want.number(o.long ?? 9, "helicopter's long", 4, 18), k = L / 9, R = want.number(o.rotor ?? 0.55 * L, "helicopter's rotor", 1.5, 10), blades = Math.round(want.number(o.blades ?? 2, "helicopter's blades", 2, 6));
-    const paint = { of: 'enamel', tint: o.tint ?? [0.75, 0.2, 0.03] }, trim = { of: 'enamel', tint: o.trim ?? [0.82, 0.8, 0.74] }, steel = { of: 'steel' }, dark = { of: 'iron' }, at = (x, y, z) => [x * k, y * k, z * k];
+    const paint = { of: 'enamel', tint: o.tint ?? [0.75, 0.2, 0.03] }, trim = { of: 'enamel', tint: o.trim ?? [0.82, 0.8, 0.74] }, steel = { of: 'steel' }, dark = { of: 'enamel', tint: [0.02, 0.021, 0.023] }, at = (x, y, z) => [x * k, y * k, z * k];
     const tube = (points, r, look = paint) => kit.tube(points.map((p) => at(...p)), r * k, look), box = (size, p, look = {}) => kit.box(size.map((v) => v * k), { at: at(...p), ...look });
 
     // What it stands on.

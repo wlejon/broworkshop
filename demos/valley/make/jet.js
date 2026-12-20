@@ -45,7 +45,7 @@ export function jet(kit, o, want, say) {
     // Where one sits, under a canopy.
     const at = z(0.215), rim = hull.point(at, 0.75)[1], sit = rim + 0.4 * k - 0.75;
     seat(kit, { at: [0, sit - 0.2, at - 0.06 * k], high: 0.2, wide: 0.46 * k, back: 0.62, tint: [0.08, 0.08, 0.07], name: 'pilot' }, want, say);
-    kit.box([0.62 * k, 0.24 * k, 0.05 * k], { at: [0, rim - 0.1 * k, hole[1] - 0.12 * k], tilt: -0.25, of: 'iron' });
+    kit.box([0.62 * k, 0.24 * k, 0.05 * k], { at: [0, rim - 0.1 * k, hole[1] - 0.12 * k], tilt: -0.25, of: 'enamel', tint: [0.02, 0.021, 0.023] });
     for (const x of [-0.18, -0.06, 0.06, 0.18]) kit.turned([[0, 0], [0.045 * k, 0], [0.045 * k, 0.01], [0, 0.01]], { at: [x * k, rim - 0.1 * k, hole[1] - 0.15 * k], tilt: -LAID - 0.25, of: 'bone' });
     kit.tube([[0, sit - 0.15, at + 0.34 * k], [0, sit + 0.16, at + 0.28 * k]], 0.016 * k, { of: 'rubber' });
     const edge = (f) => { const q = hole[0] + (hole[1] - hole[0]) * f, [x, y] = hull.point(q, 0.75); return [x, y, q]; }, over = (f) => 0.56 * k * Math.sin(Math.PI * Math.min(1, 0.1 + 0.9 * f) ** 0.8) ** 0.75 + 0.01 * k;
