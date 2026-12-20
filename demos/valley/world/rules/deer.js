@@ -58,6 +58,15 @@ function spot(herd, { land, chance, blocked, covered }, r) {
     return [...herd.home];
 }
 
+/** How far off they are frightened by what comes down, m. */
+const LOUD = { shot: 70, burst: 60, lightning: 90, stars: 60, fire: 35, stone: 30, bolt: 20 };
+
+/** Where something has just gone off that one of them has heard, [x, z], or null. */
+function heard({ casts, time }, each) {
+    const c = (casts ?? []).find((c) => c.met && time - c.time - c.lands < 1.5 && each.some((d) => away(d, [c.at[0], c.at[2]]) < (LOUD[c.spell] ?? 0) * Math.sqrt(c.power)));
+    return c ? [c.at[0], c.at[2]] : null;
+}
+
 /** Which side of the stream (x, z) is on, in words. */
 const bank = (land, [x, z]) => (x > land.middle(z) ? 'east' : 'west');
 
@@ -94,13 +103,15 @@ export default {
         const { herd } = world, { land, meadow, chance, visitor, tell, blocked } = about, { each } = herd;
         const off = each.map((d) => (visitor ? away(d, visitor) : 1e9)), least = Math.min(...off);
         herd.fled = Math.max(0, herd.fled - dt);
-        if (least < SHY && herd.fled <= 0) {
-            // One has seen them: they are off, away from whoever it is.
-            const from = [herd.home[0] + 1.6 * (herd.home[0] - visitor[0]), herd.home[1] + 1.6 * (herd.home[1] - visitor[1])];
+        const bang = herd.fled > 0 ? null : heard(world, each);
+        if (bang || (least < SHY && herd.fled <= 0)) {
+            // One has seen them, or something has gone off by them: they are off, away from whoever or whatever it is.
+            const [x, z] = bang ?? visitor, dx = herd.home[0] - x, dz = herd.home[1] - z, far = Math.hypot(dx, dz), k = bang ? Math.max(1.6, 45 / Math.max(1, far)) : 1.6;
+            const from = [herd.home[0] + k * dx, herd.home[1] + k * dz];
             herd.home = pasture(world, about, from, 0, 40) ?? pasture(world, about, herd.home, 35, 90) ?? herd.home;
             for (const d of each) Object.assign(d, { to: spot(herd, about, 8), way: null, run: true, left: 0.5 * chance(), down: 0 });
             herd.fled = 9;
-            tell(`${each[off.indexOf(least)].name} took fright, and they ran.`);
+            tell(bang ? 'Something went off close by them, and they ran.' : `${each[off.indexOf(least)].name} took fright, and they ran.`);
         }
         // Called somewhere (a thing's world.callDeer), they come and stay by it as long as they are called.
         const { called } = herd;

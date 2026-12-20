@@ -19,8 +19,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { 
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), WHITE = [1, 1, 1];
 const anyWay = () => { const u = 2 * Math.random() - 1, a = 2 * Math.PI * Math.random(), s = Math.sqrt(1 - u * u); return [s * Math.cos(a), u, s * Math.sin(a)]; };
 
-/** The spells of the world of `host` in `scene`, among `things` (things.js); `field` is the noise its balls are torn by. */
-export async function createSpells(scene, { host, things, field }) {
+/** The spells of the world of `host` in `scene`, among `things` (things.js), on `land`; `field` is the noise its balls are torn by. */
+export async function createSpells(scene, { host, things, field, land = null }) {
     const going = new Map(), seen = new Set(), sounds = [], shake = [0, 0, 0];
     let bright = BALL[0], spark = SPARK[0], flash = FLASH[0], grey = FUME[0], shaken = 0, clock = 0, told = null, since = 0, eye = [0, 0, 0];
 
@@ -38,6 +38,9 @@ export async function createSpells(scene, { host, things, field }) {
     const motes = system('charms', { ...glows, maxParticles: 1400, lifetime: { min: 0.7, max: 1.9 }, size: { start: 0.06, end: 0.01 }, gravity: [0, 0.25, 0], drag: 0.5 });
     const stars = system('stars', { ...glows, maxParticles: 1200, lifetime: { min: 1.3, max: 2.4 }, size: { start: 0.42, end: 0.08 }, gravity: [0, -2.1, 0], drag: 0.28 });
     const smoke = system('spell smoke', { maxParticles: 260, lifetime: { min: 1.1, max: 2.6 }, size: { start: 0.35, end: 1.7 }, color: { start: [0.32, 0.31, 0.3, 0.42], end: [0.4, 0.39, 0.38, 0] }, gravity: [0, 0.7, 0], drag: 0.35, softness: 0.4 });
+
+    const spray = system('spray', { maxParticles: 1800, lifetime: { min: 0.7, max: 1.5 }, size: { start: 0.03, end: 0.022 }, color: { start: [1, 1, 1, 0.7], end: [1, 1, 1, 0.1] }, gravity: [0, -FALLS, 0], drag: 0.12 });
+    const foam = system('foam', { maxParticles: 240, lifetime: { min: 0.6, max: 1.3 }, size: { start: 0.16, end: 0.6 }, color: { start: [1, 1, 1, 0.5], end: [1, 1, 1, 0] }, gravity: [0, -0.85 * FALLS, 0], drag: 0.3, softness: 0.2 });
 
     /** `count` of `pool` from `at`, in `color` so many times as bright. */
     const throwOut = (pool, count, at, { way = [0, 1, 0], spread = 360, speed = 3, color = WHITE, gain = 1, size = 1, life = 1 } = {}) => { if (count > 0) pool.emit({ count: Math.floor(count + Math.random()), position: at, direction: way, spread, speed, speedSpread: 0.6 * speed, sizeScale: size, lifeScale: life, tint: [...color.map((c) => c * spark * gain), 1] }); };
@@ -136,12 +139,26 @@ export async function createSpells(scene, { host, things, field }) {
     /** What flew is there no more; and earth thrown up at `at`. */
     const away = (r) => { for (const n of r.nodes) n.destroy(); r.nodes = []; };
     const clods = (at, count, speed, size) => smoke.emit({ count, position: at, direction: [0, 1, 0], spread: 110, speed, speedSpread: 0.6 * speed, sizeScale: size, lifeScale: 0.7, tint: [0.62 * grey, 0.45 * grey, 0.3 * grey, 1.6] });
+    /** Whether `at` is the top of the stream. */
+    const wet = ([x, y, z]) => y < 0.4 && land && land.landAt(x, z) < -0.08;
+    /** Water thrown up at `at`, `hard` as it was struck: a ring of it outward, a column of it after, and the fine of it hanging. */
+    const spout = (at, hard) => {
+        const tint = [1.1 * grey, 1.2 * grey, 1.25 * grey, 1];
+        // (Each few go their own way and as fast as they will: the fastest are the fewest, and go straightest up.)
+        for (let k = 0; k < 46; k++) {
+            const q = Math.random(), up = (1.2 + 7 * q ** 1.6) * Math.sqrt(hard), a = 2 * Math.PI * Math.random(), o = (0.75 - 0.6 * q) * Math.random(), way = [o * Math.cos(a), 1, o * Math.sin(a)], from = [at[0] + 0.25 * way[0], at[1] + 0.02, at[2] + 0.25 * way[2]];
+            spray.emit({ count: Math.round(11 * hard), position: from, direction: way, spread: 13, speed: up, speedSpread: 0.3 * up, sizeScale: 0.6 + 0.8 * Math.random(), lifeScale: 1, tint });
+            if (k % 2) foam.emit({ count: 2, position: from, direction: way, spread: 10, speed: 0.85 * up, speedSpread: 0.2 * up, sizeScale: 0.6 + 0.6 * Math.random(), lifeScale: 0.4 + 0.6 * q, tint });
+        }
+        smoke.emit({ count: Math.round(5 * hard), position: [at[0], at[1] + 0.3, at[2]], direction: [0, 1, 0], spread: 90, speed: 1.6, speedSpread: 1, sizeScale: 0.7, lifeScale: 0.6, tint: [2 * grey, 2.1 * grey, 2.2 * grey, 0.35] });
+        hear('splash', at, 1.5 * hard, 8, 0.75);
+    };
     /** What it is the moment it comes to where it goes. */
     const LANDS = {
         // (No spell, but a thing that is heard.)
         sound(r, at) { hear(r.c.what, at, 0.9 * r.c.power, ['gong', 'toll', 'horn', 'whistle', 'boom'].includes(r.c.what) ? 9 : 4, r.c.pitch); },
-        shot(r, at) { away(r); throwOut(sparks, 120, at, { speed: 4 * r.c.size, color: r.c.color, gain: 1.2 }); clods(at, 26, 5.5, 0.8); fume(16, at, 0.5 * r.c.size, 2.4); hear('boom', at, 0.9 * r.c.power, 8, 1.25); jolt(at, 1.1 * r.c.power); },
-        stone(r, at) { away(r); clods(at, 22, 4, 0.7); fume(5, at, 0.6, 1.2); hear('thud', at, 1.6 * r.c.power, 8, 0.8); jolt(at, 0.7 * r.c.power); },
+        shot(r, at) { away(r); if (wet(at)) { r.wet = true; spout(at, 1.2 * r.c.power); return; } throwOut(sparks, 120, at, { speed: 4 * r.c.size, color: r.c.color, gain: 1.2 }); clods(at, 26, 5.5, 0.8); fume(16, at, 0.5 * r.c.size, 2.4); hear('boom', at, 0.9 * r.c.power, 8, 1.25); jolt(at, 1.1 * r.c.power); },
+        stone(r, at) { away(r); if (wet(at)) { spout(at, 1.5 * r.c.power); return; } clods(at, 22, 4, 0.7); fume(5, at, 0.6, 1.2); hear('thud', at, 1.6 * r.c.power, 8, 0.8); jolt(at, 0.7 * r.c.power); },
         bolt(r, at) { throwOut(sparks, 70 * r.c.power + 30, at, { speed: 5.5 * r.c.size, color: r.c.color }); hear('boom', at, 0.45 * r.c.power, 4, 1.5 / Math.sqrt(r.c.size)); jolt(at, 0.4 * r.c.power); },
         fire(r, at) { throwOut(sparks, 90 * r.c.power + 40, at, { speed: 4.5 * r.c.size, color: [1, 0.5, 0.15], gain: 1.2 }); fume(10, at, 0.7 * r.c.size, 1.4); hear('whoof', at, 1.1 * r.c.power, 5); hear('boom', at, 0.45 * r.c.power, 5, 1.2); jolt(at, 0.5 * r.c.power); },
         frost(r, at) { throwOut(motes, 160, at, { speed: 2.4 * r.c.size, color: r.c.color, gain: 0.7 }); hear('ice', at, 0.9, 4); },
@@ -161,7 +178,7 @@ export async function createSpells(scene, { host, things, field }) {
     };
     /** What it is `t` s after it came there, `left` s before it is over. */
     const LASTS = {
-        shot(r, at, t) { const f = t / 0.7; if (f < 1) ball(r, 0, [at[0], at[1] + 0.4 * f * r.c.size, at[2]], 0.75 * r.c.size * (0.25 + 0.75 * f ** 0.4), { gain: 1.1 * (1 - f) ** 2, hot: [1, 0.85, 0.55], cool: mix(r.c.color, [0.3, 0.05, 0.01], f), torn: 0.7 + 0.8 * f, thick: 8 * (1 - f) ** 1.5, streams: 2.5 }); shine(r, at, 3 * r.c.power * Math.exp(-6 * t)); },
+        shot(r, at, t) { if (r.wet) return; const f = t / 0.7; if (f < 1) ball(r, 0, [at[0], at[1] + 0.4 * f * r.c.size, at[2]], 0.75 * r.c.size * (0.25 + 0.75 * f ** 0.4), { gain: 1.1 * (1 - f) ** 2, hot: [1, 0.85, 0.55], cool: mix(r.c.color, [0.3, 0.05, 0.01], f), torn: 0.7 + 0.8 * f, thick: 8 * (1 - f) ** 1.5, streams: 2.5 }); shine(r, at, 3 * r.c.power * Math.exp(-6 * t)); },
         bolt(r, at, t) { const f = t / 0.5; if (f < 1) { ball(r, 0, at, r.c.size * (0.25 + 0.75 * Math.sqrt(f)), { gain: 1.5 * (1 - f) ** 2, torn: 0.7, thick: 5 * (1 - f), streams: 3 }); } shine(r, at, 1.6 * r.c.power * Math.exp(-7 * t)); },
         fire(r, at, t) { const f = t / 1.1; if (f < 1) ball(r, 0, [at[0], at[1] + 0.5 * f * r.c.size, at[2]], r.c.size * (0.35 + 0.65 * Math.sqrt(f)), { gain: 0.85 * (1 - f) ** 1.5, hot: [1, 0.72, 0.25], cool: mix(r.c.color, [0.5, 0.06, 0.01], f), torn: 0.75 + 0.5 * f, thick: 8 * (1 - f) ** 1.4, streams: 2 }); shine(r, at, 2.4 * r.c.power * Math.exp(-3.4 * t) * (0.85 + 0.15 * Math.sin(40 * t))); },
         frost(r, at, t, dt, left) {

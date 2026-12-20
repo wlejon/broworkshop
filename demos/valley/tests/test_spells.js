@@ -41,6 +41,18 @@ await test('a shield stops it before what it was cast at', async () => {
     host.close();
 });
 
+await test('the deer run from what goes off by them, and not from what goes off far away', async () => {
+    const w = made(), host = await w.open(), { herd } = host.world, [x, z] = herd.home;
+    host.cast({ spell: 'shot', from: [x + 150, 3, z], to: { x: x + 160, z }, takes: 0.3 });
+    await live(w, host, 2, () => null, 0.25);
+    check(!(host.world.herd.fled > 0) && !host.world.herd.each.some((d) => d.run), 'they ran from one 160 m off');
+    host.cast({ spell: 'shot', from: [x + 60, 3, z], to: { x: x + 25, z }, takes: 1 });
+    await live(w, host, 3, () => null, 0.25);
+    check(host.world.herd.fled > 0 && host.world.herd.each.some((d) => d.run), 'they did not run');
+    check(Math.hypot(host.world.herd.home[0] - x - 25, host.world.herd.home[1] - z) > 35, `they ran to it: ${host.world.herd.home}, from ${[x + 25, z]}`);
+    host.close();
+});
+
 await test('what is shot falls as a stone does, for as long as was said, and a shield stops it', async () => {
     const w = made(), host = await w.open(), from = [40, 3, -80], v = [0, 12, 10], takes = 2;
     const at = (t) => from.map((c, i) => c + v[i] * t - (i === 1 ? 0.5 * FALLS * t * t : 0)), to = at(takes);

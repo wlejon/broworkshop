@@ -200,7 +200,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
     showThings();
 
     // (A painter paints what is there, and no spells.)
-    place.spells = paints ? null : await createSpells(scene, { host, things, field: clouds.field });
+    place.spells = paints ? null : await createSpells(scene, { host, things, field: clouds.field, land });
     const hands = createHands(place, canvas);
     place.hands = hands;
     // (A world of the page's own is changed where it is; a server's, there.)
