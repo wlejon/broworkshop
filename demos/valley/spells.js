@@ -114,6 +114,8 @@ export async function createSpells(scene, { host, things, field }) {
     };
     /** What it is the moment it comes to where it goes. */
     const LANDS = {
+        // (No spell, but a thing that is heard.)
+        sound(r, at) { hear(r.c.what, at, 0.9 * r.c.power, ['gong', 'toll', 'horn', 'whistle', 'boom'].includes(r.c.what) ? 9 : 4, r.c.pitch); },
         bolt(r, at) { throwOut(sparks, 70 * r.c.power + 30, at, { speed: 5.5 * r.c.size, color: r.c.color }); hear('boom', at, 0.45 * r.c.power, 4, 1.5 / Math.sqrt(r.c.size)); jolt(at, 0.4 * r.c.power); },
         fire(r, at) { throwOut(sparks, 90 * r.c.power + 40, at, { speed: 4.5 * r.c.size, color: [1, 0.5, 0.15], gain: 1.2 }); fume(10, at, 0.7 * r.c.size, 1.4); hear('whoof', at, 1.1 * r.c.power, 5); hear('boom', at, 0.45 * r.c.power, 5, 1.2); jolt(at, 0.5 * r.c.power); },
         frost(r, at) { throwOut(motes, 160, at, { speed: 2.4 * r.c.size, color: r.c.color, gain: 0.7 }); hear('ice', at, 0.9, 4); },

@@ -152,6 +152,8 @@ export function start(rules, things) {
             tell: (says) => about.tell(says),
             /** Cast `spell` (spells.js) as `how` has it, { to, from, color, size, power, lasts }; whether it was. */
             cast: (spell, how = {}) => Boolean(casting.cast(spell, { ...how, key: undefined }, id)),
+            /** Be heard: `what` (spells.js, NOISES), as `how` has it, { at, loud, pitch }. */
+            sound: (what, how = {}) => casting.sound(what, how, id),
             distance: (a, b) => Math.hypot((a.x ?? a[0]) - (b.x ?? b[0]), (a.z ?? a[1]) - (b.z ?? b[1])),
             /**
              * Walk toward `to` ({ x, z } or [x, z]) at `speed` m/s, round what is in the way, for dt s:
@@ -291,6 +293,7 @@ export function start(rules, things) {
             const wrong = wrongWithDoes(does);
             if (wrong) throw new Error(wrong);
             code.step = stepWith(does, code.step, () => placed.get(id));
+            if (does.answers) code.minds = true;
         }
         const c = Math.cos(yaw), s = Math.sin(yaw), base = y ?? Math.max(0, land.landAt(x, z));
         const { kit, recipe } = createKit({ seed, water: -base, ground: (lx, lz) => land.landAt(x + lx * c + lz * s, z + lz * c - lx * s) - base });

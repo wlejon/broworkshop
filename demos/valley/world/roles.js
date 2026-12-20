@@ -4,7 +4,7 @@
 // as code. Options left out are as they are here.
 import { KINDS } from "/app/make/kinds.js";
 import { wrongWithAct } from "/app/world/acts.js";
-import { SPELLS, isColor } from "/app/world/spells.js";
+import { NOISES, SPELLS, isColor } from "/app/world/spells.js";
 import { rolls } from "/app/world/wheels.js";
 
 const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -34,6 +34,7 @@ export const ROLES = {
     drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
     carried: { says: 'can be taken up and carried by the visitor (E takes it up and puts it down)', has: {} },
     casts: { says: `casts spell, one of ${Object.keys(SPELLS).join(', ')}: the visitor who carries it or is it, with F; or by itself every so many s, at to, 'visitor' or a thing's id, or with nothing said before it, if it is within near m`, has: { spell: oneOf(...Object.keys(SPELLS)), every: number(0.2, 3600), to: word, near: number(1, 100), color: (v) => (isColor(v) ? null : '[r, g, b], each 0 to 1'), size: number(0.1, 12), power: number(0.1, 4), lasts: number(0.3, 600) } },
+    answers: { says: `when a spell strikes it: how 'falls' (its part goes over and stands up again), 'swings', 'spins' or 'lights' (it flares and dims); sound: what is heard then, one of ${Object.keys(NOISES).join(', ')}, or 'none'`, has: { how: oneOf('falls', 'swings', 'spins', 'lights'), part: word, sound: oneOf('none', ...Object.keys(NOISES)) } },
     shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}, or several of these ('clock, compass'). With daytime they set the hour themselves, with skies the weather, with water the stream's width, with build they put things where they touch, with select they choose things and take them away`, has: { what: showable, of: word, title: word, side: oneOf('left', 'right') } },
 };
 
@@ -55,6 +56,7 @@ export function wrongWithDoes(does, there = () => true) {
     for (const [role, key] of [['pulled', 'by'], ['sits', 'on']]) if (does[role] && (!does[role][key] || !there(does[role][key]))) return `${role}: say ${key}, the id of a thing that is there`;
     if (does.patrols && !does.patrols.way) return 'patrols: say its way, [[x, z], ...]';
     if (does.casts && !does.casts.spell) return `casts: say spell: ${Object.keys(SPELLS).join(', ')}`;
+    if (does.answers && !does.answers.how) return "answers: say how: falls, swings, spins or lights";
     if (does.shows && !does.shows.what) return `shows: say what: ${SHOWS.join(', ')}`;
     return null;
 }
@@ -129,6 +131,22 @@ const DO = {
     },
     drives(me, world, dt, o, p) { rolls(me, p.recipe); },
     carried() {},
+    answers(me, world, dt, { how, part, sound }, p) {
+        const a = me.answer ??= { t: null, turn: 0, quick: 0 }, hit = me.struck, names = Object.keys(p.recipe.parts), name = part && names.includes(part) ? part : names.find((n) => /gong|target|bell|sign|vane|wheel/.test(n)) ?? names[0];
+        if (hit) { a.t = 0; const what = sound ?? { falls: 'thud', swings: 'gong', spins: 'creak', lights: 'chime' }[how]; if (what !== 'none') world.sound(what, { loud: Math.min(1.6, 0.6 + 0.4 * hit.power) }); }
+        // (Hours gone by, it is at rest.)
+        if (dt > 1) Object.assign(a, { t: null, turn: 0, quick: 0 }); else if (a.t !== null) a.t += dt;
+        if (how === 'lights') { me.light = 0.7 + (a.t === null ? 0 : 3.2 *Math.exp(-0.45 * a.t)); return; }
+        if (how === 'falls') {
+            const t = a.t ?? 99, up = t < 4.5 ? 0 : Math.min(1, (t - 4.5) / 1.5);
+            a.turn = t < 0.45 ? -1.42 * (t / 0.45) ** 2 : -1.42 * (1 - up * up * (3 - 2 * up));
+        } else {
+            if (hit) a.quick += (how === 'spins' ? 9 : 2.2) * Math.min(2, hit.power);
+            // (A swing by small steps of its own, so that it neither grows nor jumps.)
+            for (let k = 0; k < 5 && dt <= 1; k++) { const h = dt / 5; if (how === 'swings') a.quick -= 9.8 * Math.sin(a.turn) * h; a.quick *= Math.exp(-(how === 'spins' ? 0.5 : 0.35) * h); a.turn += a.quick * h; }
+        }
+        if (name) me.parts = { ...me.parts, [name]: { ...me.parts?.[name], [how === 'spins' ? 'yaw' : 'tilt']: Math.round(a.turn * 1e4) / 1e4 } };
+    },
     casts(me, world, dt, { spell, every, to, near = 30, ...how }, p) {
         // (Of hours passed over none is cast.)
         if (!every || dt > 1 || (me.casts = (me.casts ?? every) - dt) > 0) return;

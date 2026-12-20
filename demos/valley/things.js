@@ -18,6 +18,8 @@ const LANTERN = 1800;
 const NO_BIRD = { span: 1, high: 1, arm: 0 };
 /** 1/s a light comes up and goes down; m a part may be from where it is told before it is put there at once. */
 const KINDLES = 4;
+/** How many times brighter what shines is at noon than at midnight, as the eye is then. */
+const BY_DAY = 26;
 
 const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
     const [cy, sy, cx, sx, cz, sz] = [yaw, tilt, roll].flatMap((a) => [Math.cos(a / 2), Math.sin(a / 2)]);
@@ -97,7 +99,7 @@ export function createThings(scene, { textures, size, footing, land }) {
         const airs = await Promise.all((thing.recipe.airs ?? []).map((a, i) => createAir(scene, a, next * 3.7 + 11.3 * i, textures.field)));
         // (What it can be pointed at by: pick.js.)
         const faces = groups.map(({ part, data: { positions, indices } }) => ({ at: part ? thing.recipe.parts[part].at : [0, 0, 0], positions, indices, tree: treeOf({ positions, indices }) }));
-        return { root, parts, glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast, frame) : null, worn: hide ? worn.name : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, gone: false };
+        return { root, parts, glows, lights, airs, solid, faces, box: boxOf(faces, thing.recipe), beast: beast ? await walker(thing, beast, frame) : null, worn: hide ? worn.name : null, home: thing, at: [thing.x, thing.y, thing.z], lit: 0, shone: 1, gone: false };
     }
     /** The animal of `thing` (make/beast.js), its body built, on the engine's rig. */
     async function walker({ id, recipe, x, z, yaw }, { lods, hair }, frame) {
@@ -207,10 +209,12 @@ export function createThings(scene, { textures, size, footing, land }) {
                 }
                 // (Windows and lanterns no one sees to are lit by night.)
                 const lit = me.light ?? (body.home.recipe.nightly ? (dark > 0.35 ? 1 : 0) : 1), up = body.lit + (lit - body.lit) * Math.min(1, dt * KINDLES);
+                // (What shines is the brighter by day, or it would not be seen to.)
+                const shone = up * BY_DAY ** (1 - Math.min(1, dark));
+                if (Math.abs(shone - body.shone) > 0.004 * Math.max(0.1, body.shone)) { body.shone = shone; for (const n of body.glows) n.setShaderUniform('lit', shone); }
                 if (Math.abs(up - body.lit) > 1e-4) {
                     body.lit = up;
                     for (const l of body.lights) l.node.intensity = l.full * up;
-                    for (const n of body.glows) n.setShaderUniform('lit', up);
                     if (body.beast?.glow) body.beast.node.setShaderUniform('glow', [...body.beast.glow, up]);
                 }
             }

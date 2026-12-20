@@ -4,6 +4,7 @@
 import { TOLD } from "/app/make/beast.js";
 import { STYLES } from "/app/make/car.js";
 import { KINDS, over } from "/app/make/kinds.js";
+import { HIGHS } from "/app/make/magic.js";
 
 /** By maker: [option, what it is called, as usual, least, most]. Those in metres grow with the thing; the rest are as they are. */
 const MEASURES = {
@@ -20,6 +21,7 @@ const MEASURES = {
     table: [['long', 'Length', 3, 0.8, 12]],
     tree: [['high', 'Height', 7, 1, 25], ['leaves', 'Leaves', 1, 0, 1]],
     flowers: [['wide', 'Width', 3, 0.5, 12], ['deep', 'Depth', 1.2, 0.4, 10], ['high', 'Height', 1, 0.5, 2]],
+    magic: [['high', 'Size', 1.75, 0.15, 14]],
     lantern: [['high', 'Height', 2.3, 0.6, 5], ['bright', 'Brightness', 1, 0.2, 4]],
     heap: [['wide', 'Width', 2, 0.4, 10]],
     ship: [['long', 'Length', 13, 2.5, 37], ['masts', 'Masts', 2, 0, 4]],
@@ -42,6 +44,7 @@ export function measuresOf(kind, options = {}) {
     const { make, is } = KINDS[kind] ?? {}, now = over(is ?? {}, options);
     const own = make === 'car' ? STYLES[now.style ?? 'saloon'] : {};
     return (MEASURES[make] ?? []).map(([key, label, usual, least, most]) => {
+        if (make === 'magic') [usual, least, most] = HIGHS[now.kind ?? 'staff'];
         // (A bird told how long it is has a span that goes with that.)
         if (make === 'bird' && now.long) [least, most] = [Math.max(least, 0.52 * now.long), Math.min(most, 4.9 * now.long)];
         // (And walls are higher and broader than the door in them.)

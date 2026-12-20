@@ -25,6 +25,7 @@ import { heap } from "/app/make/heap.js";
 import { fence } from "/app/make/fence.js";
 import { house } from "/app/make/house.js";
 import { lantern } from "/app/make/lantern.js";
+import { crystalOf, magic } from "/app/make/magic.js";
 import { arch, bent, curve, paving, roundWall, wall } from "/app/make/masonry.js";
 import { MATTERS } from "/app/make/matters.js";
 import { bloomsOf, flowers, leavesOf, limbsOf, tree } from "/app/make/plants.js";
@@ -344,6 +345,12 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         },
         /** One of `list`, by chance. */
         pick(list) { if (!Array.isArray(list) || !list.length) throw new TypeError(`pick: give it a list to pick from, not ${say(list)}`); return list[Math.floor(chance() * list.length)]; },
+        /** A staff, a wand, crystals, a cauldron, an orb, a circle of runes, a gong or a target (make/magic.js). Returns where its spells come from, its place 'tip', and the name of what of it moves. */
+        magic(o) {
+            const got = magic(kit, o ?? {}, want, say, { inside: part, taken: (n) => n in parts, chance, crystal: (m, c) => add('crystal', { ...c, of: 'crystal' }, m) });
+            if (!part && !spots.tip) kit.spot('tip', got.tip);
+            return got;
+        },
         /** What a figure plays: a lute, a fiddle or a drum (make/lute.js). */
         lute(o) { return lute(kit, o ?? {}, beast, want, say); },
         /** A fence along the [x, z] points of `line`, over the ground (make/fence.js). */
@@ -490,6 +497,7 @@ const SHAPES = {
     rock: ({ size, worn, seed }, plain) => [[ofGrid(stoneMesh(seed, worn, Math.max(6, Math.round((size > 0.5 ? 40 : size > 0.3 ? 22 : 12) * [1, 0.6, 0.4, 0.25][plain])), null, size), size / 2)]],
     wall(m, plain) { const how = { ...m, course: m.course * [1, 1.3, 1.7, 2.3][plain] }, { stones, mortar } = m.round ? roundWall(m.outline, m.thick, m.round, how) : wall(m.outline, m.thick, how); return [stones, mortar]; },
     arch(m) { const ring = arch(m.span, m.rise, m.ring, m.deep, m); return [m.round ? ring.map((s) => bent(s, m.round)) : ring]; },
+    crystal: (m) => [[crystalOf(m)]],
     limbs: (m) => [[limbsOf(m)]],
     leaves: (m) => [[leavesOf(m)]],
     blooms: (m) => [bloomsOf(m)],

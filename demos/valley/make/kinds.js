@@ -80,6 +80,17 @@ export const KINDS = {
     ship: build('the ship', 'ship', {}, { drives: { how: 'sail', speed: 3, run: 8, seat: 'helm' } }),
     boat: build('the rowing boat', 'ship', { long: 4.2, masts: 0 }, { drives: { how: 'sail', speed: 1.6, run: 3.5, seat: 'stern' } }),
     balloon: build('the balloon', 'balloon', {}, { drives: { how: 'fly', speed: 4, run: 9, seat: 'basket' } }),
+    staff: build("the wizard's staff", 'magic', { kind: 'staff' }, { carried: {}, casts: { spell: 'bolt' } }),
+    'fire staff': build('the fire staff', 'magic', { kind: 'staff', tint: [0.2, 0.1, 0.07], glow: [1, 0.45, 0.12] }, { carried: {}, casts: { spell: 'fire' } }),
+    'frost staff': build('the frost staff', 'magic', { kind: 'staff', tint: [0.75, 0.78, 0.8], glow: [0.55, 0.85, 1] }, { carried: {}, casts: { spell: 'frost' } }),
+    'storm staff': build('the storm staff', 'magic', { kind: 'staff', tint: [0.14, 0.15, 0.2], glow: [0.72, 0.8, 1] }, { carried: {}, casts: { spell: 'lightning' } }),
+    wand: build('the wand', 'magic', { kind: 'wand' }, { carried: {}, casts: { spell: 'charm' } }),
+    crystals: build('the crystals', 'magic', { kind: 'crystals' }, { answers: { how: 'lights' } }),
+    cauldron: build('the cauldron', 'magic', { kind: 'cauldron' }),
+    orb: build('the orb', 'magic', { kind: 'orb' }, { answers: { how: 'lights' } }),
+    circle: build('the circle of runes', 'magic', { kind: 'circle' }, { answers: { how: 'lights' } }),
+    gong: build('the gong', 'magic', { kind: 'gong' }, { answers: { how: 'swings', sound: 'gong' } }),
+    target: build('the target', 'magic', { kind: 'target' }, { answers: { how: 'falls' } }),
     panel: { name: 'the panel', make: null, is: {}, does: { shows: { what: 'map' } } },
 };
 for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if (k.does[role] === undefined) delete k.does[role];

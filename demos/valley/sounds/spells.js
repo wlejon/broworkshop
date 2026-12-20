@@ -6,9 +6,9 @@ import { filtered, level, white } from "/lib/nature/voices.js";
 
 const TAU = 2 * Math.PI;
 /** `x` with nothing at its ends, so that it begins and ends without a click. */
-const eased = (x, sr, s = 0.004) => { const n = Math.min(x.length >> 1, Math.ceil(s * sr)); for (let i = 0; i < n; i++) { x[i] *= i / n; x[x.length - 1 - i] *= i / n; } return x; };
+export const eased = (x, sr, s = 0.004) => { const n = Math.min(x.length >> 1, Math.ceil(s * sr)); for (let i = 0; i < n; i++) { x[i] *= i / n; x[x.length - 1 - i] *= i / n; } return x; };
 /** Noise let through about `hz(t)`, `q` narrow, as loud as `loud(t)` has it, t from 0 to 1. */
-function swept(n, sr, rnd, hz, q, loud) {
+export function swept(n, sr, rnd, hz, q, loud) {
     const out = new Float32Array(n);
     let low = 0, band = 0;
     for (let i = 0; i < n; i++) {
@@ -20,14 +20,14 @@ function swept(n, sr, rnd, hz, q, loud) {
     return out;
 }
 /** A bell of `hz` struck at sample `i`, its partials not quite in tune with it, dying in `s` seconds. */
-function bell(out, sr, i, hz, s, gain, partials = [[1, 1], [2.76, 0.45], [5.4, 0.22]]) {
+export function bell(out, sr, i, hz, s, gain, partials = [[1, 1], [2.76, 0.45], [5.4, 0.22]]) {
     for (const [k, g] of partials) {
         const w = TAU * hz * k / sr, fall = Math.exp(-1 / (s / Math.sqrt(k) * sr)), n = Math.min(out.length - i, Math.ceil(6 * s / Math.sqrt(k) * sr));
         if (hz * k > 0.45 * sr) continue;
         for (let j = 0, e = g * gain; j < n; j++, e *= fall) out[i + j] += e * Math.sin(w * j) * Math.min(1, j / 60);
     }
 }
-const add = (to, x, k = 1, at = 0) => { for (let i = 0; i < x.length && at + i < to.length; i++) to[at + i] += k * x[i]; return to; };
+export const add = (to, x, k = 1, at = 0) => { for (let i = 0; i < x.length && at + i < to.length; i++) to[at + i] += k * x[i]; return to; };
 
 /** Force let go of: a tone that falls into a rush of air. */
 export function cast(sr, seed) {

@@ -37,12 +37,17 @@ hears it. It harms nothing: what a spell does to a thing, throwing it about,
 holding it up, hiding it, is in how the thing is drawn and is over with the
 spell. Frost keeps a thing from going on with what it does meanwhile, fire lights
 what can burn, frost puts it out, and a shield stops what is cast at it. The code
-of a thing hears of it in `me.struck`, so that a gong can ring and a gate open.
+of a thing hears of it in `me.struck`, so that a gate can open; with the role
+`answers` it falls, swings, spins or lights up with no code of its own.
+`kit.magic` (`make/magic.js`) makes what magic is done with and to: staffs, a
+wand, crystals, a cauldron, an orb, a circle of runes, a gong and a target.
 Things cast as well, by `world.cast` or by the role `casts`: a tower that throws
 fire at who comes near.
 
 The page draws them (`spells.js`) out of pools made beforehand, marched through
-in `shaders/spell.bk`, and their voices are made in `sounds/spells.js`.
+in `shaders/spell.bk`, and their voices are made in `sounds/spells.js`. By
+`world.sound` a thing is heard: a gong, a bell, a knock, a splash, a horn
+(`sounds/knocks.js`).
 
 ## The chamber
 

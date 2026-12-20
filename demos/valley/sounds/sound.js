@@ -8,6 +8,7 @@ import { rehearse } from "/lib/nature/choir.js";
 import { random, smooth } from "/lib/nature/noise.js";
 import { wanderer } from "/lib/nature/wind.js";
 import { createMachines } from "/app/sounds/machines.js";
+import { NOISES } from "/app/world/spells.js";
 
 const CRICKETS = 5, TUNES = { lute: 3, fiddle: 2, drum: 1 };
 /** Who sings, how much at the hour `h` (0 to 24), and how loud one is. */
@@ -31,7 +32,7 @@ const SOUNDS = {
     breath: [['breath', 1]],
     crickets: Array.from({ length: CRICKETS }, (_, i) => ['cricket', 300 + i, { hz: 4200 + 150 * i, chirps: 1.9 + 0.17 * i }]),
     ...Object.fromEntries([...Object.keys(SINGERS), 'jackdaw', 'gull'].map((kind, k) => [kind, [1, 2, 3].map((i) => ['song', kind, 50 * k + i])])),
-    ...Object.fromEntries(['cast', 'whoof', 'boom', 'thunder', 'ice', 'gust', 'chime', 'stars', 'rise'].map((voice) => [voice, [1, 2].map((i) => [voice, i])])),
+    ...Object.fromEntries([...new Set(['cast', 'thunder', 'stars', 'rise', ...Object.keys(NOISES)])].map((voice) => [voice, [1, 2].map((i) => [voice, i])])),
     hum: [['hum', 1]],
     ...Object.fromEntries(Object.entries(TUNES).map(([kind, many]) => [kind, Array.from({ length: many }, (_, i) => ['tune', kind, i + 1])])),
 };

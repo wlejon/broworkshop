@@ -1,11 +1,12 @@
 // test_spells.js — what is cast in a world: that it lands, meets what it
 // should, leaves everything as it was, and can be cast wrongly by no one to
 // anybody's harm. (`bro-headless --no-gpu demos/valley demos/valley/tests/test_spells.js -- world`)
+import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { createActs } from "/app/world/acts.js";
 import { wrongWithDoes } from "/app/world/roles.js";
 import { SPELLS, meets, movedBy, wrongWithCast } from "/app/world/spells.js";
 import { live, made, refused } from "/app/tests/worlds.js";
-import { check, done, test } from "/lib/kit/test.js";
+import { check, done, eq, test } from "/lib/kit/test.js";
 
 const POST = 'export function look(kit) { kit.box([0.4, 1.6, 0.4], { at: [0, 0.8, 0], of: "oak" }); }';
 const put = (host, id, x, z, text = POST, does = {}) => host.change({ thing: id, put: { name: `the ${id}`, text, x, z, yaw: 0, does } });
@@ -108,6 +109,39 @@ await test('casts are over when hours have gone by, and what they do to a thing 
         check(!end || Object.values(end).every((v) => Math.abs(v) < 0.02), `${spell} leaves it ${JSON.stringify(end)}`);
         check(!wrongWithCast(spell), spell);
     }
+    host.close();
+});
+
+await test('what answers being struck does so with no code, is heard, and comes to rest', async () => {
+    const w = made(), host = await w.open(), at = (id) => host.world.things[id];
+    for (const [kind, x] of [['gong', 40], ['target', 46], ['crystals', 52]]) await host.change({ thing: kind, put: { name: kind, text: moduleOf(kind), x, z: -60, yaw: 0, does: KINDS[kind].does } });
+    await live(w, host, 1, () => null, 0.25);
+    check(!at('gong').parts?.gong?.tilt && at('crystals').light < 0.8, 'they move before they are struck');
+    for (const [id, x] of [['gong', 40], ['target', 46], ['crystals', 52]]) host.cast({ spell: 'bolt', from: [x, 2, -66], to: id });
+    const most = { gong: 0, target: 0, crystals: 0 }, heard = new Set();
+    for (let t = 0; t < 4; t += 0.25) {
+        await live(w, host, 0.25, () => null, 0.25);
+        most.gong = Math.max(most.gong, Math.abs(at('gong').parts.gong.tilt));
+        most.target = Math.max(most.target, Math.abs(at('target').parts.target.tilt));
+        most.crystals = Math.max(most.crystals, at('crystals').light);
+        for (const c of host.world.casts) if (c.spell === 'sound') heard.add(`${c.by} ${c.what}`);
+    }
+    check(most.gong > 0.1 && most.gong < 1.2 && most.target > 1.3 && most.crystals > 1.5, JSON.stringify(most));
+    eq([...heard].sort(), ['crystals chime', 'gong gong', 'target thud']);
+    await live(w, host, 30, () => null, 0.25);
+    check(Math.abs(at('gong').parts.gong.tilt) < 0.02 && Math.abs(at('target').parts.target.tilt) < 0.01 && at('crystals').light < 0.8, JSON.stringify(['gong', 'target', 'crystals'].map((id) => [at(id).parts, at(id).light])));
+    check(host.world.casts.length === 0, 'it is heard for ever');
+    host.close();
+});
+
+await test('a thing is heard by its code; what there is not to be heard is its own fault', async () => {
+    const w = made(), host = await w.open(), heard = [];
+    await put(host, 'clock', 40, -60, `${POST}\nexport function step(me, world) { if (!me.rang) { me.rang = true; world.sound('toll', { loud: 1.5, pitch: 0.8 }); } }`);
+    for (let t = 0; t < 2; t += 0.25) { await live(w, host, 0.25, () => null, 0.25); for (const c of host.world.casts) if (!heard.includes(c.id)) { heard.push(c.id); check(c.what === 'toll' && c.by === 'clock' && c.pitch === 0.8, JSON.stringify(c)); } }
+    eq(heard.length, 1);
+    await refused(put(host, 'siren', 46, -60, `${POST}\nexport function step(me, world) { world.sound('siren'); }`), /there is no siren to be heard/);
+    check(wrongWithCast('sound'), 'a visitor can cast a sound as a spell');
+    check(wrongWithDoes({ answers: {} }) && wrongWithDoes({ answers: { how: 'sings' } }), 'the role is checked wrongly');
     host.close();
 });
 

@@ -337,6 +337,19 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
         out.emissive = color * vec3<f32>(1.0, 0.78, 0.52) * params.lit * (0.7 + 0.6 * hand.x) * 45.0;
         rough = 0.8;
         shine = 0.3;
+    } else if (what == 35) {
+        // Crystal: polished, with flaws in it that catch the light it holds, brightest where one looks deep into it.
+        let gem = mix(vec3<f32>(0.45, 0.6, 0.9), params.tint.xyz, params.tint.w);
+        // (They run along it, as it grew; and it is clouded toward its foot.)
+        let veil = noise(q * vec3<f32>(14.0, 1.6, 14.0) + own * 11.0).x;
+        let flaw = smoothstep(0.45, 0.85, veil);
+        let cloud = noise(q * 1.7 + own * 5.0).x;
+        let deep = pow(clamp(dot(n, -normalize(p)), 0.0, 1.0), 1.5);
+        color = gem * (0.08 + 0.07 * flaw);
+        // (Bright enough in the dark for its colour to be seen, and no brighter by day than leaves it deep.)
+        out.emissive = gem * pow(params.lit, 0.6) * (0.16 + 0.6 * deep * (0.5 + cloud) + 0.35 * flaw * deep) * 330.0;
+        rough = 0.06 + 0.08 * flaw;
+        drinks = 0.0;
     } else {
         let flame = mix(vec3<f32>(1.0, 0.56, 0.2), params.tint.xyz, params.tint.w);
         color = flame * 0.25;
@@ -367,7 +380,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
     out.metallic = metal;
     out.specular = mix(shine, 1.0, 0.6 * wet);
     if (what != 16) { out.snow = select(w.y > 0.04, 1.0, 0.0); }
-    if (what == 23 || (what > 26 && what < 32)) { out.snow = 0.0; }
+    if (what == 23 || what == 35 || (what > 26 && what < 32)) { out.snow = 0.0; }
     if (what == 26) { out.snow = 0.4; out.normal = n; }
     return out;
 }

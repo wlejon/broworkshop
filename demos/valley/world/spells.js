@@ -30,6 +30,11 @@ export const SPELLS = {
     charm: { says: 'glittering motes that rise about it: healing, blessing, a wish', lasts: 4, size: 1.4, color: [0.5, 1, 0.55] },
 };
 const NAMES = Object.keys(SPELLS);
+/** What can be heard of things (sounds/knocks.js) by world.sound: each, what it is. */
+export const NOISES = {
+    gong: 'a great gong', toll: 'a cast bell', chime: 'small bells, one after the other', knock: 'wood on wood', clank: 'iron on iron', thud: 'something heavy that falls', drum: 'a drum', click: 'a latch, the tick of a clock',
+    creak: 'dry wood under strain', splash: 'something goes into the water', pop: 'a bubble', horn: 'a hunting horn', whistle: 'a steam whistle', toot: 'a motor horn', whoof: 'fire that takes', boom: 'a blast', ice: 'ice that cracks', gust: 'a gust',
+};
 /** How far up a firework goes, m. */
 const UP = 16;
 
@@ -91,7 +96,7 @@ export function movedBy(c, me, size, t) {
  * there is. Nothing here throws but cast(), at who cast it wrongly.
  */
 export function createCasting({ world, placed, top }) {
-    world.casts = Array.isArray(world.casts) ? world.casts.filter((c) => Object.hasOwn(SPELLS, c?.spell)) : [];
+    world.casts = Array.isArray(world.casts) ? world.casts.filter((c) => c?.spell === 'sound' || Object.hasOwn(SPELLS, c?.spell)) : [];
     world.casted ??= 0;
     const spent = new Map();
     const middle = ({ me, size }) => [me.x, me.y + 0.5 * size[1], me.z];
@@ -106,6 +111,9 @@ export function createCasting({ world, placed, top }) {
         const [lo, hi] = moved ? [[0, 1, 2].map((i) => box[i] + moved[i]), [0, 1, 2].map((i) => box[i + 3] + moved[i])] : [[p.me.x - half[0], p.me.y, p.me.z - half[2]], [p.me.x + half[0], p.me.y + p.size[1], p.me.z + half[2]]];
         return Math.hypot(...at.map((v, i) => Math.max(0, lo[i] - v, v - hi[i]))) <= r;
     }).map(([id]) => id);
+
+    /** Of too many the first goes, and what was only heard before any spell. */
+    const crowded = () => { if (world.casts.length > MOST) world.casts.splice(Math.max(0, world.casts.findIndex((c) => c.spell === 'sound')), 1); };
 
     const casting = {
         /**
@@ -139,8 +147,22 @@ export function createCasting({ world, placed, top }) {
             if (world.casts.some((o) => o.id === c.id)) return null;
             world.casts.push(c);
             if (who) (who.cast ??= {})[spell] = (who.cast[spell] ?? 0) + 1;
-            if (world.casts.length > MOST) world.casts.shift();
+            crowded();
             return c;
+        },
+        /** The thing `by` is heard: `what` of NOISES, `loud` times as loud and `pitch` times as high as is usual, from its middle or `at`. It is a cast of no spell. */
+        sound(what, { at, loud = 1, pitch = 1 } = {}, by = null) {
+            if (!Object.hasOwn(NOISES, what)) throw new TypeError(`sound: there is no ${what} to be heard; there are ${Object.keys(NOISES).join(', ')}`);
+            if (!Number.isFinite(loud) || !Number.isFinite(pitch)) throw new TypeError(`sound: ${what}'s loud and pitch must be numbers, 1 as it is`);
+            const made = spent.get(by) ?? 0, who = placed.get(by);
+            if (at !== undefined && !(Number.isFinite(at?.x) && Number.isFinite(at?.z)) && !isPlace(at)) throw new TypeError(`sound: ${what}'s at must be { x, z } or [x, y, z]`);
+            spent.set(by, made + 1);
+            if (made >= EACH || (!at && !who)) return false;
+            const from = whole(at ? placeOf(at) : middle(who));
+            world.casts.push({ id: `c${world.casted = (world.casted + 1) % 1e9}`, spell: 'sound', what, from, at: from, on: null, by, time: world.time, lands: 0, lasts: 0.4, size: 1, power: clamp(loud, 0.05, 3), pitch: clamp(pitch, 0.3, 3), color: [1, 1, 1], met: [] });
+            if (who) (who.heard ??= {})[what] = (who.heard[what] ?? 0) + 1;
+            crowded();
+            return true;
         },
         /** A moment has gone by: what has come to where it was cast does what it does. */
         go() {
