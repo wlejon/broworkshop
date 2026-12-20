@@ -6,6 +6,7 @@ import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { createActs } from "/app/world/acts.js";
 import { ROLES, given, wrongWithDoes } from "/app/world/roles.js";
 import { createLand } from "/app/world/land.js";
+import { motionsOf } from "/app/sounds/motions.js";
 import { footfalls, limbAt, limbsOf, moved } from "/app/world/limbs.js";
 import { alongAt, curveOf, laidAt, levelOf, trackOf } from "/app/world/track.js";
 import { live, made, refused, soon } from "/app/tests/worlds.js";
@@ -142,6 +143,16 @@ await test('a robot dances while a music box is heard, and what has legs steps a
     me.stride += 2;
     for (let i = 0; i < 90; i++) moved(limbs, state, me, 1 / 30);
     near(footfalls(limbs, state) - first, 2.05 / (2 * long * Math.sin(0.46)), 1.01, 'a foot comes down with each step');
+    // Each is heard once, as it comes down: iron on the ground. And one that stands is not heard.
+    const { recipes: { robot: recipe } } = host, body = { home: { recipe }, at: [0, 0, 0], box: [0, 0, 0, 1, 1.6, 1], parts: new Map(), limbs, steps: state }, heard = [];
+    motionsOf(body, me, null);
+    const began = footfalls(limbs, state);
+    for (let i = 0; i < 90; i++) { me.stride += 0.04; moved(limbs, state, me, 1 / 30); heard.push(...motionsOf(body, me, null).once); }
+    eq([heard.filter((h) => h.voice === 'thud').length, heard.filter((h) => h.voice === 'clank').length], Array(2).fill(footfalls(limbs, state) - began));
+    check(heard.length > 8, `${heard.length} in 3.6 m`);
+    me.going = 0;
+    for (let i = 0; i < 60; i++) moved(limbs, state, me, 1 / 30);
+    eq(motionsOf(body, me, null).once, []);
     eq([limbsOf(host.recipes['music-box']), limbsOf({ parts: { harm: { at: [0, 1, 0] }, pegleg: { at: [0, 1, 0] }, armL: { at: [-1, 1, 0] } } })], [null, { armL: { leg: false, side: -1, long: 0.6, half: true } }]);
     for (const id of ['robot', 'music-box']) await host.change({ thing: id, put: null });
 });
