@@ -6,6 +6,7 @@
 // make, when what it is at is done; or that in place of what it is at.
 import { contentText, createAgent } from "/lib/kit/agent.js";
 import { createFloor } from "/app/server/floor.js";
+import { kindsIn, nearLine } from "/app/server/near.js";
 import { createProgress } from "/app/server/progress.js";
 import { PROMPT } from "/app/server/prompt.js";
 import { situation } from "/app/server/situation.js";
@@ -148,7 +149,8 @@ Write only YES or NO.`);
     function leave() { turns++; stopped = true; waiting.length = 0; agent.abort(); }
 
     async function serve({ text, content, said, gaze, here, who, instead }) {
-        const t0 = Date.now(), m = agent.messages;
+        const t0 = Date.now(), m = agent.messages, near = nearLine(text);
+        if (near) log({ step: 'near', kinds: kindsIn(text) });
         since.set(worldOf(here), worldOf(here).world.time);
         Object.assign(wish, { said: text, answered: Boolean(said), here, who });
         wish.tries.clear();
@@ -159,7 +161,7 @@ Write only YES or NO.`);
         if (gaze) tell({ ponders: gaze }, here.room ?? 'valley');
         try {
             if (said) m.push(userSays(content));
-            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it, and no more than they asked for; if they are to be, ride or drive something, with player. When it is done write DONE and nothing else. Only if something of it could not be done, or they must know what they can neither see nor guess, write SAY: and one short sentence, with nothing in it that you have told them already.)` : content);
+            await agent.prompt(said ? `(You have already answered them: "${said}" ${instead ? 'They want it in place of what you were at: if any of that is in the valley already and does not serve, take it away. ' : ''}Now do it, and no more than they asked for; if they are to be, ride or drive something, with player. When it is done write DONE and nothing else. Only if something of it could not be done, or they must know what they can neither see nor guess, write SAY: and one short sentence, with nothing in it that you have told them already.)${near && `\n${near}`}` : `${content}${near && `\n${near}`}`);
             // (Told that it would be done, and nothing was: it is sent back to it, once.)
             if (said && !changed && !stopped && m.at(-1)?.stopReason === 'stop' && !SAYS_SO.test(contentText(m.at(-1)))) {
                 log({ step: 'undone' });

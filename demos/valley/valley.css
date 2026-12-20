@@ -53,6 +53,16 @@
 .panel .button.half { width: 120px; }
 .panel .button { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 5px 10px; text-align: center; border-radius: 8px; cursor: pointer; border: 1px solid rgba(var(--glow), 0.4); }
 .panel .button:hover { background: rgba(var(--glow), 0.2); }
+.panel.wide { width: 514px; }
+.panel .tabs { display: flex; flex-wrap: wrap; margin-top: 6px; }
+.panel .tab { padding: 3px 10px; margin: 4px 4px 0 0; border-radius: 12px; font-size: 12px; cursor: pointer; color: rgba(226, 240, 250, 0.75); border: 1px solid rgba(var(--glow), 0.24); }
+.panel .tab:hover { color: #fff; border-color: rgba(var(--glow), 0.6); }
+.panel .tab.on { color: #fff; background: rgba(var(--glow), 0.28); }
+.panel .tiles { display: flex; flex-wrap: wrap; margin: 6px -8px 0 0; }
+.panel .tile { width: 116px; margin: 8px 6px 0 0; cursor: pointer; }
+.panel .picture { width: 116px; height: 87px; box-sizing: border-box; border-radius: 8px; border: 1px solid rgba(var(--glow), 0.24); background-color: rgba(226, 240, 250, 0.1); background-repeat: no-repeat; }
+.panel .tile:hover .picture { border-color: #fff; }
+.panel .name { height: 18px; line-height: 18px; font-size: 12px; text-align: center; color: rgba(226, 240, 250, 0.85); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel .map { width: 248px; height: 248px; border-radius: 8px; display: block; }
 .panel .compass { width: 248px; height: 28px; display: block; }
 

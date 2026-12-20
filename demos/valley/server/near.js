@@ -1,0 +1,43 @@
+// near.js — which ready-made kinds (make/kinds.js) are meant by what a visitor
+// says: told to the keeper with it, so that it puts one, made otherwise by its
+// options, and does not write by hand what there is already.
+import { KINDS } from "/app/make/kinds.js";
+
+/** Words for kinds beside their own names: each for all it may mean. */
+export const ALSO = {
+    fighter: ['jet'], aeroplane: ['plane'], airplane: ['plane'], biplane: ['plane'], aircraft: ['plane', 'jet', 'helicopter'], copter: ['helicopter'], heli: ['helicopter'],
+    locomotive: ['train', 'rails'], railway: ['rails', 'train'], railroad: ['rails', 'train'], track: ['rails'], train: ['train', 'rails'], carriage: ['carriage'], motorcycle: ['motorbike'], bike: ['motorbike', 'bicycle', 'racing bike'], pickup: ['truck'], lorry: ['truck'], roadster: ['sports car'],
+    mill: ['windmill'], fort: ['castle'], fortress: ['castle'], keep: ['tower'], lighthouse: ['tower'], cabin: ['cottage'], hut: ['cottage'], home: ['house'], shed: ['barn'],
+    pony: ['horse'], pegasus: ['winged horse'], puppy: ['dog'], hound: ['dog'], kitten: ['cat'], bull: ['cow'], hind: ['deer'], doe: ['deer'], bunny: ['rabbit'], hare: ['rabbit'], ram: ['sheep'], lamb: ['sheep'], chicken: ['hen'], hawk: ['eagle'], falcon: ['eagle'], raven: ['crow'], goose: ['swan'],
+    man: ['villager'], person: ['villager'], people: ['villager', 'woman'], farmer: ['villager'], guard: ['villager'], girl: ['child'], boy: ['child'], mage: ['wizard'], ogre: ['troll'],
+    potion: ['potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping'], flask: ['potion of flight', 'potion of haste'], elixir: ['potion of flight', 'potion of haste'], gem: ['crystals'], crystal: ['crystals'], treasure: ['chest'],
+    boat: ['boat', 'ship'], sailboat: ['ship'], oak: ['tree'], pine: ['tree'], birch: ['tree'], willow: ['tree'], bush: ['tree'], rose: ['flowers'], tulip: ['flowers'], sunflower: ['flowers'], flower: ['flowers'], daisy: ['flowers'], poppy: ['flowers'], lamp: ['lantern'], logs: ['woodpile'], bench: ['table'], picnic: ['feast'], banquet: ['feast'],
+};
+/** Kinds' names that are something else in "makes me a giant". */
+const ADJECTIVES = ['giant', 'ruin', 'circle', 'target', 'orb'];
+/** How many are told of at the most. */
+const MOST = 7;
+
+const forms = (word) => [word, word.replace(/ies$/, 'y'), word.replace(/ves$/, 'f'), word.replace(/es$/, ''), word.replace(/s$/, '')];
+
+/** The kinds that `text` speaks of, in its order; those of two words before their parts. */
+export function kindsIn(text) {
+    const words = text.toLowerCase().split(/[^a-z]+/).filter(Boolean), found = [], used = new Set();
+    const names = Object.keys(KINDS).filter((k) => k !== 'panel').map((k) => [k, k.split(' ')]).sort((a, b) => b[1].length - a[1].length);
+    words.forEach((_, i) => {
+        if (used.has(i)) return;
+        const is = names.find(([, parts]) => parts.every((p, k) => words[i + k] && !used.has(i + k) && forms(words[i + k]).includes(p)));
+        if (is && !(ADJECTIVES.includes(is[0]) && words.length > 2 && words[i - 1] === 'a' && words[i - 2] === 'me')) { is[1].forEach((_, k) => used.add(i + k)); found.push(is[0]); return; }
+        const also = forms(words[i]).find((f) => Object.hasOwn(ALSO, f));
+        if (also) found.push(...ALSO[also]);
+    });
+    return [...new Set(found)].slice(0, MOST);
+}
+
+/** What the keeper is told of the kinds that `text` speaks of, in a line, or ''. */
+export function nearLine(text) {
+    const all = kindsIn(text);
+    if (!all.length) return '';
+    const each = all.map((k) => { const { make, is, does } = KINDS[k]; return `'${k}' (kit.${make}${Object.keys(is).length && JSON.stringify(is).length < 160 ? `, with ${JSON.stringify(is)}` : ''}${does.drunk ? `, gives ${does.drunk.gives}` : ''})`; });
+    return `(If they want one of these made or put, it is ready-made: ${each.join('; ')}. Then put it, with options for what is to be otherwise, its colours and measures as its maker takes them. Make by hand only what none of these can be.)`;
+}

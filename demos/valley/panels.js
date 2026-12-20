@@ -4,6 +4,8 @@
 // button or a slider does is an act (world/acts.js), or a line to the keeper.
 import { VALUE } from "/app/world/acts.js";
 
+/** How large a thing's picture is, px (valley.css's .picture). */
+const TILE = [116, 87];
 /** ms between looks at what they show. */
 const LOOKS = 120;
 const el = (kind, name, text) => { const e = document.createElement(kind); e.className = name; if (text !== undefined) e.textContent = String(text).slice(0, 400); return e; };
@@ -63,7 +65,7 @@ export function createPanels(place, self, { say, run }) {
 
     /** The panel of the thing `id` anew, as `p` has it. */
     const build = (id, p) => {
-        const root = el('div', 'panel'), bars = [];
+        const root = el('div', p.wide ? 'panel wide' : 'panel'), bars = [];
         if (p.title) root.append(el('div', 'title', p.title));
         const compass = p.compass ? el('canvas', 'compass') : null, map = p.map ? el('canvas', 'map') : null;
         if (compass) { Object.assign(compass, { width: 248, height: 28 }); root.append(compass); }
@@ -81,6 +83,19 @@ export function createPanels(place, self, { say, run }) {
             root.append(row, bar);
         }
         if (p.colours?.length) { const row = el('div', 'colours'); for (const [c, does] of p.colours) { const b = el('div', 'colour'); b.style.background = color(c); b.onclick = () => run(does); row.append(b); } root.append(row); }
+        // (Only the page's own have these: what there is in groups, [[name, whether it is the one shown, what a touch does]], and things by their pictures, [[name, picture, act]].)
+        if (mine.has(id) && p.tabs) { const row = el('div', 'tabs'); for (const [label, on, does] of p.tabs) { const b = el('div', on ? 'tab on' : 'tab', label); b.onclick = does; row.append(b); } root.append(row); }
+        if (mine.has(id) && p.tiles) {
+            const all = el('div', 'tiles');
+            for (const [label, pic, does] of p.tiles) {
+                const tile = el('div', 'tile'), shows = el('div', 'picture');
+                if (pic) Object.assign(shows.style, { backgroundImage: `url(${pic.url})`, backgroundSize: `${pic.of[0] * TILE[0]}px ${pic.of[1] * TILE[1]}px`, backgroundPosition: `${-pic.at[0] * TILE[0]}px ${-pic.at[1] * TILE[1]}px` });
+                tile.append(shows, el('div', 'name', label));
+                tile.onclick = () => run(does);
+                all.append(tile);
+            }
+            root.append(all);
+        }
         if (p.buttons?.length) {
             const all = el('div', 'buttons');
             for (const [label, does] of p.buttons) {

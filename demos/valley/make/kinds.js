@@ -124,6 +124,18 @@ for (const k of ['bridge', 'ship', 'boat']) KINDS[k].wet = true;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
 export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, plane: 9, jet: 10, helicopter: 10, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
 
+/** The kinds as one looks for them, each in one group (catalogue.js). */
+export const GROUPS = {
+    Beasts: ['horse', 'winged horse', 'unicorn', 'donkey', 'cow', 'sheep', 'goat', 'pig', 'boar', 'dog', 'cat', 'fox', 'wolf', 'stag', 'deer', 'rabbit', 'mouse', 'squirrel', 'bear', 'lion', 'crocodile', 'elephant', 'dragon'],
+    Birds: ['crow', 'gull', 'eagle', 'owl', 'swan', 'duck', 'hen'],
+    People: ['villager', 'woman', 'child', 'king', 'queen', 'wizard', 'witch', 'goblin', 'troll', 'giant'],
+    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'castle', 'bridge'],
+    'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'wagon', 'rails', 'train', 'carriage', 'coal wagon'],
+    'Air and water': ['plane', 'jet', 'helicopter', 'balloon', 'ship', 'boat'],
+    Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'gong', 'target'],
+    'House and garden': ['tree', 'flowers', 'lantern', 'woodpile', 'table', 'feast', 'chest'],
+};
+
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 /** `a` with what `b` says otherwise, within its groups too. */
 export const over = (a, b) => { const all = { ...a }; for (const [k, v] of Object.entries(b ?? {})) all[k] = plain(v) && plain(a?.[k]) ? over(a[k], v) : v; return all; };

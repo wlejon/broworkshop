@@ -4,7 +4,7 @@
 // asks for one.
 // Run: bro-headless --grant net,files demos/valley demos/valley/tests/test_hand.js -- world [shots]
 import { check, eq, near, shot, test, done } from "/lib/kit/test.js";
-import { KINDS, moduleOf } from "/app/make/kinds.js";
+import { GROUPS, KINDS, moduleOf } from "/app/make/kinds.js";
 import { openPlace } from "/app/place.js";
 import { made, soon } from "/app/tests/worlds.js";
 
@@ -117,6 +117,26 @@ await test('what the keeper made a panel for is done by its buttons and sliders 
     await go(4);
     button('Clear away');
     await until(() => !Object.values(host.things).some((t) => t.kind === 'horse'), 'what was in hand to be gone');
+});
+
+await test('N opens what is ready-made, by its pictures, and one touched is put where one touches next', async () => {
+    const sheet = JSON.parse(require('fs').readFileSync(`${bro.app.dir}/pictures/kinds.json`, 'utf8')), grouped = Object.values(GROUPS).flat();
+    eq(grouped.slice().sort(), Object.keys(KINDS).filter((k) => k !== 'panel').sort(), 'every kind is in one group');
+    eq(grouped.filter((k) => !sheet.kinds.includes(k)), [], 'and has its picture (make/portraits.js)');
+    key('n');
+    await until(() => all('#left', 'picture').some((e) => /kinds\.jpg/.test(e.style.backgroundImage)), 'the pictures');
+    eq([all('#left', 'tab').length, all('#left', 'tile').length], [Object.keys(GROUPS).length, 12]);
+    if (pictures) { perf.settle({ maxFrames: 60 }); console.log(shot('catalogue')); }
+    const tap = async (name, label) => { all('#left', name).find((x) => x.textContent === label).click(); await go(4); };
+    await tap('tab', 'On wheels');
+    if (pictures) { perf.settle({ maxFrames: 60 }); console.log(shot('catalogue2')); }
+    await tap('tile', 'Jeep');
+    check(hand.placing, 'a place is wanted for it');
+    touch([45, ground(45, 12), 12]);
+    await until(() => Object.values(host.things).some((t) => t.kind === 'jeep' && Math.hypot(t.x - 45, t.z - 12) < 1), 'a jeep where it was touched');
+    await until(() => hand.hand.size === 1 && host.things[[...hand.hand][0]].kind === 'jeep', 'it to be in hand, to be changed');
+    key('n');
+    await until(() => !all('#left', 'tile').length, 'it to be shut');
 });
 
 host.close();

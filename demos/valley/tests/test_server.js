@@ -7,6 +7,8 @@ import { made, soon } from "/app/tests/worlds.js";
 import { createHub } from "/app/server/hub.js";
 import { createKeeper } from "/app/server/keeper.js";
 import { PROMPT } from "/app/server/prompt.js";
+import { KINDS } from "/app/make/kinds.js";
+import { ALSO, kindsIn, nearLine } from "/app/server/near.js";
 import { createSketches, wholeOf } from "/app/server/sketch.js";
 import { createLand } from "/app/world/land.js";
 import { joinWorld } from "/app/net/far.js";
@@ -142,6 +144,17 @@ await test('a thing is seen taking shape while it is written', async () => {
     after.write({ id: 'wrong', x: '14', z: '22', code: 'export function look(kit) {\n  kit.ball(0.2);\n  const q' });
     await until(() => seen.length > 1, 'a sketch after one that failed');
     await host.undo();
+});
+
+await test('the ready-made kinds that are spoken of are told to the keeper', async () => {
+    for (const [says, kinds] of [
+        ['a windmill with red sails up there please', ['windmill']], ['now a sleek black fighter jet with two tails', ['jet']], ['a big stag over there', ['stag']],
+        ['Two wolves and a racing bike', ['wolf', 'racing bike']], ['put a table here with a potion that makes me a giant', ['table', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping']],
+        ['a winged horse', ['winged horse']], ['What a lovely evening', []], ['make it rain', []],
+    ]) eq(kindsIn(says), kinds, says);
+    for (const k of Object.keys(KINDS)) if (k !== 'panel') check(kindsIn(`a ${k}`).includes(k), k);
+    for (const list of Object.values(ALSO)) for (const k of list) check(KINDS[k], k);
+    check(/'windmill' \(kit\.mill\)/.test(nearLine('a windmill')) && nearLine('hello') === '', nearLine('a windmill'));
 });
 
 await test('one is made, and the rest are copies of it', async () => {
