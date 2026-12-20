@@ -29,6 +29,7 @@ export const SPELLS = {
     stars: { says: 'a firework: it goes up and bursts into stars', flies: 16, lasts: 2.6, size: 5, color: [1, 0.7, 0.3] },
     shot: { says: "a gun's iron ball, in an arc", flies: 40, arcs: true, lasts: 2, size: 2.4, color: [1, 0.6, 0.22], does: 'knock' },
     stone: { says: 'a heavy stone, in an arc', flies: 18, arcs: true, lasts: 1.2, size: 1.8, color: [0.5, 0.46, 0.4], does: 'knock' },
+    spear: { says: 'an iron spear, in an arc, that sticks there', flies: 34, arcs: true, lasts: 25, size: 0.6, color: [0.6, 0.6, 0.6], does: 'knock' },
     charm: { says: 'glittering motes that rise about it: healing, blessing, a wish', lasts: 4, size: 1.4, color: [0.5, 1, 0.55] },
 };
 const NAMES = Object.keys(SPELLS);

@@ -27,6 +27,7 @@ const MEASURES = {
     forklift: [['long', 'Length', 2.3, 1.2, 6], ['high', 'Lifts', 3, 0.5, 8]],
     goods: [['wide', 'Width', 0.9, 0.15, 5]],
     cannon: [['long', 'Barrel', 2.1, 0.6, 5]],
+    ballista: [['long', 'Length', 2.5, 0.8, 8]],
     catapult: [['long', 'Length', 3.9, 1.2, 10]],
     rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],

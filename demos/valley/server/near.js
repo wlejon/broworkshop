@@ -6,7 +6,7 @@ import { KINDS } from "/app/make/kinds.js";
 /** Words for kinds beside their own names: each for all it may mean. */
 export const ALSO = {
     fighter: ['jet'], aeroplane: ['plane'], airplane: ['plane'], biplane: ['plane'], aircraft: ['plane', 'jet', 'helicopter'], copter: ['helicopter'], heli: ['helicopter'], zeppelin: ['airship'], blimp: ['airship'], dirigible: ['airship'],
-    forklift: ['fork lift'], box: ['crate'], cargo: ['crate', 'pallet', 'barrel'], goods: ['crate', 'pallet', 'barrel'], keg: ['barrel'], cask: ['barrel'], sack: ['pallet'], gun: ['cannon'], artillery: ['cannon'], howitzer: ['cannon'], mortar: ['cannon'], cannonball: ['cannon'], trebuchet: ['catapult'], mangonel: ['catapult'], onager: ['catapult'], siege: ['catapult', 'cannon'],
+    forklift: ['fork lift'], box: ['crate'], cargo: ['crate', 'pallet', 'barrel'], goods: ['crate', 'pallet', 'barrel'], keg: ['barrel'], cask: ['barrel'], sack: ['pallet'], harpoon: ['harpoon gun'], harpooner: ['harpoon gun'], crossbow: ['ballista'], gun: ['cannon', 'harpoon gun'], artillery: ['cannon'], howitzer: ['cannon'], mortar: ['cannon'], cannonball: ['cannon'], trebuchet: ['catapult'], mangonel: ['catapult'], onager: ['catapult'], siege: ['catapult', 'cannon'],
     excavator: ['digger'], bulldozer: ['digger'], backhoe: ['digger'], hoist: ['crane'], winch: ['crane'], dirt: ['earth heap'], soil: ['earth heap'], mound: ['earth heap'],
     steamroller: ['steam roller'], roller: ['steam roller'], steam: ['traction engine', 'steam roller', 'train'], plough: ['tractor'], locomotive: ['train', 'rails'], railway: ['rails', 'train'], railroad: ['rails', 'train'], track: ['rails'], train: ['train', 'rails'], carriage: ['carriage'], motorcycle: ['motorbike'], bike: ['motorbike', 'bicycle', 'racing bike'], pickup: ['truck'], lorry: ['truck'], roadster: ['sports car'],
     mill: ['windmill', 'watermill'], waterwheel: ['watermill'], swingboat: ['swing boat'], chair: ['rocking chair', 'bench'], rocker: ['rocking chair'], seat: ['bench'], pendulum: ['clock'], belfry: ['clock tower'], bell: ['clock tower'], miller: ['watermill', 'windmill'], merry: ['carousel'], roundabout: ['carousel'], ferris: ['ferris wheel'], fair: ['ferris wheel', 'carousel'], funfair: ['ferris wheel', 'carousel'], fairground: ['ferris wheel', 'carousel'], fort: ['castle'], fortress: ['castle'], keep: ['tower'], lighthouse: ['tower'], cabin: ['cottage'], hut: ['cottage'], home: ['house'], shed: ['barn'], hay: ['hay cart', 'haystack'], straw: ['haystack', 'hay cart'], load: ['hay cart'],
@@ -17,7 +17,7 @@ export const ALSO = {
 };
 /** What the machines that are worked do, whole as they are. */
 const WORKS = {
-    cannon: 'on its wooden carriage, turned, tilted and fired from its seat', catapult: 'turned, wound and let fly from its seat', 'fork lift': 'driven, its forks lifted and lowered by the driver, taking things up and setting them down',
+    cannon: 'on its wooden carriage, turned, tilted and fired from its seat', ballista: 'a great crossbow on a trestle, aimed and shot from its seat', 'harpoon gun': 'on its post, aimed and shot from its seat', catapult: 'turned, wound and let fly from its seat', 'fork lift': 'driven, its forks lifted and lowered by the driver, taking things up and setting them down',
     crane: 'its jib turned, its hook run out, let down and made fast by the driver', digger: 'driven, its arm and bucket worked by the driver, digging the ground',
 };
 /** Kinds' names that are something else in "makes me a giant". */

@@ -56,6 +56,87 @@ export function cannon(kit, o, want, say) {
     return L;
 }
 
+/** What shoots a spear: a ballista, its bow on a trestle, or a harpoon gun on its post. */
+export const SPEARS = ['ballista', 'harpoon'];
+/** Make that `o` with `kit`, `o.kind` of SPEARS, shooting over +z. Returns how long it is. */
+export function ballista(kit, o, want, say) {
+    known(o, 'ballista', ['kind', 'long', 'tint', 'trim', 'shoots', 'speed'], say);
+    const kind = o.kind ?? 'ballista';
+    if (!SPEARS.includes(kind)) throw new TypeError(`ballista's kind must be one of ${SPEARS.join(', ')}, not ${say(kind)}`);
+    const bow = kind === 'ballista', long = bow ? 2.6 : 2.2, L = want.number(o.long ?? long, "ballista's long", 0.8, 8), u = L / long, p = (x, y, z) => [x * u, y * u, z * u], r = (line) => line.map(([a, y]) => [a * u, y * u]);
+    const wood = { of: 'oak', tint: o.tint ? want.color(o.tint, "ballista's tint") : [0.42, 0.31, 0.19] }, iron = o.trim ? { of: 'enamel', tint: want.color(o.trim, "ballista's trim") } : { of: 'iron' }, steel = { of: 'steel' }, rope = { of: 'cloth', tint: [0.62, 0.52, 0.34] }, dark = { of: 'enamel', tint: o.trim ? iron.tint : [0.07, 0.09, 0.1] };
+    const beam = (k, a, b, wide, thick = wide, look = wood) => k.beam(p(...a), p(...b), { wide: wide * u, thick: thick * u, ...look }), H = bow ? 1.15 : 1.05;
+
+    // What stands: a trestle with its post, or an iron foot bolted to the ground.
+    if (bow) {
+        for (let i = 0; i < 4; i++) { const a = SIDE * i + SIDE / 2, x = 0.72 * Math.sin(a), z = 0.72 * Math.cos(a), g = kit.ground(x * u, z * u) / u; beam(kit, [0.1 * Math.sign(x), 0.78, 0.1 * Math.sign(z)], [x, g, z], 0.11); }
+        for (const s of [-1, 1]) beam(kit, [s * 0.36, 0.38, -0.36], [s * 0.36, 0.38, 0.36], 0.07);
+        for (const s of [-1, 1]) beam(kit, [-0.36, 0.38, s * 0.36], [0.36, 0.38, s * 0.36], 0.07);
+        kit.turned(r([[0, 0.5], [0.15, 0.5], [0.15, 0.98], [0.2, 1], [0.2, 1.04], [0, 1.04]]), wood);
+        kit.turned(r([[0.15, 0.86], [0.165, 0.86], [0.165, 0.94], [0.15, 0.94]]), iron);
+    } else {
+        kit.turned(r([[0, 0], [0.5, 0], [0.5, 0.05], [0.24, 0.09], [0.15, 0.2], [0.12, 0.5], [0.12, 0.84], [0.19, 0.88], [0.19, 0.95], [0, 0.95]]), dark);
+        for (let i = 0; i < 8; i++) kit.turned(r([[0, 0.04], [0.035, 0.04], [0.035, 0.08], [0, 0.08]]), { at: p(0.4 * Math.cos(TURN * i / 8), 0, 0.4 * Math.sin(TURN * i / 8)), ...steel });
+    }
+    // What goes round on it: a fork that bears the rest, and a seat out behind.
+    kit.part('mount', { at: p(0, H - 0.1, 0), by: 'turn', secs: bow ? 22 : 16 }, (k) => {
+        const m = bow ? wood : dark;
+        k.turned(r([[0, -0.01], [0.2, -0.01], [0.2, 0.05], [0, 0.05]]), iron);
+        k.box(p(0.46, 0.08, 0.2), { at: p(0, 0.08, 0), ...m });
+        for (const s of [-1, 1]) { beam(k, [s * 0.2, 0.06, 0], [s * 0.2, 0.44, 0], 0.16, 0.055, m); k.turned(r([[0, 0], [0.05, 0], [0.04, 0.03], [0, 0.03]]), { at: p(s * 0.228, 0.36, 0), roll: -s * SIDE, ...iron }); }
+        for (const s of [-1, 1]) beam(k, [s * 0.13, 0.06, 0], [s * 0.13, -0.32, -1.3], 0.07, 0.07, m);
+        k.box(p(0.46, 0.05, 0.36), { at: p(0, -0.27, -1.34), ease: 0.015 * u, ...wood });
+        beam(k, [0, -0.28, -1.5], [0, 0.12, -1.6], 0.3, 0.035);
+        for (const s of [-1, 1]) k.tube([p(s * 0.13, -0.16, -0.86), p(s * 0.2, -0.42, -0.72), p(s * 0.34, -0.44, -0.72)], 0.018 * u, iron);
+    });
+    const pivot = [0, H + 0.26, 0], look = { at: p(...pivot), on: 'mount' };
+    kit.part('stock', { ...look, by: 'raise', tilt: [0.16, -0.62], secs: 6, kicks: (bow ? 0.06 : 0.16) * u }, (k) => {
+        k.tube([p(-0.22, 0, 0), p(0.22, 0, 0)], 0.032 * u, iron);
+        for (const s of [-1, 1]) k.tube([p(s * 0.05, -0.02, -0.8), p(s * 0.16, 0.0, -1.0), p(s * 0.24, 0.05, -1.04)], 0.018 * u, iron);
+        if (!bow) {
+            k.turned(r([[0, -0.86], [0.07, -0.86], [0.1, -0.8], [0.1, -0.42], [0.13, -0.4], [0.13, 0.12], [0.09, 0.16], [0.075, 1.12], [0.1, 1.16], [0.1, 1.24], [0.045, 1.24], [0.045, 0.9], [0, 0.9]]), { tilt: SIDE, ...dark });
+            for (const z of [-0.36, 0.06]) k.turned(r([[0.13, z - 0.02], [0.142, z - 0.02], [0.142, z + 0.02], [0.13, z + 0.02]]), { tilt: SIDE, of: 'gold' });
+            k.tube([p(0, 0.13, -0.3), p(0, 0.2, -0.3), p(0, 0.2, -0.26)], 0.012 * u, steel);
+            k.tube(Array.from({ length: 14 }, (_, i) => p(0.045 * Math.cos(TURN * i / 14), 0.18 + 0.045 * Math.sin(TURN * i / 14), 1.1)), 0.007 * u, { closed: true, ...steel });
+            // (Its line, coiled in a tub under it.)
+            k.turned(r([[0, -0.46], [0.15, -0.46], [0.17, -0.2], [0.155, -0.2], [0.14, -0.24], [0, -0.24]]), { at: p(0, 0, 0.5), ...wood });
+            beam(k, [0, -0.2, 0.5], [0, -0.08, 0.5], 0.05, 0.05, dark);
+            for (let j = 0; j < 3; j++) k.tube(Array.from({ length: 16 }, (_, i) => p((0.115 - 0.03 * j) * Math.cos(TURN * i / 16), -0.225 + 0.012 * j, 0.5 + (0.115 - 0.03 * j) * Math.sin(TURN * i / 16))), 0.018 * u, { closed: true, ...rope });
+            return;
+        }
+        beam(k, [0, -0.04, -1.1], [0, -0.04, 1.3], 0.16, 0.14);
+        for (const s of [-1, 1]) beam(k, [s * 0.055, 0.045, -0.95], [s * 0.055, 0.045, 1.3], 0.045, 0.04);
+        // The two skeins its arms are thrown by, in their frame, and the arms.
+        for (const y of [-0.24, 0.26]) k.box(p(1.0, 0.07, 0.2), { at: p(0, y, 1.0), ease: 0.01 * u, ...wood });
+        for (const s of [-1, 1]) {
+            for (const x of [0.17, 0.47]) beam(k, [s * x, -0.24, 1.0], [s * x, 0.26, 1.0], 0.06, 0.18);
+            k.tube([p(s * 0.32, -0.27, 1.0), p(s * 0.32, 0.29, 1.0)], 0.075 * u, rope);
+            for (const y of [-0.3, 0.3]) k.turned(r([[0, -0.025], [0.1, -0.025], [0.1, 0.025], [0, 0.025]]), { at: p(s * 0.32, y, 1.0), ...iron });
+        }
+        k.turned(r([[0, -0.3], [0.045, -0.3], [0.045, 0.3], [0, 0.3]]), { at: p(0, -0.1, -0.85), roll: SIDE, ...wood });
+        for (const s of [-1, 1]) for (const a of [0.4, 1.97]) k.tube([p(s * 0.3, -0.1 - 0.19 * Math.cos(a), -0.85 - 0.19 * Math.sin(a)), p(s * 0.3, -0.1 + 0.19 * Math.cos(a), -0.85 + 0.19 * Math.sin(a))], 0.014 * u, wood);
+    });
+    // Its arms and its string, drawn and let go; and what it is loaded with.
+    if (bow) for (const [name, full, out, back, nock] of [['drawn', 'load', 0.98, 0.5, -0.62], ['loosed', 'empty', 1.08, 1.12, 0.98]]) kit.part(name, { ...look, on: 'stock', at: p(...pivot), full }, (k) => {
+        for (const s of [-1, 1]) {
+            const tip = [s * out, 0.03, back];
+            k.tube([p(s * 0.26, 0.02, 1.05), p(s * (0.3 + 0.5 * (out - 0.3)), 0.03, 1.0 + 0.5 * (back - 1.0) + 0.04), p(...tip)], [0.05 * u, 0.042 * u, 0.026 * u], wood);
+            k.ball(0.032 * u, { at: p(...tip), ...iron });
+            k.tube([p(...tip), p(0, 0.075, nock)], 0.009 * u, rope);
+        }
+    });
+    kit.part('spear', { at: p(...pivot), on: 'stock', full: 'load' }, (k) => {
+        const y = bow ? 0.085 : 0, z = bow ? 1.34 : 1.5;
+        k.tube([p(0, y, z - (bow ? 1.95 : 1.2)), p(0, y, z - 0.2)], 0.02 * u, bow ? wood : steel);
+        k.turned(r([[0, -0.24], [0.028, -0.24], [0.028, -0.18], [0.06, -0.16], [0.035, -0.04], [0, 0.1]]), { at: p(0, y, z), tilt: SIDE, ...steel });
+        if (bow) for (const a of [0, SIDE, 2 * SIDE]) k.box([Math.max(0.003, 0.004 * u), 0.06 * u, 0.24 * u], { at: p(0.035 * Math.cos(a), y + 0.035 * Math.sin(a), -0.44), roll: a - SIDE, ...rope });
+        else for (const s of [-1, 1]) k.beam(p(0, y, z - 0.06), p(s * 0.09, y, z - 0.28), { wide: 0.02 * u, thick: 0.012 * u, ...steel });
+        k.spot('muzzle', p(0, y, bow ? 1.34 : 1.3), { shoots: o.shoots ?? 'spear', speed: o.speed ?? Math.min(90, (bow ? 34 : 40) * Math.sqrt(u)) });
+    });
+    kit.spot('driver', p(0, H - 0.37, -1.34), { seat: 0.03 * u, part: 'mount' });
+    return L;
+}
+
 /** Make the catapult `o` with `kit`, that throws over +z. Returns how long its frame is. */
 export function catapult(kit, o, want, say) {
     known(o, 'catapult', ['long', 'tint', 'trim', 'shoots', 'speed'], say);

@@ -258,7 +258,8 @@ earth out in a heap, that grows with each load. `kit.forklift`
 sets it down on the ground or on whatever is there, a truck's bed, a table, another
 crate. There it lies by the role `sits`, and goes where that goes
 (`world/aboard.js`). `kit.goods` makes crates, barrels and pallets of sacks for it.
-`kit.cannon` and `kit.catapult` (`make/gun.js`) are laid by the same keys and fired with F (`gunnery.js`): a place
+`kit.cannon`, `kit.catapult` and `kit.ballista`, which is a harpoon gun too
+(`make/gun.js`), are laid by the same keys and fired with F (`gunnery.js`): a place
 on a part that `shoots` is a muzzle, and what leaves it falls in an arc to where a
 ring on the ground shows that it will come down. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`

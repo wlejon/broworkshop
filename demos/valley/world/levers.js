@@ -16,7 +16,7 @@
 //   hangs    it swings by its upper end, as a rope does
 //   aims     [part, [x, y, z]]: it is turned (about x) to point at that place on that part, as a ram does
 //   kicks    m it is thrown back along its own way as what is on it is fired (me.work.kick)
-//   full     it is only seen while something is held (me.work.held), or in the bucket (me.work.load)
+//   full     it is only seen while something is held (me.work.held), or in the bucket (me.work.load); 'empty': while there is no load
 import { after, bearing, turnOf, turned } from "/app/world/turns.js";
 
 const TAU = 2 * Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -68,7 +68,7 @@ export function worked(me, recipe) {
     for (const [name, { at, lever }] of Object.entries(recipe.parts)) {
         if (!lever) continue;
         const { at: now, yaw, tilt, roll, tall } = of(name);
-        all[name] = { x: now[0] - at[0], y: now[1] - at[1], z: now[2] - at[2], yaw, tilt, roll, ...(tall === undefined ? {} : { tall }), ...(lever.full ? { shown: Boolean(me.work?.[lever.full]) } : {}) };
+        all[name] = { x: now[0] - at[0], y: now[1] - at[1], z: now[2] - at[2], yaw, tilt, roll, ...(tall === undefined ? {} : { tall }), ...(lever.full ? { shown: lever.full === 'empty' ? !me.work?.load : Boolean(me.work?.[lever.full]) } : {}) };
     }
     me.parts = { ...me.parts, ...all };
 }

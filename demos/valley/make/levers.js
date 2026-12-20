@@ -31,7 +31,7 @@ export function leverOf(name, o, parts, levers, want, say) {
         if (!Array.isArray(aims) || aims.length !== 2) throw new TypeError(`${of}'s aims must be [a part, [x, y, z]], not ${say(aims)}`);
         lever.aims = [there(aims[0], 'aims'), want.at(aims[1], `${of}'s aims`)];
     }
-    if (full !== undefined) { if (full !== 'held' && full !== 'load') throw new TypeError(`${of}'s full must be 'held' or 'load', not ${say(full)}`); lever.full = full; }
+    if (full !== undefined) { if (!['held', 'load', 'empty'].includes(full)) throw new TypeError(`${of}'s full must be 'held', 'load' or 'empty', not ${say(full)}`); lever.full = full; }
     return lever;
 }
 /** What kit.spot is told of a place that something is shot or thrown from: { shoots, speed, way }, or {}. */

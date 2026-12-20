@@ -354,6 +354,20 @@ await test('a cannon and a catapult are laid, fired, and hit where the ring lies
     await till([], 8, () => work('gun').load && work('gun').grip < 0.05);
     press('e');
     for (const id of ['gun', 'mark']) await host.change({ thing: id, put: null });
+
+    // A ballista: its string is drawn and its spear is in it but for while it is loaded again; the spear stays where it sticks.
+    await put('gun', 'ballista', 80, -60);
+    await p.shown();
+    self.become({ on: 'gun' });
+    await till([], 3, () => part('drawn').node.visible && part('spear').node.visible && !part('loosed').node.visible);
+    press('f');
+    await till([], 2, () => !part('drawn').node.visible && !part('spear').node.visible && part('loosed').node.visible);
+    await till([], 5, () => part('drawn').node.visible && !part('loosed').node.visible);
+    await till([], 8, () => met('spear'));
+    await hold([], 3);
+    check(p.spells.going.some((c) => c.spell === 'spear'), 'the spear is there no more');
+    press('e');
+    await host.change({ thing: 'gun', put: null });
 });
 await test('a fork lift lifts a crate on to a truck, that drives off with it; and without the truck it is on the ground', async () => {
     const near0 = (a, b) => near(Math.hypot(...a.map((v, i) => v - b[i])), 0, 0.02, `${a} and ${b}`);

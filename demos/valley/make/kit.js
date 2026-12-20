@@ -28,7 +28,7 @@ import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { forklift, goods } from "/app/make/forklift.js";
-import { cannon, catapult } from "/app/make/gun.js";
+import { ballista, cannon, catapult } from "/app/make/gun.js";
 import { crane } from "/app/make/crane.js";
 import { digger } from "/app/make/digger.js";
 import { carousel } from "/app/make/carousel.js";
@@ -329,6 +329,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
         goods(o) { if (part) throw new Error(`goods are not made inside a part (${part})`); return goods(kit, o ?? {}, want, say); },
         /** A cannon on its carriage, and a catapult, that are laid and fired from their seat (make/gun.js). Each returns how long it is. */
         cannon(o) { if (part) throw new Error(`a cannon is not made inside a part (${part})`); return cannon(kit, o ?? {}, want, say); },
+        ballista(o) { if (part) throw new Error(`a ballista is not made inside a part (${part})`); return ballista(kit, o ?? {}, want, say); },
         catapult(o) { if (part) throw new Error(`a catapult is not made inside a part (${part})`); return catapult(kit, o ?? {}, want, say); },
         /** Rails over the ground, for a train to run on (make/rails.js). Returns how long they are. */
         rails(o) {

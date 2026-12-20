@@ -59,7 +59,7 @@ function spot(herd, { land, chance, blocked, covered }, r) {
 }
 
 /** How far off they are frightened by what comes down, m. */
-const LOUD = { shot: 70, burst: 60, lightning: 90, stars: 60, fire: 35, stone: 30, bolt: 20 };
+const LOUD = { shot: 70, burst: 60, lightning: 90, stars: 60, fire: 35, stone: 30, bolt: 20, spear: 15 };
 
 /** Where something has just gone off that one of them has heard, [x, z], or null. */
 function heard({ casts, time }, each) {

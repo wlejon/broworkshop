@@ -4,6 +4,7 @@
 // spell does to a thing is only in how the thing is drawn.
 import { hook } from "/lib/nature/build.js";
 import { FALLS, SPELLS, arcOf, flightOf, movedBy } from "/app/world/spells.js";
+import { turnOf } from "/app/world/turns.js";
 
 /** Balls (shaders/spell.bk) and lights there are for all at once. */
 const BALLS = 10, LIGHTS = 4;
@@ -18,6 +19,17 @@ const FRESH = 3;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), WHITE = [1, 1, 1];
 const anyWay = () => { const u = 2 * Math.random() - 1, a = 2 * Math.PI * Math.random(), s = Math.sqrt(1 - u * u); return [s * Math.cos(a), u, s * Math.sin(a)]; };
+
+/** A spear along z, its head's point a little past 0 and its shaft behind that. */
+function spearMesh() {
+    const line = [[0, -1.5], [0.03, -1.5], [0.022, -1.44], [0.022, -0.22], [0.07, -0.2], [0.045, -0.06], [0, 0.12]], N = 8, positions = [], normals = [], indices = [];
+    for (let j = 0; j + 1 < line.length; j++) {
+        const [[r0, z0], [r1, z1]] = [line[j], line[j + 1]], l = Math.hypot(z1 - z0, r1 - r0), out = (z1 - z0) / l, along = (r0 - r1) / l, base = positions.length / 3;
+        for (let i = 0; i <= N; i++) { const a = 2 * Math.PI * i / N, c = Math.cos(a), s = Math.sin(a); positions.push(r0 * c, r0 * s, z0, r1 * c, r1 * s, z1); normals.push(out * c, out * s, along, out * c, out * s, along); }
+        for (let i = 0; i < N; i++) { const b = base + 2 * i; indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+    }
+    return new Mesh({ positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) });
+}
 
 /** The spells of the world of `host` in `scene`, among `things` (things.js), on `land`; `field` is the noise its balls are torn by. */
 export async function createSpells(scene, { host, things, field, land = null }) {
@@ -127,7 +139,14 @@ export async function createSpells(scene, { host, things, field, land = null }) 
         stone(r, at, way, dt) {
             if (!r.nodes.length) { r.nodes = [scene.createMesh({ name: 'stone', mesh: 'sphere', color: [0.035, 0.032, 0.027, 1], roughness: 1 })]; r.nodes[0].setScale(0.5, 0.42, 0.46); }
             r.nodes[0].setPosition(...at);
-            r.nodes[0].setRotation?.(7 * r.t, 2 * r.t, 0);
+            r.nodes[0].setRotation(...turnOf({ tilt: 7 * r.t, yaw: 2 * r.t }));
+        },
+        spear(r, at) {
+            r.nodes[0] ??= scene.createMesh({ name: 'spear', data: spearMesh(), color: [0.06, 0.055, 0.05, 1], roughness: 0.45, metallic: 0.7 });
+            // (It points the way that it goes, and stays so where it sticks.)
+            const a = r.c.from, left = r.c.lands, v = r.c.at.map((c, i) => (c - a[i]) / left + (i === 1 ? FALLS * (0.5 * left - Math.min(r.t, left)) : 0)), l = Math.hypot(...v) || 1;
+            r.nodes[0].setPosition(...at);
+            r.nodes[0].setRotation(...turnOf({ yaw: Math.atan2(v[0], v[2]), tilt: r.t < left || r.c.met?.length ? -Math.asin(v[1] / l) : Math.max(0.5, -Math.asin(v[1] / l)) }));
         },
         bolt(r, at, way, dt) { ball(r, 0, at, 0.2 + 0.1 * r.c.power, { gain: 1.6, torn: 0.35, thick: 7 }); throwOut(sparks, 90 * dt, at, { way: way.map((v) => -v), spread: 50, speed: 2.5, color: r.c.color, life: 0.5 }); shine(r, at, 0.35 * r.c.power); },
         fire(r, at, way, dt) { ball(r, 0, at, 0.36 + 0.16 * r.c.power, { gain: 0.9, hot: [1, 0.72, 0.25], torn: 0.8, thick: 6, streams: 2.4 }); throwOut(sparks, 70 * dt, at, { spread: 90, way: [0, 1, 0], speed: 1.2, color: [1, 0.5, 0.15], life: 0.8 }); if (Math.random() < 14 * dt) fume(1, at, 0.45, 0.4); shine(r, at, 0.7 * r.c.power); },
@@ -158,6 +177,7 @@ export async function createSpells(scene, { host, things, field, land = null }) 
         // (No spell, but a thing that is heard.)
         sound(r, at) { hear(r.c.what, at, 0.9 * r.c.power, ['gong', 'toll', 'horn', 'whistle', 'boom'].includes(r.c.what) ? 9 : 4, r.c.pitch); },
         shot(r, at) { away(r); if (wet(at)) { r.wet = true; spout(at, 1.2 * r.c.power); return; } throwOut(sparks, 120, at, { speed: 4 * r.c.size, color: r.c.color, gain: 1.2 }); clods(at, 26, 5.5, 0.8); fume(16, at, 0.5 * r.c.size, 2.4); hear('boom', at, 0.9 * r.c.power, 8, 1.25); jolt(at, 1.1 * r.c.power); },
+        spear(r, at) { if (wet(at)) { away(r); spout(at, 0.35 * r.c.power); return; } FLIES.spear(r, at); hear('thud', at, 0.7 * r.c.power, 5, 1.6); hear('knock', at, 0.8 * r.c.power, 5, 0.8); if (!r.c.met?.length) clods(at, 8, 2.4, 0.35); },
         stone(r, at) { away(r); if (wet(at)) { spout(at, 1.5 * r.c.power); return; } clods(at, 22, 4, 0.7); fume(5, at, 0.6, 1.2); hear('thud', at, 1.6 * r.c.power, 8, 0.8); jolt(at, 0.7 * r.c.power); },
         bolt(r, at) { throwOut(sparks, 70 * r.c.power + 30, at, { speed: 5.5 * r.c.size, color: r.c.color }); hear('boom', at, 0.45 * r.c.power, 4, 1.5 / Math.sqrt(r.c.size)); jolt(at, 0.4 * r.c.power); },
         fire(r, at) { throwOut(sparks, 90 * r.c.power + 40, at, { speed: 4.5 * r.c.size, color: [1, 0.5, 0.15], gain: 1.2 }); fume(10, at, 0.7 * r.c.size, 1.4); hear('whoof', at, 1.1 * r.c.power, 5); hear('boom', at, 0.45 * r.c.power, 5, 1.2); jolt(at, 0.5 * r.c.power); },
@@ -197,6 +217,7 @@ export async function createSpells(scene, { host, things, field, land = null }) 
         },
         burst(r, at, t) { const f = t / 1.3; if (f < 1) ball(r, 0, [at[0], at[1] + 0.35 * f * r.c.size, at[2]], r.c.size * (0.2 + 0.8 * f ** 0.4), { gain: 1.1 * (1 - f) ** 1.8, hot: mix(r.c.color, [1, 0.95, 0.7], 0.75), cool: mix(r.c.color, [0.35, 0.05, 0.01], f), torn: 0.6 + 0.8 * f, thick: 9 * (1 - f) ** 1.6, streams: 2.5 }); shine(r, at, 5 * r.c.power * Math.exp(-5 * t)); },
         gust() {},
+        spear(r, at, t, dt, left) { if (r.nodes[0]) { const k = smooth(0, 1, left); r.nodes[0].setScale(k, k, k); } },
         lift(r, at, t, dt, left) {
             const b = r.c.met?.[0] && bodyOf(r.c.met[0]), own = b ? Math.min(6, 0.62 * Math.hypot(...sizeOf(r.c.met[0]))) : r.c.size, mid = b ? aimOf({ on: r.c.met[0] }) : at, up = smooth(0, 1, t) * smooth(0, 1.2, left);
             ball(r, 0, mid, own, { gain: 0.16 * up, hollow: 1, torn: 0.8, thick: 2, streams: 1.5 });
@@ -218,7 +239,7 @@ export async function createSpells(scene, { host, things, field, land = null }) 
         stars(r, at, t) { shine(r, at, 8 * r.c.power * Math.exp(-2.6 * t)); },
     };
     /** What is heard as it is let go of. */
-    const LEAVES = { shot: ['boom', 1.2, 9, 1], stone: ['knock', 1.2, 5, 0.55], bolt: ['cast', 0.6, 3, 1], fire: ['whoof', 0.6, 3, 1.5], frost: ['ice', 0.35, 2, 1.3], gust: ['gust', 1, 4, 1], light: ['cast', 0.25, 2, 1.5], stars: ['rise', 0.9, 6, 1] };
+    const LEAVES = { shot: ['boom', 1.2, 9, 1], stone: ['knock', 1.2, 5, 0.55], spear: ['knock', 1.1, 6, 0.8], bolt: ['cast', 0.6, 3, 1], fire: ['whoof', 0.6, 3, 1.5], frost: ['ice', 0.35, 2, 1.3], gust: ['gust', 1, 4, 1], light: ['cast', 0.25, 2, 1.5], stars: ['rise', 0.9, 6, 1] };
 
     const begin = (c, t = 0) => {
         if (going.has(c.id)) { going.get(c.id).c = c; return; }

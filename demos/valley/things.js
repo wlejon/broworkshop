@@ -240,7 +240,7 @@ export function createThings(scene, { textures, size, footing, land }) {
                     part.turn = turn;
                     const { when, lever } = body.home.recipe.parts[name] ?? {};
                     // (Dark glass is not seen by who looks out through it.)
-                    part.node.visible = (to.shown ?? !lever?.full) &&!(part.tuck === 1) && !(me.inside && name === 'glass') && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
+                    part.node.visible = (to.shown ?? (!lever?.full || lever.full === 'empty')) &&!(part.tuck === 1) && !(me.inside && name === 'glass') && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
                 }
                 for (const a of body.airs) {
                     const part = body.parts.get(a.part), own = part ? turned(part.turn, a.at).map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);

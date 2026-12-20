@@ -53,7 +53,7 @@ export function createGunnery(place, { others }) {
                 // (Let go of, the arm is wound down again by itself, and loaded.)
                 if (work.shut && work.grip >= LOOSE) { if (!off) { off = true; work.load = 0; fire(id, recipe, me); } work.shut = false; }
                 if (!work.shut && work.grip <= DOWN) { off = false; work.load = 1; }
-            }
+            } else if (Object.values(recipe.parts).some((p) => p.lever?.full)) work.load = wait > 0.4 * LOADS ? 0 : 1;
             const now = [me.x, me.y, me.z, me.yaw, work.turn ?? 0, work.raise ?? 0, work.reach ?? 0].map((v) => v.toFixed(3)).join();
             if (now !== as) { as = now; laid = lay(recipe, me); }
             ring ??= createRing(place.scene, land, [1, 0.3, 0.12]);
