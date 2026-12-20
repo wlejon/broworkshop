@@ -1,6 +1,7 @@
 // wheels.js — what goes on wheels: how it lies on the ground under them, how
 // far they have turned, and how it goes when it is driven. A thing's wheels are
 // its parts called 'wheel ...' (make/parts.js).
+import { worked } from "/app/world/levers.js";
 import { runs, spins } from "/app/world/works.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -25,6 +26,7 @@ export function rolls(me, recipe) {
     }
     if (fork) (me.parts ??= {}).fork = { ...me.parts?.fork, yaw };
     if (recipe.parts.steering)(me.parts ??= {}).steering = { ...me.parts?.steering, tilt: 0.42, roll: 3.5 * (me.steer ?? 0) };
+    worked(me, recipe);
 }
 
 /**

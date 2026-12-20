@@ -246,7 +246,14 @@ runs on with the role `runs` (`world/track.js`), in a ring or to the end and
 back. The line climbs gently whatever the ground does, on a bank where it is a
 little over it and on a timber trestle where it is high, over the stream too; where it ends there is a
 buffer stop. `kit.tractor` (`make/tractor.js`) is a farm's tractor, a traction engine or a steam roller, the
-piston and the flywheel of these going round nine times to the wheels' once. Other machines are put together of the parts in
+piston and the flywheel of these going round nine times to the wheels' once.
+`kit.crane` (`make/crane.js`) and `kit.digger` (`make/digger.js`) are worked by
+levers (`world/levers.js`): a part can be borne by another, and be turned, slid or
+let out by whoever sits in it. A and D turn the crane's jib, W and S run its trolley
+out and in, Space and X raise and lower the hook, and F takes hold of what is under
+it and lets that go, where it then stays (`workings.js`). R changes between driving
+the digger and working its arm, and F shuts its bucket in the ground and tips the
+earth out in a heap, that grows with each load. Other machines are put together of the parts in
 `make/parts.js`: `kit.wheel`, `seat`, `loft` (a hull over its sections), `wing`
 and `propeller`.
 

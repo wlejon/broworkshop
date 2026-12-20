@@ -14,6 +14,7 @@ import { setHills } from "/app/world/hills.js";
 import { ROLES, behindOf, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
 import { laidAt, trackOf } from "/app/world/track.js";
 import { createCasting } from "/app/world/spells.js";
+import { workOf } from "/app/world/levers.js";
 import { goesOnWheels, liesOn, rolls } from "/app/world/wheels.js";
 import { planesOn } from "/app/world/flight.js";
 import { report } from "/app/world/trial.js";
@@ -364,14 +365,15 @@ export function start(rules, things) {
         const by = about.driven[id], inWay = about.solids.indexOf(p.solid);
         if (by) {
             // (It goes as its driver has it, and from there goes on by itself when it is let go.)
-            const { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null } = by, home = p.me.home && { home: { ...p.me.home, x, z } };
+            const { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null, work } = by, home = p.me.home && { home: { ...p.me.home, x, z } };
             if (p.me.riding?.seat !== undefined) delete p.me.seat;
             delete p.me.riding;
-            Object.assign(p.me, { x, y, z, yaw: bent(yaw), going, turn, air, ...(tilt || roll || p.me.tilt || p.me.roll ? { tilt, roll } : {}), ...(steer === undefined ? {} : { steer }), stride: (p.me.stride ?? 0) + going * seconds, head: 0, look: 0, pose: null, lie: false, shown: true, to: null, ...home });
+            Object.assign(p.me, { x, y, z, yaw: bent(yaw), going, turn, air, ...(tilt || roll || p.me.tilt || p.me.roll ? { tilt, roll } : {}), ...(steer === undefined ? {} : { steer }), ...(work && p.recipe.levers ? { work: workOf(p.recipe, work) } : {}), stride: (p.me.stride ?? 0) + going * seconds, head: 0, look: 0, pose: null, lie: false, shown: true, to: null, ...home });
             p.flown = !!air;
             p.led = true;
             rolls(p.me, p.recipe);
-            if (inWay >= 0) about.solids.splice(inWay, 1);
+            // (What is worked where it stands stays in the way.)
+            if (inWay >= 0 && p.does?.drives?.how !== 'work') about.solids.splice(inWay, 1);
             return;
         }
         // (Let go in the air, it comes down first: on its wings, or gliding round till it is on the ground.)

@@ -2,6 +2,7 @@
 // its visitor stands, and the painter's pictures.
 import { openDoor } from "/app/server/door.js";
 import { createActs } from "/app/world/acts.js";
+import { workOf } from "/app/world/levers.js";
 import { SPEECH, VERSION, packBytes, packGrass, packSound, unpackBytes, unpackSound } from "/app/net/wire.js";
 
 /** ms between steps of the world, and that the painter is given for what it is asked. */
@@ -40,7 +41,7 @@ export function createHub(host, { port, address, door = null, room = 'valley', a
         const driven = {}, fine = (v, most) => Number.isFinite(v) && Math.abs(v) <= most;
         for (const { here } of all.values()) for (const [id, d] of Object.entries(here?.driven ?? {})) if (host.things[id] && d && fine(d.x, 550) && fine(d.z, 550) && fine(d.y, 390) && d.y > -19 && fine(d.yaw, 1e6)) {
             const { air } = d;
-            driven[id] = { x: d.x, y: d.y, z: d.z, yaw: d.yaw, going: fine(d.going, 100) ? d.going : 0, turn: fine(d.turn, 20) ? d.turn : 0, tilt: fine(d.tilt, 2) ? d.tilt : 0, roll: fine(d.roll, 4) ? d.roll : 0, steer: fine(d.steer, 2) ? d.steer : 0, air: air && fine(air.bank, 4) && fine(air.climb, 4) && fine(air.flap, 4) ? { bank: air.bank, climb: air.climb, flap: air.flap } : null };
+            driven[id] = { x: d.x, y: d.y, z: d.z, yaw: d.yaw, going: fine(d.going, 100) ? d.going : 0, turn: fine(d.turn, 20) ? d.turn : 0, tilt: fine(d.tilt, 2) ? d.tilt : 0, roll: fine(d.roll, 4) ? d.roll : 0, steer: fine(d.steer, 2) ? d.steer : 0, ...(d.work && host.recipes[id]?.levers ? { work: workOf(host.recipes[id], d.work) } : {}), air: air && fine(air.bank, 4) && fine(air.climb, 4) && fine(air.flap, 4) ? { bank: air.bank, climb: air.climb, flap: air.flap } : null };
         }
         return driven;
     };

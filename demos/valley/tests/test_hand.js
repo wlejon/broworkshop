@@ -97,7 +97,7 @@ await test('Delete takes away all that is in hand, and it can be undone', async 
     eq([...hand.hand].sort(), ['tower', 'tree']);
     key('Delete');
     await until(() => !host.things.tree && !host.things.tower, 'them to be gone');
-    eq([...hand.hand], []);
+    await until(() => ![...hand.hand].length, 'nothing to be in hand');
     key('z', { ctrlKey: true });
     await until(() => host.things.tree && host.things.tower, 'both to be back at once');
 });

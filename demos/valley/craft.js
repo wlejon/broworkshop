@@ -59,6 +59,7 @@ export function createCraft(place, { self, hand, panels, say }) {
         },
         /** What F does now, in a line, or ''. */
         get hint() {
+            if (self.works) return '';
             const left = Object.entries(self.drunk).map(([gives, s]) => `${named(gives)} for ${Math.ceil(s)} s${gives === 'flight' && !self.other ? ': Space up, X down' : ''}`).join('   ');
             return [left, self.draught ? 'F to drink of it' : spells()].filter(Boolean).join('   ');
         },

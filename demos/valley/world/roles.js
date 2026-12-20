@@ -18,7 +18,7 @@ const place = (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFin
 /** What can play (sounds/tunes.js). */
 export const PLAYED = ['organ', 'lute', 'fiddle', 'drum'];
 /** How one goes who is driven. */
-export const WAYS = ['walk', 'fly', 'roll', 'sail'];
+export const WAYS = ['walk', 'fly', 'roll', 'sail', 'work'];
 /** What a panel of the valley's own can show. */
 export const SHOWS = ['map', 'compass', 'clock', 'weather', 'deer', 'things', 'tale', 'daytime', 'skies', 'water', 'build', 'select'];
 /** The ones `what` names: one word, several ('clock, compass') or a list. */

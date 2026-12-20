@@ -89,7 +89,8 @@ export function createHands(place, canvas) {
         if (e.key.toLowerCase() === 'i' && !e.repeat && !e.ctrlKey && !e.metaKey) { satchel.toggle(); return; }
         if (e.key.toLowerCase() === 'n' && !e.repeat && !e.ctrlKey && !e.metaKey) { catalogue.toggle(); return; }
         if (e.key.toLowerCase() === 'q' &&!e.repeat && !e.ctrlKey && !e.metaKey) { craft.toggle(); return; }
-        if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) { if (!e.repeat) craft.begin(); return; }
+        if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey) { if (e.repeat) return; if (self.works) { const did = self.grip(); if (did) say(`${did[0].toUpperCase()}${did.slice(1)}.`, 3); } else craft.begin(); return; }
+        if (e.key.toLowerCase() === 'r' && !e.repeat && !e.ctrlKey && !e.metaKey && self.handle()) return;
         if (e.key === 'Escape') { if (host.far) host.stop(); return; }
         if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { doing(e.shiftKey ? host.redo() : host.undo(), (c) => `${e.shiftKey ? 'Done again' : 'Undone'}: ${c.says}.`); return; }
         if (e.key.toLowerCase() === 'e' && !e.repeat) { self.mount(); return; }

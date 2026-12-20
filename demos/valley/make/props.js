@@ -22,6 +22,8 @@ const MEASURES = {
     car: [['long', 'Length', 4.3, 2.4, 12], ['wide', 'Width', 1.78, 1.1, 3], ['high', 'Height', 1.42, 0.9, 3.6], ['wheel', 'Wheels', 0.33, 0.2, 1]],
     bike: [['long', 'Length', 2.1, 1.3, 3.6]],
     tractor: [['long', 'Length', 3.5, 1.8, 9]],
+    digger: [['long', 'Length', 3.2, 1.2, 9]],
+    crane: [['high', 'Height', 20, 7, 42], ['reach', 'Reach', 17, 6, 30]],
     rails: [['wide', 'Width', 34, 12, 110], ['deep', 'Depth', 24, 12, 110], ['grade', 'Steepest', 0.05, 0.01, 0.3]],
     plane: [['long', 'Length', 6.5, 3.2, 20], ['span', 'Wing span', 8.5, 4, 30], ['wings', 'Wings', 2, 1, 3]],
     mill: [['high', 'Height', 7.5, 4, 20], ['wide', 'Width', 5, 3, 10], ['sails', 'Sails', 4, 3, 8]],

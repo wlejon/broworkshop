@@ -10,6 +10,7 @@ import { beastWinging } from "/app/make/wings.js";
 import { createHides } from "/app/hides.js";
 import { wornBy, wornFrame } from "/app/make/worn.js";
 import { boxOf, treeOf } from "/app/pick.js";
+import { after, turnOf, turned } from "/app/world/turns.js";
 import { crankAt } from "/app/world/wheels.js";
 import { followed } from "/app/world/works.js";
 
@@ -24,16 +25,6 @@ const UP = / up (\d+)$/, HUNG = / hung (\d+)$/;
 /** How many times brighter what shines is at noon than at midnight, as the eye is then. */
 const BY_DAY = 26;
 
-const turnOf = ({ yaw = 0, tilt = 0, roll = 0 }) => {
-    const [cy, sy, cx, sx, cz, sz] = [yaw, tilt, roll].flatMap((a) => [Math.cos(a / 2), Math.sin(a / 2)]);
-    // (Roll, then tilt, then yaw: lib/nature/made.js's order.)
-    return [cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz, cy * cx * cz + sy * sx * sz];
-};
-
-/** The turn `b`, then `a`: quaternions. */
-const after = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
-/** `v` turned by the quaternion. */
-export const turned = ([x, y, z, w], [a, b, c]) => { const [p, q, r] = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)]; return [a + w * p + y * r - z * q, b + w * q + z * p - x * r, c + w * r + x * q - y * p]; };
 /** How far from where the part `name` of `body` turns, about the `axis`, it reaches, m. */
 export function reachOf(body, name, axis) {
     const at = body.home.recipe.parts[name].at, [a, b] = { x: [1, 2], y: [0, 2], z: [0, 1] }[axis];
@@ -244,10 +235,12 @@ export function createThings(scene, { textures, size, footing, land }) {
                     }
                     part.node.setPosition(part.at[0] + was.x, part.at[1] + was.y + 0.7 * (part.tuck ?? 0), part.at[2] + was.z);
                     part.node.setRotation(...turn);
+                    // (A rope is let out: levers.js.)
+                    if (to.tall !== undefined) { part.tall = me.now ? to.tall : (part.tall ?? to.tall) + (to.tall - (part.tall ?? to.tall)) * on; part.node.setScale(1, part.tall, 1); }
                     part.turn = turn;
-                    const { when } = body.home.recipe.parts[name] ?? {};
+                    const { when, lever } = body.home.recipe.parts[name] ?? {};
                     // (Dark glass is not seen by who looks out through it.)
-                    part.node.visible = to.shown !== false && !(part.tuck === 1) && !(me.inside && name === 'glass') && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
+                    part.node.visible = (to.shown ?? !lever?.full) &&!(part.tuck === 1) && !(me.inside && name === 'glass') && (!when || (when === 'day' ? dark < 0.6 : dark > 0.4));
                 }
                 for (const a of body.airs) {
                     const part = body.parts.get(a.part), own = part ? turned(part.turn, a.at).map((v, i) => v + part.at[i] + part.now[['x', 'y', 'z'][i]]) : a.at, c = Math.cos(body.yaw), s = Math.sin(body.yaw);

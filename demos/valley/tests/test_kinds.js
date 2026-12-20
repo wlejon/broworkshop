@@ -20,8 +20,8 @@ await test('no two kinds have one name', () => {
     eq(names.filter((n) => !KINDS[n]).concat(Object.keys(KINDS).filter((n) => !names.includes(n))), [], 'all of them are looked at');
     eq([KINDS.wagon.make, KINDS['coal wagon'].make], ['cart', 'train']);
 });
-await test('every kind can be put there as it is', async () => {
-    const wrong = [], kinds = Object.keys(KINDS);
+for (const part of [0, 1]) await test(`every kind can be put there as it is, ${['one half', 'and the other'][part]}`, async () => {
+    const wrong = [], kinds = Object.keys(KINDS).filter((_, i) => (i >> 1) % 2 === part);
     await Promise.all(hosts.map(async (host, half) => {
         for (const kind of kinds.filter((_, i) => i % 2 === half)) {
             const z = 10, x = WATER.includes(kind) ? land.middle(z) : 28, bad = wrongWithDoes(KINDS[kind].does);

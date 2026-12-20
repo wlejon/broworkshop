@@ -251,5 +251,70 @@ await test("a traction engine is driven from its bench, its piston on its crank 
     press('e');
     for (const id of ['steam', 'roller']) await host.change({ thing: id, put: null });
 });
+/** The keys `held` are down till `until()`, for s at the most. */
+const till = async (held, s, until) => { for (let t = 0; t < s && !until(); t += 0.25) await hold(held, 0.25); check(until(), `${held} for ${s} s: ${until}`); };
+const work = (id) => me(id).work ?? {};
+await test('a crane lifts a car from where it stands and sets it down where the jib has gone to, and it stays there', async () => {
+    await put('crane', 'crane', 80, -60);
+    await put('load', 'car', 80, -50.2, 0.4);
+    await p.shown();
+    self.become({ on: 'crane' });
+    await hold([], 0.3);
+    check(/under the hook/.test(self.hint), self.hint);
+    press('f');
+    await till(['x'], 20, () => /take hold/.test(self.hint));
+    const from = { ...me('load') };
+    press('f');
+    await till([' '], 20, () => me('load').y > from.y + 3);
+    await till(['d'], 20, () => work('crane').turn < -0.6);
+    const hook = me('crane'), { x, z, y } = me('load');
+    look('drive-crane');
+    // (It goes round with the jib, as far from the mast as it was, and hangs under the hook.)
+    near(Math.hypot(x - hook.x, z - hook.z), Math.hypot(from.x - hook.x, from.z - hook.z), 0.8);
+    check(Math.hypot(x - from.x, z - from.z) > 4 && y > from.y + 1, JSON.stringify([from, me('load')]));
+    // (One sits on the jib.)
+    check(Math.hypot(cam.eye[0] - hook.x, cam.eye[2] - hook.z) < 3 && cam.eye[1] > hook.y + 18, `one is at ${cam.eye}`);
+    press('f');
+    await till([], 10, () => Math.hypot(host.things.load.x - from.x, host.things.load.z - from.z) > 4);
+    await hold([], 1);
+    near(me('load').y, ground(me('load').x, me('load').z), 0.1);
+    check(!work('crane').held, 'it still has it');
+    press('e');
+    for (const id of ['crane', 'load']) await host.change({ thing: id, put: null });
+});
+await test('a digger goes on its tracks, digs, and tips the earth out in a heap that grows', async () => {
+    await put('digger', 'digger', 80, -60);
+    await p.shown();
+    self.become({ on: 'digger' });
+    const { z } = me('digger'), heap = () => Object.values(host.things).find((t) => t.kind === 'earth heap');
+    await till(['w'], 8, () => me('digger').z > z + 1);
+    press('r');
+    await hold([], 1);
+    const stood = me('digger').z, rest = { ...work('digger') };
+    press('f');
+    await till([], 8, () => work('digger').grip < 0.05);
+    for (const wide of [1.3, 1.3 * 1.13]) {
+        let last = NaN;
+        await till(['x'], 14, () => { const was = last; last = work('digger').raise; return was === last; });
+        check(work('digger').raise < rest.raise && work('digger').raise > 0.02, `the ground stops it: ${JSON.stringify(work('digger'))}`);
+        press('f');
+        await till([], 8, () => work('digger').grip > 0.9);
+        check(work('digger').load, 'it has come up empty');
+        check(p.things.shown.get('digger').body.parts.get('earth').node.visible, 'its earth is not seen');
+        await till([' '], 8, () => work('digger').raise > 0.6);
+        if (wide === 1.3) await till(['a'], 20, () => work('digger').turn > 1);
+        press('f');
+        await till([], 10, () => Math.abs((heap()?.options?.wide ?? (heap() ? 1.3 : 0)) - wide) < 0.02);
+        check(!work('digger').load, 'its bucket is still full');
+    }
+    look('drive-digger');
+    near(me('digger').z, stood, 0.05);
+    // (Its rams point at each other, whatever it does.)
+    const parts = p.things.shown.get('digger').body.parts, of = host.recipes.digger.parts;
+    for (const n of [1, 2, 3]) { const [a, b] = [parts.get(`ram ${n}`), parts.get(`rod ${n}`)].map((q) => q.now.tilt); near(Math.sin(a - b), 0, 1e-3); check(of[`ram ${n}`].lever.aims, 'it aims at nothing'); }
+    press('r');
+    await till(['w'], 8, () => me('digger').z > stood + 0.5);
+    press('e');
+});
 host.close();
 done('valley: driving');

@@ -26,6 +26,9 @@ import { helicopter } from "/app/make/copter.js";
 import { jet } from "/app/make/jet.js";
 import { hat } from "/app/make/hats.js";
 import { tractor } from "/app/make/tractor.js";
+import { leverOf } from "/app/make/levers.js";
+import { crane } from "/app/make/crane.js";
+import { digger } from "/app/make/digger.js";
 import { carousel } from "/app/make/carousel.js";
 import { chair } from "/app/make/chair.js";
 import { clock } from "/app/make/clock.js";
@@ -134,7 +137,7 @@ const options = (o, what, known) => {
  * place, turned as it is. recipe() is what was made.
  */
 export function createKit({ ground, water = 0, seed = 1 }) {
-    const makes = [], lights = [], airs = [], parts = {}, spots = {}, chance = random(seed * 6151 + 5);
+    const makes = [], lights = [], airs = [], parts = {}, levers = {}, spots = {}, chance = random(seed * 6151 + 5);
     let nightly = false, part = null, seeds = seed * 100, beast = null, flier = null, works = null, track = null;
     const add = (make, c, more) => {
         if (makes.length >= MOST.makes) throw new RangeError(`a thing is made of ${MOST.makes} pieces at most`);
@@ -300,6 +303,18 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             nightly = true;
             if (part) throw new Error(`a tractor is not made inside a part (${part})`);
             return tractor(kit, o ?? {}, want, say, { crank: (n, how) => { parts[n].crank = how; }, round: (n, r) => { parts[n].r = r; } });
+        },
+        /** A tower crane, worked from its cab (make/crane.js). Returns { high, reach }. */
+        crane(o) {
+            nightly = true;
+            if (part) throw new Error(`a crane is not made inside a part (${part})`);
+            return crane(kit, o ?? {}, want, say);
+        },
+        /** A digger on its tracks, with its arm (make/digger.js). Returns how long it is. */
+        digger(o) {
+            nightly = true;
+            if (part) throw new Error(`a digger is not made inside a part (${part})`);
+            return digger(kit, o ?? {}, want, say, { round: (n, r) => { parts[n].r = r; } });
         },
         /** Rails over the ground, for a train to run on (make/rails.js). Returns how long they are. */
         rails(o) {
@@ -491,6 +506,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             if (parts[name]) throw new Error(`there are two parts called ${name}`);
             if (Object.keys(parts).length >= MOST.parts) throw new RangeError(`a thing has ${MOST.parts} moving parts at most`);
             parts[name] = { at: want.at(o?.at ?? [0, 0, 0], `part ${name}'s at`) };
+            const lever = leverOf(name, o ?? {}, parts, levers, want, say);
+            if (lever) parts[name].lever = lever;
             part = name;
             try { make(kit); } finally { part = null; }
         },
@@ -516,7 +533,7 @@ export function createKit({ ground, water = 0, seed = 1 }) {
     };
     // (A maker that is not there says which are.)
     const told = new Proxy(kit, { get(k, name) { if (name in k || typeof name === 'symbol') return k[name]; throw new TypeError(`kit has no ${name}; it has ${Object.keys(k).join(', ')}`); } });
-    return { kit: told, recipe: () => ({ makes, lights, parts, ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
+    return { kit: told, recipe: () => ({ makes, lights, parts, ...(Object.keys(levers).length ? { levers } : {}), ...(airs.length ? { airs } : {}), ...(beast ? { beast } : {}), ...(flier ? { bird: flier } : {}), ...(works ? { works: worksOf(works) } : {}), ...(nightly ? { nightly } : {}), ...(track ? { track } : {}), ...(Object.keys(spots).length ? { spots } : {}) }) };
 }
 
 const ofGrid = (m, size) => {

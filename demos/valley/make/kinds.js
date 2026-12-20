@@ -91,6 +91,9 @@ export const KINDS = {
     tractor: build('the tractor', 'tractor', {}, motor(5, 9)),
     'traction engine': build('the traction engine', 'tractor', { kind: 'steam' }, motor(2.2, 4.5)),
     'steam roller': build('the steam roller', 'tractor', { kind: 'roller' }, motor(1.6, 3)),
+    digger: build('the digger', 'digger', {}, motor(1.6, 3)),
+    crane: build('the crane', 'crane', {}, { drives: { how: 'work', seat: 'driver' } }),
+    'earth heap': build('the heap of earth', 'heap', { kind: 'lumps', of: 'earth', size: 0.16, wide: 1.3, high: 0.58 }),
     rails: build('the rails', 'rails', {}),
     train: build('the train', 'train', {}, motor(6, 16)),
     carriage: build('the carriage', 'train', { kind: 'carriage' }, { drives: { how: 'roll', speed: 2, run: 5, seat: 'seat 1' } }),
@@ -141,7 +144,7 @@ for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if
 // (What belongs in the stream.)
 for (const k of ['bridge', 'watermill', 'ship', 'boat']) KINDS[k].wet = true;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
-export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, watermill: 12, carousel: 10, 'ferris wheel': 14, 'swing boat': 11, 'clock tower': 11, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, mammoth: 9, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, 'traction engine': 7, 'steam roller': 7, tractor: 5, plane: 9, jet: 10, helicopter: 10, airship: 15, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
+export const roomOf = (kind) => ({ crane: 14, digger: 7, castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, watermill: 12, carousel: 10, 'ferris wheel': 14, 'swing boat': 11, 'clock tower': 11, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, mammoth: 9, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, 'traction engine': 7, 'steam roller': 7, tractor: 5, plane: 9, jet: 10, helicopter: 10, airship: 15, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
 
 /** The kinds as one looks for them, each in one group (catalogue.js). */
 export const GROUPS = {
@@ -149,10 +152,10 @@ export const GROUPS = {
     Birds: ['crow', 'gull', 'eagle', 'owl', 'swan', 'duck', 'hen'],
     People: ['villager', 'woman', 'child', 'farmer', 'knight', 'king', 'queen', 'wizard', 'witch', 'goblin', 'troll', 'giant'],
     Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'bridge', 'carousel', 'ferris wheel', 'swing boat'],
-    'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'rails', 'train', 'carriage', 'coal wagon'],
+    'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'crane', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'ship', 'boat'],
     Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'lantern', 'woodpile', 'haystack', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'clock', 'street clock', 'chest'],
+    'House and garden': ['tree', 'flowers', 'lantern', 'woodpile', 'haystack', 'earth heap', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'clock', 'street clock', 'chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
