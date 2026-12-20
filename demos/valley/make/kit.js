@@ -29,6 +29,7 @@ import { tractor } from "/app/make/tractor.js";
 import { leverOf, muzzleOf } from "/app/make/levers.js";
 import { fountain } from "/app/make/fountain.js";
 import { musicbox, piano } from "/app/make/music.js";
+import { chess, stall } from "/app/make/stall.js";
 import { robot, walker } from "/app/make/robot.js";
 import { helter, playslide, slide, zipwire } from "/app/make/slide.js";
 import { broom, kart, saucer } from "/app/make/rides.js";
@@ -440,6 +441,8 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             slides.push({ line, ...(o.wire ? { wire: true } : {}) });
         },
         playslide(o) { return playslide(kit, o ?? {}, want, say); },
+        stall(o) { nightly = true; return stall(kit, o ?? {}, want, say); },
+        chess(o) { return chess(kit, o ?? {}, want, say); },
         robot(o) { return robot(kit, o ?? {}, want, say); },
         walker(o) { return walker(kit, o ?? {}, want, say); },
         helter(o) { nightly = true; return helter(kit, o ?? {}, want, say); },

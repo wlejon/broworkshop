@@ -250,6 +250,9 @@ a snowman who waves to who comes near and a mushroom to leap on; `make/rides.js`
 broom, a flying saucer and a go-kart; `make/robot.js` a robot of tin and a walking machine one
 rides. Parts that are called legs and arms step and swing as the thing goes, their footfalls
 heard, and to the beat when it has the role `dances` (`world/limbs.js`).
+`make/stall.js` has a stall under a striped awning, its counter laid with what it sells (hot dogs, ice
+cream, fruit, bread, flowers, lemonade or potions), and a chess set, on its table or as large as a garden.
+A zip wire put on a hill is turned down it (`downFrom`, `world/acts.js`).
 `kit.mill` (`make/mill.js`) is a windmill, and `kit.watermill` (`make/watermill.js`) a mill put in the stream: it finds
 the water's edges, sets its house on the gentler bank and its wheel where it is deep enough.
 What goes to and fro does it by the role `sways`: `kit.swing` and `kit.swingboat` (`make/swing.js`), the rocking chair of

@@ -5,7 +5,7 @@ import { check, eq, near, test, done } from "/lib/kit/test.js";
 import { KINDS, moduleOf } from "/app/make/kinds.js";
 import { createKit, build } from "/app/make/kit.js";
 import { colourable, measuresOf, scaled } from "/app/make/props.js";
-import { createActs, wrongWithAct } from "/app/world/acts.js";
+import { createActs, downFrom, placeFor, wrongWithAct } from "/app/world/acts.js";
 import { createLand } from "/app/world/land.js";
 import { wrongWithPanel } from "/app/world/roles.js";
 import { live, made, refused } from "/app/tests/worlds.js";
@@ -75,6 +75,14 @@ await test('the stream is made broad, a mountain raised, and both undone', async
     check(host.course.every((c) => c.high === undefined), 'it is gone');
     for (let i = 0; i < 5; i++) await act({ do: 'undo' });
     eq(host.course, []);
+});
+
+await test('a zip wire is turned down the hill it stands on', () => {
+    const slope = createLand([]), ends = (x, z, yaw, long) => slope.landAt(x + long * Math.sin(yaw), z + long * Math.cos(yaw)), at = placeFor(host, slope, { at: [50, -14], yaw: 0, gaze: [60, 0, -20] }, 'zip wire');
+    check(ends(at.x, at.z, at.yaw, 30) < slope.landAt(at.x, at.z) - 2, `from ${slope.landAt(at.x, at.z)} to ${ends(at.x, at.z, at.yaw, 30)}`);
+    // (One told a way that will do is left so, and one told to go up is not.)
+    eq(downFrom(slope, at.x, at.z, 30, at.yaw + 0.2), at.yaw + 0.2);
+    near(downFrom(slope, at.x, at.z, 30, at.yaw + Math.PI), at.yaw, 1e-9);
 });
 
 await test('time and weather', async () => {

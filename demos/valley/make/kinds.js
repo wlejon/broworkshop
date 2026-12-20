@@ -147,6 +147,11 @@ export const KINDS = {
     tank: build('the tank', 'tank', {}, motor(4, 10)),
     rocket: build('the rocket', 'rocket', {}, { answers: { how: 'launches' } }),
     jukebox: build('the jukebox', 'jukebox', {}, { plays: { tune: 'band', near: 9 }, turns: { part: 'record', rate: 33 } }),
+    stall: build('the market stall', 'stall', { sells: 'fruit' }),
+    'hot dog stand': build('the hot dog stand', 'stall', { sells: 'hot dogs', wheels: true }),
+    'ice cream stand': build('the ice cream stand', 'stall', { sells: 'ice cream', wheels: true }),
+    chess: build('the chess set', 'chess', {}, { seats: {} }),
+    'garden chess': build('the garden chess', 'chess', { wide: 6 }),
     robot: build('the robot', 'robot', {}, { drives: { how: 'walk', speed: 1.6, run: 5 }, turns: { part: 'key', about: 'z', rate: 14 } }),
     walker: build('the walking machine', 'walker', {}, { drives: { how: 'walk', speed: 2.2, run: 6, seat: 'driver' } }),
     slide: build('the slide', 'playslide'),
@@ -178,6 +183,8 @@ for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if
 
 // (What belongs in the stream.)
 for (const k of ['bridge', 'watermill', 'ship', 'boat', 'submarine']) KINDS[k].wet = true;
+// (What goes down a hill, and how far it reaches if nothing is said, m.)
+KINDS['zip wire'].down = 30;
 /** m from who asks for it that a thing of `kind` is put, at the least. */
 export const roomOf = (kind) => ({ 'helter-skelter': 9, 'flying saucer': 7, crane: 14, digger: 7, tank: 7, rocket: 7, submarine: 7, treehouse: 8, fountain: 5, portal: 5, 'fork lift': 5, cannon: 5, ballista: 5, 'harpoon gun': 5, catapult: 6, castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, windmill: 13, watermill: 12, carousel: 10, 'ferris wheel': 14, 'swing boat': 11, 'clock tower': 11, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, mammoth: 9, tree: 7, car: 6, 'sports car': 6, truck: 6.5, van: 6.5, jeep: 6, 'traction engine': 7, 'steam roller': 7, tractor: 5, plane: 9, jet: 10, helicopter: 10, airship: 15, 'hot rod': 6, 'electric car': 6, rails: 20, train: 7, carriage: 7, wagon: 5, 'coal wagon': 5, circle: 5 })[kind] ?? 4;
 
@@ -186,11 +193,11 @@ export const GROUPS = {
     Beasts: ['horse', 'winged horse', 'unicorn', 'donkey', 'cow', 'sheep', 'goat', 'pig', 'boar', 'dog', 'cat', 'fox', 'wolf', 'stag', 'deer', 'rabbit', 'mouse', 'squirrel', 'bear', 'lion', 'crocodile', 'elephant', 'mammoth', 'dragon'],
     Birds: ['crow', 'gull', 'eagle', 'owl', 'swan', 'duck', 'hen'],
     People: ['villager', 'woman', 'child', 'farmer', 'knight', 'king', 'queen', 'wizard', 'witch', 'goblin', 'troll', 'giant', 'robot'],
-    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'lighthouse', 'treehouse', 'gates', 'bridge', 'carousel', 'ferris wheel', 'swing boat', 'helter-skelter'],
+    Buildings: ['house', 'cottage', 'barn', 'tower', 'ruin', 'windmill', 'watermill', 'clock tower', 'castle', 'lighthouse', 'treehouse', 'gates', 'bridge', 'carousel', 'ferris wheel', 'swing boat', 'helter-skelter', 'stall', 'hot dog stand', 'ice cream stand'],
     'On wheels': ['car', 'sports car', 'hot rod', 'electric car', 'go-kart', 'truck', 'van', 'jeep', 'motorbike', 'chopper', 'racing bike', 'bicycle', 'cart', 'hay cart', 'wagon', 'tractor', 'traction engine', 'steam roller', 'digger', 'fork lift', 'crane', 'walker', 'tank', 'cannon', 'ballista', 'harpoon gun', 'catapult', 'rails', 'train', 'carriage', 'coal wagon'],
     'Air and water': ['plane', 'jet', 'helicopter', 'airship', 'balloon', 'rocket', 'flying saucer', 'ship', 'boat', 'submarine', 'hovercraft'],
     Magic: ['staff', 'fire staff', 'frost staff', 'storm staff', 'wand', 'sword', 'potion of flight', 'potion of haste', 'potion of giants', 'potion of mice', 'potion of leaping', 'crystals', 'cauldron', 'orb', 'circle', 'portal', 'flying carpet', 'broom', 'gong', 'target'],
-    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'bench', 'rocking chair', 'swing', 'slide', 'zip wire', 'trampoline', 'clock', 'street clock', 'campfire', 'well', 'snowman', 'mushroom', 'jukebox', 'music box','piano','chest'],
+    'House and garden': ['tree', 'flowers', 'fountain', 'lantern', 'woodpile', 'haystack', 'earth heap', 'crate', 'barrel', 'pallet', 'table', 'feast', 'chess', 'garden chess', 'bench', 'rocking chair', 'swing', 'slide', 'zip wire', 'trampoline', 'clock', 'street clock', 'campfire', 'well', 'snowman', 'mushroom', 'jukebox', 'music box','piano','chest'],
 };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
