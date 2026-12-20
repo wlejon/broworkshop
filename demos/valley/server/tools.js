@@ -3,7 +3,9 @@
 // wrong with it is looked for before it answers (world/trial.js), and what it
 // looks like comes with the answer.
 import { shotsOf } from "/app/server/views.js";
-import { hourOf, landAbout, skyOf } from "/app/server/situation.js";
+import { hourOf, landAbout, skyOf, streamAt } from "/app/server/situation.js";
+import { KINDS, moduleOf, over, roomOf } from "/app/make/kinds.js";
+import { ROLES, WAYS, given, wrongWithDoes } from "/app/world/roles.js";
 import { errorResult, textResult } from "/lib/kit/agent.js";
 
 const string = (description) => ({ type: 'string', description }), number = (description) => ({ type: 'number', description });
@@ -19,17 +21,18 @@ const cited = (text, line) => (line && text.split('\n')[line - 1] !== undefined 
 /**
  * The tools over the world of `host` (world/host.js). `land()` is the land as
  * it lies, `visitor()` who is there, `paint(shots)` resolves to their pictures
- * or null, `onMade({ id, what, ok, says, ms, pictures })` is told of each change tried.
+ * or null, `become(self)` has the visitor be, ride or go otherwise (self.js),
+ * `onMade({ id, what, ok, says, ms, pictures })` is told of each change tried.
  * `drafts` holds what was last refused of each thing, { name, x, z, yaw, text }, for edit to mend.
  * `wish` is what is being seen to: { said, tries: how often each thing was tried for it }.
  */
-export function keeperTools(host, { land, visitor, paint, onMade = () => {}, drafts = new Map(), wish = { said: '', tries: new Map() } }) {
+export function keeperTools(host, { land, visitor, paint, become = () => {}, onMade = () => {}, drafts = new Map(), wish = { said: '', tries: new Map() } }) {
     /** Said after a change too many to one thing, so that what was asked for is not lost over it. */
     const enough = (id) => { const n = wish.tries.get(id) ?? 0; return n < TRIES || !wish.said ? '' : `\nThat was try ${n} at the ${id}. The visitor is waiting, and said: "${wish.said}" If anything of that is not there yet, make it now; if all of it is, leave the ${id} as it is and end.`; };
     const images = (pictures) => pictures.map((image) => ({ type: 'image', image }));
 
     /** Try a thing as `put` has it, and let it in if all is well: the answer, with pictures. */
-    async function make(id, put, alone = false) {
+    async function make(id, put, alone = false, seen = true) {
         const t0 = Date.now(), was = host.things[id], tell = (ok, says, pictures = []) => onMade({ id, what: was ? 'changed' : 'made', ok, says, ms: Date.now() - t0, pictures });
         // (What is refused is kept, so that a slip in it is mended and not the whole of it written again.)
         const keep = () => { drafts.set(id, { ...(was ?? {}), ...put }); return ' Your code is kept: mend it with edit, which changes what you have just written.'; };
@@ -62,6 +65,8 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
         if (report.told.length) says.push(`On trial, ${report.told.join('. ')}.`);
         if (notes.length) says.push(`Mind: ${notes.join('; ')}.`);
         if (report.tale.length) says.push(`The tale of those days: ${report.tale.slice(-6).join(' ')}`);
+        // (What is ready made is known to look well: nobody waits for pictures of it.)
+        if (!seen) { tell(true, report.told.join('. ')); return textResult(says.join('\n')); }
         const shots = shotsOf(id, { land: land(), size: report.size, looks: report.looks, sky: host.world.sky, visitor: visitor(), alive, seen: recipe.makes.length > 0 || !!recipe.beast }), pictures = await paint(shots);
         if (pictures) says.push(`The pictures: ${shots.map((s, i) => `${i + 1}, ${s.says}`).join('; ')}.`);
         tell(true, report.told.join('. '), pictures ?? []);
@@ -72,15 +77,76 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
     const none = (id) => errorResult(`there is no ${id} in the valley; there are ${[...Object.keys(host.things), ...host.rules].join(', ')}`);
     const places = { x: number('where it stands'), z: number('where it stands'), yaw: number('how it is turned, radians; 0 faces south (+z)') };
 
+    /** Where a new thing of `kind` goes that nobody said a place for: what it is drawn by, what they look at, or before them, no nearer than it has room. */
+    function placeFor(kind, does) {
+        const by = does.pulled && host.world.things[does.pulled.by], v = visitor(), l = land();
+        if (by) return { x: by.x - 3 * Math.sin(by.yaw), z: by.z - 3 * Math.cos(by.yaw), yaw: by.yaw };
+        const [x, z] = v?.at ?? [0, 20], dx = Math.sin(v?.yaw ?? 0), dz = -Math.cos(v?.yaw ?? 0), room = roomOf(kind), g = v?.gaze;
+        let far = g ? Math.hypot(g[0] - x, g[2] - z) : 0, at = far > 1 && far < 60 ? [(g[0] - x) / far, (g[2] - z) / far] : [dx, dz];
+        far = Math.max(room, far > 1 && far < 60 ? far : 8);
+        let [px, pz] = [x + far * at[0], z + far * at[1]];
+        for (let k = 1; k < 8 && Object.values(host.world.things).some((t) => Math.hypot(t.x - px, t.z - pz) < 0.5 * room); k++) { const off = room * 0.6 * Math.ceil(k / 2) * (k % 2 ? 1 : -1); [px, pz] = [x + far * at[0] - off * at[1], z + far * at[1] + off * at[0]]; }
+        if (KINDS[kind].wet) return streamAt(l, px, pz);
+        return { x: px, z: pz, yaw: Math.atan2(x - px, z - pz) + (['beast', 'cart'].includes(KINDS[kind].make) ? 1.1 : 0) };
+    }
+    const round2 = (v) => Math.round(v * 100) / 100;
+    /** Put a thing of `kind` there, or have the one there be otherwise. */
+    async function put({ id, kind, name, x, z, yaw, options, does }) {
+        if (!/^[a-z][\w-]{0,30}$/.test(id ?? '')) return errorResult('id must be one short word in lower case');
+        if (host.rules.includes(id)) return errorResult(`${id} is one of the valley's own rules: change it with edit`);
+        const was = host.things[id];
+        if (!was && !kind) return errorResult(`there is no ${id} yet: say its kind, one of ${Object.keys(KINDS).join(', ')}; or make it`);
+        if (kind && !KINDS[kind]) return errorResult(`there is no kind ${kind}; there are ${Object.keys(KINDS).join(', ')}. What is none of these is written with make`);
+        const same = was && (!kind || kind === was.kind), of = kind ?? was.kind ?? null;
+        if (options && !of) return errorResult(`${was.name} was written by hand and has no options: change its code with edit. Here you can only say what it does, its place and its name`);
+        const all = same ? over(was.options ?? {}, options) : options ?? {}, doing = given(same ? was.does : KINDS[of].does, does), wrong = wrongWithDoes(doing, (other) => other !== id && !!host.things[other]);
+        if (wrong) return errorResult(`it was not ${was ? 'changed' : 'put there'}: ${wrong}`);
+        const at = was ?? placeFor(of, doing);
+        let to = { x: round2(x ?? at.x), z: round2(z ?? at.z), yaw: round2(yaw ?? at.yaw) };
+        if (!was && of && KINDS[of].wet) { const s = streamAt(land(), to.x, to.z); to = { x: round2(s.x), z: round2(s.z), yaw: round2(s.yaw) }; }
+        return make(id, { name: name ?? (same ? was.name : KINDS[of].name), ...(of ? { text: moduleOf(of, all), kind: of, options: all } : {}), does: doing, ...(was && x === undefined && z === undefined && yaw === undefined ? {} : to) }, true, false);
+    }
+    /** What a role is and has, in a line. */
+    const roleSays = Object.entries(ROLES).map(([role, { says, has }]) => `${role} {${Object.keys(has).join(', ')}}: ${says}`).join('; ');
+
     return [
         {
+            name: 'put',
+            description: 'Put a ready-made thing in the valley in a moment, or change one that is there: say only what is to be otherwise. Always use it where there is a kind for what is asked, rather than make. It also gives anything that is there, made by hand too, something to do.',
+            parameters: { type: 'object', properties: { id: string('one short word for it, lower case; that of a thing that is there changes it'), kind: { type: 'string', enum: Object.keys(KINDS), description: 'needed for a new one' }, name: string('what a person would call it'), x: number('left out, where the visitor looks'), z: number('where it stands'), yaw: number('left out, it is turned to the visitor'), options: { type: 'object', description: "what is to be otherwise than usual, as the kit's maker of that kind takes it: {tint: [r,g,b], high: 2}" }, does: { type: 'object', description: `what it does, { role: {options} }, all options may be left out; null takes a role away. Most kinds have what suits them. ${roleSays}` } }, required: ['id'] },
+            execute: async (_, a) => put(a),
+        },
+        {
+            name: 'player',
+            description: 'Have the visitor themselves be something, ride or drive something, go faster, fly, or be elsewhere. They steer it with the keys they walk with, and see with its eyes.',
+            parameters: { type: 'object', properties: { as: string("what they become: the id of any thing that is there, or a kind, which is then made for it; 'self' makes them themselves again"), on: string('or the id of a thing they get on and drive; what draws it goes with it'), seat: string('which place on it'), how: { type: 'string', enum: [...WAYS, 'ride'], description: "how they go, if otherwise than usual for it: 'fly' lets anyone fly, themselves too; 'ride' has them carried where it goes by itself" }, speed: number('m/s'), run: number('m/s with shift'), eye: number('how high their eyes are, m: 1.6 a person, 0.1 a mouse, 20 a giant'), x: number('where they are to be'), z: number('where they are to be') } },
+            async execute(_, { as, on, seat, how, speed, run, eye, x, z }) {
+                let made = null;
+                const own = as === 'self' || as === 'visitor';
+                if (as && !own && !host.things[as]) {
+                    if (!KINDS[as]) return errorResult(`there is no ${as} in the valley, nor a kind of that name. Put or make it first, then have them be it`);
+                    const v = visitor(), id = as.replace(/\W/g, '-');
+                    if (!host.things[id]) { made = await put({ id, kind: as, ...(v?.at && !KINDS[as].wet ? { x: v.at[0], z: v.at[1], yaw: Math.PI - v.yaw } : {}) }); if (made.isError) return made; }
+                    as = id;
+                }
+                if (on && !host.things[on]) return none(on);
+                if (how !== undefined && ![...WAYS, 'ride'].includes(how)) return errorResult(`how must be one of ${[...WAYS, 'ride'].join(', ')}`);
+                for (const [k, v, least, most] of [['speed', speed, 0.1, 100], ['run', run, 0.1, 100], ['eye', eye, 0.02, 60], ['x', x, -500, 500], ['z', z, -500, 500]]) if (v !== undefined && !(Number.isFinite(v) && v >= least && v <= most)) return errorResult(`${k} must be a number from ${least} to ${most}`);
+                const self = { ...(as ? { as: own ? null : as, on: null, seat: null, how: null, speed: null, run: null, eye: null } : on ? { as: null, on, seat: null, how: null, speed: null, run: null, eye: null } : {}), ...(seat ? { seat } : {}), ...(how ? { how } : {}), ...(speed ? { speed, run: run ?? 2.5 * speed } : {}), ...(run ? { run } : {}), ...(eye ? { eye } : {}), ...(x !== undefined && z !== undefined ? { at: [x, z] } : {}) };
+                if (!Object.keys(self).length) return errorResult('say what they are to be, or be on, or how they are to go');
+                become(self);
+                const flies = (how ?? host.things[as ?? on]?.does?.drives?.how) === 'fly';
+                return textResult(`${own ? 'They are themselves again.' : as ? `They are ${host.things[as].name} now, and see with its eyes.` : on ? `They are on ${host.things[on].name} now${how === 'ride' ? ', and are carried where it goes' : ', and drive it'}.` : 'So it is.'} W, A, S and D go where they look, shift is faster${flies ? ', space rises and X sinks' : ''}; C shows them from behind${as || on ? '; E ends it' : ''}.`);
+            },
+        },
+        {
             name: 'make',
-            description: 'Make a thing in the valley, or make one there anew from its first line. It is tried first; you are told how it went and shown pictures.',
+            description: 'Write a thing for the valley that there is no kind for, or make one there anew from its first line. It is tried first; you are told how it went and shown pictures.',
             parameters: { type: 'object', properties: { id: string('one short word for it, lower case; that of a thing that is there replaces it'), name: string('what a person would call it, like "the stone bridge"'), ...places, code: string('the whole module, JavaScript') }, required: ['id', 'name', 'x', 'z', 'code'] },
             async execute(_, { id, name, x, z, yaw = 0, code }) {
                 if (!/^[a-z][\w-]{0,30}$/.test(id)) return errorResult('id must be one short word in lower case');
                 if (host.rules.includes(id)) return errorResult(`${id} is one of the valley's own rules: change it with edit`);
-                return make(id, { name, x, z, yaw, text: code });
+                return make(id, { name, x, z, yaw, text: code, kind: undefined, options: undefined, does: undefined });
             },
         },
         {
@@ -97,7 +163,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
                     while (host.things[`${stem}${n}`]) n++;
                     const own = `${stem}${n}`, t0 = Date.now(), told = (ok, says) => onMade({ id: own, what: 'copied', ok, says, ms: Date.now() - t0, pictures: [] });
                     try {
-                        const t = await host.try({ thing: own, put: { name: thing.name, text: thing.text, x, z, yaw } }), wrong = t.report.notes.filter((m) => m.wrong).map((m) => m.wrong);
+                        const t = await host.try({ thing: own, put: { name: thing.name, text: thing.text, kind: thing.kind, options: thing.options, does: thing.does, x, z, yaw } }), wrong = t.report.notes.filter((m) => m.wrong).map((m) => m.wrong);
                         if (wrong.length) { t.drop(); throw new Error(wrong.join('; ')); }
                         await t.keep();
                         ids.push(own);
@@ -122,7 +188,7 @@ export function keeperTools(host, { land, visitor, paint, onMade = () => {}, dra
                     if (times !== 1) return errorResult(times ? `that piece occurs ${times} times in ${id}: give more of it, so that it is the only one` : `that piece is not in ${id} as you wrote it: read it, and copy it exactly`);
                     to = text.replace(find, () => replace ?? '');
                 }
-                if (!rule) return make(id, { ...(drafts.get(id) ?? {}), text: to, ...(x !== undefined ? { x } : {}), ...(z !== undefined ? { z } : {}), ...(yaw !== undefined ? { yaw } : {}) }, alone === true);
+                if (!rule) return make(id, { ...(drafts.get(id) ?? {}), text: to, ...(to !== text ? { kind: undefined, options: undefined } : {}), ...(x !== undefined ? { x } : {}), ...(z !== undefined ? { z } : {}), ...(yaw !== undefined ? { yaw } : {}) }, alone === true);
                 const t0 = Date.now(), tell = (ok, says) => onMade({ id, what: 'changed', ok, says, ms: Date.now() - t0, pictures: [] });
                 try { await host.change({ rule: id, text: to }); tell(true, 'a rule'); return textResult(`The rule ${id} is changed. It held through a day and a week on trial.`); }
                 catch (e) { tell(false, e.message); return errorResult(`the rule ${id} is as it was. ${e.line ? `Line ${e.line}: ` : ''}${e.message}${cited(to, e.line)}`); }

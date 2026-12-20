@@ -12,23 +12,34 @@ const shownOf = ({ text, ...thing }) => thing;
 
 /**
  * Let pages join the world of `host` (world/host.js) at `port` of `address`,
- * and keep it going. onSay(text, visitor) is called when a visitor says something in words,
- * onVoice(pcm, visitor) when one says it aloud,
+ * and keep it going. onSay(text, visitor, who) is called when a visitor says something in words,
+ * onVoice(pcm, visitor, who) when one says it aloud,
  * onStop() when one wants whoever works for them to stop, onJoin(role) when one has come.
- * Returns { port, tell(message), visitor (the one who spoke or came last:
- * { at, yaw, gaze } or null), paint(ask) -> [{ data, width, height }] or null
+ * Returns { port, tell(message), tellOne(who, message), visitor (the one who spoke or came last:
+ * { at, yaw, gaze, self, driven } (net/far.js) or null), visitorOf(who), paint(ask) -> [{ data, width, height }] or null
  * without a painter, hasPainter, close() }.
  */
 export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onVoice, onStop, onJoin } = {}) {
     const server = new WebSocketServer({ port, host: address }), all = new Map(), paints = new Map();
-    let last = null, next = 1, seen = null, grown = null, taleEnd = null;
+    let last = null, next = 1, came = 0, seen = null, grown = null, taleEnd = null;
     const send = (socket, m) => { if (socket.readyState === 1) socket.send(typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)); };
     const tell = (m) => { const text = JSON.stringify(m); for (const [s, c] of all) if (c.role) send(s, text); };
     const recordOf = () => ({ course: host.course, things: Object.fromEntries(Object.entries(host.things).map(([id, t]) => [id, shownOf(t)])), past: host.past.slice(-20), ahead: host.ahead.slice(-20) });
-    const painter = () => [...all].find(([, c]) => c.role === 'painter')?.[0] ?? null;
+    /** The client that goes by `who`, or if it is gone the one who spoke or came last. */
+    const clientOf = (who) => [...all.values()].find((c) => c.who === who) ?? last;
+    /** Where visitors have the things they are or drive, by id; only what can be so. */
+    const drivenNow = () => {
+        const driven = {}, fine = (v, most) => Number.isFinite(v) && Math.abs(v) <= most;
+        for (const { here } of all.values()) for (const [id, d] of Object.entries(here?.driven ?? {})) if (host.things[id] && d && fine(d.x, 550) && fine(d.z, 550) && fine(d.y, 390) && d.y > -19 && fine(d.yaw, 1e6)) {
+            const { air } = d;
+            driven[id] = { x: d.x, y: d.y, z: d.z, yaw: d.yaw, going: fine(d.going, 100) ? d.going : 0, turn: fine(d.turn, 20) ? d.turn : 0, air: air && fine(air.bank, 4) && fine(air.climb, 4) && fine(air.flap, 4) ? { bank: air.bank, climb: air.climb, flap: air.flap } : null };
+        }
+        return driven;
+    };
+    const painter = () =>[...all].find(([, c]) => c.role === 'painter')?.[0] ?? null;
 
     server.on('connection', (socket) => {
-        const client = { role: null, here: null };
+        const client = { role: null, here: null, who: ++came, socket };
         socket.binaryType = 'arraybuffer';
         all.set(socket, client);
         socket.onclose = () => {
@@ -39,7 +50,7 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
         socket.onmessage = async ({ data }) => {
             if (typeof data !== 'string') {
                 const { head, parts } = unpackBytes(data);
-                if (head.voice) { last = client; onVoice?.(unpackSound(parts[0]).subarray(0, LONGEST * SPEECH), client.here); return; }
+                if (head.voice) { last = client; onVoice?.(unpackSound(parts[0]).subarray(0, LONGEST * SPEECH), client.here, client.who); return; }
                 const p = paints.get(head.painted);
                 paints.delete(head.painted);
                 p?.done(parts.map((d) => ({ data: d, width: head.width, height: head.height })));
@@ -51,7 +62,8 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
                 onJoin?.(m.hello);
                 send(socket, { world: { ...host.world, faults: undefined, grass: packGrass(host.world.grass), tale: host.world.tale.slice(-20) }, record: recordOf(), recipes: host.recipes, since: host.since });
             } else if (m.here) { client.here = m.here; last ??= client; }
-            else if (m.say) { last = client; onSay?.(m.say.slice(0, 2000), client.here); }
+            else if (m.say) { last = client; onSay?.(m.say.slice(0, 2000), client.here, client.who); }
+            else if (m.press) host.press(m.press, m.label);
             else if (m.stop) onStop?.();
             else if (m.skip > 0) host.skip(Math.min(m.skip, 30 * 86400));
             else if (m.undo || m.redo) {
@@ -72,7 +84,7 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
 
     const timer = setInterval(() => {
         // (Where one is, if one is among what goes on; the herd minds the one who spoke last.)
-        host.go(last?.here?.at ?? null);
+        host.go(last?.here?.at ?? null, drivenNow());
         const { world } = host;
         if (world === seen) return;
         seen = world;
@@ -85,6 +97,8 @@ export function createHub(host, { port = PORT, address = '127.0.0.1', onSay, onV
     const hub = {
         port: server.address().port,
         tell,
+        tellOne(who, m) { const c = clientOf(who); if (c) send(c.socket, m); },
+        visitorOf: (who) => clientOf(who)?.here ?? null,
         /** Have every visitor hear `samples`, the keeper's voice. */
         sound(samples, rate) { const all1 = packBytes({ spoken: rate }, [packSound(samples)]); for (const [s, c] of all) if (c.role === 'visitor') send(s, all1); },
         get visitor() { return last?.here ?? null; },

@@ -3,7 +3,9 @@
 // and what they are about. Nothing is built by hand here: it is asked for.
 import { clipPlayer, micRecorder } from "/lib/kit/audio.js";
 import { SPEECH } from "/app/net/wire.js";
-import { standing, topAt } from "/app/world/solid.js";
+import { createPanels } from "/app/panels.js";
+import { createSelf } from "/app/self.js";
+import { topAt } from "/app/world/solid.js";
 
 const $ = (id) => document.getElementById(id);
 const PHASES = [[5, 'night'], [8, 'early'], [11, 'morning'], [15, 'midday'], [18.5, 'afternoon'], [20.5, 'evening'], [22, 'dusk'], [24, 'night']];
@@ -18,7 +20,7 @@ export function long(s) {
 
 /** The hands on `place`, over its `canvas`. */
 export function createHands(place, canvas) {
-    const { host, cam, land, things } = place, keys = new Set(), typed = $('typed');
+    const { host, cam, land } = place, keys = new Set(), typed = $('typed'), self = createSelf(place);
     let saysUntil = 0, beat = 0;
 
     const told = (id, text, s) => { $(id).textContent = text; $('told').classList.add('shown'); saysUntil = performance.now() + 1000 * s; };
@@ -34,6 +36,7 @@ export function createHands(place, canvas) {
         heard(text);
         if (host.far) host.say(text); else say('There is nobody here to hear you: this valley is on its own.');
     };
+    const panels = createPanels(place, self, speak);
     // Held down, V listens: let go, and what was said goes to the keeper, whose voice breaks off for it.
     const mic = micRecorder({ rate: SPEECH, agc: true }), voice = clipPlayer();
     const listen = () => {
@@ -74,6 +77,9 @@ export function createHands(place, canvas) {
         if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey) { if (place.sound && !e.repeat) { place.sound.mute(); say(place.sound.muted ? 'The valley is silent: M lets it be heard again.' : 'The valley can be heard.'); } return; }
         if (e.key === 'Escape') { if (host.far) host.stop(); return; }
         if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { doing(e.shiftKey ? host.redo() : host.undo(), (c) => `${e.shiftKey ? 'Done again' : 'Undone'}: ${c.says}.`); return; }
+        if (e.key.toLowerCase() === 'e' && !e.repeat) { self.mount(); return; }
+        if (e.key.toLowerCase() === 'c' && !e.repeat && !e.ctrlKey && !e.metaKey) { self.turnAbout(); return; }
+        if (e.key === ' ') e.preventDefault();
         keys.add(e.key.toLowerCase());
     });
     addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'v') heed(); keys.delete(e.key.toLowerCase()); });
@@ -92,7 +98,7 @@ export function createHands(place, canvas) {
 
     /** The place looked at, [x, y, z]: the land, the water, or what stands on it; null for the sky. */
     const gaze = () => {
-        const c = Math.cos(cam.pitch), d = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c], { solids } = things;
+        const c = Math.cos(cam.pitch), d = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c], { solids } = self;
         for (let t = 0.5, i = 0; t < 250 && i < 300; i++) {
             const [x, y, z] = cam.eye.map((v, k) => v + t * d[k]), over = y - topAt(solids, x, z, Math.max(0, land.landAt(x, z)));
             if (over < 0.03) return [x, y, z];
@@ -101,7 +107,7 @@ export function createHands(place, canvas) {
         return null;
     };
 
-    let shown = '', looked = 0;
+    let shown = '', looked = 0, gazed = null, hinted = '';
     return {
         say, speak, gaze,
         /** The valley is in sight: say how long it was alone, and what came about. */
@@ -112,25 +118,17 @@ export function createHands(place, canvas) {
             else if (seconds > 60) say(`You were away ${long(seconds)}. ${tale.slice(-4).map((t) => t.says).join(' ') || 'Nothing much came about.'}`, 18);
             $('hands').classList.add('shown');
         },
-        /** Walk as the keys say, dt s on: over what is built, and not through it. */
-        walk(dt, tread) {
-            const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), r = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), { solids } = things;
-            const [x0, , z0] = cam.eye, under = (x, z) => standing(solids, x, z, cam.feet, tread(x, z));
-            if (f || r) {
-                // (One walks with wide eyes, whatever was looked at from afar.)
-                cam.fov += (46 - cam.fov) * Math.min(1, 3 * dt);
-                const step = (keys.has('shift') ? 5 : 1.8) * dt, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), dx = step * (s * f + c * r), dz = step * (-c * f + s * r), stuck = under(x0, z0).blocked;
-                // (Along what is in the way, if not through it; and out of it, if one is in it already.)
-                for (const [x, z] of [[x0 + dx, z0 + dz], [x0 + dx, z0], [x0, z0 + dz]]) if (stuck || !under(x, z).blocked) { cam.eye = [x, cam.eye[1], z]; break; }
-            }
-            const { y } = under(cam.eye[0], cam.eye[2]);
-            cam.feet += (y - cam.feet) * Math.min(1, dt * 12);
-            cam.eye = [cam.eye[0], cam.feet + cam.up, cam.eye[2]];
-        },
+        self, panels,
+        /** Go as the keys say, dt s on (self.js). */
+        walk: (dt, tread) => self.go(dt, keys, tread),
         update() {
             const { time } = host.world, h = time / 3600 % 24, now = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}|${PHASES.find(([to]) => h < to)[1]}`, t = performance.now();
             if (now !== shown) { shown = now; [$('hour').textContent, $('phase').textContent] = now.split('|'); }
-            if (host.far && t - looked > 150) { looked = t; host.here({ at: [cam.eye[0], cam.eye[2]], yaw: cam.yaw, gaze: gaze() }); }
+            if (host.far && t - looked > 150) { looked = t; gazed = gaze(); }
+            if (host.far) host.here({ at: self.at, yaw: cam.yaw, gaze: gazed, self: self.other || self.self.how ? self.self : null, driven: self.driven });
+            panels.update();
+            const { hint } = self;
+            if (hint !== hinted) $('keys').textContent = hinted = hint;
             place.sound?.hush(mic.recording ? 0.04 : t < speaks ? 0.45 : 1);
             const busy = $('about').classList.contains('shown');
             if (saysUntil && t > saysUntil) { saysUntil = 0; $('told').classList.remove('shown'); }

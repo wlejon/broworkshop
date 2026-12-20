@@ -12,6 +12,7 @@ import { wantFigure } from "/app/make/figure.js";
 import { balloon } from "/app/make/balloon.js";
 import { bird } from "/app/make/bird.js";
 import { bridge } from "/app/make/bridge.js";
+import { cart } from "/app/make/cart.js";
 import { castle } from "/app/make/castle.js";
 import { lute } from "/app/make/lute.js";
 import { string } from "/app/make/string.js";
@@ -223,6 +224,11 @@ export function createKit({ ground, water = 0, seed = 1 }) {
             nightly = true;
             if (part) throw new Error(`a ship is not made inside a part (${part})`);
             return ship(kit, o ?? {}, want, say);
+        },
+        /** A cart or a wagon whose wheels turn (make/cart.js). Returns how high its floor is and how far before it it is hitched. */
+        cart(o) {
+            if (part) throw new Error(`a cart is not made inside a part (${part})`);
+            return cart(kit, o ?? {}, want, say);
         },
         /** A hot air balloon with its basket (make/balloon.js). Returns its heights. */
         balloon(o) {

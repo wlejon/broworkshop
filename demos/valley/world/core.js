@@ -10,6 +10,7 @@ import { createKit } from "/app/make/kit.js";
 import { kindOf, placesOn } from "/app/make/bodies.js";
 import { POSES } from "/app/make/figure.js";
 import { CELL, builtAt, coveredAt, standing, topAt } from "/app/world/solid.js";
+import { ROLES, rolls, stepWith, wrongWithDoes, wrongWithPanel } from "/app/world/roles.js";
 import { report } from "/app/world/trial.js";
 
 /** s a moment is, and the longest time gone through moment by moment: more is passed over in slices. */
@@ -46,6 +47,8 @@ export function start(rules, things) {
             land, meadow, solids,
             /** Where a visitor is, [x, z], or null while none is there. */
             visitor: null,
+            /** Where visitors have the things that they are or drive, by id: { x, y, z, yaw, going, turn, air, stride }. */
+            driven: {},
             /** The next of the world's chances, 0 to 1: the same world goes on the same way. */
             chance() {
                 let t = world.chance = (world.chance + 0x6D2B79F5) >>> 0;
@@ -115,6 +118,7 @@ export function start(rules, things) {
         const stand = (x, z, y = 1e3) => (y > 900 ? topAt(solids, x, z, land.landAt(x, z)) : standing(solids, x, z, y, land.landAt(x, z)).y);
         return {
             get time() { return world.time; },
+            get tale() { return world.tale; },
             get hour() { return world.time / 3600 % 24; },
             /** 0 by day to 1 by night. */
             get night() { return darkAt(world.time / 3600 % 24); },
@@ -159,7 +163,7 @@ export function start(rules, things) {
                 for (let k = within ? 11 : 0; k <= 10; k++) { const off = k * 0.28; if (ok(way + side * off, Math.min(0.9, far))) { a = way + side * off; break; } if (ok(way - side * off, Math.min(0.9, far))) { a = way - side * off; m.side = -side; break; } if (k === 10) { m.going = 0; m.turn = 0; return false; } }
                 const bend = bent(a - m.yaw), most = speed > 2 ? 3 : 1.8;
                 m.turn = clamp(3 * bend, -most, most);
-                m.yaw += m.turn * dt;
+                m.yaw = bent(m.yaw + m.turn * dt);
                 m.going = speed * smooth(1.9, 0.5, Math.abs(bend)) * Math.min(1, 0.3 + far);
                 const x = m.x + m.going * dt * Math.sin(m.yaw), z = m.z + m.going * dt * Math.cos(m.yaw), s = standing(solids, x, z, m.y, land.landAt(x, z), Math.min(1.4, placed.get(id).tall));
                 if ((within || !s.blocked) && land.landAt(x, z) > -wades) { m.x = x; m.z = z; m.y = s.y; m.stride = (m.stride ?? 0) + m.going * dt; } else m.going = 0;
@@ -254,7 +258,7 @@ export function start(rules, things) {
                 if (m.air) m.air = { bank: 0, climb: 0, flap: 1 };
                 m.going = 0;
                 m.turn = to ? clamp(3 * bent(Math.atan2((to.x ?? to[0]) - m.x, (to.z ?? to[1]) - m.z) - m.yaw), -1.8, 1.8) : 0;
-                m.yaw += m.turn * dt;
+                m.yaw = bent(m.yaw + m.turn * dt);
             },
         };
     };
@@ -270,8 +274,17 @@ export function start(rules, things) {
     });
 
     /** The thing `id` begun anew as `at` has it: { code, made: its recipe, place }; `rough`, as much of it as goes right. */
-    const begun = (land, id, { x, y, z, yaw, seed }, rough = false) => {
-        const code = things[id]();
+    const begun = (land, id, { x, y, z, yaw, seed, does }, rough = false) => {
+        const code = things[id](), roles = Object.keys(does ?? {});
+        // (One that nothing has go about is where it was put; and one that only has doors to open is always there.)
+        code.stands = !code.step && !roles.some((r) => ROLES[r]?.goes);
+        code.stays = code.stands && !roles.includes('drives');
+        if (roles.length) {
+            // (What it has to do with may have been taken away since: then it does nothing about it.)
+            const wrong = wrongWithDoes(does);
+            if (wrong) throw new Error(wrong);
+            code.step = stepWith(does, code.step, () => placed.get(id));
+        }
         const c = Math.cos(yaw), s = Math.sin(yaw), base = y ?? Math.max(0, land.landAt(x, z));
         const { kit, recipe } = createKit({ seed, water: -base, ground: (lx, lz) => land.landAt(x + lx * c + lz * s, z + lz * c - lx * s) - base });
         // (What only makes something happen has nothing to be seen.)
@@ -288,8 +301,8 @@ export function start(rules, things) {
         const size = made.beast ? kindOf(made.beast).size(made.beast) : wide;
         const me = world.things[id] = was ?? { ...place };
         // (One that stands is where it was put; one that goes about is where it has got to.)
-        if (!code.step) Object.assign(me, place);
-        const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, shut, strays, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
+        if (code.stays) Object.assign(me, place);
+        const p = { name: at.name, me, code, recipe: made, solid, size, triangles, hangs, shut, strays, does: at.does, home: place, tall: Math.min(2, Math.max(0.4, size[1])), view: null, fault: null, spent: 0, steps: 0 };
         placed.set(id, p);
         if (!made.beast) solids.push(solid);
         p.view = viewOf(id);
@@ -300,15 +313,33 @@ export function start(rules, things) {
 
     /** A thing's own turn: one that fails stands still from then on, and is told of. */
     const turn = (id, p, seconds, how) => {
+        const by = about.driven[id], inWay = about.solids.indexOf(p.solid);
+        if (by) {
+            // (It goes as its driver has it, and from there goes on by itself when it is let go.)
+            const { x, y, z, yaw, going = 0, turn = 0, air = null } = by, home = p.me.home && { home: { ...p.me.home, x, z } };
+            if (p.me.riding?.seat !== undefined) delete p.me.seat;
+            delete p.me.riding;
+            Object.assign(p.me, { x, y, z, yaw: bent(yaw), going, turn, air, stride: (p.me.stride ?? 0) + going * seconds, head: 0, look: 0, pose: null, lie: false, shown: true, to: null, ...home });
+            p.flown = !!air;
+            rolls(p.me, p.recipe);
+            if (inWay >= 0) about.solids.splice(inWay, 1);
+            return;
+        }
+        // (Let go in the air, what has wings comes down first.)
+        if (p.flown && !p.fault) {
+            if ((p.recipe.bird || p.recipe.beast?.wings) && how === 'step' && !p.does?.circles && !p.view.alight(p.me, 7, seconds)) return;
+            p.flown = false;
+        }
         if (p.fault || !p.code[how]) return;
         try {
             const t = Date.now();
             if (p.me.riding?.seat !== undefined) delete p.me.seat;
             delete p.me.riding;
             p.code[how](p.me, p.view, seconds);
+            delete p.me.pressed;
             p.spent += Date.now() - t;
             p.steps++;
-            const { pose } = p.me, wrong = wrongWithMe(p.me) ?? (pose && p.recipe.beast?.upright && !POSES.includes(pose) ? `a figure has no pose ${pose}; it has ${POSES.join(', ')}` : null);
+            const { pose } = p.me, wrong = wrongWithMe(p.me) ?? (pose && p.recipe.beast?.upright && !POSES.includes(pose) ? `a figure has no pose ${pose}; it has ${POSES.join(', ')}` : null) ?? wrongWithPanel(p.me.panel);
             if (wrong) throw new Error(`after ${how}(), ${wrong}`);
             // (What goes about is in nobody's way: only what stands where it was put is.)
             const at = about.solids.indexOf(p.solid);
@@ -378,9 +409,14 @@ export function start(rules, things) {
             sound();
             return { world: whole(), bears: { can: about.meadow.can, edge: about.meadow.edge }, recipes: Object.fromEntries([...placed].map(([id, p]) => [id, p.recipe])) };
         },
-        /** Go on s seconds with the visitor at `visitor`. `all` asks for all of the world, not only what moves. */
-        go({ seconds, visitor, all }) {
+        /**
+         * Go on s seconds with the visitor at `visitor`, and what visitors are or drive where they have it, `driven`;
+         * `pressed` is what was pressed on panels, [[id, label]]. `all` asks for all of the world, not only what moves.
+         */
+        go({ seconds, visitor, driven = {}, pressed = [], all }) {
             about.visitor = visitor;
+            about.driven = driven;
+            for (const [id, label] of pressed) if (world.things[id]) world.things[id].pressed = label;
             go(seconds);
             sound();
             return all ? whole() : moving();

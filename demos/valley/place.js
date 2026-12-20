@@ -202,7 +202,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
     let last = performance.now(), told = host.world, age = 0, hour = -1, white = '';
     place.update = (dt) => {
         const { eye } = cam;
-        host.go(cam.up < 6 ? [eye[0], eye[2]] : null);
+        host.go(cam.up < 6 ? hands.self.at : null, hands.self.driven);
         const world = place.posed ?? host.world;
         // (A world that is posed, and just now, is all there at once: nothing eases into its place.)
         if (place.hurry > 0) { place.hurry--; dt = 2; }
@@ -224,7 +224,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
         clouds.update(dt, breeze.way, eye);
         herd.follow(world.herd, age, Math.min(dt, 0.1));
         sketches.update(dt, darkAt(h));
-        things.update(place.posed ? world.things : sketches.among(world.things), dt, wet, age, breeze, grey, darkAt(h));
+        things.update(place.posed ? world.things : sketches.among(hands.self.among(world.things)), dt, wet, age, breeze, grey, darkAt(h));
         footing.tidy();
         if (world.grown !== drawn) regrow();
         place.sound?.update(Math.min(dt, 0.1), world, breeze.strength);

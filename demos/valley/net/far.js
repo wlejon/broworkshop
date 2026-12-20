@@ -4,7 +4,7 @@
 import { packBytes, packSound, unpackBytes, unpackGrass, unpackSound } from "/app/net/wire.js";
 
 /** ms between tries to come back to a server that is gone, and between tellings of where one is. */
-const AGAIN = 1500, TELLS = 150;
+const AGAIN = 1500, TELLS = 95;
 
 /**
  * Join the world at `url`, a ws:// address, as a 'visitor' or its 'painter'
@@ -12,8 +12,10 @@ const AGAIN = 1500, TELLS = 150;
  *
  *  far               true
  *  say(text)         say something in the valley; stop() whoever is at work on it
- *  here({ at, yaw, gaze })  where one stands, [x, z], and the place one looks at, [x, y, z]
- *  onHear(what)      what is said and done there: { heard }, { says, done }, { doing }, { leaves } (what it was making, for something else), { idle }
+ *  here({ at, yaw, gaze, self, driven })  where one stands, [x, z], the place one looks at, [x, y, z], what one is or is on, and where one has what one drives (self.js)
+ *  press(id, label)  press a button on the panel of the thing `id`
+ *  onSelf(self)     called when one is to be something, or go, otherwise (self.js)
+ *  onHear(what)     what is said and done there: { heard }, { says, done }, { doing }, { leaves } (what it was making, for something else), { idle }
  *  onVoice(pcm, rate)  the keeper's voice, saying what it says
  *  onAsk(message)   for the painter: what it is asked; send(message) its answer
  */
@@ -37,13 +39,14 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
         get ahead() { return record.ahead; },
         /** Whether the server is there. */
         get joined() { return socket?.readyState === 1; },
-        onChange: null, onTrouble: null, onHear: null, onVoice: null,
+        onChange: null, onTrouble: null, onHear: null, onVoice: null, onSelf: null,
         get onAsk() { return onAsk; },
         set onAsk(fn) { onAsk = fn; for (const ask of early.splice(0)) fn(ask); },
         send, ask,
         go() {},
         here(now) { me = now; const t = performance.now(); if (t - toldAt > TELLS) { toldAt = t; send({ here: me }); } },
         say: (text) => send({ say: String(text) }),
+        press: (id, label) => send({ press: id, label }),
         /** Say it aloud: `pcm` is the sound of it, floats at wire.js's SPEECH. */
         speak: (pcm) => send(packBytes({ voice: true }, [packSound(pcm)])),
         stop: () => send({ stop: true }),
@@ -72,7 +75,8 @@ export function joinWorld(url, { role = 'visitor' } = {}) {
             record = { course: course ?? record.course, things, past, ahead };
             if (m.change.state) world = { ...world, things: m.change.state };
             host.onChange?.({ course, thing });
-        } else if (m.trouble) host.onTrouble?.(new Error(m.trouble));
+        } else if (m.self) host.onSelf?.(m.self);
+        else if (m.trouble) host.onTrouble?.(new Error(m.trouble));
         else if (m.answer !== undefined) {
             const w = asked.get(m.id);
             asked.delete(m.id);

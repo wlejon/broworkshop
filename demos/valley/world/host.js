@@ -28,11 +28,12 @@ const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id,
  * to go through a trial or a long time. Resolves to the world's host:
  *
  *  world        the world as last heard of (its `grass` and `tale` up to 2 s old)
- *  things       { id: { name, text, x, z, yaw, seed, made } }: what has been put in it; recipes: what each is made of, by id
+ *  things       { id: { name, text, x, z, yaw, seed, made, does, kind, options } }: what has been put in it, what it `does` (roles.js), and the `kind` it is and with what `options`, if it is a ready-made one (make/kinds.js); recipes: what each is made of, by id
  *  course       the stream's moves (land.js)
  *  rule(name)   a rule's text, shipped(name) as it came; `rules` their names; changed(name) whether it is as it came no more
  *  since        { seconds, tale, mended }: how long nobody was here, what came about, what had to be put back
- *  go(visitor)  let the time that has passed go by, the visitor at [x, z] or null
+ *  go(visitor, driven)  let the time that has passed go by, the visitor at [x, z] or null, and the things that visitors are or drive where they have them, { id: { x, y, z, yaw, going, turn, air } }
+ *  press(id, label)  a button on the panel of the thing `id` was pressed: its step() finds it in me.pressed
  *  skip(s)      let s seconds more go by
  *  try(what, from)  what a change would come to (seen by one who stands at `from`, [x, z], if it is asked for by one), nothing changed: { report (trial.js), recipe, keep(), drop() }, or rejects with a ChangeError
  *  change(what) { rule, text }, { thing: id, put: { name, text, x, z, yaw } or null } or { course }: tried, and resolves when it is so
@@ -162,9 +163,9 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     };
 
     /** One step of the running world: s seconds of it, up to the time `at`. */
-    const step = async (seconds, visitor, all, at) => {
+    const step = async (seconds, visitor, all, at, more = {}) => {
         try {
-            const got = await runner.ask('go', { seconds, visitor, all }, seconds > 60 ? TRIAL : ANSWER);
+            const got = await runner.ask('go', { seconds, visitor, all, ...more },seconds > 60 ? TRIAL : ANSWER);
             gone = at;
             if (all) keep(got, at); else { hear(got.faults); world = { ...got, grass: world.grass, tale: world.tale }; }
         } catch (e) {
@@ -182,7 +183,9 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         return done;
     };
 
-    host.go = (visitor = null) => {
+    let pressed = [];
+    host.press = (id, label) => { if (record.things[id] && pressed.length < 20) pressed.push([id, String(label).slice(0, 80)]); };
+    host.go = (visitor = null, driven = {}) => {
         if (asking || closed) return;
         const at = now();
         // (A clock put back is no time at all.)
@@ -190,7 +193,7 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         const seconds = (at - gone) / 1000 + owed;
         if (seconds < TICK) return;
         owed = 0;
-        asking = step(seconds, visitor, at - wholeAt >= WHOLE || seconds > 60, at).then(() => {
+        asking = step(seconds, visitor, at - wholeAt >= WHOLE || seconds > 60, at, { driven, pressed: pressed.splice(0) }).then(() => {
             asking = null;
             if (now() - savedAt > SAVES) save();
         });
@@ -206,18 +209,25 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     });
 
     /** What the world would be by `to` ({ rules, course, things }): tried on a copy, and how to make it so. */
+    /** `state` without where the things are that `to` puts elsewhere than they were put: they begin there. */
+    const putIn = (state, to) => {
+        if (!state?.things) return state;
+        const moved = ([id, t]) => { const was = record.things[id]; return was && ['x', 'z', 'yaw'].some((k) => was[k] !== t[k]); };
+        const gone = new Set(Object.entries(to.things).filter(moved).map(([id]) => id));
+        return gone.size ? { ...state, things: Object.fromEntries(Object.entries(state.things).filter(([id]) => !gone.has(id))) } : state;
+    };
     const tried = async (to, id = null, from = null) => {
         const wrong = wrongWith(to.course);
         if (wrong) throw new ChangeError(wrong);
         const next = createRunner(sources(to.rules), to.things);
         try {
-            const { recipes: made } = await open(next, kept, to), report = await next.ask('trial', { of: id, from }, TRIAL);
+            const { recipes: made } = await open(next, putIn(kept, to), to), report = await next.ask('trial', { of: id, from }, TRIAL);
             return {
                 report, recipes: made,
                 drop: () => next.end(),
                 keep: () => alone(async () => {
                     const at = now(), whole = await runner.ask('go', { seconds: Math.max(0, at - gone) / 1000, visitor: null, all: true }, TRIAL);
-                    const got = await open(next, whole, to);
+                    const got = await open(next, putIn(whole, to), to);
                     runner.end();
                     runner = next;
                     gone = at;

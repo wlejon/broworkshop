@@ -1,0 +1,204 @@
+// self.js — who one is in the valley, and how one goes about in it: on one's
+// own feet, as any thing that is there, or on one and driving it. What one is
+// or drives goes here at once as the keys say, and the world has it where one
+// has it (hub.js, core.js); what it draws comes after it here too.
+import { beastEye } from "/app/make/beast.js";
+import { placesOn } from "/app/make/bodies.js";
+import { hitchOf, rolls, trails } from "/app/world/roles.js";
+import { fullAt, standing, topAt } from "/app/world/solid.js";
+
+const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/** One's own: how high one's eyes are, m, and how fast one walks and runs, m/s. */
+const EYE = 1.6, WALK = 1.8, RUN = 5;
+/** How fast things go that nobody has said it of, by how they go. */
+const PACES = { walk: [1.6, 6], roll: [1.5, 5], fly: [7, 16], sail: [2, 6] };
+/** m within which one can get on a thing, from its side; how high over the ground one can fly. */
+const REACH = 2.2, HIGHEST = 160;
+
+/** One in `place` (place.js). */
+export function createSelf(place) {
+    const { host, cam, land, things } = place, all = new Map();
+    /** What one is: the thing `as`, or on the thing `on` at `seat`; and how one goes, if otherwise than is usual. */
+    const self = { as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null };
+    let behind = false, off = 0, turned = null;
+
+    const there = (id) => Boolean(id && host.things[id] && host.recipes[id]);
+    const winged = (id) => Boolean(host.recipes[id]?.bird || host.recipes[id]?.beast?.wings);
+    /** What goes when one drives `id`: what draws it, if something does. */
+    const leads = (id) => { for (let k = 0, by; k < 4 && (by = host.things[id]?.does?.pulled?.by) && there(by); k++) id = by; return id; };
+    const held = () => self.as ?? self.on;
+    /** The thing one has in hand, or null: none, if one is only carried. */
+    const driven = () => (held() && self.how !== 'ride' ? leads(held()) : null);
+    const wayOf = (id) => { const d = host.things[id]?.does?.drives, how = self.how ?? d?.how ?? (winged(id) ? 'fly' : 'walk'), [walk, run] = PACES[how] ?? PACES.walk; return { how, speed: self.speed ?? d?.speed ?? walk, run: self.run ?? d?.run ?? run }; };
+    /** How long and high the thing `id` is, as it was put there. */
+    const sizeOf = (id) => {
+        const b = host.recipes[id]?.beast, box = things.shown.get(id)?.body?.solid?.box, home = things.shown.get(id)?.body?.home;
+        if (b) return { long: b.upright ? 0.4 * b.high : b.long ?? 1.25 * b.high, high: b.high };
+        return box && Number.isFinite(box[0]) && box[3] > box[0] ? { long: Math.max(box[3] - box[0], box[5] - box[2]), high: Math.max(0.1, box[4] - home.y) } : { long: 1, high: 1 };
+    };
+    const mine = (id) => id === self.as || id === self.on || all.has(id);
+    /** What is in one's way: all that stands but what one has with one. */
+    const others = () => things.solidsBut(mine);
+    const rises = (keys) => (keys.has(' ') ? 1 : 0) - (keys.has('x') ? 1 : 0);
+
+    /** On to what comes after the thing `id`, all that it draws. */
+    const draw = (id, me, depth = 0) => {
+        for (const [other, t] of Object.entries(host.things)) if (t.does?.pulled?.by === id && depth < 5 && there(other)) {
+            const it = all.get(other) ?? { ...host.world.things[other], now: true }, at = { ...me, wide: Math.max(sizeOf(id).long, 0.1) };
+            all.set(other, it);
+            trails(it, at, { ...hitchOf(host.recipes[other], at), ...t.does.pulled }, (x, z) => Math.max(0, land.landAt(x, z)));
+            rolls(it, host.recipes[other]);
+            draw(other, it, depth + 1);
+        }
+    };
+
+    /** The thing in hand goes on dt s as the keys say. */
+    const drive = (id, dt, keys, f, r, tread) => {
+        const { how, speed, run } = wayOf(id), me = all.get(id) ?? { ...host.world.things[id], going: 0, turn: 0, now: true }, { high } = sizeOf(id), solids = others(), tall = clamp(high, 0.3, 1.9);
+        all.set(id, me);
+        Object.assign(me, { riding: null, seat: null, pose: null, head: 0, look: 0, lie: false, shown: true });
+        const fast = keys.has('shift') ? run : speed, way = f || r ? Math.atan2(Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * r, -Math.cos(cam.yaw) * f + Math.sin(cam.yaw) * r) : me.yaw, bend = bent(way - me.yaw);
+        const floor = (x, z) => { const s = standing(solids, x, z, me.y, tread(x, z), tall); return { ...s, y: Math.max(s.y, -0.55 * high) }; };
+        const climbs = rises(keys) + f * Math.sin(cam.pitch) * (Math.abs(cam.pitch) > 0.12 ? 1 : 0);
+        if (how === 'fly' && !me.air && (climbs > 0.1 || !winged(id))) me.air = { bank: 0, climb: 0, flap: 1 };
+        if (how === 'fly' && me.air) {
+            const most = Math.min(2.2, 16 / Math.max(5, me.going)), to = f || r ? fast * Math.cos(cam.pitch * (f ? 1 : 0)) : 0;
+            me.going += (to - me.going) * Math.min(1, 1.6 * dt);
+            me.turn = f || r ? clamp(3 * bend, -most, most) : 0;
+            me.yaw = bent(me.yaw + me.turn * dt);
+            const climb = climbs * (f ? fast : Math.max(2.5, 0.5 * fast)), x = me.x + me.going * dt * Math.sin(me.yaw), z = me.z + me.going * dt * Math.cos(me.yaw);
+            me.up = (me.up ?? 0) + (climb - (me.up ?? 0)) * Math.min(1, 2.5 * dt);
+            if (!fullAt(solids, x, z, me.y + 0.3, me.y + tall)) { me.x = x; me.z = z; } else me.going = 0;
+            const low = Math.max(0, standing(solids, me.x, me.z, me.y, land.landAt(me.x, me.z), tall).y);
+            me.y = Math.min(me.y + me.up * dt, Math.max(0, land.landAt(me.x, me.z)) + HIGHEST);
+            if (me.y <= low) { me.y = low; me.up = 0; if (winged(id) && climbs <= 0.1) me.air = null; }
+            if (me.air) me.air = { bank: Math.atan(me.going * me.turn / 9.8), climb: Math.atan2(me.up, Math.max(1, me.going)), flap: clamp(0.25 + (me.going < 4 ? 0.7 : 0) + 0.12 * me.up + (keys.has('shift') ? 0.35 : 0), 0, 1) };
+        } else {
+            // (What flies goes on its feet when it is down; what rolls turns only as it goes; a ship is slow to do either.)
+            const down = how === 'fly', most = how === 'roll' ? Math.max(0.5, me.going) / 2.2 : how === 'sail' ? 0.5 : host.recipes[id].beast && !host.recipes[id].beast.upright ? 2.6 : 7, pace = down ? Math.min(fast, keys.has('shift') ? 4 : 1.4) : fast;
+            const to = f || r ? pace * clamp(1.25 * Math.cos(bend), how === 'walk' ? 0.05 : 0.3, 1) : 0;
+            me.going += (to - me.going) * Math.min(1, (how === 'sail' ? 0.7 : 3) * dt);
+            if (me.going < 0.02 && !to) me.going = 0;
+            me.turn = f || r ? clamp(4 * bend, -most, most) : 0;
+            me.yaw = bent(me.yaw + me.turn * dt);
+            const dx = me.going * dt * Math.sin(me.yaw), dz = me.going * dt * Math.cos(me.yaw), stuck = floor(me.x, me.z).blocked, free = (x, z) => (how === 'sail' ? land.landAt(x, z) < -0.12 && !fullAt(solids, x, z, me.y + 0.5, me.y + 2) : stuck || !floor(x, z).blocked);
+            const at = me.going ? [[dx, dz], [dx, 0], [0, dz]].find(([a, b]) => free(me.x + a, me.z + b)) : [0, 0];
+            if (at) { me.x += at[0]; me.z += at[1]; } else me.going = 0;
+            if (how !== 'sail') me.y += (floor(me.x, me.z).y - me.y) * Math.min(1, 12 * dt);
+            me.air = null;
+        }
+        me.x = clamp(me.x, -500, 500);
+        me.z = clamp(me.z, -500, 500);
+        me.stride = (me.stride ?? 0) + me.going * dt;
+        rolls(me, host.recipes[id]);
+        draw(id, me);
+    };
+
+    /** Where the thing `id` is now as it is drawn: { x, y, z, yaw }. */
+    const seen = (id) => {
+        const me = all.get(id) ?? host.world.things[id], body = things.shown.get(id)?.body, beast = body?.beast;
+        if (beast?.node.visible && !me.air) return { x: beast.x, y: me.y, z: beast.z, yaw: beast.yaw };
+        return all.has(id) || !body ? me : { x: body.at[0], y: body.at[1], z: body.at[2], yaw: body.yaw ?? me.yaw };
+    };
+    const onIt = ({ x, y, z, yaw }, [a, b, c]) => [x + a * Math.cos(yaw) + c * Math.sin(yaw), y + b, z + c * Math.cos(yaw) - a * Math.sin(yaw)];
+    const eyeOf = () => {
+        const id = held(), recipe = host.recipes[id], it = seen(id);
+        if (self.as) {
+            const b = recipe.beast, at = b ? (b.upright ? [0, 0.93 * b.high, 0.06 * b.high] : beastEye(b)) : [0, recipe.bird ? 1.1 * recipe.bird.high : Math.max(0.15, 0.85 * sizeOf(id).high), 0];
+            return onIt(it, self.eye ? [0, self.eye, 0] : at);
+        }
+        const places = placesOn(recipe), spot = places[self.seat] ?? places[host.things[id].does?.drives?.seat] ?? Object.values(places)[0] ?? { at: [0, sizeOf(id).high, 0], seat: 0 };
+        return onIt(it, [spot.at[0], spot.at[1] + (self.eye ?? (spot.seat === undefined ? EYE : spot.seat + 0.75)), spot.at[2]]);
+    };
+
+    /** On one's own feet: over what is built, and not through it; or through the air, if one can. */
+    const walk = (dt, keys, f, r, tread) => {
+        const [x0, , z0] = cam.eye, solids = things.solids, under = (x, z) => standing(solids, x, z, cam.feet, tread(x, z)), flies = self.how === 'fly';
+        if (f || r) {
+            const step = (keys.has('shift') ? self.run ?? RUN * (flies ? 3 : 1) : self.speed ?? WALK * (flies ? 3 : 1)) * dt, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), dx = step * (s * f + c * r), dz = step * (-c * f + s * r), stuck = under(x0, z0).blocked;
+            // (Along what is in the way, if not through it; and out of it, if one is in it already.)
+            for (const [x, z] of [[x0 + dx, z0 + dz], [x0 + dx, z0], [x0, z0 + dz]]) if (stuck || !under(x, z).blocked) { cam.eye = [x, cam.eye[1], z]; break; }
+        }
+        const { y } = under(cam.eye[0], cam.eye[2]);
+        if (flies) cam.feet = clamp(cam.feet + dt * (keys.has('shift') ? 10 : 4) * (rises(keys) + f * Math.sin(cam.pitch)), y, y + HIGHEST);
+        else cam.feet += (y - cam.feet) * Math.min(1, dt * 12);
+        cam.eye = [cam.eye[0], cam.feet + (self.eye ?? cam.up), cam.eye[2]];
+    };
+
+    const me = {
+        self,
+        /** Whether one is something else, or on something. */
+        get other() { return Boolean(held()); },
+        /** Where one is, [x, z], whatever one sees from. */
+        get at() { const id = held(); if (!id) return [cam.eye[0], cam.eye[2]]; const { x, z } = all.get(id) ?? host.world.things[id]; return [x, z]; },
+        /** What is in the way of what one looks at: not what one is. */
+        get solids() { return others(); },
+        /** For the server: where one has what one drives, and what that draws. */
+        get driven() { return Object.fromEntries([...all].map(([id, { x, y, z, yaw, going = 0, turn = 0, air = null }]) => [id, { x, y, z, yaw, going, turn, air }])); },
+        /** Be, ride or go otherwise: what `to` has of self, null for what is usual; at: [x, z], be there. */
+        become({ at, ...to }) {
+            const was = held(), from = was && there(was) ? me.at : null;
+            Object.assign(self, to);
+            if (held() !== was) {
+                all.clear();
+                behind = false;
+                turned = null;
+                const it = held() && host.world.things[held()];
+                if (it) { cam.yaw = Math.PI - it.yaw; cam.pitch = 0; }
+                // (One gets off at its side.)
+                else if (from) { const s = REACH - 0.6, x = from[0] + s * Math.cos(cam.yaw), z = from[1] + s * Math.sin(cam.yaw); cam.feet = Math.max(0, topAt(things.solids, x, z, land.landAt(x, z))); cam.eye = [x, cam.feet + cam.up, z]; }
+            }
+            if (at) {
+                const id = driven(), y = Math.max(0, topAt(others(), ...at, land.landAt(...at)));
+                if (id) all.set(id, Object.assign(all.get(id) ?? { ...host.world.things[id], going: 0, turn: 0, now: true }, { x: at[0], y, z: at[1] }));
+                else { cam.feet = y; cam.eye = [at[0], y + cam.up, at[1]]; }
+            }
+        },
+        /** What one could get on from here, or null: { id, name }. */
+        get near() {
+            if (held()) return null;
+            const [x, z] = me.at;
+            let best = null;
+            for (const [id, t] of Object.entries(host.things)) if (t.does?.drives && there(id)) {
+                const it = host.world.things[id], far = it ? Math.hypot(it.x - x, it.z - z) - 0.4 * sizeOf(id).long : 99;
+                if (far < REACH && it.shown !== false && Math.abs(it.y - cam.feet) < 4 && far < (best?.far ?? 99)) best = { id, name: t.name, far };
+            }
+            return best;
+        },
+        /** Get on what is near, or off what one is on; or be oneself again. */
+        mount() {
+            const { near } = me, usual = { as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null };
+            if (held()) me.become(usual); else if (near) me.become({ ...usual, on: near.id });
+            return near;
+        },
+        /** See oneself from behind, or out of one's own eyes. */
+        turnAbout() { if (held()) behind = !behind; },
+        /** dt s go by, `keys` being held down: one goes, and sees from where one has got to. */
+        go(dt, keys, tread) {
+            const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), r = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0), id = held();
+            // (One walks with wide eyes, whatever was looked at from afar.)
+            if (f || r || id) cam.fov += ((id ? 58 : 46) - cam.fov) * Math.min(1, 3 * dt);
+            if (id && !there(id)) { const at = cam.eye; me.become({ as: null, on: null, seat: null, how: null, speed: null, run: null, eye: null }); cam.eye = at; cam.feet = at[1] - cam.up; }
+            if (!held()) { walk(dt, keys, f, r, tread); return; }
+            const goes = driven();
+            if (goes) drive(goes, dt, keys, f, r, tread); else { all.clear(); const { yaw } = seen(id); if (turned !== null) cam.yaw -= bent(yaw - turned); turned = yaw; }
+            const eye = eyeOf();
+            off += ((behind ? 1.6 + 1.7 * Math.max(sizeOf(id).long, sizeOf(id).high) : 0) - off) * Math.min(1, 6 * dt);
+            if (off < 0.05) off = 0;
+            const c = Math.cos(cam.pitch), back = [Math.sin(cam.yaw) * c, Math.sin(cam.pitch), -Math.cos(cam.yaw) * c], at = eye.map((v, i) => v - off * back[i]);
+            if (off) at[1] += 0.12 * off;
+            cam.eye = [at[0], Math.max(at[1], Math.max(0, land.landAt(at[0], at[2])) + 0.12), at[2]];
+            cam.feet = cam.eye[1] - cam.up;
+        },
+        /** `states`, of the things of the world, with those one has in hand where one has them; what one is is not seen from its own eyes. */
+        among(states) {
+            const out = all.size ? { ...states } : states, hide = self.as && !off && states[self.as];
+            for (const [id, it] of all) if (states[id]) out[id] = it;
+            return hide ? { ...out, [self.as]: { ...out[self.as], shown: false } } : out;
+        },
+        /** What the keys do now, in a line, or ''. */
+        get hint() { const id = held(), { near } = me, flies = id ? wayOf(driven() ?? id).how === 'fly' && self.how !== 'ride' : self.how === 'fly'; return id ? `E ${self.as ? 'to be yourself again' : 'to get off'}   C to see ${behind ? 'with its eyes' : 'it from behind'}${flies ? '   Space up, X down' : ''}` : near ? `E to get on ${near.name}` : flies ? 'Space up, X down' : ''; },
+    };
+    host.onSelf = (to) => { if (Object.keys(to).every((k) => k === 'at' || k in self)) me.become(to); };
+    return me;
+}

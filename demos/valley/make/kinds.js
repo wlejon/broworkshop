@@ -1,0 +1,85 @@
+// kinds.js — things ready to be put in the valley by a word: each a maker of
+// the kit's with what it is given, and what the thing then does (world/roles.js).
+// moduleOf() writes such a thing as the module it is, so that it is tried,
+// copied, changed and undone as one written by hand.
+
+const beast = (name, is, does = {}) => ({ name, make: 'beast', is, does: { grazes: {}, ...does } });
+const ridden = (speed, run, more = {}) => ({ drives: { how: 'walk', speed, run, ...more } });
+const figure = (name, is, does = { wanders: { range: 8 } }) => ({ name, make: 'figure', is: { high: 1.75, ...is }, does: { ...does, drives: { how: 'walk', speed: 1.6, run: 5 } } });
+const bird = (name, is, does) => ({ name, make: 'bird', is, does: { ...does, drives: { how: 'fly', speed: 7, run: 14 } } });
+const build = (name, make, is = {}, does = {}) => ({ name, make, is, does });
+
+const BROWN = [0.42, 0.26, 0.15], DARK = [0.08, 0.06, 0.05], CREAM = [0.85, 0.78, 0.66];
+const HORSE = { high: 1.6, long: 1.75, leg: 0.55, stout: 1.05, feet: 'hooves', hair: 0.012, neck: { long: 0.75, up: 0.62 }, head: { long: 0.58, wide: 0.92, muzzle: 0.72 }, ears: { long: 0.15, point: 0.8, out: 0.12 }, tail: { long: 0.8, thick: 0.11, up: -0.85, bushy: 1 }, tint: BROWN, colors: { mane: DARK, tail: DARK, legs: [0.14, 0.09, 0.07], muzzle: [0.16, 0.11, 0.09], feet: [0.12, 0.1, 0.09] } };
+const PERSON = { head: { size: 0.145 }, colors: { hair: [0.24, 0.15, 0.08] }, hair: { long: 0.2 }, tint: [0.8, 0.6, 0.47] };
+
+/** The kinds: { name, make: the kit's maker, is: what it is given, does }. */
+export const KINDS = {
+    horse: beast('the horse', HORSE, ridden(1.8, 9, { seat: 'back' })),
+    'winged horse': beast('the winged horse', { ...HORSE, tint: [0.88, 0.87, 0.84], colors: { mane: CREAM, tail: CREAM }, wings: { kind: 'feathers', tint: [0.9, 0.89, 0.86] } }, { drives: { how: 'fly', speed: 9, run: 18, seat: 'back' } }),
+    unicorn: beast('the unicorn', { ...HORSE, tint: [0.9, 0.89, 0.87], colors: { mane: CREAM, tail: CREAM, horns: [0.95, 0.85, 0.55] }, horns: { long: 0.5, thick: 0.03, out: 0, back: -0.3 } }, ridden(1.8, 10, { seat: 'back' })),
+    donkey: beast('the donkey', { ...HORSE, high: 1.15, long: 1.3, neck: { long: 0.45, up: 0.5 }, head: { long: 0.46, muzzle: 0.65 }, ears: { long: 0.3, point: 0.7, out: 0.25 }, tail: { long: 0.5, thick: 0.04, up: -0.9 }, hair: 0.03, tint: [0.42, 0.39, 0.36], colors: { muzzle: CREAM, belly: CREAM } }, ridden(1.5, 5, { seat: 'back' })),
+    cow: beast('the cow', { high: 1.4, long: 1.9, leg: 0.46, stout: 1.3, feet: 'hooves', hair: 0.015, neck: { long: 0.5, up: 0.2 }, head: { long: 0.5, wide: 1.15, muzzle: 0.55 }, ears: { long: 0.2, out: 0.95, point: 0.3 }, horns: { long: 0.22, thick: 0.035, out: 0.8, back: -0.1 }, tail: { long: 0.9, thick: 0.04, up: -0.95 }, tint: [0.45, 0.24, 0.13], colors: { face: CREAM, belly: CREAM } }, ridden(1.2, 5, { seat: 'back' })),
+    sheep: beast('the sheep', { high: 0.72, long: 1.05, leg: 0.42, stout: 1.35, feet: 'hooves', hair: 0.09, neck: { long: 0.22, up: 0.45 }, head: { long: 0.26, muzzle: 0.5 }, ears: { long: 0.12, out: 0.95, point: 0.4 }, tail: { long: 0.15, up: -0.9 }, tint: [0.86, 0.83, 0.76], colors: { face: [0.16, 0.13, 0.12], legs: [0.16, 0.13, 0.12], ears: [0.16, 0.13, 0.12] } }, ridden(1, 4)),
+    goat: beast('the goat', { high: 0.75, leg: 0.52, stout: 1.1, feet: 'hooves', hair: 0.05, neck: { long: 0.28, up: 0.7 }, head: { long: 0.25, muzzle: 0.55 }, ears: { long: 0.12, out: 0.9, point: 0.6 }, horns: { long: 0.3, back: 0.7, out: 0.2 }, tail: { long: 0.12, up: 0.6 }, tint: [0.8, 0.77, 0.72], colors: { face: [0.4, 0.33, 0.28], legs: [0.45, 0.39, 0.34] } }, ridden(1.2, 6)),
+    pig: beast('the pig', { high: 0.75, long: 1.25, leg: 0.34, stout: 1.5, feet: 'hooves', hair: 0.006, neck: { long: 0.16, up: 0.12 }, head: { long: 0.34, wide: 1.15, muzzle: 0.8 }, ears: { long: 0.15, out: 0.5, point: 0.7 }, tail: { long: 0.2, thick: 0.02, up: 0.4 }, tint: [0.86, 0.6, 0.54] }, ridden(1, 5)),
+    boar: beast('the wild boar', { high: 0.85, long: 1.35, leg: 0.4, stout: 1.35, feet: 'hooves', hair: 0.07, neck: { long: 0.2, up: 0.2 }, head: { long: 0.42, muzzle: 0.9 }, ears: { long: 0.12, point: 0.8 }, tail: { long: 0.25, thick: 0.025, up: -0.6 }, tint: [0.2, 0.15, 0.11] }, ridden(1.3, 8)),
+    dog: beast('the dog', { high: 0.55, long: 0.68, leg: 0.52, stout: 1, hair: 0.04, neck: { long: 0.17, up: 0.6 }, head: { long: 0.23, muzzle: 0.6 }, ears: { long: 0.1, out: 0.6, point: 0.3 }, tail: { long: 0.32, up: 0.5, bushy: 0.5 }, tint: [0.55, 0.38, 0.2], colors: { belly: CREAM, muzzle: [0.24, 0.16, 0.1] } }, { grazes: undefined, follows: {}, ...ridden(1.4, 9) }),
+    wolf: beast('the wolf', { high: 0.8, long: 1, leg: 0.54, stout: 0.95, hair: 0.06, neck: { long: 0.26, up: 0.35 }, head: { long: 0.3, muzzle: 0.75 }, ears: { long: 0.12, point: 0.9 }, tail: { long: 0.42, up: -0.6, bushy: 0.9 }, eyes: { color: [0.8, 0.62, 0.2] }, tint: [0.36, 0.34, 0.32], colors: { belly: [0.7, 0.66, 0.6], legs: [0.6, 0.55, 0.48], muzzle: [0.6, 0.55, 0.48] } }, { grazes: undefined, wanders: { range: 40, speed: 1.6 }, ...ridden(1.6, 11) }),
+    fox: beast('the fox', { high: 0.38, long: 0.5, leg: 0.48, stout: 0.9, hair: 0.04, neck: { long: 0.13, up: 0.4 }, head: { long: 0.18, muzzle: 0.9 }, ears: { long: 0.1, point: 0.9 }, tail: { long: 0.4, up: -0.3, bushy: 1 }, tint: [0.68, 0.36, 0.15], colors: { belly: CREAM, throat: CREAM, legs: DARK, tailTip: CREAM } }, { grazes: undefined, wanders: { range: 30, speed: 1.4 }, ...ridden(1.5, 10) }),
+    cat: beast('the cat', { high: 0.27, long: 0.38, leg: 0.5, stout: 0.95, hair: 0.015, neck: { long: 0.08, up: 0.55 }, head: { long: 0.1, muzzle: 0.1 }, ears: { long: 0.05, point: 0.8 }, tail: { long: 0.32, up: 0.6 }, eyes: { color: [0.55, 0.7, 0.25] }, tint: [0.36, 0.3, 0.24], bands: { tint: [0.14, 0.11, 0.09], size: 0.03 } }, { grazes: undefined, wanders: { range: 12, speed: 0.9 }, ...ridden(1.2, 8) }),
+    lion: beast('the lion', { high: 1.15, long: 1.7, leg: 0.5, stout: 1.1, hair: 0.015, neck: { long: 0.4, up: 0.4 }, head: { long: 0.42, wide: 1.1, muzzle: 0.35 }, ears: { long: 0.1, out: 0.5 }, tail: { long: 0.95, thick: 0.05, up: -0.4 }, eyes: { color: [0.75, 0.55, 0.2] }, tint: [0.72, 0.54, 0.32], colors: { mane: [0.36, 0.2, 0.1], belly: CREAM, tailTip: [0.2, 0.12, 0.08] } }, { grazes: undefined, wanders: { range: 30, speed: 1.3 }, ...ridden(1.6, 13, { seat: 'back' }) }),
+    bear: beast('the bear', { high: 1.15, long: 1.7, leg: 0.42, stout: 1.5, hair: 0.09, neck: { long: 0.3, up: 0.2 }, head: { long: 0.42, wide: 1.2, muzzle: 0.55 }, ears: { long: 0.1, out: 0.6 }, tail: { long: 0.08 }, tint: [0.25, 0.16, 0.1], colors: { muzzle: [0.5, 0.37, 0.25] } }, ridden(1.4, 10, { seat: 'back' })),
+    rabbit: beast('the rabbit', { high: 0.2, long: 0.3, leg: 0.42, stout: 1.2, hair: 0.02, neck: { long: 0.05, up: 0.5 }, head: { long: 0.1, muzzle: 0.4 }, ears: { long: 0.1, point: 0.4 }, tail: { long: 0.04, up: 0.6, bushy: 1 }, tint: [0.5, 0.41, 0.31], colors: { belly: CREAM, tail: CREAM } }, ridden(0.9, 7)),
+    elephant: beast('the elephant', { high: 2.9, long: 3.2, leg: 0.5, stout: 1.35, hair: 0.005, neck: { long: 0.5, up: 0.3 }, head: { long: 1, wide: 1.2, muzzle: 0.5 }, ears: { long: 0.85, wide: 1.5, out: 0.9 }, tail: { long: 1.1, thick: 0.06, up: -0.95 }, tint: [0.4, 0.38, 0.36] }, ridden(1.6, 6, { seat: 'back' })),
+    dragon: { name: 'the dragon', make: 'beast', is: { scaled: true, high: 1.8, long: 2.8, leg: 0.42, wings: {}, tint: [0.32, 0.1, 0.08] }, does: { wanders: { range: 25, speed: 1.4 }, drives: { how: 'fly', speed: 12, run: 24, seat: 'back' } } },
+    villager: figure('the villager', { ...PERSON, wears: { coat: [0.32, 0.4, 0.28], trousers: [0.3, 0.24, 0.18], boots: [0.16, 0.11, 0.08], belt: DARK } }),
+    woman: figure('the woman', { ...PERSON, high: 1.66, broad: 0.88, hair: { long: 0.7 }, wears: { robe: [0.24, 0.32, 0.45], boots: [0.16, 0.11, 0.08], belt: [0.5, 0.36, 0.2] } }),
+    child: figure('the child', { ...PERSON, high: 1.15, head: { size: 0.19 }, wears: { coat: [0.6, 0.2, 0.16], trousers: [0.25, 0.27, 0.35], boots: [0.18, 0.12, 0.08] } }),
+    king: figure('the king', { ...PERSON, stout: 1.25, beard: { long: 0.4 }, colors: { hair: [0.5, 0.47, 0.43], beard: [0.5, 0.47, 0.43] }, wears: { robe: [0.45, 0.06, 0.08], gloves: CREAM, belt: [0.8, 0.6, 0.2] } }),
+    wizard: figure('the wizard', { ...PERSON, stoop: 0.15, hair: { long: 0.8 }, beard: { long: 0.8 }, colors: { hair: [0.82, 0.81, 0.78], beard: [0.82, 0.81, 0.78] }, wears: { robe: [0.16, 0.18, 0.38], belt: [0.5, 0.4, 0.2] } }),
+    goblin: figure('the goblin', { high: 1.05, stout: 0.85, leg: 0.4, arms: 1.3, stoop: 0.4, hands: 1.4, feet: 1.4, head: { size: 0.28, wide: 1.2 }, nose: { long: 0.5 }, ears: { long: 0.9, point: 1, out: 0.9 }, tint: [0.36, 0.45, 0.2], eyes: { color: [0.8, 0.65, 0.1] }, wears: { trousers: [0.28, 0.2, 0.12] } }),
+    troll: figure('the troll', { high: 2.9, stout: 1.6, leg: 0.36, broad: 1.4, arms: 1.35, stoop: 0.45, hands: 1.5, feet: 1.4, head: { size: 0.19, jaw: 0.8, brow: 0.9 }, nose: { long: 0.45, thick: 1.8 }, ears: { long: 0.5, out: 0.6 }, tusks: { long: 0.09 }, fur: 0.02, tint: [0.36, 0.38, 0.32], wears: { trousers: [0.22, 0.17, 0.12] } }),
+    giant: figure('the giant', { ...PERSON, high: 6.5, stout: 1.3, broad: 1.25, beard: { long: 0.5 }, wears: { coat: [0.35, 0.26, 0.17], trousers: [0.24, 0.22, 0.2], boots: [0.14, 0.1, 0.08] } }),
+    crow: bird('the crow', { span: 0.95, wings: { wide: 0.4, fingers: 0.8 }, beak: { long: 0.17, thick: 1.3, hook: 0.2 }, tint: [0.1, 0.1, 0.12], colors: { beak: [0.1, 0.1, 0.1], legs: [0.1, 0.1, 0.1] } }, { circles: { wide: 18, up: 14, speed: 9 } }),
+    gull: bird('the gull', { span: 1.35, wings: { wide: 0.26 }, tint: [0.62, 0.64, 0.67], colors: { head: [0.94, 0.94, 0.93], belly: [0.94, 0.94, 0.93], tail: [0.94, 0.94, 0.93], tips: DARK, beak: [0.9, 0.7, 0.15], legs: [0.85, 0.6, 0.5] } }, { circles: { wide: 30, up: 18, speed: 9 } }),
+    eagle: bird('the eagle', { span: 2.1, wings: { wide: 0.45, fingers: 1 }, beak: { long: 0.15, thick: 1.4, hook: 1 }, tint: [0.27, 0.17, 0.1], colors: { head: [0.55, 0.38, 0.2], beak: [0.8, 0.62, 0.15], legs: [0.85, 0.66, 0.15] } }, { circles: { wide: 45, up: 35, speed: 12 } }),
+    house: build('the house', 'house', {}, { opens: {} }),
+    cottage: build('the cottage', 'house', { wide: 4.6, deep: 3.8, high: 2.2, walls: 'plaster', roof: 'thatch', pitch: 0.95 }, { opens: {} }),
+    barn: build('the barn', 'house', { wide: 8, deep: 6, high: 3.2, walls: 'oak', roof: 'thatch', chimney: false, door: { wide: 2, high: 2.6 } }, { opens: {} }),
+    tower: build('the tower', 'tower', {}, { opens: {} }),
+    ruin: build('the ruined tower', 'tower', { ruin: 0.5 }),
+    castle: build('the castle', 'castle', {}, { opens: { near: 8 } }),
+    bridge: build('the bridge', 'bridge'),
+    cart: build('the cart', 'cart', {}, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
+    wagon: build('the covered wagon', 'cart', { wheels: 4, hood: true }, { drives: { how: 'roll', speed: 1.5, run: 4, seat: 'driver' } }),
+    table: build('the table', 'table', {}),
+    feast: build('the feast', 'table', { laid: true, long: 4 }),
+    tree: build('the oak', 'tree', {}),
+    flowers: build('the flowers', 'flowers', { kinds: ['daisy', 'poppy', 'bluebell'] }),
+    lantern: build('the lantern', 'lantern', { at: [0, 0] }),
+    woodpile: build('the woodpile', 'heap', { kind: 'logs' }),
+    ship: build('the ship', 'ship', {}, { drives: { how: 'sail', speed: 3, run: 8, seat: 'helm' } }),
+    boat: build('the rowing boat', 'ship', { long: 4.2, masts: 0 }, { drives: { how: 'sail', speed: 1.6, run: 3.5, seat: 'stern' } }),
+    balloon: build('the balloon', 'balloon', {}, { drives: { how: 'fly', speed: 4, run: 9, seat: 'basket' } }),
+    panel: { name: 'the panel', make: null, is: {}, does: { shows: { what: 'map' } } },
+};
+for (const k of Object.values(KINDS)) for (const role of Object.keys(k.does)) if (k.does[role] === undefined) delete k.does[role];
+
+// (What belongs in the stream.)
+for (const k of ['bridge', 'ship', 'boat']) KINDS[k].wet = true;
+/** m from who asks for it that a thing of `kind` is put, at the least. */
+export const roomOf = (kind) => ({ castle: 22, barn: 12, house: 9, cottage: 8, tower: 10, ruin: 10, balloon: 10, dragon: 8, giant: 9, elephant: 8, tree: 7 })[kind] ?? 4;
+
+const plain = (v) => v && typeof v === 'object' && !Array.isArray(v);
+/** `a` with what `b` says otherwise, within its groups too. */
+export const over = (a, b) => { const all = { ...a }; for (const [k, v] of Object.entries(b ?? {})) all[k] = plain(v) && plain(a?.[k]) ? over(a[k], v) : v; return all; };
+
+/** The module of a thing of `kind`, given `options` over what that is given. */
+export function moduleOf(kind, options = {}) {
+    const { make, is } = KINDS[kind];
+    if (!make) return 'export function step(me, world, dt) {}';
+    // (A group to a line, so that a little of it can be changed by itself.)
+    const lines = Object.entries(over(is, options)).map(([k, v]) => `    ${/^\w+$/.test(k) ? k : JSON.stringify(k)}: ${JSON.stringify(v)},`);
+    return `export function look(kit) {\n  kit.${make}({\n${lines.join('\n')}\n  });\n}`;
+}

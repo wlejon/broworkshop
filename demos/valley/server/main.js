@@ -35,18 +35,18 @@ const host = await openWorld({ store: fileStore(`${home}/valley.json`), shipped:
 let land = createLand(host.course), course = host.course, keeper = null, ears = null, voice = null, drawn = 0;
 const landNow = () => { if (course !== host.course) land = createLand(course = host.course); return land; };
 
-const onSay = (text, visitor) => { log({ step: 'said', text, at: visitor?.at }); hub.tell({ heard: text }); if (keeper) keeper.hear(text); else { hub.tell({ says: 'There is nobody here to hear you yet.' }); hub.tell({ idle: true }); } };
+const onSay = (text, visitor, who) => { log({ step: 'said', text, at: visitor?.at, who }); hub.tell({ heard: text }); if (keeper) keeper.hear(text, who); else { hub.tell({ says: 'There is nobody here to hear you yet.' }); hub.tell({ idle: true }); } };
 const hub = createHub(host, {
     port: Number(port),
     address,
     onSay,
-    async onVoice(pcm, visitor) {
+    async onVoice(pcm, visitor, who) {
         const t0 = Date.now();
         let text = '';
         try { if (ears) text = await ears(pcm); else hub.tell({ says: 'I cannot hear speech here yet. Write it to me.' }); }
         catch (e) { log({ step: 'deaf', why: e.message }); }
         log({ step: 'listened', seconds: Math.round(pcm.length / 1600) / 10, ms: Date.now() - t0, text });
-        if (/\w/.test(text)) onSay(text, visitor); else if (ears) hub.tell({ says: 'I did not catch that. Say it once more?' });
+        if (/\w/.test(text)) onSay(text, visitor, who); else if (ears) hub.tell({ says: 'I did not catch that. Say it once more?' });
     },
     onStop: () => keeper?.stop(),
     onJoin: (role) => log({ step: 'joined', role }),
@@ -75,7 +75,7 @@ try { if (VALLEY_VOICE) { voice = await loadVoice(VALLEY_VOICE, VALLEY_SPEAKS, V
 catch (e) { log({ step: 'dumb', why: e.message }); }
 if (dir) {
     const t0 = Date.now(), stream = loadMind({ dir, draft, effort, thinks: process.env.VALLEY_THINKS, step: process.env.VALLEY_DRAFT_STEP, onProgress: (p) => { if (p.tokens % 500 === 0) log({ step: 'writes', ...p }); }, onStats: ({ promptTokens, reusedTokens, promptMs, tokens, ms }) => log({ step: 'mind', promptTokens, reusedTokens, promptMs: Math.round(promptMs), tokens, perSecond: Math.round(tokens / Math.max(0.001, (ms - promptMs) / 1000)) }) });
-    keeper = createKeeper(host, { stream, land: landNow, visitor: () => hub.visitor, paint, tell, log });
+    keeper = createKeeper(host, { stream, land: landNow, visitor: hub.visitorOf, become: (who, self) => hub.tellOne(who, { self }), paint, tell, log });
     await keeper.wake();
     log({ step: 'awake', ms: Date.now() - t0 });
 }

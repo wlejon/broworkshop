@@ -100,7 +100,9 @@ export function createThings(scene, { textures, size, footing, land }) {
     const things = {
         shown,
         /** Where what stands where it was put is solid (world/solid.js). */
-        get solids() { return [...shown.values()].filter(({ body, thing }) => body && !thing.sketch && Math.hypot(body.at[0] - body.home.x, body.at[2] - body.home.z) < 0.2).map(({ body }) => body.solid); },
+        get solids() { return things.solidsBut(() => false); },
+        /** The same, but for those that not(id) is so of. */
+        solidsBut(not) { return [...shown.values()].filter(({ body, thing }) => body && !thing.sketch && !not(thing.id) && Math.hypot(body.at[0] - body.home.x, body.at[2] - body.home.z) < 0.2).map(({ body }) => body.solid); },
         /** Show `thing`, { id, recipe, made, x, y, z, yaw }, in the place of the one with its id: resolves when it can be seen. */
         async show(thing) {
             const was = shown.get(thing.id);
@@ -126,13 +128,16 @@ export function createThings(scene, { textures, size, footing, land }) {
                 const me = states[id];
                 if (!body || !me) continue;
                 const on = Math.min(1, dt * 12), { root, at } = body, to = [me.x, me.y, me.z];
-                const k = Math.hypot(...to.map((v, i) => v - at[i])) > 3 ? 1 : on;
+                // (What one drives oneself is told of by no one: it is where it is.)
+                const old = me.now ? 0 : age;
+                const k = me.now || Math.hypot(...to.map((v, i) => v - at[i])) > 3 ? 1 : on;
                 body.at = at.map((v, i) => v + (to[i] - v) * k);
                 root.setPosition(...body.at);
                 body.yaw = (body.yaw ?? me.yaw) + Math.atan2(Math.sin(me.yaw - (body.yaw ?? me.yaw)), Math.cos(me.yaw - (body.yaw ?? me.yaw))) * k;
                 // (A bird's wings, and how what flies leans in its turns, go by the time here: the world's is told ten times a second.)
                 const { bird, beast: kind } = body.home.recipe, wings = kind?.wings ? beastWinging(kind.wings, body.winging ??= {}, me, dt) : bird || me.air ? winging(bird ?? NO_BIRD, body.winging ??= {}, me, dt) : null;
-                root.setRotation(...turnOf({ yaw: body.yaw, tilt: wings?.tilt, roll: wings?.roll }));
+                body.tilt = (body.tilt ?? 0) + ((me.tilt ?? 0) - (body.tilt ?? 0)) * k;
+                root.setRotation(...turnOf({ yaw: body.yaw, tilt: wings?.tilt ?? body.tilt, roll: wings?.roll }));
                 root.visible = me.shown !== false;
                 if (body.beast) {
                     const { beast } = body, { going = 0, turn = 0, head = 0, look = 0 } = me;
@@ -153,7 +158,7 @@ export function createThings(scene, { textures, size, footing, land }) {
                     if (hangs && root.visible) beast.creature.place(me.x, me.z, body.yaw);
                     // (And on a seat or a back it is where and as that is.)
                     else if (me.riding && root.visible && (Math.hypot(me.x - beast.x, me.z - beast.z) > 0.02 || Math.abs(Math.sin((me.yaw - beast.yaw) / 2)) > 0.01)) beast.creature.place(me.x, me.z, me.yaw);
-                    if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: hangs ? body.yaw : me.yaw, going: hangs ? 0 : going, turn: hangs ? 0 : turn, down: head, look }, age, Math.min(dt, 0.1), footing);
+                    if (root.visible && dt > 0) walkAfter(beast, { x: me.x, z: me.z, yaw: hangs ? body.yaw : me.yaw, going: hangs ? 0 : going, turn: hangs ? 0 : turn, down: head, look }, old, Math.min(dt, 0.1), footing);
                 }
                 for (const [name, part] of body.parts) {
                     const own = (bird || kind?.wings) && wings.parts[name], to = own ?? me.parts?.[name] ?? {}, was = part.now ??= { yaw: 0, tilt: 0, roll: 0, x: 0, y: 0, z: 0 };

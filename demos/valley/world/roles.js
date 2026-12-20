@@ -1,0 +1,141 @@
+// roles.js — what a thing can be given to do, or to be for others, in a word:
+// `does`, { role: options }, kept with the thing. The world sees to it, after
+// the thing's own step() if it has one, so that nothing of it need be written
+// as code. Options left out are as they are here.
+
+const bent = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const number = (least, most) => (v) => (Number.isFinite(v) && v >= least && v <= most ? null : `a number from ${least} to ${most}`);
+const word = (v) => (typeof v === 'string' && v.length > 0 && v.length < 80 ? null : 'a word');
+const oneOf = (...all) => (v) => (all.includes(v) ? null : `one of ${all.join(', ')}`);
+const place = (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? null : 'a place [x, z]');
+
+/** How one goes who is driven. */
+export const WAYS = ['walk', 'fly', 'roll', 'sail'];
+/** What a panel of the valley's own can show. */
+export const SHOWS = ['map', 'compass', 'clock', 'weather', 'deer', 'things', 'tale'];
+
+/** The roles: what each is, for the keeper; its options, each with its check; and whether the thing goes about by it. */
+export const ROLES = {
+    grazes: { says: 'goes about where it was put, and eats', goes: true, has: { range: number(1, 200), speed: number(0.1, 10) } },
+    wanders: { says: 'walks about, and stops now and then', goes: true, has: { range: number(1, 300), speed: number(0.1, 10) } },
+    follows: { says: "goes after who: 'visitor', or a thing's id", goes: true, has: { who: word, near: number(0.5, 50), speed: number(0.1, 20) } },
+    patrols: { says: 'walks from one place to the next, round and round', goes: true, has: { way: (v) => (Array.isArray(v) && v.length > 1 && v.length < 40 && v.every((p) => !place(p)) ? null : 'a list of places [[x, z], ...]'), speed: number(0.1, 20) } },
+    circles: { says: 'flies round over where it was put', goes: true, has: { wide: number(3, 200), up: number(1, 150), speed: number(1, 40) } },
+    pulled: { says: 'is drawn along behind by, the id of what it is hitched to', goes: true, has: { by: word, back: number(0, 10), shaft: number(0.2, 20) } },
+    sits: { says: "is on a place of on, another thing's id, and goes where it goes", goes: true, has: { on: word, place: word } },
+    opens: { says: 'its doors and gates open for whoever comes near', has: { near: number(0.5, 20) } },
+    drives: { says: 'can be ridden or driven by the visitor (E gets on and off)', has: { how: oneOf(...WAYS), speed: number(0.1, 60), run: number(0.1, 80), seat: word } },
+    shows: { says: `is a panel on the visitor's screen: what is ${SHOWS.join(', ')}`, has: { what: oneOf(...SHOWS), of: word, title: word, side: oneOf('left', 'right') } },
+};
+
+/** What is wrong with `does`, in words, or null. `there(id)` is whether there is such a thing. */
+export function wrongWithDoes(does, there = () => true) {
+    if (does === null || typeof does !== 'object' || Array.isArray(does)) return 'does must be { role: { options } }';
+    for (const [role, o] of Object.entries(does)) {
+        const r = ROLES[role];
+        if (!r) return `there is no role ${role}; there are ${Object.keys(ROLES).join(', ')}`;
+        if (o === null || typeof o !== 'object' || Array.isArray(o)) return `${role} must have its options in an object, {} for the usual ones`;
+        for (const [k, v] of Object.entries(o)) {
+            if (!r.has[k]) return `${role} has no option ${k}; it has ${Object.keys(r.has).join(', ')}`;
+            const want = r.has[k](v);
+            if (want) return `${role}'s ${k} must be ${want}`;
+        }
+    }
+    const moves = Object.keys(does).filter((role) => ROLES[role].goes);
+    if (moves.length > 1) return `it cannot go about in two ways at once: ${moves.join(' and ')}`;
+    for (const [role, key] of [['pulled', 'by'], ['sits', 'on']]) if (does[role] && (!does[role][key] || !there(does[role][key]))) return `${role}: say ${key}, the id of a thing that is there`;
+    if (does.patrols && !does.patrols.way) return 'patrols: say its way, [[x, z], ...]';
+    if (does.shows && !does.shows.what) return `shows: say what: ${SHOWS.join(', ')}`;
+    return null;
+}
+
+/** What does `was` and is given `more` besides: null takes a role away, and a new way to go about comes in place of the old. */
+export function given(was, more) {
+    const all = { ...was }, goes = Object.keys(more ?? {}).some((role) => more[role] && ROLES[role]?.goes);
+    for (const role of Object.keys(all)) if (goes && ROLES[role]?.goes && !more[role]) delete all[role];
+    for (const [role, o] of Object.entries(more ?? {})) if (o) all[role] = typeof o === 'object' && !Array.isArray(o) ? { ...all[role], ...o } : o; else delete all[role];
+    return all;
+}
+
+/** The wheels of `recipe` turned as far as `me` has gone. */
+export function rolls(me, recipe) {
+    for (const [name, { at }] of Object.entries(recipe.parts)) if (/^wheel/.test(name) && at[1] > 0.05) (me.parts ??= {})[name] = { ...me.parts?.[name], tilt: (me.stride ?? 0) / at[1] };
+}
+
+/**
+ * `me` is drawn along behind `by`: its shaft, `shaft` m before it, is fast to
+ * `by` `back` m behind its middle. `ground(x, z)` is how high the ground is.
+ */
+export function trails(me, by, { back = 0.9, shaft = 2.2 }, ground) {
+    const hx = by.x - back * Math.sin(by.yaw), hz = by.z - back * Math.cos(by.yaw), far = Math.hypot(hx - me.x, hz - me.z);
+    // (Come upon from afar, it is put straight behind; and it never folds up against what draws it.)
+    const toward = far > shaft + 3 || far < 1e-3 ? by.yaw : by.yaw + Math.max(-1.2, Math.min(1.2, bent(Math.atan2(hx - me.x, hz - me.z) - by.yaw)));
+    const x = hx - shaft * Math.sin(toward), z = hz - shaft * Math.cos(toward), s = Math.sin(toward), c = Math.cos(toward), on = (x - me.x) * s + (z - me.z) * c;
+    me.stride = (me.stride ?? 0) + (Math.abs(on) < 3 ? on : 0);
+    Object.assign(me, { x, z, y: ground(x, z), yaw: toward, tilt: -Math.atan2(ground(x + 0.8 * s, z + 0.8 * c) - ground(x - 0.8 * s, z - 0.8 * c), 1.6) });
+}
+
+/** Go about near home: for a while to a place, and for a while there. */
+function about(me, world, dt, { range, speed, rests, then }) {
+    me.home ??= { x: me.x, z: me.z };
+    me.wait ??= 2 + 6 * world.chance();
+    if ((me.wait -= dt) > 0) { world.stand(dt); then?.(true); return; }
+    then?.(false);
+    me.to ??= { x: me.home.x + 2 * range * (world.chance() - 0.5), z: me.home.z + 2 * range * (world.chance() - 0.5), till: 60 };
+    if (world.walk(me.to, speed, dt) || (me.to.till -= dt) < 0) { me.to = null; me.wait = rests * (0.5 + world.chance()); }
+}
+
+const hour = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`;
+/** The panels of the valley's own, by what they show: what me.panel is to be. */
+const PANELS = {
+    map: (world, { of }) => ({ map: { wide: 160, marks: [...(of === 'deer' ? [] : world.things.filter((t) => t.shown && t.wide + t.high > 0 && (!of || `${t.id} ${t.name}`.includes(of))).map((t) => ({ x: t.x, z: t.z, name: t.name }))), ...(!of || of === 'deer' ? world.deer.map((d) => ({ x: d.x, z: d.z, color: '#e0a868' })) : [])].slice(0, 60) } }),
+    compass: () => ({ compass: true }),
+    clock: (world) => ({ text: hour(world.hour) }),
+    weather: (world) => { const { grey, rain, snow, lying } = world.sky; return { rows: [['Cloud', `${Math.round(100 * grey)}%`], ['Rain', `${Math.round(100 * rain)}%`], ['Snow', `${Math.round(100 * snow)}%`], ['Snow lying', `${Math.round(100 * lying)}%`]] }; },
+    deer: (world) => ({ rows: world.deer.map((d) => ({ d, away: world.visitor ? Math.hypot(d.x - world.visitor.x, d.z - world.visitor.z) : d.away })).sort((a, b) => a.away - b.away).map(({ d, away }) => [d.name, `${Math.round(away)} m`]) }),
+    things: (world, { of }) => ({ rows: world.things.filter((t) => t.wide + t.high > 0 && (!of || `${t.id} ${t.name}`.includes(of))).map((t) => ({ t, away: world.visitor ? Math.hypot(t.x - world.visitor.x, t.z - world.visitor.z) : 0 })).sort((a, b) => a.away - b.away).slice(0, 10).map(({ t, away }) => [t.name, `${Math.round(away)} m`]) }),
+    tale: (world) => ({ rows: world.tale.slice(-6).map((t) => [hour(t.time / 3600 % 24), t.says]) }),
+};
+
+const DO = {
+    grazes: (me, world, dt, { range = 14, speed = 0.8 }) => about(me, world, dt, { range, speed, rests: 14, then: (still) => { me.head = still ? (world.night > 0.6 ? 0.3 : 1) : 0; } }),
+    wanders: (me, world, dt, { range = 20, speed = 1.1 }) => about(me, world, dt, { range, speed, rests: 7 }),
+    follows(me, world, dt, { who = 'visitor', near = 2.5, speed = 4 }) {
+        const to = who === 'visitor' ? world.visitor : world.thing(who), away = to ? Math.hypot(to.x - me.x, to.z - me.z) : 0;
+        // (It sets off when one is some way off, and goes the faster the farther.)
+        if (!to || away > 150) { me.after = false; world.stand(dt); return; }
+        if (me.after ? away < near : away < near + 1.5) { me.after = false; world.stand(dt, to); return; }
+        me.after = true;
+        world.walk(to, Math.min(speed, 0.8 + 0.5 * away), dt, { near });
+    },
+    patrols(me, world, dt, { way, speed = 1.2 }) { me.next = (me.next ?? 0) % way.length; if (world.walk(way[me.next], speed, dt)) me.next = (me.next + 1) % way.length; },
+    circles(me, world, dt, { wide = 20, up = 15, speed = 8 }) { me.home ??= { x: me.x, z: me.z }; world.circle(me.home, { wide, up, speed }, dt); },
+    pulled(me, world, dt, o, p) { const by = world.thing(o.by); if (by) { trails(me, by, { ...hitchOf(p.recipe, by), ...o }, (x, z) => Math.max(0, world.ground(x, z))); rolls(me, p.recipe); } },
+    sits(me, world, dt, { on, place = 'seat' }) { world.ride(on, place); },
+    opens(me, world, dt, { near = 3.5 }, p) {
+        const by = world.visitor && world.visitor.away < near + 0.5 * Math.max(p.size[0], p.size[2]);
+        for (const name of Object.keys(p.recipe.parts)) if (/door|gate/.test(name)) { me.parts = { ...me.parts, [name]: { ...me.parts?.[name], yaw: by ? (/^right/.test(name) ? -1.4 : 1.4) : 0 } }; }
+    },
+    drives(me, world, dt, o, p) { rolls(me, p.recipe); },
+    shows(me, world, dt, { what, of, title, side = 'right' }) { me.panel = { title: title ?? what, side, ...PANELS[what](world, { of }) }; },
+};
+
+/** Where a thing of `recipe` is hitched: how far before its middle; and `by`, how far behind its own. */
+export const hitchOf = (recipe, by) => ({ ...(recipe.spots?.hitch ? { shaft: recipe.spots.hitch.at[2] } : {}), ...(by?.wide ? { back: 0.12 * by.wide } : {}) });
+
+/** The step of a thing that has `does`: its own, `step`, and then its roles. `p` is it as core.js has it. */
+export const stepWith = (does, step, p) => (me, world, dt) => {
+    step?.(me, world, dt);
+    for (const [role, o] of Object.entries(does)) DO[role](me, world, dt, o, p());
+};
+
+/** Whether `panel` is one that can be drawn: what is wrong with it, or null. */
+export function wrongWithPanel(panel) {
+    if (panel === null || panel === undefined) return null;
+    if (typeof panel !== 'object' || Array.isArray(panel)) return 'me.panel must be { title, text, rows, bars, buttons, map }';
+    const known = ['title', 'side', 'text', 'rows', 'bars', 'buttons', 'map', 'compass'];
+    for (const k of Object.keys(panel)) if (!known.includes(k)) return `me.panel has no ${k}; it has ${known.join(', ')}`;
+    for (const k of ['rows', 'bars', 'buttons']) if (panel[k] && (!Array.isArray(panel[k]) || panel[k].length > 40 || !panel[k].every((r) => Array.isArray(r) && r.length === 2))) return `me.panel.${k} must be a list of pairs, 40 at most: ${{ rows: '[label, value]', bars: '[label, 0 to 1]', buttons: '[label, what it says to you when it is pressed]' }[k]}`;
+    if (panel.map && (!Array.isArray(panel.map.marks) || !panel.map.marks.every((m) => Number.isFinite(m?.x) && Number.isFinite(m?.z)))) return 'me.panel.map must be { wide: m across, marks: [{ x, z, name, color }] }';
+    return null;
+}

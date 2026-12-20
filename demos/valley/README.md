@@ -11,7 +11,9 @@ code, and what you asked for is there while the world goes on round it.
 
 Drag looks, WASD walks (shift runs). Hold V and speak, or press Enter and
 write. "Here" is where you look. Escape stops the keeper at what it is doing,
-Ctrl+Z undoes the last change and Ctrl+Shift+Z does it again. M silences the
+Ctrl+Z undoes the last change and Ctrl+Shift+Z does it again. E gets on what can
+be ridden or driven, and off it; C shows what you are or ride from behind, and
+what flies rises with Space and sinks with X. M silences the
 valley itself, which is heard as well as seen: its stream, wind, rain and birds,
 the fires made in it and whoever plays there (`sounds/`). Close it, and
 when it is opened again the time since has gone by in it.
@@ -59,8 +61,32 @@ While it writes, the thing takes shape where it is to stand: `server/sketch.js`
 runs what is written so far and shows it as a sketch (`sketches.js`), and while
 it only thinks, motes gather there.
 
-Its tools (`server/tools.js`) are few: make a thing, edit one, copy one to more
-places, read, remove, weather, let time pass, look. A thing is one JavaScript module: `look(kit)`
+Its tools (`server/tools.js`) are few: put a ready-made thing there, have the
+visitor be or drive one, make a thing, edit one, copy one to more
+places, read, remove, weather, let time pass, look.
+
+**Ready-made things** (`make/kinds.js`) are kinds with a name: horse, dragon,
+king, cottage, cart, balloon and so on. `put` names one, says what is to be
+otherwise of it, and has it there in seconds: the tool writes its module, so
+that it is a thing like any other. What a thing **does** is told in words too
+(`world/roles.js`): it grazes, wanders, follows, patrols, circles, is pulled by
+another, sits on one, opens for who comes near, can be driven, or shows a panel.
+Roles are data on the thing's record and the world sees to them after the
+thing's own `step`, so those written by hand can have them as well.
+
+**The visitor** can be any thing there is, or ride and drive one (`self.js`).
+What one has in hand goes in the page at once as the keys say, with what it
+draws behind it, and the world has it where the page has it. What is being
+driven by nobody goes on with what it does. The `player` tool sets what one is,
+how fast one goes, how high one's eyes are, and whether one flies.
+
+**Panels** are what a thing puts in `me.panel`: text, rows, bars, a map, a
+compass, buttons. They are plain data, drawn by the page (`panels.js`), and go on
+being set by the thing's `step`, so they show what is so. A button is told to
+the thing (`me.pressed`), or said to the keeper. Map, compass, clock, weather,
+deer, things and tale are ready made.
+
+A thing is one JavaScript module: `look(kit)`
 says what is seen of it and `step(me, world, dt)` what it does. The same tools
 change the rules of the deer, the grass and the sky. What the kit and the world
 offer is in `server/prompt.js`.
@@ -103,7 +129,7 @@ itself. `kit.lantern` (`make/lantern.js`) is a lantern that shines, on a post or
 is bees, butterflies, dragonflies or fireflies. `kit.sheet` (`make/sheet.js`) is a skin
 over a grid of points, of which `kit.ship` (`make/ship.js`, a rowing boat to a
 galleon) has its planks and sails and `kit.balloon` (`make/balloon.js`) its
-envelope. `kit.table` and `kit.food` (`make/table.js`) lay a table, with benches to sit
+envelope. `kit.cart` (`make/cart.js`) is a cart or a covered wagon whose wheels turn. `kit.table` and `kit.food` (`make/table.js`) lay a table, with benches to sit
 on. `kit.spot` names a place on a thing, and `world.ride` keeps another
 thing there, wherever it goes: turned as the place is, and seated if it is a
 seat, one to each. `world.round` walks round a thing, and `kit.lute`
@@ -143,9 +169,11 @@ for. Ground, grass, stones, sky and animals' bodies are `lib/nature`'s.
 
 ## Tests
 
-`tests/test_world.js`, `test_rules.js`, `test_things.js` and `test_server.js`
+`tests/test_world.js`, `test_rules.js`, `test_things.js`, `test_kinds.js`,
+`test_roles.js` and `test_server.js`
 run with nothing drawn; the last has a keeper whose lines are written
-beforehand. `tests/test_place.js` goes through the page's own hands; given
+beforehand. `tests/test_place.js` goes through the page's own hands, and
+`test_self.js` rides, drives, flies and reads panels; given
 `shots` as well as `world` it keeps pictures in `tests/out/shots`.
 
 `tests/sitting.js` plays a sitting with the real keeper of a running server

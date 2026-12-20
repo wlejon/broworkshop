@@ -1,0 +1,33 @@
+// The ready-made things: each kind is let into a world as it is, two worlds
+// having half of them each.
+// Run: scripts/validate.sh demos/valley
+import { check, eq, test, done } from "/lib/kit/test.js";
+import { KINDS, moduleOf, over } from "/app/make/kinds.js";
+import { wrongWithDoes } from "/app/world/roles.js";
+import { createLand } from "/app/world/land.js";
+import { made } from "/app/tests/worlds.js";
+
+const land = createLand([]), WATER = ['bridge', 'ship', 'boat'], hosts = await Promise.all([0, 1].map(() => made().open()));
+
+await test('every kind can be put there as it is', async () => {
+    const wrong = [], kinds = Object.keys(KINDS);
+    await Promise.all(hosts.map(async (host, half) => {
+        for (const kind of kinds.filter((_, i) => i % 2 === half)) {
+            const z = 10, x = WATER.includes(kind) ? land.middle(z) : 28, bad = wrongWithDoes(KINDS[kind].does);
+            if (bad) wrong.push(`${kind}: ${bad}`);
+            try {
+                const t = await host.try({ thing: 'one', put: { name: kind, text: moduleOf(kind), x, z, yaw: 0, does: KINDS[kind].does } });
+                for (const n of t.report.notes) if (n.wrong) wrong.push(`${kind}: ${n.wrong}`);
+                t.drop();
+            } catch (e) { wrong.push(`${kind}: ${e.message}`); }
+        }
+    }));
+    eq(wrong, []);
+});
+
+await test('what is said otherwise of one goes into its groups', async () => {
+    eq(over({ a: 1, b: { c: 2, d: [3] } }, { b: { d: [4] }, e: 5 }), { a: 1, b: { c: 2, d: [4] }, e: 5 });
+    check(/mane: ?\[1,0,0\]|"mane":\[1,0,0\]/.test(moduleOf('horse', { colors: { mane: [1, 0, 0] } })), moduleOf('horse', { colors: { mane: [1, 0, 0] } }));
+});
+for (const host of hosts) host.close();
+done('valley: the ready-made things');

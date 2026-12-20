@@ -33,7 +33,7 @@ function footing(p, land) {
         n++;
         if (p.solid.base + (high + 1) * 0.25 < ground) buried++;
     }
-    if (n && least > 0.5 && !p.code.step) notes.push({ wrong: `it hangs in the air: its lowest is ${of1(least)} m above the ground under it. kit.ground(x, z) is how high the ground is` });
+    if (n && least > 0.5 && p.code.stands) notes.push({ wrong: `it hangs in the air: its lowest is ${of1(least)} m above the ground under it. kit.ground(x, z) is how high the ground is` });
     if (n && buried / n > 0.75) notes.push({ wrong: `it is under the ground: its top is at ${of1(box[4] - home.y)} and the ground stands higher there. kit.ground(x, z) is how high the ground is` });
     return notes;
 }
@@ -79,7 +79,7 @@ function clear(p, me, land, solids) {
  */
 function ways(p, land, solids) {
     const notes = [], { home, recipe } = p;
-    if (p.code.step) return notes;
+    if (!p.code.stands) return notes;
     const turned = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a)];
     for (const { make, part, line, wide, at = [0, 0, 0], yaw = 0, tilt, roll } of recipe.makes) {
         if (make !== 'paving' || part || tilt || roll || wide < 0.9) continue;
@@ -240,7 +240,7 @@ export function report({ id, world, about, placed, go, on, from }) {
     for (const [when, hour] of Object.entries(AT)) {
         to(hour);
         on(`by ${when}`);
-        if (!p?.code.step) { if (when === 'noon' || when === 'midnight') look(when); continue; }
+        if (!p || p.code.stands) { if (when === 'noon' || when === 'midnight') look(when); continue; }
         const from = { ...p.me }, seen = [];
         let far = 0, last = [p.me.x, p.me.z], shown = 0, light = 0, moved = new Set(), poses = new Set(), up = [];
         for (let t = 0; t < LIVES; t++) {
@@ -294,6 +294,7 @@ export function report({ id, world, about, placed, go, on, from }) {
         if (off > 1) did.add(`it moved ${of1(off)} m`);
         told.push(`with someone come close in the morning: ${[...did].join(', ') || 'it took no notice'}`);
     }
+    if (p?.me.panel) told.push(`its panel, with the visitor there: ${JSON.stringify(p.me.panel).slice(0, 500)}`);
     about.visitor = null;
     go(7 * DAY);
     on('after a week');

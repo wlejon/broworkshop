@@ -66,6 +66,9 @@ export function wantBeast(o, want, say) {
     return told;
 }
 
+/** Where it sees from, [x, y, z] as it measures: between its eyes. */
+export const beastEye = (b) => [0, ...measures(b).eye.slice(1)];
+
 /** Its measures, what it was not told filled in from its height. */
 function measures(b) {
     const H = b.high, B = H * (b.leg ?? 0.5), D = H - B, L = b.long ?? 1.25 * H, stout = b.stout ?? 1, hoofed = b.feet === 'hooves';

@@ -11,8 +11,29 @@
 #about { flex: none; max-width: 240px; margin-left: 14px; font-size: 13px; letter-spacing: 0.4px; color: rgb(var(--glow)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
 #about.shown { display: block; }
 
+/* What the keys do to what one is, or is near. */
+#keys { position: absolute; left: 50%; bottom: 84px; width: 560px; margin-left: -280px; text-align: center; font-size: 13px; letter-spacing: 0.4px; color: rgba(226, 240, 250, 0.75); white-space: pre; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+
+/* The panels that things show. */
+#left, #right { position: absolute; top: 24px; width: 272px; display: flex; flex-direction: column; }
+#left { left: 24px; }
+#right { right: 24px; }
+.panel { width: 272px; box-sizing: border-box; padding: 12px; margin-bottom: 12px; border-radius: 12px; color: #f2f9fe; font-size: 14px; line-height: 20px;
+    background: linear-gradient(180deg, rgba(24, 34, 42, 0.66), rgba(8, 13, 18, 0.78)); border: 1px solid rgba(var(--glow), 0.24); }
+.panel .title { font-size: 13px; letter-spacing: 1px; margin-bottom: 6px; color: rgb(var(--glow)); }
+.panel .text { white-space: pre-wrap; }
+.panel .row, .panel .bar { display: flex; align-items: center; }
+.panel .label { flex: 1; min-width: 0; color: rgba(226, 240, 250, 0.7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel .value { max-width: 180px; text-align: right; }
+.panel .track { width: 130px; height: 8px; border-radius: 4px; background: rgba(226, 240, 250, 0.16); overflow: hidden; }
+.panel .fill { height: 8px; background: rgb(var(--glow)); }
+.panel .button { margin-top: 8px; padding: 5px 10px; text-align: center; border-radius: 8px; cursor: pointer; border: 1px solid rgba(var(--glow), 0.4); }
+.panel .button:hover { background: rgba(var(--glow), 0.2); }
+.panel .map { width: 248px; height: 248px; border-radius: 8px; display: block; }
+.panel .compass { width: 248px; height: 28px; display: block; }
+
 /* What was heard, and what is answered: read over the country, as a film's lines are. */
-#told { position: absolute; left: 50%; bottom: 96px; width: 860px; margin-left: -430px; text-align: center; opacity: 0; transition: opacity 0.6s; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 16px rgba(0, 0, 0, 0.6); }
+#told { position: absolute; left: 50%; bottom: 110px; width: 860px; margin-left: -430px; text-align: center; opacity: 0; transition: opacity 0.6s; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 16px rgba(0, 0, 0, 0.6); }
 #told.shown { opacity: 1; }
 #heard { font-size: 16px; line-height: 24px; font-style: italic; color: rgba(226, 240, 250, 0.72); }
 #says { font-size: 20px; line-height: 29px; color: #fbfdff; }

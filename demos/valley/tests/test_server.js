@@ -19,8 +19,8 @@ const does = (name, args) => ({ role: 'assistant', content: [{ type: 'toolCall',
 const stream = async (context, opts, emit) => { asked.push({ context: structuredClone({ messages: context.messages, keeps: context.keeps }), opts }); await soon(); const line = lines.shift() ?? said('I have no more lines.'); return typeof line === 'function' ? line(emit, opts) : line; };
 const ticking = setInterval(() => { m.clock.ms += 100; }, 20);
 let keeper = null, voiced = null;
-const hub = createHub(host, { port: 0, onVoice: (pcm, visitor) => { voiced = { pcm, visitor }; }, onSay: (text) => { hub.tell({ heard: text }); keeper.hear(text); }, onStop: () => keeper.stop() }), land = createLand([]);
-keeper = createKeeper(host, { stream, land: () => land, visitor: () => hub.visitor, paint: async (shots) => { const p = await hub.paint({ shots, width: 8, height: 4 }); return p?.length ? p : null; }, tell: hub.tell, log: (e) => log.push(e) });
+const hub = createHub(host, { port: 0, onVoice: (pcm, visitor) => { voiced = { pcm, visitor }; }, onSay: (text, _, who) => { hub.tell({ heard: text }); keeper.hear(text, who); }, onStop: () => keeper.stop() }), land = createLand([]);
+keeper = createKeeper(host, { stream, land: () => land, visitor: hub.visitorOf, become: (who, self) => hub.tellOne(who, { self }), paint: async (shots) => { const p = await hub.paint({ shots, width: 8, height: 4 }); return p?.length ? p : null; }, tell: hub.tell, log: (e) => log.push(e) });
 
 const url = `ws://127.0.0.1:${hub.port}`, page = await joinWorld(url), heard = [];
 const until = async (pred, what) => { for (let i = 0; i < 1500; i++) { if (pred()) return; await soon(5); } throw new Error(`waited in vain for ${what}`); };
@@ -229,6 +229,51 @@ await test('what is taken back is left, and the other thing made', async () => {
     }
     check(!log.some((e) => e.step === 'fell'), JSON.stringify(log.find((e) => e.step === 'fell')));
     await host.undo();
+});
+
+/** The keeper's answers to what it did for `text`, by `steps`. */
+const served = async (text, ...steps) => {
+    heard.length = asked.length = 0;
+    lines.push(said('DO: So be it.'), ...steps.map(([name, args]) => does(name, args)), said('There.'));
+    page.say(text);
+    await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    return asked.at(-1).context.messages.filter((x) => x.role === 'toolResult').slice(-steps.length).map((x) => x.content[0].text);
+};
+
+await test('ready-made things are put there, hitched, and changed by what is to be otherwise', async () => {
+    page.here({ at: [25, 20], yaw: 0, gaze: [25, 0, 12] });
+    await until(() => hub.visitor.at[0] === 25, 'the visitor to be there');
+    const [horse, cart, none] = await served('A white horse and a cart', ['put', { id: 'horse', kind: 'horse', options: { tint: [0.9, 0.9, 0.88] } }], ['put', { id: 'cart', kind: 'cart', does: { pulled: { by: 'horse' } } }], ['put', { id: 'sled', kind: 'cart', does: { pulled: { by: 'ox' } } }]);
+    check(/the horse \(horse\) is in the valley now/.test(horse) && /the cart \(cart\) is in the valley now/.test(cart), `${horse} ${cart}`);
+    check(/say by, the id of a thing that is there/.test(none), none);
+    const { horse: h, cart: c } = host.things;
+    eq([h.kind, h.x, h.z, c.does.pulled.by, c.does.drives.how], ['horse', 25, 12, 'horse', 'roll']);
+    const [black, hand, bad] = await served('Make it black, and have it follow me', ['put', { id: 'horse', options: { tint: [0.1, 0.1, 0.1] }, does: { follows: {} } }], ['put', { id: 'post', does: { opens: {} } }], ['put', { id: 'post', options: { high: 2 } }]);
+    check(/is changed/.test(black) && /is changed/.test(hand) && /written by hand/.test(bad), `${black} ${hand} ${bad}`);
+    eq([host.things.horse.options.tint[0], Object.keys(host.things.horse.does), host.things.horse.x], [0.1, ['drives', 'follows'], 25]);
+    check(/0\.1,0\.1,0\.1/.test(host.things.horse.text) && /grazes/.test(h.text) === false, 'its look is written anew');
+});
+
+await test('a visitor is made something, and drives; only the one who asked', async () => {
+    const selves = [], other = await joinWorld(url), others = [];
+    page.onSelf = (s) => selves.push(s);
+    other.onSelf = (s) => others.push(s);
+    other.here({ at: [0, 0], yaw: 0, gaze: null });
+    const [wolf, on, self, no] = await served('Make me a wolf', ['player', { as: 'wolf' }], ['player', { on: 'cart', speed: 4 }], ['player', { as: 'self', how: 'fly' }], ['player', { as: 'unheard' }]);
+    check(/They are the wolf now/.test(wolf) && /drive it/.test(on) && /themselves again/.test(self) && /no unheard/.test(no), [wolf, on, self, no].join(' '));
+    await until(() => selves.length === 3, 'the page to be told');
+    eq([selves.map((s) => [s.as, s.on, s.how, s.speed]), others.length, Boolean(host.things.wolf)], [[['wolf', null, null, null], [null, 'cart', null, 4], [null, null, 'fly', null]], 0, true]);
+    page.here({ at: [40, 30], yaw: 0, gaze: null, self: { as: 'wolf' }, driven: { wolf: { x: 40, y: 1, z: 30, yaw: 0, going: 2, turn: 0, air: null }, horse: { x: NaN } } });
+    await until(() => host.world.things.wolf.x === 40, 'the world to have it there');
+    check(Number.isFinite(host.world.things.horse.x), 'what is no place is not heeded');
+    lines.push(said('TALK: A wolf.'));
+    heard.length = 0;
+    page.say('What am I?');
+    await until(() => heard.some((x) => x.idle), 'an answer');
+    check(/They are the wolf \(wolf\) now/.test(asked.at(-1).context.messages.at(-2).content), asked.at(-1).context.messages.at(-2).content);
+    other.close();
+    for (const id of ['wolf', 'cart', 'horse']) await host.change({ thing: id, put: null });
+    for (let i = 0; i < 8; i++) await host.undo();
 });
 
 await test('a page undoes it, and one that comes back finds it as it is', async () => {

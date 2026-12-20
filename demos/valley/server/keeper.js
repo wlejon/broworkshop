@@ -18,7 +18,7 @@ const WRITES = 12000, ROOM = 72000;
 /** What a message comes to in tokens, about. */
 const sizeOf = (m) => (typeof m.content === 'string' ? m.content.length / 3.5 : m.content.reduce((n, b) => n + (b.type === 'image' ? 500 : JSON.stringify(b.text ?? b.thinking ?? b.arguments ?? '').length / 3.3), 0));
 const SAYS = 'The visitor says:';
-const DOING = { make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'making more of them', edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${a.id}`, weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
+const DOING = { put: (a) => `seeing to ${a.name ?? `the ${a.id ?? a.kind}`}`, player: () => 'seeing to you', make: (a) => `making ${a.name ?? 'something'}`, copy: () => 'making more of them', edit: (a) => `going over the ${a.id}`, read: () => 'thinking it over', remove: (a) => `taking away the ${a.id}`, weather: () => 'calling the weather', pass_time: () => 'letting time go by', look: () => 'having a look' };
 
 const userSays = (content) => ({ role: 'user', content, timestamp: 0 }), keeperSays = (text) => ({ role: 'assistant', content: [{ type: 'text', text }], timestamp: 0 });
 /** One exchange, in the words alone. */
@@ -27,21 +27,22 @@ const exchange = ({ text, said }) => [userSays(`${SAYS} "${text}"`), ...(said ? 
 /** How it is asked to answer, `wish` being what it is at work on, if it is. */
 const askOf = (wish) => `First, before you do anything, answer what the visitor said just now${wish ? ` (you are still at work on "${wish}", which is not done yet)` : ''}. Write one of these words, a colon, and one short spoken sentence of at most fifteen words:
 TALK: if they only greet you, talk, test whether you hear them, or ask something, or want what you cannot do: the sentence is your answer, and nothing is made.
-DO: if they want something made, changed, moved or taken away${wish ? ', besides what you are at' : ''}: the sentence says what you are about to do.${wish ? `
+DO: if they want something made, changed, moved or taken away, or shown to them on a panel, or want to be, ride, drive or fly something, or go faster${wish ? ', besides what you are at' : ''}: the sentence says what you are about to do.${wish ? `
 INSTEAD: if they take back what you are at, or want it quite otherwise: the sentence says what you will do in its place.
 STOP: if they only want you to leave off.` : ''}
-Answer only what they said just now, nothing from before. (They walk with W, A, S and D, and run while they hold shift: tell them, if they want to go faster.) Never say that something is done which is not.`;
+Answer only what they said just now, nothing from before. (They walk with W, A, S and D, run while they hold shift, and get on what can be ridden with E.) Never say that something is done which is not.`;
 const KIND = /^\W*(talk|do|instead|stop)\s*:\s*/i;
 
 /**
  * A keeper for the world of `host`. `stream` is an agent's provider that also
- * takes opts.think and opts.pause (model.js), `land()`, `visitor()` and `paint()` are as
- * tools.js has them, `tell(message)` says it to every page (net/far.js's
+ * takes opts.think and opts.pause (model.js), `land()` and `paint()` are as
+ * tools.js has them, `visitor(who)` and `become(who, self)` too, for the one who speaks, `tell(message)` says it to every page (net/far.js's
  * onHear), `log(entry)` is told of each step.
- * Returns { hear(text), stop(), busy, idle() }.
+ * Returns { hear(text, who), stop(), busy, idle() }.
  */
-export function createKeeper(host, { stream, land, visitor, paint, tell, log = () => {} }) {
-    const drafts = new Map(), wish = { said: '', tries: new Map() }, tools = keeperTools(host, { drafts, wish, land, visitor, paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) });
+export function createKeeper(host, { stream, land, visitor, paint, tell, become = () => {}, log = () => {} }) {
+    // (Where they were when they said it is where "here" is; what they are by then is as it is.)
+    const drafts = new Map(), wish = { said: '', tries: new Map(), who: undefined, here: null }, tools = keeperTools(host, { drafts, wish, land, visitor: () => wish.here ?? visitor(wish.who), become: (self) => become(wish.who, self), paint, onMade: ({ pictures, ...m }) => log({ step: 'made', ...m, pictures: pictures?.length ?? 0 }) });
     const sketches = createSketches(host, (sketch) => { tell({ sketch }); log({ step: 'sketch', id: sketch.id, pieces: sketch.recipe.makes.length }); }), floor = createFloor(stream);
     // Wishes answered and not yet begun; and what was only talked of since the one it is at was begun.
     const waiting = [], asides = [], idlers = [];
@@ -89,10 +90,10 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
     }
 
     /** Answer what was said, and see to it that what is to come of it does. */
-    async function attend(text, turn) {
+    async function attend(text, turn, who) {
         if (turn !== turns) return;
         // (How it is as they say it: "here" is where they look now, not when its turn comes.)
-        const gaze = visitor()?.gaze, content = `${situation(host, land(), visitor(), since)}\n\n${SAYS} "${text}"`, was = now;
+        const here = visitor(who), gaze = here?.gaze, content = `${situation(host, land(), here, since)}\n\n${SAYS} "${text}"`, was = now;
         log({ step: 'heard', content });
         tell({ doing: 'listening' });
         const { kind, said } = await answer(content, turn);
@@ -105,17 +106,17 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
             return;
         }
         if (kind === 'stop') { asides.push({ text, said }); leave(); return; }
-        const next = { text, content, said, gaze, instead: kind === 'instead' };
+        const next = { text, content, said, gaze, here, who, instead: kind === 'instead' };
         if (next.instead) { waiting.unshift(next); stopped = true; agent.abort(); } else waiting.push(next);
         work();
     }
     /** Give up what it is at, and all that waits. */
     function leave() { turns++; stopped = true; waiting.length = 0; agent.abort(); }
 
-    async function serve({ text, content, said, gaze, instead }) {
+    async function serve({ text, content, said, gaze, here, who, instead }) {
         const t0 = Date.now(), m = agent.messages;
         since = host.world.time;
-        Object.assign(wish, { said: text, answered: Boolean(said) });
+        Object.assign(wish, { said: text, answered: Boolean(said), here, who });
         wish.tries.clear();
         did = 0;
         sketches.end();
@@ -189,10 +190,10 @@ export function createKeeper(host, { stream, land, visitor, paint, tell, log = (
             log({ step: 'woken', ms: Date.now() - t0, ...(got.errorMessage ? { error: got.errorMessage } : {}) });
         },
         /** Take in what a visitor says: each is answered in its turn, before the work goes on. */
-        hear(text) {
+        hear(text, who) {
             const turn = turns;
             hearing++;
-            talk = talk.then(() => attend(text, turn)).catch((e) => { log({ step: 'fell', why: String(e?.stack ?? e) }); tell({ says: 'Something went wrong with me. Say it once more.' }); }).then(() => { hearing--; rest(); });
+            talk = talk.then(() => attend(text, turn, who)).catch((e) => { log({ step: 'fell', why: String(e?.stack ?? e) }); tell({ says: 'Something went wrong with me. Say it once more.' }); }).then(() => { hearing--; rest(); });
         },
         stop() { if (!working && !hearing) return; leave(); tell({ says: 'I have stopped.' }); },
         get busy() { return working || hearing > 0; },
