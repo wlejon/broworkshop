@@ -1,15 +1,15 @@
-# Tumble — small full game
+# Tumble: small full game
 
 **Player fantasy:** Tabletop engineer. Build a short marble run under a tight piece budget, drop the marble, beat the clock into the cup.
 
-**Session goal:** Clear all 8 levels in one sitting (~15–30 minutes). Earn any medal on each; chase gold later.
+**Session goal:** Clear all 8 levels in one sitting (~15-30 minutes). Earn any medal on each; chase gold later.
 
 ## Campaign arc
 
 | # | Level | Teaches |
 |---|--------|---------|
 | 1 | Drop-In | Space / build / run (free-fall tutorial) |
-| 2 | Plank Walk | Lateral path — boosters & ramps |
+| 2 | Plank Walk | Lateral path (boosters & ramps) |
 | 3 | Bank Shot | Walls + cornering |
 | 4 | Springboard | Bumpers |
 | 5 | Funnel Vision | Chutes |
@@ -19,11 +19,11 @@
 
 ## Product pillars
 
-1. **Readable first minute** — coach + free Drop-In, then a real puzzle.
-2. **Fair fail** — empty runs return to BUILD; no soft-lock on ground marbles.
-3. **Snappy pieces** — slick ramps, conveyor boosters, open cup lips (lateral entry works).
-4. **Clear progression** — title resume, medals, next-level copy, tour complete.
-5. **Self-contained** — solo, offline, no netplay or models.
+1. **Readable first minute**: coach + free Drop-In, then a real puzzle.
+2. **Fair fail**: empty runs return to BUILD; no soft-lock on ground marbles.
+3. **Snappy pieces**: slick ramps, conveyor boosters, open cup lips (lateral entry works).
+4. **Clear progression**: title resume, medals, next-level copy, tour complete.
+5. **Self-contained**: solo, offline, no netplay or models.
 
 ## Headless verification
 

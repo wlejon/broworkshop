@@ -1,4 +1,4 @@
-# Creature Lab — Species & Keys Reference
+# Creature Lab: Species & Keys Reference
 
 Detailed species notes and the pose-by-pose `Keys` system for [Creature Lab](README.md).
 

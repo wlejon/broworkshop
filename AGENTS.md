@@ -23,10 +23,10 @@ An app is a folder containing `index.html` and `bro.json` (`{ "title", "width", 
 
 Declare the narrowest capability set an app needs in `bro.json`'s `"permissions"` array (`files`, `net`, `spawn`, `mic`, etc.; see `../bro/docs/apps.md`):
 
-- Without `files`, an app writes only `bro.app.configDir`, `dataDir`, `cacheDir`, OS temp, and user-picked paths — never its own app folder. Under `$HOME`, reads are limited to those paths, `/app`, `/lib`, and model directories.
+- Without `files`, an app writes only `bro.app.configDir`, `dataDir`, `cacheDir`, OS temp, and user-picked paths, never its own app folder. Under `$HOME`, reads are limited to those paths, `/app`, `/lib`, and model directories.
 - `net` covers remote `fetch` / XHR / WebSocket / `net` / `http` and model downloads; local `/app` fetches need nothing.
 - `spawn` covers `child_process`, `bro.app.spawn` / `open`, and `<terminal>`. `mic` covers `getUserMedia`, `bro.mic`, `bro.listen`, and `bro.kws.listen`.
-- All `bro` builds are unified; OS- or GPU-gated namespaces report `.available === false` when unsupported on the current machine. Always check `.available` and degrade cleanly rather than assuming separate build profiles.
+- Optional capability packs, OS-gated namespaces, and GPU-gated namespaces report `.available === false` when absent or unsupported on the current machine. Always check `.available` and degrade cleanly.
 
 ## Building Apps
 

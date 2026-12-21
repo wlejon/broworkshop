@@ -140,7 +140,7 @@ list, the notes or the views of the last three answers. The model's own
 arithmetic passes when it follows from what the answer is about: a difference,
 sum, percentage or multiple ("4x", "double") of two values it cites or that were
 drawn for names in the same sentence, or the total of the numbers the sentence lists.
-So does the sum of a run of bars it names (`spans.js`): "23:00–04:00 totals 1,356", with or without the last hour.
+So does the sum of a run of bars it names (`spans.js`): "23:00-04:00 totals 1,356", with or without the last hour.
 
 An answer also goes back when:
 - a number written just after a name was drawn for another name

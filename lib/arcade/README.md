@@ -4,7 +4,7 @@ Shared **kernel + shell** for bro workshop games: classic 2D canvas titles,
 and 3D/scene games that still want the same menu/HUD/session chrome.
 
 **Copy `games/arcade-template/`** to start a new game. Older one-off game
-folders were early engine experiments — use this foundation instead.
+folders were early engine experiments; use this foundation instead.
 
 ## Layers
 
@@ -30,7 +30,7 @@ arcade kernel  (loop, view, input, audio, save)
 | `scores.js` | `recordScore` per-mode leaderboards (optional `compare`, e.g. fastest time) + `createScoreTabs` High Scores screen; `statsBlock(rows)` padded "Label   value" text, `newBest(run)` the `  ·  NEW BEST` tag |
 | `options.js` | `createOptions`: Settings rows that cycle on Enter (`sfxVolume()`, `toggle()`) |
 | `timers.js` | `createTimers`: `after` / `every` on the game clock (step with `dt`), so delays freeze on pause and replay exactly in tests. Use instead of `setTimeout` for anything in a run; `formatClock(ms, countdown)` → `m:ss` (a countdown rounds up) |
-| `netplay.js` | `connectForm`: the Name / Server title-screen form for networked games, remembered between runs, with an error line (crater, fps); `createRollbackNetplay` + `createRollbackSession` for deterministic rollback lockstep |
+| `netplay.js` | `connectForm`: the Name / Server title-screen form for networked games, remembered between runs, with an error line (crater, fps); `createRollbackNetplay` for deterministic rollback lockstep over `bro.net.createRollbackSession` |
 | `hooks.js` | `exposeHooks(id, shell, extra)`: `window.__<id>` with `shell`, `api`, `screen`, `run`, `save` + your extras, for `tests/test_main.js` |
 | `draw.js` | small canvas helpers: `roundRect` path, `mixColor` hex blend |
 | `arcade.css` | shared chrome; theme via CSS variables |
@@ -96,7 +96,7 @@ element so the columns line up.
 
 ```js
 export const game = {
-  id: "mygame",           // required — save namespace
+  id: "mygame",           // required (save namespace)
   clearColor: "#0a0a0c",  // optional canvas clear
   actions: [],            // optional extra input actions
   defaults: {},           // optional save defaults (merged with highScore: 0)
@@ -115,12 +115,12 @@ export const game = {
   },
 
   draw(run, ctx, view) {},
-  drawTitle(ctx, view, o) {},  // optional — under title when no run yet;
+  drawTitle(ctx, view, o) {},  // optional, under title when no run yet;
                                // o = { screen, run, dt } (dt in ms, for backdrops)
 
   hud(run) { return { score: run.score, best: /* or omit; shell fills */ }; },
   gameOverText(run, result) {},
-  // Game SFX only — menu move/select tones are shell-owned.
+  // Game SFX only; menu move/select tones are shell-owned.
   cue(name, audio) {},
   // Optional override for shell menu tones:
   // cueMenu(name, audio) {},
@@ -202,7 +202,7 @@ import { bootScene } from "/lib/arcade/scene3d.js";
 import { game } from "/app/game.js";
 bootScene(game, { width: 1280, height: 800 });
 
-// game.js — build the stage inside create(), never at module load
+// game.js: build the stage inside create(), never at module load
 stage = stage || createStage({
     orbit: { target: [0, 3, 0], dist: 12, fov: 50 },
     controls: { minDist: 4, maxDist: 60 },        // kit orbitControls options
@@ -222,7 +222,7 @@ orbit. Rebuild a level with `scene.clear()` + a fresh
 cell with `stage.rayAt` + `world.raycastCell`, and `stage.toScreen` for
 tests that click a cell.
 
-### Large 3D titles — `sim.js` + plugin
+### Large 3D titles: `sim.js` + plugin
 
 When rules grow past a few hundred lines, split the file:
 
@@ -302,9 +302,9 @@ Reference implementations: `games/snake`, `games/breakout`,
 
 ## Design rules
 
-1. **Template first** — shell changes help every game, not one title.
-2. **HTML structure, CSS theme, JS rules** — no multi-line chrome HTML in JS.
-3. **One boot path** — `main.js` only calls `boot(game)` (or `bootScene`) and `exposeHooks`.
-4. **Readable over clever** — score and death should be obvious in `game.js`.
-5. **Lazy scene init** — 3D setup belongs in `create()`, not import time.
-6. **Theme = variables only** — avoid restyling shell layout in `theme.css`.
+1. **Template first**: shell changes help every game, not one title.
+2. **HTML structure, CSS theme, JS rules**: no multi-line chrome HTML in JS.
+3. **One boot path**: `main.js` only calls `boot(game)` (or `bootScene`) and `exposeHooks`.
+4. **Readable over clever**: score and death should be obvious in `game.js`.
+5. **Lazy scene init**: 3D setup belongs in `create()`, not import time.
+6. **Theme = variables only**: avoid restyling shell layout in `theme.css`.

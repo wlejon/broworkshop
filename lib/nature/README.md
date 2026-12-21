@@ -1,4 +1,4 @@
-# nature — what a place is made with
+# nature: what a place is made with
 
 A place is an app whose `main.js` calls `visit()` with its own parts, sounds
 and views. These files have what any of them needs: the page round it, the

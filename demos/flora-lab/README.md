@@ -20,7 +20,7 @@ bro.flora's tree species presets grown alone in a nursery world (cached under
 the app's cache dir), drawn as branch tubes and a clumped leaf scatter that
 bro.scene sways in its wind field, beside a 1.8 m post for scale.
 
-The presets grow to 7–10 m broadleaves (oak, beech, elm, birch) and 11–23 m
+The presets grow to 7-10 m broadleaves (oak, beech, elm, birch) and 11-23 m
 conifers; growing longer barely adds height. `draw(world, { scale, leaf })`
 sizes a tree at draw time: `scale` multiplies the whole plant (2.6 makes the
 oak 18.7 m with a 0.91 m trunk and 7 m clear bole), `leaf` is the drawn

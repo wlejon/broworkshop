@@ -1,6 +1,6 @@
-# Unit Forge — Neural RPG Combat Machine Architect & Balance Proving Ground
+# Unit Forge: Neural RPG Combat Machine Architect & Balance Proving Ground
 
-Empirical testbed answering whether comprehensive player-designed RPG combat machines can be synthesized from free-form natural language into working, balanced, real-time compiled combat units.
+Empirical testbed for synthesizing player-designed RPG combat machines from free-form natural language into working, balanced, real-time compiled combat units.
 
 ## Architecture
 - **Parts Catalog (`parts_catalog.js`):** 8 Chassis, 5 Locomotion drives, 6 Dual-Pool Flux/Heat Cores, 8 Primary Weapons, 10 Triggers, 9 Carriers, 8 Gates, 11 Effectors, 8 Secondaries, 6 Combat Doctrines, 20-point integer attribute budget, and a 12-unit Anchor Roster.
@@ -12,7 +12,8 @@ Empirical testbed answering whether comprehensive player-designed RPG combat mac
 
 ## Running the Full 5-Experiment Balance Suite
 ```bash
-/home/j/projects/bro/build-release/bro-headless --grant files \
+# Linux / macOS (Windows: ../bro/build/Release/bro-headless.exe)
+../bro/build-release/bro-headless --grant files \
   demos/unit-forge demos/unit-forge/cli.js -- full-suite
 ```
 Writes detailed empirical results to `tests/out/unit_forge_report.json`.

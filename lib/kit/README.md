@@ -1,4 +1,4 @@
-# lib/kit — the toolkit for tools, demos, labs and ai apps
+# lib/kit: the toolkit for tools, demos, labs and ai apps
 
 Games use [`lib/arcade/`](../arcade/README.md). Everything else builds on the kit:
 one stylesheet for the dark lab look and the standard layout, a handful of
@@ -16,7 +16,7 @@ Ported examples: `demos/stt-lab` and `demos/lm-playground` (ML labs),
 Widgets take "a selector or an element already in the page" (resolved with
 `$`, which throws on a miss) and return a small handle; none owns layout.
 
-**Core** (`index.js` re-exports `app`, `dom`, `ui`, `params`, `prefs`, `weights`, and `look`; import `gauges`, `evidence`, `worker-rpc`, `test`, `motion`, `motion-sheet`, `rollback`, and `sway` directly)
+**Core** (`index.js` re-exports `app`, `dom`, `ui`, `params`, `prefs`, `weights`, and `look`; import `gauges`, `evidence`, `worker-rpc`, `test`, `motion`, `motion-sheet`, and `sway` directly)
 
 | File | What |
 |------|------|
@@ -81,6 +81,7 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `agent.js` | tool-calling agent loop (pi-agent-core's event protocol): `createAgent({ stream, tools, systemPrompt, onEvent, approve })`, `textResult` / `errorResult`, `checkArgs` |
 | `agent-tools.js` | agent tools: `codingTools(cwd)` (read/write/edit_file, list_dir, bash, eval_js), `lookTool(fn)` |
 | `agent-llm.js` | providers: `brolmStream` (Qwen3 / Qwen3.5 through `bro.lm`, Hermes `<tool_call>` + `<think>` parsing) and `openrouterStream` (native tool calls, via `../openrouter.js`) |
+| `agent-qwen4.js` | Qwen4 conversation format and provider (`qwen4Stream`, `renderQwen4`, `encodeQwen4`, `createQwen4Parser`) over `bro.lm` |
 | `agent-backend.js` | backend picker toolbar row (OpenRouter key + models, or a local model path + Load), persisted in a prefStore |
 | `chat-view.js` + `chat.css` | agent transcript: markdown bubbles (`../markdown.js`), thinking folds, tool cards with diffs (`../linediff.js`), approvals, `contextMeter`, `chatSession` |
 
@@ -149,13 +150,13 @@ import { boot, $, h, ids, statusLine, logView, stats, fpsMeter, toggleButton,
          findWeights, requireWeights, weightPath } from "/lib/kit/index.js";
 ```
 
-**app.js** — `boot({ menu, status = '#status', catchErrors = true })` installs
+**app.js**: `boot({ menu, status = '#status', catchErrors = true })` installs
 the menu bar (`menu` is the `installSystemMenu` options, `false` for none),
 wraps `#status` in a `statusLine`, and routes uncaught errors and unhandled
 rejections into it (they still reach the engine log and fail headless runs).
 Returns `{ status }`.
 
-**dom.js** — `$(sel)` throws on a miss and passes an element through;
+**dom.js**: `$(sel)` throws on a miss and passes an element through;
 `$$(sel)` returns an array;
 `h('button.small#go', { onclick, title, dataset, style }, ...children)`;
 `ids('status', 'model-path')` → `{ status, modelPath }`; `clear(el)`;
@@ -167,14 +168,14 @@ Returns `{ status }`.
 - `logView(el, { max, newestFirst, time })` → `add(textOrNode, kind)`, `clear()`
 - `stats(el, { key: 'label' })` → `set(key, v)` / `set({...})`; without labels
   it writes to existing `[data-stat=key]` or `#key` elements
-- `readout(el, labels)` — `.k-kv` label/value rows built once (labels: an
+- `readout(el, labels)`: `.k-kv` label/value rows built once (labels: an
   object, or an array keyed by index) → `set(key, v, on?)` / `set({...})`
   (writes only changed text; `on` toggles the row's `.on`), `get(key)`,
   `row(key)`, `keys`
 - `fpsMeter()` → `tick()` once a frame returns fps
 - `toggleButton(el, { on, labels: [off, on], onChange })` → `on`, `toggle()`
-- `tabs(bar, { onChange })` — `[data-tab=x]` buttons show `[data-pane=x]`
-- `segmented(el, options, { value, onChange, small = true, title })` — a row
+- `tabs(bar, { onChange })`: `[data-tab=x]` buttons show `[data-pane=x]`
+- `segmented(el, options, { value, onChange, small = true, title })`: a row
   of exclusive buttons (options: values, `[value, label]` pairs or
   `{ value: label }`); the chosen one is `.active`, each has `data-value`.
   Handle: `value` (get/set; setting does not fire onChange), `buttons`
@@ -195,7 +196,7 @@ Returns `{ status }`.
   `fmt`, `hint`, `log: true` (log slider over min..max) and `reset`
   (right-click value). Returns `{ set(key, v, silent), refresh(), rows }`.
 
-**weights.js** (alongside `bro.models`) — never hardcode absolute checkout paths. Use `bro.models` for managed model downloads and cache lookup, or resolve local weights with candidates relative to the weights root (the directory holding the `bro*` sibling repos):
+**weights.js** (alongside `bro.models`): never hardcode absolute checkout paths. Use `bro.models` for managed model downloads and cache lookup, or resolve local weights with candidates relative to the weights root (the directory holding the `bro*` sibling repos):
 
 ```js
 const dir = findWeights(['brolm/weights/Qwen3.5-0.8B'], { probe: 'config.json' });
@@ -212,7 +213,7 @@ relative paths against the process CWD, brokit's fs against the app dir).
 `weightPath(rel)` resolves without checking. No DOM use: works in workers
 and test scripts.
 
-**viewport3d.js** —
+**viewport3d.js**:
 `sceneViewport(canvas, { orbit: { target, dist, fov, near, far }, controls })`
 returns `{ canvas, scene, cam, controls, onFrame(fn), onView(fn),
 reframe(pivot, dist, { yaw, pitch }?), ray(px, py), toScreen(world) }` and
@@ -233,7 +234,7 @@ leaves a press to the app. Picking math, on the `scene.setCamera` options
 is `camera.js` (`Camera.createOrbit / orbitLook / orbitPan / orbitViewOpts`,
 `createFly / flyLook / flyIntegrate / flyViewOpts`, ...), re-exported here.
 
-**flycam.js** — `flyCamera(canvas, { pos, yaw, pitch, speed, boost, lookSpeed,
+**flycam.js**: `flyCamera(canvas, { pos, yaw, pitch, speed, boost, lookSpeed,
 look: 'drag' | 'lock', lookButton = 2, roll, worldUp, ground(x, z), clearance,
 fov, near, far })` → `{ cam, keys, update(dt), pose({ pos, yaw, pitch }),
 forward(), locked, altitude, groundHeight, opts, dispose() }`. Call
@@ -242,7 +243,7 @@ sliders to it). Yaw 0 looks down -Z. `look: 'drag'` holds the right button to
 look and leaves the left to the app; `'lock'` captures the pointer on click.
 Used by demos/terrain.
 
-**sky.js** — `skyEnvironment(scene, { hdri, intensity, rotation })` loads one
+**sky.js**: `skyEnvironment(scene, { hdri, intensity, rotation })` loads one
 of `HDRIS` (falls back to flat ambient); `sunDirection(elevationDeg,
 headingDeg)`; `sunControls(container, sunLight, { elevation, heading,
 intensity })` builds the three sliders. `daylight(scene, { order, cascades,
@@ -252,7 +253,7 @@ order, emissiveGain, sun }`; call `update(dt)` each frame (night fireflies)
 and `setScale` with the scene's size so fog and shadows fit. Used by
 demos/plant-recipes and demos/flora-lab.
 
-**dynamics3d.js** — a `bro.dynamics` world (`docs/dynamics-api.js`) in a
+**dynamics3d.js**: a `bro.dynamics` world (`docs/dynamics-api.js`) in a
 `bro.scene`. A body spec is what `World.addBox` / `addSphere` / `addCapsule` /
 `addCylinder` take, plus `shape` naming which:
 - `addBody(world, scene, spec, look)` → `{ body, node }` (a mesh built from
@@ -277,12 +278,12 @@ demos/plant-recipes and demos/flora-lab.
   frame's budget, else false (the step is left for a later frame): a world too
   heavy to keep up runs slower than the clock instead of stalling the frames.
 
-**math3d.js** — `q` ({x,y,z,w}: `mul conj axis rot angle slerp yaw`), `v3`
+**math3d.js**: `q` ({x,y,z,w}: `mul conj axis rot angle slerp yaw`), `v3`
 ({x,y,z}: `add sub scale lerp len dist`), `QI`, `toArr`; array quaternions
 for nodes and bromesh: `quatFromEuler(x, y, z)`, `quatMul(a, b)`,
 `quatYTo(dx, dy, dz)` (+Y onto a direction: cylinders, rods).
 
-**skeletal.js** — authoring clips for `createSkinnedMesh` / the animation
+**skeletal.js**: authoring clips for `createSkinnedMesh` / the animation
 player (`docs/animation-api.js`, `docs/rigging-api.js`) without per-rig code:
 - `boneFrames(skeleton, { map, rest })` resolves logical bone names
   (`hips`, `upperArmL`, ...) to the skeleton's indices and rest rotations.
@@ -296,21 +297,21 @@ player (`docs/animation-api.js`, `docs/rigging-api.js`) without per-rig code:
   joint spheres + links that follow the skinned node's live pose;
   `skeletonParents(skeleton)` gives `parents`.
 
-**humanoid.js** — `humanoidClipDefs()` (14 clips: idle, walk, run,
+**humanoid.js**: `humanoidClipDefs()` (14 clips: idle, walk, run,
 walkBack, walkStrafeL/R, crouchIdle, crouchWalk, wave, point, nod, jump,
 root-motion walkRM/runRM), `compileClips(defs, frames,
 { only })` → `{ name: clip }`, `HUMANOID_BONES` (the logical names), and
 `AUTORIG_HUMANOID` (`{ map, rest }` for the 22-bone `Rig.autoRig` humanoid).
 Used by demos/anim-lab.
 
-**history.js** — `new History({ limit, onChange })`: `do(label, doFn,
+**history.js**: `new History({ limit, onChange })`: `do(label, doFn,
 undoFn)`, `record(...)` (already applied), `transaction(label, fn)` /
 `begin` / `end` / `abort`, `coalesce(pred)` / `endCoalesce()` (a drag is one
 entry), `snapshot(label, get, set, mutation)`, `wrap(obj, prop)`, `mark` /
 `rewindTo`, `undo` / `redo` / `canUndo` / `canRedo` / `entries()`; events
 `change record undo redo`.
 
-**project.js** — `new Project({ app, schema, serialize, deserialize, onNew,
+**project.js**: `new Project({ app, schema, serialize, deserialize, onNew,
 history, migrations, promptDirty, fileExt })`: a `name.bro/project.json`
 bundle; `save` / `saveAs` / `saveTo(dir)` (tmp-then-rename), `open` /
 `openPath(dir)` (checks the app id, runs migrations, clears history), `new`,
@@ -318,7 +319,7 @@ bundle; `save` / `saveAs` / `saveTo(dir)` (tmp-then-rename), `open` /
 saved loaded new change`. Used by scene-editor, tile-editor, node-forge,
 synth.
 
-**editor.js** — plumbing for document editors (`tools/scene-editor`):
+**editor.js**: plumbing for document editors (`tools/scene-editor`):
 - `toolbox({ tools, initial, buttons, onChange })`: named tools, one
   current, synced to `[data-tool]` buttons. A tool is any object; the toolbox
   uses its optional `activate() deactivate() busy() cancel()`. Returns
@@ -331,7 +332,7 @@ synth.
   and undo/redo buttons that enable with the history. Returns the commands
   plus `menu` (`{ file, handlers }`) for `boot({ menu })`.
 
-**text.js** — `bro.text` offsets are UTF-8 **bytes**; JS strings, Selection
+**text.js**: `bro.text` offsets are UTF-8 **bytes**; JS strings, Selection
 and Range count UTF-16 units. Convert explicitly:
 - `u16ToU8(str, i)`, `u8ToU16(str, b)`, `utf8Length`, `sliceByBytes(str, a, b)`,
   `codePoints(str)` (`{ cp, char, u16, u8, u16Len, u8Len }` each),
@@ -348,7 +349,7 @@ and Range count UTF-16 units. Convert explicitly:
   multi-glyph orange, RTL purple), byte-span labels and caret-stop ticks.
   Returns the map. Used by demos/text-lab.
 
-**audio.js** — PCM helpers over one lazily created `AudioContext`
+**audio.js**: PCM helpers over one lazily created `AudioContext`
 (`audioContext()`); not imported by `index.js`.
 - `decodeAudioFile(path, rate)` -> `{ pcm, rate, seconds, srcRate, channels }`
   (mono, resampled to `rate`; null when it cannot decode), `readWav(path, rate)`
@@ -364,7 +365,7 @@ and Range count UTF-16 units. Convert explicitly:
   games/clap-runner).
 - `signal.silence/tone/sweep/clicks/concat(...)`: deterministic test audio.
 
-**gauges.js** — generic live-value widgets (audio labs, procwatch,
+**gauges.js**: generic live-value widgets (audio labs, procwatch,
 laya-triage, media-inspector):
 - `levelMeter(target, { min, max, curve, mark, needle })` -> `set(v)`,
   `mark(v)`, `color(css)`; renders a `.k-meter`.
@@ -372,7 +373,7 @@ laya-triage, media-inspector):
 - `fitCanvas(canvas, { width, height })` -> `{ ctx, w, h }` in CSS pixels at
   devicePixelRatio; resizes the backing store only when the box changes.
 
-**audio-ui.js** — audio widgets over elements already in the page; each
+**audio-ui.js**: audio widgets over elements already in the page; each
 returns a small handle (see the doc comment on each export for opts):
 - `peakScope(canvas, { history, color })` scrolling peak columns;
   `oscilloscope(canvas, { color, bg, autoscale, glow })` -> `draw(samples)`
@@ -390,7 +391,7 @@ returns a small handle (see the doc comment on each export for opts):
 Used by demos/listen-lab, input-lab, scene-audio and spatial-audio, and
 tools/synth (meters, scopes, oscilloscope, transport).
 
-**worker-rpc.js** — `workerClient(url)` wraps `new Worker(url, { type:
+**worker-rpc.js**: `workerClient(url)` wraps `new Worker(url, { type:
 'module' })`: `request(msg, transfer)` -> Promise of the reply (requests
 carry `_rid`, replies echo it, `{ type: 'error', message }` rejects),
 `post(msg)` fire-and-forget, `on(type, fn)` for events (messages without
@@ -402,12 +403,12 @@ turns a throw into an error reply, and posts `'ready'`; `emit(type, fields,
 transfer?)` sends an event (templates/worker-sim streams transferred frame
 buffers this way).
 
-**prefs.js** — `prefStore('my-lab.v1', defaults)` -> `{ data, set(patch),
+**prefs.js**: `prefStore('my-lab.v1', defaults)` -> `{ data, set(patch),
 save(), snapshot(), restore(raw) }`. Storage failures are silent. Tests
 `snapshot()` first and `restore()` in a `finally`, since headless
 localStorage persists to the app's `.storage.json`.
 
-**imagegen.js / imagegen-worker.js** — the shared shell of the
+**imagegen.js / imagegen-worker.js**: the shared shell of the
 `bro.diffusion` labs (demos/diffusion-lab; its `lab/dit.js` is the smallest
 complete render loop). The page builds `modelPicker`, `genPanel`
 (fields `seed steps guidance size | width height` map onto

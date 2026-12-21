@@ -63,8 +63,8 @@ Results are compared against [`tests/baseline.txt`](tests/baseline.txt) so regre
 
 ## Documentation
 
-- [AGENTS.md](AGENTS.md) — Architecture, permissions, testing conventions, and developer workflow.
-- [lib/README.md](lib/README.md) — Shared libraries index (`lib/kit/`, `lib/arcade/`, domain modules).
+- [AGENTS.md](AGENTS.md): Architecture, permissions, testing conventions, and developer workflow.
+- [lib/README.md](lib/README.md): Shared libraries index (`lib/kit/`, `lib/arcade/`, domain modules).
 
 ## License
 

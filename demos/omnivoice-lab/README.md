@@ -31,21 +31,21 @@ Tick **per-sentence pacing** (*text* panel) and the text splits into
 sentences, each with its own seconds field; ▶ Generate then runs the
 long-form chain: sentence N at its own frame count, conditioned on sentence
 N−1's output as the prompt (either re-encoded through the codec with
-`createPrompt`, or handed over as the codes it already is — the *chain
+`createPrompt`, or handed over as the codes it already is via the *chain
 prompt* picker), the segments concatenated. Segment boundaries are drawn on
 the waveform and the grid.
 
 **Token grid** (right, *token grid*). The 8 × T grid of the current take,
 colour = code id, on the same time axis as the waveform above it. Row q0 is
-the semantic codebook (it unmasks first, by the layer penalty), q1–q7 the
+the semantic codebook (it unmasks first, by the layer penalty), q1-q7 the
 acoustic ones. Drag across the grid (or the waveform) to select a span, tick
 the codebooks a re-roll may touch, set a seed, and:
 
-- **↻ acoustics** — keep codebook 0 everywhere, re-mask 1..7: same words,
-  new acoustics.
-- **↻ span** — keep everything but the selected span on the ticked codebooks,
-  and regenerate that: inpaint one word.
-- **↻ around span** — keep only the selected span, regenerate everything
+- **↻ acoustics**: keep codebook 0 everywhere, re-mask 1..7 (same words,
+  new acoustics).
+- **↻ span**: keep everything but the selected span on the ticked codebooks,
+  and regenerate that (inpaint one word).
+- **↻ around span**: keep only the selected span, regenerate everything
   else around it.
 
 Each re-roll builds an `init` grid (`tokens` = the take's codes, `keep` = 1
@@ -74,7 +74,7 @@ codec / wall timings.
 **Commit confidence** is the model's *raw* confidence at each cell at the step
 it committed: `step.confidence`, the maximum CFG log-probability there, before
 the layer penalty and before the position-temperature Gumbel noise. That is
-deliberately not `step.scores` — a score is the raw confidence minus
+deliberately not `step.scores`: a score is the raw confidence minus
 `codebook x layerPenalty` and then noised, so scores live on a different scale
 in every row and are `-Infinity` at every already-fixed cell; the card used to
 normalise per codebook to hide that, which made every row look equally
@@ -100,14 +100,14 @@ square brackets and pinyin with tone digits, and the tokenizer's id count.
 
 **Takes** (right, bottom). Every generation becomes a take: waveform
 thumbnail, frames / seconds / steps / seed / voice, ▶ play, ⤓ wav (native
-save dialog, 16-bit PCM), ◉ voice, ⊞ grid (load it into the grid — re-rolls
+save dialog, 16-bit PCM), ◉ voice, ⊞ grid (load it into the grid; re-rolls
 start from whatever is in the grid), ✕.
 
 ## Generate vs Pipeline
 
 **▶ Generate** is the grid-exact path: `generateCodes` at the shown frame
-count, then `decodeCodes` — the waveform is exactly T × 960 samples, aligned
-to the grid, no post-processing. **▶ Pipeline** is `synthesize()` with
+count, then `decodeCodes`. The waveform is exactly T × 960 samples, aligned
+to the grid, with no post-processing. **▶ Pipeline** is `synthesize()` with
 everything upstream does: the duration rule, chunking at punctuation with
 cross-fades past 30 s, silence trim, loudness match, fade + pad. Its grid comes
 from the trace and its audio is post-processed, so frame ↔ sample alignment is

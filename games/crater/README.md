@@ -1,6 +1,6 @@
 # Crater
 
-Turn-based 2–6 player artillery on destructible terrain. An authoritative
+Turn-based 2-6 player artillery on destructible terrain. An authoritative
 server plus a thin rendering client over `bro.net`.
 
 ## Files
