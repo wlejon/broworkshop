@@ -1,4 +1,4 @@
-// The hexa with weight: its six legs on bro.creature's motor blocks (makeBody with `motor`), the same blocks a fox
+// The hexa with weight: its six legs on bro.creature's motor blocks (makeBody), the same blocks a fox
 // stands and walks on, nothing of its own. It stands a shove, walks and runs on its tripods, no hand holding it up.
 // Run: bro-headless demos/menagerie demos/menagerie/tests/test_hexa_body.js
 import { check, test, done } from "/lib/kit/test.js";
@@ -22,7 +22,7 @@ function herdOf(count, going, secs, push = 0) {
     const beasts = [];
     for (let i = 0; i < count; i++) {
         const b = scene.createCreature({ ...rig, mesh, skin, at: [i * 2, 0], yaw: 0, step: 'manual', castsShadow: false, name: `hexa${i}` });
-        b.makeBody(w, { parts, mass: 30, assist: 0, motor: { pace: 0.5 }, ride: ['ear+', 'ear-'] });
+        b.makeBody(w, { parts, mass: 30, motor: { pace: 0.5 }, ride: ['ear+', 'ear-'] });
         b.going = going;
         beasts.push(b);
     }
