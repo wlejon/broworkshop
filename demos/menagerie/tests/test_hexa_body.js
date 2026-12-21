@@ -22,7 +22,7 @@ function herdOf(count, going, secs, push = 0) {
     const beasts = [];
     for (let i = 0; i < count; i++) {
         const b = scene.createCreature({ ...rig, mesh, skin, at: [i * 2, 0], yaw: 0, step: 'manual', castsShadow: false, name: `hexa${i}` });
-        b.makeBody(w, { parts, mass: 30, assist: 0, motor: {}, ride: ['ear+', 'ear-'] });
+        b.makeBody(w, { parts, mass: 30, assist: 0, motor: { pace: 0.5 }, ride: ['ear+', 'ear-'] });
         b.going = going;
         beasts.push(b);
     }
@@ -51,9 +51,9 @@ test('standing, it takes a shove (4.5 N s at its loin, each way)', () => {
 test('it walks (0.5 m/s), its legs in a ripple', () => {
     const r = herdOf(4, 0.5, 12);
     check(r.fallen === 0 && r.lowest > 0.6 * r.h0, `fallen ${r.fallen} of 4, its loin as low as ${r.lowest.toFixed(2)} m`);
-    // (It goes on, at least a fifth of its pace over the time from standing: with weight it walks far slower than its
-    // rig asks, 0.15 m/s of 0.5. Its body's gains go by its size, and at 0.79 m high it is drawn on gently.)
-    check(r.far > 0.2 * 0.5 * 12, `the hindmost went ${r.far.toFixed(1)} m`);
+    // (It keeps its pace, at least 0.6 of it over the time from standing: with weight it walked 0.16 m/s of 0.5, its rig
+    // following it along; with `pace` its rig is asked its shortfall and it strides on, 0.48 m/s once under way.)
+    check(r.far > 0.6 * 0.5 * 12, `the hindmost went ${r.far.toFixed(1)} m`);
 });
 
 test('it runs on its tripods (2.5 m/s)', () => {
