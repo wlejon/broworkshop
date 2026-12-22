@@ -878,6 +878,10 @@ pub fn shade(m: Mass, lp: vec3<f32>, ln: vec3<f32>, roof_part: bool,
                 let inner = pattern::band(x, wx0, wx1, fu) * pattern::band(yy, wy0, wy1, fy);
                 st_cov += max(outer - inner, 0.0);
             }
+            // A loggia's balustrade, stone from its floor to its rail.
+            if (is_loggia(fac, bay, nb, fl)) {
+                st_cov += pattern::band(bu, 0.06, 0.94, fu / bw) * pattern::band(yy, 0.12, 1.05, fy);
+            }
             if (style == STYLE_BRICK || style == STYLE_ROW) {
                 lin_cov = pattern::band(x, wx0 - 0.1, wx1 + 0.1, fu) * pattern::band(yy, wy1, wy1 + 0.22, fy);
             }

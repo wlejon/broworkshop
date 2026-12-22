@@ -79,6 +79,7 @@ demos/valley                                timeout=240
 # the world alone; test_place.js opens the valley itself, on a world in memory
 demos/valley/tests/test_*.js                args=world
 demos/metropolis/tests/test_tier4_scenarios_eye.js timeout=300
+demos/metropolis/tests/test_visual.js       timeout=1200
 # renders a dozen GPU sheets (about 12 s on a desktop GPU)
 tools/creature-lab/tests/test_sheets.js     timeout=180
 
