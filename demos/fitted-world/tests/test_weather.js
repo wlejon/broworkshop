@@ -7,8 +7,12 @@
 // straight down). The date must be one GIBS still keeps (about the last 90
 // days). Default: a hurricane off Mexico's Pacific coast on 10 Oct 2026,
 // from 400 km, 8 h to 18 h in 20 s.
-import { test, done, frames, check, shot } from "/lib/kit/test.js";
+import { test as kitTest, done, frames, check, shot } from "/lib/kit/test.js";
 import { app, realFrom, setHour, setWeather, preloadWeather, look, FAST_ADAPT } from "/app/main.js";
+import { hasColour } from "/lib/match/dem.js";
+
+const here = hasColour(7), test = here ? kitTest : () => {};
+if (!here) skipTest('bro-data, with the colour of the Earth the clouds lie over, is not checked out beside broworkshop');
 
 const [place = 'earth,17.5,-105', date = '2026-10-10', from = '8', to = '18', seconds = '20', alt = '400000', heading = '20', down = '1.2'] = globalThis.scriptArgs || [];
 const [body, lat, lon] = place.split(',');
@@ -16,7 +20,7 @@ realFrom(body, Number(lat), Number(lon));
 setHour(Number(from));
 setWeather(date);
 const t0 = Date.now();
-const got = await preloadWeather(Number(from), Number(to));
+const got = here ? await preloadWeather(Number(from), Number(to)) : [];
 console.log(`  ${got.filter(Boolean).length} of ${got.length} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 const name = `${place.replace(/,/g, '_')}-${date}`;
 

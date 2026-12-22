@@ -89,7 +89,12 @@ demos/unit-forge                            needs=bro.tensor
 games/stompworld/tests/test_ai.js           needs=bro.ai.game.nn needs=bro.ai.game.grid needs=bro.ai.game.learn
 ai/birds/tests/test_process.js              needs=bro.vision
 
+# --- many things built and driven, each drawn as it goes: minutes on a laptop -
+demos/valley/tests/test_drive.js            timeout=900
+demos/valley/tests/test_things.js           timeout=900
+
 # --- the test writes tests/out (outside the app), which the app never does ----
+demos/fitted-world/tests/*.js               grant=files
 tools/csg-sculptor/tests/test_main.js       grant=files
 tools/media-inspector/tests/test_main.js    grant=files
 tools/mesh-viewer/tests/test_main.js        grant=files

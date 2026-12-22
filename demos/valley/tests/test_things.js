@@ -214,9 +214,9 @@ await test('a lantern shines, on its post or hung, and a light shut in is told o
         check(t.recipe.lights.length && t.recipe.lights.every((l) => /^lantern/.test(l.part)) && t.recipe.parts.lantern, 'its light is in a part of its own');
         t.drop();
     }
-    // (Its glow is the colour of its light.)
+    // (Its glow is the colour of its light, which a recipe holds linear.)
     const green = await host.try(put('kit.lantern({ glow: [0.2, 1, 0.3] });'));
-    eq(green.recipe.lights[0].color.map((v) => Math.round(v * 10) / 10), [0.2, 1, 0.3]);
+    eq(green.recipe.lights[0].color.map((v) => Math.round(v ** (1 / 2.2) * 10) / 10), [0.2, 1, 0.3]);
     green.drop();
     const box = (wide) => put(`kit.box([0.1, 2, 0.1], { of: 'oak', at: [0, 1, 0] }); for (const s of [-1, 1]) { kit.box([${wide}, 0.4, 0.02], { of: 'glass', at: [0, 2.2, 0.2 * s] }); kit.box([0.02, 0.4, ${wide}], { of: 'glass', at: [0.2 * s, 2.2, 0] }); kit.box([0.44, 0.02, 0.44], { of: 'iron', at: [0, 2.2 + 0.2 * s, 0] }); } kit.ball(0.05, { of: 'glow', at: [0, 2.06, 0] }); kit.light({ at: [0, 2.2, 0] });`);
     const shut = await host.try(box(0.42)), open = await host.try(box(0.06));
