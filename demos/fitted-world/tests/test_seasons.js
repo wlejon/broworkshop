@@ -1,9 +1,11 @@
 // Fitted World: one place through the year, its snow line from the weather
-// stations about it. `-- <place>` (default the Swiss Alps).
+// stations about it. `-- <place>` (default the Swiss Alps, or their stand-in
+// without bro-data).
 import { check, test, done, shot, frames } from "/lib/kit/test.js";
+import { hasExternalDem } from "/app/fallback_targets.js";
 import { app, make, setDay, setAltitude } from "/app/main.js";
 
-const [place = 'swiss_alps'] = globalThis.scriptArgs || [];
+const [place = hasExternalDem() ? 'swiss_alps' : 'alpine_ridge'] = globalThis.scriptArgs || [];
 make(place, 'Rock051', 'Ground054');
 const c = app.fits.land.climate;
 check(!!c, 'climate');

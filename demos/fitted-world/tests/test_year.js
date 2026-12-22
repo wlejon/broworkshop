@@ -2,12 +2,13 @@
 // the real map) the Earth's colour each day's, recorded to
 // tests/out/fitted-world-year-<place>.webm. `-- <place> <altitude m>`, the
 // place a region or `body,lat,lon` on the real map (default the Swiss Alps
-// from 2.5 km; `earth,40.5,-77.5 1500`, the Appalachians' ridges, turns
-// green in May and rust in October).
+// from 2.5 km, or their stand-in without bro-data; `earth,40.5,-77.5 1500`,
+// the Appalachians' ridges, turns green in May and rust in October).
 import { test, done, frames, check, shot } from "/lib/kit/test.js";
+import { hasExternalDem } from "/app/fallback_targets.js";
 import { app, make, realFrom, setDay, look } from "/app/main.js";
 
-const [place = 'swiss_alps', alt = '2500'] = globalThis.scriptArgs || [];
+const [place = hasExternalDem() ? 'swiss_alps' : 'alpine_ridge', alt = '2500'] = globalThis.scriptArgs || [];
 if (place.includes(',')) {
     const [body, lat, lon] = place.split(',');
     document.getElementById('rock').value = 'Rock051';

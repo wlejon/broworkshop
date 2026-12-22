@@ -4,5 +4,5 @@
     "height": 900,
     "lib": "../../lib",
     "mounts": { "creatureworks": "../../../creatureworks" },
-    "permissions": ["net", "mic"]
+    "permissions": ["net", "mic", "files"]
 }
