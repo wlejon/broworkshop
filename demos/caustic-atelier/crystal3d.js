@@ -105,7 +105,6 @@ export function createCrystalStage(canvasSelector = '#stage3d') {
             color: '#7dd3fc',
             metallic: 0.65,
             roughness: 0.18,
-            alpha: 0.65,
             castsShadow: false,
         });
     }
@@ -116,7 +115,6 @@ export function createCrystalStage(canvasSelector = '#stage3d') {
             color: '#7dd3fc',
             metallic: 0.65,
             roughness: 0.18,
-            alpha: 0.65,
             castsShadow: false,
         });
     }
@@ -218,7 +216,7 @@ export function createCrystalStage(canvasSelector = '#stage3d') {
                 vertexColorTint: true,
                 roughness: 0.05,
                 metallic: 0.14,
-                alpha: 0.30,
+                color: [1, 1, 1, 0.3],
                 castsShadow: false,
             });
             causticNode = scene.createMesh({
