@@ -6,7 +6,8 @@ import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
 
 waitFor(() => Boolean(globalThis.reef), 'the reef', 120000);
 const { scene, look, cam, day, shape, surface, garden, shoals, turtle, manta, eels, jellies, sound, VIEWS, HOURS } = globalThis.reef;
-const run = (s) => runFrames(Math.round(60 * s), { stepMs: 1000 / 60 });
+// (In one go: its frames are stepped, and only the first is drawn.)
+const run = (s) => advanceTime(1000 * s);
 const fishOf = (s) => { const all = s.state[s.turn].read(new Float32Array(16 * s.told.count)); return Array.from({ length: s.told.count }, (_, i) => ({ p: [...all.subarray(16 * i, 16 * i + 3)], v: [...all.subarray(16 * i + 4, 16 * i + 7)], out: all[16 * i + 12] })); };
 
 for (const name of Object.keys(VIEWS)) {

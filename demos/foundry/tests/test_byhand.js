@@ -7,7 +7,9 @@ import { test, check, frames, shot, done, setValue, q } from "/lib/kit/test.js";
 const f = window.foundry;
 const CODE = { Tab: 0x09, ' ': 0x20 };
 const code = (k) => CODE[k] ?? k.charCodeAt(0);
-function hold(k, n) { keyDown(code(k), 0, 0); frames(Math.max(1, n)); keyUp(code(k), 0, 0); frames(1); }
+/** n frames gone by in one go: all stepped, and only the first drawn. */
+const pass = (n) => advanceTime(16 * n);
+function hold(k, n) { keyDown(code(k), 0, 0); pass(Math.max(1, n)); keyUp(code(k), 0, 0); pass(1); }
 function tap(k) { hold(k, 1); }
 const wrap = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 
@@ -36,7 +38,7 @@ function polar(m, p) { return { a: Math.atan2(p[2] - m.mid[1], p[0] - m.mid[0]),
 function hookOver(m, keys, at, tol) {
     const want = polar(m, [at[0], 0, at[1]]);
     // Which way each key takes it: a tap and a look.
-    const learn = (pair, read) => { const a = read(); hold(pair[0], 20); frames(10); return Math.sign(read() - a) || 1; };
+    const learn = (pair, read) => { const a = read(); hold(pair[0], 20); pass(10); return Math.sign(read() - a) || 1; };
     const slew = keys.Slew, armName = Object.keys(keys).find((k) => k !== 'Slew' && k !== 'Hoist'), arm = keys[armName];
     const dir = { slew: learn(slew, () => polar(m, m.tipWorld()).a) };
     dir.arm = learn(arm, () => polar(m, m.tipWorld()).r);
@@ -50,7 +52,7 @@ function hookOver(m, keys, at, tol) {
         const ea = wrap(want.a - h.a) * want.r, er = want.r - h.r;
         if (Math.abs(ea) < tol && Math.abs(er) < tol) {
             // Wait for the load to stop swinging, then look at where the hook hangs.
-            frames(20);
+            pass(20);
             const g = polar(m, m.hookWorld());
             if (Math.abs(wrap(want.a - g.a) * want.r) < tol && Math.abs(want.r - g.r) < tol) return true;
             continue;
@@ -58,7 +60,7 @@ function hookOver(m, keys, at, tol) {
         const which = Math.abs(ea) >= Math.abs(er) ? 'slew' : 'arm', e = which === 'slew' ? ea : er;
         const pair = which === "slew" ? slew : arm, s = dir[which];
         hold(pair[Math.sign(e) === s ? 0 : 1], Math.max(1, Math.min(60, Math.round(Math.abs(e) * gain[which]))));
-        frames(8);
+        pass(8);
         const n = polar(m, m.tipWorld()), e2 = which === 'slew' ? wrap(want.a - n.a) * want.r : want.r - n.r;
         // It went the wrong way: that key does the other thing. Past it: hold for less. Short of it: more.
         if (Math.sign(e2) === Math.sign(e) && Math.abs(e2) > Math.abs(e) + 0.02) dir[which] = -dir[which];

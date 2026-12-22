@@ -67,7 +67,7 @@ export async function createJellies(scene, { shape, net }) {
         update(dt, day) {
             if (dt <= 0) return;
             const want = day.elevation < -4 ? 1 : 0, was = out;
-            out = want > out ? Math.min(1, out + dt / 14) : Math.max(0, out - dt / 10);
+            out = want ? Math.min(1, out + dt / 14) : Math.max(0, out - dt / 10);
             node.visible = out > 0;
             if (!out && !was) return;
             for (const j of all) {

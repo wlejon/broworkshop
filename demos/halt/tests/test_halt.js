@@ -9,7 +9,8 @@ import { landAt } from "/app/land.js";
 
 waitFor(() => Boolean(globalThis.halt), 'the halt', 120000);
 const { halt } = globalThis, { scene, look, day, car, service, track, weather, sound, roofs, lights, groundAt, round, stand, VIEWS, HOURS } = halt;
-const run = (s) => runFrames(Math.round(60 * s), { stepMs: 1000 / 60 });
+// (In one go: its frames are stepped, and only the first is drawn.)
+const run = (s) => advanceTime(1000 * s);
 
 for (const name of Object.keys(VIEWS)) {
     test(`view ${name}`, () => {

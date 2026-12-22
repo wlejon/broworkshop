@@ -71,7 +71,12 @@ export function saveSheet(path = null) {
     if (p.drawScene) {
         if (!p.scene.attached) p.scene.attachTo(p.view);
         let f;
-        try { f = p.scene.captureFrame(p.W, p.H); } finally { p.scene.detach(); }
+        try {
+            // A scene's first render softens the coat's markings a little
+            // otherwise than every one after it: the first sheet is not it.
+            if (!p.warm) { p.scene.captureFrame(p.W, p.H); p.warm = true; }
+            f = p.scene.captureFrame(p.W, p.H);
+        } finally { p.scene.detach(); }
         if (!f) throw new Error('creature-lab: the sheet scene rendered nothing');
         if (f.width !== p.W || f.height !== p.H) {
             throw new Error(`creature-lab: the sheet scene came back ${f.width}x${f.height} for a ${p.W}x${p.H} sheet`);

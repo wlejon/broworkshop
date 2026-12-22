@@ -28,7 +28,7 @@ pub fn fragment(v: mesh::Vertex, s: mesh::Surface) -> mesh::Surface {
   let caustic = params.lampGlow * (0.14 + 0.18 * (1.0 - ridge)) * vec3<f32>(1.0, 0.86, 0.54);
 
   out.base_color = vec3<f32>(0.10, 0.16, 0.16);
-  out.roughness = 0.16 + ridge * 0.06;
+  out.roughness = 0.28 + ridge * 0.06;
   out.metallic = 0.04;
   out.emissive = crown * (0.72 - fres * 0.25) + caustic + vec3<f32>(0.16, 0.22, 0.25) * fres * 0.55;
   out.alpha = clamp(0.68 + fres * 0.24, 0.0, 0.94);

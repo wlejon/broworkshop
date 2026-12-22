@@ -71,6 +71,9 @@ export async function createCattle(scene, trees) {
                             const a = Math.atan2(wx, wz) - c.yaw, bend = Math.atan2(Math.sin(a), Math.cos(a));
                             c.turn = Math.max(-0.5, Math.min(0.5, 1.6 * bend));
                             c.going = (c.down > 0.5 ? 0.28 : 0.75) * smooth(1.6, 0.5, Math.abs(bend));
+                            // Right before another she stands, and only turns, until it is not ahead of her.
+                            const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+                            if (each.some((o) => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 2.4 && (o.x - c.x) * fx + (o.z - c.z) * fz > 0)) c.going = 0;
                         }
                     }
                 }

@@ -6,7 +6,8 @@ import { check, test, done, waitFor, frames } from "/lib/kit/test.js";
 
 waitFor(() => Boolean(globalThis.clockroom), 'the room', 120000);
 const { scene, look, cam, day, works, clocks, bench, sound, weather, go, VIEWS, HOURS } = globalThis.clockroom;
-const run = (s) => runFrames(Math.round(60 * s), { stepMs: 1000 / 60 });
+// (In one go: its frames are stepped, and only the first is drawn.)
+const run = (s) => advanceTime(1000 * s);
 /** How far round clockwise a hand has gone, 0 to 1. */
 const round = (node) => ((-node.rotation / (2 * Math.PI)) % 1 + 1) % 1;
 const apart = (a, b) => { const d = Math.abs(a - b) % 1; return Math.min(d, 1 - d); };
@@ -46,10 +47,16 @@ test('each beats in its own time', () => {
 
 test('the open clock\'s wheels turn as their teeth have it', () => {
     const { steps } = clocks.skeleton, turns = steps.map(() => 0), last = steps.map((s) => round(s.node));
-    for (let i = 0; i < 60 * 20; i++) {
-        runFrames(1, { stepMs: 1000 / 60 });
+    // (Looked at each frame as it is stepped, before any wheel has gone half round.)
+    let watching = true;
+    const watch = () => {
         steps.forEach((s, k) => { const at = round(s.node); let d = at - last[k]; d -= Math.round(d); turns[k] += d; last[k] = at; });
-    }
+        if (watching) requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+    run(20);
+    watching = false;
+    watch();
     // Escape wheel of 30 and its pinion of 6 in a third wheel of 72; a pinion of 8 in a centre wheel of 80; one of 12 in a great wheel of 96.
     check(Math.abs(Math.abs(turns[0]) - 20 / 30) < 0.02, `the escape wheel: ${turns[0].toFixed(3)} turns in 20 s`);
     for (const [k, ratio] of [[1, 12], [2, 10], [3, 8]]) check(Math.abs(turns[k - 1] / turns[k] + ratio) < 0.35, `${ratio} to 1, the other way: ${(turns[k - 1] / turns[k]).toFixed(2)}`);

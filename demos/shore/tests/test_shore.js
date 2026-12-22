@@ -8,7 +8,8 @@ import { landOf } from "/app/around.js";
 
 waitFor(() => Boolean(globalThis.shore), 'the shore', 120000);
 const { scene, look, cam, day, year, weather, ground, sea, gulls, sanderlings, sound, groundAt, VIEWS, HOURS } = globalThis.shore;
-const run = (s) => runFrames(Math.round(60 * s), { stepMs: 1000 / 60 });
+// (In one go: its frames are stepped, and only the first is drawn.)
+const run = (s) => advanceTime(1000 * s);
 
 test('the land is the same on the GPU', () => {
     const at = [], N = 4000;
