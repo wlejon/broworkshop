@@ -13,8 +13,8 @@ export { ChangeError };
 
 /** ms a Worker is given to answer while the world goes on. */
 const ANSWER = 10000;
-/** s of the world to a tick; ms between whole worlds kept, and between saves. */
-const TICK = 0.1, WHOLE = 2000, SAVES = 30000;
+/** s of the world to a tick; ms between whole worlds kept, and between saves (visited and idle). */
+const TICK = 0.1, WHOLE = 2000, SAVES = 30000, IDLE_SAVES = 600000;
 /** How many changes can be undone. */
 const KEPT = 100;
 
@@ -199,10 +199,11 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
         if (at < gone) gone = at;
         const seconds = (at - gone) / 1000 + owed;
         if (seconds < TICK) return false;
+        const active = Boolean(visitor) || Object.keys(driven).length > 0 || pressed.length > 0 || casts.length > 0;
         owed = 0;
         asking = step(seconds, visitor, at - wholeAt >= WHOLE || seconds > 60, at, { driven, pressed: pressed.splice(0), casts: casts.splice(0) }).then(() => {
             asking = null;
-            if (now() - savedAt > SAVES) save();
+            if (now() - savedAt > (active ? SAVES : IDLE_SAVES)) save();
         });
         return true;
     };

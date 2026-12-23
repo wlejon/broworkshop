@@ -5,8 +5,8 @@ import { createActs } from "/app/world/acts.js";
 import { workOf } from "/app/world/levers.js";
 import { SPEECH, VERSION, packBytes, packGrass, packSound, unpackBytes, unpackSound } from "/app/net/wire.js";
 
-/** ms between steps of the world, and that the painter is given for what it is asked. */
-const TICK = 100, PAINTS = 60000;
+/** ms between steps of the world (visited, and idle), and that the painter is given for what it is asked. */
+const TICK = 100, IDLE = 2000, PAINTS = 60000;
 /** s of speech that are listened to at once. */
 const LONGEST = 60;
 
@@ -30,9 +30,11 @@ let came = 0;
  */
 export function createHub(host, { port, address, door = null, room = 'valley', act = createActs(host), greet = () => null, onSay, onVoice, onStop, onJoin, onAct } = {}) {
     const own = door ?? openDoor({ port, address }), all = new Map(), paints = new Map();
-    let last = null, next = 1, seen = null, grown = null, taleEnd = null;
+    let last = null, next = 1, seen = null, grown = null, taleEnd = null, stepAt = 0;
     const send = (socket, m) => { if (socket.readyState === 1) socket.send(typeof m === 'string' || m instanceof Uint8Array ? m : JSON.stringify(m)); };
     const tell = (m) => { const text = JSON.stringify(m); for (const [s, c] of all) if (c.role) send(s, text); };
+    const tellVisitors = (m) => { const text = JSON.stringify(m); for (const [s, c] of all) if (c.role === 'visitor') send(s, text); };
+    const hasVisitors = () => [...all.values()].some((c) => c.role === 'visitor');
     const recordOf = () => ({ course: host.course, things: Object.fromEntries(Object.entries(host.things).map(([id, t]) => [id, shownOf(t)])), past: host.past.slice(-20), ahead: host.ahead.slice(-20) });
     /** The client that goes by `who`, or if it is gone the one who spoke or came last. */
     const clientOf = (who) => [...all.values()].find((c) => c.who === who) ?? last;
@@ -45,10 +47,10 @@ export function createHub(host, { port, address, door = null, room = 'valley', a
         }
         return driven;
     };
-    const painter = () =>[...all].find(([, c]) => c.role === 'painter')?.[0] ?? null;
+    const painterEntry = () => [...all].find(([, c]) => c.role === 'painter') ?? null;
 
     own.room(room, (socket, hello) => {
-        const client = { role: hello.hello, old: hello.version !== VERSION, here: null, who: ++came, socket };
+        const client = { role: hello.hello, old: hello.version !== VERSION, here: null, who: ++came, socket, grown: host.world.grown };
         all.set(socket, client);
         socket.onclose = () => {
             all.delete(socket);
@@ -103,15 +105,18 @@ export function createHub(host, { port, address, door = null, room = 'valley', a
     });
 
     const timer = setInterval(() => {
+        const visited = hasVisitors(), t = Date.now();
+        if (!visited && t - stepAt < IDLE) return;
+        stepAt = t;
         // (Where one is, if one is among what goes on; the herd minds the one who spoke last.)
         host.go(last?.here?.at ?? null, drivenNow());
         const { world } = host;
-        if (world === seen) return;
+        if (!visited || world === seen) return;
         seen = world;
         const { grass, tale, faults, ...go } = world;
-        tell({ go });
-        if (grass && world.grown !== grown) { grown = world.grown; tell({ grass: packGrass(grass), grown }); }
-        if (tale.at(-1)?.time !== taleEnd) { taleEnd = tale.at(-1)?.time; tell({ tale: tale.slice(-20) }); }
+        tellVisitors({ go });
+        if (grass && world.grown !== grown) { grown = world.grown; tellVisitors({ grass: packGrass(grass), grown }); }
+        if (tale.at(-1)?.time !== taleEnd) { taleEnd = tale.at(-1)?.time; tellVisitors({ tale: tale.slice(-20) }); }
     }, TICK);
 
     const hub = {
@@ -123,11 +128,15 @@ export function createHub(host, { port, address, door = null, room = 'valley', a
         /** Have every visitor hear `samples`, the keeper's voice. */
         sound(samples, rate) { const all1 = packBytes({ spoken: rate }, [packSound(samples)]); for (const [s, c] of all) if (c.role === 'visitor') send(s, all1); },
         get visitor() { return last?.here ?? null; },
-        get hasPainter() { return Boolean(painter()); },
+        get hasPainter() { return Boolean(painterEntry()); },
         /** Pictures of the world, or of it as `shots` have it: paint.js has what can be asked. */
         paint(ask) {
-            const socket = painter();
-            if (!socket) return Promise.resolve(null);
+            const entry = painterEntry();
+            if (!entry) return Promise.resolve(null);
+            const [socket, client] = entry, { world } = host, { grass, tale, faults, ...go } = world;
+            // (The painter rests between pictures; catch it up right before it paints.)
+            send(socket, { go });
+            if (grass && world.grown !== client.grown) { client.grown = world.grown; send(socket, { grass: packGrass(grass), grown: world.grown }); }
             return new Promise((yes) => {
                 const id = next++, timer = setTimeout(() => done(null), PAINTS), done = (got) => { clearTimeout(timer); paints.delete(id); yes(got); };
                 paints.set(id, { done });

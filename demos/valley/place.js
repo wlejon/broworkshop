@@ -205,6 +205,8 @@ async function make(scene, canvas, fit, loading, open, paints) {
     place.hands = hands;
     // (A world of the page's own is changed where it is; a server's, there.)
     if (!host.act) { const act = createActs(host); host.act = (a) => act(a, hands.where); }
+    /** Take its scene off its canvas, where it costs nothing, or put it back. */
+    place.park = (away) => { if (away) scene.detach(); else { canvas.style.display = 'block'; scene.attachTo(canvas); } };
 
     const pace = createPace(scene);
     let last = performance.now(), told = host.world, age = 0, hour = -1, white = '';

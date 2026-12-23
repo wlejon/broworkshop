@@ -56,12 +56,19 @@ await test('what is asked is answered at once, made, and there for the page', as
 });
 
 await test('a painter paints what might be, and the keeper sees it', async () => {
-    const eyes = await joinWorld(url, { role: 'painter' }), shots = [];
-    startPainting({ host: eyes, cam: {}, canvas: { style: {} }, shown: async () => {}, day: { apply() {} }, scene: { setExposure() {}, setRenderScale() {}, captureFrame: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h).fill(shots.length) }) }, set posed(w) { if (w) shots.push(w); }, get posed() { return null; } }, packBytes);
+    const eyes = await joinWorld(url, { role: 'painter' }), shots = [], parked = [];
+    const tJoined = eyes.world.time;
+    startPainting({ host: eyes, cam: {}, canvas: { style: {} }, shown: async () => {}, day: { apply() {} }, park: (away) => parked.push(away), scene: { setExposure() {}, setRenderScale() {}, captureFrame: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h).fill(shots.length) }) }, set posed(w) { if (w) shots.push(w); }, get posed() { return null; } }, packBytes);
+    eq(parked, [true], 'the painter parks while resting');
+    // While resting, the painter is not flooded with tick updates; it catches up right before painting.
+    await until(() => host.world.time > tJoined + 1, 'world time to advance past painter join');
+    eq(eyes.world.time, tJoined, 'a resting painter gets no tick broadcasts');
     heard.length = asked.length = 0;
     lines.push(said('A lamp for it.'), does('edit', { id: 'post', find: "});", replace: "});\n  kit.ball(0.2, { of: 'glow', at: [0, 2, 0] });\n  kit.light({ at: [0, 2.3, 0] });" }), said('It burns at night.'));
     page.say('Give it a lamp');
     await until(() => heard.some((x) => x.idle), 'the keeper to be done');
+    check(eyes.world.time > tJoined + 1, 'the painter caught up to current world time before painting');
+    eq(parked, [true, false, true], 'the painter unparked to paint and parked again after');
     const { content } = asked.at(-1).context.messages.at(-1);
     eq(content.map((b) => b.type), ['text', 'image', 'image'], content[0].text);
     eq([content[1].image.width, content[1].image.height, content[1].image.data.length], [8, 4, 128]);

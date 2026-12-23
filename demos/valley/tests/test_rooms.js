@@ -18,6 +18,10 @@ const tap = async (label) => { await until(() => button(label), `a button "${lab
 await test('B goes to the chamber, and only that is drawn', async () => {
     const leads = () => document.getElementById('room').textContent;
     eq([rooms.here === valley, valley.scene.attached, leads()], [true, true, 'To the chamber  B']);
+    valley.park(true);
+    eq(valley.scene.attached, false, 'valley.park(true) detaches its scene');
+    valley.park(false);
+    eq(valley.scene.attached, true, 'valley.park(false) reattaches its scene');
     press('b');
     await until(() => rooms.here !== valley, 'the chamber');
     eq(leads(), 'To the valley  B');

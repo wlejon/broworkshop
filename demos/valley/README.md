@@ -102,7 +102,7 @@ export VALLEY_MODEL=<Qwen4-35B-A3B> VALLEY_EARS=<parakeet-tdt-0.6b-v3>
 export VALLEY_VOICE=<brosoundml-data>/kokoro
 bro-server --grant net,files,env demos/valley demos/valley/server/main.js
 
-BRO_SCRIPT_SETTLE_MS=2000000000 bro-headless --grant net demos/valley \
+BRO_SCRIPT_SETTLE_MS=0 bro-headless --grant net demos/valley \
     demos/valley/server/painter.js -- painter ws://127.0.0.1:8790
 
 bro demos/valley -- ws://127.0.0.1:8790
