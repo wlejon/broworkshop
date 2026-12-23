@@ -23,7 +23,7 @@ button.armed { background: var(--hot); border-color: var(--hot); color: #fff; }
 /* reaper row */
 .k-chip.hot.on { background: #3a1c1a; border-color: var(--hot); color: var(--hot); }
 #reap-secs { width: 60px; }
-#reap-names { min-width: 200px; font-size: 11px; }
+#reap-names { min-width: 0; font-size: 11px; }
 #reap-log { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
 
 /* process list: grid rows, the command column takes what is left and clips */

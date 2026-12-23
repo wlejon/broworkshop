@@ -253,8 +253,8 @@ button.k-link:hover { background: none; color: var(--k-value); }
 /* Dashboard deck: a wrapping row of fixed-width panels inside a .k-main.pad
  * (window-lab, input-lab). Set --k-card-w on the deck; .wide spans two. */
 .k-deck { display: flex; flex-wrap: wrap; gap: var(--k-gap); align-items: flex-start; align-content: flex-start; }
-.k-deck > .k-panel { width: var(--k-card-w, 560px); flex: none; }
-.k-deck > .k-panel.wide { width: calc(2 * var(--k-card-w, 560px) + var(--k-gap)); }
+.k-deck > .k-panel { width: var(--k-card-w, 560px); max-width: 100%; min-width: 0; flex: none; }
+.k-deck > .k-panel.wide { width: calc(2 * var(--k-card-w, 560px) + var(--k-gap)); max-width: 100%; }
 .k-panel > h3 {
     margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--k-border);
     font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--k-dim);

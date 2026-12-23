@@ -37,9 +37,9 @@
 .bar-val { flex: 0 0 38px; text-align: right; font-size: 11px; color: var(--k-muted); }
 .timing { color: var(--k-dim); font-size: 11px; }
 
-.metrics { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
-.metric { background: var(--lt-card); border: 1px solid var(--k-border); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; }
-.m-label { color: var(--k-dim); font-size: 10px; white-space: nowrap; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.metric { background: var(--lt-card); border: 1px solid var(--k-border); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; min-width: 0; }
+.m-label { color: var(--k-dim); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-val { font-weight: 600; font-size: 16px; color: var(--k-value); }
 .chart { width: 100%; height: 260px; border: 1px solid var(--k-border); border-radius: 6px; display: block; flex: none; }
 .chart.short { height: 130px; }
