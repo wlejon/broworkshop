@@ -108,7 +108,7 @@ export async function openBench({ canvas, host, valley, paints = false }) {
     const pace = createPace(scene);
     let last = performance.now(), told = host.world, age = 0, hour = -1, white = '';
     place.update = (dt) => {
-        if (hands) host.go(hands.self.at, hands.self.driven);
+        if (hands && host.go(hands.self.at, hands.self.driven)) hands.self.told();
         const world = place.posed ?? host.world;
         if (place.hurry > 0) { place.hurry--; dt = 2; }
         age = world === told ? age + dt : 0;

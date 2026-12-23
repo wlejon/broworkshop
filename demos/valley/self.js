@@ -107,7 +107,8 @@ export function createSelf(place) {
     const carry = (dt) => {
         thrust *= Math.exp(-7 * dt);
         workings.fall(dt);
-        for (const [id, it] of own) if (id !== carries && (it.until -= dt) < 0) own.delete(id);
+        // (What one let go of is kept till the world has gone a step with it there, however long that takes.)
+        for (const [id, it] of own) if (id !== carries && (it.until -= dt) < 0 && (!it.left || host.far || !there(id) || (it.told && it.told !== host.world))) own.delete(id);
         if (carries && !there(carries)) { own.delete(carries); carries = null; }
         if (!carries) return;
         const [, high] = boxOf(carries), { grip: hilt, tip } = host.recipes[carries].spots ?? {}, long = high > 0.8, grip = hilt ? hilt.at[1] : long ? Math.min(0.55 * high, 1) : 0.22 * high, yaw = Math.PI - cam.yaw;
@@ -122,7 +123,17 @@ export function createSelf(place) {
         carries = null;
         if (!id || !there(id)) return;
         const x = cam.eye[0] + 0.8 * Math.sin(cam.yaw), z = cam.eye[2] - 0.8 * Math.cos(cam.yaw);
-        own.set(id, { ...host.world.things[id], x, y: Math.max(0, topAt(others(), x, z, land.landAt(x, z))), z, yaw: Math.PI - cam.yaw, tilt: 0, roll: 0, going: 0, turn: 0, air: null, now: true, until: 0.6 });
+        own.set(id, { ...host.world.things[id], x, y: Math.max(0, topAt(others(), x, z, land.landAt(x, z))), z, yaw: Math.PI - cam.yaw, tilt: 0, roll: 0, going: 0, turn: 0, air: null, now: true, until: 0.6, left: true });
+    };
+    /** Let go of what one drove, and of all it draws, where one has it: from there it goes on by itself, once the world has it there. */
+    const letGo = () => {
+        for (const [id, it] of all) own.set(id, { ...it, until: host.far ? 0.6 : 0, left: true, told: null });
+        all.clear();
+    };
+    /** Take in hand again what one has only just let go of. */
+    const takeBack = () => {
+        const id = driven();
+        for (const [other, it] of own) if (id && it.left && leads(other) === id) { own.delete(other); all.set(other, it); }
     };
 
     /** On to what comes after the thing `id`, all that it draws. */
@@ -321,7 +332,9 @@ export function createSelf(place) {
         get slides() { return slid && { id: slid.id, fast: slid.fast, wire: Boolean(slid.wire) }; },
         /** For the server: where one has what one drives, and what that draws. */
         get driven() { return Object.fromEntries([...all, ...own].map(([id, { x, y, z, yaw, going = 0, turn = 0, tilt = 0, roll = 0, steer, air = null, work }]) => [id, { x, y, z, yaw, going, turn, tilt, roll, ...(steer === undefined ? {} : { steer }), ...(work ? { work } : {}), air }])); },
-        /** Be, ride or go otherwise: what `to` has of self, null for what is usual; at: [x, z], be there. */
+        /** The world goes a step with `driven` as it is now: what one has let go of is with that step where one left it. */
+        told() { for (const it of own.values()) if (it.left) it.told ??= host.world; },
+        /** Be, ride or go otherwise:what `to` has of self, null for what is usual; at: [x, z], be there. */
         become({ at, ...to }) {
             const was = held(), from = was && there(was) ? me.at : null;
             Object.assign(self, to);
@@ -330,7 +343,8 @@ export function createSelf(place) {
             if (held() !== was) {
                 workings.leave();
                 arm = false;
-                all.clear();
+                letGo();
+                takeBack();
                 // (What has an engine is driven from behind it, till one says otherwise; but forks are only seen from the seat.)
                 behind = Boolean(driven() && there(driven()) && motors(driven()) && !lifts(driven()));
                 turned = leant = view = null;
@@ -371,7 +385,7 @@ export function createSelf(place) {
             const [x, z] = me.at;
             let best = null;
             for (const [id, t] of Object.entries(host.things)) if (there(id)) {
-                const goes = t.does?.drives || t.does?.carried || t.does?.seats, touch = touched(t), it = host.world.things[id];
+                const goes = t.does?.drives || t.does?.carried || t.does?.seats, touch = touched(t), it = own.get(id) ?? host.world.things[id];
                 if ((!goes && !touch) || !it || it.shown === false) continue;
                 const far = Math.hypot(it.x - x, it.z - z) - 0.4 * sizeOf(id).long, high = Math.abs(it.y - cam.feet) < (it.rail ? OVERHEAD : 4), button = host.recipes[id].spots?.button;
                 if (goes && far < REACH && high && far < (best?.far ?? 99)) best = { id, name: t.name, far, takes: !t.does.drives && !t.does.seats, sits: !t.does.drives && Boolean(t.does.seats) };

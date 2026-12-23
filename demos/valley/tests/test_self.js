@@ -144,6 +144,12 @@ await test('a portal takes one to the next, on foot or driving, and one alone no
     cam.yaw = 0;
     await hold(['w'], 8, () => self.at[1] > Z + 50);
     check(self.self.on === 'horse' && near(self.at, X + 6.5, Z + 60, 2.5), `on a horse as well: ${self.at}`);
+    // (One gets off before the world has heard where to: it is left there all the same.)
+    self.become({ at: [X + 12, Z + 70] });
+    self.become({ on: null });
+    await hold([], 0.5);
+    const { horse } = host.world.things;
+    check(near([horse.x, horse.z], X + 12, Z + 70, 1.5), `where one got off it: ${horse.x}, ${horse.z}`);
     // (By what it is told to take one to: a place.)
     await host.change({ thing: 'gate', put: { ...host.things.gate, does: { takes: { to: [X - 10, Z + 40] } } } });
     walkTo(X + 4, Z + 24);

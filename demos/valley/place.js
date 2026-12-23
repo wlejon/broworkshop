@@ -210,7 +210,7 @@ async function make(scene, canvas, fit, loading, open, paints) {
     let last = performance.now(), told = host.world, age = 0, hour = -1, white = '';
     place.update = (dt) => {
         const { eye } = cam;
-        host.go(cam.up < 6 ? hands.self.at : null, hands.self.driven);
+        if (host.go(cam.up < 6 ? hands.self.at : null, hands.self.driven)) hands.self.told();
         const world = place.posed ?? host.world;
         // (A world that is posed, and just now, is all there at once: nothing eases into its place.)
         if (place.hurry > 0) { place.hurry--; dt = 2; }

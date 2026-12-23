@@ -34,7 +34,7 @@ const placesOf = (things) => Object.fromEntries(Object.entries(things).map(([id,
  *  course       the stream's moves (land.js)
  *  rule(name)   a rule's text, shipped(name) as it came; `rules` their names; changed(name) whether it is as it came no more
  *  since        { seconds, tale, mended }: how long nobody was here, what came about, what had to be put back
- *  go(visitor, driven)  let the time that has passed go by, the visitor at [x, z] or null, and the things that visitors are or drive where they have them, { id: { x, y, z, yaw, going, turn, air } }
+ *  go(visitor, driven)  let the time that has passed go by, the visitor at [x, z] or null, and the things that visitors are or drive where they have them, { id: { x, y, z, yaw, going, turn, air } }: whether it does, and not only once the step before is done
  *  press(id, label)  a button on the panel of the thing `id` was pressed: its step() finds it in me.pressed
  *  cast(c)      a visitor casts { spell, to, from, by, key, color, size, power, lasts } (spells.js): it is in world.casts from the next step on. It is no change, and nothing to undo
  *  skip(s)      let s seconds more go by
@@ -193,17 +193,18 @@ export async function openWorld({ store, shipped, now, seed = 1, patience: TRIAL
     let casts = [];
     host.cast = (c) => { const wrong = wrongWithCast(c?.spell, c); if (wrong) throw new TypeError(wrong); if (!c.to) throw new TypeError(`${c.spell}: say where to`); if (casts.length < 20) casts.push(c); };
     host.go = (visitor = null, driven = {}) => {
-        if (asking || closed) return;
+        if (asking || closed) return false;
         const at = now();
         // (A clock put back is no time at all.)
         if (at < gone) gone = at;
         const seconds = (at - gone) / 1000 + owed;
-        if (seconds < TICK) return;
+        if (seconds < TICK) return false;
         owed = 0;
         asking = step(seconds, visitor, at - wholeAt >= WHOLE || seconds > 60, at, { driven, pressed: pressed.splice(0), casts: casts.splice(0) }).then(() => {
             asking = null;
             if (now() - savedAt > SAVES) save();
         });
+        return true;
     };
     host.skip = (s) => { owed += Math.max(0, s); };
     host.weather = (fall, seconds = 3600) => alone(async () => {
