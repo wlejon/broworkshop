@@ -2,11 +2,11 @@
 
 /**
  * A measure is one question about one thing, in the words people read, answered
- * with one to five stars; `words` is what each number of them says. The question
- * is about the brief's purpose, which stands above the thing. A brief may name its
- * own, and cannot change them once it is there.
+ * with one to five stars; `words` is what each number of them says. Every brief
+ * asks one or two of its own: the one thing its purpose comes down to, so plain
+ * that nobody has to make up what it means ("How cute is it?"). How well the thing is
+ * made is asked besides, so that the one is not taken for the other.
  */
-export const FITS = { key: 'fits', one: 'How well does it do that?', words: ['Not at all', 'Barely', 'Partly', 'Well', 'Exactly that'] };
-export const EASY = { key: 'easy', one: 'How easy was it to find your way around?', words: ['I was lost', 'Hard', 'It took a while', 'Easy', 'Very easy'] };
+export const MADE = { key: 'made', one: 'How well made is it?', words: ['Broken', 'Clumsy', 'Passable', 'Well made', 'Beautifully made'] };
 
-export const defaultMeasures = (kind) => (kind === 'app' ? [FITS, EASY] : [FITS]);
+export const asked = (own) => [...own, MADE];

@@ -7,12 +7,12 @@
 //
 //   GET  /all                 { briefs: [{ id, purpose, brief, kind, alike, measures, items }], answers }
 //   GET  /file/<item>         the item's file
-//   POST /brief               { id, purpose, brief, kind, alike?, measures? }
+//   POST /brief               { id, purpose, brief, kind, alike?, measures }
 //   POST /item?<meta>         add one to a brief; the body is its file (an app has none)
 //   POST /answer              add an answer
 //   POST /open                { id } starts that app here: { socket }
 import { argument } from "./args.js";
-import { defaultMeasures } from "./rules.js";
+import { asked } from "./rules.js";
 const http = require('http'), fs = require('fs'), path = require('path');
 const { spawn } = require('child_process'), { DatabaseSync } = require('sqlite');
 
@@ -72,7 +72,9 @@ const routes = {
     'POST /brief': (body) => {
         const b = JSON.parse(body.toString()), id = word(b.id, 'id'), text = line(b.brief, 'brief', 4000), purpose = line(b.purpose, 'purpose', 240);
         need(['image', 'clip', 'model', 'app'].includes(b.kind), 'kind is image, clip, model or app');
-        const measures = b.measures && b.measures.length ? b.measures : defaultMeasures(b.kind);
+        need(Array.isArray(b.measures) && b.measures.length >= 1 && b.measures.length <= 2, 'measures are one or two questions of the brief\'s own (rules.js)');
+        const measures = asked(b.measures);
+        need(new Set(measures.map((m) => m.key)).size === measures.length, 'each measure has a key of its own, and "made" is taken');
         for (const m of measures) { word(m.key, 'a measure\'s key'); line(m.one, "a measure's question"); need(Array.isArray(m.words) && m.words.length === 5, "a measure has words for one to five stars"); for (const w of m.words) line(w, "a star's words", 40); }
         const was = one.brief.get(id), now = JSON.stringify(measures), alike = b.alike ? 1 : 0;
         // Its answers were given to these words.

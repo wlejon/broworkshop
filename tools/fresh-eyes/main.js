@@ -277,7 +277,11 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'Escape') back();
     else if (e.key === 'ArrowRight') skip();
     else if (e.key === ' ' && videos().length) { e.preventDefault(); setPlaying(!app.playing); }
-    else if (/^[1-5]$/.test(e.key) && one() && brief.measures.length === 1) rate(one().item.id, brief.measures[0].key, Number(e.key));
+    else if (/^[1-5]$/.test(e.key) && one() && !app.moving) {
+        // The first question without stars; with all of them given, the first again.
+        const id = one().item.id, given = (said(store.answers, app.person).get(id) || {}).values || {};
+        rate(id, (brief.measures.find((m) => !given[m.key]) || brief.measures[0]).key, Number(e.key));
+    }
 });
 setInterval(async () => {
     if (el.idle.hidden) return;

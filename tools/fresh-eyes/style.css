@@ -23,7 +23,7 @@ h1 { font-size: 34px; margin: 0; }
 .wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--k-text); background: rgba(0, 0, 0, 0.7); }
 
 #bar { flex: none; width: 860px; margin: 0 auto; padding: 10px 0 14px; }
-#ask { display: flex; flex-direction: column; align-items: center; }
+#ask { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 40px; }
 .q { text-align: center; }
 .stars { display: flex; justify-content: center; }
 .star { width: 64px; height: 56px; font-size: 46px; line-height: 56px; text-align: center; color: #3b4354; cursor: pointer; }
@@ -36,7 +36,9 @@ h1 { font-size: 34px; margin: 0; }
 .tile .view { border-radius: 8px; cursor: pointer; }
 .tile .stars { height: 1.25em; }
 .tile .star { width: 1.35em; height: 1.25em; font-size: 1em; line-height: 1.25em; }
-.tile .word { font-size: 17px; line-height: 26px; overflow: hidden; }
+.under { display: flex; flex-direction: column; align-items: center; }
+.under.wide { flex-direction: row; justify-content: center; gap: 40px; }
+.tile .word { height: var(--say); font-size: 16px; line-height: 26px; overflow: hidden; white-space: nowrap; }
 
 #steps { display: flex; align-items: center; justify-content: space-between; }
 #steps button { background: none; border-color: transparent; color: var(--k-muted); width: 130px; white-space: nowrap; }

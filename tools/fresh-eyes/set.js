@@ -30,7 +30,7 @@ export function setOf(tiles, onChange) {
         const shape = tiles[0].view.w ? tiles[0].view.w / tiles[0].view.h : 1;
         let best = 1, most = 0;
         for (let a = 1; a <= n; ++a) {
-            const wide = Math.min(W / a - GAP, (H / Math.ceil(n / a) - GAP - 40) * shape);
+            const wide = Math.min(W / a - GAP, (H / Math.ceil(n / a) - GAP - 56 * tiles[0].stars.length) * shape);
             if (wide > most) { most = wide; best = a; }
         }
         return best;
@@ -52,7 +52,9 @@ export function setOf(tiles, onChange) {
         const xs = edges(a, W, WIDE, (c) => most((i) => i % a === c)), ys = edges(Math.ceil(n / a), H, HIGH, (r) => most((i) => Math.floor(i / a) === r));
         tiles.forEach(({ view, stars }, i) => {
             const c = i % a, r = Math.floor(i / a), w = xs[c + 1] - xs[c] - GAP, hgt = ys[r + 1] - ys[r] - GAP;
-            const star = Math.min(w / 7, 30 + 14 * size[i]), under = stars.length * (star * 1.25 + 26 * size[i]);
+            // (The questions beside each other where there is room, and none said over stars too small to mean.)
+            const star = Math.min(w / 7, 30 + 14 * size[i]), row = w * 0.6 > stars.length * star * 7, say = 26 * Math.min(1, Math.max(0, (w - 160) / 90));
+            const under = (row ? 1 : stars.length) * (star * 1.25 + say);
             let vw = w, vh = hgt - under;
             if (view.w) { vw = Math.min(vw, vh * view.w / view.h); vh = vw * view.h / view.w; }
             else { vh = Math.min(vh, vw * 1.1); vw = Math.min(vw, vh * 2.2); }
@@ -60,7 +62,8 @@ export function setOf(tiles, onChange) {
             box.left = xs[c] + GAP / 2 + (w - vw) / 2 + 'px'; box.top = ys[r] + GAP / 2 + (hgt - vh - under) / 2 + 'px';
             box.width = vw + 'px'; box.fontSize = star + 'px';
             v.width = vw + 'px'; v.height = vh + 'px';
-            for (const q of stars) q.firstChild.style.height = 26 * size[i] + 'px';
+            box.setProperty('--say', say + 'px');
+            boxes[i].lastChild.className = row ? 'under wide' : 'under';
         });
     }
 

@@ -14,8 +14,8 @@ One computer keeps everything and the others only run the app:
     bro tools/fresh-eyes                                  # everybody else
 
 The app asks for a name once (and the server's address, unless `--server <address>`
-gives it). Then one thing at a time fills the window, with five stars right under it.
-A click on a star, or a key from 1 to 5, keeps the answer and brings the next thing.
+gives it). Then one thing at a time fills the window, with its questions right under it,
+five stars each. When all have stars the next thing comes.
 **Back** goes to earlier ones, whose stars can be changed; **Skip** leaves a thing
 without any. When there is nothing left the app waits, and new things show up by themselves.
 
@@ -37,10 +37,12 @@ person's latest stars for a thing are the ones that count.
 
 ## What is asked
 
-`rules.js` holds the usual measures. A **measure** is one question in the words people
-read, and what each number of stars says. A brief may name its own, and cannot
-change them once it is there: its answers were given to those words. With none
-named it is "How well does it do that?", of the brief's purpose.
+A **measure** is one question in the words people read, and what each number of
+stars says. Every brief has one or two of its own, what its purpose comes down to,
+plain enough that nobody has to make up what is meant: "How cute is it?", not "How
+well does it do that?". How well the thing is made is asked besides (`rules.js`).
+A brief cannot change its questions once it is there: its answers were given to
+those words.
 
 ## What runs where
 
