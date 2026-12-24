@@ -30,7 +30,7 @@ arcade kernel  (loop, view, input, audio, save)
 | `scores.js` | `recordScore` per-mode leaderboards (optional `compare`, e.g. fastest time) + `createScoreTabs` High Scores screen; `statsBlock(rows)` padded "Label   value" text, `newBest(run)` the `  ·  NEW BEST` tag |
 | `options.js` | `createOptions`: Settings rows that cycle on Enter (`sfxVolume()`, `toggle()`) |
 | `timers.js` | `createTimers`: `after` / `every` on the game clock (step with `dt`), so delays freeze on pause and replay exactly in tests. Use instead of `setTimeout` for anything in a run; `formatClock(ms, countdown)` → `m:ss` (a countdown rounds up) |
-| `netplay.js` | `connectForm`: the Name / Server title-screen form for networked games, remembered between runs, with an error line (crater, fps); `createRollbackNetplay` for deterministic rollback lockstep over `bro.net.createRollbackSession` |
+| `netplay.js` | `connectForm`: the Name / Server title-screen form for networked games, remembered between runs, with an error line (crater, fps) |
 | `hooks.js` | `exposeHooks(id, shell, extra)`: `window.__<id>` with `shell`, `api`, `screen`, `run`, `save` + your extras, for `tests/test_main.js` |
 | `draw.js` | small canvas helpers: `roundRect` path, `mixColor` hex blend |
 | `arcade.css` | shared chrome; theme via CSS variables |

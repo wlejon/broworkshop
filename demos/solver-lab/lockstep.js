@@ -1,7 +1,7 @@
 // Lockstep tab: a tick function is sealed into a capsule
 // (bro.net.createVerifiedCapsule), checked by the gate (determinism lint and
-// SHA-256 digest; bro.net.verifyCapsule), and run by two rollback sessions
-// whose inputs reach each other `delay` frames late. Each peer predicts the
+// SHA-256 digest; bro.net.verifyCapsule), and played by the two
+// players of a match (timeline.createMatch) whose packets reach each other `delay` frames late. Each peer predicts the
 // other's input, rolls back when the real one arrives and resimulates. The
 // page replays the tick itself with the true inputs to get the ground truth
 // for every frame, so it can show where each peer's live view was wrong and
@@ -139,55 +139,64 @@ export function createLockstepTab(app) {
   }
 
   function simulate(tickFn, pageTick, frames, delay) {
-    const inputs = [inputScript(frames, 0x9E3779B9), inputScript(frames, 0x85EBCA6B)];
-    const peers = [0, 1].map((id) => bro.net.createRollbackSession({
-      tick: tickFn, initialState: new Int32Array(INIT), playerCount: 2, localPlayerId: id, maxRollbackFrames: 64,
-    }));
+    const script = [inputScript(frames + 200, 0x9E3779B9), inputScript(frames + 200, 0x85EBCA6B)];
+    const MS = 1000 / 60;
+    const wire = [];
+    let now = 0;
+    const peers = [0, 1].map((id) => {
+      const p = { state: new Int32Array(INIT), live: [], rolled: [], hashes: [] };
+      const tl = bro.timeline.create();
+      tl.trackState('state', () => p.state, (s) => { p.state = s; });
+      p.match = tl.createMatch((inputs, frame) => tickFn(p.state, inputs, frame), {
+        me: id, delayMax: 0, hashEvery: 1,
+        transport: { send: (to, bytes) => wire.push({ to: 1 - id, bytes, at: now + delay }) },
+      });
+      p.match.addPeer(1 - id);
+      return p;
+    });
+    // Both play until every frame shown is settled and has been compared.
+    while (peers.some((p) => p.hashes.filter(Boolean).length < frames) && now < frames + 200) {
+      now++;
+      peers.forEach((p, id) => {
+        const before = p.match.stats();
+        p.match.step(script[id][before.frame], now * MS);
+        const after = p.match.stats();
+        for (let f = before.frame; f < after.frame; f++) {
+          p.live[f] = Array.from(p.state);
+          p.rolled[f] = after.rollbacks - before.rollbacks;
+        }
+        for (let f = before.settled; f < Math.min(frames, after.settled); f++) p.hashes[f] = p.match.hashAt(f + 1);
+      });
+      for (const m of wire.splice(0)) if (m.at > now) wire.push(m); else peers[m.to].match.receive(1 - m.to, m.bytes, now * MS);
+    }
 
-    // Ground truth: the page's own replay with every input known.
-    const truth = [];
+    // Ground truth: the page's own replay of the inputs that were settled.
+    const truth = [], inputs = [[], []];
     const t = new Int32Array(INIT);
     for (let f = 0; f < frames; f++) {
-      pageTick(t, [inputs[0][f], inputs[1][f]]);
+      const both = peers[0].match.inputsAt(f + 1);
+      both.forEach((v, p) => inputs[p].push(v));
+      pageTick(t, both);
       truth.push(Array.from(t));
     }
-
-    // A frame is confirmed once both inputs for it have arrived; its snapshot
-    // is compared then, while it is still in the sessions' rollback history.
-    const confirmed = new Array(frames).fill(false);
-    const confirm = (d) => {
-      const a = peers[0].getSnapshot(d + 1), b = peers[1].getSnapshot(d + 1);
-      confirmed[d] = !!(a && b && a.checksumHex === b.checksumHex && peers[0].verifyPeerChecksum(d + 1, b.checksumHex));
-    };
-    const deliver = (d) => {
-      peers[0].receiveRemoteInput(d, 1, inputs[1][d]);
-      peers[1].receiveRemoteInput(d, 0, inputs[0][d]);
-      confirm(d);
-    };
-    const live = [[], []], rolled = [[], []];
-    for (let f = 0; f < frames; f++) {
-      const before = peers.map((p) => p.getStats().rollbackCount);
-      peers[0].advanceFrame(inputs[0][f]);
-      peers[1].advanceFrame(inputs[1][f]);
-      if (f - delay >= 0) deliver(f - delay);
-      peers.forEach((p, i) => {
-        live[i].push(Array.from(p.state));
-        rolled[i].push(p.getStats().rollbackCount - before[i]);
-      });
-    }
-    for (let d = Math.max(0, frames - delay); d < frames; d++) deliver(d);
+    const confirmed = truth.map((_, f) => !!peers[0].hashes[f] && peers[0].hashes[f] === peers[1].hashes[f]);
     const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
-    const wrong = [0, 1].map((i) => live[i].map((s, f) => !same(s, truth[f])));
-    const stats = peers.map((p) => p.getStats());
+    // Where each player stands now, against the page's replay of the same inputs.
+    const settledRight = peers.every((p) => {
+      const end = new Int32Array(INIT);
+      for (let f = 1; f <= p.match.stats().frame; f++) pageTick(end, p.match.inputsAt(f) || peers[0].match.inputsAt(f));
+      return same(Array.from(p.state), Array.from(end));
+    });
+    const live = peers.map((p) => p.live.slice(0, frames)), stats = peers.map((p) => p.match.stats());
     return {
-      frames, delay, inputs, truth, live, rolled, wrong, confirmed,
-      final: peers.map((p) => Array.from(p.state)),
-      checksums: peers.map((p) => p.checksumHex),
-      rollbacks: stats.map((s) => s.rollbackCount),
-      resim: stats.reduce((n, s) => n + s.totalFramesResimulated, 0),
-      desync: peers.some((p) => p.desyncDetected),
-      lint: peers[0].determinismLintPassed,
-      desyncDetectionEnabled: peers[0].desyncDetectionEnabled,
+      frames, delay, inputs, truth, live, confirmed,
+      rolled: peers.map((p) => p.rolled.slice(0, frames)),
+      wrong: live.map((views) => views.map((s, f) => !same(s, truth[f]))),
+      checksums: peers.map((p) => p.hashes[frames - 1].slice(0, 16)),
+      rollbacks: stats.map((s) => s.rollbacks),
+      resim: stats.reduce((n, s) => n + s.framesRerun, 0),
+      settledRight,
+      desync: stats.some((s) => s.diverged > 0),
     };
   }
 
@@ -204,7 +213,7 @@ export function createLockstepTab(app) {
     kv.set('checksum', s.checksums[0] === s.checksums[1] ? s.checksums[0] : `${s.checksums[0]} ≠ ${s.checksums[1]}`, s.checksums[0] === s.checksums[1]);
 
     const finalTruth = s.truth[s.frames - 1];
-    const replayOk = s.final.every((st) => st.every((v, i) => v === finalTruth[i]));
+    const replayOk = s.settledRight;
     state.baseChecks = [
       { ok: allMatched, label: allMatched ? `both peers hold the same confirmed checksum on all ${s.frames} frames` : `${s.confirmed.filter((x) => !x).length} frames confirm different checksums` },
       { ok: replayOk, label: replayOk ? 'both end on the state the page reaches replaying the tick itself with every input known' : 'the peers\' final state differs from the page\'s own replay', detail: `final state [${finalTruth.join(', ')}]` },

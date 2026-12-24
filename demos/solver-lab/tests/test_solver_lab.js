@@ -69,7 +69,7 @@ test("lockstep: late inputs, rollbacks, same confirmed state; the gate rejects b
   check(s.wrong[0].some(Boolean) || s.wrong[1].some(Boolean), "some live views were wrong while inputs were in flight");
   check(s.confirmed.every(Boolean), "every confirmed frame matches");
   const truth = s.truth[s.frames - 1];
-  check(s.final.every((st) => st.every((v, i) => v === truth[i])), "both peers end on the page's replay");
+  check(s.settledRight, "both players end on the page's replay");
   waitFor(() => l.digest && l.digest.ok === true, "the page's SHA-256 matches", 5000);
   // Stop on a frame where a live view is wrong, so the shot shows a misprediction.
   let k = 40;
