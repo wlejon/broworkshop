@@ -5,9 +5,9 @@
 // It listens on the local network and asks nobody who they are: anyone on it can
 // read and add. An app to try is one of this workshop's own and nothing else.
 //
-//   GET  /all                 { briefs: [{ id, brief, kind, alike, measures, items }], answers }
+//   GET  /all                 { briefs: [{ id, purpose, brief, kind, alike, measures, items }], answers }
 //   GET  /file/<item>         the item's file
-//   POST /brief               { id, brief, kind, alike?, measures? }
+//   POST /brief               { id, purpose, brief, kind, alike?, measures? }
 //   POST /item?<meta>         add one to a brief; the body is its file (an app has none)
 //   POST /answer              add an answer
 //   POST /open                { id } starts that app here: { socket }
@@ -23,7 +23,7 @@ fs.mkdirSync(root + '/files', { recursive: true });
 
 const db = new DatabaseSync(root + '/taste.db');
 db.exec(`PRAGMA journal_mode = WAL;
-CREATE TABLE IF NOT EXISTS briefs (id TEXT PRIMARY KEY, brief TEXT NOT NULL, kind TEXT NOT NULL, measures TEXT NOT NULL, alike INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS briefs (id TEXT PRIMARY KEY, brief TEXT NOT NULL, kind TEXT NOT NULL, measures TEXT NOT NULL, alike INTEGER NOT NULL, purpose TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, brief TEXT NOT NULL REFERENCES briefs, made TEXT NOT NULL, ext TEXT NOT NULL, app TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, brief TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL);`);
 const one = { brief: db.prepare('SELECT * FROM briefs WHERE id = ?'), item: db.prepare('SELECT * FROM items WHERE id = ?') };
@@ -70,14 +70,14 @@ const routes = {
         };
     },
     'POST /brief': (body) => {
-        const b = JSON.parse(body.toString()), id = word(b.id, 'id'), text = line(b.brief, 'brief', 4000);
+        const b = JSON.parse(body.toString()), id = word(b.id, 'id'), text = line(b.brief, 'brief', 4000), purpose = line(b.purpose, 'purpose', 240);
         need(['image', 'clip', 'model', 'app'].includes(b.kind), 'kind is image, clip, model or app');
         const measures = b.measures && b.measures.length ? b.measures : defaultMeasures(b.kind);
         for (const m of measures) { word(m.key, 'a measure\'s key'); line(m.one, "a measure's question"); need(Array.isArray(m.words) && m.words.length === 5, "a measure has words for one to five stars"); for (const w of m.words) line(w, "a star's words", 40); }
         const was = one.brief.get(id), now = JSON.stringify(measures), alike = b.alike ? 1 : 0;
         // Its answers were given to these words.
-        need(!was || (was.brief === text && was.kind === b.kind && was.measures === now && was.alike === alike), 'that brief is there already, in other words: give this one another id');
-        if (!was) db.prepare('INSERT INTO briefs VALUES (?, ?, ?, ?, ?)').run(id, text, b.kind, now, alike);
+        need(!was || (was.brief === text && was.purpose === purpose && was.kind === b.kind && was.measures === now && was.alike === alike), 'that brief is there already, in other words: give this one another id');
+        if (!was) db.prepare('INSERT INTO briefs VALUES (?, ?, ?, ?, ?, ?)').run(id, text, b.kind, now, alike, purpose);
         return { id };
     },
     'POST /item': (body, q) => {

@@ -1,4 +1,4 @@
-// What people like, for an agent to read:
+// What people say, for an agent to read:
 //   bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- --server <host> [--brief <id>]
 // Prints each brief's answers (or one's), the stars each method got, and
 // draws everything people pointed at.
@@ -58,14 +58,14 @@ await store.load();
 const only = argument('--brief'), briefs = store.briefs.filter((b) => !only || b.id === only);
 const s = summary(briefs, store.answers.filter((a) => briefs.some((b) => b.id === a.brief)));
 const row = (stars) => (stars.length ? (stars.reduce((n, s) => n + s.stars, 0) / stars.length).toFixed(1) + ' of 5 (' + stars.map((s) => s.person + ' ' + s.stars).join(', ') + ')' : 'nobody yet');
-const lines = ['# What people like', '', 'People: ' + (s.people.join(', ') || 'nobody yet')];
+const lines = ['# What people say', '', 'People: ' + (s.people.join(', ') || 'nobody yet')];
 lines.push('', '## By method, over every brief here');
 for (const [method, by] of Object.entries(s.methods)) for (const key in by) lines.push('- ' + method + ', ' + key + ': ' + row(by[key]));
 const dir = bro.app.cacheDir.replace(/\\/g, '/') + '/moments';
 fs.mkdirSync(dir, { recursive: true });
 let n = 0;
 for (const { brief, items } of s.briefs) {
-    lines.push('', '## ' + brief.id + ' (' + brief.kind + ')', brief.brief);
+    lines.push('', '## ' + brief.id + ' (' + brief.kind + ')', 'For: ' + brief.purpose, 'Made: ' + brief.brief);
     for (const m of brief.measures) lines.push('Asked, as "' + m.key + '": "' + m.one + '" (' + m.words.map((w, i) => i + 1 + ' ' + w).join(', ') + ')');
     for (const { item, stars, skipped, marks } of items) {
         lines.push('', '### ' + item.id + (item.app ? ', ' + item.app : ''), JSON.stringify(item.made));

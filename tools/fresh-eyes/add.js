@@ -6,16 +6,18 @@
 //
 //   {
 //     "id": "lantern-street", "kind": "image", "alike": false,
+//     "purpose": "The street somebody walks home along at the end of a gentle game. It should feel safe, warm and a little magical.",
 //     "brief": "A street of paper lanterns at night, after rain. One picture, 20 minutes, no trained image model.",
-//     "measures": [{ "key": "cosy", "one": "How cosy is it?", "words": ["Cold", "Not very", "A little", "Cosy", "Very cosy"] }],
 //     "items": [{ "file": "a.png", "made": { "method": "sdf-raymarch", "tools": "bro.kernel", "minutes": 18, "by": "session 3" } }]
 //   }
 //
-// kind: image (png, jpg, webp), clip (webm), model (glb), or app, whose items have
+// purpose is what people read above the thing and rate it by: what it is for and what
+// it should do to whoever sees it, so that good work can still miss it. brief is the
+// conditions it was made under, for agents. kind: image (png, jpg, webp), clip (webm), model (glb), or app, whose items have
 // "app": "demos/orrery" in place of a file. alike says that its things are versions of
 // one thing, which are shown together, up to ten; others are shown one at a time.
-// A clip at 1080p60 is good at 40 to 60 Mbit/s. measures may be left out (rules.js has
-// the usual ones). Files are paths beside what.json and go over as they are,
+// A clip at 1080p60 is good at 40 to 60 Mbit/s. A brief may have measures of its own in
+// place of the usual ones (rules.js has them and their form). Files are paths beside what.json and go over as they are,
 // except that a clip bro cannot play is made into one it can, by ffmpeg.
 import { store } from "/app/store.js";
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), crypto = require('crypto');
@@ -36,7 +38,7 @@ function playable(file) {
 
 const list = bro.app.argv[bro.app.argv.length - 1];
 const what = JSON.parse(fs.readFileSync(list, 'utf8'));
-await send('/brief', JSON.stringify({ id: what.id, kind: what.kind, brief: what.brief, alike: !!what.alike, measures: what.measures }));
+await send('/brief', JSON.stringify({ id: what.id, kind: what.kind, purpose: what.purpose, brief: what.brief, alike: !!what.alike, measures: what.measures }));
 for (const { file, app, made } of what.items) {
     let body = '', id = what.id.slice(0, 50) + '-';
     if (app) {

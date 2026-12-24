@@ -1,8 +1,12 @@
 # Fresh Eyes
 
-People look at what agents make and say which they like. What wins tells which
-methods and tools make things that look good. The question is taste, in any style
-of 2D or 3D world, not whether a thing looks real.
+People look at what agents make and say how well it does what it was made for.
+That tells which methods and tools get there. The question is never whether a thing
+looks real, and any style of 2D or 3D world will do.
+
+Every brief has a **purpose**, which stands above the thing: what it is for, and what it
+should do to whoever sees it. Good work is easy to like; what helps is hearing
+that a thing, good or not, isn't what was wanted.
 
 One computer keeps everything and the others only run the app:
 
@@ -17,7 +21,9 @@ without any. When there is nothing left the app waits, and new things show up by
 
 Things are never set against each other. Only when a brief says that its things are
 `alike`, versions of one thing, do they come together, up to ten, each with its own
-stars; a click on one opens it large.
+stars. Scrolling on one makes it larger and the others smaller, each in its place,
+until it has most of the room, and then zooms into it; scrolling back, or on
+another one, undoes that. A click makes it large at once.
 
 - **Images** and **clips**: scroll to zoom, drag to move; clips can be slowed.
 - **3D models**: they turn slowly by themselves; drag to turn, scroll to get closer.
@@ -34,7 +40,7 @@ person's latest stars for a thing are the ones that count.
 `rules.js` holds the usual measures. A **measure** is one question in the words people
 read, and what each number of stars says. A brief may name its own, and cannot
 change them once it is there: its answers were given to those words. With none
-named it is "How much do you like it?".
+named it is "How well does it do that?", of the brief's purpose.
 
 ## What runs where
 
@@ -55,7 +61,7 @@ only the workshop's own apps. The database and files are in the app's data folde
     bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/look.js -- <model.glb> <picture.png>
     bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- --server <address> [--brief <id>]
 
-`add.js` says what `what.json` holds: the brief with its conditions in full, and for
+`add.js` says what `what.json` holds: the purpose, the brief with its conditions in full, and for
 every item the method, the tools and the minutes it took. Things that answer the
 same brief under the same conditions can be compared; others cannot.
 
@@ -63,4 +69,4 @@ same brief under the same conditions can be compared; others cannot.
 method got, who skipped it, and a picture of every spot somebody pointed at. There is no overall score.
 
 `server.js` keeps the database, `store.js` asks it, `core.js` picks cards and sums up,
-`views.js` shows things, `main.js` is the page.
+`views.js` shows things, `set.js` lays out several, `main.js` is the page.

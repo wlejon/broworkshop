@@ -2,6 +2,7 @@
 // server. Each is looked at by itself: it has its own zoom, or its own turn. A view has
 //   el, w, h           its box, and the shape it wants (none for what fills any)
 //   shown()            called once it is on the page
+//   zoomed(), reset()  whether it is seen closer than at first, and back to that
 //   mark(e)            where a click was, to keep with what is said there
 //   dispose()
 import { h } from "/lib/kit/dom.js";
@@ -45,6 +46,8 @@ function flat(media, onClick) {
         at.x = px - (px - at.x) * k / at.k; at.y = py - (py - at.y) * k / at.k; at.k = k;
         place();
     });
+    view.zoomed = () => at.k > 1.001;
+    view.reset = () => { at.k = 1; place(); };
     view.mark = (e) => {
         const r = inner.getBoundingClientRect();
         return { x: +((e.clientX - r.left) / r.width).toFixed(4), y: +((e.clientY - r.top) / r.height).toFixed(4) };
@@ -74,7 +77,7 @@ export async function clipView(file, onClick) {
 /** A model in a plain studio, turning slowly until somebody takes hold of it. */
 export async function modelView(file, onClick) {
     const canvas = h('canvas'), el = h('div.view.model', null, canvas);
-    let vp = null, held = false, yaw = 0.35;
+    let vp = null, held = false, yaw = 0.35, from = 0;
     const view = { el, kind: 'model', dispose() { if (vp && vp.controls) vp.controls.dispose(); } };
     view.shown = () => {
         // (It wants a canvas that is on the page.)
@@ -85,11 +88,14 @@ export async function modelView(file, onClick) {
         vp.scene.setTemporalAA(true);
         vp.cam.near = b.size / 500; vp.cam.far = b.size * 50;
         const turn = (y, pitch, away) => vp.reframe(b.center, b.size * away, { yaw: y, pitch });
-        turn(yaw, -0.22, 1.6);
+        turn(yaw, -0.22, 1.4);
+        from = vp.cam.dist;
         view.turn = (...a) => { held = true; turn(...a); };
         for (const type of ['mousedown', 'wheel']) canvas.addEventListener(type, () => { held = true; });
-        vp.onFrame((dt) => { if (!held) turn(yaw += Math.min(dt, 0.1) * 0.35, -0.22, 1.6); });
+        vp.onFrame((dt) => { if (!held) turn(yaw += Math.min(dt, 0.1) * 0.35, -0.22, 1.4); });
     };
+    view.zoomed = () => vp.cam.dist < from * 0.99;
+    view.reset = () => { held = false; };
     pressed(canvas, onClick);
     view.mark = (e) => {
         const r = canvas.getBoundingClientRect(), shot = vp.scene.toImageData();

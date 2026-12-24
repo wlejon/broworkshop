@@ -17,7 +17,7 @@ view.el.firstChild.style.cssText = `width:${W}px;height:${H}px`;
 document.body.appendChild(view.el);
 flush();
 view.shown();
-const sides = [[0.35, -0.22, 1.6], [2.2, -0.3], [3.75, -0.3], [5.3, -0.3], [0.25, -0.12, 1.15], [0.6, -1.0]];
+const sides = [[0.35, -0.22, 1.4], [2.2, -0.3], [3.75, -0.3], [5.3, -0.3], [0.25, -0.12, 1.15], [0.6, -1.0]];
 const scene = view.el.firstChild.getContext('scene'), all = new Uint8Array(W * across * H * 2 * 4);
 sides.forEach(([yaw, pitch, away = 1.9], i) => {
     view.turn(yaw, pitch, away);

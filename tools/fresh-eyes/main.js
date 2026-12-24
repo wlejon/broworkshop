@@ -1,12 +1,13 @@
-// Fresh Eyes: one thing at a time fills the window, and a click on a star under
-// it says how much the person likes it and brings the next. Versions of one thing
-// come together, each with its own stars, and a click on one opens it large.
+// Fresh Eyes: one thing at a time fills the window, what it was made for above it,
+// and a click on a star under it says how well it does that and brings the next.
+// Versions of one thing come together, each with its own stars (set.js).
 // core.js says what is next, store.js keeps the answers on the server.
 import { h, ids, clear } from "/lib/kit/dom.js";
 import { boot } from "/lib/kit/app.js";
 import { store } from "/app/store.js";
 import { queue, said } from "/app/core.js";
 import { imageView, clipView, modelView, appView } from "/app/views.js";
+import { setOf } from "/app/set.js";
 
 boot();
 const LOOK_AGAIN = 15000, MOVE_ON = 350;
@@ -19,11 +20,12 @@ const HINTS = {
     app: 'Take as long as you like. Ctrl+Alt+Escape gives you the keyboard back.',
 };
 
-/** `trail` is every card shown, `at` the one on the page; `open` is the one of a set seen large. */
-export const app = { store, person: '', trail: [], at: -1, open: null, views: [], playing: true, slow: false, since: 0 };
+/** `trail` is every card shown, `at` the one on the page; `set` is what holds the views when they are several. */
+export const app = { store, person: '', trail: [], at: -1, set: null, views: [], playing: true, slow: false, since: 0 };
 const show = (section) => { for (const s of [el.start, el.watch, el.idle]) s.hidden = s !== section; };
 const card = () => app.trail[app.at];
-const one = () => (app.open || (card() && card().items.length === 1 && card().items[0]) || null);
+/** The thing the person is at: the only one, or the large one of a set. */
+const one = () => (app.set ? app.set.large : app.views[0]) || null;
 const itemOf = (id) => store.brief(card().brief).items.find((i) => i.id === id);
 
 // --- who is looking -----------------------------------------------------------------
@@ -64,12 +66,11 @@ export async function forward() {
         app.trail.push(next);
     }
     ++app.at;
-    app.open = null;
     return draw();
 }
 
 export async function back() {
-    if (app.open) { app.open = null; return draw(); }
+    if (app.set && app.set.large) return app.set.shrink();
     if (app.at <= 0) return;
     --app.at;
     return draw();
@@ -77,7 +78,6 @@ export async function back() {
 
 /** Leaves the thing without stars; one that has some keeps them. */
 export async function skip() {
-    if (app.open) return back();
     const known = said(store.answers, app.person);
     for (const id of card().items) if (!known.has(id)) await tell(id, { pass: true });
     return forward();
@@ -91,11 +91,11 @@ let drawing = 0;
 
 /** The card on the page. What was there stays until this is ready to be seen. */
 export async function draw() {
-    const turn = ++drawing, c = card(), brief = store.brief(c.brief), id = one(), ids = id ? [id] : c.items;
+    const turn = ++drawing, c = card(), brief = store.brief(c.brief), alone = c.items.length === 1;
     closeNote();
     let views;
     try {
-        views = await Promise.all(ids.map((i) => makeView(brief, itemOf(i), id ? (v, e) => openNote(v, e) : (v) => { app.open = v.item.id; draw(); })));
+        views = await Promise.all(c.items.map((i) => makeView(brief, itemOf(i), (v, e) => (app.set && !app.set.ready(v) ? app.set.enlarge(v) : openNote(v, e)))));
     } catch (e) {
         if (turn === drawing) { clearStage(); show(el.watch); el.hint.textContent = 'This one could not be shown: ' + e.message; }
         return;
@@ -104,26 +104,21 @@ export async function draw() {
     clearStage();
     app.views = views;
     app.since = Date.now();
-    el.stage.className = id ? '' : 'set';
-    el.brief.textContent = brief.kind === 'app' ? brief.brief : '';
-    el.brief.hidden = brief.kind !== 'app';
+    el.brief.textContent = brief.purpose;
     el.transport.hidden = brief.kind !== 'clip';
     clear(el.ask);
-    if (id) {
+    if (alone) {
         el.stage.appendChild(views[0].el);
-        for (const m of brief.measures) el.ask.appendChild(starsOf(brief, id, m, true));
+        for (const m of brief.measures) el.ask.appendChild(starsOf(c.items[0], m));
         if (brief.kind === 'app') el.ask.appendChild(h('input#say', { placeholder: 'Anything to say about it? Type it and press Enter', maxLength: 400, onkeydown: (e) => { if (e.key === 'Enter') sayAboutApp(e.currentTarget); } }));
     } else {
-        for (const v of views) el.stage.appendChild(h('div.tile', null, v.el, brief.measures.map((m) => starsOf(brief, v.item.id, m, false))));
+        app.set = setOf(views.map((v) => ({ view: v, stars: brief.measures.map((m) => starsOf(v.item.id, m)) })), () => { closeNote(); steps(); });
+        el.stage.appendChild(app.set.el);
     }
-    el.hint.textContent = id ? HINTS[brief.kind] : 'Click one to see it large.';
     show(el.watch);
     steps();
     fit();
-    for (const v of views) {
-        if (v.video) v.video.muted = views.length > 1;
-        if (v.shown) await v.shown();
-    }
+    for (const v of views) if (v.shown) await v.shown();
     setSlow(false);
     app.playing = true; el.play.textContent = 'Pause';
     // The next one's files come while this is looked at.
@@ -142,23 +137,27 @@ function clearStage() {
     closeNote();
     for (const v of app.views) v.dispose();
     app.views = [];
+    if (app.set) app.set.dispose();
+    app.set = null;
     clear(el.stage);
 }
 
 /** What the buttons under the stars say now. */
 function steps() {
-    const known = said(store.answers, app.person), c = card(), rated = c.items.every((id) => known.has(id)), set = c.items.length > 1;
-    el.back.textContent = app.open ? '\u2039 All of them' : '\u2039 Back';
-    el.back.disabled = !app.open && app.at <= 0;
-    el.skip.hidden = !!app.open;
-    el.skip.textContent = set || rated ? 'Next \u203a' : 'Skip \u203a';
-    el.skip.classList.toggle('primary', set && rated && !app.open);
+    const known = said(store.answers, app.person), c = card(), rated = c.items.every((id) => known.has(id)), large = app.set && app.set.large;
+    el.back.textContent = large ? '\u2039 All of them' : '\u2039 Back';
+    el.back.disabled = !large && app.at <= 0;
+    el.skip.textContent = app.set || rated ? 'Next \u203a' : 'Skip \u203a';
+    el.skip.classList.toggle('primary', !!app.set && rated);
+    el.hint.textContent = app.set && !large ? 'Scroll on one to make it larger, or click it.' : HINTS[store.brief(c.brief).kind];
+    // Of several clips, the large one is heard.
+    for (const v of app.views) if (v.video) v.video.muted = !!app.set && v !== large;
     const n = ahead().length + app.trail.length - app.at - 1;
     el.left.textContent = n ? n + ' more' : 'The last one for now';
 }
 
 /** Five stars and what they say. Alone, a click brings the next thing; in a set it only counts. */
-function starsOf(brief, id, measure, alone) {
+function starsOf(id, measure) {
     const now = () => ((said(store.answers, app.person).get(id) || {}).values || {})[measure.key] || 0;
     const word = h('div.word'), stars = [1, 2, 3, 4, 5].map((n) => h('div.star', {
         onmouseenter: () => paint(n), onmouseleave: () => paint(0), onclick: () => rate(id, measure.key, n),
@@ -176,7 +175,7 @@ function starsOf(brief, id, measure, alone) {
 }
 
 export async function rate(id, measure, n) {
-    const brief = store.brief(card().brief), alone = one() === id, at = drawing;
+    const brief = store.brief(card().brief), at = drawing;
     if (app.moving) return;
     const values = { ...((said(store.answers, app.person).get(id) || {}).values || {}), [measure]: n };
     try { await tell(id, { values }); }
@@ -184,28 +183,18 @@ export async function rate(id, measure, n) {
     if (at !== drawing) return;
     for (const q of document.querySelectorAll('.q')) q.paint(0);
     steps();
-    if (!alone || !brief.measures.every((m) => values[m.key])) return;
+    if (app.set || !brief.measures.every((m) => values[m.key])) return;
     app.moving = true;
-    setTimeout(() => { app.moving = false; if (at === drawing) (app.open ? back : forward)(); }, MOVE_ON);
+    setTimeout(() => { app.moving = false; if (at === drawing) forward(); }, MOVE_ON);
 }
 
-/** Every box as large as there is room for: one fills the stage, a set shares it out. */
+/** As large as there is room for: one fills the stage, a set shares it out. */
 function fit() {
-    const n = app.views.length;
-    if (!n) return;
-    if (one()) {
-        const v = app.views[0], W = el.stage.clientWidth, H = el.stage.clientHeight, k = v.w ? Math.min(W / v.w, H / v.h) : 0;
-        v.el.style.width = Math.floor(k ? v.w * k : W) + 'px'; v.el.style.height = Math.floor(k ? v.h * k : H) + 'px';
-        return;
-    }
-    const W = el.stage.clientWidth - 28, H = el.stage.clientHeight - 14, under = 40 * store.brief(card().brief).measures.length, gap = 14;
-    const shape = app.views[0].w ? app.views[0].w / app.views[0].h : 1.15;
-    let wide = 0;
-    for (let across = 1; across <= n; ++across) {
-        const down = Math.ceil(n / across);
-        wide = Math.max(wide, Math.min((W - gap * (across - 1)) / across, ((H - gap * (down - 1)) / down - under) * shape));
-    }
-    for (const v of app.views) { v.el.style.width = Math.floor(wide) + 'px'; v.el.style.height = Math.floor(wide / shape) + 'px'; }
+    const [v] = app.views;
+    if (!v) return;
+    if (app.set) return app.set.fit();
+    const W = el.stage.clientWidth, H = el.stage.clientHeight, k = v.w ? Math.min(W / v.w, H / v.h) : 0;
+    v.el.style.width = Math.floor(k ? v.w * k : W) + 'px'; v.el.style.height = Math.floor(k ? v.h * k : H) + 'px';
 }
 
 // --- saying something about a spot ----------------------------------------------------------
@@ -286,9 +275,9 @@ window.addEventListener('keydown', (e) => {
     if (el.watch.hidden || e.target.tagName === 'INPUT' || note) return;
     const brief = store.brief(card().brief);
     if (e.key === 'ArrowLeft' || e.key === 'Escape') back();
-    else if (e.key === 'ArrowRight' && !app.open) skip();
+    else if (e.key === 'ArrowRight') skip();
     else if (e.key === ' ' && videos().length) { e.preventDefault(); setPlaying(!app.playing); }
-    else if (/^[1-5]$/.test(e.key) && one() && brief.measures.length === 1) rate(one(), brief.measures[0].key, Number(e.key));
+    else if (/^[1-5]$/.test(e.key) && one() && brief.measures.length === 1) rate(one().item.id, brief.measures[0].key, Number(e.key));
 });
 setInterval(async () => {
     if (el.idle.hidden) return;

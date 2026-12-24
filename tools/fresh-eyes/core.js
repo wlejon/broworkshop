@@ -1,6 +1,6 @@
 // What a person has yet to see, and what everybody's answers say. No files, no page.
 //
-// brief  { id, brief, kind: 'image' | 'clip' | 'model' | 'app', alike, measures: [{ key, one, words }],
+// brief  { id, purpose, brief, kind: 'image' | 'clip' | 'model' | 'app', alike, measures: [{ key, one, words }],
 //          items: [{ id, made: { method, tools, minutes, ... } }] }
 // card   { brief, items: [id, ...] }   one thing, or up to SET_OF versions of one thing
 // answer { brief, person, items: [id], values: { <key>: 1..5 }, marks } or { ..., pass: true }
