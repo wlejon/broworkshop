@@ -54,8 +54,9 @@ async function drawPlace(src, m, out) {
     }, out);
 }
 
-await store.load();
-const only = argument('--brief'), briefs = store.briefs.filter((b) => !only || b.id === only);
+const only = argument('--brief');
+await store.load(!!only);
+const briefs = store.briefs.filter((b) => !only || b.id === only);
 const s = summary(briefs, store.answers.filter((a) => briefs.some((b) => b.id === a.brief)));
 const row = (stars) => (stars.length ? (stars.reduce((n, s) => n + s.stars, 0) / stars.length).toFixed(1) + ' of 5 (' + stars.map((s) => s.person + ' ' + s.stars).join(', ') + ')' : 'nobody yet');
 const lines = ['# What people say', '', 'People: ' + (s.people.join(', ') || 'nobody yet')];

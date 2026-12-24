@@ -71,5 +71,10 @@ same brief under the same conditions can be compared; others cannot.
 `report.js` prints, for each measure by itself, the stars every thing and every
 method got, who skipped it, and a picture of every spot somebody pointed at. There is no overall score.
 
+A brief whose question tells nothing more can be put away: people no longer see it, its files
+and answers stay, and `report.js --brief <id>` still reads it. `false` brings it back:
+
+    curl -d '{"id":"<id>","away":true}' http://<address>:8765/away
+
 `server.js` keeps the database, `store.js` asks it, `core.js` picks cards and sums up,
 `views.js` shows things, `set.js` lays out several, `main.js` is the page.

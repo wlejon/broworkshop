@@ -21,7 +21,8 @@ export const store = {
     /** The server's machine, for ssh; '' when it is this one. */
     get machine() { const m = this.host.replace(/:\d+$/, ''); return /^(localhost|127\.0\.0\.1)$/.test(m) ? '' : m; },
 
-    async load() { const all = await ask(this.base + '/all'); this.briefs = all.briefs.filter((b) => b.items.length); this.answers = all.answers; },
+    /** What people are shown; `away` adds the briefs that were put away. */
+    async load(away) { const all = await ask(this.base + '/all' + (away ? '?away' : '')); this.briefs = all.briefs.filter((b) => b.items.length); this.answers = all.answers; },
     brief(id) { return this.briefs.find((b) => b.id === id); },
     item(card, id) { return this.brief(card.brief).items.find((i) => i.id === id); },
     people() { return [...new Set(this.answers.map((a) => a.person))].sort(); },
