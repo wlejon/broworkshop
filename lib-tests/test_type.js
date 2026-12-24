@@ -6,6 +6,7 @@ import { join } from '/lib/type/join.js';
 import { kernPairs, space } from '/lib/type/space.js';
 import { curves, makeFont } from '/lib/type/font.js';
 import { build } from '/lib/type/hearth/build.js';
+import { createLettering, trace } from '/lib/type/lettering.js';
 
 let failed = 0;
 const check = (ok, what, seen) => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ': ' + JSON.stringify(seen)}`); };
@@ -47,6 +48,14 @@ const n = glyphs.find((g) => g.name === 'n');
 check(Math.abs(wide('n') - n.advance / 10) < 0.2, 'a letter is as wide as it was given', [wide('n'), n.advance / 10]);
 check(wide('To') < wide('T') + wide('o') - 3 && Math.abs(wide('nn') - 2 * wide('n')) < 1, 'T and o are drawn together, n and n are not', [wide('To'), wide('T') + wide('o')]);
 check(Math.abs(wide('é') - wide('e')) < 0.01, 'an accent takes no room');
+
+// The same letters as outlines, to be painted.
+const hearth = createLettering(build()), word = hearth.set('To n', { size: 100, x: 300, y: 80, align: 'middle' }), [capT, letterO] = word.letters;
+check(Math.abs(word.letters[0].x - (300 - word.width / 2)) < 1e-6 && word.letters.length === 3, 'a word set about its middle');
+check(letterO.x < capT.x + capT.width - 3, 'kerned as the font is', [capT.x + capT.width, letterO.x]);
+const ys = capT.contours.flat().map((q) => q[1]); check(Math.max(...ys) < 82 && Math.min(...ys) < 20, 'standing on its line', [Math.min(...ys), Math.max(...ys)]);
+{ const c = document.createElement('canvas'); c.width = 600; c.height = 100; const g = c.getContext('2d'); trace(g, letterO.contours); g.fill('evenodd'); const at = (x, y) => g.getImageData(Math.round(x), Math.round(y), 1, 1).data[3], xs = letterO.contours.flat().map((q) => q[0]), v = letterO.contours.flat().map((q) => q[1]), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...v) + Math.max(...v)) / 2; check(at(mx, my) === 0 && at(Math.min(...xs) + 4, my) > 200, 'an o has its hole', [at(mx, my), at(Math.min(...xs) + 4, my)]); }
+let unknown = ''; try { hearth.set('雪'); } catch (e) { unknown = e.message; } check(unknown.includes('雪'), 'a letter it has not is named', unknown);
 
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
 if (failed) throw new Error(`${failed} failed`);

@@ -2,7 +2,9 @@
 //
 // Run: bro-headless --grant files,declared lib-tests lib-tests/test_sing.js
 import { hz, layOut, RATE, sing } from '/lib/sing/voice.js';
-import { addTo, pluck, room } from '/lib/sing/accompany.js';
+import { addTo, blow, pluck, room, strike } from '/lib/sing/accompany.js';
+import { read } from '/lib/sing/say.js';
+import { drip, footfall, splash, tap, water, wind } from '/lib/foley/foley.js';
 
 let failed = 0;
 const check = (ok, what, seen) => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ': ' + JSON.stringify(seen)}`); };
@@ -47,6 +49,32 @@ const [l, r] = room(clap, { seconds: 1 }), fall = 20 * Math.log10(rms(l, 0.7, 0.
 check(fall < -20 && fall > -45 && l.some((v, i) => v !== r[i]), 'a room of one second falls 30 dB in half of it (dB)', fall);
 const into = new Float32Array(8); addTo(into, new Float32Array([1, 1]), 2.5, 2);
 check(into[2] === 1 && into[3] === 2 && into[1] === 0, 'addTo() places between samples', [...into]);
+
+// Beside her: a reed and a bell, in tune.
+const outBy = (x, at, note) => 1200 * Math.log2(pitch(x, at, hz(note)) / hz(note)), reed = blow('A4', { seconds: 1 }), bell = strike('A5', {});
+check(Math.abs(outBy(reed, 0.25, 'A4')) < 12 && Math.abs(outBy(bell, 0.4, 'A5')) < 12, 'a reed and a bell are in tune (cents)', [outBy(reed, 0.25, 'A4'), outBy(bell, 0.4, 'A5')]);
+check(Math.abs(rms(reed, 0.7, 0.8) / rms(reed, 0.2, 0.3) - 1) < 0.35 && rms(bell, 0.9, 1) < 0.5 * rms(bell, 0.05, 0.15), 'one is held, the other dies away');
+
+// Speech: written sounds, laid out to be spoken by the same voice.
+const asked = read({ ipa: 'ɪz ɪt kˈOld?' }, { pitch: 220 }), told = read({ ipa: 'ɪt ɪz kˈOld.' }, { pitch: 220 });
+check(asked.sounds.map((q) => q.phone).join(' ') === 'IH Z IH T K OW LL D', 'it says the sounds written', asked.sounds.map((q) => q.phone).join(' '));
+check(asked.sounds.every((q, i) => q.to > q.from && (!i || q.from >= asked.sounds[i - 1].to - 1e-9)), 'one after another');
+check(asked.pitch(asked.end) > asked.pitch(asked.sounds[0].from) && told.pitch(told.end) < told.pitch(told.sounds[0].from), 'a question goes up and an answer down', [asked.pitch(asked.end), told.pitch(told.end)]);
+const quick = read({ ipa: 'ɪt ɪz kˈOld.' }, { pace: 1.6 });
+check(quick.end - quick.sounds[0].from < 0.8 * (told.end - told.sounds[0].from), 'pace is quicker');
+const voice = sing(told, { drift: 0 }), on = told.sounds.find((q) => q.phone === 'OW'), mid = (on.from + on.to) / 2, off = 1200 * Math.log2(pitch(voice, mid - 0.025, told.pitch(mid)) / told.pitch(mid));
+check(Math.abs(off) < 150, 'sung to the tune it was given (cents)', off);
+let why = ''; try { read({ ipa: 'x!' }); } catch (e) { why = e.message; }
+check(why.includes("'x'"), 'a sound it has not is named', why);
+
+// Small sounds: each about as loud as asked, the same again for a seed, and not for another.
+const all = { footfall: footfall({ hard: 1 }), tap: tap(), drip: drip(), splash: splash(), water: water({ seconds: 3 }), wind: wind({ seconds: 3 }) }, loudest = (x) => x.reduce((q, v) => Math.max(q, Math.abs(v)), 0);
+check(Object.values(all).every((x) => x.every(Number.isFinite) && loudest(x) > 0.3 && loudest(x) <= 1.3), 'foley is there and not too loud', Object.fromEntries(Object.entries(all).map(([n, x]) => [n, loudest(x)])));
+const [s1, s2, s3] = [footfall({ seed: 1 }), footfall({ seed: 1 }), footfall({ seed: 2 })];
+check(s1.every((v, i) => v === s2[i]) && s1.some((v, i) => Math.abs(v - s3[i]) > 0.05), 'no two steps are alike, and each can be had again');
+check(rms(all.footfall, 0, 0.01) < 0.05 * rms(all.footfall, 0.014, 0.06), 'a foot lands where footfall.lands says');
+const high = (x) => { let d = 0, e = 0; for (let i = 1; i < x.length; i++) { d += (x[i] - x[i - 1]) ** 2; e += x[i] ** 2; } return d / e; };
+check(high(all.footfall) > 20 * high(all.wind), 'snow is bright and wind is dark', [high(all.footfall), high(all.wind)]);
 
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
 if (failed) throw new Error(`${failed} failed`);

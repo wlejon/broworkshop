@@ -5,6 +5,10 @@
 import { createFigure, egg } from '/lib/draw/figure.js';
 import { even } from '/lib/draw/line.js';
 import { createTrail, keys } from '/lib/draw/move.js';
+import { createWalk } from '/lib/draw/walk.js';
+import { createActor, mouthMarks, MOODS } from '/lib/draw/act.js';
+import { createWashes } from '/lib/draw/wash.js';
+import { layOut } from '/lib/sing/voice.js';
 
 let failed = 0;
 const check = (ok, what, seen) => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ': ' + JSON.stringify(seen)}`); };
@@ -57,6 +61,48 @@ check(trail.points[0][0] === 30 && trail.points[3][0] < 20, 'a trail comes after
 for (let i = 0; i < 96; i++) trail.step([30, 0, 0], [0, 1, 0], 1 / 24);
 const p = trail.points;
 check(Math.abs(p[3][0] - 30) < 1 && Math.abs(p[3][1] - 60) < 3, 'and hangs still under it in the end', p);
+
+// (Past a nose the far side of a ring is seen again: the eye must not be drawn out to there.)
+const far = head([-1, 1].map((k) => ({ cheat: 12, keep: 0.62, dot: [k * 26, 5, 8, 12], fill: '#ff0000' })), { bumps: [{ lon: 0, y: 5, out: 12, wide: 11, tall: 9 }] });
+const near1 = head([{ cheat: 12, keep: 0.62, dot: [26, 5, 8, 12], fill: '#ff0000' }], { bumps: [{ lon: 0, y: 5, out: 12, wide: 11, tall: 9 }] });
+let widest = [0, 0]; for (let a = -110; a <= 110; a += 2) { const e = seen(near1, turn(a), RED), w = e.n ? e.hi - e.lo : 0; if (w > widest[0]) widest = [w, a]; }
+check(widest[0] < 32, 'an eye going round past a nose stays an eye', widest);
+check(seen(far, turn(0), RED).n > 1.6 * seen(near1, turn(0), RED).n && seen(far, turn(80), RED).n > 0, 'and of two, the near one is seen from the side');
+
+// A walk: where the body goes is given; the feet do not slide.
+const go = keys([[0, 0], [0.5, 0], [3, 420, 'soft'], [4, 420]]), walk = createWalk({ where: (t) => ({ x: go(t), z: 0, yaw: 1.2 }), until: 4, apart: 30, stride: 70 });
+check(walk.steps.length >= 5 && walk.steps.every((q, i) => !i || q.foot !== walk.steps[i - 1].foot || q.hard < 0.6), 'it steps from foot to foot', walk.steps.map((q) => q.foot).join(''));
+let slid = 0, both = 0, longest = 0;
+for (let t = 0.02; t < 4; t += 0.02) {
+    const a1 = walk.at(t - 0.02), b1 = walk.at(t); let up = 0;
+    for (const k of ['L', 'R']) { const [u, v] = [a1.feet[k].at, b1.feet[k].at]; if (v[1] === 0 && u[1] === 0) slid = Math.max(slid, Math.hypot(u[0] + a1.x - v[0] - b1.x, u[2] - v[2])); else up++; longest = Math.max(longest, Math.hypot(v[0], v[2])); }
+    if (up === 2) both++;
+}
+check(slid < 0.01 && both === 0, 'a foot that is down stays where it is, and one always is', [slid, both]);
+check(longest < 110, 'and none is left behind', longest);
+const still = walk.at(3.9).feet;
+check(Math.abs(Math.hypot(still.L.at[0] - still.R.at[0], still.L.at[2] - still.R.at[2]) - 60) < 14, 'it ends standing, feet side by side', still);
+
+// A face: eyes before the head, a mouth shut on an M, a mood there is.
+const line2 = layOut({ bpm: 60, notes: [{ at: 1, for: 1, note: 'A4', sing: 'M AA' }] }), m = line2.sounds.find((q) => q.phone === 'M'), v = line2.sounds.find((q) => q.phone === 'AA');
+const her = createActor({ looks: [[0, [0, 0]], [3, [0.8, 0]]], says: [{ at: 0, line: line2 }], until: 5, seed: 2 });
+const glance = her.at(3.1), after = her.at(4.4);
+check(glance.face.look[0] > 0.6 && glance.head.yaw < 0.2 && after.head.yaw + after.chest.yaw > 0.5, 'the eyes go first and the head comes after', [glance.face.look, glance.head.yaw, after.head.yaw]);
+check(her.at((m.from + m.to) / 2).face.mouth.open < 0.09 && her.at((v.from + v.to) / 2).face.mouth.open > 0.6 && her.at(4.4).face.mouth === null, 'lips meet for an M and part for an AH', [m, v]);
+check(mouthMarks({ smile: 1, mouth: null }).length === 1 && mouthMarks({ mouth: { open: 1, wide: 1, round: 0, teeth: 1 } }).length > 1, 'a shut mouth is a line, an open one a shape');
+let why = ''; try { createActor({ feels: [[0, 'hungry']] }); } catch (e) { why = e.message; }
+check(why.includes('hungry') && why.includes(Object.keys(MOODS)[0]), 'a mood there is not says which there are', why);
+
+// A wash: its colour's, uneven, and without a seam where it repeats.
+const page = document.createElement('canvas'); page.width = 768; page.height = 256;
+{ const g = page.getContext('2d'), sky = g.createLinearGradient(0, 0, 768, 0); sky.addColorStop(0, '#202020'); sky.addColorStop(1, '#f0f0f0'); g.fillStyle = sky; g.fillRect(0, 0, 768, 256); }
+const wide = document.createElement('canvas'); wide.width = 1200; wide.height = 40;
+const wc = wide.getContext('2d'), washes = createWashes(wc, page, { keep: ['#ffffff'] });
+wc.fillStyle = washes('#808080', [600, 20], 0); wc.fillRect(0, 0, 1200, 40);
+const row = wc.getImageData(0, 20, 1200, 1).data; let jump = 0, lo = 255, hi = 0;
+for (let i = 1; i < 1200; i++) { jump = Math.max(jump, Math.abs(row[i * 4] - row[i * 4 - 4])); lo = Math.min(lo, row[i * 4]); hi = Math.max(hi, row[i * 4]); }
+check(hi - lo > 12 && jump <= 3, 'a wash is uneven and has no seam', [lo, hi, jump]);
+check(washes('#ffffff', [0, 0], 0) === '#ffffff', 'a colour that is kept is left alone');
 
 console.log(failed ? `RESULT FAIL ${failed}` : 'RESULT PASS');
 if (failed) throw new Error(`${failed} failed`);
