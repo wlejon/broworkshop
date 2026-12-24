@@ -10,9 +10,10 @@ export const EASY = { key: 'easy', one: 'How easy was it to find your way around
 
 export const defaultMeasures = (kind) => (kind === 'app' ? [LIKE, EASY] : [LIKE]);
 
-/** Things nobody is shown: they get turned away from, not looked at. */
-const NEVER = ('insect bug spider beetle ant bee wasp fly moth butterfly dragonfly cockroach mosquito larva maggot caterpillar worm centipede ' +
-    'millipede scorpion tick louse leech slug snail parasite swarm gore blood wound guts corpse carcass zombie rot vomit slime mold').split(' ');
+/** Things nobody is shown: they get turned away from, not looked at. Words that
+    mean something else as often (fly, bug, tick) are left to whoever looks first. */
+const NEVER = ('insect spider beetle ant bee wasp housefly moth butterfly dragonfly cockroach mosquito larva maggot caterpillar earthworm centipede ' +
+    'millipede scorpion louse leech slug snail parasite gore blood wound entrails corpse carcass zombie rot vomit slime mold').split(' ');
 
 /** The first word in `text` that is never shown, or ''. */
 export function neverShown(text) {
