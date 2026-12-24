@@ -255,5 +255,6 @@ setInterval(async () => {
     try { await store.load(); } catch (e) { return; }
     if (!el.idle.hidden) advance();
 }, LOOK_AGAIN);
+bro.menu.hide();
 app.started = showStart();
 drawLine();
