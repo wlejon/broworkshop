@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Merrowan</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="ground"></canvas><canvas id="ink"></canvas>
+<section id="cover"><h1>Merrowan</h1><p id="doing">Unrolling the map</p></section>
+<form id="ask" autocomplete="off" hidden>
+  <input id="from" placeholder="Find a place" list="names" aria-label="Find a place">
+  <input id="to" placeholder="The way to…" list="names" aria-label="The way to">
+  <datalist id="names"></datalist>
+  <output id="answer"></output>
+</form>
+<footer id="foot" hidden><span id="here"></span><span id="scale"><i></i><b></b></span></footer>
+<script type="module" src="/app/main.js"></script>
+</body>
+</html>

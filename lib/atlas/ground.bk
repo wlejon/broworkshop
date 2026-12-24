@@ -1,0 +1,122 @@
+// ground.bk — the sheet under the lines and names: every pixel's ground worked out for the scale it is seen at,
+// so nothing is swapped for anything as the map is drawn nearer. ground.js hands it the land and the view.
+
+import std::math::*;
+
+fn hash2(p: vec2<f32>) -> f32 { var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = p - i; let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(hash2(i), hash2(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash2(i + vec2<f32>(0.0, 1.0)), hash2(i + vec2<f32>(1.0, 1.0)), u.x), u.y) * 2.0 - 1.0;
+}
+
+fn row4(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 { return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))); }
+fn at(s: read_store<f32, 1>, n: vec2<i32>, x: i32, y: i32) -> f32 { return s[clamp(y, 0, n.y - 1) * n.x + clamp(x, 0, n.x - 1)]; }
+
+fn cubic(s: read_store<f32, 1>, n: vec2<i32>, p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = p - i; let x = i.x as i32; let y = i.y as i32;
+    let a = row4(at(s, n, x - 1, y - 1), at(s, n, x, y - 1), at(s, n, x + 1, y - 1), at(s, n, x + 2, y - 1), f.x);
+    let b = row4(at(s, n, x - 1, y), at(s, n, x, y), at(s, n, x + 1, y), at(s, n, x + 2, y), f.x);
+    let c = row4(at(s, n, x - 1, y + 1), at(s, n, x, y + 1), at(s, n, x + 1, y + 1), at(s, n, x + 2, y + 1), f.x);
+    let d = row4(at(s, n, x - 1, y + 2), at(s, n, x, y + 2), at(s, n, x + 1, y + 2), at(s, n, x + 2, y + 2), f.x);
+    return row4(a, b, c, d, f.y);
+}
+fn linear(s: read_store<f32, 1>, n: vec2<i32>, p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = p - i; let x = i.x as i32; let y = i.y as i32;
+    return mix(mix(at(s, n, x, y), at(s, n, x + 1, y), f.x), mix(at(s, n, x, y + 1), at(s, n, x + 1, y + 1), f.x), f.y);
+}
+
+// Smaller shapes than the land's cells hold, as much as the slope would have: gullies on a hill, nothing on a plain.
+fn fine(p: vec2<f32>, steep: f32, h: f32, per: f32) -> f32 {
+    var sum = 0.0; var f = 1.9; var a = 1.0;
+    for (var o = 0; o < 6; o = o + 1) { sum = sum + a * noise2(p * f + f32(o) * 7.3) * smoothstep(1.5, 4.0, per / f); f = f * 2.03; a = a * 0.5; }
+    let shore = 1.6 * exp(-abs(h) / 7.0);
+    return sum * (min(steep * 95.0, 34.0) * smoothstep(1.0, 25.0, h) + shore);
+}
+
+// One contour interval: how dark its line is here. `steep` is metres a pixel.
+fn contour(h: f32, steep: f32, every: f32, wide: f32) -> f32 {
+    let k = h / every; let d = abs(k - floor(k + 0.5)) * every / max(steep, 1e-5);
+    let crowd = smoothstep(2.6, 6.0, every / max(steep, 1e-5));      // lines that would run together are left out
+    return (1.0 - smoothstep(wide * 0.5 - 0.5, wide * 0.5 + 0.5, d)) * crowd * step(every * 0.5, h);
+}
+
+fn over(a: vec3<f32>, b: vec3<f32>, t: f32) -> vec3<f32> { return mix(a, b, clamp(t, 0.0, 1.0)); }
+
+struct View { corner: vec4<f32>, how: vec4<f32> }   // x, y km of the top left, px a km, km a cell; device px a px, -, the sheet's size km
+
+@kernel @grid(2)
+fn k_ground(g: grid<2>, z: read_store<f32, 1>, tamed: read_store<f32, 1>, out: write_store<u32, 2>, view: read_store<View, 1>, n: vec2<i32>) {   // how.zw: the sheet's size, km
+    let v = view[0]; let per = v.corner.z; let dpr = v.how.x; let real = per * dpr;
+    let p = v.corner.xy + vec2<f32>(g.x() as f32 + 0.5, g.y() as f32 + 0.5) / real;
+    if (p.x < 0.0 || p.y < 0.0 || p.x > v.how.z || p.y > v.how.w) {      // the margin: bare paper
+        out[g.x(), g.y()] = 246u | (241u << 8u) | (228u << 16u) | (255u << 24u); return;
+    }
+    let q = p / v.corner.w; let e = max(1.0 / real, 0.0004);
+    // The slope of the land itself, over its cells, sets how rough the fine shapes are.
+    let b = 0.5; let h0 = cubic(z, n, q);
+    let broad = length(vec2<f32>(cubic(z, n, q + vec2<f32>(b, 0.0)) - cubic(z, n, q - vec2<f32>(b, 0.0)), cubic(z, n, q + vec2<f32>(0.0, b)) - cubic(z, n, q - vec2<f32>(0.0, b)))) / (v.corner.w * 1000.0);
+    let h = h0 + fine(p, broad, h0, real);
+    let px = p + vec2<f32>(e, 0.0); let py = p + vec2<f32>(0.0, e);
+    let hx = cubic(z, n, px / v.corner.w); let hy = cubic(z, n, py / v.corner.w);
+    let d = vec2<f32>(hx + fine(px, broad, hx, real) - h, hy + fine(py, broad, hy, real) - h) / (e * 1000.0);   // metres a metre
+    let steep = length(d); let a_px = steep * 1000.0 / per;        // metres a css px
+    let near = smoothstep(12.0, 60.0, per); let close = smoothstep(90.0, 220.0, per); let tilled = smoothstep(26.0, 75.0, per);
+
+    var c = vec3<f32>(0.0);
+    if (h > 0.0) {
+        // By height: water meadow, farmland, pasture, bare rock, snow.
+        c = vec3<f32>(0.905, 0.910, 0.800);
+        c = over(c, vec3<f32>(0.945, 0.920, 0.815), smoothstep(60.0, 420.0, h));
+        c = over(c, vec3<f32>(0.915, 0.865, 0.765), smoothstep(420.0, 1100.0, h));
+        c = over(c, vec3<f32>(0.885, 0.858, 0.825), smoothstep(1100.0, 1800.0, h));
+        c = over(c, vec3<f32>(0.975, 0.978, 0.985), smoothstep(1900.0, 2250.0, h + 160.0 * noise2(p * 0.9) - 900.0 * max(0.0, steep - 0.45)));
+        let tint = c; let farm = linear(tamed, n, q);
+        // Fields, once there is room for them: long strips, each its own crop, with hedges between.
+        if (tilled > 0.0 && farm > 0.25) {
+            let turn = floor(noise2(p * 0.55 + 3.0) * 3.0) * 0.55 + 0.35; let cs = cos(turn); let sn = sin(turn);
+            let r = vec2<f32>(p.x * cs + p.y * sn, p.y * cs - p.x * sn) + 0.035 * vec2<f32>(noise2(p * 4.0), noise2(p * 4.0 + 9.0));
+            let block = floor(r / vec2<f32>(0.46, 0.34)); let strips = 1.0 + floor(hash2(block) * 3.0); let l = fract(r / vec2<f32>(0.46, 0.34)); let strip = floor(l.x * strips);
+            let crop = hash2(block * 3.1 + strip * 1.7); let on = tilled * smoothstep(0.25, 0.45, farm) * (1.0 - smoothstep(0.10, 0.2, steep));
+            c = over(c, over(vec3<f32>(0.955, 0.925, 0.790), vec3<f32>(0.850, 0.890, 0.720), crop), on * 0.85);
+            let inx = min(fract(l.x * strips), 1.0 - fract(l.x * strips)) * 0.46 / strips; let iny = min(l.y, 1.0 - l.y) * 0.34;
+            c = over(c, vec3<f32>(0.640, 0.690, 0.500), on * mix(0.55, 1.0, close) * (1.0 - smoothstep(0.2, 1.3, min(inx, iny) * per)) * 0.75);
+        }
+        // Woods, where it is neither farmed nor too high nor too steep.
+        let w = noise2(p * 0.17 + 4.0) + 0.6 * noise2(p * 0.55) + 0.35 * noise2(p * 1.7) + 0.2 * noise2(p * 5.1) * near + 0.1 * noise2(p * 15.0) * close;
+        let grown = w + 0.35 * smoothstep(0.03, 0.14, broad) - 1.15 * farm - 1.6 * smoothstep(1050.0, 1500.0, h) - 0.12;
+        let edge = 0.10 / (1.0 + per * 0.05); let wood = smoothstep(-edge, edge, grown);
+        c = over(c, tint * vec3<f32>(0.795, 0.880, 0.735), wood);
+        if (close > 0.0 && wood > 0.5) {
+            let t = p * 34.0; var tree = 0.0;
+            for (var j = -1; j <= 1; j = j + 1) { for (var i = -1; i <= 1; i = i + 1) { let o = floor(t) + vec2<f32>(f32(i), f32(j)); let m = o + vec2<f32>(hash2(o), hash2(o + 31.7)) - t; tree = max(tree, 1.0 - smoothstep(0.24, 0.24 + 40.0 / per, length(m))); } }
+            c = over(c, vec3<f32>(0.560, 0.690, 0.490), tree * close * 0.42);
+        }
+        // The light takes the land's own slope, and only some of the small shapes', which would make gravel of it.
+        let own = vec2<f32>(hx - h0, hy - h0) / (e * 1000.0); let k3 = mix(own, d, 0.38); let steep3 = length(k3);
+        // Light from the north-west, softer from far off; shadow is violet, not black.
+        let up = mix(3.6, 1.7, smoothstep(6.0, 90.0, per)); let l = (0.66 + 0.53 * up * (k3.x + k3.y)) / sqrt(1.0 + up * up * steep3 * steep3);
+        let dark = clamp((0.66 - l) * 1.35, 0.0, 0.78); let lit = clamp((l - 0.66) * 0.9, 0.0, 0.45);
+        c = c * mix(vec3<f32>(1.0), vec3<f32>(0.530, 0.500, 0.590), dark); c = over(c, vec3<f32>(1.0, 0.985, 0.930), lit);
+        // Contours, each interval coming in as there is room, the round ones heavier.
+        let u = log2(per); var k = 0.0;
+        k = max(k, contour(h, a_px, 500.0, 1.0) * smoothstep(3.6, 4.6, u) * 0.8);
+        k = max(k, contour(h, a_px, 100.0, 0.8 + 0.5 * smoothstep(5.8, 6.8, u)) * smoothstep(4.6, 5.6, u) * mix(0.55, 0.9, smoothstep(5.8, 6.8, u)));
+        k = max(k, contour(h, a_px, 20.0, 0.75) * smoothstep(5.8, 6.8, u) * 0.55);
+        k = max(k, contour(h, a_px, 5.0, 0.6) * smoothstep(7.8, 8.6, u) * 0.32);
+        c = over(c, vec3<f32>(0.640, 0.400, 0.235), k * 0.72);
+    } else {
+        let deep = -h; let off = deep / max(a_px, 0.02);            // css px to the shore, about
+        c = over(vec3<f32>(0.800, 0.883, 0.892), vec3<f32>(0.700, 0.815, 0.850), smoothstep(8.0, 90.0, deep));
+        c = over(c, vec3<f32>(0.610, 0.745, 0.803), smoothstep(90.0, 300.0, deep));
+        // Water lining, as engravers did it: lines after the shore, further apart and fainter as they go out.
+        var ln = 0.0; var r = 4.5; var step_ = 4.5; var s = 0.60;
+        for (var i = 0; i < 5; i = i + 1) { ln = max(ln, s * (1.0 - smoothstep(0.25, 0.95, abs(off - r)))); step_ = step_ * 1.3; r = r + step_; s = s * 0.70; }
+        c = over(c, vec3<f32>(0.330, 0.545, 0.640), ln * 0.75 * (1.0 - smoothstep(14.0, 40.0, deep) * 0.6));
+    }
+    // The shore itself.
+    let shore = 1.0 - smoothstep(0.45, 1.25, abs(h) / max(a_px, 0.02)); c = over(c, vec3<f32>(0.215, 0.400, 0.500), shore * 0.9);
+    // Paper: a little tooth, the same place always.
+    c = c * (0.992 + 0.012 * hash2(vec2<f32>(g.x() as f32, g.y() as f32)));
+    let o = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)) * 255.0 + 0.5;
+    out[g.x(), g.y()] = (o.x as u32) | ((o.y as u32) << 8u) | ((o.z as u32) << 16u) | (255u << 24u);
+}
