@@ -34,7 +34,7 @@ const hud = document.getElementById('hud');
 const sky = daylight(scene, { presets: { day: { ...SKY.afternoon, exposure: { mode: 'auto', meter: 'incident' } } }, pcf: 3, ground: [0.10, 0.11, 0.09] });
 sky.apply('day');
 scene.setSSAO({ enabled: true, radius: 0.6, intensity: 1, bias: 0.02 });
-scene.setBloom({ threshold: 1.35, intensity: 0.3, radius: 0.5, iterations: 4 });
+scene.setBloom({ threshold: 1.35, intensity: 0.3, radius: 0.5 });
 
 const world = bro.dynamics.createWorld({ gravity: [0, -9.81, 0], workers: 'auto' });
 const ground = createGround(scene, world, { layers: ENV });

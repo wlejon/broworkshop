@@ -41,7 +41,7 @@ export function createFoundryView(vp) {
     scene.setToneMap({ mode: 'aces' });
     scene.setExposure({ mode: 'fixed', ev: 0.15 });
     if (scene.setMSAA) scene.setMSAA(4);
-    scene.setBloom({ threshold: 1.6, intensity: 0.22, radius: 0.5, iterations: 4 });
+    scene.setBloom({ threshold: 1.6, intensity: 0.22, radius: 0.5 });
     const key = scene.createLight({ type: 'directional', direction: [-0.45, -0.8, -0.38], color: [1.0, 0.97, 0.92], intensity: 3.2, castsShadow: true });
     scene.createLight({ type: 'directional', direction: [0.7, -0.25, 0.6], color: [0.55, 0.72, 1.0], intensity: 1.1, castsShadow: false });
     scene.createLight({ type: 'directional', direction: [0.1, -0.2, -1.0], color: [1.0, 0.8, 0.6], intensity: 0.8, castsShadow: false });
