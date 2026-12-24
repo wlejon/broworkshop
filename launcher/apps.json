@@ -90,6 +90,7 @@
         { "dir": "demos/material-match" },
         { "dir": "demos/menagerie" },
         { "dir": "demos/merrowan" },
+        { "dir": "demos/coldwatch" },
         { "dir": "demos/metropolis" },
         { "dir": "demos/millrace" },
         { "dir": "demos/nav-lab" },

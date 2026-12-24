@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cold Watch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Cold Watch</h1>
+  <label id="ask"><input id="q" type="search" placeholder="salmon off&gt;2 to:hallin" spellcheck="false" autocomplete="off" aria-label="Find boxes"></label>
+  <output id="count"></output>
+  <p id="dark"></p>
+  <time id="clock"></time>
+</header>
+<figure id="field"><canvas id="cells"></canvas><figcaption id="cargoes"></figcaption></figure>
+<main>
+  <section id="table" tabindex="0" aria-label="Boxes">
+    <div id="head"></div>
+    <div id="body"><div id="rows"></div></div>
+  </section>
+  <aside id="one" hidden>
+    <h2></h2><p id="trip"></p>
+    <canvas id="day" width="640" height="300"></canvas>
+    <dl></dl>
+    <label>Note<textarea id="note" rows="3" placeholder="For whoever has the next watch"></textarea></label>
+  </aside>
+</main>
+<footer><span id="key"></span><span id="pace"></span></footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>
