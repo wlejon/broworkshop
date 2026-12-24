@@ -84,7 +84,7 @@ export function createHangar(vp, callbacks) {
         scene.setExposure({ mode: 'fixed', ev: 0.25 });
         if (scene.setMSAA) scene.setMSAA(4);
         if (scene.setSSAO) scene.setSSAO({ enabled: true, radius: 0.55, intensity: 0.9, bias: 0.02 });
-        scene.setBloom({ threshold: 1.5, intensity: 0.26, radius: 0.5, iterations: 4 });
+        scene.setBloom({ threshold: 1.5, intensity: 0.26, radius: 0.5 });
         scene.setFog({ enabled: false });
         keyLight.visible = true;
         fillLight.visible = true;
