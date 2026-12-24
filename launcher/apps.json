@@ -42,6 +42,7 @@
         { "dir": "tools/procwatch" },
         { "dir": "tools/reader" },
         { "dir": "tools/media-inspector" },
+        { "dir": "tools/fresh-eyes" },
         { "dir": "tools/shader-lab" },
         { "dir": "tools/inpainting-studio" },
         { "dir": "tools/csg-sculptor" },

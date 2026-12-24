@@ -1,0 +1,8 @@
+{
+  "title": "Fresh Eyes",
+  "id": "fresh-eyes",
+  "width": 1500,
+  "height": 940,
+  "lib": "../../lib",
+  "permissions": ["files"]
+}
