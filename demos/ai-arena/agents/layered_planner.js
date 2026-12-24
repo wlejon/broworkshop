@@ -29,12 +29,12 @@ var REPLAN_EVERY_SEC = 0.4;
             // statistics). fine wraps TeamMcts internally, same exposure
             // as team_mcts.js.
             plannerByTeam[teamId] = bro.ai.game.createLayeredPlanner({
-                tactic: { iterations: 150, budgetMs: 8, rolloutHorizon: 10, tacticWindowDecisions: 4, actionRepeat: 4, priorC: 1.5 },
-                fine:   { iterations: 250, budgetMs: 10, rolloutHorizon: 10, actionRepeat: 3, priorC: 1.5 },
+                tactic: { iterations: 150, budgetMs: 8, rolloutHorizon: 10, tacticWindowDecisions: 4, actionRepeat: 4, priorC: 1.5, seed: (0x1A4E + teamId) >>> 0 },
+                fine:   { iterations: 250, budgetMs: 10, rolloutHorizon: 10, actionRepeat: 3, priorC: 1.5, seed: (0x1A4E + teamId) >>> 0 },
                 // Model the opponent this mode is actually evaluated
                 // against — see team_mcts.js for why "aggressive" was wrong.
                 rolloutPolicy: "aggressive", opponentPolicy: "scripted",
-                evaluator: "teamHpDelta", seed: (0x1A4E + teamId) >>> 0,
+                evaluator: "teamHpDelta",
             });
         }
         return plannerByTeam[teamId];

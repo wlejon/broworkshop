@@ -43,7 +43,7 @@ test('boot: two networks load, the arena renders, dock audit clean', () => {
     const c = document.getElementById('arena-canvas');
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     check(Math.abs(c.width - Math.round(c.clientWidth * dpr)) <= 1, 'canvas at device resolution');
-    const audit = bro.eye.audit({ minFontPx: 10, minHitPx: 24 });
+    const audit = bro.eye.audit({ minHitTarget: 24 });
     check(audit.score === 100, `audit 100, got ${audit.score}: ${JSON.stringify(audit.issues)}`);
     shot('boot');
 });
@@ -129,7 +129,7 @@ test('gravity well and co-op: dragging the well reshapes the field; co-op dock c
     mouseMove(c.clientWidth * 0.62, c.clientHeight * 0.42);
     frames(8);
     stepDuelFrame();
-    const audit = bro.eye.audit({ minFontPx: 10, minHitPx: 24 });
+    const audit = bro.eye.audit({ minHitTarget: 24 });
     check(audit.score === 100, `co-op audit 100 (${audit.score})`);
     shot('coop_prisms');
 });

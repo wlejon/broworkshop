@@ -24,7 +24,7 @@ test('boot: two networks load, the bench solves the opening motif, dock audit cl
     const c = document.getElementById('bench-canvas');
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     check(Math.abs(c.width - Math.round(c.clientWidth * dpr)) <= 1, 'canvas at device resolution');
-    const audit = bro.eye.audit({ minFontPx: 10, minHitPx: 24 });
+    const audit = bro.eye.audit({ minHitTarget: 24 });
     check(audit.score === 100, `audit 100, got ${audit.score}: ${JSON.stringify(audit.issues)}`);
     shot('lotus');
 });
