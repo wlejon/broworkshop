@@ -1,4 +1,4 @@
-// voices.js — the clockroom's own sounds but its clocks' works (movement.js),
+// voices.js — the clockroom's own sounds but its clocks' works (lib/clockwork/sounds.js),
 // made sample by sample (choir.js): a bell, a cuckoo's two pipes, the room's
 // wood giving, the stove, the cat, the rain on the glass, the lane, and how the
 // room answers.

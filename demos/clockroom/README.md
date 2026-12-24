@@ -28,7 +28,7 @@ before it in the ratio of their teeth, let on a tooth at a time as the pendulum
 passes. The skeleton clock on the bench has all of it in sight. Few clocks are
 set quite in beat, so each tock comes a little late or early (`lean`).
 
-What a clock sounds like is its works' (`movement.js`): every sound it makes
+What a clock sounds like is its works' (`lib/clockwork/sounds.js`): every sound it makes
 but its bell is a blow on brass plates and wheels that ring, held in a case
 that answers lower and soon stops, each kind with its own plates and case. A
 tooth landing on the pallet, recoiling and settling is its tick; the skeleton
@@ -91,6 +91,6 @@ turns at the neck in the coat's hook, the neck bending into it.
 | `light.js` | the hour: the sun and the moon through the window, the lamps, how the eye is set; the clocks keep the month's day (`keepsClock`), so in December the sun is up from 8:05 to 15:55 by them |
 | `air.js`, `shaders/air.bk`, `mote.bk` | the dust in the sun |
 | `rain.js`, `shaders/fall.bk`, `wetpane.bk` | showers: the sky, the drops in the lane, the drops on the glass |
-| `parts.js`, `sound.js`, `voices.js`, `movement.js`, `singer.js` | what is said as it loads, and what is heard: the clocks' works (ticks, striking trains, gongs), the bell, the cuckoo, the stove, the cat, the rain, the lane through the glass |
+| `parts.js`, `sound.js`, `voices.js`, `singer.js` (and `lib/clockwork/sounds.js`) | what is said as it loads, and what is heard: the clocks' works (ticks, striking trains, gongs), the bell, the cuckoo, the stove, the cat, the rain, the lane through the glass |
 | `tests/look.js` | stills of its views, with their GPU time |
 | `tests/test_clockroom.js` | that it stands up, keeps time, strikes, and sounds |
