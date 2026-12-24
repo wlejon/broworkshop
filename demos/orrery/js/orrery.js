@@ -623,7 +623,7 @@ export class AureliaOrrery {
       rate: 5,
       blend: 'additive',
       position: [0, 2.2, 0],
-      velocity: { angleSpread: 360, speed: 0.08, speedSpread: 0.05 },
+      velocity: { spread: 180, speed: 0.08, speedSpread: 0.05 },
       size: { start: 0.025, end: 0.005 },
       color: { start: [1.0, 0.86, 0.52, 0.30], end: [1.0, 0.86, 0.52, 0.0] },
       lifetime: { min: 4.0, max: 8.0 },
