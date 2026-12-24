@@ -20,7 +20,7 @@ flush();
 const scene = stage.getContext('scene');
 scene.setCamera({ eye: [0, 0.8, 2.4], target: [0, 0.7, 0], fov: 50 });
 scene.setExposure({ mode: 'fixed', ev });
-scene.setAmbient({ color: [0.02, 0.025, 0.04], intensity: 1 });
+scene.setAmbient({ color: [0.02, 0.025, 0.04] });
 scene.createMesh({ name: 'ground', mesh: 'plane', color: [0.18, 0.15, 0.12, 1], scale: [20, 1, 20], roughness: 0.95 });
 const sparks = await createSparks(scene, gas, [0, 0, 0]);
 for (let k = 0; k < n; k++) {

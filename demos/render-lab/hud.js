@@ -9,8 +9,8 @@
 //
 // Signatures that are easy to guess wrong (docs/scene-api.js):
 //   setSSAO({enabled, radius, intensity, bias})
-//   setDepthOfField({enabled, focusDistance, focusRange, maxBlur})
-//   setBloom({enabled, threshold, intensity, strength})
+//   setDepthOfField({enabled, focusDistance, focalLength, maxBlur})
+//   setBloom({enabled, threshold, intensity, radius})
 //   setColorLUT({path, size, amount}) -> boolean; null clears
 //   setFXAA(bool) · setMSAA(samples: 0/1 off, 2/4/8) · setRenderScale(0.25..2)
 //   setFog({start, end, color, density, heightFalloff, startDistance})
@@ -38,8 +38,8 @@ export const state = {
     masterPost: true,
 
     ssao:   { enabled: true, radius: 0.7, intensity: 1.3, bias: 0.025 },
-    dof:    { enabled: false, focusDistance: 14, focusRange: 4, maxBlur: 5 },
-    bloom:  { enabled: true, threshold: 1.1, intensity: 0.7, strength: 2.0 },
+    dof:    { enabled: false, focusDistance: 14, focalLength: 4, maxBlur: 5 },
+    bloom:  { enabled: true, threshold: 1.1, intensity: 0.7, radius: 1.0 },
     lut:    { name: '', amount: 1.0 },
     fxaa:   true,
     msaa:   4,
@@ -90,9 +90,9 @@ const rgb = (v) => String(v).split(',').map(Number);
 const BINDINGS = {
     masterPost: ['masterPost'],
     ssaoOn: ['ssao.enabled'], ssaoRadius: ['ssao.radius'], ssaoIntensity: ['ssao.intensity'], ssaoBias: ['ssao.bias'],
-    dofOn: ['dof.enabled'], dofDistance: ['dof.focusDistance'], dofRange: ['dof.focusRange'], dofBlur: ['dof.maxBlur'],
+    dofOn: ['dof.enabled'], dofDistance: ['dof.focusDistance'], dofRange: ['dof.focalLength'], dofBlur: ['dof.maxBlur'],
     bloomOn: ['bloom.enabled'], bloomThreshold: ['bloom.threshold'], bloomIntensity: ['bloom.intensity'],
-    bloomStrength: ['bloom.strength'],
+    bloomRadius: ['bloom.radius'],
     lutName: ['lut.name'], lutAmount: ['lut.amount'],
     fxaaOn: ['fxaa'], msaa: ['msaa', int], renderScale: ['renderScale'],
     fogMode: ['fog.mode'], fogColor: ['fog.color', rgb], fogStart: ['fog.start'], fogEnd: ['fog.end'],

@@ -45,7 +45,7 @@ export function beginSheet(W, H, { scene = false } = {}) {
         // before, which here is the last sheet: the same sheet came back
         // lit by whichever creature was drawn before it.
         p.scene.setBounce(false);
-        p.scene.setAmbient({ color: [1, 1, 1], intensity: 0.55 });
+        p.scene.setAmbient({ color: [1, 1, 1] });
         p.key = p.scene.createLight({ type: 'directional', direction: [0.45, -0.75, 0.5], intensity: 2.2, castShadow: false });
     }
     // A scene renders at the display's device scale: on a HiDPI window its

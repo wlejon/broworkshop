@@ -101,7 +101,7 @@ function buildSubScene() {
     sub.setAmbient([0.06, 0.07, 0.10]);
     sub.setToneMap({ mode: 'aces', gamma: 2.2 });
     sub.setExposure({ compensation: -0.15 });
-    sub.setBloom({ enabled: true, threshold: 1.2, intensity: 0.45, strength: 2.0 });
+    sub.setBloom({ enabled: true, threshold: 1.2, intensity: 0.45, radius: 1.0 });
 }
 
 // --- the receiving surface ----------------------------------------------------

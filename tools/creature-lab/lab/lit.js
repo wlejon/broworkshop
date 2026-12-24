@@ -31,7 +31,7 @@ function litScene() {
     document.body.append(canvas);
     const scene = canvas.getContext('scene');
     scene.keepAlive = true;
-    scene.setAmbient({ color: [0.85, 0.9, 1.0], intensity: 0.45 });
+    scene.setAmbient({ color: [0.85, 0.9, 1.0] });
     scene.createLight({ type: 'directional', direction: [0.4, -0.8, 0.45], intensity: 2.4, castShadow: true });
     const ground = scene.createMesh({ mesh: groundMesh(), color: [1, 1, 1], vertexColorTint: true, roughness: 1, castsShadow: false });
     L = { canvas, scene, ground, node: null, creature: null, poseBuf: null };

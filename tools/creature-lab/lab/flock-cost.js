@@ -22,7 +22,7 @@ export function flockCost(creature, { count = 200, behaviour = 'graze', frames =
     canvas.style.cssText = `position:fixed;left:0;top:0;width:${W}px;height:${H}px`;
     document.body.append(canvas);
     const scene = canvas.getContext('scene');
-    scene.setAmbient({ color: [0.85, 0.9, 1.0], intensity: 0.45 });
+    scene.setAmbient({ color: [0.85, 0.9, 1.0] });
     scene.createLight({ type: 'directional', direction: [0.4, -0.8, 0.45], intensity: 2.4, castShadow: shadows });
     const flock = new Flock(creature, count, { scene, shadows, behaviour, cull });
     flock.setGround(groundEnv({ kind: 'flat' }));

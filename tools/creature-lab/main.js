@@ -31,7 +31,7 @@ function specs() {
 
 const vp = sceneViewport('#view', { orbit: { target: [0, 0.8, 0], dist: 4.2, near: 0.05, far: 400 } });
 const scene = vp.scene;
-scene.setAmbient({ color: [0.85, 0.9, 1.0], intensity: 0.45 });
+scene.setAmbient({ color: [0.85, 0.9, 1.0] });
 const sun = scene.createLight({ type: 'directional', direction: [0.4, -0.8, 0.45], intensity: 2.4, castShadow: true });
 
 const S = {

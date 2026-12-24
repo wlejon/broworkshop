@@ -43,7 +43,7 @@ export class StudioStage {
         this.scene.setExposure({ mode: 'fixed', compensation: 0.05 });
         this.scene.setMSAA(4);
         this.scene.setFXAA(true);
-        this.scene.setAmbient({ color: [0.26, 0.30, 0.42], intensity: 0.9 });
+        this.scene.setAmbient({ color: [0.26, 0.30, 0.42] });
 
         this.keyLight = this.scene.createLight({
             type: 'directional',
@@ -290,7 +290,7 @@ export class StudioStage {
         this.scene.setStarfield(null);
 
         if (mode === 'loft') {
-            this.scene.setAmbient({ color: [0.28, 0.32, 0.44], intensity: 0.9 });
+            this.scene.setAmbient({ color: [0.28, 0.32, 0.44] });
             this._updateKeyLight([1.0, 0.98, 0.96], 1.08);
             this.avatar.setLookdev({ keyWarmth: 0.05 });
         } else if (mode === 'sunset') {
@@ -302,24 +302,24 @@ export class StudioStage {
                 sunIntensity: 48.0,
                 groundAlbedo: [0.24, 0.14, 0.18],
             });
-            this.scene.setAmbient({ color: [0.52, 0.34, 0.38], intensity: 0.92 });
+            this.scene.setAmbient({ color: [0.52, 0.34, 0.38] });
             this._updateKeyLight([1.0, 0.80, 0.62], 1.10);
             this.avatar.setLookdev({ keyWarmth: 0.45 });
             this.setRimPreset('sunset');
         } else if (mode === 'starlight') {
             this.scene.setStarfield({ enabled: true, starCount: 1800, starSize: 1.35 });
-            this.scene.setAmbient({ color: [0.22, 0.26, 0.45], intensity: 0.85 });
+            this.scene.setAmbient({ color: [0.22, 0.26, 0.45] });
             this._updateKeyLight([0.90, 0.94, 1.0], 1.05);
             this.avatar.setLookdev({ keyWarmth: -0.25 });
             this.setRimPreset('violet');
         } else if (mode === 'transparent') {
             this.stageWrap.classList.add('transparent');
-            this.scene.setAmbient({ color: [0.40, 0.42, 0.48], intensity: 0.9 });
+            this.scene.setAmbient({ color: [0.40, 0.42, 0.48] });
             this._updateKeyLight([1.0, 0.98, 0.96], 1.05);
             this.avatar.setLookdev({ keyWarmth: 0.0 });
         } else if (mode === 'chroma') {
             this.stageWrap.classList.add('chroma');
-            this.scene.setAmbient({ color: [0.40, 0.42, 0.48], intensity: 0.9 });
+            this.scene.setAmbient({ color: [0.40, 0.42, 0.48] });
             this._updateKeyLight([1.0, 0.98, 0.96], 1.05);
             this.avatar.setLookdev({ keyWarmth: 0.0 });
         }

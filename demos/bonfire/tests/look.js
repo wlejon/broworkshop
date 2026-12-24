@@ -21,7 +21,7 @@ flush();
 const scene = stage.getContext('scene');
 scene.setCamera({ eye: String(opts.eye).split(',').map(Number), target: String(opts.target).split(',').map(Number), fov: 50 });
 scene.setExposure({ mode: 'fixed', ev: Number(opts.ev) });
-scene.setAmbient({ color: [0.02, 0.025, 0.04], intensity: 1 });
+scene.setAmbient({ color: [0.02, 0.025, 0.04] });
 scene.createMesh({ name: 'ground', mesh: 'plane', color: [0.18, 0.15, 0.12, 1], scale: [20, 1, 20], roughness: 0.95 });
 const flames = await createFlames(scene, gas, [0, 0, 0]);
 const light = scene.createLight({ type: 'point', color: [1, 0.5, 0.18], intensity: 0, range: 20, radius: 0.15, castsShadow: true, position: [0, 0.4, 0] });

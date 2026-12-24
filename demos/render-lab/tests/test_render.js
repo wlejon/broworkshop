@@ -28,10 +28,10 @@ test('the stage is built', () => {
 test('SSAO, DoF and bloom run through their ranges', () => {
     step(() => { state.ssao.enabled = true; state.ssao.radius = 3.0; state.ssao.intensity = 2.5; state.ssao.bias = 0.15; });
     step(() => { state.ssao.enabled = false; });
-    step(() => { state.dof.enabled = true; state.dof.focusDistance = 2; state.dof.focusRange = 0.5; state.dof.maxBlur = 12; });
-    step(() => { state.dof.focusDistance = 70; state.dof.focusRange = 25; });
+    step(() => { state.dof.enabled = true; state.dof.focusDistance = 2; state.dof.focalLength = 0.5; state.dof.maxBlur = 12; });
+    step(() => { state.dof.focusDistance = 70; state.dof.focalLength = 25; });
     step(() => { state.dof.enabled = false; });
-    step(() => { state.bloom.enabled = true; state.bloom.threshold = 0.1; state.bloom.intensity = 2.0; state.bloom.strength = 6; });
+    step(() => { state.bloom.enabled = true; state.bloom.threshold = 0.1; state.bloom.intensity = 2.0; state.bloom.radius = 3; });
     step(() => { state.bloom.enabled = false; });
 });
 
@@ -136,7 +136,7 @@ test('the A/B master toggle bypasses looks and leaves performance switches alone
 step(() => {
     state.renderScale = 1.0; state.dof.enabled = false; state.lut.name = '';
     Object.assign(state.ssao, { enabled: true, radius: 0.7, intensity: 1.3, bias: 0.025 });
-    Object.assign(state.bloom, { threshold: 1.1, intensity: 0.7, strength: 2.0 });
+    Object.assign(state.bloom, { threshold: 1.1, intensity: 0.7, radius: 1.0 });
     Object.assign(state.fog, { mode: 'linear', start: 12, end: 90 });
     state.tonemap.ev = -1.5; state.ambient = 0.035;
 });

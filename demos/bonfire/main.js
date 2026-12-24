@@ -116,7 +116,7 @@ export async function start({
     scene.setStarfield({ starCount: 1200, starSize: 0.72 });
     scene.setFog({ color: [0.012, 0.018, 0.036], density: 0.030, start: 5.0, heightFalloff: 0.14, height: 0.0 });
     scene.setBloom({ threshold: 2.8, intensity: 0.20, radius: 1.0 });
-    scene.setAmbient({ color: [0.22, 0.30, 0.48], intensity: 0.028 });
+    scene.setAmbient({ color: [0.22, 0.30, 0.48] });
     scene.createLight({ type: 'directional', direction: [-0.3, -0.8, 0.5], color: [0.55, 0.65, 1.0], intensity: 0.09 });
 
     const scans = Object.fromEntries(['earth', 'gravel', 'rock', 'moss'].map((n) => [n, loadScan(n)]));

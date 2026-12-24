@@ -18,7 +18,7 @@ export function herdCost(creature, { count = 50, scenario = 'trot', frames = 240
     canvas.style.cssText = `position:fixed;left:0;top:0;width:${W}px;height:${H}px`;
     document.body.append(canvas);
     const scene = canvas.getContext('scene');
-    scene.setAmbient({ color: [0.85, 0.9, 1.0], intensity: 0.45 });
+    scene.setAmbient({ color: [0.85, 0.9, 1.0] });
     scene.createLight({ type: 'directional', direction: [0.4, -0.8, 0.45], intensity: 2.4, castShadow: true });
     const ground = scene.createMesh({ mesh: Mesh.plane(400, 400, 1, 1), color: [0.3, 0.32, 0.28], roughness: 1, castsShadow: false });
     const batch = new Batch(creature, count, { scene, shadows: true });
