@@ -158,6 +158,8 @@ export function createAllocator(ctx, getSound, getBus) {
     alloc.setVoiceSetup((id, note, velocity) => {
         const s = getSound();
         ctx.setVoiceNote(id, note, velocity);
+        // Sixteen of these can sound at once: a tenth each leaves them room.
+        ctx.setVoiceGain(id, 0.1 * velocity);
         ctx.setVoiceWaveform(id, s.waveform);
         ctx.setVoiceFrequency(id, midiToHz(note));
         ctx.setVoicePan(id, s.pan);

@@ -156,7 +156,7 @@ export const Music = {
                 ac.setVoiceNote(voiceId, note, velocity);
                 ac.setVoiceWaveform(voiceId, song.melodyWave);
                 ac.setVoiceFrequency(voiceId, 440 * Math.pow(2, (note - 69) / 12));
-                ac.setVoiceGain(voiceId, 15.0);
+                ac.setVoiceGain(voiceId, 0.1 * velocity);
                 ac.setVoicePan(voiceId, 0);
                 ac.setVoiceAttack(voiceId, 0.008);
                 ac.setVoiceDecay(voiceId, 0.08);
@@ -171,7 +171,7 @@ export const Music = {
                 ac.setVoiceNote(voiceId, note, velocity);
                 ac.setVoiceWaveform(voiceId, song.bassWave);
                 ac.setVoiceFrequency(voiceId, 440 * Math.pow(2, (note - 69) / 12));
-                ac.setVoiceGain(voiceId, 15.0);
+                ac.setVoiceGain(voiceId, 0.1 * velocity);
                 ac.setVoicePan(voiceId, 0);
                 ac.setVoiceAttack(voiceId, 0.01);
                 ac.setVoiceDecay(voiceId, 0.1);
@@ -186,7 +186,7 @@ export const Music = {
                 ac.setVoiceNote(voiceId, note, velocity);
                 if (note >= 40) {
                     ac.setVoiceWaveform(voiceId, "whitenoise");
-                    ac.setVoiceGain(voiceId, 10.0);
+                    ac.setVoiceGain(voiceId, 0.1 * velocity);
                     ac.setVoiceAttack(voiceId, 0.001);
                     ac.setVoiceDecay(voiceId, 0.04);
                     ac.setVoiceSustain(voiceId, 0.0);
@@ -197,7 +197,7 @@ export const Music = {
                 } else {
                     ac.setVoiceWaveform(voiceId, "triangle");
                     ac.setVoiceFrequency(voiceId, 55);
-                    ac.setVoiceGain(voiceId, 15.0);
+                    ac.setVoiceGain(voiceId, 0.1 * velocity);
                     ac.setVoiceAttack(voiceId, 0.002);
                     ac.setVoiceDecay(voiceId, 0.12);
                     ac.setVoiceSustain(voiceId, 0.0);

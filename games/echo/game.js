@@ -91,7 +91,7 @@ function padTone(pad, dur) {
         const id = actx.createVoice();
         actx.setVoiceWaveform(id, "triangle");
         actx.setVoiceFrequency(id, PAD_FREQS[pad]);
-        actx.setVoiceGain(id, 12);
+        actx.setVoiceGain(id, 1.2);
         actx.setVoiceAttack(id, 0.005);
         actx.setVoiceDecay(id, dur * 0.4);
         actx.setVoiceSustain(id, 0.6);

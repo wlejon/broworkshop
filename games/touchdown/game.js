@@ -197,7 +197,7 @@ function thrustSound(run, on) {
             const id = actx.createVoice();
             actx.setVoiceWaveform(id, "whitenoise");
             actx.setVoiceFrequency(id, 300);
-            actx.setVoiceGain(id, 4.0);
+            actx.setVoiceGain(id, 0.4);
             actx.setVoiceAttack(id, 0.02);
             actx.setVoiceDecay(id, 0.1);
             actx.setVoiceSustain(id, 1.0);

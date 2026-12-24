@@ -98,50 +98,50 @@ export function buildSound(ctx) {
 
     // Ambient drones: a deep cave rumble, layered forest tones, and a
     // slightly detuned metal pair that beats.
-    drone('caveDrone', 60, E.caveDrone, cave, 1.5);
-    drone('forest1', 180, E.forest1, forest, 0.6);
-    drone('forest2', 220, E.forest2, forest, 0.5);
-    drone('metal1', 150, E.metal1, metal, 0.8);
-    drone('metal2', 150.8, E.metal2, metal, 0.8);
+    drone('caveDrone', 60, E.caveDrone, cave, 0.15);
+    drone('forest1', 180, E.forest1, forest, 0.06);
+    drone('forest2', 220, E.forest2, forest, 0.05);
+    drone('metal1', 150, E.metal1, metal, 0.08);
+    drone('metal2', 150.8, E.metal2, metal, 0.08);
 
     // Water drip in the cave: a bandpassed noise tick, retriggered at random.
     const drip = place('drip', {
-        wave: 'whitenoise', gain: 2.0, adsr: [0.002, 0.04, 0.0, 0.08], filter: ['bandpass', 3000, 5],
+        wave: 'whitenoise', gain: 0.2, adsr: [0.002, 0.04, 0.0, 0.08], filter: ['bandpass', 3000, 5],
         bus: cave, at: E.drip, ref: 1.0, max: 25.0, rolloff: 1.5,
     });
     // Wind in the forest: pink noise whose lowpass lab.js sweeps.
     const wind = place('wind', {
-        wave: 'pinknoise', gain: 1.0, adsr: [1.0, 0.5, 1.0, 2.0], filter: ['lowpass', 800],
+        wave: 'pinknoise', gain: 0.1, adsr: [1.0, 0.5, 1.0, 2.0], filter: ['lowpass', 800],
         persistent: true, bus: forest, at: E.wind, ref: 2.0, max: 30.0, start: true,
     });
     // Resonant hum in the metal hall.
     place('hum', {
-        wave: 'sawtooth', freq: 100, gain: 0.8, adsr: [0.3, 0.2, 1.0, 1.0], filter: ['lowpass', 400, 4],
+        wave: 'sawtooth', freq: 100, gain: 0.08, adsr: [0.3, 0.2, 1.0, 1.0], filter: ['lowpass', 400, 4],
         persistent: true, bus: metal, at: E.hum, ref: 2.0, max: 30.0, start: true,
     });
     // Sky crystal: two detuned sines above the platform.
     place('crystal', {
-        wave: 'sine', freq: 880, gain: 0.6, adsr: [0.5, 0.3, 1.0, 1.0], filter: ['bandpass', 900, 3],
+        wave: 'sine', freq: 880, gain: 0.06, adsr: [0.5, 0.3, 1.0, 1.0], filter: ['bandpass', 900, 3],
         persistent: true, bus: forest, at: E.crystal, ref: 2.0, max: 35.0, start: true,
     });
     place('crystal2', {
-        wave: 'sine', freq: 882.5, gain: 0.5, adsr: [0.5, 0.3, 1.0, 1.0],
+        wave: 'sine', freq: 882.5, gain: 0.05, adsr: [0.5, 0.3, 1.0, 1.0],
         persistent: true, bus: forest, at: E.crystal, ref: 2.0, max: 35.0, start: true,
     });
     // Underground pool: a deep drone plus bubbles.
     place('pool', {
-        wave: 'sine', freq: 45, gain: 1.2, adsr: [1.0, 0.5, 1.0, 2.0],
+        wave: 'sine', freq: 45, gain: 0.12, adsr: [1.0, 0.5, 1.0, 2.0],
         persistent: true, bus: cave, at: E.pool, ref: 2.0, max: 30.0, start: true,
     });
     const bubble = place('bubble', {
-        wave: 'whitenoise', gain: 1.5, adsr: [0.003, 0.05, 0.0, 0.1], filter: ['bandpass', 1800, 6],
+        wave: 'whitenoise', gain: 0.15, adsr: [0.003, 0.05, 0.0, 0.1], filter: ['bandpass', 1800, 6],
         bus: cave, at: E.pool, ref: 1.5, max: 25.0,
     });
 
     // Footsteps: an unpositioned noise burst whose filter and bus follow the
     // floor material under the listener.
     const footstep = voice(ctx, {
-        wave: 'whitenoise', gain: 3.0, adsr: [0.005, 0.06, 0.0, 0.04], filter: ['bandpass', 1200],
+        wave: 'whitenoise', gain: 0.3, adsr: [0.005, 0.06, 0.0, 0.04], filter: ['bandpass', 1200],
     });
 
     return { buses: { cave, forest, metal }, sources, footstep, drip, wind, bubble };
