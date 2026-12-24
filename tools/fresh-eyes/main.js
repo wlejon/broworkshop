@@ -112,7 +112,7 @@ export async function draw() {
         for (const m of brief.measures) el.ask.appendChild(starsOf(c.items[0], m));
         if (brief.kind === 'app') el.ask.appendChild(h('input#say', { placeholder: 'Anything to say about it? Type it and press Enter', maxLength: 400, onkeydown: (e) => { if (e.key === 'Enter') sayAboutApp(e.currentTarget); } }));
     } else {
-        app.set = setOf(views.map((v) => ({ view: v, stars: brief.measures.map((m) => starsOf(v.item.id, m)) })), () => { closeNote(); steps(); });
+        app.set = setOf(views.map((v) => ({ view: v, stars: brief.measures.map((m) => starsOf(v.item.id, m)), rated: () => said(store.answers, app.person).has(v.item.id) })), () => { closeNote(); steps(); });
         el.stage.appendChild(app.set.el);
     }
     show(el.watch);
@@ -182,6 +182,7 @@ export async function rate(id, measure, n) {
     catch (e) { el.hint.textContent = 'That did not get through. Try again.'; return; }
     if (at !== drawing) return;
     for (const q of document.querySelectorAll('.q')) q.paint(0);
+    if (app.set) app.set.fit();
     steps();
     if (app.set || !brief.measures.every((m) => values[m.key])) return;
     app.moving = true;

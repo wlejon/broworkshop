@@ -34,11 +34,13 @@ h1 { font-size: 34px; margin: 0; }
 /* (set.js: where each is, and how large its stars are.) */
 .tile { position: absolute; }
 .tile .view { border-radius: 8px; cursor: pointer; }
+/* (In the strip, one that has its stars.) */
+.badge { pointer-events: none; position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 12px; font-size: 15px; line-height: 23px; text-align: center; color: #ffc840; background: rgba(0, 0, 0, 0.65); }
 .tile .stars { height: 1.25em; }
 .tile .star { width: 1.35em; height: 1.25em; font-size: 1em; line-height: 1.25em; }
 .under { display: flex; flex-direction: column; align-items: center; }
 .under.wide { flex-direction: row; justify-content: center; gap: 40px; }
-.tile .word { height: var(--say); font-size: 16px; line-height: 26px; overflow: hidden; white-space: nowrap; }
+.tile .word { height: 26px; font-size: 16px; line-height: 26px; overflow: hidden; white-space: nowrap; }
 
 #steps { display: flex; align-items: center; justify-content: space-between; }
 #steps button { background: none; border-color: transparent; color: var(--k-muted); width: 130px; white-space: nowrap; }

@@ -1,6 +1,8 @@
 // Add what was made, from any computer:
 //
-//   bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <host> <what.json>
+//   BRO_SCRIPT_SETTLE_MS=0 bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <host> <what.json>
+//
+// (A script has 30 seconds without that variable, too little for a set of clips.)
 //
 // what.json is one brief and things made to it:
 //

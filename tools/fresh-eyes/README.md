@@ -21,9 +21,9 @@ without any. When there is nothing left the app waits, and new things show up by
 
 Things are never set against each other. Only when a brief says that its things are
 `alike`, versions of one thing, do they come together, up to ten, each with its own
-stars. Scrolling on one makes it larger and the others smaller, each in its place,
-until it has most of the room, and then zooms into it; scrolling back, or on
-another one, undoes that. A click makes it large at once.
+stars. Scrolling on one, or a click, makes it large, and the others line up beside
+it in a strip, where a star marks those that have theirs. Scrolling on the large one
+zooms into it; scrolling back brings all of them back, and one in the strip takes its place.
 
 - **Images** and **clips**: scroll to zoom, drag to move; clips can be slowed.
 - **3D models**: they turn slowly by themselves; drag to turn, scroll to get closer.
@@ -59,12 +59,13 @@ only the workshop's own apps. The database and files are in the app's data folde
 
 ## For an agent
 
-    bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <address> <what.json>
+    BRO_SCRIPT_SETTLE_MS=0 bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <address> <what.json>
     bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/look.js -- <model.glb> <picture.png>
     bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- --server <address> [--brief <id>]
 
 `add.js` says what `what.json` holds: the purpose, the brief with its conditions in full, and for
-every item the method, the tools and the minutes it took. Things that answer the
+every item the method, the tools and the minutes it took. (Without the variable a script
+has 30 seconds, which is too little for a set of clips.) Things that answer the
 same brief under the same conditions can be compared; others cannot.
 
 `report.js` prints, for each measure by itself, the stars every thing and every
