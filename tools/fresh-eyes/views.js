@@ -94,9 +94,11 @@ export async function modelView(file, orbit, onClick) {
         const doc = loadIntoScene(vp.scene, file), b = doc.bounds;
         vp.scene.setEnvironment({ panorama: '/lib/kit/hdri/kloofendal_43d_clear_puresky_2k.hdr', background: false, intensity: 0.9 });
         vp.scene.createLight({ type: 'directional', direction: [-0.5, -1, -0.45], color: [1, 0.97, 0.92], intensity: 2.2, castsShadow: true });
+        vp.scene.setTemporalAA(true);
         vp.cam.near = b.size / 500; vp.cam.far = b.size * 50;
         vp.reframe(b.center, b.size * 1.9, { yaw: 0.6, pitch: -0.3 });
         view.look = { cam: vp.cam, center: b.center, size: b.size };
+        view.turn = (yaw, pitch, away, at) => vp.reframe(at, away, { yaw, pitch });
         vp.onFrame(() => {
             const from = orbit.led;
             if (!from || from === view || !from.look) return;

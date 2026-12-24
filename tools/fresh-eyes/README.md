@@ -52,6 +52,7 @@ only the workshop's own apps. The database and files are in the app's data folde
 ## For an agent
 
     bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <address> <what.json>
+    bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/look.js -- <model.glb> <picture.png>
     bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- --server <address> [--brief <id>]
 
 `add.js` says what `what.json` holds: the brief with its conditions in full, and for
