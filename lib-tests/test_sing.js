@@ -55,6 +55,9 @@ const outBy = (x, at, note) => 1200 * Math.log2(pitch(x, at, hz(note)) / hz(note
 check(Math.abs(outBy(reed, 0.25, 'A4')) < 12 && Math.abs(outBy(bell, 0.4, 'A5')) < 12, 'a reed and a bell are in tune (cents)', [outBy(reed, 0.25, 'A4'), outBy(bell, 0.4, 'A5')]);
 check(Math.abs(rms(reed, 0.7, 0.8) / rms(reed, 0.2, 0.3) - 1) < 0.35 && rms(bell, 0.9, 1) < 0.5 * rms(bell, 0.05, 0.15), 'one is held, the other dies away');
 
+const even = ['E2', 'A2', 'D3', 'E3', 'G3', 'B3', 'D4', 'E4', 'G4', 'B4', 'E5'].map((n) => 20 * Math.log10(rms(pluck(n, {}), 0.05, 0.55)));
+check(Math.max(...even) - Math.min(...even) < 10, 'a guitar is about as loud on every note (dB)', even);
+
 // Speech: written sounds, laid out to be spoken by the same voice.
 const asked = read({ ipa: 'ɪz ɪt kˈOld?' }, { pitch: 220 }), told = read({ ipa: 'ɪt ɪz kˈOld.' }, { pitch: 220 });
 check(asked.sounds.map((q) => q.phone).join(' ') === 'IH Z IH T K OW LL D', 'it says the sounds written', asked.sounds.map((q) => q.phone).join(' '));
