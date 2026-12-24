@@ -30,11 +30,25 @@ struct Lay {
     b1: vec4<f32>,
     water: vec4<f32>,      // depth at the beginning, at the end; how dry the brush is; how ragged its edge (px)
     how: vec4<f32>,        // points; 1 an area, 0 a stroke; softness of the edge (px); seed
-    what: vec4<f32>,       // 0 paint, 1 only where it is wet, 2 mask, 3 take off, 4 take the mask off; how uneven
+    what: vec4<f32>,       // 0 paint, 1 only where it is wet, 2 mask, 3 take off, 4 take the mask off; how uneven; rows of `tones`, none for a flat mark
+    tone: vec4<f32>,       // where `tones` begins (px), its cells to a px, how many across
+}
+
+// How much is wanted at a place, from the grid handed over with the mark.
+fn toned(tones: read_store<f32, 1>, at: vec4<f32>, tall: f32, here: vec2<f32>) -> f32 {
+    let q = (here - at.xy) * at.z - 0.5;
+    let i = floor(q);
+    let f = q - i;
+    let wide = at.w as i32;
+    let x0 = clamp(i.x as i32, 0, wide - 1);
+    let x1 = clamp(i.x as i32 + 1, 0, wide - 1);
+    let y0 = clamp(i.y as i32, 0, tall as i32 - 1) * wide;
+    let y1 = clamp(i.y as i32 + 1, 0, tall as i32 - 1) * wide;
+    return mix(mix(tones[y0 + x0], tones[y0 + x1], f.x), mix(tones[y1 + x0], tones[y1 + x1], f.x), f.y);
 }
 
 @kernel @grid(2)
-fn k_lay(g: grid<2>, lays: read_store<Lay, 1>, points: read_store<vec4<f32>, 1>, paper: rw_store<vec4<f32>, 1>,
+fn k_lay(g: grid<2>, lays: read_store<Lay, 1>, points: read_store<vec4<f32>, 1>, tones: read_store<f32, 1>, paper: rw_store<vec4<f32>, 1>,
          water: rw_store<f32, 1>, a: rw_store<vec4<f32>, 1>, b: rw_store<vec4<f32>, 1>, box: vec2<i32>, size: vec2<i32>) {
     let x = g.x() + box.x;
     let y = g.y() + box.y;
@@ -84,6 +98,7 @@ fn k_lay(g: grid<2>, lays: read_store<Lay, 1>, points: read_store<vec4<f32>, 1>,
         depth += ((noise2(s / 31.0) - 0.5) * 1.8 + (noise2(s / 11.0 + 5.0) - 0.5) * 0.6 + (noise2(s / 4.0 + 9.0) - 0.5) * 0.12) * ragged;
     }
     var c = smoothstep(-0.5 * lay.how.z, 0.5 * lay.how.z, depth);
+    if (lay.what.z > 0.5) { c *= clamp(toned(tones, lay.tone, lay.what.z, here), 0.0, 1.0); }
     if (c <= 0.0) { return; }
 
     let p = paper[i];

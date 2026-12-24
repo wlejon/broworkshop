@@ -3,7 +3,9 @@
 //
 // Run: bro-headless --grant files,declared lib-tests lib-tests/test_paint.js
 import { createPaper } from '/lib/paint/paper.js';
-import { coat, disc, form, fringe, sizeOf, within } from '/lib/paint/form.js';
+import { coat, disc, form, fringe, rounded, sizeOf, within } from '/lib/paint/form.js';
+import { paintable } from '/lib/paint/figure.js';
+import { createFigure, egg } from '/lib/draw/figure.js';
 
 let failed = 0;
 const check = (ok, what, seen) => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ': ' + JSON.stringify(seen)}`); };
@@ -47,6 +49,45 @@ let threw = '';
 try { page.area(box(0, 0, 9, 9), { rose: 1 }); } catch (e) { threw = e.message; }
 check(threw.includes('rose'), 'a pigment that is not loaded is named', threw);
 page.destroy();
+
+// A tone: as much paint, or mask, as it says at each place.
+{
+    const p = await createPaper({ width: 400, height: 200 }), clean = p.image(), how = { ragged: 0, uneven: 0, soft: 1 };
+    p.load('indigo');
+    p.mask(box(0, 0, 400, 200), { ragged: 0, tone: (x) => (x > 340 ? 1 : 0) });
+    p.area(box(20, 20, 390, 100), { indigo: 0.5 }, { ...how, tone: (x) => (x < 120 ? 0 : Math.min(1, (x - 120) / 160)) });
+    p.area(box(20, 120, 120, 180), { indigo: 0.5 }, { ...how, tone: { at: [20, 120], step: 50, wide: 2, values: [0, 1] } });
+    p.dry();
+    const s = p.image(), l = (x0, x1, y0 = 40, y1 = 80) => light(mean(s, x0, y0, x1, y1));
+    check(apart(mean(s, 40, 40, 90, 80), mean(clean, 40, 40, 90, 80)) < 2 && l(150, 170) > l(200, 220) + 8 && l(200, 220) > l(280, 300) + 8, 'a tone lays as much as it says', [l(40, 90), l(150, 170), l(200, 220), l(280, 300)]);
+    check(apart(mean(s, 350, 40, 380, 80), mean(clean, 350, 40, 380, 80)) < 2, 'and a mask takes one', mean(s, 350, 40, 380, 80));
+    check(l(28, 44, 135, 165) > l(90, 110, 135, 165) + 20, 'it may be a grid', [l(28, 44, 135, 165), l(90, 110, 135, 165)]);
+    let why = ''; try { p.area(box(0, 0, 9, 9), {}, { tone: { at: [0, 0], step: 1, wide: 3, values: [1, 2] } }); } catch (e) { why = e.message; }
+    check(why.includes('rows of 3'), 'a grid that is not whole rows is refused', why);
+
+    // A figure: painted from its own drawing, lit from its light's side, whichever way it is turned.
+    const who = createFigure({ joints: { hips: { at: [0, 0, 0] } }, parts: [
+        { name: 'body', on: 'hips', fill: '#a00000', layer: 0, rings: egg(0, 40, 60) },
+        { name: 'nose', on: 'hips', fill: '#0000a0', layer: (z, facing) => (facing > 0 ? 1 : null), limb: [[0, 0, 40, 12]] }] });
+    const dyes = { '#a00000': { wash: { vermilion: 0.3 }, shade: { crimson: 0.4 } }, '#0000a0': { wash: { cobalt: 0.6 } } };
+    const lit = [], noses = [];
+    for (const [yaw, x] of [[0, 80], [Math.PI, 300]]) {
+        const q = await createPaper({ width: 400, height: 200 }), it = paintable(q, who.shapes({ hips: { yaw } }, { x, y: 100, tilt: 0 }), { dyes, light: [-1, 0, 0.2] });
+        const blank = mean(q.image(), x - 90 < 0 ? 200 : 20, 10, x - 90 < 0 ? 260 : 80, 60);
+        it.mask(); q.load('indigo'); q.area(box(0, 0, 400, 200), { indigo: 0.6 }, how); q.dry(); it.unmask(); it.paint();
+        const im2 = q.image(); lit.push(light(mean(im2, x - 26, 60, x - 14, 80)) - light(mean(im2, x + 14, 60, x + 26, 80))); noses.push(mean(im2, x - 5, 95, x + 5, 105));
+        if (!yaw) { check(it.covers(x, 100) && !it.covers(x + 60, 100), 'it says what it covers'); const m = mean(im2, x - 20, 60, x - 10, 70); check(m[0] > m[2] + 40, 'nothing of what was painted round it is on it', [m, blank]); }
+        q.destroy();
+    }
+    check(lit.every((v) => v > 12), 'the side toward the light is lighter, from the front and from behind', lit);
+    check(noses[0][2] > noses[0][0] + 20 && noses[1][0] > noses[1][2] + 20, 'and what is on the front is not seen from behind', noses);
+    why = ''; try { paintable(p, who.shapes({}, {}), { dyes: { '#a00000': dyes['#a00000'] } }); } catch (e) { why = e.message; }
+    check(why.includes('#0000a0'), 'a fill nothing says how to paint is named', why);
+    p.destroy();
+}
+
+const skin = rounded(disc(0, 0, 50)), n0 = skin(0, 0), n1 = skin(35, 0), n2 = skin(0, -30);
+check(n0[2] > 0.99 && Math.abs(n1[0] - 0.7) < 0.08 && Math.abs(n1[1]) < 0.05 && Math.abs(n2[1] + 0.6) < 0.08 && skin(70, 0) === null, 'a disc is round as a ball is', [n0, n1, n2]);
 
 const ball = form([[0, 0, 50]], { round: 1, step: 4 });
 check(Math.abs(Math.abs(sizeOf(ball)) / (Math.PI * 2500) - 1) < 0.03, 'a form of one circle is that circle', sizeOf(ball));
