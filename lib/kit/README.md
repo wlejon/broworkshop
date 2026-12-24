@@ -44,6 +44,7 @@ Widgets take "a selector or an element already in the page" (resolved with
 | `camera.js` | `Camera`: orbit and fly camera math (quaternion, gimbal-free) → `scene.setCamera` options |
 | `math3d.js` | quaternion / vector helpers: `q`, `v3`, `QI` ({x,y,z,w} objects), `quatFromEuler`, `quatMul`, `quatYTo` ([x,y,z,w] arrays, for nodes and `bro.dynamics`), `toArr` |
 | `viewport3d.js` | `sceneViewport`: `bro.scene` canvas + orbit camera + standard mouse controls, `ray(px, py)` / `toScreen(world)`; `orbitControls`, `orbitRotation`, `screenRay`, `worldToScreen`, `localPoint`; re-exports `Camera` |
+| `mesh-file.js` | `loadIntoScene(scene, path)`: a glTF / OBJ / PLY / STL file as scene nodes with its materials, and its bounds; `disposeLoaded`, `readMeshFile`, `boundsOf` |
 | `flycam.js` | free-fly camera (WASD / Space / C / Shift, drag- or pointer-lock look, optional roll, ground clearance) for terrain-scale scenes |
 | `sky.js` | HDRI sky (`skyEnvironment`; fetch HDRIs via `hdri/download.sh`), sun direction + sliders (`sunControls`), a time-of-day rig (`daylight`) |
 | `dynamics3d.js` | a `bro.dynamics` world in a scene: body + mesh pairs, `applyMoved`, `structureView`, `rod`, `pickRay` / `raycast` / `raycastLatest`, `createStepPacer` |

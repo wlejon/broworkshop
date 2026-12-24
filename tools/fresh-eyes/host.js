@@ -8,13 +8,15 @@ resize(1600, 900);
 setDeviceScaleFactor(1.6);
 bro.remote.host({ socket, name: 'Fresh Eyes', codecs: ['hevc', 'h264', 'raw'], bitrateKbps: 150000, fps: 60 });
 
-const STEP = 1000 / 60;
-let came = false, seen = Date.now(), next = perf.now();
+const FRAME = 1000 / 60;
+let came = false, seen = Date.now(), last = perf.now();
 while (Date.now() - seen < (came ? 5000 : 60000)) {
-    advanceTime(STEP);
+    const early = last + FRAME - perf.now();
+    if (early > 0) wallSleep(Math.ceil(early));
+    // As much time as has passed: an app too heavy for 60 frames a second has
+    // fewer of them, and still goes at its own speed.
+    const now = perf.now();
+    advanceTime(Math.min(100, Math.max(FRAME, now - last)));
+    last = now;
     if (bro.remote.status().clients) { came = true; seen = Date.now(); }
-    next += STEP;
-    const early = next - perf.now();
-    if (early > 1) wallSleep(Math.floor(early));
-    else if (early < -100) next = perf.now();   // fell behind: go on from here
 }

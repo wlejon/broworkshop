@@ -9,18 +9,17 @@
 <body class="k-app">
   <section id="start">
     <h1>Fresh Eyes</h1>
-    <p>Watch short clips and say what you see. There are no right answers, and your first reaction is the useful one.</p>
-    <h2>Who is watching?</h2>
+    <p>Say what you like and what you don't. There are no right answers, and your first reaction is the useful one.</p>
+    <h2>Who is looking?</h2>
     <div class="row" id="people"></div>
     <input id="name" placeholder="Your name" maxlength="40">
-    <h2>What would you like to do?</h2>
-    <div id="studies"></div>
-    <p id="where"><label>Clips come from <input id="server" maxlength="80"></label> <span id="said"></span></p>
+    <div class="row" id="go"><button id="begin" class="primary">Start</button> <span id="said"></span></div>
+    <p id="where"><label>Things come from <input id="server" maxlength="80" placeholder="address"></label></p>
   </section>
   <section id="watch" hidden>
-    <p id="task" hidden></p>
+    <p id="brief"></p>
     <div id="stage"></div>
-    <div id="transport">
+    <div id="transport" hidden>
       <button id="play">Pause</button>
       <div id="line"><div id="head"></div></div>
       <button id="slow">Slow motion</button>
@@ -29,9 +28,15 @@
     <div id="ask"></div>
     <div class="row" id="foot">
       <button id="stop">Stop for now</button>
+      <button id="pass">Not for me</button>
       <span id="count"></span>
       <button id="next" class="primary">Next</button>
     </div>
+  </section>
+  <section id="idle" hidden>
+    <h1>That's everything for now</h1>
+    <p>Leave this open: new things show up here by themselves.</p>
+    <button id="leave">Done for today</button>
   </section>
   <script type="module" src="/app/main.js"></script>
 </body>

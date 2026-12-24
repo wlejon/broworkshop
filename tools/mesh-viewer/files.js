@@ -3,7 +3,7 @@
 
 import { h, clear } from "/lib/kit/dom.js";
 import { prefStore } from "/lib/kit/prefs.js";
-import { LOAD_EXTS, fileName } from "./loader.js";
+import { LOAD_EXTS, fileName } from "/lib/kit/mesh-file.js";
 
 const fs = require('fs');
 const path = require('path');

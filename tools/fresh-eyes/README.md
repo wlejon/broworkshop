@@ -1,60 +1,69 @@
 # Fresh Eyes
 
-People watch short clips and try apps, and say what they see. An agent cannot
-see motion or hear sound as a person does, so this is where it finds out what a
-person saw.
+People look at what agents make and say which they like. What wins tells which
+methods and tools make things that look good. The question is taste, in any style
+of 2D or 3D world, not whether a thing looks real.
 
 One computer keeps everything and the others only run the app:
 
     bro-server --grant declared tools/fresh-eyes          # the computer that keeps it
     bro tools/fresh-eyes                                  # everybody else
 
-The first screen asks for the server's name once. A person types their own name,
-picks something to do and gets one card at a time:
+The first screen asks for the server's address once, and a name. Then things made
+to one **brief** come up two at a time, and the person says which they like more.
+A lone thing, or an app, comes up by itself and is given one of five steps. When
+there is nothing left the app waits, and new things show up by themselves.
 
-- **one clip**: does it look, move and sound real, from "Clearly fake" to
-  "Completely real";
-- **two clips of one subject**, side by side: which looks, moves and sounds more
-  real. The clip under the mouse is the one heard;
-- **an app to try**, with something to do in it: did they manage it, and how was
-  it to use.
+- **Images**: scroll to zoom, drag to move, both sides together.
+- **Clips**: the same, with slow motion.
+- **3D models**: drag to turn, scroll to get closer, both sides together, in one light.
+- **Apps**: used as they are, with something to do in them.
 
-Clicking on a clip stops it there and asks what is wrong: the answer keeps the
-words, the time and the place. In an app, what they type is kept with a picture
-of the app at that moment.
+Clicking on a thing says "I like this" or "I don't" about that spot, with words
+if they want. In an app, what they type is kept with a picture of it.
 
-Nobody is told which clip is which, or that some may be footage of the real
-thing. Each person has their own order, and sides are mixed. About one card in
-six is a clip card they had before, which tells how steady their answers are.
+**Not for me** drops a brief for that person. It says nothing about how good the
+thing is, so that nobody has to click a rating to get rid of something.
+
+Nobody is told how a thing was made. Each person has their own order, and sides
+are mixed. One card in eight is one they had before, which tells how steady their
+answers are.
+
+## What is asked, and what is never shown
+
+`rules.js` holds both. A **measure** is one question in the words people read, for
+a thing alone and for two side by side. A brief may name its own, and cannot
+change them once it is there: its answers were given to those words. With none
+named it is "How much do you like looking at it?".
+
+The server refuses insects and gross things by the words of a brief and of what
+is said about an item. It cannot see a picture: whoever adds one looks at it first.
 
 ## What runs where
 
-A clip is fetched whole and played on the person's own computer, so they judge
-the clip and not a stream of it. An app runs on the server's computer
-(`host.js`, in a `bro-headless` of its own) and is shown through `bro.remote` at
-2560x1440, 60 frames a second and up to 150 Mbit/s. That goes over ssh, so the
-person's computer needs a key the server accepts, and `broremote` has to be on
-the server's PATH. Somebody with such a key can do anything that user can.
+Images, clips and models are fetched whole and shown by the person's own computer.
+An app runs on the server's computer (`host.js`, in a `bro-headless` of its own), so
+its crash is not theirs, and is shown through `bro.remote` at 2560x1440, up to 60
+frames a second and 150 Mbit/s. That goes over ssh: the person's computer needs a key
+the server accepts, and `broremote` has to be on the server's PATH. Somebody with
+such a key can do anything that user can.
 
 The server answers anyone on the local network, without a password. It starts
-only the workshop's own apps. The database and clips are in the app's data folder
+only the workshop's own apps. The database and files are in the app's data folder
 (or the one after `--data`), hold people's names, and stay out of git.
 
 ## For an agent
 
-    bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <host> \
-        --study creek --title "Life at the creek" --subject heron --from creek-41023c9b <file>...
-    bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <host> \
-        --study first-look --title "Try these" --app demos/orrery --name Orrery --ask "Find Saturn and look at it from above"
-    bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- --server <host> [--study <name>]
+    bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <address> <what.json>
+    bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- --server <address> [--brief <id>]
 
-`add.js` brings every clip to one size and compression (with ffmpeg), so that
-quality of file gives nothing away. `--from` says what made it, or `real`.
+`add.js` says what `what.json` holds: the brief with its conditions in full, and for
+every item the method, the tools and the minutes it took. Things that answer the
+same brief under the same conditions can be compared; others cannot.
 
-`report.js` prints what each person said, how clips did beside each other, how
-often people agree with each other and with themselves, and a picture of every
-moment somebody pointed at. There is no overall score: where people do not agree
-with themselves, their answers say little.
+`report.js` prints, for each measure by itself, what every item and every method won
+and lost, how often people agree with each other and with themselves, and a picture
+of every spot somebody pointed at. There is no overall score.
 
-`server.js` keeps the database, `store.js` asks it, `core.js` picks cards and sums
-up, `main.js` is the page.
+`server.js` keeps the database, `store.js` asks it, `core.js` picks cards and sums up,
+`views.js` shows things, `main.js` is the page.

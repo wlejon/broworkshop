@@ -1,100 +1,115 @@
-// The Fresh Eyes server: the clips, the apps to try and everybody's answers.
+// The Fresh Eyes server: what was made, and what people say of it.
 //
 //   bro-server --grant declared tools/fresh-eyes [-- --port 8765 --data <folder>]
 //
 // It listens on the local network and asks nobody who they are: anyone on it can
 // read and add. An app to try is one of this workshop's own and nothing else.
 //
-//   GET  /all                 { studies: [{ name, title, clips, tries }], answers }
-//   GET  /clip/<id>           the clip, a WebM
-//   POST /clip?<fields>       add one; the body is the WebM
-//   POST /try                 add an app to try: { study, title, app, ask }
+//   GET  /all                 { briefs: [{ id, brief, kind, measures, items }], answers }
+//   GET  /file/<item>         the item's file
+//   POST /brief               { id, brief, kind, measures? }
+//   POST /item?<meta>         add one to a brief; the body is its file (an app has none)
 //   POST /answer              add an answer
 //   POST /open                { id } starts that app here: { socket }
 import { argument } from "./args.js";
+import { defaultMeasures, neverShown } from "./rules.js";
 const http = require('http'), fs = require('fs'), path = require('path');
 const { spawn } = require('child_process'), { DatabaseSync } = require('sqlite');
 
 const here = bro.app.dir.replace(/\\/g, '/');
 const root = (argument('--data') || bro.app.dataDir).replace(/\\/g, '/');
 const port = Number(argument('--port')) || 8765;
-fs.mkdirSync(root + '/clips', { recursive: true });
+fs.mkdirSync(root + '/files', { recursive: true });
 
-const db = new DatabaseSync(root + '/fresh-eyes.db');
+const db = new DatabaseSync(root + '/taste.db');
 db.exec(`PRAGMA journal_mode = WAL;
-CREATE TABLE IF NOT EXISTS studies (name TEXT PRIMARY KEY, title TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS clips (id TEXT PRIMARY KEY, study TEXT NOT NULL, subject TEXT NOT NULL, source TEXT NOT NULL,
-    real INTEGER NOT NULL, sound INTEGER NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS tries (id TEXT PRIMARY KEY, study TEXT NOT NULL, title TEXT NOT NULL, app TEXT NOT NULL, ask TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, study TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL);`);
-const sql = {
-    study: db.prepare('INSERT INTO studies VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET title = excluded.title'),
-    clip: db.prepare('INSERT OR REPLACE INTO clips VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
-    attempt: db.prepare('INSERT OR REPLACE INTO tries VALUES (?, ?, ?, ?, ?)'),
-    answer: db.prepare('INSERT INTO answers (study, person, at, body) VALUES (?, ?, ?, ?)'),
-};
+CREATE TABLE IF NOT EXISTS briefs (id TEXT PRIMARY KEY, brief TEXT NOT NULL, kind TEXT NOT NULL, measures TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, brief TEXT NOT NULL REFERENCES briefs, made TEXT NOT NULL, ext TEXT NOT NULL, app TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS answers (id INTEGER PRIMARY KEY, brief TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL);`);
+const one = { brief: db.prepare('SELECT * FROM briefs WHERE id = ?'), item: db.prepare('SELECT * FROM items WHERE id = ?') };
 
 class Refused extends Error {}
 function need(ok, what) { if (!ok) throw new Refused(what); }
 const word = (v, what) => { need(typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v), what + ' is lower-case letters, digits, - and _'); return v; };
-const line = (v, what) => { need(typeof v === 'string' && v.trim() && v.length <= 400, what + ' is missing or too long'); return v.trim(); };
+const line = (v, what, most = 400) => { need(typeof v === 'string' && v.trim() && v.length <= most, what + ' is missing or too long'); return v.trim(); };
+const showable = (text) => { const w = neverShown(text); need(!w, 'nobody is shown this: ' + w + ' (rules.js)'); };
 
-const running = new Map();   // app id -> { socket, child }
+/** The file's kind by its first bytes: [kind, extension]. */
+function kindOf(b) {
+    const text = (from, to) => String.fromCharCode(...b.subarray(from, to));
+    if (b[0] === 0x1a && b[1] === 0x45) return ['clip', '.webm'];
+    if (text(0, 4) === 'glTF') return ['model', '.glb'];
+    if (text(1, 4) === 'PNG') return ['image', '.png'];
+    if (b[0] === 0xff && b[1] === 0xd8) return ['image', '.jpg'];
+    if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return ['image', '.webp'];
+    throw new Refused('not a PNG, JPEG, WebP, WebM or GLB file');
+}
+
+const running = new Map();   // item id -> socket
 function open(id) {
-    const a = db.prepare('SELECT * FROM tries WHERE id = ?').get(id);
-    need(a, 'no such app');
-    const was = running.get(id);
-    if (was) return { socket: was.socket };
+    const item = one.item.get(id);
+    need(item && item.app, 'no such app');
+    if (running.has(id)) return { socket: running.get(id) };
     const socket = 'fresh-eyes-' + id;
-    const exe = path.dirname(bro.app.exePath) + '/bro-headless' + (process.platform === 'win32' ? '.exe' : '');
-    const child = spawn(exe, ['--audio', '--grant', 'declared,remote', path.resolve(here, '../..', a.app),
-        here + '/host.js', '--', '--socket', socket], { stdoutFile: root + '/' + id + '.log', stderrFile: root + '/' + id + '.log' });
-    running.set(id, { socket, child });
-    const over = (why) => { running.delete(id); console.log(a.app + ' ended: ' + why); };
+    const exe = path.dirname(bro.app.exePath) + '/bro-headless' + (process.platform === 'win32' ? '.exe' : ''), log = root + '/' + id + '.log';
+    const child = spawn(exe, ['--audio', '--grant', 'declared,remote', path.resolve(here, '../..', item.app), here + '/host.js', '--', '--socket', socket],
+        { stdoutFile: log, stderrFile: log });
+    running.set(id, socket);
+    const over = (why) => { running.delete(id); console.log(item.app + ' ended: ' + why); };
     child.on('exit', (code) => over('exit ' + code));
     child.on('error', (e) => over(e.message));
-    console.log(a.app + ' started for a viewer');
+    console.log(item.app + ' started for a viewer');
     return { socket };
 }
 
 const routes = {
     'GET /all': () => {
-        const clips = db.prepare('SELECT * FROM clips ORDER BY rowid').all().map((c) => ({ ...c, real: !!c.real, sound: !!c.sound }));
-        const tries = db.prepare('SELECT * FROM tries ORDER BY rowid').all();
-        const of = (rows, s) => rows.filter((r) => r.study === s.name);
+        const items = db.prepare('SELECT * FROM items ORDER BY rowid').all().map(({ at, ...i }) => ({ ...i, made: JSON.parse(i.made) }));
         return {
-            studies: db.prepare('SELECT * FROM studies ORDER BY title').all().map((s) => ({ ...s, clips: of(clips, s), tries: of(tries, s) })),
-            answers: db.prepare('SELECT * FROM answers ORDER BY id').all().map((a) => ({ ...JSON.parse(a.body), study: a.study, person: a.person, at: a.at })),
+            briefs: db.prepare('SELECT * FROM briefs ORDER BY rowid').all().map((b) => ({ ...b, measures: JSON.parse(b.measures), items: items.filter((i) => i.brief === b.id) })),
+            answers: db.prepare('SELECT * FROM answers ORDER BY id').all().map((a) => ({ ...JSON.parse(a.body), brief: a.brief, person: a.person, at: a.at })),
         };
     },
-    'POST /clip': (body, q) => {
-        const id = word(q.get('id'), 'id'), study = word(q.get('study'), 'study'), title = line(q.get('title'), 'title');
-        const row = [id, study, word(q.get('subject'), 'subject'), line(q.get('source'), 'source'), +(q.get('source') === 'real'),
-            +(q.get('sound') === 'true'), Number(q.get('w')), Number(q.get('h'))];
-        need(row[6] > 0 && row[7] > 0 && body.length > 4 && body[0] === 0x1a && body[1] === 0x45, 'the body is not a WebM');
-        fs.writeFileSync(root + '/clips/' + id + '.webm', body);
-        sql.study.run(study, title);
-        sql.clip.run(...row);
+    'POST /brief': (body) => {
+        const b = JSON.parse(body.toString()), id = word(b.id, 'id'), text = line(b.brief, 'brief', 4000);
+        need(['image', 'clip', 'model', 'app'].includes(b.kind), 'kind is image, clip, model or app');
+        showable(id.replace(/[-_]/g, ' ') + ' ' + text);
+        const measures = b.measures && b.measures.length ? b.measures : defaultMeasures(b.kind);
+        for (const m of measures) { word(m.key, 'a measure\'s key'); for (const k of ['one', 'low', 'high', 'two']) line(m[k], 'a measure\'s "' + k + '"'); }
+        const was = one.brief.get(id), now = JSON.stringify(measures);
+        // Its answers were given to these words.
+        need(!was || (was.brief === text && was.kind === b.kind && was.measures === now), 'that brief is there already, in other words: give this one another id');
+        if (!was) db.prepare('INSERT INTO briefs VALUES (?, ?, ?, ?)').run(id, text, b.kind, now);
         return { id };
     },
-    'POST /try': (body) => {
-        const a = JSON.parse(body.toString());
-        need(/^(ai|demos|games|tools)\/[a-z0-9-]+$/.test(a.app || ''), 'app is one of the workshop\'s, like demos/orrery');
-        const id = word(a.study, 'study') + '-' + a.app.split('/')[1];
-        sql.study.run(a.study, line(a.study_title, 'study_title'));
-        sql.attempt.run(id, a.study, line(a.title, 'title'), a.app, line(a.ask, 'ask'));
+    'POST /item': (body, q) => {
+        const id = word(q.get('id'), 'id'), brief = one.brief.get(q.get('brief')), made = JSON.parse(q.get('made') || '{}'), app = q.get('app') || '';
+        need(brief, 'no such brief: add it first');
+        line(made.method, 'made.method'); line(made.tools, 'made.tools');
+        need(made.minutes > 0, 'made.minutes is how long making it took');
+        showable(JSON.stringify(made));
+        let ext = '';
+        if (brief.kind === 'app') {
+            need(/^(ai|demos|games|tools)\/[a-z0-9-]+$/.test(app), 'app is one of the workshop\'s, like demos/orrery');
+        } else {
+            const [kind, e] = kindOf(body);
+            need(kind === brief.kind, 'that brief is for a ' + brief.kind + ', and this is a ' + kind);
+            fs.writeFileSync(root + '/files/' + id + e, body);
+            ext = e;
+        }
+        db.prepare('INSERT OR REPLACE INTO items VALUES (?, ?, ?, ?, ?, ?)').run(id, brief.id, JSON.stringify(made), ext, app, new Date().toISOString());
         return { id };
     },
     'POST /answer': (body) => {
-        const { study, person, ...rest } = JSON.parse(body.toString());
-        need(Array.isArray(rest.clips) && typeof rest.kind === 'string', 'an answer has a kind and clips');
-        sql.answer.run(word(study, 'study'), line(person, 'person'), new Date().toISOString(), JSON.stringify(rest));
+        const { brief, person, ...rest } = JSON.parse(body.toString());
+        need(one.brief.get(brief) && Array.isArray(rest.items) && rest.items.length, 'an answer names its brief and items');
+        db.prepare('INSERT INTO answers (brief, person, at, body) VALUES (?, ?, ?, ?)').run(brief, line(person, 'person'), new Date().toISOString(), JSON.stringify(rest));
         return { ok: true };
     },
     'POST /open': (body) => open(word(JSON.parse(body.toString()).id, 'id')),
 };
 
-const MOST = 400 << 20;
+const MOST = 1024 << 20;
 http.createServer((req, res) => {
     const url = new URL(req.url, 'http://here'), chunks = [];
     let size = 0;
@@ -104,11 +119,11 @@ http.createServer((req, res) => {
     req.on('end', () => {
         try {
             need(size <= MOST, 'too large');
-            const clip = /^\/clip\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(url.pathname);
-            if (req.method === 'GET' && clip) {
-                const file = root + '/clips/' + clip[1] + '.webm';
-                need(fs.existsSync(file), 'no such clip');
-                return reply(200, 'video/webm', fs.readFileSync(file));
+            const file = /^\/file\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(url.pathname);
+            if (req.method === 'GET' && file) {
+                const item = one.item.get(file[1]);
+                need(item && item.ext, 'no such file');
+                return reply(200, 'application/octet-stream', fs.readFileSync(root + '/files/' + item.id + item.ext));
             }
             const route = routes[req.method + ' ' + url.pathname];
             need(route, 'nothing here');

@@ -1,48 +1,56 @@
-// Add to a study, from any computer:
+// Add what was made, from any computer:
 //
-//   bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <host>
-//       --study creek --title "Life at the creek" --subject heron --from creek-41023c9b  <file>...
-//       --study first-look --title "Try these" --app demos/orrery --name "Orrery" --ask "Find Saturn and look at it from above"
+//   bro-headless --grant declared,files tools/fresh-eyes tools/fresh-eyes/add.js -- --server <host> <what.json>
 //
-// --subject is what the clips show: clips of one subject are also shown side by
-// side. --from is what made them, or "real" for footage of the real thing.
-// Every clip is brought to one size and compression, so that nothing but the
-// picture and sound tells two apart. That is ffmpeg's work: it reads what
-// phones record.
+// what.json is one brief and things made to it:
+//
+//   {
+//     "id": "lantern-street", "kind": "image",
+//     "brief": "A street of paper lanterns at night, after rain. One picture, 20 minutes, no trained image model.",
+//     "measures": [{ "key": "cosy", "one": "How cosy does it feel?", "low": "Cold", "high": "Very cosy", "two": "Which feels cosier?" }],
+//     "items": [{ "file": "a.png", "made": { "method": "sdf-raymarch", "tools": "bro.kernel", "minutes": 18, "by": "session 3" } }]
+//   }
+//
+// kind: image (png, jpg, webp), clip (webm), model (glb), or app, whose items have
+// "app": "demos/orrery" in place of a file. measures may be left out (rules.js has
+// the usual ones). Files are paths beside what.json and go over as they are,
+// except that a clip bro cannot play is made into one it can, by ffmpeg.
 import { store } from "/app/store.js";
-import { argument } from "/app/args.js";
-const fs = require('fs'), { execFileSync } = require('child_process'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), crypto = require('crypto');
 
-async function send(path, body) {
-    const r = await fetch(store.base + path, { method: 'POST', body });
-    const v = await r.json();
+async function send(to, body) {
+    const r = await fetch(store.base + to, { method: 'POST', body }), v = await r.json();
     if (!r.ok) throw new Error(v.error);
     return v;
 }
 
-const study = argument('--study'), title = argument('--title'), app = argument('--app');
-if (app) {
-    const { id } = await send('/try', JSON.stringify({ study, study_title: title, app, title: argument('--name'), ask: argument('--ask') }));
-    console.log('added ' + id);
-} else {
-    const argv = bro.app.argv, files = argv.filter((a, i) => !a.startsWith('--') && !(argv[i - 1] || '').startsWith('--'));
-    if (!files.length) throw new Error('no clips given');
-    const subject = argument('--subject'), source = argument('--from');
-    for (const file of files) {
-        const id = crypto.createHash('sha256').update([study, subject, source, file].join('|')).digest('hex').slice(0, 12);
-        const out = bro.app.cacheDir + '/' + id + '.webm';
-        execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', file, '-map', '0:v:0', '-map', '0:a:0?',
-            '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '20',
-            '-row-mt', '1', '-cpu-used', '4', '-threads', '8', '-g', '30', '-pix_fmt', 'yuv420p', '-c:a', 'libopus', '-b:a', '160k', '-map_metadata', '-1', out]);
-        const video = document.createElement('video');
-        video.src = out;
-        if (!video.videoWidth) throw new Error(file + ' did not come out as a video');
-        const sound = bro.media.peaks(out, { buckets: 1 }) !== null;
-        const q = new URLSearchParams({ id, study, title, subject, source, sound, w: video.videoWidth, h: video.videoHeight });
-        await send('/clip?' + q, fs.readFileSync(out));
-        video.removeAttribute('src'); video.load();
-        fs.unlinkSync(out);
-        console.log('added ' + subject + ': ' + file);
-    }
+function playable(file) {
+    const video = document.createElement('video');
+    video.src = file;
+    const ok = video.videoWidth > 0;
+    video.removeAttribute('src'); video.load();
+    return ok;
 }
-globalThis.addDone = true;
+
+const list = bro.app.argv[bro.app.argv.length - 1];
+const what = JSON.parse(fs.readFileSync(list, 'utf8'));
+await send('/brief', JSON.stringify({ id: what.id, kind: what.kind, brief: what.brief, measures: what.measures }));
+for (const { file, app, made } of what.items) {
+    let body = '', id = what.id.slice(0, 50) + '-';
+    if (app) {
+        id = crypto.createHash('sha256').update(what.id + '|' + app + '|' + JSON.stringify(made)).digest('hex').slice(0, 16);
+    } else {
+        let from = path.resolve(path.dirname(list), file), temporary = '';
+        if (what.kind === 'clip' && !playable(from)) {
+            temporary = bro.app.cacheDir + '/adding.webm';
+            execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', from, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '15',
+                '-row-mt', '1', '-cpu-used', '4', '-threads', '8', '-g', '30', '-pix_fmt', 'yuv420p', '-c:a', 'libopus', '-b:a', '192k', temporary]);
+            from = temporary;
+        }
+        body = fs.readFileSync(from);
+        if (temporary) fs.unlinkSync(temporary);
+        id = crypto.createHash('sha256').update(what.id + '|').update(body).digest('hex').slice(0, 16);
+    }
+    await send('/item?' + new URLSearchParams({ id, brief: what.id, app: app || '', made: JSON.stringify(made || {}) }), body);
+    console.log('added ' + (file || app));
+}

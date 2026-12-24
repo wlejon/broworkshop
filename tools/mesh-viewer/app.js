@@ -1,7 +1,7 @@
 // app.js — Mesh Viewer: open a folder or file of meshes, inspect them, run
 // bromesh analysis and edits (in a worker), play skinned glTF clips, export.
 //
-//   loader.js     file -> scene nodes (materials, textures, skin, clips)
+//   mesh-file.js  (lib/kit) file -> scene nodes (materials, textures, skin, clips)
 //   files.js      the file panel (remembered folder, single files, drops)
 //   workbench.js  checks, colour modes, overlays, modify ops, LOD chain
 //   rig.js        CPU skinning, clip blending, bone markers
@@ -16,7 +16,7 @@ import { readout, toggleButton } from "/lib/kit/ui.js";
 import { bindControl } from "/lib/kit/params.js";
 import { pickFolder, pickFile, pickSaveFile } from "/lib/kit/ml.js";
 import { sceneViewport, orbitRotation } from "/lib/kit/viewport3d.js";
-import { LOAD_EXTS, fileExt, fileName, loadIntoScene, disposeLoaded } from "./loader.js";
+import { LOAD_EXTS, fileExt, fileName, loadIntoScene, disposeLoaded } from "/lib/kit/mesh-file.js";
 import { createFileBrowser } from "./files.js";
 import { createWorkbench, COLOR_MODES, MODIFY } from "./workbench.js";
 import { createRig } from "./rig.js";
