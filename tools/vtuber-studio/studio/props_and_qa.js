@@ -209,7 +209,7 @@ export function runStudioPreStreamQa({ scene, avatar, tracker, broadcast }) {
         'Broadcast & I/O',
         Boolean(bro.broadcast?.available),
         `${bro.broadcast?.backend || 'none'} (native=${Boolean(bro.broadcast?.nativeAvailable)}) · ` +
-        `${bro.camera?.devices().length ?? 0} cams · mic=${bro.mic?.backend?.() || 'none'}`,
+        `mic=${bro.mic?.backend?.() || 'none'}`,
     );
 
     let eyeAudit = null, eyeScene = null, eyeMeasure = null, eyeCompose = null;

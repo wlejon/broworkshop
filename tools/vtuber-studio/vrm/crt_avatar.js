@@ -8,6 +8,7 @@
 //       `SceneNode.setRotation(degX, degY, degZ)` takes DEGREES!
 
 const fs = require('fs');
+const { fileURLToPath } = require('url');
 const RAD2DEG = 180 / Math.PI;
 
 function buildCurvedCrtScreenMesh(halfW, halfH, zBase, bulge, segX = 28, segY = 24) {
@@ -105,7 +106,7 @@ export class CrtAvatar {
         this.isCrt = true;
         this.meta = { name: 'Retro CRT-84' };
 
-        const baseDir = opts.shaderDir || new URL('../shaders', import.meta.url).pathname;
+        const baseDir = opts.shaderDir || fileURLToPath(new URL('../shaders', import.meta.url));
         this.crtShaderSrc = fs.readFileSync(baseDir + '/crt_screen.bk', 'utf8');
 
         this.renderables = [];

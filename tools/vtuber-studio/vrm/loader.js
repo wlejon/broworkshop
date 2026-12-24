@@ -8,6 +8,7 @@
 import { SpringBoneWorld } from './springbone.js';
 
 const fs = require('fs');
+const { fileURLToPath } = require('url');
 
 function qFromEulerYXZ(pitch, yaw, roll) {
     const cx = Math.cos(pitch * 0.5), sx = Math.sin(pitch * 0.5);
@@ -113,7 +114,7 @@ export class VrmAvatar {
         this.enableOutlines = opts.outlines !== false;
         this.enableMToon = opts.mtoon !== false;
 
-        const baseDir = opts.shaderDir || new URL('../shaders', import.meta.url).pathname;
+        const baseDir = opts.shaderDir || fileURLToPath(new URL('../shaders', import.meta.url));
         this.mtoonSource = fs.readFileSync(baseDir + '/mtoon.bk', 'utf8');
         this.morphSource = fs.readFileSync(baseDir + '/morph.bk', 'utf8');
         this.morphMod = bro.kernel.compile(this.morphSource, { file: 'morph.bk' });

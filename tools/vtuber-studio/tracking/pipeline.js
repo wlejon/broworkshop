@@ -1,6 +1,6 @@
 // Unified Multi-Source VTuber Tracking Pipeline:
-//   1. Open Paired Talking-Head Dataset Replay (`bro.camera` virtual mode + `bro.vision.loadFaceTracker` on Vulkan GPU)
-//   2. Live Hardware Webcam (`bro.camera.start({ live: true })`)
+//   1. Open Paired Talking-Head Dataset Replay (`bro.vision.loadFaceTracker` on Vulkan GPU)
+//   2. Live Hardware Webcam (`bro.camera.open`)
 //   3. Live Audio & Phoneme Lip-Sync (`bro.mic` + `bro.sense` + `bro.kws.posterior()` via `english.bpm` + WAV replay)
 //   4. VMC / OSC UDP Receiver (`require('dgram')`)
 //   5. One-Euro adaptive filtering + `bro.table` scrubbable mocap timeline
@@ -255,12 +255,6 @@ export class TrackingPipeline {
                 console.warn('[pipeline] bro.kws init skipped:', err.message);
             }
         }
-        // Start virtual camera in dataset mode so all frames flow through bro.camera!
-        if (bro.camera?.available) {
-            try {
-                bro.camera.start({ live: false, width: 512, height: 512 });
-            } catch (_) {}
-        }
     }
 
     setSmoothing(val) {
@@ -456,14 +450,27 @@ export class TrackingPipeline {
         for (const f of this.fBs) f.reset();
         if (this.tracker) this.tracker.reset();
 
-        if (mode === 'webcam' && bro.camera?.available) {
-            try { bro.camera.start({ live: true, width: 640, height: 480, fps: 30 }); } catch (_) {}
-        } else if (bro.camera?.available) {
-            try { bro.camera.start({ live: false, width: 512, height: 512 }); } catch (_) {}
-        }
+        this._closeCamera();
+        if (mode === 'webcam') this._openCamera();
 
         if (mode === 'vmc') this.startVmc(39539);
         else this.stopVmc();
+    }
+
+    // 720p: the tracker looks at 256 x 256 of it, and reads the whole each time.
+    _openCamera() {
+        const opening = this._opening = {};
+        bro.camera.open({ width: 1280, height: 720, fps: 60 }).then((cam) => {
+            if (this._opening !== opening) { cam.close(); return; }
+            this.camera = cam;
+            this.lastFrame = -1;
+        }, (err) => console.warn('[pipeline] no camera:', err.message));
+    }
+
+    _closeCamera() {
+        this._opening = null;
+        if (this.camera) this.camera.close();
+        this.camera = null;
     }
 
     startVmc(port = 39539) {
@@ -637,11 +644,11 @@ export class TrackingPipeline {
                     this.lastGpuOut.fid,
                 );
             }
-        } else if (this.mode === 'webcam' && this.tracker && bro.camera?.isActive()) {
-            const frame = bro.camera.latestFrame();
-            if (frame && (!this.lastFrame || frame.index !== this.lastFrame)) {
+        } else if (this.mode === 'webcam' && this.tracker && this.camera?.active) {
+            const frame = this.camera.frame;
+            if (frame && frame.index !== this.lastFrame) {
                 this.lastFrame = frame.index;
-                const r = this.tracker.detect({ data: frame.data, width: frame.width, height: frame.height });
+                const r = this.tracker.detect(this.camera.read());
                 if (r.detected) {
                     const mg = this._extractMicroGaze(r.landmarks, r.blendshapeMap, r.eyeGaze);
                     this._applySmoothed(
@@ -778,7 +785,7 @@ export class TrackingPipeline {
 
     dispose() {
         this.stopVmc();
-        if (bro.camera?.isActive()) bro.camera.stop();
+        this._closeCamera();
         if (this.tracker) this.tracker.dispose();
     }
 }

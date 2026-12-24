@@ -76,7 +76,7 @@ vt.tracker.setCursorGaze(null, null);
 const microOut = vt.tracker._amplifyMicroGaze(0.06);
 assert(microOut > 0.20 && microOut < 0.45, 'expected micro-eye amplification: ' + microOut);
 
-// 6. Verify bro.camera virtual feed & VMC/OSC UDP mode switch cleanly
+// 6. Verify VMC/OSC UDP mode switch cleanly
 vt.tracker.setMode('vmc');
 advanceTime(16);
 flush();

@@ -4,5 +4,5 @@
     "height": 900,
     "maxFps": 60,
     "lib": "../../lib",
-    "permissions": ["files", "net", "mic", "screen", "remote"]
+    "permissions": ["files", "net", "mic", "camera", "screen", "remote"]
 }
