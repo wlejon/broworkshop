@@ -47,7 +47,7 @@ function open(id) {
     if (was) return { socket: was.socket };
     const socket = 'fresh-eyes-' + id;
     const exe = path.dirname(bro.app.exePath) + '/bro-headless' + (process.platform === 'win32' ? '.exe' : '');
-    const child = spawn(exe, ['--grant', 'declared,remote', path.resolve(here, '../..', a.app),
+    const child = spawn(exe, ['--audio', '--grant', 'declared,remote', path.resolve(here, '../..', a.app),
         here + '/host.js', '--', '--socket', socket], { stdoutFile: root + '/' + id + '.log', stderrFile: root + '/' + id + '.log' });
     running.set(id, { socket, child });
     const over = (why) => { running.delete(id); console.log(a.app + ' ended: ' + why); };
