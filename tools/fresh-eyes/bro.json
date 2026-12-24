@@ -4,5 +4,5 @@
   "width": 1500,
   "height": 940,
   "lib": "../../lib",
-  "permissions": ["files"]
+  "permissions": ["net", "remote", "spawn"]
 }

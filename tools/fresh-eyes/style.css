@@ -31,3 +31,17 @@ h2 { font-size: 19px; margin: 26px 0 10px; }
 .q button { flex: 1; }
 #foot { justify-content: space-between; margin-top: 4px; }
 #count { color: var(--k-muted); }
+#where { font-size: 14px; }
+#where input { font: inherit; width: 150px; padding: 4px 8px; }
+#said { color: var(--k-warn); margin-left: 10px; }
+#task { font-size: 21px; margin: 0 0 10px; text-align: center; }
+.app { position: relative; flex: none; background: #000; }
+.app remoteview { width: 100%; height: 100%; display: block; }
+.wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--k-muted); }
+#ask.try { display: flex; flex-wrap: wrap; column-gap: 30px; }
+#ask.try .q { flex: 1; }
+#ask.try .q > span { width: auto; }
+#ask.try .q:last-child { flex: 1 0 100%; }
+#say { font: inherit; flex: 1; padding: 8px 12px; }
+#watch { padding-top: 8px; }
+#hint { margin: 6px 0 8px; }

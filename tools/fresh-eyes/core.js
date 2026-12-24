@@ -1,9 +1,10 @@
 // What to show a person next, and what everybody's answers say. No files, no page.
 //
-// study  { title, clips: [{ id, file, subject, from, real, sound, w, h }] }
-// card   { kind: 'look', clips: [id] } | { kind: 'pair', clips: [left, right] }, repeat: bool
+// study  { name, title, clips: [{ id, subject, source, real, sound, w, h }], tries: [{ id, title, app, ask }] }
+// card   { kind: 'look' | 'try', clips: [id] } | { kind: 'pair', clips: [left, right] }, repeat: bool| { kind: 'pair', clips: [left, right] }, repeat: bool
 // answer { person, kind, clips, repeat, looks, moves, sounds, marks: [{ clip, t, x, y, say }] }
 //        a look's values are 1 (fake) .. 5 (real); a pair's -1 (left), 0 (same), 1 (right).
+//        a try's done and easy are 1 (no, confusing) .. 3 (yes, easy); its marks have no clip.
 //        An aspect the person left alone is absent.
 
 export const ASPECTS = ['looks', 'moves', 'sounds'];
@@ -27,6 +28,7 @@ export function cardsOf(study) {
             if (a.subject === b.subject) out.push({ kind: 'pair', clips: [a.id, b.id] });
         }
     });
+    for (const a of study.tries) out.push({ kind: 'try', clips: [a.id] });
     return out;
 }
 
@@ -42,11 +44,11 @@ export function progress(study, answers, person) {
  * a card they had before comes back, a pair with its sides changed.
  */
 export function nextCard(study, answers, person) {
-    const ids = new Set(study.clips.map((c) => c.id));
+    const ids = new Set([...study.clips, ...study.tries].map((c) => c.id));
     const mine = answers.filter((a) => a.person === person && a.clips.every((id) => ids.has(id)));
     if (mine.length % REPEAT_EVERY === REPEAT_EVERY - 1) {
         const twice = new Set(mine.filter((a) => a.repeat).map(cardKey));
-        const old = mine.slice(0, -REPEAT_GAP).find((a) => !a.repeat && !twice.has(cardKey(a)));
+        const old = mine.slice(0, -REPEAT_GAP).find((a) => a.kind !== 'try' && !a.repeat && !twice.has(cardKey(a)));
         if (old) return { kind: old.kind, clips: old.clips.slice().reverse(), repeat: true };
     }
     const seen = new Set(mine.map(cardKey)), counts = new Map();
@@ -103,10 +105,11 @@ export function summary(study, answers) {
         for (const a of answers) for (const m of a.marks || []) if (m.clip === clip.id) marks.push({ ...m, person: a.person });
         return { clip, looks, against, marks: marks.sort((a, b) => a.t - b.t) };
     });
+    const tries = study.tries.map((attempt) => ({ attempt, answers: first.filter((a) => a.kind === 'try' && a.clips[0] === attempt.id) }));
     const people = [...new Set(answers.map((a) => a.person))].sort();
     const withSelf = people.map((person) => ({ person, agree: agreement(answers.filter((a) => a.repeat && a.person === person)
         .map((r) => [first.find((a) => a.person === person && cardKey(a) === cardKey(r)), r]).filter(([a]) => a)) }));
     const between = [];
     first.forEach((a, i) => { for (const b of first.slice(i + 1)) if (a.person !== b.person && cardKey(a) === cardKey(b)) between.push([a, b]); });
-    return { people, clips, withSelf, withOthers: agreement(between) };
+    return { people, clips, tries, withSelf, withOthers: agreement(between) };
 }

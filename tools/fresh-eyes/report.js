@@ -1,10 +1,10 @@
 // What people said, for an agent to read:
-//   bro-headless tools/fresh-eyes tools/fresh-eyes/report.js [-- --study <name>]
+//   bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- [--server <host>] [--study <name>]
 // Prints every study's answers (or one's), and draws the moments people pointed
 // at: nine frames from 0.4 s before to 0.4 s after, the place ringed.
 import { app } from "/app/main.js";
 import { summary, ASPECTS } from "/app/core.js";
-import { argument } from "/app/store.js";
+import { argument } from "/app/args.js";
 const fs = require('fs');
 
 const share = (a) => ASPECTS.filter((k) => a[k]).map((k) => k + ' ' + a[k].same + ' of ' + a[k].of).join(', ') || 'nothing to compare yet';
@@ -34,16 +34,17 @@ export function drawMoment(file, clip, mark, out) {
     canvas.remove();
 }
 
+await app.started;
 const only = argument('--study');
-for (const study of app.store.studies().filter((s) => !only || s.name === only)) {
-    const s = summary(study, app.store.answers(study)), lines = ['# ' + study.title + ' (' + study.name + ')', ''];
+for (const study of app.store.studies.filter((s) => !only || s.name === only)) {
+    const s = summary(study, app.store.of(study)), lines = ['# ' + study.title + ' (' + study.name + ')', ''];
     lines.push('People: ' + (s.people.join(', ') || 'nobody yet'));
     lines.push('Two people on the same card agree: ' + share(s.withOthers));
     for (const p of s.withSelf) lines.push(p.person + ' agrees with themselves on a card shown twice: ' + share(p.agree));
-    const dir = app.store.root + '/moments/' + study.name;
+    const dir = bro.app.cacheDir.replace(/\\/g, '/') + '/moments/' + study.name;
     let n = 0;
     for (const c of s.clips) {
-        lines.push('', '## ' + c.clip.subject + ', from ' + c.clip.from + ' (' + c.clip.id + ')');
+        lines.push('', '## ' + c.clip.subject + ', from ' + c.clip.source + ' (' + c.clip.id + ')');
         for (const k of ASPECTS) {
             const given = Object.entries(c.looks[k] || {}).map(([p, v]) => p + ' ' + v).join(', ');
             const t = c.against[k];
@@ -52,8 +53,23 @@ for (const study of app.store.studies().filter((s) => !only || s.name === only))
         for (const m of c.marks) {
             fs.mkdirSync(dir, { recursive: true });
             const out = dir + '/' + String(++n).padStart(3, '0') + '.png';
-            drawMoment(app.store.clipPath(study, c.clip), c.clip, m, out);
+            drawMoment(await app.store.clip(c.clip), c.clip, m, out);
             lines.push('- at ' + m.t.toFixed(2) + ' s, ' + m.person + ': "' + m.say + '"  ' + out);
+        }
+    }
+    for (const { attempt, answers } of s.tries) {
+        lines.push('', '## tried ' + attempt.app + ': ' + attempt.ask);
+        for (const a of answers) {
+            lines.push('- ' + a.person + ': managed it ' + ['no', 'partly', 'yes'][a.done - 1] + ', ' + ['confusing', 'so-so', 'easy'][a.easy - 1] + ', ' + a.seconds + ' s');
+            for (const m of a.marks) {
+                let out = '';
+                if (m.shot) {
+                    fs.mkdirSync(dir, { recursive: true });
+                    out = dir + '/' + String(++n).padStart(3, '0') + '.png';
+                    fs.writeFileSync(out, Buffer.from(m.shot, 'base64'));
+                }
+                lines.push('  - after ' + m.t + ' s: "' + m.say + '"  ' + out);
+            }
         }
     }
     console.log(lines.join('\n') + '\n');
