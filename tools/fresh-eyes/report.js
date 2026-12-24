@@ -1,9 +1,8 @@
 // What people like, for an agent to read:
 //   bro-headless --grant declared tools/fresh-eyes tools/fresh-eyes/report.js -- --server <host> [--brief <id>]
-// Prints each brief's answers (or one's), what each method has won and lost, and
+// Prints each brief's answers (or one's), the stars each method got, and
 // draws everything people pointed at.
 import { store } from "/app/store.js";
-import { app } from "/app/main.js";
 import { summary } from "/app/core.js";
 import { argument } from "/app/args.js";
 const fs = require('fs');
@@ -55,26 +54,23 @@ async function drawPlace(src, m, out) {
     }, out);
 }
 
-await app.started;
+await store.load();
 const only = argument('--brief'), briefs = store.briefs.filter((b) => !only || b.id === only);
 const s = summary(briefs, store.answers.filter((a) => briefs.some((b) => b.id === a.brief)));
-const mean = (v) => (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1);
-const said = (t) => [t.won + t.lost + t.same && 'won ' + t.won + ', lost ' + t.lost + ', even ' + t.same, t.alone.length && 'alone ' + mean(t.alone) + ' of 5 (' + t.alone.join(' ') + ')'].filter(Boolean).join('; ') || 'nobody yet';
-const share = (a) => (a.of ? a.same + ' of ' + a.of : 'nothing to compare yet');
-const lines = ['# What people like', '', 'People: ' + (s.people.join(', ') || 'nobody yet'), 'Two people on the same card agree: ' + share(s.withOthers)];
-for (const p of s.withSelf) lines.push(p.person + ' agrees with themselves on a card shown twice: ' + share(p));
+const row = (stars) => (stars.length ? (stars.reduce((n, s) => n + s.stars, 0) / stars.length).toFixed(1) + ' of 5 (' + stars.map((s) => s.person + ' ' + s.stars).join(', ') + ')' : 'nobody yet');
+const lines = ['# What people like', '', 'People: ' + (s.people.join(', ') || 'nobody yet')];
 lines.push('', '## By method, over every brief here');
-for (const [method, by] of Object.entries(s.methods)) for (const key in by) lines.push('- ' + method + ', ' + key + ': ' + said(by[key]));
+for (const [method, by] of Object.entries(s.methods)) for (const key in by) lines.push('- ' + method + ', ' + key + ': ' + row(by[key]));
 const dir = bro.app.cacheDir.replace(/\\/g, '/') + '/moments';
 fs.mkdirSync(dir, { recursive: true });
 let n = 0;
-for (const { brief, items, passes } of s.briefs) {
+for (const { brief, items } of s.briefs) {
     lines.push('', '## ' + brief.id + ' (' + brief.kind + ')', brief.brief);
-    for (const m of brief.measures) lines.push('Asked, as "' + m.key + '": "' + m.two + '" / "' + m.one + '" (1 ' + m.low + ', 5 ' + m.high + ')');
-    if (passes.length) lines.push('Not for: ' + passes.join(', '));
-    for (const { item, by, marks } of items) {
+    for (const m of brief.measures) lines.push('Asked, as "' + m.key + '": "' + m.one + '" (' + m.words.map((w, i) => i + 1 + ' ' + w).join(', ') + ')');
+    for (const { item, stars, skipped, marks } of items) {
         lines.push('', '### ' + item.id + (item.app ? ', ' + item.app : ''), JSON.stringify(item.made));
-        for (const key in by) lines.push('- ' + key + ': ' + said(by[key]));
+        for (const key in stars) lines.push('- ' + key + ': ' + row(stars[key]));
+        if (skipped.length) lines.push('- skipped by ' + skipped.join(', '));
         for (const m of marks) {
             const out = dir + '/' + String(++n).padStart(3, '0') + '.png';
             if (brief.kind === 'clip') drawMoment(await store.file(item), m, out);

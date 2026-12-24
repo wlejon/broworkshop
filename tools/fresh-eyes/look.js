@@ -11,16 +11,16 @@ const [file, out] = bro.app.argv.slice(-2).map((p) => path.resolve(p));
 const W = 800, H = 640, across = 3;
 document.body.innerHTML = '';
 document.body.style.cssText = 'margin:0';
-const view = await modelView(file, { views: [], led: null }, () => {});
+const view = await modelView(file, () => {});
 view.el.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px`;
 view.el.firstChild.style.cssText = `width:${W}px;height:${H}px`;
 document.body.appendChild(view.el);
 flush();
 view.shown();
-const { cam, center, size } = view.look, sides = [[0.6, -0.3], [2.2, -0.3], [3.75, -0.3], [5.3, -0.3], [0.25, -0.12, 1.15], [0.6, -1.0]];
+const sides = [[0.35, -0.22, 1.6], [2.2, -0.3], [3.75, -0.3], [5.3, -0.3], [0.25, -0.12, 1.15], [0.6, -1.0]];
 const scene = view.el.firstChild.getContext('scene'), all = new Uint8Array(W * across * H * 2 * 4);
 sides.forEach(([yaw, pitch, away = 1.9], i) => {
-    view.turn(yaw, pitch, size * away, center);
+    view.turn(yaw, pitch, away);
     for (let k = 0; k < 16; k++) { advanceTime(16); flush(); }
     const shot = scene.toImageData(), row = shot.width * 4;
     for (let y = 0; y < Math.min(H, shot.height); y++) all.set(new Uint8Array(shot.data.buffer, shot.data.byteOffset + y * row, Math.min(row, W * 4)), ((Math.floor(i / across) * H + y) * across + i % across) * W * 4);

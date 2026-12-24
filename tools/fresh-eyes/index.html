@@ -7,36 +7,36 @@
 <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="k-app">
-  <section id="start">
+  <section id="start" hidden>
     <h1>Fresh Eyes</h1>
-    <p>Say what you like and what you don't. There are no right answers, and your first reaction is the useful one.</p>
-    <h2>Who is looking?</h2>
+    <p>Look at things and say how much you like them. There are no right answers, and your first reaction is the useful one.</p>
     <div class="row" id="people"></div>
-    <input id="name" placeholder="Your name" maxlength="40">
-    <div class="row" id="go"><button id="begin" class="primary">Start</button> <span id="said"></span></div>
-    <p id="where"><label>Things come from <input id="server" maxlength="80" placeholder="address"></label></p>
+    <div class="row"><input id="name" placeholder="Your name" maxlength="40"><button id="begin" class="primary">Start</button></div>
+    <p id="where" hidden><span id="said"></span> <input id="server" maxlength="80" placeholder="address"></p>
   </section>
   <section id="watch" hidden>
-    <p id="brief"></p>
+    <p id="brief" hidden></p>
     <div id="stage"></div>
-    <div id="transport" hidden>
-      <button id="play">Pause</button>
-      <div id="line"><div id="head"></div></div>
-      <button id="slow">Slow motion</button>
+    <div id="bar">
+      <div id="transport" hidden>
+        <button id="play" title="Space">Pause</button>
+        <div id="line"><div id="head"></div></div>
+        <button id="slow">Slow</button>
+      </div>
+      <div id="ask"></div>
+      <div id="steps">
+        <button id="back" title="Left arrow">&#8249; Back</button>
+        <span id="hint"></span>
+        <button id="skip" title="Right arrow">Skip &#8250;</button>
+      </div>
     </div>
-    <p id="hint"></p>
-    <div id="ask"></div>
-    <div class="row" id="foot">
-      <button id="stop">Stop for now</button>
-      <button id="pass">Not for me</button>
-      <span id="count"></span>
-      <button id="next" class="primary">Next</button>
-    </div>
+    <span id="left"></span>
+    <button id="who"></button>
   </section>
   <section id="idle" hidden>
     <h1>That's everything for now</h1>
-    <p>Leave this open: new things show up here by themselves.</p>
-    <button id="leave">Done for today</button>
+    <p>Thank you. You can leave this open: new things show up here by themselves.</p>
+    <button id="again">&#8249; Back to the last one</button>
   </section>
   <script type="module" src="/app/main.js"></script>
 </body>

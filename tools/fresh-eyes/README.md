@@ -9,32 +9,32 @@ One computer keeps everything and the others only run the app:
     bro-server --grant declared tools/fresh-eyes          # the computer that keeps it
     bro tools/fresh-eyes                                  # everybody else
 
-The first screen asks for the server's address once, and a name. Then things made
-to one **brief** come up two at a time, and the person says which they like more.
-A lone thing, or an app, comes up by itself and is given one of five steps. When
-there is nothing left the app waits, and new things show up by themselves.
+The app asks for a name once (and the server's address, unless `--server <address>`
+gives it). Then one thing at a time fills the window, with five stars right under it.
+A click on a star, or a key from 1 to 5, keeps the answer and brings the next thing.
+**Back** goes to earlier ones, whose stars can be changed; **Skip** leaves a thing
+without any. When there is nothing left the app waits, and new things show up by themselves.
 
-- **Images**: scroll to zoom, drag to move, both sides together.
-- **Clips**: the same, with slow motion.
-- **3D models**: drag to turn, scroll to get closer, both sides together, in one light.
+Things are never set against each other. Only when a brief says that its things are
+`alike`, versions of one thing, do they come together, up to ten, each with its own
+stars; a click on one opens it large.
+
+- **Images** and **clips**: scroll to zoom, drag to move; clips can be slowed.
+- **3D models**: they turn slowly by themselves; drag to turn, scroll to get closer.
 - **Apps**: used as they are, with something to do in them.
 
-Clicking on a thing says "I like this" or "I don't" about that spot, with words
+Clicking a spot says "I like this" or "I don't like this" about it, with words
 if they want. In an app, what they type is kept with a picture of it.
 
-**Not for me** drops a brief for that person. It says nothing about how good the
-thing is, so that nobody has to click a rating to get rid of something.
-
-Nobody is told how a thing was made. Each person has their own order, and sides
-are mixed. One card in eight is one they had before, which tells how steady their
-answers are.
+Nobody is told how a thing was made, and each person has their own order. A
+person's latest stars for a thing are the ones that count.
 
 ## What is asked
 
-`rules.js` holds the usual measures. A **measure** is one question in the words people read, for
-a thing alone and for two side by side. A brief may name its own, and cannot
+`rules.js` holds the usual measures. A **measure** is one question in the words people
+read, and what each number of stars says. A brief may name its own, and cannot
 change them once it is there: its answers were given to those words. With none
-named it is "How much do you like looking at it?".
+named it is "How much do you like it?".
 
 ## What runs where
 
@@ -59,9 +59,8 @@ only the workshop's own apps. The database and files are in the app's data folde
 every item the method, the tools and the minutes it took. Things that answer the
 same brief under the same conditions can be compared; others cannot.
 
-`report.js` prints, for each measure by itself, what every item and every method won
-and lost, how often people agree with each other and with themselves, and a picture
-of every spot somebody pointed at. There is no overall score.
+`report.js` prints, for each measure by itself, the stars every thing and every
+method got, who skipped it, and a picture of every spot somebody pointed at. There is no overall score.
 
 `server.js` keeps the database, `store.js` asks it, `core.js` picks cards and sums up,
 `views.js` shows things, `main.js` is the page.

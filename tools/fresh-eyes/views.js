@@ -1,29 +1,12 @@
-// One thing on the stage: an image, a clip, a 3D model or an app running on the
-// server. Every view has
-//   el                 its box
+// One thing on the page: an image, a clip, a 3D model or an app running on the
+// server. Each is looked at by itself: it has its own zoom, or its own turn. A view has
+//   el, w, h           its box, and the shape it wants (none for what fills any)
+//   shown()            called once it is on the page
 //   mark(e)            where a click was, to keep with what is said there
 //   dispose()
-// and flat ones share a `lens` (zoom and drag), models an orbit, so that two
-// side by side are always looked at in the same way.
 import { h } from "/lib/kit/dom.js";
 import { sceneViewport } from "/lib/kit/viewport3d.js";
 import { loadIntoScene } from "/lib/kit/mesh-file.js";
-
-/** What part of a picture is in view: `k` times its fitted size, its corner at x, y (in boxes). */
-export function createLens() {
-    const lens = { k: 1, x: 0, y: 0, views: [] };
-    lens.apply = () => {
-        const least = 1 - lens.k;
-        lens.x = Math.min(0, Math.max(least, lens.x));
-        lens.y = Math.min(0, Math.max(least, lens.y));
-        for (const v of lens.views) {
-            const t = v.inner.style;
-            t.width = t.height = lens.k * 100 + '%';
-            t.left = lens.x * 100 + '%'; t.top = lens.y * 100 + '%';
-        }
-    };
-    return lens;
-}
 
 /** Calls onClick for a press let go where it began, onDrag for one that moved. */
 function pressed(el, onClick, onDrag) {
@@ -46,18 +29,21 @@ function pressed(el, onClick, onDrag) {
     });
 }
 
-function flat(media, lens, onClick) {
-    const inner = h('div.inner', null, media), el = h('div.view', null, inner), view = { el, inner };
-    lens.views.push(view);
-    pressed(el, onClick, (dx, dy) => { const r = el.getBoundingClientRect(); lens.x += dx / r.width; lens.y += dy / r.height; lens.apply(); });
+/** A picture that zooms at the mouse and is dragged about; `at` is what part of it is in view. */
+function flat(media, onClick) {
+    const inner = h('div.inner', null, media), el = h('div.view', null, inner), view = { el, inner }, at = { k: 1, x: 0, y: 0 };
+    const place = () => {
+        at.x = Math.min(0, Math.max(1 - at.k, at.x)); at.y = Math.min(0, Math.max(1 - at.k, at.y));
+        const t = inner.style;
+        t.width = t.height = at.k * 100 + '%'; t.left = at.x * 100 + '%'; t.top = at.y * 100 + '%';
+    };
+    pressed(el, onClick, (dx, dy) => { const r = el.getBoundingClientRect(); at.x += dx / r.width; at.y += dy / r.height; place(); });
     el.addEventListener('wheel', (e) => {
         e.preventDefault();
         const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-        const k = Math.min(24, Math.max(1, lens.k * Math.exp(-e.deltaY * 0.0015)));
-        lens.x = px - (px - lens.x) * k / lens.k;
-        lens.y = py - (py - lens.y) * k / lens.k;
-        lens.k = k;
-        lens.apply();
+        const k = Math.min(24, Math.max(1, at.k * Math.exp(-e.deltaY * 0.0015)));
+        at.x = px - (px - at.x) * k / at.k; at.y = py - (py - at.y) * k / at.k; at.k = k;
+        place();
     });
     view.mark = (e) => {
         const r = inner.getBoundingClientRect();
@@ -66,45 +52,43 @@ function flat(media, lens, onClick) {
     return view;
 }
 
-export async function imageView(file, lens, onClick) {
+export async function imageView(file, onClick) {
     const img = new Image();
     img.src = file;
     await img.decode();
-    return { ...flat(img, lens, onClick), kind: 'image', w: img.naturalWidth, h: img.naturalHeight, dispose() { img.removeAttribute('src'); } };
+    return { ...flat(img, onClick), kind: 'image', w: img.naturalWidth, h: img.naturalHeight, dispose() { img.removeAttribute('src'); } };
 }
 
-export async function clipView(file, lens, onClick) {
+export async function clipView(file, onClick) {
     const video = h('video');
+    video.loop = true;
     video.src = file;
     if (!video.videoWidth) throw new Error('the clip would not open');
-    const view = flat(video, lens, onClick), place = view.mark;
+    const view = flat(video, onClick), place = view.mark;
     return { ...view, kind: 'clip', video, w: video.videoWidth, h: video.videoHeight,
+        shown() { video.play(); },
         mark: (e) => ({ ...place(e), t: +video.currentTime.toFixed(3) }),
         dispose() { video.pause(); video.removeAttribute('src'); video.load(); } };
 }
 
-/** A model in a plain studio. `orbit` is shared: { views: [] }. */
-export async function modelView(file, orbit, onClick) {
+/** A model in a plain studio, turning slowly until somebody takes hold of it. */
+export async function modelView(file, onClick) {
     const canvas = h('canvas'), el = h('div.view.model', null, canvas);
-    let vp = null;
-    const view = { el, kind: 'model', w: 1, h: 1, dispose() { orbit.views.splice(orbit.views.indexOf(view), 1); if (vp && vp.controls) vp.controls.dispose(); } };
-    // It wants a canvas that is on the page.
+    let vp = null, held = false, yaw = 0.35;
+    const view = { el, kind: 'model', dispose() { if (vp && vp.controls) vp.controls.dispose(); } };
     view.shown = () => {
-        vp = sceneViewport(canvas, { controls: { orbitButton: 0, panButton: 2, pointerLock: false, onChange: () => { orbit.led = view; } } });
+        // (It wants a canvas that is on the page.)
+        vp = sceneViewport(canvas, { controls: { orbitButton: 0, panButton: 2, pointerLock: false } });
         const doc = loadIntoScene(vp.scene, file), b = doc.bounds;
         vp.scene.setEnvironment({ panorama: '/lib/kit/hdri/kloofendal_43d_clear_puresky_2k.hdr', background: false, intensity: 0.9 });
         vp.scene.createLight({ type: 'directional', direction: [-0.5, -1, -0.45], color: [1, 0.97, 0.92], intensity: 2.2, castsShadow: true });
         vp.scene.setTemporalAA(true);
         vp.cam.near = b.size / 500; vp.cam.far = b.size * 50;
-        vp.reframe(b.center, b.size * 1.9, { yaw: 0.6, pitch: -0.3 });
-        view.look = { cam: vp.cam, center: b.center, size: b.size };
-        view.turn = (yaw, pitch, away, at) => vp.reframe(at, away, { yaw, pitch });
-        vp.onFrame(() => {
-            const from = orbit.led;
-            if (!from || from === view || !from.look) return;
-            const a = from.look, put = (p) => p.map((v, i) => (v - a.center[i]) / a.size * b.size + b.center[i]);
-            vp.cam.rot = a.cam.rot.slice(); vp.cam.pivot = put(a.cam.pivot); vp.cam.pos = put(a.cam.pos);
-        });
+        const turn = (y, pitch, away) => vp.reframe(b.center, b.size * away, { yaw: y, pitch });
+        turn(yaw, -0.22, 1.6);
+        view.turn = (...a) => { held = true; turn(...a); };
+        for (const type of ['mousedown', 'wheel']) canvas.addEventListener(type, () => { held = true; });
+        vp.onFrame((dt) => { if (!held) turn(yaw += Math.min(dt, 0.1) * 0.35, -0.22, 1.6); });
     };
     pressed(canvas, onClick);
     view.mark = (e) => {
@@ -112,7 +96,6 @@ export async function modelView(file, orbit, onClick) {
         const png = bro.image.encodePng(new Uint8Array(shot.data.buffer, shot.data.byteOffset, shot.data.byteLength), shot.width, shot.height, 4);
         return { x: +((e.clientX - r.left) / r.width).toFixed(4), y: +((e.clientY - r.top) / r.height).toFixed(4), shot: Buffer.from(png).toString('base64') };
     };
-    orbit.views.push(view);
     return view;
 }
 
