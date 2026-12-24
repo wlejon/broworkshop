@@ -20,7 +20,7 @@ flush();
 const scene = canvas.getContext('scene');
 if (!scene) skip('no GPU scene context');
 
-scene.setToneMap('linear', 1.0);
+scene.setToneMap({ mode: 'linear', gamma: 1 });
 scene.setAmbient(0.25, 0.25, 0.28);
 scene.createLight({ type: 'directional', direction: [-0.3, -0.9, -0.3], color: [1, 0.96, 0.9], intensity: 2.5, castsShadow: true });
 scene.setCamera({ fov: 50, near: 0.1, far: 80, position: [0, 2.5, 4.5], target: [0, 0, 0], up: [0, 1, 0] });
