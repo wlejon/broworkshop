@@ -9,14 +9,16 @@ setDeviceScaleFactor(1.6);
 bro.remote.host({ socket, name: 'Fresh Eyes', codecs: ['hevc', 'h264', 'raw'], bitrateKbps: 150000, fps: 60 });
 
 const FRAME = 1000 / 60;
-let came = false, seen = Date.now(), last = perf.now();
+let came = false, seen = Date.now(), due = perf.now();
 while (Date.now() - seen < (came ? 5000 : 60000)) {
-    const early = last + FRAME - perf.now();
+    const early = due - perf.now();
     if (early > 0) wallSleep(Math.ceil(early));
-    // As much time as has passed: an app too heavy for 60 frames a second has
-    // fewer of them, and still goes at its own speed.
-    const now = perf.now();
-    advanceTime(Math.min(100, Math.max(FRAME, now - last)));
-    last = now;
+    // Waking a moment late is made up for by the next wait. An app too heavy for
+    // 60 frames a second has fewer of them, each as long as the time that has
+    // passed, and still goes at its own speed.
+    const late = perf.now() - due;
+    const ms = late > 2 ? Math.min(100, FRAME + late) : FRAME;
+    advanceTime(ms);
+    due = late > 100 ? perf.now() : due + ms;
     if (bro.remote.status().clients) { came = true; seen = Date.now(); }
 }
