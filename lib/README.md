@@ -20,6 +20,7 @@ its usage in the file's header comment.
 | Module | What | Used by |
 |--------|------|---------|
 | `where.js` | the workshop's own root, and `data(rel)` under bro-data (`$BRO_DATA`, else `bro-data` beside the workshop), found from the module's own place, not the app's depth | match, sci-atlas, dem-match, metropolis |
+| `score/` | a piano piece as text and data (`score.js`), changed with every bar left full (`edit.js`), engraved as a page (`engrave.js`, `notes.js`, `marks.js`, signs drawn in `glyphs.js`) onto a canvas (`draw.js`), played as a pianist reads it (`perform.js`) on a piano made from its physics, whole or as a stream (`piano.js`) | tools/score, lib-tests |
 | `textures.js` | the photoscanned PBR sets (ambientCG, CC0): `texturePath(id, map)`, `missingTextures()`, `fetchTextures()`, installed by `bro.models` from wlejon/bro-assets; a missing set throws `MissingTextures` | nature, match, the nature cover |
 | `markdown.js` | streaming-safe Markdown → escaped HTML (LLM output) | kit/chat-view, tools/desktop-notebook, ai/pi-agent |
 | `linediff.js` | LCS line diff as `ctx` / `del` / `add` ops | kit/chat-view, ai/pi-agent |

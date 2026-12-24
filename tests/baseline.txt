@@ -350,6 +350,8 @@ PASS smoke tools/shader-lab
 PASS test tools/shader-lab/tests/test_main.js 
 PASS smoke tools/superopt-lab 
 PASS test tools/superopt-lab/tests/test_superopt_lab.js 
+PASS smoke tools/score 
+PASS test tools/score/tests/test_score_app.js 
 PASS smoke tools/synth 
 PASS test tools/synth/tests/test_audio_headless.js 
 PASS test tools/synth/tests/test_clip_editor.js 

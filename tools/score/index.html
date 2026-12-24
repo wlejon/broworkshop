@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Score</title>
+<link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="k-app">
+  <div id="palette"></div>
+  <div class="k-body">
+    <aside id="piece">
+      <button id="play" class="primary" title="Space">Play</button>
+      <label>Title<input id="title"></label>
+      <label>Under it<input id="subtitle"></label>
+      <label>By<input id="by"></label>
+      <label>Tempo<input id="words" placeholder="Andante"></label>
+      <label>Beats a minute<input id="bpm" type="number" min="20" max="300"></label>
+      <label>Key, from the bar chosen<select id="key"></select></label>
+      <label>Words at the note<input id="noteWords" placeholder="dolce"></label>
+      <div class="row"><button id="more">Add a bar</button><button id="less">Remove bar</button></div>
+      <div class="row"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+      <p id="where"></p>
+    </aside>
+    <main class="k-main"><div id="desk"><div id="pages"></div></div></main>
+  </div>
+  <footer class="k-statusbar"><span id="status"></span></footer>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>
