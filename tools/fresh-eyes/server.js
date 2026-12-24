@@ -12,7 +12,7 @@
 //   POST /answer              add an answer
 //   POST /open                { id } starts that app here: { socket }
 import { argument } from "./args.js";
-import { defaultMeasures, neverShown } from "./rules.js";
+import { defaultMeasures } from "./rules.js";
 const http = require('http'), fs = require('fs'), path = require('path');
 const { spawn } = require('child_process'), { DatabaseSync } = require('sqlite');
 
@@ -32,7 +32,6 @@ class Refused extends Error {}
 function need(ok, what) { if (!ok) throw new Refused(what); }
 const word = (v, what) => { need(typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v), what + ' is lower-case letters, digits, - and _'); return v; };
 const line = (v, what, most = 400) => { need(typeof v === 'string' && v.trim() && v.length <= most, what + ' is missing or too long'); return v.trim(); };
-const showable = (text) => { const w = neverShown(text); need(!w, 'nobody is shown this: ' + w + ' (rules.js)'); };
 
 /** The file's kind by its first bytes: [kind, extension]. */
 function kindOf(b) {
@@ -73,7 +72,6 @@ const routes = {
     'POST /brief': (body) => {
         const b = JSON.parse(body.toString()), id = word(b.id, 'id'), text = line(b.brief, 'brief', 4000);
         need(['image', 'clip', 'model', 'app'].includes(b.kind), 'kind is image, clip, model or app');
-        showable(id.replace(/[-_]/g, ' ') + ' ' + text);
         const measures = b.measures && b.measures.length ? b.measures : defaultMeasures(b.kind);
         for (const m of measures) { word(m.key, 'a measure\'s key'); for (const k of ['one', 'low', 'high', 'two']) line(m[k], 'a measure\'s "' + k + '"'); }
         const was = one.brief.get(id), now = JSON.stringify(measures);
@@ -87,7 +85,6 @@ const routes = {
         need(brief, 'no such brief: add it first');
         line(made.method, 'made.method'); line(made.tools, 'made.tools');
         need(made.minutes > 0, 'made.minutes is how long making it took');
-        showable(JSON.stringify(made));
         let ext = '';
         if (brief.kind === 'app') {
             need(/^(ai|demos|games|tools)\/[a-z0-9-]+$/.test(app), 'app is one of the workshop\'s, like demos/orrery');

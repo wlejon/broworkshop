@@ -29,15 +29,12 @@ Nobody is told how a thing was made. Each person has their own order, and sides
 are mixed. One card in eight is one they had before, which tells how steady their
 answers are.
 
-## What is asked, and what is never shown
+## What is asked
 
-`rules.js` holds both. A **measure** is one question in the words people read, for
+`rules.js` holds the usual measures. A **measure** is one question in the words people read, for
 a thing alone and for two side by side. A brief may name its own, and cannot
 change them once it is there: its answers were given to those words. With none
 named it is "How much do you like looking at it?".
-
-The server refuses insects and gross things by the words of a brief and of what
-is said about an item. It cannot see a picture: whoever adds one looks at it first.
 
 ## What runs where
 
