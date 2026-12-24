@@ -1,0 +1,202 @@
+// The brush, and what the eye sees: laying water and pigment on the sheet
+// (paper.js), and the colour of the paper under its layers of dry paint.
+
+import std::math::*;
+
+const DRY: f32 = 0.004;
+const BANDS: i32 = 12;
+
+fn hash2(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2<f32>(1.0, 0.0)), u.x),
+               mix(hash2(i + vec2<f32>(0.0, 1.0)), hash2(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+// What a brush does at a point: x, how far inside its mark (px, below zero outside);
+// y, along the stroke (px); z, across it (-1 to 1); w, how laden it still is there.
+struct Lay {
+    graded: vec4<f32>,       // where a graded wash begins (px), and ends
+    a0: vec4<f32>,         // pigment at its beginning
+    b0: vec4<f32>,
+    a1: vec4<f32>,         // and at its end
+    b1: vec4<f32>,
+    water: vec4<f32>,      // depth at the beginning, at the end; how dry the brush is; how ragged its edge (px)
+    how: vec4<f32>,        // points; 1 an area, 0 a stroke; softness of the edge (px); seed
+    what: vec4<f32>,       // 0 paint, 1 only where it is wet, 2 mask, 3 take off, 4 take the mask off; how uneven
+}
+
+@kernel @grid(2)
+fn k_lay(g: grid<2>, lays: read_store<Lay, 1>, points: read_store<vec4<f32>, 1>, paper: rw_store<vec4<f32>, 1>,
+         water: rw_store<f32, 1>, a: rw_store<vec4<f32>, 1>, b: rw_store<vec4<f32>, 1>, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let lay = lays[0];
+    let here = vec2<f32>(x as f32 + 0.5, y as f32 + 0.5);
+    let n = lay.how.x as i32;
+    let area = lay.how.y > 0.5;
+    let seed = lay.how.w;
+
+    var near = 1.0e9;      // to the outline, or how far outside the brush
+    var inside = false;
+    var along = 0.0;
+    var across = 0.0;
+    var load = 1.0;
+    let last = select(area, n, n - 1);
+    var walked = 0.0;
+    for (var k: i32 = 0; k < last; k += 1) {
+        let p = points[k];
+        let q = points[select(k + 1 < n, k + 1, 0)];
+        let d = q.xy - p.xy;
+        let len2 = max(dot(d, d), 1.0e-6);
+        let t = clamp(dot(here - p.xy, d) / len2, 0.0, 1.0);
+        let off = here - p.xy - d * t;
+        let dist = length(off);
+        if (area) {
+            near = min(near, dist);
+            if ((p.y > here.y) != (q.y > here.y)) {
+                let cut = p.x + (here.y - p.y) / (q.y - p.y) * d.x;
+                if (here.x < cut) { inside = !inside; }
+            }
+        } else {
+            let r = mix(p.z, q.z, t);
+            if (dist - r < near) {
+                near = dist - r;
+                along = walked + t * sqrt(len2);
+                across = (d.x * off.y - d.y * off.x) / sqrt(len2) / max(r, 0.5);
+                load = mix(p.w, q.w, t);
+            }
+            walked += sqrt(len2);
+        }
+    }
+    var depth = select(area, select(inside, near, -near), -near);
+    let ragged = lay.water.w;
+    if (ragged > 0.0) {
+        let s = here + seed * 57.3;
+        depth += ((noise2(s / 31.0) - 0.5) * 1.8 + (noise2(s / 11.0 + 5.0) - 0.5) * 0.6 + (noise2(s / 4.0 + 9.0) - 0.5) * 0.12) * ragged;
+    }
+    var c = smoothstep(-0.5 * lay.how.z, 0.5 * lay.how.z, depth);
+    if (c <= 0.0) { return; }
+
+    let p = paper[i];
+    // A dry brush touches the peaks only, and its hairs part.
+    let dryness = clamp(lay.water.z + (1.0 - load) * 0.9, 0.0, 1.0);
+    if (dryness > 0.0) {
+        let hair = select(area, noise2(here / 7.0 + seed),
+                          noise2(vec2<f32>(across * 9.0 + seed * 13.0, along / 130.0)) * 0.65 + noise2(vec2<f32>(across * 23.0 + seed * 7.0, along / 60.0)) * 0.35);
+        let touch = p.x * 0.75 + hair * 0.75 - dryness * 1.25 + 0.22;
+        c *= smoothstep(-0.05, 0.07, touch);
+        if (c <= 0.0) { return; }
+    }
+
+    let mode = lay.what.x;
+    if (mode > 1.5 && mode < 2.5) { paper[i] = vec4<f32>(p.xyz, max(p.w, c)); return; }
+    if (mode > 3.5) { paper[i] = vec4<f32>(p.xyz, p.w * (1.0 - c)); return; }
+    c *= 1.0 - p.w;        // (a mask's edge covers part of a px)
+    if (c <= 0.0) { return; }
+    if (mode > 2.5) {
+        let keep = 1.0 - c * clamp(lay.water.x, 0.0, 1.0);
+        water[i] = water[i] * keep;
+        a[i] = a[i] * keep;
+        b[i] = b[i] * keep;
+        return;
+    }
+    if (mode > 0.5) { c *= smoothstep(DRY, 0.08, water[i]); }
+
+    let way = lay.graded.zw - lay.graded.xy;
+    let t = clamp(dot(here - lay.graded.xy, way) / max(dot(way, way), 1.0e-6), 0.0, 1.0);
+    let u = select(dot(way, way) > 0.0, t, 0.0);
+    // No brush lays it evenly: more water here, more paint there, over a hand's width.
+    let s = here + seed * 91.7;
+    let pool = 1.0 + lay.what.y * ((noise2(s / 150.0) - 0.5) * 1.5 + (noise2(s / 47.0 + 3.0) - 0.5) * 0.7);
+    let strong = 1.0 + lay.what.y * ((noise2(s / 210.0 + 11.0) - 0.5) * 1.6 + (noise2(s / 64.0 + 23.0) - 0.5) * 0.8);
+    let give = c * mix(0.35, 1.0, load);
+    water[i] = water[i] + give * pool * mix(lay.water.x, lay.water.y, u);
+    a[i] = a[i] + give * strong * mix(lay.a0, lay.a1, u);
+    b[i] = b[i] + give * strong * mix(lay.b0, lay.b1, u);
+}
+
+// ── What it looks like ───────────────────────────────────────────────────────
+//
+// Kubelka and Munk's layer: light through paint is taken up and thrown back, by
+// amounts that differ along the spectrum. In twelve bands, so that a yellow over
+// a blue is a green and a mixture of three is a grey with a leaning, which red,
+// green and blue alone do not give.
+
+struct Seen {
+    back: array<f32, 12>,
+}
+
+fn layered(under: f32, k: f32, s: f32) -> f32 {
+    if (k + s < 1.0e-5) { return under; }
+    let sc = max(s, 1.0e-4);
+    let a = 1.0 + k / sc;
+    let b = sqrt(max(a * a - 1.0, 1.0e-8));
+    let bs = min(b * sc, 12.0);
+    let e = exp(-2.0 * bs);
+    // (sinh and cosh over e^bs.)
+    let sh = 0.5 * (1.0 - e);
+    let ch = 0.5 * (1.0 + e);
+    let c = a * sh + b * ch;
+    let r = sh / c;
+    let t = b * exp(-bs) / c;
+    return r + t * t * under / max(1.0 - r * under, 1.0e-4);
+}
+
+// Dry paint becomes part of the paper: the next wash is a glaze over it.
+@kernel @grid(2)
+fn k_bake(g: grid<2>, da: rw_store<vec4<f32>, 1>, db: rw_store<vec4<f32>, 1>, under: rw_store<Seen, 1>, pigments: read_store<vec2<f32>, 1>, width: i32) {
+    let i = g.y() * width + g.x();
+    let a = da[i];
+    let b = db[i];
+    if (dot(a, vec4<f32>(1.0)) + dot(b, vec4<f32>(1.0)) <= 0.0) { return; }
+    for (var j: i32 = 0; j < BANDS; j += 1) {
+        var ks = vec2<f32>(0.0);
+        for (var n: i32 = 0; n < 4; n += 1) { ks += pigments[n * BANDS + j] * a[n] + pigments[(n + 4) * BANDS + j] * b[n]; }
+        under[i].back[j] = layered(under[i].back[j], ks.x, ks.y);
+    }
+    da[i] = vec4<f32>(0.0);
+    db[i] = vec4<f32>(0.0);
+}
+
+@kernel @grid(2)
+fn k_blank(g: grid<2>, under: rw_store<Seen, 1>, white: read_store<f32, 1>, width: i32) {
+    for (var j: i32 = 0; j < BANDS; j += 1) { under[g.y() * width + g.x()].back[j] = white[j]; }
+}
+
+// The page as it stands, wet paint and dry: linear light in, sRGB out.
+@kernel @grid(2)
+fn k_see(g: grid<2>, paper: read_store<vec4<f32>, 1>, water: read_store<f32, 1>, a: read_store<vec4<f32>, 1>, b: read_store<vec4<f32>, 1>,
+         da: read_store<vec4<f32>, 1>, db: read_store<vec4<f32>, 1>, under: read_store<Seen, 1>, pigments: read_store<vec2<f32>, 1>,
+         eye: read_store<vec4<f32>, 1>, out: write_store<u32, 1>, size: vec2<i32>, relief: f32) {
+    let x = g.x();
+    let y = g.y();
+    let i = y * size.x + x;
+    let pa = a[i] + da[i];
+    let pb = b[i] + db[i];
+    var rgb = vec3<f32>(0.0);
+    for (var j: i32 = 0; j < BANDS; j += 1) {
+        var ks = vec2<f32>(0.0);
+        for (var n: i32 = 0; n < 4; n += 1) { ks += pigments[n * BANDS + j] * pa[n] + pigments[(n + 4) * BANDS + j] * pb[n]; }
+        rgb += eye[j].xyz * layered(under[i].back[j], ks.x, ks.y);
+    }
+    // Light raking across the grain from the upper left, and a little sheen on water.
+    let left = paper[y * size.x + max(x - 1, 0)].x;
+    let above = paper[max(y - 1, 0) * size.x + x].x;
+    let slope = clamp((paper[i].x - left) + (paper[i].x - above), -0.6, 0.6) * (1.0 - 0.7 * smoothstep(0.05, 0.6, water[i]));
+    // What a surface throws back before any of it reaches the paint: no dark is black.
+    rgb = max((0.022 + 0.978 * rgb) * (1.0 + relief * slope), vec3<f32>(0.0));
+    let s = select(rgb.x <= 0.0031308, 12.92 * rgb.x, 1.055 * pow(max(rgb.x, 1.0e-6), 0.4166667) - 0.055);
+    let t = select(rgb.y <= 0.0031308, 12.92 * rgb.y, 1.055 * pow(max(rgb.y, 1.0e-6), 0.4166667) - 0.055);
+    let u = select(rgb.z <= 0.0031308, 12.92 * rgb.z, 1.055 * pow(max(rgb.z, 1.0e-6), 0.4166667) - 0.055);
+    let c = clamp(vec3<f32>(s, t, u), vec3<f32>(0.0), vec3<f32>(1.0)) * 255.0 + 0.5;
+    out[i] = (c.x as u32) | ((c.y as u32) << 8u) | ((c.z as u32) << 16u) | (255u << 24u);
+}

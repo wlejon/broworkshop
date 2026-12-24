@@ -1,0 +1,207 @@
+// Watercolour: a thin sheet of water on paper that carries pigment, dries, and
+// leaves it. paper.js runs these over the part of the page that is wet.
+//
+// A cell holds water (its depth), eight pigments in the water and eight laid down
+// on the paper (mass per area). The sheet's edge is pinned: it goes on into dry
+// paper only where it is deep enough to climb the grain. It dries fastest at that
+// edge, the water that flows there to make up for it brings pigment along, and so
+// a wash dries with a dark rim.
+
+import std::math::*;
+
+@knob const LEVEL: f32 = 0.30;      // how fast the surface levels, of the depth, a step
+@knob const RELIEF: f32 = 0.06;     // how deep the grain is, in water depth
+@knob const SPREAD: f32 = 0.045;    // pigment spreading by itself in still water, a step
+@knob const PIN: f32 = 0.42;        // the depth at which an edge lets go into dry paper
+@knob const RIM: f32 = 15.0;         // how much faster the edge dries than the middle
+@knob const SINK: f32 = 0.0011;      // pigment settling, a step
+@knob const LIFT: f32 = 0.0016;      // and coming off again, for one that does not stain
+@knob const VALLEY: f32 = 0.045;     // how strongly heavy grains roll down the grain
+
+const DRY: f32 = 0.004;
+
+fn hash2(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(hash2(i), hash2(i + vec2<f32>(1.0, 0.0)), u.x),
+               mix(hash2(i + vec2<f32>(0.0, 1.0)), hash2(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+fn fbm2(p: vec2<f32>, octaves: i32) -> f32 {
+    var a = 0.5;
+    var s = 0.0;
+    var n = 0.0;
+    var q = p;
+    for (var i: i32 = 0; i < octaves; i += 1) {
+        s += a * noise2(q);
+        n += a;
+        a *= 0.5;
+        q = vec2<f32>(q.x * 1.6 + q.y * 1.2, q.y * 1.6 - q.x * 1.2) + 17.7;
+    }
+    return s / n;
+}
+
+// The sheet of paper. x: its surface, 0 in the valleys and 1 on the peaks; y: how
+// readily it takes water, patchy as sizing is; z: where fine grains clump; w: 1
+// where it is masked and takes nothing.
+@kernel @grid(2)
+fn k_paper(g: grid<2>, paper: write_store<vec4<f32>, 1>, width: i32, seed: f32, grain: f32, tooth: f32) {
+    let p = vec2<f32>(g.x() as f32, g.y() as f32) + seed * 131.7;
+    // Pressed felt: soft bumps of no one size and no direction, and fine fibre on them.
+    let bumps = fbm2(p / grain, 2) * 0.62 + fbm2(p / (grain * 2.3) + 31.0, 2) * 0.38;
+    let fibre = noise2(vec2<f32>(p.x + 0.35 * p.y, p.y - 0.35 * p.x) * vec2<f32>(0.55, 0.23)) * 0.5
+              + noise2(vec2<f32>(p.x - 0.8 * p.y, p.y + 0.8 * p.x) * vec2<f32>(0.21, 0.6)) * 0.5;
+    let h = clamp((bumps - 0.5) * 2.0 * tooth + 0.5 + (fibre - 0.5) * 0.35, 0.0, 1.0);
+    // Water runs along the felt's threads: a net of quick ways with slow between.
+    let threads = 1.0 - abs(2.0 * fbm2(p / 26.0 + 9.0, 4) - 1.0) * 2.6;
+    let size = 0.65 * clamp(threads, 0.0, 1.0) + 0.35 * fbm2(p / 60.0 + 3.0, 3);
+    let clump = fbm2(p / 2.6 + 77.0, 2);
+    paper[g.y() * width + g.x()] = vec4<f32>(h, clamp((size - 0.45) * 1.7 + 0.5, 0.0, 1.0), clump, 0.0);
+}
+
+struct Face {
+    water: f32,
+    a: vec4<f32>,
+    b: vec4<f32>,
+}
+
+// What crosses from cell p to its neighbour q in a step: water, and pigment with it.
+fn crossing(wp: f32, wq: f32, pp: vec4<f32>, pq: vec4<f32>, ap: vec4<f32>, aq: vec4<f32>, bp: vec4<f32>, bq: vec4<f32>,
+            rollA: vec4<f32>, rollB: vec4<f32>) -> Face {
+    var out: Face;
+    out.water = 0.0;
+    out.a = vec4<f32>(0.0);
+    out.b = vec4<f32>(0.0);
+    if (max(pp.w, pq.w) > 0.5 || max(wp, wq) <= 0.0) { return out; }
+    let head = (wp + pp.x * RELIEF) - (wq + pq.x * RELIEF);
+    let source = select(head < 0.0, wq, wp);
+    let into = select(head < 0.0, wp, wq);
+    // The edge: into dry paper only over the pin, which the grain and the sizing set.
+    let there = select(head < 0.0, pp, pq);
+    var open = 1.0;
+    if (into <= DRY) {
+        let pin = PIN * (1.0 + 0.2 * there.x + 0.8 * (1.0 - there.y));
+        open = select(source > pin, 0.6, 0.0);
+    }
+    let quick = 0.10 + 1.7 * pp.y * pq.y;
+    let q = clamp(head * LEVEL * quick * min(source * 1.6, 1.0), -0.2 * wq, 0.2 * wp) * open;
+    out.water = q;
+    let cap = vec4<f32>(0.2);
+    if (q > 0.0) {
+        let share = min(q / max(wp, DRY), 0.2);
+        out.a = ap * share;
+        out.b = bp * share;
+    } else {
+        let share = min(-q / max(wq, DRY), 0.2);
+        out.a = -aq * share;
+        out.b = -bq * share;
+    }
+    if (wp > DRY && wq > DRY) {
+        // By itself from strong to weak, faster in deep water; and grains rolling
+        // down the paper's slopes.
+        let still = SPREAD * quick * smoothstep(0.02, 0.5, min(wp, wq));
+        let shallow = min(wp, wq);
+        out.a += (ap / wp - aq / wq) * shallow * still;
+        out.b += (bp / wp - bq / wq) * shallow * still;
+        let slope = (pp.x - pq.x) * VALLEY;
+        let up = max(slope, 0.0);
+        let down = max(-slope, 0.0);
+        out.a += min(rollA * up, cap) * ap - min(rollA * down, cap) * aq;
+        out.b += min(rollB * up, cap) * bp - min(rollB * down, cap) * bq;
+    }
+    return out;
+}
+
+// One step of the water and what is in it, over a box of the page.
+@kernel @grid(2)
+fn k_flow(g: grid<2>, paper: read_store<vec4<f32>, 1>, wIn: read_store<f32, 1>, aIn: read_store<vec4<f32>, 1>, bIn: read_store<vec4<f32>, 1>,
+          wOut: write_store<f32, 1>, aOut: write_store<vec4<f32>, 1>, bOut: write_store<vec4<f32>, 1>,
+          rollA: vec4<f32>, rollB: vec4<f32>, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    let w = wIn[i];
+    let p = paper[i];
+    let a = aIn[i];
+    let b = bIn[i];
+    var dw = 0.0;
+    var da = vec4<f32>(0.0);
+    var db = vec4<f32>(0.0);
+    for (var k: i32 = 0; k < 4; k += 1) {
+        let nx = x + select(k == 0, -1, select(k == 1, 1, 0));
+        let ny = y + select(k == 2, -1, select(k == 3, 1, 0));
+        if (nx < 0 || ny < 0 || nx >= size.x || ny >= size.y) { continue; }
+        let j = ny * size.x + nx;
+        let f = crossing(w, wIn[j], p, paper[j], a, aIn[j], b, bIn[j], rollA, rollB);
+        dw += f.water;
+        da += f.a;
+        db += f.b;
+    }
+    wOut[i] = max(w - dw, 0.0);
+    aOut[i] = max(a - da, vec4<f32>(0.0));
+    bOut[i] = max(b - db, vec4<f32>(0.0));
+}
+
+// How near bare paper is: 1 well inside the wash, falling to its edge. Smoothed a
+// little each step from the step before. A spot that has dried in the middle of a
+// wash is still inside it: only against bare paper does an edge dry first.
+@kernel @grid(2)
+fn k_inside(g: grid<2>, water: read_store<f32, 1>, before: read_store<f32, 1>, da: read_store<vec4<f32>, 1>, db: read_store<vec4<f32>, 1>, out: write_store<f32, 1>, box: vec2<i32>, size: vec2<i32>) {
+    let x = g.x() + box.x;
+    let y = g.y() + box.y;
+    let i = y * size.x + x;
+    var s = 0.0;
+    for (var k: i32 = 0; k < 4; k += 1) {
+        let nx = clamp(x + select(k == 0, -2, select(k == 1, 2, 0)), 0, size.x - 1);
+        let ny = clamp(y + select(k == 2, -2, select(k == 3, 2, 0)), 0, size.y - 1);
+        s += before[ny * size.x + nx];
+    }
+    let wash = water[i] > DRY || dot(da[i] + db[i], vec4<f32>(1.0)) > 0.002;
+    out[i] = select(wash, 0.25 * s * 0.92 + 0.08, 0.0);
+}
+
+// Drying, and pigment going down on the paper and coming off it.
+@kernel @grid(2)
+fn k_settle(g: grid<2>, paper: read_store<vec4<f32>, 1>, inside: read_store<f32, 1>, water: rw_store<f32, 1>,
+            a: rw_store<vec4<f32>, 1>, b: rw_store<vec4<f32>, 1>, da: rw_store<vec4<f32>, 1>, db: rw_store<vec4<f32>, 1>,
+            weightA: vec4<f32>, weightB: vec4<f32>, stainA: vec4<f32>, stainB: vec4<f32>, grainA: vec4<f32>, grainB: vec4<f32>,
+            drying: f32, box: vec2<i32>, size: vec2<i32>) {
+    let i = (g.y() + box.y) * size.x + g.x() + box.x;
+    let w0 = water[i];
+    if (w0 <= 0.0) { return; }
+    let p = paper[i];
+    let edge = 1.0 - smoothstep(0.1, 0.8, inside[i]);
+    let w = w0 - drying * (1.0 + RIM * edge);
+    if (w <= DRY) {
+        da[i] = da[i] + a[i];
+        db[i] = db[i] + b[i];
+        a[i] = vec4<f32>(0.0);
+        b[i] = vec4<f32>(0.0);
+        water[i] = 0.0;
+        return;
+    }
+    let valley = (1.0 - p.x) * 1.2 + (p.z - 0.5) * 0.8;
+    let thin = 1.0 / (0.25 + w);
+    let downA = min(SINK * weightA * thin * exp(grainA * (valley - 0.7) * 1.5), vec4<f32>(0.5)) * a[i];
+    let downB = min(SINK * weightB * thin * exp(grainB * (valley - 0.7) * 1.5), vec4<f32>(0.5)) * b[i];
+    let upA = LIFT * (1.0 - stainA) * min(w, 1.0) * da[i];
+    let upB = LIFT * (1.0 - stainB) * min(w, 1.0) * db[i];
+    a[i] = a[i] - downA + upA;
+    b[i] = b[i] - downB + upB;
+    da[i] = da[i] + downA - upA;
+    db[i] = db[i] + downB - upB;
+    water[i] = w;
+}
+
+// How many cells still hold water.
+@kernel @grid(2)
+fn k_left(g: grid<2>, water: read_store<f32, 1>, left: rw_store<i32, 1>, box: vec2<i32>, size: vec2<i32>) {
+    if (water[(g.y() + box.y) * size.x + g.x() + box.x] > 0.0) { left.atomic_add(0, 1); }
+}
