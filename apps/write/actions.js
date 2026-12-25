@@ -112,9 +112,9 @@ export const MENUS = {
             { title: 'Formula', run: () => { if (ed.run('formula', '')) app.context.pickLast('formula'); } },
             { title: 'Formula in the line', run: () => { if (ed.run('math', '')) app.context.pickLast('math'); } },
             command(app, 'Quote', 'quote'), command(app, 'Line across', 'rule'), command(app, 'Page break', 'pageBreak'), null,
-            { title: 'Cross reference...', run: () => referDialog(app) }, { title: 'Citation...', run: () => citeDialog(app) }, { title: 'Index entry...', run: () => entryDialog(app) },
+            { title: 'References and lists', more: [{ title: 'Cross reference...', run: () => referDialog(app) }, { title: 'Citation...', run: () => citeDialog(app) }, { title: 'Index entry...', run: () => entryDialog(app) },
             { title: 'Works...', off: !app.settings.references.length, run: () => worksDialog(app) }, null,
-            listing('Contents', 'contents'), listing('List of figures', 'figures'), listing('List of tables', 'tables'), listing('Index', 'index'), listing('Works cited', 'sources'),
+            listing('Contents', 'contents'), listing('List of figures', 'figures'), listing('List of tables', 'tables'), listing('Index', 'index'), listing('Works cited', 'sources')] },
         ];
     },
     review(app) {
