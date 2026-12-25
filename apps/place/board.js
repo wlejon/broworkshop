@@ -3,7 +3,7 @@
 
 import { clear, h, trackDrag } from '/lib/kit/dom.js';
 import { far } from '/lib/place/words.js';
-import { oneOf, stretch, TAGS } from './changes.js';
+import { isClosed, oneOf, stretch, TAGS } from './changes.js';
 import { entryOf, LAND, layersOf } from './looks.js';
 import { pinsOf } from './views.js';
 
@@ -117,7 +117,7 @@ export class Board {
     }
     // What a row leads to.
     drawLit(ctx) {
-        const { at, lines } = this.lit;
+        const { at, lines, closing } = this.lit;
         ctx.lineCap = ctx.lineJoin = 'round';
         const rim = (width, color) => {
             ctx.lineWidth = width;
@@ -128,7 +128,7 @@ export class Board {
             ctx.stroke();
         };
         if (at) { rim(6, '#ffffff'); rim(3, '#1f1b17'); }
-        else rim(15, 'rgba(31,27,23,0.28)');
+        else rim(closing ? 9 : 15, closing ? 'rgba(179,64,42,0.55)' : 'rgba(31,27,23,0.28)');
     }
     drawDraft() {
         const { over } = this.app.el, r = globalThis.devicePixelRatio || 1, ctx = over.getContext('2d');
@@ -159,6 +159,7 @@ export class Board {
     use(tool) {
         const { el } = this.app;
         this.tool = tool;
+        if (this.lit?.closing) this.lit = null;
         this.draft = [];
         this.cursor = null;
         for (const b of el.tools.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === tool);
@@ -209,6 +210,7 @@ export class Board {
         if (tool === 'close') {
             const run = stretch(app.desk.now.streets, place);
             if (!run) return app.note('There is no street within 25 m of there.', 'bad');
+            if (isClosed(app.desk.changes, run, options.to)) return app.note(`${run.name || 'This street'} is closed already.`);
             return app.change({ kind: 'close', to: options.to, ...run });
         }
         if (tool === 'building') {
@@ -254,6 +256,12 @@ export class Board {
             if (was && Math.hypot(p[0] - was[0], p[1] - was[1]) < 4) this.click(this.view.unproject(p), p);
         });
         el.map.addEventListener('pointermove', (e) => {
+            // The street that a click would close.
+            if (this.tool === 'close' && !e.buttons) {
+                const run = stretch(this.app.desk.now.streets, this.view.unproject(at(e)));
+                this.lit = run && { lines: run.segments, closing: true };
+                this.drawDraft();
+            }
             if (!this.draft.length) return;
             this.cursor = this.view.unproject(at(e));
             this.drawDraft();
