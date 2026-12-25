@@ -123,7 +123,7 @@ export class Servers {
             }
             if (/^UID SEARCH/.test(command)) {
                 const text = named(/TEXT ("[^"]*"|\S+)/.exec(command));
-                const found = list.filter((m) => !text || m.source.toString('latin1').toLowerCase().includes(text.toLowerCase()));
+                const found = list.filter((m) => !(/UNSEEN/.test(command) && m.flags.has('\\Seen'))).filter((m) => !text || m.source.toString('latin1').toLowerCase().includes(text.toLowerCase()));
                 say(`* SEARCH ${found.map((m) => m.uid).join(' ')}`.trim());
                 return ok();
             }

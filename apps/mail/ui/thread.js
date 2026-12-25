@@ -3,8 +3,9 @@
 
 import { h, asButton, clear, fmtBytes } from '/lib/kit/dom.js';
 import { isSeen, isFlagged } from '../account.js';
-import { nameOf, addressLine, whenFully, when, clockOf, reason } from '../format.js';
+import { calledBy, nameOf, addressLine, opening, whenFully, when, clockOf, reason } from '../format.js';
 import { kindOf } from '../words.js';
+import { clip } from './list.js';
 
 const mail = require('mail');
 const calendar = require('calendar');
@@ -25,6 +26,9 @@ function eventTime(event) {
     if (event.allDay) return start.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     return `${whenFully(start)} - ${start.toDateString() === end.toDateString() ? clockOf(end) : whenFully(end)}`;
 }
+
+// Whether the words of a mail are only those of its invitation, which is shown.
+const onlySays = (text, event) => text.split('\n').map((s) => s.trim()).filter(Boolean).every((s) => s === event.summary || /^(When|Where|Organizer):/.test(s));
 
 export class ThreadView {
     /**
@@ -58,6 +62,16 @@ export class ThreadView {
         this.root.scrollTop = 0;
     }
 
+    /** The conversation as it is now: what has come to it is put under the rest. */
+    grow(messages) {
+        const { shown } = this, have = new Set(shown.thread.messages.map((m) => m.messageId || m.key));
+        for (const item of messages) {
+            if (have.has(item.messageId || item.key)) continue;
+            shown.thread.messages.push(item);
+            this.root.appendChild(this.letter(shown, item, true));
+        }
+    }
+
     async star(button) {
         const { account, thread } = this.shown, on = !thread.messages.some(isFlagged);
         try {
@@ -68,10 +82,10 @@ export class ThreadView {
     }
 
     letter(shown, item, open) {
-        const body = h('div.inside');
+        const body = h('div.inside'), { start, files } = shown.account.glance(item);
         const box = h('article.letter', { dataset: { key: item.key } },
             asButton(h('header', { onclick: () => { if (body.firstChild) clear(body); else this.fill(shown, item, body); } },
-                h('b.grow', null, nameOf(item.from)), h('time', { title: whenFully(item.date) }, when(item.date)))), body);
+                h('b', null, calledBy(item.from, shown.account.me)), h('span.start.grow', null, opening(start)), files.length > 0 && clip(files), h('time', { title: whenFully(item.date) }, when(item.date)))), body);
         if (open) this.fill(shown, item, body);
         return box;
     }
@@ -88,15 +102,15 @@ export class ThreadView {
         }
         if (this.shown !== shown) return;
         clear(body);
-        const { reply, signature, quoted } = mail.splitReply(message.text);
+        const { reply, signature, quoted } = mail.splitReply(message.text), invited = calendar.fromMail(message);
+        const words = [reply, signature].filter(Boolean).join('\n\n'), [event] = invited ? invited.events : [];
         body.appendChild(h('div.to.soft', null, `${item.from ? item.from.address : ''} to ${addressLine(message.to.concat(message.cc)) || 'nobody named'}`));
-        body.appendChild(h('div.text', null, [reply, signature].filter(Boolean).join('\n\n') || (quoted ? '' : 'No text')));
+        if (!event || !onlySays(words, event)) body.appendChild(h('div.text', null, words || (quoted ? '' : 'No text')));
         if (quoted) {
             const more = h('button.plain', { onclick: () => more.replaceWith(h('div.quoted', null, quoted)) }, 'Show what it answers');
             body.appendChild(more);
         }
-        const invited = calendar.fromMail(message);
-        if (invited && invited.events.length) body.appendChild(this.invitation(account, item, invited));
+        if (event) body.appendChild(this.invitation(account, item, invited));
         const files = message.attachments.filter((p) => p.type !== 'application/ics');
         if (files.length) {
             body.appendChild(h('div.files.row', null, files.map((p) => {
@@ -126,7 +140,7 @@ export class ThreadView {
             h('button.reply', { onclick: () => write(mail.reply(message, { from })) }, 'Reply'),
             many && h('button.reply-all', { onclick: () => write(mail.reply(message, { from, all: true })) }, 'Reply to all'),
             !message.kept && h('button.forward', { onclick: () => write(mail.forward(message, { from }), { answered: null }) }, 'Forward'),
-            !account.offline && item.from && h('button.rule-for', { onclick: () => this.hooks.rule(account, item) }, 'Make a rule'));
+            !account.offline && item.from && h('button.rule-for.plain', { onclick: () => this.hooks.rule(account, item) }, 'Make a rule'));
     }
 
     // An answer opens as a mail to look at: it goes when it is sent, like any

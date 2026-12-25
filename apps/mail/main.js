@@ -96,7 +96,7 @@ async function signIn(options, pass) {
 // Something came or changed in the folder an account shows.
 function arrived(account) {
     if (here && here.account === account) refresh();
-    if (account.shown) account.fill([account.shown]);
+    if (account.shown) account.fill([account.shown]).then(() => { if (here && here.account === account && Array.isArray(here.threads)) list(); });
 }
 
 function boxes() {
@@ -188,7 +188,7 @@ function choose(account, path, search = '') {
 
 function list() {
     showThreads(ui.threads, here.threads, {
-        me: here.account.me, path: here.search ? '' : here.path, chosen: here.chosen, choose: read,
+        me: here.account.me, path: here.search ? '' : here.path, chosen: here.chosen, choose: read, glance: (m) => here.account.glance(m),
         older: here.more && (() => {
             here.many += STEP;
             keptFirst(here);
@@ -226,6 +226,9 @@ async function refresh() {
         if (at.threads === 'Loading') at.threads = 'This folder could not be read.';
     }
     list();
+    boxes();
+    const talk = !search && thread.shown && thread.shown.account === account && Array.isArray(at.threads) && at.threads.find((t) => t.key === at.chosen);
+    if (talk) thread.grow(talk.messages);
 }
 
 function read(chosen) {
@@ -276,7 +279,7 @@ const thread = new ThreadView(ui.thread, {
         } catch (e) { tell(reason(e)); }
         week.show();
     },
-    changed: () => { if (here && typeof here.threads !== 'string') list(); },
+    changed: () => { if (here && typeof here.threads !== 'string') { list(); boxes(); } },
     tell,
 });
 

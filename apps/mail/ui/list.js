@@ -2,7 +2,7 @@
 
 import { h, clear } from '/lib/kit/dom.js';
 import { isSeen, isFlagged } from '../account.js';
-import { nameOf, when } from '../format.js';
+import { calledBy, nameOf, opening, when } from '../format.js';
 
 const ORDER = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'all', 'junk', 'trash'];
 const NAMES = { inbox: 'Inbox', drafts: 'Drafts', sent: 'Sent', archive: 'Archive', junk: 'Junk', trash: 'Trash' };
@@ -27,7 +27,9 @@ export function showBoxes(root, { known, open, here, waiting }, { choose, signIn
         const folders = account.folders.slice().sort((a, b) => place(a) - place(b) || a.path.localeCompare(b.path));
         for (const f of folders) {
             const chosen = here && here.account === account && here.path === f.path;
-            root.appendChild(h('button', { class: chosen ? 'chosen' : '', title: f.path, onclick: () => choose(account, f.path) }, NAMES[f.role] || f.name));
+            const unread = f.role === 'drafts' || f.role === 'sent' ? 0 : account.unread.get(f.path) || 0;
+            root.appendChild(h('button', { class: chosen ? 'chosen' : '', title: f.path, onclick: () => choose(account, f.path) },
+                h('span', null, NAMES[f.role] || f.name), unread > 0 && h('b.unread', { title: 'Not read yet' }, unread.toLocaleString())));
         }
         root.appendChild(h('button.rules.soft', { onclick: () => rules(account) }, 'Rules'));
     }
@@ -36,8 +38,7 @@ export function showBoxes(root, { known, open, here, waiting }, { choose, signIn
 function people(thread, me) {
     const names = [];
     for (const m of thread.messages) {
-        const own = m.from && m.from.address.toLowerCase() === me.address.toLowerCase();
-        const name = own ? 'me' : nameOf(m.from);
+        const name = calledBy(m.from, me);
         if (!names.includes(name)) names.push(name);
     }
     // Of mail only sent, whom it went to says more.
@@ -45,8 +46,15 @@ function people(thread, me) {
     return names.join(', ');
 }
 
+/** The sign for files that came with a mail. */
+export function clip(files) {
+    const sign = h('i.clip', { title: files.join('\n') });
+    sign.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M12.8 7.2 7.6 12.4a3 3 0 0 1-4.3-4.3l5.4-5.4a2 2 0 0 1 2.9 2.9L6.4 10.8a1 1 0 0 1-1.4-1.4l4.6-4.6"/></svg>';
+    return sign;
+}
+
 /** Says `threads`, or the words given in place of them; `older`, when there are more, is called to have them. */
-export function showThreads(root, threads, { me, path, chosen, choose, older }) {
+export function showThreads(root, threads, { me, path, chosen, choose, older, glance }) {
     const top = root.scrollTop;
     clear(root);
     if (typeof threads === 'string') {
@@ -55,12 +63,13 @@ export function showThreads(root, threads, { me, path, chosen, choose, older }) 
     }
     for (const thread of threads) {
         const fresh = thread.messages.some((m) => (!path || m.folder === path) && !isSeen(m));
-        const count = thread.messages.length;
+        const count = thread.messages.length, last = thread.messages[count - 1], files = thread.messages.flatMap((m) => glance(m).files);
         root.appendChild(h('button.talk', {
             class: [fresh && 'new', thread.key === chosen && 'chosen'].filter(Boolean).join(' '), dataset: { key: thread.key }, onclick: () => choose(thread),
         },
-        h('div.top', null, h('span.who', null, people(thread, me) + (count > 1 ? ` (${count})` : '')), h('time', null, when(thread.messages[count - 1].date))),
-        h('div.what', null, (thread.messages.some(isFlagged) ? '\u2605 ' : '') + (thread.messages[0].subject || 'No subject'))));
+        h('div.top', null, h('span.who', null, people(thread, me) + (count > 1 ? ` (${count})` : '')), files.length > 0 && clip(files), h('time', null, when(last.date))),
+        h('div.what', null, (thread.messages.some(isFlagged) ? '\u2605 ' : '') + (thread.messages[0].subject || 'No subject')),
+        h('div.start', null, opening(glance(last).start))));
     }
     if (older) root.appendChild(h('button#older', { onclick: older }, 'Older mail'));
     root.scrollTop = top;
