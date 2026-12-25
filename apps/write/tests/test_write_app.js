@@ -1,5 +1,5 @@
 // The app: pages, what comes up around the text, files there and back, the PDF.
-import { check, eq, near, test, done, frames, waitFor, shot, text } from '/lib/kit/test.js';
+import { check, eq, near, test, done, clickOn, frames, waitFor, shot, text } from '/lib/kit/test.js';
 import { Speller, SpellStore } from '/lib/spell/index.js';
 import { fromJSON, node, paragraph } from '/lib/prose/index.js';
 import { app, started } from '/app/main.js';
@@ -535,6 +535,19 @@ try {
         check(spelling.speller.check('mine'), 'learnt');
         spelling.turn(false);
         [spelling.speller, spelling.store] = was;
+    });
+
+    test('the bar undoes and redoes', () => {
+        open('one');
+        eq([$('#undo').disabled, $('#redo').disabled], [true, true], 'nothing yet');
+        session.select(session.doc.size - 1);
+        ed.focus();
+        textInput(' two');
+        frames(1);
+        clickOn('#undo');
+        eq([session.text(), $('#undo').disabled, $('#redo').disabled], ['one', true, false], 'back');
+        clickOn('#redo');
+        eq([session.text(), document.activeElement !== $('#redo')], ['one two', true], 'and again');
     });
 
     test('finding', () => {

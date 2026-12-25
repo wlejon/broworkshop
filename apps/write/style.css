@@ -12,12 +12,13 @@ button:hover { background: var(--hover); }
 button.on { background: var(--on); }
 button:disabled { opacity: 0.4; cursor: default; }
 [role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-input, textarea { border: 1px solid var(--edge); border-radius: 5px; padding: 4px 7px; background: #fff; outline: none; }
-input:focus, textarea:focus { border-color: var(--accent); }
+input, textarea, select { border: 1px solid var(--edge); border-radius: 5px; padding: 4px 7px; background: #fff; outline: none; }
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 
 #bar { display: flex; align-items: center; gap: 2px; height: 40px; flex: none; padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
 #bar .line { width: 1px; height: 18px; margin: 0 7px; background: var(--line); }
 #bar .room { flex: 1; }
+.sign { font-size: 17px; line-height: 20px; }
 #file { display: flex; align-items: center; gap: 7px; font-weight: 600; max-width: 280px; }
 #file-name { overflow: hidden; text-overflow: ellipsis; }
 #file-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }

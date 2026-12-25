@@ -99,6 +99,7 @@ class App {
         const bar = { file: '#file', style: '#style-name', text: '#more-text', lists: '#lists', align: '#align', insert: '#insert', review: '#review' };
         for (const name in bar) $(bar[name]).addEventListener('click', (e) => openMenu(this, e.currentTarget, name));
         for (const b of $$('#bar [data-mark]')) b.addEventListener('click', () => ed.run(b.dataset.mark));
+        for (const what of ['undo', 'redo']) $(`#${what}`).addEventListener('click', () => { ed.session[what](); ed.focus(); });
         // The bar takes no focus from the text.
         $('#bar').addEventListener('mousedown', (e) => e.preventDefault());
 
@@ -153,6 +154,7 @@ class App {
     around() {
         const { ed, pages, margin } = this, on = ed.session.activeMarks;
         for (const b of $$('#bar [data-mark]')) b.classList.toggle('on', b.dataset.mark in on);
+        $('#undo').disabled = !ed.session.canUndo; $('#redo').disabled = !ed.session.canRedo;
         $('#style-name').textContent = styleOf(ed.session.block?.node);
         this.outline.update();
         this.stylesPane.update();

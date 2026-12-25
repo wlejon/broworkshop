@@ -153,7 +153,7 @@ export async function entryDialog(app) {
 
 export async function bookDialog(app) {
     const { settings } = app, own = !STYLES[settings.citeStyle];
-    const got = await ask('Book', [
+    const got = await ask('Numbers, language, citations', [
         { name: 'numbers', label: 'Number the headings', kind: 'check', value: settings.numbers },
         { name: 'floats', label: 'Fill the page before a figure that needs the next', kind: 'check', value: settings.floats },
         { name: 'author', label: 'Author', value: settings.author },
