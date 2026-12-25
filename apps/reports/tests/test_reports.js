@@ -45,10 +45,14 @@ test('a key point the numbers do not carry is told so where it is written, and i
 test('questions are added, changed, moved and removed, and all of it undone', () => {
     example('clinics'); frames(2); const before = JSON.stringify(state.doc);
     clickOn('#ask'); setValue('#q-by', 'left'); setValue('#q-of', 'median'); clickOn('#dialog .main'); frames(2);
-    eq(state.report.findings.length, 5); check(/left: yes/.test(state.report.findings[4].headline), state.report.findings[4].headline);
+    eq(state.report.findings.length, 5); check(/where left is yes than where it is no$/.test(state.report.findings[4].headline), state.report.findings[4].headline);
+    // The same once more is no other question.
+    clickOn('#ask'); setValue('#q-by', 'left'); setValue('#q-of', 'median'); clickOn('#dialog .main'); frames(2);
+    check($('#dialog') && /already/.test($('#dialog').textContent), 'the form says so'); eq(state.report.findings.length, 5);
+    clickOn(all('#dialog button').find((b) => b.textContent === 'Cancel')); frames(2);
     clickOn(all('.q')[0].querySelector('[title="Change"]')); eq($('#q-by').value, 'clinic'); setValue('#q-by', 'ahead');
-    all('#dialog .ticks input').find((t) => t.value === 'clinic').click(); clickOn('#dialog .main'); frames(2);
-    eq(kindOf(state.doc.questions[0], state.table), 'relate'); eq(state.doc.questions[0].given.join(), 'clinic');
+    all('#dialog .ticks input').find((t) => t.value === 'left').click(); clickOn('#dialog .main'); frames(2);
+    eq(kindOf(state.doc.questions[0], state.table), 'relate'); eq(state.doc.questions[0].given.join(), 'left');
     clickOn(all('.q')[0].querySelector('[title="Down"]')); frames(1); eq(state.doc.questions[1].by, 'ahead');
     clickOn(all('.q')[0].querySelector('[title="Remove"]')); frames(1); eq(state.report.findings.length, 4);
     for (let i = 0; i < 4; i++) clickOn('#undo');

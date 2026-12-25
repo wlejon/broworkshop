@@ -101,7 +101,10 @@ function faults() {
 }
 function showFinding(i) { const heads = [...$('sheet').querySelectorAll('.report [data-style="Asked"]')]; if (heads[i]) (heads[i].previousElementSibling || heads[i]).scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 function addPoint() {
-    change({ claims: [...(state.doc.claims || []), ''] });
+    // The first is added to the findings that stood there, which can then be changed or removed too.
+    const there = state.doc.claims || [];
+    change({ claims: [...(there.length ? there : state.report.findings.map((f) => `${f.headline}.`)), ''] });
+    $('sheet').scrollTop = 0;   // where they stand
     const all = $('side').querySelectorAll('.point textarea'); all[all.length - 1].focus();
 }
 
@@ -109,6 +112,8 @@ function addPoint() {
 const choice = (id, list, value) => { const s = h('select', { id }, list.map(([v, t]) => h('option', { value: v }, t))); if (value !== undefined && value !== null) s.value = value; return s; };
 const EVERY = [['1d', 'Each day'], ['1w', 'Each week'], ['1mo', 'Each month'], ['1q', 'Each quarter'], ['1y', 'Each year']];
 
+/** What makes two questions the same one. */
+const asks = (q) => JSON.stringify([q.about, q.by || null, q.of || 'mean', q.is ?? null, q.reduce || 'mean', q.given || []]);
 /** The form of a question: one that is there, or a new one. */
 async function question(i = -1) {
     const { table, doc } = state, was = doc.questions[i] || { about: doc.questions[0].about };
@@ -131,6 +136,7 @@ async function question(i = -1) {
     about.onchange = fit; by.onchange = options; fit(); by.value = was.by || (i < 0 ? reasons(table, was.about).find((k) => !doc.questions.some((q) => q.about === was.about && q.by === k)) || '' : ''); options();
     const made = await form(i < 0 ? 'New question' : 'Change question', i < 0 ? 'Add' : 'Change', [['What about', about], ['by', by], [null, more]], () => {
         const q = { about: about.value, ...(by.value ? { by: by.value } : {}), ...read() };
+        if (doc.questions.some((o, k) => k !== i && asks(o) === asks(q))) throw new Error('The report answers this already');
         // What cannot be answered is said in the form.
         try { change({ questions: i < 0 ? [...doc.questions, q] : replaced(doc.questions, i, q) }); } catch (e) { throw new Error(e.message.replace(/^report: /, '')); }
         return true;
