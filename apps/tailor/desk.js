@@ -100,7 +100,7 @@ export class Desk {
                     next = next.for(b);
                     said.push(`for ${b.name || { woman: 'a woman', man: 'a man', child: 'a child' }[b.kind]}, ${['chest', 'waist', 'hip', 'height'].filter((n) => b.from[n] === 'given').map((n) => `${n} ${cm(b[n])}`).join(', ')}`);
                 }
-                if (u.look) { next = next.change('', { fabric: this.dressed(next, { ...u.look, own: /striped|gingham/.test(`${lookOf(next.plan.fabric).name} ${u.look.cloth || ''}`) }) }); const f = next.plan.fabric; said.push(`in ${f.name}${f.print === 'plain' ? '' : `, ${f.print}`}`); }
+                if (u.look) { next = next.change('', { fabric: this.dressed(next, { ...u.look, own: /striped|gingham/.test(`${lookOf(next.plan.fabric).name} ${u.look.cloth || ''}`) }) }); const f = next.plan.fabric; said.push(`in ${u.look.called ? `${u.look.called} ` : ''}${f.name}${f.print === 'plain' ? '' : `, ${f.print}`}`); }
                 if (u.options) next = next.change('', u.options);
                 if (u.rest) { next = next.change(u.rest); said.push(u.rest); }
                 if (!said.length && !u.options) throw new Error('Nothing in that changes it');
