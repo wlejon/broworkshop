@@ -153,6 +153,10 @@ async function join() {
     settings.name = name;
     mesh.name = name;
     ui.join.disabled = true;
+    if (!(await bro.app.requestPermission('net'))) {
+        ui.join.disabled = false;
+        return tell('Talk may not use the network, and without it nobody can be found.');
+    }
     listen = listen || new Listen(volumeOf);
     useOutput();
     // The microphone is read and the network heard once a frame: not fewer of them behind another window.
@@ -333,11 +337,11 @@ function showTo(all) {
 /** Those who are there, before one joins: a face and a name each. */
 let shownThere = '';
 function showThere(all) {
-    const state = JSON.stringify(all.map((p) => p.name));
+    const looks = mesh.discovery.wanted, state = JSON.stringify([looks, ...all.map((p) => p.name)]);
     if (state === shownThere) return;
     shownThere = state;
     clear(ui.there).append(...(all.length ? all.map((p) => h('div.there', null, h('b', null, firstLetter(p.name)), h('span', null, p.name)))
-        : [h('span.soft', null, 'Nobody is here yet')]));
+        : [h('span.soft', null, looks ? 'Nobody is here yet' : 'Join to see who is here')]));
 }
 
 function sendFiles(id, files) {
@@ -484,7 +488,8 @@ window.addEventListener('beforeunload', () => mesh.close());
 ui.name.value = settings.name;
 if (!settings.name) ui.name.focus();
 if (bro.menu) bro.menu.hide();
-mesh.listen();
+// Who is there is seen before joining once the network is allowed; opening Talk does not ask for it.
+if (bro.app.permissions.granted.includes('net')) mesh.listen();
 show();
 
 /** For the page's test. */

@@ -33,7 +33,7 @@ The bars listen to every input while Settings is open. A Bluetooth headset may s
 | `sound/talkkey.js` | The key for any window |
 | `camera.js`, `settings.js`, `ui/`, `main.js` | The camera, what is remembered, the page |
 
-**Before joining** Talk only listens for announcements, so it can say who is there. It sends nothing and answers nobody. **After joining** it announces a name, an id made at the first start, and a port every two seconds.
+**Before joining** Talk only listens for announcements, so it can say who is there; until the network is allowed it does not even that, and Join asks for it. It sends nothing and answers nobody. **After joining** it announces a name, an id made at the first start, and a port every two seconds.
 
 **Connecting.** Of two machines the one with the lower id dials, and makes every offer, so two offers cannot cross. If its call does not come, the other one dials. An end whose connection broke says so with the connection's name, and the lead begins a new one at once. Places for sound and picture are agreed on at the start; talking then only puts a track in its place, which needs no new offer. No ICE servers are used, and candidates with addresses outside the home network are neither sent nor taken.
 
