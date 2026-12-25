@@ -4,6 +4,7 @@
 import { clear, h } from '/lib/kit/dom.js';
 import { ask, form, menu } from '/lib/kit/float.js';
 import { design } from '/lib/site/design.js';
+import { due, dueIn } from './due.js';
 import { isText } from './text.js';
 import { FORMS, change, fieldOf, headOf, insert, put, read, remove, setHead, take, titleOf, turn } from './blocks.js';
 
@@ -17,6 +18,7 @@ function timesOf(day, from, to) {
     return [['start', `${day}T${from}`], ['end', to ? `${to > from ? day : next()}T${to}` : '']];
 }
 let ids = 0;
+const toWrite = () => h('i.due', { title: 'Still has words it came with' }, 'to write');
 
 export class Side {
     /** `act`: now(), built(), page(), later(make, said), settle(), push(project, said, file), openPage(path), attempt(fn), pickPictures(several), picked(i). */
@@ -47,11 +49,12 @@ export class Side {
     // ---- Pages, and what is on one ----
 
     pages() {
-        const { act } = this, list = h('div.rows'), here = act.page(), more = h('button', { type: 'button', id: 'addpage', 'aria-haspopup': 'menu' }, '+ Page');
+        const { act } = this, list = h('div.rows'), here = act.page(), left = new Set(due(act.now()).map((d) => d.file)), more = h('button', { type: 'button', id: 'addpage', 'aria-haspopup': 'menu' }, '+ Page');
         const all = Object.entries(this.options?.collections || {}), lists = all.filter(([, c]) => c.layout !== 'event'), dates = all.filter(([, c]) => c.layout === 'event');
         more.onclick = () => { if (!all.length) { act.attempt(() => this.addPage()); return; } menu(more, [{ title: 'Page…', run: () => act.attempt(() => this.addPage()) }, ...lists.map(([name, c]) => ({ title: `New in "${c.title || name}"…`, run: () => act.attempt(() => this.addPage(name)) })), ...dates.map(([name]) => ({ title: 'Date…', run: () => act.attempt(() => this.addDate(name)) }))]); };
         for (const p of [...act.built()?.pages || []].filter((x) => x.file !== '/404.html').sort((x, y) => (x.path < y.path ? -1 : 1))) {
             const row = h(`button.row${p.path === here ? '.on' : ''}`, { type: 'button', title: p.path, dataset: { page: p.path }, onclick: () => act.attempt(() => { this.part = null; return act.openPage(p.path); }) }, h('span', { style: { paddingLeft: `${12 * Math.max(0, p.path.split('/').length - 3)}px` } }, p.path === '/' ? `${p.title} (first page)` : p.title));
+            if (p.path !== here && left.has(p.from)) row.append(toWrite());
             const dots = p.from && p.path !== '/' && h('button.dots', { type: 'button', 'aria-label': `What to do with ${p.title}`, 'aria-haspopup': 'menu' }, '⋯');
             if (dots) dots.onclick = () => menu(dots, [{ title: 'Remove', run: () => act.attempt(() => this.removePage(p)) }]);
             list.append(h('div.line', null, row, dots));
@@ -101,7 +104,7 @@ export class Side {
         if (!this.file) { this.box.append(h('h2', null, 'On this page'), h('p.quiet', null, 'This page is made of the posts in it')); return; }
         const list = h('div.rows', { id: 'parts' }), more = h('button', { type: 'button', id: 'addpart', 'aria-haspopup': 'menu' }, '+ Section'), row = (part, name, says) => h('div.line', null, h('button.row', { type: 'button', dataset: { part: String(part) }, onclick: () => this.open(part), onmouseenter: () => act.picked(part), onmouseleave: () => act.picked(null) }, h('span', null, name), h('small', null, says)));
         list.append(row('head', 'Title and summary', headOf(text).title));
-        read(text).parts.forEach((p, i) => list.append(row(i, FORMS[p.kind].name, titleOf(p))));
+        read(text).parts.forEach((p, i) => { const r = row(i, FORMS[p.kind].name, titleOf(p)); if (dueIn(p)) r.firstChild.append(toWrite()); list.append(r); });
         more.onclick = () => this.adding(more);
         this.box.append(h('h2', null, h('span', null, 'On this page'), more), list);
     }

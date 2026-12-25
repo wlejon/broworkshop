@@ -5,6 +5,7 @@
 import { check, clickOn, done, eq, frames, setValue, shot, test, text, throws, typeInto, waitFor } from '/lib/kit/test.js';
 import { build, mendProject, placeIn, sectionsOf } from '/app/text.js';
 import { FORMS, change, headOf, insert, put, read, remove, setHead, take, turn } from '/app/blocks.js';
+import { due } from '/app/due.js';
 import { TEMPLATES, begin } from '/app/templates.js';
 import { SAMPLES } from '/app/samples.js';
 
@@ -68,7 +69,8 @@ test('the look, for all pages', () => {
 test('saved, and published into a folder of its own', () => {
     const src = path.join(root, 'src'), out = path.join(root, 'web'); fs.mkdirSync(src); fs.mkdirSync(out); fs.writeFileSync(path.join(out, 'mine.txt'), 'x'); setPickedFiles(src);
     pick('#menu-file', 'Save'); waitFor(() => fs.existsSync(path.join(src, 'site.json')), 'saving'); eq(desk.folder, src); check(!/•/.test(text('#title')), 'nothing waits to be saved');
-    setPickedFiles(out); clickOn('#publish'); waitFor(() => /Published to/.test(text('#says')), 'publishing', 60000); check(fs.existsSync(path.join(out, 'harbour-cafe-website', 'index.html')) && fs.existsSync(path.join(out, 'mine.txt')), 'beside what was there'); shot('published');
+    clickOn('#publish'); waitFor(() => /still have the words/.test(text('#says')), 'the question'); shot('towrite'); clickOn('#acts button'); waitFor(() => side.part !== null && due(now())[0].part === side.part, 'the first of them'); eq(fs.readdirSync(out), ['mine.txt']);
+    setPickedFiles(out); clickOn('#publish'); frames(2); clickOn('#acts button:last-child'); waitFor(() => /Published to/.test(text('#says')), 'publishing', 60000); check(fs.existsSync(path.join(out, 'harbour-cafe-website', 'index.html')) && fs.existsSync(path.join(out, 'mine.txt')), 'beside what was there'); shot('published');
 });
 test('the text itself is typed, a mistake in it is said, and the page stays', () => {
     settled(site.sample('A boatyard'), 'the example'); clickOn('[data-tab="text"]'); frames(3); editor.value = editor.value.replace('Two boatbuilders', 'Three boatbuilders'); ready('the text', () => html().includes('Three boatbuilders'));
@@ -88,6 +90,13 @@ test('opened again, a page removed, saved', () => {
 });
 test('each kind of new site is sound', () => {
     for (const kind of TEMPLATES) { settled(site.begin(kind, { name: 'Ann: "Prints" & more', about: 'What: a try', mail: 'a@b.example' }), kind); const r = settled(site.judge().then(() => desk.report), `${kind}, all of it`); eq([kind, r.faults.filter((f) => f.severity !== 'note').map((f) => `${f.page} ${f.what}`)], [kind, []]); }
+});
+test('what is still as it came is known, and goes when it is written', () => {
+    for (const kind of TEMPLATES) check(due(begin(kind, { name: 'Ann', about: 'Prints', mail: 'a@b.example' })).length, kind);
+    eq(due(new Map(SAMPLES['A boatyard'])), [], 'a site somebody wrote has none');
+    const site = (body) => new Map([['index.md', `---\ntitle: T\n---\n\n${body}\n`]]), first = (kind) => `::: ${kind}\n${FORMS[kind].first}\n:::`;
+    eq(due(site(first('facts'))), [{ file: 'index.md', part: 0, count: 2 }]); eq(due(site(first('facts').replace('9 to 17', '8 to 12')))[0].count, 1); eq(due(site('Mine.\n\n::: facts\ntitle: When\n### Open\n- Monday: 8 to 12\n:::')), []);
+    eq(due(site(first('contact')))[0].count, 1, 'mail to nobody'); eq(due(site(first('contact').replace('you@example.org', 'a@b.example'))), []);
 });
 test('sections as forms: read, written, moved', () => {
     for (const [name, data] of SAMPLES['A boatyard']) if (/\.md$/.test(name)) for (const p of read(data).parts) if (p.kind !== 'text') eq(data.slice(p.from, p.to), put(p.kind, take(p.kind, p.body)));

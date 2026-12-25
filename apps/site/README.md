@@ -15,8 +15,11 @@ What would trouble a visitor stands under the page as short rows, with a mark at
 a width where it happens, and opens what it is about. **Fix … for me** puts right what has one right answer. **Publish**
 checks all pages and writes the finished site into a folder; with faults that would stop visitors it asks first.
 
-`main.js` is the page around it, `stage.js` the picture of the page, `side.js` the lists and forms, `blocks.js` a text as
-sections and back, `text.js` a folder of texts as a site.
+Sentences, hours and prices a new site or section came with are marked **to write** until they are changed, and before a
+site is published for the first time it asks about them.
+
+`main.js` is the page around it, `stage.js` the picture of the page, `side.js` the lists and forms, `due.js` what is still
+to write, `blocks.js` a text as sections and back, `text.js` a folder of texts as a site.
 
 ## The folder
 

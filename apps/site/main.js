@@ -14,6 +14,7 @@ import { FORMS, read, titleOf } from './blocks.js';
 import { Side } from './side.js';
 import { Stage } from './stage.js';
 import { TEMPLATES, begin } from './templates.js';
+import { due } from './due.js';
 import { build as buildNow, isText, mendProject, placeIn } from './text.js';
 import { SAMPLES } from './samples.js';
 
@@ -188,7 +189,8 @@ function list() {
     if (wrong) { box.hidden = false; box.append(found({ what: plainly(wrong), badge: 'Stops the page', tone: 'err', why: wrong })); return; }
     const all = report?.faults || [], real = all.filter((f) => f.severity !== 'note'), small = all.filter((f) => f.severity === 'note'), shown = desk.small ? all : real;
     box.hidden = !shown.length; if (!report) return;
-    if (real.length) app.status.set?.(''); else app.status.ok(report.pages === 1 ? 'No problems on this page' : `No problems on ${report.pages} pages`);
+    const left = due(now()).reduce((n, d) => n + d.count, 0), still = left ? ` · ${words(left, 'text')} of the site still to write` : '';
+    if (real.length) app.status.set?.(''); else app.status.ok(`${report.pages === 1 ? 'No problems on this page' : `No problems on ${report.pages} pages`}${still}`);
     if (!shown.length) return;
     let mends = 0; try { mends = mendProject(now(), desk.built).did.length; } catch { /* then nothing can be mended */ }
     const bar = h('div.bar', null, h('b', null, real.length ? words(real.length, 'fault') : 'No faults'), small.length ? h('button', { type: 'button', id: 'small', onclick: () => { desk.small = !desk.small; list(); } }, `${desk.small ? 'Hide' : 'Show'} ${words(small.length, 'small note')}`) : null, h('div.k-spacer'), mends ? h('button', { type: 'button', id: 'mend', onclick: () => attempt(mend) }, `Fix ${mends} for me`) : null);
@@ -286,8 +288,16 @@ async function publish(dir, { anyway = false } = {}) {
     return out;
 }
 const mineOut = () => { const dir = prefs.data.out[desk.folder || desk.name]; return dir && fs.existsSync(dir) ? dir : ''; };
-function publishing(elsewhere = false) {
+function publishing(elsewhere = false, sure = false) {
     return attempt(async () => {
+        settle();
+        // Asked before a site goes out for the first time: some may be left as they are on purpose.
+        const left = sure || mineOut() ? [] : due(now()), many = left.reduce((n, d) => n + d.count, 0);
+        if (left.length) {
+            const [{ file, part }] = left, first = desk.built?.pages.find((p) => p.from === file);
+            note(`${words(many, 'text')} still ${many === 1 ? 'has' : 'have'} the words the site came with.`, { bad: true, acts: [['Show the first', () => attempt(async () => { note(''); if (first) await openPage(first.path); tab('page'); side.open(part); })], ['Publish anyway', () => publishing(elsewhere, true)]] });
+            return;
+        }
         const chosen = (!elsewhere && mineOut()) || await pick(); if (!chosen) return;
         const dir = chosen === mineOut() ? chosen : roomIn(chosen, `${slug(desk.name) || 'site'}-website`), done = async (anyway) => { const out = await publish(dir, { anyway }); note(`Published to ${dir}: ${out.written.length ? `${words(out.written.length, 'file')} new or changed` : 'nothing had changed'}.`); };
         try { await done(false); } catch (e) { if (!e.faults) throw e; note(`${e.message}.`, { bad: true, acts: [['Publish anyway', () => attempt(() => done(true))]] }); }

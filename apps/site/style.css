@@ -21,6 +21,7 @@
 .row { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--k-text); text-align: left; }
 .row span { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--k-muted); font-size: 13px; }
+.row .due { flex: none; margin-left: auto; color: var(--k-warn); font-size: 13px; font-style: normal; }
 button.row:hover { background: var(--k-surface); }
 .row.on { background: var(--k-btn); }
 .dots { flex: none; width: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--k-muted); font-size: 16px; }
@@ -70,6 +71,7 @@ button.row:hover { background: var(--k-surface); }
 .note p { margin: 0; overflow-wrap: anywhere; }
 .note.bad { border-color: var(--k-err); }
 .note > button { flex: none; padding: 0 8px; border: 0; background: none; color: var(--k-muted); font-size: 18px; }
+.tries { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .tries button { margin-top: 8px; }
 .found { flex: none; max-height: 190px; overflow-y: auto; padding: 4px 8px 6px; border-top: 1px solid var(--k-border); }
 .found .bar { display: flex; align-items: center; gap: 10px; padding: 4px 10px; }
