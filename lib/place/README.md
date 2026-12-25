@@ -13,7 +13,8 @@ here.siteFor('a playground: shady, within 5 minutes of a school, must be quiet',
 ```
 
 Each question gives `{ sentences, text, assumed, map(options) }` and its own results. `map()` is a `bro.geo.map`; `options`
-go over its size, title, theme and box. No map data comes with it, and nothing here uses the network.
+go over its size, title, theme and box. `drawing(options)` gives the layers that map lays over the town, and `here.base` what lies under
+it, for a map of one's own. No map data comes with it, and nothing here uses the network.
 Places are `[lon, lat]`; a town or a part of a city is a good size.
 
 `new Place({ streets, buildings, things, heights, bounds, zone })` takes layers of `bro.geo` from anywhere, with OpenStreetMap's tags as
@@ -68,4 +69,4 @@ What the map does not have is taken as not there. What lies beyond its edge is u
 ../bro/build/Release/bro-headless.exe --grant declared,files lib-tests lib/place/examples/make.js
 ```
 
-Tests: `bash scripts/validate.sh --tests 'lib/place/tests/test_*.js'`.
+Tests: `bash scripts/validate.sh --tests 'lib/place/tests/test_*.js'`. The app is `apps/place`.

@@ -24,6 +24,7 @@ land.update({ ...camera, aspect: canvas.clientWidth / canvas.clientHeight }, dt,
 | `cover` | lists of `bro.geo.view` entries: areas of `wood`, `built` and `water`, lines of `rivers` |
 | `over`, `background` | entries drawn on the ground, tiles too; a `background` covers what grows there |
 | `buildings` | a layer of outlines, or a function from a box in degrees to one. `height`, `building:levels`, `roof:shape` and `building` are used; what is missing is guessed from size and kind |
+| `trees` | trees that are known one by one, `{ at, tall, across, evergreen }` in metres; then only they and the forests' stand, none along hedges or in gardens |
 | `labels` | `{ at, text, kind, rank }`, kind `city`, `town`, `village`, `peak` or `water` |
 | `center`, `bounds` | degrees; at most 1600 km of land are in one scene |
 | `steep`, `sea`, `when`, `finest` | heights so many times as high; whether 0 m and below is water; a Date; metres along the smallest tile (180) |
@@ -36,7 +37,7 @@ land.update({ ...camera, aspect: canvas.clientWidth / canvas.clientHeight }, dt,
   for the latitude, not the place's own.
 - Open land that is low and not steep is painted as fields between hedges, and built land as gardens and yards; they are made up,
   not the map's. Trees stand along the hedges, on commons and in gardens, not on houses or on the lines of `over`. That takes
-  `cover.wood`: without it no trees are drawn at all.
+  `cover.wood`: without it no trees are drawn but those of `trees`.
 - `roadRules(lat, kinds)` gives rules for lines as wide as they are in metres, with an edge on both sides.
 - Houses beyond 3 km are the same ones in larger meshes without shadows, up to 9 km; past that the ground has a town's colour.
 - `setSteep(n)`, `setOver({ over, background })`, `labels.setList(list)`, `labels.on`.
@@ -67,4 +68,4 @@ is a line of sight, with stretched heights too.
 | `flight.js`, `picture.js`, `ways.js` | flights, pictures and films |
 | `shaders/` | ground, fields, trees, houses, and the noise and snow they share |
 
-Tests: `bash scripts/validate.sh --tests 'lib/terrain3d/tests/test_*.js'`. The app is `apps/maps`, its 3D.
+Tests: `bash scripts/validate.sh --tests 'lib/terrain3d/tests/test_*.js'`. The apps are `apps/maps` and `apps/place`, their 3D.

@@ -1,0 +1,12 @@
+{
+  "title": "Tailor",
+  "id": "tailor",
+  "name": "Tailor",
+  "description": "Clothes from a sentence and your measures: see them worn, drag the pattern and the garment follows, choose cloth and print, and print the pattern in its true size",
+  "width": 1640,
+  "height": 980,
+  "minWidth": 1240,
+  "minHeight": 700,
+  "lib": "../../lib",
+  "permissions": ["files"]
+}

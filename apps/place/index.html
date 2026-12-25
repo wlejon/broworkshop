@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Place</title>
+  <link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+  <aside id="side">
+    <header>
+      <b id="name"></b>
+      <button id="open" title="Open OpenStreetMap data, GeoJSON, GPX or heights (Ctrl+O)">Open…</button>
+      <button id="fetch" title="Get a place from OpenStreetMap">Get…</button>
+    </header>
+    <form id="fetch-form" hidden>
+      <div class="line">
+        <input id="fetch-at" placeholder="Latitude, longitude" spellcheck="false" aria-label="Latitude, longitude">
+        <select id="fetch-wide" aria-label="How wide"><option value="1000">1 km</option><option value="1600" selected>1.6 km</option><option value="2600">2.6 km</option></select>
+        <button type="submit" class="main">Get it</button>
+      </div>
+      <p id="fetch-note" class="quiet"></p>
+    </form>
+    <form id="ask-form">
+      <input id="ask" placeholder="Ask, or say what to change" spellcheck="false" aria-label="Ask, or say what to change" autocomplete="off">
+    </form>
+    <div id="part" class="quiet" hidden></div>
+    <div id="changes" hidden></div>
+    <div id="answer" aria-live="polite"></div>
+  </aside>
+  <main id="stage">
+    <canvas id="map" tabindex="0" aria-label="Map"></canvas>
+    <div id="was-box" hidden><canvas id="was"></canvas><span>Before</span></div>
+    <div id="split" hidden title="Drag to compare"></div>
+    <canvas id="over"></canvas>
+    <div id="marks"></div>
+    <canvas id="land" hidden aria-label="The place in 3D"></canvas>
+    <nav id="tools">
+      <button data-tool="look" class="on" title="Click the map to see what is there">Look</button>
+      <i></i>
+      <button data-tool="path" title="Draw a new path">Path</button>
+      <button data-tool="trees" title="Plant a row of trees">Trees</button>
+      <button data-tool="close" title="Close a street">Close</button>
+      <button data-tool="building" title="Put up a building">Building</button>
+      <button data-tool="thing" title="Put a bench, a stop, a crossing or a shop">Put</button>
+      <i></i>
+      <button id="compare" title="Before and with the change, side by side" disabled>Compare</button>
+      <button id="terrain" title="In 3D (T)">3D</button>
+    </nav>
+    <div id="hint" class="card" hidden></div>
+    <section id="space" class="card" hidden></section>
+    <section id="card" class="card" hidden></section>
+    <div id="when" class="card" hidden></div>
+    <div id="scale"><span></span><b></b></div>
+    <div id="credit"></div>
+    <div id="note" hidden></div>
+  </main>
+  <script type="module" src="/app/main.js"></script>
+</body>
+</html>

@@ -51,6 +51,16 @@ Words that are not understood are an error that says what can be said.
 | `p.girth(measure, round, { least })` `p.opening(name, round, measure)` | what the room and the openings are looked at by |
 | `p.step(id, text, { sews, takes, hems, flat, after, minutes })` | in the order they are done |
 
+## By hand
+
+```js
+const { garment, said } = s.pull({ piece: 'front', edge: 'side' }, [1, 0]);     // cm; `s.grips` lists edges, corners, points of darts, a pocket
+```
+
+The other side of the seam moves along, facings and linings that were drafted over the piece too, and bands, collars and sleeves get as much longer as what they are sewn to: they are spread
+evenly along that edge. Where that cannot be done the seam is named by the checks. Hems, sleeves, flare and necklines change their option; everything else is kept as data
+in `plan.moves` and made again on every draft, so that it stays through `change` and `for`. `garment.lost` are the moves a draft has no place for.
+
 ## Knitting and quilts
 
 ```js
@@ -85,6 +95,9 @@ crooked cut.
 hang: small steps of position based dynamics on the CPU. It is its own, since a sheet of `bro.dynamics` takes its shape at rest from where its points are
 put, and has nothing that draws two edges together. `report` says where the cloth is stretched (more than 3 %, for a knit by what it gives), where it lies in folds, and how even the hem is.
 
+`drape.recut(pattern)` cuts what hangs otherwise where it hangs, and lets it settle: false when it is another garment or body. `solid(drape)` gives both halves as plain arrays, with
+places on the cloth for a print, colours for strain, and the lines of seams, for a worker to send.
+
 - One half is worked out and mirrored: laps, a zip and anything uneven are not in the picture.
 - Cloth does not meet other cloth: layers keep apart by their distance from the dummy, and gathers may go through each other. Facings, pockets (drawn as lines), ties and straps are left out;
   an apron and a bag are held where those would hold them.
@@ -92,5 +105,5 @@ put, and has nothing that draws two edges together. `report` says where the clot
 - Only the points of the cloth keep out of the dummy. In pictures the dummy is therefore drawn 1.2 cm further off, in a scene 0.8 cm slimmer, or it would come through between them.
 - The dummy has arms only for sleeves. A circle skirt and a gathered one begin in even folds, as many all round as were chosen, not found.
 
-`measures` has bodies, room and cloths; `curve` lines; `piece` pieces and patterns; `skirts`, `tops`, `darts`, `jacket`, `trousers`, `things` the drafts; `knit`; `quilt`; `blocks` options and words; `checks`; `lay`; `paper`; `guide` steps and the
+`measures` has bodies, room and cloths; `curve` lines; `piece` pieces and patterns; `skirts`, `tops`, `darts`, `jacket`, `trousers`, `things` the drafts; `knit`; `quilt`; `blocks` options and words; `hand` moves; `checks`; `lay`; `paper`; `guide` steps and the
 booklet; `figure`, `drape`, `picture`. Examples are in `examples/clothes.js`. Tests: `bash scripts/validate.sh --tests lib/tailor`.

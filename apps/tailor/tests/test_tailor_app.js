@@ -1,0 +1,130 @@
+// The page as a person uses it: a garment in words and from the list, measures, seams and points dragged, cloth and print, the lay,
+// the steps, strain, files, undo; and `tailor`, for agents. The shots are to be looked at.
+//
+// Run: bash scripts/validate.sh apps/tailor
+import { check, clickOn, done, eq, frames, near, press, setValue, shot, test, text, throws, typeInto, waitFor } from '/lib/kit/test.js';
+import { box } from '/lib/tailor/curve.js';
+import { tailor as draft } from '/lib/tailor/index.js';
+import { clothOf, PRINTS, tileOf } from '/app/prints.js';
+import { bodyFor, understand } from '/app/words.js';
+
+const { desk, pattern, space } = globalThis.__tailor, { tailor } = globalThis;
+const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-tailor-'));
+const reply = () => text('#log > div:first-child'), options = () => desk.garment.plan.options;
+const hung = (what = 'it hangs') => { waitFor(() => !desk.busy, what, 180000); check(!desk.trouble, desk.trouble); eq(desk.hung.garment === desk.garment, true, 'what hangs is what lies there'); frames(4); };
+/** Says a sentence as a person does. */
+function tell(s) { typeInto('#words', s); clickOn('#say button'); frames(2); check(reply().startsWith(s), reply()); return reply(); }
+function refused(s, how) { const before = desk.garment; tell(s); check(how.test(text('#log > div:first-child .bad')), text('#log > div:first-child')); check(desk.garment === before, 'it stays as it was'); }
+function drag(grip, by, { drop = true } = {}) {
+    const [x, y] = pattern.place(grip), k = pattern.lie.k, to = [x + by[0] * k, y - by[1] * k];
+    mouseMove(x, y); frames(1); mouseDown(x, y); frames(1); mouseMove((x + to[0]) / 2, (y + to[1]) / 2); frames(1); mouseMove(...to); frames(1);
+    if (drop) { mouseUp(...to); frames(3); }
+    return to;
+}
+function covered(id) { const c = document.getElementById(id).querySelector('canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 740) n++; return n / (d.length / 4); }
+
+waitFor(() => desk.garment, 'the first garment', 30000);
+
+await test('it opens with a half-circle skirt, worn', () => {
+    hung('the first garment hangs');
+    eq([desk.garment.plan.block, options().shape, options().pockets, desk.garment.pattern.fabric.name], ['skirt', 'half circle', true, 'linen']); eq(desk.garment.body.given, { waist: 68, hip: 96 });
+    check(/\d m of linen, 140 cm wide/.test(text('#amount')), text('#amount')); check(covered('pattern') > 0.1, `${covered('pattern')}`); check(text('#found').length > 10, text('#found')); shot('first');
+});
+await test('sentences are taken apart, or refused', () => {
+    const of = (s, has) => { const { do: d, block, who, look, rest } = understand(s, has); return [d, block, who, look, rest]; };
+    eq(of('a knee-length half-circle skirt with pockets, in linen, for 68 / 96'), ['make', 'skirt', { given: { waist: 68, hip: 96 } }, { cloth: 'linen' }, 'a knee-length half-circle with pockets']);
+    eq(of('a blue striped shirt for a man, chest 102, neck 40', 'skirt').slice(0, 3), ['make', 'shirt', { kind: 'man', given: { chest: 102, neck: 40 } }]);
+    eq(of('a loose T-shirt for a girl of 6')[2], { kind: 'child', height: 117 }); eq(of('a dress, size 42')[2], { size: 42 }); eq(of('trousers for 84 / 100')[2], { given: { waist: 84, hip: 100 } }); eq(of('a shirt for 100 / 86 / 100')[2], { given: { chest: 100, waist: 86, hip: 100 } });
+    eq(of('5 cm longer', 'skirt'), ['change', 'skirt', null, null, '5 cm longer']); eq(of('waist 72', 'skirt')[2], { given: { waist: 72 } }); eq(of('in dark green corduroy', 'skirt')[3].cloth, 'corduroy'); eq(of('gingham', 'skirt')[3], { print: 'gingham' });
+    eq(['undo', 'how much cloth?', 'as drafted'].map((s) => understand(s, 'skirt').do), ['undo', 'ask', 'drafted']);
+    eq(understand('take in the side of the back by 1.5 cm', 'skirt'), { do: 'pull', edge: 'side', piece: 'back', by: -1.5 }); eq(understand('let the side out 1 cm', 'skirt').by, 1);
+    throws(() => understand('something nice'), /Which garment/); eq(bodyFor({ given: { waist: 72 } }, draft('skirt', { waist: 68, hip: 96 }).body), { kind: 'woman', name: '', waist: 72, hip: 96 });
+    for (const s of [...tailor.examples.make]) check(understand(s).do === 'make', s);
+});
+await test('prints are even about their corner, so that they meet', () => {
+    for (const n of Object.keys(PRINTS)) {
+        const t = tileOf(clothOf('linen', { color: '#336699', print: n }));
+        if (!t) { eq(n, 'plain'); continue; }
+        const { width: w, height: H } = t.canvas, d = t.canvas.getContext('2d').getImageData(0, 0, w, H).data;
+        if (n === 'sprigs') continue;
+        let off = 0; for (let y = 0; y < H; y += 3) for (let x = 0; x < w; x += 3) off = Math.max(off, Math.abs(d[4 * (y * w + x)] - d[4 * (y * w + w - 1 - x)]));
+        check(off < 40, `${n}: ${off}`);
+    }
+});
+await test('a hem is dragged: the length follows, and the garment on the figure', () => {
+    const was = options().length, low = desk.hung.report.hem.low;
+    drag({ piece: 'front', edge: 'hem' }, [0, -8]);
+    // On a half circle the middle of the hem looks down and out.
+    check(options().length > was + 3 && options().length < was + 9, `${was} to ${options().length}`); check(/length is/.test(reply()), reply());
+    hung(); check(!desk.hung.anew, 'it was cut otherwise where it hung'); check(desk.hung.report.hem.low < low - 2, `${low} to ${desk.hung.report.hem.low}`); shot('longer');
+});
+await test('while a seam is held the garment follows; Escape lets it go', () => {
+    tell('a straight skirt for 74 / 98, in blue striped cotton'); hung();
+    const before = desk.garment, first = desk.hung;
+    const to = drag({ piece: 'front', edge: 'side' }, [2, 0], { drop: false });
+    check(pattern.pulling && /let out/.test(pattern.pulling.tag.text), 'the label by the hand'); waitFor(() => desk.hung !== first, 'the figure follows', 60000); check(desk.hung.garment !== before); shot('held');
+    press('Escape'); mouseUp(...to); frames(2); check(desk.garment === before && !pattern.pulling, 'it is as it was'); hung();
+});
+await test('a side is dragged: back and waistband follow; keys, and undo', () => {
+    const g = desk.garment, hip = () => desk.garment.pattern.girths.find((k) => k.where === 'hip').garment, was = hip(), at = desk.at;
+    drag({ piece: 'front', edge: 'side' }, [1.5, 0]);
+    check(hip() > was + 3, `${was} to ${hip()}`); eq(desk.garment.checks.seams, []); eq(desk.garment.plan.moves.length, 1); shot('side');
+    press('ArrowRight'); frames(2); eq(desk.at, at + 2); eq(desk.garment.plan.moves.length, 1);
+    clickOn('#undo'); clickOn('#undo'); frames(2); check(desk.garment === g); clickOn('#redo'); frames(2); check(hip() > was + 3); hung();
+});
+await test('the point of a dart, and a pocket', () => {
+    tell('a straight skirt for 74 / 98, in blue striped cotton');
+    const dart = desk.garment.grips.find((g) => g.dart !== undefined), depth = () => desk.garment.pattern.get(dart.piece).takes[dart.dart].depth, was = depth();
+    drag(dart, [0, -2.5]); near(depth(), was + 2.5, 0.4); check(/dart/.test(reply()), reply());
+    tell('with pockets'); const low = () => box(desk.garment.pattern.pockets.ring).lo[1], y = low();
+    // Taken hold of within its outline.
+    const b = box(desk.garment.pattern.pockets.ring), r = document.querySelector('#pattern .top').getBoundingClientRect(), [x, z] = pattern.pixels('front', [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2]), X = r.left + x, Y = r.top + z, k = pattern.lie.k;
+    mouseMove(X, Y); mouseDown(X, Y); frames(1); mouseMove(X, Y + 3 * k); frames(1); mouseUp(X, Y + 3 * k); frames(2);
+    near(low(), y - 3, 0.5); hung();
+});
+await test('measures by hand; one that is cleared is worked out again', () => {
+    setValue('#measures input[aria-label="waist"]', 80); eq(desk.garment.body.waist, 80); eq(desk.garment.body.hip, 98); hung();
+    setValue('#measures input[aria-label="height"]', 180); eq(desk.garment.body.height, 180); setValue('#measures input[aria-label="height"]', ''); check(desk.garment.body.from.height !== 'given'); eq(desk.person, desk.garment.body);
+    setValue('#measures input[aria-label="length"]', 50); eq(options().length, 50); hung(); shot('measures');
+});
+await test('cloth, print and colour: worn, laid, and the stripes matched', () => {
+    tell('a striped shirt for a man, chest 102, neck 40, arm 66'); clickOn('#prints button[data-print="check"]'); frames(2); eq(desk.garment.pattern.fabric.repeat, [10, 10]);
+    clickOn('#colours button[aria-label="green"]'); setValue('#cloths', 'flannel'); eq([desk.garment.pattern.fabric.name, desk.garment.pattern.fabric.print, desk.garment.plan.fabric.color], ['flannel', 'check', tailor.colours.green]);
+    clickOn('#tabs button[data-tab="cloth"]'); frames(3); check(covered('cloth') > 0.15); shot('cloth');
+    for (const q of desk.garment.lay.placed) if (q.piece.match) { const at = q.to(q.piece.match); for (const i of [0, 1]) near(at[i] / 10 - Math.round(at[i] / 10), 0, 1e-6, `${q.name} on the checks`); }
+    check(/m of flannel/.test(text('#amount'))); clickOn('#tabs button[data-tab="pattern"]'); hung(); shot('shirt'); space.turning = false; space.face(0.9); frames(4); shot('shirt-side', '#space');
+});
+await test('the steps in order, each with its drawing', () => {
+    clickOn('#tabs button[data-tab="sewing"]'); frames(3);
+    eq(document.querySelectorAll('.step').length, desk.garment.pattern.steps.length); eq(document.querySelectorAll('.step svg').length, desk.garment.pattern.steps.length); check(/To buy/.test(text('#sewing'))); shot('sewing'); clickOn('#tabs button[data-tab="pattern"]');
+});
+await test('strain where it is tight, and what is refused', () => {
+    tell('a close skirt for 74 / 98 in denim'); drag({ piece: 'front', edge: 'side' }, [-2.6, 0]); hung();
+    check(desk.garment.problems.some((s) => /hip/.test(s)), desk.garment.problems.join(' ')); check(!document.querySelector('#whole').hidden); setValue('#strain', true); frames(4); check(space.strain && !document.querySelector('#scale').hidden); shot('strain'); setValue('#strain', false);
+    refused('with a hood', /not understood/); refused('with long sleeves', /not something that a skirt has/); refused('zip of 900', /./);
+});
+await test('questions', () => {
+    check(/m of denim/.test(tell('how much cloth does it take?'))); check(/Room:/.test(tell('where is it tight?'))); check(/sewing/.test(tell('how long does it take?'))); check(/To buy/.test(tell('what is there to buy?'))); check(/hip 98/.test(tell('what measures is it for?')));
+});
+await test('each of the list', () => {
+    for (const name of tailor.garments) { setValue('#samples', name); frames(2); eq(desk.garment.plan.block, name); hung(name); shot(name.toLowerCase().replace(/\W+/g, '-')); }
+    setValue('#samples', 'Summer dress'); hung(); eq(desk.garment.name, 'Summer dress'); shot('summer-dress');
+});
+await test('files: the pattern in its true size, and the garment again', () => {
+    tailor.say('a knee-length skirt for 74 / 98'); tailor.drag({ piece: 'front', edge: 'side' }, [1, 0]);
+    const at = (s) => path.join(dir, s), ring = JSON.stringify(desk.garment.pattern.get('front').ring());
+    for (const s of ['a.pdf', 'a.svg', 'a.dxf', 'a.json', 'a.html']) { tailor.save(at(s)); check(fs.statSync(at(s)).size > 500, s); }
+    check(fs.readFileSync(at('a.pdf')).subarray(0, 5).toString() === '%PDF-'); const [, w] = /<svg[^>]* width="([\d.]+)mm"/.exec(fs.readFileSync(at('a.svg'), 'utf8')), [, v] = /viewBox="\S+ \S+ (\S+)/.exec(fs.readFileSync(at('a.svg'), 'utf8')); eq(Number(w), Number(v), 'a millimetre is a millimetre');
+    check(/POLYLINE/.test(fs.readFileSync(at('a.dxf'), 'utf8'))); tailor.choose('apron'); tailor.open(at('a.json')); eq(JSON.stringify(desk.garment.pattern.get('front').ring()), ring);
+    throws(() => tailor.save(at('a.doc')), /not \.doc/); fs.writeFileSync(at('b.json'), '{}'); throws(() => tailor.open(at('b.json')), /no pattern/);
+});
+await test('for agents', async () => {
+    check(tailor.grips.some((g) => g.piece === 'front' && g.edge === 'side')); throws(() => tailor.drag({ piece: 'hood', edge: 'side' }, [1, 0]), /nothing to drag/); throws(() => tailor.say('with a hood'), /not understood/);
+    check(/8/.test(tailor.set({ flare: 8 }))); eq(options().flare, 8); check(/Steps/.test(tailor.describe())); tailor.undo(); check(options().flare !== 8);
+    hung();
+    for (const v of ['front', 'side', 'back', 'cloth', 'pattern']) { const p = path.join(dir, `${v}.png`); check((await tailor.view(v, { path: p })).includes(p)); check(fs.statSync(p).size > 3000, v); }
+    check(/turn|From|pulls|sag/.test(await tailor.view('back', { strain: true }))); check(space.strain); await tailor.view('front', { strain: false });
+});
+
+fs.rmSync(dir, { recursive: true, force: true });
+done('apps/tailor');
