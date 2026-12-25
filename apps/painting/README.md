@@ -7,7 +7,7 @@ can be watched being made.
   pastel, pen and marker; smudge, blend, rubber and scrape work on what is there. Each comes with its own
   brush and size; any brush can be taken instead. Below them is a stroke of the brush in the hand, and on the
   page a ring as large as it.
-- **Colour** is mixed from eight pigments by their sliders, by choosing any colour, or from a place on the page
+- **Colour** is mixed from twelve pigments by their sliders, by choosing any colour, or from a place on the page
   (**From page**, or Alt held), which gives the nearest mixture and its recipe. The colours painted with are kept.
 - **Photo** puts a picture beside the page to paint from (one can also be dropped there). A click on it puts its colour
   on the brush, the views show it as they show the page, and a saved painting opens with it again.
