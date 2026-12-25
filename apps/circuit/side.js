@@ -1,7 +1,7 @@
 // apps/circuit/side.js: the right side: the displays and servos of the circuit as they are seen, its buttons, knobs, sensors
 // and supplies to be pressed and turned while it runs, and the part that is picked, with its value.
 
-import { isGround, nearest, mark, show } from '/lib/circuit/index.js';
+import { isGround, nearest, mark, partNamed, partNames, show } from '/lib/circuit/index.js';
 import { clear, h, trackDrag } from '/lib/kit/dom.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 
@@ -20,12 +20,12 @@ export class Side {
 
     /** Built anew where there are other parts, or other values of them. */
     show() {
-        const { desk, el } = this, { d } = desk.now, parts = [...d.parts.values()], of = JSON.stringify([parts.filter((p) => ['SW', 'RV'].includes(p.kind) || p.def.light || ['DS18B20', 'OLED-128x64', 'servo'].includes(p.def.name)).map((p) => [p.ref, desk.stands(p.ref)]), [...d.supplies].map(([n]) => [n, desk.stands(n)])]);
+        const { desk, el } = this, { d } = desk.now, parts = [...d.parts.values()], of = JSON.stringify([parts.filter((p) => ['SW', 'RV'].includes(p.kind) || p.def.light || ['DS18B20', 'OLED-128x64', 'servo'].includes(p.def.name)).map((p) => [p.ref, desk.stands(p.ref)]), [...d.supplies].map(([n]) => [n, desk.stands(n), d.nets().has(n)])]);
         if (of !== this.of) {
             this.of = of; clear(el.controls); clear(el.screens); this.pushes.clear(); this.looks = [];
             const add = (...list) => el.controls.append(...list), pushed = parts.filter((p) => p.kind === 'SW'), light = parts.filter((p) => p.def.light), knobs = parts.filter((p) => p.kind === 'RV'), warm = parts.filter((p) => p.def.name === 'DS18B20'), feeds = [...d.supplies.keys()].filter((n) => !isGround(n) && d.nets().has(n));
             for (const p of parts) if (p.def.name === 'OLED-128x64' || p.def.name === 'servo') this.look(p);
-            if (pushed.length + light.length + knobs.length + warm.length + feeds.length) add(h('h2', null, 'Press and turn'));
+            if (pushed.length + light.length + knobs.length + warm.length + feeds.length) add(h('h2', null, 'Try it'));
             for (const { ref } of pushed) {
                 const b = h('button.push', { type: 'button', dataset: { of: ref } }, `Press ${ref}`);
                 b.addEventListener('mousedown', () => { this.on.press(ref, true); trackDrag(null, () => setTimeout(() => this.on.press(ref, false), 60)); });
@@ -77,12 +77,15 @@ export class Side {
         const { unit } = p.def, what = p.value !== null && unit ? mark(p.value, unit) : p.def.name, field = h('input', { type: 'text', value: what, 'aria-label': `What ${ref} is` });
         field.onkeydown = (e) => { if (e.key === 'Enter') field.blur(); };
         field.onchange = () => { if (field.value.trim() !== what) on.attempt(() => desk.value(ref, field.value.trim())); };
-        box.append(h('h2', null, `${ref}, ${p.def.say}`), h('div.edit', null, field));
+        // Those with the same pins can stand in its place.
+        const pins = (d) => d.pins.map((q) => q.name).sort().join(), like = unit ? [] : partNames().map((n) => partNamed(n)).filter((d) => d.kind === p.def.kind && !!d.led === !!p.def.led && pins(d) === pins(p.def));
+        const choice = like.length > 1 && h('select', { 'aria-label': `What ${ref} is`, onchange: () => on.attempt(() => desk.value(ref, choice.value)) }, like.map((d) => h('option', { value: d.name }, d.led ? d.say : `${d.name}, ${d.say}`)));
+        if (choice) choice.value = p.def.name;
+        box.append(h('h2', { title: p.def.say }, `${ref}, ${p.def.say}`), unit || choice ? h('div.edit', null, choice || field) : '');
         if (unit && p.value > 0 && ['R', 'C', 'L', 'RV'].includes(p.kind)) {
             const middle = Math.log10(p.value), fit = (v) => nearest(10 ** v, p.kind === 'R' ? 'E24' : 'E12');
             box.append(slider(`${ref} value`, { min: (middle - 1.5).toFixed(3), max: (middle + 1.5).toFixed(3), step: 0.01, at: middle.toFixed(3), say: (v) => show(Math.abs(v - middle) < 0.006 ? p.value : fit(v), unit), input: (v) => { const x = fit(v); field.value = mark(x, unit); on.attempt(() => desk.attempt(ref, x)); }, change: (v) => on.attempt(() => desk.value(ref, mark(fit(v), unit))) }));
         }
-        box.append(h('p', null, p.pins.map((q) => `${q.name === q.n ? `Pin ${q.n}` : q.name}: ${p.nets.get(q.n) || (p.open.has(q.n) ? 'open' : 'nothing')}`).join(', ')));
         box.append(h('div.row', null, h('button', { type: 'button', onclick: () => on.sheet().turn() }, 'Turn'), h('button', { type: 'button', onclick: () => on.sheet().turn(true) }, 'Mirror'), h('button', { type: 'button', onclick: () => on.attempt(() => desk.remove(ref, { byHand: true })) }, 'Remove')));
     }
 }

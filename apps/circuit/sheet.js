@@ -15,14 +15,14 @@ export const volts = (v) => show(Math.abs(v) < 1e-4 ? 0 : v, 'V');
 export const INKS = ['#c2410c', '#1d4ed8', '#047857', '#a21caf', '#a16207', '#0e7490'];
 
 export class Sheet {
-    /** `on` has what is done: move(name, to), join(a, b), unjoin(end), probe(net), pick(ref), press(ref, down), attempt(fn), note(text). */
+    /** `on` has what is done: move(name, to), join(a, b), unjoin(end), probe(net), pick(ref), press(ref, down), attempt(fn), note(text), menu(e, under). */
     constructor(canvas, desk, on) {
-        this.canvas = canvas; this.desk = desk; this.on = on; this.view = { x: 0, y: 0, k: 1 }; this.picked = null; this.hover = null; this.rope = null; this.fresh = true; this.trial = null; this.marked = [];
+        this.canvas = canvas; this.desk = desk; this.on = on; this.view = { x: 0, y: 0, k: 1 }; this.picked = null; this.hover = null; this.rope = null; this.fresh = true; this.trial = null; this.marked = []; this.whole = true;
         canvas.addEventListener('mousedown', (e) => this.down(e));
         canvas.addEventListener('mousemove', (e) => { if (!this.busy) this.point(e); });
         canvas.addEventListener('mouseleave', () => { if (!this.busy) { this.hover = null; this.draw(); on.note(''); } });
         canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-        canvas.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = localPoint(canvas, e), v = this.view, k = Math.max(0.25, Math.min(5, v.k * Math.exp(-e.deltaY * 0.0012))); v.x = x - (x - v.x) * k / v.k; v.y = y - (y - v.y) * k / v.k; v.k = k; this.draw(); }, { passive: false });
+        canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.whole = false; const [x, y] = localPoint(canvas, e), v = this.view, k = Math.max(0.25, Math.min(5, v.k * Math.exp(-e.deltaY * 0.0012))); v.x = x - (x - v.x) * k / v.k; v.y = y - (y - v.y) * k / v.k; v.k = k; this.draw(); }, { passive: false });
     }
     get drawing() { return this.trial || this.desk.drawing; }
     /** The place on the grid that is at a place of the canvas, and back. */
@@ -32,9 +32,13 @@ export class Sheet {
     /** All of it in the middle. */
     fit() {
         const { w, h } = fitCanvas(this.canvas), { picture: p, origin: o } = this.drawing, k = Math.min(2.2, (w - 12) / p.width, (h - 12) / p.height);
+        this.whole = true; this.size = `${w} ${h}`;
         this.view = { k, x: (w - p.width * k) / 2 + o[0] * G * k, y: (h - p.height * k) / 2 + o[1] * G * k };
         this.draw();
     }
+
+    /** Whole again where the room for it has changed, and nobody has looked nearer since. */
+    refit() { const { w, h } = fitCanvas(this.canvas); if (this.whole && this.size !== `${w} ${h}`) this.fit(); else this.draw(); }
 
     // ---- What is under the pointer ----
 
@@ -66,8 +70,8 @@ export class Sheet {
     /** A few words about what is there. */
     say({ pin, sign, wire }) {
         const { run } = this.desk, has = (n) => { try { return run ? `, ${volts(run.v(n))}` : ''; } catch { return ''; } };
-        if (pin) return `${pin.ref} ${pin.name}: ${pin.net ? `${pin.net}${has(pin.net)}. Drag to join it, click to probe it, right button to take it off` : 'joined to nothing; drag to another pin or wire'}`;
-        if (wire) return `${wire.net}${has(wire.net)}. Click to place a probe or to take it off`;
+        if (pin) return `${pin.ref} ${pin.name}: ${pin.net ? `${pin.net}${has(pin.net)}. Drag to join it, click to see its voltage` : 'joined to nothing; drag to another pin or wire'}`;
+        if (wire) return `${wire.net}${has(wire.net)}. Click to see its voltage, or to hide it`;
         if (!sign || sign.unit.shape === 'flag') return sign ? sign.net : '';
         const { part } = sign;
         let more = '';
@@ -79,12 +83,12 @@ export class Sheet {
 
     down(e) {
         const { canvas, desk, on } = this, from = localPoint(canvas, e), at = this.grid(from), u = this.under(at), far = (p) => Math.hypot(p[0] - from[0], p[1] - from[1]);
-        if (e.button === 2) { if (u.pin && u.pin.net) on.attempt(() => on.unjoin(u.pin)); return; }
+        if (e.button === 2) { on.menu(e, u); return; }
         const held = (move, up) => { this.busy = true; trackDrag((m) => move(localPoint(canvas, m)), (m) => { this.busy = false; up(localPoint(canvas, m)); }); };
         if (e.button === 1 || (!u.pin && !u.sign && !u.wire)) {
             const v = { ...this.view };
             if (e.button !== 1) this.pick(null);
-            held((p) => { this.view.x = v.x + p[0] - from[0]; this.view.y = v.y + p[1] - from[1]; this.draw(); }, () => {});
+            held((p) => { this.whole = false; this.view.x = v.x + p[0] - from[0]; this.view.y = v.y + p[1] - from[1]; this.draw(); }, () => {});
             return;
         }
         if (u.pin || u.wire) {
@@ -118,7 +122,12 @@ export class Sheet {
     turn(mirror = false) { const s = this.picked && this.signOf(this.picked); if (!s) return; const q = s.sign.quarters || 0; this.on.attempt(() => this.on.move(s.name, mirror ? { mirror: !s.mirror, turn: q } : { turn: (q + 1) % 4, mirror: !!s.mirror })); }
     /** Whether a place of the page is on the sheet, and where on the grid. */
     drop(e) { const r = this.canvas.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null; const at = this.grid(localPoint(this.canvas, e)); return { at: at.map(Math.round), end: this.under(at) }; }
-    middle() { const { w, h } = fitCanvas(this.canvas); return this.grid([w / 2, h / 2]).map(Math.round); }
+    /** The free place that is nearest to the middle. */
+    middle() {
+        const { w, h } = fitCanvas(this.canvas), from = this.grid([w / 2, h / 2]).map(Math.round), taken = ([x, y]) => this.drawing.signs.some((s) => x + 5 > s.x + s.box[0] && x - 5 < s.x + s.box[2] && y + 4 > s.y + s.box[1] && y - 4 < s.y + s.box[3]);
+        for (let r = 0; r < 60; r += 2) for (let a = 0; a < 16; a++) { const at = [Math.round(from[0] + 1.6 * r * Math.cos(a * Math.PI / 8)), Math.round(from[1] + r * Math.sin(a * Math.PI / 8))]; if (!taken(at)) return at; }
+        return from;
+    }
 
     // ---- The drawing ----
 
@@ -149,7 +158,7 @@ export class Sheet {
         if (at) ring(c, at.at, 5, '#1d4ed8');
         if (this.rope) { const { from, to, good } = this.rope; c.strokeStyle = good ? '#1d4ed8' : '#8a939c'; c.lineWidth = 1.6; c.setLineDash(good ? [] : [5, 4]); c.beginPath(); c.moveTo(from[0] * G, from[1] * G); c.lineTo(to[0] * G, to[1] * G); c.stroke(); c.setLineDash([]); }
         c.restore();
-        if (!s.signs.length) { c.fillStyle = '#5b6670'; c.font = '15px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('Drag parts here from the row above, and wires from pin to pin.', w / 2, h / 2); c.textAlign = 'start'; }
+        if (!s.signs.length) { c.fillStyle = '#5b6670'; c.font = '15px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('Drag parts here, then draw wires from pin to pin.', w / 2, h / 2); c.textAlign = 'start'; }
     }
     /** Where a probe sits: on the longest level piece of the wire, else at a pin that has the net's name beside it. */
     seat(s, net) {

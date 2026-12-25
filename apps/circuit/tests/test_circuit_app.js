@@ -10,11 +10,11 @@ import { recipeOf } from '/app/recipes.js';
 import { Run } from '/app/run.js';
 import { EXAMPLES, respond } from '/app/words.js';
 
-const { desk, sheet, scope, board } = globalThis.__circuit, { circuit } = globalThis;
+const { desk, sheet, scope, board, starting } = globalThis.__circuit, { circuit } = globalThis;
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-circuit-'));
-const reply = () => text('#log > div:first-child');
+const reply = () => text('#answer');
 /** Says a sentence as a person does, and waits for what comes of it. */
-function tell(s, ms = 120000) { typeInto('#words', s); clickOn('#say button'); waitFor(() => reply().startsWith(s) && document.querySelectorAll('#log > div:first-child p').length > 1, `${s} (${text('#status')})`, ms); frames(2); return reply().slice(s.length); }
+function tell(s) { let over = false; const box = document.querySelector('#words'); typeInto('#words', s); box.focus(); frames(1); keyDown('Enter'); keyUp('Enter'); waitFor(() => { over = over || box.value === '' || document.querySelector('#note').classList.contains('bad'); return over; }, s); box.blur(); frames(2); return reply(); }
 const halt = () => { if (desk.wish) clickOn('#run'); check(!desk.wish, 'it stands still'); };
 /** Where a pin is on the page. */
 function pinAt(ref, name) { const s = sheet.signOf(ref), n = desk.now.d.part(ref).find(name)[0].n, p = s.sign.pins.find((q) => q.n === n), r = document.querySelector('#sheet').getBoundingClientRect(), [x, y] = sheet.spot([s.x + p.x, s.y + p.y]); return [r.left + x, r.top + y]; }
@@ -25,7 +25,8 @@ waitFor(() => desk.now && desk.run, 'the first circuit', 30000);
 frames(3);
 
 await test('it opens with the lamp for the dark, which runs', () => {
-    check(/Lamp for the dark/.test(text('#title')), text('#title')); check(desk.wish && desk.run.rig, desk.trouble); eq(desk.now.probes, ['light', 'lamp']); eq(desk.faults.map((f) => f.says), []); check(document.querySelector('#wrong').hidden, 'nothing is wrong');
+    localStorage.removeItem('circuit.v1'); starting(); frames(2); check(document.querySelector('#body').hidden, 'nothing but what to begin with'); shot('start'); clickOn([...document.querySelectorAll('#start button')].find((b) => b.textContent === 'Lamp for the dark')); frames(3);
+    check(/Lamp for the dark/.test(text('#title')), text('#title')); check(desk.wish && desk.run.rig, desk.trouble); eq(desk.now.probes, ['light', 'lamp']); eq(desk.faults.map((f) => f.says), []); check(!text('#wrong'), 'nothing is wrong');
     check(document.querySelector('#controls [data-of="LDR1"]') && document.querySelector('#controls [data-of="VCC"]'), 'the light and the supply can be turned'); frames(5); check(desk.run.t > 0, 'time goes on'); shot('first'); halt();
 });
 await test('every circuit in words is right as it comes, and is drawn', () => {
@@ -47,7 +48,7 @@ await test('in the light the lamp is out, in the dark it comes up over a second'
     check(some < all && all > 4e-3, `${some} A, then ${all} A in the dark`); check(circuit.v('light') < 1, `${circuit.v('light')} V`); eq(circuit.check().problems, []); frames(2); shot('dark');
 });
 await test('what is not understood is refused with examples', () => {
-    const said = tell('make me a sandwich'); check(/Not understood/.test(said) && /lamp/.test(said), said); check(document.querySelector('#log .bad'), 'in red'); check(/no part "R99"/.test(tell('take R99 out')), reply()); tell('what is wrong?'); check(!/sandwich/.test(text('#log')), 'what was refused goes away');
+    const said = tell('make me a sandwich'); check(/Not understood/.test(said) && /lamp/.test(said), said); check(document.querySelector('#note.bad'), 'in red'); check(/no part "R99"/.test(tell('take R99 out')), reply()); tell('what is wrong?'); check(!/R99/.test(reply()), 'what was refused goes away');
 });
 await test('a value is changed by words and by its slider while it runs', () => {
     tell('a red light'); halt(); circuit.run(0.01); const { run } = desk, before = circuit.part('D1').amps; near(before, 8e-3, 3e-3);
@@ -55,11 +56,11 @@ await test('a value is changed by words and by its slider while it runs', () => 
     sheet.pick('R1'); frames(1); const bar = document.querySelector('#part input[type=range]'); setValue(bar, Math.log10(1000)); eq(desk.now.d.part('R1').value, 1000); check(desk.run === run, 'still the same run'); clickOn('#undo'); eq(desk.now.d.part('R1').value, 2200); sheet.pick(null);
 });
 await test('drawn by hand: parts are dragged onto the sheet and wired', () => {
-    clickOn('#empty'); frames(2); eq(desk.now.d.parts.size, 0); shot('empty');
+    clickOn('#new'); frames(1); clickOn([...document.querySelectorAll('#menu .row')][0]); frames(2); eq(desk.now.d.parts.size, 0); shot('empty');
     const r = document.querySelector('#sheet').getBoundingClientRect(), at = (u, v) => [r.left + u * r.width, r.top + v * r.height];
     drag(button('Resistor'), at(0.35, 0.4)); drag(button('LED'), at(0.6, 0.4)); eq([...desk.now.d.parts.keys()], ['R1', 'D1']); frames(2);
     drag(pinAt('R1', '2'), pinAt('D1', 'A')); const net = desk.now.d.part('R1').net('2'); check(net && net === desk.now.d.part('D1').net('A'), 'they are joined');
-    drag(button('VCC'), pinAt('R1', '1')); drag(button('GND'), pinAt('D1', 'K')); eq([desk.now.d.part('R1').net('1'), desk.now.d.part('D1').net('K')], ['VCC', 'GND']); eq(desk.faults.filter((f) => f.level === 'wrong').map((f) => f.says), []); shot('by-hand');
+    drag(button('Plus'), pinAt('R1', '1')); drag(button('Ground'), pinAt('D1', 'K')); eq([desk.now.d.part('R1').net('1'), desk.now.d.part('D1').net('K')], ['VCC', 'GND']); eq(desk.faults.filter((f) => f.level === 'wrong').map((f) => f.says), []); shot('by-hand');
     // It runs from the VCC of the sheet; for a board it is offered a plug.
     circuit.run(0.01); check(circuit.part('D1').amps > 1e-4, `${circuit.part('D1').amps} A`); const bare = desk.faults.findIndex((f) => f.kind === 'plug'); check(bare >= 0, 'nothing brings VCC'); circuit.mend(bare); eq(desk.now.d.part('J1').net('VBUS'), 'VCC'); check(!desk.faults.some((f) => f.kind === 'plug'), 'now it is brought'); clickOn('#undo'); frames(1);
     // A sign is moved; what it is joined to stays.
@@ -71,7 +72,7 @@ await test('drawn by hand: parts are dragged onto the sheet and wired', () => {
 });
 await test('what is wrong is said in a sentence and mended', () => {
     circuit.set('title Wrong\nsupply VCC 5V\nJ1 USB-5V VCC GND\nD1 LED-red VCC GND\nU1 NE555 GND=GND TRIG=cap OUT=out RESET=VCC CTRL=ctrl THRES=cap DISCH=dis VCC=VCC\nR1 10k VCC dis\nR2 47k dis cap\nC1 10u cap GND\nC2 10n ctrl GND\nR3 1k out x');
-    frames(2); check(!document.querySelector('#wrong').hidden, 'it is shown'); check(/LED|limit|conducts/.test(text('#faults')), text('#faults')); check(document.querySelectorAll('#faults button').length >= 2, 'mends'); shot('wrong');
+    frames(2); check(/Short circuit/.test(text('#wrong')) && /D1/.test(text('#wrong')), text('#wrong')); check(document.querySelectorAll('#wrong .fault > button:not(.what)').length >= 2, 'mends'); clickOn('#wrong .what'); check(reply().length > 20, 'the whole sentence on a click'); shot('wrong');
     const n = desk.now.d.parts.size, said = circuit.mend(); check(desk.now.d.parts.size > n, said); check(!desk.faults.some((f) => ['led', 'short', 'decoupling'].includes(f.kind)), desk.faults.map((f) => f.says).join(' ')); circuit.undo(); eq(desk.now.d.parts.size, n);
     const d = design('supply VCC 5V\nU1 ATtiny85 VCC=VCC GND=GND PB0=a\nD1 LED-red a GND'); mendAll(d); check([...d.parts.values()].some((p) => p.def.name === 'USB-5V'), 'a plug'); eq(examine(d).faults.map((f) => f.says), []);
 });
@@ -92,18 +93,24 @@ await test('the program is changed, or refused by its line', () => {
 });
 await test('the board is laid out, seen in both ways, and its files are written', async () => {
     circuit.stop(); tell('a red light that blinks once a second'); halt(); clickOn('#tabs [data-view="board"]'); waitFor(() => desk.board || desk.boards.error, 'the board', 240000); eq(desk.boards.error, ''); frames(10);
-    check(desk.board.ok, desk.board.problems.join(' ')); check(/joins the/.test(text('#boardsays')), text('#boardsays')); check(board.canvas, 'in the round'); shot('board'); clickOn('#over'); frames(5); shot('board-below');
+    check(desk.board.ok, desk.board.problems.join(' ')); check(/can be made/.test(text('#boardsays')), text('#boardsays')); check(board.canvas, 'in the round'); shot('board'); clickOn('#over'); frames(5); shot('board-below');
     const zip = await circuit.save(path.join(dir, 'board.zip')), names = Object.keys(bro.zip.unpack(fs.readFileSync(zip))); check(names.some((n) => /F_Cu\.gbr$/.test(n)) && names.some((n) => /PTH\.drl$/.test(n)), names.join(', '));
     clickOn('#tabs [data-view="parts"]'); check(document.querySelectorAll('#parts tr').length >= 8, 'the order list'); shot('parts'); clickOn('#tabs [data-view="sheet"]');
 });
 await test('it is saved, and is the same when it is opened', async () => {
-    circuit.move('R1', { x: sheet.signOf('R1').x + 3 }); const { text: was } = desk.now, file = await circuit.save(path.join(dir, 'mine.json')), places = JSON.stringify(desk.now.places); circuit.set('title Other\nsupply VCC 5V\nR1 1k VCC GND'); circuit.open(file); eq(desk.now.text, was); eq(JSON.stringify(desk.now.places), places);
+    circuit.move('R1', { x: sheet.signOf('R1').x + 3 }); const { text: was } = desk.now, file = await circuit.save(path.join(dir, 'mine.json')), places = JSON.stringify(desk.now.places); circuit.set('title Other\nsupply VCC 5V\nR1 1k VCC GND'); circuit.open(file); eq(desk.now.text, was); eq(JSON.stringify(desk.now.places), places); check(/^mine/.test(text('#title')), text('#title')); clickOn('#undo'); check(!/mine/.test(text('#title')), 'the one before is not that file'); clickOn('#redo'); check(/^mine/.test(text('#title')), 'and this one is');
     for (const e of ['svg', 'png', 'csv', 'txt']) check(fs.statSync(await circuit.save(path.join(dir, `mine.${e}`))).size > 100, e); circuit.stop();
 });
 await test('changes in words, one after another', async () => {
     const say = (s) => circuit.say(s); await say('an empty sheet'); circuit.stop(); await say('add a 10k resistor from VCC to mid'); await say('add a 10k resistor from mid to GND'); near(circuit.v('mid'), 2.5, 0.01); check(/2\.5 V/.test(await say('what is the voltage on mid?')), 'asked');
     await say('VCC is 9 V'); circuit.run(0.01); near(circuit.v('mid'), 4.5, 0.01); await say('add a 100n capacitor'); await say('join C1.1 to mid'); await say('join C1.2 to GND'); eq(desk.now.d.part('C1').net('1'), 'mid'); await say('call mid half'); check(desk.now.d.nets().has('half') && !desk.now.d.nets().has('mid'), 'its name'); await say('cut C1.1'); eq(desk.now.d.part('C1').net('1'), null); await say('take C1 out'); await say('undo'); check(desk.now.d.parts.has('C1'), 'undone');
     let wrong = null; try { await say('dance'); } catch (e) { wrong = e; } check(wrong && /Not understood/.test(wrong.message), 'it throws what is not understood'); throws(() => respond(desk, 'R1'), /Not understood/);
+});
+
+await test('a wire has a menu, and a click puts parts beside each other', () => {
+    circuit.set('title Menu\nsupply VCC 5V\nR1 1k VCC a\nD1 LED-red a GND'); frames(2); const [x, y] = pinAt('D1', 'A'); mouseMove(x, y); mouseDown(x, y, 2); mouseUp(x, y, 2); frames(1);
+    clickOn([...document.querySelectorAll('#menu .row')].find((e) => /Take the pin off/.test(e.textContent))); frames(1); eq(desk.now.d.part('D1').net('A'), null);
+    for (let k = 0; k < 2; k++) { const at = button('Coil'); mouseMove(...at); click(...at); frames(2); } const [a, b] = ['L1', 'L2'].map((n) => sheet.signOf(n)); check(Math.hypot(a.x - b.x, a.y - b.y) >= 4, `${a.x}, ${a.y} and ${b.x}, ${b.y}`);
 });
 
 fs.rmSync(dir, { recursive: true, force: true });

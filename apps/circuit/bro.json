@@ -2,11 +2,11 @@
   "title": "Circuit",
   "id": "circuit",
   "name": "Circuit",
-  "description": "Electronics from a sentence or drawn by hand: a schematic with probes and live curves, the program in its chip, the board in 2D and 3D, and the files to have it made",
+  "description": "Draw a circuit, watch it work and have its board made",
   "width": 1560,
   "height": 980,
-  "minWidth": 1160,
-  "minHeight": 720,
+  "minWidth": 1000,
+  "minHeight": 640,
   "lib": "../../lib",
   "permissions": ["files"]
 }
