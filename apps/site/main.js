@@ -177,7 +177,7 @@ function list() {
     if (wrong) { box.hidden = false; box.append(found({ what: plainly(wrong), badge: 'Stops the page', tone: 'err', why: wrong })); return; }
     const all = report?.faults || [], real = all.filter((f) => f.severity !== 'note'), small = all.filter((f) => f.severity === 'note'), shown = desk.small ? all : real;
     box.hidden = !shown.length; if (!report) return;
-    if (real.length) app.status.set?.(''); else app.status.ok(`Nothing would trouble a visitor of ${report.pages === 1 ? 'this page' : `these ${report.pages} pages`}`);
+    if (real.length) app.status.set?.(''); else app.status.ok(report.pages === 1 ? 'No problems on this page' : `No problems on ${report.pages} pages`);
     if (!shown.length) return;
     let mends = 0; try { mends = mendProject(now(), desk.built).did.length; } catch { /* then nothing can be mended */ }
     const bar = h('div.bar', null, h('b', null, real.length ? words(real.length, 'fault') : 'No faults'), small.length ? h('button', { type: 'button', id: 'small', onclick: () => { desk.small = !desk.small; list(); } }, `${desk.small ? 'Hide' : 'Show'} ${words(small.length, 'small note')}`) : null, h('div.k-spacer'), mends ? h('button', { type: 'button', id: 'mend', onclick: () => attempt(mend) }, `Fix ${mends} for me`) : null);
