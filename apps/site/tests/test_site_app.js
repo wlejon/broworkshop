@@ -63,7 +63,7 @@ test('dates and pictures are added by hand, and a date is changed', () => {
 });
 test('the look, for all pages', () => {
     clickOn('[data-tab="design"]'); clickOn($('.looks').children[1]); ready('the look', () => JSON.parse(now().get('site.json')).design.look === 'warm'); check($('.looks').children[1].classList.contains('on'), 'it is marked'); shot('warm');
-    clickOn('[data-width="360"]'); ready('a phone', () => stage.shown.width === 360); shot('phone'); clickOn('#dark'); ready('dark', () => desk.dark); clickOn('#dark'); clickOn('[data-width="1280"]'); ready('as before', () => stage.shown.width === 1280 && !desk.dark);
+    clickOn('[data-width="360"]'); ready('a phone', () => stage.shown.width === 360); check(Math.abs($('.page canvas').width - $('.page canvas').clientWidth * devicePixelRatio) <= 1, 'drawn at the size it is shown'); shot('phone'); clickOn('#dark'); ready('dark', () => desk.dark); clickOn('#dark'); clickOn('[data-width="1280"]'); ready('as before', () => stage.shown.width === 1280 && !desk.dark);
 });
 test('saved, and published into a folder of its own', () => {
     const src = path.join(root, 'src'), out = path.join(root, 'web'); fs.mkdirSync(src); fs.mkdirSync(out); fs.writeFileSync(path.join(out, 'mine.txt'), 'x'); setPickedFiles(src);

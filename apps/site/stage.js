@@ -33,9 +33,7 @@ export class Stage {
         this.frame?.close();
         const frame = this.frame = new Frame(built);
         await frame.open(page, dark);
-        const p = await frame.picture(width), canvas = h('canvas', { width: p.width, height: p.height, role: 'img', 'aria-label': `The page ${page.title}` }), height = p.height * width / p.width;
-        canvas.getContext('2d').putImageData(p, 0, 0);
-        await frame.size(width, Math.ceil(height));
+        const height = await frame.whole(width), canvas = h('canvas', { role: 'img', 'aria-label': `The page ${page.title}` });
         const { doc } = frame, main = doc.querySelector('#content'), sections = Array.from(main?.children || []).filter((e) => e.localName === 'section');
         const links = Array.from(doc.querySelectorAll('a[href]')).flatMap((a) => { const to = fileAt(built, a.getAttribute('href'), page.file), there = to?.file && built.pages.find((x) => x.file === to.file); return there ? Array.from(a.getClientRects()).map((r) => ({ ...boxOf(r), to: there.path })) : []; });
         const words = Array.from(main?.querySelectorAll(WORDS) || []).map((e) => ({ ...boxOf(e.getBoundingClientRect()), words: e.getAttribute('alt') || e.textContent.trim() }));
@@ -44,7 +42,7 @@ export class Stage {
             ? sections.map((e, k) => ({ ...boxOf(e.getBoundingClientRect()), i: sections.length > count ? (k ? k - 1 : 'head') : k }))
             : [['.article-head', 'head'], ['.flow', 0]].flatMap(([s, i]) => { const e = main?.querySelector(s); return e ? [{ ...boxOf(e.getBoundingClientRect()), i }] : []; });
         const same = this.shown?.path === page.path && this.shown.width === width, top = this.box.scrollTop;
-        this.shown = { path: page.path, width, height, canvas, links, words, parts, spots: new Map() }; this.report = null; this.chosen = null;
+        this.shown = { frame, path: page.path, width, height, canvas, links, words, parts, spots: new Map() }; this.report = null; this.chosen = null;
         clear(this.page).append(canvas, this.band); this.band.hidden = true; this.lay();
         this.box.scrollTop = same ? top : 0;
     }
@@ -54,7 +52,17 @@ export class Stage {
         const room = Math.max(280, this.box.clientWidth - 32), wide = Math.min(s.width, room);
         this.scale = wide / s.width;
         this.page.style.width = s.canvas.style.width = `${wide}px`; this.page.style.height = s.canvas.style.height = `${Math.round(s.height * this.scale)}px`;
-        this.light(this.lit); this.marks();
+        this.paint(); this.light(this.lit); this.marks();
+    }
+    /** Draws the page at the size it is shown at, so that its letters are sharp; it is laid out at its own. */
+    paint() {
+        const s = this.shown, { canvas } = s, k = this.scale * (devicePixelRatio || 1), w = Math.round(s.width * k), high = Math.round(s.height * k);
+        // While another page is on its way the frame of this one is gone: its picture is scaled until then.
+        if (s.frame !== this.frame || (s.painted && canvas.width === w && canvas.height === high)) return;
+        canvas.width = w; canvas.height = high; s.painted = true;
+        const c = canvas.getContext('2d'), { doc, win } = s.frame, ground = [doc.body, doc.documentElement].map((e) => win.getComputedStyle(e).backgroundColor).find((x) => x !== 'rgba(0, 0, 0, 0)');
+        c.fillStyle = ground || '#fff'; c.fillRect(0, 0, w, high);
+        c.scale(w / s.width, high / s.height); c.drawElementImage(doc.documentElement, 0, 0);
     }
     place(e, r, by = 0) { Object.assign(e.style, { left: `${r.x * this.scale - by}px`, top: `${r.y * this.scale - by}px`, width: `${r.w * this.scale + 2 * by}px`, height: `${r.h * this.scale + 2 * by}px` }); return e; }
     /** Lights a section up; with `see` it is also brought into view. */
