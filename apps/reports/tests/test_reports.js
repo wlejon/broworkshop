@@ -97,5 +97,11 @@ test('names written in several ways are one group, and the page says so', () => 
     const n = state.doc.questions.length; clickOn('#ask'); clickOn('#dialog .main'); frames(3);
     check(!$('#dialog'), 'it is taken as it stands'); eq(state.doc.questions.length, n + 1);
 });
+test('what stands above the columns and a total below them are told of and not counted', () => {
+    const csv = path.join(dir, 'farm.csv'), rows = Array.from({ length: 30 }, (_, i) => [['eggs', 'milk', 'bread'][i % 3], 10 + (i * 7) % 13]);
+    fs.writeFileSync(csv, `Farm shop\n\nGoods,Sold\n${rows.map((r) => r.join(',')).join('\n')}\nTotal,${rows.reduce((n, r) => n + r[1], 0)}\n`);
+    openPath(csv); waitFor(() => $('#dialog'), 'the form', 8000); clickOn('#dialog .main'); waitFor(() => state.table.names.includes('Goods') && !$('#dialog'), 'the report', 8000); frames(3);
+    eq(state.table.rowCount, 30); check(/the file says "Farm shop"/.test(text('#sheet')), text('#sheet')); check(/The last row of the file is the sum of the others/.test(text('#sheet')), text('#sheet'));
+});
 
 done('reports');

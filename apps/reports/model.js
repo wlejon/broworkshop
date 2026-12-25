@@ -13,13 +13,14 @@ import { compare, relate, report, share, spread, trend } from '/lib/report/index
 const isNumber = (c) => ['f64', 'f32', 'i32'].includes(c.type);
 const different = (c, most) => { const seen = new Set(); for (let i = 0; i < c.length && seen.size <= most; i++) if (!c.isNull(i)) seen.add(c.get(i)); return seen.size; };
 
-/** A table with one spelling for each word, and its dates read; `spelt` says to the reader what was taken for what. */
+/** A table with one spelling for each word, and its dates read; `spelt` says to the reader what was left out and what was taken for what. */
 export function tidy(table) {
     const { table: t, changed } = oneWay(table), by = new Map(), some = (l, what) => (l.length > 3 ? [`So ${what} ${num(l.length - 3)} more.`] : []);
     const days = changed.filter((c) => c.to instanceof Date), day = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     for (const c of changed) if (!days.includes(c) && c.from.trim() !== c.to) { const k = `${c.column}\n${c.to}`; if (!by.has(k)) by.set(k, { to: c.to, from: new Set(), rows: 0 }); const g = by.get(k); g.from.add(c.from.trim()); g.rows += c.rows; }
-    const names = [...by.values()];
-    t.spelt = [...names.slice(0, 3).map((g) => `"${[...g.from].join('", "')}" (${num(g.rows)}) is counted as "${g.to}".`), ...some(names, 'are'), ...days.slice(0, 3).map((c) => `"${c.from}" is read as ${day(c.to)}.`), ...some(days, 'are')];
+    const names = [...by.values()], { above = [], total = false } = table.notes || {};
+    const left = [...(above.length ? [`Above the names of the columns the file says "${above.slice(0, 3).join('", "')}"${above.length > 3 ? ` and ${num(above.length - 3)} more` : ''}.`] : []), ...(total ? ['The last row of the file is the sum of the others and is not counted.'] : [])];
+    t.spelt = [...left, ...names.slice(0, 3).map((g) => `"${[...g.from].join('", "')}" (${num(g.rows)}) is counted as "${g.to}".`), ...some(names, 'are'), ...days.slice(0, 3).map((c) => `"${c.from}" is read as ${day(c.to)}.`), ...some(days, 'are')];
     return t;
 }
 /** What a column holds: 'number', 'date', 'yes' (or no), 'kind' (a few groups), or 'name' (too many, or one: nothing to ask by). */
