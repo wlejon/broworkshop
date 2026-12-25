@@ -4,65 +4,53 @@
 <meta charset="utf-8">
 <title>Tailor</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Tailor</h1>
-    <button id="open">Open</button>
-    <select id="samples" aria-label="Garments to choose from"><option value="">New garment</option></select>
-    <button id="undo" disabled>Undo</button>
-    <button id="redo" disabled>Redo</button>
+    <button id="new" aria-haspopup="menu" title="Another garment">+ New ▾</button>
+    <button id="file" aria-haspopup="menu" title="Open and save"><b id="name"></b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
     <div class="k-spacer"></div>
-    <select id="paper" aria-label="The paper of the pattern"><option>A4</option><option>letter</option><option>A3</option><option>A0</option></select>
-    <button id="pdf" title="The pattern in its true size, in pages to be taped together">Pattern as PDF</button>
-    <button id="svg">SVG</button>
-    <button id="dxf">DXF</button>
-    <button id="save">Save as</button>
+    <input id="words" type="text" spellcheck="false" placeholder="Ask, or change it in words" aria-label="Ask, or change it in words">
+    <button id="export" class="main" aria-haspopup="menu" title="In its true size, on paper or for a cutter">Print the pattern ▾</button>
   </header>
   <div class="k-body">
-    <section class="talk">
-      <form class="say" id="say">
-        <textarea id="words" rows="3" spellcheck="false" aria-label="What is wanted, changed or asked"></textarea>
-        <button>Do it</button>
-      </form>
-      <div class="log" id="log" aria-live="polite"></div>
-      <div class="measures" id="measures"></div>
+    <aside class="panel" id="panel">
+      <section id="garment"></section>
+      <section>
+        <h2>Cloth</h2>
+        <select id="cloths" aria-label="The cloth"></select>
+        <div class="swatches" id="prints"></div>
+        <div class="swatches colours" id="colours"><input type="color" id="colour" title="Another colour" aria-label="Another colour"></div>
+      </section>
+      <section id="measures"></section>
+    </aside>
+    <section class="space-side">
+      <div class="space"><canvas id="space"></canvas><span class="wait" id="wait" hidden></span>
+        <div class="over"><label title="Colours the cloth by how it is pulled"><input type="checkbox" id="strain"> Show tightness</label><span class="scale" id="scale" hidden>loose<i></i>tight</span><span class="k-spacer"></span><label><input type="checkbox" id="turning" checked> Turn</label></div>
+      </div>
+      <div class="found" id="found" aria-live="polite"></div>
     </section>
     <main class="k-main paper-side">
       <div class="bar">
-        <div class="tabs" id="tabs">
+        <div class="k-tabs" id="tabs">
           <button data-tab="pattern" class="active">Pattern</button>
-          <button data-tab="cloth">Cloth</button>
+          <button data-tab="cloth">Cutting</button>
           <button data-tab="sewing">Sewing</button>
         </div>
-        <div class="tabs" id="lays" hidden></div>
+        <div class="lays" id="lays" hidden></div>
         <span class="k-spacer"></span>
-        <b id="amount"></b>
+        <b id="amount" title="To buy, with what it shrinks by"></b>
       </div>
-      <div class="bar looks">
-        <select id="cloths" aria-label="The cloth"></select>
-        <div class="swatches" id="prints"></div>
-        <div class="swatches colours" id="colours"></div>
-        <input type="color" id="colour" title="Another colour" aria-label="Another colour">
-      </div>
-      <div class="whole" id="whole" hidden></div>
       <div class="plan" id="pattern" aria-label="The pattern: seams, corners, darts and pockets can be dragged"></div>
       <div class="plan" id="cloth" aria-label="The pieces on the cloth" hidden></div>
       <div class="sewing" id="sewing" hidden></div>
     </main>
-    <section class="space-side">
-      <div class="bar">
-        <label><input type="checkbox" id="strain"> Strain</label>
-        <span class="scale" id="scale" hidden><i></i>loose to tight</span>
-        <span class="k-spacer"></span>
-        <label><input type="checkbox" id="turning" checked> Turning</label>
-      </div>
-      <div class="space"><canvas id="space"></canvas><span class="wait" id="wait" hidden></span></div>
-      <div class="found" id="found"></div>
-    </section>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <footer class="k-statusbar"><span id="status"></span><span class="k-spacer"></span><span id="point"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>
