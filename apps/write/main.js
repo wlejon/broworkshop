@@ -95,6 +95,7 @@ class App {
         pages.onLayout = () => this.around();
         this.desk.addEventListener('scroll', () => this.context.place());
         window.addEventListener('resize', () => this.around());
+        document.addEventListener('focusin', (e) => this.context.aside(e.target));
 
         const bar = { file: '#file', style: '#style-name', text: '#more-text', lists: '#lists', align: '#align', insert: '#insert', review: '#review' };
         for (const name in bar) $(bar[name]).addEventListener('click', (e) => openMenu(this, e.currentTarget, name));
@@ -218,7 +219,12 @@ class App {
 
     // ── The file ──
 
-    get name() { return this.file ? nameOf(this.file).replace(/\.\w+$/, '') : this.settings.title || 'Untitled'; }
+    /** What it is called: its file, else its title, set or written at its top. */
+    get name() {
+        if (this.file) return nameOf(this.file).replace(/\.\w+$/, '');
+        const top = this.ed.doc.children.slice(0, 3).find((n) => n.attrs.style === 'Title' || n.type === 'heading');
+        return (this.settings.title || (top ? top.textContent : '')).replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 80) || 'Untitled';
+    }
 
     touched() {
         this.changes = (this.changes || 0) + 1;
