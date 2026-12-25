@@ -71,14 +71,24 @@ function mendings(s, source) {
 }
 /** The same as single steps, for a row: { text }. */
 export const fixes = (s, source) => [...thicker(s, source).map((t) => ({ text: cap(t) })), ...[...new Set(s.round.map(named))].map((t) => ({ text: `Give a larger radius to ${t}` }))];
-/** Where a weakest place is, in a few words. */
-export const spotOf = (w) => cap(plainly(w.where)) + (w.sharp ? ', a sharp corner' : '');
+/** Where a weakest place is, in a few words; the picture shows the point. */
+export const spotOf = (w) => cap(plainly(w.where).replace(/,? at \([^)]*\) mm/, '')) + (w.sharp ? ', a sharp corner' : '');
 /** For the reply: whether it holds, and what to do where it does not. */
 export const brief = (s, source) => [verdict(s), ...(s.ok ? [] : mendings(s, source).slice(0, 1))].join(' ');
 /** How sure it is, from two sizes of element or from a whole row of them. */
 export const certainty = (s, settle) => (settle ? settle.why : s.settled ? s.settled.why : 'It was worked out with one size of element, so how sure it is is not known.');
 
 export const kindOf = (w) => `${cap(w.name)}: ${w.say}`;
+/** A cut in a few words, { what, detail }. */
+export function sayCut(c) {
+    const many = c.count > 1 ? `${c.count} ` : '', word = c.count > 1 ? `${c.kind}s` : cap(c.kind), { diameter, width, height } = c.size;
+    return { what: `${many}${word} ${c.kind === 'hole' ? 'through' : 'in'} ${plainly(c.on)}`, detail: `${diameter ? `${three(diameter)} mm across` : `${three(width)} by ${three(height)} mm`}${c.kind === 'hole' ? '' : `, ${three(c.depth)} mm deep`}` };
+}
+/** What cutting away came to, by the study of the part as it is now. */
+export function sayLighter(r, f) {
+    if (!r.changes.length) return r.text.split('\n')[0];
+    return `${sayMass(f.mass)} in place of ${sayMass(r.before.mass)}, ${Math.round(100 * r.saved)} % less. ${verdict(f)}`;
+}
 /** What was tried to make it hold, and what came of it. */
 export function sayHeld(r, target) {
     if (r.now.ok) return `It holds that as it is, ${times(Math.min(r.now.safety ?? Infinity, r.now.buckling ?? Infinity))} times over.`;

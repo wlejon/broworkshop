@@ -195,7 +195,7 @@ const act = {
     look: seek, which: (i) => { look.which = i; look.mode = 'ring'; show(); facts(); },
     sure: () => attempt(async () => { note(''); if (!desk.now.settle) await desk.settle(); seen('sure'); }),
     stronger: () => attempt(async () => { note(''); const r = await desk.hold(null); await desk.study(); turn('stress'); note(say.sayHeld(r, r.target)); seen('tries'); }),
-    lighter: () => attempt(async () => { note(''); const r = await desk.lighter(); await desk.study(); turn('stress'); note(r.text.split('\n')[0]); seen('tries'); }),
+    lighter: () => attempt(async () => { note(''); const r = await desk.lighter(), f = await desk.study(); turn('stress'); note(say.sayLighter(r, f)); seen('tries'); }),
     measure: (name, text) => attempt(async () => {
         const v = name in NONE && !text.trim() ? 0 : numberIn(text);
         if (!(v > 0 || (v === 0 && name in NONE))) throw new Error(`${MEASURE[name]} is a number of mm, such as ${desk.now.source.params[name] || 4}.`);

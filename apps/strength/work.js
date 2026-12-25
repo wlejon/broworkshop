@@ -194,7 +194,7 @@ export class Bench {
         const p = this.take(part);
         if (typeof p.part.subtract !== 'function') throw new Error('A mesh cannot be cut into here; open the part as STEP');
         const asked = howOf(how, p.f), { target, ...rest } = asked, r = lighter(p.part, rest, { ...this.sized(p.f), safety: target, up: 'z', tries, progress: (line) => tell({ line }) });
-        const out = { text: r.text, ok: r.ok, saved: r.saved, before: { ...figures(r.before.study) }, after: { ...figures(r.study) }, changes: r.changes.map((c) => ({ text: c.text, grams: c.grams, code: c.code })), tried: r.tried };
+        const out = { text: r.text, ok: r.ok, saved: r.saved, before: { ...figures(r.before.study) }, after: { ...figures(r.study) }, changes: r.changes.map((c) => ({ text: c.text, grams: c.grams, code: c.code, kind: c.kind, on: c.on, count: c.shapes.length, size: c.size, depth: c.depth })), tried: r.tried };
         if (!r.changes.length) return out;
         const q = this.put(as, r.part), byId = new Map(q.f.list.map((g) => [g.id, g])), faces = (e, was) => { const l = e.faces.map((id) => byId.get(id)); return l.every(Boolean) ? l.map(faceOf) : was.faces; };
         return { ...out, source: sourceOf(r.part), view: this.view(q), holds: how.holds.map((h, i) => ({ ...h, faces: faces(r.study.fixes[i], h) })), loads: how.loads.map((l, i) => (l.gravity ? l : { ...l, faces: faces(r.study.loads[i], l) })) };

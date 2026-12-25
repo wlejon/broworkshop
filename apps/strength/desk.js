@@ -185,7 +185,7 @@ export class Desk {
         if (t.do === 'how') { const passed = await this.words(t.text, t.add); return found(`${say.cap(this.now.said)}.${passed.length ? ` Passed over: ${passed.join(', ')}.` : ''}`); }
         if (t.do === 'unit') { const s = this.now, source = { ...s.source, scale: t.scale }; await this.open(source, { name: s.name, material: s.material, said: t.said, holds: [], loads: [] }); return { text: `It is ${this.size()} now. Its faces are to be held and loaded again.`, see: 'part' }; }
         if (t.do === 'hold') { this.need(); const r = await this.hold(t.amount); await this.study(); return { text: say.sayHeld(r, r.target), see: 'tries' }; }
-        if (t.do === 'lighter') { this.need(); const r = await this.lighter(); await this.study(); return { text: r.text, see: 'tries' }; }
+        if (t.do === 'lighter') { this.need(); const r = await this.lighter(), f = await this.study(); return { text: say.sayLighter(r, f), see: 'tries' }; }
         if (t.do === 'settle') { this.need(); const r = await this.settle(); return { text: `${r.why}\nWhat stays unsure is what was put in: the material's strength, how it is really held, and that loads come slowly.`, see: 'sure' }; }
         if (t.do === 'ring') return { text: this.rings(await this.ring()), see: 'ring' };
         return this.answer(t.about);

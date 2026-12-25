@@ -121,7 +121,8 @@ await test('a thin leg buckles, as Euler has it', () => {
 });
 await test('make it lighter: cuts that hold, and the part can be written', async () => {
     tell('a beam 300 mm long, 20 by 60 mm, aluminium, for 200 kg'); const before = desk.now.study.mass, said = tell('make it lighter'), { tries, study: f } = desk.now;
-    check(tries.changes.length, said); check(f.mass < before, `${f.mass} of ${before}`); check(tries.after.safety >= 2, said); shot('lighter');
+    check(tries.changes.length, said); check(f.mass < before, `${f.mass} of ${before}`); check(tries.after.safety >= 2, said); near(tries.after.safety, f.safety, 0.2 * f.safety, 'the search ends on what the page then finds');
+    const shown = [...document.querySelectorAll('.side tr.best td')].map((e) => e.textContent); check(shown.includes(text('#times')), `one answer: ${shown.join(' ')} and ${text('#times')}`); shot('lighter');
     const file = await strength.save(path.join(dir, 'beam.step')), names = await strength.open(file); eq(names.length, 1); near(desk.now.view.volume, f.mass / 2700e-9, 1e-3 * desk.now.view.volume, 'the same volume again'); check(/Click a face where it is fixed/.test(text('#side')), 'a file says nothing of what holds it');
     await strength.hold((g) => g.kind === 'flat' && Math.abs(g.normal[0]) > 0.99 && Math.abs(Math.abs(g.center[0]) - 150) < 0.1); const s = await strength.load((g) => g.kind === 'flat' && g.normal[2] > 0.99 && Math.abs(g.center[2] - 60) < 0.1, { force: [0, 0, -200 * G] }); check(s && s.safety > 1, 'it is studied');
 });

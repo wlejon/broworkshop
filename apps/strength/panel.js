@@ -48,7 +48,7 @@ export function drawPanel(box, desk, look, act) {
     if (tries) {
         const row = (w, name) => [name, say.sayMass(w.mass), over(Math.min(w.safety ?? Infinity, w.buckling ?? Infinity)), say.three(w.move)], head = ['', 'Weight', 'Holds', 'Bends, mm'];
         if (tries.kind === 'hold' && tries.ways.length) put(h('h2', { id: 'tries' }, tries.best < 0 ? 'None of these is enough' : 'Tried'), table(head, [row(tries.now, 'Before'), ...tries.ways.map((w) => row(w, w.material ? sayMaterial(w.material) : say.cap(w.say)))], (i) => (i && i - 1 === tries.best ? 'best' : i && tries.ways[i - 1].ok ? '' : 'no')));
-        else if (tries.kind === 'lighter') put(h('h2', { id: 'tries' }, tries.changes.length ? 'Cut away' : 'Nothing can be cut away'), tries.changes.length ? table(head, [row(tries.before, 'Before'), row(tries.after, 'After')], (i) => (i ? 'best' : '')) : null, ...tries.changes.map((c) => found({ what: say.cap(say.named(c.text)), value: `${say.three(c.grams)} g`, why: say.cap(c.text) })));
+        else if (tries.kind === 'lighter') put(h('h2', { id: 'tries' }, tries.changes.length ? 'Cut away' : 'Nothing can be cut away'), tries.changes.length ? table(head, [row(tries.before, 'Before'), row(f && !f.waits ? { mass: f.mass, safety: f.safety, buckling: f.buckling, move: f.displacement.max } : tries.after, 'After')], (i) => (i ? 'best' : '')) : null, ...tries.changes.map((c) => found({ ...say.sayCut(c), value: say.sayMass(c.grams / 1000), why: say.cap(c.text) })));
     }
 
     // ---- How it is held and loaded ----
