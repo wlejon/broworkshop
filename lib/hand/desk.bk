@@ -1,0 +1,251 @@
+// A table with sheets of paper on it, a pen over them and an ink pot, by one soft light. desk.js runs these.
+//
+// Millimetres. x right, y away from the writer, z up; the table is z = 0.
+
+import std::math::*;
+
+pub struct Desk {
+    eye: vec4<f32>,         // w: tangent of half the height of the view
+    right: vec4<f32>,
+    up: vec4<f32>,
+    ahead: vec4<f32>,       // w: how far off things are sharp
+    light: vec4<f32>,       // where it hangs; w: its radius
+    shine: vec4<f32>,       // its colour, as it falls on a sheet straight below at 500 mm; w: opening of the lens (mm)
+    air: vec4<f32>,         // light from all round; w: seconds in which ink dries
+    tip: vec4<f32>,         // of the pen; w: 0 none, 1 a dip pen, 2 a pencil
+    along: vec4<f32>,       // from the tip up the pen; w: the clock (s)
+    hue: vec4<f32>,         // of the pen's paint
+    pot: vec4<f32>,         // where it stands; w: 1 if it does
+    ink: vec4<f32>,         // its colour in the pot
+    table: vec4<f32>,       // its colour; w: 0 oak, 1 a checked cloth
+    more: vec4<f32>,        // sheets, samples, which picture of a run
+}
+
+fn hash2(p: vec2<f32>) -> f32 { var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2<f32>(1.0, 0.0)), u.x), mix(hash2(i + vec2<f32>(0.0, 1.0)), hash2(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+fn fbm2(p: vec2<f32>, octaves: i32) -> f32 {
+    var a = 0.5; var s = 0.0; var n = 0.0; var q = p;
+    for (var i: i32 = 0; i < octaves; i += 1) { s += a * noise2(q); n += a; a *= 0.5; q = vec2<f32>(q.x * 1.6 + q.y * 1.2, q.y * 1.6 - q.x * 1.2) + 17.7; }
+    return s / n;
+}
+
+// A place beside the pen: x across it, y towards its upper side, z along it from the tip.
+fn beside(d: Desk, p: vec3<f32>) -> vec3<f32> {
+    let q = p - d.tip.xyz; let a = d.along.xyz;
+    let u = normalize(cross(a, vec3<f32>(0.0, 0.0, 1.0)));
+    return vec3<f32>(dot(q, u), dot(q, cross(u, a)), dot(q, a));
+}
+fn rod(q: vec3<f32>, r: f32, lo: f32, hi: f32) -> f32 {
+    let e = vec2<f32>(length(q.xy) - r, max(lo - q.z, q.z - hi));
+    return min(max(e.x, e.y), 0.0) + length(max(e, vec2<f32>(0.0)));
+}
+// How far to the pen, and what of it: 1 steel, 2 brass, 3 paint, 4 wood, 5 lead, 6 rubber.
+fn pen(d: Desk, p: vec3<f32>) -> vec2<f32> {
+    let q = beside(d, p);
+    if (d.tip.w < 1.5) {
+        // A leaf of steel bent about the pen's axis, coming to a point.
+        let leaf = abs(length(vec2<f32>(q.x, q.y + 2.7)) - 2.7) - 0.13;
+        let t = clamp(q.z / 17.0, 0.0, 1.0);
+        let half = 0.1 + 2.5 * t * t * (1.9 - 0.9 * t);
+        let steel = max(max(max(leaf, abs(q.x) - half), -q.y - 2.9), max(-q.z, q.z - 32.0)) * 0.8;
+        let c = q + vec3<f32>(0.0, 2.2, 0.0);
+        // Drawn in a little towards the nib, with a bead rolled at each end.
+        let bead = 0.35 * (exp(-(q.z - 29.0) * (q.z - 29.0) * 3.0) + exp(-(q.z - 37.0) * (q.z - 37.0) * 3.0));
+        let brass = (rod(c, 2.7 + 0.8 * smoothstep(27.0, 36.0, q.z) + bead, 28.0, 39.0) - 0.3) * 0.8;
+        let u = clamp((q.z - 38.0) / 130.0, 0.0, 1.0);
+        let wood = (rod(c, 3.1 + 1.7 * sin(min(u * 5.0, 1.5708)) * (1.0 - 0.62 * u), 39.0, 168.0) - 0.6) * 0.9;
+        var r = vec2<f32>(steel, 1.0);
+        if (brass < r.x) { r = vec2<f32>(brass, 2.0); }
+        if (wood < r.x) { r = vec2<f32>(wood, 3.0); }
+        return r;
+    }
+    let h = abs(q.xy);
+    let six = max(h.x * 0.8660254 + h.y * 0.5, h.y) - 3.5;
+    let cone = (length(q.xy) - 0.35 - q.z * 0.19) * 0.98;
+    let body = max(max(six, cone), max(-q.z, q.z - 128.0));
+    var r = vec2<f32>(body, select(cone > six, select(q.z < 5.0, 5.0, 4.0), 3.0));
+    let band = rod(q, 3.6, 126.0, 137.0) - 0.15; let end = rod(q, 3.1, 136.0, 145.0) - 0.5;
+    if (band < r.x) { r = vec2<f32>(band, 2.0); }
+    if (end < r.x) { r = vec2<f32>(end, 6.0); }
+    return r;
+}
+// The pot: 7 glass, 8 ink.
+fn pot(d: Desk, p: vec3<f32>) -> vec2<f32> {
+    let q = p - d.pot.xyz; let r = length(q.xy);
+    let body = length(max(vec2<f32>(r - 19.0, abs(q.z - 17.0) - 12.0), vec2<f32>(0.0))) - 5.0;
+    let neck = max(r - 14.0, abs(q.z - 38.0) - 6.0) - 0.8;
+    let lip = length(vec2<f32>(r - 14.6, q.z - 44.0)) - 1.5;
+    let solid = min(min(body, neck), lip);
+    let hollow = max(r - 12.2, 16.0 - q.z);
+    let glass = max(solid, -hollow);
+    let ink = max(r - 12.4, abs(q.z - 22.0) - 6.0);
+    return select(ink < glass, vec2<f32>(ink, 8.0), vec2<f32>(glass, 7.0));
+}
+fn things(d: Desk, p: vec3<f32>) -> vec2<f32> {
+    var r = vec2<f32>(1e5, 0.0);
+    if (d.tip.w > 0.5) { r = pen(d, p); }
+    if (d.pot.w > 0.5) { let q = pot(d, p); if (q.x < r.x) { r = q; } }
+    return r;
+}
+// A ball round a thing, met by a ray: nothing of it can be hit otherwise.
+fn near_ball(o: vec3<f32>, v: vec3<f32>, c: vec3<f32>, r: f32) -> bool { let q = c - o; let t = max(dot(q, v), 0.0); let e = q - v * t; return dot(e, e) < r * r; }
+fn hits(d: Desk, o: vec3<f32>, v: vec3<f32>) -> bool {
+    return (d.tip.w > 0.5 && near_ball(o, v, d.tip.xyz + d.along.xyz * 85.0, 92.0)) || (d.pot.w > 0.5 && near_ball(o, v, d.pot.xyz + vec3<f32>(0.0, 0.0, 23.0), 36.0));
+}
+fn march(d: Desk, o: vec3<f32>, v: vec3<f32>, far: f32) -> vec2<f32> {
+    if (!hits(d, o, v)) { return vec2<f32>(-1.0, 0.0); }
+    var t = 0.0;
+    for (var i: i32 = 0; i < 110; i += 1) {
+        let r = things(d, o + v * t);
+        if (r.x < 0.02 + t * 0.00004) { return vec2<f32>(t, r.y); }
+        t += r.x; if (t > far) { break; }
+    }
+    return vec2<f32>(-1.0, 0.0);
+}
+fn turned(d: Desk, p: vec3<f32>) -> vec3<f32> {
+    let e = 0.04;
+    let a = vec3<f32>(1.0, -1.0, -1.0); let b = vec3<f32>(-1.0, -1.0, 1.0); let c = vec3<f32>(-1.0, 1.0, -1.0); let f = vec3<f32>(1.0, 1.0, 1.0);
+    return normalize(a * things(d, p + a * e).x + b * things(d, p + b * e).x + c * things(d, p + c * e).x + f * things(d, p + f * e).x);
+}
+
+// What is seen in something bright: the light, a pane of it in the dark of the room.
+fn mirrored(d: Desk, p: vec3<f32>, v: vec3<f32>, blur: f32) -> vec3<f32> {
+    let l = d.light.xyz - p; let far = length(l);
+    let c = dot(v, l / far); let wide = d.light.w / far;
+    let edge = sqrt(max(0.0, 2.0 - 2.0 * c));
+    let in_it = 1.0 - smoothstep(wide * (1.0 - blur) , wide * (1.0 + blur) + blur * 0.5, edge);
+    // Round the light the wall behind it is bright; the rest of the room is darker, more so low down.
+    let wall = d.shine.xyz * (0.9 * exp(-edge * 2.2));
+    return d.air.xyz * (0.15 + 1.1 * smoothstep(-0.2, 0.9, v.z)) + wall + d.shine.xyz * in_it * 7.0 / (1.0 + blur * 9.0);
+}
+
+// The sheet on top at a place: which, and where on it (mm from its upper left corner). Later sheets lie on earlier ones.
+fn on_top(papers: read_store<vec4<f32>, 1>, n: i32, p: vec2<f32>) -> vec3<f32> {
+    for (var i: i32 = n - 1; i >= 0; i -= 1) {
+        let at = papers[i * 4]; let size = papers[i * 4 + 1];
+        let q = p - at.xy; let c = cos(at.z); let s = sin(at.z);
+        let u = vec2<f32>(q.x * c + q.y * s, -(q.y * c - q.x * s));
+        if (u.x > 0.0 && u.y > 0.0 && u.x < size.x && u.y < size.y) { return vec3<f32>(u, i as f32); }
+    }
+    return vec3<f32>(0.0, 0.0, -1.0);
+}
+// The shade a sheet throws beside itself on what it lies on.
+fn beneath(papers: read_store<vec4<f32>, 1>, n: i32, own: i32, p: vec2<f32>, l: vec3<f32>) -> f32 {
+    var s = 1.0; let shift = l.xy / max(l.z, 0.15);
+    for (var i: i32 = own + 1; i < n; i += 1) {
+        let at = papers[i * 4]; let size = papers[i * 4 + 1]; let lift = at.w;
+        let q = p + shift * lift - at.xy; let c = cos(at.z); let t = sin(at.z);
+        let u = vec2<f32>(q.x * c + q.y * t, -(q.y * c - q.x * t)); let e = max(max(-u.x, u.x - size.x), max(-u.y, u.y - size.y));
+        s *= 0.35 + 0.65 * smoothstep(-0.25 * lift, 0.5 * lift + 0.2, e);
+    }
+    return s;
+}
+fn cell(marks: read_store<vec4<f32>, 1>, size: vec4<f32>, x: i32, y: i32) -> vec4<f32> {
+    let w = (size.x * size.z + 0.5) as i32; let h = (size.y * size.z + 0.5) as i32;
+    return marks[size.w as i32 + clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
+}
+fn taken(marks: read_store<vec4<f32>, 1>, size: vec4<f32>, u: vec2<f32>) -> vec4<f32> {
+    let q = u * size.z - 0.5; let i = floor(q); let f = q - i; let x = i.x as i32; let y = i.y as i32;
+    let a = cell(marks, size, x, y); let b = cell(marks, size, x + 1, y); let c = cell(marks, size, x, y + 1); let e = cell(marks, size, x + 1, y + 1);
+    return vec4<f32>(mix(mix(a.xyz, b.xyz, f.x), mix(c.xyz, e.xyz, f.x), f.y), max(max(a.w, b.w), max(c.w, e.w)));
+}
+// How high wet ink stands (mm).
+fn stands(marks: read_store<vec4<f32>, 1>, size: vec4<f32>, u: vec2<f32>) -> f32 { let m = taken(marks, size, u); return min(max(m.x, max(m.y, m.z)), 4.0) * 0.022; }
+
+@kernel @grid(2)
+fn k_desk(g: grid<2>, out: write_store<u32, 1>, d: Desk, papers: read_store<vec4<f32>, 1>, marks: read_store<vec4<f32>, 1>, width: i32, height: i32, first: i32, open: f32) {
+    let samples = d.more.y as i32; let sheets = d.more.x as i32; var sum = vec3<f32>(0.0);
+    let px = g.x() as f32; let py = (g.y() + first) as f32; let start = hash2(vec2<f32>(px + d.more.z * 5.3, py + d.more.z * 3.1));
+    for (var k: i32 = 0; k < samples; k += 1) {
+        // Evenly spread: the plastic numbers for the pixel, the golden angle for lens and light.
+        let n = k as f32 + start; let jx = fract(n * 0.7548777); let jy = fract(n * 0.5698403);
+        let ring = sqrt((k as f32 + start) / samples as f32); let turn = (n + start * 31.0) * 2.3999632;
+        let s = vec2<f32>((px + jx) / width as f32 * 2.0 - 1.0, 1.0 - (py + jy) / height as f32 * 2.0) * vec2<f32>(width as f32 / height as f32, 1.0) * d.eye.w;
+        let to = d.ahead.xyz + d.right.xyz * s.x + d.up.xyz * s.y;
+        let lens = (d.right.xyz * cos(turn) + d.up.xyz * sin(turn)) * (ring * d.shine.w);
+        let o = d.eye.xyz + lens; let v = normalize(to * d.ahead.w - lens);
+        let ground = select(v.z < -0.001, -o.z / v.z, 1e5);
+        let hit = march(d, o, v, ground);
+        let t = select(hit.x > 0.0, hit.x, ground); let p = o + v * t;
+        // A place on the lamp for this sample; its light falls off with the distance.
+        let spread = sqrt(fract(n * 0.6180340)); let a2 = turn * 1.7 + 1.0;
+        let lit = d.light.xyz + vec3<f32>(cos(a2), sin(a2), 0.0) * (spread * d.light.w) - p; let far = length(lit); let l = lit / far;
+        let power = 250000.0 / (far * far);
+        var c: vec3<f32>;
+        if (hit.x > 0.0) {
+            let m = hit.y; let nn = turned(d, p); let q = beside(d, p); var base = vec3<f32>(0.5); var rough = 0.3; var metal = 0.0;
+            if (m < 1.5) { base = vec3<f32>(0.62, 0.6, 0.57); rough = 0.22; metal = 1.0; let slit = select(abs(q.x) < 0.07 && q.z < 13.0 || length(vec2<f32>(q.x, q.z - 13.5)) < 0.75, 0.05, 1.0); base *= slit;
+                // Ink stays on it as far as it was dipped.
+                if (q.z < 12.0 + noise2(q.xz * 1.3) * 3.0) { base = mix(d.ink.xyz, base, 0.12); metal = 0.3; rough = 0.08; } }
+            else if (m < 2.5) { base = vec3<f32>(0.8, 0.58, 0.28); rough = 0.25; metal = 1.0; if (d.tip.w > 1.5) { base = vec3<f32>(0.66, 0.64, 0.6) * (0.72 + 0.28 * sin(q.z * 3.6)); } }
+            else if (m < 3.5) { base = d.hue.xyz * (0.86 + 0.28 * fbm2(vec2<f32>(q.z * 0.05, atan2(q.y, q.x) * 3.0), 3)); rough = 0.1; }
+            else if (m < 4.5) { base = vec3<f32>(0.74, 0.52, 0.31) * (0.8 + 0.3 * fbm2(vec2<f32>(q.x * 2.2 + q.y, q.z * 0.25), 3)); rough = 0.8; }
+            else if (m < 5.5) { base = vec3<f32>(0.055); rough = 0.4; }
+            else if (m < 6.5) { base = vec3<f32>(0.72, 0.3, 0.27); rough = 0.9; }
+            else if (m < 7.5) { base = d.ink.xyz * 0.25 + 0.004; rough = 0.03; }
+            else { base = d.ink.xyz * 0.4; rough = 0.02; }
+            let shade = select(march(d, p + nn * 0.25, l, far).x > 0.0, 0.0, 1.0);
+            let open_to = clamp(0.35 + 0.65 * smoothstep(0.0, 26.0, p.z), 0.0, 1.0);
+            let r = reflect(v, nn); let edge = pow(1.0 - clamp(-dot(v, nn), 0.0, 1.0), 5.0);
+            // Light the paper throws back up on it.
+            let from_below = d.shine.xyz * 0.16 * clamp(0.5 - nn.z * 0.5, 0.0, 1.0) * smoothstep(60.0, 0.0, p.z);
+            let soft = base * (d.shine.xyz * (power * shade * max(dot(nn, l), 0.0)) + d.air.xyz * (0.55 + 0.45 * nn.z) * open_to + from_below);
+            let seen = select(r.z < 0.0, d.shine.xyz * 0.32 * smoothstep(120.0, 0.0, p.z) + d.air.xyz * 0.5, mirrored(d, p, r, rough) * mix(1.0, shade, 0.5));
+            // Metal long in use is dull as well as bright.
+            c = mix(soft, seen * base * 0.75 + soft * 0.45, metal) + seen * (1.0 - metal) * (1.0 - rough) * (0.04 + 0.7 * edge);
+        } else {
+            let on = on_top(papers, sheets, p.xy); let i = on.z as i32; var up = vec3<f32>(0.0, 0.0, 1.0); var base: vec3<f32>; var wet = 0.0; var gloss = 0.0;
+            if (on.z < 0.0) {
+                if (d.table.w < 0.5) {
+                    let plank = floor(p.y / 118.0 + 0.37); let along = p.x + plank * 531.0; let q = vec2<f32>(along * 0.006, p.y * 0.085);
+                    let rings = fbm2(q + fbm2(q * 1.7, 3) * 1.6, 4); let pores = noise2(vec2<f32>(along * 0.09, p.y * 3.4));
+                    let gap = smoothstep(0.0, 0.9, abs(fract(p.y / 118.0 + 0.37) - 0.0) * 118.0) * smoothstep(0.0, 0.9, (1.0 - fract(p.y / 118.0 + 0.37)) * 118.0);
+                    base = d.table.xyz * (0.55 + 0.9 * rings) * (0.72 + 0.28 * smoothstep(0.12, 0.42, pores)) * (0.86 + 0.24 * hash2(vec2<f32>(plank, 4.0))) * (0.15 + 0.85 * gap); gloss = 0.35;
+                    up = normalize(vec3<f32>((fbm2(p.xy * 0.03, 2) - 0.5) * 0.05, (pores - 0.5) * 0.10, 1.0));
+                } else {
+                    // Woven: warp and weft cross in their colours.
+                    let e = fract(p.xy / 24.0); let a = select(e.x < 0.5, 1.0, 0.0); let b = select(e.y < 0.5, 1.0, 0.0);
+                    let th = p.xy * 2.1; let over = select(fract((floor(th.x) + floor(th.y)) * 0.5) < 0.25, 0.0, 1.0);
+                    let one = mix(vec3<f32>(0.78, 0.76, 0.7), d.table.xyz, a); let two = mix(vec3<f32>(0.78, 0.76, 0.7), d.table.xyz, b);
+                    let f = fract(th) - 0.5; base = mix(one, two, 0.5 + 0.32 * (over * 2.0 - 1.0)) * (1.0 - 0.9 * dot(f, f) * 0.8) * (0.9 + 0.2 * fbm2(p.xy * 0.4, 2));
+                    let fold = fbm2(vec2<f32>(p.x * 0.006, p.y * 0.011), 2); let fx = fbm2(vec2<f32>(p.x * 0.006 + 0.006, p.y * 0.011), 2) - fold; let fy = fbm2(vec2<f32>(p.x * 0.006, p.y * 0.011 + 0.011), 2) - fold; up = normalize(vec3<f32>(-fx * 9.0, -fy * 9.0, 1.0));
+                }
+            } else {
+                let size = papers[i * 4 + 1]; let paper = papers[i * 4 + 2]; let kind = papers[i * 4 + 3]; let u = on.xy;
+                let m = taken(marks, size, u); let fibre = fbm2(u * vec2<f32>(2.3, 2.9) + on.z * 31.0, 3);
+                var take = m.xyz;
+                if (kind.x > 0.0 && u.y > 19.0) { let r = abs(fract((u.y - 19.0) / kind.x + 0.5) - 0.5) * kind.x; take += vec3<f32>(0.42, 0.2, 0.06) * (1.0 - smoothstep(0.08, 0.2, r)); }
+                if (kind.x > 0.0) { take += vec3<f32>(0.05, 0.42, 0.36) * (1.0 - smoothstep(0.08, 0.2, abs(u.x - kind.y))); }
+                base = paper.xyz * (0.95 + 0.08 * fibre) * exp(-take);
+                // It never lies quite flat, and it was folded once if `kind.z` says where.
+                let wave = u * 0.016 + on.z * 9.0; let h = noise2(wave); var gx = (noise2(wave + vec2<f32>(0.1, 0.0)) - h) * paper.w; var gy = (noise2(wave + vec2<f32>(0.0, 0.1)) - h) * paper.w;
+                gx += (noise2(u * 5.0 + 3.0) - 0.5) * 0.045; gy += (noise2(u * 5.0 + 40.0) - 0.5) * 0.045;
+                if (kind.z > 0.0) { let f = u.y - kind.z; gy += 0.22 * exp(-abs(f) * 0.12) * select(f < 0.0, -1.0, 1.0) * smoothstep(0.0, 0.5, abs(f)); base *= 1.0 - 0.13 * exp(-f * f * 7.0); }
+                let age = d.along.w - m.w; if (age < d.air.w * 5.0 && m.w > -5000.0) {
+                    wet = exp(-max(age, 0.0) / d.air.w) * smoothstep(0.3, 1.2, m.x);
+                    let e = 0.09; let here = stands(marks, size, u); gx -= (stands(marks, size, u + vec2<f32>(e, 0.0)) - here) / e * wet * 1.7; gy -= (stands(marks, size, u + vec2<f32>(0.0, e)) - here) / e * wet * 1.7;
+                    base *= 1.0 - 0.35 * wet;
+                }
+                let at = papers[i * 4]; let co = cos(at.z); let si = sin(at.z); up = normalize(vec3<f32>(gx * co + gy * si, gx * si - gy * co, 1.0));
+            }
+            var shade = select(march(d, p + vec3<f32>(0.0, 0.0, 0.06), l, far).x > 0.0, 0.0, 1.0);
+            shade *= beneath(papers, sheets, i, p.xy, l);
+            // Less of the room's light comes in under the pen and by the pot.
+            var close = 1.0; if (hits(d, p, vec3<f32>(0.0, 0.0, 1.0)) || d.tip.w > 0.5) { close = clamp(things(d, p + vec3<f32>(0.0, 0.0, 5.0)).x / 5.0, 0.0, 1.0) * 0.4 + clamp(things(d, p + vec3<f32>(0.0, 0.0, 16.0)).x / 16.0, 0.0, 1.0) * 0.3 + 0.3; }
+            c = base * (d.shine.xyz * (power * shade * max(dot(up, l), 0.0)) + d.air.xyz * close);
+            let r = reflect(v, up); let edge = pow(1.0 - clamp(-dot(v, up), 0.0, 1.0), 5.0);
+            if (wet > 0.02) { c += mirrored(d, p, r, 0.4) * (wet * (0.09 + 0.6 * edge) * (0.3 + 0.7 * shade)); }
+            if (gloss > 0.0) { c += mirrored(d, p, r, 0.5) * (gloss * (0.04 + 0.5 * edge) * (0.3 + 0.7 * shade) * beneath(papers, sheets, i, p.xy, l)); }
+        }
+        sum += min(c, vec3<f32>(12.0));
+    }
+    // To a picture: a shoulder, sRGB, a little grain.
+    let e = vec2<f32>(px / width as f32 - 0.5, py / height as f32 - 0.5); var c = sum / samples as f32 * (open * (1.0 - 0.55 * dot(e, e)));
+    let most = max(c.x, max(c.y, c.z)) + 1e-6; let kept = most * (1.0 + most / 14.0) / (1.0 + most * 0.72); let each = c * (1.0 + c / 14.0) / (1.0 + c * 0.72); c = mix(c / most * kept, each, 0.5) * 1.18;
+    c = select(c < vec3<f32>(0.0031308), c * 12.92, 1.055 * pow(max(c, vec3<f32>(1e-6)), vec3<f32>(1.0 / 2.4)) - 0.055);
+    let b = clamp((c + (start - 0.5) * 0.008) * 255.0 + 0.5, vec3<f32>(0.0), vec3<f32>(255.0));
+    out[(g.y() + first) * width + g.x()] = (b.x as u32) | ((b.y as u32) << 8u) | ((b.z as u32) << 16u) | 0xff000000u;
+}

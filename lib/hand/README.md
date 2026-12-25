@@ -1,0 +1,51 @@
+# hand
+
+Somebody's handwriting. Not a typeface: text becomes the way of a pen in time, and what is seen on the paper is what a hand made of
+it at that speed, with that pen, that much ink on it. Then a table to see it on while it is written.
+
+```js
+import { hand } from '/lib/hand/hand.js';
+import { PENS, sheet } from '/lib/hand/sheet.js';
+import { desk, LIGHTS } from '/lib/hand/desk.js';
+import { scratch } from '/lib/hand/scratch.js';
+
+const her = hand({ size: 2.4, slant: 26, sure: 0.8, seed: 3 });
+const w = her.write('Dear Tom,\n\tThe boat came on ~~Monday~~ Tuesday.', { wide: 110, at: [18, 30], haste: [0.9, 1.4], dip: 170 });
+const s = sheet({ wide: 148, high: 210, per: 12 });                       // mm, cells to a mm
+s.lay(w, PENS.dip);  s.flat();                                            // the page as a scanner sees it, RGBA, s.W by s.H
+
+const d = desk([{ sheet: s, at: [0, 0], turn: 5 }], { table: 'oak', pot: [104, 62] }), t = 12;
+d.see({ eye: [20, -190, 160], look: [0, 40, 0], pen: d.held(w, t, 0), now: t, ...LIGHTS.lamp }, { width: 1280, height: 720 });
+scratch(w, { from: 0, to: 12 });                                          // the nib on the paper, at 48000
+```
+
+To see it being written, lay it a frame's time at once: `d.wrote(0, s.lay(w, PENS.dip, { from: t - 1 / 24, to: t }))`.
+
+| File | What |
+|------|------|
+| `letters.js` | the way of the pen through each letter: `JOINED`, `PRINT`, and `SIGNS` for both. `hand({ letters: { g: ... } })` puts one's own in their place |
+| `hand.js` | `hand()`: `write(text, how)` and `draw(strokes, how)` give `x`, `y` (mm), `press`, every `step` seconds, and `words` with when and where each was written; `through()`, a smooth way through points |
+| `sheet.js` | `sheet()`: paper with a grain, `lay()` puts down what a pen leaves; `PENS`: dip, fountain, broad, ball, pencil, crayon |
+| `desk.js`, `desk.bk` | `desk()`: sheets on a table by lamp or window, the pen in its place with its shade, a pot, ink that shines until it is dry; `held()`, `spot()`, `LIGHTS` |
+| `scratch.js` | `scratch()`: what the pen sounds like as it goes |
+
+## How it comes about
+
+- The letters are aimed at, not drawn. A hand is slower where the way bends (as the cube root of the bend's radius) and nearly stops at a
+  corner, and it follows what is wanted with a delay of its own, `settle`, about a fiftieth of a second. At ease that hardly shows. In haste
+  the same delay flattens arches, closes loops, rounds corners, throws the bar of a t to the right, and drags a hair from word to word.
+  So `haste` needs no second set of letters, and nothing of what it does is written anywhere.
+- Letters are joined where the last one ends: low after most, high after b, o, v, w. Round letters are come to over the top. Dots and bars
+  wait until the word is done, and two t's get one bar.
+- `sure` is how well the hand does what it wants: near 1 a practised one, 0.1 a child of six. With `style: 'print'`, a large `size`, a slow
+  `pace` and much pressing (`firm`, `light`) that is a child's writing, and `draw()` its drawing.
+- Ink runs as long as the nib is there: slow is dark and broad, a stop a small blot, quick is thin. With `dip` the pen goes to the pot every
+  so many millimetres; until then it writes paler, and is dark again in the middle of a sentence.
+
+## Worth knowing
+
+- What a letter says is told by its first stroke's direction as much as by its shape. A c that is come to from below is an e.
+- One hand on one page, all in one colour, reads as a font however uneven it is. What tells is what happens in time: the pale words before
+  a dip, a word struck out, a postscript in a hurry.
+- Wet ink is only seen to shine from where it mirrors the light: put the eye across from the lamp, as low as the lamp is.
+- Over 2.5 `haste` nobody can read it, as in life.
