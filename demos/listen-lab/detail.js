@@ -13,11 +13,13 @@ function sensorContextAt(frame) {
     const R = cur.ring, sl = R.nearest(frame);
     if (sl < 0) return '';
     const fl = R.flags[sl];
-    return R.db[sl].toFixed(1) + ' dB · floor ' + R.floor[sl].toFixed(0) + ' dB' +
-        (fl & 1 ? ' · voice' : ' · quiet') +
-        (fl & 2 ? ' · tonal ' + Math.round(R.domHz[sl]) + ' Hz' : '') +
-        (fl & 4 ? ' · onset' : '');
+    return R.db[sl].toFixed(1) + ' dB, the room ' + R.floor[sl].toFixed(0) + ' dB' +
+        (fl & 1 ? ', voice' : '') +
+        (fl & 2 ? ', tone ' + Math.round(R.domHz[sl]) + ' Hz' : '') +
+        (fl & 4 ? ', tap' : '');
 }
+
+const KIND = { spot: 'phrase', gesture: 'sound', arm: 'nearly', speech: 'words' };
 
 const chip = (text, gap) => h('span.dchip' + (gap ? '.gap' : ''), null, text);
 
@@ -74,20 +76,16 @@ export function updatePlayback() {
 /** Play the retained audio of a frame region (with 250 ms of padding each side). */
 export function playRegion(region, key) {
     const info = cur.src.listen.info();
-    if (!info.active) { status('audio retention is off', true); return; }
     const pad = Math.round(0.25 * (info.frameRate || info.rate || 16000));
     const a = Math.round(region.a) - pad, b = Math.round(region.b) + pad;
     const pcm = cur.src.listen.audio(a, b);
-    if (!pcm || !pcm.length) { status('audio for that region is no longer retained', true); return; }
+    if (!pcm || !pcm.length) { status('That sound is no longer kept', true); return; }
     playPcm(pcm, info.rate);
     startPlayhead(a, b, pcm.length / info.rate, key);
-    status('playing ' + (pcm.length / info.rate).toFixed(2) + ' s clip');
 }
 
 export function playSamples(pcm, rate) {
-    if (!pcm || !pcm.length) { status('nothing to play', true); return; }
-    playPcm(pcm, rate || 16000);
-    status('playing ' + (pcm.length / (rate || 16000)).toFixed(2) + ' s clip');
+    if (pcm && pcm.length) playPcm(pcm, rate || 16000);
 }
 
 // ── the panel ───────────────────────────────────────────────────────────────
@@ -101,58 +99,49 @@ export function selectEvent(ev) {
     clear(panel);
 
     panel.appendChild(h('div.dhdr', null,
-        h('span.dkind.' + ev.type, null, ev.type),
-        h('span.dname', null, ev.name + (ev.kind ? ' (' + ev.kind + ')' : '')),
-        ev.conf != null ? h('span.dconf', null, 'conf ' + ev.conf.toFixed(3)) : null,
-        h('button.dclose', { onclick: closeDetail }, '×')));
-
-    panel.appendChild(h('div.drow', null, 'at ', h('b', null, fmtFrame(ev.frame)), ' · ' + sensorContextAt(ev.frame)));
+        h('span.dkind.' + ev.type, null, KIND[ev.type]),
+        h('span.dname', null, ev.name),
+        ev.conf != null ? h('span.dconf.adv', null, 'score ' + ev.conf.toFixed(2)) : null,
+        h('button.dclose', { onclick: closeDetail, title: 'Close' }, '×')));
 
     const region = V.selRegion;
     if (region) {
         const row = h('div.drow', null,
-            'matched span: ', h('b', null, ((region.b - region.a) / FPS).toFixed(2) + ' s'),
-            ' · frames ' + Math.round(region.a) + '–' + Math.round(region.b) + ' ',
-            ev.span ? null : h('span.dim', null, '(estimated) '));
+            'at ', h('b', null, fmtFrame(region.a)), ' for ',
+            h('b', null, ((region.b - region.a) / FPS).toFixed(1) + ' s'), ' ');
         if (src.listen.info().active) {
+            row.appendChild(h('button.dplay', { onclick: () => playRegion(region) }, '▶ Play'));
             row.appendChild(h('button.dplay', {
-                title: 'replay the retained audio for this region', onclick: () => playRegion(region),
-            }, '▶ play'));
-            row.appendChild(h('button.dplay', {
-                title: 'save this region to a .wav file',
                 onclick: () => exportWav(src.listen.audio(Math.round(region.a), Math.round(region.b)),
                                          src.listen.info().rate, 'listen-' + ev.type + '.wav'),
-            }, '💾 wav'));
+            }, 'Save'));
         }
         panel.appendChild(row);
     }
+    panel.appendChild(h('div.drow.adv', null, sensorContextAt(ev.frame)));
 
     if (ev.type === 'gesture') {
         const v = bro.gesture.inspect(ev.name);
-        panel.appendChild(h('div.drow', null, !v ? '(template removed)'
-            : v.kind === 'tone'
-                ? ['tone template · ', h('b', null, Math.round(v.toneHz) + ' Hz'), ' · ' + Math.round(v.toneMs) + ' ms']
-                : ['rhythm template · ', h('b', null, (v.intervalsMs.length + 1) + ' taps'),
-                   ' · ' + v.intervalsMs.map((m) => Math.round(m)).join('/') + ' ms']));
+        if (v) {
+            panel.appendChild(h('div.drow.adv', null, 'listened for: ', v.kind === 'tone'
+                ? [h('b', null, Math.round(v.toneHz) + ' Hz'), ' for ' + Math.round(v.toneMs) + ' ms']
+                : [h('b', null, (v.intervalsMs.length + 1) + ' taps'),
+                   ', ' + v.intervalsMs.map((m) => Math.round(m)).join(', ') + ' ms apart']));
+        }
     } else if ((ev.type === 'spot' || ev.type === 'arm') && src.kws.isLoaded()) {
         const v = src.kws.inspect(ev.name);
         if (v) {
-            panel.appendChild(h('div.drow', null, 'decoded as ', h('b', null, String(v.states.length)),
-                ' ' + (v.hasGaps ? 'rhythm states' : 'phonemes') + ':'));
-            panel.appendChild(h('div.dchips', null,
+            panel.appendChild(h('div.drow.adv', null, 'listened for:'));
+            panel.appendChild(h('div.dchips.adv', null,
                 v.states.map((s) => s.gap ? gapChip(s, v.frameMs) : chip(s.label, false))));
         }
     }
 
     if (region) {
         const heard = decodedOver(region.a, region.b);
-        panel.appendChild(heard.length
-            ? h('div.drow', null, 'model heard here: ',
-                h('span.dchips.inline', null, heard.map((l) => chip(l, false))),
-                ev.type === 'gesture'
-                    ? h('div.drow', null, '⚠ phonemes present — this non-speech match overlaps speech')
-                    : null)
-            : h('div.drow', null, 'model heard here: ', h('b', null, 'no phonemes'), ' (non-speech)'));
+        panel.appendChild(h('div.drow.adv', null, 'speech sounds heard: ', heard.length
+            ? h('span.dchips.inline', null, heard.map((l) => chip(l, false)))
+            : 'none'));
     }
 }
 

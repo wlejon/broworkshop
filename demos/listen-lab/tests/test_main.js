@@ -56,7 +56,7 @@ function feedPumped(all) {
 
 function feedRows(kind) {
     return Array.from(document.querySelectorAll('#feed .row'))
-        .filter((r) => r.querySelector('.kind').textContent === kind)
+        .filter((r) => r.querySelector('.kind').classList.contains(kind))
         .map((r) => r.querySelector('.txt').textContent);
 }
 const spotCount = () => +document.querySelector('#spotCount').textContent;
@@ -71,7 +71,7 @@ test('sustained tone -> tonality sensor + [tonal] row', () => {
     const s1 = bro.sense.snapshot();
     check(s1.tonalEvents >= 1, 'tonality sensor counted the tone (events ' + s1.tonalEvents + ')');
     check(pumpUntil(() => feedRows('tonal').length >= 1, 5000), '[tonal] fusion row rendered');
-    check(feedRows('tonal').some((t) => /~1[12]\d\d Hz/.test(t)),
+    check(feedRows('tonal').some((t) => /^1[12]\d\d Hz/.test(t)),
         '[tonal] row names a frequency near 1200 Hz (' + JSON.stringify(feedRows('tonal')) + ')');
 });
 
@@ -167,13 +167,13 @@ test('timeline: history ring, event log, retention, click-to-inspect', () => {
     check(heardSeq.length >= 1, 'decodedOver yields the heard phonemes near the spot (' + JSON.stringify(heardSeq) + ')');
     lab.selectEvent(spotEv);
     const detail = document.querySelector('#detail');
-    check(/model heard here/.test(detail.textContent), 'detail shows what the model decoded over the matched region');
+    check(/speech sounds heard/.test(detail.textContent), 'detail shows what the model decoded over the matched region');
     lab.closeDetail();
 
     lab.selectEvent(gestEv);
     check(!detail.classList.contains('hidden'), 'detail panel opened on select');
-    check(detail.querySelector('.dkind').textContent === 'gesture', 'detail names the event kind');
-    check(/rhythm template/.test(detail.textContent) && /taps/.test(detail.textContent),
+    check(detail.querySelector('.dkind').textContent === 'sound', 'detail names the event kind');
+    check(/listened for: 3 taps/.test(detail.textContent),
         'detail shows the matched rhythm clip (' + detail.textContent + ')');
     check(lab.view().selRegion && lab.view().selRegion.b === gestEv.frame,
         'selection highlights the matched region ending at the fire frame');
@@ -205,7 +205,7 @@ test('clip editor: offline analysis, tone stability gate', () => {
     const wrow = gestRow('whistle');
     wrow.querySelector('.edit').click();
     check(pumpUntil(() => wrow.querySelector('.gwave'), 3000), 'editor waveform canvas rendered');
-    check(wrow.querySelectorAll('.gslider').length === 3, 'tone editor exposes volume + pitch + steadiness sliders');
+    check(wrow.querySelectorAll('.gslider input[type="range"]').length === 3, 'tone editor exposes volume + pitch + steadiness sliders');
     check(/peak .* dB/.test(wrow.querySelector('.ginfo').textContent),
         'editor info surfaces the selection peak level (' + wrow.querySelector('.ginfo').textContent + ')');
     shot('editor');
@@ -256,11 +256,15 @@ test('scratch pad: a timeline region becomes a gesture', () => {
     check(sp && sp.b > sp.a, 'scratchSpan clamps to the retained window (' + JSON.stringify(sp) + ')');
     lab.renderScratchBar();
     check(!document.querySelector('#scratch').classList.contains('hidden'), 'the scratch bar shows the selection');
-    const gBefore = bro.gesture.templates().length;
-    document.querySelector('#phrase').value = 'from-timeline';
+    const gBefore = bro.gesture.templates();
     lab.scratchToGesture();
-    check(bro.gesture.templates().indexOf('from-timeline') >= 0, 'scratch selection enrolled a new gesture');
-    check(bro.gesture.templates().length === gBefore + 1, 'exactly one new gesture added');
+    const made = bro.gesture.templates().filter((n) => !gBefore.includes(n));
+    check(made.length === 1, 'scratch selection enrolled one new gesture (' + made + ')');
+    const called = gestRow(made[0]).querySelector('.geditor input[type="text"]');
+    called.value = 'from-timeline';
+    called.dispatchEvent(new Event('change'));
+    check(bro.gesture.templates().includes('from-timeline') && !bro.gesture.templates().includes(made[0]),
+        'the editor gives it a name (' + bro.gesture.templates() + ')');
     const c = lab.clipStore['from-timeline'];
     check(c && c.length > 0, 'the new gesture retained its clip from the timeline audio');
     let e = 0;
@@ -315,7 +319,7 @@ test('voice-gated transcript commits a replayable line', () => {
     const spEv = lab.events().find((e) => e.type === 'speech' && e.name === 'hello there');
     check(spEv && spEv.span && spEv.span.b > spEv.span.a, 'speech event landed on the timeline with a matched span');
     lab.selectEvent(spEv);
-    check(/model heard here/.test(document.querySelector('#detail').textContent), 'selecting the speech marker opens its detail panel');
+    check(/speech sounds heard/.test(document.querySelector('#detail').textContent), 'selecting the speech marker opens its detail panel');
     lab.closeDetail();
 
     document.querySelector('#txLines .txline').click();
@@ -569,11 +573,22 @@ test('remove the gesture via its × while live', () => {
     check(bro.kws.isActive(), 'kws still listening after the gesture remove');
 });
 
-test('teardown: kws stops from the UI, tier-0 keeps rolling', () => {
-    document.querySelector('#listen').click();
-    check(!bro.kws.isActive(), 'kws stopped via UI');
-    check(bro.sense.isActive(), 'sense still live after kws left');
-    check(document.querySelector('#listen').textContent === 'Listen', 'the button reads Listen again');
+test('Stop hears nothing and keeps what was heard; Listen goes on from there', () => {
+    const button = document.querySelector('#listen'), st = lab.active();
+    check(button.textContent === 'Stop', 'the button reads Stop while listening');
+    const line = st.txLines.find((ln) => ln.text === 'hello there'), at = bro.listen.frame();
+    button.click();
+    check(button.textContent === 'Listen' && bro.listen.info().paused, 'the microphone is let go');
+    feedPumped(tone(0.5, 1200, 0.15));
+    check(bro.listen.frame() === at, 'nothing is heard while stopped');
+    const kept = bro.listen.audio(line.a, line.b);
+    check(kept && kept.some((v) => v !== 0), 'an earlier line can still be played');
+    const lines = st.txLines.length;
+    button.click();
+    check(button.textContent === 'Stop' && !bro.listen.info().paused, 'listening again');
+    feedPumped(concat(silence(0.4), speak('hello there'), silence(0.6)));
+    check(pumpUntil(() => st.txLines.length > lines, 8000), 'words are written down again');
+    check(st.txLines[0].a >= at, 'and they come after what was heard before (' + st.txLines[0].a + ', ' + at + ')');
 });
 
 shot('final');

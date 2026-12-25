@@ -16,9 +16,10 @@ import {
 import { selectEvent, closeDetail, playFrac, playRegion } from "/app/detail.js";
 import { enrollGestureFromTimeline } from "/app/gestures.js";
 
-const CHART_H = 200, OVERVIEW_H = 46;
-const MARK = { spot: '#54d68a', gesture: '#c9a6ff', arm: '#c9a6ff', speech: '#36c5d0' };
-let chartW = 400, overviewW = 400;
+const CHART_H = 130, OVERVIEW_H = 30;
+const GONE = 'That sound is no longer kept';
+const MARK = { spot: '#ff8fb0', gesture: '#c9a6ff', arm: '#c9a6ff', speech: '#36c5d0' };
+let chartW = 400;
 
 const yOfDb = (db, H, top, bottom) => (1 - Math.max(0, Math.min(1, (db + 80) / 80))) * (H - top - bottom) + top;
 
@@ -172,7 +173,6 @@ function drawTimeTicks(ctx, W, H, start, span) {
 
 function drawOverview() {
     const { ctx, w: W, h: H } = fitCanvas(D.overview, { height: OVERVIEW_H, minWidth: 400 });
-    overviewW = W;
     ctx.fillStyle = '#0a0c11'; ctx.fillRect(0, 0, W, H);
     const R = cur.ring;
     if (!R.count) return;
@@ -203,11 +203,11 @@ export function drawStream() {
     drawOverview();
 }
 
-/** "10.0 s" / "1.5 min" (+ scrubbing) for the span readout. */
+/** "10.0 s" / "1.5 min" (and up to when, held back) for the span readout. */
 export function spanLabel() {
     const secs = viewWindow().span / FPS;
     return (secs >= 60 ? (secs / 60).toFixed(1) + ' min' : secs.toFixed(1) + ' s') +
-        (cur.view.follow ? '' : ' · scrubbing');
+        (cur.view.follow ? '' : ' up to ' + fmtFrame(viewWindow().end, 0));
 }
 
 // ── interaction ─────────────────────────────────────────────────────────────
@@ -231,11 +231,11 @@ function onHover(e) {
     const frame = frameAtX(e.clientX), R = cur.ring;
     cur.view.hoverFrame = frame;
     const sl = R.nearest(frame);
-    if (sl < 0) { D.tlHover.textContent = '—'; return; }
+    if (sl < 0) { D.tlHover.textContent = ''; return; }
     const fl = R.flags[sl];
-    D.tlHover.textContent = fmtFrame(R.frame[sl]) + ' · ' + R.db[sl].toFixed(1) + ' dB' +
-        (fl & 1 ? ' · voice' : '') + (fl & 2 ? ' · ' + Math.round(R.domHz[sl]) + ' Hz' : '') +
-        (fl & 4 ? ' · onset' : '');
+    D.tlHover.textContent = fmtFrame(R.frame[sl]) + ', ' + R.db[sl].toFixed(0) + ' dB' +
+        (fl & 1 ? ', voice' : '') + (fl & 2 ? ', ' + Math.round(R.domHz[sl]) + ' Hz' : '') +
+        (fl & 4 ? ', tap' : '');
 }
 
 let drag = null, scratchDrag = null, ovDrag = false;
@@ -342,34 +342,23 @@ export function renderScratchBar() {
     clear(D.scratch);
     const retained = src.listen.info().active;
     D.scratch.append(
-        h('span.slabel.sgrow', null, 'timeline selection ', h('b', null, ((sel.b - sel.a) / FPS).toFixed(2) + ' s'),
-          ' · frames ' + Math.round(sel.a) + '–' + Math.round(sel.b)),
+        h('span.slabel.sgrow', null, h('b', null, ((sel.b - sel.a) / FPS).toFixed(2) + ' s'), ' selected'),
         btn('▶ Play', () => { const sp = scratchSpan(); if (sp) playRegion(sp); }),
-        btn('💾 WAV', () => {
+        btn('Save', () => {
             const sp = scratchSpan();
-            if (!sp) { status('selection is no longer on the timeline', true); return; }
+            if (!sp) { status(GONE, true); return; }
             exportWav(src.listen.audio(sp.a, sp.b), src.listen.info().rate, 'listen-selection.wav');
-        }, { disabled: !retained, title: retained ? 'save this selection to a .wav file' : 'stream retention is off' }),
-        btn('✚ Gesture from selection', scratchToGesture, {
+        }, { disabled: !retained }),
+        btn('Listen for this sound', scratchToGesture, {
             className: 'smake', disabled: !retained || !app.kwsReady,
-            title: !retained ? 'stream retention is off'
-                : !app.kwsReady ? 'the listen host is still loading'
-                : 'enroll this slice of the timeline as a new gesture and open it for editing',
         }),
-        btn('×', clearScratch, { className: 'sx', title: 'clear selection' }));
+        btn('×', clearScratch, { className: 'sx', title: 'Close' }));
 }
 
 export function scratchToGesture() {
     const sp = scratchSpan(), src = cur.src;
-    if (!sp) { status('selection is no longer on the timeline', true); return; }
-    if (!app.kwsReady) { status('gestures need the listen host (still loading)', true); return; }
-    if (!src.listen.info().active) { status('stream retention is off — nothing to capture', true); return; }
-    const pcm = src.listen.audio(sp.a, sp.b);
-    if (!pcm || !pcm.length) { status('that region is no longer retained', true); return; }
-    const name = D.phrase.value.trim() || ('clip-' + (++app.gestureN));
-    enrollGestureFromTimeline(name, pcm);
-    D.phrase.value = '';
+    const pcm = sp && src.listen.audio(sp.a, sp.b);
+    if (!pcm || !pcm.length) { status(GONE, true); return; }
+    enrollGestureFromTimeline('Sound ' + (++app.gestureN), pcm);
     clearScratch();
-    status('made gesture "' + name + '" from ' + ((sp.b - sp.a) / FPS).toFixed(2) +
-        ' s of the timeline — trim / set volume / tune below');
 }

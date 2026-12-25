@@ -47,7 +47,7 @@ const SENT_RE = /[^.!?。！？…]*[.!?。！？…]+/g;
 
 export const Transcribe = {
     model: null, tok: null, asrTextId: -1,
-    ready: false, enabled: true,
+    ready: false,
     stubRun: null,             // test seam: a synchronous runner for all ctxs
 };
 
@@ -233,7 +233,8 @@ function realRun(pcm, cb) {
 export function makeTxCtx(st) {
     return {
         id: 'tx-' + st.id, name: st.label, st, _prev: null, _cur: null, run: realRun,
-        tx: { active: false, startFrame: 0, lastRunFrame: 0, partial: '', lang: '', sealedFrame: 0, prevPartial: '' },
+        tx: { active: false, startFrame: 0, lastRunFrame: 0, partial: '', lang: '', sealedFrame: 0, prevPartial: '',
+              resumedAt: 0 },      // nothing from before a Stop belongs to what is said after it
         audio: (a, b) => st.source.listen.audio(a, b),
         frame: () => st.source.listen.frame(),
         oldest: () => st.ring.oldestFrame(),
@@ -243,18 +244,15 @@ export function makeTxCtx(st) {
             for (const fn of partialHooks) fn(st, partial, lang);
         },
         onCommit: (text, a, b, lang) => commitLine(st, text, a, b, lang),
-        onStatus: (text, err, live) => { if (st === app.active) txSetStatus(text, err, live); },
     };
 }
 
-export function txSetStatus(text, err, live) {
+function txSetStatus(text, err) {
     D.txStat.textContent = text;
-    D.txStat.className = 'txstat' + (err ? ' err' : live ? ' live' : '');
-    D.txToggle.disabled = !Transcribe.ready;
-    D.txToggle.textContent = Transcribe.enabled ? '⏸' : '▶';
+    D.txStat.className = 'txstat' + (err ? ' err' : '');
 }
 
-const TX_PARTIAL_MAX = 96;
+const TX_PARTIAL_MAX = 160;
 
 function renderPartial(ctx) { ctx.onPartial(ctx.tx.partial, ctx.tx.lang); }
 
@@ -277,7 +275,8 @@ export function renderActivePartial(partial) {
     } else if (ctx && ctx.tx.active) {
         D.txLive.appendChild(h('span.cur', null, '▌'));
     } else {
-        D.txLive.appendChild(h('span.ph', null, '— speak; words appear here while voice is active —'));
+        D.txLive.appendChild(h('span.ph', null, !app.started ? 'Press Listen and say something'
+            : app.paused || !Transcribe.ready ? '' : 'Say something'));
     }
     if (!partial) renderActiveLiveEn('');
 }
@@ -294,12 +293,13 @@ export function renderLines() {
     const st = app.active;
     if (!lineKeys) lineKeys = rowKeys(D.txLines, '.txline');
     clear(D.txLines);
+    D.txCopy.disabled = !st || !st.txLines.length;
     if (!st) return;
     for (const ln of st.txLines) {
         const playing = st.playback.active && st.playback.key === lineKey(ln);
         const mm = Math.floor(ln.t / 60), ss = Math.floor(ln.t % 60);
         D.txLines.appendChild(h('div.txline' + (playing ? '.playing' : ''), {
-            title: 'jump to the timeline and play',
+            title: 'Hear it again',
             onclick: () => {
                 focusRegion(ln.a, ln.b);
                 playRegion({ a: ln.a, b: ln.b }, lineKey(ln));
@@ -307,12 +307,19 @@ export function renderLines() {
             },
         },
             h('span.tt', null, mm + ':' + String(ss).padStart(2, '0')),
-            ln.speaker ? h('span.spk.spk' + ((ln.speaker - 1) % 6), null, 'S' + ln.speaker) : null,
+            ln.speaker ? h('span.spk.spk' + ((ln.speaker - 1) % 6), null, 'Voice ' + ln.speaker) : null,
             !langIsEnglish(ln.lang) ? h('span.lang', null, ln.lang) : null,
             h('span.tx', null, ln.text),
             ln.en ? h('span.txen' + (ln.refined ? '.refined' : ''), null, '→ ' + ln.en)
-                : ln.enPending ? h('span.txen.pending', null, '→ translating…') : null));
+                : ln.enPending ? h('span.txen.pending', null, '→ …') : null));
     }
+}
+
+/** What was said on a stream, first to last, with who said it once there are two. */
+export function transcriptText(st) {
+    const many = st.txLines.some((ln) => ln.speaker > 1);
+    return st.txLines.slice().reverse().map((ln) =>
+        (many && ln.speaker ? 'Voice ' + ln.speaker + ': ' : '') + ln.text + (ln.en ? '\n→ ' + ln.en : '')).join('\n');
 }
 
 function finishUtterance(ctx, text, a, b, lang) {
@@ -320,7 +327,6 @@ function finishUtterance(ctx, text, a, b, lang) {
     ctx.tx.partial = '';
     ctx.onCommit(text, a, b, lang);
     renderPartial(ctx);
-    ctx.onStatus('ready · voice-gated', false, false);
 }
 
 /**
@@ -365,7 +371,7 @@ function txKick(ctx, endFrame, isFinal) {
 
 /** Edge-driven from the poll loop, once per context (the driver sets ctx._prev/_cur). */
 export function transcribeTick(ctx) {
-    if (!Transcribe.ready || !Transcribe.enabled) return;
+    if (!Transcribe.ready) return;
     const prev = ctx._prev, s = ctx._cur;
     if (!s || !ctx.active()) return;
     const T = ctx.tx;
@@ -373,19 +379,25 @@ export function transcribeTick(ctx) {
     const falling = prev && prev.voice && !s.voice;
     if (rising) {
         T.active = true;
-        T.startFrame = Math.max(ctx.oldest(), s.frames - TX_PREROLL);
+        T.startFrame = Math.max(ctx.oldest(), T.resumedAt, s.frames - TX_PREROLL);
         T.sealedFrame = T.startFrame;
         T.prevPartial = '';
         T.lastRunFrame = s.frames;
         T.partial = '';
         renderPartial(ctx);
-        ctx.onStatus('listening…', false, true);
     }
     if (T.active && s.voice && s.frames - T.lastRunFrame >= TX_ROLL) {
         T.lastRunFrame = s.frames;
         txKick(ctx, s.frames, false);
     }
     if (falling && T.active) txKick(ctx, s.frames, true);
+}
+
+/** Stop was pressed: what is being said ends here. */
+export function txStop(ctx) {
+    if (ctx.tx.active) txKick(ctx, ctx.frame(), true);
+    ctx.tx.resumedAt = ctx.frame() + 1;
+    ctx._prev = null; ctx._cur = null;
 }
 
 export function txReset(ctx) {
@@ -399,9 +411,7 @@ function txMaybeReady() {
     if (!Transcribe.model || !Transcribe.tok) return;
     Transcribe.asrTextId = Transcribe.model.asrTextId;
     Transcribe.ready = true;
-    fusionRow(app.active, 'info', 'tier-3 transcript ready — Qwen3-ASR ' +
-        (Transcribe.model.sampleRate / 1000) + ' kHz, 52-language + language ID · every stream');
-    txSetStatus('ready · voice-gated');
+    txSetStatus('');
     renderActivePartial('');
 }
 
@@ -409,26 +419,26 @@ function txMaybeReady() {
 export function txLoad() {
     if (Transcribe.stubRun) return;
     const dir = findWeights(ASR_WEIGHTS, { probe: 'config.json' });
-    if (!dir) { txSetStatus('Qwen3-ASR weights not found — transcript off', true); return; }
-    txSetStatus('loading Qwen3-ASR…');
+    if (!dir) { failed('Qwen3-ASR is not on this computer'); return; }
+    txSetStatus('Getting ready…');
     try {
         bro.stt.loadQwenAsr(dir, {
             onReady: (m) => { Transcribe.model = m; txMaybeReady(); },
-            onError: (e) => txSetStatus('Qwen3-ASR load failed: ' + e, true),
+            onError: failed,
         });
         Transcribe.tok = bro.lm.loadTokenizer({ vocabPath: dir + '/vocab.json', mergesPath: dir + '/merges.txt' });
         txMaybeReady();
     } catch (e) {
-        txSetStatus('Qwen3-ASR load failed: ' + (e.message || e), true);
+        failed(e);
     }
 }
+
+const failed = (e) => txSetStatus('Words cannot be written down: ' + (e.message || e), true);
 
 /** Test seam: a synchronous runner stands in for the model on every stream. */
 export function installTranscriber(runFn) {
     Transcribe.stubRun = runFn;
     Transcribe.ready = true;
-    Transcribe.enabled = true;
     if (!Transcribe.tok) Transcribe.tok = { decode: () => '' };
-    txSetStatus('ready · voice-gated (stub)');
     renderActivePartial('');
 }

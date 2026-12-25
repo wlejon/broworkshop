@@ -19,8 +19,8 @@ export const D = ids(
     'phrase', 'enroll', 'record', 'threshold', 'coverage', 'listen',
     'tmpls', 'noTmpls', 'gestures', 'noGest',
     'status', 'streamT', 'spotCount',
-    'transcript', 'txStat', 'txTl', 'txLive', 'txLiveEn', 'txLines', 'txToggle',
-    'srcSel', 'addStream', 'refreshApps', 'tabStrip',
+    'transcript', 'txStat', 'txTl', 'txLive', 'txLiveEn', 'txLines', 'txCopy',
+    'srcSel', 'addStream', 'refreshApps', 'tabStrip', 'details',
 );
 
 export const FPS = 100;              // sensor frame rate (10 ms hop)
@@ -29,6 +29,8 @@ export const FPS = 100;              // sensor frame rate (10 ms hop)
 export const app = {
     streams: [],
     active: null,
+    started: false,                  // Listen was pressed (or needed no asking)
+    paused: false,                   // Stop: every source is closed, what was heard is kept
     kwsReady: false,                 // PhonemeNet checkpoint loaded + bro.kws live
     gestureN: 0,                     // auto-name counter for unnamed gesture clips
 };
@@ -45,10 +47,15 @@ export function status(text, isErr) {
 const FEED_MAX = 200;
 const pad = (n) => String(n).padStart(2, '0');
 
+const KIND = {
+    voice: 'voice', onset: 'tap', tonal: 'tone', arm: 'nearly', spot: 'match',
+    heard: 'words', spk: 'who', xlate: 'English', sys: 'source', info: 'note',
+};
+
 function feedRow(entry) {
     return h('div.row', null,
         h('span.t', null, entry.ts),
-        h('span.kind.' + entry.kind, null, entry.kind),
+        h('span.kind.' + entry.kind, null, KIND[entry.kind]),
         h('span.txt', null, entry.text));
 }
 
@@ -91,18 +98,13 @@ export function setExportPath(p) { exportPathOverride = p; }
 
 /** Save PCM to a .wav (the native dialog unless a test forced a path). */
 export function exportWav(pcm, rate, defaultName) {
-    if (!pcm || !pcm.length) { status('nothing to export', true); return null; }
-    if (!exportPathOverride && typeof showSaveFileDialog !== 'function') {
-        status('save dialog unavailable', true);
-        return null;
-    }
+    if (!pcm || !pcm.length) { status('That sound is no longer kept', true); return null; }
     const r = rate || 16000;
     const path = saveWav(pcm, r, { path: exportPathOverride, defaultName: defaultName || 'clip.wav' });
     if (path) {
-        status('saved ' + (pcm.length / r).toFixed(2) + ' s → ' + path);
-        fusionRow(app.active, 'info', 'exported ' + pcm.length + ' samples → ' + path);
+        status('Saved ' + path);
     } else if (exportPathOverride) {
-        status('WAV export failed', true);
+        status('Could not save the sound', true);
     }
     return path;
 }
@@ -110,10 +112,9 @@ export function exportWav(pcm, rate, defaultName) {
 /** Save a whole stream's retained buffer to a .wav. */
 export function saveStreamWav(st) {
     const info = st.source.listen.info();
-    if (!info.active) { status('retention is off for this stream', true); return; }
+    if (!info.active) { status('No sound is kept yet', true); return; }
     const newest = st.source.listen.frame();
     const oldest = info.streamFrame - info.heldFrames;
     const pcm = st.source.listen.audio(oldest, newest);
-    if (!pcm || !pcm.length) { status('no retained audio on this stream yet', true); return; }
     exportWav(pcm, info.rate, 'listen-' + st.kind + '-' + st.id + '.wav');
 }

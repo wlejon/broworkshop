@@ -7,87 +7,91 @@
 <link rel="stylesheet" href="/app/style.css">
 </head>
 <body class="k-app">
+  <!-- .adv: shown with Details on -->
   <header class="k-header">
     <h1>Listen Lab</h1>
+    <span class="k-spacer"></span>
+    <button id="details">Details</button>
+    <button id="listen">Listen</button>
   </header>
   <div class="k-body">
     <div class="left">
       <div class="tabs">
         <div class="tabstrip" id="tabStrip"></div>
         <span class="tabadd">
-          <select id="srcSel" title="pick a source to add as a new stream"></select>
-          <button id="refreshApps" class="small" title="rescan apps currently playing audio">⟳</button>
-          <button id="addStream">＋ Add stream</button>
+          <select id="srcSel" title="What else to listen to"></select>
+          <button id="refreshApps" class="small" title="Look again for programs that play sound">⟳</button>
+          <button id="addStream">＋ Add</button>
         </span>
       </div>
-      <div class="sensors">
-        <div class="card">
-          <span class="title">level</span>
-          <span class="big" id="dbBig">−∞ dB</span>
-          <span class="k-meter block" id="levelMeter"></span>
-          <span class="small" id="levelSmall">floor — · snr —</span>
-        </div>
-        <div class="card">
-          <span class="title">voice</span>
-          <span class="big"><span class="dot" id="voiceDot"></span><span id="voiceTxt">quiet</span></span>
-          <span class="small" id="voiceSmall">events 0</span>
-        </div>
-        <div class="card">
-          <span class="title">onset</span>
-          <span class="big"><span class="dot onset" id="onsetDot"></span><span id="onsetTxt">0</span></span>
-          <span class="small">percussive transients (10 ms)</span>
-        </div>
-        <div class="card">
-          <span class="title">tonality</span>
-          <span class="big"><span class="dot tonal" id="tonalDot"></span><span id="tonalTxt">—</span></span>
-          <span class="small" id="tonalSmall">periodicity —</span>
-        </div>
-      </div>
-      <div class="tlbar">
-        <button id="tlLive" class="small active" title="follow the live edge">● Live</button>
-        <span class="tlspan" id="tlSpan">10.0 s</span>
-        <span class="tllegend">
-          <i class="sw-voice"></i>voice<i class="sw-tonal"></i>tonal<i class="sw-onset"></i>onset
-          <i class="sw-spot"></i>spot<i class="sw-gest"></i>gesture<i class="sw-speech"></i>speech
-        </span>
-        <span class="tlhint">shift-drag → clip</span>
-        <span class="tlhover" id="tlHover">—</span>
-      </div>
-      <canvas id="chart"></canvas>
-      <div class="scratch hidden" id="scratch"></div>
-      <canvas id="overview" title="full ~10 min — drag to scrub"></canvas>
       <div class="transcript" id="transcript">
-        <div class="txhdr">live transcript · Qwen3-ASR · diarized · translated
-          <span class="txstat" id="txStat">…</span>
+        <div class="txhdr">
+          <span class="txstat" id="txStat"></span>
           <span class="txtl" id="txTl"></span>
-          <button class="txtoggle small" id="txToggle" disabled>⏸</button>
+          <button class="small" id="txCopy" disabled>Copy</button>
         </div>
-        <div class="txlive" id="txLive"><span class="ph">— speak; words appear here while voice is active —</span></div>
+        <div class="txlive" id="txLive"></div>
         <div class="txliveen" id="txLiveEn"></div>
         <div class="txlines" id="txLines"></div>
       </div>
       <div class="detail hidden" id="detail"></div>
-      <div class="feedhdr">what was heard</div>
-      <div class="feed" id="feed"></div>
+      <div class="scratch hidden" id="scratch"></div>
+      <div class="tlbar">
+        <button id="tlLive" class="small active" title="Follow the sound as it comes">● Live</button>
+        <span class="tlspan" id="tlSpan">10.0 s</span>
+        <span class="tllegend">
+          <i class="sw-voice"></i>voice<i class="sw-tonal"></i>tone<i class="sw-onset"></i>tap
+          <i class="sw-spot"></i>phrase<i class="sw-gest"></i>sound<i class="sw-speech"></i>words
+        </span>
+        <span class="tlhover" id="tlHover"></span>
+      </div>
+      <canvas id="chart" title="Drag to go back, wheel to zoom, Shift-drag to select"></canvas>
+      <canvas id="overview" title="The last ten minutes"></canvas>
+      <div class="sensors adv">
+        <div class="card">
+          <span class="title">level</span>
+          <span class="big" id="dbBig">−∞ dB</span>
+          <span class="k-meter block" id="levelMeter"></span>
+          <span class="small" id="levelSmall"></span>
+        </div>
+        <div class="card">
+          <span class="title">voice</span>
+          <span class="big"><span class="dot" id="voiceDot"></span><span id="voiceTxt">quiet</span></span>
+          <span class="small" id="voiceSmall"></span>
+        </div>
+        <div class="card">
+          <span class="title">taps</span>
+          <span class="big"><span class="dot onset" id="onsetDot"></span><span id="onsetTxt">0</span></span>
+        </div>
+        <div class="card">
+          <span class="title">tone</span>
+          <span class="big"><span class="dot tonal" id="tonalDot"></span><span id="tonalTxt">—</span></span>
+          <span class="small" id="tonalSmall"></span>
+        </div>
+      </div>
+      <div class="feed adv" id="feed"></div>
     </div>
     <div class="right">
+      <div class="ghdr">Phrases to listen for</div>
       <div class="controls">
-        <input type="text" id="phrase" placeholder="phrase or gesture name">
-        <button id="enroll">Enroll</button>
-        <button id="record" title="record a sound gesture from the mic, enroll its rhythm (enrollGaps)">● Record</button>
-        <label class="k-field">threshold <input type="number" id="threshold" min="0.1" max="0.9" step="0.05" value="0.40"></label>
-        <label class="k-field" title="proportional coverage: a phrase must have this fraction of its phonemes actually heard to fire — stops a long phrase firing on a short suffix">coverage <input type="number" id="coverage" min="0" max="1" step="0.05" value="0.40"></label>
-        <button id="listen" disabled>Listen</button>
+        <input type="text" id="phrase" placeholder="a word or phrase">
+        <button id="enroll">Add</button>
+        <label class="k-field adv" title="For phrases added from now on: the score a match needs">least score <input type="number" id="threshold" min="0.1" max="0.9" step="0.05" value="0.40"></label>
+        <label class="k-field adv" title="For phrases added from now on: how much of the phrase must be heard">least heard <input type="number" id="coverage" min="0" max="1" step="0.05" value="0.40"></label>
       </div>
-      <div class="tmpls" id="tmpls"><span class="k-sub" id="noTmpls">no templates enrolled</span></div>
-      <div class="ghdr">gestures</div>
-      <div class="gestures" id="gestures"><span class="k-sub" id="noGest">no gestures — record clicks/taps or a sustained whistle</span></div>
+      <div class="tmpls" id="tmpls"><span class="k-sub" id="noTmpls">None yet</span></div>
+      <div class="ghdr">Sounds to listen for</div>
+      <div class="controls">
+        <span class="k-sub k-grow" id="noGest">A clap, a knock, a whistle</span>
+        <button id="record">● Record</button>
+      </div>
+      <div class="gestures" id="gestures"></div>
     </div>
   </div>
   <footer class="k-statusbar">
-    <span id="status">loading…</span>
-    <span>stream <b id="streamT">0.0 s</b></span>
-    <span>spots <b id="spotCount">0</b></span>
+    <span id="status">Loading…</span>
+    <span class="adv">heard for <b id="streamT">0.0 s</b></span>
+    <span class="adv">matches <b id="spotCount">0</b></span>
   </footer>
   <script type="module" src="/app/main.js"></script>
 </body>

@@ -19,21 +19,21 @@
 // seam tests/test_main.js drives. main.js only imports it.
 
 import { boot } from "/lib/kit/app.js";
-import { findWeights, missingWeights } from "/lib/kit/weights.js";
-import { D, app, status, fusionRow, phrasePolicy, exportWav, saveStreamWav, setExportPath } from "/app/state.js";
+import { findWeights } from "/lib/kit/weights.js";
+import { D, app, status, phrasePolicy, exportWav, saveStreamWav, setExportPath } from "/app/state.js";
 import { cur, PH_CONF, decodedOver, focusRegion } from "/app/ring.js";
 import { selectEvent, closeDetail, playFrac, updatePlayback } from "/app/detail.js";
 import { drawStream, spanLabel, bindTimelineInput, scratchToGesture, renderScratchBar, clearScratch, scratchSpan } from "/app/timeline.js";
 import { renderSensors, emitTier0Events } from "/app/sensors.js";
-import { updateListenButton, updateTemplateRows, withMutableSpotter, startStreamKws, stopStreamKws, enrollPhrase } from "/app/kws.js";
+import { updateTemplateRows, withMutableSpotter, enrollPhrase } from "/app/kws.js";
 import { enrollGesture, buildEditor, gainedSlice, clipStore, gestRows, toggleRecord } from "/app/gestures.js";
 import {
-    Transcribe, commitHooks, partialHooks, transcribeTick, txLoad, txSetStatus, renderActivePartial,
-    renderLines, installTranscriber, maybeSealSentences,
+    Transcribe, commitHooks, partialHooks, transcribeTick, txLoad, renderActivePartial,
+    renderLines, transcriptText, installTranscriber, maybeSealSentences,
 } from "/app/transcript.js";
 import { Diarize, assignSpeaker, dzLoad } from "/app/diarize.js";
 import { Translate, Refine, maybeTranslate, onLivePartial, tlLoad, ctxRefine } from "/app/translate.js";
-import { picker, makeSource, makeStream, bindActive, addStream, removeStream, switchTab } from "/app/streams.js";
+import { picker, makeSource, makeStream, bindActive, addStream, removeStream, switchTab, setPaused } from "/app/streams.js";
 
 boot();
 
@@ -55,7 +55,7 @@ let txBooted = false;
 function bootTranscript() {
     if (txBooted) return;
     txBooted = true;
-    if (typeof advanceTime === 'function') { txSetStatus('headless — install a runner to test'); return; }
+    if (typeof advanceTime === 'function') return;
     txLoad();          // Qwen3-ASR transcription + language ID
     dzLoad();          // ECAPA speaker encoder -> diarization
     tlLoad();          // NLLB-200 (live/fast) + Qwen3-1.7B (context correctness) -> English
@@ -100,7 +100,7 @@ function renderActive() {
 
 function tick() {
     if (app.started) bootTranscript();
-    for (const st of app.streams) updateStream(st);
+    if (!app.paused) for (const st of app.streams) updateStream(st);
     renderActive();
     requestAnimationFrame(tick);
 }
@@ -111,31 +111,35 @@ D.enroll.addEventListener('click', enrollPhrase);
 D.phrase.addEventListener('keydown', (e) => { if (e.key === 'Enter') enrollPhrase(); });
 D.record.addEventListener('click', toggleRecord);
 D.listen.addEventListener('click', () => {
-    if (!app.started) { begin(); return; }
-    const st = app.active;
-    if (st.kwsListening) stopStreamKws(st); else startStreamKws(st);
+    if (!app.started) begin(); else setPaused(!app.paused);
+    showListening();
 });
-D.txToggle.addEventListener('click', () => {
-    Transcribe.enabled = !Transcribe.enabled;            // pauses every stream's transcript
-    if (!Transcribe.enabled && app.active) {
-        app.active.txCtx.tx.active = false;
-        app.active.txCtx.tx.partial = '';
-        renderActivePartial('');
-    }
-    txSetStatus(Transcribe.enabled ? 'ready · voice-gated' : 'paused');
+D.txCopy.addEventListener('click', () => {
+    navigator.clipboard.writeText(transcriptText(app.active));
+    status('Copied');
+});
+D.details.addEventListener('click', () => {
+    D.details.classList.toggle('active', document.body.classList.toggle('details'));
 });
 D.addStream.addEventListener('click', () => {
-    const spec = picker.spec();
-    if (!spec) { status('pick a source first', true); return; }
-    addStream(spec);
+    if (!app.started) begin(); else setPaused(false);
+    showListening();
+    if (app.started) addStream(picker.spec());
 });
+
+function showListening() {
+    const on = app.started && !app.paused;
+    D.listen.textContent = on ? 'Stop' : 'Listen';
+    D.listen.classList.toggle('primary', !on);
+    D.listen.classList.toggle('rec', on);
+}
 bindTimelineInput();
 
 // ── boot ────────────────────────────────────────────────────────────────────
 
 // The mic is tab #0: a stream over the default-mic globals. Bind the dashboard
 // to it before anything emits feed rows.
-const micSt = makeStream(makeSource('mic-default'), { id: 0, kind: 'mic', label: 'mic' });
+const micSt = makeStream(makeSource('mic-default'), { id: 0, kind: 'mic', label: 'Microphone' });
 app.streams = [micSt];
 bindActive(micSt);
 
@@ -144,39 +148,38 @@ function begin() {
     try { bro.sense.start({}); }
     catch { status('The microphone may not be used. Preferences, Privacy changes that.', true); return; }
     app.started = true;
-    updateListenButton();
-    fusionRow(micSt, 'info', 'tier-0 sensors live (level / voice / onset / tonality)');
+    status('');
     // Retain ~10 min of the mic's raw stream so a matched region replays from the
     // detail panel. Added streams retain 60 s (see addStream).
     bro.listen.retain(600);
-    fusionRow(micSt, 'info', 'stream retention on — ' + (bro.listen.info().seconds / 60).toFixed(0) + ' min of raw audio kept');
     D.enroll.disabled = D.record.disabled = false;
     bootKws();
+    renderActivePartial('');
 }
 
 function bootKws() {
     const weights = findWeights(PHONEME_NET);
     const off = (msg) => {
-        status(msg, true);
-        D.enroll.disabled = D.record.disabled = D.listen.disabled = true;
+        status('Phrases and sounds cannot be listened for: ' + msg, true);
+        D.enroll.disabled = D.record.disabled = true;
     };
-    if (!weights) { off('tier-0 only — ' + missingWeights('PhonemeNet checkpoint', PHONEME_NET)); return; }
+    if (!weights) { off('PhonemeNet is not on this computer'); return; }
     try {
         bro.kws.load({ weights, threshold: +D.threshold.value });
         app.kwsReady = true;
-    } catch (e) { off('kws load failed: ' + (e.message || e)); return; }
+    } catch (e) { off(e.message || e); return; }
 
-    // Seed one phrase template and go live: the dashboard is the demo.
+    // One phrase to try.
     withMutableSpotter(() => {
         bro.kws.enroll('hello there', bro.tts.phonemize('hello there'), phrasePolicy());
     });
-    fusionRow(micSt, 'info', 'tier-2 spotter live on the shared host (template "hello there")');
-    status('listening — speak, click, whistle; add a stream to watch another source');
 }
 
 // Until it may use the microphone it opens it when asked to, so that the question comes with its reason.
 D.enroll.disabled = D.record.disabled = true;
-if (bro.app.permissions.undecided.includes('mic')) { updateListenButton(); status(''); } else begin();
+status('');
+if (!bro.app.permissions.undecided.includes('mic')) begin();
+showListening();
 
 requestAnimationFrame(tick);
 

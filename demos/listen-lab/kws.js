@@ -29,14 +29,13 @@ export function mirrorKwsTo(st) {
             const cls = v.states.filter((s) => !s.gap).map((s) => s.cls);
             if (cls.length) k.enrollFromClasses(name, cls, phrasePolicy());
         }
-    } catch (e) { status('mirror → ' + st.label + ': ' + (e.message || e), true); }
+    } catch (e) { status('Phrases are not listened for in ' + st.label + ': ' + (e.message || e), true); }
 }
 
 function onKwsSpot(st, name, confidence, span) {
     st.spots++;
     const s = st.source.sense.isActive() ? st.source.sense.snapshot() : null;
-    fusionRow(st, 'spot', '"' + name + '" completed @ conf ' + confidence.toFixed(3) +
-        (s && s.voice ? ' · voice run ' + (s.voiceFrames / 100).toFixed(1) + ' s' : ''));
+    fusionRow(st, 'spot', '"' + name + '", score ' + confidence.toFixed(2));
     // The matcher reports the span on the SPOTTER's frame axis; re-anchor onto
     // the stream axis via the matched DURATION ending ~now (the fire just happened).
     logEvent(st, 'spot', name, confidence, '', null, toStreamSpan(span, s));
@@ -48,26 +47,11 @@ export function startStreamKws(st) {
     if (st.kwsListening) return;
     st.source.kws.listen({ onSpot: (name, conf, span) => onKwsSpot(st, name, conf, span) });
     st.kwsListening = true;
-    updateListenButton();
 }
 
 export function stopStreamKws(st) {
     try { st.source.kws.stop(); } catch (e) { /* not listening */ }
     st.kwsListening = false;
-    updateListenButton();
-}
-
-export function updateListenButton() {
-    D.listen.classList.toggle('primary', !app.started);
-    if (!app.started) {
-        D.listen.textContent = 'Start listening';
-        D.listen.disabled = false;
-        return;
-    }
-    const on = !!(app.active && app.active.kwsListening);
-    D.listen.textContent = on ? 'Stop' : 'Listen';
-    D.listen.classList.toggle('active', on);
-    D.listen.disabled = !app.kwsReady || bro.kws.templates().length === 0;
 }
 
 /**
@@ -83,16 +67,14 @@ export function withMutableSpotter(fn) {
         if (st.source.isHandle) mirrorKwsTo(st);
         if (bro.kws.templates().length) startStreamKws(st);
     }
-    updateListenButton();
 }
 
 export function enrollPhrase() {
     const text = D.phrase.value.trim();
     if (!text || !app.kwsReady) return;
     withMutableSpotter(() => {
-        const len = bro.kws.enroll(text, bro.tts.phonemize(text), phrasePolicy());
-        status('enrolled "' + text + '" (' + len + ' phoneme classes)');
-        fusionRow(app.active, 'info', 'enrolled phrase "' + text + '" (' + len + ' classes)');
+        bro.kws.enroll(text, bro.tts.phonemize(text), phrasePolicy());
+        status('');
         D.phrase.value = '';
     });
 }
@@ -103,24 +85,25 @@ function rebuildTemplateRows(st, p) {
     for (const k of Object.keys(tmplRows)) { tmplRows[k].root.remove(); delete tmplRows[k]; }
     D.noTmpls.style.display = p.templates.length ? 'none' : '';
     for (const t of p.templates) {
-        const fill = h('div.tfill'), meta = h('span.tmeta');
-        const tok = h('button.tok', { title: 'show the decoded token sequence' }, '⋯');
+        const fill = h('div.tfill'), count = h('span.tmeta'), meta = h('span.tmeta.adv');
+        const tok = h('button.tok.adv', { title: 'The speech sounds it is made of' }, '⋯');
         const root = h('div.tmpl', null,
             h('div.trow', null,
                 h('span.tname', null, t.name),
                 rhythmNames[t.name] ? h('span.badge', null, 'rhythm') : null,
+                count,
                 tok,
                 h('button.rm', {
+                    title: 'Remove',
                     onclick: () => withMutableSpotter(() => { bro.kws.remove(t.name); delete rhythmNames[t.name]; }),
                 }, '×')),
             h('div.tbar', null, fill),
             meta);
         tok.addEventListener('click', () => toggleTokens(t.name, root, tok));
         D.tmpls.appendChild(root);
-        tmplRows[t.name] = { root, fill, meta };
+        tmplRows[t.name] = { root, fill, count, meta };
         st.lastCompletions[t.name] = t.completions;
     }
-    updateListenButton();
 }
 
 /** Progress bars + the arm moment, from the active stream's kws.progress(). */
@@ -133,8 +116,8 @@ export function updateTemplateRows(st, p, s) {
         const row = tmplRows[t.name];
         if (!row) continue;
         row.fill.style.width = (t.progress * 100).toFixed(0) + '%';
-        row.meta.textContent = t.matched + '/' + t.length +
-            ' · conf ' + t.confidence.toFixed(2) + ' · fires ' + t.completions;
+        row.count.textContent = t.completions ? 'heard ' + t.completions + '×' : '';
+        row.meta.textContent = t.matched + ' of ' + t.length + ' sounds, score ' + t.confidence.toFixed(2);
         if (t.completions > (st.lastCompletions[t.name] || 0)) flashRow(t.name);
         st.lastCompletions[t.name] = t.completions;
 
@@ -143,9 +126,8 @@ export function updateTemplateRows(st, p, s) {
         // tier would arm, seconds before any onSpot fires.
         if (!st.armState[t.name] && t.matched < t.length && t.progress >= 0.5) {
             st.armState[t.name] = true;
-            fusionRow(st, 'arm', '"' + t.name + '" ' + t.matched + '/' + t.length +
-                ' aligned @ conf ' + t.confidence.toFixed(2) +
-                (s && s.voice ? ' · voice live' : '') + ' — confirmation tier would arm here');
+            fusionRow(st, 'arm', '"' + t.name + '", ' + t.matched + ' of ' + t.length +
+                ' sounds, score ' + t.confidence.toFixed(2));
             logEvent(st, 'arm', t.name, t.confidence, '', { matched: t.matched, length: t.length });
         } else if (st.armState[t.name] && t.progress < 0.3) {
             st.armState[t.name] = false;
@@ -169,7 +151,7 @@ function toggleTokens(name, root, tokBtn) {
     const existing = root.querySelector('.tokens');
     if (existing) { existing.remove(); tokBtn.classList.remove('open'); return; }
     const view = bro.kws.inspect(name);
-    if (!view) { status('inspect: no template "' + name + '"', true); return; }
+    if (!view) return;
     tokBtn.classList.add('open');
     const panel = h('div.tokens');
     const fresh = () => view.states.map((s) => Object.assign({}, s));
@@ -183,23 +165,17 @@ function toggleTokens(name, root, tokBtn) {
                 : s.label;
             return h('span.chip' + (s.gap ? '.gap' : ''), null, label,
                 !s.gap && !view.hasGaps
-                    ? h('button.x', { title: 'drop this token', onclick: () => { edited.splice(i, 1); render(); } }, '×')
+                    ? h('button.x', { title: 'Leave this sound out', onclick: () => { edited.splice(i, 1); render(); } }, '×')
                     : null);
         })));
-        if (view.hasGaps) {
-            panel.appendChild(h('span.tokhint', null,
-                'rhythm template — speech tokens are approximate; the timed gaps carry the gesture'));
-            return;
-        }
+        if (view.hasGaps) return;
         const changed = edited.length !== view.states.length;
         panel.appendChild(h('div.tokedit', null,
-            btn('apply edit', () => withMutableSpotter(() => {
+            btn('Use', () => withMutableSpotter(() => {
                 const cls = edited.filter((s) => !s.gap).map((s) => s.cls);
                 bro.kws.enrollFromClasses(name, cls, phrasePolicy());
-                status('edited "' + name + '" → ' + cls.length + ' tokens');
-                fusionRow(app.active, 'info', 'edited "' + name + '" to ' + cls.length + ' tokens');
             }), { disabled: !changed || edited.length === 0 }),
-            btn('reset', () => { edited = fresh(); render(); }, { disabled: !changed })));
+            btn('Undo', () => { edited = fresh(); render(); }, { disabled: !changed })));
     }
     render();
     root.appendChild(panel);

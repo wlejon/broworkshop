@@ -12,20 +12,16 @@
 
 import { h, clear } from "/lib/kit/dom.js";
 import { sourcePicker } from "/lib/kit/audio-ui.js";
-import { D, app, status, fusionRow, renderFeed } from "/app/state.js";
+import { D, app, status, renderFeed } from "/app/state.js";
 import { makeRing, makeView, makePlayback, bindTimeline, setLive } from "/app/ring.js";
 import { closeDetail } from "/app/detail.js";
 import { drawStream } from "/app/timeline.js";
 import { renderSensors } from "/app/sensors.js";
-import {
-    mirrorKwsTo, startStreamKws, stopStreamKws, forceTemplateRebuild, updateListenButton,
-} from "/app/kws.js";
+import { mirrorKwsTo, startStreamKws, stopStreamKws, forceTemplateRebuild } from "/app/kws.js";
 import {
     renderGestureRows, mirrorGesturesToStreams, startStreamGesture, stopStreamGesture,
 } from "/app/gestures.js";
-import {
-    Transcribe, makeTxCtx, txReset, txSetStatus, renderLines, renderActivePartial,
-} from "/app/transcript.js";
+import { makeTxCtx, txReset, txStop, renderLines, renderActivePartial } from "/app/transcript.js";
 
 /** The "add stream" source <select> (another mic tap, system loopback, per-app). */
 export const picker = sourcePicker(D.srcSel, { refresh: D.refreshApps });
@@ -66,8 +62,8 @@ export function makeStream(source, meta) {
 }
 
 const sourceArg = (spec) => spec.kind === 'system' ? 'system' : spec.kind === 'process' ? { process: spec.pid } : 'mic';
-const sourceLabel = (spec) => spec.kind === 'system' ? 'system audio'
-    : spec.kind === 'process' ? (spec.name || ('pid ' + spec.pid)) : 'mic';
+const sourceLabel = (spec) => spec.kind === 'system' ? 'This computer'
+    : spec.kind === 'process' ? (spec.name || ('Program ' + spec.pid)) : 'Microphone';
 
 // ── tabs ────────────────────────────────────────────────────────────────────
 
@@ -75,13 +71,12 @@ function renderTabs() {
     clear(D.tabStrip);
     app.streams.forEach((st, i) => {
         D.tabStrip.appendChild(h('button.tab.' + st.kind + (st === app.active ? '.active' : ''), {
-            title: i > 0 ? 'Delete closes it' : '',
             onclick: () => switchTab(i),
             onkeydown: (e) => { if (e.key === 'Delete' && i > 0) { e.preventDefault(); removeStream(st); } },
         },
             h('span.tlabel', null, st.label),
             i > 0 ? h('span.tclose', {                  // tab #0 (mic) is not closable
-                title: 'close this stream',
+                title: 'Close (Delete)',
                 onclick: (e) => { e.stopPropagation(); removeStream(st); },
             }, '×') : null));
     });
@@ -102,26 +97,45 @@ export function bindActive(st) {
     renderFeed(st);
     renderLines();
     renderActivePartial('');
-    txSetStatus(Transcribe.ready ? 'ready · voice-gated' : '…');
     forceTemplateRebuild();
     renderGestureRows();
     renderSensors(st);
-    updateListenButton();
     drawStream();
-    status('viewing “' + st.label + '” — tab #' + app.streams.indexOf(st));
+}
+
+// ── listening and not ───────────────────────────────────────────────────────
+
+/**
+ * Stop: every source is closed, the microphone with them; what was heard stays
+ * and can be played. Listening again goes on from there.
+ */
+export function setPaused(on) {
+    if (on === app.paused) return;
+    for (const st of app.streams) {
+        if (on) {
+            st.source.listen.pause();
+            txStop(st.txCtx);
+            st.lastS = st.lastPh = null;
+            continue;
+        }
+        try { st.source.listen.resume(); }
+        catch (e) { status(st.label + ' cannot be heard: ' + (e.message || e), true); }
+    }
+    app.paused = on;
+    renderActivePartial(app.active.txCtx.tx.partial);
 }
 
 // ── add / remove ────────────────────────────────────────────────────────────
 
 export function addStream(spec) {
     if (spec.kind !== 'mic' && !bro.listen.supported()) {
-        status('loopback / per-app capture not available on this build', true);
+        status('Only the microphone can be listened to here', true);
         return null;
     }
     let handle;
     try { handle = bro.listen.open(sourceArg(spec)); }
-    catch (e) { status('open ' + sourceLabel(spec) + ': ' + (e.message || e), true); return null; }
-    if (!handle || !handle.valid) { status('could not open ' + sourceLabel(spec), true); return null; }
+    catch (e) { status(sourceLabel(spec) + ' cannot be heard: ' + (e.message || e), true); return null; }
+    status('');
 
     const st = makeStream(makeSource('handle', handle), { id: handle.id, kind: spec.kind, label: sourceLabel(spec) });
     // Bring up its full stack: exactly what the mic runs.
@@ -136,7 +150,6 @@ export function addStream(spec) {
             startStreamGesture(st);
         }
     }
-    fusionRow(st, 'sys', 'opened ' + st.label + ' (#' + handle.id + ') — full dashboard, all tiers');
     switchTab(app.streams.length - 1);
     return st;
 }
@@ -150,5 +163,4 @@ export function removeStream(st) {
     try { st.source.handle.close(); } catch (e) { /* already closed */ }
     app.streams.splice(i, 1);
     if (app.active === st) switchTab(0); else renderTabs();
-    fusionRow(app.active, 'sys', 'closed stream #' + st.id + ' (' + st.label + ')');
 }

@@ -342,30 +342,27 @@ import { langIsEnglish, normLang, renderActiveLiveEn, renderLines } from "/app/t
         if (Translate.stub) return;
         const dir = findWeights(NLLB_WEIGHTS, { probe: 'config.json' });
         if (!dir) {
-            setTlStatus('err', 'translate off');
-            fusionRow(app.active, 'info', 'translation off — no NLLB-200 checkpoint found');
+            tlFailed('NLLB-200 is not on this computer');
             return;
         }
-        setTlStatus('load', 'translate: loading NLLB-200…');
+        setTlStatus('load', 'translation: getting ready');
         try {
             bro.lm.loadNllb(dir, {
                 onReady: (m) => {
                     Translate.model = m; Translate.tag = 'NLLB-200';
                     Translate.ready = true; Translate.flores = {};
-                    setTlStatus('ok', 'translate: NLLB-200');
-                    fusionRow(app.active, 'info',
-                        'translation ready (NLLB-200, ' + m.languageCount +
-                        ' languages) — non-English speech gets a live + per-sentence English line');
+                    setTlStatus('ok', '');
                 },
-                onError: (e) => {
-                    setTlStatus('err', 'translate off');
-                    fusionRow(app.active, 'info', 'NLLB-200 load failed: ' + e);
-                },
+                onError: tlFailed,
             });
         } catch (e) {
-            setTlStatus('err', 'translate off');
-            fusionRow(app.active, 'info', 'NLLB-200 load threw: ' + (e.message || e));
+            tlFailed(e);
         }
+    }
+
+    function tlFailed(e) {
+        setTlStatus('err', 'no translation');
+        fusionRow(app.active, 'info', 'no translation: ' + (e.message || e));
     }
 
     // ── load Qwen3-1.7B (correctness tier) ─────────────────────────────────────
@@ -374,8 +371,7 @@ import { langIsEnglish, normLang, renderActiveLiveEn, renderLines } from "/app/t
         const path = findWeights(QWEN_WEIGHTS);
         if (!path) {
             fusionRow(app.active, 'info',
-                'correctness tier off — Qwen3-1.7B GGUF not found ' +
-                '(run brolm/scripts/download_qwen3_translate.sh)');
+                'translations are not refined: no Qwen3-1.7B (brolm/scripts/download_qwen3_translate.sh)');
             return;
         }
         try {
@@ -383,14 +379,11 @@ import { langIsEnglish, normLang, renderActiveLiveEn, renderLines } from "/app/t
                 onReady: ({ model, tokenizer }) => {
                     Refine.model = model; Refine.tok = tokenizer;
                     Refine.cacheN = 0; Refine.ready = true;
-                    fusionRow(app.active, 'info',
-                        'correctness tier ready (Qwen3-1.7B) — translations refine with ' +
-                        'speaker-tagged scene context');
                 },
-                onError: (e) => fusionRow(app.active, 'info', 'Qwen3-1.7B load failed: ' + e),
+                onError: (e) => fusionRow(app.active, 'info', 'translations are not refined: ' + e),
             });
         } catch (e) {
-            fusionRow(app.active, 'info', 'Qwen3-1.7B load threw: ' + (e.message || e));
+            fusionRow(app.active, 'info', 'translations are not refined: ' + (e.message || e));
         }
     }
 

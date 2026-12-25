@@ -16,7 +16,7 @@
 // its own cast independently.
 
 import { findWeights } from "/lib/kit/weights.js";
-import { app, status, fusionRow } from "/app/state.js";
+import { app, fusionRow } from "/app/state.js";
 import { renderLines } from "/app/transcript.js";
 
 const ENCODER_WEIGHTS = ['brosoundml-data/qwen-tts/speaker-encoder'];
@@ -67,6 +67,8 @@ function classify(st, emb) {
     return { id: sp.id, sim: best >= 0 ? bestSim : 0, fresh: sp.count === 1 };
 }
 
+const failed = (e) => fusionRow(app.active, 'info', 'voices are not told apart: ' + (e.message || e));
+
 function embedDrain() {
     if (Diarize.busy || !Diarize.q.length) return;
     const job = Diarize.q.shift();
@@ -81,17 +83,17 @@ function embedDrain() {
         Diarize.enc.embed(job.pcm, {
             sampleRate: 16000,                 // stream audio is 16 kHz; the encoder resamples
             onDone:  (emb) => done(emb),
-            onError: (e) => { status('diarize embed: ' + e, true); done(null); },
+            onError: (e) => { failed(e); done(null); },
         });
-    } catch (e) { status('diarize embed: ' + (e.message || e), true); done(null); }
+    } catch (e) { failed(e); done(null); }
 }
 
 function finishAssign(st, line, emb) {
     const r = classify(st, emb);
     line.speaker = r.id;
     fusionRow(st, 'spk', r.fresh
-        ? 'new voice — speaker ' + r.id + ' (' + st.speakers.length + ' in this stream)'
-        : 'speaker ' + r.id + ' again (match ' + r.sim.toFixed(2) + ')');
+        ? 'voice ' + r.id + ', new'
+        : 'voice ' + r.id + ' again, score ' + r.sim.toFixed(2));
     if (st === app.active) renderLines();
 }
 
@@ -107,15 +109,11 @@ export function assignSpeaker(st, line) {
 export function dzLoad() {
     if (Diarize.stub) return;
     const dir = findWeights(ENCODER_WEIGHTS, { probe: 'config.json' });
-    if (!dir) { fusionRow(app.active, 'info', 'diarization off — speaker-encoder artifact not found'); return; }
-    fusionRow(app.active, 'info', 'loading diarizer (ECAPA speaker encoder)…');
+    if (!dir) { failed('the speaker encoder is not on this computer'); return; }
     try {
         bro.tts.loadSpeakerEncoder(dir, {
-            onReady: (e) => {
-                Diarize.enc = e; Diarize.ready = true;
-                fusionRow(app.active, 'info', 'diarization ready — utterances tagged by speaker');
-            },
-            onError: (msg) => fusionRow(app.active, 'info', 'diarizer load failed: ' + msg),
+            onReady: (e) => { Diarize.enc = e; Diarize.ready = true; },
+            onError: failed,
         });
-    } catch (e) { fusionRow(app.active, 'info', 'diarizer load failed: ' + (e.message || e)); }
+    } catch (e) { failed(e); }
 }
