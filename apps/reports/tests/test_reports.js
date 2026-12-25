@@ -74,6 +74,17 @@ test('a table of one\'s own becomes a report, is saved and opened again', () => 
     state.report.save(path.join(dir, 'shop.pdf')); check(fs.statSync(path.join(dir, 'shop.pdf')).size > 5000);
 });
 
+test('money in the file is money in the report, and a column without a name has one', () => {
+    const rows = [['day', 'shop_kind', 'taken'], ...Array.from({ length: 60 }, (_, i) => [`2024-0${1 + (i % 6)}-1${i % 10}`, ['town', 'village'][i % 2], 20 + (i % 2) * 9 + ((i * 7) % 11) / 4])];
+    const csv = path.join(dir, 'takings.csv'), xlsx = path.join(dir, 'takings.xlsx'), book = bro.sheet.create(), s = book.sheets.length ? book.sheet(0) : book.add('Takings');
+    fs.writeFileSync(csv, rows.map((r, i) => r.map((v, j) => (i && j === 2 ? `£${v.toFixed(2)}` : v)).join(',')).join('\n'));
+    s.setRows('A3', rows); s.style('C4:C63', { format: '[$£-809]#,##0.00' }); fs.writeFileSync(xlsx, book.toBytes());
+    for (const file of [csv, xlsx]) {
+        openPath(file); waitFor(() => $('#dialog'), 'the form', 8000); eq([...$('#q-about').options].find((o) => o.value === 'shop_kind').textContent, 'Shop kind');
+        setValue('#q-about', 'taken'); clickOn('#dialog .main'); waitFor(() => state.doc.table === file, 'the report', 8000); frames(3);
+        eq(state.doc.columns.taken, { unit: '£' }); check(/£\d+\.\d/.test(text('#sheet')), text('#sheet').slice(0, 400));
+    }
+});
 test('names written in several ways are one group, and the page says so', () => {
     const csv = path.join(dir, 'visits.csv');
     fs.writeFileSync(csv, 'Date,Site,Visitors,Takings\n2026-07-01,North pier,120,1240\n2026-07-01,Old mill,45,310\n2026-07-02,north pier,98,990\n02/07/2026,Old mill ,,0\n2026-07-03,North pier,143,1502\n2026-07-03,Old mill,61,402\n2026-07-03,Old mill,61,402\n');

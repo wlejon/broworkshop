@@ -30,7 +30,7 @@ export const NOTEBOOK_CSS = `
 .notebook .steps .why { display: block; color: var(--dim); font-size: 12px; }
 .notebook .steps .tex { display: block; }
 .notebook .table { overflow-x: auto; }
-.notebook .table table { border-collapse: collapse; font-size: 12.5px; }
+.notebook .table table { border-collapse: collapse; font-size: 12.5px; break-inside: avoid; }
 .notebook .table th, .notebook .table td { padding: 3px 12px 3px 0; border-bottom: 1px solid #ececef; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .notebook .table th { font-weight: 600; border-bottom-color: var(--line); }
 .notebook .table p { margin: 4px 0 0; }

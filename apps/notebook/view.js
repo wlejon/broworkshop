@@ -13,7 +13,7 @@ const WAIT = 300;   // ms after the last key before a cell runs on what is typed
 const LANGUAGE = { prose: 'markdown', js: 'javascript' };
 /** What an empty cell of each kind says of how to write in it. */
 const HINTS = {
-    prose: 'Write: # heading, **bold**, - list, $x^2$, and values as {=name}',
+    prose: 'Write here. # begins a heading, $ a formula',
     math: 'f(x) := x^2 e^(-x)    or TeX    or  steps integrate(f(x), x)',
     geometry: 'A = point(0, 0)   k = circle(A, 3)   claim |A B| = |A C|   a line for each step',
     chem: 'Fe + O2 -> Fe2O3   pH 0.1 mol/L CH3COOH   molecule CC(=O)O   a line for each question',
