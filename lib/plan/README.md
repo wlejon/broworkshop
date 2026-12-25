@@ -79,7 +79,7 @@ weekends and nights, and single days are soft; `weights` changes what each costs
 When the hard rules cannot all hold, `clash` has rules that contradict each other, none of which can be left out
 of the contradiction, and `options` to give up. The proof is by linear programming: a clash that shows only in
 whole people is not found, and the answer then says that it is not proven. `fairness` and the picture show how
-hours, weekends and nights are shared. `bound: true` works out a bound for a large roster too.
+hours, weekends and nights are shared (hours by the contracts, or evenly where nobody has one). `bound: true` works out a bound for a large roster too.
 
 ## Timetables and meetings
 
