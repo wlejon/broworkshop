@@ -3,7 +3,7 @@
 
 import { boot } from '/lib/kit/app.js';
 import { clear, h, ids, trackDrag } from '/lib/kit/dom.js';
-import { ask, menu } from '/lib/kit/float.js';
+import { ask, form, menu } from '/lib/kit/float.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 import { wordsBox } from '/lib/kit/words.js';
 import { COMETS, DAY, MONTHS, TOWNS, calendarText, clock, compass, dateText, eclipseMap, readComet, skyChart, sundialOutlines, sundialPlan, sundialSolid, toCanvas, toSVG, townNamed, wallClock } from '/lib/sky/index.js';
@@ -11,7 +11,7 @@ import { agentOf } from './agent.js';
 import { Desk, RATES, RATE_NAMES, magnitudeText } from './desk.js';
 import { Dome, anglesOf, redden } from './dome.js';
 import { KIND_NAMES, nightRows, spanOf, yearRows } from './night.js';
-import { EXAMPLES, iso, placeIn, wallTo } from './words.js';
+import { EXAMPLES, iso, placeIn, wallTo, withClocks } from './words.js';
 
 const app = boot({ title: 'Sky' }), fs = require('fs');
 const el = ids('place', 'back', 'view','red', 'save', 'words', 'answer', 'box', 'dome', 'card', 'play', 'rate', 'ways', 'date', 'hour', 'clock', 'dusk', 'now', 'tabs', 'night', 'way', 'dial', 'calendar', 'wayof', 'wayfrom', 'waylong', 'wayshow', 'wayhide', 'waytext', 'comet', 'kind', 'facingrow', 'facing', 'facingtext', 'tiltrow', 'tilt', 'width', 'height', 'time', 'plan', 'dialsave', 'dialtext', 'year', 'kinds', 'yearsave', 'events', 'point');
@@ -21,8 +21,8 @@ let dirty = true, tab = 'night';
 // ---- What is kept: the place and a birthday ----
 
 const kept = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const home = kept.place && Math.abs(kept.place.lat) <= 90 && Math.abs(kept.place.lon) <= 180 ? kept.place : TOWNS.find((t) => t.zone === zone) || townNamed('London');
-const keep = () => localStorage.setItem(KEY, JSON.stringify({ place: desk.place, birthday: desk.birthday }));
+const home = kept.place && Math.abs(kept.place.lat) <= 90 && Math.abs(kept.place.lon) <= 180 ? withClocks(kept.place) : TOWNS.find((t) => t.zone === zone) || townNamed('London');
+const keep = () => localStorage.setItem(KEY, JSON.stringify({ place: desk.place, birthday: desk.birthday, own }));
 
 const desk = new Desk(home, (what) => { dirty = true; if (what === 'state') state(); else if (what === 'way') wayPane(); else if (what === 'dial') dialPane(); else if (what === 'calendar') yearPane(); });
 const dome = new Dome();
@@ -46,7 +46,10 @@ async function tell(sentence) {
     if (out.tab) open(out.tab);
     told(out.text);
     const night = out.items && !out.tab;
-    if (out.answer || out.map || night || (!out.tab && out.text.length > 110)) {
+    if (out.later) {
+        answer(sentence, out.text, h('button.try', { type: 'button', onclick: () => attempt(() => { el.answer.hidden = true; told(desk.visit(out.later)); }) }, `Go to ${clock(desk.place, out.later.t)}`));
+        app.status.ok('');
+    } else if (out.answer || out.map || night || (!out.tab && out.text.length > 110)) {
         answer(sentence, out.text, out.there && h('button.try', { type: 'button', onclick: () => attempt(() => told(desk.visit(out.there))) }, 'See it from there'), ...(night ? nightRows(out.night, (i) => go(i, out.place)).slice(1) : []));
         app.status.ok('');
     }
@@ -140,15 +143,26 @@ function state() {
     if (!desk.playing && tab === 'night') nightPane();
 }
 function light(on) { desk.red = on; desk.tell('state'); }
-const others = {}, OTHER = 'Another place…';
+// Those a person named are in the list again the next time.
+const own = kept.own && typeof kept.own === 'object' ? kept.own : {}, others = { ...own }, OTHER = 'Another place…';
 for (const t of [...TOWNS].sort((a, b) => a.name.localeCompare(b.name))) el.place.append(h('option', { value: t.name }, t.name));
+for (const name of Object.keys(own)) el.place.append(h('option', { value: name }, name));
 el.place.append(h('option', { value: OTHER }, OTHER));
 /** A place that is no town here: by its name and where it lies. */
 async function otherPlace() {
-    const got = await ask('Another place', [{ name: 'name', label: 'Name', value: '' }, { name: 'at', label: 'Latitude, longitude', value: '', hint: '61.2, 10.4' }], 'Go there', ({ at }) => { const p = placeIn(at); return p && !townNamed(p.name) ? '' : 'Two numbers, such as 61.2, 10.4; south and west with a minus'; });
+    const name = h('input', { type: 'text', id: 'ask-name' }), at = h('input', { type: 'text', id: 'ask-at',placeholder: '61.2, 10.4' }), there = () => { const p = placeIn(at.value); return p && !townNamed(p.name) ? p : null; };
+    const zones = TOWNS.filter((t, i) => TOWNS.findIndex((o) => o.zone === t.zone) === i).sort((a, b) => a.name.localeCompare(b.name));
+    // The clocks of the nearest town, till others are chosen.
+    const clocks = h('select', { id: 'ask-clocks', onchange: () => { clocks.chosen = true; } }, h('option', { value: '' }, 'by the longitude'), ...zones.map((t) => h('option', { value: t.zone }, t.name)));
+    at.addEventListener('input', () => { const p = there(); if (p && !clocks.chosen) clocks.value = p.zone ?? ''; });
+    const got = await form('Another place', 'Go there', [['Name', name], ['Latitude, longitude', at], ['Clocks as in', clocks]], () => {
+        const p = there();
+        if (!p) throw new Error('Two numbers, such as 61.2, 10.4; south and west with a minus');
+        return { ...p, name: name.value.trim() || p.name, zone: clocks.value || null };
+    });
     if (!got) return state();
-    const p = placeIn(got.at);
-    return visit({ ...p, name: got.name.trim() || p.name });
+    own[got.name] = got;
+    return visit(got);
 }
 const visit = (p) => { desk.keep(); desk.setPlace(p); };
 el.place.onchange = () => { if (el.place.value === OTHER) { attempt(otherPlace); return; } const p = townNamed(el.place.value) || others[el.place.value]; if (p) visit(p); };
