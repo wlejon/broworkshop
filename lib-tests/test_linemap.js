@@ -24,7 +24,7 @@ const clear = (m) => { const all = Object.values(m.stations); for (const s of al
 for (const [name, m, net] of [['a first map', map, TOWN], ['one with a line more', next, MORE]]) await test(`${name}: eight directions, all there, every name clear`, () => {
     eq(m.faults, 0); eq(m.touching.length, 0); eq(Object.keys(m.stations).length, new Set(net.lines.flatMap((l) => l.stops)).size); straight(m); clear(m);
     // Every line passes through its own stops, in their order.
-    const s = laid(m); for (const l of m.lines) l.stops.forEach((id, i) => { const p = i ? s.lines[l.id][i - 1].at(-1) : s.lines[l.id][0][0], q = s.stations[id].spots[l.id]; check(Math.hypot(p[0] - q[0], p[1] - q[1]) < m.gap * 0.25, `${l.id} misses ${id} by ${Math.hypot(p[0] - q[0], p[1] - q[1]).toFixed(1)}`); });
+    const s = laid(m); for (const l of m.lines) l.stops.forEach((id, i) => { const p = i ? s.lines[l.id][i - 1].at(-1) : s.lines[l.id][0][0], q = s.stations[id].spots[l.id]; check(Math.hypot(p[0] - q[0], p[1] - q[1]) < m.pitch, `${l.id} misses ${id} by ${Math.hypot(p[0] - q[0], p[1] - q[1]).toFixed(1)}`); });
 });
 
 await test('what stood stays where it stood', () => {
@@ -34,6 +34,14 @@ await test('what stood stays where it stood', () => {
 
 await test('from the city to the map, point for point', () => {
     const p = plan(TOWN, map), l = laid(map), m = morph(p, l), on = fit(TOWN, map); eq(JSON.stringify(m(1).stations.c), JSON.stringify(l.stations.c)); const [x, y] = on.to(20, 9); near(m(0).stations.c.x, x, 1e-6); near(m(0).stations.c.y, y, 1e-6);
+    // A line that is only on the second map hangs on its stations all the way there.
+    const n = laid(next), way = morph(l, n); for (const t of [0, 0.3, 0.8, 1]) { const s = way(t); MORE.lines[3].stops.forEach((id, i) => { const p = i ? s.lines.gold[i - 1].at(-1) : s.lines.gold[0][0], q = s.stations[id].spots.gold; near(Math.hypot(p[0] - q[0], p[1] - q[1]), 0, next.pitch, `gold at ${id}, ${t}`); }); }
     for (const id in l.lines) { eq(p.lines[id].length, l.lines[id].length); for (const s of [p, l]) for (let k = 1; k < s.lines[id].length; k++) { const a = s.lines[id][k - 1].at(-1), b = s.lines[id][k][0]; near(Math.hypot(a[0] - b[0], a[1] - b[1]), 0, 0.5, `${id} hangs together at its stop ${k}`); } } near(m(0.5).water.brook.length, l.water.brook.length, 0);
+});
+await test('lines that share a bridge lie on it in the same order in the city as on the map', () => {
+    const S = { a: at('a', 0, 0), b: at('b', 20, 0), p: at('p', 10, 10), q: at('q', 11, 30), c: at('c', 0, 40), d: at('d', 22, 40) }; for (const lines of [[['a', 'p', 'q', 'c'], ['b', 'p', 'q', 'd']], [['d', 'q', 'p', 'b'], ['a', 'p', 'q', 'c']]]) {
+        const net = { stations: S, lines: lines.map((stops, i) => ({ id: `l${i}`, colour: '#000', stops })), water: [{ id: 'w', points: [[-20, 20], [40, 21]] }] }, m = linemap(net, O), side = (s) => { const mid = (id) => { const l = net.lines.find((o) => o.id === id), p = s.lines[id][l.stops.indexOf('q') > l.stops.indexOf('p') ? l.stops.indexOf('p') : l.stops.indexOf('q')]; return p[p.length >> 1][0]; }; return Math.sign(mid('l0') - mid('l1')); };
+        check(side(laid(m)) !== 0, 'side by side'); eq(side(plan(net, m)), side(laid(m)));
+    }
 });
 done();

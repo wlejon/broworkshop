@@ -45,6 +45,8 @@ export class Edit {
         this.history = new History({ limit: 300 });
         this.listeners = new Set();
         this.inside = false;
+        /** Where one is in the music, kept with each step: what it gives is told on undo and redo. */
+        this.where = () => null;
         this.open(score || S.create({ parts: ['Piano'], bars: 8 }));
     }
 
@@ -53,17 +55,19 @@ export class Edit {
         this.score = score;
         const said = mend(score);
         this.settle();
+        this.text = JSON.stringify(score);
         this.history.clear();
         this.tell('Open');
         return said;
     }
     onchange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-    tell(label) { for (const fn of [...this.listeners]) fn(label); }
+    tell(label, place = null) { for (const fn of [...this.listeners]) fn(label, place); }
 
     /** Runs a change of any kind as one step: it is undone whole, and taken back when it throws or leaves a bar wrong. */
     change(label, fn) {
         if (this.inside) return fn();
-        const before = JSON.stringify(this.score);
+        const before = JSON.stringify(this.score), earlier = this.where();
+        let later = null;
         this.inside = true;
         let result;
         try {
@@ -75,9 +79,10 @@ export class Edit {
             this.score = S.Score.fromJSON(before);
             throw e;
         } finally { this.inside = false; }
-        const after = JSON.stringify(this.score), load = (json) => { this.score = S.Score.fromJSON(json); this.tell(label); };
+        const after = JSON.stringify(this.score), load = (json, place) => { this.score = S.Score.fromJSON(json); this.text = json; this.tell(label, place); };
         if (after !== before) {
-            this.history.record(label, () => load(after), () => load(before));
+            this.text = after;
+            this.history.record(label, () => load(after, later), () => { later = this.where(); load(before, earlier); });
             this.tell(label);
         }
         return result;

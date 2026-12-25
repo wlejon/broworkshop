@@ -5,7 +5,7 @@ import { clear, h, trackDrag } from '/lib/kit/dom.js';
 
 const S = bro.score;
 export const PAPER = { A4: [794, 1122], letter: [816, 1055] };
-export const SPACE = 6.6, MARGIN = 56;
+export const SPACE = 6.6, MARGIN = 56, GAP = 24;
 const CHOSEN = '#2464c8';
 const placeKey = (p) => (p.at === undefined ? `${p.part}/${p.bar}/${p.voice || 0}#${p.index}` : `${p.part}/${p.bar}/${p.voice || 0}/${p.at}`);
 
@@ -18,6 +18,9 @@ export class Page {
         paper.addEventListener('mousemove', (e) => this.hover(e));
         paper.addEventListener('mouseleave', () => { this.ghost.hidden = true; });
     }
+
+    /** How large the page can be for all its width to be seen. */
+    room() { return (this.desk.clientWidth - 2 * GAP) / PAPER[this.app.size][0]; }
 
     draw() {
         const { app } = this, { zoom, shown, size } = app, [w, height] = PAPER[size], { scrollTop, scrollLeft } = this.desk;

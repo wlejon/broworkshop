@@ -43,6 +43,9 @@ a key at the playhead (right-click a row with a key for the way to the next). In
 and turned by hand, and cropped by the bars at its edges. Its Colour tab has wheels, a curve for all
 colours and one for each, and a `.cube` table with how much of it.
 
+A file that is not where it was is told of beside the film's name; "Find it…" asks where it is now, and takes the
+others that are gone from the same folder. One that comes back is seen when the window is gone back to.
+
 The sound is mixed by a worker after an edit; until that is done the one before is heard.
 
 Check lists black frames, gaps, flashes, captions too fast to read, clipped sound and the rest,
