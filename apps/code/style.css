@@ -74,7 +74,6 @@ textarea:focus { border-color: var(--accent); }
 #git-amend { width: 14px; height: 14px; }
 #git-files .reason { padding: 0 8px 4px 24px; color: var(--muted); font-size: 12px; white-space: pre-wrap; }
 #git-log .name { flex: 1; min-width: 0; }
-#git-log .more { flex: none; }
 #git-log .ref { padding: 0 5px; margin-right: 5px; border-radius: 3px; background: var(--selected); font-size: 11px; }
 #git-log .about { padding: 4px 8px 6px 20px; color: var(--muted); white-space: pre-wrap; user-select: text; }
 
