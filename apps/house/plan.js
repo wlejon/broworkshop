@@ -3,7 +3,7 @@
 
 import { clear, h, trackDrag } from '/lib/kit/dom.js';
 import { localPoint } from '/lib/kit/viewport3d.js';
-import { alongWall, drawPlan, pullOpening, pullWall, Sheet, stands, thicknessOf, View } from '/lib/building/index.js';
+import { alongWall, between, drawPlan, pullOpening, pullWall, Sheet, stands, thicknessOf, USES, View } from '/lib/building/index.js';
 import { add, boxOf, dist, dot, inside, left, sub, within } from '/lib/building/plane.js';
 import { placeOf } from '/lib/building/furnish.js';
 import { footprint } from '/lib/building/walls.js';
@@ -290,8 +290,17 @@ export class PlanView {
         } else if (f.kind === 'room') {
             const r = plan.rooms.find((p) => p.id === item.id);
             if (!r) return;
-            this.place([r.middle[0], r.middle[1] - 0.5], [h('b', null, r.name), h('span.dim', null, ` ${r.area.toFixed(1)} m², ${f2(r.width)} × ${f2(r.length)} m`), h('div.row', null, act('Larger', () => this.hooks.say(`make the ${r.name} larger`)), act('Smaller', () => this.hooks.say(`make the ${r.name} smaller`)), act('Stand in it', () => this.hooks.stand(r)))]);
+            this.place([r.middle[0], r.middle[1] - 0.5], [
+                h('div.row', null, h('input', { type: 'text', value: r.name, 'aria-label': 'Name of the room', onkeydown: (e) => e.stopPropagation(), onchange: (e) => { const name = e.target.value.trim(); if (name) change((b) => { b.set(item.id, { name }); }, `the ${r.name} is called ${name}`); } }),
+                    h('select', { 'aria-label': 'What the room is used as', onchange: (e) => { const use = e.target.value; change((b) => { b.set(item.id, { use }); }, `the ${r.name} is used as ${USES[use].name.toLowerCase()}`); } }, ...Object.entries(USES).map(([k, u]) => h('option', { value: k, selected: k === r.use }, u.name)))),
+                h('span.dim', null, `${r.area.toFixed(1)} m², ${f2(r.width)} × ${f2(r.length)} m`),
+                h('div.row', null, act('Stand in it', () => this.hooks.stand(r)), act('Divide', () => this.hooks.say(`divide the ${r.name}`)), ...this.nextTo(r).map((o) => act(`Open to ${o.name}`, () => this.hooks.say(`open the ${r.name} to the ${o.name}`))))]);
         } else if (f.kind === 'furniture') this.place(add(item.at, [0, 1], -Math.max(...item.size) / 2), [h('b', null, called(item.kind)), h('div.row', null, act('Turn', () => this.turn(this.picked)), act('Take away', () => this.remove(this.picked)))]);
+    }
+    // The rooms where one lives that a room touches and is not open to yet: at most two.
+    nextTo(r) {
+        const day = ['living', 'kitchen', 'dining', 'hall', 'study'];
+        return !day.includes(r.use) ? [] : this.building.plan(this.floor).rooms.filter((o) => o.id && o.id !== r.id && day.includes(o.use) && between(this.building, r, o).some((e) => e.length > 1.6) && !r.openings.some((k) => k.kind === 'opening' && (k.left?.id === o.id || k.right?.id === o.id))).slice(0, 2);
     }
     // Another opening in the middle of the longest free stretch of a wall's edge.
     put(wall, edge, kind) {
