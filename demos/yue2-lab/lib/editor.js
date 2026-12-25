@@ -425,7 +425,8 @@ export function buildEditor(d) {
     $('#edit-grow').addEventListener('click', grow);
     $('#edit-save').addEventListener('click', saveVersion);
     $('#edit-stop').addEventListener('click', () => { if (job) { job.cancel(); deps.log.add('editor: cancel requested'); } });
-    renderList();
+    // The songs lie outside the app: until it may read files, opening the Edit tab is what asks.
+    if (!bro.app.permissions.undecided.includes('files')) renderList();
     show();
 }
 

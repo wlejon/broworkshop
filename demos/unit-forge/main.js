@@ -28,7 +28,14 @@ const PRESET_TIERS = {
 const tierCursor = { archetype: 0, engine: 0, metaphor: 0, adversarial: 0 };
 
 const surrogate = new NeuralBalanceSurrogate();
-const loadedSurrogate = surrogate.load();
+// The weights lie outside the app: until it may read files, they are looked for when a machine is asked for.
+let loadedSurrogate = false, looked = false;
+function findModels() {
+    looked = true;
+    loadedSurrogate = surrogate.load();
+    $('backendBadge').style.display = '';
+    $('backendBadge').textContent = getReflexBackendInfo().available ? 'Reflex 4L Ready' : getQwen35BackendInfo().available ? 'Qwen3.5 Ready' : 'No-GPU Mode';
+}
 
 let stage = null;
 let renderer3d = null;
@@ -135,6 +142,7 @@ function runSynthesisFromUI() {
     const text = $('promptInput').value.trim();
     if (!text) return;
     const backend = $('backendSelect').value;
+    if (!looked) findModels();
     $('synthStatus').textContent = 'Synthesizing & calibrating...';
 
     const res = synthesizeMachine(text, { backend, id: 'player_machine' });
@@ -238,9 +246,8 @@ function formatReportText() {
 
 function init() {
     populateOpponents();
-    const refOk = getReflexBackendInfo().available;
-    const qOk = getQwen35BackendInfo().available;
-    $('backendBadge').textContent = refOk ? 'Reflex 4L Ready' : (qOk ? 'Qwen3.5 Ready' : 'No-GPU Mode');
+    $('backendBadge').style.display = 'none';
+    if (!bro.app.permissions.undecided.includes('files')) findModels();
     $('promptInput').value = PRESET_TIERS.archetype[0].prompt;
 
     if (loadedSurrogate) {

@@ -7,8 +7,8 @@ import { rowKeys } from "/lib/kit/dom.js";
 // What is pressed with the mouse and is no <button>: each kind is one stop of Tab.
 for (const s of ['.prompt-entry', '.take']) rowKeys(document.body, s, { across: true });
 import { $ } from "/app/lib/state.js";
-import { browseFolder, browseFile, pParent } from "/app/lib/helpers.js";
-import { loadModel, defaultModelDir } from "/app/lib/model.js";
+import { browseFolder, browseFile, pParent, setBadge } from "/app/lib/helpers.js";
+import { loadModel, defaultModelDir, transport } from "/app/lib/model.js";
 import { promptFromClip, transcribeClip, loadOvcp, clearInstruct } from "/app/lib/voice.js";
 import { onTextChanged, rebuildSentences } from "/app/lib/text.js";
 import { buildSchedule, updateEstimate } from "/app/lib/schedule.js";
@@ -23,7 +23,7 @@ function init() {
     if (d) { $('#model-dir').value = d; loadModel(d); }
   });
   $('#model-dir').addEventListener('change', () => loadModel($('#model-dir').value.trim()));
-  $('#btn-reload').addEventListener('click', () => loadModel($('#model-dir').value.trim()));
+  $('#btn-reload').addEventListener('click', () => { if (looked) loadModel($('#model-dir').value.trim()); else first(); });
 
   // ── voice ─────────────────────────────────────────────────────────────────
   $('#btn-browse-wav').addEventListener('click', () => {
@@ -67,10 +67,21 @@ function init() {
   window.addEventListener('mousemove', onDocMouseMove);
   window.addEventListener('mouseup', onDocMouseUp);
 
-  // first load
-  const dir = defaultModelDir($('#model-dir').value.trim());
-  $('#model-dir').value = dir;
-  loadModel(dir);
+  // The model lies outside the app: until it may read files, it is looked for when asked to be.
+  let looked = false;
+  const reload = $('#btn-reload').textContent;
+  function first() {
+    looked = true;
+    $('#btn-reload').textContent = reload;
+    const dir = defaultModelDir($('#model-dir').value.trim());
+    $('#model-dir').value = dir;
+    loadModel(dir);
+  }
+  if (bro.app.permissions.undecided.includes('files')) {
+    $('#btn-reload').textContent = 'Load';
+    transport(false);
+    setBadge('');
+  } else first();
 }
 
 installSystemMenu();
