@@ -53,10 +53,14 @@ async function mapOf(eclipse) {
     el.answer.append(map);
     map.style.height = `${Math.round(map.clientWidth * map.height / map.width)}px`;
 }
+/** When what the page says now can be seen; soon in any case, for a window that is hidden draws nothing. */
+const seen = () => new Promise((then) => { requestAnimationFrame(() => setTimeout(then, 0)); setTimeout(then, 100); });
 /** Does what a sentence says and gives the reply; throws what was not understood. */
 async function tell(sentence) {
     app.status.busy('Looking it up…');
     el.answer.hidden = true;
+    // The first question of a kind takes a tenth of a second.
+    await seen();
     const out = await desk.say(sentence);
     if (out.tab) open(out.tab);
     told(out.text);
