@@ -12,6 +12,7 @@ import { facing } from '/lib/robot/examples/pair.js';
 import { dropped, inWay, onto, solidOf } from './cell.js';
 import { pairThings } from './pair.js';
 import { armOf, choose, plainArm, ROBOTS } from './robots.js';
+import { readScene } from './scene.js';
 import { Take } from './take.js';
 import { handTo, plainMap } from './work.js';
 import { understand } from './words.js';
@@ -20,12 +21,14 @@ export const FLOORS = { cabin, bungalow };
 
 export class Desk {
     /** `tell(what)` is called with 'state', 'live' (by hand, in between), 'take', 'busy' or 'frame'. */
-    constructor(tell = () => {}) { Object.assign(this, { tell, states: [], at: -1, live: null, take: null, last: null, busy: false, frame: null, worker: null, id: 0, waits: null, room_: null }); }
+    constructor(tell = () => {}) { Object.assign(this, { tell, states: [], at: -1, live: null, take: null, last: null, busy: false, frame: null, worker: null, id: 0, waits: null, room_: null, docs: 0 }); }
     get now() { const s = this.states[this.at]; return this.live ? { ...s, ...this.live } : s || null; }
     /** The arm among its things, to hold a stand against. */
     get room() { const { arm, things } = this.now; if (!this.room_ || this.room_.arm !== arm || this.room_.things !== things) this.room_ = { arm, things, room: new Room(arm, things.map(solidOf)) }; return this.room_.room; }
 
     push(state, said) { this.live = null; this.states.splice(this.at + 1); this.states.push({ ...state, said }); this.at = this.states.length - 1; this.tell('state'); }
+    /** Another scene, which has a file of its own. */
+    begin(state, said) { this.giveUp(); this.take = this.last = null; this.push({ ...state, doc: ++this.docs }, said); }
     get canUndo() { return this.at > 0; }
     get canRedo() { return this.at < this.states.length - 1; }
     step(by) { const to = this.at + by; if (to < 0 || to >= this.states.length) return false; this.giveUp(); this.live = this.take = null; this.at = to; this.tell('state'); return true; }
@@ -35,23 +38,24 @@ export class Desk {
     choose(name) {
         const known = ROBOTS[name];
         if (!known) throw new Error(`There is no robot "${name}"; there are ${Object.keys(ROBOTS).join(', ')}`);
-        this.giveUp(); this.take = this.last = null;
-        if (known.cart) this.floor('cabin', cabin()); else if (known.pair) { const arms = facing(); this.push({ robot: name, arms, things: pairThings(), q: arms.flatMap((a) => a.home) }, `the ${name} were chosen`); } else this.push({ robot: name, ...this.standing(choose(name)) }, `the ${name} was chosen`);
+        if (known.cart) this.floor('cabin', cabin()); else if (known.pair) { const arms = facing(); this.begin({ robot: name, arms, things: pairThings(), q: arms.flatMap((a) => a.home) }, `the ${name} were chosen`); } else this.begin({ robot: name, ...this.standing(choose(name)) }, `the ${name} was chosen`);
     }
     standing({ arm, things }) { return { arm, things, q: arm.home.slice() }; }
-    openArm(text, name) { const a = armOf(text); this.giveUp(); this.take = this.last = null; this.push({ robot: a.arm.name, ...this.standing(a) }, `${name || a.arm.name} was opened`); return a.arm; }
+    openArm(text, name) { const a = armOf(text); this.begin({ robot: a.arm.name, ...this.standing(a) }, `${name || a.arm.name} was opened`); return a.arm; }
     /** Sets the cart down in a house. */
-    floor(name, building) {
+    floor(name, building, source = building.toJSON ? building.toJSON() : building) { this.begin(this.floored(name, building, source), `the cart stands in the ${name}`); }
+    floored(name, building, source) {
         const world = floorOf(building), rooms = building.plan(0).rooms.map((r) => ({ name: r.name || 'a room', ring: r.ring.map((p) => p.slice(0, 2)) })), cart = { radius: 0.16, track: 0.24 };
         // Where most of the floor is open about it.
         let best = -1;
         world.distances().forEach((d, c) => { if (world.odds[c] < 0 && (best < 0 || d > world.off[best] + 1e-6)) best = c; });
         if (best < 0) throw new Error(`${name} has no floor to stand on`);
         const at = [...world.place(best), 0.6];
-        this.giveUp(); this.take = this.last = null;
-        this.push({ robot: 'cart', cart, floor: { name, world, rooms }, at, thought: at, start: at, map: null }, `the cart stands in the ${name}`);
+        return { robot: 'cart', cart, floor: { name, world, rooms, source }, at, thought: at, start: at, map: null };
     }
-    openHouse(json, name) { const b = Building.from(json); if (!b.storeys.length) throw new Error(`${name} holds no house`); this.floor(name, b); }
+    /** A scene that was saved (scene.js). */
+    openScene(text, name) { this.begin(readScene(text, name, (n, b, source) => this.floored(n, b, source)), `${name} was opened`); }
+    openHouse(json, name) { const b = Building.from(json); if (!b.storeys.length) throw new Error(`${name} holds no house`); this.floor(name, b, json); }
 
     // ---- Tasks ----
 
@@ -127,9 +131,11 @@ export class Desk {
     joint(i, v) { return this.toward(this.now.q.map((x, k) => (k === i ? v : x))); }
     /** The hand towards a pose; says what holds it, or null. */
     hand(want) { const r = handTo(this.now.arm, this.now.q, want); return this.toward(r.q) || r.stops; }
+    /** Whether a thing would stand in the arm or the arms. */
+    touches(t) { const { arm, arms, q } = this.now; return new Room(arms || arm, [solidOf(t)], { own: !arms }).clearance(q, { upTo: 0.05 }).left <= 0; }
     /** A thing set down elsewhere; says why it stays, or null. */
     shift(i, xy) {
-        const { things, q } = this.now, t = things[i], above = onto(things, i)[0];
+        const { things } = this.now, t = things[i], above = onto(things, i)[0];
         if (!t.loose) return `The ${t.name} stays where it is`;
         if (above) return `${above.name} stands on ${t.name}`;
         const d = dropped(things, t, xy);
@@ -137,8 +143,7 @@ export class Desk {
         const next = { ...t, at: d.at }, hit = inWay(things, next, { skip: [d.on.name] });
         if (hit) return `The ${hit.name} is in the way`;
         const list = things.map((o, k) => (k === i ? next : o));
-        const { arm, arms } = this.now;
-        if (new Room(arms || arm, [solidOf(next)], { own: !arms }).clearance(q, { upTo: 0.05 }).left <= 0) return 'The arm is in the way';
+        if (this.touches(next)) return 'The arm is in the way';
         this.live = { ...this.live, things: list }; this.tell('live');
         return null;
     }

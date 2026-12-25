@@ -1,17 +1,20 @@
 # Robot
 
-Arms and carts of `lib/robot`, moved by hand or told a task in words. Run it with `bro apps/robot`.
+Robot arms and a cart of `lib/robot`: give one a task, see it done and whether it can. Run it with `bro apps/robot`.
 
-**The robot** is chosen in the list: a six-axis arm, a SCARA arm, the PUMA 560, two arms at one table, or a cart with a range finder. *Open* takes an
+**The robot** is chosen in the list: a six-axis arm, a SCARA arm, the PUMA 560, two arms at one table, or a cart with a range finder. *Open…* in the menu at the top left takes an
 arm from a URDF (its meshes are not read), or a house saved by `apps/house` as a floor for the cart. An arm stands on a table with
 a pallet and three boxes. The six-axis and the SCARA arm's numbers are plausible ones, not a maker's.
 
-**In words**, at the left. An arm: `stack the three boxes on the pallet`, `put box 2 on box 1`, `put box 1 at 0.3, 0`,
-`go to 0.4, 0.2, 0.3 with 3 kg in 1 s`, `go to box 2`, `down 5 cm`, `turn joint 1 to 40 degrees`, `go home`. What stands there:
-`a box of 2 kg at 0.3, 0`, `a wall of 0.02 by 0.2 by 0.3 m at 0.45, -0.02`, `the boxes weigh 4 kg`, `take box 3 away`. A cart:
-`map this floor`, `go to the bunk room`, `drive to 1.2, 4`, `go back`, `the cart is 60 cm wide`. `can it reach 0.9, 0.3, 0.4?`
-shows it and changes nothing. Questions: `what stops it?`, `how much can it carry?`, `where is the hand?`. These are fixed forms
-(`words.js`); what fits none is refused, with examples. Places are metres from the arm's foot: x forward, y to the left, z up.
+**Tasks** are the buttons over the view: *Stack the boxes*, *Go home*, *Map the floor*. A box that is clicked, or its ⋯ at the right, can be
+gone to, put on another thing or removed; *+ Add* puts a box, a wall or a post on the table. *Hand* takes the arm's hand to a place, in
+centimetres from the arm's foot, with a load and within a time if wanted. A mapped floor has a button for each room.
+
+**In words**, in the box at the top, the same and a little more: `stack the three boxes on the pallet`, `put box 1 at 0.3, 0`,
+`go to 0.4, 0.2, 0.3 with 3 kg in 1 s`, `down 5 cm`, `turn joint 1 to 40 degrees`, `a box of 2 kg at 0.3, 0`, `the boxes weigh 4 kg`;
+a cart: `map this floor`, `go to the bunk room`, `drive to 1.2, 4`, `the cart is 60 cm wide`. `can it reach 0.9, 0.3, 0.4?`
+shows it and changes nothing. Questions: `what stops it?`, `how much can it carry?`. These are fixed forms (`words.js`); what fits none
+is refused, with examples. Places are metres from the arm's foot: x forward, y to the left, z up.
 
 **Two arms** face each other over a pallet and six boxes, share out the boxes and work at the same time: `stack the boxes in two piles` (one to
 three), `stack boxes 1, 2 and 4 in one pile`, `put the boxes back`. Both begin and end at home; an arm waits there while the other is in its way.
@@ -33,9 +36,10 @@ rooms, not where walls or furniture are; the doors to the outside are shut. On a
 to know its place. After a knock it stops, backs off and looks for its place; if it loses it, that is said in red, and the map is
 not kept. A map that only ran out of time is kept as far as it goes.
 
-*Save as* writes the motion (.csv), the arm (.urdf) or the picture (.png), or the motion as a programme for a robot's own controller:
-a URScript (.script, six turning joints), or the goals of ROS 2's `FollowJointTrajectory` and `GripperCommand` (.json, .yaml). It is read
-back at once and held against the motion and the joints' limits; what comes of that stands in the log. A motion that something stops is
+*Save* keeps the scene (.robot, `scene.js`): the robot, what stands there, or the cart, its floor and its map; the last one is there again the next time.
+*Export* writes the motion as a table (.csv), the arm (.urdf), a picture (.png), or the motion as a programme for a robot's own controller:
+a URScript (.script, six turning joints), or the goals of ROS 2's `FollowJointTrajectory` and `GripperCommand` (.yaml; .json through `robot.save`). It is read
+back at once and held against the motion and the joints' limits; what comes of that stands over the view. A motion that something stops is
 not written. None of it has run on a real robot: the hand's output, its widths and the names of the actions are to be set to yours, and
 the joints are those of the arm shown. Of two arms each gets a programme: `pair.script` gives `pair-left.script` and `pair-right.script`, replacing
 files of those names. The two have to begin at one moment and may drift apart by half a second at most, which nothing in them checks: the URScripts wait at
