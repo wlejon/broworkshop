@@ -47,7 +47,8 @@ const finding = (kind, column, level, message, more = {}) => ({ kind, column, le
 function ofSource(item) {
     const { table } = item, out = [];
     for (const w of profileOf(table).warnings) out.push(finding(w.kind, w.column, w.level, w.message, w.rows ? { rows: w.rows } : {}));
-    for (const s of table.notes.warnings || []) out.push(finding('reading', null, 'note', s));
+    // What the reader says of a column that its profile speaks of too is said once.
+    for (const s of table.notes.warnings || []) if (!out.some((f) => ['mixed types', 'dates as text', 'numbers as text'].includes(f.kind) && s.startsWith(`${f.column}: `))) out.push(finding('reading', null, 'note', s));
     out.push(...mixedUnits(table), ...repeatedIds(table), ...sameInTwoFiles(table));
     return out;
 }

@@ -3,7 +3,7 @@
 // does, through `data`.
 //
 // Run: bash scripts/validate.sh apps/data
-import { check, clickOn, done, eq, frames, shot, test, text, waitFor } from '/lib/kit/test.js';
+import { check, clickOn, done, eq, frames, setValue, shot, test, text, typeInto, waitFor } from '/lib/kit/test.js';
 
 const app = globalThis.__data, { desk, data, editor } = app, page = globalThis.data;
 const wait = (what) => { waitFor(() => app.settled(), what || 'the program to be done', 60000); frames(3); };
@@ -73,4 +73,28 @@ test('an agent asks, takes a step and is told what is wrong with it', () => {
     check(/bar|dot|amount/i.test(page.figure('Amounts', 'orders', { x: 'amount', mark: 'histogram' })), 'a figure in words'); eq(page.rows('orders', 2).length, 2);
     const told = page.compare('By storehouse', 'Sales', 'amount ~ storehouse'); check(/amount/.test(told.split('\n')[0]) && /Method: /.test(told), told); const kept = editor.value; wrong = ''; try { page.compare('By customer', 'Sales', 'amount ~ customer_id'); } catch (e) { wrong = e.message; } check(/not answered: .*more than 30/.test(wrong), wrong); eq(editor.value, kept, 'taken back'); wait();
 });
+test('a value is put right, by what is found and in its cell', () => {
+    const fs = require('fs'), file = require('path').join(require('os').tmpdir(), 'bro-data-members.csv');
+    fs.writeFileSync(file, 'Name,Joined,Fee\nAnn,2024-03-01,45\nBen,03/04/2024,45\nCem,2024-05-12,1045\nDora,2024-06-30,45\nEli,,45\n');
+    const D = globalThis.__data, all = (x) => [...document.querySelectorAll(x)], settle = () => { frames(3); waitFor(() => !D.desk.busy, 'it ran', 20000); frames(3); };
+    globalThis.confirm = () => true; D.openPaths([file]); settle(); D.choose('bro-data-members'); D.tabs.select('checks'); frames(3);
+    clickOn(all('.found button').find((b) => b.textContent === 'Correct…' && b.offsetHeight)); frames(2); setValue('#f-odd-0', '2024-04-03'); clickOn('#dialog button.main'); settle();
+    eq(D.desk.item.name, 'Joined corrected'); eq(D.desk.item.table.columns.get('Joined').type, 'date'); eq(D.desk.item.table.columns.get('Joined').get(1).toISOString().slice(0, 10), '2024-04-03');
+    eq(D.desk.item.table.columns.get('Joined').day, true);
+    // A cell with an odd number, by a double click.
+    const col = D.grid.cols.findIndex((c) => c.key === 'Fee'), b = D.grid.view.rect(2, col), r = D.grid.view.root.getBoundingClientRect(), x = r.left + b.x + 20, y = r.top + b.y + 8;
+    for (let k = 0; k < 2; k++) { mouseDown(x, y); mouseUp(x, y); frames(1); }
+    check(document.querySelector('#dialog'), 'a form'); typeInto('#f-value', '45'); clickOn('#dialog button.main'); settle();
+    eq(Array.from({ length: 5 }, (_, i) => D.desk.item.table.columns.get('Fee').get(i)), [45, 45, 45, 45, 45]);
+});
+test('a fix goes on from the fixes before it, so that the last table has them all', () => {
+    const fs = require('fs'), file = require('path').join(require('os').tmpdir(), 'bro-data-towns.csv'), D = globalThis.__data, settle = () => { frames(3); waitFor(() => !D.desk.busy, 'it ran', 20000); frames(3); };
+    fs.writeFileSync(file, 'Name,Joined,Town\nAnn,2024-03-01,Merrowan\nBen,03/04/2024,merrowan\nCem,2024-05-12,Harbour\nDora,2024-06-30,Harbour\nDora,2024-06-30,Harbour\nEli,2024-07-01,Merrowan\n');
+    D.openPaths([file]); settle(); D.choose('bro-data-towns');
+    const press = (t) => { D.tabs.select('checks'); frames(3); clickOn([...document.querySelectorAll('.found button')].filter((b) => b.textContent === t && b.offsetHeight).pop()); frames(3); };
+    press('Correct…'); setValue('#f-odd-0', '2024-04-03'); clickOn('#dialog button.main'); settle(); press('Write each one way'); settle(); press('Keep each row once'); settle();
+    const t = D.desk.item.table; eq([t.rowCount, t.columns.get('Joined').get(1).toISOString().slice(0, 10), t.columns.get('Town').get(1)], [5, '2024-04-03', 'Merrowan']);
+    for (const x of [file, file.replace('towns', 'members')]) fs.unlinkSync(x);
+});
+
 done('data app');

@@ -10,11 +10,11 @@ import { hasProfile, plural, profileOf, say } from './about.js';
 import { agentOf } from './agent.js';
 import { isOpen } from './checks.js';
 import { brief } from './effect.js';
-import { stepForm, STEPS } from './forms.js';
+import { cellForm, oddForm, stepForm, STEPS } from './forms.js';
 import { Heads } from './head.js';
 import { button, el, Panels } from './panels.js';
 import { WRITES } from './provenance.js';
-import { figureOf, figureText, freeTitle, gridStep, questionOf, questionText, joinStep, statement, withRemedy } from './remedies.js';
+import { figureOf, figureText, freeTitle, gridStep, mended, questionOf, questionText, joinStep, statement, withRemedy } from './remedies.js';
 import { SAMPLES, sampleFiles } from './samples.js';
 import { append, fresh, nameFor, namesIn, quote, scan } from './scan.js';
 import { Data } from './session.js';
@@ -27,7 +27,7 @@ const editor = codeEditor('#code', { value: '', language: 'javascript', theme: '
 /** What is chosen, and what the panels' buttons do. `held` is a program from a file that has not been run yet. */
 const desk = {
     data, item: null, column: null, found: null, busy: false, held: false, sample: null, path: null, saved: '',
-    choose, goTo, show, remedy, accept, join, remove, save: saveFigure, drawColumn: (k) => addFigure([k]), ask,
+    choose, goTo, show, remedy, correct, accept, join, remove, save: saveFigure, drawColumn: (k) => addFigure([k]), ask,
 };
 const panels = new Panels(desk), heads = new Heads(() => later('profile'));
 let grid = null, timer = 0, laterTimer = 0, quiet = 0;
@@ -129,6 +129,7 @@ function listen() {
     const said = () => { const s = grid.selection.count > 1 ? grid.summary() : null; $('chosen').textContent = s && s.numbers ? `Sum ${say(s.sum)}   Average ${say(s.mean)}   Count ${say(s.numbers)}` : ''; };
     grid.on('select', () => { const c = grid.cols[grid.selection.col]; said(); if (c && c.key !== desk.column) { desk.column = c.key; panels.column(); } });
     for (const what of ['filter', 'sort']) grid.on(what, title);
+    grid.on('refused', (e) => { if (!e.reason) correctCell(e); });
 }
 
 // --- the program ----------------------------------------------------------------------------------------------
@@ -184,10 +185,18 @@ function remove(item) {
     write(`${code.slice(0, c.from)}${code.slice(c.to)}`.replace(/\n{3,}/g, '\n\n').trimStart(), { name: item.inputs[0] && item.inputs[0].name });
 }
 function remedy(f, r) {
-    const item = data.items.find((i) => i.name === f.where), next = withRemedy(editor.value, item, r, taken());
+    const item = mended(data.items.find((i) => i.name === f.where), data.items, f.column), next = withRemedy(editor.value, item, r, taken());
     if (!next || editor.value !== data.code) { app.status.error('The program has changed; run it first'); return; }
     write(next.code, { at: next.at, name: next.name }); tabs.select('step');
 }
+/** The odd values of a column put right, by a form. */
+function correct(f) { attempt(async () => { const step = await oddForm(data.items.find((i) => i.name === f.where).table, f.column); if (step) remedy(f, step); }); }
+/** One value put right: a cell that is double-clicked or typed on. */
+const correctCell = ({ row, col }) => attempt(async () => {
+    const { item } = desk, at = grid.source.idOf(row), k = grid.cols[col]?.key;
+    if (document.getElementById('dialog') || at < 0 || !k || !item) return;
+    const step = await cellForm(item.table, k, at); if (step) addStep(step);
+});
 /** Writes that a finding may stand, and why. */
 async function accept(f) {
     const got = await askFor('This is fine', [{ name: 'why', label: 'Reason', value: '' }], 'Save', (v) => (v.why.trim() ? '' : 'Give a reason'));
@@ -276,7 +285,7 @@ const save = (ask) => attempt(async () => { const path = (!ask && desk.path) || 
 const exportTable = () => attempt(async () => {
     const { item } = desk;
     if (!item) return;
-    const [path] = [].concat((await showSaveFileDialogAsync(`Tables|${WRITES}`, `${item.name.replace(/[^\p{L}\p{N} _-]+/gu, '')}.parquet`)) || []);
+    const [path] = [].concat((await showSaveFileDialogAsync(`Tables|${WRITES}`, `${item.name.replace(/[^\p{L}\p{N} _-]+/gu, '')}.xlsx`)) || []);
     if (path) { const r = data.export(item.name, path); app.status.ok(`Saved ${r.path}`); }
 });
 $('file').onclick = () => menu($('file'), [

@@ -49,7 +49,12 @@ of a million, and says so.
   changed (`the mean of price went from 40 to 62`).
 - **Problems:** findings of all tables, the grave ones first; what a later step
   has mended stands at the end and is not counted. "It is fine" asks why, and
-  writes `data.accept('orders.amount', 'outliers', 'why')`.
+  writes `data.accept('orders.amount', 'outliers', 'why')`. What is pressed to
+  mend one goes on from the fixes made before, so that the last table has them
+  all. "Correct…" asks what the few values that are no date, or no number,
+  should be.
+- **A cell**, double-clicked or typed on, asks what its value should be, there
+  or wherever the column says the same.
 - **Results:** the figures the program draws, and the answers to what it asks.
 
 Beside each step in the program stands its effect. Only steps whose text, or

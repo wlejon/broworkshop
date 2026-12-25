@@ -5,6 +5,7 @@
 
 import { h } from '/lib/kit/dom.js';
 import { form } from '/lib/kit/float.js';
+import { detectDates } from '/lib/frame/dates.js';
 import { isNumber, profileOf } from './about.js';
 import { alike, columnsFor, onceEach, rootOf } from './remedies.js';
 import { inExpr, keyText, quote } from './scan.js';
@@ -119,6 +120,38 @@ export const STEPS = Object.keys(FORMS);
 /** The step a form makes as it stands there at first. */
 export const firstStep = (kind, item, items, keys) => FORMS[kind](item, items, keys)[2]();
 /** Asks for a step of a kind on `item`. */
+// --- putting values right -----------------------------------------------------------------------------------------
+/** The values of a text column that keep it from being dates or numbers: `{ to: 'date' | 'number', odd: [text] }`, or null. */
+export function oddOnes(table, k) {
+    const c = table.columns.get(k);
+    if (!c || c.type !== 'string') return null;
+    const all = [...new Set(c.dict)].filter((s) => s.trim()), d = detectDates(all), number = all.filter((s) => Number.isFinite(Number(s)));
+    if (d) { const odd = all.filter((s) => Number.isNaN(d.parse(s))); return odd.length ? { to: 'date', odd } : null; }
+    return number.length > all.length / 2 && number.length < all.length ? { to: 'number', odd: all.filter((s) => !Number.isFinite(Number(s))) } : null;
+}
+/** Asks what each odd value should be; then the column holds dates, or numbers. One left empty is missing. */
+export function oddForm(table, k) {
+    const { to, odd } = oddOnes(table, k), rows = odd.map((s, i) => [s, h('input', { id: `f-odd-${i}`, type: to === 'date' ? 'date' : 'text' })]), at = `r[${quote(k)}]`;
+    return form(`Correct ${k}`, 'Correct', rows, () => {
+        const pairs = rows.map(([s, el]) => { const v = el.value.trim(); if (v && to === 'number' && !Number.isFinite(Number(v))) wrong(`${k} holds numbers`, el); return `${quote(s)}: ${v ? quote(v) : 'null'}`; });
+        return { label: 'Correct', title: `${k} corrected`, body: `t.derive({ ${keyText(k)}: (r) => { const right = { ${pairs.join(', ')} }; return ${at} in right ? right[${at}] : ${at}; } }).cast({ ${keyText(k)}: '${to}' })` };
+    });
+}
+/** Asks what the value of one cell should be: in its row, or wherever the column says the same. */
+export function cellForm(table, k, row) {
+    const c = table.columns.get(k), type = typeOf(table, k), was = c.get(row), at = `r[${quote(k)}]`, day = type === 'date' && was !== null && +was % 86400000 === 0;
+    let same = 0;
+    if (was !== null && type !== 'date') for (let i = 0; i < table.rowCount; i++) if (c.get(i) === was) same++;
+    const value = type === 'bool' ? choice('f-value', [['true', 'yes'], ['false', 'no'], ['', 'empty']], was === null ? '' : String(was)) : h('input', { id: 'f-value', type: type === 'date' ? (day || was === null ? 'date' : 'datetime-local') : 'text', spellcheck: false, value: was === null ? '' : type === 'date' ? was.toISOString().slice(0, day ? 10 : 19) : String(was) });
+    const where = choice('f-where', [['row', 'Only here'], ['all', `All ${same.toLocaleString('en-US')} like it`]]);
+    return form('Correct a value', 'Correct', [[k, value], ...(same > 1 ? [['Where', where]] : [])], () => {
+        const s = value.value.trim(), all = same > 1 && where.value === 'all';
+        const to = !s ? 'null' : type === 'number' ? (Number.isFinite(Number(s)) ? String(Number(s)) : wrong(`${k} holds numbers`, value)) : type === 'bool' ? s : type === 'date' ? `new Date('${s}Z')`.replace(/('\d{4}-\d\d-\d\d)Z'/, "$1'") : quote(s);
+        const by = all || same === 1, test = by ? `${at} === ${type === 'string' ? quote(was) : String(was)}` : `i === ${row}`;
+        return { title: `${k} corrected`, body: `t.derive({ ${keyText(k)}: ${by ? '(r)' : '(r, i)'} => (${test} ? ${to} : ${at}) })` };
+    });
+}
+
 export async function stepForm(kind, item, items, keys) {
     const [title, rows, make, wide] = FORMS[kind](item, items, keys);
     return form(title, 'Add step', rows, make, { wide: !!wide });

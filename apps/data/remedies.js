@@ -62,6 +62,14 @@ function units(f, k, col, set, of) {
     return null;
 }
 
+/** The table as it is after the remedies there are: a next one goes on from there, so that the last has them all. */
+export function mended(item, items, column) {
+    for (;;) {
+        const next = items.find((i) => i.inputs[0] === item && i.inputs.length === 1 && /Clean\d*$/.test(i.variable || '') && (!column || i.table.columns.has(column)));
+        if (!next) return item;
+        item = next;
+    }
+}
 /**
  * The program with a remedy's step after its table's own statement; what comes after takes
  * the new table for the old. `{ code, at, name }`, or null where the table has no variable to go by.
