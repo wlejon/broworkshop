@@ -52,6 +52,7 @@
 [hidden] { display: none !important; }
 
 html, body { margin: 0; height: 100%; }
+html { accent-color: var(--k-accent); }   /* ticks, sliders, a select's list */
 body {
     background: var(--k-bg);
     color: var(--k-text);
