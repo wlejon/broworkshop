@@ -27,7 +27,7 @@ import { steerOpts } from "/app/lib/steer.js";
 import { emotionActive, emotionBasis, applyEmotion } from "/app/lib/emotion.js";
 import { mascFemActive, mascFemBasis, applyMascFem } from "/app/lib/mascfem.js";
 import { accentVector } from "/app/lib/accent.js";
-import { setClip, streamReset, streamPush, streamStop } from "/app/lib/audio.js";
+import { play, setClip, streamReset, streamPush, streamStop } from "/app/lib/audio.js";
 import { renderStages, renderStreamMeter } from "/app/lib/render.js";
 
 // owned shared state

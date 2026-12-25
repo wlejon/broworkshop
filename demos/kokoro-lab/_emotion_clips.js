@@ -10,7 +10,7 @@ const _path = require('path');
 const _fs = require('fs');
 const _ROOT = weightsRoot() + '/brosoundml';
 const _MODEL = _ROOT + '/weights/kokoro';
-const _OUT = _path.join(__dirname, 'output');
+const _OUT = _path.join(bro.app.dir, 'output');
 if (!_fs.existsSync(_OUT)) { _fs.mkdirSync(_OUT, { recursive: true }); }
 const _TEXT = "I really did not expect this to happen today.";
 const _STRONG = 1.8;            // second pass multiplier on default α
