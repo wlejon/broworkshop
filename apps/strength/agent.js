@@ -23,7 +23,7 @@ export function agentOf({ desk, view, look, tell, turn, show, facts, put, load, 
         if (!list.length) throw new Error(`No face is picked by ${JSON.stringify(pick)}; there are ${faces.map((f) => `${f.id}: ${f.label}`).slice(0, 30).join('; ')}`);
         return [...new Set(list)];
     };
-    const result = (f) => { if (!f) throw new Error(document.querySelector('#log .bad')?.textContent || desk.missing()); return f; };
+    const result = (f) => { if (!f) throw new Error(document.querySelector('#note.bad:not([hidden]) p')?.textContent || desk.missing()); return f; };
     return {
         examples: EXAMPLES, samples: Object.keys(SAMPLES),
         get state() { return desk.now; }, get study() { return desk.now && desk.now.study; }, get busy() { return desk.busy; }, get faces() { return standing().view.faces; },
@@ -36,10 +36,10 @@ export function agentOf({ desk, view, look, tell, turn, show, facts, put, load, 
             desk.choices = parts.length > 1 ? { of: name, parts } : null;
             await desk.open(parts[0].source, { name: parts[0].name, material });
             if (target) desk.change({ target }, `it is to hold ${target} times over`);
-            await first(desk.now.name);
+            await first();
             return parts.map((p) => p.name);
         },
-        choose: async (i) => { await desk.choose(i); await first(desk.now.name); return desk.now.name; },
+        choose: async (i) => { await desk.choose(i); await first(); return desk.now.name; },
         /** hold(['screw']); rest(3); load('bracket:side:shelf', { force: [0, 0, -400] } | { pressure } | { torque, axis }); free(3). In N, N/mm2, N mm. Gives the study, or null while something is missing. */
         hold: (pick) => put(facesBy(pick), 'hold'), rest: (pick) => put(facesBy(pick), 'rest'), free: (pick) => put(facesBy(pick), 'free'), load: (pick, what) => put(facesBy(pick), what),
         /** Sets any of { material, target, holds, loads } at once. */

@@ -67,19 +67,30 @@ export class Desk {
     get part() { const { key, source } = this.now; return { key, source }; }
     get how() { const { material, target, holds, loads } = this.now; return { material, target, holds, loads }; }
     /** Sets a part down: its source, its name, and what is to be otherwise than the source says. */
-    async open(source, { name, material, said, holds, loads } = {}) {
-        const key = `part-${++this.keys}`, r = await this.ask('open', { part: { key, source } }, 'The part is being made');
-        this.push({ key, source, name: name || r.name || 'part', view: r.view, material: material || r.material || 'S235', holds: holds || r.holds, loads: loads || r.loads, target: this.now ? this.now.target : 2 }, said || `${name || r.name || 'a part'} was opened`);
+    async open(source, { name, material, said, holds, loads, target } = {}) {
+        const key = `part-${++this.keys}`, r = await this.ask('open', { part: { key, source } }, 'Making the part');
+        this.push({ key, source, name: name || r.name || 'part', view: r.view, material: material || r.material || 'S235', holds: holds ? this.renewed(holds, r.view) : r.holds, loads: loads ? this.renewed(loads, r.view) : r.loads, target: target || (this.now ? this.now.target : 2) }, said || `${name || r.name || 'a part'} was opened`);
     }
     openShape(p, said) { return this.open({ kind: 'shape', shape: p.shape, params: p.params, load: p.load }, { name: sayShape(p), material: p.material, said }); }
     async openFile(bytes, ending, name) {
-        const { parts } = await this.ask('file', { bytes, ending, name }, `${name} is being read`);
+        const { parts } = await this.ask('file', { bytes, ending, name }, `Reading ${name}`);
         this.choices = parts.length > 1 ? { of: name, parts } : null;
         await this.choose(0, parts);
         return parts;
     }
     /** One of several parts of a file. */
     choose(i, parts = this.choices && this.choices.parts) { if (!parts || !parts[i]) throw new Error('There is no such part'); return this.open(parts[i].source, { name: parts[i].name, said: `${parts[i].name} was opened` }); }
+
+    /** All that is asked of the part that stands there, as a file's text, and back from one. */
+    written() { const { source, name, material, target, holds, loads } = this.now, { positions, indices } = source; return JSON.stringify({ strength: 1, name, material, target, holds, loads, source: source.kind === 'mesh' ? { ...source, positions: Array.from(positions), indices: Array.from(indices) } : source }); }
+    reopen(text) {
+        let j = null;
+        try { j = JSON.parse(text); } catch { /* told below */ }
+        if (!j || j.strength !== 1 || !j.source || !Array.isArray(j.holds) || !Array.isArray(j.loads)) throw new Error('This is no saved strength check');
+        const { source, name, material, target, holds, loads } = j;
+        this.choices = null;
+        return this.open(source.kind === 'mesh' ? { ...source, positions: Float64Array.from(source.positions), indices: Uint32Array.from(source.indices) } : source, { name, material, target, holds, loads });
+    }
 
     // ---- What is found of it ----
 
@@ -89,27 +100,27 @@ export class Desk {
         const s = this.now;
         if (!s) throw new Error('There is no part yet');
         if (s.study && !s.study.waits) return s.study;
-        const r = await this.ask('look', { part: this.part, how: this.how }, 'It is being loaded', ({ study }) => { if (study) { s.study = study; if (this.now === s) this.tell('found'); } });
+        const r = await this.ask('look', { part: this.part, how: this.how }, 'Working out where it bends and gives', ({ study }) => { if (study) { s.study = study; if (this.now === s) this.tell('found'); } });
         s.study = r.study; this.tell('found');
         return s.study;
     }
     async settle() {
         const s = this.now, rows = [];
         await this.study();
-        const r = await this.ask('settle', { part: this.part, how: this.how }, 'It is worked out again with smaller elements', ({ row }) => { if (row) { rows.push(row); s.settle = { rows: rows.slice(), settled: false, why: 'It is still being refined.' }; this.tell('found'); } }).catch((e) => { s.settle = null; this.tell('found'); throw e; });
+        const r = await this.ask('settle', { part: this.part, how: this.how }, 'Checking with smaller pieces', ({ row }) => { if (row) { rows.push(row); s.settle = { rows: rows.slice(), settled: false, why: 'It is still being refined.' }; this.tell('found'); } }).catch((e) => { s.settle = null; this.tell('found'); throw e; });
         s.settle = r; this.tell('found');
         return r;
     }
     async ring() {
         const s = this.now;
-        if (!s.ring) { s.ring = await this.ask('ring', { part: this.part, how: this.how }, 'Its natural frequencies are being looked for'); this.tell('found'); }
+        if (!s.ring) { s.ring = await this.ask('ring', { part: this.part, how: this.how }, 'Finding how it vibrates'); this.tell('found'); }
         return s.ring;
     }
 
     // ---- Changes ----
 
     /** The same part, held or loaded otherwise. */
-    change(what, said) { this.giveUp(); this.push({ ...this.now, ...what }, said); }
+    change(what, said) { this.giveUp(); this.push({ ...this.now, tries: null, ...what }, said); }
     /** Its whole load as an amount: the one force or torque that there is, or all forces together in their proportion. */
     scaled({ force, torque }) {
         const { loads } = this.now, own = loads.filter((l) => (force ? l.force : l.torque !== undefined));
@@ -123,9 +134,9 @@ export class Desk {
     kept(loads) { const { source } = this.now, [l] = loads; return source.kind === 'shape' && loads.length === 1 && l.faces ? { source: { ...source, load: l.force ? Math.hypot(...l.force) : l.torque } } : {}; }
     /** Other measures for a part in words, held and loaded as it was. */
     async measures(params, material) {
-        const s = this.now, source = { ...s.source, params: { ...s.source.params, ...params } }, name = sayShape(source), key = `part-${++this.keys}`, r = await this.ask('open', { part: { key, source } }, 'The part is being made');
+        const s = this.now, source = { ...s.source, params: { ...s.source.params, ...params } }, name = sayShape(source), key = `part-${++this.keys}`, r = await this.ask('open', { part: { key, source } }, 'Making the part');
         // Faces are named, so those that were picked are found again by the Worker when it studies it.
-        this.push({ ...s, key, source, name, view: r.view, holds: this.renewed(s.holds, r.view), loads: this.renewed(s.loads, r.view), ...(material ? { material } : {}) }, `it was made ${name.split(', ').slice(1).join(', ')}`);
+        this.push({ ...s, tries: null, key, source, name, view: r.view, holds: this.renewed(s.holds, r.view), loads: this.renewed(s.loads, r.view), ...(material ? { material } : {}) }, `it was made ${name.split(', ').slice(1).join(', ')}`);
     }
     renewed(list, view) {
         const like = (g) => { const same = view.faces.filter((f) => f.kind === g.kind && f.tags.join('|') === g.tags.join('|')), near = (f) => Math.hypot(...f.center.map((v, k) => v - g.center[k])); return same.reduce((a, f) => (!a || near(f) < near(a) ? f : a), null) || g; };
@@ -135,7 +146,7 @@ export class Desk {
     async hold(amount) {
         const s = this.now;
         if (amount) this.load(amount, `it is to hold ${amount.text}`);
-        const { key, source } = this.part, how = this.how, as = `part-${++this.keys}`, r = await this.ask('hold', { part: { key, source }, how, as }, 'Ways to make it hold are being tried');
+        const { key, source } = this.part, how = this.how, as = `part-${++this.keys}`, r = await this.ask('hold', { part: { key, source }, how, as }, 'Trying ways to make it hold');
         const { source: next, view, holds, loads, material, ...tries } = r, own = { kind: 'hold', target: how.target, amount: amount ? amount.text : null, before: s.name, ...tries };
         if (material) this.push({ ...this.now, material, tries: own }, `it is made of ${material}`);
         else if (next) this.push({ ...this.now, key: as, source: next, name: next.kind === 'shape' ? sayShape(next) : `${s.name}, thickened`, view, holds, loads, tries: own }, `it was made ${r.ways[r.best].say}`);
@@ -143,12 +154,12 @@ export class Desk {
         return own;
     }
     async lighter() {
-        const s = this.now, as = `part-${++this.keys}`, r = await this.ask('lighter', { part: this.part, how: this.how, as }, 'Cuts are being tried'), { source, view, holds, loads, ...rest } = r, tries = { kind: 'lighter', target: s.target, ...rest };
+        const s = this.now, as = `part-${++this.keys}`, r = await this.ask('lighter', { part: this.part, how: this.how, as }, 'Trying cuts'), { source, view, holds, loads, ...rest } = r, tries = { kind: 'lighter', target: s.target, ...rest };
         if (source) this.push({ ...s, key: as, source, name: `${s.name}, lightened`, view, holds, loads, tries }, `it was made ${Math.round(100 * r.saved)} % lighter`); else { s.tries = tries; this.tell('found'); }
         return tries;
     }
     async words(text, add) {
-        const s = this.now, loaded = !!amountIn(text) || /weight|gravity|\d ?(?:pa|kpa|mpa|bar|psi|n\/mm2)\b/.test(text), r = await this.ask('words', { part: this.part, text }, 'It is being read');
+        const s = this.now, loaded = !!amountIn(text) || /weight|gravity|\d ?(?:pa|kpa|mpa|bar|psi|n\/mm2)\b/.test(text), r = await this.ask('words', { part: this.part, text }, 'Reading');
         if (!r.holds.length && !r.loads.length && !r.material) throw new Error('That says neither how it is held nor what loads it');
         const next = { ...(r.holds.length ? { holds: add ? [...s.holds, ...r.holds] : r.holds } : {}), ...(r.loads.length ? { loads: add ? [...s.loads, ...r.loads] : r.loads } : {}), ...(r.material ? { material: r.material } : {}) };
         this.change({ ...next, ...(next.loads ? this.kept(next.loads) : {}) }, [...(r.holds.length ? r.holds.map(say.sayHold) : []), ...(loaded ? r.loads.map((l) => `loaded by ${say.sayLoad(l)}`) : []), ...(r.material ? [`made of ${r.material}`] : [])].join('; '));
@@ -180,7 +191,7 @@ export class Desk {
         return this.answer(t.about);
     }
     need() { if (!this.ready) throw new Error(this.missing()); }
-    missing() { const s = this.now; return !s ? 'There is no part yet.' : !s.holds.length ? 'Nothing holds it yet: click a face of it and say that it is held, or write "held at the bottom".' : !s.loads.length ? 'Nothing loads it yet: click a face of it and load it, or write "40 kg down on the top".' : ''; }
+    missing() { const s = this.now; return !s ? 'There is no part yet.' : !s.holds.length ? 'Nothing holds it yet. Click a face where it is fixed.' : !s.loads.length ? 'Nothing loads it yet. Click a face and add a load.' : ''; }
     size() { const { min, max } = this.now.view.bounds; return `${max.map((v, k) => say.three(v - min[k])).join(' by ')} mm`; }
     /** All that was found, for who does not see the page; the talk says the first of it, the rest stands at the right. */
     found(s) { return [say.verdict(s), say.weakest(s), `${say.movement(s)} ${say.buckling(s)}`, s.ok ? '' : say.mending(s, this.now.source), s.settled && !s.settled.ok ? s.settled.why : '']; }

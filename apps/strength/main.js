@@ -1,57 +1,60 @@
-// apps/strength: a part opened or said in words, held and loaded by a click or a sentence, and whether it holds. The part and
-// what was found of it are the Desk's (desk.js); this file shows them and hands on what is done.
+// apps/strength: a part opened or made from its measures, held and loaded by a click, and whether it holds. The part and what
+// was found of it are the Desk's (desk.js), the column at the right is panel.js; this file shows the part and hands on what is done.
 
 import { boot } from '/lib/kit/app.js';
 import { clear, h, ids } from '/lib/kit/dom.js';
+import { ask, menu } from '/lib/kit/float.js';
+import { wordsBox } from '/lib/kit/words.js';
+import { materialOf } from '/lib/strength/materials.js';
 import { colour } from '/lib/strength/study.js';
 import { agentOf } from './agent.js';
 import { Desk } from './desk.js';
+import { drawPanel, MEASURE, NONE, sayMaterial } from './panel.js';
 import { report } from './report.js';
-import { G, MATERIAL_NAMES } from './shapes.js';
+import { amountIn, G, MATERIAL_NAMES, shapeIn, SHAPES } from './shapes.js';
 import * as say from './tell.js';
 import { View } from './view.js';
 import { EXAMPLES } from './words.js';
 
-const app = boot({ title: 'Strength' }), fs = require('fs');
-const el = ids('open', 'samples', 'parts', 'undo', 'redo', 'lighter', 'stronger', 'report', 'save', 'say', 'words', 'log', 'modes', 'sides', 'space', 'ask', 'which', 'hold', 'rest', 'free', 'amount', 'unit', 'way', 'working', 'under', 'stretchbox', 'stretch', 'bent', 'true', 'scale', 'side', 'about');
-const SAMPLES = { lid: 'The lid of a sensor case', gear: 'A gear, one tooth pushed', wall: 'A wall of a bungalow, in concrete' };
+const app = boot({ title: 'Strength' }), fs = require('fs'), files = require('path');
+const el = ids('file', 'title', 'new', 'report', 'parts', 'undo', 'redo', 'words', 'note', 'answer', 'modes', 'sides', 'space', 'ask', 'which', 'hold', 'rest', 'free', 'amount', 'unit', 'way', 'working', 'under', 'stretchbox', 'stretch', 'bent', 'true', 'scale', 'side', 'about');
+const SAMPLES = { lid: 'Lid of a sensor case', gear: 'Gear with one tooth pushed', wall: 'Concrete wall of a bungalow' };
+/** The shapes to begin with, as the menu calls them. */
+const NEW = { bracket: 'Shelf bracket', beam: 'Beam', plate: 'Plate', post: 'Leg or post', lever: 'Lever', shaft: 'Shaft' };
 const WAYS = { down: [0, 0, -1], up: [0, 0, 1], left: [-1, 0, 0], right: [1, 0, 0], front: [0, -1, 0], back: [0, 1, 0] };
 /** What is looked at: `stretch` null for as much bending as is well seen, `which` a natural frequency. */
 const look = { mode: 'part', stretch: null, which: 0 };
 
-const desk = new Desk((what) => { if (what === 'state') state(); else if (what === 'found') { if (look.mode === 'part' && desk.now.study && desk.now.study.waits) turn('stress'); else show(); facts(); } else busy(); });
+const desk = new Desk((what) => { if (what === 'state') state(); else if (what === 'found') { if (look.mode === 'part' && desk.now.study && desk.now.study.waits) turn('stress'); else show(); facts(); } else { busy(); if (what === 'busy' && desk.now) facts(); } });
 const view = new View(el.space, { pick: picked, moved: () => { el.ask.hidden = true; }, plain: () => turn('part') });
 
 // ---- What is said, and what comes back ----
 
-function talk() { const box = h('div'); el.log.insertBefore(box, el.log.firstChild); el.log.scrollTop = 0; return box; }
-function line(kind, text, box = talk()) { const p = h(`p.${kind}`, null, text); box.append(p); return p; }
-/** Runs something; what goes wrong is said, not thrown. */
-async function attempt(fn, box) {
+/** An answer or what went wrong, over the part until something else is done. */
+function note(text, bad = false) { el.note.hidden = !text; el.note.classList.toggle('bad', bad); el.answer.textContent = text; }
+el.note.querySelector('button').onclick = () => note('');
+/** Runs something; what goes wrong is said, not thrown, and gives undefined. */
+async function attempt(fn) {
     try { return await fn(); } catch (e) {
-        const text = say.cap(String(e.message || e).replace(/^(?:strength|building|bro\.cad): /, ''));
         // One thing given up for another needs no words of its own.
-        if (e.given) { app.status.ok('Given up'); if (box) line('hint', 'Given up.', box); return undefined; }
-        line('bad', text, box); app.status.error(text); show();
+        if (e.given) { app.status.ok('Stopped'); return undefined; }
+        note(say.cap(String(e.message || e).replace(/^(?:strength|building|bro\.cad): /, '')), true);
+        app.status.error(''); show(); facts();
         return undefined;
     }
 }
-async function tell(sentence, box = talk()) {
-    line('me', sentence, box);
+async function tell(sentence) {
+    note('');
     const { text, see } = await desk.say(sentence);
-    line('reply', text, box);
-    app.status.ok(text.split('\n')[0]);
     if (see === 'ring') { look.which = Math.max(0, desk.now.ring.modes.findIndex((m) => !m.rigid)); turn('ring'); } else if (see === 'part' || see === 'movement' || see === 'buckle') turn(see); else if (see && desk.now.study) turn('stress');
-    if (see === 'tries' || see === 'sure') { const at = document.getElementById(see); if (at) at.scrollIntoView({ block: 'nearest' }); }
+    note(text); app.status.ok('');
+    if (see === 'tries' || see === 'sure') seen(see);
     return text;
 }
-const speak = (sentence) => { const box = talk(); return attempt(() => tell(sentence, box), box); };
-el.say.onsubmit = (e) => { e.preventDefault(); const sentence = el.words.value.trim(); if (!sentence) return; el.words.value = ''; speak(sentence); };
-el.words.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); el.say.onsubmit(e); } });
-el.words.placeholder = 'A part: "a shelf bracket for 20 kg, 3 mm steel". A change: "make it hold 40 kg". A question: "how sure is that?"';
-function hints(list, box) { line('hint', 'For example:', box); for (const t of list) box.append(h('button.try', { type: 'button', onclick: () => speak(t) }, t)); }
+const seen = (id) => { const at = document.getElementById(id); if (at) at.scrollIntoView({ block: 'nearest' }); };
+const words = wordsBox(el.words, { run: (sentence) => attempt(() => tell(sentence)).then((text) => { if (text === undefined) throw new Error('not done'); }) });
 /** Studies what stands there after something was done by hand. */
-const study = () => (desk.ready ? attempt(async () => { const f = await desk.study(); turn('stress'); app.status.ok(say.verdict(f)); return f; }) : Promise.resolve(null));
+const study = () => { note(''); return desk.ready ? attempt(async () => { const f = await desk.study(); turn('stress'); app.status.ok(''); return f; }) : Promise.resolve(null); };
 
 // ---- Showing ----
 
@@ -60,7 +63,9 @@ function state() {
     const s = desk.now;
     el.ask.hidden = true;
     el.undo.disabled = !desk.canUndo; el.redo.disabled = !desk.canRedo;
-    el.undo.title = desk.canUndo ? `Undo: ${s.said}` : '';
+    el.undo.title = `Undo${desk.canUndo ? `: ${s.said}` : ''} (Ctrl+Z)`;
+    el.title.textContent = titleOf(s);
+    words.suggest = suggestions(s);
     const { choices } = desk;
     el.parts.hidden = !choices;
     if (choices && el.parts.dataset.of !== choices.of) { el.parts.dataset.of = choices.of; clear(el.parts); choices.parts.forEach((p, i) => el.parts.append(h('option', { value: String(i) }, p.name))); }
@@ -72,15 +77,24 @@ function state() {
     view.show(s.view, { holds: s.holds, loads: labelled(s), fresh });
     turn(s.study ? 'stress' : 'part');
     facts();
-    el.about.textContent = `${s.name}, ${desk.size()}`;
+    app.status.ok('');
+    el.about.textContent = `${desk.size()}, ${say.sayMass(s.view.volume * materialOf(s.material).density * 1e-9)}`;
 }
-const labelled = (s) => s.loads.map((l) => ({ ...l, label: l.gravity ? '' : l.force ? say.sayForce(Math.hypot(...l.force)).split(',')[0] : l.torque !== undefined ? `${say.three(l.torque / 1000)} Nm` : `${say.three(Math.abs(l.pressure))} N/mm2` }));
+const titleOf = (s) => say.cap(s.name.split(', ')[0].replace(/^(?:an?|the) /, ''));
+/** What may be said of the part that stands there. */
+const suggestions = (s) => [...EXAMPLES.change.filter((t) => s.source.kind === 'shape' || !/thick|rib/.test(t)), ...EXAMPLES.ask, ...EXAMPLES.how, ['A new part', EXAMPLES.parts[0]], ['A new part', EXAMPLES.parts[2]]];
+const sayKg = (n) => (n / G >= 1000 ? `${say.three(n / G / 1000)} t` : `${say.three(n / G)} kg`);
+const labelled = (s) => s.loads.map((l) => ({ ...l, label: l.gravity ? '' : l.force ? sayKg(Math.hypot(...l.force)) : l.torque !== undefined ? `${say.three(l.torque / 1000)} Nm` : `${say.three(Math.abs(l.pressure))} N/mm²` }));
+let clock = 0;
 function busy() {
-    const [words, some] = el.working.children;
+    const [doing, some] = el.working.children;
     el.working.hidden = !desk.busy;
-    words.textContent = desk.doing ? `${desk.doing}...` : '';
-    some.textContent = desk.some.length ? desk.some[desk.some.length - 1] : '';
-    if (desk.busy) app.status.busy(`${desk.doing}...`);
+    if (!desk.busy) { clearInterval(clock); clock = 0; return; }
+    const last = say.named(desk.some[desk.some.length - 1] || '').replace(/ at \([^)]*\) mm/g, ''), from = performance.now();
+    doing.textContent = desk.doing; some.textContent = last;
+    // Work that takes long shows that it goes on.
+    clearInterval(clock);
+    if (!last) clock = setInterval(() => { some.textContent = `${Math.round((performance.now() - from) / 1000)} s`; }, 1000);
 }
 el.working.querySelector('button').onclick = () => desk.giveUp();
 
@@ -103,17 +117,17 @@ function show() {
         const m = mode === 'ring' ? s.ring.modes[look.which] : null, surface = m ? { ...s.ring.skin, move: m.move } : { ...f.surface, move: f.buckle };
         view.paint(surface, { by: 0.08 * s.view.span, values: far(surface.move), top: 1, swing: true });
         el.stretchbox.hidden = el.true.hidden = true;
-        el.bent.textContent = m ? `${m.rigid ? 'It moves as a whole' : `${say.sayHz(m.frequency)}, shown slowly`}; how far it goes depends on what shakes it` : `The way it gives at ${say.times(f.buckling)} times its load; the size is only drawn`;
-        scale('still', '', 'moves the most');
+        el.bent.textContent = m ? (m.rigid ? 'Moves as a whole: nothing holds it there' : `${say.sayHz(m.frequency)}, slowed down`) : `How it would buckle, at ${say.times(f.buckling)}× its load`;
+        scale('still', '', 'moves most');
         return;
     }
     const by = stretch(s), { surface } = f, moves = mode === 'movement', [w] = f.spots;
-    view.spot = moves ? { point: f.displacement.at, text: say.sayMove(f.displacement.max) } : w ? { point: w.point, text: `${say.three(w.stress)} N/mm2`, normal: normalAt(surface, w.point) } : null;
+    view.spot = moves ? { point: f.displacement.at, text: say.sayMove(f.displacement.max) } : w ? { point: w.point, text: `Weakest: ${say.three(w.stress)} N/mm²`, normal: normalAt(surface, w.point) } : null;
     view.paint(surface, { by, values: moves ? far(surface.move) : surface.asked, top: moves ? f.displacement.max || 1 : f.top });
-    el.stretchbox.hidden = el.true.hidden = false;
+    el.stretchbox.hidden = false; el.true.hidden = by === 1;
     if (document.activeElement !== el.stretch) el.stretch.value = String(Math.log(by) / Math.log(most(s)));
-    el.bent.textContent = by === 1 ? 'Drawn bent as far as it bends' : `Drawn bent ${say.three(by)} times as far as it bends`;
-    if (moves) scale('0', '', say.sayMove(f.displacement.max)); else scale('0', say.three(f.top / 2), `${say.three(f.top)} N/mm2${f.top === f.material.yield ? (f.material.brittle ? ', breaks' : ', bends for good') : ''}`);
+    el.bent.textContent = by === 1 ? 'Bending at actual size' : `Bending shown ${say.three(by)}×`;
+    if (moves) scale('0', '', say.sayMove(f.displacement.max)); else scale('0', say.three(f.top / 2), `${say.three(f.top)} N/mm²${f.top === f.material.yield ? (f.material.brittle ? ', breaks' : ', gives') : ''}`);
 }
 const far = (move) => { const out = new Float32Array(move.length / 3); for (let i = 0; i < out.length; i++) out[i] = Math.hypot(move[3 * i], move[3 * i + 1], move[3 * i + 2]); return out; };
 const usual = (s) => Math.max(1, (0.06 * s.view.span) / (s.study.displacement.max || 1)), most = (s) => Math.max(10, 4 * usual(s)), stretch = (s) => look.stretch || usual(s);
@@ -121,14 +135,18 @@ function normalAt({ positions: P, normals: N }, p) { let best = Infinity, at = 0
 const RAMP = `linear-gradient(90deg, ${Array.from({ length: 11 }, (_, i) => `rgb(${colour(i / 10).map((v) => Math.round(255 * v)).join(', ')})`).join(', ')})`;
 function scale(...texts) { clear(el.scale).append(h('i', { style: { background: RAMP } }), ...texts.map((t) => h('span', null, t))); }
 
-el.modes.addEventListener('click', (e) => {
-    const b = e.target.closest('button'), mode = b && b.dataset.mode;
-    if (!mode || !desk.now) return;
-    if (mode === 'ring' && !desk.now.ring) speak('how does it swing?');
-    else if (mode === 'buckle' && !(desk.now.study && desk.now.study.buckle)) speak('does it buckle?');
-    else if (mode !== 'part' && !desk.now.study) attempt(async () => { desk.need(); await desk.study(); turn(mode); });
-    else turn(mode);
+/** Turns to a picture, and has what it shows worked out first where it is not known. */
+const seek = (mode) => attempt(async () => {
+    if (!desk.now) return;
+    if (mode !== 'part') {
+        desk.need();
+        if (mode === 'ring') { if (!desk.now.ring) { await desk.ring(); look.which = Math.max(0, desk.now.ring.modes.findIndex((m) => !m.rigid)); } } else await desk.study();
+        if (mode === 'buckle' && !desk.now.study.buckle) { note(say.buckling(desk.now.study)); return; }
+        note('');
+    }
+    turn(mode); facts();
 });
+el.modes.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) seek(b.dataset.mode); });
 el.sides.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && desk.now) { el.ask.hidden = true; view.look(b.dataset.side); } });
 el.stretch.oninput = () => { look.stretch = Math.max(1, most(desk.now) ** Number(el.stretch.value)); show(); };
 el.true.onclick = () => { look.stretch = 1; el.stretch.value = '0'; show(); };
@@ -139,10 +157,10 @@ function picked(faces, at) {
     el.ask.hidden = !faces.length || !at;
     if (el.ask.hidden) return;
     const s = desk.now, on = new Set(faces.map((f) => f.id)), known = [...s.holds, ...s.loads].some((e) => (e.faces || []).some((f) => on.has(f.id))), flat = faces.every((f) => f.kind === 'flat' && f.normal.some((v) => Math.abs(v) > 0.999));
-    el.which.textContent = say.cap(say.facesOf({ faces }));
+    el.which.textContent = say.cap(say.briefly({ faces }));
     el.free.hidden = !known; el.rest.hidden = !flat;
-    el.ask.style.left = `${Math.max(8, Math.min(view.width - 348, at[0] + 16))}px`;
-    el.ask.style.top = `${Math.max(8, Math.min(view.height - 150, at[1] + 12))}px`;
+    el.ask.style.left = `${Math.max(8, Math.min(view.width - 400, at[0] + 16))}px`;
+    el.ask.style.top = `${Math.max(8, Math.min(view.height - 160, at[1] + 12))}px`;
 }
 const chosen = () => view.picked.map((id) => desk.now.view.faces.find((f) => f.id === id));
 /** What was said of faces before is no longer so. */
@@ -158,90 +176,124 @@ function put(faces, what) {
 for (const [button, what] of [[el.hold, 'hold'], [el.rest, 'rest'], [el.free, 'free']]) button.onclick = () => attempt(() => put(chosen(), what));
 el.ask.onsubmit = (e) => { e.preventDefault(); attempt(() => put(chosen(), loadOf(Number(el.amount.value.replace(',', '.')), el.unit.value, el.way.value, chosen()))); };
 function loadOf(n, unit, way, faces) {
-    if (!(n > 0)) throw new Error('Say how much, as 20');
+    if (!(n > 0)) { el.amount.focus(); throw new Error('How much is the load? Give a number, such as 20.'); }
     if (unit === 'N/mm2') return { pressure: way === 'out' ? -n : n };
     if (unit === 'Nm') { const f = faces.find((k) => k.axis); return { torque: 1000 * n, axis: f ? { origin: f.origin, axis: f.axis } : { origin: faces[0].center, axis: faces[0].normal } }; }
     const size = n * { kg: G, N: 1, kN: 1000 }[unit];
     if (way !== 'in' && way !== 'out') return { force: WAYS[way].map((v) => v * size) };
-    if (faces.some((f) => f.kind !== 'flat')) throw new Error('Into or out of a round face goes no one way; choose down, up or a side');
+    if (faces.some((f) => f.kind !== 'flat')) throw new Error('A round face has no single way into it. Choose down, up or a side.');
     return { force: faces[0].normal.map((v) => (way === 'in' ? -v : v) * size) };
 }
 
-// ---- What was found ----
+// ---- The column at the right ----
 
-const HOLDS = { ok: '', short: 'short', bad: 'bad' };
-function facts() {
-    const s = desk.now, f = s.study, box = clear(el.side), put = (...kids) => box.append(...kids.filter(Boolean)), rows = (head, list, kind = () => '') => h('table', null, h('tr', null, ...head.map((t) => h('th', null, t))), ...list.map((r, i) => h('tr', { class: kind(i) }, ...r.map((t) => h('td', null, t)))));
-    if (f) {
-        const least = Math.min(f.safety ?? Infinity, f.buckling ?? Infinity);
-        put(h('p.verdict', { class: HOLDS[least < 1 ? 'bad' : least < f.target ? 'short' : 'ok'] }, say.verdict(f)), h('p#weakest', null, say.weakest(f)), h('p', null, say.movement(f)), h('p', null, say.buckling(f)), !f.waits && !f.ok && say.mending(f, s.source) ? h('p#mending', null, say.mending(f, s.source)) : null);
-    } else put(h('p.quiet', { style: { marginTop: '12px' } }, desk.missing() || (desk.busy ? 'It is being loaded.' : 'It was not looked at yet.')));
+const numberIn = (text) => Number(String(text).replace(',', '.').replace(/\s*(?:mm|kg|nm)$/i, '').trim() || NaN);
+/** What the page's fields and buttons do. */
+const act = {
+    look: seek, which: (i) => { look.which = i; look.mode = 'ring'; show(); facts(); },
+    sure: () => attempt(async () => { note(''); if (!desk.now.settle) await desk.settle(); seen('sure'); }),
+    stronger: () => attempt(async () => { note(''); const r = await desk.hold(null); await desk.study(); turn('stress'); note(say.sayHeld(r, r.target)); seen('tries'); }),
+    lighter: () => attempt(async () => { note(''); const r = await desk.lighter(); await desk.study(); turn('stress'); note(r.text.split('\n')[0]); seen('tries'); }),
+    measure: (name, text) => attempt(async () => {
+        const v = name in NONE && !text.trim() ? 0 : numberIn(text);
+        if (!(v > 0 || (v === 0 && name in NONE))) throw new Error(`${MEASURE[name]} is a number of mm, such as ${desk.now.source.params[name] || 4}.`);
+        if (v === desk.now.source.params[name]) { facts(); return; }
+        await desk.measures({ [name]: v }); await study();
+    }),
+    material: (material) => attempt(() => { desk.change({ material }, `it is made of ${material}`); return study(); }),
+    target: (target) => attempt(() => { desk.change({ target }, `it is to hold ${target} times over`); return study(); }),
+    remove: (name, list, text) => attempt(() => { desk.change({ [name]: list }, `${text}: taken away`); return study(); }),
+    amount: (i, text, by) => attempt(() => {
+        const n = numberIn(text), { loads } = desk.now;
+        if (!(n > 0)) throw new Error('A load is a number, such as 20. To take it away, press × beside it.');
+        const next = loads.map((l, k) => { if (k !== i) return l; const f = (n * by) / (l.force ? Math.hypot(...l.force) : Math.abs(l.torque)); return l.force ? { ...l, force: l.force.map((v) => v * f) } : { ...l, torque: l.torque * f }; });
+        desk.change({ loads: next, ...desk.kept(next) }, `it bears ${say.sayLoad(next[i])}`);
+        return study();
+    }),
+};
+const facts = () => { if (desk.now) drawPanel(el.side, desk, look, act); };
 
-    put(h('h2', null, 'Held and loaded'));
-    for (const [list, name, text] of [[s.holds, 'holds', say.sayHold], [s.loads, 'loads', say.sayLoad]]) list.forEach((e, i) => put(h(name === 'loads' ? 'div.entry.load' : 'div.entry', null, h('i'), h('span', null, say.cap(text(e))), h('button', { type: 'button', onclick: () => attempt(() => { desk.change({ [name]: list.filter((_, k) => k !== i) }, `${text(e)}: taken away`); return study(); }) }, 'Remove'))));
-    const material = h('select', { id: 'material', onchange: (e) => attempt(() => { desk.change({ material: e.target.value }, `it is made of ${e.target.value}`); return study(); }) }, ...[...(typeof s.material === 'string' ? [] : [s.material.name]), ...MATERIAL_NAMES].map((n) => h('option', { value: n }, n))), target = h('select', { id: 'target', onchange: (e) => attempt(() => { desk.change({ target: Number(e.target.value) }, `it is to hold ${e.target.value} times over`); return study(); }) }, ...[...new Set([1, 1.5, 2, 3, 4, 5, s.target])].sort((a, b) => a - b).map((n) => h('option', { value: String(n) }, `${n} times over`)));
-    material.value = typeof s.material === 'string' ? s.material : s.material.name; target.value = String(s.target);
-    put(h('div.choose', null, h('label', null, 'Made of', material), h('label', null, 'It is to hold', target)));
+// ---- New parts ----
 
-    const { tries } = s;
-    if (tries && tries.kind === 'hold' && tries.ways.length) {
-        const row = (w, name) => [name, say.sayMass(w.mass), say.times(Math.min(w.safety ?? Infinity, w.buckling ?? Infinity)), say.three(w.move)];
-        put(h('h2#tries', null, tries.amount ? `Ways to hold ${tries.amount}` : 'Ways to make it hold'), rows(['', 'Mass', 'Times over', 'Moves, mm'], [row(tries.now, 'As it was'), ...tries.ways.map((w) => row(w, say.kindOf(w)))], (i) => (i && i - 1 === tries.best ? 'best' : i && tries.ways[i - 1].ok ? '' : 'no')), h('p.quiet', null, tries.best < 0 ? 'None of them does it.' : 'The green one was taken, the lightest that holds.'));
-    } else if (tries && tries.kind === 'lighter') {
-        const row = (w, name) => [name, say.sayMass(w.mass), say.times(Math.min(w.safety ?? Infinity, w.buckling ?? Infinity)), say.three(w.move)];
-        put(h('h2#tries', null, 'What was left out'), rows(['', 'Mass', 'Times over', 'Moves, mm'], [row(tries.before, 'Before'), ...(tries.changes.length ? [row(tries.after, 'After')] : [])], (i) => (i ? 'best' : '')), ...tries.changes.map((c) => h('p', null, `${say.cap(c.text)}. ${say.three(c.grams)} g.`)), h('p.quiet', null, tries.changes.length ? `${tries.tried.length} cuts were tried.` : tries.text.split('\n')[0]));
-    }
-    if (f && !f.waits) {
-        put(h('h2#sure', null, 'How sure it is'));
-        if (s.settle) put(rows(['Elements', 'How many', 'Times over', 'Moves, mm'], s.settle.rows.map((r) => [`${say.three(r.size)} mm`, say.three(r.elements), r.safety === null ? '' : say.three(r.safety), say.three(r.move)]), (i) => (s.settle.settled && i === s.settle.rows.length - 1 ? 'best' : '')));
-        put(h('p', null, say.certainty(f, s.settle)));
-        if (!s.settle) put(h('button#refine', { type: 'button', onclick: () => speak('how sure is that?') }, 'Refine until it settles'));
-    }
-    put(h('h2', null, 'How it swings'));
-    if (s.ring) put(h('div.modes', null, ...s.ring.modes.map((m, i) => h('button', { type: 'button', class: look.mode === 'ring' && look.which === i ? 'active' : '', onclick: () => { look.which = i; look.mode = 'ring'; show(); facts(); } }, m.rigid ? 'free' : say.sayHz(m.frequency)))), h('p.quiet', null, s.ring.change === null ? 'How sure the first one is could not be told.' : `Larger elements put the first one ${(100 * s.ring.change).toFixed(1)} % off.`));
-    else put(h('button#swing', { type: 'button', onclick: () => speak('how does it swing?') }, 'Find its natural frequencies'));
+/** Asks for a shape's measures, what it is made of and what it must bear, and makes it. */
+async function fresh(shape) {
+    const { params, load, turns } = SHAPES[shape], names = Object.keys(params), usual = turns ? `${load / 1000} Nm` : `${Math.round(load / G)} kg`;
+    const read = (got) => Object.fromEntries(names.map((k) => [k, k in NONE && !got[k].trim() ? 0 : numberIn(got[k])]));
+    const amount = (text) => amountIn(/^[\d.,\s]+$/.test(text) ? `${numberIn(text)} ${turns ? 'Nm' : 'kg'}` : text);
+    const got = await ask(NEW[shape], [
+        ...names.map((k) => ({ name: k, label: `${MEASURE[k]}, mm`, kind: 'text', value: params[k] ? String(params[k]) : '', hint: NONE[k] })),
+        { name: 'material', label: 'Material', kind: 'choice', choices: MATERIAL_NAMES.map((n) => [n, sayMaterial(n)]), value: 'S235' }, { name: 'load', label: turns ? 'Turned by' : 'Load', kind: 'text', value: usual },
+    ], 'Create', (v) => {
+        const p = read(v), wrong = names.find((k) => !(p[k] > 0 || (p[k] === 0 && k in NONE))), a = amount(v.load);
+        if (wrong) return `${MEASURE[wrong]} is a number of mm`;
+        if (!a || !!a.torque !== !!turns) return `The load is an amount, such as ${usual}`;
+        try { SHAPES[shape].build(p); } catch (e) { return say.cap(e.message.replace(/^bro\.cad: /, '')); }
+        return null;
+    });
+    if (!got) return;
+    const a = amount(got.load);
+    await attempt(async () => { note(''); desk.choices = null; await desk.openShape({ shape, params: read(got), material: got.material, load: a.torque || a.force }, `${NEW[shape].toLowerCase()} was made`); await study(); });
 }
+el.new.onclick = () => menu(el.new, [...Object.entries(NEW).map(([shape, title]) => ({ title: `${title}…`, run: () => fresh(shape) })), null, { title: 'From a STEP or STL file…', key: 'Ctrl+O', run: open }]);
 
 // ---- Controls and files ----
 
-function step(by) { const said = by < 0 && desk.now ? desk.now.said : '', done = desk.step(by); if (done) { app.status.ok(by < 0 ? `Undone: ${said}` : `Done again: ${desk.now.said}`); if (!desk.now.study || desk.now.study.waits) study(); } return done; }
+function step(by) { const said = by < 0 && desk.now ? desk.now.said : '', done = desk.step(by); if (done) { note(''); app.status.ok(by < 0 ? `Undone: ${said}` : `Done again: ${desk.now.said}`); if (!desk.now.study || desk.now.study.waits) study(); } return done; }
 el.undo.onclick = () => step(-1);
 el.redo.onclick = () => step(1);
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { el.ask.hidden = true; if (view.picked.length) view.pick([]); return; }
-    if (!(e.ctrlKey || e.metaKey) || /^(?:INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
-    const key = e.key.toLowerCase(), by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 's' || key === 'o') { e.preventDefault(); if (key === 's') save(); else open(); return; }
+    // A field has an undo of its own.
+    if (/^(?:INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
+    const by = key === 'z' && !e.shiftKey ? -1 : key === 'y' || (key === 'z' && e.shiftKey) ? 1 : 0;
     if (by) { e.preventDefault(); step(by); }
 });
-el.lighter.onclick = () => speak('make it lighter');
-el.stronger.onclick = () => speak('make it hold');
 
-const first = (f) => { if (desk.ready) return study(); line('reply', `${say.cap(f)}: ${desk.size()}. ${desk.missing()}`); app.status.ok(desk.missing()); return null; };
-/** Opens a .step or .stl file, or a house's .json for its walls. */
+/** Studies a part that was opened, or says what is still wanted of the one at the page. */
+const first = () => { if (desk.ready) return study(); note(''); turn('part'); return null; };
+/** Opens a saved check, a .step or .stl file, or a house's .json for its walls. */
 async function load(path) {
-    const name = path.split(/[\\/]/).pop(), ending = name.split('.').pop().toLowerCase(), parts = await desk.openFile(new Uint8Array(fs.readFileSync(path)), ending, name);
-    if (parts.length > 1) line('hint', `${name} holds ${parts.length} parts; choose another one at the top.`);
-    await first(desk.now.name);
+    const name = files.basename(path), ending = name.split('.').pop().toLowerCase();
+    if (ending === 'strength') { await desk.reopen(fs.readFileSync(path, 'utf8')); file = path; await first(); return [desk.now.name]; }
+    const parts = await desk.openFile(new Uint8Array(fs.readFileSync(path)), ending, name);
+    file = null;
+    await first();
+    if (parts.length > 1) note(`${name} has ${parts.length} parts. Choose one at the top.`);
     return parts.map((p) => p.name);
 }
-async function sample(id) { desk.choices = null; await desk.open({ kind: 'sample', id }, { said: `${SAMPLES[id][0].toLowerCase()}${SAMPLES[id].slice(1)} was opened` }); await first(desk.now.name); return desk.now.name; }
-for (const [id, name] of Object.entries(SAMPLES)) el.samples.append(h('option', { value: id }, name));
-for (const t of EXAMPLES.parts) el.samples.append(h('option', { value: t }, say.cap(t)));
-el.samples.onchange = () => { const v = el.samples.value; el.samples.value = ''; if (SAMPLES[v]) attempt(() => sample(v)); else if (v) speak(v); };
-el.parts.onchange = () => attempt(async () => { await desk.choose(Number(el.parts.value)); await first(desk.now.name); });
+async function sample(id) { desk.choices = null; await desk.open({ kind: 'sample', id }, { said: `${SAMPLES[id].toLowerCase()} was opened` }); file = null; await first(); return desk.now.name; }
+el.parts.onchange = () => attempt(async () => { await desk.choose(Number(el.parts.value)); await first(); });
 
 const need = () => { if (!desk.now) throw new Error('There is no part yet'); return desk.now; };
-/** Writes the report (.pdf) or the part (.step, .stl, .3mf, .obj). */
+/** Where the check was opened from or saved to. */
+let file = null;
+/** Writes the report (.pdf), the check to go on with (.strength) or the part (.step, .stl, .3mf, .obj). */
 async function store(path) {
     const s = need(), ending = path.split('.').pop().toLowerCase();
-    if (ending === 'pdf') { desk.need(); await desk.study(); report(s, { path, ...(look.stretch ? { by: look.stretch } : {}) }); } else if (['step', 'stl', '3mf', 'obj'].includes(ending)) fs.writeFileSync(path, (await desk.ask('encode', { part: desk.part, format: ending }, 'The part is being written')).contents); else throw new Error(`A .${ending} file is not written here; .pdf, .step, .stl, .3mf and .obj are`);
+    if (ending === 'strength') { fs.writeFileSync(path, desk.written()); file = path; } else if (ending === 'pdf') { desk.need(); await desk.study(); report(s, { path, ...(look.stretch ? { by: look.stretch } : {}) }); } else if (['step', 'stl', '3mf', 'obj'].includes(ending)) fs.writeFileSync(path, (await desk.ask('encode', { part: desk.part, format: ending }, 'Writing the part')).contents); else throw new Error(`A .${ending} file cannot be written. Choose .strength, .pdf, .step, .stl, .3mf or .obj.`);
     app.status.ok(`Saved ${path}`);
     return path;
 }
 const fileName = () => need().name.split(',')[0].replace(/[^\p{L}\p{N} -]+/gu, '').trim().replace(/ +/g, '-').toLowerCase() || 'part';
-el.open.onclick = () => attempt(async () => { const [path] = [].concat((await showOpenFileDialogAsync('Part or house|step;stp;stl;json')) || []); if (path) await load(path); });
-el.save.onclick = () => attempt(async () => { need(); const [path] = [].concat((await showSaveFileDialogAsync('Part|step;stl;3mf;obj', `${fileName()}.step`)) || []); if (path) await store(path); });
-el.report.onclick = () => attempt(async () => { need(); const [path] = [].concat((await showSaveFileDialogAsync('Report|pdf', `${fileName()}.pdf`)) || []); if (path) await store(/\.pdf$/i.test(path) ? path : `${path}.pdf`); });
+const chosenPath = (got) => [].concat(got || [])[0];
+/** Asks where to, and writes it there. */
+const saveAs = (title, endings, usual) => attempt(async () => { need(); const to = chosenPath(await showSaveFileDialogAsync(`${title}|${endings.join(';')}`, usual)); if (to) await store(endings.includes(to.split('.').pop().toLowerCase()) ? to : `${to}.${endings[0]}`); });
+const save = () => (file ? attempt(() => store(file)) : saveAs('Strength check', ['strength'], `${fileName()}.strength`));
+const open = () => attempt(async () => { const path = chosenPath(await showOpenFileDialogAsync('Part, check or house|strength;step;stp;stl;json')); if (path) await load(path); });
+const reportAs = () => saveAs('Report', ['pdf'], `${fileName()}.pdf`);
+el.report.onclick = reportAs;
+el.file.onclick = () => menu(el.file, [
+    { title: 'Open…', key: 'Ctrl+O', run: open }, null,
+    { title: 'Save', key: 'Ctrl+S', run: save }, { title: 'Save as…', run: () => saveAs('Strength check', ['strength'], `${fileName()}.strength`) }, null,
+    { title: 'Export the part…', run: () => saveAs('Part', ['step', 'stl', '3mf', 'obj'], `${fileName()}.step`) }, { title: 'Report as PDF…', run: reportAs }, null,
+    ...Object.entries(SAMPLES).map(([id, title]) => ({ title: `Example: ${title.toLowerCase()}`, run: () => attempt(() => sample(id)) })),
+]);
+document.addEventListener('dragover', (e) => { e.preventDefault(); el.space.classList.add('drop'); });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) el.space.classList.remove('drop'); });
+document.addEventListener('drop', (e) => { e.preventDefault(); el.space.classList.remove('drop'); const [f] = e.dataTransfer ? [...e.dataTransfer.files] : []; if (f && f.path) attempt(() => load(f.path)); });
 
 /** Writes what is seen as a PNG. */
 function picture(path, options) {
@@ -255,6 +307,4 @@ globalThis.strength = agentOf({ desk, view, look, tell, turn, show, facts, put, 
 /** For the tests, which drive the page as a person does. */
 globalThis.__strength = { desk, view, look, sample, load, store };
 
-const opening = line('hint', 'Open a STEP or STL file, or say what part you mean.').parentNode;
-hints([EXAMPLES.parts[2], EXAMPLES.parts[3], EXAMPLES.change[0], EXAMPLES.change[1], EXAMPLES.ask[2]], opening);
-speak(EXAMPLES.parts[0]);
+attempt(async () => { await desk.openShape(shapeIn(EXAMPLES.parts[0]), 'a shelf bracket was made'); await study(); });

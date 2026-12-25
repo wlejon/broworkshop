@@ -17,6 +17,8 @@ export const sayMove = (mm) => (mm < 0.001 ? 'less than a thousandth of a mm' : 
 export const sayHz = (f) => (f >= 1000 ? `${three(f / 1000)} kHz` : `${three(f)} Hz`);
 export const sayWay = (v) => { const l = Math.hypot(...v), k = [0, 1, 2].find((i) => Math.abs(v[i]) > 0.999 * l); return k === undefined ? `along (${v.map((c) => +(c / l).toFixed(2) || 0).join(', ')})` : [['to the left', 'to the right'], ['to the front', 'to the back'], ['down', 'up']][k][v[k] > 0 ? 1 : 0]; };
 export const facesOf = (e) => { const l = [...new Set(e.faces.map((g) => named(g.label)))]; return l.length > 3 ? `${e.faces.length} faces` : listed(l); };
+/** The same without the middle of a face, which one sees. */
+export const briefly = (e) => { const l = [...new Set(e.faces.map((g) => plainly(g.label)))]; return e.faces.length > 1 && l.length === 1 || l.length > 3 ? `${e.faces.length} faces` : listed(l); };
 /** Newtons, with the weight that presses so. */
 export const sayForce = (n) => (n >= 1e4 ? `${three(n / 1000)} kN` : `${three(n)} N`) + (n >= 5 ? `, the weight of ${n / G >= 1000 ? `${three(n / G / 1000)} t` : `${three(n / G)} kg`}` : '');
 export function sayLoad(l) {
@@ -67,7 +69,11 @@ function mendings(s, source) {
     const out = thicker(s, source);
     return [out.length ? `To hold ${three(s.target)} times over, ${listed(out)}.` : '', s.round.length ? `Give a larger radius ${listed([...new Set(s.round.map(named))].slice(0, 2))}.` : ''].filter(Boolean);
 }
-/** For the talk: whether it holds, and what to do where it does not. */
+/** The same as single steps, for a row: { text }. */
+export const fixes = (s, source) => [...thicker(s, source).map((t) => ({ text: cap(t) })), ...[...new Set(s.round.map(named))].map((t) => ({ text: `Give a larger radius to ${t}` }))];
+/** Where a weakest place is, in a few words. */
+export const spotOf = (w) => cap(plainly(w.where)) + (w.sharp ? ', a sharp corner' : '');
+/** For the reply: whether it holds, and what to do where it does not. */
 export const brief = (s, source) => [verdict(s), ...(s.ok ? [] : mendings(s, source).slice(0, 1))].join(' ');
 /** How sure it is, from two sizes of element or from a whole row of them. */
 export const certainty = (s, settle) => (settle ? settle.why : s.settled ? s.settled.why : 'It was worked out with one size of element, so how sure it is is not known.');

@@ -78,11 +78,12 @@ export function readSTL(bytes) {
 
 /** What a file holds: [{ name, source }]. `ending` is step, stp, stl, or json for a house of apps/house. */
 export function partsIn(bytes, ending, name) {
-    if (ending === 'stl') return [{ name, source: { kind: 'mesh', ...readSTL(bytes) } }];
+    const plain = name.replace(/\.[^.]+$/, '');
+    if (ending === 'stl') return [{ name: plain, source: { kind: 'mesh', ...readSTL(bytes) } }];
     if (ending === 'step' || ending === 'stp') {
         const { parts, warnings } = bro.cad.read(bytes);
         if (!parts.length) throw new Error(`${name} holds no solid${warnings.length ? `: ${warnings[0]}` : ''}`);
-        return parts.map((p, i) => ({ name: p.name || `${name} ${i + 1}`, source: sourceOf(p.solid) }));
+        return parts.map((p, i) => ({ name: parts.length === 1 ? plain : p.name || `${plain} ${i + 1}`, source: sourceOf(p.solid) }));
     }
     if (ending === 'json') {
         const json = JSON.parse(new TextDecoder().decode(bytes)), building = Building.from(json), walls = building.storeys.length ? wallsOf(building) : [];

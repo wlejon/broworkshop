@@ -17,9 +17,13 @@ const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join
 if (/^[5-9]|^\d\d/.test(require('process').env.BRO_TESTS || '')) desk.quick = { elements: 1500, tries: 6 };
 // And the part that the page opens with is not waited for there.
 if (/^[7-9]|^\d\d/.test(require('process').env.BRO_TESTS || '')) { waitFor(() => desk.now, 'the first part', LONG); desk.giveUp(); }
-const reply = () => text('#log > div:first-child');
+const reply = () => text('#answer'), title = (sel) => document.querySelector(sel)?.title || '';
+/** The row of what was found that begins so, and the menu's row. */
+const row = (what) => [...document.querySelectorAll('.k-found')].find((e) => e.textContent.startsWith(what)), entry = (what) => [...document.querySelectorAll('#menu .row')].find((e) => e.textContent.startsWith(what));
+/** Writes a sentence into the box and sends it. */
+const send = (s) => { typeInto('#words', s); press('Enter'); };
 /** Says a sentence as a person does, and waits for what comes of it. */
-function tell(s) { typeInto('#words', s); clickOn('#say button'); waitFor(() => !desk.busy && reply().startsWith(s) && document.querySelectorAll('#log > div:first-child p').length > 1, `${s} (${text('#status')})`, LONG); frames(3); timed(); return reply(); }
+function tell(s) { send(s); waitFor(() => !desk.busy && !document.querySelector('#note').hidden && reply(), `${s} (${text('#status')})`, LONG); frames(3); timed(); return reply(); }
 /** Each study's elements and seconds, for the log. */
 let told = null;
 function timed() { const f = desk.now && desk.now.study; if (f && f.took && f !== told) { told = f; console.log(`${desk.now.name}: ${f.elements} elements, ${f.took.map((t) => (t / 1000).toFixed(1)).join(' s, with buckling ')} s`); } }
@@ -63,30 +67,41 @@ await test('the bracket that it opens with: its numbers are the library\'s own',
     near(f.safety, own.safety, 1e-3 * own.safety, 'safety'); near(f.displacement.max, own.displacement.max, 1e-3 * own.displacement.max, 'movement');
     // The sheet is 3 mm thick, and that is what is said of it, by its own measure.
     check(!f.ok && f.thicken.length, f.text); check(f.thicken.some((t) => Math.abs(t.thickness - 3) < 0.1) && f.thicken.every((t) => t.thickness > 2.9), JSON.stringify(f.thicken));
-    const mend = text('#mending'), said = reply(); check(/make the plate 3 mm → [\d.]+ mm thick/.test(mend), mend); check(!/bracket:side/.test(text('#side')), text('#side'));
-    check(said.includes('make the plate 3 mm →') && !/weakest place|It moves/.test(said), said);
+    const mend = text('#mending'); check(/Make the plate 3 mm → [\d.]+ mm thick/.test(mend), mend); check(!/bracket:side/.test(text('#side')), text('#side'));
+    eq(text('#verdict'), 'Too weak'); near(parseFloat(text('#times')), f.safety, 0.06, 'the number one sees first');
     near(f.reactions.reduce((s, r) => s + r.force[2], 0), 20 * G, 0.1, 'what the screws bear');
-    check(!document.querySelector('#under').hidden && look.mode === 'stress', 'the stress is shown'); check(/Drawn bent .*as far as it bends/.test(text('#bent')), text('#bent')); check(/weakest place|buckles/.test(text('#weakest')), text('#weakest')); shot('bracket');
+    check(!document.querySelector('#under').hidden && look.mode === 'stress', 'the stress is shown'); check(/^Bending/.test(text('#bent')), text('#bent')); check(/weakest place|buckles/.test(row('Weakest spot').title), 'the whole of it when pointed at'); shot('bracket');
 });
 await test('the bending is drawn as far as is said', () => {
-    clickOn('#true'); eq(text('#bent'), 'Drawn bent as far as it bends'); const { surface } = desk.now.study; eq(view.skinOf.by, 1);
+    setValue('#stretch', 0.8); clickOn('#true'); eq(text('#bent'), 'Bending at actual size'); const { surface } = desk.now.study; eq(view.skinOf.by, 1);
     setValue('#stretch', 1); check(view.skinOf.by > 5, `${view.skinOf.by}`); check(text('#bent').includes(String(+view.skinOf.by.toPrecision(3)).slice(0, 2)), text('#bent')); check(view.skinOf.surface === surface, 'the surface that was studied');
-    clickOn('[data-mode="movement"]'); frames(3); shot('movement');
+    clickOn(row('Bends')); frames(3); eq(look.mode, 'movement'); shot('movement');
 });
 await test('a face is clicked, held and loaded', () => {
     // From here on with fewer elements than a person gets, as many studies follow.
     desk.quick = { elements: 1500, tries: 6 };
     clickOn('[data-mode="part"]');
     const top = clickFace((g) => g.tags.includes('bracket:side:shelf')); check(!document.querySelector('#ask').hidden, 'it is asked what of it'); eq(view.picked, [top.id]); shot('picked');
-    typeInto('#amount', '10'); setValue('#way', 'down'); clickOn('#ask > div:last-child button');
+    typeInto('#amount', '10'); setValue('#way', 'down'); clickOn('#ask .main');
     const f = settled('10 kg'), [l] = desk.now.loads; eq(desk.now.loads.length, 1); near(l.force[2], -10 * G, 1e-9); check(f.safety > 0, 'a safety');
     const before = desk.at; clickOn('#undo'); eq(desk.at, before - 1); near(desk.now.loads[0].force[2], -20 * G, 1e-6); check(desk.now.study, 'what was found comes back'); clickOn('#redo'); near(desk.now.loads[0].force[2], -10 * G, 1e-9);
+});
+await test('measures and loads are fields, and what is no number is said', () => {
+    const field = (k) => `[data-measure="${k}"]`; typeInto(field('thick'), '6 mm'); press('Enter'); settled('6 mm'); eq(desk.now.source.params.thick, 6);
+    typeInto('.entry.load input', '12,5'); press('Enter'); settled('12.5 kg'); near(desk.now.loads[0].force[2], -12.5 * G, 1e-3);
+    const { at } = desk; typeInto(field('thick'), 'much'); press('Enter'); frames(3); eq(desk.at, at); check(/Thickness is a number/.test(reply()), reply()); eq(document.querySelector(field('thick')).value, '6');
+    typeInto(field('thick'), '3'); press('Enter'); settled('3 mm again');
+});
+await test('a new part from its measures', () => {
+    clickOn('#new'); clickOn(entry('Beam')); typeInto('[data-field="long"]', 'far'); clickOn('#dialog .main'); check(/Length is a number/.test(text('#dialog .says')), text('#dialog .says')); typeInto('[data-field="long"]', '400'); typeInto('[data-field="load"]', '75'); shot('new-beam'); clickOn('#dialog .main');
+    waitFor(() => desk.now.source.shape === 'beam', 'the beam', LONG); settled('the beam'); eq(desk.now.source.params, { long: 400, wide: 40, high: 60, wall: 0 }); near(desk.now.source.load, 75 * G, 1e-6); eq(text('#title'), 'Beam'); clickOn('#undo'); eq(desk.now.source.shape, 'bracket');
 });
 await test('make it hold 40 kg: ways are tried, compared, and the lightest that holds is taken', () => {
     const said = tell('make it hold 40 kg'), { tries, study: f, loads } = desk.now;
     near(loads.reduce((s, l) => s + l.force[2], 0), -40 * G, 1e-6); check(tries.ways.length > 1, said); check(tries.best >= 0, said);
     const good = tries.ways.filter((w) => w.ok && !w.material), best = tries.ways[tries.best]; check(good.every((w) => w.mass >= best.mass), 'the lightest'); check(best.safety >= 2 && f.safety >= 1.8, `${best.safety} and ${f.safety}`); near(f.mass, best.mass, 1e-6);
     check(document.querySelectorAll('#tries ~ table tr.best').length, 'the comparison'); shot('holds-40');
+    const file = through(strength.save(path.join(dir, 'held.strength')), 'saved'), { source, holds } = desk.now; through(strength.open(file), 'and opened again'); eq(desk.now.source, source); eq(desk.now.holds.length, holds.length); near(desk.now.study.safety, f.safety, 1e-6 * f.safety, 'the same again');
 });
 await test('refined until it settles', () => {
     // A stout part, whose elements are as large as is asked.
@@ -105,7 +120,7 @@ await test('a thin leg buckles, as Euler has it', () => {
 await test('make it lighter: cuts that hold, and the part can be written', async () => {
     tell('a beam 300 mm long, 20 by 60 mm, aluminium, for 200 kg'); const before = desk.now.study.mass, said = tell('make it lighter'), { tries, study: f } = desk.now;
     check(tries.changes.length, said); check(f.mass < before, `${f.mass} of ${before}`); check(tries.after.safety >= 2, said); shot('lighter');
-    const file = await strength.save(path.join(dir, 'beam.step')), names = await strength.open(file); eq(names.length, 1); near(desk.now.view.volume, f.mass / 2700e-9, 1e-3 * desk.now.view.volume, 'the same volume again'); check(/Nothing holds it yet/.test(text('#side')), 'a file says nothing of what holds it');
+    const file = await strength.save(path.join(dir, 'beam.step')), names = await strength.open(file); eq(names.length, 1); near(desk.now.view.volume, f.mass / 2700e-9, 1e-3 * desk.now.view.volume, 'the same volume again'); check(/Click a face where it is fixed/.test(text('#side')), 'a file says nothing of what holds it');
     await strength.hold((g) => g.kind === 'flat' && Math.abs(g.normal[0]) > 0.99 && Math.abs(Math.abs(g.center[0]) - 150) < 0.1); const s = await strength.load((g) => g.kind === 'flat' && g.normal[2] > 0.99 && Math.abs(g.center[2] - 60) < 0.1, { force: [0, 0, -200 * G] }); check(s && s.safety > 1, 'it is studied');
 });
 await test('an STL is studied, and not cut', async () => {
@@ -120,11 +135,11 @@ await test('parts of the other libraries', () => {
     desk.quick = { elements: 1500, tries: 6 };
 });
 await test('what is given up leaves the page as it was', () => {
-    tell('a lever 120 mm long, 8 mm thick, for 2 kN'); const at = desk.at; typeInto('#words', 'how sure is that?'); clickOn('#say button'); waitFor(() => desk.busy, 'it is at work', 5000); clickOn('#working button'); frames(3); check(!desk.busy && desk.at === at && desk.now.settle === null, 'given up');
+    tell('a lever 120 mm long, 8 mm thick, for 2 kN'); const at = desk.at; send('how sure is that?'); waitFor(() => desk.busy, 'it is at work', 5000); clickOn('#working button'); frames(3); check(!desk.busy && desk.at === at && desk.now.settle === null, 'given up');
     tell('three times over'); eq(desk.now.target, 3); settled('after a new Worker'); press('Escape');
 });
 await test('an agent sees it, and the report is a PDF', () => {
-    const said = through(strength.view(path.join(dir, 'bent.png'), { show: 'stress', from: 'front', by: 20, width: 900 }), 'a picture'); check(/20 times as far/.test(said), said); check(fs.statSync(path.join(dir, 'bent.png')).size > 3000, 'a picture');
+    const said = through(strength.view(path.join(dir, 'bent.png'), { show: 'stress', from: 'front', by: 20, width: 900 }), 'a picture'); check(/shown 20×/.test(said), said); check(fs.statSync(path.join(dir, 'bent.png')).size > 3000, 'a picture');
     const f = through(strength.report(path.join(dir, 'lever.pdf')), 'the report'), bytes = fs.readFileSync(f); check(bytes.length > 10000 && String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-', 'a PDF'); check(through(strength.describe(), 'its description').includes('weakest place'), 'words'); check(!document.querySelector('.report'), 'nothing is left on the page');
 });
 done('strength app');
