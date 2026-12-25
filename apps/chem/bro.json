@@ -2,11 +2,11 @@
   "title": "Chem",
   "id": "chem",
   "name": "Chem",
-  "description": "Molecules drawn by hand or by name, with their model in space, their properties and the spectra to expect, and reactions balanced and counted",
+  "description": "Draw a molecule; see its model, facts, spectra and reactions",
   "width": 1560,
   "height": 980,
-  "minWidth": 1200,
-  "minHeight": 760,
+  "minWidth": 1000,
+  "minHeight": 640,
   "lib": "../../lib",
   "permissions": ["files"]
 }

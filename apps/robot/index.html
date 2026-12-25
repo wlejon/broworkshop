@@ -4,64 +4,67 @@
 <meta charset="utf-8">
 <title>Robot</title>
 <link rel="stylesheet" href="/lib/kit/kit.css">
+<link rel="stylesheet" href="/lib/kit/float.css">
 <link rel="stylesheet" href="/app/style.css">
 </head>
-<body class="k-app">
+<body class="k-app k-people">
   <header class="k-header">
-    <h1>Robot</h1>
-    <select id="robots" aria-label="The robot"></select>
-    <button id="open">Open URDF or house</button>
-    <button id="undo" disabled>Undo</button>
-    <button id="redo" disabled>Redo</button>
+    <button id="file" aria-haspopup="menu" title="Open and save"><b id="title">Robot</b> <span aria-hidden="true">▾</span></button>
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+    <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+    <select id="robots" aria-label="Which robot"></select>
     <div class="k-spacer"></div>
-    <button id="save">Save as</button>
+    <input id="words" type="text" spellcheck="false" placeholder="Say a task or a question" aria-label="Say a task or a question">
+    <button id="export" aria-haspopup="menu">Export <span aria-hidden="true">▾</span></button>
   </header>
   <div class="k-body">
-    <section class="talk">
-      <form class="say" id="say">
-        <textarea id="words" rows="3" spellcheck="false" aria-label="The task, or a question"></textarea>
-        <button id="doit">Do it</button>
-      </form>
-      <div class="log" id="log" aria-live="polite"></div>
-    </section>
     <main class="k-main">
-      <div class="space" id="box"><canvas id="space" aria-label="The robot: drag its hand, the boxes or the cart; elsewhere the view turns"></canvas></div>
+      <div class="bar">
+        <div class="tasks" id="tasks"></div>
+        <span class="k-spacer"></span>
+        <div class="tabs" id="sides"><button data-side="corner">Corner</button><button data-side="front">Front</button><button data-side="side">Side</button><button data-side="top">Top</button></div>
+      </div>
+      <div class="space" id="box">
+        <canvas id="space" aria-label="The robot: drag its hand, the boxes or the cart; elsewhere the view turns"></canvas>
+        <div class="note" id="note" role="status" hidden><p id="answer"></p><button type="button" aria-label="Close">×</button></div>
+        <div class="working" id="working" role="status" hidden><span id="doing"></span><button type="button" id="giveup">Stop</button></div>
+      </div>
       <div class="under" id="under" hidden>
         <div class="bar">
           <button id="play">Play</button>
           <input type="range" id="along" min="0" max="1" step="0.001" value="0" aria-label="How far along the motion">
           <span id="clock"></span>
-          <select id="rate" aria-label="How fast it is shown"><option value="0.25">quarter speed</option><option value="1" selected>real speed</option><option value="4">4 times</option><option value="16">16 times</option><option value="64">64 times</option></select>
+          <select id="rate" aria-label="How fast it is shown"><option value="0.25">¼ speed</option><option value="1" selected>Real speed</option><option value="4">4×</option><option value="16">16×</option><option value="64">64×</option></select>
         </div>
-        <div class="verdict" id="verdict"></div>
+        <div class="verdict" id="verdict"><b></b><span></span></div>
         <canvas class="strips" id="strips" aria-label="Speed, torque and the distance to the nearest thing over time"></canvas>
       </div>
     </main>
     <section class="side" id="side">
       <div id="armside">
         <div id="onearm">
-          <h2>Joints</h2>
-          <div id="joints"></div>
-          <h2>The hand</h2>
-          <p id="hand"></p>
-          <p id="near"></p>
+          <h2>Hand</h2>
+          <form id="hand"></form>
+          <div id="facts"></div>
         </div>
         <div id="twoarms" hidden>
-          <h2>The arms</h2>
+          <h2>Arms</h2>
           <div id="both"></div>
         </div>
-        <h2>Things</h2>
+        <h2><span>On the table</span><button id="add" type="button" aria-haspopup="menu">+ Add</button></h2>
         <div id="things"></div>
+        <div id="turning"><h2>Joints</h2><div id="joints"></div></div>
       </div>
       <div id="cartside" hidden>
-        <h2>The cart</h2>
-        <p id="cart"></p>
-        <h2>Rooms</h2>
+        <h2>Cart</h2>
+        <label class="line"><span>Width, cm</span><input id="width" type="text"></label>
+        <h2>Go to</h2>
+        <p class="quiet" id="unmapped">Map the floor first</p>
         <div id="rooms"></div>
       </div>
     </section>
   </div>
-  <footer class="k-statusbar"><span id="status">starting</span><span class="k-spacer"></span><span id="point"></span></footer>
+  <footer class="k-statusbar"><span id="status"></span><span class="k-spacer"></span><span id="point"></span></footer>
   <script type="module" src="/app/main.js"></script>
 </body>
 </html>

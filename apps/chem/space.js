@@ -22,6 +22,7 @@ export class Space {
         canvas.addEventListener('mousedown', (e) => { if (e.button !== 0) return; e.preventDefault(); let [a, b] = [e.clientX, e.clientY]; this.held = true; trackDrag((m) => { Camera.orbitLook(this.vp.cam, m.clientX - a, m.clientY - b); a = m.clientX; b = m.clientY; }, () => { this.held = false; }); });
         canvas.addEventListener('mousemove', (e) => { if (!this.held) this.point(this.under(...localPoint(canvas, e))); });
         canvas.addEventListener('mouseleave', () => this.point(null));
+        new ResizeObserver(() => { if (this.model && canvas.clientWidth) this.fit(); }).observe(canvas);
     }
     point(i) { if (i === this.over) return; this.over = i; this.hooks.light(i === null ? [] : [i]); }
     /** The molecule's own atom under a pixel (a hydrogen counts as the atom it hangs on), or null. */
@@ -48,8 +49,11 @@ export class Space {
             const other = model.bonds.flatMap((c) => (c === b ? [] : c.a === b.a || c.b === b.a ? [[c.a === b.a ? c.b : c.a, p]] : c.a === b.b || c.b === b.b ? [[c.a === b.b ? c.b : c.a, q]] : [])).map(([i, from]) => cross(d, model.atoms[i].at.map((v, k) => v - from[k]))).find((v) => Math.hypot(...v) > 0.2), side = unit(cross(other || cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]), d));
             for (let k = 0; k < n; k++) { const off = (k - (n - 1) / 2) * 0.2, node = this.scene.createMesh({ mesh: 'cylinder', radius: n > 1 ? STICK * 0.72 : STICK, halfHeight: half, segments: 16, color: '#a4abb4', metallic: 0, roughness: 0.45 }); node.position = p.map((v, i) => (v + q[i]) / 2 + off * side[i]); node.quaternion = quatYTo(...d); this.sticks.push(node); }
         }
-        const wide = Math.max(1.6, ...model.atoms.map((a) => Math.hypot(...a.at) + 0.5));
-        this.vp.reframe([0, 0, 0], 1.08 * wide / Math.sin(15 * Math.PI / 180) / Math.min(1, (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1)), first ? { yaw: 0.35, pitch: -0.25 } : undefined);
+        this.wide = Math.max(1.6, ...model.atoms.map((a) => Math.hypot(...a.at) + 0.5)); this.fit(first);
+    }
+    /** The whole model in sight, from where it is seen or, at the `first`, from a little above. */
+    fit(first = false) {
+        this.vp.reframe([0, 0, 0], 1.08 * this.wide / Math.sin(15 * Math.PI / 180) / Math.min(1, (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1)), first ? { yaw: 0.35, pitch: -0.25 } : undefined);
     }
     /** Lights atoms of the molecule, their hydrogens with them. */
     light(atoms) { for (const b of this.balls) { const on = atoms.has(b.atom.of); if (on === b.lit) continue; b.lit = on; b.node.setMaterial({ color: on ? GLOW : b.color, emissive: on ? 0.5 : 0, emissiveColor: on ? GLOW : b.color }); } }

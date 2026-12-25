@@ -12,17 +12,19 @@ import { jobsOf } from '/app/work.js';
 
 const { desk, space } = globalThis.__robot, { robot } = globalThis;
 const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bro-robot-'));
-const reply = () => text('#log > div:first-child');
+const reply = () => globalThis.__robot.reply, noted = () => (document.querySelector('#note').hidden ? '' : text('#answer'));
 /** Says a sentence as a person does, and waits for what comes of it. */
-function tell(s, ms = 120000) { typeInto('#words', s); clickOn('#say button'); waitFor(() => !desk.busy && document.querySelectorAll('#log > div:first-child p').length > 1 && reply().startsWith(s), `${s} (${text('#status')})`, ms); frames(3); return reply(); }
+function tell(s, ms = 120000) { typeInto('#words', s); press('Enter'); waitFor(() => !desk.busy && reply(), `${s} (${text('#status')})`, ms); frames(3); return reply(); }
 const thing = (name) => desk.now.things.find((t) => t.name === name);
+const change = (name, mass) => robot.things(desk.now.things.map((t) => (t.name === name ? { ...t, mass } : t)));
 function drag(from, to) { mouseMove(...from); mouseDown(...from); frames(1); mouseMove((from[0] + to[0]) / 2, (from[1] + to[1]) / 2); frames(1); mouseMove(...to); frames(1); mouseUp(...to); frames(3); }
 
 waitFor(() => desk.now, 'the first robot', 30000);
+const kept = globalThis.__robot.prefs.snapshot(); robot.choose('six-axis arm');
 frames(20);
 
 await test('the arm stands there among a table, a pallet and three boxes', () => {
-    eq(document.querySelectorAll('.joint').length, 6); eq(document.querySelectorAll('.thing').length, 4); check(/At \(/.test(text('#hand')), text('#hand')); check(!document.querySelector('.ring').hidden, 'the ring at the hand'); shot('first');
+    eq(document.querySelectorAll('.joint').length, 6); eq(document.querySelectorAll('.thing').length, 4); eq(document.querySelector('#hand [name=x]').value, '45'); eq(document.querySelectorAll('#facts .k-found').length, 2); check(!document.querySelector('.ring').hidden, 'the ring at the hand'); shot('first');
 });
 await test('every arm of the list stands free, reaches all boxes and the pile, and can come home', () => {
     for (const name of Object.keys(ROBOTS)) {
@@ -58,17 +60,17 @@ await test('three boxes are stacked on the pallet, played with what is under it'
     const carry = take.carries[1]; setValue('#along', (carry.from + carry.to) / 2); frames(20); check(!take.playing && take.holds() === carry.thing, 'halted with a box in the hand'); check(/box/.test(text('#point')), text('#point')); shot('stacking');
     clickOn('#play'); const t = take.t; frames(20); check(take.t > t, 'it goes on'); clickOn('#play'); desk.play(false, take.duration); frames(20); shot('stacked');
     // Out of the page for a real controller, read back, and the same motion within the same limits.
-    for (const ending of ['script', 'json', 'yaml']) { const file = robot.save(path.join(dir, `stacking.${ending}`)), r = robot.readBack(file); check(r.ok && r.limits.ok && r.same.off < 1e-3, `${ending}: ${r.text}`); eq(r.program.steps.filter((x) => x.do === 'grip').map((x) => x.close), [true, false, true, false, true, false]); check(/read back/.test(reply()), reply()); }
+    for (const ending of ['script', 'json', 'yaml']) { const file = robot.save(path.join(dir, `stacking.${ending}`)), r = robot.readBack(file); check(r.ok && r.limits.ok && r.same.off < 1e-3, `${ending}: ${r.text}`); check(/Read back/.test(noted()), noted()); eq(r.program.steps.filter((x) => x.do === 'grip').map((x) => x.close), [true, false, true, false, true, false]); }
     clickOn('#undo'); near(thing('box 1').at[2], 0, 1e-9); check(document.querySelector('#under').hidden, 'nothing is shown'); clickOn('#redo'); check(thing('box 1').at[2] > 0.03, 'done again');
 });
 await test('a place to go to; and what stops it, in a sentence', () => {
     tell('go to 0.4, 0.2, 0.3'); const T = desk.now.arm.fk(desk.now.q); near(T[9], 0.4, 1e-6); near(T[11], 0.3, 1e-6);
     tell('up 5 cm'); near(desk.now.arm.fk(desk.now.q)[11], 0.35, 1e-6);
-    const q = desk.now.q, far = tell('go to 2, 0, 0.3'); check(/reach/.test(far) && document.querySelector('#log > div:first-child .bad'), far); eq(desk.now.q, q); eq(desk.last.stops, 'the reach');
+    const q = desk.now.q, far = tell('go to 2, 0, 0.3'); check(/reach/.test(far) && (/reach/.test(noted()) || document.querySelector('#verdict.bad')), far); eq(desk.now.q, q); eq(desk.last.stops, 'the reach');
     const heavy = tell('go to 0.4, -0.2, 0.4 with 80 kg'); check(/80 kg/.test(heavy), heavy); const quick = tell('go to 0.1, -0.5, 0.4 in 0.1 s'); eq(desk.last.stops, 'the time'); check(/allowed/.test(quick) && /Stopped by the time/.test(text('#verdict')), text('#verdict')); eq(desk.now.q, q);
     check(/allowed/.test(robot.ask('what stops it?')), 'asked why'); check(/kg in its hand/.test(robot.ask('how much can it carry?')), robot.ask('how much can it carry?')); check(/The hand is at/.test(robot.ask('where is the hand?')), 'where');
 });
-await test('asked whether it can, it shows it and changes nothing', () => { const { states } = desk, n = states.length, said = tell('can it reach 0.3, 0.4, 0.3?'); check(/^can it/.test(said) && /Yes/.test(said), said); eq(desk.states.length, n); check(desk.take && desk.take.asked, 'it is shown'); });
+await test('asked whether it can, it shows it and changes nothing', () => { const { states } = desk, n = states.length, said = tell('can it reach 0.3, 0.4, 0.3?'); check(/Yes/.test(said), said); eq(text('#verdict b'), 'It can'); eq(desk.states.length, n); check(desk.take && desk.take.asked, 'it is shown'); });
 await test('things in words: heavier boxes, a wall, one taken away', () => {
     tell('the boxes weigh 90 kg'); const at = thing('box 3').at; const no = tell('put box 3 at 0.3, -0.1'); check(/cannot be taken there/.test(no) && /heavy|torque|%/.test(no), no); eq(thing('box 3').at, at); clickOn('#undo'); near(thing('box 3').mass, 1.2, 1e-9);
     tell('a wall of 0.02 by 0.3 by 0.2 m at 0.55, -0.05'); check(thing('wall 1') && !thing('wall 1').loose, 'a wall'); check(/in the way/.test(tell('a box at 0.5, 0.05')), 'no room in it'); tell('remove wall 1'); check(!thing('wall 1'), 'gone');
@@ -78,6 +80,16 @@ await test('a joint by its slider, as far as it touches nothing', () => {
     // Folded forward it comes to the table.
     const second = document.querySelectorAll('.joint input')[1]; setValue(second, 119); check(desk.now.q[1] < (119 * Math.PI) / 180 - 0.01, 'it went through the table'); check(desk.room.clearance(desk.now.q).left > 0, 'clear'); check(/stopped by/.test(text('#point')), text('#point'));
     const ring = document.querySelector('.ring').getBoundingClientRect(), T = desk.now.arm.fk(desk.now.q), tip = space.pixel([T[9], T[10], T[11]]); near(ring.left + ring.width / 2, tip[0], 2, 'the ring at the tip'); near(ring.top + ring.height / 2, tip[1], 2, 'the ring at the tip'); shot('stopped'); clickOn('#undo');
+});
+await test('the hand goes where its fields say, and tasks have buttons', () => {
+    robot.choose('six-axis arm'); frames(3); for (const [n, v] of [['x', '40'], ['y', '-20'], ['z', '30']]) { clickOn(`#hand [name=${n}]`); textInput(v); } eq(document.querySelector('#hand [name=y]').value, '-20'); clickOn('#hand button'); waitFor(() => !desk.busy && desk.take, 'it goes', 60000);
+    const T = desk.now.arm.fk(desk.now.q); near(T[9], 0.4, 1e-6); near(T[10], -0.2, 1e-6); near(T[11], 0.3, 1e-6); desk.play(false, desk.take.duration); frames(3);
+    clickOn('#tasks button:nth-child(2)'); waitFor(() => !desk.busy && Math.abs(desk.now.q[0]) < 1e-9, 'it goes home', 60000); desk.play(false, desk.take.duration);
+    clickOn('#add'); clickOn('#menu .row'); check(thing('box 4'), 'a box is added'); clickOn('.thing:last-child button'); clickOn('#menu .row:last-child'); check(!thing('box 4'), 'and removed');
+});
+await test('a scene is saved and opened again, an arm and a cart', () => {
+    robot.choose('six-axis arm'); change('box 1', 7); const file = path.join(dir, 'cell.robot'), q = desk.now.q.slice(); robot.save(file); eq(text('#title'), 'cell'); robot.choose('SCARA arm'); eq(text('#title'), 'New scene'); robot.open(file); eq(desk.now.robot, 'six-axis arm'); near(thing('box 1').mass, 7, 1e-9); eq(desk.now.q, q); eq(text('#title'), 'cell');
+    robot.choose('cart'); const cart = path.join(dir, 'cart.robot'), { at } = desk.now; robot.save(cart); robot.choose('two arms'); const pair = path.join(dir, 'pair.robot'); robot.save(pair); robot.open(cart); eq(desk.now.at, at); check(desk.now.floor.rooms.length > 1, 'its rooms'); robot.open(pair); eq(desk.now.arms.length, 2); robot.choose('six-axis arm');
 });
 await test('the hand is dragged by its ring, and moved with the keys', () => {
     const ring = document.querySelector('.ring'), r = ring.getBoundingClientRect(), at = [r.left + r.width / 2, r.top + r.height / 2], before = desk.now.arm.fk(desk.now.q);
@@ -120,13 +132,13 @@ await test('an agent says, sets, asks and looks', async () => {
 await test('the cart maps the floor, knows its rooms and drives to one', () => {
     setValue('#robots', 'cart'); check(!document.querySelector('#cartside').hidden, 'the cart\'s side'); check(document.querySelector('.room').disabled, 'no room to go to yet'); frames(30); shot('cart'); check(/map this floor/.test(tell('go to the bunk room')), reply());
     // Wheels that slip wildly: it loses its place, says so in red, and keeps no map.
-    eq(understand('map this floor in 60 s', desk.now, robot.robots), { do: 'map', within: 60 }); desk.push({ ...desk.now, cart: { ...desk.now.cart, slip: 1 } }, 'the wheels slip'); const lost = tell('map this floor in 60 s', 400000), color = getComputedStyle(document.querySelector('#verdict')).color, [red, green] = color.match(/[\d.]+/g).map(Number);
-    check(/lost its place/.test(lost) && !/is mapped/.test(lost), lost); eq(desk.last.stops, 'the loss of its place'); check(/Stopped by the loss of its place/.test(text('#verdict')), text('#verdict')); check(red > green + 40, `the verdict is ${color}`); check(document.querySelector('#log > div:first-child .bad'), 'the reply in red'); check(!desk.now.map && document.querySelector('.room').disabled, 'no map is kept'); shot('lost'); clickOn('#undo'); check(!desk.now.cart.slip, 'the wheels hold again');
-    eq(document.querySelectorAll('#log .hint').length, 1); check(document.querySelector('#log > div:last-child .hint'), 'the examples at the end');
-    const said = tell('map this floor', 400000); check(desk.last.ok, said); check(!/lost/.test(said), said); check(!/knows no floor/.test(text('#log')), 'what no longer holds is still there'); check(desk.now.map && !document.querySelector('.room').disabled, 'a map'); const { take } = desk; desk.play(false, take.duration / 3); frames(40); shot('mapping'); const some = take.mapAt().known.open; desk.play(false, take.duration); frames(40); check(take.mapAt().known.open > some, 'the map grows'); shot('mapped');
+    eq(understand('map this floor in 60 s', desk.now, robot.robots), { do: 'map', within: 60 }); desk.push({ ...desk.now, cart: { ...desk.now.cart, slip: 1 } }, 'the wheels slip'); const lost = tell('map this floor in 60 s', 400000), color = getComputedStyle(document.querySelector('#verdict b')).color, [red, green] = color.match(/[\d.]+/g).map(Number);
+    check(/lost its place/i.test(lost) && !/is mapped/.test(lost), lost); eq(desk.last.stops, 'the loss of its place'); check(/Stopped by the loss of its place/.test(text('#verdict')), text('#verdict')); check(red > green + 40, `the verdict is ${color}`); check(!desk.now.map && document.querySelector('.room').disabled, 'no map is kept'); shot('lost'); clickOn('#undo'); check(!desk.now.cart.slip, 'the wheels hold again');
+    const said = tell('map this floor', 400000); check(desk.last.ok, said); check(!/lost/.test(said), said); eq(noted(), ''); check(desk.now.map && !document.querySelector('.room').disabled, 'a map'); const { take } = desk; desk.play(false, take.duration / 3); frames(40); shot('mapping'); const some = take.mapAt().known.open; desk.play(false, take.duration); frames(40); check(take.mapAt().known.open > some, 'the map grows'); shot('mapped');
     tell('go to the bunk room'); check(desk.last.ok, desk.last.text); const ring = desk.now.floor.rooms.find((r) => r.name === 'Bunk room').ring, [x, y] = desk.now.at; check(x > Math.min(...ring.map((p) => p[0])) && x < Math.max(...ring.map((p) => p[0])) && y > Math.min(...ring.map((p) => p[1])) && y < Math.max(...ring.map((p) => p[1])), `it is at ${x}, ${y}`); shot('driven');
     tell('the cart is 140 cm wide'); const no = tell('go back'); check(!desk.last.ok && /narrowest|needs/.test(no), no); check(/choose an arm/.test(tell('stack the boxes on the pallet')), reply());
 });
 
+globalThis.__robot.prefs.restore(kept);
 fs.rmSync(dir, { recursive: true, force: true });
 done('robot');

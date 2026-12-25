@@ -5,7 +5,9 @@
 import { h, trackDrag } from '/lib/kit/dom.js';
 import { fitCanvas } from '/lib/kit/gauges.js';
 import { localPoint } from '/lib/kit/viewport3d.js';
-import { paintMolecule } from '/lib/chem/index.js';
+import { menu } from '/lib/kit/float.js';
+import { paintMolecule, smiles } from '/lib/chem/index.js';
+import { GROUPS } from './words.js';
 
 const icon = (body) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const ring = (n, inner = '') => { const p = Array.from({ length: n }, (_, k) => { const t = -Math.PI / 2 + (n % 2 ? 0 : n === 4 ? Math.PI / 4 : 0) + k * 2 * Math.PI / n; return `${(10 + 8 * Math.cos(t)).toFixed(1)} ${(10 + 8 * Math.sin(t)).toFixed(1)}`; }); return icon(`<path d="M${p.join('L')}Z"/>${inner}`); };
@@ -35,10 +37,10 @@ export class Paper {
         canvas.addEventListener('mousemove', (e) => { this.mouse = localPoint(canvas, e); if (!this.pull) this.point(this.at(e)); });
         canvas.addEventListener('mouseleave', () => { this.mouse = null; if (!this.pull) this.point(null); });
         canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-        canvas.addEventListener('wheel', (e) => { e.preventDefault(); const p = this.at(e), v = this.view, k = Math.max(12, Math.min(120, v.k * Math.exp(-e.deltaY * 0.001))); v.x = p.x - (p.x - v.x) * v.k / k; v.y = p.y - (p.y - v.y) * v.k / k; v.k = k; this.paint(); });
-        new ResizeObserver(() => this.paint()).observe(canvas);
+        canvas.addEventListener('wheel', (e) => { e.preventDefault(); const p = this.at(e), v = this.view, k = Math.max(12, Math.min(120, v.k * Math.exp(-e.deltaY * 0.001))); v.x = p.x - (p.x - v.x) * v.k / k; v.y = p.y - (p.y - v.y) * v.k / k; v.k = k; this.shifted = true; this.paint(); });
+        new ResizeObserver(() => { if (this.canvas.clientWidth) { if (this.shifted) this.keep(); else this.fit(); } }).observe(canvas);
     }
-    choose(name) { this.tool = TOOLS.find(([n]) => n === name); if (!this.tool) throw new Error(`There is no tool "${name}"; there are ${TOOLS.map(([n]) => n).join(', ')}`); this.hooks.tool(name); }
+    choose(name) { this.tool = TOOLS.find(([n]) => n === name) || (GROUPS[name] && [name, '', '', { kind: 'group', name, group: GROUPS[name] }]); if (!this.tool) throw new Error(`There is no tool "${name}"; there are ${TOOLS.map(([n]) => n).join(', ')}`); this.hooks.tool(name); }
     get size() { return [this.canvas.clientWidth || 1, this.canvas.clientHeight || 1]; }
     at(e) { const [x, y] = localPoint(this.canvas, e); return this.place(x, y); }
     /** A pixel of the canvas as a place on the sheet, and back. */
@@ -49,9 +51,10 @@ export class Paper {
     /** Brings the whole drawing into view. */
     fit() {
         const { atoms } = this.hooks.sketch(), [w, hh] = this.size;
+        this.shifted = false;
         if (!atoms.length) { this.view = { x: 0, y: 0, k: 44 }; this.paint(); return; }
         const xs = atoms.map((a) => a.x), ys = atoms.map((a) => a.y), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-        this.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(12, Math.min(52, (w - 50) / (x1 - x0 + 1.4), (hh - 50) / (y1 - y0 + 1.2))) };
+        this.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(12, Math.min(76, (w - 50) / (x1 - x0 + 1.4), (hh - 50) / (y1 - y0 + 1.2))) };
         this.paint();
     }
     /** Fits only where something has come to stand outside of what is seen. */
@@ -84,7 +87,7 @@ export class Paper {
         e.preventDefault(); this.canvas.focus();
         if (this.pull) return;
         const [, , , tool] = this.tool, p = this.at(e), hit = this.under(p), s = this.hooks.sketch();
-        if (e.button !== 0 || (tool.kind === 'move' && !hit)) { let x = e.clientX, y = e.clientY; this.pull = {}; trackDrag((m) => { this.view.x -= (m.clientX - x) / this.view.k; this.view.y += (m.clientY - y) / this.view.k; x = m.clientX; y = m.clientY; this.paint(); }, () => { this.pull = null; }); return; }
+        if (e.button !== 0 || (tool.kind === 'move' && !hit)) { let x = e.clientX, y = e.clientY; this.pull = {}; this.shifted = true; trackDrag((m) => { this.view.x -= (m.clientX - x) / this.view.k; this.view.y += (m.clientY - y) / this.view.k; x = m.clientX; y = m.clientY; this.paint(); }, () => { this.pull = null; }); return; }
         const start = [e.clientX, e.clientY], moved = (m) => Math.hypot(m.clientX - start[0], m.clientY - start[1]) > 5, drag = (move, up) => { this.pull = {}; let on = false; trackDrag((m) => { on = on || moved(m); if (on) { move(this.at(m)); this.paint(); } }, (m) => { this.pull = this.live = null; this.hover = null; up(on, this.at(m)); this.point(this.at(m)); this.paint(); }); };
         if (tool.kind === 'move') {
             const list = hit.atom !== undefined ? [hit.atom] : [s.bonds[hit.bond].a, s.bonds[hit.bond].b];
@@ -103,6 +106,7 @@ export class Paper {
     press(tool, hit, p) {
         const s = this.hooks.sketch(), { draw } = this.hooks;
         if (tool.kind === 'erase') { if (hit) { draw(s.remove(hit.atom !== undefined ? { atoms: [hit.atom] } : { bonds: [hit.bond] }), hit.atom !== undefined ? 'an atom was taken away' : 'a bond was taken away'); } return; }
+        if (tool.kind === 'group') { if (hit && hit.atom !== undefined) draw(s.attach(hit.atom, smiles(tool.group)), `${tool.name} was put on atom ${hit.atom + 1}`); else this.hooks.note('Press on the atom it hangs on'); return; }
         if (tool.kind === 'ring') draw(s.ring(tool.n, hit || p, tool.aromatic), 'a ring was drawn'); else if (tool.kind === 'charge') { if (hit && hit.atom !== undefined) draw(s.setAtom(hit.atom, { charge: s.atoms[hit.atom].charge + tool.by }), 'a charge was changed'); else this.hooks.note('Press on an atom to charge it'); } else if (hit && hit.bond !== undefined) this.bond(hit.bond, tool);
     }
     /** A bond made what the tool says; a single one goes on to double, triple and back, as far as its atoms allow. */
@@ -144,7 +148,7 @@ export class Paper {
     paint() {
         const { ctx, w, h: high } = fitCanvas(this.canvas), s = this.live || this.hooks.sketch();
         ctx.clearRect(0, 0, w, high);
-        if (!s.size) { ctx.fillStyle = '#6a7280'; ctx.font = '15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Press here to draw a bond, choose a ring, or say a name at the left', w / 2, high / 2); return; }
+        if (!s.size) { ctx.fillStyle = '#6a7280'; ctx.font = '15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Choose a ring or a bond at the left and click here', w / 2, high / 2); return; }
         const d = s.draw({ bond: this.view.k, mark: this.live ? [] : [...this.hooks.lit()].filter((i) => i < s.size) }), at = s.atoms.map((a) => this.pixel(a)), dx = at[0][0] - d.atoms[0][0], dy = at[0][1] - d.atoms[0][1], k = this.view.k;
         ctx.save(); ctx.translate(dx, dy); paintMolecule(ctx, d); ctx.restore();
         for (const f of s.faults) { ctx.strokeStyle = f.mild ? '#c98a14' : '#d3322a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(...at[f.atom], k * 0.42, 0, 2 * Math.PI); ctx.stroke(); }
@@ -159,6 +163,8 @@ export class Paper {
 
 /** The buttons of the tools; `act` holds what is no tool: clean(), mirror(), numbers(on). */
 export function toolButtons(box, paper, act) {
+    const group = h('button.wide', { type: 'button', id: 'group', title: 'Put a group on an atom', 'aria-haspopup': 'menu' }, 'Group ▾');
+    group.onclick = () => menu(group, ['methyl', 'ethyl', 'isopropyl', 'tert-butyl', 'phenyl', 'hydroxy', 'methoxy', 'amino', 'nitro', 'cyano', 'carboxy', 'acetyl', 'acetoxy', 'trifluoromethyl', 'sulfo'].map((name) => ({ title: name[0].toUpperCase() + name.slice(1), on: paper.tool[0] === name, run: () => paper.choose(name) })));
     for (const [name, title, look] of TOOLS) { const b = h('button', { type: 'button', title, 'aria-label': title, dataset: { tool: name }, onclick: () => paper.choose(name) }); if (look.startsWith('<')) b.innerHTML = look; else b.textContent = look; box.append(b); }
-    box.append(h('button.wide', { type: 'button', title: 'Lay the drawing out anew', onclick: act.clean }, 'Clean up'), h('button.wide', { type: 'button', title: 'Turn it over: its mirror image', onclick: act.mirror }, 'Mirror'), h('label', { title: 'Number the atoms' }, h('input', { type: 'checkbox', id: 'numbers', onchange: (e) => act.numbers(e.target.checked) }), 'Numbers'));
+    box.append(group, h('hr'), h('button.wide', { type: 'button', id: 'clean', title: 'Lay the drawing out anew', onclick: act.clean }, 'Tidy up'), h('button.wide', { type: 'button', title: 'Turn it over: its mirror image', onclick: act.mirror }, 'Mirror'), h('label', { title: 'Number the atoms' }, h('input', { type: 'checkbox', id: 'numbers', onchange: (e) => act.numbers(e.target.checked) }), 'Numbers'));
 }

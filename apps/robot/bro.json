@@ -2,11 +2,11 @@
   "title": "Robot",
   "id": "robot",
   "name": "Robot",
-  "description": "Arms and carts told what to do in words: move them by hand, see a task done with its speed, torque and room to spare, and read what stops it",
+  "description": "Give a robot arm or cart a task, and see if it can do it",
   "width": 1520,
   "height": 960,
-  "minWidth": 1120,
-  "minHeight": 700,
+  "minWidth": 1000,
+  "minHeight": 640,
   "lib": "../../lib",
   "permissions": ["files"]
 }

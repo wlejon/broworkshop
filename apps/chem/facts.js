@@ -1,35 +1,40 @@
-// apps/chem/facts.js: the right side: what the drawing is, and how sure each thing is.
+// apps/chem/facts.js: the right side: what the drawing is, in short rows; how sure each is stands in its title.
 
 import { clear, h } from '/lib/kit/dom.js';
 import { digits } from '/lib/chem/index.js';
 
-const upper = (t) => t[0].toUpperCase() + t.slice(1);
+const upper = (t) => t[0].toUpperCase() + t.slice(1), num = (v) => Number(v.trim().replace(',', '.'));
 
 export class Facts {
-    /** `hooks`: light(atoms), lit(). */
-    constructor(box, hooks) { Object.assign(this, { box, hooks, parts: [] }); }
+    /** `hooks`: light(atoms), lit(), copy(text). */
+    constructor(box, hooks) { Object.assign(this, { box, hooks, parts: [], grams: 5 }); }
     /** A line that lights its atoms when it is pointed at. */
-    part(atoms, left, right = '') { const { light } = this.hooks, b = h('button.part', { type: 'button', onmouseenter: () => light(atoms), onmouseleave: () => light([]), onfocus: () => light(atoms), onblur: () => light([]) }, h('span', null, left), h('span', null, right)); this.parts.push({ b, atoms }); return b; }
+    part(atoms, left, right = '', title = '') { const { light } = this.hooks, b = h('button.part', { type: 'button', title, onmouseenter: () => light(atoms), onmouseleave: () => light([]), onfocus: () => light(atoms), onblur: () => light([]) }, h('span', null, left), h('span', null, right)); this.parts.push({ b, atoms }); return b; }
+    /** Grams and moles of it, each written into gives the other. */
+    weigh(mass) {
+        const field = (id, label) => h('label', null, h('input', { id, type: 'text', 'aria-label': label, onmouseup: (e) => { if (document.activeElement !== e.target || e.target.dataset.in) return; e.target.dataset.in = '1'; e.preventDefault(); e.target.select(); }, onblur: (e) => { delete e.target.dataset.in; } }), h('span', null, label)), g = field('grams', 'g'), mol = field('moles', 'mmol'), [a, b] = [g.firstChild, mol.firstChild];
+        const show = (but) => { if (but !== a) a.value = digits(this.grams, 4); if (but !== b) b.value = digits(1000 * this.grams / mass, 4); };
+        a.oninput = () => { const v = num(a.value); if (a.value.trim() && v >= 0) { this.grams = v; show(a); } };
+        b.oninput = () => { const v = num(b.value); if (b.value.trim() && v >= 0) { this.grams = v * mass / 1000; show(b); } };
+        show(); return h('div.weigh', null, g, h('i', null, '='), mol);
+    }
 
     show({ faults, wrong, about: a }, slow, source) {
-        const { box } = this, add = (...l) => box.append(...l);
+        const { box } = this, add = (...l) => box.append(...l), row = (k, v, why = '') => [h('dt', { title: why }, k), h('dd', { title: why }, v)];
         clear(box); this.parts = [];
-        if (!a) { add(h('p.big', null, 'Nothing is drawn'), h('p.soft', null, 'Draw on the white sheet, or say a name.')); return; }
+        if (!a) { add(h('p.soft', null, 'An empty sheet')); return; }
         const big = h('p.big#formula'); big.innerHTML = a.formula.toHTML(); add(big);
-        for (const f of faults) { const b = this.part([f.atom], f.says); b.classList.add(f.mild ? 'mild' : 'bad'); b.firstChild.style.color = f.mild ? 'var(--k-warn)' : 'var(--k-err)'; add(b); }
-        if (wrong) { add(h('p.soft', null, 'Until that is put right, the rest is not worked out.')); return; }
-        add(h('p#name', null, slow ? (slow.name ? upper(slow.name) : '') : '...'));
-        if (slow) add(h('p.soft', null, slow.name ? 'This name, read back, gives this molecule. IUPAC may prefer another.' : `No name is given: ${slow.nameWhy}.`));
-        const rows = [['Molar mass', `${digits(a.mass, 6)} g/mol`], ['Commonest isotopes', a.exact === null ? 'not in the table' : `${a.exact.toFixed(4)} u`]];
-        if (a.unsaturation !== null) rows.push(['Rings and double bonds', String(a.unsaturation)]);
-        rows.push(['Hydrogens on N, O', String(a.donors)], ['N and O', String(a.acceptors)], ['Bonds that turn', String(a.turning)]);
-        const mass = a.formula.composition;
-        rows.push(['By mass', Object.entries(mass).map(([e, v]) => `${e}\u00a0${(100 * v).toFixed(1)}\u00a0%`).join(', ')]);
-        add(h('dl', null, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
-        if (a.centres.length || a.sides.length) add(h('h2', null, 'In space'), ...a.centres.map((c) => this.part([c.atom], `Atom ${c.atom + 1}`, { '': 'not said', '?': 'given, not named' }[c.hand] ?? c.hand)), ...a.sides.map((s) => this.part(s.atoms, `Double bond ${s.atoms.map((i) => i + 1).join('=')}`, { '': 'not said', '?': 'given, not named' }[s.side] ?? s.side)));
+        for (const f of faults) { const b = this.part([f.atom], f.says); b.classList.add(f.mild ? 'mild' : 'bad'); add(b); }
+        if (wrong) return;
+        add(slow && !slow.name ? h('p.soft#name', { title: upper(slow.nameWhy) }, 'No name for this one') : h('p#name', { title: 'Read back, this name gives this molecule. IUPAC may prefer another.' }, slow ? upper(slow.name) : '…'));
+        const { composition } = a.formula;
+        add(h('dl', null, ...row('Molar mass', `${digits(a.mass, 6)} g/mol`), ...row('Exact mass', a.exact === null ? 'not known' : a.exact.toFixed(4), 'Of one molecule of the commonest isotopes')), this.weigh(a.mass));
         if (a.groups.length) add(h('h2', null, 'Groups'), ...a.groups.map((g) => this.part(g.atoms, upper(g.name))));
-        if (a.acidity.length) add(h('h2', null, 'pKa in water'), ...a.acidity.map((x) => this.part(x.atoms, `${upper(x.what)}${x.kind === 'base' ? ', protonated' : ''}`, `${x.from} to ${x.to}`)), h('p.soft', null, 'Ranges common for such groups, not values for this molecule.'));
-        add(h('h2', null, 'SMILES'), h('p#smiles', null, source));
+        if (a.acidity.length) add(h('h2', null, 'pKa in water'), ...a.acidity.map((x) => this.part(x.atoms, `${upper(x.what)}${x.kind === 'base' ? ', protonated' : ''}`, `${x.from} to ${x.to}`, 'Usual for such a group, not a value for this molecule')));
+        if (a.centres.length || a.sides.length) add(h('h2', null, 'In space'), ...a.centres.map((c) => this.part([c.atom], `Atom ${c.atom + 1}`, { '': 'not said', '?': 'given, not named' }[c.hand] ?? c.hand)), ...a.sides.map((s) => this.part([s.a, s.b], `Bond ${s.a + 1}-${s.b + 1}`, { '': 'neither E nor Z' }[s.side] ?? s.side)));
+        add(h('h2', null, 'More'), h('dl', null, ...row('H-bond donors', String(a.donors), 'Hydrogens on N and O'), ...row('H-bond acceptors', String(a.acceptors), 'Atoms of N and O'), ...row('Bonds that turn', String(a.turning)), ...(a.unsaturation === null ? [] : row('Rings and double bonds', String(a.unsaturation))),
+            ...Object.entries(composition).flatMap(([e, v]) => row(`${e} by mass`, `${(100 * v).toFixed(1)} %`))));
+        add(h('h2', null, h('span', null, 'SMILES'), h('button', { type: 'button', id: 'copy', onclick: () => this.hooks.copy(source) }, 'Copy')), h('p#smiles', null, source));
         this.light(this.hooks.lit());
     }
     light(lit) { for (const { b, atoms } of this.parts) b.classList.toggle('lit', lit.size > 0 && atoms.some((i) => lit.has(i))); }

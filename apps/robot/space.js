@@ -24,7 +24,7 @@ function enters(at, way, size, T) {
 }
 
 export class Space {
-    /** `hooks`: grasp(), hand(pose), shift(i, [x, y]), cart([x, y], heading?), settle(words), note(text), frame(dt). */
+    /** `hooks`: grasp(), hand(pose), shift(i, [x, y]), cart([x, y], heading?), settle(words), note(text), frame(dt), clicked(i, event) for a thing that was pressed and not moved. */
     constructor(canvas, box, hooks) {
         this.hooks = hooks; this.canvas = canvas;
         this.vp = sceneViewport(canvas, { orbit: { target: [0.2, 0.25, 0], dist: 2.2, fov: 38, near: 0.05, far: 2000 }, controls: { minDist: 0.3, maxDist: 60 } });
@@ -81,7 +81,9 @@ export class Space {
         Object.assign(this, { clear: null, model: null, models: [], legs: null, boxes: [], arm: null, arms: null, T: null, things: null, looks: '', wide: '', true_: null });
     }
     /** The camera on a place of the robot's world. */
-    frame(target, far, turnTo, up) { this.vp.reframe(toScene(target), far, { yaw: turnTo + Math.PI / 2, pitch: -up }); }
+    frame(target, far, turnTo, up) { this.framed0 = [target, far, turnTo, up]; this.vp.reframe(toScene(target), far, { yaw: turnTo + Math.PI / 2, pitch: -up }); }
+    /** From one of the usual sides, all in sight. */
+    look(side) { const [target, far, turnTo, up] = this.framed0; const [a, b] = { corner: [turnTo, up], front: [0, 0.05], side: [Math.PI / 2, 0.05], top: [this.floor ? -Math.PI / 2 : 0, 1.5] }[side]; this.vp.reframe(toScene(target), far, { yaw: a + Math.PI / 2, pitch: -b }); }
     /** Stands the arm or arms and their things: joints, one arm's after the other's, and the poses of all things. */
     poseArm(q, poses) { if (!this.arms) return; let from = 0; this.arms.forEach((a, k) => { this.models[k].set(q.slice(from, from + a.n)); from += a.n; }); this.q = q; this.T = this.arm ? this.arm.fk(q) : null; poses.forEach((T, i) => { if (this.boxes[i]) this.boxes[i].place(T); }); this.placeRing(); }
     poseCart(at) { if (this.floor && this.model) this.model.set(at); this.at = at; this.placeRing(); }
@@ -140,14 +142,16 @@ export class Space {
         this.hooks.grasp();
         const cart = what === 'cart', t = cart ? null : this.things[what], z = cart ? 0.1 : t.at[2] + t.size[2] / 2, first = cart ? this.at : t.at, from = this.on(x, y, [0, 0, z], [0, 0, 1]);
         if (!from) return;
-        let moved = false;
+        let moved = false, last = [e.clientX, e.clientY];
         trackDrag((m) => {
+            last = [m.clientX, m.clientY];
+            if (!moved && Math.hypot(last[0] - e.clientX, last[1] - e.clientY) < 4) return;
             const to = this.on(...localPoint(this.canvas, m), [0, 0, z], [0, 0, 1]);
             if (!to) return;
             const at = [first[0] + to[0] - from[0], first[1] + to[1] - from[1]], stops = cart ? this.hooks.cart(at) : this.hooks.shift(what, at);
             if (!stops) moved = true;
             this.hooks.note(stops || '');
-        }, () => { if (moved) this.hooks.settle(cart ? 'the cart was set down elsewhere' : `${t.name} was moved`); });
+        }, () => { if (!moved && !cart && Math.hypot(last[0] - e.clientX, last[1] - e.clientY) < 4) this.hooks.clicked(what, e); if (moved) this.hooks.settle(cart ? 'the cart was set down elsewhere' : `${t.name} was moved`); });
     }
 
     /** What is seen, as ImageData. */

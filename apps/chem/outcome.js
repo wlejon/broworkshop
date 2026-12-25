@@ -6,13 +6,15 @@ import { digits, moleculeCanvas, scheme } from '/lib/chem/index.js';
 
 const n = (x, k = 3) => (x === null || x === undefined ? '' : digits(x, k));
 
+const EXAMPLES = ['ethanol + acetic acid -> ethyl acetate + water', 'salicylic acid + acetic anhydride -> aspirin + acetic acid', 'Fe2O3 + CO -> Fe + CO2'];
+
 export class Outcome {
-    /** `hooks`: amount(part, text), take(part) to draw a substance. */
+    /** `hooks`: amount(part, text), take(part) to draw a substance, example(text) to write one. */
     constructor(box, hooks) { Object.assign(this, { box, hooks, drawing: null }); }
     show(reaction, prep) {
         const { box } = this;
         clear(box); this.drawing = null;
-        if (!prep) { box.append(h('p.note', null, 'Write a reaction by names, SMILES or formulas. It is balanced, drawn, and its amounts are worked out. Conditions can stand in brackets at the arrow: ->[H2SO4][85 \u00b0C].')); return; }
+        if (!prep) { box.append(h('div.blank', null, h('p', null, 'Write what reacts, an arrow -> and what it gives'), ...EXAMPLES.map((t) => h('button', { type: 'button', onclick: () => this.hooks.example(t) }, t)))); return; }
         const { result: r, error } = prep;
         if (error) box.append(h('p.bad', null, error));
         if (!r) return;
@@ -27,17 +29,17 @@ export class Outcome {
             h('td', null, h('input', { type: 'text', value: said(p), placeholder: p.side < 0 ? 'as needed' : 'what was got', 'aria-label': `Amount of ${p.name}`, onchange: (e) => this.hooks.amount(p, e.target.value) })),
             h('td', null, n(p.mol)), h('td', null, n(p.grams)), h('td', null, n(p.mL)), h('td', null, p.left ? `${n(p.leftGrams)} g` : p.left === 0 ? 'none' : ''));
         box.append(h('table#amounts', null, h('tr', null, ...['', 'g/mol', 'Given', 'mol', 'g', 'mL', 'Left over'].map((t) => h('th', null, t))), ...r.parts.map(row)));
-        const say = (t, kind = 'note') => box.append(h(`p.${kind}`, null, t));
-        if (!filled) say('Write an amount beside a reactant, or beside a product to ask what it takes: 5 g, 0.1 mol, 8 mL, 8 mL at 1.08 g/mL, 25 mL of 0.1 mol/L.');
+        const say = (t, kind = 'soft') => box.append(h(`p.${kind}`, null, t));
+        if (!filled) say('Write an amount in any row: 5 g, 0.1 mol, 8 mL, 25 mL of 0.1 mol/L');
         if (r.limiting.length === 1) say(`${r.limiting[0][0].toUpperCase()}${r.limiting[0].slice(1)} runs out first.`, 'limits'); else if (r.limiting.length) say('Everything is used up together.', 'limits');
         if (r.yield) say(`The yield of ${r.yield.name} is ${digits(100 * r.yield.part, 3)} %.${r.yield.part > 1 ? ' That is more than can be made: it is not pure, not dry, or an amount is wrong.' : ''}`, r.yield.part > 1 ? 'bad' : 'limits');
         for (const t of r.notes) say(t);
-        say('Every atom is counted on both sides. Whether the reaction goes at all, how far, and what else it gives is not known here.');
+        say('Balanced on paper. Whether it goes, and how far, is not known here.');
         const work = h('div.work'), more = h('button#how', { type: 'button', 'aria-expanded': 'false' }, 'How it was worked out');
         work.hidden = true;
         more.onclick = () => {
             work.hidden = !work.hidden; more.setAttribute('aria-expanded', String(!work.hidden));
-            if (!work.firstChild) for (const s of r.work()) { const d = h('div'); d.innerHTML = texToMathML(s.tex, { display: true, recover: true }).mathml; work.append(h('p.note', null, s.why), d); }
+            if (!work.firstChild) for (const s of r.work()) { const d = h('div'); d.innerHTML = texToMathML(s.tex, { display: true, recover: true }).mathml; work.append(h('p.soft', null, s.why), d); }
         };
         box.append(more, work);
     }
