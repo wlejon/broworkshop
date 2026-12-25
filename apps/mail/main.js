@@ -74,7 +74,7 @@ function ask(known) {
 }
 
 async function signIn(options, pass) {
-    const account = new Account(options, pass, { change: arrived, filling: () => progress() }, store);
+    const account = new Account(options, pass, { change: arrived, filling: filled }, store);
     try {
         await account.start();
     } catch (e) {
@@ -96,7 +96,7 @@ async function signIn(options, pass) {
 // Something came or changed in the folder an account shows.
 function arrived(account) {
     if (here && here.account === account) refresh();
-    if (account.shown) account.fill([account.shown]).then(() => { if (here && here.account === account && Array.isArray(here.threads)) list(); });
+    if (account.shown) account.fill([account.shown]);
 }
 
 function boxes() {
@@ -107,6 +107,12 @@ function boxes() {
         rules,
         showWaiting: waiting,
     });
+}
+
+// How far the reading of old mail is. After it the list knows how each mail begins.
+function filled(account) {
+    progress();
+    if (!account.filling && here && here.account === account && Array.isArray(here.threads)) list();
 }
 
 function progress() {

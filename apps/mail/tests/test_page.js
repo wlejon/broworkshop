@@ -105,6 +105,8 @@ function answering() {
     eq([sent.to, sent.message.text.trim(), sent.message.inReplyTo], [['bob@example.com'], 'I will be there.', [second.messageId]], 'as it was written');
     eq(servers.folders.get('Sent').length, 2, 'a copy is kept');
     until(() => row('Lunch').textContent.includes('(4)'), 'and shown');
+    until(() => text(row('Lunch').querySelector('.start')) === 'I will be there.', 'with how it begins');
+    check(!document.querySelector('.letter:last-of-type .rule-for'), 'and no rule is offered for one of your own');
     until(() => /I will be there\./.test(text('.letter:last-of-type .text')), 'under the conversation that is open too');
     check(servers.folders.get('INBOX').some((m) => m.flags.has('\\Answered')), 'the mail is marked as answered');
 }

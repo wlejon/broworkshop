@@ -31,6 +31,7 @@ export class Account {
         this.store = store;
         this.filling = null;    // { done, total } while that goes on
         this.after = new Set(); // folders to read again after it
+        this.last = new Map();   // the messages of the list, by their keys
         this.filled = new Set(); // the folders that are in the store to their oldest message
         this.whole = false;     // whether all of it is in the store
         this.auth = { user: options.user || options.address, pass };
@@ -157,7 +158,7 @@ export class Account {
             const there = new Set(out.map((m) => m.messageId).filter(Boolean));
             return out.concat((await this.newest(client, sent.path)).filter((m) => !there.has(m.messageId)));
         });
-        if (!this.store) return { items: live, more };
+        if (!this.store) return this.listed({ items: live, more });
         this.store.flags(this.id, live);
         // Of the folders just read, only what is older than the list goes is asked of the store.
         const uids = new Map([[path, []]]);
@@ -167,14 +168,20 @@ export class Account {
             return !listed || (listed.length >= MANY && m.uid < Math.min(...listed));
         };
         const items = asked < many ? live.concat(this.store.folder(this.id, path, many).filter(older)) : live;
-        return { items: items.concat(this.store.related(this.id, items).filter(older)), more };
+        return this.listed({ items: items.concat(this.store.related(this.id, items).filter(older)), more });
+    }
+
+    // What a list was given last: a mark that is set later is set there too, also when it was asked for from an older list.
+    listed(list) {
+        this.last = new Map(list.items.map((m) => [m.key, m]));
+        return list;
     }
 
     /** The same from what is kept, without asking the server; without a path, of all folders. */
     kept(path, many = MANY) {
         if (!this.store) return { items: [], more: false };
         const found = path ? this.store.folder(this.id, path, many + 1) : this.store.latest(this.id, many + 1), items = found.slice(0, many);
-        return { items: items.concat(this.store.related(this.id, items)), more: found.length > many };
+        return this.listed({ items: items.concat(this.store.related(this.id, items)), more: found.length > many });
     }
 
     /** What list() answers, but only looked at: no rule is used, and the folder to hear of new mail in stays. */
@@ -370,7 +377,8 @@ export class Account {
         if (flag === 'seen') {
             for (const m of items) if (isSeen(m) !== on && this.unread.has(m.folder)) this.unread.set(m.folder, Math.max(0, this.unread.get(m.folder) + (on ? -1 : 1)));
         }
-        for (const item of items) item.flags = item.flags.filter((f) => f.toLowerCase() !== '\\' + flag).concat(on ? '\\' + flag : []);
+        const all = new Set(items.concat(items.map((m) => this.last.get(m.key)).filter(Boolean)));
+        for (const item of all) item.flags = item.flags.filter((f) => f.toLowerCase() !== '\\' + flag).concat(on ? '\\' + flag : []);
         if (this.store) this.store.flags(this.id, items);
     }
 

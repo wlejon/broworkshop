@@ -140,7 +140,7 @@ export class ThreadView {
             h('button.reply', { onclick: () => write(mail.reply(message, { from })) }, 'Reply'),
             many && h('button.reply-all', { onclick: () => write(mail.reply(message, { from, all: true })) }, 'Reply to all'),
             !message.kept && h('button.forward', { onclick: () => write(mail.forward(message, { from }), { answered: null }) }, 'Forward'),
-            !account.offline && item.from && h('button.rule-for.plain', { onclick: () => this.hooks.rule(account, item) }, 'Make a rule'));
+            !account.offline && item.from && calledBy(item.from, account.me) !== 'me' && h('button.rule-for.plain', { onclick: () => this.hooks.rule(account, item) }, 'Make a rule'));
     }
 
     // An answer opens as a mail to look at: it goes when it is sent, like any
