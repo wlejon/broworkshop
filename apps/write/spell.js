@@ -88,7 +88,9 @@ export class Spelling {
     entries() {
         const { speller, store, system } = this, books = speller.sources.filter((s) => s !== store.learnt && s !== system);
         const names = new Intl.DisplayNames(undefined, { type: 'language', languageDisplay: 'standard' });
-        const languages = this.languages.map((l) => ({ title: names.of(l), on: system?.name === l, run: () => this.choose(l) }));
+        const languages = this.languages.map((l) => ({ title: names.of(l), on: system?.name === l, run: () => this.choose(l) }))
+            // The one in use first, the others by name.
+            .sort((a, b) => b.on - a.on || a.title.localeCompare(b.title));
         return [
             { title: 'Next wrong word', key: 'F7', run: () => this.next() },
             { title: 'Mark wrong words', on: this.on, run: () => this.turn(!this.on) },

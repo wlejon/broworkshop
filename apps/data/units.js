@@ -14,7 +14,7 @@ export const UNITS = {
     time: { s: 1, sec: 1, ms: 0.001, min: 60, h: 3600, hr: 3600, hrs: 3600, d: 86400, days: 86400 },
 };
 /** Factors that turn up when two units were written into one column. */
-const FACTORS = [[1e6, 'a million: thousands of thousands, or m² and km²'], [1000, 'a thousand: g and kg, m and km, or amounts in thousands'], [100, 'a hundred: cents, cm and m, or a share and a percent'], [60, 'sixty: minutes and hours'], [25.4, '25.4: mm and inches'], [10, 'ten: mm and cm'], [3.6, '3.6: m/s and km/h'], [3.28084, '3.28: feet and metres'], [2.54, '2.54: cm and inches'], [2.20462, '2.2: pounds and kg'], [1.609344, '1.61: km and miles']];
+const FACTORS = [[1e6, '1,000,000: amounts in millions, or m² and km²?'], [1000, '1,000: g and kg, m and km, or amounts in thousands?'], [100, '100: cents, cm and m, or percents?'], [60, '60: minutes and hours?'], [25.4, '25.4: mm and inches?'], [10, '10: mm and cm?'], [3.6, '3.6: m/s and km/h?'], [3.28084, '3.28: feet and metres?'], [2.54, '2.54: cm and inches?'], [2.20462, '2.2: pounds and kg?'], [1.609344, '1.61: km and miles?']];
 const factorOf = (ratio) => { const r = ratio < 1 ? 1 / ratio : ratio; return FACTORS.find(([f]) => Math.abs(Math.log(r / f)) < (f >= 100 ? 0.35 : f >= 10 ? 0.15 : 0.06)) || null; };
 
 const MONEY = /^([$€£¥]|USD|EUR|GBP|JPY|CHF|CAD|AUD|NZD|NOK|SEK|DKK|PLN|CZK|HUF|CNY|INR|BRL|MXN|ZAR|KRW|SGD|HKD|TRY)?$/i;
@@ -93,7 +93,7 @@ function byGroup(out, table, name, c, groups) {
     }
     if (!best) return false;
     const { f, by, value, far, rows } = best;
-    out.push({ kind: 'units', column: name, level: f[0] >= 10 || best.strength > 6 ? 'high' : 'note', message: `where ${by} is ${show(value)} the middle is ${show(best.x)}, elsewhere ${show(best.mid)}: about ${f[1]}`, rows, more: { how: 'group', by, value, factor: far > 0 ? 1 / f[0] : f[0] } });
+    out.push({ kind: 'units', column: name, level: f[0] >= 10 || best.strength > 6 ? 'high' : 'note', message: `usually ${show(best.x)} where ${by} is ${show(value)}, but ${show(best.mid)} elsewhere. That is a factor of about ${f[1]}`, rows, more: { how: 'group', by, value, factor: far > 0 ? 1 / f[0] : f[0] } });
     return true;
 }
 
@@ -111,5 +111,5 @@ function clumps(out, name, c) {
     const a = Math.exp(low[low.length >> 1]), b = Math.exp(high[high.length >> 1]), f = factorOf(b / a), cut = Math.exp((s[at - 1] + s[at]) / 2), few = low.length < high.length, rows = [];
     if (!f) return;
     for (let i = 0; i < v.length && rows.length < 5; i++) if (v[i] > 0 && v[i] < cut === few) rows.push(i);
-    out.push({ kind: 'units', column: name, level: 'high', message: `two clumps with nothing between: ${plural(low.length, 'value')} about ${show(a)} and ${say(high.length)} (${percent(high.length, s.length)}) about ${show(b)}, apart by about ${f[1]}`, rows, more: { how: 'clumps', cut: Number(cut.toPrecision(2)), few: few ? 'low' : 'high', factor: few ? f[0] : 1 / f[0] } });
+    out.push({ kind: 'units', column: name, level: 'high', message: `${plural(low.length, 'value')} around ${show(a)} and ${say(high.length)} (${percent(high.length, s.length)}) around ${show(b)}, with none between. That is a factor of about ${f[1]}`, rows, more: { how: 'clumps', cut: Number(cut.toPrecision(2)), few: few ? 'low' : 'high', factor: few ? f[0] : 1 / f[0] } });
 }

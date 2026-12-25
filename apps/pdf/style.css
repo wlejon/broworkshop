@@ -27,7 +27,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 #signed.bad { color: #b3261e; }
 #tools { display: flex; gap: 2px; }
 #find { width: 170px; }
-#find-count { color: var(--dim); font-size: 12px; padding-right: 6px; white-space: nowrap; }
+/* As wide when empty: the tools do not move when something is looked for. */
+#find-count { color: var(--dim); font-size: 12px; width: 76px; padding-right: 6px; text-align: right; white-space: nowrap; }
 
 #work { flex: 1; display: flex; min-height: 0; position: relative; }
 #desk { flex: 1; min-width: 0; height: 100%; }
