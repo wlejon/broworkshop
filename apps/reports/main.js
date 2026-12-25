@@ -3,6 +3,7 @@
 import { boot } from '/lib/kit/app.js';
 import { h } from '/lib/kit/dom.js';
 import { ask, form, menu } from '/lib/kit/float.js';
+import { nameFor } from '/lib/report/words.js';
 import { baseName, KINDS, openSource } from '/lib/frame/open.js';
 import { EXAMPLES } from './examples.js';
 import { firstQuestions, kindOf, kindsOf, reasons, nextQuestion, reportOf, roleOf, spanOf, subjects, tidy } from './model.js';
@@ -50,7 +51,7 @@ function begin(doc, table, path = null) {
 }
 
 // --- the side -----------------------------------------------------------------------------------------
-const nameOf = (k) => (state.doc.columns && state.doc.columns[k] && state.doc.columns[k].label) || k;
+const nameOf = (k) => (state.doc.columns && state.doc.columns[k] && state.doc.columns[k].label) || nameFor(k);
 /** Something typed is taken when the typing rests, and at once when the field is left. */
 function typed(el, key, take) {
     const now = () => { clearTimeout(state.timer); state.timer = 0; attempt(() => change(take(el.value), { typing: key })); };
@@ -81,7 +82,7 @@ function side() {
             h('label', { for: 't-intro' }, 'Introduction'), area(doc.intro || '', { id: 't-intro', rows: 3, spellcheck: true }, 'intro', (v) => ({ intro: v })), h('div.fault', { 'data-of': 'intro' }),
             h('label', { for: 't-about' }, 'Data from'), area(doc.about || '', { id: 't-about', rows: 2, spellcheck: true, placeholder: 'Who gathered it, when' }, 'about', (v) => ({ about: v }))),
         h('h2', null, 'Columns', h('button', { onclick: aboutRows }, 'More…')),
-        h('div.fields.names', null, ...[...report.used].flatMap((k) => [h('label', { title: k }, k), named(k, 'label', { placeholder: 'Name' }), named(k, 'unit', { placeholder: roleOf(table, k) === 'number' ? 'Unit' : '', disabled: roleOf(table, k) !== 'number' })])),
+        h('div.fields.names', null, ...[...report.used].flatMap((k) => [h('label', { title: k }, k), named(k, 'label', { placeholder: nameFor(k) }), named(k, 'unit', { placeholder: roleOf(table, k) === 'number' ? 'Unit' : '', disabled: roleOf(table, k) !== 'number' })])),
     );
     box.scrollTop = top; faults();
 }
@@ -162,11 +163,13 @@ async function openTable(path) {
     const table = tidy(openSource(path)), able = subjects(table);
     if (!able.length) throw new Error(`${baseName(path)} has no column with numbers or a few groups to ask about`);
     const plain = baseName(path).replace(/\.gz$/i, '').replace(/\.[^.]+$/, ''), numbers = able.filter((k) => roleOf(table, k) === 'number');
-    const about = choice('q-about', able.map((k) => [k, k]), numbers[0]), title = h('input', { id: 'q-title', type: 'text', value: plain.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()) });
+    const about = choice('q-about', able.map((k) => [k, nameFor(k)]), numbers[0]), title = h('input', { id: 'q-title', type: 'text', value: plain.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()) });
     const made = await form('New report', 'Make', [['Title', title], ['What about', about]], () => {
         const questions = firstQuestions(table, about.value);
         if (!questions.length) throw new Error('Too few rows to say anything of it');
-        return { table: path, title: title.value.trim(), claims: [], columns: {}, questions };
+        // What the file itself says of its columns: £12.50 is in pounds.
+        const units = Object.entries(table.notes.types || {}).filter(([, t]) => t.unit).map(([k, t]) => [k, { unit: t.unit }]);
+        return { table: path, title: title.value.trim(), claims: [], columns: Object.fromEntries(units), questions };
     });
     if (made) { begin(made, table); state.saved = null; bar(); }
 }

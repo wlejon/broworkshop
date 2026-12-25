@@ -8,7 +8,9 @@ import { H, W, codeLines, color, diagramOf, figureOf, isDark, isEmpty, newDeck, 
 import { dataURL, sizeOfPicture } from './files.js';
 
 const IN = 1 / 96;      // inches in a CSS px
-const first = (font) => String(font || '').split(',')[0].replace(/['"]/g, '').trim();
+// The system fonts of one computer are on no other; these come with Office on Windows and on the Mac alike.
+const BOTH = { 'Segoe UI': 'Arial', 'Helvetica Neue': 'Arial', 'Cascadia Mono': 'Consolas', 'SF Mono': 'Consolas' };
+const first = (font) => { const name = String(font || '').split(',')[0].replace(/['"]/g, '').trim(); return BOTH[name] || name; };
 const place = (b) => ({ x: b.x * IN, y: b.y * IN, w: b.w * IN, h: b.h * IN });
 
 // ── Out ────────────────────────────────────────────────────────
@@ -242,7 +244,8 @@ export function fromOffice(read) {
         const items = [], role = (name, given, points) => {
             if (given == null || (typeof given === 'string' && !given.trim())) return;
             const own = typeof given === 'object' && !Array.isArray(given) && known(given) ? px(given) : {}, words = scaled(typeof given === 'object' && !Array.isArray(given) ? given.text ?? given : given), size = sizeOf(words);
-            items.push({ id: name, kind: 'text', role: name, ...own, doc: docOf(words, points), ...(size ? { look: { size } } : {}) });
+            const look = { ...(size ? { size } : {}), ...(given.valign ? { valign: given.valign } : {}) };
+            items.push({ id: name, kind: 'text', role: name, ...own, doc: docOf(words, points), ...(Object.keys(look).length ? { look } : {}) });
         };
         const layout = s.subtitle != null ? 'Title' : s.content != null ? 'Title and text' : s.title != null ? 'Title only' : 'Blank';
         role('title', s.frames?.title ?? s.title, false);
