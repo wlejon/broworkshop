@@ -108,6 +108,13 @@ await test('a year of events, listed and saved for a calendar', async () => {
     const file = path.join(dir, 'year.ics'), events = await sky.calendar(2027, file); eq(bro.calendar.open(file).events.length, events.length);
 });
 await test('all in red', () => { go('Oslo', '2027-01-08T21:30Z', 165, 32); clickOn('#red'); frames(3); check(document.body.classList.contains('red'), 'the page'); const c = document.querySelector('#dome'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let most = 0; for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i + 1], d[i + 2]); check(most < 60, `green or blue up to ${most}`); shot('red'); tell('night mode off'); check(!document.body.classList.contains('red'), 'off'); });
+await test('what the light of the day hides is said to be, with when it can be seen', () => {
+    go('Madrid', '2027-08-02T08:51Z', 180, 30); const said = tell('Show Saturn');
+    check(/too bright to see it. It stands highest in the dark at \d\d:\d\d/.test(said), said);
+    clickOn(document.querySelector('#answer .try')); frames(45);
+    check(dome.hits.some((h) => h.name === 'Saturn') && desk.picked === 'Saturn', 'there it is');
+    go('Madrid', '2027-08-02T08:51Z', 180, 30); check(!/bright/.test(tell('Show the Moon')), 'the Moon is seen by day');
+});
 await test('what is not understood is said, and stays to be mended', () => { const said = tell('sing a song'); check(/not understood/.test(said) && said.length < 60, said); eq(document.querySelector('#words').value, 'sing a song'); });
 await test('another place is gone to by its name and where it lies', () => { setValue('#place', 'Another place…'); frames(2); typeInto('#ask-at', 'nowhere'); press('Enter'); frames(2); check(/Two numbers/.test(text('#dialog')), text('#dialog')); typeInto('#ask-name', 'The hut'); typeInto('#ask-at', '-41.3, 174.8'); eq(document.querySelector('#ask-clocks').value, 'Pacific/Auckland', 'the clocks of the nearest town'); press('Enter'); waitFor(() => desk.place.name === 'The hut', 'the hut'); near(desk.place.lat, -41.3, 1e-9); eq(document.querySelector('#place').value, 'The hut'); setValue('#place', 'Oslo'); frames(3); eq(JSON.parse(localStorage.getItem('sky')).own['The hut'].lat, -41.3, 'kept for the next time'); });
 await test('an agent says, looks, asks and draws', async () => {

@@ -41,6 +41,7 @@ body.red button.main:hover { background: #98200f; }
 /* ---- The night, the year, paths, dials ---- */
 .side { flex: none; width: 340px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--k-border); }
 @media (max-width: 1240px) { .side { width: 300px; } .bar { gap: 6px; } .bar button { padding-left: 9px; padding-right: 9px; } .answer { width: 300px; } }
+@media (max-width: 1000px) { .bar { flex-wrap: wrap; height: auto; padding: 8px 12px; } .side { width: 270px; } .side .k-tabs > button { padding: 8px 9px; } }
 .pane { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .pane > * { flex: none; }
 .pane p { margin: 0; color: var(--k-muted); }
@@ -75,7 +76,7 @@ body.red button.main:hover { background: #98200f; }
 .event b { flex: none; width: 20px; color: var(--k-muted); font-weight: 600; text-align: right; }
 .event span { flex: 1; min-width: 0; }
 .event small { display: block; overflow: hidden; color: var(--k-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.event.past { opacity: 0.55; }
+.event.past { opacity: 0.8; }
 .event.next { background: var(--k-surface); }
 .event.eclipse span { color: var(--k-warn); }
 #calendar { padding-bottom: 0; overflow: hidden; }
