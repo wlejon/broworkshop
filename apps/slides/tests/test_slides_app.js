@@ -398,4 +398,13 @@ try {
     app.prefs.restore(saved);
     fs.rmSync(root, { recursive: true, force: true });
 }
+test('a title and a table from another program keep their look', () => {
+    const cell = (text, more) => ({ text, ...more }), bytes = bro.slides.toBytes([{ title: { text: 'Small', size: 24, x: 1, y: 0.5, w: 8, h: 0.4 }, items: [{ x: 1, y: 1, w: 6, h: 1, widths: [4, 2], table: [[cell('Site', { color: '#ffffff', size: 24 }), cell('Mean', { color: '#ffffff', size: 24 })], [cell('Pier', { size: 24 }), cell('120', { size: 24, align: 'right', color: '#aa0000' })]] }] }]);
+    const { deck } = fromOffice(bro.slides.read(bytes)), item = deck.slides[0].items.find((i) => i.doc?.children[0]?.type === 'table'), rows = item.doc.children[0].children, at = (y, x) => rows[y].children[x];
+    const marks = (c) => Object.fromEntries((c.children[0].children[0].marks || []).map((m) => [m.type, m.attrs]));
+    eq(item.look.size, 24); eq(marks(at(0, 0)).color.color.toLowerCase(), '#ffffff'); eq(marks(at(1, 1)).color.color.toLowerCase(), '#aa0000'); eq(at(1, 1).children[0].attrs.align, 'right');
+    const title = deck.slides[0].items.find((i) => i.role === 'title'); eq(title.look.size, 24); near(title.h / title.w, 0.05, 0.005);
+    const [a, b] = item.doc.children[0].attrs.widths; check(Math.abs(a - 2 * b) <= 2, `${a} and ${b}`);
+});
+
 done('slides');
