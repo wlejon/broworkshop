@@ -230,5 +230,58 @@ when the pencil draws, writes and moves, for a sound of it. `apps/film/examples/
 | `place.js`, `plan.js` | where everything is; what each thing does and when |
 | `board.js`, `index.js` | drawing it; the film |
 
+## Tours of an app
+
+`tour/` films an app in use, from a text that says what is spoken and, under it, what is done to the app at which word:
+
+```
+# House
+
+Let's ask for a [ask]bungalow for a couple.
+    > ask: type "a bungalow for a couple, 80 m2" in #words; press Enter; wait until the plans are there
+It comes back with a few [plans]plans.
+    > plans: highlight #cards for 2; click the second plan; still plans
+```
+
+```js
+import { makeTour } from '/lib/film/tour/index.js';
+makeTour('house', text, {
+    ready: () => desk.building,
+    names: { 'the second plan': '#cards button:nth-child(2)' },       // a selector, or a function: an element, a box, [x, y]
+    when: { 'the plans are there': () => !desk.busy },
+});
+```
+
+The script runs in `bro-headless` as the script of the app that is filmed, `bro-headless --grant declared,files --seed 1 apps/house
+apps/film/examples/tour_house.js`, and nothing is added to the app. Paragraphs, cues and pauses are an explainer's.
+
+| Command | What |
+|---------|------|
+| `point X`, `click X`, `drag X to Y`, `scroll X down 6` | X is `"the words on it"`, a selector that begins with `#`, `.` or `[`, or a name of yours |
+| `type "text" in X`, `press Ctrl+Z` | letter by letter, in place of what stood there; a key is shown as it is pressed |
+| `zoom X`, `zoom X by 1.8`, `zoom out` | the picture goes nearer; it follows the pointer by itself |
+| `highlight X as "words" for 3` | the rest is darker |
+| `wait until C`, `watch until C` | the film leaves the app's time out, or goes on meanwhile; C is `X shows "words"`, `X is there`, `X is gone`, `settled` or a name of yours |
+| `rest 1.5`, `still name of X` | seconds; a picture into a file |
+
+The mouse goes where the pointer is drawn, by the same function: two strokes, the first a little too far or too short, along a
+slight arc, slower for what is small. The app's clock goes on by one frame of the film at a time, and stands
+outside of it in a wait, which lasts 0.6 s in the film with three dots by the pointer. So the same text gives the same film on any
+machine, as far as the app does the same: `--seed` and `--date` of `bro-headless` see to its chance and its date.
+A command that finds nothing to do it to, or whose control is covered, throws with its line.
+
+What comes is a film like any other: the recorded window with keys on its size and place, the pointer and marks
+as a drawing over it, the voice, the captions, and the app's own sound, lower while someone speaks. What the engine plays is recorded,
+so an app that calls `startRecording` itself cannot be filmed. A `<select>`'s list and dialogs of the system are not in the picture.
+`recordTour` gives the recording and its log, `tourFilm` the film of them. Into `tests/out/tour-<name>` go the film, `sheet.png`,
+`findings.txt`, `<name>.film` and `stills/`, for a README.
+
+| File | What |
+|------|------|
+| `read.js`, `hand.js`, `view.js` | the language; how a hand moves and types; the window on its stage |
+| `record.js`, `overlay.js`, `compose.js` | playing and recording it; what is drawn over it; the film |
+
+`studio.js` is what scripts that make films share: the voice that their flags ask for, the check, the sheet and the video.
+
 Tests: `tests/test_*.js`, run by `bash scripts/validate.sh --tests 'lib/film/tests/*.js'`. They
 make their pictures and sounds themselves, and play nothing.
