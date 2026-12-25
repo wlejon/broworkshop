@@ -52,7 +52,7 @@ Each option has `building`, `points` (less is better), `reasons`, `faults` and `
 place). Houses it lays out are rectangles. What the search leaves short of the rules of `check` is mended first, as far as
 it can be.
 
-`await designAsync(brief, { signal })` does the same in a Worker, without each option's `plan`.
+`await designAsync(brief, { signal })` finds the same plans in several Workers at once, without each option's `plan`.
 
 `furnish(building, { people, wheelchair })` furnishes any building anew.
 

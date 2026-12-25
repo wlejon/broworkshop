@@ -162,7 +162,7 @@ function modes() {
 }
 function walk() {
     if (space.mode.kind === 'walk' && space.tour) {
-        el.play.textContent = space.playing ? 'Stand still' : 'Walk on';
+        el.play.textContent = space.playing ? 'Stand still' : space.t <= 0 ? 'Set off' : space.t >= space.tour.seconds ? 'Walk again' : 'Walk on';
         el.along.max = String(space.tour.seconds);
         el.along.value = String(space.t);
         el.where.textContent = space.stop ? space.stop.room : 'At the door';
