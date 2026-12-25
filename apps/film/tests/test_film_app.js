@@ -90,7 +90,7 @@ test('a mix made by the worker is the same, and the last asked for wins', () => 
     mixer.dispose();
 });
 
-const saved = app.prefs.snapshot(), clips = (kind) => app.film.tracks.filter((t) => t.kind === kind).flatMap((t) => t.clips);
+const saved = app.prefs.snapshot(), recent = app.recent.prefs.snapshot(), clips = (kind) => app.film.tracks.filter((t) => t.kind === kind).flatMap((t) => t.clips);
 const spot = (id, u = 0.5) => { const b = app.timeline.boxOf(id); return [b.left + b.width * u, b.top + b.height / 2]; };
 function drag([x0, y0], [x1, y1]) {
     mouseMove(x0, y0);
@@ -271,6 +271,21 @@ try {
         check(Object.values(app.film.media).every((m) => path.isAbsolute(m.path)), 'found from where the film is');
     });
 
+    test('the size that was chosen first stays, and the films made last are listed', () => {
+        settle(app.newFilm(), 'a new film');
+        check([...document.querySelectorAll('#last button')].some((b) => /\.film$/.test(b.textContent)), 'the saved one');
+        app.edit({ ...app.film, width: 1080, height: 1920 });
+        settle(app.add([video]), 'the video');
+        eq([app.film.width, app.film.height], [1080, 1920]);
+        const gif = path.join(root, 'out.gif');
+        settle(app.render(gif), 'the gif');
+        const head = fs.readFileSync(gif);
+        eq([head.readUInt16LE(6), head.readUInt16LE(8)], [270, 480], 'a gif is small');
+        app.undo();
+        app.undo();
+        settle(app.openFile(app.recent.files[0]), 'the film');
+    });
+
     test('rendered, and a contact sheet', () => {
         const out = path.join(root, 'out.webm');
         settle(app.render(out), 'the render');
@@ -281,6 +296,7 @@ try {
 } finally {
     clearTimeout(app.keeping);
     app.prefs.restore(saved);
+    app.recent.prefs.restore(recent);
     try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) { /* a reader may still hold a file */ }
 }
 

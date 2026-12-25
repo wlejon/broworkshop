@@ -68,7 +68,7 @@ another, or uses more of a file than there is (`validate(film)` lists what is br
 | `mixFilm(film, pool)` | the sound: 48 kHz stereo samples, ducked, at the target loudness |
 | `new Mixer().mix(film)` | the same made in a Worker; null when a later call took its place |
 | `new Player(stage)` | plays both, by the sound's clock |
-| `renderFilm(film, path, { pool })` | `.webm`, `.mp4`, `.mov`, or `.gif` without sound; to the frame and the sample |
+| `renderFilm(film, path, { pool })` | `.webm`, `.mp4`, `.mov`, or `.gif` without sound (`every: 2` takes each second frame, `scale` makes it smaller); to the frame and the sample |
 | `checkFilm(film, pool)` | `findings`: black frames, gaps, flashes, missing files, transitions without handles, captions too fast or wide, titles too fast or outside, text too small to read (in titles, captions and drawings; not in pages), clipped sound, jumps and silences |
 | `contactSheet(film, pool, { by: 'shots', mix, findings })` | the film as one picture that an agent sees whole; `savePicture(canvas, path)` |
 

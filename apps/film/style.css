@@ -29,6 +29,9 @@ button.main:hover, #head button.main:hover { background: #2a7fec; }
 #welcome { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #welcome span { color: var(--muted); }
 #welcome button { padding: 9px 18px; border-radius: 6px; font-size: 14px; }
+#last { display: flex; flex-direction: column; align-items: center; margin-top: 14px; }
+#last button { padding: 5px 12px; font-size: 13px; color: var(--accent); }
+#last button:hover { background: var(--line); }
 #welcome button.main { padding: 13px 26px; font-size: 16px; }
 #open-film { margin-top: 14px; color: var(--accent); }
 #open-film:hover { background: var(--raised); }
