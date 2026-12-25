@@ -14,8 +14,9 @@
         { "dir": "apps/reports" },
         { "dir": "apps/sheet" },
         { "dir": "apps/data" },
-        { "dir": "apps/maps" },
+        { "dir": "apps/scope" },
         { "dir": "apps/plan" },
+        { "dir": "apps/maps" },
         { "dir": "apps/codemap" },
         { "dir": "apps/notebook" },
 
